@@ -16,7 +16,8 @@ import (
 // realDecisionDeps runs the decision commands on the real app against a temp
 // directory, so the ledger is a real one in the temp directory.
 func realDecisionDeps(dir string) decisionDeps {
-	a := app.New(app.Opts{})
+	// A failing herdr: --open must never reach a real desktop notification.
+	a := app.New(app.Opts{Herdr: failingHerdr{}})
 	return decisionDeps{
 		repo:    func() (string, error) { return dir, nil },
 		add:     a.AddDecision,

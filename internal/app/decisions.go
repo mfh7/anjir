@@ -41,8 +41,9 @@ func (a *App) AddDecision(repo, question, answer, by, why string) (int64, error)
 }
 
 // AddOpenDecision records a question with no answer yet and returns its id.
-// It then sends one line to the architect pane, best effort: no pane, a failed
-// send or a timeout never fails the command.
+// It then sends one desktop notification to the user and one line to the
+// architect pane, both best effort: no pane, a failed send
+// or a timeout never fails the command.
 func (a *App) AddOpenDecision(repo, question, why string) (int64, error) {
 	l, err := ledgerFor(repo)
 	if err != nil {
@@ -53,6 +54,7 @@ func (a *App) AddOpenDecision(repo, question, why string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	a.notifyUserOfDecision(repo, l, id, question)
 	pane, ok, err := l.Setting(architectPaneKey)
 	if err != nil || !ok || pane == "" {
 		return id, nil

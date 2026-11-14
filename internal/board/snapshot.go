@@ -100,9 +100,10 @@ type Snapshot struct {
 	WatchdogState WatchdogState
 	// Team is the list of team members (manager, architect, running agents,
 	// idle seats). Empty when no herdr probe is available.
-	Team []Member
-	// Header is the data of the board's header line (see header.go).
-	Header Header
+	Team   []Member
+	Header Header // the data of the header line (see header.go)
+	// Questions are the open decisions, one line each (see QuestionLines).
+	Questions []string
 }
 
 // Options configures how LoadWith reads the ledger.
@@ -118,7 +119,6 @@ type Options struct {
 
 // Load reads the repository's ledger read-only and builds the snapshot. A
 // missing ledger is an empty board, not an error; the file is never created.
-// Load is shorthand for LoadWith(repo, Options{}).
 func Load(repo string) (Snapshot, error) {
 	return LoadWith(repo, Options{})
 }
@@ -177,8 +177,7 @@ func stallFor(repo string) time.Duration {
 	return time.Duration(p.StallAfterMinutes) * time.Minute
 }
 
-// build groups the tasks and makes the activity feed. It is pure, so the
-// grouping rules are tested with fixtures.
+// Build groups the tasks and makes the activity feed; it is pure.
 func Build(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, events map[string][]ledger.Event) Snapshot {
 	return buildWith(repo, tasks, runs, events, nil, Options{})
 }
@@ -224,6 +223,7 @@ func buildWith(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, e
 			now = time.Now()
 		}
 		snap.Team = buildTeamSection(repo, l, tasks, runs, opts.Probe, now)
+		snap.Questions = loadQuestions(l)
 		if waits := seatWaits(l, rolesOf(teamProject(repo))); len(waits) > 0 {
 			snap.Groups[0].Waits = waits
 			snap.Empty = false

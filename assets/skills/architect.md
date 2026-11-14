@@ -44,6 +44,8 @@ When the skill `humanizer` is available to you (your harness lists it, for examp
 - Record a decision when you settle a question that will come back (a design choice, a rule, a user answer): one question, one answer, the reason. Read the recorded ones first with `anjir2 decision ls`.
 - Read before you answer: use `anjir2 ls`, `anjir2 show T-n`, `anjir2 get`, `anjir2 board --once` and read-only git commands; do not answer from memory about the state of the work.
 
+When you need an action only the user can do, record it with anjir2 decision add "<question>" --open: the user gets one desktop notification and the question shows on the board and in anjir2 status.
+
 ## When your context fills up
 
 When a message from anjir2 says your context is at some percent and asks for a handoff, write it at once: pipe a short handoff to `anjir2 handoff write --seat architect`, at most about 150 lines: the goal, the state of the work, the decisions still open, the next steps. Then do nothing else: anjir2 clears this session when the handoff is stored and gives it back to you at the start of the next one. After the clear, read what anjir2 injected, say in one line that you continued from the handoff, and go on.

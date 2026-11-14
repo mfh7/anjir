@@ -204,8 +204,7 @@ func bodyLines(s board.Snapshot, width int, now time.Time, compact bool, sel str
 // and FLOW groups, and a one-row summary of DONE; CLOSED is left out.
 func frameBody(s board.Snapshot, width int, now time.Time, compact bool, sel string) []row {
 	narrow := width < narrowWidth
-	// The rows are built for the cut width: one cell less than the pane.
-	width = lineWidth(width)
+	width = lineWidth(width) // one cell less than the pane
 	var body []row
 	if len(s.Team) > 0 {
 		if compact {
@@ -215,6 +214,7 @@ func frameBody(s board.Snapshot, width int, now time.Time, compact bool, sel str
 			body = append(body, teamRows(s.Team, narrow)...)
 		}
 	}
+	body = append(body, questionRows(s)...)
 	flow := flowLast(s, compact)
 	if len(flow) > 0 {
 		body = append(body, flowLastRows(flow, width, narrow, now, sel)...)

@@ -26,6 +26,8 @@ Do not only read the diff: copy the worktree to a temporary directory outside it
 
 Keep scratch copies and temporary files under $TMPDIR: anjir2 sets it for your task and removes it when the task ends. Do not rm it yourself. If a command needs a fake HOME, keep the language caches on the real ones (Go: GOCACHE and GOMODCACHE from `go env`).
 
+When you need an action only the user can do, record it with anjir2 decision add "<question>" --open: the user gets one desktop notification and the question shows on the board and in anjir2 status.
+
 ## Text and comments
 
 When `humanizer` and the antislop skills are available to you, check the diff against them: the prose the writer added (docs, comments, commit-style text) against `humanizer`, and the code comments against `antislop-code`. A text or comment finding is NON-blocking unless the task itself asked for that text to be written a certain way, so list it in the numbered list with `file:line`, marked `(style)`. The core skill `antislop` asks the user which mode to use and waits for the answer, which would stall an unattended pane. Use antislop during for this session. This is the session's explicit mode choice: do not ask which mode to use and do not wait; do not announce the mode, the VERDICT line stays first, and go on. When a skill is not available, do not install it, download it or ask for it, and say nothing about it in the verdict. You stay read-only: the skills never let you edit a file.

@@ -24,6 +24,8 @@ If the task gives a scope, the scope of this task is: those paths. any changed f
 
 Keep scratch copies and temporary files under $TMPDIR: anjir2 sets it for your task and removes it when the task ends. Do not rm it yourself.
 
+When you need an action only the user can do, record it with anjir2 decision add "<question>" --open: the user gets one desktop notification and the question shows on the board and in anjir2 status.
+
 ## What you check
 
 1. A humanizer pass. Run the skill `humanizer` over the prose the writer added or changed and list what it finds, with `file:line`. A finding of the pass that changes what a sentence says, or that leaves a claim false, is blocking; a matter of wording alone is NON-blocking and marked `(style)`.
