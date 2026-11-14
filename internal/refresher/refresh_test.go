@@ -455,34 +455,24 @@ func TestRefreshHookErrorIsWarned(t *testing.T) {
 }
 
 // TestRefreshUnknownWindowOneWarning: an unknown model window gives one
-// warning per seat across five ticks; refresh.window makes the refresh work.
+// warning per model across five ticks, whatever the seat; refresh.window makes
+// the refresh work.
 func TestRefreshUnknownWindowOneWarning(t *testing.T) {
 	g := newRefreshRig(t)
 	g.unknownWindow = true
-	manager, architect := 0, 0
+	warnings := 0
 	for i := 0; i < 5; i++ {
 		if err := g.tick(); err != nil {
+			warnings++
 			msg := err.Error()
-			if strings.Contains(msg, "for the manager seat") {
-				manager++
-				if !strings.Contains(msg, "set refresh.manager.window <tokens> (or refresh.window for both seats)") {
-					t.Fatalf("manager warning = %v", msg)
-				}
-			}
-			if strings.Contains(msg, "for the architect seat") {
-				architect++
-				if !strings.Contains(msg, "set refresh.architect.window <tokens> (or refresh.window for both seats)") {
-					t.Fatalf("architect warning = %v", msg)
-				}
-			}
-			if !strings.Contains(msg, "claude-mystery") {
+			if !strings.Contains(msg, "set refresh.manager.window <tokens> (or refresh.window for both seats)") || !strings.Contains(msg, "claude-mystery") {
 				t.Fatalf("warning = %v", msg)
 			}
 		}
 		g.after(time.Minute)
 	}
-	if manager != 1 || architect != 1 {
-		t.Fatalf("warnings: manager %d, architect %d; want one each across five ticks", manager, architect)
+	if warnings != 1 {
+		t.Fatalf("warnings: %d; want one for the model across five ticks", warnings)
 	}
 	if len(g.p.sent) != 0 {
 		t.Fatalf("sent %v with an unknown window, want nothing", g.p.sent)

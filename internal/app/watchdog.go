@@ -168,7 +168,7 @@ func (a *App) watchdogLoop(l *ledger.Ledger, repo string, p config.Project, opts
 		Recorder:   l,
 		Manager:    manager,
 		Architect:  a.architectWatcher(l, client, manager),
-		Refresh:    a.refresher(l, client),
+		Refresh:    a.refresher(l, client, p),
 		SeatLive:   seatLiveness{ledger: l, checker: client},
 	}
 }
@@ -225,9 +225,19 @@ func (a *App) architectWatcher(l *ledger.Ledger, client *herdr.Owned, manager st
 // refresher builds the context refresher for the watchdog loop. The Claude home
 // is the CLAUDE_CONFIG_DIR of this process, else <home>/.claude; the claude.home
 // setting overrides it at each tick.
-func (a *App) refresher(l *ledger.Ledger, client *herdr.Owned) *refresher.Refresher {
+func (a *App) refresher(l *ledger.Ledger, client *herdr.Owned, p config.Project) *refresher.Refresher {
 	seats := refresher.Seats{Manager: managerPaneKey, Architect: architectPaneKey}
-	return refresher.New(l, client, loop.SystemClock{}, ctxmeter.Measure, ctxmeter.LastUserPrompt, install.HasSessionStartHook, defaultClaudeHome(), seats)
+	return refresher.New(l, client, loop.SystemClock{}, projectMeasurer(p), ctxmeter.LastUserPrompt, install.HasSessionStartHook, defaultClaudeHome(), seats)
+}
+
+// projectMeasurer measures a transcript with the project's [models."<id>"]
+// windows: the ledger setting passed as window wins, then the project, then the
+// built-in table (assets/models.toml).
+func projectMeasurer(p config.Project) refresher.Measurer {
+	windows := p.ModelWindows()
+	return func(path string, window int) (ctxmeter.Result, error) {
+		return ctxmeter.MeasureWith(path, window, windows)
+	}
 }
 
 // defaultClaudeHome returns CLAUDE_CONFIG_DIR, else <home>/.claude, or "" when

@@ -426,7 +426,7 @@ func (r *Refresher) measureSeat(seat string, ps herdr.PaneSession, cfg refreshCo
 	case errors.Is(err, ctxmeter.ErrNoTranscript), errors.Is(err, ctxmeter.ErrNoUsage):
 		return res, false, nil
 	case errors.Is(err, ctxmeter.ErrUnknownWindow):
-		return res, false, r.warnOnce(seat, fmt.Sprintf("refresh: the context window of model %s is not known for the %s seat; set refresh.%s.window <tokens> (or refresh.window for both seats)", res.Model, seat, seat))
+		return res, false, r.warnUnknownWindow(seat, res.Model)
 	default:
 		return res, false, r.warnOnce(seat, fmt.Sprintf("refresh: the %s seat context cannot be measured: %v", seat, err))
 	}

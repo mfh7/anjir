@@ -39,13 +39,6 @@ const maxLine = 16 << 20
 
 var sessionIDRe = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
 
-// knownWindows holds the context window of each model whose window is known.
-// The table holds only models whose window is known; an unknown model needs the
-// override.
-var knownWindows = map[string]int{
-	"claude-opus-5-5": 1000000,
-}
-
 // EncodeCwd returns the name Claude Code gives the project folder of cwd: every
 // character outside [A-Za-z0-9] becomes "-", so a non-ASCII rune becomes one "-".
 func EncodeCwd(cwd string) string {
@@ -277,19 +270,6 @@ func rawTokens(raw json.RawMessage) (int, bool) {
 	return int(n), true
 }
 
-// Window returns the context window of model in tokens. A positive override
-// wins; otherwise the package table answers; otherwise the window is unknown
-// and ok is false.
-func Window(model string, override int) (int, bool) {
-	if override > 0 {
-		return override, true
-	}
-	if w, ok := knownWindows[model]; ok {
-		return w, true
-	}
-	return 0, false
-}
-
 // Percent returns used as a percentage of window. A window of 0 or less gives 0.
 func Percent(used, window int) float64 {
 	if window <= 0 {
@@ -310,16 +290,5 @@ type Result struct {
 // When the model's window is unknown and overrideWindow is 0, it returns the
 // Used and Model it read with ErrUnknownWindow.
 func Measure(path string, overrideWindow int) (Result, error) {
-	u, err := LastUsage(path)
-	if err != nil {
-		return Result{}, err
-	}
-	res := Result{Used: u.Used, Model: u.Model}
-	w, ok := Window(u.Model, overrideWindow)
-	if !ok {
-		return res, fmt.Errorf("%w: model %q", ErrUnknownWindow, u.Model)
-	}
-	res.Window = w
-	res.Percent = Percent(u.Used, w)
-	return res, nil
+	return MeasureWith(path, overrideWindow, nil)
 }

@@ -76,6 +76,9 @@ type Project struct {
 	// Roles is the [roles] table: it replaces, per key, the seat the built-in
 	// data names for a role. Project.Role reads it.
 	Roles assets.Roles `toml:"roles"`
+	// Models holds the [models."<id>"] tables: the context window of a model,
+	// which wins over the built-in table (assets/models.toml).
+	Models map[string]ModelOverride `toml:"models"`
 	// SeatDefaults is the [seat_defaults] table: it replaces, per key, the
 	// built-in default of a seat key that a seat leaves unset.
 	SeatDefaults assets.Defaults `toml:"seat_defaults"`
@@ -160,6 +163,10 @@ func Load(repoRoot string) (Project, error) {
 		return p, err
 	}
 	if err := checkSeats(p, md, configPath, repoRoot); err != nil {
+		return p, err
+	}
+
+	if err := checkModels(p, md, configPath); err != nil {
 		return p, err
 	}
 

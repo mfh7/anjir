@@ -1,0 +1,31 @@
+# Context window per model, in tokens. One [models."<id>"] table per model.
+# A project overrides a value in .anjir2/project.toml; a model not listed here
+# gets one warning from the watchdog until its window is set.
+
+# source: Anthropic Claude API model table, cached 2026-11-03 (Models API field max_input_tokens); the model maximum, a harness may run less, override in project.toml
+[models."claude-opus-5-5"]
+window = 1000000
+
+# source: Anthropic Claude API model table, cached 2026-11-03 (Models API field max_input_tokens); the model maximum, a harness may run less, override in project.toml
+[models."claude-sonnet-5-5"]
+window = 1000000
+
+# source: Anthropic Claude API model table, cached 2026-11-03 (Models API field max_input_tokens); the model maximum, a harness may run less, override in project.toml
+[models."claude-haiku-5-5"]
+window = 1000000
+
+# source: Anthropic Claude API model table, cached 2026-11-03 (Models API field max_input_tokens); the model maximum, a harness may run less, override in project.toml
+[models."claude-fable-5-2"]
+window = 1000000
+
+# source: Anthropic Claude API model table, cached 2026-11-03 (Models API field max_input_tokens); the model maximum, a harness may run less, override in project.toml
+[models."claude-opus-5"]
+window = 1000000
+
+# source: Anthropic Claude API model table, cached 2026-11-03 (Models API field max_input_tokens); the model maximum, a harness may run less, override in project.toml
+[models."claude-sonnet-5"]
+window = 1000000
+
+# source: Anthropic Claude API model table, cached 2026-11-03 (Models API field max_input_tokens); the model maximum, a harness may run less, override in project.toml
+[models."claude-haiku-4-5"]
+window = 200000
