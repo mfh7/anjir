@@ -13,3 +13,9 @@ effort = "low"
 [seats.doc-writer]
 harness = "claude"
 model = "opus"
+
+# Lane of the doc-reviewer seat: the same as the code-reviewer lane, so its model differs
+# from the doc-writer's (opus).
+[seats.doc-reviewer]
+harness = "pi"
+model = "openai/gpt-6.1-sol"

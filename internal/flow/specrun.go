@@ -148,6 +148,7 @@ func childRequest(parentID string, parent Request, p config.Project, spec string
 		WriterActor:     parent.WriterActor,
 		ReviewerActor:   parent.ReviewerActor,
 		Scope:           scope,
+		Reserved:        parent.Reserved,
 		TestCmd:         p.TestCmd,
 		ExtraTestCmd:    extra,
 	}, nil

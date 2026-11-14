@@ -18,12 +18,12 @@ func skillText(t *testing.T) string {
 	return s
 }
 
-// TestSkillCarriesProjectManagerSeat: the Position, Duties and Profile of the
-// project-manager seat appear exactly as the seat defines them.
-func TestSkillCarriesProjectManagerSeat(t *testing.T) {
-	seat, ok := config.Project{}.Seat("project-manager")
+// TestSkillCarriesManagerSeat: the Position, Duties and Profile of the
+// manager seat appear exactly as the seat defines them.
+func TestSkillCarriesManagerSeat(t *testing.T) {
+	seat, ok := config.Project{}.Seat("manager")
 	if !ok {
-		t.Fatal("project-manager seat is not built in")
+		t.Fatal("manager seat is not built in")
 	}
 	skill := skillText(t)
 	for _, want := range []string{
@@ -185,7 +185,7 @@ func TestSkillForFourSeatsAndRefusals(t *testing.T) {
 			t.Errorf("SkillFor(%q): %v", name, err)
 		}
 	}
-	for _, name := range []string{"spec-writer", "plan-writer", "", "../x", "anjir2-nope", "project-manager"} {
+	for _, name := range []string{"spec-writer", "plan-writer", "", "../x", "anjir2-nope", "project" + "-manager", "anjir2-project" + "-manager"} {
 		if _, err := SkillFor(name); err == nil {
 			t.Errorf("SkillFor(%q) succeeded, want a refusal", name)
 		}
@@ -434,7 +434,7 @@ func TestSkillForTextAndCommentsSeats(t *testing.T) {
 // TestSkillCarriesPlaceholdersAndGuards: the embedded text keeps the four seat
 // placeholders and names the commands and flags the guards rely on.
 func TestSkillCarriesPlaceholdersAndGuards(t *testing.T) {
-	b, err := assets.Files.ReadFile("skills/project-manager.md")
+	b, err := assets.Files.ReadFile("skills/manager.md")
 	if err != nil {
 		t.Fatalf("read embedded skill: %v", err)
 	}

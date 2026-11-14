@@ -115,6 +115,10 @@ type Request struct {
 	// role of the writer runs and whose profile opens the worker prompt. Empty
 	// means the code-writer.
 	Seat string
+	// Reserved are the paths of the other write seats. A changed path inside
+	// them fails the scope gate even when Scope covers it. The caller sets it
+	// from the seat data; empty means no path is reserved.
+	Reserved []Reserved
 	// Tier is the tier to run in; empty means one-shot.
 	Tier string
 	// TierForced is set when the user named the tier (--tier): a seat whose

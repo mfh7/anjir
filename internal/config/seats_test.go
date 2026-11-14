@@ -23,21 +23,14 @@ func loadSeats(t *testing.T, extra string) (config.Project, error) {
 	return config.Load(dir)
 }
 
-// codeWriterProfile and codeReviewerProfile are the v1 profile texts of the two
-// seats the flow uses; the other built-in seats are checked by shape.
-const (
-	codeWriterProfile   = "You are Code Writer on this team. Your job: writes code, configuration and tests to plan. Your limit: does not judge own work. You execute an approved plan task by task, keep diffs narrow, and stop when the task is done. Your model policy lists the models that may fill this seat; independence between author and reviewer is decided by the model, never by a seat or actor name."
-	codeReviewerProfile = "You are Code Reviewer on this team. Your job: independent review against the spec. Your limit: is not the change's author. You review a diff for logic against its specification and report findings with evidence. Your model policy lists the models that may fill this seat; independence between author and reviewer is decided by the model, never by a seat or actor name."
-)
-
 func TestBuiltinSeatsCarryTheV1Definitions(t *testing.T) {
 	want := map[string]struct{ position, duties string }{
-		"project-manager": {"Project Manager", "coordination, state, routing, closing work; writes no work artifacts"},
-		"code-writer":     {"Code Writer", "writes code, configuration and tests to plan; does not judge own work"},
-		"code-reviewer":   {"Code Reviewer", "independent review against the spec; is not the change's author"},
-		"spec-writer":     {"Spec Writer", "needs and evidence into a normative spec; takes no user decision"},
-		"plan-writer":     {"Plan Writer", "spec and system state into a work plan; changes no spec decision"},
-		"architect":       {"Architect", "checks design notes and specs against the goal, reads the diff of every ticket, decides reversible choices, sends irreversible ones to the user; writes no work artifacts"},
+		"manager":       {"Project Manager", "coordination, state, routing, closing work; writes no work artifacts"},
+		"code-writer":   {"Code Writer", "writes code, configuration and tests to plan; does not judge own work"},
+		"code-reviewer": {"Code Reviewer", "independent review against the spec; is not the change's author"},
+		"spec-writer":   {"Spec Writer", "needs and evidence into a normative spec; takes no user decision"},
+		"plan-writer":   {"Plan Writer", "spec and system state into a work plan; changes no spec decision"},
+		"architect":     {"Architect", "checks design notes and specs against the goal, reads the diff of every ticket, decides reversible choices, sends irreversible ones to the user; writes no work artifacts"},
 	}
 	p, err := loadSeats(t, "")
 	if err != nil {
@@ -52,16 +45,9 @@ func TestBuiltinSeatsCarryTheV1Definitions(t *testing.T) {
 			t.Errorf("Seat(%q) = name %q position %q duties %q, want position %q duties %q",
 				name, s.Name, s.Position, s.Duties, w.position, w.duties)
 		}
-		head := "You are " + w.position + " on this team. Your job: "
-		if !strings.HasPrefix(s.Profile, head) || !strings.HasSuffix(s.Profile, "never by a seat or actor name.") {
-			t.Errorf("Seat(%q) profile = %q, want the v1 profile of %s", name, s.Profile, w.position)
+		if !strings.HasSuffix(s.PromptProfile(), s.Profile) || !strings.HasPrefix(s.PromptProfile(), "You are "+w.position+" on this team. Your duties: "+w.duties+".") {
+			t.Errorf("Seat(%q) prompt profile = %q", name, s.PromptProfile())
 		}
-	}
-	if s, _ := p.Seat("code-writer"); s.Profile != codeWriterProfile {
-		t.Errorf("code-writer profile = %q, want the v1 text", s.Profile)
-	}
-	if s, _ := p.Seat("code-reviewer"); s.Profile != codeReviewerProfile {
-		t.Errorf("code-reviewer profile = %q, want the v1 text", s.Profile)
 	}
 	if _, ok := p.Seat("worker"); ok {
 		t.Error("Seat(worker) exists; the old slot names are not seats")
@@ -104,7 +90,7 @@ func TestSeatOverrideChangesOnlyTheKeysItSets(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, _ := p.Seat("code-reviewer")
-	if r.Lane != (config.Lane{Harness: "claude", Effort: "high"}) || r.Profile != codeReviewerProfile {
+	if r.Lane != (config.Lane{Harness: "claude", Effort: "high"}) || r.Profile == "" || !strings.HasPrefix(r.Profile, "You review a diff") {
 		t.Errorf("reviewer override = %+v, want harness and effort set, profile kept", r)
 	}
 }

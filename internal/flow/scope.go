@@ -6,6 +6,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/mfh7/anjir/v2/internal/config"
 )
 
 // ParseScope turns a comma-separated --scope value into a task's path scope.
@@ -69,13 +71,35 @@ func inScope(scope []string, file string) bool {
 	return false
 }
 
-// outOfScope returns the changed paths that lie outside scope, in order.
-func outOfScope(scope, changed []string) []string {
-	var off []string
+// Reserved is a set of path globs that belong to another write seat, such as
+// the documents of the doc-writer. A run in a different writer seat never
+// changes them, whatever its scope says.
+type Reserved struct {
+	Seat  string
+	Globs []string
+}
+
+// offLimits returns the changed paths a task may not change, in order: the
+// paths outside scope and the paths inside the globs of a reserved seat. It
+// also returns the reserved subset and the seats that own it, so the error can
+// say why a path inside the scope is refused.
+func offLimits(scope []string, reserved []Reserved, changed []string) (off, held, owners []string) {
 	for _, f := range changed {
-		if !inScope(scope, f) {
+		bad := !inScope(scope, f)
+		for _, r := range reserved {
+			if config.PathsMatch(r.Globs, []string{f}) {
+				bad = true
+				if !slices.Contains(held, f) {
+					held = append(held, f)
+				}
+				if !slices.Contains(owners, r.Seat) {
+					owners = append(owners, r.Seat)
+				}
+			}
+		}
+		if bad {
 			off = append(off, f)
 		}
 	}
-	return off
+	return off, held, owners
 }

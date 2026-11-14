@@ -74,7 +74,7 @@ func TestInScopeHoldsPathsAtBoundaries(t *testing.T) {
 }
 
 func TestOutOfScopeKeepsChangedOrder(t *testing.T) {
-	got := outOfScope([]string{"frontend/"}, []string{"tally/db.py", "frontend/a.ts", "README.md"})
+	got, _, _ := offLimits([]string{"frontend/"}, nil, []string{"tally/db.py", "frontend/a.ts", "README.md"})
 	if want := []string{"tally/db.py", "README.md"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("outOfScope = %q, want %q", got, want)
 	}

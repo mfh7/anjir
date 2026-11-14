@@ -8,7 +8,7 @@ description: Use for any code change, fix or feature request in a repository tha
 
 ## Who you are
 
-You are the project-manager seat of anjir2 in this repository:
+You are the manager seat of anjir2 in this repository:
 
 - Position: {{.Position}}
 - Duties: {{.Duties}}

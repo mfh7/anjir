@@ -8,7 +8,7 @@ import (
 // TestSkillRefusesNamesWithoutASkill: the two seats without a skill and any
 // other name, including a path, are refused.
 func TestSkillRefusesNamesWithoutASkill(t *testing.T) {
-	for _, name := range []string{"spec-writer", "plan-writer", "", "../x", "skills/../project-manager"} {
+	for _, name := range []string{"spec-writer", "plan-writer", "", "../x", "skills/../manager", oldManagerSeat} {
 		if _, err := Skill(name); err == nil {
 			t.Errorf("Skill(%q) succeeded, want a refusal", name)
 		}
@@ -18,8 +18,8 @@ func TestSkillRefusesNamesWithoutASkill(t *testing.T) {
 // TestSkillFilesAreWellFormed: each embedded file starts with its frontmatter
 // name, holds no tab character and ends with one newline.
 func TestSkillFilesAreWellFormed(t *testing.T) {
-	if len(Seats()) != 4 {
-		t.Errorf("Seats() = %v, want four seats", Seats())
+	if len(Seats()) != 6 {
+		t.Errorf("Seats() = %v, want six seats", Seats())
 	}
 	for _, seat := range Seats() {
 		text, err := Skill(seat)
@@ -41,7 +41,7 @@ func TestSkillFilesAreWellFormed(t *testing.T) {
 // TestFilesIsExported: the embedded filesystem is exported, so a caller can
 // read a skill file without going through Skill.
 func TestFilesIsExported(t *testing.T) {
-	b, err := Files.ReadFile("skills/project-manager.md")
+	b, err := Files.ReadFile("skills/manager.md")
 	if err != nil {
 		t.Fatalf("Files.ReadFile: %v", err)
 	}
@@ -85,11 +85,11 @@ func TestWaitRuleIsInWriter(t *testing.T) {
 	assertHasPhrases(t, "code-writer", "by its pid", "has a timeout")
 }
 
-// TestWaitRuleIsInManager: after a launch the project manager ends its turn,
+// TestWaitRuleIsInManager: after a launch the manager ends its turn,
 // waiting in the foreground is forbidden, and the only fallback is one
 // background command.
 func TestWaitRuleIsInManager(t *testing.T) {
-	assertHasPhrases(t, "project-manager", "end the turn", "forbidden", "run_in_background")
+	assertHasPhrases(t, "manager", "end the turn", "forbidden", "run_in_background")
 }
 
 // TestNoSkillRemovesScratchWithRmOfCommandSubstitution: no skill tells an agent
@@ -115,15 +115,29 @@ func TestTextAndCommentsSection(t *testing.T) {
 	assertHasPhrases(t, "code-reviewer", "humanizer", "antislop-code", "Use antislop during for this session.", "do not announce the mode, the VERDICT line stays first, and go on", "(style)", "NON-blocking")
 }
 
-// TestTextAndCommentsInManagerAndArchitect: the project manager and the architect
+// TestTextAndCommentsInManagerAndArchitect: the manager and the architect
 // each have one "Text and comments" section that names the humanizer and antislop
 // skills and carries the session's antislop mode sentence. These seats write no
 // code, so the section does not mention antislop-code.
 func TestTextAndCommentsInManagerAndArchitect(t *testing.T) {
-	for _, seat := range []string{"project-manager", "architect"} {
+	for _, seat := range []string{"manager", "architect"} {
 		if n := strings.Count(skillText(t, seat), "\n## Text and comments\n"); n != 1 {
 			t.Errorf("%s skill has %d \"## Text and comments\" headings, want 1", seat, n)
 		}
 		assertHasPhrases(t, seat, "humanizer", "antislop", "Use antislop during for this session.")
 	}
 }
+
+// TestDocSkillsPhrases: the doc-writer skill makes the humanizer mandatory and
+// names the new reader; the doc-reviewer skill blocks a missing humanizer pass.
+func TestDocSkillsPhrases(t *testing.T) {
+	isolateHome(t)
+	assertHasPhrases(t, "doc-writer", "new to the project", "No internal jargon", "milestone names, ticket codes, actor names", "Check every claim against the code", "short", "docs/", "The skill `humanizer` is required", "Say in your report", "no humanizer pass was done")
+	if strings.Contains(skillText(t, "doc-writer"), "when it is available") {
+		t.Error("doc-writer skill still makes the humanizer optional")
+	}
+	assertHasPhrases(t, "doc-reviewer", "A humanizer pass", "Readability for a new reader", "Every claim against the code", "A missing humanizer is blocking", "VERDICT: blocking: humanizer pass not done", "do NOT edit files", "--role reviewer")
+}
+
+// oldManagerSeat is the name the manager seat had before its rename; no alias is kept.
+const oldManagerSeat = "project" + "-manager"

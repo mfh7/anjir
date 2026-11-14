@@ -18,20 +18,22 @@ func isolateHome(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 }
 
-// oldSeats is the data of the six seats as the Go literal held it before the
-// seats became data, pinned here as literals.
-var oldSeats = []struct{ name, position, duties, profile string }{
-	{"project-manager", "Project Manager", "coordination, state, routing, closing work; writes no work artifacts", "You are Project Manager on this team. Your job: coordination, state, routing, closing work. Your limit: writes no work artifacts. You keep the project state, route each piece of work to the seat that fits it, and close finished work. Your model policy lists the models that may fill this seat; independence between author and reviewer is decided by the model, never by a seat or actor name."},
-	{"code-writer", "Code Writer", "writes code, configuration and tests to plan; does not judge own work", "You are Code Writer on this team. Your job: writes code, configuration and tests to plan. Your limit: does not judge own work. You execute an approved plan task by task, keep diffs narrow, and stop when the task is done. Your model policy lists the models that may fill this seat; independence between author and reviewer is decided by the model, never by a seat or actor name."},
-	{"code-reviewer", "Code Reviewer", "independent review against the spec; is not the change's author", "You are Code Reviewer on this team. Your job: independent review against the spec. Your limit: is not the change's author. You review a diff for logic against its specification and report findings with evidence. Your model policy lists the models that may fill this seat; independence between author and reviewer is decided by the model, never by a seat or actor name."},
-	{"spec-writer", "Spec Writer", "needs and evidence into a normative spec; takes no user decision", "You are Spec Writer on this team. Your job: needs and evidence into a normative spec. Your limit: takes no user decision. You write numbered requirements with matching acceptance criteria, based on checked facts. Your model policy lists the models that may fill this seat; independence between author and reviewer is decided by the model, never by a seat or actor name."},
-	{"plan-writer", "Plan Writer", "spec and system state into a work plan; changes no spec decision", "You are Plan Writer on this team. Your job: spec and system state into a work plan. Your limit: changes no spec decision. You write ordered tasks with files, tests and expected results for the approved specification. Your model policy lists the models that may fill this seat; independence between author and reviewer is decided by the model, never by a seat or actor name."},
-	{"architect", "Architect", "checks design notes and specs against the goal, reads the diff of every ticket, decides reversible choices, sends irreversible ones to the user; writes no work artifacts", "You are Architect on this team. Your job: checks design notes and specs against the goal, reads the diff of every ticket, decides reversible choices, sends irreversible ones to the user. Your limit: writes no work artifacts. You are an active guard: you keep the work inside the goal, you say OK or blocking with a reason, and you never merge, commit, push, rebuild or install. Your model policy lists the models that may fill this seat; independence between author and reviewer is decided by the model, never by a seat or actor name."},
+// oldSeats is the name, position and duties of the six seats as the Go literal
+// held them before the seats became data (the manager had another name
+// then), pinned here as literals.
+var oldSeats = []struct{ name, position, duties string }{
+	{"manager", "Project Manager", "coordination, state, routing, closing work; writes no work artifacts"},
+	{"code-writer", "Code Writer", "writes code, configuration and tests to plan; does not judge own work"},
+	{"code-reviewer", "Code Reviewer", "independent review against the spec; is not the change's author"},
+	{"spec-writer", "Spec Writer", "needs and evidence into a normative spec; takes no user decision"},
+	{"plan-writer", "Plan Writer", "spec and system state into a work plan; changes no spec decision"},
+	{"architect", "Architect", "checks design notes and specs against the goal, reads the diff of every ticket, decides reversible choices, sends irreversible ones to the user; writes no work artifacts"},
 }
 
 // TestBuiltinSeatsLoad: the embedded file reads, the six old seats come back
-// with the old name, position, duties and profile, in the old order, and
-// the doc-writer follows them.
+// with their name, position and duties in the old order, and the doc-writer and
+// the doc-reviewer follow them. No profile names a policy of models or repeats its
+// duties.
 func TestBuiltinSeatsLoad(t *testing.T) {
 	isolateHome(t)
 	if err := config.BuiltinLoadError(); err != nil {
@@ -42,8 +44,11 @@ func TestBuiltinSeatsLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	names := config.SeatNames()
-	if len(names) != len(oldSeats)+1 || names[len(names)-1] != "doc-writer" {
-		t.Fatalf("SeatNames() = %v, want the six old seats and then doc-writer", names)
+	if len(names) != len(oldSeats)+2 || names[len(names)-2] != "doc-writer" || names[len(names)-1] != "doc-reviewer" {
+		t.Fatalf("SeatNames() = %v, want the six old seats, doc-writer and doc-reviewer", names)
+	}
+	if _, ok := p.Seat(oldManagerSeat); ok {
+		t.Error(oldManagerSeat + " is a seat; it was renamed to manager")
 	}
 	for i, w := range oldSeats {
 		if names[i] != w.name {
@@ -53,8 +58,8 @@ func TestBuiltinSeatsLoad(t *testing.T) {
 		if !ok {
 			t.Fatalf("Seat(%q) is missing", w.name)
 		}
-		if s.Name != w.name || s.Position != w.position || s.Duties != w.duties || s.Profile != w.profile {
-			t.Errorf("Seat(%q) = %+v, want position %q duties %q profile %q", w.name, s, w.position, w.duties, w.profile)
+		if s.Name != w.name || s.Position != w.position || s.Duties != w.duties {
+			t.Errorf("Seat(%q) = %+v, want position %q duties %q", w.name, s, w.position, w.duties)
 		}
 		if s.Lane != (config.Lane{}) {
 			t.Errorf("Seat(%q) has a built-in lane %+v; a lane is the user's choice", w.name, s.Lane)
@@ -62,8 +67,34 @@ func TestBuiltinSeatsLoad(t *testing.T) {
 	}
 }
 
+// TestProfilesHoldWhatDutiesDoNot: no built-in profile mentions a policy of models
+// or the "Your job" opener, or repeats its duties; the prompt profile opens with
+// the position and the duties, and an empty profile leaves the opener alone.
+func TestProfilesHoldWhatDutiesDoNot(t *testing.T) {
+	isolateHome(t)
+	p, err := loadSeats(t, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range config.SeatNames() {
+		s, _ := p.Seat(name)
+		low := strings.ToLower(s.Profile)
+		if s.Profile == "" || strings.Contains(low, "model "+"policy") || strings.Contains(s.Profile, "Your job") || strings.Contains(s.Profile, "You are "+s.Position) || strings.Contains(s.Profile, s.Duties) {
+			t.Errorf("seat %s profile = %q", name, s.Profile)
+		}
+		want := "You are " + s.Position + " on this team. Your duties: " + s.Duties + ". " + s.Profile
+		if got := s.PromptProfile(); got != want {
+			t.Errorf("seat %s PromptProfile = %q, want %q", name, got, want)
+		}
+	}
+	if got := (config.Seat{Position: "X", Duties: "does y"}).PromptProfile(); got != "You are X on this team. Your duties: does y." {
+		t.Errorf("empty profile PromptProfile = %q", got)
+	}
+}
+
 // TestBuiltinDoesAndDocWriter: only the code-writer writes among the old seats,
-// only the code-reviewer reviews, and the doc-writer is the data D-141 gives.
+// the code-reviewer and the doc-reviewer review, and the doc-writer is reviewed
+// by the doc-reviewer.
 func TestBuiltinDoesAndDocWriter(t *testing.T) {
 	isolateHome(t)
 	p, err := loadSeats(t, "")
@@ -71,7 +102,7 @@ func TestBuiltinDoesAndDocWriter(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, does := range map[string]string{
-		"project-manager": "", "code-writer": "write", "code-reviewer": "review",
+		"manager": "", "code-writer": "write", "code-reviewer": "review",
 		"spec-writer": "", "plan-writer": "", "architect": "",
 	} {
 		if s, _ := p.Seat(name); s.Does != does {
@@ -82,18 +113,22 @@ func TestBuiltinDoesAndDocWriter(t *testing.T) {
 	if !ok {
 		t.Fatal("Seat(doc-writer) is missing")
 	}
-	if d.Position != "Doc Writer" || d.Duties != "writes documents for new readers; uses the humanizer skill when it is available" ||
-		d.Does != "write" || d.Tier != "reviewed" || d.Reviewer != "code-reviewer" {
+	if d.Position != "Doc Writer" || d.Duties != "writes documents for a reader who is new to the project; the humanizer skill is required" ||
+		d.Does != "write" || d.Tier != "reviewed" || d.Reviewer != "doc-reviewer" || d.Skill != "doc-writer.md" || !d.SkillBuiltin {
 		t.Errorf("doc-writer = %+v", d)
 	}
 	if !slices.Equal(d.Paths, []string{"README.md", "docs/**", "CHANGELOG.md", "SECURITY.md"}) {
 		t.Errorf("doc-writer paths = %v", d.Paths)
 	}
-	if d.Lane != (config.Lane{}) || d.Skill != "" {
-		t.Errorf("doc-writer has a lane or a skill: %+v", d)
+	if d.Lane != (config.Lane{}) || strings.Contains(d.Duties, "when it is available") || !strings.Contains(d.Profile, "If it is not available, you say so in your report") {
+		t.Errorf("doc-writer has a lane or an optional humanizer: %+v", d)
 	}
-	if want := "You are Doc Writer on this team. Your job: writes documents for new readers; uses the humanizer skill when it is available."; d.Profile != want {
-		t.Errorf("doc-writer profile = %q, want %q", d.Profile, want)
+	r, ok := p.Seat("doc-reviewer")
+	if !ok {
+		t.Fatal("Seat(doc-reviewer) is missing")
+	}
+	if r.Position != "Doc Reviewer" || r.Does != "review" || r.Skill != "doc-reviewer.md" || !r.SkillBuiltin || r.Lane != (config.Lane{}) || len(r.Paths) != 0 {
+		t.Errorf("doc-reviewer = %+v", r)
 	}
 	if !p.IsWriterSeat("doc-writer") || !p.IsWriterSeat("code-writer") || p.IsWriterSeat("code-reviewer") || p.IsWriterSeat("architect") || p.IsWriterSeat("nobody") {
 		t.Error("IsWriterSeat does not follow does = write")
@@ -112,7 +147,7 @@ func TestSeatTableOverridesABuiltInKey(t *testing.T) {
 	if d.Lane != (config.Lane{Harness: "claude", Model: "opus"}) || d.Tier != "spec" || !slices.Equal(d.Paths, []string{"guide/**"}) {
 		t.Errorf("doc-writer = %+v", d)
 	}
-	if d.Position != "Doc Writer" || d.Reviewer != "code-reviewer" || d.Does != "write" {
+	if d.Position != "Doc Writer" || d.Reviewer != "doc-reviewer" || d.Does != "write" {
 		t.Errorf("an override changed a key it did not set: %+v", d)
 	}
 }
@@ -132,8 +167,8 @@ func TestNewSeatNeedsItsKeys(t *testing.T) {
 	if !ok || s.Position != "Test Writer" || s.Does != "write" {
 		t.Fatalf("Seat(test-writer) = %+v, %v", s, ok)
 	}
-	if want := "You are Test Writer on this team. Your job: writes tests."; s.Profile != want {
-		t.Errorf("profile = %q, want %q", s.Profile, want)
+	if want := "You are Test Writer on this team. Your duties: writes tests."; s.PromptProfile() != want {
+		t.Errorf("prompt profile = %q, want %q", s.PromptProfile(), want)
 	}
 	names := p.SeatNames()
 	if names[len(names)-1] != "test-writer" || len(names) != len(config.SeatNames())+1 {
@@ -174,7 +209,7 @@ func TestSeatTableErrors(t *testing.T) {
 		{"unknown actor", "\n[seats.doc-writer]\nactor = \"Nobody\"\n", `unknown actor "Nobody"`},
 		{"bad path glob", "\n[seats.doc-writer]\npaths = [\"/etc/**\"]\n", "paths entry"},
 		{"path glob with ..", "\n[seats.doc-writer]\npaths = [\"../x\"]\n", "paths entry"},
-		{"breaking the reviewer of the doc-writer", "\n[seats.code-reviewer]\ndoes = \"write\"\n", `seat "doc-writer"`},
+		{"breaking the reviewer of the doc-writer", "\n[seats.doc-reviewer]\ndoes = \"write\"\n", `seat "doc-writer"`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -349,3 +384,6 @@ func TestSeatsForScope(t *testing.T) {
 		}
 	}
 }
+
+// oldManagerSeat is the name the manager seat had before its rename; no alias is kept.
+const oldManagerSeat = "project" + "-manager"

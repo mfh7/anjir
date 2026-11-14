@@ -7,7 +7,7 @@ import (
 )
 
 // What a seat does in a run. A seat without does is never picked by run:
-// the project manager, the architect and the spec and plan writers.
+// the manager, the architect and the spec and plan writers.
 const (
 	DoesWrite  = "write"
 	DoesReview = "review"
@@ -24,7 +24,8 @@ const (
 const DefaultReviewer = "code-reviewer"
 
 // Seat is one role a run is filled by: its position, its duties and its
-// profile, which opens the prompt of the runs in that seat. Lane is the seat's
+// profile. The profile holds what the duties do not say; PromptProfile joins
+// the three into the text that opens the prompt of the runs in that seat. Lane is the seat's
 // own choice of harness, model, effort and actor; an empty field leaves the
 // choice to the settings and the roster.
 type Seat struct {
@@ -84,9 +85,6 @@ func (p Project) Seat(name string) (Seat, bool) {
 	if hasTable {
 		s = applyOverride(s, o)
 	}
-	if s.Profile == "" {
-		s.Profile = defaultProfile(s.Position, s.Duties)
-	}
 	return s, true
 }
 
@@ -123,9 +121,15 @@ func firstSet(values ...string) string {
 	return ""
 }
 
-// defaultProfile is the profile of a seat that sets none.
-func defaultProfile(position, duties string) string {
-	return "You are " + position + " on this team. Your job: " + duties + "."
+// PromptProfile is the text that opens the prompt of a run in this seat: the
+// position and the duties, then the profile. A seat with no profile gets the
+// opener alone.
+func (s Seat) PromptProfile() string {
+	opener := "You are " + s.Position + " on this team. Your duties: " + s.Duties + "."
+	if s.Profile == "" {
+		return opener
+	}
+	return opener + " " + s.Profile
 }
 
 // ReviewerName is the seat that reviews s: its reviewer key, else

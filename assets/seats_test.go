@@ -36,11 +36,11 @@ func TestBuiltinSeatsFile(t *testing.T) {
 			}
 		}
 	}
-	want := []string{"project-manager", "code-writer", "code-reviewer", "spec-writer", "plan-writer", "architect", "doc-writer"}
+	want := []string{"manager", "code-writer", "code-reviewer", "spec-writer", "plan-writer", "architect", "doc-writer", "doc-reviewer"}
 	if !slices.Equal(names, want) {
 		t.Errorf("seats = %v, want %v", names, want)
 	}
-	if got := Seats(); !slices.Equal(got, []string{"project-manager", "code-writer", "code-reviewer", "architect"}) {
+	if got := Seats(); !slices.Equal(got, []string{"manager", "code-writer", "code-reviewer", "architect", "doc-writer", "doc-reviewer"}) {
 		t.Errorf("Seats() = %v", got)
 	}
 }
@@ -50,9 +50,10 @@ func TestBuiltinSeatsFile(t *testing.T) {
 func TestBuiltinSeatsReturnsACopy(t *testing.T) {
 	isolateHome(t)
 	a, _ := BuiltinSeats()
-	a[len(a)-1].Paths[0] = "changed"
+	i := slices.IndexFunc(a, func(s BuiltinSeat) bool { return s.Name == "doc-writer" })
+	a[i].Paths[0] = "changed"
 	b, _ := BuiltinSeats()
-	if b[len(b)-1].Paths[0] == "changed" {
+	if b[i].Paths[0] == "changed" {
 		t.Error("BuiltinSeats shares its paths with the caller")
 	}
 }

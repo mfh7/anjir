@@ -321,7 +321,7 @@ func (d Deps) reviewFix(ctx context.Context, s reviewStep, pane, testCmd, findin
 	if err := d.commitWork(s.dir, s.id); err != nil {
 		return err
 	}
-	g, err := d.verify(ctx, s.dir, s.base, testCmd, s.req.ExtraTestCmd, s.req.Scope)
+	g, err := d.verify(ctx, s.dir, s.base, testCmd, s.req.ExtraTestCmd, s.req.Scope, s.req.Reserved)
 	if err != nil {
 		return err
 	}

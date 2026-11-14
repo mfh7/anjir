@@ -151,12 +151,19 @@ func fixPrompt(a agentPrompt, base string, scope []string, g gate) string {
 		fmt.Fprintf(&b, "the project test command failed:\n\n%s\n\n", tail(g.out, maxTailRunes))
 	}
 	if len(g.off) > 0 {
-		fmt.Fprintf(&b, "these changed files are outside the paths this task may change (%s):\n\n", scopeText(scope))
+		if len(scope) > 0 {
+			fmt.Fprintf(&b, "these changed files are outside the paths this task may change (%s):\n\n", scopeText(scope))
+		} else {
+			b.WriteString("these changed files may not be changed by this task:\n\n")
+		}
 		for _, f := range g.off {
 			fmt.Fprintf(&b, "%s: restore it with git checkout %s -- %s, or git rm -- %s if %s does not have it\n",
 				f, base, shellQuote(f), shellQuote(f), base)
 		}
 		b.WriteString("\nrestore each of them, do not change other files, then commit.\n\n")
+		if len(g.held) > 0 {
+			fmt.Fprintf(&b, "%s belong to the %s seat, so this task never changes them: list the document changes the task needs in your report, for a ticket of that seat.\n\n", strings.Join(g.held, ", "), strings.Join(g.owners, " and "))
+		}
 	}
 	fmt.Fprintf(&b, "fix the problems above, then when done %s\n\ndo not push; do not merge",
 		reportHow(a.exe, a.id, "<short summary>"))

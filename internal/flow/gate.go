@@ -2,6 +2,7 @@ package flow
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -20,6 +21,9 @@ type gate struct {
 	// check. Empty when no command failed.
 	cmd string
 	off []string
+	// held are the paths of off that belong to another write seat, and owners
+	// are those seats.
+	held, owners []string
 }
 
 // failed reports whether the round failed a test or left the scope.
@@ -37,6 +41,7 @@ type work struct {
 	// empty means none.
 	extraTestCmd string
 	scope        []string
+	reserved     []Reserved
 	note         func(kind, line string) error
 	runs         *runBook
 }
@@ -47,7 +52,7 @@ type work struct {
 // add to the gate, never replace, skip or shorten the main command. A failing
 // test or an out-of-scope path is a gate result; only a git failure is an
 // error.
-func (d Deps) verify(ctx context.Context, dir, base, testCmd, extraCmd string, scope []string) (gate, error) {
+func (d Deps) verify(ctx context.Context, dir, base, testCmd, extraCmd string, scope []string, reserved []Reserved) (gate, error) {
 	out, testErr := d.runTests(ctx, dir, testCmd)
 	failed := testCmd
 	if testErr == nil && extraCmd != "" {
@@ -66,7 +71,8 @@ func (d Deps) verify(ctx context.Context, dir, base, testCmd, extraCmd string, s
 	if err != nil {
 		return gate{}, fmt.Errorf("list changed files: %w", err)
 	}
-	return gate{out: out, testErr: testErr, cmd: failed, off: outOfScope(scope, changed)}, nil
+	off, held, owners := offLimits(scope, reserved, changed)
+	return gate{out: out, testErr: testErr, cmd: failed, off: off, held: held, owners: owners}, nil
 }
 
 // maxGateLine bounds the test event line of a failing gate. The ledger keeps
@@ -202,9 +208,14 @@ func fixLine(g gate) string {
 	return "fix: re-prompted the worker with the failing test output"
 }
 
-// scopeErr is the error for paths that stay outside the scope after a fix.
-func scopeErr(when string, off []string) error {
-	return fmt.Errorf("%s: outside the scope: %s", when, strings.Join(off, ", "))
+// scopeErr is the error for paths that stay outside the scope after a fix. It
+// also names the seat that owns the paths held back for it.
+func scopeErr(when string, g gate) error {
+	msg := fmt.Sprintf("%s: outside the scope: %s", when, strings.Join(g.off, ", "))
+	if len(g.held) > 0 {
+		msg += fmt.Sprintf("; %s belong to the %s seat", strings.Join(g.held, ", "), strings.Join(g.owners, " and "))
+	}
+	return errors.New(msg)
 }
 
 // gateWork checks the worker's committed work: the tests and the scope. A
@@ -212,7 +223,7 @@ func scopeErr(when string, off []string) error {
 // It returns nil when the work passes; otherwise the error is the cause the
 // task stops with. Nothing loops after the fix round.
 func (d Deps) gateWork(ctx context.Context, w work) error {
-	g, err := d.verify(ctx, w.dir, w.base, w.testCmd, w.extraTestCmd, w.scope)
+	g, err := d.verify(ctx, w.dir, w.base, w.testCmd, w.extraTestCmd, w.scope, w.reserved)
 	if err != nil {
 		return err
 	}
@@ -225,7 +236,7 @@ func (d Deps) gateWork(ctx context.Context, w work) error {
 	if err := d.fixOnce(ctx, w, g); err != nil {
 		return err
 	}
-	g, err = d.verify(ctx, w.dir, w.base, w.testCmd, w.extraTestCmd, w.scope)
+	g, err = d.verify(ctx, w.dir, w.base, w.testCmd, w.extraTestCmd, w.scope, w.reserved)
 	if err != nil {
 		return err
 	}
@@ -255,11 +266,11 @@ func finalGateErr(testWhen, scopeWhen string, g gate) error {
 	}
 	switch {
 	case testPart != nil && len(g.off) > 0:
-		return fmt.Errorf("%w; %w", testPart, scopeErr(scopeWhen, g.off))
+		return fmt.Errorf("%w; %w", testPart, scopeErr(scopeWhen, g))
 	case testPart != nil:
 		return testPart
 	case len(g.off) > 0:
-		return scopeErr(scopeWhen, g.off)
+		return scopeErr(scopeWhen, g)
 	}
 	return nil
 }

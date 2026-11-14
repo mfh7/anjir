@@ -76,7 +76,8 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 		return req, err
 	}
 	reviewerSeat := writer.ReviewerName()
-	req.WriterProfile = writer.Profile
+	req.Reserved = reservedPaths(p, writer.Name)
+	req.WriterProfile = writer.PromptProfile()
 	req.ReviewerProfile = seatProfile(p, reviewerSeat)
 	home, err := writerClaudeHome(l, writer.Name)
 	if err != nil {
@@ -121,6 +122,20 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 	return req, nil
 }
 
+// reservedPaths lists the paths of every write seat other than the one that
+// runs. The scope gate refuses a change in them: a run in the code-writer seat
+// never edits the documents of the doc-writer, however the run was chosen.
+func reservedPaths(p config.Project, running string) []flow.Reserved {
+	var out []flow.Reserved
+	for _, name := range p.SeatNames() {
+		s, _ := p.Seat(name)
+		if name != running && s.Does == config.DoesWrite && len(s.Paths) > 0 {
+			out = append(out, flow.Reserved{Seat: name, Globs: s.Paths})
+		}
+	}
+	return out
+}
+
 // specLane is the lane of the spec-writer and the plan-writer: the
 // seat.spec-writer settings, each field falling back to the code-writer lane.
 // It reads no roster and runs no quota check: the code-writer lane already
@@ -154,11 +169,13 @@ func specLane(l *ledger.Ledger, worker flow.Lane) (flow.Lane, error) {
 	}, nil
 }
 
-// seatProfile is the profile of a built-in seat, empty when the seat is
-// missing.
+// seatProfile is the prompt profile of a seat, empty when the seat is missing.
 func seatProfile(p config.Project, seat string) string {
-	s, _ := p.Seat(seat)
-	return s.Profile
+	s, ok := p.Seat(seat)
+	if !ok {
+		return ""
+	}
+	return s.PromptProfile()
 }
 
 // noWorkerHarness is the error when no writer harness can be found anywhere.
@@ -244,7 +261,7 @@ func (a *App) fillLaneWithActor(ctx context.Context, l *ledger.Ledger, p config.
 	}
 	// Validate that the seat exists when an actor is configured
 	if !hasSeat {
-		return lane, "", fmt.Errorf("unknown seat %q with actor %q: the built-in seats are code-writer, code-reviewer, project-manager, spec-writer, plan-writer", seat, actorName)
+		return lane, "", fmt.Errorf("unknown seat %q with actor %q: the built-in seats are code-writer, code-reviewer, manager, spec-writer, plan-writer, architect, doc-writer, doc-reviewer", seat, actorName)
 	}
 	// Resolution order per docs/design.md §2: flags > settings > actor > seat override
 	// (old worker.*/reviewer.* keys are included in settings via keysOf)

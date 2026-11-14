@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -22,6 +23,7 @@ func seatEnv(t *testing.T) *specResolveEnv {
 		"doc-writer":    {Harness: "claude", Model: "opus"},
 		"code-writer":   {Harness: "pi", Model: "glm"},
 		"code-reviewer": {Harness: "codex", Model: "gpt"},
+		"doc-reviewer":  {Harness: "codex", Model: "gpt"},
 	}
 	return e
 }
@@ -128,13 +130,13 @@ func TestDocWriterRunTakesItsLaneAndAReviewer(t *testing.T) {
 	if got.Seat != "doc-writer" || got.Tier != flow.TierReviewed {
 		t.Errorf("seat %q tier %q, want doc-writer at the reviewed tier", got.Seat, got.Tier)
 	}
-	if !strings.HasPrefix(got.WriterProfile, "You are Doc Writer on this team.") {
+	if !strings.HasPrefix(got.WriterProfile, "You are Doc Writer on this team. Your duties: writes documents for a reader who is new to the project") {
 		t.Errorf("writer profile = %q", got.WriterProfile)
 	}
 	if got.Reviewer.Harness != "codex" || got.Reviewer.Model != "gpt" {
-		t.Errorf("reviewer = %+v, want the code-reviewer lane", got.Reviewer)
+		t.Errorf("reviewer = %+v, want the doc-reviewer lane", got.Reviewer)
 	}
-	if !strings.HasPrefix(got.ReviewerProfile, "You are Code Reviewer on this team.") {
+	if !strings.HasPrefix(got.ReviewerProfile, "You are Doc Reviewer on this team. Your duties: independent review of documents") {
 		t.Errorf("reviewer profile = %q", got.ReviewerProfile)
 	}
 }
@@ -145,7 +147,7 @@ func TestDocWriterRunWithTheReviewersModelIsRefused(t *testing.T) {
 	isolateHome(t)
 	e := seatEnv(t)
 	e.req.Seat = "doc-writer"
-	e.p.Seats["code-reviewer"] = config.SeatOverride{Harness: "claude", Model: "opus"}
+	e.p.Seats["doc-reviewer"] = config.SeatOverride{Harness: "claude", Model: "opus"}
 	_, err := e.resolve(t)
 	if err == nil || !strings.Contains(err.Error(), "needs a reviewer on a different model than the writer (claude/opus)") ||
 		!strings.Contains(err.Error(), "seat.doc-writer.model") {
@@ -185,15 +187,15 @@ func TestSeatOfAnotherReviewer(t *testing.T) {
 	isolateHome(t)
 	e := seatEnv(t)
 	e.req.Seat = "doc-writer"
-	e.p.Seats["doc-reviewer"] = config.SeatOverride{Position: "Doc Reviewer", Duties: "reviews docs", Does: "review", Harness: "codex", Model: "gpt-doc"}
+	e.p.Seats["guide-reviewer"] = config.SeatOverride{Position: "Guide Reviewer", Duties: "reviews docs", Does: "review", Harness: "codex", Model: "gpt-doc"}
 	o := e.p.Seats["doc-writer"]
-	o.Reviewer = "doc-reviewer"
+	o.Reviewer = "guide-reviewer"
 	e.p.Seats["doc-writer"] = o
 	got, err := e.resolve(t)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Reviewer.Model != "gpt-doc" || !strings.HasPrefix(got.ReviewerProfile, "You are Doc Reviewer on this team.") {
+	if got.Reviewer.Model != "gpt-doc" || !strings.HasPrefix(got.ReviewerProfile, "You are Guide Reviewer on this team.") {
 		t.Errorf("reviewer = %+v, profile %q", got.Reviewer, got.ReviewerProfile)
 	}
 }
@@ -224,6 +226,56 @@ func TestSetKeysOfWriterSeats(t *testing.T) {
 	for _, key := range []string{"seat.code-reviewer.model.spec", "seat.architect.model.spec", "seat.nobody.model", "seat.nobody.model.spec", "seat.code-reviewer.claude-home"} {
 		if err := a.Set(repo, key, "x"); err == nil {
 			t.Errorf("Set %s: no error", key)
+		}
+	}
+}
+
+// TestPromptProfilesKeepPositionAndDuties: the profiles a run opens its prompt
+// with name the position and the duties of the seat, for a writer, a reviewer
+// and the doc seats, now that the profile data no longer repeats them.
+func TestPromptProfilesKeepPositionAndDuties(t *testing.T) {
+	isolateHome(t)
+	for _, c := range []struct{ seat, position string }{{"code-writer", "Code Writer"}, {"doc-writer", "Doc Writer"}} {
+		e := seatEnv(t)
+		e.req.Seat = c.seat
+		got, err := e.resolve(t)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, _ := e.p.Seat(c.seat)
+		if !strings.HasPrefix(got.WriterProfile, "You are "+c.position+" on this team. Your duties: "+s.Duties+". ") {
+			t.Errorf("%s writer profile = %q", c.seat, got.WriterProfile)
+		}
+		r, _ := e.p.Seat(s.ReviewerName())
+		if !strings.HasPrefix(got.ReviewerProfile, "You are "+r.Position+" on this team. Your duties: "+r.Duties+". ") {
+			t.Errorf("%s reviewer profile = %q", c.seat, got.ReviewerProfile)
+		}
+	}
+}
+
+// TestReservedPathsFollowTheSeat: a run in the code-writer seat reserves the
+// paths of the doc-writer, whether --seat or the automatic choice picked it; a
+// run in the doc-writer seat reserves nothing of its own.
+func TestReservedPathsFollowTheSeat(t *testing.T) {
+	isolateHome(t)
+	docGlobs := []string{"README.md", "docs/**", "CHANGELOG.md", "SECURITY.md"}
+	for _, c := range []struct {
+		name, seat string
+		scope      []string
+		want       []flow.Reserved
+	}{
+		{"automatic code-writer", "", nil, []flow.Reserved{{Seat: "doc-writer", Globs: docGlobs}}},
+		{"--seat code-writer", "code-writer", []string{"README.md", "main.go"}, []flow.Reserved{{Seat: "doc-writer", Globs: docGlobs}}},
+		{"doc-writer", "doc-writer", nil, nil},
+	} {
+		e := seatEnv(t)
+		e.req.Seat, e.req.Scope = c.seat, c.scope
+		got, err := e.resolve(t)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if !reflect.DeepEqual(got.Reserved, c.want) {
+			t.Errorf("%s: Reserved = %+v, want %+v", c.name, got.Reserved, c.want)
 		}
 	}
 }

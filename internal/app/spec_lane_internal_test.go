@@ -65,7 +65,7 @@ func TestSpecResolveProfiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveRequest: %v", err)
 	}
-	if got.SpecProfile != "SPEC PROFILE" || got.PlanProfile != "PLAN PROFILE" {
+	if want := seatProfile(e.p, seatSpecWriter); got.SpecProfile != want || !strings.HasSuffix(want, ". SPEC PROFILE") || got.PlanProfile != seatProfile(e.p, seatPlanWriter) || !strings.HasSuffix(got.PlanProfile, ". PLAN PROFILE") {
 		t.Fatalf("profiles = %q, %q; want the spec-writer and plan-writer profiles", got.SpecProfile, got.PlanProfile)
 	}
 	if want := seatProfile(e.p, seatWriter); got.WriterProfile != want {
