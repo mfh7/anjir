@@ -16,7 +16,7 @@ import (
 // seat that waits for input and runs claude, the shells Claude's Bash tool started
 // below the claude process: those are the jobs. The process tree replaces the
 // screen-text check of F4. The seat's last time with a job is recorded in the
-// ledger (seat.<seat>.background), and the progress of each job is watched, see
+// ledger (seat.<seat>.background, package seatbg), and the progress of each job is watched, see
 // jobs_act.go.
 
 const (
@@ -83,12 +83,6 @@ func InputClear(screen string) bool {
 	return inputline.Clear(screen)
 }
 
-// backgroundKey is the ledger setting that holds the last time a seat was seen
-// with a background job, or "" once it was seen with none. The board reads it.
-func backgroundKey(seat string) string {
-	return "seat." + seat + ".background"
-}
-
 // seatWait is a seat whose processes were read this tick: its name, its pane and
 // the pid of its claude process (0 when the pane runs no claude process).
 type seatWait struct {
@@ -126,7 +120,7 @@ func (o *Seats) ObserveJobs(ctx context.Context, now time.Time, warnings *[]stri
 		if o.isManager(w.seat) {
 			managerJobs = len(jobs)
 		}
-		o.recordBackground(w.seat, now, len(jobs), warnings)
+		o.recordBackground(w.seat, now, jobs, warnings)
 		o.trackJobs(ctx, now, w, all, jobs, warnings)
 	}
 	return managerJobs
@@ -197,31 +191,6 @@ func jobsOf(all []proc.Proc, claude int) []proc.Proc {
 		}
 	}
 	return jobs
-}
-
-// recordBackground keeps seat.<seat>.background. A tick that sees a job writes
-// the time it saw one (RFC3339, UTC). A tick that sees none writes the empty
-// string once, when the setting holds a time; with it already empty or unset
-// nothing is written. A failed write is a warning.
-func (o *Seats) recordBackground(seat string, now time.Time, n int, warnings *[]string) {
-	key := backgroundKey(seat)
-	current, ok, err := o.settings.Setting(key)
-	if err != nil {
-		o.warnOnce(warnings, fmt.Sprintf("seat %s background: %v", seat, err))
-		return
-	}
-	var value string
-	switch {
-	case n > 0:
-		value = now.UTC().Format(time.RFC3339)
-	case ok && current != "":
-		value = ""
-	default:
-		return
-	}
-	if err := o.settings.SetSetting(key, value); err != nil {
-		o.warnOnce(warnings, fmt.Sprintf("seat %s background: %v", seat, err))
-	}
 }
 
 // warnOnce adds msg to this tick's warnings the first time this process reports

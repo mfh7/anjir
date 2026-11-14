@@ -86,6 +86,13 @@ type Input struct {
 	// NudgedAfter is the finished task id the manager was last nudged after
 	// (the ledger setting manager.nudged-after); empty when unset.
 	NudgedAfter string
+	// IdlePeriod is the start of an all-idle period (no open task, every seat
+	// pane idle, no seat waiting for a background job) that has lasted two ticks
+	// and has not been nudged yet; zero when there is none. The observer sets it.
+	IdlePeriod time.Time
+	// IdleStart is the start of the current all-idle period from its first tick,
+	// not yet nudged; zero when there is none. A finished-task nudge marks it.
+	IdleStart time.Time
 	// ManagerBackground reports that the manager screen shows background work
 	// (D-14). Row (f) with no open task then waits the full stall bound, not
 	// managerFinishedWait. The observer sets it; false when unknown.
@@ -126,6 +133,9 @@ type Action struct {
 	// for. The executor stores it as manager.nudged-after once the nudge is
 	// carried out, so it never needs to parse Text. Empty for every other action.
 	FinishedID string
+	// IdlePeriod is the all-idle period a manager nudge is for (Input.IdlePeriod);
+	// the executor stores it as manager.nudged-idle. Zero for every other action.
+	IdlePeriod time.Time
 }
 
 // forbiddenWords are words that must always go to the user.
@@ -205,10 +215,10 @@ func Evaluate(in Input) []Action {
 	}
 
 	// Row (f), no open task (D-10): the manager may rightly wait with nothing
-	// queued, so this branch only nudges, once per finished task, and never
-	// escalates.
-	if in.ManagerIdle && in.OpenTasks == 0 && len(in.Runs) == 0 {
-		action := evaluateFinishedManager(in)
+	// queued, so this branch only nudges, and never escalates. The all-idle row
+	// also counts live idle workers.
+	if in.ManagerIdle && in.OpenTasks == 0 {
+		action := evaluateNoTicketManager(in)
 		if action.Kind != "none" {
 			actions = append(actions, action)
 		}
@@ -382,51 +392,6 @@ func evaluateRun(run Run, now time.Time, effectiveStall time.Duration, rosterLef
 	}
 
 	return Action{Kind: "none"}
-}
-
-// permissionCountdown is the text Claude Code shows under a tool permission
-// prompt while the harness will block the request by itself when the countdown
-// ends.
-const permissionCountdown = "automatically block this request in"
-
-// permissionAction is row b for a tool permission prompt. The watchdog never
-// answers it, not by a rule, a decider or a shortcut. While the countdown is on
-// screen the harness blocks the request by itself, so the action is a no-op.
-// Without a countdown the session waits for the user, so the row escalates once
-// (the executor dedupes it per episode). The no-op is Kind "none", which
-// Evaluate drops, so no ledger row is written for it.
-func permissionAction(run Run) Action {
-	if strings.Contains(run.Dialog.Text, permissionCountdown) {
-		return Action{
-			Kind:   "none",
-			Reason: "permission prompt: the harness blocks it by itself",
-		}
-	}
-	return Action{
-		Kind:   "escalate",
-		Task:   run.Task,
-		Pane:   run.Pane,
-		Reason: "permission prompt waits for the user: " + truncateRunes(commandLine(run.Dialog.Text), 120),
-	}
-}
-
-// commandLine returns the line of a dialog text that names the command: the
-// first line with a backquoted span, else the first non-empty line.
-func commandLine(text string) string {
-	var first string
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		if strings.Count(line, "`") >= 2 {
-			return line
-		}
-		if first == "" {
-			first = line
-		}
-	}
-	return first
 }
 
 // truncateRunes cuts s to at most n runes.

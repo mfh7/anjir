@@ -307,6 +307,7 @@ func NewLedgerObserver(l *ledger.Ledger, r herdr.Runner, inbox, worktrees string
 		Rows:       l,
 		Manager:    manager,
 	})
+	o.WithAllIdle(l, architectKey, seats.Manager, seats.Architect)
 	return o.WithRoles(seats.Writer, append([]string{seats.Reviewer}, seats.Reviewers...)...)
 }
 

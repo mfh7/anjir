@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/seatbg"
 )
 
 // PaneStatus is the status of one pane as reported by a probe.
@@ -36,16 +37,15 @@ type Member struct {
 	Actor       string // the actor's name, empty when none applies
 	Pane        string // the pane id, empty for idle seats without a pane
 	State       string // working, idle, blocked, done, waiting (bg), unknown, gone, no agent
-	Task        string // the task id, empty when not working
+	// Background is what a waiting (bg) seat waits for (seat.<seat>.background-what);
+	// empty when the state is another one or the watchdog stored nothing.
+	Background string
+	Task       string // the task id, empty when not working
 	// APIError is the label of the seat's open API error episode (D-83): set
 	// only for a manager or architect while its seat.<seat>.api-error setting is
 	// non-empty; empty otherwise.
 	APIError string
 }
-
-// backgroundFresh is how old a seat's background setting may be and still count:
-// the last 2 ticks of the watchdog.
-const backgroundFresh = 60 * time.Second
 
 // waitingBG is the state of a manager or architect that waits for input while a
 // background job of the seat runs.
@@ -56,8 +56,10 @@ const waitingBG = "waiting (bg)"
 // snapshot time, against which the background settings are judged.
 //
 // Settings keys, with <seat> the seat of each role:
-//   - manager.pane, seat.<seat>.observed-model, seat.<seat>.model, seat.<seat>.background
-//   - architect.pane, seat.<seat>.observed-model, seat.<seat>.model, seat.<seat>.background
+//   - manager.pane, seat.<seat>.observed-model, seat.<seat>.model, seat.<seat>.background,
+//     seat.<seat>.background-what
+//   - architect.pane, seat.<seat>.observed-model, seat.<seat>.model, seat.<seat>.background,
+//     seat.<seat>.background-what
 //   - seat.<seat>.api-error for the manager and architect seats
 //   - seat.<seat>.harness, seat.<seat>.model for the writer and reviewer seats
 //
@@ -71,7 +73,7 @@ func buildTeam(settings map[string]string, runningRuns []runInfo, probeResults m
 
 	// Manager row: only when manager.pane is set
 	if managerPane, ok := settings["manager.pane"]; ok && managerPane != "" {
-		state := seatState(probeState(managerPane, probeResults), settings["seat."+roles.Manager+".background"], now)
+		state := seatState(probeState(managerPane, probeResults), settings[seatbg.Key(roles.Manager)], now)
 		model, source := seatModel(settings, roles.Manager)
 		team = append(team, Member{
 			Seat:        roles.Manager,
@@ -82,13 +84,14 @@ func buildTeam(settings map[string]string, runningRuns []runInfo, probeResults m
 			Actor:       actorFor(model, actors),
 			Pane:        managerPane,
 			State:       state,
+			Background:  backgroundWhat(settings, roles.Manager, state),
 			APIError:    settings["seat."+roles.Manager+".api-error"],
 		})
 	}
 
 	// Architect row: only when architect.pane is set
 	if architectPane, ok := settings["architect.pane"]; ok && architectPane != "" {
-		state := seatState(probeState(architectPane, probeResults), settings["seat."+roles.Architect+".background"], now)
+		state := seatState(probeState(architectPane, probeResults), settings[seatbg.Key(roles.Architect)], now)
 		model, source := seatModel(settings, roles.Architect)
 		team = append(team, Member{
 			Seat:        roles.Architect,
@@ -99,6 +102,7 @@ func buildTeam(settings map[string]string, runningRuns []runInfo, probeResults m
 			Actor:       actorFor(model, actors),
 			Pane:        architectPane,
 			State:       state,
+			Background:  backgroundWhat(settings, roles.Architect, state),
 			APIError:    settings["seat."+roles.Architect+".api-error"],
 		})
 	}
@@ -206,23 +210,21 @@ func actorFor(model string, actors map[string]string) string {
 }
 
 // seatState is the state of a manager or architect row. It is waitingBG when
-// herdr says idle or done and the seat's background setting, an RFC3339 time,
-// is within backgroundFresh of now. A value in the future counts only when it
-// is at most backgroundFresh ahead, which allows for clock skew. Any other
-// state, and an empty, unparsable or older value, leave state as it is.
+// seatbg.Waiting says the seat waits for a background job (the rule the
+// watchdog's all-idle check uses too); any other case leaves state as it is.
 func seatState(state, background string, now time.Time) string {
-	if state != "idle" && state != "done" {
-		return state
+	if seatbg.Waiting(state, background, now) {
+		return waitingBG
 	}
-	t, err := time.Parse(time.RFC3339, background)
-	if err != nil {
-		return state
+	return state
+}
+
+// backgroundWhat is the job a seat waits for, only while its state is waitingBG.
+func backgroundWhat(settings map[string]string, seat, state string) string {
+	if state != waitingBG {
+		return ""
 	}
-	age := now.Sub(t)
-	if age < -backgroundFresh || age > backgroundFresh {
-		return state
-	}
-	return waitingBG
+	return settings[seatbg.WhatKey(seat)]
 }
 
 // probeState returns the state string for a pane from probe results.

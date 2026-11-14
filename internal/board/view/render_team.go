@@ -92,7 +92,7 @@ func teamRows(team []board.Member, narrow bool) []row {
 			parts = append(parts, whoParts(m)...)
 			parts = append(parts, part{strings.Repeat(" ", whoWidth-runeLen(who)), ""})
 		}
-		parts = append(parts, part{"  " + state, sgr})
+		parts = append(parts, part{"  " + stateWithBackground(state, m.Background), sgr})
 		if label := sanitize(m.APIError); label != "" && (m.Role == board.RoleManager || m.Role == board.RoleArchitect) {
 			// An open API error episode of a seat (D-83): shown in red, like a stopped state.
 			parts = append(parts, part{"  api error: " + label, red})
@@ -103,6 +103,20 @@ func teamRows(team []board.Member, narrow bool) []row {
 		rows = append(rows, row{parts: parts})
 	}
 	return rows
+}
+
+// bgWhatMax is the most runes of the job a waiting (bg) seat names in its row.
+const bgWhatMax = 40
+
+// stateWithBackground is the state word of a full team row. A waiting (bg)
+// seat that has a stored job reads "waiting (bg: <job>)", the job sanitized and
+// cut to bgWhatMax runes. Every other state is left as it is.
+func stateWithBackground(state, what string) string {
+	what = sanitize(what)
+	if state != "waiting (bg)" || what == "" {
+		return state
+	}
+	return "waiting (bg: " + cutEll(what, bgWhatMax) + ")"
 }
 
 // roleWords are the short words of the roles on the compact team line.

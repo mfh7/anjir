@@ -1,0 +1,41 @@
+package watchdog
+
+// IdleNudgeText is the nudge the all-idle row types into the manager pane.
+const IdleNudgeText = "nobody is working and no ticket is open; check whether an architect answer has not reached you (read the architect pane with herdr pane read, or ask with anjir2 say --to architect), then continue; if you wait for the user, say so in one line and keep waiting"
+
+// evaluateNoTicketManager is row (f) with no open task. The old per-finished-task
+// nudge goes first. When it fires in a period that is due, it carries the period,
+// so the executor marks the period and the all-idle row does not fire again in
+// it. Otherwise the all-idle row decides; it never escalates.
+func evaluateNoTicketManager(in Input) Action {
+	if len(in.Runs) == 0 {
+		if action := evaluateFinishedManager(in); action.Kind != "none" {
+			// Marks the period from its first tick, so the all-idle row does
+			// not type a second nudge on the next one.
+			action.IdlePeriod = in.IdleStart
+			return action
+		}
+	}
+	return evaluateAllIdle(in)
+}
+
+// evaluateAllIdle nudges the manager once per all-idle period (D-165). The
+// observer already decided that everything is idle and that the state held for
+// two ticks, so the row only needs the period it is due for.
+func evaluateAllIdle(in Input) Action {
+	if in.IdlePeriod.IsZero() {
+		return Action{Kind: "none"}
+	}
+	action := Action{
+		Kind:       "nudge",
+		Text:       IdleNudgeText,
+		Reason:     "everything is idle with no open task",
+		IdlePeriod: in.IdlePeriod,
+	}
+	// This one nudge also settles the newest finished task, so the old row does
+	// not type a second nudge into the same period.
+	if in.NewestFinished != "" && in.NewestFinished != in.NudgedAfter {
+		action.FinishedID = in.NewestFinished
+	}
+	return action
+}

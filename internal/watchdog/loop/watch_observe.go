@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"hash/fnv"
-	"math"
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/decide"
@@ -155,6 +154,10 @@ type Observer struct {
 
 	seen             map[int64]*runSeen
 	managerIdleSince time.Time
+	// managerRead is the manager pane as the last observeManager saw it.
+	managerRead managerRead
+	// idle is the all-idle memory (watch_allidle.go); nil turns the row off.
+	idle *allIdle
 	// lastRunLive is the last tick at which a run was live (D-18). It starts at
 	// the observer's start time, so a restarted watchdog starts that clock at
 	// start, and lives only in memory.
@@ -266,6 +269,8 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 	o.seats.ObserveBlocked(ctx, now, &warnings)
 	managerDialog := o.observeManagerDialog(ctx, &warnings)
 	openTasks, openOK := o.observeOpenTasks(&warnings)
+	// The all-idle row reads the seat background settings, so it follows ObserveJobs.
+	idleStart, idlePeriod := o.observeAllIdle(ctx, now, idleFacts{runs: runs, openTasks: openTasks, openOK: openOK}, &warnings)
 	newestFinished, nudgedAfter := o.observeFinished(openOK, &warnings)
 
 	return TickResult{
@@ -280,6 +285,8 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 			LastRunLive:      o.lastRunLive,
 			NewestFinished:   newestFinished,
 			NudgedAfter:      nudgedAfter,
+			IdlePeriod:       idlePeriod,
+			IdleStart:        idleStart,
 			// ManagerBackground: the manager has at least one background job in this
 			// tick (D-14, D-16). A failed read counts as none.
 			ManagerBackground: managerJobs > 0,
@@ -403,101 +410,6 @@ func (o *Observer) observeRun(ctx context.Context, info RunInfo, all []RunInfo, 
 		run.Dialog = dialogFromTail(tail, info.Worktree)
 	}
 	return run, warnings, true
-}
-
-// observeManager updates the manager idle row and returns whether the manager
-// is idle now. The idle start is the first tick that saw it idle and is reset
-// as soon as it is not idle.
-func (o *Observer) observeManager(ctx context.Context, now time.Time, warnings *[]string) bool {
-	if o.manager == nil {
-		return false
-	}
-	ps, configured, err := o.manager.State(ctx)
-	if err != nil {
-		*warnings = append(*warnings, fmt.Sprintf("manager pane: %v", err))
-		o.managerIdleSince = time.Time{}
-		return false
-	}
-	if !configured || !ps.Exists || !herdr.WaitsForInput(ps.Status) {
-		o.managerIdleSince = time.Time{}
-		return false
-	}
-	if o.managerIdleSince.IsZero() {
-		o.managerIdleSince = now
-	}
-	return true
-}
-
-// observeManagerDialog reads the dialog of the MANAGER pane (D-98). Nothing is
-// read unless the manager pane is blocked: the screen tail is taken only then,
-// the way a run is observed, and turned into a question with dialogFromTail and
-// no worktree. The architect pane is never asked for its state or its tail. A
-// state error is a warning and reads as "not blocked"; an unreadable tail is
-// reported to the executor, which fails closed.
-func (o *Observer) observeManagerDialog(ctx context.Context, warnings *[]string) *ManagerDialog {
-	if o.manager == nil || o.panes == nil {
-		return nil
-	}
-	ps, configured, err := o.manager.State(ctx)
-	if err != nil {
-		*warnings = append(*warnings, fmt.Sprintf("manager dialog: %v", err))
-		return nil
-	}
-	if !configured || !ps.Exists || ps.Status != "blocked" {
-		return nil
-	}
-	pane, ok, err := o.manager.Pane()
-	if err != nil || !ok || pane == "" {
-		if err != nil {
-			*warnings = append(*warnings, fmt.Sprintf("manager dialog pane: %v", err))
-		}
-		return nil
-	}
-	tail, err := o.panes.Tail(ctx, pane, tailLines)
-	if err != nil {
-		*warnings = append(*warnings, fmt.Sprintf("manager dialog pane %s: %v", pane, err))
-		return &ManagerDialog{Pane: pane, ReadErr: err.Error()}
-	}
-	q := dialogFromTail(tail, "")
-	return &ManagerDialog{Pane: pane, Question: q, TooLong: lastLines(tail, math.MaxInt32) != q.Text}
-}
-
-// observeOpenTasks counts the open tasks, warning instead of failing. The bool
-// is false when the count is unknown (no source, or the read failed).
-func (o *Observer) observeOpenTasks(warnings *[]string) (int, bool) {
-	if o.tasks == nil {
-		return 0, false
-	}
-	n, err := o.tasks.OpenTasks()
-	if err != nil {
-		*warnings = append(*warnings, fmt.Sprintf("open tasks: %v", err))
-		return 0, false
-	}
-	return n, true
-}
-
-// observeFinished reads the newest finished task and the finished task the
-// manager was last nudged after (D-10). It fails closed: when the open-task
-// count is unknown, or either read fails, the newest finished id is "" so row
-// (f) with no open task cannot nudge on a guess.
-func (o *Observer) observeFinished(openOK bool, warnings *[]string) (string, string) {
-	if o.tasks == nil {
-		return "", ""
-	}
-	newest, err := o.tasks.NewestFinished()
-	if err != nil {
-		*warnings = append(*warnings, fmt.Sprintf("newest finished task: %v", err))
-		return "", ""
-	}
-	nudged, err := o.tasks.NudgedAfter()
-	if err != nil {
-		*warnings = append(*warnings, fmt.Sprintf("manager nudged-after: %v", err))
-		return "", ""
-	}
-	if !openOK {
-		return "", nudged
-	}
-	return newest, nudged
 }
 
 // hashTail hashes a pane tail, so an unchanged screen is cheap to compare.

@@ -172,9 +172,10 @@ func (e *Executor) executeRelaunch(ctx context.Context, action watchdog.Action) 
 // For a manager nudge (Action.Pane empty, Text "what next?"): Prompt the
 // MANAGER pane with Action.Text, row prefix EventManagerNudge.
 // A manager nudge after a finished task (Action.FinishedID set, D-10) stores
-// manager.nudged-after once it is carried out: after the send, or after the row
-// in dry-run, where the row is the only trace. A failed send stores nothing, so
-// the next tick retries it.
+// manager.nudged-after, and one for an all-idle period (Action.IdlePeriod set)
+// stores manager.nudged-idle, once it is carried out: after the send, or after
+// the row in dry-run, where the row is the only trace. A failed send stores
+// nothing, so the next tick retries it.
 func (e *Executor) executeNudge(ctx context.Context, action watchdog.Action) error {
 	var pane, line, promptText string
 	var prefix string
@@ -206,7 +207,7 @@ func (e *Executor) executeNudge(ctx context.Context, action watchdog.Action) err
 
 	// Without a setting store the once-only mark could not be kept, so the
 	// nudge is refused before anything is written or sent.
-	if action.FinishedID != "" && e.Settings == nil {
+	if (action.FinishedID != "" || !action.IdlePeriod.IsZero()) && e.Settings == nil {
 		return fmt.Errorf("nudge after %s: no setting store", action.FinishedID)
 	}
 
@@ -215,27 +216,14 @@ func (e *Executor) executeNudge(ctx context.Context, action watchdog.Action) err
 		return err
 	}
 	if e.DryRun {
-		return e.markFinished(action)
+		return e.markNudged(action)
 	}
 	if err := e.Prompter.Prompt(ctx, pane, promptText); err != nil {
 		// Record the failure row, then return the original error
 		_ = e.recordEffectFailure(ctx, action.Task, pane, prefix, action.RunID, err)
 		return err
 	}
-	return e.markFinished(action)
-}
-
-// markFinished stores manager.nudged-after as the finished task of a nudge, so
-// the observer does not nudge for that task again. An action with no FinishedID
-// stores nothing.
-func (e *Executor) markFinished(action watchdog.Action) error {
-	if action.FinishedID == "" {
-		return nil
-	}
-	if err := e.Settings.SetSetting(managerNudgedAfterKey, action.FinishedID); err != nil {
-		return fmt.Errorf("store %s: %w", managerNudgedAfterKey, err)
-	}
-	return nil
+	return e.markNudged(action)
 }
 
 // executeResume prompts the pane with a fixed text.

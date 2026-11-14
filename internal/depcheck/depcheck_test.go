@@ -55,6 +55,10 @@ var dependencyLevels = map[string]int{
 	// imports the standard library only, so it sits at level 1.
 	"inputline": 1,
 
+	// seatbg is the one rule for a seat that waits for a background job, shared
+	// by the board and the watchdog. It imports the standard library only.
+	"seatbg": 1,
+
 	// watchdog/loop is the long-running watchdog loop; it sits above watchdog
 	// (level 3), so watchdog must not import it, and below app (level 5), which
 	// wires it and must not be imported by it. cmd and api (level 6) stay above

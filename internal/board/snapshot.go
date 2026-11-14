@@ -14,6 +14,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/seatbg"
 )
 
 // ledgerRel is the ledger's place under a repository root.
@@ -423,11 +424,10 @@ func buildTeamSection(repo string, l *ledger.Ledger, tasks []ledger.Task, runs m
 	p := teamProject(repo)
 	roles := rolesOf(p)
 
-	// Read settings
 	settings := make(map[string]string)
 	keys := []string{"manager.pane", "architect.pane"}
 	for _, seat := range []string{roles.Manager, roles.Architect} {
-		keys = append(keys, "seat."+seat+".observed-model", "seat."+seat+".model", "seat."+seat+".background", "seat."+seat+".api-error")
+		keys = append(keys, "seat."+seat+".observed-model", "seat."+seat+".model", seatbg.Key(seat), seatbg.WhatKey(seat), "seat."+seat+".api-error")
 	}
 	for _, seat := range []string{roles.Writer, roles.Reviewer} {
 		keys = append(keys, "seat."+seat+".harness", "seat."+seat+".model")
