@@ -1,0 +1,59 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+// usageCommandWords returns the command word of each usage line that starts a
+// command. Such a line is indented by exactly two spaces; a continuation line
+// is indented further, so it is not counted.
+func usageCommandWords(text string) map[string]bool {
+	words := map[string]bool{}
+	for _, line := range strings.Split(text, "\n") {
+		if !strings.HasPrefix(line, "  ") || strings.HasPrefix(line, "   ") {
+			continue
+		}
+		if fields := strings.Fields(line); len(fields) > 0 {
+			words[fields[0]] = true
+		}
+	}
+	return words
+}
+
+// TestUsageListsRunScopeTestCmdAndClean: the usage text names the run flags
+// --scope and --test-cmd, and it has a clean line.
+func TestUsageListsRunScopeTestCmdAndClean(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	for _, want := range []string{"--scope a/,b.md", "--test-cmd \"<cmd>\""} {
+		if !strings.Contains(usage, want) {
+			t.Errorf("usage lacks %q:\n%s", want, usage)
+		}
+	}
+	if !usageCommandWords(usage)["clean"] {
+		t.Errorf("usage lacks a clean line:\n%s", usage)
+	}
+	if !strings.Contains(usage, "  clean [T-n]") {
+		t.Errorf("usage lacks the clean [T-n] line:\n%s", usage)
+	}
+}
+
+// TestUsageListsEveryCommand: every key of the full command table, including
+// the commands that other files register in init(), starts a usage line. A
+// command added later without a usage line fails here.
+func TestUsageListsEveryCommand(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	words := usageCommandWords(usage)
+	if len(commands) == 0 {
+		t.Fatal("the command table is empty")
+	}
+	for name := range commands {
+		t.Run(name, func(t *testing.T) {
+			if !words[name] {
+				t.Errorf("usage has no line that starts with the command %q:\n%s", name, usage)
+			}
+		})
+	}
+}

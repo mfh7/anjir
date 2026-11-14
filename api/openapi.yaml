@@ -1,0 +1,223 @@
+openapi: 3.0.3
+info:
+  title: anjir2 read-only API
+  version: "1"
+  description: |
+    The read-only API of anjir2: three GET routes over one repository's ledger.
+    The API has no authentication, it is loopback only (127.0.0.1) and it is
+    read-only: there is no write endpoint and no security scheme.
+servers:
+  - url: http://127.0.0.1:8787
+paths:
+  /v1/health:
+    get:
+      summary: the API's health and the version it runs
+      responses:
+        '200':
+          description: the API is up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '403':
+          $ref: '#/components/responses/ForbiddenHost'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/tasks:
+    get:
+      summary: the newest 200 tasks, newest first
+      responses:
+        '200':
+          description: the task list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Task'
+        '403':
+          $ref: '#/components/responses/ForbiddenHost'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/NoLedger'
+  /v1/tasks/{id}:
+    get:
+      summary: one task with all its runs and its last 200 events
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: a task id; any other shape is a 400
+          schema:
+            type: string
+            pattern: '^T-[0-9]+$'
+      responses:
+        '200':
+          description: the task with its runs (oldest first) and events (oldest first)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDetail'
+        '400':
+          $ref: '#/components/responses/InvalidTaskID'
+        '403':
+          $ref: '#/components/responses/ForbiddenHost'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/NoLedger'
+components:
+  schemas:
+    Health:
+      type: object
+      required: [status, version]
+      properties:
+        status:
+          type: string
+          example: ok
+        version:
+          type: string
+          example: "1"
+    Task:
+      type: object
+      required: [id, title, tier, status, branch, created, finished]
+      properties:
+        id:
+          type: string
+          example: T-1
+        title:
+          type: string
+        tier:
+          type: string
+          example: one-shot
+        status:
+          type: string
+          example: open
+        branch:
+          type: string
+          example: anjir/T-1
+        created:
+          type: string
+          format: date-time
+        finished:
+          type: string
+          format: date-time
+          nullable: true
+    TaskDetail:
+      allOf:
+        - $ref: '#/components/schemas/Task'
+        - type: object
+          required: [runs, events]
+          properties:
+            runs:
+              type: array
+              items:
+                $ref: '#/components/schemas/Run'
+            events:
+              type: array
+              items:
+                $ref: '#/components/schemas/Event'
+    Run:
+      type: object
+      required: [id, role, harness, model, pane, status, started, ended, exit_reason, actor]
+      properties:
+        id:
+          type: integer
+          format: int64
+        role:
+          type: string
+          example: writer
+        harness:
+          type: string
+          example: pi
+        model:
+          type: string
+        pane:
+          type: string
+        status:
+          type: string
+          example: done
+        started:
+          type: string
+          format: date-time
+        ended:
+          type: string
+          format: date-time
+          nullable: true
+        exit_reason:
+          type: string
+          nullable: true
+        actor:
+          type: string
+          nullable: true
+    Event:
+      type: object
+      required: [id, time, kind, line]
+      properties:
+        id:
+          type: integer
+          format: int64
+        time:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          example: note
+        line:
+          type: string
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+  responses:
+    InvalidTaskID:
+      description: the task id does not match the pattern
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ForbiddenHost:
+      description: the Host header does not name the loopback interface
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: unknown task (GET /v1/tasks/{id}), or a path the API does not serve
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    MethodNotAllowed:
+      description: "only GET is served; the response carries Allow: GET"
+      headers:
+        Allow:
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: the ledger could not be read; the cause is only in the log
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NoLedger:
+      description: the repository has no ledger yet
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

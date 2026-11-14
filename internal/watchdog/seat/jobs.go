@@ -1,0 +1,241 @@
+package seat
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/herdr"
+	"github.com/mfh7/anjir/v2/internal/inputline"
+	"github.com/mfh7/anjir/v2/internal/proc"
+)
+
+// The seat background jobs (D-15, D-16). Each tick the observer finds, for each
+// seat that waits for input and runs claude, the shells Claude's Bash tool started
+// below the claude process: those are the jobs. The process tree replaces the
+// screen-text check of F4. The seat's last time with a job is recorded in the
+// ledger (seat.<seat>.background), and the progress of each job is watched, see
+// jobs_act.go.
+
+const (
+	// shellSnapshotsMarker is in the command of the shell that Claude's Bash tool
+	// starts. Only the descendants that carry it are jobs: Claude's own helpers
+	// (caffeinate, MCP servers) do not.
+	shellSnapshotsMarker = "/shell-snapshots/"
+	// claudeCommand is the executable name of Claude Code. Its version (the
+	// process Name, such as 2.1.319) is not used.
+	claudeCommand = "claude"
+	// guardLines is how many lines of a pane the input-line guard reads.
+	guardLines = 20
+	// seatManager is the seat name of the manager, the one whose jobs are
+	// reported to row (f).
+	seatManager = "manager"
+)
+
+// JobPanes is what the seat observer reads from and types into herdr: the
+// processes of a pane, the screen for the input-line guard, and the two typed-text
+// paths. *herdr.Owned satisfies it, so every text it types passes the owner
+// check of D-11.
+type JobPanes interface {
+	ProcessInfo(ctx context.Context, pane string) (herdr.ProcessInfo, error)
+	ReadANSI(ctx context.Context, pane string, lines int) (string, error)
+	Prompt(ctx context.Context, pane, text string) error
+	Notify(ctx context.Context, pane, text string) error
+}
+
+// ProcLister lists the processes of the machine with one call. ProcessList is
+// the real one; tests inject a fake.
+type ProcLister func(ctx context.Context) ([]proc.Proc, error)
+
+// JobRows writes the ledger rows of the seat jobs: the one taskless escalate row
+// of a job. *ledger.Ledger satisfies it; a nil JobRows writes no row.
+type JobRows interface {
+	AddEvent(task, kind, line string) error
+}
+
+// InputGuard reports whether a pane's screen, read with ReadANSI, shows a free
+// input line: empty or dim, the rule the refresher applies before it types. A
+// nil guard types nothing.
+type InputGuard func(screen string) bool
+
+// ProcessList lists the processes of the machine with one ps call.
+func ProcessList(ctx context.Context) ([]proc.Proc, error) {
+	return proc.List(ctx, proc.ExecRunner)
+}
+
+// WithJobs turns on the seat background-job observer. panes reads the seat
+// processes and types the notices, procs lists the machine's processes, and
+// guard decides whether a notice may be typed. A nil guard is InputClear, the
+// real rule; a test passes its own.
+func (o *Seats) WithJobs(panes JobPanes, procs ProcLister, guard InputGuard) {
+	if guard == nil {
+		guard = InputClear
+	}
+	o.jobPanes = panes
+	o.procs = procs
+	o.guard = guard
+}
+
+// InputClear is the input-line guard of a job notice: the screen (read with
+// ReadANSI) shows an input line that is empty or holds only dim text, so typed
+// text does not join a draft. A read of the line that fails is busy. It is the
+// default guard of WithJobs.
+func InputClear(screen string) bool {
+	return inputline.Clear(screen)
+}
+
+// backgroundKey is the ledger setting that holds the last time a seat was seen
+// with a background job, or "" once it was seen with none. The board reads it.
+func backgroundKey(seat string) string {
+	return "seat." + seat + ".background"
+}
+
+// seatWait is a seat whose processes were read this tick: its name, its pane and
+// the pid of its claude process (0 when the pane runs no claude process).
+type seatWait struct {
+	seat, pane string
+	claude     int
+}
+
+// ObserveJobs finds the jobs of the seats that wait for input, records them and
+// watches their progress. It returns the number of jobs the manager has this
+// tick. It never fails the tick: a failed read is a warning, and it counts as
+// no job this tick. An unreadable tree writes nothing and forgets nothing. A nil
+// Seats, or one without its readers and ledger, returns 0 and does nothing.
+func (o *Seats) ObserveJobs(ctx context.Context, now time.Time, warnings *[]string) int {
+	if o == nil || o.jobPanes == nil || o.procs == nil || o.seatPanes == nil || o.settings == nil {
+		return 0
+	}
+	var waits []seatWait
+	for _, s := range o.seats {
+		if w, ok := o.considerSeat(ctx, s, warnings); ok {
+			waits = append(waits, w)
+		}
+	}
+	if len(waits) == 0 {
+		// No seat waits for input: the process list is not read at all.
+		return 0
+	}
+	all, err := o.procs(ctx)
+	if err != nil {
+		o.warnOnce(warnings, fmt.Sprintf("seat background jobs: process list: %v", err))
+		return 0
+	}
+	managerJobs := 0
+	for _, w := range waits {
+		jobs := jobsOf(all, w.claude)
+		if w.seat == seatManager {
+			managerJobs = len(jobs)
+		}
+		o.recordBackground(w.seat, now, len(jobs), warnings)
+		o.trackJobs(ctx, now, w, all, jobs, warnings)
+	}
+	return managerJobs
+}
+
+// considerSeat reads one seat. A seat is considered only when its pane is set,
+// exists, runs claude and waits for input (herdr.WaitsForInput). The bool is
+// false when the seat is not considered: a pane that is unset, absent, not
+// claude or busy, or a failed read (a warning, once).
+func (o *Seats) considerSeat(ctx context.Context, s Seat, warnings *[]string) (seatWait, bool) {
+	pane, ok, err := o.settings.Setting(s.PaneKey)
+	if err != nil {
+		o.warnOnce(warnings, fmt.Sprintf("seat %s background jobs: %v", s.Name, err))
+		return seatWait{}, false
+	}
+	if !ok || pane == "" {
+		return seatWait{}, false
+	}
+	ps, err := o.seatPanes.PaneSession(ctx, pane)
+	if err != nil {
+		o.warnOnce(warnings, fmt.Sprintf("seat %s pane %s: %v", s.Name, pane, err))
+		return seatWait{}, false
+	}
+	if !ps.Exists || ps.Agent != "claude" || !herdr.WaitsForInput(ps.Status) {
+		return seatWait{}, false
+	}
+	info, err := o.jobPanes.ProcessInfo(ctx, pane)
+	if err != nil {
+		o.warnOnce(warnings, fmt.Sprintf("seat %s pane %s processes: %v", s.Name, pane, err))
+		return seatWait{}, false
+	}
+	return seatWait{seat: s.Name, pane: pane, claude: claudePID(info)}, true
+}
+
+// claudePID returns the pid of the foreground process that is Claude Code, or 0
+// when there is none. A pane with no such process has no job and no warning.
+func claudePID(info herdr.ProcessInfo) int {
+	for _, f := range info.Foreground {
+		if isClaude(f) {
+			return f.PID
+		}
+	}
+	return 0
+}
+
+// isClaude reports whether a foreground process is Claude Code: its executable
+// base name (Argv0) or the base name of the first word of its command line is
+// "claude". The process Name is not used, since it is the version.
+func isClaude(f herdr.ForegroundProc) bool {
+	if filepath.Base(f.Argv0) == claudeCommand {
+		return true
+	}
+	words := strings.Fields(f.Cmdline)
+	return len(words) > 0 && filepath.Base(words[0]) == claudeCommand
+}
+
+// jobsOf returns the background jobs below the claude process: its descendants
+// whose command carries the shell-snapshots marker, in pid order. A zero pid has
+// none.
+func jobsOf(all []proc.Proc, claude int) []proc.Proc {
+	if claude == 0 {
+		return nil
+	}
+	var jobs []proc.Proc
+	for _, d := range proc.Descendants(all, claude) {
+		if strings.Contains(d.Command, shellSnapshotsMarker) {
+			jobs = append(jobs, d)
+		}
+	}
+	return jobs
+}
+
+// recordBackground keeps seat.<seat>.background. A tick that sees a job writes
+// the time it saw one (RFC3339, UTC). A tick that sees none writes the empty
+// string once, when the setting holds a time; with it already empty or unset
+// nothing is written. A failed write is a warning.
+func (o *Seats) recordBackground(seat string, now time.Time, n int, warnings *[]string) {
+	key := backgroundKey(seat)
+	current, ok, err := o.settings.Setting(key)
+	if err != nil {
+		o.warnOnce(warnings, fmt.Sprintf("seat %s background: %v", seat, err))
+		return
+	}
+	var value string
+	switch {
+	case n > 0:
+		value = now.UTC().Format(time.RFC3339)
+	case ok && current != "":
+		value = ""
+	default:
+		return
+	}
+	if err := o.settings.SetSetting(key, value); err != nil {
+		o.warnOnce(warnings, fmt.Sprintf("seat %s background: %v", seat, err))
+	}
+}
+
+// warnOnce adds msg to this tick's warnings the first time this process reports
+// it, so a failure that repeats every tick is named once.
+func (o *Seats) warnOnce(warnings *[]string, msg string) {
+	if o.warned == nil {
+		o.warned = map[string]bool{}
+	}
+	if o.warned[msg] {
+		return
+	}
+	o.warned[msg] = true
+	*warnings = append(*warnings, msg)
+}

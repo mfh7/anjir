@@ -1,0 +1,231 @@
+package herdr
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"sync"
+)
+
+// Owned is the herdr client anjir2 types through. It embeds *Client, so reads
+// and every other method behave as before. The methods that type text or keys
+// into a pane (Prompt, SendKeys, Notify, Interrupt, RunCommand) first call
+// Owns: the pane must belong to the repository, or nothing is typed and the
+// call returns the error. Reads (Read, ReadANSI, PaneState, PaneSession) are
+// not checked. NewBoardPane is gated too: the pane it splits from and the new
+// pane are checked before anything is split or typed.
+type Owned struct {
+	*Client
+	repo    string
+	resolve func(dir string) (string, error)
+	warn    func(msg string)
+	queue   PaneQueue
+	seatOf  func(pane string) string
+}
+
+// PaneQueue stores the messages a seat pane could not take. Pending reports
+// how many messages of the pane wait.
+type PaneQueue interface {
+	Enqueue(pane, seat, text string) error
+	Pending(pane string) (int, error)
+}
+
+// Result tells what Send did with a message.
+type Result int
+
+const (
+	// Sent: herdr accepted the message.
+	Sent Result = iota
+	// Queued: the message waits in the queue; nothing was typed.
+	Queued
+)
+
+// SetQueue gives o the queue and the seat resolver (SeatOf returns "manager",
+// "architect" or "" for a pane that is no seat). Without both, nothing is
+// queued and Owned behaves as before.
+func (o *Owned) SetQueue(q PaneQueue, seatOf func(pane string) string) {
+	o.queue, o.seatOf = q, seatOf
+}
+
+// ownerWarned holds the (pane, repo) pairs already reported in this process,
+// so a pane that keeps failing the check is reported once, not on every call.
+var ownerWarned sync.Map
+
+// NewOwned returns the owner-checking client of repo, a directory of the
+// repository (the watchdog's repo). resolve maps a directory to its main
+// worktree path; the app passes gitx.MainWorktree, so this package does not
+// import gitx. warn receives one line per (pane, repo) per process when a send
+// is refused; nil means no warning.
+func NewOwned(c *Client, repo string, resolve func(dir string) (string, error), warn func(msg string)) *Owned {
+	return &Owned{Client: c, repo: repo, resolve: resolve, warn: warn}
+}
+
+// Owns reports whether pane belongs to the repository: herdr reports a cwd for
+// it (pane get, read-only), and that cwd resolves to the same main worktree as
+// the repository. An unknown pane, an empty cwd, a read error, a cwd that does
+// not resolve and a different repository are all errors. Owns does not warn.
+func (o *Owned) Owns(ctx context.Context, pane string) error {
+	if pane == "" {
+		return fmt.Errorf("pane owner: empty pane")
+	}
+	ps, err := o.Client.PaneSession(ctx, pane)
+	if err != nil {
+		return fmt.Errorf("pane owner: cannot read the cwd of pane %s: %w", pane, err)
+	}
+	if !ps.Exists {
+		return fmt.Errorf("pane owner: pane %s is unknown to herdr", pane)
+	}
+	if ps.Cwd == "" {
+		return fmt.Errorf("pane owner: pane %s reports no cwd", pane)
+	}
+	want, err := o.resolve(o.repo)
+	if err != nil {
+		return fmt.Errorf("pane owner: repo %s: %w", o.repo, err)
+	}
+	got, err := o.resolve(ps.Cwd)
+	if err != nil {
+		return fmt.Errorf("pane owner: cwd %s of pane %s is not in a git repository: %w", ps.Cwd, pane, err)
+	}
+	same, err := sameDir(got, want)
+	if err != nil {
+		return fmt.Errorf("pane owner: compare %s with %s: %w", got, want, err)
+	}
+	if !same {
+		return fmt.Errorf("pane owner: pane %s is in %s, not in repo %s", pane, got, want)
+	}
+	return nil
+}
+
+// sameDir reports whether a and b name the same directory once symbolic links
+// are resolved. A path that does not exist is an error.
+func sameDir(a, b string) (bool, error) {
+	ra, err := filepath.EvalSymlinks(a)
+	if err != nil {
+		return false, err
+	}
+	rb, err := filepath.EvalSymlinks(b)
+	if err != nil {
+		return false, err
+	}
+	return filepath.Clean(ra) == filepath.Clean(rb), nil
+}
+
+// guard runs the owner check for a send and reports a refusal once per
+// (pane, repo). It returns the check's error; a nil error lets the send go on.
+func (o *Owned) guard(ctx context.Context, pane string) error {
+	err := o.Owns(ctx, pane)
+	if err != nil {
+		o.warnOnce(pane, err)
+	}
+	return err
+}
+
+// warnOnce passes one line for a refused pane to warn, the first time this
+// process refuses that (pane, repo).
+func (o *Owned) warnOnce(pane string, err error) {
+	if o.warn == nil {
+		return
+	}
+	if _, dup := ownerWarned.LoadOrStore(pane+"\x00"+o.repo, true); dup {
+		return
+	}
+	o.warn(fmt.Sprintf("%v; nothing is typed into it", err))
+}
+
+// Prompt is Send that returns only the error: a queued message is nil.
+func (o *Owned) Prompt(ctx context.Context, pane, text string) error {
+	_, err := o.Send(ctx, pane, text)
+	return err
+}
+
+// Send submits text to the agent in the pane when the pane belongs to the
+// repository; otherwise nothing is typed or queued and the error is returned.
+// For a seat pane with a queue set: a pane that already has queued messages
+// queues the new one without calling herdr (order is kept), and a prompt that
+// herdr refuses because the agent is blocked is queued instead of lost. A
+// failed enqueue is returned. A blocked pane that is no seat is an error as
+// before.
+func (o *Owned) Send(ctx context.Context, pane, text string) (Result, error) {
+	if err := o.guard(ctx, pane); err != nil {
+		return Sent, err
+	}
+	seat := ""
+	if o.queue != nil && o.seatOf != nil {
+		seat = o.seatOf(pane)
+	}
+	if seat != "" {
+		n, err := o.queue.Pending(pane)
+		if err != nil {
+			return Sent, fmt.Errorf("pane queue: %w", err)
+		}
+		if n > 0 {
+			return o.enqueue(pane, seat, text)
+		}
+	}
+	err := o.Client.Prompt(ctx, pane, text)
+	if err == nil {
+		return Sent, nil
+	}
+	if seat != "" && errors.Is(err, ErrAgentBlocked) {
+		return o.enqueue(pane, seat, text)
+	}
+	return Sent, err
+}
+
+// Deliver types text into the pane for the watchdog's delivery of a queued
+// message: the ownership check first (a foreign pane is refused), then the
+// prompt DIRECTLY, never the queue, so a pane with pending messages is not
+// queued again. A pane whose agent is blocked returns an error that satisfies
+// errors.Is(err, ErrAgentBlocked) and nothing else happens.
+func (o *Owned) Deliver(ctx context.Context, pane, text string) error {
+	if err := o.guard(ctx, pane); err != nil {
+		return err
+	}
+	return o.Client.Prompt(ctx, pane, text)
+}
+
+func (o *Owned) enqueue(pane, seat, text string) (Result, error) {
+	if err := o.queue.Enqueue(pane, seat, text); err != nil {
+		return Sent, fmt.Errorf("pane queue: %w", err)
+	}
+	return Queued, nil
+}
+
+// Notify sends one line of text to the agent in the pane, under the same
+// check as Prompt.
+func (o *Owned) Notify(ctx context.Context, pane, text string) error {
+	return o.Prompt(ctx, pane, text)
+}
+
+// SendKeys sends keys to the pane when the pane belongs to the repository.
+func (o *Owned) SendKeys(ctx context.Context, pane string, keys ...string) error {
+	if err := o.guard(ctx, pane); err != nil {
+		return err
+	}
+	return o.Client.SendKeys(ctx, pane, keys...)
+}
+
+// Interrupt sends Escape to the agent in the pane when the pane belongs to the
+// repository.
+func (o *Owned) Interrupt(ctx context.Context, pane string) error {
+	if err := o.guard(ctx, pane); err != nil {
+		return err
+	}
+	return o.Client.Interrupt(ctx, pane)
+}
+
+// NewBoardPane opens the board pane. Both the pane it splits from and the new
+// pane must belong to the repository, so no board is split or typed in another
+// repository's pane.
+func (o *Owned) NewBoardPane(ctx context.Context, argv []string, maxRows int) (string, error) {
+	return o.Client.newBoardPane(ctx, argv, maxRows, o.guard)
+}
+
+// RunCommand starts argv in the pane when the pane belongs to the repository.
+func (o *Owned) RunCommand(ctx context.Context, pane string, argv []string) error {
+	if err := o.guard(ctx, pane); err != nil {
+		return err
+	}
+	return o.Client.RunCommand(ctx, pane, argv)
+}

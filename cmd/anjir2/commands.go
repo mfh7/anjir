@@ -1,0 +1,334 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/mfh7/anjir/v2/internal/app"
+	"github.com/mfh7/anjir/v2/internal/flow"
+	"github.com/mfh7/anjir/v2/internal/proc"
+)
+
+// commands maps each subcommand name to its handler. A handler gets the
+// arguments after the name and returns an error for the caller to print.
+var commands = map[string]func(context.Context, []string) error{
+	"init":   cmdInit,
+	"run":    cmdRun,
+	"show":   cmdShow,
+	"ls":     cmdLs,
+	"report": cmdReport,
+	"set":    cmdSet,
+	"get":    cmdGet,
+	"clean":  cmdClean,
+	"board":  cmdBoard,
+}
+
+// Seams of init: the PATH lookup, the version command and the terminal check.
+// Tests replace them, so init starts no process.
+var (
+	initLookPath = exec.LookPath
+	initRun      = proc.ExecRunner
+	initTerminal = func() bool {
+		fi, err := os.Stdin.Stat()
+		return err == nil && fi.Mode()&os.ModeCharDevice != 0
+	}
+)
+
+// cmdInit prepares the current repository for anjir2.
+func cmdInit(ctx context.Context, args []string) error {
+	if len(args) != 0 {
+		return errors.New("usage: anjir2 init")
+	}
+	repo, err := repoRoot()
+	if err != nil {
+		return err
+	}
+	in := bufio.NewReader(os.Stdin)
+	ask := func(prompt string) (string, error) {
+		fmt.Fprint(os.Stderr, prompt+" ")
+		line, err := in.ReadString('\n')
+		if err != nil && !(errors.Is(err, io.EOF) && line != "") {
+			return "", err
+		}
+		return strings.TrimSpace(line), nil
+	}
+	ap := app.New(app.Opts{})
+	p, err := ap.Init(repo, ask)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("test_cmd: %s\n", p.TestCmd)
+	rep := app.ReportInit(repo)
+	for _, u := range rep.Unset {
+		fmt.Printf("unset: %s   anjir2 set %s %s\n", u.Key, u.Key, u.Value)
+	}
+	fmt.Printf("optional: %s   anjir2 set %s <absolute path of the Claude profile the claude writers use>\n", app.WriterClaudeHomeKey, app.WriterClaudeHomeKey)
+	if rep.ConfigIgnored {
+		fmt.Println("warning: .anjir2/project.toml is ignored by git: a fresh worktree will not have it; track it (git add -f .anjir2/project.toml) or the test_cmd and the other keys are lost in the worktrees")
+	}
+	fmt.Println("note: test_cmd runs in a fresh worktree of the base branch: it must work from a clean checkout (install dependencies in the command itself if needed)")
+	return initHarnesses(ctx, ap, repo, in, os.Stdout, initLookPath, initRun, initTerminal())
+}
+
+// initHarnesses prints which harnesses are installed and offers lanes from
+// them for the unset seats. It starts no process of its own: look and run are
+// the seams.
+func initHarnesses(ctx context.Context, ap *app.App, repo string, in *bufio.Reader, out io.Writer,
+	look func(string) (string, error),
+	run func(context.Context, string, ...string) (string, error), terminal bool) error {
+	found, err := ap.DetectInstalled(ctx, look, run)
+	if err != nil {
+		return err
+	}
+	if len(found) == 0 {
+		fmt.Fprintln(out, "no harness found on PATH: install one of claude, codex, opencode, pi, omp; init is done, the project config is written")
+		return nil
+	}
+	names := make([]string, 0, len(found))
+	for _, h := range found {
+		names = append(names, h.Name+" "+h.Version)
+	}
+	fmt.Fprintf(out, "harnesses found: %s\n", strings.Join(names, ", "))
+	return ap.OfferSeats(repo, found, in, out, terminal)
+}
+
+// runApp builds the App cmdRun runs on. A test replaces it, so the command can
+// be driven in process without a herdr; production builds the real App.
+var runApp = func(opts app.Opts) appRunner { return app.New(opts) }
+
+// appRunner is the one operation a run needs from the App.
+type appRunner interface {
+	Run(ctx context.Context, repo string, req flow.Request) (string, error)
+}
+
+// cmdRun runs one task and prints its ID. The tier comes from --tier, else
+// from --facts, else one-shot. A handled failure prints the ID too, then the
+// error.
+func cmdRun(ctx context.Context, args []string) error {
+	const usageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--test-cmd "<cmd>"] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--decision D-n] [--no-board] [--no-watchdog] [--no-notify]`
+	fs := flag.NewFlagSet("run", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	harness := fs.String("harness", "", "writer harness (default: the seat.code-writer.harness setting, else the roster)")
+	model := fs.String("model", "", "writer model (default: the seat.code-writer.model setting, else the roster)")
+	effort := fs.String("effort", "", "writer effort (default: the seat.code-writer.effort setting, else the roster)")
+	tierFlag := fs.String("tier", "", "force the tier: one-shot, reviewed or spec (wins over --facts)")
+	facts := fs.String("facts", "", "comma-separated tier facts: multi-session, several-modules, public-interface, data, security, review")
+	scopeFlag := fs.String("scope", "", "comma-separated paths the task may change, relative to the repo root (a file, or a dir with or without a trailing slash; default: no limit)")
+	testCmd := fs.String("test-cmd", "", "test command for this task instead of the project test_cmd (run in the task worktree)")
+	rHarness := fs.String("reviewer-harness", "", "reviewer harness (reviewed tier; default: the seat.code-reviewer.harness setting, else the roster)")
+	rModel := fs.String("reviewer-model", "", "reviewer model (reviewed tier)")
+	rEffort := fs.String("reviewer-effort", "", "reviewer effort (reviewed tier)")
+	decision := fs.String("decision", "", "decision (D-n) that names the harness, model and effort overrides; required when any of them is given")
+	noBoard := fs.Bool("no-board", false, "do not open the board pane automatically")
+	noWatchdog := fs.Bool("no-watchdog", false, "do not start the watchdog automatically")
+	noNotify := fs.Bool("no-notify", false, "do not send result notification to the manager pane")
+	pos, err := parseArgs(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 1 || strings.TrimSpace(pos[0]) == "" {
+		return errors.New(usageLine)
+	}
+	task := strings.TrimSpace(pos[0])
+	scope, err := flow.ParseScope(*scopeFlag)
+	if err != nil {
+		return err
+	}
+	repo, err := repoRoot()
+	if err != nil {
+		return err
+	}
+	t, reason, err := app.ResolveTier(*tierFlag, *facts)
+	if err != nil {
+		return err
+	}
+	req := flow.Request{
+		Title:      firstLine(task),
+		Prompt:     task,
+		Harness:    *harness,
+		Model:      *model,
+		Effort:     *effort,
+		Tier:       t,
+		TierReason: reason,
+		Reviewer:   flow.Lane{Harness: *rHarness, Model: *rModel, Effort: *rEffort},
+		Scope:      scope,
+		TestCmd:    *testCmd,
+	}
+	id, err := runApp(app.Opts{Decision: *decision, NoBoard: *noBoard, NoWatchdog: *noWatchdog, NoNotify: *noNotify}).Run(ctx, repo, req)
+	if id != "" {
+		fmt.Println(id)
+	}
+	return err
+}
+
+// cmdShow prints a task's summary.
+func cmdShow(_ context.Context, args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: anjir2 show T-n")
+	}
+	repo, err := repoRoot()
+	if err != nil {
+		return err
+	}
+	return app.New(app.Opts{}).Show(repo, args[0], os.Stdout)
+}
+
+// cmdLs lists the repository's tasks.
+func cmdLs(_ context.Context, args []string) error {
+	if len(args) != 0 {
+		return errors.New("usage: anjir2 ls")
+	}
+	repo, err := repoRoot()
+	if err != nil {
+		return err
+	}
+	tasks, err := app.New(app.Opts{}).List(repo)
+	if err != nil {
+		return err
+	}
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "ID\tSTATUS\tTIER\tTITLE")
+	for _, t := range tasks {
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", t.ID, t.Status, t.Tier, t.Title)
+	}
+	return w.Flush()
+}
+
+// cmdReport files a report for a task.
+func cmdReport(_ context.Context, args []string) error {
+	const usageLine = `usage: anjir2 report T-n "<text>"  or  anjir2 report T-n - (the text on stdin)  or  anjir2 report T-n --role reviewer "<text>"`
+	// Fixed positional grammar: no flag scanning.
+	// args[0] = task ID
+	// If len(args) == 4 and args[1] == "--role": role = args[2], text = args[3]
+	// Otherwise len(args) must be 2: text = args[1] (literal, even if it starts with '-')
+	// Any other count is a usage error.
+	if len(args) == 0 {
+		return errors.New(usageLine)
+	}
+	taskID := args[0]
+	if strings.TrimSpace(taskID) == "" {
+		return errors.New(usageLine)
+	}
+
+	var role, text string
+	if len(args) == 4 && args[1] == "--role" {
+		role = args[2]
+		if role != "reviewer" {
+			return fmt.Errorf("unknown role %q; valid roles: reviewer (or omit for worker)", role)
+		}
+		text = args[3]
+	} else if len(args) == 2 {
+		text = args[1]
+	} else {
+		return errors.New(usageLine)
+	}
+
+	if text == "-" {
+		b, err := io.ReadAll(io.LimitReader(os.Stdin, maxReportStdin))
+		if err != nil {
+			return fmt.Errorf("read the report from stdin: %w", err)
+		}
+		text = string(b)
+	}
+	repo, err := repoRoot()
+	if err != nil {
+		return err
+	}
+	return app.New(app.Opts{}).ReportWithRole(repo, taskID, role, text)
+}
+
+// maxReportStdin bounds a report read from stdin; the report package keeps only
+// the first 2000 characters anyway.
+const maxReportStdin = 64 << 10
+
+// cmdSet stores a settings key.
+func cmdSet(_ context.Context, args []string) error {
+	if len(args) != 2 {
+		return errors.New("usage: anjir2 set <key> <value>")
+	}
+	repo, err := repoRoot()
+	if err != nil {
+		return err
+	}
+	return app.New(app.Opts{}).Set(repo, args[0], args[1])
+}
+
+// cmdGet prints a settings key's value; an unset key is an error.
+func cmdGet(_ context.Context, args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: anjir2 get <key>")
+	}
+	repo, err := repoRoot()
+	if err != nil {
+		return err
+	}
+	v, ok, err := app.New(app.Opts{}).Get(repo, args[0])
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("setting %q is not set", args[0])
+	}
+	fmt.Println(v)
+	return nil
+}
+
+// cmdClean closes the panes of finished tasks (done or stopped) that are
+// still open: the panes keep_panes left behind. An optional task ID limits
+// it to one task.
+func cmdClean(ctx context.Context, args []string) error {
+	if len(args) > 1 {
+		return errors.New("usage: anjir2 clean [T-n]")
+	}
+	taskID := ""
+	if len(args) == 1 {
+		taskID = args[0]
+	}
+	repo, err := repoRoot()
+	if err != nil {
+		return err
+	}
+	n, err := app.New(app.Opts{}).Clean(ctx, repo, taskID)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("anjir2: closed %d panes\n", n)
+	return nil
+}
+
+// parseArgs parses flags that may appear before, between or after the
+// positional arguments, and returns the positional arguments in order. The
+// flag package alone stops at the first positional argument.
+func parseArgs(fs *flag.FlagSet, args []string) ([]string, error) {
+	var pos []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return nil, err
+		}
+		args = fs.Args()
+		if len(args) == 0 {
+			return pos, nil
+		}
+		pos = append(pos, args[0])
+		args = args[1:]
+	}
+}
+
+// firstLine is the first non-empty line of s, trimmed. A task's title is its
+// first line; the full text stays the worker's prompt.
+func firstLine(s string) string {
+	for _, line := range strings.Split(s, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			return line
+		}
+	}
+	return s
+}

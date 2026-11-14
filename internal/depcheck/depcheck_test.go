@@ -1,0 +1,552 @@
+// Package depcheck provides a test that verifies dependency direction rules.
+// Lower packages must not import higher packages.
+// Dependency direction: (cmd, api) -> app -> watchdog/loop -> (flow, watchdog) -> (tier, report, decide, quota, usage) -> (ledger, herdr, harness, gitx, config, plan)
+package depcheck
+
+import (
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Dependency levels from highest to lowest.
+// Higher levels can import lower levels, but not vice versa.
+var dependencyLevels = map[string]int{
+	"cmd":      6,
+	"api":      6,
+	"app":      5,
+	"flow":     3,
+	"watchdog": 3,
+	"tier":     2,
+	"report":   2,
+	"decide":   2,
+	"quota":    2,
+	"usage":    2,
+	"board":    2,
+	// board/view is the drawing and the live loop of the board; it sits above
+	// board and term, so board must not import it.
+	"board/view": 3,
+	"install":    2,
+	"occupancy":  2,
+	"plan":       1,
+	"ledger":     1,
+	"herdr":      1,
+	"harness":    1,
+	"gitx":       1,
+	"config":     1,
+	"ctxmeter":   1,
+	"term":       1,
+	// disk reads the free space of a path (syscall.Statfs) and imports nothing
+	// of ours; the disk guard of anjir2 run and the watchdog uses it.
+	"disk": 1,
+	// scratch owns the per-task scratch folder: it creates and removes it. It
+	// imports config only, for the repository key, so it sits at level 1 (level 0
+	// is for test helpers and assets, which import nothing of ours).
+	"scratch": 1,
+	// proc lists the processes of the machine with one ps call and builds the
+	// process tree; it imports the standard library only, so it sits at level 1.
+	"proc": 1,
+
+	// inputline reads the input line of a Claude Code screen and decides whether
+	// text may be typed into a pane; it is the one copy of that safety rule. It
+	// imports the standard library only, so it sits at level 1.
+	"inputline": 1,
+
+	// watchdog/loop is the long-running watchdog loop; it sits above watchdog
+	// (level 3), so watchdog must not import it, and below app (level 5), which
+	// wires it and must not be imported by it. cmd and api (level 6) stay above
+	// app, so app still may not import them.
+	"watchdog/loop": 4,
+
+	// watchdog/seat observes the manager and architect seats: the observed model
+	// and the background jobs (D-21). It imports herdr, proc, inputline and ctxmeter,
+	// all at level 1, so the lowest level above them is 2; it stays below
+	// watchdog/loop (4), which wires it, and must not import loop.
+	"watchdog/seat": 2,
+
+	// architect feeds the events of a run to the architect pane and watches it.
+	"architect": 3,
+	// refresher keeps the manager and architect sessions under their context
+	// limit (wrap request, /clear, continue prompt); it imports level 1 only.
+	"refresher": 3,
+	// testenv is the test-only helper that builds the environment of a child
+	// process; production code never imports it.
+	"testenv": 0,
+	// assets holds the embedded skill text; it imports nothing from internal/.
+	"assets": 0,
+}
+
+// modulePrefix is the Go module path prefix for this project.
+const modulePrefix = "github.com/mfh7/anjir/v2"
+
+// violations walks the tree rooted at rootDir, parses Go files, and returns
+// a list of dependency direction violations. It also reports unknown packages
+// under internal/ that are not in the level map.
+func violations(rootDir string) ([]string, error) {
+	var errs []string
+
+	err := filepath.Walk(rootDir, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+
+		// Get relative path from root
+		relPath, err := filepath.Rel(rootDir, path)
+		if err != nil {
+			return err
+		}
+
+		// Determine package name and level based on path structure
+		var pkgName string
+		var pkgLevel int
+		var ok bool
+
+		parts := strings.Split(relPath, string(filepath.Separator))
+		if len(parts) == 0 {
+			return nil
+		}
+
+		switch parts[0] {
+		case "cmd":
+			// cmd/anjir2 is level 5
+			pkgName = "cmd"
+			pkgLevel, ok = dependencyLevels["cmd"]
+			if !ok {
+				return nil
+			}
+		case "internal":
+			if len(parts) < 2 {
+				return nil
+			}
+			pkgName = packageKey(parts[1:])
+			pkgLevel, ok = dependencyLevels[pkgName]
+			if !ok {
+				// Unknown package under internal/
+				errs = append(errs, "unknown package under internal/: "+pkgName)
+				return nil
+			}
+		default:
+			return nil
+		}
+
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+		if err != nil {
+			return nil // Skip files that can't be parsed
+		}
+
+		// Check all imports
+		for _, imp := range f.Imports {
+			importPath := strings.Trim(imp.Path.Value, `"`)
+
+			// Only check imports within our module
+			if !strings.HasPrefix(importPath, modulePrefix+"/") {
+				continue
+			}
+
+			// Extract the package name from the import path
+			remaining := strings.TrimPrefix(importPath, modulePrefix+"/")
+			importParts := strings.Split(remaining, "/")
+			var importPkg string
+			if importParts[0] == "cmd" {
+				importPkg = "cmd"
+			} else if importParts[0] == "internal" && len(importParts) > 1 {
+				importPkg = packageKey(importParts[1:])
+			} else {
+				continue
+			}
+
+			// Check if it's one of our tracked packages
+			importLevel, ok := dependencyLevels[importPkg]
+			if !ok {
+				continue
+			}
+
+			// Lower packages cannot import higher packages
+			if importLevel > pkgLevel {
+				errs = append(errs,
+					"dependency violation: "+pkgName+" (level "+itoa(pkgLevel)+") imports "+importPkg+" (level "+itoa(importLevel)+") in "+relPath)
+			}
+		}
+
+		return nil
+	})
+
+	if err != nil {
+		return nil, err
+	}
+
+	return errs, nil
+}
+
+// packageKey names the package a path under internal/ belongs to, given the
+// path parts after internal. A nested package with its own level in
+// dependencyLevels (board/view) is its own key; any other path is keyed by its
+// first part, so board/doc.go is package board.
+func packageKey(parts []string) string {
+	if len(parts) >= 2 {
+		if nested := parts[0] + "/" + parts[1]; dependencyLevels[nested] != 0 {
+			return nested
+		}
+	}
+	return parts[0]
+}
+
+// itoa converts an int to string (simple helper to avoid strconv import).
+func itoa(i int) string {
+	if i == 0 {
+		return "0"
+	}
+	neg := i < 0
+	if neg {
+		i = -i
+	}
+	var buf [12]byte
+	j := len(buf)
+	for i > 0 {
+		j--
+		buf[j] = byte('0' + i%10)
+		i /= 10
+	}
+	if neg {
+		j--
+		buf[j] = '-'
+	}
+	return string(buf[j:])
+}
+
+// TestDependencyDirection verifies that the actual repository has no dependency violations.
+func TestDependencyDirection(t *testing.T) {
+	// Test runs from internal/depcheck, so go up two levels to repo root
+	root := ".." + string(filepath.Separator) + ".."
+
+	vs, err := violations(root)
+	if err != nil {
+		t.Fatalf("violations walk failed: %v", err)
+	}
+
+	if len(vs) > 0 {
+		for _, v := range vs {
+			t.Error(v)
+		}
+	}
+}
+
+// TestDependencyDirectionFakeViolation creates a fake tree with a violation and verifies the checker catches it.
+func TestDependencyDirectionFakeViolation(t *testing.T) {
+	tmpDir := t.TempDir()
+
+	// Create a clean tree structure
+	internalDir := filepath.Join(tmpDir, "internal")
+	configDir := filepath.Join(internalDir, "config")
+	appDir := filepath.Join(internalDir, "app")
+
+	if err := os.MkdirAll(configDir, 0755); err != nil {
+		t.Fatalf("mkdir config: %v", err)
+	}
+	if err := os.MkdirAll(appDir, 0755); err != nil {
+		t.Fatalf("mkdir app: %v", err)
+	}
+
+	// Create a file in config that imports app (violation: config is level 1, app is level 4)
+	configFile := filepath.Join(configDir, "x.go")
+	content := `package config
+
+import "github.com/mfh7/anjir/v2/internal/app"
+
+var _ = app.SomeFunc
+`
+	if err := os.WriteFile(configFile, []byte(content), 0644); err != nil {
+		t.Fatalf("write config file: %v", err)
+	}
+
+	// Create a dummy file in app
+	appFile := filepath.Join(appDir, "y.go")
+	appContent := `package app
+
+func SomeFunc() int { return 0 }
+`
+	if err := os.WriteFile(appFile, []byte(appContent), 0644); err != nil {
+		t.Fatalf("write app file: %v", err)
+	}
+
+	// Run violations check
+	vs, err := violations(tmpDir)
+	if err != nil {
+		t.Fatalf("violations walk failed: %v", err)
+	}
+
+	// Should have exactly one violation
+	if len(vs) != 1 {
+		t.Fatalf("expected 1 violation, got %d: %v", len(vs), vs)
+	}
+
+	if !strings.Contains(vs[0], "config") || !strings.Contains(vs[0], "imports app") {
+		t.Errorf("violation message incorrect: %s", vs[0])
+	}
+}
+
+// TestDependencyDirectionCleanTree verifies that a clean tree has no violations.
+func TestDependencyDirectionCleanTree(t *testing.T) {
+	tmpDir := t.TempDir()
+
+	// Create a clean tree with proper dependency direction
+	internalDir := filepath.Join(tmpDir, "internal")
+	configDir := filepath.Join(internalDir, "config")
+	ledgerDir := filepath.Join(internalDir, "ledger")
+
+	if err := os.MkdirAll(configDir, 0755); err != nil {
+		t.Fatalf("mkdir config: %v", err)
+	}
+	if err := os.MkdirAll(ledgerDir, 0755); err != nil {
+		t.Fatalf("mkdir ledger: %v", err)
+	}
+
+	// config (level 1) can import ledger (level 1) - same level is OK
+	configFile := filepath.Join(configDir, "x.go")
+	content := `package config
+
+import "github.com/mfh7/anjir/v2/internal/ledger"
+
+var _ = ledger.SomeFunc
+`
+	if err := os.WriteFile(configFile, []byte(content), 0644); err != nil {
+		t.Fatalf("write config file: %v", err)
+	}
+
+	// ledger file with no internal imports
+	ledgerFile := filepath.Join(ledgerDir, "y.go")
+	ledgerContent := `package ledger
+
+func SomeFunc() int { return 0 }
+`
+	if err := os.WriteFile(ledgerFile, []byte(ledgerContent), 0644); err != nil {
+		t.Fatalf("write ledger file: %v", err)
+	}
+
+	// Run violations check
+	vs, err := violations(tmpDir)
+	if err != nil {
+		t.Fatalf("violations walk failed: %v", err)
+	}
+
+	if len(vs) != 0 {
+		t.Errorf("expected no violations in clean tree, got: %v", vs)
+	}
+}
+
+// TestDependencyDirectionUnknownPackage verifies that unknown packages under internal/ are reported.
+func TestDependencyDirectionUnknownPackage(t *testing.T) {
+	tmpDir := t.TempDir()
+
+	// Create a tree with an unknown package
+	internalDir := filepath.Join(tmpDir, "internal")
+	unknownDir := filepath.Join(internalDir, "unknownpkg")
+
+	if err := os.MkdirAll(unknownDir, 0755); err != nil {
+		t.Fatalf("mkdir unknownpkg: %v", err)
+	}
+
+	// Create a Go file in the unknown package
+	unknownFile := filepath.Join(unknownDir, "x.go")
+	content := `package unknownpkg
+`
+	if err := os.WriteFile(unknownFile, []byte(content), 0644); err != nil {
+		t.Fatalf("write unknown file: %v", err)
+	}
+
+	// Run violations check
+	vs, err := violations(tmpDir)
+	if err != nil {
+		t.Fatalf("violations walk failed: %v", err)
+	}
+
+	// Should have exactly one error for unknown package
+	if len(vs) != 1 {
+		t.Fatalf("expected 1 error for unknown package, got %d: %v", len(vs), vs)
+	}
+
+	if !strings.Contains(vs[0], "unknown package") {
+		t.Errorf("error message should mention unknown package: %s", vs[0])
+	}
+}
+
+// TestDependencyDirectionNestedPackage verifies that a nested package keeps its own level: board/view
+// (level 3) may import board, but board (level 2) must not import board/view.
+func TestDependencyDirectionNestedPackage(t *testing.T) {
+	tmpDir := t.TempDir()
+
+	boardViewDir := filepath.Join(tmpDir, "internal", "board", "view")
+	if err := os.MkdirAll(boardViewDir, 0755); err != nil {
+		t.Fatalf("mkdir board/view: %v", err)
+	}
+
+	// board/view imports board: allowed (3 >= 2).
+	viewFile := filepath.Join(boardViewDir, "x.go")
+	viewContent := `package view
+
+import "github.com/mfh7/anjir/v2/internal/board"
+
+var _ = board.Snapshot{}
+`
+	if err := os.WriteFile(viewFile, []byte(viewContent), 0644); err != nil {
+		t.Fatalf("write view file: %v", err)
+	}
+
+	// A file directly in board imports board/view: a violation (2 < 3).
+	boardFile := filepath.Join(tmpDir, "internal", "board", "snapshot.go")
+	boardContent := `package board
+
+import "github.com/mfh7/anjir/v2/internal/board/view"
+
+var _ = view.Once
+`
+	if err := os.WriteFile(boardFile, []byte(boardContent), 0644); err != nil {
+		t.Fatalf("write board file: %v", err)
+	}
+
+	vs, err := violations(tmpDir)
+	if err != nil {
+		t.Fatalf("violations walk failed: %v", err)
+	}
+
+	if len(vs) != 1 {
+		t.Fatalf("expected 1 violation, got %d: %v", len(vs), vs)
+	}
+	if !strings.Contains(vs[0], "board (level 2) imports board/view") {
+		t.Errorf("violation message incorrect: %s", vs[0])
+	}
+}
+
+// TestDependencyDirectionWatchdogLoop verifies the watchdog/loop key: watchdog
+// (level 3) must not import watchdog/loop (level 4); watchdog/loop may import
+// watchdog; and watchdog/loop must not import app (level 5), which wires it.
+// App may import watchdog/loop.
+func TestDependencyDirectionWatchdogLoop(t *testing.T) {
+	tmpDir := t.TempDir()
+	write := func(rel, content string) {
+		t.Helper()
+		path := filepath.Join(tmpDir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatalf("mkdir %s: %v", rel, err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+			t.Fatalf("write %s: %v", rel, err)
+		}
+	}
+
+	// watchdog imports watchdog/loop: a violation (3 < 4).
+	write("internal/watchdog/rules.go", `package watchdog
+
+import "github.com/mfh7/anjir/v2/internal/watchdog/loop"
+
+var _ = loop.Loop{}
+`)
+	// watchdog/loop imports watchdog: allowed (4 >= 3).
+	write("internal/watchdog/loop/loop.go", `package loop
+
+import "github.com/mfh7/anjir/v2/internal/watchdog"
+
+var _ = watchdog.Evaluate
+`)
+	// watchdog/loop imports app: a violation (4 < 5).
+	write("internal/watchdog/loop/wire.go", `package loop
+
+import "github.com/mfh7/anjir/v2/internal/app"
+
+var _ = app.New
+`)
+	// app imports watchdog/loop: allowed (5 >= 4).
+	write("internal/app/watchdog.go", `package app
+
+import "github.com/mfh7/anjir/v2/internal/watchdog/loop"
+
+var _ = loop.Loop{}
+`)
+
+	vs, err := violations(tmpDir)
+	if err != nil {
+		t.Fatalf("violations walk failed: %v", err)
+	}
+	if len(vs) != 2 {
+		t.Fatalf("expected 2 violations, got %d: %v", len(vs), vs)
+	}
+	want := []string{
+		"watchdog (level 3) imports watchdog/loop (level 4)",
+		"watchdog/loop (level 4) imports app (level 5)",
+	}
+	for i, w := range want {
+		found := false
+		for _, v := range vs {
+			if strings.Contains(v, w) {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("missing violation %q (case %d) in %v", w, i, vs)
+		}
+	}
+}
+
+// TestDependencyDirectionExistingBoundaries pins the directions that existed
+// before watchdog/loop: app (level 5) must not import api or cmd (level 6), and
+// api and cmd may import app. app may import watchdog/loop.
+func TestDependencyDirectionExistingBoundaries(t *testing.T) {
+	tmpDir := t.TempDir()
+	write := func(rel, content string) {
+		t.Helper()
+		path := filepath.Join(tmpDir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatalf("mkdir %s: %v", rel, err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+			t.Fatalf("write %s: %v", rel, err)
+		}
+	}
+
+	// app imports api: a violation (5 < 6).
+	write("internal/app/a.go", `package app
+
+import "github.com/mfh7/anjir/v2/internal/api"
+
+var _ = api.Server{}
+`)
+	// api imports app: allowed (6 >= 5).
+	write("internal/api/b.go", `package api
+
+import "github.com/mfh7/anjir/v2/internal/app"
+
+var _ = app.New
+`)
+	// cmd imports app: allowed (6 >= 5).
+	write("cmd/anjir2/c.go", `package main
+
+import "github.com/mfh7/anjir/v2/internal/app"
+
+var _ = app.New
+`)
+	// app imports watchdog/loop: allowed (5 >= 4).
+	write("internal/app/d.go", `package app
+
+import "github.com/mfh7/anjir/v2/internal/watchdog/loop"
+
+var _ = loop.Loop{}
+`)
+
+	vs, err := violations(tmpDir)
+	if err != nil {
+		t.Fatalf("violations walk failed: %v", err)
+	}
+	if len(vs) != 1 {
+		t.Fatalf("expected 1 violation, got %d: %v", len(vs), vs)
+	}
+	if !strings.Contains(vs[0], "app (level 5) imports api (level 6)") {
+		t.Errorf("violation message incorrect: %s", vs[0])
+	}
+}

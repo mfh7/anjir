@@ -1,0 +1,341 @@
+// Package config loads and validates .anjir2/project.toml and ~/.config/anjir2/config.toml,
+// provides defaults, and handles init.
+package config
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+)
+
+// Lane identifies one dispatch lane (harness and model combination).
+type Lane struct {
+	Harness string `toml:"harness"`
+	Model   string `toml:"model"`
+	Effort  string `toml:"effort"`
+	Actor   string `toml:"actor"`
+}
+
+// Actor is a character bound to one model. A workstation (harness) is an
+// attribute of an actor, chosen at run time. Workstations is a list of harness
+// names (pi, claude, codex, opencode, omp) the actor works in.
+type Actor struct {
+	Name         string   `toml:"name"`
+	Model        string   `toml:"model"`
+	Effort       string   `toml:"effort"`
+	Workstations []string `toml:"workstations"`
+}
+
+// StateDir is the folder of a repository that holds anjir2's per-repository
+// state: project.toml, the ledger, the inbox and the logs.
+const StateDir = ".anjir2"
+
+// Project represents the configuration stored in .anjir2/project.toml.
+type Project struct {
+	TestCmd      string `toml:"test_cmd"`
+	WorktreesDir string `toml:"worktrees_dir"`
+	BaseBranch   string `toml:"base_branch"`
+	// Remote is the git remote `anjir2 push` pushes the base branch to. Load
+	// sets "origin" when the key is absent.
+	Remote         string `toml:"remote,omitempty"`
+	QuotaCmd       string `toml:"quota_cmd"`
+	QuotaThreshold int    `toml:"quota_threshold"`
+	// NotifyCmd is the command run once per blocked episode of a seat pane, with
+	// the message as its last argument (D-75 Q2). Empty, the default, runs nothing.
+	NotifyCmd string `toml:"notify_cmd"`
+	// StallAfterMinutes is how long a waiting agent may show no activity before
+	// the stall guard interrupts it. Load sets 10 when the key is absent.
+	StallAfterMinutes int `toml:"stall_after_minutes,omitempty"`
+	// KeepPanes leaves the panes of a finished task open so its sessions can
+	// be inspected; anjir2 clean closes them. Default false.
+	KeepPanes bool `toml:"keep_panes"`
+	// MinFreeDiskGB is the free space, in GiB, that the worktrees dir and TMPDIR
+	// must keep: below it anjir2 run refuses a task and the watchdog notices.
+	// Load sets 5 when the key is absent; an explicit 0 turns the guard off.
+	MinFreeDiskGB int `toml:"min_free_disk_gb,omitempty"`
+	// WorkerTimeoutMinutes bounds each wait for a worker report. Load sets 30
+	// when the key is absent.
+	WorkerTimeoutMinutes int `toml:"worker_timeout_minutes,omitempty"`
+	// DecideThreshold is the probability a model decider must reach to act.
+	// Load sets 0.8 when the key is absent; the range is greater than 0 and at
+	// most 1.
+	DecideThreshold float64 `toml:"decide_threshold,omitempty"`
+	Roster          []Lane  `toml:"roster"`
+	// Deciders holds the [[deciders]] array in file order, which is the order
+	// of the chain. BuildChain turns it into deciders.
+	Deciders []DeciderConfig `toml:"deciders"`
+	// Actors holds the [[actors]] array; Project.Actor looks one up by name.
+	Actors []Actor `toml:"actors"`
+	// Seats holds the [seats.<name>] overrides; Project.Seat merges them with
+	// the built-in seats.
+	Seats map[string]SeatOverride `toml:"seats"`
+}
+
+// Load reads <repoRoot>/.anjir2/project.toml and returns the Project configuration.
+// It returns an error if the file is missing or if test_cmd is empty.
+// WorktreesDir defaults to DefaultWorktreesDir(home, repoRoot), that is
+// ~/.anjir/worktrees/<basename of repoRoot>-<8 hex digits of the resolved root path>.
+// An explicit worktrees_dir is used as written, with ~ expanded.
+// BaseBranch defaults to "" (caller uses current branch).
+func Load(repoRoot string) (Project, error) {
+	var p Project
+	configPath := filepath.Join(repoRoot, StateDir, "project.toml")
+
+	// Check if file exists
+	if _, err := os.Stat(configPath); os.IsNotExist(err) {
+		return p, fmt.Errorf("config file not found: %s", configPath)
+	}
+
+	// Decode the TOML file
+	md, err := toml.DecodeFile(configPath, &p)
+	if err != nil {
+		return p, fmt.Errorf("failed to parse %s: %w", configPath, err)
+	}
+
+	// Validate test_cmd is not empty
+	if p.TestCmd == "" {
+		return p, fmt.Errorf("test_cmd is required and cannot be empty")
+	}
+
+	// Apply defaults for WorktreesDir if not set
+	if p.WorktreesDir == "" {
+		homeDir, err := os.UserHomeDir()
+		if err != nil {
+			return p, fmt.Errorf("failed to get home directory: %w", err)
+		}
+		p.WorktreesDir = DefaultWorktreesDir(homeDir, repoRoot)
+	} else {
+		// Expand ~ in WorktreesDir
+		p.WorktreesDir = expandTilde(p.WorktreesDir)
+	}
+
+	// Apply the remote `anjir2 push` uses: origin when absent.
+	if p.Remote == "" {
+		p.Remote = "origin"
+	}
+
+	// Apply defaults for quota_threshold (percent left, default 20).
+	if p.QuotaThreshold == 0 {
+		p.QuotaThreshold = 20
+	}
+
+	// Apply the stall guard bound: 10 minutes when absent, 1 to 240 otherwise.
+	// An explicit 0 is an error, not "absent": md tells the two apart.
+	switch {
+	case !md.IsDefined("stall_after_minutes"):
+		p.StallAfterMinutes = 10
+	case p.StallAfterMinutes < 1 || p.StallAfterMinutes > 240:
+		return p, fmt.Errorf("stall_after_minutes must be between 1 and 240, got %d", p.StallAfterMinutes)
+	}
+
+	// Apply the worker report bound: 30 minutes when absent, 1 to 240
+	// otherwise. An explicit 0 is an error, not "absent".
+	switch {
+	case !md.IsDefined("worker_timeout_minutes"):
+		p.WorkerTimeoutMinutes = 30
+	case p.WorkerTimeoutMinutes < 1 || p.WorkerTimeoutMinutes > 240:
+		return p, fmt.Errorf("worker_timeout_minutes must be between 1 and 240, got %d", p.WorkerTimeoutMinutes)
+	}
+
+	// Apply the free disk floor: 5 GiB when absent, 0 to 1000 otherwise. An
+	// explicit 0 is the off switch, so it is not "absent".
+	switch {
+	case !md.IsDefined("min_free_disk_gb"):
+		p.MinFreeDiskGB = 5
+	case p.MinFreeDiskGB < 0 || p.MinFreeDiskGB > 1000:
+		return p, fmt.Errorf("min_free_disk_gb must be between 0 and 1000, got %d", p.MinFreeDiskGB)
+	}
+
+	if err := checkSeats(p, md, configPath); err != nil {
+		return p, err
+	}
+
+	if err := checkActors(p, configPath); err != nil {
+		return p, err
+	}
+
+	// Apply the decision threshold: 0.8 when absent, greater than 0 and at most
+	// 1 otherwise. An explicit 0 is an error, not "absent". The positive form
+	// of the range test also rejects NaN, which defeats both comparisons.
+	switch {
+	case !md.IsDefined("decide_threshold"):
+		p.DecideThreshold = defaultDecideThreshold
+	case !(p.DecideThreshold > 0 && p.DecideThreshold <= 1):
+		return p, fmt.Errorf("decide_threshold must be greater than 0 and at most 1, got %v", p.DecideThreshold)
+	}
+
+	if err := applyDeciderDefaults(&p, configPath); err != nil {
+		return p, err
+	}
+
+	return p, nil
+}
+
+// DetectTestCmd detects the appropriate test command for a repository.
+// It returns:
+//   - "go test ./..." if go.mod exists
+//   - "npm test" if package.json has scripts.test
+//   - "cargo test" if Cargo.toml exists
+//   - "pytest" if pyproject.toml, pytest.ini, or tests/ with *.py exists
+//   - "make test" if Makefile has a test: target
+//   - "" if no test command can be detected
+func DetectTestCmd(repoRoot string) string {
+	// Check for go.mod
+	if _, err := os.Stat(filepath.Join(repoRoot, "go.mod")); err == nil {
+		return "go test ./..."
+	}
+
+	// Check for package.json with scripts.test
+	packageJSONPath := filepath.Join(repoRoot, "package.json")
+	if _, err := os.Stat(packageJSONPath); err == nil {
+		data, err := os.ReadFile(packageJSONPath)
+		if err == nil && hasNpmTestScript(string(data)) {
+			return "npm test"
+		}
+	}
+
+	// Check for Cargo.toml
+	if _, err := os.Stat(filepath.Join(repoRoot, "Cargo.toml")); err == nil {
+		return "cargo test"
+	}
+
+	// A Makefile test target is the repo author's explicit choice; it beats guesses below.
+	makefilePath := filepath.Join(repoRoot, "Makefile")
+	if _, err := os.Stat(makefilePath); err == nil {
+		if hasTestTarget(makefilePath) {
+			return "make test"
+		}
+	}
+
+	// Check for Python test frameworks
+	if _, err := os.Stat(filepath.Join(repoRoot, "pyproject.toml")); err == nil {
+		return "pytest"
+	}
+	if _, err := os.Stat(filepath.Join(repoRoot, "pytest.ini")); err == nil {
+		return "pytest"
+	}
+	if hasPythonTests(repoRoot) {
+		return "pytest"
+	}
+
+	return ""
+}
+
+// Init writes .anjir2/project.toml if it doesn't exist (never overwrites existing config).
+// It uses DetectTestCmd to find the test command, and asks once via the ask function
+// when the detected test command is empty.
+// Returns the existing Project if the file already exists, or the newly created one.
+func Init(repoRoot string, ask func(prompt string) (string, error)) (Project, error) {
+	configPath := filepath.Join(repoRoot, StateDir, "project.toml")
+
+	// Check if file already exists
+	if _, err := os.Stat(configPath); err == nil {
+		// File exists, return existing config
+		return Load(repoRoot)
+	}
+
+	// Create the state directory if it doesn't exist
+	anjirDir := filepath.Join(repoRoot, StateDir)
+	if err := os.MkdirAll(anjirDir, 0755); err != nil {
+		return Project{}, fmt.Errorf("failed to create %s directory: %w", StateDir, err)
+	}
+
+	// Detect test command
+	testCmd := DetectTestCmd(repoRoot)
+
+	// If no test command detected, ask the user
+	if testCmd == "" {
+		if ask == nil {
+			return Project{}, fmt.Errorf("no test command detected and no ask function provided")
+		}
+		var err error
+		testCmd, err = ask("Enter test command (e.g., 'go test ./...', 'npm test', 'pytest'): ")
+		if err != nil {
+			return Project{}, fmt.Errorf("failed to get test command: %w", err)
+		}
+	}
+
+	// Create Project with defaults
+	p := Project{
+		TestCmd: testCmd,
+	}
+
+	// Write the config file
+	f, err := os.Create(configPath)
+	if err != nil {
+		return Project{}, fmt.Errorf("failed to create config file: %w", err)
+	}
+	defer f.Close()
+
+	// Encode only the keys Init decides. Writing the optional keys with their zero
+	// values would turn "absent" into an explicit 0, which Load refuses for
+	// stall_after_minutes and worker_timeout_minutes, and silently defaults
+	// for quota_threshold.
+	initial := struct {
+		TestCmd      string `toml:"test_cmd"`
+		WorktreesDir string `toml:"worktrees_dir"`
+		BaseBranch   string `toml:"base_branch"`
+	}{p.TestCmd, p.WorktreesDir, p.BaseBranch}
+	encoder := toml.NewEncoder(f)
+	if err := encoder.Encode(initial); err != nil {
+		return Project{}, fmt.Errorf("failed to write config: %w", err)
+	}
+
+	return p, nil
+}
+
+// expandTilde expands ~ to the user's home directory.
+func expandTilde(path string) string {
+	if !strings.HasPrefix(path, "~") {
+		return path
+	}
+
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		return path // Return as-is if we can't get home dir
+	}
+
+	return strings.Replace(path, "~", homeDir, 1)
+}
+
+// hasTestTarget checks if a Makefile contains a test target.
+func hasTestTarget(makefilePath string) bool {
+	data, err := os.ReadFile(makefilePath)
+	if err != nil {
+		return false
+	}
+
+	lines := strings.Split(string(data), "\n")
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "test:") {
+			return true
+		}
+	}
+	return false
+}
+
+// hasPythonTests checks if tests/ directory contains Python files.
+func hasPythonTests(repoRoot string) bool {
+	testsDir := filepath.Join(repoRoot, "tests")
+	info, err := os.Stat(testsDir)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+
+	pyFiles, err := filepath.Glob(filepath.Join(testsDir, "*.py"))
+	return err == nil && len(pyFiles) > 0
+}
+
+// hasNpmTestScript checks if package.json has a test script.
+func hasNpmTestScript(content string) bool {
+	// Simple check: look for "scripts" section with "test" key
+	if !strings.Contains(content, "scripts") {
+		return false
+	}
+	// Look for "test" key in scripts
+	return strings.Contains(content, `"test"`) || strings.Contains(content, `'test'`)
+}

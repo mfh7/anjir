@@ -1,0 +1,146 @@
+// Command anjir2 is the orchestrator that runs coding agents in herdr panes.
+// It parses the command line and calls internal/app; it holds no logic.
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+)
+
+var version = "0.0.0-dev"
+
+const usage = `Usage: anjir2 <command> [args]
+
+Commands:
+  init                       write .anjir2/project.toml and ignore the ledger and inbox
+  run "<task>" [flags]       run one task (one-shot by default, reviewed, or a
+                             multi-session spec build)
+                             flags: --tier one-shot|reviewed|spec  --facts a,b
+                             --harness h  --model m  --effort e
+                             --reviewer-harness h  --reviewer-model m  --reviewer-effort e
+                             --decision D-n  (required with any harness, model or effort
+                             override above; the decision must name each value)
+                             --scope a/,b.md  the paths the task may change, relative to the repo root
+                             (a file, or a dir with or without a trailing slash; a change outside them
+                             gets one fix round, then the task stops and nothing lands; default: no limit)
+                             --test-cmd "<cmd>"  test command for this task instead of the project's
+                             test_cmd (run in the task worktree)
+                             --no-board  --no-watchdog  --no-notify
+                             (a run starts the board and the watchdog by itself;
+                             anjir2 set watchdog off turns the watchdog off)
+  show T-n                   print a task's summary
+  board [--repo DIR] [--once]  the task board: live (q quits), or one frame with --once
+  ls                         list tasks
+  report T-n "<text>"        file a worker report (the worker agent runs this)
+  set <key> <value>          store a setting (seat.<name>.harness|model|effort, e.g. seat.code-writer.harness,
+                             seat.code-writer.model.<one-shot|reviewed|spec> sets the writer model for one tier,
+                             or seat.spec-writer.harness for the spec tier; the old worker.* and reviewer.* keys still work)
+                             seat.code-writer.claude-home <absolute path> is the Claude profile folder that a claude
+                             code-writer pane runs with CLAUDE_CONFIG_DIR (empty = the pane's own environment);
+                             only the code writer has it
+  get <key>                  print a setting
+  close T-n "<reason>"       close a stopped or open task with a reason
+  clean [T-n]                close the panes that finished tasks (done or stopped) left open because
+                             keep_panes is on; with T-n, only that task's panes
+  resume T-n [--no-notify]   pick up a task whose client died while its writer's pane lived
+  say --to manager|architect [--from NAME] TEXT...   send a message to the manager or the architect pane (accepted by herdr; not proof of reading; prints the target, not the pane id)
+  serve [--port N]           serve the read-only API on 127.0.0.1 (default port 8787,
+                             0 picks a free port; the contract is api/openapi.yaml)
+  watchdog [--repo DIR] [--once] [--interval 30s] [--idle-exit 15m] [--dry-run]
+                             watch the running agents and apply the rules table
+                             (the stall bound is the project's stall_after_minutes;
+                             it exits 0 after --idle-exit with nothing to watch)
+  watchdog stop [--repo DIR] stop the repository's watchdog from its ledger lock (SIGINT to the lock's pid, never by name)
+  install [harness...] [--dest DIR] [--dry-run] [--no-plugins]
+                             write the /anjir2-manager skill into harness skill folders
+                             (claude codex agents opencode pi omp; default: each one found)
+                             and offer plugins (claude, pi: humanizer and antislop; codex: antislop)
+                             through the harness installers; it asks first and never installs without a yes
+  occupancy [--json]         per seat and model: what the ledger shows each model has done, and its advisory evidence ceiling
+  decision add "<question>" "<answer>" --by user|architect [--why "..."]   record a project decision
+  decision add "<question>" --open [--why "..."]   record a question with no answer yet
+  decision answer D-n "<answer>" --by user|architect   answer an open decision
+  decision ls [--open] [--json]   list the recorded decisions, oldest first (open ones show OPEN)
+  push [--approval D-n]      push the base branch to the remote, fast-forward only; it needs no approval (D-40);
+                             --approval records the user's decision D-n that names the head sha, used once
+  push ls [--json]           list the recorded pushes, oldest first (read-only; no approval is shown as -)
+  status [--seat manager|architect]
+                             one seat's one-stop view (default manager): handoff, decisions, open tickets, seats,
+                             occupancy, open questions
+  handoff write --seat manager|architect   store this session's handoff (text on stdin, at most 16 KiB)
+  handoff show --seat manager|architect   print the stored handoff
+  event manager-turn|session-start   Claude Code hook (stdin JSON); not for hand use
+  version                    print the version (also --version)
+`
+
+func main() {
+	args, restored := restoreHiddenArgs(os.Args[1:])
+	if !restored {
+		hideArgs(args)
+	}
+	os.Exit(execute(args))
+}
+
+// execute runs one command line and returns the process exit code. Errors go
+// to stderr with exit code 1.
+func execute(args []string) int {
+	if len(args) == 0 {
+		fmt.Fprint(os.Stderr, usage)
+		return 1
+	}
+	name, rest := args[0], args[1:]
+	switch name {
+	case "version", "--version":
+		fmt.Println(strings.TrimPrefix(version, "v"))
+		return 0
+	case "help", "-h", "--help":
+		fmt.Print(usage)
+		return 0
+	}
+	cmd, ok := commands[name]
+	if !ok {
+		fmt.Fprintf(os.Stderr, "anjir2: unknown command %q\n\n%s", name, usage)
+		return 1
+	}
+	// Every command refuses a repository that still keeps its state in the
+	// old folder; this is the one place, so no command can forget it.
+	if err := checkLayout(); err != nil {
+		fmt.Fprintf(os.Stderr, "anjir2: %v\n", err)
+		return 1
+	}
+	ctx, stop := commandContext(os.Stderr)
+	defer stop()
+	if err := cmd(ctx, rest); err != nil {
+		fmt.Fprintf(os.Stderr, "anjir2: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// commandContext returns the context a command runs under. SIGINT, SIGTERM and
+// SIGHUP cancel it, so a task that is running is stopped and recorded as
+// stopped instead of being left "working" in the ledger by a process that just
+// vanished. The signal is named on w, because a parallel run that is killed
+// otherwise leaves no trace of who killed it.
+func commandContext(w io.Writer) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(context.Background())
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	go func() {
+		select {
+		case sig := <-sigs:
+			fmt.Fprintf(w, "anjir2: received %v, stopping\n", sig)
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, func() {
+		signal.Stop(sigs)
+		cancel()
+	}
+}

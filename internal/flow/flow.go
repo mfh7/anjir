@@ -1,0 +1,413 @@
+package flow
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/harness"
+	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/report"
+)
+
+// TierOneShot is the tier flow implements: one session, one fix attempt.
+const TierOneShot = "one-shot"
+
+// tierReason is the tier event line recorded when a one-shot task is created.
+const tierReason = "default: one session, requirement clear"
+
+// The roles a run records: the seat that fills it. Existing ledgers keep the
+// older roles "worker" and "reviewer" as stored.
+const (
+	seatWriter   = "code-writer"
+	seatReviewer = "code-reviewer"
+)
+
+// defaultWorkerTimeout bounds each wait for a worker report; discardGrace
+// bounds how long discardReports lingers when it finds nothing to drop.
+const (
+	defaultWorkerTimeout = 30 * time.Minute
+	discardGrace         = time.Millisecond
+)
+
+// Deps carries flow's dependencies and tunables. Ledger is the merged ledger
+// type; git and herdr sit behind the Git and Herdr interfaces, so tests run
+// against fakes or real git temp repos without a live herdr.
+type Deps struct {
+	Ledger    *ledger.Ledger
+	Git       Git
+	Herdr     Herdr
+	Harnesses map[string]harness.Harness
+	// ReportDir is where workers drop their reports and report.Wait reads them.
+	ReportDir string
+	// Exe is the absolute path of the anjir2 binary; it goes into the worker
+	// prompt so the worker can file its report.
+	Exe string
+	// TestRunner runs the project test command in a directory and returns its
+	// output; a non-nil error means the command failed. When nil,
+	// ShellTestRunner is used.
+	TestRunner func(ctx context.Context, dir, cmd string) (output string, err error)
+	// Now is the clock used to compute wait deadlines; nil means time.Now.
+	Now func() time.Time
+	// Poll is the report polling interval; non-positive lets report.Wait pick
+	// its default.
+	Poll time.Duration
+	// WorkerTimeout bounds each wait for a worker report; zero means 30
+	// minutes.
+	WorkerTimeout time.Duration
+	// StartTimeout bounds the post-launch wait that confirms the agent is
+	// alive; zero means 90 seconds.
+	StartTimeout time.Duration
+	// Activity reports the newest activity of a harness's agent in dir (the
+	// session files it appends to); the stall guard reads it while a writer's
+	// report is awaited. Nil turns the guard off for writer waits.
+	Activity func(harness, dir string) (time.Time, error)
+	// APIError reads the newest message record of a claude writer's own session
+	// and reports whether it is a Claude API error; the stall guard reacts to it
+	// on writer waits (see checkAPIError). Nil, and any harness but claude,
+	// leave the guard as it is.
+	APIError func(harness, dir string) (APIRecord, bool, error)
+	// APIBackoff is how long a transient API error may stay the newest record
+	// before the guard prompts the agent; zero means one minute.
+	APIBackoff time.Duration
+	// ReviewerActivity reports the newest activity of the reviewer's own
+	// session. The reviewer works in a temporary copy of the worktree, so the
+	// session files keyed by the worktree are the writer's and must never stand
+	// in for the reviewer's: without a source that identifies the reviewer's own
+	// session, the guard for a reviewer wait is off. Nil (the default) turns it
+	// off, which is the safe reading: a reviewer that runs a long command writes
+	// nothing for its whole run.
+	ReviewerActivity func(harness, dir string) (time.Time, error)
+	// KeepPanes leaves the panes of a task that ends (landed or stopped)
+	// open, so its sessions stay inspectable; anjir2 clean closes them later.
+	// A pane closed for another reason, like the one a start failure replaces,
+	// still closes. Default false: every pane closes as before.
+	KeepPanes bool
+	// StallAfter is how long an agent may show no activity during a wait for
+	// its report before the guard interrupts it; zero means 10 minutes.
+	StallAfter time.Duration
+	// PID is the pid of the client process that runs the task, recorded so a
+	// resume can tell a client that died from one that is still running. Nil
+	// means os.Getpid.
+	PID func() int
+	// ClientAlive reports whether a pid is a live process; a resume refuses a
+	// task whose recorded client pid is still alive. Nil means processAlive
+	// (signal 0), which on a platform that cannot probe a process reports every
+	// pid alive, so a resume is refused rather than launched beside a client.
+	ClientAlive func(pid int) bool
+	// Scratch creates and removes each task's scratch folder, the TMPDIR of its
+	// agents. Nil means the scratch package.
+	Scratch ScratchStore
+}
+
+// Request is one task's work order, as the user asked for it.
+type Request struct {
+	Title   string
+	Prompt  string
+	Harness string
+	Model   string
+	Effort  string
+	// Tier is the tier to run in; empty means one-shot.
+	Tier string
+	// TierReason is the reason recorded on the tier event; empty means the
+	// default reason.
+	TierReason string
+	// Reviewer is the reviewer's lane; the reviewed tier uses it, and the spec
+	// tier resolves it up front because its children may be reviewed.
+	Reviewer Lane
+	// SpecLane is the lane of the spec phase's two agents, the spec-writer and
+	// the plan-writer. Empty means the request's own lane. It is never the
+	// children's lane: each ticket runs on the request's lane, its reviewer's
+	// lane, profiles and actors, like any other task.
+	SpecLane Lane
+	// WriterProfile is the code-writer seat's profile, which opens the worker
+	// prompt. Empty means the prompt opens with the request.
+	WriterProfile string
+	// ReviewerProfile is the code-reviewer seat's profile, which opens the
+	// review and verification prompts. Empty means no profile.
+	ReviewerProfile string
+	// SpecProfile is the spec-writer seat's profile, which opens the spec
+	// phase's spec prompt. Empty means no profile.
+	SpecProfile string
+	// PlanProfile is the plan-writer seat's profile, which opens the spec
+	// phase's plan prompt. Empty means no profile.
+	PlanProfile string
+	// WriterClaudeHome is the Claude profile folder of the code writer
+	// (the setting seat.code-writer.claude-home). When it is not empty and the
+	// writer's harness is claude, the writer starts with CLAUDE_CONFIG_DIR set
+	// to it. Empty means the pane's own environment.
+	WriterClaudeHome string
+	// WriterActor is the actor name for the code-writer seat, empty when none
+	// is configured or when a flag override changed the model.
+	WriterActor string
+	// ReviewerActor is the actor name for the code-reviewer seat, empty when
+	// none is configured or when a flag override changed the model.
+	ReviewerActor string
+	// Scope is the repository-relative paths the task may change: files, or
+	// directories with or without a trailing slash. Empty means no limit.
+	Scope []string
+	// TestCmd replaces the project's test_cmd for this task. Two independent
+	// tasks in one repo (a backend and a frontend) are verified by different
+	// commands. Empty means the project's test_cmd.
+	TestCmd string
+	// ExtraTestCmd is an additional check that runs after TestCmd passed; both
+	// must pass. A spec ticket's own test_cmd fills it, so a plan can add a
+	// check but never replace, skip or shorten the project's test command.
+	// Empty means no extra check.
+	ExtraTestCmd string
+}
+
+// Run drives one task through its tier: create the task, open a worktree on a
+// fresh branch, dispatch a worker in a herdr pane, wait for its report, run the
+// project test command, and land the work squashed onto the base branch. A
+// failing test gets exactly one fix round; a second failure, a worker timeout,
+// or a failed land stops the task. The spec tier runs its spec phase in that
+// worktree and then its tickets, one after the other, each as a full task of
+// its own. Every error after the task is created leaves through the same
+// finalization: an escalate event, a stopped task, an ended run, a closed pane
+// and a kept worktree, with the original error preserved. It returns the task
+// ID, also on handled failures.
+func Run(ctx context.Context, d Deps, repo string, p config.Project, r Request) (string, error) {
+	p, err := d.prepare(p, r)
+	if err != nil {
+		return "", err
+	}
+
+	id, err := d.Ledger.NewTask(r.Title, r.tier(), "")
+	if err != nil {
+		return "", fmt.Errorf("create task: %w", err)
+	}
+	return runTask(ctx, d, repo, p, r, id)
+}
+
+// prepare applies the request's test command to the project and rejects a
+// Deps, Project or Request that cannot run, before any side effect happens.
+// Run and the spec tier's child dispatch both call it, so a child is refused
+// before its task row exists.
+func (d Deps) prepare(p config.Project, r Request) (config.Project, error) {
+	if strings.TrimSpace(r.TestCmd) != "" {
+		p.TestCmd = strings.TrimSpace(r.TestCmd)
+	}
+	if err := d.validate(p, r); err != nil {
+		return p, err
+	}
+	if _, ok := d.Harnesses[r.Harness]; !ok {
+		return p, fmt.Errorf("flow: unknown harness %q", r.Harness)
+	}
+	return p, nil
+}
+
+// runTask drives a task whose row already exists: the ordinary path of Run,
+// and the path a spec tier's child takes. The spec tier branches off after the
+// worktree and the stored request exist, because its phase runs in that
+// worktree and its children are tasks of their own.
+func runTask(ctx context.Context, d Deps, repo string, p config.Project, r Request, id string) (string, error) {
+	// Every error from here on exits through fail: it finalizes the task and
+	// returns a non-nil error preserving the underlying cause. dir and pane
+	// are set only once the worktree and pane actually exist, so finalize
+	// claims and cleans up exactly what was created; run stays 0 until a run
+	// is open. Resume builds the same state from the ledger and continues in
+	// finish, so the two paths share every step after the writer's report.
+	t := &taskState{
+		id:   id,
+		repo: repo,
+		p:    p,
+		req:  r,
+		runs: newRunBook(d.Ledger),
+	}
+	note := t.noter(d)
+
+	if err := note("tier", r.tierLine()); err != nil {
+		return id, t.fail(ctx, d, err.Error(), err)
+	}
+
+	base := p.BaseBranch
+	if base == "" {
+		var err error
+		base, err = d.Git.CurrentBranch(repo)
+		if err != nil {
+			return id, t.fail(ctx, d, fmt.Sprintf("find base branch: %v", err), err)
+		}
+	}
+	t.base = base
+	clean, err := d.Git.Clean(repo)
+	if err != nil {
+		return id, t.fail(ctx, d, fmt.Sprintf("check repo: %v", err), err)
+	}
+	if !clean {
+		err := fmt.Errorf("repo %s is not clean; commit or stash before dispatching", repo)
+		return id, t.fail(ctx, d, err.Error(), err)
+	}
+
+	branch := taskBranch(id, r.Title)
+	if err := d.Ledger.SetBranch(id, branch); err != nil {
+		return id, t.fail(ctx, d, fmt.Sprintf("set task branch: %v", err), err)
+	}
+	t.branch = branch
+	wtDir, err := filepath.Abs(filepath.Join(p.WorktreesDir, id))
+	if err != nil {
+		return id, t.fail(ctx, d, fmt.Sprintf("find the worktree path: %v", err), err)
+	}
+	if err := d.Git.AddWorktree(repo, wtDir, branch, base); err != nil {
+		return id, t.fail(ctx, d, fmt.Sprintf("add worktree: %v", err), err)
+	}
+	t.dir = wtDir
+	// The request, the worktree and the client pid are stored before the agent
+	// starts: a client that dies while the panes live leaves a resume what it
+	// needs to pick the task up.
+	if err := d.recordRequest(id, wtDir, r); err != nil {
+		return id, t.fail(ctx, d, fmt.Sprintf("store request: %v", err), err)
+	}
+	// The task's scratch folder is the TMPDIR of every agent it starts. It is
+	// created before the first agent, and the flow removes it when the task ends.
+	scratchDir, err := d.scratchStore().Create(repo, id)
+	if err != nil {
+		return id, t.fail(ctx, d, fmt.Sprintf("create scratch dir: %v", err), err)
+	}
+	// The spec tier runs its phase in this worktree and then its children, each
+	// as a task of its own; it never launches a worker of the parent task.
+	if r.tier() == TierSpec {
+		return t.runSpec(ctx, d)
+	}
+
+	prompt := workerPrompt(r.WriterProfile, r.Prompt, d.agentPrompt(id, wtDir), r.Scope)
+	argv, err := harness.Build(d.Harnesses[r.Harness], harness.Opts{Model: r.Model, Effort: r.Effort, Prompt: prompt})
+	if err != nil {
+		return id, t.fail(ctx, d, err.Error(), err)
+	}
+	argv = withWriterScratch(argv, scratchDir, r.Harness, r.WriterClaudeHome)
+
+	pn, err := d.Herdr.NewPane(ctx, wtDir)
+	if err != nil {
+		return id, t.fail(ctx, d, fmt.Sprintf("open pane: %v", err), err)
+	}
+	t.pane = pn
+	if err := d.labelPane(ctx, pn, paneLabel(id, seatWriter), note); err != nil {
+		return id, t.fail(ctx, d, err.Error(), err)
+	}
+	if err := d.Herdr.RunCommand(ctx, pn, argv); err != nil {
+		return id, t.fail(ctx, d, fmt.Sprintf("start worker: %v", err), err)
+	}
+	t.run, err = t.runs.start(id, seatWriter, r.Harness, r.Model, pn, r.WriterActor)
+	if err != nil {
+		return id, t.fail(ctx, d, fmt.Sprintf("start run: %v", err), err)
+	}
+	if err := note("dispatch", dispatchLine(r, pn)); err != nil {
+		return id, t.fail(ctx, d, err.Error(), err)
+	}
+	if err := d.Ledger.SetStatus(id, "working"); err != nil {
+		return id, t.fail(ctx, d, fmt.Sprintf("set status working: %v", err), err)
+	}
+
+	// Confirm the agent really started before waiting for its report: one
+	// relaunch on a fresh pane when herdr never saw an agent.
+	pn, exit := d.confirmStart(ctx, wtDir, argv, pn, paneLabel(id, seatWriter), note)
+	t.pane = pn // the check may have relaunched; finalization claims this pane
+	if exit != nil {
+		if exit.runReason == "" {
+			return id, t.fail(ctx, d, exit.reason, exit.cause)
+		}
+		return id, d.finalize(ctx, repo, id, t.runs, t.dir, pn, exit.reason, exit.runReason, exit.cause)
+	}
+
+	return t.finish(ctx, d)
+}
+
+// validate rejects a Deps, Project or Request that cannot run, before any
+// side effect happens.
+func (d Deps) validate(p config.Project, r Request) error {
+	switch {
+	case d.Ledger == nil:
+		return errors.New("flow: Deps.Ledger is nil")
+	case d.Git == nil:
+		return errors.New("flow: Deps.Git is nil")
+	case d.Herdr == nil:
+		return errors.New("flow: Deps.Herdr is nil")
+	case len(d.Harnesses) == 0:
+		return errors.New("flow: Deps.Harnesses is empty")
+	case d.ReportDir == "":
+		return errors.New("flow: Deps.ReportDir is empty")
+	case d.Exe == "":
+		return errors.New("flow: Deps.Exe is empty")
+	case p.TestCmd == "":
+		return errors.New("flow: project test_cmd is empty")
+	case r.Title == "":
+		return errors.New("flow: Request.Title is empty")
+	case r.Prompt == "":
+		return errors.New("flow: Request.Prompt is empty")
+	case r.Harness == "":
+		return errors.New("flow: Request.Harness is empty")
+	}
+	if err := validateScope(r.Scope); err != nil {
+		return err
+	}
+	return d.validateTier(r)
+}
+
+// discardReports consumes and drops every pending report for the task and role,
+// so a wait that starts afterwards can only be answered by a report filed later.
+// It runs before the fix prompt: any report still on disk predates the fix
+// and must not answer the fix round.
+func (d Deps) discardReports(ctx context.Context, id, seat string) {
+	role := seat
+	switch seat {
+	case seatWriter:
+		role = "" // worker reports use the empty role
+	case seatReviewer:
+		role = "reviewer" // reviewer reports use the "reviewer" role
+	}
+	for {
+		// Wait consumes a pending report at once and, with none pending,
+		// returns on the short deadline; either way the round is over.
+		wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), discardGrace)
+		_, err := report.Wait(wctx, d.ReportDir, id, role, d.Poll)
+		cancel()
+		if err != nil {
+			return
+		}
+	}
+}
+
+// commitWork commits whatever the worker left in the worktree, so landing never
+// depends on the worker remembering to commit. A worker that already committed
+// leaves nothing to do.
+func (d Deps) commitWork(dir, id string) error {
+	if _, err := d.Git.CommitAll(dir, "anjir2: worker changes ("+id+")"); err != nil {
+		return fmt.Errorf("commit worker changes: %w", err)
+	}
+	return nil
+}
+
+// runTests runs the project test command in dir and returns its output; a
+// non-nil error means the command failed.
+func (d Deps) runTests(ctx context.Context, dir, cmd string) (string, error) {
+	runner := d.TestRunner
+	if runner == nil {
+		runner = ShellTestRunner
+	}
+	out, err := runner(ctx, dir, cmd)
+	if err != nil {
+		return out, fmt.Errorf("test command %q: %w", cmd, err)
+	}
+	return out, nil
+}
+
+// clock returns d's notion of the current time.
+func (d Deps) clock() time.Time {
+	if d.Now != nil {
+		return d.Now()
+	}
+	return time.Now()
+}
+
+// workerTimeout returns the configured bound for each wait for a report.
+func (d Deps) workerTimeout() time.Duration {
+	if d.WorkerTimeout > 0 {
+		return d.WorkerTimeout
+	}
+	return defaultWorkerTimeout
+}

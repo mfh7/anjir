@@ -1,0 +1,35 @@
+tier	default: one session, requirement clear
+tier	user asks review
+tier	touches several modules
+tier	forced by the user
+dispatch	worker pi/kenari/qwen3-5-397b-a17b:free pane w8:p6K
+dispatch	worker claude/haiku pane w8:p68
+dispatch	reviewer pi/openai/gpt-6.1-sol pane w8:p69
+dispatch	fix: re-prompted the worker with the failing test output
+dispatch	fix: re-prompted the worker with the review findings
+dispatch	verification reviewer pi/openai/gpt-6.1-sol pane w8:p6S
+dispatch	resume: reattached to the writer on pane w8:pB0
+dispatch	plan: 2 tickets: min3, span
+dispatch	child min3 -> T-8 (one-shot)
+dispatch	not run: max-function
+report	Added Neg function to add.go and TestNeg test to add_test.go
+report	child min3 T-8 done
+report	child clamp-function T-6 stopped: out of scope after the fix: outside the scope: max.go
+test	pass: go test ./...
+test	pass: test -z "$(gofmt -l .)" && go vet ./... && go test ./...
+test	fail: test -z "$(gofmt -l .)" && go vet ./... && go test ./...
+test	scope: fail: anjir2
+verdict	VERDICT: OK
+verdict	VERDICT: blocking: close validation is outside the transaction; board format and reason preservation also miss the spec
+verdict	verify: VERDICT: blocking: CLOSED row fix unnecessarily truncates titles that fit
+merge	landed t/99-correct-one-wrong-sentence-in-docs-release-md into main as "Correct one wrong sentence in docs/release.md (landed in 1ae884f). In th
+escalate	verification: VERDICT: blocking: CLOSED row fix unnecessarily truncates titles that fit; worktree kept at /Users/u/.anjir/worktrees/anjir2/T-11
+escalate	test failed twice: test -z "$(gofmt -l .)" && go vet ./... && go test ./...
+escalate	worker timeout after 30m0s; worktree kept at /Users/u/.anjir/worktrees/anjir2/T-6
+escalate	cancelled while waiting for the worker report; worktree kept at /Users/u/.anjir/worktrees/anjir2/T-27
+escalate	out of scope after the fix: outside the scope: cmd/anjir2/board_test.go, internal/board/snapshot_test.go; worktree kept at /Users/u/.anjir/worktrees/anjir2/T-24
+escalate	T-59 w8:pA4: agent done without report after nudge [run:116] [dry-run]
+close	superseded by T-5
+close	stopped at verification: nested frame validation; continued as the next task
+watchdog	stalled 10m0s: interrupted the agent and asked it to continue (rule)
+watchdog	relaunch w8:pC2 needs the flow: handed to the user [run:4] [dry-run]

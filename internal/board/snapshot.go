@@ -1,0 +1,486 @@
+package board
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/ledger"
+)
+
+// ledgerRel is the ledger's place under a repository root.
+var ledgerRel = filepath.Join(config.StateDir, "ledger.db")
+
+const (
+	// doneLimit is how many finished tasks the DONE group keeps.
+	doneLimit = 5
+	// activityKeep bounds the feed kept in a snapshot; a frame shows fewer.
+	activityKeep = 200
+)
+
+// Group names, in board order. Queued tasks are not shown: anjir2 has no queue.
+const (
+	GroupNeeds   = "NEEDS YOU"
+	GroupWorking = "WORKING"
+	GroupDone    = "DONE"
+	GroupClosed  = "CLOSED"
+	// GroupFlowLast heads the three newest finished tasks of an idle board.
+	GroupFlowLast = "FLOW (last 3)"
+)
+
+// flowLastCount is how many finished tasks the FlowLast group shows.
+const flowLastCount = 3
+
+// Item is one task as the board shows it.
+type Item struct {
+	ID, Title, Tier, Status string
+	// Run is "<seat> <harness> / <model>" of the running run, else of the last
+	// run; empty when the task has no run yet.
+	Run string
+	// Created and Finished are zero when the ledger has no value.
+	Created, Finished time.Time
+	// Line is the latest event, or for a stopped task the escalate line or the
+	// stop reason: what the task waits for.
+	Line Line
+	// Stages holds the stage list for this task (write, test, review, land, ...).
+	Stages []Stage
+}
+
+// Line is one event line: its kind and its text.
+type Line struct{ Kind, Text string }
+
+// Group is one board group, in the order of its items.
+type Group struct {
+	Name  string
+	Items []Item
+	// Waits are rows of the group that belong to no task: in NEEDS YOU, a seat
+	// whose queued messages wait for the user (see seatWaits).
+	Waits []Line
+}
+
+// Entry is one row of the activity feed.
+type Entry struct {
+	Time time.Time
+	Task string
+	Kind string
+	Line string
+}
+
+// Snapshot is the board's state at one read of the ledger.
+type Snapshot struct {
+	Repo string
+	// Empty is true when the repository has no tasks yet or no ledger.
+	Empty bool
+	// Err is a read error, shown in place of the groups.
+	Err string
+	// Groups holds NEEDS YOU, WORKING and DONE in that order; Render skips the
+	// empty ones.
+	Groups []Group
+	// FlowLast is the three newest finished tasks (done or closed), newest
+	// first, with their final stages. It is set only when no task is active
+	// (NEEDS YOU and WORKING are both empty); the full view draws it as
+	// GroupFlowLast and does not repeat them in DONE and CLOSED.
+	FlowLast []Item
+	// Activity is the events of every task, oldest first.
+	Activity []Entry
+	// Watchdog is the status line at the bottom of the frame, read from the
+	// ledger settings the watchdog writes. The zero value has no line.
+	Watchdog Watchdog
+	// WatchdogState is the watchdog the line above was made from: the header
+	// reads its heartbeat age and liveness.
+	WatchdogState WatchdogState
+	// Team is the list of team members (manager, architect, running agents,
+	// idle seats). Empty when no herdr probe is available.
+	Team []Member
+	// Header is the data of the board's header line (see header.go).
+	Header Header
+}
+
+// Options configures how LoadWith reads the ledger.
+type Options struct {
+	// Probe reads pane states for the TEAM section. Nil means no herdr.
+	Probe PaneProbe
+	// Now sets the time for the snapshot. Zero means time.Now().
+	Now time.Time
+	// Header reads git and disk for the header line, at most every few seconds
+	// (see HeaderCache). Nil means no git and no disk fields.
+	Header *HeaderCache
+}
+
+// Load reads the repository's ledger read-only and builds the snapshot. A
+// missing ledger is an empty board, not an error; the file is never created.
+// Load is shorthand for LoadWith(repo, Options{}).
+func Load(repo string) (Snapshot, error) {
+	return LoadWith(repo, Options{})
+}
+
+// LoadWith reads the repository's ledger read-only and builds the snapshot
+// with the given options. A missing ledger is an empty board, not an error;
+// the file is never created.
+func LoadWith(repo string, opts Options) (Snapshot, error) {
+	snap := Snapshot{Repo: repo, Empty: true}
+	now := opts.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	opts.Now = now
+	path := filepath.Join(repo, ledgerRel)
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		snap.Watchdog = WatchdogState{}.Status(now)
+		snap.Header = loadHeader(repo, snap.Header, opts)
+		return snap, nil
+	}
+	l, err := ledger.OpenReadOnly(path)
+	if err != nil {
+		snap.Watchdog = WatchdogState{}.Status(now)
+		snap.Header = loadHeader(repo, snap.Header, opts)
+		return snap, err
+	}
+	defer l.Close()
+	tasks, err := l.Tasks()
+	if err != nil {
+		return snap, err
+	}
+	runs := make(map[string][]ledger.Run, len(tasks))
+	events := make(map[string][]ledger.Event, len(tasks))
+	for _, t := range tasks {
+		if runs[t.ID], err = l.Runs(t.ID); err != nil {
+			return snap, err
+		}
+		if events[t.ID], err = l.Events(t.ID); err != nil {
+			return snap, err
+		}
+	}
+	snap = buildWith(repo, tasks, runs, events, l, opts)
+	snap.WatchdogState = ReadWatchdog(l, now, stallFor(repo))
+	snap.Watchdog = snap.WatchdogState.Status(now)
+	snap.Header = loadHeader(repo, snap.Header, opts)
+	return snap, nil
+}
+
+// stallFor is the repository's stall bound, from the project config. A config
+// that cannot be read leaves the default ten minutes.
+func stallFor(repo string) time.Duration {
+	p, err := config.Load(repo)
+	if err != nil {
+		return 0
+	}
+	return time.Duration(p.StallAfterMinutes) * time.Minute
+}
+
+// build groups the tasks and makes the activity feed. It is pure, so the
+// grouping rules are tested with fixtures.
+func Build(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, events map[string][]ledger.Event) Snapshot {
+	return buildWith(repo, tasks, runs, events, nil, Options{})
+}
+
+// buildWith is like build but with options for the probe and settings.
+func buildWith(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, events map[string][]ledger.Event, l *ledger.Ledger, opts Options) Snapshot {
+	snap := Snapshot{Repo: repo, Empty: len(tasks) == 0}
+	slices.SortStableFunc(tasks, func(a, b ledger.Task) int { return IDCmp(a.ID, b.ID) })
+	var needs, working, done, closed []Item
+	for _, t := range tasks {
+		it := item(t, runs[t.ID], events[t.ID])
+		switch t.Status {
+		case "stopped":
+			needs = append(needs, it)
+		case "open", "working", "review":
+			if it.Line.Kind == kindAPIBlock {
+				needs = append(needs, it)
+				break
+			}
+			working = append(working, it)
+		case "done":
+			done = append(done, it)
+		case "closed":
+			closed = append(closed, it)
+		}
+	}
+	snap.Groups = []Group{
+		{Name: GroupNeeds, Items: needs},
+		{Name: GroupWorking, Items: working},
+		{Name: GroupDone, Items: lastFinished(done, doneLimit)},
+		{Name: GroupClosed, Items: lastFinished(closed, doneLimit)},
+	}
+	if len(needs) == 0 && len(working) == 0 {
+		snap.FlowLast = newestFinished(slices.Concat(done, closed), flowLastCount)
+	}
+	snap.Activity = activity(tasks, events)
+	snap.Header.Test = lastLandedTest(tasks, events)
+
+	// Build Team section from ledger (always), plus probe for manager/architect states
+	if l != nil {
+		now := opts.Now
+		if now.IsZero() {
+			now = time.Now()
+		}
+		snap.Team = buildTeamSection(repo, l, tasks, runs, opts.Probe, now)
+		if waits := seatWaits(l); len(waits) > 0 {
+			snap.Groups[0].Waits = waits
+			snap.Empty = false
+		}
+	}
+
+	return snap
+}
+
+// item makes one task's row from its ledger rows.
+func item(t ledger.Task, runs []ledger.Run, events []ledger.Event) Item {
+	it := Item{
+		ID:      t.ID,
+		Title:   t.Title, // Keep full title; render cuts later
+		Tier:    t.Tier,
+		Status:  t.Status,
+		Run:     runText(runs),
+		Created: parseTime(t.CreatedAt),
+		Line:    latestLine(events),
+		Stages:  Stages(t.Tier, t.Status, events),
+	}
+	if t.FinishedAt.Valid {
+		it.Finished = parseTime(t.FinishedAt.String)
+	}
+	switch t.Status {
+	case "open", "working", "review":
+		if l, ok := apiBlockLine(events); ok {
+			it.Line = l
+		}
+	case "stopped":
+		it.Line = waitLine(runs, events)
+	case "closed":
+		it.Line = closeLine(events)
+	}
+	return it
+}
+
+// runText is the seat, harness and model of the running run, else of the last
+// run. Runs are in id order, so the last matching one is the latest.
+func runText(runs []ledger.Run) string {
+	if len(runs) == 0 {
+		return ""
+	}
+	pick := runs[len(runs)-1]
+	for _, r := range runs {
+		if r.Status == "running" {
+			pick = r
+		}
+	}
+	return pick.Role + " " + pick.Harness + " / " + pick.Model
+}
+
+// latestLine is the newest event of a task, or the zero Line.
+func latestLine(events []ledger.Event) Line {
+	if len(events) == 0 {
+		return Line{}
+	}
+	e := events[len(events)-1]
+	return Line{Kind: e.Kind, Text: e.Line}
+}
+
+// Event kinds of a stretch where the agent waits on a Claude API error.
+const (
+	kindAPIBlock = "api-block"
+	kindAPIClear = "api-clear"
+)
+
+// apiBlockLine is the newest api-block event of a task when no api-clear
+// follows it: the task waits for the user on an API error.
+func apiBlockLine(events []ledger.Event) (Line, bool) {
+	for i := len(events) - 1; i >= 0; i-- {
+		switch events[i].Kind {
+		case kindAPIBlock:
+			return Line{Kind: kindAPIBlock, Text: events[i].Line}, true
+		case kindAPIClear:
+			return Line{}, false
+		}
+	}
+	return Line{}, false
+}
+
+// waitLine says why a stopped task waits for the user: its last escalate
+// line, else the last run's reason, else a plain "stopped".
+func waitLine(runs []ledger.Run, events []ledger.Event) Line {
+	for i := len(events) - 1; i >= 0; i-- {
+		if events[i].Kind == "escalate" {
+			return Line{Kind: "escalate", Text: events[i].Line}
+		}
+	}
+	for i := len(runs) - 1; i >= 0; i-- {
+		if runs[i].Reason.Valid && runs[i].Reason.String != "" {
+			return Line{Kind: "stopped", Text: runs[i].Reason.String}
+		}
+	}
+	return Line{Kind: "stopped", Text: "stopped"}
+}
+
+// closeLine says why a task was closed: its close event line, or "closed".
+func closeLine(events []ledger.Event) Line {
+	for i := len(events) - 1; i >= 0; i-- {
+		if events[i].Kind == "close" {
+			return Line{Kind: "close", Text: events[i].Line}
+		}
+	}
+	return Line{Kind: "close", Text: "closed"}
+}
+
+// lastFinished keeps the n most recently finished items and returns them in
+// id order.
+func lastFinished(items []Item, n int) []Item {
+	sorted := slices.Clone(items)
+	slices.SortStableFunc(sorted, func(a, b Item) int {
+		if c := a.Finished.Compare(b.Finished); c != 0 {
+			return c
+		}
+		return IDCmp(a.ID, b.ID)
+	})
+	sorted = sorted[max(len(sorted)-n, 0):]
+	slices.SortStableFunc(sorted, func(a, b Item) int { return IDCmp(a.ID, b.ID) })
+	return sorted
+}
+
+// newestFinished is the n finished items with the latest end time, newest
+// first. The end time is Finished, else Created; ties go to the higher id.
+func newestFinished(items []Item, n int) []Item {
+	end := func(it Item) time.Time {
+		if it.Finished.IsZero() {
+			return it.Created
+		}
+		return it.Finished
+	}
+	sorted := slices.Clone(items)
+	slices.SortStableFunc(sorted, func(a, b Item) int {
+		if c := end(b).Compare(end(a)); c != 0 {
+			return c
+		}
+		return IDCmp(b.ID, a.ID)
+	})
+	return sorted[:min(n, len(sorted))]
+}
+
+// activity merges the events of all tasks in id order (ids are global, so
+// that is the order they happened) and keeps the newest activityKeep.
+func activity(tasks []ledger.Task, events map[string][]ledger.Event) []Entry {
+	var all []ledger.Event
+	for _, t := range tasks {
+		all = append(all, events[t.ID]...)
+	}
+	slices.SortStableFunc(all, func(a, b ledger.Event) int { return cmp.Compare(a.ID, b.ID) })
+	all = all[max(len(all)-activityKeep, 0):]
+	out := make([]Entry, 0, len(all))
+	for _, e := range all {
+		out = append(out, Entry{Time: parseTime(e.Time), Task: e.Task, Kind: e.Kind, Line: e.Line})
+	}
+	return out
+}
+
+// IDCmp orders task ids T-n by n, so T-2 comes before T-10. Ids that are not
+// T-n compare as text.
+func IDCmp(a, b string) int {
+	na, errA := strconv.Atoi(strings.TrimPrefix(a, "T-"))
+	nb, errB := strconv.Atoi(strings.TrimPrefix(b, "T-"))
+	if errA != nil || errB != nil {
+		return strings.Compare(a, b)
+	}
+	return cmp.Compare(na, nb)
+}
+
+// parseTime reads a ledger timestamp; zero when it cannot.
+func parseTime(s string) time.Time {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
+}
+
+// teamActors maps each model to its actor's name, from the project config. A
+// config that cannot be loaded, or has no actors, gives no names.
+func teamActors(repo string) map[string]string {
+	p, err := config.Load(repo)
+	if err != nil {
+		return nil
+	}
+	return actorsByModel(p.Actors)
+}
+
+// buildTeamSection builds the TEAM section from ledger settings, running runs,
+// and probe results. The actor names come from the project config of repo.
+func buildTeamSection(repo string, l *ledger.Ledger, tasks []ledger.Task, runs map[string][]ledger.Run, probe PaneProbe, now time.Time) []Member {
+	ctx := context.Background()
+
+	// Read settings
+	settings := make(map[string]string)
+	for _, key := range []string{"manager.pane", "architect.pane", "seat.manager.observed-model", "seat.architect.observed-model", "seat.manager.model", "seat.architect.model", "seat.manager.background", "seat.architect.background", "seat.code-writer.harness", "seat.code-writer.model", "seat.code-reviewer.harness", "seat.code-reviewer.model"} {
+		if val, ok, _ := l.Setting(key); ok {
+			settings[key] = val
+		}
+	}
+
+	// Collect running runs
+	var runningRuns []runInfo
+	for _, t := range tasks {
+		for _, r := range runs[t.ID] {
+			if r.Status == "running" {
+				var actor string
+				if r.Actor.Valid {
+					actor = r.Actor.String
+				}
+				runningRuns = append(runningRuns, runInfo{
+					ID:      r.ID,
+					Task:    r.Task,
+					Role:    r.Role,
+					Harness: r.Harness,
+					Model:   r.Model,
+					Actor:   actor,
+					Pane:    r.Pane,
+				})
+			}
+		}
+	}
+	// Sort by run ID
+	slices.SortStableFunc(runningRuns, func(a, b runInfo) int {
+		return int(a.ID - b.ID)
+	})
+
+	// Probe panes: manager and architect panes only, at most once each
+	probeResults := make(map[string]PaneStatus)
+	probed := make(map[string]bool)
+	for _, key := range []string{"manager.pane", "architect.pane"} {
+		pane := settings[key]
+		if pane == "" || probed[pane] {
+			continue
+		}
+		probed[pane] = true
+		if st, err := probePane(ctx, probe, pane); err == nil {
+			probeResults[pane] = st
+		}
+	}
+
+	return buildTeam(settings, runningRuns, probeResults, teamActors(repo), now)
+}
+
+// seatWaits is one NEEDS YOU row for each seat (manager, then architect) that
+// has a queued message waiting: the seat's pane could not take it because its
+// agent waits on a dialog. The row stays until the queue of the seat is empty.
+// Only reads: a ledger from before the queue, an unset pane or a failed read
+// adds nothing.
+func seatWaits(l *ledger.Ledger) []Line {
+	var waits []Line
+	for _, s := range []struct{ name, key string }{{"manager", "manager.pane"}, {"architect", "architect.pane"}} {
+		pane, ok, err := l.Setting(s.key)
+		if err != nil || !ok || pane == "" {
+			continue
+		}
+		if n, err := l.PendingPaneCount(pane); err == nil && n > 0 {
+			waits = append(waits, Line{Kind: "escalate", Text: s.name + " waits for the user (dialog open)"})
+		}
+	}
+	return waits
+}

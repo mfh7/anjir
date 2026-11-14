@@ -1,0 +1,849 @@
+# anjir 2 orchestrator: design note
+
+Status: approved by the user 2026-11-09 09:34 WIB ("ya, kerjakan"); open items in "Open questions". Written 2026-11-09 from the user's answers at 08:30 WIB.
+Replaces the open parts of the 2026-11-08 orchestrator draft where they conflict.
+
+Goal (user): this time it must not fail. Keep it simple like the first prototype, but with results; not as big as anjir v1 with zero
+result. No over-engineering.
+
+## User decisions (2026-11-09 08:30 WIB), each mapped below
+
+| # | Decision | Where |
+|---|---|---|
+| U1 | One-shot is faster and cheaper (benchmark); there must be a basis for when spec and plan are really needed. Superpowers is not used. References: addyosmani/agent-skills, mattpocock/skills | §1 |
+| U2 | Seats and roster stay, optional, depending on U1 | §2 |
+| U3 | No harness dependency like anjir v1; herdr makes it almost free. the first prototype is a reference proven with Claude Code, pi and opencode | §3 |
+| U4 | Decide what the ledger records; it must not bloat and become hard to read | §4 |
+| U5 | No LLM for notes: a short note at the end like the first prototype, or a script that summarizes | §5 |
+| U6 | The review loop repeated anjir v1's collapse; it depends on U1 | §1, §6 |
+| U7 | The watchdog monitors everything, including items that need the user's decision, which it may override and must record (requested in anjir v1 as SUP, 2026-11-04). Consider Jev for decisions | §7 |
+| U8 | Quota check: anjir v1's, do not make it hard | §8 |
+| U9 | Runs in any project: required from day 0 | §9 |
+| U10 | Human gate: see U7 | §7 |
+| U11 | GitHub: asked why the conclusion became "without GitHub" | §10 |
+| U12 | Keep simple like the first prototype, results over size | whole note |
+| U13 (08:52) | Fork the first prototype only if the stack is the same and its code quality holds; if a new build is more feasible, build new; pick a stack that needs no extra installs | §11 |
+| U14 (08:52) | Jev: check kenari.id plans; imajev was tested on the Mac mini with weak results; find the cheapest Jev option | §7 |
+| U15 (08:52) | The day 0 real repo is chosen later by mood and work; anjir 2 must be ready for any repo | §9 |
+| U16 (08:52) | Spec and plan are for the model, not for the user; the user approves and sets requirements and goals; spec and plan (if any) must match them and must not block while requirements and goals are clear enough | §1 |
+
+## 1. When spec and plan are needed (U1, U6)
+
+Basis from the two references (read 2026-11-09):
+- addyosmani `spec-driven-development`: spec when starting a new project or feature, requirements are ambiguous, the
+  change touches multiple files or modules, an architectural decision is made, or the work takes more than 30 minutes;
+  not for single-line fixes or unambiguous, self-contained changes. `planning-and-task-breakdown`: plan when a spec
+  exists and the work must be split or parallelized; not for single-file changes with obvious scope.
+- mattpocock `ask-matt` main flow: align first (grill), then one question decides: "is this a multi-session build?"
+  Yes: `to-spec`, then `to-tickets` (tickets with blocking edges), implement per ticket. No: implement right here, in
+  the same context. Either way: test-first slices and one two-axis code review (standards + spec) before commit.
+
+Rule for anjir 2, three tiers, default one-shot:
+
+| Tier | When | Steps |
+|---|---|---|
+| one-shot (default) | one session can hold it; requirement clear | implement, run `test_cmd`, commit. No spec, no plan, no reviewer |
+| reviewed | one session, but risky: touches several modules, public interface, data or migration, security, or the user asks | one-shot steps, then one read-only review by a different model; a blocking review gets one fix by the code-writer and one verification of that fix by the same code-reviewer lane, in a new pane; a blocking verification stops the task; no further round |
+| spec | multi-session build | short spec for the model, tickets with blocking edges, each ticket runs as one-shot or reviewed; no user approval |
+
+The ticket plan format: a spec tier plan is one `tickets.toml` file of 1 to 12 `[[ticket]]` tables. Each ticket has a local
+`id` (1 to 32 characters of `[a-z0-9_-]`, starting with a letter or digit), a `title` (1 to 80 runes, one line), a
+`prompt` (1 to 20000 runes), an optional `tier` of `one-shot` (the default) or `reviewed` (a spec cannot nest), an
+optional `blocks` list of ids that must wait for this ticket, an optional `scope` of at most 20 repository-relative
+paths (each 1 to 200 characters, no leading `/`, no `..` element, no backslash, no trailing space) and an optional
+one-line `test_cmd` of at most 300 characters. Unknown keys, duplicate ids, unknown or repeated `blocks` entries and
+cycles are refused, and a file over 256 KiB is refused before parsing. `Plan.Order` gives a deterministic
+topological order (file order among ready tickets).
+
+The spec tier runs in two phases inside the task's own git worktree, in the folder `.anjir-plan/`: the spec phase, where the spec-writer
+writes a short `.anjir-plan/spec.md` (1 byte to 64 KiB), and the plan phase, where the plan-writer reads that spec and the code and
+writes `.anjir-plan/tickets.toml` in the format above. The two agents fill one lane and run one after the other, each in a new pane. After
+every report the worktree must be unchanged outside `.anjir-plan/`, and nothing is ever committed: both files are copied into the task's
+report inbox and the phase's worktree and branch are removed. The phase produces the spec and the plan, not a diff.
+
+After the plan, the spec tier runs its tickets in `Plan.Order`, strictly one at a time: each ticket is a full task of its own (one-shot or
+reviewed, never spec), it lands on the base branch before the next ticket starts, and the repository must be clean before each one. A
+ticket's own `test_cmd` is only an extra check: the gate always runs the project's (or the request's) test command first, and the extra
+check runs after it passed, so a plan can add a check but never replace, skip or shorten the project's command. A child that stops stops
+the parent, and the remaining tickets are not started. The spec tier cannot be resumed in M3; a child task resumes like any other task.
+
+As built (M3-9d): the spec tier is reachable from the command line by `--tier spec` or by the `multi-session` fact,
+with no new flag. The spec phase and the plan phase share one lane (`flow.Request.SpecLane`): the
+`seat.spec-writer.harness|model|effort` settings, each field falling back to the code-writer lane, and the two seat
+profiles open the two prompts; a different spec harness must set `seat.spec-writer.model`, so a model name is never
+inherited across harnesses, and the plan-writer's lane keys are refused because nothing reads them yet
+(`seat.plan-writer.actor` is still accepted). The code-writer and
+code-reviewer lanes are resolved exactly as for the other tiers, and the reviewer lane is resolved before the spec
+phase starts, so a spec build never begins without the lane its reviewed children may need. Children keep the
+request's own writer lane, reviewer lane, profiles and actors; `SpecLane` is never a child's lane.
+
+The user's gate is before the tiers: the user sets and approves the requirement and the goal of a task (U16). If
+they are not clear enough, the project-manager asks the user about them, never about the spec. A spec or plan is the model's
+working basis: it is written only when the tier needs it, it is checked against the requirement and goal (each goal
+maps to an acceptance check), and it never waits for the user.
+
+Who decides the tier: the project-manager seat applies the table and states the tier and the one reason in one line before
+dispatch (like igor/crew-skill's `ROUTE:` line); the user can veto. Optional: Jev Choice as a second opinion (§7).
+No fix loop: a failed test after one fix attempt stops the task and escalates. In the reviewed tier a blocking review
+finding gets one fix and one verification of that fix (section 6); a blocking verification stops the task. Nothing loops
+(anjir v1 R3.1: 16 fixes and 8 review rounds).
+
+## 2. Seats and roster (U2)
+
+Kept as data: seat to harness, model and effort, as in the first prototype's harness table plus anjir's roster. The seats are
+project-manager, code-writer, code-reviewer, spec-writer and plan-writer; the first three run in a task, the last two
+are definitions only. A seat's lane comes from the settings `seat.<name>.harness|model|effort|actor` or from a
+`[seats.<name>]` override in `.anjir2/project.toml`; with no lane, the roster decides. Code-reviewer independence
+(different model) is checked in the reviewed and spec tiers.
+
+**Actors**: An actor is a character bound to ONE model (from anjir v1 user decisions 2026-10-11 and 2026-11-04). The
+provider, lane or harness is the actor's WORKSTATION, an attribute and never a second identity. Mnemonic names:
+Opick = Opus, Sule = Sol, Tora = Terra, Sonny = Sonnet. anjir2's `Lane {Harness, Model, Effort}` is an actor without
+a name, with the workstation mixed in.
+
+Actors are defined in `.anjir2/project.toml` as an array of tables:
+```toml
+[[actors]]
+name = "Sule"
+model = "gpt-6.1-sol"
+effort = "high"
+workstations = ["pi", "codex"]
+
+[[actors]]
+name = "Opick"
+model = "opus-4.5"
+workstations = ["claude"]
+```
+
+A seat can be filled by an actor:
+```toml
+[seats.code-reviewer]
+actor = "Sule"
+```
+
+At run time, the workstation is chosen by quota: the first workstation in the actor's list that passes the quota
+check is used. The check is made for the model the run will really use, so a model from a flag or a setting is the
+one the workstation is judged on. The resolution order for a seat lane, per field, first non-empty wins: command flags, settings
+`seat.<name>.harness|model|effort`, the old `worker.*`/`reviewer.*` keys, then the seat's actor (its model and its
+picked workstation), then the seat override lane. If a flag or setting overrides the model, the actor is NOT
+recorded (an actor is bound to one model). `anjir2 set` refuses a `seat.<name>.<field>` key whose seat, field or actor
+the project does not define.
+
+### Harness choice and independence
+
+anjir2 works with any harness stack. No harness is forced. A user with one model gets one-shot runs only. The reviewed
+and spec tiers need a reviewer on a different model, and anjir2 never falls back to self-review.
+
+Harnesses are data. The suggested models and `version_args` of each harness live in `internal/harness/harnesses.toml`,
+and a user file at `~/.config/anjir2/harnesses.toml` overrides only the keys it sets. An embedded suggested model is
+only an alias that the harness's own help shows; otherwise the list is empty.
+
+`anjir2 init` finds the harnesses through two seams: a PATH lookup and a version runner. A found harness shows the
+first non-empty line of its version command, cut to 80 runes, or `unknown`. Harnesses are walked in a fixed order:
+claude, codex, opencode, pi, omp, then any other harness in the table, sorted by name.
+
+The proposal:
+
+- Writer: the first found harness with a suggested model, with its first suggestion. With none, the first found
+  harness with an empty model.
+- Reviewer: the first candidate, walking the found harnesses and their suggestions in order, that `sameModel` does not
+  match to the writer's lane. A found harness with no suggestion is one candidate after all the others, with an empty
+  model; init then tells the user to set the model.
+- No candidate: init says that a reviewed run needs a second model.
+
+Without a terminal, init writes nothing. It prints the `anjir2 set` commands. With a terminal, it asks one `[y/N]`
+question per unset seat, and only `y` or `yes` writes the settings.
+
+Independence (`sameModel`), with effort ignored:
+
+- Both models set: the same when the names are equal, on any harness.
+- Same harness, a model empty on either side: the same. An empty model is the harness's default.
+- Different harnesses, a model empty: allowed. The model cannot be known here.
+
+At run time, the reviewer lane is checked after it is filled, for the reviewed and spec tiers only. A reviewer on the
+writer's model is refused before the run starts. One-shot runs never check it.
+
+**Not built:** automatic model routing, by occupancy or any score; a catalogue of models in code; a check that a
+provider account or key exists; a model list read from the harness itself.
+
+## 2.1 Occupancy
+
+Occupancy is a read-only view of what each model has done in a repository, aggregated per (seat, model) pair. The
+command `anjir2 occupancy` prints a table (or JSON with `--json`) with one row per seat and model. The model name is
+normalized: provider prefix dropped, lowercase, aliases applied (the alias table lives in `internal/occupancy/model.go`).
+The workstation column shows the harness, or "harness via provider" when the run had a provider prefix.
+
+**Evidence ceiling (advisory only)**: A tier reaches ceiling when at least 3 tasks of that tier have landed, and the
+last 3 finished runs of that seat and model are all "done" (runs still "running" are ignored). The ceiling is advisory:
+it does not route, dispatch or block; it is evidence only. No score, price or token figures are shown (next slice).
+
+**Not built in this slice**: no automatic routing, model choice or dispatch block by the ceiling; no score, price or token
+figures; no stack or language dimension; no board panel or API route; no cross-repo aggregation.
+
+**Landing credit limit**: Landing credit is counted per (seat, model) from the last run of each seat in a done task.
+If one task changes model within the same seat and both runs end done, both rows get credit (the ledger holds no such
+case today).
+
+## 2.2 Architect seat (built)
+
+The user approved this seat on 2026-11-12 11:27 WIB. This section is the design; each ticket of the slice updates it as the part is built.
+
+**What it is.** `architect` is a seat like `project-manager`: a profile and a skill, filled by a persistent Claude
+session on Opus (actor Opick) in its own herdr pane. No code of the flow launches that session; it runs outside the
+flow, like the manager. It is an active guard: it checks design notes and specs against the goal (verdict `OK` or
+`blocking: <reason>`), reads the diff of every ticket after its report, decides the reversible choices that are inside
+the goal, sends the irreversible ones (install, push, public, remote, cost) to the user with options, and does the
+holistic review at the end of a slice. It never writes code, docs or tickets, and never merges, commits, pushes,
+rebuilds or installs.
+
+**How it is fed (as built).** The user starts the architect session in its own herdr pane and sets the pane with
+`anjir2 set architect.pane <id>`. The run process feeds the pane every 3 seconds and once more when the run ends, before
+the result notification; the watchdog tick feeds it in every mode, dry-run included. The feed pushes one line per ledger
+event of the kinds report, merge, escalate, close, verdict and watchdog, and per test line that starts with "fail"; a
+long line goes as numbered parts of at most 600 runes. While the pane is down (gone or no agent) the feed is skipped.
+A Stop hook in the manager's Claude profile runs `anjir2 event manager-turn`, which forwards each finished manager turn
+(its first 500 runes) only when the turn runs in the pane recorded as `manager.pane`; `anjir2 install claude
+--print-hooks` prints the snippet and writes nothing, and the user adds it by hand. `anjir2 say --to manager|architect
+[--from NAME] TEXT...` sends numbered parts and prints `sent N part(s) to <target>`; that is acceptance by herdr, not
+proof that the agent read the message.
+
+**Knowledge and refresh (as built).** `anjir2 decision add "<question>" "<answer>" --by user|architect
+[--why "..."]` writes a row to the ledger table `decisions` (schema v5: question, answer, decided by user or architect,
+why); `anjir2 decision ls [--json]` lists them, oldest first. The manager skill asks the architect first (section "Ask the
+architect first" of the manager skill): it sends the question with `anjir2 say --to architect --from manager` and waits.
+A `blocking: <reason>` answer binds until the user says otherwise; after 10 minutes without an answer the manager asks the
+user.
+
+**Handoff and the refresh (as built).** `anjir2 handoff write --seat manager|architect` reads the handoff from stdin (at
+most 16 KiB; a longer input or a blank text is an error; trailing whitespace is dropped) and stores it in the ledger
+settings `handoff.<seat>` and `handoff.<seat>.at` (UTC, RFC3339Nano; the text is written first, the time last). A second
+write replaces the first. `anjir2 handoff show --seat X` prints the stored text exactly, opens the ledger read-only and
+fails with `no handoff stored for <seat>` when there is none. No schema change. The manager and architect skills have a
+section "When your context fills up": write the handoff when anjir2 asks, then do nothing else; after the clear, read
+what anjir2 injected.
+
+The SessionStart hook `anjir2 event session-start` prints the seat context only in the seat's pane (HERDR_PANE_ID equals
+`manager.pane` or `architect.pane`): the header `anjir2 context refresh for the <seat> seat (<source>)`, the handoff (or
+`HANDOFF: none stored`), the decisions (cut after 32 KiB; or `DECISIONS: none recorded`), the open tickets (every ticket
+that is not done or closed, stopped ones first, at most 50, titles cut to 80 runes; or `OPEN TICKETS: none`) and `Your
+skill: anjir2-<seat>. Continue from the handoff above.` For source `clear` only it then records
+`refresh.<seat>.confirmed`. In any other pane, outside a repository or without a ledger file it prints nothing and creates
+nothing; it always exits 0. `anjir2 install claude --print-hooks` prints the Stop hook (`event manager-turn`) and the
+SessionStart hook (matcher `clear|compact|startup|resume`) and writes nothing; the user adds them to the Claude profile by
+hand. `install.HasSessionStartHook` reads `<claudeHome>/settings.json` read-only and is true only when a SessionStart
+command contains `event session-start`.
+
+The context is measured by `internal/ctxmeter` from the session's transcript
+`<claude home>/projects/<cwd with every character outside [A-Za-z0-9] replaced by "-">/<session id>.jsonl`: the last
+assistant record that is not a sidechain, not an API error and whose model does not start with `<` counts its input,
+cache-creation and cache-read tokens; a partial last line is ignored. The window comes from a table that holds only
+`claude-opus-5-5` (1,000,000 tokens), or from the `refresh.window` override. `herdr.Client.PaneSession` (read-only
+`pane get`) gives the session id and cwd of a pane.
+
+The refresher runs in the watchdog tick, in every mode including dry-run, after the architect watcher; an error becomes a
+watchdog warning. It handles the manager seat (`manager.pane`) and the architect seat (`architect.pane`); a seat with no
+pane is skipped, and it acts only on a pane that is a Claude session with a known session id and that waits for input,
+that is herdr status `idle` or `done` (`herdr.WaitsForInput`). The flow per seat: when the context is at or above the gate
+(`refresh.gate`), the pane has waited for input at least 30 seconds and the SessionStart hook is installed in the Claude
+home, it sends ONE wrap request into the pane. Once a handoff newer than the wrap request exists and the pane has waited
+for input at least 10 seconds, it checks that the handoff is not stale (next paragraph) and then types `/clear` (with
+`herdr agent prompt`). The hook then re-injects the handoff and records `refresh.<seat>.confirmed`. If the hook has not
+confirmed 60 seconds after the `/clear`, the other seat's pane gets ONE notice (only when that pane waits for input and
+its input line is free) and the user ONE desktop notification. If no handoff is stored within 10 minutes after the wrap
+request, the same two notices go out, the state becomes `stuck`, and no `/clear` is sent: NO `/clear` is ever typed
+without a handoff written after the wrap request. After a `/clear` no new wrap request is sent for 30 minutes. The state
+is kept per seat in `refresh.<seat>.state` (normal, wrap-requested, cleared, stuck), with `refresh.<seat>.since`,
+`refresh.<seat>.confirmed`, `refresh.<seat>.blocked-since` and `refresh.<seat>.resumed` (the time of the `/clear` that the
+continue prompt was sent for).
+
+A handoff is stale when the session took a user prompt after `handoff.<seat>.at`. Before it types `/clear`, the refresher
+reads the time of the last real user prompt in the seat's transcript (`ctxmeter.LastUserPrompt`: a user record that is
+not a sidechain and not meta, whose content is a non-empty string or holds at least one text block; a tool result is not a
+prompt). If that prompt is later than the
+handoff, no `/clear` is typed; instead ONE new wrap request is sent, with the state set to `wrap-requested` and its since
+set to now. The transcript is read once the pane has waited for input 10 seconds, and the new wrap request goes out once
+it has waited 30 seconds; the guard and the hook check apply as for any wrap request. If the transcript cannot be read,
+nothing is typed and the watchdog gets ONE warning per seat and text: `refresh: cannot check the <seat> seat transcript
+for new input: <error>`. The stuck state works the same way once a handoff newer than the stuck time exists.
+
+After a `/clear`, when the state is `cleared`, `refresh.<seat>.confirmed` is at or after the `/clear` time
+(`refresh.<seat>.since`), the pane waits for input and the input-line guard passes, the refresher types ONE continue prompt,
+the constant `continueText` in `internal/app/refresh.go`: `anjir2: this session was cleared and your handoff was loaded;
+say in one line that you continued from it, then go on with the next step.` It stores `refresh.<seat>.resumed` = the
+`/clear` time only after the prompt was typed, so a failed send is tried again on the next tick. A restarted watchdog
+does not send the prompt twice for the same `/clear`; a later `/clear` gets its own prompt. Without the confirmation no
+prompt is typed, and the notice above still goes out. The 30 minute cooldown does not delay the prompt.
+
+THE GUARD: before anything is typed into a pane (the wrap request, `/clear`, a notice to the other seat), the refresher
+reads the pane's visible screen with colour codes and looks at the input line, the last line whose first visible
+character is the prompt marker `❯`. An empty input line, or one that holds only dim text (Claude Code's suggestion and
+placeholder, SGR 2), lets it type. Any other text on that line (a draft of the user), no prompt marker, or a read error
+blocks it for this tick: nothing is typed and the state does not change. After 10 minutes of a blocked input line the
+user gets ONE desktop notification (`anjir2: <seat> input line is busy`); the refresher never types into or clears a busy
+line. A no-break space after the marker counts as a space. Test captures of the screen are in `internal/app/testdata`.
+
+Settings, read at each tick: `refresh` (`on` or `off`; default on; any other value turns the refresh off with a warning);
+`refresh.gate` (percent, 5 to 90; any other value, or an unset one, gives 25); `claude.home` (default: the
+`CLAUDE_CONFIG_DIR` of the watchdog process, else `<home>/.claude`); `refresh.window` (tokens; the window of both seats,
+in place of the table's); `refresh.manager.window` and `refresh.architect.window` (tokens; a seat's own window, in place
+of `refresh.window` for that seat; a value that is not a positive integer is ignored, so the global one applies).
+
+Without the SessionStart hook in the Claude home the refresher sends nothing and warns once per process when a seat
+reaches the gate. A seat whose model window is not known, with neither its own `refresh.<seat>.window` nor
+`refresh.window`, gets nothing and one warning (`set refresh.<seat>.window <tokens>`). A seat with no transcript yet is
+skipped quietly. The manager is a Sonnet session whose window is not in the table, so its refresh stays inert until the
+user sets `refresh.manager.window` or `refresh.window`.
+
+Limits: the idle clock and the once-only flags (warnings, the not-confirmed notice, the busy-line notification) live in
+memory, so a restarted watchdog starts counting again and may repeat one of them. The continue prompt is the exception:
+its once-only mark is the ledger setting `refresh.<seat>.resumed`, so a restart does not send it again for the same
+`/clear`. Dry-run only stops the rules table from acting on agents; the refresh acts in dry-run too. `/clear` is typed as
+a prompt, so Claude Code queues it when the session is busy; that is why the refresh requires a pane that waits for input.
+
+**As built.** Settings: `architect.pane` (the pane id; a value with whitespace is refused, an empty value clears it),
+`architect.cursor` (last event id fed) and `architect.down` (pane id while the pane is down, empty when it recovered).
+The first use sets the cursor to the newest event so history is not replayed; a failed send keeps the cursor. A dead
+pane gives the manager pane one notice and the user one herdr notification per outage. `--no-notify` stops the feed of
+the run process; the watchdog tick is not affected by the flag. New settings: `handoff.<seat>` and `handoff.<seat>.at`
+(written by `anjir2 handoff write`), `refresh` (on or off), `refresh.gate`, `refresh.window`, `refresh.manager.window`,
+`refresh.architect.window` and `claude.home` (set by the user), and `refresh.<seat>.state`, `refresh.<seat>.since`,
+`refresh.<seat>.confirmed` (written by the SessionStart hook), and `refresh.<seat>.blocked-since` and `refresh.<seat>.resumed`
+(kept by anjir2).
+
+**Not built:** automatic installation of the SessionStart hook (the user adds it by hand); `/compact` (the refresh only
+ever types `/clear`); a refresh of worker sessions; measuring Pi, Codex or other non-Claude sessions; a context window
+for any model other than `claude-opus-5-5` (the user sets `refresh.window` or a seat's `refresh.<seat>.window` instead);
+headless calls; a fuller "second brain"; any merge, commit, push, install or rebuild by the architect.
+
+## 2.3 Board (as built)
+
+`anjir2 board` is the read-only face of anjir2: one screen with the team and the flow of tickets, redrawn every second
+from the ledger, the herdr pane states and the watchdog heartbeat. It never changes the ledger or a pane.
+
+Two layouts, chosen by the frame height: full at 17 rows or more (TEAM, the groups with their stages, and the ACTIVITY
+feed when at least 6 rows are free), and compact at 16 or fewer (one team line, NEEDS YOU, FLOW, one `done: N` row and
+the status line; no CLOSED and no feed). `anjir2 board --once` writes one frame without colors or escape codes.
+
+TEAM (architect decision D-13, B7): one row per member, with the seat, the agent and model, the state and, for a
+working member, its task. A member's name is its ACTOR when exactly one `[[actors]]` entry of `.anjir2/project.toml`
+has the member's model (an exact match; a running run's stored actor comes first), and the model when there is no such
+entry. The full layout shows the actor in its own column. The compact team line shows the name and gives up, in order:
+the full seat names, the short seat words (`mgr`, `arch`, `writer`, `reviewer`), the seat word, the name cut to six
+runes, the name, and finally whole members from the end, each as `<marker> <state>` followed by `…`
+(`internal/board/view/render_team.go`). The manager and architect models are the settings
+`seat.manager.observed-model` and `seat.architect.observed-model`. The watchdog writes them on each tick from the last
+usage record of the seat's transcript (`ctxmeter.LastModel`, `internal/watchdog/loop/watch_models.go`). That runs
+whatever the refresh switch says; an unreadable transcript leaves the old value, and a setting is written only when
+its value changes.
+
+WAITING (architect decision D-15, B8): a manager or architect whose herdr state is `idle` or `done` shows `waiting (bg)`
+(compact `wait(bg)`, `internal/board/view/render_team.go`) while its `seat.<seat>.background` setting is within 60
+seconds of now. The setting is the time (RFC3339, UTC) the watchdog's seat observer last saw a background job of the
+seat (section 7.1). A value up to 60 seconds in the future counts, for clock skew. Any other state is shown as it is,
+and an empty, unparsable or older value leaves the state alone (`seatState`, `internal/board/team.go`). The board only
+reads the ledger.
+
+The list is interactive. Up and Down move the selection one ticket; PageUp and PageDown move it by the body rows minus
+one, in tickets; Home and End select the first and the last ticket. The selection is kept by ticket id across the
+refresh, and the first ticket is selected when the selected one is gone. Enter opens the detail of the selected ticket:
+the text `anjir2 show T-n` prints, reloaded every second. Esc, `q` and Enter go back to the list, and Ctrl-C quits. Keys
+are read in raw mode. The mouse is not read, and an unknown escape sequence is dropped.
+
+The detail text enters the board view as a function (`view.DetailFunc`). `cmd/anjir2/board.go` passes a function that
+calls `App.Show` to `view.RunWithDetail`, so `internal/board/view` does not import `internal/app` (lower packages never
+import higher ones). `view.Run` and `view.RunWith` pass no function, so Enter does nothing there.
+
+The board is three packages (structure S1 and S2, architect decision D-5), with the same frames and keys as before.
+`internal/term` holds the raw mode, the key parser (`term.ReadKeys`) and the terminal size, and imports nothing of this
+module. `internal/board` keeps the model: the snapshot read from the ledger (`Load`, `LoadWith`), the stages, the status,
+the team and the liveness of the watchdog. `internal/board/view` holds the frames, the detail state and the live loop
+(`view.Run`, `view.RunWith`, `view.RunWithDetail`, `view.Once`, `view.OnceWith`). `cmd/anjir2` calls `view` for the live
+board and for `board --once`.
+
+The automatic board pane opens at the top of the worker column and is capped at 14 rows (`boardPaneRows`), so the
+compact layout is the usual one. The full layout needs a pane of 17 rows or more, started by hand with `anjir2 board`.
+
+**Not built:** any action from the board (it only reads); quota figures; the Occupancy table on the board; mouse clicks
+and mouse-wheel parsing; a web UI; themes.
+
+## 3. Harness independence (U3)
+
+Copy the approach of the first prototype: harnesses are data, not code (`claude`, `codex`, `omp`, `pi`, `opencode`, with
+model and effort argument templates; prompt passed at launch so a TUI dialog cannot eat it). herdr gives every
+harness the same pane, status and wait primitives. No code path may assume Claude Code; benchmark run 6 already ran
+Sonnet manager, pi workers and opencode reviewers.
+
+## 4. Ledger: what is recorded (U4)
+
+One SQLite file per project, four tables, nothing else:
+- `tasks`: id, title, tier, status (`open`, `working`, `review`, `done`, `stopped`, `closed`), branch, created, finished.
+- `runs`: id, task, role, harness, model, pane, status, started, ended, exit reason.
+- `events`: id, task, time, kind, one line of at most 200 characters. Kinds: `tier` (with its reason), `dispatch`,
+  `report` (worker's short report), `test` (pass or fail and the command), `verdict`, `watchdog` (what it saw, what it
+  did, and who decided: rule, Jev with probability, or user), `escalate`, `merge`, `close`.
+  close = a task that stopped is closed with a reason by the user or the manager.
+- `settings`: key, value.
+Not recorded: prompts, transcripts, screen dumps, diffs (git has them). Readable with one `anjir show T-n`.
+
+Since schema v4 `tasks` also carries what a resume needs when the client (`anjir2 run`) dies while the agent panes
+live: `request` (the request that started the task, as opaque JSON; the ledger does not know its shape and it holds
+no secret), `worktree` (the worktree path) and `client_pid` (the pid of the client process). A row written before v4
+reads as not set.
+
+## 5. Notes and summary (U5)
+
+No LLM for notes. Workers end with a short report message (the first prototype sent it to the manager with a `say` command). At the end, a script
+prints the summary from the ledger and git: tier, runs (harness, model, time), test result, verdict, diffstat,
+watchdog decisions. Tokens per run from the session files (the benchmark's `tokens.py`).
+
+## 6. Review (U6)
+
+Only in the reviewed tier, one round, read-only reviewer, findings as a short list ending with a verdict line
+(`OK` or `blocking: <reason>`), like herdr-workflows' `expect:` final-line verdict. One fix by the worker, then the
+project test decides. Then the verification: the same reviewer lane, in a new pane, checks once that each blocking finding is really fixed by running the project, and that the fix broke nothing else. Its verdict is recorded as a verdict event with the prefix `verify: `. OK lands the task; blocking stops it (escalate names the verification reason, nothing lands, the worktree is kept). No fix and no further review follow the verification. A first review that is OK has no verification.
+
+## 7. Watchdog and human gate (U7, U10)
+
+One long-running process, not a model session (the SUP request of 2026-11-04). It subscribes to herdr's event
+stream (`events.subscribe`, `pane.agent_status_changed`) and reads pane state and tail via herdr.
+
+| Sees | Does |
+|---|---|
+| pane has no agent after launch | relaunch once, then escalate (M1 does this in flow at dispatch; in M3 the watchdog applies the same rule to runs that disappear later) |
+| agent `blocked` on a dialog or question | decides by rule (folder trust in the task's own worktree: yes); else asks Jev Choice over the offered options; acts when the probability is at or above the threshold and the action is reversible; records it; otherwise asks the user |
+| agent idle or done without a report | nudges once; then escalates |
+| no output for 20 minutes | resumes once; then another model from the roster; then escalates |
+| project-manager idle with open tasks | nudges ("what next?") |
+| question to the user that recorded rules or decisions answer | answers it, records the rule used |
+
+Never decided by the watchdog, always the user: delete, install, push or merge to a shared branch, anything
+irreversible (global CLAUDE.md rules). Every override is an `events` row with the source and probability, and the
+end summary lists them so the user can revert.
+
+Jev (TypeSafe, typed Choice and Score answers with probabilities) is optional: without a key the watchdog uses rules
+and asks the user for the rest. Access options checked 2026-11-09:
+- kenari.id: not offered (106 models in `/v1/models`, none Jev or TypeSafe; public pricing has no Jev).
+- TypeSafe direct (`api.typesafe.ai/v1/systemone`, key from `console.typesafe.ai`): $42 per billion input tokens
+  ($0.042 per million), output free (typesafe.ai). Cheapest: a watchdog decision is about 1-2 k input tokens, so
+  1,000 decisions cost about $0.08. Minimum top-up not stated in the public docs; seen only after login.
+- OpenRouter: `typesafe/jev-router` listed with variable pricing.
+- thejevai.com: packs from $10 for 100,000 credits; the site says it is independently operated and not affiliated;
+  not recommended.
+- imajev (open weights 2B/4B/9B): free and local, but the user's test on the Mac mini was weak.
+Decision (user 09:07 WIB): rules only, plus a pilot of imajev as the decider, replaceable by Jev when its quality is
+better. Shape: `decide.Decider` interface (question, options, state -> choice, probability); adapters `rules`,
+`imajev` (local model served as an OpenAI-compatible endpoint, as imajev's own docs run it with MLX or vLLM), `jev`
+(TypeSafe). The decider is a config value; the ledger records which decider answered and its probability, so the
+pilot can be compared before switching.
+
+Addition (user 2026-11-10 10:59 and 11:00 WIB, option a): a hosted model decider runs beside the imajev pilot; the
+09:07 decision stands. Provider and model are configuration, not code (user 11:00: "pilihan provider dan model bisa
+dicustomize, jadi kalau satu saat udah ngga pake kenari atau model qwen hilang bisa diganti"). One adapter
+`openai_compat` takes `base_url`, `model` and the name of the environment variable that holds the key (never the key
+itself); kenari with `qwen3-5-397b-a17b:free` is the first default. imajev, served as an OpenAI-compatible endpoint,
+uses the same adapter with a local `base_url`. Several deciders can be listed in order; the first that answers
+wins, and swapping a provider or model is a config change only. Order: rules, then the configured model deciders,
+then the user. A model decider acts only on reversible actions; delete, install, push and merge always go to the
+user. A decider without typed probability records probability empty plus its provider and model, so the ledger
+compares deciders on the same questions. A withdrawn model or unreachable provider falls through to the next
+decider, then the user.
+
+## 7.1 As built in M3
+
+**What runs:** `anjir2 watchdog` is a long-running process that subscribes to herdr's event stream (`events.subscribe`, `pane.agent_status_changed`). Flags: `--repo DIR` (repository root), `--once` (one tick and exit), `--interval 30s` (tick interval), `--idle-exit 15m` (exit after this long with no running run, no open task and no live manager or architect pane; 0 means never, and the seat panes are not asked), `--dry-run` (write ledger rows without touching panes). One instance per repository is enforced through the ledger claim `watchdog.lock` (holds the PID). The heartbeat setting `watchdog.heartbeat` is written as RFC3339 UTC after each completed tick. A clean stop (SIGTERM, SIGINT, idle exit, context cancel) deletes the heartbeat and then releases the lock, in that order, in ONE ledger transaction, and only while the process still owns the lock: the ownership test, the delete and the release cannot be separated by a successor that claims the key in that window. A crash (`kill -9`) leaves the heartbeat, and the next watchdog reports the gap. `anjir2 run` starts a watchdog only when the lock is NOT held by a live process (a dead pid, a lapsed claim or an unparsable owner all start one): a fresh heartbeat alone no longer counts as a running watchdog, because a stopped one leaves its last stamp behind and a clean stop now clears it. The heartbeat remains for the board's status line and for the gap notice. The loop runs: observer (reads running runs from the ledger and herdr pane state/tail) -> rules table (decides actions) -> executor (carries them out). Per-pane herdr subscriptions require a `pane_id` for `pane.agent_status_changed`. Checkpoint rows are written every 30 minutes. The always-armed rule: a loop that is dead or does not complete a tick for `StallAfter` is reported with a heartbeat gap notice and a stuck-loop notice.
+
+**Mode and rollout:** The setting `watchdog` takes values `off` | `dry-run` | `on` (default `on`); the flag `--no-watchdog` on `anjir2 run` turns it off. `anjir2 run` starts the watchdog detached with its log in `~/.anjir/logs/watchdog-<hash>.log`, outside the repository. A changed setting applies only to a watchdog that starts AFTER the change; a running one keeps its mode until it exits by idle exit or is restarted. ROLLOUT: dry-run first (decision rows are written to the ledger, no pane is touched), read the `Watchdog decisions:` block of `anjir2 show` and the log, then switch to `on`.
+
+**Stall threshold:** ONE value, `stall_after_minutes` (default 10 minutes), used by the live stall guard of `internal/flow` and by the watchdog. The original design text in section 7 said 20 minutes: 10 is what was proven in practice (a kenari stream that stalled for 10 minutes in one turn was caught correctly); the config key is the single source. The first sighting of a pane starts its silence clock at the observer's Now (a restarted or late watchdog never judges a run stalled at once; observed 2026-11-11).
+
+**Rules table:** One line per row of design section 7, as the code implements them today:
+- **Row a (no agent):** relaunch once, then escalate. NOT automated: the executor records the row and hands over to the user; the table escalates at the next step.
+- **Row b (blocked dialog):** decides by rule (folder trust in the task's own worktree: yes); else asks the decider chain over the offered options; acts when the probability is at or above the threshold and the action is reversible; records it; otherwise escalates. A model decider acts ONLY on a question marked `Reversible`; `delete`, `install`, `push` and `merge` always go to the user (fail closed; a word list is a second layer, matched per word on `Action`, `Text` and `Options`).
+- **Row c (idle/done without report):** acts only after `StallAfter` of silence, like row e (a freshly launched pane is idle for a moment before it processes its brief; observed 2026-11-11, a reviewer nudged 2 seconds after dispatch). A zero `LastOutput` is unknown silence and gets no action. Then: nudges once, then escalates. The escalate needs ANOTHER `StallAfter` of silence counted from the nudge itself (`Run.LastNudge`, the time of the newest `nudge` row of that pane, read back from the ledger by the observer): the silence that earned the nudge is already old, so without that second clock the very next tick (30s later) would escalate. An unknown nudge time (zero `Run.LastNudge`, a failed or empty lookup) does not silence the row: the escalate then counts the silence from `Run.LastOutput`, as it did before the nudge time existed, and the observer keeps a warning about the failed lookup. The nudge counter is the per-pane `nudge` row count (`Counts.Nudges`), shared with row e, so one nudge on a pane is spent for both rows. Exception: a writer whose report is filed while its reviewer is active is never nudged or escalated (waiting for review).
+- **Row d (stall):** resumes once, then switches model (when the roster has alternatives), then escalates. Uses the single `stall_after_minutes` threshold (default 10 minutes). In production the switch-model step is never reached (see the capabilities gap below).
+- **Row e (writer idle with report):** nudges once then escalates, with the SAME counter as row c (`Counts.Nudges`, one nudge per pane, not a separate cap): an earlier nudge written by row c already spends it, so a newly filed report on an idle writer with `Nudges=1` escalates once its silence reaches StallAfter, with no second nudge (watchdog.go:264-266). Only applies when the reviewer is not active.
+- **Row f (manager idle):** nudges ("what next?") with a cap of 3, then escalates.
+- **Row g/h (recorded questions):** the forbidden-word check reads the QUESTION TEXT only (`q.Text`, per word, case-insensitive): a question text containing `delete`, `install`, `push`, `merge` etc. always escalates to the user, and the rule name or the rule's answer is never checked, so a benign question is answered by a rule whose name or answer contains such a word. Otherwise the first rule whose `Contains` matcher appears in the question text (case-insensitive) answers it. In production no user question reaches the table yet (see the capabilities gap below).
+
+**Relaunch and switch-model are not automated.** The executor of rows a and d only RECORDS the row (prefix `relaunch` or `switch-model`, with the line `needs the flow: handed to the user`) and notifies the manager pane; it never starts or restarts a run itself. The handover goes to the user, and the table escalates at the following step (source: `internal/app/watch_exec.go`, `executeRelaunch`, `executeSwitchModel`).
+
+**Escalate dedupe: ONE row per episode, per run, per mode.** The key of an escalate row is three parts kept apart: the reason text cut to at most 120 runes, the mode that wrote it (dry-run or live), and the run marker `[run:<id>]` the row carries. An escalate row is a duplicate only when a row with the same key appears after the last non-escalate row that ends that run's episode: a resume, a nudge, a decide, a checkpoint or a report starts a new episode, so a stall that comes back after progress escalates again, and progress of ANOTHER run leaves this episode alone. For RunID 0 (the manager row and the user-question rows) every non-escalate row of the task ends the episode, whatever run marker it carries; a stored row without a run marker can belong to any run, so it ends every run's episode too. Dry-run and live are separate modes: a dry-run row never suppresses a live row of the same episode, and switching the mode (dry-run -> on, or back) escalates once again in the new mode. Within one mode, dry-run writes ONE escalate row per episode, the same as mode `on` (it touches no pane, so it notifies nobody). Because the run marker is its own part of the key, a long reason is truncated without losing it, and two runs that reuse a pane and a reason never dedupe against each other. When the ledger read fails, the executor falls back to the last escalate row of the task, so a transient read error does not repeat one (source: `internal/app/watch_escalate.go`, `escalationKeyOf`, `duplicateEscalate`, `rowEndsEpisode`, `lastEscalateMatches`).
+
+**Report accounting after the dry-run fix.** The observer counts a report as filed when the inbox of the task holds a report of that role whose stamp is at or after the run's start, whether it is still unconsumed (`<stamp>.txt`, `<stamp>.<role>.txt`) or already consumed (`<stamp>.read`, `<stamp>.<role>.read`): the flow consumes the report before the watchdog looks, and a consumed report is still the report of that run (a report of an earlier run of the task has an earlier stamp and does not count). The flow ends the writer's run when it consumes the writer's report, and the reviewer's run when it consumes the verdict; a review fix round is a NEW code-writer run on the writer's pane (source: `internal/report/report.go`, `Filed`; `internal/flow/flow.go`, `internal/flow/task.go`, `internal/flow/review.go`, `internal/flow/gate.go`).
+
+**Resume (`internal/flow/resume.go`).** `flow.Resume` picks a task up again after the client (`anjir2 run`) died while
+the writer's pane lived on. It loads the task, its stored request and worktree, and asks `PlanResume`
+(`internal/flow/resume_plan.go`) whether the state is resumable: the status is `working` or `review`, the recorded
+`client_pid` is dead (signal 0; EPERM counts as alive), exactly one run is running, its pane still exists and holds an
+agent (`herdr.Client.PaneAlive` over `pane get`), and no report of that role was filed at or after the run's start
+(`report.Filed`). Only the writer stage continues: ownership is first claimed with one compare-and-swap of `client_pid`
+(`ledger.ClaimClientPID`, from the pid the plan read, `NULL` included), so two `anjir2 resume` processes that planned
+from the same dead client pid cannot both take the task; the loser returns `resume refused: another client took the
+task` and writes nothing. The winner records the new client pid, records a `dispatch` event
+(`resume: reattached to the writer on pane <pane>`), adopts the running writer run as it is (no new run, harness, model,
+actor or start time), sets the status `working` and then follows exactly the path `Run` follows from the wait for the
+writer's report (same stall guard, timeout, test and scope gate, review, diffstat, land and cleanup; `Run` and `Resume`
+share it in `internal/flow/task.go`). Every other state is refused fail-closed: a live or unknown client, a reviewer
+stage, a pane that no longer exists, a pane that exists but holds no agent, a pane state that cannot be read, a report already filed, several running runs, another status, an unknown task, a task without a
+stored request. A refusal launches nothing, opens no pane, touches no worktree and changes no status; it records ONE
+`escalate` event with the reason and returns `resume refused: <reason>`, and a repeated refusal of the same episode
+writes no second row (the dedupe key is cut to the 1000 runes the ledger keeps, so a long reason still dedupes, and a
+whole recovery refusal fits: the ledger keeps the instructions, not a cut that loses them).
+Reviewer resume is not supported in M3: the verdict round cannot be inferred from the ledger and the inbox (a reviewer report does not say which review round it answers), so a review that was in flight is left as an
+escalation for the user rather than run twice. The command is `anjir2 resume T-n [--no-notify]` (`cmd/anjir2/resume_cmd.go`): it prints the task id on stdout and exits 0 when the task lands, returns a refusal as `anjir2: resume refused: <reason>` with exit 1, opens no board, starts no watchdog and launches nothing.
+
+**D3: the herdr server stopped or crashed.** The research of 2026-11-09 (D2, D3, D3b) found that a herdr server stop or crash kills every agent, and that a restart restores the layout and the cwd only: without integrations the panes come back as EMPTY SHELLS with agent status `unknown` and nothing is relaunched; with the herdr integrations installed (D3b) herdr relaunches the agent into its conversation, but it comes back idle, without the pane's launch env and flags, and waits for a prompt. Two different things are therefore kept apart: the HERDR INTEGRATION may relaunch an agent, and ANJIR2 never does. The recovery is MANUAL and has two steps: 1) in the restored pane, in the task's worktree, make sure the agent is present (already relaunched by the herdr integration, or start it with its `--continue` option: `claude --continue`, `pi --continue`), then send the prompt `continue` to the agent; 2) then run `anjir2 resume T-n`. Automatic relaunch by anjir2 is NOT planned in M3. `PlanResume` reads the pane with `herdr.Client.PaneState` (`pane get`) and tells the two restored states apart: a pane that EXISTS but holds no agent is refused with the two steps above, naming the pane, the worktree, the harness of the running writer run and the task; a pane that does NOT exist is refused with the manual close or land, because herdr may have restored it under another id and no pane is guessed by its cwd. A herdr failure while reading the pane is refused with `cannot read the state of pane <id>: <error>`. The pane id after a restore is NOT verified by anjir2: if it differs from the stored one, the task cannot be resumed in M3 and the refusal says so. Each refusal is one `escalate` row per episode, as every other refusal is, and the row keeps the whole message.
+
+**Evaluate and observer wiring:** `watchdog.Evaluate` takes an `Input` struct (runs, manager state, user questions, rules) and returns `Action` recommendations. The observer (`internal/app/watch_observe.go`) wires the real sources: `Observer.Tick` reads `RunningRuns` from the ledger, pane state and tail from herdr (`herdrPanes.State/Tail`), report files from the inbox, and event history for caps. It fills `Now`, `StallAfter`, `Runs`, `ManagerIdle`, `OpenTasks`, `ManagerNudges` and `ManagerIdleSince`. The executor's `executeAnswer` only notifies the manager; there is no user-question delivery channel built yet.
+
+**Capabilities of the rules table versus what is wired in production:** `watchdog.Evaluate` SUPPORTS three inputs that the production loop does NOT fill yet:
+- `RosterLeft` (the function that answers "does the roster have another model for this task?", used by row d for switch-model);
+- `UserQuestions` (the questions of the user waiting for an answer, input of rows g/h);
+- `Rules` (the recorded rules, the other input of rows g/h).
+
+The observer leaves all three at their zero value, and the loop passes the observer's `Input` to `Evaluate` unchanged (`internal/app/watchdog.go` around lines 110 to 124, `watch_loop.go` around line 163, `watch_observe.go` around lines 176 to 184). The table behaviour of these three names is tested through `Evaluate` itself, not through the production loop. Two consequences, both a known gap and not a bug in the table:
+- a run that stalls after the resume escalates immediately, because `RosterLeft` is nil and nil counts as "no alternatives": the switch-model step is never reached in production;
+- a recorded rule never answers a user question, because no source of user questions exists yet.
+
+Escalating immediately is the conservative behaviour (safe: it hands over to the user instead of choosing a model). The gap is open: it is not done, and no part of it is implemented. Known gap; not planned for M3 (ticket T-63 cancelled 2026-11-11); revisit when a user-question source exists.
+
+**Deciders:** The Chain order is: rules, then the configured model deciders in file order, then the user. A model decider acts ONLY on a question marked `Reversible`, and `delete`, `install`, `push` and `merge` always go to the user (fail closed; a word list is a second layer, matched per word on `Action`, `Text` and `Options`). The threshold `decide_threshold` (default 0.8) applies ONLY to a typed probability; a decider without a typed probability (`openai_compat`) records `p=empty` and may act when the question is `Reversible`. No built-in model decider and no network by default. Ready-to-copy examples (key names checked against `internal/config`):
+
+```toml
+[[deciders]]
+name = "kenari"
+type = "openai_compat"
+base_url = "https://kenari.id/v1"
+model = "qwen3-5-397b-a17b:free"
+key_env = "KENARI_API_KEY"      # the NAME of the environment variable, never the key
+timeout_seconds = 20
+```
+
+and a local imajev served as an OpenAI-compatible endpoint:
+
+```toml
+[[deciders]]
+name = "imajev"
+type = "openai_compat"
+base_url = "http://127.0.0.1:8080/v1"
+model = "imajev"
+```
+
+kenari needs a key in the environment variable named by `key_env`. Swapping a provider or a model is a config change only. The ledger rows show `source`, `provider/model` and `probability`.
+
+**Override summary:** `anjir2 show T-n` prints a `Watchdog decisions:` block (`decide`, `answer`, `nudge`, `resume`, `relaunch`, `switch-model`, `checkpoint` rows and `escalate` rows; internal markers `[fp:...]`, `[dry-run]` and `[run:...]` are stripped). dry-run rows and the manager-nudge-failed rows COUNT toward the caps (safe: fails closed).
+
+**Known limits:**
+- A folder-trust dialog whose path contains a quote character is not answered by the rules and goes to the user (the quote parser fails closed).
+- Folder-trust is answered only when the dialog path equals the run's worktree exactly (never a subdirectory).
+- `anjir2 land` for a stopped task does not exist (landing a stopped task is done by hand).
+- The first stall guard gap for reviewers (the live guard of a reviewer wait is off because the reviewer's own session cannot be identified) is closed by the watchdog loop, which judges every running run, reviewers included, from its own pane.
+
+**INCIDENT 2026-11-11 13:50 WIB:** A worker's own test run or script reached the REAL ledger of the main repository and the REAL herdr: a `resume` row, a `watchdog.lock` (pid 19434) and a `watchdog.heartbeat` were written and one real prompt was sent to a real pane; the old rows stay in the ledger (the lock expires by its TTL). Causes: tests/scripts could open the real ledger and use the real herdr; the observer judged a run stalled at its first sighting. Fixes: the isolation guards (the herdr runner and socket, ledger paths outside the temp directory, the repository helpers of `internal/app`, the git writers of `internal/gitx`; inside a test binary or with `ANJIR_UNDER_TEST=1`), the shared child-process helper `internal/testenv`, a scan that rejects unguarded test code, first sighting = Now. Rule: scripts that break production lines live inside the worktree.
+
+**Debt of T-44:** The debt of task T-44 (herdr pane-state and ledger running-runs code placed in `internal/app`) was PAID in the command ticket: the code lives in `internal/herdr` and `internal/ledger` now (checked with `rg`).
+
+### Later changes (2026-11-12)
+
+- Row a (relaunch, and the escalate after a relaunch) acts only after a start grace of 90 seconds from the run's start; the flow waits the same window. A run whose start is unknown never gets this action, and a `started_at` that does not parse counts as a zero start.
+- Manager nudge (row f) acts only when no run is live. It nudges once per idle episode (the count is per episode, read from the ledger since the episode started). A manager still idle after twice the stall bound from the episode start gets one escalate. The episode start lives in memory, so a restarted observer starts a new episode and may nudge once more.
+
+### Later changes (2026-11-13)
+
+- Manager nudge with no open task (row f, D-10, D-14): `evaluateFinishedManager` (`internal/watchdog/watchdog.go`)
+  nudges the idle manager ONCE per finished task. The task is the one with the highest number, not the latest finish,
+  and a finished task is `done`, `closed` or `stopped`; its id is stored as `manager.nudged-after`. The nudge waits 60
+  seconds after the manager starts waiting for input (`managerFinishedWait`, `internal/watchdog/watchdog.go`), or the
+  full stall bound when the manager has a seat background job this tick (`ManagerBackground`, set by the observer from
+  the process tree; see "Seat background jobs" below). It never escalates.
+- Manager nudge with open tasks (row f, D-18): `evaluateManager` measures the idle time from `managerIdleStart`, the
+  later of `ManagerIdleSince` and `LastRunLive`. `LastRunLive` is the last tick with a live run, kept in memory by the
+  observer, and at watchdog start it is the start time, so the gap between two runs of one flow is not idle time.
+- Seat background jobs (O3, O3b, D-15, D-16): each watchdog tick, for the manager and architect panes that exist, the
+  observer reads the pane (`herdr.Client.ProcessInfo`, `herdr pane process-info`) and takes the claude process: the
+  foreground process whose argv0 or command line is `claude`. It reads the seat only when the pane runs claude and
+  waits for input (`herdr.WaitsForInput`). At most ONE `ps -A -o pid=,ppid=,time=,etime=,command=` call per tick
+  (`internal/proc`) gives the tree. A JOB is a descendant of that claude pid whose command contains `/shell-snapshots/`
+  (the shell Claude's Bash tool starts; helpers such as caffeinate are not jobs). The observer sets
+  `seat.<seat>.background` to the time (RFC3339, UTC) the seat was last seen with a job, and to the empty string ONCE
+  when none is seen; a tick that does not read the seat (not waiting, not claude, or a failed read) changes nothing. For
+  the manager, `ManagerBackground` is "the manager has a job this tick" (row f). Progress is the CPU time of a job's
+  subtree. No growth for 30 minutes (`jobNoticeAfter`) gives ONE notice typed into the job's own seat pane through the
+  input-line guard (`inputline.Clear`, on the last 20 lines, `guardLines`):
+  `anjir2: background job <pid> has made no progress for 30 minutes: <command, cut to 120 runes>; is it still needed?`
+  Still no progress 30 minutes after the notice (`jobEscalateAfter`) gives ONE escalate: the line
+  `anjir2: needs you: background job <pid> of the <seat> seat has made no progress for <idle time>: <command>; stop it
+  or say it is still needed` to the manager pane, and one taskless `escalate` event row whose line is the same text
+  without the prefix. The manager line goes first: when it fails, no row is written and no mark is stored, so the next
+  tick retries both. Marks live in memory, per job. A job is identified by its seat, its pid and its start time: the
+  tick time minus `etime`, which has whole seconds. A later tick's start within 2 seconds (`jobStartTolerance`) is the
+  same job, and a pid with a start further away is another job. Constants: `internal/watchdog/loop/watch_jobs.go`
+  (`shellSnapshotsMarker`, `claudeCommand`, `guardLines` = 20, `seatManager`) and `watch_jobs_act.go` (`jobNoticeAfter`,
+  `jobEscalateAfter`, `jobCommandRunes` = 120, `jobStartTolerance`).
+- Permission prompts (P1, T-179): a blocked pane whose dialog text contains `Do you want to proceed?`
+  (`permissionPrompt`, `internal/watchdog/loop/watch_dialog.go`) is a tool permission prompt, kind `permission`. It
+  never reaches the decide chain and is never answered (`permissionAction`, `internal/watchdog/watchdog.go`). While the
+  dialog text contains `automatically block this request in` the action is `none` and no ledger row is written: the
+  harness blocks the request by itself. Without that countdown the row escalates ONCE, with the reason
+  `permission prompt waits for the user: <command line, cut to 120 runes>`. The dialog text is the last 400 runes of the
+  pane's last 40 lines (`dialogTextRunes`, `tailLines`).
+- Pane owner check (D-11): every Prompt, Notify, SendKeys, Interrupt and RunCommand through `herdr.Owned`
+  (`internal/herdr/owner.go`) first checks that the pane's cwd resolves to the same main worktree as the repository
+  (`gitx.MainWorktree`: the parent of the git common directory, symlinks resolved). The cwd is the `foreground_cwd`
+  field of `herdr pane get`, the directory of the agent process, falling back to `cwd` when that is empty; the raw
+  shell value stays readable as `ShellCwd`, and `herdr.Client.PaneSession` reads both. The owner check and the
+  transcript readers use the same field, `PaneSession.Cwd`. A pane that fails the check gets nothing typed and an
+  error, and one warning per pane and repo per process. `NewBoardPane` checks the pane it splits from and the new pane;
+  when the check refuses the new pane, that pane is closed and no id is returned (`internal/herdr/board.go`).
+  `anjir2 run` stores `manager.pane` only when its own pane passes. Reads (`Read`, `PaneState`, `PaneSession`,
+  `ProcessInfo`) are not checked.
+- Scratch folders (D-17, T-166, T-169): the flow creates `<os temp dir>/anjir2-<repo key>/T-n` for each task (the repo
+  key is `config.RepoKey`, the key of the default worktrees dir) and starts the writer, the reviewer, the spec-writer
+  and the plan-writer with `TMPDIR` set to it, and each launch prompt says so too (`scratchRule` in the worker,
+  reviewer, verify, spec and plan prompts of `internal/flow/prompts.go`; the fix and stall prompts, which go to the same
+  live session, do not repeat it). `T-n` is removed when the task ends: after landing (done), when a stop
+  has written its escalate row (a stop without one keeps it), and by `anjir2 close`. `anjir2 clean` removes the
+  leftovers of done, stopped and closed tasks. `internal/scratch` makes entries writable first, deletes in Go, and
+  refuses any path that is not strictly under the resolved temp dir with the task id as its base name. The empty
+  parent `anjir2-<key>` stays on purpose: parallel tasks share it, and removing it would race. Tests that reach the
+  scratch use their own TMPDIR (`testenv.TempDir`); `testenv.Env` passes the real GOCACHE and GOMODCACHE to test
+  children.
+- Disk guard (D-17): `min_free_disk_gb` in `.anjir2/project.toml` (default 5 GiB; 0 turns it off; 0 to 1000;
+  `internal/config`). `anjir2 run` refuses to start when the worktrees dir or TMPDIR is below the floor, and names
+  both paths with their free space (`checkFreeDisk`, `internal/app/disk_guard.go`); a path that cannot be read never
+  refuses. The watchdog watches the same two paths (`internal/watchdog/loop/watch_disk.go`). An episode starts only when
+  a path first drops below the floor. Once it has started, a path counts as still low until its free space reaches the
+  floor plus `diskRecoverMargin` (1 GiB), so the episode ends only when every path is readable and at or above that
+  (F5, T-182); an unreadable path leaves the episode as it is. Because of the margin, an escalate can show a path with
+  e.g. 5.4 GiB free against a floor of 5 GiB. `anjir2 resume` now runs the same `checkFreeDisk` first
+  (`internal/app/resume.go`). Per episode the manager gets ONE notice, and ONE escalate once the episode has lasted
+  the stall bound: an escalate row on each running task, and one line to the manager that asks for the user. The marks
+  live in ledger settings (`disk.low-since`, `disk.low-noticed`, `disk.low-escalate-rows`,
+  `disk.low-escalate-notice`), so a restarted watchdog neither repeats the notice nor escalates twice.
+- Known limits (2026-11-13):
+  - the nudge count (`ManagerNudges`) is still counted from `ManagerIdleSince`, not from the new anchor: a dead flow
+    whose manager was nudged earlier in the same idle episode escalates at twice the stall bound from `LastRunLive`,
+    with no fresh nudge;
+  - the 30 minute job bounds look at CPU time only: a job that waits on the network makes no progress, so it gets the
+    notice and, if it stays quiet, the escalate, although the notice only asks;
+  - the permission markers are Claude Code text: prompts of pi, opencode or codex take the old path, a dialog question
+    to the decide chain;
+  - a fresh session started by hand does not see the flow prompts; the code-writer and code-reviewer skills
+    (`assets/skills`) carry the scratch rule, while the spec-writer and plan-writer have no skill;
+  - `anjir2 close T-n "<reason>"` is the only command that sets `closed` (open or stopped tasks only). A task landed
+    by hand is closed that way; the ledger keeps the reason text only, cut to 200 runes, and no commit link.
+
+## 8. Quota (U8)
+
+Before every dispatch call `scripts/capacity.sh --machine` (anjir v1, unchanged). A lane under its threshold is
+skipped for the next model in the roster. Nothing new.
+
+## 9. Any project from day 0 (U9)
+
+`.anjir2/project.toml` with one required key, `test_cmd`; optional `worktrees_dir` (default
+`~/.anjir/worktrees/<base>-<h>`, unique per repository and outside the repo), roster, thresholds. Day 0 acceptance:
+`anjir2 init` in any git repo writes
+`.anjir2/project.toml` (detecting `test_cmd` from the repo or asking once), and the benchmark repo (`tally`) plus a
+fresh scratch repo run with no anjir-specific path. The real repo is chosen later by the user (U15), so nothing may
+assume one.
+
+## 10. GitHub (U11)
+
+Correction: "without GitHub" in the landscape note overreached. The user said about 1% of work starts from a GitHub
+issue. So: work starts from the user's request, never requires an issue; merge happens locally into the base branch;
+GitHub stays optional for push and pull requests where a repo uses it (anjir's own PR flow per slice keeps working).
+
+## 11. Shape and first milestone
+
+Decision basis for U13, checked 2026-11-09:
+- Stack on the machines: Mac mini has Bun 1.4.4, Node 22, Python 3.15, sqlite3; the VPS has Node 24, Python 3.12
+  (with `sqlite3` 3.45), no Bun, no herdr. Python 3 with its built-in `sqlite3` needs no install anywhere; Bun does.
+- The first prototype's quality (checked 2026-11-09): one author, created 2026-11-08; 814 lines in one file with two
+  terminal backends (herdr CLI and herdr desktop app through `hc`); 4 tests in 85 lines; 43 `any` types; 7 empty
+  `catch {}`; 23 lines over 160 characters; settle by 3-second polling, not herdr events; flow judgment in the
+  manager skill (an LLM, anjir v1's failure mode). Three bugs found in our runs (a stale listener lost a verdict for 35 minutes, a test environment leaked into
+  tests, one more), upstream PR #1.
+- Verdict: build new (U13). Copy from the first prototype the ideas, not the code: harness table as data, prompt
+  passed at launch, one worktree and branch per ticket, short report messages, squash landing on the base branch.
+- Stack (user 09:07 WIB: anjir must be easy to distribute as a public product, not only on the user's machines;
+  Python withdrawn because users would need a runtime). Proposal: Go. One static binary per OS and CPU from one
+  machine (`GOOS`/`GOARCH`), SQLite without cgo (`modernc.org/sqlite`), shipped like herdr itself (Homebrew tap,
+  `curl | sh` installer, GitHub release archives, later winget/scoop). Most deterministic herdr orchestrators found
+  are Go (herdr-workflows, sean1588, argus, herdr-tasks). Cost: Go is not on the Mac mini yet (`brew install go`,
+  developer side only, needs the user's OK). Alternative without an install today: TypeScript compiled with
+  `bun build --compile` (Bun 1.4.4 is on the mini; single file, about 60-100 MB, younger runtime). Rust (cargo 1.99
+  is on the mini, herdr's own language): best binaries, slowest to write and to review, harder for cheap models.
+
+References given by the user (09:26 WIB), checked 2026-11-09:
+- `google/styleguide` Go guide (`go/guide.md` 495 lines of core rules, `decisions.md` 4,059, `best-practices.md`
+  4,164): proposed as anjir 2's coding standard. Mechanical parts by `gofmt` and `go vet` in CI; the reviewer's
+  standards axis cites the guide's section, not taste.
+- `google/adk-go` (Apache-2.0, 8,946 stars, v2.7.1 of 2026-11-04): a Go framework for agents that call model APIs in
+  process (Gemini, Anthropic, OpenAI with `BaseURL` for compatible gateways such as kenari). Its `workflow` package
+  is a graph engine with function nodes, join, retry, parallel workers with a concurrency cap, human-in-the-loop
+  input, and persistence with resume markers (sessions through GORM on pure-Go SQLite). anjir 2 drives CLI agents in
+  herdr panes, not in-process model calls, and `go.mod` pulls 106 modules (Google Cloud, OpenTelemetry, GORM). Use as
+  a design reference for the flow engine (graph, retry, resume without repeating side effects, human input
+  requests), not as a dependency; revisit if a later need is in-process model calls.
+
+### Proposed file structure (Go)
+
+```
+anjir/
+  cmd/anjir/main.go          CLI entry only: parse flags, call internal/app in-process (<100 lines)
+  api/openapi.yaml           the API contract: every operation, its input, output and errors
+  internal/
+    app/                     operation registry: one function per operation (task new/show/list, dispatch,
+                             report, land, watchdog status, ...); the only layer CLI and API call
+    api/                     `anjir serve`: localhost HTTP + JSON over app/, token auth, read-only for agents,
+                             writes only for a paired client (anjir v1 foundation rules)
+    config/                  .anjir2/project.toml and ~/.config/anjir2/config.toml: load, defaults, validate, init
+    ledger/                  SQLite: schema + migrations, tasks, runs, events, settings; nothing else touches SQL
+    herdr/                   herdr client: CLI calls (pane, agent start/prompt) + socket events.subscribe
+    harness/                 harness table as data (embedded harnesses.toml, user overrides) and argv building
+    gitx/                    worktree and branch create, squash land, cleanup, diffstat
+    tier/                    tier rule: request facts -> one-shot | reviewed | spec, with one reason
+    flow/                    per-tier state machine: states, transitions, caps; calls the packages above
+    report/                  durable worker reports (inbox files) and the end summary
+    watchdog/                the rules table: pure, no I/O, no clock, no goroutines (level 3)
+    watchdog/loop/           the long-running watchdog loop: observer, executor, heartbeat, disk rows (level 4)
+    decide/                  Decider interface + adapters: rules, imajev (OpenAI-compatible local endpoint), jev
+    quota/                   quota check through a configured command (anjir v1's capacity.sh fits as one)
+    usage/                   token usage per run from each harness's session files
+    occupancy/               read-only view: per (seat, model) aggregation of runs, landed tasks and evidence ceiling
+    term/                    terminal input and size: raw mode, the key parser, the terminal size (imports nothing of ours)
+    board/                   the board's model: snapshot from the ledger, stages, status, team, liveness
+    board/view/              the board's frames, detail state and live loop (imports board and term)
+    architect/               feeds a run's events to the architect pane and watches that pane (level 3)
+    refresher/               keeps the manager and architect sessions under their context limit (level 3)
+    ctxmeter/                a Claude session's context and last model, from its transcript (level 1)
+    disk/                    free space of a path, for the disk guard (level 1)
+    scratch/                 the per-task scratch folder: create and remove (level 1)
+    proc/                    the processes of the machine: one ps call, the process tree (level 1)
+    inputline/               the one input-line guard: may text be typed into a pane without joining a draft (level 1)
+    plan/                    the ticket plan of the spec tier: parse and validate (level 1)
+    install/                 writes the skills into the harness folders (level 2)
+    testenv/                 test only: the environment of every child process a test starts (level 0)
+    depcheck/                test only: the dependency direction test, with the level map (dependencyLevels)
+    e2e/                     test only: the end-to-end test
+  assets/
+    skills/                  project-manager.md, code-writer.md, code-reviewer.md, one per wired seat (embedded through the
+                             package assets; installed per harness; made in M3). The spec-writer and the plan-writer have
+                             no skill: the flow calls them and gives them their rules in their prompt.
+    harnesses.toml           default harness table (claude, codex, pi, opencode, omp)
+  docs/                      README, architecture (one page), config reference
+  scripts/install.sh         curl installer
+  .goreleaser.yaml           release builds for macOS, Linux, Windows
+```
+
+Pane layout rule (user, 2026-11-09): whenever anjir adds or removes a pane, it rebalances the tab so panes in a column
+have equal height (`herdr.Client.Rebalance`, called from `NewPane` and `ClosePane`); herdr alone halves the newest pane
+and sizes drift.
+
+Pane labels (architect decision D-12, L1): task panes are labelled `<task id> <seat>`, for example `T-160 code-writer`
+(the reviewer, spec-writer and plan-writer panes alike), and the board pane `board`. The label is set with `herdr pane
+rename` right after the pane is created; a failed rename is one warning and never fails a launch. anjir2 labels no
+manager or architect pane.
+
+Read-only building blocks of the seat observer (D-16; O3 uses them for the seat background jobs, section 7.1):
+- `internal/proc`: the processes of the machine (one `ps` call, the process tree, a subtree's CPU time); it never
+  signals.
+- `herdr.Client.ProcessInfo`: the shell pid and the foreground processes of a pane; a read, so not owner-checked.
+
+Rules that keep it from becoming anjir v1's monolith:
+- One package, one job; a package over about 400 lines or with a second job is split before merge.
+- API first, as in anjir v1's foundation decision (2026-09-25): every action is an operation in `app/`; the CLI calls
+  it in-process (works without the server), `anjir serve` exposes the same operations over HTTP for a UI, phone, or
+  another agent. No logic in `cmd/` or `api/`.
+- M3's API is read-only and has no authentication: it binds 127.0.0.1 only, and the ledger holds task titles, run rows
+  and event lines, no prompts, transcripts or diffs, so any process of the local user may read it. The command is
+  `anjir2 serve [--port N]` (default port 8787) and its contract is `api/openapi.yaml`. When the port is taken, it
+  fails with one line that names the next port to try; two projects that serve at once need different ports.
+- Dependencies point one way: (`cmd`, `api`) -> `app` -> `watchdog/loop` -> (`flow`, `watchdog`, `architect`,
+  `refresher`) -> (`tier`, `report`, `decide`, `quota`, `usage`, `occupancy`, `board`, `install`) -> (`ledger`,
+  `herdr`, `harness`, `gitx`, `config`, `ctxmeter`, `disk`, `scratch`, `proc`, `inputline`, `plan`, `term`). Lower
+  packages never import higher ones; checked in CI (`internal/depcheck`: `dependencyLevels`, cmd and api 6, app 5,
+  watchdog/loop 4, flow, watchdog, architect, refresher and board/view 3, testenv and assets 0, inputline 1, the rest 1
+  or 2 as listed there).
+- The board packages (S1 and S2, architect decision D-5): `board/view` -> `board` -> `ledger` and `config`, and
+  `board/view` -> `term`; `term` imports nothing of this module. `board` (1,171 non-test lines) and `board/view` (1,444)
+  are over the one-package rule above, and `term` (325) is close to it. Whether the 400-line figure applies to them is
+  open with the user; it is not decided here.
+- Sizes (non-test Go lines per package, `wc -l`, 2026-11-13): `watchdog/loop` 3,467, `flow` 3,404, `app` 3,066,
+  `herdr` 2,065, `refresher` 798, `watchdog` 746, `architect` 363, `proc` 273, `inputline` 247, `scratch` 120,
+  `disk` 52. `watchdog/loop` is well over 400 lines, and a split waits for the user's decision on the rule.
+- Every outside system sits behind one small interface (`herdr`, `decide`, `quota`, `harness`), so herdr's protocol
+  changes, a new harness, or a new decider touch one package.
+- Tests live next to each package; `flow` and `watchdog` are tested with fakes of those interfaces, without herdr.
+
+Then add: the tier rule, `.anjir2/project.toml`, the lean ledger, the end summary script, the quota call, and the
+watchdog process. Acceptance for milestone 1: the `tally` benchmark with the same prompt and
+models reaches hidden tests 29/29 and UI 5/5, with time and tokens at or below herdr plain run 6 (9 min 18 s,
+2.53 M tokens) plus or minus 20%.
+
+## 12. Fastest timeline, bootstrapped with the first prototype (user 09:31 WIB)
+
+Working method from hour 0 is anjir 2's own: the user sets requirement and goal per milestone; the project-manager seat states
+the tier and one reason before each ticket; one-shot by default; reviewed tier gets one read-only review, one fix,
+no loop; tickets end with a short report; acceptance is a command that passes, not a model's word.
+
+Bootstrap tool until anjir 2 can build itself: the first prototype (Bun is on the Mac mini) with the benchmark run 6 line-up:
+Sonnet manager (the prototype's manager role, the project-manager seat's ancestor) in Claude Code with the clean profile, pi code-writers on
+`kenari/qwen3-5-397b-a17b:free`, opencode code-reviewers on `kenari/nemotron-3-ultra-550b-a55b:free`. The tier rule goes
+into the project-manager's first prompt; the prototype
+was not modified. Its own ledger and reports are the record until M2.
+
+| Milestone | Target | Built | Acceptance (all by command) |
+|---|---|---|---|
+| M0 | day 0, about 3 h | Go installed, compile cost measured; new repo with `go.mod`, CI (`gofmt`, `go vet`, `go test`, dependency-direction check), empty package tree from §11, `.anjir2/project.toml` for itself | CI green; `go build` peak memory recorded |
+| M1 | day 1 | `config`, `ledger`, `harness`, `herdr`, `gitx`, `report`, `flow` (one-shot tier), `app`, `cmd` | `anjir2 init` + `anjir2 run "<task>"` lands a one-shot change with `test_cmd` green in the `tally` repo and in a fresh scratch repo |
+| M2 | day 2 | `tier`, reviewed tier, `quota` (configured command), `usage`, end summary; switch: from here anjir 2 builds itself, the first prototype retired | `tally` benchmark: hidden 29/29, UI 5/5, time and tokens within 20% of herdr plain run 6; one change in a cloned outside open-source repo |
+| M3 | day 3 | `watchdog` (herdr events, rules), `decide` (rules + imajev adapter), spec tier, `api` read-only + `api/openapi.yaml` | D1 to D3 style tests (client gone, stall, server crash) recover from the ledger; outside repo again |
+| M4 | day 4 | release: `.goreleaser.yaml`, `scripts/install.sh`, Homebrew tap, docs; gremlins mutation run (4 workers) on `flow`, `tier`, `ledger` | install from the release on the VPS (Linux) and run the scratch repo there; v0.1.0 tagged |
+
+Guards against "anjir only fits the anjir repo" (anjir v1's end state):
+- Every milestone from M1 is accepted in at least two repos that are not anjir 2 (`tally`, scratch, from M2 an
+  outside open-source repo). Building itself is never the acceptance on its own.
+- anjir 2's own repo is configured only through its `.anjir2/project.toml`, like any other repo; no code path checks
+  for its own name or paths.
+- Nothing from anjir v1 is read at run time: no `~/.anjir`, no `docs/process.md`, no v1 hooks.
+- CI runs an end-to-end test against a fixture repo created in a temp directory.
+
+How the plan was carried out: the first prototype was used only as the bootstrap tool, until anjir 2 could build itself (from M2 on);
+milestones M0 to M4 were reached by tickets, not on the days of the table, and the Homebrew tap of M4 is not done (see
+docs/release.md). The table above stays as the original plan.
+
+## 13. Git
+
+- Repository `mfh7/anjir` (decided: D-70, the public repository; D-71, anjir v1 enters it as one snapshot commit on a
+  `v1` branch and tag, and its full history stays in a private archive). The first public release is v2.0.0 (D-67);
+  the older tags v0.0.1 to v0.0.4 are internal history. The Go module path is `github.com/mfh7/anjir/v2` (D-70, with
+  `/v2` for a v2.x tag).
+- Binary name `anjir2` until cut-over: anjir v1's `anjir` is on PATH and used by hooks and handovers.
+- Per ticket: one worktree and branch `t/<n>-<slug>` outside the repo (`worktrees_dir`), squash-landed locally onto
+  `main` after `test_cmd` passes; one commit per ticket with the ticket id. Push `main` after each landing.
+- Per milestone: SemVer tag (`v0.0.x` for M0-M3, `v0.1.0` at M4) and a CHANGELOG entry, as in anjir v1's rule; pull
+  requests optional (anjir v1's PR-per-slice rule is not carried over unless the user says so).
+- anjir 2 itself needs only local git; GitHub is used for push, CI and releases.
+
+## Open questions for the user
+
+1. OK on this note as a whole, so the build can start.
+2. Stack: Go (needs `brew install go` on the Mac mini, developer side only), TypeScript compiled with Bun (no
+   install today), or Rust (no install today). User concern (09:15): the Mac mini already runs ABAPReach in Rust and
+   once went down from overload during Rust builds and mutation tests. Go's compiler has its own backend (no LLVM,
+   no monomorphisation of generics per type), so builds should be far lighter, but no trustworthy published numbers
+   exist (web search 2026-11-09 found only unsourced blog tables); to measure on this machine: with Go installed,
+   `/usr/bin/time -l` on `go build` of herdr-workflows (Go, 304 code files) against `cargo build --release` of
+   herdr-dagr (Rust), peak memory and wall time, cold cache. Mutation testing in Go exists: `go-gremlins/gremlins`
+   (461 stars), `avito-tech/go-mutesting` (283), `gtramontina/ooze` (290); gremlins has `unleash --workers`
+   (default 0, all CPUs), so it can start at 4 and ramp like the mutmut rule; go-mutesting has no parallel option
+   in its source (`exec-timeout` only), so it runs one mutant at a time.
+3. Git (§13): repo `mfh7/anjir` (decided, D-70), binary `anjir2` until cut-over, local squash per ticket, PR optional.
+   Creating the GitHub repo is an outside action and needs the user's OK.
+
+Answered 2026-11-08/09 and folded in: fork vs new (U13: new; stack open, question 2), Jev (U14 and 09:07: rules
+first, imajev pilot, Jev swap later), day 0 repo (U15: chosen later), spec approval (U16: none; the user owns requirement and goal).
+
+Proposals in this note that are the architect's design, not the user's decisions: the three-tier table, the ledger tables, the watchdog rules,
+the milestone-1 acceptance numbers, Go as the stack, the file structure.

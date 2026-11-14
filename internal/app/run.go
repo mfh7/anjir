@@ -1,0 +1,216 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/architect"
+	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/flow"
+	"github.com/mfh7/anjir/v2/internal/herdr"
+	"github.com/mfh7/anjir/v2/internal/ledger"
+)
+
+// architectFeedInterval is how often the run process feeds the architect pane.
+// Tests may shorten this.
+var architectFeedInterval = 3 * time.Second
+
+// Run drives one task through its tier. It loads the project config, fills
+// the worker lane (and for the reviewed tier the reviewer lane) from the
+// request, the ledger settings and the roster, refuses a dirty repository
+// before anything is recorded, and hands everything to flow.Run with the real
+// wiring (gitx for git, herdr over the CLI for panes, the loaded harness
+// table, the report inbox under .anjir2, the running executable). It returns
+// the task ID, also on handled failures, like flow.Run.
+func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, error) {
+	p, err := config.Load(repo)
+	if err != nil {
+		return "", err
+	}
+	// The disk guard runs before anything is recorded: a refused run leaves no
+	// ledger row, no setting and no pane behind.
+	if err := checkFreeDisk(p); err != nil {
+		return "", err
+	}
+	l, err := ledgerFor(repo)
+	if err != nil {
+		return "", err
+	}
+	defer l.Close()
+
+	// Lane overrides need a recorded decision. req still holds exactly what
+	// the command line gave: settings fill the empty lanes later.
+	if !a.opts.SkipOverrideGuard {
+		decision, err := checkOverrideDecision(l, req, a.opts.Decision)
+		if err != nil {
+			return "", err
+		}
+		l.SetNewTaskDecision(decision)
+	}
+
+	hc := a.herdrClient(repo)
+	// Remember the manager pane, so the watchdog observer can read its state.
+	if pane := os.Getenv("HERDR_PANE_ID"); pane != "" {
+		if err := a.rememberManagerPane(ctx, hc, l, pane); err != nil {
+			return "", err
+		}
+	}
+
+	dirty, err := dirtyFiles(repo)
+	if err != nil {
+		return "", err
+	}
+	if len(dirty) > 0 {
+		return "", dirtyError(repo, dirty)
+	}
+	req, err = a.resolveRequest(ctx, l, p, req)
+	if err != nil {
+		return "", err
+	}
+	d, err := a.flowDeps(l, repo, p, hc)
+	if err != nil {
+		return "", err
+	}
+	a.ensureBoard(ctx, hc, l, repo, d.Exe)
+	a.ensureWatchdog(l, repo, d.Exe, d.StallAfter)
+
+	// Start the architect feed goroutine. One logger spans the interval ticks
+	// and the final flush, so one error episode is printed once per run.
+	feedLog := &architectFeedLog{w: a.stderr()}
+	feedDone := make(chan struct{})
+	feedCtx, feedCancel := context.WithCancel(ctx)
+	go func() {
+		defer close(feedDone)
+		a.runArchitectFeed(feedCtx, hc, l, feedLog)
+	}()
+
+	id, err := flow.Run(ctx, d, repo, p, req)
+
+	// Stop the feed goroutine and wait for it to finish before the final flush.
+	feedCancel()
+	<-feedDone
+
+	// Final flush before notifyResult, with a detached context.
+	flushCtx, flushCancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer flushCancel()
+	if !a.opts.NoNotify && os.Getenv("HERDR_PANE_ID") != "" {
+		_, err := architect.Feed(flushCtx, hc, l, "run:"+strconv.Itoa(os.Getpid()))
+		feedLog.result(err)
+	}
+
+	a.notifyResult(ctx, hc, l, id)
+
+	if p.KeepPanes && id != "" {
+		fmt.Fprintf(a.stderr(), "anjir2: panes of %s kept open; close them with: anjir2 clean\n", id)
+	}
+	return id, err
+}
+
+// rememberManagerPane stores pane as manager.pane, so the watchdog and the
+// seat readers find the manager. The pane is stored only when it belongs to
+// the repository (hc.Owns, the same check every send passes); otherwise the
+// setting stays as it was and one line on stderr says why. A failed store is
+// an error.
+func (a *App) rememberManagerPane(ctx context.Context, hc *herdr.Owned, l *ledger.Ledger, pane string) error {
+	if err := hc.Owns(ctx, pane); err != nil {
+		fmt.Fprintf(a.stderr(), "anjir2: manager.pane not stored: %v\n", err)
+		return nil
+	}
+	if err := l.SetSetting(managerPaneKey, pane); err != nil {
+		return fmt.Errorf("store manager pane: %w", err)
+	}
+	return nil
+}
+
+// flowDeps builds the flow wiring Run and Resume share: the real git adapter,
+// the pane client the caller built, the harness table, the report inbox under
+// .anjir2, the running executable, the project's timeouts and the stall bound.
+// It reads no task: everything a task needs comes from its request and the
+// ledger, which is why a resume can use the same wiring.
+func (a *App) flowDeps(l *ledger.Ledger, repo string, p config.Project, hc *herdr.Owned) (flow.Deps, error) {
+	table, err := a.harnessTable()
+	if err != nil {
+		return flow.Deps{}, err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return flow.Deps{}, fmt.Errorf("find executable: %w", err)
+	}
+	inbox, err := inboxDir(repo)
+	if err != nil {
+		return flow.Deps{}, err
+	}
+	stall := time.Duration(p.StallAfterMinutes) * time.Minute
+	if a.opts.StallAfter > 0 {
+		stall = a.opts.StallAfter
+	}
+	// ReviewerActivity stays unset: the writer's session files are keyed by the
+	// worktree, and the reviewer works in a temporary copy, so no source here
+	// can identify the reviewer's own session. The guard for a reviewer wait is
+	// therefore off, which is the safe reading; a writer wait keeps its guard.
+	return flow.Deps{
+		Ledger:        l,
+		Git:           flow.Gitx{},
+		Herdr:         hc,
+		Harnesses:     table,
+		ReportDir:     inbox,
+		Exe:           exe,
+		Activity:      usageLocator(l).LastActivity,
+		APIError:      apiErrorSource(usageLocator(l)),
+		StallAfter:    stall,
+		WorkerTimeout: time.Duration(p.WorkerTimeoutMinutes) * time.Minute,
+		KeepPanes:     p.KeepPanes,
+	}, nil
+}
+
+// architectFeedLog prints feed errors once per error episode. An episode
+// starts with a failure after a success (or the first failure) and ends with a
+// success; a persistent identical error is printed once, and the same error
+// printed again after a success is a new episode.
+type architectFeedLog struct {
+	w      io.Writer
+	last   string
+	active bool
+}
+
+// result records one feed call's result. A nil error counts as success, so a
+// call that found nothing to do ends the episode too.
+func (g *architectFeedLog) result(err error) {
+	if err == nil {
+		g.last = ""
+		g.active = false
+		return
+	}
+	msg := err.Error()
+	if g.active && msg == g.last {
+		return
+	}
+	g.last = msg
+	g.active = true
+	fmt.Fprintf(g.w, "anjir2: architect feed: %v\n", err)
+}
+
+// runArchitectFeed calls architect.Feed every architectFeedInterval until ctx is done.
+// It does nothing when a.opts.NoNotify is set or when HERDR is not available.
+// Errors go through log, which prints each error episode once.
+func (a *App) runArchitectFeed(ctx context.Context, hc *herdr.Owned, l *ledger.Ledger, log *architectFeedLog) {
+	if a.opts.NoNotify || os.Getenv("HERDR_PANE_ID") == "" {
+		return
+	}
+	owner := "run:" + strconv.Itoa(os.Getpid())
+	ticker := time.NewTicker(architectFeedInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			_, err := architect.Feed(ctx, hc, l, owner)
+			log.result(err)
+		}
+	}
+}

@@ -1,0 +1,51 @@
+package herdr
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+)
+
+func TestMutationsRebalanceAfterSuccess(t *testing.T) {
+	layout1 := `{"result":{"layout":{"panes":[{"pane_id":"w8:pG","rect":{"x":0,"y":0,"width":100,"height":100}}]}}}`
+	c, f := newFake(t, reply{out: splitReply}, reply{out: layout1})
+	id, err := c.NewPane(context.Background(), "/tmp/x")
+	if err != nil || id != "w8:pG" {
+		t.Fatalf("NewPane=(%q,%v)", id, err)
+	}
+	if len(f.calls) != 2 || !equalArgs(f.calls[1], []string{"pane", "layout", "--pane", id}) {
+		t.Fatalf("NewPane calls=%v", f.calls)
+	}
+
+	before := `{"result":{"layout":{"panes":[{"pane_id":"closing","rect":{"x":0,"y":0,"width":100,"height":50}},{"pane_id":"stay","rect":{"x":0,"y":50,"width":100,"height":50}}]}}}`
+	after := `{"result":{"layout":{"panes":[{"pane_id":"stay","rect":{"x":0,"y":0,"width":100,"height":100}}]}}}`
+	c, f = newFake(t, reply{out: before}, reply{out: `{"result":{"type":"ok"}}`}, reply{out: after})
+	if err := c.ClosePane(context.Background(), "closing"); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.calls) != 3 || !equalArgs(f.calls[1], []string{"pane", "close", "closing"}) || !equalArgs(f.calls[2], []string{"pane", "layout", "--pane", "stay"}) {
+		t.Fatalf("ClosePane calls=%v", f.calls)
+	}
+}
+
+func TestNewPaneReturnsIDAndWrapsRebalanceError(t *testing.T) {
+	boom := errors.New("resize boom")
+	multi := `{"result":{"layout":{"panes":[{"pane_id":"a","rect":{"x":0,"y":0,"width":100,"height":20}},{"pane_id":"w8:pG","rect":{"x":0,"y":20,"width":100,"height":80}}]}}}`
+	c, _ := newFake(t, reply{out: splitReply}, reply{out: multi}, reply{err: boom})
+	id, err := c.NewPane(context.Background(), "/tmp/x")
+	if id != "w8:pG" || !errors.Is(err, boom) || !strings.Contains(err.Error(), "rebalance after pane split") {
+		t.Fatalf("NewPane=(%q,%v)", id, err)
+	}
+}
+
+func TestRebalanceErrorTextIncludesResize(t *testing.T) { // ensure wrapped operation context remains useful
+	boom := errors.New("resize boom")
+	f := simColumn([]int{20, 80})
+	f.failResize = boom
+	err := New(f).Rebalance(context.Background(), "p0")
+	if err == nil || !strings.Contains(err.Error(), "pane resize") {
+		t.Fatal(fmt.Errorf("error=%v", err))
+	}
+}

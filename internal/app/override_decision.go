@@ -1,0 +1,134 @@
+package app
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"unicode"
+
+	"github.com/mfh7/anjir/v2/internal/flow"
+	"github.com/mfh7/anjir/v2/internal/ledger"
+)
+
+// override is one lane flag a run was given: the flag's name and its value.
+type override struct {
+	flag, value string
+}
+
+// overrides lists the lane flags of req that carry a value, in a fixed order.
+// It must be called on the request as the command line built it, before
+// settings fill the empty lanes.
+func overrides(req flow.Request) []override {
+	all := []override{
+		{"--harness", req.Harness},
+		{"--model", req.Model},
+		{"--effort", req.Effort},
+		{"--reviewer-harness", req.Reviewer.Harness},
+		{"--reviewer-model", req.Reviewer.Model},
+		{"--reviewer-effort", req.Reviewer.Effort},
+	}
+	var given []override
+	for _, o := range all {
+		// Any non-empty value is an override, a blank one included: the lane
+		// resolver treats it the same way, so the guard must not trim it away.
+		if o.value != "" {
+			given = append(given, o)
+		}
+	}
+	return given
+}
+
+// ParseDecisionID reads "D-3", "d-3" or "3" as a decision id.
+func ParseDecisionID(s string) (int64, error) {
+	t := strings.TrimSpace(s)
+	if len(t) > 2 && strings.EqualFold(t[:2], "D-") {
+		t = t[2:]
+	}
+	n, err := strconv.ParseInt(t, 10, 64)
+	if err != nil || n <= 0 {
+		return 0, fmt.Errorf("run: --decision %q is not a decision id (use D-n)", s)
+	}
+	return n, nil
+}
+
+// checkOverrideDecision refuses a run that carries lane overrides unless the
+// decision named by decision backs them: it exists, is answered, was decided
+// by the user or the architect, and its answer names every override value. It
+// returns the decision id to record, or 0 when the run has no overrides.
+func checkOverrideDecision(l *ledger.Ledger, req flow.Request, decision string) (int64, error) {
+	given := overrides(req)
+	if len(given) == 0 {
+		return 0, nil
+	}
+	if strings.TrimSpace(decision) == "" {
+		names := make([]string, len(given))
+		for i, o := range given {
+			names[i] = o.flag
+		}
+		return 0, fmt.Errorf("run: --model/--harness/--effort overrides need --decision D-n that names them (see: anjir2 decision add ... --by user); given: %s", strings.Join(names, ", "))
+	}
+	id, err := ParseDecisionID(decision)
+	if err != nil {
+		return 0, err
+	}
+	decisions, err := l.Decisions()
+	if err != nil {
+		return 0, err
+	}
+	var d *ledger.Decision
+	for i := range decisions {
+		if decisions[i].ID == id {
+			d = &decisions[i]
+		}
+	}
+	switch {
+	case d == nil:
+		return 0, fmt.Errorf("run: decision D-%d does not exist", id)
+	case d.Open:
+		return 0, fmt.Errorf("run: decision D-%d is not answered yet", id)
+	case d.DecidedBy != "user" && d.DecidedBy != "architect":
+		return 0, fmt.Errorf("run: decision D-%d was answered by %s; overrides need an answer by the user or the architect", id, d.DecidedBy)
+	}
+	for _, o := range given {
+		if !containsToken(d.Answer, strings.TrimSpace(o.value)) {
+			return 0, fmt.Errorf("run: decision D-%d does not name %s %s", id, o.flag, o.value)
+		}
+	}
+	return id, nil
+}
+
+// containsToken reports whether text contains value, ignoring case, as a whole
+// token: the character before and after the match is not a letter or a digit
+// (or the match is at the edge of text). Characters like '-', '.' and '/' in
+// value belong to it; around it they are boundaries.
+func containsToken(text, value string) bool {
+	text, value = strings.ToLower(text), strings.ToLower(value)
+	if value == "" {
+		return false
+	}
+	for from := 0; ; {
+		i := strings.Index(text[from:], value)
+		if i < 0 {
+			return false
+		}
+		start, end := from+i, from+i+len(value)
+		if boundary(text[:start], true) && boundary(text[end:], false) {
+			return true
+		}
+		from = start + 1
+	}
+}
+
+// boundary reports whether the rune next to a match, the last one of before or
+// the first one of after, is not a letter or digit.
+func boundary(s string, before bool) bool {
+	if s == "" {
+		return true
+	}
+	runes := []rune(s)
+	r := runes[0]
+	if before {
+		r = runes[len(runes)-1]
+	}
+	return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+}

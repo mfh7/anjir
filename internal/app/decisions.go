@@ -1,0 +1,95 @@
+package app
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/mfh7/anjir/v2/internal/ledger"
+)
+
+// AddDecision records a project decision in the repository's ledger and returns
+// its id. The ledger checks the text and the decided-by value.
+func (a *App) AddDecision(repo, question, answer, by, why string) (int64, error) {
+	l, err := ledgerFor(repo)
+	if err != nil {
+		return 0, err
+	}
+	defer l.Close()
+	return l.AddDecision(question, answer, by, why)
+}
+
+// AddOpenDecision records a question with no answer yet and returns its id.
+func (a *App) AddOpenDecision(repo, question, why string) (int64, error) {
+	l, err := ledgerFor(repo)
+	if err != nil {
+		return 0, err
+	}
+	defer l.Close()
+	return l.AddOpenDecision(question, why)
+}
+
+// AnswerDecision fills the answer of the open decision id. The ledger refuses a
+// decision that does not exist or is already answered.
+func (a *App) AnswerDecision(repo string, id int64, answer, by string) error {
+	l, err := ledgerFor(repo)
+	if err != nil {
+		return err
+	}
+	defer l.Close()
+	return l.AnswerDecision(id, answer, by)
+}
+
+// Decisions returns the repository's recorded decisions, oldest first. It reads
+// the ledger read-only and never creates one: with no ledger file there are no
+// decisions and the list is empty.
+func (a *App) Decisions(repo string) ([]ledger.Decision, error) {
+	path := filepath.Join(repo, ledgerPath)
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		return []ledger.Decision{}, nil
+	}
+	l, err := ledger.OpenReadOnly(path)
+	if err != nil {
+		return nil, err
+	}
+	defer l.Close()
+	return l.Decisions()
+}
+
+// DecisionBlocks returns the text `anjir2 decision ls` prints for decisions:
+// a block per decision (an open one shows OPEN in place of the answer), oldest first, with a blank line between blocks. It
+// returns "" for no decisions; the caller says so in its own words. The
+// session-start hook prints the same text, so the two never disagree.
+func DecisionBlocks(decisions []ledger.Decision) string {
+	var b strings.Builder
+	for i, x := range decisions {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		if x.Open {
+			fmt.Fprintf(&b, "D-%d  %s\n", x.ID, x.Time.Format("2006-01-02 15:04"))
+			fmt.Fprintln(&b, indentLines(x.Question))
+			fmt.Fprintln(&b, indentLines("OPEN"))
+			if x.Why != "" {
+				fmt.Fprintln(&b, indentLines(x.Why))
+			}
+			continue
+		}
+		fmt.Fprintf(&b, "D-%d  %s  by %s\n", x.ID, x.Time.Format("2006-01-02 15:04"), x.DecidedBy)
+		fmt.Fprintln(&b, indentLines(x.Question))
+		fmt.Fprintln(&b, indentLines(x.Answer))
+		if x.Why != "" {
+			fmt.Fprintln(&b, indentLines(x.Why))
+		}
+	}
+	return b.String()
+}
+
+// indentLines indents every line of s by two spaces, so a text with line breaks
+// stays one block.
+func indentLines(s string) string {
+	return "  " + strings.ReplaceAll(s, "\n", "\n  ")
+}

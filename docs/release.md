@@ -1,0 +1,78 @@
+# Release Process
+
+## Prerequisites
+
+- Go 1.27 or later (see `go.mod`)
+- goreleaser installed
+- `GITHUB_TOKEN` with push access to `mfh7/anjir`, the public repository of the release
+
+## Steps
+
+**1. CHANGELOG entry (manager seat, by ticket)**  
+Write a CHANGELOG entry for the milestone in a ticket.
+
+**2. Verify tests and builds (manager seat)**  
+```bash
+gofmt -l .    # should print nothing
+go vet ./...
+go test ./...
+scripts/cross-build.sh /tmp/test-build 0.0.0-test
+scripts/install_test.sh
+scripts/notices.sh --check
+```
+
+**3. Create local annotated tag (manager seat)**  
+On `main`: `git tag -a vX.Y.Z -m "Release vX.Y.Z"`
+
+**4. Push main and the tag (maintainer)**  
+```bash
+git push origin main
+git push origin vX.Y.Z
+```
+
+**5. Run goreleaser (maintainer)**  
+```bash
+goreleaser release --clean
+```
+The `.goreleaser.yaml` creates a DRAFT release with four archives and `checksums.txt`.
+
+**6. Check and publish the draft (maintainer)**  
+Verify all four archives and `checksums.txt` are present, then publish.
+
+**7. Smoke test**  
+```bash
+scripts/install.sh --version X.Y.Z --dir /tmp/test-install
+/tmp/test-install/anjir2 version
+```
+
+## Not yet done
+
+- **Homebrew tap**: No tap repository exists.
+- **Linux/VPS run with herdr**: Not tested in production. The install script needs no token, so this test runs after the repository is public. It runs first against the prerelease tag `v2.0.0-rc.1`, and then against `v2.0.0`. Until CI runs on GitHub, the local checks (gofmt, `go vet`, `go test`) on the release commit are the evidence.
+
+## Notes
+
+No step installs, pushes, or publishes by itself. The process is manual and requires the maintainer's explicit action at each step.
+
+## After v2.0.0
+
+These are the ideas and findings that wait until after v2.0.0. Security bugs and bugs in existing features are not on this list; they are fixed when found.
+
+### Refresh the manager and architect sessions after a Claude Code update
+
+- The seat sessions keep running the old Claude Code version after an update. `/clear` does not replace the process.
+- Idea: detect a pending update. Read the foreground processes of the seat pane with `herdr pane process-info`, take the entry whose name is a version (not a Python or node MCP entry), and compare it with the binary that `~/.local/bin/claude` points to.
+- Test result (Claude Code 2.1.323 to 2.1.325, Haiku model, a separate profile): `/clear` then `/restart` keeps the same process id and the same session id. The binary becomes the new version. `--model`, `--permission-mode` and `CLAUDE_CONFIG_DIR` are kept. The SessionStart hook runs twice, first for the clear and then for the resume.
+- So a full refresh is `/clear` then `/restart`. When no update is pending, `/clear` is enough.
+- Until this is built: when a seat session is idle, it may run `/restart` once.
+
+### Known gaps
+
+- The quota tests for the command runner use a 10-second timeout, which is too short under load. The notify test and the port-in-use test (port 65535) are flaky.
+- The verification prompt says it checks only two things, while the review text rule invites style findings.
+- A stopped task has no gate rerun. Closing a stopped task leaves its worktree and branch in place.
+- A writer that waits on its own background command is nudged as if it were idle.
+- The watchdog's `--idle-exit` ends the idle nudges between tasks.
+- Spec and plan writer panes get no `CLAUDE_CONFIG_DIR`.
+- The forbidden-word list in the watchdog source is duplicated.
+- The antislop rules take an explicit mode only in the conversation where it is named. Flow runs get the sentence from their prompt.

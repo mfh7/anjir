@@ -1,0 +1,24 @@
+# gitleaks configuration for anjir 2 (ticket S1).
+#
+# All default rules stay on. The only exception is an allowlist for two invented
+# key strings that appear in unit tests: they check that a key is hidden and where a
+# key boundary lies. They are not real keys. The allowlist is narrow on purpose:
+# it covers only the generic-api-key rule, only these two files, and only these two
+# exact strings (condition AND). A real key added to these files, or the same rule on
+# any other file, is still reported.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake test keys: invented strings in two unit tests (not real keys)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+  '''internal/config/deciders_test\.go$''',
+  '''internal/decide/openai_compat_test\.go$''',
+]
+regexes = [
+  '''sk-abc123def456ghi789jkl012mno345pqr678stu901''',
+  '''sk-Zq7Xv3Kp9Wm2Rt5Yb8Nc4Ld6''',
+]

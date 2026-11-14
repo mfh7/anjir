@@ -1,0 +1,207 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/app"
+	"github.com/mfh7/anjir/v2/internal/ledger"
+)
+
+func init() {
+	commands["decision"] = cmdDecision
+}
+
+// usageDecisionAdd and usageDecisionLs are the lines a bad decision command
+// line returns; usageDecision is the one for a missing or unknown subcommand.
+const (
+	usageDecisionAdd    = `usage: anjir2 decision add "<question>" "<answer>" --by user|architect [--why "..."]  or  anjir2 decision add "<question>" --open [--why "..."]`
+	usageDecisionAnswer = `usage: anjir2 decision answer D-n "<answer>" --by user|architect`
+	usageDecisionLs     = "usage: anjir2 decision ls [--open] [--json]"
+	usageDecision       = usageDecisionAdd + "\n" + usageDecisionAnswer + "\n" + usageDecisionLs
+)
+
+// decisionDeps is what the decision commands call. cmdDecision passes the real
+// repository and app functions; a test passes fakes or the real app in a temp
+// directory.
+type decisionDeps struct {
+	repo func() (string, error)
+	add  func(repo, question, answer, by, why string) (int64, error)
+	// addOpen records a question with no answer; answer fills it.
+	addOpen func(repo, question, why string) (int64, error)
+	answer  func(repo string, id int64, answer, by string) error
+	list    func(repo string) ([]ledger.Decision, error)
+}
+
+// cmdDecision runs `anjir2 decision add|answer|ls`.
+func cmdDecision(_ context.Context, args []string) error {
+	a := app.New(app.Opts{})
+	return runDecision(args, os.Stdout, decisionDeps{repo: repoRoot, add: a.AddDecision, addOpen: a.AddOpenDecision, answer: a.AnswerDecision, list: a.Decisions})
+}
+
+// runDecision dispatches on the subcommand. The repository is found only after
+// the command line is valid.
+func runDecision(args []string, stdout io.Writer, d decisionDeps) error {
+	if len(args) == 0 {
+		return errors.New(usageDecision)
+	}
+	switch args[0] {
+	case "add":
+		return runDecisionAdd(args[1:], stdout, d)
+	case "answer":
+		return runDecisionAnswer(args[1:], stdout, d)
+	case "ls":
+		return runDecisionLs(args[1:], stdout, d)
+	}
+	return errors.New(usageDecision)
+}
+
+// runDecisionAdd records one decision. It takes exactly two positionals, the
+// question and the answer; --by is required; the flags may come before or
+// after them. With --open it takes exactly one positional, the question, and
+// no --by: the question waits for an answer.
+func runDecisionAdd(args []string, stdout io.Writer, d decisionDeps) error {
+	fs := flag.NewFlagSet("decision add", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	by := fs.String("by", "", "who decided: user or architect (required)")
+	why := fs.String("why", "", "the reason (optional)")
+	open := fs.Bool("open", false, "record a question with no answer yet")
+	pos, err := parseArgs(fs, args)
+	if err != nil {
+		return errors.New(usageDecisionAdd)
+	}
+	if *open {
+		if len(pos) != 1 || *by != "" {
+			return errors.New(usageDecisionAdd)
+		}
+		repo, err := d.repo()
+		if err != nil {
+			return err
+		}
+		id, err := d.addOpen(repo, pos[0], *why)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "recorded open decision D-%d\n", id)
+		return nil
+	}
+	if len(pos) != 2 || *by == "" {
+		return errors.New(usageDecisionAdd)
+	}
+	if *by != "user" && *by != "architect" {
+		return fmt.Errorf("--by must be user or architect, got %q", *by)
+	}
+	repo, err := d.repo()
+	if err != nil {
+		return err
+	}
+	id, err := d.add(repo, pos[0], pos[1], *by, *why)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "recorded decision D-%d\n", id)
+	return nil
+}
+
+// runDecisionAnswer fills the answer of an open decision: D-n and the answer
+// are the two positionals; --by is required.
+func runDecisionAnswer(args []string, stdout io.Writer, d decisionDeps) error {
+	fs := flag.NewFlagSet("decision answer", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	by := fs.String("by", "", "who answered: user or architect (required)")
+	pos, err := parseArgs(fs, args)
+	if err != nil || len(pos) != 2 || *by == "" {
+		return errors.New(usageDecisionAnswer)
+	}
+	if *by != "user" && *by != "architect" {
+		return fmt.Errorf("--by must be user or architect, got %q", *by)
+	}
+	num, ok := strings.CutPrefix(pos[0], "D-")
+	id, err := strconv.ParseInt(num, 10, 64)
+	if !ok || err != nil || id < 1 {
+		return fmt.Errorf("%q is not a decision id like D-3", pos[0])
+	}
+	repo, err := d.repo()
+	if err != nil {
+		return err
+	}
+	if err := d.answer(repo, id, pos[1], *by); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "answered decision D-%d\n", id)
+	return nil
+}
+
+// decisionJSON is one decision in the --json output.
+type decisionJSON struct {
+	ID        int64     `json:"id"`
+	Time      time.Time `json:"time"`
+	Question  string    `json:"question"`
+	Answer    string    `json:"answer"`
+	DecidedBy string    `json:"decided_by"`
+	Why       string    `json:"why"`
+	Open      bool      `json:"open"`
+	// AnsweredAt is RFC3339, or empty for a decision never open or still open.
+	AnsweredAt string `json:"answered_at"`
+}
+
+// runDecisionLs lists the decisions, oldest first: a block per decision, or
+// indented JSON with --json.
+func runDecisionLs(args []string, stdout io.Writer, d decisionDeps) error {
+	fs := flag.NewFlagSet("decision ls", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	jsonFlag := fs.Bool("json", false, "print the decisions as indented JSON")
+	openFlag := fs.Bool("open", false, "list only the decisions still waiting for an answer")
+	pos, err := parseArgs(fs, args)
+	if err != nil || len(pos) != 0 {
+		return errors.New(usageDecisionLs)
+	}
+	repo, err := d.repo()
+	if err != nil {
+		return err
+	}
+	decisions, err := d.list(repo)
+	if err != nil {
+		return err
+	}
+	if *openFlag {
+		var open []ledger.Decision
+		for _, x := range decisions {
+			if x.Open {
+				open = append(open, x)
+			}
+		}
+		decisions = open
+	}
+	if *jsonFlag {
+		rows := make([]decisionJSON, 0, len(decisions))
+		for _, x := range decisions {
+			answeredAt := ""
+			if !x.AnsweredAt.IsZero() {
+				answeredAt = x.AnsweredAt.UTC().Format(time.RFC3339)
+			}
+			rows = append(rows, decisionJSON{ID: x.ID, Time: x.Time, Question: x.Question, Answer: x.Answer, DecidedBy: x.DecidedBy, Why: x.Why, Open: x.Open, AnsweredAt: answeredAt})
+		}
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		return enc.Encode(rows)
+	}
+	if len(decisions) == 0 {
+		if *openFlag {
+			fmt.Fprintln(stdout, "no open decisions")
+			return nil
+		}
+		fmt.Fprintln(stdout, "no decisions recorded")
+		return nil
+	}
+	fmt.Fprint(stdout, app.DecisionBlocks(decisions))
+	return nil
+}

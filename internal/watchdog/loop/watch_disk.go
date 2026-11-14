@@ -1,0 +1,200 @@
+package loop
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/watchdog"
+)
+
+// The disk episode lives in ledger settings, so a restarted watchdog neither
+// repeats the notice nor escalates a second time. An episode starts when a
+// watched path first drops below the floor. Once it is active, a path counts as
+// still low until its free space reaches the floor plus diskRecoverMargin, so
+// space hovering at the floor does not end and restart the episode. The episode
+// ends only when no path is low by that measure and every path is known. An
+// unreadable path is neither low nor a recovery: it leaves the episode as it is.
+//
+// The escalate has two marks, one for its rows and one for its manager line,
+// so a failed manager line is retried alone and never writes the rows again.
+const (
+	diskLowSinceKey       = "disk.low-since"
+	diskNoticedKey        = "disk.low-noticed"
+	diskEscalateRowsKey   = "disk.low-escalate-rows"
+	diskEscalateNoticeKey = "disk.low-escalate-notice"
+)
+
+// diskRecoverMargin is the space an active episode needs above the floor before
+// a path stops counting as low: one GiB.
+const diskRecoverMargin = 1 << 30
+
+// DiskGuard watches the free space of the paths a task writes to: the worktrees
+// dir and TMPDIR. Free reads the free bytes of one path; a read error is unknown
+// and never counts as low. Limit is the floor in bytes; zero turns the guard off.
+type DiskGuard struct {
+	Free  func(path string) (uint64, error)
+	Paths []string
+	Limit uint64
+}
+
+// SettingStore keeps the disk episode in the ledger. *ledger.Ledger satisfies it.
+type SettingStore interface {
+	Setting(key string) (string, bool, error)
+	SetSetting(key, value string) error
+}
+
+// lowPath is one watched path below the floor and its free bytes.
+type lowPath struct {
+	path string
+	free uint64
+}
+
+// checkDisk runs the disk rows of one tick. While a watched path is below the
+// floor it sends ONE notice to the manager for the episode and, once StallAfter
+// has passed since the episode began, ONE escalate: an escalate row on every
+// running task and one line to the manager that asks for the user. It writes
+// nothing to an agent pane and runs in every watchdog mode, as the architect
+// watcher does. An error is a warning of the tick; each mark is stored only after
+// its effect succeeded, so a failed effect is retried alone.
+func (l *Loop) checkDisk(ctx context.Context, now time.Time, runs []watchdog.Run) error {
+	if l.Disk.Limit == 0 || l.Disk.Free == nil || l.Settings == nil {
+		return nil
+	}
+	since, err := l.settingValue(diskLowSinceKey)
+	if err != nil {
+		return err
+	}
+	low, unknown := l.readPaths(since != "")
+	if len(low) == 0 {
+		if unknown || since == "" {
+			// An unreadable path is not a recovery: the episode stays as it is.
+			return nil
+		}
+		return l.clearDisk()
+	}
+	if since == "" {
+		since = now.UTC().Format(time.RFC3339)
+		if err := l.Settings.SetSetting(diskLowSinceKey, since); err != nil {
+			return fmt.Errorf("disk: %w", err)
+		}
+	}
+	start, err := time.Parse(time.RFC3339, since)
+	if err != nil {
+		return fmt.Errorf("disk: %s %q: %w", diskLowSinceKey, since, err)
+	}
+	if err := l.diskNotice(ctx, low); err != nil {
+		return err
+	}
+	return l.diskEscalate(ctx, now.Sub(start), low, runs)
+}
+
+// diskNotice sends the one notice of the episode to the manager.
+func (l *Loop) diskNotice(ctx context.Context, low []lowPath) error {
+	noticed, err := l.settingValue(diskNoticedKey)
+	if err != nil {
+		return err
+	}
+	if noticed != "" || l.Notify == nil || l.Manager == "" {
+		return nil
+	}
+	text := fmt.Sprintf("anjir2: low disk space: %s; anjir2 run refuses new tasks until space is free (min_free_disk_gb)", describeLow(low, l.Disk.Limit))
+	if err := l.Notify.Notify(ctx, l.Manager, text); err != nil {
+		return fmt.Errorf("disk notice: %w", err)
+	}
+	return l.Settings.SetSetting(diskNoticedKey, "yes")
+}
+
+// diskEscalate writes the one escalate of the episode once it has lasted
+// StallAfter. The rows are written and marked first; the manager line has its
+// own mark, so a failed line is retried without repeating the rows.
+func (l *Loop) diskEscalate(ctx context.Context, lasted time.Duration, low []lowPath, runs []watchdog.Run) error {
+	if lasted < l.stallAfter() {
+		return nil
+	}
+	reason := fmt.Sprintf("low disk space for %s: %s", formatDuration(lasted), describeLow(low, l.Disk.Limit))
+	rows, err := l.settingValue(diskEscalateRowsKey)
+	if err != nil {
+		return err
+	}
+	if rows == "" {
+		for _, run := range runs {
+			if err := l.record(run.Task, "escalate", withMarkers(run.Task+" "+run.Pane+": "+reason, run.RunID, false)); err != nil {
+				return fmt.Errorf("disk escalate: %w", err)
+			}
+		}
+		if err := l.Settings.SetSetting(diskEscalateRowsKey, "yes"); err != nil {
+			return fmt.Errorf("disk: %w", err)
+		}
+	}
+	line, err := l.settingValue(diskEscalateNoticeKey)
+	if err != nil {
+		return err
+	}
+	if line != "" || l.Notify == nil || l.Manager == "" {
+		return nil
+	}
+	text := fmt.Sprintf("anjir2: needs you: %s (free space, or lower min_free_disk_gb in .anjir2/project.toml)", reason)
+	if err := l.Notify.Notify(ctx, l.Manager, text); err != nil {
+		return fmt.Errorf("disk escalate notice: %w", err)
+	}
+	return l.Settings.SetSetting(diskEscalateNoticeKey, "yes")
+}
+
+// clearDisk ends the episode: every mark goes back to unset.
+func (l *Loop) clearDisk() error {
+	for _, key := range []string{diskLowSinceKey, diskNoticedKey, diskEscalateRowsKey, diskEscalateNoticeKey} {
+		if err := l.Settings.SetSetting(key, ""); err != nil {
+			return fmt.Errorf("disk: %w", err)
+		}
+	}
+	return nil
+}
+
+// readPaths reads every watched path. It returns those below the floor, and
+// whether any path could not be read; an unreadable path is a warning of the tick.
+// When the episode is active (active) a path is low below the floor plus
+// diskRecoverMargin, so a path only just above the floor still counts as low.
+func (l *Loop) readPaths(active bool) (low []lowPath, unknown bool) {
+	threshold := l.Disk.Limit
+	if active {
+		threshold += diskRecoverMargin
+	}
+	for _, path := range l.Disk.Paths {
+		free, err := l.Disk.Free(path)
+		if err != nil {
+			l.addWarning(fmt.Sprintf("disk %s: %v", path, err))
+			unknown = true
+			continue
+		}
+		if free < threshold {
+			low = append(low, lowPath{path: path, free: free})
+		}
+	}
+	return low, unknown
+}
+
+// settingValue reads one disk mark; an unset mark is the empty string.
+func (l *Loop) settingValue(key string) (string, error) {
+	value, ok, err := l.Settings.Setting(key)
+	if err != nil {
+		return "", fmt.Errorf("disk: %w", err)
+	}
+	if !ok {
+		return "", nil
+	}
+	return value, nil
+}
+
+// describeLow names the paths below the floor with their free space in GiB.
+func describeLow(low []lowPath, limit uint64) string {
+	const gib = 1 << 30
+	out := ""
+	for i, p := range low {
+		if i > 0 {
+			out += ", "
+		}
+		out += fmt.Sprintf("%s has %.1f GiB free", p.path, float64(p.free)/gib)
+	}
+	return fmt.Sprintf("%s (floor %.1f GiB)", out, float64(limit)/gib)
+}

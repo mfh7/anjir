@@ -1,0 +1,97 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+
+	"github.com/mfh7/anjir/v2/internal/install"
+)
+
+// The install command registers itself, so its line in the command table stays
+// out of commands.go.
+func init() {
+	commands["install"] = cmdInstall
+}
+
+// installPluginDeps returns the seams of the plugin step; tests replace it
+// with fakes, so no test reaches a harness CLI.
+var installPluginDeps = install.RealPluginDeps
+
+// cmdInstall writes the three skills into the skill folder of each named
+// harness, or of every harness whose config folder exists. It does not need a
+// repository.
+func cmdInstall(_ context.Context, args []string) error {
+	fs := flag.NewFlagSet("install", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	dest := fs.String("dest", "", "write <DIR>/<skill name>/SKILL.md for each skill and nothing else")
+	dryRun := fs.Bool("dry-run", false, "print what would be written; write nothing")
+	printHooks := fs.Bool("print-hooks", false, "print the Claude Code Stop and SessionStart hook JSON for this executable; write nothing")
+	noPlugins := fs.Bool("no-plugins", false, "do not offer the humanizer and antislop plugins")
+	names, err := parseArgs(fs, args)
+	if err != nil {
+		return err
+	}
+	if *printHooks {
+		// The snippet (both hooks) is text for the user to add to a harness
+		// profile by hand: no file and no folder is written here. A harness name is
+		// accepted and ignored; any other flag is a usage error, even one
+		// set to its default value (--dry-run=false, --dest=), so the
+		// check reads which flags were supplied, not their values.
+		other := false
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name != "print-hooks" {
+				other = true
+			}
+		})
+		if other {
+			return errors.New("usage: anjir2 install claude --print-hooks")
+		}
+		exe, err := os.Executable()
+		if err != nil {
+			return fmt.Errorf("find executable: %w", err)
+		}
+		fmt.Print(install.HookSnippet(exe))
+		return nil
+	}
+	d, err := install.DirsFromEnv()
+	if err != nil {
+		return err
+	}
+	opts := install.Options{Names: names, Dest: *dest, DryRun: *dryRun, NoPlugins: *noPlugins}
+	steps, err := install.Install(d, opts)
+	written := 0
+	for _, s := range steps {
+		fmt.Println(formatStep(s))
+		if s.Status != install.Skipped {
+			written++
+		}
+	}
+	if err != nil {
+		return err
+	}
+	install.OfferPlugins(d, opts, steps, installPluginDeps(), os.Stdout)
+	if written == 0 && len(names) == 0 && *dest == "" {
+		fmt.Fprintln(os.Stderr, "anjir2: no harness folder found; name one, for example: anjir2 install claude")
+	}
+	return nil
+}
+
+// formatStep is one output line of anjir2 install.
+func formatStep(s install.Step) string {
+	switch s.Status {
+	case install.Skipped:
+		// A file skipped by the refusal report has a path; a harness skipped
+		// for a missing folder has only its name.
+		if s.Path != "" {
+			return fmt.Sprintf("skipped %s: %s", s.Path, s.Note)
+		}
+		return fmt.Sprintf("skipped %s: %s", s.Harness, s.Note)
+	case install.WouldWrite:
+		return fmt.Sprintf("would write %s", s.Path)
+	default:
+		return fmt.Sprintf("wrote %s", s.Path)
+	}
+}

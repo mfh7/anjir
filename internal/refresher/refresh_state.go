@@ -1,0 +1,289 @@
+package refresher
+
+import (
+	"fmt"
+	"strconv"
+	"time"
+)
+
+// Ledger settings the refresher reads and writes. The refresh.<seat>.* keys
+// are per seat (manager, architect). refresh.window is the window of both
+// seats; refresh.<seat>.window (windowKey) replaces it for one seat.
+const (
+	refreshSwitchKey    = "refresh"
+	refreshGateKey      = "refresh.gate"
+	refreshWindowKey    = "refresh.window"
+	claudeHomeKey       = "claude.home"
+	refreshStateNormal  = "normal"
+	refreshStateWrap    = "wrap-requested"
+	refreshStateCleared = "cleared"
+	refreshStateStuck   = "stuck"
+)
+
+// refreshConfig is the refresher's settings as read at one tick.
+type refreshConfig struct {
+	on     bool
+	gate   int            // percent, 5 to 90
+	window int            // tokens from refresh.window; 0 means the ctxmeter table
+	seat   map[string]int // tokens from refresh.<seat>.window, by seat; only valid values are kept
+	home   string         // the Claude config home
+	// badSwitch is the warning text when refresh is neither on nor off.
+	badSwitch string
+}
+
+// windowFor is the context window, in tokens, to measure a seat with: the
+// seat's own window when it is set and valid, else refresh.window when valid,
+// else 0 (the ctxmeter table).
+func (c refreshConfig) windowFor(seat string) int {
+	if w, ok := c.seat[seat]; ok {
+		return w
+	}
+	return c.window
+}
+
+// seatState is one seat's refresh state: its name and the time it was set.
+type seatState struct {
+	state string
+	since time.Time
+}
+
+// stateKey is the ledger setting that holds a seat's refresh state.
+func stateKey(seat string) string { return "refresh." + seat + ".state" }
+
+// sinceKey is the ledger setting that holds the time of a seat's last state change.
+func sinceKey(seat string) string { return "refresh." + seat + ".since" }
+
+// blockedKey is the ledger setting that holds the time a seat's refresh first
+// found its input line busy; empty when it is not blocked.
+func blockedKey(seat string) string { return "refresh." + seat + ".blocked-since" }
+
+// ConfirmedKey is the ledger setting that holds the time the SessionStart hook
+// confirmed a /clear of the seat, UTC, RFC3339Nano. The hook writes it; the
+// refresher reads it.
+func ConfirmedKey(seat string) string { return "refresh." + seat + ".confirmed" }
+
+// HandoffKey is the ledger setting that holds the handoff text of a seat.
+func HandoffKey(seat string) string { return "handoff." + seat }
+
+// HandoffAtKey is the ledger setting that holds the time the handoff was
+// written, UTC, RFC3339Nano.
+func HandoffAtKey(seat string) string { return "handoff." + seat + ".at" }
+
+// resumedKey is the ledger setting that holds the /clear time (the seat's
+// since) the continue prompt was sent for.
+func resumedKey(seat string) string { return "refresh." + seat + ".resumed" }
+
+// windowKey is the ledger setting that holds a seat's context window in tokens.
+func windowKey(seat string) string { return "refresh." + seat + ".window" }
+
+// readConfig reads the refresher's settings from the ledger. An unset or
+// invalid value takes its default; only a ledger error is returned.
+//
+// refresh is on when unset or "on", off for "off", and off with a warning for
+// any other value. refresh.gate outside 5 to 90, or not a number, is 25.
+// refresh.window is a positive integer, or 0 (the ctxmeter table).
+// refresh.manager.window and refresh.architect.window are positive integers
+// that replace refresh.window for their seat; a value that is not a positive
+// integer is ignored, so the global window applies to that seat. claude.home
+// is the setting, or the default home when unset.
+func (r *Refresher) readConfig() (refreshConfig, error) {
+	cfg := refreshConfig{on: true, gate: defaultGatePct, home: r.defaultHome, seat: map[string]int{}}
+	sw, ok, err := r.ledger.Setting(refreshSwitchKey)
+	if err != nil {
+		return cfg, err
+	}
+	if ok {
+		switch sw {
+		case "on":
+		case "off":
+			cfg.on = false
+		default:
+			cfg.on = false
+			cfg.badSwitch = fmt.Sprintf("refresh: the refresh setting must be on or off, got %q; refresh is off", sw)
+		}
+	}
+	gate, ok, err := r.ledger.Setting(refreshGateKey)
+	if err != nil {
+		return cfg, err
+	}
+	if ok {
+		if g, err := strconv.Atoi(gate); err == nil && g >= minGatePct && g <= maxGatePct {
+			cfg.gate = g
+		}
+	}
+	win, ok, err := r.ledger.Setting(refreshWindowKey)
+	if err != nil {
+		return cfg, err
+	}
+	if ok {
+		if w, valid := validWindow(win); valid {
+			cfg.window = w
+		}
+	}
+	for _, seat := range []string{"manager", "architect"} {
+		raw, ok, err := r.ledger.Setting(windowKey(seat))
+		if err != nil {
+			return cfg, err
+		}
+		if ok {
+			if w, valid := validWindow(raw); valid {
+				cfg.seat[seat] = w
+			}
+		}
+	}
+	home, ok, err := r.ledger.Setting(claudeHomeKey)
+	if err != nil {
+		return cfg, err
+	}
+	if ok && home != "" {
+		cfg.home = home
+	}
+	return cfg, nil
+}
+
+// validWindow parses a context window setting: a positive integer in tokens.
+func validWindow(raw string) (int, bool) {
+	w, err := strconv.Atoi(raw)
+	return w, err == nil && w > 0
+}
+
+// loadState reads a seat's refresh state. A missing state is normal; a missing
+// or unparsable time is the zero time.
+func (r *Refresher) loadState(seat string) (seatState, error) {
+	st := seatState{state: refreshStateNormal}
+	v, ok, err := r.ledger.Setting(stateKey(seat))
+	if err != nil {
+		return st, err
+	}
+	if ok {
+		switch v {
+		case refreshStateWrap, refreshStateCleared, refreshStateStuck:
+			st.state = v
+		}
+	}
+	raw, ok, err := r.ledger.Setting(sinceKey(seat))
+	if err != nil {
+		return st, err
+	}
+	if ok {
+		if t, perr := time.Parse(time.RFC3339Nano, raw); perr == nil {
+			st.since = t
+		}
+	}
+	return st, nil
+}
+
+// setState stores a seat's state and the time of the change, and clears the
+// seat's blocked-since time: a state change ends the wait for a free input line.
+func (r *Refresher) setState(seat, state string, now time.Time) error {
+	if err := r.clearBlocked(seat); err != nil {
+		return err
+	}
+	if err := r.ledger.SetSetting(stateKey(seat), state); err != nil {
+		return fmt.Errorf("refresh %s seat: store state: %w", seat, err)
+	}
+	if err := r.ledger.SetSetting(sinceKey(seat), now.UTC().Format(time.RFC3339Nano)); err != nil {
+		return fmt.Errorf("refresh %s seat: store since: %w", seat, err)
+	}
+	return nil
+}
+
+// handoffNewer reports whether the seat's handoff time is after t. A missing
+// or unparsable time is not newer.
+func (r *Refresher) handoffNewer(seat string, t time.Time) (bool, error) {
+	at, ok, err := r.handoffTime(seat)
+	if err != nil || !ok {
+		return false, err
+	}
+	return at.After(t), nil
+}
+
+// handoffTime returns the seat's handoff time, and whether a valid one is
+// stored. A missing or unparsable time is not ok.
+func (r *Refresher) handoffTime(seat string) (time.Time, bool, error) {
+	raw, ok, err := r.ledger.Setting(HandoffAtKey(seat))
+	if err != nil || !ok {
+		return time.Time{}, false, err
+	}
+	at, perr := time.Parse(time.RFC3339Nano, raw)
+	if perr != nil {
+		return time.Time{}, false, nil
+	}
+	return at, true, nil
+}
+
+// confirmedAfter reports whether the SessionStart hook confirmed a /clear of
+// the seat after t.
+func (r *Refresher) confirmedAfter(seat string, t time.Time) (bool, error) {
+	at, ok, err := r.confirmedTime(seat)
+	if err != nil || !ok {
+		return false, err
+	}
+	return at.After(t), nil
+}
+
+// confirmedAtOrAfter reports whether the SessionStart hook confirmed a /clear of
+// the seat at t or after it.
+func (r *Refresher) confirmedAtOrAfter(seat string, t time.Time) (bool, error) {
+	at, ok, err := r.confirmedTime(seat)
+	if err != nil || !ok {
+		return false, err
+	}
+	return !at.Before(t), nil
+}
+
+// confirmedTime returns the time the SessionStart hook confirmed the seat's
+// /clear, and whether a valid one is stored. A missing or unparsable time is not ok.
+func (r *Refresher) confirmedTime(seat string) (time.Time, bool, error) {
+	raw, ok, err := r.ledger.Setting(ConfirmedKey(seat))
+	if err != nil || !ok {
+		return time.Time{}, false, err
+	}
+	at, perr := time.Parse(time.RFC3339Nano, raw)
+	if perr != nil {
+		return time.Time{}, false, nil
+	}
+	return at, true, nil
+}
+
+// resumedFor reports whether the continue prompt was already sent for the /clear
+// at t: the stored resumed time equals t.
+func (r *Refresher) resumedFor(seat string, t time.Time) (bool, error) {
+	raw, ok, err := r.ledger.Setting(resumedKey(seat))
+	if err != nil || !ok {
+		return false, err
+	}
+	at, perr := time.Parse(time.RFC3339Nano, raw)
+	if perr != nil {
+		return false, nil
+	}
+	return at.Equal(t), nil
+}
+
+// blockedSince returns when the seat's input line was first found busy, and
+// whether it is recorded.
+func (r *Refresher) blockedSince(seat string) (time.Time, bool, error) {
+	raw, ok, err := r.ledger.Setting(blockedKey(seat))
+	if err != nil || !ok || raw == "" {
+		return time.Time{}, false, err
+	}
+	at, perr := time.Parse(time.RFC3339Nano, raw)
+	if perr != nil {
+		return time.Time{}, false, nil
+	}
+	return at, true, nil
+}
+
+// clearBlocked ends a seat's wait for a free input line: it clears the
+// recorded time and forgets that the blocked notice was sent.
+func (r *Refresher) clearBlocked(seat string) error {
+	delete(r.blockedNotified, seat)
+	_, ok, err := r.blockedSince(seat)
+	if err != nil || !ok {
+		return err
+	}
+	if err := r.ledger.SetSetting(blockedKey(seat), ""); err != nil {
+		return fmt.Errorf("refresh %s seat: clear blocked time: %w", seat, err)
+	}
+	return nil
+}

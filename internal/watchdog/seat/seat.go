@@ -1,0 +1,115 @@
+// Package seat observes the two seats of a project, the manager and the
+// architect: the model each one really runs (D-13), and the background jobs
+// its Claude Code session waits behind (D-15, D-16). Each watchdog tick calls
+// ObserveModels and ObserveJobs once; they record the results in the ledger and
+// watch the progress of each job. The package starts no loop and reads no
+// ledger rows of its own; the loop package (watchdog/loop) owns the tick.
+package seat
+
+import (
+	"context"
+
+	"github.com/mfh7/anjir/v2/internal/herdr"
+)
+
+// Seat names one seat and the ledger setting that names its pane.
+type Seat struct {
+	Name    string // "manager" or "architect"
+	PaneKey string // the ledger setting that names the seat's pane
+}
+
+// DefaultSeats pairs the manager with managerKey and the architect with
+// architectKey: the two seats of a project.
+func DefaultSeats(managerKey, architectKey string) []Seat {
+	return []Seat{
+		{Name: "manager", PaneKey: managerKey},
+		{Name: "architect", PaneKey: architectKey},
+	}
+}
+
+// SeatSource reads one pane's agent session, as herdr reports it.
+type SeatSource interface {
+	PaneSession(ctx context.Context, pane string) (herdr.PaneSession, error)
+}
+
+// SeatSettings is the ledger the seat observer reads the seat panes and the
+// Claude home from, and writes each seat's observed model and background time to.
+type SeatSettings interface {
+	Setting(key string) (string, bool, error)
+	SetSetting(key, value string) error
+}
+
+// ManagerPane gives the pane of the manager, which a job escalate is written to.
+// The loop's manager source satisfies it.
+type ManagerPane interface {
+	Pane() (string, bool, error)
+}
+
+// Config is what a Seats observer reads and writes. A nil Panes or Settings
+// turns the whole observer off; a nil Rows writes no escalate row; a nil Manager
+// means an escalate has no manager pane to tell. The job readers are set with
+// WithJobs.
+type Config struct {
+	Panes      SeatSource
+	Settings   SeatSettings
+	ClaudeHome string
+	Seats      []Seat
+	Rows       JobRows
+	Manager    ManagerPane
+}
+
+// Seats is the seat observer: the sources of its Config, the job readers set by
+// WithJobs, and its memory between ticks (the marks of each job and the warnings
+// already passed on). A nil *Seats observes nothing.
+type Seats struct {
+	seatPanes  SeatSource
+	settings   SeatSettings
+	claudeHome string
+	seats      []Seat
+
+	jobPanes JobPanes
+	procs    ProcLister
+	guard    InputGuard
+	jobRows  JobRows
+	manager  ManagerPane
+
+	// The delivery of queued messages, set by WithQueue (deliver.go). markRetry
+	// holds, per seat name, the message typed whose mark failed; the next tick
+	// retries only that mark. It is memory only: a watchdog restart loses it, and
+	// one duplicate delivery is then still possible.
+	queue      PaneQueue
+	queuePanes QueuePanes
+	queueGuard InputGuard
+	markRetry  map[string]failedMark
+
+	// The blocked-episode notice, set by WithNotify (notify.go). blocked holds, per
+	// seat name, whether its episode is open.
+	notifyCmd string
+	notifyRun NotifyRunner
+	blocked   map[string]bool
+
+	// The API error episodes of the seats (apierror.go): apiEpisode holds, per
+	// seat name, the key of the open error record; apiTicked is set after the
+	// first tick, when a label left by an earlier process is cleared.
+	apiEpisode map[string]string
+	apiTicked  bool
+
+	jobs   map[jobKey]*jobMark
+	warned map[string]bool
+}
+
+// New builds a seat observer from cfg. Job observation stays off until WithJobs.
+func New(cfg Config) *Seats {
+	return &Seats{
+		seatPanes:  cfg.Panes,
+		settings:   cfg.Settings,
+		claudeHome: cfg.ClaudeHome,
+		seats:      cfg.Seats,
+		jobRows:    cfg.Rows,
+		manager:    cfg.Manager,
+		jobs:       map[jobKey]*jobMark{},
+		warned:     map[string]bool{},
+		blocked:    map[string]bool{},
+		apiEpisode: map[string]string{},
+	}
+}

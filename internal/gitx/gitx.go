@@ -1,0 +1,187 @@
+package gitx
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+// ErrNothingToLand is returned when a squash merge produces no changes.
+var ErrNothingToLand = errors.New("nothing to land")
+
+func run(repo string, args ...string) (string, error) {
+	cmd := exec.Command("git", args...)
+	cmd.Dir = repo
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return string(out), fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+// CurrentBranch returns the checked-out branch name.
+func CurrentBranch(repo string) (string, error) {
+	return run(repo, "symbolic-ref", "--short", "HEAD")
+}
+
+// Head returns the full sha of the commit branch points to.
+func Head(repo, branch string) (string, error) {
+	return run(repo, "rev-parse", "--verify", "refs/heads/"+branch+"^{commit}")
+}
+
+// Clean reports whether the repository has no tracked or untracked changes.
+func Clean(repo string) (bool, error) {
+	out, err := run(repo, "status", "--porcelain", "--untracked-files=all")
+	return out == "", err
+}
+
+// DirtyFiles lists the paths that make repo dirty, as git status --porcelain
+// reports them: modified, staged and untracked files alike, so a change in a
+// checkout that should have stayed untouched can be named. A clean repository
+// lists nothing.
+func DirtyFiles(repo string) ([]string, error) {
+	// Not through run: it trims the line, and a line of porcelain status keeps
+	// its leading space (" M file.txt").
+	cmd := exec.Command("git", "status", "--porcelain", "--untracked-files=all")
+	cmd.Dir = repo
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git status --porcelain: %w", err)
+	}
+	var files []string
+	for line := range strings.SplitSeq(string(out), "\n") {
+		// Each line is two status columns, a space, then the path; a rename
+		// reads "R  old -> new", whose last path is the one that exists now.
+		if len(line) < 4 {
+			continue
+		}
+		name := strings.TrimSpace(line[3:])
+		if _, after, ok := strings.Cut(name, " -> "); ok {
+			name = after
+		}
+		files = append(files, name)
+	}
+	return files, nil
+}
+
+// AddWorktree creates parent directories and adds a worktree on a new branch.
+// Under test both the repository and the new directory must be inside the temp
+// directory.
+func AddWorktree(repo, dir, branch, base string) error {
+	if err := guardWrites(repo); err != nil {
+		return err
+	}
+	if err := guardWrites(dir); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+		return fmt.Errorf("create worktree parent: %w", err)
+	}
+	_, err := run(repo, "worktree", "add", "-b", branch, dir, base)
+	return err
+}
+
+// Land squash-merges branch and commits it with message. The repo must be clean
+// and checked out on base. Failed operations leave it clean. Under test the
+// repository must be inside the temp directory: Land merges into base.
+func Land(repo, branch, base, message string) error {
+	if err := guardWrites(repo); err != nil {
+		return err
+	}
+	clean, err := Clean(repo)
+	if err != nil {
+		return err
+	}
+	if !clean {
+		return fmt.Errorf("land requires a clean repository")
+	}
+	current, err := CurrentBranch(repo)
+	if err != nil {
+		return err
+	}
+	if current != base {
+		return fmt.Errorf("land requires branch %q, currently on %q", base, current)
+	}
+	if _, err = run(repo, "merge", "--squash", branch); err != nil {
+		conflict := strings.TrimSpace(err.Error())
+		_, _ = run(repo, "merge", "--abort")
+		_, _ = run(repo, "reset", "--hard", base)
+		return fmt.Errorf("squash merge conflict or failure (%s)", conflict)
+	}
+	clean, err = Clean(repo)
+	if err != nil {
+		return err
+	}
+	if clean {
+		return ErrNothingToLand
+	}
+	if _, err := run(repo, "commit", "-m", message); err != nil {
+		commitErr := err
+		_, _ = run(repo, "reset", "--hard", base)
+		return fmt.Errorf("commit squash merge: %w", commitErr)
+	}
+	return nil
+}
+
+// RemoveWorktree removes dir and deletes only the named branch. Under test the
+// repository and the directory must be inside the temp directory.
+func RemoveWorktree(repo, dir, branch string) error {
+	if err := guardWrites(repo); err != nil {
+		return err
+	}
+	if err := guardWrites(dir); err != nil {
+		return err
+	}
+	if _, err := run(repo, "worktree", "remove", "--force", dir); err != nil {
+		return err
+	}
+	_, err := run(repo, "branch", "-D", branch)
+	return err
+}
+
+// DiffStat returns the summary for changes from base to branch.
+func DiffStat(repo, base, branch string) (string, error) {
+	return run(repo, "diff", "--stat", base+"..."+branch)
+}
+
+// ChangedFiles lists the paths that differ between base and the HEAD of dir.
+// Renames are listed as a delete and an add, so both paths count; a clean
+// diff returns no paths.
+func ChangedFiles(dir, base string) ([]string, error) {
+	cmd := exec.Command("git", "diff", "--name-only", "--no-renames", "-z", base+"...HEAD")
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git diff --name-only %s...HEAD: %w", base, err)
+	}
+	var files []string
+	for f := range strings.SplitSeq(string(out), "\x00") {
+		if f != "" {
+			files = append(files, f)
+		}
+	}
+	return files, nil
+}
+
+// CommitAll stages everything in dir (including new files, honouring
+// .gitignore) and commits it with message. It reports whether a commit was
+// made; a clean tree is not an error. Under test dir must be inside the temp
+// directory.
+func CommitAll(dir, message string) (bool, error) {
+	if err := guardWrites(dir); err != nil {
+		return false, err
+	}
+	if _, err := run(dir, "add", "-A"); err != nil {
+		return false, err
+	}
+	if _, err := run(dir, "diff", "--cached", "--quiet"); err == nil {
+		return false, nil
+	}
+	if _, err := run(dir, "commit", "-m", message); err != nil {
+		return false, err
+	}
+	return true, nil
+}

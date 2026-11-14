@@ -1,0 +1,528 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/refresher"
+)
+
+// sessionLedger creates a ledger under a fresh repository with the given
+// settings, closes it, and returns the repository root.
+func sessionLedger(t *testing.T, settings map[string]string) string {
+	t.Helper()
+	repo := t.TempDir()
+	l, err := ledger.Open(filepath.Join(repo, ".anjir2", "ledger.db"))
+	if err != nil {
+		t.Fatalf("open ledger: %v", err)
+	}
+	defer l.Close()
+	for key, value := range settings {
+		if err := l.SetSetting(key, value); err != nil {
+			t.Fatalf("set %s: %v", key, err)
+		}
+	}
+	return repo
+}
+
+// sessionSettings is the pair of seat panes the seat tests use.
+func sessionSettings() map[string]string {
+	return map[string]string{managerPaneKey: "mgr-pane", architectPaneKey: "arch-pane"}
+}
+
+// withLedger opens the repository's ledger for writing, runs f and closes it.
+func withLedger(t *testing.T, repo string, f func(l *ledger.Ledger)) {
+	t.Helper()
+	l, err := ledger.Open(filepath.Join(repo, ".anjir2", "ledger.db"))
+	if err != nil {
+		t.Fatalf("open ledger: %v", err)
+	}
+	defer l.Close()
+	f(l)
+}
+
+// insertDecisionAt writes a decision row with a fixed time, so the output is the
+// same on every run. The ledger's own AddDecision stamps the current time.
+func insertDecisionAt(t *testing.T, repo, when, question, answer, by, why string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", filepath.Join(repo, ".anjir2", "ledger.db"))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(
+		`INSERT INTO decisions (time, question, answer, decided_by, why) VALUES (?, ?, ?, ?, ?)`,
+		when, question, answer, by, why,
+	); err != nil {
+		t.Fatalf("insert decision: %v", err)
+	}
+}
+
+// runSessionStart runs SessionStartContext for the pane and the hook JSON, and
+// returns what was printed and the error.
+func runSessionStart(t *testing.T, repo, pane, stdin string) (string, error) {
+	t.Helper()
+	t.Setenv("HERDR_PANE_ID", pane)
+	var out bytes.Buffer
+	err := New(Opts{}).SessionStartContext(context.Background(), repo, strings.NewReader(stdin), &out)
+	return out.String(), err
+}
+
+// sessionRefresh returns the refresh.<seat>.confirmed setting, and whether it is
+// there.
+func sessionRefresh(t *testing.T, repo, seat string) (string, bool) {
+	t.Helper()
+	var value string
+	var ok bool
+	withLedger(t, repo, func(l *ledger.Ledger) {
+		v, found, err := l.Setting(refresher.ConfirmedKey(seat))
+		if err != nil {
+			t.Fatalf("read setting: %v", err)
+		}
+		value, ok = v, found
+	})
+	return value, ok
+}
+
+// fullSessionFixture fills a ledger with a handoff, two decisions (one of them
+// over two lines with a why), and tickets of every status. The handoff time and
+// the decision times are fixed.
+func fullSessionFixture(t *testing.T) string {
+	t.Helper()
+	repo := sessionLedger(t, sessionSettings())
+	a := New(Opts{})
+	if _, err := a.HandoffWrite(repo, "manager", "goal: finish T-136\nnext: 6c"); err != nil {
+		t.Fatalf("HandoffWrite: %v", err)
+	}
+	withLedger(t, repo, func(l *ledger.Ledger) {
+		if err := l.SetSetting(refresher.HandoffAtKey("manager"), "2026-11-12T00:00:00Z"); err != nil {
+			t.Fatalf("set handoff time: %v", err)
+		}
+		if err := l.SetSetting(refresher.HandoffAtKey("architect"), "2026-11-12T00:00:00Z"); err != nil {
+			t.Fatalf("set handoff time: %v", err)
+		}
+		// Ids follow the order of creation: T-1 open, T-2 done, T-3 stopped,
+		// T-4 closed, T-5 working, T-6 review.
+		for _, title := range []string{"first open", "finished", "halted one", "shut", "busy", "in review"} {
+			if _, err := l.NewTask(title, "one-shot", "t/"+title); err != nil {
+				t.Fatalf("NewTask: %v", err)
+			}
+		}
+		for id, status := range map[string]string{"T-2": "done", "T-3": "stopped", "T-4": "closed", "T-5": "working", "T-6": "review"} {
+			if err := l.SetStatus(id, status); err != nil {
+				t.Fatalf("SetStatus %s: %v", id, err)
+			}
+		}
+	})
+	insertDecisionAt(t, repo, "2026-11-12T05:00:00Z", "Which model?", "Opus for the architect.", "user", "")
+	insertDecisionAt(t, repo, "2026-11-12T06:30:00Z", "Cut the cap?", "No.\nKeep 32 KiB.", "architect", "bounded output")
+	return repo
+}
+
+// TestSessionStartManagerLiteral: the manager seat prints the exact layout. The
+// done and closed tickets are absent, the stopped ticket comes first, and the
+// others keep the order of the ledger.
+func TestSessionStartManagerLiteral(t *testing.T) {
+	repo := fullSessionFixture(t)
+	out, err := runSessionStart(t, repo, "mgr-pane", `{"source":"startup"}`)
+	if err != nil {
+		t.Fatalf("SessionStartContext: %v", err)
+	}
+	want := "anjir2 context refresh for the manager seat (startup)\n" +
+		"\n" +
+		"DECISIONS\n" +
+		"D-1  2026-11-12 05:00  by user  Which model?\n" +
+		"D-2  2026-11-12 06:30  by architect  Cut the cap?\n" +
+		"Full text: anjir2 decision ls\n" +
+		"Decisions win over the handoff.\n" +
+		"\n" +
+		"HANDOFF (written 2026-11-12T00:00:00Z)\n" +
+		"goal: finish T-136\n" +
+		"next: 6c\n" +
+		"\n" +
+		"OPEN TICKETS\n" +
+		"T-3  stopped  halted one\n" +
+		"T-1  open  first open\n" +
+		"T-5  working  busy\n" +
+		"T-6  review  in review\n" +
+		"\n" +
+		"Your skill: anjir2-manager. Continue from the handoff above.\n"
+	if out != want {
+		t.Fatalf("output mismatch\n--- got ---\n%s\n--- want ---\n%s", out, want)
+	}
+}
+
+// TestSessionStartArchitectLiteral: the architect seat prints the same layout
+// with its own seat name and skill line.
+func TestSessionStartArchitectLiteral(t *testing.T) {
+	repo := fullSessionFixture(t)
+	out, err := runSessionStart(t, repo, "arch-pane", `{"source":"resume"}`)
+	if err != nil {
+		t.Fatalf("SessionStartContext: %v", err)
+	}
+	want := "anjir2 context refresh for the architect seat (resume)\n" +
+		"\n" +
+		"DECISIONS\n" +
+		"D-1  2026-11-12 05:00  by user  Which model?\n" +
+		"D-2  2026-11-12 06:30  by architect  Cut the cap?\n" +
+		"Full text: anjir2 decision ls\n" +
+		"Decisions win over the handoff.\n" +
+		"\n" +
+		"HANDOFF: none stored\n" +
+		"\n" +
+		"OPEN TICKETS\n" +
+		"T-3  stopped  halted one\n" +
+		"T-1  open  first open\n" +
+		"T-5  working  busy\n" +
+		"T-6  review  in review\n" +
+		"\n" +
+		"Your skill: anjir2-architect. Continue from the handoff above.\n"
+	if out != want {
+		t.Fatalf("output mismatch\n--- got ---\n%s\n--- want ---\n%s", out, want)
+	}
+}
+
+// TestSessionStartNoneForms: no handoff, no decisions and no open tickets print
+// the three "none" forms. A ticket that is done does not count as open.
+func TestSessionStartNoneForms(t *testing.T) {
+	repo := sessionLedger(t, sessionSettings())
+	withLedger(t, repo, func(l *ledger.Ledger) {
+		if _, err := l.NewTask("finished", "one-shot", "t/x"); err != nil {
+			t.Fatalf("NewTask: %v", err)
+		}
+		if err := l.SetStatus("T-1", "done"); err != nil {
+			t.Fatalf("SetStatus: %v", err)
+		}
+	})
+	out, err := runSessionStart(t, repo, "mgr-pane", `{"source":"startup"}`)
+	if err != nil {
+		t.Fatalf("SessionStartContext: %v", err)
+	}
+	want := "anjir2 context refresh for the manager seat (startup)\n" +
+		"\n" +
+		"DECISIONS: none recorded\n" +
+		"Decisions win over the handoff.\n" +
+		"\n" +
+		"HANDOFF: none stored\n" +
+		"\n" +
+		"OPEN TICKETS: none\n" +
+		"\n" +
+		"Your skill: anjir2-manager. Continue from the handoff above.\n"
+	if out != want {
+		t.Fatalf("output mismatch\n--- got ---\n%s\n--- want ---\n%s", out, want)
+	}
+}
+
+// TestSessionStartNotASeatPrintsNothing: a pane that is not the manager or the
+// architect pane, an empty pane id, and unset seat settings print nothing, return
+// nil and write nothing (not even the refresh setting, for source clear).
+func TestSessionStartNotASeatPrintsNothing(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		settings map[string]string
+		pane     string
+	}{
+		{"other pane", sessionSettings(), "other-pane"},
+		{"empty pane", sessionSettings(), ""},
+		{"settings unset", map[string]string{}, "mgr-pane"},
+		{"empty setting", map[string]string{managerPaneKey: "", architectPaneKey: ""}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := sessionLedger(t, tc.settings)
+			out, err := runSessionStart(t, repo, tc.pane, `{"source":"clear"}`)
+			if err != nil || out != "" {
+				t.Fatalf("out = %q err = %v, want nothing and nil", out, err)
+			}
+			if _, ok := sessionRefresh(t, repo, "manager"); ok {
+				t.Error("refresh.manager.confirmed was written for a non-seat pane")
+			}
+		})
+	}
+}
+
+// TestSessionStartNoLedgerCreatesNothing: with no ledger file the seat check
+// finds no seat, nothing is printed and the repository folder stays empty.
+func TestSessionStartNoLedgerCreatesNothing(t *testing.T) {
+	repo := t.TempDir()
+	out, err := runSessionStart(t, repo, "mgr-pane", `{"source":"clear"}`)
+	if err != nil || out != "" {
+		t.Fatalf("out = %q err = %v, want nothing and nil", out, err)
+	}
+	entries, err := os.ReadDir(repo)
+	if err != nil {
+		t.Fatalf("read repo: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Errorf("repo is not empty after the hook: %v", entries)
+	}
+}
+
+// TestSessionStartEmptyRepoPrintsNothing: an empty repository path prints
+// nothing and returns nil.
+func TestSessionStartEmptyRepoPrintsNothing(t *testing.T) {
+	out, err := runSessionStart(t, "", "mgr-pane", `{"source":"clear"}`)
+	if err != nil || out != "" {
+		t.Fatalf("out = %q err = %v, want nothing and nil", out, err)
+	}
+}
+
+// TestSessionStartRecordsOnlyClear: source clear records the refresh time of the
+// seat, in UTC RFC3339Nano, and source startup, resume and compact do not.
+func TestSessionStartRecordsOnlyClear(t *testing.T) {
+	for _, source := range []string{"startup", "resume", "compact", "clear"} {
+		t.Run(source, func(t *testing.T) {
+			repo := sessionLedger(t, sessionSettings())
+			before := time.Now().Add(-time.Second)
+			out, err := runSessionStart(t, repo, "arch-pane", `{"source":"`+source+`"}`)
+			if err != nil {
+				t.Fatalf("SessionStartContext: %v", err)
+			}
+			if !strings.Contains(out, "("+source+")\n") {
+				t.Errorf("line 1 does not name source %s: %q", source, out)
+			}
+			got, ok := sessionRefresh(t, repo, "architect")
+			if source != "clear" {
+				if ok {
+					t.Errorf("refresh.architect.confirmed = %q, want no write for %s", got, source)
+				}
+				return
+			}
+			if !ok {
+				t.Fatal("refresh.architect.confirmed was not written for clear")
+			}
+			at, err := time.Parse(time.RFC3339Nano, got)
+			if err != nil {
+				t.Fatalf("refresh time %q: %v", got, err)
+			}
+			if at.Before(before) || at.After(time.Now().Add(time.Second)) {
+				t.Errorf("refresh time = %v, want about now", at)
+			}
+		})
+	}
+}
+
+// TestSessionStartUnparsableStdinIsStartup: a hook JSON that does not parse, or
+// has no source, or a source the refresh does not know, is source startup, so
+// nothing is recorded.
+func TestSessionStartUnparsableStdinIsStartup(t *testing.T) {
+	for _, stdin := range []string{"not json", "", `{}`, `{"source":"bogus\nline"}`, `"clear"`} {
+		repo := sessionLedger(t, sessionSettings())
+		out, err := runSessionStart(t, repo, "mgr-pane", stdin)
+		if err != nil {
+			t.Fatalf("stdin %q: %v", stdin, err)
+		}
+		if !strings.HasPrefix(out, "anjir2 context refresh for the manager seat (startup)\n") {
+			t.Errorf("stdin %q: line 1 = %q, want startup", stdin, strings.SplitN(out, "\n", 2)[0])
+		}
+		if _, ok := sessionRefresh(t, repo, "manager"); ok {
+			t.Errorf("stdin %q: refresh was recorded for startup", stdin)
+		}
+	}
+}
+
+// TestSessionStartTicketBounds: at most 50 ticket lines, then a line that counts
+// the rest, and a title is cut to 80 runes.
+func TestSessionStartTicketBounds(t *testing.T) {
+	repo := sessionLedger(t, sessionSettings())
+	long := strings.Repeat("a", 100)
+	withLedger(t, repo, func(l *ledger.Ledger) {
+		for i := 0; i < 55; i++ {
+			title := "task"
+			if i == 0 {
+				title = long
+			}
+			if _, err := l.NewTask(title, "one-shot", "t/x"); err != nil {
+				t.Fatalf("NewTask: %v", err)
+			}
+		}
+	})
+	out, err := runSessionStart(t, repo, "mgr-pane", `{"source":"startup"}`)
+	if err != nil {
+		t.Fatalf("SessionStartContext: %v", err)
+	}
+	lines := strings.Split(out, "\n")
+	var ticketLines []string
+	for _, line := range lines {
+		if strings.HasPrefix(line, "T-") {
+			ticketLines = append(ticketLines, line)
+		}
+	}
+	if len(ticketLines) != 50 {
+		t.Fatalf("ticket lines = %d, want 50", len(ticketLines))
+	}
+	if want := "T-1  open  " + strings.Repeat("a", 80); ticketLines[0] != want {
+		t.Errorf("first ticket line = %q, want the title cut to 80 runes", ticketLines[0])
+	}
+	if !strings.Contains(out, "\n... and 5 more\n\nYour skill:") {
+		t.Errorf("output does not end the list with the count of the rest:\n%s", out)
+	}
+}
+
+// decisionBlock returns the lines between the DECISIONS header and the win line
+// of a hook output, without the final newline.
+func decisionBlock(t *testing.T, out string) []string {
+	t.Helper()
+	start := strings.Index(out, "DECISIONS\n")
+	end := strings.Index(out, "Decisions win over the handoff.")
+	if start < 0 || end < 0 {
+		t.Fatalf("missing DECISIONS or the win line in:\n%s", out)
+	}
+	return strings.Split(strings.TrimSuffix(out[start+len("DECISIONS\n"):end], "\n"), "\n")
+}
+
+// TestSessionStartDecisionBound: at most the newest 40 decisions are printed,
+// one line each, oldest dropped first, and a final line counts the 5 older ones
+// and names the full text.
+func TestSessionStartDecisionBound(t *testing.T) {
+	repo := sessionLedger(t, sessionSettings())
+	for i := 1; i <= 45; i++ {
+		insertDecisionAt(t, repo, "2026-11-12T05:00:00Z", fmt.Sprintf("question %d", i), "answer", "user", "")
+	}
+	out, err := runSessionStart(t, repo, "mgr-pane", `{"source":"startup"}`)
+	if err != nil {
+		t.Fatalf("SessionStartContext: %v", err)
+	}
+	lines := decisionBlock(t, out)
+	if len(lines) != 41 {
+		t.Fatalf("decision block has %d lines, want 40 decisions and the count line:\n%s", len(lines), out)
+	}
+	if want := "D-6  2026-11-12 05:00  by user  question 6"; lines[0] != want {
+		t.Errorf("first decision line = %q, want %q", lines[0], want)
+	}
+	if want := "D-45  2026-11-12 05:00  by user  question 45"; lines[39] != want {
+		t.Errorf("last decision line = %q, want %q", lines[39], want)
+	}
+	if want := "... 5 older decisions; full text: anjir2 decision ls"; lines[40] != want {
+		t.Errorf("count line = %q, want %q", lines[40], want)
+	}
+}
+
+// TestSessionStartDecisionFullTextLine: with 40 or fewer decisions nothing is
+// dropped, so the final line is the pointer alone.
+func TestSessionStartDecisionFullTextLine(t *testing.T) {
+	repo := sessionLedger(t, sessionSettings())
+	for i := 1; i <= 40; i++ {
+		insertDecisionAt(t, repo, "2026-11-12T05:00:00Z", fmt.Sprintf("question %d", i), "answer", "user", "")
+	}
+	out, err := runSessionStart(t, repo, "mgr-pane", `{"source":"startup"}`)
+	if err != nil {
+		t.Fatalf("SessionStartContext: %v", err)
+	}
+	lines := decisionBlock(t, out)
+	if len(lines) != 41 || lines[0] != "D-1  2026-11-12 05:00  by user  question 1" {
+		t.Fatalf("decision block = %d lines, first %q; want D-1 and 40 lines and the pointer", len(lines), lines[0])
+	}
+	if lines[40] != "Full text: anjir2 decision ls" {
+		t.Errorf("final line = %q, want the pointer", lines[40])
+	}
+}
+
+// TestSessionStartDecisionQuestionCut: a question is one line cut to 100 runes
+// (not bytes); the answer is not printed.
+func TestSessionStartDecisionQuestionCut(t *testing.T) {
+	repo := sessionLedger(t, sessionSettings())
+	question := strings.Repeat("é", 150)
+	insertDecisionAt(t, repo, "2026-11-12T05:00:00Z", question, "SECRET ANSWER", "user", "why text")
+	out, err := runSessionStart(t, repo, "mgr-pane", `{"source":"startup"}`)
+	if err != nil {
+		t.Fatalf("SessionStartContext: %v", err)
+	}
+	lines := decisionBlock(t, out)
+	want := "D-1  2026-11-12 05:00  by user  " + strings.Repeat("é", 100)
+	if lines[0] != want {
+		t.Errorf("decision line = %q, want the question cut to 100 runes", lines[0])
+	}
+	if strings.Contains(out, "SECRET ANSWER") || strings.Contains(out, "why text") {
+		t.Errorf("answer or reason is in the hook block:\n%s", out)
+	}
+}
+
+// TestSessionStartBlockSize: 200 decisions with 2 KB answers, a 7 KB handoff and
+// 50 tickets make a block under sessionStartBlockLimit; the handoff is in full
+// and the order and the skill line hold.
+func TestSessionStartBlockSize(t *testing.T) {
+	repo := sessionLedger(t, sessionSettings())
+	handoff := "handoff start\n" + strings.Repeat("0123456789abcdef\n", (7<<10)/17)
+	a := New(Opts{})
+	if _, err := a.HandoffWrite(repo, "manager", handoff); err != nil {
+		t.Fatalf("HandoffWrite: %v", err)
+	}
+	answer := strings.Repeat("a", 2<<10)
+	for i := 1; i <= 200; i++ {
+		question := fmt.Sprintf("question %03d %s", i, strings.Repeat("w", 150))
+		insertDecisionAt(t, repo, "2026-11-12T05:00:00Z", question, answer, "user", "")
+	}
+	withLedger(t, repo, func(l *ledger.Ledger) {
+		for i := 1; i <= 50; i++ {
+			if _, err := l.NewTask(fmt.Sprintf("ticket %02d %s", i, strings.Repeat("t", 100)), "one-shot", "t/x"); err != nil {
+				t.Fatalf("NewTask: %v", err)
+			}
+		}
+	})
+	out, err := runSessionStart(t, repo, "mgr-pane", `{"source":"startup"}`)
+	if err != nil {
+		t.Fatalf("SessionStartContext: %v", err)
+	}
+	if len(out) >= sessionStartBlockLimit {
+		t.Errorf("block is %d bytes, want under %d", len(out), sessionStartBlockLimit)
+	}
+	if !strings.Contains(out, strings.TrimSuffix(handoff, "\n")+"\n") {
+		t.Error("the handoff is not printed in full")
+	}
+	if !strings.HasPrefix(out, "anjir2 context refresh for the manager seat (startup)\n\nDECISIONS\n") {
+		t.Errorf("header or DECISIONS is not first:\n%.200s", out)
+	}
+	if !strings.HasSuffix(out, "Your skill: anjir2-manager. Continue from the handoff above.\n") {
+		t.Errorf("skill line is not last:\n%s", out[len(out)-200:])
+	}
+	assertDecisionsFirst(t, out)
+}
+
+// TestSessionStartLedgerIsDirectory: a ledger path that is a directory is an
+// error, returned, and nothing is printed.
+func TestSessionStartLedgerIsDirectory(t *testing.T) {
+	repo := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(repo, ".anjir2", "ledger.db"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	out, err := runSessionStart(t, repo, "mgr-pane", `{"source":"clear"}`)
+	if err == nil {
+		t.Fatal("SessionStartContext returned nil for a ledger that is a directory")
+	}
+	if out != "" {
+		t.Errorf("output = %q, want none on error", out)
+	}
+}
+
+// TestSessionStartDecisionsBeforeHandoff pins the order: the decisions come
+// first, then the line that says they win, then the handoff, then the tickets.
+func TestSessionStartDecisionsBeforeHandoff(t *testing.T) {
+	repo := fullSessionFixture(t)
+	out, err := runSessionStart(t, repo, "mgr-pane", `{"source":"startup"}`)
+	if err != nil {
+		t.Fatalf("SessionStartContext: %v", err)
+	}
+	assertDecisionsFirst(t, out)
+}
+
+// assertDecisionsFirst checks the order DECISIONS, win line, HANDOFF, OPEN
+// TICKETS, and that the win line is on its own line.
+func assertDecisionsFirst(t *testing.T, out string) {
+	t.Helper()
+	const win = "\nDecisions win over the handoff.\n"
+	d := strings.Index(out, "\nDECISIONS")
+	w := strings.Index(out, win)
+	h := strings.Index(out, "\nHANDOFF")
+	o := strings.Index(out, "\nOPEN TICKETS")
+	if d < 0 || w < 0 || h < 0 || o < 0 || !(d < w && w < h && h < o) {
+		t.Fatalf("want DECISIONS < win line < HANDOFF < OPEN TICKETS, got %d %d %d %d in:\n%s", d, w, h, o, out)
+	}
+}

@@ -1,0 +1,92 @@
+package flow
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// The main checkout is clean when a run starts (flow requires it), and it must
+// stay clean while the run lasts: a worker that edits it instead of its
+// worktree, or anything else writing there, must stop the run before the work
+// lands. Another run that lands at the same moment briefly leaves the checkout
+// dirty (a staged squash merge), so a dirty answer is asked again before it
+// counts.
+const (
+	// checkoutRetries is how often a dirty checkout is asked about again.
+	checkoutRetries = 5
+	// checkoutBackoff is the wait between two such answers.
+	checkoutBackoff = 400 * time.Millisecond
+	// checkoutNamedFiles bounds the dirty paths an escalate event names.
+	checkoutNamedFiles = 5
+)
+
+// checkoutMoved is the error of a run stopped because the main checkout
+// changed underneath it. It names the first dirty files and says where the
+// work is safe.
+type checkoutMoved struct {
+	files []string // the first checkoutNamedFiles dirty paths
+	dir   string   // the task's worktree
+}
+
+// Error is the message the user sees: the escalate line, then where the work
+// is safe. The escalate event itself keeps the line short; finalize names the
+// worktree path after it.
+func (e checkoutMoved) Error() string {
+	return fmt.Sprintf("%s; nothing landed, the work is safe in the worktree %s", e.reason(), e.dir)
+}
+
+// reason is the escalate line of a run stopped by e: the first dirty files.
+func (e checkoutMoved) reason() string {
+	return fmt.Sprintf("the main checkout changed during the run: %s", strings.Join(e.files, ", "))
+}
+
+// stopReason is the reason a run stopped with err: the checkout guard's line
+// when the main checkout changed, else the error's own text.
+func stopReason(err error) string {
+	var moved checkoutMoved
+	if errors.As(err, &moved) {
+		return moved.reason()
+	}
+	return err.Error()
+}
+
+// guardCheckout reports an error when the main checkout of repo changed and
+// stayed changed. A dirty answer is asked again up to checkoutRetries times,
+// checkoutBackoff apart, because a parallel run that lands right now holds the
+// checkout dirty for a moment; only a checkout that stays dirty counts. The
+// error is a checkoutMoved, which names the files and the worktree at dir.
+func (d Deps) guardCheckout(ctx context.Context, repo, dir string) error {
+	for attempt := 1; ; attempt++ {
+		files, err := d.Git.DirtyFiles(repo)
+		if err != nil {
+			return fmt.Errorf("check the main checkout: %w", err)
+		}
+		if len(files) == 0 {
+			return nil
+		}
+		if attempt >= checkoutRetries {
+			if len(files) > checkoutNamedFiles {
+				files = files[:checkoutNamedFiles]
+			}
+			return checkoutMoved{files: files, dir: dir}
+		}
+		if err := sleepCtx(ctx, checkoutBackoff); err != nil {
+			return fmt.Errorf("check the main checkout: %w", err)
+		}
+	}
+}
+
+// sleepCtx waits for d, or returns early with the context's error.
+func sleepCtx(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}

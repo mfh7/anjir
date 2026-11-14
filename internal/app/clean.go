@@ -1,0 +1,136 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/mfh7/anjir/v2/internal/herdr"
+	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/scratch"
+)
+
+// Clean closes the panes of finished tasks (status done, stopped or closed) that are
+// still open, so keep_panes runs can be tidied up later, and removes the scratch
+// folders of finished tasks that a run left behind. With taskID set,
+// only that task's panes are closed; an unknown task ID is an error. Panes
+// of tasks that are open, working or in review are never touched. A pane
+// herdr no longer knows about (pane not found) is counted as already gone,
+// not an error. After closing, the column of the closed panes is rebalanced
+// once on a pane that is still there, when one can be found. It returns how
+// many panes it closed.
+func (a *App) Clean(ctx context.Context, repo, taskID string) (int, error) {
+	l, err := ledgerFor(repo)
+	if err != nil {
+		return 0, err
+	}
+	defer l.Close()
+
+	var tasks []ledger.Task
+	if taskID != "" {
+		t, err := l.Task(taskID)
+		if err != nil {
+			return 0, err
+		}
+		tasks = []ledger.Task{t}
+	} else {
+		if tasks, err = l.Tasks(); err != nil {
+			return 0, err
+		}
+	}
+
+	closing := map[string]bool{}
+	var panes []string
+	var finished []string
+	for _, t := range tasks {
+		if t.Status != "done" && t.Status != "stopped" && t.Status != "closed" {
+			continue
+		}
+		finished = append(finished, t.ID)
+		runs, err := l.Runs(t.ID)
+		if err != nil {
+			return 0, err
+		}
+		for _, r := range runs {
+			if r.Pane != "" && !closing[r.Pane] {
+				closing[r.Pane] = true
+				panes = append(panes, r.Pane)
+			}
+		}
+	}
+	a.removeFinishedScratch(repo, finished)
+	if len(panes) == 0 {
+		return 0, nil
+	}
+
+	c := a.herdrClient(repo)
+	keep := a.remainingPane(ctx, panes, closing)
+	closed := 0
+	var errs []error
+	for _, pn := range panes {
+		if err := c.ClosePane(ctx, pn); err == nil {
+			closed++
+		} else if !isPaneNotFound(err) {
+			errs = append(errs, err)
+		}
+	}
+	if keep != "" {
+		_ = c.Rebalance(ctx, keep) // a failed rebalance must not fail the clean
+	}
+	return closed, errors.Join(errs...)
+}
+
+// removeFinishedScratch removes the scratch folders of finished tasks that were
+// left behind: a run removes its own when it ends, but a client that died did
+// not. A task that is still open keeps its folder; each removal is limited to
+// its folder (scratch.Remove checks it). A failure is one warning on stderr and
+// never fails the clean.
+func (a *App) removeFinishedScratch(repo string, ids []string) {
+	for _, id := range ids {
+		if err := scratch.Remove(repo, id); err != nil {
+			fmt.Fprintf(a.stderr(), "anjir2: warning: scratch dir of %s not removed: %v\n", id, err)
+		}
+	}
+}
+
+// isPaneNotFound reports whether err is herdr saying the pane is already
+// gone: the close may carry pane_not_found or the plain words.
+func isPaneNotFound(err error) bool {
+	msg := err.Error()
+	return strings.Contains(msg, "not_found") || strings.Contains(msg, "not found")
+}
+
+// remainingPane reads the tab layout through a pane that is about to close
+// and returns a pane of that tab that Clean does not close, for the one
+// rebalance afterwards. Any failure, including the pane already being gone,
+// returns an empty string and no error.
+func (a *App) remainingPane(ctx context.Context, panes []string, closing map[string]bool) string {
+	r := a.opts.Herdr
+	if r == nil {
+		r = herdr.NewRunner(a.opts.HerdrBin)
+	}
+	out, err := r.Run(ctx, "pane", "layout", "--pane", panes[0])
+	if err != nil {
+		return ""
+	}
+	var reply struct {
+		Result struct {
+			Layout struct {
+				Panes []struct {
+					ID string `json:"pane_id"`
+				} `json:"panes"`
+			} `json:"layout"`
+		} `json:"result"`
+	}
+	if json.Unmarshal([]byte(out), &reply) != nil {
+		return ""
+	}
+	for _, p := range reply.Result.Layout.Panes {
+		if p.ID != "" && !closing[p.ID] {
+			return p.ID
+		}
+	}
+	return ""
+}

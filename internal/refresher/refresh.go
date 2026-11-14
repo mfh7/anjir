@@ -1,0 +1,438 @@
+package refresher
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/ctxmeter"
+	"github.com/mfh7/anjir/v2/internal/herdr"
+	"github.com/mfh7/anjir/v2/internal/inputline"
+)
+
+// Refresh timing and gate bounds.
+const (
+	defaultGatePct     = 25
+	minGatePct         = 5
+	maxGatePct         = 90
+	refreshCooldown    = 30 * time.Minute // after a /clear, no new wrap request for this long
+	refreshIdleFor     = 30 * time.Second // idle before a wrap request is sent
+	clearIdleFor       = 10 * time.Second // idle before /clear is sent
+	handoffWait        = 10 * time.Minute // wait for the handoff after a wrap request
+	confirmWait        = time.Minute      // wait for the SessionStart hook after /clear
+	blockedNoticeAfter = 10 * time.Minute // busy input line before the user is told
+	clearText          = "/clear"
+	continueText       = "anjir2: this session was cleared and your handoff was loaded; say in one line that you continued from it, then go on with the next step."
+)
+
+// Clock is the refresher's clock; tests use a fake.
+type Clock interface {
+	Now() time.Time
+}
+
+// Seats names the ledger settings that hold the seat panes. The caller passes
+// them, so the seat setting names are defined once, where they are written.
+type Seats struct {
+	Manager   string // the setting that names the manager pane, e.g. manager.pane
+	Architect string // the setting that names the architect pane
+}
+
+// Ledger is what the refresher needs from the ledger: its settings.
+type Ledger interface {
+	Setting(key string) (value string, ok bool, err error)
+	SetSetting(key, value string) error
+}
+
+// Panes is what the refresher needs from herdr.
+type Panes interface {
+	PaneSession(ctx context.Context, pane string) (herdr.PaneSession, error)
+	ReadANSI(ctx context.Context, pane string, lines int) (string, error)
+	Prompt(ctx context.Context, pane, text string) error
+	ShowNotification(ctx context.Context, title, body string) error
+}
+
+// Measurer measures the context of a transcript. ctxmeter.Measure has
+// this shape.
+type Measurer func(path string, window int) (ctxmeter.Result, error)
+
+// PromptReader returns the time of the last real user prompt in a
+// transcript; the zero time means none. ctxmeter.LastUserPrompt has this shape.
+type PromptReader func(path string) (time.Time, error)
+
+// HookCheck tells whether a Claude home has the SessionStart hook.
+// install.HasSessionStartHook has this shape.
+type HookCheck func(claudeHome string) (bool, error)
+
+// Refresher refreshes the manager and architect sessions when their context
+// reaches the gate: it asks the session for a handoff, waits for it, then types
+// /clear. The SessionStart hook gives the handoff back. Every effect is an
+// interface or a function, so the tests fake them all.
+//
+// THE GUARD: before any text is typed into a pane, the input line is read. A
+// line that holds the user's text blocks the refresh and nothing is typed.
+type Refresher struct {
+	ledger      Ledger
+	panes       Panes
+	clock       Clock
+	measure     Measurer
+	lastPrompt  PromptReader
+	hook        HookCheck
+	defaultHome string
+	seats       Seats
+
+	idleSince       map[string]time.Time // pane -> first tick of its unbroken idle run
+	warned          map[string]bool      // seat + text -> warning already returned
+	noticed         map[string]time.Time // seat -> since of the confirmation notice sent
+	blockedNotified map[string]bool      // seat -> the busy-line notification was sent
+}
+
+// New builds a Refresher. defaultHome is the Claude home used when the
+// claude.home setting is unset; seats names the settings of the seat panes.
+func New(l Ledger, p Panes, clock Clock, measure Measurer, lastPrompt PromptReader, hook HookCheck, defaultHome string, seats Seats) *Refresher {
+	return &Refresher{
+		ledger:          l,
+		panes:           p,
+		clock:           clock,
+		measure:         measure,
+		lastPrompt:      lastPrompt,
+		hook:            hook,
+		defaultHome:     defaultHome,
+		seats:           seats,
+		idleSince:       map[string]time.Time{},
+		warned:          map[string]bool{},
+		noticed:         map[string]time.Time{},
+		blockedNotified: map[string]bool{},
+	}
+}
+
+// refreshSeat is one seat and its pane, from the manager.pane or architect.pane setting.
+type refreshSeat struct {
+	name string
+	pane string
+}
+
+// Tick runs one refresh pass for the manager and architect seats. A seat whose
+// pane is unset is skipped. Both seats run even when one fails; the errors are
+// joined and returned. Each returned error is a warning to the watchdog.
+func (r *Refresher) Tick(ctx context.Context) error {
+	cfg, err := r.readConfig()
+	if err != nil {
+		return err
+	}
+	var errs []error
+	if cfg.badSwitch != "" {
+		errs = append(errs, r.warnOnce("", cfg.badSwitch))
+	}
+	if !cfg.on {
+		clear(r.idleSince)
+		return errors.Join(errs...)
+	}
+	mgr, _, err := r.ledger.Setting(r.seats.Manager)
+	if err != nil {
+		return err
+	}
+	arch, _, err := r.ledger.Setting(r.seats.Architect)
+	if err != nil {
+		return err
+	}
+	seats := []refreshSeat{{name: "manager", pane: mgr}, {name: "architect", pane: arch}}
+	for i, s := range seats {
+		if s.pane == "" {
+			continue
+		}
+		if err := r.tickSeat(ctx, s, seats[1-i], cfg); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// warnOnce returns text as an error the first time this seat and text are
+// seen in the process, and nil after that.
+func (r *Refresher) warnOnce(seat, text string) error {
+	key := seat + "\x00" + text
+	if r.warned[key] {
+		return nil
+	}
+	r.warned[key] = true
+	return errors.New(text)
+}
+
+// tickSeat runs one seat: facts first, then the state machine. peer is the
+// other seat, which receives the notices about this one.
+func (r *Refresher) tickSeat(ctx context.Context, s, peer refreshSeat, cfg refreshConfig) error {
+	ps, err := r.panes.PaneSession(ctx, s.pane)
+	if err != nil {
+		delete(r.idleSince, s.pane)
+		return fmt.Errorf("refresh %s seat: pane session: %w", s.name, err)
+	}
+	if !ps.Exists || !herdr.WaitsForInput(ps.Status) || ps.Agent != "claude" || ps.SessionID == "" {
+		delete(r.idleSince, s.pane)
+		return nil
+	}
+	now := r.clock.Now()
+	first, ok := r.idleSince[s.pane]
+	if !ok {
+		first = now
+		r.idleSince[s.pane] = now
+	}
+	idleFor := now.Sub(first)
+
+	st, err := r.loadState(s.name)
+	if err != nil {
+		return err
+	}
+	switch st.state {
+	case refreshStateWrap:
+		return r.afterWrap(ctx, s, peer, st, cfg, ps, idleFor, now)
+	case refreshStateStuck:
+		return r.stuck(ctx, s, cfg, ps, st, idleFor, now)
+	case refreshStateCleared:
+		confirmErr := r.confirm(ctx, s, peer, st, now)
+		resumeErr := r.resume(ctx, s, st, now)
+		if now.Sub(st.since) < refreshCooldown {
+			return errors.Join(confirmErr, resumeErr)
+		}
+		return errors.Join(confirmErr, resumeErr, r.normal(ctx, s, cfg, ps, idleFor, now))
+	default:
+		return r.normal(ctx, s, cfg, ps, idleFor, now)
+	}
+}
+
+// normal sends the wrap request when the context is at or above the gate, the
+// pane has been idle long enough, the SessionStart hook is installed, and the
+// guard passes.
+func (r *Refresher) normal(ctx context.Context, s refreshSeat, cfg refreshConfig, ps herdr.PaneSession, idleFor time.Duration, now time.Time) error {
+	res, ok, err := r.measureSeat(s.name, ps, cfg)
+	if err != nil || !ok {
+		return err
+	}
+	if res.Percent < float64(cfg.gate) || idleFor < refreshIdleFor {
+		return nil
+	}
+	return r.requestWrap(ctx, s, cfg, res, now)
+}
+
+// requestWrap types the wrap request into the seat's pane, with the percent of
+// res, and sets the wrap-requested state. The SessionStart hook must be
+// installed and the guard must pass; otherwise nothing is typed.
+func (r *Refresher) requestWrap(ctx context.Context, s refreshSeat, cfg refreshConfig, res ctxmeter.Result, now time.Time) error {
+	hasHook, herr := r.hook(cfg.home)
+	if herr != nil || !hasHook {
+		text := fmt.Sprintf("refresh needs the SessionStart hook in %s/settings.json; run `anjir2 install claude --print-hooks`", cfg.home)
+		if herr != nil {
+			text += ": " + herr.Error()
+		}
+		return r.warnOnce(s.name, text)
+	}
+	if !r.inputClear(ctx, s.pane) {
+		return r.blocked(ctx, s.name, now)
+	}
+	if err := r.clearBlocked(s.name); err != nil {
+		return err
+	}
+	pct := int(math.Floor(res.Percent))
+	if err := r.panes.Prompt(ctx, s.pane, wrapText(s.name, pct)); err != nil {
+		return fmt.Errorf("refresh %s seat: wrap request: %w", s.name, err)
+	}
+	return r.setState(s.name, refreshStateWrap, now)
+}
+
+// afterWrap is the wrap-requested state: once a handoff newer than the wrap
+// request exists, clearAfterHandoff decides between /clear and a new wrap
+// request; otherwise, after handoffWait, the seat is stuck.
+func (r *Refresher) afterWrap(ctx context.Context, s, peer refreshSeat, st seatState, cfg refreshConfig, ps herdr.PaneSession, idleFor time.Duration, now time.Time) error {
+	newer, err := r.handoffNewer(s.name, st.since)
+	if err != nil {
+		return err
+	}
+	if newer {
+		return r.clearAfterHandoff(ctx, s, cfg, ps, idleFor, now)
+	}
+	if now.Sub(st.since) < handoffWait {
+		return nil
+	}
+	return r.gotStuck(ctx, s, peer, now)
+}
+
+// gotStuck tells the peer seat and the user that no handoff came, then records
+// the stuck state. The notice is typed only into an idle peer pane; the user
+// is notified either way.
+func (r *Refresher) gotStuck(ctx context.Context, s, peer refreshSeat, now time.Time) error {
+	text := fmt.Sprintf("anjir2: the %s session did not write its handoff within 10 minutes after the wrap request; no /clear was sent. Look at the %s pane.", s.name, s.name)
+	alertErr := r.alert(ctx, peer, fmt.Sprintf("anjir2: %s handoff missing", s.name), text)
+	return errors.Join(alertErr, r.setState(s.name, refreshStateStuck, now))
+}
+
+// stuck waits for a handoff newer than the stuck time, then clears the
+// session as wrap-requested does. Below the gate again, it is normal.
+func (r *Refresher) stuck(ctx context.Context, s refreshSeat, cfg refreshConfig, ps herdr.PaneSession, st seatState, idleFor time.Duration, now time.Time) error {
+	newer, err := r.handoffNewer(s.name, st.since)
+	if err != nil {
+		return err
+	}
+	if newer {
+		return r.clearAfterHandoff(ctx, s, cfg, ps, idleFor, now)
+	}
+	res, ok, err := r.measureSeat(s.name, ps, cfg)
+	if err != nil || !ok {
+		return err
+	}
+	if res.Percent < float64(cfg.gate) {
+		return r.setState(s.name, refreshStateNormal, now)
+	}
+	return nil
+}
+
+// clearSession types /clear into the pane when it has been idle for clearIdleFor
+// and the guard passes, then records the cleared state. The caller has already
+// checked that a handoff newer than the wrap request exists.
+func (r *Refresher) clearSession(ctx context.Context, s refreshSeat, idleFor time.Duration, now time.Time) error {
+	if idleFor < clearIdleFor {
+		return nil
+	}
+	if !r.inputClear(ctx, s.pane) {
+		return r.blocked(ctx, s.name, now)
+	}
+	if err := r.clearBlocked(s.name); err != nil {
+		return err
+	}
+	if err := r.panes.Prompt(ctx, s.pane, clearText); err != nil {
+		return fmt.Errorf("refresh %s seat: /clear: %w", s.name, err)
+	}
+	return r.setState(s.name, refreshStateCleared, now)
+}
+
+// confirm sends the confirmation notice once, when a /clear of the seat is
+// older than confirmWait and the SessionStart hook has not confirmed it.
+func (r *Refresher) confirm(ctx context.Context, s, peer refreshSeat, st seatState, now time.Time) error {
+	if now.Sub(st.since) < confirmWait {
+		return nil
+	}
+	if at, ok := r.noticed[s.name]; ok && at.Equal(st.since) {
+		return nil
+	}
+	confirmed, err := r.confirmedAfter(s.name, st.since)
+	if err != nil || confirmed {
+		return err
+	}
+	r.noticed[s.name] = st.since
+	text := fmt.Sprintf("anjir2: the %s session was cleared but the SessionStart hook did not confirm; check what the session received", s.name)
+	return r.alert(ctx, peer, fmt.Sprintf("anjir2: %s refresh not confirmed", s.name), text)
+}
+
+// resume sends the continue prompt once per /clear: after the SessionStart hook
+// confirmed that /clear (at or after its time) and the seat has not had the
+// prompt for it yet. The pane is already known to be waiting for input. The
+// guard applies as it does to /clear; the stored key is written only after the
+// prompt was typed, so a failed send is retried on the next tick.
+func (r *Refresher) resume(ctx context.Context, s refreshSeat, st seatState, now time.Time) error {
+	confirmed, err := r.confirmedAtOrAfter(s.name, st.since)
+	if err != nil || !confirmed {
+		return err
+	}
+	done, err := r.resumedFor(s.name, st.since)
+	if err != nil || done {
+		return err
+	}
+	if !r.inputClear(ctx, s.pane) {
+		return r.blocked(ctx, s.name, now)
+	}
+	if err := r.clearBlocked(s.name); err != nil {
+		return err
+	}
+	if err := r.panes.Prompt(ctx, s.pane, continueText); err != nil {
+		return fmt.Errorf("refresh %s seat: continue prompt: %w", s.name, err)
+	}
+	if err := r.ledger.SetSetting(resumedKey(s.name), st.since.UTC().Format(time.RFC3339Nano)); err != nil {
+		return fmt.Errorf("refresh %s seat: store resumed: %w", s.name, err)
+	}
+	return nil
+}
+
+// alert sends text to the peer seat's pane, when that pane is set and idle,
+// and shows the desktop notification with the same text as its body. Both are
+// tried; the errors are joined.
+func (r *Refresher) alert(ctx context.Context, peer refreshSeat, title, text string) error {
+	var errs []error
+	if peer.pane != "" {
+		ps, err := r.panes.PaneSession(ctx, peer.pane)
+		switch {
+		case err != nil:
+			errs = append(errs, fmt.Errorf("notice to the %s pane: %w", peer.name, err))
+		case ps.Exists && herdr.WaitsForInput(ps.Status) && r.inputClear(ctx, peer.pane):
+			// The guard applies to every text typed into a pane: an idle
+			// peer whose input line holds a draft gets no notice.
+			if err := r.panes.Prompt(ctx, peer.pane, text); err != nil {
+				errs = append(errs, fmt.Errorf("notice to the %s pane: %w", peer.name, err))
+			}
+		}
+	}
+	if err := r.panes.ShowNotification(ctx, title, text); err != nil {
+		errs = append(errs, fmt.Errorf("notification: %w", err))
+	}
+	return errors.Join(errs...)
+}
+
+// blocked records when the seat's input line was first found busy, and after
+// blockedNoticeAfter sends the user one notification. It never types anything.
+func (r *Refresher) blocked(ctx context.Context, seat string, now time.Time) error {
+	since, ok, err := r.blockedSince(seat)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		if err := r.ledger.SetSetting(blockedKey(seat), now.UTC().Format(time.RFC3339Nano)); err != nil {
+			return fmt.Errorf("refresh %s seat: store blocked time: %w", seat, err)
+		}
+		return nil
+	}
+	if r.blockedNotified[seat] || now.Sub(since) < blockedNoticeAfter {
+		return nil
+	}
+	title := fmt.Sprintf("anjir2: %s input line is busy", seat)
+	body := fmt.Sprintf("anjir2 wants to refresh the %s session but its input line holds text; clear the line or finish the message", seat)
+	if err := r.panes.ShowNotification(ctx, title, body); err != nil {
+		return fmt.Errorf("refresh %s seat: notification: %w", seat, err)
+	}
+	r.blockedNotified[seat] = true
+	return nil
+}
+
+// inputClear reports whether the guard passes for the pane: its input line is
+// empty or holds only dim text. A read error counts as busy.
+func (r *Refresher) inputClear(ctx context.Context, pane string) bool {
+	screen, err := r.panes.ReadANSI(ctx, pane, 20)
+	if err != nil {
+		return false
+	}
+	return inputline.Clear(screen)
+}
+
+// measureSeat measures the seat's session. ok is false when there is nothing to
+// measure (no transcript, no usage) and no warning is due; the error is a
+// warning, returned once per seat and text.
+func (r *Refresher) measureSeat(seat string, ps herdr.PaneSession, cfg refreshConfig) (ctxmeter.Result, bool, error) {
+	path, err := ctxmeter.TranscriptPath(cfg.home, ps.Cwd, ps.SessionID)
+	if err != nil {
+		return ctxmeter.Result{}, false, r.warnOnce(seat, fmt.Sprintf("refresh: the %s seat context cannot be measured: %v", seat, err))
+	}
+	res, err := r.measure(path, cfg.windowFor(seat))
+	switch {
+	case err == nil:
+		return res, true, nil
+	case errors.Is(err, ctxmeter.ErrNoTranscript), errors.Is(err, ctxmeter.ErrNoUsage):
+		return res, false, nil
+	case errors.Is(err, ctxmeter.ErrUnknownWindow):
+		return res, false, r.warnOnce(seat, fmt.Sprintf("refresh: the context window of model %s is not known for the %s seat; set refresh.%s.window <tokens> (or refresh.window for both seats)", res.Model, seat, seat))
+	default:
+		return res, false, r.warnOnce(seat, fmt.Sprintf("refresh: the %s seat context cannot be measured: %v", seat, err))
+	}
+}
+
+// wrapText is the wrap request, with the percent of the context filled in.
+func wrapText(seat string, pct int) string {
+	return fmt.Sprintf("anjir2: your context is at %d%%. Write your handoff now: pipe it to `anjir2 handoff write --seat %s` (the goal, the state of the work, the decisions still open, the next steps; at most about 150 lines), then do nothing else. anjir2 will clear this session when the handoff is stored.", pct, seat)
+}

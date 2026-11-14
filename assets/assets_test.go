@@ -1,0 +1,116 @@
+package assets
+
+import (
+	"strings"
+	"testing"
+)
+
+// TestSkillRefusesNamesWithoutASkill: the two seats without a skill and any
+// other name, including a path, are refused.
+func TestSkillRefusesNamesWithoutASkill(t *testing.T) {
+	for _, name := range []string{"spec-writer", "plan-writer", "", "../x", "skills/../project-manager"} {
+		if _, err := Skill(name); err == nil {
+			t.Errorf("Skill(%q) succeeded, want a refusal", name)
+		}
+	}
+}
+
+// TestSkillFilesAreWellFormed: each embedded file starts with its frontmatter
+// name, holds no tab character and ends with one newline.
+func TestSkillFilesAreWellFormed(t *testing.T) {
+	if len(Seats()) != 4 {
+		t.Errorf("Seats() = %v, want four seats", Seats())
+	}
+	for _, seat := range Seats() {
+		text, err := Skill(seat)
+		if err != nil {
+			t.Fatalf("Skill(%q): %v", seat, err)
+		}
+		if !strings.HasPrefix(text, "---\nname: anjir2-") {
+			t.Errorf("%s does not start with a frontmatter name: %.40q", seat, text)
+		}
+		if strings.Contains(text, "\t") {
+			t.Errorf("%s holds a tab character", seat)
+		}
+		if !strings.HasSuffix(text, "\n") || strings.HasSuffix(text, "\n\n") {
+			t.Errorf("%s does not end with exactly one newline", seat)
+		}
+	}
+}
+
+// TestFilesIsExported: the embedded filesystem is exported, so a caller can
+// read a skill file without going through Skill.
+func TestFilesIsExported(t *testing.T) {
+	b, err := Files.ReadFile("skills/project-manager.md")
+	if err != nil {
+		t.Fatalf("Files.ReadFile: %v", err)
+	}
+	if !strings.Contains(string(b), "name: anjir2-manager") {
+		t.Errorf("embedded manager skill looks wrong: %.60q", b)
+	}
+}
+
+// skillText returns the text of a seat's skill, failing the test when there is none.
+func skillText(t *testing.T, seat string) string {
+	t.Helper()
+	text, err := Skill(seat)
+	if err != nil {
+		t.Fatalf("Skill(%q): %v", seat, err)
+	}
+	return text
+}
+
+// assertHasPhrases fails for each phrase that the seat's skill does not contain.
+func assertHasPhrases(t *testing.T, seat string, phrases ...string) {
+	t.Helper()
+	text := skillText(t, seat)
+	for _, phrase := range phrases {
+		if !strings.Contains(text, phrase) {
+			t.Errorf("%s skill lacks %q", seat, phrase)
+		}
+	}
+}
+
+// TestScratchRuleIsInWriterAndReviewer: the code writer and the code reviewer
+// keep scratch under $TMPDIR and keep the Go caches on the real ones.
+func TestScratchRuleIsInWriterAndReviewer(t *testing.T) {
+	for _, seat := range []string{"code-writer", "code-reviewer"} {
+		assertHasPhrases(t, seat, "under $TMPDIR", "GOCACHE and GOMODCACHE")
+	}
+}
+
+// TestWaitRuleIsInWriter: the code writer waits on the pid it started, and
+// every wait has a timeout.
+func TestWaitRuleIsInWriter(t *testing.T) {
+	assertHasPhrases(t, "code-writer", "by its pid", "has a timeout")
+}
+
+// TestWaitRuleIsInManager: after a launch the project manager ends its turn,
+// waiting in the foreground is forbidden, and the only fallback is one
+// background command.
+func TestWaitRuleIsInManager(t *testing.T) {
+	assertHasPhrases(t, "project-manager", "end the turn", "forbidden", "run_in_background")
+}
+
+// TestNoSkillRemovesScratchWithRmOfCommandSubstitution: no skill tells an agent
+// to rm -rf a command substitution, which is how scratch copies were leaked.
+func TestNoSkillRemovesScratchWithRmOfCommandSubstitution(t *testing.T) {
+	for _, seat := range Seats() {
+		if strings.Contains(skillText(t, seat), "rm -rf $(") {
+			t.Errorf("%s skill tells the agent to rm -rf a command substitution", seat)
+		}
+	}
+}
+
+// TestTextAndCommentsSection: the code writer and the code reviewer each have
+// one "Text and comments" section. It names the humanizer and antislop skills
+// and says how the antislop mode question is answered in this seat.
+func TestTextAndCommentsSection(t *testing.T) {
+	for _, seat := range []string{"code-writer", "code-reviewer"} {
+		if n := strings.Count(skillText(t, seat), "\n## Text and comments\n"); n != 1 {
+			t.Errorf("%s skill has %d \"## Text and comments\" headings, want 1", seat, n)
+		}
+	}
+	assertHasPhrases(t, "code-writer", "humanizer", "antislop-code", "do not install it", "Use antislop during for this session.")
+	assertHasPhrases(t, "code-reviewer", "humanizer", "antislop-code", "Use antislop during for this session.", "do not announce the mode, the VERDICT line stays first, and go on", "(style)", "NON-blocking")
+}

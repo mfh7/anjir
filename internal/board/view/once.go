@@ -1,0 +1,39 @@
+package view
+
+import (
+	"io"
+	"os"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/term"
+
+	"github.com/mfh7/anjir/v2/internal/board"
+)
+
+// Size is the terminal size of f; it is term.Size, kept here so cmd/anjir2
+// keeps calling board.Size.
+func Size(f *os.File) (width, height int) {
+	return term.Size(f)
+}
+
+// Once writes one frame without escape codes, followed by a newline. The
+// error of a failed read is shown in the frame and returned. Once is shorthand
+// for OnceWith(repo, out, width, height, nil).
+func Once(repo string, out io.Writer, width, height int) error {
+	return OnceWith(repo, out, width, height, nil)
+}
+
+// OnceWith writes one frame without escape codes, followed by a newline. The
+// error of a failed read is shown in the frame and returned. The probe reads
+// pane states for the TEAM section; nil means no herdr.
+func OnceWith(repo string, out io.Writer, width, height int, probe board.PaneProbe) error {
+	snap, err := board.LoadWith(repo, board.Options{Probe: probe, Header: board.NewHeaderCache(board.GitDisk{})})
+	if err != nil {
+		snap.Err = err.Error()
+	}
+	frame := Render(snap, width, height, time.Now(), false)
+	if _, werr := io.WriteString(out, frame+"\n"); werr != nil {
+		return werr
+	}
+	return err
+}

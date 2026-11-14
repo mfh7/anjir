@@ -1,0 +1,268 @@
+package app
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/board"
+	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/gitx"
+	"github.com/mfh7/anjir/v2/internal/harness"
+	"github.com/mfh7/anjir/v2/internal/herdr"
+	"github.com/mfh7/anjir/v2/internal/ledger"
+)
+
+// Paths inside a repository that anjir2 owns, relative to the repository
+// root. The ledger and inbox are gitignored (see ignoreAnjirFiles); the
+// project config is committed by the user.
+var (
+	ledgerPath = filepath.Join(config.StateDir, "ledger.db")
+	inboxPath  = filepath.Join(config.StateDir, "inbox")
+)
+
+// defaultOverrides is the user's harness override file, under the user's
+// home directory when Opts.HarnessOverrides is empty.
+const defaultOverrides = ".config/anjir2/harnesses.toml"
+
+// gitignoreLines are the anjir2 paths that must never be committed. The
+// ledger line needs the sidecar pattern too: the SQLite WAL write-ahead
+// files (ledger.db-wal, ledger.db-shm) exist while the ledger is open, and
+// flow refuses to dispatch from an unclean repository.
+var gitignoreLines = []string{config.StateDir + "/ledger.db", config.StateDir + "/ledger.db-*", config.StateDir + "/inbox/"}
+
+// Opts are the App's wiring choices. The zero value is production wiring:
+// the herdr CLI found on the PATH and the harness defaults overridden by
+// ~/.config/anjir2/harnesses.toml. Tests inject Herdr and HarnessOverrides.
+type Opts struct {
+	// HerdrBin is the herdr binary to exec; empty means "herdr" on the PATH.
+	HerdrBin string
+	// HarnessOverrides is the user's harness override file; empty means
+	// ~/.config/anjir2/harnesses.toml.
+	HarnessOverrides string
+	// Herdr replaces the herdr runner, for tests; nil means a real runner
+	// execing HerdrBin.
+	Herdr herdr.Runner
+	// Stderr receives the notices that are not errors (skipped lanes, the
+	// init hint); nil means os.Stderr.
+	Stderr io.Writer
+	// StallAfter overrides the project's stall_after_minutes when positive;
+	// tests use milliseconds.
+	StallAfter time.Duration
+	// NoBoard skips opening the board pane before a run.
+	NoBoard bool
+	// NoWatchdog skips starting the detached watchdog before a run.
+	NoWatchdog bool
+	// Starter starts the detached watchdog; nil means the real os/exec
+	// starter. Tests inject a fake that records what would have been started.
+	Starter Starter
+	// Handoff bounds how long a run holds the watchdog.starting claim while
+	// the started child takes over; zero means the claim TTL. Tests shorten
+	// it, so a fake that never writes a heartbeat cannot slow them down.
+	Handoff time.Duration
+	// NoNotify skips the one-line result sent to the manager pane.
+	NoNotify bool
+	// SkipOverrideGuard turns off the refusal of harness, model and effort
+	// overrides (the writer's and the reviewer's) that no Decision backs. The
+	// guard is on by default; only tests and internal callers that build lanes
+	// from settings set it.
+	SkipOverrideGuard bool
+	// Decision is the decision (D-n or n) that backs the lane overrides of a
+	// run; not read when SkipOverrideGuard is set.
+	Decision string
+	// Alive reports whether a pid names a live process; nil means the real
+	// kernel check. Tests inject a fake so a dead lock owner is deterministic.
+	Alive board.AliveFunc
+}
+
+// App is the operation registry: the only layer cmd and api call. One method
+// per operation; every method takes the repository it works on and returns
+// plain Go values or errors, never printing.
+type App struct {
+	opts Opts
+}
+
+// New returns an App wired per opts.
+func New(opts Opts) *App {
+	return &App{opts: opts}
+}
+
+// Init prepares a repository for anjir2: it writes .anjir2/project.toml when
+// missing (detecting test_cmd, asking once through ask when detection fails,
+// never overwriting an existing config), and adds the ledger and the report
+// inbox to .gitignore. Both steps are idempotent.
+//
+// When the repository is dirty after that (the .gitignore edit is one change
+// the user has to commit), Init prints the commit hint to stderr.
+func (a *App) Init(repo string, ask func(string) (string, error)) (config.Project, error) {
+	if err := guardRepo(repo); err != nil {
+		return config.Project{}, err
+	}
+	// Init writes .anjir2/project.toml and .gitignore; guard the destinations
+	// themselves, so a temp repository whose .anjir2 or .gitignore links
+	// outside is refused before anything is written.
+	for _, path := range []string{filepath.Join(repo, config.StateDir), filepath.Join(repo, config.StateDir, "project.toml"), filepath.Join(repo, ".gitignore")} {
+		if err := guardPath(path); err != nil {
+			return config.Project{}, err
+		}
+	}
+	p, err := config.Init(repo, ask)
+	if err != nil {
+		return config.Project{}, err
+	}
+	if err := ignoreAnjirFiles(repo); err != nil {
+		return config.Project{}, err
+	}
+	dirty, err := dirtyFiles(repo)
+	if err != nil {
+		return config.Project{}, err
+	}
+	if len(dirty) > 0 {
+		fmt.Fprintf(a.stderr(), "anjir2: %s\n", cleanHint)
+	}
+	return p, nil
+}
+
+// stderr is where notices go: Opts.Stderr, or the process's stderr.
+func (a *App) stderr() io.Writer {
+	if a.opts.Stderr != nil {
+		return a.opts.Stderr
+	}
+	return os.Stderr
+}
+
+// ignoreAnjirFiles appends the anjir2 ledger and inbox to <repo>/.gitignore,
+// creating the file when missing. Lines already present are left alone, so
+// calling it again changes nothing.
+func ignoreAnjirFiles(repo string) error {
+	path := filepath.Join(repo, ".gitignore")
+	data, err := os.ReadFile(path)
+	switch {
+	case err == nil:
+	case errors.Is(err, fs.ErrNotExist):
+		data = nil
+	default:
+		return fmt.Errorf("read .gitignore: %w", err)
+	}
+	present := map[string]bool{}
+	for _, line := range strings.Split(string(data), "\n") {
+		present[strings.TrimSpace(line)] = true
+	}
+	var missing []string
+	for _, want := range gitignoreLines {
+		if !present[want] {
+			missing = append(missing, want)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	var b bytes.Buffer
+	b.Write(data)
+	if len(data) > 0 && !bytes.HasSuffix(data, []byte("\n")) {
+		b.WriteString("\n")
+	}
+	for _, line := range missing {
+		b.WriteString(line)
+		b.WriteString("\n")
+	}
+	if err := os.WriteFile(path, b.Bytes(), 0o644); err != nil {
+		return fmt.Errorf("write .gitignore: %w", err)
+	}
+	return nil
+}
+
+// ledgerFor opens the repository's ledger at <repo>/.anjir2/ledger.db,
+// creating it when missing. The caller closes it.
+func ledgerFor(repo string) (*ledger.Ledger, error) {
+	if err := guardRepo(repo); err != nil {
+		return nil, err
+	}
+	l, err := ledger.Open(filepath.Join(repo, ledgerPath))
+	if err != nil {
+		return nil, fmt.Errorf("open ledger: %w", err)
+	}
+	return l, nil
+}
+
+// inboxFor is the repository's report inbox directory. A repository outside
+// the temp directory is refused here too: the returned string carries the
+// refusal, so the writer of the inbox reports it. Inside a test binary the
+// caller must use inboxDir, which also returns the error.
+func inboxFor(repo string) string {
+	dir, _ := inboxDir(repo)
+	return dir
+}
+
+// inboxDir is inboxFor with the guard's error, for a caller that writes the
+// inbox and must fail closed.
+func inboxDir(repo string) (string, error) {
+	if err := guardRepo(repo); err != nil {
+		return "", err
+	}
+	dir := filepath.Join(repo, inboxPath)
+	if err := guardPath(dir); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
+// overrides returns the harness override file path: Opts.HarnessOverrides,
+// or the default under the user's home directory.
+func (a *App) overrides() (string, error) {
+	if a.opts.HarnessOverrides != "" {
+		return a.opts.HarnessOverrides, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("find harness overrides: %w", err)
+	}
+	return filepath.Join(home, defaultOverrides), nil
+}
+
+// harnessTable loads the harness table: the embedded defaults, overridden by
+// the user's file.
+func (a *App) harnessTable() (map[string]harness.Harness, error) {
+	path, err := a.overrides()
+	if err != nil {
+		return nil, err
+	}
+	return harness.Load(path)
+}
+
+// herdrClient returns the pane client of repo: the injected runner in tests,
+// the real herdr CLI otherwise. Every text or key sent through it passes the
+// owner check (see ownedClient).
+func (a *App) herdrClient(repo string) *herdr.Owned {
+	r := a.opts.Herdr
+	if r == nil {
+		r = herdr.NewRunner(a.opts.HerdrBin)
+	}
+	c := herdr.New(r)
+	// The anjir2 process itself runs in the manager pane; herdr exports its
+	// pane id, and using it as the anchor keeps the manager its width.
+	c.WorkerColumn = os.Getenv("HERDR_PANE_ID")
+	o := a.ownedClient(c, repo)
+	q := ledgerPaneQueue{repo: repo}
+	o.SetQueue(q, q.seatOf)
+	return o
+}
+
+// mainWorktree resolves a directory to its main worktree for the owner check;
+// a variable so a test can inject a literal resolver and run no git process.
+var mainWorktree = gitx.MainWorktree
+
+// ownedClient wraps c so that a pane takes text or keys only when it belongs
+// to repo (herdr.Owned). The main worktree comes from gitx; a refusal is one
+// line on the app's stderr, once per pane and repo per process.
+func (a *App) ownedClient(c *herdr.Client, repo string) *herdr.Owned {
+	return herdr.NewOwned(c, repo, mainWorktree, func(msg string) {
+		fmt.Fprintf(a.stderr(), "anjir2: %s\n", msg)
+	})
+}

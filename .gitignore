@@ -1,0 +1,9 @@
+/dist/
+/bin/
+.rig/
+.anjir2/ledger.db
+.anjir2/ledger.db-*
+.anjir2/inbox/
+*.test
+coverage.out
+/anjir2

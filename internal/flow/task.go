@@ -1,0 +1,133 @@
+package flow
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/mfh7/anjir/v2/internal/config"
+)
+
+// taskState is one task from its creation to its end: what the finalizer and
+// the tail after the writer's report need. Run builds it as it creates the
+// worktree and the pane; Resume builds it from the ledger and the stored
+// request. Both leave through fail and continue through finish, so the steps
+// after the writer's report are written once.
+type taskState struct {
+	id     string
+	repo   string
+	base   string
+	branch string
+	// dir is the worktree; empty once it no longer exists.
+	dir string
+	// pane is the pane the task continues on; empty once it is closed.
+	pane string
+	// run is the open writer run: the writer's first run, or, on a resume, the
+	// run the writer still fills.
+	run  int64
+	req  Request
+	p    config.Project
+	runs *runBook
+}
+
+// noter returns the event recorder of the task.
+func (t *taskState) noter(d Deps) func(kind, line string) error {
+	return func(kind, line string) error {
+		if err := d.Ledger.AddEvent(t.id, kind, line); err != nil {
+			return fmt.Errorf("record %s event: %w", kind, err)
+		}
+		return nil
+	}
+}
+
+// fail is the failure exit of the task: finalize escalates, stops the task,
+// ends every open run, closes the pane and keeps the worktree, all over the
+// state as it is now.
+func (t *taskState) fail(ctx context.Context, d Deps, reason string, cause error) error {
+	return d.finalize(ctx, t.repo, t.id, t.runs, t.dir, t.pane, reason, runReasonOf(reason, cause), cause)
+}
+
+// finish waits for the writer's report and drives the rest of the task: the
+// commit, the checkout guard, the test and scope gate, the review of the
+// reviewed tier, the diffstat, the land and the cleanup. It returns the task
+// ID, also on handled failures.
+func (t *taskState) finish(ctx context.Context, d Deps) (string, error) {
+	note := t.noter(d)
+
+	rep, err := d.waitReport(ctx, watched{id: t.id, pane: t.pane, harness: t.req.Harness, dir: t.dir, seat: seatWriter, note: note, activity: d.Activity, apiError: d.APIError})
+	if err != nil {
+		return t.id, t.fail(ctx, d, reportFailure(ctx, d.workerTimeout(), err), err)
+	}
+	// The writer's run is over when the flow consumes its report. The flow
+	// moves on (tests, review, land) while the watchdog would still read a
+	// running run as a writer that never reported.
+	if err := t.runs.end(t.run, "done", ""); err != nil {
+		return t.id, t.fail(ctx, d, fmt.Sprintf("end the writer run: %v", err), err)
+	}
+	if err := note("report", rep); err != nil {
+		return t.id, t.fail(ctx, d, err.Error(), err)
+	}
+
+	if err := d.commitWork(t.dir, t.id); err != nil {
+		return t.id, t.fail(ctx, d, err.Error(), err)
+	}
+	// The main checkout must not have changed underneath the run; the check
+	// runs again right before the land.
+	if err := d.guardCheckout(ctx, t.repo, t.dir); err != nil {
+		return t.id, t.fail(ctx, d, stopReason(err), err)
+	}
+	// The tests and the path scope gate the work before the reviewer or the
+	// land sees it; a failure gets the one fix round inside gateWork.
+	w := work{id: t.id, repo: t.repo, dir: t.dir, base: t.base, pane: t.pane, harness: t.req.Harness, model: t.req.Model, actor: t.req.WriterActor, testCmd: t.p.TestCmd, extraTestCmd: t.req.ExtraTestCmd, scope: t.req.Scope, note: note, runs: t.runs}
+	if err := d.gateWork(ctx, w); err != nil {
+		return t.id, t.fail(ctx, d, stopReason(err), err)
+	}
+	if err := note("test", "pass: "+t.p.TestCmd); err != nil {
+		return t.id, t.fail(ctx, d, err.Error(), err)
+	}
+
+	if t.req.tier() == TierReviewed {
+		step := reviewStep{id: t.id, repo: t.repo, dir: t.dir, base: t.base, req: t.req, workerPane: t.pane, note: note, runs: t.runs}
+		if err := d.reviewed(ctx, step, t.p.TestCmd); err != nil {
+			return t.id, err
+		}
+	}
+
+	if err := d.recordDiffstat(t.id, t.repo, t.base, t.branch); err != nil {
+		return t.id, t.fail(ctx, d, fmt.Sprintf("record diffstat: %v", err), err)
+	}
+	if err := d.guardCheckout(ctx, t.repo, t.dir); err != nil {
+		return t.id, t.fail(ctx, d, stopReason(err), err)
+	}
+
+	message := fmt.Sprintf("%s (%s)", t.req.Title, t.id)
+	if err := d.Git.Land(t.repo, t.branch, t.base, message); err != nil {
+		return t.id, t.fail(ctx, d, fmt.Sprintf("land failed: %v", err), err)
+	}
+	if err := note("merge", fmt.Sprintf("landed %s into %s as %q", t.branch, t.base, message)); err != nil {
+		return t.id, t.fail(ctx, d, err.Error(), err)
+	}
+	var cleanup error
+	if err := d.Git.RemoveWorktree(t.repo, t.dir, t.branch); err != nil {
+		cleanup = errors.Join(cleanup, fmt.Errorf("remove worktree: %w", err))
+	} else {
+		t.dir = "" // gone; finalize must not claim it is kept
+	}
+	// With KeepPanes the pane stays open with the finished sessions in it;
+	// anjir2 clean closes it.
+	if !d.KeepPanes {
+		if err := d.Herdr.ClosePane(ctx, t.pane); err != nil {
+			cleanup = errors.Join(cleanup, fmt.Errorf("close pane: %w", err))
+		} else {
+			t.pane = ""
+		}
+	}
+	if err := d.Ledger.SetStatus(t.id, "done"); err != nil {
+		cleanup = errors.Join(cleanup, fmt.Errorf("set status done: %w", err))
+	}
+	if cleanup != nil {
+		return t.id, t.fail(ctx, d, fmt.Sprintf("cleanup after landing failed: %v", cleanup), cleanup)
+	}
+	d.removeScratch(t.repo, t.id)
+	return t.id, nil
+}

@@ -1,0 +1,238 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/architect"
+	"github.com/mfh7/anjir/v2/internal/board"
+	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/ctxmeter"
+	"github.com/mfh7/anjir/v2/internal/herdr"
+	"github.com/mfh7/anjir/v2/internal/install"
+	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/refresher"
+	"github.com/mfh7/anjir/v2/internal/watchdog"
+	"github.com/mfh7/anjir/v2/internal/watchdog/loop"
+)
+
+// WatchdogOpts configures one watchdog process.
+type WatchdogOpts struct {
+	// Once runs exactly one tick and returns.
+	Once bool
+	// Interval is the tick interval; zero means the loop default (30s).
+	Interval time.Duration
+	// DryRun makes the executor write its rows without touching a pane.
+	DryRun bool
+	// IdleExit is how long the watchdog keeps running with no running run and
+	// no open task; zero means it never exits for idleness.
+	IdleExit time.Duration
+	// Lock is the single-instance lock. The zero value means the real process
+	// lock (key, pid and a random token). Tests inject one.
+	Lock loop.Lock
+}
+
+// Watchdog runs the watchdog for one repository: it takes the single-instance
+// lock, builds the real adapters and runs the loop of c1 until ctx is done.
+//
+// The stall threshold is NOT a flag: the watchdog uses the project's
+// stall_after_minutes, the same value the flow's live stall guard reads, so
+// there is exactly one threshold in the product. The decide chain is the one
+// the project configures (BuildChain): rules only unless [[deciders]] exists.
+func (a *App) Watchdog(ctx context.Context, repo string, opts WatchdogOpts) error {
+	if err := guardRepo(repo); err != nil {
+		return err
+	}
+	p, err := config.Load(repo)
+	if err != nil {
+		return err
+	}
+	l, err := ledgerFor(repo)
+	if err != nil {
+		return err
+	}
+	defer l.Close()
+
+	stall := time.Duration(p.StallAfterMinutes) * time.Minute
+
+	lock := opts.Lock
+	if lock.Key == "" {
+		lock = loop.NewProcessLock(l, stall)
+	}
+	held, err := lock.Acquire()
+	if err != nil {
+		return err
+	}
+	if !held {
+		return fmt.Errorf("another watchdog is running (pid %d)", lock.HolderPID())
+	}
+	defer a.cleanStop(lock)
+
+	// The board shows whether the running watchdog is a dry-run one.
+	mode := watchdog.ModeOn
+	if opts.DryRun {
+		mode = watchdog.ModeDryRun
+	}
+	if err := l.SetSetting(watchdogModeKey, mode); err != nil {
+		return fmt.Errorf("store watchdog mode: %w", err)
+	}
+
+	// The board reads the tick interval to judge how fresh the heartbeat is;
+	// empty means the loop default.
+	interval := ""
+	if opts.Interval > 0 {
+		interval = opts.Interval.String()
+	}
+	if err := l.SetSetting(board.WatchdogIntervalKey, interval); err != nil {
+		return fmt.Errorf("store watchdog interval: %w", err)
+	}
+
+	loop := a.watchdogLoop(l, repo, p, opts)
+	loop.Lock = lock
+	loop.IdleExit = opts.IdleExit
+	if opts.Once {
+		return watchdogExit(loop.Tick(ctx))
+	}
+	return watchdogExit(loop.Run(ctx))
+}
+
+// cleanStop ends a clean stop (SIGTERM, SIGINT, idle exit, ctx cancel): it
+// deletes the heartbeat and then releases the lock, in that order, in one
+// atomic ledger step, so the next watchdog starts at once and finds no stale
+// heartbeat to report as a gap. The ownership test, the heartbeat delete and
+// the claim release cannot be separated: a process whose claim lapsed and was
+// taken over changes nothing, so it never deletes the heartbeat of the
+// watchdog that replaced it. A crash (kill -9) skips this, so its heartbeat
+// stays and the next watchdog's gap notice reports the gap.
+func (a *App) cleanStop(lock loop.Lock) {
+	if _, err := lock.ReleaseCleanly(loop.HeartbeatKey); err != nil {
+		fmt.Fprintf(a.stderr(), "anjir2: watchdog: clear the heartbeat and release the lock: %v\n", err)
+	}
+}
+
+// watchdogExit turns the loop's exit into the process's: an idle exit and a
+// cancelled context are a clean stop with exit 0 (the lock is released by the
+// deferred call in Watchdog); every other error is returned.
+func watchdogExit(err error) error {
+	if err == nil || errors.Is(err, loop.ErrWatchdogIdle) || errors.Is(err, context.Canceled) {
+		return nil
+	}
+	return err
+}
+
+// watchdogLoop wires the loop of c1 to the real adapters: the observer over
+// the ledger, herdr and the report inbox, the executor over herdr and the
+// ledger, the heartbeat in the ledger setting, the herdr event stream and the
+// manager pane.
+func (a *App) watchdogLoop(l *ledger.Ledger, repo string, p config.Project, opts WatchdogOpts) *loop.Loop {
+	r := a.opts.Herdr
+	if r == nil {
+		r = herdr.NewRunner(a.opts.HerdrBin)
+	}
+	client := a.ownedClient(herdr.New(r), repo)
+	manager, _, _ := l.Setting(managerPaneKey)
+
+	stall := time.Duration(p.StallAfterMinutes) * time.Minute
+	observer := loop.NewLedgerObserver(l, r, inboxFor(repo), p.WorktreesDir, stall, managerPaneKey, architectPaneKey, defaultClaudeHome())
+	// The seat jobs (D-16): the owned client reads the seat processes and types the
+	// notices; a nil guard is the real input-line rule (loop.InputClear).
+	observer.WithJobs(client, loop.ProcessList, nil)
+	// The messages the sender queued for a blocked seat pane (D-76): the owned
+	// client delivers them directly, one per seat per tick.
+	observer.WithQueue(client, loop.LedgerQueue(l), nil)
+	// The notice of a blocked seat episode (D-75 Q2): the project's notify_cmd, empty
+	// by default, and the real runner. It runs in every mode, like the job notices.
+	observer.WithNotify(p.NotifyCmd, loop.NotifyRun)
+	return &loop.Loop{
+		Observer:   observer,
+		Evaluate:   watchdog.Evaluate,
+		Executor:   a.watchdogExecutor(client, l, p, manager, opts.DryRun),
+		Clock:      loop.SystemClock{},
+		Interval:   opts.Interval,
+		StallAfter: stall,
+		Heartbeat:  loop.NewHeartbeatSetting(l),
+		Disk:       loop.DiskGuard{Free: freeBytes, Paths: []string{p.WorktreesDir, os.TempDir()}, Limit: floorBytes(p)},
+		Settings:   l,
+		Events:     client,
+		Notify:     client,
+		Recorder:   l,
+		Manager:    manager,
+		Architect:  a.architectWatcher(l, client, manager),
+		Refresh:    a.refresher(l, client),
+		SeatLive:   seatLiveness{ledger: l, checker: client},
+	}
+}
+
+// seatSettings reads the ledger settings that name the seat panes.
+type seatSettings interface {
+	Setting(key string) (value string, ok bool, err error)
+}
+
+// seatLiveness is the real SeatLiveness: a seat is live when the manager or
+// the architect pane is set and PaneAlive reports it alive. Each pane is read
+// on its own; a ledger or herdr error counts as not live.
+type seatLiveness struct {
+	ledger  seatSettings
+	checker architect.Liveness
+}
+
+// SeatLive reports whether at least one set seat pane is alive.
+func (s seatLiveness) SeatLive(ctx context.Context) bool {
+	for _, key := range []string{managerPaneKey, architectPaneKey} {
+		pane, ok, err := s.ledger.Setting(key)
+		if err != nil || !ok || pane == "" {
+			continue
+		}
+		if s.checker.PaneAlive(ctx, pane) {
+			return true
+		}
+	}
+	return false
+}
+
+// watchdogExecutor builds the real executor: herdr for the pane effects, the
+// ledger for the rows, the project's decide chain, and the dry-run switch.
+func (a *App) watchdogExecutor(client *herdr.Owned, l *ledger.Ledger, p config.Project, manager string, dryRun bool) *loop.Executor {
+	return &loop.Executor{
+		Prompter: client,
+		Sender:   client,
+		Notify:   client,
+		Recorder: l,
+		Settings: l,
+		Chain:    BuildChain(p),
+		Manager:  manager,
+		Seats:    l,
+		Warn:     func(msg string) { fmt.Fprintf(a.stderr(), "anjir2: watchdog: %s\n", msg) },
+		DryRun:   dryRun,
+	}
+}
+
+// architectWatcher builds the architect watcher for the watchdog loop.
+func (a *App) architectWatcher(l *ledger.Ledger, client *herdr.Owned, manager string) *architect.Watcher {
+	return architect.NewWatcher(l, client, client, client, manager)
+}
+
+// refresher builds the context refresher for the watchdog loop. The Claude home
+// is the CLAUDE_CONFIG_DIR of this process, else <home>/.claude; the claude.home
+// setting overrides it at each tick.
+func (a *App) refresher(l *ledger.Ledger, client *herdr.Owned) *refresher.Refresher {
+	seats := refresher.Seats{Manager: managerPaneKey, Architect: architectPaneKey}
+	return refresher.New(l, client, loop.SystemClock{}, ctxmeter.Measure, ctxmeter.LastUserPrompt, install.HasSessionStartHook, defaultClaudeHome(), seats)
+}
+
+// defaultClaudeHome returns CLAUDE_CONFIG_DIR, else <home>/.claude, or "" when
+// the home directory is unknown.
+func defaultClaudeHome() string {
+	if v := os.Getenv("CLAUDE_CONFIG_DIR"); v != "" {
+		return v
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return ""
+	}
+	return filepath.Join(home, ".claude")
+}

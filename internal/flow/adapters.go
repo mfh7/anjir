@@ -1,0 +1,82 @@
+package flow
+
+import (
+	"context"
+	"os/exec"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/gitx"
+	"github.com/mfh7/anjir/v2/internal/herdr"
+)
+
+// Git is the git surface Run needs. Gitx adapts the gitx package to it.
+type Git interface {
+	CurrentBranch(repo string) (string, error)
+	Clean(repo string) (bool, error)
+	// DirtyFiles lists the paths that make repo dirty, tracked or not.
+	DirtyFiles(repo string) ([]string, error)
+	AddWorktree(repo, dir, branch, base string) error
+	Land(repo, branch, base, message string) error
+	RemoveWorktree(repo, dir, branch string) error
+	CommitAll(dir, message string) (bool, error)
+	DiffStat(repo, base, branch string) (string, error)
+	ChangedFiles(dir, base string) ([]string, error)
+}
+
+// Gitx adapts the gitx package functions to Git; every method forwards to
+// the same-named gitx function.
+type Gitx struct{}
+
+func (Gitx) CurrentBranch(repo string) (string, error) { return gitx.CurrentBranch(repo) }
+func (Gitx) Clean(repo string) (bool, error)           { return gitx.Clean(repo) }
+func (Gitx) DirtyFiles(repo string) ([]string, error)  { return gitx.DirtyFiles(repo) }
+func (Gitx) AddWorktree(repo, dir, branch, base string) error {
+	return gitx.AddWorktree(repo, dir, branch, base)
+}
+func (Gitx) Land(repo, branch, base, message string) error {
+	return gitx.Land(repo, branch, base, message)
+}
+func (Gitx) RemoveWorktree(repo, dir, branch string) error {
+	return gitx.RemoveWorktree(repo, dir, branch)
+}
+func (Gitx) CommitAll(dir, message string) (bool, error) { return gitx.CommitAll(dir, message) }
+func (Gitx) DiffStat(repo, base, branch string) (string, error) {
+	return gitx.DiffStat(repo, base, branch)
+}
+func (Gitx) ChangedFiles(dir, base string) ([]string, error) {
+	return gitx.ChangedFiles(dir, base)
+}
+
+// Herdr is the pane surface Run needs; *herdr.Client satisfies it. flow
+// waits on agent states once, right after the launch, to confirm the agent
+// is alive; after that the worker's report is the signal.
+type Herdr interface {
+	NewPane(ctx context.Context, cwd string) (string, error)
+	RunCommand(ctx context.Context, pane string, argv []string) error
+	// Rename labels a pane so the user can tell panes apart; a failure is a
+	// warning, never a failed launch.
+	Rename(ctx context.Context, pane, label string) error
+	Wait(ctx context.Context, pane string, states []string, timeout time.Duration) (string, error)
+	Prompt(ctx context.Context, pane, text string) error
+	Interrupt(ctx context.Context, pane string) error
+	ClosePane(ctx context.Context, pane string) error
+	// PaneState reads whether a pane still exists and holds an agent; a resume
+	// waits on that agent's report and must not wait on a dead or empty pane.
+	PaneState(ctx context.Context, pane string) (herdr.PaneState, error)
+}
+
+// Compile-time checks that the production implementations fit.
+var (
+	_ Git   = Gitx{}
+	_ Herdr = (*herdr.Client)(nil)
+)
+
+// ShellTestRunner runs cmd with the POSIX shell in dir and returns the
+// combined output; a non-nil error means the command failed. It is the
+// default for Deps.TestRunner.
+func ShellTestRunner(ctx context.Context, dir, cmd string) (string, error) {
+	c := exec.CommandContext(ctx, "sh", "-c", cmd)
+	c.Dir = dir
+	out, err := c.CombinedOutput()
+	return string(out), err
+}

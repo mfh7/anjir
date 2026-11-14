@@ -1,0 +1,1025 @@
+package refresher
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/ctxmeter"
+	"github.com/mfh7/anjir/v2/internal/herdr"
+)
+
+// The seat pane settings, as the watchdog wiring in app passes them to New.
+// These are the test's own copies of the names; the app package owns them.
+const (
+	managerPaneKey   = "manager.pane"
+	architectPaneKey = "architect.pane"
+)
+
+// refreshClock is a Clock the test moves by hand (a copy of the app test fake).
+type refreshClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *refreshClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *refreshClock) set(t time.Time) {
+	c.mu.Lock()
+	c.now = t
+	c.mu.Unlock()
+}
+
+// testSeats are the seat settings every test refresher is built with.
+var testSeats = Seats{Manager: managerPaneKey, Architect: architectPaneKey}
+
+// refreshT0 is the fake clock's start: a fixed UTC time.
+var refreshT0 = time.Date(2026, 11, 12, 10, 0, 0, 0, time.UTC)
+
+// refreshSent is one text typed into a pane.
+type refreshSent struct{ pane, text string }
+
+// refreshNote is one desktop notification.
+type refreshNote struct{ title, body string }
+
+// fakeRefreshLedger is an in-memory settings store.
+type fakeRefreshLedger struct{ settings map[string]string }
+
+func (f *fakeRefreshLedger) Setting(key string) (string, bool, error) {
+	v, ok := f.settings[key]
+	return v, ok, nil
+}
+
+func (f *fakeRefreshLedger) SetSetting(key, value string) error {
+	f.settings[key] = value
+	return nil
+}
+
+// fakeRefreshPanes records every herdr effect and answers from maps.
+type fakeRefreshPanes struct {
+	sessions   map[string]herdr.PaneSession
+	sessionErr map[string]error
+	screens    map[string]string // pane -> ANSI screen; default is an empty prompt
+	readErr    error
+	sendErr    error    // when set, Prompt fails and records nothing
+	calls      []string // panes asked for PaneSession
+	sent       []refreshSent
+	notes      []refreshNote
+}
+
+func (f *fakeRefreshPanes) PaneSession(_ context.Context, pane string) (herdr.PaneSession, error) {
+	f.calls = append(f.calls, pane)
+	if err := f.sessionErr[pane]; err != nil {
+		return herdr.PaneSession{}, err
+	}
+	return f.sessions[pane], nil
+}
+
+func (f *fakeRefreshPanes) ReadANSI(_ context.Context, pane string, _ int) (string, error) {
+	if f.readErr != nil {
+		return "", f.readErr
+	}
+	if s, ok := f.screens[pane]; ok {
+		return s, nil
+	}
+	return "❯", nil
+}
+
+func (f *fakeRefreshPanes) Prompt(_ context.Context, pane, text string) error {
+	if f.sendErr != nil {
+		return f.sendErr
+	}
+	f.sent = append(f.sent, refreshSent{pane: pane, text: text})
+	return nil
+}
+
+func (f *fakeRefreshPanes) ShowNotification(_ context.Context, title, body string) error {
+	f.notes = append(f.notes, refreshNote{title: title, body: body})
+	return nil
+}
+
+// refreshRig wires a refresher to the fakes. The manager pane is m1 with
+// session sess-m at 30 percent; the architect pane is a1 with sess-a at 10.
+type refreshRig struct {
+	t             *testing.T
+	r             *Refresher
+	l             *fakeRefreshLedger
+	p             *fakeRefreshPanes
+	clock         *refreshClock
+	pct           map[string]float64   // session id -> percent
+	measureErr    map[string]error     // session id -> error from the measurer
+	unknownWindow bool                 // the model window is unknown unless refresh.window is set
+	paths         []string             // transcript paths the measurer was given
+	prompts       map[string]time.Time // session id -> time of its last user prompt; absent is the zero time
+	promptErr     error                // error from the prompt reader, when set
+	promptPaths   []string             // transcript paths the prompt reader was given
+	hasHook       bool
+	hookErr       error
+	hookHomes     []string
+}
+
+func newRefreshRig(t *testing.T) *refreshRig {
+	t.Helper()
+	g := &refreshRig{
+		t: t,
+		l: &fakeRefreshLedger{settings: map[string]string{
+			managerPaneKey:   "m1",
+			architectPaneKey: "a1",
+			claudeHomeKey:    "/h",
+		}},
+		p: &fakeRefreshPanes{
+			sessions: map[string]herdr.PaneSession{
+				"m1": {Exists: true, Agent: "claude", Status: "idle", SessionID: "sess-m", Cwd: "/repo"},
+				"a1": {Exists: true, Agent: "claude", Status: "idle", SessionID: "sess-a", Cwd: "/repo"},
+			},
+			sessionErr: map[string]error{},
+			screens:    map[string]string{},
+		},
+		clock:      &refreshClock{now: refreshT0},
+		pct:        map[string]float64{"sess-m": 30, "sess-a": 10},
+		measureErr: map[string]error{},
+		prompts:    map[string]time.Time{},
+		hasHook:    true,
+	}
+	g.r = New(g.l, g.p, g.clock, g.measure, g.lastPrompt, g.hook, "/default", testSeats)
+	return g
+}
+
+// lastPrompt answers from prompts by session id, as ctxmeter.LastUserPrompt would.
+func (g *refreshRig) lastPrompt(path string) (time.Time, error) {
+	g.promptPaths = append(g.promptPaths, path)
+	if g.promptErr != nil {
+		return time.Time{}, g.promptErr
+	}
+	return g.prompts[strings.TrimSuffix(filepath.Base(path), ".jsonl")], nil
+}
+
+// promptAt records that the session of the manager seat got a user prompt at t.
+func (g *refreshRig) promptAt(sess string, t time.Time) { g.prompts[sess] = t }
+
+// measure answers from pct by session id, as ctxmeter.Measure would.
+func (g *refreshRig) measure(path string, window int) (ctxmeter.Result, error) {
+	g.paths = append(g.paths, path)
+	id := strings.TrimSuffix(filepath.Base(path), ".jsonl")
+	if err := g.measureErr[id]; err != nil {
+		return ctxmeter.Result{Model: "claude-opus-5-5"}, err
+	}
+	if g.unknownWindow && window <= 0 {
+		return ctxmeter.Result{Model: "claude-mystery"}, ctxmeter.ErrUnknownWindow
+	}
+	pct, ok := g.pct[id]
+	if !ok {
+		return ctxmeter.Result{}, ctxmeter.ErrNoTranscript
+	}
+	w := window
+	if w <= 0 {
+		w = 1000000
+	}
+	return ctxmeter.Result{Used: int(pct * 10000), Window: w, Model: "claude-opus-5-5", Percent: pct}, nil
+}
+
+func (g *refreshRig) hook(home string) (bool, error) {
+	g.hookHomes = append(g.hookHomes, home)
+	return g.hasHook, g.hookErr
+}
+
+// tick runs one refresh pass and returns its error.
+func (g *refreshRig) tick() error {
+	return g.r.Tick(context.Background())
+}
+
+// must fails the test on an unexpected tick error.
+func (g *refreshRig) must(err error) {
+	g.t.Helper()
+	if err != nil {
+		g.t.Fatalf("tick: %v", err)
+	}
+}
+
+// after moves the fake clock forward.
+func (g *refreshRig) after(d time.Duration) {
+	g.clock.set(g.clock.Now().Add(d))
+}
+
+func (g *refreshRig) now() time.Time { return g.clock.Now() }
+
+func (g *refreshRig) set(key, value string) { g.l.settings[key] = value }
+
+func (g *refreshRig) get(key string) string { return g.l.settings[key] }
+
+// setHandoff stores the seat's handoff, written at the given time.
+func (g *refreshRig) setHandoff(seat string, at time.Time) {
+	g.set(HandoffKey(seat), "handoff text")
+	g.set(HandoffAtKey(seat), at.UTC().Format(time.RFC3339Nano))
+}
+
+// sentTo returns the texts typed into one pane, in order.
+func (g *refreshRig) sentTo(pane string) []string {
+	var out []string
+	for _, s := range g.p.sent {
+		if s.pane == pane {
+			out = append(out, s.text)
+		}
+	}
+	return out
+}
+
+// requireSent fails unless the pane got exactly the texts given.
+func (g *refreshRig) requireSent(pane string, want ...string) {
+	g.t.Helper()
+	got := g.sentTo(pane)
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		g.t.Fatalf("texts to %s = %q, want %q", pane, got, want)
+	}
+}
+
+// requireState checks a seat's stored refresh state.
+func (g *refreshRig) requireState(seat, want string) {
+	g.t.Helper()
+	got := g.get("refresh." + seat + ".state")
+	if got != want {
+		g.t.Fatalf("%s state = %q, want %q", seat, got, want)
+	}
+}
+
+// startWrap runs the manager to its wrap request: the first tick starts the
+// idle run at refreshT0, and the tick 30 s later sends the request.
+func (g *refreshRig) startWrap() time.Time {
+	g.t.Helper()
+	g.must(g.tick())
+	g.after(refreshIdleFor)
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 30))
+	return g.now()
+}
+
+// runToClear runs the manager through a handoff and its /clear. It returns
+// the time of the /clear: the wrap request, then a handoff one second later,
+// then the clear ten seconds after that.
+func (g *refreshRig) runToClear() time.Time {
+	g.t.Helper()
+	g.startWrap()
+	g.after(time.Second)
+	g.setHandoff("manager", g.now())
+	g.after(clearIdleFor)
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 30), "/clear")
+	g.requireState("manager", "cleared")
+	return g.now()
+}
+
+// ts formats a time the way the ledger stores it.
+func ts(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
+
+// TestRefreshWrapTextExact pins the wrap request text, with the numbers filled in.
+func TestRefreshWrapTextExact(t *testing.T) {
+	want := "anjir2: your context is at 30%. Write your handoff now: pipe it to `anjir2 handoff write --seat manager` (the goal, the state of the work, the decisions still open, the next steps; at most about 150 lines), then do nothing else. anjir2 will clear this session when the handoff is stored."
+	if got := wrapText("manager", 30); got != want {
+		t.Fatalf("wrap text\n got %q\nwant %q", got, want)
+	}
+}
+
+// TestRefreshFullPath proves normal -> wrap request -> /clear -> confirmed,
+// with the exact texts and the state values at each step.
+func TestRefreshFullPath(t *testing.T) {
+	g := newRefreshRig(t)
+	wrapAt := g.startWrap()
+	g.requireState("manager", "wrap-requested")
+	if got := g.get("refresh.manager.since"); got != ts(wrapAt) {
+		t.Fatalf("since = %q, want %q", got, ts(wrapAt))
+	}
+	g.after(time.Second)
+	g.setHandoff("manager", g.now())
+	g.after(clearIdleFor)
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 30), "/clear")
+	g.requireState("manager", "cleared")
+	clearAt := g.now()
+	if got := g.get("refresh.manager.since"); got != ts(clearAt) {
+		t.Fatalf("since after /clear = %q, want %q", got, ts(clearAt))
+	}
+	g.set("refresh.manager.confirmed", ts(clearAt.Add(5*time.Second)))
+	g.after(61 * time.Second)
+	g.must(g.tick())
+	if len(g.p.notes) != 0 {
+		t.Fatalf("notifications = %v, want none after a confirmed /clear", g.p.notes)
+	}
+	g.requireSent("m1", wrapText("manager", 30), "/clear", continueText)
+	if len(g.sentTo("a1")) != 0 {
+		t.Fatalf("architect got text %q, want none (10 percent)", g.sentTo("a1"))
+	}
+}
+
+// TestRefreshBelowGateNothing: a context below the gate sends nothing and
+// leaves no state.
+func TestRefreshBelowGateNothing(t *testing.T) {
+	g := newRefreshRig(t)
+	g.pct["sess-m"] = 20
+	for i := 0; i < 40; i++ {
+		g.must(g.tick())
+		g.after(time.Minute)
+	}
+	if len(g.p.sent) != 0 || len(g.p.notes) != 0 {
+		t.Fatalf("sent %v notes %v, want nothing below the gate", g.p.sent, g.p.notes)
+	}
+	if g.get("refresh.manager.state") != "" {
+		t.Fatalf("state = %q, want unset", g.get("refresh.manager.state"))
+	}
+}
+
+// TestRefreshGateAndIdleTime: at the gate (25 percent exactly) an idle pane
+// is refreshed after 30 s of idle, not 29 s.
+func TestRefreshGateAndIdleTime(t *testing.T) {
+	g := newRefreshRig(t)
+	g.pct["sess-m"] = 25
+	g.must(g.tick())
+	g.after(29 * time.Second)
+	g.must(g.tick())
+	if len(g.p.sent) != 0 {
+		t.Fatalf("sent %v at 29 s idle, want nothing", g.p.sent)
+	}
+	g.after(time.Second)
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 25))
+}
+
+// TestRefreshPaneNotIdleNothing: a pane that is not an idle claude session
+// with a session id gets nothing, however high its context.
+func TestRefreshPaneNotIdleNothing(t *testing.T) {
+	base := herdr.PaneSession{Exists: true, Agent: "claude", Status: "idle", SessionID: "sess-m", Cwd: "/repo"}
+	cases := map[string]herdr.PaneSession{
+		"working":       withStatus(base, "working"),
+		"blocked":       withStatus(base, "blocked"),
+		"unknown":       withStatus(base, "unknown"),
+		"gone":          {},
+		"no session id": withSessionID(base, ""),
+		"not claude":    withAgent(base, "pi"),
+		"no agent":      withAgent(base, ""),
+	}
+	for name, ps := range cases {
+		t.Run(name, func(t *testing.T) {
+			g := newRefreshRig(t)
+			g.pct["sess-m"] = 80
+			g.p.sessions["m1"] = ps
+			for i := 0; i < 5; i++ {
+				g.must(g.tick())
+				g.after(2 * time.Minute)
+			}
+			if len(g.p.sent) != 0 {
+				t.Fatalf("sent %v, want nothing", g.p.sent)
+			}
+		})
+	}
+}
+
+func withStatus(p herdr.PaneSession, s string) herdr.PaneSession {
+	p.Status = s
+	return p
+}
+
+func withSessionID(p herdr.PaneSession, s string) herdr.PaneSession {
+	p.SessionID = s
+	return p
+}
+
+func withAgent(p herdr.PaneSession, s string) herdr.PaneSession {
+	p.Agent = s
+	return p
+}
+
+// TestRefreshIdleClockRestarts: a tick that sees another status clears the
+// idle run, so the 30 s count starts again.
+func TestRefreshIdleClockRestarts(t *testing.T) {
+	g := newRefreshRig(t)
+	g.must(g.tick())
+	g.after(25 * time.Second)
+	g.p.sessions["m1"] = withStatus(g.p.sessions["m1"], "working")
+	g.must(g.tick())
+	g.after(time.Second)
+	g.p.sessions["m1"] = withStatus(g.p.sessions["m1"], "idle")
+	g.must(g.tick())
+	g.after(24 * time.Second)
+	g.must(g.tick())
+	if len(g.p.sent) != 0 {
+		t.Fatalf("sent %v at 24 s of a new idle run, want nothing", g.p.sent)
+	}
+	g.after(7 * time.Second)
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 30))
+}
+
+// TestRefreshHookMissingOneWarning: without the SessionStart hook nothing is
+// sent, and the warning comes once across five ticks.
+func TestRefreshHookMissingOneWarning(t *testing.T) {
+	g := newRefreshRig(t)
+	g.hasHook = false
+	warnings := 0
+	for i := 0; i < 5; i++ {
+		if err := g.tick(); err != nil {
+			warnings++
+			if !strings.Contains(err.Error(), "refresh needs the SessionStart hook in /h/settings.json; run `anjir2 install claude --print-hooks`") {
+				t.Fatalf("warning = %v", err)
+			}
+		}
+		g.after(time.Minute)
+	}
+	if warnings != 1 {
+		t.Fatalf("warnings = %d, want 1", warnings)
+	}
+	if len(g.p.sent) != 0 {
+		t.Fatalf("sent %v without the hook, want nothing", g.p.sent)
+	}
+}
+
+// TestRefreshHookErrorIsWarned: an error from the hook check is part of the warning.
+func TestRefreshHookErrorIsWarned(t *testing.T) {
+	g := newRefreshRig(t)
+	g.hookErr = errors.New("settings.json is not JSON")
+	g.must(g.tick())
+	g.after(refreshIdleFor)
+	err := g.tick()
+	if err == nil || !strings.Contains(err.Error(), "settings.json is not JSON") {
+		t.Fatalf("err = %v, want the hook error in the warning", err)
+	}
+	if len(g.p.sent) != 0 {
+		t.Fatalf("sent %v, want nothing", g.p.sent)
+	}
+}
+
+// TestRefreshUnknownWindowOneWarning: an unknown model window gives one
+// warning per seat across five ticks; refresh.window makes the refresh work.
+func TestRefreshUnknownWindowOneWarning(t *testing.T) {
+	g := newRefreshRig(t)
+	g.unknownWindow = true
+	manager, architect := 0, 0
+	for i := 0; i < 5; i++ {
+		if err := g.tick(); err != nil {
+			msg := err.Error()
+			if strings.Contains(msg, "for the manager seat") {
+				manager++
+				if !strings.Contains(msg, "set refresh.manager.window <tokens> (or refresh.window for both seats)") {
+					t.Fatalf("manager warning = %v", msg)
+				}
+			}
+			if strings.Contains(msg, "for the architect seat") {
+				architect++
+				if !strings.Contains(msg, "set refresh.architect.window <tokens> (or refresh.window for both seats)") {
+					t.Fatalf("architect warning = %v", msg)
+				}
+			}
+			if !strings.Contains(msg, "claude-mystery") {
+				t.Fatalf("warning = %v", msg)
+			}
+		}
+		g.after(time.Minute)
+	}
+	if manager != 1 || architect != 1 {
+		t.Fatalf("warnings: manager %d, architect %d; want one each across five ticks", manager, architect)
+	}
+	if len(g.p.sent) != 0 {
+		t.Fatalf("sent %v with an unknown window, want nothing", g.p.sent)
+	}
+	g.set(refreshWindowKey, "1000000")
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 30))
+}
+
+// TestRefreshInvalidGateFallsBackTo25 covers the gate values that are not valid.
+func TestRefreshInvalidGateFallsBackTo25(t *testing.T) {
+	cases := []struct {
+		gate string
+		pct  float64
+		want bool
+	}{
+		{"95", 26, true},
+		{"abc", 26, true},
+		{"4", 26, true},
+		{"", 26, true},
+		{"90", 26, false}, // valid: the gate is 90
+		{"5", 6, true},    // valid: the gate is 5
+	}
+	for _, tc := range cases {
+		t.Run("gate "+tc.gate, func(t *testing.T) {
+			g := newRefreshRig(t)
+			g.set(refreshGateKey, tc.gate)
+			g.pct["sess-m"] = tc.pct
+			g.must(g.tick())
+			g.after(refreshIdleFor)
+			g.must(g.tick())
+			if got := len(g.sentTo("m1")) == 1; got != tc.want {
+				t.Fatalf("wrap sent = %v, want %v (texts %q)", got, tc.want, g.sentTo("m1"))
+			}
+		})
+	}
+}
+
+// TestRefreshSwitchOffDoesNothing: refresh off skips everything; any other
+// value is off with one warning.
+func TestRefreshSwitchOffDoesNothing(t *testing.T) {
+	t.Run("off", func(t *testing.T) {
+		g := newRefreshRig(t)
+		g.set("refresh", "off")
+		g.pct["sess-m"] = 99
+		for i := 0; i < 4; i++ {
+			g.must(g.tick())
+			g.after(time.Minute)
+		}
+		if len(g.p.sent) != 0 || len(g.p.notes) != 0 {
+			t.Fatalf("sent %v notes %v with refresh off", g.p.sent, g.p.notes)
+		}
+	})
+	t.Run("other value warns once", func(t *testing.T) {
+		g := newRefreshRig(t)
+		g.set("refresh", "maybe")
+		g.pct["sess-m"] = 99
+		warnings := 0
+		for i := 0; i < 3; i++ {
+			if err := g.tick(); err != nil {
+				warnings++
+			}
+			g.after(time.Minute)
+		}
+		if warnings != 1 {
+			t.Fatalf("warnings = %d, want 1", warnings)
+		}
+		if len(g.p.sent) != 0 {
+			t.Fatalf("sent %v with refresh=maybe, want nothing", g.p.sent)
+		}
+	})
+}
+
+// TestRefreshCooldown: after a /clear, no new wrap request for 30 minutes.
+func TestRefreshCooldown(t *testing.T) {
+	g := newRefreshRig(t)
+	clearAt := g.runToClear()
+	g.set("refresh.manager.confirmed", ts(clearAt.Add(time.Second)))
+	g.pct["sess-m"] = 50
+	g.after(29 * time.Minute)
+	g.must(g.tick())
+	if got := len(g.sentTo("m1")); got != 3 {
+		t.Fatalf("texts to m1 = %d at 29 min after /clear, want 3 (wrap, /clear, continue; no wrap request)", got)
+	}
+	g.after(time.Minute)
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 30), "/clear", continueText, wrapText("manager", 50))
+}
+
+// TestRefreshNoHandoffStuck: no handoff within 10 minutes gives one notice to
+// the other seat's pane, one notification, state stuck, and no /clear.
+func TestRefreshNoHandoffStuck(t *testing.T) {
+	g := newRefreshRig(t)
+	wrapAt := g.startWrap()
+	for g.now().Sub(wrapAt) < 9*time.Minute {
+		g.after(time.Minute)
+		g.must(g.tick())
+	}
+	if len(g.p.notes) != 0 || len(g.sentTo("a1")) != 0 {
+		t.Fatalf("notice before 10 minutes: notes %v, a1 %q", g.p.notes, g.sentTo("a1"))
+	}
+	g.after(time.Minute)
+	g.must(g.tick())
+	noticeText := "anjir2: the manager session did not write its handoff within 10 minutes after the wrap request; no /clear was sent. Look at the manager pane."
+	g.requireSent("a1", noticeText)
+	if len(g.p.notes) != 1 || g.p.notes[0].title != "anjir2: manager handoff missing" || g.p.notes[0].body != noticeText {
+		t.Fatalf("notes = %+v", g.p.notes)
+	}
+	g.requireState("manager", "stuck")
+	g.requireSent("m1", wrapText("manager", 30))
+	for i := 0; i < 5; i++ {
+		g.after(time.Minute)
+		g.must(g.tick())
+	}
+	if len(g.sentTo("a1")) != 1 || len(g.p.notes) != 1 {
+		t.Fatalf("repeat notice: a1 %q notes %v, want one each", g.sentTo("a1"), g.p.notes)
+	}
+	if got := g.sentTo("m1"); len(got) != 1 {
+		t.Fatalf("texts to m1 = %q, want only the wrap request (no /clear)", got)
+	}
+}
+
+// TestRefreshNoticeSkippedWhenPeerBusy: the notice is typed only into an idle
+// peer pane; the user is still notified.
+func TestRefreshNoticeSkippedWhenPeerBusy(t *testing.T) {
+	g := newRefreshRig(t)
+	g.startWrap()
+	g.p.sessions["a1"] = withStatus(g.p.sessions["a1"], "working")
+	g.after(10 * time.Minute)
+	g.must(g.tick())
+	if len(g.sentTo("a1")) != 0 {
+		t.Fatalf("notice typed into a working pane: %q", g.sentTo("a1"))
+	}
+	if len(g.p.notes) != 1 {
+		t.Fatalf("notes = %+v, want the one notification", g.p.notes)
+	}
+	g.requireState("manager", "stuck")
+}
+
+// TestRefreshNoticeMustNotSubmitPeerDraft: an idle peer pane whose input line
+// holds an unsent draft gets no notice text (the guard applies to every text
+// typed into a pane); the user notification is still sent.
+func TestRefreshNoticeMustNotSubmitPeerDraft(t *testing.T) {
+	g := newRefreshRig(t)
+	g.startWrap()
+	g.p.screens["a1"] = "❯ unsent user draft"
+	g.after(10 * time.Minute)
+	g.must(g.tick())
+	if got := g.sentTo("a1"); len(got) != 0 {
+		t.Fatalf("notice typed into a pane with a draft: %q", got)
+	}
+	if len(g.p.notes) != 1 {
+		t.Fatalf("notes = %+v, want the one notification", g.p.notes)
+	}
+	g.requireState("manager", "stuck")
+}
+
+// TestRefreshOldHandoffDoesNotClear: a handoff at or before the wrap request
+// does not trigger /clear.
+func TestRefreshOldHandoffDoesNotClear(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		at   func(wrapAt time.Time) time.Time
+	}{
+		{"equal to the wrap request", func(w time.Time) time.Time { return w }},
+		{"an hour before", func(w time.Time) time.Time { return w.Add(-time.Hour) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newRefreshRig(t)
+			wrapAt := g.startWrap()
+			g.setHandoff("manager", tc.at(wrapAt))
+			g.after(5 * time.Minute)
+			g.must(g.tick())
+			if got := len(g.sentTo("m1")); got != 1 {
+				t.Fatalf("texts to m1 = %d, want only the wrap request", got)
+			}
+			g.requireState("manager", "wrap-requested")
+		})
+	}
+}
+
+// TestRefreshStuckThenHandoffClears: a handoff written after the stuck time
+// clears the session.
+func TestRefreshStuckThenHandoffClears(t *testing.T) {
+	g := newRefreshRig(t)
+	wrapAt := g.startWrap()
+	g.after(10 * time.Minute)
+	g.must(g.tick())
+	g.requireState("manager", "stuck")
+	g.setHandoff("manager", wrapAt.Add(12*time.Minute))
+	g.after(2 * time.Minute)
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 30), "/clear")
+	g.requireState("manager", "cleared")
+}
+
+// TestRefreshStuckBelowGateIsNormal: a stuck seat whose context falls below
+// the gate returns to normal, and nothing is sent.
+func TestRefreshStuckBelowGateIsNormal(t *testing.T) {
+	g := newRefreshRig(t)
+	g.startWrap()
+	g.after(10 * time.Minute)
+	g.must(g.tick())
+	g.requireState("manager", "stuck")
+	g.pct["sess-m"] = 10
+	g.after(time.Minute)
+	g.must(g.tick())
+	g.requireState("manager", "normal")
+	if got := len(g.sentTo("m1")); got != 1 {
+		t.Fatalf("texts to m1 = %d, want only the wrap request", got)
+	}
+}
+
+// TestRefreshConfirmationNoticeOnce: without the hook's confirmation, one
+// notice and one notification 60 s after the /clear, and no repeat.
+func TestRefreshConfirmationNoticeOnce(t *testing.T) {
+	g := newRefreshRig(t)
+	g.runToClear()
+	g.after(59 * time.Second)
+	g.must(g.tick())
+	if len(g.p.notes) != 0 {
+		t.Fatalf("notification at 59 s: %+v", g.p.notes)
+	}
+	g.after(2 * time.Second)
+	g.must(g.tick())
+	noticeText := "anjir2: the manager session was cleared but the SessionStart hook did not confirm; check what the session received"
+	g.requireSent("a1", noticeText)
+	if len(g.p.notes) != 1 || g.p.notes[0].title != "anjir2: manager refresh not confirmed" || g.p.notes[0].body != noticeText {
+		t.Fatalf("notes = %+v", g.p.notes)
+	}
+	for i := 0; i < 4; i++ {
+		g.after(time.Minute)
+		g.must(g.tick())
+	}
+	if len(g.sentTo("a1")) != 1 || len(g.p.notes) != 1 {
+		t.Fatalf("repeat: a1 %q notes %v, want one each", g.sentTo("a1"), g.p.notes)
+	}
+}
+
+// TestRefreshConfirmedInTimeNoNotice: a confirmation in time sends nothing.
+func TestRefreshConfirmedInTimeNoNotice(t *testing.T) {
+	g := newRefreshRig(t)
+	clearAt := g.runToClear()
+	g.set("refresh.manager.confirmed", ts(clearAt.Add(3*time.Second)))
+	g.after(2 * time.Minute)
+	g.must(g.tick())
+	if len(g.p.notes) != 0 || len(g.sentTo("a1")) != 0 {
+		t.Fatalf("notes %v a1 %q, want none after a timely confirmation", g.p.notes, g.sentTo("a1"))
+	}
+}
+
+// TestRefreshGuardDraftBlocksWrapRequest: a typed draft blocks the wrap
+// request: nothing typed, state unchanged, the busy time recorded; after ten
+// minutes one notification, still nothing typed; a free line then gets the request.
+func TestRefreshGuardDraftBlocksWrapRequest(t *testing.T) {
+	g := newRefreshRig(t)
+	g.p.screens["m1"] = "❯ hello, I was typing"
+	g.must(g.tick())
+	g.after(refreshIdleFor)
+	g.must(g.tick())
+	if len(g.sentTo("m1")) != 0 {
+		t.Fatalf("texts typed over a draft: %q", g.sentTo("m1"))
+	}
+	if got := g.get("refresh.manager.state"); got != "" {
+		t.Fatalf("state = %q while blocked, want unchanged (unset)", got)
+	}
+	blockedAt := g.now()
+	if got := g.get("refresh.manager.blocked-since"); got != ts(blockedAt) {
+		t.Fatalf("blocked-since = %q, want %q", got, ts(blockedAt))
+	}
+	g.after(10 * time.Minute)
+	g.must(g.tick())
+	if len(g.p.notes) != 1 || g.p.notes[0].title != "anjir2: manager input line is busy" ||
+		g.p.notes[0].body != "anjir2 wants to refresh the manager session but its input line holds text; clear the line or finish the message" {
+		t.Fatalf("notes = %+v", g.p.notes)
+	}
+	g.after(time.Minute)
+	g.must(g.tick())
+	if len(g.p.notes) != 1 || len(g.sentTo("m1")) != 0 {
+		t.Fatalf("notes %v texts %q, want one notification and no text", g.p.notes, g.sentTo("m1"))
+	}
+	g.p.screens["m1"] = "❯"
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 30))
+	if got := g.get("refresh.manager.blocked-since"); got != "" {
+		t.Fatalf("blocked-since = %q after the line was freed, want cleared", got)
+	}
+}
+
+// TestRefreshGuardDraftBlocksClear: a draft that appears after the handoff
+// blocks /clear. The state stays wrap-requested, the busy notice comes once,
+// and /clear is still not sent.
+func TestRefreshGuardDraftBlocksClear(t *testing.T) {
+	g := newRefreshRig(t)
+	wrapAt := g.startWrap()
+	g.p.screens["m1"] = "❯ a draft"
+	g.after(time.Second)
+	g.setHandoff("manager", g.now())
+	g.after(clearIdleFor)
+	g.must(g.tick())
+	if got := len(g.sentTo("m1")); got != 1 {
+		t.Fatalf("texts to m1 = %d over a draft, want only the wrap request", got)
+	}
+	g.requireState("manager", "wrap-requested")
+	if got := g.get("refresh.manager.since"); got != ts(wrapAt) {
+		t.Fatalf("since changed to %q", got)
+	}
+	g.after(10 * time.Minute)
+	g.must(g.tick())
+	g.after(time.Minute)
+	g.must(g.tick())
+	if len(g.p.notes) != 1 || len(g.sentTo("m1")) != 1 {
+		t.Fatalf("notes %v texts %q, want one notification and no /clear", g.p.notes, g.sentTo("m1"))
+	}
+	g.p.screens["m1"] = "❯"
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 30), "/clear")
+}
+
+// TestRefreshDimSuggestionIsTyped: a dim placeholder does not block either text.
+func TestRefreshDimSuggestionIsTyped(t *testing.T) {
+	g := newRefreshRig(t)
+	g.p.screens["m1"] = "❯ \x1b[2mTry \"fix the bug\"\x1b[0m"
+	g.startWrap()
+	g.after(time.Second)
+	g.setHandoff("manager", g.now())
+	g.after(clearIdleFor)
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 30), "/clear")
+}
+
+// TestRefreshGuardReadErrorIsBusy: an input line that cannot be read counts as
+// busy, so the wrap request is not typed.
+func TestRefreshGuardReadErrorIsBusy(t *testing.T) {
+	g := newRefreshRig(t)
+	g.p.readErr = errors.New("pane gone")
+	g.must(g.tick())
+	g.after(refreshIdleFor)
+	g.must(g.tick())
+	if len(g.sentTo("m1")) != 0 {
+		t.Fatalf("texts typed over an unreadable line: %q", g.sentTo("m1"))
+	}
+}
+
+// TestRefreshSeatsAreIndependent: each seat has its own state and handoff.
+func TestRefreshSeatsAreIndependent(t *testing.T) {
+	g := newRefreshRig(t)
+	g.pct["sess-a"] = 30
+	g.must(g.tick())
+	g.after(refreshIdleFor)
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 30))
+	g.requireSent("a1", wrapText("architect", 30))
+	g.after(time.Second)
+	g.setHandoff("manager", g.now())
+	g.after(clearIdleFor)
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 30), "/clear")
+	g.requireSent("a1", wrapText("architect", 30))
+	g.requireState("manager", "cleared")
+	g.requireState("architect", "wrap-requested")
+}
+
+// TestRefreshSeatWithoutPaneSkipped: an unset pane setting is skipped: no herdr
+// call for it and no error.
+func TestRefreshSeatWithoutPaneSkipped(t *testing.T) {
+	g := newRefreshRig(t)
+	g.set(architectPaneKey, "")
+	g.must(g.tick())
+	g.after(refreshIdleFor)
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 30))
+	for _, pane := range g.p.calls {
+		if pane == "a1" || pane == "" {
+			t.Fatalf("herdr was asked about pane %q", pane)
+		}
+	}
+}
+
+// TestRefreshHerdrErrorOtherSeatRuns: a herdr error for one seat is returned
+// after the other seat has run.
+func TestRefreshHerdrErrorOtherSeatRuns(t *testing.T) {
+	g := newRefreshRig(t)
+	g.pct["sess-a"] = 30
+	g.p.sessionErr["m1"] = errors.New("herdr down")
+	_ = g.tick() // the manager's error is returned here too; the architect's idle run starts
+	g.after(refreshIdleFor)
+	err := g.tick()
+	if err == nil || !strings.Contains(err.Error(), "manager seat") {
+		t.Fatalf("err = %v, want the manager seat error", err)
+	}
+	g.requireSent("a1", wrapText("architect", 30))
+	if len(g.sentTo("m1")) != 0 {
+		t.Fatalf("texts to m1 during a herdr error: %q", g.sentTo("m1"))
+	}
+}
+
+// TestRefreshClaudeHomeSetting: the claude.home setting is used for the hook
+// check and the transcript path; without it the default home is used.
+func TestRefreshClaudeHomeSetting(t *testing.T) {
+	g := newRefreshRig(t)
+	g.set(claudeHomeKey, "/custom")
+	g.must(g.tick())
+	g.after(refreshIdleFor)
+	g.must(g.tick())
+	if len(g.hookHomes) == 0 || g.hookHomes[len(g.hookHomes)-1] != "/custom" {
+		t.Fatalf("hook homes = %v, want /custom", g.hookHomes)
+	}
+	if !strings.HasPrefix(g.paths[len(g.paths)-1], "/custom/projects/") {
+		t.Fatalf("transcript path = %q, want under /custom", g.paths[len(g.paths)-1])
+	}
+
+	d := newRefreshRig(t)
+	delete(d.l.settings, claudeHomeKey)
+	d.must(d.tick())
+	d.after(refreshIdleFor)
+	d.must(d.tick())
+	if d.hookHomes[len(d.hookHomes)-1] != "/default" {
+		t.Fatalf("hook home = %v, want the default home", d.hookHomes)
+	}
+}
+
+// TestRefreshWindowOverride: refresh.window is passed to the measurer.
+func TestRefreshWindowOverride(t *testing.T) {
+	g := newRefreshRig(t)
+	g.set(refreshWindowKey, "200000")
+	var windows []int
+	g.r.measure = func(path string, window int) (ctxmeter.Result, error) {
+		windows = append(windows, window)
+		return g.measure(path, window)
+	}
+	g.must(g.tick())
+	if len(windows) == 0 || windows[0] != 200000 {
+		t.Fatalf("windows = %v, want 200000", windows)
+	}
+}
+
+// windowsSeen records the window the measurer is given, by session id.
+func windowsSeen(g *refreshRig) map[string]int {
+	got := map[string]int{}
+	g.r.measure = func(path string, window int) (ctxmeter.Result, error) {
+		got[strings.TrimSuffix(filepath.Base(path), ".jsonl")] = window
+		return g.measure(path, window)
+	}
+	return got
+}
+
+// TestRefreshSeatWindowWins: refresh.<seat>.window replaces refresh.window for
+// its seat; the other seat keeps the global window.
+func TestRefreshSeatWindowWins(t *testing.T) {
+	g := newRefreshRig(t)
+	g.set(refreshWindowKey, "1000000")
+	g.set(windowKey("manager"), "200000")
+	got := windowsSeen(g)
+	g.must(g.tick())
+	if got["sess-m"] != 200000 || got["sess-a"] != 1000000 {
+		t.Fatalf("windows = %v, want manager 200000 and architect 1000000", got)
+	}
+}
+
+// TestRefreshGlobalWindowBothSeats: refresh.window alone gives both seats the window.
+func TestRefreshGlobalWindowBothSeats(t *testing.T) {
+	g := newRefreshRig(t)
+	g.set(refreshWindowKey, "200000")
+	got := windowsSeen(g)
+	g.must(g.tick())
+	if got["sess-m"] != 200000 || got["sess-a"] != 200000 {
+		t.Fatalf("windows = %v, want 200000 for both seats", got)
+	}
+}
+
+// TestRefreshOneSeatWindowOnly: a window set for one seat only; the other seat
+// gets 0, the ctxmeter table.
+func TestRefreshOneSeatWindowOnly(t *testing.T) {
+	g := newRefreshRig(t)
+	g.set(windowKey("architect"), "500000")
+	got := windowsSeen(g)
+	g.must(g.tick())
+	if got["sess-m"] != 0 || got["sess-a"] != 500000 {
+		t.Fatalf("windows = %v, want manager 0 and architect 500000", got)
+	}
+}
+
+// TestRefreshSeatWindowInvalidFallsBack: an invalid refresh.manager.window is
+// ignored, and the manager gets refresh.window.
+func TestRefreshSeatWindowInvalidFallsBack(t *testing.T) {
+	for _, bad := range []string{"abc", "0", "-5", ""} {
+		t.Run(bad, func(t *testing.T) {
+			g := newRefreshRig(t)
+			g.set(refreshWindowKey, "200000")
+			g.set(windowKey("manager"), bad)
+			got := windowsSeen(g)
+			g.must(g.tick())
+			if got["sess-m"] != 200000 || got["sess-a"] != 200000 {
+				t.Fatalf("windows = %v, want 200000 for both seats", got)
+			}
+		})
+	}
+}
+
+// TestRefreshNoWindowSetIsTable: with no window setting, both seats get 0.
+func TestRefreshNoWindowSetIsTable(t *testing.T) {
+	g := newRefreshRig(t)
+	got := windowsSeen(g)
+	g.must(g.tick())
+	if got["sess-m"] != 0 || got["sess-a"] != 0 {
+		t.Fatalf("windows = %v, want 0 for both seats", got)
+	}
+}
+
+// TestRefreshMeasureErrorOneWarning: an unreadable transcript gives one warning
+// per seat and text, and nothing is sent.
+func TestRefreshMeasureErrorOneWarning(t *testing.T) {
+	g := newRefreshRig(t)
+	g.measureErr["sess-m"] = ctxmeter.ErrUnreadable
+	warnings := 0
+	for i := 0; i < 4; i++ {
+		if err := g.tick(); err != nil {
+			warnings++
+		}
+		g.after(time.Minute)
+	}
+	if warnings != 1 || len(g.p.sent) != 0 {
+		t.Fatalf("warnings = %d sent = %v, want 1 and nothing", warnings, g.p.sent)
+	}
+}
+
+// TestRefreshFreshSessionNoWarning: no transcript or no usage yet is a fresh
+// session, with no warning.
+func TestRefreshFreshSessionNoWarning(t *testing.T) {
+	g := newRefreshRig(t)
+	g.measureErr["sess-m"] = ctxmeter.ErrNoUsage
+	delete(g.pct, "sess-a")
+	for i := 0; i < 3; i++ {
+		if err := g.tick(); err != nil {
+			t.Fatalf("tick %d: %v", i, err)
+		}
+		g.after(time.Minute)
+	}
+}

@@ -1,0 +1,196 @@
+package view
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/term"
+
+	"github.com/mfh7/anjir/v2/internal/board"
+)
+
+// Run shows the board of repo on the terminal until q, Esc or Ctrl-C. It
+// redraws every second, and at once on a resize. It uses the alternate screen,
+// hides the cursor, and restores the screen, the cursor and the line mode when
+// it returns. Run is shorthand for RunWith(repo, nil).
+func Run(repo string) error {
+	return RunWith(repo, nil)
+}
+
+// RunWith is RunWithDetail with no detail view: Enter does nothing.
+func RunWith(repo string, probe board.PaneProbe) error {
+	return RunWithDetail(repo, probe, nil)
+}
+
+// RunWithDetail shows the board of repo on the terminal until q, Esc or Ctrl-C.
+// It redraws every second, at once on a resize, and at once on every key: the
+// arrows, PageUp and PageDown, Home and End move the selection and scroll the
+// body (see View). Enter opens the detail of the selected task: the text the
+// detail function returns for it, reloaded every second while it is open. Esc
+// and q go back from the detail, and quit from the list. It uses the alternate
+// screen, hides the cursor, and restores the screen, the cursor and the line
+// mode when it returns. The probe reads pane states for the TEAM section; nil
+// means no herdr. A nil detail means Enter does nothing.
+func RunWithDetail(repo string, probe board.PaneProbe, detail DetailFunc) error {
+	restore := term.RawMode(os.Stdin)
+	defer restore()
+	fmt.Fprint(os.Stdout, "\x1b[?1049h\x1b[?25l\x1b[2J")
+	defer fmt.Fprint(os.Stdout, "\x1b[?25h\x1b[?1049l")
+
+	keys := term.ReadKeys(os.Stdin, term.EscWait)
+
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(stop)
+
+	resize := make(chan os.Signal, 1)
+	if sigs := term.ResizeSignals(); len(sigs) > 0 {
+		signal.Notify(resize, sigs...)
+		defer signal.Stop(resize)
+	}
+
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+
+	// The loop goroutine owns the loop: keys, ticks and resizes all run here.
+	// One cache for the whole run: it keeps git and the disk off most reloads.
+	header := board.NewHeaderCache(board.GitDisk{})
+	l := &liveLoop{
+		read:   func() board.Snapshot { return loadFrame(repo, probe, header) },
+		detail: detail,
+		color:  term.ColorOn(os.LookupEnv),
+		size:   func() (int, int) { return term.Size(os.Stdout) },
+		out:    os.Stdout,
+		now:    time.Now,
+		v:      View{canDetail: detail != nil},
+	}
+	l.reload()
+	l.show()
+	for {
+		select {
+		case <-tick.C:
+			l.tick()
+		case <-resize:
+			l.reload()
+			l.show()
+		case k, ok := <-keys:
+			if !ok {
+				// The input ended: no more keys, but the board goes on.
+				keys = nil
+				continue
+			}
+			if l.key(k) {
+				return nil
+			}
+		case <-stop:
+			return nil
+		}
+	}
+}
+
+// liveLoop is the state of the live board and its three events: a key, a tick
+// and a resize. It draws to out after each of them.
+type liveLoop struct {
+	read   func() board.Snapshot
+	detail DetailFunc
+	color  bool
+	size   func() (width, height int)
+	out    io.Writer
+	now    func() time.Time
+
+	snap board.Snapshot
+	// text is the detail text of the open task, or "error: ..." when the
+	// detail function failed. It is kept here, not in the view.
+	text string
+	v    View
+}
+
+// reload reads the ledger and the panes into the snapshot.
+func (l *liveLoop) reload() {
+	l.snap = l.read()
+}
+
+// load calls the detail function for the open task and keeps its text, or the
+// error as "error: <message>".
+func (l *liveLoop) load() {
+	if l.detail == nil {
+		l.text = ""
+		return
+	}
+	t, err := l.detail(l.v.Open)
+	if err != nil {
+		t = "error: " + err.Error()
+	}
+	l.text = t
+}
+
+// tick is the one-second event: the snapshot is read again, and in the detail
+// view the text is loaded again.
+func (l *liveLoop) tick() {
+	l.reload()
+	if l.v.Mode == ModeDetail {
+		l.load()
+	}
+	l.show()
+}
+
+// key applies one key and redraws. It reports whether the key quits. Enter
+// that opens a detail loads its text once, here.
+func (l *liveLoop) key(k term.Key) bool {
+	_, h := l.size()
+	room := bodyRoom(l.snap, h)
+	if l.v.Mode == ModeDetail {
+		room = detailRoom(h)
+	}
+	was := l.v.Mode
+	next, quit := l.v.place(l.snap, h).Apply(k, l.snap, room)
+	l.v = next
+	if quit {
+		return true
+	}
+	if was == ModeList && l.v.Mode == ModeDetail {
+		l.load()
+	}
+	l.show()
+	return false
+}
+
+// show draws the frame: the board, or the detail of the open task. The detail
+// line count is set for the frame's width, and DetailTop is kept within it.
+func (l *liveLoop) show() {
+	w, h := l.size()
+	l.v = l.v.place(l.snap, h)
+	if l.v.Mode == ModeDetail {
+		l.v = l.v.withText(len(wrapDetail(l.text, lineWidth(w))), detailRoom(h))
+		io.WriteString(l.out, paintFrame(RenderDetail(l.v.Open, l.text, l.v.DetailTop, w, h, l.color)))
+		return
+	}
+	io.WriteString(l.out, paintView(l.snap, l.v, w, h, l.now(), l.color))
+}
+
+// loadFrame reads the ledger of repo with the probe and the header cache (nil:
+// no git and disk fields). A read error is the snapshot's Err, shown in the
+// frame.
+func loadFrame(repo string, probe board.PaneProbe, header *board.HeaderCache) board.Snapshot {
+	snap, err := board.LoadWith(repo, board.Options{Probe: probe, Header: header})
+	if err != nil {
+		snap.Err = err.Error()
+	}
+	return snap
+}
+
+// paintView is the bytes of one redraw of the frame of s under v.
+func paintView(s board.Snapshot, v View, w, h int, now time.Time, color bool) string {
+	return paintFrame(RenderView(s, v, w, h, now, color))
+}
+
+// paintFrame is the bytes of one redraw of a frame: the cursor goes home, each
+// line is erased to its end, and the rest of the screen is cleared.
+func paintFrame(frame string) string {
+	return "\x1b[H" + strings.ReplaceAll(frame, "\n", "\x1b[K\n") + "\x1b[K\x1b[J"
+}

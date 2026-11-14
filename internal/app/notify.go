@@ -1,0 +1,151 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/flow"
+	"github.com/mfh7/anjir/v2/internal/herdr"
+	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/watchdog"
+)
+
+const (
+	// notifyTitleRunes is the most runes of a task title in the result line.
+	notifyTitleRunes = 80
+	// notifyEscalateRunes is the most runes of a stop reason in the result line.
+	notifyEscalateRunes = 160
+	// notifyTimeout bounds the result message even when the run context was
+	// cancelled by a signal; the manager still has to hear about a stop.
+	notifyTimeout = 10 * time.Second
+)
+
+// notifyResult sends the one-line result of a finished task to the manager
+// pane, unless --no-notify was given, the process is not inside herdr, the
+// task did not land or stop, or the pane is the board itself. A notify error
+// is ignored: a plain shell has no agent to prompt.
+func (a *App) notifyResult(ctx context.Context, c *herdr.Owned, l *ledger.Ledger, id string) {
+	manager := os.Getenv("HERDR_PANE_ID")
+	if a.opts.NoNotify || manager == "" || id == "" {
+		return
+	}
+	if board, ok, err := l.Setting(boardPaneKey); err == nil && ok && board == manager {
+		return
+	}
+	task, err := l.Task(id)
+	if err != nil {
+		return
+	}
+	events, err := l.Events(id)
+	if err != nil {
+		events = nil
+	}
+	text := notification(task, events)
+	if text == "" {
+		return
+	}
+	// The run context is cancelled when the user sends SIGINT or SIGTERM, and
+	// that is exactly when a stopped task must still reach the manager. A
+	// notification context detached from the run keeps its values but not its
+	// cancellation, and the timeout bounds the herdr call.
+	nctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), notifyTimeout)
+	defer cancel()
+	_ = c.Notify(nctx, manager, text)
+}
+
+// notification is the line the manager pane gets for task: the result and the
+// duration when it landed, or the last escalate line when it stopped. A spec
+// tier parent names its ticket count instead of a duration. Other statuses have
+// no line.
+func notification(task ledger.Task, events []ledger.Event) string {
+	switch task.Status {
+	case "done":
+		tier := task.Tier
+		if tier == "" {
+			tier = "one-shot"
+		}
+		if tier == flow.TierSpec {
+			if n, ok := specTickets(events); ok {
+				return fmt.Sprintf("anjir2: %s done (spec, %d tickets): %s. Details: anjir2 show %s",
+					task.ID, n, oneLine(task.Title, notifyTitleRunes), task.ID)
+			}
+		}
+		return fmt.Sprintf("anjir2: %s done (%s, %s): %s. Details: anjir2 show %s",
+			task.ID, tier, taskDuration(task), oneLine(task.Title, notifyTitleRunes), task.ID)
+	case "stopped":
+		return fmt.Sprintf("anjir2: %s stopped: %s. It needs a decision: anjir2 show %s",
+			task.ID, lastEscalate(events), task.ID)
+	}
+	return ""
+}
+
+// specTickets reads the ticket count of a spec tier parent from the plan
+// dispatch event the spec phase records ("plan: <n> tickets: <ids>").
+func specTickets(events []ledger.Event) (int, bool) {
+	for i := len(events) - 1; i >= 0; i-- {
+		if events[i].Kind != "dispatch" {
+			continue
+		}
+		rest, ok := strings.CutPrefix(events[i].Line, "plan: ")
+		if !ok {
+			continue
+		}
+		num, _, ok := strings.Cut(rest, " tickets: ")
+		if !ok {
+			continue
+		}
+		n, err := strconv.Atoi(num)
+		if err != nil || n < 0 {
+			continue
+		}
+		return n, true
+	}
+	return 0, false
+}
+
+// taskDuration is the rounded run time of a landed task, such as "6m19s".
+func taskDuration(task ledger.Task) string {
+	if !task.FinishedAt.Valid {
+		return "0s"
+	}
+	start, err := time.Parse(time.RFC3339, task.CreatedAt)
+	if err != nil {
+		return "0s"
+	}
+	end, err := time.Parse(time.RFC3339, task.FinishedAt.String)
+	if err != nil || end.Before(start) {
+		return "0s"
+	}
+	return end.Sub(start).Round(time.Second).String()
+}
+
+// lastEscalate is the last escalate event's line, with its bookkeeping markers
+// stripped, flattened to one line and cut to notifyEscalateRunes. The manager
+// pane reads what happened, never a [run:<id>] or [dry-run] marker.
+func lastEscalate(events []ledger.Event) string {
+	for i := len(events) - 1; i >= 0; i-- {
+		if events[i].Kind == "escalate" {
+			return oneLine(watchdog.StripMarkers(events[i].Line), notifyEscalateRunes)
+		}
+	}
+	return "no reason recorded"
+}
+
+// oneLine replaces line breaks with spaces and cuts s to at most n runes.
+func oneLine(s string, n int) string {
+	s = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(s)
+	return cutRunes(s, n)
+}
+
+// cutRunes truncates s to at most n runes.
+func cutRunes(s string, n int) string {
+	runes := []rune(s)
+	if len(runes) > n {
+		return string(runes[:n])
+	}
+	return s
+}
