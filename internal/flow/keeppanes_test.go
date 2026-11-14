@@ -30,7 +30,7 @@ func TestKeepPanesLandedTaskKeepsPane(t *testing.T) {
 	e := keepEnv(t)
 	e.herdr.onRun = e.workerReports("did the thing")
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -49,7 +49,7 @@ func TestKeepPanesStoppedTaskKeepsPane(t *testing.T) {
 	}
 	e.herdr.onPrompt = e.workerReportsAgain("tried again")
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil || !strings.Contains(err.Error(), "stopped") {
 		t.Fatalf("Run error = %v, want stopped", err)
 	}
@@ -84,7 +84,7 @@ func TestKeepPanesStalledTaskKeepsPane(t *testing.T) {
 		return time.Time{}, nil
 	}
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil {
 		t.Fatal("Run succeeded; want the task stopped by a second stall")
 	}
@@ -104,7 +104,7 @@ func TestKeepPanesRelaunchStillClosesReplacedPane(t *testing.T) {
 		return nil
 	}
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestDefaultStillClosesPanesOnStop(t *testing.T) {
 	}
 	e.herdr.onPrompt = e.workerReportsAgain("tried again")
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil || !strings.Contains(err.Error(), "stopped") {
 		t.Fatalf("Run error = %v, want stopped", err)
 	}

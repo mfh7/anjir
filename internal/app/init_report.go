@@ -9,9 +9,6 @@ import (
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
-// WriterClaudeHomeKey is the optional setting the init report mentions.
-const WriterClaudeHomeKey = writerClaudeHomeKey
-
 // UnsetKey is one seat setting that no key of its fallback chain sets, with
 // the placeholder of the value to give it.
 type UnsetKey struct {
@@ -27,6 +24,10 @@ type InitReport struct {
 	// the seat override or the roster. Its fields are empty where nothing
 	// gives them.
 	Writer flow.Lane
+	// WriterSeat and ReviewerSeat are the seats of the writer and reviewer
+	// roles, and WriterClaudeHomeKey is the optional setting that names the
+	// Claude home of the writer: the seats and the key the report is about.
+	WriterSeat, ReviewerSeat, WriterClaudeHomeKey string
 }
 
 // ReportInit reads the repository's ledger read-only (a missing or unreadable
@@ -69,26 +70,28 @@ func reportSeats(repo string) InitReport {
 	// lane gives the harness and the model when neither a key nor an actor
 	// does, and the first roster lane stands in for the one the quota check
 	// picks.
-	wHarness, wModel, wActor := seatHelp(seatWriter, value, p)
+	rep.WriterSeat, rep.ReviewerSeat = p.Role(config.RoleWriter), p.Role(config.RoleReviewer)
+	rep.WriterClaudeHomeKey = writerClaudeHomeKey(p)
+	wHarness, wModel, wActor := seatHelp(rep.WriterSeat, value, p)
 	worker := flow.Lane{Harness: wHarness, Model: wModel}
 	if !wActor && wHarness == "" && len(p.Roster) > 0 {
 		worker = flow.Lane{Harness: p.Roster[0].Harness, Model: firstSet(wModel, p.Roster[0].Model)}
 	}
 	if wActor {
-		worker = actorLane(seatWriter, value, p, worker)
+		worker = actorLane(rep.WriterSeat, value, p, worker)
 	}
 	rep.Writer = worker
 	writerRoster := len(p.Roster) > 0
-	rep.addUnset(seatWriter,
+	rep.addUnset(p, rep.WriterSeat,
 		wActor || wHarness != "" || writerRoster,
 		wActor || wModel != "" || (wHarness == "" && writerRoster))
 
 	// The reviewer's candidates are the roster lanes that differ from the
 	// writer's lane (otherLanes), so a roster of one lane, or of lanes that
 	// all match the writer's, gives the reviewer nothing.
-	rHarness, rModel, rActor := seatHelp(seatReviewer, value, p)
+	rHarness, rModel, rActor := seatHelp(rep.ReviewerSeat, value, p)
 	rosterFills := len(otherLanes(p.Roster, worker)) > 0
-	rep.addUnset(seatReviewer,
+	rep.addUnset(p, rep.ReviewerSeat,
 		rActor || rHarness != "" || rosterFills,
 		rActor || rModel != "" || (rHarness == "" && rosterFills))
 
@@ -101,17 +104,17 @@ func reportSeats(repo string) InitReport {
 // check would pick. It returns fallback when the actor is not defined.
 func actorLane(seat string, value func([]string) string, p config.Project, fallback flow.Lane) flow.Lane {
 	s, _ := p.Seat(seat)
-	actor, ok := p.Actor(firstSet(value(keysOf(seat, "").actor), s.Lane.Actor))
+	actor, ok := p.Actor(firstSet(value(keysOf(p, seat, "").actor), s.Lane.Actor))
 	if !ok {
 		return fallback
 	}
-	harness := value(keysOf(seat, "").harness)
+	harness := value(keysOf(p, seat, "").harness)
 	if harness == "" && len(actor.Workstations) > 0 {
 		harness = actor.Workstations[0]
 	}
 	return flow.Lane{
 		Harness: firstSet(harness, s.Lane.Harness),
-		Model:   firstSet(value(modelKeysOf(seat)), actor.Model, s.Lane.Model),
+		Model:   firstSet(value(modelKeysOf(p, seat)), actor.Model, s.Lane.Model),
 	}
 }
 
@@ -120,26 +123,26 @@ func actorLane(seat string, value func([]string) string, p config.Project, fallb
 // or the override). It reads the keys in the order lanes.go reads them.
 func seatHelp(seat string, value func([]string) string, p config.Project) (harness, model string, actor bool) {
 	s, _ := p.Seat(seat)
-	harness = firstSet(value(keysOf(seat, "").harness), s.Lane.Harness)
-	model = firstSet(value(modelKeysOf(seat)), s.Lane.Model)
-	actor = firstSet(value(keysOf(seat, "").actor), s.Lane.Actor) != ""
+	harness = firstSet(value(keysOf(p, seat, "").harness), s.Lane.Harness)
+	model = firstSet(value(modelKeysOf(p, seat)), s.Lane.Model)
+	actor = firstSet(value(keysOf(p, seat, "").actor), s.Lane.Actor) != ""
 	return harness, model, actor
 }
 
 // modelKeysOf are the model keys of a seat in the order a run reads them: the
 // per-tier keys of the code writer first (its tier is known only at run time,
 // so each tier counts), then the seat and legacy keys.
-func modelKeysOf(seat string) []string {
+func modelKeysOf(p config.Project, seat string) []string {
 	var keys []string
 	for _, tier := range []string{flow.TierOneShot, flow.TierReviewed, flow.TierSpec, ""} {
-		keys = append(keys, keysOf(seat, tier).model...)
+		keys = append(keys, keysOf(p, seat, tier).model...)
 	}
 	return keys
 }
 
 // addUnset appends the unset harness and model keys of a seat to the report.
-func (rep *InitReport) addUnset(seat string, harnessSet, modelSet bool) {
-	keys := keysOf(seat, "")
+func (rep *InitReport) addUnset(p config.Project, seat string, harnessSet, modelSet bool) {
+	keys := keysOf(p, seat, "")
 	if !harnessSet {
 		rep.Unset = append(rep.Unset, UnsetKey{keys.harness[0], "<claude|pi|opencode|codex|omp>"})
 	}

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/occupancy"
 )
@@ -13,11 +14,11 @@ func (a *App) Occupancy(repo string) ([]occupancy.Row, error) {
 		return nil, err
 	}
 	defer l.Close()
-	return occupancyOf(l)
+	return occupancyOf(l, settingsProject(repo))
 }
 
 // occupancyOf aggregates the tasks, runs and events of an open ledger.
-func occupancyOf(l *ledger.Ledger) ([]occupancy.Row, error) {
+func occupancyOf(l *ledger.Ledger, p config.Project) ([]occupancy.Row, error) {
 	tasks, err := l.Tasks()
 	if err != nil {
 		return nil, err
@@ -40,5 +41,17 @@ func occupancyOf(l *ledger.Ledger) ([]occupancy.Row, error) {
 		allEvents = append(allEvents, events...)
 	}
 
-	return occupancy.Compute(tasks, allRuns, allEvents), nil
+	return occupancy.Compute(tasks, allRuns, allEvents, reviewerSeats(p)...), nil
+}
+
+// reviewerSeats lists every seat of the project that reviews (does = review),
+// the reviewer role's seat among them.
+func reviewerSeats(p config.Project) []string {
+	var names []string
+	for _, n := range p.SeatNames() {
+		if s, ok := p.Seat(n); ok && s.Does == config.DoesReview {
+			names = append(names, n)
+		}
+	}
+	return names
 }

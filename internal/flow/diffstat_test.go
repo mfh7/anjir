@@ -30,7 +30,7 @@ func TestDiffstatStoredBeforeLanding(t *testing.T) {
 	var seen []string
 	landingSnapshot(e, &seen)
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -73,7 +73,7 @@ func TestDiffstatErrorStillLands(t *testing.T) {
 	e.git.statErr = errors.New("git diff failed")
 	e.herdr.onRun = e.workerReports("did the thing")
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}

@@ -24,7 +24,7 @@ func TestRowEWriterSeatParity(t *testing.T) {
 		}
 		return "none"
 	}
-	want := kind("code-writer", false)
+	want := kind("code-writer", true)
 	if want != "nudge" {
 		t.Fatalf("code-writer: %q, want nudge", want)
 	}

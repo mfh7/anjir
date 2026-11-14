@@ -66,7 +66,7 @@ func TestWriterPaneLabeledBeforeItsCommand(t *testing.T) {
 	e := newEnv(t)
 	e.herdr.onRun = e.workerReports("did the thing")
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -110,7 +110,7 @@ func TestRelaunchedPaneKeepsTheLabel(t *testing.T) {
 	}
 	e.herdr.onRun = e.workerReports("did it after the relaunch")
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -130,7 +130,7 @@ func TestFailingRenameWarnsOnceAndTheTaskRuns(t *testing.T) {
 	e.herdr.renameErr = errors.New("herdr: pane not found")
 	e.herdr.onRun = e.workerReports("did the thing")
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -169,7 +169,7 @@ func TestFailingRenameOnRelaunchWarnsOnce(t *testing.T) {
 		return nil
 	}
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}

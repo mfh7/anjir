@@ -11,49 +11,42 @@ import (
 	"github.com/mfh7/anjir/v2/internal/quota"
 )
 
-// The seats a task run fills. Their names are the ledger roles and the seat
-// names of the config.
-const (
-	seatWriter     = "code-writer"
-	seatReviewer   = "code-reviewer"
-	seatSpecWriter = "spec-writer"
-	seatPlanWriter = "plan-writer"
-)
-
 // writerClaudeHomeKey is the optional ledger setting that names the Claude home
-// of the code writer's pane, for profiles outside ~/.claude*. The flow reads the
+// of the writer seat's pane, for profiles outside ~/.claude*. The flow reads the
 // writer's session activity and token usage from it first. Another write seat
 // has its own seat.<name>.claude-home, which wins over this one.
-const writerClaudeHomeKey = "seat." + seatWriter + ".claude-home"
+func writerClaudeHomeKey(p config.Project) string {
+	return "seat." + p.Role(config.RoleWriter) + ".claude-home"
+}
 
 // seatKeys are the ledger settings keys that default one seat's lane, in the
 // order they are read: the seat key, then the legacy key the seat had before
-// seats (worker.* for the code writer, reviewer.* for the code reviewer).
+// seats (worker.* for the writer seat, reviewer.* for the reviewer seat).
 type seatKeys struct {
 	harness, model, effort, actor []string
 }
 
 // keysOf returns the settings keys of a seat. For a writer seat and a tier, the
 // model keys start with seat.<name>.model.<tier>, which overrides
-// seat.<name>.model for a run of that tier. The code reviewer and an empty tier
-// have no tier key. Only the code writer and the code reviewer have the legacy
-// worker.* and reviewer.* keys.
-func keysOf(seat, tier string) seatKeys {
+// seat.<name>.model for a run of that tier. The reviewer seat and an empty tier
+// have no tier key. Only the seats of the writer and reviewer roles have the
+// legacy worker.* and reviewer.* keys.
+func keysOf(p config.Project, seat, tier string) seatKeys {
 	k := seatKeys{
 		harness: []string{"seat." + seat + ".harness"},
 		model:   []string{"seat." + seat + ".model"},
 		effort:  []string{"seat." + seat + ".effort"},
 		actor:   []string{"seat." + seat + ".actor"},
 	}
-	if tier != "" && seat != seatReviewer {
+	if tier != "" && seat != p.Role(config.RoleReviewer) {
 		k.model = append([]string{"seat." + seat + ".model." + tier}, k.model...)
 	}
 	switch seat {
-	case seatWriter:
+	case p.Role(config.RoleWriter):
 		k.harness = append(k.harness, "worker.harness")
 		k.model = append(k.model, "worker.model")
 		k.effort = append(k.effort, "worker.effort")
-	case seatReviewer:
+	case p.Role(config.RoleReviewer):
 		k.harness = append(k.harness, "reviewer.harness")
 		k.model = append(k.model, "reviewer.model")
 		k.effort = append(k.effort, "reviewer.effort")
@@ -76,15 +69,15 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 	if err != nil {
 		return req, err
 	}
-	reviewerSeat := writer.ReviewerName()
+	reviewerSeat := p.ReviewerName(writer)
 	req.Reserved = reservedPaths(p, writer.Name)
 	req.WriterProfile = writer.PromptProfile()
-	req.WriterTextRule = writer.TextRule
+	rules := p.TextRules(writer.Name)
+	req.WriterTextRule, req.ReviewerTextRule = rules.Writer, rules.Reviewer
+	req.SpecTextRule, req.PlanTextRule = rules.Spec, rules.Plan
+	req.ReviewerSeat = reviewerSeat
 	req.ReviewerProfile = seatProfile(p, reviewerSeat)
-	if rs, ok := p.Seat(reviewerSeat); ok {
-		req.ReviewerTextRule = rs.TextRule
-	}
-	home, err := writerClaudeHome(l, writer.Name)
+	home, err := writerClaudeHome(l, p, writer.Name)
 	if err != nil {
 		return req, err
 	}
@@ -99,13 +92,14 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 		return req, err
 	}
 	if req.Tier == flow.TierSpec {
-		req.SpecProfile = seatProfile(p, seatSpecWriter)
-		req.PlanProfile = seatProfile(p, seatPlanWriter)
-		spec, err := specLane(l, worker)
+		specSeat := p.Role(config.RoleSpec)
+		req.SpecProfile = seatProfile(p, specSeat)
+		req.PlanProfile = seatProfile(p, p.Role(config.RolePlan))
+		spec, err := specLane(l, p, worker)
 		if err != nil {
 			return req, err
 		}
-		if err := checkSeatModels(p, seatSpecWriter, spec); err != nil {
+		if err := checkSeatModels(p, specSeat, spec); err != nil {
 			return req, err
 		}
 		req.SpecLane = spec
@@ -137,8 +131,8 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 }
 
 // reservedPaths lists the paths of every write seat other than the one that
-// runs. The scope gate refuses a change in them: a run in the code-writer seat
-// never edits the documents of the doc-writer, however the run was chosen.
+// runs. The scope gate refuses a change in them: a run in one write seat never
+// edits the paths of another, however the run was chosen.
 func reservedPaths(p config.Project, running string) []flow.Reserved {
 	var out []flow.Reserved
 	for _, name := range p.SeatNames() {
@@ -167,10 +161,10 @@ func noWorkerHarness(seat string) error {
 
 // writerClaudeHome is the Claude home of the writer's pane: the seat's own
 // setting, else the code writer's.
-func writerClaudeHome(l *ledger.Ledger, seat string) (string, error) {
-	keys := []string{writerClaudeHomeKey}
-	if seat != seatWriter {
-		keys = []string{"seat." + seat + ".claude-home", writerClaudeHomeKey}
+func writerClaudeHome(l *ledger.Ledger, p config.Project, seat string) (string, error) {
+	keys := []string{writerClaudeHomeKey(p)}
+	if seat != p.Role(config.RoleWriter) {
+		keys = []string{"seat." + seat + ".claude-home", writerClaudeHomeKey(p)}
 	}
 	return fromSettings(l, "", keys)
 }
@@ -182,7 +176,7 @@ func writerClaudeHome(l *ledger.Ledger, seat string) (string, error) {
 // still empty. With no candidate, none returns the error.
 func (a *App) fillLane(ctx context.Context, l *ledger.Ledger, p config.Project, lane flow.Lane, seat, tier string, candidates []config.Lane, none func() error) (flow.Lane, error) {
 	var err error
-	keys := keysOf(seat, tier)
+	keys := keysOf(p, seat, tier)
 	if lane.Harness, err = fromSettings(l, lane.Harness, keys.harness); err != nil {
 		return lane, err
 	}
@@ -220,7 +214,7 @@ func (a *App) fillLane(ctx context.Context, l *ledger.Ledger, p config.Project, 
 // It returns the filled lane, the actor name (empty when none or when the
 // model was overridden), and an error.
 func (a *App) fillLaneWithActor(ctx context.Context, l *ledger.Ledger, p config.Project, lane flow.Lane, seat, tier string, candidates []config.Lane, none func() error) (flow.Lane, string, error) {
-	keys := keysOf(seat, tier)
+	keys := keysOf(p, seat, tier)
 	// Read the actor from settings first, then from the seat override
 	actorName, err := fromSettings(l, "", keys.actor)
 	if err != nil {

@@ -69,7 +69,7 @@ func TestGuardActivityKeepsMovingNoInterrupt(t *testing.T) {
 	e := guardEnv(t, func(string) (time.Time, error) { return time.Now(), nil })
 	e.herdr.onRun = e.reportLater(200*time.Millisecond, "slow but moving")
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -97,7 +97,7 @@ func TestGuardOneStallThenReportLands(t *testing.T) {
 		}()
 	}
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -128,7 +128,7 @@ func TestGuardStallTwiceStopsKeepingWorktree(t *testing.T) {
 		return time.Time{}, nil
 	}
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil {
 		t.Fatal("Run succeeded; want the task stopped by a second stall")
 	}
@@ -205,7 +205,7 @@ func TestGuardFixWait(t *testing.T) {
 		}
 	}
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -288,7 +288,7 @@ func TestGuardStallResumeKeepsTheSeatRules(t *testing.T) {
 			}
 		}
 
-		id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+		id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 		if err != nil {
 			t.Fatalf("Run: %v", err)
 		}
@@ -321,7 +321,7 @@ func TestGuardActivityErrorTurnsGuardOff(t *testing.T) {
 	e := guardEnv(t, func(string) (time.Time, error) { return time.Time{}, errors.New("no session dir") })
 	e.herdr.onRun = e.reportLater(200*time.Millisecond, "done without activity data")
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v; an activity error must not fail the task", err)
 	}
@@ -341,7 +341,7 @@ func TestGuardNilActivityIsUnchanged(t *testing.T) {
 	e.deps.StallAfter = 50 * time.Millisecond
 	e.herdr.onRun = e.reportLater(150*time.Millisecond, "slow, no guard")
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -399,7 +399,7 @@ func TestGuardReportFiledDuringTheActivityCheckBeatsTheStall(t *testing.T) {
 	}
 	e.herdr.intErr = errors.New("agent_not_found")
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v (a finished task must not stop as stalled)", err)
 	}
@@ -417,7 +417,7 @@ func TestGuardReportFiledDuringTheInterruptBeatsTheInterruptError(t *testing.T) 
 	e.herdr.intErr = errors.New("agent_not_found") // the agent had already finished
 	e.herdr.onInterrupt = func() { _ = report.Write(e.reportDir, "T-1", "", "finished while interrupted") }
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -444,7 +444,7 @@ func TestGuardReportFiledBeforeTheSecondDecisionBeatsStalledTwice(t *testing.T) 
 		return time.Time{}, nil
 	}
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v (a report filed before the second decision must land)", err)
 	}
@@ -476,7 +476,7 @@ func TestGuardResumedActivityThenLaterStallStopsAfterOneInterrupt(t *testing.T) 
 		return lastSeen, nil
 	})
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil || !strings.Contains(err.Error(), "stalled") {
 		t.Fatalf("Run error = %v, want a stall stop", err)
 	}

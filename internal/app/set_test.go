@@ -117,7 +117,7 @@ func TestSetStoresSpecWriterKeys(t *testing.T) {
 // M3, so its harness, model and effort keys are refused with the message naming
 // the spec-writer lane, and nothing is stored.
 func TestSetRefusesPlanWriterLaneKeys(t *testing.T) {
-	const want = "the plan-writer uses the spec-writer lane in M3"
+	const want = "the plan seat plan-writer uses the lane of the spec seat spec-writer in M3"
 	a, repo := setRepo(t)
 	for _, key := range []string{
 		"seat.plan-writer.harness",

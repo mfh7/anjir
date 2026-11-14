@@ -54,10 +54,11 @@ func (s ledgerRuns) RunningRuns() ([]RunInfo, error) {
 }
 
 // isWriterRun reports whether the run fills the writer seat that its task's
-// stored request names. The code-writer needs no lookup: the watchdog knows
-// that role already. An unreadable request counts as not a writer.
+// stored request names. A run with no role is not one; the observer knows the
+// seat of the writer role without a lookup. An unreadable request counts as not
+// a writer.
 func (s ledgerRuns) isWriterRun(r ledger.RunningRun) bool {
-	if r.Role == "" || r.Role == "code-writer" {
+	if r.Role == "" {
 		return false
 	}
 	encoded, _, ok, err := s.l.TaskRequest(r.Task)
@@ -279,8 +280,9 @@ func (SystemClock) Now() time.Time { return time.Now() }
 // NewLedgerObserver wires an observer to the real sources: the ledger, the
 // herdr runner, the report inbox directory and the ledger settings that name
 // the manager and architect panes (managerKey, architectKey). claudeHome is the
-// Claude config home used when the claude.home setting is unset.
-func NewLedgerObserver(l *ledger.Ledger, r herdr.Runner, inbox, worktrees string, stallAfter time.Duration, managerKey, architectKey, claudeHome string) *Observer {
+// Claude config home used when the claude.home setting is unset. seats names
+// the seats of the four roles, which the caller reads from the project.
+func NewLedgerObserver(l *ledger.Ledger, r herdr.Runner, inbox, worktrees string, stallAfter time.Duration, managerKey, architectKey, claudeHome string, seats SeatNames) *Observer {
 	panes := herdrPanes{c: herdr.New(r)}
 	manager := managerPane{l: l, panes: panes, key: managerKey}
 	o := NewObserver(
@@ -297,9 +299,17 @@ func NewLedgerObserver(l *ledger.Ledger, r herdr.Runner, inbox, worktrees string
 		Panes:      panes,
 		Settings:   l,
 		ClaudeHome: claudeHome,
-		Seats:      seat.DefaultSeats(managerKey, architectKey),
+		Seats:      seat.DefaultSeats(seats.Manager, managerKey, seats.Architect, architectKey),
 		Rows:       l,
 		Manager:    manager,
 	})
-	return o
+	return o.WithRoles(seats.Writer, append([]string{seats.Reviewer}, seats.Reviewers...)...)
+}
+
+// SeatNames are the seats of the roles the observer needs. The names come from
+// the caller: the loop holds none of its own.
+type SeatNames struct {
+	Writer, Reviewer, Manager, Architect string
+	// Reviewers are the other seats that review (does = review).
+	Reviewers []string
 }

@@ -83,7 +83,7 @@ func (t *taskState) runSpec(ctx context.Context, d Deps) (string, error) {
 		// Inbox hygiene: a report left for the parent must not answer a child.
 		// The child's own task id is fresh (NewTask below), so its wait can only
 		// be answered by a report filed for it.
-		d.discardReports(ctx, t.id, seatWriter)
+		d.discardReports(ctx, t.id, d.roles().Writer)
 		childID, err := d.Ledger.NewTask(child.Title, child.tier(), "")
 		if err != nil {
 			return t.id, t.fail(ctx, d, fmt.Sprintf("create the task of ticket %s: %v", ticket.ID, err), err)
@@ -145,6 +145,9 @@ func childRequest(parentID string, parent Request, p config.Project, spec string
 		ReviewerProfile:  parent.ReviewerProfile,
 		WriterTextRule:   parent.WriterTextRule,
 		ReviewerTextRule: parent.ReviewerTextRule,
+		ReviewerSeat:     parent.ReviewerSeat,
+		SpecTextRule:     parent.SpecTextRule,
+		PlanTextRule:     parent.PlanTextRule,
 		SpecProfile:      parent.SpecProfile,
 		PlanProfile:      parent.PlanProfile,
 		WriterActor:      parent.WriterActor,

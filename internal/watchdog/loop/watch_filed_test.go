@@ -70,7 +70,7 @@ func newFiledWorld(t *testing.T, role string) *filedWorld {
 	w.obs = NewObserver(
 		ledgerRuns{l: l}, panes, inboxReports{dir: dir}, ledgerTasks{l: l}, ledgerEvents{l: l},
 		managerPane{l: l, panes: panes, key: testManagerKey}, clock, w.stall,
-	)
+	).WithRoles("code-writer", "code-reviewer")
 	return w
 }
 

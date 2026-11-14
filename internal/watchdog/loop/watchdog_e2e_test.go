@@ -129,7 +129,7 @@ func newEndToEnd(t *testing.T, tail, worktree string, chain decide.Chain) *endTo
 	if worktree == "" && infos[0].Worktree == "" {
 		t.Fatalf("run worktree is empty, want the default worktrees_dir/<task>")
 	}
-	observer := NewObserver(runs, herdrPanes{c: client}, inboxReports{dir: filepath.Join(repo, ".anjir2", "inbox")}, ledgerTasks{l: l}, ledgerEvents{l: l}, managerPane{l: l, panes: herdrPanes{c: client}, key: testManagerKey}, SystemClock{}, 0)
+	observer := NewObserver(runs, herdrPanes{c: client}, inboxReports{dir: filepath.Join(repo, ".anjir2", "inbox")}, ledgerTasks{l: l}, ledgerEvents{l: l}, managerPane{l: l, panes: herdrPanes{c: client}, key: testManagerKey}, SystemClock{}, 0).WithRoles("code-writer", "code-reviewer")
 	return &endToEnd{
 		t:      t,
 		l:      l,

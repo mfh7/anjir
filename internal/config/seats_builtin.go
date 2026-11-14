@@ -1,6 +1,9 @@
 package config
 
-import "github.com/mfh7/anjir/v2/assets"
+import (
+	"github.com/BurntSushi/toml"
+	"github.com/mfh7/anjir/v2/assets"
+)
 
 // embeddedSeats returns the built-in seats, read from assets/seats.toml, in
 // that file's order. The file is embedded and tested, so a read error is a
@@ -44,6 +47,8 @@ func builtinSeat(name string) (Seat, bool) {
 
 // BuiltinLoadError reports why the embedded seats cannot be read, or nil.
 func BuiltinLoadError() error {
-	_, err := assets.BuiltinSeats()
-	return err
+	if _, err := assets.BuiltinData(); err != nil {
+		return err
+	}
+	return checkRoles(Project{}, toml.MetaData{}, "")
 }

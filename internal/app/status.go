@@ -5,16 +5,21 @@ import (
 	"io"
 	"strings"
 
+	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/occupancy"
 )
 
-// statusSeats are the seats the Seats section lists, in order.
-var statusSeats = []string{"manager", "architect"}
+// statusSeats are the seats the Seats section lists, in order: the seats of the
+// manager and architect roles.
+func statusSeats(p config.Project) []string {
+	return []string{p.Role(config.RoleManager), p.Role(config.RoleArchitect)}
+}
 
-// codeWriterTiers are the per-tier model overrides of the code-writer seat the
-// Seats section shows after its configured model.
-var codeWriterTiers = []string{"one-shot", "reviewed", "spec"}
+// writerTiers are the per-tier model overrides of the writer seat the Seats
+// section shows after its configured model.
+var writerTiers = []string{flow.TierOneShot, flow.TierReviewed, flow.TierSpec}
 
 // Status prints what a seat (manager or architect) needs to know in one place:
 // the block the SessionStart hook injects for that seat, then the Seats,
@@ -31,6 +36,7 @@ func (a *App) Status(repo, seat string, stdout io.Writer) error {
 		settings  = map[string]string{}
 		rows      []occupancy.Row
 	)
+	p := settingsProject(repo)
 	l, err := openTurnLedger(repo)
 	if err != nil {
 		return err
@@ -40,7 +46,7 @@ func (a *App) Status(repo, seat string, stdout io.Writer) error {
 		if tasks, err = l.Tasks(); err != nil {
 			return err
 		}
-		for _, name := range statusSeats {
+		for _, name := range statusSeats(p) {
 			for _, key := range []string{"seat." + name + ".model", "seat." + name + ".observed-model"} {
 				v, ok, err := l.Setting(key)
 				if err != nil {
@@ -51,9 +57,10 @@ func (a *App) Status(repo, seat string, stdout io.Writer) error {
 				}
 			}
 		}
-		keys := []string{"seat.code-writer.model"}
-		for _, tier := range codeWriterTiers {
-			keys = append(keys, "seat.code-writer.model."+tier)
+		writer := p.Role(config.RoleWriter)
+		keys := []string{"seat." + writer + ".model"}
+		for _, tier := range writerTiers {
+			keys = append(keys, "seat."+writer+".model."+tier)
 		}
 		for _, key := range keys {
 			v, ok, err := l.Setting(key)
@@ -64,7 +71,7 @@ func (a *App) Status(repo, seat string, stdout io.Writer) error {
 				settings[key] = v
 			}
 		}
-		if rows, err = occupancyOf(l); err != nil {
+		if rows, err = occupancyOf(l, p); err != nil {
 			return err
 		}
 		if decisions, err = l.Decisions(); err != nil {
@@ -82,7 +89,7 @@ func (a *App) Status(repo, seat string, stdout io.Writer) error {
 	var b strings.Builder
 	b.WriteString(block)
 	b.WriteString("\n")
-	b.WriteString(seatsSection(settings))
+	b.WriteString(seatsSection(settings, p))
 	b.WriteString("\n")
 	b.WriteString(occupancySection(rows))
 	b.WriteString("\n")
@@ -93,17 +100,18 @@ func (a *App) Status(repo, seat string, stdout io.Writer) error {
 
 // seatsSection is the Seats block: per seat the configured model and the model
 // the watchdog observed.
-func seatsSection(settings map[string]string) string {
+func seatsSection(settings map[string]string, p config.Project) string {
 	var b strings.Builder
 	b.WriteString("Seats\n")
-	for _, seat := range statusSeats {
+	for _, seat := range statusSeats(p) {
 		fmt.Fprintf(&b, "%s  configured: %s  observed: %s\n", seat,
 			firstSet(settings["seat."+seat+".model"], "not set"),
 			firstSet(settings["seat."+seat+".observed-model"], "not observed"))
 	}
-	fmt.Fprintf(&b, "code-writer  model: %s", firstSet(settings["seat.code-writer.model"], "-"))
-	for _, tier := range codeWriterTiers {
-		fmt.Fprintf(&b, "  %s: %s", tier, firstSet(settings["seat.code-writer.model."+tier], "-"))
+	writer := p.Role(config.RoleWriter)
+	fmt.Fprintf(&b, "%s  model: %s", writer, firstSet(settings["seat."+writer+".model"], "-"))
+	for _, tier := range writerTiers {
+		fmt.Fprintf(&b, "  %s: %s", tier, firstSet(settings["seat."+writer+".model."+tier], "-"))
 	}
 	b.WriteString("\n")
 	return b.String()

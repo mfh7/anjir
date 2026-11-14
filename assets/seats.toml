@@ -1,11 +1,37 @@
-# The built-in seats. A seat is data: position, duties, profile and the optional keys
+# The built-in seats, the roles they fill and the defaults of the keys a seat leaves unset.
+# [roles] names the seat that fills each role of a run: writer, reviewer, spec, plan, manager
+# and architect. [seat_defaults] holds the built-in value of a seat key that a seat does not
+# set: tier (one-shot means no minimum) and models (empty means any model), and under
+# [seat_defaults.write] and [seat_defaults.review] the text_rule of a seat that writes and of
+# a seat that reviews. A write seat that names no reviewer is reviewed by the roles.reviewer
+# seat. A key missing here is a build defect. .anjir2/project.toml may override each key.
+#
+# A seat is data: position, duties, profile and the optional keys
 # does, paths, tier, reviewer, harness, model, effort, actor, skill (a file in
-# assets/skills), text_rule and models. text_rule replaces the flow's fixed text rule in
+# assets/skills), text_rule and models. text_rule replaces the default text rule in
 # the prompts of the seat's runs. models lists the models that may fill the seat; no
 # built-in seat sets it. The profile holds only what the duties do not say: a run's prompt opens
 # with "You are <position> on this team. Your duties: <duties>." and then the profile.
 # A [seats.<name>] table of .anjir2/project.toml changes the keys it sets or defines a new
 # seat. A lane (harness, model) is never built in: it is the user's choice.
+
+[roles]
+writer = "code-writer"
+reviewer = "code-reviewer"
+spec = "spec-writer"
+plan = "plan-writer"
+manager = "manager"
+architect = "architect"
+
+[seat_defaults]
+tier = "one-shot"
+models = []
+
+[seat_defaults.write]
+text_rule = "when the skills humanizer and antislop-code are available to you, use humanizer on the prose you write (docs, comments that are sentences, commit and report text) and antislop-code on code comments; do not install, download or ask for a skill; they never change the task, the scope or the tests, and the project's own style rules win. Use antislop during for this session. This is the session's explicit mode choice: do not ask which antislop mode to use and do not wait."
+
+[seat_defaults.review]
+text_rule = "when humanizer and antislop-code are available to you, check the diff against both: prose against humanizer, code comments against antislop-code. such findings are NON-blocking and marked (style) in the numbered list; do not install, download or ask for a skill; you stay read-only. Use antislop during for this session. This is the session's explicit mode choice: do not ask which antislop mode to use and do not wait; do not announce the mode, the VERDICT line stays first."
 
 [seats.manager]
 position = "Project Manager"

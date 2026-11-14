@@ -29,9 +29,6 @@ const (
 	claudeCommand = "claude"
 	// guardLines is how many lines of a pane the input-line guard reads.
 	guardLines = 20
-	// seatManager is the seat name of the manager, the one whose jobs are
-	// reported to row (f).
-	seatManager = "manager"
 )
 
 // JobPanes is what the seat observer reads from and types into herdr: the
@@ -126,7 +123,7 @@ func (o *Seats) ObserveJobs(ctx context.Context, now time.Time, warnings *[]stri
 	managerJobs := 0
 	for _, w := range waits {
 		jobs := jobsOf(all, w.claude)
-		if w.seat == seatManager {
+		if o.isManager(w.seat) {
 			managerJobs = len(jobs)
 		}
 		o.recordBackground(w.seat, now, len(jobs), warnings)
@@ -238,4 +235,15 @@ func (o *Seats) warnOnce(warnings *[]string, msg string) {
 	}
 	o.warned[msg] = true
 	*warnings = append(*warnings, msg)
+}
+
+// isManager reports whether the named seat is the manager's: the one whose
+// jobs are reported to row (f).
+func (o *Seats) isManager(name string) bool {
+	for _, s := range o.seats {
+		if s.Name == name && s.Manager {
+			return true
+		}
+	}
+	return false
 }

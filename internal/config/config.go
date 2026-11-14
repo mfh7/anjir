@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+	"github.com/mfh7/anjir/v2/assets"
 )
 
 // Lane identifies one dispatch lane (harness and model combination).
@@ -72,6 +73,12 @@ type Project struct {
 	// Seats holds the [seats.<name>] tables; Project.Seat merges them with the
 	// built-in seats, and a name that is not built in defines a new seat.
 	Seats map[string]SeatOverride `toml:"seats"`
+	// Roles is the [roles] table: it replaces, per key, the seat the built-in
+	// data names for a role. Project.Role reads it.
+	Roles assets.Roles `toml:"roles"`
+	// SeatDefaults is the [seat_defaults] table: it replaces, per key, the
+	// built-in default of a seat key that a seat leaves unset.
+	SeatDefaults assets.Defaults `toml:"seat_defaults"`
 }
 
 // Load reads <repoRoot>/.anjir2/project.toml and returns the Project configuration.
@@ -149,6 +156,9 @@ func Load(repoRoot string) (Project, error) {
 		return p, fmt.Errorf("min_free_disk_gb must be between 0 and 1000, got %d", p.MinFreeDiskGB)
 	}
 
+	if err := checkRoles(p, md, configPath); err != nil {
+		return p, err
+	}
 	if err := checkSeats(p, md, configPath, repoRoot); err != nil {
 		return p, err
 	}

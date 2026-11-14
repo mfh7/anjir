@@ -45,12 +45,13 @@ type watched struct {
 // code-writer's worktree rule, or the code-reviewer's read-only rule when the
 // interrupted agent is a reader.
 func (w watched) resumePrompt(d Deps) string {
-	return stallPromptFor(d.agentPrompt(w.id, w.dir), w.seat, w.inProgress())
+	reader := w.seat == d.roles().Reviewer
+	return stallPromptFor(d.agentPrompt(w.id, w.dir), reader, w.inProgress(d))
 }
 
 // inProgress is what the interrupted agent was doing, for its resume prompt.
-func (w watched) inProgress() string {
-	if w.seat == seatWriter || w.seat == "" {
+func (w watched) inProgress(d Deps) string {
+	if w.seat == d.roles().Writer || w.seat == "" {
 		return "the task"
 	}
 	return "the review"
@@ -85,13 +86,7 @@ type stallState struct {
 func (d Deps) waitReport(ctx context.Context, w watched) (string, error) {
 	ctx, cancel := context.WithDeadline(ctx, d.clock().Add(d.workerTimeout()))
 	defer cancel()
-	role := w.seat
-	switch role {
-	case seatWriter:
-		role = "" // worker reports use the empty role
-	case seatReviewer:
-		role = "reviewer" // reviewer reports use the "reviewer" role
-	}
+	role := d.reportRole(w.seat)
 	if w.activity == nil {
 		text, err := report.Wait(ctx, d.ReportDir, w.id, role, d.Poll)
 		if err != nil {
@@ -144,13 +139,7 @@ func (d Deps) checkStall(ctx context.Context, w watched, st *stallState) (text s
 	if st.off {
 		return "", false, nil
 	}
-	role := w.seat
-	switch role {
-	case seatWriter:
-		role = "" // worker reports use the empty role
-	case seatReviewer:
-		role = "reviewer" // reviewer reports use the "reviewer" role
-	}
+	role := d.reportRole(w.seat)
 	act, err := w.activity(w.harness, w.dir)
 	if err != nil {
 		return "", false, d.unknownActivity(w, st)

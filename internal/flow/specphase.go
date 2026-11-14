@@ -31,13 +31,6 @@ const (
 	maxListedChange = 5
 )
 
-// The run roles of the spec phase. Both runs fill the same lane: the request's
-// worker lane.
-const (
-	seatSpecWriter = "spec-writer"
-	seatPlanWriter = "plan-writer"
-)
-
 // specState is what the spec phase needs from the task that runs it: the state
 // Run carries. The worktree and its branch already exist; the phase creates
 // neither and lands nothing.
@@ -99,8 +92,8 @@ func (d Deps) specPhase(ctx context.Context, st specState) (specResult, error) {
 		return stop(err.Error(), err)
 	}
 
-	specRun := specPrompt(st.req.SpecProfile, st.req.Prompt, d.agentPrompt(st.id, st.dir), st.req.Scope)
-	if err := d.phaseAgent(ctx, st, panes, seatSpecWriter, "spec phase", specRun); err != nil {
+	specRun := specPrompt(d.roles().Spec, st.req.SpecProfile, st.req.SpecTextRule, st.req.Prompt, d.agentPrompt(st.id, st.dir), st.req.Scope)
+	if err := d.phaseAgent(ctx, st, panes, d.roles().Spec, "spec phase", specRun); err != nil {
 		return stop(err.Error(), err)
 	}
 	if err := d.checkPlanDir(st.dir); err != nil {
@@ -117,9 +110,9 @@ func (d Deps) specPhase(ctx context.Context, st specState) (specResult, error) {
 	// not answer the plan-writer's wait: both agents file under the empty
 	// worker role, so the inbox is drained before the plan launch, as the fix
 	// rounds drain it.
-	d.discardReports(ctx, st.id, seatWriter)
-	planRun := planPrompt(st.req.PlanProfile, st.req.Prompt, d.agentPrompt(st.id, st.dir), st.req.Scope)
-	if err := d.phaseAgent(ctx, st, panes, seatPlanWriter, "plan phase", planRun); err != nil {
+	d.discardReports(ctx, st.id, d.roles().Writer)
+	planRun := planPrompt(d.roles().Plan, st.req.PlanProfile, st.req.PlanTextRule, st.req.Prompt, d.agentPrompt(st.id, st.dir), st.req.Scope)
+	if err := d.phaseAgent(ctx, st, panes, d.roles().Plan, "plan phase", planRun); err != nil {
 		return stop(err.Error(), err)
 	}
 	if err := d.checkPlanDir(st.dir); err != nil {
@@ -222,7 +215,7 @@ func (d Deps) phaseAgent(ctx context.Context, st specState, panes *phasePanes, s
 		}
 		return fmt.Errorf("%s: %s", label, exit.reason)
 	}
-	rep, err := d.waitReport(ctx, watched{id: st.id, pane: pane, harness: lane.Harness, dir: st.dir, seat: seatWriter, note: st.note, activity: d.Activity, apiError: d.APIError})
+	rep, err := d.waitReport(ctx, watched{id: st.id, pane: pane, harness: lane.Harness, dir: st.dir, seat: d.roles().Writer, note: st.note, activity: d.Activity, apiError: d.APIError})
 	if err != nil {
 		return fmt.Errorf("%s: %s: %w", label, reportFailure(ctx, d.workerTimeout(), err), err)
 	}

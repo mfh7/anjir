@@ -76,7 +76,7 @@ func TestResolveCarriesSeatTextRules(t *testing.T) {
 		t.Fatalf("rules = %q, %q", got.WriterTextRule, got.ReviewerTextRule)
 	}
 	e.p.Seats = nil
-	if got, err = e.resolve(t); err != nil || got.WriterTextRule != "" || got.ReviewerTextRule != "" {
+	if got, err = e.resolve(t); err != nil || got.WriterTextRule != oldWriteRule || got.ReviewerTextRule != oldReviewRule {
 		t.Fatalf("seats without a rule: %q, %q, %v", got.WriterTextRule, got.ReviewerTextRule, err)
 	}
 }
@@ -91,5 +91,42 @@ func TestUnknownSeatErrorListsSeatNames(t *testing.T) {
 	_, _, err := e.a.fillLaneWithActor(context.Background(), e.l, e.p, flow.Lane{}, "no-such-seat", "", nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "the seats are manager, code-writer") || !strings.Contains(err.Error(), "doc-reviewer") {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+// A project [seat_defaults.write] text_rule reaches the worker, spec and plan
+// rules of a spec-tier request; [seat_defaults.review] reaches the reviewer's.
+func TestResolveCarriesProjectDefaultTextRules(t *testing.T) {
+	e := newSpecResolveEnv(t)
+	e.p.SeatDefaults.Write.TextRule = "PROJECT WRITE"
+	e.p.SeatDefaults.Review.TextRule = "PROJECT REVIEW"
+	got, err := e.resolve(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.WriterTextRule != "PROJECT WRITE" || got.SpecTextRule != "PROJECT WRITE" || got.PlanTextRule != "PROJECT WRITE" || got.ReviewerTextRule != "PROJECT REVIEW" {
+		t.Fatalf("rules = %q, %q, %q, %q", got.WriterTextRule, got.SpecTextRule, got.PlanTextRule, got.ReviewerTextRule)
+	}
+	// The spec seat's own rule wins for the spec prompt only.
+	e.p.Seats = map[string]config.SeatOverride{"spec-writer": {TextRule: "SPEC OWN"}}
+	if got, err = e.resolve(t); err != nil || got.SpecTextRule != "SPEC OWN" || got.PlanTextRule != "PROJECT WRITE" {
+		t.Fatalf("spec rule = %q, plan rule = %q, err %v", got.SpecTextRule, got.PlanTextRule, err)
+	}
+}
+
+// A project whose roles name other seats gets those seats' profiles and rules:
+// the reviewer role's seat reviews a writer seat that names no reviewer.
+func TestResolveReadsTheRolesOfTheProject(t *testing.T) {
+	e := newSpecResolveEnv(t)
+	e.p.Seats = map[string]config.SeatOverride{
+		"alt-reviewer": {Position: "Alt Reviewer", Duties: "reviews", Does: "review", TextRule: "ALT RULE"},
+	}
+	e.p.Roles.Reviewer = "alt-reviewer"
+	got, err := e.resolve(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ReviewerTextRule != "ALT RULE" || !strings.Contains(got.ReviewerProfile, "Alt Reviewer") {
+		t.Fatalf("reviewer rule %q profile %q, want the alt-reviewer seat's", got.ReviewerTextRule, got.ReviewerProfile)
 	}
 }

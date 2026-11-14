@@ -23,7 +23,10 @@ type PaneProbe interface {
 
 // Member is one row of the TEAM section of the board snapshot.
 type Member struct {
-	Seat  string // the role: manager, architect, code-writer, code-reviewer
+	Seat string // the seat that fills the row, as a run records it
+	// Role is the role the seat fills: RoleManager, RoleArchitect, RoleWriter
+	// or RoleReviewer, empty for any other seat.
+	Role  string
 	Agent string // the harness: claude, pi, etc.
 	Model string // the model name; for manager/architect the observed or else the configured one, empty when neither
 	// ModelSource says where Model of a manager or architect comes from:
@@ -52,49 +55,51 @@ const waitingBG = "waiting (bg)"
 // It is a pure function so it can be tested without a ledger. now is the
 // snapshot time, against which the background settings are judged.
 //
-// Settings keys:
-//   - manager.pane, seat.manager.observed-model, seat.manager.model, seat.manager.background
-//   - architect.pane, seat.architect.observed-model, seat.architect.model, seat.architect.background
-//   - seat.manager.api-error, seat.architect.api-error
-//   - seat.code-writer.harness, seat.code-writer.model
-//   - seat.code-reviewer.harness, seat.code-reviewer.model
+// Settings keys, with <seat> the seat of each role:
+//   - manager.pane, seat.<seat>.observed-model, seat.<seat>.model, seat.<seat>.background
+//   - architect.pane, seat.<seat>.observed-model, seat.<seat>.model, seat.<seat>.background
+//   - seat.<seat>.api-error for the manager and architect seats
+//   - seat.<seat>.harness, seat.<seat>.model for the writer and reviewer seats
 //
+// roles names the seat of each role; the caller reads it from the project.
 // runningRuns: runs with status "running", ordered by run id.
 // probeResults: map[pane]PaneStatus, may be nil.
 // actors: model to actor name, from actorsByModel, may be nil. A member's actor
 // is its run's stored actor, else the name for its model.
-func buildTeam(settings map[string]string, runningRuns []runInfo, probeResults map[string]PaneStatus, actors map[string]string, now time.Time) []Member {
+func buildTeam(settings map[string]string, runningRuns []runInfo, probeResults map[string]PaneStatus, actors map[string]string, roles Roles, now time.Time) []Member {
 	var team []Member
 
 	// Manager row: only when manager.pane is set
 	if managerPane, ok := settings["manager.pane"]; ok && managerPane != "" {
-		state := seatState(probeState(managerPane, probeResults), settings["seat.manager.background"], now)
-		model, source := seatModel(settings, "manager")
+		state := seatState(probeState(managerPane, probeResults), settings["seat."+roles.Manager+".background"], now)
+		model, source := seatModel(settings, roles.Manager)
 		team = append(team, Member{
-			Seat:        "manager",
+			Seat:        roles.Manager,
+			Role:        RoleManager,
 			Agent:       "claude",
 			Model:       model,
 			ModelSource: source,
 			Actor:       actorFor(model, actors),
 			Pane:        managerPane,
 			State:       state,
-			APIError:    settings["seat.manager.api-error"],
+			APIError:    settings["seat."+roles.Manager+".api-error"],
 		})
 	}
 
 	// Architect row: only when architect.pane is set
 	if architectPane, ok := settings["architect.pane"]; ok && architectPane != "" {
-		state := seatState(probeState(architectPane, probeResults), settings["seat.architect.background"], now)
-		model, source := seatModel(settings, "architect")
+		state := seatState(probeState(architectPane, probeResults), settings["seat."+roles.Architect+".background"], now)
+		model, source := seatModel(settings, roles.Architect)
 		team = append(team, Member{
-			Seat:        "architect",
+			Seat:        roles.Architect,
+			Role:        RoleArchitect,
 			Agent:       "claude",
 			Model:       model,
 			ModelSource: source,
 			Actor:       actorFor(model, actors),
 			Pane:        architectPane,
 			State:       state,
-			APIError:    settings["seat.architect.api-error"],
+			APIError:    settings["seat."+roles.Architect+".api-error"],
 		})
 	}
 
@@ -106,6 +111,7 @@ func buildTeam(settings map[string]string, runningRuns []runInfo, probeResults m
 		}
 		team = append(team, Member{
 			Seat:  run.Role,
+			Role:  roles.roleOf(run.Role),
 			Agent: run.Harness,
 			Model: run.Model,
 			Actor: actor,
@@ -115,8 +121,8 @@ func buildTeam(settings map[string]string, runningRuns []runInfo, probeResults m
 		})
 	}
 
-	// Idle seats: code-writer and code-reviewer that have no running run
-	for _, seatName := range []string{"code-writer", "code-reviewer"} {
+	// Idle seats: the writer and reviewer seats that have no running run
+	for _, seatName := range []string{roles.Writer, roles.Reviewer} {
 		hasRunning := false
 		for _, run := range runningRuns {
 			if run.Role == seatName {
@@ -136,6 +142,7 @@ func buildTeam(settings map[string]string, runningRuns []runInfo, probeResults m
 		// Always add idle seat rows, even with empty settings
 		team = append(team, Member{
 			Seat:  seatName,
+			Role:  roles.roleOf(seatName),
 			Agent: harness,
 			Model: model,
 			Actor: actorFor(model, actors),

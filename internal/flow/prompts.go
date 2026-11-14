@@ -55,52 +55,31 @@ func reviewSite(dir string) string {
 // carries the sentence.
 const scratchRule = "your TMPDIR is this task's scratch folder: keep temporary copies there and do not delete anything there (no rm of your copies): anjir2 removes it when the task ends."
 
-// textRule is the writer's text rule. The seat skills tell a writer to use
-// humanizer and antislop-code, but a flow run reads only its launch prompt, and
-// a fresh session that loads the antislop core skill would ask which mode to
-// use and wait. So the prompt names the skills, forbids installing them, and
-// makes the mode choice itself.
-const textRule = "when the skills humanizer and antislop-code are available to you, use humanizer on the prose you write (docs, comments that are sentences, commit and report text) and antislop-code on code comments; do not install, download or ask for a skill; they never change the task, the scope or the tests, and the project's own style rules win. Use antislop during for this session. This is the session's explicit mode choice: do not ask which antislop mode to use and do not wait."
-
-// reviewTextRule is the reviewer's text rule: the same skills, checked against
-// the diff, with findings that never block. The verdict line stays first, so
-// the reviewer does not announce the mode the antislop skill would announce.
-const reviewTextRule = "when humanizer and antislop-code are available to you, check the diff against both: prose against humanizer, code comments against antislop-code. such findings are NON-blocking and marked (style) in the numbered list; do not install, download or ask for a skill; you stay read-only. Use antislop during for this session. This is the session's explicit mode choice: do not ask which antislop mode to use and do not wait; do not announce the mode, the VERDICT line stays first."
-
-// firstRule is the seat's own text rule when it sets one, else the flow's fixed
-// rule.
-func firstRule(seatRule, fixed string) string {
-	if seatRule != "" {
-		return seatRule
-	}
-	return fixed
-}
-
 // workerPrompt is the prompt the worker is launched with: the code-writer
 // profile, the worktree rule, the scratch rule, the user's request, the
 // reporting instruction and the guard rails. The worker pastes the report line
 // into a shell, so the executable path is POSIX-quoted.
-func workerPrompt(profile, seatRule, userPrompt string, a agentPrompt, scope []string) string {
+func workerPrompt(profile, textRule, userPrompt string, a agentPrompt, scope []string) string {
 	rule := ""
 	if len(scope) > 0 {
 		rule = fmt.Sprintf("\n\nyou may change files only under these paths: %s. do not create or edit any other file; a change outside them is undone and counts against you.", scopeText(scope))
 	}
 	return seatSpec(profile, fmt.Sprintf("%s\n\n%s\n\n%s%s\n\n%s\n\nwhen done, %s\n\ndo not push; do not merge",
-		worktreeRule(a.dir), scratchRule, userPrompt, rule, firstRule(seatRule, textRule), reportHow(a.exe, a.id, "<short summary>")))
+		worktreeRule(a.dir), scratchRule, userPrompt, rule, textRule, reportHow(a.exe, a.id, "<short summary>")))
 }
 
 // specPrompt is the spec-writer's launch prompt: the seat profile, the
 // worktree rule, the request, the scope rule, the instruction to write only
 // .anjir-plan/spec.md, the reporting instruction and the guard rails. The spec
 // is short and for the model: it never asks the user anything.
-func specPrompt(profile, userPrompt string, a agentPrompt, scope []string) string {
+func specPrompt(seat, profile, textRule, userPrompt string, a agentPrompt, scope []string) string {
 	return seatSpec(profile, fmt.Sprintf(`%s
 
 %s
 
 %s
 
-you are the spec-writer of this task. write a SHORT spec for the model, not a document for a user: no questions to the user, no approval, no waiting.
+you are the %s of this task. write a SHORT spec for the model, not a document for a user: no questions to the user, no approval, no waiting.
 
 write the spec as one markdown file at %s, and change nothing else in this worktree: every change outside %s/ stops the task. do not commit. the spec holds: the requirement and the goal as the request gives them, each goal mapped to an acceptance check, the design decisions, the risks, and the work split.%s
 
@@ -109,7 +88,7 @@ write the spec as one markdown file at %s, and change nothing else in this workt
 when done, %s
 
 do not push; do not merge`,
-		worktreeRule(a.dir), scratchRule, userPrompt, specPromptPath, planDir, specScopeRule(scope), textRule, reportHow(a.exe, a.id, "<short summary>")))
+		worktreeRule(a.dir), scratchRule, userPrompt, seat, specPromptPath, planDir, specScopeRule(scope), textRule, reportHow(a.exe, a.id, "<short summary>")))
 }
 
 // planPrompt is the plan-writer's launch prompt: the seat profile, the
@@ -117,14 +96,14 @@ do not push; do not merge`,
 // and write only .anjir-plan/tickets.toml in the format of internal/plan, the
 // reporting instruction and the guard rails. The format text is the package's
 // own Format constant, so the prompt cannot drift from Parse.
-func planPrompt(profile, userPrompt string, a agentPrompt, scope []string) string {
+func planPrompt(seat, profile, textRule, userPrompt string, a agentPrompt, scope []string) string {
 	return seatSpec(profile, fmt.Sprintf(`%s
 
 %s
 
 %s
 
-you are the plan-writer of this task. read %s and the code in this worktree, then write the plan as one file at %s, and change nothing else in this worktree: every change outside %s/ stops the task. do not commit.
+you are the %s of this task. read %s and the code in this worktree, then write the plan as one file at %s, and change nothing else in this worktree: every change outside %s/ stops the task. do not commit.
 
 the format of the plan:
 
@@ -137,7 +116,7 @@ at most 12 tickets, each small enough for one session. tier is one-shot unless t
 when done, %s
 
 do not push; do not merge`,
-		worktreeRule(a.dir), scratchRule, userPrompt, specPromptPath, planPromptPath, planDir, plan.Format, specScopeRule(scope), textRule, reportHow(a.exe, a.id, "<short summary>")))
+		worktreeRule(a.dir), scratchRule, userPrompt, seat, specPromptPath, planPromptPath, planDir, plan.Format, specScopeRule(scope), textRule, reportHow(a.exe, a.id, "<short summary>")))
 }
 
 // specScopeRule is the scope sentence of the spec phase's prompts: the request
@@ -194,9 +173,9 @@ func baseMovedRule(base string) string {
 // diffstat of the branch against the base, the instruction to run the project
 // and not only read the diff, and the verdict line the message must end with.
 // The executable path is POSIX-quoted.
-func reviewerPrompt(profile, seatRule, request string, a agentPrompt, base string, scope []string, stat string) string {
+func reviewerPrompt(profile, textRule, request string, a agentPrompt, base string, scope []string, stat string) string {
 	return seatSpec(profile, fmt.Sprintf("%s\n\n%s review the diff of this worktree branch against %s (git diff %s...HEAD) for bugs against the request above.\n%s\n\n%s\n\ndiffstat against %s:\n%s\n\n%s\n\n%s\n\n%s\n\n%s\n\n%s",
-		request, readOnlyRule(a.dir), base, base, reviewSite(a.dir), scopeRule(scope), base, stat, baseMovedRule(base), runInCopy, firstRule(seatRule, reviewTextRule), scratchRule, reviewerReport(a.exe, a.id)))
+		request, readOnlyRule(a.dir), base, base, reviewSite(a.dir), scopeRule(scope), base, stat, baseMovedRule(base), runInCopy, textRule, scratchRule, reviewerReport(a.exe, a.id)))
 }
 
 // verifyPrompt is the verification round's launch prompt: the code-reviewer
@@ -205,7 +184,7 @@ func reviewerPrompt(profile, seatRule, request string, a agentPrompt, base strin
 // The reviewer checks only whether each finding is really fixed, by running the
 // project, and that the fix broke nothing else. It ends with the same report
 // instruction as the review.
-func verifyPrompt(profile, seatRule, request string, a agentPrompt, base string, scope []string, stat, findings string) string {
+func verifyPrompt(profile, textRule, request string, a agentPrompt, base string, scope []string, stat, findings string) string {
 	return seatSpec(profile, fmt.Sprintf(`%s
 
 %s
@@ -232,7 +211,7 @@ diffstat against %s:
 %s
 
 %s`,
-		request, readOnlyRule(a.dir), reviewSite(a.dir), tail(findings, maxTailRunes), scopeRule(scope), runInCopy, firstRule(seatRule, reviewTextRule), scratchRule, base, stat, baseMovedRule(base), reviewerReport(a.exe, a.id)))
+		request, readOnlyRule(a.dir), reviewSite(a.dir), tail(findings, maxTailRunes), scopeRule(scope), runInCopy, textRule, scratchRule, base, stat, baseMovedRule(base), reviewerReport(a.exe, a.id)))
 }
 
 // readOnlyRule is the opening of every reviewer prompt: the role, the rules
@@ -273,7 +252,7 @@ func reviewFixPrompt(a agentPrompt, findings string) string {
 // resume: it repeats the worktree rule so the rest of the session is pinned to
 // the worktree.
 func stallPrompt(a agentPrompt) string {
-	return stallPromptFor(a, seatWriter, "the task")
+	return stallPromptFor(a, false, "the task")
 }
 
 // stallPromptFor is the stall resume of a seat: the code-writer is sent back to
@@ -282,9 +261,9 @@ func stallPrompt(a agentPrompt) string {
 // names the completed work in the report sentence ("the task", "the review").
 // A resumed reviewer keeps the verdict template: its report is still judged by
 // its first VERDICT line.
-func stallPromptFor(a agentPrompt, seat, what string) string {
+func stallPromptFor(a agentPrompt, reader bool, what string) string {
 	here, report := worktreeRule(a.dir), reportHow(a.exe, a.id, "<short summary>")
-	if seat == seatReviewer {
+	if reader {
 		here, report = readOnlyRule(a.dir), reviewerReport(a.exe, a.id)
 	}
 	return fmt.Sprintf("%s\n\nyour last command ran for a long time without output and was interrupted. do not start servers or other long running commands in the foreground: start them in the background with output to a file and stop them yourself. finish %s. %s",

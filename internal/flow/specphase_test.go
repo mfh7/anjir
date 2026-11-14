@@ -42,7 +42,7 @@ func newSpecFixture(t *testing.T) *specFixture {
 		base:   "main",
 		branch: "t/1-spec-work",
 		dir:    dir,
-		req:    Request{Title: "Spec work", Prompt: "build it", Harness: "fake"},
+		req:    Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Spec work", Prompt: "build it", Harness: "fake"},
 		p:      e.project,
 		runs:   newRunBook(e.led),
 		note:   func(kind, line string) error { return e.led.AddEvent(id, kind, line) },
@@ -438,8 +438,8 @@ func TestSpecPhaseWorkerTimeoutAppliesToBothAgents(t *testing.T) {
 func TestSpecPhasePrompts(t *testing.T) {
 	a := promptAgent("/bin/anjir2", "T-3")
 	scope := []string{"internal/flow"}
-	sp := specPrompt("You are Spec Writer.", "build the thing", a, scope)
-	pp := planPrompt("You are Plan Writer.", "build the thing", a, scope)
+	sp := specPrompt("spec-writer", "You are Spec Writer.", textRule, "build the thing", a, scope)
+	pp := planPrompt("plan-writer", "You are Plan Writer.", textRule, "build the thing", a, scope)
 	for name, p := range map[string]string{"specPrompt": sp, "planPrompt": pp} {
 		for _, want := range []string{
 			worktreeRule(a.dir),

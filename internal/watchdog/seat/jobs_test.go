@@ -151,7 +151,7 @@ func newJobFixture(t *testing.T) *jobFixture {
 	f.obs.settings = f.settings
 	f.obs.claudeHome = t.TempDir()
 	f.obs.seats = []Seat{
-		{Name: "manager", PaneKey: "manager.pane"},
+		{Name: "manager", PaneKey: "manager.pane", Manager: true},
 		{Name: "architect", PaneKey: "architect.pane"},
 	}
 	f.obs.WithJobs(f.jp, f.procs.Procs, f.guard)

@@ -174,7 +174,7 @@ func newObserverFixture(t *testing.T, now time.Time) *observerFixture {
 		manager: &fakeManager{},
 		clock:   &fakeClock{now: now},
 	}
-	f.obs = loop.NewObserver(f.runs, f.panes, f.reports, f.tasks, f.events, f.manager, f.clock, 10*time.Minute)
+	f.obs = loop.NewObserver(f.runs, f.panes, f.reports, f.tasks, f.events, f.manager, f.clock, 10*time.Minute).WithRoles("code-writer", "code-reviewer")
 	return f
 }
 
@@ -295,7 +295,7 @@ func TestObserverRestartStartsTheClockAgain(t *testing.T) {
 	// The observer restarts long after the first sighting.
 	restart := t0.Add(15 * time.Minute)
 	f.clock.now = restart
-	f.obs = loop.NewObserver(f.runs, f.panes, f.reports, f.tasks, f.events, f.manager, f.clock, 10*time.Minute)
+	f.obs = loop.NewObserver(f.runs, f.panes, f.reports, f.tasks, f.events, f.manager, f.clock, 10*time.Minute).WithRoles("code-writer", "code-reviewer")
 	res := f.tick(t)
 	if got := res.Runs[0].LastOutput; !got.Equal(restart) {
 		t.Fatalf("restarted first sighting LastOutput = %v, want Now %v", got, restart)
@@ -1169,5 +1169,71 @@ func TestObserverManagerDoneCountsAsIdle(t *testing.T) {
 	res := f.tick(t)
 	if !res.ManagerIdle || !res.ManagerIdleSince.Equal(t0) {
 		t.Fatalf("done = idle %v since %v, want idle since %v", res.ManagerIdle, res.ManagerIdleSince, t0)
+	}
+}
+
+// TestObserverUsesTheSeatsItIsGiven: the observer recognises the writer and the
+// reviewer by the seat names its caller gives it, not by any name of its own.
+func TestObserverUsesTheSeatsItIsGiven(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	now := time.Date(2026, 11, 10, 8, 0, 0, 0, time.UTC)
+	f := newObserverFixture(t, now)
+	f.obs.WithRoles("alt-writer", "alt-reviewer")
+	f.runs.infos = []loop.RunInfo{
+		{RunID: 1, Task: "T-1", Role: "alt-writer", Pane: "p1", Started: now},
+		{RunID: 2, Task: "T-1", Role: "alt-reviewer", Pane: "p2", Started: now},
+		{RunID: 3, Task: "T-2", Role: "code-reviewer", Pane: "p3", Started: now},
+	}
+	for _, p := range []string{"p1", "p2", "p3"} {
+		f.panes.states[p] = loop.PaneState{Exists: true, HasAgent: true, Status: "idle"}
+	}
+	f.reports.filed[reportKey("T-1", "reviewer")] = true
+	res := f.tick(t)
+	if !res.Runs[0].Writer || res.Runs[1].Writer {
+		t.Errorf("Writer = %v, %v; want the alt-writer run only", res.Runs[0].Writer, res.Runs[1].Writer)
+	}
+	if !res.Runs[0].ReviewerActive {
+		t.Error("the alt-writer run sees no running alt-reviewer")
+	}
+	if !res.Runs[1].ReportFiled {
+		t.Error("the alt-reviewer run does not read its report under the reviewer role")
+	}
+	if res.Runs[2].Writer || res.Runs[2].ReviewerActive {
+		t.Error("a run in a seat the observer was not given is treated as a writer or reviewer")
+	}
+}
+
+// TestObserverTreatsEveryReviewerSeatAsAReviewer: a run in a second review seat
+// is read like the first: its report is a review report, and while it runs the
+// writer of its task sees an active review.
+func TestObserverTreatsEveryReviewerSeatAsAReviewer(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	now := time.Date(2026, 11, 10, 8, 0, 0, 0, time.UTC)
+	f := newObserverFixture(t, now)
+	f.obs.WithRoles("w-seat", "rev-a", "rev-b")
+	f.runs.infos = []loop.RunInfo{
+		{RunID: 1, Task: "T-1", Role: "w-seat", Pane: "p1", Started: now},
+		{RunID: 2, Task: "T-1", Role: "rev-b", Pane: "p2", Started: now},
+		{RunID: 3, Task: "T-2", Role: "other-writer", Pane: "p3", Started: now},
+		{RunID: 4, Task: "T-2", Role: "reviewer", Pane: "p4", Started: now},
+	}
+	for _, p := range []string{"p1", "p2", "p3", "p4"} {
+		f.panes.states[p] = loop.PaneState{Exists: true, HasAgent: true, Status: "idle"}
+	}
+	f.reports.filed[reportKey("T-1", "reviewer")] = true
+	res := f.tick(t)
+	if !res.Runs[0].ReviewerActive {
+		t.Error("the writer sees no active review while rev-b runs")
+	}
+	if !res.Runs[1].ReportFiled {
+		t.Error("the rev-b run does not read its report under the reviewer role")
+	}
+	if !res.Runs[2].ReviewerActive {
+		t.Error("the legacy role word reviewer no longer counts as a reviewer")
+	}
+	if res.Runs[0].ReportFiled {
+		t.Error("a write seat run reads a review report as its own")
 	}
 }

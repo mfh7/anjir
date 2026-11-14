@@ -160,6 +160,12 @@ type Observer struct {
 	// start, and lives only in memory.
 	lastRunLive time.Time
 
+	// writerSeat is the seat of the writer role and reviewerSeats the names of
+	// every seat that reviews, set by WithRoles. A run in the writer seat is a
+	// writer; a run in any reviewer seat is a reviewer.
+	writerSeat    string
+	reviewerSeats map[string]bool
+
 	// seats is the seat observer of the manager and the architect: the observed
 	// models (O2) and the background jobs (D-16), see package seat. Nil turns it off.
 	seats *seat.Seats
@@ -334,11 +340,11 @@ func (o *Observer) observeRun(ctx context.Context, info RunInfo, all []RunInfo, 
 		Task:           info.Task,
 		Pane:           info.Pane,
 		Role:           info.Role,
-		Writer:         info.Writer,
+		Writer:         info.Writer || (o.writerSeat != "" && info.Role == o.writerSeat),
 		Launched:       true,
 		StartedAt:      info.Started,
-		ReportFiled:    o.reports.Filed(info.Task, reportRole(info.Role), info.Started),
-		ReviewerActive: reviewerActive(info, all),
+		ReportFiled:    o.reports.Filed(info.Task, o.reportRole(info.Role), info.Started),
+		ReviewerActive: o.reviewerActive(info, all),
 	}
 
 	seen := o.seen[info.RunID]
@@ -503,23 +509,37 @@ func hashTail(tail string) uint64 {
 
 // reportRole maps a run role to the report role its report is filed under: a
 // reviewer's report is tagged "reviewer", every other run's is the worker's.
-func reportRole(role string) string {
-	if isReviewerRole(role) {
+func (o *Observer) reportRole(role string) string {
+	if o.isReviewerRole(role) {
 		return reviewerRole
 	}
 	return ""
 }
 
-// isReviewerRole reports whether role is a reviewer seat.
-func isReviewerRole(role string) bool {
-	return role == "code-reviewer" || role == "reviewer"
+// isReviewerRole reports whether role is a reviewer seat or the older role
+// name "reviewer" that earlier ledgers stored.
+func (o *Observer) isReviewerRole(role string) bool {
+	return role == reviewerRole || o.reviewerSeats[role]
+}
+
+// WithRoles tells the observer the seat of the writer role and the names of
+// every seat that reviews, which the caller reads from the project. It returns o.
+func (o *Observer) WithRoles(writer string, reviewers ...string) *Observer {
+	o.writerSeat = writer
+	o.reviewerSeats = make(map[string]bool, len(reviewers))
+	for _, n := range reviewers {
+		if n != "" {
+			o.reviewerSeats[n] = true
+		}
+	}
+	return o
 }
 
 // reviewerActive reports whether another running run of the same task fills a
 // reviewer role.
-func reviewerActive(info RunInfo, all []RunInfo) bool {
+func (o *Observer) reviewerActive(info RunInfo, all []RunInfo) bool {
 	for _, other := range all {
-		if other.RunID != info.RunID && other.Task == info.Task && isReviewerRole(other.Role) {
+		if other.RunID != info.RunID && other.Task == info.Task && o.isReviewerRole(other.Role) {
 			return true
 		}
 	}

@@ -133,7 +133,7 @@ func (a *App) seatContextBlock(repo, seat, source string, tasks []ledger.Task, d
 
 	header := fmt.Sprintf("anjir2 context refresh for the %s seat (%s)\n\n", seat, source)
 	handoffText := handoffSection(handoff, at, hasHandoff)
-	skill := fmt.Sprintf("Your skill: anjir2-%s. Continue from the handoff above.\n", seat)
+	skill := fmt.Sprintf("Your skill: anjir2-%s. Continue from the handoff above.\n", settingsProject(repo).Role(seat))
 	// The fixed parts: header, the win line with its blank line, the handoff
 	// with its blank line, the blank line after the tickets, and the skill line.
 	room := sessionStartBlockLimit - len(header) - len(decisionsWinLine) - 1 -

@@ -33,7 +33,7 @@ func (f *fakePaneProbe) State(ctx context.Context, pane string) (PaneStatus, err
 func TestBuildTeamNoSettingsNoRuns(t *testing.T) {
 	// No settings and no runs: both idle seat rows should still appear
 	settings := map[string]string{}
-	team := buildTeam(settings, nil, nil, nil, testNow)
+	team := buildTeam(settings, nil, nil, nil, testRoles, testNow)
 	if len(team) != 2 {
 		t.Fatalf("expected 2 team members, got %d", len(team))
 	}
@@ -58,7 +58,7 @@ func TestBuildTeamManagerPaneIdle(t *testing.T) {
 			"m1": {Exists: true, HasAgent: true, Status: "idle"},
 		},
 	}
-	team := buildTeam(settings, nil, probe.states, nil, testNow)
+	team := buildTeam(settings, nil, probe.states, nil, testRoles, testNow)
 	if len(team) != 3 {
 		t.Fatalf("expected 3 team members, got %d: %+v", len(team), team)
 	}
@@ -83,7 +83,7 @@ func TestBuildTeamArchitectPaneGone(t *testing.T) {
 			"a1": {Exists: false},
 		},
 	}
-	team := buildTeam(settings, nil, probe.states, nil, testNow)
+	team := buildTeam(settings, nil, probe.states, nil, testRoles, testNow)
 	if len(team) != 3 {
 		t.Fatalf("expected 3 team members, got %d: %+v", len(team), team)
 	}
@@ -105,7 +105,7 @@ func TestBuildTeamArchitectPaneNoAgent(t *testing.T) {
 			"a1": {Exists: true, HasAgent: false},
 		},
 	}
-	team := buildTeam(settings, nil, probe.states, nil, testNow)
+	team := buildTeam(settings, nil, probe.states, nil, testRoles, testNow)
 	if len(team) != 3 {
 		t.Fatalf("expected 3 team members, got %d: %+v", len(team), team)
 	}
@@ -124,7 +124,7 @@ func TestBuildTeamProbeErrorAndNilProbeGiveUnknown(t *testing.T) {
 			"m1": context.DeadlineExceeded,
 		},
 	}
-	team := buildTeam(settings, nil, probe.states, nil, testNow)
+	team := buildTeam(settings, nil, probe.states, nil, testRoles, testNow)
 	// Should have manager (unknown) + 2 idle seats
 	if len(team) != 3 {
 		t.Fatalf("expected 3 team members, got %d: %+v", len(team), team)
@@ -134,7 +134,7 @@ func TestBuildTeamProbeErrorAndNilProbeGiveUnknown(t *testing.T) {
 	}
 
 	// Nil probe
-	team = buildTeam(settings, nil, nil, nil, testNow)
+	team = buildTeam(settings, nil, nil, nil, testRoles, testNow)
 	// Should have manager (unknown) + 2 idle seats
 	if len(team) != 3 {
 		t.Fatalf("expected 3 team members, got %d: %+v", len(team), team)
@@ -152,7 +152,7 @@ func TestBuildTeamOneRunningWriter(t *testing.T) {
 	runningRuns := []runInfo{
 		{Task: "T-1", Role: "code-writer", Harness: "pi", Model: "qwen", Pane: "p1"},
 	}
-	team := buildTeam(settings, runningRuns, nil, nil, testNow)
+	team := buildTeam(settings, runningRuns, nil, nil, testRoles, testNow)
 	if len(team) != 2 {
 		t.Fatalf("expected 2 team members, got %d: %+v", len(team), team)
 	}
@@ -177,7 +177,7 @@ func TestBuildTeamTwoParallelWritersOrderedByID(t *testing.T) {
 	slices.SortStableFunc(runningRuns, func(a, b runInfo) int {
 		return int(a.ID - b.ID)
 	})
-	team := buildTeam(settings, runningRuns, nil, nil, testNow)
+	team := buildTeam(settings, runningRuns, nil, nil, testRoles, testNow)
 	if len(team) != 3 {
 		t.Fatalf("expected 3 team members, got %d: %+v", len(team), team)
 	}
@@ -197,7 +197,7 @@ func TestBuildTeamConfiguredSeatModelShownOnIdleRow(t *testing.T) {
 		"seat.code-reviewer.harness": "claude",
 		"seat.code-reviewer.model":   "sonnet",
 	}
-	team := buildTeam(settings, nil, nil, nil, testNow)
+	team := buildTeam(settings, nil, nil, nil, testRoles, testNow)
 	if len(team) != 2 {
 		t.Fatalf("expected 2 team members, got %d: %+v", len(team), team)
 	}
@@ -218,7 +218,7 @@ func TestBuildTeamManagerRowNeverHasModel(t *testing.T) {
 			"m1": {Exists: true, HasAgent: true, Status: "idle"},
 		},
 	}
-	team := buildTeam(settings, nil, probe.states, nil, testNow)
+	team := buildTeam(settings, nil, probe.states, nil, testRoles, testNow)
 	// Should have manager + 2 idle seats
 	if len(team) != 3 {
 		t.Fatalf("expected 3 team members, got %d: %+v", len(team), team)
@@ -526,7 +526,7 @@ func TestProbePaneTimesOutAfterOneSecond(t *testing.T) {
 // but no status text shows "unknown".
 func TestBuildTeamEmptyHerdrStatusIsUnknown(t *testing.T) {
 	team := buildTeam(map[string]string{"architect.pane": "a1"}, nil,
-		map[string]PaneStatus{"a1": {Exists: true, HasAgent: true}}, nil, testNow)
+		map[string]PaneStatus{"a1": {Exists: true, HasAgent: true}}, nil, testRoles, testNow)
 	if team[0].State != "unknown" {
 		t.Errorf("empty status: got %q, want unknown", team[0].State)
 	}
@@ -566,7 +566,7 @@ func TestBuildTeamManagerBackgroundStates(t *testing.T) {
 			if c.herdr == "" {
 				probe["m1"] = PaneStatus{Exists: false}
 			}
-			team := buildTeam(settings, nil, probe, nil, testNow)
+			team := buildTeam(settings, nil, probe, nil, testRoles, testNow)
 			if team[0].State != c.want {
 				t.Errorf("state = %q, want %q", team[0].State, c.want)
 			}
@@ -586,7 +586,7 @@ func TestBuildTeamArchitectBackgroundAndNoLeak(t *testing.T) {
 		"manager.pane": "m1", "architect.pane": "a1",
 		"seat.architect.background": bgAt(-10 * time.Second),
 	}
-	team := buildTeam(settings, nil, idle, nil, testNow)
+	team := buildTeam(settings, nil, idle, nil, testRoles, testNow)
 	if team[0].Seat != "manager" || team[0].State != "idle" {
 		t.Errorf("manager without its key: %q, want idle", team[0].State)
 	}
@@ -599,7 +599,7 @@ func TestBuildTeamArchitectBackgroundAndNoLeak(t *testing.T) {
 		"manager.pane": "m1", "architect.pane": "a1",
 		"seat.manager.background": bgAt(-10 * time.Second),
 	}
-	team = buildTeam(settings, nil, idle, nil, testNow)
+	team = buildTeam(settings, nil, idle, nil, testRoles, testNow)
 	if team[0].State != "waiting (bg)" {
 		t.Errorf("manager with its key: %q, want waiting (bg)", team[0].State)
 	}
@@ -668,7 +668,7 @@ func TestBuildTeamAPIErrorLabelOfSeats(t *testing.T) {
 		"m1": {Exists: true, HasAgent: true, Status: "idle"},
 		"a1": {Exists: true, HasAgent: true, Status: "idle"},
 	}
-	team := buildTeam(settings, nil, probe, nil, testNow)
+	team := buildTeam(settings, nil, probe, nil, testRoles, testNow)
 	if len(team) != 4 {
 		t.Fatalf("expected 4 members, got %d: %+v", len(team), team)
 	}
@@ -690,7 +690,7 @@ func TestBuildTeamAPIErrorLabelOfSeats(t *testing.T) {
 func TestBuildTeamAPIErrorNotOnRunningWorker(t *testing.T) {
 	settings := map[string]string{"seat.code-writer.api-error": "503"}
 	runs := []runInfo{{ID: 1, Task: "T-1", Role: "code-writer", Harness: "pi", Model: "qwen", Pane: "w1"}}
-	team := buildTeam(settings, runs, nil, nil, testNow)
+	team := buildTeam(settings, runs, nil, nil, testRoles, testNow)
 	if len(team) != 2 || team[0].Seat != "code-writer" || team[0].APIError != "" {
 		t.Fatalf("worker row = %+v, want no APIError", team)
 	}

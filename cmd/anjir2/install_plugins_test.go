@@ -65,7 +65,7 @@ func TestInstallPrintsPluginLinesAfterSteps(t *testing.T) {
 	if w < 0 || p < w || !strings.Contains(stdout, "plugin: claude antislop: not installed (answered no)") {
 		t.Errorf("stdout = %q", stdout)
 	}
-	if _, err := os.Stat(filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "skills", install.SkillName, "SKILL.md")); err != nil {
+	if _, err := os.Stat(filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "skills", "anjir2-manager", "SKILL.md")); err != nil {
 		t.Errorf("skill gone after a plugin failure: %v", err)
 	}
 	if len(calls) == 0 {

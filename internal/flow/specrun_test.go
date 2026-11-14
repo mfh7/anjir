@@ -39,6 +39,7 @@ prompt = "do c"
 // specReq is a spec tier request that fills every field a child inherits.
 func specReq() Request {
 	return Request{
+		WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule,
 		Title:           "Build it",
 		Prompt:          "build it",
 		Harness:         "fake",

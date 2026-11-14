@@ -18,11 +18,11 @@ func frameSnapshot() board.Snapshot {
 	return board.Snapshot{
 		Repo: "/r/shop",
 		Team: []board.Member{
-			{Seat: "manager", Agent: "claude", State: "unknown"},
-			{Seat: "architect", Agent: "claude", State: "gone"},
-			{Seat: "code-writer", Agent: "pi", Model: "qwen", State: "working", Task: "T-6"},
-			{Seat: "code-writer", Agent: "opencode", Model: "nemotron", State: "working", Task: "T-7"},
-			{Seat: "code-reviewer", Agent: "claude", Model: "sonnet", State: "idle"},
+			{Seat: "manager", Role: board.RoleManager, Agent: "claude", State: "unknown"},
+			{Seat: "architect", Role: board.RoleArchitect, Agent: "claude", State: "gone"},
+			{Seat: "code-writer", Role: board.RoleWriter, Agent: "pi", Model: "qwen", State: "working", Task: "T-6"},
+			{Seat: "code-writer", Role: board.RoleWriter, Agent: "opencode", Model: "nemotron", State: "working", Task: "T-7"},
+			{Seat: "code-reviewer", Role: board.RoleReviewer, Agent: "claude", Model: "sonnet", State: "idle"},
 		},
 		Groups: []board.Group{
 			{Name: board.GroupNeeds, Items: []board.Item{{

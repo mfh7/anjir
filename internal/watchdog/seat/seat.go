@@ -1,5 +1,5 @@
-// Package seat observes the two seats of a project, the manager and the
-// architect: the model each one really runs (D-13), and the background jobs
+// Package seat observes the two seats of a project, the seats of the manager and
+// architect roles: the model each one really runs (D-13), and the background jobs
 // its Claude Code session waits behind (D-15, D-16). Each watchdog tick calls
 // ObserveModels and ObserveJobs once; they record the results in the ledger and
 // watch the progress of each job. The package starts no loop and reads no
@@ -14,16 +14,20 @@ import (
 
 // Seat names one seat and the ledger setting that names its pane.
 type Seat struct {
-	Name    string // "manager" or "architect"
+	Name    string // the seat name, as the caller reads it from the project's roles
 	PaneKey string // the ledger setting that names the seat's pane
+	// Manager is set for the seat of the manager role: its background jobs are
+	// reported to row (f).
+	Manager bool
 }
 
-// DefaultSeats pairs the manager with managerKey and the architect with
-// architectKey: the two seats of a project.
-func DefaultSeats(managerKey, architectKey string) []Seat {
+// DefaultSeats pairs the manager seat with managerKey and the architect seat
+// with architectKey: the two seats of a project. The names come from the
+// caller, which reads them from the roles of the project.
+func DefaultSeats(managerSeat, managerKey, architectSeat, architectKey string) []Seat {
 	return []Seat{
-		{Name: "manager", PaneKey: managerKey},
-		{Name: "architect", PaneKey: architectKey},
+		{Name: managerSeat, PaneKey: managerKey, Manager: true},
+		{Name: architectSeat, PaneKey: architectKey},
 	}
 }
 

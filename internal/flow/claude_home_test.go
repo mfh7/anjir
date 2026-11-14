@@ -46,7 +46,7 @@ func TestWriterLaunchCarriesClaudeConfigDir(t *testing.T) {
 	e := claudeEnv(t)
 	e.herdr.onRun = e.workerReports("did it")
 	home := "/profiles/my claude home"
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "claude", WriterClaudeHome: home})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "claude", WriterClaudeHome: home})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -61,7 +61,7 @@ func TestWriterLaunchWithoutClaudeHomeIsUnchanged(t *testing.T) {
 	for _, home := range []string{""} {
 		e := claudeEnv(t)
 		e.herdr.onRun = e.workerReports("did it")
-		if _, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "claude", WriterClaudeHome: home}); err != nil {
+		if _, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "claude", WriterClaudeHome: home}); err != nil {
 			t.Fatalf("Run: %v", err)
 		}
 		argv := e.herdr.argvs[0]
@@ -74,7 +74,7 @@ func TestWriterLaunchWithoutClaudeHomeIsUnchanged(t *testing.T) {
 func TestWriterLaunchNonClaudeHarnessGetsNoVariable(t *testing.T) {
 	e := newEnv(t)
 	e.herdr.onRun = e.workerReports("did it")
-	if _, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake", WriterClaudeHome: "/p/home"}); err != nil {
+	if _, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake", WriterClaudeHome: "/p/home"}); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	for _, a := range e.herdr.argvs[0] {
@@ -101,7 +101,7 @@ func TestRelaunchKeepsClaudeConfigDir(t *testing.T) {
 			fileReport(dir, argv)
 		}
 	}
-	if _, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "claude", WriterClaudeHome: "/p/h"}); err != nil {
+	if _, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "claude", WriterClaudeHome: "/p/h"}); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if len(e.herdr.argvs) != 2 {

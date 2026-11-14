@@ -38,7 +38,7 @@ func notifyLoop(t *testing.T, cmd string, dryRun bool) (*Loop, *ledger.Ledger, *
 			"p-manager": {Exists: true, Agent: "claude", Status: "blocked"},
 		}, errs: map[string]error{}},
 		Settings: l,
-		Seats:    seat.DefaultSeats("manager.pane", "architect.pane"),
+		Seats:    seat.DefaultSeats("manager", "manager.pane", "architect", "architect.pane"),
 		Rows:     l,
 		Manager:  jobManager{pane: "p-manager"},
 	})

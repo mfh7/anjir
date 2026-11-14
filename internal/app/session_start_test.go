@@ -526,3 +526,25 @@ func assertDecisionsFirst(t *testing.T, out string) {
 		t.Fatalf("want DECISIONS < win line < HANDOFF < OPEN TICKETS, got %d %d %d %d in:\n%s", d, w, h, o, out)
 	}
 }
+
+// TestSessionStartSkillFollowsTheRoles: the skill line names the seat that fills
+// the manager or architect role, not the role word.
+func TestSessionStartSkillFollowsTheRoles(t *testing.T) {
+	repo := sessionLedger(t, sessionSettings())
+	cfg := "test_cmd = \"true\"\n[seats.alt-manager]\nposition = \"M\"\nduties = \"d\"\ndoes = \"write\"\n[seats.alt-architect]\nposition = \"A\"\nduties = \"d\"\ndoes = \"write\"\n[roles]\nmanager = \"alt-manager\"\narchitect = \"alt-architect\"\n"
+	if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".anjir2", "project.toml"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for pane, want := range map[string]string{"mgr-pane": "anjir2-alt-manager", "arch-pane": "anjir2-alt-architect"} {
+		out, err := runSessionStart(t, repo, pane, `{"source":"startup"}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out, "Your skill: "+want+".") {
+			t.Errorf("pane %s: output lacks skill %s:\n%s", pane, want, out)
+		}
+	}
+}

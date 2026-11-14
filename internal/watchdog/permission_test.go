@@ -44,10 +44,10 @@ func (d *permissionCountingDecider) Decide(context.Context, decide.Question) (de
 
 func permissionRun(text string) Run {
 	return Run{
-		RunID:  1,
-		Task:   "T-1",
-		Pane:   "w8:p5",
-		Role:   "code-writer",
+		RunID: 1,
+		Task:  "T-1",
+		Pane:  "w8:p5",
+		Role:  "code-writer", Writer: true,
 		Status: "blocked",
 		Dialog: &decide.Question{Kind: "permission", Text: text, Options: []string{"Yes", "No"}},
 	}

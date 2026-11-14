@@ -47,9 +47,9 @@ func TestEvaluate_RowA_Relaunch(t *testing.T) {
 		StallAfter: 10 * time.Minute,
 		Runs: []Run{
 			{
-				Task:      "T-1",
-				Pane:      "pane-1",
-				Role:      "code-writer",
+				Task: "T-1",
+				Pane: "pane-1",
+				Role: "code-writer", Writer: true,
 				Launched:  true,
 				HasAgent:  false,
 				Status:    "working",
@@ -82,9 +82,9 @@ func TestEvaluate_RowA_Escalate(t *testing.T) {
 		StallAfter: 10 * time.Minute,
 		Runs: []Run{
 			{
-				Task:      "T-1",
-				Pane:      "pane-1",
-				Role:      "code-writer",
+				Task: "T-1",
+				Pane: "pane-1",
+				Role: "code-writer", Writer: true,
 				Launched:  true,
 				HasAgent:  false,
 				Status:    "working",
@@ -132,9 +132,9 @@ func TestEvaluate_RowA_StartGrace(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			in := Input{Now: now, StallAfter: 10 * time.Minute, Runs: []Run{{
-				Task:      "T-1",
-				Pane:      "pane-1",
-				Role:      "code-writer",
+				Task: "T-1",
+				Pane: "pane-1",
+				Role: "code-writer", Writer: true,
 				Launched:  true,
 				HasAgent:  tt.hasAgent,
 				Status:    "working",
@@ -169,9 +169,9 @@ func TestEvaluate_RowB_Decide(t *testing.T) {
 		StallAfter: 10 * time.Minute,
 		Runs: []Run{
 			{
-				Task:     "T-1",
-				Pane:     "pane-1",
-				Role:     "code-writer",
+				Task: "T-1",
+				Pane: "pane-1",
+				Role: "code-writer", Writer: true,
 				Launched: true,
 				HasAgent: true,
 				Status:   "blocked",
@@ -203,9 +203,9 @@ func TestEvaluate_RowB_Escalate_NoDialog(t *testing.T) {
 		StallAfter: 10 * time.Minute,
 		Runs: []Run{
 			{
-				Task:     "T-1",
-				Pane:     "pane-1",
-				Role:     "code-writer",
+				Task: "T-1",
+				Pane: "pane-1",
+				Role: "code-writer", Writer: true,
 				Launched: true,
 				HasAgent: true,
 				Status:   "blocked",
@@ -232,9 +232,9 @@ func TestEvaluate_RowC_Nudge(t *testing.T) {
 		StallAfter: 10 * time.Minute,
 		Runs: []Run{
 			{
-				Task:        "T-1",
-				Pane:        "pane-1",
-				Role:        "code-writer",
+				Task: "T-1",
+				Pane: "pane-1",
+				Role: "code-writer", Writer: true,
 				Launched:    true,
 				HasAgent:    true,
 				Status:      "idle",
@@ -264,9 +264,9 @@ func TestEvaluate_RowC_Escalate(t *testing.T) {
 		StallAfter: 10 * time.Minute,
 		Runs: []Run{
 			{
-				Task:        "T-1",
-				Pane:        "pane-1",
-				Role:        "code-writer",
+				Task: "T-1",
+				Pane: "pane-1",
+				Role: "code-writer", Writer: true,
 				Launched:    true,
 				HasAgent:    true,
 				Status:      "idle",
@@ -373,9 +373,9 @@ func TestEvaluate_RowC_Exception_ReportFiled_ReviewerActive(t *testing.T) {
 		StallAfter: 10 * time.Minute,
 		Runs: []Run{
 			{
-				Task:           "T-1",
-				Pane:           "pane-1",
-				Role:           "code-writer",
+				Task: "T-1",
+				Pane: "pane-1",
+				Role: "code-writer", Writer: true,
 				Launched:       true,
 				HasAgent:       true,
 				Status:         "idle",
@@ -424,9 +424,9 @@ func TestEvaluate_RowC_DoneWithoutReport(t *testing.T) {
 				StallAfter: 10 * time.Minute,
 				Runs: []Run{
 					{
-						Task:        "T-1",
-						Pane:        "pane-1",
-						Role:        "code-writer",
+						Task: "T-1",
+						Pane: "pane-1",
+						Role: "code-writer", Writer: true,
 						Launched:    true,
 						HasAgent:    true,
 						Status:      "done",
@@ -472,9 +472,9 @@ func TestEvaluate_RowC_Exception_StatusIdleAndDone(t *testing.T) {
 				StallAfter: 10 * time.Minute,
 				Runs: []Run{
 					{
-						Task:           "T-1",
-						Pane:           "pane-1",
-						Role:           "code-writer",
+						Task: "T-1",
+						Pane: "pane-1",
+						Role: "code-writer", Writer: true,
 						Launched:       true,
 						HasAgent:       true,
 						Status:         status,
@@ -503,9 +503,9 @@ func TestEvaluate_RowE_WriterIdleWithReport_NoReviewer(t *testing.T) {
 		StallAfter: 10 * time.Minute,
 		Runs: []Run{
 			{
-				Task:           "T-1",
-				Pane:           "pane-1",
-				Role:           "code-writer",
+				Task: "T-1",
+				Pane: "pane-1",
+				Role: "code-writer", Writer: true,
 				Launched:       true,
 				HasAgent:       true,
 				Status:         "idle",
@@ -535,9 +535,9 @@ func TestEvaluate_RowE_Escalate(t *testing.T) {
 		StallAfter: 10 * time.Minute,
 		Runs: []Run{
 			{
-				Task:           "T-1",
-				Pane:           "pane-1",
-				Role:           "code-writer",
+				Task: "T-1",
+				Pane: "pane-1",
+				Role: "code-writer", Writer: true,
 				Launched:       true,
 				HasAgent:       true,
 				Status:         "idle",
@@ -567,9 +567,9 @@ func TestEvaluate_RowD_Resume(t *testing.T) {
 		StallAfter: 10 * time.Minute,
 		Runs: []Run{
 			{
-				Task:       "T-1",
-				Pane:       "pane-1",
-				Role:       "code-writer",
+				Task: "T-1",
+				Pane: "pane-1",
+				Role: "code-writer", Writer: true,
 				Launched:   true,
 				HasAgent:   true,
 				Status:     "working",
@@ -598,9 +598,9 @@ func TestEvaluate_RowD_SwitchModel(t *testing.T) {
 		StallAfter: 10 * time.Minute,
 		Runs: []Run{
 			{
-				Task:       "T-1",
-				Pane:       "pane-1",
-				Role:       "code-writer",
+				Task: "T-1",
+				Pane: "pane-1",
+				Role: "code-writer", Writer: true,
 				Launched:   true,
 				HasAgent:   true,
 				Status:     "working",
@@ -629,9 +629,9 @@ func TestEvaluate_RowD_Escalate(t *testing.T) {
 		StallAfter: 10 * time.Minute,
 		Runs: []Run{
 			{
-				Task:       "T-1",
-				Pane:       "pane-1",
-				Role:       "code-writer",
+				Task: "T-1",
+				Pane: "pane-1",
+				Role: "code-writer", Writer: true,
 				Launched:   true,
 				HasAgent:   true,
 				Status:     "working",
@@ -659,9 +659,9 @@ func TestEvaluate_RowD_ZeroLastOutput_NoStall(t *testing.T) {
 		StallAfter: 10 * time.Minute,
 		Runs: []Run{
 			{
-				Task:       "T-1",
-				Pane:       "pane-1",
-				Role:       "code-writer",
+				Task: "T-1",
+				Pane: "pane-1",
+				Role: "code-writer", Writer: true,
 				Launched:   true,
 				HasAgent:   true,
 				Status:     "working",
@@ -915,9 +915,9 @@ func TestEvaluate_RowD_RosterLeft_False(t *testing.T) {
 		StallAfter: 10 * time.Minute,
 		Runs: []Run{
 			{
-				Task:       "T-1",
-				Pane:       "pane-1",
-				Role:       "code-writer",
+				Task: "T-1",
+				Pane: "pane-1",
+				Role: "code-writer", Writer: true,
 				Launched:   true,
 				HasAgent:   true,
 				Status:     "working",
@@ -1035,9 +1035,9 @@ func TestEvaluate_RowD_Stall_Boundary(t *testing.T) {
 		StallAfter: 10 * time.Minute,
 		Runs: []Run{
 			{
-				Task:       "T-1",
-				Pane:       "pane-1",
-				Role:       "code-writer",
+				Task: "T-1",
+				Pane: "pane-1",
+				Role: "code-writer", Writer: true,
 				Launched:   true,
 				HasAgent:   true,
 				Status:     "working",
@@ -1066,9 +1066,9 @@ func TestEvaluate_RowD_Stall_JustBefore(t *testing.T) {
 		StallAfter: 10 * time.Minute,
 		Runs: []Run{
 			{
-				Task:       "T-1",
-				Pane:       "pane-1",
-				Role:       "code-writer",
+				Task: "T-1",
+				Pane: "pane-1",
+				Role: "code-writer", Writer: true,
 				Launched:   true,
 				HasAgent:   true,
 				Status:     "working",
@@ -1128,9 +1128,9 @@ func TestEvaluate_RowE_StatusDone(t *testing.T) {
 		StallAfter: 10 * time.Minute,
 		Runs: []Run{
 			{
-				Task:           "T-1",
-				Pane:           "pane-1",
-				Role:           "code-writer",
+				Task: "T-1",
+				Pane: "pane-1",
+				Role: "code-writer", Writer: true,
 				Launched:       true,
 				HasAgent:       true,
 				Status:         "done",
@@ -1279,9 +1279,9 @@ func TestEvaluate_StallAfter_Zero(t *testing.T) {
 		StallAfter: 0, // Should default to 10 minutes
 		Runs: []Run{
 			{
-				Task:       "T-1",
-				Pane:       "pane-1",
-				Role:       "code-writer",
+				Task: "T-1",
+				Pane: "pane-1",
+				Role: "code-writer", Writer: true,
 				Launched:   true,
 				HasAgent:   true,
 				Status:     "working",
@@ -1309,9 +1309,9 @@ func TestEvaluate_StallAfter_Negative(t *testing.T) {
 		StallAfter: -5 * time.Minute, // Should default to 10 minutes
 		Runs: []Run{
 			{
-				Task:       "T-1",
-				Pane:       "pane-1",
-				Role:       "code-writer",
+				Task: "T-1",
+				Pane: "pane-1",
+				Role: "code-writer", Writer: true,
 				Launched:   true,
 				HasAgent:   true,
 				Status:     "working",
@@ -1334,9 +1334,9 @@ func TestEvaluate_StallAfter_Negative(t *testing.T) {
 func TestEvaluate_NoMutation(t *testing.T) {
 	now := time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC)
 	originalRun := Run{
-		Task:      "T-1",
-		Pane:      "pane-1",
-		Role:      "code-writer",
+		Task: "T-1",
+		Pane: "pane-1",
+		Role: "code-writer", Writer: true,
 		Launched:  true,
 		HasAgent:  false,
 		Status:    "working",
@@ -1662,9 +1662,9 @@ func TestRegression_NilRosterLeftNoPanic(t *testing.T) {
 		StallAfter: 10 * time.Minute,
 		Runs: []Run{
 			{
-				Task:       "T-1",
-				Pane:       "pane-1",
-				Role:       "code-writer",
+				Task: "T-1",
+				Pane: "pane-1",
+				Role: "code-writer", Writer: true,
 				Launched:   true,
 				HasAgent:   true,
 				Status:     "working",
@@ -1716,9 +1716,9 @@ func TestRegression_DoneWithReportNoAction(t *testing.T) {
 		StallAfter: 10 * time.Minute,
 		Runs: []Run{
 			{
-				Task:           "T-1",
-				Pane:           "pane-1",
-				Role:           "code-writer",
+				Task: "T-1",
+				Pane: "pane-1",
+				Role: "code-writer", Writer: true,
 				Launched:       true,
 				HasAgent:       true,
 				Status:         "done",
@@ -1847,7 +1847,7 @@ func TestEvaluate_HistoryUnavailable_BeatsEveryRow(t *testing.T) {
 		{"row c done", Run{Launched: true, HasAgent: true, Status: "done"}},
 		{"row d stalled working", Run{Launched: true, HasAgent: true, Status: "working", LastOutput: stalled}},
 		{"row d stalled with resume", Run{Launched: true, HasAgent: true, Status: "working", LastOutput: stalled, Counts: Counts{Resumes: 1}}},
-		{"row e writer idle with report", Run{Launched: true, HasAgent: true, Status: "idle", Role: "code-writer", ReportFiled: true, LastOutput: stalled}},
+		{"row e writer idle with report", Run{Launched: true, HasAgent: true, Status: "idle", Role: "code-writer", Writer: true, ReportFiled: true, LastOutput: stalled}},
 		{"done with report", Run{Launched: true, HasAgent: true, Status: "done", ReportFiled: true}},
 	}
 	for _, tc := range tests {
@@ -1951,9 +1951,9 @@ func TestEvaluate_WaitingForReviewRule(t *testing.T) {
 				Now:        now,
 				StallAfter: 10 * time.Minute,
 				Runs: []Run{{
-					Task:           "T-1",
-					Pane:           "pane-1",
-					Role:           "code-writer",
+					Task: "T-1",
+					Pane: "pane-1",
+					Role: "code-writer", Writer: true,
 					Launched:       true,
 					HasAgent:       true,
 					Status:         "idle",

@@ -70,7 +70,7 @@ func cmdInit(ctx context.Context, args []string) error {
 	for _, u := range rep.Unset {
 		fmt.Printf("unset: %s   anjir2 set %s %s\n", u.Key, u.Key, u.Value)
 	}
-	fmt.Printf("optional: %s   anjir2 set %s <absolute path of the Claude profile the claude writers use>\n", app.WriterClaudeHomeKey, app.WriterClaudeHomeKey)
+	fmt.Printf("optional: %s   anjir2 set %s <absolute path of the Claude profile the claude writers use>\n", rep.WriterClaudeHomeKey, rep.WriterClaudeHomeKey)
 	if rep.ConfigIgnored {
 		fmt.Println("warning: .anjir2/project.toml is ignored by git: a fresh worktree will not have it; track it (git add -f .anjir2/project.toml) or the test_cmd and the other keys are lost in the worktrees")
 	}
@@ -116,15 +116,15 @@ func cmdRun(ctx context.Context, args []string) error {
 	const usageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--seat <name>] [--test-cmd "<cmd>"] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--decision D-n] [--no-board] [--no-watchdog] [--no-notify]`
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
-	harness := fs.String("harness", "", "writer harness (default: the seat.code-writer.harness setting, else the roster)")
-	model := fs.String("model", "", "writer model (default: the seat.code-writer.model setting, else the roster)")
-	effort := fs.String("effort", "", "writer effort (default: the seat.code-writer.effort setting, else the roster)")
+	harness := fs.String("harness", "", "writer harness (default: the seat.<writer seat>.harness setting, else the roster)")
+	model := fs.String("model", "", "writer model (default: the seat.<writer seat>.model setting, else the roster)")
+	effort := fs.String("effort", "", "writer effort (default: the seat.<writer seat>.effort setting, else the roster)")
 	tierFlag := fs.String("tier", "", "force the tier: one-shot, reviewed or spec (wins over --facts)")
 	facts := fs.String("facts", "", "comma-separated tier facts: multi-session, several-modules, public-interface, data, security, review")
 	scopeFlag := fs.String("scope", "", "comma-separated paths the task may change, relative to the repo root (a file, or a dir with or without a trailing slash; default: no limit)")
-	seatFlag := fs.String("seat", "", "writer seat: a seat that writes (default: the one seat whose paths cover every --scope entry, else code-writer)")
+	seatFlag := fs.String("seat", "", "writer seat: a seat that writes (default: the one seat whose paths cover every --scope entry, else the seat of the writer role in [roles])")
 	testCmd := fs.String("test-cmd", "", "test command for this task instead of the project test_cmd (run in the task worktree)")
-	rHarness := fs.String("reviewer-harness", "", "reviewer harness (reviewed tier; default: the seat.code-reviewer.harness setting, else the roster)")
+	rHarness := fs.String("reviewer-harness", "", "reviewer harness (reviewed tier; default: the seat.<reviewer seat>.harness setting, else the roster)")
 	rModel := fs.String("reviewer-model", "", "reviewer model (reviewed tier)")
 	rEffort := fs.String("reviewer-effort", "", "reviewer effort (reviewed tier)")
 	decision := fs.String("decision", "", "decision (D-n) that names the harness, model and effort overrides; required when any of them is given")

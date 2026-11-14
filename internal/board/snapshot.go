@@ -223,7 +223,7 @@ func buildWith(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, e
 			now = time.Now()
 		}
 		snap.Team = buildTeamSection(repo, l, tasks, runs, opts.Probe, now)
-		if waits := seatWaits(l); len(waits) > 0 {
+		if waits := seatWaits(l, rolesOf(teamProject(repo))); len(waits) > 0 {
 			snap.Groups[0].Waits = waits
 			snap.Empty = false
 		}
@@ -402,22 +402,37 @@ func parseTime(s string) time.Time {
 
 // teamActors maps each model to its actor's name, from the project config. A
 // config that cannot be loaded, or has no actors, gives no names.
-func teamActors(repo string) map[string]string {
+func teamActors(p config.Project) map[string]string {
+	return actorsByModel(p.Actors)
+}
+
+// teamProject is the project config of repo, or the zero project (the built-in
+// roles) when it cannot be read.
+func teamProject(repo string) config.Project {
 	p, err := config.Load(repo)
 	if err != nil {
-		return nil
+		return config.Project{}
 	}
-	return actorsByModel(p.Actors)
+	return p
 }
 
 // buildTeamSection builds the TEAM section from ledger settings, running runs,
 // and probe results. The actor names come from the project config of repo.
 func buildTeamSection(repo string, l *ledger.Ledger, tasks []ledger.Task, runs map[string][]ledger.Run, probe PaneProbe, now time.Time) []Member {
 	ctx := context.Background()
+	p := teamProject(repo)
+	roles := rolesOf(p)
 
 	// Read settings
 	settings := make(map[string]string)
-	for _, key := range []string{"manager.pane", "architect.pane", "seat.manager.observed-model", "seat.architect.observed-model", "seat.manager.model", "seat.architect.model", "seat.manager.background", "seat.architect.background", "seat.code-writer.harness", "seat.code-writer.model", "seat.code-reviewer.harness", "seat.code-reviewer.model"} {
+	keys := []string{"manager.pane", "architect.pane"}
+	for _, seat := range []string{roles.Manager, roles.Architect} {
+		keys = append(keys, "seat."+seat+".observed-model", "seat."+seat+".model", "seat."+seat+".background", "seat."+seat+".api-error")
+	}
+	for _, seat := range []string{roles.Writer, roles.Reviewer} {
+		keys = append(keys, "seat."+seat+".harness", "seat."+seat+".model")
+	}
+	for _, key := range keys {
 		if val, ok, _ := l.Setting(key); ok {
 			settings[key] = val
 		}
@@ -463,7 +478,7 @@ func buildTeamSection(repo string, l *ledger.Ledger, tasks []ledger.Task, runs m
 		}
 	}
 
-	return buildTeam(settings, runningRuns, probeResults, teamActors(repo), now)
+	return buildTeam(settings, runningRuns, probeResults, teamActors(p), roles, now)
 }
 
 // seatWaits is one NEEDS YOU row for each seat (manager, then architect) that
@@ -471,9 +486,9 @@ func buildTeamSection(repo string, l *ledger.Ledger, tasks []ledger.Task, runs m
 // agent waits on a dialog. The row stays until the queue of the seat is empty.
 // Only reads: a ledger from before the queue, an unset pane or a failed read
 // adds nothing.
-func seatWaits(l *ledger.Ledger) []Line {
+func seatWaits(l *ledger.Ledger, roles Roles) []Line {
 	var waits []Line
-	for _, s := range []struct{ name, key string }{{"manager", "manager.pane"}, {"architect", "architect.pane"}} {
+	for _, s := range []struct{ name, key string }{{roles.Manager, "manager.pane"}, {roles.Architect, "architect.pane"}} {
 		pane, ok, err := l.Setting(s.key)
 		if err != nil || !ok || pane == "" {
 			continue

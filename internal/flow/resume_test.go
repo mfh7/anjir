@@ -19,6 +19,7 @@ import (
 // round trip through the ledger proves each one survives.
 func resumeRequest() Request {
 	return Request{
+		WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule,
 		Title:           "Resume me",
 		Prompt:          "do the work",
 		Harness:         "fake",
@@ -354,6 +355,10 @@ func TestPlanResume(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			if c.in.WriterSeat == "" {
+				c.in.WriterSeat = seatWriter
+			}
+			c.in.ReviewerSeat = seatReviewer
 			got := PlanResume(c.in)
 			if got.Stage != c.want.Stage {
 				t.Fatalf("Stage = %q, want %q (reason %q)", got.Stage, c.want.Stage, got.Reason)

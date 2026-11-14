@@ -68,7 +68,7 @@ func newAPIFixture(t *testing.T, notifyCmd string) *apiFixture {
 		Panes:      f.panes,
 		Settings:   f.settings,
 		ClaudeHome: f.home,
-		Seats:      DefaultSeats("manager.pane", "architect.pane"),
+		Seats:      DefaultSeats("manager", "manager.pane", "architect", "architect.pane"),
 		Rows:       f.rows,
 	})
 	if notifyCmd != "" {

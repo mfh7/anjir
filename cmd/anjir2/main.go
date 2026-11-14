@@ -29,7 +29,7 @@ Commands:
                              (a file, or a dir with or without a trailing slash; a change outside them
                              gets one fix round, then the task stops and nothing lands; default: no limit)
                              --seat <name>  the seat that writes: a seat with does = "write" (default: the one
-                             seat whose paths cover every --scope entry; two such seats are refused; none: code-writer);
+                             seat whose paths cover every --scope entry; two such seats are refused; none: the seat of the writer role in [roles]);
                              the run's tier is at least the seat's minimum tier
                              --test-cmd "<cmd>"  test command for this task instead of the project's
                              test_cmd (run in the task worktree)
@@ -40,11 +40,11 @@ Commands:
   board [--repo DIR] [--once]  the task board: live (q quits), or one frame with --once
   ls                         list tasks
   report T-n "<text>"        file a worker report (the worker agent runs this)
-  set <key> <value>          store a setting (seat.<name>.harness|model|effort, e.g. seat.code-writer.harness,
-                             seat.code-writer.model.<one-shot|reviewed|spec> sets the writer model for one tier,
-                             or seat.spec-writer.harness for the spec tier; the old worker.* and reviewer.* keys still work)
-                             seat.code-writer.claude-home <absolute path> is the Claude profile folder that a claude
-                             code-writer pane runs with CLAUDE_CONFIG_DIR (empty = the pane's own environment);
+  set <key> <value>          store a setting (seat.<name>.harness|model|effort, e.g. seat.<writer seat>.harness,
+                             seat.<writer seat>.model.<one-shot|reviewed|spec> sets the writer model for one tier,
+                             or seat.<spec seat>.harness for the spec tier; the old worker.* and reviewer.* keys still work)
+                             seat.<writer seat>.claude-home <absolute path> is the Claude profile folder that a claude
+                             writer pane runs with CLAUDE_CONFIG_DIR (empty = the pane's own environment);
                              only a seat that writes has it
   get <key>                  print a setting
   close T-n "<reason>"       close a stopped or open task with a reason

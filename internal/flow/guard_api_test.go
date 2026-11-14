@@ -269,7 +269,7 @@ func TestAPIWorkerTimeoutStillEndsTheWait(t *testing.T) {
 		return APIRecord{ID: "e1", Status: 429, Code: "usage_limit_reached"}, true, nil
 	}
 	e.deps.Harnesses["claude"] = e.deps.Harnesses["fake"]
-	_, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "claude"})
+	_, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "claude"})
 	if err == nil || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("Run: %v, want the worker timeout", err)
 	}

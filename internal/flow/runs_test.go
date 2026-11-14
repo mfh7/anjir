@@ -37,7 +37,7 @@ func TestWriterRunEndsWhenItsReportIsConsumed(t *testing.T) {
 	var atLand []runRow
 	e.git.onLand = func() { atLand = runsAt(t, e, "T-1") }
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -101,7 +101,7 @@ func TestStopRoundStartsANewWriterRun(t *testing.T) {
 	}
 	e.herdr.onPrompt = e.workerReportsAgain("fixed")
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake", WriterActor: "Opick"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake", WriterActor: "Opick"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -138,7 +138,7 @@ func TestStopRoundStartsANewWriterRun(t *testing.T) {
 func TestStoppedTaskLeavesNoRunningRun(t *testing.T) {
 	e := newEnv(t)
 	e.deps.WorkerTimeout = 30 * time.Millisecond
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil {
 		t.Fatal("Run: want a timeout")
 	}
@@ -155,7 +155,7 @@ func TestCancelledTaskLeavesNoRunningRun(t *testing.T) {
 	e := newEnv(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	e.herdr.onRun = func(string, []string) { cancel() }
-	id, err := Run(ctx, e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(ctx, e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil {
 		t.Fatal("Run: want a cancel error")
 	}

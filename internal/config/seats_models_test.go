@@ -8,7 +8,8 @@ import (
 	"github.com/mfh7/anjir/v2/internal/config"
 )
 
-// The doc seats carry their text rule as data; no other seat does, and no
+// The doc seats carry their own text rule as data; every other seat takes the
+// default of its does (review for a reviewer seat, write for the rest), and no
 // built-in seat sets models.
 func TestBuiltinTextRulesAndNoModels(t *testing.T) {
 	isolateHome(t)
@@ -21,9 +22,13 @@ func TestBuiltinTextRulesAndNoModels(t *testing.T) {
 		if len(s.Models) != 0 {
 			t.Errorf("seat %s sets models %v; no built-in seat does", name, s.Models)
 		}
-		wantRule := name == "doc-writer" || name == "doc-reviewer"
-		if (s.TextRule != "") != wantRule {
-			t.Errorf("seat %s text rule = %q", name, s.TextRule)
+		own := name == "doc-writer" || name == "doc-reviewer"
+		def := builtinWriteRule
+		if s.Does == config.DoesReview {
+			def = builtinReviewRule
+		}
+		if own == (s.TextRule == def) || s.TextRule == "" {
+			t.Errorf("seat %s text rule = %q (own rule %v)", name, s.TextRule, own)
 		}
 	}
 	w, _ := p.Seat("doc-writer")
@@ -56,7 +61,7 @@ func TestSeatTextRuleAndModelsFromProject(t *testing.T) {
 		t.Errorf("doc-writer = %+v", d)
 	}
 	c, _ := p.Seat("code-writer")
-	if c.TextRule != "" || !slices.Equal(c.Models, []string{"a"}) {
+	if c.TextRule != builtinWriteRule || !slices.Equal(c.Models, []string{"a"}) {
 		t.Errorf("code-writer = %+v", c)
 	}
 	// A table that does not set the keys leaves the built-in text rule, and an

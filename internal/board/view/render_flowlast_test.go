@@ -24,7 +24,7 @@ func idleSnapshot() board.Snapshot {
 	t4 := board.Item{ID: "T-4", Title: "fourth", Tier: "one-shot", Status: "done", Created: at(13, 0, 0), Finished: at(13, 10, 0), Stages: stagesOK(), Line: board.Line{Kind: "merge", Text: "landed on main"}}
 	return board.Snapshot{
 		Repo:     "/r/shop",
-		Team:     []board.Member{{Seat: "code-writer", Agent: "pi", Model: "qwen", State: "idle"}},
+		Team:     []board.Member{{Seat: "code-writer", Role: board.RoleWriter, Agent: "pi", Model: "qwen", State: "idle"}},
 		FlowLast: []board.Item{t4, t3, t2},
 		Groups: []board.Group{
 			{Name: board.GroupNeeds}, {Name: board.GroupWorking},
@@ -193,9 +193,9 @@ func TestFlowLastSelection(t *testing.T) {
 // without, and no model name.
 func TestTeamSeatModelDrawing(t *testing.T) {
 	team := []board.Member{
-		{Seat: "manager", Agent: "claude", Model: "opus", ModelSource: "observed", State: "idle"},
-		{Seat: "architect", Agent: "claude", Model: "sonnet", ModelSource: "configured", State: "idle"},
-		{Seat: "code-writer", Agent: "pi", State: "idle"},
+		{Seat: "manager", Role: board.RoleManager, Agent: "claude", Model: "opus", ModelSource: "observed", State: "idle"},
+		{Seat: "architect", Role: board.RoleArchitect, Agent: "claude", Model: "sonnet", ModelSource: "configured", State: "idle"},
+		{Seat: "code-writer", Role: board.RoleWriter, Agent: "pi", State: "idle"},
 	}
 	s := board.Snapshot{Repo: "/r", Team: team}
 	plain := RenderView(s, View{}, 100, 40, frameNow(), false)
@@ -208,7 +208,7 @@ func TestTeamSeatModelDrawing(t *testing.T) {
 	if !strings.Contains(plain, "code-writer  ") || strings.Contains(plain, "pi /") {
 		t.Errorf("worker row without a model changed:\n%s", plain)
 	}
-	s.Team = []board.Member{{Seat: "manager", Agent: "claude", State: "idle"}}
+	s.Team = []board.Member{{Seat: "manager", Role: board.RoleManager, Agent: "claude", State: "idle"}}
 	plain = RenderView(s, View{}, 100, 40, frameNow(), false)
 	if !strings.Contains(plain, "claude / model not observed") || strings.Contains(plain, "\x1b") {
 		t.Errorf("plain frame:\n%q", plain)

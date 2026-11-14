@@ -12,7 +12,7 @@ func TestStatusRejectsArguments(t *testing.T) {
 	if _, ok := commands["status"]; !ok {
 		t.Error("status is not a registered command")
 	}
-	if !strings.Contains(usage, "\n  status ") || !strings.Contains(usage, "seat.code-writer.model.<one-shot|reviewed|spec>") {
+	if !strings.Contains(usage, "\n  status ") || !strings.Contains(usage, "seat.<writer seat>.model.<one-shot|reviewed|spec>") {
 		t.Error("usage text lacks status or the tier key")
 	}
 	if !strings.Contains(usage, "status [--seat manager|architect]") {

@@ -1,20 +1,21 @@
 package app
 
 import (
+	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/usage"
 )
 
 // usageLocator builds the usage.Locator for a ledger: the writer's Claude home
-// from seat.code-writer.claude-home when it is set and not empty, else the zero
+// from seat.<writer seat>.claude-home when it is set and not empty, else the zero
 // value. A ledger read error means the setting is not set; it never fails a run
 // or show.
-func usageLocator(l *ledger.Ledger) usage.Locator {
+func usageLocator(l *ledger.Ledger, p config.Project) usage.Locator {
 	if l == nil {
 		return usage.Locator{}
 	}
-	value, ok, err := l.Setting(writerClaudeHomeKey)
+	value, ok, err := l.Setting(writerClaudeHomeKey(p))
 	if err != nil || !ok || value == "" {
 		return usage.Locator{}
 	}

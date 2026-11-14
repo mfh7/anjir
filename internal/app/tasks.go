@@ -55,7 +55,7 @@ func (a *App) Show(repo, taskID string, w io.Writer) error {
 			return err
 		}
 	}
-	tokens := runTokens(usageLocator(l), p.WorktreesDir, t, runs, time.Now())
+	tokens := runTokens(usageLocator(l, p), p.WorktreesDir, t, runs, time.Now())
 	return report.Summary(w, t, runs, events, tokens, taskDiffstat(repo, base, t), watchdog.DecisionLines(events))
 }
 
@@ -276,18 +276,19 @@ func checkSeatSetting(repo, key, value string) error {
 	if !slices.Contains(seats, name) {
 		return fmt.Errorf("unknown seat %q in settings key %q: the seats are %s", name, key, strings.Join(seats, ", "))
 	}
-	// M3 has no separate plan-writer lane: the spec phase's two agents share the
-	// spec-writer lane, so a plan-writer lane key would be read by nothing. Its
+	// M3 has no separate plan lane: the spec phase's two agents share the spec
+	// seat's lane, so a lane key of the plan seat would be read by nothing. Its
 	// actor is still allowed, and goes through the actor check below like every
 	// other seat's.
-	if name == "plan-writer" && field != "actor" {
-		return fmt.Errorf("settings key %q: the plan-writer uses the spec-writer lane in M3; set a seat.spec-writer.* key instead (seat.plan-writer.actor is still accepted)", key)
+	sp := settingsProject(repo)
+	if plan, spec := sp.Role(config.RolePlan), sp.Role(config.RoleSpec); name == plan && field != "actor" {
+		return fmt.Errorf("settings key %q: the plan seat %s uses the lane of the spec seat %s in M3; set a seat.%s.* key instead (seat.%s.actor is still accepted)", key, plan, spec, spec, plan)
 	}
 	if !slices.Contains(seatSettingFields, field) {
 		return fmt.Errorf("unknown field %q for seat %q in settings key %q: a seat takes %s", field, name, key, strings.Join(seatSettingFields, ", "))
 	}
 	if field == "claude-home" && !settingsProject(repo).IsWriterSeat(name) {
-		return fmt.Errorf("settings key %q: only a seat that writes has a claude-home, such as seat.%s.claude-home", key, seatWriter)
+		return fmt.Errorf("settings key %q: only a seat that writes has a claude-home, such as seat.%s.claude-home", key, settingsProject(repo).Role(config.RoleWriter))
 	}
 	if field != "actor" || value == "" {
 		return nil
@@ -306,7 +307,7 @@ func checkSeatSetting(repo, key, value string) error {
 // has and refuses every other four-part seat key.
 func checkTierModelKey(p config.Project, key string, parts []string) error {
 	if !p.IsWriterSeat(parts[1]) || parts[2] != "model" || !slices.Contains([]string{flow.TierOneShot, flow.TierReviewed, flow.TierSpec}, parts[3]) {
-		return fmt.Errorf("settings key %q is not seat.<name>.<field>; the only longer key is seat.<writer seat>.model.<tier> (for example seat.code-writer.model.<tier>) with tier one-shot, reviewed or spec", key)
+		return fmt.Errorf("settings key %q is not seat.<name>.<field>; the only longer key is seat.<writer seat>.model.<tier> (for example seat.%s.model.%s) with tier one-shot, reviewed or spec", key, p.Role(config.RoleWriter), flow.TierReviewed)
 	}
 	return nil
 }

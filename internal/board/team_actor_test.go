@@ -36,7 +36,7 @@ func memberByRole(t *testing.T, team []Member, seat string) Member {
 // even when a single actor has the run's model.
 func TestBuildTeamRunWithStoredActor(t *testing.T) {
 	runs := []runInfo{{ID: 1, Task: "T-1", Role: "code-writer", Harness: "pi", Model: "qwen", Actor: "zed", Pane: "p1"}}
-	team := buildTeam(nil, runs, nil, actorsByModel(fakeActors()), testNow)
+	team := buildTeam(nil, runs, nil, actorsByModel(fakeActors()), testRoles, testNow)
 	if got := memberByRole(t, team, "code-writer").Actor; got != "zed" {
 		t.Errorf("stored actor: got %q, want zed", got)
 	}
@@ -46,7 +46,7 @@ func TestBuildTeamRunWithStoredActor(t *testing.T) {
 // name of the one actor that has its model.
 func TestBuildTeamRunWithoutActorUsesModel(t *testing.T) {
 	runs := []runInfo{{ID: 1, Task: "T-1", Role: "code-writer", Harness: "pi", Model: "qwen", Pane: "p1"}}
-	team := buildTeam(nil, runs, nil, actorsByModel(fakeActors()), testNow)
+	team := buildTeam(nil, runs, nil, actorsByModel(fakeActors()), testRoles, testNow)
 	m := memberByRole(t, team, "code-writer")
 	if m.Actor != "ada" || m.Model != "qwen" {
 		t.Errorf("run without actor: got actor %q model %q, want ada qwen", m.Actor, m.Model)
@@ -57,7 +57,7 @@ func TestBuildTeamRunWithoutActorUsesModel(t *testing.T) {
 // and the model stays.
 func TestBuildTeamTwoActorsSameModelNoName(t *testing.T) {
 	runs := []runInfo{{ID: 1, Task: "T-1", Role: "code-writer", Harness: "claude", Model: "sonnet", Pane: "p1"}}
-	team := buildTeam(nil, runs, nil, actorsByModel(fakeActors()), testNow)
+	team := buildTeam(nil, runs, nil, actorsByModel(fakeActors()), testRoles, testNow)
 	m := memberByRole(t, team, "code-writer")
 	if m.Actor != "" || m.Model != "sonnet" {
 		t.Errorf("shared model: got actor %q model %q, want no actor and sonnet", m.Actor, m.Model)
@@ -95,7 +95,7 @@ func TestBuildTeamNoActorsNoNames(t *testing.T) {
 		"seat.code-reviewer.model":   "sonnet",
 	}
 	for name, actors := range map[string]map[string]string{"nil": nil, "empty": actorsByModel(nil)} {
-		team := buildTeam(settings, nil, nil, actors, testNow)
+		team := buildTeam(settings, nil, nil, actors, testRoles, testNow)
 		for _, m := range team {
 			if m.Actor != "" {
 				t.Errorf("%s lookup: %s has actor %q", name, m.Seat, m.Actor)
@@ -116,7 +116,7 @@ func TestBuildTeamIdleSeatsUseModelLookup(t *testing.T) {
 		"seat.code-reviewer.harness": "claude",
 		"seat.code-reviewer.model":   "sonnet",
 	}
-	team := buildTeam(settings, nil, nil, actorsByModel(fakeActors()), testNow)
+	team := buildTeam(settings, nil, nil, actorsByModel(fakeActors()), testRoles, testNow)
 	if w := memberByRole(t, team, "code-writer"); w.Actor != "ada" || w.State != "idle" {
 		t.Errorf("idle writer: got %+v, want actor ada idle", w)
 	}
@@ -134,7 +134,7 @@ func TestBuildTeamManagerAndArchitectObservedModel(t *testing.T) {
 		"seat.manager.observed-model": "qwen",
 	}
 	probe := map[string]PaneStatus{"m1": {Exists: true, HasAgent: true, Status: "idle"}, "a1": {Exists: true, HasAgent: true, Status: "idle"}}
-	team := buildTeam(settings, nil, probe, actorsByModel(fakeActors()), testNow)
+	team := buildTeam(settings, nil, probe, actorsByModel(fakeActors()), testRoles, testNow)
 	mgr := memberByRole(t, team, "manager")
 	if mgr.Model != "qwen" || mgr.Actor != "ada" {
 		t.Errorf("manager with observed model: got model %q actor %q, want qwen ada", mgr.Model, mgr.Actor)
@@ -150,7 +150,7 @@ func TestBuildTeamManagerAndArchitectObservedModel(t *testing.T) {
 		"architect.pane":                "a1",
 		"seat.architect.observed-model": "nemotron",
 	}
-	team = buildTeam(settings, nil, probe, actorsByModel(fakeActors()), testNow)
+	team = buildTeam(settings, nil, probe, actorsByModel(fakeActors()), testRoles, testNow)
 	if m := memberByRole(t, team, "manager"); m.Model != "" {
 		t.Errorf("manager read the architect's key: model %q", m.Model)
 	}
@@ -229,7 +229,7 @@ workstations = ["opencode"]
 // names and does not fail the board.
 func TestTeamActorsBadConfigGivesNoNames(t *testing.T) {
 	repo := t.TempDir()
-	if got := teamActors(repo); got != nil {
+	if got := teamActors(teamProject(repo)); len(got) != 0 {
 		t.Errorf("missing config: got %v, want nil", got)
 	}
 	if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {
@@ -238,7 +238,7 @@ func TestTeamActorsBadConfigGivesNoNames(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, ".anjir2", "project.toml"), []byte("this is not = [toml"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := teamActors(repo); got != nil {
+	if got := teamActors(teamProject(repo)); len(got) != 0 {
 		t.Errorf("broken config: got %v, want nil", got)
 	}
 }

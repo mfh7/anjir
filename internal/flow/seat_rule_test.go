@@ -28,12 +28,12 @@ func TestPromptsWithoutSeatRuleAreUnchanged(t *testing.T) {
 	a := promptAgent("/bin/anjir2", "T-7")
 	wantWorker := seatSpec("PROFILE", fmt.Sprintf("%s\n\n%s\n\n%s\n\n%s\n\nwhen done, %s\n\ndo not push; do not merge",
 		worktreeRule(a.dir), scratchRule, "do x", oldWriterRule, reportHow(a.exe, a.id, "<short summary>")))
-	if got := workerPrompt("PROFILE", "", "do x", a, nil); got != wantWorker {
+	if got := workerPrompt("PROFILE", textRule, "do x", a, nil); got != wantWorker {
 		t.Errorf("worker prompt changed:\n%s\nwant\n%s", got, wantWorker)
 	}
 	for name, p := range map[string]string{
-		"review": reviewerPrompt("", "", "do x", a, "main", nil, "a | 1 +"),
-		"verify": verifyPrompt("", "", "do x", a, "main", nil, "a | 1 +", "found a bug"),
+		"review": reviewerPrompt("", reviewTextRule, "do x", a, "main", nil, "a | 1 +"),
+		"verify": verifyPrompt("", reviewTextRule, "do x", a, "main", nil, "a | 1 +", "found a bug"),
 	} {
 		if strings.Count(p, oldReviewerRule) != 1 {
 			t.Errorf("%s prompt lacks the old reviewer rule exactly once", name)

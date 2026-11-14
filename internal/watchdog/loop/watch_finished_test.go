@@ -249,7 +249,7 @@ func newFinFixture(t *testing.T) *finFixture {
 	t.Cleanup(func() { _ = l.Close() })
 	start := time.Date(2026, 11, 12, 14, 0, 0, 0, time.UTC)
 	clock := &finClock{now: start}
-	obs := NewObserver(ledgerRuns{l: l}, herdrPanes{}, inboxReports{dir: t.TempDir()}, ledgerTasks{l: l}, ledgerEvents{l: l}, finManager{}, clock, 10*time.Minute)
+	obs := NewObserver(ledgerRuns{l: l}, herdrPanes{}, inboxReports{dir: t.TempDir()}, ledgerTasks{l: l}, ledgerEvents{l: l}, finManager{}, clock, 10*time.Minute).WithRoles("code-writer", "code-reviewer")
 	return &finFixture{l: l, clock: clock, obs: obs, start: start}
 }
 

@@ -310,9 +310,9 @@ func TestObservedModelUsesClaudeHomeSetting(t *testing.T) {
 }
 
 func TestSeatModelsPairsPanesWithSeats(t *testing.T) {
-	got := DefaultSeats("manager.pane", "architect.pane")
+	got := DefaultSeats("manager", "manager.pane", "architect", "architect.pane")
 	want := []Seat{
-		{Name: "manager", PaneKey: "manager.pane"},
+		{Name: "manager", PaneKey: "manager.pane", Manager: true},
 		{Name: "architect", PaneKey: "architect.pane"},
 	}
 	if len(got) != len(want) {

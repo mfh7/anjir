@@ -217,7 +217,7 @@ func newJobFixture(t *testing.T) *jobFixture {
 		Panes:      f.panes,
 		Settings:   f.settings,
 		ClaudeHome: home,
-		Seats:      seat.DefaultSeats("manager.pane", "architect.pane"),
+		Seats:      seat.DefaultSeats("manager", "manager.pane", "architect", "architect.pane"),
 		Manager:    jobManager{pane: "p-manager"},
 	})
 	f.obs.WithJobs(f.jp, f.procs.Procs, f.guard)

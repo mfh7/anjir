@@ -43,7 +43,7 @@ const modelNotObserved = "model not observed"
 func whoParts(m board.Member) []part {
 	who := sanitize(m.Agent)
 	model, sgr := sanitize(m.Model), ""
-	if model == "" && (m.Seat == "manager" || m.Seat == "architect") {
+	if model == "" && (m.Role == board.RoleManager || m.Role == board.RoleArchitect) {
 		model, sgr = modelNotObserved, dim
 	}
 	switch {
@@ -93,7 +93,7 @@ func teamRows(team []board.Member, narrow bool) []row {
 			parts = append(parts, part{strings.Repeat(" ", whoWidth-runeLen(who)), ""})
 		}
 		parts = append(parts, part{"  " + state, sgr})
-		if label := sanitize(m.APIError); label != "" && (m.Seat == "manager" || m.Seat == "architect") {
+		if label := sanitize(m.APIError); label != "" && (m.Role == board.RoleManager || m.Role == board.RoleArchitect) {
 			// An open API error episode of a seat (D-83): shown in red, like a stopped state.
 			parts = append(parts, part{"  api error: " + label, red})
 		}
@@ -105,21 +105,21 @@ func teamRows(team []board.Member, narrow bool) []row {
 	return rows
 }
 
-// seatWords are the short seat names of the compact team line.
-var seatWords = map[string]string{
-	"manager":       "mgr",
-	"architect":     "arch",
-	"code-writer":   "writer",
-	"code-reviewer": "reviewer",
+// roleWords are the short words of the roles on the compact team line.
+var roleWords = map[string]string{
+	board.RoleManager:   "mgr",
+	board.RoleArchitect: "arch",
+	board.RoleWriter:    "writer",
+	board.RoleReviewer:  "reviewer",
 }
 
-// shortSeat is the short word of a seat on the compact team line. A seat the
-// board does not know keeps its name, cut to six runes.
-func shortSeat(seat string) string {
-	if w, ok := seatWords[seat]; ok {
+// shortSeat is the short word of a member's role on the compact team line. A
+// seat that fills no known role keeps its name, cut to six runes.
+func shortSeat(m board.Member) string {
+	if w, ok := roleWords[m.Role]; ok {
 		return w
 	}
-	return cut(seat, 6)
+	return cut(sanitize(m.Seat), 6)
 }
 
 // nameMax and nameShort are the most runes of a member's name on the compact
@@ -149,13 +149,13 @@ const shortWaitBG = "wait(bg)"
 // left out from the end, each as "<marker> <state>", with "…" after the last
 // one shown. A seat word or a name is never cut past those steps.
 func teamLine(team []board.Member, width int) []part {
-	full := func(seat string) string { return seat }
-	none := func(string) string { return "" }
+	full := func(m board.Member) string { return sanitize(m.Seat) }
+	none := func(board.Member) string { return "" }
 	name := func(m board.Member) string { return cutEll(memberName(m), nameMax) }
 	nameCut := func(m board.Member) string { return cutEll(memberName(m), nameShort) }
 	noName := func(board.Member) string { return "" }
 	steps := []struct {
-		seat  func(string) string
+		seat  func(board.Member) string
 		name  func(board.Member) string
 		short bool
 	}{
@@ -183,13 +183,13 @@ func teamLine(team []board.Member, width int) []part {
 // teamParts is "team" and each member of team: "  <marker>", the seat name as
 // seatName gives it and the name as name gives it, each when not empty, then
 // " <state>". With short, a waiting (bg) state is written as shortWaitBG.
-func teamParts(team []board.Member, seatName func(string) string, name func(board.Member) string, short bool) []part {
+func teamParts(team []board.Member, seatName func(board.Member) string, name func(board.Member) string, short bool) []part {
 	parts := []part{{"team", bold}}
 	for _, m := range team {
 		state := memberState(m)
 		mark, sgr := stateMark(state)
 		parts = append(parts, part{"  ", ""}, part{mark, sgr})
-		if seat := seatName(sanitize(m.Seat)); seat != "" {
+		if seat := seatName(m); seat != "" {
 			parts = append(parts, part{" " + seat, ""})
 		}
 		if n := name(m); n != "" {

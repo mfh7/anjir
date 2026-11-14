@@ -16,10 +16,10 @@ import (
 // nothing.
 func actorTeam() []board.Member {
 	return []board.Member{
-		{Seat: "manager", Agent: "claude", State: "idle"},
-		{Seat: "code-writer", Agent: "pi", Model: "qwen", Actor: "ada", State: "working", Task: "T-6"},
-		{Seat: "code-writer", Agent: "opencode", Model: "nemotron", State: "working", Task: "T-7"},
-		{Seat: "code-reviewer", Agent: "claude", Model: "sonnet", State: "idle"},
+		{Seat: "manager", Role: board.RoleManager, Agent: "claude", State: "idle"},
+		{Seat: "code-writer", Role: board.RoleWriter, Agent: "pi", Model: "qwen", Actor: "ada", State: "working", Task: "T-6"},
+		{Seat: "code-writer", Role: board.RoleWriter, Agent: "opencode", Model: "nemotron", State: "working", Task: "T-7"},
+		{Seat: "code-reviewer", Role: board.RoleReviewer, Agent: "claude", Model: "sonnet", State: "idle"},
 	}
 }
 
@@ -133,9 +133,9 @@ func TestTeamLineNamesWhenNoActor(t *testing.T) {
 // manager with neither.
 func namedTeam() []board.Member {
 	return []board.Member{
-		{Seat: "code-writer", Agent: "pi", Model: "qwen", Actor: "Zoë Ångström", State: "working", Task: "T-6"},
-		{Seat: "code-reviewer", Agent: "claude", Model: "nemotron-4-340b", State: "idle"},
-		{Seat: "manager", Agent: "claude", State: "unknown"},
+		{Seat: "code-writer", Role: board.RoleWriter, Agent: "pi", Model: "qwen", Actor: "Zoë Ångström", State: "working", Task: "T-6"},
+		{Seat: "code-reviewer", Role: board.RoleReviewer, Agent: "claude", Model: "nemotron-4-340b", State: "idle"},
+		{Seat: "manager", Role: board.RoleManager, Agent: "claude", State: "unknown"},
 	}
 }
 
@@ -180,10 +180,10 @@ func TestTeamLineDegradesInOrder(t *testing.T) {
 // is the text it was before names, at every step.
 func TestTeamLineNoNamesIsTodaysText(t *testing.T) {
 	team := []board.Member{
-		{Seat: "manager", Agent: "claude", State: "unknown"},
-		{Seat: "architect", Agent: "claude", State: "gone"},
-		{Seat: "code-writer", Agent: "pi", State: "working", Task: "T-6"},
-		{Seat: "code-reviewer", Agent: "claude", State: "idle"},
+		{Seat: "manager", Role: board.RoleManager, Agent: "claude", State: "unknown"},
+		{Seat: "architect", Role: board.RoleArchitect, Agent: "claude", State: "gone"},
+		{Seat: "code-writer", Role: board.RoleWriter, Agent: "pi", State: "working", Task: "T-6"},
+		{Seat: "code-reviewer", Role: board.RoleReviewer, Agent: "claude", State: "idle"},
 	}
 	for _, tc := range []struct {
 		width int

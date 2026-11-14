@@ -113,7 +113,7 @@ func TestFormatStep(t *testing.T) {
 func TestInstallRefusalPrintsEveryStep(t *testing.T) {
 	isolateHome(t)
 	dest := t.TempDir()
-	foreign := filepath.Join(dest, install.CodeWriterSkill, "SKILL.md")
+	foreign := filepath.Join(dest, "anjir2-code-writer", "SKILL.md")
 	if err := os.MkdirAll(filepath.Dir(foreign), 0o755); err != nil {
 		t.Fatal(err)
 	}

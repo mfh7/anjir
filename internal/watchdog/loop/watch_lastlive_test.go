@@ -99,7 +99,7 @@ func TestObserverRestartStartsLastRunLiveAtStart(t *testing.T) {
 	// The watchdog restarts long after the manager went idle.
 	restart := t0.Add(time.Hour)
 	f.clock.now = restart
-	f.obs = loop.NewObserver(f.runs, f.panes, f.reports, f.tasks, f.events, f.manager, f.clock, 10*time.Minute)
+	f.obs = loop.NewObserver(f.runs, f.panes, f.reports, f.tasks, f.events, f.manager, f.clock, 10*time.Minute).WithRoles("code-writer", "code-reviewer")
 	res := f.tick(t)
 	if !res.LastRunLive.Equal(restart) {
 		t.Fatalf("restarted LastRunLive = %v, want start %v", res.LastRunLive, restart)

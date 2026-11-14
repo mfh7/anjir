@@ -26,9 +26,9 @@ func TestWriterLaunchPromptsCarryTheTextRule(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	a := promptAgent("/bin/anjir2", "T-7")
 	for name, p := range map[string]string{
-		"worker": workerPrompt("", "", textRequest, a, nil),
-		"spec":   specPrompt("", textRequest, a, nil),
-		"plan":   planPrompt("", textRequest, a, nil),
+		"worker": workerPrompt("", textRule, textRequest, a, nil),
+		"spec":   specPrompt("spec-writer", "", textRule, textRequest, a, nil),
+		"plan":   planPrompt("plan-writer", "", textRule, textRequest, a, nil),
 	} {
 		if n := countOf(p, textSentence); n != 1 {
 			t.Errorf("%s prompt carries %q %d times, want 1", name, textSentence, n)
@@ -61,8 +61,8 @@ func TestReviewerLaunchPromptsCarryTheReviewTextRule(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	a := promptAgent("/bin/anjir2", "T-7")
 	for name, p := range map[string]string{
-		"reviewer": reviewerPrompt("", "", textRequest, a, "main", nil, "a | 1 +"),
-		"verify":   verifyPrompt("", "", textRequest, a, "main", nil, "a | 1 +", "found a bug"),
+		"reviewer": reviewerPrompt("", reviewTextRule, textRequest, a, "main", nil, "a | 1 +"),
+		"verify":   verifyPrompt("", reviewTextRule, textRequest, a, "main", nil, "a | 1 +", "found a bug"),
 	} {
 		if n := countOf(p, textSentence); n != 1 {
 			t.Errorf("%s prompt carries %q %d times, want 1", name, textSentence, n)
@@ -97,7 +97,7 @@ func TestPaneTypedPromptsDoNotMentionAntislop(t *testing.T) {
 		"fix":          fixPrompt(a, "main", nil, gate{testErr: errString("boom"), out: "FAIL"}),
 		"reviewfix":    reviewFixPrompt(a, "found a bug"),
 		"stall":        stallPrompt(a),
-		"review-stall": stallPromptFor(a, seatReviewer, "the review"),
+		"review-stall": stallPromptFor(a, true, "the review"),
 		"resume":       watched{id: "T-7", dir: worktreeWithSpace, seat: seatReviewer}.resumePrompt(Deps{Exe: "/bin/anjir2"}),
 	} {
 		if strings.Contains(strings.ToLower(p), "antislop") {

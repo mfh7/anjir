@@ -137,7 +137,13 @@ func (a *App) watchdogLoop(l *ledger.Ledger, repo string, p config.Project, opts
 	manager, _, _ := l.Setting(managerPaneKey)
 
 	stall := time.Duration(p.StallAfterMinutes) * time.Minute
-	observer := loop.NewLedgerObserver(l, r, inboxFor(repo), p.WorktreesDir, stall, managerPaneKey, architectPaneKey, defaultClaudeHome())
+	observer := loop.NewLedgerObserver(l, r, inboxFor(repo), p.WorktreesDir, stall, managerPaneKey, architectPaneKey, defaultClaudeHome(), loop.SeatNames{
+		Writer:    p.Role(config.RoleWriter),
+		Reviewer:  p.Role(config.RoleReviewer),
+		Manager:   p.Role(config.RoleManager),
+		Architect: p.Role(config.RoleArchitect),
+		Reviewers: reviewerSeats(p),
+	})
 	// The seat jobs (D-16): the owned client reads the seat processes and types the
 	// notices; a nil guard is the real input-line rule (loop.InputClear).
 	observer.WithJobs(client, loop.ProcessList, nil)

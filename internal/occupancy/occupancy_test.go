@@ -235,7 +235,7 @@ func TestCompute(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rows := Compute(tt.tasks, tt.runs, tt.events)
+			rows := Compute(tt.tasks, tt.runs, tt.events, "code-reviewer")
 			if len(rows) != tt.wantRows {
 				t.Fatalf("Compute returned %d rows, want %d", len(rows), tt.wantRows)
 			}
@@ -260,7 +260,7 @@ func TestLandingCreditLastRun(t *testing.T) {
 	}
 	events := []ledger.Event{}
 
-	rows := Compute(tasks, runs, events)
+	rows := Compute(tasks, runs, events, "code-reviewer")
 
 	// Should have 2 rows: model-a and model-b
 	if len(rows) != 2 {
@@ -305,7 +305,7 @@ func TestLandingCreditLastRunStopped(t *testing.T) {
 	}
 	events := []ledger.Event{}
 
-	rows := Compute(tasks, runs, events)
+	rows := Compute(tasks, runs, events, "code-reviewer")
 
 	if len(rows) != 1 {
 		t.Fatalf("Expected 1 row, got %d", len(rows))
@@ -340,7 +340,7 @@ func TestCeilingIgnoresRunning(t *testing.T) {
 	}
 	events := []ledger.Event{}
 
-	rows := Compute(tasks, runs, events)
+	rows := Compute(tasks, runs, events, "code-reviewer")
 
 	if len(rows) != 1 {
 		t.Fatalf("Expected 1 row, got %d", len(rows))
@@ -371,7 +371,7 @@ func TestCeilingStoppedAmongLast3(t *testing.T) {
 	}
 	events := []ledger.Event{}
 
-	rows := Compute(tasks, runs, events)
+	rows := Compute(tasks, runs, events, "code-reviewer")
 
 	if len(rows) != 1 {
 		t.Fatalf("Expected 1 row, got %d", len(rows))
@@ -400,7 +400,7 @@ func TestTasksWithFixRenamed(t *testing.T) {
 		{ID: 3, Task: "T-2", Kind: "dispatch", Line: "initial dispatch"},
 	}
 
-	rows := Compute(tasks, runs, events)
+	rows := Compute(tasks, runs, events, "code-reviewer")
 
 	if len(rows) != 1 {
 		t.Fatalf("Expected 1 row, got %d", len(rows))
@@ -423,7 +423,7 @@ func TestComputeSorted(t *testing.T) {
 	}
 	events := []ledger.Event{}
 
-	rows := Compute(tasks, runs, events)
+	rows := Compute(tasks, runs, events, "code-reviewer")
 
 	// Should be sorted: code-reviewer before code-writer
 	if len(rows) != 2 {
@@ -472,7 +472,7 @@ func TestCeilingTieBreakSameStartedAt(t *testing.T) {
 	}
 	events := []ledger.Event{}
 
-	rows := Compute(tasks, runs, events)
+	rows := Compute(tasks, runs, events, "code-reviewer")
 
 	if len(rows) != 1 {
 		t.Fatalf("Expected 1 row, got %d", len(rows))
@@ -487,5 +487,73 @@ func TestCeilingTieBreakSameStartedAt(t *testing.T) {
 	// Verify landed count: T-1 (E done), T-3 (Z2 done), T-4 (done) = 3; T-2 last run is Y (stopped, no credit)
 	if r.Landed["one-shot"] != 3 {
 		t.Errorf("Landed[one-shot] = %d, want 3", r.Landed["one-shot"])
+	}
+}
+
+// TestComputeVerdictsUseTheGivenReviewerSeat: only the runs of the reviewer seat
+// the caller names count verdicts; a run in the seat that no role names does not.
+func TestComputeVerdictsUseTheGivenReviewerSeat(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	tasks := []ledger.Task{{ID: "T-1", Status: "done", Tier: "reviewed"}}
+	runs := []ledger.Run{
+		{ID: 1, Task: "T-1", Role: "alt-reviewer", Model: "m", Status: "done"},
+	}
+	events := []ledger.Event{{Task: "T-1", Kind: "verdict", Line: "VERDICT: OK"}}
+	verdicts := func(reviewer string) int {
+		n := 0
+		for _, r := range Compute(tasks, runs, events, reviewer) {
+			n += r.Verdicts["ok"]
+		}
+		return n
+	}
+	if got := verdicts("alt-reviewer"); got != 1 {
+		t.Errorf("with alt-reviewer as the reviewer seat: %d ok verdicts, want 1", got)
+	}
+	if got := verdicts("code-reviewer"); got != 0 {
+		t.Errorf("with code-reviewer as the reviewer seat: %d ok verdicts, want 0", got)
+	}
+}
+
+// TestComputeCountsVerdictsOfEveryReviewerSeat: a doc-reviewer run and a
+// code-reviewer run both count their task's verdicts in one Compute, and a
+// write seat is not a reviewer.
+func TestComputeCountsVerdictsOfEveryReviewerSeat(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	tasks := []ledger.Task{{ID: "T-1", Status: "done", Tier: "reviewed"}, {ID: "T-2", Status: "done", Tier: "reviewed"}, {ID: "T-3", Status: "done", Tier: "reviewed"}}
+	runs := []ledger.Run{
+		{ID: 1, Task: "T-1", Role: "doc-reviewer", Model: "m", Status: "done"},
+		{ID: 2, Task: "T-2", Role: "code-reviewer", Model: "m", Status: "done"},
+		{ID: 3, Task: "T-3", Role: "doc-writer", Model: "m", Status: "done"},
+	}
+	events := []ledger.Event{
+		{Task: "T-1", Kind: "verdict", Line: "VERDICT: OK"},
+		{Task: "T-2", Kind: "verdict", Line: "VERDICT: OK"},
+		{Task: "T-3", Kind: "verdict", Line: "VERDICT: OK"},
+	}
+	got := map[string]int{}
+	for _, r := range Compute(tasks, runs, events, "code-reviewer", "doc-reviewer") {
+		got[r.Seat] += r.Verdicts["ok"]
+	}
+	if got["doc-reviewer"] != 1 || got["code-reviewer"] != 1 || got["doc-writer"] != 0 {
+		t.Errorf("verdicts by seat = %v, want doc-reviewer 1, code-reviewer 1, doc-writer 0", got)
+	}
+}
+
+// TestComputeCountsVerdictsOfTheLegacyReviewerRole: a run stored with the old
+// role word still counts its verdicts next to the supplied seats.
+func TestComputeCountsVerdictsOfTheLegacyReviewerRole(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	tasks := []ledger.Task{{ID: "T-1", Status: "done", Tier: "reviewed"}}
+	runs := []ledger.Run{{ID: 1, Task: "T-1", Role: "reviewer", Model: "m", Status: "done"}}
+	events := []ledger.Event{{Task: "T-1", Kind: "verdict", Line: "VERDICT: OK"}}
+	n := 0
+	for _, r := range Compute(tasks, runs, events, "code-reviewer", "doc-reviewer") {
+		n += r.Verdicts["ok"]
+	}
+	if n != 1 {
+		t.Errorf("legacy reviewer verdicts = %d, want 1", n)
 	}
 }

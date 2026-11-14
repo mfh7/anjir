@@ -64,6 +64,7 @@ const resumeRefused = "resume refused: "
 // it records one escalate event on the task and returns
 // "resume refused: <reason>".
 func Resume(ctx context.Context, d Deps, repo string, p config.Project, id string) (string, error) {
+	d.Roles = rolesOf(p)
 	if id == "" {
 		return "", errors.New(resumeRefused + "task id is empty")
 	}
@@ -94,6 +95,7 @@ func Resume(ctx context.Context, d Deps, repo string, p config.Project, id strin
 	if strings.TrimSpace(r.TestCmd) != "" {
 		p.TestCmd = strings.TrimSpace(r.TestCmd)
 	}
+	r = d.withProjectRules(p, r)
 
 	runs, err := d.Ledger.Runs(id)
 	if err != nil {
@@ -113,9 +115,10 @@ func Resume(ctx context.Context, d Deps, repo string, p config.Project, id strin
 			st, err := d.Herdr.PaneState(ctx, pane)
 			return PaneStatus{Exists: st.Exists, HasAgent: st.HasAgent}, err
 		},
-		Worktree:   worktree,
-		WriterSeat: r.writerSeat(),
-		Reports:    func(task, role string, since time.Time) bool { return report.Filed(d.ReportDir, task, role, since) },
+		Worktree:     worktree,
+		WriterSeat:   d.writerSeat(r),
+		ReviewerSeat: d.reviewerSeat(r),
+		Reports:      func(task, role string, since time.Time) bool { return report.Filed(d.ReportDir, task, role, since) },
 	})
 	// Only the writer stage is resumed. A reviewer stage cannot be picked up in
 	// M3: the ledger and the inbox do not say which review round a report

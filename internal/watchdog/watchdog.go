@@ -17,8 +17,8 @@ type Run struct {
 	Task  string
 	Pane  string
 	Role  string
-	// Writer is set when the run fills a writer seat other than the
-	// code-writer; the code-writer role counts as a writer without it.
+	// Writer is set when the run fills a writer seat: the seat of the writer
+	// role or the writer seat its task's request names.
 	Writer     bool
 	Launched   bool
 	HasAgent   bool
@@ -334,7 +334,7 @@ func evaluateRun(run Run, now time.Time, effectiveStall time.Duration, rosterLef
 	// Row e: Lesson from anjir v1 - finished deliverable next to idle process.
 	// The shared rule above already excluded a filed report with an active
 	// reviewer, so this row only sees a writer whose reviewer is not active.
-	if run.Status == "idle" && run.ReportFiled && (run.Role == "code-writer" || run.Writer) {
+	if run.Status == "idle" && run.ReportFiled && run.Writer {
 		stalled := !run.LastOutput.IsZero() && now.Sub(run.LastOutput) >= effectiveStall
 		if stalled {
 			if run.Counts.Nudges == 0 {

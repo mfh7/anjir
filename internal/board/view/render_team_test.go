@@ -45,7 +45,7 @@ func TestRenderShowsTeam(t *testing.T) {
 	}
 
 	snap.Team = []board.Member{
-		{Seat: "code-writer", Agent: "pi", Model: "qwen", State: "working", Task: id},
+		{Seat: "code-writer", Role: board.RoleWriter, Agent: "pi", Model: "qwen", State: "working", Task: id},
 	}
 	frame2 := Render(snap, 80, 24, time.Now(), false)
 	if !strings.Contains(frame2, "\nTEAM\n") {
@@ -60,7 +60,7 @@ func TestRenderShowsTeam(t *testing.T) {
 // state, with a model and no actor.
 func waitingSnapshot(state string) board.Snapshot {
 	return board.Snapshot{Team: []board.Member{
-		{Seat: "manager", Agent: "claude", Model: "opus", Pane: "m1", State: state},
+		{Seat: "manager", Role: board.RoleManager, Agent: "claude", Model: "opus", Pane: "m1", State: state},
 	}}
 }
 
@@ -137,7 +137,7 @@ func TestRenderWaitingBGCompactColor(t *testing.T) {
 // and API error label, the way buildTeam gives them.
 func apiErrorSnapshot(seat, state, label string) board.Snapshot {
 	return board.Snapshot{Team: []board.Member{
-		{Seat: seat, Agent: "claude", Model: "opus", Pane: "m1", State: state, APIError: label},
+		{Seat: seat, Role: seat, Agent: "claude", Model: "opus", Pane: "m1", State: state, APIError: label},
 	}}
 }
 
@@ -165,7 +165,7 @@ func TestRenderAPIErrorLabelAbsentWhenEmpty(t *testing.T) {
 		t.Errorf("empty label drawn:\n%q", plain)
 	}
 	none := Render(board.Snapshot{Team: []board.Member{
-		{Seat: "manager", Agent: "claude", Model: "opus", Pane: "m1", State: "idle"},
+		{Seat: "manager", Role: board.RoleManager, Agent: "claude", Model: "opus", Pane: "m1", State: "idle"},
 	}}, 100, 24, time.Now(), true)
 	if plain != none {
 		t.Errorf("empty label changes the frame:\n%q\n%q", plain, none)

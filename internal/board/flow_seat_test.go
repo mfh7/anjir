@@ -22,7 +22,7 @@ func TestSeatModelObservedWinsOverConfigured(t *testing.T) {
 	team := buildTeam(seatSettings(map[string]string{
 		"seat.manager.observed-model": "opus", "seat.manager.model": "sonnet",
 		"seat.architect.observed-model": "fable", "seat.architect.model": "haiku",
-	}), nil, nil, nil, testNow)
+	}), nil, nil, nil, testRoles, testNow)
 	for i, want := range []string{"opus", "fable"} {
 		if team[i].Model != want || team[i].ModelSource != "observed" {
 			t.Errorf("row %d: %q/%q, want %q/observed", i, team[i].Model, team[i].ModelSource, want)
@@ -34,7 +34,7 @@ func TestSeatModelObservedWinsOverConfigured(t *testing.T) {
 func TestSeatModelConfiguredWhenNothingObserved(t *testing.T) {
 	team := buildTeam(seatSettings(map[string]string{
 		"seat.manager.model": "sonnet", "seat.architect.model": "haiku",
-	}), nil, nil, nil, testNow)
+	}), nil, nil, nil, testRoles, testNow)
 	for i, want := range []string{"sonnet", "haiku"} {
 		if team[i].Model != want || team[i].ModelSource != "configured" {
 			t.Errorf("row %d: %q/%q, want %q/configured", i, team[i].Model, team[i].ModelSource, want)
@@ -44,7 +44,7 @@ func TestSeatModelConfiguredWhenNothingObserved(t *testing.T) {
 
 // TestSeatModelNeither: no model and no source; never a guessed name.
 func TestSeatModelNeither(t *testing.T) {
-	team := buildTeam(seatSettings(map[string]string{"seat.manager.model": ""}), nil, nil, map[string]string{"": "ghost"}, testNow)
+	team := buildTeam(seatSettings(map[string]string{"seat.manager.model": ""}), nil, nil, map[string]string{"": "ghost"}, testRoles, testNow)
 	for i := 0; i < 2; i++ {
 		if team[i].Model != "" || team[i].ModelSource != "" || team[i].Actor != "" {
 			t.Errorf("row %d: %+v, want no model, source or actor", i, team[i])
@@ -59,14 +59,14 @@ func TestSeatActorFollowsShownModel(t *testing.T) {
 	team := buildTeam(seatSettings(map[string]string{
 		"seat.manager.observed-model": "opus", "seat.manager.model": "sonnet",
 		"seat.architect.model": "sonnet",
-	}), nil, nil, actors, testNow)
+	}), nil, nil, actors, testRoles, testNow)
 	if team[0].Actor != "olga" {
 		t.Errorf("manager actor %q, want olga", team[0].Actor)
 	}
 	if team[1].Actor != "sam" {
 		t.Errorf("architect actor %q, want sam (configured model)", team[1].Actor)
 	}
-	none := buildTeam(seatSettings(nil), nil, nil, actors, testNow)
+	none := buildTeam(seatSettings(nil), nil, nil, actors, testRoles, testNow)
 	if none[0].Actor != "" || none[1].Actor != "" {
 		t.Errorf("actors %q %q for no model, want none", none[0].Actor, none[1].Actor)
 	}

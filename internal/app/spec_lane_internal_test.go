@@ -233,7 +233,7 @@ func TestResolveRequestCarriesWriterClaudeHome(t *testing.T) {
 	if got.WriterClaudeHome != "" {
 		t.Fatalf("unset: WriterClaudeHome = %q, want empty", got.WriterClaudeHome)
 	}
-	if err := e.l.SetSetting(writerClaudeHomeKey, "/profiles/my home"); err != nil {
+	if err := e.l.SetSetting(writerClaudeHomeKey(config.Project{}), "/profiles/my home"); err != nil {
 		t.Fatal(err)
 	}
 	got, err = e.resolve(t)

@@ -37,11 +37,22 @@ type runKey struct {
 	model string
 }
 
+// legacyReviewerRole is the role word earlier ledgers stored for a reviewer run.
+const legacyReviewerRole = "reviewer"
+
 // Compute aggregates tasks, runs, and events into occupancy rows.
 // The inputs are plain slices; the function does no IO.
 // Key = (run.Role, NormalizeModel(run.Model)).
+// reviewerSeats are the names of every seat that reviews (does = review): only
+// their runs count verdicts. The caller reads them from the project.
 // Output is sorted by Seat, then Model.
-func Compute(tasks []ledger.Task, runs []ledger.Run, events []ledger.Event) []Row {
+func Compute(tasks []ledger.Task, runs []ledger.Run, events []ledger.Event, reviewerSeats ...string) []Row {
+	reviewers := make(map[string]bool, len(reviewerSeats))
+	for _, n := range reviewerSeats {
+		reviewers[n] = true
+	}
+	// Rows of earlier ledgers carry the role word instead of a seat name.
+	reviewers[legacyReviewerRole] = true
 	// Build task map for quick lookup
 	taskMap := make(map[string]ledger.Task)
 	for _, t := range tasks {
@@ -65,7 +76,7 @@ func Compute(tasks []ledger.Task, runs []ledger.Run, events []ledger.Event) []Ro
 	// Build rows
 	var rows []Row
 	for key, groupRuns := range runGroups {
-		row := buildRow(key, groupRuns, taskMap, eventMap, runs)
+		row := buildRow(key, groupRuns, taskMap, eventMap, runs, reviewers)
 		rows = append(rows, row)
 	}
 
@@ -80,7 +91,7 @@ func Compute(tasks []ledger.Task, runs []ledger.Run, events []ledger.Event) []Ro
 	return rows
 }
 
-func buildRow(key runKey, groupRuns []ledger.Run, taskMap map[string]ledger.Task, eventMap map[string][]ledger.Event, allRuns []ledger.Run) Row {
+func buildRow(key runKey, groupRuns []ledger.Run, taskMap map[string]ledger.Task, eventMap map[string][]ledger.Event, allRuns []ledger.Run, reviewers map[string]bool) Row {
 	row := Row{
 		Seat:     key.seat,
 		Model:    key.model,
@@ -170,11 +181,11 @@ func buildRow(key runKey, groupRuns []ledger.Run, taskMap map[string]ledger.Task
 		}
 	}
 
-	// Verdicts: only for code-reviewer runs, when all reviewer runs in a task normalize to one model
-	// First, collect all code-reviewer runs per task to check model consistency
+	// Verdicts: only for reviewer-seat runs, when all reviewer runs in a task normalize to one model
+	// First, collect all reviewer-seat runs per task to check model consistency
 	taskReviewerModels := make(map[string]map[string]struct{}) // task -> set of normalized models
 	for _, r := range allRuns {
-		if r.Role == "code-reviewer" {
+		if reviewers[r.Role] {
 			if taskReviewerModels[r.Task] == nil {
 				taskReviewerModels[r.Task] = make(map[string]struct{})
 			}
@@ -189,10 +200,10 @@ func buildRow(key runKey, groupRuns []ledger.Run, taskMap map[string]ledger.Task
 	}
 
 	for taskID, taskRunList := range taskRuns {
-		// Check if all runs in this task are code-reviewer role
+		// Check if all runs in this task are reviewer-seat runs
 		allCodeReviewer := true
 		for _, r := range taskRunList {
-			if r.Role != "code-reviewer" {
+			if !reviewers[r.Role] {
 				allCodeReviewer = false
 				break
 			}
@@ -201,7 +212,7 @@ func buildRow(key runKey, groupRuns []ledger.Run, taskMap map[string]ledger.Task
 			continue
 		}
 
-		// Check if all code-reviewer runs for this task normalize to the same model
+		// Check if all reviewer-seat runs for this task normalize to the same model
 		if len(taskReviewerModels[taskID]) != 1 {
 			continue // Skip verdicts if multiple models
 		}

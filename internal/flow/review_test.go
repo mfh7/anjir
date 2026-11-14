@@ -22,6 +22,7 @@ const (
 // reviewer on other, so the lanes differ.
 func reviewedReq() Request {
 	return Request{
+		WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule,
 		Title:    "Fix x",
 		Prompt:   "fix x",
 		Harness:  "fake",

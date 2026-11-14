@@ -75,7 +75,7 @@ func TestWriterGetsItsScratchFolderAsTMPDIR(t *testing.T) {
 		}
 		e.workerReports("did it")(dir, argv)
 	}
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -155,7 +155,7 @@ func TestDoneTaskRemovesItsScratchTree(t *testing.T) {
 		makeReadOnlyTree(t, scratchDir)
 		e.workerReports("did the thing")(dir, argv)
 	}
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -204,7 +204,7 @@ func TestStoppedTaskRemovesScratchAfterTheEscalate(t *testing.T) {
 	var scratchDir string
 	e.herdr.onRun = func(_ string, argv []string) { scratchDir = tmpdirOf(t, argv) }
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil || !strings.Contains(err.Error(), "stopped") {
 		t.Fatalf("Run error = %v, want stopped", err)
 	}
@@ -226,7 +226,7 @@ func TestScratchRemovalFailureIsOneWarning(t *testing.T) {
 	e.deps.Scratch = rec
 	e.herdr.onRun = e.workerReports("did the thing")
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v; a removal failure must not fail the task", err)
 	}
@@ -250,7 +250,7 @@ func TestScratchRemovalFailureIsOneWarning(t *testing.T) {
 func TestScratchCreateFailureStopsTheTask(t *testing.T) {
 	e := newEnv(t)
 	e.deps.Scratch = failingScratch{}
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil || !strings.Contains(err.Error(), "create scratch dir") {
 		t.Fatalf("Run error = %v, want the scratch failure", err)
 	}

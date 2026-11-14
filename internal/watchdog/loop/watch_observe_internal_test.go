@@ -304,7 +304,7 @@ func TestObserverRowAStartGrace(t *testing.T) {
 	// The pane exists but herdr has not detected the agent yet.
 	panes := stubPanes{state: PaneState{Exists: true, HasAgent: false, Status: "unknown"}}
 	clock := &loopClock{now: started.Add(5 * time.Second)}
-	obs := NewObserver(runs, panes, inboxReports{dir: t.TempDir()}, ledgerTasks{l: l}, ledgerEvents{l: l}, nil, clock, 10*time.Minute)
+	obs := NewObserver(runs, panes, inboxReports{dir: t.TempDir()}, ledgerTasks{l: l}, ledgerEvents{l: l}, nil, clock, 10*time.Minute).WithRoles("code-writer", "code-reviewer")
 	exec := &Executor{
 		Prompter: &fakePrompter{}, Sender: &fakeSender{}, Notify: &fakeNotifier{},
 		Recorder: l, Manager: "m", DryRun: true,
@@ -461,7 +461,7 @@ func TestObserverMalformedStartKeepsOtherRuns(t *testing.T) {
 	// Both panes exist and show no agent yet; the clock is past the good run's
 	// start window, so only that run may be relaunched.
 	clock := &loopClock{now: goodStart.Add(2 * time.Minute)}
-	obs := NewObserver(runs, stubPanes{state: PaneState{Exists: true, HasAgent: false, Status: "unknown"}}, inboxReports{dir: t.TempDir()}, ledgerTasks{l: l}, ledgerEvents{l: l}, nil, clock, 10*time.Minute)
+	obs := NewObserver(runs, stubPanes{state: PaneState{Exists: true, HasAgent: false, Status: "unknown"}}, inboxReports{dir: t.TempDir()}, ledgerTasks{l: l}, ledgerEvents{l: l}, nil, clock, 10*time.Minute).WithRoles("code-writer", "code-reviewer")
 	exec := &Executor{
 		Prompter: &fakePrompter{}, Sender: &fakeSender{}, Notify: &fakeNotifier{},
 		Recorder: l, Manager: "m", DryRun: true,

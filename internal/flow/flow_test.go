@@ -462,7 +462,7 @@ func TestHappyPathLandsDone(t *testing.T) {
 	e.project.BaseBranch = ""
 	e.git.branch = "develop"
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -532,7 +532,7 @@ func TestRunRecordsTaskBranch(t *testing.T) {
 	e := newEnv(t)
 	e.herdr.onRun = e.workerReports("did the thing")
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Record branch", Prompt: "work", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Record branch", Prompt: "work", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -555,7 +555,7 @@ func TestHappyPathRealGitAndShell(t *testing.T) {
 	e.deps.TestRunner = nil // ShellTestRunner is the default
 	e.herdr.onRun = commitThenReport(t, e, "hello.txt", "added a greeting")
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Say hello!", Prompt: "greet", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Say hello!", Prompt: "greet", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -597,7 +597,7 @@ func TestOneFixThenPass(t *testing.T) {
 		e.workerReportsAgain("fixed")(text)
 	}
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -629,7 +629,7 @@ func TestFailTwiceStopsKeepingWorktree(t *testing.T) {
 	}
 	e.herdr.onPrompt = e.workerReportsAgain("tried again")
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil || !strings.Contains(err.Error(), "stopped") {
 		t.Fatalf("Run error = %v, want stopped", err)
 	}
@@ -667,7 +667,7 @@ func TestWorkerTimeoutStops(t *testing.T) {
 	e.deps.WorkerTimeout = 20 * time.Millisecond
 	// No onRun: the worker never reports.
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil || !strings.Contains(err.Error(), "stopped") {
 		t.Fatalf("Run error = %v, want stopped", err)
 	}
@@ -694,7 +694,7 @@ func TestDirtyRepoRefused(t *testing.T) {
 	e := newEnv(t)
 	e.git.clean = false
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil || !strings.Contains(err.Error(), "not clean") {
 		t.Fatalf("Run error = %v, want a clean-repo refusal", err)
 	}
@@ -719,7 +719,7 @@ func TestLandFailureStops(t *testing.T) {
 	e.git.landErr = errors.New("squash conflict")
 	e.herdr.onRun = e.workerReports("did it")
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil || !strings.Contains(err.Error(), "land failed") {
 		t.Fatalf("Run error = %v, want land failure", err)
 	}
@@ -737,7 +737,7 @@ func TestValidationRefusesBeforeSideEffects(t *testing.T) {
 	ctx := context.Background()
 
 	e := newEnv(t)
-	_, err := Run(ctx, e.deps, e.repo, e.project, Request{Title: "x", Prompt: "y", Harness: "nope"})
+	_, err := Run(ctx, e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "x", Prompt: "y", Harness: "nope"})
 	if err == nil || !strings.Contains(err.Error(), "unknown harness") {
 		t.Fatalf("Run error = %v, want unknown harness", err)
 	}
@@ -765,7 +765,7 @@ func TestValidationRefusesBeforeSideEffects(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := tc.bend(newEnv(t))
-			r := Request{Title: "x", Prompt: "y", Harness: "fake"}
+			r := Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "x", Prompt: "y", Harness: "fake"}
 			switch tc.name {
 			case "no title":
 				r.Title = ""
@@ -780,7 +780,7 @@ func TestValidationRefusesBeforeSideEffects(t *testing.T) {
 }
 
 func TestPromptAndSlugHelpers(t *testing.T) {
-	p := workerPrompt("", "", "please do x", promptAgent("/bin/anjir2", "T-3"), nil)
+	p := workerPrompt("", textRule, "please do x", promptAgent("/bin/anjir2", "T-3"), nil)
 	for _, part := range []string{"please do x", `'/bin/anjir2' report T-3 - <<'ANJIR_REPORT'`, "do not push; do not merge"} {
 		if !strings.Contains(p, part) {
 			t.Fatalf("workerPrompt %q lacks %q", p, part)
@@ -851,7 +851,7 @@ func TestWorkerPromptNamesAnAbsoluteWorktree(t *testing.T) {
 		e.workerReports("did it")(dir, argv)
 	}
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -876,7 +876,7 @@ func TestPromptQuotesExecutable(t *testing.T) {
 		`/opt/a\b"c$d`,
 	} {
 		want := shellQuote(exe) + " report T-1"
-		if p := workerPrompt("", "", "do x", promptAgent(exe, "T-1"), nil); !strings.Contains(p, want) {
+		if p := workerPrompt("", textRule, "do x", promptAgent(exe, "T-1"), nil); !strings.Contains(p, want) {
 			t.Errorf("workerPrompt exe %q: prompt %q lacks %q", exe, p, want)
 		}
 		if f := fixPrompt(promptAgent(exe, "T-1"), "main", nil, gate{out: "FAIL", testErr: errors.New("x")}); !strings.Contains(f, want) {
@@ -909,7 +909,7 @@ func TestParentCancelStopsTask(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // the parent gives up before the worker answers
 
-	id, err := Run(ctx, e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(ctx, e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil || !errors.Is(err, context.Canceled) {
 		t.Fatalf("Run error = %v, want it to wrap context.Canceled", err)
 	}
@@ -946,7 +946,7 @@ func TestBadReportDirStopsTask(t *testing.T) {
 	e.deps.ReportDir = blocked
 	e.deps.WorkerTimeout = time.Minute
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil || !strings.Contains(err.Error(), "waiting for the worker report failed") {
 		t.Fatalf("Run error = %v, want a report-storage failure", err)
 	}
@@ -971,7 +971,7 @@ func TestNewPaneFailureStopsTask(t *testing.T) {
 	e := newEnv(t)
 	e.herdr.newPaneErr = errors.New("no panes left")
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil || !strings.Contains(err.Error(), "open pane") || !strings.Contains(err.Error(), "no panes left") {
 		t.Fatalf("Run error = %v, want an open-pane failure", err)
 	}
@@ -998,7 +998,7 @@ func TestRunCommandFailureStopsTask(t *testing.T) {
 	e := newEnv(t)
 	e.herdr.runErr = errors.New("spawn failed")
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil || !strings.Contains(err.Error(), "start worker") || !strings.Contains(err.Error(), "spawn failed") {
 		t.Fatalf("Run error = %v, want a start-worker failure", err)
 	}
@@ -1029,7 +1029,7 @@ func TestStartRunFailureClosesPane(t *testing.T) {
 	// call that fails.
 	e.herdr.onRun = func(string, []string) { e.led.Close() }
 
-	_, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	_, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil || !strings.Contains(err.Error(), "start run") {
 		t.Fatalf("Run error = %v, want a start-run failure", err)
 	}
@@ -1064,7 +1064,7 @@ func TestFixRoundIgnoresPreFixReports(t *testing.T) {
 	}
 	// No onPrompt: no fix report ever arrives.
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil || !strings.Contains(err.Error(), "worker timeout") {
 		t.Fatalf("Run error = %v, want a worker timeout on the fix round", err)
 	}
@@ -1096,7 +1096,7 @@ func TestRunConfirmsAgentStarted(t *testing.T) {
 	e := newEnv(t)
 	e.herdr.onRun = e.workerReports("did the thing")
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -1124,7 +1124,7 @@ func TestStartTimeoutConfigured(t *testing.T) {
 	e.deps.StartTimeout = 3 * time.Second
 	e.herdr.onRun = e.workerReports("did the thing")
 
-	if _, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"}); err != nil {
+	if _, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"}); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if len(e.herdr.waits) != 1 || e.herdr.waits[0].timeout != 3*time.Second {
@@ -1155,7 +1155,7 @@ func TestRelaunchWhenAgentNeverStarts(t *testing.T) {
 		}
 	}
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -1192,7 +1192,7 @@ func TestRelaunchFailsStopsAsAgentNotStarted(t *testing.T) {
 	e.deps.WorkerTimeout = 50 * time.Millisecond // a report wait would end as a worker timeout instead
 	e.herdr.waitFails = func(int) error { return errors.New("herdr: agent_not_found") }
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil || !strings.Contains(err.Error(), "agent did not start after relaunch") {
 		t.Fatalf("Run error = %v, want the relaunch escalation", err)
 	}
@@ -1236,7 +1236,7 @@ func TestStartWaitCancelStops(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // the user gives up while flow waits for the agent to appear
 
-	id, err := Run(ctx, e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(ctx, e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil || !errors.Is(err, context.Canceled) {
 		t.Fatalf("Run error = %v, want it to wrap context.Canceled", err)
 	}
@@ -1282,7 +1282,7 @@ func TestWorkerChangesAreCommittedBeforeEachTestRun(t *testing.T) {
 	}
 	e.herdr.onPrompt = e.workerReportsAgain("fixed")
 
-	if _, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"}); err != nil {
+	if _, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"}); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if len(commitsAtTest) != 2 || commitsAtTest[0] != 1 || commitsAtTest[1] != 2 {
@@ -1295,7 +1295,7 @@ func TestCommitFailureStopsTheTask(t *testing.T) {
 	e.herdr.onRun = e.workerReports("done")
 	e.git.commitErr = errors.New("index locked")
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil || !strings.Contains(err.Error(), "index locked") {
 		t.Fatalf("err = %v, want the commit error", err)
 	}
@@ -1310,18 +1310,18 @@ func TestCommitFailureStopsTheTask(t *testing.T) {
 
 // The worker is told its scope from the start, not only in the fix round.
 func TestWorkerPromptStatesTheScope(t *testing.T) {
-	with := workerPrompt("", "", "do x", promptAgent("/bin/anjir2", "T-1"), []string{"frontend/", "README.md"})
+	with := workerPrompt("", textRule, "do x", promptAgent("/bin/anjir2", "T-1"), []string{"frontend/", "README.md"})
 	if !strings.Contains(with, "frontend/") || !strings.Contains(with, "README.md") || !strings.Contains(with, "only under these paths") {
 		t.Errorf("prompt lacks the scope: %q", with)
 	}
-	if without := workerPrompt("", "", "do x", promptAgent("/bin/anjir2", "T-1"), nil); strings.Contains(without, "only under these paths") {
+	if without := workerPrompt("", textRule, "do x", promptAgent("/bin/anjir2", "T-1"), nil); strings.Contains(without, "only under these paths") {
 		t.Errorf("a task with no scope must not mention one: %q", without)
 	}
 }
 
 // The reviewer runs the project in a copy, so the worktree stays read-only and the clean check holds.
 func TestReviewerPromptRunsTheProjectInACopy(t *testing.T) {
-	p := reviewerPrompt("", "", "do x", promptAgent("/bin/anjir2", "T-1"), "main", nil, "a.txt | 1 +")
+	p := reviewerPrompt("", reviewTextRule, "do x", promptAgent("/bin/anjir2", "T-1"), "main", nil, "a.txt | 1 +")
 	for _, want := range []string{"copy this worktree to a temporary directory", "PYTHONDONTWRITEBYTECODE=1", "never run anything that writes inside this worktree"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("reviewer prompt lacks %q", want)

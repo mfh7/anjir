@@ -51,14 +51,14 @@ func (p SeatProposal) Question() string {
 // proposeWriter picks the first found harness that has a suggested model, with
 // its first model. When none has one, it picks the first found harness with an
 // empty model. It reports false when nothing is found.
-func proposeWriter(found []FoundHarness) (SeatProposal, bool) {
+func proposeWriter(found []FoundHarness, seat string) (SeatProposal, bool) {
 	for _, h := range found {
 		if len(h.SuggestedModels) > 0 {
-			return SeatProposal{Seat: seatWriter, Harness: h.Name, Model: h.SuggestedModels[0]}, true
+			return SeatProposal{Seat: seat, Harness: h.Name, Model: h.SuggestedModels[0]}, true
 		}
 	}
 	if len(found) > 0 {
-		return SeatProposal{Seat: seatWriter, Harness: found[0].Name}, true
+		return SeatProposal{Seat: seat, Harness: found[0].Name}, true
 	}
 	return SeatProposal{}, false
 }
@@ -68,16 +68,16 @@ func proposeWriter(found []FoundHarness) (SeatProposal, bool) {
 // to the writer's lane. A found harness without a suggested model is one more
 // candidate with an empty model, after all the others. It reports false when
 // no candidate is left.
-func proposeReviewer(found []FoundHarness, writer flow.Lane) (SeatProposal, bool) {
+func proposeReviewer(found []FoundHarness, writer flow.Lane, seat string) (SeatProposal, bool) {
 	var cands []SeatProposal
 	for _, h := range found {
 		for _, m := range h.SuggestedModels {
-			cands = append(cands, SeatProposal{Seat: seatReviewer, Harness: h.Name, Model: m})
+			cands = append(cands, SeatProposal{Seat: seat, Harness: h.Name, Model: m})
 		}
 	}
 	for _, h := range found {
 		if len(h.SuggestedModels) == 0 {
-			cands = append(cands, SeatProposal{Seat: seatReviewer, Harness: h.Name})
+			cands = append(cands, SeatProposal{Seat: seat, Harness: h.Name})
 		}
 	}
 	for _, c := range cands {
@@ -99,5 +99,5 @@ func noSecondModelText(writer flow.Lane) string {
 
 // seatUnset reports whether the init report lists the harness key of seat.
 func (rep InitReport) seatUnset(seat string) bool {
-	return slices.ContainsFunc(rep.Unset, func(u UnsetKey) bool { return u.Key == keysOf(seat, "").harness[0] })
+	return slices.ContainsFunc(rep.Unset, func(u UnsetKey) bool { return u.Key == "seat."+seat+".harness" })
 }

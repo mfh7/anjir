@@ -20,20 +20,20 @@ func (a *App) OfferSeats(repo string, found []FoundHarness, in *bufio.Reader, ou
 	}
 	rep := reportSeats(repo)
 	writer := rep.Writer
-	if rep.seatUnset(seatWriter) {
-		if p, ok := proposeWriter(found); ok {
+	if rep.seatUnset(rep.WriterSeat) {
+		if p, ok := proposeWriter(found, rep.WriterSeat); ok {
 			if err := a.offer(repo, p, in, out, terminal); err != nil {
 				return err
 			}
 			writer = p.Lane()
 		}
 	}
-	if rep.seatUnset(seatReviewer) {
+	if rep.seatUnset(rep.ReviewerSeat) {
 		if writer.Harness == "" {
-			fmt.Fprintln(out, "cannot tell the writer's model: set seat.code-reviewer.harness and model yourself")
+			fmt.Fprintln(out, "cannot tell the writer's model: set seat."+rep.ReviewerSeat+".harness and model yourself")
 			return nil
 		}
-		p, ok := proposeReviewer(found, writer)
+		p, ok := proposeReviewer(found, writer, rep.ReviewerSeat)
 		if !ok {
 			fmt.Fprintln(out, noSecondModelText(writer))
 			return nil

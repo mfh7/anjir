@@ -51,7 +51,7 @@ func TestCheckoutChangedAfterWorkerReportStops(t *testing.T) {
 			dirty := []string{"a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.txt"}
 			e.git.dirtyFiles = dirtySeq(dirty)
 
-			id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+			id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 			if err == nil || !strings.Contains(err.Error(), "stopped") {
 				t.Fatalf("Run error = %v, want the task stopped", err)
 			}
@@ -105,7 +105,7 @@ func TestCheckoutDirtyOnceThenCleanLands(t *testing.T) {
 	e.herdr.onRun = e.workerReports("did the thing")
 	e.git.dirtyFiles = dirtySeq([]string{"file.txt"}, nil)
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -149,7 +149,7 @@ func TestMovedBaseHeadLands(t *testing.T) {
 		return "ok", nil
 	}
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -180,7 +180,7 @@ func TestCheckoutChangedBeforeLandStops(t *testing.T) {
 		return []string{"someone-elses.txt"}
 	}
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil || !strings.Contains(err.Error(), "stopped") {
 		t.Fatalf("Run error = %v, want the task stopped", err)
 	}
@@ -256,7 +256,7 @@ func TestCheckoutChangedAfterGateFixStops(t *testing.T) {
 		return nil
 	}
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil || !strings.Contains(err.Error(), "stopped") {
 		t.Fatalf("Run error = %v, want the task stopped after the fix", err)
 	}
@@ -294,7 +294,7 @@ func TestCheckoutDirtyCheckFailureStops(t *testing.T) {
 	e.herdr.onRun = e.workerReports("did the thing")
 	e.git.dirtyErr = errors.New("git status failed")
 
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil || !strings.Contains(err.Error(), "check the main checkout") {
 		t.Fatalf("Run error = %v, want the checkout check failure", err)
 	}

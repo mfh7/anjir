@@ -62,7 +62,7 @@ func newNotifyFixture(cmd string) *notifyFixture {
 	f.obs = New(Config{
 		Panes:    f.panes,
 		Settings: f.settings,
-		Seats:    DefaultSeats("manager.pane", "architect.pane"),
+		Seats:    DefaultSeats("manager", "manager.pane", "architect", "architect.pane"),
 		Rows:     f.rows,
 	})
 	f.obs.WithNotify(cmd, f.run.run)
@@ -351,21 +351,21 @@ func TestNotifyNilPiecesDoNothing(t *testing.T) {
 	noRunner := New(Config{
 		Panes:    &fakeSeatPanes{sessions: map[string]herdr.PaneSession{"p-manager": {Exists: true, Status: "blocked"}}, errs: map[string]error{}},
 		Settings: &fakeSeatSettings{values: map[string]string{"manager.pane": "p-manager"}},
-		Seats:    DefaultSeats("manager.pane", "architect.pane"),
+		Seats:    DefaultSeats("manager", "manager.pane", "architect", "architect.pane"),
 	})
 	noRunner.WithNotify("notify-tool", nil)
 	noRunner.ObserveBlocked(ctx, now, &w)
 
 	noPanes := New(Config{
 		Settings: &fakeSeatSettings{values: map[string]string{"manager.pane": "p-manager"}},
-		Seats:    DefaultSeats("manager.pane", "architect.pane"),
+		Seats:    DefaultSeats("manager", "manager.pane", "architect", "architect.pane"),
 	})
 	noPanes.WithNotify("notify-tool", run.run)
 	noPanes.ObserveBlocked(ctx, now, &w)
 
 	noSettings := New(Config{
 		Panes: &fakeSeatPanes{sessions: map[string]herdr.PaneSession{"p-manager": {Exists: true, Status: "blocked"}}, errs: map[string]error{}},
-		Seats: DefaultSeats("manager.pane", "architect.pane"),
+		Seats: DefaultSeats("manager", "manager.pane", "architect", "architect.pane"),
 	})
 	noSettings.WithNotify("notify-tool", run.run)
 	noSettings.ObserveBlocked(ctx, now, &w)

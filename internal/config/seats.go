@@ -20,9 +20,6 @@ const (
 	TierSpec     = "spec"
 )
 
-// DefaultReviewer is the seat that reviews a writer seat that names none.
-const DefaultReviewer = "code-reviewer"
-
 // Seat is one role a run is filled by: its position, its duties and its
 // profile. The profile holds what the duties do not say; PromptProfile joins
 // the three into the text that opens the prompt of the runs in that seat. Lane is the seat's
@@ -40,15 +37,16 @@ type Seat struct {
 	Paths []string
 	// Tier is the lowest tier a run in this seat may have; empty means none.
 	Tier string
-	// Reviewer is the seat that reviews this seat's work; empty means
-	// DefaultReviewer.
+	// Reviewer is the seat that reviews this seat's work; empty means the seat
+	// of the reviewer role (Project.ReviewerName).
 	Reviewer string
 	// Skill is the skill of the seat: a file name in assets/skills when
 	// SkillBuiltin is set, else a path relative to the repository root.
 	Skill        string
 	SkillBuiltin bool
-	// TextRule replaces the flow's fixed text rule in the prompts of runs in
-	// this seat; empty keeps the fixed rule.
+	// TextRule is the text rule in the prompts of runs in this seat: the seat's
+	// own, else the default of seat_defaults for a seat that reviews (does =
+	// review) or, for every other seat, that writes.
 	TextRule string
 	// Models are the models that may fill the seat's lane; empty means any.
 	Models []string
@@ -92,7 +90,7 @@ func (p Project) Seat(name string) (Seat, bool) {
 	if hasTable {
 		s = applyOverride(s, o)
 	}
-	return s, true
+	return p.applyDefaults(s), true
 }
 
 // applyOverride changes the keys of s that the table sets.
@@ -147,10 +145,10 @@ func (s Seat) PromptProfile() string {
 	return text
 }
 
-// ReviewerName is the seat that reviews s: its reviewer key, else
-// DefaultReviewer.
-func (s Seat) ReviewerName() string {
-	return firstSet(s.Reviewer, DefaultReviewer)
+// ReviewerName is the seat that reviews s: its reviewer key, else the seat of
+// the reviewer role.
+func (p Project) ReviewerName(s Seat) string {
+	return firstSet(s.Reviewer, p.Role(RoleReviewer))
 }
 
 // IsWriterSeat reports whether the named seat exists and fills the writer lane

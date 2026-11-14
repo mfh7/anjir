@@ -20,13 +20,6 @@ const TierOneShot = "one-shot"
 // tierReason is the tier event line recorded when a one-shot task is created.
 const tierReason = "default: one session, requirement clear"
 
-// The roles a run records: the seat that fills it. Existing ledgers keep the
-// older roles "worker" and "reviewer" as stored.
-const (
-	seatWriter   = "code-writer"
-	seatReviewer = "code-reviewer"
-)
-
 // defaultWorkerTimeout bounds each wait for a worker report; discardGrace
 // bounds how long discardReports lingers when it finds nothing to drop.
 const (
@@ -38,7 +31,10 @@ const (
 // type; git and herdr sit behind the Git and Herdr interfaces, so tests run
 // against fakes or real git temp repos without a live herdr.
 type Deps struct {
-	Ledger    *ledger.Ledger
+	Ledger *ledger.Ledger
+	// Roles names the seats that fill the roles of a run. Run and Resume set it
+	// from the project, so a caller leaves it empty.
+	Roles     Roles
 	Git       Git
 	Herdr     Herdr
 	Harnesses map[string]harness.Harness
@@ -141,11 +137,19 @@ type Request struct {
 	// ReviewerProfile is the code-reviewer seat's profile, which opens the
 	// review and verification prompts. Empty means no profile.
 	ReviewerProfile string
-	// WriterTextRule and ReviewerTextRule are the text rules of the writer and
-	// reviewer seats, which replace the fixed text rule in their prompts. Empty
-	// means the fixed rule, so a task stored before the keys existed keeps it.
+	// WriterTextRule, ReviewerTextRule, SpecTextRule and PlanTextRule are the
+	// text rules of the writer, reviewer, spec and plan seats, as the project
+	// resolves them. A run refuses an empty rule that its prompts use (the
+	// writer's always, the reviewer's in the reviewed and spec tiers, the spec
+	// and plan rules in the spec tier): see validateRules.
 	WriterTextRule   string
 	ReviewerTextRule string
+	// ReviewerSeat is the seat that reviews this request, as the project
+	// resolves it (the writer seat's reviewer key, else the reviewer role).
+	// Empty means the seat of the reviewer role.
+	ReviewerSeat string
+	SpecTextRule string
+	PlanTextRule string
 	// SpecProfile is the spec-writer seat's profile, which opens the spec
 	// phase's spec prompt. Empty means no profile.
 	SpecProfile string
@@ -188,6 +192,7 @@ type Request struct {
 // and a kept worktree, with the original error preserved. It returns the task
 // ID, also on handled failures.
 func Run(ctx context.Context, d Deps, repo string, p config.Project, r Request) (string, error) {
+	d.Roles = rolesOf(p)
 	p, err := d.prepare(p, r)
 	if err != nil {
 		return "", err
@@ -302,13 +307,13 @@ func runTask(ctx context.Context, d Deps, repo string, p config.Project, r Reque
 		return id, t.fail(ctx, d, fmt.Sprintf("open pane: %v", err), err)
 	}
 	t.pane = pn
-	if err := d.labelPane(ctx, pn, paneLabel(id, r.writerSeat()), note); err != nil {
+	if err := d.labelPane(ctx, pn, paneLabel(id, d.writerSeat(r)), note); err != nil {
 		return id, t.fail(ctx, d, err.Error(), err)
 	}
 	if err := d.Herdr.RunCommand(ctx, pn, argv); err != nil {
 		return id, t.fail(ctx, d, fmt.Sprintf("start worker: %v", err), err)
 	}
-	t.run, err = t.runs.start(id, r.writerSeat(), r.Harness, r.Model, pn, r.WriterActor)
+	t.run, err = t.runs.start(id, d.writerSeat(r), r.Harness, r.Model, pn, r.WriterActor)
 	if err != nil {
 		return id, t.fail(ctx, d, fmt.Sprintf("start run: %v", err), err)
 	}
@@ -321,7 +326,7 @@ func runTask(ctx context.Context, d Deps, repo string, p config.Project, r Reque
 
 	// Confirm the agent really started before waiting for its report: one
 	// relaunch on a fresh pane when herdr never saw an agent.
-	pn, exit := d.confirmStart(ctx, wtDir, argv, pn, paneLabel(id, r.writerSeat()), note)
+	pn, exit := d.confirmStart(ctx, wtDir, argv, pn, paneLabel(id, d.writerSeat(r)), note)
 	t.pane = pn // the check may have relaunched; finalization claims this pane
 	if exit != nil {
 		if exit.runReason == "" {
@@ -361,6 +366,9 @@ func (d Deps) validate(p config.Project, r Request) error {
 	if err := validateScope(r.Scope); err != nil {
 		return err
 	}
+	if err := validateRules(r); err != nil {
+		return err
+	}
 	return d.validateTier(r)
 }
 
@@ -369,13 +377,7 @@ func (d Deps) validate(p config.Project, r Request) error {
 // It runs before the fix prompt: any report still on disk predates the fix
 // and must not answer the fix round.
 func (d Deps) discardReports(ctx context.Context, id, seat string) {
-	role := seat
-	switch seat {
-	case seatWriter:
-		role = "" // worker reports use the empty role
-	case seatReviewer:
-		role = "reviewer" // reviewer reports use the "reviewer" role
-	}
+	role := d.reportRole(seat)
 	for {
 		// Wait consumes a pending report at once and, with none pending,
 		// returns on the short deadline; either way the round is over.

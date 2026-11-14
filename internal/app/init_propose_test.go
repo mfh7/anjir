@@ -27,7 +27,7 @@ func TestProposeWriter(t *testing.T) {
 		"none has suggestions": {[]FoundHarness{fh("codex"), fh("pi")}, SeatProposal{seatWriter, "codex", ""}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, ok := proposeWriter(tc.found)
+			got, ok := proposeWriter(tc.found, seatWriter)
 			if ok != tc.ok || got != tc.want {
 				t.Fatalf("got %+v %v, want %+v %v", got, ok, tc.want, tc.ok)
 			}
@@ -56,7 +56,7 @@ func TestProposeReviewer(t *testing.T) {
 		"single model":                   {[]FoundHarness{fh("claude", "m1")}, w, SeatProposal{}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, ok := proposeReviewer(tc.found, tc.writer)
+			got, ok := proposeReviewer(tc.found, tc.writer, seatReviewer)
 			if ok != tc.ok || got != tc.want {
 				t.Fatalf("got %+v %v, want %+v %v", got, ok, tc.want, tc.ok)
 			}

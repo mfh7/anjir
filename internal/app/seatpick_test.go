@@ -246,7 +246,7 @@ func TestPromptProfilesKeepPositionAndDuties(t *testing.T) {
 		if !strings.HasPrefix(got.WriterProfile, "You are "+c.position+" on this team. Your duties: "+s.Duties+". ") {
 			t.Errorf("%s writer profile = %q", c.seat, got.WriterProfile)
 		}
-		r, _ := e.p.Seat(s.ReviewerName())
+		r, _ := e.p.Seat(e.p.ReviewerName(s))
 		if !strings.HasPrefix(got.ReviewerProfile, "You are "+r.Position+" on this team. Your duties: "+r.Duties+". ") {
 			t.Errorf("%s reviewer profile = %q", c.seat, got.ReviewerProfile)
 		}

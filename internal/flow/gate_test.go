@@ -14,7 +14,7 @@ import (
 
 // scoped is a one-shot request limited to the given scope.
 func scoped(scope ...string) Request {
-	return Request{Title: "Fix x", Prompt: "fix x", Harness: "fake", Scope: scope}
+	return Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake", Scope: scope}
 }
 
 // changedSeq answers ChangedFiles with the given lists, one per call; the
@@ -309,7 +309,7 @@ func TestRequestTestCmdReplacesTheProjectTestCmd(t *testing.T) {
 		ran = append(ran, cmd)
 		return "ok", nil
 	}
-	req := Request{Title: "Fix x", Prompt: "fix x", Harness: "fake", TestCmd: "  pnpm build  "}
+	req := Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake", TestCmd: "  pnpm build  "}
 
 	id, err := Run(context.Background(), e.deps, e.repo, e.project, req)
 	if err != nil {
@@ -329,7 +329,7 @@ func TestRequestTestCmdReplacesTheProjectTestCmd(t *testing.T) {
 		ran = append(ran, cmd)
 		return "ok", nil
 	}
-	if _, err := Run(context.Background(), e2.deps, e2.repo, e2.project, Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"}); err != nil {
+	if _, err := Run(context.Background(), e2.deps, e2.repo, e2.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"}); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if len(ran) != 1 || ran[0] != e2.project.TestCmd {

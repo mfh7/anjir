@@ -158,7 +158,7 @@ func TestLoopReviewerEndToEnd(t *testing.T) {
 		tails: map[string]string{"writer": "same", "rev": "same"},
 	}
 	reports := &loopReports{filed: map[string]bool{"T-1\x00": true}}
-	obs := NewObserver(runs, panes, reports, &loopTaskCount{}, rec, &loopManagerSource{}, clock, 10*time.Minute)
+	obs := NewObserver(runs, panes, reports, &loopTaskCount{}, rec, &loopManagerSource{}, clock, 10*time.Minute).WithRoles("code-writer", "code-reviewer")
 	withRoster := observerFunc(func(ctx context.Context) (TickResult, error) {
 		res, err := obs.Tick(ctx)
 		if err != nil {

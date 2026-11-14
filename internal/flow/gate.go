@@ -282,7 +282,7 @@ func finalGateErr(testWhen, scopeWhen string, g gate) error {
 // model and actor: the writer's first run ended with its report, and the
 // watchdog must see the fix as work in progress, not as a finished writer.
 func (d Deps) fixOnce(ctx context.Context, w work, g gate) error {
-	d.discardReports(ctx, w.id, seatWriter)
+	d.discardReports(ctx, w.id, d.roles().Writer)
 	runID, err := w.runs.start(w.id, w.seat, w.harness, w.model, w.pane, w.actor)
 	if err != nil {
 		return fmt.Errorf("start the fix run: %w", err)
@@ -293,7 +293,7 @@ func (d Deps) fixOnce(ctx context.Context, w work, g gate) error {
 	if err := w.note("dispatch", fixLine(g)); err != nil {
 		return err
 	}
-	rep, err := d.waitReport(ctx, watched{id: w.id, pane: w.pane, harness: w.harness, dir: w.dir, seat: seatWriter, note: w.note, activity: d.Activity, apiError: d.APIError})
+	rep, err := d.waitReport(ctx, watched{id: w.id, pane: w.pane, harness: w.harness, dir: w.dir, seat: d.roles().Writer, note: w.note, activity: d.Activity, apiError: d.APIError})
 	if err != nil {
 		return fmt.Errorf("%s: %w", reportFailure(ctx, d.workerTimeout(), err), err)
 	}

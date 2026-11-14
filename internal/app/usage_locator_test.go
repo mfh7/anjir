@@ -58,7 +58,7 @@ func locDeps(t *testing.T, l *ledger.Ledger) func(string, string) (time.Time, er
 
 func locTokens(l *ledger.Ledger, worktrees string) []string {
 	run := ledger.Run{Role: "code-writer", Harness: "claude", Model: "claude-sonnet-5-5", StartedAt: locT0.Add(-time.Hour).Format(time.RFC3339Nano)}
-	out := runTokens(usageLocator(l), worktrees, ledger.Task{ID: "T-204"}, []ledger.Run{run}, locT0.Add(time.Hour))
+	out := runTokens(usageLocator(l, config.Project{}), worktrees, ledger.Task{ID: "T-204"}, []ledger.Run{run}, locT0.Add(time.Hour))
 	return []string{out[0].Err, strconv.FormatInt(out[0].Input, 10)}
 }
 
@@ -68,7 +68,7 @@ func TestFlowDepsActivityUsesWriterHomeSetting(t *testing.T) {
 	want := locT0.Add(time.Minute)
 	locSession(t, setting, wt, want)
 	locSession(t, env, wt, locT0.Add(time.Hour)) // must lose to the setting
-	if err := l.SetSetting(writerClaudeHomeKey, setting); err != nil {
+	if err := l.SetSetting(writerClaudeHomeKey(config.Project{}), setting); err != nil {
 		t.Fatal(err)
 	}
 	got, err := locDeps(t, l)("claude", wt)
@@ -81,7 +81,7 @@ func TestRunTokensUsesWriterHomeSetting(t *testing.T) {
 	l, worktrees, wt, _, env := locEnv(t)
 	setting := t.TempDir()
 	locSession(t, setting, wt, locT0)
-	if err := l.SetSetting(writerClaudeHomeKey, setting); err != nil {
+	if err := l.SetSetting(writerClaudeHomeKey(config.Project{}), setting); err != nil {
 		t.Fatal(err)
 	}
 	if got := locTokens(l, worktrees); got[0] != "" || got[1] != "11" {
@@ -94,12 +94,12 @@ func TestUsageLocatorUnsetOrEmptyFallsBackToSearch(t *testing.T) {
 	for _, empty := range []bool{false, true} {
 		l, worktrees, wt, home, _ := locEnv(t)
 		if empty {
-			if err := l.SetSetting(writerClaudeHomeKey, ""); err != nil {
+			if err := l.SetSetting(writerClaudeHomeKey(config.Project{}), ""); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if (usageLocator(l) != usage.Locator{}) {
-			t.Fatalf("usageLocator = %+v, want the zero value", usageLocator(l))
+		if (usageLocator(l, config.Project{}) != usage.Locator{}) {
+			t.Fatalf("usageLocator = %+v, want the zero value", usageLocator(l, config.Project{}))
 		}
 		want := locT0.Add(time.Minute)
 		locSession(t, filepath.Join(home, ".claude-x"), wt, want)
@@ -120,11 +120,11 @@ func TestUsageLocatorFailingSettingReadFallsBack(t *testing.T) {
 	if err := l.Close(); err != nil { // every later read fails
 		t.Fatal(err)
 	}
-	if _, _, err := l.Setting(writerClaudeHomeKey); err == nil {
+	if _, _, err := l.Setting(writerClaudeHomeKey(config.Project{})); err == nil {
 		t.Fatal("setting read on a closed ledger should fail")
 	}
-	if (usageLocator(l) != usage.Locator{}) {
-		t.Fatalf("usageLocator = %+v, want the zero value", usageLocator(l))
+	if (usageLocator(l, config.Project{}) != usage.Locator{}) {
+		t.Fatalf("usageLocator = %+v, want the zero value", usageLocator(l, config.Project{}))
 	}
 	got, err := locDeps(t, l)("claude", wt)
 	if err != nil || !got.Equal(want) {

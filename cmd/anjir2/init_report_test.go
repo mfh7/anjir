@@ -8,8 +8,8 @@ import (
 )
 
 func TestUsageMentionsClaudeHome(t *testing.T) {
-	if !strings.Contains(usage, "seat.code-writer.claude-home") {
-		t.Errorf("usage lacks seat.code-writer.claude-home:\n%s", usage)
+	if !strings.Contains(usage, "seat.<writer seat>.claude-home") {
+		t.Errorf("usage lacks seat.<writer seat>.claude-home:\n%s", usage)
 	}
 }
 

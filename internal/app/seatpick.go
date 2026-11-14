@@ -13,7 +13,7 @@ import (
 //
 // The seat is the one --seat names; else, when --scope is given and every
 // entry lies inside the paths of exactly one write seat, that seat; else the
-// code-writer. A scope that two write seats cover is refused, because the
+// seat of the writer role. A scope that two write seats cover is refused, because the
 // choice would be a guess. The changed paths are unknown before the writer
 // runs, so the declared scope is the only path list there is.
 func pickWriterSeat(p config.Project, req flow.Request) (config.Seat, flow.Request, error) {
@@ -26,7 +26,7 @@ func pickWriterSeat(p config.Project, req flow.Request) (config.Seat, flow.Reque
 		case len(matches) == 1:
 			name = matches[0]
 		default:
-			name = seatWriter
+			name = p.Role(config.RoleWriter)
 		}
 	}
 	seat, ok := p.Seat(name)

@@ -49,7 +49,7 @@ func queueLoop(t *testing.T, dryRun bool, withQueue bool) (*Loop, *ledger.Ledger
 			"p-manager": {Exists: true, Agent: "claude", Status: "idle"},
 		}, errs: map[string]error{}},
 		Settings: l,
-		Seats:    seat.DefaultSeats("manager.pane", "architect.pane"),
+		Seats:    seat.DefaultSeats("manager", "manager.pane", "architect", "architect.pane"),
 		Rows:     l,
 		Manager:  jobManager{pane: "p-manager"},
 	})
@@ -163,7 +163,7 @@ func TestLoopQueueDrainsWithArchitectFeedWired(t *testing.T) {
 			"p-arch": {Exists: true, Agent: "claude", Status: "idle"},
 		}, errs: map[string]error{}},
 		Settings: l,
-		Seats:    seat.DefaultSeats("manager.pane", "architect.pane"),
+		Seats:    seat.DefaultSeats("manager", "manager.pane", "architect", "architect.pane"),
 		Rows:     l,
 	})
 	qp := &queuePanes{}

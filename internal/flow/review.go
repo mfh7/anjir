@@ -23,15 +23,6 @@ const TierSpec = "spec"
 // used only by the reviewed tier.
 type Lane = config.Lane
 
-// writerSeat is the seat that writes the request: its Seat, else the
-// code-writer.
-func (r Request) writerSeat() string {
-	if r.Seat == "" {
-		return seatWriter
-	}
-	return r.Seat
-}
-
 // tier is the request's tier, one-shot when it names none.
 func (r Request) tier() string {
 	if r.Tier == "" {
@@ -160,7 +151,7 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 	if err := d.Ledger.SetStatus(s.id, "review"); err != nil {
 		return stop(fmt.Sprintf("set status review: %v", err), err)
 	}
-	d.discardReports(ctx, s.id, seatReviewer)
+	d.discardReports(ctx, s.id, d.roles().Reviewer)
 
 	lane := s.req.Reviewer
 	argv, err := harness.Build(d.Harnesses[lane.Harness], harness.Opts{
@@ -181,13 +172,13 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 		return stop(fmt.Sprintf("open reviewer pane: %v", err), err)
 	}
 	rev.pane = pane
-	if err := d.labelPane(ctx, pane, paneLabel(s.id, seatReviewer), s.note); err != nil {
+	if err := d.labelPane(ctx, pane, paneLabel(s.id, d.reviewerSeat(s.req)), s.note); err != nil {
 		return stop(err.Error(), err)
 	}
 	if err := d.Herdr.RunCommand(ctx, pane, argv); err != nil {
 		return stop(fmt.Sprintf("start reviewer: %v", err), err)
 	}
-	rev.run, err = s.runs.start(s.id, seatReviewer, lane.Harness, lane.Model, pane, s.req.ReviewerActor)
+	rev.run, err = s.runs.start(s.id, d.reviewerSeat(s.req), lane.Harness, lane.Model, pane, s.req.ReviewerActor)
 	if err != nil {
 		return stop(fmt.Sprintf("start reviewer run: %v", err), err)
 	}
@@ -197,7 +188,7 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 
 	// Same start confirmation as the worker: one relaunch, then the task
 	// stops as agent-not-started.
-	pane, exit := d.confirmStart(ctx, s.dir, argv, pane, paneLabel(s.id, seatReviewer), s.note)
+	pane, exit := d.confirmStart(ctx, s.dir, argv, pane, paneLabel(s.id, d.reviewerSeat(s.req)), s.note)
 	rev.pane = pane
 	if exit != nil {
 		run := exit.runReason
@@ -209,7 +200,7 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 
 	// The reviewer's own activity, never the writer's: the worktree's session
 	// files belong to the writer, and the reviewer works in a temporary copy.
-	text, err := d.waitReport(ctx, watched{id: s.id, pane: pane, harness: lane.Harness, dir: s.dir, seat: seatReviewer, note: s.note, activity: d.ReviewerActivity})
+	text, err := d.waitReport(ctx, watched{id: s.id, pane: pane, harness: lane.Harness, dir: s.dir, seat: d.roles().Reviewer, note: s.note, activity: d.ReviewerActivity})
 	if err != nil {
 		return stop(reportFailure(ctx, d.workerTimeout(), err), err)
 	}
@@ -289,11 +280,11 @@ func (d Deps) stopReview(ctx context.Context, s reviewStep, rev seat, reason, ru
 // scope check. Any failure is returned for the caller's finalizer; a failing
 // test or an out-of-scope file is not retried and no second review follows.
 func (d Deps) reviewFix(ctx context.Context, s reviewStep, pane, testCmd, findings string) error {
-	d.discardReports(ctx, s.id, seatWriter)
+	d.discardReports(ctx, s.id, d.roles().Writer)
 	// The fix is a NEW code-writer run on the writer's pane: the writer's first
 	// run ended with its report, and the watchdog must see the fix as work in
 	// progress, not as a finished writer.
-	runID, err := s.runs.start(s.id, s.req.writerSeat(), s.req.Harness, s.req.Model, pane, s.req.WriterActor)
+	runID, err := s.runs.start(s.id, d.writerSeat(s.req), s.req.Harness, s.req.Model, pane, s.req.WriterActor)
 	if err != nil {
 		return fmt.Errorf("start the fix run: %w", err)
 	}
@@ -303,7 +294,7 @@ func (d Deps) reviewFix(ctx context.Context, s reviewStep, pane, testCmd, findin
 	if err := s.note("dispatch", "fix: re-prompted the worker with the review findings"); err != nil {
 		return err
 	}
-	rep, err := d.waitReport(ctx, watched{id: s.id, pane: pane, harness: s.req.Harness, dir: s.dir, seat: seatWriter, note: s.note, activity: d.Activity, apiError: d.APIError})
+	rep, err := d.waitReport(ctx, watched{id: s.id, pane: pane, harness: s.req.Harness, dir: s.dir, seat: d.roles().Writer, note: s.note, activity: d.Activity, apiError: d.APIError})
 	if err != nil {
 		return fmt.Errorf("%s: %w", reportFailure(ctx, d.workerTimeout(), err), err)
 	}

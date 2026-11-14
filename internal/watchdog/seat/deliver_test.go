@@ -110,7 +110,7 @@ func newQueueFixture() *queueFixture {
 			"manager.pane":   "p-manager",
 			"architect.pane": "p-architect",
 		}},
-		Seats: DefaultSeats("manager.pane", "architect.pane"),
+		Seats: DefaultSeats("manager", "manager.pane", "architect", "architect.pane"),
 		Rows:  f.rows,
 	})
 	f.obs.WithQueue(f.queue, f.qp, f.guard)
@@ -267,7 +267,7 @@ func TestQueueNilPiecesDoNothing(t *testing.T) {
 
 	f := newQueueFixture()
 	f.queue.add("p-manager", 1, "one")
-	off := New(Config{Panes: f.panes, Settings: &fakeSeatSettings{values: map[string]string{"manager.pane": "p-manager"}}, Seats: DefaultSeats("manager.pane", "architect.pane"), Rows: f.rows})
+	off := New(Config{Panes: f.panes, Settings: &fakeSeatSettings{values: map[string]string{"manager.pane": "p-manager"}}, Seats: DefaultSeats("manager", "manager.pane", "architect", "architect.pane"), Rows: f.rows})
 	off.ObserveQueue(context.Background(), f.now, &w) // WithQueue never called
 	off.WithQueue(f.queue, nil, nil)
 	off.ObserveQueue(context.Background(), f.now, &w)

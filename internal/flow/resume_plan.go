@@ -52,9 +52,10 @@ type PlanInput struct {
 	// Worktree is the task's worktree, named in a refusal so the user knows
 	// where to continue the agent.
 	Worktree string
-	// WriterSeat is the writer seat of the task's stored request; empty means
-	// the code-writer.
-	WriterSeat string
+	// WriterSeat is the writer seat of the task's stored request, ReviewerSeat
+	// the seat of the reviewer role. A run in neither is not resumable.
+	WriterSeat   string
+	ReviewerSeat string
 	// Reports reports whether a report of the given role was filed for the
 	// task at or after since, consumed or not: the meaning of report.Filed.
 	Reports func(task, role string, since time.Time) bool
@@ -102,7 +103,7 @@ func PlanResume(in PlanInput) ResumePlan {
 		return none("%s", reason)
 	}
 
-	stage, reportRole, reason := resumableRole(run, in.WriterSeat)
+	stage, reportRole, reason := resumableRole(run, in.WriterSeat, in.ReviewerSeat)
 	if reason != "" {
 		return none("%s", reason)
 	}
@@ -205,17 +206,15 @@ func onlyRunningRun(runs []ledger.Run) (ledger.Run, string) {
 // resumableRole maps the running run's seat to the stage it resumes in and the
 // role its report is filed under. Any other seat is not resumable.
 //
-// writerSeat is the writer seat the task's stored request names; a run in that
-// seat resumes like a code-writer run.
-func resumableRole(run ledger.Run, writerSeat string) (stage Stage, reportRole, reason string) {
-	if writerSeat != "" && run.Role == writerSeat {
+// writerSeat is the writer seat the task's stored request names, and
+// reviewerSeat the seat of the reviewer role; a run in one of them resumes like
+// a writer or a reviewer run.
+func resumableRole(run ledger.Run, writerSeat, reviewerSeat string) (stage Stage, reportRole, reason string) {
+	switch {
+	case writerSeat != "" && run.Role == writerSeat:
 		return StageWriter, "", ""
-	}
-	switch run.Role {
-	case seatWriter:
-		return StageWriter, "", ""
-	case seatReviewer:
+	case reviewerSeat != "" && run.Role == reviewerSeat:
 		return StageReviewer, reviewerReportRole, ""
 	}
-	return StageNone, "", fmt.Sprintf("run %d fills %q, which is not a code-writer or code-reviewer seat", run.ID, run.Role)
+	return StageNone, "", fmt.Sprintf("run %d fills %q, which is neither the writer seat %q nor the reviewer seat %q", run.ID, run.Role, writerSeat, reviewerSeat)
 }
