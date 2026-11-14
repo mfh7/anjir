@@ -85,7 +85,7 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 	feedCtx, feedCancel := context.WithCancel(ctx)
 	go func() {
 		defer close(feedDone)
-		a.runArchitectFeed(feedCtx, hc, l, feedLog)
+		a.runArchitectFeed(feedCtx, architectSender(repo, hc, l), l, feedLog)
 	}()
 
 	id, err := flow.Run(ctx, d, repo, p, req)
@@ -98,7 +98,7 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 	flushCtx, flushCancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer flushCancel()
 	if !a.opts.NoNotify && os.Getenv("HERDR_PANE_ID") != "" {
-		_, err := architect.Feed(flushCtx, hc, l, "run:"+strconv.Itoa(os.Getpid()))
+		_, err := architect.Feed(flushCtx, architectSender(repo, hc, l), l, "run:"+strconv.Itoa(os.Getpid()))
 		feedLog.result(err)
 	}
 
@@ -197,7 +197,7 @@ func (g *architectFeedLog) result(err error) {
 // runArchitectFeed calls architect.Feed every architectFeedInterval until ctx is done.
 // It does nothing when a.opts.NoNotify is set or when HERDR is not available.
 // Errors go through log, which prints each error episode once.
-func (a *App) runArchitectFeed(ctx context.Context, hc *herdr.Owned, l *ledger.Ledger, log *architectFeedLog) {
+func (a *App) runArchitectFeed(ctx context.Context, hc architect.Notifier, l *ledger.Ledger, log *architectFeedLog) {
 	if a.opts.NoNotify || os.Getenv("HERDR_PANE_ID") == "" {
 		return
 	}

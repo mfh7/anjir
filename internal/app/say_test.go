@@ -5,26 +5,31 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"testing/iotest"
+	"time"
 
-	"github.com/mfh7/anjir/v2/internal/architect"
 	"github.com/mfh7/anjir/v2/internal/herdr"
 )
 
-// fakeSayPanes stands in for herdr in the Say tests. It records every Notify
-// and PaneAlive call. alive gives the PaneAlive answers in call order; after
-// the list is used up the last answer repeats, and an empty list means alive.
-// failAt, when > 0, makes the Notify call with that 1-based number fail.
+// fakeSayPanes stands in for herdr in the Say tests. It records every Send and
+// PaneAlive call. alive gives the PaneAlive answers in call order; after the
+// list is used up the last answer repeats, and an empty list means alive.
+// sendErr, when set, is the error of every Send. session is what PaneSession
+// reports; ownsErr is what Owns reports.
 type fakeSayPanes struct {
 	notified   []sayNotify
 	alivePanes []string
 	alive      []bool
-	failAt     int
+	sendErr    error
+	session    herdr.PaneSession
+	ownsErr    error
 }
 
 type sayNotify struct {
@@ -32,16 +37,18 @@ type sayNotify struct {
 	text string
 }
 
-func (f *fakeSayPanes) Notify(ctx context.Context, pane, text string) error {
-	f.notified = append(f.notified, sayNotify{pane: pane, text: text})
-	if f.failAt > 0 && len(f.notified) == f.failAt {
-		return errors.New("herdr refused the part")
-	}
-	return nil
+func (f *fakeSayPanes) Owns(context.Context, string) error { return f.ownsErr }
+
+func (f *fakeSayPanes) PaneSession(context.Context, string) (herdr.PaneSession, error) {
+	return f.session, nil
 }
 
 func (f *fakeSayPanes) Send(ctx context.Context, pane, text string) (herdr.Result, error) {
-	return herdr.Sent, f.Notify(ctx, pane, text)
+	f.notified = append(f.notified, sayNotify{pane: pane, text: text})
+	if f.sendErr != nil {
+		return herdr.Sent, f.sendErr
+	}
+	return herdr.Sent, nil
 }
 
 func (f *fakeSayPanes) PaneAlive(ctx context.Context, pane string) bool {
@@ -57,9 +64,12 @@ func (f *fakeSayPanes) PaneAlive(ctx context.Context, pane string) bool {
 }
 
 // installSayFake puts fake in place of the herdr client Say uses, for the
-// duration of the test.
+// duration of the test, and gives the test its own HOME and CLAUDE_CONFIG_DIR.
 func installSayFake(t *testing.T, fake *fakeSayPanes) {
 	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	saved := sayPaneClient
 	sayPaneClient = func(*App, string) sayPanes { return fake }
 	t.Cleanup(func() { sayPaneClient = saved })
@@ -90,21 +100,104 @@ func runeText(n int) string {
 	return strings.Repeat("a", n)
 }
 
-func TestSay_ShortMessageSentOnce(t *testing.T) {
+// shortSocketDir returns a short temp directory: a unix socket path is limited
+// to about 100 bytes, which t.TempDir() can exceed.
+func shortSocketDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "ad")
+	if err != nil {
+		t.Skipf("no short temp directory: %v", err)
+	}
+	return dir
+}
+
+// listenFake accepts connections on a unix socket and records every byte it
+// receives. It returns the socket path and a function that returns the bytes
+// received so far, after a short wait for in-flight connections.
+func listenFake(t *testing.T) (string, func() string) {
+	t.Helper()
+	path := filepath.Join(shortSocketDir(t), "s")
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		t.Skipf("unix sockets are not available: %v", err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	got := make(chan string, 16)
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			data, _ := io.ReadAll(c)
+			c.Close()
+			got <- string(data)
+		}
+	}()
+	return path, func() string {
+		select {
+		case s := <-got:
+			return s
+		case <-time.After(500 * time.Millisecond):
+			return ""
+		}
+	}
+}
+
+func inboxFiles(t *testing.T, repo, seat string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Join(repo, ".anjir2", "inbox", seat))
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries {
+		out = append(out, filepath.Join(repo, ".anjir2", "inbox", seat, e.Name()))
+	}
+	return out
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// onePointer checks that exactly one line went to pane and returns the path
+// it names.
+func onePointer(t *testing.T, fake *fakeSayPanes, pane, prefix string) string {
+	t.Helper()
+	if len(fake.notified) != 1 || fake.notified[0].pane != pane {
+		t.Fatalf("sent %+v, want one line to %s", fake.notified, pane)
+	}
+	line := fake.notified[0].text
+	if !strings.HasPrefix(line, prefix) {
+		t.Fatalf("line = %q, want prefix %q", line, prefix)
+	}
+	return strings.TrimPrefix(line, prefix)
+}
+
+func TestSay_ShortMessageGoesToTheInboxWithOnePointer(t *testing.T) {
 	fake := &fakeSayPanes{}
 	installSayFake(t, fake)
 	repo := sayRepo(t, bothSayPanes())
 
-	n, err := New(Opts{}).Say(context.Background(), repo, "manager", "", "hello there")
+	res, err := New(Opts{}).Say(context.Background(), repo, "manager", "", "hello there")
 	if err != nil {
 		t.Fatalf("Say: %v", err)
 	}
-	if n != 1 {
-		t.Errorf("Say returned %d parts, want 1", n)
+	path := onePointer(t, fake, "mgr-pane", "anjir2: message, read ")
+	if res.Native || res.Path != path {
+		t.Errorf("result = %+v, want the inbox file %s", res, path)
 	}
-	want := []sayNotify{{pane: "mgr-pane", text: "hello there"}}
-	if len(fake.notified) != 1 || fake.notified[0] != want[0] {
-		t.Errorf("notified = %+v, want %+v", fake.notified, want)
+	if got := readFile(t, path); got != "hello there\n" {
+		t.Errorf("file = %q", got)
+	}
+	if !strings.Contains(path, filepath.Join(".anjir2", "inbox", "manager")) {
+		t.Errorf("path = %s, want it in the manager inbox", path)
 	}
 }
 
@@ -116,44 +209,29 @@ func TestSay_FromPrefixOnTheText(t *testing.T) {
 	if _, err := New(Opts{}).Say(context.Background(), repo, "architect", "test-user", "hello"); err != nil {
 		t.Fatalf("Say: %v", err)
 	}
-	if len(fake.notified) != 1 {
-		t.Fatalf("notified %d times, want 1", len(fake.notified))
-	}
-	if got := fake.notified[0].text; got != "test-user: hello" {
-		t.Errorf("text = %q, want %q", got, "test-user: hello")
+	path := onePointer(t, fake, "arch-pane", "anjir2: message from test-user, read ")
+	if got := readFile(t, path); got != "test-user: hello\n" {
+		t.Errorf("file = %q, want the from prefix on the text", got)
 	}
 }
 
-func TestSay_LongMessageThreeNumberedParts(t *testing.T) {
+// A long text is ONE message: one file with the whole text, one pointer line,
+// no part numbers.
+func TestSay_LongMessageIsOneMessage(t *testing.T) {
 	fake := &fakeSayPanes{}
 	installSayFake(t, fake)
 	repo := sayRepo(t, bothSayPanes())
-	text := runeText(1500)
+	text := runeText(5000)
 
-	n, err := New(Opts{}).Say(context.Background(), repo, "manager", "", text)
-	if err != nil {
+	if _, err := New(Opts{}).Say(context.Background(), repo, "manager", "", text); err != nil {
 		t.Fatalf("Say: %v", err)
 	}
-	if n != 3 || len(fake.notified) != 3 {
-		t.Fatalf("Say sent %d parts (returned %d), want 3", len(fake.notified), n)
+	path := onePointer(t, fake, "mgr-pane", "anjir2: message, read ")
+	if got := readFile(t, path); got != text+"\n" {
+		t.Errorf("file holds %d bytes, want the whole %d-rune text", len(got), len(text))
 	}
-	var body strings.Builder
-	for i, sent := range fake.notified {
-		if sent.pane != "mgr-pane" {
-			t.Errorf("part %d pane = %q, want mgr-pane", i+1, sent.pane)
-		}
-		prefix := "(" + string(rune('1'+i)) + "/3) "
-		if !strings.HasPrefix(sent.text, prefix) {
-			t.Errorf("part %d = %.12q..., want prefix %q", i+1, sent.text, prefix)
-		}
-		if got := len([]rune(sent.text)); got > architect.MaxMessageRunes {
-			t.Errorf("part %d is %d runes, limit %d", i+1, got, architect.MaxMessageRunes)
-		}
-		body.WriteString(strings.TrimPrefix(sent.text, prefix))
-	}
-	if body.String() != text {
-		t.Errorf("the parts joined do not give the text back (%d runes, want %d)",
-			len([]rune(body.String())), len([]rune(text)))
+	if strings.Contains(fake.notified[0].text, "(1/") {
+		t.Errorf("line = %q, want no numbered part", fake.notified[0].text)
 	}
 }
 
@@ -171,18 +249,8 @@ func TestSay_ToArchitectSendsToArchitectPane(t *testing.T) {
 	if len(fake.alivePanes) == 0 || fake.alivePanes[0] != "arch-pane" {
 		t.Errorf("liveness checked %v, want arch-pane", fake.alivePanes)
 	}
-}
-
-func TestSay_ToManagerSendsToManagerPane(t *testing.T) {
-	fake := &fakeSayPanes{}
-	installSayFake(t, fake)
-	repo := sayRepo(t, bothSayPanes())
-
-	if _, err := New(Opts{}).Say(context.Background(), repo, "manager", "", "hi"); err != nil {
-		t.Fatalf("Say: %v", err)
-	}
-	if len(fake.notified) != 1 || fake.notified[0].pane != "mgr-pane" {
-		t.Errorf("notified = %+v, want one send to mgr-pane", fake.notified)
+	if len(inboxFiles(t, repo, "architect")) != 1 || len(inboxFiles(t, repo, "manager")) != 0 {
+		t.Error("the message must be in the architect inbox only")
 	}
 }
 
@@ -226,55 +294,52 @@ func TestSay_DeadPaneBeforeSendingSendsNothing(t *testing.T) {
 	if err == nil || err.Error() != want {
 		t.Errorf("Say error = %v, want %q", err, want)
 	}
-	if len(fake.notified) != 0 {
+	if len(fake.notified) != 0 || len(inboxFiles(t, repo, "manager")) != 0 {
 		t.Errorf("sent %+v to a dead pane; want nothing", fake.notified)
 	}
 }
 
-func TestSay_PaneDiesAfterLastPartReportsAllAccepted(t *testing.T) {
+func TestSay_PaneDiesAfterSendReportsAccepted(t *testing.T) {
 	fake := &fakeSayPanes{alive: []bool{true, false}}
 	installSayFake(t, fake)
 	repo := sayRepo(t, bothSayPanes())
 
-	n, err := New(Opts{}).Say(context.Background(), repo, "manager", "", runeText(1500))
-	if n != 3 {
-		t.Errorf("Say returned %d, want 3 (all parts were accepted)", n)
-	}
+	_, err := New(Opts{}).Say(context.Background(), repo, "manager", "", runeText(1500))
 	if err == nil {
 		t.Fatal("Say: got nil error, want the pane-gone error")
 	}
-	for _, want := range []string{"all 3 part(s) were accepted by herdr", "do not resend"} {
+	for _, want := range []string{"the message was accepted", "do not resend"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error = %q, want it to contain %q", err, want)
 		}
 	}
-	if len(fake.notified) != 3 {
-		t.Errorf("notified %d parts, want 3", len(fake.notified))
+	if len(fake.notified) != 1 {
+		t.Errorf("notified %d times, want 1", len(fake.notified))
 	}
 }
 
-func TestSay_SecondPartFailsStopsAndNamesPartTwo(t *testing.T) {
-	fake := &fakeSayPanes{failAt: 2}
+func TestSay_FailedSendSaysNothingWasSent(t *testing.T) {
+	fake := &fakeSayPanes{sendErr: errors.New("herdr refused the line")}
 	installSayFake(t, fake)
 	repo := sayRepo(t, bothSayPanes())
 
-	n, err := New(Opts{}).Say(context.Background(), repo, "manager", "", runeText(1500))
-	if n != 1 {
-		t.Errorf("Say returned %d, want 1 (part 1 was sent)", n)
-	}
-	if err == nil {
-		t.Fatal("Say: got nil error, want part 2 failure")
-	}
-	for _, want := range []string{"part 2 of 3 failed", "part 1 was already sent"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error = %q, want it to contain %q", err, want)
-		}
-	}
-	if len(fake.notified) != 2 {
-		t.Errorf("notified %d parts, want 2: sending must stop at the failed part", len(fake.notified))
+	_, err := New(Opts{}).Say(context.Background(), repo, "manager", "", "hello")
+	if err == nil || !strings.Contains(err.Error(), "herdr refused the line") || !strings.Contains(err.Error(), "nothing was sent") {
+		t.Errorf("error = %v, want the cause and 'nothing was sent'", err)
 	}
 	if len(fake.alivePanes) != 1 {
 		t.Errorf("liveness checked %d times, want 1: no check after a failed send", len(fake.alivePanes))
+	}
+}
+
+func TestSay_TimedOutSendMayHaveArrived(t *testing.T) {
+	fake := &fakeSayPanes{sendErr: fmt.Errorf("herdr: %w", context.DeadlineExceeded)}
+	installSayFake(t, fake)
+	repo := sayRepo(t, bothSayPanes())
+
+	_, err := New(Opts{}).Say(context.Background(), repo, "manager", "", "hello")
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "do not resend") {
+		t.Errorf("error = %v, want a deadline error that says do not resend", err)
 	}
 }
 
@@ -392,8 +457,8 @@ func TestSay_LedgerIsNotWritten(t *testing.T) {
 		if before[name] {
 			continue
 		}
-		if name != "ledger.db-wal" && name != "ledger.db-shm" {
-			t.Errorf("Say created %q; only SQLite's own -wal and -shm may appear", name)
+		if name != "ledger.db-wal" && name != "ledger.db-shm" && name != "inbox" {
+			t.Errorf("Say created %q; only SQLite's own -wal and -shm and the inbox of the fallback may appear", name)
 		}
 	}
 	if len(fake.notified) != 1 {
@@ -468,33 +533,6 @@ func TestValidFromName(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := validFromName(tt.s); got != tt.want {
 				t.Errorf("validFromName(%q) = %v, want %v", tt.s, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestSplitMessage(t *testing.T) {
-	tests := []struct {
-		name string
-		text string
-		max  int
-		want int // expected number of parts
-	}{
-		{"short", "hello", 600, 1},
-		{"exact max", strings.Repeat("a", 600), 600, 1},
-		{"one over max", strings.Repeat("a", 601), 600, 2},
-		{"1500 runes", strings.Repeat("a", 1500), 600, 3},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			parts := architect.SplitMessage(tt.text, tt.max)
-			if len(parts) != tt.want {
-				t.Errorf("splitMessage() = %d parts, want %d", len(parts), tt.want)
-			}
-			for i, part := range parts {
-				if len([]rune(part)) > tt.max {
-					t.Errorf("part %d length = %d runes, max %d", i, len([]rune(part)), tt.max)
-				}
 			}
 		})
 	}

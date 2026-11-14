@@ -167,7 +167,7 @@ func (a *App) watchdogLoop(l *ledger.Ledger, repo string, p config.Project, opts
 		Notify:     client,
 		Recorder:   l,
 		Manager:    manager,
-		Architect:  a.architectWatcher(l, client, manager),
+		Architect:  a.architectWatcher(l, client, repo, manager),
 		Refresh:    a.refresher(l, client, p),
 		SeatLive:   seatLiveness{ledger: l, checker: client},
 	}
@@ -218,8 +218,8 @@ func (a *App) watchdogExecutor(client *herdr.Owned, l *ledger.Ledger, p config.P
 }
 
 // architectWatcher builds the architect watcher for the watchdog loop.
-func (a *App) architectWatcher(l *ledger.Ledger, client *herdr.Owned, manager string) *architect.Watcher {
-	return architect.NewWatcher(l, client, client, client, manager)
+func (a *App) architectWatcher(l *ledger.Ledger, client *herdr.Owned, repo, manager string) *architect.Watcher {
+	return architect.NewWatcher(l, client, client, client, manager).WithFeedSender(architectSender(repo, client, l))
 }
 
 // refresher builds the context refresher for the watchdog loop. The Claude home

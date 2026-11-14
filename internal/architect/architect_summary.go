@@ -28,7 +28,9 @@ const (
 	// summaryTitleRunes, summaryCommitRunes and summaryFindingsRunes cut the
 	// title, the merge line and the last verdict line in the summary. Worst case
 	// with an 11-rune id and a 10-rune tier: 11+1+120+3+5+10+3+6+3+120+3+200 =
-	// 485 runes, under MaxMessageRunes, so the final cut never drops a field.
+	// 485 runes, under summaryMaxRunes, so the final cut never drops a field.
+	// summaryMaxRunes cuts the whole summary text (decision D-173).
+	summaryMaxRunes      = 600
 	summaryTitleRunes    = 120
 	summaryCommitRunes   = 120
 	summaryFindingsRunes = 200
@@ -140,7 +142,7 @@ func sendSummaries(ctx context.Context, send Notifier, l Ledger, pane, owner str
 
 // summaryText is "<id> <title> | tier <tier> | <result> | <commit> | <findings>".
 // The title is cut to summaryTitleRunes, so every field fits; the whole text is
-// still cut to MaxMessageRunes. The ledger holds no commit id: a landed task
+// still cut to summaryMaxRunes. The ledger holds no commit id: a landed task
 // shows its merge event line, any other task "no commit".
 func summaryText(l Ledger, id, title, tier, result string) (string, error) {
 	if tier == "" {
@@ -161,7 +163,7 @@ func summaryText(l Ledger, id, title, tier, result string) (string, error) {
 		findings = cutLine(line, summaryFindingsRunes)
 	}
 	text := strings.Join([]string{id + " " + cutLine(title, summaryTitleRunes), "tier " + tier, result, commit, findings}, " | ")
-	return cutRunes(text, MaxMessageRunes), nil
+	return cutRunes(text, summaryMaxRunes), nil
 }
 
 // cutLine flattens line breaks to spaces and cuts to max runes.

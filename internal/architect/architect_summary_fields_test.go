@@ -36,8 +36,8 @@ func TestSummaryKeepsEveryFieldForLongTitle(t *testing.T) {
 			t.Errorf("summary %q lacks %q", text, part)
 		}
 	}
-	if n := utf8Len(text); n > MaxMessageRunes {
-		t.Errorf("summary is %d runes, want at most %d", n, MaxMessageRunes)
+	if n := utf8Len(text); n > summaryMaxRunes {
+		t.Errorf("summary is %d runes, want at most %d", n, summaryMaxRunes)
 	}
 }
 
@@ -77,7 +77,7 @@ func TestSummaryLongestCommitAndFindingsKeepFindings(t *testing.T) {
 	if !strings.HasSuffix(text, wantEnd) {
 		t.Errorf("summary %q does not end with %q", text, wantEnd)
 	}
-	if n := utf8Len(text); n > MaxMessageRunes {
-		t.Errorf("summary is %d runes, want at most %d", n, MaxMessageRunes)
+	if n := utf8Len(text); n > summaryMaxRunes {
+		t.Errorf("summary is %d runes, want at most %d", n, summaryMaxRunes)
 	}
 }

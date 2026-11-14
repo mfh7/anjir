@@ -26,6 +26,9 @@ var dependencyLevels = map[string]int{
 	"quota":    2,
 	"usage":    2,
 	"board":    2,
+	// deliver sends one message to a seat by its harness path, with the inbox
+	// fallback; it reads herdr and ledger settings through small interfaces only.
+	"deliver": 2,
 	// board/view is the drawing and the live loop of the board; it sits above
 	// board and term, so board must not import it.
 	"board/view": 3,

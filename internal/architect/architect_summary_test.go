@@ -321,7 +321,7 @@ func TestFeedClearSendErrorRetries(t *testing.T) {
 	}
 }
 
-// TestFeedSummaryFitsIn600Runes: a long title gives one message within 600 runes.
+// TestFeedSummaryFitsInTheCut: a long title gives one message within the whole-summary cut.
 func TestFeedSummaryFitsIn600Runes(t *testing.T) {
 	l := summaryFixture(t)
 	id := newTask(t, l, strings.Repeat("é", 900), "one-shot")
@@ -330,8 +330,8 @@ func TestFeedSummaryFitsIn600Runes(t *testing.T) {
 	setStatus(t, l, id, "done")
 	fake := &fakePaneSender{}
 	feed(t, fake, l, "a")
-	if len(fake.calls) != 1 || utf8Len(fake.calls[0].text) > MaxMessageRunes || !strings.HasSuffix(fake.calls[0].text, " | "+strings.Repeat("v", 200)) {
-		t.Fatalf("calls = %v; want one message within %d runes ending with the findings", fake.calls, MaxMessageRunes)
+	if len(fake.calls) != 1 || utf8Len(fake.calls[0].text) > summaryMaxRunes || !strings.HasSuffix(fake.calls[0].text, " | "+strings.Repeat("v", 200)) {
+		t.Fatalf("calls = %v; want one message within %d runes ending with the findings", fake.calls, summaryMaxRunes)
 	}
 }
 

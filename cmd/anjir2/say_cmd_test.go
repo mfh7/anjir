@@ -4,33 +4,52 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/deliver"
 )
+
+// inTempRepo makes the current directory a fresh git repository under a temp
+// directory, so runSay finds a repository whether or not the tests run inside
+// one, and gives the test its own HOME and CLAUDE_CONFIG_DIR.
+func inTempRepo(t *testing.T) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
+	dir := t.TempDir()
+	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
+		t.Skipf("git init: %v: %s", err, out)
+	}
+	t.Chdir(dir)
+}
 
 // recordSay is the fake send runSay calls in place of app.Say. It records the
 // arguments of each call and answers with n and err.
 type recordSay struct {
-	calls  []sayCall
-	n      int
-	queued bool
-	err    error
+	calls []sayCall
+	res   deliver.Result
+	err   error
 }
 
 type sayCall struct {
 	repo, to, from, text string
 }
 
-func (r *recordSay) say(ctx context.Context, repo, to, from, text string) (int, bool, error) {
+func (r *recordSay) say(ctx context.Context, repo, to, from, text string) (deliver.Result, error) {
 	r.calls = append(r.calls, sayCall{repo: repo, to: to, from: from, text: text})
-	return r.n, r.queued, r.err
+	return r.res, r.err
 }
 
 // runSayWith runs runSay with stdin and a fake send, and returns the fake, what
 // was printed on stdout, and the error.
 func runSayWith(t *testing.T, stdin string, args ...string) (*recordSay, string, error) {
+	inTempRepo(t)
 	t.Helper()
-	fake := &recordSay{n: 1}
+	fake := &recordSay{res: deliver.Result{Native: true}}
 	var out bytes.Buffer
 	err := runSay(context.Background(), args, strings.NewReader(stdin), &out, fake.say)
 	return fake, out.String(), err
@@ -97,18 +116,36 @@ func TestRunSay_BlankTextIsUsageError(t *testing.T) {
 	}
 }
 
-// TestRunSay_SuccessLinePrintsExactly: the one line on stdout, and the count
-// the send returned.
+// TestRunSay_SuccessLinePrintsExactly: the one line on stdout, native or with
+// the inbox file path, and the queued wording for a blocked pane.
 func TestRunSay_SuccessLinePrintsExactly(t *testing.T) {
-	fake := &recordSay{n: 2}
-	var out bytes.Buffer
-	err := runSay(context.Background(), []string{"--to", "architect", "hello"}, strings.NewReader(""), &out, fake.say)
-	if err != nil {
-		t.Fatalf("runSay: %v", err)
+	inTempRepo(t)
+	for _, tt := range []struct {
+		name string
+		res  deliver.Result
+		want string
+	}{
+		{"native", deliver.Result{Native: true}, "sent to architect (native)\n"},
+		{"inbox", deliver.Result{Path: "/r/.anjir2/inbox/architect/x-1.md"}, "sent to architect (inbox file /r/.anjir2/inbox/architect/x-1.md)\n"},
+		{"queued", deliver.Result{Path: "/r/x.md", Queued: true}, "queued: architect is waiting for the user; delivered when the pane is free\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := &recordSay{res: tt.res}
+			var out bytes.Buffer
+			err := runSay(context.Background(), []string{"--to", "architect", "hello"}, strings.NewReader(""), &out, fake.say)
+			if err != nil {
+				t.Fatalf("runSay: %v", err)
+			}
+			if out.String() != tt.want {
+				t.Errorf("stdout = %q, want %q", out.String(), tt.want)
+			}
+			checkOneArchitectSend(t, fake)
+		})
 	}
-	if want := "sent 2 part(s) to architect\n"; out.String() != want {
-		t.Errorf("stdout = %q, want %q", out.String(), want)
-	}
+}
+
+func checkOneArchitectSend(t *testing.T, fake *recordSay) {
+	t.Helper()
 	if len(fake.calls) != 1 || fake.calls[0].to != "architect" || fake.calls[0].text != "hello" {
 		t.Errorf("send calls = %+v, want one architect send of hello", fake.calls)
 	}
@@ -117,7 +154,8 @@ func TestRunSay_SuccessLinePrintsExactly(t *testing.T) {
 // TestRunSay_SendErrorIsReturned: a failed send prints nothing on stdout and
 // returns the send's error.
 func TestRunSay_SendErrorIsReturned(t *testing.T) {
-	fake := &recordSay{n: 0, err: errors.New("the manager pane mgr is gone or holds no agent; nothing was sent")}
+	inTempRepo(t)
+	fake := &recordSay{err: errors.New("the manager pane mgr is gone or holds no agent; nothing was sent")}
 	var out bytes.Buffer
 	err := runSay(context.Background(), []string{"--to", "manager", "hello"}, strings.NewReader(""), &out, fake.say)
 	if err == nil || !strings.Contains(err.Error(), "nothing was sent") {
@@ -140,7 +178,7 @@ func TestRunSay_TextIsArgumentsJoinedWithSpaces(t *testing.T) {
 	if got.text != "hello there friend" || got.from != "pm" || got.to != "manager" {
 		t.Errorf("send = %+v, want to manager from pm with %q", got, "hello there friend")
 	}
-	if out != "sent 1 part(s) to manager\n" {
+	if out != "sent to manager (native)\n" {
 		t.Errorf("stdout = %q", out)
 	}
 }
@@ -148,6 +186,7 @@ func TestRunSay_TextIsArgumentsJoinedWithSpaces(t *testing.T) {
 // TestRunSay_StdinDashReadsText: "-" reads the text from stdin, trailing
 // newlines trimmed.
 func TestRunSay_StdinDashReadsText(t *testing.T) {
+	inTempRepo(t)
 	fake, _, err := runSayWith(t, "hello from stdin\n\n", "--to", "manager", "-")
 	if err != nil {
 		t.Fatalf("runSay: %v", err)
@@ -173,6 +212,7 @@ func TestRunSay_StdinOverLimitIsUsageError(t *testing.T) {
 // TestRunSay_DashWithOtherArgsIsText: stdin is reserved for the single argument
 // "-"; "-" among further arguments is ordinary text, joined with the others.
 func TestRunSay_DashWithOtherArgsIsText(t *testing.T) {
+	inTempRepo(t)
 	fake, _, err := runSayWith(t, "ignored", "--to", "manager", "-", "more")
 	if err != nil {
 		t.Fatalf("runSay: %v", err)
@@ -188,9 +228,10 @@ func TestRunSay_MissingTextIsUsageError(t *testing.T) {
 }
 
 func TestRunSay_QueuedPrintsTheQueuedLine(t *testing.T) {
+	inTempRepo(t)
 	for _, to := range []string{"manager", "architect"} {
 		t.Run(to, func(t *testing.T) {
-			fake := &recordSay{n: 0, queued: true}
+			fake := &recordSay{res: deliver.Result{Queued: true}}
 			var out bytes.Buffer
 			err := runSay(context.Background(), []string{"--to", to, "hi"}, strings.NewReader(""), &out, fake.say)
 			if err != nil {

@@ -51,6 +51,9 @@ func literalRepo(t *testing.T) string {
 
 func blockedFixture(t *testing.T, blocked bool) (*App, *blockRunner, string) {
 	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	repo := literalRepo(t)
 	if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {
 		t.Fatal(err)
@@ -101,23 +104,21 @@ func TestSayBlockedSeatPaneIsQueued(t *testing.T) {
 	for _, to := range []string{"manager", "architect"} {
 		t.Run(to, func(t *testing.T) {
 			a, r, repo := blockedFixture(t, true)
-			text := runeText(1500) // three parts
-			n, queued, err := a.SayQueued(context.Background(), repo, to, "", text)
-			if err != nil || !queued || n != 0 {
-				t.Fatalf("SayQueued = %d, %v, %v; want 0, true, nil", n, queued, err)
+			text := runeText(1500)
+			res, err := a.Say(context.Background(), repo, to, "", text)
+			if err != nil || !res.Queued {
+				t.Fatalf("Say = %+v, %v; want queued, nil", res, err)
 			}
 			pane := map[string]string{"manager": "mgr-pane", "architect": "arch-pane"}[to]
 			got := pendingTexts(t, repo, pane)
-			if len(got) != 3 {
-				t.Fatalf("queue holds %d parts, want 3", len(got))
+			if len(got) != 1 || !strings.HasPrefix(got[0], "anjir2: message, read ") {
+				t.Fatalf("queue = %v, want the one pointer line", got)
 			}
-			for i, p := range got {
-				if want := fmt.Sprintf("(%d/3) ", i+1); !strings.HasPrefix(p, want) {
-					t.Errorf("part %d = %.10q, want prefix %q", i+1, p, want)
-				}
+			if body := readFile(t, res.Path); body != text+"\n" {
+				t.Errorf("the file holds %d bytes, want the whole text", len(body))
 			}
 			if len(r.prompts) != 1 {
-				t.Errorf("herdr got %d prompts, want only the first (later parts queue behind it)", len(r.prompts))
+				t.Errorf("herdr got %d prompts, want 1", len(r.prompts))
 			}
 		})
 	}
@@ -125,42 +126,13 @@ func TestSayBlockedSeatPaneIsQueued(t *testing.T) {
 
 func TestSayNotBlockedIsUnchanged(t *testing.T) {
 	a, r, repo := blockedFixture(t, false)
-	n, queued, err := a.SayQueued(context.Background(), repo, "manager", "", "hello")
-	if err != nil || queued || n != 1 || len(r.prompts) != 1 {
-		t.Fatalf("SayQueued = %d, %v, %v; prompts %v", n, queued, err, r.prompts)
+	res, err := a.Say(context.Background(), repo, "manager", "", "hello")
+	if err != nil || res.Queued || res.Path == "" || len(r.prompts) != 1 {
+		t.Fatalf("Say = %+v, %v; prompts %v", res, err, r.prompts)
 	}
 	if got := pendingTexts(t, repo, "mgr-pane"); len(got) != 0 {
 		t.Errorf("queue = %v, want empty", got)
 	}
-}
-
-func TestSayPartsBeforeTheFirstQueuedStaySent(t *testing.T) {
-	a, r, repo := blockedFixture(t, false)
-	// Block from the second prompt on.
-	r2 := &flipRunner{blockRunner: r, blockAfter: 1}
-	a = New(Opts{Herdr: r2, Stderr: &bytes.Buffer{}})
-	n, queued, err := a.SayQueued(context.Background(), repo, "manager", "", runeText(1500))
-	if err != nil || !queued || n != 1 {
-		t.Fatalf("SayQueued = %d, %v, %v; want 1, true, nil", n, queued, err)
-	}
-	if got := pendingTexts(t, repo, "mgr-pane"); len(got) != 2 || !strings.HasPrefix(got[0], "(2/3) ") {
-		t.Errorf("queue = %v, want parts 2 and 3", got)
-	}
-}
-
-// flipRunner lets the first blockAfter prompts through and blocks the rest.
-type flipRunner struct {
-	*blockRunner
-	blockAfter int
-}
-
-func (f *flipRunner) Run(ctx context.Context, args ...string) (string, error) {
-	if len(args) >= 2 && args[0] == "agent" && args[1] == "prompt" {
-		f.blockRunner.mu.Lock()
-		f.blockRunner.blocked = len(f.blockRunner.prompts) >= f.blockAfter
-		f.blockRunner.mu.Unlock()
-	}
-	return f.blockRunner.Run(ctx, args...)
 }
 
 func TestSayMissingLedgerMeansNoQueue(t *testing.T) {

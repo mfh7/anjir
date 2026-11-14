@@ -236,7 +236,21 @@ func TestRunArchitectFeedWiring(t *testing.T) {
 
 		prompts := f.prompts()
 		summary, result, others := -1, -1, 0
+		// The summary goes through deliver: here the seat has no socket, so the
+		// prompt is the pointer line and the summary is the file it names.
+		texts := make([]string, len(prompts))
 		for i, p := range prompts {
+			texts[i] = p.text
+			if path, ok := strings.CutPrefix(p.text, "anjir2: message, read "); ok {
+				data, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatalf("pointer names %s: %v", path, err)
+				}
+				texts[i] = strings.TrimSpace(string(data))
+			}
+		}
+		for i, p := range prompts {
+			p.text = texts[i]
 			switch {
 			case strings.HasPrefix(p.text, task+" Wired | tier "):
 				if summary >= 0 {
@@ -255,8 +269,8 @@ func TestRunArchitectFeedWiring(t *testing.T) {
 		if summary < 0 || result < 0 || summary > result {
 			t.Fatalf("summary at %d, result at %d; want the summary first; prompts = %v", summary, result, prompts)
 		}
-		if !strings.Contains(prompts[summary].text, "| landed |") || !strings.Contains(prompts[summary].text, "VERDICT: ok") {
-			t.Errorf("summary = %q, want landed and the verdict line", prompts[summary].text)
+		if !strings.Contains(texts[summary], "| landed |") || !strings.Contains(texts[summary], "VERDICT: ok") {
+			t.Errorf("summary = %q, want landed and the verdict line", texts[summary])
 		}
 		if strings.Contains(stderr.String(), "architect feed") {
 			t.Errorf("unexpected feed error: %s", stderr.String())

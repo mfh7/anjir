@@ -31,7 +31,8 @@ type Watcher struct {
 	liveness     Liveness
 	notifier     Notifier
 	userNotifier UserNotifier
-	manager      string // manager pane id, may be empty
+	manager      string   // manager pane id, may be empty
+	feedSender   Notifier // sends the feed's summaries; nil means notifier
 	feed         func(ctx context.Context, send Notifier, l Ledger, owner string) (int, error)
 }
 
@@ -48,6 +49,14 @@ func NewWatcher(l Ledger, liveness Liveness, notifier Notifier, userNotifier Use
 		manager:      manager,
 		feed:         Feed,
 	}
+}
+
+// WithFeedSender sets the sender of the feed's summaries, so they can take a
+// path other than the manager notice's. Without it the feed sends through the
+// notifier. It returns w.
+func (w *Watcher) WithFeedSender(s Notifier) *Watcher {
+	w.feedSender = s
+	return w
 }
 
 // Tick checks the architect pane liveness and feeds events.
@@ -124,6 +133,10 @@ func (w *Watcher) Tick(ctx context.Context) error {
 
 	// Feed events.
 	owner := "watchdog:" + strconv.Itoa(os.Getpid())
-	_, err = w.feed(ctx, w.notifier, w.ledger, owner)
+	send := w.feedSender
+	if send == nil {
+		send = w.notifier
+	}
+	_, err = w.feed(ctx, send, w.ledger, owner)
 	return err
 }

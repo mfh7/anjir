@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/architect"
+	"github.com/mfh7/anjir/v2/internal/deliver"
 )
 
 // noticeSender records the notices instead of sending them to herdr.
@@ -27,7 +28,7 @@ func useNoticeSender(t *testing.T, s *noticeSender) {
 	t.Setenv("HOME", home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
 	saved := decisionNotifier
-	decisionNotifier = func(*App, string) architect.Notifier { return s }
+	decisionNotifier = func(*App, string, deliver.Settings) architect.Notifier { return s }
 	t.Cleanup(func() { decisionNotifier = saved })
 }
 

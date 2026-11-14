@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/architect"
+	"github.com/mfh7/anjir/v2/internal/deliver"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
@@ -21,9 +22,12 @@ const (
 	openDecisionTimeout = 5 * time.Second
 )
 
-// decisionNotifier returns the sender of the open-decision notice: the herdr
-// client the event feed uses. A variable so a test records the send without a herdr.
-var decisionNotifier = func(a *App, repo string) architect.Notifier { return a.herdrClient(repo) }
+// decisionNotifier returns the sender of the open-decision notice: the same
+// deliver path the event feed uses, reading the seat's socket settings from l.
+// A variable so a test records the send without a herdr.
+var decisionNotifier = func(a *App, repo string, l deliver.Settings) architect.Notifier {
+	return architectSender(repo, a.herdrClient(repo), l)
+}
 
 // AddDecision records a project decision in the repository's ledger and returns
 // its id. The ledger checks the text and the decided-by value.
@@ -59,7 +63,7 @@ func (a *App) AddOpenDecision(repo, question, why string) (int64, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), openDecisionTimeout)
 	defer cancel()
-	_ = decisionNotifier(a, repo).Notify(ctx, pane, fmt.Sprintf("decision D-%d open: %s", id, line))
+	_ = decisionNotifier(a, repo, l).Notify(ctx, pane, fmt.Sprintf("decision D-%d open: %s", id, line))
 	return id, nil
 }
 

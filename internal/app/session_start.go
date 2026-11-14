@@ -3,12 +3,14 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/mfh7/anjir/v2/internal/deliver"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/refresher"
 )
@@ -80,9 +82,11 @@ func sessionStartSource(stdin io.Reader) (source, sessionID string, err error) {
 // ledger file, it prints nothing and returns nil. It never creates a ledger or a
 // folder.
 //
-// The output is written in one call. When the source is clear, the time is then
-// recorded in the setting refresh.<seat>.confirmed; that is the only write, and
-// it opens the existing ledger for writing. Every other source writes nothing.
+// The output is written in one call. For a seat session, on every source, the
+// socket of the session is recorded or cleared (see recordSeatSocket); when the
+// source is clear, the time is also recorded in the setting
+// refresh.<seat>.confirmed. Both open the existing ledger for writing; the hook
+// never creates one.
 // Errors are returned: the command line prints them and exits 0.
 func (a *App) SessionStartContext(ctx context.Context, repo string, stdin io.Reader, stdout io.Writer) error {
 	if repo == "" {
@@ -96,9 +100,17 @@ func (a *App) SessionStartContext(ctx context.Context, repo string, stdin io.Rea
 	if err != nil || seat == "" {
 		return err
 	}
+	// The socket is recorded on every source: a restart makes a new socket.
+	sockErr := recordSeatSocket(repo, seat, sessionID)
 	if stdinErr != nil {
-		return stdinErr
+		return errors.Join(stdinErr, sockErr)
 	}
+	return errors.Join(a.printSeatContext(repo, seat, source, tasks, stdout), sockErr)
+}
+
+// printSeatContext writes the seat block in one call and, for a /clear, records
+// the refresh time.
+func (a *App) printSeatContext(repo, seat, source string, tasks []ledger.Task, stdout io.Writer) error {
 	decisions, err := a.Decisions(repo)
 	if err != nil {
 		return err
@@ -110,11 +122,53 @@ func (a *App) SessionStartContext(ctx context.Context, repo string, stdin io.Rea
 	if _, err := io.WriteString(stdout, block); err != nil {
 		return err
 	}
-
 	if source == "clear" {
 		return recordRefreshConfirmed(repo, seat)
 	}
 	return nil
+}
+
+// recordSeatSocket stores where deliver.Deliver may send the seat's messages:
+// the session's CLAUDE_CODE_MESSAGING_SOCKET, the seat's pane id and the
+// session id of the hook, the three settings together. With no socket in the
+// environment or no session id, all three are cleared, so an old socket never
+// stays recorded. It opens the existing ledger for writing; the caller has seen
+// that the file exists.
+func recordSeatSocket(repo, seat, sessionID string) error {
+	l, err := ledgerFor(repo)
+	if err != nil {
+		return err
+	}
+	defer l.Close()
+	socketKey, paneKey, sessionKey := deliver.Keys(seat)
+	clearAll := []string{socketKey, paneKey, sessionKey}
+	socket := os.Getenv("CLAUDE_CODE_MESSAGING_SOCKET")
+	if socket == "" || sessionID == "" {
+		return l.ReplaceSettings(nil, clearAll)
+	}
+	pane, _, err := l.Setting(seatPaneKey(seat))
+	if err != nil {
+		return err
+	}
+	if pane == "" {
+		return l.ReplaceSettings(nil, clearAll)
+	}
+	// One transaction: a failure leaves the old binding whole, never a new
+	// session id beside an old socket.
+	err = l.ReplaceSettings(map[string]string{socketKey: socket, paneKey: pane, sessionKey: sessionID}, nil)
+	if err != nil {
+		// Do not leave a half-trusted old binding either: drop it, best effort.
+		return errors.Join(err, l.ReplaceSettings(nil, clearAll))
+	}
+	return nil
+}
+
+// seatPaneKey is the ledger setting that holds the pane of a seat.
+func seatPaneKey(seat string) string {
+	if seat == "manager" {
+		return managerPaneKey
+	}
+	return architectPaneKey
 }
 
 // seatContextBlock is the text the SessionStart hook prints for a seat: the

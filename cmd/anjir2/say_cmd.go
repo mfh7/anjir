@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/mfh7/anjir/v2/internal/app"
+	"github.com/mfh7/anjir/v2/internal/deliver"
 )
 
 func init() {
@@ -20,20 +21,17 @@ func init() {
 // usageSay is the one line a bad say command line returns. It says what the
 // command proves (acceptance by herdr, not that the agent has read the message)
 // and that the success line names the target only, not the pane id.
-const usageSay = "usage: anjir2 say --to manager|architect [--from NAME] TEXT...   send a message to the manager or the architect pane (accepted by herdr; not proof of reading; success prints the target only, not the pane id)"
+const usageSay = "usage: anjir2 say --to manager|architect [--from NAME] TEXT...   send a message to the manager or the architect pane (one message, one turn; accepted, not proof of reading; success prints the target and how it went, not the pane id)"
 
 // saySendFunc is the send runSay calls; cmdSay passes the real app.Say and a
 // test passes a fake.
-type saySendFunc func(ctx context.Context, repo, to, from, text string) (int, bool, error)
+type saySendFunc func(ctx context.Context, repo, to, from, text string) (deliver.Result, error)
 
 // cmdSay sends a message to the manager or the architect pane. The text is the
 // remaining arguments joined with single spaces, or stdin when the one argument
 // is "-".
 func cmdSay(ctx context.Context, args []string) error {
-	say := func(ctx context.Context, repo, to, from, text string) (int, bool, error) {
-		return app.New(app.Opts{}).SayQueued(ctx, repo, to, from, text)
-	}
-	return runSay(ctx, args, os.Stdin, os.Stdout, say)
+	return runSay(ctx, args, os.Stdin, os.Stdout, app.New(app.Opts{}).Say)
 }
 
 // runSay parses the say command line, checks it, sends through say and prints
@@ -80,16 +78,20 @@ func runSay(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if err != nil {
 		return err
 	}
-	n, queued, err := say(ctx, repo, *to, *from, text)
+	res, err := say(ctx, repo, *to, *from, text)
 	if err != nil {
 		return err
 	}
-	if queued {
+	if res.Queued {
 		fmt.Fprintf(stdout, "queued: %s is waiting for the user; delivered when the pane is free\n", *to)
 		return nil
 	}
 	// The pane id is not printed: it would need a second ledger read after the
 	// send. The line names the target only.
-	fmt.Fprintf(stdout, "sent %d part(s) to %s\n", n, *to)
+	if res.Native {
+		fmt.Fprintf(stdout, "sent to %s (native)\n", *to)
+	} else {
+		fmt.Fprintf(stdout, "sent to %s (inbox file %s)\n", *to, res.Path)
+	}
 	return nil
 }
