@@ -203,7 +203,7 @@ func TestResolveRequestRefusesTheWritersModel(t *testing.T) {
 			e := independenceEnv(t, c.tier)
 			e.req.Reviewer = c.reviewer
 			e.p.Roster = c.roster
-			if c.override != (config.SeatOverride{}) {
+			if c.override.Harness != "" || c.override.Model != "" || c.override.Effort != "" {
 				e.p.Seats = map[string]config.SeatOverride{"code-reviewer": c.override}
 			}
 			for _, kv := range c.settings {

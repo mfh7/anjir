@@ -4,91 +4,165 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-
-	"github.com/BurntSushi/toml"
 )
 
+// What a seat does in a run. A seat without does is never picked by run:
+// the project manager, the architect and the spec and plan writers.
+const (
+	DoesWrite  = "write"
+	DoesReview = "review"
+)
+
+// The tiers a seat may name as its minimum, from the lowest to the highest.
+const (
+	TierOneShot  = "one-shot"
+	TierReviewed = "reviewed"
+	TierSpec     = "spec"
+)
+
+// DefaultReviewer is the seat that reviews a writer seat that names none.
+const DefaultReviewer = "code-reviewer"
+
 // Seat is one role a run is filled by: its position, its duties and its
-// profile, which opens the prompt of the runs in that seat. Lane is the
-// project's override for the seat; an empty field leaves the choice to the
-// settings and the roster.
+// profile, which opens the prompt of the runs in that seat. Lane is the seat's
+// own choice of harness, model, effort and actor; an empty field leaves the
+// choice to the settings and the roster.
 type Seat struct {
 	Name     string
 	Position string
 	Duties   string
 	Profile  string
-	Lane     Lane
+	// Does is DoesWrite, DoesReview or empty.
+	Does string
+	// Paths are the globs of the files a writer seat is chosen for; see
+	// PathsMatch.
+	Paths []string
+	// Tier is the lowest tier a run in this seat may have; empty means none.
+	Tier string
+	// Reviewer is the seat that reviews this seat's work; empty means
+	// DefaultReviewer.
+	Reviewer string
+	// Skill is the skill of the seat: a file name in assets/skills when
+	// SkillBuiltin is set, else a path relative to the repository root.
+	Skill        string
+	SkillBuiltin bool
+	Lane         Lane
 }
 
-// SeatOverride is one [seats.<name>] table of .anjir2/project.toml. It changes
-// only the keys it sets: an empty key is not set.
+// SeatOverride is one [seats.<name>] table of .anjir2/project.toml. For a
+// built-in name it changes only the keys it sets: an empty key is not set. For
+// any other name it defines a new seat, which must set position, duties and
+// does.
 type SeatOverride struct {
-	Harness string `toml:"harness"`
-	Model   string `toml:"model"`
-	Effort  string `toml:"effort"`
-	Profile string `toml:"profile"`
-	Actor   string `toml:"actor"`
+	Position string   `toml:"position"`
+	Duties   string   `toml:"duties"`
+	Profile  string   `toml:"profile"`
+	Does     string   `toml:"does"`
+	Paths    []string `toml:"paths"`
+	Tier     string   `toml:"tier"`
+	Reviewer string   `toml:"reviewer"`
+	Skill    string   `toml:"skill"`
+	Harness  string   `toml:"harness"`
+	Model    string   `toml:"model"`
+	Effort   string   `toml:"effort"`
+	Actor    string   `toml:"actor"`
 }
 
-// Seat returns the named seat with the project's override applied, and false
-// when no built-in seat has that name. The override changes only the keys it
-// sets; position and duties never change.
+// seatKeys is the list of keys a seat takes, for an error message.
+const seatKeys = "position, duties, profile, does, paths, tier, reviewer, skill, harness, model, effort and actor"
+
+// Seat returns the named seat: the built-in seat, if there is one, with the
+// project's table applied, or the seat the table defines. It returns false for
+// a name that is neither.
 func (p Project) Seat(name string) (Seat, bool) {
-	for _, s := range builtinSeats {
-		if s.Name != name {
-			continue
-		}
-		if o, ok := p.Seats[name]; ok {
-			s.Lane = Lane{Harness: o.Harness, Model: o.Model, Effort: o.Effort, Actor: o.Actor}
-			if o.Profile != "" {
-				s.Profile = o.Profile
-			}
-		}
-		return s, true
+	s, builtin := builtinSeat(name)
+	o, hasTable := p.Seats[name]
+	if !builtin && !hasTable {
+		return Seat{}, false
 	}
-	return Seat{}, false
+	s.Name = name
+	if hasTable {
+		s = applyOverride(s, o)
+	}
+	if s.Profile == "" {
+		s.Profile = defaultProfile(s.Position, s.Duties)
+	}
+	return s, true
 }
 
-// checkSeats rejects an override for a seat that is not built, and a key inside
-// a [seats.<name>] table that an override does not take. path names the file
-// in the error.
-func checkSeats(p Project, md toml.MetaData, path string) error {
-	names := make([]string, 0, len(p.Seats))
-	for name := range p.Seats {
-		names = append(names, name)
+// applyOverride changes the keys of s that the table sets.
+func applyOverride(s Seat, o SeatOverride) Seat {
+	s.Position = firstSet(o.Position, s.Position)
+	s.Duties = firstSet(o.Duties, s.Duties)
+	s.Profile = firstSet(o.Profile, s.Profile)
+	s.Does = firstSet(o.Does, s.Does)
+	if o.Paths != nil {
+		s.Paths = append([]string(nil), o.Paths...)
 	}
-	sort.Strings(names)
-	for _, name := range names {
-		if _, ok := p.Seat(name); !ok {
-			return fmt.Errorf("unknown seat %q in %s: the built-in seats are %s", name, path, builtinSeatNames())
-		}
-		// Validate actor reference if set
-		if o := p.Seats[name]; o.Actor != "" {
-			if _, found := p.Actor(o.Actor); !found {
-				return fmt.Errorf("seat %q in %s references unknown actor %q", name, path, o.Actor)
-			}
+	s.Tier = firstSet(o.Tier, s.Tier)
+	s.Reviewer = firstSet(o.Reviewer, s.Reviewer)
+	if o.Skill != "" {
+		s.Skill, s.SkillBuiltin = o.Skill, false
+	}
+	s.Lane = Lane{
+		Harness: firstSet(o.Harness, s.Lane.Harness),
+		Model:   firstSet(o.Model, s.Lane.Model),
+		Effort:  firstSet(o.Effort, s.Lane.Effort),
+		Actor:   firstSet(o.Actor, s.Lane.Actor),
+	}
+	return s
+}
+
+// firstSet returns the first non-empty of the values.
+func firstSet(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
 		}
 	}
-	for _, k := range md.Undecoded() {
-		if len(k) == 3 && k[0] == "seats" {
-			return fmt.Errorf("unknown key %q in seat %q in %s: a seat takes harness, model, effort, profile and actor", k[2], k[1], path)
-		}
-	}
-	return nil
+	return ""
+}
+
+// defaultProfile is the profile of a seat that sets none.
+func defaultProfile(position, duties string) string {
+	return "You are " + position + " on this team. Your job: " + duties + "."
+}
+
+// ReviewerName is the seat that reviews s: its reviewer key, else
+// DefaultReviewer.
+func (s Seat) ReviewerName() string {
+	return firstSet(s.Reviewer, DefaultReviewer)
+}
+
+// IsWriterSeat reports whether the named seat exists and fills the writer lane
+// of a run (does = write).
+func (p Project) IsWriterSeat(name string) bool {
+	s, ok := p.Seat(name)
+	return ok && s.Does == DoesWrite
 }
 
 // SeatNames lists the built-in seat names, in their built-in order.
 func SeatNames() []string {
-	names := make([]string, 0, len(builtinSeats))
-	for _, s := range builtinSeats {
-		names = append(names, s.Name)
-	}
-	return names
+	return Project{}.SeatNames()
 }
 
-// builtinSeatNames lists the built-in seat names for an error message.
-func builtinSeatNames() string {
-	return strings.Join(SeatNames(), ", ")
+// SeatNames lists the built-in seats, in their built-in order, then the seats
+// the project defines, in name order.
+func (p Project) SeatNames() []string {
+	var names []string
+	seen := map[string]bool{}
+	for _, s := range embeddedSeats() {
+		names = append(names, s.Name)
+		seen[s.Name] = true
+	}
+	var extra []string
+	for name := range p.Seats {
+		if !seen[name] {
+			extra = append(extra, name)
+		}
+	}
+	sort.Strings(extra)
+	return append(names, extra...)
 }
 
 // Actor returns the named actor, and false when no actor has that name.

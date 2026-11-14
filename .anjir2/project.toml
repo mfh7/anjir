@@ -7,3 +7,9 @@ worker_timeout_minutes = 60
 harness = "pi"
 model = "zai/glm-5.3-flash"
 effort = "low"
+
+# Lane of the doc-writer seat. The built-in seat has no lane, because a built-in
+# lane would force a harness on every user.
+[seats.doc-writer]
+harness = "claude"
+model = "opus"

@@ -502,3 +502,37 @@ func TestObserverMalformedStartKeepsOtherRuns(t *testing.T) {
 		t.Fatalf("relaunch rows = %v, want exactly one for pane p2", relaunches)
 	}
 }
+
+// TestLedgerRunsMarksTheRequestsWriterSeat: a run in the seat its task's
+// request names is a writer run; the same role without that request is not,
+// and the code-writer needs no request.
+func TestLedgerRunsMarksTheRequestsWriterSeat(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	l, err := ledger.Open(filepath.Join(t.TempDir(), "ledger.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	with, _ := l.NewTask("docs", "reviewed", "b")
+	without, _ := l.NewTask("other", "reviewed", "b")
+	if err := l.SetTaskRequest(with, `{"Seat":"doc-writer"}`, "/w"); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range [][2]string{{with, "doc-writer"}, {without, "doc-writer"}, {without, "code-writer"}} {
+		if _, err := l.StartRun(r[0], r[1], "pi", "m", "p-"+r[0]+r[1], ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	infos, err := ledgerRuns{l: l}.RunningRuns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, i := range infos {
+		got[i.Task+"/"+i.Role] = i.Writer
+	}
+	if !got[with+"/doc-writer"] || got[without+"/doc-writer"] || got[without+"/code-writer"] {
+		t.Errorf("Writer flags = %v", got)
+	}
+}

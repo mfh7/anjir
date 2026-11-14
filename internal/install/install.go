@@ -88,6 +88,10 @@ type Options struct {
 	DryRun bool
 	// NoPlugins turns the plugin step (OfferPlugins) off.
 	NoPlugins bool
+	// RepoRoot is the repository install runs in. When it has a
+	// .anjir2/project.toml, the skills of the seats that file defines are
+	// installed too. Empty means the built-in seats only.
+	RepoRoot string
 }
 
 // plan is one file install will write, checked before anything is written.
@@ -105,15 +109,17 @@ type plan struct {
 // named harness gets its folder created; an unnamed one without a config
 // folder is skipped. Nothing is ever deleted.
 func Install(d Dirs, o Options) ([]Step, error) {
-	texts := make(map[string]string, len(skillSeats))
-	for _, s := range skillSeats {
-		text, err := SkillFor(s.skill)
-		if err != nil {
-			return nil, err
-		}
-		texts[s.skill] = text
+	skills, err := builtSkills(o.RepoRoot)
+	if err != nil {
+		return nil, err
 	}
-	plans, skipped, err := planTargets(d, o)
+	texts := make(map[string]string, len(skills))
+	names := make([]string, 0, len(skills))
+	for _, s := range skills {
+		texts[s.name] = s.text
+		names = append(names, s.name)
+	}
+	plans, skipped, err := planTargets(d, o, names)
 	if err != nil {
 		return nil, err
 	}
@@ -157,13 +163,13 @@ func Install(d Dirs, o Options) ([]Step, error) {
 
 // planTargets turns the options into the files to write and the harnesses
 // skipped. It validates the names and the destination, and writes nothing.
-func planTargets(d Dirs, o Options) ([]plan, []Step, error) {
+func planTargets(d Dirs, o Options, skills []string) ([]plan, []Step, error) {
 	if o.Dest != "" {
 		if len(o.Names) > 0 {
 			return nil, nil, errors.New("--dest takes no harness names: it writes one folder and nothing else")
 		}
 		var plans []plan
-		for _, name := range SkillNames() {
+		for _, name := range skills {
 			folder := filepath.Join(o.Dest, name)
 			plans = append(plans, plan{skill: name, folder: folder, file: filepath.Join(folder, "SKILL.md")})
 		}
@@ -191,7 +197,7 @@ func planTargets(d Dirs, o Options) ([]plan, []Step, error) {
 				Note: fmt.Sprintf("no %s folder; name %s to install there anyway", t.Config, t.Name)})
 			continue
 		}
-		for _, name := range SkillNames() {
+		for _, name := range skills {
 			folder := filepath.Join(t.Skills, name)
 			plans = append(plans, plan{harness: t.Name, skill: name, folder: folder, file: filepath.Join(folder, "SKILL.md")})
 		}

@@ -61,6 +61,11 @@ func cmdInstall(_ context.Context, args []string) error {
 		return err
 	}
 	opts := install.Options{Names: names, Dest: *dest, DryRun: *dryRun, NoPlugins: *noPlugins}
+	// Inside a repository with a project.toml, the skills of its own seats are
+	// installed too; elsewhere install needs no repository.
+	if repo, err := repoRoot(); err == nil {
+		opts.RepoRoot = repo
+	}
 	steps, err := install.Install(d, opts)
 	written := 0
 	for _, s := range steps {

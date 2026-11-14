@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strconv"
@@ -42,6 +43,7 @@ func (s ledgerRuns) RunningRuns() ([]RunInfo, error) {
 			RunID:    r.ID,
 			Task:     r.Task,
 			Role:     r.Role,
+			Writer:   s.isWriterRun(r),
 			Harness:  r.Harness,
 			Pane:     r.Pane,
 			Started:  r.Started,
@@ -49,6 +51,24 @@ func (s ledgerRuns) RunningRuns() ([]RunInfo, error) {
 		})
 	}
 	return out, nil
+}
+
+// isWriterRun reports whether the run fills the writer seat that its task's
+// stored request names. The code-writer needs no lookup: the watchdog knows
+// that role already. An unreadable request counts as not a writer.
+func (s ledgerRuns) isWriterRun(r ledger.RunningRun) bool {
+	if r.Role == "" || r.Role == "code-writer" {
+		return false
+	}
+	encoded, _, ok, err := s.l.TaskRequest(r.Task)
+	if err != nil || !ok {
+		return false
+	}
+	var req struct{ Seat string }
+	if json.Unmarshal([]byte(encoded), &req) != nil {
+		return false
+	}
+	return req.Seat == r.Role
 }
 
 // taskWorktree returns the worktree directory of a task, or "" when the

@@ -28,6 +28,9 @@ Commands:
                              --scope a/,b.md  the paths the task may change, relative to the repo root
                              (a file, or a dir with or without a trailing slash; a change outside them
                              gets one fix round, then the task stops and nothing lands; default: no limit)
+                             --seat <name>  the seat that writes: a seat with does = "write" (default: the one
+                             seat whose paths cover every --scope entry; two such seats are refused; none: code-writer);
+                             the run's tier is at least the seat's minimum tier
                              --test-cmd "<cmd>"  test command for this task instead of the project's
                              test_cmd (run in the task worktree)
                              --no-board  --no-watchdog  --no-notify
@@ -42,7 +45,7 @@ Commands:
                              or seat.spec-writer.harness for the spec tier; the old worker.* and reviewer.* keys still work)
                              seat.code-writer.claude-home <absolute path> is the Claude profile folder that a claude
                              code-writer pane runs with CLAUDE_CONFIG_DIR (empty = the pane's own environment);
-                             only the code writer has it
+                             only a seat that writes has it
   get <key>                  print a setting
   close T-n "<reason>"       close a stopped or open task with a reason
   clean [T-n]                close the panes that finished tasks (done or stopped) left open because

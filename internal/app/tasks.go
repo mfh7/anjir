@@ -250,21 +250,31 @@ func (a *App) Set(repo, key, value string) error {
 // seatSettingFields are the fields a seat.<name>.<field> settings key takes.
 var seatSettingFields = []string{"harness", "model", "effort", "actor", "claude-home"}
 
-// checkSeatSetting refuses a seat.* settings key that names no built-in seat,
-// no field a seat takes, or no actor the project defines. An empty actor is
-// allowed: it clears the setting.
+// settingsProject is the project the seat settings keys are checked against:
+// the repository's, or with no readable project.toml, only the built-in seats.
+func settingsProject(repo string) config.Project {
+	p, err := config.Load(repo)
+	if err != nil {
+		return config.Project{}
+	}
+	return p
+}
+
+// checkSeatSetting refuses a seat.* settings key that names no seat, no field
+// a seat takes, or no actor the project defines. An empty actor is allowed: it
+// clears the setting.
 func checkSeatSetting(repo, key, value string) error {
 	parts := strings.Split(key, ".")
 	if len(parts) == 4 {
-		return checkTierModelKey(key, parts)
+		return checkTierModelKey(settingsProject(repo), key, parts)
 	}
 	if len(parts) != 3 || parts[1] == "" || parts[2] == "" {
 		return fmt.Errorf("settings key %q is not seat.<name>.<field>", key)
 	}
 	name, field := parts[1], parts[2]
-	seats := config.SeatNames()
+	seats := settingsProject(repo).SeatNames()
 	if !slices.Contains(seats, name) {
-		return fmt.Errorf("unknown seat %q in settings key %q: the built-in seats are %s", name, key, strings.Join(seats, ", "))
+		return fmt.Errorf("unknown seat %q in settings key %q: the seats are %s", name, key, strings.Join(seats, ", "))
 	}
 	// M3 has no separate plan-writer lane: the spec phase's two agents share the
 	// spec-writer lane, so a plan-writer lane key would be read by nothing. Its
@@ -276,8 +286,8 @@ func checkSeatSetting(repo, key, value string) error {
 	if !slices.Contains(seatSettingFields, field) {
 		return fmt.Errorf("unknown field %q for seat %q in settings key %q: a seat takes %s", field, name, key, strings.Join(seatSettingFields, ", "))
 	}
-	if field == "claude-home" && name != seatWriter {
-		return fmt.Errorf("settings key %q: only seat.%s.claude-home exists", key, seatWriter)
+	if field == "claude-home" && !settingsProject(repo).IsWriterSeat(name) {
+		return fmt.Errorf("settings key %q: only a seat that writes has a claude-home, such as seat.%s.claude-home", key, seatWriter)
 	}
 	if field != "actor" || value == "" {
 		return nil
@@ -292,11 +302,11 @@ func checkSeatSetting(repo, key, value string) error {
 	return nil
 }
 
-// checkTierModelKey accepts seat.code-writer.model.<tier> with a tier a run has
-// and refuses every other four-part seat key.
-func checkTierModelKey(key string, parts []string) error {
-	if parts[1] != seatWriter || parts[2] != "model" || !slices.Contains([]string{flow.TierOneShot, flow.TierReviewed, flow.TierSpec}, parts[3]) {
-		return fmt.Errorf("settings key %q is not seat.<name>.<field>; the only longer key is seat.code-writer.model.<tier> with tier one-shot, reviewed or spec", key)
+// checkTierModelKey accepts seat.<writer seat>.model.<tier> with a tier a run
+// has and refuses every other four-part seat key.
+func checkTierModelKey(p config.Project, key string, parts []string) error {
+	if !p.IsWriterSeat(parts[1]) || parts[2] != "model" || !slices.Contains([]string{flow.TierOneShot, flow.TierReviewed, flow.TierSpec}, parts[3]) {
+		return fmt.Errorf("settings key %q is not seat.<name>.<field>; the only longer key is seat.<writer seat>.model.<tier> (for example seat.code-writer.model.<tier>) with tier one-shot, reviewed or spec", key)
 	}
 	return nil
 }

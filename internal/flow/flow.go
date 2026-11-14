@@ -111,8 +111,15 @@ type Request struct {
 	Harness string
 	Model   string
 	Effort  string
+	// Seat is the writer seat of the run: the seat whose name is the ledger
+	// role of the writer runs and whose profile opens the worker prompt. Empty
+	// means the code-writer.
+	Seat string
 	// Tier is the tier to run in; empty means one-shot.
 	Tier string
+	// TierForced is set when the user named the tier (--tier): a seat whose
+	// minimum tier is higher refuses it instead of raising it.
+	TierForced bool
 	// TierReason is the reason recorded on the tier event; empty means the
 	// default reason.
 	TierReason string
@@ -286,13 +293,13 @@ func runTask(ctx context.Context, d Deps, repo string, p config.Project, r Reque
 		return id, t.fail(ctx, d, fmt.Sprintf("open pane: %v", err), err)
 	}
 	t.pane = pn
-	if err := d.labelPane(ctx, pn, paneLabel(id, seatWriter), note); err != nil {
+	if err := d.labelPane(ctx, pn, paneLabel(id, r.writerSeat()), note); err != nil {
 		return id, t.fail(ctx, d, err.Error(), err)
 	}
 	if err := d.Herdr.RunCommand(ctx, pn, argv); err != nil {
 		return id, t.fail(ctx, d, fmt.Sprintf("start worker: %v", err), err)
 	}
-	t.run, err = t.runs.start(id, seatWriter, r.Harness, r.Model, pn, r.WriterActor)
+	t.run, err = t.runs.start(id, r.writerSeat(), r.Harness, r.Model, pn, r.WriterActor)
 	if err != nil {
 		return id, t.fail(ctx, d, fmt.Sprintf("start run: %v", err), err)
 	}
@@ -305,7 +312,7 @@ func runTask(ctx context.Context, d Deps, repo string, p config.Project, r Reque
 
 	// Confirm the agent really started before waiting for its report: one
 	// relaunch on a fresh pane when herdr never saw an agent.
-	pn, exit := d.confirmStart(ctx, wtDir, argv, pn, paneLabel(id, seatWriter), note)
+	pn, exit := d.confirmStart(ctx, wtDir, argv, pn, paneLabel(id, r.writerSeat()), note)
 	t.pane = pn // the check may have relaunched; finalization claims this pane
 	if exit != nil {
 		if exit.runReason == "" {

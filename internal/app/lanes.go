@@ -21,7 +21,8 @@ const (
 
 // writerClaudeHomeKey is the optional ledger setting that names the Claude home
 // of the code writer's pane, for profiles outside ~/.claude*. The flow reads the
-// writer's session activity and token usage from it first.
+// writer's session activity and token usage from it first. Another write seat
+// has its own seat.<name>.claude-home, which wins over this one.
 const writerClaudeHomeKey = "seat." + seatWriter + ".claude-home"
 
 // seatKeys are the ledger settings keys that default one seat's lane, in the
@@ -31,10 +32,11 @@ type seatKeys struct {
 	harness, model, effort, actor []string
 }
 
-// keysOf returns the settings keys of a seat. For the code writer and a tier,
-// the model keys start with seat.code-writer.model.<tier>, which overrides
-// seat.code-writer.model for a run of that tier. Other seats and an empty tier
-// have no tier key.
+// keysOf returns the settings keys of a seat. For a writer seat and a tier, the
+// model keys start with seat.<name>.model.<tier>, which overrides
+// seat.<name>.model for a run of that tier. The code reviewer and an empty tier
+// have no tier key. Only the code writer and the code reviewer have the legacy
+// worker.* and reviewer.* keys.
 func keysOf(seat, tier string) seatKeys {
 	k := seatKeys{
 		harness: []string{"seat." + seat + ".harness"},
@@ -42,11 +44,11 @@ func keysOf(seat, tier string) seatKeys {
 		effort:  []string{"seat." + seat + ".effort"},
 		actor:   []string{"seat." + seat + ".actor"},
 	}
+	if tier != "" && seat != seatReviewer {
+		k.model = append([]string{"seat." + seat + ".model." + tier}, k.model...)
+	}
 	switch seat {
 	case seatWriter:
-		if tier != "" {
-			k.model = append([]string{"seat." + seat + ".model." + tier}, k.model...)
-		}
 		k.harness = append(k.harness, "worker.harness")
 		k.model = append(k.model, "worker.model")
 		k.effort = append(k.effort, "worker.effort")
@@ -69,14 +71,19 @@ func keysOf(seat, tier string) seatKeys {
 // reviewer must run a different model than the writer (see sameModel): a
 // reviewer on the writer's model is refused, whatever gave it.
 func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Project, req flow.Request) (flow.Request, error) {
-	req.WriterProfile = seatProfile(p, seatWriter)
-	req.ReviewerProfile = seatProfile(p, seatReviewer)
-	home, _, err := l.Setting(writerClaudeHomeKey)
+	writer, req, err := pickWriterSeat(p, req)
+	if err != nil {
+		return req, err
+	}
+	reviewerSeat := writer.ReviewerName()
+	req.WriterProfile = writer.Profile
+	req.ReviewerProfile = seatProfile(p, reviewerSeat)
+	home, err := writerClaudeHome(l, writer.Name)
 	if err != nil {
 		return req, err
 	}
 	req.WriterClaudeHome = home
-	worker, workerActor, err := a.fillLaneWithActor(ctx, l, p, flow.Lane{Harness: req.Harness, Model: req.Model, Effort: req.Effort}, seatWriter, firstSet(req.Tier, flow.TierOneShot), p.Roster, noWorkerHarness)
+	worker, workerActor, err := a.fillLaneWithActor(ctx, l, p, flow.Lane{Harness: req.Harness, Model: req.Model, Effort: req.Effort}, writer.Name, firstSet(req.Tier, flow.TierOneShot), p.Roster, func() error { return noWorkerHarness(writer.Name) })
 	if err != nil {
 		return req, err
 	}
@@ -98,16 +105,16 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 		return req, nil
 	}
 	candidates := otherLanes(p.Roster, worker)
-	reviewer, reviewerActor, err := a.fillLaneWithActor(ctx, l, p, req.Reviewer, seatReviewer, "", candidates, func() error {
+	reviewer, reviewerActor, err := a.fillLaneWithActor(ctx, l, p, req.Reviewer, reviewerSeat, "", candidates, func() error {
 		return fmt.Errorf("reviewed tier needs a reviewer: set %q (the old key reviewer.harness still works), pass --reviewer-harness, or add a roster lane that differs from %s",
-			"anjir2 set seat.code-reviewer.harness <name>", laneName(worker))
+			"anjir2 set seat."+reviewerSeat+".harness <name>", laneName(worker))
 	})
 	if err != nil {
 		return req, err
 	}
 	if sameModel(worker, reviewer) {
-		return req, fmt.Errorf("%s needs a reviewer on a different model than the writer (%s): set seat.code-reviewer.model (and seat.code-writer.model if it is empty), or add a roster lane with another model",
-			req.Tier, laneName(worker))
+		return req, fmt.Errorf("%s needs a reviewer on a different model than the writer (%s): set seat.%s.model (and seat.%s.model if it is empty), or add a roster lane with another model",
+			req.Tier, laneName(worker), reviewerSeat, writer.Name)
 	}
 	req.Reviewer = reviewer
 	req.ReviewerActor = reviewerActor
@@ -155,9 +162,19 @@ func seatProfile(p config.Project, seat string) string {
 }
 
 // noWorkerHarness is the error when no writer harness can be found anywhere.
-func noWorkerHarness() error {
+func noWorkerHarness(seat string) error {
 	return fmt.Errorf("no worker harness: set one with %q (the old key worker.harness still works), pass a harness in the request, or add a roster lane",
-		"anjir2 set seat.code-writer.harness <name>")
+		"anjir2 set seat."+seat+".harness <name>")
+}
+
+// writerClaudeHome is the Claude home of the writer's pane: the seat's own
+// setting, else the code writer's.
+func writerClaudeHome(l *ledger.Ledger, seat string) (string, error) {
+	keys := []string{writerClaudeHomeKey}
+	if seat != seatWriter {
+		keys = []string{"seat." + seat + ".claude-home", writerClaudeHomeKey}
+	}
+	return fromSettings(l, "", keys)
 }
 
 // fillLane fills the empty fields of lane, first field by field from the

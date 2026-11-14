@@ -1,0 +1,94 @@
+package config
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"sort"
+
+	"github.com/BurntSushi/toml"
+)
+
+// seatNameRE is what a seat name looks like.
+var seatNameRE = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
+// TierRank orders the tiers: one-shot is 0, reviewed 1, spec 2. It returns -1
+// for a name that is not a tier.
+func TierRank(tier string) int {
+	return slices.Index([]string{TierOneShot, TierReviewed, TierSpec}, tier)
+}
+
+// checkSeats validates the [seats.<name>] tables and the seats they produce:
+// unknown keys, bad names, a new seat without its required keys, and every
+// seat's does, paths, tier, reviewer, actor and skill. path names the file in
+// the error and repoRoot is the repository the skill paths stay inside.
+func checkSeats(p Project, md toml.MetaData, path, repoRoot string) error {
+	for _, k := range md.Undecoded() {
+		if len(k) == 3 && k[0] == "seats" {
+			return fmt.Errorf("unknown key %q in seat %q in %s: a seat takes %s", k[2], k[1], path, seatKeys)
+		}
+	}
+	tables := make([]string, 0, len(p.Seats))
+	for name := range p.Seats {
+		tables = append(tables, name)
+	}
+	sort.Strings(tables)
+	for _, name := range tables {
+		if !seatNameRE.MatchString(name) {
+			return fmt.Errorf("bad seat name %q in %s: a seat name starts with a lowercase letter and holds lowercase letters, digits and hyphens", name, path)
+		}
+		if _, builtin := builtinSeat(name); builtin {
+			continue
+		}
+		o := p.Seats[name]
+		for _, need := range []struct{ key, val string }{{"position", o.Position}, {"duties", o.Duties}, {"does", o.Does}} {
+			if need.val == "" {
+				return fmt.Errorf("unknown seat %q in %s: it is not a built-in seat, so the table defines a new one and must set position, duties and does (missing %s)", name, path, need.key)
+			}
+		}
+	}
+	for _, name := range p.SeatNames() {
+		s, _ := p.Seat(name)
+		if err := checkSeat(p, s, path, repoRoot); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkSeat validates the keys of one merged seat.
+func checkSeat(p Project, s Seat, path, repoRoot string) error {
+	switch s.Does {
+	case "", DoesWrite, DoesReview:
+	default:
+		return fmt.Errorf("seat %q in %s: does is %q; use %q or %q", s.Name, path, s.Does, DoesWrite, DoesReview)
+	}
+	if s.Tier != "" && TierRank(s.Tier) < 0 {
+		return fmt.Errorf("seat %q in %s: unknown tier %q; use %s, %s or %s", s.Name, path, s.Tier, TierOneShot, TierReviewed, TierSpec)
+	}
+	for _, g := range s.Paths {
+		if err := checkGlob(g); err != nil {
+			return fmt.Errorf("seat %q in %s: paths entry %q: %w", s.Name, path, g, err)
+		}
+	}
+	if s.Reviewer != "" {
+		r, ok := p.Seat(s.Reviewer)
+		switch {
+		case !ok:
+			return fmt.Errorf("seat %q in %s references unknown reviewer %q", s.Name, path, s.Reviewer)
+		case r.Does != DoesReview:
+			return fmt.Errorf("seat %q in %s: reviewer %q does not review (does is %q); a reviewer seat sets does = %q", s.Name, path, s.Reviewer, r.Does, DoesReview)
+		}
+	}
+	if s.Lane.Actor != "" {
+		if _, found := p.Actor(s.Lane.Actor); !found {
+			return fmt.Errorf("seat %q in %s references unknown actor %q", s.Name, path, s.Lane.Actor)
+		}
+	}
+	if s.Skill != "" && !s.SkillBuiltin {
+		if err := checkSkillPath(repoRoot, s.Skill); err != nil {
+			return fmt.Errorf("seat %q in %s: skill %q: %w", s.Name, path, s.Skill, err)
+		}
+	}
+	return nil
+}

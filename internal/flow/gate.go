@@ -31,6 +31,8 @@ func (g gate) failed() bool { return g.testErr != nil || len(g.off) > 0 }
 // round opens a new code-writer run).
 type work struct {
 	id, repo, dir, base, pane, harness, model, actor, testCmd string
+	// seat is the writer seat: the ledger role of a fix run.
+	seat string
 	// extraTestCmd is the ticket's own check, which runs after testCmd passed;
 	// empty means none.
 	extraTestCmd string
@@ -270,7 +272,7 @@ func finalGateErr(testWhen, scopeWhen string, g gate) error {
 // watchdog must see the fix as work in progress, not as a finished writer.
 func (d Deps) fixOnce(ctx context.Context, w work, g gate) error {
 	d.discardReports(ctx, w.id, seatWriter)
-	runID, err := w.runs.start(w.id, seatWriter, w.harness, w.model, w.pane, w.actor)
+	runID, err := w.runs.start(w.id, w.seat, w.harness, w.model, w.pane, w.actor)
 	if err != nil {
 		return fmt.Errorf("start the fix run: %w", err)
 	}

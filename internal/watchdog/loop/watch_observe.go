@@ -28,9 +28,12 @@ const (
 
 // RunInfo is one run the ledger says is running.
 type RunInfo struct {
-	RunID   int64
-	Task    string
-	Role    string
+	RunID int64
+	Task  string
+	Role  string
+	// Writer is set when the run is in the writer seat its task's request
+	// names (a write seat other than the code-writer).
+	Writer  bool
 	Harness string
 	Pane    string
 	// Started is the run's start, read by the ledger from its RFC3339
@@ -331,6 +334,7 @@ func (o *Observer) observeRun(ctx context.Context, info RunInfo, all []RunInfo, 
 		Task:           info.Task,
 		Pane:           info.Pane,
 		Role:           info.Role,
+		Writer:         info.Writer,
 		Launched:       true,
 		StartedAt:      info.Started,
 		ReportFiled:    o.reports.Filed(info.Task, reportRole(info.Role), info.Started),

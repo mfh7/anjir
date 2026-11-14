@@ -23,7 +23,16 @@ const TierSpec = "spec"
 // used only by the reviewed tier.
 type Lane = config.Lane
 
-// tier returns the tier a request runs in; an empty Tier means one-shot.
+// writerSeat is the seat that writes the request: its Seat, else the
+// code-writer.
+func (r Request) writerSeat() string {
+	if r.Seat == "" {
+		return seatWriter
+	}
+	return r.Seat
+}
+
+// tier is the request's tier, one-shot when it names none.
 func (r Request) tier() string {
 	if r.Tier == "" {
 		return TierOneShot
@@ -284,7 +293,7 @@ func (d Deps) reviewFix(ctx context.Context, s reviewStep, pane, testCmd, findin
 	// The fix is a NEW code-writer run on the writer's pane: the writer's first
 	// run ended with its report, and the watchdog must see the fix as work in
 	// progress, not as a finished writer.
-	runID, err := s.runs.start(s.id, seatWriter, s.req.Harness, s.req.Model, pane, s.req.WriterActor)
+	runID, err := s.runs.start(s.id, s.req.writerSeat(), s.req.Harness, s.req.Model, pane, s.req.WriterActor)
 	if err != nil {
 		return fmt.Errorf("start the fix run: %w", err)
 	}

@@ -13,10 +13,13 @@ import (
 type Run struct {
 	// RunID is the ledger id of the run. The loop keys its checkpoint memory by
 	// it, so two runs that reuse a pane never share a checkpoint timer.
-	RunID      int64
-	Task       string
-	Pane       string
-	Role       string
+	RunID int64
+	Task  string
+	Pane  string
+	Role  string
+	// Writer is set when the run fills a writer seat other than the
+	// code-writer; the code-writer role counts as a writer without it.
+	Writer     bool
 	Launched   bool
 	HasAgent   bool
 	Status     string // "working", "blocked", "idle", "done", "unknown"
@@ -331,7 +334,7 @@ func evaluateRun(run Run, now time.Time, effectiveStall time.Duration, rosterLef
 	// Row e: Lesson from anjir v1 - finished deliverable next to idle process.
 	// The shared rule above already excluded a filed report with an active
 	// reviewer, so this row only sees a writer whose reviewer is not active.
-	if run.Status == "idle" && run.ReportFiled && run.Role == "code-writer" {
+	if run.Status == "idle" && run.ReportFiled && (run.Role == "code-writer" || run.Writer) {
 		stalled := !run.LastOutput.IsZero() && now.Sub(run.LastOutput) >= effectiveStall
 		if stalled {
 			if run.Counts.Nudges == 0 {

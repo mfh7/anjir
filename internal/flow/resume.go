@@ -113,8 +113,9 @@ func Resume(ctx context.Context, d Deps, repo string, p config.Project, id strin
 			st, err := d.Herdr.PaneState(ctx, pane)
 			return PaneStatus{Exists: st.Exists, HasAgent: st.HasAgent}, err
 		},
-		Worktree: worktree,
-		Reports:  func(task, role string, since time.Time) bool { return report.Filed(d.ReportDir, task, role, since) },
+		Worktree:   worktree,
+		WriterSeat: r.writerSeat(),
+		Reports:    func(task, role string, since time.Time) bool { return report.Filed(d.ReportDir, task, role, since) },
 	})
 	// Only the writer stage is resumed. A reviewer stage cannot be picked up in
 	// M3: the ledger and the inbox do not say which review round a report

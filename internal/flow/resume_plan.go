@@ -52,6 +52,9 @@ type PlanInput struct {
 	// Worktree is the task's worktree, named in a refusal so the user knows
 	// where to continue the agent.
 	Worktree string
+	// WriterSeat is the writer seat of the task's stored request; empty means
+	// the code-writer.
+	WriterSeat string
 	// Reports reports whether a report of the given role was filed for the
 	// task at or after since, consumed or not: the meaning of report.Filed.
 	Reports func(task, role string, since time.Time) bool
@@ -99,7 +102,7 @@ func PlanResume(in PlanInput) ResumePlan {
 		return none("%s", reason)
 	}
 
-	stage, reportRole, reason := resumableRole(run)
+	stage, reportRole, reason := resumableRole(run, in.WriterSeat)
 	if reason != "" {
 		return none("%s", reason)
 	}
@@ -201,7 +204,13 @@ func onlyRunningRun(runs []ledger.Run) (ledger.Run, string) {
 
 // resumableRole maps the running run's seat to the stage it resumes in and the
 // role its report is filed under. Any other seat is not resumable.
-func resumableRole(run ledger.Run) (stage Stage, reportRole, reason string) {
+//
+// writerSeat is the writer seat the task's stored request names; a run in that
+// seat resumes like a code-writer run.
+func resumableRole(run ledger.Run, writerSeat string) (stage Stage, reportRole, reason string) {
+	if writerSeat != "" && run.Role == writerSeat {
+		return StageWriter, "", ""
+	}
 	switch run.Role {
 	case seatWriter:
 		return StageWriter, "", ""

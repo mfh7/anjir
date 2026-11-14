@@ -113,7 +113,7 @@ type appRunner interface {
 // from --facts, else one-shot. A handled failure prints the ID too, then the
 // error.
 func cmdRun(ctx context.Context, args []string) error {
-	const usageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--test-cmd "<cmd>"] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--decision D-n] [--no-board] [--no-watchdog] [--no-notify]`
+	const usageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--seat <name>] [--test-cmd "<cmd>"] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--decision D-n] [--no-board] [--no-watchdog] [--no-notify]`
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	harness := fs.String("harness", "", "writer harness (default: the seat.code-writer.harness setting, else the roster)")
@@ -122,6 +122,7 @@ func cmdRun(ctx context.Context, args []string) error {
 	tierFlag := fs.String("tier", "", "force the tier: one-shot, reviewed or spec (wins over --facts)")
 	facts := fs.String("facts", "", "comma-separated tier facts: multi-session, several-modules, public-interface, data, security, review")
 	scopeFlag := fs.String("scope", "", "comma-separated paths the task may change, relative to the repo root (a file, or a dir with or without a trailing slash; default: no limit)")
+	seatFlag := fs.String("seat", "", "writer seat: a seat that writes (default: the one seat whose paths cover every --scope entry, else code-writer)")
 	testCmd := fs.String("test-cmd", "", "test command for this task instead of the project test_cmd (run in the task worktree)")
 	rHarness := fs.String("reviewer-harness", "", "reviewer harness (reviewed tier; default: the seat.code-reviewer.harness setting, else the roster)")
 	rModel := fs.String("reviewer-model", "", "reviewer model (reviewed tier)")
@@ -156,7 +157,9 @@ func cmdRun(ctx context.Context, args []string) error {
 		Harness:    *harness,
 		Model:      *model,
 		Effort:     *effort,
+		Seat:       *seatFlag,
 		Tier:       t,
+		TierForced: *tierFlag != "",
 		TierReason: reason,
 		Reviewer:   flow.Lane{Harness: *rHarness, Model: *rModel, Effort: *rEffort},
 		Scope:      scope,

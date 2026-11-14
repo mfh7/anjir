@@ -69,8 +69,8 @@ type Project struct {
 	Deciders []DeciderConfig `toml:"deciders"`
 	// Actors holds the [[actors]] array; Project.Actor looks one up by name.
 	Actors []Actor `toml:"actors"`
-	// Seats holds the [seats.<name>] overrides; Project.Seat merges them with
-	// the built-in seats.
+	// Seats holds the [seats.<name>] tables; Project.Seat merges them with the
+	// built-in seats, and a name that is not built in defines a new seat.
 	Seats map[string]SeatOverride `toml:"seats"`
 }
 
@@ -149,7 +149,7 @@ func Load(repoRoot string) (Project, error) {
 		return p, fmt.Errorf("min_free_disk_gb must be between 0 and 1000, got %d", p.MinFreeDiskGB)
 	}
 
-	if err := checkSeats(p, md, configPath); err != nil {
+	if err := checkSeats(p, md, configPath, repoRoot); err != nil {
 		return p, err
 	}
 
