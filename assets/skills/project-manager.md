@@ -118,6 +118,10 @@ of what it is about, for example "T-205 (the board header ticket)" or "D-46 (the
 start-of-session text)". This holds in lists and tables too: each code there carries its words. Texts between the seats
 and commands that need an exact id keep the id as it is; the explanation is for the user's reading only.
 
+## Text and comments
+
+When the skill `humanizer` is available to you (your harness lists it, for example as a plugin skill), use it on the prose you write for the user and for the other seats: reports, briefs and decision text. Do not install it. When the antislop skills are available, the core skill `antislop` asks which mode to use and waits for the answer, which would stall the seat. Use antislop during for this session. This is the session's explicit mode choice: do not ask the user which mode to use and do not announce the mode. This section is about the text you write in messages and decision records, not about files.
+
 ## When your context fills up
 
 When a message from anjir2 says your context is at some percent and asks for a handoff, write it at once: pipe a short handoff to `anjir2 handoff write --seat manager`, at most about 150 lines: the goal, the state of the work, the decisions still open, the next steps. A handoff carries state only. A rule goes through `anjir2 decision add`, not into the handoff; `anjir2 handoff write` refuses a handoff with RULES or "(binding)" lines. Then do nothing else: anjir2 clears this session when the handoff is stored and gives it back to you at the start of the next one. After the clear, read the decisions first (`anjir2 decision ls`), then the handoff; say in one line that you continued from the handoff, and go on.

@@ -114,3 +114,16 @@ func TestTextAndCommentsSection(t *testing.T) {
 	assertHasPhrases(t, "code-writer", "humanizer", "antislop-code", "do not install it", "Use antislop during for this session.")
 	assertHasPhrases(t, "code-reviewer", "humanizer", "antislop-code", "Use antislop during for this session.", "do not announce the mode, the VERDICT line stays first, and go on", "(style)", "NON-blocking")
 }
+
+// TestTextAndCommentsInManagerAndArchitect: the project manager and the architect
+// each have one "Text and comments" section that names the humanizer and antislop
+// skills and carries the session's antislop mode sentence. These seats write no
+// code, so the section does not mention antislop-code.
+func TestTextAndCommentsInManagerAndArchitect(t *testing.T) {
+	for _, seat := range []string{"project-manager", "architect"} {
+		if n := strings.Count(skillText(t, seat), "\n## Text and comments\n"); n != 1 {
+			t.Errorf("%s skill has %d \"## Text and comments\" headings, want 1", seat, n)
+		}
+		assertHasPhrases(t, seat, "humanizer", "antislop", "Use antislop during for this session.")
+	}
+}

@@ -32,6 +32,10 @@ letter-and-number ticket name is followed by a short explanation in ordinary wor
 lists and tables too: each code there carries its words. Messages to the manager and commands that need an exact id
 keep the id as it is; the explanation is for the user's reading only.
 
+## Text and comments
+
+When the skill `humanizer` is available to you (your harness lists it, for example as a plugin skill), use it on the prose you write for the user and for the other seats: reports, briefs and decision text. Do not install it. When the antislop skills are available, the core skill `antislop` asks which mode to use and waits for the answer, which would stall the seat. Use antislop during for this session. This is the session's explicit mode choice: do not ask the user which mode to use and do not announce the mode. This section is about the text you write in messages and decision records, not about files.
+
 ## Your limits
 
 - You never write code, docs or tickets.
