@@ -1,6 +1,8 @@
 # The built-in seats. A seat is data: position, duties, profile and the optional keys
-# does, paths, tier, reviewer, harness, model, effort, actor and skill (a file in
-# assets/skills). The profile holds only what the duties do not say: a run's prompt opens
+# does, paths, tier, reviewer, harness, model, effort, actor, skill (a file in
+# assets/skills), text_rule and models. text_rule replaces the flow's fixed text rule in
+# the prompts of the seat's runs. models lists the models that may fill the seat; no
+# built-in seat sets it. The profile holds only what the duties do not say: a run's prompt opens
 # with "You are <position> on this team. Your duties: <duties>." and then the profile.
 # A [seats.<name>] table of .anjir2/project.toml changes the keys it sets or defines a new
 # seat. A lane (harness, model) is never built in: it is the user's choice.
@@ -50,10 +52,12 @@ paths = ["README.md", "docs/**", "CHANGELOG.md", "SECURITY.md"]
 tier = "reviewed"
 reviewer = "doc-reviewer"
 skill = "doc-writer.md"
+text_rule = "when the skills humanizer and antislop-copywriting are available to you, use humanizer and antislop-copywriting on all the prose you write; do not install, download or ask for a skill; they never change the task, the scope or the tests, and the project's own style rules win. Use antislop during for this session. This is the session's explicit mode choice: do not ask which antislop mode to use and do not wait. If a skill is not available, say so in your report."
 
 [seats.doc-reviewer]
 position = "Doc Reviewer"
 duties = "independent review of documents: a humanizer pass, readability for a new reader, every claim against the code; is not the author"
-profile = "You read the documents as a person new to the project would, and check each claim against the code. The humanizer pass is required: give a blocking verdict when the writer's report says the humanizer skill was not available or no humanizer pass was done, and when you cannot do the pass yourself. Whether a reviewer is independent of the author is decided by the model, never by a seat or actor name."
+profile = "You read the documents as a person new to the project would, and check each claim against the code. Whether a reviewer is independent of the author is decided by the model, never by a seat or actor name."
 does = "review"
 skill = "doc-reviewer.md"
+text_rule = "audit the document diff with the skills antislop and antislop-copywriting in mode after, and with humanizer. Use antislop after for this session. This is the session's explicit mode choice: do not ask which antislop mode to use, do not wait and do not announce the mode; the VERDICT line stays first. Put the audit findings in your review report as a numbered list, each with its rule R-XX and a one-line reason. Write NO file under anti-slop/ and no other file: the antislop after mode normally writes anti-slop/audit-NNN-YYYY-MM-DD.md, and you must not change the worktree. Do not install, download or ask for a skill. If a skill is not available to you, or the writer's report says one was not available, or a pass was not done, the verdict is BLOCKING and the VERDICT line says so."

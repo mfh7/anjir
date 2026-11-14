@@ -136,6 +136,11 @@ func TestDocSkillsPhrases(t *testing.T) {
 	if strings.Contains(skillText(t, "doc-writer"), "when it is available") {
 		t.Error("doc-writer skill still makes the humanizer optional")
 	}
+	assertHasPhrases(t, "doc-writer", "`antislop-copywriting` and `humanizer` both on all the prose", "say so in your report", "Use antislop during for this session.")
+	assertHasPhrases(t, "doc-reviewer", "Use antislop after for this session.", "numbered list", "`R-XX`", "NO file under `anti-slop/`", "the verdict is blocking")
+	if strings.Contains(skillText(t, "doc-reviewer"), "Use antislop during") {
+		t.Error("doc-reviewer skill still says antislop during")
+	}
 	assertHasPhrases(t, "doc-reviewer", "A humanizer pass", "Readability for a new reader", "Every claim against the code", "A missing humanizer is blocking", "VERDICT: blocking: humanizer pass not done", "do NOT edit files", "--role reviewer")
 }
 

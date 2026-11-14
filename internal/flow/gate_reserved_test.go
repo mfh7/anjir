@@ -110,8 +110,8 @@ func TestDocWriterRunMayChangeItsOwnPaths(t *testing.T) {
 }
 
 // TestDocReviewerPromptCarriesTheHumanizerRule: the reviewer prompt the flow
-// builds for the doc-writer's reviewer holds the blocking rule for a missing
-// humanizer pass, since the flow does not load the skill file.
+// builds for the doc-writer's reviewer holds the seat's text rule, which blocks a missing
+// humanizer or antislop pass, since the flow does not load the skill file.
 func TestDocReviewerPromptCarriesTheHumanizerRule(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
@@ -119,8 +119,8 @@ func TestDocReviewerPromptCarriesTheHumanizerRule(t *testing.T) {
 	if !ok {
 		t.Fatal("doc-reviewer seat is missing")
 	}
-	prompt := reviewerPrompt(seat.PromptProfile(), "write the docs", promptAgent("/bin/anjir2", "T-1"), "main", nil, "")
-	for _, want := range []string{"You are Doc Reviewer on this team.", "give a blocking verdict when the writer's report says the humanizer skill was not available or no humanizer pass was done"} {
+	prompt := reviewerPrompt(seat.PromptProfile(), seat.TextRule, "write the docs", promptAgent("/bin/anjir2", "T-1"), "main", nil, "")
+	for _, want := range []string{"You are Doc Reviewer on this team.", "the verdict is BLOCKING", "with humanizer", "Use antislop after for this session."} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("reviewer prompt lacks %q", want)
 		}

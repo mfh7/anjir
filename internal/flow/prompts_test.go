@@ -39,10 +39,10 @@ func TestReportInstructionDeliversHostileTextUnchanged(t *testing.T) {
 		"VERDICT: OK"
 
 	for name, prompt := range map[string]string{
-		"worker":       workerPrompt("", "do x", promptAgent(exe, "T-7"), nil),
+		"worker":       workerPrompt("", "", "do x", promptAgent(exe, "T-7"), nil),
 		"fix":          fixPrompt(promptAgent(exe, "T-7"), "main", nil, gate{}),
-		"reviewer":     reviewerPrompt("", "do x", promptAgent(exe, "T-7"), "main", nil, "a | 1 +"),
-		"verify":       verifyPrompt("", "do x", promptAgent(exe, "T-7"), "main", nil, "a | 1 +", "found a bug"),
+		"reviewer":     reviewerPrompt("", "", "do x", promptAgent(exe, "T-7"), "main", nil, "a | 1 +"),
+		"verify":       verifyPrompt("", "", "do x", promptAgent(exe, "T-7"), "main", nil, "a | 1 +", "found a bug"),
 		"reviewfix":    reviewFixPrompt(promptAgent(exe, "T-7"), "found a bug"),
 		"stall":        stallPrompt(promptAgent(exe, "T-7")),
 		"review-stall": stallPromptFor(promptAgent(exe, "T-7"), seatReviewer, "the review"),
@@ -109,10 +109,10 @@ func commandIn(t *testing.T, prompt string) string {
 // vite, and servers started with "cmd &; kill $!" outlived their reviewer.
 func TestEveryReportingPromptCarriesTheProcessRule(t *testing.T) {
 	for name, prompt := range map[string]string{
-		"worker":       workerPrompt("", "do x", promptAgent("/bin/anjir2", "T-7"), nil),
+		"worker":       workerPrompt("", "", "do x", promptAgent("/bin/anjir2", "T-7"), nil),
 		"fix":          fixPrompt(promptAgent("/bin/anjir2", "T-7"), "main", nil, gate{}),
-		"reviewer":     reviewerPrompt("", "do x", promptAgent("/bin/anjir2", "T-7"), "main", nil, "a | 1 +"),
-		"verify":       verifyPrompt("", "do x", promptAgent("/bin/anjir2", "T-7"), "main", nil, "a | 1 +", "found a bug"),
+		"reviewer":     reviewerPrompt("", "", "do x", promptAgent("/bin/anjir2", "T-7"), "main", nil, "a | 1 +"),
+		"verify":       verifyPrompt("", "", "do x", promptAgent("/bin/anjir2", "T-7"), "main", nil, "a | 1 +", "found a bug"),
 		"reviewfix":    reviewFixPrompt(promptAgent("/bin/anjir2", "T-7"), "found a bug"),
 		"stall":        stallPrompt(promptAgent("/bin/anjir2", "T-7")),
 		"review-stall": stallPromptFor(promptAgent("/bin/anjir2", "T-7"), seatReviewer, "the review"),
@@ -127,7 +127,7 @@ func TestEveryReportingPromptCarriesTheProcessRule(t *testing.T) {
 
 // A reviewer copies a template whose first line is the verdict; it is told to stay short.
 func TestReviewerPromptAsksForAShortMessageStartingWithTheVerdict(t *testing.T) {
-	p := reviewerPrompt("", "do x", promptAgent("/bin/anjir2", "T-7"), "main", nil, "a | 1 +")
+	p := reviewerPrompt("", "", "do x", promptAgent("/bin/anjir2", "T-7"), "main", nil, "a | 1 +")
 	for _, want := range []string{"under 1500 characters", "FIRST line", "VERDICT: <OK, or blocking: reason>"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("reviewer prompt lacks %q", want)
@@ -137,7 +137,7 @@ func TestReviewerPromptAsksForAShortMessageStartingWithTheVerdict(t *testing.T) 
 
 // The copy command in the reviewer prompt is plain shell, without stray backslashes.
 func TestReviewerPromptCopyExampleHasNoEscapedQuotes(t *testing.T) {
-	p := reviewerPrompt("", "do x", promptAgent("/bin/anjir2", "T-7"), "main", nil, "a | 1 +")
+	p := reviewerPrompt("", "", "do x", promptAgent("/bin/anjir2", "T-7"), "main", nil, "a | 1 +")
 	if strings.Contains(p, `\"`) {
 		t.Errorf("the prompt contains an escaped quote:\n%s", p)
 	}
@@ -152,8 +152,8 @@ func TestReviewerPromptCopyExampleHasNoEscapedQuotes(t *testing.T) {
 // because the frontend task had landed meanwhile.
 func TestReviewPromptsSayTheBaseMayHaveMoved(t *testing.T) {
 	for name, p := range map[string]string{
-		"reviewer": reviewerPrompt("", "do x", promptAgent("/bin/anjir2", "T-7"), "main", nil, "a | 1 +"),
-		"verify":   verifyPrompt("", "do x", promptAgent("/bin/anjir2", "T-7"), "main", nil, "a | 1 +", "found a bug"),
+		"reviewer": reviewerPrompt("", "", "do x", promptAgent("/bin/anjir2", "T-7"), "main", nil, "a | 1 +"),
+		"verify":   verifyPrompt("", "", "do x", promptAgent("/bin/anjir2", "T-7"), "main", nil, "a | 1 +", "found a bug"),
 	} {
 		for _, want := range []string{
 			"the branch main may have moved while this task ran",
@@ -176,19 +176,19 @@ func TestSeatProfileOpensEveryAgentPrompt(t *testing.T) {
 	const writer = "WRITER-PROFILE"
 	const reviewer = "REVIEWER-PROFILE"
 	a := promptAgent("/bin/anjir2", "T-7")
-	w := workerPrompt(writer, "do x", a, nil)
+	w := workerPrompt(writer, "", "do x", a, nil)
 	if !strings.HasPrefix(w, writer+"\n\n"+worktreeRule(a.dir)+"\n\n"+scratchRule+"\n\ndo x") {
 		t.Errorf("worker prompt does not open with the writer profile and the worktree rule before the request: %q", w[:min(len(w), 120)])
 	}
-	r := reviewerPrompt(reviewer, "do x", a, "main", nil, "a | 1 +")
+	r := reviewerPrompt(reviewer, "", "do x", a, "main", nil, "a | 1 +")
 	if !strings.HasPrefix(r, reviewer+"\n\ndo x\n\n"+readOnlyRule(a.dir)) {
 		t.Errorf("reviewer prompt does not open with the reviewer profile before the read-only rule: %q", r[:min(len(r), 60)])
 	}
-	v := verifyPrompt(reviewer, "do x", a, "main", nil, "a | 1 +", "found a bug")
+	v := verifyPrompt(reviewer, "", "do x", a, "main", nil, "a | 1 +", "found a bug")
 	if !strings.HasPrefix(v, reviewer+"\n\ndo x\n\n"+readOnlyRule(a.dir)) {
 		t.Errorf("verification prompt does not open with the reviewer profile before the read-only rule: %q", v[:min(len(v), 60)])
 	}
-	if got := workerPrompt("", "do x", a, nil); !strings.HasPrefix(got, worktreeRule(a.dir)+"\n\n"+scratchRule+"\n\ndo x") {
+	if got := workerPrompt("", "", "do x", a, nil); !strings.HasPrefix(got, worktreeRule(a.dir)+"\n\n"+scratchRule+"\n\ndo x") {
 		t.Errorf("worker prompt without a profile does not open with the worktree rule and the request: %q", got[:min(len(got), 60)])
 	}
 }
@@ -211,7 +211,7 @@ func TestWriterPromptsNameTheirWorktree(t *testing.T) {
 		t.Fatalf("worktreeRule = %q, want %q", got, wantWorktreeRule)
 	}
 	for name, p := range map[string]string{
-		"worker":    workerPrompt("", "do x", a, nil),
+		"worker":    workerPrompt("", "", "do x", a, nil),
 		"fix":       fixPrompt(a, "main", nil, gate{testErr: errors.New("boom")}),
 		"reviewfix": reviewFixPrompt(a, "found a bug"),
 		"stall":     stallPrompt(a),
@@ -232,7 +232,7 @@ func TestWriterPromptsNameTheirWorktree(t *testing.T) {
 			t.Errorf("%s prompt carries the reviewer's site rule: %q", name, p)
 		}
 	}
-	if p := workerPrompt("", "do x", a, nil); !strings.HasPrefix(p, wantWorktreeRule+"\n\n"+scratchRule+"\n\ndo x") {
+	if p := workerPrompt("", "", "do x", a, nil); !strings.HasPrefix(p, wantWorktreeRule+"\n\n"+scratchRule+"\n\ndo x") {
 		t.Errorf("the launch prompt does not open with the worktree rule: %q", p[:min(len(p), 80)])
 	}
 }
@@ -291,8 +291,8 @@ func TestStalledWriterWithoutASeatIsResumedAsWriter(t *testing.T) {
 func TestReviewerPromptsForbidWritingInTheWorktree(t *testing.T) {
 	a := promptAgent("/bin/anjir2", "T-7")
 	for name, p := range map[string]string{
-		"reviewer": reviewerPrompt("", "do x", a, "main", nil, "a | 1 +"),
-		"verify":   verifyPrompt("", "do x", a, "main", nil, "a | 1 +", "found a bug"),
+		"reviewer": reviewerPrompt("", "", "do x", a, "main", nil, "a | 1 +"),
+		"verify":   verifyPrompt("", "", "do x", a, "main", nil, "a | 1 +", "found a bug"),
 	} {
 		for _, want := range []string{
 			"the review happens in " + worktreeWithSpace,
@@ -375,7 +375,7 @@ func TestScratchRuleIsTheWrittenSentence(t *testing.T) {
 // worktree rule and before the request.
 func TestWorkerPromptCarriesTheScratchRuleOnce(t *testing.T) {
 	a := promptAgent("/bin/anjir2", "T-7")
-	p := workerPrompt("", "do x", a, nil)
+	p := workerPrompt("", "", "do x", a, nil)
 	if n := strings.Count(p, scratchRule); n != 1 {
 		t.Fatalf("worker prompt carries the scratch rule %d times, want 1: %q", n, p)
 	}
@@ -392,8 +392,8 @@ func TestWorkerPromptCarriesTheScratchRuleOnce(t *testing.T) {
 func TestReviewerPromptsCarryTheScratchRuleOnce(t *testing.T) {
 	a := promptAgent("/bin/anjir2", "T-7")
 	for name, p := range map[string]string{
-		"reviewer": reviewerPrompt("", "do x", a, "main", nil, "a | 1 +"),
-		"verify":   verifyPrompt("", "do x", a, "main", nil, "a | 1 +", "found a bug"),
+		"reviewer": reviewerPrompt("", "", "do x", a, "main", nil, "a | 1 +"),
+		"verify":   verifyPrompt("", "", "do x", a, "main", nil, "a | 1 +", "found a bug"),
 	} {
 		if n := strings.Count(p, scratchRule); n != 1 {
 			t.Errorf("%s prompt carries the scratch rule %d times, want 1", name, n)

@@ -47,7 +47,12 @@ type Seat struct {
 	// SkillBuiltin is set, else a path relative to the repository root.
 	Skill        string
 	SkillBuiltin bool
-	Lane         Lane
+	// TextRule replaces the flow's fixed text rule in the prompts of runs in
+	// this seat; empty keeps the fixed rule.
+	TextRule string
+	// Models are the models that may fill the seat's lane; empty means any.
+	Models []string
+	Lane   Lane
 }
 
 // SeatOverride is one [seats.<name>] table of .anjir2/project.toml. For a
@@ -67,10 +72,12 @@ type SeatOverride struct {
 	Model    string   `toml:"model"`
 	Effort   string   `toml:"effort"`
 	Actor    string   `toml:"actor"`
+	TextRule string   `toml:"text_rule"`
+	Models   []string `toml:"models"`
 }
 
 // seatKeys is the list of keys a seat takes, for an error message.
-const seatKeys = "position, duties, profile, does, paths, tier, reviewer, skill, harness, model, effort and actor"
+const seatKeys = "position, duties, profile, does, paths, tier, reviewer, skill, text_rule, models, harness, model, effort and actor"
 
 // Seat returns the named seat: the built-in seat, if there is one, with the
 // project's table applied, or the seat the table defines. It returns false for
@@ -99,6 +106,10 @@ func applyOverride(s Seat, o SeatOverride) Seat {
 	}
 	s.Tier = firstSet(o.Tier, s.Tier)
 	s.Reviewer = firstSet(o.Reviewer, s.Reviewer)
+	s.TextRule = firstSet(o.TextRule, s.TextRule)
+	if len(o.Models) > 0 {
+		s.Models = append([]string(nil), o.Models...)
+	}
 	if o.Skill != "" {
 		s.Skill, s.SkillBuiltin = o.Skill, false
 	}
@@ -122,14 +133,18 @@ func firstSet(values ...string) string {
 }
 
 // PromptProfile is the text that opens the prompt of a run in this seat: the
-// position and the duties, then the profile. A seat with no profile gets the
-// opener alone.
+// position and the duties, then the profile, then the models the seat takes
+// when it has a list. A seat with neither gets the opener alone.
 func (s Seat) PromptProfile() string {
 	opener := "You are " + s.Position + " on this team. Your duties: " + s.Duties + "."
-	if s.Profile == "" {
-		return opener
+	text := opener
+	if s.Profile != "" {
+		text += " " + s.Profile
 	}
-	return opener + " " + s.Profile
+	if len(s.Models) > 0 {
+		text += " Only these models may fill this seat: " + strings.Join(s.Models, ", ") + "."
+	}
+	return text
 }
 
 // ReviewerName is the seat that reviews s: its reviewer key, else

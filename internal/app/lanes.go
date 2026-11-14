@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
@@ -78,7 +79,11 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 	reviewerSeat := writer.ReviewerName()
 	req.Reserved = reservedPaths(p, writer.Name)
 	req.WriterProfile = writer.PromptProfile()
+	req.WriterTextRule = writer.TextRule
 	req.ReviewerProfile = seatProfile(p, reviewerSeat)
+	if rs, ok := p.Seat(reviewerSeat); ok {
+		req.ReviewerTextRule = rs.TextRule
+	}
 	home, err := writerClaudeHome(l, writer.Name)
 	if err != nil {
 		return req, err
@@ -90,11 +95,17 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 	}
 	req.Harness, req.Model, req.Effort = worker.Harness, worker.Model, worker.Effort
 	req.WriterActor = workerActor
+	if err := checkSeatModels(p, writer.Name, worker); err != nil {
+		return req, err
+	}
 	if req.Tier == flow.TierSpec {
 		req.SpecProfile = seatProfile(p, seatSpecWriter)
 		req.PlanProfile = seatProfile(p, seatPlanWriter)
 		spec, err := specLane(l, worker)
 		if err != nil {
+			return req, err
+		}
+		if err := checkSeatModels(p, seatSpecWriter, spec); err != nil {
 			return req, err
 		}
 		req.SpecLane = spec
@@ -117,6 +128,9 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 		return req, fmt.Errorf("%s needs a reviewer on a different model than the writer (%s): set seat.%s.model (and seat.%s.model if it is empty), or add a roster lane with another model",
 			req.Tier, laneName(worker), reviewerSeat, writer.Name)
 	}
+	if err := checkSeatModels(p, reviewerSeat, reviewer); err != nil {
+		return req, err
+	}
 	req.Reviewer = reviewer
 	req.ReviewerActor = reviewerActor
 	return req, nil
@@ -134,39 +148,6 @@ func reservedPaths(p config.Project, running string) []flow.Reserved {
 		}
 	}
 	return out
-}
-
-// specLane is the lane of the spec-writer and the plan-writer: the
-// seat.spec-writer settings, each field falling back to the code-writer lane.
-// It reads no roster and runs no quota check: the code-writer lane already
-// passed the quota check. A model name belongs to the harness that knows it, so
-// a spec harness that differs from the code-writer's is refused while
-// seat.spec-writer.model is unset: inheriting another harness's model would
-// launch an agent with a model its harness cannot resolve.
-func specLane(l *ledger.Ledger, worker flow.Lane) (flow.Lane, error) {
-	keys := keysOf(seatSpecWriter, "")
-	harness, err := fromSettings(l, "", keys.harness)
-	if err != nil {
-		return flow.Lane{}, err
-	}
-	model, err := fromSettings(l, "", keys.model)
-	if err != nil {
-		return flow.Lane{}, err
-	}
-	effort, err := fromSettings(l, "", keys.effort)
-	if err != nil {
-		return flow.Lane{}, err
-	}
-	specHarness := firstSet(harness, worker.Harness)
-	if specHarness != worker.Harness && model == "" {
-		return flow.Lane{}, fmt.Errorf("seat.spec-writer.harness is %q but seat.spec-writer.model is unset: a spec lane on another harness needs its own model; %q is a model of %q, so set %q",
-			specHarness, worker.Model, worker.Harness, "anjir2 set seat.spec-writer.model <name>")
-	}
-	return flow.Lane{
-		Harness: specHarness,
-		Model:   firstSet(model, worker.Model),
-		Effort:  firstSet(effort, worker.Effort),
-	}, nil
 }
 
 // seatProfile is the prompt profile of a seat, empty when the seat is missing.
@@ -261,7 +242,7 @@ func (a *App) fillLaneWithActor(ctx context.Context, l *ledger.Ledger, p config.
 	}
 	// Validate that the seat exists when an actor is configured
 	if !hasSeat {
-		return lane, "", fmt.Errorf("unknown seat %q with actor %q: the built-in seats are code-writer, code-reviewer, manager, spec-writer, plan-writer, architect, doc-writer, doc-reviewer", seat, actorName)
+		return lane, "", fmt.Errorf("unknown seat %q with actor %q: the seats are %s", seat, actorName, strings.Join(p.SeatNames(), ", "))
 	}
 	// Resolution order per docs/design.md §2: flags > settings > actor > seat override
 	// (old worker.*/reviewer.* keys are included in settings via keysOf)

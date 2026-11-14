@@ -141,6 +141,11 @@ type Request struct {
 	// ReviewerProfile is the code-reviewer seat's profile, which opens the
 	// review and verification prompts. Empty means no profile.
 	ReviewerProfile string
+	// WriterTextRule and ReviewerTextRule are the text rules of the writer and
+	// reviewer seats, which replace the fixed text rule in their prompts. Empty
+	// means the fixed rule, so a task stored before the keys existed keeps it.
+	WriterTextRule   string
+	ReviewerTextRule string
 	// SpecProfile is the spec-writer seat's profile, which opens the spec
 	// phase's spec prompt. Empty means no profile.
 	SpecProfile string
@@ -285,7 +290,7 @@ func runTask(ctx context.Context, d Deps, repo string, p config.Project, r Reque
 		return t.runSpec(ctx, d)
 	}
 
-	prompt := workerPrompt(r.WriterProfile, r.Prompt, d.agentPrompt(id, wtDir), r.Scope)
+	prompt := workerPrompt(r.WriterProfile, r.WriterTextRule, r.Prompt, d.agentPrompt(id, wtDir), r.Scope)
 	argv, err := harness.Build(d.Harnesses[r.Harness], harness.Opts{Model: r.Model, Effort: r.Effort, Prompt: prompt})
 	if err != nil {
 		return id, t.fail(ctx, d, err.Error(), err)

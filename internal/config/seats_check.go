@@ -71,6 +71,11 @@ func checkSeat(p Project, s Seat, path, repoRoot string) error {
 			return fmt.Errorf("seat %q in %s: paths entry %q: %w", s.Name, path, g, err)
 		}
 	}
+	for i, m := range s.Models {
+		if m == "" {
+			return fmt.Errorf("seat %q in %s: models entry at index %d is empty", s.Name, path, i)
+		}
+	}
 	if s.Reviewer != "" {
 		r, ok := p.Seat(s.Reviewer)
 		switch {

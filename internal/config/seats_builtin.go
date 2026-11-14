@@ -23,6 +23,8 @@ func embeddedSeats() []Seat {
 			Reviewer:     b.Reviewer,
 			Skill:        b.Skill,
 			SkillBuiltin: b.Skill != "",
+			TextRule:     b.TextRule,
+			Models:       b.Models,
 			Lane:         Lane{Harness: b.Harness, Model: b.Model, Effort: b.Effort, Actor: b.Actor},
 		})
 	}

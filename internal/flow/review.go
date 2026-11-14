@@ -142,7 +142,7 @@ func (d Deps) reviewed(ctx context.Context, s reviewStep, testCmd string) error 
 
 // review runs the first review: the reviewer's prompt on the worktree branch.
 func (d Deps) review(ctx context.Context, s reviewStep) (verdict, error) {
-	prompt := reviewerPrompt(s.req.ReviewerProfile, s.req.Prompt, d.agentPrompt(s.id, s.dir), s.base, s.req.Scope, d.reviewDiffstat(s.dir, s.base))
+	prompt := reviewerPrompt(s.req.ReviewerProfile, s.req.ReviewerTextRule, s.req.Prompt, d.agentPrompt(s.id, s.dir), s.base, s.req.Scope, d.reviewDiffstat(s.dir, s.base))
 	return d.reviewer(ctx, s, reviewRound{prompt: prompt, label: "reviewer"})
 }
 

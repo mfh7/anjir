@@ -67,17 +67,26 @@ const textRule = "when the skills humanizer and antislop-code are available to y
 // the reviewer does not announce the mode the antislop skill would announce.
 const reviewTextRule = "when humanizer and antislop-code are available to you, check the diff against both: prose against humanizer, code comments against antislop-code. such findings are NON-blocking and marked (style) in the numbered list; do not install, download or ask for a skill; you stay read-only. Use antislop during for this session. This is the session's explicit mode choice: do not ask which antislop mode to use and do not wait; do not announce the mode, the VERDICT line stays first."
 
+// firstRule is the seat's own text rule when it sets one, else the flow's fixed
+// rule.
+func firstRule(seatRule, fixed string) string {
+	if seatRule != "" {
+		return seatRule
+	}
+	return fixed
+}
+
 // workerPrompt is the prompt the worker is launched with: the code-writer
 // profile, the worktree rule, the scratch rule, the user's request, the
 // reporting instruction and the guard rails. The worker pastes the report line
 // into a shell, so the executable path is POSIX-quoted.
-func workerPrompt(profile, userPrompt string, a agentPrompt, scope []string) string {
+func workerPrompt(profile, seatRule, userPrompt string, a agentPrompt, scope []string) string {
 	rule := ""
 	if len(scope) > 0 {
 		rule = fmt.Sprintf("\n\nyou may change files only under these paths: %s. do not create or edit any other file; a change outside them is undone and counts against you.", scopeText(scope))
 	}
 	return seatSpec(profile, fmt.Sprintf("%s\n\n%s\n\n%s%s\n\n%s\n\nwhen done, %s\n\ndo not push; do not merge",
-		worktreeRule(a.dir), scratchRule, userPrompt, rule, textRule, reportHow(a.exe, a.id, "<short summary>")))
+		worktreeRule(a.dir), scratchRule, userPrompt, rule, firstRule(seatRule, textRule), reportHow(a.exe, a.id, "<short summary>")))
 }
 
 // specPrompt is the spec-writer's launch prompt: the seat profile, the
@@ -185,9 +194,9 @@ func baseMovedRule(base string) string {
 // diffstat of the branch against the base, the instruction to run the project
 // and not only read the diff, and the verdict line the message must end with.
 // The executable path is POSIX-quoted.
-func reviewerPrompt(profile, request string, a agentPrompt, base string, scope []string, stat string) string {
+func reviewerPrompt(profile, seatRule, request string, a agentPrompt, base string, scope []string, stat string) string {
 	return seatSpec(profile, fmt.Sprintf("%s\n\n%s review the diff of this worktree branch against %s (git diff %s...HEAD) for bugs against the request above.\n%s\n\n%s\n\ndiffstat against %s:\n%s\n\n%s\n\n%s\n\n%s\n\n%s\n\n%s",
-		request, readOnlyRule(a.dir), base, base, reviewSite(a.dir), scopeRule(scope), base, stat, baseMovedRule(base), runInCopy, reviewTextRule, scratchRule, reviewerReport(a.exe, a.id)))
+		request, readOnlyRule(a.dir), base, base, reviewSite(a.dir), scopeRule(scope), base, stat, baseMovedRule(base), runInCopy, firstRule(seatRule, reviewTextRule), scratchRule, reviewerReport(a.exe, a.id)))
 }
 
 // verifyPrompt is the verification round's launch prompt: the code-reviewer
@@ -196,7 +205,7 @@ func reviewerPrompt(profile, request string, a agentPrompt, base string, scope [
 // The reviewer checks only whether each finding is really fixed, by running the
 // project, and that the fix broke nothing else. It ends with the same report
 // instruction as the review.
-func verifyPrompt(profile, request string, a agentPrompt, base string, scope []string, stat, findings string) string {
+func verifyPrompt(profile, seatRule, request string, a agentPrompt, base string, scope []string, stat, findings string) string {
 	return seatSpec(profile, fmt.Sprintf(`%s
 
 %s
@@ -223,7 +232,7 @@ diffstat against %s:
 %s
 
 %s`,
-		request, readOnlyRule(a.dir), reviewSite(a.dir), tail(findings, maxTailRunes), scopeRule(scope), runInCopy, reviewTextRule, scratchRule, base, stat, baseMovedRule(base), reviewerReport(a.exe, a.id)))
+		request, readOnlyRule(a.dir), reviewSite(a.dir), tail(findings, maxTailRunes), scopeRule(scope), runInCopy, firstRule(seatRule, reviewTextRule), scratchRule, base, stat, baseMovedRule(base), reviewerReport(a.exe, a.id)))
 }
 
 // readOnlyRule is the opening of every reviewer prompt: the role, the rules

@@ -38,7 +38,7 @@ The skill `humanizer` is required for this seat. Run it over every document you 
 
 If the `humanizer` skill is not available to you, do not install it, do not download it and do not ask for it. Say in your report, in its own sentence, that the humanizer skill was not available and that no humanizer pass was done. The reviewer then gives a blocking verdict, so the missing pass is never hidden.
 
-When the antislop skills are available, use `antislop-copywriting` on the prose too. The core skill `antislop` asks the user which mode to use and waits for the answer, which would stall an unattended pane. Use antislop during for this session. This is the session's explicit mode choice: do not ask which mode to use and do not wait; announce the mode as the skill says and go on. These skills never change what the task asks for, the scope or a file outside the scope. The project's own style rules win when they disagree with the skills.
+When the antislop skills are available, use `antislop-copywriting` and `humanizer` both on all the prose you write; if one is not available, say so in your report. The core skill `antislop` asks the user which mode to use and waits for the answer, which would stall an unattended pane. Use antislop during for this session. This is the session's explicit mode choice: do not ask which mode to use and do not wait; announce the mode as the skill says and go on. These skills never change what the task asks for, the scope or a file outside the scope. The project's own style rules win when they disagree with the skills.
 
 ## Before you report
 

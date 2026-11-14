@@ -36,6 +36,11 @@ type BuiltinSeat struct {
 	Effort   string   `toml:"effort"`
 	Actor    string   `toml:"actor"`
 	Skill    string   `toml:"skill"`
+	// TextRule replaces the flow's fixed text rule in the prompts of runs in
+	// this seat; empty keeps the fixed rule.
+	TextRule string `toml:"text_rule"`
+	// Models are the models that may fill the seat; empty means any.
+	Models []string `toml:"models"`
 }
 
 var (
@@ -54,6 +59,7 @@ func BuiltinSeats() ([]BuiltinSeat, error) {
 	out := make([]BuiltinSeat, len(seatsList))
 	for i, s := range seatsList {
 		s.Paths = append([]string(nil), s.Paths...)
+		s.Models = append([]string(nil), s.Models...)
 		out[i] = s
 	}
 	return out, nil

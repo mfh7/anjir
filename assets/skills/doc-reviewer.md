@@ -34,7 +34,13 @@ Keep scratch copies and temporary files under $TMPDIR: anjir2 sets it for your t
 
 The humanizer pass is required for this seat. Give a blocking verdict when the writer's report says the humanizer skill was not available or that no humanizer pass was done, and when you could not do the humanizer pass yourself because the skill is not available to you. Do not install, download or ask for the skill: the verdict is `VERDICT: blocking: humanizer pass not done`, with the reason.
 
-When the antislop skills are available, the core skill `antislop` asks the user which mode to use and waits for the answer, which would stall an unattended pane. Use antislop during for this session. This is the session's explicit mode choice: do not ask which mode to use and do not wait; do not announce the mode, the VERDICT line stays first, and go on. You stay read-only: the skills never let you edit a file.
+## The antislop audit
+
+Audit the document diff with the skills `antislop` and `antislop-copywriting` in mode after, and with `humanizer`. The core skill `antislop` asks the user which mode to use and waits for the answer, which would stall an unattended pane. Use antislop after for this session. This is the session's explicit mode choice: do not ask which mode to use and do not wait; do not announce the mode, the VERDICT line stays first, and go on.
+
+Put the audit findings in your review report as a numbered list, each with its rule `R-XX` and a one-line reason. The antislop after mode normally writes `anti-slop/audit-NNN-YYYY-MM-DD.md`: write NO file under `anti-slop/` and no other file, because you stay read-only and must not change the worktree.
+
+If a skill is not available to you, or the writer's report says one was not available, or a pass was not done, the verdict is blocking and the VERDICT line says so.
 
 ## Your answer
 

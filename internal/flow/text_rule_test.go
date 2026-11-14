@@ -26,7 +26,7 @@ func TestWriterLaunchPromptsCarryTheTextRule(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	a := promptAgent("/bin/anjir2", "T-7")
 	for name, p := range map[string]string{
-		"worker": workerPrompt("", textRequest, a, nil),
+		"worker": workerPrompt("", "", textRequest, a, nil),
 		"spec":   specPrompt("", textRequest, a, nil),
 		"plan":   planPrompt("", textRequest, a, nil),
 	} {
@@ -61,8 +61,8 @@ func TestReviewerLaunchPromptsCarryTheReviewTextRule(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	a := promptAgent("/bin/anjir2", "T-7")
 	for name, p := range map[string]string{
-		"reviewer": reviewerPrompt("", textRequest, a, "main", nil, "a | 1 +"),
-		"verify":   verifyPrompt("", textRequest, a, "main", nil, "a | 1 +", "found a bug"),
+		"reviewer": reviewerPrompt("", "", textRequest, a, "main", nil, "a | 1 +"),
+		"verify":   verifyPrompt("", "", textRequest, a, "main", nil, "a | 1 +", "found a bug"),
 	} {
 		if n := countOf(p, textSentence); n != 1 {
 			t.Errorf("%s prompt carries %q %d times, want 1", name, textSentence, n)

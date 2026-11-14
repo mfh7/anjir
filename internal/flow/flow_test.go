@@ -780,7 +780,7 @@ func TestValidationRefusesBeforeSideEffects(t *testing.T) {
 }
 
 func TestPromptAndSlugHelpers(t *testing.T) {
-	p := workerPrompt("", "please do x", promptAgent("/bin/anjir2", "T-3"), nil)
+	p := workerPrompt("", "", "please do x", promptAgent("/bin/anjir2", "T-3"), nil)
 	for _, part := range []string{"please do x", `'/bin/anjir2' report T-3 - <<'ANJIR_REPORT'`, "do not push; do not merge"} {
 		if !strings.Contains(p, part) {
 			t.Fatalf("workerPrompt %q lacks %q", p, part)
@@ -876,7 +876,7 @@ func TestPromptQuotesExecutable(t *testing.T) {
 		`/opt/a\b"c$d`,
 	} {
 		want := shellQuote(exe) + " report T-1"
-		if p := workerPrompt("", "do x", promptAgent(exe, "T-1"), nil); !strings.Contains(p, want) {
+		if p := workerPrompt("", "", "do x", promptAgent(exe, "T-1"), nil); !strings.Contains(p, want) {
 			t.Errorf("workerPrompt exe %q: prompt %q lacks %q", exe, p, want)
 		}
 		if f := fixPrompt(promptAgent(exe, "T-1"), "main", nil, gate{out: "FAIL", testErr: errors.New("x")}); !strings.Contains(f, want) {
@@ -1310,18 +1310,18 @@ func TestCommitFailureStopsTheTask(t *testing.T) {
 
 // The worker is told its scope from the start, not only in the fix round.
 func TestWorkerPromptStatesTheScope(t *testing.T) {
-	with := workerPrompt("", "do x", promptAgent("/bin/anjir2", "T-1"), []string{"frontend/", "README.md"})
+	with := workerPrompt("", "", "do x", promptAgent("/bin/anjir2", "T-1"), []string{"frontend/", "README.md"})
 	if !strings.Contains(with, "frontend/") || !strings.Contains(with, "README.md") || !strings.Contains(with, "only under these paths") {
 		t.Errorf("prompt lacks the scope: %q", with)
 	}
-	if without := workerPrompt("", "do x", promptAgent("/bin/anjir2", "T-1"), nil); strings.Contains(without, "only under these paths") {
+	if without := workerPrompt("", "", "do x", promptAgent("/bin/anjir2", "T-1"), nil); strings.Contains(without, "only under these paths") {
 		t.Errorf("a task with no scope must not mention one: %q", without)
 	}
 }
 
 // The reviewer runs the project in a copy, so the worktree stays read-only and the clean check holds.
 func TestReviewerPromptRunsTheProjectInACopy(t *testing.T) {
-	p := reviewerPrompt("", "do x", promptAgent("/bin/anjir2", "T-1"), "main", nil, "a.txt | 1 +")
+	p := reviewerPrompt("", "", "do x", promptAgent("/bin/anjir2", "T-1"), "main", nil, "a.txt | 1 +")
 	for _, want := range []string{"copy this worktree to a temporary directory", "PYTHONDONTWRITEBYTECODE=1", "never run anything that writes inside this worktree"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("reviewer prompt lacks %q", want)

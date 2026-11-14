@@ -24,6 +24,8 @@ type specResolveEnv struct {
 
 func newSpecResolveEnv(t *testing.T) *specResolveEnv {
 	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	l, err := ledger.Open(filepath.Join(t.TempDir(), "ledger.db"))
 	if err != nil {
 		t.Fatal(err)

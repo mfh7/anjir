@@ -155,7 +155,7 @@ func TestVerifiedBlockingFixStopsWhenVerificationBlocks(t *testing.T) {
 // the diffstat, the run-it-yourself rule, the process rule and the first-line
 // verdict template.
 func TestVerificationPromptCarriesFindingsScopeAndRunRule(t *testing.T) {
-	p := verifyPrompt("", "fix x", promptAgent("/Applications/Any Dir/anjir2", "T-1"), "main", []string{"frontend/"},
+	p := verifyPrompt("", "", "fix x", promptAgent("/Applications/Any Dir/anjir2", "T-1"), "main", []string{"frontend/"},
 		" frontend/a.ts | 2 +-", "found a bug\nVERDICT: blocking: parse drops the last byte")
 	for _, want := range []string{
 		"parse drops the last byte",
@@ -181,7 +181,7 @@ func TestVerificationPromptCarriesFindingsScopeAndRunRule(t *testing.T) {
 // line at their end is kept.
 func TestVerifyPromptTailsFindings(t *testing.T) {
 	long := strings.Repeat("ü", 3*maxTailRunes) + "\nVERDICT: blocking: end"
-	p := verifyPrompt("", "fix x", promptAgent("/bin/anjir2", "T-1"), "main", nil, "a | 1 +", long)
+	p := verifyPrompt("", "", "fix x", promptAgent("/bin/anjir2", "T-1"), "main", nil, "a | 1 +", long)
 	if !strings.Contains(p, "VERDICT: blocking: end") {
 		t.Fatal("verification prompt lost the verdict line of the findings")
 	}
