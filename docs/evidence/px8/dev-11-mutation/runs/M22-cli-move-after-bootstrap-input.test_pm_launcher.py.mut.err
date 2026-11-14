@@ -1,0 +1,34 @@
+F
+======================================================================
+FAIL: test_hook_noop (test_pm_launcher.HookNoopTest.test_hook_noop) (hook='CLI codex-stop')
+AC12: with a nonempty seat tag every hook path is silent and touches no input/state/clock/adapter.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_pm_launcher.py", line 96, in test_hook_noop
+    rc, out, err, log, _ = self._cli(argv, tag=SEAT_TAG)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_pm_launcher.py", line 84, in _cli
+    rc = anjir.main(list(argv))
+         ^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/anjirlib/cli/main.py", line 489, in main
+    note_venv_was_broken()
+  File "/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/unittest/mock.py", line 1139, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/unittest/mock.py", line 1143, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/unittest/mock.py", line 1204, in _execute_mock_call
+    result = effect(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_pm_launcher.py", line 68, in <lambda>
+    (_ for _ in ()).throw(AssertionError("seat hook wrote the venv marker"))),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_pm_launcher.py", line 68, in <genexpr>
+    (_ for _ in ()).throw(AssertionError("seat hook wrote the venv marker"))),
+AssertionError: seat hook wrote the venv marker
+
+----------------------------------------------------------------------
+Ran 1 test in 0.034s
+
+FAILED (failures=1)

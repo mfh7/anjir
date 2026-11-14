@@ -1,0 +1,41 @@
+label	path	grep -n -F line (this tree)
+plan:181 (Task 10 Files list)	anjirlib/core/seat_runner.py	669:def allocate_area(project_id, run_id, platform):
+plan:181 Files seat_recorder	anjirlib/core/seat_recorder.py	266:def run_seat(argv, slice, phase, seat, model, log, override=None, env_pairs=(), stdin=None, stdout=None,
+plan:181 Files cli --brief	anjirlib/cli/main.py	456:    sr.add_argument("--brief", action="append", default=[])  # PX8 §4: exactly one --brief FILE per executable launch
+plan:183 three failing methods (area)	tests/test_seat_runner.py	2796:class AreaLifecycleTest(OrchestrationTest):
+plan:183 pi continuation	tests/test_seat_runner.py	2914:class PiContinuationTest(OrchestrationTest):
+plan:183 suite tmpdir	tests/test_seat_runner.py	3063:class SuiteTmpdirTest(Base):
+plan:184 resolve_pi_session	anjirlib/core/seat_runner.py	1104:def resolve_pi_session(conn, payload, area):
+plan:184 --resume-run CLI	anjirlib/cli/main.py	457:    sr.add_argument("--resume-run", dest="resume_run", action="append", default=[])  # PX8 §5: Pi continuation by run id
+plan:184 --resume-run recorder payload	anjirlib/core/seat_recorder.py	313:               "resume_run": resume_run, "guard_rules": [], "actor": None, "seat_address": None, "gap_line": None}
+plan:185 PiBase.setUp	tests/test_pi_adapter.py	133:class PiBase(Base):
+plan:185 TestPiSend.setUp	tests/test_send.py	346:class TestPiSend(Base):
+plan:185 PiRegBase.setUp	tests/test_pi_register.py	23:class PiRegBase(Base):
+plan:185 test_adapters socket	tests/test_adapters.py	71:    def test_claude_deliver_over_socket(self):
+plan:185 test_verdicts socket	tests/test_verdicts.py	166:    def test_liveness_for_orphans(self):  # plan decision 1, Fable plan N-1, N-2
+spec §14 area_path	anjirlib/core/seat_sandbox.py	727:def area_path(project_id, run_id, platform):
+spec §14 project prefix	anjirlib/core/seat_sandbox.py	718:def _project_prefix(project_id):
+spec §5 pi validation	anjirlib/core/seat_sandbox.py	614:def _validate_pi(args, resume_run):
+spec §5 resume grant	anjirlib/core/seat_sandbox.py	342:        grants.append({"id": "resume", "kind": "directory", "path": os.path.realpath(resume_dir),
+support fixture_root	tests/support.py	279:def fixture_root(case, tag=""):
+support fixture_child	tests/support.py	301:def fixture_child(case, root, *names):
+support fixture_socket	tests/support.py	253:def fixture_socket(path, what="fixture socket"):
+
+## Plan anchors that predate Tasks 1-9 (re-recorded from this tree, `5d0a576` = Task 9 tip)
+
+| Plan anchor | Plan's value | State in this tree |
+| --- | --- | --- |
+| `tests/test_pi_adapter.py:132-138` (PiBase.setUp) | `mkdtemp(dir="/tmp", prefix="anjir-pi-")` | line 133 `class PiBase(Base):`, setUp at 134-147: the old `/tmp` line was 137; now `fixture_root(self, "pi-adapter")` at 143. **Anchor drift: the class moved 1 line and the mkdtemp line is gone.** |
+| `tests/test_send.py:349-352` (TestPiSend.setUp) | same `/tmp` line | line 346 `class TestPiSend(Base):`, setUp 349-359; the old `/tmp` line was 351, now `fixture_root(self, "pi-send")` at 355. |
+| `tests/test_pi_register.py:24-28` (PiRegBase.setUp) | same `/tmp` line | line 23 `class PiRegBase(Base):`, setUp 24-42; the old `/tmp` line was 27, now `fixture_root(self, "pi-register")` at 33. |
+| `tests/test_adapters.py:71-78` (`test_claude_deliver_over_socket`) | `/tmp` bind + skip | the method still starts at line 71 (unchanged): lines 72-79 now build `fixture_socket(os.path.join(fixture_root(self, "adapters"), "deliver.sock"))` and bind it with no skip branch. |
+| `tests/test_verdicts.py:167-173` (`test_liveness_for_orphans`) | `/tmp` bind + skip | the method now starts at line 166 (one line earlier, because the old 6-line bind/skip block became 4 comment/root lines): the bind is `fixture_socket(os.path.join(fixture_root(self, "verdicts"), "orphan.sock"))` with no skip. |
+| `seat_recorder.py:16,77-86,156-159` (env/removal anchors, Task 8/9 citations) | eleven removals + snapshot | unchanged in meaning: `_ENV_NAMES` at 18, `_child_env` at 212-220, and the client's status rule (`finished` frame -> raw status or 128+first signal) at 147-157. No Task-10 edit touches them. |
+| `cli/main.py:556-561` (seat-run dispatch, Task 9 citation) | dispatch block | now 557-569 (the `--resume-run` single-occurrence guard added 4 lines at 565-568); the `--brief` guard is unchanged, now at 562-564. |
+| `tests/support.py` "sole isolation file" | env isolation wrapper | unchanged: `_ISOLATED_ENV_NAMES` at 236-237 and the `unittest.TestCase.run` wrapper that follows it (`_run_with_isolated_environment` now at 326-339, installed at 341); Task 10 adds only fixture helpers above them. |
+
+Choices stay consistent with the earlier `plan-ambiguities.md` files: `allocate_area` still uses
+`seat_sandbox.area_path` (Task 8's allocator) and only strengthens its ancestor/collision checks; `self_test`
+still derives its project prefix from `expanded["area"]`; the Pi session directory is still the row's
+`pi_session_dir` column (db §11), and `expand_policy` still carries the single `resume` grant id Task 2 created
+(now populated from the stored row instead of the caller's cwd).

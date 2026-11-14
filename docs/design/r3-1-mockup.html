@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>anjir office mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* layout: summary strip on top, then a two-column floor (projects as rooms, seats as desks) and a side rail for what needs attention */
+  --bg: #eef0f3;
+  --surface: #ffffff;
+  --ink: #1b2230;
+  --muted: #5d6779;
+  --line: #d9dee6;
+  --accent: #2f6f8f;
+  --ok: #1f8a5b;
+  --warn: #b7791f;
+  --crit: #c2413b;
+  --idle: #9aa3b2;
+  --chip: #e7ecf2;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12161d; --surface: #1a2029; --ink: #e6e9ef; --muted: #9aa4b5; --line: #2b3340;
+    --accent: #6fb3d2; --ok: #4cc38a; --warn: #e2a64a; --crit: #ef6b63; --idle: #5f6878; --chip: #232b36;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12161d; --surface: #1a2029; --ink: #e6e9ef; --muted: #9aa4b5; --line: #2b3340;
+  --accent: #6fb3d2; --ok: #4cc38a; --warn: #e2a64a; --crit: #ef6b63; --idle: #5f6878; --chip: #232b36;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.45 var(--font-body); }
+.mono { font-family: var(--font-mono); font-size: 12.5px; }
+.muted { color: var(--muted); }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+
+header.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+header.top h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
+header.top h1 span { color: var(--muted); font-weight: 500; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--chip); font-size: 12.5px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--idle); flex: none; }
+.dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.crit { background: var(--crit); }
+.spacer { flex: 1; }
+.toggles { display: flex; flex-wrap: wrap; gap: 8px; }
+.toggle { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 4px 10px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.toggle:focus-visible, .room summary:focus-visible, .msg summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.attention { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 10px; padding: 10px 14px; }
+.attention strong { font-weight: 600; }
+
+.strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.proj { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; text-decoration: none; color: inherit; }
+.proj:hover { border-color: var(--accent); }
+.proj .name { font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.proj .id { color: var(--muted); }
+.proj .nums { display: flex; gap: 14px; font-variant-numeric: tabular-nums; }
+.proj .nums b { font-size: 16px; display: block; line-height: 1.1; }
+.proj .nums small { color: var(--muted); font-size: 11.5px; }
+.proj .run { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.main { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 980px) { .main { grid-template-columns: 1fr; } }
+.col { display: grid; gap: 16px; min-width: 0; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; min-width: 0; }
+.panel h2 { font-size: 15px; margin: 0 0 10px; display: flex; align-items: baseline; gap: 8px; text-wrap: balance; }
+.panel h2 .count { color: var(--muted); font-weight: 500; font-size: 13px; }
+
+.room { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
+.room:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
+.room summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.room summary::-webkit-details-marker { display: none; }
+.room summary .rname { font-weight: 600; }
+.room summary .chev { color: var(--muted); transition: transform .15s; }
+.room[open] summary .chev { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .room summary .chev { transition: none; } }
+.desks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 10px; }
+.desk { border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; display: grid; gap: 3px; background: var(--bg); }
+.desk.seated { border-left: 4px solid var(--accent); background: var(--surface); }
+.desk .who { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.desk .seat { font-size: 12.5px; color: var(--accent); font-weight: 600; }
+.desk .meta { font-size: 12.5px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
+.hidden-note { margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+
+.list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.item { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: grid; gap: 4px; }
+.item .head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.tag { font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--chip); }
+.tag.warn { color: var(--warn); } .tag.crit { color: var(--crit); } .tag.ok { color: var(--ok); }
+.msg summary { cursor: pointer; list-style: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 13px; }
+.msg summary::-webkit-details-marker { display: none; }
+.msg[open] summary { white-space: normal; color: var(--ink); }
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+td { padding: 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.scroll { overflow-x: auto; }
+.bar { height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; min-width: 60px; }
+.bar i { display: block; height: 100%; background: var(--ok); }
+.note { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <h1>anjir <span>office</span></h1>
+    <span class="pill"><span class="dot ok"></span> Live · event 7821</span>
+    <span class="pill muted">updated 12 s ago</span>
+    <span class="spacer"></span>
+    <div class="toggles" role="group" aria-label="Filters">
+      <button class="toggle" id="t-dead" aria-pressed="false" type="button">Show sessions dead &gt; 7 d · 14</button>
+      <button class="toggle" id="t-old" aria-pressed="false" type="button">Show messages &gt; 7 d · 31</button>
+    </div>
+  </header>
+
+  <div class="attention" role="status">
+    <span class="dot warn"></span>
+    <strong>1 pending verdict request</strong>
+    <span class="muted">claude-2cf7db84 → spec-reviewer in agent-orchestrator, waiting 39 d</span>
+    <span class="spacer"></span>
+    <span class="muted">0 open blocks</span>
+  </div>
+
+  <section class="strip" aria-label="Projects">
+    <a class="proj" href="#p-anjir">
+      <span class="name"><span class="dot ok"></span>anjir <span class="id mono">7388333</span></span>
+      <span class="nums"><span><b>4</b><small>live</small></span><span><b>1</b><small>seated</small></span><span><b>0</b><small>blocks</small></span></span>
+      <span class="run">r3 · release 0.35.0 · gate pass</span>
+    </a>
+    <a class="proj" href="#p-ao">
+      <span class="name"><span class="dot warn"></span>agent-orchestrator <span class="id mono">934d3f2</span></span>
+      <span class="nums"><span><b>0</b><small>live</small></span><span><b>0</b><small>seated</small></span><span><b>1</b><small>pending</small></span></span>
+      <span class="run">no run in 41 d</span>
+    </a>
+    <a class="proj" href="#p-ui5">
+      <span class="name"><span class="dot ok"></span>UI5 apv-project <span class="id mono">ba812cb</span></span>
+      <span class="nums"><span><b>2</b><small>live</small></span><span><b>0</b><small>seated</small></span><span><b>0</b><small>blocks</small></span></span>
+      <span class="run">no seat runs</span>
+    </a>
+    <a class="proj" href="#p-abap">
+      <span class="name"><span class="dot ok"></span>abapreach <span class="id mono">95305fa</span></span>
+      <span class="nums"><span><b>1</b><small>live</small></span><span><b>0</b><small>seated</small></span><span><b>0</b><small>blocks</small></span></span>
+      <span class="run">no seat runs</span>
+    </a>
+    <a class="proj" href="#p-more">
+      <span class="name"><span class="dot"></span>5 more projects</span>
+      <span class="nums"><span><b>4</b><small>live</small></span><span><b>0</b><small>seated</small></span></span>
+      <span class="run">brain-poc, ship, and 3 others</span>
+    </a>
+  </section>
+
+  <div class="main">
+    <div class="col">
+      <section class="panel" aria-labelledby="h-floor">
+        <h2 id="h-floor">Floor <span class="count">11 live sessions · 1 seated · 1345 old auto sessions hidden</span></h2>
+
+        <details class="room" id="p-anjir" open>
+          <summary><span class="chev">▸</span><span class="rname">anjir</span><span class="mono muted">73883338a884</span><span class="tag ok">4 live</span></summary>
+          <div class="desks">
+            <div class="desk seated">
+              <span class="seat">project-manager</span>
+              <span class="who"><span class="dot ok"></span>claude-1c882dd6</span>
+              <span class="meta"><span>Opus</span><span class="mono">claude-opus-5-5</span><span>seen 10 h</span></span>
+            </div>
+            <div class="desk">
+              <span class="who"><span class="dot ok"></span>claude-e0c3caf1</span>
+              <span class="meta"><span>no seat</span><span class="mono">claude-opus-5-5</span><span>seen 7 d</span></span>
+            </div>
+            <div class="desk">
+              <span class="who"><span class="dot ok"></span>claude-8c89e63b</span>
+              <span class="meta"><span>no seat</span><span class="mono">claude-opus-5-5</span><span>seen 33 d</span></span>
+            </div>
+            <div class="desk">
+              <span class="who"><span class="dot ok"></span>momo-poc</span>
+              <span class="meta"><span>no seat</span><span class="mono">muse-spark</span><span>seen 31 d</span></span>
+            </div>
+          </div>
+          <p class="hidden-note">5 dead sessions hidden (last seen 12-33 d)</p>
+        </details>
+
+        <details class="room" id="p-ui5" open>
+          <summary><span class="chev">▸</span><span class="rname">UI5 apv-project</span><span class="mono muted">ba812cb947c6</span><span class="tag ok">2 live</span></summary>
+          <div class="desks">
+            <div class="desk"><span class="who"><span class="dot ok"></span>claude-0c0eb058</span><span class="meta"><span>no seat</span><span class="mono">claude-opus-5-5</span><span>seen 3 h</span></span></div>
+            <div class="desk"><span class="who"><span class="dot ok"></span>claude-0a4b64b2</span><span class="meta"><span>no seat</span><span class="mono">claude-opus-5-5</span><span>seen 5 h</span></span></div>
+          </div>
+        </details>
+
+        <details class="room" id="p-abap">
+          <summary><span class="chev">▸</span><span class="rname">abapreach</span><span class="mono muted">95305fa9ffc2</span><span class="tag ok">1 live</span><span class="muted">1 dead hidden</span></summary>
+          <div class="desks">
+            <div class="desk"><span class="who"><span class="dot ok"></span>claude-26df5011</span><span class="meta"><span>no seat</span><span class="mono">claude-opus-5-5</span><span>seen 18 h</span></span></div>
+          </div>
+        </details>
+
+        <details class="room" id="p-ao">
+          <summary><span class="chev">▸</span><span class="rname">agent-orchestrator</span><span class="mono muted">934d3f25307a</span><span class="tag">0 live</span><span class="muted">2 dead hidden</span></summary>
+        </details>
+
+        <details class="room" id="p-more">
+          <summary><span class="chev">▸</span><span class="rname">5 more projects</span><span class="tag ok">4 live</span></summary>
+        </details>
+      </section>
+
+      <section class="panel" aria-labelledby="h-runs">
+        <h2 id="h-runs">Recent seat runs <span class="count">50 latest · filter by slice</span></h2>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>run</th><th>slice · phase</th><th>seat · model</th><th>result</th><th class="num">time</th></tr></thead>
+            <tbody>
+              <tr><td class="mono">r-2066fd9c</td><td>r3 · develop</td><td>code-writer · <span class="mono">deepseek-v4-1-flash</span></td><td><span class="tag ok">exit 0</span></td><td class="num">10.5 m</td></tr>
+              <tr><td class="mono">r-dceaa2fd</td><td>r3 · develop</td><td>code-writer · <span class="mono">deepseek-v4-1-flash</span></td><td><span class="tag ok">exit 0</span></td><td class="num">76.2 m</td></tr>
+              <tr><td class="mono">r-967589633</td><td>r3 · develop</td><td>code-writer · <span class="mono">deepseek-v4-1-flash</span></td><td><span class="tag ok">exit 0</span></td><td class="num">75.7 m</td></tr>
+              <tr><td class="mono">refusal</td><td>r3 · develop</td><td>code-writer · <span class="mono">gpt-5.6-terra</span></td><td><span class="tag crit">refused</span> <span class="muted">no actor for model</span></td><td class="num">—</td></tr>
+              <tr><td class="mono">r-883e3f0a</td><td>r3 · develop</td><td>code-writer · <span class="mono">deepseek-v4-1-flash</span></td><td><span class="tag ok">exit 0</span></td><td class="num">94.2 m</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="panel" aria-labelledby="h-need">
+        <h2 id="h-need">Needs you <span class="count">1</span></h2>
+        <ul class="list">
+          <li class="item">
+            <span class="head"><span class="tag warn">pending verdict</span><span>claude-2cf7db84 → spec-reviewer</span></span>
+            <span class="note">agent-orchestrator · waiting 39 d</span>
+          </li>
+        </ul>
+      </section>
+
+      <section class="panel" aria-labelledby="h-msg">
+        <h2 id="h-msg">Unanswered <span class="count">2 recent · 31 older hidden</span></h2>
+        <ul class="list">
+          <li class="item">
+            <span class="head"><span class="tag">seen</span><span>project-manager → spec-reviewer</span><span class="muted">anjir · 2 d</span></span>
+            <details class="msg"><summary>Spec rev 3 is pushed on r3-1; please review against the design note and the screenshot findings, first line OK or blocking.</summary></details>
+          </li>
+          <li class="item">
+            <span class="head"><span class="tag warn">stale</span><span>claude-f5529923 → project-manager</span><span class="muted">anjir · 6 d</span></span>
+            <details class="msg"><summary>blocking: user instruction 13:07 WIB in this session, verbatim: "Tidak dulu. PR #11 tetap tanpa anjir quota; jangan push ke quota-fix". I will not push to quota-fix until the user lifts that.</summary></details>
+          </li>
+        </ul>
+      </section>
+
+      <section class="panel" aria-labelledby="h-comp">
+        <h2 id="h-comp">Competence <span class="count">9 actors</span></h2>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>actor</th><th>stack · tier</th><th>status</th><th>score</th></tr></thead>
+            <tbody>
+              <tr><td>code-writer-budget</td><td>python · mid</td><td><span class="tag">unproven</span></td><td><div class="bar"><i style="width:0%"></i></div></td></tr>
+              <tr><td>code-writer-high</td><td>python · high</td><td><span class="tag ok">proven</span></td><td><div class="bar"><i style="width:82%"></i></div></td></tr>
+              <tr><td>sol</td><td>docs · high</td><td><span class="tag ok">proven</span></td><td><div class="bar"><i style="width:91%"></i></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <p class="note">Mockup with example data shaped after the live page of 2026-11-04. Project names are examples; the spec fixes where the real name comes from.</p>
+    </div>
+  </div>
+</div>
+<script>
+  for (const id of ["t-dead", "t-old"]) {
+    const b = document.getElementById(id);
+    b.addEventListener("click", () => b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true"));
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,2527 @@
+[
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: 'is not under' not found in 'P3: cannot resolve slice worktree: log directory /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-4-tmp/tmpr7e7cufu/repo-39ekypxr/.devrun/other resolves outside /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-4-tmp/tmpr7e7cufu/repo-39ekypxr/.devrun/pf'",
+    "AssertionError: 'is not under' not found in 'P3: cannot resolve slice worktree: log directory /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-4-tmp/tmpr7e7cufu/repo-39ekypxr/notes resolves outside /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-4-tmp/tmpr7e7cufu/repo-39ekypxr/.devrun/pf'",
+    "AssertionError: 'is not under' not found in 'P3: cannot resolve slice worktree: log directory /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-4-tmp/tmpr7e7cufu/x2/logs resolves outside /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-4-tmp/tmpr7e7cufu/x2/.devrun/pf'"
+   ],
+   "failures": [
+    "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root) (case='a wrong slice is a root error')",
+    "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root) (case='a log under this project outside the slice convention is a root error')",
+    "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root) (case='a log under the second worktree outside the convention is a root error')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.857s",
+   "OK"
+  ],
+  "id": "M14-a",
+  "kills": true,
+  "note": "lexical containment removed",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.010s",
+   "FAILED (failures=4)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Lists differ: [] != ['root']"
+   ],
+   "failures": [
+    "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root) (case='resolved containment: a log directory symlinked out of the convention')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.011s",
+   "OK"
+  ],
+  "id": "M14-b",
+  "kills": true,
+  "note": "resolved containment removed",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.920s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Lists differ: [] != ['root']"
+   ],
+   "failures": [
+    "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root) (case='resolved containment: a symlinked log file is refused')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.458s",
+   "OK"
+  ],
+  "id": "M14-c",
+  "kills": true,
+  "note": "log-file resolved containment removed",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.088s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: 'belongs to project cf1634caf8230f8d9525f6ff02509c9937576c9b, not 8592d63481daa43c30d1ae9c59b7b628fa74e4d3' not found in 'P3: cannot resolve slice worktree: log directory /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-4-tmp/tmp14qe5z5r/other/repo-y/logs is not under /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-4-tmp/tmp14qe5z5r/other/repo-y/.devrun/pf'",
+    "AssertionError: Lists differ: ['stored-brief'] != ['root']"
+   ],
+   "failures": [
+    "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root) (case='a project mismatch is reported before a log-root convention error')",
+    "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root) (case='a project mismatch is reported before a stored-copy error')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.528s",
+   "OK"
+  ],
+  "id": "M14-d",
+  "kills": true,
+  "note": "root project compared only after the convention checks",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.756s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('fail', (Reason(code='head', message='P3: [101 chars]'),)) != ('pass', ())"
+   ],
+   "failures": [
+    "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root) (case=\"a second X worktree as cwd keeps the log's root and its own HEAD\")"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.072s",
+   "OK"
+  ],
+  "id": "M14-e",
+  "kills": true,
+  "note": "log-root HEAD instead of cwd HEAD",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.215s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: 'fail' != 'pass'"
+   ],
+   "failures": [
+    "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root) (case='7- and 40-character uppercase prefixes match case-insensitively')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.905s",
+   "OK"
+  ],
+  "id": "M14-f",
+  "kills": true,
+  "note": "case-sensitive HEAD prefix",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.875s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: 'no resolvable project' not found in 'P3: cannot resolve slice worktree: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-4-tmp/tmpkfsclbld/repo-lu3ah8aa belongs to project 940de06a4b851f76045bec63c64854cbd865782d, not None'"
+   ],
+   "failures": [
+    "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root) (case='no resolvable project is a root error, never a pass')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.179s",
+   "OK"
+  ],
+  "id": "M14-g",
+  "kills": true,
+  "note": "no-project override allowed",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.978s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Lists differ: [] != [('stored-brief', 'P3: brief /private/tmp/[314 chars]fs')]",
+    "AssertionError: Lists differ: [] != ['stored-brief']",
+    "AssertionError: Lists differ: [] != ['stored-brief']"
+   ],
+   "failures": [
+    "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root) (case='a byte-different stored copy refuses')",
+    "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root) (case='a CRLF stored copy is not byte-equal')",
+    "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root) (case='the owned snapshot bytes decide, not a fresh read of its path')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.924s",
+   "OK"
+  ],
+  "id": "M15-a",
+  "kills": true,
+  "note": "unequal stored bytes accepted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.987s",
+   "FAILED (failures=3)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('P3', 'fail', (Reason(code='stored-brief', messa[343 chars]'),)) != ('P3', 'pass', ())",
+    "AssertionError: Tuples differ: ('fail', (Reason(code='stored-brief', messa[344 chars]'),)) != ('pass', ())",
+    "AssertionError: Tuples differ: ('fail', (Reason(code='stored-brief', messa[343 chars]'),)) != ('pass', ())"
+   ],
+   "failures": [
+    "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root) (case='a byte-equal stored copy passes and reports the observed fields')",
+    "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root) (case='the searched briefs directory follows the requested slice')",
+    "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root) (case='a nested stored copy is found recursively')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.982s",
+   "OK"
+  ],
+  "id": "M15-b",
+  "kills": true,
+  "note": "stored copy must be tracked",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.670s",
+   "FAILED (failures=11)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('fail', (Reason(code='stored-brief', messa[343 chars]'),)) != ('pass', ())",
+    "AssertionError: 'fail' != 'pass'"
+   ],
+   "failures": [
+    "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root) (case='a nested stored copy is found recursively')",
+    "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root) (case='an untracked stored copy is accepted (tracking is not required)')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.981s",
+   "OK"
+  ],
+  "id": "M15-c",
+  "kills": true,
+  "note": "nested stored files skipped",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.930s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Lists differ: [] != ['stored-brief']"
+   ],
+   "failures": [
+    "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root) (case='an escaping symlink is not a stored copy')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.905s",
+   "OK"
+  ],
+  "id": "M15-d",
+  "kills": true,
+  "note": "escaping symlink followed",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.198s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('fail', (Reason(code='stored-brief', messa[343 chars]'),)) != ('pass', ())"
+   ],
+   "failures": [
+    "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root) (case='the searched briefs directory follows the requested slice')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.115s",
+   "OK"
+  ],
+  "id": "M15-e",
+  "kills": true,
+  "note": "wrong slice searched for the stored copy",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.911s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Lists differ: [] != ['stored-brief']"
+   ],
+   "failures": [
+    "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root) (case='the owned snapshot bytes decide, not a fresh read of its path')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.157s",
+   "OK"
+  ],
+  "id": "M15-f",
+  "kills": true,
+  "note": "a fresh snapshot hashed instead of the owned bytes",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.191s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "KeyError: 'opencode'"
+   ],
+   "failures": [
+    "ERROR: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='an unsupported harness is the exact bare message')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.071s",
+   "OK"
+  ],
+  "id": "M16-a",
+  "kills": true,
+  "note": "unknown harness admitted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.932s",
+   "FAILED (errors=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Lists differ: [('prompt', 'P3: harness argv already carries a positional prompt')] != [('argv', 'P3: unsupported harness argv: unknown option --api-key')]",
+    "AssertionError: Lists differ: [('prompt', 'P3: harness argv already carries a positional prompt')] != [('argv', 'P3: unsupported harness argv: unknown option --account')]",
+    "AssertionError: Lists differ: [('prompt', 'P3: harness argv already carries a positional prompt')] != [('argv', 'P3: unsupported harness argv: unknown option --cwd')]"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='unknown option')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='an account selector')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='a cwd selector')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.190s",
+   "OK"
+  ],
+  "id": "M16-b",
+  "kills": true,
+  "note": "unknown option allowed",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.139s",
+   "FAILED (failures=7)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Lists differ: [] != [('argv', 'P3: unsupported harness argv: unknown option --api-key')]",
+    "AssertionError: Lists differ: [] != [('argv', 'P3: unsupported harness argv: unknown option --account')]",
+    "AssertionError: Lists differ: [] != [('argv', 'P3: unsupported harness argv: unknown option --cwd')]"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='unknown option')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='an account selector')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='a cwd selector')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.106s",
+   "OK"
+  ],
+  "id": "M16-c",
+  "kills": true,
+  "note": "unknown option consumes its value",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.421s",
+   "FAILED (failures=7)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Lists differ: [('model', 'P3: harness model must occur once and equal openai/gpt-6.1-sol')] != [('prompt', 'P3: harness argv already carries a positional prompt')]",
+    "AssertionError: Lists differ: [] != [('prompt', 'P3: harness argv already carries a positional prompt')]",
+    "AssertionError: Lists differ: [] != [('prompt', 'P3: harness argv already carries a positional prompt')]"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='another subcommand')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"print's optional prompt\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='a positional prompt before the options')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.136s",
+   "OK"
+  ],
+  "id": "M16-d",
+  "kills": true,
+  "note": "caller positional prompt allowed",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.122s",
+   "FAILED (failures=3)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Lists differ: [] != [('argv', 'P3: unsupported harness argv: --safe-mode occurs twice')]",
+    "AssertionError: Lists differ: [('ar[31 chars]rgv: no ended executed Pi run of openai/gpt-6.[183 chars]xt')] != [('ar[31 chars]rgv: -c occurs twice')]",
+    "AssertionError: Lists differ: [] != ['argv']"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='a duplicated switch')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='mixed continuation aliases')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (harness='claude', option='--verbose', form='switch duplicate', case=\"every accepted option's arity and duplicates\")"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.174s",
+   "OK"
+  ],
+  "id": "M16-e",
+  "kills": true,
+  "note": "repeated switches allowed",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.242s",
+   "FAILED (failures=14)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Lists differ: [] != [('model', 'P3: harness model must occur once and equal claude-opus-5-5')]",
+    "AssertionError: Lists differ: [] != [('model', 'P3: harness model must occur once and equal claude-opus-5-5')]"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='a different model')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='an empty model')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.060s",
+   "OK"
+  ],
+  "id": "M16-f",
+  "kills": true,
+  "note": "model equality removed",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.475s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Lists differ: [] != [('model', 'P3: harness model must occur once and equal claude-opus-5-5')]"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='a missing model')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.948s",
+   "OK"
+  ],
+  "id": "M16-g",
+  "kills": true,
+  "note": "model occurrence removed",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.883s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Lists differ: [] != [('argv', 'P3: unsupported harness argv: --safe-mode occurs twice')]",
+    "AssertionError: Lists differ: [] != ['argv']"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='a duplicated switch')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (harness='claude', option='--safe-mode', form='switch duplicate', case=\"every accepted option's arity and duplicates\")"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.924s",
+   "OK"
+  ],
+  "id": "M17-dup-safe-mode",
+  "kills": true,
+  "note": "duplicate --safe-mode admitted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.893s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[43 chars]d'),) != ()",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[43 chars]d'),) != ()",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[43 chars]d'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='process BA form')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='Co-PM form')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (harness='claude', option='--safe-mode', form='switch', case=\"every accepted option's arity and duplicates\")"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.883s",
+   "OK"
+  ],
+  "id": "M17-no-safe-mode",
+  "kills": true,
+  "note": "safe-mode refused altogether",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.908s",
+   "FAILED (failures=3)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Lists differ: [] != [('argv', 'P3: unsupported harness argv: p[55 chars]ol')]"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='a Pi provider conflict')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.909s",
+   "OK"
+  ],
+  "id": "M17-provider",
+  "kills": true,
+  "note": "Pi provider conflict ignored",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.919s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Lists differ: [] != [('argv', 'P3: unsupported harness argv: s[190 chars]ry')]",
+    "AssertionError: Lists differ: [] != [('argv', 'P3: unsupported harness argv: s[176 chars]ry')]"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='a Pi session directory inside a git worktree')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='a Pi session directory that is a missing path')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.225s",
+   "OK"
+  ],
+  "id": "M18-a",
+  "kills": true,
+  "note": "in-tree or missing session directory admitted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.726s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Lists differ: [('ar[31 chars]rgv: no ended executed Pi run of openai/gpt-6.[57 chars]ne')] != [('ar[31 chars]rgv: -c needs --session-dir')]"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='continue without a session directory')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.919s",
+   "OK"
+  ],
+  "id": "M18-b",
+  "kills": true,
+  "note": "continue without a directory allowed",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.864s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Lists differ: [] != ['argv']",
+    "AssertionError: Lists differ: [] != ['argv']",
+    "AssertionError: Lists differ: [] != ['argv']"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='continuation refuses every unbound history shape')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='continuation never accepts another seat, model, project or slice')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='the recorded directory must be the one this launch would use')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.033s",
+   "OK"
+  ],
+  "id": "M18-c",
+  "kills": true,
+  "note": "null historical metadata accepted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.806s",
+   "FAILED (failures=3)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [],
+   "failures": [
+    "ERROR: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='a bound continuation passes through -c and --continue separately')",
+    "ERROR: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='continuation refuses every unbound history shape')",
+    "ERROR: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='continuation never accepts another seat, model, project or slice')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.985s",
+   "OK"
+  ],
+  "id": "M18-d",
+  "kills": true,
+  "note": "recorded seat filter removed",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.878s",
+   "FAILED (errors=6)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [],
+   "failures": [
+    "ERROR: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='a bound continuation passes through -c and --continue separately')",
+    "ERROR: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='continuation refuses every unbound history shape')",
+    "ERROR: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='continuation never accepts another seat, model, project or slice')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.955s",
+   "OK"
+  ],
+  "id": "M18-e",
+  "kills": true,
+  "note": "recorded model filter removed",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.643s",
+   "FAILED (errors=6)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Lists differ: [] != ['argv']",
+    "AssertionError: Lists differ: [] != ['argv']"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='continuation refuses every unbound history shape')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='continuation never accepts another seat, model, project or slice')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.215s",
+   "OK"
+  ],
+  "id": "M18-f",
+  "kills": true,
+  "note": "recorded slice filter removed",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.945s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Lists differ: [] != ['argv']"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='continuation refuses every unbound history shape')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.010s",
+   "OK"
+  ],
+  "id": "M18-g",
+  "kills": true,
+  "note": "recorded project filter removed",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.054s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Lists differ: [] != ['argv']"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='continuation refuses every unbound history shape')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.200s",
+   "OK"
+  ],
+  "id": "M18-h",
+  "kills": true,
+  "note": "open rows admitted to the link",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.957s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Lists differ: [] != ['argv']"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='continuation refuses every unbound history shape')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.046s",
+   "OK"
+  ],
+  "id": "M18-i",
+  "kills": true,
+  "note": "refusal rows admitted to the link",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.198s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Lists differ: [] != [('argv', 'P3: unsupported harness argv: -c needs --session-dir')]",
+    "AssertionError: Lists differ: [('ar[31 chars]rgv: no ended executed Pi run of openai/gpt-6.[183 chars]xt')] != [('ar[31 chars]rgv: -c occurs twice')]",
+    "AssertionError: Lists differ: [] != ['argv']"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='continue without a session directory')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='mixed continuation aliases')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='continuation refuses every unbound history shape')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.127s",
+   "OK"
+  ],
+  "id": "M18-j",
+  "kills": true,
+  "note": "mixed continuation aliases allowed",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.649s",
+   "FAILED (failures=5)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Lists differ: [] != [('argv', 'P3: unsupported harness argv: --verbose does not take a value')]",
+    "AssertionError: Lists differ: [('argv', 'P3: unsupported harness argv: -c needs --session-dir')] != [('argv', 'P3: unsupported harness argv: --continue does not take a value')]",
+    "AssertionError: Lists differ: [] != ['argv']"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='a switch with a value')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='a continuation switch with equals')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (harness='claude', option='--verbose', form='switch with equals', case=\"every accepted option's arity and duplicates\")"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.376s",
+   "OK"
+  ],
+  "id": "M18-k",
+  "kills": true,
+  "note": "a continuation switch accepts =VALUE",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.165s",
+   "FAILED (failures=14)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: None != '/private/tmp/claude-501/-Users-user-VS[86 chars]-ext'",
+    "AssertionError: None != '/private/tmp/claude-501/-Users-user-VS[89 chars]nked'",
+    "AssertionError: Tuples differ: ((), None) != ((), '/private/tmp/claude-501/-Users-user-VS[87 chars]ext')"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi fresh with an external session directory')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='a bound continuation passes through -c and --continue separately')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='a fresh Pi run records no continuation link but still reports its directory')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.002s",
+   "OK"
+  ],
+  "id": "M18-l",
+  "kills": true,
+  "note": "pi_session_dir metadata omitted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.962s",
+   "FAILED (failures=3)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--setting-sources', '--permission-mode', '-[42 chars]ols') != ('--output-format', '--setting-sources', '--p[61 chars]ols')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[47 chars]t'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='claude every accepted value option and switch')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.953s",
+   "OK"
+  ],
+  "id": "M17-del-claude-output-format",
+  "kills": true,
+  "note": "accepted value option --output-format deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.169s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--setting-sources', '--permission-mode', '-[42 chars]ols') != ('--output-format', '--setting-sources', '--p[61 chars]ols')",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='claude every accepted value option and switch')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.946s",
+   "OK"
+  ],
+  "id": "M17-swapv-claude-output-format",
+  "kills": true,
+  "note": "value option --output-format treated as a switch",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.153s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--o[13 chars], '--permission-mode', '--allowedTools', '--di[21 chars]ols') != ('--o[13 chars], '--setting-sources', '--permission-mode', '-[42 chars]ols')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[49 chars]s'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='claude every accepted value option and switch')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.930s",
+   "OK"
+  ],
+  "id": "M17-del-claude-setting-sources",
+  "kills": true,
+  "note": "accepted value option --setting-sources deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.149s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--o[13 chars], '--permission-mode', '--allowedTools', '--di[21 chars]ols') != ('--o[13 chars], '--setting-sources', '--permission-mode', '-[42 chars]ols')",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='claude every accepted value option and switch')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.009s",
+   "OK"
+  ],
+  "id": "M17-swapv-claude-setting-sources",
+  "kills": true,
+  "note": "value option --setting-sources treated as a switch",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.070s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--o[34 chars], '--allowedTools', '--disallowedTools', '--tools') != ('--o[34 chars], '--permission-mode', '--allowedTools', '--di[21 chars]ols')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[49 chars]e'),) != ()",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[49 chars]e'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='claude every accepted value option and switch')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='process BA form')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.902s",
+   "OK"
+  ],
+  "id": "M17-del-claude-permission-mode",
+  "kills": true,
+  "note": "accepted value option --permission-mode deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.909s",
+   "FAILED (failures=5)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--o[34 chars], '--allowedTools', '--disallowedTools', '--tools') != ('--o[34 chars], '--permission-mode', '--allowedTools', '--di[21 chars]ols')",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='claude every accepted value option and switch')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='process BA form')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.945s",
+   "OK"
+  ],
+  "id": "M17-swapv-claude-permission-mode",
+  "kills": true,
+  "note": "value option --permission-mode treated as a switch",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.907s",
+   "FAILED (failures=5)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--o[43 chars]ission-mode', '--disallowedTools', '--tools') != ('--o[43 chars]ission-mode', '--allowedTools', '--disallowedTools', '--tools')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[46 chars]s'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='claude every accepted value option and switch')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.949s",
+   "OK"
+  ],
+  "id": "M17-del-claude-allowedTools",
+  "kills": true,
+  "note": "accepted value option --allowedTools deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.893s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--o[43 chars]ission-mode', '--disallowedTools', '--tools') != ('--o[43 chars]ission-mode', '--allowedTools', '--disallowedTools', '--tools')",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='claude every accepted value option and switch')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.948s",
+   "OK"
+  ],
+  "id": "M17-swapv-claude-allowedTools",
+  "kills": true,
+  "note": "value option --allowedTools treated as a switch",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.893s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--o[43 chars]ission-mode', '--allowedTools', '--tools') != ('--o[43 chars]ission-mode', '--allowedTools', '--disallowedTools', '--tools')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[49 chars]s'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='claude every accepted value option and switch')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.854s",
+   "OK"
+  ],
+  "id": "M17-del-claude-disallowedTools",
+  "kills": true,
+  "note": "accepted value option --disallowedTools deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.904s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--o[43 chars]ission-mode', '--allowedTools', '--tools') != ('--o[43 chars]ission-mode', '--allowedTools', '--disallowedTools', '--tools')",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='claude every accepted value option and switch')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.968s",
+   "OK"
+  ],
+  "id": "M17-swapv-claude-disallowedTools",
+  "kills": true,
+  "note": "value option --disallowedTools treated as a switch",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.925s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--o[43 chars]ission-mode', '--allowedTools', '--disallowedTools') != ('--o[43 chars]ission-mode', '--allowedTools', '--disallowedTools', '--tools')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[39 chars]s'),) != ()",
+    "AssertionError: Lists differ: [('argv', 'P3: unsupported harness argv: unknown option --tools')] != [('argv', 'P3: unsupported harness argv: --tools needs a value')]"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='claude every accepted value option and switch')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='a value option without a value')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.999s",
+   "OK"
+  ],
+  "id": "M17-del-claude-tools",
+  "kills": true,
+  "note": "accepted value option --tools deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.024s",
+   "FAILED (failures=4)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--o[43 chars]ission-mode', '--allowedTools', '--disallowedTools') != ('--o[43 chars]ission-mode', '--allowedTools', '--disallowedTools', '--tools')",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()",
+    "AssertionError: Lists differ: [] != [('argv', 'P3: unsupported harness argv: --tools needs a value')]"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='claude every accepted value option and switch')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='a value option without a value')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.307s",
+   "OK"
+  ],
+  "id": "M17-swapv-claude-tools",
+  "kills": true,
+  "note": "value option --tools treated as a switch",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.036s",
+   "FAILED (failures=4)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--safe-mode',) != ('--verbose', '--safe-mode')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[41 chars]e'),) != ()",
+    "AssertionError: Lists differ: [('argv', 'P3: unsupported harness argv: unknown option --verbose')] != [('model', 'P3: harness model must occur once and equal claude-opus-5-5')]"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='claude every accepted value option and switch')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='a missing model')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.952s",
+   "OK"
+  ],
+  "id": "M17-del-claude-switch-verbose",
+  "kills": true,
+  "note": "accepted switch --verbose deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.987s",
+   "FAILED (failures=4)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--o[56 chars] '--allowedTools', '--disallowedTools', '--tools', '--verbose') != ('--o[56 chars] '--allowedTools', '--disallowedTools', '--tools')",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()",
+    "AssertionError: Lists differ: [('argv', 'P3: unsupported harness argv: --verbose needs a value')] != [('model', 'P3: harness model must occur once and equal claude-opus-5-5')]"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='claude every accepted value option and switch')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='a missing model')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.920s",
+   "OK"
+  ],
+  "id": "M17-swaps-claude-verbose",
+  "kills": true,
+  "note": "switch --verbose treated as a value option",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.967s",
+   "FAILED (failures=4)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--verbose',) != ('--verbose', '--safe-mode')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[43 chars]e'),) != ()",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[43 chars]e'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='process BA form')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='Co-PM form')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.951s",
+   "OK"
+  ],
+  "id": "M17-del-claude-switch-safe-mode",
+  "kills": true,
+  "note": "accepted switch --safe-mode deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.942s",
+   "FAILED (failures=4)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--o[58 chars]--allowedTools', '--disallowedTools', '--tools', '--safe-mode') != ('--o[58 chars]--allowedTools', '--disallowedTools', '--tools')",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[42 chars]e'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='process BA form')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='Co-PM form')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.090s",
+   "OK"
+  ],
+  "id": "M17-swaps-claude-safe-mode",
+  "kills": true,
+  "note": "switch --safe-mode treated as a value option",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.967s",
+   "FAILED (failures=4)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--mode', '--thinking', '--tools', '--exclud[36 chars]dir') != ('--provider', '--mode', '--thinking', '--too[50 chars]dir')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[42 chars]r'),) != ()",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[42 chars]r'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi fresh with an external session directory')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi provider matching a zai model')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.990s",
+   "OK"
+  ],
+  "id": "M17-del-pi-provider",
+  "kills": true,
+  "note": "accepted value option --provider deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.922s",
+   "FAILED (failures=4)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--mode', '--thinking', '--tools', '--exclud[36 chars]dir') != ('--provider', '--mode', '--thinking', '--too[50 chars]dir')",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi fresh with an external session directory')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi provider matching a zai model')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.027s",
+   "OK"
+  ],
+  "id": "M17-swapv-pi-provider",
+  "kills": true,
+  "note": "value option --provider treated as a switch",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.020s",
+   "FAILED (failures=4)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--provider', '--thinking', '--tools', '--exclude-tools', [26 chars]dir') != ('--provider', '--mode', '--thinking', '--tools', '--exclud[36 chars]dir')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[38 chars]e'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi fresh with an external session directory')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.967s",
+   "OK"
+  ],
+  "id": "M17-del-pi-mode",
+  "kills": true,
+  "note": "accepted value option --mode deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.961s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--provider', '--thinking', '--tools', '--exclude-tools', [26 chars]dir') != ('--provider', '--mode', '--thinking', '--tools', '--exclud[36 chars]dir')",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi fresh with an external session directory')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.957s",
+   "OK"
+  ],
+  "id": "M17-swapv-pi-mode",
+  "kills": true,
+  "note": "value option --mode treated as a switch",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.946s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--p[19 chars] '--tools', '--exclude-tools', '--extension', '--session-dir') != ('--p[19 chars] '--thinking', '--tools', '--exclude-tools', '[25 chars]dir')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[42 chars]g'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi fresh with an external session directory')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.969s",
+   "OK"
+  ],
+  "id": "M17-del-pi-thinking",
+  "kills": true,
+  "note": "accepted value option --thinking deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.991s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--p[19 chars] '--tools', '--exclude-tools', '--extension', '--session-dir') != ('--p[19 chars] '--thinking', '--tools', '--exclude-tools', '[25 chars]dir')",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi fresh with an external session directory')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.925s",
+   "OK"
+  ],
+  "id": "M17-swapv-pi-thinking",
+  "kills": true,
+  "note": "value option --thinking treated as a switch",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.969s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--p[32 chars], '--exclude-tools', '--extension', '--session-dir') != ('--p[32 chars], '--tools', '--exclude-tools', '--extension', '--session-dir')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[39 chars]s'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi fresh with an external session directory')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.937s",
+   "OK"
+  ],
+  "id": "M17-del-pi-tools",
+  "kills": true,
+  "note": "accepted value option --tools deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.961s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--p[32 chars], '--exclude-tools', '--extension', '--session-dir') != ('--p[32 chars], '--tools', '--exclude-tools', '--extension', '--session-dir')",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi fresh with an external session directory')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.908s",
+   "OK"
+  ],
+  "id": "M17-swapv-pi-tools",
+  "kills": true,
+  "note": "value option --tools treated as a switch",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.970s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--p[32 chars], '--tools', '--extension', '--session-dir') != ('--p[32 chars], '--tools', '--exclude-tools', '--extension', '--session-dir')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[47 chars]s'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi fresh with an external session directory')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.967s",
+   "OK"
+  ],
+  "id": "M17-del-pi-exclude-tools",
+  "kills": true,
+  "note": "accepted value option --exclude-tools deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.996s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--p[32 chars], '--tools', '--extension', '--session-dir') != ('--p[32 chars], '--tools', '--exclude-tools', '--extension', '--session-dir')",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi fresh with an external session directory')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.029s",
+   "OK"
+  ],
+  "id": "M17-swapv-pi-exclude-tools",
+  "kills": true,
+  "note": "value option --exclude-tools treated as a switch",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.992s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--p[32 chars], '--tools', '--exclude-tools', '--session-dir') != ('--p[32 chars], '--tools', '--exclude-tools', '--extension', '--session-dir')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[43 chars]n'),) != ()",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[34 chars]e'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi fresh with an external session directory')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi -e alias')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.996s",
+   "OK"
+  ],
+  "id": "M17-del-pi-extension",
+  "kills": true,
+  "note": "accepted value option --extension deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.951s",
+   "FAILED (failures=4)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--p[32 chars], '--tools', '--exclude-tools', '--session-dir') != ('--p[32 chars], '--tools', '--exclude-tools', '--extension', '--session-dir')",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi fresh with an external session directory')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi -e alias')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.017s",
+   "OK"
+  ],
+  "id": "M17-swapv-pi-extension",
+  "kills": true,
+  "note": "value option --extension treated as a switch",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.935s",
+   "FAILED (failures=4)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--p[32 chars], '--tools', '--exclude-tools', '--extension') != ('--p[32 chars], '--tools', '--exclude-tools', '--extension', '--session-dir')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[45 chars]r'),) != ()",
+    "AssertionError: Lists differ: [('ar[31 chars]rgv: unknown option --session-dir')] != [('ar[31 chars]rgv: session directory /private/tmp/claude-501[150 chars]ry')]"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi fresh with an external session directory')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='a Pi session directory inside a git worktree')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.005s",
+   "OK"
+  ],
+  "id": "M17-del-pi-session-dir",
+  "kills": true,
+  "note": "accepted value option --session-dir deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.676s",
+   "FAILED (failures=15)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--p[32 chars], '--tools', '--exclude-tools', '--extension') != ('--p[32 chars], '--tools', '--exclude-tools', '--extension', '--session-dir')",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()",
+    "AssertionError: Lists differ: [('prompt', 'P3: harness argv already carrie[19 chars]pt')] != [('argv', 'P3: unsupported harness argv: ses[188 chars]ry')]"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi fresh with an external session directory')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='a Pi session directory inside a git worktree')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.941s",
+   "OK"
+  ],
+  "id": "M17-swapv-pi-session-dir",
+  "kills": true,
+  "note": "value option --session-dir treated as a switch",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.610s",
+   "FAILED (failures=16)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--no-extensions', '--no-skills', '--no-prompt-[41 chars]nue') != ('--no-session', '--no-extensions', '--no-skills[57 chars]nue')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[44 chars]n'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi fresh with an external session directory')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.089s",
+   "OK"
+  ],
+  "id": "M17-del-pi-switch-no-session",
+  "kills": true,
+  "note": "accepted switch --no-session deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.588s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--p[48 chars]exclude-tools', '--extension', '--session-dir', '--no-session') != ('--p[48 chars]exclude-tools', '--extension', '--session-dir')"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.961s",
+   "OK"
+  ],
+  "id": "M17-swaps-pi-no-session",
+  "kills": true,
+  "note": "switch --no-session treated as a value option",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.031s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--n[13 chars]--no-skills', '--no-prompt-templates', '--no-t[22 chars]nue') != ('--n[13 chars]--no-extensions', '--no-skills', '--no-prompt-[41 chars]nue')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[47 chars]s'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi fresh with an external session directory')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.005s",
+   "OK"
+  ],
+  "id": "M17-del-pi-switch-no-extensions",
+  "kills": true,
+  "note": "accepted switch --no-extensions deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.039s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--p[51 chars]lude-tools', '--extension', '--session-dir', '--no-extensions') != ('--p[51 chars]lude-tools', '--extension', '--session-dir')"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.948s",
+   "OK"
+  ],
+  "id": "M17-swaps-pi-no-extensions",
+  "kills": true,
+  "note": "switch --no-extensions treated as a value option",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.090s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--n[32 chars]--no-prompt-templates', '--no-themes', '-c', '--continue') != ('--n[32 chars]--no-skills', '--no-prompt-templates', '--no-t[22 chars]nue')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[43 chars]s'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi fresh with an external session directory')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.944s",
+   "OK"
+  ],
+  "id": "M17-del-pi-switch-no-skills",
+  "kills": true,
+  "note": "accepted switch --no-skills deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.940s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--p[47 chars]-exclude-tools', '--extension', '--session-dir', '--no-skills') != ('--p[47 chars]-exclude-tools', '--extension', '--session-dir')"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.985s",
+   "OK"
+  ],
+  "id": "M17-swaps-pi-no-skills",
+  "kills": true,
+  "note": "switch --no-skills treated as a value option",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.983s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--n[42 chars]s', '--no-themes', '-c', '--continue') != ('--n[42 chars]s', '--no-prompt-templates', '--no-themes', '-c', '--continue')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[53 chars]s'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi fresh with an external session directory')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.980s",
+   "OK"
+  ],
+  "id": "M17-del-pi-switch-no-prompt-templates",
+  "kills": true,
+  "note": "accepted switch --no-prompt-templates deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.952s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--p[57 chars]ools', '--extension', '--session-dir', '--no-prompt-templates') != ('--p[57 chars]ools', '--extension', '--session-dir')"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.933s",
+   "OK"
+  ],
+  "id": "M17-swaps-pi-no-prompt-templates",
+  "kills": true,
+  "note": "switch --no-prompt-templates treated as a value option",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.924s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--n[42 chars]s', '--no-prompt-templates', '-c', '--continue') != ('--n[42 chars]s', '--no-prompt-templates', '--no-themes', '-c', '--continue')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[43 chars]s'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi fresh with an external session directory')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.000s",
+   "OK"
+  ],
+  "id": "M17-del-pi-switch-no-themes",
+  "kills": true,
+  "note": "accepted switch --no-themes deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.904s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--p[47 chars]-exclude-tools', '--extension', '--session-dir', '--no-themes') != ('--p[47 chars]-exclude-tools', '--extension', '--session-dir')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[42 chars]e'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='pi fresh with an external session directory')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.022s",
+   "OK"
+  ],
+  "id": "M17-swaps-pi-no-themes",
+  "kills": true,
+  "note": "switch --no-themes treated as a value option",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.009s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--n[42 chars]s', '--no-prompt-templates', '--no-themes', '--continue') != ('--n[42 chars]s', '--no-prompt-templates', '--no-themes', '-c', '--continue')"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.949s",
+   "OK"
+  ],
+  "id": "M17-del-pi-switch-c",
+  "kills": true,
+  "note": "accepted switch -c deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.024s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--p[38 chars]ools', '--exclude-tools', '--extension', '--session-dir', '-c') != ('--p[38 chars]ools', '--exclude-tools', '--extension', '--session-dir')",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()",
+    "AssertionError: Lists differ: ['prompt'] != ['argv']"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (harness='pi', option='-c', form='separate', case=\"every accepted option's arity and duplicates\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (harness='pi', option='-c', form='duplicate', case=\"every accepted option's arity and duplicates\")"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.028s",
+   "OK"
+  ],
+  "id": "M17-swaps-pi-c",
+  "kills": true,
+  "note": "switch -c treated as a value option",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.992s",
+   "FAILED (failures=5)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--n[42 chars]s', '--no-prompt-templates', '--no-themes', '-c') != ('--n[42 chars]s', '--no-prompt-templates', '--no-themes', '-c', '--continue')",
+    "AssertionError: Lists differ: [('argv', 'P3: unsupported harness argv: unknown option -c')] != [('argv', 'P3: unsupported harness argv: -c needs --session-dir')]",
+    "AssertionError: Lists differ: [('argv', 'P3: unsupported harness argv: unknown option -c')] != [('argv', 'P3: unsupported harness argv: -c occurs twice')]"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='continue without a session directory')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='mixed continuation aliases')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.012s",
+   "OK"
+  ],
+  "id": "M17-del-pi-switch-continue",
+  "kills": true,
+  "note": "accepted switch --continue deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.748s",
+   "FAILED (failures=10)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--p[46 chars]--exclude-tools', '--extension', '--session-dir', '--continue') != ('--p[46 chars]--exclude-tools', '--extension', '--session-dir')",
+    "AssertionError: Lists differ: [('argv', 'P3: unsupported harness argv: -c needs a value')] != [('argv', 'P3: unsupported harness argv: -c needs --session-dir')]",
+    "AssertionError: Lists differ: [] != [('argv', 'P3: unsupported harness argv: -c occurs twice')]"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='continue without a session directory')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='mixed continuation aliases')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.957s",
+   "OK"
+  ],
+  "id": "M17-swaps-pi-continue",
+  "kills": true,
+  "note": "switch --continue treated as a value option",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.826s",
+   "FAILED (failures=10)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--color', '--output-last-message', '-o') != ('--sandbox', '--color', '--output-last-message', '-o')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[41 chars]x'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='codex exec with every accepted option')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.027s",
+   "OK"
+  ],
+  "id": "M17-del-codex-sandbox",
+  "kills": true,
+  "note": "accepted value option --sandbox deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.993s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--color', '--output-last-message', '-o') != ('--sandbox', '--color', '--output-last-message', '-o')",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='codex exec with every accepted option')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.099s",
+   "OK"
+  ],
+  "id": "M17-swapv-codex-sandbox",
+  "kills": true,
+  "note": "value option --sandbox treated as a switch",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.056s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--sandbox', '--output-last-message', '-o') != ('--sandbox', '--color', '--output-last-message', '-o')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[39 chars]r'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='codex exec with every accepted option')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.951s",
+   "OK"
+  ],
+  "id": "M17-del-codex-color",
+  "kills": true,
+  "note": "accepted value option --color deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.004s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--sandbox', '--output-last-message', '-o') != ('--sandbox', '--color', '--output-last-message', '-o')",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='codex exec with every accepted option')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.965s",
+   "OK"
+  ],
+  "id": "M17-swapv-codex-color",
+  "kills": true,
+  "note": "value option --color treated as a switch",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.953s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--sandbox', '--color', '-o') != ('--sandbox', '--color', '--output-last-message', '-o')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[34 chars]o'),) != ()",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[53 chars]e'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='codex exec with every accepted option')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='codex long value options with equals')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.952s",
+   "OK"
+  ],
+  "id": "M17-del-codex-output-last-message",
+  "kills": true,
+  "note": "accepted value option --output-last-message deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.982s",
+   "FAILED (failures=8)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--sandbox', '--color', '-o') != ('--sandbox', '--color', '--output-last-message', '-o')",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[60 chars]e'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='codex exec with every accepted option')",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='codex long value options with equals')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.112s",
+   "OK"
+  ],
+  "id": "M17-swapv-codex-output-last-message",
+  "kills": true,
+  "note": "value option --output-last-message treated as a switch",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.054s",
+   "FAILED (failures=8)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--sandbox', '--color', '--output-last-message') != ('--sandbox', '--color', '--output-last-message', '-o')"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.998s",
+   "OK"
+  ],
+  "id": "M17-del-codex-o",
+  "kills": true,
+  "note": "accepted value option -o deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.084s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--sandbox', '--color', '--output-last-message') != ('--sandbox', '--color', '--output-last-message', '-o')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsupported harness argv: -o needs a value'),) != ()",
+    "AssertionError: Lists differ: [] != ['argv']"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (harness='codex', option='-o', form='switch', case=\"every accepted option's arity and duplicates\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (harness='codex', option='-o', form='switch duplicate', case=\"every accepted option's arity and duplicates\")"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.940s",
+   "OK"
+  ],
+  "id": "M17-swapv-codex-o",
+  "kills": true,
+  "note": "value option -o treated as a switch",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.156s",
+   "FAILED (failures=4)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--skip-git-repo-check', '--full-auto') != ('--json', '--skip-git-repo-check', '--full-auto')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[38 chars]n'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='codex exec with every accepted option')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.944s",
+   "OK"
+  ],
+  "id": "M17-del-codex-switch-json",
+  "kills": true,
+  "note": "accepted switch --json deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.935s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--sandbox', '--color', '--output-last-message', '-o', '--json') != ('--sandbox', '--color', '--output-last-message', '-o')"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.924s",
+   "OK"
+  ],
+  "id": "M17-swaps-codex-json",
+  "kills": true,
+  "note": "switch --json treated as a value option",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.928s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--json', '--full-auto') != ('--json', '--skip-git-repo-check', '--full-auto')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[53 chars]k'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='codex exec with every accepted option')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.985s",
+   "OK"
+  ],
+  "id": "M17-del-codex-switch-skip-git-repo-check",
+  "kills": true,
+  "note": "accepted switch --skip-git-repo-check deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.958s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--sandbox', '--color', '--output-last-message', '-o', '--skip-git-repo-check') != ('--sandbox', '--color', '--output-last-message', '-o')"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 3.271s",
+   "OK"
+  ],
+  "id": "M17-swaps-codex-skip-git-repo-check",
+  "kills": true,
+  "note": "switch --skip-git-repo-check treated as a value option",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.969s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--json', '--skip-git-repo-check') != ('--json', '--skip-git-repo-check', '--full-auto')",
+    "AssertionError: Tuples differ: (Reason(code='argv', message='P3: unsuppor[43 chars]o'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='codex exec with every accepted option')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.959s",
+   "OK"
+  ],
+  "id": "M17-del-codex-switch-full-auto",
+  "kills": true,
+  "note": "accepted switch --full-auto deleted",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 3.051s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ },
+ {
+  "decisive": {
+   "assertions": [
+    "AssertionError: Tuples differ: ('--sandbox', '--color', '--output-last-message', '-o', '--full-auto') != ('--sandbox', '--color', '--output-last-message', '-o')",
+    "AssertionError: Tuples differ: (Reason(code='prompt', message='P3: harnes[41 chars]t'),) != ()"
+   ],
+   "failures": [
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case=\"the product's closed option tables are exactly R7's\")",
+    "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix) (case='codex exec with every accepted option')"
+   ]
+  },
+  "file": "anjirlib/core/preflight.py",
+  "green_summary": [
+   "Ran 2 tests in 2.968s",
+   "OK"
+  ],
+  "id": "M17-swaps-codex-full-auto",
+  "kills": true,
+  "note": "switch --full-auto treated as a value option",
+  "original_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684",
+  "red_summary": [
+   "Ran 2 tests in 2.967s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_sha256": "1a75e71ae007498bc93a9fd2f1b42dcaf7c6e73803266380ced36c99f0757684"
+ }
+]

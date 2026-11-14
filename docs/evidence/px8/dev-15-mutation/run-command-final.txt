@@ -1,0 +1,4 @@
+2026-10-21T18:54:47Z
+cmd: perl -e 'alarm shift; exec @ARGV' 1800 python -B docs/evidence/px8/dev-15-mutation/mutate.py docs/evidence/px8/dev-15-mutation/edits.json $TMPDIR/mutation-final2
+note: re-run of the whole 23-edit set against the final committed content (65b1461) so no mutant in the record predates the ancestor= line
+rc=0

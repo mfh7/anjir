@@ -1,0 +1,10 @@
+# anjirlib.core.seat_runs.x_guard_rules__mutmut_164: survived
+--- anjirlib/core/seat_runs.py
++++ anjirlib/core/seat_runs.py
+@@ -23,5 +23,5 @@
+             blocks = [r for r in history[last_ok + 1:] if r["verdict"] in ("blocking", "blocked")]
+             if len(blocks) >= 2:
+                 a, b = blocks[-2:]
+-                out.append(Rule("claude-two-blocks", f"seat {seat} has two blocking Claude runs in phase {phase} since its last ok ({a['id']}, {b['id']})"))
++                out.append(Rule("claude-two-blocks", f"seat {seat} has two blocking Claude runs in phase {phase} since its last ok ({a['ID']}, {b['id']})"))
+     return out

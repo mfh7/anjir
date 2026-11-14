@@ -1,0 +1,34 @@
+# Code-review round 1 findings 1-8: the reviewer's own cases re-run on the fixed tree
+# (offline: empty HOME under TMPDIR, fixtures via ZAI_QUOTA_JSON/KENARI_SEAM_JSON,
+#  injected openers, no provider, no keychain, no network)
+
+### FINDING 1: F9 scanner (focused command)
+exit= 0 OK
+
+### FINDING 2: empty/error payloads, missing values
+zai-quota-empty.json             exit=3 lane=zai account=- window=5h used=- limit=- resets=- read_at=- source=- state=unknown reason=parse
+zai-quota-error.json             exit=3 lane=zai account=- window=5h used=- limit=- resets=- read_at=- source=- state=unknown reason=parse
+zai-quota-missing-values.json    exit=3 lane=zai account=- window=5h used=- limit=- resets=- read_at=- source=- state=unknown reason=parse
+kenari-quota-empty.json          exit=3 lane=kenari account=- window=5h used_pct=- remaining_rp=- resets=- read_at=- source=- state=unknown reason=parse
+human zai error payload: ['== Z.ai GLM Coding Plan', 'Z.ai: quota unavailable']
+
+### FINDING 3: one claude account failing
+  lane=claude account=a window=5h used_pct=19.0 resets=- read_at=1970-01-01T00:16:40Z source=api state=ok | ok
+  lane=claude account=b window=5h used_pct=- resets=- read_at=- source=- state=unknown reason="HTTP 401" | unknown
+
+### FINDING 4: reset crossed during the fetch
+  lane=zai account=- window=5h used=1 limit=10 resets=1970-01-01T00:01:50Z read_at=1970-01-01T00:02:00Z source=api state=expired
+
+### FINDING 5: wrapper with malformed fixtures
+HUMAN_WRAPPER exit=0 stderr='' lines=['== ChatGPT (Codex)', '== Z.ai GLM Coding Plan', 'glm-coding-plan unit=3 used=100/1000 (10%) resets=-', 'glm-coding-plan unit=6 used=500/2000 (25%) resets=-']
+MACHINE_WRAPPER exit=3 stderr='' stdout=lane=zai account=- window=5h used=- limit=- resets=- read_at=- source=- state=unknown reason=parse
+
+### FINDING 6: synthetic multi-line key through real header construction
+REAL_URLLIB_HEADER_ERROR exit= 3
+ stdout: lane=zai account=- window=5h used=- limit=- resets=- read_at=- source=- state=unknown reason=parse
+ secret_in_output= False
+ second_line_in_output= False
+
+### FINDING 8: human numeric edge cases
+ claude 18.5 -> ['five_hour used=19% resets=-']
+ old raw Codex float: 50.0%  new formatter: 50.0

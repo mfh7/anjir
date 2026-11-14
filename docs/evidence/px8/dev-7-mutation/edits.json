@@ -1,0 +1,530 @@
+[
+ {
+  "id": "M18a-no-length-zero-check",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a zero frame length is refused before any body read",
+  "edits": [
+   {
+    "anchor": "        if length == 0:\n            raise AnjirError(\"frame length 0 is invalid\", 2)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M18b-no-oversize-check",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "an over-8-MiB body is refused from the header alone",
+  "edits": [
+   {
+    "anchor": "        if length > MAX_FRAME:\n            raise AnjirError(f\"frame length {length} exceeds the 8 MiB maximum {MAX_FRAME}\", 2)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M18c-no-send-size-check",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "an over-budget frame is never sent",
+  "edits": [
+   {
+    "anchor": "    if len(blob) > MAX_FRAME:\n        raise AnjirError(f\"frame body is {len(blob)} bytes; the 8 MiB maximum is {MAX_FRAME}\", 2)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M18d-no-duplicate-key-check",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "duplicate JSON keys are refused",
+  "edits": [
+   {
+    "anchor": "        return json.loads(blob.decode(\"utf-8\"), object_pairs_hook=_no_duplicates)",
+    "replacement": "        return json.loads(blob.decode(\"utf-8\"))"
+   }
+  ]
+ },
+ {
+  "id": "M18e-no-version-check",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a foreign protocol version is refused",
+  "edits": [
+   {
+    "anchor": "    if frame[\"v\"] != PROTOCOL_VERSION:\n        raise AnjirError(f\"unsupported protocol version {frame['v']!r} (this runner speaks \"\n                         f\"{PROTOCOL_VERSION})\", 2)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M18f-no-unknown-field-check",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "unknown payload fields are refused (a caller pid cannot ride the payload)",
+  "edits": [
+   {
+    "anchor": "    unknown = set(payload) - set(allowed)\n    if unknown:\n        raise AnjirError(f\"unknown {what} fields: {', '.join(sorted(map(str, unknown)))}\", 2)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M18g-no-nul-check",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "NUL in a path, argv or env is refused",
+  "edits": [
+   {
+    "anchor": "    _nul_free(payload, \"payload\")\n    if verb == \"cancel\":",
+    "replacement": "    if verb == \"cancel\":"
+   }
+  ]
+ },
+ {
+  "id": "M18h-no-uid-check",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a peer with another effective uid is refused",
+  "edits": [
+   {
+    "anchor": "    if uid != expected:\n        raise AnjirError(f\"peer uid {uid} is not the runner's effective uid {expected}\", 2)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M18i-no-group-check",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a peer inside an active seat process group is refused",
+  "edits": [
+   {
+    "anchor": "        if row.get(\"process_group\") is not None and group is not None and row[\"process_group\"] == group:\n            raise AnjirError(f\"peer {pid} is in active seat process group {group}\", 2)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M18j-no-profile-member-check",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a discovered seat member/namespace pid is refused",
+  "edits": [
+   {
+    "anchor": "        if pid in (row.get(\"members\") or ()) or pid in (row.get(\"namespace\") or ()):\n            raise AnjirError(f\"peer {pid} is an active seat member or namespace process\", 2)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M18k-no-leader-check",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a peer that is an active seat leader is refused, with the pid-reuse guard",
+  "edits": [
+   {
+    "anchor": "        if row.get(\"leader_pid\") == pid and _same_start(row.get(\"leader_started_at\"), start):\n            raise AnjirError(f\"peer {pid} is the leader of an active seat run\", 2)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M18l-peer-accepted-before-validation",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "the peer is validated before any payload is read",
+  "edits": [
+   {
+    "anchor": "            peer = peer_identity(sock)\n            validate_peer(peer, _active_rows())",
+    "replacement": "            peer = (0, _expected_uid(), 0.0)\n            validate_peer(peer, _active_rows())"
+   }
+  ]
+ },
+ {
+  "id": "M18m-refused-peer-still-handled",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a refused peer never reaches the handler or payload-selected storage",
+  "edits": [
+   {
+    "anchor": "            _log(f\"runner: refused connection: {error}\")\n            return",
+    "replacement": "            _log(f\"runner: refused connection: {error}\")\n            peer = (0, _expected_uid(), 0.0)"
+   }
+  ]
+ },
+ {
+  "id": "M18n-stale-socket-without-lock",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a stale socket is replaced only under the startup flock",
+  "edits": [
+   {
+    "anchor": "    handle = None\n    if lock:\n        handle = open(lock_path(endpoint), \"ab\")\n        _acquire(handle)\n",
+    "replacement": "    handle = None\n"
+   }
+  ]
+ },
+ {
+  "id": "M18o-live-endpoint-replaced",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a live endpoint is refused, never replaced",
+  "edits": [
+   {
+    "anchor": "    else:\n        raise AnjirError(f\"a runner is already serving {endpoint}\", 2)\n    finally:\n        probe.close()",
+    "replacement": "    else:\n        os.unlink(endpoint)\n    finally:\n        probe.close()"
+   }
+  ]
+ },
+ {
+  "id": "M18p-symlink-endpoint-removed",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a symlink endpoint is refused, not removed",
+  "edits": [
+   {
+    "anchor": "    if os.path.islink(endpoint):\n        raise AnjirError(f\"endpoint {endpoint} is a symlink; refusing to replace it\", 2)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M18q-socket-mode-0644",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "the socket is mode 0600",
+  "edits": [
+   {
+    "anchor": "        os.chmod(endpoint, 0o600)",
+    "replacement": "        os.chmod(endpoint, 0o644)"
+   }
+  ]
+ },
+ {
+  "id": "M18r-directory-mode-widened",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "the socket directory is 0700",
+  "edits": [
+   {
+    "anchor": "        if stat.S_IMODE(info.st_mode) != 0o700:\n            os.chmod(directory, 0o700)",
+    "replacement": "        if stat.S_IMODE(info.st_mode) != 0o755:\n            os.chmod(directory, 0o755)"
+   }
+  ]
+ },
+ {
+  "id": "M18s-foreign-owner-accepted",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a foreign-owned socket directory is refused",
+  "edits": [
+   {
+    "anchor": "        if info.st_uid != expected:\n            raise AnjirError(f\"endpoint directory {directory} owner uid {info.st_uid} is not {expected}\", 2)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M18t-no-endpoint-budget",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "an over-budget AF_UNIX path is refused before any bind",
+  "edits": [
+   {
+    "anchor": "    size = len(os.fsencode(path))\n    if size > SUN_PATH_MAX:\n        raise AnjirError(f\"AF_UNIX endpoint {path!r} is {size} bytes; the sun_path budget is \"\n                         f\"{SUN_PATH_MAX} bytes\", 2)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M18u-no-readiness-record",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "readiness publishes the daemon identity in runner.json",
+  "edits": [
+   {
+    "anchor": "        _write_record(endpoint, {\"pid\": pid, \"start\": _start_epoch(pid), \"protocol\": PROTOCOL_VERSION,\n                                 \"endpoint\": endpoint})\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M18v-record-not-protocol-checked",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a stored protocol mismatch refuses instead of replacing",
+  "edits": [
+   {
+    "anchor": "            if record.get(\"protocol\") != PROTOCOL_VERSION:\n                raise AnjirError(f\"runner protocol {record.get('protocol')!r} at {endpoint} does not match \"\n                                 f\"{PROTOCOL_VERSION}; refusing to run old and new daemons together\", 2)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M18w-no-start-identity-reuse",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "reuse requires the stored start identity, not pid existence alone",
+  "edits": [
+   {
+    "anchor": "            if _alive(record.get(\"pid\")) and _same_start(record.get(\"start\"), _safe_start(record.get(\"pid\"))):",
+    "replacement": "            if _alive(record.get(\"pid\")):"
+   }
+  ]
+ },
+ {
+  "id": "M18x-no-startup-flock",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "startup is serialized by the flock",
+  "edits": [
+   {
+    "anchor": "    _acquire(handle)  # serializes startup, bounded; released only after readiness\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M18y-serialized-runs",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "connections run concurrently, not one at a time",
+  "edits": [
+   {
+    "anchor": "            thread = threading.Thread(target=_serve_connection, args=(client, handler, stop), daemon=True)\n            thread.start()\n            threads.append(thread)",
+    "replacement": "            thread = threading.Thread(target=_serve_connection, args=(client, handler, stop), daemon=True)\n            thread.start()\n            thread.join(600)\n            threads.append(thread)"
+   }
+  ]
+ },
+ {
+  "id": "M19a-wrong-descriptor-count",
+  "row": "M19",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "the descriptor count is exactly three for execute and zero for refuse",
+  "edits": [
+   {
+    "anchor": "        if len(fds) != needed:",
+    "replacement": "        if False:"
+   }
+  ]
+ },
+ {
+  "id": "M19b-no-cloexec",
+  "row": "M19",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "every received descriptor is close-on-exec immediately",
+  "edits": [
+   {
+    "anchor": "    for fd in fds:\n        os.set_inheritable(fd, False)  # close-on-exec immediately (spec \u00a73), before any other check\n",
+    "replacement": "    for fd in fds:\n        pass  # close-on-exec is not set\n"
+   }
+  ]
+ },
+ {
+  "id": "M19c-no-error-path-close",
+  "row": "M19",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "descriptors are closed on every error path",
+  "edits": [
+   {
+    "anchor": "    except BaseException:\n        close_fds(fds)\n        raise\n",
+    "replacement": "    except BaseException:\n        raise\n"
+   }
+  ]
+ },
+ {
+  "id": "M19d-child-inherits-descriptors",
+  "row": "M19",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "the handler receives descriptors that are not inherited by any child",
+  "edits": [
+   {
+    "anchor": "        self.stdin = os.fdopen(self.fds[0], \"rb\", closefd=False) if len(self.fds) > 0 else None",
+    "replacement": "        for fd in self.fds:\n            os.set_inheritable(fd, True)\n        self.stdin = os.fdopen(self.fds[0], \"rb\", closefd=False) if len(self.fds) > 0 else None"
+   }
+  ]
+ },
+ {
+  "id": "M19e-broken-stdout-raises",
+  "row": "M19",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a broken caller stdout is recorded and never raised into the run",
+  "edits": [
+   {
+    "anchor": "        except OSError:\n            self.stdout_broken = True\n            return False",
+    "replacement": "        except OSError:\n            self.stdout_broken = True\n            raise"
+   }
+  ]
+ },
+ {
+  "id": "M19f-connection-lost-is-zero",
+  "row": "M19",
+  "target": "anjirlib/core/seat_recorder.py",
+  "property": "a lost runner connection exits 2, never a fake success",
+  "edits": [
+   {
+    "anchor": "                _write(stderr, f\"anjir: seat-run: runner connection lost: {error}\\n\")\n                return 2",
+    "replacement": "                _write(stderr, f\"anjir: seat-run: runner connection lost: {error}\\n\")\n                return 0"
+   }
+  ]
+ },
+ {
+  "id": "M19g-unreachable-runs-locally",
+  "row": "M19",
+  "target": "anjirlib/core/seat_recorder.py",
+  "property": "an unreachable runner exits 2 and never spawns the command locally",
+  "edits": [
+   {
+    "anchor": "    except (OSError, seat_runner.AnjirError) as error:\n        # spec \u00a73/\u00a74: an unreachable runner is an explicit exit 2, never a local unsandboxed spawn\n        _write(stderr, f\"anjir: seat-run: {error}\\n\")\n        return 2",
+    "replacement": "    except (OSError, seat_runner.AnjirError) as error:\n        _write(stderr, f\"anjir: seat-run: {error}\\n\")\n        subprocess.run(payload[\"argv\"], stdin=stdin, stdout=stdout, stderr=stderr)\n        return 0"
+   }
+  ]
+ },
+ {
+  "id": "M19h-diagnostic-dropped",
+  "row": "M19",
+  "target": "anjirlib/core/seat_recorder.py",
+  "property": "runner diagnostics reach the caller stderr",
+  "edits": [
+   {
+    "anchor": "            elif kind == \"diagnostic\":\n                _write(stderr, str(body.get(\"text\", \"\")) + \"\\n\")",
+    "replacement": "            elif kind == \"diagnostic\":\n                pass"
+   }
+  ]
+ },
+ {
+  "id": "M20a-foreign-cancel-accepted",
+  "row": "M20",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a new connection cannot cancel somebody else's run",
+  "edits": [
+   {
+    "anchor": "        if conn.run_id is None or payload[\"run_id\"] != conn.run_id:",
+    "replacement": "        if False:"
+   }
+  ]
+ },
+ {
+  "id": "M20c-last-signal-status",
+  "row": "M20",
+  "target": "anjirlib/core/seat_recorder.py",
+  "property": "the status is 128 + the first received signal",
+  "edits": [
+   {
+    "anchor": "                if received:\n                    return 128 + int(received[0][0])",
+    "replacement": "                if received:\n                    return 128 + int(received[-1][0])"
+   }
+  ]
+ },
+ {
+  "id": "M20d-ignored-signal-forwarded",
+  "row": "M20",
+  "target": "anjirlib/core/seat_recorder.py",
+  "property": "a signal the caller ignores is never installed or forwarded",
+  "edits": [
+   {
+    "anchor": "    old = ({s: signal.signal(s, forward) for s in _SIGNALS if signal.getsignal(s) is not signal.SIG_IGN}\n           if main_thread else {})",
+    "replacement": "    old = ({s: signal.signal(s, forward) for s in _SIGNALS} if main_thread else {})"
+   }
+  ]
+ },
+ {
+  "id": "M20e-disconnect-not-cancelled",
+  "row": "M20",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "connection loss after acceptance cancels the run",
+  "edits": [
+   {
+    "anchor": "    if conn.accepted and not conn.finished:\n        conn.cancel_event.set(None)  # spec \u00a73: connection loss after acceptance cancels the run\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M20f-signal-unrestricted",
+  "row": "M20",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "cancel carries only SIGINT, SIGTERM or SIGHUP",
+  "edits": [
+   {
+    "anchor": "        if payload[\"signal\"] not in [int(s) for s in CANCEL_SIGNALS]:\n            raise AnjirError(f\"cancel signal {payload['signal']!r} is not SIGINT, SIGTERM or SIGHUP\", 2)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M20g-no-foreign-refusal-reply",
+  "row": "M20",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a foreign cancel is refused with a named reason, not silently ignored",
+  "edits": [
+   {
+    "anchor": "            try:\n                conn._reply(\"refused\", {\"reason\": reason})\n            except OSError:\n                break\n            continue",
+    "replacement": "            continue"
+   }
+  ]
+ },
+ {
+  "id": "M20h-cancel-not-acknowledged",
+  "row": "M20",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "an accepted cancel is acknowledged with a cancelled frame",
+  "edits": [
+   {
+    "anchor": "        conn.cancel_event.set(payload[\"signal\"])\n        try:\n            conn._reply(\"cancelled\", {\"run_id\": conn.run_id, \"signal\": payload[\"signal\"]})\n        except OSError:\n            break",
+    "replacement": "        conn.cancel_event.set(payload[\"signal\"])"
+   }
+  ]
+ },
+ {
+  "id": "M20b-signal-sent-twice",
+  "row": "M20",
+  "target": "anjirlib/core/seat_recorder.py",
+  "property": "each received signal is forwarded exactly once",
+  "edits": [
+   {
+    "anchor": "    def forward(signum, frame_):\n        entry = [signum, False]\n        received.append(entry)\n        if run_id:\n            send_cancel(entry)",
+    "replacement": "    def forward(signum, frame_):\n        entry = [signum, False]\n        received.append(entry)\n        if run_id:\n            send_cancel(entry)\n            send_cancel(entry)"
+   }
+  ]
+ },
+ {
+  "id": "M19i-env-value-logged",
+  "row": "M19",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "env values are never logged or persisted",
+  "edits": [
+   {
+    "anchor": "        conn = Connection(sock, peer, request, fds)",
+    "replacement": "        conn = Connection(sock, peer, request, fds)\n        _log(f\"runner: request env {payload.get('env')}\")"
+   }
+  ]
+ },
+ {
+  "id": "M18z-no-directory-created",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "the socket directory is created mode 0700 when absent",
+  "edits": [
+   {
+    "anchor": "    else:\n        os.makedirs(directory, mode=0o700, exist_ok=True)\n        os.chmod(directory, 0o700)",
+    "replacement": "    else:\n        pass"
+   }
+  ]
+ },
+ {
+  "id": "M19j-no-finally-close",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "the runner closes its received descriptors on every finish path",
+  "edits": [
+   {
+    "anchor": "        if conn is not None and conn.stdin is not None:\n            try:\n                conn.stdin.close()\n            except OSError:\n                pass\n        close_fds(fds)",
+    "replacement": "        if conn is not None and conn.stdin is not None:\n            try:\n                conn.stdin.close()\n            except OSError:\n                pass"
+   }
+  ]
+ }
+]

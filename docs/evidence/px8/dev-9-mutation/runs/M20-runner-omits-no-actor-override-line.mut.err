@@ -1,0 +1,13 @@
+F.....
+======================================================================
+FAIL: test_r01_refusal_override (test_seat_actor.TestRunActor.test_r01_refusal_override)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_actor.py", line 199, in test_r01_refusal_override
+    self.assertIn("seat dev model other-model: no actor recorded (--override)", r.stderr)
+AssertionError: 'seat dev model other-model: no actor recorded (--override)' not found in 'anjir: seat-run: overridden: no-actor: seat dev model other-model has no actor; add [actors.a-d68be2f7e838] name="dev", model="other-model" and include a-d68be2f7e838 in seats.dev.actors in /private/tmp/px8-d9/tmp39xth9jh/roster.toml\n'
+
+----------------------------------------------------------------------
+Ran 6 tests in 65.718s
+
+FAILED (failures=1)

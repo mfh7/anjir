@@ -1,0 +1,21 @@
+F
+======================================================================
+FAIL: test_hook_noop (test_pm_launcher.HookNoopTest.test_hook_noop) (hook='outbox.codex_stop direct')
+AC12: with a nonempty seat tag every hook path is silent and touches no input/state/clock/adapter.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_pm_launcher.py", line 144, in test_hook_noop
+    core_outbox.codex_stop(RecordingConn(), payload, adapters=adapters, now=now)
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/anjirlib/core/outbox.py", line 207, in codex_stop
+    adapters = adapters or adapters_module.ADAPTERS
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/support.py", line 353, in __bool__
+    self._hit(".__bool__")
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/support.py", line 339, in _hit
+    raise AssertionError(f"seat hook touched {self._label}{what}")
+AssertionError: seat hook touched adapters.__bool__
+
+----------------------------------------------------------------------
+Ran 1 test in 0.034s
+
+FAILED (failures=1)

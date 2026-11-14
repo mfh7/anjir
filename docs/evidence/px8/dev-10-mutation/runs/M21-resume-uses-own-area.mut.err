@@ -1,0 +1,45 @@
+..runner: handler failed: BrokenPipeError(32, 'Broken pipe')
+..runner: refused request: expected 3 descriptors, received 0; extra or truncated descriptors are refused
+runner: refused request: expected 3 descriptors, received 4; extra or truncated descriptors are refused
+runner: refused request: expected 0 descriptors, received 3; extra or truncated descriptors are refused
+.runner: refused connection: peer identity unavailable: [Errno 57] Socket is not connected
+..runner: refused connection: peer identity unavailable: no peer
+.Fusage: python -B -m anjirlib.core.seat_runner --serve ENDPOINT [--anjir-home HOME]
+usage: python -B -m anjirlib.core.seat_runner --serve ENDPOINT [--anjir-home HOME]
+../Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 50806 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+runner: replacing a dead runner pid=50806 at /private/tmp/px8-d10/wl6phoek/main/sock
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 50825 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+runner: refused connection: peer identity unavailable: [Errno 57] Socket is not connected
+runner: replacing a dead runner pid=50880 at /private/tmp/px8-d10/wl6phoek/forged/sock
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 50882 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 50887 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/traceback.py:241: ResourceWarning: unclosed <socket.socket fd=6, family=1, type=1, proto=0>
+  tb.tb_frame.clear()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.
+======================================================================
+FAIL: test_pi_continuation (test_seat_runner.PiContinuationTest.test_pi_continuation) (aspect="A->B->C all continue at A's stored effective directory")
+Spec §5/§14, AC13: A->B->C stay at A's stored effective directory; every bad resume refuses.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-10/tests/test_seat_runner.py", line 2943, in test_pi_continuation
+    self.assertEqual(b_row["pi_session_dir"], a_dir, "B follows A's stored directory")
+AssertionError: '/private/tmp/px8-d10/1_ftjmhv/run/anjir/px8proj/r-a11407e4372f/pi-session' != '/private/tmp/px8-d10/1_ftjmhv/run/anjir/px8proj/r-868b6798a74b/pi-session'
+- /private/tmp/px8-d10/1_ftjmhv/run/anjir/px8proj/r-a11407e4372f/pi-session
+?                                                    ^^ ^^^^^^^^
++ /private/tmp/px8-d10/1_ftjmhv/run/anjir/px8proj/r-868b6798a74b/pi-session
+?                                                   ++++++++ ^ ^
+ : B follows A's stored directory
+
+----------------------------------------------------------------------
+Ran 13 tests in 45.225s
+
+FAILED (failures=1)

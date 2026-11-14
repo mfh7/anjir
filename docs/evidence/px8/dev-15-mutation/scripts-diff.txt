@@ -1,0 +1,193 @@
+diff --git a/scripts/containment.sh b/scripts/containment.sh
+index 4115a46..966401b 100755
+--- a/scripts/containment.sh
++++ b/scripts/containment.sh
+@@ -1,14 +1,14 @@
+-# usage: sh containment.sh ROOT SCRATCH STAMP BRIEFS_DIR
+-# pass = exit 0, no output. Exit 1 lists each unlisted path in a brief, or each file written after STAMP outside
+-# ROOT and SCRATCH in CONTAINMENT_TMP (except CONTAINMENT_TMP/claude-$(id -u)) or in the directory next to ROOT.
+-# Exit 2 = bad input (ROOT, ROOT/.devrun, SCRATCH or BRIEFS_DIR not a directory, no brief, STAMP missing) or a tool error.
+-root=$1 scratch=$2 stamp=$3 briefs=$4
+-tmp=${CONTAINMENT_TMP:-/private/tmp}
+-[ -d "$root" ] && [ -d "$root/.devrun" ] && [ -d "$scratch" ] && [ -d "$briefs" ] && [ -f "$stamp" ] || { echo "bad input"; exit 2; }
+-[ -n "$(find "$briefs" -type f -print)" ] || { echo "no brief in $briefs"; exit 2; }
+-toks=$(rg -o -N --no-filename --pcre2 '(?<![\w.:/<>-])(?:~?/[^\s`"'\''<>|(){}\[\],;*]+|\.\./[^\s`"'\''<>|(){}\[\],;*]*)' -- "$briefs"); rc=$?
+-[ $rc -le 1 ] || { echo "rg failed ($rc)"; exit 2; }
+-new=$(find "$tmp" "$(dirname "$root")" \( -path "$tmp/claude-$(id -u)" -o -path "$root" -o -path "$scratch" \) -prune -o -type f -newer "$stamp" -user "$(id -u)" -print 2>"$root/.devrun/find.err"); rc=$?
+-[ $rc -eq 0 ] || [ ! -s "$root/.devrun/find.err" ] || ! rg -qv 'Permission denied' "$root/.devrun/find.err" || { cat "$root/.devrun/find.err"; exit 2; }
+-out=$(printf '%s\n%s\n' "$toks" "$new" | awk -v r="$root" -v s="$scratch" -v h="$HOME" 'NF{sub(/[.:]+$/,""); if (substr($0,1,2)=="~/") $0=h substr($0,2)} NF && !($0==r || index($0,r"/")==1 || $0==s || index($0,s"/")==1 || $0=="/tmp" || $0=="/private/tmp" || $0=="/dev/null")')
+-[ -z "$out" ] || { printf '%s\n' "$out" | sort -u; exit 1; }
++#!/bin/sh
++# PX8 spec §12: `sh scripts/containment.sh ROOT SLICE STAMP` -- exactly three arguments.
++#
++# A pure delegation to the installed `anjir containment` wrapper on PATH. It performs no path or brief scan and
++# needs no scratch directory, brief store, temp root or owner override: the ledger query is the whole check.
++# stdout, stderr and the exit code are the query's own (0 pass, 1 fail, 2 bad/unreadable input or an active row).
++set -u
++
++if [ "$#" -ne 3 ]; then
++    echo "usage: sh containment.sh ROOT SLICE STAMP" >&2
++    exit 2
++fi
++
++exec anjir containment --root "$1" --slice "$2" --stamp "$3"
+diff --git a/scripts/gate.sh b/scripts/gate.sh
+index d47f5d1..2f68e88 100644
+--- a/scripts/gate.sh
++++ b/scripts/gate.sh
+@@ -1,13 +1,15 @@
+ #!/bin/sh
+-# PS §4.2 PM gate: containment, then the suite and the frozen-item check on a clone of the committed tree at REF.
+-#   sh scripts/gate.sh SLICE SCRATCH REF EXPECTED_TESTS [OVERRIDE]
++# PX8 spec §12 PM gate: containment, then the suite and the frozen-item check on a clone of the committed tree
++# at REF.
++#   sh scripts/gate.sh SLICE SCRATCH REF EXPECTED_TESTS
++# Exactly four arguments. There is no owner override: a fifth argument exits 2.
+ LC_ALL=C
+ export LC_ALL
+ 
+ die() { echo "gate: $1" >&2; exit 2; }
+ 
+-[ "$#" -eq 4 ] || [ "$#" -eq 5 ] || die "usage: gate.sh SLICE SCRATCH REF EXPECTED_TESTS [OVERRIDE]"
+-slice=$1 scratch=$2 ref=$3 expected=$4 override=${5:-}
++[ "$#" -eq 4 ] || die "usage: gate.sh SLICE SCRATCH REF EXPECTED_TESTS"
++slice=$1 scratch=$2 ref=$3 expected=$4
+ case $slice in ''|[!a-z0-9]*|*[!a-z0-9-]*) die "bad SLICE" ;; esac
+ case $expected in ''|0*|*[!0-9]*) die "bad EXPECTED_TESTS" ;; esac
+ here=$(cd "$(dirname "$0")" && pwd -P) || die "cannot resolve the script directory"
+@@ -16,23 +18,10 @@ top=$(git rev-parse --show-toplevel 2>/dev/null) || die "not in a git worktree"
+ [ "$root" = "$(cd "$top" && pwd -P)" ] || die "run from the worktree root"
+ devrun=$root/.devrun/$slice
+ [ -d "$devrun" ] || die "no .devrun/$slice"
++# Spec §12: SCRATCH stays a required existing directory for a compatible operator invocation, but it determines
++# neither grants nor query selection.
++[ -d "$scratch" ] || die "SCRATCH $scratch is not an existing directory"
+ sha=$(git rev-parse --verify --quiet "$ref^{commit}") || die "unknown REF $ref"
+-AWKLIB='
+-function strip(s) { gsub(/^[ \t\r]+|[ \t\r]+$/, "", s); return s }
+-function parse(line,   orig, p, removed, last) {
+-    orig = line; removed = 0; last = 0
+-    while ((p = index(line, " | ")) > 0) { removed += p; last = removed; line = substr(line, p + 1) }
+-    if (last == 0) return 0
+-    PATH_OUT = strip(substr(orig, 1, last - 1)); OWNER_OUT = strip(substr(orig, last + 3))
+-    return (PATH_OUT != "" && OWNER_OUT != "")
+-}
+-'
+-if [ -n "$override" ]; then
+-    case $override in */*) die "OVERRIDE must not contain /" ;; esac
+-    ofile=$devrun/facts/$override
+-    [ -f "$ofile" ] && [ -s "$ofile" ] || die "OVERRIDE is not a non-empty file in .devrun/$slice/facts/"
+-    awk "$AWKLIB"'NF { if (!parse($0)) bad = 1 } END { exit bad }' "$ofile" || die "OVERRIDE line lacks '<path> | <owner>'"
+-fi
+ sha12=$(printf '%s' "$sha" | cut -c1-12)
+ n=1
+ while [ -e "$devrun/gate/$sha12-$n" ] || [ -e "$devrun/facts/gate-$sha12-$n.txt" ]; do n=$((n + 1)); done
+@@ -51,22 +40,74 @@ finish() {
+ }
+ fails=0 errors=0
+ 
+-# Step 3: containment.
++# Spec §12 case 2: the platform temp root. Case 2's fallback directory is created below it, so the platform
++# seam is one small block that the tests patch in a copy (never the host's real /private/tmp or /tmp).
++case $(uname -s) in
++    Darwin) tmp_root=/private/tmp ;;
++    *) tmp_root=/tmp ;;
++esac
++
++# Step 3: containment. Pass ROOT, SLICE and the run-start stamp; save the entire report before branching.
+ stamp=$devrun/run-start
+-briefs=$devrun/briefs
+-cout=$(sh "$here/containment.sh" "$root" "$scratch" "$stamp" "$briefs" < /dev/null 2>&1); crc=$?
+-log containment "sh $here/containment.sh $root $scratch $stamp $briefs" "$cout" "$crc"
++cout=$(sh "$here/containment.sh" "$root" "$slice" "$stamp" < /dev/null 2>&1); crc=$?
++log containment "sh $here/containment.sh $root $slice $stamp" "$cout" "$crc"
+ case $crc in
+ 0) echo "containment: pass" ;;
+-1) if [ -z "$override" ]; then printf '%s\n' "$cout"; echo "containment: fail"; finish fail 1; fi
+-   unlisted=$(printf '%s\n' "$cout" | of="$ofile" awk "$AWKLIB"'BEGIN { while ((getline line < ENVIRON["of"]) > 0) if (line ~ /[^ \t\r]/ && parse(line)) ok[PATH_OUT] = 1 } NF && !($0 in ok)')
+-   if [ -n "$unlisted" ]; then printf '%s\n' "$unlisted"; echo "containment: fail"; finish fail 1; fi
+-   k=$(printf '%s\n' "$cout" | awk 'NF' | wc -l | tr -d ' ')
+-   echo "containment: override $override ($k listed)"
+-   { echo "== override"; cat "$ofile"; } >> "$report" ;;
++1) printf '%s\n' "$cout"; echo "containment: fail"; finish fail 1 ;;
+ *) echo "containment: error (exit $crc)"; finish error 2 ;;
+ esac
+ 
++# Spec §12's three TMPDIR cases. A failed containment stops the gate above, so the report is always present
++# here and its first line always carries the project field case 2 needs.
++project=
++for word in $(printf '%s\n' "$cout" | sed -n '1s/^containment //p'); do
++    case $word in
++    project=*) project=${word#project=} ;;
++    esac
++done
++[ -n "$project" ] || die "the containment report has no project field"
++
++case ${TMPDIR-} in
++'')
++    # Case 2: unset. Fall back below the platform temp root, outside every git tree. <p> is the report's own
++    # project field (the same sessions.project_id(ROOT) the runner stored), never a shell recomputation.
++    p8=$(printf '%s' "$project" | cut -c1-8)
++    case $p8 in ''|[!A-Za-z0-9]*|*[!A-Za-z0-9_-]*) die "unsafe project prefix '$p8' in the containment report" ;; esac
++    # Spec §12 arithmetic: 34 + len(SLICE) + 51 <= 103 bytes of sun_path, so len(SLICE) <= 18.
++    [ "${#slice}" -le 18 ] || die "SLICE '$slice' is ${#slice} characters; the unset-TMPDIR fallback allows at most 18. Set TMPDIR to an absolute path outside every git tree to use a longer slice"
++    TMPDIR=$tmp_root/anjir/$p8/gate-$slice
++    # `umask 077` makes every component this creates 0700, matching the fallback directory's own mode.
++    if [ ! -d "$TMPDIR" ]; then
++        (umask 077 && mkdir -p "$TMPDIR") || die "cannot create the fallback TMPDIR $TMPDIR"
++    fi
++    chmod 700 "$TMPDIR" || die "cannot set mode 0700 on the fallback TMPDIR $TMPDIR"
++    echo "tmpdir: fallback $TMPDIR" | tee -a "$report" >/dev/null
++    ;;
++*)
++    # Cases 1 and 3: an absolute caller path. Strip trailing separators, walk to the nearest existing ancestor,
++    # resolve that part, then ask git whether it is inside a work tree. The operand is never a nonexistent
++    # $TMPDIR itself: `git -C` on a missing path fails with rc 128 before any repository lookup and would
++    # misclassify a not-yet-created in-tree directory as "outside every git tree" (spec §12 case 3).
++    case $TMPDIR in
++    /*) ;;
++    *) die "TMPDIR $TMPDIR is not an absolute path" ;;
++    esac
++    probe=$TMPDIR
++    while [ "${probe%/}" != "$probe" ] && [ "$probe" != "/" ]; do probe=${probe%/}; done
++    while [ ! -e "$probe" ]; do
++        [ "$probe" = "/" ] && break
++        probe=$(dirname "$probe")
++    done
++    probe=$(cd "$probe" 2>/dev/null && pwd -P) || die "cannot resolve the existing ancestor of TMPDIR $TMPDIR"
++    if inside=$(git -C "$probe" rev-parse --show-toplevel 2>/dev/null); then
++        die "TMPDIR $TMPDIR is inside the git work tree $inside; set TMPDIR to an absolute path outside every git tree"
++    fi
++    TMPDIR=$(printf '%s' "$TMPDIR")
++    echo "tmpdir: caller $TMPDIR ancestor=$probe" | tee -a "$report" >/dev/null
++    ;;
++esac
++export TMPDIR
++
+ # Step 4: clone of the committed tree at SHA.
+ clone=$devrun/gate/$sha12-$n
+ mkdir -p "$devrun/gate" || { echo "clone: error"; finish error 2; }
+@@ -79,9 +120,9 @@ if [ "$clrc" -eq 0 ]; then
+ fi
+ [ "$clrc" -eq 0 ] || { echo "clone: error"; finish error 2; }
+ 
+-# Step 5: suite in the clone.
+-sout=$(cd "$clone" && env -i HOME="$HOME" PATH="$PATH" python3 -m unittest discover -s tests -t tests < /dev/null 2>&1); src=$?
+-log suite 'env -i HOME="$HOME" PATH="$PATH" python3 -m unittest discover -s tests -t tests' "$sout" "$src"
++# Step 5: suite in the clone. Both env-i calls receive the validated absolute TMPDIR (spec §12).
++sout=$(cd "$clone" && env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" python3 -m unittest discover -s tests -t tests < /dev/null 2>&1); src=$?
++log suite 'env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" python3 -m unittest discover -s tests -t tests' "$sout" "$src"
+ ran=$(printf '%s\n' "$sout" | sed -n 's/^Ran \([0-9][0-9]*\) tests\{0,1\} in .*/\1/p' | tail -n 1)
+ if [ "$src" -ne 0 ]; then
+     echo "suite: fail (exit $src)"; fails=1
+@@ -92,8 +133,8 @@ else
+ fi
+ 
+ # Step 6: frozen items in the clone; runs even when the suite failed.
+-frout=$(cd "$clone" && env -i HOME="$HOME" PATH="$PATH" python3 scripts/verify_frozen_items.py < /dev/null 2>&1); frrc=$?
+-log frozen 'env -i HOME="$HOME" PATH="$PATH" python3 scripts/verify_frozen_items.py' "$frout" "$frrc"
++frout=$(cd "$clone" && env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" python3 scripts/verify_frozen_items.py < /dev/null 2>&1); frrc=$?
++log frozen 'env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" python3 scripts/verify_frozen_items.py' "$frout" "$frrc"
+ case $frrc in
+ 0) echo "frozen: pass" ;;
+ 1) echo "frozen: fail"; fails=1 ;;

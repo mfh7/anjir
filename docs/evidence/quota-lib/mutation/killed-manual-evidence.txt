@@ -1,0 +1,50 @@
+=== M1-no-account-a
+before  sha256 1e3bf3267b3ae9511160a7f588e26a59ab9ae3125353d290b1c66e290578022c
+mutated sha256 48ceab6676e962b85f0eb07bce11693d5a17bc6413b6f8167616dcf1a3221fce
+diff:
+diff --git a/scripts/quota_lib.py b/scripts/quota_lib.py
+index acf9efd..d849963 100644
+--- a/scripts/quota_lib.py
++++ b/scripts/quota_lib.py
+@@ -740,5 +740,5 @@ def claude_accounts():
+     """`[(account, config_dir)]` for every configured account; `None` means "no CLAUDE_CONFIG_DIR"."""
+     out = []
+-    if claude_account_a():
++    if False:
+         out.append(("a", None))
+     if claude_account_b():
+Ran 295 tests in 3.760s
+
+FAILED (failures=9)
+FAIL: test_a_lane_never_raises_on_a_corrupt_credentials_file (test_quota_lib.CredentialsFallbackCorruptFileCase.test_a_lane_never_raises_on_a_corrupt_credentials_file)
+FAIL: test_claude_accounts_listing (test_quota_lib.DefaultFetchersCase.test_claude_accounts_listing)
+FAIL: test_one_account_failure_is_isolated (test_quota_lib.DefaultFetchersCase.test_one_account_failure_is_isolated)
+FAIL: test_a_fails_b_still_attempted_and_kept (test_capacity_machine.ClaudePerAccountFailureCase.test_a_fails_b_still_attempted_and_kept)
+FAIL: test_b_fails_a_rows_are_not_discarded (test_capacity_machine.ClaudePerAccountFailureCase.test_b_fails_a_rows_are_not_discarded)
+FAIL: test_both_fail_two_named_unknown_rows (test_capacity_machine.ClaudePerAccountFailureCase.test_both_fail_two_named_unknown_rows)
+restored sha256 1e3bf3267b3ae9511160a7f588e26a59ab9ae3125353d290b1c66e290578022c
+restore byte_equal= True
+
+=== M2-no-valueerror-fallback
+before  sha256 1e3bf3267b3ae9511160a7f588e26a59ab9ae3125353d290b1c66e290578022c
+mutated sha256 61ddc5f3d441909203fb56a1bf64f0b9fbc95845e7bb0259a4a1f247818b2cf6
+diff:
+diff --git a/scripts/quota_lib.py b/scripts/quota_lib.py
+index acf9efd..c1ae64a 100644
+--- a/scripts/quota_lib.py
++++ b/scripts/quota_lib.py
+@@ -162,5 +162,5 @@ def claude_oauth_token(config_dir=None, timeout=5):
+         with open(os.path.join(_claude_config_dir(config_dir), ".credentials.json")) as f:
+             return (json.load(f).get("claudeAiOauth") or {}).get("accessToken")
+-    except (OSError, ValueError):
++    except (OSError,):
+         return None
+ 
+Ran 295 tests in 3.581s
+
+FAILED (errors=2)
+ERROR: test_corrupt_credentials_file_returns_none (test_quota_lib.CredentialsFallbackCorruptFileCase.test_corrupt_credentials_file_returns_none)
+ERROR: test_empty_credentials_file_returns_none (test_quota_lib.CredentialsFallbackCorruptFileCase.test_empty_credentials_file_returns_none)
+restored sha256 1e3bf3267b3ae9511160a7f588e26a59ab9ae3125353d290b1c66e290578022c
+restore byte_equal= True
+

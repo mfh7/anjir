@@ -1,0 +1,77 @@
+{
+  "result": "PASS",
+  "cases": [
+    {
+      "name": "atomic checkpoint round-trip preserves all recorded state",
+      "result": "PASS"
+    },
+    {
+      "name": "refresh withheld before checkpoint verification",
+      "result": "PASS"
+    },
+    {
+      "name": "35% does not force wrap; Sol 50/60/70 boundaries reserve token headroom",
+      "result": "PASS"
+    },
+    {
+      "name": "warning is not a hard stop; actual hard guard and unknown context gate new work",
+      "result": "PASS"
+    },
+    {
+      "name": "routine low-context task completion is not a human gate",
+      "result": "PASS"
+    },
+    {
+      "name": "real authority/scope decision remains human-gated",
+      "result": "PASS"
+    },
+    {
+      "name": "native SessionManager.newSession gives a distinct synthetic session",
+      "result": "PASS"
+    },
+    {
+      "name": "old synthetic transcript survives the storage reset",
+      "result": "PASS"
+    },
+    {
+      "name": "successor context does not silently inherit raw old transcript",
+      "result": "PASS"
+    },
+    {
+      "name": "pending outbox request resumes polling, never duplicated launch",
+      "result": "PASS"
+    },
+    {
+      "name": "late terminal outbox observation can be reconciled after refresh",
+      "result": "PASS"
+    },
+    {
+      "name": "approvals survive without being broadened by refresh",
+      "result": "PASS"
+    },
+    {
+      "name": "stale prior generation is rejected by simulated owner check",
+      "result": "PASS"
+    },
+    {
+      "name": "refresh waits for local idle and verified durable checkpoint",
+      "result": "PASS"
+    },
+    {
+      "name": "remote pending request need not be cancelled at a local idle boundary",
+      "result": "PASS"
+    },
+    {
+      "name": "obsolete summary cannot supersede checkpoint decision revision",
+      "result": "PASS"
+    }
+  ],
+  "temporaryFixtureRoot": "/tmp/anjir-context-wrap-sim-Y20a3K",
+  "scope": "Offline written-policy reference checks plus real native SessionManager storage reset in temporary files only.",
+  "limitations": [
+    "No active-session /new",
+    "No installed auto-refresh controller or measured fresh prompt percentage",
+    "Policy/owner cases are synthetic assertions, not runtime enforcement",
+    "No PM/provider/model calls, extensions or global session/config modification"
+  ]
+}

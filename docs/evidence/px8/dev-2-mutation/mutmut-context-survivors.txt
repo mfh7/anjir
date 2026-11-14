@@ -1,0 +1,9 @@
+/Users/user/.cache/uv/archive-v0/nK5ylPfJ5A1zLVga/lib/python3.12/site-packages/mutmut/configuration.py:143: UserWarning: The config paths_to_mutate is deprecated. Please rename it to source_paths
+  warnings.warn("The config paths_to_mutate is deprecated. Please rename it to source_paths")
+/Users/user/.cache/uv/archive-v0/nK5ylPfJ5A1zLVga/lib/python3.12/site-packages/mutmut/configuration.py:152: UserWarning: The config tests_dir is deprecated. Please add the path to pytest_add_cli_args_test_selection instead
+  warnings.warn(
+    anjirlib.core.context.x__usage_record__mutmut_2: survived
+    anjirlib.core.context.x__usage_record__mutmut_4: survived
+    anjirlib.core.context.x__usage_record__mutmut_6: survived
+    anjirlib.core.context.x_pm_refresh_gate__mutmut_26: survived
+    anjirlib.core.context.x_pm_refresh_gate__mutmut_54: survived

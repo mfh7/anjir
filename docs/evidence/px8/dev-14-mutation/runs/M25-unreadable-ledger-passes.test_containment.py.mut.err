@@ -1,0 +1,242 @@
+..........FFFFFFFFFFFFF.......
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='absent-stamp')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 325, in query_error_matrix
+    case.assertEqual((rc, out), (2, ""), out)
+AssertionError: Tuples differ: (0, '') != (2, '')
+
+First differing element 0:
+0
+2
+
+- (0, '')
+?  ^
+
++ (2, '')
+?  ^
+ : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='stamp-is-a-directory')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 332, in query_error_matrix
+    case.assertEqual((rc, out), (2, ""), out)
+AssertionError: Tuples differ: (0, '') != (2, '')
+
+First differing element 0:
+0
+2
+
+- (0, '')
+?  ^
+
++ (2, '')
+?  ^
+ : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='unreadable-stamp')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 341, in query_error_matrix
+    case.assertEqual((rc, out), (2, ""), out)
+AssertionError: Tuples differ: (0, '') != (2, '')
+
+First differing element 0:
+0
+2
+
+- (0, '')
+?  ^
+
++ (2, '')
+?  ^
+ : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='future-stamp')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 347, in query_error_matrix
+    case.assertEqual((rc, out), (2, ""), out)
+AssertionError: Tuples differ: (0, '') != (2, '')
+
+First differing element 0:
+0
+2
+
+- (0, '')
+?  ^
+
++ (2, '')
+?  ^
+ : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='invalid-slice', slice='Bad Slice')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 353, in query_error_matrix
+    case.assertEqual((rc, out), (2, ""), out)
+AssertionError: Tuples differ: (0, '') != (2, '')
+
+First differing element 0:
+0
+2
+
+- (0, '')
+?  ^
+
++ (2, '')
+?  ^
+ : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='invalid-slice', slice='')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 353, in query_error_matrix
+    case.assertEqual((rc, out), (2, ""), out)
+AssertionError: Tuples differ: (0, '') != (2, '')
+
+First differing element 0:
+0
+2
+
+- (0, '')
+?  ^
+
++ (2, '')
+?  ^
+ : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='invalid-slice', slice='px8 ')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 353, in query_error_matrix
+    case.assertEqual((rc, out), (2, ""), out)
+AssertionError: Tuples differ: (0, '') != (2, '')
+
+First differing element 0:
+0
+2
+
+- (0, '')
+?  ^
+
++ (2, '')
+?  ^
+ : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='invalid-slice', slice='px8/x')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 353, in query_error_matrix
+    case.assertEqual((rc, out), (2, ""), out)
+AssertionError: Tuples differ: (0, '') != (2, '')
+
+First differing element 0:
+0
+2
+
+- (0, '')
+?  ^
+
++ (2, '')
+?  ^
+ : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='root-is-not-a-directory')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 361, in query_error_matrix
+    case.assertEqual((rc, out), (2, ""), out)
+AssertionError: Tuples differ: (0, '') != (2, '')
+
+First differing element 0:
+0
+2
+
+- (0, '')
+?  ^
+
++ (2, '')
+?  ^
+ : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='root-is-not-a-git-root')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 371, in query_error_matrix
+    case.assertEqual((rc, out), (2, ""), out)
+AssertionError: Tuples differ: (0, '') != (2, '')
+
+First differing element 0:
+0
+2
+
+- (0, '')
+?  ^
+
++ (2, '')
+?  ^
+ : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='absent-project')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 385, in query_error_matrix
+    case.assertEqual((rc, out), (2, ""), out)
+AssertionError: Tuples differ: (0, '') != (2, '')
+
+First differing element 0:
+0
+2
+
+- (0, '')
+?  ^
+
++ (2, '')
+?  ^
+ : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='unreadable-ledger')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 406, in query_error_matrix
+    case.assertEqual((rc, out), (2, ""), out)
+AssertionError: Tuples differ: (0, '') != (2, '')
+
+First differing element 0:
+0
+2
+
+- (0, '')
+?  ^
+
++ (2, '')
+?  ^
+ : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='cli-preserves-the-exit-code')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 477, in query_error_matrix
+    case.assertEqual(bad_stamp.returncode, 2, bad_stamp.stderr)
+AssertionError: 0 != 2 : anjir: containment: stamp /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/.devrun/px2/tmp4wruu8n9/absent-stamp is absent
+
+
+----------------------------------------------------------------------
+Ran 18 tests in 3.234s
+
+FAILED (failures=13)

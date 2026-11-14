@@ -1,0 +1,15 @@
+{
+  "request_id": "PI-CONTINUATION-STOP-CONSULT-20261015-01",
+  "binding": {
+    "name": "pm",
+    "harness": "claude",
+    "native_id": "e7d54267-a07d-4a32-b5fc-22f3132ba870",
+    "socket": "/tmp/cc-socks/71975.sock",
+    "cwd": "/Users/user/VSCode/anjir/.devrun/pi-outbox/PI-ZAI-WRAPPER-DEADLINE-CORRECTION-20261015-01/staged-r3"
+  },
+  "transcript": "/Users/user/.claude/projects/-Users-user-VSCode-anjir/e7d54267-a07d-4a32-b5fc-22f3132ba870.jsonl",
+  "offset_before": 3705507,
+  "sent_at": 1792033176.698825,
+  "external_relay": true,
+  "initial_attempt": "stopped before delivery at cwd assertion; current staged-r3 cwd verified"
+}

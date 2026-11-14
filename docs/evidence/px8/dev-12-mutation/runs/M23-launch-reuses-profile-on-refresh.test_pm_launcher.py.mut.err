@@ -1,0 +1,196 @@
+.runner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+EEEEEEEEEE
+======================================================================
+ERROR: test_pm_exec (test_pm_launcher.PmExecTest.test_pm_exec) (aspect='the terminal is preserved by direct exec, never proxied')
+Spec §13: runner first, no descriptors, kernel peer identity, and a direct exec that keeps the tty.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 601, in test_pm_exec
+    self.assertEqual(self.launch(), 0)
+                     ^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 486, in launch
+    return pm_launcher.launch(list(argv), project_root=self.repo, worktrees_root=self.worktrees,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/pm_launcher.py", line 160, in launch
+    info = _send_registration(sock, payload)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/pm_launcher.py", line 132, in _send_registration
+    raise AnjirError(f"pm-launch: {body.get('reason') or 'refused'}", int(body.get("status", 2)))
+anjirlib.core.errors.AnjirError: pm-launch: run area /private/tmp/px8-d12/gxfo4rxg/run/anjir/pmproj/r-000000000000 already exists; run ids are unique and an area is never reused
+
+======================================================================
+ERROR: test_pm_policy (test_pm_launcher.PmPolicyTest.test_pm_policy) (aspect='a Pi PM keeps its configured command and gets the VPS prefix')
+Spec §13: the PM list per platform, no seat grants, the PM profile, quoting and forwarding.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 878, in test_pm_policy
+    self.assertEqual(self.launch(argv=["pi", "-p", "hello"], env=env), 0)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 486, in launch
+    return pm_launcher.launch(list(argv), project_root=self.repo, worktrees_root=self.worktrees,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/pm_launcher.py", line 160, in launch
+    info = _send_registration(sock, payload)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/pm_launcher.py", line 132, in _send_registration
+    raise AnjirError(f"pm-launch: {body.get('reason') or 'refused'}", int(body.get("status", 2)))
+anjirlib.core.errors.AnjirError: pm-launch: run area /private/tmp/px8-d12/9fxtyx0v/run/anjir/pmproj/r-000000000000 already exists; run ids are unique and an area is never reused
+
+======================================================================
+ERROR: test_pm_refresh (test_pm_launcher.PmRefreshTest.test_pm_refresh) (aspect='a refresh is a new pid, a new row and a new immutable profile')
+Spec §13: a refresh is a new launcher, a new pid, a new row and a new immutable profile.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/seat_runner.py", line 734, in allocate_area
+    os.mkdir(path, 0o700)
+FileExistsError: [Errno 17] File exists: '/private/tmp/px8-d12/20knocsb/run/anjir/pmproj/r-000000000000'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 928, in test_pm_refresh
+    first_info = seat_runner.register_pm(
+                 ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/seat_runner.py", line 1803, in register_pm
+    allocate_area(project, run_id, platform)
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/seat_runner.py", line 736, in allocate_area
+    raise AnjirError(f"run area {path} already exists; run ids are unique and an area is never reused",
+anjirlib.core.errors.AnjirError: run area /private/tmp/px8-d12/20knocsb/run/anjir/pmproj/r-000000000000 already exists; run ids are unique and an area is never reused
+
+======================================================================
+ERROR: test_pm_refresh (test_pm_launcher.PmRefreshTest.test_pm_refresh) (aspect='the earlier PM ends and is closed without touching the new row')
+Spec §13: a refresh is a new launcher, a new pid, a new row and a new immutable profile.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 970, in test_pm_refresh
+    self.wait_row_ended(first_info["run_id"])
+                        ^^^^^^^^^^
+UnboundLocalError: cannot access local variable 'first_info' where it is not associated with a value
+
+======================================================================
+ERROR: test_pm_refresh (test_pm_launcher.PmRefreshTest.test_pm_refresh) (aspect='a VPS PM refresh creates a new area and trace, never a profile')
+Spec §13: a refresh is a new launcher, a new pid, a new row and a new immutable profile.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 976, in test_pm_refresh
+    self.assertEqual(self.launch(argv=["pi", "-p", "one"]), 0)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 486, in launch
+    return pm_launcher.launch(list(argv), project_root=self.repo, worktrees_root=self.worktrees,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/pm_launcher.py", line 160, in launch
+    info = _send_registration(sock, payload)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/pm_launcher.py", line 132, in _send_registration
+    raise AnjirError(f"pm-launch: {body.get('reason') or 'refused'}", int(body.get("status", 2)))
+anjirlib.core.errors.AnjirError: pm-launch: run area /private/tmp/px8-d12/20knocsb/run/anjir/pmproj/r-000000000000 already exists; run ids are unique and an area is never reused
+
+======================================================================
+ERROR: test_pm_registration (test_pm_launcher.PmRegistrationTest.test_pm_registration) (aspect='the VPS trace is <area>/st.txt, not a fabricated log pointer')
+Spec §13: the row, ingestion before ended_at, recovery by start identity, closure on exit.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/seat_runner.py", line 734, in allocate_area
+    os.mkdir(path, 0o700)
+FileExistsError: [Errno 17] File exists: '/private/tmp/px8-d12/ix9ebhy3/run/anjir/pmproj/r-000000000000'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 677, in test_pm_registration
+    info = seat_runner.register_pm(pm_payload(self.repo, self.worktrees, self.ledger, self.project,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/seat_runner.py", line 1803, in register_pm
+    allocate_area(project, run_id, platform)
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/seat_runner.py", line 736, in allocate_area
+    raise AnjirError(f"run area {path} already exists; run ids are unique and an area is never reused",
+anjirlib.core.errors.AnjirError: run area /private/tmp/px8-d12/ix9ebhy3/run/anjir/pmproj/r-000000000000 already exists; run ids are unique and an area is never reused
+
+======================================================================
+ERROR: test_pm_registration (test_pm_launcher.PmRegistrationTest.test_pm_registration) (aspect="register_pm starts the monitor that owns the row's lifetime")
+Spec §13: the row, ingestion before ended_at, recovery by start identity, closure on exit.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/seat_runner.py", line 734, in allocate_area
+    os.mkdir(path, 0o700)
+FileExistsError: [Errno 17] File exists: '/private/tmp/px8-d12/ix9ebhy3/run/anjir/pmproj/r-000000000000'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 694, in test_pm_registration
+    info = seat_runner.register_pm(pm_payload(self.repo, self.worktrees, self.ledger, self.project),
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/seat_runner.py", line 1803, in register_pm
+    allocate_area(project, run_id, platform)
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/seat_runner.py", line 736, in allocate_area
+    raise AnjirError(f"run area {path} already exists; run ids are unique and an area is never reused",
+anjirlib.core.errors.AnjirError: run area /private/tmp/px8-d12/ix9ebhy3/run/anjir/pmproj/r-000000000000 already exists; run ids are unique and an area is never reused
+
+======================================================================
+ERROR: test_pm_registration (test_pm_launcher.PmRegistrationTest.test_pm_registration) (aspect='a dead persisted PM row is ingested then closed by recovery')
+Spec §13: the row, ingestion before ended_at, recovery by start identity, closure on exit.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/seat_runner.py", line 734, in allocate_area
+    os.mkdir(path, 0o700)
+FileExistsError: [Errno 17] File exists: '/private/tmp/px8-d12/ix9ebhy3/run/anjir/pmproj/r-000000000000'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 706, in test_pm_registration
+    info = seat_runner.register_pm(pm_payload(self.repo, self.worktrees, self.ledger, self.project),
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/seat_runner.py", line 1803, in register_pm
+    allocate_area(project, run_id, platform)
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/seat_runner.py", line 736, in allocate_area
+    raise AnjirError(f"run area {path} already exists; run ids are unique and an area is never reused",
+anjirlib.core.errors.AnjirError: run area /private/tmp/px8-d12/ix9ebhy3/run/anjir/pmproj/r-000000000000 already exists; run ids are unique and an area is never reused
+
+======================================================================
+ERROR: test_pm_registration (test_pm_launcher.PmRegistrationTest.test_pm_registration) (aspect='a live persisted PM row is recovered by start identity, once')
+Spec §13: the row, ingestion before ended_at, recovery by start identity, closure on exit.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/seat_runner.py", line 734, in allocate_area
+    os.mkdir(path, 0o700)
+FileExistsError: [Errno 17] File exists: '/private/tmp/px8-d12/ix9ebhy3/run/anjir/pmproj/r-000000000000'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 723, in test_pm_registration
+    info = seat_runner.register_pm(pm_payload(self.repo, self.worktrees, self.ledger, self.project),
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/seat_runner.py", line 1803, in register_pm
+    allocate_area(project, run_id, platform)
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/seat_runner.py", line 736, in allocate_area
+    raise AnjirError(f"run area {path} already exists; run ids are unique and an area is never reused",
+anjirlib.core.errors.AnjirError: run area /private/tmp/px8-d12/ix9ebhy3/run/anjir/pmproj/r-000000000000 already exists; run ids are unique and an area is never reused
+
+======================================================================
+ERROR: test_pm_registration (test_pm_launcher.PmRegistrationTest.test_pm_registration) (aspect='a VPS PM ingests its trace before ended_at')
+Spec §13: the row, ingestion before ended_at, recovery by start identity, closure on exit.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/seat_runner.py", line 734, in allocate_area
+    os.mkdir(path, 0o700)
+FileExistsError: [Errno 17] File exists: '/private/tmp/px8-d12/ix9ebhy3/run/anjir/pmproj/r-000000000000'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 745, in test_pm_registration
+    info = seat_runner.register_pm(pm_payload(self.repo, self.worktrees, self.ledger, self.project,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/seat_runner.py", line 1803, in register_pm
+    allocate_area(project, run_id, platform)
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/seat_runner.py", line 736, in allocate_area
+    raise AnjirError(f"run area {path} already exists; run ids are unique and an area is never reused",
+anjirlib.core.errors.AnjirError: run area /private/tmp/px8-d12/ix9ebhy3/run/anjir/pmproj/r-000000000000 already exists; run ids are unique and an area is never reused
+
+----------------------------------------------------------------------
+Ran 5 tests in 2.238s
+
+FAILED (errors=10)

@@ -1,0 +1,179 @@
+FFFFFFEFFFFFF/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/anjirlib/core/db.py:317: ResourceWarning: unclosed file <_io.FileIO name=6 mode='rb' closefd=True>
+  columns = {row[1] for row in conn.execute(f'PRAGMA table_info({table})')}
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/anjirlib/core/db.py:317: ResourceWarning: unclosed file <_io.FileIO name=8 mode='rb' closefd=True>
+  columns = {row[1] for row in conn.execute(f'PRAGMA table_info({table})')}
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+FEF.F
+======================================================================
+ERROR: test_s10_verdicts_and_exit_codes (test_seat_runs_process.ProcBase.test_s10_verdicts_and_exit_codes)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 665, in test_s10_verdicts_and_exit_codes
+    self.assertEqual(self.read(log), "")
+                     ^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 582, in read
+    with open(path, encoding="utf-8", errors="replace") as handle:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/private/tmp/px8-d9/27l7vik3/repo/.devrun/px3/run6-a2e989.log'
+
+======================================================================
+ERROR: test_s17_override (test_seat_runs_process.ProcBase.test_s17_override)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 916, in test_s17_override
+    first = self.executed()[-1]
+            ~~~~~~~~~~~~~~~^^^^
+IndexError: list index out of range
+
+======================================================================
+FAIL: test_s09_success_row_and_lines (test_seat_runs_process.ProcBase.test_s09_success_row_and_lines)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 587, in test_s09_success_row_and_lines
+    self.assertEqual(r.returncode, 0, r.stderr)
+AssertionError: 2 != 0 : anjir: seat-run: --brief FILE is required: every executable launch carries one brief
+
+
+======================================================================
+FAIL: test_s10_verdicts_and_exit_codes (test_seat_runs_process.ProcBase.test_s10_verdicts_and_exit_codes) (code="print('blocking: finding 1')")
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 662, in test_s10_verdicts_and_exit_codes
+    self.assertEqual(r.returncode, exit_code, r.stderr)
+AssertionError: 2 != 0 : anjir: seat-run: --brief FILE is required: every executable launch carries one brief
+
+
+======================================================================
+FAIL: test_s10_verdicts_and_exit_codes (test_seat_runs_process.ProcBase.test_s10_verdicts_and_exit_codes) (code="print('blocked: missing input')")
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 662, in test_s10_verdicts_and_exit_codes
+    self.assertEqual(r.returncode, exit_code, r.stderr)
+AssertionError: 2 != 0 : anjir: seat-run: --brief FILE is required: every executable launch carries one brief
+
+
+======================================================================
+FAIL: test_s10_verdicts_and_exit_codes (test_seat_runs_process.ProcBase.test_s10_verdicts_and_exit_codes) (code="import sys; print('OK'); sys.exit(3)")
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 662, in test_s10_verdicts_and_exit_codes
+    self.assertEqual(r.returncode, exit_code, r.stderr)
+AssertionError: 2 != 3 : anjir: seat-run: --brief FILE is required: every executable launch carries one brief
+
+
+======================================================================
+FAIL: test_s10_verdicts_and_exit_codes (test_seat_runs_process.ProcBase.test_s10_verdicts_and_exit_codes) (code="import sys; sys.stdout.buffer.write(b'\\xff\\xfe\\nOK\\n')")
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 662, in test_s10_verdicts_and_exit_codes
+    self.assertEqual(r.returncode, exit_code, r.stderr)
+AssertionError: 2 != 0 : anjir: seat-run: --brief FILE is required: every executable launch carries one brief
+
+
+======================================================================
+FAIL: test_s10_verdicts_and_exit_codes (test_seat_runs_process.ProcBase.test_s10_verdicts_and_exit_codes) (code='pass')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 662, in test_s10_verdicts_and_exit_codes
+    self.assertEqual(r.returncode, exit_code, r.stderr)
+AssertionError: 2 != 0 : anjir: seat-run: --brief FILE is required: every executable launch carries one brief
+
+
+======================================================================
+FAIL: test_s11_spawn_errors (test_seat_runs_process.ProcBase.test_s11_spawn_errors)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 677, in test_s11_spawn_errors
+    self.assertEqual(r.returncode, 127, r.stderr)
+AssertionError: 2 != 127 : anjir: seat-run: --brief FILE is required: every executable launch carries one brief
+
+
+======================================================================
+FAIL: test_s12_input_errors (test_seat_runs_process.ProcBase.test_s12_input_errors) [log exists]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 722, in test_s12_input_errors
+    self.assertIn(msg, r.stderr)
+AssertionError: 'log exists' not found in 'anjir: seat-run: --brief FILE is required: every executable launch carries one brief\n'
+
+======================================================================
+FAIL: test_s12_input_errors (test_seat_runs_process.ProcBase.test_s12_input_errors)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 730, in test_s12_input_errors
+    self.assertIn("refusal not recorded:", r.stderr)
+AssertionError: 'refusal not recorded:' not found in 'anjir: seat-run: --brief FILE is required: every executable launch carries one brief\n'
+
+======================================================================
+FAIL: test_s13_args_stdin_passthrough (test_seat_runs_process.ProcBase.test_s13_args_stdin_passthrough)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 741, in test_s13_args_stdin_passthrough
+    self.assertEqual(r.returncode, 0, r.stderr)
+AssertionError: 2 != 0 : anjir: seat-run: --brief FILE is required: every executable launch carries one brief
+
+
+======================================================================
+FAIL: test_s14_signal_forwarding (test_seat_runs_process.ProcBase.test_s14_signal_forwarding)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 791, in test_s14_signal_forwarding
+    rec, _ = self._signal_run(code)
+             ^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 768, in _signal_run
+    self.assertTrue(rec.stdout.readline().startswith("seat-run r-"))  # the runner's start line
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true
+
+======================================================================
+FAIL: test_s15_no_project_and_guards (test_seat_runs_process.ProcBase.test_s15_no_project_and_guards)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 826, in test_s15_no_project_and_guards
+    self.assertIn("no-project", r.stderr)
+AssertionError: 'no-project' not found in 'anjir: seat-run: --brief FILE is required: every executable launch carries one brief\n'
+
+======================================================================
+FAIL: test_s16_env (test_seat_runs_process.ProcBase.test_s16_env)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 870, in test_s16_env
+    self.assertEqual(r.returncode, 0, r.stderr)
+AssertionError: 2 != 0 : anjir: seat-run: --brief FILE is required: every executable launch carries one brief
+
+
+======================================================================
+FAIL: test_s18_guard_transaction (test_seat_runs_process.ProcBase.test_s18_guard_transaction)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 962, in test_s18_guard_transaction
+    self.assertEqual(sorted(p.returncode for p in ps), [0, 2])
+AssertionError: Lists differ: [2, 2] != [0, 2]
+
+First differing element 0:
+2
+0
+
+- [2, 2]
+?  ^
+
++ [0, 2]
+?  ^
+
+
+======================================================================
+FAIL: test_s20_refusal_removal_is_best_effort_and_closes_connection (test_seat_runs_process.ProcBase.test_s20_refusal_removal_is_best_effort_and_closes_connection)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 1048, in test_s20_refusal_removal_is_best_effort_and_closes_connection
+    self.assertEqual(r.stderr,
+AssertionError: 'anjir: seat-run: --brief FILE is required: every executabl[24 chars]ef\n' != 'anjir: seat-run: refusal not recorded: ledger /private/tmp[36 chars]le\n'
+- anjir: seat-run: --brief FILE is required: every executable launch carries one brief
++ anjir: seat-run: refusal not recorded: ledger /private/tmp/px8-d9/spjm7m6s is not a regular file
+
+
+----------------------------------------------------------------------
+Ran 12 tests in 8.203s
+
+FAILED (failures=15, errors=2)

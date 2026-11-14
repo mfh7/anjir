@@ -1,0 +1,9 @@
+# PX8 Task 3 gate (pm, 2026-10-19 09:10 WIB)
+
+Developer: DeepSeek V4.1 Flash (`dsf-dev-px8-3`, run `r-0913ab079c3e`, 67.9 min) from `db6a26e` (cherry-pick of PF `505cee0`, the host-independent `tests/test_handover.py` fix proved in `docs/evidence/pf/dev-3-gate.md`). Commits `ba9d6b6` (feat), `395df7f` (mutation evidence), `55569db` (plan ambiguities, final `/private/tmp/anjir` checks); report `dev-3-deepseek.md`, verdict `OK`, 29/29 manual mutants killed. Containment after the run: no new file outside the copy and its TMPDIR; `/private/tmp/anjir` empty.
+
+- **Mac**, fresh clone of `55569db`, external TMPDIR: `Ran 828 tests`, `OK`; `/private/tmp/anjir` still empty afterwards.
+- **VPS** (`ssh vps-dev`, `/usr/bin/python3` 3.12.3, clone of a bundle of `55569db` in `~/tmp/px8-gate-3/`, external `TMPDIR`/`HOME`/`ANJIR_DB`, `~/.cache/opencode/bin` first on PATH): `Ran 828 tests`, `OK (skipped=2)`. Skips: `test_foundation...test_version_guard_under_old_system_python` (pre-existing, no pre-3.12 python) and the Mac-only native shim subtest of `test_seat_sandbox` (spec §17 opposite host). The Task 2 host-specific handover failure is gone.
+- Report §5 says `.devrun/px8/facts/spikes-45-49/s48-sc.c` is absent: it is absent only from the clone (`.devrun/` is ignored); it exists in the pm worktree and its line 4 is `int sandbox_check(pid_t pid, const char *operation, int type, ...);`, the variadic declaration the shim uses.
+
+pm mistake in this gate: a verbose rerun to name the skips was started on the VPS without the external `TMPDIR`/`HOME`/`ANJIR_DB`; it was killed after under two minutes. It left two temporary directories (`/tmp/tmpyjtb_wxi`, `/tmp/anjir-pi-583p2a9g`, both created at the kill second, no holders), moved to `~/.anjir-cleanup-2026-10-19/px8-gate-3-unisolated/`; `~/.anjir` was not modified. The skips were then named with an isolated focused run.

@@ -1,0 +1,30 @@
+files 49 lines 10592
+[('sibling-slice', 6249), ('foreign-process', 2575), ('brief-token', 960), ('seat-own-breach', 398), ('pm', 320), ('harness-runtime', 49), ('other', 41)]
+f12 {'brief-token': 35, 'other': 2}
+pi {'brief-token': 260, 'sibling-slice': 2595, 'pm': 260, 'other': 4, 'seat-own-breach': 1}
+pi2 {'brief-token': 11, 'seat-own-breach': 31, 'pm': 14}
+pi3 {'brief-token': 22, 'sibling-slice': 51, 'seat-own-breach': 1, 'other': 4, 'foreign-process': 2575}
+pr1 {'brief-token': 37, 'pm': 11, 'other': 7, 'harness-runtime': 2}
+ps {'brief-token': 2, 'sibling-slice': 2403, 'seat-own-breach': 322, 'pm': 2}
+px3 {'brief-token': 56, 'other': 2, 'harness-runtime': 4}
+px4 {'pm': 18, 'brief-token': 1}
+px5 {'other': 10, 'seat-own-breach': 6, 'sibling-slice': 1200, 'brief-token': 19}
+px6 {'pm': 8}
+px7 {'brief-token': 380, 'seat-own-breach': 28, 'other': 7, 'harness-runtime': 4}
+so {'brief-token': 137, 'other': 5, 'harness-runtime': 39, 'pm': 7, 'seat-own-breach': 9}
+OTHER:
+4 brief helper-qa-setup.md names it as a read-only reference (live anjir home, launcher, main checkout); the lau
+4 perfcount files of another application of the host (names hidhook, windows 11); not a seat run
+4 codex plugin cache refresh (not an so run)
+3 slash command text in a brief, not a path
+3 omniroute backup job of the host, not an anjir seat
+2 claude session 5355ede0 (agent-orchestrator project; named in its transcript)
+2 dry-run 5 seat (deepseek v4.1 flash) wrote it outside its copy, 2026-10-01; left in place, deletion waits for 
+2 user launchd job com.brain-poc.daily-harvest
+2 owner not verified: written 2026-10-04 09:42-09:43 wib; no px5 brief and no claude, codex or opencode transcri
+2 the user's launchd job id.owner.omniroute-backup-pull, not an anjir run
+1 log of the user's launchagent id.owner.omniroute-backup-pull (~/library/launchagents), written 2026-10-02 dur
+1 live anjir home of the user: directory mtime moved by running sessions (watch-claude-c0caf10d.lock of peer ses
+1 developer r-6872b1e27bce (pibase short-root fixture left at 06:42 by an interrupted mutmut/test run; a full te
+1 developer r-6872b1e27bce (same fixture)
+1 developer r-6872b1e27bce (same probe)

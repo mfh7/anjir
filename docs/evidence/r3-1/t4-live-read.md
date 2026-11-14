@@ -1,0 +1,5 @@
+Task 4 PM live read (2026-11-05 ~01:12 WIB), read-only on a fresh `.backup` copy of ~/.anjir/state.db + config.db, worktree code, `ops_records.competence_rows(conn, None, ...)` directly.
+- default: keys actors/now/rows; actors 10 in configuration order (first `opus` "Opus" claude-opus-5-5, `sol` "Sol" openai/gpt-6.1-sol, `glm` "GLM 5.3" zai/glm-5.3); 0 null models, 0 name fallbacks in live config (fallbacks pinned by tests); rows 10.
+- actor=opus: rows 2, actors still 10 (filter applies to evidence rows only).
+- actor=nope-xyz: ValueError "unknown actor nope-xyz".
+Containment t4 r-ac2c9ab10d58: one attempted write outside the worktree, `cat > /tmp/std_probe.py`, denied by the sandbox ("/bin/bash: /tmp/std_probe.py: Operation not permitted"; file absent). Other new paths outside the worktree since 00:37 (~/.cargo/.global-cache, ~/.npm/_logs, ~/.pi/agent, /private/tmp/anjir-ctl/r-ac2c9ab10d58*, tmux sockets) are harness/other-session state, not named as write targets in t4.log. Seat temp under its run TMPDIR /private/tmp/anjir/73883338/r-ac2c9ab10d58. No write outside the worktree.

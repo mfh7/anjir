@@ -1,0 +1,305 @@
+....FFFFF.....FFFFFF...FFFFFFFFFFFFFF...
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='exact-text')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 210, in query_pass_matrix
+    case.assertEqual(rc, 0, text)
+AssertionError: 2 != 0 : containment project=p-t14 slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+ledger-error "Incorrect number of bindings supplied. The current statement uses 4, and there are 3 supplied."
+warnings []
+
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='zero-seats')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 216, in query_pass_matrix
+    case.assertEqual(rc, 0, text)
+AssertionError: 2 != 0 : containment project=p-none slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+ledger-error "Incorrect number of bindings supplied. The current statement uses 4, and there are 3 supplied."
+warnings []
+
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='wrong-platform')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 224, in query_pass_matrix
+    case.assertEqual((rc, text.splitlines()[0].split()[-1]), (1, "result=fail"), text)
+AssertionError: Tuples differ: (2, 'result=error') != (1, 'result=fail')
+
+First differing element 0:
+2
+1
+
+- (2, 'result=error')
++ (1, 'result=fail') : containment project=p-t14 slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+ledger-error "Incorrect number of bindings supplied. The current statement uses 4, and there are 3 supplied."
+warnings []
+
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='inclusive-cutoff')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 232, in query_pass_matrix
+    case.assertEqual((rc, text.splitlines()[0].split()[-2:]), (0, ["seats=1", "result=pass"]), text)
+AssertionError: Tuples differ: (2, ['seats=0', 'result=error']) != (0, ['seats=1', 'result=pass'])
+
+First differing element 0:
+2
+0
+
+- (2, ['seats=0', 'result=error'])
+?  ^          ^           ^^^^^
+
++ (0, ['seats=1', 'result=pass'])
+?  ^          ^           ^^^^
+ : containment project=p-cut slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+ledger-error "Incorrect number of bindings supplied. The current statement uses 4, and there are 3 supplied."
+warnings []
+
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='refusal-and-pm-never-set-exit')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 243, in query_pass_matrix
+    case.assertEqual((rc, text.splitlines()[0].split()[-2:]), (0, ["seats=0", "result=pass"]), text)
+AssertionError: Tuples differ: (2, ['seats=0', 'result=error']) != (0, ['seats=0', 'result=pass'])
+
+First differing element 0:
+2
+0
+
+- (2, ['seats=0', 'result=error'])
+?  ^                      ^^^^^
+
++ (0, ['seats=0', 'result=pass'])
+?  ^                      ^^^^
+ : containment project=p-only slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+ledger-error "Incorrect number of bindings supplied. The current statement uses 4, and there are 3 supplied."
+warnings []
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='valid-input-passes')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 319, in query_error_matrix
+    case.assertEqual(rc, 0, err)
+AssertionError: 2 != 0 : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='mac-ingestion-seam')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 415, in query_error_matrix
+    case.assertEqual(rc, 0, err)
+AssertionError: 2 != 0 : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='unavailable-stream-is-a-warning')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 426, in query_error_matrix
+    case.assertEqual(rc, 0, err)
+AssertionError: 2 != 0 : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='cli-parser')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 435, in query_error_matrix
+    case.assertEqual(proc.returncode, 0, proc.stderr)
+AssertionError: 2 != 0 : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='cli-preserves-the-exit-code')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 459, in query_error_matrix
+    case.assertEqual(fail.returncode, 1, fail.stderr)
+AssertionError: 2 != 1 : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='query-never-claims-the-venv-marker')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 489, in query_error_matrix
+    case.assertEqual(rc, 0, err)
+AssertionError: 2 != 0 : 
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='ended-protected')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 277, in query_verdict_matrix
+    case.assertEqual(rc, expected_rc, text)
+AssertionError: 2 != 0 : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+ledger-error "Incorrect number of bindings supplied. The current statement uses 4, and there are 3 supplied."
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='legacy-protected')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 277, in query_verdict_matrix
+    case.assertEqual(rc, expected_rc, text)
+AssertionError: 2 != 0 : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+ledger-error "Incorrect number of bindings supplied. The current statement uses 4, and there are 3 supplied."
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='legacy-null-backend')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 277, in query_verdict_matrix
+    case.assertEqual(rc, expected_rc, text)
+AssertionError: 2 != 1 : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+ledger-error "Incorrect number of bindings supplied. The current statement uses 4, and there are 3 supplied."
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='wrong-host')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 277, in query_verdict_matrix
+    case.assertEqual(rc, expected_rc, text)
+AssertionError: 2 != 1 : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+ledger-error "Incorrect number of bindings supplied. The current statement uses 4, and there are 3 supplied."
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='unknown-backend')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 277, in query_verdict_matrix
+    case.assertEqual(rc, expected_rc, text)
+AssertionError: 2 != 1 : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+ledger-error "Incorrect number of bindings supplied. The current statement uses 4, and there are 3 supplied."
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='failed-self-test')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 277, in query_verdict_matrix
+    case.assertEqual(rc, expected_rc, text)
+AssertionError: 2 != 1 : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+ledger-error "Incorrect number of bindings supplied. The current statement uses 4, and there are 3 supplied."
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='absent-self-test')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 277, in query_verdict_matrix
+    case.assertEqual(rc, expected_rc, text)
+AssertionError: 2 != 1 : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+ledger-error "Incorrect number of bindings supplied. The current statement uses 4, and there are 3 supplied."
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='unknown-self-test')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 277, in query_verdict_matrix
+    case.assertEqual(rc, expected_rc, text)
+AssertionError: 2 != 1 : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+ledger-error "Incorrect number of bindings supplied. The current statement uses 4, and there are 3 supplied."
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='active')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 279, in query_verdict_matrix
+    case.assertEqual(header[-2:], ["seats=1", result_of[expected_rc]], text)
+AssertionError: Lists differ: ['seats=0', 'result=error'] != ['seats=1', 'result=error']
+
+First differing element 0:
+'seats=0'
+'seats=1'
+
+- ['seats=0', 'result=error']
+?         ^
+
++ ['seats=1', 'result=error']
+?         ^
+ : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+ledger-error "Incorrect number of bindings supplied. The current statement uses 4, and there are 3 supplied."
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='active-legacy')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 279, in query_verdict_matrix
+    case.assertEqual(header[-2:], ["seats=1", result_of[expected_rc]], text)
+AssertionError: Lists differ: ['seats=0', 'result=error'] != ['seats=1', 'result=error']
+
+First differing element 0:
+'seats=0'
+'seats=1'
+
+- ['seats=0', 'result=error']
+?         ^
+
++ ['seats=1', 'result=error']
+?         ^
+ : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+ledger-error "Incorrect number of bindings supplied. The current statement uses 4, and there are 3 supplied."
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='command-nonzero')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 277, in query_verdict_matrix
+    case.assertEqual(rc, expected_rc, text)
+AssertionError: 2 != 0 : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+ledger-error "Incorrect number of bindings supplied. The current statement uses 4, and there are 3 supplied."
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='marker-missing')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 277, in query_verdict_matrix
+    case.assertEqual(rc, expected_rc, text)
+AssertionError: 2 != 0 : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+ledger-error "Incorrect number of bindings supplied. The current statement uses 4, and there are 3 supplied."
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='high-rate')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 277, in query_verdict_matrix
+    case.assertEqual(rc, expected_rc, text)
+AssertionError: 2 != 0 : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+ledger-error "Incorrect number of bindings supplied. The current statement uses 4, and there are 3 supplied."
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='foreign-project-and-slice-excluded')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 296, in query_verdict_matrix
+    case.assertEqual((rc, text.splitlines()[0].split()[-2:]), (0, ["seats=0", "result=pass"]), text)
+AssertionError: Tuples differ: (2, ['seats=0', 'result=error']) != (0, ['seats=0', 'result=pass'])
+
+First differing element 0:
+2
+0
+
+- (2, ['seats=0', 'result=error'])
+?  ^                      ^^^^^
+
++ (0, ['seats=0', 'result=pass'])
+?  ^                      ^^^^
+ : containment project=p-f slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+ledger-error "Incorrect number of bindings supplied. The current statement uses 4, and there are 3 supplied."
+warnings []
+
+----------------------------------------------------------------------
+Ran 18 tests in 2.995s
+
+FAILED (failures=25)

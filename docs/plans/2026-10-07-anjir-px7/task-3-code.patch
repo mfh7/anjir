@@ -1,0 +1,129 @@
+diff --git a/anjirlib/cli/main.py b/anjirlib/cli/main.py
+index 8708b4f..c0633db 100644
+--- a/anjirlib/cli/main.py
++++ b/anjirlib/cli/main.py
+@@ -457,6 +457,8 @@ def main(argv=None):
+     for opt in ("--slice", "--phase", "--seat", "--model", "--log"):
+         sr.add_argument(opt, required=True)
+     sr.add_argument("command", nargs=argparse.REMAINDER)
++    sr.add_argument("--env", action="append", default=[])
++    sr.add_argument("--override", action="append", default=[])
+     me = sub.add_parser("metrics"); me.add_argument("slice")  # PX3 R6: per-slice seat-run report
+     rf = sub.add_parser("refresh")  # PR1: pm-only one-command session refresh
+     rf.add_argument("--title", default="refresh pm"); rf.add_argument("--file"); rf.add_argument("--model")
+@@ -541,7 +543,7 @@ def main(argv=None):
+         return 0
+     if a.cmd == "seat-run":  # PX3 R3: before the generic `try`, so the child's exit status is never remapped
+         cmd = a.command[1:] if a.command[:1] == ["--"] else a.command
+-        return seat_recorder.run_seat(cmd, a.slice, a.phase, a.seat, a.model, a.log)
++        return seat_recorder.run_seat(cmd, a.slice, a.phase, a.seat, a.model, a.log, a.override[-1] if a.override else None, a.env)
+     if a.cmd == "extend" and a.by_user and not protocol.by_user_allowed():
+         # Checked before any DB access: inside the Codex sandbox the DB is read-only, so no event can be written.
+         print("anjir: --by-user only works from the user's own terminal", file=sys.stderr)
+diff --git a/anjirlib/core/seat_recorder.py b/anjirlib/core/seat_recorder.py
+index 7ac515d..4b09035 100644
+--- a/anjirlib/core/seat_recorder.py
++++ b/anjirlib/core/seat_recorder.py
+@@ -1,12 +1,13 @@
+ """PX3 (spec R3, R5): run one headless seat command and record it in `seat_runs`. Spawns a child, so it is kept
+ apart from the pure `seat_runs` module (spec §2, two-module split)."""
+-import os, signal, sqlite3, subprocess, sys, time
++import os, re, signal, sqlite3, subprocess, sys, time
+ 
+ import anjirlib.core.db as db
+ import anjirlib.core.seat_runs as seat_runs
+ import anjirlib.core.sessions as sessions
+ 
+ _SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
++_ENV_NAMES = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_MAX_CONTEXT_TOKENS", "DISABLE_AUTO_COMPACT", "ANJIR_CLAUDE_COMMAND")
+ 
+ 
+ def _say(stream, text):
+@@ -21,7 +22,7 @@ def _say(stream, text):
+             pass
+ 
+ 
+-def run_seat(argv, slice, phase, seat, model, log, stdin=None, stdout=None, stderr=None):
++def run_seat(argv, slice, phase, seat, model, log, override=None, env_pairs=(), stdin=None, stdout=None, stderr=None):
+     stdin = sys.stdin if stdin is None else stdin
+     stdout = sys.stdout if stdout is None else stdout
+     stderr = sys.stderr if stderr is None else stderr
+@@ -32,6 +33,23 @@ def run_seat(argv, slice, phase, seat, model, log, stdin=None, stdout=None, stde
+         reason = "no command"
+     if reason is None and not os.path.isdir(os.path.dirname(path)):
+         reason = f"log directory missing: {os.path.dirname(path)}"
++    parsed, names = [], set()
++    if reason is None:
++        for pair in env_pairs:
++            name = pair.split("=", 1)[0]
++            if "=" not in pair or not name or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
++                reason = "--env needs NAME=VALUE"
++                break
++            if name not in _ENV_NAMES:
++                reason = f"--env name not allowed: {name}"
++                break
++            if name in names:
++                reason = f"--env name given twice: {name}"
++                break
++            names.add(name)
++            parsed.append(tuple(pair.split("=", 1)))
++    if reason is None and override is not None and (not (1 <= len(override) <= 200) or "\n" in override or "\r" in override or not override.strip()):
++        reason = "--override needs a one-line reason of at most 200 characters"
+     if reason is not None:
+         _say(stderr, f"anjir: seat-run: {reason}")
+         return 2
+@@ -45,11 +63,26 @@ def run_seat(argv, slice, phase, seat, model, log, stdin=None, stdout=None, stde
+         return 2
+     cwd = os.getcwd()
+     try:
+-        project = sessions.project_id(cwd)
+-        started = time.time()
++        project = sessions.project_id(cwd) or sessions.project_id(os.path.dirname(path))
+         conn = db.connect()
+-        run_id = seat_runs.start(conn, slice, phase, seat, model, project, os.path.basename(command[0]), cwd, path,
+-                                 started)
++        with db.tx(conn):
++            started = time.time()
++            rules = ([] if project is not None else [seat_runs.Rule("no-project", "git gives no root commit for the working directory or the log directory")]) + seat_runs.guard_rules(conn, slice, phase, seat, model, project)
++            run_id = None if rules and override is None else seat_runs._start(conn, slice, phase, seat, model, project, os.path.basename(command[0]), cwd, path, started, ",".join(r.name for r in rules) + ": " + override if rules else None)
++        if rules:
++            for rule in rules:
++                _say(stderr, f"anjir: seat-run: {'overridden' if override is not None else 'refused'}: {rule.name}: {rule.explanation}")
++            if override is None:
++                logf.close()
++                try:
++                    os.remove(path)
++                except OSError:
++                    pass
++                _say(stderr, "anjir: seat-run: not started; --override REASON starts it")
++                conn.close()
++                return 2
++        elif override is not None:
++            _say(stderr, "anjir: seat-run: --override not needed: no rule fired")
+     except (OSError, sqlite3.Error) as e:
+         logf.close()
+         try:
+@@ -58,6 +91,10 @@ def run_seat(argv, slice, phase, seat, model, log, stdin=None, stdout=None, stde
+             pass
+         _say(stderr, f"anjir: seat-run: database: {e}")
+         return 2
++    child_env = dict(os.environ)
++    for name in _ENV_NAMES:
++        child_env.pop(name, None)
++    child_env.update(parsed)
+     received = []  # one [signum, forwarded] entry per received signal; the status rule uses received[0]
+     proc = None
+ 
+@@ -80,9 +117,10 @@ def run_seat(argv, slice, phase, seat, model, log, stdin=None, stdout=None, stde
+     # a signal the caller ignores (nohup, background job) stays ignored and is never "received"
+     old = {s: signal.signal(s, forward) for s in _SIGNALS if signal.getsignal(s) is not signal.SIG_IGN}
+     try:
+-        _say(stdout, f"seat-run {run_id} start slice={slice} phase={phase} seat={seat} model={model} log={path}")
++        field = f" env={','.join(name for name, _ in parsed)}" if parsed else ""
++        _say(stdout, f"seat-run {run_id} start slice={slice} phase={phase} seat={seat} model={model}{field} log={path}")
+         try:
+-            proc = subprocess.Popen(command, stdin=stdin, stdout=logf, stderr=subprocess.STDOUT)
++            proc = subprocess.Popen(command, stdin=stdin, stdout=logf, stderr=subprocess.STDOUT, env=child_env)
+             for entry in received:  # a signal arrived before the child existed; send each one exactly once
+                 if not entry[1]:
+                     send(entry)

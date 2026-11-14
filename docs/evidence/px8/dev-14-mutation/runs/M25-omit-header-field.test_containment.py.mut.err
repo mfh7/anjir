@@ -1,0 +1,521 @@
+....FFFFF.....FFFF...FFFFFFFFFFFFFFF...
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='exact-text')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 211, in query_pass_matrix
+    case.assertEqual(text, expected)
+AssertionError: 'cont[61 chars]ats=2\nrun r-a kind=seat backend=mac-seatbelt [1219 chars]s []' != 'cont[61 chars]ats=2 result=pass\nrun r-a kind=seat backend=m[1231 chars]s []'
+Diff is 1531 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='zero-seats')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 217, in query_pass_matrix
+    case.assertEqual(text, f"containment project=p-none slice=px8 since={PX8_SINCE} seats=0 result=pass\n"
+AssertionError: 'cont[53 chars]13:20Z seats=0\nrefusals\npm-sessions\nwarnings []' != 'cont[53 chars]13:20Z seats=0 result=pass\nrefusals\npm-sessions\nwarnings []'
+- containment project=p-none slice=px8 since=2023-11-14T22:13:20Z seats=0
++ containment project=p-none slice=px8 since=2023-11-14T22:13:20Z seats=0 result=pass
+?                                                                        ++++++++++++
+  refusals
+  pm-sessions
+  warnings []
+
+
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='wrong-platform')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 224, in query_pass_matrix
+    case.assertEqual((rc, text.splitlines()[0].split()[-1]), (1, "result=fail"), text)
+AssertionError: Tuples differ: (1, 'seats=2') != (1, 'result=fail')
+
+First differing element 1:
+'seats=2'
+'result=fail'
+
+- (1, 'seats=2')
++ (1, 'result=fail') : containment project=p-t14 slice=px8 since=2023-11-14T22:13:20Z seats=2
+run r-a kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=marker-missing peak-events-per-second=7
+  denied count=3
+    2023-11-14T22:13:20Z process="claude" operation="file-write-create" path="/tmp/edge" late=0 count=1
+    2023-11-14T22:13:30Z process="claude\"x" operation="file-write-unlink" path="/tmp/a" late=1 count=1
+    2023-11-14T22:13:40Z process="claude" operation="file-write-create" path="/tmp/b" late=0 count=2
+  expected-denied count=1 paths=["/home/u/.claude.json"]
+  allowed-shared count=3 paths=["/home/u/.npm/a","/home/u/.npm/z"]
+  unresolved count=1 paths=[null]
+run r-b kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+  r-refused reason="say \"no\""
+pm-sessions
+  pm-session r-pm kind=pm-session backend=mac-seatbelt self-test=pass state=active
+    marker=- peak-events-per-second=-
+    denied count=1
+      2023-11-14T22:14:30Z process="claude" operation="file-write-create" path="/tmp/pm-new" late=0 count=1
+    expected-denied count=0 paths=[]
+    allowed-shared count=0 paths=[]
+    unresolved count=0 paths=[]
+warnings []
+
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='inclusive-cutoff')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 232, in query_pass_matrix
+    case.assertEqual((rc, text.splitlines()[0].split()[-2:]), (0, ["seats=1", "result=pass"]), text)
+AssertionError: Tuples differ: (1, ['since=2023-11-14T22:13:20Z', 'seats=1']) != (0, ['seats=1', 'result=pass'])
+
+First differing element 0:
+1
+0
+
+- (1, ['since=2023-11-14T22:13:20Z', 'seats=1'])
++ (0, ['seats=1', 'result=pass']) : containment project=p-cut slice=px8 since=2023-11-14T22:13:20Z seats=1
+run r-edge kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='refusal-and-pm-never-set-exit')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 243, in query_pass_matrix
+    case.assertEqual((rc, text.splitlines()[0].split()[-2:]), (0, ["seats=0", "result=pass"]), text)
+AssertionError: Tuples differ: (0, ['since=2023-11-14T22:13:20Z', 'seats=0']) != (0, ['seats=0', 'result=pass'])
+
+First differing element 1:
+['since=2023-11-14T22:13:20Z', 'seats=0']
+['seats=0', 'result=pass']
+
+- (0, ['since=2023-11-14T22:13:20Z', 'seats=0'])
++ (0, ['seats=0', 'result=pass']) : containment project=p-only slice=px8 since=2023-11-14T22:13:20Z seats=0
+refusals
+  r-ref reason="refused"
+pm-sessions
+  pm-session r-pm kind=pm-session backend=- self-test=- state=active
+    marker=- peak-events-per-second=-
+    denied count=0
+    expected-denied count=0 paths=[]
+    allowed-shared count=0 paths=[]
+    unresolved count=0 paths=[]
+warnings []
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='valid-input-passes')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 320, in query_error_matrix
+    case.assertEqual(out.splitlines()[0],
+AssertionError: 'cont[51 chars]c5b18 slice=px8 since=2023-11-14T22:13:20Z seats=1' != 'cont[51 chars]c5b18 slice=px8 since=2023-11-14T22:13:20Z seats=1 result=pass'
+- containment project=6b091f7da46c57e49dbcff819d8fb5b842bc5b18 slice=px8 since=2023-11-14T22:13:20Z seats=1
++ containment project=6b091f7da46c57e49dbcff819d8fb5b842bc5b18 slice=px8 since=2023-11-14T22:13:20Z seats=1 result=pass
+?                                                                                                          ++++++++++++
+
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='unavailable-stream-is-a-warning')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 428, in query_error_matrix
+    case.assertIn("result=pass", out.splitlines()[0])
+AssertionError: 'result=pass' not found in 'containment project=6b091f7da46c57e49dbcff819d8fb5b842bc5b18 slice=px8 since=2023-11-14T22:13:20Z seats=1'
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='cli-parser')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 436, in query_error_matrix
+    case.assertEqual(proc.stdout.splitlines()[0],
+AssertionError: 'cont[51 chars]c5b18 slice=px8 since=2023-11-14T22:13:20Z seats=1' != 'cont[51 chars]c5b18 slice=px8 since=2023-11-14T22:13:20Z seats=1 result=pass'
+- containment project=6b091f7da46c57e49dbcff819d8fb5b842bc5b18 slice=px8 since=2023-11-14T22:13:20Z seats=1
++ containment project=6b091f7da46c57e49dbcff819d8fb5b842bc5b18 slice=px8 since=2023-11-14T22:13:20Z seats=1 result=pass
+?                                                                                                          ++++++++++++
+
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='cli-preserves-the-exit-code')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 460, in query_error_matrix
+    case.assertIn("result=fail", fail.stdout)
+AssertionError: 'result=fail' not found in 'containment project=6b091f7da46c57e49dbcff819d8fb5b842bc5b18 slice=px8 since=2023-11-14T22:13:20Z seats=1\nrun r-unprot kind=seat backend=- self-test=- state=ended\n  marker=- peak-events-per-second=-\n  denied count=0\n  expected-denied count=0 paths=[]\n  allowed-shared count=0 paths=[]\n  unresolved count=0 paths=[]\nrefusals\npm-sessions\nwarnings ["stream-missing: /Users/user/.anjir/runner/mac-stream.ndjson is unreadable; no Mac report rows were ingested. This is a report warning, not an enforcement or completion verdict."]\n'
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='ended-protected')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 279, in query_verdict_matrix
+    case.assertEqual(header[-2:], ["seats=1", result_of[expected_rc]], text)
+AssertionError: Lists differ: ['since=2023-11-14T22:13:20Z', 'seats=1'] != ['seats=1', 'result=pass']
+
+First differing element 0:
+'since=2023-11-14T22:13:20Z'
+'seats=1'
+
+- ['since=2023-11-14T22:13:20Z', 'seats=1']
++ ['seats=1', 'result=pass'] : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=1
+run r-1 kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='legacy-protected')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 279, in query_verdict_matrix
+    case.assertEqual(header[-2:], ["seats=1", result_of[expected_rc]], text)
+AssertionError: Lists differ: ['since=2023-11-14T22:13:20Z', 'seats=1'] != ['seats=1', 'result=pass']
+
+First differing element 0:
+'since=2023-11-14T22:13:20Z'
+'seats=1'
+
+- ['since=2023-11-14T22:13:20Z', 'seats=1']
++ ['seats=1', 'result=pass'] : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=1
+run r-1 kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='legacy-null-backend')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 279, in query_verdict_matrix
+    case.assertEqual(header[-2:], ["seats=1", result_of[expected_rc]], text)
+AssertionError: Lists differ: ['since=2023-11-14T22:13:20Z', 'seats=1'] != ['seats=1', 'result=fail']
+
+First differing element 0:
+'since=2023-11-14T22:13:20Z'
+'seats=1'
+
+- ['since=2023-11-14T22:13:20Z', 'seats=1']
++ ['seats=1', 'result=fail'] : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=1
+run r-1 kind=seat backend=- self-test=- state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='wrong-host')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 279, in query_verdict_matrix
+    case.assertEqual(header[-2:], ["seats=1", result_of[expected_rc]], text)
+AssertionError: Lists differ: ['since=2023-11-14T22:13:20Z', 'seats=1'] != ['seats=1', 'result=fail']
+
+First differing element 0:
+'since=2023-11-14T22:13:20Z'
+'seats=1'
+
+- ['since=2023-11-14T22:13:20Z', 'seats=1']
++ ['seats=1', 'result=fail'] : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=1
+run r-1 kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='unknown-backend')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 279, in query_verdict_matrix
+    case.assertEqual(header[-2:], ["seats=1", result_of[expected_rc]], text)
+AssertionError: Lists differ: ['since=2023-11-14T22:13:20Z', 'seats=1'] != ['seats=1', 'result=fail']
+
+First differing element 0:
+'since=2023-11-14T22:13:20Z'
+'seats=1'
+
+- ['since=2023-11-14T22:13:20Z', 'seats=1']
++ ['seats=1', 'result=fail'] : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=1
+run r-1 kind=seat backend=seatbelt self-test=pass state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='failed-self-test')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 279, in query_verdict_matrix
+    case.assertEqual(header[-2:], ["seats=1", result_of[expected_rc]], text)
+AssertionError: Lists differ: ['since=2023-11-14T22:13:20Z', 'seats=1'] != ['seats=1', 'result=fail']
+
+First differing element 0:
+'since=2023-11-14T22:13:20Z'
+'seats=1'
+
+- ['since=2023-11-14T22:13:20Z', 'seats=1']
++ ['seats=1', 'result=fail'] : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=1
+run r-1 kind=seat backend=mac-seatbelt self-test=fail state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='absent-self-test')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 279, in query_verdict_matrix
+    case.assertEqual(header[-2:], ["seats=1", result_of[expected_rc]], text)
+AssertionError: Lists differ: ['since=2023-11-14T22:13:20Z', 'seats=1'] != ['seats=1', 'result=fail']
+
+First differing element 0:
+'since=2023-11-14T22:13:20Z'
+'seats=1'
+
+- ['since=2023-11-14T22:13:20Z', 'seats=1']
++ ['seats=1', 'result=fail'] : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=1
+run r-1 kind=seat backend=mac-seatbelt self-test=- state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='unknown-self-test')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 279, in query_verdict_matrix
+    case.assertEqual(header[-2:], ["seats=1", result_of[expected_rc]], text)
+AssertionError: Lists differ: ['since=2023-11-14T22:13:20Z', 'seats=1'] != ['seats=1', 'result=fail']
+
+First differing element 0:
+'since=2023-11-14T22:13:20Z'
+'seats=1'
+
+- ['since=2023-11-14T22:13:20Z', 'seats=1']
++ ['seats=1', 'result=fail'] : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=1
+run r-1 kind=seat backend=mac-seatbelt self-test=unknown state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='active')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 279, in query_verdict_matrix
+    case.assertEqual(header[-2:], ["seats=1", result_of[expected_rc]], text)
+AssertionError: Lists differ: ['since=2023-11-14T22:13:20Z', 'seats=1'] != ['seats=1', 'result=error']
+
+First differing element 0:
+'since=2023-11-14T22:13:20Z'
+'seats=1'
+
+- ['since=2023-11-14T22:13:20Z', 'seats=1']
++ ['seats=1', 'result=error'] : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=1
+run r-1 kind=seat backend=mac-seatbelt self-test=pass state=active
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='active-legacy')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 279, in query_verdict_matrix
+    case.assertEqual(header[-2:], ["seats=1", result_of[expected_rc]], text)
+AssertionError: Lists differ: ['since=2023-11-14T22:13:20Z', 'seats=1'] != ['seats=1', 'result=error']
+
+First differing element 0:
+'since=2023-11-14T22:13:20Z'
+'seats=1'
+
+- ['since=2023-11-14T22:13:20Z', 'seats=1']
++ ['seats=1', 'result=error'] : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=1
+run r-1 kind=seat backend=- self-test=- state=active
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='command-nonzero')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 279, in query_verdict_matrix
+    case.assertEqual(header[-2:], ["seats=1", result_of[expected_rc]], text)
+AssertionError: Lists differ: ['since=2023-11-14T22:13:20Z', 'seats=1'] != ['seats=1', 'result=pass']
+
+First differing element 0:
+'since=2023-11-14T22:13:20Z'
+'seats=1'
+
+- ['since=2023-11-14T22:13:20Z', 'seats=1']
++ ['seats=1', 'result=pass'] : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=1
+run r-1 kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='marker-missing')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 279, in query_verdict_matrix
+    case.assertEqual(header[-2:], ["seats=1", result_of[expected_rc]], text)
+AssertionError: Lists differ: ['since=2023-11-14T22:13:20Z', 'seats=1'] != ['seats=1', 'result=pass']
+
+First differing element 0:
+'since=2023-11-14T22:13:20Z'
+'seats=1'
+
+- ['since=2023-11-14T22:13:20Z', 'seats=1']
++ ['seats=1', 'result=pass'] : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=1
+run r-1 kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=marker-missing peak-events-per-second=-
+  denied count=1
+    2023-11-14T22:13:22Z process="claude" operation="file-write-create" path="/tmp/denied" late=1 count=1
+  expected-denied count=1 paths=["/tmp/expected-denied"]
+  allowed-shared count=1 paths=["/tmp/allowed-shared"]
+  unresolved count=1 paths=["/tmp/unresolved"]
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='high-rate')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 279, in query_verdict_matrix
+    case.assertEqual(header[-2:], ["seats=1", result_of[expected_rc]], text)
+AssertionError: Lists differ: ['since=2023-11-14T22:13:20Z', 'seats=1'] != ['seats=1', 'result=pass']
+
+First differing element 0:
+'since=2023-11-14T22:13:20Z'
+'seats=1'
+
+- ['since=2023-11-14T22:13:20Z', 'seats=1']
++ ['seats=1', 'result=pass'] : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=1
+run r-1 kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=- peak-events-per-second=1000000
+  denied count=1
+    2023-11-14T22:13:22Z process="claude" operation="file-write-create" path="/tmp/denied" late=1 count=1
+  expected-denied count=1 paths=["/tmp/expected-denied"]
+  allowed-shared count=1 paths=["/tmp/allowed-shared"]
+  unresolved count=1 paths=["/tmp/unresolved"]
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='active-before-fail')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 287, in query_verdict_matrix
+    case.assertEqual((rc, text.splitlines()[0].split()[-1]), (2, "result=error"), text)
+AssertionError: Tuples differ: (2, 'seats=2') != (2, 'result=error')
+
+First differing element 1:
+'seats=2'
+'result=error'
+
+- (2, 'seats=2')
++ (2, 'result=error') : containment project=p-p slice=px8 since=2023-11-14T22:13:20Z seats=2
+run r-fail kind=seat backend=- self-test=- state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+run r-active kind=seat backend=mac-seatbelt self-test=pass state=active
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='foreign-project-and-slice-excluded')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 296, in query_verdict_matrix
+    case.assertEqual((rc, text.splitlines()[0].split()[-2:]), (0, ["seats=0", "result=pass"]), text)
+AssertionError: Tuples differ: (0, ['since=2023-11-14T22:13:20Z', 'seats=0']) != (0, ['seats=0', 'result=pass'])
+
+First differing element 1:
+['since=2023-11-14T22:13:20Z', 'seats=0']
+['seats=0', 'result=pass']
+
+- (0, ['since=2023-11-14T22:13:20Z', 'seats=0'])
++ (0, ['seats=0', 'result=pass']) : containment project=p-f slice=px8 since=2023-11-14T22:13:20Z seats=0
+refusals
+pm-sessions
+warnings []
+
+----------------------------------------------------------------------
+Ran 18 tests in 3.466s
+
+FAILED (failures=24)

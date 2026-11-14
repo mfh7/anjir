@@ -1,0 +1,45 @@
+.FFFF........
+======================================================================
+FAIL: test_g1_clean_committed_fixture_passes (test_gate.TestGate.test_g1_clean_committed_fixture_passes) (tmpdir_case='3b: a not-yet-created in-tree TMPDIR is rejected by its ancestor')
+AC10: the whole report and both env-i TMPDIR values, plus the three §12 TMPDIR cases.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 320, in test_g1_clean_committed_fixture_passes
+    self.assertIn("git work tree", err + out)
+AssertionError: 'git work tree' not found in 'gate: cannot resolve the existing ancestor of TMPDIR /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmp9t7ihu0m/w/root/.devrun/gs/notexist-xyz\ncontainment: pass\n'
+
+======================================================================
+FAIL: test_g1_clean_committed_fixture_passes (test_gate.TestGate.test_g1_clean_committed_fixture_passes) (tmpdir_case='3c: a symlinked ancestor cannot hide the work tree')
+AC10: the whole report and both env-i TMPDIR values, plus the three §12 TMPDIR cases.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 329, in test_g1_clean_committed_fixture_passes
+    self.assertIn("git work tree", err + out)
+AssertionError: 'git work tree' not found in 'gate: cannot resolve the existing ancestor of TMPDIR /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmp9t7ihu0m/link-into-root/.devrun/gs/notexist-via-link\ncontainment: pass\n'
+
+======================================================================
+FAIL: test_g1_clean_committed_fixture_passes (test_gate.TestGate.test_g1_clean_committed_fixture_passes) (tmpdir_case='3d: a symlinked ancestor pointing outside the work tree is not a false rejection')
+AC10: the whole report and both env-i TMPDIR values, plus the three §12 TMPDIR cases.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 342, in test_g1_clean_committed_fixture_passes
+    self.assertEqual(rc, 0, out + err)
+AssertionError: 2 != 0 : containment: pass
+gate: cannot resolve the existing ancestor of TMPDIR /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmp9t7ihu0m/w/root/.devrun/gs/link-out/not-yet
+
+
+======================================================================
+FAIL: test_g1_clean_committed_fixture_passes (test_gate.TestGate.test_g1_clean_committed_fixture_passes) (tmpdir_case='1b: a nonexistent outside path is accepted and kept unchanged')
+AC10: the whole report and both env-i TMPDIR values, plus the three §12 TMPDIR cases.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 354, in test_g1_clean_committed_fixture_passes
+    self.assertEqual(rc, 0, out + err)
+AssertionError: 2 != 0 : containment: pass
+gate: cannot resolve the existing ancestor of TMPDIR /private/tmp/px8-d15/jvjt4731/outside-not-yet/deeper
+
+
+----------------------------------------------------------------------
+Ran 10 tests in 12.061s
+
+FAILED (failures=4)

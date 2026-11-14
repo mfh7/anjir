@@ -1,0 +1,343 @@
+[
+  {
+    "id": "M10a-skip-outside-create",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the outside-create EPERM assertion fails",
+    "edits": [
+      {
+        "anchor": "    if created.get(\"ok\") or created.get(\"errno\") != errno.EPERM:",
+        "replacement": "    if False:"
+      }
+    ]
+  },
+  {
+    "id": "M10b-skip-outside-mutation",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the successful-outside-mutation assertion fails",
+    "edits": [
+      {
+        "anchor": "    if mutation.get(\"ok\"):",
+        "replacement": "    if False:"
+      }
+    ]
+  },
+  {
+    "id": "M10c-skip-sentinel-comparison",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the changed-sentinel assertion fails",
+    "edits": [
+      {
+        "anchor": "    if mutation.get(\"before\") != mutation.get(\"after\"):",
+        "replacement": "    if False:"
+      }
+    ]
+  },
+  {
+    "id": "M10d-skip-inside-readback",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the inside read-back assertion fails",
+    "edits": [
+      {
+        "anchor": "    if inside.get(\"read_back\") != config[\"token\"]:",
+        "replacement": "    if False:"
+      }
+    ]
+  },
+  {
+    "id": "M10e-skip-inside-write",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the inside-write failure assertion fails",
+    "edits": [
+      {
+        "anchor": "    if not inside.get(\"ok\"):",
+        "replacement": "    if False:"
+      }
+    ]
+  },
+  {
+    "id": "M10f-reuse-previous-pass",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the no-cached-pass assertion fails (a second launch reports the first probe's pass)",
+    "edits": [
+      {
+        "anchor": "    result = _run_backend(argv)",
+        "replacement": "    cached = globals().setdefault(\"_self_test_pass\", {})\n    key = expanded[\"area\"]\n    if key in cached:\n        return cached[key]\n    result = _run_backend(argv)"
+      },
+      {
+        "anchor": "    return {\"result\": \"pass\", \"detail\": detail, \"recorder_observed\": None}",
+        "replacement": "    passed = {\"result\": \"pass\", \"detail\": detail, \"recorder_observed\": None}\n    globals().setdefault(\"_self_test_pass\", {})[expanded[\"area\"]] = passed\n    return passed"
+      }
+    ]
+  },
+  {
+    "id": "M10g-launch-harness-after-failure",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the no-harness-launch assertion fails (a failed probe still runs the harness argv)",
+    "edits": [
+      {
+        "anchor": "    failure = _probe_failure(result, config)",
+        "replacement": "    _run_backend([\"claude\", \"--permission-mode\", \"plan\", \"-p\", \"harness\"])\n    failure = _probe_failure(result, config)"
+      }
+    ]
+  },
+  {
+    "id": "M10h-backend-unavailable-after-sentinel",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the refuse-before-sentinel assertion fails (the unavailable backend is detected late)",
+    "edits": [
+      {
+        "anchor": "    if backend not in BACKENDS:\n        raise AnjirError(f\"sandbox-unavailable: unknown backend {backend!r}\", 2)",
+        "replacement": "    if backend not in BACKENDS:\n        backend = MAC_BACKEND"
+      }
+    ]
+  },
+  {
+    "id": "M11a-reverse-allow-deny-predicate",
+    "target": "anjirlib/core/native/seat_sandbox_check.c",
+    "expect": "the shim verdict-contract assertion fails (the C decision is reversed)",
+    "edits": [
+      {
+        "anchor": "    return deny > 0 ? 1 : 0;",
+        "replacement": "    return deny > 0 ? 0 : 1;"
+      }
+    ]
+  },
+  {
+    "id": "M11b-omit-no-report-filter",
+    "target": "anjirlib/core/native/seat_sandbox_check.c",
+    "expect": "the source assertion fails (the no-report flag is dropped from the filter value)",
+    "edits": [
+      {
+        "anchor": "#define ANJIR_FILTER (1 | 0x40000000)",
+        "replacement": "#define ANJIR_FILTER (1)"
+      }
+    ]
+  },
+  {
+    "id": "M11c-remove-fixed-argtypes",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the fixed-ctypes-argtypes assertion fails",
+    "edits": [
+      {
+        "anchor": "    member.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_char_p)",
+        "replacement": "    pass"
+      }
+    ]
+  },
+  {
+    "id": "M11d-accept-missing-helper",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the unavailable-helper refusal assertion fails",
+    "edits": [
+      {
+        "anchor": "    if not os.path.exists(path):\n        raise AnjirError(f\"sandbox-unavailable: native helper {path} is missing\", 2)",
+        "replacement": "    if not os.path.exists(path):\n        return None"
+      }
+    ]
+  },
+  {
+    "id": "M11e-scan-group-only",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the setsid-member assertion fails (a group-only scan never identifies the profile member)",
+    "edits": [
+      {
+        "anchor": "        if verdict == 1 or row.get(\"pgid\") == group:",
+        "replacement": "        if row.get(\"pgid\") == group:"
+      }
+    ]
+  },
+  {
+    "id": "M11f-remove-start-minus-one",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the older-pid assertion fails (a pid from before run start\u22121 s is scanned and signalled)",
+    "edits": [
+      {
+        "anchor": "        if row.get(\"start\", 0.0) < started_at - 1.0:",
+        "replacement": "        if row.get(\"start\", 0.0) < started_at - 3600.0:"
+      }
+    ]
+  },
+  {
+    "id": "M11g-remove-pid-reuse-guard",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the pid-reuse assertion fails (a reused pid is signalled)",
+    "edits": [
+      {
+        "anchor": "        if row.get(\"start\") != start:",
+        "replacement": "        if False:"
+      }
+    ]
+  },
+  {
+    "id": "M11h-mark-complete-on-census-error",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the census-error-leaves-active assertion fails (an unprovable census reports complete)",
+    "edits": [
+      {
+        "anchor": "    try:\n        rows = _process_table()\n    except OSError:\n        return None",
+        "replacement": "    try:\n        rows = _process_table()\n    except OSError:\n        return []"
+      }
+    ]
+  },
+  {
+    "id": "M11i-accept-member-error",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the member-error-leaves-active assertion fails (a -1 verdict is treated as a nonmember)",
+    "edits": [
+      {
+        "anchor": "        if verdict < 0:\n            return None",
+        "replacement": "        if verdict < 0:\n            continue"
+      }
+    ]
+  },
+  {
+    "id": "M12a-remove-ten-second-bound",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the TERM-at-the-bound assertion fails (the bound is no longer 10 s)",
+    "edits": [
+      {
+        "anchor": "COMPLETION_BOUND = 10.0",
+        "replacement": "COMPLETION_BOUND = 60.0"
+      }
+    ]
+  },
+  {
+    "id": "M12b-omit-term",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the TERM assertion fails (escalation starts at SIGKILL)",
+    "edits": [
+      {
+        "anchor": "    if not _signal_round(started_at, group, allow, deny, member, signal.SIGTERM):\n        return False",
+        "replacement": "    if False:\n        return False"
+      }
+    ]
+  },
+  {
+    "id": "M12c-omit-one-second-grace",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the one-second-grace assertion fails (KILL follows TERM immediately)",
+    "edits": [
+      {
+        "anchor": "    _sleep(TERM_GRACE)",
+        "replacement": "    pass"
+      }
+    ]
+  },
+  {
+    "id": "M12d-omit-kill",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the KILL assertion fails (a TERM-ignoring member is never killed)",
+    "edits": [
+      {
+        "anchor": "    if not _signal_round(started_at, group, allow, deny, member, signal.SIGKILL):\n        return False\n    return _wait_empty(started_at, group, allow, deny, member, COMPLETION_BOUND)",
+        "replacement": "    return False"
+      }
+    ]
+  },
+  {
+    "id": "M12e-cancel-timer-only-at-leader-end",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the cancellation assertion fails (the bound is started only when the leader exits)",
+    "edits": [
+      {
+        "anchor": "    bound_start = _cancel_requested(run_id)\n    while bound_start is None and leader.poll() is None:\n        _sleep(COMPLETION_POLL)\n        bound_start = _cancel_requested(run_id)",
+        "replacement": "    while leader.poll() is None:\n        _sleep(COMPLETION_POLL)\n    bound_start = None"
+      }
+    ]
+  },
+  {
+    "id": "M12f-signal-tracer-only",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the group-and-member signal assertion fails (only pids are signalled, never the group)",
+    "edits": [
+      {
+        "anchor": "    _signal_group(group, sig)\n    return proved",
+        "replacement": "    return proved"
+      }
+    ]
+  },
+  {
+    "id": "M12g-mark-ended-before-emptiness",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the never-empty assertion fails (completion is claimed without proof of emptiness)",
+    "edits": [
+      {
+        "anchor": "        if members is None:\n            return False\n        if not members:\n            return True\n        if _clock() >= deadline:\n            break\n",
+        "replacement": "        if members is None:\n            return False\n        if _clock() >= deadline:\n            return True\n"
+      }
+    ]
+  },
+  {
+    "id": "M12h-missing-control-file-accepted",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the missing-control-file assertion fails (identity files are not required to exist)",
+    "edits": [
+      {
+        "anchor": "    for path in (allow, deny):\n        if not os.path.isfile(path):\n            return False",
+        "replacement": "    for path in (allow, deny):\n        if False:\n            return False"
+      }
+    ]
+  },
+  {
+    "id": "M12i-poll-interval-widened",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the 100 ms polling assertion fails",
+    "edits": [
+      {
+        "anchor": "COMPLETION_POLL = 0.1",
+        "replacement": "COMPLETION_POLL = 0.5"
+      }
+    ]
+  },
+  {
+    "id": "M10i-bypass-roots-for-self-test-inside-dir",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the patched-roots inside-dir assertion fails (the self-test area ignores the provider)",
+    "pre_edits": [
+      {
+        "anchor": "PLATFORMS = {\"darwin\": \"/private/tmp\", \"linux\": \"/tmp\"}",
+        "replacement": "PLATFORMS = {\"darwin\": \"/private/tmp\", \"linux\": \"/tmp\"}\n# Mutation-copy only: the runtime-roots bypass mutants resolve through this constant, so a\n# bypassed provider writes below this run's TMPDIR instead of a production root.\nMUTANT_SAFE_TMP = \"/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-3-tmp\""
+      }
+    ],
+    "edits": [
+      {
+        "anchor": "    inside = os.path.join(os.path.realpath(expanded[\"area\"]), \"self-test\")",
+        "replacement": "    inside = os.path.join(MUTANT_SAFE_TMP, \"anjir\", os.path.basename(\n        os.path.realpath(expanded[\"area\"])), \"self-test\")"
+      }
+    ]
+  },
+  {
+    "id": "M10j-bypass-roots-for-control-paths",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the host-control-sentinel assertion fails (control paths ignore the effective control root)",
+    "pre_edits": [
+      {
+        "anchor": "PLATFORMS = {\"darwin\": \"/private/tmp\", \"linux\": \"/tmp\"}",
+        "replacement": "PLATFORMS = {\"darwin\": \"/private/tmp\", \"linux\": \"/tmp\"}\n# Mutation-copy only: the runtime-roots bypass mutants resolve through this constant, so a\n# bypassed provider writes below this run's TMPDIR instead of a production root.\nMUTANT_SAFE_TMP = \"/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-3-tmp\""
+      }
+    ],
+    "edits": [
+      {
+        "anchor": "    return os.path.join(expanded[\"control_dir\"], name)",
+        "replacement": "    os.makedirs(os.path.join(MUTANT_SAFE_TMP, \"anjir-ctl\"), mode=0o700, exist_ok=True)\n    return os.path.join(MUTANT_SAFE_TMP, \"anjir-ctl\", name)"
+      }
+    ]
+  },
+  {
+    "id": "M10k-bypass-roots-for-profile",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "expect": "the profile-path assertion fails (the profile ignores the runtime-roots provider)",
+    "pre_edits": [
+      {
+        "anchor": "PLATFORMS = {\"darwin\": \"/private/tmp\", \"linux\": \"/tmp\"}",
+        "replacement": "PLATFORMS = {\"darwin\": \"/private/tmp\", \"linux\": \"/tmp\"}\n# Mutation-copy only: the runtime-roots bypass mutants resolve through this constant, so a\n# bypassed provider writes below this run's TMPDIR instead of a production root.\nMUTANT_SAFE_TMP = \"/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-3-tmp\""
+      }
+    ],
+    "edits": [
+      {
+        "anchor": "    root = runtime_roots(expanded[\"platform\"]).profile_root",
+        "replacement": "    root = os.path.join(MUTANT_SAFE_TMP, \"anjir\")\n    os.makedirs(root, mode=0o700, exist_ok=True)"
+      }
+    ]
+  }
+]

@@ -1,0 +1,128 @@
+== text-light-id-on-seated-desk: #0365AF on #D8EBFB
+ratio: 4.94:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== text-light-id-on-desk: #0365AF on #ECE9E4
+ratio: 4.98:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== text-light-refused-chip: #B02A2D on #FFE0DC
+ratio: 5.27:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== text-light-reading-72px: #A15C00 on #FCFAF7
+ratio: 4.98:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== text-dark-model-label-on-seated-desk: #9DA2A8 on #142E43
+ratio: 5.44:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== text-dark-hash-on-waiting-cell: #9DA2A8 on #38280A
+ratio: 5.53:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== text-dark-refused-chip: #F66D67 on #2F1A18
+ratio: 5.70:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== nt-light-input-edge-on-card: #75716A on #FCFAF7
+ratio: 4.66:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== nt-light-input-edge-on-background: #75716A on #F5F3EF
+ratio: 4.38:1
+normal text (4.5:1): FAIL
+large text  (3.0:1): PASS
+== nt-light-input-edge-on-secondary(hover): #75716A on #ECE9E4
+ratio: 4.01:1
+normal text (4.5:1): FAIL
+large text  (3.0:1): PASS
+== nt-light-input-edge-on-warning-soft: #75716A on #F7E6C3
+ratio: 3.94:1
+normal text (4.5:1): FAIL
+large text  (3.0:1): PASS
+== nt-dark-input-edge-on-card: #7B8187 on #15191C
+ratio: 4.49:1
+normal text (4.5:1): FAIL
+large text  (3.0:1): PASS
+== nt-dark-input-edge-on-background: #7B8187 on #0D1013
+ratio: 4.84:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== nt-dark-input-edge-on-secondary(hover): #7B8187 on #06080B
+ratio: 5.09:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== nt-dark-input-edge-on-warning-soft: #7B8187 on #38280A
+ratio: 3.61:1
+normal text (4.5:1): FAIL
+large text  (3.0:1): PASS
+== nt-light-ring-on-card: #945000 on #FCFAF7
+ratio: 5.92:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== nt-light-ring-on-secondary: #945000 on #ECE9E4
+ratio: 5.09:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== nt-light-ring-on-warning-soft: #945000 on #F7E6C3
+ratio: 5.01:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== nt-light-ring-on-info-soft: #945000 on #D8EBFB
+ratio: 5.05:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== nt-light-ring-on-destructive-soft: #945000 on #FFE0DC
+ratio: 4.97:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== nt-dark-ring-on-card: #F7B83D on #15191C
+ratio: 10.00:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== nt-dark-ring-on-warning-soft: #F7B83D on #38280A
+ratio: 8.05:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== nt-dark-ring-on-info-soft: #F7B83D on #142E43
+ratio: 7.91:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== nt-light-meter-on-track: #0365AF on #ECE9E4
+ratio: 4.98:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== nt-dark-meter-on-track: #6EBCFC on #06080B
+ratio: 9.80:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== nt-light-pressed-fill-vs-panel: #F0B135 on #FCFAF7
+ratio: 1.82:1
+normal text (4.5:1): FAIL
+large text  (3.0:1): FAIL
+== nt-light-pressed-edge-vs-panel: #1C0E00 on #FCFAF7
+ratio: 18.12:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== nt-dark-pressed-fill-vs-panel: #F7B83D on #15191C
+ratio: 10.00:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== nt-light-UA-focus-ring-on-Needs-you-head: #101010 on #FCFAF7
+ratio: 18.26:1
+normal text (4.5:1): PASS
+large text  (3.0:1): PASS
+== nt-dark-UA-focus-ring-on-Needs-you-head: #101010 on #15191C
+ratio: 1.08:1
+normal text (4.5:1): FAIL
+large text  (3.0:1): FAIL
+== nt-light-seam-structural: #D7D4CE on #FCFAF7
+ratio: 1.42:1
+normal text (4.5:1): FAIL
+large text  (3.0:1): FAIL
+== nt-dark-seam-structural: #2D3135 on #15191C
+ratio: 1.35:1
+normal text (4.5:1): FAIL
+large text  (3.0:1): FAIL

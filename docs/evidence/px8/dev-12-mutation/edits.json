@@ -1,0 +1,381 @@
+[
+  {
+    "id": "M23-launch-sandbox-before-runner",
+    "row": "M23 / 12",
+    "target": "anjirlib/core/pm_launcher.py",
+    "property": "the runner is bootstrapped before the sandbox prefix is applied",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "    sock = seat_runner.ensure_runner(python=_python(), anjir_home=_anjir_home())\n    payload = {",
+        "replacement": "    payload = {"
+      },
+      {
+        "anchor": "    prefix = list(info[\"argv_prefix\"])\n    if harness == \"claude\":",
+        "replacement": "    prefix = list(info[\"argv_prefix\"])\n    seat_runner.ensure_runner(python=_python(), anjir_home=_anjir_home())\n    if harness == \"claude\":"
+      }
+    ]
+  },
+  {
+    "id": "M23-launch-spawn-instead-of-exec",
+    "row": "M23 / 12",
+    "target": "anjirlib/core/pm_launcher.py",
+    "property": "the PM is exec'ed in place, never spawned as a runner subprocess",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "    os.execvpe(exec_argv[0], exec_argv, environment)\n    return 0  # unreachable in production: `os.execvpe` replaces the process image",
+        "replacement": "    seat_runner._spawn(exec_argv, env=environment)\n    return 0"
+      }
+    ]
+  },
+  {
+    "id": "M23-launch-sets-seat-tag",
+    "row": "M23 / 12",
+    "target": "anjirlib/core/pm_launcher.py",
+    "property": "a PM is never tagged as a seat",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "    out = dict(os.environ if env is None else env)\n    out.pop(SEAT_TAG, None)\n    return out",
+        "replacement": "    out = dict(os.environ if env is None else env)\n    out[SEAT_TAG] = \"r-000000000000\"\n    return out"
+      }
+    ]
+  },
+  {
+    "id": "M23-launch-trusts-supplied-pid",
+    "row": "M23 / 12",
+    "target": "anjirlib/core/seat_runner.py",
+    "property": "the PM row's pid/start identity is the kernel peer's, never a caller's",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "        \"run_area\": os.path.realpath(area), \"runner_pid\": os.getpid(), \"leader_pid\": int(peer[0]),\n        \"leader_started_at\": float(peer[2]),",
+        "replacement": "        \"run_area\": os.path.realpath(area), \"runner_pid\": os.getpid(), \"leader_pid\": 1,\n        \"leader_started_at\": 0.0,"
+      }
+    ]
+  },
+  {
+    "id": "M23-launch-no-identity-recovery",
+    "row": "M23 / 12",
+    "target": "anjirlib/core/seat_runner.py",
+    "property": "recovery closes a dead PM row and resumes a live one by start identity",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "            if live is None or not _same_start(start, live):\n                _finish_pm(row[\"id\"], ledger, platform, anjir_home)\n                recovered.append(row[\"id\"])\n                continue",
+        "replacement": "            if live is None:\n                continue"
+      }
+    ]
+  },
+  {
+    "id": "M23-launch-reuses-profile-on-refresh",
+    "row": "M23 / 12",
+    "target": "anjirlib/core/seat_runner.py",
+    "property": "each refresh writes a new immutable profile in its own area",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "    run_id = \"r-\" + uuid.uuid4().hex[:12]\n    policy = seat_sandbox.load_policy()",
+        "replacement": "    run_id = \"r-\" + uuid.uuid4().hex[:12]\n    run_id = \"r-\" + \"0\" * 12\n    policy = seat_sandbox.load_policy()"
+      }
+    ]
+  },
+  {
+    "id": "M23-launch-literal-claude-refresh",
+    "row": "M23 / 12",
+    "target": "anjirlib/core/pm_launcher.py",
+    "property": "a Claude refresh types the session's quoted profile invocation",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "    if harness == \"claude\":\n        # Spec \u00a713: a Claude refresh must type this session's profile invocation, never a literal `claude`.\n        environment[\"ANJIR_CLAUDE_COMMAND\"] = _session_script(\n            PM_WRAPPER_CLAUDE, info[\"run_id\"], root, worktrees, model, argv[0])",
+        "replacement": "    if harness == \"claude\":\n        environment[\"ANJIR_CLAUDE_COMMAND\"] = \"claude\""
+      }
+    ]
+  },
+  {
+    "id": "M23-launch-drops-model",
+    "row": "M23 / 12",
+    "target": "anjirlib/core/pm_launcher.py",
+    "property": "the per-project model is carried in the session invocation",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "    return [\"--project-root\", project_root, \"--worktrees-root\", worktrees_root, \"--model\", model, \"--\", *argv]",
+        "replacement": "    return [\"--project-root\", project_root, \"--worktrees-root\", worktrees_root, \"--model\", \"unknown\", \"--\", *argv]"
+      }
+    ]
+  },
+  {
+    "id": "M23-launch-wrong-trash-mapping",
+    "row": "M23 / 12",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "property": "the VPS PM list binds the VPS Trash and never the Mac one",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "            selected = [e for e in selected if e[\"id\"] not in MAC_ONLY_IDS]",
+        "replacement": "            selected = [e for e in selected if e[\"id\"] not in VPS_ONLY_IDS]"
+      }
+    ]
+  },
+  {
+    "id": "M23-launch-grants-control",
+    "row": "M23 / 12",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "property": "the PM profile denies the control directory and never re-allows the control literal",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "    lines.append(f'(deny file-write* (subpath \"{_escape_literal(control_dir)}\"))')\n    if not pm and not ctl:\n        lines.append(f'(allow file-write* (literal \"{_escape_literal(control)}\"))')",
+        "replacement": "    if not ctl:\n        lines.append(f'(allow file-write* (literal \"{_escape_literal(control)}\"))')"
+      }
+    ]
+  },
+  {
+    "id": "M27-register-no-register-database",
+    "row": "M27 / 12",
+    "target": "anjirlib/core/seat_runner.py",
+    "property": "register_pm registers the served database after storage validation",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "    ledger = _pm_ledger(payload, uid)\n    seat_reports.register_database(_anjir_home(), ledger)",
+        "replacement": "    ledger = _pm_ledger(payload, uid)"
+      }
+    ]
+  },
+  {
+    "id": "M27-register-before-storage-validation",
+    "row": "M27 / 12",
+    "target": "anjirlib/core/seat_runner.py",
+    "property": "register_database follows storage validation, never precedes it",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "    ledger = _pm_ledger(payload, uid)\n    seat_reports.register_database(_anjir_home(), ledger)",
+        "replacement": "    seat_reports.register_database(_anjir_home(), os.path.realpath(payload[\"db_path\"]))\n    ledger = _pm_ledger(payload, uid)"
+      }
+    ]
+  },
+  {
+    "id": "M27-main-no-recovery",
+    "row": "M27 / 12",
+    "target": "anjirlib/core/seat_runner.py",
+    "property": "the daemon recovers registered PM lifetimes before readiness",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "        _served_databases()  # spec \u00a713: load the persisted served-database list first\n        recover_pm_sessions(_anjir_home())  # ... then recover registered PM lifetimes, before readiness\n        serve(endpoint, _serve_request, stop)",
+        "replacement": "        _served_databases()\n        serve(endpoint, _serve_request, stop)"
+      }
+    ]
+  },
+  {
+    "id": "M27-main-recovery-after-readiness",
+    "row": "M27 / 12",
+    "target": "anjirlib/core/seat_runner.py",
+    "property": "recovery runs before readiness, not after `serve`",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "        _served_databases()  # spec \u00a713: load the persisted served-database list first\n        recover_pm_sessions(_anjir_home())  # ... then recover registered PM lifetimes, before readiness\n        serve(endpoint, _serve_request, stop)",
+        "replacement": "        _served_databases()\n        serve(endpoint, _serve_request, stop)\n        recover_pm_sessions(_anjir_home())"
+      }
+    ]
+  },
+  {
+    "id": "M27-pm-no-mac-ingest",
+    "row": "M27 / 12",
+    "target": "anjirlib/core/seat_runner.py",
+    "property": "a Mac PM ingests the retained stream before ended_at",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "        if platform == \"darwin\":\n            warnings.extend(seat_reports.ingest_mac(conn, os.path.join(anjir_home, \"runner\",\n                                                                      \"mac-stream.ndjson\")) or [])",
+        "replacement": "        if platform == \"darwin\":\n            pass"
+      }
+    ]
+  },
+  {
+    "id": "M27-pm-no-vps-ingest",
+    "row": "M27 / 12",
+    "target": "anjirlib/core/seat_runner.py",
+    "property": "a VPS PM ingests its own trace before ended_at",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "            warnings.extend(seat_reports.ingest_trace(conn, {\n                \"run_id\": run_id, \"trace_path\": os.path.join(row[\"run_area\"], \"st.txt\"),\n                \"policy\": policy, \"project_id\": row[\"project_id\"], \"cwd\": None}) or [])",
+        "replacement": "            pass"
+      }
+    ]
+  },
+  {
+    "id": "M27-pm-ended-before-ingest",
+    "row": "M27 / 12",
+    "target": "anjirlib/core/seat_runner.py",
+    "property": "ended_at follows ingestion for a PM row",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "    for warning in _pm_ingest(ledger, run_id, platform, anjir_home):\n        _log(f\"runner: pm {run_id}: {warning}\")\n    try:\n        conn = db.connect(ledger)",
+        "replacement": "    try:\n        conn = db.connect(ledger)\n    except (OSError, sqlite3.Error) as error:\n        _log(f\"runner: pm {run_id}: cannot close its row: {error}\")\n        return\n    try:\n        _close_pm_row(conn, run_id, _now())\n    finally:\n        conn.close()\n    for warning in _pm_ingest(ledger, run_id, platform, anjir_home):\n        _log(f\"runner: pm {run_id}: {warning}\")\n    try:\n        conn = db.connect(ledger)"
+      }
+    ]
+  },
+  {
+    "id": "M27-pm-log-path",
+    "row": "M27 / 12",
+    "target": "anjirlib/core/seat_runner.py",
+    "property": "a PM row has log='' and command = the harness basename",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "        \"command\": command, \"cwd\": os.path.realpath(payload[\"cwd\"]), \"log\": \"\", \"started_at\": started,",
+        "replacement": "        \"command\": \" \".join(payload[\"argv\"]), \"cwd\": os.path.realpath(payload[\"cwd\"]),\n        \"log\": os.path.join(os.path.realpath(area), \"st.txt\"), \"started_at\": started,"
+      }
+    ]
+  },
+  {
+    "id": "M27-pm-exec-keeps-terminal-descriptors",
+    "row": "M27 / 12",
+    "target": "anjirlib/core/pm_launcher.py",
+    "property": "the launcher never reads or duplicates the terminal (the exec'ed PM owns it)",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "    prefix = list(info[\"argv_prefix\"])\n    if harness == \"claude\":",
+        "replacement": "    prefix = list(info[\"argv_prefix\"])\n    __import__(\"shutil\").get_terminal_size()\n    if harness == \"claude\":"
+      }
+    ]
+  },
+  {
+    "id": "M27-handle-request-no-pm-branch",
+    "row": "M27 / 12",
+    "target": "anjirlib/core/seat_runner.py",
+    "property": "the request handler routes a pm-session payload to register_pm, never to seat execution",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "    if payload.get(\"kind\") == PM_KIND:\n        # Spec \u00a713: registration is not an execution request.",
+        "replacement": "    if False:\n        # Spec \u00a713: registration is not an execution request."
+      }
+    ]
+  },
+  {
+    "id": "M27-register-no-area",
+    "row": "M27 / 12",
+    "target": "anjirlib/core/seat_runner.py",
+    "property": "register_pm allocates the PM run area before the profile and row",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "    allocate_area(project, run_id, platform)\n    seat_sandbox.provision_grants(expanded)",
+        "replacement": "    os.makedirs(os.path.realpath(area), mode=0o700, exist_ok=True)\n    seat_sandbox.provision_grants(expanded)"
+      }
+    ]
+  },
+  {
+    "id": "M27-register-no-monitor",
+    "row": "M27 / 12",
+    "target": "anjirlib/core/seat_runner.py",
+    "property": "register_pm starts one monitor that closes the row when its pid ends",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "    _start_pm_monitor(run_id, int(peer[0]), float(peer[2]), _home())",
+        "replacement": "    return_value = None"
+      }
+    ]
+  },
+  {
+    "id": "M27-register-no-profile",
+    "row": "M27 / 12",
+    "target": "anjirlib/core/seat_runner.py",
+    "property": "register_pm writes the immutable PM profile (Mac) before the row",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "        profile = seat_sandbox.write_profile(\n            expanded, project, run_id,\n            seat_sandbox.mac_profile(expanded, run_id, seat_sandbox.control_path(expanded, run_id), pm=True))",
+        "replacement": "        profile = os.path.join(os.path.realpath(expanded[\"area\"]), \"seat.sb\")"
+      }
+    ]
+  },
+  {
+    "id": "M23-pm-harness-accepts-codex",
+    "row": "M23 / 12",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "property": "a PM session runs Claude or Pi only",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "PM_HARNESSES = (\"claude\", \"pi\")",
+        "replacement": "PM_HARNESSES = (\"claude\", \"pi\", \"codex\")"
+      }
+    ]
+  },
+  {
+    "id": "M3d-pm-log-pointer",
+    "row": "M3d / 1,12",
+    "target": "anjirlib/core/occupancy.py",
+    "property": "a PM row never emits a run-log pointer",
+    "tests": [
+      "test_pm_launcher.py"
+    ],
+    "edits": [
+      {
+        "anchor": "        if row[\"executed\"]:\n            out.append({\"kind\": \"run-log\", \"id\": row[\"id\"], \"seat_address\": row[\"seat_address\"],\n                        \"ref\": row[\"log\"]})",
+        "replacement": "        if True:\n            out.append({\"kind\": \"run-log\", \"id\": row[\"id\"], \"seat_address\": row[\"seat_address\"],\n                        \"ref\": row[\"log\"]})"
+      }
+    ]
+  }
+]

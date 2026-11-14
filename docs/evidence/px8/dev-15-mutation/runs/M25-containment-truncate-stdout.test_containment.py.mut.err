@@ -1,0 +1,110 @@
+.F.EFE.....FF.E.FFE
+======================================================================
+ERROR: test_claude_uid_exclusion_in_containment_tmp (test_containment.TestContainmentBehavior.test_claude_uid_exclusion_in_containment_tmp)
+Repurposed: a foreign project's protected-looking row is excluded by selection (spec §12).
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 912, in test_claude_uid_exclusion_in_containment_tmp
+    self.assertIn(" seats=2 result=pass", out.splitlines()[0])
+                                          ~~~~~~~~~~~~~~~~^^^
+IndexError: list index out of range
+
+======================================================================
+ERROR: test_empty_briefs_exits_2 (test_containment.TestContainmentBehavior.test_empty_briefs_exits_2)
+Repurposed: an empty brief set is no longer an input -- zero seats is a pass.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 845, in test_empty_briefs_exits_2
+    self.assertIn(" seats=0 result=pass", out.splitlines()[0])
+                                          ~~~~~~~~~~~~~~~~^^^
+IndexError: list index out of range
+
+======================================================================
+ERROR: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed)
+Repurposed: project/slice/stamp selection, not a root/scratch path allowance (spec §12).
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 895, in test_root_and_scratch_descendants_are_allowed
+    self.assertIn(" seats=2 result=pass", out.splitlines()[0])
+                                          ~~~~~~~~~~~~~~~~^^^
+IndexError: list index out of range
+
+======================================================================
+ERROR: test_interface_matches_spec_block_byte_for_byte (test_containment.TestContainmentInterface.test_interface_matches_spec_block_byte_for_byte) (aspect='fail: exit 1 preserved with the whole report')
+The PX2 byte-equality test is repurposed (spec §12: "replace its byte-for-byte shell-source test
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 771, in test_interface_matches_spec_block_byte_for_byte
+    self.assertIn(" seats=1 result=fail", out.splitlines()[0])
+                                          ~~~~~~~~~~~~~~~~^^^
+IndexError: list index out of range
+
+======================================================================
+FAIL: test_allowed_tmp_private_tmp_dev_null_and_urls (test_containment.TestContainmentBehavior.test_allowed_tmp_private_tmp_dev_null_and_urls)
+Repurposed: report path values are escaped data, never re-scanned tokens (spec §12).
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 923, in test_allowed_tmp_private_tmp_dev_null_and_urls
+    self.assertIn('path="/tmp/a"', out)
+AssertionError: 'path="/tmp/a"' not found in ''
+
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output)
+Repurposed: a clean project slice passes with the §12 report and no stderr.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 804, in test_clean_tree_exits_0_with_no_output
+    self.assertEqual(out, self.direct()[1])
+AssertionError: '' != 'containment project=1c88bf0fff9ab32d868c4[1178 chars]"]\n'
+Diff is 1240 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_offenders_are_sorted_and_deduplicated (test_containment.TestContainmentBehavior.test_offenders_are_sorted_and_deduplicated)
+Repurposed: the report's own sorting/uniqueness contract, not a sorted path scan (spec §12).
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 880, in test_offenders_are_sorted_and_deduplicated
+    self.assertEqual([line.split()[1] for line in lines if line.startswith("run ")], ["r-a", "r-b"])
+AssertionError: Lists differ: [] != ['r-a', 'r-b']
+
+Second list contains 2 additional elements.
+First extra element 0:
+'r-a'
+
+- []
++ ['r-a', 'r-b']
+
+======================================================================
+FAIL: test_post_stamp_effect_in_containment_tmp (test_containment.TestContainmentBehavior.test_post_stamp_effect_in_containment_tmp)
+Repurposed (AC10): an unrelated file written after STAMP has no effect on the exit (spec §12).
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 971, in test_post_stamp_effect_in_containment_tmp
+    self.assertEqual(out, self.direct()[1])
+AssertionError: '' != 'containment project=2b5dd4bb90477e7834fea[1178 chars]"]\n'
+Diff is 1240 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_whole_brief_set_is_scanned (test_containment.TestContainmentBehavior.test_whole_brief_set_is_scanned)
+Repurposed (AC10): arbitrary brief reference tokens have no effect on the exit (spec §12).
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 868, in test_whole_brief_set_is_scanned
+    self.assertEqual(out, self.direct()[1])
+AssertionError: '' != 'containment project=8a32208f7aeb0deb05fbe[1178 chars]"]\n'
+Diff is 1240 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_interface_matches_spec_block_byte_for_byte (test_containment.TestContainmentInterface.test_interface_matches_spec_block_byte_for_byte) (aspect='pass: stdout/stderr/exit preserved byte for byte')
+The PX2 byte-equality test is repurposed (spec §12: "replace its byte-for-byte shell-source test
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 766, in test_interface_matches_spec_block_byte_for_byte
+    self.assertEqual(out, self.direct()[1], "the shell rewrote the delegated report")
+AssertionError: '' != 'containment project=8a32208f7aeb0deb05fbe[1178 chars]"]\n'
+Diff is 1240 characters long. Set self.maxDiff to None to see it. : the shell rewrote the delegated report
+
+----------------------------------------------------------------------
+Ran 18 tests in 12.003s
+
+FAILED (failures=6, errors=4)

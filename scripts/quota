@@ -1,0 +1,861 @@
+#!/usr/bin/env python3
+import argparse, contextlib, datetime as dt, glob, hashlib, io, json, math, os, re, select, shutil, signal, subprocess, sys, tempfile
+import termios, threading, time, tty, urllib.error, urllib.request
+
+# tests/test_quota.py loads this file through SourceFileLoader without putting scripts/ on sys.path
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from quota_lib import (  # noqa: E402
+    CLAUDE_USAGE_URL, CLAUDE_WINDOWS, CODEX_API, CODEX_AUTH, CODEX_CLIENT_ID, CODEX_MACHINE_WINDOWS,
+    CODEX_OAUTH, CODEX_PROBE_MODEL, CODEX_USAGE, GLM_KEY, KENARI_KEY, RateLimited as _RateLimited,
+    claude_env, claude_keychain_service, claude_liveness, claude_oauth_token, claude_plan_file,
+    claude_plan_from_profile, claude_profile_age_label, claude_profile_data, claude_rows,
+    claude_usage_api, codex_api_rows, codex_header_rows, codex_machine_rows, codex_refresh_token,
+    codex_rows, codex_tokens, codex_usage, codex_usage_call, codex_usage_data, epoch,
+    fetch_codex_api, fetch_codex_rollout, fetch_glm, fetch_kenari, fetch_zai, finite, get_json,
+    glm_label, iso,
+    kenari_machine_rows, mtime, parse_claude_usage, parse_codex, parse_glm, parse_kenari, read_key,
+    retry_after, seat_plan_label, titled, win, zai_machine_rows,
+)
+
+# Minimal probe: the default system prompt plus full tool schemas cost ~22K tokens per check
+# (measured), most of it cache_write at the premium rate. A one-line system prompt with no tools
+# costs ~8K; rate_limit_event still arrives because the harness emits it, not the tools.
+CLAUDE_PROBE_PROMPT = "Balas dengan satu kata: ok"
+CLAUDE_NO_TOOLS = "Bash Read Write Edit Grep Glob Task WebFetch WebSearch TodoWrite"
+CLAUDE = (("claude -p --model claude-haiku-4-5-20251001 --setting-sources project"
+           " --output-format stream-json --verbose --no-session-persistence").split()
+          + ["--system-prompt", CLAUDE_PROBE_PROMPT, "--disallowedTools", CLAUDE_NO_TOOLS])
+# The cheapest GPT-6: measured 34 tok per probe on gpt-6-sol (18 of them reasoning, $0.000284)
+# vs 13 tok on gpt-6-luna ($0.0000037). Fixed here on purpose — it must NOT follow config.toml,
+# or a heavier model chosen for real work would silently raise the dashboard's bill.
+# Those Codex constants are re-exported by the from-import above.
+ATRIA_USAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "atria-usage.py")
+ATRIA_QUOTA = 100_000_000
+BRANDS = {"Claude": "#D97757", "Claude B": "#D97757", "OpenAI": "#10A37F", "Kenari": "#B5362A",
+          "GLM": "#1F63EC", "Atria": "#F2F2F2"}
+YELLOW, RED, DIM = "#E5C07B", "#E06C75", "#5C6370"
+BAR_W = 30
+BOLD, RESET = "\x1b[1m", "\x1b[0m"
+ALT_ON, ALT_OFF = "\x1b[?1049h", "\x1b[?1049l"
+CUR_OFF, CUR_ON = "\x1b[?25l", "\x1b[?25h"
+
+
+def fg(hex_):
+    r, g, b = (int(hex_[i:i + 2], 16) for i in (1, 3, 5))
+    return f"\x1b[38;2;{r};{g};{b}m"
+
+
+def bar(pct, width=BAR_W):
+    n = max(0, min(width, round(pct / 100 * width)))
+    return "█" * n + "░" * (width - n)
+
+
+def fmt_left(seconds):
+    if seconds is None:
+        return "—"
+    m = max(0, int(seconds)) // 60
+    h, m = divmod(m, 60)
+    d, h = divmod(h, 24)
+    return f"{d}d{h}h" if d else (f"{h}h{m}m" if h else f"{m}m")
+
+
+def pct_color(p):
+    return RED if p >= 90 else (YELLOW if p >= 70 else None)
+
+
+def claude_plan(account):
+    tier = account.get("userRateLimitTier") or account.get("organizationRateLimitTier") or ""
+    tier = tier.removeprefix("default_").removeprefix("claude_")
+    if tier in ("", "ai"):  # ponytail: generic tier name, fall back to the org type (claude_max -> Max)
+        tier = (account.get("organizationType") or "").removeprefix("claude_")
+    return seat_plan_label(account.get("organizationType"), account.get("seatTier"), titled(tier))
+
+
+CLAUDE_WINDOWS = {"five_hour": "5hr", "seven_day": "1wk", "seven_day_opus": "1wk opus", "seven_day_sonnet": "1wk sonnet"}
+CLAUDE_USAGE_URL = "https://api.anthropic.com/api/oauth/usage"  # from the CLI binary; undocumented, hence the harness fallback
+# Tiered cadence: the free API answers on --claude-every / --codex-every; the paid path (harness
+# ~8300 tokens, Responses probe 13 tokens) waits for its own, longer timer. Set from argv in main().
+TIER = {"harness_every": 1800.0, "probe_every": 1800.0}
+PROBE_AT = {}  # key -> epoch of the last successful paid-path check; guards the spend
+RATE_AT = {}  # key -> epoch when a rate-limited (429) API may be tried again; also guards the spend
+SEEN = set()  # keys whose quota API has answered at least once; gates the paid path at start-up
+# Per-account live-plan state (D1): one explicit record per account; a profile request is made
+# only when now >= due. `plan`/`fetched_at` are the last successful read and are kept across
+# failures; `error` is a short, display-safe reason.
+PROFILE = {}  # key -> {"plan": str|None, "fetched_at": float|None, "due": float, "error": str|None, "every": float}
+PROFILE_EVERY = {}  # key -> the lane's tick interval (s); set from argv in main()
+PROFILE_SLACK = 60.0  # a tick takes time (network, keychain) before the next wait(every) starts
+
+
+def _profile_due(ok, now, retry_after_s=None):
+    """D2: the single due-setter after every profile attempt."""
+    if ok:
+        return now + 3600.0
+    if retry_after_s is not None:
+        return now + max(retry_after_s, 600.0)
+    return now + 600.0
+
+
+def _profile_label(st, now):
+    """D3/D9: the live plan carries its age when it is stale; '' when there is no live plan.
+
+    A refetch happens on the first lane tick after the plan is 3600 s old, so a healthy plan
+    is up to one lane interval (`every`) plus PROFILE_SLACK past 3600 s without being stale. After a failed
+    attempt (`error`) there is no such allowance."""
+    plan = st.get("plan")
+    if not plan:
+        return ""
+    age = now - (st.get("fetched_at") or now)
+    if age <= 3600.0 + (0.0 if st.get("error") else (st.get("every") or 0.0) + PROFILE_SLACK):
+        return plan
+    when = dt.datetime.fromtimestamp(st["fetched_at"]).strftime("%H:%M")
+    return f"{plan} (live {when})"
+
+
+CLAUDE_KEYS = {"Claude": "~/.claude", "Claude B": "~/.claude-b"}  # lane name -> profile key
+
+
+def _provenance_for(name, plan_str):
+    """B1: the display provenance for a lane heading — live (re-labelled at render time) or
+    file (a fixed, already-marked string). The worker stores this, not a formatted string."""
+    if name not in CLAUDE_KEYS:  # D7: a non-Claude lane shows its own plan string, verbatim
+        return {"file": plan_str} if plan_str else {}
+    st = PROFILE.get(CLAUDE_KEYS[name]) or {}
+    # D10: a profile failure rides along as `profile_error`; render shows it as its own note
+    # (not as "waiting"), and the usage rows are never touched by it.
+    prov = {"profile_error": st["error"]} if st.get("error") else {}
+    if st.get("plan"):
+        prov["live"] = {"plan": st["plan"], "fetched_at": st.get("fetched_at"),
+                        "error": st.get("error"), "every": st.get("every")}
+    elif plan_str:
+        prov["file"] = plan_str
+    return prov
+
+
+def _plan_heading(prov, now):
+    """B1: derive the heading from provenance at render time, through the single label fn."""
+    if "file" in prov:
+        return prov["file"]
+    live = prov.get("live") or {}
+    # the profile clock is epoch seconds; render's clock is a datetime
+    return _profile_label(live, now.timestamp())
+
+
+def parse_claude(lines):
+    for line in lines:
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            continue
+        if obj.get("type") != "rate_limit_event":
+            continue
+        windows = (obj.get("rate_limit_info") or {}).get("unifiedWindows") or {}
+        return [(CLAUDE_WINDOWS.get(k, k),
+                 finite(v.get("utilization", 0)) * 100, epoch(v.get("resetsAt")), "")
+                for k, v in windows.items()]
+    raise RuntimeError("no rate_limit_event")
+
+
+CHILDREN = set()
+SPAWN = threading.Lock()  # guards CHILDREN and STOPPING together, so no child can start after shutdown
+STOPPING = threading.Event()
+
+
+def kill_group(p):
+    try:
+        os.killpg(p.pid, signal.SIGKILL)  # the child leads its own group, so ssh and friends die too
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def run_child(cmd, stdin_text, timeout, name, env=None):
+    """Run cmd in its own process group, tracked in CHILDREN so quitting kills the whole group."""
+    with SPAWN:
+        if STOPPING.is_set():
+            raise RuntimeError("dashboard is shutting down")
+        p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             text=True, cwd=tempfile.gettempdir(), start_new_session=True, env=env)
+        CHILDREN.add(p)
+    try:
+        out, err = p.communicate(stdin_text, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        kill_group(p)
+        p.communicate()
+        raise RuntimeError(f"{name} timed out after {timeout} s")
+    finally:
+        with SPAWN:
+            CHILDREN.discard(p)
+    return p.returncode, out, err
+
+
+def shutdown_children():
+    """Stop new spawns, then kill and reap every running child group."""
+    with SPAWN:
+        STOPPING.set()
+        running = list(CHILDREN)
+    for p in running:
+        kill_group(p)
+        try:
+            p.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+class _Waiting(Exception):
+    """tiered_fetch declined to spend; carries the reason the UI shows as 'waiting'."""
+
+
+class _NotUsable(Exception):
+    """The account's profile says it is not usable; the lane disappears from render (R4)."""
+
+
+def claude_harness(config_dir=None):
+    """Fallback: fork `claude -p` and read its rate_limit_event (~8300 tokens per call)."""
+    code, out, err = run_child(CLAUDE, "ok", 90, "claude", env=claude_env(config_dir))
+    try:
+        rows = parse_claude(out.splitlines())
+    except RuntimeError:
+        if code:
+            raise RuntimeError(f"claude exit {code}: {(err.strip().splitlines() or [''])[0]}")
+        raise
+    return [(label, pct, resets) for label, pct, resets, _ in rows]
+
+
+def tiered_fetch(api_fn, paid_fn, every, key, paid_name, now=None):
+    """Run the free API path; a paid path (harness/probe) only runs when its own longer timer is up.
+
+    Otherwise the paid call would fire on every --claude-every tick once the API broke, which is
+    exactly what the tier exists to prevent. A 429 is "wait", not "down": it sets a cooldown and
+    never opens the paid path, so a rate limit can never be what burns the tokens. Before the API
+    has ever answered (SEEN) a failure is a start-up outage, so the paid path stays shut there too.
+
+    Returns (value, source): value is whatever the chosen path returned (rows, or (plan, rows) for
+    OpenAI) and source is "api" or paid_name, for the lane's per-row label. When it declines to
+    spend it raises _Waiting instead, so the worker keeps the old rows and shows the message as
+    "waiting" rather than as an error."""
+    now = time.time() if now is None else now
+    retry_at = RATE_AT.get(key)
+    if retry_at is not None and now < retry_at:
+        raise _Waiting(f"api rate-limited, retry in {fmt_left(retry_at - now)}")
+    try:
+        rows = api_fn()
+        RATE_AT.pop(key, None)
+        SEEN.add(key)
+        return rows, "api"
+    except _RateLimited as lim:
+        RATE_AT[key] = now + lim.retry_after
+        raise _Waiting(f"api rate-limited ({lim}); retry in {fmt_left(lim.retry_after)}") from None
+    except Exception as api_err:
+        last = PROBE_AT.get(key, 0.0)
+        if key not in SEEN:
+            # ponytail: nothing has ever succeeded, so this is a start-up outage; burning the
+            # paid path now would spend on a screen that has no rows to protect anyway
+            raise _Waiting(f"api down ({api_err}); waiting for first success") from None
+        if last and now - last < every:
+            raise _Waiting(f"{paid_name} skipped: api down ({api_err}); last {paid_name} "
+                           f"{fmt_left(now - last)} ago < {every}s") from None
+        rows = paid_fn()
+        PROBE_AT[key] = now
+        return rows, paid_name
+
+
+def fetch_claude(config_dir=None, profile_opener=None, now=None):
+    entry = claude_liveness("b" if config_dir else "a", config_dir)
+    if not entry["usable"]:
+        raise _NotUsable(entry["reason"])
+    rows3, source = tiered_fetch(lambda: claude_usage_api(config_dir),
+                                 lambda: claude_harness(config_dir),
+                                 TIER["harness_every"], config_dir or "~/.claude", "harness")
+    # The live profile names the plan (D1-D3): one per-account state, requested only when
+    # due, with the plan kept across failures and a display-safe error note. The usage rows
+    # are never invalidated by a profile failure.
+    key = config_dir or "~/.claude"
+    now = time.time() if now is None else now
+    st = PROFILE.get(key) or {"plan": None, "fetched_at": None, "due": 0.0, "error": None}
+    if now >= st["due"]:
+        try:
+            kw = {"config_dir": config_dir}
+            if profile_opener is not None:
+                kw["opener"] = profile_opener
+            plan = claude_plan_from_profile(claude_profile_data(**kw))
+            if plan:
+                st = {"plan": plan, "fetched_at": now, "due": _profile_due(True, now), "error": None}
+            else:
+                st = {**st, "due": _profile_due(False, now), "error": "profil kosong"}
+        except _RateLimited as lim:
+            st = {**st, "due": _profile_due(False, now, lim.retry_after),
+                  "error": "profil dibatasi"}
+        except Exception:
+            st = {**st, "due": _profile_due(False, now), "error": "profil gagal"}
+    st = {**st, "every": PROFILE_EVERY.get(key, 0.0)}
+    PROFILE[key] = st
+    rows = [(label, pct, resets, source) for label, pct, resets in rows3]
+    live = _profile_label(st, now)
+    if live:
+        return live, rows
+    # File fallback: ALWAYS marked (finding 1), never bare.
+    plan = ""
+    try:
+        with open(claude_plan_file(config_dir)) as f:
+            account = json.load(f).get("oauthAccount") or {}
+        plan = claude_plan(account)
+        if plan:
+            plan = f"{plan} {claude_profile_age_label(account)}"
+    except (OSError, ValueError, AttributeError):
+        plan = ""
+    return plan, rows
+
+
+def fetch_claude_b():
+    return fetch_claude("~/.claude-b")
+
+
+def codex_probe_call():
+    """(plan, rows) from the 13-token Responses probe; the newest rollout file answers if that fails too."""
+    try:
+        plan, rows = fetch_codex_api()
+    except Exception as api_err:
+        try:
+            plan, rows = fetch_codex_rollout()
+        except Exception:
+            raise api_err
+    return plan, [(label, pct, resets) for label, pct, resets, _ in rows]
+
+
+def fetch_codex():
+    (plan, rows3), source = tiered_fetch(codex_usage_call, codex_probe_call,
+                                         TIER["probe_every"], "codex", "probe")
+    return plan, [(label, pct, resets, source) for label, pct, resets in rows3]
+
+
+def parse_atria(text):
+    rows = []
+    for line in text.splitlines():
+        m = re.match(r"(key \d+) \(line \d+\)(?: \[([^\]]+)\])?\s+([\d,]+)", line)
+        if m and int(m[3].replace(",", "")):
+            used = int(m[3].replace(",", ""))
+            amount = f"{used / 1e6:.1f}M" if used >= 1e6 else f"{used / 1e3:.1f}K"
+            slot = (m[2] or "").removeprefix("atria-")
+            if len(slot) > 28:  # same cap as atria-usage.py SLOT_LIMIT; overlong names break the lane
+                slot = slot[:27] + "…"
+            extra = f"{amount} / 100M"
+            if slot:
+                extra += f" [{slot}]"
+            rows.append((m[1], used / ATRIA_QUOTA * 100, None, extra))
+    if not rows and "key " not in text:
+        raise RuntimeError("no key rows in atria-usage.py output")
+    return "", rows
+
+
+def fetch_atria():
+    # ponytail: runs scripts/atria-usage.py (Codex/OpenCode logs + OmniRoute over SSH) and reads its per-key totals
+    code, out, err = run_child([sys.executable, ATRIA_USAGE], "", 60, "atria-usage")
+    if code:
+        raise RuntimeError(f"atria-usage exit {code}: {(err.strip().splitlines() or [''])[-1]}")
+    return parse_atria(out)
+
+
+LANES = [("Claude", fetch_claude), ("Claude B", fetch_claude_b), ("OpenAI", fetch_codex),
+         # fetch_kenari now returns the raw payload; the frozen TUI labels are built here
+         ("Kenari", lambda: parse_kenari(fetch_kenari())), ("GLM", fetch_glm), ("Atria", fetch_atria)]
+
+
+def clean(s):
+    return "".join(ch for ch in str(s) if ch.isprintable())
+
+
+BAR_EXTRA_RESERVE = 12  # global bars ignore longer extras; overlong extras are cut instead
+
+
+def bar_width_global(lw_max, term_w):
+    """One width for every lane, so bars line up. Extras beyond the reserve are truncated per row."""
+    return max(10, min(BAR_W, term_w - lw_max - 20 - BAR_EXTRA_RESERVE))
+
+
+def fit_extra(extra, fixed, term_w):
+    """Cut extra with … so the full row fits term_w; never touches bar or labels."""
+    allowed = term_w - fixed
+    if 4 <= allowed < len(extra):
+        return extra[:allowed - 1] + "…"
+    return extra
+
+
+def render(state, now, cooldown=0, codex_cooldown=0, width=None):
+    if width is None:
+        try:
+            width = shutil.get_terminal_size().columns
+        except OSError:
+            width = 80
+    out = ["\x1b[H"]
+    present = [n for n in BRANDS if n in state]
+    lw_max = max([5] + [len(clean(r[0])) for n in present for r in state[n][0]])
+    bw = bar_width_global(lw_max, width)
+    for name in present:
+        rows, ts, err, plan, note = state[name]
+        stamp = f"updated {ts.strftime('%H:%M:%S')}" if ts else "loading…"
+        if err:
+            stamp += f"  {fg(RED)}{'stale' if rows else 'error'}: {clean(err)}{RESET}"
+        elif note:
+            # declined to spend, so there is no error to report: the lane is simply waiting
+            stamp += f"  {fg(YELLOW)}waiting{'…' if not rows else ''}: {clean(note)}{RESET}"
+        # B1: the heading is derived from provenance at render time (it ages); a file
+        # provenance is already a fixed, marked string.
+        heading = _plan_heading(plan, now) if isinstance(plan, dict) else (plan or "")
+        perr = plan.get("profile_error") if isinstance(plan, dict) else None
+        if perr:
+            stamp += f"  {fg(DIM)}{clean(perr)}{RESET}"
+        title = f"{name} - {clean(heading)}" if clean(heading) else name
+        out.append(f"{BOLD}{fg(BRANDS[name])}{title}{RESET}  {stamp}")
+        if not rows:
+            out.append("  …")
+        has_left = any(r[2] is not None and r[2] > now for r in rows)
+        for label, pct, resets, extra in rows:
+            label, extra = clean(label), clean(extra)
+            if resets and resets <= now:
+                extra = fit_extra(extra, lw_max + bw + 46, width)
+                out.append(f"  {label:<{lw_max}} {fg(DIM)}{bar(0, bw)}  reset   (window over, awaiting new data)  {extra}{RESET}")
+                continue
+            left = fmt_left((resets - now).total_seconds()) if resets else "—"
+            c = fg(pct_color(pct) or BRANDS[name])
+            b = bar(pct, bw)
+            n = max(0, min(bw, round(pct / 100 * bw)))
+            if has_left:
+                extra = fit_extra(extra, 2 + lw_max + 1 + bw + 1 + 6 + 10, width)
+                tail = f" {left:>7}  {extra}"
+            else:
+                extra = fit_extra(extra, 2 + lw_max + 1 + bw + 1 + 6 + 2, width)
+                tail = f"  {extra}"
+            out.append(f"  {label:<{lw_max}} {fg(BRANDS[name])}{b[:n]}{fg(DIM)}{b[n:]}{RESET} "
+                       f"{c}{pct:5.1f}%{RESET}{tail}")
+        out.append("")
+    claude_key = f"c Claude ({cooldown}s)" if cooldown > 0 else "c Claude now (api)"
+    codex_key = f"x OpenAI ({codex_cooldown}s)" if codex_cooldown > 0 else "x OpenAI now (api)"
+    out.append(f"{fg(DIM)}r refresh · {claude_key} · {codex_key} · q quit{RESET}")
+    return "\x1b[K\n".join(out) + "\x1b[J"
+
+
+def build_parser():
+    ap = argparse.ArgumentParser(description="live AI quota dashboard")
+    ap.add_argument("--claude-every", type=float, default=300.0, help="seconds between Claude API checks")
+    ap.add_argument("--claude-harness-every", type=float, default=1800.0,
+                    help="seconds between Claude harness probes, only used while the API is down")
+    ap.add_argument("--claudeb-every", type=float, default=3600.0, help="seconds between Claude B checks")
+    ap.add_argument("--codex-every", type=float, default=300.0, help="seconds between OpenAI API checks")
+    ap.add_argument("--codex-probe-every", type=float, default=1800.0,
+                    help="seconds between Responses probes, only used while the usage API is down")
+    ap.add_argument("--atria-every", type=float, default=3600.0, help="seconds between Atria checks")
+    ap.add_argument("--every", type=float, default=120.0, help="seconds between other checks")
+    return ap
+
+
+def parse_args(argv):
+    ap = build_parser()
+    args = ap.parse_args(argv)
+    timers = (args.every, args.claude_every, args.claude_harness_every, args.claudeb_every,
+              args.codex_every, args.codex_probe_every, args.atria_every)
+    if not all(math.isfinite(t) for t in timers) or \
+            not (args.every >= 10 and all(t >= 60 for t in timers[1:])):
+        ap.error("--every must be >= 10 and every other --*-every flag >= 60")
+    return args
+
+
+def lane_intervals(args):
+    return {n: (args.claude_every if n == "Claude" else
+                args.claudeb_every if n == "Claude B" else
+                args.codex_every if n == "OpenAI" else
+                args.atria_every if n == "Atria" else args.every) for n, _ in LANES}
+
+
+def refresh_lanes(kicks):
+    # Claude and OpenAI cost a model call per check: only their own keys (and the timer) trigger them
+    for n, k in kicks.items():
+        if n not in ("Claude", "Claude B", "OpenAI"):
+            k.set()
+
+
+def lane_tick(name, fn, state, lock, claude_last, codex_last):
+    """One check of one lane: run its fetcher and store the result in `state`."""
+    if name == "Claude":
+        claude_last[0] = time.time()
+    if name == "OpenAI":
+        codex_last[0] = time.time()
+    try:
+        plan, rows = fn()
+        with lock:
+            # B1: store provenance (not a formatted string); the heading is derived at
+            # render time so it ages with the live profile. A profile failure travels inside
+            # it (D10) and never invalidates the usage rows.
+            state[name] = (rows, dt.datetime.now(), None, _provenance_for(name, plan), "")
+    except _NotUsable:
+        with lock:
+            state.pop(name, None)
+    except _Waiting as w:  # declined to spend (rate limit / not yet due): not an error
+        with lock:
+            if name in state:
+                rows, ts, _, prov, _ = state[name]
+                state[name] = (rows, ts, None, prov, " ".join(str(w).split())[:70])
+    except Exception as e:
+        with lock:
+            if name in state:
+                rows, ts, _, prov, note = state[name]
+                state[name] = (rows, ts, " ".join(str(e).split())[:70], prov, note)
+
+
+def main():
+    args = parse_args(None)
+    TIER.update(harness_every=args.claude_harness_every, probe_every=args.codex_probe_every)
+
+    intervals = lane_intervals(args)
+    for n, k in CLAUDE_KEYS.items():
+        PROFILE_EVERY[k] = intervals[n]
+    lanes = [(n, f, intervals[n]) for n, f in LANES]
+    state = {n: ([], None, None, {}, "") for n, _, _ in lanes}
+    lock = threading.Lock()
+    kicks = {n: threading.Event() for n, _, _ in lanes}
+    claude_last = [0.0]
+    codex_last = [0.0]
+
+    def worker(name, fn, every):
+        while True:
+            kicks[name].clear()
+            lane_tick(name, fn, state, lock, claude_last, codex_last)
+            kicks[name].wait(every)
+
+    for n, f, every in lanes:
+        threading.Thread(target=worker, args=(n, f, every), daemon=True).start()
+    fd = sys.stdin.fileno()
+    old = termios.tcgetattr(fd)
+    for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):
+        signal.signal(sig, lambda *_: sys.exit(0))
+    signal.signal(signal.SIGTSTP, signal.SIG_IGN)
+    try:
+        tty.setcbreak(fd)
+        sys.stdout.write(ALT_ON + CUR_OFF)
+        last = 0.0
+        while True:
+            if select.select([sys.stdin], [], [], 0.2)[0]:
+                key = os.read(fd, 1).decode(errors="ignore")
+                if key in ("q", "Q", "\x03"):
+                    break
+                if key in ("r", "R"):
+                    refresh_lanes(kicks)
+                if key in ("c", "C") and time.time() - claude_last[0] >= 60:
+                    kicks["Claude"].set()
+                if key in ("x", "X") and time.time() - codex_last[0] >= 60:
+                    kicks["OpenAI"].set()
+            now = time.time()
+            if now - last >= 1.0:
+                with lock:
+                    wait = math.ceil(60 - (time.time() - claude_last[0]))
+                    xwait = math.ceil(60 - (time.time() - codex_last[0]))
+                    sys.stdout.write(render(state, dt.datetime.now(), wait, xwait))
+                sys.stdout.flush()
+                last = now
+    finally:
+        shutdown_children()
+        sys.stdout.write(CUR_ON + ALT_OFF + RESET)
+        sys.stdout.flush()
+        termios.tcsetattr(fd, termios.TCSADRAIN, old)
+
+
+def self_test():
+    assert len(bar(0)) == BAR_W and set(bar(0)) == {"░"} and set(bar(100)) == {"█"}
+    assert bar(50).count("█") == 15 and len(bar(150)) == BAR_W
+    assert [fmt_left(x) for x in (0, 59, None, 134 * 60, 3 * 86400 + 4 * 3600)] == \
+        ["0m", "0m", "—", "2h14m", "3d4h"]
+    assert [win(m) for m in (300, 10080, 43200, 1440, 90, None)] == ["5hr", "1wk", "1mo", "1d", "90min", "?"]
+    assert claude_plan({"organizationRateLimitTier": "default_claude_max_20x"}) == "Max 20x"
+    assert claude_plan({"userRateLimitTier": "default_claude_pro"}) == "Pro" and claude_plan({}) == ""
+    assert claude_plan({"organizationRateLimitTier": "default_claude_ai", "organizationType": "claude_pro"}) == "Pro"
+    assert titled("GLM pro") == "GLM Pro" and titled("lite") == "Lite" and win(300.0) == "5hr"
+    assert glm_label(3, "5") == "5hr" and glm_label(3, "x") == "u3xx" and glm_label(9, 1) == "u9x1"
+    kp, k = parse_kenari({"plan": {"name": "Studio", "windows": {
+        "month": {"remaining_rp": 1040198, "resets_at": "2026-10-26T14:40:23Z", "used_rp": 159802},
+        "week": {"remaining_rp": 100, "used_rp": 0, "resets_at": None}}}})
+    assert kp == "Studio" and k[0][0] == "1mo" and k[1][0] == "1wk"
+    assert abs(k[0][1] - 13.32) < 0.01 and k[0][3] == "Rp1,040,198"
+    assert k[0][2] is not None and k[0][2].tzinfo is None and k[0][2].timestamp() == \
+        dt.datetime(2026, 10, 26, 14, 40, 23, tzinfo=dt.timezone.utc).timestamp()
+    assert k[1][1] == 0.0 and k[1][2] is None
+    gp, g = parse_glm({"data": {"limits": [
+        {"unit": 3, "number": 5, "usage": 2000, "currentValue": 951, "percentage": 47,
+         "nextResetTime": 1790657849000},
+        {"unit": 6, "number": 1, "usage": 100, "currentValue": 1, "percentage": 1},
+        {"unit": 2, "number": 3, "usage": 9, "currentValue": 1}], "level": "lite"}})
+    assert gp == "Lite" and g[0][0] == "5hr" and g[0][1] == 47.0 and g[0][3] == "951/2000"
+    assert g[0][2] == dt.datetime.fromtimestamp(1790657849)
+    assert g[1][0] == "1wk" and g[1][2] is None and g[2][0] == "u2x3"
+    st = {"Claude": ([("5hr", 42.0, None, "")], dt.datetime.now(), None, "Max 20x", ""),
+          "OpenAI": ([("5hr", 73.0, None, ""), ("1wk", 91.0, None, "")], dt.datetime.now(), None,
+                     "Plus", ""),
+          "Kenari": ([], None, None, "", ""), "GLM": ([], None, "boom", "", "")}
+    fr = render(st, dt.datetime.now())
+    assert "#E5C07B" not in fr and "#E06C75" not in fr and "#10A37F" not in fr
+    assert fg("#E5C07B") in fr and fg("#E06C75") in fr and fg("#10A37F") in fr
+    assert "error: boom" in fr and "loading…" in fr
+    assert "Claude - Max 20x" in fr and "OpenAI - Plus" in fr and "GLM - " not in fr
+    assert "c Claude now (api)" in fr and "c Claude (57s)" in render(st, dt.datetime.now(), 57)
+    assert "x OpenAI now (api)" in fr and "x OpenAI (61s)" in render(st, dt.datetime.now(), 0, 61)
+    st["GLM"] = ([], None, None, "\x1b\x07", "")
+    assert "GLM - " not in render(st, dt.datetime.now())
+    # declining to spend is a "waiting" note, not an error: the lane keeps its rows and says why
+    st["Claude"] = ([("5hr", 42.0, None, "api")], dt.datetime.now(), None, "Max 20x",
+                    "api rate-limited (claude usage HTTP 429); retry in 2m")
+    wf = render(st, dt.datetime.now())
+    assert "waiting: api rate-limited" in wf and "429" in wf and "42.0%" in wf
+    st["Claude"] = ([], None, None, "", "api down (endpoint down); waiting for first success")
+    assert "waiting…: api down" in render(st, dt.datetime.now())
+    try:
+        parse_codex(['{"payload":{"rate_limits":{"primary":{"used_percent":1,"window_minutes":"x"}}}}'])
+        raise AssertionError("expected ValueError, which fetch_codex skips")
+    except ValueError:
+        pass
+    for bad in ('{"used_percent":null,"resets_at":1}', '{"used_percent":1,"resets_at":"abc"}'):
+        try:
+            parse_codex(['{"payload":{"rate_limits":{"primary":' + bad + '}}}'])
+            raise AssertionError("expected TypeError, which fetch_codex skips")
+        except TypeError:
+            pass
+    past = dt.datetime.now() - dt.timedelta(hours=1)
+    fr = render({"Claude": ([], None, None, "", ""), "Kenari": ([], None, None, "", ""),
+                 "GLM": ([], None, None, "", ""),
+                 "OpenAI": ([("5hr", 91.0, past, "x\x1b[2J")], dt.datetime.now(), "bad\x1b]0;x\x07",
+                            "P\x1b[2J", "")},
+                dt.datetime.now())
+    assert "reset" in fr and "91.0%" not in fr and "\x1b[2J" not in fr and "\x07" not in fr
+    for bad in (lambda: parse_glm({"data": {"limits": [{"unit": 3, "number": 5, "percentage": float("nan")}]}}),
+                lambda: parse_kenari({"plan": {"windows": {"week": {"used_rp": float("inf"), "remaining_rp": 1}}}}),
+                lambda: parse_claude(['{"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":'
+                                      '{"five_hour":{"utilization":NaN}}}}']),
+                lambda: parse_codex(['{"payload":{"rate_limits":{"primary":{"used_percent":Infinity}}}}'])):
+        try:
+            bad()
+            raise AssertionError("expected ValueError for a non-finite percent")
+        except ValueError:
+            pass
+    ap, a = parse_atria("key 1 (line 4)          0  0.00% of 100M\n"
+                         "key 5 (line 8)     76,258,958  76.26% of 100M\n"
+                         "key not in atria.txt   12  \n")
+    assert ap == "" and [r[0] for r in a] == ["key 5"] and abs(a[0][1] - 76.258958) < 1e-9
+    assert a[0][3] == "76.3M / 100M" and parse_atria("key 3 (line 6)  6,647  0.01%")[1][0][3] == "6.6K / 100M"
+    ap, a = parse_atria("key 1 (line 4) [my-slot]  1,000  0.00% of 100M\n"
+                        "key 5 (line 8)     76,258,958  76.26% of 100M\n")
+    assert [r[0] for r in a] == ["key 1", "key 5"] and a[0][3] == "1.0K / 100M [my-slot]"
+    long_slot = "s" * 40
+    assert parse_atria(f"key 7 (line 99) [{long_slot}]  1,000  0.00% of 100M")[1][0] == \
+        ("key 7", 0.001, None, "1.0K / 100M [" + "s" * 27 + "…]")
+    assert parse_atria("key 1 (line 4)   0  0.00% of 100M") == ("", [])
+    try:
+        parse_atria("Traceback")
+        raise AssertionError("expected RuntimeError")
+    except RuntimeError:
+        pass
+    c = parse_claude(['{"type":"noise"}',
+                      '{"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":'
+                      '{"five_hour":{"utilization":0.25,"resetsAt":1790657849},'
+                      '"seven_day":{"utilization":0.5,"resetsAt":1790657849}}}}'])
+    assert [r[0] for r in c] == ["5hr", "1wk"] and c[0][1] == 25.0
+    assert parse_claude(['{"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":'
+                         '{"seven_day_opus":{"utilization":0.1}}}}'])[0][0] == "1wk opus"
+    assert c[0][2] == dt.datetime.fromtimestamp(1790657849)
+    # quota from GET /api/oauth/usage costs 0 tokens; the harness probe costs ~8300 per lane
+    assert claude_keychain_service(None) == "Claude Code-credentials"
+    want = "Claude Code-credentials-" + hashlib.sha256(os.path.abspath(
+        os.path.expanduser("~/.claude-b")).encode()).hexdigest()[:8]
+    assert claude_keychain_service("~/.claude-b") == want
+    u = parse_claude_usage({"five_hour": {"utilization": 17.0, "resets_at": "2026-10-18T04:00:00.13+00:00"},
+                            "seven_day": {"utilization": 94.0, "resets_at": "2026-10-21T23:00:00Z"},
+                            "seven_day_opus": None, "seven_day_sonnet": {"utilization": None},
+                            "extra_usage": {"utilization": 5}})
+    assert [r[0] for r in u] == ["5hr", "1wk"] and u[0][1] == 17.0 and u[1][1] == 94.0
+    assert u[0][2] == dt.datetime(2026, 10, 18, 4, 0, 0, 130000, tzinfo=dt.timezone.utc).astimezone().replace(tzinfo=None)
+    try:
+        parse_claude_usage({"five_hour": {"utilization": float("nan")}})
+        raise AssertionError("expected ValueError for a non-finite utilization")
+    except ValueError:
+        pass
+    # tiered cadence: the free API runs on --*-every; the paid path waits for its own, longer timer
+    assert parse_args([]).claude_every == 300.0 and parse_args([]).claude_harness_every == 1800.0
+    assert parse_args([]).codex_every == 300.0 and parse_args([]).codex_probe_every == 1800.0
+    for bad in (["--claude-harness-every", "59"], ["--claude-harness-every", "inf"],
+                ["--codex-probe-every", "nan"], ["--codex-probe-every", "59"]):
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                parse_args(bad)
+            raise AssertionError(f"expected SystemExit for {bad}")
+        except SystemExit:
+            pass
+    PROBE_AT.clear()
+    SEEN.clear()
+    SEEN.update(("t1", "t2", "t3", "t4"))
+    ok_api = lambda: [("5hr", 1.0, None)]
+    bad_api = lambda: (_ for _ in ()).throw(RuntimeError("endpoint down"))
+    paid = lambda: [("5hr", 2.0, None)]
+    v, s = tiered_fetch(ok_api, paid, 1800, "t1", "harness", now=1000)
+    assert s == "api" and v == [("5hr", 1.0, None)] and "t1" not in PROBE_AT
+    v, s = tiered_fetch(bad_api, paid, 1800, "t2", "harness", now=1000)
+    assert s == "harness" and v == [("5hr", 2.0, None)] and PROBE_AT["t2"] == 1000
+    try:
+        tiered_fetch(bad_api, paid, 1800, "t2", "harness", now=1500)  # 500 s old < 1800 s -> skip
+        raise AssertionError("expected _Waiting while the paid path is not yet due")
+    except _Waiting as e:
+        assert "harness skipped" in str(e) and "endpoint down" in str(e)
+    v, s = tiered_fetch(bad_api, paid, 1800, "t2", "harness", now=3000)  # 2000 s >= 1800 s -> runs
+    assert s == "harness" and PROBE_AT["t2"] == 3000
+    pair = lambda: ("Plus", [("5hr", 51.0, None)])
+    v, s = tiered_fetch(pair, pair, 60, "t3", "probe", now=1)
+    assert s == "api" and v[0] == "Plus" and v[1][0][0] == "5hr"  # non-rows values pass through
+    # 429 means "wait", never "the API is down": it must not open the paid path
+    PROBE_AT.clear()
+    RATE_AT.clear()
+    limited = lambda: (_ for _ in ()).throw(_RateLimited("claude usage HTTP 429", 120))
+    must_not_run = lambda: (_ for _ in ()).throw(AssertionError("the paid path ran on a 429"))
+    try:
+        tiered_fetch(limited, must_not_run, 1800, "t4", "harness", now=1000)
+        raise AssertionError("expected _Waiting for a rate-limited API")
+    except _Waiting as e:
+        assert "rate-limited" in str(e) and "429" in str(e) and "retry in 2m" in str(e)
+    assert RATE_AT["t4"] == 1120 and "t4" not in PROBE_AT
+    try:  # until the cooldown ends the lane stays on its old rows, still spending nothing
+        tiered_fetch(lambda: [("5hr", 9.0, None)], must_not_run, 1800, "t4", "harness", now=1050)
+        raise AssertionError("expected _Waiting while the cooldown runs")
+    except _Waiting as e:
+        assert "rate-limited" in str(e) and "retry in 1m" in str(e)
+    v, s = tiered_fetch(lambda: [("5hr", 4.0, None)], must_not_run, 1800, "t4", "harness", now=1121)
+    assert s == "api" and v == [("5hr", 4.0, None)]
+    assert retry_after({"Retry-After": "42"}) == 42.0 and retry_after({}, 180) == 180.0
+    assert retry_after({"Retry-After": "junk"}, 90) == 90.0
+    # a first-ever API failure must not burn the paid path either: without a prior success the
+    # lane just stays on "waiting", so a 429 (or any outage) at start costs nothing
+    PROBE_AT.clear()
+    RATE_AT.clear()
+    SEEN.discard("t5")
+    try:
+        tiered_fetch(lambda: (_ for _ in ()).throw(RuntimeError("endpoint down")),
+                     must_not_run, 1800, "t5", "harness", now=500)
+        raise AssertionError("expected _Waiting when the API fails before any success")
+    except _Waiting as e:
+        assert "api down" in str(e) and "waiting" in str(e)
+    assert "t5" not in PROBE_AT and "t5" not in RATE_AT
+    # wham/usage: the same numbers the Responses probe reports, without sending "ok"
+    cp, cu = codex_usage({"plan_type": "plus", "rate_limit": {
+        "primary_window": {"used_percent": 51, "limit_window_seconds": 18000, "reset_at": 1792308718},
+        "secondary_window": {"used_percent": 8, "limit_window_seconds": 604800, "reset_at": 1792895518},
+        "code_review_rate_limit": None}})
+    assert cp == "Plus" and cu[0] == ("5hr", 51.0, dt.datetime.fromtimestamp(1792308718))
+    assert cu[1][0] == "1wk" and cu[1][1] == 8.0
+    for bad in ({"plan_type": "plus"}, {"rate_limit": {"primary_window": {"used_percent": None}}}):
+        try:
+            codex_usage(bad)
+            raise AssertionError("expected RuntimeError with no usable windows")
+        except RuntimeError:
+            pass
+    # cheap probe: minimal system prompt + no tools keeps the call ~8K tokens instead of ~22K,
+    # and rate_limit_event still arrives because it comes from the harness, not from tools
+    assert "--system-prompt" in CLAUDE and len(CLAUDE[CLAUDE.index("--system-prompt") + 1]) < 100
+    assert "--disallowedTools" in CLAUDE and "Bash" in CLAUDE[CLAUDE.index("--disallowedTools") + 1]
+    assert parse_args([]).claudeb_every == 3600.0 and parse_args(["--claudeb-every", "60"]).claudeb_every == 60.0
+    for bad in (["--claudeb-every", "59"], ["--claudeb-every", "nan"], ["--claudeb-every", "inf"]):
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                parse_args(bad)
+            raise AssertionError("expected SystemExit for a bad --claudeb-every")
+        except SystemExit:
+            pass
+    for bad in (lambda: parse_claude(['{"type":"nope"}']), lambda: parse_codex(['{}'])):
+        try:
+            bad()
+            raise AssertionError("expected RuntimeError")
+        except RuntimeError:
+            pass
+    cd = parse_codex(['{"payload":{"rate_limits":{"plan_type":"plus",'
+                      '"primary":{"used_percent":12.5,"window_minutes":300,"resets_at":1790657849},'
+                      '"secondary":{"used_percent":50,"resets_at":1790657849}}}}'])
+    assert cd == ("Plus", [("5hr", 12.5, dt.datetime.fromtimestamp(1790657849), ""),
+                           ("1wk", 50.0, dt.datetime.fromtimestamp(1790657849), "")])
+    assert parse_args([]).atria_every == 3600.0 and parse_args(["--atria-every", "60"]).atria_every == 60.0
+    assert parse_args([]).codex_every == 300.0 and parse_args(["--codex-every", "60"]).codex_every == 60.0
+    for bad in (["--codex-every", "59"], ["--codex-every", "nan"], ["--codex-every", "inf"]):
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                parse_args(bad)
+            raise AssertionError("expected SystemExit for a bad --codex-every")
+        except SystemExit:
+            pass
+    a = parse_args(["--claude-every", "90", "--atria-every", "600", "--every", "30",
+                    "--codex-every", "700"])
+    assert lane_intervals(a) == {"Claude": 90.0, "Claude B": 3600.0, "OpenAI": 700.0,
+                                 "Kenari": 30.0, "GLM": 30.0, "Atria": 600.0}
+    assert codex_rows({"plan_type": "plus",
+                       "primary": {"used_percent": 12.5, "window_minutes": 300,
+                                   "resets_at": 1790657849},
+                       "secondary": {"used_percent": 50, "resets_at": 1790657849}}) == cd
+    hdrs = {"x-codex-plan-type": "plus", "x-codex-primary-used-percent": "12.5",
+            "x-codex-primary-window-minutes": "300", "x-codex-primary-reset-at": "1790657849",
+            "x-codex-secondary-used-percent": "50", "x-codex-secondary-window-minutes": "10080",
+            "x-codex-secondary-reset-at": "1790657849"}
+    assert codex_header_rows(hdrs) == cd
+    try:
+        codex_header_rows({})
+        raise AssertionError("expected RuntimeError with no limit headers")
+    except RuntimeError:
+        pass
+    # probe uses the cheapest model on purpose: measured 34 tok/$0.000284 per call on gpt-6-sol
+    # (18 of them reasoning) vs 13 tok/$0.0000037 on gpt-6-luna, and the server itself offers
+    # luna as the fallback (x-codex-safety-buffering-faster-model). Fixed, so a heavier
+    # model later put in config.toml cannot quietly raise the probe's bill.
+    assert CODEX_PROBE_MODEL == "gpt-6-luna"
+    assert "codex_model_slug" not in globals() and "CODEX_CONFIG" not in globals()
+    for bad in (["--atria-every", "59"], ["--atria-every", "nan"], ["--atria-every", "inf"]):
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                parse_args(bad)
+            raise AssertionError("expected SystemExit for a bad --atria-every")
+        except SystemExit:
+            pass
+    kicks = {n: threading.Event() for n, _ in LANES}
+    refresh_lanes(kicks)
+    assert not kicks["Claude"].is_set() and not kicks["OpenAI"].is_set() \
+        and not kicks["Claude B"].is_set()
+    assert all(kicks[n].is_set() for n, _ in LANES if n not in ("Claude", "Claude B", "OpenAI"))
+    narrow = {"OpenAI": ([("5hr", 50.0, None, "live")], dt.datetime.now(), None, "Plus", "")}
+    strip = lambda s: re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", s)
+    bars40 = [l for l in map(strip, render(narrow, dt.datetime.now(), width=40).splitlines())
+              if "█" in l or "░" in l]
+    bars100 = [l for l in map(strip, render(narrow, dt.datetime.now(), width=100).splitlines())
+               if "█" in l or "░" in l]
+    assert len(bars40) == len(bars100) == 1
+    assert all(len(l) <= 40 for l in bars40) and len(bars100[0]) > len(bars40[0])
+    assert "—" not in bars40[0] and "  50.0%  live" in bars40[0]
+    mixed = {"Kenari": ([("1mo", 10.0, dt.datetime.now() + dt.timedelta(hours=5, minutes=2), "x"),
+                         ("1wk", 0.0, None, "y")], dt.datetime.now(), None, "Studio", "")}
+    mrows = [l for l in map(strip, render(mixed, dt.datetime.now()).splitlines())
+             if "█" in l or "░" in l]
+    assert "5h" in mrows[0] and "—" in mrows[1]
+    two = {"Claude": ([("5hr", 25.0, None, "")], dt.datetime.now(), None, "", ""),
+           "Kenari": ([("1mo", 13.3, None, "Rp1,040,198")], dt.datetime.now(), None, "", "")}
+    bars = [l.count("█") + l.count("░") for l in
+            map(strip, render(two, dt.datetime.now(), width=120).splitlines()) if "█" in l]
+    assert bars == [30, 30]
+    longx = {"Atria": ([("key 1", 60.5, None, "60.5M / 100M [" + "s" * 31 + "]")],
+                       dt.datetime.now(), None, "", "")}
+    xrows = [strip(l) for l in render(longx, dt.datetime.now(), width=60).splitlines()
+             if "█" in l or "░" in l]
+    assert len(xrows) == 1 and len(xrows[0]) <= 60 and xrows[0].rstrip().endswith("…")
+    assert parse_atria("key 2 (line 6) [atria-foo-bar]  2,000  0.00%")[1][0][3] == \
+        "2.0K / 100M [foo-bar]"
+    # second Claude account (claude-b: CLAUDE_CONFIG_DIR=~/.claude-b) has its own quota
+    assert [n for n, _ in LANES] == ["Claude", "Claude B", "OpenAI", "Kenari", "GLM", "Atria"]
+    assert BRANDS["Claude B"] == BRANDS["Claude"]
+    assert claude_plan_file() == os.path.expanduser("~/.claude.json")
+    assert claude_plan_file("~/.claude-b").endswith("/.claude-b/.claude.json")
+    assert claude_env(None) is None and claude_env("~/.claude-b")["CLAUDE_CONFIG_DIR"] == \
+        os.path.expanduser("~/.claude-b")
+    print("ok")
+
+
+if __name__ == "__main__":
+    try:
+        self_test() if "--self-test" in sys.argv else main()
+    except KeyboardInterrupt:
+        pass

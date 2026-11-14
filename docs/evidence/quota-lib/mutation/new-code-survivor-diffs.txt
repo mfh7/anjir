@@ -1,0 +1,249 @@
+# scripts.quota_lib.x_checked_epoch__mutmut_5: survived
+--- scripts/quota_lib.py
++++ scripts/quota_lib.py
+@@ -9,7 +9,7 @@
+         return None
+     try:
+         epoch = int(value)
+-        dt.datetime.fromtimestamp(epoch, dt.timezone.utc)
++        dt.datetime.fromtimestamp(epoch, None)
+     except (TypeError, ValueError, OverflowError, OSError):
+         raise QuotaError("timestamp is not representable")
+     return epoch
+# scripts.quota_lib.x_checked_epoch__mutmut_7: survived
+--- scripts/quota_lib.py
++++ scripts/quota_lib.py
+@@ -9,7 +9,7 @@
+         return None
+     try:
+         epoch = int(value)
+-        dt.datetime.fromtimestamp(epoch, dt.timezone.utc)
++        dt.datetime.fromtimestamp(epoch, )
+     except (TypeError, ValueError, OverflowError, OSError):
+         raise QuotaError("timestamp is not representable")
+     return epoch
+# scripts.quota_lib.x_claude_oauth_token__mutmut_38: survived
+--- scripts/quota_lib.py
++++ scripts/quota_lib.py
+@@ -13,7 +13,7 @@
+         try:
+             token = (json.loads(p.stdout).get("claudeAiOauth") or {}).get("accessToken")
+         except ValueError:
+-            token = None
++            token = ""
+         if token:
+             return token
+     try:
+# scripts.quota_lib.x_reason_token__mutmut_8: survived
+--- scripts/quota_lib.py
++++ scripts/quota_lib.py
+@@ -1,7 +1,7 @@
+ def reason_token(reason):
+     """Exactly one token on exactly one physical line: quote when needed, escape what would break it."""
+     reason = reason or "error"
+-    if all(ch.isalnum() or ch in "._:/+-" for ch in reason):
++    if all(ch.isalnum() or ch in "XX._:/+-XX" for ch in reason):
+         return reason
+     escaped = (reason.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+                .replace("\r", "\\r").replace("\t", "\\t"))
+# scripts.quota_lib.x_claude_usage_data__mutmut_14: survived
+--- scripts/quota_lib.py
++++ scripts/quota_lib.py
+@@ -3,7 +3,7 @@
+     token = claude_oauth_token(config_dir)
+     if not token:
+         raise RuntimeError("no claude oauth token in keychain")
+-    req = urllib.request.Request(CLAUDE_USAGE_URL, headers={"Authorization": f"Bearer {token}"})
++    req = urllib.request.Request(CLAUDE_USAGE_URL, headers={"authorization": f"Bearer {token}"})
+     try:
+         with opener(req, timeout=timeout) as r:
+             data = json.load(r)
+# scripts.quota_lib.x_claude_usage_data__mutmut_15: survived
+--- scripts/quota_lib.py
++++ scripts/quota_lib.py
+@@ -3,7 +3,7 @@
+     token = claude_oauth_token(config_dir)
+     if not token:
+         raise RuntimeError("no claude oauth token in keychain")
+-    req = urllib.request.Request(CLAUDE_USAGE_URL, headers={"Authorization": f"Bearer {token}"})
++    req = urllib.request.Request(CLAUDE_USAGE_URL, headers={"AUTHORIZATION": f"Bearer {token}"})
+     try:
+         with opener(req, timeout=timeout) as r:
+             data = json.load(r)
+# scripts.quota_lib.x_codex_usage_data__mutmut_5: survived
+--- scripts/quota_lib.py
++++ scripts/quota_lib.py
+@@ -3,7 +3,7 @@
+     access, refresh, account = codex_tokens()
+ 
+     def get(tok, acct):
+-        headers = {"Authorization": f"Bearer {tok}"}
++        headers = {"authorization": f"Bearer {tok}"}
+         if acct:
+             headers["ChatGPT-Account-Id"] = acct
+         try:
+# scripts.quota_lib.x_codex_usage_data__mutmut_6: survived
+--- scripts/quota_lib.py
++++ scripts/quota_lib.py
+@@ -3,7 +3,7 @@
+     access, refresh, account = codex_tokens()
+ 
+     def get(tok, acct):
+-        headers = {"Authorization": f"Bearer {tok}"}
++        headers = {"AUTHORIZATION": f"Bearer {tok}"}
+         if acct:
+             headers["ChatGPT-Account-Id"] = acct
+         try:
+# scripts.quota_lib.x_codex_usage_data__mutmut_9: survived
+--- scripts/quota_lib.py
++++ scripts/quota_lib.py
+@@ -5,7 +5,7 @@
+     def get(tok, acct):
+         headers = {"Authorization": f"Bearer {tok}"}
+         if acct:
+-            headers["ChatGPT-Account-Id"] = acct
++            headers["chatgpt-account-id"] = acct
+         try:
+             with opener(urllib.request.Request(CODEX_USAGE, headers=headers), timeout=timeout) as r:
+                 return json.load(r)
+# scripts.quota_lib.x_codex_usage_data__mutmut_10: survived
+--- scripts/quota_lib.py
++++ scripts/quota_lib.py
+@@ -5,7 +5,7 @@
+     def get(tok, acct):
+         headers = {"Authorization": f"Bearer {tok}"}
+         if acct:
+-            headers["ChatGPT-Account-Id"] = acct
++            headers["CHATGPT-ACCOUNT-ID"] = acct
+         try:
+             with opener(urllib.request.Request(CODEX_USAGE, headers=headers), timeout=timeout) as r:
+                 return json.load(r)
+# scripts.quota_lib.x__claude_lines__mutmut_9: survived
+--- scripts/quota_lib.py
++++ scripts/quota_lib.py
+@@ -2,7 +2,7 @@
+     out = []
+     for account, account_rows in rows:
+         for r in account_rows:
+-            state = machine_state("api", r.get("resets_epoch"), now)
++            state = machine_state("XXapiXX", r.get("resets_epoch"), now)
+             out.append((f"lane=claude account={account} window={r['window']} "
+                         f"used_pct={r['pct']:.1f} resets={iso_z(r.get('resets_epoch'))} "
+                         f"read_at={iso_z(read_at)} source=api state={state}", state))
+# scripts.quota_lib.x__claude_lines__mutmut_10: survived
+--- scripts/quota_lib.py
++++ scripts/quota_lib.py
+@@ -2,7 +2,7 @@
+     out = []
+     for account, account_rows in rows:
+         for r in account_rows:
+-            state = machine_state("api", r.get("resets_epoch"), now)
++            state = machine_state("API", r.get("resets_epoch"), now)
+             out.append((f"lane=claude account={account} window={r['window']} "
+                         f"used_pct={r['pct']:.1f} resets={iso_z(r.get('resets_epoch'))} "
+                         f"read_at={iso_z(read_at)} source=api state={state}", state))
+# scripts.quota_lib.x__kenari_lines__mutmut_9: survived
+--- scripts/quota_lib.py
++++ scripts/quota_lib.py
+@@ -1,7 +1,7 @@
+ def _kenari_lines(rows, now, read_at):
+     out = []
+     for r in rows:
+-        state = machine_state("api", r.get("resets_epoch"), now)
++        state = machine_state("XXapiXX", r.get("resets_epoch"), now)
+         out.append((f"lane=kenari account=- window={r['window']} used_pct={r['pct']:.1f} "
+                     f"remaining_rp={r['remaining_rp']} resets={iso_z(r.get('resets_epoch'))} "
+                     f"read_at={iso_z(read_at)} source=api state={state}", state))
+# scripts.quota_lib.x__kenari_lines__mutmut_10: survived
+--- scripts/quota_lib.py
++++ scripts/quota_lib.py
+@@ -1,7 +1,7 @@
+ def _kenari_lines(rows, now, read_at):
+     out = []
+     for r in rows:
+-        state = machine_state("api", r.get("resets_epoch"), now)
++        state = machine_state("API", r.get("resets_epoch"), now)
+         out.append((f"lane=kenari account=- window={r['window']} used_pct={r['pct']:.1f} "
+                     f"remaining_rp={r['remaining_rp']} resets={iso_z(r.get('resets_epoch'))} "
+                     f"read_at={iso_z(read_at)} source=api state={state}", state))
+# scripts.quota_lib.x__zai_lines__mutmut_9: survived
+--- scripts/quota_lib.py
++++ scripts/quota_lib.py
+@@ -1,7 +1,7 @@
+ def _zai_lines(rows, now, read_at):
+     out = []
+     for r in rows:
+-        state = machine_state("api", r.get("resets_epoch"), now)
++        state = machine_state("XXapiXX", r.get("resets_epoch"), now)
+         out.append((f"lane=zai account=- window={r['window']} used={r['used']} "
+                     f"limit={r['limit']} resets={iso_z(r.get('resets_epoch'))} "
+                     f"read_at={iso_z(read_at)} source=api state={state}", state))
+# scripts.quota_lib.x__zai_lines__mutmut_10: survived
+--- scripts/quota_lib.py
++++ scripts/quota_lib.py
+@@ -1,7 +1,7 @@
+ def _zai_lines(rows, now, read_at):
+     out = []
+     for r in rows:
+-        state = machine_state("api", r.get("resets_epoch"), now)
++        state = machine_state("API", r.get("resets_epoch"), now)
+         out.append((f"lane=zai account=- window={r['window']} used={r['used']} "
+                     f"limit={r['limit']} resets={iso_z(r.get('resets_epoch'))} "
+                     f"read_at={iso_z(read_at)} source=api state={state}", state))
+# scripts.quota_lib.x_jq_round__mutmut_9: survived
+--- scripts/quota_lib.py
++++ scripts/quota_lib.py
+@@ -4,4 +4,4 @@
+     Python's built-in `round` is ties-to-even, which turned the old jq `18.5` into `18`.
+     """
+     x = finite(x)
+-    return int(math.floor(x + 0.5)) if x >= 0 else int(math.ceil(x - 0.5))
++    return int(math.floor(x + 0.5)) if x > 0 else int(math.ceil(x - 0.5))
+# scripts.quota_lib.x_human_lines__mutmut_10: survived
+--- scripts/quota_lib.py
++++ scripts/quota_lib.py
+@@ -3,7 +3,7 @@
+     fetchers = fetchers or human_fetchers()
+     out = []
+     for section in (sections if sections is not None else list(HUMAN_HEADINGS)):
+-        lane = SECTION_LANES.get(section, section)
++        lane = SECTION_LANES.get(section, None)
+         out.append(HUMAN_HEADINGS[lane])
+         try:
+             # Fetch, parse and render are all inside this boundary: a bad payload in one lane must
+# scripts.quota_lib.x_human_lines__mutmut_11: survived
+--- scripts/quota_lib.py
++++ scripts/quota_lib.py
+@@ -3,7 +3,7 @@
+     fetchers = fetchers or human_fetchers()
+     out = []
+     for section in (sections if sections is not None else list(HUMAN_HEADINGS)):
+-        lane = SECTION_LANES.get(section, section)
++        lane = SECTION_LANES.get(section)
+         out.append(HUMAN_HEADINGS[lane])
+         try:
+             # Fetch, parse and render are all inside this boundary: a bad payload in one lane must
+# scripts.quota_lib.x_human_lines__mutmut_12: survived
+--- scripts/quota_lib.py
++++ scripts/quota_lib.py
+@@ -3,7 +3,7 @@
+     fetchers = fetchers or human_fetchers()
+     out = []
+     for section in (sections if sections is not None else list(HUMAN_HEADINGS)):
+-        lane = SECTION_LANES.get(section, section)
++        lane = SECTION_LANES.get(section, )
+         out.append(HUMAN_HEADINGS[lane])
+         try:
+             # Fetch, parse and render are all inside this boundary: a bad payload in one lane must
+# scripts.quota_lib.x_codex_rollout_raw__mutmut_14: survived
+--- scripts/quota_lib.py
++++ scripts/quota_lib.py
+@@ -2,7 +2,7 @@
+     """The newest rollout's raw `rate_limits` object, for the frozen human text only."""
+     pattern = os.path.expanduser("~/.codex/sessions/*/*/*/rollout-*.jsonl")
+     for f in sorted(glob.glob(pattern), key=mtime, reverse=True)[:20]:
+-        last = None
++        last = ""
+         try:
+             with open(f, errors="ignore") as fh:
+                 for line in fh:

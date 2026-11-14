@@ -1,0 +1,204 @@
+{
+  "config_fingerprint": {
+    "test_execution": "2e38e77b22c3",
+    "test_selection": "06bbcab3cbba",
+    "timeout": "d3052321fdc3",
+    "type_check": "2e38e77b22c3"
+  },
+  "duration_by_test": {
+    "tests/test_seat_runs.py::PureTest::test_s01_log_verdict": 0.0009504590416327119,
+    "tests/test_seat_runs.py::PureTest::test_s02_validate": 0.0004879999905824661,
+    "tests/test_seat_runs.py::PureTest::test_s03_union_minutes": 9.8041957244277e-05,
+    "tests/test_seat_runs.py::PureTest::test_s16_phase_guards": 0.003256416996009648,
+    "tests/test_seat_runs.py::PureTest::test_s17_claude_history": 0.003769541042856872,
+    "tests/test_seat_runs.py::ReportTest::test_s05_report_text": 0.0072251660749316216,
+    "tests/test_seat_runs.py::ReportTest::test_s06_no_rows": 0.04246929194778204,
+    "tests/test_seat_runs.py::ReportTest::test_s07_cell_rules": 0.007501208921894431,
+    "tests/test_seat_runs.py::ReportTest::test_s08_only_open_runs": 0.007400000002235174,
+    "tests/test_seat_runs.py::ReportTest::test_s15_metrics_command": 0.01929820899385959,
+    "tests/test_seat_runs.py::RowTest::test_s04_start_then_finish": 0.006999791949056089,
+    "tests/test_seat_runs.py::SchemaTest::test_s16_connect_adds_table": 0.09579987509641796
+  },
+  "function_dependencies": {
+    "anjirlib.core.seat_runs.x__block": [
+      "anjirlib.core.seat_runs.x_report_data"
+    ],
+    "anjirlib.core.seat_runs.x__cells": [
+      "anjirlib.core.seat_runs.x_report_text",
+      "anjirlib.core.seat_runs.x__sep"
+    ],
+    "anjirlib.core.seat_runs.x__executed": [
+      "anjirlib.core.seat_runs.x_report_data",
+      "anjirlib.core.seat_runs.x_guard_rules"
+    ],
+    "anjirlib.core.seat_runs.x__f": [
+      "anjirlib.core.seat_runs.x_report_text"
+    ],
+    "anjirlib.core.seat_runs.x__has_kind": [
+      "anjirlib.core.seat_runs.x__executed"
+    ],
+    "anjirlib.core.seat_runs.x__mins": [
+      "anjirlib.core.seat_runs.x__block",
+      "anjirlib.core.seat_runs.x_report_text"
+    ],
+    "anjirlib.core.seat_runs.x__sep": [
+      "anjirlib.core.seat_runs.x_report_text"
+    ],
+    "anjirlib.core.seat_runs.x__start": [
+      "anjirlib.core.seat_runs.x_start"
+    ],
+    "anjirlib.core.seat_runs.x__t": [
+      "anjirlib.core.seat_runs.x_report_text"
+    ],
+    "anjirlib.core.seat_runs.x_executed_predicate": [
+      "anjirlib.core.seat_runs.x__executed"
+    ],
+    "anjirlib.core.seat_runs.x_report_data": [
+      "anjirlib.core.seat_runs.x_report_text"
+    ],
+    "anjirlib.core.seat_runs.x_union_minutes": [
+      "anjirlib.core.seat_runs.x__block"
+    ]
+  },
+  "function_hashes": {
+    "anjirlib.core.seat_runs.x__block": "fcfc256bcb10",
+    "anjirlib.core.seat_runs.x__cells": "3973588f4a77",
+    "anjirlib.core.seat_runs.x__executed": "f6f80c36be8d",
+    "anjirlib.core.seat_runs.x__f": "f39e4533686a",
+    "anjirlib.core.seat_runs.x__has_kind": "6c0def95100b",
+    "anjirlib.core.seat_runs.x__mins": "ce6f94503073",
+    "anjirlib.core.seat_runs.x__sep": "f331d0054bfd",
+    "anjirlib.core.seat_runs.x__start": "d138f3a1efa5",
+    "anjirlib.core.seat_runs.x__t": "c3dd54003b78",
+    "anjirlib.core.seat_runs.x_executed_predicate": "aca10d981a5a",
+    "anjirlib.core.seat_runs.x_finish": "02c4b85775ad",
+    "anjirlib.core.seat_runs.x_guard_rules": "d3e1990de15f",
+    "anjirlib.core.seat_runs.x_log_verdict": "abbc8c4ca422",
+    "anjirlib.core.seat_runs.x_open_run_counts": "292319681b13",
+    "anjirlib.core.seat_runs.x_report_data": "aab411efcbc2",
+    "anjirlib.core.seat_runs.x_report_text": "7fa20d4da03a",
+    "anjirlib.core.seat_runs.x_stale_open_runs": "79e42bdebafa",
+    "anjirlib.core.seat_runs.x_start": "9f0601d3fc63",
+    "anjirlib.core.seat_runs.x_suggested_actor_id": "21cde745c668",
+    "anjirlib.core.seat_runs.x_union_minutes": "04a2d69c7075",
+    "anjirlib.core.seat_runs.x_validate": "953af6aca393"
+  },
+  "git_commit": null,
+  "stats_time": 0.8229709999999999,
+  "tests_by_mangled_function_name": {
+    "anjirlib.core.seat_runs.x__block": [
+      "tests/test_seat_runs.py::ReportTest::test_s15_metrics_command",
+      "tests/test_seat_runs.py::ReportTest::test_s05_report_text",
+      "tests/test_seat_runs.py::ReportTest::test_s07_cell_rules",
+      "tests/test_seat_runs.py::ReportTest::test_s08_only_open_runs",
+      "tests/test_seat_runs.py::ReportTest::test_s06_no_rows"
+    ],
+    "anjirlib.core.seat_runs.x__cells": [
+      "tests/test_seat_runs.py::ReportTest::test_s15_metrics_command",
+      "tests/test_seat_runs.py::ReportTest::test_s05_report_text",
+      "tests/test_seat_runs.py::ReportTest::test_s07_cell_rules",
+      "tests/test_seat_runs.py::ReportTest::test_s08_only_open_runs",
+      "tests/test_seat_runs.py::ReportTest::test_s06_no_rows"
+    ],
+    "anjirlib.core.seat_runs.x__executed": [
+      "tests/test_seat_runs.py::PureTest::test_s16_phase_guards",
+      "tests/test_seat_runs.py::ReportTest::test_s15_metrics_command",
+      "tests/test_seat_runs.py::ReportTest::test_s05_report_text",
+      "tests/test_seat_runs.py::ReportTest::test_s07_cell_rules",
+      "tests/test_seat_runs.py::ReportTest::test_s06_no_rows",
+      "tests/test_seat_runs.py::ReportTest::test_s08_only_open_runs",
+      "tests/test_seat_runs.py::PureTest::test_s17_claude_history"
+    ],
+    "anjirlib.core.seat_runs.x__f": [
+      "tests/test_seat_runs.py::ReportTest::test_s15_metrics_command",
+      "tests/test_seat_runs.py::ReportTest::test_s05_report_text",
+      "tests/test_seat_runs.py::ReportTest::test_s07_cell_rules",
+      "tests/test_seat_runs.py::ReportTest::test_s08_only_open_runs",
+      "tests/test_seat_runs.py::ReportTest::test_s06_no_rows"
+    ],
+    "anjirlib.core.seat_runs.x__has_kind": [
+      "tests/test_seat_runs.py::PureTest::test_s16_phase_guards",
+      "tests/test_seat_runs.py::ReportTest::test_s15_metrics_command",
+      "tests/test_seat_runs.py::ReportTest::test_s05_report_text",
+      "tests/test_seat_runs.py::ReportTest::test_s07_cell_rules",
+      "tests/test_seat_runs.py::ReportTest::test_s06_no_rows",
+      "tests/test_seat_runs.py::ReportTest::test_s08_only_open_runs",
+      "tests/test_seat_runs.py::PureTest::test_s17_claude_history"
+    ],
+    "anjirlib.core.seat_runs.x__mins": [
+      "tests/test_seat_runs.py::ReportTest::test_s15_metrics_command",
+      "tests/test_seat_runs.py::ReportTest::test_s05_report_text",
+      "tests/test_seat_runs.py::ReportTest::test_s07_cell_rules",
+      "tests/test_seat_runs.py::ReportTest::test_s08_only_open_runs",
+      "tests/test_seat_runs.py::ReportTest::test_s06_no_rows"
+    ],
+    "anjirlib.core.seat_runs.x__sep": [
+      "tests/test_seat_runs.py::ReportTest::test_s15_metrics_command",
+      "tests/test_seat_runs.py::ReportTest::test_s05_report_text",
+      "tests/test_seat_runs.py::ReportTest::test_s07_cell_rules",
+      "tests/test_seat_runs.py::ReportTest::test_s08_only_open_runs",
+      "tests/test_seat_runs.py::ReportTest::test_s06_no_rows"
+    ],
+    "anjirlib.core.seat_runs.x__start": [
+      "tests/test_seat_runs.py::RowTest::test_s04_start_then_finish"
+    ],
+    "anjirlib.core.seat_runs.x__t": [
+      "tests/test_seat_runs.py::ReportTest::test_s15_metrics_command",
+      "tests/test_seat_runs.py::ReportTest::test_s05_report_text",
+      "tests/test_seat_runs.py::ReportTest::test_s07_cell_rules",
+      "tests/test_seat_runs.py::ReportTest::test_s08_only_open_runs",
+      "tests/test_seat_runs.py::ReportTest::test_s06_no_rows"
+    ],
+    "anjirlib.core.seat_runs.x_executed_predicate": [
+      "tests/test_seat_runs.py::PureTest::test_s16_phase_guards",
+      "tests/test_seat_runs.py::ReportTest::test_s15_metrics_command",
+      "tests/test_seat_runs.py::ReportTest::test_s05_report_text",
+      "tests/test_seat_runs.py::ReportTest::test_s07_cell_rules",
+      "tests/test_seat_runs.py::ReportTest::test_s06_no_rows",
+      "tests/test_seat_runs.py::ReportTest::test_s08_only_open_runs",
+      "tests/test_seat_runs.py::PureTest::test_s17_claude_history"
+    ],
+    "anjirlib.core.seat_runs.x_finish": [
+      "tests/test_seat_runs.py::RowTest::test_s04_start_then_finish"
+    ],
+    "anjirlib.core.seat_runs.x_guard_rules": [
+      "tests/test_seat_runs.py::PureTest::test_s16_phase_guards",
+      "tests/test_seat_runs.py::PureTest::test_s17_claude_history"
+    ],
+    "anjirlib.core.seat_runs.x_log_verdict": [
+      "tests/test_seat_runs.py::PureTest::test_s01_log_verdict"
+    ],
+    "anjirlib.core.seat_runs.x_report_data": [
+      "tests/test_seat_runs.py::ReportTest::test_s15_metrics_command",
+      "tests/test_seat_runs.py::ReportTest::test_s05_report_text",
+      "tests/test_seat_runs.py::ReportTest::test_s07_cell_rules",
+      "tests/test_seat_runs.py::ReportTest::test_s08_only_open_runs",
+      "tests/test_seat_runs.py::ReportTest::test_s06_no_rows"
+    ],
+    "anjirlib.core.seat_runs.x_report_text": [
+      "tests/test_seat_runs.py::ReportTest::test_s15_metrics_command",
+      "tests/test_seat_runs.py::ReportTest::test_s05_report_text",
+      "tests/test_seat_runs.py::ReportTest::test_s07_cell_rules",
+      "tests/test_seat_runs.py::ReportTest::test_s08_only_open_runs",
+      "tests/test_seat_runs.py::ReportTest::test_s06_no_rows"
+    ],
+    "anjirlib.core.seat_runs.x_start": [
+      "tests/test_seat_runs.py::RowTest::test_s04_start_then_finish"
+    ],
+    "anjirlib.core.seat_runs.x_union_minutes": [
+      "tests/test_seat_runs.py::PureTest::test_s03_union_minutes",
+      "tests/test_seat_runs.py::ReportTest::test_s15_metrics_command",
+      "tests/test_seat_runs.py::ReportTest::test_s05_report_text",
+      "tests/test_seat_runs.py::ReportTest::test_s07_cell_rules",
+      "tests/test_seat_runs.py::ReportTest::test_s08_only_open_runs",
+      "tests/test_seat_runs.py::ReportTest::test_s06_no_rows"
+    ],
+    "anjirlib.core.seat_runs.x_validate": [
+      "tests/test_seat_runs.py::PureTest::test_s02_validate"
+    ]
+  },
+  "watched_file_hashes": {
+    "pyproject.toml": "1f6af5c681d4",
+    "uv.lock": "301a4da8f61e"
+  }
+}

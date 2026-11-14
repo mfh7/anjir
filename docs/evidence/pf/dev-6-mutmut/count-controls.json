@@ -1,0 +1,47 @@
+[
+  {
+    "file": "tests/test_pf_cli.py",
+    "method": "def test_pf_input_validation_order(self):",
+    "restored": true,
+    "restored_count": "count=835",
+    "sha_after": "bd0ad2f8b6053a70924ab8b47c75911cb5e3a1da3435eaa94c17a5e18079a3ce",
+    "sha_before": "bd0ad2f8b6053a70924ab8b47c75911cb5e3a1da3435eaa94c17a5e18079a3ce",
+    "suppressed": "count=834"
+  },
+  {
+    "file": "tests/test_pf_recorder.py",
+    "method": "def test_pf_refusal_is_durable_no_spawn(self):",
+    "restored": true,
+    "restored_count": "count=835",
+    "sha_after": "2234ca7524c09bb17fbfda00ddd21ecdcf60d56dae816584b49a3af563dc894b",
+    "sha_before": "2234ca7524c09bb17fbfda00ddd21ecdcf60d56dae816584b49a3af563dc894b",
+    "suppressed": "count=834"
+  },
+  {
+    "file": "tests/test_pf_recorder.py",
+    "method": "def test_p2_model_and_child_account_binding(self):",
+    "restored": true,
+    "restored_count": "count=835",
+    "sha_after": "2234ca7524c09bb17fbfda00ddd21ecdcf60d56dae816584b49a3af563dc894b",
+    "sha_before": "2234ca7524c09bb17fbfda00ddd21ecdcf60d56dae816584b49a3af563dc894b",
+    "suppressed": "count=834"
+  },
+  {
+    "file": "tests/test_pf_recorder.py",
+    "method": "def test_p3_owned_stdin_and_prompt(self):",
+    "restored": true,
+    "restored_count": "count=835",
+    "sha_after": "2234ca7524c09bb17fbfda00ddd21ecdcf60d56dae816584b49a3af563dc894b",
+    "sha_before": "2234ca7524c09bb17fbfda00ddd21ecdcf60d56dae816584b49a3af563dc894b",
+    "suppressed": "count=834"
+  },
+  {
+    "file": "tests/test_pf_recorder.py",
+    "method": "def test_p3_changed_before_spawn_hook(self):",
+    "restored": true,
+    "restored_count": "count=835",
+    "sha_after": "2234ca7524c09bb17fbfda00ddd21ecdcf60d56dae816584b49a3af563dc894b",
+    "sha_before": "2234ca7524c09bb17fbfda00ddd21ecdcf60d56dae816584b49a3af563dc894b",
+    "suppressed": "count=834"
+  }
+]

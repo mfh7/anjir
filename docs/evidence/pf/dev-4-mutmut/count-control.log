@@ -1,0 +1,18 @@
+Task 4 test/helper/count controls (plan §"Test/helper/config controls per planned commit")
+
+Focused command for every row: `/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null`
+except the count control, which uses discovery and then S.
+
+| Control | Target | Subedit | Result |
+| --- | --- | --- | --- |
+| C1 | tests/test_pf_recorder.py | one pinned expected literal `["stored-brief"]` changed to `["stored-copy"]` | focused command fails (`FAILED (failures=1)`, case "an escaping symlink is not a stored copy"); restored, `Ran 2 tests`, `OK` |
+| C2 | tests/pf_helpers.py | `git_fixture` returns a path that is not the repository it created | focused command errors (`FAILED (errors=2)`, `CalledProcessError ... rev-parse HEAD ... exit status 128`); restored, `OK` |
+| C3 | tests/pf_helpers.py | `git()` returns stderr instead of stdout | focused command errors (`FAILED (errors=2)`, `CalledProcessError ... git add identity.txt`); restored, `OK` |
+| C4 | tests/test_pf_recorder.py | one new method's `test_` renamed to `_test_` | discovery count **826** (expected 827 fails the count gate); restored, count **827** |
+
+C2/C3 are helper-integrity failures, not product mutation kills, exactly as the plan states. The full machine
+output is `test-helper-count-controls.json`; the raw logs are under `.devrun/pf/facts/task-4/controls/`.
+
+No legacy test method was removed, renamed or skipped: `discovery-diff.txt` compares the discovered ids against
+a fresh `git clone` of the start commit `ed5c2d5` and shows only the two new `test_pf_recorder.PFRecorderTest`
+ids (825 -> 827).

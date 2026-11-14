@@ -1,0 +1,22 @@
+....F.....F.......
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='exact-text')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 211, in query_pass_matrix
+    case.assertEqual(text, expected)
+AssertionError: 'cont[336 chars]2:13:40Z process="claude" operation="file-writ[850 chars]s []' != 'cont[336 chars]2:13:30Z process="claude\\"x" operation="file-[956 chars]s []'
+Diff is 1373 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='mac-ingestion-seam')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 421, in query_error_matrix
+    case.assertIn(r'path="/tmp/mac-ingest"', out)
+AssertionError: 'path="/tmp/mac-ingest"' not found in 'containment project=6888d75b811aff9714cb6ebee3b7c235c63aa375 slice=px8 since=2023-11-14T22:13:20Z seats=1 result=pass\nrun r-real kind=seat backend=mac-seatbelt self-test=pass state=ended\n  marker=- peak-events-per-second=-\n  denied count=1\n  expected-denied count=0 paths=[]\n  allowed-shared count=0 paths=[]\n  unresolved count=0 paths=[]\nrefusals\npm-sessions\nwarnings ["stream-size: 220 bytes retained; no rotation in PX8"]\n'
+
+----------------------------------------------------------------------
+Ran 18 tests in 3.534s
+
+FAILED (failures=2)

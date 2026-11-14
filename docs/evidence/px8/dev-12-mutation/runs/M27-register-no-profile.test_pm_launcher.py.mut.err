@@ -1,0 +1,44 @@
+.Frunner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+F.EE.
+======================================================================
+ERROR: test_pm_refresh (test_pm_launcher.PmRefreshTest.test_pm_refresh) (aspect='a refresh is a new pid, a new row and a new immutable profile')
+Spec §13: a refresh is a new launcher, a new pid, a new row and a new immutable profile.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 932, in test_pm_refresh
+    with open(first_profile, "rb") as handle:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/private/tmp/px8-d12/tpmkjmxl/run/anjir/pmproj/r-5e06403046ad/seat.sb'
+
+======================================================================
+ERROR: test_pm_refresh (test_pm_launcher.PmRefreshTest.test_pm_refresh) (aspect='the earlier PM ends and is closed without touching the new row')
+Spec §13: a refresh is a new launcher, a new pid, a new row and a new immutable profile.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 971, in test_pm_refresh
+    self.assertIsNone(self.row(second_info["run_id"])["ended_at"],
+                               ^^^^^^^^^^^
+UnboundLocalError: cannot access local variable 'second_info' where it is not associated with a value
+
+======================================================================
+FAIL: test_pm_exec (test_pm_launcher.PmExecTest.test_pm_exec) (aspect="the runner is bootstrapped before the sandbox is prepared or exec'ed")
+Spec §13: runner first, no descriptors, kernel peer identity, and a direct exec that keeps the tty.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 537, in test_pm_exec
+    self.assertTrue(os.path.isfile(profile), f"the PM profile {profile} was never written")
+AssertionError: False is not true : the PM profile /private/tmp/px8-d12/0ds4eb1p/run/anjir/pmproj/r-b21cc4e63377/seat.sb was never written
+
+======================================================================
+FAIL: test_pm_exec (test_pm_launcher.PmExecTest.test_pm_exec) (aspect='the accepted response carries exactly the §13 fields')
+Spec §13: runner first, no descriptors, kernel peer identity, and a direct exec that keeps the tty.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 587, in test_pm_exec
+    self.assertTrue(os.path.isfile(reply["profile_path"]),
+AssertionError: False is not true : register_pm writes the immutable PM profile before the row
+
+----------------------------------------------------------------------
+Ran 5 tests in 2.846s
+
+FAILED (failures=2, errors=2)

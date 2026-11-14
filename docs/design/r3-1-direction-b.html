@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>anjir office, direction B: the index</title>
+<meta name="description" content="Direction B for the anjir office page: every project a ruled index line that opens onto its desks, with the queue that needs you on graphite.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Cobalt (deal 2/3, seed anjir-office-dashboard-showing-74cb·6ac8b720·2026-11-03·r0)
+ * nav: one top bar, wordmark, connection chip, filter keys on a sunken tray, scheme key · signature: the index of rooms, one ruled line per project with its counts on a leader, opening onto cut-corner desks · states: full, loading, empty room, panel error, disconnected
+ * axes: light/grotesk-sans/cool · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V5 · weakest: H, an index flattens the rooms; the live count sits on the leader at title size so the busy rooms still read first */
+/* Hallmark · answered F19 · fonts per r3-1 choice 8: IBM Plex Sans and Mono for reading and data, Familjen Grotesk only for heads and counts */
+/* Hallmark · dismissed F4 · the side-by-side keys are filter toggles (shadcn Toggle) on one tray, pressed only while on; the page has no primary action */
+
+:root {
+  color-scheme: light;
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --dur-micro: 120ms; --dur-short: 220ms;
+  --container: 1440px; --gutter: 40px;
+  --color-paper: oklch(98.6% 0.005 250); --color-paper-2: oklch(96.2% 0.008 252); --color-paper-3: oklch(93% 0.011 252);
+  --color-ink: oklch(21% 0.028 262); --color-ink-2: oklch(36% 0.022 260); --color-muted: oklch(48% 0.018 258);
+  --color-rule: oklch(90% 0.009 252); --color-rule-2: oklch(80% 0.012 252);
+  --color-graphite: oklch(21% 0.024 262); --color-graphite-2: oklch(26.5% 0.026 262); --color-graphite-ink: oklch(93% 0.010 250); --color-graphite-muted: oklch(72% 0.022 256); --color-graphite-rule: oklch(32% 0.026 262);
+  --color-accent: oklch(52% 0.19 258); --color-accent-2: oklch(78% 0.12 254); --color-accent-wash: oklch(95% 0.028 256); --color-accent-ink: oklch(98.6% 0.005 250); --color-focus: oklch(52% 0.19 258);
+  --color-accent-edge: oklch(39% 0.16 260);
+  --color-ok: oklch(48% 0.12 155); --color-bad: oklch(52% 0.19 27); --color-warn: oklch(52% 0.13 70);
+  --color-key-face: oklch(99.4% 0.003 250); --color-key-edge: oklch(80% 0.016 254);
+  --font-display: "Familjen Grotesk", ui-sans-serif, system-ui, sans-serif; --font-body: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --radius-card: 8px; --radius-input: 6px; --cut: 8px; --cut-l: 14px; --rule-hair: 1px;
+  --shadow-card: 0 1px 2px oklch(21% 0.028 262 / 0.06);
+  --shadow-key: 0 3px 0 0 var(--color-key-edge), 0 6px 8px -4px oklch(21% 0.028 262 / 0.22), inset 0 1px 0 oklch(100% 0 0 / 0.9);
+  --shadow-key-press: inset 0 1px 2px oklch(21% 0.028 262 / 0.14);
+  --tracking-display: -0.028em;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --color-paper: oklch(19% 0.022 262); --color-paper-2: oklch(23% 0.024 262); --color-paper-3: oklch(16% 0.02 262);
+    --color-ink: oklch(94% 0.01 250); --color-ink-2: oklch(85% 0.014 252); --color-muted: oklch(73% 0.02 256);
+    --color-rule: oklch(31% 0.024 260); --color-rule-2: oklch(41% 0.03 260);
+    --color-graphite: oklch(14% 0.02 262); --color-graphite-2: oklch(19% 0.022 262); --color-graphite-rule: oklch(28% 0.026 262);
+    --color-accent: oklch(72% 0.14 256); --color-accent-2: oklch(80% 0.11 254); --color-accent-wash: oklch(27% 0.06 258); --color-accent-ink: oklch(17% 0.03 262); --color-focus: oklch(76% 0.13 256);
+    --color-accent-edge: oklch(52% 0.15 258);
+    --color-ok: oklch(78% 0.13 155); --color-bad: oklch(74% 0.15 27); --color-warn: oklch(82% 0.12 75);
+    --color-key-face: oklch(26% 0.024 262); --color-key-edge: oklch(13% 0.02 262);
+    --shadow-key: 0 3px 0 0 var(--color-key-edge), 0 6px 8px -4px oklch(5% 0.02 262 / 0.6), inset 0 1px 0 oklch(40% 0.03 260);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-paper: oklch(19% 0.022 262); --color-paper-2: oklch(23% 0.024 262); --color-paper-3: oklch(16% 0.02 262);
+  --color-ink: oklch(94% 0.01 250); --color-ink-2: oklch(85% 0.014 252); --color-muted: oklch(73% 0.02 256);
+  --color-rule: oklch(31% 0.024 260); --color-rule-2: oklch(41% 0.03 260);
+  --color-graphite: oklch(14% 0.02 262); --color-graphite-2: oklch(19% 0.022 262); --color-graphite-rule: oklch(28% 0.026 262);
+  --color-accent: oklch(72% 0.14 256); --color-accent-2: oklch(80% 0.11 254); --color-accent-wash: oklch(27% 0.06 258); --color-accent-ink: oklch(17% 0.03 262); --color-focus: oklch(76% 0.13 256);
+  --color-accent-edge: oklch(52% 0.15 258);
+  --color-ok: oklch(78% 0.13 155); --color-bad: oklch(74% 0.15 27); --color-warn: oklch(82% 0.12 75);
+  --color-key-face: oklch(26% 0.024 262); --color-key-edge: oklch(13% 0.02 262);
+  --shadow-key: 0 3px 0 0 var(--color-key-edge), 0 6px 8px -4px oklch(5% 0.02 262 / 0.6), inset 0 1px 0 oklch(40% 0.03 260);
+}
+@media (max-width: 60rem) { :root { --gutter: 24px; } }
+@media (max-width: 40rem) { :root { --gutter: 16px; } }
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+html { scrollbar-color: var(--color-rule-2) var(--color-paper); scroll-padding-top: var(--space-2xl); }
+body { margin: 0; background: var(--color-paper); color: var(--color-ink); font-family: var(--font-body); font-size: var(--text-md); line-height: 1.5; caret-color: var(--color-accent); }
+::selection { background: var(--color-accent-wash); color: var(--color-ink); }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: 600; letter-spacing: var(--tracking-display); line-height: 1.02; overflow-wrap: break-word; min-width: 0; font-synthesis: none; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+button { font: inherit; color: inherit; }
+a { color: inherit; text-decoration-color: var(--color-rule-2); text-underline-offset: 0.2em; }
+a:hover { text-decoration-color: var(--color-accent); }
+[hidden] { display: none !important; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums slashed-zero; }
+.fig { font-family: var(--font-display); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: var(--tracking-display); }
+
+/* cut panels (shadcn Card in Cobalt's material) */
+.cut { border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper); box-shadow: var(--shadow-card); }
+.cut-s { border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-input); background: var(--color-paper); }
+@supports (corner-shape: bevel) {
+  .cut { border-radius: var(--cut-l) 4px var(--cut-l) 4px; corner-shape: bevel round bevel round; }
+  .cut-s { border-radius: var(--cut) 3px var(--cut) 3px; corner-shape: bevel round bevel round; }
+}
+
+/* keycaps: Button and Toggle */
+.tray { display: inline-flex; flex-wrap: wrap; gap: var(--space-xs); padding: var(--space-2xs) var(--space-2xs) var(--space-xs); background: var(--color-paper-3); border-radius: var(--radius-card); }
+.key { display: inline-flex; align-items: center; gap: var(--space-xs); min-height: 34px; padding: 0 var(--space-sm); border: var(--rule-hair) solid var(--color-rule-2); border-radius: var(--radius-input); background: var(--color-key-face); color: var(--color-ink); font: 500 var(--text-sm)/1 var(--font-display); white-space: nowrap; cursor: pointer; position: relative; box-shadow: var(--shadow-key); transition: transform var(--dur-micro) var(--ease-out), box-shadow var(--dur-micro) var(--ease-out); text-decoration: none; }
+.key::after { content: ""; position: absolute; inset: -5px; }
+.key:hover { transform: translateY(-1px); }
+.key:active, .key[aria-pressed="true"] { transform: translateY(3px); box-shadow: var(--shadow-key-press); background: var(--color-paper-2); }
+.key[aria-pressed="true"] { color: var(--color-accent); border-color: var(--color-accent); }
+.key:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+
+/* status as text with one icon, never a filled chip */
+.st { display: inline-flex; align-items: center; gap: var(--space-2xs); font: 500 var(--text-sm)/1.2 var(--font-display); white-space: nowrap; color: var(--color-muted); }
+.st--ok { color: var(--color-ok); } .st--bad { color: var(--color-bad); } .st--warn { color: var(--color-warn); } .st--acc { color: var(--color-accent); }
+
+/* the index */
+.idx { border-top: var(--rule-hair) solid var(--color-ink); }
+.line { border-bottom: var(--rule-hair) solid var(--color-rule); }
+.line > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: auto auto minmax(var(--space-md), 1fr) auto; align-items: baseline; gap: var(--space-xs); padding: var(--space-sm) var(--space-2xs); }
+.line > summary::-webkit-details-marker { display: none; }
+.line > summary:hover { background: var(--color-paper-2); }
+.line > summary:focus-visible { outline-offset: -2px; }
+.leader { border-bottom: var(--rule-hair) dotted var(--color-rule-2); align-self: center; height: 0; }
+.line[open] > summary .plus { transform: rotate(45deg); }
+.plus { transition: transform var(--dur-short) var(--ease-out); }
+@media (max-width: 40rem) { .line > summary { grid-template-columns: auto minmax(0, 1fr) auto; } .line > summary .hash, .line > summary .leader { display: none; } }
+.desks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: var(--space-xs); padding: 0 var(--space-2xs) var(--space-md) var(--space-xl); }
+@media (max-width: 40rem) { .desks { padding-left: var(--space-2xs); } }
+.desk { padding: var(--space-xs) var(--space-sm); min-width: 0; }
+.desk--seated { background: var(--color-accent-wash); border-color: var(--color-accent); }
+.desk--dead { background: transparent; border-style: dashed; color: var(--color-muted); }
+
+/* graphite: the one dark band */
+.graphite { background: var(--color-graphite); color: var(--color-graphite-ink); border-radius: var(--radius-card); }
+@supports (corner-shape: bevel) { .graphite { border-radius: var(--cut-l) 4px var(--cut-l) 4px; corner-shape: bevel round bevel round; } }
+.graphite .g-muted { color: var(--color-graphite-muted); }
+.graphite .g-tok { color: var(--color-accent-2); }
+.graphite .g-row { border-top: var(--rule-hair) solid var(--color-graphite-rule); }
+.graphite .key { background: var(--color-graphite-2); color: var(--color-graphite-ink); border-color: var(--color-graphite-rule); box-shadow: 0 3px 0 0 var(--color-graphite-rule); }
+
+/* one-line bodies that expand */
+.msg > summary { list-style: none; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-ink-2); }
+.msg > summary::-webkit-details-marker { display: none; }
+.msg[open] > summary { white-space: normal; overflow-wrap: anywhere; }
+.msg > summary:hover { color: var(--color-ink); }
+
+/* meter of ten mono cells */
+.cells10 { display: inline-flex; gap: var(--space-3xs); }
+.cells10 > i { width: 8px; height: 14px; background: var(--color-paper-3); border: var(--rule-hair) solid var(--color-rule); }
+.cells10 > i.on { background: var(--color-accent); border-color: var(--color-accent); }
+
+/* the table that is the API */
+.tbl { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.tbl th { text-align: left; font: 500 var(--text-sm)/1.3 var(--font-display); color: var(--color-muted); padding: var(--space-xs) var(--space-sm); border-bottom: var(--rule-hair) solid var(--color-ink); white-space: nowrap; }
+.tbl td { padding: var(--space-xs) var(--space-sm); border-bottom: var(--rule-hair) solid var(--color-rule); vertical-align: top; }
+.tbl tr.latest td { background: var(--color-accent-wash); }
+.tbl .r { text-align: right; }
+@media (max-width: 40rem) {
+  .tbl thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tbl, .tbl tbody, .tbl tr, .tbl td { display: block; }
+  .tbl tr { display: grid; grid-template-columns: 1fr 1fr; border-bottom: var(--rule-hair) solid var(--color-rule); padding: var(--space-2xs) 0; }
+  .tbl td { border: 0; padding: var(--space-2xs) var(--space-xs); }
+  .tbl td::before { content: attr(data-label); display: block; font-size: var(--text-xs); color: var(--color-muted); }
+  .tbl .r { text-align: left; }
+  .tbl td[data-label="Model"] { grid-column: 1 / -1; }
+}
+
+.skel { background: var(--color-paper-3); border-radius: var(--radius-input); animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.5; } }
+@media (prefers-reduced-motion: reduce) { .skel { animation: none; } .key, .plus { transition: none; } }
+.st-loading, .st-error, .banner-off { display: none; }
+body[data-state="loading"] .st-full { display: none; }
+body[data-state="loading"] .st-loading { display: block; }
+body[data-state="error"] .st-error { display: block; }
+body[data-state="error"] .st-errfull { display: none; }
+body[data-state="offline"] .banner-off { display: flex; }
+</style>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>
+  tailwind.config = {
+    corePlugins: { ringWidth: false },
+    theme: {
+      screens: { sm: '40rem', md: '60rem', lg: '72rem', xl: '90rem' },
+      spacing: { 0: '0', px: '1px', '3xs': 'var(--space-3xs)', '2xs': 'var(--space-2xs)', xs: 'var(--space-xs)', sm: 'var(--space-sm)', md: 'var(--space-md)', lg: 'var(--space-lg)', xl: 'var(--space-xl)', '2xl': 'var(--space-2xl)', gutter: 'var(--gutter)' },
+      colors: {
+        transparent: 'transparent', current: 'currentColor', gray: { 400: 'var(--color-muted)' },
+        background: 'var(--color-paper)', card: 'var(--color-paper-2)', muted: 'var(--color-paper-3)',
+        foreground: 'var(--color-ink)', 'foreground-2': 'var(--color-ink-2)', 'muted-foreground': 'var(--color-muted)',
+        border: 'var(--color-rule)', 'border-strong': 'var(--color-rule-2)', primary: 'var(--color-accent)', wash: 'var(--color-accent-wash)',
+        success: 'var(--color-ok)', destructive: 'var(--color-bad)'
+      },
+      fontFamily: { display: 'var(--font-display)', sans: 'var(--font-body)', mono: 'var(--font-mono)' },
+      fontSize: { xs: 'var(--text-xs)', sm: 'var(--text-sm)', base: 'var(--text-md)', lg: 'var(--text-lg)', xl: 'var(--text-xl)', '2xl': 'var(--text-2xl)' },
+      extend: { maxWidth: { container: 'var(--container)' } }
+    }
+  };
+</script>
+</head>
+<body>
+<div class="mx-auto max-w-container px-gutter pb-2xl">
+
+  <header class="flex flex-wrap items-center gap-x-md gap-y-sm py-md border-b border-border">
+    <h1 class="text-xl">anjir office</h1>
+    <p class="cut-s px-xs py-2xs text-xs text-muted-foreground" role="status"><span class="st st--ok">Live</span> event <span class="mono">7821</span>, 12 s ago</p>
+    <div class="ml-auto flex flex-wrap items-center gap-sm">
+      <div class="tray" role="group" aria-label="Filters">
+        <button class="key" type="button" aria-pressed="false" data-filter="dead">Dead over 7 d <span class="mono text-xs" data-count>14 hidden</span></button>
+        <button class="key" type="button" aria-pressed="false" data-filter="old">Messages over 7 d <span class="mono text-xs" data-count>31 hidden</span></button>
+      </div>
+      <button class="key" type="button" id="theme">Dark</button>
+    </div>
+  </header>
+
+  <div class="banner-off items-center gap-xs mt-sm py-xs text-sm text-destructive border-b border-border" role="alert">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 4.17-2.65"/><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/><path d="m2 2 20 20"/></svg>
+    <span>Event stream closed at 01:14. Showing the last state; retrying every 5 s.</span>
+  </div>
+
+  <!-- summary strip -->
+  <nav aria-label="Projects" class="mt-lg">
+    <div class="st-loading"><div class="grid gap-sm grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))]"><div class="skel h-2xl"></div><div class="skel h-2xl"></div><div class="skel h-2xl"></div><div class="skel h-2xl"></div><div class="skel h-2xl"></div></div></div>
+    <ul class="st-full grid gap-sm grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] list-none m-0 p-0">
+      <li><a href="#p-anjir" class="cut block h-full p-sm no-underline hover:bg-card">
+        <span class="flex items-baseline justify-between gap-xs"><span class="font-display font-medium">anjir</span><span class="mono text-xs text-muted-foreground">7388333</span></span>
+        <span class="mt-xs flex items-baseline gap-xs"><span class="fig text-2xl">4</span><span class="text-sm text-muted-foreground">live</span></span>
+        <span class="mt-2xs block text-xs text-muted-foreground">1 seated, 0 blocks, 0 pending</span>
+        <span class="mt-xs pt-xs block border-t border-border text-xs">r3 release 0.35.0 <span class="st st--ok">gate pass</span></span>
+      </a></li>
+      <li><a href="#p-ao" class="cut block h-full p-sm no-underline hover:bg-card" style="border-color: var(--color-accent)">
+        <span class="flex items-baseline justify-between gap-xs"><span class="font-display font-medium">agent-orchestrator</span><span class="mono text-xs text-muted-foreground">934d3f2</span></span>
+        <span class="mt-xs flex items-baseline gap-xs"><span class="fig text-2xl">0</span><span class="text-sm text-muted-foreground">live</span></span>
+        <span class="mt-2xs block text-xs text-primary font-medium">1 verdict request pending</span>
+        <span class="mt-xs pt-xs block border-t border-border text-xs text-muted-foreground">No run in 41 d</span>
+      </a></li>
+      <li><a href="#p-ui5" class="cut block h-full p-sm no-underline hover:bg-card">
+        <span class="flex items-baseline justify-between gap-xs"><span class="font-display font-medium">UI5 apv-project</span><span class="mono text-xs text-muted-foreground">ba812cb</span></span>
+        <span class="mt-xs flex items-baseline gap-xs"><span class="fig text-2xl">2</span><span class="text-sm text-muted-foreground">live</span></span>
+        <span class="mt-2xs block text-xs text-muted-foreground">0 seated, 0 blocks, 0 pending</span>
+        <span class="mt-xs pt-xs block border-t border-border text-xs text-muted-foreground">No seat runs yet</span>
+      </a></li>
+      <li><a href="#p-abap" class="cut block h-full p-sm no-underline hover:bg-card">
+        <span class="flex items-baseline justify-between gap-xs"><span class="font-display font-medium">abapreach</span><span class="mono text-xs text-muted-foreground">95305fa</span></span>
+        <span class="mt-xs flex items-baseline gap-xs"><span class="fig text-2xl">1</span><span class="text-sm text-muted-foreground">live</span></span>
+        <span class="mt-2xs block text-xs text-muted-foreground">0 seated, 0 blocks, 0 pending</span>
+        <span class="mt-xs pt-xs block border-t border-border text-xs text-muted-foreground">No seat runs yet</span>
+      </a></li>
+      <li><a href="#p-more" class="cut block h-full p-sm no-underline hover:bg-card">
+        <span class="font-display font-medium">5 more projects</span>
+        <span class="mt-xs flex items-baseline gap-xs"><span class="fig text-2xl">4</span><span class="text-sm text-muted-foreground">live</span></span>
+        <span class="mt-2xs block text-xs text-muted-foreground">0 seated, 0 blocks, 0 pending</span>
+        <span class="mt-xs pt-xs block border-t border-border text-xs text-muted-foreground">brain-poc, ship and 3 others</span>
+      </a></li>
+    </ul>
+  </nav>
+
+  <div class="mt-xl grid gap-xl grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_24rem]">
+    <main class="min-w-0">
+      <section aria-labelledby="h-floor">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-md gap-y-2xs mb-sm">
+          <h2 id="h-floor" class="text-2xl">Floor</h2>
+          <p class="text-sm text-muted-foreground">11 live sessions, 1 seated. 1345 old auto sessions left out.</p>
+        </div>
+        <div class="st-loading idx pt-sm"><div class="skel h-xl mb-xs"></div><div class="skel h-xl mb-xs"></div><div class="skel h-xl mb-xs"></div><div class="skel h-xl"></div></div>
+
+        <div class="idx st-full">
+          <details class="line" id="p-anjir" open>
+            <summary>
+              <svg class="plus text-muted-foreground" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+              <span class="flex items-baseline gap-xs min-w-0"><span class="font-display text-lg font-semibold truncate">anjir</span><span class="hash mono text-xs text-muted-foreground">73883338a884</span></span>
+              <span class="leader" aria-hidden="true"></span>
+              <span class="flex items-baseline gap-sm text-sm whitespace-nowrap"><span><span class="fig text-lg">4</span> live</span><span class="text-muted-foreground">1 seated</span><span class="text-muted-foreground" data-hide-note="dead">5 dead hidden</span></span>
+            </summary>
+            <div class="desks">
+              <article class="desk cut-s desk--seated">
+                <p class="st st--acc">Seat: project-manager</p>
+                <p class="mono text-sm truncate mt-2xs">claude-1c882dd6</p>
+                <p class="text-xs text-muted-foreground">Opus, <span class="mono">claude-opus-5-5</span></p>
+                <p class="text-xs text-muted-foreground">Seen 10 h ago</p>
+              </article>
+              <article class="desk cut-s"><p class="mono text-sm truncate">claude-e0c3caf1</p><p class="text-xs text-muted-foreground">No seat, <span class="mono">claude-opus-5-5</span></p><p class="text-xs text-muted-foreground">Seen 7 d ago</p></article>
+              <article class="desk cut-s"><p class="mono text-sm truncate">claude-8c89e63b</p><p class="text-xs text-muted-foreground">No seat, <span class="mono">claude-opus-5-5</span></p><p class="text-xs text-muted-foreground">Seen 33 d ago</p></article>
+              <article class="desk cut-s"><p class="mono text-sm truncate">momo-poc</p><p class="text-xs text-muted-foreground">No seat, <span class="mono">muse-spark</span></p><p class="text-xs text-muted-foreground">Seen 31 d ago</p></article>
+              <article class="desk cut-s desk--dead" data-hide="dead" hidden><p class="mono text-sm truncate">claude-4b10e7a2</p><p class="text-xs">Dead, last seen 12 d ago</p></article>
+              <article class="desk cut-s desk--dead" data-hide="dead" hidden><p class="mono text-sm truncate">claude-91d3c0f8</p><p class="text-xs">Dead, last seen 33 d ago</p></article>
+            </div>
+          </details>
+
+          <details class="line" id="p-ui5" open>
+            <summary>
+              <svg class="plus text-muted-foreground" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+              <span class="flex items-baseline gap-xs min-w-0"><span class="font-display text-lg font-semibold truncate">UI5 apv-project</span><span class="hash mono text-xs text-muted-foreground">ba812cb947c6</span></span>
+              <span class="leader" aria-hidden="true"></span>
+              <span class="flex items-baseline gap-sm text-sm whitespace-nowrap"><span><span class="fig text-lg">2</span> live</span><span class="text-muted-foreground">0 seated</span></span>
+            </summary>
+            <div class="desks">
+              <article class="desk cut-s"><p class="mono text-sm truncate">claude-0c0eb058</p><p class="text-xs text-muted-foreground">No seat, <span class="mono">claude-opus-5-5</span></p><p class="text-xs text-muted-foreground">Seen 3 h ago</p></article>
+              <article class="desk cut-s"><p class="mono text-sm truncate">claude-0a4b64b2</p><p class="text-xs text-muted-foreground">No seat, <span class="mono">claude-opus-5-5</span></p><p class="text-xs text-muted-foreground">Seen 5 h ago</p></article>
+            </div>
+          </details>
+
+          <details class="line" id="p-abap" open>
+            <summary>
+              <svg class="plus text-muted-foreground" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+              <span class="flex items-baseline gap-xs min-w-0"><span class="font-display text-lg font-semibold truncate">abapreach</span><span class="hash mono text-xs text-muted-foreground">95305fa9ffc2</span></span>
+              <span class="leader" aria-hidden="true"></span>
+              <span class="flex items-baseline gap-sm text-sm whitespace-nowrap"><span><span class="fig text-lg">1</span> live</span><span class="text-muted-foreground">1 dead hidden</span></span>
+            </summary>
+            <div class="desks">
+              <article class="desk cut-s"><p class="mono text-sm truncate">claude-26df5011</p><p class="text-xs text-muted-foreground">No seat, <span class="mono">claude-opus-5-5</span></p><p class="text-xs text-muted-foreground">Seen 18 h ago</p></article>
+            </div>
+          </details>
+
+          <details class="line" id="p-ao" open>
+            <summary>
+              <svg class="plus text-muted-foreground" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+              <span class="flex items-baseline gap-xs min-w-0"><span class="font-display text-lg font-semibold truncate">agent-orchestrator</span><span class="hash mono text-xs text-muted-foreground">934d3f25307a</span></span>
+              <span class="leader" aria-hidden="true"></span>
+              <span class="flex items-baseline gap-sm text-sm whitespace-nowrap"><span class="text-muted-foreground"><span class="fig text-lg">0</span> live</span><span class="text-primary font-medium">1 pending</span></span>
+            </summary>
+            <p class="pl-xl pr-2xs pb-md text-sm text-muted-foreground">No live desks. 2 dead sessions are hidden by the 7 day filter; its verdict request is in Needs you.</p>
+          </details>
+
+          <details class="line" id="p-more">
+            <summary>
+              <svg class="plus text-muted-foreground" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+              <span class="flex items-baseline gap-xs min-w-0"><span class="font-display text-lg font-semibold truncate">5 more projects</span></span>
+              <span class="leader" aria-hidden="true"></span>
+              <span class="flex items-baseline gap-sm text-sm whitespace-nowrap"><span><span class="fig text-lg">4</span> live</span></span>
+            </summary>
+            <p class="pl-xl pr-2xs pb-md text-sm text-muted-foreground">brain-poc, ship, lobby-tools, quota-probe and pi-notes, each with its own line once opened.</p>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <aside class="min-w-0 flex flex-col gap-xl order-first lg:order-none" aria-label="What needs you">
+      <section aria-labelledby="h-need" class="graphite p-md">
+        <div class="flex items-baseline justify-between gap-sm">
+          <h2 id="h-need" class="text-xl" style="color: var(--color-graphite-ink)">Needs you</h2>
+          <span class="text-sm g-muted">1 verdict request</span>
+        </div>
+        <div class="st-loading mt-sm"><div class="skel h-2xl"></div></div>
+        <dl class="st-full mt-sm text-sm m-0">
+          <div class="g-row grid grid-cols-[7rem_minmax(0,1fr)] py-xs"><dt class="g-muted text-xs">from</dt><dd class="m-0 mono truncate">claude-2cf7db84</dd></div>
+          <div class="g-row grid grid-cols-[7rem_minmax(0,1fr)] py-xs"><dt class="g-muted text-xs">to</dt><dd class="m-0 mono g-tok">spec-reviewer</dd></div>
+          <div class="g-row grid grid-cols-[7rem_minmax(0,1fr)] py-xs"><dt class="g-muted text-xs">project</dt><dd class="m-0 mono truncate">agent-orchestrator</dd></div>
+          <div class="g-row grid grid-cols-[7rem_minmax(0,1fr)] py-xs items-baseline"><dt class="g-muted text-xs">waiting</dt><dd class="m-0"><span class="fig text-2xl">39 d</span></dd></div>
+        </dl>
+        <a class="key st-full mt-sm" href="#p-ao">Open agent-orchestrator</a>
+      </section>
+
+      <section aria-labelledby="h-msg">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-sm mb-xs">
+          <h2 id="h-msg" class="text-xl">Unanswered</h2>
+          <span class="text-sm text-muted-foreground">2 recent, 31 older hidden</span>
+        </div>
+        <div class="st-loading"><div class="skel h-xl mb-xs"></div><div class="skel h-xl"></div></div>
+        <ul class="st-full idx list-none m-0 p-0">
+          <li class="line py-sm">
+            <div class="flex flex-wrap items-baseline justify-between gap-x-sm"><span class="text-sm font-medium">project-manager to spec-reviewer</span><span class="st">seen 2 d ago</span></div>
+            <p class="text-xs text-muted-foreground">anjir</p>
+            <details class="msg mt-2xs text-sm"><summary>Spec rev 3 is pushed on r3-1; please review against the design note and the screenshot findings, first line OK or blocking.</summary></details>
+          </li>
+          <li class="line py-sm">
+            <div class="flex flex-wrap items-baseline justify-between gap-x-sm"><span class="text-sm font-medium">claude-f5529923 to project-manager</span><span class="st st--warn">stale, 6 d</span></div>
+            <p class="text-xs text-muted-foreground">anjir</p>
+            <details class="msg mt-2xs text-sm"><summary>blocking: user instruction 13:07 WIB in this session, verbatim: “Tidak dulu. PR #11 tetap tanpa anjir quota; jangan push ke quota-fix”. I will not push to quota-fix until the user lifts that.</summary></details>
+          </li>
+          <li class="line py-sm" data-hide="old" hidden>
+            <div class="flex flex-wrap items-baseline justify-between gap-x-sm"><span class="text-sm font-medium">spec-reviewer to project-manager</span><span class="st">old, 38 d</span></div>
+            <p class="text-xs text-muted-foreground">agent-orchestrator</p>
+            <details class="msg mt-2xs text-sm"><summary>OK with two notes on the seat table: the model column should name the actor, and the retry rule needs a cap.</summary></details>
+          </li>
+          <li class="line py-sm text-sm text-muted-foreground" data-hide="old" hidden>30 more older messages, oldest 52 d ago.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="h-comp">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-sm mb-xs">
+          <h2 id="h-comp" class="text-xl">Competence</h2>
+          <span class="text-sm text-muted-foreground">3 of 9 actors</span>
+        </div>
+        <div class="st-loading"><div class="skel h-xl mb-xs"></div><div class="skel h-xl"></div></div>
+        <div class="st-error text-sm text-destructive" role="alert"><span class="mono">GET /v1/competence</span> answered 503. Other panels are current. <button type="button" class="key mt-xs">Retry</button></div>
+        <ul class="st-full st-errfull idx list-none m-0 p-0">
+          <li class="line py-sm grid grid-cols-[minmax(0,1fr)_auto] gap-x-sm items-center">
+            <span><span class="text-sm font-medium">sol</span> <span class="st st--ok">proven</span><span class="block text-xs text-muted-foreground">Docs, high tier</span></span>
+            <span class="flex items-center gap-xs"><span class="cells10" role="img" aria-label="Score 91 of 100"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><span class="mono text-xs w-lg text-right">91</span></span>
+          </li>
+          <li class="line py-sm grid grid-cols-[minmax(0,1fr)_auto] gap-x-sm items-center">
+            <span><span class="text-sm font-medium">code-writer-high</span> <span class="st st--ok">proven</span><span class="block text-xs text-muted-foreground">Python, high tier</span></span>
+            <span class="flex items-center gap-xs"><span class="cells10" role="img" aria-label="Score 82 of 100"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span><span class="mono text-xs w-lg text-right">82</span></span>
+          </li>
+          <li class="line py-sm grid grid-cols-[minmax(0,1fr)_auto] gap-x-sm items-center">
+            <span><span class="text-sm font-medium">code-writer-budget</span> <span class="st">unproven</span><span class="block text-xs text-muted-foreground">Python, mid tier</span></span>
+            <span class="flex items-center gap-xs"><span class="cells10" role="img" aria-label="No score yet"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="mono text-xs w-lg text-right">0</span></span>
+          </li>
+        </ul>
+      </section>
+    </aside>
+  </div>
+
+  <section aria-labelledby="h-runs" class="mt-2xl">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-md gap-y-2xs mb-sm">
+      <h2 id="h-runs" class="text-2xl">Recent seat runs</h2>
+      <p class="text-sm text-muted-foreground">5 of the 50 latest. Newest first, highlighted.</p>
+    </div>
+    <div class="st-loading"><div class="skel h-xl mb-xs"></div><div class="skel h-xl mb-xs"></div><div class="skel h-xl"></div></div>
+    <p class="st-error text-sm text-destructive" role="alert"><span class="mono">POST /v1/runs</span> timed out after 10 s. <button type="button" class="key ml-xs">Retry</button></p>
+    <table class="tbl st-full st-errfull">
+      <thead><tr><th>Run</th><th>Slice</th><th>Phase</th><th>Seat</th><th>Model</th><th>Result</th><th class="r">Time</th></tr></thead>
+      <tbody>
+        <tr class="latest"><td data-label="Run" class="mono">r-2066fd9c</td><td data-label="Slice">r3</td><td data-label="Phase">develop</td><td data-label="Seat">code-writer</td><td data-label="Model" class="mono">deepseek-v4-1-flash</td><td data-label="Result"><span class="st st--ok">exit 0</span></td><td data-label="Time" class="r mono">10.5 m</td></tr>
+        <tr><td data-label="Run" class="mono">r-dceaa2fd</td><td data-label="Slice">r3</td><td data-label="Phase">develop</td><td data-label="Seat">code-writer</td><td data-label="Model" class="mono">deepseek-v4-1-flash</td><td data-label="Result"><span class="st st--ok">exit 0</span></td><td data-label="Time" class="r mono">76.2 m</td></tr>
+        <tr><td data-label="Run" class="mono">r-96758963</td><td data-label="Slice">r3</td><td data-label="Phase">develop</td><td data-label="Seat">code-writer</td><td data-label="Model" class="mono">deepseek-v4-1-flash</td><td data-label="Result"><span class="st st--ok">exit 0</span></td><td data-label="Time" class="r mono">75.7 m</td></tr>
+        <tr><td data-label="Run" class="text-muted-foreground">refusal</td><td data-label="Slice">r3</td><td data-label="Phase">develop</td><td data-label="Seat">code-writer</td><td data-label="Model" class="mono">gpt-5.6-terra</td><td data-label="Result"><span class="st st--bad">refused</span> <span class="text-xs text-muted-foreground">no actor for model</span></td><td data-label="Time" class="r text-muted-foreground">none</td></tr>
+        <tr><td data-label="Run" class="mono">r-883e3f0a</td><td data-label="Slice">r3</td><td data-label="Phase">develop</td><td data-label="Seat">code-writer</td><td data-label="Model" class="mono">deepseek-v4-1-flash</td><td data-label="Result"><span class="st st--ok">exit 0</span></td><td data-label="Time" class="r mono">94.2 m</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <footer class="mt-2xl pt-md border-t border-border flex flex-wrap items-center gap-sm text-xs text-muted-foreground">
+    <p>Direction B, the index. Example data shaped after the live page of 2026-11-04.</p>
+    <div class="tray ml-auto" role="group" aria-label="Preview a state">
+      <button class="key" type="button" data-preview="full" aria-pressed="true">Live</button>
+      <button class="key" type="button" data-preview="loading" aria-pressed="false">Loading</button>
+      <button class="key" type="button" data-preview="error" aria-pressed="false">Panel error</button>
+      <button class="key" type="button" data-preview="offline" aria-pressed="false">Disconnected</button>
+    </div>
+  </footer>
+</div>
+<script>
+(function () {
+  var root = document.documentElement, tbtn = document.getElementById('theme');
+  function cur() { return root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }
+  function label() { var d = cur() === 'dark'; tbtn.textContent = d ? 'Light' : 'Dark'; tbtn.setAttribute('aria-label', 'Switch to the ' + (d ? 'light' : 'dark') + ' scheme'); }
+  tbtn.addEventListener('click', function () { root.dataset.theme = cur() === 'dark' ? 'light' : 'dark'; label(); });
+  label();
+  document.querySelectorAll('[data-filter]').forEach(function (b) {
+    var count = b.querySelector('[data-count]'), base = count.textContent.split(' ')[0];
+    b.addEventListener('click', function () {
+      var on = b.getAttribute('aria-pressed') !== 'true';
+      b.setAttribute('aria-pressed', String(on));
+      count.textContent = base + (on ? ' shown' : ' hidden');
+      document.querySelectorAll('[data-hide="' + b.dataset.filter + '"]').forEach(function (el) { el.hidden = !on; });
+      document.querySelectorAll('[data-hide-note="' + b.dataset.filter + '"]').forEach(function (el) { el.hidden = on; });
+    });
+  });
+  function openHash() { var el = document.getElementById(location.hash.slice(1)); if (el && el.tagName === 'DETAILS') el.open = true; }
+  addEventListener('hashchange', openHash); openHash();
+  document.querySelectorAll('[data-preview]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.body.dataset.state = b.dataset.preview;
+      document.querySelectorAll('[data-preview]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+    });
+  });
+})();
+</script>
+</body>
+</html>

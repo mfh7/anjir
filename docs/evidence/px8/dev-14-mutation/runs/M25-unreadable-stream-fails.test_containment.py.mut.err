@@ -1,0 +1,59 @@
+..........FFFFFF.......
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='valid-input-passes')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 319, in query_error_matrix
+    case.assertEqual(rc, 0, err)
+AssertionError: 2 != 0 : anjir: containment: stream unavailable
+
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='mac-ingestion-seam')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 415, in query_error_matrix
+    case.assertEqual(rc, 0, err)
+AssertionError: 2 != 0 : anjir: containment: stream unavailable
+
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='unavailable-stream-is-a-warning')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 426, in query_error_matrix
+    case.assertEqual(rc, 0, err)
+AssertionError: 2 != 0 : anjir: containment: stream unavailable
+
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='cli-parser')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 435, in query_error_matrix
+    case.assertEqual(proc.returncode, 0, proc.stderr)
+AssertionError: 2 != 0 : anjir: containment: stream unavailable
+
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='cli-preserves-the-exit-code')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 459, in query_error_matrix
+    case.assertEqual(fail.returncode, 1, fail.stderr)
+AssertionError: 2 != 1 : anjir: containment: stream unavailable
+
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='query-never-claims-the-venv-marker')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 489, in query_error_matrix
+    case.assertEqual(rc, 0, err)
+AssertionError: 2 != 0 : anjir: containment: stream unavailable
+
+
+----------------------------------------------------------------------
+Ran 18 tests in 3.079s
+
+FAILED (failures=6)

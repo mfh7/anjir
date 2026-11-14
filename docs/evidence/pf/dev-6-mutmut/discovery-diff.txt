@@ -1,0 +1,7 @@
+527a528
+> test_pf_cli.PFCLITest.test_pf_input_validation_order
+535a537,540
+> test_pf_recorder.PFRecorderWiredTest.test_p2_model_and_child_account_binding
+> test_pf_recorder.PFRecorderWiredTest.test_p3_changed_before_spawn_hook
+> test_pf_recorder.PFRecorderWiredTest.test_p3_owned_stdin_and_prompt
+> test_pf_recorder.PFRecorderWiredTest.test_pf_refusal_is_durable_no_spawn

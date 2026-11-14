@@ -1,0 +1,26 @@
+.runner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+...F
+======================================================================
+FAIL: test_pm_registration (test_pm_launcher.PmRegistrationTest.test_pm_registration) (aspect='daemon main loads the served databases then recovers, before readiness')
+Spec §13: the row, ingestion before ended_at, recovery by start identity, closure on exit.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 772, in test_pm_registration
+    self.assertEqual(order, ["served_databases", "recover_pm_sessions", "serve"],
+AssertionError: Lists differ: ['served_databases', 'serve'] != ['served_databases', 'recover_pm_sessions', 'serve']
+
+First differing element 1:
+'serve'
+'recover_pm_sessions'
+
+Second list contains 1 additional elements.
+First extra element 2:
+'serve'
+
+- ['served_databases', 'serve']
++ ['served_databases', 'recover_pm_sessions', 'serve'] : spec §13: recovery runs once, after loading the list, before readiness
+
+----------------------------------------------------------------------
+Ran 5 tests in 3.152s
+
+FAILED (failures=1)

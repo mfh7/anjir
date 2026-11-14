@@ -1,0 +1,1736 @@
+"""PX8 §3 (R2, R3): the private same-user runner transport, validated launch and host orchestration.
+
+One unsandboxed host runner per uid owns the endpoint, the frame protocol, the kernel peer boundary, the
+per-connection cancel contract, launch validation (§4) and the run lifecycle (§3, §8). Task 12 is the only
+production caller of `ensure_runner`. It imports no CLI code: `handle_request` is the sole execution API.
+
+The endpoint is uid-wide, exactly as spec §3 states, so every unit test uses an explicit fixture endpoint below
+its own short TMPDIR; `default_endpoint` is only ever compared as text.
+"""
+import ctypes, fcntl, hashlib, json, os, signal, socket, sqlite3, stat, struct, subprocess, sys, threading, time, uuid
+
+from anjirlib.core import config, db, occupancy, roster, seat_reports, seat_runs, seat_sandbox, sessions
+from anjirlib.core.errors import AnjirError
+
+PROTOCOL_VERSION = 1
+MAX_FRAME = 8 * 1024 * 1024  # spec §3: 8 MiB
+SUN_PATH_MAX = 103  # AF_UNIX sun_path is 104 bytes including the terminating NUL (spec §12 arithmetic)
+READY_TIMEOUT = 5.0  # spec §3: the launcher waits at most 5 seconds for readiness
+CANCEL_POLL = 0.02  # the cancel watcher's bounded wait; a run that ends normally must not wait for a cancel
+POLL = 0.02
+ENDPOINT_NAME = "sock"
+LOCK_NAME = "runner.lock"
+RECORD_NAME = "runner.json"
+LOG_NAME = "runner.log"
+
+TMP_ROOTS = {"darwin": "/private/tmp", "linux": "/tmp"}
+VERBS = ("run", "cancel")
+RESPONSES = ("accepted", "diagnostic", "finished", "refused", "cancelled")
+CANCEL_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+REQUEST_KEYS = frozenset({"v", "request_id", "verb", "payload"})
+RESPONSE_KEYS = frozenset({"v", "request_id", "response", "payload"})
+CANCEL_KEYS = frozenset({"run_id", "signal"})
+SEAT_KEYS = frozenset({
+    "kind", "mode", "slice", "phase", "seat", "model", "argv", "cwd", "project_id", "db_path", "log",
+    "brief_path", "brief_sha256", "env", "env_names", "override", "harness_ref", "resume_run", "guard_rules",
+    "actor", "seat_address", "gap_line", "refusal_reason",
+})
+MODES = ("execute", "refuse")
+RUN_ID_RE = __import__("re").compile(r"r-[0-9a-f]{12}")
+UUID_RE = __import__("re").compile(r"[0-9a-f]{32}")
+LOCAL_PEERPID = 0x002  # <sys/un.h> LOCAL_PEERPID on Darwin, level SOL_LOCAL (0)
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Endpoints and the runner record (spec §3)
+# ---------------------------------------------------------------------------------------------------------
+
+def _platform():
+    return "darwin" if sys.platform == "darwin" else "linux"
+
+
+def _expected_uid():
+    """The uid whose endpoint the runner serves. A private seam so a test can prove the owner check."""
+    return os.geteuid()
+
+
+def endpoint_dir(uid=None, platform=None):
+    """`<platform tmp>/anjir-runner-<uid>/`: short by construction, mode 0700, owned by the uid."""
+    uid = _expected_uid() if uid is None else int(uid)
+    platform = _platform() if platform is None else platform
+    if platform not in TMP_ROOTS:
+        raise AnjirError(f"unsupported platform {platform!r}", 2)
+    return os.path.join(TMP_ROOTS[platform], f"anjir-runner-{uid}")
+
+
+def default_endpoint(uid=None, platform=None):
+    """Spec §3's exact production socket path."""
+    return os.path.join(endpoint_dir(uid, platform), ENDPOINT_NAME)
+
+
+def check_endpoint(endpoint):
+    """Reject a non-absolute or over-budget AF_UNIX path before any bind or directory creation."""
+    path = os.fspath(endpoint)
+    if not os.path.isabs(path):
+        raise AnjirError(f"endpoint {path!r} must be an absolute path", 2)
+    size = len(os.fsencode(path))
+    if size > SUN_PATH_MAX:
+        raise AnjirError(f"AF_UNIX endpoint {path!r} is {size} bytes; the sun_path budget is "
+                         f"{SUN_PATH_MAX} bytes", 2)
+    return path
+
+
+def runner_record_path(endpoint):
+    return os.path.join(os.path.dirname(os.fspath(endpoint)), RECORD_NAME)
+
+
+def lock_path(endpoint):
+    return os.path.join(os.path.dirname(os.fspath(endpoint)), LOCK_NAME)
+
+
+def read_runner_record(endpoint):
+    """The daemon's `runner.json` identity, or None when absent. A corrupt record is an error, never absence:
+    an unreadable identity must not license replacing a socket (spec §3)."""
+    path = runner_record_path(endpoint)
+    try:
+        with open(path, encoding="utf-8") as handle:
+            record = json.load(handle)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as error:
+        raise AnjirError(f"runner record {path} is unreadable: {error}", 2) from error
+    if not isinstance(record, dict):
+        raise AnjirError(f"runner record {path} is not a JSON object", 2)
+    return record
+
+
+def _write_record(endpoint, record):
+    """Atomic replace of the identity file, mode 0600 (spec §3)."""
+    path = runner_record_path(endpoint)
+    tmp = f"{path}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        os.write(fd, json.dumps(record, sort_keys=True).encode("utf-8"))
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.replace(tmp, path)
+
+
+def _remove_record(endpoint):
+    try:
+        os.unlink(runner_record_path(endpoint))
+    except FileNotFoundError:
+        pass
+
+
+def _start_epoch(pid):
+    """A pid's start identity as epoch seconds from `ps -o lstart=`. Failures raise OSError (fail closed)."""
+    proc = subprocess.run(["/bin/ps", "-o", "lstart=", "-p", str(int(pid))], capture_output=True, text=True,
+                          env={**os.environ, "LC_ALL": "C"}, stdin=subprocess.DEVNULL)
+    text = " ".join(proc.stdout.split())
+    if proc.returncode != 0 or not text:
+        raise OSError(f"ps gives no start identity for pid {pid}")
+    return time.mktime(time.strptime(text, "%a %b %d %H:%M:%S %Y"))
+
+
+def _same_start(stored, live, tolerance=1.0):
+    """Same process by start identity; `ps` granularity is one second, so compare with that tolerance."""
+    try:
+        return stored is not None and abs(float(stored) - float(live)) <= tolerance
+    except (TypeError, ValueError):
+        return False
+
+
+def _alive(pid):
+    try:
+        os.kill(int(pid), 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def _pgid(pid):
+    try:
+        return os.getpgid(int(pid))
+    except OSError:
+        return None
+
+
+def _getpeereid(fd):
+    """Darwin's getpeereid(3): the peer's effective uid/gid, unavailable => error (never a guess)."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    uid, gid = ctypes.c_uint(), ctypes.c_uint()
+    if libc.getpeereid(ctypes.c_int(int(fd)), ctypes.byref(uid), ctypes.byref(gid)) != 0:
+        err = ctypes.get_errno()
+        raise OSError(err, os.strerror(err))
+    return uid.value, gid.value
+
+
+def _peer_pid_uid(sock):
+    """The kernel's peer (pid, uid) for a connected AF_UNIX socket. Private seam: patched to prove fail-closed."""
+    fd = sock.fileno()
+    if sys.platform == "darwin":
+        (pid,) = struct.unpack("i", sock.getsockopt(0, LOCAL_PEERPID, struct.calcsize("i")))
+        uid, _gid = _getpeereid(fd)
+        return int(pid), int(uid)
+    raw = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+    pid, uid, _gid = struct.unpack("3i", raw)
+    return int(pid), int(uid)
+
+
+def peer_identity(sock):
+    """Spec §3: (peer pid, peer effective uid, peer start identity) from the kernel, or refuse.
+
+    A caller-supplied pid is never accepted; an unavailable getter fails closed because a peer that cannot be
+    identified cannot be admitted.
+    """
+    try:
+        pid, uid = _peer_pid_uid(sock)
+        start = _start_epoch(pid)
+    except (OSError, ValueError, struct.error) as error:
+        raise AnjirError(f"peer identity unavailable: {error}", 2) from error
+    return int(pid), int(uid), start
+
+
+def _is_pm(row):
+    return row.get("kind") == "pm-session" or row.get("seat") == "pm"
+
+
+def validate_peer(peer, active):
+    """Spec §3's peer boundary: same effective uid; no peer inside an active seat group/profile/namespace.
+
+    PM profiles are not seat profiles and may submit requests. Returns None when accepted.
+    """
+    pid, uid = int(peer[0]), int(peer[1])
+    start = peer[2]
+    expected = _expected_uid()
+    if uid != expected:
+        raise AnjirError(f"peer uid {uid} is not the runner's effective uid {expected}", 2)
+    group = _pgid(pid)
+    for row in active or ():
+        if _is_pm(row):
+            continue
+        if row.get("process_group") is not None and group is not None and row["process_group"] == group:
+            raise AnjirError(f"peer {pid} is in active seat process group {group}", 2)
+        if pid in (row.get("members") or ()) or pid in (row.get("namespace") or ()):
+            raise AnjirError(f"peer {pid} is an active seat member or namespace process", 2)
+        if row.get("leader_pid") == pid and _same_start(row.get("leader_started_at"), start):
+            raise AnjirError(f"peer {pid} is the leader of an active seat run", 2)
+    return None
+
+
+def _active_rows():
+    """Active run rows for the peer boundary, read from the persisted served ledgers (spec §3/§9).
+
+    The runner exposes no other storage: a peer is judged against the ledgers the daemon actually serves, never
+    against a payload-selected database. A ledger that cannot be read is skipped with a diagnostic, so one
+    broken ledger cannot blind the boundary for the others.
+    """
+    rows = []
+    for path in _served_databases():
+        try:
+            conn = db.connect(path, readonly=True, timeout=2)
+        except (OSError, sqlite3.Error) as error:
+            _log(f"runner: served ledger {path} is unreadable: {error}")
+            continue
+        try:
+            rows.extend(dict(row) for row in conn.execute(
+                "SELECT id, kind, seat, leader_pid, leader_started_at, process_group FROM seat_runs"
+                " WHERE ended_at IS NULL"))
+        except sqlite3.Error as error:
+            _log(f"runner: served ledger {path} has no readable run rows: {error}")
+        finally:
+            conn.close()
+    return rows
+
+
+def _served_databases():
+    """The absolute served database paths the daemon persisted (spec §9's `runner/databases.json`)."""
+    path = os.path.join(_anjir_home(), "runner", "databases.json")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            stored = json.load(handle)
+    except (OSError, ValueError):
+        return []
+    if not isinstance(stored, dict) or not isinstance(stored.get("databases"), list):
+        return []
+    return [p for p in stored["databases"] if isinstance(p, str) and os.path.isabs(p)]
+
+
+def _log(text):
+    """The runner's diagnostic sink: the daemon's stderr is `runner/runner.log`. A private seam for tests."""
+    print(text, file=sys.stderr, flush=True)
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Frames (spec §3)
+# ---------------------------------------------------------------------------------------------------------
+
+def _no_duplicates(pairs):
+    seen = {}
+    for key, value in pairs:
+        if key in seen:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        seen[key] = value
+    return seen
+
+
+def _encode(frame):
+    return json.dumps(frame, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def _decode(blob):
+    try:
+        return json.loads(blob.decode("utf-8"), object_pairs_hook=_no_duplicates)
+    except UnicodeDecodeError as error:
+        raise AnjirError(f"frame is not UTF-8: {error}", 2) from error
+    except ValueError as error:
+        raise AnjirError(f"frame is not one JSON object: {error}", 2) from error
+
+
+def _nul_free(value, where):
+    if isinstance(value, str):
+        if "\x00" in value:
+            raise AnjirError(f"NUL in {where}", 2)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            _nul_free(key, where)
+            _nul_free(item, where)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            _nul_free(item, where)
+
+
+def _exact_keys(payload, allowed, what):
+    unknown = set(payload) - set(allowed)
+    if unknown:
+        raise AnjirError(f"unknown {what} fields: {', '.join(sorted(map(str, unknown)))}", 2)
+    missing = set(allowed) - set(payload)
+    if missing:
+        raise AnjirError(f"missing {what} fields: {', '.join(sorted(missing))}", 2)
+
+
+def validate_payload(verb, payload):
+    """Spec §3's payload schemas. Unknown fields, NUL, bad verbs and bad values are refused."""
+    if not isinstance(payload, dict):
+        raise AnjirError("payload must be a JSON object", 2)
+    _nul_free(payload, "payload")
+    if verb == "cancel":
+        _exact_keys(payload, CANCEL_KEYS, "cancel payload")
+        if not isinstance(payload["run_id"], str) or not RUN_ID_RE.fullmatch(payload["run_id"]):
+            raise AnjirError(f"invalid cancel run_id {payload['run_id']!r}", 2)
+        if payload["signal"] not in [int(s) for s in CANCEL_SIGNALS]:
+            raise AnjirError(f"cancel signal {payload['signal']!r} is not SIGINT, SIGTERM or SIGHUP", 2)
+        return
+    if verb != "run":
+        raise AnjirError(f"unknown verb {verb!r} (one of {', '.join(VERBS)})", 2)
+    allowed = set(SEAT_KEYS)
+    mode = payload.get("mode")
+    if mode == "refuse":
+        _exact_keys(payload, allowed, "run payload")
+        if not isinstance(payload.get("refusal_reason"), str) or not payload["refusal_reason"].strip():
+            raise AnjirError("a refuse-mode request needs a one-line refusal_reason", 2)
+    elif mode == "execute":
+        _exact_keys(payload, allowed - {"refusal_reason"}, "run payload")
+    else:
+        _exact_keys(payload, allowed | {"refusal_reason"}, "run payload")
+        raise AnjirError(f"unknown run mode {mode!r} (one of {', '.join(MODES)})", 2)
+    if payload.get("kind") != "seat":
+        raise AnjirError(f"unsupported run kind {payload.get('kind')!r}; Task 7 carries seat requests only", 2)
+    for key in ("slice", "phase", "seat", "model", "cwd", "db_path", "log", "brief_path", "brief_sha256"):
+        if not isinstance(payload.get(key), str):
+            raise AnjirError(f"run payload field {key} must be a string", 2)
+    # Spec §4: a projectless launch keeps a null project id (invalid metadata is preserved as text, never
+    # guessed); the runner refuses it as `no-project` and never executes it.
+    if payload.get("project_id") is not None and not isinstance(payload.get("project_id"), str):
+        raise AnjirError("run payload field project_id must be a string or null", 2)
+    argv = payload.get("argv")
+    if not isinstance(argv, list) or not argv or not all(isinstance(a, str) and a for a in argv):
+        raise AnjirError("run payload argv must be a nonempty list of nonempty strings", 2)
+    env = payload.get("env")
+    if not isinstance(env, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in env.items()):
+        raise AnjirError("run payload env must be a string-to-string map", 2)
+    names = payload.get("env_names")
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+        raise AnjirError("run payload env_names must be a list of strings", 2)
+    rules = payload.get("guard_rules")
+    if not isinstance(rules, list) or not all(isinstance(r, str) for r in rules):
+        raise AnjirError("run payload guard_rules must be a list of rule names", 2)
+    for key in ("override", "harness_ref", "resume_run", "actor", "seat_address", "gap_line"):
+        if payload.get(key) is not None and not isinstance(payload.get(key), str):
+            raise AnjirError(f"run payload field {key} must be a string or null", 2)
+
+
+def validate_frame(frame, direction):
+    """One complete frame in one direction: exact envelope, version, request id and payload."""
+    if not isinstance(frame, dict):
+        raise AnjirError("a frame is one JSON object", 2)
+    keys = set(frame)
+    if direction == "request":
+        if keys != REQUEST_KEYS:
+            raise AnjirError(f"request frame fields are exactly {sorted(REQUEST_KEYS)}, got {sorted(keys)}", 2)
+    elif direction == "response":
+        if keys != RESPONSE_KEYS:
+            raise AnjirError(f"response frame fields are exactly {sorted(RESPONSE_KEYS)}, got {sorted(keys)}", 2)
+    else:
+        if keys not in (REQUEST_KEYS, RESPONSE_KEYS):
+            raise AnjirError(f"frame fields match neither a request nor a response: {sorted(keys)}", 2)
+        direction = "request" if keys == REQUEST_KEYS else "response"
+    if frame["v"] != PROTOCOL_VERSION:
+        raise AnjirError(f"unsupported protocol version {frame['v']!r} (this runner speaks "
+                         f"{PROTOCOL_VERSION})", 2)
+    if not isinstance(frame["request_id"], str) or not UUID_RE.fullmatch(frame["request_id"]):
+        raise AnjirError(f"invalid request_id {frame['request_id']!r}", 2)
+    if direction == "request":
+        validate_payload(frame["verb"], frame["payload"])
+    else:
+        if frame["response"] not in RESPONSES:
+            raise AnjirError(f"unknown response {frame['response']!r}", 2)
+        if not isinstance(frame["payload"], dict):
+            raise AnjirError("response payload must be a JSON object", 2)
+        _nul_free(frame["payload"], "payload")
+    return direction
+
+
+def request_frame(verb, payload, request_id=None):
+    return {"v": PROTOCOL_VERSION, "request_id": request_id or uuid.uuid4().hex, "verb": verb,
+            "payload": payload}
+
+
+def response_frame(response, payload, request_id):
+    return {"v": PROTOCOL_VERSION, "request_id": request_id, "response": response, "payload": payload}
+
+
+def _ancillary_fds(ancdata):
+    fds = []
+    for level, kind, data in ancdata:
+        if (level, kind) != (socket.SOL_SOCKET, socket.SCM_RIGHTS):
+            close_fds(fds)
+            raise AnjirError(f"unexpected ancillary data level={level} kind={kind}", 2)
+        count = len(data) // struct.calcsize("i")
+        fds.extend(struct.unpack(f"{count}i", data[:count * struct.calcsize("i")]))
+    return fds
+
+
+def close_fds(fds):
+    for fd in fds or ():
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+
+
+def _recv_header(sock, slots):
+    space = socket.CMSG_SPACE(struct.calcsize("i") * slots)
+    data, ancdata, flags, _ = sock.recvmsg(4, space)
+    return data, ancdata, flags
+
+
+def _read_exact(sock, length):
+    chunks = []
+    while length:
+        chunk = sock.recv(length)
+        if not chunk:
+            raise EOFError("peer closed inside a frame body")
+        chunks.append(chunk)
+        length -= len(chunk)
+    return b"".join(chunks)
+
+
+def send_frame(sock, frame, fds=()):
+    """Spec §3: one 4-byte big-endian length, one JSON object, and any descriptors on the first header byte."""
+    validate_frame(frame, "request" if "verb" in frame else "response")
+    blob = _encode(frame)
+    if len(blob) > MAX_FRAME:
+        raise AnjirError(f"frame body is {len(blob)} bytes; the 8 MiB maximum is {MAX_FRAME}", 2)
+    header = struct.pack(">I", len(blob))
+    if fds:
+        raw = struct.pack(f"{len(fds)}i", *[int(fd) for fd in fds])
+        sock.sendmsg([header], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, raw)])
+        sock.sendall(blob)
+    else:
+        sock.sendall(header + blob)
+
+
+def recv_frame(sock, *, descriptors=0):
+    """Read one frame. `descriptors` is the expected descriptor count; None accepts what arrives and lets the
+    caller decide after the mode is known. Returns (frame, fds)."""
+    slots = (3 if descriptors is None else max(int(descriptors), 3)) + 1
+    header, ancdata, flags = _recv_header(sock, slots)
+    fds = _ancillary_fds(ancdata)
+    for fd in fds:
+        os.set_inheritable(fd, False)  # close-on-exec immediately (spec §3), before any other check
+    try:
+        if flags & socket.MSG_CTRUNC:
+            raise AnjirError("truncated ancillary data: more descriptors arrived than the frame accepts", 2)
+        if not header:
+            raise EOFError("peer closed before a frame header")
+        if len(header) < 4:
+            header += _read_exact(sock, 4 - len(header))
+        (length,) = struct.unpack(">I", header)
+        if length == 0:
+            raise AnjirError("frame length 0 is invalid", 2)
+        if length > MAX_FRAME:
+            raise AnjirError(f"frame length {length} exceeds the 8 MiB maximum {MAX_FRAME}", 2)
+        body = _read_exact(sock, length)
+        frame = _decode(body)
+        validate_frame(frame, "any")
+        if descriptors is not None and len(fds) != int(descriptors):
+            raise AnjirError(f"expected {int(descriptors)} descriptors, received {len(fds)}; extra or "
+                             "truncated descriptors are refused", 2)
+        return frame, tuple(fds)
+    except BaseException:
+        close_fds(fds)
+        raise
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Server (spec §3)
+# ---------------------------------------------------------------------------------------------------------
+
+class CancelSignal:
+    """A connection-bound cancellation carrying a restricted signal value (or None for a disconnect)."""
+
+    def __init__(self):
+        self._event = threading.Event()
+        self.signal = None
+
+    def set(self, signum):
+        if not self._event.is_set():
+            self.signal = signum
+            self._event.set()
+
+    def is_set(self):
+        return self._event.is_set()
+
+    def wait(self, timeout=None):
+        if not self._event.wait(timeout):
+            return None
+        return self.signal
+
+
+class Connection:
+    """The handler context of one accepted request: accept/diagnostic/finish, say, and its own cancel event."""
+
+    def __init__(self, sock, peer, request, fds):
+        self.sock = sock
+        self.peer = peer
+        self.request = request
+        self.fds = tuple(fds)
+        self.run_id = None
+        self.accepted = False
+        self.finished = False
+        self.stdout_broken = False
+        self.cancel_event = CancelSignal()
+        self.cancel_frames = []  # every accepted cancel frame for this connection, in arrival order
+        self._write_lock = threading.Lock()
+        self.stdin = os.fdopen(self.fds[0], "rb", closefd=False) if len(self.fds) > 0 else None
+        self.stdout = self.fds[1] if len(self.fds) > 1 else None
+        self.stderr = self.fds[2] if len(self.fds) > 2 else None
+
+    def _reply(self, response, payload):
+        with self._write_lock:
+            send_frame(self.sock, response_frame(response, payload, self.request["request_id"]))
+
+    def accept(self, run_id):
+        self.run_id = run_id
+        self.accepted = True
+        self._reply("accepted", {"run_id": run_id})
+
+    def diagnostic(self, text):
+        self._reply("diagnostic", {"text": str(text)})
+
+    def finish(self, payload):
+        """Send the finished frame. A broken connection raises OSError: the run is drained, not resurrected."""
+        self.finished = True
+        self._reply("finished", dict(payload))
+
+    def refuse(self, reason, *, run_id=None, status=2):
+        """Send the `refused` frame (spec §3): `run_id` only when the refusal was durably stored."""
+        self.finished = True
+        payload = {"reason": str(reason), "status": int(status)}
+        if run_id is not None:
+            payload["run_id"] = run_id
+        self._reply("refused", payload)
+
+    def say(self, text):
+        """Write an ordinary line to the caller's own stdout descriptor (spec §3: only the runner writes
+        start/end lines, and a broken stdout never changes the command result)."""
+        if self.stdout is None:
+            return False
+        try:
+            os.write(self.stdout, (str(text) + "\n").encode("utf-8"))
+        except OSError:
+            self.stdout_broken = True
+            return False
+        return True
+
+    def cancel_wait(self, timeout=None):
+        return self.cancel_event.wait(timeout)
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Task 8 (R2, R3, R4, R8, R9, R10, R12, R16; AC2, AC3, AC7): validated launch and host orchestration.
+#
+# `handle_request` is the sole execution API (spec §3/§4). The chain it runs is pinned and ordered:
+#   peer/storage validation -> register_database -> allocate/expand/hash -> provision_grants ->
+#   [VPS capabilities + Claude deployment status] -> self_test -> log O_EXCL + backend argv ->
+#   insert/start under the guard transaction -> spawn (new group) -> complete_mac|complete_vps ->
+#   marker_probe only after proven emptiness -> ingest_mac|ingest_trace -> ended_at -> finished frame.
+# Every seam a unit test needs to double is private (`_spawn`, `_backend_argv`, `_close_run`, `_signal_group`,
+# `_now`, `_clock`, `_sleep`, `_home`, `_anjir_home`, `_owner_uid`, `_served_databases`): production takes the
+# real one, and there is no production bypass flag.
+# ---------------------------------------------------------------------------------------------------------
+
+ORPHAN_REFUSAL = "refusal not recorded"
+
+
+class SandboxRefusal(AnjirError):
+    """A routable refusal that also carries structured evidence for its ended row (spec §8).
+
+    `self_test`/`self_test_detail` must be stored for a sandbox-unavailable refusal, so the refusal needs a
+    place to carry them; it is still one ended `kind=refusal` row and still spawns nothing.
+    """
+
+    def __init__(self, msg, extras=None, code=2):
+        super().__init__(msg, code)
+        self.extras = dict(extras or {})
+
+
+def _home():
+    """The installation's home directory. A private seam: no test reads or writes the real one."""
+    return os.path.expanduser("~")
+
+
+def _anjir_home():
+    """The installation's anjir home: the directory holding its default state database."""
+    return os.path.join(_home(), ".anjir")
+
+
+def _now():
+    return time.time()
+
+
+def _clock():
+    return time.time()
+
+
+def _sleep(seconds):
+    time.sleep(seconds)
+
+
+def _owner_uid(path):
+    """The owning uid of one path (a seam: ownership refusals are observable without root)."""
+    return os.stat(path).st_uid
+
+
+def _spawn(argv, **kwargs):
+    """Start the sandboxed harness. The one seam every test patches instead of starting a backend."""
+    return subprocess.Popen(argv, **kwargs)
+
+
+def _signal_group(group, signum):
+    """Signal the run's own process group; a group that already ended has nothing to signal."""
+    try:
+        os.killpg(int(group), signum)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def _close_run(conn, run_id, ended, exit_code, verdict, line, marker):
+    """Spec §8: `ended_at` follows completion, the marker probe and the final ingestion, never precedes them."""
+    with db.tx(conn):
+        conn.execute("UPDATE seat_runs SET ended_at=?, exit_code=?, verdict=?, verdict_line=?, "
+                     "recorder_marker=? WHERE id=?", (ended, exit_code, verdict, line, marker, run_id))
+
+
+def _backend_argv(expanded, backend, run_id, argv, project, capabilities=None):
+    """Spec §6/§7: the exact backend command for this run, plus the Mac profile path (None on VPS).
+
+    The Mac profile is the immutable mode-0600 `<area>/seat.sb` and is re-allowed only for this run's control
+    literal; the VPS argv is the bwrap+strace shape writing the run's own trace. A private seam, so a fixture
+    harness double can be launched by a test without any production bypass.
+    """
+    if backend == seat_sandbox.MAC_BACKEND:
+        control = seat_sandbox.control_path(expanded, run_id)
+        profile = seat_sandbox.write_profile(expanded, project, run_id,
+                                            seat_sandbox.mac_profile(expanded, run_id, control))
+        return [seat_sandbox.SANDBOX_EXEC, "-f", profile, "--", *argv], profile
+    trace = os.path.join(os.path.realpath(expanded["area"]), "st.txt")
+    names = capabilities if capabilities is not None else seat_sandbox.vps_capabilities()
+    return seat_sandbox.vps_argv(expanded, list(argv), trace, names), None
+
+
+def allocate_area(project_id, run_id, platform):
+    """Spec §14: create the canonical exclusive uid/0700 short run area, verifying every ancestor.
+
+    The area is `<area_root>/<first 8 project-id characters>/<run_id>/`. An existing path is a collision and is
+    never reused; a symlinked or foreign-owned ancestor refuses rather than being followed. Task 10 adds the
+    acceptance matrix; this is the allocator orchestration needs at this boundary.
+    """
+    path = seat_sandbox.area_path(project_id, run_id, platform)
+    prefix = os.path.dirname(path)
+    roots = seat_sandbox.runtime_roots(platform)
+    uid = os.geteuid()
+    for component in (roots.area_root, prefix):
+        if os.path.islink(component):
+            raise AnjirError(f"area ancestor {component} is a symlink; a run area is never allocated through "
+                             "a link", 2)
+        if os.path.isdir(component):
+            owner = _owner_uid(component)
+            if owner != uid:
+                raise AnjirError(f"area ancestor {component} is owned by uid {owner}, not {uid}", 2)
+        else:
+            os.makedirs(component, mode=0o700, exist_ok=True)
+            os.chmod(component, 0o700)
+    try:
+        os.mkdir(path, 0o700)
+    except FileExistsError as error:
+        raise AnjirError(f"run area {path} already exists; run ids are unique and an area is never reused",
+                         2) from error
+    except OSError as error:
+        raise AnjirError(f"run area {path} cannot be created: {error}", 2) from error
+    os.chmod(path, 0o700)
+    return path
+
+
+# -- storage -----------------------------------------------------------------------------------------------
+
+def _storage_error(message):
+    """A storage refusal cannot be recorded: the storage is exactly what was rejected (spec §4)."""
+    return AnjirError(f"{ORPHAN_REFUSAL}: {message}", 2)
+
+
+def _writable_paths(payload):
+    """The writable paths the new seat would receive, known before the area is created.
+
+    `expand_policy` is pure, so the grant list can be computed without creating anything; the per-project area
+    root is included as a whole so a ledger in a sibling run's area of the same project is refused too.
+    """
+    paths = []
+    cwd = payload.get("cwd")
+    if isinstance(cwd, str) and os.path.isabs(cwd):
+        paths.append(os.path.realpath(cwd))
+    project = payload.get("project_id")
+    try:
+        roots = seat_sandbox.runtime_roots(_platform())
+    except AnjirError:
+        return [p for p in paths if p]
+    paths.extend([roots.area_root, roots.control_root])
+    if isinstance(project, str) and project:
+        try:
+            paths.append(os.path.join(roots.area_root, seat_sandbox._project_prefix(project)))
+        except AnjirError:
+            pass
+    return [p for p in paths if p]
+
+
+def _validate_storage(payload, *, uid=None):
+    """Spec §4: the shared ledger must be a regular same-uid non-symlink file, or an absent file in a same-uid
+    writable directory, and it must never be inside the new seat's writable grants.
+
+    Returns the canonical ledger path. Every failure is a `refusal not recorded` refusal, because the storage
+    the refusal would be written to is exactly what was rejected.
+    """
+    uid = os.geteuid() if uid is None else uid
+    path = payload.get("db_path")
+    if not isinstance(path, str) or not os.path.isabs(path):
+        raise _storage_error(f"ledger {path!r} must be an absolute path")
+    canonical = os.path.realpath(path)
+    if canonical != os.path.abspath(path):
+        raise _storage_error(f"ledger {path} resolves through a symlink to {canonical}")
+    if os.path.lexists(path):
+        info = os.lstat(path)
+        if stat.S_ISLNK(info.st_mode):
+            raise _storage_error(f"ledger {path} is a symlink; a shared ledger is never followed")
+        if not stat.S_ISREG(info.st_mode):
+            raise _storage_error(f"ledger {path} is not a regular file")
+        owner = _owner_uid(path)
+        if owner != uid:
+            raise _storage_error(f"ledger {path} is owned by uid {owner}, not {uid}")
+    else:
+        parent = os.path.dirname(path) or "."
+        if not os.path.isdir(parent):
+            raise _storage_error(f"database directory {parent} does not exist")
+        owner = _owner_uid(parent)
+        if owner != uid:
+            raise _storage_error(f"database directory {parent} is owned by uid {owner}, not {uid}")
+        if not os.access(parent, os.W_OK | os.X_OK):
+            raise _storage_error(f"database directory {parent} is not writable by uid {uid}")
+    for grant in _writable_paths(payload):
+        if path == grant or path.startswith(grant.rstrip("/") + "/"):
+            raise _storage_error(f"ledger {path} is inside the new seat's writable grant {grant}")
+    return canonical
+
+
+# -- launch validation (spec §4) ---------------------------------------------------------------------------
+
+def validate_launch(payload, *, uid):
+    """Spec §4: canonical cwd/git-root/project, operator log and brief, read just before launch.
+
+    Returns `{"cwd", "git_root", "project", "log", "slice", "harness", "brief"}`. Every failure is a routable
+    refusal (one ended `kind=refusal` row, no spawn).
+    """
+    cwd = payload.get("cwd")
+    if not isinstance(cwd, str) or not os.path.isabs(cwd):
+        raise AnjirError(f"cwd {cwd!r} must be an absolute path", 2)
+    if not os.path.isdir(cwd):
+        raise AnjirError(f"cwd {cwd} is not a directory", 2)
+    canonical = os.path.realpath(cwd)
+    root = seat_sandbox.git_root(canonical)
+    if root is None:
+        raise AnjirError(f"no-project: cwd {cwd} has no git root (git rev-parse --show-toplevel gives "
+                         "nothing); a plain export or projectless checkout is a hard refusal that --override "
+                         "cannot bypass", 2)
+    if root != canonical:
+        raise AnjirError(f"cwd {cwd} is not the git root {root}; a seat runs from the git-root worktree", 2)
+    try:
+        project = sessions.project_id(root)
+    except AnjirError as error:
+        raise AnjirError(f"git root {root} has no readable project identity: {error}", 2) from error
+    if project is None:
+        raise AnjirError(f"no-project: git root {root} has no project identity; the obsolete log-directory "
+                         "fallback is gone and --override cannot bypass it", 2)
+    if payload.get("project_id") != project:
+        raise AnjirError(f"project id {payload.get('project_id')!r} does not match {project!r} for {root}; a "
+                         "mismatched identity is a hard refusal", 2)
+    slice_name = payload.get("slice")
+    log = _validate_log(payload, root, project, slice_name, uid)
+    brief = _validate_brief(payload, root, slice_name, canonical)
+    harness = seat_sandbox.validate_harness(payload["argv"], payload.get("env") or {},
+                                            payload.get("resume_run"))
+    return {"cwd": canonical, "git_root": root, "project": project, "log": log, "slice": slice_name,
+            "harness": harness, "brief": brief}
+
+
+def _validate_log(payload, root, project, slice_name, uid):
+    """Spec §4: the log lives in a git-root operator tree of the same project under `.devrun/<slice>/`, its
+    parent exists and is owned by the uid, its ancestors are not symlinks and its final path is absent."""
+    log = payload.get("log")
+    if not isinstance(log, str) or not os.path.isabs(log):
+        raise AnjirError(f"log {log!r} must be an absolute path", 2)
+    parent = os.path.dirname(log)
+    nearest = parent
+    while nearest and not os.path.exists(nearest):
+        nxt = os.path.dirname(nearest)
+        if nxt == nearest:
+            break
+        nearest = nxt
+    operator_root = seat_sandbox.git_root(nearest)
+    if operator_root is None:
+        raise AnjirError(f"log {log} is not inside a git root operator tree (nearest existing ancestor "
+                         f"{nearest})", 2)
+    try:
+        operator_project = sessions.project_id(operator_root)
+    except AnjirError as error:
+        raise AnjirError(f"log operator tree {operator_root} has no readable project identity: {error}", 2) \
+            from error
+    if operator_project != project:
+        raise AnjirError(f"log operator tree {operator_root} belongs to project {operator_project!r}, not "
+                         f"{project!r}", 2)
+    relative = os.path.relpath(log, operator_root)
+    if relative == ".." or relative.startswith(".." + os.sep):
+        raise AnjirError(f"log {log} is outside the operator tree {operator_root}", 2)
+    expected = os.path.join(".devrun", slice_name or "")
+    if not relative.startswith(expected + os.sep):
+        raise AnjirError(f"log {log} must sit under {os.path.join(operator_root, expected)}/ (the operator "
+                         "tree's .devrun/<slice>/ directory)", 2)
+    if not os.path.isdir(parent):
+        raise AnjirError(f"log directory {parent} does not exist", 2)
+    resolved = os.path.realpath(parent)
+    if resolved != os.path.abspath(parent):
+        raise AnjirError(f"log directory {parent} resolves through a symlink to {resolved}; an ancestor alias "
+                         "is refused", 2)
+    owner = _owner_uid(parent)
+    if owner != uid:
+        raise AnjirError(f"log directory {parent} is owned by uid {owner}, not {uid}", 2)
+    # Spec §4 requires an existing final path to be refused. The O_EXCL open in `_execute` is that refusal
+    # (it also closes the validation-to-open race); a separate pre-check would be a second, weaker mechanism.
+    return log
+
+
+def _validate_brief(payload, root, slice_name, cwd):
+    """Spec §4: one physical `writable-root:` line equal to cwd, a matching stored byte copy, and the caller's
+    hash of the very bytes read here (the runner never re-reads by filename later)."""
+    path = payload.get("brief_path")
+    if not isinstance(path, str) or not os.path.isabs(path):
+        raise AnjirError(f"brief {path!r} must be an absolute path", 2)
+    data, declared = seat_sandbox.read_brief(path)
+    if os.path.realpath(declared) != cwd:
+        raise AnjirError(f"brief {path} declares writable-root {declared}, not the git-root cwd {cwd}", 2)
+    digest = hashlib.sha256(data).hexdigest()
+    if payload.get("brief_sha256") != digest:
+        raise AnjirError(f"brief {path} hash {digest} does not match the request's "
+                         f"{payload.get('brief_sha256')!r}; the stored bytes must match", 2)
+    briefs_dir = os.path.join(root, ".devrun", slice_name or "", "briefs")
+    stored = seat_sandbox.stored_brief(briefs_dir, data)
+    if stored is None:
+        raise AnjirError(f"brief {path} has no byte-equal stored copy under {briefs_dir}/; the operator stores "
+                         "the exact bytes it launches", 2)
+    return {"path": path, "bytes": data, "sha256": digest, "stored": stored}
+
+
+# -- rows --------------------------------------------------------------------------------------------------
+
+REFUSAL_COLUMNS = ("id", "slice", "phase", "seat", "model", "project_id", "command", "cwd", "log",
+                   "started_at", "ended_at", "refusal_reason", "kind", "host_platform", "runner_pid")
+
+
+def _refusal_row(payload, run_id, reason, *, project=None, now=None, extras=None):
+    """Spec §3/§4/§8: one ended `kind=refusal` row.
+
+    Supplied metadata is preserved as text only and never executed. `extras` carries the structured evidence a
+    named edge recorded before refusing (`self_test`/`self_test_detail` for a sandbox-unavailable refusal, the
+    backend for a VPS capability refusal).
+    """
+    now = _now() if now is None else now
+    command = payload.get("argv") or []
+    row = {"id": run_id, "slice": payload.get("slice"), "phase": payload.get("phase"),
+           "seat": payload.get("seat"), "model": payload.get("model"), "project_id": project,
+           "command": os.path.basename(command[0]) if command else "", "cwd": payload.get("cwd") or "",
+           "log": payload.get("log") or "", "started_at": now, "ended_at": now,
+           "refusal_reason": reason, "kind": "refusal", "host_platform": _platform(),
+           "runner_pid": os.getpid()}
+    row.update(extras or {})
+    return row
+
+
+def _write_refusal_row(conn, payload, run_id, reason, *, project=None, extras=None):
+    """Insert one ended refusal row inside an already-open transaction (the caller owns the lock)."""
+    row = _refusal_row(payload, run_id, reason, project=project, extras=extras)
+    columns = list(row)
+    conn.execute(f"INSERT INTO seat_runs({', '.join(columns)}) "
+                 f"VALUES({', '.join('?' for _ in columns)})",
+                 tuple(row[column] for column in columns))
+    return row
+
+
+def _insert_refusal(conn, payload, run_id, reason, *, project=None, extras=None):
+    """Insert one ended refusal row in its own short transaction."""
+    with db.tx(conn):
+        return _write_refusal_row(conn, payload, run_id, reason, project=project, extras=extras)
+
+
+def _resolve_run_actor(conn, project, seat, model):
+    """§3.7: (actor, seat_address, gap_line, no_actor_rule) for one run.
+
+    Ownership moved here from the recorder in Task 8 (a private name, not a moved public name); the recorder
+    keeps a forwarding shim for its old `run_seat` actor call until Task 9.
+    """
+    if project is None:
+        return None, None, "no project: no actor recorded", None
+    effective = config.effective(conn, project)
+    if effective.get("roster_error"):
+        return None, None, f"roster.toml invalid: {effective['roster_error']}: no actor recorded", None
+    if seat not in effective["seats"]:
+        return None, None, f"seat {seat} is not a roster seat of this project: no actor recorded", None
+    address = f"{seat}@{project}"
+    entry = occupancy.seat_entry(effective, seat)
+    actor = occupancy.select_actor(entry, effective["actors"], model)
+    if actor is None:
+        filename = roster._served_db_filename(conn)
+        roster_path = os.path.join(os.path.dirname(filename), "roster.toml") if filename else "roster.toml"
+        rule = seat_runs.Rule("no-actor", seat_runs.no_actor_explanation(
+            seat, model, seat_runs.suggested_actor_id(), seat, roster_path))
+        return None, address, None, rule
+    return actor, address, None, None
+
+
+def _guard_and_insert(conn, payload, run_id, launch, extras):
+    """Spec §3: re-evaluate the guards and actor selection inside the transaction that inserts the row.
+
+    A changed guard result refuses (one ended `kind=refusal` row) unless the existing `--override` permits it.
+    The re-read and the insertion share one `BEGIN IMMEDIATE`, so two simultaneous clients cannot both pass a
+    model-history exclusion. `seat_runs.guard_rules` selects executed seats only, so a refusal row never enters
+    history.
+    """
+    project = launch["project"]
+    with db.tx(conn):
+        started = _now()
+        actor, address, gap_line, no_actor = _resolve_run_actor(conn, project, payload["seat"],
+                                                               payload["model"])
+        rules = list(seat_runs.guard_rules(conn, payload["slice"], payload["phase"], payload["seat"],
+                                          payload["model"], project))
+        if no_actor is not None:
+            rules.append(no_actor)
+        override = payload.get("override")
+        if rules and override is None:
+            reason = "; ".join(f"{rule.name}: {rule.explanation}" for rule in rules)
+            _write_refusal_row(conn, payload, run_id, reason, project=project)
+            return {"kind": "refusal", "reason": reason, "started": started}
+        override_reason = None
+        if rules:
+            override_reason = ",".join(rule.name for rule in rules) + ": " + str(override)
+        command = payload["argv"]
+        # The pure row helper keeps its single definition; the runner supplies the id it already allocated the
+        # area/profile/marker for, so the row id, area, profile and marker can never disagree.
+        inserted_id = seat_runs._start(
+            conn, payload["slice"], payload["phase"], payload["seat"], payload["model"], project,
+            os.path.basename(command[0]), launch["cwd"], launch["log"], started, override_reason, actor,
+            address, payload.get("harness_ref"), run_id)
+        columns = [column for column in extras]
+        conn.execute(f"UPDATE seat_runs SET {', '.join(f'{column}=?' for column in columns)} WHERE id=?",
+                     tuple(extras[column] for column in columns) + (inserted_id,))
+        return {"kind": "seat", "started": started, "actor": actor, "address": address,
+                "gap_line": gap_line, "rules": rules, "no_actor": no_actor is not None}
+
+
+# -- request handling --------------------------------------------------------------------------------------
+
+def handle_request(frame, fds, peer, connection):
+    """Spec §3-§5: validate, then orchestrate one run request to a finished/refused frame.
+
+    The transport already refused a bad frame or peer, so a payload never selects a database before that. The
+    storage check comes next: an unusable ledger yields the explicit `refusal not recorded` refusal with no run
+    id. Everything after it is routable: one ended `kind=refusal` row and no spawn.
+    """
+    payload = frame["payload"]
+    mode = payload.get("mode")
+    if mode not in MODES:
+        connection.refuse(f"{ORPHAN_REFUSAL}: unknown run mode {mode!r}")
+        return
+    try:
+        ledger = _validate_storage(payload)
+    except AnjirError as error:
+        connection.refuse(str(error))
+        return
+    # Spec §3: register the served ledger after peer and storage validation and before any run insertion --
+    # for both modes, because a refusal row is a run insertion too and the recorder must know every ledger the
+    # runner writes to. One call site, never a duplicate inside `_execute`.
+    seat_reports.register_database(_anjir_home(), ledger)
+    run_id = "r-" + uuid.uuid4().hex[:12]
+    if mode == "refuse":
+        _record_preflight_refusal(ledger, payload, run_id, connection)
+        return
+    try:
+        launch = validate_launch(payload, uid=os.geteuid())
+    except AnjirError as error:
+        _refuse_and_record(ledger, payload, run_id, str(error), connection)
+        return
+    try:
+        _execute(ledger, payload, run_id, launch, connection, fds)
+    except SandboxRefusal as error:
+        _refuse_and_record(ledger, payload, run_id, str(error), connection, extras=error.extras)
+    except AnjirError as error:
+        _refuse_and_record(ledger, payload, run_id, str(error), connection)
+
+
+def _payload_project(payload):
+    """The trusted project of a refusal, or None. A refusal never guesses an identity from a bad payload."""
+    cwd = payload.get("cwd")
+    if not isinstance(cwd, str) or not os.path.isabs(cwd) or not os.path.isdir(cwd):
+        return None
+    try:
+        return sessions.project_id(os.path.realpath(cwd))
+    except AnjirError:
+        return None
+
+
+def _record_preflight_refusal(ledger, payload, run_id, connection):
+    """Spec §3: an already-detected CLI refusal is recorded, never executed: no self-test, no argv, no area."""
+    reason = payload.get("refusal_reason") or "preflight refusal"
+    try:
+        conn = db.connect(ledger)
+        try:
+            _insert_refusal(conn, payload, run_id, reason, project=_payload_project(payload))
+        finally:
+            conn.close()
+    except (OSError, sqlite3.Error) as error:
+        connection.refuse(f"{ORPHAN_REFUSAL}: {error}")
+        return
+    connection.refuse(reason, run_id=run_id)
+
+
+def _refuse_and_record(ledger, payload, run_id, reason, connection, *, extras=None):
+    """Write the refusal row when the ledger is usable; otherwise say so instead of pretending it was stored."""
+    try:
+        conn = db.connect(ledger)
+        try:
+            _insert_refusal(conn, payload, run_id, reason, project=_payload_project(payload), extras=extras)
+        finally:
+            conn.close()
+    except (OSError, sqlite3.Error) as error:
+        connection.refuse(f"{ORPHAN_REFUSAL}: {error}")
+        return
+    connection.refuse(reason, run_id=run_id)
+
+
+def _cancel_watch(connection, run_id, proc, stop):
+    """Spec §3: a connection-owned cancel. The 10-second completion bound starts at cancellation, so the
+    timestamp is recorded here, not only when the leader exits; the signal goes to the run's own group once.
+
+    The watcher polls a stop event between short bounded waits, so an ordinary finished run never makes the
+    runner wait for a cancellation that will not come (a plain join of an open-ended waiter cost 5 s per run).
+    """
+    def watch():
+        while not stop.is_set():
+            signum = connection.cancel_event.wait(CANCEL_POLL)
+            if connection.cancel_event.is_set():
+                seat_sandbox.request_cancel(run_id)
+                if signum is not None:
+                    _signal_group(proc.pid, signum)
+                return
+
+    thread = threading.Thread(target=watch, name=f"cancel-{run_id}", daemon=True)
+    thread.start()
+    return thread
+
+
+def _status_of(code, signum):
+    """Spec §3: 128 + the first received signal, else the raw status; a negative code is a killed leader."""
+    if signum is not None:
+        return 128 + int(signum)
+    if code is None:
+        return 2
+    code = int(code)
+    return 128 - code if code < 0 else code
+
+
+def _child_env(payload, run_id, area, pi_session):
+    """Spec §3: the caller's snapshot env with the runner's own TMPDIR, seat tag and Pi session storage."""
+    env = dict(payload.get("env") or {})
+    env["TMPDIR"] = os.path.realpath(area) + "/"
+    env["ANJIR_SEAT_RUN"] = run_id
+    if pi_session is not None:
+        env["PI_SESSION_DIR"] = pi_session
+    return env
+
+
+def resolve_pi_session(conn, payload, area):
+    """Spec §5/§14: the effective Pi session directory of this run, or None for a brand-new session.
+
+    A new Pi run uses `<area>/pi-session`. A continuation (`--resume-run`) follows the named row's **stored
+    effective directory**, so A->B->C all continue at A and B's own area is never used for C. The named row must
+    be an ended same-project/slice/seat Pi seat whose stored directory still exists and holds at least one
+    regular `*.jsonl`. A missing/empty/foreign/active/non-Pi row, a moved (Trashed) directory or one without a
+    session file refuses: a new empty session is never started under an old resume id.
+    """
+    resume = payload.get("resume_run")
+    if resume is None:
+        return None
+    row = conn.execute("SELECT * FROM seat_runs WHERE id=?", (resume,)).fetchone()
+    if row is None:
+        raise AnjirError(f"resume run {resume} has no run row; --resume-run names an earlier ended Pi seat", 2)
+    row = dict(row)
+    if (row.get("command") != "pi" or row.get("project_id") != payload.get("project_id")
+            or row.get("slice") != payload.get("slice") or row.get("seat") != payload.get("seat")
+            or row.get("ended_at") is None or row.get("kind") not in (None, "seat")):
+        raise AnjirError(f"resume run {resume} is not an ended same-project/slice/seat Pi seat; continuation "
+                         "never infers its session directory from another row", 2)
+    stored = row.get("pi_session_dir")
+    if not isinstance(stored, str) or not stored or not os.path.isabs(stored):
+        raise AnjirError(f"resume run {resume} has no stored session directory; continuation refuses rather "
+                         "than starting a new empty session", 2)
+    if not os.path.isdir(stored) or os.path.islink(stored):
+        raise AnjirError(f"resume run {resume} session directory {stored} is gone or not a real directory (a "
+                         "retained area is never recreated); continuation refuses", 2)
+    if not any(name.endswith(".jsonl") and stat.S_ISREG(os.lstat(os.path.join(stored, name)).st_mode)
+               for name in os.listdir(stored)):
+        raise AnjirError(f"resume run {resume} session directory {stored} holds no regular *.jsonl session "
+                         "file; continuation refuses", 2)
+    return os.path.realpath(stored)
+
+
+def _execute(ledger, payload, run_id, launch, connection, fds):
+    """Spec §3/§8's pinned chain for one accepted run request."""
+    platform = _platform()
+    backend = seat_sandbox.MAC_BACKEND if platform == "darwin" else seat_sandbox.VPS_BACKEND
+    project, cwd, harness = launch["project"], launch["cwd"], launch["harness"]
+    policy = seat_sandbox.load_policy()
+    area = seat_sandbox.area_path(project, run_id, platform)
+    # Spec §5: resolve the Pi continuation **before** `expand_policy`, so only the stored effective session
+    # directory is granted (never B's own area for C). One short read connection, closed before the run.
+    resume_dir = None
+    if harness == "pi":
+        probe = db.connect(ledger)
+        try:
+            resume_dir = resolve_pi_session(probe, payload, area)
+        finally:
+            probe.close()
+    expanded = seat_sandbox.expand_policy(policy, harness=harness, platform=platform, home=_home(),
+                                          uid=os.geteuid(), cwd=cwd, project_id=project, area=area,
+                                          resume_dir=resume_dir)
+    for grant in expanded["grants"]:
+        path = grant["path"]
+        if ledger == path or ledger.startswith(path.rstrip("/") + "/"):
+            raise AnjirError(f"ledger {ledger} is inside the new seat's writable grant {path}", 2)
+    allocate_area(project, run_id, platform)
+    if harness == "pi" and resume_dir is None:
+        # Spec §5: a new Pi run stores its session at `<area>/pi-session`; a continuation never creates one.
+        session_dir = os.path.join(os.path.realpath(area), "pi-session")
+        os.makedirs(session_dir, mode=0o700, exist_ok=True)
+        os.chmod(session_dir, 0o700)
+    seat_sandbox.provision_grants(expanded)
+    capabilities = None
+    if backend == seat_sandbox.VPS_BACKEND:
+        capabilities = seat_sandbox.vps_capabilities()
+        if harness == "claude":
+            seat_sandbox.claude_deployment_ready(_anjir_home(), policy)
+    outcome = seat_sandbox.self_test(expanded, backend, run_id, sys.executable)
+    if outcome.get("result") != "pass":
+        detail = outcome.get("detail") or {}
+        raise SandboxRefusal(f"sandbox-unavailable: the run's self-test did not pass: "
+                             f"{detail.get('reason') or 'no reason recorded'}",
+                             extras={"self_test": outcome.get("result") or "fail",
+                                     "self_test_detail": json.dumps(_detail_of(outcome), sort_keys=True),
+                                     "sandbox_backend": backend, "host_platform": platform,
+                                     "run_area": os.path.realpath(area),
+                                     "write_list_hash": seat_sandbox.policy_hash(expanded),
+                                     "write_list_json": json.dumps(expanded, sort_keys=True,
+                                                                   separators=(",", ":"))})
+    argv, profile = _backend_argv(expanded, backend, run_id, payload["argv"], project, capabilities)
+    try:
+        log_fd = os.open(launch["log"], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError as error:
+        # Spec §4: the log is opened O_EXCL. A path that appeared between validation and the open is a routable
+        # refusal, never an uncaught FileExistsError escaping the request.
+        raise AnjirError(f"log {launch['log']} exists; the runner opens a new log with O_EXCL", 2) from error
+    except OSError as error:
+        raise AnjirError(f"log {launch['log']} cannot be created: {error}", 2) from error
+    conn = db.connect(ledger)
+    inserted = None
+    watcher = None
+    try:
+        pi_session = (resume_dir if resume_dir is not None else
+                      os.path.join(os.path.realpath(area), "pi-session")) if harness == "pi" else None
+        extras = {"kind": "seat", "sandbox_backend": backend, "write_list_hash": seat_sandbox.policy_hash(expanded),
+                  "write_list_json": json.dumps(expanded, sort_keys=True, separators=(",", ":")),
+                  "self_test": outcome.get("result"),
+                  "self_test_detail": json.dumps(_detail_of(outcome), sort_keys=True),
+                  "run_area": os.path.realpath(area), "host_platform": platform,
+                  "runner_pid": os.getpid(), "pi_session_dir": pi_session}
+        inserted = _guard_and_insert(conn, payload, run_id, launch, extras)
+        if inserted["kind"] == "refusal":
+            _unlink_quietly(launch["log"])
+            connection.refuse(inserted["reason"], run_id=run_id)
+            return
+        connection.accept(run_id)
+        for rule in inserted["rules"]:
+            connection.diagnostic(f"anjir: seat-run: overridden: {rule.name}: {rule.explanation}")
+        if payload.get("override") is not None and not inserted["rules"]:
+            # The CLI cannot see the actor rule (its preflight reads history guards only), so this line is
+            # decided where the rule set is: inside the insertion transaction (spec §3).
+            connection.diagnostic("anjir: seat-run: --override not needed: no rule fired")
+        if inserted["gap_line"] is not None:
+            connection.diagnostic(inserted["gap_line"])
+        if payload.get("override") is not None and inserted.get("no_actor"):
+            connection.diagnostic(f"seat {payload['seat']} model {payload['model']}: no actor recorded "
+                                 "(--override)")
+        child_env = _child_env(payload, run_id, area, pi_session)
+        field = f" env={','.join(payload.get('env_names') or [])}" if payload.get("env_names") else ""
+        connection.say(f"seat-run {run_id} start slice={payload['slice']} phase={payload['phase']} "
+                       f"seat={payload['seat']} model={payload['model']} actor={inserted['actor'] or '-'} "
+                       f"seat_address={inserted['address'] or '-'}{field} log={launch['log']}")
+        try:
+            proc = _spawn(argv, stdin=connection.stdin, stdout=log_fd, stderr=log_fd, env=child_env,
+                          cwd=cwd, start_new_session=True, close_fds=True)
+        except OSError as error:
+            # Spec §8: the harness executable itself could not execute, so there is no process tree to prove
+            # empty -- completion holds by construction, the raw 126/127 status is kept, and `spawned=False`
+            # skips the marker probe and both ingesters (nothing ran, so there is nothing to observe).
+            code = 127 if isinstance(error, FileNotFoundError) else 126
+            try:
+                os.write(log_fd, f"seat-run: {error}\n".encode())
+            except OSError:
+                pass
+            _finish_run(conn, payload, run_id, launch, inserted, connection, code=code, complete=True,
+                        expanded=expanded, backend=backend, marker=None, spawned=False)
+            return
+        try:
+            leader_started = _start_epoch(proc.pid)
+        except OSError:
+            leader_started = _now()
+        with db.tx(conn):
+            conn.execute("UPDATE seat_runs SET leader_pid=?, process_group=?, leader_started_at=? WHERE id=?",
+                         (proc.pid, proc.pid, leader_started, run_id))
+        watch_stop = threading.Event()
+        watcher = _cancel_watch(connection, run_id, proc, watch_stop)
+        code, complete, diagnostics = _complete(expanded, backend, run_id, proc, leader_started)
+        _finish_run(conn, payload, run_id, launch, inserted, connection, code=code, complete=complete,
+                    expanded=expanded, backend=backend, marker=None, diagnostics=diagnostics)
+    finally:
+        if watcher is not None:
+            watch_stop.set()
+            watcher.join(5)
+            seat_sandbox.clear_cancel(run_id)
+        conn.close()
+        try:
+            os.close(log_fd)
+        except OSError:
+            pass
+
+
+def _unlink_quietly(path):
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+
+
+def _detail_of(outcome):
+    """The stored self-test detail without the probe source (a scratch path) or recorder observation."""
+    detail = dict(outcome.get("detail") or {})
+    detail.pop("probe_source", None)
+    return detail
+
+
+def _complete(expanded, backend, run_id, proc, leader_started):
+    """Spec §8: prove whole-tree completion before anything else may claim the run ended."""
+    if backend == seat_sandbox.MAC_BACKEND:
+        control = seat_sandbox.control_path(expanded, run_id)
+        member = seat_sandbox.load_native_helper(seat_sandbox.helper_path(expanded))
+        complete = seat_sandbox.complete_mac(leader=proc, run_id=run_id, started_at=leader_started,
+                                             group=proc.pid, allow=control, deny=control + ".no",
+                                             member=member)
+        return proc.poll(), bool(complete), []
+    trace = os.path.join(os.path.realpath(expanded["area"]), "st.txt")
+    outcome = seat_sandbox.complete_vps(backend=proc, trace_path=trace, argv=[],
+                                        cancelled_at=seat_sandbox._cancel_requested(run_id))
+    return outcome.get("exit_code"), bool(outcome.get("complete")), list(outcome.get("diagnostics") or [])
+
+
+def _stream_path():
+    return os.path.join(_anjir_home(), "runner", "mac-stream.ndjson")
+
+
+def _mac_observer(conn, source, run_id):
+    """Spec §8: the Mac marker observation. It repeatedly ingests the retained stream to see the run's control
+    event, drains 2 s after observing it, or at most 10 s without it, and never invents a marker."""
+    def observe(_context):
+        diagnostics = []
+        start = _clock()
+        while True:
+            try:
+                warnings = seat_reports.ingest_mac(conn, source) or []
+            except BaseException as error:  # noqa: BLE001 -- a report failure is a warning, never a verdict
+                diagnostics.append(f"ingest-failed: {error}")
+                warnings = []
+            for warning in warnings:
+                if str(warning).startswith("marker-seen:") and run_id in str(warning):
+                    drain_until = _clock() + 2.0
+                    while _clock() < drain_until:
+                        _sleep(seat_sandbox.COMPLETION_POLL)
+                        try:
+                            seat_reports.ingest_mac(conn, source)
+                        except BaseException as error:  # noqa: BLE001
+                            diagnostics.append(f"ingest-failed: {error}")
+                    return {"marker_seen": True, "diagnostics": diagnostics}
+            if _clock() - start >= seat_sandbox.COMPLETION_BOUND:
+                return {"marker_seen": False, "diagnostics": diagnostics}
+            _sleep(seat_sandbox.COMPLETION_POLL)
+    return observe
+
+
+def _finish_run(conn, payload, run_id, launch, inserted, connection, *, code, complete, expanded, backend,
+                marker, diagnostics=None, spawned=True):
+    """Spec §8's tail: marker only after proven emptiness, the final ingestion, then `ended_at`."""
+    warnings = list(diagnostics or [])
+    marker_value = None
+    if complete and spawned:
+        trace = None
+        observe = None
+        if backend == seat_sandbox.MAC_BACKEND:
+            observe = _mac_observer(conn, _stream_path(), run_id)
+        else:
+            trace = os.path.join(os.path.realpath(expanded["area"]), "st.txt")
+        probe = seat_sandbox.marker_probe(expanded, backend, run_id, sys.executable, trace, observe=observe)
+        marker_value = probe.get("result")
+        warnings.extend(probe.get("diagnostics") or [])
+        if backend == seat_sandbox.MAC_BACKEND:
+            warnings.extend(seat_reports.ingest_mac(conn, _stream_path()) or [])
+        else:
+            warnings.extend(seat_reports.ingest_trace(conn, {
+                "run_id": run_id, "trace_path": trace, "policy": expanded,
+                "project_id": payload.get("project_id")}) or [])
+    for warning in warnings:
+        connection.diagnostic(f"anjir: seat-run: {warning}")
+    # Spec §3: the row keeps the command's raw code and the error verdict a cancellation produces today, so the
+    # recorded verdict and the client's `128 + first signal` return come from the same status rule.
+    cancelled = connection.cancel_event.signal if connection.cancel_event.is_set() else None
+    status = _status_of(code, cancelled)
+    verdict, line = seat_runs.log_verdict(_read_log(launch["log"]), status)
+    if complete:
+        ended = _now()
+        try:
+            _close_run(conn, run_id, ended, code, verdict, line, marker_value)
+        except (OSError, sqlite3.Error) as error:
+            # Spec §3: a reporting failure is a warning, never a change to the command's raw status. The row
+            # stays active (containment 2 sees it) and the client still returns what the command returned.
+            connection.diagnostic(f"anjir: seat-run {run_id} not finished in database: {error}")
+        else:
+            connection.say(f"seat-run {run_id} end exit={code} verdict={verdict} "
+                           f"minutes={(ended - inserted['started']) / 60:.1f}")
+    else:
+        connection.diagnostic(f"anjir: seat-run: {run_id} completion was not proved; the row stays active")
+    connection.finish({"run_id": run_id, "exit_code": code, "status": status, "verdict": verdict})
+
+
+def _read_log(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            return handle.read()
+    except OSError:
+        return ""
+
+
+def _serve_request(conn):
+    """The production handler: `handle_request` for one accepted connection."""
+    handle_request(conn.request, conn.fds, conn.peer, conn)
+
+
+
+def _prepare_dir(directory):
+    """Spec §3: the socket directory is mode 0700 and owned by the uid; a symlink or foreign owner is an
+    error, never an opportunistic replacement."""
+    if os.path.islink(directory):
+        raise AnjirError(f"endpoint directory {directory} is a symlink; refusing to use it", 2)
+    expected = _expected_uid()
+    if os.path.exists(directory):
+        info = os.lstat(directory)
+        if not stat.S_ISDIR(info.st_mode):
+            raise AnjirError(f"endpoint directory {directory} is not a directory", 2)
+        if info.st_uid != expected:
+            raise AnjirError(f"endpoint directory {directory} owner uid {info.st_uid} is not {expected}", 2)
+        if stat.S_IMODE(info.st_mode) != 0o700:
+            os.chmod(directory, 0o700)
+    else:
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        os.chmod(directory, 0o700)
+
+
+def _acquire(handle, timeout=READY_TIMEOUT):
+    """Acquire the startup flock within `timeout`; a waiter that never gets it raises instead of blocking.
+
+    Spec §3 requires the flock to serialize startup. An unbounded wait would also keep a stopped launcher's
+    thread alive forever, so the wait is bounded by the same 5-second readiness budget: exceeding it is an
+    explicit error, never a silent hang.
+    """
+    deadline = time.time() + timeout
+    while True:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except OSError as error:
+            if time.time() > deadline:
+                raise AnjirError(f"runner startup lock is held by another process after {timeout:g} seconds: "
+                                 f"{error}", 2) from error
+            time.sleep(POLL)
+
+
+def _claim_endpoint(endpoint):
+    """Stale-socket rule: replace a socket only under the lock after liveness fails; never remove a symlink,
+    a non-socket or a live runner (spec §3)."""
+    if os.path.islink(endpoint):
+        raise AnjirError(f"endpoint {endpoint} is a symlink; refusing to replace it", 2)
+    if not os.path.lexists(endpoint):
+        return
+    info = os.lstat(endpoint)
+    if not stat.S_ISSOCK(info.st_mode):
+        raise AnjirError(f"endpoint {endpoint} exists and is not a socket", 2)
+    probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        probe.settimeout(0.5)
+        probe.connect(endpoint)
+    except OSError:
+        os.unlink(endpoint)  # stale: the lock is held by the caller
+    else:
+        raise AnjirError(f"a runner is already serving {endpoint}", 2)
+    finally:
+        probe.close()
+
+
+def _serve_connection(sock, handler, stop):
+    fds = ()
+    conn = None
+    reader = None
+    reader_stop = threading.Event()
+    try:
+        try:
+            peer = peer_identity(sock)
+            validate_peer(peer, _active_rows())
+        except AnjirError as error:
+            _log(f"runner: refused connection: {error}")
+            return
+        try:
+            request, fds = recv_frame(sock, descriptors=None)
+        except EOFError:
+            return
+        except AnjirError as error:
+            _log(f"runner: refused frame: {error}")
+            return
+        if "response" in request:
+            _log("runner: a response frame is not a request")
+            return
+        payload = request["payload"]
+        needed = 3 if (request["verb"] == "run" and payload.get("mode") == "execute") else 0
+        if len(fds) != needed:
+            reason = f"expected {needed} descriptors, received {len(fds)}; extra or truncated descriptors are refused"
+            _log(f"runner: refused request: {reason}")
+            try:
+                send_frame(sock, response_frame("refused", {"reason": reason}, request["request_id"]))
+            except OSError:
+                pass
+            return
+        conn = Connection(sock, peer, request, fds)
+        reader = threading.Thread(target=_read_cancels, args=(conn, reader_stop), daemon=True)
+        reader.start()
+        try:
+            handler(conn)
+        except BaseException as error:  # noqa: BLE001 -- a handler bug must not kill the daemon
+            _log(f"runner: handler failed: {error!r}")
+            try:
+                conn.finish({"run_id": conn.run_id, "exit_code": 126, "status": 2, "verdict": "error"})
+            except OSError:
+                pass
+    finally:
+        reader_stop.set()
+        try:
+            sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        if reader is not None:
+            reader.join(5)
+        if conn is not None and conn.stdin is not None:
+            try:
+                conn.stdin.close()
+            except OSError:
+                pass
+        close_fds(fds)
+        try:
+            sock.close()
+        except OSError:
+            pass
+
+
+def _read_cancels(conn, reader_stop):
+    """Read cancel frames for this connection only; a disconnect after acceptance sets cancellation."""
+    while not reader_stop.is_set():
+        try:
+            frame, fds = recv_frame(conn.sock, descriptors=None)
+        except EOFError:
+            break
+        except (AnjirError, OSError) as error:
+            _log(f"runner: connection reader: {error}")
+            break
+        close_fds(fds)  # a cancel frame carries no descriptors
+        if "response" in frame:
+            _log("runner: a response frame is not a request")
+            continue
+        payload = frame["payload"]
+        if conn.run_id is None or payload["run_id"] != conn.run_id:
+            reason = (f"foreign connection cannot cancel run {payload['run_id']}")
+            try:
+                conn._reply("refused", {"reason": reason})
+            except OSError:
+                break
+            continue
+        conn.cancel_frames.append(payload["signal"])
+        try:
+            # The handler can return and trigger connection cleanup as soon as its
+            # cancel event is set.  Acknowledge first so a late accepted cancel is
+            # on the wire before that cleanup may close the socket (spec §3).
+            conn._reply("cancelled", {"run_id": conn.run_id, "signal": payload["signal"]})
+        except OSError:
+            # A broken caller still cancels the connection-owned run; it merely
+            # cannot observe the acknowledgement.
+            conn.cancel_event.set(payload["signal"])
+            break
+        conn.cancel_event.set(payload["signal"])
+    if conn.accepted and not conn.finished:
+        conn.cancel_event.set(None)  # spec §3: connection loss after acceptance cancels the run
+
+
+def serve(endpoint, handler, stop, *, lock=True):
+    """Serve `handler` on `endpoint` until `stop.is_set()`. The handler is mandatory: there is no permissive
+    default. `lock=False` is used by `ensure_runner`'s own spawned daemon, which inherits the held startup lock."""
+    endpoint = check_endpoint(endpoint)
+    directory = os.path.dirname(endpoint)
+    _prepare_dir(directory)
+    handle = None
+    if lock:
+        handle = open(lock_path(endpoint), "ab")
+        _acquire(handle)
+    server = None
+    threads = []
+    bound_inode = None  # cleanup removes only the socket this process bound (never a newer server's)
+    try:
+        _claim_endpoint(endpoint)
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        server.bind(endpoint)
+        bound_inode = os.lstat(endpoint).st_ino
+        os.chmod(endpoint, 0o600)
+        server.listen(64)
+        server.settimeout(0.2)
+        pid = os.getpid()
+        _write_record(endpoint, {"pid": pid, "start": _start_epoch(pid), "protocol": PROTOCOL_VERSION,
+                                 "endpoint": endpoint})
+        while not stop.is_set():
+            try:
+                client, _ = server.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            thread = threading.Thread(target=_serve_connection, args=(client, handler, stop), daemon=True)
+            thread.start()
+            threads.append(thread)
+    finally:
+        if server is not None:
+            try:
+                server.close()
+            except OSError:
+                pass
+        for thread in threads:
+            thread.join(10)
+        if bound_inode is not None:
+            _remove_record(endpoint)
+            try:
+                if os.lstat(endpoint).st_ino == bound_inode:
+                    os.unlink(endpoint)
+            except OSError:
+                pass
+        if handle is not None:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_UN)
+            finally:
+                handle.close()
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Client and launcher (spec §3)
+# ---------------------------------------------------------------------------------------------------------
+
+def connect_runner(endpoint=None):
+    """Connect to the runner endpoint; an unreachable runner is an error, never a local fallback."""
+    endpoint = check_endpoint(endpoint or default_endpoint())
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        sock.settimeout(READY_TIMEOUT)
+        sock.connect(endpoint)
+    except OSError as error:
+        sock.close()
+        raise AnjirError(f"runner unreachable at {endpoint}: {error}", 2) from error
+    return sock
+
+
+def _daemon_argv(python, endpoint):
+    """The detached daemon command (spec §3: `python -B -m anjirlib.core.seat_runner`). A private seam: every
+    test substitutes a fixture daemon script and never starts the production daemon."""
+    return [python, "-B", "-m", "anjirlib.core.seat_runner", "--serve", endpoint]
+
+
+def ensure_runner(*, python, anjir_home, endpoint=None):
+    """Spec §3: flock-serialized start/reuse of one uid-wide runner, with a 5-second readiness bound.
+
+    A live identity is reused; a stale socket is replaced only while the lock is held; an unexpected owner,
+    symlink, non-socket or protocol mismatch is an error.
+    """
+    endpoint = check_endpoint(endpoint or default_endpoint())
+    directory = os.path.dirname(endpoint)
+    _prepare_dir(directory)
+    _ensure_recorder(anjir_home)  # spec §3/§9: the Mac recorder exists before the daemon starts or is reused
+    handle = open(lock_path(endpoint), "ab")
+    _acquire(handle)  # serializes startup, bounded; released only after readiness
+    try:
+        record = read_runner_record(endpoint)
+        if record is not None:
+            if record.get("protocol") != PROTOCOL_VERSION:
+                raise AnjirError(f"runner protocol {record.get('protocol')!r} at {endpoint} does not match "
+                                 f"{PROTOCOL_VERSION}; refusing to run old and new daemons together", 2)
+            if record.get("endpoint") != endpoint:
+                raise AnjirError(f"runner record at {endpoint} names a different endpoint "
+                                 f"{record.get('endpoint')!r}", 2)
+            if _alive(record.get("pid")) and _same_start(record.get("start"), _safe_start(record.get("pid"))):
+                return connect_runner(endpoint)
+            _log(f"runner: replacing a dead runner pid={record.get('pid')} at {endpoint}")
+        _claim_endpoint(endpoint)
+        _remove_record(endpoint)  # readiness must see the new daemon's identity, never the replaced one
+        log_dir = os.path.join(anjir_home, "runner")
+        os.makedirs(log_dir, mode=0o700, exist_ok=True)
+        log = open(os.path.join(log_dir, LOG_NAME), "ab")
+        try:
+            subprocess.Popen(_daemon_argv(python, endpoint), stdin=subprocess.DEVNULL, stdout=log,
+                             stderr=subprocess.STDOUT, start_new_session=True, close_fds=True)
+        finally:
+            log.close()
+        deadline = time.time() + READY_TIMEOUT
+        while time.time() < deadline:
+            if os.path.exists(endpoint) and read_runner_record(endpoint) is not None:
+                try:
+                    return connect_runner(endpoint)
+                except AnjirError:
+                    pass
+            time.sleep(POLL)
+        raise AnjirError(f"runner at {endpoint} did not become ready within {READY_TIMEOUT:g} seconds", 2)
+    finally:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+        finally:
+            handle.close()
+
+
+def _ensure_recorder(anjir_home):
+    """Spec §3/§9: `ensure_runner` on Mac calls `ensure_mac_recorder(anjir_home)` before daemon start/reuse.
+
+    It runs on **both** branches (a fresh start and a reuse), because a runner restart or an upgrade never kills
+    the stream and a missing recorder must be restarted even when the daemon is already live. The VPS has no
+    `log stream`; the backend module therefore asks the platform, and a recorder failure is a launch failure,
+    never a silent skip. A private seam, so every unit test patches it and no test starts `log stream`.
+    """
+    if _platform() != "darwin":
+        return None
+    return seat_reports.ensure_mac_recorder(anjir_home)
+
+
+def _safe_start(pid):
+    try:
+        return _start_epoch(pid)
+    except (OSError, TypeError, ValueError):
+        return None
+
+
+def main(argv=None):
+    """The private daemon entrypoint (spec §3): `python -B -m anjirlib.core.seat_runner --serve ENDPOINT`.
+
+    `--anjir-home HOME` names the installation home whose served-ledger list, recorder stream and deployment
+    status the daemon uses; `--resume-pm` would run Task 12's recovery (not wired at this boundary: no PM
+    recovery call or row exists yet). No CLI import, no service, no writable production path beyond §3's.
+    """
+    args = list(sys.argv[1:] if argv is None else argv)
+    endpoint, home = None, None
+    i = 0
+    while i < len(args):
+        if args[i] == "--serve" and i + 1 < len(args):
+            endpoint = args[i + 1]
+            i += 2
+        elif args[i] == "--anjir-home" and i + 1 < len(args):
+            home = args[i + 1]
+            i += 2
+        elif args[i].startswith("--anjir-home="):
+            home = args[i].split("=", 1)[1]
+            i += 1
+        else:
+            endpoint = None
+            break
+    if endpoint is None:
+        print("usage: python -B -m anjirlib.core.seat_runner --serve ENDPOINT [--anjir-home HOME]",
+              file=sys.stderr)
+        return 2
+    if home is not None:
+        global _home
+        _home = lambda: home  # noqa: E731 -- the daemon's installation home, fixed for its lifetime
+    stop = threading.Event()
+    try:
+        serve(endpoint, _serve_request, stop)
+    except KeyboardInterrupt:
+        stop.set()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

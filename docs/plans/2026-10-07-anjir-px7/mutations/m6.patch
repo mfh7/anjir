@@ -1,0 +1,14 @@
+diff --git a/anjirlib/core/db.py b/anjirlib/core/db.py
+index dd85965..4aa373c 100644
+--- a/anjirlib/core/db.py
++++ b/anjirlib/core/db.py
+@@ -52,8 +52,7 @@ MIGRATIONS = (("conversations", "hops_auto", "INTEGER NOT NULL DEFAULT 1"),  # s
+               ("messages", "recipient_log_offset", "INTEGER"), ("messages", "kind", "TEXT NOT NULL DEFAULT 'message'"),
+               ("messages", "asks_verdict", "INTEGER NOT NULL DEFAULT 0"), ("messages", "verdict", "TEXT"),  # B2b §8
+               ("messages", "verdict_superseded_by", "TEXT"), ("messages", "verdict_waived", "INTEGER NOT NULL DEFAULT 0"),
+-              ("messages", "verdict_adopted_by", "TEXT"),
+-              ("seat_runs", "override_reason", "TEXT"))
++              ("messages", "verdict_adopted_by", "TEXT"),)
+ 
+ 
+ def db_path():

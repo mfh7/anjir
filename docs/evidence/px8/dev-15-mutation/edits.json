@@ -1,0 +1,301 @@
+[
+  {
+    "id": "M25-containment-accept-four-args",
+    "row": "M25",
+    "target": "scripts/containment.sh",
+    "tests": ["test_containment.py"],
+    "property": "spec §12: `sh scripts/containment.sh ROOT SLICE STAMP` takes exactly three arguments; a fourth is refused",
+    "edits": [
+      {
+        "anchor": "if [ \"$#\" -ne 3 ]; then",
+        "replacement": "if [ \"$#\" -lt 3 ]; then"
+      }
+    ]
+  },
+  {
+    "id": "M25-containment-omit-stamp-arg",
+    "row": "M25",
+    "target": "scripts/containment.sh",
+    "tests": ["test_containment.py"],
+    "property": "spec §12: the three arguments are delegated as `--root ROOT --slice SLICE --stamp FILE`",
+    "edits": [
+      {
+        "anchor": "exec anjir containment --root \"$1\" --slice \"$2\" --stamp \"$3\"\n",
+        "replacement": "exec anjir containment --root \"$1\" --slice \"$2\"\n"
+      }
+    ]
+  },
+  {
+    "id": "M25-containment-truncate-stdout",
+    "row": "M25",
+    "target": "scripts/containment.sh",
+    "tests": ["test_containment.py"],
+    "property": "spec §12: the shell preserves the query's stdout verbatim",
+    "edits": [
+      {
+        "anchor": "exec anjir containment --root \"$1\" --slice \"$2\" --stamp \"$3\"\n",
+        "replacement": "exec anjir containment --root \"$1\" --slice \"$2\" --stamp \"$3\" >/dev/null\n"
+      }
+    ]
+  },
+  {
+    "id": "M25-containment-drop-stderr",
+    "row": "M25",
+    "target": "scripts/containment.sh",
+    "tests": ["test_containment.py"],
+    "property": "spec §12: the shell preserves the query's stderr verbatim",
+    "edits": [
+      {
+        "anchor": "exec anjir containment --root \"$1\" --slice \"$2\" --stamp \"$3\"\n",
+        "replacement": "exec anjir containment --root \"$1\" --slice \"$2\" --stamp \"$3\" 2>/dev/null\n"
+      }
+    ]
+  },
+  {
+    "id": "M25-containment-flatten-exit",
+    "row": "M25",
+    "target": "scripts/containment.sh",
+    "tests": ["test_containment.py"],
+    "property": "spec §12: the shell preserves the query's exact exit code (1 fail, 2 bad input)",
+    "edits": [
+      {
+        "anchor": "exec anjir containment --root \"$1\" --slice \"$2\" --stamp \"$3\"\n",
+        "replacement": "anjir containment --root \"$1\" --slice \"$2\" --stamp \"$3\"\nexit 0\n"
+      }
+    ]
+  },
+  {
+    "id": "M25-containment-scan-and-rewrite-exit",
+    "row": "M25",
+    "target": "scripts/containment.sh",
+    "tests": ["test_containment.py"],
+    "property": "spec §12: no path scan and no shell-side verdict rewriting (the ledger query is the whole check)",
+    "edits": [
+      {
+        "anchor": "exec anjir containment --root \"$1\" --slice \"$2\" --stamp \"$3\"\n",
+        "replacement": "anjir containment --root \"$1\" --slice \"$2\" --stamp \"$3\"; rc=$?\nif [ -n \"$(find \"$1\" -maxdepth 0 -newer \"$3\" 2>/dev/null)\" ]; then exit 1; fi\nexit \"$rc\"\n"
+      }
+    ]
+  },
+  {
+    "id": "M26-gate-accept-fifth-arg",
+    "row": "M26",
+    "target": "scripts/gate.sh",
+    "tests": ["test_gate.py"],
+    "property": "spec §12: exactly four arguments; the fifth-argument owner override is deleted and exits 2",
+    "edits": [
+      {
+        "anchor": "[ \"$#\" -eq 4 ] || die \"usage: gate.sh SLICE SCRATCH REF EXPECTED_TESTS\"\n",
+        "replacement": "[ \"$#\" -eq 4 ] || [ \"$#\" -eq 5 ] || die \"usage: gate.sh SLICE SCRATCH REF EXPECTED_TESTS\"\n"
+      }
+    ]
+  },
+  {
+    "id": "M26-gate-clone-after-containment-fail",
+    "row": "M26",
+    "target": "scripts/gate.sh",
+    "tests": ["test_gate.py"],
+    "property": "spec §12: containment 1 stops fail before the clone (no clone on failure/error)",
+    "edits": [
+      {
+        "anchor": "1) printf '%s\\n' \"$cout\"; echo \"containment: fail\"; finish fail 1 ;;\n",
+        "replacement": "1) printf '%s\\n' \"$cout\"; echo \"containment: fail\"; fails=1 ;;\n"
+      }
+    ]
+  },
+  {
+    "id": "M26-gate-truncate-report",
+    "row": "M26",
+    "target": "scripts/gate.sh",
+    "tests": ["test_gate.py"],
+    "property": "spec §12: gate.sh saves the entire captured containment report",
+    "edits": [
+      {
+        "anchor": "log containment \"sh $here/containment.sh $root $slice $stamp\" \"$cout\" \"$crc\"\n",
+        "replacement": "log containment \"sh $here/containment.sh $root $slice $stamp\" \"$(printf '%s\\n' \"$cout\" | head -n 1)\" \"$crc\"\n"
+      }
+    ]
+  },
+  {
+    "id": "M26-gate-omit-scratch-check",
+    "row": "M26",
+    "target": "scripts/gate.sh",
+    "tests": ["test_gate.py"],
+    "property": "spec §12: SCRATCH remains a required existing directory (without determining grants)",
+    "edits": [
+      {
+        "anchor": "[ -d \"$scratch\" ] || die \"SCRATCH $scratch is not an existing directory\"\n",
+        "replacement": ":\n"
+      }
+    ]
+  },
+  {
+    "id": "M26-gate-replace-valid-tmpdir",
+    "row": "M26",
+    "target": "scripts/gate.sh",
+    "tests": ["test_gate.py"],
+    "property": "spec §12 case 1: a valid caller TMPDIR outside every git tree is kept unchanged",
+    "edits": [
+      {
+        "anchor": "    TMPDIR=$(printf '%s' \"$TMPDIR\")\n",
+        "replacement": "    TMPDIR=$devrun/tmp\n"
+      }
+    ]
+  },
+  {
+    "id": "M26-gate-probe-nonexistent-tmpdir",
+    "row": "M26",
+    "target": "scripts/gate.sh",
+    "tests": ["test_gate.py"],
+    "property": "spec §12 case 3: detection runs on the nearest existing ancestor, not on the nonexistent path",
+    "edits": [
+      {
+        "anchor": "    probe=$TMPDIR\n    while [ \"${probe%/}\" != \"$probe\" ] && [ \"$probe\" != \"/\" ]; do probe=${probe%/}; done\n    while [ ! -e \"$probe\" ]; do\n        [ \"$probe\" = \"/\" ] && break\n        probe=$(dirname \"$probe\")\n    done\n",
+        "replacement": "    probe=$TMPDIR\n"
+      }
+    ]
+  },
+  {
+    "id": "M26-gate-omit-symlink-resolution",
+    "row": "M26",
+    "target": "scripts/gate.sh",
+    "tests": ["test_gate.py"],
+    "property": "spec §12 case 3: the existing part is resolved with cd + pwd -P so a symlinked ancestor cannot hide a work tree",
+    "edits": [
+      {
+        "anchor": "    probe=$(cd \"$probe\" 2>/dev/null && pwd -P) || die \"cannot resolve the existing ancestor of TMPDIR $TMPDIR\"\n",
+        "replacement": "    probe=$(cd \"$probe\" 2>/dev/null && pwd) || die \"cannot resolve the existing ancestor of TMPDIR $TMPDIR\"\n"
+      }
+    ]
+  },
+  {
+    "id": "M26-gate-accept-in-tree-tmpdir",
+    "row": "M26",
+    "target": "scripts/gate.sh",
+    "tests": ["test_gate.py"],
+    "property": "spec §12 case 3: a TMPDIR inside a git work tree is rejected with exit 2",
+    "edits": [
+      {
+        "anchor": "    if inside=$(git -C \"$probe\" rev-parse --show-toplevel 2>/dev/null); then\n        die \"TMPDIR $TMPDIR is inside the git work tree $inside; set TMPDIR to an absolute path outside every git tree\"\n    fi\n",
+        "replacement": "    inside=$(git -C \"$probe\" rev-parse --show-toplevel 2>/dev/null) || inside=\n"
+      }
+    ]
+  },
+  {
+    "id": "M26-gate-recompute-project-prefix",
+    "row": "M26",
+    "target": "scripts/gate.sh",
+    "tests": ["test_gate.py"],
+    "property": "spec §12 case 2: `<p>` is the containment report's own project field, not a shell recomputation",
+    "edits": [
+      {
+        "anchor": "    p8=$(printf '%s' \"$project\" | cut -c1-8)\n",
+        "replacement": "    p8=$(printf '%s' \"$slice\" | cut -c1-8)\n"
+      }
+    ]
+  },
+  {
+    "id": "M26-gate-fallback-mode",
+    "row": "M26",
+    "target": "scripts/gate.sh",
+    "tests": ["test_gate.py"],
+    "property": "spec §12 case 2: the fallback directory is created mode 0700",
+    "edits": [
+      {
+        "anchor": "    chmod 700 \"$TMPDIR\" || die \"cannot set mode 0700 on the fallback TMPDIR $TMPDIR\"\n",
+        "replacement": "    chmod 755 \"$TMPDIR\" || die \"cannot set mode 0700 on the fallback TMPDIR $TMPDIR\"\n"
+      }
+    ]
+  },
+  {
+    "id": "M26-gate-fallback-wrong-path",
+    "row": "M26",
+    "target": "scripts/gate.sh",
+    "tests": ["test_gate.py"],
+    "property": "spec §12 case 2: the fallback path is `<tmp>/anjir/<p8>/gate-<slice>/`",
+    "edits": [
+      {
+        "anchor": "    TMPDIR=$tmp_root/anjir/$p8/gate-$slice\n",
+        "replacement": "    TMPDIR=$tmp_root/anjir/$p8/$slice\n"
+      }
+    ]
+  },
+  {
+    "id": "M26-gate-omit-slice-bound",
+    "row": "M26",
+    "target": "scripts/gate.sh",
+    "tests": ["test_gate.py"],
+    "property": "spec §12: len(SLICE) <= 18 with no caller TMPDIR, else exit 2 naming the bound and the explicit-TMPDIR escape",
+    "edits": [
+      {
+        "anchor": "    [ \"${#slice}\" -le 18 ] || die \"SLICE '$slice' is ${#slice} characters; the unset-TMPDIR fallback allows at most 18. Set TMPDIR to an absolute path outside every git tree to use a longer slice\"\n",
+        "replacement": "    :\n"
+      }
+    ]
+  },
+  {
+    "id": "M26-gate-omit-tmpdir-suite-env",
+    "row": "M26",
+    "target": "scripts/gate.sh",
+    "tests": ["test_gate.py"],
+    "property": "spec §12: both env-i calls receive the validated absolute TMPDIR (the suite call)",
+    "edits": [
+      {
+        "anchor": "sout=$(cd \"$clone\" && env -i HOME=\"$HOME\" PATH=\"$PATH\" TMPDIR=\"$TMPDIR\" python3 -m unittest discover -s tests -t tests < /dev/null 2>&1); src=$?\n",
+        "replacement": "sout=$(cd \"$clone\" && env -i HOME=\"$HOME\" PATH=\"$PATH\" python3 -m unittest discover -s tests -t tests < /dev/null 2>&1); src=$?\n"
+      }
+    ]
+  },
+  {
+    "id": "M26-gate-omit-tmpdir-frozen-env",
+    "row": "M26",
+    "target": "scripts/gate.sh",
+    "tests": ["test_gate.py"],
+    "property": "spec §12: both env-i calls receive the validated absolute TMPDIR (the frozen call)",
+    "edits": [
+      {
+        "anchor": "frout=$(cd \"$clone\" && env -i HOME=\"$HOME\" PATH=\"$PATH\" TMPDIR=\"$TMPDIR\" python3 scripts/verify_frozen_items.py < /dev/null 2>&1); frrc=$?\n",
+        "replacement": "frout=$(cd \"$clone\" && env -i HOME=\"$HOME\" PATH=\"$PATH\" python3 scripts/verify_frozen_items.py < /dev/null 2>&1); frrc=$?\n"
+      }
+    ]
+  },
+  {
+    "id": "M26-gate-run-uncommitted-suite",
+    "row": "M26",
+    "target": "scripts/gate.sh",
+    "tests": ["test_gate.py"],
+    "property": "spec §12/§16: the suite runs on the clone of the committed tree, never the working tree",
+    "edits": [
+      {
+        "anchor": "sout=$(cd \"$clone\" && env -i",
+        "replacement": "sout=$(cd \"$root\" && env -i"
+      }
+    ]
+  },
+  {
+    "id": "M26-gate-omit-count-check",
+    "row": "M26",
+    "target": "scripts/gate.sh",
+    "tests": ["test_gate.py"],
+    "property": "spec §12: the suite must discover exactly EXPECTED_TESTS and print OK",
+    "edits": [
+      {
+        "anchor": "elif printf '%s\\n' \"$sout\" | grep -Eq \"^Ran $expected tests? in \" && printf '%s\\n' \"$sout\" | grep -Eq '^OK( \\(.*\\))?$'; then\n",
+        "replacement": "elif printf '%s\\n' \"$sout\" | grep -Eq '^Ran [0-9][0-9]* tests\\{0,1\\} in ' && printf '%s\\n' \"$sout\" | grep -Eq '^OK( \\(.*\\))?$'; then\n"
+      }
+    ]
+  },
+  {
+    "id": "M26-gate-omit-frozen-on-suite-failure",
+    "row": "M26",
+    "target": "scripts/gate.sh",
+    "tests": ["test_gate.py"],
+    "property": "spec §12: the frozen check runs even when the suite failed",
+    "edits": [
+      {
+        "anchor": "    echo \"suite: fail (exit $src)\"; fails=1\n",
+        "replacement": "    echo \"suite: fail (exit $src)\"; finish fail 1\n"
+      }
+    ]
+  }
+]

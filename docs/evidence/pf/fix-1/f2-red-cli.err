@@ -1,0 +1,14 @@
+F
+======================================================================
+FAIL: test_pf_input_validation_order (test_pf_cli.PFCLITest.test_pf_input_validation_order) (case='the fixture reader marker proves when the reader did and did not run')
+AC1: every missing/repeated/empty/malformed flag, grammar boundary, phase and co-pm, base order.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_cli.py", line 371, in test_pf_input_validation_order
+    self.assertFalse(os.path.exists(self.marker), "an unresolved basis never runs the reader")
+AssertionError: True is not false : an unresolved basis never runs the reader
+
+----------------------------------------------------------------------
+Ran 1 test in 8.486s
+
+FAILED (failures=1)

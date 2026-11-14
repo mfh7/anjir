@@ -1,0 +1,13 @@
+test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix)
+AC4: every root case, the discovery-override neutralization and the no-creation/no-assignment rules. ... ok
+test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix)
+AC5: the four tokens, the seven reference phrases, line endings, encoding and the exact exemption. ... ok
+test_p2_contract_parser (test_preflight.PreflightTest.test_p2_contract_parser)
+AC6: lanes and aliases, accounts, required/extra windows, framing, reader failures and the adapter. ... ok
+test_p2_freshness_and_fit_boundaries (test_preflight.PreflightTest.test_p2_freshness_and_fit_boundaries)
+AC7: the fixed-clock freshness/state rules and the exact fit boundaries, with no bypass token. ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.460s
+
+OK

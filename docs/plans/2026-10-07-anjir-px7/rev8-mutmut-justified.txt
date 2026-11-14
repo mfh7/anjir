@@ -1,0 +1,22 @@
+anjirlib.core.seat_runs.x_guard_rules__mutmut_8 — SQLite keywords are case-insensitive.
+anjirlib.core.seat_runs.x_guard_rules__mutmut_9 — SQLite identifiers are case-insensitive and sqlite3.Row keys are case-insensitive.
+anjirlib.core.seat_runs.x_guard_rules__mutmut_20 — sqlite3.Row key lookup is case-insensitive.
+anjirlib.core.seat_runs.x_guard_rules__mutmut_25 — sqlite3.Row key lookup is case-insensitive.
+anjirlib.core.seat_runs.x_guard_rules__mutmut_35 — sqlite3.Row key lookup is case-insensitive.
+anjirlib.core.seat_runs.x_guard_rules__mutmut_39 — sqlite3.Row key lookup is case-insensitive.
+anjirlib.core.seat_runs.x_guard_rules__mutmut_59 — sqlite3.Row key lookup is case-insensitive.
+anjirlib.core.seat_runs.x_guard_rules__mutmut_62 — sqlite3.Row key lookup is case-insensitive.
+anjirlib.core.seat_runs.x_guard_rules__mutmut_80 — sqlite3.Row key lookup is case-insensitive.
+anjirlib.core.seat_runs.x_guard_rules__mutmut_92 — sqlite3.Row key lookup is case-insensitive.
+anjirlib.core.seat_runs.x_guard_rules__mutmut_95 — sqlite3.Row key lookup is case-insensitive.
+anjirlib.core.seat_runs.x_guard_rules__mutmut_99 — sqlite3.Row key lookup is case-insensitive.
+anjirlib.core.seat_runs.x_guard_rules__mutmut_106 — sqlite3.Row key lookup is case-insensitive.
+anjirlib.core.seat_runs.x_guard_rules__mutmut_121 — sqlite3.Row key lookup is case-insensitive.
+anjirlib.core.seat_runs.x_guard_rules__mutmut_129 — sqlite3.Row key lookup is case-insensitive.
+anjirlib.core.seat_runs.x_guard_rules__mutmut_139 — sqlite3.Row key lookup is case-insensitive.
+anjirlib.core.seat_runs.x_guard_rules__mutmut_158 — sqlite3.Row key lookup is case-insensitive.
+anjirlib.core.seat_runs.x_guard_rules__mutmut_160 — sqlite3.Row key lookup is case-insensitive.
+anjirlib.core.seat_runs.x__start__mutmut_11 — SQLite INSERT keywords are case-insensitive.
+anjirlib.core.seat_runs.x__start__mutmut_12 — SQLite identifiers are case-insensitive.
+anjirlib.core.seat_runs.x_report_data__mutmut_8 — SQLite keywords are case-insensitive.
+anjirlib.core.seat_runs.x_report_data__mutmut_9 — SQLite identifiers are case-insensitive, and `SELECT *` takes the column names from the schema, so the upper-cased identifiers of the query do not reach the row keys.

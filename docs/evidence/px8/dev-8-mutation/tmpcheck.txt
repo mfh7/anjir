@@ -1,0 +1,109 @@
+# process and /private/tmp checks, 2026-10-20T01:33:23Z
+
+## fixture processes (pgrep -fl filtered to this run's TMPDIR)
+pgrep px8-d8 rc=1
+pgrep seat_runner rc=1
+pgrep test_seat_runner rc=1
+pgrep mutate.py rc=1
+
+## production endpoint never created
+pgrep anjir-runner rc=1
+ls: /private/tmp/anjir-runner-*: No such file or directory
+
+## direct children of /private/tmp
+.
+..
+Library
+a62ed1c1-e1a9-5495-9038-16bd49ec7341
+abapfs-h.txt
+abapfs-h2
+abapfs-h3
+absp
+all-survivors.txt
+anchor_rows.txt
+anchors.py
+anchors_tasks.py
+anjir
+anjir-pi-00teht48
+anjir-pi-0olo_301
+anjir-pi-35fpppvr
+anjir-pi-_py5ti0g
+anjir-pi-adversarial.1GZwCw
+anjir-pi-an6psh66
+anjir-pi-m8yhj3rh
+anjir-pi-mkm5y3i8
+anjir-pi-nwpegkuh
+anjir-pi-pm-review.bpplNW
+anjir-pi-qp87h6bp
+anjir-pi-w695iejk
+anjir-pi-xxi_np4g
+anjir-probe
+b.json
+bad.txt
+badkey.json
+basechk
+case_probe_dir
+cat_chat_ids.txt
+cc-socks
+claude-501
+claude-lsremote-EWK8f6
+claude-lsremote-JZqdwi
+claude-lsremote-YdnYex
+claude-lsremote-h5JVjX
+claude-mcp-browser-bridge-user
+claude-security-guidance-501
+clierr
+codex-daemon-501
+com.microsoft.wdav.updater.pid
+daily-harvest.err.log
+daily-harvest.log
+db_final.py
+disco.py
+discover.py
+drivefs_ipc.501
+
+## /private/tmp/anjir
+.
+..
+s24
+s29
+
+## /private/tmp/anjir-ctl
+ls: /private/tmp/anjir-ctl: No such file or directory
+== /private/tmp
+   entries=460
+   NEW 2026-10-20T00:29:01Z new_cot.txt
+   NEW 2026-10-20T00:29:01Z old_cot.txt
+   NEW 2026-10-20T00:30:12Z oldq.txt
+   NEW 2026-10-19T23:07:24Z zeb_def_ipc_25954
+   NEW 2026-10-19T22:06:53Z zeb_def_ipc_43499
+   NEW 2026-10-20T01:08:26Z zeb_def_ipc_8705
+   NEW 2026-10-20T00:07:55Z zeb_def_ipc_98578
+== /private/tmp/anjir
+   entries=2
+== /private/tmp/anjir-ctl
+   (absent)
+# process and /private/tmp checks AFTER the final suite, the 20x loop and every mutation run
+# 2026-10-20T01:54:06Z
+
+pgrep px8-d8 rc=1
+pgrep seat_runner rc=1
+pgrep test_seat_runner rc=1
+pgrep mutate.py rc=1
+pgrep anjir-runner rc=1
+ls: /private/tmp/anjir-runner-*: No such file or directory
+
+== /private/tmp
+   entries=461
+   NEW 2026-10-20T00:29:01Z new_cot.txt
+   NEW 2026-10-20T00:29:01Z old_cot.txt
+   NEW 2026-10-20T00:30:12Z oldq.txt
+   NEW 2026-10-20T01:42:24Z pf-d3
+   NEW 2026-10-19T23:07:24Z zeb_def_ipc_25954
+   NEW 2026-10-19T22:06:53Z zeb_def_ipc_43499
+   NEW 2026-10-20T01:08:26Z zeb_def_ipc_8705
+   NEW 2026-10-20T00:07:55Z zeb_def_ipc_98578
+== /private/tmp/anjir
+   entries=2
+== /private/tmp/anjir-ctl
+   (absent)

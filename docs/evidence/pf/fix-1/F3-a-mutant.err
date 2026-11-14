@@ -1,0 +1,197 @@
+..FFFFFFFFFFFF.
+======================================================================
+FAIL: test_p2_contract_parser (test_preflight.PreflightTest.test_p2_contract_parser) (case='invalid HOME', home='unset', config='None')
+AC6: lanes and aliases, accounts, required/extra windows, framing, reader failures and the adapter.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_preflight.py", line 517, in test_p2_contract_parser
+    self.assertEqual((lane, account), (None, None))
+AssertionError: Tuples differ: ('claude', 'a') != (None, None)
+
+First differing element 0:
+'claude'
+None
+
+- ('claude', 'a')
++ (None, None)
+
+======================================================================
+FAIL: test_p2_contract_parser (test_preflight.PreflightTest.test_p2_contract_parser) (case='invalid HOME', home='empty', config='None')
+AC6: lanes and aliases, accounts, required/extra windows, framing, reader failures and the adapter.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_preflight.py", line 517, in test_p2_contract_parser
+    self.assertEqual((lane, account), (None, None))
+AssertionError: Tuples differ: ('claude', 'a') != (None, None)
+
+First differing element 0:
+'claude'
+None
+
+- ('claude', 'a')
++ (None, None)
+
+======================================================================
+FAIL: test_p2_contract_parser (test_preflight.PreflightTest.test_p2_contract_parser) (case='invalid HOME', home='relative', config='None')
+AC6: lanes and aliases, accounts, required/extra windows, framing, reader failures and the adapter.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_preflight.py", line 517, in test_p2_contract_parser
+    self.assertEqual((lane, account), (None, None))
+AssertionError: Tuples differ: ('claude', 'a') != (None, None)
+
+First differing element 0:
+'claude'
+None
+
+- ('claude', 'a')
++ (None, None)
+
+======================================================================
+FAIL: test_p2_contract_parser (test_preflight.PreflightTest.test_p2_contract_parser) (case='invalid HOME', home='missing directory', config='None')
+AC6: lanes and aliases, accounts, required/extra windows, framing, reader failures and the adapter.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_preflight.py", line 517, in test_p2_contract_parser
+    self.assertEqual((lane, account), (None, None))
+AssertionError: Tuples differ: ('claude', 'a') != (None, None)
+
+First differing element 0:
+'claude'
+None
+
+- ('claude', 'a')
++ (None, None)
+
+======================================================================
+FAIL: test_p2_contract_parser (test_preflight.PreflightTest.test_p2_contract_parser) (case='invalid HOME', home='regular file', config='None')
+AC6: lanes and aliases, accounts, required/extra windows, framing, reader failures and the adapter.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_preflight.py", line 517, in test_p2_contract_parser
+    self.assertEqual((lane, account), (None, None))
+AssertionError: Tuples differ: ('claude', 'a') != (None, None)
+
+First differing element 0:
+'claude'
+None
+
+- ('claude', 'a')
++ (None, None)
+
+======================================================================
+FAIL: test_p2_contract_parser (test_preflight.PreflightTest.test_p2_contract_parser) (case='invalid HOME', home='unset', config="''")
+AC6: lanes and aliases, accounts, required/extra windows, framing, reader failures and the adapter.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_preflight.py", line 517, in test_p2_contract_parser
+    self.assertEqual((lane, account), (None, None))
+AssertionError: Tuples differ: ('claude', 'a') != (None, None)
+
+First differing element 0:
+'claude'
+None
+
+- ('claude', 'a')
++ (None, None)
+
+======================================================================
+FAIL: test_p2_contract_parser (test_preflight.PreflightTest.test_p2_contract_parser) (case='invalid HOME', home='empty', config="''")
+AC6: lanes and aliases, accounts, required/extra windows, framing, reader failures and the adapter.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_preflight.py", line 517, in test_p2_contract_parser
+    self.assertEqual((lane, account), (None, None))
+AssertionError: Tuples differ: ('claude', 'a') != (None, None)
+
+First differing element 0:
+'claude'
+None
+
+- ('claude', 'a')
++ (None, None)
+
+======================================================================
+FAIL: test_p2_contract_parser (test_preflight.PreflightTest.test_p2_contract_parser) (case='invalid HOME', home='relative', config="''")
+AC6: lanes and aliases, accounts, required/extra windows, framing, reader failures and the adapter.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_preflight.py", line 517, in test_p2_contract_parser
+    self.assertEqual((lane, account), (None, None))
+AssertionError: Tuples differ: ('claude', 'a') != (None, None)
+
+First differing element 0:
+'claude'
+None
+
+- ('claude', 'a')
++ (None, None)
+
+======================================================================
+FAIL: test_p2_contract_parser (test_preflight.PreflightTest.test_p2_contract_parser) (case='invalid HOME', home='missing directory', config="''")
+AC6: lanes and aliases, accounts, required/extra windows, framing, reader failures and the adapter.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_preflight.py", line 517, in test_p2_contract_parser
+    self.assertEqual((lane, account), (None, None))
+AssertionError: Tuples differ: ('claude', 'a') != (None, None)
+
+First differing element 0:
+'claude'
+None
+
+- ('claude', 'a')
++ (None, None)
+
+======================================================================
+FAIL: test_p2_contract_parser (test_preflight.PreflightTest.test_p2_contract_parser) (case='invalid HOME', home='regular file', config="''")
+AC6: lanes and aliases, accounts, required/extra windows, framing, reader failures and the adapter.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_preflight.py", line 517, in test_p2_contract_parser
+    self.assertEqual((lane, account), (None, None))
+AssertionError: Tuples differ: ('claude', 'a') != (None, None)
+
+First differing element 0:
+'claude'
+None
+
+- ('claude', 'a')
++ (None, None)
+
+======================================================================
+FAIL: test_p2_contract_parser (test_preflight.PreflightTest.test_p2_contract_parser) (case='an unresolvable child HOME fails closed before either account branch')
+AC6: lanes and aliases, accounts, required/extra windows, framing, reader failures and the adapter.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_preflight.py", line 532, in test_p2_contract_parser
+    self.assertEqual((lane, account), (None, None))
+AssertionError: Tuples differ: ('claude', 'a') != (None, None)
+
+First differing element 0:
+'claude'
+None
+
+- ('claude', 'a')
++ (None, None)
+
+======================================================================
+FAIL: test_p2_contract_parser (test_preflight.PreflightTest.test_p2_contract_parser) (case='an unset config directory still needs a resolvable child HOME (account a)')
+AC6: lanes and aliases, accounts, required/extra windows, framing, reader failures and the adapter.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_preflight.py", line 567, in test_p2_contract_parser
+    self.assertEqual((lane, account, out), (None, None, {}))
+AssertionError: Tuples differ: ('claude', 'a', {}) != (None, None, {})
+
+First differing element 0:
+'claude'
+None
+
+- ('claude', 'a', {})
++ (None, None, {})
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.445s
+
+FAILED (failures=12)

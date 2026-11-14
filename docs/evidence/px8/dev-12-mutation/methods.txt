@@ -1,0 +1,38 @@
+# Task 12 method-identity table (commands and their verbatim output)
+
+## commands
+$ git show 70198a2:tests/test_pm_launcher.py | grep -c '^    def test_'
+1
+$ git show 70198a2:tests/test_seat_runner.py  | grep -c '^    def test_'
+13
+$ git show 70198a2:tests/test_refresh.py      | grep -c '^    def test_'
+12
+
+$ grep -c '^    def test_' tests/test_pm_launcher.py tests/test_seat_runner.py tests/test_refresh.py
+tests/test_pm_launcher.py:5
+tests/test_seat_runner.py:13
+tests/test_refresh.py:12
+
+$ grep -n '^    def test_' tests/test_pm_launcher.py
+    def test_hook_noop          (Task 11, unchanged)
+    def test_pm_exec            (new, Task 12)
+    def test_pm_registration    (new, Task 12)
+    def test_pm_policy          (new, Task 12)
+    def test_pm_refresh         (new, Task 12)
+
+## table
+| file | before (70198a2) | after (HEAD) | delta | carrier |
+| --- | --- | --- | --- | --- |
+| tests/test_pm_launcher.py | 1 | 5 | +4 | the four Task-12 methods; `test_hook_noop` untouched |
+| tests/test_seat_runner.py | 13 | 13 | +0 | `test_runner_reuse` gains the launcher-bootstrap subtests (no new identity) |
+| tests/test_refresh.py | 12 | 12 | +0 | not edited at all: the forwarding regression the plan allows for did not occur |
+| discovered total | 853 | 857 | +4 | plan Task 12 `Count +4`, cumulative +39 |
+
+## the forwarder question (why test_refresh.py is untouched)
+`refresh.refresh_main` types whatever `ANJIR_CLAUDE_COMMAND` names, shell-quoted, through
+`handover._offer_launch` (`anjirlib/core/handover.py:133-142`); `tests/test_refresh.py:372-376` already pins
+the quoted-launcher form. The Task-12 launcher now supplies a *quoted per-session invocation* as that value, so
+the existing assertions hold unchanged. `PmRefreshTest.test_pm_refresh` pins the pairing from the launcher
+side (`_offer_launch(..., launch_command=<the session script>)` starts with `shlex.quote(script)` and contains
+the model), so a regression that substituted a literal `claude` fails in `test_pm_launcher.py` (mutations
+`M23-launch-literal-claude-refresh`, `M23-launch-drops-model`).

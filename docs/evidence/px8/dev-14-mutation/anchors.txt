@@ -1,0 +1,111 @@
+# Task 14 plan/spec anchors re-recorded from this tree at 23f64e3
+
+## plan Task 14 block (lines 222-229)
+222: ## Task 14: Query enforcement independently from all report content
+223: Requirements: R1, R12, R13
+224: Criteria: AC1, AC7, AC8, AC9.
+225: Host: both. Depends: 13. Subject: `feat(px8): query project slice containment from ledger`.
+226: Files: modify `anjirlib/core/seat_reports.py`, `anjirlib/cli/main.py`, `tests/{test_containment,test_seat_reports}.py`. No new methods; cumulative +40, **858** (after Task 13).
+227: 
+228: - [ ] Repurpose existing `test_clean_tree_exits_0_with_no_output`, `test_root_and_scratch_descendants_are_allowed`, `test_non_directory_inputs_exit_2` for the AC1 subtest matrices. Add tests to these methods before code: inclusive cutoff/project/slice, zero seats output, legacy null backend/wrong host/failed or absent self-test fail=1, any active precedence=2, nonzero command but enforcement pass=0, refusal/PM/foreign exclusion. Every report class, late flag, marker-missing and high rate must still return 0 for an ended protected seat. Invalid stamp/slice/future/ROOT/schema/ledger error=2. PM overlapping rows printed separately. Assert exact §12 UTF-8 text ordering and JSON escaping, counts for clean runs. Keep shell tests on old interface until Task 15 by giving query matrix subtests a direct query path.
+229: - [ ] Implement `seat_reports.containment(conn: object, *, project_id: str, slice: str, since: float) -> tuple[int,str]`, `containment_main(*, root: str, slice: str, stamp: str) -> int`. CLI parser exactly `anjir containment --root ROOT --slice SLICE --stamp FILE`. Resolve git-root project with sessions.project_id; snapshot required schema, nonfuture regular readable stamp mtime; best-effort Mac ingestion complete EOF inside write tx re-reading cursor, then consistent read snapshot. No runner/socket dependency for query. Required ledger errors return 2, unavailable stream warning only. Exit precedence exactly spec §12; output fixed first line `containment project=<id> slice=<slice> since=<UTC ISO8601> seats=<n> result=pass|fail|error`, then run/marker/rate/four classes/refusals/pm-sessions/warnings exactly that section. JSON escape untrusted strings, lexical unique paths and stable row sorting; report footer includes recorder size/warnings. Never judge denials, cross-project late rows or gap acknowledgments.
+
+## plan mutation rows that apply to Task 14 (class (b) table)
+121:Files: create `anjirlib/core/seat_reports.py`; modify `tests/test_seat_reports.py`. Count: +4 (`test_trace_syscalls`, `test_trace_paths`, `test_trace_classifier`, `test_trace_interleaving`); cumulative +15, **833**.
+132:Files: modify `anjirlib/core/seat_reports.py`, `tests/test_seat_reports.py`. Count: +6 (`test_mac_decode`, `test_mac_duplicates`, `test_cursor_atomicity`, `test_recorder_restart`, `test_mac_marker_rate`, `test_late_reports`); cumulative +21, **839**.
+226:Files: modify `anjirlib/core/seat_reports.py`, `anjirlib/cli/main.py`, `tests/{test_containment,test_seat_reports}.py`. No new methods; cumulative +40, **858** (after Task 13).
+339:| core/seat_reports.py | detached recorder child and host trace boundary; M14–M17, M23–M26 |
+343:| cli/main.py | CLI/hooks/spawn boundary; M19, M22–M24 |
+354:| tests/test_containment.py, test_gate.py | CLI delegation/Git fixtures; M25–M26 |
+384:| M17 / 6,14 | Mac decoder: drop generic operation/duplicate count; lose late class; use current rather than stored policy; peak run-only instead of stream-wide; fail gate on marker/rate/loss/late; add gap/violation class | `U test_seat_reports.py`, `U test_containment.py`; decode/late/peak and report-independent exit assertions fail |
+392:| M25 / 14,15 | query/containment shell: > cutoff not >=; omit project/slice; wrong exit precedence; legacy protected; command failure fails containment; count refusal/PM/foreign; require nonzero seats; omit any stable output field/class/escaping/order; unreadable stream fails gate or unreadable ledger passes; shell scan/rewrite exit | `U test_containment.py`, `U test_seat_reports.py`; exact s
+
+## spec §12 (226-262)
+226: ## 12. Containment query and gate (R1, R13)
+227: 
+228: `anjir containment --root ROOT --slice SLICE --stamp FILE` resolves the served database using current bootstrap/ANJIR_DB rules and resolves project via `sessions.project_id(ROOT)`, requiring a git-root ROOT. STAMP must be a regular readable file; its mtime is the cutoff (inclusive). Bad slice, future stamp, absent project, unreadable database or malformed required schema gives exit 2 with an explicit error. Query a consistent database snapshot after best-effort recorder ingestion. Select seat/legacy rows for project+slice with `started_at >= stamp_mtime`; rows before the stamp do not count even if active. Zero selected seats is vacuously pass, print `seats=0`; never require a hidden minimum run count.
+229: 
+230: Exit precedence: 2 for bad/unreadable input or any selected active row; otherwise 1 for a selected row missing a correct host backend or self-test pass (including explicit failed/unknown values); otherwise 0. A command's nonzero exit/verdict is not a containment failure if enforcement passed and completion is established; other gate responsibilities still judge tests/review results. Refusal rows never set this exit. PM rows of this project overlapping the window and their report events since the stamp appear separately; PM reports cannot fail a slice. No cross-project late-judgment query exists.
+231: 
+232: Stable UTF-8 text output, JSON-escaped values for paths/process/reasons to prevent multiline ambiguity:
+233: 
+234: ```text
+235: containment project=<id> slice=<slice> since=<UTC ISO8601> seats=<n> result=pass|fail|error
+236: run <id> kind=seat backend=<name or -> self-test=<value or -> state=ended|active
+237:   marker=<value or -> peak-events-per-second=<integer or ->
+238:   denied count=<n>
+239:     <time> process=<JSON> operation=<JSON> path=<JSON> late=0|1 count=<n>
+240:   expected-denied count=<n> paths=<JSON array>
+241:   allowed-shared count=<n> paths=<JSON array>
+242:   unresolved count=<n> paths=<JSON array>
+243: refusals
+244:   <id> reason=<JSON>
+245: pm-sessions
+246:   <id> ...same report fields...
+247: warnings <JSON array>
+248: ```
+249: 
+250: Sort runs by started_at,id, denied rows by at,id and unique count-path arrays lexically. Always print all four counts, marker and Mac peak, also for clean runs. Report late denials as denials of their original run, not as new gate failures. PM must read denials before accepting a task; needed harness denials are list defects, not owner overrides.
+251: 
+252: New shell interface: `sh scripts/containment.sh ROOT SLICE STAMP`; exactly three arguments; it delegates to `anjir containment` (installed wrapper on PATH), preserves stdout/stderr and exact exit, with no find/rg/path scan and no need for SCRATCH/BRIEFS_DIR/CONTAINMENT_TMP. New gate interface: `sh scripts/gate.sh SLICE SCRATCH REF EXPECTED_TESTS`, exactly four arguments. SCRATCH remains a required existing directory for compatible operator invocation but does not determine grants or query selection. Delete all fifth-argument override parsing and owner filters; a fifth argument exits 2. Gate passes root/slice/run-start to containment and saves the entire report. Containment 1 stops fail, 2 stops error, 0 continues to committed-tree suite/frozen checks as before. Both env-i calls (`scripts/gate.sh:83,95` today) receive a validated absolute TMPDIR, and there are exactly three cases:
+253: 
+254: 1. **Caller TMPDIR set and outside every git tree:** keep it unchanged; the gate never substitutes its own directory for a valid one.
+255: 2. **Caller TMPDIR unset:** use the fallback `/tmp/anjir/<p>/gate-<slice>/` (Mac `/private/tmp/anjir/<p>/gate-<slice>/`), outside every git tree and already inside the PM list, created mode 0700 if absent. `<p>` is not recomputed in shell: gate.sh takes the `project=<id>` field of the first line of the `anjir containment` report it has already captured (the format in this section; a failed containment stops the gate, so the suite is never reached without it) and uses that id's first 8 characters, refusing an unsafe prefix as §14 does. That value is the same `sessions.project_id(ROOT)` result the runner stores, because the containment query resolves the project through that function. `<slice>` is SLICE as gate.sh already validates it (`[a-z0-9-]`, `scripts/gate.sh:11`).
+256: 3. **TMPDIR inside a git tree:** reject with exit 2 and an explicit message naming the offending path. Detection rule: `git -C "<nearest existing ancestor of $TMPDIR>" rev-parse --show-toplevel` succeeds. The operand is never `$TMPDIR` itself when that path does not exist: the rule strips trailing separators, walks up until the path exists (the filesystem root always does, so the walk terminates) and resolves that existing part (`cd` + `pwd -P`, the `realpath` of the existing part), so a symlinked ancestor cannot hide a work tree. A stated equivalent test of "this path lies inside a work tree" is allowed; nothing weaker. Stated consequence: a not-yet-created directory under a checkout — the shape of the revision-1 `<copy>/.devrun/px8/tmp` error — is inside that work tree and is rejected, because `git -C` on a nonexistent path fails with rc 128 before any repository lookup and therefore classifies it as "outside every git tree" if used directly. A nonexistent path whose nearest existing ancestor is outside every git tree stays in case 1 and is kept unchanged; only the ancestor test decides. No in-repo fallback and no bare host `/tmp` fallback (`docs/evidence/px8/ba-1-pm-answers.md:8`).
+257: 
+258: Slice-length rule for case 2, with the arithmetic: the Mac fallback directory is `/private/tmp/anjir/` (19 bytes) + 8 (`<p>`) + 1 (`/`) + 5 (`gate-`) + len(SLICE) + 1 (`/`) = **34 + len(SLICE)** bytes. The longest socket suffix the suite places under its TMPDIR root is 51 bytes (§14). AF_UNIX `sun_path` is 104 bytes including the terminating NUL, so a socket path may be at most 103 characters: 34 + len(SLICE) + 51 ≤ 103 gives **len(SLICE) ≤ 18**. A longer SLICE with no caller TMPDIR exits 2 with a message naming the 18-character bound and the explicit-TMPDIR escape (case 1). The gate neither truncates nor hashes the slice name: truncation can collide with another slice's directory, while an explicit caller TMPDIR always works.
+259: 
+260: Cleanup owner for the fallback directory: the PM moves it to Trash after that slice's gate, exactly as §14 handles run areas — Mac `{home}/.Trash`, VPS `~/.local/share/Trash/files/`, unique destination, `mv`. The gate creates it; nothing deletes it automatically.
+261: 
+262: Historical PX2 spec text stays historical; replace its byte-for-byte shell-source test with behavioral tests of this PX8 interface, not an edit to old specs.
+
+## re-recorded source anchors
+$ grep -n "def containment\|def containment_main\|def _selected_runs\|def _seat_result\|def _resolve_project\|def _stamp_mtime\|def _ingest_mac_warning\|def _run_lines\|BACKEND_PLATFORM\|QUERY_REQUIRED_COLUMNS" anjirlib/core/seat_reports.py
+1103:BACKEND_PLATFORM = {"mac-seatbelt": "darwin", "linux-bwrap": "linux"}
+1105:QUERY_REQUIRED_COLUMNS = (
+1161:def _selected_runs(conn, project_id, slice, since):
+1193:def _run_lines(row, reports, *, heading, indent):
+1231:def _seat_result(row, platform):
+1243:def _ingest_mac_warning(home):
+1262:def containment(conn, *, project_id, slice, since):
+1316:def _resolve_project(root):
+1334:def _stamp_mtime(stamp):
+1349:def containment_main(*, root, slice, stamp):
+
+$ grep -n "containment" anjirlib/cli/main.py
+461:    # PX8 §12: `anjir containment --root ROOT --slice SLICE --stamp FILE` (Task 15 delegates the shell to it).
+462:    ct = sub.add_parser("containment")
+510:    if a.cmd == "containment":
+513:        return seat_reports.containment_main(root=a.root, slice=a.slice, stamp=a.stamp)
+
+$ grep -n "def report_data\|def report_text\|def _executed\|def executed_predicate" anjirlib/core/seat_runs.py
+40:def executed_predicate(alias: str = '') -> str:
+47:def _executed(conn: object, alias: str = '') -> str:
+182:def report_data(conn, slice):
+221:def report_text(conn, slice):
+
+$ grep -n "def project_id\|def _resolve" anjirlib/core/sessions.py
+139:def _resolve(cwd):
+174:def project_id(cwd):
+
+$ grep -n "def ingest_mac\|def _stream_path\|def ensure_mac_recorder" anjirlib/core/seat_reports.py
+654:def _stream_path(anjir_home):
+759:def ensure_mac_recorder(anjir_home, *, recorder_argv=None):
+948:def ingest_mac(conn, source):
+
+$ grep -n "note_venv_was_broken\|cmd == \"containment\"" anjirlib/cli/main.py
+79:def note_venv_was_broken():
+510:    if a.cmd == "containment":
+514:    note_venv_was_broken()
+
+$ wc -l tests/test_containment.py tests/test_seat_reports.py anjirlib/core/seat_reports.py
+     705 tests/test_containment.py
+    2297 tests/test_seat_reports.py
+    1409 anjirlib/core/seat_reports.py
+    4411 total
+
+$ git ls-files (mutation targets, byte-exact)
+anjirlib/cli/main.py
+anjirlib/core/seat_reports.py
+tests/test_containment.py
+tests/test_seat_reports.py

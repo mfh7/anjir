@@ -1,0 +1,32 @@
+{
+ "baseline_count": 830,
+ "rows": [
+  {
+   "file": "tests/test_pf_containment.py",
+   "renamed": "test_named_run_check_result_matrix",
+   "suppressed_count": 829,
+   "expected": 830,
+   "gate_fails": true,
+   "restored_count": 830,
+   "restored_equal": true
+  },
+  {
+   "file": "tests/test_pf_ledger.py",
+   "renamed": "test_served_ledger_isolation_gap",
+   "suppressed_count": 829,
+   "expected": 830,
+   "gate_fails": true,
+   "restored_count": 830,
+   "restored_equal": true
+  },
+  {
+   "file": "tests/test_pf_ledger.py",
+   "renamed": "test_p4_activation_and_history",
+   "suppressed_count": 829,
+   "expected": 830,
+   "gate_fails": true,
+   "restored_count": 830,
+   "restored_equal": true
+  }
+ ]
+}

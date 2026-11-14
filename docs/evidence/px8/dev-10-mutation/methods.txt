@@ -1,0 +1,13 @@
+file	head	now	added	removed
+tests/test_seat_runner.py	10	13	3	0
+  + AreaLifecycleTest.test_area_lifecycle
+  + PiContinuationTest.test_pi_continuation
+  + SuiteTmpdirTest.test_suite_tmpdir
+tests/test_seat_sandbox.py	9	9	0	0
+tests/test_pi_adapter.py	14	14	0	0
+tests/test_send.py	39	39	0	0
+tests/test_pi_register.py	5	5	0	0
+tests/test_adapters.py	31	31	0	0
+tests/test_verdicts.py	33	33	0	0
+tests/support.py	0	0	0	0
+total	141	144	3	0

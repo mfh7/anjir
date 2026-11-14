@@ -1,0 +1,40 @@
+.....FF
+======================================================================
+FAIL: test_pf_refusal_is_durable_no_spawn (test_pf_recorder.PFRecorderWiredTest.test_pf_refusal_is_durable_no_spawn) (case='an actual brief-read failure is an ordered input refusal (cr-2 finding 6)')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1037, in test_pf_refusal_is_durable_no_spawn
+    self.assertEqual(len(lines), 1, lines)
+AssertionError: 0 != 1 : []
+
+======================================================================
+FAIL: test_pf_refusal_is_durable_no_spawn (test_pf_recorder.PFRecorderWiredTest.test_pf_refusal_is_durable_no_spawn) (case='a read error is escaped to one line and ordered before later input reasons')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1057, in test_pf_refusal_is_durable_no_spawn
+    self.assertEqual(lines, [
+AssertionError: Lists differ: ['anj[22 chars]t: --head is required', 'anjir: seat-run: pf: [37 chars]Nrp'] != ['anj[22 chars]t: --brief /private/tmp/claude-501/-Users-farh[265 chars]Nrp']
+
+First differing element 0:
+'anji[21 chars]t: --head is required'
+'anji[21 chars]t: --brief /private/tmp/claude-501/-Users-farh[149 chars]line'
+
+Second list contains 1 additional elements.
+First extra element 2:
+'anjir: seat-run: pf: input: estimate bogus is not Npct or Nrp'
+
++ ['anjir: seat-run: pf: input: --brief '
++  '/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1-tmp/tmpsr9oe5h0/copy/brief.md '
++  'cannot be read: brief read denied\\nsecond line',
+- ['anjir: seat-run: pf: input: --head is required',
+? ^
+
++  'anjir: seat-run: pf: input: --head is required',
+? ^
+
+   'anjir: seat-run: pf: input: estimate bogus is not Npct or Nrp']
+
+----------------------------------------------------------------------
+Ran 6 tests in 11.205s
+
+FAILED (failures=2)

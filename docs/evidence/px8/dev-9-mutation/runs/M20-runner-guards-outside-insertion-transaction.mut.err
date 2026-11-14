@@ -1,0 +1,13 @@
+..........F.
+======================================================================
+FAIL: test_s19_guard_transaction_in_process (test_seat_runs_process.ProcBase.test_s19_guard_transaction_in_process)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 1008, in test_s19_guard_transaction_in_process
+    self.assertFalse(b_entered.wait(0.5), "run B entered guard_rules while A held its transaction")
+AssertionError: True is not false : run B entered guard_rules while A held its transaction
+
+----------------------------------------------------------------------
+Ran 12 tests in 22.793s
+
+FAILED (failures=1)

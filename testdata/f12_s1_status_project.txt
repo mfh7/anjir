@@ -1,0 +1,46 @@
+SESSIONS
+  boomer               boom   ?     model=rec-boom (transcript) project=-
+  cc seat=cc@p (Om Pusing, PM) actor=Om Pusing claude alive model=live-model (live) project=-
+  lone                 claude alive model=live-model (live) project=-
+  mystery              gemini ?     model=? (?) project=-
+  olddead              claude dead  model=rec-old (transcript) project=-
+  terra seat=terra@p (Terra, Reviewer) actor=Terra codex  alive model=live-model (live) project=-
+  (1 dead auto-named sessions hidden; --all-sessions shows them)
+HANDOVER
+  alpha  from cc (claude sid-cc-1)  open 5 min  model~opus mode=auto  to=terra  backup=-
+  beta  from olddead (claude n-olddea)  open 20 min  model~any mode=plan  to=any  backup=-
+CONVERSATIONS
+  c1                   open    hops=3/24 peer_ext=1/2
+  c3                   open    hops=0/6 peer_ext=0/2
+NEEDS ATTENTION
+  c1 m-fail cc->terra failed not_alive :: 'failed one xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  c1 m-res cc->terra unknown (stale)  :: 'reserved row\nnaïve'
+  handover of beta: sender dead, no live backup, seat unowned
+OPEN VERDICTS
+  c1 m-block terra blocks cc 11m :: 'blocking: fix x xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  c1 m-vreq terra->cc verdict pending (stale) 117m
+UNANSWERED
+  c1 bulk22 terra->cc stale 116m :: 'bulk 22'
+  c1 bulk21 terra->cc stale 116m :: 'bulk 21'
+  c1 bulk20 terra->cc stale 116m :: 'bulk 20'
+  c1 bulk19 terra->cc stale 116m :: 'bulk 19'
+  c1 bulk18 terra->cc stale 116m :: 'bulk 18'
+  c1 bulk17 terra->cc stale 116m :: 'bulk 17'
+  c1 bulk16 terra->cc stale 116m :: 'bulk 16'
+  c1 bulk15 terra->cc stale 116m :: 'bulk 15'
+  c1 bulk14 terra->cc stale 116m :: 'bulk 14'
+  c1 bulk13 terra->cc stale 116m :: 'bulk 13'
+  c1 bulk12 terra->cc stale 116m :: 'bulk 12'
+  c1 bulk11 terra->cc stale 116m :: 'bulk 11'
+  c1 bulk10 terra->cc stale 116m :: 'bulk 10'
+  c1 bulk09 terra->cc stale 116m :: 'bulk 9'
+  c1 bulk08 terra->cc stale 116m :: 'bulk 8'
+  c1 bulk07 terra->cc stale 116m :: 'bulk 7'
+  c1 bulk06 terra->cc stale 116m :: 'bulk 6'
+  c1 bulk05 terra->cc stale 116m :: 'bulk 5'
+  c1 bulk04 terra->cc stale 116m :: 'bulk 4'
+  c1 bulk03 terra->cc stale 116m :: 'bulk 3'
+  (more: 4 older unanswered messages; use anjir log --conv C)
+UNDELIVERED EVENTS
+  codex_stop_error - {"error": "boom"}
+  outbox_failed c1 {"path": "/w/.anjir/outbox/a.json", "thread": "t-terra-1", "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx

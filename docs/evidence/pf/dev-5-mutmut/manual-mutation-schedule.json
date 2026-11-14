@@ -1,0 +1,212 @@
+[
+ {
+  "id": "M19-a",
+  "file": "anjirlib/core/preflight.py",
+  "old": "PX8_PF_CONTAINMENT_V1 = False",
+  "new": "PX8_PF_CONTAINMENT_V1 = bool(os.environ.get(\"PX8_PF_CONTAINMENT_V1\"))",
+  "cmd": "tests/test_pf_ledger.py",
+  "note": "constant enabled by an environment lookup"
+ },
+ {
+  "id": "M19-b",
+  "file": "anjirlib/core/db.py",
+  "old": "    if cutoff is not None:\n        if not capable:\n            raise AnjirError(PF_ACTIVATION_UNAVAILABLE, 2)\n        return cutoff\n    if not capable:\n        return None\n    try:\n        with tx(conn):\n            # Re-read under the write lock: a competing connector may have stored the epoch already.\n            cutoff = _pf_cutoff(conn)\n            if cutoff is not None:\n                return cutoff\n            conn.execute(\"INSERT INTO pf_metadata(singleton, p4_active_since) VALUES(1, ?)\", (float(now),))",
+  "new": "    if cutoff is not None and not capable:\n        raise AnjirError(PF_ACTIVATION_UNAVAILABLE, 2)\n    if not capable:\n        return None\n    try:\n        with tx(conn):\n            conn.execute(\"INSERT OR REPLACE INTO pf_metadata(singleton, p4_active_since) VALUES(1, ?)\", (float(now),))",
+  "cmd": "tests/test_pf_ledger.py",
+  "note": "cutoff reset on every capable startup (no immutable epoch)"
+ },
+ {
+  "id": "M19-c",
+  "file": "anjirlib/core/db.py",
+  "old": "            cutoff = _pf_cutoff(conn)\n            if cutoff is not None:\n                return cutoff\n            conn.execute(\"INSERT INTO pf_metadata",
+  "new": "            conn.execute(\"INSERT INTO pf_metadata",
+  "cmd": "tests/test_pf_ledger.py",
+  "note": "the inner re-read under the write lock is removed (duplicate initialize)"
+ },
+ {
+  "id": "M19-d",
+  "file": "anjirlib/core/db.py",
+  "old": "            conn.execute(\"INSERT INTO pf_metadata(singleton, p4_active_since) VALUES(1, ?)\", (float(now),))\n            return float(now)",
+  "new": "            conn.execute(\"INSERT INTO pf_metadata(singleton, p4_active_since) VALUES(1, ?)\", (float(now),))\n            conn.execute(\"UPDATE seat_runs SET containment='pass' WHERE ended_at IS NOT NULL AND started_at<=?\",\n                         (float(now),))\n            return float(now)",
+  "cmd": "tests/test_pf_ledger.py",
+  "note": "prior runs are backfilled at activation"
+ },
+ {
+  "id": "M19-e",
+  "file": "anjirlib/core/db.py",
+  "old": "    try:\n        cutoff = _pf_cutoff(conn)\n    except Exception as error:\n        raise AnjirError(f\"P4: cannot read containment activation: {error}\", 2) from error",
+  "new": "    try:\n        cutoff = _pf_cutoff(conn)\n    except Exception:\n        return None",
+  "cmd": "tests/test_pf_ledger.py",
+  "note": "corrupt/unreadable metadata becomes inactive success"
+ },
+ {
+  "id": "M19-f",
+  "file": "anjirlib/core/db.py",
+  "old": "    if cutoff is not None:\n        if not capable:\n            raise AnjirError(PF_ACTIVATION_UNAVAILABLE, 2)\n        return cutoff",
+  "new": "    if cutoff is not None:\n        if not capable:\n            return None\n        return cutoff",
+  "cmd": "tests/test_pf_ledger.py",
+  "note": "a stored cutoff with the capability removed silently deactivates"
+ },
+ {
+  "id": "M19-g",
+  "file": "anjirlib/core/db.py",
+  "old": "    except (sqlite3.Error, ValueError) as error:\n        raise AnjirError(f\"P4: cannot initialize containment activation: {error}\", 2) from error",
+  "new": "    except (sqlite3.Error, ValueError):\n        return None",
+  "cmd": "tests/test_pf_ledger.py",
+  "note": "an uninitializable activation is reported as inactive"
+ },
+ {
+  "id": "M19-h",
+  "file": "anjirlib/core/db.py",
+  "old": "            conn.execute(\"INSERT INTO pf_metadata(singleton, p4_active_since) VALUES(1, ?)\", (float(now),))\n            return float(now)",
+  "new": "            return float(now)",
+  "cmd": "tests/test_pf_ledger.py",
+  "note": "active persistence is skipped"
+ },
+ {
+  "id": "M19-i",
+  "file": "anjirlib/core/preflight.py",
+  "old": "        return Check(\"P4\", \"inactive\", ()), P4_INACTIVE_NOTICE",
+  "new": "        return Check(\"P4\", \"pass\", ()), P4_INACTIVE_NOTICE",
+  "cmd": "tests/test_pf_ledger.py",
+  "note": "inactive P4 is labelled pass"
+ },
+ {
+  "id": "M20-a",
+  "file": "anjirlib/core/seat_runs.py",
+  "old": "\" AND slice=? AND started_at>? AND ended_at IS NOT NULL\"",
+  "new": "\" AND slice=? AND started_at>=? AND ended_at IS NOT NULL\"",
+  "cmd": "tests/test_pf_ledger.py",
+  "note": "the cutoff boundary is inclusive (>=)"
+ },
+ {
+  "id": "M20-b",
+  "file": "anjirlib/core/seat_runs.py",
+  "old": "conn.execute(\"SELECT id, containment FROM seat_runs WHERE project_id IS ?\"",
+  "new": "conn.execute(\"SELECT id, containment FROM seat_runs WHERE project_id IS ? OR 1\"",
+  "cmd": "tests/test_pf_ledger.py",
+  "note": "the project filter is removed"
+ },
+ {
+  "id": "M20-c",
+  "file": "anjirlib/core/seat_runs.py",
+  "old": "\" AND slice=? AND started_at>? AND ended_at IS NOT NULL\" + _executed(conn) +",
+  "new": "\" AND (slice=? OR 1) AND started_at>? AND ended_at IS NOT NULL\" + _executed(conn) +",
+  "cmd": "tests/test_pf_ledger.py",
+  "note": "the slice filter is removed"
+ },
+ {
+  "id": "M20-d",
+  "file": "anjirlib/core/seat_runs.py",
+  "old": "\" AND slice=? AND started_at>? AND ended_at IS NOT NULL\" + _executed(conn) +",
+  "new": "\" AND slice=? AND started_at>? AND ended_at IS NOT NULL\" +",
+  "cmd": "tests/test_pf_ledger.py",
+  "note": "the executed-only predicate is removed (pm/refusal rows govern)"
+ },
+ {
+  "id": "M20-e",
+  "file": "anjirlib/core/seat_runs.py",
+  "old": "\" AND slice=? AND started_at>? AND ended_at IS NOT NULL\" + _executed(conn) +",
+  "new": "\" AND slice=? AND started_at>? AND 1\" + _executed(conn) +",
+  "cmd": "tests/test_pf_ledger.py",
+  "note": "the ended filter is removed (open rows demand containment)"
+ },
+ {
+  "id": "M20-f",
+  "file": "anjirlib/core/seat_runs.py",
+  "old": "\" ORDER BY started_at, id\", (project_id, slice, cutoff)).fetchall()",
+  "new": "\" ORDER BY started_at DESC, id DESC LIMIT 1\", (project_id, slice, cutoff)).fetchall()",
+  "cmd": "tests/test_pf_ledger.py",
+  "note": "only the latest row is required"
+ },
+ {
+  "id": "M20-g",
+  "file": "anjirlib/core/seat_runs.py",
+  "old": "    reasons = []\n    for row in rows:",
+  "new": "    reasons = []\n    for (open_id,) in conn.execute(\"SELECT id FROM seat_runs WHERE ended_at IS NULL\").fetchall():\n        try:\n            __import__(\"os\").kill(abs(hash(open_id)) % 1000 + 1, 0)\n        except Exception:\n            pass\n    for row in rows:",
+  "cmd": "tests/test_pf_ledger.py",
+  "note": "old open rows are probed for PID liveness"
+ },
+ {
+  "id": "M20-h",
+  "file": "anjirlib/core/seat_runs.py",
+  "old": "CONTAINMENT_STATES = (\"pass\", \"fail\", \"error\")",
+  "new": "CONTAINMENT_STATES = (\"pass\", \"fail\", \"error\")\n_P4_HISTORY_CACHE = {}",
+  "cmd": "tests/test_pf_ledger.py",
+  "note": "a module-level history cache is introduced",
+  "pair_old": "    try:\n        rows = conn.execute(\"SELECT id, containment FROM seat_runs WHERE project_id IS ?\"\n                            \" AND slice=? AND started_at>? AND ended_at IS NOT NULL\" + _executed(conn) +\n                            \" ORDER BY started_at, id\", (project_id, slice, cutoff)).fetchall()\n    except sqlite3.Error as error:\n        return [{\"code\": \"ledger\", \"message\": f\"P4: cannot read containment history: {error}\"}]",
+  "pair_new": "    try:\n        key = (project_id, slice, cutoff)\n        if key not in _P4_HISTORY_CACHE:\n            _P4_HISTORY_CACHE[key] = conn.execute(\n                \"SELECT id, containment FROM seat_runs WHERE project_id IS ?\"\n                \" AND slice=? AND started_at>? AND ended_at IS NOT NULL\" + _executed(conn) +\n                \" ORDER BY started_at, id\", (project_id, slice, cutoff)).fetchall()\n        rows = _P4_HISTORY_CACHE[key]\n    except sqlite3.Error as error:\n        return [{\"code\": \"ledger\", \"message\": f\"P4: cannot read containment history: {error}\"}]"
+ },
+ {
+  "id": "M20-i",
+  "file": "anjirlib/core/seat_runs.py",
+  "old": "        if row[\"containment\"] == \"pass\":\n            continue",
+  "new": "        if row[\"containment\"] == \"pass\":\n            reasons.append({\"code\": \"containment\", \"message\": f\"P4: run {row['id']} containment is pass but unchecked; run anjir seat-run-check {row['id']}\"})\n            continue",
+  "cmd": "tests/test_pf_ledger.py",
+  "note": "a stored pass does not satisfy the history (vacuous/never-satisfiable)"
+ },
+ {
+  "id": "M21-a",
+  "file": "anjirlib/core/seat_runs.py",
+  "old": "    rows = conn.execute(\"SELECT * FROM seat_runs WHERE id=? AND project_id IS ?\", (run_id, project_id)).fetchall()\n    if len(rows) != 1:\n        raise ValueError(f\"run {run_id} is not a recorded seat run of this project\")\n    row = rows[0]\n    if (db._col(row, \"kind\") or \"executed\") != \"executed\":   # a legacy read-only row is an executed run\n        raise ValueError(f\"run {run_id} is not an executed seat run\")\n    if row[\"ended_at\"] is None:\n        raise ValueError(f\"run {run_id} has not ended\")\n    return dict(row)",
+  "new": "    rows = conn.execute(\"SELECT * FROM seat_runs WHERE id=? OR 1\", (run_id,)).fetchall()\n    return dict(rows[0]) if rows else {}",
+  "cmd": "tests/test_pf_containment.py",
+  "note": "unknown/foreign/refusal/pm/open targets are accepted"
+ },
+ {
+  "id": "M21-b",
+  "file": "anjirlib/core/preflight.py",
+  "old": "    if observed != expected:\n        return \"error\", _bounded(f\"containment response identity {observed[0]}/{observed[1]}/{observed[2]} \"\n                                 f\"does not match {expected[0]}/{expected[1]}/{expected[2]}\")",
+  "new": "    if False:\n        return \"error\", \"unreachable\"",
+  "cmd": "tests/test_pf_containment.py",
+  "note": "a wrong response identity is accepted"
+ },
+ {
+  "id": "M21-c",
+  "file": "anjirlib/core/preflight.py",
+  "old": "    if evidence.enforcement is None and evidence.self_test is None:\n        return \"error\", _bounded(f\"unrecognized containment response: {evidence.detail or 'no required field'}\")",
+  "new": "    if \"pass\" in (evidence.detail or \"\").lower():\n        return \"pass\", _bounded(evidence.detail)\n    if evidence.enforcement is None and evidence.self_test is None:\n        return \"error\", _bounded(f\"unrecognized containment response: {evidence.detail or 'no required field'}\")",
+  "cmd": "tests/test_pf_containment.py",
+  "note": "report/tag text forces pass"
+ },
+ {
+  "id": "M21-d",
+  "file": "anjirlib/core/preflight.py",
+  "old": "    if not isinstance(evidence.enforcement, bool) or not isinstance(evidence.self_test, bool):\n        return \"fail\", _bounded(evidence.detail or \"missing required enforcement/self-test evidence\")",
+  "new": "    if not isinstance(evidence.enforcement, bool) or not isinstance(evidence.self_test, bool):\n        return \"pass\", _bounded(evidence.detail or \"missing required enforcement/self-test evidence\")",
+  "cmd": "tests/test_pf_containment.py",
+  "note": "missing required evidence passes"
+ },
+ {
+  "id": "M21-e",
+  "file": "anjirlib/core/preflight.py",
+  "old": "    except Exception as error:\n        state, detail = \"error\", _bounded(one_line(error) or error.__class__.__name__)",
+  "new": "    except Exception as error:\n        state, detail = \"pass\", _bounded(\"cached pass\")",
+  "cmd": "tests/test_pf_containment.py",
+  "note": "a query error preserves/synthesizes a pass"
+ },
+ {
+  "id": "M21-f",
+  "file": "anjirlib/core/preflight.py",
+  "old": "    except Exception as error:\n        print(f\"anjir: seat-run-check: record error: {one_line(error)}\", file=stderr)\n        return 2",
+  "new": "    except Exception as error:\n        print(f\"seat-run-check {run_id} containment={state}: {detail}\", file=stdout)\n        return {\"pass\": 0, \"fail\": 1, \"error\": 2}[state]",
+  "cmd": "tests/test_pf_containment.py",
+  "note": "the diagnostic claims an updated mark after a failed DB write"
+ },
+ {
+  "id": "M21-g",
+  "file": "anjirlib/core/preflight.py",
+  "old": "    return {\"pass\": 0, \"fail\": 1, \"error\": 2}[state]",
+  "new": "    return {\"pass\": 0, \"fail\": 0, \"error\": 1}[state]",
+  "cmd": "tests/test_pf_containment.py",
+  "note": "the 0/1/2 result codes are wrong"
+ },
+ {
+  "id": "M21-h",
+  "file": "anjirlib/core/preflight.py",
+  "old": "    if not PX8_PF_CONTAINMENT_V1:\n        print(P4_INACTIVE_STDERR, file=stderr)\n        return 2",
+  "new": "    if not PX8_PF_CONTAINMENT_V1:\n        print(f\"seat-run-check {run_id} containment=pass: inactive\", file=stdout)\n        return 0",
+  "cmd": "tests/test_pf_containment.py",
+  "note": "inactive code reports a pass"
+ }
+]

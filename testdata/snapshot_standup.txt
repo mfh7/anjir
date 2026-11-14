@@ -1,0 +1,10 @@
+STANDUP 2026-09-20 14:13 .. 2026-09-21 14:13 (all projects)
+TEAM
+  cc     claude alive fake-model  sent 2 received 1
+  terra  codex  alive fake-model  sent 1 received 2
+CONVERSATIONS
+  c1  cc, terra  3 msgs  hops 3/12  last 14:13  open
+NEEDS ATTENTION
+  c1 m-000000000003 cc->terra verdict pending (unacked) 0m
+TOTALS
+  messages 3  notices 0  verdicts ok 0 blocking 0

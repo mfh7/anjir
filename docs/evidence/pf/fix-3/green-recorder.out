@@ -1,0 +1,16 @@
+test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix)
+AC11: closed grammar, model binding, Pi session link, fixed prompt and the opencode message. ... ok
+test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root)
+AC10: stored byte equality, slice root, cwd HEAD and the pre-spawn identity recheck. ... ok
+test_p2_model_and_child_account_binding (test_pf_recorder.PFRecorderWiredTest.test_p2_model_and_child_account_binding)
+AC8: lane prefixes, unknown alias, config-dir cases, HOME and the captured capacity invocation. ... ok
+test_p3_changed_before_spawn_hook (test_pf_recorder.PFRecorderWiredTest.test_p3_changed_before_spawn_hook)
+AC20: the two identity rereads bracket the hook; a change anywhere refuses without a spawn. ... ok
+test_p3_owned_stdin_and_prompt (test_pf_recorder.PFRecorderWiredTest.test_p3_owned_stdin_and_prompt)
+AC12: Claude receives the checked bytes and EOF; Pi/Codex the fixed prompt; caller stdin is unused. ... ok
+test_pf_refusal_is_durable_no_spawn (test_pf_recorder.PFRecorderWiredTest.test_pf_refusal_is_durable_no_spawn) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 11.968s
+
+OK

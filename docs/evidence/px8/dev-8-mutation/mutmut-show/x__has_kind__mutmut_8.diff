@@ -1,0 +1,9 @@
+# anjirlib.core.seat_runs.x__has_kind__mutmut_8: survived
+--- anjirlib/core/seat_runs.py
++++ anjirlib/core/seat_runs.py
+@@ -1,4 +1,4 @@
+ def _has_kind(conn: object) -> bool:
+     """PX8 §11: whether this ledger has the additive `kind` column; a missing table has no rows.
+     Locked/malformed databases still raise: absence is not an OperationalError."""
+-    return any(row[1] == 'kind' for row in conn.execute('PRAGMA table_info(seat_runs)'))
++    return any(row[1] == 'kind' for row in conn.execute('pragma table_info(seat_runs)'))

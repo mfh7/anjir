@@ -1,0 +1,5 @@
+schema = 1
+version = "0.39.0"
+seats = ["project-manager", "senior-advisor", "process-auditor", "external-researcher", "spike-investigator", "design-writer", "ui-designer", "spec-writer", "spec-reviewer", "plan-writer", "plan-reviewer", "plan-dry-runner", "code-writer", "code-reviewer", "behavior-verifier", "test-suite-runner", "test-quality-auditor", "security-reviewer", "system-operator", "document-writer", "mechanical-worker"]
+actors = ["opus", "sol", "glm", "glm-kenari", "terra", "code-writer-high", "code-writer-cloud", "code-writer-mid", "code-writer-budget", "code-writer-low"]
+settings = []

@@ -1,0 +1,32 @@
+[
+ {
+  "control": "C1",
+  "file": "tests/test_pf_ledger.py",
+  "edit": "'\"P4: cannot read containment history: \"' -> '\"P4: cannot read containment state: \"'",
+  "occurrences": 1,
+  "red_exit": 1,
+  "green_exit": 0,
+  "restored_sha_equal": true,
+  "decisive": "AssertionError: False is not true | Ran 5 tests in 1.636s | FAILED (failures=1)"
+ },
+ {
+  "control": "C2",
+  "file": "tests/test_pf_containment.py",
+  "edit": "'containment=pass: enforcement ok; self-test ok' -> 'containment=pass: enforcement ok; self-test ok!'",
+  "occurrences": 1,
+  "red_exit": 1,
+  "green_exit": 0,
+  "restored_sha_equal": true,
+  "decisive": "AssertionError: 'seat[13 chars]000000000001 containment=pass: enforcement ok; self-test ok\\n' != 'seat[13 chars]000000000001 containment=pass: enforcement ok; self-test ok!\\n' | Ran 1 test in 0.015s | FAILED (failures=1)"
+ },
+ {
+  "control": "C3",
+  "file": "tests/test_pf_containment.py",
+  "edit": "'INACTIVE = \"anjir: seat-run-check: PX8 containment' -> 'INACTIVE = \"anjir: seat-run-check: PX8 containment'",
+  "occurrences": 1,
+  "red_exit": 1,
+  "green_exit": 0,
+  "restored_sha_equal": true,
+  "decisive": "AssertionError: 'anjir: seat-run-check: PX8 containment is inactive\\n' != 'anjir: seat-run-check: PX8 containment is not active\\n' | Ran 1 test in 0.014s | FAILED (failures=1)"
+ }
+]

@@ -1,0 +1,32 @@
+# /private/tmp top-level entries newer than this run start (2026-10-20 01:43 UTC):
+/private/tmp
+/private/tmp/cc-socks
+/private/tmp/claude-501
+/private/tmp/new_cot.txt
+/private/tmp/old_cot.txt
+/private/tmp/oldq.txt
+/private/tmp/pf-d3
+/private/tmp/px8-d8
+/private/tmp/px8-d8b
+/private/tmp/px8-g8
+/private/tmp/px8-g8b
+/private/tmp/zeb_def_ipc_17278
+/private/tmp/zeb_def_ipc_25954
+/private/tmp/zeb_def_ipc_40310
+/private/tmp/zeb_def_ipc_43499
+/private/tmp/zeb_def_ipc_64418
+/private/tmp/zeb_def_ipc_77889
+/private/tmp/zeb_def_ipc_79736
+/private/tmp/zeb_def_ipc_8705
+/private/tmp/zeb_def_ipc_98578
+# entries directly under this TMPDIR:
+/private/tmp/pf-d3
+/private/tmp/pf-d3/empty-cfg
+/private/tmp/pf-d3/fix3-preflight.py.bak
+/private/tmp/pf-d3/fix3-red-preflight.py.bak
+/private/tmp/pf-d3/jiti
+/private/tmp/pf-d3/longtmpdirlongtmpdirlongtmpdirlongtmpdirlongtmpdirlongtmpdirlongtmpdirlongtmpdirlongtmpdir
+/private/tmp/pf-d3/node-compile-cache
+# copy worktree status:
+?? BRIEF.md
+?? DONE.md

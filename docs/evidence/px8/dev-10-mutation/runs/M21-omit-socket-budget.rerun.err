@@ -1,0 +1,32 @@
+..runner: handler failed: BrokenPipeError(32, 'Broken pipe')
+..runner: refused request: expected 3 descriptors, received 0; extra or truncated descriptors are refused
+runner: refused request: expected 3 descriptors, received 4; extra or truncated descriptors are refused
+runner: refused request: expected 0 descriptors, received 3; extra or truncated descriptors are refused
+.runner: connection reader: [Errno 9] Bad file descriptor
+runner: refused connection: peer identity unavailable: [Errno 57] Socket is not connected
+..runner: refused connection: peer identity unavailable: no peer
+..usage: python -B -m anjirlib.core.seat_runner --serve ENDPOINT [--anjir-home HOME]
+usage: python -B -m anjirlib.core.seat_runner --serve ENDPOINT [--anjir-home HOME]
+../Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 30342 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+runner: replacing a dead runner pid=30342 at /private/tmp/px8-d10/su_43qbb/main/sock
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 30363 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+runner: refused connection: peer identity unavailable: [Errno 57] Socket is not connected
+runner: replacing a dead runner pid=30416 at /private/tmp/px8-d10/su_43qbb/forged/sock
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 30418 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 30423 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/traceback.py:241: ResourceWarning: unclosed <socket.socket fd=6, family=1, type=1, proto=0>
+  tb.tb_frame.clear()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.
+----------------------------------------------------------------------
+Ran 13 tests in 43.433s
+
+OK

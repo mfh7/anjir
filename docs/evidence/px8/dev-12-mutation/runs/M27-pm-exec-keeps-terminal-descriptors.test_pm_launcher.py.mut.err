@@ -1,0 +1,23 @@
+.runner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+F...
+======================================================================
+FAIL: test_pm_exec (test_pm_launcher.PmExecTest.test_pm_exec) (aspect='the terminal is preserved by direct exec, never proxied')
+Spec §13: runner first, no descriptors, kernel peer identity, and a direct exec that keeps the tty.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 601, in test_pm_exec
+    self.assertEqual(self.launch(), 0)
+                     ^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 486, in launch
+    return pm_launcher.launch(list(argv), project_root=self.repo, worktrees_root=self.worktrees,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/pm_launcher.py", line 164, in launch
+    __import__("shutil").get_terminal_size()
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 607, in refuse
+    raise AssertionError(f"a PM launch must not use {name}: the exec'ed PM owns the terminal")
+AssertionError: a PM launch must not use get_terminal_size: the exec'ed PM owns the terminal
+
+----------------------------------------------------------------------
+Ran 5 tests in 3.268s
+
+FAILED (failures=1)

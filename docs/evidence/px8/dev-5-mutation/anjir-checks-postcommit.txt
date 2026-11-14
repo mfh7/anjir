@@ -1,0 +1,6 @@
+run start: 2026-10-19T03:30:45Z (1792380645.0)
+/private/tmp/anjir: 617 entries scanned, 0 newer than run start
+   listing hash: 2cb8d19061e6539978f8319bf2a0260a9548b63943d8bb7ff77672451ba6611a (617 paths)
+/private/tmp/anjir-ctl: ABSENT (nothing new)
+/private/tmp direct children newer than run start: 1
+   NEW /private/tmp/zeb_def_ipc_72767 2026-10-19T03:58:25Z

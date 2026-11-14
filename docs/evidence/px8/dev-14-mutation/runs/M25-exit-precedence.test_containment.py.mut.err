@@ -1,0 +1,35 @@
+..............F...
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='active-before-fail')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 287, in query_verdict_matrix
+    case.assertEqual((rc, text.splitlines()[0].split()[-1]), (2, "result=error"), text)
+AssertionError: Tuples differ: (1, 'result=fail') != (2, 'result=error')
+
+First differing element 0:
+1
+2
+
+- (1, 'result=fail')
++ (2, 'result=error') : containment project=p-p slice=px8 since=2023-11-14T22:13:20Z seats=2 result=fail
+run r-fail kind=seat backend=- self-test=- state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+run r-active kind=seat backend=mac-seatbelt self-test=pass state=active
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings []
+
+----------------------------------------------------------------------
+Ran 18 tests in 3.489s
+
+FAILED (failures=1)

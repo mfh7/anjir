@@ -1,0 +1,228 @@
+test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) ... 
+  test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad="'missing'") ... FAIL
+  test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad='None') ... FAIL
+  test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad='True') ... FAIL
+  test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad='False') ... FAIL
+  test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad="'x'") ... FAIL
+  test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad='nan') ... FAIL
+  test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad='inf') ... FAIL
+test_chatgpt_api_present_invalid_window_uses_rollout_fallback (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_chatgpt_api_present_invalid_window_uses_rollout_fallback) ... 
+  test_chatgpt_api_present_invalid_window_uses_rollout_fallback (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_chatgpt_api_present_invalid_window_uses_rollout_fallback) (window='primary_window', bad='True') ... FAIL
+  test_chatgpt_api_present_invalid_window_uses_rollout_fallback (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_chatgpt_api_present_invalid_window_uses_rollout_fallback) (window='primary_window', bad='False') ... FAIL
+  test_chatgpt_api_present_invalid_window_uses_rollout_fallback (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_chatgpt_api_present_invalid_window_uses_rollout_fallback) (window='secondary_window', bad='True') ... FAIL
+  test_chatgpt_api_present_invalid_window_uses_rollout_fallback (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_chatgpt_api_present_invalid_window_uses_rollout_fallback) (window='secondary_window', bad='False') ... FAIL
+test_claude_present_invalid_utilization_fails_each_account (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_claude_present_invalid_utilization_fails_each_account) ... 
+  test_claude_present_invalid_utilization_fails_each_account (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_claude_present_invalid_utilization_fails_each_account) (bad="'missing'") ... FAIL
+  test_claude_present_invalid_utilization_fails_each_account (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_claude_present_invalid_utilization_fails_each_account) (bad='None') ... FAIL
+  test_claude_present_invalid_utilization_fails_each_account (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_claude_present_invalid_utilization_fails_each_account) (bad='True') ... FAIL
+  test_claude_present_invalid_utilization_fails_each_account (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_claude_present_invalid_utilization_fails_each_account) (bad='False') ... FAIL
+
+======================================================================
+FAIL: test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad="'missing'")
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 772, in test_actual_rollout_fallback_rejects_invalid_measurements
+    self.assertEqual([s for _, s in lines], ["unknown"])
+AssertionError: Lists differ: ['stale'] != ['unknown']
+
+First differing element 0:
+'stale'
+'unknown'
+
+- ['stale']
++ ['unknown']
+
+======================================================================
+FAIL: test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad='None')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 773, in test_actual_rollout_fallback_rejects_invalid_measurements
+    self.assertIn("reason=parse", lines[0][0])
+AssertionError: 'reason=parse' not found in 'lane=chatgpt account=- window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=error'
+
+======================================================================
+FAIL: test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad='True')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 772, in test_actual_rollout_fallback_rejects_invalid_measurements
+    self.assertEqual([s for _, s in lines], ["unknown"])
+AssertionError: Lists differ: ['stale'] != ['unknown']
+
+First differing element 0:
+'stale'
+'unknown'
+
+- ['stale']
++ ['unknown']
+
+======================================================================
+FAIL: test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad='False')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 772, in test_actual_rollout_fallback_rejects_invalid_measurements
+    self.assertEqual([s for _, s in lines], ["unknown"])
+AssertionError: Lists differ: ['stale'] != ['unknown']
+
+First differing element 0:
+'stale'
+'unknown'
+
+- ['stale']
++ ['unknown']
+
+======================================================================
+FAIL: test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad="'x'")
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 773, in test_actual_rollout_fallback_rejects_invalid_measurements
+    self.assertIn("reason=parse", lines[0][0])
+AssertionError: 'reason=parse' not found in 'lane=chatgpt account=- window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=error'
+
+======================================================================
+FAIL: test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad='nan')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 773, in test_actual_rollout_fallback_rejects_invalid_measurements
+    self.assertIn("reason=parse", lines[0][0])
+AssertionError: 'reason=parse' not found in 'lane=chatgpt account=- window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=error'
+
+======================================================================
+FAIL: test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad='inf')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 773, in test_actual_rollout_fallback_rejects_invalid_measurements
+    self.assertIn("reason=parse", lines[0][0])
+AssertionError: 'reason=parse' not found in 'lane=chatgpt account=- window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=error'
+
+======================================================================
+FAIL: test_chatgpt_api_present_invalid_window_uses_rollout_fallback (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_chatgpt_api_present_invalid_window_uses_rollout_fallback) (window='primary_window', bad='True')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 752, in test_chatgpt_api_present_invalid_window_uses_rollout_fallback
+    self.assertEqual([s for _, s in lines], ["stale"])
+AssertionError: Lists differ: ['ok'] != ['stale']
+
+First differing element 0:
+'ok'
+'stale'
+
+- ['ok']
++ ['stale']
+
+======================================================================
+FAIL: test_chatgpt_api_present_invalid_window_uses_rollout_fallback (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_chatgpt_api_present_invalid_window_uses_rollout_fallback) (window='primary_window', bad='False')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 752, in test_chatgpt_api_present_invalid_window_uses_rollout_fallback
+    self.assertEqual([s for _, s in lines], ["stale"])
+AssertionError: Lists differ: ['ok'] != ['stale']
+
+First differing element 0:
+'ok'
+'stale'
+
+- ['ok']
++ ['stale']
+
+======================================================================
+FAIL: test_chatgpt_api_present_invalid_window_uses_rollout_fallback (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_chatgpt_api_present_invalid_window_uses_rollout_fallback) (window='secondary_window', bad='True')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 752, in test_chatgpt_api_present_invalid_window_uses_rollout_fallback
+    self.assertEqual([s for _, s in lines], ["stale"])
+AssertionError: Lists differ: ['ok'] != ['stale']
+
+First differing element 0:
+'ok'
+'stale'
+
+- ['ok']
++ ['stale']
+
+======================================================================
+FAIL: test_chatgpt_api_present_invalid_window_uses_rollout_fallback (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_chatgpt_api_present_invalid_window_uses_rollout_fallback) (window='secondary_window', bad='False')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 752, in test_chatgpt_api_present_invalid_window_uses_rollout_fallback
+    self.assertEqual([s for _, s in lines], ["stale"])
+AssertionError: Lists differ: ['ok'] != ['stale']
+
+First differing element 0:
+'ok'
+'stale'
+
+- ['ok']
++ ['stale']
+
+======================================================================
+FAIL: test_claude_present_invalid_utilization_fails_each_account (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_claude_present_invalid_utilization_fails_each_account) (bad="'missing'")
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 732, in test_claude_present_invalid_utilization_fails_each_account
+    self.assertEqual([state for _, state in lines], ["unknown", "unknown"])
+AssertionError: Lists differ: ['ok', 'ok'] != ['unknown', 'unknown']
+
+First differing element 0:
+'ok'
+'unknown'
+
+- ['ok', 'ok']
++ ['unknown', 'unknown']
+
+======================================================================
+FAIL: test_claude_present_invalid_utilization_fails_each_account (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_claude_present_invalid_utilization_fails_each_account) (bad='None')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 732, in test_claude_present_invalid_utilization_fails_each_account
+    self.assertEqual([state for _, state in lines], ["unknown", "unknown"])
+AssertionError: Lists differ: ['ok', 'ok'] != ['unknown', 'unknown']
+
+First differing element 0:
+'ok'
+'unknown'
+
+- ['ok', 'ok']
++ ['unknown', 'unknown']
+
+======================================================================
+FAIL: test_claude_present_invalid_utilization_fails_each_account (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_claude_present_invalid_utilization_fails_each_account) (bad='True')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 732, in test_claude_present_invalid_utilization_fails_each_account
+    self.assertEqual([state for _, state in lines], ["unknown", "unknown"])
+AssertionError: Lists differ: ['ok', 'ok', 'ok', 'ok'] != ['unknown', 'unknown']
+
+First differing element 0:
+'ok'
+'unknown'
+
+First list contains 2 additional elements.
+First extra element 2:
+'ok'
+
+- ['ok', 'ok', 'ok', 'ok']
++ ['unknown', 'unknown']
+
+======================================================================
+FAIL: test_claude_present_invalid_utilization_fails_each_account (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_claude_present_invalid_utilization_fails_each_account) (bad='False')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 732, in test_claude_present_invalid_utilization_fails_each_account
+    self.assertEqual([state for _, state in lines], ["unknown", "unknown"])
+AssertionError: Lists differ: ['ok', 'ok', 'ok', 'ok'] != ['unknown', 'unknown']
+
+First differing element 0:
+'ok'
+'unknown'
+
+First list contains 2 additional elements.
+First extra element 2:
+'ok'
+
+- ['ok', 'ok', 'ok', 'ok']
++ ['unknown', 'unknown']
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.030s
+
+FAILED (failures=15)

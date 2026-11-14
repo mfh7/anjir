@@ -1,0 +1,38 @@
+.runner: handler failed: BrokenPipeError(32, 'Broken pipe')
+..runner: refused request: expected 3 descriptors, received 0; extra or truncated descriptors are refused
+runner: refused request: expected 3 descriptors, received 4; extra or truncated descriptors are refused
+runner: refused request: expected 0 descriptors, received 3; extra or truncated descriptors are refused
+.runner: refused connection: peer identity unavailable: [Errno 57] Socket is not connected
+..Frunner: refused connection: peer identity unavailable: no peer
+usage: python -B -m anjirlib.core.seat_runner --serve ENDPOINT [--anjir-home HOME]
+usage: python -B -m anjirlib.core.seat_runner --serve ENDPOINT [--anjir-home HOME]
+../Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 70050 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+runner: replacing a dead runner pid=70050 at /private/tmp/px8-d9/v7eb2g4f/main/sock
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 70070 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+runner: refused connection: peer identity unavailable: [Errno 57] Socket is not connected
+runner: replacing a dead runner pid=70086 at /private/tmp/px8-d9/v7eb2g4f/forged/sock
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 70088 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 70100 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.
+======================================================================
+FAIL: test_peer_boundary (test_seat_runner.PeerBoundaryTest.test_peer_boundary) (aspect='a caller-supplied pid is never trusted')
+Spec §3: kernel peer credentials, uid/group/profile/namespace refusal and PM acceptance.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runner.py", line 657, in test_peer_boundary
+    with self.assertRaises(seat_runner.AnjirError) as caught:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: AnjirError not raised
+
+----------------------------------------------------------------------
+Ran 10 tests in 42.664s
+
+FAILED (failures=1)

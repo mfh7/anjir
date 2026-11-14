@@ -1,0 +1,15 @@
+..F.........
+======================================================================
+FAIL: test_s11_spawn_errors (test_seat_runs_process.ProcBase.test_s11_spawn_errors)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_seat_runs_process.py", line 199, in test_s11_spawn_errors
+    self.assertEqual(r.returncode, 127, r.stderr)
+AssertionError: 2 != 127 : seat developer is not a roster seat of this project: no actor recorded
+anjir: seat-run: pf: P2: unsupported Claude account directory /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1-tmp/caller-profile
+
+
+----------------------------------------------------------------------
+Ran 12 tests in 14.670s
+
+FAILED (failures=1)

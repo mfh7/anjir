@@ -1,0 +1,40 @@
+# /private/tmp/anjir checks after every mutation round (2026-10-19T01:41:31Z)
+## after round-3 (final)
+$ find /private/tmp/anjir -mindepth 1 | wc -l
+       0
+$ ls -la /private/tmp/anjir
+total 0
+drwxr-xr-x@   2 user  wheel     64 Oct 19 07:26 .
+drwxrwxrwt  501 root    wheel  16032 Oct 19 08:41 ..
+$ ls -la /private/tmp/anjir-ctl
+ls: /private/tmp/anjir-ctl: No such file or directory
+
+## where the runtime-roots bypass mutants wrote instead (pre-step constant)
+$ ls "$TMPDIR"/anjir "$TMPDIR"/anjir-ctl
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-3-tmp/anjir:
+total 0
+drwxr-xr-x@  5 user  wheel  160 Oct 19 08:41 .
+drwxr-xr-x@ 13 user  wheel  416 Oct 19 08:41 ..
+drwx------@  3 user  wheel   96 Oct 19 08:41 aaaaaaaa
+drwx------@  3 user  wheel   96 Oct 19 08:41 p
+drwx------@  4 user  wheel  128 Oct 19 08:37 r
+
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-3-tmp/anjir-ctl:
+total 24
+drwx------@  7 user  wheel  224 Oct 19 08:41 .
+drwxr-xr-x@ 13 user  wheel  416 Oct 19 08:41 ..
+-rw-------@  1 user  wheel    0 Oct 19 08:41 r-333333333333
+-rw-------@  1 user  wheel    0 Oct 19 08:41 r-333333333333.no
+-rw-------@  1 user  wheel   39 Oct 19 08:41 r-333333333333:ctl-sentinel
+-rw-------@  1 user  wheel    1 Oct 19 08:41 r-777777777777
+-rw-------@  1 user  wheel    1 Oct 19 08:41 r-777777777777.no
+
+## final check after the post-commit suite (2026-10-19T01:59:41Z)
+$ find /private/tmp/anjir -mindepth 1 | wc -l
+       0
+$ ls -la /private/tmp/anjir-ctl
+ls: /private/tmp/anjir-ctl: No such file or directory
+
+## note: /private/tmp/anjir-pi-* dirs dated 2026-10-16..19 predate this run (tests/test_pi_adapter.py:137,
+## tests/test_pi_register.py:27, tests/test_send.py:351 still use dir="/tmp" — Task 14's change, untouched by Task 3).
+## The 08:58 entry was created and removed by a concurrent dev-pf-4 suite run (ps cwd proves another seat).

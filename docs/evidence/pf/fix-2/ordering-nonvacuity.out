@@ -1,0 +1,9 @@
+test_empty_expected_needs_no_ordering (__main__.Probe.test_empty_expected_needs_no_ordering) ... ok
+test_misordered_fails (__main__.Probe.test_misordered_fails) ... ok
+test_missing_start_fails (__main__.Probe.test_missing_start_fails) ... ok
+test_ordered_passes (__main__.Probe.test_ordered_passes) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.000s
+
+OK

@@ -1,0 +1,4 @@
+cmd: rg -n 'OVERRIDE|CONTAINMENT_TMP|BRIEFS_DIR|mtime|find ' scripts/containment.sh scripts/gate.sh < /dev/null
+exit: 1 (no matches -- expected: no old containment scan/override implementation remains; stamp mtime is solely query behaviour inside seat_reports)
+stdout: (empty)
+stderr: (empty)

@@ -1,0 +1,32 @@
+..........F.......
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='stamp-is-a-directory')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 332, in query_error_matrix
+    case.assertEqual((rc, out), (2, ""), out)
+AssertionError: Tuples differ: (0, 'containment project=712a5b1c5d2601840[419 chars]]\n') != (2, '')
+
+First differing element 0:
+0
+2
+
++ (2, '')
+- (0,
+-  'containment project=712a5b1c5d26018405fd092c965ee248cc7b68c1 slice=px8 '
+-  'since=2026-10-21T14:40:39Z seats=0 result=pass\n'
+-  'refusals\n'
+-  'pm-sessions\n'
+-  'warnings ["stream-missing: '
+-  '/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/.devrun/px2/tmpuvjtniwc/anjir-home/runner/mac-stream.ndjson '
+-  'is unreadable; no Mac report rows were ingested. This is a report warning, '
+-  'not an enforcement or completion verdict."]\n') : containment project=712a5b1c5d26018405fd092c965ee248cc7b68c1 slice=px8 since=2026-10-21T14:40:39Z seats=0 result=pass
+refusals
+pm-sessions
+warnings ["stream-missing: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/.devrun/px2/tmpuvjtniwc/anjir-home/runner/mac-stream.ndjson is unreadable; no Mac report rows were ingested. This is a report warning, not an enforcement or completion verdict."]
+
+
+----------------------------------------------------------------------
+Ran 18 tests in 3.444s
+
+FAILED (failures=1)

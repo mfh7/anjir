@@ -1,0 +1,13 @@
+# PI-BATCH-A-MECHANISM-CONSULT-20261015-01
+
+External Pi coordinator consultation, NOT a native-human grant, registered Pi ledger approval, inference request or GO. Source successor 01a13ced-e990-71ba-bf29-34e855805a15 / openai/gpt-6.1-sol independently verified. GO report 9f9cbb879975774b6ff99575f92f209cc830b0b608943af436994003bd024600 collected; bootstrap classifier denial preserved. Do not replay /new, bootstrap or pilot.
+
+Preparation-only: identify an existing, natively permitted PM-owned tool-less Z.ai glm-5.3 spec-author mechanism and existing independent Opus BA route. No author/reviewer invocation, inference probe, permission-rule/config edit, installs, new controllers, user-as-command-runner default or direct-Pi fallback. Do not alter unrelated SO work. If your native policy denies this consultation's requested checks, report the precise gate; do not workaround it.
+
+Candidate local inputs: eight hash-pinned files, 158842 UTF-8 bytes: SPEC (49 IDs+B-01), D0 design, selected-contract bundle, disposition/test map, both completed D0 review reports, PM gate and decisions. No secrets/transcripts/live ledger/user analysis. Before any later launch, confirm Z.ai private-repo input policy; exact serialized token accounting/context and output ceiling; reasoning-in-max_tokens semantics; current Z.ai Coding Plan and Opus subscription capacity via already-permitted read-only observations (no keys/config values). Label unknown/unavailable rather than probing via inference.
+
+Coordinator PROPOSAL, not approved: one GLM spec author max 24000 output tokens, one Opus BA max 8000, conditional one GLM patch max 12000 + one same-reviewer delta max 4000; maximum four calls / 48000 output tokens, 15-minute proposed author deadline; no retries/resume/fallback. Input/repeated context costs are additional. Review full relevant contracts; no code/test bodies, Batch B/F0 or real workers. If bounds cannot be enforced or fit, recommend a revised bounded envelope without launching anything.
+
+Return exact allowed mechanism/permission limitations, available capacity evidence versus unknowns, provider input-policy status, enforceable limits, smallest native-human action if truly required, and a recommended bounded next step. Existing pilot native curl and /new authority do NOT establish unattended Batch A permission.
+
+Publish pending then terminal status with report path and SHA-256 at the exact pointer /Users/user/VSCode/anjir/.devrun/pi-outbox/PI-BATCH-A-MECHANISM-CONSULT-20261015-01.md. Pi collects itself; do not ask user to relay report/path. This consultation does not authorize model batch launch or override classifier.

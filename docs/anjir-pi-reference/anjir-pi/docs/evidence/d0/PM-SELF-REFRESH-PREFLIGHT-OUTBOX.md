@@ -1,0 +1,1 @@
+status: blocked | report: /Users/user/VSCode/anjir/.devrun/pi-outbox/PI-SELF-REFRESH-PREFLIGHT-20261015-01/REPORT.md | sha256: fea17f32739af3b38ca3501825d7ef95cb4191c66addb1b1f1fb5f3222498016 | updated: 2026-10-15T00:09:24Z

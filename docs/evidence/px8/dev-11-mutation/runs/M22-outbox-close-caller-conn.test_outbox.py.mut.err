@@ -1,0 +1,31 @@
+........FF....................................
+======================================================================
+FAIL: test_outbox_in_turn_is_delivered_and_removed (test_outbox.TestCodexStop.test_outbox_in_turn_is_delivered_and_removed) (seat_tag='r-000000000000')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_outbox.py", line 96, in test_outbox_in_turn_is_delivered_and_removed
+    core_outbox.codex_stop(conn, payload, adapters=adapters, now=now)
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/anjirlib/core/outbox.py", line 208, in codex_stop
+    conn.close()
+    ^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_outbox.py", line 88, in __getattr__
+    raise AssertionError(f"seat hook touched the caller-owned connection ({name})")
+AssertionError: seat hook touched the caller-owned connection (close)
+
+======================================================================
+FAIL: test_outbox_in_turn_is_delivered_and_removed (test_outbox.TestCodexStop.test_outbox_in_turn_is_delivered_and_removed) (seat_tag='x')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_outbox.py", line 96, in test_outbox_in_turn_is_delivered_and_removed
+    core_outbox.codex_stop(conn, payload, adapters=adapters, now=now)
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/anjirlib/core/outbox.py", line 208, in codex_stop
+    conn.close()
+    ^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_outbox.py", line 88, in __getattr__
+    raise AssertionError(f"seat hook touched the caller-owned connection ({name})")
+AssertionError: seat hook touched the caller-owned connection (close)
+
+----------------------------------------------------------------------
+Ran 45 tests in 2.215s
+
+FAILED (failures=2)

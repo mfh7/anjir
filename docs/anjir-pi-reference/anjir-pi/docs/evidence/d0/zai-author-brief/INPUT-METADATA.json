@@ -1,0 +1,101 @@
+{
+  "status": "brief-only-no-inference",
+  "directive_report_sha256": "04e778b56de4d164613cbd27e40c91fd6cb231f670b98ce63362edca3c2a4f53",
+  "decision_excerpt": {
+    "path": "anjir-pi/docs/DECISIONS.md",
+    "lines": [
+      138,
+      143
+    ],
+    "source_sha256": "7f6386e2ec11c82ee09ca2981a4336f9288883c3a9907d64a2f9850adaf432bf",
+    "excerpt_sha256": "0cde476ea7a273a3527f52e2fa91b346760130f8c3bed48f097d9b69de8c996d",
+    "utf8_bytes": 1728
+  },
+  "parts": [
+    {
+      "path": "part-01.md",
+      "bytes": 109041,
+      "sha256": "42083a207e16fc9558c79f7fa038c2f159c7455a29fc35f146a0cb3b82cdc708",
+      "assigned_ids": [
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-06",
+        "I-01",
+        "I-02",
+        "I-03",
+        "I-04",
+        "I-05",
+        "I-06",
+        "R-01",
+        "R-02",
+        "R-03",
+        "R-04",
+        "R-05",
+        "W-01",
+        "W-02",
+        "W-03",
+        "W-04",
+        "W-05",
+        "W-06",
+        "W-07",
+        "C-01",
+        "C-02",
+        "C-03",
+        "C-04",
+        "C-05",
+        "C-06",
+        "C-07",
+        "C-08",
+        "C-09"
+      ],
+      "complete_sources": [
+        "anjir-pi/docs/SPEC.md",
+        "anjir-pi/docs/design/D0-native-pi-foundation.md",
+        "anjir-pi/docs/design/D0-09-review-bundle.md",
+        "anjir-pi/docs/evidence/d0/D0-dispositions-and-test-map.md"
+      ],
+      "expected_output": "SPEC-PART-01.md"
+    },
+    {
+      "path": "part-02.md",
+      "bytes": 109251,
+      "sha256": "4a4a4f8f1bc941cd04f8c94989f3d079c9a6801949eb823a7d85a7f647a081af",
+      "assigned_ids": [
+        "A-01",
+        "A-02",
+        "A-03",
+        "A-04",
+        "A-05",
+        "A-06",
+        "A-07",
+        "S-01",
+        "S-02",
+        "S-03",
+        "S-04",
+        "P-01",
+        "P-02",
+        "P-03",
+        "P-04",
+        "P-05",
+        "B-01"
+      ],
+      "complete_sources": [
+        "anjir-pi/docs/SPEC.md",
+        "anjir-pi/docs/design/D0-native-pi-foundation.md",
+        "anjir-pi/docs/design/D0-09-review-bundle.md",
+        "anjir-pi/docs/evidence/d0/CC-PM-D0-GLM-REPORT.md",
+        "anjir-pi/docs/evidence/d0/CC-PM-D0-TERRA-REPORT.md",
+        "anjir-pi/docs/evidence/d0/CC-PM-D0-PM-GATE.md"
+      ],
+      "expected_output": "SPEC-PART-02.md"
+    }
+  ],
+  "system": {
+    "path": "system.md",
+    "bytes": 3382,
+    "sha256": "f18d87d22c5c6f94a6ff17892a51a2126388b262970e027da6f46476c6b59fc6"
+  }
+}

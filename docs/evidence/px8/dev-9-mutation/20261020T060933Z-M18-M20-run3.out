@@ -1,0 +1,16 @@
+M19-cli-drops-brief: mut_rc=1 rerun_rc=0 assert=16 restore_equal=True -> killed
+M19-cli-allows-two-briefs: mut_rc=1 rerun_rc=0 assert=1 restore_equal=True -> killed
+M19-recorder-keeps-eleven-env-names: mut_rc=1 rerun_rc=0 assert=1 restore_equal=True -> killed
+M19-recorder-local-spawn-fallback: mut_rc=1 rerun_rc=0 assert=2 restore_equal=True -> killed
+M19-recorder-refuse-mode-sends-fds: mut_rc=1 rerun_rc=0 assert=2 restore_equal=True -> killed
+M19-runner-start-line-omits-env-names: mut_rc=1 rerun_rc=0 assert=1 restore_equal=True -> killed
+M19-runner-spawn-failure-leaves-active: mut_rc=1 rerun_rc=0 assert=1 restore_equal=True -> killed
+M20-recorder-treats-no-project-as-overridable: mut_rc=1 rerun_rc=0 assert=1 restore_equal=True -> killed
+M20-recorder-ignores-guard-refusal: mut_rc=1 rerun_rc=0 assert=1 restore_equal=True -> killed
+M20-runner-guards-outside-insertion-transaction: mut_rc=1 rerun_rc=0 assert=1 restore_equal=True -> killed
+M20-runner-cancel-keeps-raw-status: mut_rc=1 rerun_rc=0 assert=1 restore_equal=True -> killed
+M20-runner-close-failure-propagates: mut_rc=1 rerun_rc=0 assert=1 restore_equal=True -> killed
+M20-runner-omits-no-actor-override-line: mut_rc=1 rerun_rc=0 assert=1 restore_equal=True -> killed
+M20-runner-override-not-needed-line-when-rules-fired: mut_rc=1 rerun_rc=0 assert=1 restore_equal=True -> killed
+M18-runner-rejects-null-project-id: mut_rc=1 rerun_rc=0 assert=2 restore_equal=True -> killed
+M18-runner-accepts-unknown-payload-field: mut_rc=1 rerun_rc=0 assert=1 restore_equal=True -> killed

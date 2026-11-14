@@ -1,0 +1,8 @@
+.......anjir: seat_reports: --mac-recorder needs --anjir-home HOME
+anjir: seat_reports: only the private --mac-recorder entrypoint is supported
+anjir: seat_reports: only the private --mac-recorder entrypoint is supported
+.....
+----------------------------------------------------------------------
+Ran 12 tests in 1.428s
+
+OK

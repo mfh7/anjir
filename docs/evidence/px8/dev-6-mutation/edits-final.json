@@ -1,0 +1,350 @@
+[
+ {
+  "id": "M16a-reuse-without-start-identity",
+  "row": "M16",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "reuse validated by start identity, not pid alone",
+  "edits": [
+   {
+    "anchor": "                elif record.get(\"start\") != _process_start(previous):\n                    reason = \"start-mismatch\"\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M16b-reuse-without-argv-predicate",
+  "row": "M16",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "reuse validated by exact argv/predicate",
+  "edits": [
+   {
+    "anchor": "                if record.get(\"argv\") != argv or record.get(\"predicate\") != predicate:\n                    reason = \"argv-mismatch\"\n",
+    "replacement": "                if False:\n                    reason = \"argv-mismatch\"\n"
+   }
+  ]
+ },
+ {
+  "id": "M16c-reuse-without-liveness",
+  "row": "M16",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "a dead pid is restarted",
+  "edits": [
+   {
+    "anchor": "                elif not _process_alive(previous):\n                    reason = \"pid-dead\"\n",
+    "replacement": "                elif False:\n                    reason = \"pid-dead\"\n"
+   }
+  ]
+ },
+ {
+  "id": "M16d-recorder-not-detached",
+  "row": "M16",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "the recorder runs in its own session",
+  "edits": [
+   {
+    "anchor": "                    os.setsid()\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M16e-kill-recorder-on-restart",
+  "row": "M16",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "a runner restart or upgrade never kills the recorder",
+  "edits": [
+   {
+    "anchor": "            pid = _spawn_detached(argv, fd)",
+    "replacement": "            if previous:\n                try:\n                    os.kill(int(previous), 15)\n                except OSError:\n                    pass\n            pid = _spawn_detached(argv, fd)"
+   }
+  ]
+ },
+ {
+  "id": "M16f-no-database-registry",
+  "row": "M16",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "served database paths are persisted atomically",
+  "edits": [
+   {
+    "anchor": "    _atomic_json(path, {\"version\": 1, \"databases\": sorted(paths)})",
+    "replacement": "    return sorted(paths)"
+   }
+  ]
+ },
+ {
+  "id": "M16g-partial-line-consumed",
+  "row": "M16",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "an incomplete final line is never consumed",
+  "edits": [
+   {
+    "anchor": "        for chunk in data.split(b\"\\n\")[:-1]:  # the split's tail is an incomplete final line",
+    "replacement": "        for chunk in data.split(b\"\\n\"):  # the split's tail is an incomplete final line"
+   }
+  ]
+ },
+ {
+  "id": "M16h-cursor-reset-every-run",
+  "row": "M16",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "a normal restart resumes at the stored offset",
+  "edits": [
+   {
+    "anchor": "                generation, offset = cursor[\"generation\"], cursor[\"byte_offset\"]",
+    "replacement": "                generation, offset = cursor[\"generation\"], 0"
+   }
+  ]
+ },
+ {
+  "id": "M16i-collapse-distinct-offsets",
+  "row": "M16",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "source keys keep generation, offset and target index",
+  "edits": [
+   {
+    "anchor": "            row[\"source_key\"] = f\"{event['run_id']}:mac:{generation}:{start}:{len(rows)}\"",
+    "replacement": "            row[\"source_key\"] = f\"{event['run_id']}:mac:{generation}:{len(rows)}\""
+   }
+  ]
+ },
+ {
+  "id": "M16j-no-rollback",
+  "row": "M16",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "a failed ingestion rolls rows and cursor back",
+  "edits": [
+   {
+    "anchor": "    except BaseException:\n        if conn.in_transaction:\n            conn.execute(\"ROLLBACK\")\n        raise",
+    "replacement": "    except BaseException:\n        raise"
+   }
+  ]
+ },
+ {
+  "id": "M16k-no-stream-size-warning",
+  "row": "M16",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "the report footer carries the retained stream size",
+  "edits": [
+   {
+    "anchor": "    warnings.append(f\"stream-size: {stat_now.st_size} bytes retained; no rotation in PX8\")\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M16l-untagged-accepted",
+  "row": "M16",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "an untagged Sandbox line is a diagnostic, never a run join",
+  "edits": [
+   {
+    "anchor": "    if tag is None:\n        return None, f\"untagged-event: {message.splitlines()[0][:120]!r} carries no anjir: tag\"",
+    "replacement": "    if tag is None:\n        tag = \"untagged\""
+   }
+  ]
+ },
+ {
+  "id": "M16m-missing-timestamp-guessed",
+  "row": "M16",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "a missing timestamp is a warning, never a guess",
+  "edits": [
+   {
+    "anchor": "    at = _event_time(event.get(\"timestamp\"))\n    if at is None:\n        return None, f\"missing-timestamp: {tag} event {lines[0][:80]!r} has no usable timestamp\"",
+    "replacement": "    at = _event_time(event.get(\"timestamp\"))\n    if at is None:\n        at = time.time()"
+   }
+  ]
+ },
+ {
+  "id": "M16n-no-generation-change",
+  "row": "M16",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "inode replacement/truncation starts a new generation",
+  "edits": [
+   {
+    "anchor": "                generation = _generation_next(cursor[\"generation\"]) or generation\n                offset = 0  # a replaced or truncated file is a new generation read from its first byte",
+    "replacement": "                generation = cursor[\"generation\"]\n                offset = 0  # a replaced or truncated file is a new generation read from its first byte"
+   }
+  ]
+ },
+ {
+  "id": "M16o-always-new-generation",
+  "row": "M16",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "a normal restart keeps its generation",
+  "edits": [
+   {
+    "anchor": "            else:\n                generation, offset = cursor[\"generation\"], cursor[\"byte_offset\"]",
+    "replacement": "            else:\n                generation, offset = _generation_next(cursor[\"generation\"]) or generation, 0"
+   }
+  ]
+ },
+ {
+  "id": "M17a-no-duplicate-count",
+  "row": "M17",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "duplicate stream records expand the row count",
+  "edits": [
+   {
+    "anchor": "                rows[order[key]][\"count\"] += 1",
+    "replacement": "                rows[order[key]][\"count\"] += 0"
+   }
+  ]
+ },
+ {
+  "id": "M17b-late-always-zero",
+  "row": "M17",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "an event ingested after closure keeps its class with late=1",
+  "edits": [
+   {
+    "anchor": "            late = 1 if run[\"ended_at\"] is not None and started > run[\"ended_at\"] else 0",
+    "replacement": "            late = 0"
+   }
+  ]
+ },
+ {
+  "id": "M17c-classify-with-current-policy",
+  "row": "M17",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "classification uses the run's stored expanded policy",
+  "edits": [
+   {
+    "anchor": "            policy = {}\n            if row[\"write_list_json\"]:",
+    "replacement": "            policy = {}\n            if False:"
+   }
+  ]
+ },
+ {
+  "id": "M17d-peak-run-only",
+  "row": "M17",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "the peak counts the whole stream, not just this run's events",
+  "edits": [
+   {
+    "anchor": "        peak = max((n for second, n in per_second.items()\n                    if second + 1 > start and (end is None or second <= end)), default=None)",
+    "replacement": "        per_run = {}\n        for row in conn.execute(\"SELECT at, count FROM seat_write_reports WHERE run_id=?\", (run[\"id\"],)):\n            per_run[int(row[0])] = per_run.get(int(row[0]), 0) + (row[1] or 1)\n        peak = max((n for second, n in per_run.items()\n                    if second + 1 > start and (end is None or second <= end)), default=None)"
+   }
+  ]
+ },
+ {
+  "id": "M17e-peak-open-runs-only",
+  "row": "M17",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "a late event still updates a closed run's peak",
+  "edits": [
+   {
+    "anchor": "    for run in runs.values():\n        start = run[\"started_at\"]",
+    "replacement": "    for run in runs.values():\n        if run[\"ended_at\"] is not None:\n            continue\n        start = run[\"started_at\"]"
+   }
+  ]
+ },
+ {
+  "id": "M17f-own-success-stored",
+  "row": "M17",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "the run's own successful writes are omitted",
+  "edits": [
+   {
+    "anchor": "    if any(_under(resolved, own) for own in _own_paths(policy)):\n        return None, resolved, [f\"own-success: {event['operation']} wrote {resolved!r} inside the run's own \"\n                                f\"grant; omitted from report rows\"]",
+    "replacement": "    if any(_under(resolved, own) for own in _own_paths(policy)):\n        return \"denied\", resolved, []"
+   }
+  ]
+ },
+ {
+  "id": "M17g-invent-violation-class",
+  "row": "M17",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "no report condition invents a violation class",
+  "edits": [
+   {
+    "anchor": "    if any(_under(resolved, own) for own in _own_paths(policy)):\n        return None, resolved, [f\"own-success: {event['operation']} wrote {resolved!r} inside the run's own \"\n                                f\"grant; omitted from report rows\"]",
+    "replacement": "    if any(_under(resolved, own) for own in _own_paths(policy)):\n        return \"violation\", resolved, []"
+   }
+  ]
+ },
+ {
+  "id": "M17h-marker-fails-ingestion",
+  "row": "M17",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "a missing marker is a diagnostic, not a failure",
+  "edits": [
+   {
+    "anchor": "    for run_id in sorted(markers):\n        warnings.append(f\"marker-seen: {run_id} control marker observed\")",
+    "replacement": "    for run_id in sorted(markers):\n        warnings.append(f\"marker-seen: {run_id} control marker observed\")\n    if not markers:\n        raise RuntimeError(\"marker-missing is a gate failure\")"
+   }
+  ]
+ },
+ {
+  "id": "M17i-warnings-as-verdict",
+  "row": "M17",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "no report condition returns a verdict",
+  "edits": [
+   {
+    "anchor": "    warnings.append(f\"stream-size: {stat_now.st_size} bytes retained; no rotation in PX8\")\n    return warnings",
+    "replacement": "    warnings.append(f\"stream-size: {stat_now.st_size} bytes retained; no rotation in PX8\")\n    return {\"warnings\": warnings, \"verdict\": \"pass\"}"
+   }
+  ]
+ },
+ {
+  "id": "M17j-ctl-events-retained",
+  "row": "M17",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "control events are suppressed before classification",
+  "edits": [
+   {
+    "anchor": "def _is_ctl(event, control):\n    if event[\"tag\"].endswith(MAC_CTL_SUFFIX):\n        return True",
+    "replacement": "def _is_ctl(event, control):\n    if False:\n        return True"
+   }
+  ]
+ },
+ {
+  "id": "M2c-a-cursor-committed-separately",
+  "row": "M2c",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "rows and the ending offset commit in one transaction",
+  "edits": [
+   {
+    "anchor": "        insert_reports(conn, rows)\n        now = time.time()",
+    "replacement": "        now = time.time()\n        conn.execute(\"COMMIT\")\n        conn.execute(\"BEGIN IMMEDIATE\")"
+   }
+  ]
+ },
+ {
+  "id": "M2c-b-no-write-transaction",
+  "row": "M2c",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "ingestion runs under one ledger write transaction",
+  "edits": [
+   {
+    "anchor": "    started = time.time()\n    conn.execute(\"BEGIN IMMEDIATE\")",
+    "replacement": "    started = time.time()"
+   }
+  ]
+ },
+ {
+  "id": "M2c-c-cursor-not-advanced",
+  "row": "M2c",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "the cursor advances to the consumed byte offset",
+  "edits": [
+   {
+    "anchor": "                         \"updated_at=? WHERE source=?\",\n                         (device, inode, generation, consumed, now, source))",
+    "replacement": "                         \"updated_at=? WHERE source=?\",\n                         (device, inode, generation, offset, now, source))"
+   }
+  ]
+ },
+ {
+  "id": "M16p-record-not-atomic",
+  "row": "M16",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "the pid record is replaced atomically",
+  "edits": [
+   {
+    "anchor": "    os.replace(tmp, path)\n    return path",
+    "replacement": "    return path"
+   }
+  ]
+ }
+]

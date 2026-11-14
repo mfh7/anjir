@@ -1,0 +1,12 @@
+# anjirlib.core.seat_runs.x_guard_rules__mutmut_31: survived
+--- anjirlib/core/seat_runs.py
++++ anjirlib/core/seat_runs.py
+@@ -3,7 +3,7 @@
+     rows = list(conn.execute("SELECT id,phase,seat,model,started_at,verdict FROM seat_runs WHERE slice=? AND project_id IS ? AND " + _executed(conn) + " ORDER BY started_at,id", (slice, project_id)))
+     out = []
+     if phase == "qa":
+-        hit = next((r for r in rows if r["phase"] == "first-pass" and r["model"] == model), None)
++        hit = next((r for r in rows if r["phase"] == "first-pass" and r["MODEL"] == model), None)
+         if hit:
+             out.append(Rule("model-separation", f"model {model} also ran first-pass ({hit['id']})"))
+         elif not any(r["phase"] == "first-pass" for r in rows):

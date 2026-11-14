@@ -1,0 +1,79 @@
+# process and /private/tmp checks (final), 2026-10-20T07:26:15Z
+
+## 1. fixture processes from this run
+$ pgrep -fl px8-d9 | grep -v pgrep
+(none)
+
+## 2. any fixture daemon/child under this copy or TMPDIR
+$ ps -axo pid,ppid,pgid,command | grep -E "dev-px8-9|px8-d9" | grep -v grep
+33565 33549 33522 /Users/user/.anjir/venv/bin/python /Users/user/VSCode/anjir/anjir.py seat-run --slice=px8 --phase=develop --seat=developer-standard --model=kenari/deepseek-v4-1-flash --log=/Users/user/work/worktrees/anjir/px8/.devrun/px8/logs/dev-9.log -- pi -p --mode json --session-dir /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/pi-sessions/dsf-dev-px8-9 --model kenari/deepseek-v4-1-flash --exclude-tools mcp__* Read /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/BRIEF.md and do exactly what it says. Work only in /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9 and the TMPDIR it names.
+
+## 3. TMPDIR contents after the run (fixtures are disposable, left for the pm)
+total 8
+drwx------@   8 user  wheel    256 Oct 20 14:23 .
+drwxrwxrwt  492 root    wheel  15744 Oct 20 14:26 ..
+drwxr-xr-x@   9 user  wheel    288 Oct 20 14:25 checks
+-rw-r--r--@   1 user  wheel    710 Oct 20 12:28 dbg1.py
+drwxr-xr-x@   4 user  wheel    128 Oct 20 10:42 jiti
+drwxr-xr-x@   3 user  wheel     96 Oct 20 10:42 node-compile-cache
+drwxr-xr-x@   3 user  wheel     96 Oct 20 11:31 probe1
+drwxr-xr-x@   6 user  wheel    192 Oct 20 13:08 red9
+
+## 4. /private/tmp direct entries with mtime after run start 2026-10-20T03:43:03Z
+   (BSD find -newermt cannot parse the ISO-Z form: it prints 'Can't parse date/time' and matches everything.
+    A python lstat scan is the evidence, not find's silence.)
+  2026-10-20 11:23:46  /private/tmp/a.json
+  2026-10-20 11:25:00  /private/tmp/abapfs-h.17962
+  2026-10-20 11:18:39  /private/tmp/args.json
+  2026-10-20 12:56:31  /private/tmp/cc-socks
+  2026-10-20 12:56:28  /private/tmp/claude-501
+  2026-10-20 11:33:52  /private/tmp/e2.txt
+  2026-10-20 11:27:51  /private/tmp/edit.json
+  2026-10-20 11:33:52  /private/tmp/edit2.json
+  2026-10-20 11:27:51  /private/tmp/editout.txt
+  2026-10-20 11:15:13  /private/tmp/h.4457
+  2026-10-20 11:16:16  /private/tmp/h2.7594
+  2026-10-20 11:16:28  /private/tmp/h3.7687
+  2026-10-20 11:16:40  /private/tmp/h4.7790
+  2026-10-20 11:15:13  /private/tmp/listtools.json
+  2026-10-20 11:27:29  /private/tmp/msg.xml
+  2026-10-20 11:29:34  /private/tmp/msg2.xml
+  2026-10-20 11:31:55  /private/tmp/msg3.xml
+  2026-10-20 11:33:10  /private/tmp/msg4.xml
+  2026-10-20 11:36:57  /private/tmp/msg5.xml
+  2026-10-20 11:37:59  /private/tmp/msg6.xml
+  2026-10-20 10:51:33  /private/tmp/pf-c4
+  2026-10-20 11:00:31  /private/tmp/pf-q2
+  2026-10-20 14:23:45  /private/tmp/px8-d9
+  2026-10-20 11:18:31  /private/tmp/sqlsyn.txt
+  2026-10-20 11:16:28  /private/tmp/td.json
+  2026-10-20 11:16:16  /private/tmp/tl.json
+  2026-10-20 11:17:22  /private/tmp/trs.txt
+  2026-10-20 11:10:00  /private/tmp/zeb_def_ipc_1763
+  2026-10-20 13:11:02  /private/tmp/zeb_def_ipc_43033
+  2026-10-20 12:10:31  /private/tmp/zeb_def_ipc_50103
+  2026-10-20 14:11:34  /private/tmp/zeb_def_ipc_51030
+  total 31; of these, this run owns only: px8-d9
+
+## 5. classification of every non-px8-d9 entry above (all foreign, none created by this run)
+  a.json args.json edit.json edit2.json editout.txt msg*.xml listtools.json sqlsyn.txt trs.txt td.json tl.json e2.txt
+      -> ABAP ADT / MCP JSON-RPC scratch of a different tool session (owner user, content ADT URIs and SQL)
+  h.4457 h2.7594 h3.7687 h4.7790 abapfs-h.17962  -> same ABAP tool session (250-byte JSON-RPC bodies)
+  pf-c4 pf-q2                                    -> other harness scratch directories (owner user, 10:51/11:00)
+  cc-socks                                       -> the Claude Code socket dir of the harness (12:56)
+  claude-501                                     -> this seat harness's own scratchpad tree (the run operator)
+  zeb_def_ipc_*                                  -> pre-existing ABAP/Zeb sockets, oldest Oct 9, newest 14:11; not AF_UNIX paths of any test
+
+## 6. every /tmp path named by a recorded command in this run
+$ grep -h "^cmd=" .devrun/px8/dev/*.cmd | grep -oE "(/private)?/tmp[^ \"]*" | sort -u
+/private/tmp/px8-d9/checks/loop20.sh
+/private/tmp/px8-d9/dbg1.py
+/private/tmp/px8-d9/red9/red.sh
+  -> only this TMPDIR (plus the seat harness's own claude-501 scratchpad, which is the run operator, not a write of mine)
+
+## 7. /private/tmp/anjir and /private/tmp/anjir-ctl
+s24
+s29
+  /private/tmp/anjir direct entries after run start:
+  (empty above = none)
+  ls: /private/tmp/anjir-ctl: No such file or directory

@@ -1,0 +1,25 @@
+ERROR: test_peer_boundary (test_seat_runner.PeerBoundaryTest.test_peer_boundary) (aspect='a nested seat peer is rejected before its payload storage')
+Spec §3: kernel peer credentials, uid/group/profile/namespace refusal and PM acceptance.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/dev/tmp/px8-gate-7/repo/tests/test_seat_runner.py", line 696, in test_peer_boundary
+    seat_runner.recv_frame(client)
+  File "/home/dev/tmp/px8-gate-7/repo/anjirlib/core/seat_runner.py", line 427, in recv_frame
+    header, ancdata, flags = _recv_header(sock, slots)
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/dev/tmp/px8-gate-7/repo/anjirlib/core/seat_runner.py", line 393, in _recv_header
+    data, ancdata, flags, _ = sock.recvmsg(4, space)
+                              ^^^^^^^^^^^^^^^^^^^^^^
+ConnectionResetError: [Errno 104] Connection reset by peer
+
+======================================================================
+FAIL: test_runner_reuse (test_seat_runner.RunnerReuseTest.test_runner_reuse) (aspect='a second serve waits on the flock instead of racing the claim')
+Spec §3: flock serialized startup, runner.json identity, 5-second readiness and reuse.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/dev/tmp/px8-gate-7/repo/tests/test_seat_runner.py", line 941, in test_runner_reuse
+    self.assertNotEqual(os.lstat(endpoint).st_ino, inode, "the takeover bound a new socket")
+AssertionError: 3473572 == 3473572 : the takeover bound a new socket
+
+----------------------------------------------------------------------
+Ran 845 tests in 298.203s

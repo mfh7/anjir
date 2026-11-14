@@ -1,0 +1,15 @@
+.runner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+...F
+======================================================================
+FAIL: test_pm_registration (test_pm_launcher.PmRegistrationTest.test_pm_registration) (aspect='register_pm registers the database after storage validation')
+Spec §13: the row, ingestion before ended_at, recovery by start identity, closure on exit.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 640, in test_pm_registration
+    self.assertEqual(stat.S_IMODE(os.lstat(prefix).st_mode), 0o700,
+AssertionError: 493 != 448 : every area ancestor is created/verified mode 0700 (spec §14)
+
+----------------------------------------------------------------------
+Ran 5 tests in 3.037s
+
+FAILED (failures=1)

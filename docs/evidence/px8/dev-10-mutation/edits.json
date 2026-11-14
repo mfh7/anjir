@@ -1,0 +1,292 @@
+[
+ {
+  "id": "M21-omit-socket-budget",
+  "row": "M21",
+  "target": "tests/support.py",
+  "property": "every fixture endpoint is byte-checked against the 103-byte sun_path budget before a bind",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    size = len(os.fsencode(path))\n    if size > SUN_PATH_MAX:\n        raise AssertionError(f\"{what} {path!r} is {size} bytes; the sun_path budget is {SUN_PATH_MAX}\")\n",
+    "replacement": "    size = len(os.fsencode(path))\n"
+   }
+  ]
+ },
+ {
+  "id": "M21-unsafe-prefix",
+  "row": "M21",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "an unsafe project-id prefix is refused, never interpolated into an area path",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    path = seat_sandbox.area_path(project_id, run_id, platform)\n    prefix = os.path.dirname(path)\n",
+    "replacement": "    path = os.path.join(seat_sandbox.runtime_roots(platform).area_root, (project_id or \"\")[:8], run_id)\n    prefix = os.path.dirname(path)\n"
+   }
+  ]
+ },
+ {
+  "id": "M21-mkdir-collision",
+  "row": "M21",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "an existing area is a collision and is never reused",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    try:\n        os.mkdir(path, 0o700)\n    except FileExistsError as error:\n",
+    "replacement": "    try:\n        os.makedirs(path, mode=0o700, exist_ok=True)\n    except FileExistsError as error:\n"
+   }
+  ]
+ },
+ {
+  "id": "M21-ancestor-owner",
+  "row": "M21",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "an area ancestor owned by another uid refuses",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "            if owner != uid:\n                raise AnjirError(f\"area ancestor {component} is owned by uid {owner}, not {uid}\", 2)\n",
+    "replacement": "            if owner != uid:\n                pass\n"
+   }
+  ]
+ },
+ {
+  "id": "M21-ancestor-symlink",
+  "row": "M21",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "an area ancestor that is a symlink refuses",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "        if os.path.islink(component):\n            raise AnjirError(f\"area ancestor {component} is a symlink; a run area is never allocated through \"\n                             \"a link\", 2)\n",
+    "replacement": "        if os.path.islink(component):\n            component = os.path.realpath(component)\n"
+   }
+  ]
+ },
+ {
+  "id": "M21-area-mode",
+  "row": "M21",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "the run area is created and left mode 0700 (both the mkdir mode and the trailing chmod)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    os.chmod(path, 0o700)\n    return path\n",
+    "replacement": "    os.chmod(path, 0o755)\n    return path\n"
+   },
+   {
+    "anchor": "    try:\n        os.mkdir(path, 0o700)\n    except FileExistsError as error:\n",
+    "replacement": "    try:\n        os.mkdir(path, 0o755)\n    except FileExistsError as error:\n"
+   }
+  ]
+ },
+ {
+  "id": "M21-suite-tmpdir-inside-git",
+  "row": "M21",
+  "target": "tests/test_seat_runner.py",
+  "property": "the suite's TMPDIR is outside every git tree",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "            self.assertNotEqual(proc.returncode, 0,\n",
+    "replacement": "            self.assertEqual(proc.returncode, 0,\n"
+   }
+  ]
+ },
+ {
+  "id": "M21-resume-uses-own-area",
+  "row": "M21",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "A->B->C continue at A's stored effective directory, never B's own area",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "        pi_session = (resume_dir if resume_dir is not None else\n                      os.path.join(os.path.realpath(area), \"pi-session\")) if harness == \"pi\" else None\n",
+    "replacement": "        pi_session = os.path.join(os.path.realpath(area), \"pi-session\") if harness == \"pi\" else None\n"
+   }
+  ]
+ },
+ {
+  "id": "M21-resume-accept-empty",
+  "row": "M21",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a row with an empty or relative stored session directory refuses",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    if not isinstance(stored, str) or not stored or not os.path.isabs(stored):\n",
+    "replacement": "    if not isinstance(stored, str) or not os.path.isabs(stored or \"/\"):\n"
+   }
+  ]
+ },
+ {
+  "id": "M21-resume-accept-foreign",
+  "row": "M21",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a foreign-project/slice/seat or active/non-Pi row refuses",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    if (row.get(\"command\") != \"pi\" or row.get(\"project_id\") != payload.get(\"project_id\")\n            or row.get(\"slice\") != payload.get(\"slice\") or row.get(\"seat\") != payload.get(\"seat\")\n            or row.get(\"ended_at\") is None or row.get(\"kind\") not in (None, \"seat\")):\n",
+    "replacement": "    if row.get(\"kind\") not in (None, \"seat\"):\n"
+   }
+  ]
+ },
+ {
+  "id": "M21-resume-accept-moved",
+  "row": "M21",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a moved (Trash) session directory refuses",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    if not os.path.isdir(stored) or os.path.islink(stored):\n",
+    "replacement": "    if os.path.islink(stored):\n"
+   }
+  ]
+ },
+ {
+  "id": "M21-resume-accept-no-jsonl",
+  "row": "M21",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a session directory with no regular *.jsonl refuses",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    if not any(name.endswith(\".jsonl\")",
+    "replacement": "    if False and not any(name.endswith(\".jsonl\")"
+   }
+  ]
+ },
+ {
+  "id": "M21-pi-cleanup-deletes-area",
+  "row": "M21",
+  "target": "tests/support.py",
+  "property": "each Pi fixture cleanup removes only its owned child, never the area",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "        def remove_owned():\n            shutil.rmtree(path, ignore_errors=True)\n",
+    "replacement": "        def remove_owned():\n            shutil.rmtree(os.path.realpath(root), ignore_errors=True)\n"
+   }
+  ]
+ },
+ {
+  "id": "M21-extra-random-parent",
+  "row": "M21",
+  "target": "tests/support.py",
+  "property": "inside a seat the run area itself is the socket root, with no extra random parent",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    if in_seat():\n        return os.path.realpath(os.environ[\"TMPDIR\"])\n",
+    "replacement": "    if in_seat():\n        return tempfile.mkdtemp(prefix=\"\", dir=os.path.realpath(os.environ[\"TMPDIR\"]))\n"
+   }
+  ]
+ },
+ {
+  "id": "M21-pi-adapter-hardcoded-tmp",
+  "row": "M21",
+  "target": "tests/test_pi_adapter.py",
+  "property": "PiBase no longer creates its root under /tmp",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "        self.root = fixture_root(self, \"pi-adapter\")\n",
+    "replacement": "        self.root = tempfile.mkdtemp(dir=\"/tmp\", prefix=\"anjir-pi-\")\n        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)\n"
+   }
+  ]
+ },
+ {
+  "id": "M21-pi-send-hardcoded-tmp",
+  "row": "M21",
+  "target": "tests/test_send.py",
+  "property": "TestPiSend no longer creates its root under /tmp",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "        self.root = fixture_root(self, \"pi-send\")\n",
+    "replacement": "        self.root = tempfile.mkdtemp(dir=\"/tmp\", prefix=\"anjir-pi-\")\n        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)\n"
+   }
+  ]
+ },
+ {
+  "id": "M21-pi-register-hardcoded-tmp",
+  "row": "M21",
+  "target": "tests/test_pi_register.py",
+  "property": "PiRegBase no longer creates its root under /tmp",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "        self.root = fixture_root(self, \"pi-register\")\n",
+    "replacement": "        self.root = tempfile.mkdtemp(dir=\"/tmp\", prefix=\"anjir-pi-\")\n        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)\n"
+   }
+  ]
+ },
+ {
+  "id": "M21-adapters-hardcoded-tmp",
+  "row": "M21",
+  "target": "tests/test_adapters.py",
+  "property": "test_claude_deliver_over_socket binds under the fixture root, not /tmp",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "        path = fixture_socket(os.path.join(fixture_root(self, \"adapters\"), \"deliver.sock\"))\n",
+    "replacement": "        path = os.path.join(\"/tmp\", f\"anjir-test-{os.getpid()}.sock\")\n"
+   }
+  ]
+ },
+ {
+  "id": "M21-verdicts-hardcoded-tmp",
+  "row": "M21",
+  "target": "tests/test_verdicts.py",
+  "property": "test_liveness_for_orphans binds under the fixture root, not /tmp",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "        path = fixture_socket(os.path.join(fixture_root(self, \"verdicts\"), \"orphan.sock\"))\n",
+    "replacement": "        path = os.path.join(\"/tmp\", f\"anjir-b2b-{os.getpid()}.sock\")\n"
+   }
+  ]
+ },
+ {
+  "id": "M21-adapters-restores-skip",
+  "row": "M21",
+  "target": "tests/test_adapters.py",
+  "property": "test_claude_deliver_over_socket has no incidental PermissionError skip",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)\n        srv.bind(path)\n        self.addCleanup(lambda: os.path.exists(path) and os.unlink(path))\n",
+    "replacement": "        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)\n        try:\n            srv.bind(path)\n        except PermissionError:\n            srv.close()\n            self.skipTest(\"sandbox denies bind() on a unix socket path\")\n        self.addCleanup(lambda: os.path.exists(path) and os.unlink(path))\n"
+   }
+  ]
+ },
+ {
+  "id": "M21-verdicts-restores-skip",
+  "row": "M21",
+  "target": "tests/test_verdicts.py",
+  "property": "test_liveness_for_orphans has no incidental PermissionError skip",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)\n        srv.bind(path)\n        srv.close()  # the file stays, nobody listens: a crashed session\n",
+    "replacement": "        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)\n        try:\n            srv.bind(path)\n        except PermissionError:\n            srv.close()\n            self.skipTest(\"sandbox denies bind() on a unix socket path\")\n        srv.close()  # the file stays, nobody listens: a crashed session\n"
+   }
+  ]
+ },
+ {
+  "id": "M21-adapter-bind-unchecked",
+  "row": "M21",
+  "target": "tests/test_pi_adapter.py",
+  "property": "every adapter/injector bind is byte-checked before it happens",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "        self._srv.bind(fixture_socket(path))\n",
+    "replacement": "        self._srv.bind(path)\n"
+   }
+  ]
+ }
+]

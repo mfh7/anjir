@@ -1,0 +1,8 @@
+test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) ... ok
+test_chatgpt_api_present_invalid_window_uses_rollout_fallback (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_chatgpt_api_present_invalid_window_uses_rollout_fallback) ... ok
+test_claude_present_invalid_utilization_fails_each_account (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_claude_present_invalid_utilization_fails_each_account) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.026s
+
+OK

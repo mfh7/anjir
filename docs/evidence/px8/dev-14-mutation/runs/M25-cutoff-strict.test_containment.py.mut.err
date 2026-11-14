@@ -1,0 +1,36 @@
+....FF.............
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='exact-text')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 211, in query_pass_matrix
+    case.assertEqual(text, expected)
+AssertionError: 'cont[60 chars]eats=1 result=pass\nrun r-b kind=seat backend=[623 chars]s []' != 'cont[60 chars]eats=2 result=pass\nrun r-a kind=seat backend=[1232 chars]s []'
+Diff is 1604 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='inclusive-cutoff')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 232, in query_pass_matrix
+    case.assertEqual((rc, text.splitlines()[0].split()[-2:]), (0, ["seats=1", "result=pass"]), text)
+AssertionError: Tuples differ: (0, ['seats=0', 'result=pass']) != (0, ['seats=1', 'result=pass'])
+
+First differing element 1:
+['seats=0', 'result=pass']
+['seats=1', 'result=pass']
+
+- (0, ['seats=0', 'result=pass'])
+?             ^
+
++ (0, ['seats=1', 'result=pass'])
+?             ^
+ : containment project=p-cut slice=px8 since=2023-11-14T22:13:20Z seats=0 result=pass
+refusals
+pm-sessions
+warnings []
+
+----------------------------------------------------------------------
+Ran 18 tests in 3.232s
+
+FAILED (failures=2)

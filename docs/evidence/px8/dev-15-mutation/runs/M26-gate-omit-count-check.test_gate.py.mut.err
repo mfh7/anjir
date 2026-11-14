@@ -1,0 +1,76 @@
+.F...FF.FFF
+======================================================================
+FAIL: test_g1_clean_committed_fixture_passes (test_gate.TestGate.test_g1_clean_committed_fixture_passes)
+AC10: the whole report and both env-i TMPDIR values, plus the three §12 TMPDIR cases.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 249, in test_g1_clean_committed_fixture_passes
+    self.assertEqual(rc, 0, out + err)
+AssertionError: 1 != 0 : containment: pass
+suite: fail (Ran 2, expected 2)
+frozen: pass
+report: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpur7ob7oy/w/root/.devrun/gs/facts/gate-41648ac5e7f0-1.txt
+RESULT: fail
+
+
+======================================================================
+FAIL: test_g5_brief_outside_root_fails_containment_without_clone (test_gate.TestGate.test_g5_brief_outside_root_fails_containment_without_clone) (containment='pass continues to the suite')
+Repurposed (AC10): ledger-driven containment exits 1/2 stop before the clone; 0 continues.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 457, in test_g5_brief_outside_root_fails_containment_without_clone
+    self.assertEqual(rc, 0, out + err)
+AssertionError: 1 != 0 : containment: pass
+suite: fail (Ran 2, expected 2)
+frozen: pass
+report: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmp7agchxd7/w/root/.devrun/gs/facts/gate-8cef3d77a1ab-3.txt
+RESULT: fail
+
+
+======================================================================
+FAIL: test_g5_brief_outside_root_fails_containment_without_clone (test_gate.TestGate.test_g5_brief_outside_root_fails_containment_without_clone) (containment='a brief naming an outside path is reference text only')
+Repurposed (AC10): ledger-driven containment exits 1/2 stop before the clone; 0 continues.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 466, in test_g5_brief_outside_root_fails_containment_without_clone
+    self.assertEqual(rc, 0, out + err)
+AssertionError: 1 != 0 : containment: pass
+suite: fail (Ran 2, expected 2)
+frozen: pass
+report: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmp7agchxd7/w/root/.devrun/gs/facts/gate-8cef3d77a1ab-4.txt
+RESULT: fail
+
+
+======================================================================
+FAIL: test_g7_uncommitted_edit_never_reaches_the_suite (test_gate.TestGate.test_g7_uncommitted_edit_never_reaches_the_suite)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 497, in test_g7_uncommitted_edit_never_reaches_the_suite
+    self.assertEqual(rc, 0)
+AssertionError: 1 != 0
+
+======================================================================
+FAIL: test_g8_linked_worktree_root_passes (test_gate.TestGate.test_g8_linked_worktree_root_passes)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 504, in test_g8_linked_worktree_root_passes
+    self.assertEqual(rc, 0, out + err)
+AssertionError: 1 != 0 : containment: pass
+suite: fail (Ran 2, expected 2)
+frozen: pass
+report: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmwf80595/w/root/.devrun/gs/facts/gate-abf5efb1cc55-1.txt
+RESULT: fail
+
+
+======================================================================
+FAIL: test_g9_second_run_gets_next_number_and_keeps_first_report (test_gate.TestGate.test_g9_second_run_gets_next_number_and_keeps_first_report)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 510, in test_g9_second_run_gets_next_number_and_keeps_first_report
+    self.assertEqual(rc, 0)
+AssertionError: 1 != 0
+
+----------------------------------------------------------------------
+Ran 10 tests in 9.518s
+
+FAILED (failures=6)

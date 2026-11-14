@@ -1,0 +1,410 @@
+    anjirlib.core.db.x_suppress_deferred_warning__mutmut_1: no tests
+    anjirlib.core.db.x_suppress_deferred_warning__mutmut_2: no tests
+    anjirlib.core.db.x_suppress_deferred_warning__mutmut_3: no tests
+    anjirlib.core.db.x_release_deferred_warning__mutmut_1: no tests
+    anjirlib.core.db.x_release_deferred_warning__mutmut_2: no tests
+    anjirlib.core.db.x_release_deferred_warning__mutmut_3: no tests
+    anjirlib.core.db.x_deferred_suppressed__mutmut_1: survived
+    anjirlib.core.db.x_deferred_suppressed__mutmut_2: survived
+    anjirlib.core.db.x_db_path__mutmut_1: no tests
+    anjirlib.core.db.x_db_path__mutmut_2: no tests
+    anjirlib.core.db.x_db_path__mutmut_3: no tests
+    anjirlib.core.db.x_db_path__mutmut_4: no tests
+    anjirlib.core.db.x_db_path__mutmut_5: no tests
+    anjirlib.core.db.x_db_path__mutmut_6: no tests
+    anjirlib.core.db.x_db_path__mutmut_7: no tests
+    anjirlib.core.db.x_db_path__mutmut_8: no tests
+    anjirlib.core.db.x_db_path__mutmut_9: no tests
+    anjirlib.core.db.x__backup_with_deadline__mutmut_1: survived
+    anjirlib.core.db.x__backup_with_deadline__mutmut_4: survived
+    anjirlib.core.db.x__backup_with_deadline__mutmut_5: survived
+    anjirlib.core.db.x__backup_with_deadline__mutmut_9: survived
+    anjirlib.core.db.x__backup_with_deadline__mutmut_11: survived
+    anjirlib.core.db.x__backup_with_deadline__mutmut_12: survived
+    anjirlib.core.db.x__backup_with_deadline__mutmut_13: survived
+    anjirlib.core.db.x__backup_with_deadline__mutmut_14: survived
+    anjirlib.core.db.x__backup_with_deadline__mutmut_15: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_2: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_4: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_5: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_6: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_15: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_18: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_19: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_21: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_26: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_32: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_37: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_47: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_51: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_55: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_56: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_60: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_61: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_62: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_65: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_66: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_69: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_70: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_73: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_74: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_75: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_76: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_77: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_78: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_79: survived
+    anjirlib.core.db.x__snapshot_before_so__mutmut_80: survived
+    anjirlib.core.db.x__replacement_before_restore__mutmut_1: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_2: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_3: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_4: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_5: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_6: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_7: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_8: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_9: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_10: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_11: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_12: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_13: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_14: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_15: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_16: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_17: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_18: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_19: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_20: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_21: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_22: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_23: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_24: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_25: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_26: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_27: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_28: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_29: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_30: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_31: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_32: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_33: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_34: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_35: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_36: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_37: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_38: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_39: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_40: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_41: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_42: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_43: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_44: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_45: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_46: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_47: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_48: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_49: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_50: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_51: no tests
+    anjirlib.core.db.x__replacement_before_restore__mutmut_52: no tests
+    anjirlib.core.db.x__validate_restore_ledger__mutmut_1: no tests
+    anjirlib.core.db.x__validate_restore_ledger__mutmut_2: no tests
+    anjirlib.core.db.x__validate_restore_ledger__mutmut_3: no tests
+    anjirlib.core.db.x__validate_restore_ledger__mutmut_4: no tests
+    anjirlib.core.db.x__validate_restore_ledger__mutmut_5: no tests
+    anjirlib.core.db.x__validate_restore_ledger__mutmut_6: no tests
+    anjirlib.core.db.x__validate_restore_ledger__mutmut_7: no tests
+    anjirlib.core.db.x__validate_restore_ledger__mutmut_8: no tests
+    anjirlib.core.db.x__validate_restore_ledger__mutmut_9: no tests
+    anjirlib.core.db.x__validate_restore_ledger__mutmut_10: no tests
+    anjirlib.core.db.x__validate_restore_ledger__mutmut_11: no tests
+    anjirlib.core.db.x__validate_restore_ledger__mutmut_12: no tests
+    anjirlib.core.db.x__validate_restore_ledger__mutmut_13: no tests
+    anjirlib.core.db.x__validate_restore_ledger__mutmut_14: no tests
+    anjirlib.core.db.x__restore_busy__mutmut_1: no tests
+    anjirlib.core.db.x__restore_busy__mutmut_2: no tests
+    anjirlib.core.db.x__restore_busy__mutmut_3: no tests
+    anjirlib.core.db.x__restore_busy__mutmut_4: no tests
+    anjirlib.core.db.x__restore_busy__mutmut_5: no tests
+    anjirlib.core.db.x__restore_busy__mutmut_6: no tests
+    anjirlib.core.db.x__restore_busy__mutmut_7: no tests
+    anjirlib.core.db.x__restore_busy__mutmut_8: no tests
+    anjirlib.core.db.x__restore_busy__mutmut_9: no tests
+    anjirlib.core.db.x__restore_busy__mutmut_10: no tests
+    anjirlib.core.db.x__restore_busy__mutmut_11: no tests
+    anjirlib.core.db.x__restore_busy__mutmut_12: no tests
+    anjirlib.core.db.x__restore_busy__mutmut_13: no tests
+    anjirlib.core.db.x__restore_busy__mutmut_14: no tests
+    anjirlib.core.db.x__restore_busy__mutmut_15: no tests
+    anjirlib.core.db.x__restore_busy__mutmut_16: no tests
+    anjirlib.core.db.x__restore_busy__mutmut_17: no tests
+    anjirlib.core.db.x__restore_busy__mutmut_18: no tests
+    anjirlib.core.db.x__restore_busy__mutmut_19: no tests
+    anjirlib.core.db.x__restore_busy__mutmut_20: no tests
+    anjirlib.core.db.x_restore__mutmut_1: no tests
+    anjirlib.core.db.x_restore__mutmut_2: no tests
+    anjirlib.core.db.x_restore__mutmut_3: no tests
+    anjirlib.core.db.x_restore__mutmut_4: no tests
+    anjirlib.core.db.x_restore__mutmut_5: no tests
+    anjirlib.core.db.x_restore__mutmut_6: no tests
+    anjirlib.core.db.x_restore__mutmut_7: no tests
+    anjirlib.core.db.x_restore__mutmut_8: no tests
+    anjirlib.core.db.x_restore__mutmut_9: no tests
+    anjirlib.core.db.x_restore__mutmut_10: no tests
+    anjirlib.core.db.x_restore__mutmut_11: no tests
+    anjirlib.core.db.x_restore__mutmut_12: no tests
+    anjirlib.core.db.x_restore__mutmut_13: no tests
+    anjirlib.core.db.x_restore__mutmut_14: no tests
+    anjirlib.core.db.x_restore__mutmut_15: no tests
+    anjirlib.core.db.x_restore__mutmut_16: no tests
+    anjirlib.core.db.x_restore__mutmut_17: no tests
+    anjirlib.core.db.x_restore__mutmut_18: no tests
+    anjirlib.core.db.x_restore__mutmut_19: no tests
+    anjirlib.core.db.x_restore__mutmut_20: no tests
+    anjirlib.core.db.x_restore__mutmut_21: no tests
+    anjirlib.core.db.x_restore__mutmut_22: no tests
+    anjirlib.core.db.x_restore__mutmut_23: no tests
+    anjirlib.core.db.x_restore__mutmut_24: no tests
+    anjirlib.core.db.x_restore__mutmut_25: no tests
+    anjirlib.core.db.x_restore__mutmut_26: no tests
+    anjirlib.core.db.x_restore__mutmut_27: no tests
+    anjirlib.core.db.x_restore__mutmut_28: no tests
+    anjirlib.core.db.x_restore__mutmut_29: no tests
+    anjirlib.core.db.x_restore__mutmut_30: no tests
+    anjirlib.core.db.x_restore__mutmut_31: no tests
+    anjirlib.core.db.x_restore__mutmut_32: no tests
+    anjirlib.core.db.x_restore__mutmut_33: no tests
+    anjirlib.core.db.x_restore__mutmut_34: no tests
+    anjirlib.core.db.x_restore__mutmut_35: no tests
+    anjirlib.core.db.x_restore__mutmut_36: no tests
+    anjirlib.core.db.x_restore__mutmut_37: no tests
+    anjirlib.core.db.x_restore__mutmut_38: no tests
+    anjirlib.core.db.x_restore__mutmut_39: no tests
+    anjirlib.core.db.x_restore__mutmut_40: no tests
+    anjirlib.core.db.x_restore__mutmut_41: no tests
+    anjirlib.core.db.x_restore__mutmut_42: no tests
+    anjirlib.core.db.x_restore__mutmut_43: no tests
+    anjirlib.core.db.x_restore__mutmut_44: no tests
+    anjirlib.core.db.x_restore__mutmut_45: no tests
+    anjirlib.core.db.x_restore__mutmut_46: no tests
+    anjirlib.core.db.x_restore__mutmut_47: no tests
+    anjirlib.core.db.x_restore__mutmut_48: no tests
+    anjirlib.core.db.x_restore__mutmut_49: no tests
+    anjirlib.core.db.x_restore__mutmut_50: no tests
+    anjirlib.core.db.x_restore__mutmut_51: no tests
+    anjirlib.core.db.x_restore__mutmut_52: no tests
+    anjirlib.core.db.x_restore__mutmut_53: no tests
+    anjirlib.core.db.x_restore__mutmut_54: no tests
+    anjirlib.core.db.x_restore__mutmut_55: no tests
+    anjirlib.core.db.x_restore__mutmut_56: no tests
+    anjirlib.core.db.x_restore__mutmut_57: no tests
+    anjirlib.core.db.x_restore__mutmut_58: no tests
+    anjirlib.core.db.x_restore__mutmut_59: no tests
+    anjirlib.core.db.x_restore__mutmut_60: no tests
+    anjirlib.core.db.x_restore__mutmut_61: no tests
+    anjirlib.core.db.x_restore__mutmut_62: no tests
+    anjirlib.core.db.x_restore__mutmut_63: no tests
+    anjirlib.core.db.x_restore__mutmut_64: no tests
+    anjirlib.core.db.x_restore__mutmut_65: no tests
+    anjirlib.core.db.x_restore__mutmut_66: no tests
+    anjirlib.core.db.x_restore__mutmut_67: no tests
+    anjirlib.core.db.x_restore__mutmut_68: no tests
+    anjirlib.core.db.x_restore__mutmut_69: no tests
+    anjirlib.core.db.x_restore__mutmut_70: no tests
+    anjirlib.core.db.x_restore__mutmut_71: no tests
+    anjirlib.core.db.x_restore__mutmut_72: no tests
+    anjirlib.core.db.x_restore__mutmut_73: no tests
+    anjirlib.core.db.x_restore__mutmut_74: no tests
+    anjirlib.core.db.x_restore__mutmut_75: no tests
+    anjirlib.core.db.x_restore__mutmut_76: no tests
+    anjirlib.core.db.x_restore__mutmut_77: no tests
+    anjirlib.core.db.x_restore__mutmut_78: no tests
+    anjirlib.core.db.x_restore__mutmut_79: no tests
+    anjirlib.core.db.x_restore__mutmut_80: no tests
+    anjirlib.core.db.x_restore__mutmut_81: no tests
+    anjirlib.core.db.x_restore__mutmut_82: no tests
+    anjirlib.core.db.x_restore__mutmut_83: no tests
+    anjirlib.core.db.x_restore__mutmut_84: no tests
+    anjirlib.core.db.x_restore__mutmut_85: no tests
+    anjirlib.core.db.x_restore__mutmut_86: no tests
+    anjirlib.core.db.x_restore__mutmut_87: no tests
+    anjirlib.core.db.x_restore__mutmut_88: no tests
+    anjirlib.core.db.x_restore__mutmut_89: no tests
+    anjirlib.core.db.x_restore__mutmut_90: no tests
+    anjirlib.core.db.x_restore__mutmut_91: no tests
+    anjirlib.core.db.x_restore__mutmut_92: no tests
+    anjirlib.core.db.x_restore__mutmut_93: no tests
+    anjirlib.core.db.x_restore__mutmut_94: no tests
+    anjirlib.core.db.x_restore__mutmut_95: no tests
+    anjirlib.core.db.x_restore__mutmut_96: no tests
+    anjirlib.core.db.x_restore__mutmut_97: no tests
+    anjirlib.core.db.x_restore__mutmut_98: no tests
+    anjirlib.core.db.x_restore__mutmut_99: no tests
+    anjirlib.core.db.x_restore__mutmut_100: no tests
+    anjirlib.core.db.x_restore__mutmut_101: no tests
+    anjirlib.core.db.x_restore__mutmut_102: no tests
+    anjirlib.core.db.x_restore__mutmut_103: no tests
+    anjirlib.core.db.x_restore__mutmut_104: no tests
+    anjirlib.core.db.x_restore__mutmut_105: no tests
+    anjirlib.core.db.x_restore__mutmut_106: no tests
+    anjirlib.core.db.x_restore__mutmut_107: no tests
+    anjirlib.core.db.x_restore__mutmut_108: no tests
+    anjirlib.core.db.x_restore__mutmut_109: no tests
+    anjirlib.core.db.x_restore__mutmut_110: no tests
+    anjirlib.core.db.x_restore__mutmut_111: no tests
+    anjirlib.core.db.x_restore__mutmut_112: no tests
+    anjirlib.core.db.x_restore__mutmut_113: no tests
+    anjirlib.core.db.x_restore__mutmut_114: no tests
+    anjirlib.core.db.x_restore__mutmut_115: no tests
+    anjirlib.core.db.x_restore__mutmut_116: no tests
+    anjirlib.core.db.x_restore__mutmut_117: no tests
+    anjirlib.core.db.x_restore__mutmut_118: no tests
+    anjirlib.core.db.x_restore__mutmut_119: no tests
+    anjirlib.core.db.x_restore__mutmut_120: no tests
+    anjirlib.core.db.x_restore__mutmut_121: no tests
+    anjirlib.core.db.x_restore__mutmut_122: no tests
+    anjirlib.core.db.x_restore__mutmut_123: no tests
+    anjirlib.core.db.x_restore__mutmut_124: no tests
+    anjirlib.core.db.x_restore__mutmut_125: no tests
+    anjirlib.core.db.x_restore__mutmut_126: no tests
+    anjirlib.core.db.x_restore__mutmut_127: no tests
+    anjirlib.core.db.x_restore__mutmut_128: no tests
+    anjirlib.core.db.x_restore__mutmut_129: no tests
+    anjirlib.core.db.x_restore__mutmut_130: no tests
+    anjirlib.core.db.x_restore__mutmut_131: no tests
+    anjirlib.core.db.x_restore__mutmut_132: no tests
+    anjirlib.core.db.x_restore__mutmut_133: no tests
+    anjirlib.core.db.x_restore__mutmut_134: no tests
+    anjirlib.core.db.x_restore__mutmut_135: no tests
+    anjirlib.core.db.x_restore__mutmut_136: no tests
+    anjirlib.core.db.x_restore__mutmut_137: no tests
+    anjirlib.core.db.x_restore__mutmut_138: no tests
+    anjirlib.core.db.x_restore__mutmut_139: no tests
+    anjirlib.core.db.x_restore__mutmut_140: no tests
+    anjirlib.core.db.x_restore__mutmut_141: no tests
+    anjirlib.core.db.x_restore__mutmut_142: no tests
+    anjirlib.core.db.x_restore__mutmut_143: no tests
+    anjirlib.core.db.x_restore__mutmut_144: no tests
+    anjirlib.core.db.x_restore__mutmut_145: no tests
+    anjirlib.core.db.x_restore__mutmut_146: no tests
+    anjirlib.core.db.x_restore__mutmut_147: no tests
+    anjirlib.core.db.x_restore__mutmut_148: no tests
+    anjirlib.core.db.x_restore__mutmut_149: no tests
+    anjirlib.core.db.x_restore__mutmut_150: no tests
+    anjirlib.core.db.x_restore__mutmut_151: no tests
+    anjirlib.core.db.x_restore__mutmut_152: no tests
+    anjirlib.core.db.x_restore__mutmut_153: no tests
+    anjirlib.core.db.x_restore__mutmut_154: no tests
+    anjirlib.core.db.x_restore__mutmut_155: no tests
+    anjirlib.core.db.x_restore__mutmut_156: no tests
+    anjirlib.core.db.x_restore__mutmut_157: no tests
+    anjirlib.core.db.x_restore__mutmut_158: no tests
+    anjirlib.core.db.x__split_statements__mutmut_5: survived
+    anjirlib.core.db.x__split_statements__mutmut_6: survived
+    anjirlib.core.db.x__split_statements__mutmut_11: survived
+    anjirlib.core.db.x__split_statements__mutmut_12: survived
+    anjirlib.core.db.x__split_statements__mutmut_13: survived
+    anjirlib.core.db.x__apply_schema__mutmut_6: survived
+    anjirlib.core.db.x__apply_schema__mutmut_7: survived
+    anjirlib.core.db.x__apply_schema__mutmut_8: survived
+    anjirlib.core.db.x__apply_schema__mutmut_9: survived
+    anjirlib.core.db.x__apply_schema__mutmut_10: survived
+    anjirlib.core.db.x__apply_schema__mutmut_11: survived
+    anjirlib.core.db.x__apply_schema__mutmut_12: survived
+    anjirlib.core.db.x__apply_schema__mutmut_13: survived
+    anjirlib.core.db.x__apply_schema__mutmut_16: survived
+    anjirlib.core.db.x__apply_schema__mutmut_17: survived
+    anjirlib.core.db.x__apply_schema__mutmut_20: survived
+    anjirlib.core.db.x__apply_schema__mutmut_21: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_3: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_7: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_8: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_11: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_14: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_15: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_16: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_17: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_20: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_24: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_26: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_27: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_30: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_31: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_32: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_35: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_36: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_39: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_40: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_41: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_42: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_43: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_44: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_45: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_46: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_47: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_48: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_49: survived
+    anjirlib.core.db.x__stage_so_schema__mutmut_50: survived
+    anjirlib.core.db.x__readonly_guard__mutmut_3: survived
+    anjirlib.core.db.x__readonly_guard__mutmut_4: survived
+    anjirlib.core.db.x__readonly_guard__mutmut_5: survived
+    anjirlib.core.db.x__readonly_guard__mutmut_6: survived
+    anjirlib.core.db.x__readonly_guard__mutmut_7: survived
+    anjirlib.core.db.x__readonly_guard__mutmut_8: survived
+    anjirlib.core.db.x__readonly_guard__mutmut_9: survived
+    anjirlib.core.db.x__pf_complete__mutmut_5: survived
+    anjirlib.core.db.x__pf_complete__mutmut_6: survived
+    anjirlib.core.db.x__pf_complete__mutmut_12: survived
+    anjirlib.core.db.x_ensure_pf_schema__mutmut_7: survived
+    anjirlib.core.db.x_ensure_pf_schema__mutmut_8: survived
+    anjirlib.core.db.x_connect__mutmut_2: survived
+    anjirlib.core.db.x_connect__mutmut_11: survived
+    anjirlib.core.db.x_connect__mutmut_12: survived
+    anjirlib.core.db.x_connect__mutmut_15: survived
+    anjirlib.core.db.x_connect__mutmut_16: survived
+    anjirlib.core.db.x_connect__mutmut_17: survived
+    anjirlib.core.db.x_connect__mutmut_18: survived
+    anjirlib.core.db.x_connect__mutmut_19: survived
+    anjirlib.core.db.x_connect__mutmut_20: survived
+    anjirlib.core.db.x_connect__mutmut_21: survived
+    anjirlib.core.db.x_connect__mutmut_22: survived
+    anjirlib.core.db.x_connect__mutmut_23: survived
+    anjirlib.core.db.x_connect__mutmut_24: survived
+    anjirlib.core.db.x_connect__mutmut_25: survived
+    anjirlib.core.db.x_connect__mutmut_26: survived
+    anjirlib.core.db.x_connect__mutmut_28: survived
+    anjirlib.core.db.x_connect__mutmut_29: survived
+    anjirlib.core.db.x_connect__mutmut_30: survived
+    anjirlib.core.db.x_connect__mutmut_31: survived
+    anjirlib.core.db.x_connect__mutmut_36: survived
+    anjirlib.core.db.x_connect__mutmut_38: survived
+    anjirlib.core.db.x_connect__mutmut_44: survived
+    anjirlib.core.db.x_connect__mutmut_50: survived
+    anjirlib.core.db.x_connect__mutmut_51: survived
+    anjirlib.core.db.x_connect__mutmut_61: survived
+    anjirlib.core.db.x_connect__mutmut_62: survived
+    anjirlib.core.db.x_connect__mutmut_70: survived
+    anjirlib.core.db.x_connect__mutmut_71: survived
+    anjirlib.core.db.x_event__mutmut_6: survived
+    anjirlib.core.db.x_event__mutmut_7: survived
+    anjirlib.core.db.x_event__mutmut_8: survived
+    anjirlib.core.db.x_event__mutmut_9: survived
+    anjirlib.core.db.x_event__mutmut_11: survived
+    anjirlib.core.db.x_event__mutmut_12: survived
+    anjirlib.core.db.x__try_event__mutmut_1: no tests
+    anjirlib.core.db.x__try_event__mutmut_2: no tests
+    anjirlib.core.db.x__try_event__mutmut_3: no tests
+    anjirlib.core.db.x__try_event__mutmut_4: no tests
+    anjirlib.core.db.x__try_event__mutmut_5: no tests
+    anjirlib.core.db.x__try_event__mutmut_6: no tests
+    anjirlib.core.db.x__checkpoint__mutmut_1: survived
+    anjirlib.core.db.x__checkpoint__mutmut_2: survived
+    anjirlib.core.db.x__checkpoint__mutmut_4: survived
+    anjirlib.core.db.x__checkpoint__mutmut_5: survived
+    anjirlib.core.db.x__checkpoint__mutmut_6: survived
+    anjirlib.core.db.x__checkpoint__mutmut_9: survived
+    anjirlib.core.db.x__checkpoint__mutmut_10: survived
+    anjirlib.core.db.x__checkpoint__mutmut_11: survived
+    anjirlib.core.db.x__checkpoint__mutmut_13: survived
+    anjirlib.core.db.x__checkpoint__mutmut_14: survived
+    anjirlib.core.db.x__checkpoint__mutmut_15: survived
+    anjirlib.core.db.x__checkpoint__mutmut_16: survived

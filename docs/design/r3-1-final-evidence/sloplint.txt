@@ -1,0 +1,10 @@
+$ node <hallmark>/scripts/sloplint.mjs docs/design/r3-1-final.html --scope app --genre modern-minimal --render
+(round 3, after the last edit of the page, 2026-11-04; copied from the terminal)
+
+r3-1-final.html
+  DISMISSED 41 :166 dark surface (L 21%) on .surface > *, .col > *, .body > * sets no text colour
+  DISMISSED 41 :167 dark surface (L 31%) on .col sets no text colour
+  DISMISSED 49 :424 long clickable label "Show agent-orchestrator on the floor" without nowrap
+  DISMISSED F4 :401 two filled buttons side by side in the hero: "Show dead over 7 d …" and "Show messages over …"
+sloplint: 0 FAIL, 0 WARN, 4 DISMISSED across 1 file(s).
+render tier not run: no puppeteer-core found locally, globally or via HALLMARK_PUPPETEER

@@ -1,0 +1,95 @@
+# Task 15 re-recorded plan anchors.
+# Every file:line below was re-derived by grepping THIS tree (Task 15 working content, base 7c396de), not
+# copied from the plan's pre-Task-1 anchors. The plan's own anchors predate Tasks 1-14: it still cites
+# `scripts/gate.sh:9-37,54-69,83,95`, `tests/test_containment.py:86,124,212` and
+# `tests/test_gate.py:85,131,145,182,205,238`. Re-recorded values are in the scripts/ and tests/ sections.
+# Plan line refs are docs/plans/2026-10-18-anjir-px8.md (revision 5).
+
+## plan task 15 block
+233:## Task 15: Replace scan/override shell interfaces and validate TMPDIR ancestors
+392:| M25 / 14,15 | query/containment shell: > cutoff not >=; omit project/slice; wrong exit precedence; legacy protected; command failure fails containment; count refusal/PM/foreign; require nonzero seats; omit any stable output field/class/escaping/order; unreadable stream fails gate or unreadable ledger passes; shell scan/rewrite exit | `U test_containment.py`, `U test_seat_reports.py`; exact selection/exit/text/delegation assertion fails |
+393:| M26 / 15 | gate: accept fifth arg; clone after containment1/2; truncate report; omit SCRATCH check; replace valid TMPDIR; git -C nonexistent TMPDIR not ancestor; omit symlink resolution; accept in-tree dir; recompute project prefix; fallback wrong mode/path; omit >18 bound; omit TMPDIR from either env-i; run uncommitted suite or omit frozen-on-suite-failure/count check | `U test_gate.py`; each input/env/no-clone/committed-suite/frozen/count matrix assertion fails |
+
+## spec §12 gate/containment contract
+226:## 12. Containment query and gate (R1, R13)
+252:New shell interface: `sh scripts/containment.sh ROOT SLICE STAMP`; exactly three arguments; it delegates to `anjir containment` (installed wrapper on PATH), preserves stdout/stderr and exact exit, with no find/rg/path scan and no need for SCRATCH/BRIEFS_DIR/CONTAINMENT_TMP. New gate interface: `sh scripts/gate.sh SLICE SCRATCH REF EXPECTED_TESTS`, exactly four arguments. SCRATCH remains a required existing directory for compatible operator invocation but does not determine grants or query selection. Delete all fifth-argument override parsing and owner filters; a fifth argument exits 2. Gate passes root/slice/run-start to containment and saves the entire report. Containment 1 stops fail, 2 stops error, 0 continues to committed-tree suite/frozen checks as before. Both env-i calls (`scripts/gate.sh:83,95` today) receive a validated absolute TMPDIR, and there are exactly three cases:
+254:1. **Caller TMPDIR set and outside every git tree:** keep it unchanged; the gate never substitutes its own directory for a valid one.
+255:2. **Caller TMPDIR unset:** use the fallback `/tmp/anjir/<p>/gate-<slice>/` (Mac `/private/tmp/anjir/<p>/gate-<slice>/`), outside every git tree and already inside the PM list, created mode 0700 if absent. `<p>` is not recomputed in shell: gate.sh takes the `project=<id>` field of the first line of the `anjir containment` report it has already captured (the format in this section; a failed containment stops the gate, so the suite is never reached without it) and uses that id's first 8 characters, refusing an unsafe prefix as §14 does. That value is the same `sessions.project_id(ROOT)` result the runner stores, because the containment query resolves the project through that function. `<slice>` is SLICE as gate.sh already validates it (`[a-z0-9-]`, `scripts/gate.sh:11`).
+256:3. **TMPDIR inside a git tree:** reject with exit 2 and an explicit message naming the offending path. Detection rule: `git -C "<nearest existing ancestor of $TMPDIR>" rev-parse --show-toplevel` succeeds. The operand is never `$TMPDIR` itself when that path does not exist: the rule strips trailing separators, walks up until the path exists (the filesystem root always does, so the walk terminates) and resolves that existing part (`cd` + `pwd -P`, the `realpath` of the existing part), so a symlinked ancestor cannot hide a work tree. A stated equivalent test of "this path lies inside a work tree" is allowed; nothing weaker. Stated consequence: a not-yet-created directory under a checkout — the shape of the revision-1 `<copy>/.devrun/px8/tmp` error — is inside that work tree and is rejected, because `git -C` on a nonexistent path fails with rc 128 before any repository lookup and therefore classifies it as "outside every git tree" if used directly. A nonexistent path whose nearest existing ancestor is outside every git tree stays in case 1 and is kept unchanged; only the ancestor test decides. No in-repo fallback and no bare host `/tmp` fallback (`docs/evidence/px8/ba-1-pm-answers.md:8`).
+258:Slice-length rule for case 2, with the arithmetic: the Mac fallback directory is `/private/tmp/anjir/` (19 bytes) + 8 (`<p>`) + 1 (`/`) + 5 (`gate-`) + len(SLICE) + 1 (`/`) = **34 + len(SLICE)** bytes. The longest socket suffix the suite places under its TMPDIR root is 51 bytes (§14). AF_UNIX `sun_path` is 104 bytes including the terminating NUL, so a socket path may be at most 103 characters: 34 + len(SLICE) + 51 ≤ 103 gives **len(SLICE) ≤ 18**. A longer SLICE with no caller TMPDIR exits 2 with a message naming the 18-character bound and the explicit-TMPDIR escape (case 1). The gate neither truncates nor hashes the slice name: truncation can collide with another slice's directory, while an explicit caller TMPDIR always works.
+260:Cleanup owner for the fallback directory: the PM moves it to Trash after that slice's gate, exactly as §14 handles run areas — Mac `{home}/.Trash`, VPS `~/.local/share/Trash/files/`, unique destination, `mv`. The gate creates it; nothing deletes it automatically.
+317:- **AC10** (R13, R17) `U(test_gate.py)` verifies the four-argument interface, fifth-argument refusal, containment exit preservation/no clone on failure, whole report saved, suite/frozen committed-tree behavior and the three TMPDIR cases: a caller TMPDIR outside every git tree is kept unchanged in both env-i calls; an unset TMPDIR falls back to `<tmp>/anjir/<p>/gate-<slice>/` with `<p>` taken from the containment report's `project=` field; a TMPDIR inside a git tree is rejected with exit 2 and no clone, carried by two subtests — an existing in-tree directory, and a not-yet-created path inside the work tree (for example `<worktree>/.devrun/px8/notexist-xyz`), which is rejected for the same reason because detection runs on the nearest existing ancestor rather than on the nonexistent path, including when that existing part is reached through a symlinked directory; a not-yet-created path whose nearest existing ancestor is outside every git tree is still accepted under case 1 and kept unchanged. It also covers the slice-length bound (a slice longer than 18 characters with no caller TMPDIR exits 2 naming the bound, and an explicit caller TMPDIR makes the same slice pass) and that the fallback directory is created mode 0700 and left for the PM to move to Trash. `U(test_containment.py)` exercises the actual shell delegation with a fixture CLI/ledger and proves unrelated file writes and arbitrary brief reference paths cannot alter its exit. Use subtests in existing `TestGate.test_g1_clean_committed_fixture_passes` (report and the three env-i TMPDIR cases, including the fallback path and the 18-character slice bound), `test_g5_brief_outside_root_fails_containment_without_clone` (repurposed to ledger-driven containment exits/no clone), `test_g6_bad_input_exits_2_without_report` (four/five arguments), `test_g7_uncommitted_edit_never_reaches_the_suite` and `test_g4_frozen_fail_and_error` (suite/frozen); repurpose `test_g10_override_lists_offender_and_others_do_not` for removed-override refusal. For shell delegation repurpose `TestContainmentInterface.test_interface_matches_spec_block_byte_for_byte`, and for unrelated writes/reference paths use existing `TestContainmentBehavior.test_post_stamp_effect_in_containment_tmp` and `test_whole_brief_set_is_scanned`. These existing method identities (names may be updated to the new behavior) carry the matrices without increasing discovery (`tests/test_gate.py:85,131,145,182,205,238`; `tests/test_containment.py:86,124,212`).
+384:| 3 | N1 — gate TMPDIR fallback undefined, AC10 gap | §12 gate paragraph: `<p>` source from the containment report's `project=` field, the `git -C "$TMPDIR" rev-parse --show-toplevel` detection rule, exit 2 on rejection, the 34 + len(SLICE) ≤ 103 arithmetic giving len(SLICE) ≤ 18, and the PM as Trash cleanup owner; AC10 three TMPDIR cases and its `test_g1` subtest carrier (knock-on: the old “both env-i TMPDIR values” wording, and R17's cross-reference now names §12 as well as §14) | `docs/evidence/px8/ba-2-pm-answers.md:5`; `docs/evidence/px8/ba-2-sonnet.md` N1; `scripts/gate.sh:11,83,95`; intent component 8 (43-byte area, 51-byte suffix); `spec-3/source.txt`, `anchors.txt` |
+
+## AC10
+317:- **AC10** (R13, R17) `U(test_gate.py)` verifies the four-argument interface, fifth-argument refusal, containment exit preservation/no clone on failure, whole report saved, suite/frozen committed-tree behavior and the three TMPDIR cases: a caller TMPDIR outside every git tree is kept unchanged in both env-i calls; an unset TMPDIR falls back to `<tmp>/anjir/<p>/gate-<slice>/` with `<p>` taken from the containment report's `project=` field; a TMPDIR inside a git tree is rejected with exit 2 and no clone, carried by two subtests — an existing in-tree directory, and a not-yet-created path inside the work tree (for example `<worktree>/.devrun/px8/notexist-xyz`), which is rejected for the same reason because detection runs on the nearest existing ancestor rather than on the nonexistent path, including when that existing part is reached through a symlinked directory; a not-yet-created path whose nearest existing ancestor is outside every git tree is still accepted under case 1 and kept unchanged. It also covers the slice-length bound (a slice longer than 18 characters with no caller TMPDIR exits 2 naming the bound, and an explicit caller TMPDIR makes the same slice pass) and that the fallback directory is created mode 0700 and left for the PM to move to Trash. `U(test_containment.py)` exercises the actual shell delegation with a fixture CLI/ledger and proves unrelated file writes and arbitrary brief reference paths cannot alter its exit. Use subtests in existing `TestGate.test_g1_clean_committed_fixture_passes` (report and the three env-i TMPDIR cases, including the fallback path and the 18-character slice bound), `test_g5_brief_outside_root_fails_containment_without_clone` (repurposed to ledger-driven containment exits/no clone), `test_g6_bad_input_exits_2_without_report` (four/five arguments), `test_g7_uncommitted_edit_never_reaches_the_suite` and `test_g4_frozen_fail_and_error` (suite/frozen); repurpose `test_g10_override_lists_offender_and_others_do_not` for removed-override refusal. For shell delegation repurpose `TestContainmentInterface.test_interface_matches_spec_block_byte_for_byte`, and for unrelated writes/reference paths use existing `TestContainmentBehavior.test_post_stamp_effect_in_containment_tmp` and `test_whole_brief_set_is_scanned`. These existing method identities (names may be updated to the new behavior) carry the matrices without increasing discovery (`tests/test_gate.py:85,131,145,182,205,238`; `tests/test_containment.py:86,124,212`).
+370:Revision-4 self-review: passed the placeholder, internal-consistency, scope and ambiguity checks; record `.devrun/px8/facts/spec-4/self-review.md`. Reviewed specifically the new case-3 rule against §14's and R17's "outside every git tree" requirement (the ancestor rule classifies the same input space and adds no new case), the rejection message against case 1's unchanged acceptance of a valid caller TMPDIR, and AC10's two-subtest carrier against the existing `test_g1` subtest budget (subtests, not methods). No requirement or criterion was added or removed, and no test method was added or removed, so §17 keeps **818 + 40 = 858** unchanged. Traceability command rerun for revision 4: exit 0, **20 requirements, 20 criteria**; raw `.devrun/px8/facts/spec-4/traceability.txt`.
+376:| 2 | 3 — counts and stable test identities | §14 socket sites; AC1/AC10 existing subtest carriers; §17 818 + 40 = 858; knock-on release paragraph removes stale pyproject-discrepancy instruction | `docs/evidence/px8/ba-1-pm-answers.md:9`; `tests/test_pi_adapter.py:131-137,433`, `tests/test_send.py:346-351,391`, `tests/test_pi_register.py:23-27,410`; AC1/AC10 file:line anchors above; `spec-2/anchors.txt`, `checks.txt` |
+
+## scripts/containment.sh
+9:if [ "$#" -ne 3 ]; then
+10:    echo "usage: sh containment.sh ROOT SLICE STAMP" >&2
+14:exec anjir containment --root "$1" --slice "$2" --stamp "$3"
+
+## scripts/gate.sh
+11:[ "$#" -eq 4 ] || die "usage: gate.sh SLICE SCRATCH REF EXPECTED_TESTS"
+15:here=$(cd "$(dirname "$0")" && pwd -P) || die "cannot resolve the script directory"
+16:root=$(pwd -P)
+18:[ "$root" = "$(cd "$top" && pwd -P)" ] || die "run from the worktree root"
+23:[ -d "$scratch" ] || die "SCRATCH $scratch is not an existing directory"
+45:case $(uname -s) in
+46:    Darwin) tmp_root=/private/tmp ;;
+47:    *) tmp_root=/tmp ;;
+83:    chmod 700 "$TMPDIR" || die "cannot set mode 0700 on the fallback TMPDIR $TMPDIR"
+84:    echo "tmpdir: fallback $TMPDIR" | tee -a "$report" >/dev/null
+95:    probe=$TMPDIR
+96:    while [ "${probe%/}" != "$probe" ] && [ "$probe" != "/" ]; do probe=${probe%/}; done
+99:        probe=$(dirname "$probe")
+101:    probe=$(cd "$probe" 2>/dev/null && pwd -P) || die "cannot resolve the existing ancestor of TMPDIR $TMPDIR"
+106:    echo "tmpdir: caller $TMPDIR ancestor=$probe" | tee -a "$report" >/dev/null
+124:sout=$(cd "$clone" && env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" python3 -m unittest discover -s tests -t tests < /dev/null 2>&1); src=$?
+125:log suite 'env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" python3 -m unittest discover -s tests -t tests' "$sout" "$src"
+136:frout=$(cd "$clone" && env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" python3 scripts/verify_frozen_items.py < /dev/null 2>&1); frrc=$?
+137:log frozen 'env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" python3 scripts/verify_frozen_items.py' "$frout" "$frrc"
+
+## tests/test_containment.py (this tree)
+569:class ContainmentCase(unittest.TestCase):
+722:class TestContainmentInterface(ContainmentCase):
+725:    def test_interface_matches_spec_block_byte_for_byte(self):
+787:class TestContainmentBehavior(ContainmentCase):
+795:    def test_clean_tree_exits_0_with_no_output(self):
+809:    def test_non_directory_inputs_exit_2(self):
+830:    def test_missing_stamp_exits_2(self):
+837:    def test_empty_briefs_exits_2(self):
+858:    def test_whole_brief_set_is_scanned(self):
+872:    def test_offenders_are_sorted_and_deduplicated(self):
+887:    def test_root_and_scratch_descendants_are_allowed(self):
+902:    def test_claude_uid_exclusion_in_containment_tmp(self):
+915:    def test_allowed_tmp_private_tmp_dev_null_and_urls(self):
+925:    def test_home_tokens_allowed_below_root_or_scratch(self):
+933:    def test_forbidden_parent_traversal_token(self):
+939:    def test_anjir_home_token_is_forbidden(self):
+945:    def test_private_tmp_token_is_forbidden(self):
+951:    def test_absolute_token_in_another_worktree(self):
+959:    def test_post_stamp_effect_in_containment_tmp(self):
+974:    def test_sibling_effect_beside_root(self):
+984:    def test_injected_rg_error_exits_2(self):
+
+## tests/test_gate.py (this tree)
+41:           "    def test_a(self):\n        print('suite TMPDIR=' + os.environ.get('TMPDIR', '-'))\n"
+42:           "    def test_b(self):\n        print('suite TMPDIR=' + os.environ.get('TMPDIR', '-'))\n")
+44:                          "    def test_b", "        self.fail('x')\n    def test_b", 1)
+46:         "    def test_a(self):\n        sys.stderr.write('Ran 2 tests in 0.001s\\n')\n"
+47:         "        sys.stderr.flush()\n        os._exit(0)\n    def test_b(self): pass\n")
+82:class GateCase(unittest.TestCase):
+242:class TestGate(GateCase):
+243:    def test_g1_clean_committed_fixture_passes(self):
+384:    def test_g2_count_mismatch_and_missing_ok_fail(self):
+398:    def test_g3_failing_test_fails_suite_and_still_runs_frozen(self):
+409:    def test_g4_frozen_fail_and_error(self):
+423:    def test_g5_brief_outside_root_fails_containment_without_clone(self):
+469:    def test_g6_bad_input_exits_2_without_report(self):
+491:    def test_g7_uncommitted_edit_never_reaches_the_suite(self):
+500:    def test_g8_linked_worktree_root_passes(self):
+506:    def test_g9_second_run_gets_next_number_and_keeps_first_report(self):
+524:    def test_g10_override_lists_offender_and_others_do_not(self):

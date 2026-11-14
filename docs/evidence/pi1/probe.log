@@ -1,0 +1,4 @@
+{"event":"session_start","sessionId":"01a13de1-0b13-7326-8174-d64fcd10179d","sessionFile":null,"pid":882664,"provider":"agentrouter","model":"deepseek-v4-flash"}
+{"event":"trigger_seen","at":"2026-10-15T04:45:22.736Z"}
+{"event":"assistant_message_end","text":"OK"}
+{"event":"agent_end"}

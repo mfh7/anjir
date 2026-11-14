@@ -1,0 +1,99 @@
+{
+  "status": "proposed-not-dispatched",
+  "scope": "Local candidate inputs only; PM must approve provider input policy and exact serialized request before launch",
+  "files": [
+    {
+      "path": "anjir-pi/docs/SPEC.md",
+      "bytes": 12033,
+      "sha256": "0cb3857759fa51c96ee889fbe6fe6ff04fdc9b657ff2864d442523c4f5e96c4b"
+    },
+    {
+      "path": "anjir-pi/docs/design/D0-native-pi-foundation.md",
+      "bytes": 49572,
+      "sha256": "7fcfcd899677b523ae9aaf9c1ae78f34c12cf526b1af8a74c4593b3bfe910217"
+    },
+    {
+      "path": "anjir-pi/docs/design/D0-09-review-bundle.md",
+      "bytes": 13617,
+      "sha256": "3e3dde1ed039081f5c6279cb9acfd68626193e2b64a7a75956b00d73d4a67554"
+    },
+    {
+      "path": "anjir-pi/docs/evidence/d0/D0-dispositions-and-test-map.md",
+      "bytes": 29176,
+      "sha256": "3c06ad92281422592e5d0f889fc922640748ad5ad3855a80bc560c5aefeca521"
+    },
+    {
+      "path": "anjir-pi/docs/evidence/d0/CC-PM-D0-GLM-REPORT.md",
+      "bytes": 16178,
+      "sha256": "0bc1108addd389b4fc9320a64a0bea155a60e522ab56ece4a18e08c82b92473e"
+    },
+    {
+      "path": "anjir-pi/docs/evidence/d0/CC-PM-D0-TERRA-REPORT.md",
+      "bytes": 11406,
+      "sha256": "2f4c16378fa776df7babb2d472513ebc3b4bfa9034fd6eaf08b00628da771bda"
+    },
+    {
+      "path": "anjir-pi/docs/evidence/d0/CC-PM-D0-PM-GATE.md",
+      "bytes": 1552,
+      "sha256": "d6fce3aee6f0a491a5fa80f6fd582e97d5e07a1feebc21ae97890ba13fdfb8a5"
+    },
+    {
+      "path": "anjir-pi/docs/DECISIONS.md",
+      "bytes": 25308,
+      "sha256": "7f6386e2ec11c82ee09ca2981a4336f9288883c3a9907d64a2f9850adaf432bf"
+    }
+  ],
+  "total_bytes": 158842,
+  "acceptance_ids": [
+    "F-01",
+    "F-02",
+    "F-03",
+    "F-04",
+    "F-05",
+    "F-06",
+    "I-01",
+    "I-02",
+    "I-03",
+    "I-04",
+    "I-05",
+    "I-06",
+    "R-01",
+    "R-02",
+    "R-03",
+    "R-04",
+    "R-05",
+    "W-01",
+    "W-02",
+    "W-03",
+    "W-04",
+    "W-05",
+    "W-06",
+    "W-07",
+    "C-01",
+    "C-02",
+    "C-03",
+    "C-04",
+    "C-05",
+    "C-06",
+    "C-07",
+    "C-08",
+    "C-09",
+    "A-01",
+    "A-02",
+    "A-03",
+    "A-04",
+    "A-05",
+    "A-06",
+    "A-07",
+    "S-01",
+    "S-02",
+    "S-03",
+    "S-04",
+    "P-01",
+    "P-02",
+    "P-03",
+    "P-04",
+    "P-05"
+  ],
+  "comparison_id": "B-01"
+}

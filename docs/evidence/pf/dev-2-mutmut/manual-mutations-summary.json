@@ -1,0 +1,456 @@
+[
+ [
+  "M5-a-allow-unset",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='unset')",
+  "restore=byte-identical"
+ ],
+ [
+  "M5-b-allow-empty",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='empty')",
+  "restore=byte-identical"
+ ],
+ [
+  "M5-c-allow-relative",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='relative')",
+  "restore=byte-identical"
+ ],
+ [
+  "M5-d-allow-missing-and-file",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='missing in-tree child')",
+  "restore=byte-identical"
+ ],
+ [
+  "M5-e-allow-unwritable",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='unwritable directory refuses')",
+  "restore=byte-identical"
+ ],
+ [
+  "M5-f-allow-unsearchable",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='non-searchable directory refuses')",
+  "restore=byte-identical"
+ ],
+ [
+  "M5-g-create-missing-directory",
+  1,
+  0,
+  "ERROR: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='regular file')",
+  "restore=byte-identical"
+ ],
+ [
+  "M5-h-assign-fallback-tmpdir",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='no root is created and none is assigned')",
+  "restore=byte-identical"
+ ]
+]
+[
+ [
+  "M6-a-skip-realpath",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='symlink into a git tree')",
+  "restore=byte-identical"
+ ],
+ [
+  "M6-b-keep-git-ceiling",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='inherited git ceiling does not hide an in-tree root')",
+  "restore=byte-identical"
+ ],
+ [
+  "M6-c-keep-git-dir",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='inherited discovery override does not admit an external root')",
+  "restore=byte-identical"
+ ],
+ [
+  "M6-d-keep-git-work-tree",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='discovery env, argv, stdin and timeout')",
+  "restore=byte-identical"
+ ],
+ [
+  "M6-e-every-error-is-not-a-repo",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='permission error during discovery fails closed')",
+  "restore=byte-identical"
+ ],
+ [
+  "M6-f-skip-nearest-parent",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='missing in-tree child')",
+  "restore=byte-identical"
+ ]
+]
+[
+ [
+  "M7-a-drop-token-TMPDIR",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='P1 states: directory first, then text')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-b-drop-token-tempfile",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='tempfile token')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-c-drop-token-mkdtemp",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='mkdtemp token')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-d-drop-token-dir-eq",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='dir= token')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-e-drop-phrase-still-apply",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='still apply')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-f-drop-phrase-still-holds",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='still holds')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-g-drop-phrase-except-where",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='except where')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-h-drop-phrase-as-in-brief",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='as in brief')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-i-drop-phrase-same-as-round",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='same as round')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-j-drop-phrase-same-limits-as-round",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='same limits as round')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-k-drop-phrase-unchanged-from-brief",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='unchanged from brief')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-l-trim-exception-whitespace",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='leading space invalidates the exemption')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-m-make-exemption-mandatory",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='P1 states: directory first, then text')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-n-accept-invalid-utf8",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='invalid UTF-8')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-o-case-insensitive-temp-tokens",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='lower-case tmpdir is allowed')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-p-preserve-matched-reference-token",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='still apply')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-q-merge-token-and-reference",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='token then reference')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-r-split-unicode-separators",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='one terminal CR is removed')",
+  "restore=byte-identical"
+ ]
+]
+[
+ [
+  "M5-a-allow-unset",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='unset')",
+  "restore=byte-identical"
+ ],
+ [
+  "M5-b-allow-empty",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='empty')",
+  "restore=byte-identical"
+ ],
+ [
+  "M5-c-allow-relative",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='relative')",
+  "restore=byte-identical"
+ ],
+ [
+  "M5-d-allow-missing-and-file",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='missing in-tree child')",
+  "restore=byte-identical"
+ ],
+ [
+  "M5-e-allow-unwritable",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='unwritable directory refuses')",
+  "restore=byte-identical"
+ ],
+ [
+  "M5-f-allow-unsearchable",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='non-searchable directory refuses')",
+  "restore=byte-identical"
+ ],
+ [
+  "M5-g-create-missing-directory",
+  1,
+  0,
+  "ERROR: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='regular file')",
+  "restore=byte-identical"
+ ],
+ [
+  "M5-h-assign-fallback-tmpdir",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='no root is created and none is assigned')",
+  "restore=byte-identical"
+ ],
+ [
+  "M6-a-skip-realpath",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='symlink into a git tree')",
+  "restore=byte-identical"
+ ],
+ [
+  "M6-b-keep-git-ceiling",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='inherited git ceiling does not hide an in-tree root')",
+  "restore=byte-identical"
+ ],
+ [
+  "M6-c-keep-git-dir",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='inherited discovery override does not admit an external root')",
+  "restore=byte-identical"
+ ],
+ [
+  "M6-d-keep-git-work-tree",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='discovery env, argv, stdin and timeout')",
+  "restore=byte-identical"
+ ],
+ [
+  "M6-e-every-error-is-not-a-repo",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='permission error during discovery fails closed')",
+  "restore=byte-identical"
+ ],
+ [
+  "M6-f-skip-nearest-parent",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='missing in-tree child')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-a-drop-token-TMPDIR",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='P1 states: directory first, then text')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-b-drop-token-tempfile",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='tempfile token')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-c-drop-token-mkdtemp",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='mkdtemp token')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-d-drop-token-dir-eq",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='dir= token')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-e-drop-phrase-still-apply",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='still apply')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-f-drop-phrase-still-holds",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='still holds')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-g-drop-phrase-except-where",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='except where')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-h-drop-phrase-as-in-brief",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='as in brief')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-i-drop-phrase-same-as-round",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='same as round')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-j-drop-phrase-same-limits-as-round",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='same limits as round')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-k-drop-phrase-unchanged-from-brief",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='unchanged from brief')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-l-trim-exception-whitespace",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='leading space invalidates the exemption')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-m-make-exemption-mandatory",
+  1,
+  0,
+  "FAIL: test_p1_directory_matrix (test_preflight.PreflightTest.test_p1_directory_matrix) (case='P1 states: directory first, then text')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-n-accept-invalid-utf8",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='invalid UTF-8')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-o-case-insensitive-temp-tokens",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='lower-case tmpdir is allowed')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-p-preserve-matched-reference-token",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='still apply')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-q-merge-token-and-reference",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='token then reference')",
+  "restore=byte-identical"
+ ],
+ [
+  "M7-r-split-unicode-separators",
+  1,
+  0,
+  "FAIL: test_p1_literal_brief_matrix (test_preflight.PreflightTest.test_p1_literal_brief_matrix) (case='one terminal CR is removed')",
+  "restore=byte-identical"
+ ]
+]

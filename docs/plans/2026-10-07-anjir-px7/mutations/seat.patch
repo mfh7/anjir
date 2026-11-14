@@ -1,0 +1,13 @@
+diff --git a/anjirlib/core/seat_runs.py b/anjirlib/core/seat_runs.py
+index 417fede..bde002c 100644
+--- a/anjirlib/core/seat_runs.py
++++ b/anjirlib/core/seat_runs.py
+@@ -45,7 +45,7 @@ def guard_rules(conn, slice, phase, seat, model, project_id):
+         if hits:
+             out.append(Rule("model-separation", f"model {model} also ran " + ", ".join(f"{p} ({r['id']})" for p, r in hits)))
+     if model.startswith("claude-") and seat != "co-pm":
+-        history = [r for r in rows if r["phase"] == phase and r["seat"] == seat and r["model"].startswith("claude-")]
++        history = [r for r in rows if r["phase"] == phase and True and r["model"].startswith("claude-")]
+         if history and history[-1]["verdict"] == "ok":
+             r = history[-1]
+             out.append(Rule("claude-after-ok", f"seat {seat} has an ok of a Claude run in phase {phase} ({r['id']}); the next run of this seat in this phase runs on a model that is not Claude"))

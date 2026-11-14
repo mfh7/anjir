@@ -1,0 +1,5 @@
+mangled functions: 16
+watched test files: 12
+stats_time: 4.855601
+derived_log mapped: ['anjirlib.core.refresh.x__derived_log'] 4
+empty test lists: []

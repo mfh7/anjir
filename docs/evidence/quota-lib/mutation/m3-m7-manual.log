@@ -1,0 +1,590 @@
+M3 command=/Users/user/.anjir/venv/bin/python -B -m unittest tests.test_quota_lib tests.test_capacity_machine exit=1
+--- stdout ---
+
+--- stderr ---
+................F...............................................................................................................................................................F....F.....F.F............FF............................FFFFFFFF......................
+======================================================================
+FAIL: test_present_invalid_window_fails_the_account (tests.test_quota_lib.ClaudeRowsCase.test_present_invalid_window_fails_the_account)
+I1: an absent key is omitted; a present object without utilization is malformed.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_quota_lib.py", line 225, in test_present_invalid_window_fails_the_account
+    with self.assertRaises(quota_lib.QuotaError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: QuotaError not raised
+
+======================================================================
+FAIL: test_kenari_requires_both_finite_non_boolean_measurements (tests.test_quota_lib.RequiredMachineMeasurementCase.test_kenari_requires_both_finite_non_boolean_measurements) (field='used_rp', value='None')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_quota_lib.py", line 2064, in test_kenari_requires_both_finite_non_boolean_measurements
+    with self.assertRaises(quota_lib.QuotaError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: QuotaError not raised
+
+======================================================================
+FAIL: test_missing_and_boolean_values (tests.test_quota_lib.ZaiIntCase.test_missing_and_boolean_values)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_quota_lib.py", line 1671, in test_missing_and_boolean_values
+    with self.assertRaises(quota_lib.QuotaError) as ctx:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: QuotaError not raised
+
+======================================================================
+FAIL: test_missing_values_are_a_parse_failure (tests.test_quota_lib.ZaiMachineRowsCase.test_missing_values_are_a_parse_failure)
+Code review round 1 finding 2: a window without `usage`/`currentValue` is not a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_quota_lib.py", line 684, in test_missing_values_are_a_parse_failure
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_partial_window_fails_the_lane (tests.test_quota_lib.ZaiMachineRowsCase.test_partial_window_fails_the_lane)
+One unmeasurable window makes the payload unusable: no half-fabricated row set.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_quota_lib.py", line 692, in test_partial_window_fails_the_lane
+    with self.assertRaises(RuntimeError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_kenari_missing_measurements_reach_unknown_through_capacity_wrapper (tests.test_capacity_machine.DesignReviewRegressionCase.test_kenari_missing_measurements_reach_unknown_through_capacity_wrapper) (case='used-missing')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 686, in test_kenari_missing_measurements_reach_unknown_through_capacity_wrapper
+    self.assertEqual(proc.returncode, 3, proc.stdout + proc.stderr)
+AssertionError: 0 != 3 : lane=kenari account=- window=1wk used_pct=0.0 remaining_rp=10 resets=- read_at=2026-10-19T06:43:57Z source=api state=ok
+
+
+======================================================================
+FAIL: test_kenari_missing_measurements_reach_unknown_through_capacity_wrapper (tests.test_capacity_machine.DesignReviewRegressionCase.test_kenari_missing_measurements_reach_unknown_through_capacity_wrapper) (case='used-null')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 686, in test_kenari_missing_measurements_reach_unknown_through_capacity_wrapper
+    self.assertEqual(proc.returncode, 3, proc.stdout + proc.stderr)
+AssertionError: 0 != 3 : lane=kenari account=- window=1wk used_pct=0.0 remaining_rp=10 resets=- read_at=2026-10-19T06:43:57Z source=api state=ok
+
+
+======================================================================
+FAIL: test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad="'missing'")
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 772, in test_actual_rollout_fallback_rejects_invalid_measurements
+    self.assertEqual([s for _, s in lines], ["unknown"])
+AssertionError: Lists differ: ['stale'] != ['unknown']
+
+First differing element 0:
+'stale'
+'unknown'
+
+- ['stale']
++ ['unknown']
+
+======================================================================
+FAIL: test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad='None')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 772, in test_actual_rollout_fallback_rejects_invalid_measurements
+    self.assertEqual([s for _, s in lines], ["unknown"])
+AssertionError: Lists differ: ['stale'] != ['unknown']
+
+First differing element 0:
+'stale'
+'unknown'
+
+- ['stale']
++ ['unknown']
+
+======================================================================
+FAIL: test_chatgpt_api_present_invalid_window_uses_rollout_fallback (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_chatgpt_api_present_invalid_window_uses_rollout_fallback) (window='primary_window', bad="'missing'")
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 752, in test_chatgpt_api_present_invalid_window_uses_rollout_fallback
+    self.assertEqual([s for _, s in lines], ["stale"])
+AssertionError: Lists differ: ['ok'] != ['stale']
+
+First differing element 0:
+'ok'
+'stale'
+
+- ['ok']
++ ['stale']
+
+======================================================================
+FAIL: test_chatgpt_api_present_invalid_window_uses_rollout_fallback (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_chatgpt_api_present_invalid_window_uses_rollout_fallback) (window='primary_window', bad='None')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 752, in test_chatgpt_api_present_invalid_window_uses_rollout_fallback
+    self.assertEqual([s for _, s in lines], ["stale"])
+AssertionError: Lists differ: ['ok'] != ['stale']
+
+First differing element 0:
+'ok'
+'stale'
+
+- ['ok']
++ ['stale']
+
+======================================================================
+FAIL: test_chatgpt_api_present_invalid_window_uses_rollout_fallback (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_chatgpt_api_present_invalid_window_uses_rollout_fallback) (window='secondary_window', bad="'missing'")
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 752, in test_chatgpt_api_present_invalid_window_uses_rollout_fallback
+    self.assertEqual([s for _, s in lines], ["stale"])
+AssertionError: Lists differ: ['ok'] != ['stale']
+
+First differing element 0:
+'ok'
+'stale'
+
+- ['ok']
++ ['stale']
+
+======================================================================
+FAIL: test_chatgpt_api_present_invalid_window_uses_rollout_fallback (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_chatgpt_api_present_invalid_window_uses_rollout_fallback) (window='secondary_window', bad='None')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 752, in test_chatgpt_api_present_invalid_window_uses_rollout_fallback
+    self.assertEqual([s for _, s in lines], ["stale"])
+AssertionError: Lists differ: ['ok'] != ['stale']
+
+First differing element 0:
+'ok'
+'stale'
+
+- ['ok']
++ ['stale']
+
+======================================================================
+FAIL: test_claude_present_invalid_utilization_fails_each_account (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_claude_present_invalid_utilization_fails_each_account) (bad="'missing'")
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 732, in test_claude_present_invalid_utilization_fails_each_account
+    self.assertEqual([state for _, state in lines], ["unknown", "unknown"])
+AssertionError: Lists differ: ['ok', 'ok', 'ok', 'ok'] != ['unknown', 'unknown']
+
+First differing element 0:
+'ok'
+'unknown'
+
+First list contains 2 additional elements.
+First extra element 2:
+'ok'
+
+- ['ok', 'ok', 'ok', 'ok']
++ ['unknown', 'unknown']
+
+======================================================================
+FAIL: test_claude_present_invalid_utilization_fails_each_account (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_claude_present_invalid_utilization_fails_each_account) (bad='None')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 732, in test_claude_present_invalid_utilization_fails_each_account
+    self.assertEqual([state for _, state in lines], ["unknown", "unknown"])
+AssertionError: Lists differ: ['ok', 'ok', 'ok', 'ok'] != ['unknown', 'unknown']
+
+First differing element 0:
+'ok'
+'unknown'
+
+First list contains 2 additional elements.
+First extra element 2:
+'ok'
+
+- ['ok', 'ok', 'ok', 'ok']
++ ['unknown', 'unknown']
+
+----------------------------------------------------------------------
+Ran 256 tests in 1.355s
+
+FAILED (failures=15)
+
+M3 restore_byte_equal=True sha256=2f3fe0d5f818f41f7240b21487e239cd55a1b72d4f903aa31b498df8556ced39
+M4 command=/Users/user/.anjir/venv/bin/python -B -m unittest tests.test_capacity_machine exit=1
+--- stdout ---
+
+--- stderr ---
+.......................F.......................................
+======================================================================
+FAIL: test_default_fetchers_judge_claude_a_after_b_completes (tests.test_capacity_machine.ReadAtCase.test_default_fetchers_judge_claude_a_after_b_completes)
+I2 reviewer reproduction: B crosses A's reset but A keeps its completion read_at.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 265, in test_default_fetchers_judge_claude_a_after_b_completes
+    self.assertEqual([state for _, state in got], ["expired", "expired"])
+AssertionError: Lists differ: ['ok', 'expired'] != ['expired', 'expired']
+
+First differing element 0:
+'ok'
+'expired'
+
+- ['ok', 'expired']
+?   ^^
+
++ ['expired', 'expired']
+?   ^^^^^^^
+
+
+----------------------------------------------------------------------
+Ran 63 tests in 0.984s
+
+FAILED (failures=1)
+
+M4 restore_byte_equal=True sha256=2f3fe0d5f818f41f7240b21487e239cd55a1b72d4f903aa31b498df8556ced39
+M5 command=/Users/user/.anjir/venv/bin/python -B -m unittest tests.test_capacity_machine exit=1
+--- stdout ---
+
+--- stderr ---
+..........F..........F.FF.FF.F.................................
+======================================================================
+FAIL: test_later_lane_fetch_is_the_judging_boundary_for_every_row (tests.test_capacity_machine.DesignReviewRegressionCase.test_later_lane_fetch_is_the_judging_boundary_for_every_row)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 696, in test_later_lane_fetch_is_the_judging_boundary_for_every_row
+    self.assertEqual([state for _, state in got], ["expired", "ok"])
+AssertionError: Lists differ: ['ok', 'ok'] != ['expired', 'ok']
+
+First differing element 0:
+'ok'
+'expired'
+
+- ['ok', 'ok']
++ ['expired', 'ok']
+
+======================================================================
+FAIL: test_claude_read_at_is_per_account (tests.test_capacity_machine.ReadAtCase.test_claude_read_at_is_per_account)
+Each account's `read_at` is its own completion time, not one shared lane stamp.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 236, in test_claude_read_at_is_per_account
+    self.assertEqual(self.read_ats(got), ["read_at=1970-01-01T00:01:40Z",
+AssertionError: Lists differ: ['read_at=1970-01-01T00:01:50Z', 'read_at=1970-01-01T00:01:50Z'] != ['read_at=1970-01-01T00:01:40Z', 'read_at=1970-01-01T00:01:50Z']
+
+First differing element 0:
+'read_at=1970-01-01T00:01:50Z'
+'read_at=1970-01-01T00:01:40Z'
+
+- ['read_at=1970-01-01T00:01:50Z', 'read_at=1970-01-01T00:01:50Z']
+?                            ^
+
++ ['read_at=1970-01-01T00:01:40Z', 'read_at=1970-01-01T00:01:50Z']
+?                            ^
+
+
+======================================================================
+FAIL: test_default_fetchers_judge_claude_a_after_b_completes (tests.test_capacity_machine.ReadAtCase.test_default_fetchers_judge_claude_a_after_b_completes)
+I2 reviewer reproduction: B crosses A's reset but A keeps its completion read_at.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 264, in test_default_fetchers_judge_claude_a_after_b_completes
+    self.assertIn("read_at=1970-01-01T00:01:40Z", got[0][0])
+AssertionError: 'read_at=1970-01-01T00:01:40Z' not found in 'lane=claude account=a window=5h used_pct=19.0 resets=1970-01-01T00:01:50Z read_at=1970-01-01T00:02:00Z source=api state=ok'
+
+======================================================================
+FAIL: test_expiration_is_judged_after_the_fetch (tests.test_capacity_machine.ReadAtCase.test_expiration_is_judged_after_the_fetch)
+A rollout reset that passes while the lane is being read is `expired`, not `stale`.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 219, in test_expiration_is_judged_after_the_fetch
+    self.assertEqual([s for _, s in got], ["expired"])
+AssertionError: Lists differ: ['stale'] != ['expired']
+
+First differing element 0:
+'stale'
+'expired'
+
+- ['stale']
++ ['expired']
+
+======================================================================
+FAIL: test_read_at_is_taken_after_each_lane (tests.test_capacity_machine.ReadAtCase.test_read_at_is_taken_after_each_lane)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 186, in test_read_at_is_taken_after_each_lane
+    self.assertEqual(self.read_ats(got),
+AssertionError: Lists differ: ['read_at=1970-01-01T00:01:45Z', 'read_at=1970-01-01T00:01:45Z'] != ['read_at=1970-01-01T00:01:40Z', 'read_at=1970-01-01T00:01:45Z']
+
+First differing element 0:
+'read_at=1970-01-01T00:01:45Z'
+'read_at=1970-01-01T00:01:40Z'
+
+- ['read_at=1970-01-01T00:01:45Z', 'read_at=1970-01-01T00:01:45Z']
+?                             ^
+
++ ['read_at=1970-01-01T00:01:40Z', 'read_at=1970-01-01T00:01:45Z']
+?                             ^
+
+
+======================================================================
+FAIL: test_reset_crossed_during_fetch_is_expired (tests.test_capacity_machine.ReadAtCase.test_reset_crossed_during_fetch_is_expired)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 179, in test_reset_crossed_during_fetch_is_expired
+    self.assertEqual(state, "expired")
+AssertionError: 'ok' != 'expired'
+- ok
++ expired
+
+
+======================================================================
+FAIL: test_sequential_lanes_get_increasing_read_at (tests.test_capacity_machine.ReadAtCase.test_sequential_lanes_get_increasing_read_at)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 193, in test_sequential_lanes_get_increasing_read_at
+    self.assertEqual(self.read_ats(got), ["read_at=1970-01-01T00:01:40Z",
+AssertionError: Lists differ: ['rea[17 chars]0:01:50Z', 'read_at=1970-01-01T00:02:00Z', 're[23 chars]00Z'] != ['rea[17 chars]0:01:40Z', 'read_at=1970-01-01T00:01:50Z', 're[23 chars]00Z']
+
+First differing element 0:
+'read_at=1970-01-01T00:01:50Z'
+'read_at=1970-01-01T00:01:40Z'
+
+- ['read_at=1970-01-01T00:01:50Z',
+?                            ^
+
++ ['read_at=1970-01-01T00:01:40Z',
+?                            ^
+
+-  'read_at=1970-01-01T00:02:00Z',
+?                          ^ ^
+
++  'read_at=1970-01-01T00:01:50Z',
+?                          ^ ^
+
+   'read_at=1970-01-01T00:02:00Z']
+
+----------------------------------------------------------------------
+Ran 63 tests in 0.964s
+
+FAILED (failures=7)
+
+M5 restore_byte_equal=True sha256=2f3fe0d5f818f41f7240b21487e239cd55a1b72d4f903aa31b498df8556ced39
+M6 command=/Users/user/.anjir/venv/bin/python -B -m unittest tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase exit=1
+--- stdout ---
+
+--- stderr ---
+FFFFFFFF
+======================================================================
+FAIL: test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad='True')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 772, in test_actual_rollout_fallback_rejects_invalid_measurements
+    self.assertEqual([s for _, s in lines], ["unknown"])
+AssertionError: Lists differ: ['stale'] != ['unknown']
+
+First differing element 0:
+'stale'
+'unknown'
+
+- ['stale']
++ ['unknown']
+
+======================================================================
+FAIL: test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad='False')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 772, in test_actual_rollout_fallback_rejects_invalid_measurements
+    self.assertEqual([s for _, s in lines], ["unknown"])
+AssertionError: Lists differ: ['stale'] != ['unknown']
+
+First differing element 0:
+'stale'
+'unknown'
+
+- ['stale']
++ ['unknown']
+
+======================================================================
+FAIL: test_chatgpt_api_present_invalid_window_uses_rollout_fallback (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_chatgpt_api_present_invalid_window_uses_rollout_fallback) (window='primary_window', bad='True')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 752, in test_chatgpt_api_present_invalid_window_uses_rollout_fallback
+    self.assertEqual([s for _, s in lines], ["stale"])
+AssertionError: Lists differ: ['ok'] != ['stale']
+
+First differing element 0:
+'ok'
+'stale'
+
+- ['ok']
++ ['stale']
+
+======================================================================
+FAIL: test_chatgpt_api_present_invalid_window_uses_rollout_fallback (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_chatgpt_api_present_invalid_window_uses_rollout_fallback) (window='primary_window', bad='False')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 752, in test_chatgpt_api_present_invalid_window_uses_rollout_fallback
+    self.assertEqual([s for _, s in lines], ["stale"])
+AssertionError: Lists differ: ['ok'] != ['stale']
+
+First differing element 0:
+'ok'
+'stale'
+
+- ['ok']
++ ['stale']
+
+======================================================================
+FAIL: test_chatgpt_api_present_invalid_window_uses_rollout_fallback (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_chatgpt_api_present_invalid_window_uses_rollout_fallback) (window='secondary_window', bad='True')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 752, in test_chatgpt_api_present_invalid_window_uses_rollout_fallback
+    self.assertEqual([s for _, s in lines], ["stale"])
+AssertionError: Lists differ: ['ok'] != ['stale']
+
+First differing element 0:
+'ok'
+'stale'
+
+- ['ok']
++ ['stale']
+
+======================================================================
+FAIL: test_chatgpt_api_present_invalid_window_uses_rollout_fallback (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_chatgpt_api_present_invalid_window_uses_rollout_fallback) (window='secondary_window', bad='False')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 752, in test_chatgpt_api_present_invalid_window_uses_rollout_fallback
+    self.assertEqual([s for _, s in lines], ["stale"])
+AssertionError: Lists differ: ['ok'] != ['stale']
+
+First differing element 0:
+'ok'
+'stale'
+
+- ['ok']
++ ['stale']
+
+======================================================================
+FAIL: test_claude_present_invalid_utilization_fails_each_account (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_claude_present_invalid_utilization_fails_each_account) (bad='True')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 732, in test_claude_present_invalid_utilization_fails_each_account
+    self.assertEqual([state for _, state in lines], ["unknown", "unknown"])
+AssertionError: Lists differ: ['ok', 'ok', 'ok', 'ok'] != ['unknown', 'unknown']
+
+First differing element 0:
+'ok'
+'unknown'
+
+First list contains 2 additional elements.
+First extra element 2:
+'ok'
+
+- ['ok', 'ok', 'ok', 'ok']
++ ['unknown', 'unknown']
+
+======================================================================
+FAIL: test_claude_present_invalid_utilization_fails_each_account (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_claude_present_invalid_utilization_fails_each_account) (bad='False')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 732, in test_claude_present_invalid_utilization_fails_each_account
+    self.assertEqual([state for _, state in lines], ["unknown", "unknown"])
+AssertionError: Lists differ: ['ok', 'ok', 'ok', 'ok'] != ['unknown', 'unknown']
+
+First differing element 0:
+'ok'
+'unknown'
+
+First list contains 2 additional elements.
+First extra element 2:
+'ok'
+
+- ['ok', 'ok', 'ok', 'ok']
++ ['unknown', 'unknown']
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.019s
+
+FAILED (failures=8)
+
+M6 restore_byte_equal=True sha256=2f3fe0d5f818f41f7240b21487e239cd55a1b72d4f903aa31b498df8556ced39
+M7 command=/Users/user/.anjir/venv/bin/python -B -m unittest tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase exit=1
+--- stdout ---
+
+--- stderr ---
+FFFFFFF..
+======================================================================
+FAIL: test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad="'missing'")
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 772, in test_actual_rollout_fallback_rejects_invalid_measurements
+    self.assertEqual([s for _, s in lines], ["unknown"])
+AssertionError: Lists differ: ['stale'] != ['unknown']
+
+First differing element 0:
+'stale'
+'unknown'
+
+- ['stale']
++ ['unknown']
+
+======================================================================
+FAIL: test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad='None')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 773, in test_actual_rollout_fallback_rejects_invalid_measurements
+    self.assertIn("reason=parse", lines[0][0])
+AssertionError: 'reason=parse' not found in 'lane=chatgpt account=- window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=error'
+
+======================================================================
+FAIL: test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad='True')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 772, in test_actual_rollout_fallback_rejects_invalid_measurements
+    self.assertEqual([s for _, s in lines], ["unknown"])
+AssertionError: Lists differ: ['stale'] != ['unknown']
+
+First differing element 0:
+'stale'
+'unknown'
+
+- ['stale']
++ ['unknown']
+
+======================================================================
+FAIL: test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad='False')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 772, in test_actual_rollout_fallback_rejects_invalid_measurements
+    self.assertEqual([s for _, s in lines], ["unknown"])
+AssertionError: Lists differ: ['stale'] != ['unknown']
+
+First differing element 0:
+'stale'
+'unknown'
+
+- ['stale']
++ ['unknown']
+
+======================================================================
+FAIL: test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad="'x'")
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 773, in test_actual_rollout_fallback_rejects_invalid_measurements
+    self.assertIn("reason=parse", lines[0][0])
+AssertionError: 'reason=parse' not found in 'lane=chatgpt account=- window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=error'
+
+======================================================================
+FAIL: test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad='nan')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 773, in test_actual_rollout_fallback_rejects_invalid_measurements
+    self.assertIn("reason=parse", lines[0][0])
+AssertionError: 'reason=parse' not found in 'lane=chatgpt account=- window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=error'
+
+======================================================================
+FAIL: test_actual_rollout_fallback_rejects_invalid_measurements (tests.test_capacity_machine.RequiredMeasurementDefaultWiringCase.test_actual_rollout_fallback_rejects_invalid_measurements) (bad='inf')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-quota-fix-3/tests/test_capacity_machine.py", line 773, in test_actual_rollout_fallback_rejects_invalid_measurements
+    self.assertIn("reason=parse", lines[0][0])
+AssertionError: 'reason=parse' not found in 'lane=chatgpt account=- window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=error'
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.018s
+
+FAILED (failures=7)
+
+M7 restore_byte_equal=True sha256=2f3fe0d5f818f41f7240b21487e239cd55a1b72d4f903aa31b498df8556ced39

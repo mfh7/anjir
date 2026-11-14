@@ -1,0 +1,83 @@
+........FFFFFF......FF
+======================================================================
+FAIL: test_injected_rg_error_exits_2 (test_containment.TestContainmentBehavior.test_injected_rg_error_exits_2)
+Repurposed: a failing fixture `anjir` keeps its own status, never fail-open (spec §12).
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 995, in test_injected_rg_error_exits_2
+    self.assertEqual(err, "anjir: fixture: rg is not used here\n")
+AssertionError: '' != 'anjir: fixture: rg is not used here\n'
++ anjir: fixture: rg is not used here
+
+
+======================================================================
+FAIL: test_missing_stamp_exits_2 (test_containment.TestContainmentBehavior.test_missing_stamp_exits_2)
+Repurposed: an absent STAMP is exit 2, named in the diagnostic (spec §12).
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 835, in test_missing_stamp_exits_2
+    self.assertIn("is absent", err)
+AssertionError: 'is absent' not found in ''
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (input='root-not-a-directory')
+Repurposed: every bad ROOT/SLICE/STAMP is exit 2 with a diagnostic and no report.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 825, in test_non_directory_inputs_exit_2
+    self.assertTrue(err.startswith("anjir: containment: "), err)
+AssertionError: False is not true : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (input='root-absent')
+Repurposed: every bad ROOT/SLICE/STAMP is exit 2 with a diagnostic and no report.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 825, in test_non_directory_inputs_exit_2
+    self.assertTrue(err.startswith("anjir: containment: "), err)
+AssertionError: False is not true : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (input='slice-invalid')
+Repurposed: every bad ROOT/SLICE/STAMP is exit 2 with a diagnostic and no report.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 825, in test_non_directory_inputs_exit_2
+    self.assertTrue(err.startswith("anjir: containment: "), err)
+AssertionError: False is not true : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (input='stamp-is-a-directory')
+Repurposed: every bad ROOT/SLICE/STAMP is exit 2 with a diagnostic and no report.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 825, in test_non_directory_inputs_exit_2
+    self.assertTrue(err.startswith("anjir: containment: "), err)
+AssertionError: False is not true : 
+
+======================================================================
+FAIL: test_interface_matches_spec_block_byte_for_byte (test_containment.TestContainmentInterface.test_interface_matches_spec_block_byte_for_byte) (aspect='error: exit 2 and the diagnostic stream preserved')
+The PX2 byte-equality test is repurposed (spec §12: "replace its byte-for-byte shell-source test
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 777, in test_interface_matches_spec_block_byte_for_byte
+    self.assertEqual(err, self.direct(stamp=absent)[2])
+AssertionError: '' != 'anjir: containment: stamp /private/tmp/cl[139 chars]nt\n'
++ anjir: containment: stamp /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/px2/tmppdhd6mh4/absent-stamp is absent
+
+
+======================================================================
+FAIL: test_interface_matches_spec_block_byte_for_byte (test_containment.TestContainmentInterface.test_interface_matches_spec_block_byte_for_byte) (aspect='a broken delegation is never swallowed')
+The PX2 byte-equality test is repurposed (spec §12: "replace its byte-for-byte shell-source test
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 784, in test_interface_matches_spec_block_byte_for_byte
+    self.assertEqual(err, "anjir: fixture failure detail\n")
+AssertionError: '' != 'anjir: fixture failure detail\n'
++ anjir: fixture failure detail
+
+
+----------------------------------------------------------------------
+Ran 18 tests in 12.222s
+
+FAILED (failures=8)

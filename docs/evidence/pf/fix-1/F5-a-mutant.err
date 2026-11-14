@@ -1,0 +1,71 @@
+.....FFFFFF
+======================================================================
+FAIL: test_pf_refusal_is_durable_no_spawn (test_pf_recorder.PFRecorderWiredTest.test_pf_refusal_is_durable_no_spawn) (case='bad HEAD', detail='absent')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1032, in test_pf_refusal_is_durable_no_spawn
+    self.assertEqual(states["P3"], "not_evaluated",
+AssertionError: 'pass' != 'not_evaluated'
+- pass
++ not_evaluated
+ : absent: P3 must not claim a completed binding
+
+======================================================================
+FAIL: test_pf_refusal_is_durable_no_spawn (test_pf_recorder.PFRecorderWiredTest.test_pf_refusal_is_durable_no_spawn) (case='bad HEAD', detail='repeated')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1032, in test_pf_refusal_is_durable_no_spawn
+    self.assertEqual(states["P3"], "not_evaluated",
+AssertionError: 'pass' != 'not_evaluated'
+- pass
++ not_evaluated
+ : repeated: P3 must not claim a completed binding
+
+======================================================================
+FAIL: test_pf_refusal_is_durable_no_spawn (test_pf_recorder.PFRecorderWiredTest.test_pf_refusal_is_durable_no_spawn) (case='bad HEAD', detail='too short')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1032, in test_pf_refusal_is_durable_no_spawn
+    self.assertEqual(states["P3"], "not_evaluated",
+AssertionError: 'pass' != 'not_evaluated'
+- pass
++ not_evaluated
+ : too short: P3 must not claim a completed binding
+
+======================================================================
+FAIL: test_pf_refusal_is_durable_no_spawn (test_pf_recorder.PFRecorderWiredTest.test_pf_refusal_is_durable_no_spawn) (case='bad HEAD', detail='not hexadecimal')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1032, in test_pf_refusal_is_durable_no_spawn
+    self.assertEqual(states["P3"], "not_evaluated",
+AssertionError: 'pass' != 'not_evaluated'
+- pass
++ not_evaluated
+ : not hexadecimal: P3 must not claim a completed binding
+
+======================================================================
+FAIL: test_pf_refusal_is_durable_no_spawn (test_pf_recorder.PFRecorderWiredTest.test_pf_refusal_is_durable_no_spawn) (case='bad HEAD', detail='too long')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1032, in test_pf_refusal_is_durable_no_spawn
+    self.assertEqual(states["P3"], "not_evaluated",
+AssertionError: 'pass' != 'not_evaluated'
+- pass
++ not_evaluated
+ : too long: P3 must not claim a completed binding
+
+======================================================================
+FAIL: test_pf_refusal_is_durable_no_spawn (test_pf_recorder.PFRecorderWiredTest.test_pf_refusal_is_durable_no_spawn) (case='bad HEAD', detail='empty token')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1032, in test_pf_refusal_is_durable_no_spawn
+    self.assertEqual(states["P3"], "not_evaluated",
+AssertionError: 'pass' != 'not_evaluated'
+- pass
++ not_evaluated
+ : empty token: P3 must not claim a completed binding
+
+----------------------------------------------------------------------
+Ran 6 tests in 11.644s
+
+FAILED (failures=6)

@@ -1,0 +1,17 @@
+........F...
+======================================================================
+FAIL: test_s17_override (test_seat_runs_process.ProcBase.test_s17_override)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 922, in test_s17_override
+    self.assertEqual(r.stderr, f"anjir: seat-run: overridden: model-separation: model m also ran first-pass ({first['id']})\n"
+AssertionError: 'anji[84 chars]6a)\nanjir: seat-run: --override not needed: n[82 chars]ed\n' != 'anji[84 chars]6a)\nseat developer is not a roster seat of th[27 chars]ed\n'
+  anjir: seat-run: overridden: model-separation: model m also ran first-pass (r-47912050356a)
+- anjir: seat-run: --override not needed: no rule fired
+  seat developer is not a roster seat of this project: no actor recorded
+
+
+----------------------------------------------------------------------
+Ran 12 tests in 22.668s
+
+FAILED (failures=1)

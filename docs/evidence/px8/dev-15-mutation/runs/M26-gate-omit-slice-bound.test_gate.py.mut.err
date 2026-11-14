@@ -1,0 +1,19 @@
+.F........
+======================================================================
+FAIL: test_g1_clean_committed_fixture_passes (test_gate.TestGate.test_g1_clean_committed_fixture_passes) (tmpdir_case='slice-length bound and the explicit-TMPDIR escape')
+AC10: the whole report and both env-i TMPDIR values, plus the three §12 TMPDIR cases.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 368, in test_g1_clean_committed_fixture_passes
+    self.assertEqual(rc, 2, out + err)
+AssertionError: 0 != 2 : containment: pass
+suite: pass (Ran 2)
+frozen: pass
+report: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpg_bm0zl9/w/root/.devrun/sssssssssssssssssss/facts/gate-5919962a7aeb-1.txt
+RESULT: pass
+
+
+----------------------------------------------------------------------
+Ran 10 tests in 12.563s
+
+FAILED (failures=1)

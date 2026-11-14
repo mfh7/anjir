@@ -1,0 +1,6 @@
+# PI3 QA round 1: pm answers
+
+Review: `qa-1-terra.md` (Luna Maya seat, `openai/gpt-5.6-terra`, run `r-fbcaec285caa`, 10.2 min, verdict `OK`, copy at `191ca19`). Answered 2026-10-17 14:08 WIB by the pm. Containment clean: the only paths outside the copy and the run scratch are brief path tokens and files not named in the run's transcript (`/private/tmp/statik_ids.txt`, `sekarang_ids.txt`, `anjir-pi-xxi_np4g/`).
+
+1. Accepted, pm brief error, no PI3 code change. The QA brief (`.devrun/pi3/briefs/qa-1.md:9`) told the seat to put `TMPDIR` under `devrun-review/` inside the copy; fixtures then find the copy's git work tree and 4 failures/7 errors appear that are not PI3 behavior. The same fixture coupling was reported by the SO2a full first pass (`docs/evidence/so2/fp-1-glmf.md` finding 1, fixed there as Fix 5). Lesson recorded as `docs/process.md` §2.22 rule 29. The code evidence stands: fresh-clone gate `Ran 818 OK` (Fix 2 pm gate) and the release gate in Task 5.
+2. Accepted as a backlog row, out of PI3 scope. The `accepted` notice body (`anjirlib/core/handover.py:479`, pre-PI3) is written for the sender and reads false when routed to the backup that now holds the seat; PI3 requires the body bytes unchanged after the backup prefix. Roadmap FA backlog row 28.

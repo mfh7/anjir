@@ -1,0 +1,106 @@
+# PX8 Task 4 — plan anchors re-recorded from this tree (HEAD 4c2f6809ca14ab8bc0597270aa1b04d91f749c19)
+# commands: nl -ba FILE | sed -n RANGE ; grep -n ; ls -la
+
+== docs/plans/2026-10-18-anjir-px8.md:105-115 (Task 4)
+   105	## Task 4: Prove VPS prerequisites, self-test and namespace completion
+   106	Requirements: R7, R8, R9
+   107	Criteria: AC6.
+   108	Host: VPS as dev; portable test branches also Mac. Depends: 3 (one linear branch, same module/tests). Subject: `feat(px8): bound bwrap seats and append diagnostic markers`.
+   109	Files: modify `anjirlib/core/seat_sandbox.py`, `tests/test_seat_sandbox.py`. Count: +1 (`test_vps_completion`); cumulative +11, **829**.
+   110	
+   111	- [ ] Add failing `test_vps_completion` subtests for required syscall family probing, unsupported legacy diagnostics, missing openat2/metadata native equivalents or -A refusal, command execve i
+   112	- [ ] Add `vps_capabilities() -> list[str]` (supported explicit §7 syscall set, print unsupported legacy names, reject missing required equivalents/options), `trace_leader_event(line: str, stat
+   113	- [ ] Extend self_test for exact §7 binds and EROFS. Add `marker_probe(expanded: dict, backend: str, run_id: str, python: str, trace_path: str | None = None, *, observe: object | None = None) -
+   114	- [ ] Run focused tests, mutations, S (829 assumption), frozen checks. All unit capability tests inject the recognized syscall names, option-probe outputs and process/backend results at Python 
+   115	- [ ] stop; the pm commits
+
+== anjirlib/core/seat_sandbox.py symbols
+61:TRACE_SYSCALLS = (
+69:BWRAP = "/usr/bin/bwrap"
+70:STRACE = "/usr/bin/strace"
+76:SANDBOX_EXEC = "/usr/bin/sandbox-exec"
+79:BACKENDS = (MAC_BACKEND, VPS_BACKEND)
+83:COMPLETION_POLL = 0.1
+84:COMPLETION_BOUND = 10.0
+85:TERM_GRACE = 1.0
+92:def attempt_create(path):
+100:def attempt_mutation(path):
+135:def runtime_roots(platform):
+151:def load_policy(path=None):
+165:def validate_policy(policy):
+197:def _validate_entry(entry, seen):
+256:def expand_policy(policy, *, harness, platform, home, uid, cwd, project_id, area,
+327:def _expand(template, ctx, entry_id):
+336:def _expand_grant(entry, ctx):
+343:def _git_exclusion(cwd):
+358:def _canonical(value):
+362:def policy_hash(expanded):
+367:def deployment_policy_hash(policy):
+378:def validate_harness(argv, env, resume_run):
+400:def _option_values(args, names):
+418:def _validate_claude(args):
+428:def _validate_codex(args):
+447:def _pi_option_region(args):
+458:def _validate_pi(args, resume_run):
+479:def provision_grants(expanded):
+498:def _managed_roots(expanded):
+507:def _managed(path, managed):
+511:def _owner_uid(path):
+517:def _provision_dir(path, uid, managed):
+539:def _verify_dir(path, uid, managed):
+562:def _project_prefix(project_id):
+571:def area_path(project_id, run_id, platform):
+579:def control_path(expanded, run_id, purpose=None):
+585:def write_profile(expanded, project_id, run_id, text):
+595:def profile_path(expanded, project_id, run_id):
+610:def _escape_literal(text):
+614:def _escape_regex(text):
+628:def _reject_text(text, what):
+635:def _grant_rule(grant, run_id, report):
+650:def mac_profile(expanded, run_id, control, *, pm=False):
+679:def vps_argv(expanded, argv, trace_path, trace_names, *, append=False):
+733:def helper_path(expanded):
+738:def _as_bytes(value):
+742:def load_native_helper(path):
+769:def reset_native_helper():
+779:def _run_backend(argv, **kwargs):
+784:def _backend_binary(backend):
+792:def _clock():
+796:def _sleep(seconds):
+800:def _cancel_requested(run_id):
+805:def _parse_lstart(text):
+810:def _process_table():
+832:def _signal_pid(pid, sig):
+840:def _signal_group(group, sig):
+848:def _write_private(path, text):
+863:BACKEND_PLATFORM = {MAC_BACKEND: "darwin", VPS_BACKEND: "linux"}
+866:def self_test(expanded, backend, run_id, python):
+927:def _area_project_prefix(expanded):
+932:def _probe_failure(result, config):
+967:def _scan_members(started_at, group, allow, deny, member):
+992:def _signal_round(started_at, group, allow, deny, member, sig):
+1018:def _empty_now(started_at, group, allow, deny, member):
+1026:def _wait_empty(started_at, group, allow, deny, member, bound):
+1039:def complete_mac(*, leader, run_id, started_at, group, allow, deny, member):
+
+== tests/test_seat_sandbox.py method lines
+171:    def test_policy_schema(self):
+303:    def test_policy_expansion(self):
+562:    def test_harness_options(self):
+629:    def test_mac_profile(self):
+732:    def test_vps_argv(self):
+1033:    def test_self_test(self):
+1272:    def test_mac_completion(self):
+1454:    def test_native_helper(self):
+
+== docs/evidence/px8/ba-1-pm-answers.md:13
+    13	7. **VPS control directory and markers (minor, accepted).** Name the VPS control path and its bind state; the `execve` / `-s 4096` trace additions and the VPS marker probe become plan hands-on items with a named verifier.
+
+== docs/evidence/px8/probes-pm.md:224-226
+   224	## Spike 41 — VPS recorder under bubblewrap, per-class status (round 4 finding 3; 2026-10-17 22:24-22:25 WIB, pm session 241cb29b, `ssh vps-dev`)
+   225	
+   226	`bwrap --ro-bind / / --bind <area> <area> --bind <shared> <shared> --dev /dev --proc /proc --tmpfs /tmp --unshare-pid --die-with-parent --new-session --chdir <area> strace -f -qq -y --seccomp-bpf -e trace=<write-t
+
+== plan-5 facts dir (plan's evidence root)
+ls: .devrun/px8/facts/plan-5: No such file or directory
+rc=1

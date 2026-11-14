@@ -1,0 +1,37 @@
+test_bad_run_id (test_zai_text.TestArgs.test_bad_run_id) ... ok
+test_deadline_bounds (test_zai_text.TestArgs.test_deadline_bounds) ... ok
+test_digest_bad_format (test_zai_text.TestArgs.test_digest_bad_format) ... ok
+test_digest_mismatch (test_zai_text.TestArgs.test_digest_mismatch) ... ok
+test_empty_key (test_zai_text.TestArgs.test_empty_key) ... ok
+test_input_too_large (test_zai_text.TestArgs.test_input_too_large) ... ok
+test_max_tokens_bounds (test_zai_text.TestArgs.test_max_tokens_bounds) ... ok
+test_missing_args (test_zai_text.TestArgs.test_missing_args) ... ok
+test_missing_key (test_zai_text.TestArgs.test_missing_key) ... ok
+test_non_utf8 (test_zai_text.TestArgs.test_non_utf8) ... ok
+test_symlink_input (test_zai_text.TestArgs.test_symlink_input) ... ok
+test_body_and_no_send_on_existing (test_zai_text.TestRequest.test_body_and_no_send_on_existing) ... ok
+test_redirect_handler_refuses (test_zai_text.TestRequest.test_redirect_handler_refuses) ... ok
+test_request_body_shape (test_zai_text.TestRequest.test_request_body_shape) ... ok
+test_http_500 (test_zai_text.TestResults.test_http_500) ... ok
+test_key_never_leaks (test_zai_text.TestResults.test_key_never_leaks) ... ok
+test_malformed_json (test_zai_text.TestResults.test_malformed_json) ... ok
+test_missing_message (test_zai_text.TestResults.test_missing_message) ... ok
+test_success (test_zai_text.TestResults.test_success) ... ok
+test_timeout_unknown (test_zai_text.TestResults.test_timeout_unknown) ... ok
+test_tool_calls (test_zai_text.TestResults.test_tool_calls) ... ok
+test_truncated_saves_text (test_zai_text.TestResults.test_truncated_saves_text) ... ok
+test_f1_deadline_maps_to_unknown (test_zai_text.TestReview1.test_f1_deadline_maps_to_unknown) ... ok
+test_f1_total_deadline_enforced (test_zai_text.TestReview1.test_f1_total_deadline_enforced) ... ok
+test_f2_main_oversize_status (test_zai_text.TestReview1.test_f2_main_oversize_status) ... ok
+test_f2_read_capped_raises_oversize (test_zai_text.TestReview1.test_f2_read_capped_raises_oversize) ... ok
+test_f3_no_reopen_of_output_paths (test_zai_text.TestReview1.test_f3_no_reopen_of_output_paths) ... ok
+test_f4_partial_reservation_cleanup (test_zai_text.TestReview1.test_f4_partial_reservation_cleanup) ... ok
+test_f5_root_group_other_access_refused (test_zai_text.TestReview1.test_f5_root_group_other_access_refused) ... ok
+test_f6_write_error_still_writes_meta (test_zai_text.TestReview1.test_f6_write_error_still_writes_meta) ... ok
+test_f7_redirect_refused_status (test_zai_text.TestReview1.test_f7_redirect_refused_status) ... ok
+
+----------------------------------------------------------------------
+Ran 31 tests in 0.101s
+
+OK
+exit=0

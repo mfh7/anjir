@@ -1,0 +1,13 @@
+== Claude (Max/Pro)
+five_hour used=19% resets=2026-10-18T11:20:00Z
+seven_day used=41% resets=2026-10-22T09:00:00Z
+seven_day_opus used=3% resets=2026-10-22T09:00:00Z
+== ChatGPT (Codex)
+5h used=12.5% resets=2026-09-29T11:57
+week used=50% resets=2026-10-02T11:57 plan=plus
+== kenari (Studio)
+month used=Rp159802 remaining=Rp1040198 resets=2026-10-26T14:40:23Z
+week used=Rp0 remaining=Rp100 resets=null
+== Z.ai GLM Coding Plan
+glm-coding-plan unit=3 used=100/1000 (10%) resets=-
+glm-coding-plan unit=6 used=500/2000 (25%) resets=-

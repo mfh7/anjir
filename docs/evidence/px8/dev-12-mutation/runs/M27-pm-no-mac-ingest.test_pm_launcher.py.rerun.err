@@ -1,0 +1,6 @@
+.runner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+....
+----------------------------------------------------------------------
+Ran 5 tests in 3.534s
+
+OK

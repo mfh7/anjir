@@ -1,0 +1,14 @@
+diff --git a/anjirlib/core/seat_recorder.py b/anjirlib/core/seat_recorder.py
+index 4b09035..a46dafe 100644
+--- a/anjirlib/core/seat_recorder.py
++++ b/anjirlib/core/seat_recorder.py
+@@ -65,8 +65,8 @@ def run_seat(argv, slice, phase, seat, model, log, override=None, env_pairs=(),
+     try:
+         project = sessions.project_id(cwd) or sessions.project_id(os.path.dirname(path))
+         conn = db.connect()
++        started = time.time()
+         with db.tx(conn):
+-            started = time.time()
+             rules = ([] if project is not None else [seat_runs.Rule("no-project", "git gives no root commit for the working directory or the log directory")]) + seat_runs.guard_rules(conn, slice, phase, seat, model, project)
+             run_id = None if rules and override is None else seat_runs._start(conn, slice, phase, seat, model, project, os.path.basename(command[0]), cwd, path, started, ",".join(r.name for r in rules) + ": " + override if rules else None)
+         if rules:

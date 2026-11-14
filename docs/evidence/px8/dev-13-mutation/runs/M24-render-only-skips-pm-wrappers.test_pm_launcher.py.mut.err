@@ -1,0 +1,62 @@
+.FEEFFrunner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+....
+======================================================================
+ERROR: test_install_contract (test_pm_launcher.InstallContractTest.test_install_contract) (aspect='the wrappers are stateless: no project, worktrees or model value')
+Spec §16: render-only renders the wrappers and nothing else; a full install compiles through a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1205, in test_install_contract
+    text = self.read("bin", name)
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1118, in read
+    with open(os.path.join(self.home, ".anjir", *parts), encoding="utf-8") as handle:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/private/tmp/px8-d13/b5y4vmid/l1c5im63/.anjir/bin/anjir-pm-claude'
+
+======================================================================
+ERROR: test_install_contract (test_pm_launcher.InstallContractTest.test_install_contract) (aspect='a rendered wrapper forwards argv byte-identically from an unrelated cwd')
+Spec §16: render-only renders the wrappers and nothing else; a full install compiles through a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1234, in test_install_contract
+    with open(self.rendered("anjir-pm-claude"), encoding="utf-8") as handle:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/private/tmp/px8-d13/b5y4vmid/l1c5im63/.anjir/bin/anjir-pm-claude'
+
+======================================================================
+FAIL: test_install_contract (test_pm_launcher.InstallContractTest.test_install_contract) (aspect='--render-only renders anjir plus the two stateless wrappers only')
+Spec §16: render-only renders the wrappers and nothing else; a full install compiles through a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1188, in test_install_contract
+    self.assert_executable(self.rendered(name))
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1125, in assert_executable
+    self.assertTrue(os.path.isfile(path), f"{path} was never rendered")
+AssertionError: False is not true : /private/tmp/px8-d13/b5y4vmid/l1c5im63/.anjir/bin/anjir-pm-claude was never rendered
+
+======================================================================
+FAIL: test_install_contract (test_pm_launcher.InstallContractTest.test_install_contract) (aspect='a full Mac install compiles through a temporary file and atomic rename')
+Spec §16: render-only renders the wrappers and nothing else; a full install compiles through a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1264, in test_install_contract
+    self.assert_executable(self.rendered(name))
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1125, in assert_executable
+    self.assertTrue(os.path.isfile(path), f"{path} was never rendered")
+AssertionError: False is not true : /private/tmp/px8-d13/b5y4vmid/l1c5im63/.anjir/bin/anjir-pm-claude was never rendered
+
+======================================================================
+FAIL: test_install_contract (test_pm_launcher.InstallContractTest.test_install_contract) (aspect='a VPS full install verifies the prerequisites instead of repairing them')
+Spec §16: render-only renders the wrappers and nothing else; a full install compiles through a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1366, in test_install_contract
+    self.assert_executable(self.rendered(name))
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1125, in assert_executable
+    self.assertTrue(os.path.isfile(path), f"{path} was never rendered")
+AssertionError: False is not true : /private/tmp/px8-d13/b5y4vmid/8zchu9gk/.anjir/bin/anjir-pm-claude was never rendered
+
+----------------------------------------------------------------------
+Ran 6 tests in 8.448s
+
+FAILED (failures=3, errors=2)

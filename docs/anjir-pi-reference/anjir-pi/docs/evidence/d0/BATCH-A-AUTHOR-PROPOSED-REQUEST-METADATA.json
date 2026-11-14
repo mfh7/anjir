@@ -1,0 +1,15 @@
+{
+  "status": "proposed-not-approved-not-dispatched",
+  "path": "anjir-pi/docs/evidence/d0/BATCH-A-AUTHOR-PROPOSED-REQUEST.json",
+  "sha256": "3dccc21ed074424ab344b8161f8d257563b02f2ade7da8c8c897bc3928bd7bbc",
+  "utf8_bytes": 165331,
+  "message_unicode_characters": 163267,
+  "message_utf8_bytes": 163754,
+  "max_tokens_proposed": 16000,
+  "reasoning_effort_proposed": "low",
+  "exact_glm53_prompt_tokens": null,
+  "tools_field_present": false,
+  "source_count": 8,
+  "instruction_origin": "Verbatim Objective and ownership + Required spec/report contents sections of current scope draft; no extra task inference",
+  "limits": "One proposed initial author request only. No provider call. Final mechanism/account/token fit/author instructions acceptance pending. Reviewer payload cannot be final before author output exists."
+}

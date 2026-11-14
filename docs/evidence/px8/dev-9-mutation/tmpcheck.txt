@@ -1,0 +1,10 @@
+# /private/tmp direct entries modified after this run's first command (2026-10-20T03:43:03Z = 10:43 WIB), recorded 2026-10-20T06:26:25Z
+
+# /private/tmp/anjir direct entries after the same instant
+# /private/tmp/anjir contents
+s24
+s29
+# /private/tmp/anjir-ctl
+ls: /private/tmp/anjir-ctl: No such file or directory
+# fixture processes matching this TMPDIR
+(none above means no fixture process from this run is alive)

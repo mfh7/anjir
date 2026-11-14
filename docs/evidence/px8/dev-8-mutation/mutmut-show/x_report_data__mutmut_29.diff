@@ -1,0 +1,12 @@
+# anjirlib.core.seat_runs.x_report_data__mutmut_29: survived
+--- anjirlib/core/seat_runs.py
++++ anjirlib/core/seat_runs.py
+@@ -9,7 +9,7 @@
+     except sqlite3.OperationalError as e:  # an old database opened read-only has no seat_runs table yet
+         if "no such table" not in str(e):  # cr-1 finding 3: a locked or malformed database is not "no rows"
+             raise
+-        rows = []
++        rows = None
+     done = [r for r in rows if r["ended_at"] is not None]
+     wall = (max(r["ended_at"] for r in done) - min(r["started_at"] for r in rows)) / 60 if done else None
+     keys = sorted({(r["phase"], r["seat"], r["model"]) for r in rows}, key=lambda k: (PHASES.index(k[0]), k[1], k[2]))

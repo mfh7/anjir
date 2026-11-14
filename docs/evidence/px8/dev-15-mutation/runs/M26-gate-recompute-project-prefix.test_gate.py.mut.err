@@ -1,0 +1,14 @@
+.F........
+======================================================================
+FAIL: test_g1_clean_committed_fixture_passes (test_gate.TestGate.test_g1_clean_committed_fixture_passes) (tmpdir_case='2: unset TMPDIR falls back below the platform temp root')
+AC10: the whole report and both env-i TMPDIR values, plus the three §12 TMPDIR cases.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 293, in test_g1_clean_committed_fixture_passes
+    self.assertTrue(os.path.isdir(expected), f"the fallback directory {expected} was not created")
+AssertionError: False is not true : the fallback directory /private/tmp/px8-d15/1460l19i/platform-tmp/anjir/d52c71b6/gate-gs was not created
+
+----------------------------------------------------------------------
+Ran 10 tests in 12.291s
+
+FAILED (failures=1)

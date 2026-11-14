@@ -1,0 +1,182 @@
+.FFFFF........
+======================================================================
+FAIL: test_g1_clean_committed_fixture_passes (test_gate.TestGate.test_g1_clean_committed_fixture_passes) (tmpdir_case='1: a valid caller TMPDIR is kept unchanged in both env-i calls')
+AC10: the whole report and both env-i TMPDIR values, plus the three §12 TMPDIR cases.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 280, in test_g1_clean_committed_fixture_passes
+    self.assertEqual(text.count("suite TMPDIR=" + caller + "\n"), 2, text)
+AssertionError: 0 != 2 : gate SLICE=gs REF=HEAD SHA=979e240a592b940f237ca2e1a1d6182693d9cdbd EXPECTED=2 DATE=2026-10-21T19:02:22Z
+== containment: sh /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/scripts/containment.sh /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/w/root gs /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/w/root/.devrun/gs/run-start
+containment project=979e240a592b940f237ca2e1a1d6182693d9cdbd slice=gs since=2023-11-14T22:13:20Z seats=1 result=pass
+run r-protected-0 kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings ["stream-missing: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/home/.anjir/runner/mac-stream.ndjson is unreadable; no Mac report rows were ingested. This is a report warning, not an enforcement or completion verdict."]
+== exit 0
+tmpdir: caller /private/tmp/px8-d15/zjyrtg1a/caller-tmp ancestor=/private/tmp/px8-d15/zjyrtg1a/caller-tmp
+== clone: git clone --quiet --no-local --no-checkout /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/w/root/.git /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/w/root/.devrun/gs/gate/979e240a592b-2
+
+== exit 0
+== checkout: git -C /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/w/root/.devrun/gs/gate/979e240a592b-2 checkout --quiet --detach 979e240a592b940f237ca2e1a1d6182693d9cdbd
+
+== exit 0
+== suite: env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" python3 -m unittest discover -s tests -t tests
+..
+----------------------------------------------------------------------
+Ran 2 tests in 0.000s
+
+OK
+suite TMPDIR=-
+suite TMPDIR=-
+== exit 0
+== frozen: env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" python3 scripts/verify_frozen_items.py
+frozen TMPDIR=/private/tmp/px8-d15/zjyrtg1a/caller-tmp
+== exit 0
+RESULT: pass
+
+
+======================================================================
+FAIL: test_g1_clean_committed_fixture_passes (test_gate.TestGate.test_g1_clean_committed_fixture_passes) (tmpdir_case='2: unset TMPDIR falls back below the platform temp root')
+AC10: the whole report and both env-i TMPDIR values, plus the three §12 TMPDIR cases.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 295, in test_g1_clean_committed_fixture_passes
+    self.assertEqual(text.count("suite TMPDIR=" + expected + "\n"), 2, text)
+AssertionError: 0 != 2 : gate SLICE=gs REF=HEAD SHA=979e240a592b940f237ca2e1a1d6182693d9cdbd EXPECTED=2 DATE=2026-10-21T19:02:22Z
+== containment: sh /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/gate-copy/containment.sh /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/w/root gs /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/w/root/.devrun/gs/run-start
+containment project=979e240a592b940f237ca2e1a1d6182693d9cdbd slice=gs since=2023-11-14T22:13:20Z seats=1 result=pass
+run r-protected-0 kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings ["stream-missing: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/home/.anjir/runner/mac-stream.ndjson is unreadable; no Mac report rows were ingested. This is a report warning, not an enforcement or completion verdict."]
+== exit 0
+tmpdir: fallback /private/tmp/px8-d15/7vak_osa/platform-tmp/anjir/979e240a/gate-gs
+== clone: git clone --quiet --no-local --no-checkout /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/w/root/.git /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/w/root/.devrun/gs/gate/979e240a592b-3
+
+== exit 0
+== checkout: git -C /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/w/root/.devrun/gs/gate/979e240a592b-3 checkout --quiet --detach 979e240a592b940f237ca2e1a1d6182693d9cdbd
+
+== exit 0
+== suite: env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" python3 -m unittest discover -s tests -t tests
+..
+----------------------------------------------------------------------
+Ran 2 tests in 0.000s
+
+OK
+suite TMPDIR=-
+suite TMPDIR=-
+== exit 0
+== frozen: env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" python3 scripts/verify_frozen_items.py
+frozen TMPDIR=/private/tmp/px8-d15/7vak_osa/platform-tmp/anjir/979e240a/gate-gs
+== exit 0
+RESULT: pass
+
+
+======================================================================
+FAIL: test_g1_clean_committed_fixture_passes (test_gate.TestGate.test_g1_clean_committed_fixture_passes) (tmpdir_case='3d: a symlinked ancestor pointing outside the work tree is not a false rejection')
+AC10: the whole report and both env-i TMPDIR values, plus the three §12 TMPDIR cases.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 344, in test_g1_clean_committed_fixture_passes
+    self.assertEqual(text.count("suite TMPDIR=" + child + "\n"), 2, text)
+AssertionError: 0 != 2 : gate SLICE=gs REF=HEAD SHA=979e240a592b940f237ca2e1a1d6182693d9cdbd EXPECTED=2 DATE=2026-10-21T19:02:23Z
+== containment: sh /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/scripts/containment.sh /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/w/root gs /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/w/root/.devrun/gs/run-start
+containment project=979e240a592b940f237ca2e1a1d6182693d9cdbd slice=gs since=2023-11-14T22:13:20Z seats=1 result=pass
+run r-protected-0 kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings ["stream-missing: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/home/.anjir/runner/mac-stream.ndjson is unreadable; no Mac report rows were ingested. This is a report warning, not an enforcement or completion verdict."]
+== exit 0
+tmpdir: caller /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/w/root/.devrun/gs/link-out/not-yet ancestor=/private/tmp/px8-d15/ykkx0yyg/symlink-target
+== clone: git clone --quiet --no-local --no-checkout /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/w/root/.git /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/w/root/.devrun/gs/gate/979e240a592b-7
+
+== exit 0
+== checkout: git -C /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/w/root/.devrun/gs/gate/979e240a592b-7 checkout --quiet --detach 979e240a592b940f237ca2e1a1d6182693d9cdbd
+
+== exit 0
+== suite: env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" python3 -m unittest discover -s tests -t tests
+..
+----------------------------------------------------------------------
+Ran 2 tests in 0.000s
+
+OK
+suite TMPDIR=-
+suite TMPDIR=-
+== exit 0
+== frozen: env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" python3 scripts/verify_frozen_items.py
+frozen TMPDIR=/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/w/root/.devrun/gs/link-out/not-yet
+== exit 0
+RESULT: pass
+
+
+======================================================================
+FAIL: test_g1_clean_committed_fixture_passes (test_gate.TestGate.test_g1_clean_committed_fixture_passes) (tmpdir_case='1b: a nonexistent outside path is accepted and kept unchanged')
+AC10: the whole report and both env-i TMPDIR values, plus the three §12 TMPDIR cases.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 356, in test_g1_clean_committed_fixture_passes
+    self.assertEqual(text.count("suite TMPDIR=" + absent + "\n"), 2, text)
+AssertionError: 0 != 2 : gate SLICE=gs REF=HEAD SHA=979e240a592b940f237ca2e1a1d6182693d9cdbd EXPECTED=2 DATE=2026-10-21T19:02:23Z
+== containment: sh /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/scripts/containment.sh /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/w/root gs /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/w/root/.devrun/gs/run-start
+containment project=979e240a592b940f237ca2e1a1d6182693d9cdbd slice=gs since=2023-11-14T22:13:20Z seats=1 result=pass
+run r-protected-0 kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings ["stream-missing: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/home/.anjir/runner/mac-stream.ndjson is unreadable; no Mac report rows were ingested. This is a report warning, not an enforcement or completion verdict."]
+== exit 0
+tmpdir: caller /private/tmp/px8-d15/lncv3jp0/outside-not-yet/deeper ancestor=/private/tmp/px8-d15/lncv3jp0/outside-not-yet
+== clone: git clone --quiet --no-local --no-checkout /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/w/root/.git /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/w/root/.devrun/gs/gate/979e240a592b-8
+
+== exit 0
+== checkout: git -C /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpmbz6evt4/w/root/.devrun/gs/gate/979e240a592b-8 checkout --quiet --detach 979e240a592b940f237ca2e1a1d6182693d9cdbd
+
+== exit 0
+== suite: env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" python3 -m unittest discover -s tests -t tests
+..
+----------------------------------------------------------------------
+Ran 2 tests in 0.000s
+
+OK
+suite TMPDIR=-
+suite TMPDIR=-
+== exit 0
+== frozen: env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" python3 scripts/verify_frozen_items.py
+frozen TMPDIR=/private/tmp/px8-d15/lncv3jp0/outside-not-yet/deeper
+== exit 0
+RESULT: pass
+
+
+======================================================================
+FAIL: test_g1_clean_committed_fixture_passes (test_gate.TestGate.test_g1_clean_committed_fixture_passes) (tmpdir_case='slice-length bound and the explicit-TMPDIR escape')
+AC10: the whole report and both env-i TMPDIR values, plus the three §12 TMPDIR cases.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 382, in test_g1_clean_committed_fixture_passes
+    self.assertEqual(self.report_text(long_reports[-1]).count("suite TMPDIR=" + caller + "\n"), 2)
+AssertionError: 0 != 2
+
+----------------------------------------------------------------------
+Ran 10 tests in 12.436s
+
+FAILED (failures=5)

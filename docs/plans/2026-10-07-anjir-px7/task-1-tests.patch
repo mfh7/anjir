@@ -1,0 +1,150 @@
+diff --git a/tests/test_seat_runs.py b/tests/test_seat_runs.py
+index 93ad86b..a864ff8 100644
+--- a/tests/test_seat_runs.py
++++ b/tests/test_seat_runs.py
+@@ -54,8 +54,9 @@ class PureTest(unittest.TestCase):
+     def test_s02_validate(self):
+         ok = ("px3", "develop", "developer", "deepseek-v4.1")
+         self.assertIsNone(seat_runs.validate(*ok))
++        self.assertIsNone(seat_runs.validate("px3", "first-pass", "developer", "m"))
+         self.assertIsNone(seat_runs.validate("px3", "qa", "qa", "openrouter/deepseek-v4.1-flash:free"))  # Review Focus 5
+-        phase_msg = "unknown phase review (one of spec, plan, develop, code-review, qa)"
++        phase_msg = "unknown phase review (one of spec, plan, develop, first-pass, code-review, qa)"
+         cases = [
+             (("Px3", "develop", "developer", "m"), "invalid slice Px3"),
+             (("px_3", "develop", "developer", "m"), "invalid slice px_3"),
+@@ -70,6 +71,126 @@ class PureTest(unittest.TestCase):
+             with self.subTest(args=args[:3]):
+                 self.assertEqual(seat_runs.validate(*args), reason)
+ 
++    def test_s16_phase_guards(self):
++        c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; c.executescript(db.SCHEMA)
++        def row(i, phase, model, verdict="ok", end=1, seat="x", project="p"):
++            c.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at,ended_at,verdict) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", (f"r-{i:012d}", "px7", phase, seat, model, project, "c", "/w", "/l", i, end, verdict))
++        row(2, "first-pass", "m", "blocked", None); row(1, "first-pass", "m", "error")
++        self.assertEqual(seat_runs.guard_rules(c, "px7", "qa", "qa", "m", "p"), [seat_runs.Rule("model-separation", "model m also ran first-pass (r-000000000001)")])
++        row(3, "develop", "n"); row(4, "qa", "n")
++        self.assertEqual(seat_runs.guard_rules(c, "px7", "first-pass", "x", "n", "p"), [seat_runs.Rule("model-separation", "model n also ran develop (r-000000000003), qa (r-000000000004)")])
++        self.assertEqual(seat_runs.guard_rules(c, "px7", "first-pass", "x", "no-phase", "p"), [])
++        row(9, "develop", "develop-only")
++        self.assertEqual(seat_runs.guard_rules(c, "px7", "first-pass", "x", "develop-only", "p"), [seat_runs.Rule("model-separation", "model develop-only also ran develop (r-000000000009)")])
++        row(10, "qa", "qa-only")
++        self.assertEqual(seat_runs.guard_rules(c, "px7", "first-pass", "x", "qa-only", "p"), [seat_runs.Rule("model-separation", "model qa-only also ran qa (r-000000000010)")])
++        self.assertEqual(seat_runs.guard_rules(c, "px7", "qa", "qa", "z", "p"), [])
++        row(5, "first-pass", "z", end=None)
++        self.assertEqual(seat_runs.guard_rules(c, "px7", "qa", "co-pm", "z", "p"), [seat_runs.Rule("model-separation", "model z also ran first-pass (r-000000000005)")])
++        self.assertEqual(seat_runs.guard_rules(c, "px7", "qa", "qa", "z", "p"), [seat_runs.Rule("model-separation", "model z also ran first-pass (r-000000000005)")])
++        self.assertEqual(seat_runs.guard_rules(c, "px7", "qa", "qa", "m", "other"), [seat_runs.Rule("no-first-pass", "slice px7 has no first-pass run")])
++        row(6, "first-pass", "other", project="reuse"); row(7, "code-review", "m", project="reuse")
++        self.assertEqual(seat_runs.guard_rules(c, "px7", "qa", "qa", "m", "reuse"), [])
++        c2 = sqlite3.connect(":memory:"); c2.row_factory = sqlite3.Row; c2.executescript(db.SCHEMA)
++        c2.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at) VALUES(?,?,?,?,?,?,?,?,?,?)", ("r-000000000008", "px7", "first-pass", "review", "open-model", "open", "c", "/w", "/l", 8))
++        self.assertEqual(seat_runs.guard_rules(c2, "px7", "qa", "qa", "qa-model", "open"), [])
++        c8 = sqlite3.connect(":memory:"); c8.row_factory = sqlite3.Row; c8.executescript(db.SCHEMA)
++        def r8(rid, phase, model, started, verdict="ok", seat="x", project="p", slice="px7"):
++            c8.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at,ended_at,verdict) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", (rid, slice, phase, seat, model, project, "c", "/w", "/l", started, None if verdict is None else started, verdict))
++        r8("r-z-old", "first-pass", "m", 10); r8("r-a-new", "first-pass", "m", 20); r8("r-foreign", "first-pass", "m", 1, slice="other")
++        r8("r-wrong-phase", "develop", "m", 2); r8("r-wrong-model", "first-pass", "other", 3)
++        self.assertEqual(seat_runs.guard_rules(c8, "px7", "qa", "qa", "m", "p"), [seat_runs.Rule("model-separation", "model m also ran first-pass (r-z-old)")])
++        r8("r-z-tie", "first-pass", "tie", 30); r8("r-a-tie", "first-pass", "tie", 30)
++        self.assertEqual(seat_runs.guard_rules(c8, "px7", "qa", "qa", "tie", "p"), [seat_runs.Rule("model-separation", "model tie also ran first-pass (r-a-tie)")])
++        r8("r-open-first", "first-pass", "open-qa", 40, None)
++        self.assertEqual(seat_runs.guard_rules(c8, "px7", "qa", "qa", "open-qa", "p"), [seat_runs.Rule("model-separation", "model open-qa also ran first-pass (r-open-first)")])
++        r8("r-any-first", "first-pass", "somebody-else", 41)
++        self.assertEqual(seat_runs.guard_rules(c8, "px7", "qa", "qa", "missing", "p"), [])
++        r8("r-code-only", "code-review", "code-only", 42)
++        self.assertEqual(seat_runs.guard_rules(c8, "px7", "first-pass", "x", "code-only", "p"), [])
++        r8("r-wrong-dev", "develop", "other", 43); r8("r-z-develop", "develop", "n", 50); r8("r-a-develop", "develop", "n", 50)
++        r8("r-wrong-qa", "qa", "other", 44); r8("r-z-qa", "qa", "n", 51); r8("r-a-qa", "qa", "n", 51)
++        self.assertEqual(seat_runs.guard_rules(c8, "px7", "first-pass", "x", "n", "p"), [seat_runs.Rule("model-separation", "model n also ran develop (r-a-develop), qa (r-a-qa)")])
++        r8("r-open-develop", "develop", "open-first", 60, None); r8("r-open-qa", "qa", "open-first", 61, None)
++        self.assertEqual(seat_runs.guard_rules(c8, "px7", "first-pass", "x", "open-first", "p"), [seat_runs.Rule("model-separation", "model open-first also ran develop (r-open-develop), qa (r-open-qa)")])
++        r8("r-first-claude", "first-pass", "claude-both", 70, seat="review"); r8("r-block-one", "qa", "claude-both", 71, "blocking", seat="review"); r8("r-block-two", "qa", "claude-both", 72, "blocked", seat="review")
++        self.assertEqual(seat_runs.guard_rules(c8, "px7", "qa", "review", "claude-both", "p"), [seat_runs.Rule("model-separation", "model claude-both also ran first-pass (r-first-claude)"), seat_runs.Rule("claude-two-blocks", "seat review has two blocking Claude runs in phase qa since its last ok (r-block-one, r-block-two)")])
++        r8("r-first-after", "first-pass", "claude-after", 73, seat="review"); r8("r-ok-after", "qa", "claude-after", 74, seat="review")
++        self.assertEqual(seat_runs.guard_rules(c8, "px7", "qa", "review", "claude-after", "p"), [seat_runs.Rule("model-separation", "model claude-after also ran first-pass (r-first-after)"), seat_runs.Rule("claude-after-ok", "seat review has an ok of a Claude run in phase qa (r-ok-after); the next run of this seat in this phase runs on a model that is not Claude")])
++
++    def test_s17_claude_history(self):
++        c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row; c.executescript(db.SCHEMA)
++        def row(i, verdict, model="claude-x", seat="review", phase="plan", project="p"):
++            c.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at,ended_at,verdict) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", (f"r-{i:012d}", "px7", phase, seat, model, project, "c", "/w", "/l", i, i, verdict))
++        row(1, "ok")
++        self.assertEqual(seat_runs.guard_rules(c, "px7", "plan", "review", "claude-y", "p"), [seat_runs.Rule("claude-after-ok", "seat review has an ok of a Claude run in phase plan (r-000000000001); the next run of this seat in this phase runs on a model that is not Claude")])
++        row(2, "error"); self.assertEqual(seat_runs.guard_rules(c, "px7", "plan", "review", "claude-y", "p"), [])
++        row(3, "blocking"); row(4, "blocked")
++        self.assertEqual(seat_runs.guard_rules(c, "px7", "plan", "review", "claude-y", "p"), [seat_runs.Rule("claude-two-blocks", "seat review has two blocking Claude runs in phase plan since its last ok (r-000000000003, r-000000000004)")])
++        row(5, "ok"); row(6, "blocking"); row(7, "blocked")
++        self.assertEqual(seat_runs.guard_rules(c, "px7", "plan", "review", "claude-z", "p"), [seat_runs.Rule("claude-two-blocks", "seat review has two blocking Claude runs in phase plan since its last ok (r-000000000006, r-000000000007)")])
++        row(8, "blocking")
++        row(9, "ok", seat="other"); row(10, "ok", phase="qa"); row(11, "ok", project="other"); row(12, "blocking", seat="co-pm"); row(13, "blocked", seat="co-pm"); row(14, "ok", model="opus")
++        self.assertEqual(seat_runs.guard_rules(c, "px7", "plan", "review", "claude-z", "p"), [seat_runs.Rule("claude-two-blocks", "seat review has two blocking Claude runs in phase plan since its last ok (r-000000000007, r-000000000008)")])
++        self.assertEqual(seat_runs.guard_rules(c, "px7", "plan", "co-pm", "claude-z", "p"), [])
++        self.assertEqual(seat_runs.guard_rules(c, "px7", "plan", "review", "opus", "p"), [])
++        c2 = sqlite3.connect(":memory:"); c2.row_factory = sqlite3.Row; c2.executescript(db.SCHEMA)
++        def r2(i, verdict, model="claude-long-model", seat="review", phase="plan", project="p"):
++            c2.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at,ended_at,verdict) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", (f"r-{i:012d}", "px7", phase, seat, model, project, "c", "/w", "/l", i, i, verdict))
++        r2(1, "blocking"); r2(2, "blocked")
++        self.assertEqual(seat_runs.guard_rules(c2, "px7", "plan", "review", "claude-other-model", "p"), [seat_runs.Rule("claude-two-blocks", "seat review has two blocking Claude runs in phase plan since its last ok (r-000000000001, r-000000000002)")])
++        r2(3, "ok"); r2(4, "blocking"); r2(5, "blocked"); r2(6, "blocking")
++        self.assertEqual(seat_runs.guard_rules(c2, "px7", "plan", "review", "claude-other-model", "p"), [seat_runs.Rule("claude-two-blocks", "seat review has two blocking Claude runs in phase plan since its last ok (r-000000000005, r-000000000006)")])
++        c3 = sqlite3.connect(":memory:"); c3.row_factory = sqlite3.Row; c3.executescript(db.SCHEMA)
++        def r3(i, verdict):
++            c3.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at,ended_at,verdict) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", (f"r-{i:012d}", "px7", "plan", "review", "claude-reset", "p", "c", "/w", "/l", i, i, verdict))
++        r3(1, "blocking"); r3(2, "ok"); r3(3, "blocking")
++        self.assertEqual(seat_runs.guard_rules(c3, "px7", "plan", "review", "claude-reset", "p"), [])
++        c4 = sqlite3.connect(":memory:"); c4.row_factory = sqlite3.Row; c4.executescript(db.SCHEMA)
++        self.assertEqual(seat_runs.guard_rules(c4, "px7", "plan", "review", "claude-new", "p"), [])
++        c5 = sqlite3.connect(":memory:"); c5.row_factory = sqlite3.Row; c5.executescript(db.SCHEMA)
++        def r5(i, verdict, model="claude-x", seat="review", phase="plan", project="p"):
++            c5.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at,ended_at,verdict) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", (f"r-{i:012d}", "px7", phase, seat, model, project, "c", "/w", "/l", i, i, verdict))
++        r5(1, "ok")
++        self.assertEqual(seat_runs.guard_rules(c5, "px7", "plan", "review", "open-model", "p"), [])
++        r5(2, "blocking", phase="qa"); r5(3, "blocked", phase="qa")
++        self.assertEqual(seat_runs.guard_rules(c5, "px7", "plan", "review", "claude-y", "p"), [seat_runs.Rule("claude-after-ok", "seat review has an ok of a Claude run in phase plan (r-000000000001); the next run of this seat in this phase runs on a model that is not Claude")])
++        c6 = sqlite3.connect(":memory:"); c6.row_factory = sqlite3.Row; c6.executescript(db.SCHEMA)
++        def r6(i, seat="other", project="p"):
++            c6.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at,ended_at,verdict) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", (f"r-{i:012d}", "px7", "plan", seat, "claude-x", project, "c", "/w", "/l", i, i, "blocking" if i == 1 else "blocked"))
++        r6(1); r6(2); self.assertEqual(seat_runs.guard_rules(c6, "px7", "plan", "review", "claude-y", "p"), [])
++        r6(3, seat="review", project="other"); r6(4, seat="review", project="other"); self.assertEqual(seat_runs.guard_rules(c6, "px7", "plan", "review", "claude-y", "p"), [])
++        c7 = sqlite3.connect(":memory:"); c7.row_factory = sqlite3.Row; c7.executescript(db.SCHEMA)
++        c7.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at,ended_at,verdict) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", ("r-000000000001", "px7", "plan", "review", "open-model", "p", "c", "/w", "/l", 1, 1, "blocking")); c7.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at,ended_at,verdict) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", ("r-000000000002", "px7", "plan", "review", "open-model", "p", "c", "/w", "/l", 2, 2, "blocked"))
++        self.assertEqual(seat_runs.guard_rules(c7, "px7", "plan", "review", "claude-y", "p"), [])
++        c4.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at,verdict) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
++                   ("r-000000000015", "px7", "plan", "review", "claude-old", "p", "c", "/w", "/l", 15, None))
++        self.assertEqual(seat_runs.guard_rules(c4, "px7", "plan", "review", "claude-new", "p"), [])
++        c8 = sqlite3.connect(":memory:"); c8.row_factory = sqlite3.Row; c8.executescript(db.SCHEMA)
++        def r8(rid, verdict, started, model="claude-x", seat="review", phase="plan", project="p", slice="px7"):
++            c8.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at,ended_at,verdict) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", (rid, slice, phase, seat, model, project, "c", "/w", "/l", started, None if verdict is None else started, verdict))
++        r8("r-z-error", "error", 1, model="claude-order"); r8("r-a-ok", "ok", 2, model="claude-order")
++        self.assertEqual(seat_runs.guard_rules(c8, "px7", "plan", "review", "claude-order", "p"), [seat_runs.Rule("claude-after-ok", "seat review has an ok of a Claude run in phase plan (r-a-ok); the next run of this seat in this phase runs on a model that is not Claude")])
++        c8.execute("DELETE FROM seat_runs"); r8("r-ok-none", "ok", 10, model="claude-none"); r8("r-none", "none", 11, model="claude-none")
++        self.assertEqual(seat_runs.guard_rules(c8, "px7", "plan", "review", "claude-none", "p"), [])
++        c8.execute("DELETE FROM seat_runs"); r8("r-ok-open", "ok", 12, model="claude-open"); r8("r-open", None, 13, model="claude-open")
++        self.assertEqual(seat_runs.guard_rules(c8, "px7", "plan", "review", "claude-open", "p"), [])
++        c8.execute("DELETE FROM seat_runs"); r8("r-ok-error", "ok", 14, model="claude-error"); r8("r-error", "error", 15, model="claude-error")
++        self.assertEqual(seat_runs.guard_rules(c8, "px7", "plan", "review", "claude-error", "p"), [])
++        c8.execute("DELETE FROM seat_runs"); r8("r-b1", "blocking", 20, model="claude-blocks"); r8("r-error-mid", "error", 21, model="claude-blocks"); r8("r-none-mid", "none", 22, model="claude-blocks"); r8("r-open-mid", None, 23, model="claude-blocks"); r8("r-b2", "blocked", 24, model="claude-blocks")
++        two = [seat_runs.Rule("claude-two-blocks", "seat review has two blocking Claude runs in phase plan since its last ok (r-b1, r-b2)")]
++        self.assertEqual(seat_runs.guard_rules(c8, "px7", "plan", "review", "claude-blocks", "p"), two)
++        c8.execute("DELETE FROM seat_runs"); r8("r-b1", "blocking", 27, model="claude-three"); r8("r-b2", "blocked", 28, model="claude-three"); r8("r-b3", "blocking", 29, model="claude-three")
++        self.assertEqual(seat_runs.guard_rules(c8, "px7", "plan", "review", "claude-three", "p"), [seat_runs.Rule("claude-two-blocks", "seat review has two blocking Claude runs in phase plan since its last ok (r-b2, r-b3)")])
++        c8.execute("DELETE FROM seat_runs"); r8("r-b3", "blocking", 30, model="claude-one"); r8("r-error-one", "error", 31, model="claude-one"); r8("r-none-one", "none", 32, model="claude-one"); r8("r-open-one", None, 33, model="claude-one")
++        self.assertEqual(seat_runs.guard_rules(c8, "px7", "plan", "review", "claude-one", "p"), [])
++        c8.execute("DELETE FROM seat_runs"); r8("r-ok-one", "ok", 40, model="claude-reset"); r8("r-b4", "blocking", 41, model="claude-reset"); r8("r-b5", "blocked", 42, model="claude-reset"); r8("r-ok-two", "ok", 43, model="claude-reset"); r8("r-b6", "blocking", 44, model="claude-reset")
++        self.assertEqual(seat_runs.guard_rules(c8, "px7", "plan", "review", "claude-reset", "p"), [])
++        r8("r-ok-three", "ok", 45, model="claude-reset"); r8("r-b7", "blocking", 46, model="claude-reset"); r8("r-b8", "blocked", 47, model="claude-reset")
++        self.assertEqual(seat_runs.guard_rules(c8, "px7", "plan", "review", "claude-reset", "p"), [seat_runs.Rule("claude-two-blocks", "seat review has two blocking Claude runs in phase plan since its last ok (r-b7, r-b8)")])
++        c8.execute("DELETE FROM seat_runs"); r8("r-b1", "blocking", 20, model="claude-blocks"); r8("r-b2", "blocked", 24, model="claude-blocks"); r8("r-other-slice-ok", "ok", 60, model="claude-blocks", slice="other")
++        self.assertEqual(seat_runs.guard_rules(c8, "px7", "plan", "review", "claude-blocks", "p"), two)
++
+     def test_s03_union_minutes(self):
+         self.assertEqual(seat_runs.union_minutes([(0, 600), (300, 900), (1200, 1800)]), 25.0)
+         self.assertEqual(seat_runs.union_minutes([(0, 600), (100, 200)]), 10.0)
+@@ -123,6 +244,7 @@ EXPECTED = "\n".join([
+     "| spec | 0 | 0.0 | — | 0 | 0 | 0 | 0 | 0 | 0 |",
+     "| plan | 2 | 15.0 | 15.0 | 1 | 1 | 0 | 0 | 0 | 0 |",
+     "| develop | 1 | 10.0 | 10.0 | 0 | 0 | 0 | 1 | 0 | 0 |",
++    "| first-pass | 0 | 0.0 | — | 0 | 0 | 0 | 0 | 0 | 0 |",
+     "| code-review | 2 | 10.0 | 10.0 | 0 | 0 | 1 | 0 | 1 | 0 |",
+     "| qa | 1 | 0.0 | — | 0 | 0 | 0 | 0 | 0 | 1 |",
+     "| total | 6 | 35.0 | 40.0 | 1 | 1 | 1 | 1 | 1 | 1 |",

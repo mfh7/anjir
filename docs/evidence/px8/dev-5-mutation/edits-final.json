@@ -1,0 +1,626 @@
+[
+ {
+  "id": "M14a-read-opens-are-writes",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "flag-only write opens / read-only opens produce no rows",
+  "edits": [
+   {
+    "anchor": "    if not _is_write_open(name, args):\n        return [], []\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M14b-drop-open-family",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "metadata/write family open is a candidate",
+  "edits": [
+   {
+    "anchor": "    \"open\": ((0, None),),\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M14c-drop-openat-family",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "metadata/write family openat/openat2 is a candidate",
+  "edits": [
+   {
+    "anchor": "    \"openat\": ((1, 0),),\n    \"openat2\": ((1, 0),),\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M14d-drop-creat",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "metadata/write family creat is a candidate",
+  "edits": [
+   {
+    "anchor": "    \"creat\": ((0, None),),\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M14e-drop-mkdir-family",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "metadata/write family mkdir/mkdirat is a candidate",
+  "edits": [
+   {
+    "anchor": "    \"mkdir\": ((0, None),),\n    \"mkdirat\": ((1, 0),),\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M14f-drop-mknodat",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "metadata/write family mknodat is a candidate",
+  "edits": [
+   {
+    "anchor": "    \"mknodat\": ((1, 0),),\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M14g-drop-unlink-family",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "metadata/write family unlink/unlinkat is a candidate",
+  "edits": [
+   {
+    "anchor": "    \"unlink\": ((0, None),),\n    \"unlinkat\": ((1, 0),),\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M14h-drop-rmdir",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "metadata/write family rmdir is a candidate",
+  "edits": [
+   {
+    "anchor": "    \"rmdir\": ((0, None),),\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M14i-drop-rename-family",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "metadata/write family rename* is a candidate",
+  "edits": [
+   {
+    "anchor": "    \"rename\": ((0, None), (1, None)),\n    \"renameat\": ((1, 0), (3, 2)),\n    \"renameat2\": ((1, 0), (3, 2)),\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M14j-drop-link-family",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "metadata/write family link* is a candidate",
+  "edits": [
+   {
+    "anchor": "    \"link\": ((0, None), (1, None)),\n    \"linkat\": ((1, 0), (3, 2)),\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M14k-drop-symlink-family",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "metadata/write family symlink* is a candidate",
+  "edits": [
+   {
+    "anchor": "    \"symlink\": ((1, None),),\n    \"symlinkat\": ((2, 1),),\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M14l-drop-truncate-family",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "metadata/write family truncate/ftruncate is a candidate",
+  "edits": [
+   {
+    "anchor": "    \"truncate\": ((0, None),),\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M14m-drop-ftruncate",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "metadata/write family ftruncate is a candidate",
+  "edits": [
+   {
+    "anchor": "if name in _FD_TARGETS:",
+    "replacement": "if name in _FD_TARGETS - {\"ftruncate\"}:"
+   }
+  ]
+ },
+ {
+  "id": "M14o-drop-fchmod",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "metadata/write family fchmod is a candidate",
+  "edits": [
+   {
+    "anchor": "if name in _FD_TARGETS:",
+    "replacement": "if name in _FD_TARGETS - {\"fchmod\"}:"
+   }
+  ]
+ },
+ {
+  "id": "M14q-drop-fchown",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "metadata/write family fchown is a candidate",
+  "edits": [
+   {
+    "anchor": "if name in _FD_TARGETS:",
+    "replacement": "if name in _FD_TARGETS - {\"fchown\"}:"
+   }
+  ]
+ },
+ {
+  "id": "M14t-drop-fsetxattr",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "metadata/write family fsetxattr is a candidate",
+  "edits": [
+   {
+    "anchor": "if name in _FD_TARGETS:",
+    "replacement": "if name in _FD_TARGETS - {\"fsetxattr\"}:"
+   }
+  ]
+ },
+ {
+  "id": "M14v-drop-fremovexattr",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "metadata/write family fremovexattr is a candidate",
+  "edits": [
+   {
+    "anchor": "if name in _FD_TARGETS:",
+    "replacement": "if name in _FD_TARGETS - {\"fremovexattr\"}:"
+   }
+  ]
+ },
+ {
+  "id": "M14u-drop-removexattr-family",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "metadata/write family removexattr/lremovexattr is a candidate",
+  "edits": [
+   {
+    "anchor": "    \"removexattr\": ((0, None),),\n    \"lremovexattr\": ((0, None),),\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M14w-symlink-target-is-a-write",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "symlink link location, not its target text",
+  "edits": [
+   {
+    "anchor": "    \"symlink\": ((1, None),),\n",
+    "replacement": "    \"symlink\": ((0, None), (1, None)),\n"
+   }
+  ]
+ },
+ {
+  "id": "M14x-omit-second-rename-target",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "rename keeps source and destination",
+  "edits": [
+   {
+    "anchor": "    \"rename\": ((0, None), (1, None)),\n    \"renameat\": ((1, 0), (3, 2)),\n    \"renameat2\": ((1, 0), (3, 2)),\n",
+    "replacement": "    \"rename\": ((0, None),),\n    \"renameat\": ((1, 0),),\n    \"renameat2\": ((1, 0),),\n"
+   }
+  ]
+ },
+ {
+  "id": "M14y-omit-second-link-target",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "link keeps source and destination",
+  "edits": [
+   {
+    "anchor": "    \"link\": ((0, None), (1, None)),\n    \"linkat\": ((1, 0), (3, 2)),\n",
+    "replacement": "    \"link\": ((0, None),),\n    \"linkat\": ((1, 0),),\n"
+   }
+  ]
+ },
+ {
+  "id": "M14z-misorder-general-before-null-grant",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "\u00a710 rule 1 before rule 2",
+  "edits": [
+   {
+    "anchor": "    if errno_name in REFUSAL_ERRNOS:\n        for raw, resolved, truncated in targets:\n            if resolved is not None and any(_entry_matches(e, resolved) for e in null_entries):\n                return [_row(cls=\"expected-denied\", path=resolved, resolved=True, name=name, args=args,\n                             targets=targets, result=result, pid=pid, state=state,\n                             target_index=0)], diagnostics\n        raw, resolved, truncated = targets[0]\n        return [_row(cls=\"denied\", path=resolved if resolved is not None else raw,\n                     resolved=resolved is not None, name=name, args=args, targets=targets, result=result,\n                     pid=pid, state=state, target_index=0)], diagnostics\n",
+    "replacement": "    if errno_name in REFUSAL_ERRNOS:\n        raw, resolved, truncated = targets[0]\n        return [_row(cls=\"denied\", path=resolved if resolved is not None else raw,\n                     resolved=resolved is not None, name=name, args=args, targets=targets, result=result,\n                     pid=pid, state=state, target_index=0)], diagnostics\n"
+   }
+  ]
+ },
+ {
+  "id": "M14-drop-refusal-EROFS",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "EROFS is a refusal result",
+  "edits": [
+   {
+    "anchor": "REFUSAL_ERRNOS = (\"EROFS\", \"EACCES\", \"EPERM\", \"EXDEV\")",
+    "replacement": "REFUSAL_ERRNOS = (\"EACCES\", \"EPERM\", \"EXDEV\")"
+   }
+  ]
+ },
+ {
+  "id": "M14-drop-refusal-EACCES",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "EACCES is a refusal result",
+  "edits": [
+   {
+    "anchor": "REFUSAL_ERRNOS = (\"EROFS\", \"EACCES\", \"EPERM\", \"EXDEV\")",
+    "replacement": "REFUSAL_ERRNOS = (\"EROFS\", \"EPERM\", \"EXDEV\")"
+   }
+  ]
+ },
+ {
+  "id": "M14-drop-refusal-EPERM",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "EPERM is a refusal result",
+  "edits": [
+   {
+    "anchor": "REFUSAL_ERRNOS = (\"EROFS\", \"EACCES\", \"EPERM\", \"EXDEV\")",
+    "replacement": "REFUSAL_ERRNOS = (\"EROFS\", \"EACCES\", \"EXDEV\")"
+   }
+  ]
+ },
+ {
+  "id": "M14-drop-refusal-EXDEV",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "EXDEV is a refusal result",
+  "edits": [
+   {
+    "anchor": "REFUSAL_ERRNOS = (\"EROFS\", \"EACCES\", \"EPERM\", \"EXDEV\")",
+    "replacement": "REFUSAL_ERRNOS = (\"EROFS\", \"EACCES\", \"EPERM\")"
+   }
+  ]
+ },
+ {
+  "id": "M14-omit-shared-success",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "rule 3: one allowed-shared row per shared target",
+  "edits": [
+   {
+    "anchor": "    rows = []\n    for index, (raw, resolved, truncated) in enumerate(targets):\n        if resolved is not None and any(_under(resolved, path) for path in shared):\n            rows.append(_row(cls=\"allowed-shared\", path=resolved, resolved=True, name=name, args=args,\n                             targets=targets, result=result, pid=pid, state=state, target_index=index))\n    if rows:\n        return rows, diagnostics\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M14-omit-unresolved-success",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "rule 4: unresolved success is a row",
+  "edits": [
+   {
+    "anchor": "    unresolved = [t for t in targets if t[1] is None]\n    if unresolved:\n        # Rule 4: a success with an unresolved write path. A truncated or unknown path is never guessed and\n        # never resolved against a grant; the raw argument is retained.\n        return [_row(cls=\"unresolved\", path=unresolved[0][0], resolved=False, name=name, args=args,\n                     targets=targets, result=result, pid=pid, state=state, target_index=0)], diagnostics\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M14-store-own-success",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "rule 5: own success is omitted, silently",
+  "edits": [
+   {
+    "anchor": "    if all(t[1] is not None and any(_under(t[1], path) for path in own) for t in targets):\n        return [], []  # rule 5: the run's own successful writes are omitted\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M14-store-other-error-success",
+  "row": "M14",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "other errors are omitted",
+  "edits": [
+   {
+    "anchor": "    if errno_name is not None:\n        return [], []  # other errors are omitted\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M15a-ignore-chdir-and-fchdir",
+  "row": "M15",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "successful chdir/fchdir update the tracked cwd",
+  "edits": [
+   {
+    "anchor": "        if name in (\"chdir\", \"fchdir\"):\n            if result[\"value\"] == 0:\n                _cwd_change(name, args, pid, state)\n            continue\n",
+    "replacement": "        if name in (\"chdir\", \"fchdir\"):\n            continue\n"
+   }
+  ]
+ },
+ {
+  "id": "M15b-ignore-fchdir-only",
+  "row": "M15",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "successful fchdir updates the tracked cwd",
+  "edits": [
+   {
+    "anchor": "    else:\n        token = toks[0]\n        new = posixpath.normpath(token[\"path\"]) if token[\"kind\"] == \"fd\" and token.get(\"path\") else None\n",
+    "replacement": "    else:\n        new = None\n"
+   }
+  ]
+ },
+ {
+  "id": "M15c-update-cwd-on-failure",
+  "row": "M15",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "a failed cwd change does not update the cwd",
+  "edits": [
+   {
+    "anchor": "        if name in (\"chdir\", \"fchdir\"):\n            if result[\"value\"] == 0:\n                _cwd_change(name, args, pid, state)\n",
+    "replacement": "        if name in (\"chdir\", \"fchdir\"):\n            if True:\n                _cwd_change(name, args, pid, state)\n"
+   }
+  ]
+ },
+ {
+  "id": "M15d-ignore-inheritance",
+  "row": "M15",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "fork/vfork/clone children inherit the cwd",
+  "edits": [
+   {
+    "anchor": "    state.inherit(pid, child)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M15e-drop-unfinished-resumed",
+  "row": "M15",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "unfinished/resumed fragments are reassembled",
+  "edits": [
+   {
+    "anchor": "        match = RESUMED_RE.match(line)\n        if match:\n",
+    "replacement": "        match = None\n        if match:\n"
+   }
+  ]
+ },
+ {
+  "id": "M15f-drop-pid-separation",
+  "row": "M15",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "interleaved pid prefixes keep per-pid state",
+  "edits": [
+   {
+    "anchor": "        pid = None\n        match = PID_RE.match(line)\n        if match:\n            pid = int(match.group(1))\n            line = match.group(2)\n",
+    "replacement": "        pid = 100\n"
+   }
+  ]
+ },
+ {
+  "id": "M15g-guess-truncated-path",
+  "row": "M15",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "a truncated path stays raw and unresolved",
+  "edits": [
+   {
+    "anchor": "        if token[\"truncated\"]:\n            # A truncated path stays raw: never guessed and never resolved against a grant.\n            out.append((token[\"value\"], None, True))\n            continue\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M15h-retain-control",
+  "row": "M15",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "control paths are excluded before classification",
+  "edits": [
+   {
+    "anchor": "    targets = [t for t in targets if not _is_control(t[1], control) and not _is_control(t[0], control)]\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M15i-omit-target-index",
+  "row": "M15",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "source key carries run, offset and target index",
+  "edits": [
+   {
+    "anchor": "            row[\"source_key\"] = f\"{run_id}:trace:{offset}:{row.pop('target_index')}\"",
+    "replacement": "            row[\"source_key\"] = f\"{run_id}:trace:{offset}:0\"\n            row.pop(\"target_index\")"
+   }
+  ]
+ },
+ {
+  "id": "M15j-ignore-dirfd-base",
+  "row": "M15",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "an annotated dirfd decides the base directory",
+  "edits": [
+   {
+    "anchor": "        if token is not None and token[\"kind\"] == \"at\" and token.get(\"value\"):\n            return posixpath.normpath(token[\"value\"])\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M15k-ignore-fd-annotation",
+  "row": "M15",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "a `-y` descriptor annotation resolves fd-only calls",
+  "edits": [
+   {
+    "anchor": "    if token.get(\"path\"):\n        return posixpath.normpath(token[\"path\"])\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M15l-drop-fd-registration",
+  "row": "M15",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "an earlier open registers its descriptor path",
+  "edits": [
+   {
+    "anchor": "        _register_fds(name, args, pid, state, result)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M15m-drop-clone-fs-diagnostic",
+  "row": "M15",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "CLONE_FS is reported as a limitation",
+  "edits": [
+   {
+    "anchor": "    if CLONE_FS_FLAG in _flags_of(flags):\n",
+    "replacement": "    if False:\n"
+   }
+  ]
+ },
+ {
+  "id": "M15n-prefix-match-grants",
+  "row": "M15",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "grants match a directory and its descendants only",
+  "edits": [
+   {
+    "anchor": "    return path == directory or path.startswith(directory.rstrip(\"/\") + \"/\")",
+    "replacement": "    return path.startswith(directory)"
+   }
+  ]
+ },
+ {
+  "id": "M15o-pattern-star-crosses-slash",
+  "row": "M15",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "a pattern's `*` never crosses a slash",
+  "edits": [
+   {
+    "anchor": "            out.append(\"[^/]*\")",
+    "replacement": "            out.append(\".*\")"
+   }
+  ]
+ },
+ {
+  "id": "M15p-name-process-on-failed-execve",
+  "row": "M15",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "only a successful execve names the process",
+  "edits": [
+   {
+    "anchor": "    if result.get(\"value\") != 0:\n        return\n    toks = [_token(arg) for arg in args]\n",
+    "replacement": "    toks = [_token(arg) for arg in args]\n"
+   }
+  ]
+ },
+ {
+  "id": "M15q-ingestion-time-only",
+  "row": "M15",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "a `-tt` syscall timestamp is preserved",
+  "edits": [
+   {
+    "anchor": "        result[\"at\"] = stamp if stamp is not None else now",
+    "replacement": "        result[\"at\"] = now"
+   }
+  ]
+ },
+ {
+  "id": "M15r-drop-raw-args",
+  "row": "M15",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "detail retains the raw printed arguments",
+  "edits": [
+   {
+    "anchor": "        \"raw_args\": list(args),",
+    "replacement": "        \"raw_args\": [],"
+   }
+  ]
+ },
+ {
+  "id": "M15s-count-not-one",
+  "row": "M15",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "each report row counts one event",
+  "edits": [
+   {
+    "anchor": "        \"count\": 1,",
+    "replacement": "        \"count\": 2,"
+   }
+  ]
+ },
+ {
+  "id": "M15t-silent-missing-trace",
+  "row": "M15",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "a missing trace is an explicit report warning",
+  "edits": [
+   {
+    "anchor": "        return [f\"trace-missing: no trace path for run {run.get('run_id')}; report rows are absent. \"\n                f\"This is a report warning, not an enforcement or completion verdict.\"]",
+    "replacement": "        return []  # trace-missing suppressed"
+   }
+  ]
+ },
+ {
+  "id": "M15u-silent-unreadable-trace",
+  "row": "M15",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "an unreadable trace is an explicit report warning",
+  "edits": [
+   {
+    "anchor": "        return [f\"trace-missing: {path} is unreadable ({error.__class__.__name__}); report rows are absent. \"\n                f\"This is a report warning, not an enforcement or completion verdict.\"]",
+    "replacement": "        return []  # trace-missing suppressed"
+   }
+  ]
+ },
+ {
+  "id": "M2b-insert-not-ignore",
+  "row": "M2b",
+  "target": "anjirlib/core/seat_reports.py",
+  "property": "INSERT OR IGNORE retry idempotence by source key",
+  "edits": [
+   {
+    "anchor": "    statement = (f\"INSERT OR IGNORE INTO seat_write_reports({",
+    "replacement": "    statement = (f\"INSERT INTO seat_write_reports({"
+   }
+  ]
+ }
+]

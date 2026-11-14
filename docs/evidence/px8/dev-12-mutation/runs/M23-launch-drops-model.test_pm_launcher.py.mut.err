@@ -1,0 +1,38 @@
+.runner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+.FF.
+======================================================================
+FAIL: test_pm_policy (test_pm_launcher.PmPolicyTest.test_pm_policy) (aspect='model/profile-specific quoting and argument forwarding')
+Spec §13: the PM list per platform, no seat grants, the PM profile, quoting and forwarding.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 866, in test_pm_policy
+    self.assertEqual(words[1:], ["--project-root", os.path.realpath(self.repo),
+AssertionError: Lists differ: ['--p[115 chars]l', 'unknown', '--', '/private/tmp/px8-d12/tht[23 chars]ile'] != ['--p[115 chars]l', 'claude-sonnet-4', '--', '/private/tmp/px8[31 chars]ile']
+
+First differing element 5:
+'unknown'
+'claude-sonnet-4'
+
+  ['--project-root',
+   '/private/tmp/px8-d12/tht08cft/repo',
+   '--worktrees-root',
+   '/private/tmp/px8-d12/tht08cft/wt',
+   '--model',
+-  'unknown',
++  'claude-sonnet-4',
+   '--',
+   '/private/tmp/px8-d12/tht08cft/a dir/claude-profile'] : the per-project values and the profile executable are carried by the invocation
+
+======================================================================
+FAIL: test_pm_refresh (test_pm_launcher.PmRefreshTest.test_pm_refresh) (aspect='a refresh is a new pid, a new row and a new immutable profile')
+Spec §13: a refresh is a new launcher, a new pid, a new row and a new immutable profile.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 962, in test_pm_refresh
+    self.assertIn("claude-opus-5", handle.read())
+AssertionError: 'claude-opus-5' not found in '#!/bin/sh\nexec /private/tmp/px8-d12/rpn118e3/home/bin/anjir-pm-claude --project-root /private/tmp/px8-d12/rpn118e3/repo --worktrees-root /private/tmp/px8-d12/rpn118e3/wt --model unknown -- claude "$@"\n'
+
+----------------------------------------------------------------------
+Ran 5 tests in 3.044s
+
+FAILED (failures=2)

@@ -1,0 +1,13 @@
+diff --git a/anjirlib/core/seat_runs.py b/anjirlib/core/seat_runs.py
+index 417fede..a5bda04 100644
+--- a/anjirlib/core/seat_runs.py
++++ b/anjirlib/core/seat_runs.py
+@@ -48,7 +48,7 @@ def guard_rules(conn, slice, phase, seat, model, project_id):
+         history = [r for r in rows if r["phase"] == phase and r["seat"] == seat and r["model"].startswith("claude-")]
+         if history and history[-1]["verdict"] == "ok":
+             r = history[-1]
+-            out.append(Rule("claude-after-ok", f"seat {seat} has an ok of a Claude run in phase {phase} ({r['id']}); the next run of this seat in this phase runs on a model that is not Claude"))
++            out.insert(0, Rule("claude-after-ok", f"seat {seat} has an ok of a Claude run in phase {phase} ({r['id']}); the next run of this seat in this phase runs on a model that is not Claude"))
+         else:
+             last_ok = max((i for i, r in enumerate(history) if r["verdict"] == "ok"), default=-1)
+             blocks = [r for r in history[last_ok + 1:] if r["verdict"] in ("blocking", "blocked")]

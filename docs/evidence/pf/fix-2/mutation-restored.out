@@ -1,0 +1,7 @@
+test_p3_owned_stdin_and_prompt (__main__.Probe.test_p3_owned_stdin_and_prompt)
+AC12: Claude receives the checked bytes and EOF; Pi/Codex the fixed prompt; caller stdin is unused. ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.754s
+
+OK

@@ -1,0 +1,15 @@
+.Frunner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+....
+======================================================================
+FAIL: test_install_contract (test_pm_launcher.InstallContractTest.test_install_contract) (missing='anjirlib/core/seat-write-list.json', aspect='the policy JSON and the native source must be in the checkout distribution')
+Spec §16: render-only renders the wrappers and nothing else; a full install compiles through a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1317, in test_install_contract
+    self.assertNotEqual(proc.returncode, 0,
+AssertionError: 0 == 0 : a checkout without anjirlib/core/seat-write-list.json must refuse the backend
+
+----------------------------------------------------------------------
+Ran 6 tests in 9.296s
+
+FAILED (failures=1)

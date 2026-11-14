@@ -1,0 +1,102 @@
+{
+  "source_session": "01a13516-0fa0-76b9-be7e-083f59e68aa0",
+  "wrap_generation": 1,
+  "profile": {
+    "model": "openai/gpt-6.1-sol",
+    "catalogue_context": "272K",
+    "warn_percent": 50,
+    "wrap_percent": 60,
+    "hard_percent": 70
+  },
+  "scope": "Integrity checkpoint, not signed user permission, live refresh or installed controller proof",
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "sha256": "64b5fe231bd1145148b95edfd9225f30b34b06d5b8df99fb094d904dd764fee2"
+    },
+    {
+      "path": "anjir-pi/docs/RESUME-NOW.md",
+      "sha256": "4b12fe1161743e9440c64913beaebcd6de377395169340aaada3766b3383fffb"
+    },
+    {
+      "path": "anjir-pi/docs/CONTEXT-WRAP-REFRESH-POLICY.md",
+      "sha256": "6325df1e4c3e86157f28da9dcf82a968ff0f5abf5a412cb399951c8209de2106"
+    },
+    {
+      "path": "anjir-pi/docs/DECISIONS.md",
+      "sha256": "7f6386e2ec11c82ee09ca2981a4336f9288883c3a9907d64a2f9850adaf432bf"
+    },
+    {
+      "path": "anjir-pi/docs/HANDOFF.md",
+      "sha256": "8fc00b50d14e1e36896030c18db6aeeac8104ac4a8e7a526f85ef66f2b1f8091"
+    },
+    {
+      "path": "anjir-pi/docs/TODO.md",
+      "sha256": "5ee0314dcfe2544a9038c84925352ef24b87e4e2401ce6c827935ac8e7dd221b"
+    },
+    {
+      "path": "anjir-pi/docs/SPEC.md",
+      "sha256": "0cb3857759fa51c96ee889fbe6fe6ff04fdc9b657ff2864d442523c4f5e96c4b"
+    },
+    {
+      "path": "anjir-pi/docs/design/F0-spec-plan-task-allocation.md",
+      "sha256": "17c9466152bb396e72353053837c45a7661c5ef3bfe3b709269670604d0909fd"
+    },
+    {
+      "path": "anjir-pi/docs/PM-OUTBOX-PROTOCOL.md",
+      "sha256": "762932a9dd344b566af468fa966eeb1b1f5a7ce58b3027167ba107838fc2c01b"
+    },
+    {
+      "path": "anjir-pi/docs/evidence/d0/ZAI-TEXT-VALIDATION-RESULT.md",
+      "sha256": "c38721e9e3a263b6623e4f22563ba05520e6e0ab5c29e0093bc2e5e21946af2d"
+    },
+    {
+      "path": "anjir-pi/docs/evidence/d0/PM-ZAI-TEXT-VALIDATION-REPORT.md",
+      "sha256": "0dbc38c3f3a7a43279014ce05c1eb648768e4cd6ef3ab4e19398ec63ab757f3f"
+    },
+    {
+      "path": "anjir-pi/docs/evidence/d0/PM-CONTEXT-WRAP-REFRESH-REPORT.md",
+      "sha256": "9733c6c732e54137b905bfc1a11940e477667e683b3104ceaf12bb285af4f1b2"
+    },
+    {
+      "path": "anjir-pi/docs/evidence/d0/CONTEXT-WRAP-SIMULATION.json",
+      "sha256": "7332366d0ecededc10f3bc2bc6b704475e618d22ada5ee4e5b786d95dd0e8d47"
+    },
+    {
+      "path": "anjir-pi/scripts/simulate-context-wrap.mjs",
+      "sha256": "99c7d18b67c3a2c81aaaf4bbd7f63f2649d087a56d381114561a39c9d1eef1f0"
+    },
+    {
+      "path": "docs/anjir-pi-analysis.md",
+      "sha256": "008717d991cbaade148b4856cffbf1a92f4b6b382553b0ad43e6bc7ee3c11ac9"
+    },
+    {
+      "path": "anjir-pi/docs/evidence/d0/SELF-REFRESH-CONTROLLER-PREFLIGHT.md",
+      "sha256": "da55db3034c33d4473cd01fba52afa7fee68a2607db5bb4c87a32c39a91b591b"
+    },
+    {
+      "path": "anjir-pi/docs/evidence/d0/PM-SELF-REFRESH-PREFLIGHT-REPORT.md",
+      "sha256": "fea17f32739af3b38ca3501825d7ef95cb4191c66addb1b1f1fb5f3222498016"
+    },
+    {
+      "path": "anjir-pi/docs/evidence/d0/PM-SELF-REFRESH-PREFLIGHT-OUTBOX.md",
+      "sha256": "599a4b76d4c75689cdf62b81839bf46c9d55c17440fd4a43f55d5d632738b59d"
+    },
+    {
+      "path": "anjir-pi/docs/evidence/d0/PM-SELF-REFRESH-NATIVE-REPORT.md",
+      "sha256": "d818bee19024a49397f68e504e231c30f40b2a80613e5ba8922aec30f24d1aba"
+    },
+    {
+      "path": "anjir-pi/docs/evidence/d0/PM-SELF-REFRESH-NATIVE-OUTBOX.md",
+      "sha256": "e91bfc111a9f8b2a69534c399e2fae7a9b6c4799f8e1fab41d9307a5b7492db4"
+    }
+  ],
+  "policy_update": {
+    "reason": "User-directed cheap-model routing, mandatory continuation, local-subagent preference and background-wait rules added to AGENTS.md in verified successor; no other baseline file changed",
+    "predecessor_manifest_sha256": "80f9e0eeee2e420dc4512229fec7c0288ca9b2239aa30eb6ce6164057cb57b4c",
+    "predecessor_agents_sha256": "d12ffcc013b8c9d3fef67feb54bc5043ca992b5f5d087b90b127fb9cd9c63167",
+    "session": "01a13ced-e990-71ba-bf29-34e855805a15"
+  },
+  "required_successor_model": "openai/gpt-6.1-sol",
+  "dynamic_control_state_excluded": "anjir-pi/docs/SELF-REFRESH-CONTROL-STATE.json"
+}

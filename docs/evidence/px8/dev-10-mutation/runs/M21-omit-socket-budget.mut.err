@@ -1,0 +1,39 @@
+..runner: handler failed: BrokenPipeError(32, 'Broken pipe')
+..runner: refused request: expected 3 descriptors, received 0; extra or truncated descriptors are refused
+runner: refused request: expected 3 descriptors, received 4; extra or truncated descriptors are refused
+runner: refused request: expected 0 descriptors, received 3; extra or truncated descriptors are refused
+.runner: connection reader: [Errno 9] Bad file descriptor
+runner: refused connection: peer identity unavailable: [Errno 57] Socket is not connected
+..runner: refused connection: peer identity unavailable: no peer
+..usage: python -B -m anjirlib.core.seat_runner --serve ENDPOINT [--anjir-home HOME]
+usage: python -B -m anjirlib.core.seat_runner --serve ENDPOINT [--anjir-home HOME]
+../Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 28830 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+runner: replacing a dead runner pid=28830 at /private/tmp/px8-d10/dbyvladn/main/sock
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 28849 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+runner: refused connection: peer identity unavailable: [Errno 57] Socket is not connected
+runner: replacing a dead runner pid=28904 at /private/tmp/px8-d10/dbyvladn/forged/sock
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 28906 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 28911 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.F
+======================================================================
+FAIL: test_suite_tmpdir (test_seat_runner.SuiteTmpdirTest.test_suite_tmpdir) (aspect='an outside-seat fixture component and suffix stay inside the budget')
+Spec §14/AC14: an outside-git TMPDIR, the byte budgets, and the five migrated socket fixtures.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-10/tests/test_seat_runner.py", line 3093, in test_suite_tmpdir
+    with self.assertRaises(AssertionError):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: AssertionError not raised
+
+----------------------------------------------------------------------
+Ran 13 tests in 43.052s
+
+FAILED (failures=1)

@@ -1,0 +1,749 @@
+{
+ "plan": "docs/plans/2026-10-18-anjir-pf.md revision 1, Task 4",
+ "rows": [
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M14-a",
+   "new": "\n",
+   "note": "lexical containment removed",
+   "old": "    if not _within(os.path.abspath(directory), convention):\n        return [Reason(\"root\", f\"P3: cannot resolve slice worktree: log directory {one_line(directory)} \"\n                               f\"is not under {one_line(convention)}\")]\n"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M14-b",
+   "new": "\n",
+   "note": "resolved containment removed",
+   "old": "    if not _within(os.path.realpath(directory), os.path.realpath(convention)):\n        return [Reason(\"root\", f\"P3: cannot resolve slice worktree: log directory {one_line(directory)} \"\n                               f\"resolves outside {one_line(convention)}\")]\n"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M14-c",
+   "new": "\n",
+   "note": "log-file resolved containment removed",
+   "old": "    if os.path.islink(log) and not _within(os.path.realpath(log), os.path.realpath(convention)):\n        return [Reason(\"root\", f\"P3: cannot resolve slice worktree: log file {one_line(log)} resolves \"\n                               f\"outside {one_line(convention)}\")]\n"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M14-d",
+   "new": "    observed, project_detail = _project_of(root)\n    if False:\n        return [Reason(\"root\", f\"P3: cannot resolve slice worktree: {one_line(root)} belongs to project \"\n                               f\"{one_line(observed if observed is not None else project_detail)}, \"\n                               f\"not {one_line(project_id)}\")]\n",
+   "note": "root project compared only after the convention checks",
+   "old": "    observed, project_detail = _project_of(root)\n    if observed != project_id:\n        return [Reason(\"root\", f\"P3: cannot resolve slice worktree: {one_line(root)} belongs to project \"\n                               f\"{one_line(observed if observed is not None else project_detail)}, \"\n                               f\"not {one_line(project_id)}\")]\n"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M14-e",
+   "new": "    head, head_error = _git_line(observed[\"slice_root\"] or cwd, \"rev-parse\", \"HEAD\", env=env)",
+   "note": "log-root HEAD instead of cwd HEAD",
+   "old": "    head, head_error = _git_line(cwd, \"rev-parse\", \"HEAD\", env=env)"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M14-f",
+   "new": "            or not head.startswith(expected_head):",
+   "note": "case-sensitive HEAD prefix",
+   "old": "            or not head.lower().startswith(expected_head.lower()):"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M14-g",
+   "new": "\n",
+   "note": "no-project override allowed",
+   "old": "    if not project_id:\n        return [Reason(\"root\", f\"P3: cannot resolve slice worktree: no resolvable project for {one_line(cwd)}\")]\n"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M15-a",
+   "new": "            if data is not None:\n                return True",
+   "note": "unequal stored bytes accepted",
+   "old": "            if data == snapshot.data:\n                return True"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M15-b",
+   "new": "            if not _within(os.path.realpath(path), real_directory):\n                continue\n            tracked = subprocess.run([\"git\", \"-C\", real_directory, \"ls-files\", \"--error-unmatch\", path],\n                                     stdin=subprocess.DEVNULL, capture_output=True)\n            if tracked.returncode != 0:\n                continue",
+   "note": "stored copy must be tracked",
+   "old": "            if not _within(os.path.realpath(path), real_directory):\n                continue"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M15-c",
+   "new": "    for base, _dirs, files in os.walk(directory, followlinks=False):\n        _dirs[:] = []",
+   "note": "nested stored files skipped",
+   "old": "    for base, _dirs, files in os.walk(directory, followlinks=False):"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M15-d",
+   "new": "\n",
+   "note": "escaping symlink followed",
+   "old": "            if not _within(os.path.realpath(path), real_directory):\n                continue\n"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M15-e",
+   "new": "    directory = os.path.join(observed[\"slice_root\"], \".devrun\", \"pf\", \"briefs\")",
+   "note": "wrong slice searched for the stored copy",
+   "old": "    directory = os.path.join(observed[\"slice_root\"], \".devrun\", slice, \"briefs\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M15-f",
+   "new": "            try:\n                with open(snapshot.path, \"rb\") as handle:\n                    owned = handle.read()\n            except OSError:\n                owned = None\n            if data == owned:\n                return True",
+   "note": "a fresh snapshot hashed instead of the owned bytes",
+   "old": "            if data == snapshot.data:\n                return True"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M16-a",
+   "new": "    harness = os.path.basename(argv[0])\n    if harness not in HARNESS_MODES and harness != \"opencode\":",
+   "note": "unknown harness admitted",
+   "old": "    harness = os.path.basename(argv[0])\n    if harness not in HARNESS_MODES:"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M16-b",
+   "new": "        continue",
+   "note": "unknown option allowed",
+   "old": "        return _argv_reason(f\"unknown option {name}\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M16-c",
+   "new": "        index += 1\n        continue",
+   "note": "unknown option consumes its value",
+   "old": "        return _argv_reason(f\"unknown option {name}\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M16-d",
+   "new": "        if not token.startswith(\"-\") or token == \"-\":\n            continue",
+   "note": "caller positional prompt allowed",
+   "old": "        if not token.startswith(\"-\") or token == \"-\":\n            return _PROMPT_REASON"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M16-e",
+   "new": "            if False:\n                return _argv_reason(f\"{spellings[canonical]} occurs twice\")",
+   "note": "repeated switches allowed",
+   "old": "            if canonical in switches:\n                return _argv_reason(f\"{spellings[canonical]} occurs twice\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M16-f",
+   "new": "    if len(model_values) != 1:",
+   "note": "model equality removed",
+   "old": "    if len(model_values) != 1 or model_values[0] != model:"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M16-g",
+   "new": "    if model_values and (len(model_values) != 1 or model_values[0] != model):",
+   "note": "model occurrence removed",
+   "old": "    if len(model_values) != 1 or model_values[0] != model:"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-dup-safe-mode",
+   "new": "            if canonical in switches and canonical != \"--safe-mode\":\n                return _argv_reason(f\"{spellings[canonical]} occurs twice\")",
+   "note": "duplicate --safe-mode admitted",
+   "old": "            if canonical in switches:\n                return _argv_reason(f\"{spellings[canonical]} occurs twice\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-no-safe-mode",
+   "new": "    values, switches = parsed\n    if \"--safe-mode\" in switches:\n        return Handoff(harness, (), None, None, (_argv_reason(\"--safe-mode is not allowed\"),))",
+   "note": "safe-mode refused altogether",
+   "old": "    values, switches = parsed"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-provider",
+   "new": "        if False and provider is not None and not model.startswith(provider + \"/\"):",
+   "note": "Pi provider conflict ignored",
+   "old": "        if provider is not None and not model.startswith(provider + \"/\"):"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M18-a",
+   "new": "            directory = os.path.realpath(values[\"--session-dir\"])\n            directory_reasons = ()\n            if directory_reasons:",
+   "note": "in-tree or missing session directory admitted",
+   "old": "            directory, directory_reasons = inspect_external_directory(values[\"--session-dir\"], env=env)\n            if directory_reasons:"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M18-b",
+   "new": "            if False:\n                return Handoff(harness, (), None, None, (_argv_reason(\"-c needs --session-dir\"),))",
+   "note": "continue without a directory allowed",
+   "old": "            if pi_session_dir is None:\n                return Handoff(harness, (), None, None, (_argv_reason(\"-c needs --session-dir\"),))"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M18-c",
+   "new": "        if isinstance(payload, dict) and payload.get(\"pi_session_dir\") in (pi_session_dir, None):",
+   "note": "null historical metadata accepted",
+   "old": "        if isinstance(payload, dict) and payload.get(\"pi_session_dir\") == pi_session_dir:"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M18-d",
+   "new": "                        \" model=? AND ended_at IS NOT NULL\" + seat_runs._executed(conn) +\n                        \" ORDER BY started_at, id\", (project_id, slice, model))",
+   "note": "recorded seat filter removed",
+   "old": "                        \" model=? AND ended_at IS NOT NULL\" + seat_runs._executed(conn) +\n                        \" ORDER BY started_at, id\", (project_id, slice, seat, model))"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M18-e",
+   "new": "                        \" AND ended_at IS NOT NULL\" + seat_runs._executed(conn) +\n                        \" ORDER BY started_at, id\", (project_id, slice, seat))",
+   "note": "recorded model filter removed",
+   "old": "                        \" model=? AND ended_at IS NOT NULL\" + seat_runs._executed(conn) +\n                        \" ORDER BY started_at, id\", (project_id, slice, seat, model))"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M18-f",
+   "new": "    rows = conn.execute(\"SELECT id, pf_json FROM seat_runs WHERE project_id IS ? AND ? IS NOT NULL AND seat=? AND\"",
+   "note": "recorded slice filter removed",
+   "old": "    rows = conn.execute(\"SELECT id, pf_json FROM seat_runs WHERE project_id IS ? AND slice=? AND seat=? AND\""
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M18-g",
+   "new": "    rows = conn.execute(\"SELECT id, pf_json FROM seat_runs WHERE (project_id IS NOT NULL OR ? IS NULL) AND slice=? AND seat=? AND\"",
+   "note": "recorded project filter removed",
+   "old": "    rows = conn.execute(\"SELECT id, pf_json FROM seat_runs WHERE project_id IS ? AND slice=? AND seat=? AND\""
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M18-h",
+   "new": "                        \" model=?\" + seat_runs._executed(conn) +",
+   "note": "open rows admitted to the link",
+   "old": "                        \" model=? AND ended_at IS NOT NULL\" + seat_runs._executed(conn) +"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M18-i",
+   "new": "                        \" model=? AND ended_at IS NOT NULL\" +",
+   "note": "refusal rows admitted to the link",
+   "old": "                        \" model=? AND ended_at IS NOT NULL\" + seat_runs._executed(conn) +"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M18-j",
+   "new": "OPTION_ALIASES = {\"-e\": \"--extension\", \"-o\": \"--output-last-message\"}",
+   "note": "mixed continuation aliases allowed",
+   "old": "OPTION_ALIASES = {\"-e\": \"--extension\", \"-o\": \"--output-last-message\", \"-c\": \"--continue\"}"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M18-k",
+   "new": "        if canonical in switch_options:\n            if False:",
+   "note": "a continuation switch accepts =VALUE",
+   "old": "        if canonical in switch_options:\n            if separator:"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M18-l",
+   "new": "    return Handoff(harness, tuple(argv) + (prompt,), None, None, ())",
+   "note": "pi_session_dir metadata omitted",
+   "old": "    return Handoff(harness, tuple(argv) + (prompt,), None, pi_session_dir, ())"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-claude-output-format",
+   "new": "CLAUDE_VALUE_OPTIONS = (\"--setting-sources\", \"--permission-mode\", \"--allowedTools\",\n                        \"--disallowedTools\", \"--tools\",)",
+   "note": "accepted value option --output-format deleted",
+   "old": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--permission-mode\", \"--allowedTools\",\n                        \"--disallowedTools\", \"--tools\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swapv-claude-output-format",
+   "new": "CLAUDE_VALUE_OPTIONS = (\"--setting-sources\", \"--permission-mode\", \"--allowedTools\",\n                        \"--disallowedTools\", \"--tools\",)\nCLAUDE_SWITCHES = (\"--verbose\", \"--safe-mode\", \"--output-format\",)",
+   "note": "value option --output-format treated as a switch",
+   "old": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--permission-mode\", \"--allowedTools\",\n                        \"--disallowedTools\", \"--tools\")\nCLAUDE_SWITCHES = (\"--verbose\", \"--safe-mode\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-claude-setting-sources",
+   "new": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--permission-mode\", \"--allowedTools\",\n                        \"--disallowedTools\", \"--tools\",)",
+   "note": "accepted value option --setting-sources deleted",
+   "old": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--permission-mode\", \"--allowedTools\",\n                        \"--disallowedTools\", \"--tools\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swapv-claude-setting-sources",
+   "new": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--permission-mode\", \"--allowedTools\",\n                        \"--disallowedTools\", \"--tools\",)\nCLAUDE_SWITCHES = (\"--verbose\", \"--safe-mode\", \"--setting-sources\",)",
+   "note": "value option --setting-sources treated as a switch",
+   "old": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--permission-mode\", \"--allowedTools\",\n                        \"--disallowedTools\", \"--tools\")\nCLAUDE_SWITCHES = (\"--verbose\", \"--safe-mode\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-claude-permission-mode",
+   "new": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--allowedTools\",\n                        \"--disallowedTools\", \"--tools\",)",
+   "note": "accepted value option --permission-mode deleted",
+   "old": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--permission-mode\", \"--allowedTools\",\n                        \"--disallowedTools\", \"--tools\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swapv-claude-permission-mode",
+   "new": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--allowedTools\",\n                        \"--disallowedTools\", \"--tools\",)\nCLAUDE_SWITCHES = (\"--verbose\", \"--safe-mode\", \"--permission-mode\",)",
+   "note": "value option --permission-mode treated as a switch",
+   "old": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--permission-mode\", \"--allowedTools\",\n                        \"--disallowedTools\", \"--tools\")\nCLAUDE_SWITCHES = (\"--verbose\", \"--safe-mode\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-claude-allowedTools",
+   "new": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--permission-mode\",\n                        \"--disallowedTools\", \"--tools\",)",
+   "note": "accepted value option --allowedTools deleted",
+   "old": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--permission-mode\", \"--allowedTools\",\n                        \"--disallowedTools\", \"--tools\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swapv-claude-allowedTools",
+   "new": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--permission-mode\",\n                        \"--disallowedTools\", \"--tools\",)\nCLAUDE_SWITCHES = (\"--verbose\", \"--safe-mode\", \"--allowedTools\",)",
+   "note": "value option --allowedTools treated as a switch",
+   "old": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--permission-mode\", \"--allowedTools\",\n                        \"--disallowedTools\", \"--tools\")\nCLAUDE_SWITCHES = (\"--verbose\", \"--safe-mode\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-claude-disallowedTools",
+   "new": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--permission-mode\",\n                        \"--allowedTools\", \"--tools\",)",
+   "note": "accepted value option --disallowedTools deleted",
+   "old": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--permission-mode\", \"--allowedTools\",\n                        \"--disallowedTools\", \"--tools\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swapv-claude-disallowedTools",
+   "new": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--permission-mode\",\n                        \"--allowedTools\", \"--tools\",)\nCLAUDE_SWITCHES = (\"--verbose\", \"--safe-mode\", \"--disallowedTools\",)",
+   "note": "value option --disallowedTools treated as a switch",
+   "old": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--permission-mode\", \"--allowedTools\",\n                        \"--disallowedTools\", \"--tools\")\nCLAUDE_SWITCHES = (\"--verbose\", \"--safe-mode\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-claude-tools",
+   "new": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--permission-mode\",\n                        \"--allowedTools\", \"--disallowedTools\",)",
+   "note": "accepted value option --tools deleted",
+   "old": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--permission-mode\", \"--allowedTools\",\n                        \"--disallowedTools\", \"--tools\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swapv-claude-tools",
+   "new": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--permission-mode\",\n                        \"--allowedTools\", \"--disallowedTools\",)\nCLAUDE_SWITCHES = (\"--verbose\", \"--safe-mode\", \"--tools\",)",
+   "note": "value option --tools treated as a switch",
+   "old": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--permission-mode\", \"--allowedTools\",\n                        \"--disallowedTools\", \"--tools\")\nCLAUDE_SWITCHES = (\"--verbose\", \"--safe-mode\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-claude-switch-verbose",
+   "new": "CLAUDE_SWITCHES = (\"--safe-mode\",)",
+   "note": "accepted switch --verbose deleted",
+   "old": "CLAUDE_SWITCHES = (\"--verbose\", \"--safe-mode\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swaps-claude-verbose",
+   "new": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--permission-mode\", \"--allowedTools\",\n                        \"--disallowedTools\", \"--tools\", \"--verbose\",)\nCLAUDE_SWITCHES = (\"--safe-mode\",)",
+   "note": "switch --verbose treated as a value option",
+   "old": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--permission-mode\", \"--allowedTools\",\n                        \"--disallowedTools\", \"--tools\")\nCLAUDE_SWITCHES = (\"--verbose\", \"--safe-mode\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-claude-switch-safe-mode",
+   "new": "CLAUDE_SWITCHES = (\"--verbose\",)",
+   "note": "accepted switch --safe-mode deleted",
+   "old": "CLAUDE_SWITCHES = (\"--verbose\", \"--safe-mode\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swaps-claude-safe-mode",
+   "new": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--permission-mode\", \"--allowedTools\",\n                        \"--disallowedTools\", \"--tools\", \"--safe-mode\",)\nCLAUDE_SWITCHES = (\"--verbose\",)",
+   "note": "switch --safe-mode treated as a value option",
+   "old": "CLAUDE_VALUE_OPTIONS = (\"--output-format\", \"--setting-sources\", \"--permission-mode\", \"--allowedTools\",\n                        \"--disallowedTools\", \"--tools\")\nCLAUDE_SWITCHES = (\"--verbose\", \"--safe-mode\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-pi-provider",
+   "new": "PI_VALUE_OPTIONS = (\"--mode\", \"--thinking\", \"--tools\",\n                    \"--exclude-tools\", \"--extension\", \"--session-dir\",)",
+   "note": "accepted value option --provider deleted",
+   "old": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\", \"--exclude-tools\", \"--extension\",\n                    \"--session-dir\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swapv-pi-provider",
+   "new": "PI_VALUE_OPTIONS = (\"--mode\", \"--thinking\", \"--tools\",\n                    \"--exclude-tools\", \"--extension\", \"--session-dir\",)\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\",\n               \"--no-themes\", \"-c\", \"--continue\", \"--provider\",)",
+   "note": "value option --provider treated as a switch",
+   "old": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\", \"--exclude-tools\", \"--extension\",\n                    \"--session-dir\")\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\", \"--no-themes\",\n               \"-c\", \"--continue\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-pi-mode",
+   "new": "PI_VALUE_OPTIONS = (\"--provider\", \"--thinking\", \"--tools\",\n                    \"--exclude-tools\", \"--extension\", \"--session-dir\",)",
+   "note": "accepted value option --mode deleted",
+   "old": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\", \"--exclude-tools\", \"--extension\",\n                    \"--session-dir\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swapv-pi-mode",
+   "new": "PI_VALUE_OPTIONS = (\"--provider\", \"--thinking\", \"--tools\",\n                    \"--exclude-tools\", \"--extension\", \"--session-dir\",)\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\",\n               \"--no-themes\", \"-c\", \"--continue\", \"--mode\",)",
+   "note": "value option --mode treated as a switch",
+   "old": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\", \"--exclude-tools\", \"--extension\",\n                    \"--session-dir\")\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\", \"--no-themes\",\n               \"-c\", \"--continue\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-pi-thinking",
+   "new": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--tools\",\n                    \"--exclude-tools\", \"--extension\", \"--session-dir\",)",
+   "note": "accepted value option --thinking deleted",
+   "old": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\", \"--exclude-tools\", \"--extension\",\n                    \"--session-dir\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swapv-pi-thinking",
+   "new": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--tools\",\n                    \"--exclude-tools\", \"--extension\", \"--session-dir\",)\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\",\n               \"--no-themes\", \"-c\", \"--continue\", \"--thinking\",)",
+   "note": "value option --thinking treated as a switch",
+   "old": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\", \"--exclude-tools\", \"--extension\",\n                    \"--session-dir\")\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\", \"--no-themes\",\n               \"-c\", \"--continue\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-pi-tools",
+   "new": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\",\n                    \"--exclude-tools\", \"--extension\", \"--session-dir\",)",
+   "note": "accepted value option --tools deleted",
+   "old": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\", \"--exclude-tools\", \"--extension\",\n                    \"--session-dir\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swapv-pi-tools",
+   "new": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\",\n                    \"--exclude-tools\", \"--extension\", \"--session-dir\",)\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\",\n               \"--no-themes\", \"-c\", \"--continue\", \"--tools\",)",
+   "note": "value option --tools treated as a switch",
+   "old": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\", \"--exclude-tools\", \"--extension\",\n                    \"--session-dir\")\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\", \"--no-themes\",\n               \"-c\", \"--continue\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-pi-exclude-tools",
+   "new": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\",\n                    \"--tools\", \"--extension\", \"--session-dir\",)",
+   "note": "accepted value option --exclude-tools deleted",
+   "old": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\", \"--exclude-tools\", \"--extension\",\n                    \"--session-dir\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swapv-pi-exclude-tools",
+   "new": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\",\n                    \"--tools\", \"--extension\", \"--session-dir\",)\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\",\n               \"--no-themes\", \"-c\", \"--continue\", \"--exclude-tools\",)",
+   "note": "value option --exclude-tools treated as a switch",
+   "old": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\", \"--exclude-tools\", \"--extension\",\n                    \"--session-dir\")\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\", \"--no-themes\",\n               \"-c\", \"--continue\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-pi-extension",
+   "new": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\",\n                    \"--tools\", \"--exclude-tools\", \"--session-dir\",)",
+   "note": "accepted value option --extension deleted",
+   "old": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\", \"--exclude-tools\", \"--extension\",\n                    \"--session-dir\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swapv-pi-extension",
+   "new": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\",\n                    \"--tools\", \"--exclude-tools\", \"--session-dir\",)\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\",\n               \"--no-themes\", \"-c\", \"--continue\", \"--extension\",)",
+   "note": "value option --extension treated as a switch",
+   "old": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\", \"--exclude-tools\", \"--extension\",\n                    \"--session-dir\")\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\", \"--no-themes\",\n               \"-c\", \"--continue\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-pi-session-dir",
+   "new": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\",\n                    \"--tools\", \"--exclude-tools\", \"--extension\",)",
+   "note": "accepted value option --session-dir deleted",
+   "old": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\", \"--exclude-tools\", \"--extension\",\n                    \"--session-dir\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swapv-pi-session-dir",
+   "new": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\",\n                    \"--tools\", \"--exclude-tools\", \"--extension\",)\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\",\n               \"--no-themes\", \"-c\", \"--continue\", \"--session-dir\",)",
+   "note": "value option --session-dir treated as a switch",
+   "old": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\", \"--exclude-tools\", \"--extension\",\n                    \"--session-dir\")\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\", \"--no-themes\",\n               \"-c\", \"--continue\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-pi-switch-no-session",
+   "new": "PI_SWITCHES = (\"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\",\n               \"--no-themes\", \"-c\", \"--continue\",)",
+   "note": "accepted switch --no-session deleted",
+   "old": "PI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\", \"--no-themes\",\n               \"-c\", \"--continue\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swaps-pi-no-session",
+   "new": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\",\n                    \"--exclude-tools\", \"--extension\", \"--session-dir\", \"--no-session\",)\nPI_SWITCHES = (\"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\",\n               \"--no-themes\", \"-c\", \"--continue\",)",
+   "note": "switch --no-session treated as a value option",
+   "old": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\", \"--exclude-tools\", \"--extension\",\n                    \"--session-dir\")\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\", \"--no-themes\",\n               \"-c\", \"--continue\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-pi-switch-no-extensions",
+   "new": "PI_SWITCHES = (\"--no-session\", \"--no-skills\", \"--no-prompt-templates\",\n               \"--no-themes\", \"-c\", \"--continue\",)",
+   "note": "accepted switch --no-extensions deleted",
+   "old": "PI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\", \"--no-themes\",\n               \"-c\", \"--continue\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swaps-pi-no-extensions",
+   "new": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\",\n                    \"--exclude-tools\", \"--extension\", \"--session-dir\", \"--no-extensions\",)\nPI_SWITCHES = (\"--no-session\", \"--no-skills\", \"--no-prompt-templates\",\n               \"--no-themes\", \"-c\", \"--continue\",)",
+   "note": "switch --no-extensions treated as a value option",
+   "old": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\", \"--exclude-tools\", \"--extension\",\n                    \"--session-dir\")\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\", \"--no-themes\",\n               \"-c\", \"--continue\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-pi-switch-no-skills",
+   "new": "PI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-prompt-templates\",\n               \"--no-themes\", \"-c\", \"--continue\",)",
+   "note": "accepted switch --no-skills deleted",
+   "old": "PI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\", \"--no-themes\",\n               \"-c\", \"--continue\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swaps-pi-no-skills",
+   "new": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\",\n                    \"--exclude-tools\", \"--extension\", \"--session-dir\", \"--no-skills\",)\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-prompt-templates\",\n               \"--no-themes\", \"-c\", \"--continue\",)",
+   "note": "switch --no-skills treated as a value option",
+   "old": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\", \"--exclude-tools\", \"--extension\",\n                    \"--session-dir\")\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\", \"--no-themes\",\n               \"-c\", \"--continue\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-pi-switch-no-prompt-templates",
+   "new": "PI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-themes\", \"-c\", \"--continue\",)",
+   "note": "accepted switch --no-prompt-templates deleted",
+   "old": "PI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\", \"--no-themes\",\n               \"-c\", \"--continue\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swaps-pi-no-prompt-templates",
+   "new": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\",\n                    \"--exclude-tools\", \"--extension\", \"--session-dir\", \"--no-prompt-templates\",)\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-themes\", \"-c\", \"--continue\",)",
+   "note": "switch --no-prompt-templates treated as a value option",
+   "old": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\", \"--exclude-tools\", \"--extension\",\n                    \"--session-dir\")\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\", \"--no-themes\",\n               \"-c\", \"--continue\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-pi-switch-no-themes",
+   "new": "PI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\",\n               \"--no-prompt-templates\", \"-c\", \"--continue\",)",
+   "note": "accepted switch --no-themes deleted",
+   "old": "PI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\", \"--no-themes\",\n               \"-c\", \"--continue\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swaps-pi-no-themes",
+   "new": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\",\n                    \"--exclude-tools\", \"--extension\", \"--session-dir\", \"--no-themes\",)\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\",\n               \"--no-prompt-templates\", \"-c\", \"--continue\",)",
+   "note": "switch --no-themes treated as a value option",
+   "old": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\", \"--exclude-tools\", \"--extension\",\n                    \"--session-dir\")\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\", \"--no-themes\",\n               \"-c\", \"--continue\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-pi-switch-c",
+   "new": "PI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\",\n               \"--no-prompt-templates\", \"--no-themes\", \"--continue\",)",
+   "note": "accepted switch -c deleted",
+   "old": "PI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\", \"--no-themes\",\n               \"-c\", \"--continue\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swaps-pi-c",
+   "new": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\",\n                    \"--exclude-tools\", \"--extension\", \"--session-dir\", \"-c\",)\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\",\n               \"--no-prompt-templates\", \"--no-themes\", \"--continue\",)",
+   "note": "switch -c treated as a value option",
+   "old": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\", \"--exclude-tools\", \"--extension\",\n                    \"--session-dir\")\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\", \"--no-themes\",\n               \"-c\", \"--continue\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-pi-switch-continue",
+   "new": "PI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\",\n               \"--no-prompt-templates\", \"--no-themes\", \"-c\",)",
+   "note": "accepted switch --continue deleted",
+   "old": "PI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\", \"--no-themes\",\n               \"-c\", \"--continue\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swaps-pi-continue",
+   "new": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\",\n                    \"--exclude-tools\", \"--extension\", \"--session-dir\", \"--continue\",)\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\",\n               \"--no-prompt-templates\", \"--no-themes\", \"-c\",)",
+   "note": "switch --continue treated as a value option",
+   "old": "PI_VALUE_OPTIONS = (\"--provider\", \"--mode\", \"--thinking\", \"--tools\", \"--exclude-tools\", \"--extension\",\n                    \"--session-dir\")\nPI_SWITCHES = (\"--no-session\", \"--no-extensions\", \"--no-skills\", \"--no-prompt-templates\", \"--no-themes\",\n               \"-c\", \"--continue\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-codex-sandbox",
+   "new": "CODEX_VALUE_OPTIONS = (\"--color\", \"--output-last-message\", \"-o\",)",
+   "note": "accepted value option --sandbox deleted",
+   "old": "CODEX_VALUE_OPTIONS = (\"--sandbox\", \"--color\", \"--output-last-message\", \"-o\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swapv-codex-sandbox",
+   "new": "CODEX_VALUE_OPTIONS = (\"--color\", \"--output-last-message\", \"-o\",)\nCODEX_SWITCHES = (\"--json\", \"--skip-git-repo-check\", \"--full-auto\", \"--sandbox\",)",
+   "note": "value option --sandbox treated as a switch",
+   "old": "CODEX_VALUE_OPTIONS = (\"--sandbox\", \"--color\", \"--output-last-message\", \"-o\")\nCODEX_SWITCHES = (\"--json\", \"--skip-git-repo-check\", \"--full-auto\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-codex-color",
+   "new": "CODEX_VALUE_OPTIONS = (\"--sandbox\", \"--output-last-message\", \"-o\",)",
+   "note": "accepted value option --color deleted",
+   "old": "CODEX_VALUE_OPTIONS = (\"--sandbox\", \"--color\", \"--output-last-message\", \"-o\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swapv-codex-color",
+   "new": "CODEX_VALUE_OPTIONS = (\"--sandbox\", \"--output-last-message\", \"-o\",)\nCODEX_SWITCHES = (\"--json\", \"--skip-git-repo-check\", \"--full-auto\", \"--color\",)",
+   "note": "value option --color treated as a switch",
+   "old": "CODEX_VALUE_OPTIONS = (\"--sandbox\", \"--color\", \"--output-last-message\", \"-o\")\nCODEX_SWITCHES = (\"--json\", \"--skip-git-repo-check\", \"--full-auto\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-codex-output-last-message",
+   "new": "CODEX_VALUE_OPTIONS = (\"--sandbox\", \"--color\", \"-o\",)",
+   "note": "accepted value option --output-last-message deleted",
+   "old": "CODEX_VALUE_OPTIONS = (\"--sandbox\", \"--color\", \"--output-last-message\", \"-o\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swapv-codex-output-last-message",
+   "new": "CODEX_VALUE_OPTIONS = (\"--sandbox\", \"--color\", \"-o\",)\nCODEX_SWITCHES = (\"--json\", \"--skip-git-repo-check\", \"--full-auto\", \"--output-last-message\",)",
+   "note": "value option --output-last-message treated as a switch",
+   "old": "CODEX_VALUE_OPTIONS = (\"--sandbox\", \"--color\", \"--output-last-message\", \"-o\")\nCODEX_SWITCHES = (\"--json\", \"--skip-git-repo-check\", \"--full-auto\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-codex-o",
+   "new": "CODEX_VALUE_OPTIONS = (\"--sandbox\", \"--color\", \"--output-last-message\",)",
+   "note": "accepted value option -o deleted",
+   "old": "CODEX_VALUE_OPTIONS = (\"--sandbox\", \"--color\", \"--output-last-message\", \"-o\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swapv-codex-o",
+   "new": "CODEX_VALUE_OPTIONS = (\"--sandbox\", \"--color\", \"--output-last-message\",)\nCODEX_SWITCHES = (\"--json\", \"--skip-git-repo-check\", \"--full-auto\", \"-o\",)",
+   "note": "value option -o treated as a switch",
+   "old": "CODEX_VALUE_OPTIONS = (\"--sandbox\", \"--color\", \"--output-last-message\", \"-o\")\nCODEX_SWITCHES = (\"--json\", \"--skip-git-repo-check\", \"--full-auto\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-codex-switch-json",
+   "new": "CODEX_SWITCHES = (\"--skip-git-repo-check\", \"--full-auto\",)",
+   "note": "accepted switch --json deleted",
+   "old": "CODEX_SWITCHES = (\"--json\", \"--skip-git-repo-check\", \"--full-auto\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swaps-codex-json",
+   "new": "CODEX_VALUE_OPTIONS = (\"--sandbox\", \"--color\", \"--output-last-message\", \"-o\", \"--json\",)\nCODEX_SWITCHES = (\"--skip-git-repo-check\", \"--full-auto\",)",
+   "note": "switch --json treated as a value option",
+   "old": "CODEX_VALUE_OPTIONS = (\"--sandbox\", \"--color\", \"--output-last-message\", \"-o\")\nCODEX_SWITCHES = (\"--json\", \"--skip-git-repo-check\", \"--full-auto\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-codex-switch-skip-git-repo-check",
+   "new": "CODEX_SWITCHES = (\"--json\", \"--full-auto\",)",
+   "note": "accepted switch --skip-git-repo-check deleted",
+   "old": "CODEX_SWITCHES = (\"--json\", \"--skip-git-repo-check\", \"--full-auto\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swaps-codex-skip-git-repo-check",
+   "new": "CODEX_VALUE_OPTIONS = (\"--sandbox\", \"--color\", \"--output-last-message\",\n                       \"-o\", \"--skip-git-repo-check\",)\nCODEX_SWITCHES = (\"--json\", \"--full-auto\",)",
+   "note": "switch --skip-git-repo-check treated as a value option",
+   "old": "CODEX_VALUE_OPTIONS = (\"--sandbox\", \"--color\", \"--output-last-message\", \"-o\")\nCODEX_SWITCHES = (\"--json\", \"--skip-git-repo-check\", \"--full-auto\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-del-codex-switch-full-auto",
+   "new": "CODEX_SWITCHES = (\"--json\", \"--skip-git-repo-check\",)",
+   "note": "accepted switch --full-auto deleted",
+   "old": "CODEX_SWITCHES = (\"--json\", \"--skip-git-repo-check\", \"--full-auto\")"
+  },
+  {
+   "file": "anjirlib/core/preflight.py",
+   "focused_command": "/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py < /dev/null",
+   "id": "M17-swaps-codex-full-auto",
+   "new": "CODEX_VALUE_OPTIONS = (\"--sandbox\", \"--color\", \"--output-last-message\", \"-o\", \"--full-auto\",)\nCODEX_SWITCHES = (\"--json\", \"--skip-git-repo-check\",)",
+   "note": "switch --full-auto treated as a value option",
+   "old": "CODEX_VALUE_OPTIONS = (\"--sandbox\", \"--color\", \"--output-last-message\", \"-o\")\nCODEX_SWITCHES = (\"--json\", \"--skip-git-repo-check\", \"--full-auto\")"
+  }
+ ]
+}

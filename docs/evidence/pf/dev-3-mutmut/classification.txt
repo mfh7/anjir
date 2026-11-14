@@ -1,0 +1,49 @@
+Task 3 classification check (docs/process.md §2.3, plan "Mutation classification and literal manual
+mutation schedule"; pm answer F10 makes the NAMED FOCUSED VERIFIER decide).
+
+Changed modules in this task: anjirlib/core/preflight.py (modified), tests/test_preflight.py (modified).
+
+Named focused verifier for preflight.py = tests/test_preflight.py (plan Task 3 "Run F test_preflight.py").
+
+Is the named verifier in-process only, without spawning a subprocess, committing Git fixtures, driving tmux,
+packaging or releasing?
+
+  $ grep -n 'git_fixture\|git(.*commit\|subprocess' tests/test_preflight.py tests/pf_helpers.py
+tests/test_preflight.py:8:import datetime, os, pathlib, subprocess
+tests/test_preflight.py:99:        repo = pf_helpers.git_fixture(root)
+tests/test_preflight.py:224:            fake = subprocess.CompletedProcess([], 128, "", "fatal: not a git repository (or any parent)\n")
+tests/test_preflight.py:229:            with mock.patch.object(preflight.subprocess, "run", return_value=fake) as run:
+tests/test_preflight.py:234:            self.assertEqual(kwargs["stdin"], subprocess.DEVNULL)
+tests/test_preflight.py:242:            with mock.patch.object(preflight.subprocess, "run", side_effect=FileNotFoundError("no git")):
+tests/test_preflight.py:249:            fake = subprocess.CompletedProcess([], 128, "",
+tests/test_preflight.py:251:            with mock.patch.object(preflight.subprocess, "run", return_value=fake):
+tests/test_preflight.py:257:            fake = subprocess.CompletedProcess([], 128, "", "fatal: this operation must be run in a work tree\n")
+tests/test_preflight.py:258:            with mock.patch.object(preflight.subprocess, "run", return_value=fake):
+tests/test_preflight.py:263:            with mock.patch.object(preflight.subprocess, "run",
+tests/test_preflight.py:264:                                   side_effect=subprocess.TimeoutExpired("git", 10)):
+tests/test_preflight.py:269:            fake = subprocess.CompletedProcess([], 0, fx["repo"] + "\n", "")
+tests/test_preflight.py:270:            with mock.patch.object(preflight.subprocess, "run", return_value=fake) as run:
+tests/test_preflight.py:683:        fake = subprocess.CompletedProcess([], 0, _windows("pct", "claude"), "")
+tests/test_preflight.py:686:        with mock.patch.object(preflight.subprocess, "run", return_value=fake) as run:
+tests/test_preflight.py:693:        self.assertEqual(kwargs["stdin"], subprocess.DEVNULL)
+tests/test_preflight.py:709:                with mock.patch.object(preflight.subprocess, "run", return_value=fake) as run2:
+tests/test_preflight.py:716:            with mock.patch.object(preflight.subprocess, "run", return_value=fake) as run3:
+tests/test_preflight.py:721:            ("timeout", subprocess.TimeoutExpired("sh", 60), "timed out"),
+tests/test_preflight.py:725:                with mock.patch.object(preflight.subprocess, "run", side_effect=side_effect):
+tests/test_preflight.py:735:            with mock.patch.object(preflight.subprocess, "run", return_value=fake) as run4:
+tests/test_preflight.py:741:            fake_bad = subprocess.CompletedProcess([], 2, "", "capacity: unknown section: nope\n")
+tests/test_preflight.py:742:            with mock.patch.object(preflight.subprocess, "run", return_value=fake_bad):
+tests/pf_helpers.py:8:import os, subprocess, tempfile
+tests/pf_helpers.py:31:    proc = subprocess.run(["git", "-C", repo, *args], stdin=subprocess.DEVNULL, capture_output=True,
+tests/pf_helpers.py:36:def git_fixture(parent):
+tests/pf_helpers.py:41:    git(repo, "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "fixture root")
+
+Result: the verifier calls pf_helpers.git_fixture(), which runs `git init` and a real `git commit` (fixture
+commit) through subprocess, and it patches preflight.subprocess.run to assert the reader adapter's argv/env/
+stdin/deadline. §2.3: "A module is (a) when the test file named as tests_dir runs it in-process only, without
+spawning a subprocess, committing Git fixtures, ... otherwise it is (b)."
+
+=> anjirlib/core/preflight.py stays class (b) for Task 3, exactly as the plan's classification table and Task 2
+   record it. The plan states "there are no class (a) modules and no mutmut stanzas/uvx commands for this
+   slice", and answer F10 re-classified only db.py and seat_runs.py. No mutmut run applies; the plan's M8-M13
+   manual schedule is the required evidence, and it was applied below.

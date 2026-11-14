@@ -1,0 +1,15 @@
+Frunner: handler failed: BrokenPipeError(32, 'Broken pipe')
+
+======================================================================
+FAIL: test_cancel (test_seat_runner.CancelTest.test_cancel) (aspect='the production watcher forwards queued signals then records disconnect')
+Spec §3: connection-owned cancel, one forward per signal, first-signal status, bounded deadline.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-10d/tests/test_seat_runner.py", line 1290, in test_cancel
+    self.assertTrue(disconnect_recorded.wait(5), "disconnect was not recorded")
+AssertionError: False is not true : disconnect was not recorded
+
+----------------------------------------------------------------------
+Ran 1 test in 20.266s
+
+FAILED (failures=1)

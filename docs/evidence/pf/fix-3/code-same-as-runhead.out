@@ -1,0 +1,5 @@
+# HEAD: 76ebff7
+# uncommitted changes under code paths (empty means the measured code is the committed code):
+# uncommitted paths outside docs/evidence/pf/fix-3/ (BRIEF.md and DONE.md only are expected):
+?? BRIEF.md
+?? DONE.md

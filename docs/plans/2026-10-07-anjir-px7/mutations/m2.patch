@@ -1,0 +1,13 @@
+diff --git a/anjirlib/core/seat_runs.py b/anjirlib/core/seat_runs.py
+index 417fede..1914bee 100644
+--- a/anjirlib/core/seat_runs.py
++++ b/anjirlib/core/seat_runs.py
+@@ -37,7 +37,7 @@ def guard_rules(conn, slice, phase, seat, model, project_id):
+         hit = next((r for r in rows if r["phase"] == "first-pass" and r["model"] == model), None)
+         if hit:
+             out.append(Rule("model-separation", f"model {model} also ran first-pass ({hit['id']})"))
+-        elif not any(r["phase"] == "first-pass" for r in rows):
++        elif not any(r["phase"] == "first-pass" and r["verdict"] is not None for r in rows):
+             out.append(Rule("no-first-pass", f"slice {slice} has no first-pass run"))
+     elif phase == "first-pass":
+         hits = [(p, next((r for r in rows if r["phase"] == p and r["model"] == model), None)) for p in ("develop", "qa")]

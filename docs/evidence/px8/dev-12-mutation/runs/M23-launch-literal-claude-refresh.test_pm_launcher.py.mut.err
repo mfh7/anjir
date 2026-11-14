@@ -1,0 +1,35 @@
+.runner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+.FEE.
+======================================================================
+ERROR: test_pm_refresh (test_pm_launcher.PmRefreshTest.test_pm_refresh) (aspect="the refresh command is the session's own quoted invocation")
+Spec §13: a refresh is a new launcher, a new pid, a new row and a new immutable profile.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 915, in test_pm_refresh
+    with open(refresh_command, encoding="utf-8") as handle:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'claude'
+
+======================================================================
+ERROR: test_pm_refresh (test_pm_launcher.PmRefreshTest.test_pm_refresh) (aspect='a refresh is a new pid, a new row and a new immutable profile')
+Spec §13: a refresh is a new launcher, a new pid, a new row and a new immutable profile.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 952, in test_pm_refresh
+    with open(refresh_command, encoding="utf-8") as handle:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'claude'
+
+======================================================================
+FAIL: test_pm_policy (test_pm_launcher.PmPolicyTest.test_pm_policy) (aspect='model/profile-specific quoting and argument forwarding')
+Spec §13: the PM list per platform, no seat grants, the PM profile, quoting and forwarding.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 855, in test_pm_policy
+    self.assertTrue(os.path.isabs(script), script)
+AssertionError: False is not true : claude
+
+----------------------------------------------------------------------
+Ran 5 tests in 3.309s
+
+FAILED (failures=1, errors=2)

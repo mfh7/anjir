@@ -1,0 +1,12 @@
+# anjirlib.core.seat_runs.x_report_data__mutmut_14: survived
+--- anjirlib/core/seat_runs.py
++++ anjirlib/core/seat_runs.py
+@@ -3,7 +3,7 @@
+     try:
+         rows = [dict(r) for r in conn.execute("SELECT * FROM seat_runs WHERE slice=? AND "
+                                               + _executed(conn) +
+-                                              " ORDER BY started_at, id", (slice,))]
++                                              " order by started_at, id", (slice,))]
+         for row in rows:
+             row["override_reason"] = db._col(row, "override_reason")
+     except sqlite3.OperationalError as e:  # an old database opened read-only has no seat_runs table yet

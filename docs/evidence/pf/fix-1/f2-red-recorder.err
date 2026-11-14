@@ -1,0 +1,37 @@
+.....FFFF
+======================================================================
+FAIL: test_pf_refusal_is_durable_no_spawn (test_pf_recorder.PFRecorderWiredTest.test_pf_refusal_is_durable_no_spawn) (case='basis', detail='missing basis row')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1039, in test_pf_refusal_is_durable_no_spawn
+    self.assertEqual(self.reader_mock.call_count, 0, f"{name} ran the reader")
+AssertionError: 1 != 0 : missing basis row ran the reader
+
+======================================================================
+FAIL: test_pf_refusal_is_durable_no_spawn (test_pf_recorder.PFRecorderWiredTest.test_pf_refusal_is_durable_no_spawn) (case='basis', detail='incompatible basis model')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1039, in test_pf_refusal_is_durable_no_spawn
+    self.assertEqual(self.reader_mock.call_count, 0, f"{name} ran the reader")
+AssertionError: 1 != 0 : incompatible basis model ran the reader
+
+======================================================================
+FAIL: test_pf_refusal_is_durable_no_spawn (test_pf_recorder.PFRecorderWiredTest.test_pf_refusal_is_durable_no_spawn) (case='basis', detail='sentinel conflict')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1039, in test_pf_refusal_is_durable_no_spawn
+    self.assertEqual(self.reader_mock.call_count, 0, f"{name} ran the reader")
+AssertionError: 1 != 0 : sentinel conflict ran the reader
+
+======================================================================
+FAIL: test_pf_refusal_is_durable_no_spawn (test_pf_recorder.PFRecorderWiredTest.test_pf_refusal_is_durable_no_spawn) (case='a failed basis-ledger read fails closed and skips the reader (cr-2 finding 2)')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1059, in test_pf_refusal_is_durable_no_spawn
+    self.assertEqual(self.reader_mock.call_count, 0, "a failed basis read ran the reader")
+AssertionError: 1 != 0 : a failed basis read ran the reader
+
+----------------------------------------------------------------------
+Ran 6 tests in 10.138s
+
+FAILED (failures=4)

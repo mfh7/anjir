@@ -1,0 +1,13 @@
+..........F.......
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='cli-preserves-the-exit-code')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 459, in query_error_matrix
+    case.assertEqual(fail.returncode, 1, fail.stderr)
+AssertionError: 0 != 1 : 
+
+----------------------------------------------------------------------
+Ran 18 tests in 3.437s
+
+FAILED (failures=1)

@@ -1,0 +1,110 @@
+..FFFFFFFFFF...
+======================================================================
+FAIL: test_p2_model_and_child_account_binding (test_pf_recorder.PFRecorderWiredTest.test_p2_model_and_child_account_binding) (case='an unresolvable child HOME refuses instead of another configured account')
+AC8: lane prefixes, unknown alias, config-dir cases, HOME and the captured capacity invocation.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1287, in test_p2_model_and_child_account_binding
+    self.assertIn("P2: cannot resolve Claude child HOME <empty>", err)
+AssertionError: 'P2: cannot resolve Claude child HOME <empty>' not found in 'anjir: seat-run: pf: P2: unsupported Claude account directory /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1-tmp/tmpseg44pfr/ext/home/.claude\n'
+
+======================================================================
+FAIL: test_p2_model_and_child_account_binding (test_pf_recorder.PFRecorderWiredTest.test_p2_model_and_child_account_binding) (case='invalid HOME', home='unset', config='None')
+AC8: lane prefixes, unknown alias, config-dir cases, HOME and the captured capacity invocation.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1304, in test_p2_model_and_child_account_binding
+    self.assertEqual(rc, 2, err)
+AssertionError: 0 != 2 : anjir: seat-run: pf: P4 inactive; manual containment check required
+
+
+======================================================================
+FAIL: test_p2_model_and_child_account_binding (test_pf_recorder.PFRecorderWiredTest.test_p2_model_and_child_account_binding) (case='invalid HOME', home='unset', config="''")
+AC8: lane prefixes, unknown alias, config-dir cases, HOME and the captured capacity invocation.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1304, in test_p2_model_and_child_account_binding
+    self.assertEqual(rc, 2, err)
+AssertionError: 0 != 2 : anjir: seat-run: pf: P4 inactive; manual containment check required
+
+
+======================================================================
+FAIL: test_p2_model_and_child_account_binding (test_pf_recorder.PFRecorderWiredTest.test_p2_model_and_child_account_binding) (case='invalid HOME', home='unset', config="'/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1-tmp/tmpseg44pfr/ext/home/.claude'")
+AC8: lane prefixes, unknown alias, config-dir cases, HOME and the captured capacity invocation.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1306, in test_p2_model_and_child_account_binding
+    self.assertEqual(err, f"anjir: seat-run: pf: P2: cannot resolve Claude child HOME "
+AssertionError: 'anji[16 chars] P2: unsupported Claude account directory /pri[137 chars]de\n' != 'anji[16 chars] P2: cannot resolve Claude child HOME <unset>\n'
+- anjir: seat-run: pf: P2: unsupported Claude account directory /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1-tmp/tmpseg44pfr/ext/home/.claude
++ anjir: seat-run: pf: P2: cannot resolve Claude child HOME <unset>
+
+
+======================================================================
+FAIL: test_p2_model_and_child_account_binding (test_pf_recorder.PFRecorderWiredTest.test_p2_model_and_child_account_binding) (case='invalid HOME', home='empty', config='None')
+AC8: lane prefixes, unknown alias, config-dir cases, HOME and the captured capacity invocation.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1304, in test_p2_model_and_child_account_binding
+    self.assertEqual(rc, 2, err)
+AssertionError: 0 != 2 : anjir: seat-run: pf: P4 inactive; manual containment check required
+
+
+======================================================================
+FAIL: test_p2_model_and_child_account_binding (test_pf_recorder.PFRecorderWiredTest.test_p2_model_and_child_account_binding) (case='invalid HOME', home='empty', config="''")
+AC8: lane prefixes, unknown alias, config-dir cases, HOME and the captured capacity invocation.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1304, in test_p2_model_and_child_account_binding
+    self.assertEqual(rc, 2, err)
+AssertionError: 0 != 2 : anjir: seat-run: pf: P4 inactive; manual containment check required
+
+
+======================================================================
+FAIL: test_p2_model_and_child_account_binding (test_pf_recorder.PFRecorderWiredTest.test_p2_model_and_child_account_binding) (case='invalid HOME', home='empty', config="'/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1-tmp/tmpseg44pfr/ext/home/.claude'")
+AC8: lane prefixes, unknown alias, config-dir cases, HOME and the captured capacity invocation.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1306, in test_p2_model_and_child_account_binding
+    self.assertEqual(err, f"anjir: seat-run: pf: P2: cannot resolve Claude child HOME "
+AssertionError: 'anji[16 chars] P2: unsupported Claude account directory /pri[137 chars]de\n' != 'anji[16 chars] P2: cannot resolve Claude child HOME <empty>\n'
+- anjir: seat-run: pf: P2: unsupported Claude account directory /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1-tmp/tmpseg44pfr/ext/home/.claude
++ anjir: seat-run: pf: P2: cannot resolve Claude child HOME <empty>
+
+
+======================================================================
+FAIL: test_p2_model_and_child_account_binding (test_pf_recorder.PFRecorderWiredTest.test_p2_model_and_child_account_binding) (case='invalid HOME', home='relative', config='None')
+AC8: lane prefixes, unknown alias, config-dir cases, HOME and the captured capacity invocation.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1304, in test_p2_model_and_child_account_binding
+    self.assertEqual(rc, 2, err)
+AssertionError: 0 != 2 : anjir: seat-run: pf: P4 inactive; manual containment check required
+
+
+======================================================================
+FAIL: test_p2_model_and_child_account_binding (test_pf_recorder.PFRecorderWiredTest.test_p2_model_and_child_account_binding) (case='invalid HOME', home='relative', config="''")
+AC8: lane prefixes, unknown alias, config-dir cases, HOME and the captured capacity invocation.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1304, in test_p2_model_and_child_account_binding
+    self.assertEqual(rc, 2, err)
+AssertionError: 0 != 2 : anjir: seat-run: pf: P4 inactive; manual containment check required
+
+
+======================================================================
+FAIL: test_p2_model_and_child_account_binding (test_pf_recorder.PFRecorderWiredTest.test_p2_model_and_child_account_binding) (case='invalid HOME', home='relative', config="'/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1-tmp/tmpseg44pfr/ext/home/.claude'")
+AC8: lane prefixes, unknown alias, config-dir cases, HOME and the captured capacity invocation.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1306, in test_p2_model_and_child_account_binding
+    self.assertEqual(err, f"anjir: seat-run: pf: P2: cannot resolve Claude child HOME "
+AssertionError: 'anji[16 chars] P2: unsupported Claude account directory /pri[137 chars]de\n' != 'anji[16 chars] P2: cannot resolve Claude child HOME relative-home\n'
+- anjir: seat-run: pf: P2: unsupported Claude account directory /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1-tmp/tmpseg44pfr/ext/home/.claude
++ anjir: seat-run: pf: P2: cannot resolve Claude child HOME relative-home
+
+
+----------------------------------------------------------------------
+Ran 6 tests in 12.048s
+
+FAILED (failures=10)

@@ -1,0 +1,46 @@
+/Users/user/.cache/uv/archive-v0/nK5ylPfJ5A1zLVga/lib/python3.12/site-packages/mutmut/configuration.py:143: UserWarning: The config paths_to_mutate is deprecated. Please rename it to source_paths
+  warnings.warn("The config paths_to_mutate is deprecated. Please rename it to source_paths")
+/Users/user/.cache/uv/archive-v0/nK5ylPfJ5A1zLVga/lib/python3.12/site-packages/mutmut/configuration.py:152: UserWarning: The config tests_dir is deprecated. Please add the path to pytest_add_cli_args_test_selection instead
+  warnings.warn(
+    anjirlib.core.refresh.x__read_records__mutmut_2: survived
+    anjirlib.core.refresh.x__read_records__mutmut_5: survived
+    anjirlib.core.refresh.x__read_records__mutmut_8: survived
+    anjirlib.core.refresh.x__read_records__mutmut_27: survived
+    anjirlib.core.refresh.x__notice_ends__mutmut_1: survived
+    anjirlib.core.refresh.x_background_jobs__mutmut_4: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_21: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_24: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_28: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_67: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_68: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_69: timeout
+    anjirlib.core.refresh.x_relay_main__mutmut_72: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_85: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_96: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_98: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_107: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_109: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_112: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_124: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_126: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_128: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_164: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_165: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_169: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_182: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_288: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_289: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_291: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_306: survived
+    anjirlib.core.refresh.x_relay_main__mutmut_309: survived
+    anjirlib.core.refresh.x__model__mutmut_3: survived
+    anjirlib.core.refresh.x__start_relay__mutmut_43: survived
+    anjirlib.core.refresh.x_refresh_main__mutmut_29: survived
+    anjirlib.core.refresh.x_refresh_main__mutmut_119: survived
+    anjirlib.core.refresh.x_refresh_main__mutmut_121: survived
+    anjirlib.core.refresh.x_refresh_main__mutmut_123: survived
+    anjirlib.core.refresh.x_refresh_main__mutmut_210: survived
+    anjirlib.core.refresh.x_refresh_main__mutmut_294: survived
+    anjirlib.core.refresh.x_refresh_main__mutmut_295: survived
+    anjirlib.core.refresh.x_refresh_main__mutmut_296: survived
+    anjirlib.core.refresh.x_refresh_main__mutmut_297: survived

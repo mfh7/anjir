@@ -1,0 +1,26 @@
+# Coding Plan eligibility and token-fit — public preparation findings
+
+2026-10-15. No authenticated API request, private payload upload, tokenizer call, credential read, inference or settings change. Public URLs read with local MCP fetch. These findings are security/authority reconciliation, not authoring the implementation spec.
+
+## Public evidence actually read
+
+1. https://docs.z.ai/devpack/usage-policy.md — Account Usage Policy: subscription exclusive to subscriber; "Use limited to supported tools"; links to supported products and subscription Usage Rules.
+2. https://docs.z.ai/devpack/faq.md — plan strictly limited to officially supported products; quota shared across tools; published Coding Plan endpoints distinguish Anthropic and OpenAI-compatible access. This does not authorize arbitrary custom HTTP clients.
+3. https://docs.z.ai/devpack/tool/others.md — supported-tool list explicitly includes **Pi**, Claude Code, Codex, OpenCode and others. It states users may not use subscription benefits for tools/scenarios outside scope. OpenAI Chat Completions coding base URL is `https://api.z.ai/api/coding/paas/v4`. No installation/configuration performed.
+4. https://docs.z.ai/legal-agreement/subscription-terms.md — section4.2 says quota only within supported tools and that unsupported SDK/third-party integrations may lose benefits. Explicit text: "You shall not use the GLM Coding Plan quota for general-purpose API access or any scenarios outside such tools, including but not limited to directly invoking model APIs from your own applications, bots, websites, SaaS products or other systems, unless you have entered into a separate written agreement with Z.ai." Section4.3 personal-use/account-sharing restrictions also apply. Native command approval cannot establish provider eligibility.
+5. https://docs.z.ai/api-reference/tools/tokenizer.md — published tokenizer route `POST /paas/v4/tokenizer` at `https://api.z.ai/api`; schema model enum contains only `glm-4.6`. No documented glm-5.3 support or Coding Plan entitlement for this route is established by this page. Calling it with private inputs would still transmit private content and requires its own applicable authority; do not treat 'no generation' as 'no data transfer'.
+6. https://docs.z.ai/guides/llm/glm-5.3.md — **Feature Changes section read** states 1M context /128K maximum output and reasoning always enabled, effort low/high/max. This conflicts with historical PM catalogue observation128K/16.4K and is public generic documentation, NOT a measured limit of the account/route. The fetch was truncated after16000 characters; no claim to have read the entire page. Conservative proposed16K output ceiling remains a proposal; no silent enlargement or new capacity probe.
+7. https://docs.z.ai/devpack/overview — plan overview and current credit formula observed; do not transplant old quota observations into current reserved headroom. https://docs.z.ai/llms.txt used to locate official policy/tokenizer pages.
+
+## Implications and unresolved facts
+
+- Staged wrapper creation/review was authorized and is complete, but its **use with Coding Plan cannot be recommended as eligible solely because it has native permission or uses the coding endpoint**. Existing standalone wrapper is not shown on supported list. Do not install an allow rule as the presumed only remaining mechanism gate; first establish eligible use or obtain written provider clarification. Do not fake a supported client identity.
+- Pi being supported is evidence for examining its existing supported integration, not permission to change coordinator model/settings, move credentials, extend local model whitelist or launch a worker. Tool-less execution, request caps, actual route, private-input handling and native identity still need bounded evidence; do not substitute tool-enabled seat-run as confinement.
+- Generic API no-training/nonstorage clauses from the previous policy note remain distinct from exact Coding Plan account applicability and accepted private-input risk. Public eligibility pages do not resolve private-data policy.
+- Candidate eight source files were independently verified at158842 bytes/49 IDs, but no final serialized request is approved/pinned. Byte count is not an exact tokenizer count. Cannot conclude token fit for glm-5.3 from the documented glm-4.6-only tokenizer schema or a bytes/4 heuristic. Do not upload candidate text to 'test' this.
+
+## Finite next actions / stop gates
+
+Pi: record these findings in scope/delta and collect the one already-sent continuation consultation. Public documentary preparation may continue without HITL; do not rerun completed checks as work.
+PM: recommend a policy-eligible existing supported-tool path or explicitly mark no eligible path established; reconcile known model-limit evidence without inference. Any written-provider/account evidence must be obtained within actual permitted access, not by Pi impersonation.
+Before launch: exact account privacy applicability, final serialization/token bound, role capacity/request caps, native mechanism and Batch A input/run/cost acceptance remain required. Current instruction excludes wrapper allow rule and Batch A/F0; no launch/security effect follows from these findings.

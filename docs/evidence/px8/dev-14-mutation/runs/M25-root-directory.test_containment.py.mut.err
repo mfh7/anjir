@@ -1,0 +1,13 @@
+..........F.......
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='root-is-not-a-directory')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 362, in query_error_matrix
+    case.assertIn("not a directory", err)
+AssertionError: 'not a directory' not found in 'anjir: containment: root /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/.devrun/px2/tmpg0etf3p8/plain-file is not a git worktree root\n'
+
+----------------------------------------------------------------------
+Ran 18 tests in 3.537s
+
+FAILED (failures=1)

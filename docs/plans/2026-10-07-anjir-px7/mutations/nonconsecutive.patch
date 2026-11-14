@@ -1,0 +1,12 @@
+diff --git a/anjirlib/core/seat_runs.py b/anjirlib/core/seat_runs.py
+index 417fede..1a8cc95 100644
+--- a/anjirlib/core/seat_runs.py
++++ b/anjirlib/core/seat_runs.py
+@@ -52,6 +52,7 @@ def guard_rules(conn, slice, phase, seat, model, project_id):
+         else:
+             last_ok = max((i for i, r in enumerate(history) if r["verdict"] == "ok"), default=-1)
+             blocks = [r for r in history[last_ok + 1:] if r["verdict"] in ("blocking", "blocked")]
++            blocks = blocks if all(x["verdict"] in ("blocking", "blocked") for x in history[-2:]) else []
+             if len(blocks) >= 2:
+                 a, b = blocks[-2:]
+                 out.append(Rule("claude-two-blocks", f"seat {seat} has two blocking Claude runs in phase {phase} since its last ok ({a['id']}, {b['id']})"))

@@ -1,0 +1,12 @@
+# anjirlib.core.seat_runs.x__start__mutmut_14: survived
+--- anjirlib/core/seat_runs.py
++++ anjirlib/core/seat_runs.py
+@@ -7,7 +7,7 @@
+     that omit it keep the old UUID default unchanged (spec §3).
+     """
+     run_id = ("r-" + uuid.uuid4().hex[:12]) if run_id is None else run_id
+-    conn.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at,"
++    conn.execute("insert into seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at,"
+                  "override_reason,actor,seat_address,harness_ref) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                  (run_id, slice, phase, seat, model, project_id, command, cwd, log, now, override_reason,
+                   actor, seat_address, harness_ref))

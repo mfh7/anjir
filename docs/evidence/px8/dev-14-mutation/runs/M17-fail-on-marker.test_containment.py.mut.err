@@ -1,0 +1,194 @@
+....FF.....FFFFF...FFFFF...
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='exact-text')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 210, in query_pass_matrix
+    case.assertEqual(rc, 0, text)
+AssertionError: 1 != 0 : containment project=p-t14 slice=px8 since=2023-11-14T22:13:20Z seats=2 result=fail
+run r-a kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=marker-missing peak-events-per-second=7
+  denied count=3
+    2023-11-14T22:13:20Z process="claude" operation="file-write-create" path="/tmp/edge" late=0 count=1
+    2023-11-14T22:13:30Z process="claude\"x" operation="file-write-unlink" path="/tmp/a" late=1 count=1
+    2023-11-14T22:13:40Z process="claude" operation="file-write-create" path="/tmp/b" late=0 count=2
+  expected-denied count=1 paths=["/home/u/.claude.json"]
+  allowed-shared count=3 paths=["/home/u/.npm/a","/home/u/.npm/z"]
+  unresolved count=1 paths=[null]
+run r-b kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+  r-refused reason="say \"no\""
+pm-sessions
+  pm-session r-pm kind=pm-session backend=mac-seatbelt self-test=pass state=active
+    marker=- peak-events-per-second=-
+    denied count=1
+      2023-11-14T22:14:30Z process="claude" operation="file-write-create" path="/tmp/pm-new" late=0 count=1
+    expected-denied count=0 paths=[]
+    allowed-shared count=0 paths=[]
+    unresolved count=0 paths=[]
+warnings []
+
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='inclusive-cutoff')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 232, in query_pass_matrix
+    case.assertEqual((rc, text.splitlines()[0].split()[-2:]), (0, ["seats=1", "result=pass"]), text)
+AssertionError: Tuples differ: (1, ['seats=1', 'result=fail']) != (0, ['seats=1', 'result=pass'])
+
+First differing element 0:
+1
+0
+
+- (1, ['seats=1', 'result=fail'])
+?  ^                      ^ ^^
+
++ (0, ['seats=1', 'result=pass'])
+?  ^                      ^ ^^
+ : containment project=p-cut slice=px8 since=2023-11-14T22:13:20Z seats=1 result=fail
+run r-edge kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='valid-input-passes')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 319, in query_error_matrix
+    case.assertEqual(rc, 0, err)
+AssertionError: 1 != 0 : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='mac-ingestion-seam')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 415, in query_error_matrix
+    case.assertEqual(rc, 0, err)
+AssertionError: 1 != 0 : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='unavailable-stream-is-a-warning')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 426, in query_error_matrix
+    case.assertEqual(rc, 0, err)
+AssertionError: 1 != 0 : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='cli-parser')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 435, in query_error_matrix
+    case.assertEqual(proc.returncode, 0, proc.stderr)
+AssertionError: 1 != 0 : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='query-never-claims-the-venv-marker')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 489, in query_error_matrix
+    case.assertEqual(rc, 0, err)
+AssertionError: 1 != 0 : 
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='ended-protected')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 277, in query_verdict_matrix
+    case.assertEqual(rc, expected_rc, text)
+AssertionError: 1 != 0 : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=1 result=fail
+run r-1 kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='legacy-protected')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 277, in query_verdict_matrix
+    case.assertEqual(rc, expected_rc, text)
+AssertionError: 1 != 0 : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=1 result=fail
+run r-1 kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='command-nonzero')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 277, in query_verdict_matrix
+    case.assertEqual(rc, expected_rc, text)
+AssertionError: 1 != 0 : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=1 result=fail
+run r-1 kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='marker-missing')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 277, in query_verdict_matrix
+    case.assertEqual(rc, expected_rc, text)
+AssertionError: 1 != 0 : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=1 result=fail
+run r-1 kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=marker-missing peak-events-per-second=-
+  denied count=1
+    2023-11-14T22:13:22Z process="claude" operation="file-write-create" path="/tmp/denied" late=1 count=1
+  expected-denied count=1 paths=["/tmp/expected-denied"]
+  allowed-shared count=1 paths=["/tmp/allowed-shared"]
+  unresolved count=1 paths=["/tmp/unresolved"]
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='high-rate')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 277, in query_verdict_matrix
+    case.assertEqual(rc, expected_rc, text)
+AssertionError: 1 != 0 : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=1 result=fail
+run r-1 kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=- peak-events-per-second=1000000
+  denied count=1
+    2023-11-14T22:13:22Z process="claude" operation="file-write-create" path="/tmp/denied" late=1 count=1
+  expected-denied count=1 paths=["/tmp/expected-denied"]
+  allowed-shared count=1 paths=["/tmp/allowed-shared"]
+  unresolved count=1 paths=["/tmp/unresolved"]
+refusals
+pm-sessions
+warnings []
+
+----------------------------------------------------------------------
+Ran 18 tests in 3.224s
+
+FAILED (failures=12)

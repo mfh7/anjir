@@ -1,0 +1,4 @@
+suppressed count: ('824', '') expected 824
+restored count  : ('825', '') expected 825
+restore bytes equal: True
+COUNT-CONTROL-OK

@@ -1,0 +1,16 @@
+# process and /private/tmp checks after the final suite, mutations and 20x loops, 2026-10-20T07:23:59Z
+
+## fixture processes matching this TMPDIR
+(none)
+
+## fixture daemons/children under TMPDIR (any python -c FIXTURE_CHILD or daemon.py)
+(none)
+
+## /private/tmp direct entries modified after run start
+
+## /private/tmp/anjir contents (expected s24 s29 only)
+s24
+s29
+## /private/tmp/anjir direct entries modified after run start
+## /private/tmp/anjir-ctl
+ls: /private/tmp/anjir-ctl: No such file or directory

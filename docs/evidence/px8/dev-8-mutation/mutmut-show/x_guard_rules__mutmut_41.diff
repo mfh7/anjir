@@ -1,0 +1,12 @@
+# anjirlib.core.seat_runs.x_guard_rules__mutmut_41: survived
+--- anjirlib/core/seat_runs.py
++++ anjirlib/core/seat_runs.py
+@@ -5,7 +5,7 @@
+     if phase == "qa":
+         hit = next((r for r in rows if r["phase"] == "first-pass" and r["model"] == model), None)
+         if hit:
+-            out.append(Rule("model-separation", f"model {model} also ran first-pass ({hit['id']})"))
++            out.append(Rule("model-separation", f"model {model} also ran first-pass ({hit['ID']})"))
+         elif not any(r["phase"] == "first-pass" for r in rows):
+             out.append(Rule("no-first-pass", f"slice {slice} has no first-pass run"))
+     elif phase == "first-pass":

@@ -1,0 +1,25 @@
+...FF..
+======================================================================
+FAIL: test_p3_changed_before_spawn_hook (test_pf_recorder.PFRecorderWiredTest.test_p3_changed_before_spawn_hook) (case='the P4 history read also uses the served connection')
+AC20: the two identity rereads bracket the hook; a change anywhere refuses without a spawn.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1791, in test_p3_changed_before_spawn_hook
+    self.assertEqual(len(calls), 1, f"one served connection, not {len(calls)}")
+AssertionError: 2 != 1 : one served connection, not 2
+
+======================================================================
+FAIL: test_p3_changed_before_spawn_hook (test_pf_recorder.PFRecorderWiredTest.test_p3_changed_before_spawn_hook) (case='an unchanged no-op hook permits a normal authorization')
+AC20: the two identity rereads bracket the hook; a change anywhere refuses without a spawn.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_pf_recorder.py", line 1800, in test_p3_changed_before_spawn_hook
+    self.assertEqual(rc, 0, err)
+AssertionError: 2 != 0 : anjir: seat-run: pf: P2: first-of-kind conflicts with run r-0000000000f5
+anjir: seat-run: pf: P4: PX8 containment capability unavailable
+
+
+----------------------------------------------------------------------
+Ran 6 tests in 11.143s
+
+FAILED (failures=2)

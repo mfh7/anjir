@@ -1,0 +1,207 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1760" viewBox="0 0 1200 1760" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f3b5c"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e8491d"/></marker>
+    <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f80ed"/></marker>
+    <marker id="p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7b3fe4"/></marker>
+    <style>
+      .t{font-size:22px;font-weight:700;fill:#10233a}
+      .s{font-size:14px;fill:#2b3b4c}
+      .m{font-size:13px;font-weight:700;fill:#10233a}
+      .n{font-size:13px;fill:#2b3b4c}
+      .tag{font-size:12px;font-weight:700}
+      .flow{stroke:#1f3b5c;stroke-width:3;fill:none;marker-end:url(#a)}
+      .loop{stroke:#e8491d;stroke-width:3;fill:none;marker-end:url(#r)}
+      .pm{stroke:#2f80ed;stroke-width:2;stroke-dasharray:7 6;fill:none;marker-end:url(#b)}
+      .co{stroke:#7b3fe4;stroke-width:2;stroke-dasharray:7 6;fill:none;marker-end:url(#p)}
+    </style>
+  </defs>
+  <rect width="1200" height="1760" fill="#f7f9fc"/>
+
+  <!-- USER -->
+  <rect x="410" y="20" width="380" height="84" rx="12" fill="#27405e"/>
+  <text x="600" y="55" text-anchor="middle" font-size="26" font-weight="700" fill="#fff">USER</text>
+  <text x="600" y="84" text-anchor="middle" font-size="14" fill="#dfe8f3">intent · examples · decisions · authority · 2 gates</text>
+  <text x="600" y="128" text-anchor="middle" class="n">user talks directly to either seat</text>
+  <path class="flow" d="M430,95 C340,110 300,125 290,150"/>
+  <path class="flow" d="M770,95 C860,110 900,125 910,150"/>
+  <path class="co" d="M1100,178 C1150,120 1100,60 800,55"/>
+  <text x="1130" y="44" text-anchor="end" font-size="13" font-weight="700" fill="#7b3fe4">Opus blocking rejected by Terra → User</text>
+
+  <!-- PM -->
+  <rect x="60" y="152" width="470" height="160" rx="14" fill="#e3f0fd" stroke="#2f80ed" stroke-width="2.5"/>
+  <text x="295" y="186" text-anchor="middle" class="t">PM — Terra / Codex (seat pm)</text>
+  <text x="295" y="208" text-anchor="middle" class="s">sole operational coordinator · session per slice · -m pinned</text>
+  <text x="85" y="236" class="n">• routing · state · follow-up · closure · release steps</text>
+  <text x="85" y="256" class="n">• records user words verbatim → docs/intent, decisions.md</text>
+  <text x="85" y="276" class="n">• makes sure every artifact is written and reviewed</text>
+  <rect x="120" y="286" width="350" height="22" rx="11" fill="#b9dcfb"/>
+  <text x="295" y="302" text-anchor="middle" class="tag" fill="#154a86">OWNS PROCESS ≠ AUTHOR OF SPEC / PLAN</text>
+
+  <!-- co-PM -->
+  <rect x="670" y="152" width="470" height="160" rx="14" fill="#efe6fd" stroke="#7b3fe4" stroke-width="2.5"/>
+  <text x="905" y="186" text-anchor="middle" class="t">co-PM — Opus (seat co-pm)</text>
+  <text x="905" y="208" text-anchor="middle" class="s">addressable senior counterpart · also runs per trigger</text>
+  <text x="695" y="236" class="n">• architecture · assumptions · intent consistency</text>
+  <text x="695" y="256" class="n">• cross-slice reasoning · difficult judgment</text>
+  <text x="695" y="276" class="n">• never reviews an Opus-authored spec (BA covers E1)</text>
+  <rect x="730" y="286" width="350" height="22" rx="11" fill="#dcc9fb"/>
+  <text x="905" y="302" text-anchor="middle" class="tag" fill="#4b1ea0">ADVISORY · NO ROUTING AUTHORITY</text>
+
+  <!-- INTENT RECORD -->
+  <path class="flow" d="M295,312 L295,340 L520,340 L520,356"/>
+  <rect x="360" y="358" width="480" height="66" rx="12" fill="#fff8e6" stroke="#d9a400" stroke-width="2"/>
+  <text x="600" y="385" text-anchor="middle" class="m">INTENT RECORD · docs/intent/&lt;slice&gt;.md + decisions.md</text>
+  <text x="600" y="408" text-anchor="middle" class="n">user's own words · examples · authority — read directly, never paraphrased</text>
+  <path class="flow" d="M600,424 L600,446"/>
+
+  <!-- SPEC AUTHOR -->
+  <rect x="400" y="448" width="400" height="80" rx="12" fill="#e3f0fd" stroke="#8cbcf0" stroke-width="2"/>
+  <text x="600" y="476" text-anchor="middle" class="t">SPEC AUTHOR — Opus</text>
+  <text x="600" y="498" text-anchor="middle" class="s">per call · intent record + evidence → normative spec</text>
+  <text x="600" y="517" text-anchor="middle" class="s">includes acceptance criteria (used by QA)</text>
+  <path class="flow" d="M600,528 L600,552"/>
+
+  <!-- BA -->
+  <rect x="400" y="554" width="400" height="96" rx="12" fill="#e5f6e8" stroke="#56b36a" stroke-width="2"/>
+  <text x="600" y="582" text-anchor="middle" class="t">BA — Terra (seat fabian)</text>
+  <text x="600" y="603" text-anchor="middle" class="s">independent pre-development review · model ≠ author</text>
+  <text x="600" y="624" text-anchor="middle" class="n">reads intent record directly · alignment · completeness</text>
+  <text x="600" y="642" text-anchor="middle" class="n">contradictions · assumptions · edge cases · acceptance</text>
+  <path class="loop" d="M400,600 C340,590 340,500 398,488"/>
+  <text x="300" y="540" text-anchor="middle" font-size="15" font-weight="700" fill="#e8491d">blocking</text>
+  <text x="300" y="558" text-anchor="middle" font-size="12" fill="#e8491d">revise &amp; re-review</text>
+  <path class="flow" d="M600,650 L600,672"/>
+
+  <!-- SPEC GATE -->
+  <rect x="440" y="674" width="320" height="42" rx="21" fill="#e5f6e8" stroke="#56b36a" stroke-width="2"/>
+  <text x="600" y="701" text-anchor="middle" class="m">SPEC READY → USER GATE (approve)</text>
+  <path class="flow" d="M600,716 L600,738"/>
+
+  <!-- PLAN AUTHOR -->
+  <rect x="400" y="740" width="400" height="80" rx="12" fill="#e3f0fd" stroke="#8cbcf0" stroke-width="2"/>
+  <text x="600" y="768" text-anchor="middle" class="t">PLAN AUTHOR — Terra</text>
+  <text x="600" y="790" text-anchor="middle" class="s">per call, own session (not the pm session)</text>
+  <text x="600" y="809" text-anchor="middle" class="s">approved spec + actual code → implementation plan</text>
+  <path class="flow" d="M600,820 L600,844"/>
+
+  <!-- PLAN REVIEW -->
+  <rect x="400" y="846" width="400" height="96" rx="12" fill="#fff1dc" stroke="#e8a33d" stroke-width="2"/>
+  <text x="600" y="874" text-anchor="middle" class="t">PLAN REVIEW — model ≠ author</text>
+  <text x="600" y="896" text-anchor="middle" class="s">Opus read-only (judgment) + DeepSeek dry run (tests)</text>
+  <text x="600" y="917" text-anchor="middle" class="n">feasibility · scope/intent preservation · invariants</text>
+  <text x="600" y="935" text-anchor="middle" class="n">technical risk · literal dry-run evidence</text>
+  <path class="loop" d="M800,892 C870,880 870,790 802,780"/>
+  <text x="900" y="826" text-anchor="middle" font-size="15" font-weight="700" fill="#e8491d">blocking</text>
+  <text x="900" y="844" text-anchor="middle" font-size="12" fill="#e8491d">revise &amp; re-review</text>
+  <path class="flow" d="M600,942 L600,966"/>
+
+  <!-- DEV POOL -->
+  <rect x="250" y="968" width="700" height="140" rx="14" fill="#efeafd" stroke="#8f78d8" stroke-width="2"/>
+  <text x="600" y="998" text-anchor="middle" class="t">DEVELOPER POOL — headless workers, own worktrees</text>
+  <text x="600" y="1020" text-anchor="middle" class="s">tier by complexity · free first where tests verify · author never verifies own work</text>
+  <rect x="270" y="1034" width="210" height="62" rx="10" fill="#fff" stroke="#8f78d8"/>
+  <text x="375" y="1058" text-anchor="middle" class="m">routine</text>
+  <text x="375" y="1080" text-anchor="middle" class="n">DeepSeek V4.1 Flash (kenari)</text>
+  <rect x="495" y="1034" width="210" height="62" rx="10" fill="#fff" stroke="#8f78d8"/>
+  <text x="600" y="1058" text-anchor="middle" class="m">standard / parallel</text>
+  <text x="600" y="1080" text-anchor="middle" class="n">Big Pickle · Muse (Zen, free)</text>
+  <rect x="720" y="1034" width="210" height="62" rx="10" fill="#fff" stroke="#8f78d8"/>
+  <text x="825" y="1058" text-anchor="middle" class="m">complex (seat arya)</text>
+  <text x="825" y="1080" text-anchor="middle" class="n">Atria · fallback Terra</text>
+  <path class="flow" d="M600,1108 L600,1132"/>
+
+  <!-- CODE REVIEW -->
+  <rect x="400" y="1134" width="400" height="66" rx="12" fill="#eef2f6" stroke="#8a9bb0" stroke-width="2"/>
+  <text x="600" y="1162" text-anchor="middle" class="m">CODE REVIEW — Terra read-only on the diff</text>
+  <text x="600" y="1185" text-anchor="middle" class="n">risk-based: complex tier / risky tasks · routine = tests + QA</text>
+  <path class="flow" d="M600,1200 L600,1224"/>
+
+  <!-- QA -->
+  <rect x="340" y="1226" width="520" height="96" rx="12" fill="#fde7e5" stroke="#e25a4e" stroke-width="2"/>
+  <text x="600" y="1254" text-anchor="middle" class="t">QA — POST IMPLEMENTATION (seat luna-maya)</text>
+  <text x="600" y="1276" text-anchor="middle" class="s">independent functional verification vs spec + acceptance</text>
+  <text x="600" y="1297" text-anchor="middle" class="n">delivered behavior · regressions · evidence sufficient?</text>
+  <text x="600" y="1315" text-anchor="middle" class="n">model: F3 pilot — GLM 5.3 via Codex vs GPT-6 Luna</text>
+  <path class="loop" d="M340,1282 C220,1290 200,1110 248,1060"/>
+  <text x="185" y="1200" text-anchor="middle" font-size="15" font-weight="700" fill="#e8491d">failed acceptance</text>
+  <text x="185" y="1218" text-anchor="middle" font-size="12" fill="#e8491d">fix &amp; re-verify</text>
+  <path class="flow" d="M600,1322 L600,1346"/>
+
+  <!-- MERGE GATE -->
+  <rect x="420" y="1348" width="360" height="46" rx="23" fill="#e5f6e8" stroke="#56b36a" stroke-width="2.5"/>
+  <text x="600" y="1377" text-anchor="middle" class="m">USER GATE (merge) → DELIVERED / DONE</text>
+
+  <!-- PM oversight -->
+  <rect x="20" y="360" width="200" height="330" rx="10" fill="none" stroke="#2f80ed" stroke-width="2" stroke-dasharray="6 5"/>
+  <text x="34" y="388" font-size="15" font-weight="700" fill="#154a86">PM oversees</text>
+  <text x="34" y="408" font-size="15" font-weight="700" fill="#154a86">the whole process</text>
+  <text x="34" y="436" class="n">• routes each artifact</text>
+  <text x="34" y="456" class="n">  to its author/reviewer</text>
+  <text x="34" y="480" class="n">• tracks open questions</text>
+  <text x="34" y="504" class="n">• measures Claude +</text>
+  <text x="34" y="524" class="n">  ChatGPT quota daily</text>
+  <text x="34" y="548" class="n">• answers every co-PM</text>
+  <text x="34" y="568" class="n">  finding in writing</text>
+  <text x="34" y="592" class="n">• does not author spec,</text>
+  <text x="34" y="612" class="n">  plan or code</text>
+  <text x="34" y="636" class="n">• escalates disputes</text>
+  <text x="34" y="656" class="n">  it cannot settle</text>
+  <path class="pm" d="M120,360 L120,316"/>
+  <path class="pm" d="M150,690 C160,900 200,1000 248,1030"/>
+
+  <!-- co-PM triggers -->
+  <rect x="980" y="360" width="200" height="300" rx="10" fill="#f6f0ff" stroke="#7b3fe4" stroke-width="2" stroke-dasharray="6 5"/>
+  <text x="994" y="388" font-size="15" font-weight="700" fill="#4b1ea0">co-PM triggers</text>
+  <text x="994" y="408" font-size="13" fill="#4b1ea0">(objective, not PM's choice)</text>
+  <text x="994" y="436" class="n">• E2 dispute / 2× block</text>
+  <text x="994" y="458" class="n">• E3 frozen / invariant /</text>
+  <text x="994" y="476" class="n">  authority / security /</text>
+  <text x="994" y="494" class="n">  data-loss</text>
+  <text x="994" y="516" class="n">• E4 user request</text>
+  <text x="994" y="538" class="n">• P1 slice merge retro</text>
+  <text x="994" y="560" class="n">• P2 milestone review</text>
+  <text x="994" y="588" class="n">• E1 spec review only</text>
+  <text x="994" y="606" class="n">  if author ≠ Opus</text>
+  <text x="994" y="636" class="n">reads primary artifacts</text>
+  <path class="co" d="M1080,312 L1080,358"/>
+  <path class="co" d="M1080,660 C1060,900 990,1100 952,1080"/>
+
+  <!-- Review loops notes -->
+  <rect x="820" y="700" width="160" height="0" fill="none"/>
+
+  <!-- Shared artifacts -->
+  <rect x="20" y="1420" width="1160" height="70" rx="12" fill="#fff" stroke="#c6d2e0"/>
+  <text x="40" y="1448" font-size="16" font-weight="700" fill="#10233a">Shared artifacts (continuity across sessions and models)</text>
+  <text x="40" y="1474" class="n">docs/intent/&lt;slice&gt;.md · docs/decisions.md · spec · plan · diff · docs/roadmap.md · anjir verdict log · docs/reviews/&lt;slice&gt;-&lt;role&gt;.md · anjir wrap</text>
+
+  <!-- Bottom boxes -->
+  <rect x="20" y="1510" width="370" height="220" rx="12" fill="#fff" stroke="#c6d2e0"/>
+  <text x="40" y="1540" font-size="16" font-weight="700" fill="#10233a">Independence rules</text>
+  <text x="40" y="1566" class="n">• reviewer model ≠ author model at each stage</text>
+  <text x="40" y="1588" class="n">  spec Opus → BA Terra · plan Terra → review Opus</text>
+  <text x="40" y="1610" class="n">  code DeepSeek/Atria → review Terra, QA other</text>
+  <text x="40" y="1634" class="n">• reviewers read primary artifacts + intent,</text>
+  <text x="40" y="1654" class="n">  never only the PM's summary</text>
+  <text x="40" y="1678" class="n">• seat ≠ routing authority (co-pm, fabian,</text>
+  <text x="40" y="1698" class="n">  luna-maya are addressable, only pm routes)</text>
+
+  <rect x="410" y="1510" width="380" height="220" rx="12" fill="#fff" stroke="#c6d2e0"/>
+  <text x="430" y="1540" font-size="16" font-weight="700" fill="#10233a">Capacity guard (measured daily)</text>
+  <text x="430" y="1566" class="n">• Claude Pro: spec author + plan review + co-PM</text>
+  <text x="430" y="1586" class="n">  ≈ $11-17 per slice ≈ 35-65% of a Pro week</text>
+  <text x="430" y="1610" class="n">• ChatGPT Plus: pm + BA + plan author + code review</text>
+  <text x="430" y="1630" class="n">  weekly &gt; 70% before midweek → code review to</text>
+  <text x="430" y="1650" class="n">  Opus, then plan author to DeepSeek + Opus review</text>
+  <text x="430" y="1674" class="n">• bulk (dry run, dev, QA runs) on kenari /</text>
+  <text x="430" y="1694" class="n">  AgentRouter / Atria — paid per token or free</text>
+
+  <rect x="810" y="1510" width="370" height="220" rx="12" fill="#fff" stroke="#c6d2e0"/>
+  <text x="830" y="1540" font-size="16" font-weight="700" fill="#10233a">Flow legend</text>
+  <line x1="830" y1="1570" x2="900" y2="1570" class="flow"/><text x="912" y="1575" class="n">primary flow (artifact progression)</text>
+  <line x1="830" y1="1600" x2="900" y2="1600" class="loop"/><text x="912" y="1605" class="n">review loop (revise &amp; re-review)</text>
+  <line x1="830" y1="1630" x2="900" y2="1630" class="pm"/><text x="912" y="1635" class="n">PM oversight (coordination)</text>
+  <line x1="830" y1="1660" x2="900" y2="1660" class="co"/><text x="912" y="1665" class="n">co-PM triggers / escalation</text>
+  <text x="830" y="1700" class="n">Review is iterative, not unbounded: 2× block →</text>
+  <text x="830" y="1718" class="n">co-PM (E2); unresolved → User.</text>
+</svg>

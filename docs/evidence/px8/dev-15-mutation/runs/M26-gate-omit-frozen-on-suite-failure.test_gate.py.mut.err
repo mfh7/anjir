@@ -1,0 +1,13 @@
+...F......
+======================================================================
+FAIL: test_g3_failing_test_fails_suite_and_still_runs_frozen (test_gate.TestGate.test_g3_failing_test_fails_suite_and_still_runs_frozen)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 407, in test_g3_failing_test_fails_suite_and_still_runs_frozen
+    self.assertIn("frozen: pass", lines)
+AssertionError: 'frozen: pass' not found in ['containment: pass', 'suite: fail (exit 1)', 'report: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpuuong4x8/w/root/.devrun/gs/facts/gate-f6630da71802-1.txt', 'RESULT: fail']
+
+----------------------------------------------------------------------
+Ran 10 tests in 12.674s
+
+FAILED (failures=1)

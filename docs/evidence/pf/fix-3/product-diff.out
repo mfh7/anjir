@@ -1,0 +1,18 @@
+diff --git a/anjirlib/core/preflight.py b/anjirlib/core/preflight.py
+index 0eef84f..a914055 100644
+--- a/anjirlib/core/preflight.py
++++ b/anjirlib/core/preflight.py
+@@ -154,8 +154,11 @@ def lint_brief(data):
+     except UnicodeDecodeError:
+         return (Reason("encoding", "P1: brief is not UTF-8"),)
+     reasons = []
+-    for number, line in enumerate(text.split("\n"), start=1):
+-        if line.endswith("\r"):  # one terminal CR from a CRLF line ending, never a general strip
++    segments = text.split("\n")
++    for number, line in enumerate(segments, start=1):
++        # One terminal CR is the CRLF ending of a consumed LF, never a general strip. A final segment has no
++        # following LF, so its CR is line content and the exemption must not match it (spec §2.1 R4).
++        if number < len(segments) and line.endswith("\r"):
+             line = line[:-1]
+         if line != EXEMPT_TMPDIR_LINE:
+             for token in TEMP_TOKENS:

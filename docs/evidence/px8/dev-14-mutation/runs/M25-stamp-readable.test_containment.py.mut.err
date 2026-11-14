@@ -1,0 +1,29 @@
+..........F.......
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='unreadable-stamp')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 341, in query_error_matrix
+    case.assertEqual((rc, out), (2, ""), out)
+AssertionError: Tuples differ: (0, 'containment project=82649cc20260de7a0[646 chars]]\n') != (2, '')
+
+First differing element 0:
+0
+2
+
+Diff is 787 characters long. Set self.maxDiff to None to see it. : containment project=82649cc20260de7a06ff51bd1728802e5da6896d slice=px8 since=2023-11-14T22:13:20Z seats=1 result=pass
+run r-real kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings ["stream-missing: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/.devrun/px2/tmp7zzqfbi2/anjir-home/runner/mac-stream.ndjson is unreadable; no Mac report rows were ingested. This is a report warning, not an enforcement or completion verdict."]
+
+
+----------------------------------------------------------------------
+Ran 18 tests in 3.324s
+
+FAILED (failures=1)

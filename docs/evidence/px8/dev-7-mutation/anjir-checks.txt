@@ -1,0 +1,48 @@
+# Task 7 process and /private/tmp checks
+# Every command below was run from the task copy with TMPDIR=/private/tmp/px8-d7, after the counted mutation
+# round, after the final focused runs and after the full suite (Ran 845, OK). Timestamps are UTC.
+
+## 1. No fixture process from this run is alive
+
+$ pgrep -fl "px8-d7"        -> rc 1 (no match)
+$ pgrep -fl "seat_runner --serve"  -> rc 1 (no match)
+$ pgrep -fl "test_seat_runner"     -> rc 1 (no match)
+
+One earlier leftover WAS found and is recorded, not hidden: pid 5516
+`python -B -m unittest test_seat_runner.ProtocolFramesTest -v`, elapsed 3h18m, ppid 1. It is mine: it came from
+the stability loop I started before the pm stopped the run (the loop ran in the background from `tests/`), and it
+survived because that interpreter had no bound. `kill -TERM 5516` -> gone; the re-check after it printed rc 1.
+The suite and every bounded run afterwards left nothing behind.
+
+## 2. Nothing new directly under /private/tmp, /private/tmp/anjir, /private/tmp/anjir-ctl
+
+$ /Users/user/.anjir/venv/bin/python -B "$TMPDIR/tmpcheck.py" <run-start-epoch> < /dev/null
+/private/tmp: 521 entries; new since run start:
+  all-survivors.txt, anjir-pi-w695iejk, fix3-dispositions.md, ids56.txt, kc.log, killcheck.sh,
+  machine-survivors.txt, pathcheck.py, probe_mut.py, qfix3, zeb_def_ipc_52273, zeb_def_ipc_79706, zeb_def_ipc_88330
+/private/tmp/anjir: 2 entries; new since run start: []
+/private/tmp/anjir-ctl: absent
+
+Attribution of each entry (none is a write of this seat):
+- `all-survivors.txt`, `fix3-dispositions.md`, `ids56.txt`, `kc.log`, `killcheck.sh`, `machine-survivors.txt`,
+  `pathcheck.py`, `probe_mut.py`, `qfix3`: another seat's mutmut fix-3 evidence and its copy (`qfix3` holds a
+  repo tree with CHANGELOG.md/DONE.md/README.md). Birth/mtime 10:15Z-10:51Z, and none of them mentions
+  `px8-d7` or `dev-px8-7` (`grep -l "px8-d7" ...` -> rc 1). They are not mine and I did not touch them.
+- `zeb_def_ipc_*`: the host's IPC sockets (the family has 246 members; the pre-existing Task-6 check recorded the
+  same family). This module opens no socket in any test except its own TMPDIR endpoints.
+- `anjir-pi-w695iejk`: the `tempfile.mkdtemp(dir="/tmp", prefix="anjir-pi-")` site in
+  `tests/test_pi_adapter.py:137`, `tests/test_pi_register.py:27` and `tests/test_send.py:351` — the hard-coded
+  `/tmp` sites spec §14/plan M21 assigns to **Task 10**, not to Task 7. Counted before/after a run of
+  `U test_pi_adapter.py`: **13 before, 13 after** (the fixture removes its own directory), so the suite does not
+  accumulate them. Recorded, not claimed clean.
+- `/private/tmp/anjir` still holds exactly the two pre-existing pm spike trees (`s24`, `s29`); nothing new.
+- `/private/tmp/anjir-ctl` does not exist: no test in this task creates the production control root (the
+  Task-2 `runtime_roots` seam is patched to the fixture TMPDIR everywhere).
+
+## 3. The production endpoint was never touched
+
+$ pgrep -fl "anjir-runner"  -> rc 1
+$ ls -d /private/tmp/anjir-runner-501 2>&1 -> No such file or directory
+Every `serve`/`connect_runner`/`ensure_runner` call in the task's tests passes an explicit fixture endpoint below
+`$TMPDIR`; `default_endpoint()` is only compared as text (see `test_protocol_frames`, aspect "production endpoint
+is exactly §3 and inside the byte budget").

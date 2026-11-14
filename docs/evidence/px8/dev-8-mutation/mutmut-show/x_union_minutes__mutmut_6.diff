@@ -1,0 +1,12 @@
+# anjirlib.core.seat_runs.x_union_minutes__mutmut_6: survived
+--- anjirlib/core/seat_runs.py
++++ anjirlib/core/seat_runs.py
+@@ -2,7 +2,7 @@
+     """Minutes covered by the union of (start, end) second pairs; parallel runs count once."""
+     total, cur_s, cur_e = 0.0, None, None
+     for s, e in sorted(intervals):
+-        if cur_e is None or s > cur_e:
++        if cur_e is None or s >= cur_e:
+             if cur_e is not None:
+                 total += cur_e - cur_s
+             cur_s, cur_e = s, e

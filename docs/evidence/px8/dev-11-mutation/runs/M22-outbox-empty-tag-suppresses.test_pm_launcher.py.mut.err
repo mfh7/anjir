@@ -1,0 +1,14 @@
+F
+======================================================================
+FAIL: test_hook_noop (test_pm_launcher.HookNoopTest.test_hook_noop) (positive='direct codex_stop with no/empty tag', tag='')
+AC12: with a nonempty seat tag every hook path is silent and touches no input/state/clock/adapter.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_pm_launcher.py", line 189, in test_hook_noop
+    self.assertEqual(
+AssertionError: 0 != 1 : without the seat tag the normal codex_stop path must register the Codex session
+
+----------------------------------------------------------------------
+Ran 1 test in 0.026s
+
+FAILED (failures=1)

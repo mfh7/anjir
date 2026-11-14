@@ -1,0 +1,71 @@
+== Task 2 anchors re-recorded at 2026-10-18T23:23:42Z on HEAD 4617dfc ==
+
+--- plan Task 2 Files: anjirlib/core/context.py:30-45
+    30	_ENCODE_RE = re.compile(r"[^A-Za-z0-9]")
+    31	
+    32	
+    33	def _encode_cwd(cwd):
+    34	    """Spec §3.5: replace every character outside [A-Za-z0-9] with `-`."""
+    35	    return _ENCODE_RE.sub("-", cwd or "")
+    36	
+    37	
+    38	def default_home(env):
+    39	    """The Claude home for transcript lookup: `CLAUDE_HOME` from the supplied env, else `~/.claude`."""
+    40	    return env.get("CLAUDE_HOME") or os.path.expanduser("~/.claude")
+    41	
+    42	
+    43	def transcript_path(row, env):
+    44	    """Spec §3.5: `$CLAUDE_HOME/projects/<encoded sessions.cwd>/<native_id>.jsonl`."""
+    45	    return os.path.join(default_home(env), "projects", _encode_cwd(row["cwd"]), f"{row['native_id']}.jsonl")
+
+--- plan Task 2 Files: anjirlib/core/refresh.py:136-137
+   134	
+   135	
+   136	def _derived_log(native_id, cwd, job_id):
+   137	    return f"/private/tmp/claude-{os.getuid()}/{context._encode_cwd(cwd)}/{native_id}/tasks/{job_id}.output"
+   138	
+   139	
+
+--- plan Task 2 Files: tests/test_context.py:218-227
+   216	        self.assertTrue(out.startswith("context: unavailable ("), out)
+   217	
+   218	    def test_encode_cwd_and_transcript_path_are_exact(self):
+   219	        self.assertEqual(context._encode_cwd("/Users/a.b_c/d e-f9Z"), "-Users-a-b-c-d-e-f9Z")
+   220	        self.assertEqual(context._encode_cwd("AZaz09"), "AZaz09")
+   221	        self.assertEqual(context._encode_cwd(""), "")
+   222	        self.assertEqual(context._encode_cwd(None), "")
+   223	        self.assertEqual(context.default_home({"CLAUDE_HOME": "/h"}), "/h")
+   224	        self.assertEqual(context.default_home({}), os.path.expanduser("~/.claude"))
+   225	        self.assertEqual(context.default_home({"CLAUDE_HOME": ""}), os.path.expanduser("~/.claude"))
+   226	        self.assertEqual(context.transcript_path({"cwd": "/w/a.b", "native_id": "nid"}, {"CLAUDE_HOME": "/h"}),
+   227	                         "/h/projects/-w-a-b/nid.jsonl")
+   228	
+   229	    def test_usage_record_skips_each_non_usage_record(self):
+
+--- plan Task 2 Files: tests/test_refresh.py:172
+   168	            bash_start("b4", ["plain", {"type": "image"}, {"type": "text", "text": bash_text("/p/b4.output")}]),
+   169	            mixed,
+   170	            {"type": "user", "timestamp": TS, "toolUseResult": {"backgroundTaskId": "b6"}})  # no `message` at all
+   171	        jobs, reason = refresh.background_jobs(path, NATIVE, "/work/a.b")
+   172	        derived = lambda job_id: f"/private/tmp/claude-{os.getuid()}/-work-a-b/{NATIVE}/tasks/{job_id}.output"
+   173	        self.assertIsNone(reason)
+   174	        self.assertEqual([(j["id"], j["kind"], j["started"], j["log"], j["end"]) for j in jobs], [
+   175	            ("b1", "bash", "2026-10-01T00:00:01.000Z", "/p/b1.output", None),
+   176	            ("m1", "monitor", "2026-10-01T00:00:02.000Z", derived("m1"), None),
+
+--- plan step 0: tests/test_seat_runs.py:50-57 (pre-step-0 anchor)
+    46	        # PX8 Task 1: fresh/v0/v1/v2 schema and null-preservation matrix, each fixture connected twice.
+    47	        old_ddl = ("CREATE TABLE IF NOT EXISTS seat_runs(\n"
+    48	                   "  id TEXT PRIMARY KEY, slice TEXT NOT NULL, phase TEXT NOT NULL, seat TEXT NOT NULL,\n"
+    49	                   "  model TEXT NOT NULL, project_id TEXT, command TEXT NOT NULL, cwd TEXT NOT NULL,\n"
+    50	                   "  log TEXT NOT NULL, started_at REAL NOT NULL, ended_at REAL, exit_code INTEGER,\n"
+    51	                   "  verdict TEXT, verdict_line TEXT, override_reason TEXT, actor TEXT,\n"
+    52	                   "  seat_address TEXT, harness_ref TEXT);")
+    53	        old_row = ("r-s16", "px8", "develop", "dev", "m", "p", "claude", "/w", "/w/old.log", 10.0,
+    54	                   20.0, 0, "ok", "OK", "why", "a-1", "dev@p", "href")
+    55	        for case in ("fresh", "installed-v2", "pre-seat-v0", "pre-seat-v1"):
+    56	            with self.subTest(px8_schema=case):
+    57	                path = os.path.join(self.tmp.name, "s16-" + case + ".db")
+    58	                if case == "installed-v2":
+    59	                    raw = sqlite3.connect(path, isolation_level=None)
+    60	                    raw.executescript(old_ddl)

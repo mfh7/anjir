@@ -1,0 +1,13 @@
+diff --git a/anjirlib/core/seat_recorder.py b/anjirlib/core/seat_recorder.py
+index 4b09035..c16a48b 100644
+--- a/anjirlib/core/seat_recorder.py
++++ b/anjirlib/core/seat_recorder.py
+@@ -77,7 +77,7 @@ def run_seat(argv, slice, phase, seat, model, log, override=None, env_pairs=(),
+                 try:
+                     os.remove(path)
+                 except OSError:
+-                    pass
++                    raise
+                 _say(stderr, "anjir: seat-run: not started; --override REASON starts it")
+                 conn.close()
+                 return 2

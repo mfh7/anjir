@@ -1,0 +1,14 @@
+.F........
+======================================================================
+FAIL: test_g1_clean_committed_fixture_passes (test_gate.TestGate.test_g1_clean_committed_fixture_passes)
+AC10: the whole report and both env-i TMPDIR values, plus the three §12 TMPDIR cases.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 263, in test_g1_clean_committed_fixture_passes
+    self.assertIn("\nrun r-protected-0 kind=seat ", text)
+AssertionError: '\nrun r-protected-0 kind=seat ' not found in 'gate SLICE=gs REF=HEAD SHA=c5f44ccd8056511f23bbdbe933b3b2ee08de8a96 EXPECTED=2 DATE=2026-10-21T18:58:07Z\n== containment: sh /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/scripts/containment.sh /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmp1ouaw1h4/w/root gs /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmp1ouaw1h4/w/root/.devrun/gs/run-start\ncontainment project=c5f44ccd8056511f23bbdbe933b3b2ee08de8a96 slice=gs since=2023-11-14T22:13:20Z seats=1 result=pass\n== exit 0\ntmpdir: caller /private/tmp/px8-d15 ancestor=/private/tmp/px8-d15\n== clone: git clone --quiet --no-local --no-checkout /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmp1ouaw1h4/w/root/.git /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmp1ouaw1h4/w/root/.devrun/gs/gate/c5f44ccd8056-1\n\n== exit 0\n== checkout: git -C /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmp1ouaw1h4/w/root/.devrun/gs/gate/c5f44ccd8056-1 checkout --quiet --detach c5f44ccd8056511f23bbdbe933b3b2ee08de8a96\n\n== exit 0\n== suite: env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" python3 -m unittest discover -s tests -t tests\n..\n----------------------------------------------------------------------\nRan 2 tests in 0.000s\n\nOK\nsuite TMPDIR=/private/tmp/px8-d15\nsuite TMPDIR=/private/tmp/px8-d15\n== exit 0\n== frozen: env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" python3 scripts/verify_frozen_items.py\nfrozen TMPDIR=/private/tmp/px8-d15\n== exit 0\nRESULT: pass\n'
+
+----------------------------------------------------------------------
+Ran 10 tests in 9.810s
+
+FAILED (failures=1)

@@ -1,0 +1,35 @@
+........FF....................................
+======================================================================
+FAIL: test_outbox_in_turn_is_delivered_and_removed (test_outbox.TestCodexStop.test_outbox_in_turn_is_delivered_and_removed) (seat_tag='r-000000000000')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_outbox.py", line 96, in test_outbox_in_turn_is_delivered_and_removed
+    core_outbox.codex_stop(conn, payload, adapters=adapters, now=now)
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/anjirlib/core/outbox.py", line 207, in codex_stop
+    adapters = adapters or adapters_module.ADAPTERS
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/support.py", line 353, in __bool__
+    self._hit(".__bool__")
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/support.py", line 339, in _hit
+    raise AssertionError(f"seat hook touched {self._label}{what}")
+AssertionError: seat hook touched adapters.__bool__
+
+======================================================================
+FAIL: test_outbox_in_turn_is_delivered_and_removed (test_outbox.TestCodexStop.test_outbox_in_turn_is_delivered_and_removed) (seat_tag='x')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_outbox.py", line 96, in test_outbox_in_turn_is_delivered_and_removed
+    core_outbox.codex_stop(conn, payload, adapters=adapters, now=now)
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/anjirlib/core/outbox.py", line 207, in codex_stop
+    adapters = adapters or adapters_module.ADAPTERS
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/support.py", line 353, in __bool__
+    self._hit(".__bool__")
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/support.py", line 339, in _hit
+    raise AssertionError(f"seat hook touched {self._label}{what}")
+AssertionError: seat hook touched adapters.__bool__
+
+----------------------------------------------------------------------
+Ran 45 tests in 2.272s
+
+FAILED (failures=2)

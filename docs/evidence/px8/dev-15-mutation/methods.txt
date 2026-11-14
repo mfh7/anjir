@@ -1,0 +1,74 @@
+2026-10-21T18:12:52Z
+Task 15 method-identity table. Counts are real method definitions (a line matching
+`^    def test_[a-z0-9_]*(self)`), not the embedded fixture source strings that also contain `def test_a`.
+
+command: git show 7c396de:tests/test_containment.py | grep -cE '^    def test_[a-z0-9_]*\(self'
+command: grep -cE '^    def test_[a-z0-9_]*\(self' tests/test_containment.py
+command: git show 7c396de:tests/test_gate.py | grep -cE '^    def test_[a-z0-9_]*\(self'
+command: grep -cE '^    def test_[a-z0-9_]*\(self' tests/test_gate.py
+
+before test_containment.py: 18
+after  test_containment.py: 18
+before test_gate.py: 10
+after  test_gate.py: 10
+
+--- test_containment.py: method names before (7c396de) ---
+test_interface_matches_spec_block_byte_for_byte
+test_clean_tree_exits_0_with_no_output
+test_non_directory_inputs_exit_2
+test_missing_stamp_exits_2
+test_empty_briefs_exits_2
+test_whole_brief_set_is_scanned
+test_offenders_are_sorted_and_deduplicated
+test_root_and_scratch_descendants_are_allowed
+test_claude_uid_exclusion_in_containment_tmp
+test_allowed_tmp_private_tmp_dev_null_and_urls
+test_home_tokens_allowed_below_root_or_scratch
+test_forbidden_parent_traversal_token
+test_anjir_home_token_is_forbidden
+test_private_tmp_token_is_forbidden
+test_absolute_token_in_another_worktree
+test_post_stamp_effect_in_containment_tmp
+test_sibling_effect_beside_root
+test_injected_rg_error_exits_2
+--- test_containment.py: method names after ---
+test_interface_matches_spec_block_byte_for_byte
+test_clean_tree_exits_0_with_no_output
+test_non_directory_inputs_exit_2
+test_missing_stamp_exits_2
+test_empty_briefs_exits_2
+test_whole_brief_set_is_scanned
+test_offenders_are_sorted_and_deduplicated
+test_root_and_scratch_descendants_are_allowed
+test_claude_uid_exclusion_in_containment_tmp
+test_allowed_tmp_private_tmp_dev_null_and_urls
+test_home_tokens_allowed_below_root_or_scratch
+test_forbidden_parent_traversal_token
+test_anjir_home_token_is_forbidden
+test_private_tmp_token_is_forbidden
+test_absolute_token_in_another_worktree
+test_post_stamp_effect_in_containment_tmp
+test_sibling_effect_beside_root
+test_injected_rg_error_exits_2
+--- test_gate.py: method names before (7c396de) ---
+test_g1_clean_committed_fixture_passes
+test_g2_count_mismatch_and_missing_ok_fail
+test_g3_failing_test_fails_suite_and_still_runs_frozen
+test_g4_frozen_fail_and_error
+test_g5_brief_outside_root_fails_containment_without_clone
+test_g6_bad_input_exits_2_without_report
+test_g7_uncommitted_edit_never_reaches_the_suite
+test_g8_linked_worktree_root_passes
+test_g9_second_run_gets_next_number_and_keeps_first_report
+test_g10_override_lists_offender_and_others_do_not
+--- test_gate.py: method names after ---
+test_g1_clean_committed_fixture_passes
+test_g2_count_mismatch_and_missing_ok_fail
+test_g3_failing_test_fails_suite_and_still_runs_frozen
+test_g4_frozen_fail_and_error
+test_g5_brief_outside_root_fails_containment_without_clone
+test_g6_bad_input_exits_2_without_report
+test_g7_uncommitted_edit_never_reaches_the_suite
+test_g8_linked_worktree_root_passes
+test_g9_second_run_gets_next_number_and_keeps_first_report
+test_g10_override_lists_offender_and_others_do_not

@@ -1,0 +1,25 @@
+changed	claude_oauth_token	1
+new	_claude_lines	2
+new	_kenari_lines	2
+new	_zai_lines	2
+new	checked_epoch	2
+new	claude_usage_data	2
+new	codex_rollout_raw	1
+new	codex_usage_data	4
+new	human_lines	3
+new	jq_round	1
+new	reason_token	1
+verbatim	codex_rows	8
+verbatim	codex_tokens	3
+verbatim	epoch	1
+verbatim	fetch_codex_rollout	18
+verbatim	finite	1
+verbatim	iso	2
+verbatim	mtime	1
+verbatim	parse_codex	18
+verbatim	titled	4
+verbatim	win	12
+
+verbatim 68
+changed 1
+new 20

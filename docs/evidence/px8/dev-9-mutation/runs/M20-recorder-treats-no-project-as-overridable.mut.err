@@ -1,0 +1,13 @@
+......F.....
+======================================================================
+FAIL: test_s15_no_project_and_guards (test_seat_runs_process.ProcBase.test_s15_no_project_and_guards)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 827, in test_s15_no_project_and_guards
+    self.assertNotIn("not started; --override REASON starts it", r.stderr,
+AssertionError: 'not started; --override REASON starts it' unexpectedly found in 'anjir: seat-run: refused: no-project: cwd /private/tmp/px8-d9/uvxbcd8q/outside has no git root (git rev-parse --show-toplevel gives nothing); a plain export or projectless checkout is a hard refusal that --override cannot bypass\nanjir: seat-run: not started; --override REASON starts it\n' : a hard refusal must not suggest an override
+
+----------------------------------------------------------------------
+Ran 12 tests in 23.692s
+
+FAILED (failures=1)

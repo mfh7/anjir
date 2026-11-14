@@ -1,0 +1,113 @@
+..........FFFF.......
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='invalid-slice', slice='Bad Slice')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 353, in query_error_matrix
+    case.assertEqual((rc, out), (2, ""), out)
+AssertionError: Tuples differ: (0, 'containment project=b9a78f1e3d51f0690[425 chars]]\n') != (2, '')
+
+First differing element 0:
+0
+2
+
++ (2, '')
+- (0,
+-  'containment project=b9a78f1e3d51f069012469cd9a96f337282120df slice=Bad Slice '
+-  'since=2023-11-14T22:13:20Z seats=0 result=pass\n'
+-  'refusals\n'
+-  'pm-sessions\n'
+-  'warnings ["stream-missing: '
+-  '/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/.devrun/px2/tmpsanyooa0/anjir-home/runner/mac-stream.ndjson '
+-  'is unreadable; no Mac report rows were ingested. This is a report warning, '
+-  'not an enforcement or completion verdict."]\n') : containment project=b9a78f1e3d51f069012469cd9a96f337282120df slice=Bad Slice since=2023-11-14T22:13:20Z seats=0 result=pass
+refusals
+pm-sessions
+warnings ["stream-missing: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/.devrun/px2/tmpsanyooa0/anjir-home/runner/mac-stream.ndjson is unreadable; no Mac report rows were ingested. This is a report warning, not an enforcement or completion verdict."]
+
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='invalid-slice', slice='')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 353, in query_error_matrix
+    case.assertEqual((rc, out), (2, ""), out)
+AssertionError: Tuples differ: (0, 'containment project=b9a78f1e3d51f0690[416 chars]]\n') != (2, '')
+
+First differing element 0:
+0
+2
+
++ (2, '')
+- (0,
+-  'containment project=b9a78f1e3d51f069012469cd9a96f337282120df slice= '
+-  'since=2023-11-14T22:13:20Z seats=0 result=pass\n'
+-  'refusals\n'
+-  'pm-sessions\n'
+-  'warnings ["stream-missing: '
+-  '/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/.devrun/px2/tmpsanyooa0/anjir-home/runner/mac-stream.ndjson '
+-  'is unreadable; no Mac report rows were ingested. This is a report warning, '
+-  'not an enforcement or completion verdict."]\n') : containment project=b9a78f1e3d51f069012469cd9a96f337282120df slice= since=2023-11-14T22:13:20Z seats=0 result=pass
+refusals
+pm-sessions
+warnings ["stream-missing: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/.devrun/px2/tmpsanyooa0/anjir-home/runner/mac-stream.ndjson is unreadable; no Mac report rows were ingested. This is a report warning, not an enforcement or completion verdict."]
+
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='invalid-slice', slice='px8 ')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 353, in query_error_matrix
+    case.assertEqual((rc, out), (2, ""), out)
+AssertionError: Tuples differ: (0, 'containment project=b9a78f1e3d51f0690[420 chars]]\n') != (2, '')
+
+First differing element 0:
+0
+2
+
++ (2, '')
+- (0,
+-  'containment project=b9a78f1e3d51f069012469cd9a96f337282120df slice=px8  '
+-  'since=2023-11-14T22:13:20Z seats=0 result=pass\n'
+-  'refusals\n'
+-  'pm-sessions\n'
+-  'warnings ["stream-missing: '
+-  '/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/.devrun/px2/tmpsanyooa0/anjir-home/runner/mac-stream.ndjson '
+-  'is unreadable; no Mac report rows were ingested. This is a report warning, '
+-  'not an enforcement or completion verdict."]\n') : containment project=b9a78f1e3d51f069012469cd9a96f337282120df slice=px8  since=2023-11-14T22:13:20Z seats=0 result=pass
+refusals
+pm-sessions
+warnings ["stream-missing: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/.devrun/px2/tmpsanyooa0/anjir-home/runner/mac-stream.ndjson is unreadable; no Mac report rows were ingested. This is a report warning, not an enforcement or completion verdict."]
+
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='invalid-slice', slice='px8/x')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 353, in query_error_matrix
+    case.assertEqual((rc, out), (2, ""), out)
+AssertionError: Tuples differ: (0, 'containment project=b9a78f1e3d51f0690[421 chars]]\n') != (2, '')
+
+First differing element 0:
+0
+2
+
++ (2, '')
+- (0,
+-  'containment project=b9a78f1e3d51f069012469cd9a96f337282120df slice=px8/x '
+-  'since=2023-11-14T22:13:20Z seats=0 result=pass\n'
+-  'refusals\n'
+-  'pm-sessions\n'
+-  'warnings ["stream-missing: '
+-  '/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/.devrun/px2/tmpsanyooa0/anjir-home/runner/mac-stream.ndjson '
+-  'is unreadable; no Mac report rows were ingested. This is a report warning, '
+-  'not an enforcement or completion verdict."]\n') : containment project=b9a78f1e3d51f069012469cd9a96f337282120df slice=px8/x since=2023-11-14T22:13:20Z seats=0 result=pass
+refusals
+pm-sessions
+warnings ["stream-missing: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/.devrun/px2/tmpsanyooa0/anjir-home/runner/mac-stream.ndjson is unreadable; no Mac report rows were ingested. This is a report warning, not an enforcement or completion verdict."]
+
+
+----------------------------------------------------------------------
+Ran 18 tests in 3.892s
+
+FAILED (failures=4)

@@ -1,0 +1,39 @@
+test_probe (__main__.Probe.test_probe) ... FAIL
+test_s09_success_row_and_lines (__main__.Probe.test_s09_success_row_and_lines) ... ok
+test_s10_verdicts_and_exit_codes (__main__.Probe.test_s10_verdicts_and_exit_codes) ... ok
+test_s11_spawn_errors (__main__.Probe.test_s11_spawn_errors) ... FAIL
+test_s12_input_errors (__main__.Probe.test_s12_input_errors) ... ok
+test_s13_args_stdin_passthrough (__main__.Probe.test_s13_args_stdin_passthrough) ... ok
+test_s14_signal_forwarding (__main__.Probe.test_s14_signal_forwarding) ... ok
+test_s15_no_project_and_guards (__main__.Probe.test_s15_no_project_and_guards) ... ok
+test_s16_env (__main__.Probe.test_s16_env) ... ok
+test_s17_override (__main__.Probe.test_s17_override) ... ok
+test_s18_guard_transaction (__main__.Probe.test_s18_guard_transaction) ... ok
+test_s19_guard_transaction_in_process (__main__.Probe.test_s19_guard_transaction_in_process) ... ok
+test_s20_refusal_removal_is_best_effort_and_closes_connection (__main__.Probe.test_s20_refusal_removal_is_best_effort_and_closes_connection) ... ok
+
+======================================================================
+FAIL: test_probe (__main__.Probe.test_probe)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1-tmp/probe_f4.py", line 27, in test_probe
+    self.assertEqual(r.returncode, 0, r.stderr)
+AssertionError: 2 != 0 : seat developer is not a roster seat of this project: no actor recorded
+anjir: seat-run: pf: P2: unsupported Claude account directory /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1-tmp/tmpyw3imioz/caller-profile
+
+
+======================================================================
+FAIL: test_s11_spawn_errors (__main__.Probe.test_s11_spawn_errors)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_seat_runs_process.py", line 199, in test_s11_spawn_errors
+    self.assertEqual(r.returncode, 127, r.stderr)
+AssertionError: 2 != 127 : seat developer is not a roster seat of this project: no actor recorded
+anjir: seat-run: pf: P2: unsupported Claude account directory /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1-tmp/caller-profile
+
+
+----------------------------------------------------------------------
+Ran 13 tests in 15.048s
+
+FAILED (failures=2)
+rc= 2 kind= refusal account= None stderr= ['seat developer is not a roster seat of this project: no actor recorded']

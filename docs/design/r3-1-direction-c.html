@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>anjir office, direction C: the console</title>
+<meta name="description" content="Direction C for the anjir office page: one instrument surface cut into panels, the wait on your verdict read out large, rooms and desks in a bento beside it.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@500&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Console (deal 3/3, seed anjir-office-dashboard-showing-74cb·6ac8b720·2026-11-03·r0) · console: graphite (dark scheme), paper (light scheme)
+ * nav: the top panel of the same surface, wordmark, connection reading, filters, scheme switch · signature: the wait on your verdict read out at display size in the measured face, at the head of one seam-cut surface · states: full, loading, empty room, panel error, disconnected
+ * axes: dark/grotesk-sans/chromatic-amber · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E4 S4 R4 V5 · weakest: S, panels could hold any ops tool; amber is kept for what waits on a person and cool for what the ledger measured, so the colour itself answers the page's question */
+/* Hallmark · answered F19 · fonts per r3-1 choice 8: IBM Plex Sans for reading, IBM Plex Mono for what the ledger wrote, Host Grotesk only for heads */
+/* Hallmark · dismissed 41 · .col and .bg-card are seam and surface layers; text sits on the panels inside and inherits the ink token in both schemes */
+/* Hallmark · dismissed F4 · the side-by-side controls are filter toggles (shadcn Toggle), amber only while pressed; the page has no primary action */
+
+:root {
+  color-scheme: light;
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem; --text-reading: clamp(3rem, 2rem + 3vw, 4.5rem);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --dur-micro: 120ms; --dur-short: 220ms;
+  --container: 1440px; --gutter: 40px;
+  /* paper colourway */
+  --color-paper: oklch(96.5% 0.006 85); --color-paper-2: oklch(98.6% 0.005 85); --color-paper-3: oklch(93.5% 0.008 85);
+  --color-ink: oklch(19% 0.010 60); --color-ink-2: oklch(30% 0.010 60); --color-muted: oklch(45% 0.012 60);
+  --color-rule: oklch(87% 0.008 80); --color-rule-2: oklch(72% 0.01 80);
+  --color-accent: oklch(54% 0.14 70); --color-accent-fill: oklch(80% 0.15 80); --color-accent-ink: oklch(18% 0.04 75); --color-accent-soft: oklch(93% 0.05 85); --color-focus: oklch(50% 0.14 70);
+  --color-cool: oklch(50% 0.14 250); --color-cool-soft: oklch(93% 0.03 245);
+  --color-ok: oklch(46% 0.12 150); --color-ok-soft: oklch(93% 0.035 150); --color-bad: oklch(50% 0.17 25); --color-bad-soft: oklch(93% 0.035 25);
+  --font-display: "Host Grotesk", ui-sans-serif, system-ui, sans-serif; --font-body: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --radius-card: 10px; --radius-ctl: 6px; --rule-hair: 1px;
+  --tracking-display: -0.03em;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --color-paper: oklch(17% 0.008 250); --color-paper-2: oklch(21% 0.009 250); --color-paper-3: oklch(13.5% 0.007 250);
+    --color-ink: oklch(95% 0.005 250); --color-ink-2: oklch(83% 0.008 250); --color-muted: oklch(71% 0.01 250);
+    --color-rule: oklch(31% 0.01 250); --color-rule-2: oklch(42% 0.012 250);
+    --color-accent: oklch(82% 0.15 80); --color-accent-fill: oklch(82% 0.15 80); --color-accent-ink: oklch(18% 0.04 75); --color-accent-soft: oklch(29% 0.05 80); --color-focus: oklch(82% 0.15 80);
+    --color-cool: oklch(77% 0.12 245); --color-cool-soft: oklch(29% 0.05 245);
+    --color-ok: oklch(76% 0.15 150); --color-ok-soft: oklch(24.5% 0.03 150); --color-bad: oklch(70% 0.17 25); --color-bad-soft: oklch(24.5% 0.035 25);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-paper: oklch(17% 0.008 250); --color-paper-2: oklch(21% 0.009 250); --color-paper-3: oklch(13.5% 0.007 250);
+  --color-ink: oklch(95% 0.005 250); --color-ink-2: oklch(83% 0.008 250); --color-muted: oklch(71% 0.01 250);
+  --color-rule: oklch(31% 0.01 250); --color-rule-2: oklch(42% 0.012 250);
+  --color-accent: oklch(82% 0.15 80); --color-accent-fill: oklch(82% 0.15 80); --color-accent-ink: oklch(18% 0.04 75); --color-accent-soft: oklch(29% 0.05 80); --color-focus: oklch(82% 0.15 80);
+  --color-cool: oklch(77% 0.12 245); --color-cool-soft: oklch(29% 0.05 245);
+  --color-ok: oklch(76% 0.15 150); --color-ok-soft: oklch(24.5% 0.03 150); --color-bad: oklch(70% 0.17 25); --color-bad-soft: oklch(24.5% 0.035 25);
+}
+@media (max-width: 60rem) { :root { --gutter: 24px; } }
+@media (max-width: 40rem) { :root { --gutter: 16px; } }
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+html { scrollbar-color: var(--color-rule-2) var(--color-paper); scroll-padding-top: var(--space-2xl); }
+body { margin: 0; background: var(--color-paper); color: var(--color-ink); font-family: var(--font-body); font-size: var(--text-md); line-height: 1.5; caret-color: var(--color-accent); }
+::selection { background: color-mix(in oklab, var(--color-accent) 25%, transparent); }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: 500; letter-spacing: var(--tracking-display); line-height: 1.04; overflow-wrap: break-word; min-width: 0; font-synthesis: none; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+button { font: inherit; color: inherit; }
+a { color: inherit; text-decoration-color: var(--color-rule-2); text-underline-offset: 0.2em; }
+a:hover { text-decoration-color: var(--color-accent); }
+[hidden] { display: none !important; }
+.m { font-family: var(--font-mono); font-variant-numeric: tabular-nums slashed-zero; }
+.cool { color: var(--color-cool); } .amber { color: var(--color-accent); }
+
+/* one surface, cut by 1px seams */
+.surface { display: grid; gap: var(--rule-hair); background: var(--color-rule); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card); overflow: hidden; }
+.surface > * { background: var(--color-paper-2); min-width: 0; }
+.col { display: flex; flex-direction: column; gap: var(--rule-hair); background: var(--color-rule); }
+.col > * { background: var(--color-paper-2); min-width: 0; }
+.col > :last-child { flex: 1; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2xs) var(--space-sm); padding: var(--space-sm) var(--space-md); border-bottom: var(--rule-hair) solid var(--color-rule); }
+
+/* buttons and toggles */
+.btn { display: inline-flex; align-items: center; gap: var(--space-xs); min-height: 34px; padding: 0 var(--space-sm); border: var(--rule-hair) solid var(--color-rule-2); border-radius: var(--radius-ctl); background: var(--color-paper-2); color: var(--color-ink); font-weight: 500; font-size: var(--text-sm); white-space: nowrap; cursor: pointer; position: relative; text-decoration: none; transition: background-color var(--dur-short) var(--ease-out); }
+.btn::after { content: ""; position: absolute; inset: -5px; }
+.btn:hover { background: var(--color-paper-3); }
+.btn:active { background: var(--color-rule); }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn[aria-pressed="true"] { background: var(--color-accent-fill); border-color: var(--color-accent-fill); color: var(--color-accent-ink); }
+
+/* chips carry state only */
+.chip { display: inline-flex; align-items: center; min-height: 22px; padding: 0 var(--space-xs); border: var(--rule-hair) solid var(--color-rule); border-radius: 4px; font-size: var(--text-xs); font-weight: 500; white-space: nowrap; color: var(--color-ink-2); }
+.chip--amber { background: var(--color-accent-soft); border-color: var(--color-accent-soft); color: var(--color-ink); }
+.chip--cool { background: var(--color-cool-soft); border-color: var(--color-cool-soft); color: var(--color-ink); }
+.chip--ok { background: var(--color-ok-soft); border-color: var(--color-ok-soft); color: var(--color-ok); }
+.chip--bad { background: var(--color-bad-soft); border-color: var(--color-bad-soft); color: var(--color-bad); }
+
+/* the reading */
+.reading .unit { font-family: var(--font-display); font-size: var(--text-xl); letter-spacing: 0; color: var(--color-ink-2); }
+.reading { font-family: var(--font-mono); font-size: var(--text-reading); font-weight: 400; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums slashed-zero; }
+
+/* rooms: a bento sized by how many desks a room holds */
+.rooms { display: grid; background: var(--color-paper-2); grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+.rooms > * { background: var(--color-paper-2); min-width: 0; box-shadow: 1px 1px 0 var(--color-rule); }
+.room--big { grid-column: 1 / -1; }
+.strip { background: var(--color-paper-2); }
+.strip > li { box-shadow: 1px 1px 0 var(--color-rule); min-width: 0; }
+.room > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2xs) var(--space-xs); padding: var(--space-sm) var(--space-md); }
+.room > summary::-webkit-details-marker { display: none; }
+.room > summary:hover .rname { color: var(--color-ink); text-decoration: underline; text-decoration-color: var(--color-rule-2); text-underline-offset: 0.2em; }
+.room > summary:focus-visible { outline-offset: -3px; }
+.room[open] .chev { transform: rotate(90deg); }
+.chev { transition: transform var(--dur-short) var(--ease-out); align-self: center; color: var(--color-muted); }
+.desks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); gap: var(--space-xs); padding: 0 var(--space-md) var(--space-md); }
+.desk { background: var(--color-paper-3); border-radius: var(--radius-ctl); padding: var(--space-xs) var(--space-sm); min-width: 0; }
+.desk--seated { background: var(--color-cool-soft); }
+.desk--dead { background: transparent; outline: var(--rule-hair) dashed var(--color-rule-2); outline-offset: -1px; color: var(--color-muted); }
+
+/* trail */
+.trail { list-style: none; margin: 0; padding: var(--space-sm) var(--space-md) var(--space-md); }
+.trail > li { position: relative; padding: 0 0 var(--space-md) var(--space-md); border-left: var(--rule-hair) solid var(--color-rule-2); min-width: 0; }
+.trail > li:last-child { padding-bottom: 0; }
+
+.msg > summary { list-style: none; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-ink-2); }
+.msg > summary::-webkit-details-marker { display: none; }
+.msg[open] > summary { white-space: normal; overflow-wrap: anywhere; }
+.msg > summary:hover { color: var(--color-ink); }
+
+.meter { height: 4px; background: var(--color-paper-3); border-radius: 2px; overflow: hidden; }
+.meter > i { display: block; height: 100%; background: var(--color-cool); }
+
+.tbl { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.tbl th { text-align: left; font-weight: 500; color: var(--color-muted); padding: var(--space-xs) var(--space-md); border-bottom: var(--rule-hair) solid var(--color-rule); white-space: nowrap; }
+.tbl td { padding: var(--space-xs) var(--space-md); border-bottom: var(--rule-hair) solid var(--color-rule); vertical-align: top; }
+.tbl tr:last-child td { border-bottom: 0; }
+.tbl tr.bad td { background: var(--color-bad-soft); }
+.tbl .r { text-align: right; }
+@media (max-width: 40rem) {
+  .tbl thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tbl, .tbl tbody, .tbl tr, .tbl td { display: block; }
+  .tbl tr { display: grid; grid-template-columns: 1fr 1fr; border-bottom: var(--rule-hair) solid var(--color-rule); padding: var(--space-2xs) 0; }
+  .tbl td { border: 0; padding: var(--space-2xs) var(--space-md); }
+  .tbl td::before { content: attr(data-label); display: block; font-size: var(--text-xs); color: var(--color-muted); }
+  .tbl .r { text-align: left; }
+  .tbl td[data-label="Model"] { grid-column: 1 / -1; }
+  .tbl tr.bad td { background: transparent; }
+}
+
+.skel { background: var(--color-paper-3); border-radius: var(--radius-ctl); animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.5; } }
+@media (prefers-reduced-motion: reduce) { .skel { animation: none; } .chev, .btn { transition: none; } }
+.st-loading, .st-error, .banner-off { display: none; }
+body[data-state="loading"] .st-full { display: none; }
+body[data-state="loading"] .st-loading { display: block; }
+body[data-state="error"] .st-error { display: block; }
+body[data-state="error"] .st-errfull { display: none; }
+body[data-state="offline"] .banner-off { display: flex; }
+</style>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>
+  tailwind.config = {
+    corePlugins: { ringWidth: false },
+    theme: {
+      screens: { sm: '40rem', md: '60rem', lg: '72rem', xl: '90rem' },
+      spacing: { 0: '0', px: '1px', '3xs': 'var(--space-3xs)', '2xs': 'var(--space-2xs)', xs: 'var(--space-xs)', sm: 'var(--space-sm)', md: 'var(--space-md)', lg: 'var(--space-lg)', xl: 'var(--space-xl)', '2xl': 'var(--space-2xl)', gutter: 'var(--gutter)' },
+      colors: {
+        transparent: 'transparent', current: 'currentColor', gray: { 400: 'var(--color-muted)' },
+        background: 'var(--color-paper)', card: 'var(--color-paper-2)', muted: 'var(--color-paper-3)',
+        foreground: 'var(--color-ink)', 'foreground-2': 'var(--color-ink-2)', 'muted-foreground': 'var(--color-muted)',
+        border: 'var(--color-rule)', 'border-strong': 'var(--color-rule-2)', primary: 'var(--color-accent)', cool: 'var(--color-cool)',
+        success: 'var(--color-ok)', destructive: 'var(--color-bad)', 'destructive-soft': 'var(--color-bad-soft)'
+      },
+      fontFamily: { display: 'var(--font-display)', sans: 'var(--font-body)', mono: 'var(--font-mono)' },
+      fontSize: { xs: 'var(--text-xs)', sm: 'var(--text-sm)', base: 'var(--text-md)', lg: 'var(--text-lg)', xl: 'var(--text-xl)', '2xl': 'var(--text-2xl)' },
+      extend: { maxWidth: { container: 'var(--container)' } }
+    }
+  };
+</script>
+</head>
+<body>
+<div class="mx-auto max-w-container px-gutter py-lg">
+
+  <div class="surface">
+    <!-- top panel -->
+    <header class="flex flex-wrap items-center gap-x-md gap-y-sm px-md py-sm">
+      <h1 class="text-xl">anjir office</h1>
+      <p class="text-sm text-muted-foreground" role="status">Live at event <span class="m cool">7821</span>, read <span class="cool">12 s</span> ago</p>
+      <div class="ml-auto flex flex-wrap items-center gap-xs" role="group" aria-label="Filters">
+        <button class="btn" type="button" aria-pressed="false" data-filter="dead">Dead over 7 d <span class="m text-xs" data-count>14 hidden</span></button>
+        <button class="btn" type="button" aria-pressed="false" data-filter="old">Messages over 7 d <span class="m text-xs" data-count>31 hidden</span></button>
+        <button class="btn" type="button" id="theme">Dark</button>
+      </div>
+    </header>
+    <div class="banner-off items-center gap-xs px-md py-xs text-sm" role="alert" style="background: var(--color-bad-soft)">
+      <svg class="text-destructive" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 4.17-2.65"/><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/><path d="m2 2 20 20"/></svg>
+      <span>Event stream lost at <span class="m">01:14:07</span>. Values below are from that moment; retrying every 5 s.</span>
+    </div>
+
+    <!-- bento body: left stack and right rail, cut from the same surface -->
+    <div class="grid gap-px bg-border grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_25rem]" style="background: var(--color-rule)">
+      <div class="col">
+        <!-- summary strip -->
+        <nav aria-label="Projects">
+          <div class="st-loading p-md"><div class="skel h-2xl"></div></div>
+          <ul class="strip st-full grid list-none m-0 p-0 grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))]">
+            <li class="bg-card"><a href="#p-anjir" class="block h-full p-md no-underline hover:bg-muted">
+              <span class="block font-display text-base font-medium">anjir</span>
+              <span class="block m text-xs text-muted-foreground">7388333</span>
+              <span class="mt-sm grid grid-cols-3 gap-xs text-xs text-muted-foreground"><span><b class="block m text-lg font-normal text-foreground">4</b>live</span><span><b class="block m text-lg font-normal text-foreground">1</b>seated</span><span><b class="block m text-lg font-normal text-foreground">0</b>blocks</span></span>
+              <span class="mt-sm flex flex-wrap gap-2xs items-center text-xs text-muted-foreground"><span class="m cool">r3</span> release 0.35.0 <span class="chip chip--ok">gate pass</span></span>
+            </a></li>
+            <li class="bg-card"><a href="#p-ao" class="block h-full p-md no-underline hover:bg-muted" style="background: var(--color-accent-soft)">
+              <span class="block font-display text-base font-medium">agent-orchestrator</span>
+              <span class="block m text-xs text-muted-foreground">934d3f2</span>
+              <span class="mt-sm grid grid-cols-3 gap-xs text-xs text-muted-foreground"><span><b class="block m text-lg font-normal text-foreground">0</b>live</span><span><b class="block m text-lg font-normal text-foreground">0</b>seated</span><span><b class="block m text-lg font-normal text-foreground">1</b>pending</span></span>
+              <span class="mt-sm block text-xs text-foreground-2">No run in 41 d</span>
+            </a></li>
+            <li class="bg-card"><a href="#p-ui5" class="block h-full p-md no-underline hover:bg-muted">
+              <span class="block font-display text-base font-medium">UI5 apv-project</span>
+              <span class="block m text-xs text-muted-foreground">ba812cb</span>
+              <span class="mt-sm grid grid-cols-3 gap-xs text-xs text-muted-foreground"><span><b class="block m text-lg font-normal text-foreground">2</b>live</span><span><b class="block m text-lg font-normal text-foreground">0</b>seated</span><span><b class="block m text-lg font-normal text-foreground">0</b>blocks</span></span>
+              <span class="mt-sm block text-xs text-muted-foreground">No seat runs yet</span>
+            </a></li>
+            <li class="bg-card"><a href="#p-abap" class="block h-full p-md no-underline hover:bg-muted">
+              <span class="block font-display text-base font-medium">abapreach</span>
+              <span class="block m text-xs text-muted-foreground">95305fa</span>
+              <span class="mt-sm grid grid-cols-3 gap-xs text-xs text-muted-foreground"><span><b class="block m text-lg font-normal text-foreground">1</b>live</span><span><b class="block m text-lg font-normal text-foreground">0</b>seated</span><span><b class="block m text-lg font-normal text-foreground">0</b>blocks</span></span>
+              <span class="mt-sm block text-xs text-muted-foreground">No seat runs yet</span>
+            </a></li>
+            <li class="bg-card"><a href="#p-more" class="block h-full p-md no-underline hover:bg-muted">
+              <span class="block font-display text-base font-medium">5 more</span>
+              <span class="block text-xs text-muted-foreground">brain-poc, ship and 3 others</span>
+              <span class="mt-sm grid grid-cols-3 gap-xs text-xs text-muted-foreground"><span><b class="block m text-lg font-normal text-foreground">4</b>live</span><span><b class="block m text-lg font-normal text-foreground">0</b>seated</span><span><b class="block m text-lg font-normal text-foreground">0</b>blocks</span></span>
+            </a></li>
+          </ul>
+        </nav>
+
+        <!-- floor -->
+        <section aria-labelledby="h-floor">
+          <div class="panel-head">
+            <h2 id="h-floor" class="text-2xl">Floor</h2>
+            <p class="text-sm text-muted-foreground"><span class="m">11</span> live, <span class="m">1</span> seated, <span class="m">1345</span> old auto sessions left out</p>
+          </div>
+          <div class="st-loading p-md"><div class="skel h-2xl mb-xs"></div><div class="skel h-2xl"></div></div>
+          <div class="rooms st-full">
+            <details class="room room--big" id="p-anjir" open>
+              <summary>
+                <svg class="chev" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <span class="rname font-display text-lg">anjir</span>
+                <span class="m text-xs text-muted-foreground">73883338a884</span>
+                <span class="chip chip--ok">4 live</span>
+                <span class="text-xs text-muted-foreground" data-hide-note="dead">5 dead hidden</span>
+              </summary>
+              <div class="desks">
+                <article class="desk desk--seated">
+                  <p class="text-xs font-medium">Seat project-manager</p>
+                  <p class="m text-sm truncate cool">claude-1c882dd6</p>
+                  <p class="text-xs text-muted-foreground">Opus, <span class="m">claude-opus-5-5</span></p>
+                  <p class="text-xs text-muted-foreground">Seen 10 h ago</p>
+                </article>
+                <article class="desk"><p class="text-xs text-muted-foreground">No seat</p><p class="m text-sm truncate cool">claude-e0c3caf1</p><p class="text-xs text-muted-foreground m">claude-opus-5-5</p><p class="text-xs text-muted-foreground">Seen 7 d ago</p></article>
+                <article class="desk"><p class="text-xs text-muted-foreground">No seat</p><p class="m text-sm truncate cool">claude-8c89e63b</p><p class="text-xs text-muted-foreground m">claude-opus-5-5</p><p class="text-xs text-muted-foreground">Seen 33 d ago</p></article>
+                <article class="desk"><p class="text-xs text-muted-foreground">No seat</p><p class="m text-sm truncate cool">momo-poc</p><p class="text-xs text-muted-foreground m">muse-spark</p><p class="text-xs text-muted-foreground">Seen 31 d ago</p></article>
+                <article class="desk desk--dead" data-hide="dead" hidden><p class="text-xs">Dead</p><p class="m text-sm truncate">claude-4b10e7a2</p><p class="text-xs">Last seen 12 d ago</p></article>
+                <article class="desk desk--dead" data-hide="dead" hidden><p class="text-xs">Dead</p><p class="m text-sm truncate">claude-91d3c0f8</p><p class="text-xs">Last seen 33 d ago</p></article>
+              </div>
+            </details>
+            <details class="room" id="p-ui5" open>
+              <summary>
+                <svg class="chev" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <span class="rname font-display text-lg">UI5 apv-project</span>
+                <span class="chip chip--ok">2 live</span>
+              </summary>
+              <div class="desks">
+                <article class="desk"><p class="text-xs text-muted-foreground">No seat</p><p class="m text-sm truncate cool">claude-0c0eb058</p><p class="text-xs text-muted-foreground">Seen 3 h ago</p></article>
+                <article class="desk"><p class="text-xs text-muted-foreground">No seat</p><p class="m text-sm truncate cool">claude-0a4b64b2</p><p class="text-xs text-muted-foreground">Seen 5 h ago</p></article>
+              </div>
+            </details>
+            <details class="room" id="p-abap" open>
+              <summary>
+                <svg class="chev" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <span class="rname font-display text-lg">abapreach</span>
+                <span class="chip chip--ok">1 live</span>
+              </summary>
+              <div class="desks">
+                <article class="desk"><p class="text-xs text-muted-foreground">No seat</p><p class="m text-sm truncate cool">claude-26df5011</p><p class="text-xs text-muted-foreground">Seen 18 h ago</p></article>
+              </div>
+            </details>
+            <details class="room" id="p-ao" open>
+              <summary>
+                <svg class="chev" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <span class="rname font-display text-lg">agent-orchestrator</span>
+                <span class="chip">0 live</span>
+              </summary>
+              <p class="px-md pb-md text-sm text-muted-foreground">Nobody at a desk. 2 dead sessions hidden; the verdict it asked for is at the top of the rail.</p>
+            </details>
+            <details class="room room--big" id="p-more">
+              <summary>
+                <svg class="chev" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <span class="rname font-display text-lg">5 more projects</span>
+                <span class="chip chip--ok">4 live</span>
+              </summary>
+              <p class="px-md pb-md text-sm text-muted-foreground">brain-poc, ship, lobby-tools, quota-probe and pi-notes.</p>
+            </details>
+          </div>
+        </section>
+
+        <!-- runs -->
+        <section aria-labelledby="h-runs">
+          <div class="panel-head">
+            <h2 id="h-runs" class="text-2xl">Recent seat runs</h2>
+            <p class="text-sm text-muted-foreground"><span class="m">5</span> of the <span class="m">50</span> latest</p>
+          </div>
+          <div class="st-loading p-md"><div class="skel h-xl mb-xs"></div><div class="skel h-xl"></div></div>
+          <p class="st-error px-md py-sm text-sm text-destructive" role="alert"><span class="m">POST /v1/runs</span> timed out after 10 s. <button type="button" class="btn ml-xs">Retry</button></p>
+          <table class="tbl st-full st-errfull">
+            <thead><tr><th>Run</th><th>Slice</th><th>Phase</th><th>Seat</th><th>Model</th><th>Result</th><th class="r">Time</th></tr></thead>
+            <tbody>
+              <tr><td data-label="Run" class="m cool">r-2066fd9c</td><td data-label="Slice">r3</td><td data-label="Phase">develop</td><td data-label="Seat">code-writer</td><td data-label="Model" class="m">deepseek-v4-1-flash</td><td data-label="Result"><span class="chip chip--ok">exit 0</span></td><td data-label="Time" class="r m">10.5 m</td></tr>
+              <tr><td data-label="Run" class="m cool">r-dceaa2fd</td><td data-label="Slice">r3</td><td data-label="Phase">develop</td><td data-label="Seat">code-writer</td><td data-label="Model" class="m">deepseek-v4-1-flash</td><td data-label="Result"><span class="chip chip--ok">exit 0</span></td><td data-label="Time" class="r m">76.2 m</td></tr>
+              <tr><td data-label="Run" class="m cool">r-96758963</td><td data-label="Slice">r3</td><td data-label="Phase">develop</td><td data-label="Seat">code-writer</td><td data-label="Model" class="m">deepseek-v4-1-flash</td><td data-label="Result"><span class="chip chip--ok">exit 0</span></td><td data-label="Time" class="r m">75.7 m</td></tr>
+              <tr class="bad"><td data-label="Run" class="text-muted-foreground">refusal</td><td data-label="Slice">r3</td><td data-label="Phase">develop</td><td data-label="Seat">code-writer</td><td data-label="Model" class="m">gpt-5.6-terra</td><td data-label="Result"><span class="chip chip--bad">refused</span> <span class="text-xs text-foreground-2">no actor for model</span></td><td data-label="Time" class="r text-muted-foreground">none</td></tr>
+              <tr><td data-label="Run" class="m cool">r-883e3f0a</td><td data-label="Slice">r3</td><td data-label="Phase">develop</td><td data-label="Seat">code-writer</td><td data-label="Model" class="m">deepseek-v4-1-flash</td><td data-label="Result"><span class="chip chip--ok">exit 0</span></td><td data-label="Time" class="r m">94.2 m</td></tr>
+            </tbody>
+          </table>
+        </section>
+      </div>
+
+      <!-- rail -->
+      <aside class="col order-first lg:order-none" aria-label="What needs you">
+        <section aria-labelledby="h-need" class="p-md">
+          <div class="flex items-baseline justify-between gap-sm">
+            <h2 id="h-need" class="text-2xl">Needs you</h2>
+            <span class="chip chip--amber">1 verdict</span>
+          </div>
+          <div class="st-loading mt-md"><div class="skel h-2xl"></div></div>
+          <div class="st-full">
+            <p class="mt-md text-sm text-muted-foreground">Waiting for your verdict</p>
+            <p class="reading amber">39<span class="unit"> days</span></p>
+            <p class="mt-sm text-sm"><span class="m cool">claude-2cf7db84</span> asked <span class="font-medium">spec-reviewer</span> in agent-orchestrator.</p>
+            <p class="mt-2xs text-xs text-muted-foreground">Open blocks <span class="m">0</span></p>
+            <a class="btn mt-md" href="#p-ao">Go to agent-orchestrator</a>
+          </div>
+        </section>
+
+        <section aria-labelledby="h-msg">
+          <div class="panel-head">
+            <h2 id="h-msg" class="text-xl">Unanswered</h2>
+            <span class="text-xs text-muted-foreground"><span class="m">2</span> recent, <span class="m">31</span> older hidden</span>
+          </div>
+          <div class="st-loading p-md"><div class="skel h-xl mb-xs"></div><div class="skel h-xl"></div></div>
+          <ol class="trail st-full">
+            <li>
+              <p class="text-sm"><span class="font-medium">project-manager</span> to <span class="font-medium">spec-reviewer</span></p>
+              <p class="text-xs text-muted-foreground">anjir, <span class="cool">2 d</span> ago, seen</p>
+              <details class="msg mt-2xs text-sm"><summary>Spec rev 3 is pushed on r3-1; please review against the design note and the screenshot findings, first line OK or blocking.</summary></details>
+            </li>
+            <li>
+              <p class="text-sm"><span class="font-medium">claude-f5529923</span> to <span class="font-medium">project-manager</span> <span class="chip chip--amber">stale</span></p>
+              <p class="text-xs text-muted-foreground">anjir, <span class="cool">6 d</span> ago</p>
+              <details class="msg mt-2xs text-sm"><summary>blocking: user instruction 13:07 WIB in this session, verbatim: “Tidak dulu. PR #11 tetap tanpa anjir quota; jangan push ke quota-fix”. I will not push to quota-fix until the user lifts that.</summary></details>
+            </li>
+            <li data-hide="old" hidden>
+              <p class="text-sm"><span class="font-medium">spec-reviewer</span> to <span class="font-medium">project-manager</span></p>
+              <p class="text-xs text-muted-foreground">agent-orchestrator, <span class="cool">38 d</span> ago</p>
+              <details class="msg mt-2xs text-sm"><summary>OK with two notes on the seat table: the model column should name the actor, and the retry rule needs a cap.</summary></details>
+            </li>
+            <li data-hide="old" hidden><p class="text-sm text-muted-foreground"><span class="m">30</span> more, oldest 52 d ago.</p></li>
+          </ol>
+        </section>
+
+        <section aria-labelledby="h-comp" class="fill">
+          <div class="panel-head">
+            <h2 id="h-comp" class="text-xl">Competence</h2>
+            <span class="text-xs text-muted-foreground"><span class="m">3</span> of <span class="m">9</span> actors</span>
+          </div>
+          <div class="st-loading p-md"><div class="skel h-xl mb-xs"></div><div class="skel h-xl"></div></div>
+          <p class="st-error px-md py-sm text-sm text-destructive" role="alert"><span class="m">GET /v1/competence</span> answered <span class="m">503</span>. Other panels are current. <button type="button" class="btn mt-xs">Retry</button></p>
+          <ul class="st-full st-errfull list-none m-0 px-md py-sm">
+            <li class="py-xs">
+              <div class="flex items-baseline justify-between gap-sm"><span class="text-sm font-medium">sol</span><span class="m text-lg">91</span></div>
+              <div class="flex items-center justify-between gap-sm text-xs text-muted-foreground"><span>Docs, high tier</span><span class="chip chip--ok">proven</span></div>
+              <div class="meter mt-2xs" role="img" aria-label="Score 91 of 100"><i style="width:91%"></i></div>
+            </li>
+            <li class="py-xs">
+              <div class="flex items-baseline justify-between gap-sm"><span class="text-sm font-medium">code-writer-high</span><span class="m text-lg">82</span></div>
+              <div class="flex items-center justify-between gap-sm text-xs text-muted-foreground"><span>Python, high tier</span><span class="chip chip--ok">proven</span></div>
+              <div class="meter mt-2xs" role="img" aria-label="Score 82 of 100"><i style="width:82%"></i></div>
+            </li>
+            <li class="py-xs">
+              <div class="flex items-baseline justify-between gap-sm"><span class="text-sm font-medium">code-writer-budget</span><span class="m text-lg text-muted-foreground">0</span></div>
+              <div class="flex items-center justify-between gap-sm text-xs text-muted-foreground"><span>Python, mid tier</span><span class="chip">unproven</span></div>
+              <div class="meter mt-2xs" role="img" aria-label="No score yet"><i style="width:0%"></i></div>
+            </li>
+          </ul>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <footer class="mt-lg flex flex-wrap items-center gap-sm text-xs text-muted-foreground">
+    <p>Direction C, the console. Example data shaped after the live page of 2026-11-04.</p>
+    <div class="ml-auto flex flex-wrap gap-2xs" role="group" aria-label="Preview a state">
+      <button class="btn" type="button" data-preview="full" aria-pressed="true">Live</button>
+      <button class="btn" type="button" data-preview="loading" aria-pressed="false">Loading</button>
+      <button class="btn" type="button" data-preview="error" aria-pressed="false">Panel error</button>
+      <button class="btn" type="button" data-preview="offline" aria-pressed="false">Disconnected</button>
+    </div>
+  </footer>
+</div>
+<script>
+(function () {
+  var root = document.documentElement, tbtn = document.getElementById('theme');
+  function cur() { return root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }
+  function label() { var d = cur() === 'dark'; tbtn.textContent = d ? 'Light' : 'Dark'; tbtn.setAttribute('aria-label', 'Switch to the ' + (d ? 'light' : 'dark') + ' scheme'); }
+  tbtn.addEventListener('click', function () { root.dataset.theme = cur() === 'dark' ? 'light' : 'dark'; label(); });
+  label();
+  document.querySelectorAll('[data-filter]').forEach(function (b) {
+    var count = b.querySelector('[data-count]'), base = count.textContent.split(' ')[0];
+    b.addEventListener('click', function () {
+      var on = b.getAttribute('aria-pressed') !== 'true';
+      b.setAttribute('aria-pressed', String(on));
+      count.textContent = base + (on ? ' shown' : ' hidden');
+      document.querySelectorAll('[data-hide="' + b.dataset.filter + '"]').forEach(function (el) { el.hidden = !on; });
+      document.querySelectorAll('[data-hide-note="' + b.dataset.filter + '"]').forEach(function (el) { el.hidden = on; });
+    });
+  });
+  function openHash() { var el = document.getElementById(location.hash.slice(1)); if (el && el.tagName === 'DETAILS') el.open = true; }
+  addEventListener('hashchange', openHash); openHash();
+  document.querySelectorAll('[data-preview]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.body.dataset.state = b.dataset.preview;
+      document.querySelectorAll('[data-preview]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+    });
+  });
+})();
+</script>
+</body>
+</html>

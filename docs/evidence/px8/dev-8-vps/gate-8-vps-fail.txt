@@ -1,0 +1,31 @@
+/home/dev/tmp/px8-gate-8/repo/tests/test_verdicts.py:320: ResourceWarning: unclosed file <_io.BufferedReader name='/home/dev/tmp/px8-gate-8/scratch/tmp/tmp4jgf3_db/b2a.db'>
+  self.assertEqual(open(path, "rb").read(), before)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+....anjir: waive needs --by-user from the user's own terminal
+.....................
+======================================================================
+FAIL: test_runner_reuse (test_seat_runner.RunnerReuseTest.test_runner_reuse) (aspect='the real recorder seam calls ensure_mac_recorder on Mac only')
+Spec §3: flock serialized startup, runner.json identity, 5-second readiness and reuse.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/dev/tmp/px8-gate-8/repo/tests/test_seat_runner.py", line 1084, in test_runner_reuse
+    self.assertEqual(seat_runner._ensure_recorder(self.home), {"pid": 7})
+AssertionError: None != {'pid': 7}
+
+----------------------------------------------------------------------
+Ran 848 tests in 299.088s
+
+FAILED (failures=1, skipped=2)
+
+FAIL: test_runner_reuse (test_seat_runner.RunnerReuseTest.test_runner_reuse) (aspect='the real recorder seam calls ensure_mac_recorder on Mac only')
+Spec §3: flock serialized startup, runner.json identity, 5-second readiness and reuse.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/dev/tmp/px8-gate-8/repo/tests/test_seat_runner.py", line 1084, in test_runner_reuse
+    self.assertEqual(seat_runner._ensure_recorder(self.home), {"pid": 7})
+AssertionError: None != {'pid': 7}
+
+----------------------------------------------------------------------
+Ran 9 tests in 25.709s
+
+FAILED (failures=1)

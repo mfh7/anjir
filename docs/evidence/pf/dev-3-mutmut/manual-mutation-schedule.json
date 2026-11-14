@@ -1,0 +1,1209 @@
+[
+ {
+  "name": "M8-a-execute-token-contents",
+  "path": "anjirlib/core/preflight.py",
+  "old": "            tokens = shlex.split(line, posix=True)",
+  "new": "            tokens = subprocess.run([\"sh\", \"-c\", line], capture_output=True, text=True).stdout.split()",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M8-b-allow-duplicate-keys",
+  "path": "anjirlib/core/preflight.py",
+  "old": "            if not separator or not name or name in fields:",
+  "new": "            if not separator or not name:",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M8-c-allow-malformed-unselected",
+  "path": "anjirlib/core/preflight.py",
+  "old": "        if any(field not in fields for field in REQUIRED_FIELDS):\n            raise _Unreadable()",
+  "new": "        if any(field not in fields for field in REQUIRED_FIELDS):\n            continue",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M8-d-allow-unexpected-lane",
+  "path": "anjirlib/core/preflight.py",
+  "old": "        if row_lane is None or row_lane != lane:      # an unexpected lane anywhere refuses",
+  "new": "        if row_lane is None:      # an unexpected lane anywhere refuses",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M8-e-accept-empty-output",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    if raw.error:\n        return _reader_failure(raw.error)",
+  "new": "    if raw.error:\n        return _reader_failure(raw.error)\n    if not (raw.output or '').strip():\n        return Check(\"P2\", \"pass\", ()), []",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M8-f-drop-required-window-1wk",
+  "path": "anjirlib/core/preflight.py",
+  "old": "REQUIRED_WINDOWS = {\"claude\": (\"5h\", \"1wk\"), \"codex\": (\"5h\", \"1wk\"), \"kenari\": (\"1wk\", \"1mo\"),",
+  "new": "REQUIRED_WINDOWS = {\"claude\": (\"5h\",), \"codex\": (\"5h\", \"1wk\"), \"kenari\": (\"1wk\", \"1mo\"),",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M8-g-drop-required-field-state",
+  "path": "anjirlib/core/preflight.py",
+  "old": "REQUIRED_FIELDS = (\"lane\", \"account\", \"window\", \"resets\", \"read_at\", \"source\", \"state\")",
+  "new": "REQUIRED_FIELDS = (\"lane\", \"account\", \"window\", \"resets\", \"read_at\", \"source\")",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M8-h-ignore-extra-selected-windows",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    selected = sorted((row for row in rows if row[\"account\"] == account), key=lambda row: row[\"window\"])",
+  "new": "    selected = sorted((row for row in rows if row[\"account\"] == account and row[\"window\"] in REQUIRED_WINDOWS[lane]), key=lambda row: row[\"window\"])",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M9-a-no-chatgpt-normalization",
+  "path": "anjirlib/core/preflight.py",
+  "old": "LANE_ALIASES = {\"claude\": \"claude\", \"codex\": \"codex\", \"chatgpt\": \"codex\", \"kenari\": \"kenari\", \"zai\": \"zai\"}",
+  "new": "LANE_ALIASES = {\"claude\": \"claude\", \"codex\": \"codex\", \"kenari\": \"kenari\", \"zai\": \"zai\"}",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M9-b-allow-normalized-duplicate-rows",
+  "path": "anjirlib/core/preflight.py",
+  "old": "        if key in seen:                               # codex/chatgpt normalize to one lane\n            raise _Unreadable()",
+  "new": "        if key in seen:                               # codex/chatgpt normalize to one lane\n            pass",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M9-c-unselected-quality-governs",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    selected = sorted((row for row in rows if row[\"account\"] == account), key=lambda row: row[\"window\"])",
+  "new": "    selected = sorted(rows, key=lambda row: row[\"window\"])",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M10-a-reject-exit-3",
+  "path": "anjirlib/core/preflight.py",
+  "old": "READER_EXIT_CODES = (0, 3)",
+  "new": "READER_EXIT_CODES = (0,)",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M10-b-accept-exit-2",
+  "path": "anjirlib/core/preflight.py",
+  "old": "READER_EXIT_CODES = (0, 3)",
+  "new": "READER_EXIT_CODES = (0, 2, 3)",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M10-c-ignore-timeout-and-missing-reader",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    if raw.returncode not in READER_EXIT_CODES:\n        return _reader_failure(raw.error or f\"exit {raw.returncode}\")",
+  "new": "    if raw.returncode is None:\n        return Check(\"P2\", \"pass\", ()), []\n    if raw.returncode not in READER_EXIT_CODES:\n        return _reader_failure(raw.error or f\"exit {raw.returncode}\")",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M10-d-locate-reader-from-cwd",
+  "path": "anjirlib/core/preflight.py",
+  "old": "CAPACITY_SCRIPT = Path(__file__).resolve().parents[2] / \"scripts\" / \"capacity.sh\"",
+  "new": "CAPACITY_SCRIPT = Path(\"scripts\") / \"capacity.sh\"",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M10-e-inherit-capacity-sections",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    env[\"CAPACITY_SECTIONS\"] = lane",
+  "new": "    env.setdefault(\"CAPACITY_SECTIONS\", lane)",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M10-f-forward-caller-stdin",
+  "path": "anjirlib/core/preflight.py",
+  "old": "        proc = subprocess.run([\"sh\", str(CAPACITY_SCRIPT), \"--machine\"], stdin=subprocess.DEVNULL,",
+  "new": "        proc = subprocess.run([\"sh\", str(CAPACITY_SCRIPT), \"--machine\"],",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M10-g-change-deadline",
+  "path": "anjirlib/core/preflight.py",
+  "old": "CAPACITY_DEADLINE = 60",
+  "new": "CAPACITY_DEADLINE = 30",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M11-a-age-strictly-under-1800",
+  "path": "anjirlib/core/preflight.py",
+  "old": "        elif now - read_at > FRESHNESS_LIMIT:",
+  "new": "        elif now - read_at >= FRESHNESS_LIMIT:",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M11-b-allow-future-read-at",
+  "path": "anjirlib/core/preflight.py",
+  "old": "        elif read_at > now:\n            reasons.append(\"read_at is in the future\")",
+  "new": "        elif read_at > now:\n            pass",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M11-c-allow-reset-at-or-past-now",
+  "path": "anjirlib/core/preflight.py",
+  "old": "        elif resets <= now:\n            reasons.append(\"reset is not after the evaluation time\")",
+  "new": "        elif resets < now:\n            reasons.append(\"reset is not after the evaluation time\")",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M11-d-accept-non-ok-state",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    if row[\"state\"] != \"ok\":\n        reasons.append(f\"state is {row['state']}\")",
+  "new": "    if row[\"state\"] not in (\"ok\", \"stale\"):\n        reasons.append(f\"state is {row['state']}\")",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M11-e-accept-rollout-source",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    if row[\"source\"] != \"api\":",
+  "new": "    if row[\"source\"] not in (\"api\", \"rollout\"):",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M11-f-accept-missing-read-at",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    if row[\"read_at\"] == \"-\":\n        reasons.append(\"read_at is missing\")",
+  "new": "    if row[\"read_at\"] == \"-\":\n        pass",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M11-g-dash-becomes-zero",
+  "path": "anjirlib/core/preflight.py",
+  "old": "        raw = row.get(\"used_pct\", \"\")\n        if not _PCT_RE.fullmatch(raw):",
+  "new": "        raw = row.get(\"used_pct\", \"\") or \"0\"\n        raw = \"0\" if raw == \"-\" else raw\n        if not _PCT_RE.fullmatch(raw):",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M12-a-fit-strictly-under-95",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    return Decimal(row[\"used_pct\"]) + estimate.value <= FIT_CEILING",
+  "new": "    return Decimal(row[\"used_pct\"]) + estimate.value < FIT_CEILING",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M12-b-fit-ceiling-100",
+  "path": "anjirlib/core/preflight.py",
+  "old": "FIT_CEILING = Decimal(95)",
+  "new": "FIT_CEILING = Decimal(100)",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M12-c-rp-strictly-greater",
+  "path": "anjirlib/core/preflight.py",
+  "old": "        return Decimal(int(row[\"remaining_rp\"])) >= estimate.value",
+  "new": "        return Decimal(int(row[\"remaining_rp\"])) > estimate.value",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M12-d-accept-insufficient-second-window",
+  "path": "anjirlib/core/preflight.py",
+  "old": "        if not quality and not _fits(row, lane, estimate):\n            fit_reasons.append(Reason(\"fit\", f\"P2: estimate {estimate.text} does not fit \"\n                                             f\"{lane}/{account}/{row['window']}\"))",
+  "new": "        if not quality and not _fits(row, lane, estimate):\n            fit_reasons.append(Reason(\"fit\", f\"P2: estimate {estimate.text} does not fit \"\n                                             f\"{lane}/{account}/{row['window']}\"))\n            break",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M12-e-convert-rp-to-pct",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    if estimate.unit != expected_unit:",
+  "new": "    if estimate.unit != expected_unit and not (estimate.unit == \"rp\" and expected_unit == \"pct\"):",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M12-f-ignore-unit-mismatch",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    if estimate.unit != expected_unit:\n        return Check(\"P2\", \"fail\", (Reason(\"unit\", f\"P2: estimate unit {estimate.unit} does not match lane {lane}\"),)), []",
+  "new": "    if estimate.unit != expected_unit and lane == \"kenari\":\n        return Check(\"P2\", \"fail\", (Reason(\"unit\", f\"P2: estimate unit {estimate.unit} does not match lane {lane}\"),)), []",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M12-g-user-report-bypass",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    if reasons:\n        return Check(\"P2\", \"fail\", tuple(reasons)), metadata",
+  "new": "    if any(\"user-report\" in row.get(\"reason\", \"\") + row.get(\"note\", \"\") for row in selected):\n        return Check(\"P2\", \"pass\", ()), metadata\n    if reasons:\n        return Check(\"P2\", \"fail\", tuple(reasons)), metadata",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M13-a-accept-nonfinite-pct",
+  "path": "anjirlib/core/preflight.py",
+  "old": "_PCT_RE = re.compile(r\"^[0-9]+(?:\\.[0-9]+)?$\")",
+  "new": "_PCT_RE = re.compile(r\"^(?:[0-9]+(?:\\.[0-9]+)?|NaN|Infinity|-?inf)$\")",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M13-b-accept-negative-pct",
+  "path": "anjirlib/core/preflight.py",
+  "old": "_PCT_RE = re.compile(r\"^[0-9]+(?:\\.[0-9]+)?$\")",
+  "new": "_PCT_RE = re.compile(r\"^-?[0-9]+(?:\\.[0-9]+)?$\")",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M13-c-accept-over-range-pct",
+  "path": "anjirlib/core/preflight.py",
+  "old": "        if not (Decimal(0) <= Decimal(raw) <= Decimal(100)):\n            return [f\"used_pct {raw} is outside [0,100]\"]",
+  "new": "        if not (Decimal(0) <= Decimal(raw)):\n            return [f\"used_pct {raw} is outside [0,100]\"]",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M13-d-accept-fractional-counts",
+  "path": "anjirlib/core/preflight.py",
+  "old": "_INT_RE = re.compile(r\"^[0-9]+$\")",
+  "new": "_INT_RE = re.compile(r\"^[0-9]+(?:\\.[0-9]+)?$\")",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M13-e-accept-zero-limit",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    elif int(limit) == 0:\n        reasons.append(\"limit must be greater than zero\")",
+  "new": "    elif int(limit) < 0:\n        reasons.append(\"limit must be greater than zero\")",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M13-f-round-zai-before-comparing",
+  "path": "anjirlib/core/preflight.py",
+  "old": "        return Fraction(100 * used) + Fraction(estimate.value) * limit <= Fraction(FIT_CEILING) * limit",
+  "new": "        return round(100 * used / limit) + estimate.value <= FIT_CEILING",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M13-g-ignore-unknown-unit-extra-window",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    for window in sorted(set(REQUIRED_WINDOWS[lane]) - present):",
+  "new": "    for window in sorted(set(REQUIRED_WINDOWS[lane]) - present):\n        pass",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M8-i-execute-expansion-marker",
+  "path": "anjirlib/core/preflight.py",
+  "old": "            tokens = shlex.split(line, posix=True)",
+  "new": "            tokens = shlex.split(os.popen(line).read()) if \"$(\" in line or \"`\" in line else shlex.split(line, posix=True)",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M9-d-codex-chatgpt-not-one-lane",
+  "path": "anjirlib/core/preflight.py",
+  "old": "        key = (row_lane, row[\"account\"], row[\"window\"])",
+  "new": "        key = (fields[\"lane\"].lower(), row[\"account\"], row[\"window\"])",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M10-h-reader-argv-extra-flag",
+  "path": "anjirlib/core/preflight.py",
+  "old": "        proc = subprocess.run([\"sh\", str(CAPACITY_SCRIPT), \"--machine\"], stdin=subprocess.DEVNULL,",
+  "new": "        proc = subprocess.run([\"sh\", str(CAPACITY_SCRIPT)], stdin=subprocess.DEVNULL,",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M10-i-capture-stderr-not-stdout",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    return CapacityRead(proc.returncode, proc.stdout or \"\", (proc.stderr or \"\").strip() or None)",
+  "new": "    return CapacityRead(proc.returncode, proc.stderr or \"\", (proc.stderr or \"\").strip() or None)",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M11-h-ignore-missing-read-at-entirely",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    if row[\"read_at\"] == \"-\":\n        reasons.append(\"read_at is missing\")\n    else:",
+  "new": "    if row[\"read_at\"] == \"-\":\n        pass\n    else:",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M12-h-accept-unknown-unit-extra-window",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    selected = sorted((row for row in rows if row[\"account\"] == account), key=lambda row: row[\"window\"])",
+  "new": "    selected = sorted((row for row in rows if row[\"account\"] == account and (row[\"window\"] in REQUIRED_WINDOWS[lane] or row.get(\"unit\"))), key=lambda row: row[\"window\"])",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M13-h-accept-negative-counts",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    if not _INT_RE.fullmatch(used):\n        reasons.append(f\"used {one_line(used)} is not a nonnegative integer\")",
+  "new": "    if not re.fullmatch(r\"-?[0-9]+\", used or \"\"):\n        reasons.append(f\"used {one_line(used)} is not a nonnegative integer\")",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M13-i-accept-used-above-limit",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    elif _INT_RE.fullmatch(used) and int(used) > int(limit):\n        reasons.append(f\"used {used} exceeds limit {limit}\")",
+  "new": "    elif _INT_RE.fullmatch(used) and int(used) > int(limit) + 10:\n        reasons.append(f\"used {used} exceeds limit {limit}\")",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M8-d-allow-unexpected-lane-retry",
+  "path": "anjirlib/core/preflight.py",
+  "old": "        if row_lane is None or row_lane != lane:      # an unexpected lane anywhere refuses",
+  "new": "        if row_lane is None:      # an unexpected lane anywhere refuses",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M8-g-drop-required-field-state-retry",
+  "path": "anjirlib/core/preflight.py",
+  "old": "REQUIRED_FIELDS = (\"lane\", \"account\", \"window\", \"resets\", \"read_at\", \"source\", \"state\")",
+  "new": "REQUIRED_FIELDS = (\"lane\", \"account\", \"window\", \"resets\", \"read_at\", \"source\")",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M12-g-user-report-bypass-retry",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    if reasons:\n        return Check(\"P2\", \"fail\", tuple(reasons)), metadata",
+  "new": "    if any(\"user-report\" in row.get(\"reason\", \"\") + row.get(\"note\", \"\") + row.get(\"source_note\", \"\") + row.get(\"freshness\", \"\") for row in selected):\n        return Check(\"P2\", \"pass\", ()), metadata\n    if reasons:\n        return Check(\"P2\", \"fail\", tuple(reasons)), metadata",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M13-b-accept-negative-pct-retry",
+  "path": "anjirlib/core/preflight.py",
+  "old": "_PCT_RE = re.compile(r\"^[0-9]+(?:\\.[0-9]+)?$\")",
+  "new": "_PCT_RE = re.compile(r\"^-?[0-9]+(?:\\.[0-9]+)?$\")",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "M13-g-ignore-extra-selected-window-quality",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    for row in selected:\n        # R5: a non-OK row already fails; its numeric fields may be `-` and never become zero.\n        quality = _row_reasons(row, now)",
+  "new": "    for row in selected:\n        # R5: a non-OK row already fails; its numeric fields may be `-` and never become zero.\n        quality = [] if row[\"window\"] not in REQUIRED_WINDOWS[lane] else _row_reasons(row, now)",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "N1-account-dir-not-checked",
+  "path": "anjirlib/core/preflight.py",
+  "old": "        if not os.path.isdir(resolved):",
+  "new": "        if False:",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "N2-account-b-without-config",
+  "path": "anjirlib/core/preflight.py",
+  "old": "        elif not env.get(\"CLAUDE_CONFIG_DIR\"):",
+  "new": "        elif False:",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "N3-estimate-two-decimals",
+  "path": "anjirlib/core/preflight.py",
+  "old": "_ESTIMATE_RE = re.compile(r\"^(?P<value>[0-9]+(?:\\.[0-9]{1,2})?)(?P<unit>pct)$\")",
+  "new": "_ESTIMATE_RE = re.compile(r\"^(?P<value>[0-9]+(?:\\.[0-9]+)?)(?P<unit>pct)$\")",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "N4-estimate-over-100",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    if match.group(\"unit\") == \"pct\" and value > 100:",
+  "new": "    if match.group(\"unit\") == \"pct\" and value > 1000:",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "N5-rp-estimate-accepts-fraction",
+  "path": "anjirlib/core/preflight.py",
+  "old": "_RP_ESTIMATE_RE = re.compile(r\"^(?P<value>[0-9]+)(?P<unit>rp)$\")",
+  "new": "_RP_ESTIMATE_RE = re.compile(r\"^(?P<value>[0-9]+(?:\\.[0-9]+)?)(?P<unit>rp)$\")",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "N6-lane-prefix-bare-claude",
+  "path": "anjirlib/core/preflight.py",
+  "old": "LANE_PREFIXES = ((\"claude-\", \"claude\"), (\"openai/\", \"codex\"), (\"kenari/\", \"kenari\"), (\"zai/\", \"zai\"))",
+  "new": "LANE_PREFIXES = ((\"claude\", \"claude\"), (\"openai/\", \"codex\"), (\"kenari/\", \"kenari\"), (\"zai/\", \"zai\"))",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "N7-empty-config-not-cleared",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    if config == \"\":\n        # An empty explicit override clears the child variable before both check and spawn.\n        env.pop(\"CLAUDE_CONFIG_DIR\", None)\n        config = None",
+  "new": "    if config == \"\":\n        return None, None, env, (Reason(\"account\", \"P2: unsupported Claude account directory <empty>\"),)",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "N8-explicit-default-not-removed",
+  "path": "anjirlib/core/preflight.py",
+  "old": "        env.pop(\"CLAUDE_CONFIG_DIR\", None)   # account a: removed even for an explicit default path",
+  "new": "        pass   # account a: removed even for an explicit default path",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "N9-symlinked-account-b-not-resolved",
+  "path": "anjirlib/core/preflight.py",
+  "old": "        resolved = os.path.realpath(config)",
+  "new": "        resolved = config",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "N10-reader-ignores-account-a",
+  "path": "anjirlib/core/preflight.py",
+  "old": "        if account == \"a\":\n            env.pop(\"CLAUDE_CONFIG_DIR\", None)\n        elif not env.get(\"CLAUDE_CONFIG_DIR\"):",
+  "new": "        if False:\n            env.pop(\"CLAUDE_CONFIG_DIR\", None)\n        elif not env.get(\"CLAUDE_CONFIG_DIR\"):",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "N11-detail-not-bounded",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    detail = one_line(detail)[:DETAIL_LIMIT]",
+  "new": "    detail = one_line(detail)",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "N12-metadata-includes-raw-output",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    return {\"lane\": row[\"lane\"], \"account\": row[\"account\"], \"window\": row[\"window\"],",
+  "new": "    return {\"lane\": row[\"lane\"], \"account\": row[\"account\"], \"window\": row[\"window\"], \"reason\": row.get(\"reason\"),",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "N1-account-dir-not-checked-retry",
+  "path": "anjirlib/core/preflight.py",
+  "old": "        if not os.path.isdir(resolved):",
+  "new": "        if False:",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "N6-lane-prefix-bare-claude-retry",
+  "path": "anjirlib/core/preflight.py",
+  "old": "LANE_PREFIXES = ((\"claude-\", \"claude\"), (\"openai/\", \"codex\"), (\"kenari/\", \"kenari\"), (\"zai/\", \"zai\"))",
+  "new": "LANE_PREFIXES = ((\"claude\", \"claude\"), (\"openai/\", \"codex\"), (\"kenari/\", \"kenari\"), (\"zai/\", \"zai\"))",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "N11-detail-not-bounded-retry",
+  "path": "anjirlib/core/preflight.py",
+  "old": "    detail = one_line(detail)[:DETAIL_LIMIT]",
+  "new": "    detail = one_line(detail)",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "N1-account-dir-not-checked-retry2",
+  "path": "anjirlib/core/preflight.py",
+  "old": "        if not os.path.isdir(resolved):",
+  "new": "        if False:",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "C1b-test-pinned-lane-table",
+  "path": "tests/test_preflight.py",
+  "old": "LANE_REQUIRED = {\"claude\": [\"1wk\", \"5h\"], \"codex\": [\"1wk\", \"5h\"], \"kenari\": [\"1mo\", \"1wk\"],",
+  "new": "LANE_REQUIRED = {\"claude\": [\"5h\"], \"codex\": [\"1wk\", \"5h\"], \"kenari\": [\"1mo\", \"1wk\"],",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "C2-helper-git-root",
+  "path": "tests/pf_helpers.py",
+  "old": "    git(repo, \"init\", \"-q\")",
+  "new": "    pass",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-p",
+   "test_preflight.py"
+  ]
+ },
+ {
+  "name": "C3-count-suppressed",
+  "path": "tests/test_preflight.py",
+  "old": "    def test_p2_contract_parser(self):",
+  "new": "    def _test_p2_contract_parser(self):",
+  "cmd": [
+   "/Users/user/.anjir/venv/bin/python",
+   "-B",
+   "-m",
+   "unittest",
+   "discover",
+   "-s",
+   "tests",
+   "-t",
+   "tests"
+  ]
+ }
+]

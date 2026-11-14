@@ -1,0 +1,562 @@
+[
+  {
+    "id": "M25-cutoff-strict",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: the stamp cutoff is inclusive (started_at >= since)",
+    "edits": [
+      {
+        "anchor": "        \"SELECT * FROM seat_runs WHERE project_id IS ? AND slice=? AND started_at>=? AND \"\n",
+        "replacement": "        \"SELECT * FROM seat_runs WHERE project_id IS ? AND slice=? AND started_at>? AND \"\n"
+      }
+    ]
+  },
+  {
+    "id": "M25-omit-project",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: rows are selected for this project only",
+    "edits": [
+      {
+        "anchor": "        \"SELECT * FROM seat_runs WHERE project_id IS ? AND slice=? AND started_at>=? AND \"\n",
+        "replacement": "        \"SELECT * FROM seat_runs WHERE ? IS NOT NULL AND slice=? AND started_at>=? AND \"\n"
+      }
+    ]
+  },
+  {
+    "id": "M25-omit-slice",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: rows are selected for this slice only",
+    "edits": [
+      {
+        "anchor": "        \"SELECT * FROM seat_runs WHERE project_id IS ? AND slice=? AND started_at>=? AND \"\n",
+        "replacement": "        \"SELECT * FROM seat_runs WHERE project_id IS ? AND ?=? AND started_at>=? AND \"\n"
+      }
+    ]
+  },
+  {
+    "id": "M25-exit-precedence",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: any active row is 2 even when another row would fail",
+    "edits": [
+      {
+        "anchor": "        code = 2 if 2 in results else (1 if 1 in results else 0)",
+        "replacement": "        code = 1 if 1 in results else (2 if 2 in results else 0)"
+      }
+    ]
+  },
+  {
+    "id": "M25-legacy-not-protected",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a711/\u00a712: a legacy kind-NULL row is an executed protected seat",
+    "edits": [
+      {
+        "anchor": "        + seat_runs._executed(conn) + \" ORDER BY started_at, id\", (project_id, slice, since)).fetchall()",
+        "replacement": "        + \"kind='seat'\" + \" ORDER BY started_at, id\", (project_id, slice, since)).fetchall()"
+      }
+    ]
+  },
+  {
+    "id": "M25-command-fails-containment",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: a nonzero command exit is not a containment failure",
+    "edits": [
+      {
+        "anchor": "    if row.get(\"self_test\") != \"pass\":\n        return 1\n    return 0",
+        "replacement": "    if row.get(\"self_test\") != \"pass\":\n        return 1\n    if row.get(\"exit_code\"):\n        return 1\n    return 0"
+      }
+    ]
+  },
+  {
+    "id": "M25-count-refusals",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: refusal rows never set this exit and are never counted as seats",
+    "edits": [
+      {
+        "anchor": "        + seat_runs._executed(conn) + \" ORDER BY started_at, id\", (project_id, slice, since)).fetchall()",
+        "replacement": "        + \"1\" + \" ORDER BY started_at, id\", (project_id, slice, since)).fetchall()"
+      }
+    ]
+  },
+  {
+    "id": "M25-require-nonzero-seats",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: zero selected seats is vacuously pass",
+    "edits": [
+      {
+        "anchor": "        results = [_seat_result(row, platform) for row in runs]\n",
+        "replacement": "        results = [_seat_result(row, platform) for row in runs] + ([2] if not runs else [])\n"
+      }
+    ]
+  },
+  {
+    "id": "M25-omit-header-field",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: the fixed first line carries result=pass|fail|error",
+    "edits": [
+      {
+        "anchor": "               f\"seats={len(runs)} result={result}\"]",
+        "replacement": "               f\"seats={len(runs)}\"]"
+      }
+    ]
+  },
+  {
+    "id": "M25-omit-marker-field",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: marker and peak are always printed",
+    "edits": [
+      {
+        "anchor": "    out.append(f\"{indent}  marker={marker} peak-events-per-second={'-' if peak is None else int(peak)}\")",
+        "replacement": "    out.append(f\"{indent}  peak-events-per-second={'-' if peak is None else int(peak)}\")"
+      }
+    ]
+  },
+  {
+    "id": "M25-omit-class-unresolved",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: all four class counts are always printed",
+    "edits": [
+      {
+        "anchor": "    for cls in (\"expected-denied\", \"allowed-shared\", \"unresolved\"):",
+        "replacement": "    for cls in (\"expected-denied\", \"allowed-shared\"):"
+      }
+    ]
+  },
+  {
+    "id": "M25-omit-escaping",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: untrusted paths/processes are JSON-escaped",
+    "edits": [
+      {
+        "anchor": "    return json.dumps(\"\" if value is None else str(value), ensure_ascii=False)",
+        "replacement": "    return (\"\" if value is None else str(value))"
+      }
+    ]
+  },
+  {
+    "id": "M25-unstable-order",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: denied rows are ordered by at,id",
+    "edits": [
+      {
+        "anchor": "        \"WHERE project_id IS ? AND run_id=? AND at>=? ORDER BY at, id\", (project_id, run_id, since))]",
+        "replacement": "        \"WHERE project_id IS ? AND run_id=? AND at>=? ORDER BY id\", (project_id, run_id, since))]"
+      }
+    ]
+  },
+  {
+    "id": "M25-non-unique-paths",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: the count-path arrays are unique and sorted",
+    "edits": [
+      {
+        "anchor": "    unique = {}\n    for path in paths:\n        unique.setdefault((path is None, path or \"\"), path)\n    return json.dumps([unique[key] for key in sorted(unique)], ensure_ascii=False, separators=(\",\", \":\"))",
+        "replacement": "    return json.dumps(sorted(paths), ensure_ascii=False, separators=(\",\", \":\"))"
+      }
+    ]
+  },
+  {
+    "id": "M25-unreadable-stream-fails",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: an unavailable stream is a warning, never a verdict",
+    "edits": [
+      {
+        "anchor": "        if warnings:\n            existing = []",
+        "replacement": "        if warnings:\n            raise ValueError(\"stream unavailable\")"
+      }
+    ]
+  },
+  {
+    "id": "M25-unreadable-ledger-passes",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: an unreadable ledger is exit 2",
+    "edits": [
+      {
+        "anchor": "        err.write(message + \"\\n\")\n        err.flush()\n        return 2",
+        "replacement": "        err.write(message + \"\\n\")\n        err.flush()\n        return 0"
+      }
+    ]
+  },
+  {
+    "id": "M25-omit-schema-check",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: a malformed required schema is exit 2",
+    "edits": [
+      {
+        "anchor": "    error = _schema_error(conn)",
+        "replacement": "    error = None"
+      }
+    ]
+  },
+  {
+    "id": "M25-future-stamp-accepted",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: a future stamp is exit 2",
+    "edits": [
+      {
+        "anchor": "    if since > now:",
+        "replacement": "    if since > now + 10 ** 9:"
+      }
+    ]
+  },
+  {
+    "id": "M25-report-cutoff-strict",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: report events are read from the stamp (inclusive)",
+    "edits": [
+      {
+        "anchor": "        \"WHERE project_id IS ? AND run_id=? AND at>=? ORDER BY at, id\", (project_id, run_id, since))]",
+        "replacement": "        \"WHERE project_id IS ? AND run_id=? AND at>? ORDER BY at, id\", (project_id, run_id, since))]"
+      }
+    ]
+  },
+  {
+    "id": "M25-omit-pm-rows",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: overlapping PM rows are printed separately",
+    "edits": [
+      {
+        "anchor": "        out.append(\"pm-sessions\")",
+        "replacement": "        out.append(\"pm-sessions\")\n        pm_rows = []"
+      }
+    ]
+  },
+  {
+    "id": "M25-omit-refusals",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: refusal rows are printed (and never judged)",
+    "edits": [
+      {
+        "anchor": "        out.append(\"refusals\")",
+        "replacement": "        out.append(\"refusals\")\n        refusals = []"
+      }
+    ]
+  },
+  {
+    "id": "M25-stamp-regular-file",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: STAMP must be a regular file",
+    "edits": [
+      {
+        "anchor": "    if not os.path.isfile(stamp):",
+        "replacement": "    if not os.path.exists(stamp):"
+      }
+    ]
+  },
+  {
+    "id": "M25-stamp-readable",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: STAMP must be readable",
+    "edits": [
+      {
+        "anchor": "    if not os.access(stamp, os.R_OK):",
+        "replacement": "    if False:"
+      }
+    ]
+  },
+  {
+    "id": "M25-git-root-required",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: ROOT must itself be the git worktree root",
+    "edits": [
+      {
+        "anchor": "    if not top or os.path.realpath(top) != real:",
+        "replacement": "    if not top:"
+      }
+    ]
+  },
+  {
+    "id": "M25-project-required",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: an absent project is exit 2",
+    "edits": [
+      {
+        "anchor": "    if not project:",
+        "replacement": "    if False:"
+      }
+    ]
+  },
+  {
+    "id": "M25-invalid-slice-accepted",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: a bad slice is exit 2",
+    "edits": [
+      {
+        "anchor": "        if not seat_runs.SLICE_RE.fullmatch(slice or \"\"):",
+        "replacement": "        if False:"
+      }
+    ]
+  },
+  {
+    "id": "M25-root-directory",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: ROOT must be a directory",
+    "edits": [
+      {
+        "anchor": "    if not os.path.isdir(real):",
+        "replacement": "    if not os.path.exists(real):"
+      }
+    ]
+  },
+  {
+    "id": "M25-run-state-field",
+    "row": "M25",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: the run line carries state=ended|active",
+    "edits": [
+      {
+        "anchor": "            state = \"ended\" if row.get(\"ended_at\") is not None else \"active\"\n            out.extend(_run_lines(row, _report_rows(conn, project_id, row[\"id\"], since),\n                                  heading=f\"run {row['id']} kind={row.get('kind') or 'seat'} backend={backend} \"\n                                          f\"self-test={self_test} state={state}\", indent=\"\"))",
+        "replacement": "            out.extend(_run_lines(row, _report_rows(conn, project_id, row[\"id\"], since),\n                                  heading=f\"run {row['id']} kind={row.get('kind') or 'seat'} backend={backend} \"\n                                          f\"self-test={self_test}\", indent=\"\"))"
+      }
+    ]
+  },
+  {
+    "id": "M17-fail-on-marker",
+    "row": "M17",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712/\u00a79: a missing marker is a report warning, not a verdict",
+    "edits": [
+      {
+        "anchor": "    if row.get(\"self_test\") != \"pass\":\n        return 1\n    return 0",
+        "replacement": "    if row.get(\"self_test\") != \"pass\":\n        return 1\n    if row.get(\"recorder_marker\") != \"marker-seen\":\n        return 1\n    return 0"
+      }
+    ]
+  },
+  {
+    "id": "M17-fail-on-late",
+    "row": "M17",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: a late denial is a denial of its original run, not a new failure",
+    "edits": [
+      {
+        "anchor": "    for report in denied:",
+        "replacement": "    for report in [r for r in denied if not r[\"late\"]]:"
+      }
+    ]
+  },
+  {
+    "id": "M17-omit-peak",
+    "row": "M17",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: the Mac peak rate is always printed",
+    "edits": [
+      {
+        "anchor": "    peak = row.get(\"recorder_peak_rate\")",
+        "replacement": "    peak = None"
+      }
+    ]
+  },
+  {
+    "id": "M17-omit-late-flag",
+    "row": "M17",
+    "target": "anjirlib/core/seat_reports.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: a denial row carries late=0|1",
+    "edits": [
+      {
+        "anchor": "                   f\"late={int(report.get('late') or 0)} count={int(report.get('count') or 1)}\")",
+        "replacement": "                   f\"count={int(report.get('count') or 1)}\")"
+      }
+    ]
+  },
+  {
+    "id": "M25-cli-stamp-optional",
+    "row": "M25",
+    "target": "anjirlib/cli/main.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: the parser requires --root, --slice and --stamp",
+    "edits": [
+      {
+        "anchor": "    ct.add_argument(\"--stamp\", required=True)",
+        "replacement": "    ct.add_argument(\"--stamp\")"
+      }
+    ]
+  },
+  {
+    "id": "M25-cli-after-marker-write",
+    "row": "M25",
+    "target": "anjirlib/cli/main.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: the query returns before the marker-claiming write path",
+    "edits": [
+      {
+        "anchor": "    if a.cmd == \"containment\":\n        # PX8 \u00a712: the query reads the served ledger itself (bootstrap/ANJIR_DB) and needs no runner, socket or\n        # writable ledger. It prints the whole report and returns exactly the \u00a712 exit code.\n        return seat_reports.containment_main(root=a.root, slice=a.slice, stamp=a.stamp)\n    note_venv_was_broken()",
+        "replacement": "    note_venv_was_broken()\n    if a.cmd == \"containment\":\n        return seat_reports.containment_main(root=a.root, slice=a.slice, stamp=a.stamp)"
+      }
+    ]
+  },
+  {
+    "id": "M25-cli-exit-flattened",
+    "row": "M25",
+    "target": "anjirlib/cli/main.py",
+    "tests": [
+      "test_containment.py",
+      "test_seat_reports.py"
+    ],
+    "property": "spec \u00a712: the CLI returns exactly the query exit code",
+    "edits": [
+      {
+        "anchor": "        return seat_reports.containment_main(root=a.root, slice=a.slice, stamp=a.stamp)\n    note_venv_was_broken()",
+        "replacement": "        seat_reports.containment_main(root=a.root, slice=a.slice, stamp=a.stamp)\n        return 0\n    note_venv_was_broken()"
+      }
+    ]
+  }
+]

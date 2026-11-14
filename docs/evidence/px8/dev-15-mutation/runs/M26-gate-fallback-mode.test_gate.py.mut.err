@@ -1,0 +1,14 @@
+.F........
+======================================================================
+FAIL: test_g1_clean_committed_fixture_passes (test_gate.TestGate.test_g1_clean_committed_fixture_passes) (tmpdir_case='2: unset TMPDIR falls back below the platform temp root')
+AC10: the whole report and both env-i TMPDIR values, plus the three §12 TMPDIR cases.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 294, in test_g1_clean_committed_fixture_passes
+    self.assertEqual(os.stat(expected).st_mode & 0o777, 0o700, "the fallback directory must be 0700")
+AssertionError: 493 != 448 : the fallback directory must be 0700
+
+----------------------------------------------------------------------
+Ran 10 tests in 12.486s
+
+FAILED (failures=1)

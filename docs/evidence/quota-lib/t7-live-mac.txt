@@ -1,0 +1,28 @@
+# T7 Step 2 — LIVE Mac 2026-10-18T22:15:17Z
+## sh scripts/capacity.sh (manusia, semua section)
+== Claude (Max/Pro)
+five_hour used=0% resets=2026-10-19T02:50:00Z
+seven_day used=94% resets=2026-10-21T23:00:00Z
+== ChatGPT (Codex)
+5h used=27% resets=2026-10-17T23:22
+week used=39% resets=2026-10-22T15:01 plan=plus
+== kenari (Studio)
+month used=Rp481128 remaining=Rp718872 resets=2026-10-26T14:40:23Z
+week used=Rp35913 remaining=Rp264087 resets=2026-10-24T14:40:28Z
+== Z.ai GLM Coding Plan
+lite unit=3 used=0/2000 (0%) resets=-
+lite unit=6 used=157/10000 (1%) resets=2026-10-25T10:38:09Z
+exit=0
+
+## sh scripts/capacity.sh --machine
+lane=claude account=a window=5h used_pct=0.0 resets=2026-10-19T02:50:00Z read_at=2026-10-18T22:15:18Z source=api state=ok
+lane=claude account=a window=1wk used_pct=94.0 resets=2026-10-21T23:00:00Z read_at=2026-10-18T22:15:18Z source=api state=ok
+lane=claude account=b window=5h used_pct=4.0 resets=2026-10-19T02:49:59Z read_at=2026-10-18T22:15:18Z source=api state=ok
+lane=claude account=b window=1wk used_pct=33.0 resets=2026-10-20T08:59:59Z read_at=2026-10-18T22:15:18Z source=api state=ok
+lane=chatgpt account=- window=5h used_pct=0.0 resets=2026-10-19T03:15:20Z read_at=2026-10-18T22:15:20Z source=api state=ok
+lane=chatgpt account=- window=1wk used_pct=39.0 resets=2026-10-25T02:31:58Z read_at=2026-10-18T22:15:20Z source=api state=ok
+lane=kenari account=- window=1mo used_pct=40.1 remaining_rp=718871 resets=2026-10-26T14:40:23Z read_at=2026-10-18T22:15:18Z source=api state=ok
+lane=kenari account=- window=1wk used_pct=12.0 remaining_rp=264086 resets=2026-10-24T14:40:28Z read_at=2026-10-18T22:15:18Z source=api state=ok
+lane=zai account=- window=5h used=0 limit=2000 resets=- read_at=2026-10-18T22:15:18Z source=api state=ok
+lane=zai account=- window=1wk used=157 limit=10000 resets=2026-10-25T10:38:09Z read_at=2026-10-18T22:15:18Z source=api state=ok
+exit=0

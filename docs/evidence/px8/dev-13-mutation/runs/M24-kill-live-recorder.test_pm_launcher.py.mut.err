@@ -1,0 +1,60 @@
+.FFFrunner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+....
+======================================================================
+FAIL: test_install_contract (test_pm_launcher.InstallContractTest.test_install_contract) (aspect='a full Mac install compiles through a temporary file and atomic rename')
+Spec §16: render-only renders the wrappers and nothing else; a full install compiles through a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1278, in test_install_contract
+    self.assert_no_forbidden("a full install installs no service, kills no run and elevates never")
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1131, in assert_no_forbidden
+    self.assertEqual(hits, [], f"{why}: the installer ran {hits} ({self.calls()})")
+AssertionError: Lists differ: ['pkill'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'pkill'
+
+- ['pkill']
++ [] : a full install installs no service, kills no run and elevates never: the installer ran ['pkill'] ([('uname', '-s'), ('uv', 'python install 3.12'), ('uv', 'sync --project /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13 --managed-python --python 3.12'), ('cc', '-O2 -dynamiclib /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/anjirlib/core/native/seat_sandbox_check.c -o /private/tmp/px8-d13/h5qz6ts2/8f85mthg/.anjir/lib/seat_sandbox_check.dylib.new'), ('python', '-c import ctypes, sys'), ('lib', '= ctypes.CDLL(sys.argv[1])'), ('member', '= lib.anjir_seat_member'), ('member.argtypes', '= (ctypes.c_int, ctypes.c_char_p, ctypes.c_char_p)'), ('member.restype', '= ctypes.c_int /private/tmp/px8-d13/h5qz6ts2/8f85mthg/.anjir/lib/seat_sandbox_check.dylib.new'), ('pkill', '-f anjir-recorder'), ('python', '/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/anjir.py doctor')])
+
+======================================================================
+FAIL: test_install_contract (test_pm_launcher.InstallContractTest.test_install_contract) (aspect='a VPS full install verifies the prerequisites instead of repairing them')
+Spec §16: render-only renders the wrappers and nothing else; a full install compiles through a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1362, in test_install_contract
+    self.assert_no_forbidden("an ordinary VPS install elevates never and repairs no package")
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1131, in assert_no_forbidden
+    self.assertEqual(hits, [], f"{why}: the installer ran {hits} ({self.calls()})")
+AssertionError: Lists differ: ['pkill'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'pkill'
+
+- ['pkill']
++ [] : an ordinary VPS install elevates never and repairs no package: the installer ran ['pkill'] ([('uname', '-s'), ('bwrap', '--version'), ('strace', '-A -o /dev/null true'), ('strace', '-s -o /dev/null true'), ('strace', '--seccomp-bpf -o /dev/null true'), ('uv', 'python install 3.12'), ('uv', 'sync --project /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13 --managed-python --python 3.12'), ('strace', '-f -q -o /dev/null -e trace=open,openat,openat2,creat,mkdir,mkdirat,mknodat,unlink,unlinkat,rmdir,rename,renameat,renameat2,link,linkat,symlink,symlinkat,truncate,ftruncate,chmod,fchmod,fchmodat,fchmodat2,chown,fchown,fchownat,lchown,utimensat,utimes,futimesat,setxattr,lsetxattr,fsetxattr,removexattr,lremovexattr,fremovexattr,exit_group,chdir,fchdir,clone,clone3,fork,vfork,execve true'), ('bwrap', '--ro-bind / / --dev /dev --proc /proc --unshare-pid --die-with-parent --new-session true'), ('pkill', '-f anjir-recorder'), ('python', '/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/anjir.py doctor')])
+
+======================================================================
+FAIL: test_install_contract (test_pm_launcher.InstallContractTest.test_install_contract) (aspect='the VPS install runs the backend self-test as this ordinary user')
+Spec §16: render-only renders the wrappers and nothing else; a full install compiles through a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1392, in test_install_contract
+    self.assert_no_forbidden("the self-test runs as this user, never under sudo")
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1131, in assert_no_forbidden
+    self.assertEqual(hits, [], f"{why}: the installer ran {hits} ({self.calls()})")
+AssertionError: Lists differ: ['pkill'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'pkill'
+
+- ['pkill']
++ [] : the self-test runs as this user, never under sudo: the installer ran ['pkill'] ([('uname', '-s'), ('bwrap', '--version'), ('strace', '-A -o /dev/null true'), ('strace', '-s -o /dev/null true'), ('strace', '--seccomp-bpf -o /dev/null true'), ('uv', 'python install 3.12'), ('uv', 'sync --project /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13 --managed-python --python 3.12'), ('strace', '-f -q -o /dev/null -e trace=open,openat,openat2,creat,mkdir,mkdirat,mknodat,unlink,unlinkat,rmdir,rename,renameat,renameat2,link,linkat,symlink,symlinkat,truncate,ftruncate,chmod,fchmod,fchmodat,fchmodat2,chown,fchown,fchownat,lchown,utimensat,utimes,futimesat,setxattr,lsetxattr,fsetxattr,removexattr,lremovexattr,fremovexattr,exit_group,chdir,fchdir,clone,clone3,fork,vfork,execve true'), ('bwrap', '--ro-bind / / --dev /dev --proc /proc --unshare-pid --die-with-parent --new-session true'), ('pkill', '-f anjir-recorder'), ('python', '/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/anjir.py doctor')])
+
+----------------------------------------------------------------------
+Ran 6 tests in 8.962s
+
+FAILED (failures=3)

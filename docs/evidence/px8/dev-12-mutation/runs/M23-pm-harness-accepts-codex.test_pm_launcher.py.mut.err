@@ -1,0 +1,15 @@
+.runner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+.F..
+======================================================================
+FAIL: test_pm_policy (test_pm_launcher.PmPolicyTest.test_pm_policy) (aspect='only Claude and Pi are accepted')
+Spec §13: the PM list per platform, no seat grants, the PM profile, quoting and forwarding.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 895, in test_pm_policy
+    self.assertIn("Claude or Pi", str(caught.exception), bad)
+AssertionError: 'Claude or Pi' not found in 'codex needs an explicit -s danger-full-access sandbox option (got []); a nested sandbox is refused' : codex
+
+----------------------------------------------------------------------
+Ran 5 tests in 3.345s
+
+FAILED (failures=1)

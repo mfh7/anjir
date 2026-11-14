@@ -1,0 +1,13 @@
+# F10 QA (Luna Maya seat, GLM 5.3 via `codex-p zai-codex`), commits b15c6b4 + b2da173
+
+Run 2026-09-29 14:38-14:55 WIB in throwaway clone `qa-f10` at `b2da173`, `ANJIR_DB` inside the clone (slice worktree unchanged afterwards: pm checked status and HEAD `b2da173`). Verdict OK. Report verbatim:
+
+OK
+
+1. **Gates lolos di luar sandbox-bind limitation.** Aku jalankan exact gate dari task: Commit A (`b15c6b4`) = `517 tests` di `python3` dan `python3.12`; Commit B (`b2da173`) = `523 tests` di kedua interpreter. Setiap run berakhir `errors=27/27` (A) atau `errors=30/30` (B), semuanya `PermissionError: [Errno 1] Operation not permitted` saat TCP bind, tanpa exception lain. Ini sesuai instruksi sandbox dan tidak aku hitung sebagai product failure.
+2. **Commit A terverifikasi sebagai pure extraction.** Repro: `git diff --name-status 5845795 b15c6b4` hanya menyentuh `anjir.py`, `anjirlib/core/handoffs.py`, dan empat file test. Focused structural tests 4/4 `OK`; release metadata (`pyproject.toml`, `uv.lock`, `CHANGELOG.md`, `docs/roadmap.md`) tidak berubah sampai B.
+3. **Moved CLI/hook routes bekerja.** Dengan `ANJIR_DB` di file sementara inside clone: `wrap --title`, `wrap list`, `wrap claim ID`, `session-start claude`, `register --name`, dan `name --codex-thread` semua exit 0. Register/name mengirim profile plus seat handoff, dan handoff berubah menjadi `claimed`. Route implementasi ada di `anjir.py:936`, `anjir.py:1674`, dan `anjir.py:1743`.
+4. **Tiga AD3 operations sesuai schema.** `handoffs_list` = read/any, `wrap` dan `claim` = write/paired; input/output `additionalProperties: false`. List mengembalikan hanya `id`, `age_seconds`, `key_label`, `author_name`, `title` dalam urutan itu, tanpa body/cwd/native id. Implementasi: `anjirlib/api/ops_handoffs.py:55`, `anjirlib/api/ops_handoffs.py:82`, `anjirlib/api/ops_handoffs.py:102`.
+5. **Identity dan validation refusal pre-write lolos.** Terminal, HTTP agent, Codex, missing/non-string/unregistered Claude identity ditolak `ValueError`; invalid `days/limit/cwd/title/body/id/unkeyed` ditolak. Snapshot `(handoffs, events)` tidak berubah pada semua refusal.
+6. **Claim semantics dan ambiguity sesuai spec.** Winner = `claimed/true`; retry self = `already_claimed_by_self/false`; row milik lain = `claimed_by_other`; superseded = `superseded`; non-winning open race = `claimed_by_other/false`; unknown ID = `AnjirError`; `text` identik `claim_text`. Shared implementation ada di `anjirlib/core/handoffs.py:139`.
+7. **Review history dan boundary konsisten.** Spec rev 5 memuat BA OK path, plan rev 3 memuat Opus re-review `OK`; Commit B hanya menambah `ops_handoffs.py`, route import, shared claim helper, dan tests. QA tidak mengubah worktree; dirty docs tetap kondisi PM-owned awal.

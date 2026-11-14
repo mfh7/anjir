@@ -1,0 +1,237 @@
+diff --git a/tests/test_seat_runs_process.py b/tests/test_seat_runs_process.py
+index 85c3c56..53e443e 100644
+--- a/tests/test_seat_runs_process.py
++++ b/tests/test_seat_runs_process.py
+@@ -1,9 +1,10 @@
+ """PX3 (spec §4 S9-S14): `anjir seat-run` end to end; every case runs the CLI as a separate
+ process (R11), except the S12 log-removal subtest, which calls `run_seat` in-process (R11 exception)."""
+-import io, os, re, signal, subprocess, sys, time
++import io, os, re, shutil, signal, sqlite3, subprocess, sys, tempfile, threading, time
++from contextlib import contextmanager
+ from unittest import mock
+ 
+-from anjirlib.core import seat_recorder, sessions
++from anjirlib.core import db, seat_recorder, sessions
+ from support import Base
+ 
+ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+@@ -13,6 +14,13 @@ ANJIR = os.path.join(ROOT, "anjir.py")
+ class ProcBase(Base):
+     n = 0
+ 
++    def setUp(self):
++        super().setUp()
++        subprocess.run(["git", "init", "-q", self.tmp.name], check=True)
++        subprocess.run(["git", "-C", self.tmp.name, "config", "user.email", "px7@example.invalid"], check=True)
++        subprocess.run(["git", "-C", self.tmp.name, "config", "user.name", "PX7"], check=True)
++        subprocess.run(["git", "-C", self.tmp.name, "commit", "--allow-empty", "-qm", "fixture"], check=True)
++
+     def child(self, code):
+         return [sys.executable, "-c", code]
+ 
+@@ -23,14 +31,13 @@ class ProcBase(Base):
+             ProcBase.n += 1
+             log = os.path.join(self.tmp.name, f"run{ProcBase.n}.log")
+         opts = [f"--{k}={o[k]}" for k in ("slice", "phase", "seat", "model")] + [f"--log={log}"]
+-        return [sys.executable, ANJIR, "seat-run", *opts, "--", *cmd], log
++        return [sys.executable, ANJIR, "seat-run", *opts,
++                *[f"--env={x}" for x in o.get("env", [])], *o.get("override", []), "--", *cmd], log
+ 
+-    def seat(self, cmd, log=None, input="", cwd=ROOT, env=None, **over):
++    def seat(self, cmd, log=None, input="", cwd=ROOT, child_env=None, **over):
+         argv, log = self.argv(cmd, log, **over)
+-        e = dict(os.environ)
+-        e.update(env or {})
+-        r = subprocess.run(argv, input=input, capture_output=True, text=True, cwd=cwd, env=e, timeout=60)
+-        return r, log
++        e = dict(os.environ); e.update(child_env or {})
++        return subprocess.run(argv, input=input, capture_output=True, text=True, cwd=cwd, env=e, timeout=60), log
+ 
+     def rows(self):
+         return [dict(r) for r in self.conn.execute("SELECT * FROM seat_runs ORDER BY started_at, id")]
+@@ -53,7 +60,7 @@ class ProcBase(Base):
+         self.assertEqual(row["command"], os.path.basename(sys.executable))
+         self.assertEqual(os.path.realpath(row["cwd"]), os.path.realpath(ROOT))
+         self.assertEqual(row["log"], log)
+-        self.assertEqual(row["project_id"], sessions.project_id(row["cwd"]))
++        self.assertEqual(row["project_id"], sessions.project_id(row["cwd"]) or sessions.project_id(os.path.dirname(row["log"])))
+         self.assertIsNotNone(row["ended_at"])
+         # Review Focus 4: two recorders at once on one database both finish
+         procs = []
+@@ -167,7 +174,7 @@ class ProcBase(Base):
+                 self.assertEqual(self.rows(), [])
+                 self.assertFalse(os.path.exists(sent))
+         self.assertEqual(self.read(existing), "keep")
+-        r, log = self.seat(child, env={"ANJIR_DB": self.tmp.name})  # a directory is not a database
++        r, log = self.seat(child, child_env={"ANJIR_DB": self.tmp.name})
+         self.assertEqual(r.returncode, 2)
+         self.assertIn("database:", r.stderr)
+         self.assertFalse(os.path.exists(log))
+@@ -194,7 +201,7 @@ class ProcBase(Base):
+         self.assertEqual(r.returncode, 0, r.stderr)
+         row = self.rows()[-1]
+         self.assertEqual(os.path.realpath(row["log"]), os.path.realpath(os.path.join(self.tmp.name, "rel.log")))
+-        self.assertIsNone(row["project_id"])
++        self.assertEqual(row["project_id"], sessions.project_id(self.tmp.name))
+ 
+     def _signal_run(self, child_code, sig=signal.SIGTERM, ignored=()):
+         argv, log = self.argv(self.child(child_code))
+@@ -252,3 +259,158 @@ class ProcBase(Base):
+         self.assertEqual(rec.returncode, 0)
+         row = self.rows()[-1]
+         self.assertEqual((row["exit_code"], row["verdict"]), (0, "ok"))
++
++    def test_s15_no_project_and_guards(self):
++        outside = tempfile.mkdtemp(dir=self.tmp.name)
++        self.addCleanup(shutil.rmtree, outside, ignore_errors=True)
++        log = os.path.join(outside, "x.log")
++        no_repo = {"GIT_CEILING_DIRECTORIES": os.path.dirname(outside)}
++        r, _ = self.seat(self.child("open('child','w').close()"), log=log, cwd=outside, child_env=no_repo)
++        self.assertEqual((r.returncode, r.stderr), (2, "anjir: seat-run: refused: no-project: git gives no root commit for the working directory or the log directory\nanjir: seat-run: not started; --override REASON starts it\n"))
++        self.assertFalse(os.path.exists(log)); self.assertEqual(self.rows(), [])
++        r, _ = self.seat(self.child("print('OK')"), log=os.path.join(self.tmp.name, "fallback.log"), cwd=outside, child_env=no_repo)
++        self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(self.rows()[-1]["project_id"], sessions.project_id(self.tmp.name))
++        self.conn.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at) VALUES(?,?,?,?,?,?,?,?,?,?)", ("r-0000000000aa", "px3", "first-pass", "reviewer", "m1", None, "x", outside, "x", 1.0)); self.conn.commit()
++        before = len(self.rows())
++        r, _ = self.seat(self.child("print('OK')"), log=os.path.join(outside, "o.log"), cwd=outside, child_env=no_repo, phase="qa")
++        self.assertEqual(r.stderr.splitlines(), ["anjir: seat-run: refused: no-project: git gives no root commit for the working directory or the log directory", "anjir: seat-run: refused: model-separation: model m1 also ran first-pass (r-0000000000aa)", "anjir: seat-run: not started; --override REASON starts it"])
++        self.assertFalse(os.path.exists(os.path.join(outside, "o.log"))); self.assertEqual(len(self.rows()), before)
++        r, _ = self.seat(self.child("print('OK')"), log=os.path.join(outside, "o.log"), cwd=outside, child_env=no_repo, phase="qa", override=["--override=why"])
++        self.assertEqual(r.returncode, 0, r.stderr); self.assertIsNone(self.rows()[-1]["project_id"]); self.assertEqual(self.rows()[-1]["override_reason"], "no-project,model-separation: why")
++
++    def test_s16_env(self):
++        names = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_MAX_CONTEXT_TOKENS", "DISABLE_AUTO_COMPACT", "ANJIR_CLAUDE_COMMAND"]
++        identity = ["CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_SESSION_ID", "TMUX", "TMUX_PANE"]
++        code = "import os; print('|'.join(k+'='+str(os.getenv(k)) for k in " + repr(names + identity) + "))"
++        r, log = self.seat(self.child(code), child_env={**{k: "secret" for k in names}, **{k: "keep" for k in identity}}, env=["ANTHROPIC_API_KEY=", "ANTHROPIC_MODEL=distinct=a=b"])
++        self.assertEqual(r.returncode, 0, r.stderr)
++        rid = r.stdout.split()[1]
++        self.assertEqual(r.stdout.splitlines()[0], f"seat-run {rid} start slice=px3 phase=develop seat=developer model=m1 env=ANTHROPIC_API_KEY,ANTHROPIC_MODEL log={log}")
++        row = self.rows()[-1]
++        self.assertNotIn("secret", r.stdout + r.stderr + str(row))
++        self.assertNotIn("distinct=a=b", r.stdout + r.stderr + str(row))
++        self.assertIn("ANTHROPIC_API_KEY=|", self.read(log)); self.assertIn("ANTHROPIC_MODEL=distinct=a=b|", self.read(log)); self.assertTrue(all(k + "=keep" in self.read(log) for k in identity))
++        self.assertTrue(all(k + "=None" in self.read(log) for k in names if k not in {"ANTHROPIC_API_KEY", "ANTHROPIC_MODEL"}))
++        before = len(self.rows())
++        for value, message in [("BAD", "--env needs NAME=VALUE"), ("=x", "--env needs NAME=VALUE"), ("9X=x", "--env needs NAME=VALUE"), ("PATH=x", "--env name not allowed: PATH")]:
++            r, badlog = self.seat(self.child("print('bad')"), env=[value]); self.assertEqual(r.returncode, 2); self.assertEqual(r.stderr, f"anjir: seat-run: {message}\n"); self.assertFalse(os.path.exists(badlog)); self.assertEqual(len(self.rows()), before)
++        r, _ = self.seat(self.child("pass"), env=["ANTHROPIC_MODEL=x", "ANTHROPIC_MODEL=y"]); self.assertEqual(r.stderr, "anjir: seat-run: --env name given twice: ANTHROPIC_MODEL\n")
++        self.assertEqual(len(self.rows()), before)
++        r, badlog = self.seat(self.child("pass"), env=["BAD"], override=["--override= "])
++        self.assertEqual(r.stderr, "anjir: seat-run: --env needs NAME=VALUE\n"); self.assertFalse(os.path.exists(badlog)); self.assertEqual(len(self.rows()), before)
++        r, badlog = self.seat(self.child("pass"), env=["BAD", "PATH=x"])
++        self.assertEqual(r.stderr, "anjir: seat-run: --env needs NAME=VALUE\n"); self.assertFalse(os.path.exists(badlog)); self.assertEqual(len(self.rows()), before)
++        r, badlog = self.seat(self.child("pass"), log=os.path.join(self.tmp.name, "missing", "bad.log"), env=["BAD"])
++        self.assertEqual(r.stderr, f"anjir: seat-run: log directory missing: {os.path.dirname(badlog)}\n")
++        self.assertFalse(os.path.exists(badlog)); self.assertEqual(len(self.rows()), before)
++
++    def test_s17_override(self):
++        self.seat(self.child("print('OK')"), phase="first-pass", model="m")
++        r, log = self.seat(self.child("print('bad')"), phase="qa", model="m")
++        self.assertEqual(r.returncode, 2); self.assertIn("refused: model-separation", r.stderr); self.assertFalse(os.path.exists(log))
++        r, _ = self.seat(self.child("print('OK')"), phase="qa", model="m", override=["--override=why"])
++        self.assertEqual(r.stderr, "anjir: seat-run: overridden: model-separation: model m also ran first-pass (" + self.rows()[-2]["id"] + ")\n")
++        self.assertEqual(self.rows()[-1]["override_reason"], "model-separation: why")
++        r, _ = self.seat(self.child("print('OK')"), override=["--override=unused"])
++        self.assertEqual(r.stderr, "anjir: seat-run: --override not needed: no rule fired\n"); self.assertIsNone(self.rows()[-1]["override_reason"])
++        for opt in ["--override= ", "--override=a\nb", "--override=" + "x" * 201]:
++            r, _ = self.seat(self.child("pass"), override=[opt]); self.assertEqual(r.returncode, 2); self.assertEqual(r.stderr, "anjir: seat-run: --override needs a one-line reason of at most 200 characters\n")
++        r, _ = self.seat(self.child("print('OK')"), override=["--override=" + "x" * 200])
++        self.assertEqual(r.returncode, 0, r.stderr)
++        r, _ = self.seat(self.child("pass"), override=["--override=a\rb"])
++        self.assertEqual(r.stderr, "anjir: seat-run: --override needs a one-line reason of at most 200 characters\n")
++        r, _ = self.seat(self.child("print('OK')"), phase="qa", model="m", override=["--override=one", "--override=two"]); self.assertEqual(self.rows()[-1]["override_reason"], "model-separation: two")
++        r, _ = self.seat(self.child("print('OK')"), phase="qa", model="m", override=["--override=-why"])
++        self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(self.rows()[-1]["override_reason"], "model-separation: -why")
++
++    def test_s18_guard_transaction(self):
++        self.seat(self.child("print('OK')"), phase="first-pass", model="other", cwd=self.tmp.name)
++        commands = [self.argv(self.child("print('child')"), phase=p, model="m")[0] for p in ("first-pass", "qa")]
++        ps = [subprocess.Popen(a, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=self.tmp.name, env=dict(os.environ)) for a in commands]
++        got = [p.communicate(timeout=60) for p in ps]
++        self.assertEqual(sorted(p.returncode for p in ps), [0, 2]); self.assertEqual(sum("refused: model-separation" in e for _, e in got), 1)
++        new = [r for r in self.rows() if r["model"] == "m"]; self.assertEqual(len(new), 1); self.assertTrue(os.path.exists(new[0]["log"]))
++
++    def test_s19_guard_transaction_in_process(self):
++        first = threading.Event()
++        release = threading.Event()
++        b_entered = threading.Event()
++        original = seat_recorder.seat_runs.guard_rules
++        original_start = seat_recorder.seat_runs._start
++
++        def watched(*args):
++            if first.is_set():
++                b_entered.set()
++            return original(*args)
++
++        def paused_start(*args):
++            first.set()  # A has read the rules and still owns the transaction, before its insert.
++            release.wait(5)
++            return original_start(*args)
++
++        outputs = []
++        def run(phase):
++            out, err = io.StringIO(), io.StringIO()
++            outputs.append((seat_recorder.run_seat(self.child("print('OK')"), "px3", phase, "review", "same",
++                                                   os.path.join(self.tmp.name, phase + ".log"), stdout=out, stderr=err), err.getvalue()))
++        with mock.patch("anjirlib.core.seat_recorder.seat_runs.guard_rules", side_effect=watched), \
++             mock.patch("anjirlib.core.seat_recorder.seat_runs._start", side_effect=paused_start), \
++             mock.patch("anjirlib.core.seat_recorder.signal.getsignal", return_value=0), \
++             mock.patch("anjirlib.core.seat_recorder.signal.signal", side_effect=lambda _, handler: handler):
++            a = threading.Thread(target=run, args=("first-pass",)); a.start()
++            self.assertTrue(first.wait(5))
++            b = threading.Thread(target=run, args=("qa",)); b.start()
++            self.assertFalse(b_entered.wait(0.5), "run B entered guard_rules while A held its transaction")
++            release.set(); a.join(10); b.join(10)
++        self.assertEqual(sorted(rc for rc, _ in outputs), [0, 2])
++        self.assertEqual(sum("refused: model-separation" in err for _, err in outputs), 1)
++        pause_started = {}
++        original_tx = seat_recorder.db.tx
++
++        @contextmanager
++        def paused_tx(conn):
++            with original_tx(conn):
++                pause_started["clock-one"] = 200
++                yield
++
++        out, err = io.StringIO(), io.StringIO()
++        with mock.patch("anjirlib.core.seat_recorder.db.tx", paused_tx), \
++             mock.patch("anjirlib.core.seat_recorder.time.time", side_effect=lambda: 200 if pause_started else 100):
++            rc = seat_recorder.run_seat(self.child("print('OK')"), "px3", "develop", "review", "clock-one",
++                                        os.path.join(self.tmp.name, "clock-one.log"), stdout=out, stderr=err)
++        self.assertEqual(rc, 0, err.getvalue())
++        row = next(row for row in self.rows() if row["model"] == "clock-one")
++        self.assertGreaterEqual(row["started_at"], pause_started["clock-one"])
++
++    def test_s20_refusal_removal_is_best_effort_and_closes_connection(self):
++        out, err = io.StringIO(), io.StringIO()
++        log = os.path.join(self.tmp.name, "refusal.log")
++        conns = []
++        real_connect = db.connect
++
++        class CloseSpy:
++            def __init__(self, conn):
++                self.conn = conn
++                self.close_calls = 0
++
++            def close(self):
++                self.close_calls += 1
++                self.conn.close()
++
++            def __getattr__(self, name):
++                return getattr(self.conn, name)
++
++        def connect(*args, **kwargs):
++            conn = CloseSpy(real_connect(*args, **kwargs))
++            conns.append(conn)
++            return conn
++        with mock.patch("anjirlib.core.seat_recorder.sessions.project_id", return_value=None), \
++             mock.patch("anjirlib.core.seat_recorder.os.remove", side_effect=OSError("denied")), \
++             mock.patch("anjirlib.core.seat_recorder.db.connect", side_effect=connect):
++            rc = seat_recorder.run_seat(self.child("print('bad')"), "px3", "develop", "developer", "m1", log,
++                                        stdout=out, stderr=err)
++        self.assertEqual(rc, 2)
++        self.assertEqual(err.getvalue(), "anjir: seat-run: refused: no-project: git gives no root commit for the working directory or the log directory\nanjir: seat-run: not started; --override REASON starts it\n")
++        self.assertEqual(conns[0].close_calls, 1)
++        with self.assertRaises(sqlite3.ProgrammingError):
++            conns[0].execute("SELECT 1")

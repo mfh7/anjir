@@ -1,0 +1,2 @@
+2026-10-19T22:02:36Z | env HOME=/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1-tmp/f7home3 CLAUDE_CONFIG_DIR=/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1-tmp/nonexistent-caller-profile /Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -t tests -p test_seat_runs_process.py | bound=600s
+2026-10-19T22:02:52Z | rc=1

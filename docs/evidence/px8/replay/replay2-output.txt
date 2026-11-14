@@ -1,0 +1,11 @@
+files 49 lines 10592
+[('sibling-slice', 6830), ('foreign-process', 2630), ('brief-token', 965), ('pm', 65), ('seat-own', 48), ('harness-runtime', 43), ('other', 11)]
+files with seat-own lines (gate still fails, now correctly as a denial): 6
+  pi/.devrun/pi1/facts/gate-override-t1.txt {'brief-token': 23, 'seat-own': 3}
+  pi/.devrun/pi1/facts/gate-override-t3.txt {'brief-token': 22, 'seat-own': 1}
+  pi2/.devrun/pi2/facts/gate-override-release.txt {'brief-token': 5, 'pm': 14, 'seat-own': 27, 'sibling-slice': 3}
+  px3/.devrun/px3/facts/override-dry-5.txt {'brief-token': 12, 'seat-own': 2}
+  px5/.devrun/px5/facts/gate-override.txt {'other': 7, 'seat-own': 6, 'sibling-slice': 1200, 'brief-token': 19, 'foreign-process': 3}
+  so/.devrun/so/facts/override-task13-containment.txt {'brief-token': 29, 'foreign-process': 1, 'pm': 7, 'seat-own': 9, 'other': 1}
+files whose override is not needed under PX8 (no seat-own line): 43
+files with brief-token lines: 47

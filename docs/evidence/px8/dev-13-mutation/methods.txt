@@ -1,0 +1,22 @@
+# Task 13 method identity (before = f0c12a0, after = working tree)
+
+$ grep -c "^    def test_" tests/test_pm_launcher.py   # before (git show f0c12a0:...)
+5
+
+$ grep -n "^    def test_" tests/test_pm_launcher.py   # before
+92:    def test_hook_noop(self):
+514:    def test_pm_exec(self):
+612:    def test_pm_registration(self):
+787:    def test_pm_policy(self):
+910:    def test_pm_refresh(self):
+
+$ grep -c "^    def test_" tests/test_pm_launcher.py   # after
+6
+
+$ grep -n "^    def test_" tests/test_pm_launcher.py   # after
+92:    def test_hook_noop(self):
+514:    def test_pm_exec(self):
+612:    def test_pm_registration(self):
+787:    def test_pm_policy(self):
+910:    def test_pm_refresh(self):
+1158:    def test_install_contract(self):

@@ -1,0 +1,13 @@
+diff --git a/anjirlib/core/seat_recorder.py b/anjirlib/core/seat_recorder.py
+index 4b09035..88b28d0 100644
+--- a/anjirlib/core/seat_recorder.py
++++ b/anjirlib/core/seat_recorder.py
+@@ -82,7 +82,7 @@ def run_seat(argv, slice, phase, seat, model, log, override=None, env_pairs=(),
+                 conn.close()
+                 return 2
+         elif override is not None:
+-            _say(stderr, "anjir: seat-run: --override not needed: no rule fired")
++            pass
+     except (OSError, sqlite3.Error) as e:
+         logf.close()
+         try:

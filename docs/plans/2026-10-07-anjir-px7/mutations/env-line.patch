@@ -1,0 +1,13 @@
+diff --git a/anjirlib/core/seat_recorder.py b/anjirlib/core/seat_recorder.py
+index 4b09035..f9c382b 100644
+--- a/anjirlib/core/seat_recorder.py
++++ b/anjirlib/core/seat_recorder.py
+@@ -117,7 +117,7 @@ def run_seat(argv, slice, phase, seat, model, log, override=None, env_pairs=(),
+     # a signal the caller ignores (nohup, background job) stays ignored and is never "received"
+     old = {s: signal.signal(s, forward) for s in _SIGNALS if signal.getsignal(s) is not signal.SIG_IGN}
+     try:
+-        field = f" env={','.join(name for name, _ in parsed)}" if parsed else ""
++        field = ""
+         _say(stdout, f"seat-run {run_id} start slice={slice} phase={phase} seat={seat} model={model}{field} log={path}")
+         try:
+             proc = subprocess.Popen(command, stdin=stdin, stdout=logf, stderr=subprocess.STDOUT, env=child_env)

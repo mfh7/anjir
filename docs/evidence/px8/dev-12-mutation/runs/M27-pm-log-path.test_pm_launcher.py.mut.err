@@ -1,0 +1,79 @@
+.runner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+.FFFFFF
+======================================================================
+FAIL: test_pm_policy (test_pm_launcher.PmPolicyTest.test_pm_policy) (aspect='a Pi PM keeps its configured command and gets the VPS prefix')
+Spec §13: the PM list per platform, no seat grants, the PM profile, quoting and forwarding.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 887, in test_pm_policy
+    self.assertTrue(rows, [r["command"] for r in self.rows()])
+AssertionError: [] is not true : ['/private/tmp/px8-d12/30pu6a8n/a dir/claude-profile --permission-mode acceptEdits --append-system-prompt say "hi" it\'s me', 'pi -p hello']
+
+======================================================================
+FAIL: test_pm_refresh (test_pm_launcher.PmRefreshTest.test_pm_refresh) (aspect='a VPS PM refresh creates a new area and trace, never a profile')
+Spec §13: a refresh is a new launcher, a new pid, a new row and a new immutable profile.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 979, in test_pm_refresh
+    self.assertEqual(len(rows), 2, [r["command"] for r in self.rows()])
+AssertionError: 0 != 2 : ['claude --permission-mode acceptEdits', 'claude --permission-mode acceptEdits', 'pi -p two', 'claude --permission-mode acceptEdits', 'pi -p one', 'claude --permission-mode acceptEdits']
+
+======================================================================
+FAIL: test_pm_registration (test_pm_launcher.PmRegistrationTest.test_pm_registration) (aspect='register_pm registers the database after storage validation')
+Spec §13: the row, ingestion before ended_at, recovery by start identity, closure on exit.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 625, in test_pm_registration
+    self.assertEqual(row["command"], "claude")
+AssertionError: 'claude --permission-mode acceptEdits' != 'claude'
+- claude --permission-mode acceptEdits
++ claude
+
+
+======================================================================
+FAIL: test_pm_registration (test_pm_launcher.PmRegistrationTest.test_pm_registration) (aspect='the VPS trace is <area>/st.txt, not a fabricated log pointer')
+Spec §13: the row, ingestion before ended_at, recovery by start identity, closure on exit.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 681, in test_pm_registration
+    self.assertEqual(row["command"], "pi")
+AssertionError: 'pi -p hello' != 'pi'
+- pi -p hello
++ pi
+
+
+======================================================================
+FAIL: test_pm_registration (test_pm_launcher.PmRegistrationTest.test_pm_registration) (aspect='a dead persisted PM row is ingested then closed by recovery')
+Spec §13: the row, ingestion before ended_at, recovery by start identity, closure on exit.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 716, in test_pm_registration
+    self.assertEqual([kind for kind, _ in self.ingests], ["ingest_mac"],
+AssertionError: Lists differ: ['ingest_trace'] != ['ingest_mac']
+
+First differing element 0:
+'ingest_trace'
+'ingest_mac'
+
+- ['ingest_trace']
+?          ^^  -
+
++ ['ingest_mac']
+?          ^
+ : spec §13: the Mac PM stream is ingested when the PM ends
+
+======================================================================
+FAIL: test_pm_registration (test_pm_launcher.PmRegistrationTest.test_pm_registration) (aspect='a live persisted PM row is recovered by start identity, once')
+Spec §13: the row, ingestion before ended_at, recovery by start identity, closure on exit.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 741, in test_pm_registration
+    self.assert_order("ingest_mac", "close_pm_row", "a live PM's ingestion precedes ended_at")
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 498, in assert_order
+    self.assertIn(first, self.calls, f"{what}: {first} never ran ({self.calls})")
+AssertionError: 'ingest_mac' not found in ['ingest_trace', 'close_pm_row'] : a live PM's ingestion precedes ended_at: ingest_mac never ran (['ingest_trace', 'close_pm_row'])
+
+----------------------------------------------------------------------
+Ran 5 tests in 3.033s
+
+FAILED (failures=6)

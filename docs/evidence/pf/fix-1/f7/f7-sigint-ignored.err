@@ -1,0 +1,27 @@
+....F.
+======================================================================
+FAIL: test_p3_owned_stdin_and_prompt (test_pf_recorder.PFRecorderWiredTest.test_p3_owned_stdin_and_prompt) (case='signal handlers are installed before the start line and restored after')
+AC12: Claude receives the checked bytes and EOF; Pi/Codex the fixed prompt; caller stdin is unused.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1-tmp/tree6022/tests/test_pf_recorder.py", line 1373, in test_p3_owned_stdin_and_prompt
+    self.assertEqual([entry for entry in order if entry[0] == "install"],
+AssertionError: Lists differ: [('in[36 chars]stall', <Signals.SIGHUP: 1>)] != [('in[36 chars]stall', <Signals.SIGINT: 2>), ('install', <Signals.SIGHUP: 1>)]
+
+First differing element 1:
+('install', <Signals.SIGHUP: 1>)
+('install', <Signals.SIGINT: 2>)
+
+Second list contains 1 additional elements.
+First extra element 2:
+('install', <Signals.SIGHUP: 1>)
+
+- [('install', <Signals.SIGTERM: 15>), ('install', <Signals.SIGHUP: 1>)]
++ [('install', <Signals.SIGTERM: 15>),
++  ('install', <Signals.SIGINT: 2>),
++  ('install', <Signals.SIGHUP: 1>)] : every forwarded signal is installed
+
+----------------------------------------------------------------------
+Ran 6 tests in 10.820s
+
+FAILED (failures=1)

@@ -1,0 +1,54 @@
+# Review of `docs/intent/pi1.md` (PI1 design note, revision 4, branch `pi` @ 75625e4)
+
+Round 4, same reviewer, targeted re-review: every round-3 finding of
+`docs/evidence/pi1/note-review-r3-mimo.md` checked against the sections the note's "Review rounds"
+table (`docs/intent/pi1.md:200-206`) names, plus the new "Second PM design review"
+(`docs/intent/pi1.md:160-173`) against `docs/process.md` §2.2 (`docs/process.md:9`), plus new problems
+introduced by revision 4. Boundary: the note and its cited evidence only; details the note leaves to
+the spec author (Open list, `docs/intent/pi1.md:99-104`) are not defects unless they contradict code
+or user words. Severity as rounds 1-3: **blocking** = a spec author would be misled into a wrong or
+impossible implementation as written; **major** = a real gap or mis-citation that must be fixed before
+the spec; **minor** = recommendation.
+
+Verified in this export: `shasum -a 256 docs/evidence/pi1/spike-report.md` =
+`958fb6eb24a9814f95d325432d9f4b1c9697209f69cf19853cdc0c4df35a6232`, matching `docs/intent/pi1.md:123`;
+`docs/evidence/pi1/{note-review-r3-mimo.md,note-review-r2-mimo.md,note-review-r1-mimo.md,spike-report.md,probe.ts,probe.log,pi-1.2.0-checked-lines.md,anjir-pi-audit-2026-10-15.md}`
+exist as cited; the three verdicts are all `blocking` (`note-review-r1-mimo.md:33`, `-r2-:43`, `-r3-:48`),
+matching check 3 (`docs/intent/pi1.md:145`); revisions `13d5ad6`/`868579a`/`f63e62d` match the round
+1/2/3 report headers and `8ef40ce` is corroborated by `note-review-r3-mimo.md:41`. Re-checked code and
+doc citations hold: `anjirlib/core/adapters.py:62-91`, `:62-88`, `:73-74`, `:86-87`, `:256-265`,
+`:268-278`, `:295`; `anjirlib/core/send.py:22-32`, `:24-33`, `:119-122`; `anjirlib/core/views.py:81`,
+`:101-116`, `:167`; `anjirlib/core/notices.py:96-99`; `docs/specs/2026-09-24-anjir-b2a-waiting-for-answers-design.md:87`,
+`:98-99`; `docs/process.md:9`, `:95`, `:166-167`, `:176`; `docs/decisions.md:261-263`; `docs/roadmap.md:90`;
+`.gitignore:5`. Still no `docs/specs/*pi1*` and no `docs/plans/*pi1*` in the branch. The string
+`upstream_rejected` occurs nowhere in the export outside `docs/intent/pi1.md:113`.
+
+## 1. Round-3 findings
+
+| # | Resolved | file:line | Remark |
+| --- | --- | --- | --- |
+| N1 (r2 rest) | yes | `docs/intent/pi1.md:43`, `:48-53` | The extension-owned event log stands: created at `session_start`, so `_log_size` gets a number and `recipient_log_offset` is written (`anjirlib/core/send.py:119-122`, `anjirlib/core/adapters.py:256-265`); `queued`/`busy`/`seen` are records the extension itself appends, inside the file `send.delivery_state` parses (`send.py:22-32`). Round-3's mapping caveat is closed under N1' below. Carried caveat: `log_path` must stay derivable without live facts (its derivation is Open, `:103`), else `_log_size` returns `None` (`adapters.py:256-265`) and round-2 (a) returns. |
+| N2 (r2 rest) | no (partial) | `docs/intent/pi1.md:85` (fixed) vs `:140`; `docs/decisions.md:262`; `docs/roadmap.md:90` | Decided 1 now reads "written after this note passes its review", matching `:13`, so the note side is fixed. The other two parts of round 3's required change are not done: `docs/decisions.md:262` still says "PI1 spec and plan are written now" (contradicts `:13`/`:85`), and check 1's first bullet still claims "The full spec and plan path" (`:140`) while the export has no `docs/specs/*pi1*` and no `docs/plans/*pi1*` and the roadmap row still shows `start ?` (`docs/roadmap.md:90`). Rounds-table rows `:193` and `:206` record both as accepted, so the table overstates the disposition. |
+| N3 (r2 rest) | yes | `docs/intent/pi1.md:42`, `:57`, `:73`, `:91` | All three round-3 bare references now read `spike-report.md` finding N. Residual (minor): the rewritten `:43` adds one bare "(finding 1)"; it resolves to the same fact under both numberings (report finding 1 = session file may not exist; note item 1 = `getSessionFile()` undefined until the session persists), so no mis-resolution — qualify it for consistency. |
+| N4 | yes | `docs/intent/pi1.md:123` vs `:135` | Unchanged since round 3: session model (`openai/gpt-6-luna`, statusline read) stated separately from the probe's own `--model` (`agentrouter/deepseek-v4-flash`, `spike-report.md` throwaway probe, report finding 6 at `:135`). Round-3's accepted residual (no artifact for the statusline read) stands. |
+| N5 | yes | `docs/intent/pi1.md:90`, `:123`; `docs/evidence/pi1/pi-1.2.0-checked-lines.md` | Unchanged; both package files stay quoted with the installed-package path, and the CHANGELOG quote carries the 1.2.0 behaviours Decided 2 relies on. |
+| M8 rest | no (partial) | `docs/intent/pi1.md:145` vs `docs/process.md:95`; `docs/decisions.md:261-263` | The three items stay stated as round 3 accepted them (open brief per round, fact file argued n/a with the reason, `seat_runs` recording declared a gap). Round 3's Required — a `docs/decisions.md` row recording the §2.12(3) deviation (no recorded-runs fact file; review runs not recorded with phase `spec`) — was not added: the only 2026-10-15 rows are 261 (routing), 262 (so-branch), 263 (design-review timing). |
+| m1 rest | yes | `docs/intent/pi1.md:113` vs `docs/process.md:166-167`, `:176` | Round 3's second option is taken: the §2.17 rows "dry run"/"developer" are named and the substitution is phrased under the §2.17 fallback rule; the first-pass deviation is covered by `docs/decisions.md:261`. But the rewritten cell adds two citations that do not resolve — see new finding 1. |
+| m2 rest | yes | `docs/intent/pi1.md:46`; `anjirlib/core/adapters.py:268-278`, `anjirlib/core/views.py:81` | Unchanged and still correct ("No published facts, or facts that cannot be read, means unknown (`None`, `?`)"). Round-3's accepted residual minor (a timeout/`OSError` in `_socket_accepts` is classified by neither dead nor unknown) is still unstated; acceptable as a spec detail. |
+| N1' (blocking) | yes | `docs/intent/pi1.md:43`, `:48-51`, `:158`, `:160-173` | The mapping is restated against B2a: accepted but not yet injected = `queued`; injected with the turn still running = `busy`; the turn that took the message has ended = `seen` — matching `b2a…design.md:87` and both existing parsers (`adapters.py:62-88`, `end_turn`/`task_complete` at `:73-74`/`:86-87`), so injection can no longer report `seen` (no false `seen, no reply`, `notices.py:96-97`, `views.py:167`). The turn-end record round 3 required is now in the log specification (`:43`); the `received` record is gone, so the queued/busy overlap cannot occur and the three arms are time-exclusive (precedence is implicit in that chronology, no competing arm remains). The one-acceptance-criterion-per-state verifier stands (`:158`) and the second design review adds the round-4 mutation "report `seen` at injection, which must fail" (`:173`). Residuals, acceptable: the turn-end source event (`agent_end` vs `agent_settled`, `spike-report.md` finding 7) and the exact records stay Open (`:103`), which the brief allows. |
+| check 1 (major) | no (partial) | `docs/intent/pi1.md:139` (done) vs `:140`; `docs/process.md:95` | The re-read is re-recorded for revision 4 at 12:55 WIB (better than round 3 required). The second required change is not done: the first check-1 bullet still claims the full spec and plan path with no such file in the export (no `docs/specs/*pi1*`, no `docs/plans/*pi1*`, `docs/roadmap.md:90` `start ?`), and rounds-table row `:201` records only the re-read half as the accepted disposition. |
+| design review after patch (major) | yes | `docs/intent/pi1.md:149`, `:160`; `docs/decisions.md:263` | Decision row 263 records the `docs/process.md:9` deviation (patch `8ef40ce` before the review recorded in `f63e62d`) and states the required order for round 3 ("design review first, then revision 4"). The note discloses the breach (`:149`), names round 3 as the first review's verifier (`:158`), and heads the second review "recorded before its patch" (`:160`, table `:202`). |
+| alternative (b) (minor) | yes | `docs/intent/pi1.md:154`; `anjirlib/core/send.py:24-33`, `anjirlib/core/views.py:101-116` | Restated as round 3 asked: no `log_path`/parser entry ⇒ `delivery_state` `None` for every message ⇒ "there is no delivery state at all"; both citations hold. |
+| Seats row stale (minor) | yes | `docs/intent/pi1.md:110` | Now "rounds 1-3 `blocking`, round 4 pending", matching the three reports' verdicts and check 3 (`:145`). |
+| round 1 export claim (minor) | yes | `docs/intent/pi1.md:145` | The claim is now qualified: round 1's export also carried a supplied copy of the git-ignored `.devrun/pi1/facts/spike/`, consistent with `note-review-r1-mimo.md:9-11` (it verified `.devrun/.../REPORT.md`) and `.gitignore:5`; this resolves the contradiction round 3 found. |
+
+## 2. New findings
+
+| Severity | file:line | Finding | Required change |
+| --- | --- | --- | --- |
+| major | `docs/intent/pi1.md:113` vs `docs/decisions.md:261-263` | The rewritten dry-run/developer row cites "(decision rows 2026-10-15)" and "the kenari `upstream_rejected` rule". None of the three 2026-10-15 decision rows mentions the dry run or the developer seat (261 = spec/plan author, note review, short gates, first-pass, QA; 262 = so-branch; 263 = design-review deviation), and `upstream_rejected` occurs nowhere else in the export — no process rule, no decision row, no code. Round 3's required decision row for this substitution (with the fallback-rule capacity reading, `docs/process.md:176`) was never added; revision 4 replaced the false "SO experience" basis with two citations a reader cannot open. | Add the decision row (dry run/developer substitution plus the `scripts/capacity.sh` reading) and cite it, or delete the parenthetical and the `upstream_rejected` clause, keeping only the §2.17 rows and the fallback rule (`docs/process.md:166-167`, `:176`). |
+| minor | `docs/intent/pi1.md:160-173` vs `docs/process.md:9` | The second PM design review does not carry the whole §2.2 content list: it names no finding identifier for the block it reviews (round 3's blocking finding is `N1'` — `docs/evidence/pi1/note-review-r3-mimo.md:39`, table `pi1.md:200`), it records only one finding and revision ("round 3 block on revision 3 (`f63e62d`)") where §2.2 asks for "both finding identifiers and revisions" (the paired earlier block — round 2 N1 @ `868579a` or round 1 B1 @ `13d5ad6` — is named only in the first design review), and it gives no stated reason for selecting (b) beyond (a)'s rejection reason. The rest of the list is present: component, shared invariant with citations, alternatives, required change, verifier and the plan mutation. | In this section, name both blocking findings with their revisions (e.g. round 2 N1 `868579a` + round 3 N1' `f63e62d`) and add one sentence giving (b)'s reason. |
+
+## Verdict
+
+OK

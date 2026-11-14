@@ -1,0 +1,137 @@
+VERDICT-GUARD mut-1 — `docs/process.md` §2.3(a) mutation evidence for `anjirlib/core/seat_runs.py`
+====================================================================================================
+
+HEAD: 63abef10ee4f91b9b4e3cdbe827b59d9662ed2c4 (code review 2 `OK`). Product code unchanged by this brief.
+
+## 1. In-process test file
+
+`tests/test_verdict_guard_unit.py` (new, 54 tests). It drives `anjirlib/core/seat_runs.py` in this process only:
+an in-memory SQLite ledger of the production `db.SCHEMA` declaration plus the additive `task` column. No
+subprocess, no Git fixture, no tmux, no CLI — hence class (a).
+
+`tests/test_verdict_guard.py` mixes CLI (`TaskCliTest`, `ReportVerdictTest` via `test_seat_runs_process`) and
+in-process (`TaskGuardTest`) cases, so the brief's item 1 applies: the new file holds the in-process cases for
+`task_problem`, `_has_task`, `_guarded_rows`, `guard_rules`, `first_line_verdict` and the `task` parameter of
+`_start`/`start`. Nothing was moved out of `test_verdict_guard.py`; `tests/test_verdict_guard.py` was NOT changed
+(its cases stay where they are, and they still pass).
+
+Own check: `python3 -B -m unittest discover -s tests -t tests -p 'test_verdict_guard_unit.py' < /dev/null`
+→ `Ran 54 tests` / `OK`.
+
+## 2. Scratch copy and command
+
+Scratch copy: `.devrun/verdict-guard/mutmut/` (repository tree minus `.git`, `.devrun`, `__pycache__`, `mutants`).
+Its `pyproject.toml` gained exactly:
+
+```toml
+[tool.mutmut]
+paths_to_mutate = ["anjirlib/core/seat_runs.py"]
+tests_dir = ["tests/test_verdict_guard_unit.py"]
+```
+
+Command, run from `.devrun/verdict-guard/mutmut/`:
+
+```
+UV_CONSTRAINT=$PWD/constraints.txt uvx --python 3.12 --with pytest mutmut==3.8.0 run --max-children 4 < /dev/null
+UV_CONSTRAINT=$PWD/constraints.txt uvx --python 3.12 --with pytest mutmut==3.8.0 results --all true < /dev/null
+```
+
+Two harness facts recorded honestly:
+
+1. `mutmut` copies only the mutated module and `tests_dir` into `mutants/`, so that tree had no `anjir.py` and no
+   `anjirlib/` package and `tests/support.py` could not `import anjir`. A harness conftest
+   (`.devrun/verdict-guard/mutmut/tests/conftest.py`, copied into `mutants/tests/` by mutmut itself) copies the
+   files the mutant does not replace into `mutants/` at collection time; it never overwrites the mutant. Same
+   pattern as `docs/evidence/quota-lib/mutation/mutmut-6file-tests-conftest.py`. This is harness plumbing only.
+2. `uvx --with pytest` resolves pytest 9.2.0 today, and mutmut 3.8.0's `pytest_runtest_teardown` hook reads
+   `item._nodeid`, which pytest 9 removed, so even the stats step dies with
+   `AttributeError: 'TestCaseFunction' object has no attribute '_nodeid'` on a bare copy (verified in
+   `.devrun/verdict-guard/mutmut/probe` before deleting it). `constraints.txt` pins `pytest<9` via `UV_CONSTRAINT`
+   (environment only, nothing installed into the repository); that resolved pytest 8.4.2 and the run completed.
+   The `mutmut` version, its arguments and the `[tool.mutmut]` lines are exactly the brief's.
+
+Run exit code 1 is mutmut's ordinary "some mutants survived" status; `results` exited 0.
+
+## 3. Counts, filtered to the in-scope functions
+
+Functions in scope: `task_problem`, `_has_task`, `_guarded_rows`, `guard_rules`, `first_line_verdict`, `_start`,
+`start` (the `task` parameter of `_start`/`start` is covered by that function's mutants).
+
+| function | mutants | killed | survived | justified |
+| --- | --- | --- | --- | --- |
+| `task_problem` | 7 | 7 | 0 | 0 |
+| `_has_task` | 9 | 7 | 2 | 2 |
+| `_guarded_rows` | 27 | 23 | 4 | 4 |
+| `guard_rules` | 171 | 171 | 0 | 0 |
+| `first_line_verdict` | 11 | 11 | 0 | 0 |
+| `_start` | 18 | 14 | 4 | 4 |
+| `start` | 33 | 33 | 0 | 0 |
+| **in scope** | **276** | **266** | **10** | **10** |
+
+Out of scope (not reported as required): `validate` 9, `_has_kind` 9, `executed_predicate` 3, `_executed` 7,
+`admit` 9+, `suggested_actor_id`, `no_actor_explanation`, `open_run_counts`, `stale_open_runs`, `log_verdict`,
+`finish`, `_json_text`, `record_pf_attempt`, … — 1090 mutants, 1070 `no tests`, 12 killed, 8 survived. Those
+functions are outside the brief's list and their survivors are not claimed as evidence either way.
+
+Unjustified in-scope survivors: 0.
+
+## 4. The 10 in-scope survivors, each justified as equivalent
+
+All ten change only the letter case of a SQL keyword, a table/column identifier, or a column list. SQLite's
+parser is case-insensitive for keywords and for unquoted identifiers ("SQL As Understood By SQLite": keywords
+and identifiers are case-insensitive), and a result row's dict key is the *declared* column spelling, so
+`SELECT ID,PHASE,… FROM seat_runs` still yields `row["id"]` / `row["phase"]`. The code never reads an upper-case
+key. Machine check in `.devrun/verdict-guard/mutmut/equivalence_probe.py` (output
+`.devrun/verdict-guard/mutmut/equivalence_probe.out`): each mutated statement/PRAGMA produces byte-identical row
+key lists, values and order against an in-memory ledger of the production declaration. No input can tell them
+apart, because the mutated text is never interpreted case-sensitively by SQLite.
+
+| survivor | mutation | justification |
+| --- | --- | --- |
+| `x__has_task__mutmut_8` | `'PRAGMA table_info(seat_runs)'` → `'pragma table_info(seat_runs)'` | SQLite keywords are case-insensitive: the same pragma returns the same rows. |
+| `x__has_task__mutmut_9` | `'PRAGMA table_info(seat_runs)'` → `'PRAGMA TABLE_INFO(SEAT_RUNS)'` | Pragma and table names are case-insensitive unquoted identifiers. |
+| `x__guarded_rows__mutmut_6` | column list → `"ID,PHASE,SEAT,MODEL,STARTED_AT,VERDICT"` | Identifiers are case-insensitive; the row keys stay the declared lowercase names (probe: identical keys/values). |
+| `x__guarded_rows__mutmut_10` | column list suffix `(",task" …)` → `(",TASK" …)` | Same case-insensitive identifier; the returned key is still `task`. |
+| `x__guarded_rows__mutmut_21` | `" ORDER BY started_at,id"` → `" order by started_at,id"` | Keyword case only; the order is unchanged (probe: identical row order). |
+| `x__guarded_rows__mutmut_22` | `" ORDER BY started_at,id"` → `" ORDER BY STARTED_AT,ID"` | Identifier case only; same ordering columns. |
+| `x__start__mutmut_14` | `"INSERT INTO seat_runs(…"` → `"insert into seat_runs(…"` | Keyword case only; the same insert. |
+| `x__start__mutmut_15` | `"INSERT INTO SEAT_RUNS(ID,SLICE,…,STARTED_AT,"` | Table/column identifier case only; the same row is written (probe: identical row). |
+| `x__start__mutmut_17` | `) VALUES(?,…` → `) values(?,…` | Keyword case only. |
+| `x__start__mutmut_18` | `"OVERRIDE_REASON,ACTOR,SEAT_ADDRESS,HARNESS_REF,TASK) VALUES(…"` | Column identifier case only; `task` lands in the same column with the same value. |
+
+Every survivor is therefore justified: **10 justified, 0 unjustified**.
+
+## 5. Survivors that were real defects in the test file and are now killed
+
+The first run (same command, same copy) had 23 in-scope survivors; 13 were killed by the new cases and 10 are
+the case-only equivalents in §4:
+
+- `guard_rules` ×8: every code-side `r["PHASE"]`, `r["MODEL"]`, `r["ID"]` read. A `sqlite3.Row` looks a key
+  up case-insensitively, but `_guarded_rows` decorates each row with `dict(row, task=None)` on a ledger without
+  the `task` column, and a plain dict does not. The first test file never ran a guard rule over such a ledger.
+  The new `RulesOnALedgerWithoutTheTaskColumnTest` (5 cases) runs the qa `model-separation`/`no-first-pass`, the
+  first-pass `model-separation` and both Claude rules over it. This was a **test gap, not a product defect** —
+  the product reads the correct lowercase keys.
+- `_start` ×5: nothing exercised the `run_id is None` default (`"r-" + uuid4 hex[:12]`) together with a `task`.
+  `StartTaskTest::test_a_run_without_a_supplied_id_gets_the_uuid_default` now pins the default id shape and that
+  both the defaulted and the `_start` path store the task.
+- The remaining 2 `_has_task`, 4 `_guarded_rows` and 4 `_start` survivors are the case-only equivalents of §4.
+
+## 6. Raw artefacts in this directory
+
+- `run.out`, `run.err` — first `mutmut run` (23 in-scope survivors), `results.out` its `results`.
+- `run2.out`, `run2.err`, `results2-all.out` — final `mutmut run` (10 in-scope survivors) and `results --all`.
+- `show2/*.diff` — `mutmut show` for each of the 10 survivors; `show/` the earlier round.
+- `tests/conftest.py` — harness conftest described in §2; `constraints.txt` the `pytest<9` pin.
+- `equivalence_probe.py`, `equivalence_probe.out` — the case-insensitivity probe.
+- `tests/test_verdict_guard_unit.py` — the exact test file the run used (a copy of the repository's file).
+
+## 7. Checks (one module at a time, headless)
+
+```
+python3 -B -m unittest discover -s tests -t tests -p 'test_verdict_guard_unit.py' < /dev/null
+  Ran 54 tests  OK   (new)
+test_verdict_guard.py         Ran 23 tests  OK
+test_verdict_guard_guards.py  Ran  7 tests  OK
+test_seat_runs.py             Ran 19 tests  OK
+```

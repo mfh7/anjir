@@ -1,0 +1,39 @@
+# sha256 fixed:   9f294a25d340a67fccd98c968fce49cf35e954ac938ff793329db2b04708b2e8
+# sha256 reverted to pre-fix behaviour: c13dcb2975703fc8a0725e380739467e6495ed9864b4c53d357ba808a79f788d
+# --- red: test_preflight.py ---
+AC5: the four tokens, the seven reference phrases, line endings, encoding and the exact exemption.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix3/tests/test_preflight.py", line 396, in test_p1_literal_brief_matrix
+    self.assertEqual(_pair(reasons), want)
+AssertionError: Lists differ: [] != [('brief-token', 'P1: brief line 1 contains forbidden token TMPDIR')]
+
+Second list contains 1 additional elements.
+First extra element 0:
+('brief-token', 'P1: brief line 1 contains forbidden token TMPDIR')
+
+- []
++ [('brief-token', 'P1: brief line 1 contains forbidden token TMPDIR')]
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.477s
+
+FAILED (failures=1)
+# --- red: test_pf_recorder.py ---
+.....F
+======================================================================
+FAIL: test_pf_refusal_is_durable_no_spawn (test_pf_recorder.PFRecorderWiredTest.test_pf_refusal_is_durable_no_spawn) (case='a P1 brief ending in a standalone CR refuses durably with no spawn')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix3/tests/test_pf_recorder.py", line 992, in test_pf_refusal_is_durable_no_spawn
+    self.assertEqual(rc, 2, err)
+AssertionError: 0 != 2 : anjir: seat-run: pf: P4 inactive; manual containment check required
+
+
+----------------------------------------------------------------------
+Ran 6 tests in 12.118s
+
+FAILED (failures=1)
+restored from /private/tmp/pf-d3/fix3-red-preflight.py.bak
+cmp: byte-equal
+# sha256 after restore: 9f294a25d340a67fccd98c968fce49cf35e954ac938ff793329db2b04708b2e8

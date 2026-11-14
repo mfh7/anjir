@@ -1,0 +1,20 @@
+..F.........
+======================================================================
+FAIL: test_s11_spawn_errors (test_seat_runs_process.ProcBase.test_s11_spawn_errors)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 679, in test_s11_spawn_errors
+    self.assertEqual((row["exit_code"], row["verdict"]), (127, "error"))
+AssertionError: Tuples differ: (None, None) != (127, 'error')
+
+First differing element 0:
+None
+127
+
+- (None, None)
++ (127, 'error')
+
+----------------------------------------------------------------------
+Ran 12 tests in 22.738s
+
+FAILED (failures=1)

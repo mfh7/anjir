@@ -1,0 +1,41 @@
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handoffs.py:869: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/anjirlib/core/outbox.py' mode='r' encoding='UTF-8'>
+  tree = ast.parse(open(core_outbox.__file__).read(), core_outbox.__file__)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handoffs.py:635: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/anjir.py' mode='r' encoding='UTF-8'>
+  for node, names in _f10_module_bindings(ast.parse(open(anjir.__file__).read(), anjir.__file__).body):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+............................FF........................
+======================================================================
+FAIL: test_session_start_controlled_attended_zero (test_handoffs.TestSessionStartMain.test_session_start_controlled_attended_zero) (seat_tag='r-000000000000')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handoffs.py", line 536, in test_session_start_controlled_attended_zero
+    self.assertEqual(log, [], f"a seat-tagged direct hook touched {log}")
+AssertionError: Lists differ: ['_deadline(5)', 'stdin.__bool__'] != []
+
+First list contains 2 additional elements.
+First extra element 0:
+'_deadline(5)'
+
+- ['_deadline(5)', 'stdin.__bool__']
++ [] : a seat-tagged direct hook touched ['_deadline(5)', 'stdin.__bool__']
+
+======================================================================
+FAIL: test_session_start_controlled_attended_zero (test_handoffs.TestSessionStartMain.test_session_start_controlled_attended_zero) (seat_tag='x')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handoffs.py", line 536, in test_session_start_controlled_attended_zero
+    self.assertEqual(log, [], f"a seat-tagged direct hook touched {log}")
+AssertionError: Lists differ: ['_deadline(5)', 'stdin.__bool__'] != []
+
+First list contains 2 additional elements.
+First extra element 0:
+'_deadline(5)'
+
+- ['_deadline(5)', 'stdin.__bool__']
++ [] : a seat-tagged direct hook touched ['_deadline(5)', 'stdin.__bool__']
+
+----------------------------------------------------------------------
+Ran 54 tests in 6.815s
+
+FAILED (failures=2)

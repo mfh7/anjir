@@ -1,0 +1,187 @@
+[
+  {
+    "id": "M24-render-only-compiles",
+    "row": "M24",
+    "target": "scripts/install.sh",
+    "property": "--render-only must return before any compile, provisioning or prerequisite probe",
+    "tests": ["test_pm_launcher.py"],
+    "edits": [
+      {"anchor": "[ \"${1:-}\" = \"--render-only\" ] && exit 0\n", "replacement": ""}
+    ]
+  },
+  {
+    "id": "M24-render-only-skips-pm-wrappers",
+    "row": "M24",
+    "target": "scripts/install.sh",
+    "property": "--render-only renders both stateless PM wrappers, executable",
+    "tests": ["test_pm_launcher.py"],
+    "edits": [
+      {"anchor": "for name in anjir-pm-claude anjir-pm-pi; do\n", "replacement": "for name in; do\n"}
+    ]
+  },
+  {
+    "id": "M24-skip-helper-compile",
+    "row": "M24",
+    "target": "scripts/install.sh",
+    "property": "a full Mac install compiles the fixed-signature helper from the checkout's C source",
+    "tests": ["test_pm_launcher.py"],
+    "edits": [
+      {"anchor": "  if ! cc -O2 -dynamiclib \"$NATIVE\" -o \"$HELPER.new\" < /dev/null; then\n",
+       "replacement": "  if false; then\n"}
+    ]
+  },
+  {
+    "id": "M24-non-atomic-helper-replace",
+    "row": "M24",
+    "target": "scripts/install.sh",
+    "property": "the helper is written to a temporary file and atomically renamed into place",
+    "tests": ["test_pm_launcher.py"],
+    "edits": [
+      {"anchor": "  if ! cc -O2 -dynamiclib \"$NATIVE\" -o \"$HELPER.new\" < /dev/null; then\n",
+       "replacement": "  if ! cc -O2 -dynamiclib \"$NATIVE\" -o \"$HELPER\" < /dev/null; then\n"},
+      {"anchor": "  mv \"$HELPER.new\" \"$HELPER\"\n",
+       "replacement": "  :\n"}
+    ]
+  },
+  {
+    "id": "M24-ignore-compiler-failure",
+    "row": "M24",
+    "target": "scripts/install.sh",
+    "property": "a compiler failure prevents Mac backend readiness",
+    "tests": ["test_pm_launcher.py"],
+    "edits": [
+      {"anchor": "  if ! cc -O2 -dynamiclib \"$NATIVE\" -o \"$HELPER.new\" < /dev/null; then\n    rm -f \"$HELPER.new\"\n    die \"Mac backend unavailable: compiling $NATIVE failed, so the seat helper is not installed\"\n  fi\n",
+       "replacement": "  cc -O2 -dynamiclib \"$NATIVE\" -o \"$HELPER.new\" < /dev/null || true\n"}
+    ]
+  },
+  {
+    "id": "M24-skip-policy-distribution-check",
+    "row": "M24",
+    "target": "scripts/install.sh",
+    "property": "the policy JSON must be present in the checkout distribution before readiness",
+    "tests": ["test_pm_launcher.py"],
+    "edits": [
+      {"anchor": "[ -f \"$POLICY\" ] || die \"write policy $POLICY is missing from this checkout\"\n",
+       "replacement": ":\n"}
+    ]
+  },
+  {
+    "id": "M24-skip-native-source-distribution-check",
+    "row": "M24",
+    "target": "scripts/install.sh",
+    "property": "the native C source must be present in the checkout distribution before readiness",
+    "tests": ["test_pm_launcher.py"],
+    "edits": [
+      {"anchor": "[ -f \"$NATIVE\" ] || die \"native helper source $NATIVE is missing from this checkout\"\n",
+       "replacement": ":\n"}
+    ]
+  },
+  {
+    "id": "M24-skip-mac-prerequisite-check",
+    "row": "M24",
+    "target": "scripts/install.sh",
+    "property": "sandbox-exec/log/cc are required before a Mac install claims readiness",
+    "tests": ["test_pm_launcher.py"],
+    "edits": [
+      {"anchor": "  for tool in sandbox-exec log cc; do\n    have \"$tool\" || die \"Mac backend unavailable: $tool is not on PATH\"\n  done\n",
+       "replacement": "  :\n"}
+    ]
+  },
+  {
+    "id": "M24-accept-any-bwrap-version",
+    "row": "M24",
+    "target": "scripts/install.sh",
+    "property": "the VPS install requires exactly bwrap 0.12.0",
+    "tests": ["test_pm_launcher.py"],
+    "edits": [
+      {"anchor": "  [ \"$bwrap_version\" = \"$BWRAP_VERSION\" ] \\\n    || die \"VPS backend unavailable: bwrap version $BWRAP_VERSION is required, found ${bwrap_version:-unknown}\"\n",
+       "replacement": "  :\n"}
+    ]
+  },
+  {
+    "id": "M24-skip-strace-option-probe",
+    "row": "M24",
+    "target": "scripts/install.sh",
+    "property": "strace must accept -A, -s and --seccomp-bpf on the VPS",
+    "tests": ["test_pm_launcher.py"],
+    "edits": [
+      {"anchor": "  for option in $STRACE_OPTIONS; do\n    strace \"$option\" -o /dev/null true >/dev/null 2>&1 \\\n      || die \"VPS backend unavailable: strace does not accept the required option $option\"\n  done\n",
+       "replacement": "  :\n"}
+    ]
+  },
+  {
+    "id": "M24-skip-strace-syscall-probe",
+    "row": "M24",
+    "target": "scripts/install.sh",
+    "property": "strace must recognize the §7 trace set (openat2 and the metadata families)",
+    "tests": ["test_pm_launcher.py"],
+    "edits": [
+      {"anchor": "  strace -f -q -o /dev/null -e \"trace=$TRACE_SYSCALLS\" true >/dev/null 2>&1 \\\n    || die \"VPS backend unavailable: strace does not recognize the required syscall set (openat2 and the metadata families)\"\n",
+       "replacement": "  :\n"}
+    ]
+  },
+  {
+    "id": "M24-skip-vps-self-test",
+    "row": "M24",
+    "target": "scripts/install.sh",
+    "property": "the VPS install runs the backend self-test as this ordinary user",
+    "tests": ["test_pm_launcher.py"],
+    "edits": [
+      {"anchor": "  if ! bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --die-with-parent --new-session true \\\n      >/dev/null 2>&1; then\n",
+       "replacement": "  if false; then\n"}
+    ]
+  },
+  {
+    "id": "M24-install-service",
+    "row": "M24",
+    "target": "scripts/install.sh",
+    "property": "spec §16: the installer installs no launchd/systemd service",
+    "tests": ["test_pm_launcher.py"],
+    "edits": [
+      {"anchor": "mkdir -p \"$HOME/.local/bin\"\n", "replacement": "launchctl load -w /Library/LaunchDaemons/anjir.plist 2>/dev/null || true\nmkdir -p \"$HOME/.local/bin\"\n"}
+    ]
+  },
+  {
+    "id": "M24-kill-live-recorder",
+    "row": "M24",
+    "target": "scripts/install.sh",
+    "property": "spec §16: an upgrade never kills the recorder or an active run",
+    "tests": ["test_pm_launcher.py"],
+    "edits": [
+      {"anchor": "mkdir -p \"$HOME/.local/bin\"\n", "replacement": "pkill -f anjir-recorder 2>/dev/null || true\nmkdir -p \"$HOME/.local/bin\"\n"}
+    ]
+  },
+  {
+    "id": "M24-wrapper-bakes-project",
+    "row": "M24",
+    "target": "scripts/anjir-pm-wrapper.sh",
+    "property": "the PM wrapper carries no per-project value",
+    "tests": ["test_pm_launcher.py"],
+    "edits": [
+      {"anchor": "exec \"$ANJIR\" pm-launch \"$@\"\n",
+       "replacement": "exec \"$ANJIR\" pm-launch --project-root /baked/project --worktrees-root /baked/wt \"$@\"\n"}
+    ]
+  },
+  {
+    "id": "M24-wrapper-drops-args",
+    "row": "M24",
+    "target": "scripts/anjir-pm-wrapper.sh",
+    "property": "the wrapper forwards the launcher arguments before -- and the harness argv after it unchanged",
+    "tests": ["test_pm_launcher.py"],
+    "edits": [
+      {"anchor": "exec \"$ANJIR\" pm-launch \"$@\"\n",
+       "replacement": "exec \"$ANJIR\" pm-launch \"$1\" \"$2\"\n"}
+    ]
+  },
+  {
+    "id": "M24-wrapper-reorders-before-and-after",
+    "row": "M24",
+    "target": "scripts/anjir-pm-wrapper.sh",
+    "property": "the harness argv after -- is forwarded after the launcher arguments, not before them",
+    "tests": ["test_pm_launcher.py"],
+    "edits": [
+      {"anchor": "exec \"$ANJIR\" pm-launch \"$@\"\n",
+       "replacement": "exec \"$ANJIR\" pm-launch --project-root \"$1\" --worktrees-root \"$2\" --model \"$3\" \"$@\"\n"}
+    ]
+  }
+]

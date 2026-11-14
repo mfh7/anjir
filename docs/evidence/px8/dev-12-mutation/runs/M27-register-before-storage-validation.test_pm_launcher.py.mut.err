@@ -1,0 +1,26 @@
+.runner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+...Frunner: cannot recover PM rows from /private/tmp/px8-d12/g2zei9xo/not-a-file: disk I/O error
+runner: cannot recover PM rows from /private/tmp/px8-d12/g2zei9xo/not-a-file: disk I/O error
+runner: cannot recover PM rows from /private/tmp/px8-d12/g2zei9xo/not-a-file: disk I/O error
+runner: cannot recover PM rows from /private/tmp/px8-d12/g2zei9xo/not-a-file: disk I/O error
+
+======================================================================
+FAIL: test_pm_registration (test_pm_launcher.PmRegistrationTest.test_pm_registration) (aspect='an unusable ledger is refused before register_database')
+Spec §13: the row, ingestion before ended_at, recovery by start identity, closure on exit.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 668, in test_pm_registration
+    self.assertEqual(self.calls, [], "storage validation must precede register_database")
+AssertionError: Lists differ: ['register_database'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'register_database'
+
+- ['register_database']
++ [] : storage validation must precede register_database
+
+----------------------------------------------------------------------
+Ran 5 tests in 3.605s
+
+FAILED (failures=1)

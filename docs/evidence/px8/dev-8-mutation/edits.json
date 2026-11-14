@@ -1,0 +1,487 @@
+[
+ {
+  "id": "M27-omit-register-database",
+  "row": "M27",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "the served ledger is registered before any run insertion, for execute and refuse modes alike (spec \u00a73/\u00a79)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    seat_reports.register_database(_anjir_home(), ledger)\n    run_id = \"r-\" + uuid.uuid4().hex[:12]",
+    "replacement": "    run_id = \"r-\" + uuid.uuid4().hex[:12]"
+   }
+  ]
+ },
+ {
+  "id": "M27-omit-vps-capabilities",
+  "row": "M27",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "VPS capabilities are proved before self_test and before any harness launch (spec \u00a77)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    if backend == seat_sandbox.VPS_BACKEND:\n        capabilities = seat_sandbox.vps_capabilities()\n",
+    "replacement": "    if backend == seat_sandbox.VPS_BACKEND:\n        capabilities = None\n"
+   }
+  ]
+ },
+ {
+  "id": "M27-bypass-complete-mac",
+  "row": "M27",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "complete_mac is called and its proof gates marker/ended_at (spec \u00a78)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "        complete = seat_sandbox.complete_mac(leader=proc, run_id=run_id, started_at=leader_started,\n                                             group=proc.pid, allow=control, deny=control + \".no\",\n                                             member=member)\n        return proc.poll(), bool(complete), []",
+    "replacement": "        return proc.poll(), True, []"
+   }
+  ]
+ },
+ {
+  "id": "M27-bypass-complete-vps",
+  "row": "M27",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "complete_vps is called and its proof gates marker/ended_at (spec \u00a78)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    outcome = seat_sandbox.complete_vps(backend=proc, trace_path=trace, argv=[],\n                                        cancelled_at=seat_sandbox._cancel_requested(run_id))\n    return outcome.get(\"exit_code\"), bool(outcome.get(\"complete\")), list(outcome.get(\"diagnostics\") or [])",
+    "replacement": "    return 0, True, []"
+   }
+  ]
+ },
+ {
+  "id": "M27-marker-before-completion",
+  "row": "M27",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "the marker probe runs only after completion is proved (spec \u00a78)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    if complete and spawned:\n        trace = None\n        observe = None",
+    "replacement": "    if spawned:\n        trace = None\n        observe = None"
+   }
+  ]
+ },
+ {
+  "id": "M27-omit-marker-probe",
+  "row": "M27",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "the separate marker attempt runs before the row ends (spec \u00a78)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "        probe = seat_sandbox.marker_probe(expanded, backend, run_id, sys.executable, trace, observe=observe)\n        marker_value = probe.get(\"result\")\n        warnings.extend(probe.get(\"diagnostics\") or [])",
+    "replacement": "        marker_value = \"marker-missing\""
+   }
+  ]
+ },
+ {
+  "id": "M27-omit-ingest-mac",
+  "row": "M27",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "the final Mac ingestion precedes ended_at (spec \u00a78/\u00a79)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "        if backend == seat_sandbox.MAC_BACKEND:\n            warnings.extend(seat_reports.ingest_mac(conn, _stream_path()) or [])\n",
+    "replacement": "        if backend == seat_sandbox.MAC_BACKEND:\n            pass\n"
+   }
+  ]
+ },
+ {
+  "id": "M27-omit-ingest-trace",
+  "row": "M27",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "the final VPS trace ingestion precedes ended_at (spec \u00a78/\u00a710)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "            warnings.extend(seat_reports.ingest_trace(conn, {\n                \"run_id\": run_id, \"trace_path\": trace, \"policy\": expanded,\n                \"project_id\": payload.get(\"project_id\")}) or [])",
+    "replacement": "            pass"
+   }
+  ]
+ },
+ {
+  "id": "M27-ended-at-before-marker",
+  "row": "M27",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "ended_at follows the marker probe and the final ingestion (spec \u00a78)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    warnings = list(diagnostics or [])\n    marker_value = None\n    if complete and spawned:",
+    "replacement": "    warnings = list(diagnostics or [])\n    marker_value = None\n    if complete:\n        _close_run(conn, run_id, _now(), code, \"none\", None, None)\n    if complete and spawned:"
+   }
+  ]
+ },
+ {
+  "id": "M27-disregard-preallocated-run-id",
+  "row": "M27",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "_start receives the trusted runner id, so row/area/profile/marker ids agree (spec \u00a73)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "            address, payload.get(\"harness_ref\"), run_id)\n",
+    "replacement": "            address, payload.get(\"harness_ref\"))\n"
+   }
+  ]
+ },
+ {
+  "id": "M27-ensure-recorder-only-on-start",
+  "row": "M27",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "ensure_runner ensures the Mac recorder on reuse too (spec \u00a79)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    _prepare_dir(directory)\n    _ensure_recorder(anjir_home)  # spec \u00a73/\u00a79: the Mac recorder exists before the daemon starts or is reused\n",
+    "replacement": "    _prepare_dir(directory)\n"
+   }
+  ]
+ },
+ {
+  "id": "M27-omit-ensure-recorder",
+  "row": "M27",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "ensure_runner calls ensure_mac_recorder at all (spec \u00a73/\u00a79)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    if _platform() != \"darwin\":\n        return None\n    return seat_reports.ensure_mac_recorder(anjir_home)",
+    "replacement": "    return None"
+   }
+  ]
+ },
+ {
+  "id": "M28-hash-expanded-cwd",
+  "row": "M28",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "property": "the deployment status hash is the run-independent policy hash, never a hash of the expanded cwd/area policy (spec \u00a77)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    expected = deployment_policy_hash(policy)\n    path = claude_status_path(anjir_home)",
+    "replacement": "    expected = deployment_policy_hash({**policy, \"cwd\": os.getcwd()})\n    path = claude_status_path(anjir_home)"
+   }
+  ]
+ },
+ {
+  "id": "M28-bypass-absent-status",
+  "row": "M28",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "property": "an absent deployment status refuses ordinary VPS Claude launches (spec \u00a77)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    except FileNotFoundError:\n        raise AnjirError(f\"{CLAUDE_VPS_UNAVAILABLE}: the deployment status {path} is absent\", 2) from None",
+    "replacement": "    except FileNotFoundError:\n        return True"
+   }
+  ]
+ },
+ {
+  "id": "M28-bypass-false-status",
+  "row": "M28",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "property": "a false deployment status refuses (spec \u00a77)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    if status.get(\"ready\") is not True:\n        raise AnjirError(f\"{CLAUDE_VPS_UNAVAILABLE}: the deployment status {path} is not ready \"\n                         f\"({status.get('reason') or 'no reason recorded'})\", 2)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M28-bypass-malformed-status",
+  "row": "M28",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "property": "a malformed deployment status refuses (spec \u00a77)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    except (OSError, ValueError) as error:\n        raise AnjirError(f\"{CLAUDE_VPS_UNAVAILABLE}: the deployment status {path} is unreadable or malformed: \"\n                         f\"{error}\", 2) from error",
+    "replacement": "    except (OSError, ValueError) as error:\n        return True"
+   }
+  ]
+ },
+ {
+  "id": "M28-bypass-stale-hash",
+  "row": "M28",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "property": "a stale-hash deployment status refuses (spec \u00a77)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    if status.get(\"write_list_hash\") != expected:\n        raise AnjirError(f\"{CLAUDE_VPS_UNAVAILABLE}: the deployment status {path} was written for policy \"\n                         f\"{status.get('write_list_hash')!r}, not the current deployment policy {expected}\", 2)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M28-allow-override-past-status",
+  "row": "M28",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "--override never reaches the deployment-status check (spec \u00a74/\u00a77)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "        if harness == \"claude\":\n            seat_sandbox.claude_deployment_ready(_anjir_home(), policy)",
+    "replacement": "        if harness == \"claude\" and payload.get(\"override\") is None:\n            seat_sandbox.claude_deployment_ready(_anjir_home(), policy)"
+   }
+  ]
+ },
+ {
+  "id": "M28-ready-before-capabilities",
+  "row": "M28",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "the deployment-status check follows the VPS capability probe (spec \u00a77/\u00a78)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    if backend == seat_sandbox.VPS_BACKEND:\n        capabilities = seat_sandbox.vps_capabilities()\n        if harness == \"claude\":\n            seat_sandbox.claude_deployment_ready(_anjir_home(), policy)",
+    "replacement": "    if backend == seat_sandbox.VPS_BACKEND:\n        if harness == \"claude\":\n            seat_sandbox.claude_deployment_ready(_anjir_home(), policy)\n        capabilities = seat_sandbox.vps_capabilities()"
+   }
+  ]
+ },
+ {
+  "id": "M10-skip-outside-create-check",
+  "row": "M10",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a self-test that does not prove outside refusal refuses the launch (spec \u00a78)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    outcome = seat_sandbox.self_test(expanded, backend, run_id, sys.executable)\n    if outcome.get(\"result\") != \"pass\":",
+    "replacement": "    outcome = seat_sandbox.self_test(expanded, backend, run_id, sys.executable)\n    if False and outcome.get(\"result\") != \"pass\":"
+   }
+  ]
+ },
+ {
+  "id": "M10-launch-after-self-test-failure",
+  "row": "M10",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a failed self-test never launches the harness (spec \u00a78)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "        raise SandboxRefusal(f\"sandbox-unavailable: the run's self-test did not pass: \"\n                             f\"{detail.get('reason') or 'no reason recorded'}\",",
+    "replacement": "        _log(f\"sandbox-unavailable (ignored by this mutant): {detail.get('reason')}\")\n    if False:\n        raise SandboxRefusal(f\"sandbox-unavailable: the run's self-test did not pass: \"\n                             f\"{detail.get('reason') or 'no reason recorded'}\","
+   }
+  ]
+ },
+ {
+  "id": "M10-reuse-previous-pass",
+  "row": "M10",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "every run runs its own self-test, never a reused previous pass (spec \u00a78)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    outcome = seat_sandbox.self_test(expanded, backend, run_id, sys.executable)\n",
+    "replacement": "    outcome = {\"result\": \"pass\", \"detail\": {\"reused\": True}, \"recorder_observed\": None}\n"
+   }
+  ]
+ },
+ {
+  "id": "M12-mark-ended-before-emptiness",
+  "row": "M12",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "no completion proof means no marker and no ended_at (spec \u00a78)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    if complete:\n        ended = _now()\n        _close_run(conn, run_id, ended, code, verdict, line, marker_value)",
+    "replacement": "    if True:\n        ended = _now()\n        _close_run(conn, run_id, ended, code, verdict, line, marker_value)"
+   }
+  ]
+ },
+ {
+  "id": "M12-cancel-timestamp-only-on-leader-exit",
+  "row": "M12",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "the cancellation bound is recorded when the cancel arrives, not when the leader exits (spec \u00a78)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "            if connection.cancel_event.is_set():\n                seat_sandbox.request_cancel(run_id)\n",
+    "replacement": "            if connection.cancel_event.is_set():\n                pass\n"
+   }
+  ]
+ },
+ {
+  "id": "M18-accept-caller-db-before-peer",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "storage validation rejects a symlinked ledger before it is used (spec \u00a74)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    canonical = os.path.realpath(path)\n    if canonical != os.path.abspath(path):\n        raise _storage_error(f\"ledger {path} resolves through a symlink to {canonical}\")\n",
+    "replacement": "    canonical = path\n"
+   }
+  ]
+ },
+ {
+  "id": "M18-accept-nonregular-ledger",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a directory or special ledger is refused (spec \u00a74)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "        if not stat.S_ISREG(info.st_mode):\n            raise _storage_error(f\"ledger {path} is not a regular file\")\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M18-skip-log-owner-check",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a foreign-owned operator log directory is refused (spec \u00a74)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    owner = _owner_uid(parent)\n    if owner != uid:\n        raise AnjirError(f\"log directory {parent} is owned by uid {owner}, not {uid}\", 2)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M20-guard-outside-transaction",
+  "row": "M20",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "guards and the insertion share one transaction, so two clients cannot both pass (spec \u00a73)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    project = launch[\"project\"]\n    with db.tx(conn):\n        started = _now()",
+    "replacement": "    project = launch[\"project\"]\n    with _no_transaction():\n        started = _now()"
+   },
+   {
+    "anchor": "def _guard_and_insert(conn, payload, run_id, launch, extras):",
+    "replacement": "def _no_transaction():\n    import contextlib\n    return contextlib.nullcontext()\n\n\ndef _guard_and_insert(conn, payload, run_id, launch, extras):"
+   }
+  ]
+ },
+ {
+  "id": "M20-override-hard-check",
+  "row": "M20",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "--override cannot bypass the git-root hard check (spec \u00a74)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    if root is None:\n        raise AnjirError(f\"cwd {cwd} has no git root (git rev-parse --show-toplevel gives nothing); a plain \"\n                         \"export or projectless checkout is a hard refusal\", 2)",
+    "replacement": "    if root is None and payload.get(\"override\") is None:\n        raise AnjirError(f\"cwd {cwd} has no git root (git rev-parse --show-toplevel gives nothing); a plain \"\n                         \"export or projectless checkout is a hard refusal\", 2)\n    if root is None:\n        root = canonical"
+   }
+  ]
+ },
+ {
+  "id": "M20-skip-brief-stored-match",
+  "row": "M20",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a brief with no byte-equal stored copy refuses (spec \u00a74)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    if stored is None:\n        raise AnjirError(f\"brief {path} has no byte-equal stored copy under {briefs_dir}/; the operator stores \"\n                         \"the exact bytes it launches\", 2)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M20-skip-brief-hash-check",
+  "row": "M20",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "the caller's brief hash must match the bytes read at launch (spec \u00a74)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    if payload.get(\"brief_sha256\") != digest:\n        raise AnjirError(f\"brief {path} hash {digest} does not match the request's \"\n                         f\"{payload.get('brief_sha256')!r}; the stored bytes must match\", 2)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M20-skip-project-identity",
+  "row": "M20",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a project identity mismatch is a hard refusal (spec \u00a74)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    if payload.get(\"project_id\") != project:\n        raise AnjirError(f\"project id {payload.get('project_id')!r} does not match {project!r} for {root}; a \"\n                         \"mismatched identity is a hard refusal\", 2)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M20-skip-log-slice",
+  "row": "M20",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "the log must sit under .devrun/<slice>/ of the operator tree (spec \u00a74)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    if not relative.startswith(expected + os.sep):\n        raise AnjirError(f\"log {log} must sit under {os.path.join(operator_root, expected)}/ (the operator \"\n                         \"tree's .devrun/<slice>/ directory)\", 2)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M20-skip-log-excl",
+  "row": "M20",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "an existing final log path is refused by the O_EXCL open, including a path that appears between validation and the open (spec \u00a74)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "        log_fd = os.open(launch[\"log\"], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)",
+    "replacement": "        log_fd = os.open(launch[\"log\"], os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)"
+   }
+  ]
+ },
+ {
+  "id": "M20-skip-log-ancestor-symlink",
+  "row": "M20",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a symlinked log ancestor is refused (spec \u00a74)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    resolved = os.path.realpath(parent)\n    if resolved != os.path.abspath(parent):\n        raise AnjirError(f\"log directory {parent} resolves through a symlink to {resolved}; an ancestor alias \"\n                         \"is refused\", 2)\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M16-advance-partial-line",
+  "row": "M16",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "an unproved completion leaves the row active (never a false ended row)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    else:\n        connection.diagnostic(f\"anjir: seat-run: {run_id} completion was not proved; the row stays active\")\n",
+    "replacement": "    else:\n        _close_run(conn, run_id, _now(), code, verdict, line, marker_value)\n"
+   }
+  ]
+ },
+ {
+  "id": "M16-finish-twice",
+  "row": "M16",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a run's row ends exactly once, in the final close (spec \u00a78)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "        if inserted[\"kind\"] == \"refusal\":\n            _unlink_quietly(launch[\"log\"])\n            connection.refuse(inserted[\"reason\"], run_id=run_id)\n            return\n        connection.accept(run_id)",
+    "replacement": "        if inserted[\"kind\"] == \"refusal\":\n            _unlink_quietly(launch[\"log\"])\n            connection.refuse(inserted[\"reason\"], run_id=run_id)\n            return\n        _close_run(conn, run_id, _now(), None, \"none\", None, None)\n        connection.accept(run_id)"
+   }
+  ]
+ }
+]

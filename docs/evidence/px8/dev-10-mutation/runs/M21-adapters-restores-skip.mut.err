@@ -1,0 +1,41 @@
+..runner: handler failed: BrokenPipeError(32, 'Broken pipe')
+..runner: refused request: expected 3 descriptors, received 0; extra or truncated descriptors are refused
+runner: refused request: expected 3 descriptors, received 4; extra or truncated descriptors are refused
+runner: refused request: expected 0 descriptors, received 3; extra or truncated descriptors are refused
+.runner: connection reader: [Errno 9] Bad file descriptor
+runner: refused connection: peer identity unavailable: [Errno 57] Socket is not connected
+..runner: refused connection: peer identity unavailable: no peer
+..usage: python -B -m anjirlib.core.seat_runner --serve ENDPOINT [--anjir-home HOME]
+usage: python -B -m anjirlib.core.seat_runner --serve ENDPOINT [--anjir-home HOME]
+../Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 88307 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+runner: replacing a dead runner pid=88307 at /private/tmp/px8-d10/nakuqovn/main/sock
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 88323 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+runner: refused connection: peer identity unavailable: [Errno 57] Socket is not connected
+runner: replacing a dead runner pid=88372 at /private/tmp/px8-d10/nakuqovn/forged/sock
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 88374 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 88379 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/traceback.py:241: ResourceWarning: unclosed <socket.socket fd=6, family=1, type=1, proto=0>
+  tb.tb_frame.clear()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+F
+======================================================================
+FAIL: test_suite_tmpdir (test_seat_runner.SuiteTmpdirTest.test_suite_tmpdir) (aspect='no hard-coded /tmp socket root or PermissionError skip remains')
+Spec §14/AC14: an outside-git TMPDIR, the byte budgets, and the five migrated socket fixtures.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-10/tests/test_seat_runner.py", line 3151, in test_suite_tmpdir
+    self.assertNotIn("skipTest", body, f"{name}:{method} still has an incidental skip")
+AssertionError: 'skipTest' unexpectedly found in 'def test_claude_deliver_over_socket(self):\n        # PX8 §14/AC14: an owned short fixture root (the run area inside a seat) instead of /tmp; a bind\n        # failure is a test failure, never a platform exemption, and cleanup removes this file only.\n        path = fixture_socket(os.path.join(fixture_root(self, "adapters"), "deliver.sock"))\n        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)\n        try:\n            srv.bind(path)\n        except PermissionError:\n            srv.close()\n            self.skipTest("sandbox denies bind() on a unix socket path")\n        self.addCleanup(lambda: os.path.exists(path) and os.unlink(path))\n        srv.listen(1)\n        got = []\n        t = threading.Thread(target=lambda: got.append(srv.accept()[0].recv(65536)))\n        t.start()\n        s = {"native_id": "x", "socket": path}\n        self.assertTrue(adapters.Claude.is_alive(s))\n        adapters.Claude.deliver(s, "hello")\n        t.join(5)\n        srv.close()\n        os.unlink(path)\n        self.assertEqual(json.loads(got[0]), {"type": "user", "message": {"role": "user", "content": "hello"}})\n        self.assertFalse(adapters.Claude.is_alive(s))' : test_adapters.py:test_claude_deliver_over_socket still has an incidental skip
+
+----------------------------------------------------------------------
+Ran 13 tests in 45.512s
+
+FAILED (failures=1)

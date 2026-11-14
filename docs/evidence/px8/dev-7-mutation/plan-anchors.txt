@@ -1,0 +1,139 @@
+# Task 7 plan anchors re-recorded from this tree (HEAD 01552bf, branch px8)
+
+## plan Task 7 lines (nl -ba docs/plans/2026-10-18-anjir-px8.md)
+   140	## Task 7: Build private framed transport and connection-owned cancellation
+   141	Requirements: R2, R3
+   142	Criteria: AC2.
+   143	Host: both. Depends: 3–6 integrated. Subject: `feat(px8): add same-user runner transport`.
+   144	Files: create `anjirlib/core/seat_runner.py`, `tests/test_seat_runner.py`; modify `anjirlib/core/seat_recorder.py` only to add transport helpers, leaving current run_seat active until Task 9. Count: +6 (`test_protocol_frames`, `test_descriptor_lifetime`, `test_peer_boundary`, `test_runner_reuse`, `test_cancel`, `test_disconnect`); cumulative +27, **845**.
+   145	
+   146	- [ ] Add failing tests using disposable socket endpoints (no production endpoint collision); extend test_protocol_frames with command-convention byte-budget subtests, including over-budget fixture rejection before bind. Use runtime_roots and explicit fixture endpoint beneath owned TMPDIR; kernel peer credentials, fragmented header/body, zero/oversize >8MiB lengths, duplicate JSON keys, unknown fields/version, NUL, non-object frames; exact three SCM_RIGHTS descriptors attached to first header byte, extra/missing/truncated ancillary rejection, CLOEXEC and leak checks on every error path. Verify fd stdin byte identity, merged fixture log, broken caller stdout does not change command result. Validate same effective uid, nested group/profile/namespace peer refusal, PM peer accepted, concurrency not globally serialized, stale socket handling under lock only, wrong owner/symlink/non-socket untouched. Cancellation tests use connection-owned fixture process groups, ignored client signals, SIGINT/TERM/HUP forwarded once, first received signal return rule, immediate cancellation deadline, disconnect after acceptance kills/drains, foreign connection cannot cancel. Run `U test_seat_runner.py`; expect missing APIs.
+   147	- [ ] Implement `send_frame(sock: object, frame: dict, fds: tuple[int,...] = ()) -> None`, `recv_frame(sock: object, *, descriptors: int = 0) -> tuple[dict,tuple[int,...]]`, `peer_identity(sock: object) -> tuple[int,int,float]`, `validate_peer(peer: tuple, active: list[dict]) -> None`, `serve(endpoint: str, handler: object, stop: object) -> None`, `connect_runner(endpoint: str | None = None) -> object`, `ensure_runner(*, python: str, anjir_home: str, endpoint: str | None = None) -> object` in seat_runner. Default endpoints, modes, flock, runner.json identity and 5-second readiness are exactly §3. Reject peer before accepting payload-selected storage. Keep backend module free of CLI imports. The generic serve handler is mandatory, injected only by test or production wiring, never a permissive default. Task 8 wires production main/orchestration; Task 12 alone calls ensure_runner in production, never seat-run.
+   148	- [ ] Add `seat_recorder.request_run(payload: dict, stdin: object, stdout: object, stderr: object) -> int`: send fds only execute mode; consume accepted/diagnostic/finished/refused exact §3 frames. Use private socket snapshot only, never persist env values. Preserve signal handlers, including SIG_IGN, and status rule. The handler context provides `accept(frame)`, `diagnostic(text)`, `finish(frame)` and a connection-bound `cancel_event` carrying restricted signal values; after accepted disconnect sets cancellation. Fixture handler exercises it with no CLI, local production fallback or backend bypass flag.
+   149	- [ ] Run `U test_seat_runner.py`, `U test_seat_runs_process.py` (old CLI still valid at this boundary), mutations, S (845 assumption), frozen checks. Native peer credential getters must fail closed on unavailable/error; no caller-supplied pid is trusted.
+   150	- [ ] stop; the pm commits
+
+## plan class/mutation rows cited by Task 7
+144:Files: create `anjirlib/core/seat_runner.py`, `tests/test_seat_runner.py`; modify `anjirlib/core/seat_recorder.py` only to add transport helpers, leaving current run_seat active until Task 9. Count: +6 (`test_protocol_frames`, `test_descriptor_lifetime`, `test_peer_boundary`, `test_runner_reuse`, `test_cancel`, `test_disconnect`); cumulative +27, **845**.
+342:| core/seat_runner.py, core/seat_recorder.py | socket/peer/spawn/daemon boundary; M18–M21, M27–M28 |
+349:| tests/test_seat_runner.py | real transport/process assertion helper; M18–M21 |
+385:| M18 / 7,8,9 | runner framing/peer: remove size/version/duplicate-key/NUL/unknown-field check each; skip UID/group/profile/namespace check each; accept caller pid/db before peer validation; replace stale/symlink socket without lock; omit 0700/0600; serialize run lifetime globally | `U test_seat_runner.py`; protocol/peer/endpoint/overlap assertion fails |
+386:| M19 / 7,8,9 | fd/client/CLI: accept wrong fd count/order/truncation; omit CLOEXEC or close at each error path; inherit unrelated fd; abort seat on broken stdout; log env value; use daemon env; strip identity vars; skip any of eleven removals; silently launch locally or bootstrap runner from seat-run | `U test_seat_runner.py`, `U test_seat_runs_process.py`, `U test_seat_actor.py`; fd/env/start/status/unreachable assertions fail |
+387:| M20 / 7,8,9 | runner/client: allow foreign connection cancel; send same signal twice; change first-signal status; forward ignored signal; ignore disconnect; guard outside insertion transaction; override hard check; bypass brief/log/ledger/project/harness check individually | `U test_seat_runner.py`, `U test_seat_runs_process.py`; cancel/race/no-sentinel/routable refusal assertions fail |
+388:| M21 / 7,8,10 | areas/resume/fixtures: omit socket byte-budget assertion (test validates generated byte length with an over-budget fixture, never binds out of bounds); use unsafe prefix; allow mkdir collision/owner mode; direct suite TMPDIR inside git; choose B's own area for C; accept empty/foreign/active/non-Pi/moved resume; delete area in each named Pi fixture cleanup; reintroduce hard-coded /tmp independently in each of the five socket sites or extra random socket parent; restore PermissionError skips in adapters/verdicts | `U test_seat_runner.py`, `U test_pi_adapter.py`, `U test_send.py`, `U test_pi_register.py`, `U test_adapters.py`, `U test_verdicts.py`; test_suite_tmpdir's source/root/skip assertion or lifecycle/A→B→C/length/preserved-area assertion fails |
+
+## spec §3 anchors
+68:## 3. Runner transport and lifecycle (R2–R3)
+70:### Endpoint and frames
+82:### Peer and cancellation
+90:## 4. Launch validation and refusals (R3–R4)
+
+## source anchors named or implied by Task 7
+     322 anjirlib/core/seat_recorder.py
+    1543 anjirlib/core/seat_sandbox.py
+    1108 anjirlib/core/seat_reports.py
+     239 anjirlib/core/seat_runs.py
+     473 tests/test_seat_runs_process.py
+    3685 total
+
+### seat_recorder.py:156-205 region at this HEAD (the preserved exit/verdict contract)
+   245	                logf.close()
+   246	                try:
+   247	                    os.remove(path)
+   248	                except OSError:
+   249	                    pass
+   250	                _say(stderr, "anjir: seat-run: not started; --override REASON starts it")
+   251	                conn.close()
+   252	                return 2
+   253	            if no_actor is not None:
+   254	                _say(stderr, f"seat {seat} model {model}: no actor recorded (--override)")
+   255	        elif override is not None:
+   256	            _say(stderr, "anjir: seat-run: --override not needed: no rule fired")
+   257	        if gap_line is not None:  # §3.7: a non-effective seat prints exactly one gap line, then runs
+   258	            _say(stderr, gap_line)
+   259	    except (OSError, sqlite3.Error) as e:
+   260	        logf.close()
+   261	        try:
+   262	            os.remove(path)  # cr-1 finding 2: best effort, so the database message below still prints
+   263	        except OSError:
+   264	            pass
+   265	        _say(stderr, f"anjir: seat-run: database: {e}")
+   266	        return 2
+   267	    child_env = dict(os.environ)
+   268	    for name in _ENV_NAMES:
+   269	        child_env.pop(name, None)
+   270	    child_env.update(parsed)
+   271	    received = []  # one [signum, forwarded] entry per received signal; the status rule uses received[0]
+   272	    proc = None
+   273	
+   274	    def forward(signum, frame):
+   275	        entry = [signum, False]
+   276	        received.append(entry)
+   277	        if proc is not None:
+   278	            send(entry)
+   279	
+   280	    def send(entry):
+   281	        # cr-1 finding 4: mark before sending, so a signal cannot reach the child twice (handler and the
+   282	        # post-spawn check both walk the same entries; the mark is set first in either path)
+   283	        entry[1] = True
+   284	        try:
+   285	            proc.send_signal(entry[0])
+   286	        except OSError:
+   287	            pass  # the child already ended
+   288	
+   289	    # installed before the start line, so a signal sent right after it never reaches the default handler;
+   290	    # a signal the caller ignores (nohup, background job) stays ignored and is never "received"
+   291	    old = {s: signal.signal(s, forward) for s in _SIGNALS if signal.getsignal(s) is not signal.SIG_IGN}
+   292	    try:
+   293	        field = f" env={','.join(name for name, _ in parsed)}" if parsed else ""
+   294	        _say(stdout, f"seat-run {run_id} start slice={slice} phase={phase} seat={seat} model={model} actor={actor or '-'} seat_address={address or '-'}{field} log={path}")
+   295	        try:
+   296	            proc = subprocess.Popen(command, stdin=stdin, stdout=logf, stderr=subprocess.STDOUT, env=child_env)
+   297	            for entry in received:  # a signal arrived before the child existed; send each one exactly once
+   298	                if not entry[1]:
+   299	                    send(entry)
+   300	            code = proc.wait()
+
+### seat_sandbox.py runtime_roots / area_path / write_profile / load_native_helper
+172:def runtime_roots(platform):
+399:def policy_hash(expanded):
+404:def deployment_policy_hash(policy):
+516:def provision_grants(expanded):
+608:def area_path(project_id, run_id, platform):
+622:def write_profile(expanded, project_id, run_id, text):
+632:def profile_path(expanded, project_id, run_id):
+687:def mac_profile(expanded, run_id, control, *, pm=False, ctl=False):
+721:def vps_argv(expanded, argv, trace_path, trace_names, *, append=False):
+784:def load_native_helper(path):
+955:def self_test(expanded, backend, run_id, python):
+1140:def complete_mac(*, leader, run_id, started_at, group, allow, deny, member):
+1191:def vps_capabilities():
+1367:def complete_vps(*, backend, trace_path, argv, cancelled_at):
+1462:def marker_probe(expanded, backend, run_id, python, trace_path=None, *, observe=None):
+
+### seat_reports.py recorder entry points
+505:def parse_trace(lines, *, run, policy):
+596:def insert_reports(conn, reports):
+605:def ingest_trace(conn, run):
+757:def ensure_mac_recorder(anjir_home, *, recorder_argv=None):
+807:def recorder_main(anjir_home, *, argv=None):
+832:def register_database(anjir_home, db_path):
+946:def ingest_mac(conn, source):
+
+### seat_runs.py _start/guard_rules/executed_predicate
+34:def _has_kind(conn: object) -> bool:
+40:def executed_predicate(alias: str = '') -> str:
+47:def _executed(conn: object, alias: str = '') -> str:
+53:def guard_rules(conn, slice, phase, seat, model, project_id):
+126:def _start(conn, slice, phase, seat, model, project_id, command, cwd, log, now, override_reason=None,
+135:def start(conn, slice, phase, seat, model, project_id, command, cwd, log, now, override_reason=None,
+
+## absence checks
+anjirlib/core/seat_runner.py: present
+tests/test_seat_runner.py: present
+anjirlib/core/pm_launcher.py: absent
+
+## .devrun fact roots named by the plan
+.devrun/px8/facts/plan-5: absent
+.devrun/px8/facts/dr-4: absent
+.devrun/px8/facts/spike-54: absent

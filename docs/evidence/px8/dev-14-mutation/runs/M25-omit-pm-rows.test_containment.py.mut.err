@@ -1,0 +1,22 @@
+....FF.............
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='exact-text')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 211, in query_pass_matrix
+    case.assertEqual(text, expected)
+AssertionError: 'cont[966 chars]ons\nwarnings []' != 'cont[966 chars]ons\n  pm-session r-pm kind=pm-session backend[326 chars]s []'
+Diff is 1373 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='refusal-and-pm-never-set-exit')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 245, in query_pass_matrix
+    case.assertIn("\n  pm-session r-pm ", text)
+AssertionError: '\n  pm-session r-pm ' not found in 'containment project=p-only slice=px8 since=2023-11-14T22:13:20Z seats=0 result=pass\nrefusals\n  r-ref reason="refused"\npm-sessions\nwarnings []'
+
+----------------------------------------------------------------------
+Ran 18 tests in 3.493s
+
+FAILED (failures=2)

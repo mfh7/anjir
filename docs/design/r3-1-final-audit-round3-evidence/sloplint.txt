@@ -1,0 +1,8 @@
+cd ~/.claude/plugins/cache/hallmark/hallmark/2.0.0/hallmark && node scripts/sloplint.mjs docs/design/r3-1-final.html --scope app --genre modern-minimal
+
+  DISMISSED 41 :164 dark surface (L 21%) on .surface > *, .col > *, .body > * sets no text colour
+  DISMISSED 41 :165 dark surface (L 31%) on .col sets no text colour
+  DISMISSED 49 :410 long clickable label "Show agent-orchestrator on the floor" without nowrap
+  DISMISSED F4 :389 two filled buttons side by side in the hero: "Show dead over 7 d …" and "Show messages over …"
+sloplint: 0 FAIL, 0 WARN, 4 DISMISSED across 1 file(s).
+(render tier not run: no puppeteer-core; nothing was installed)

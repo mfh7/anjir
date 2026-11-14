@@ -1,0 +1,19 @@
+F
+======================================================================
+FAIL: test_hook_noop (test_pm_launcher.HookNoopTest.test_hook_noop) (hook='outbox.codex_stop direct')
+AC12: with a nonempty seat tag every hook path is silent and touches no input/state/clock/adapter.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_pm_launcher.py", line 144, in test_hook_noop
+    core_outbox.codex_stop(RecordingConn(), payload, adapters=adapters, now=now)
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/anjirlib/core/outbox.py", line 208, in codex_stop
+    conn.close()
+    ^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_pm_launcher.py", line 138, in __getattr__
+    raise AssertionError(f"seat hook touched the caller-owned connection ({name})")
+AssertionError: seat hook touched the caller-owned connection (close)
+
+----------------------------------------------------------------------
+Ran 1 test in 0.032s
+
+FAILED (failures=1)

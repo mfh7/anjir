@@ -1,0 +1,78 @@
+# /private/tmp/anjir and /private/tmp/anjir-ctl checks (binding brief rule)
+# this run's start: 2026-10-19T02:10:10Z (first command stamp 20261019T021010Z); local WIB = UTC+7
+
+## after mutation round 1 (02:52:39Z)
+$ find /private/tmp/anjir -mindepth 1 | wc -l
+617
+$ ls -d /private/tmp/anjir-ctl
+ls: /private/tmp/anjir-ctl: No such file or directory
+
+## after mutation round 2, the counted round (02:52:39Z)
+$ find /private/tmp/anjir -mindepth 1 | wc -l
+617
+$ find /private/tmp/anjir-ctl -mindepth 1 2>/dev/null | wc -l
+0
+
+## what those 617 entries are: NOT this run's writes
+$ ls -1 /private/tmp/anjir
+s24
+s29
+$ TZ=UTC stat -f "birth=%SB mtime=%Sm ctime=%Sc %N" -t "%Y-%m-%dT%H:%M:%SZ" /private/tmp/anjir /private/tmp/anjir/*
+birth=2026-10-19T00:26:57Z mtime=2026-10-19T02:14:15Z ctime=2026-10-19T02:14:15Z /private/tmp/anjir
+birth=2026-10-17T11:22:47Z mtime=2026-10-17T11:23:58Z ctime=2026-10-19T02:14:15Z /private/tmp/anjir/s24
+birth=2026-10-17T13:13:50Z mtime=2026-10-17T13:13:50Z ctime=2026-10-19T02:14:15Z /private/tmp/anjir/s29
+
+Only two trees exist, `s24` and `s29`. Both are the pm's spike areas from 2026-10-17: `docs/evidence/px8/probes-pm.md:92`
+names `/private/tmp/anjir/s29` as the spike-29 area, and `s24` is its sibling spike set (claude/pi/codex/opencode
+`cwd` trees). Their birth times are 2026-10-17T11:22:47Z and 13:13:50Z, two days before this run.
+
+They were **restored into `/private/tmp/anjir` by an outside actor at 2026-10-19T02:14:15Z** (the shared ctime of
+all three entries, plus `/private/tmp/anjir`'s mtime at the same second: a direct child was created/removed then,
+i.e. the tree was moved back in place). This seat ran nothing between its baseline suite (ended 02:13:18Z) and
+02:41:30Z. The Task-3 record `docs/evidence/px8/dev-3-mutation/anjir-checks.txt` measured `find /private/tmp/anjir
+-mindepth 1 | wc -l` = **0** at 2026-10-19T01:41:31Z and 01:59:41Z, so `s24`/`s29` were absent then and came back
+after. Recorded, not acted on: this seat deletes nothing outside its copy.
+
+$ find /private/tmp/anjir /private/tmp/anjir-ctl -mindepth 1 -newer <run-start marker 02:10:10Z> | wc -l
+       0
+(0 entries *below* the root are newer than this run's start, so this run wrote none of them)
+$ find /private/tmp/anjir -maxdepth 0 -newer <run-start marker> | wc -l
+       1
+(the root directory itself is newer: its mtime is the 02:14:15Z outside restore above, not a write of ours)
+
+$ find /private/tmp/anjir \( -name seat.sb -o -name st.txt -o -name self-test -o -name "r-*" -o -name aaaaaaaa \
+    -o -name "*ctl-marker*" -o -name probe.py -o -name "*:ctl-*" \) | wc -l
+       0
+(0: none of this task's fixture names — run ids, the `aaaaaaaa` project prefix, `seat.sb`, `st.txt`, ctl markers,
+probe.py — exists anywhere under the production roots)
+
+## where the runtime-roots bypass mutants (M9x/M9y/M9z) wrote instead
+$TMPDIR=/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-4-tmp
+$ find "$TMPDIR" -maxdepth 2 -name "anjir*"
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-4-tmp/checks/anjir-baseline.txt
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-4-tmp/anjir
+$ find "$TMPDIR"/anjir -maxdepth 2
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-4-tmp/anjir
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-4-tmp/anjir/aaaaaaaa
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-4-tmp/anjir/aaaaaaaa/r-000000000000
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-4-tmp/anjir/p
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-4-tmp/anjir/p/r-333333333333
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-4-tmp/anjir/p/r-cccccccccccc-marker
+
+## pre-step inertness (the redirect constant is proved green before the mutant is applied)
+M9x-bypass-control-root-for-marker pre_rc= 0 status= killed
+M9y-bypass-profile-root pre_rc= 0 status= killed
+M9z-bypass-area-root-for-vps-probe pre_rc= 0 status= killed
+
+## baseline snapshot for the post-suite comparison
+$ find /private/tmp/anjir /private/tmp/anjir-ctl | sort | shasum -a 256
+a5f33f6dc406fac56766e8849b33e442ac5759eba87028ab54bf95440650c745  -
+
+## final check after the post-commit suite (2026-10-19T03:16:31Z)
+$ find /private/tmp/anjir /private/tmp/anjir-ctl -mindepth 1 -newer <run-start marker> | wc -l
+       0
+$ find /private/tmp/anjir /private/tmp/anjir-ctl 2>/dev/null | sort | shasum -a 256
+a5f33f6dc406fac56766e8849b33e442ac5759eba87028ab54bf95440650c745  -
+$ ls -d /private/tmp/anjir-ctl
+ls: /private/tmp/anjir-ctl: No such file or directory
+(the whole-tree listing hash is identical to the pre-suite baseline: the suite wrote nothing there)

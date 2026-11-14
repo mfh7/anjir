@@ -1,0 +1,24 @@
+test_p3_owned_stdin_and_prompt (__main__.Probe.test_p3_owned_stdin_and_prompt)
+AC12: Claude receives the checked bytes and EOF; Pi/Codex the fixed prompt; caller stdin is unused. ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.515s
+
+OK
+launches=14
+launch[0] SIGTERM=0, SIGINT=<built-in function default_int_handler>, SIGHUP=0
+launch[1] SIGTERM=0, SIGINT=<built-in function default_int_handler>, SIGHUP=0
+launch[2] SIGTERM=0, SIGINT=<built-in function default_int_handler>, SIGHUP=0
+launch[3] SIGTERM=0, SIGINT=<built-in function default_int_handler>, SIGHUP=0
+launch[4] SIGTERM=0, SIGINT=<built-in function default_int_handler>, SIGHUP=0
+launch[5] SIGTERM=0, SIGINT=<built-in function default_int_handler>, SIGHUP=0
+launch[6] SIGTERM=0, SIGINT=<built-in function default_int_handler>, SIGHUP=0
+launch[7] SIGTERM=0, SIGINT=<built-in function default_int_handler>, SIGHUP=0
+launch[8] SIGTERM=0, SIGINT=<built-in function default_int_handler>, SIGHUP=0
+launch[9] SIGTERM=0, SIGINT=<built-in function default_int_handler>, SIGHUP=0
+launch[10] SIGTERM=0, SIGINT=<built-in function default_int_handler>, SIGHUP=0
+launch[11] SIGTERM=0, SIGINT=<built-in function default_int_handler>, SIGHUP=0
+launch[12] SIGTERM=0, SIGINT=<built-in function default_int_handler>, SIGHUP=0
+launch[13] SIGTERM=1, SIGINT=1, SIGHUP=1
+tail launches=2 all-ignored in tail=1
+CONTROL_REACHED

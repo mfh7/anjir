@@ -1,0 +1,24 @@
+.Frunner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+F..
+======================================================================
+FAIL: test_pm_exec (test_pm_launcher.PmExecTest.test_pm_exec) (aspect="the runner is bootstrapped before the sandbox is prepared or exec'ed")
+Spec §13: runner first, no descriptors, kernel peer identity, and a direct exec that keeps the tty.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 543, in test_pm_exec
+    self.assertFalse("ANJIR_SEAT_RUN" in exec_env,
+AssertionError: True is not false : spec §13: a PM is never tagged as a seat (checked without printing the env)
+
+======================================================================
+FAIL: test_pm_policy (test_pm_launcher.PmPolicyTest.test_pm_policy) (aspect='a Pi PM keeps its configured command and gets the VPS prefix')
+Spec §13: the PM list per platform, no seat grants, the PM profile, quoting and forwarding.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 882, in test_pm_policy
+    self.assertFalse("ANJIR_SEAT_RUN" in exec_env,
+AssertionError: True is not false : a PM never inherits a seat tag (checked without printing the env)
+
+----------------------------------------------------------------------
+Ran 5 tests in 3.118s
+
+FAILED (failures=2)

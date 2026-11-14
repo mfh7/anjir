@@ -1,0 +1,23 @@
+# t6 numeric parity: old renderers vs the new frozen human renderers (offline)
+# old Codex renderer = the 3473f28 python heredoc; old Claude renderer = the 3473f28 jq `round`.
+
+== codex parity (old Python renderer vs _human_chatgpt)
+  pct=50.0   old='5h used=50.0% resets=2026-09-29T11:57'              new='5h used=50.0% resets=2026-09-29T11:57'              equal=True
+              old='week used=50% resets=2026-09-29T11:57 plan=plus'    new='week used=50% resets=2026-09-29T11:57 plan=plus'    equal=True
+  pct=12.5   old='5h used=12.5% resets=2026-09-29T11:57'              new='5h used=12.5% resets=2026-09-29T11:57'              equal=True
+              old='week used=50% resets=2026-09-29T11:57 plan=plus'    new='week used=50% resets=2026-09-29T11:57 plan=plus'    equal=True
+  pct=12     old='5h used=12% resets=2026-09-29T11:57'                new='5h used=12% resets=2026-09-29T11:57'                equal=True
+              old='week used=50% resets=2026-09-29T11:57 plan=plus'    new='week used=50% resets=2026-09-29T11:57 plan=plus'    equal=True
+  pct=8.0    old='5h used=8.0% resets=2026-09-29T11:57'               new='5h used=8.0% resets=2026-09-29T11:57'               equal=True
+              old='week used=50% resets=2026-09-29T11:57 plan=plus'    new='week used=50% resets=2026-09-29T11:57 plan=plus'    equal=True
+== claude parity (old jq `round` vs jq_round)
+  utilization=18.5   old_jq=  19 new=  19 equal=True
+  utilization=41.5   old_jq=  42 new=  42 equal=True
+  utilization=41.4   old_jq=  41 new=  41 equal=True
+  utilization=19.0   old_jq=  19 new=  19 equal=True
+  utilization=3.25   old_jq=   3 new=   3 equal=True
+  utilization=0.5    old_jq=   1 new=   1 equal=True
+  utilization=0.4    old_jq=   0 new=   0 equal=True
+  utilization=-0.5   old_jq=  -1 new=  -1 equal=True
+== t6-golden.txt replay (same fixture, shape-for-shape)
+identical: True

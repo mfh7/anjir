@@ -1,0 +1,77 @@
+--- 2026-09-21T12:15:00 msg_id=m-late from=terra to=cc model=? status=sent stale late hop=- reply_to=-
+late one xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+--- 2026-09-21T12:15:50 msg_id=m-vreq from=terra to=cc model=? status=sent stale hop=- reply_to=- asks_verdict
+decide please
+--- 2026-09-21T12:16:41 msg_id=bulk01 from=terra to=cc model=? status=sent stale hop=- reply_to=-
+bulk 1
+--- 2026-09-21T12:16:42 msg_id=bulk02 from=terra to=cc model=? status=sent stale hop=- reply_to=-
+bulk 2
+--- 2026-09-21T12:16:43 msg_id=bulk03 from=terra to=cc model=? status=sent stale hop=- reply_to=-
+bulk 3
+--- 2026-09-21T12:16:44 msg_id=bulk04 from=terra to=cc model=? status=sent stale hop=- reply_to=-
+bulk 4
+--- 2026-09-21T12:16:45 msg_id=bulk05 from=terra to=cc model=? status=sent stale hop=- reply_to=-
+bulk 5
+--- 2026-09-21T12:16:46 msg_id=bulk06 from=terra to=cc model=? status=sent stale hop=- reply_to=-
+bulk 6
+--- 2026-09-21T12:16:47 msg_id=bulk07 from=terra to=cc model=? status=sent stale hop=- reply_to=-
+bulk 7
+--- 2026-09-21T12:16:48 msg_id=bulk08 from=terra to=cc model=? status=sent stale hop=- reply_to=-
+bulk 8
+--- 2026-09-21T12:16:49 msg_id=bulk09 from=terra to=cc model=? status=sent stale hop=- reply_to=-
+bulk 9
+--- 2026-09-21T12:16:50 msg_id=bulk10 from=terra to=cc model=? status=sent stale hop=- reply_to=-
+bulk 10
+--- 2026-09-21T12:16:51 msg_id=bulk11 from=terra to=cc model=? status=sent stale hop=- reply_to=-
+bulk 11
+--- 2026-09-21T12:16:52 msg_id=bulk12 from=terra to=cc model=? status=sent stale hop=- reply_to=-
+bulk 12
+--- 2026-09-21T12:16:53 msg_id=bulk13 from=terra to=cc model=? status=sent stale hop=- reply_to=-
+bulk 13
+--- 2026-09-21T12:16:54 msg_id=bulk14 from=terra to=cc model=? status=sent stale hop=- reply_to=-
+bulk 14
+--- 2026-09-21T12:16:55 msg_id=bulk15 from=terra to=cc model=? status=sent stale hop=- reply_to=-
+bulk 15
+--- 2026-09-21T12:16:56 msg_id=bulk16 from=terra to=cc model=? status=sent stale hop=- reply_to=-
+bulk 16
+--- 2026-09-21T12:16:57 msg_id=bulk17 from=terra to=cc model=? status=sent stale hop=- reply_to=-
+bulk 17
+--- 2026-09-21T12:16:58 msg_id=bulk18 from=terra to=cc model=? status=sent stale hop=- reply_to=-
+bulk 18
+--- 2026-09-21T12:16:59 msg_id=bulk19 from=terra to=cc model=? status=sent stale hop=- reply_to=-
+bulk 19
+--- 2026-09-21T12:17:00 msg_id=bulk20 from=terra to=cc model=? status=sent stale hop=- reply_to=-
+bulk 20
+--- 2026-09-21T12:17:01 msg_id=bulk21 from=terra to=cc model=? status=sent stale hop=- reply_to=-
+bulk 21
+--- 2026-09-21T12:17:02 msg_id=bulk22 from=terra to=cc model=? status=sent stale hop=- reply_to=-
+bulk 22
+--- 2026-09-21T12:43:20 msg_id=q1 from=cc to=terra model=m-cc status=sent answered_by=a1 hop=1 reply_to=-
+please review the plan
+--- 2026-09-21T12:45:00 msg_id=a1 from=terra to=cc model=m-terra status=sent fyi hop=2 reply_to=q1
+looks fine, one nit
+--- 2026-09-21T13:06:40 msg_id=m-cap from=cc to=terra model=? status=capped hop=- reply_to=-
+capped one
+--- 2026-09-21T13:08:20 msg_id=m-cap2 from=cc to=terra model=? status=sent fyi hop=- reply_to=- resend_of=m-cap
+capped one again
+--- 2026-09-21T13:23:20 msg_id=m-fail from=cc to=terra model=? status=failed hop=- reply_to=-
+failed one xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+--- 2026-09-21T13:40:00 msg_id=m-sup from=terra to=cc model=? status=sent answered_by=m-vreq hop=- reply_to=- asks_verdict superseded_by=m-vreq
+older revision
+--- 2026-09-21T13:41:40 msg_id=m-waive from=terra to=cc model=? status=sent answered_by=m-vreq hop=- reply_to=- asks_verdict waived
+waived revision
+--- 2026-09-21T13:43:20 msg_id=m-adopt from=terra to=cc model=? status=sent fyi hop=- reply_to=- verdict=ok adopted_by=cc
+OK from an adopter
+--- 2026-09-21T13:48:20 msg_id=q-blk from=cc to=terra model=? status=sent answered_by=m-block hop=- reply_to=- asks_verdict
+verdict please
+--- 2026-09-21T13:58:20 msg_id=m-res from=cc to=terra model=? status=reserved hop=- reply_to=-
+reserved row
+naïve
+--- 2026-09-21T14:01:40 msg_id=m-block from=terra to=cc model=? status=sent fyi hop=- reply_to=q-blk verdict=blocking
+blocking: fix x xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+--- 2026-09-21T14:03:20 msg_id=m-old from=olddead to=terra model=? status=sent fyi hop=- reply_to=-
+from a dead session
+--- 2026-09-21T14:05:00 msg_id=m-boom from=boomer to=terra model=? status=sent fyi hop=- reply_to=-
+from a session whose probe raises
+--- 2026-09-21T14:12:50 msg_id=n1 from=anjir to=cc model=? status=sent fyi hop=- reply_to=-
+notice body

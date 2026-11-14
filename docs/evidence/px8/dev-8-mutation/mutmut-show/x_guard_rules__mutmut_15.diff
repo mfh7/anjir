@@ -1,0 +1,11 @@
+# anjirlib.core.seat_runs.x_guard_rules__mutmut_15: survived
+--- anjirlib/core/seat_runs.py
++++ anjirlib/core/seat_runs.py
+@@ -1,6 +1,6 @@
+ def guard_rules(conn, slice, phase, seat, model, project_id):
+     """Return R1/R2 rules in R5 order; no process or schema effects."""
+-    rows = list(conn.execute("SELECT id,phase,seat,model,started_at,verdict FROM seat_runs WHERE slice=? AND project_id IS ? AND " + _executed(conn) + " ORDER BY started_at,id", (slice, project_id)))
++    rows = list(conn.execute("SELECT id,phase,seat,model,started_at,verdict FROM seat_runs WHERE slice=? AND project_id IS ? AND " + _executed(conn) + " ORDER BY STARTED_AT,ID", (slice, project_id)))
+     out = []
+     if phase == "qa":
+         hit = next((r for r in rows if r["phase"] == "first-pass" and r["model"] == model), None)

@@ -1,0 +1,12 @@
+# anjirlib.core.seat_runs.x_report_data__mutmut_11: survived
+--- anjirlib/core/seat_runs.py
++++ anjirlib/core/seat_runs.py
+@@ -1,7 +1,7 @@
+ def report_data(conn, slice):
+     """R6-R7 numbers for one slice: rows ordered by (started_at, id), header values, per-phase and per-group blocks."""
+     try:
+-        rows = [dict(r) for r in conn.execute("SELECT * FROM seat_runs WHERE slice=? AND "
++        rows = [dict(r) for r in conn.execute("SELECT * FROM SEAT_RUNS WHERE SLICE=? AND "
+                                               + _executed(conn) +
+                                               " ORDER BY started_at, id", (slice,))]
+         for row in rows:

@@ -1,0 +1,52 @@
+# Task-6 recorder/process checks (after the counted round, after the final suite, and after the
+# committed-tree round)
+# command: /Users/user/.anjir/venv/bin/python -B "$TMPDIR/probe/anjir_check.py"
+
+run_start 1792384218.0 2026-10-19T04:30:18Z
+TMPDIR /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-6-tmp
+TMPDIR outside every git tree: True
+pgrep -fl -- --mac-recorder: rc 1 matches 0
+ours (this copy/TMPDIR): 0  fixture-shaped: 0
+direct children of /private/tmp:
+   total 505
+   newer than run start: 5
+    /private/tmp/cc-socks 2026-10-09T00:03:47Z
+    /private/tmp/claude-501 2026-10-09T00:03:46Z
+    /private/tmp/zeb_def_ipc_24763 2026-10-19T04:58:57Z
+    /private/tmp/zeb_def_ipc_26777 2026-10-19T05:59:28Z
+    /private/tmp/zeb_def_ipc_9806 2026-10-19T07:00:00Z
+/private/tmp/anjir top-level: ['s24', 's29']
+/private/tmp/anjir entries newer than run start, excluding s24/s29: 0
+/private/tmp/anjir-ctl exists: False
+
+## after the counted mutation round (round-2 precursor, same script)
+run_start 1792384218.0 2026-10-19T04:30:18Z
+pgrep --mac-recorder rc 1 lines 0
+  ours: 0
+  fixture-shaped: 0
+/private/tmp -> 503
+/private/tmp/anjir -> 2
+/private/tmp/anjir-ctl -> absent (FileNotFoundError)
+/private/tmp new (birth or mtime >= run start):
+   /private/tmp/claude-501 2026-10-09T00:03:46Z
+   /private/tmp/cc-socks 2026-10-09T00:03:47Z
+   /private/tmp/zeb_def_ipc_24763 2026-10-19T04:58:57Z
+   /private/tmp/perfcount/perfcount.4812.Windows 11 2026-10-19T02:49:03Z
+
+## final check (after the evidence commit 3d94798 and after DONE.md was written)
+run_start 1792384218.0 2026-10-19T04:30:18Z
+TMPDIR /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-6-tmp
+TMPDIR outside every git tree: True
+pgrep -fl -- --mac-recorder: rc 1 matches 0
+ours (this copy/TMPDIR): 0  fixture-shaped: 0
+direct children of /private/tmp:
+   total 505
+   newer than run start: 5
+    /private/tmp/cc-socks 2026-10-09T00:03:47Z
+    /private/tmp/claude-501 2026-10-09T00:03:46Z
+    /private/tmp/zeb_def_ipc_24763 2026-10-19T04:58:57Z
+    /private/tmp/zeb_def_ipc_26777 2026-10-19T05:59:28Z
+    /private/tmp/zeb_def_ipc_9806 2026-10-19T07:00:00Z
+/private/tmp/anjir top-level: ['s24', 's29']
+/private/tmp/anjir entries newer than run start, excluding s24/s29: 0
+/private/tmp/anjir-ctl exists: False

@@ -1,0 +1,51 @@
+diff --git a/anjirlib/core/seat_runs.py b/anjirlib/core/seat_runs.py
+index d53f36d..b074004 100644
+--- a/anjirlib/core/seat_runs.py
++++ b/anjirlib/core/seat_runs.py
+@@ -6,7 +6,7 @@ import anjirlib.core.db as db
+ import anjirlib.core.envelope as envelope
+ import anjirlib.core.roster as roster
+ 
+-PHASES = ("spec", "plan", "develop", "code-review", "qa")
++PHASES = ("spec", "plan", "develop", "first-pass", "code-review", "qa")
+ SLICE_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+ MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:/@+-]{0,99}$")
+ _VERDICTS = ("ok", "blocking", "blocked", "none", "error")
+@@ -27,6 +27,37 @@ def validate(slice, phase, seat, model):
+     return None
+ 
+ 
++Rule = __import__("collections").namedtuple("Rule", "name explanation")
++
++def guard_rules(conn, slice, phase, seat, model, project_id):
++    """Return R1/R2 rules in R5 order; no process or schema effects."""
++    rows = list(conn.execute("SELECT id,phase,seat,model,started_at,verdict FROM seat_runs WHERE slice=? AND project_id IS ? ORDER BY started_at,id", (slice, project_id)))
++    out = []
++    if phase == "qa":
++        hit = next((r for r in rows if r["phase"] == "first-pass" and r["model"] == model), None)
++        if hit:
++            out.append(Rule("model-separation", f"model {model} also ran first-pass ({hit['id']})"))
++        elif not any(r["phase"] == "first-pass" for r in rows):
++            out.append(Rule("no-first-pass", f"slice {slice} has no first-pass run"))
++    elif phase == "first-pass":
++        hits = [(p, next((r for r in rows if r["phase"] == p and r["model"] == model), None)) for p in ("develop", "qa")]
++        hits = [(p, r) for p, r in hits if r]
++        if hits:
++            out.append(Rule("model-separation", f"model {model} also ran " + ", ".join(f"{p} ({r['id']})" for p, r in hits)))
++    if model.startswith("claude-") and seat != "co-pm":
++        history = [r for r in rows if r["phase"] == phase and r["seat"] == seat and r["model"].startswith("claude-")]
++        if history and history[-1]["verdict"] == "ok":
++            r = history[-1]
++            out.append(Rule("claude-after-ok", f"seat {seat} has an ok of a Claude run in phase {phase} ({r['id']}); the next run of this seat in this phase runs on a model that is not Claude"))
++        else:
++            last_ok = max((i for i, r in enumerate(history) if r["verdict"] == "ok"), default=-1)
++            blocks = [r for r in history[last_ok + 1:] if r["verdict"] in ("blocking", "blocked")]
++            if len(blocks) >= 2:
++                a, b = blocks[-2:]
++                out.append(Rule("claude-two-blocks", f"seat {seat} has two blocking Claude runs in phase {phase} since its last ok ({a['id']}, {b['id']})"))
++    return out
++
++
+ def log_verdict(text, exit_code):
+     """R4: last matching line of the log wins; a nonzero exit code turns the verdict into `error` (line kept)."""
+     verdict = line = None

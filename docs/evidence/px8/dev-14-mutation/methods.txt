@@ -1,0 +1,99 @@
+# Task 14 method identity (no new methods; plan line 227 is binding)
+
+$ grep -c '    def test_' (HEAD vs b2405c2)
+tests/test_containment.py before=18 after=18
+tests/test_seat_reports.py before=12 after=12
+
+$ git show b2405c2:tests/test_containment.py | grep -n 'def test_'
+86:    def test_interface_matches_spec_block_byte_for_byte(self):
+95:    def test_clean_tree_exits_0_with_no_output(self):
+100:    def test_non_directory_inputs_exit_2(self):
+115:    def test_missing_stamp_exits_2(self):
+120:    def test_empty_briefs_exits_2(self):
+124:    def test_whole_brief_set_is_scanned(self):
+132:    def test_offenders_are_sorted_and_deduplicated(self):
+139:    def test_root_and_scratch_descendants_are_allowed(self):
+146:    def test_claude_uid_exclusion_in_containment_tmp(self):
+165:    def test_allowed_tmp_private_tmp_dev_null_and_urls(self):
+170:    def test_home_tokens_allowed_below_root_or_scratch(self):
+183:    def test_forbidden_parent_traversal_token(self):
+189:    def test_anjir_home_token_is_forbidden(self):
+197:    def test_private_tmp_token_is_forbidden(self):
+203:    def test_absolute_token_in_another_worktree(self):
+212:    def test_post_stamp_effect_in_containment_tmp(self):
+222:    def test_sibling_effect_beside_root(self):
+232:    def test_injected_rg_error_exits_2(self):
+
+$ grep -n 'def test_' tests/test_containment.py
+537:    def test_interface_matches_spec_block_byte_for_byte(self):
+546:    def test_clean_tree_exits_0_with_no_output(self):
+553:    def test_non_directory_inputs_exit_2(self):
+570:    def test_missing_stamp_exits_2(self):
+575:    def test_empty_briefs_exits_2(self):
+579:    def test_whole_brief_set_is_scanned(self):
+587:    def test_offenders_are_sorted_and_deduplicated(self):
+594:    def test_root_and_scratch_descendants_are_allowed(self):
+603:    def test_claude_uid_exclusion_in_containment_tmp(self):
+622:    def test_allowed_tmp_private_tmp_dev_null_and_urls(self):
+627:    def test_home_tokens_allowed_below_root_or_scratch(self):
+640:    def test_forbidden_parent_traversal_token(self):
+646:    def test_anjir_home_token_is_forbidden(self):
+654:    def test_private_tmp_token_is_forbidden(self):
+660:    def test_absolute_token_in_another_worktree(self):
+669:    def test_post_stamp_effect_in_containment_tmp(self):
+679:    def test_sibling_effect_beside_root(self):
+689:    def test_injected_rg_error_exits_2(self):
+
+$ grep -n 'def test_' tests/test_seat_reports.py
+190:    def test_ledger_migration(self):
+499:    def test_kind_filtering(self):
+703:    def test_trace_syscalls(self):
+842:    def test_trace_paths(self):
+1027:    def test_trace_classifier(self):
+1165:    def test_trace_interleaving(self):
+1501:    def test_mac_decode(self):
+1643:    def test_mac_duplicates(self):
+1699:    def test_cursor_atomicity(self):
+1828:    def test_recorder_restart(self):
+2091:    def test_mac_marker_rate(self):
+2195:    def test_late_reports(self):
+
+$ git show b2405c2:tests/test_seat_reports.py | grep -n 'def test_'
+190:    def test_ledger_migration(self):
+499:    def test_kind_filtering(self):
+703:    def test_trace_syscalls(self):
+842:    def test_trace_paths(self):
+1027:    def test_trace_classifier(self):
+1165:    def test_trace_interleaving(self):
+1501:    def test_mac_decode(self):
+1643:    def test_mac_duplicates(self):
+1699:    def test_cursor_atomicity(self):
+1828:    def test_recorder_restart(self):
+2091:    def test_mac_marker_rate(self):
+2195:    def test_late_reports(self):
+
+# the repurposed carriers' new subtests
+209:    with case.subTest(query="exact-text"):
+213:    with case.subTest(query="zero-seats"):
+220:    with case.subTest(query="wrong-platform"):
+227:    with case.subTest(query="inclusive-cutoff"):
+236:    with case.subTest(query="refusal-and-pm-never-set-exit"):
+281:    with case.subTest(query="active-before-fail"):
+289:    with case.subTest(query="foreign-project-and-slice-excluded"):
+317:    with case.subTest(error="valid-input-passes"):
+323:    with case.subTest(error="absent-stamp"):
+328:    with case.subTest(error="stamp-is-a-directory"):
+335:    with case.subTest(error="unreadable-stamp"):
+344:    with case.subTest(error="future-stamp"):
+351:        with case.subTest(error="invalid-slice", slice=bad):
+356:    with case.subTest(error="root-is-not-a-directory"):
+367:    with case.subTest(error="root-is-not-a-git-root"):
+379:    with case.subTest(error="absent-project"):
+388:    with case.subTest(error="malformed-required-schema"):
+400:    with case.subTest(error="unreadable-ledger"):
+409:    with case.subTest(error="mac-ingestion-seam"):
+423:    with case.subTest(error="unavailable-stream-is-a-warning"):
+430:    with case.subTest(error="cli-parser"):
+443:    with case.subTest(error="cli-preserves-the-exit-code"):
+482:    with case.subTest(error="query-never-claims-the-venv-marker"):
+2200:    def _containment_exit_ignores_report_conditions(self):

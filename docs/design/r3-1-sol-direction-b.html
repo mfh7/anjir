@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Project register, a read-only anjir ledger study with responsive project rooms and explicit data states.">
+<title>anjir office | B: Room roster</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script>
+try { const s = new URLSearchParams(location.search).get('scheme') || localStorage.getItem('anjir-study-scheme'); if (s === 'light' || s === 'dark') document.documentElement.dataset.mode = s; } catch {}
+</script>
+<script defer src="https://cdn.tailwindcss.com" onload="tailwind.config={corePlugins:{preflight:false},darkMode:['selector','[data-mode=dark]'],theme:{extend:{colors:{background:'var(--background)',foreground:'var(--foreground)',card:{DEFAULT:'var(--card)',foreground:'var(--card-foreground)'},popover:{DEFAULT:'var(--popover)',foreground:'var(--popover-foreground)'},primary:{DEFAULT:'var(--primary)',foreground:'var(--primary-foreground)'},secondary:{DEFAULT:'var(--secondary)',foreground:'var(--secondary-foreground)'},muted:{DEFAULT:'var(--muted)',foreground:'var(--muted-foreground)'},accent:{DEFAULT:'var(--accent)',foreground:'var(--accent-foreground)'},destructive:{DEFAULT:'var(--destructive)',foreground:'var(--destructive-foreground)'},border:'var(--border)',input:'var(--input)',ring:'var(--ring)'},fontFamily:{sans:'var(--font-body)',mono:'var(--font-mono)'},borderRadius:{lg:'var(--radius)'}}}}"></script>
+<style>
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Dose (deal 2/3, seed three-visual-directions-anjir-e359) · nav: roster mast · footer: study controls and provenance · signature: project rooms with horizontal seat records · states: full/loading/empty/error · dose: white/night · axes: light/grotesk-sans/chromatic-green · posture: restrained · modes: light+dark · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S5 R5 V4 · weakest: V, changed the desk grid to a room roster with seat and identity columns */
+/* Hallmark · finish-review: in-thread · fix · reset, mobile caption, verdict age and empty-state counts resolved · hero-review: not applicable to app scope */
+/* Hallmark · dismissed 41 · warning-surface is a neutral sheet, its foreground is the paired foreground token, not accent ink */
+/* Hallmark · answered F1 · straight quotation marks preserve the supplied unanswered-message body verbatim */
+/* Hallmark · waive 72 · native closed details suppress descendants that the range probe still counts; open rooms retain a 16px inset · project room disclosures need a filled group surface so session membership remains legible */
+:root {
+  --background: oklch(97.6% .011 88); --foreground: oklch(24% .025 170);
+  --card: oklch(97.6% .011 88); --card-foreground: var(--foreground);
+  --popover: var(--card); --popover-foreground: var(--foreground);
+  --primary: oklch(40% .10 160); --primary-foreground: oklch(98% .006 160);
+  --secondary: oklch(93% .026 160); --secondary-foreground: var(--foreground);
+  --muted: var(--secondary); --muted-foreground: oklch(45% .024 165);
+  --accent: oklch(87% .045 160); --accent-foreground: var(--foreground);
+  --destructive: var(--foreground); --destructive-foreground: var(--background);
+  --border: oklch(77% .025 160); --input: oklch(50% .024 165); --ring: var(--primary);
+  --success: var(--primary); --warning: var(--foreground); --warning-surface: var(--secondary);
+  --radius: 14px; --radius-inner: 6px; --color-accent: var(--primary); --color-accent-ink: var(--primary-foreground);
+  --font-body: 'IBM Plex Sans', system-ui, sans-serif; --font-display: var(--font-body); --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px;
+  --container: 1440px; --text-sm: .875rem; --text-md: 1rem; --text-title: 1.125rem; --text-section: 1.25rem; --text-display: 1.75rem;
+  color-scheme: light; font-synthesis: none;
+}
+:root[data-mode="dark"] {
+  --background: oklch(18% .01 170); --foreground: oklch(96% .01 160);
+  --card: oklch(18% .01 170); --primary: oklch(82% .07 160); --primary-foreground: oklch(23% .03 170);
+  --secondary: oklch(25% .02 160); --muted-foreground: oklch(76% .024 165); --accent: oklch(31% .035 160);
+  --border: oklch(47% .025 160); --input: oklch(69% .025 165); color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode]) {
+    --background: oklch(18% .01 170); --foreground: oklch(96% .01 160);
+    --card: oklch(18% .01 170); --primary: oklch(82% .07 160); --primary-foreground: oklch(23% .03 170);
+    --secondary: oklch(25% .02 160); --muted-foreground: oklch(76% .024 165); --accent: oklch(31% .035 160);
+    --border: oklch(47% .025 160); --input: oklch(69% .025 165); color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; overflow-x: clip; }
+html { scroll-padding-top: var(--space-lg); scrollbar-color: var(--input) var(--background); }
+body { background: var(--background); color: var(--foreground); font: 400 var(--text-md)/1.5 var(--font-body); caret-color: var(--primary); }
+::selection { background: var(--primary); color: var(--primary-foreground); }
+h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: 600; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+h1 { font-size: var(--text-display); line-height: 1.2; } h2 { font-size: var(--text-section); line-height: 1.3; } h3 { font-size: var(--text-title); }
+p, dl, ul { margin: 0; } p { text-wrap: pretty; } p.prose { max-width: 65ch; }
+a { color: inherit; text-underline-offset: .2em; }
+button, input, select { font: inherit; color: inherit; }
+a[href], button, summary, select, label[for], input[type="checkbox"] { cursor: pointer; }
+:is(a, button, summary, select, input):focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; }
+:is(a, button, summary, select):active { transform: translateY(1px); }
+button:disabled, input:disabled, select:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+button { border: 1px solid var(--input); border-radius: var(--radius-inner); background: var(--card); padding: var(--space-xs) var(--space-sm); min-height: 44px; white-space: nowrap; }
+button:hover, select:hover, input:hover { background: var(--secondary); }
+button[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+input, select { min-height: 44px; max-width: 100%; border: 1px solid var(--input); border-radius: var(--radius-inner); background: var(--card); padding: var(--space-xs) var(--space-sm); }
+input::placeholder { color: var(--muted-foreground); opacity: 1; }
+summary { min-height: 44px; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary:hover { background: var(--secondary); }
+.skip { position: absolute; top: -80px; left: var(--space-md); z-index: 500; background: var(--primary); color: var(--primary-foreground); padding: var(--space-sm) var(--space-md); min-height: 44px; }
+.skip:focus-visible { top: var(--space-md); }
+.wrap { max-width: var(--container); margin-inline: auto; padding: var(--space-lg) var(--space-md); }
+.mast { display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap; padding-bottom: var(--space-md); border-bottom: 2px solid var(--foreground); }
+.title-group { flex: 1; } .title-group p { font-size: var(--text-sm); color: var(--muted-foreground); margin-top: var(--space-2xs); }
+.connection { font-size: var(--text-sm); color: var(--muted-foreground); }
+.connection strong { color: var(--foreground); display: block; font-weight: 500; }
+.banner { min-height: 44px; margin-top: var(--space-xs); padding: var(--space-xs) var(--space-sm); background: var(--warning-surface); color: var(--warning); font-size: var(--text-sm); }
+.banner[hidden] { display: none; }
+.project-strip { display: grid; grid-template-columns: minmax(0, 1fr); margin-block: var(--space-lg); border-bottom: 1px solid var(--border); }
+.project { display: block; text-decoration: none; padding: var(--space-sm); border-top: 1px solid var(--border); }
+.project:hover { background: var(--secondary); }
+.project strong { font-weight: 600; font-size: var(--text-md); display: block; overflow-wrap: anywhere; }
+.project .hash { display: block; color: var(--muted-foreground); font-size: var(--text-sm); margin-top: var(--space-2xs); }
+.project dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-xs); margin-block: var(--space-sm); }
+.project dt { color: var(--muted-foreground); font-size: var(--text-sm); font-weight: 400; }
+.project dd { margin: 0; font-size: var(--text-section); font-weight: 500; font-variant-numeric: tabular-nums; }
+.project-strip > .region-state { grid-column: 1 / -1; }
+.project .latest { display: block; color: var(--muted-foreground); font-size: var(--text-sm); }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); margin-bottom: var(--space-lg); }
+.toolbar .filter-note { color: var(--muted-foreground); font-size: var(--text-sm); flex-basis: 100%; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-xl); align-items: start; }
+.floor, .runs, .rail, .competence { min-width: 0; }
+.section-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-xs) var(--space-md); margin-bottom: var(--space-md); }
+.section-head p { font-size: var(--text-sm); color: var(--muted-foreground); }
+.room { border-top: 1px solid var(--border); scroll-margin-top: var(--space-lg); }
+.room:target { outline: 2px solid var(--ring); outline-offset: 3px; }
+.room > summary { display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: center; padding: var(--space-sm) 0; }
+.room > summary::before { content: '+'; font-weight: 500; width: 1rem; flex: none; }
+.room[open] > summary::before { content: '−'; }
+.room-name { font-weight: 600; flex: 1; overflow-wrap: anywhere; }
+.room-hash { color: var(--muted-foreground); font-size: var(--text-sm); }
+.count { font-size: var(--text-sm); font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+.desks { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); padding-block: var(--space-xs) var(--space-md); }
+.desk { display: grid; gap: var(--space-2xs); padding: var(--space-sm); background: var(--secondary); border-radius: var(--radius-inner); overflow-wrap: anywhere; }
+.desk.seated { background: var(--accent); }
+.who { font-weight: 500; display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--space-xs); }
+.seat { color: var(--primary); font-weight: 600; font-size: var(--text-sm); }
+.metadata { display: flex; flex-wrap: wrap; gap: var(--space-2xs) var(--space-sm); color: var(--muted-foreground); font-size: var(--text-sm); }
+code, .mono { font-family: var(--font-mono); font-size: .8125rem; overflow-wrap: anywhere; }
+.state-label { font-variant-numeric: tabular-nums; font-size: var(--text-sm); font-weight: 500; color: var(--success); }
+.note { color: var(--muted-foreground); font-size: var(--text-sm); }
+.room .note { padding-bottom: var(--space-sm); }
+.archive { margin-block: var(--space-xs) var(--space-sm); border-top: 1px dashed var(--input); padding-top: var(--space-xs); }
+[hidden] { display: none !important; }
+.rail { display: grid; gap: var(--space-xl); }
+.rail section { border-top: 2px solid var(--foreground); padding-top: var(--space-md); }
+.queue { padding: var(--space-md); background: var(--warning-surface); color: var(--warning); border-radius: var(--radius-inner); }
+.queue .note { color: inherit; }
+.msg-list { list-style: none; padding: 0; }
+.msg-list li { border-top: 1px solid var(--border); padding-block: var(--space-sm); }
+.message-meta { display: flex; flex-wrap: wrap; gap: var(--space-2xs) var(--space-sm); font-size: var(--text-sm); margin-bottom: var(--space-xs); }
+.badge { font-size: var(--text-sm); font-weight: 500; color: var(--success); }
+.badge.wait { color: var(--warning); }
+.badge.refusal { color: var(--destructive); text-decoration: underline; text-decoration-style: double; }
+.disclosure { width: 100%; }
+.disclosure > summary { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-xs) 0; }
+.excerpt { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.disclosure[open] .excerpt { white-space: normal; overflow-wrap: anywhere; }
+.disclosure > summary::after { content: 'Expand'; flex: none; font-size: var(--text-sm); text-decoration: underline; }
+.disclosure[open] > summary::after { content: 'Close'; }
+.verdict { margin-top: var(--space-xs); }
+.verdict .excerpt { font-size: var(--text-sm); }
+.runs { border-top: 2px solid var(--foreground); padding-top: var(--space-md); }
+.run-filter { display: flex; gap: var(--space-xs); align-items: center; margin-bottom: var(--space-md); flex-wrap: wrap; }
+.run-filter input { width: 11rem; }
+table { font-variant-numeric: tabular-nums; width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--text-sm); }
+caption { text-align: left; color: var(--muted-foreground); padding-bottom: var(--space-xs); }
+th { text-align: left; font-weight: 500; color: var(--muted-foreground); white-space: nowrap; }
+th, td { border-bottom: 1px solid var(--border); padding: var(--space-sm) var(--space-xs); vertical-align: top; overflow-wrap: anywhere; }
+td .sub { display: block; color: var(--muted-foreground); }
+.state-label, table, .region-state p { font-variant-numeric: tabular-nums; }
+.num { font-variant-numeric: tabular-nums; }
+.score { display: block; font-family: var(--font-mono); }
+.empty-filter { padding: var(--space-lg) 0; }
+.region-state { min-height: 200px; padding-block: var(--space-md); }
+.region-state p { font-variant-numeric: tabular-nums; color: var(--muted-foreground); font-size: var(--text-sm); margin-block: var(--space-xs) var(--space-md); max-width: 65ch; }
+.region-state strong { font-weight: 500; }
+.skeleton { display: grid; gap: var(--space-sm); margin-top: var(--space-lg); }
+.skeleton span { height: 16px; background: var(--secondary); display: block; border-radius: var(--radius-inner); }
+.skeleton span:nth-child(2) { width: 76%; } .skeleton span:nth-child(3) { width: 55%; }
+.study { margin-top: var(--space-xl); border-top: 1px solid var(--border); padding-top: var(--space-md); }
+.study > p { color: var(--muted-foreground); font-size: var(--text-sm); max-width: 75ch; }
+.study > details { margin-top: var(--space-sm); }
+.study > details > summary { display: flex; align-items: center; text-decoration: underline; }
+.preview-fields { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-md); padding-block: var(--space-sm); }
+.field { display: grid; gap: var(--space-xs); font-size: var(--text-sm); }
+.preview-help { min-height: 1lh; font-size: var(--text-sm); color: var(--muted-foreground); }
+.noscript { padding: var(--space-md); background: var(--secondary); }
+@media (min-width: 40rem) {
+  .wrap { padding: var(--space-lg); }
+  .project-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .project:last-child { grid-column: 1 / -1; }
+  .desks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 72rem) {
+  .wrap { padding: var(--space-lg) var(--space-xl); }
+  .project-strip { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .project { border: 0; }
+  .project:last-child { grid-column: auto; }
+  .layout { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); grid-template-areas: 'floor rail' 'runs rail'; }
+  .floor { grid-area: floor; } .rail { grid-area: rail; } .runs { grid-area: runs; }
+  .toolbar .filter-note { flex-basis: auto; margin-left: auto; }
+}
+@media (max-width: 45rem) {
+  .project dl { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-sm); }
+  .project dl > div { display: flex; align-items: baseline; gap: var(--space-2xs); }
+  .project dd { order: -1; font-size: var(--text-md); }
+  .connection { flex-basis: 100%; display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--space-xs); }
+  .room-hash { flex-basis: 100%; padding-left: var(--space-lg); }
+  table, caption, tbody, tr, td { display: block; }
+  thead { display: none; }
+  tr { padding-block: var(--space-sm); border-bottom: 1px solid var(--border); }
+  td { border: 0; display: grid; grid-template-columns: minmax(0, .6fr) minmax(0, 1fr); gap: var(--space-sm); padding: var(--space-2xs) 0; }
+  td::before { content: attr(data-label); color: var(--muted-foreground); font-family: var(--font-body); }
+  td > * { min-width: 0; }
+  .toolbar { align-items: stretch; } .toolbar button { flex: 1 1 auto; }
+}
+.project-strip { gap: var(--space-xs); border: 0; }
+.project { background: var(--secondary); border: 0; border-radius: var(--radius); padding: var(--space-md); }
+.project:hover { background: var(--accent); }
+.mast { border-bottom: 1px solid var(--border); padding-block: var(--space-xs) var(--space-lg); }
+.room { border: 0; background: var(--secondary); border-radius: var(--radius); padding: var(--space-md); margin-bottom: var(--space-sm); }
+.room > summary { padding-block: 0; }
+.desks { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 0; }
+.desk { background: none; padding: var(--space-sm) 0; border-radius: 0; border-top: 1px solid var(--border); }
+.desk.seated { background: none; }
+.seated .seat { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .25em; }
+.room .note { padding-bottom: 0; }
+.rail section { border-top: 1px solid var(--border); }
+.queue { padding: var(--space-lg); border-radius: var(--radius); }
+.runs { border-top: 1px solid var(--border); }
+@media (min-width: 45rem) {
+  .desk { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); column-gap: var(--space-md); }
+  .desk > .seat, .desk > .note { grid-column: 1; grid-row: 1 / 3; }
+  .desk .who, .desk .metadata { grid-column: 2; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+</style>
+</head>
+<body class="bg-background text-foreground font-sans antialiased">
+<a class="skip" href="#main">Skip to ledger</a>
+<div class="wrap">
+<header class="mast">
+  <div class="title-group"><h1>anjir office</h1><p>Read-only example ledger / Room roster</p></div>
+  <div class="connection" role="status"><strong id="connection-label">Live, event 7821</strong><span id="updated">Snapshot updated 12 s ago</span></div>
+  <button type="button" id="theme-toggle">Dark scheme</button>
+</header>
+<div id="connection-banner" class="banner" role="status" hidden></div>
+<noscript><p class="noscript">Example ledger. Project links and disclosures work without JavaScript. Enable JavaScript to preview filters, data states and the scheme switch.</p></noscript>
+<main id="main">
+<nav aria-label="Project summaries" class="project-strip" data-region="projects">
+  <div data-full style="display:contents">
+    <a class="project" href="#p-anjir"><strong>anjir</strong><code class="hash">7388333</code><dl><div><dt>Live</dt><dd>4</dd></div><div><dt>Seated</dt><dd>1</dd></div><div><dt>Blocks</dt><dd>0</dd></div><div><dt>Pending</dt><dd>0</dd></div></dl><span class="latest">r3 / release 0.35.0<br>Gate pass</span></a>
+    <a class="project" href="#p-ao"><strong>agent-orchestrator</strong><code class="hash">934d3f2</code><dl><div><dt>Live</dt><dd>0</dd></div><div><dt>Seated</dt><dd>0</dd></div><div><dt>Blocks</dt><dd>0</dd></div><div><dt>Pending</dt><dd>1</dd></div></dl><span class="latest">No run in 41 d<br>Phase and result not supplied</span></a>
+    <a class="project" href="#p-ui5"><strong>UI5 apv-project</strong><code class="hash">ba812cb</code><dl><div><dt>Live</dt><dd>2</dd></div><div><dt>Seated</dt><dd>0</dd></div><div><dt>Blocks</dt><dd>0</dd></div><div><dt>Pending</dt><dd>0</dd></div></dl><span class="latest">No seat runs</span></a>
+    <a class="project" href="#p-abap"><strong>abapreach</strong><code class="hash">95305fa</code><dl><div><dt>Live</dt><dd>1</dd></div><div><dt>Seated</dt><dd>0</dd></div><div><dt>Blocks</dt><dd>0</dd></div><div><dt>Pending</dt><dd>0</dd></div></dl><span class="latest">No seat runs</span></a>
+    <a class="project" href="#p-more"><strong>5 more projects</strong><span class="hash">brain-poc, ship, 3 others</span><dl><div><dt>Live</dt><dd>4</dd></div><div><dt>Seated</dt><dd>0</dd></div><div><dt>Blocks</dt><dd>0</dd></div><div><dt>Pending</dt><dd>0</dd></div></dl><span class="latest">Run details not supplied</span></a>
+  </div>
+</nav>
+<div class="toolbar" role="group" aria-label="Age filters">
+  <button id="dead-toggle" type="button" aria-pressed="false" aria-controls="floor-data">Show old sessions (14)</button>
+  <button id="old-toggle" type="button" aria-pressed="false" aria-controls="messages-data">Show old messages (31)</button>
+  <p class="filter-note" id="filter-note" aria-live="polite">Hidden: 14 dead sessions, 31 unanswered messages. Cutoff: 7 days.</p>
+</div>
+<div class="layout">
+<section class="floor" aria-labelledby="floor-heading" data-region="floor">
+  <div class="section-head"><h2 id="floor-heading">Floor</h2><p>11 live sessions / 1 seated</p></div>
+  <div data-full id="floor-data">
+  <details class="room" id="p-anjir" open><summary><span class="room-name">anjir</span><code class="room-hash">73883338a884</code><span class="count">4 live</span></summary>
+    <div class="desks">
+      <article class="desk seated"><span class="seat">Seated: project-manager</span><div class="who"><code>claude-1c882dd6</code><span class="state-label">Live</span></div><div class="metadata"><span>Opus</span><code>claude-opus-5-5</code><span>Seen 10 h ago</span></div></article>
+      <article class="desk"><span class="note">No seat</span><div class="who"><code>claude-e0c3caf1</code><span class="state-label">Live</span></div><div class="metadata"><code>claude-opus-5-5</code><span>Seen 7 d ago</span></div></article>
+      <article class="desk"><span class="note">No seat</span><div class="who"><code>claude-8c89e63b</code><span class="state-label">Live</span></div><div class="metadata"><code>claude-opus-5-5</code><span>Seen 33 d ago</span></div></article>
+      <article class="desk"><span class="note">No seat</span><div class="who"><code>momo-poc</code><span class="state-label">Live</span></div><div class="metadata"><code>muse-spark</code><span>Seen 31 d ago</span></div></article>
+    </div>
+    <p class="note"><span data-dead-word>Hidden:</span> 5 dead sessions, last seen 12 to 33 d ago</p>
+    <p class="archive note" data-old-session hidden>5 dead sessions included. Their identities are not supplied in this example.</p>
+  </details>
+  <details class="room" id="p-ui5" open><summary><span class="room-name">UI5 apv-project</span><code class="room-hash">ba812cb947c6</code><span class="count">2 live</span></summary>
+    <div class="desks">
+      <article class="desk"><span class="note">No seat</span><div class="who"><code>claude-0c0eb058</code><span class="state-label">Live</span></div><div class="metadata"><code>claude-opus-5-5</code><span>Seen 3 h ago</span></div></article>
+      <article class="desk"><span class="note">No seat</span><div class="who"><code>claude-0a4b64b2</code><span class="state-label">Live</span></div><div class="metadata"><code>claude-opus-5-5</code><span>Seen 5 h ago</span></div></article>
+    </div>
+  </details>
+  <details class="room" id="p-abap"><summary><span class="room-name">abapreach</span><code class="room-hash">95305fa9ffc2</code><span class="count">1 live</span></summary>
+    <div class="desks"><article class="desk"><span class="note">No seat</span><div class="who"><code>claude-26df5011</code><span class="state-label">Live</span></div><div class="metadata"><code>claude-opus-5-5</code><span>Seen 18 h ago</span></div></article></div>
+    <p class="note"><span data-dead-word>Hidden:</span> 1 dead session</p><p class="archive note" data-old-session hidden>1 dead session included. Its identity is not supplied in this example.</p>
+  </details>
+  <details class="room" id="p-ao"><summary><span class="room-name">agent-orchestrator</span><code class="room-hash">934d3f25307a</code><span class="count">0 live</span></summary>
+    <p class="note">No live sessions. The pending verdict remains in Needs you.</p><p class="note"><span data-dead-word>Hidden:</span> 2 dead sessions</p><p class="archive note" data-old-session hidden>2 dead sessions included. Their identities are not supplied in this example.</p>
+  </details>
+  <details class="room" id="p-more"><summary><span class="room-name">5 more projects</span><span class="count">4 live</span></summary><p class="note">brain-poc, ship and 3 unnamed projects. Individual session records are not supplied.</p></details>
+  <p class="note" style="margin-top:var(--space-md)">1,345 old auto sessions omitted in the source. The example does not include those records. “Live” is ledger state, not a recency estimate.</p>
+  </div>
+</section>
+<aside class="rail" aria-label="Attention and competence">
+<section aria-labelledby="needs-heading" data-region="needs">
+  <div class="section-head"><h2 id="needs-heading">Needs you</h2><p>1 pending / 0 open blocks</p></div>
+  <div data-full class="queue">
+    <span class="badge wait">Pending verdict</span>
+    <p class="note">Waiting 39 d / agent-orchestrator</p>
+    <details class="disclosure verdict"><summary><span class="excerpt">claude-2cf7db84 to spec-reviewer in agent-orchestrator, waiting 39 d</span></summary></details>
+    <p class="note">Read-only. Respond from the agent session.</p>
+  </div>
+</section>
+<section aria-labelledby="messages-heading" data-region="messages">
+  <div class="section-head"><h2 id="messages-heading">Unanswered</h2><p>2 recent / <span id="old-message-count">31 older hidden</span></p></div>
+  <div data-full id="messages-data">
+  <ul class="msg-list">
+    <li><div class="message-meta"><span class="badge">Seen</span><span>anjir / 2 d</span></div><p class="note">project-manager to spec-reviewer</p><details class="disclosure"><summary><span class="excerpt">Spec rev 3 is pushed on r3-1; please review against the design note and the screenshot findings, first line OK or blocking.</span></summary></details></li>
+    <li><div class="message-meta"><span class="badge wait">Stale</span><span>anjir / 6 d</span></div><p class="note">claude-f5529923 to project-manager</p><details class="disclosure"><summary><span class="excerpt">blocking: user instruction 13:07 WIB in this session, verbatim: "Tidak dulu. PR #11 tetap tanpa anjir quota; jangan push ke quota-fix". I will not push to quota-fix until the user lifts that.</span></summary></details></li>
+  </ul>
+  <p class="archive note" id="old-messages" hidden>31 unanswered messages older than 7 days included. Their bodies are not supplied in this example. The 39 d verdict request stays visible regardless of this filter.</p>
+  </div>
+</section>
+<section class="competence" aria-labelledby="competence-heading" data-region="competence">
+  <div class="section-head"><h2 id="competence-heading">Competence</h2><p>9 actors / 3 supplied</p></div>
+  <div data-full>
+  <table><caption>Actor evidence, not availability</caption><thead><tr><th scope="col">Actor</th><th scope="col">Stack / tier</th><th scope="col">Evidence</th></tr></thead><tbody>
+    <tr><td data-label="Actor">code-writer-budget</td><td data-label="Stack / tier">python / mid</td><td data-label="Evidence"><span>Unproven<span class="score">0%</span></span></td></tr>
+    <tr><td data-label="Actor">code-writer-high</td><td data-label="Stack / tier">python / high</td><td data-label="Evidence"><span class="badge">Proven<span class="score">82%</span></span></td></tr>
+    <tr><td data-label="Actor">sol</td><td data-label="Stack / tier">docs / high</td><td data-label="Evidence"><span class="badge">Proven<span class="score">91%</span></span></td></tr>
+  </tbody></table>
+  </div>
+</section>
+</aside>
+<section class="runs" aria-labelledby="runs-heading" data-region="runs">
+  <div class="section-head"><h2 id="runs-heading">Recent seat runs</h2><p>Latest 50 / 5 supplied</p></div>
+  <div data-full>
+  <div class="run-filter"><label for="slice-filter">Slice</label><input id="slice-filter" name="slice" type="text" placeholder="All slices" autocomplete="off"><button type="button" id="clear-slice">Clear filter</button></div>
+  <table id="runs-table"><caption>anjir / most recent first</caption><thead><tr><th scope="col">Run</th><th scope="col">Slice / phase</th><th scope="col">Seat / model</th><th scope="col">Result / time</th></tr></thead><tbody>
+    <tr data-slice="r3"><td data-label="Run"><code>r-2066fd9c</code></td><td data-label="Slice / phase">r3 / develop</td><td data-label="Seat / model"><span>code-writer<code class="sub">deepseek-v4-1-flash</code></span></td><td data-label="Result / time"><span class="badge">Exit 0<span class="sub num">10.5 m</span></span></td></tr>
+    <tr data-slice="r3"><td data-label="Run"><code>r-dceaa2fd</code></td><td data-label="Slice / phase">r3 / develop</td><td data-label="Seat / model"><span>code-writer<code class="sub">deepseek-v4-1-flash</code></span></td><td data-label="Result / time"><span class="badge">Exit 0<span class="sub num">76.2 m</span></span></td></tr>
+    <tr data-slice="r3"><td data-label="Run"><code>r-967589633</code></td><td data-label="Slice / phase">r3 / develop</td><td data-label="Seat / model"><span>code-writer<code class="sub">deepseek-v4-1-flash</code></span></td><td data-label="Result / time"><span class="badge">Exit 0<span class="sub num">75.7 m</span></span></td></tr>
+    <tr data-slice="r3"><td data-label="Run">refusal</td><td data-label="Slice / phase">r3 / develop</td><td data-label="Seat / model"><span>code-writer<code class="sub">gpt-5.6-terra</code></span></td><td data-label="Result / time"><span><span class="badge refusal">Refused</span><details class="disclosure"><summary><span class="excerpt">No actor for model</span></summary></details><span class="note">Time not available</span></span></td></tr>
+    <tr data-slice="r3"><td data-label="Run"><code>r-883e3f0a</code></td><td data-label="Slice / phase">r3 / develop</td><td data-label="Seat / model"><span>code-writer<code class="sub">deepseek-v4-1-flash</code></span></td><td data-label="Result / time"><span class="badge">Exit 0<span class="sub num">94.2 m</span></span></td></tr>
+  </tbody></table>
+  <div class="empty-filter" id="slice-empty" role="status" hidden><strong>No runs match this slice.</strong><p class="note">Clear the slice filter to see the supplied runs.</p></div>
+  </div>
+</section>
+</div>
+</main>
+<footer class="study">
+  <p>Direction B: Room roster. Example data from the supplied 4 November 2026 mockup, not a live connection. No ledger writes or API calls.</p>
+  <details open><summary>Study controls</summary>
+  <div class="preview-fields">
+    <div class="field"><label for="preview-state">Data state</label><select id="preview-state" name="state"><option value="full">Full</option><option value="loading">Loading</option><option value="empty">Empty</option><option value="error">Error</option></select></div>
+    <div class="field"><label for="preview-target">Apply state to</label><select id="preview-target" name="target"><option value="all">All panels</option><option value="projects">Project summaries</option><option value="floor">Floor</option><option value="needs">Needs you</option><option value="messages">Unanswered</option><option value="runs">Recent seat runs</option><option value="competence">Competence</option></select></div>
+    <div class="field"><label for="preview-connection">Connection</label><select id="preview-connection" name="connection"><option value="live">Live</option><option value="disconnected">Disconnected</option><option value="no-token">No token</option><option value="wrong-token">Wrong token</option><option value="timeout">Timeout</option></select></div>
+    <div class="field"><label for="preview-scheme">Scheme</label><select id="preview-scheme" name="scheme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
+  </div><p class="preview-help">Controls change this local study only. State and filters are shareable in the URL. Disconnected retains the last snapshot.</p>
+  </details>
+</footer>
+</div>
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const params = new URLSearchParams(location.search);
+  const allowed = (key, values, fallback) => values.includes(params.get(key)) ? params.get(key) : fallback;
+  let state = allowed('state', ['full','loading','empty','error'], 'full');
+  let target = allowed('target', ['all','projects','floor','needs','messages','runs','competence'], 'all');
+  let connection = allowed('connection', ['live','disconnected','no-token','wrong-token','timeout'], 'live');
+  let dead = params.get('dead') === '1', old = params.get('old') === '1';
+  const os = matchMedia('(prefers-color-scheme: dark)');
+  const effectiveDark = () => document.documentElement.dataset.mode ? document.documentElement.dataset.mode === 'dark' : os.matches;
+  const save = (key, value, fallback = '') => { const u = new URL(location.href); if (value === fallback || !value) u.searchParams.delete(key); else u.searchParams.set(key, value); try { history.replaceState(null, '', u); } catch {} };
+  function syncScheme() {
+    $('#theme-toggle').textContent = effectiveDark() ? 'Light scheme' : 'Dark scheme';
+    $('#preview-scheme').value = document.documentElement.dataset.mode || 'system';
+  }
+  function setScheme(value) {
+    if (value === 'system') delete document.documentElement.dataset.mode; else document.documentElement.dataset.mode = value;
+    try { if (value === 'system') localStorage.removeItem('anjir-study-scheme'); else localStorage.setItem('anjir-study-scheme', value); } catch {}
+    save('scheme', value, 'system'); syncScheme();
+  }
+  $('#theme-toggle').addEventListener('click', () => setScheme(effectiveDark() ? 'light' : 'dark'));
+  $('#preview-scheme').addEventListener('change', e => setScheme(e.target.value)); os.addEventListener('change', syncScheme); syncScheme();
+  const emptyCopy = {
+    projects: ['No projects in this ledger.', 'Open a project in an agent session, then return to this read-only view.'],
+    floor: ['No sessions to show.', 'Sessions appear when agents register. Return after an agent opens a session.'],
+    needs: ['Nothing needs your verdict.', 'Pending verdict requests and open blocks appear here.'],
+    messages: ['No unanswered messages.', 'New unanswered messages appear here. This view cannot send messages.'],
+    runs: ['No seat runs recorded.', 'Start a seat run from the agent session, then return here.'],
+    competence: ['No actor evidence recorded.', 'Evidence appears here after evaluated runs.']
+  };
+  const names = { projects:'project summaries', floor:'sessions', needs:'verdict requests and blocks', messages:'unanswered messages', runs:'seat runs', competence:'actor evidence' };
+  document.querySelectorAll('[data-region]').forEach(region => {
+    const box = document.createElement('div'); box.className = 'region-state'; box.hidden = true; box.setAttribute('role','status'); region.append(box);
+  });
+  function render() {
+    const authError = ['no-token','wrong-token','timeout'].includes(connection);
+    document.querySelectorAll('[data-region]').forEach(region => {
+      const key = region.dataset.region, full = region.querySelector(':scope > [data-full]'), box = region.querySelector(':scope > .region-state');
+      const mode = authError ? 'error' : (target === 'all' || target === key ? state : 'full');
+      full.hidden = mode !== 'full'; box.hidden = mode === 'full'; region.setAttribute('aria-busy', String(mode === 'loading'));
+      const head = region.querySelector(':scope > .section-head p'); if (head) head.hidden = mode !== 'full';
+      box.replaceChildren();
+      if (mode === 'full') return;
+      const strong = document.createElement('strong'), p = document.createElement('p');
+      if (mode === 'loading') { strong.textContent = 'Loading ' + names[key] + '…'; p.textContent = 'Waiting for the ledger. This study holds the loading state until you change it.'; }
+      if (mode === 'empty') { strong.textContent = emptyCopy[key][0]; p.textContent = emptyCopy[key][1]; }
+      if (mode === 'error') {
+        strong.textContent = connection === 'no-token' ? 'Access token missing.' : connection === 'wrong-token' ? 'Access token rejected.' : 'Could not load ' + names[key] + '.';
+        p.textContent = authError ? 'Open the local UI link with a valid fragment token. No token is stored by this study.' : 'The read timed out. Retry this panel to restore the example.';
+      }
+      box.append(strong,p);
+      if (mode === 'loading') { const skeleton = document.createElement('div'); skeleton.className = 'skeleton'; skeleton.setAttribute('aria-hidden','true'); for (let i=0;i<3;i++) skeleton.append(document.createElement('span')); box.append(skeleton); }
+      if (mode === 'error' && !authError) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Retry panel'; b.addEventListener('click', () => { full.hidden = false; box.hidden = true; if (head) head.hidden = false; region.setAttribute('aria-busy','false'); const anyError = [...document.querySelectorAll('.region-state')].some(x => !x.hidden); if (!anyError) { state = 'full'; $('#preview-state').value = state; save('state',state,'full'); } }); box.append(b); }
+    });
+    const blocked = state !== 'full' && target === 'all' || authError;
+    $('#dead-toggle').disabled = blocked; $('#old-toggle').disabled = blocked;
+    $('#connection-label').textContent = connection === 'live' ? 'Live, event 7821' : connection === 'disconnected' ? 'Disconnected' : 'Connection unavailable';
+    $('#updated').textContent = connection === 'live' ? 'Snapshot updated 12 s ago' : connection === 'disconnected' ? 'Last snapshot, event 7821' : 'Ledger not loaded';
+    const banner = $('#connection-banner'); banner.hidden = connection === 'live';
+    banner.textContent = connection === 'disconnected' ? 'Disconnected. Showing the last snapshot; updates resume when the event stream reconnects.' : connection === 'no-token' ? 'No token in the link. Open the UI link from the local agent session.' : connection === 'wrong-token' ? 'Token rejected. Reopen the UI with a valid local token.' : 'Ledger read timed out. Check the local service, then reopen the UI.';
+    syncFilters();
+  }
+  function syncFilters() {
+    $('#dead-toggle').setAttribute('aria-pressed',String(dead)); $('#old-toggle').setAttribute('aria-pressed',String(old));
+    $('#dead-toggle').textContent = (dead ? 'Hide' : 'Show') + ' old sessions (14)';
+    $('#old-toggle').textContent = (old ? 'Hide' : 'Show') + ' old messages (31)';
+    document.querySelectorAll('[data-old-session]').forEach(x => x.hidden = !dead);
+    document.querySelectorAll('[data-dead-word]').forEach(x => x.textContent = dead ? 'Included:' : 'Hidden:');
+    $('#old-messages').hidden = !old; $('#old-message-count').textContent = old ? '31 older included' : '31 older hidden';
+    $('#filter-note').textContent = 'Hidden: ' + (dead ? '0' : '14') + ' dead sessions, ' + (old ? '0' : '31') + ' unanswered messages. Cutoff: 7 days.';
+    if ($('#dead-toggle').disabled) {
+      const empty = state === 'empty' && target === 'all' && !['no-token','wrong-token','timeout'].includes(connection);
+      const count = empty ? '0' : '…';
+      $('#dead-toggle').textContent = 'Show old sessions (' + count + ')'; $('#old-toggle').textContent = 'Show old messages (' + count + ')';
+      $('#filter-note').textContent = empty ? 'Hidden: 0 dead sessions, 0 unanswered messages. Nothing to filter.' : 'Hidden counts unavailable until ledger reads complete. Panel errors stay visible.';
+    }
+  }
+  $('#dead-toggle').addEventListener('click', () => { dead = !dead; save('dead', dead ? '1' : ''); syncFilters(); });
+  $('#old-toggle').addEventListener('click', () => { old = !old; save('old', old ? '1' : ''); syncFilters(); });
+  const sliceInput = $('#slice-filter'); sliceInput.value = params.get('slice') || '';
+  function filterRuns() { let count = 0; document.querySelectorAll('[data-slice]').forEach(r => { r.hidden = !r.dataset.slice.includes(sliceInput.value.trim().toLowerCase()); if (!r.hidden) count++; }); $('#runs-table').hidden = count === 0; $('#slice-empty').hidden = count !== 0; save('slice',sliceInput.value); }
+  sliceInput.addEventListener('input',filterRuns); $('#clear-slice').addEventListener('click', () => { sliceInput.value = ''; filterRuns(); sliceInput.focus(); }); filterRuns();
+  $('#preview-state').value = state; $('#preview-target').value = target; $('#preview-connection').value = connection;
+  $('#preview-state').addEventListener('change',e => { state = e.target.value; save('state',state,'full'); render(); });
+  $('#preview-target').addEventListener('change',e => { target = e.target.value; save('target',target,'all'); render(); });
+  $('#preview-connection').addEventListener('change',e => { connection = e.target.value; save('connection',connection,'live'); render(); });
+  function openHash() { const id = location.hash.slice(1), room = document.getElementById(id); if (room?.matches('.room')) { const floor = $('[data-region="floor"]'), box = floor.querySelector('.region-state'); if (!floor.querySelector('[data-full]').hidden) { room.open = true; requestAnimationFrame(() => room.scrollIntoView({block:'start'})); } } }
+  window.addEventListener('hashchange',openHash);
+  document.querySelectorAll('.project').forEach(a => a.addEventListener('click', e => { const floor = $('[data-region="floor"]'); if (floor.querySelector('[data-full]').hidden) { e.preventDefault(); floor.scrollIntoView({block:'start'}); return; } const r = document.querySelector(a.getAttribute('href')); if (r) r.open = true; }));
+  render(); openHash();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,524 @@
+    scripts.quota_lib.x_get_json__mutmut_1: no tests
+    scripts.quota_lib.x_get_json__mutmut_2: no tests
+    scripts.quota_lib.x_get_json__mutmut_3: no tests
+    scripts.quota_lib.x_get_json__mutmut_4: no tests
+    scripts.quota_lib.x_get_json__mutmut_5: no tests
+    scripts.quota_lib.x_get_json__mutmut_6: no tests
+    scripts.quota_lib.x_get_json__mutmut_7: no tests
+    scripts.quota_lib.x_get_json__mutmut_8: no tests
+    scripts.quota_lib.x_get_json__mutmut_9: no tests
+    scripts.quota_lib.x_get_json__mutmut_10: no tests
+    scripts.quota_lib.x_get_json__mutmut_11: no tests
+    scripts.quota_lib.x_epoch__mutmut_1: survived
+    scripts.quota_lib.x_epoch__mutmut_2: survived
+    scripts.quota_lib.x_iso__mutmut_6: survived
+    scripts.quota_lib.x_iso__mutmut_7: survived
+    scripts.quota_lib.x_win__mutmut_4: survived
+    scripts.quota_lib.x_win__mutmut_5: survived
+    scripts.quota_lib.x_win__mutmut_6: survived
+    scripts.quota_lib.x_win__mutmut_7: survived
+    scripts.quota_lib.x_win__mutmut_8: survived
+    scripts.quota_lib.x_win__mutmut_9: survived
+    scripts.quota_lib.x_win__mutmut_10: survived
+    scripts.quota_lib.x_win__mutmut_11: survived
+    scripts.quota_lib.x_win__mutmut_12: survived
+    scripts.quota_lib.x_win__mutmut_13: survived
+    scripts.quota_lib.x_win__mutmut_23: survived
+    scripts.quota_lib.x_win__mutmut_24: survived
+    scripts.quota_lib.x_finite__mutmut_5: survived
+    scripts.quota_lib.x_checked_epoch__mutmut_5: survived
+    scripts.quota_lib.x_checked_epoch__mutmut_7: survived
+    scripts.quota_lib.x_claude_env__mutmut_1: no tests
+    scripts.quota_lib.x_claude_env__mutmut_2: no tests
+    scripts.quota_lib.x_claude_env__mutmut_3: no tests
+    scripts.quota_lib.x_claude_env__mutmut_4: no tests
+    scripts.quota_lib.x_claude_plan_file__mutmut_1: no tests
+    scripts.quota_lib.x_claude_plan_file__mutmut_2: no tests
+    scripts.quota_lib.x_claude_plan_file__mutmut_3: no tests
+    scripts.quota_lib.x_claude_plan_file__mutmut_4: no tests
+    scripts.quota_lib.x_claude_plan_file__mutmut_5: no tests
+    scripts.quota_lib.x_claude_plan_file__mutmut_6: no tests
+    scripts.quota_lib.x_claude_plan_file__mutmut_7: no tests
+    scripts.quota_lib.x_claude_plan_file__mutmut_8: no tests
+    scripts.quota_lib.x_claude_plan_file__mutmut_9: no tests
+    scripts.quota_lib.x_claude_oauth_token__mutmut_38: survived
+    scripts.quota_lib.x_parse_claude_usage__mutmut_1: no tests
+    scripts.quota_lib.x_parse_claude_usage__mutmut_2: no tests
+    scripts.quota_lib.x_parse_claude_usage__mutmut_3: no tests
+    scripts.quota_lib.x_parse_claude_usage__mutmut_4: no tests
+    scripts.quota_lib.x_parse_claude_usage__mutmut_5: no tests
+    scripts.quota_lib.x_parse_claude_usage__mutmut_6: no tests
+    scripts.quota_lib.x_parse_claude_usage__mutmut_7: no tests
+    scripts.quota_lib.x_parse_claude_usage__mutmut_8: no tests
+    scripts.quota_lib.x_parse_claude_usage__mutmut_9: no tests
+    scripts.quota_lib.x_parse_claude_usage__mutmut_10: no tests
+    scripts.quota_lib.x_parse_claude_usage__mutmut_11: no tests
+    scripts.quota_lib.x_parse_claude_usage__mutmut_12: no tests
+    scripts.quota_lib.x_parse_claude_usage__mutmut_13: no tests
+    scripts.quota_lib.x_parse_claude_usage__mutmut_14: no tests
+    scripts.quota_lib.x_parse_claude_usage__mutmut_15: no tests
+    scripts.quota_lib.x_parse_claude_usage__mutmut_16: no tests
+    scripts.quota_lib.x_parse_claude_usage__mutmut_17: no tests
+    scripts.quota_lib.x_parse_claude_usage__mutmut_18: no tests
+    scripts.quota_lib.x_parse_claude_usage__mutmut_19: no tests
+    scripts.quota_lib.x_parse_claude_usage__mutmut_20: no tests
+    scripts.quota_lib.x_parse_claude_usage__mutmut_21: no tests
+    scripts.quota_lib.x_reason_token__mutmut_8: survived
+    scripts.quota_lib.x_claude_usage_data__mutmut_14: survived
+    scripts.quota_lib.x_claude_usage_data__mutmut_15: survived
+    scripts.quota_lib.x_claude_usage_api__mutmut_1: no tests
+    scripts.quota_lib.x_claude_usage_api__mutmut_2: no tests
+    scripts.quota_lib.x_claude_usage_api__mutmut_3: no tests
+    scripts.quota_lib.x_claude_usage_api__mutmut_4: no tests
+    scripts.quota_lib.x_claude_usage_api__mutmut_5: no tests
+    scripts.quota_lib.x_claude_usage_api__mutmut_6: no tests
+    scripts.quota_lib.x_claude_usage_api__mutmut_7: no tests
+    scripts.quota_lib.x_claude_usage_api__mutmut_8: no tests
+    scripts.quota_lib.x_claude_rows__mutmut_22: suspicious
+    scripts.quota_lib.x_titled__mutmut_2: survived
+    scripts.quota_lib.x_titled__mutmut_13: survived
+    scripts.quota_lib.x_titled__mutmut_14: survived
+    scripts.quota_lib.x_titled__mutmut_15: survived
+    scripts.quota_lib.x_codex_rows__mutmut_6: survived
+    scripts.quota_lib.x_codex_rows__mutmut_7: survived
+    scripts.quota_lib.x_codex_rows__mutmut_8: survived
+    scripts.quota_lib.x_codex_rows__mutmut_9: survived
+    scripts.quota_lib.x_codex_rows__mutmut_11: survived
+    scripts.quota_lib.x_codex_rows__mutmut_12: survived
+    scripts.quota_lib.x_codex_rows__mutmut_14: survived
+    scripts.quota_lib.x_codex_rows__mutmut_15: survived
+    scripts.quota_lib.x_codex_rows__mutmut_16: survived
+    scripts.quota_lib.x_codex_rows__mutmut_17: survived
+    scripts.quota_lib.x_codex_rows__mutmut_18: survived
+    scripts.quota_lib.x_codex_rows__mutmut_19: survived
+    scripts.quota_lib.x_codex_rows__mutmut_20: survived
+    scripts.quota_lib.x_codex_rows__mutmut_21: survived
+    scripts.quota_lib.x_codex_rows__mutmut_22: survived
+    scripts.quota_lib.x_codex_rows__mutmut_25: survived
+    scripts.quota_lib.x_codex_rows__mutmut_26: survived
+    scripts.quota_lib.x_codex_rows__mutmut_27: survived
+    scripts.quota_lib.x_codex_rows__mutmut_28: survived
+    scripts.quota_lib.x_parse_codex__mutmut_1: survived
+    scripts.quota_lib.x_parse_codex__mutmut_5: survived
+    scripts.quota_lib.x_parse_codex__mutmut_12: survived
+    scripts.quota_lib.x_parse_codex__mutmut_13: survived
+    scripts.quota_lib.x_parse_codex__mutmut_18: survived
+    scripts.quota_lib.x_parse_codex__mutmut_19: survived
+    scripts.quota_lib.x_parse_codex__mutmut_20: survived
+    scripts.quota_lib.x_parse_codex__mutmut_21: survived
+    scripts.quota_lib.x_parse_codex__mutmut_23: survived
+    scripts.quota_lib.x_parse_codex__mutmut_24: survived
+    scripts.quota_lib.x_parse_codex__mutmut_25: survived
+    scripts.quota_lib.x_parse_codex__mutmut_26: survived
+    scripts.quota_lib.x_parse_codex__mutmut_27: survived
+    scripts.quota_lib.x_parse_codex__mutmut_28: survived
+    scripts.quota_lib.x_parse_codex__mutmut_29: survived
+    scripts.quota_lib.x_parse_codex__mutmut_30: survived
+    scripts.quota_lib.x_parse_codex__mutmut_31: survived
+    scripts.quota_lib.x_parse_codex__mutmut_32: survived
+    scripts.quota_lib.x_parse_codex__mutmut_33: survived
+    scripts.quota_lib.x_mtime__mutmut_2: survived
+    scripts.quota_lib.x_codex_header_rows__mutmut_1: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_2: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_3: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_4: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_5: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_6: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_7: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_8: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_9: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_10: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_11: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_12: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_13: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_14: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_15: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_16: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_17: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_18: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_19: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_20: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_21: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_22: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_23: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_24: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_25: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_26: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_27: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_28: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_29: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_30: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_31: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_32: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_33: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_34: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_35: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_36: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_37: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_38: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_39: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_40: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_41: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_42: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_43: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_44: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_45: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_46: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_47: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_48: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_49: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_50: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_51: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_52: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_53: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_54: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_55: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_56: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_57: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_58: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_59: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_60: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_61: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_62: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_63: no tests
+    scripts.quota_lib.x_codex_header_rows__mutmut_64: no tests
+    scripts.quota_lib.x_codex_tokens__mutmut_13: survived
+    scripts.quota_lib.x_codex_tokens__mutmut_14: survived
+    scripts.quota_lib.x_codex_tokens__mutmut_15: survived
+    scripts.quota_lib.x_codex_refresh_token__mutmut_1: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_2: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_3: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_4: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_5: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_6: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_7: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_8: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_9: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_10: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_11: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_12: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_13: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_14: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_15: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_16: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_17: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_18: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_19: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_20: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_21: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_22: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_23: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_24: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_25: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_26: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_27: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_28: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_29: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_30: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_31: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_32: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_33: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_34: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_35: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_36: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_37: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_38: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_39: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_40: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_41: no tests
+    scripts.quota_lib.x_codex_refresh_token__mutmut_42: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_1: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_2: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_3: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_4: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_5: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_6: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_7: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_8: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_9: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_10: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_11: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_12: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_13: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_14: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_15: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_16: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_17: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_18: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_19: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_20: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_21: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_22: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_23: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_24: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_25: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_26: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_27: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_28: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_29: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_30: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_31: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_32: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_33: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_34: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_35: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_36: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_37: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_38: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_39: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_40: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_41: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_42: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_43: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_44: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_45: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_46: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_47: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_48: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_49: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_50: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_51: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_52: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_53: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_54: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_55: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_56: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_57: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_58: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_59: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_60: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_61: no tests
+    scripts.quota_lib.x_codex_api_rows__mutmut_62: no tests
+    scripts.quota_lib.x_fetch_codex_api__mutmut_1: no tests
+    scripts.quota_lib.x_fetch_codex_api__mutmut_2: no tests
+    scripts.quota_lib.x_fetch_codex_api__mutmut_3: no tests
+    scripts.quota_lib.x_fetch_codex_api__mutmut_4: no tests
+    scripts.quota_lib.x_fetch_codex_api__mutmut_5: no tests
+    scripts.quota_lib.x_fetch_codex_api__mutmut_6: no tests
+    scripts.quota_lib.x_fetch_codex_api__mutmut_7: no tests
+    scripts.quota_lib.x_fetch_codex_api__mutmut_8: no tests
+    scripts.quota_lib.x_fetch_codex_api__mutmut_9: no tests
+    scripts.quota_lib.x_fetch_codex_api__mutmut_10: no tests
+    scripts.quota_lib.x_fetch_codex_api__mutmut_11: no tests
+    scripts.quota_lib.x_fetch_codex_api__mutmut_12: no tests
+    scripts.quota_lib.x_fetch_codex_api__mutmut_13: no tests
+    scripts.quota_lib.x_fetch_codex_api__mutmut_14: no tests
+    scripts.quota_lib.x_fetch_codex_api__mutmut_15: no tests
+    scripts.quota_lib.x_fetch_codex_api__mutmut_16: no tests
+    scripts.quota_lib.x_fetch_codex_rollout__mutmut_6: survived
+    scripts.quota_lib.x_fetch_codex_rollout__mutmut_7: survived
+    scripts.quota_lib.x_fetch_codex_rollout__mutmut_9: survived
+    scripts.quota_lib.x_fetch_codex_rollout__mutmut_10: survived
+    scripts.quota_lib.x_fetch_codex_rollout__mutmut_12: survived
+    scripts.quota_lib.x_fetch_codex_rollout__mutmut_13: survived
+    scripts.quota_lib.x_fetch_codex_rollout__mutmut_14: survived
+    scripts.quota_lib.x_fetch_codex_rollout__mutmut_18: survived
+    scripts.quota_lib.x_fetch_codex_rollout__mutmut_19: survived
+    scripts.quota_lib.x_fetch_codex_rollout__mutmut_20: survived
+    scripts.quota_lib.x_fetch_codex_rollout__mutmut_22: survived
+    scripts.quota_lib.x_fetch_codex_rollout__mutmut_24: survived
+    scripts.quota_lib.x_fetch_codex_rollout__mutmut_25: survived
+    scripts.quota_lib.x_fetch_codex_rollout__mutmut_26: survived
+    scripts.quota_lib.x_fetch_codex_rollout__mutmut_30: survived
+    scripts.quota_lib.x_fetch_codex_rollout__mutmut_31: survived
+    scripts.quota_lib.x_fetch_codex_rollout__mutmut_32: survived
+    scripts.quota_lib.x_fetch_codex_rollout__mutmut_33: survived
+    scripts.quota_lib.x_codex_usage__mutmut_1: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_2: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_3: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_4: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_5: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_6: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_7: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_8: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_9: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_10: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_11: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_12: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_13: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_14: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_15: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_16: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_17: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_18: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_19: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_20: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_21: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_22: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_23: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_24: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_25: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_26: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_27: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_28: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_29: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_30: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_31: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_32: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_33: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_34: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_35: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_36: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_37: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_38: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_39: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_40: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_41: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_42: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_43: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_44: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_45: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_46: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_47: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_48: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_49: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_50: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_51: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_52: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_53: no tests
+    scripts.quota_lib.x_codex_usage__mutmut_54: no tests
+    scripts.quota_lib.x_codex_usage_data__mutmut_5: survived
+    scripts.quota_lib.x_codex_usage_data__mutmut_6: survived
+    scripts.quota_lib.x_codex_usage_data__mutmut_9: survived
+    scripts.quota_lib.x_codex_usage_data__mutmut_10: survived
+    scripts.quota_lib.x_codex_usage_data__mutmut_28: suspicious
+    scripts.quota_lib.x_codex_usage_call__mutmut_1: no tests
+    scripts.quota_lib.x_codex_usage_call__mutmut_2: no tests
+    scripts.quota_lib.x_codex_usage_call__mutmut_3: no tests
+    scripts.quota_lib.x_codex_usage_call__mutmut_4: no tests
+    scripts.quota_lib.x_codex_usage_call__mutmut_5: no tests
+    scripts.quota_lib.x_codex_usage_call__mutmut_6: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_1: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_2: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_3: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_4: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_5: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_6: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_7: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_8: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_9: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_10: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_11: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_12: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_13: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_14: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_15: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_16: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_17: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_18: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_19: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_20: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_21: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_22: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_23: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_24: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_25: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_26: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_27: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_28: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_29: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_30: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_31: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_32: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_33: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_34: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_35: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_36: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_37: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_38: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_39: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_40: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_41: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_42: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_43: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_44: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_45: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_46: no tests
+    scripts.quota_lib.x_parse_kenari__mutmut_47: no tests
+    scripts.quota_lib.x_glm_label__mutmut_1: no tests
+    scripts.quota_lib.x_glm_label__mutmut_2: no tests
+    scripts.quota_lib.x_glm_label__mutmut_3: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_1: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_2: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_3: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_4: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_5: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_6: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_7: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_8: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_9: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_10: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_11: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_12: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_13: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_14: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_15: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_16: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_17: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_18: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_19: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_20: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_21: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_22: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_23: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_24: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_25: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_26: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_27: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_28: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_29: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_30: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_31: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_32: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_33: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_34: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_35: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_36: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_37: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_38: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_39: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_40: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_41: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_42: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_43: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_44: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_45: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_46: no tests
+    scripts.quota_lib.x_parse_glm__mutmut_47: no tests
+    scripts.quota_lib.x_fetch_glm__mutmut_1: no tests
+    scripts.quota_lib.x_fetch_glm__mutmut_2: no tests
+    scripts.quota_lib.x_fetch_glm__mutmut_3: no tests
+    scripts.quota_lib.x_fetch_glm__mutmut_4: no tests
+    scripts.quota_lib.x_fetch_glm__mutmut_5: no tests
+    scripts.quota_lib.x_fetch_glm__mutmut_6: no tests
+    scripts.quota_lib.x_fetch_glm__mutmut_7: no tests
+    scripts.quota_lib.x_fetch_glm__mutmut_8: no tests
+    scripts.quota_lib.x_fetch_glm__mutmut_9: no tests
+    scripts.quota_lib.x_fetch_glm__mutmut_10: no tests
+    scripts.quota_lib.x_fetch_glm__mutmut_11: no tests
+    scripts.quota_lib.x_fetch_glm__mutmut_12: no tests
+    scripts.quota_lib.x_fetch_glm__mutmut_13: no tests
+    scripts.quota_lib.x_fetch_glm__mutmut_14: no tests
+    scripts.quota_lib.x_required_measurement__mutmut_1: survived
+    scripts.quota_lib.x_required_measurement__mutmut_2: survived
+    scripts.quota_lib.x__claude_lines__mutmut_9: survived
+    scripts.quota_lib.x__claude_lines__mutmut_10: survived
+    scripts.quota_lib.x__kenari_lines__mutmut_9: survived
+    scripts.quota_lib.x__kenari_lines__mutmut_10: survived
+    scripts.quota_lib.x__zai_lines__mutmut_9: survived
+    scripts.quota_lib.x__zai_lines__mutmut_10: survived
+    scripts.quota_lib.x_default_fetchers__mutmut_10: survived
+    scripts.quota_lib.x_jq_round__mutmut_9: survived
+    scripts.quota_lib.x_human_lines__mutmut_10: survived
+    scripts.quota_lib.x_human_lines__mutmut_11: survived
+    scripts.quota_lib.x_human_lines__mutmut_12: survived
+    scripts.quota_lib.x_codex_rollout_machine__mutmut_15: survived
+    scripts.quota_lib.x_codex_rollout_machine__mutmut_39: survived
+    scripts.quota_lib.x_codex_rollout_machine__mutmut_40: survived
+    scripts.quota_lib.x_codex_rollout_machine__mutmut_41: survived
+    scripts.quota_lib.x_codex_rollout_machine__mutmut_50: survived
+    scripts.quota_lib.x_codex_rollout_machine__mutmut_81: survived
+    scripts.quota_lib.x_codex_rollout_machine__mutmut_97: survived
+    scripts.quota_lib.x_codex_rollout_machine__mutmut_98: survived
+    scripts.quota_lib.x_codex_rollout_machine__mutmut_99: survived
+    scripts.quota_lib.x_codex_rollout_raw__mutmut_14: survived

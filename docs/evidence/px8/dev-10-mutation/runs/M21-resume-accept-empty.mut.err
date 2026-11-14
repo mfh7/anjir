@@ -1,0 +1,43 @@
+..runner: handler failed: BrokenPipeError(32, 'Broken pipe')
+..runner: refused request: expected 3 descriptors, received 0; extra or truncated descriptors are refused
+runner: refused request: expected 3 descriptors, received 4; extra or truncated descriptors are refused
+runner: refused request: expected 0 descriptors, received 3; extra or truncated descriptors are refused
+.runner: connection reader: [Errno 9] Bad file descriptor
+runner: refused connection: peer identity unavailable: [Errno 57] Socket is not connected
+..runner: refused connection: peer identity unavailable: no peer
+.Fusage: python -B -m anjirlib.core.seat_runner --serve ENDPOINT [--anjir-home HOME]
+usage: python -B -m anjirlib.core.seat_runner --serve ENDPOINT [--anjir-home HOME]
+../Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 54125 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+runner: replacing a dead runner pid=54125 at /private/tmp/px8-d10/isr7fg5_/main/sock
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 54140 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+runner: refused connection: peer identity unavailable: [Errno 57] Socket is not connected
+runner: replacing a dead runner pid=54194 at /private/tmp/px8-d10/isr7fg5_/forged/sock
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 54196 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 54201 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/traceback.py:241: ResourceWarning: unclosed <socket.socket fd=6, family=1, type=1, proto=0>
+  tb.tb_frame.clear()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.
+======================================================================
+FAIL: test_pi_continuation (test_seat_runner.PiContinuationTest.test_pi_continuation) (aspect='missing, empty, foreign, active, non-Pi and moved resumes refuse')
+Spec §5/§14, AC13: A->B->C stay at A's stored effective directory; every bad resume refuses.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-10/tests/test_seat_runner.py", line 2983, in test_pi_continuation
+    refused(self.payload(argv=pi_continue, resume_run="r-" + "e" * 12,
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-10/tests/test_seat_runner.py", line 2973, in refused
+    self.assertIn(needle, conn.frames[0][1]["reason"])
+AssertionError: 'no stored session directory' not found in 'resume run r-eeeeeeeeeeee session directory  is gone or not a real directory (a retained area is never recreated); continuation refuses'
+
+----------------------------------------------------------------------
+Ran 13 tests in 45.075s
+
+FAILED (failures=1)

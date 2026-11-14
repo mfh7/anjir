@@ -1,0 +1,36 @@
+== HOME top level newer than run start ==
+/Users/user
+/Users/user/.DS_Store
+/Users/user/.claude
+/Users/user/.codex
+/Users/user/.claude-b
+/Users/user/.anjir
+/Users/user/.tmux
+== /private/tmp top level newer than run start (excluding this scratchpad) ==
+/private/tmp
+/private/tmp/oldq.txt
+/private/tmp/zeb_def_ipc_8705
+/private/tmp/old_cot.txt
+/private/tmp/claude-501
+/private/tmp/new_cot.txt
+/private/tmp/px8-d8
+/private/tmp/cc-socks
+== this scratchpad, one level down ==
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/launch-notes.md
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dsf-dev-pf-fix2.out
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/launch-pf-qa-1.cmd
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/pi-sessions
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/astra-qa-pf-1.start
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dsf-dev-pf-fix2.nohup
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/qa-pf-1-tmp
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/astra-qa-pf-1.end
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix2
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/qa-pf-1
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dsf-dev-pf-fix2.err
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dsf-dev-pf-fix2.start
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/astra-qa-pf-1.nohup
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/astra-qa-pf-1.err
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/launch-pf-fix2.cmd
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix2-tmp
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/astra-qa-pf-1.out

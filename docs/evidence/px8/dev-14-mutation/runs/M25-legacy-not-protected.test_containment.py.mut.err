@@ -1,0 +1,49 @@
+..............FFF...
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='legacy-protected')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 279, in query_verdict_matrix
+    case.assertEqual(header[-2:], ["seats=1", result_of[expected_rc]], text)
+AssertionError: Lists differ: ['seats=0', 'result=pass'] != ['seats=1', 'result=pass']
+
+First differing element 0:
+'seats=0'
+'seats=1'
+
+- ['seats=0', 'result=pass']
+?         ^
+
++ ['seats=1', 'result=pass']
+?         ^
+ : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=0 result=pass
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='legacy-null-backend')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 277, in query_verdict_matrix
+    case.assertEqual(rc, expected_rc, text)
+AssertionError: 0 != 1 : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=0 result=pass
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='active-legacy')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 277, in query_verdict_matrix
+    case.assertEqual(rc, expected_rc, text)
+AssertionError: 0 != 2 : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=0 result=pass
+refusals
+pm-sessions
+warnings []
+
+----------------------------------------------------------------------
+Ran 18 tests in 3.534s
+
+FAILED (failures=3)

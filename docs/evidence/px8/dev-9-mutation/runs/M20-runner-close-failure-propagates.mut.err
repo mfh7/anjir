@@ -1,0 +1,14 @@
+F...........
+======================================================================
+FAIL: test_s09_success_row_and_lines (test_seat_runs_process.ProcBase.test_s09_success_row_and_lines) (kind='reporting-failure-is-warning-only')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 647, in test_s09_success_row_and_lines
+    self.assertEqual(r.returncode, 3, r.stderr)
+AssertionError: 2 != 3 : seat developer is not a roster seat of this project: no actor recorded
+
+
+----------------------------------------------------------------------
+Ran 12 tests in 22.975s
+
+FAILED (failures=1)

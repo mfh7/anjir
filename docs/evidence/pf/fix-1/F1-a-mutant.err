@@ -1,0 +1,53 @@
+...FFFF
+======================================================================
+FAIL: test_p2_freshness_and_fit_boundaries (test_preflight.PreflightTest.test_p2_freshness_and_fit_boundaries) (case='long precision', lane='claude', used='95.0000000000000000000000000001')
+AC7: the fixed-clock freshness/state rules and the exact fit boundaries, with no bypass token.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_preflight.py", line 996, in test_p2_freshness_and_fit_boundaries
+    self.assertEqual(check.state, want)
+AssertionError: 'pass' != 'fail'
+- pass
++ fail
+
+
+======================================================================
+FAIL: test_p2_freshness_and_fit_boundaries (test_preflight.PreflightTest.test_p2_freshness_and_fit_boundaries) (case='long precision estimate', lane='claude', used='94.9900000000000000000000000001', estimate='0.01pct')
+AC7: the fixed-clock freshness/state rules and the exact fit boundaries, with no bypass token.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_preflight.py", line 1008, in test_p2_freshness_and_fit_boundaries
+    self.assertEqual(check.state, want)
+AssertionError: 'pass' != 'fail'
+- pass
++ fail
+
+
+======================================================================
+FAIL: test_p2_freshness_and_fit_boundaries (test_preflight.PreflightTest.test_p2_freshness_and_fit_boundaries) (case='long precision', lane='codex', used='95.0000000000000000000000000001')
+AC7: the fixed-clock freshness/state rules and the exact fit boundaries, with no bypass token.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_preflight.py", line 996, in test_p2_freshness_and_fit_boundaries
+    self.assertEqual(check.state, want)
+AssertionError: 'pass' != 'fail'
+- pass
++ fail
+
+
+======================================================================
+FAIL: test_p2_freshness_and_fit_boundaries (test_preflight.PreflightTest.test_p2_freshness_and_fit_boundaries) (case='long precision estimate', lane='codex', used='94.9900000000000000000000000001', estimate='0.01pct')
+AC7: the fixed-clock freshness/state rules and the exact fit boundaries, with no bypass token.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1/tests/test_preflight.py", line 1008, in test_p2_freshness_and_fit_boundaries
+    self.assertEqual(check.state, want)
+AssertionError: 'pass' != 'fail'
+- pass
++ fail
+
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.480s
+
+FAILED (failures=4)

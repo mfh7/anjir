@@ -1,0 +1,21 @@
+test_p3_owned_stdin_and_prompt (__main__.Probe.test_p3_owned_stdin_and_prompt)
+AC12: Claude receives the checked bytes and EOF; Pi/Codex the fixed prompt; caller stdin is unused. ...
+  test_p3_owned_stdin_and_prompt (__main__.Probe.test_p3_owned_stdin_and_prompt) (case='every forwarded signal inherited as ignored installs and restores none')
+AC12: Claude receives the checked bytes and EOF; Pi/Codex the fixed prompt; caller stdin is unused. ... ERROR
+
+======================================================================
+ERROR: test_p3_owned_stdin_and_prompt (__main__.Probe.test_p3_owned_stdin_and_prompt) (case='every forwarded signal inherited as ignored installs and restores none')
+AC12: Claude receives the checked bytes and EOF; Pi/Codex the fixed prompt; caller stdin is unused.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix2/tests/test_pf_recorder.py", line 1614, in test_p3_owned_stdin_and_prompt
+    verify(order, expected)
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix2/tests/test_pf_recorder.py", line 1590, in verify
+    self.assertLess(order.index(("install", expected[-1])),
+                                            ~~~~~~~~^^^^
+IndexError: list index out of range
+
+----------------------------------------------------------------------
+Ran 1 test in 3.404s
+
+FAILED (errors=1)

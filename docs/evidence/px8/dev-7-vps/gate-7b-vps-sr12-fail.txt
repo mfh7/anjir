@@ -1,0 +1,23 @@
+FAIL: test_cancel (test_seat_runner.CancelTest.test_cancel) (aspect='a cancel after the run ended is acknowledged')
+Spec §3: connection-owned cancel, one forward per signal, first-signal status, bounded deadline.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/dev/tmp/px8-gate-7b/repo/tests/test_seat_runner.py", line 252, in recv_or_fail
+    reply, fds = seat_runner.recv_frame(sock, descriptors=0)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/dev/tmp/px8-gate-7b/repo/anjirlib/core/seat_runner.py", line 435, in recv_frame
+    raise EOFError("peer closed before a frame header")
+EOFError: peer closed before a frame header
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/dev/tmp/px8-gate-7b/repo/tests/test_seat_runner.py", line 1315, in test_cancel
+    reply = self.recv_or_fail(client, "an accepted cancel was never acknowledged")
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/dev/tmp/px8-gate-7b/repo/tests/test_seat_runner.py", line 254, in recv_or_fail
+    self.fail(f"{message} (got {error!r})")
+AssertionError: an accepted cancel was never acknowledged (got EOFError('peer closed before a frame header'))
+
+----------------------------------------------------------------------
+Ran 6 tests in 21.581s

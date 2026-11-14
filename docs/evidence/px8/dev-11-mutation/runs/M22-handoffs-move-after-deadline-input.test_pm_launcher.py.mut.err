@@ -1,0 +1,21 @@
+F
+======================================================================
+FAIL: test_hook_noop (test_pm_launcher.HookNoopTest.test_hook_noop) (hook='handoffs.session_start_main direct')
+AC12: with a nonempty seat tag every hook path is silent and touches no input/state/clock/adapter.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_pm_launcher.py", line 125, in test_hook_noop
+    self.assertEqual(log, [], f"direct session_start_main touched {log} inside a seat")
+AssertionError: Lists differ: ['stdin.__bool__'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'stdin.__bool__'
+
+- ['stdin.__bool__']
++ [] : direct session_start_main touched ['stdin.__bool__'] inside a seat
+
+----------------------------------------------------------------------
+Ran 1 test in 0.032s
+
+FAILED (failures=1)

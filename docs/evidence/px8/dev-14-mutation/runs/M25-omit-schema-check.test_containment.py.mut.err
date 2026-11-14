@@ -1,0 +1,13 @@
+..........F.......
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='malformed-required-schema')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 398, in query_error_matrix
+    case.assertIn("ledger-schema", text)
+AssertionError: 'ledger-schema' not found in 'containment project=p-e slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error\nledger-error "no such column: kind"\nwarnings []'
+
+----------------------------------------------------------------------
+Ran 18 tests in 3.321s
+
+FAILED (failures=1)

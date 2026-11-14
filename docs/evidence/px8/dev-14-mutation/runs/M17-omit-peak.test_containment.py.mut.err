@@ -1,0 +1,14 @@
+....F.............
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='exact-text')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 211, in query_pass_matrix
+    case.assertEqual(text, expected)
+AssertionError: 'cont[189 chars]cond=-\n  denied count=3\n    2023-11-14T22:13[1103 chars]s []' != 'cont[189 chars]cond=7\n  denied count=3\n    2023-11-14T22:13[1103 chars]s []'
+Diff is 1526 characters long. Set self.maxDiff to None to see it.
+
+----------------------------------------------------------------------
+Ran 18 tests in 3.617s
+
+FAILED (failures=1)

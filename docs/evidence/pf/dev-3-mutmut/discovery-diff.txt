@@ -1,0 +1,3 @@
+551a552,553
+> test_preflight.PreflightTest.test_p2_contract_parser
+> test_preflight.PreflightTest.test_p2_freshness_and_fit_boundaries

@@ -1,0 +1,100 @@
+# PX8 Task 6 plan anchors re-recorded from this tree (HEAD 543912f, branch px8)
+# commands: nl -ba / grep -n / rg -n over the named files; every block is verbatim output.
+
+## plan Task 6 lines (nl -ba docs/plans/2026-10-18-anjir-px8.md | sed -n 129,141p)
+   129	Requirements: R10, R12
+   130	Criteria: AC7.
+   131	Host: Mac; all parser/transaction tests portable on VPS. Depends: 1, 2, 3, 5. Subject: `feat(px8): retain best-effort Mac stream across runner restarts`.
+   132	Files: modify `anjirlib/core/seat_reports.py`, `tests/test_seat_reports.py`. Count: +6 (`test_mac_decode`, `test_mac_duplicates`, `test_cursor_atomicity`, `test_recorder_restart`, `test_mac_marker_rate`, `test_late_reports`); cumulative +21, **839**.
+   133	
+   134	- [ ] Add failing methods using representative supplied lines (`.devrun/px8/facts/spike-54/stream-head.ndjson`, plus generated malformed/partial cases), not live logs. Cover tagged process/name/pid/time/operation including generic file-write*, N duplicates, ctl suppression/marker diagnostics, null-grant expected-denied, shared allow, unknown parseable path unresolved, retry/source offsets, rollback cursor+rows, incomplete final line, two ledgers and inode/truncation generation replacement. Include late same-second events of **other** runs increasing the peak, missing timestamps warning, closure late=1 preserving class; no report condition changes exit.
+   135	- [ ] Add `ensure_mac_recorder(anjir_home: str) -> dict`, `recorder_main(anjir_home: str) -> int`, `ingest_mac(conn: object, source: str) -> list[str]`, `register_database(anjir_home: str, db_path: str) -> None`. `python -B -m anjirlib.core.seat_reports --mac-recorder --anjir-home HOME` is the private detached recorder entrypoint. One lock/pid record with start identity/argv/device/inode at install home, not served ledger directory; use exact spec §9 log argv/predicate, append 0600, own session and /dev/null stdin. Validate reuse by exact command/predicate/start identity, not pid alone. Atomic databases.json stores absolute paths only; runner restart doesn't stop stream.
+   136	- [ ] Ingest complete newline byte records under ledger write transaction and re-read cursor **inside** it; commit rows+offset together. Generation changes only inode replacement/truncation. Source keys retain generation+offset+target index, do not collapse distinct repeated events. Store expanded policy per run for future classification, late reports update peak across overlapping intervals even after closure. No rotation, no gap rows or judgments; include size/restart warnings in eventual report footer. Add private spawned fixture recorder to `test_recorder_restart` for actual lifecycle reuse/fd behavior, but use recorded test pid only.
+   137	- [ ] Run `U test_seat_reports.py`, mutations, S (839 assumption), frozen checks. Real log delivery and detached-survival check remains Task 16, best-effort L9 remains open regardless of sample success.
+   138	- [ ] stop; the pm commits
+   139	
+   140	## Task 7: Build private framed transport and connection-owned cancellation
+   141	Requirements: R2, R3
+
+## plan class table rows for seat_reports.py / test_seat_reports.py (rg -n)
+56:Files: modify `anjirlib/core/db.py:96-123,288-301` (schema/migrations), insert at `connect`'s read-write branch after the `SO_SCHEMA_1` body (`db.py:363-366`), before journal-mode/checkpoint, `anjirlib/core/seat_runs.py` functions `guard_rules` (33), `open_run_counts` (73), `stale_open_runs` (83), `report_data` (155), `report_text` (192); also modify `anjirlib/core/occupancy.py:861-875` (`context_pointers`), `tests/test_occupancy.py:1514` (`test_t10_context_pointers`) and `tests/test_seat_runs.py:27`; create `tests/test_seat_reports.py` with only `test_ledger_migration`, `test_kind_filtering` initially. Count: +2; cumulative +2, **820**.
+67:tests_dir = ["tests/test_seat_runs.py", "tests/test_seat_reports.py"]
+75:tests_dir = ["tests/test_seat_runs.py", "tests/test_seat_reports.py"]
+121:Files: create `anjirlib/core/seat_reports.py`; modify `tests/test_seat_reports.py`. Count: +4 (`test_trace_syscalls`, `test_trace_paths`, `test_trace_classifier`, `test_trace_interleaving`); cumulative +15, **833**.
+132:Files: modify `anjirlib/core/seat_reports.py`, `tests/test_seat_reports.py`. Count: +6 (`test_mac_decode`, `test_mac_duplicates`, `test_cursor_atomicity`, `test_recorder_restart`, `test_mac_marker_rate`, `test_late_reports`); cumulative +21, **839**.
+226:Files: modify `anjirlib/core/seat_reports.py`, `anjirlib/cli/main.py`, `tests/{test_containment,test_seat_reports}.py`. No new methods; cumulative +40, **858** (after Task 13).
+328:| `anjirlib/core/db.py` / 1 | `[tool.mutmut]`<br>`paths_to_mutate = ["."]`<br>`only_mutate = ["anjirlib/core/db.py"]`<br>`tests_dir = ["tests/test_seat_runs.py", "tests/test_seat_reports.py"]` | Extend existing `test_s16_connect_adds_table` subtests to exercise installed v2 twice and fresh/pre-seat schema/null preservation; new `test_ledger_migration` carries holder-locked concurrency and `connect-lock-rollback`; no further methods. |
+329:| `anjirlib/core/seat_runs.py` / 1 | `[tool.mutmut]`<br>`paths_to_mutate = ["."]`<br>`only_mutate = ["anjirlib/core/seat_runs.py"]`<br>`tests_dir = ["tests/test_seat_runs.py", "tests/test_seat_reports.py"]` | Existing guard/history/metrics methods plus test_seat_reports.py's test_kind_filtering/test_ledger_migration exercise all four readers, old-readonly fallbacks, aliased predicate and the named `no-seat-runs-table` subtest. The only permitted new-code carry is the unreachable default-alias distinction under the procedure above. Measured Task-1 TOML: dr-3/dry/mutmut/task-1/seat_runs/pyproject.toml:11-14. |
+339:| core/seat_reports.py | detached recorder child and host trace boundary; M14–M17, M23–M26 |
+347:| tests/test_seat_reports.py | migration/recorder fixture assertions; M1–M3a, M14–M17 |
+
+## plan M16 / M17 rows (rg -n)
+366:| M2c / 6 | seat_reports: update cursor before or without report transaction independently | `U test_seat_reports.py`; rollback rows+offset atomicity assertion fails |
+383:| M16 / 6 | recorder: reuse pid without start/argv/inode validation; derive home per ANJIR_DB; don't detach or terminate recorder with runner; omit served db persistence; advance partial-line offset; reset cursor on normal restart; collapse distinct offsets | `U test_seat_reports.py`; restart/two-ledger/partial/retry/duplicate assertions fail |
+384:| M17 / 6,14 | Mac decoder: drop generic operation/duplicate count; lose late class; use current rather than stored policy; peak run-only instead of stream-wide; fail gate on marker/rate/loss/late; add gap/violation class | `U test_seat_reports.py`, `U test_containment.py`; decode/late/peak and report-independent exit assertions fail |
+
+## seat_reports.py pre-Task-6 surface (grep -n of the module at 543912f)
+25:CLASSES = ("denied", "expected-denied", "allowed-shared", "unresolved")
+53:def _decode_string(text, start):
+92:def _split_args(text):
+120:def _token(raw):
+136:def _flags_of(raw):
+172:def _resolve(raw, base):
+233:def _decode_args(args):
+242:def _fd_path(token, pid, state):
+249:def _path_targets(name, args, pid, state):
+280:def _is_write_open(name, args):
+294:def _under(path, directory):
+298:def _pattern_re(pattern):
+310:def _entry_matches(entry, path):
+319:def _null_grants(policy):
+324:def _shared_paths(policy):
+335:def _own_paths(policy):
+341:def _control_root(policy):
+346:def _is_control(path, control):
+356:def _classify(name, args, targets, result, *, pid, state, null_entries, shared, own, control):
+397:def _row(*, cls, path, resolved, name, args, targets, result, pid, state, target_index):
+434:def _parse_result(text):
+448:def _cwd_change(name, args, pid, state):
+461:def _creation(name, args, pid, state, result):
+474:def _execve(args, pid, state, result):
+484:def _register_fds(name, args, pid, state, result):
+499:def parse_trace(lines, *, run, policy):
+581:def _call_name(text):
+586:REPORT_COLUMNS = ("run_id", "project_id", "class", "process", "pid", "operation", "path", "at", "late",
+590:def insert_reports(conn, reports):
+599:def ingest_trace(conn, run):
+
+## test_seat_reports.py pre-Task-6 methods (grep -n at 543912f)
+122:class _Shim:
+138:class _Conn:
+189:class LedgerTest(Base):
+190:    def test_ledger_migration(self):
+499:    def test_kind_filtering(self):
+699:class TraceTest(Base):
+703:    def test_trace_syscalls(self):
+842:    def test_trace_paths(self):
+1027:    def test_trace_classifier(self):
+1165:    def test_trace_interleaving(self):
+
+## db.py §11 DDL (grep -n of seat_write_reports / seat_recorder_cursors)
+106:CREATE TABLE IF NOT EXISTS seat_write_reports(
+112:CREATE INDEX IF NOT EXISTS seat_write_reports_project ON seat_write_reports(project_id, run_id, at, id);
+113:CREATE TABLE IF NOT EXISTS seat_recorder_cursors(
+
+## seat_runs.py run columns written by the runner (grep -n)
+anjirlib/core/db.py:101:  kind TEXT, sandbox_backend TEXT, write_list_hash TEXT, write_list_json TEXT, self_test TEXT,
+anjirlib/core/db.py:102:  self_test_detail TEXT, recorder_marker TEXT, recorder_peak_rate INTEGER, pi_session_dir TEXT,
+anjirlib/core/db.py:136:              ("seat_runs", "write_list_hash", "TEXT"), ("seat_runs", "write_list_json", "TEXT"),
+anjirlib/core/db.py:138:              ("seat_runs", "recorder_marker", "TEXT"), ("seat_runs", "recorder_peak_rate", "INTEGER"),
+
+## supplied spike-54 fact (wc -l / cat)
+       2 .devrun/px8/facts/spike-54/stream-head.ndjson
+     501
+
+## evidence of the plan classes (process §2.3): the four (a) modules are unchanged by Task 6
+rc=0 (empty = unchanged)
+
+## plan evidence roots named by Task 6 in this clone
+  ls: .devrun/px8/facts/plan-5: No such file or directory
+  ls: .devrun/px8/facts/dr-4: No such file or directory

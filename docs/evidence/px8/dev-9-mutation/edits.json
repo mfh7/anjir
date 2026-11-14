@@ -1,0 +1,210 @@
+[
+ {
+  "id": "M19-cli-drops-brief",
+  "row": "M19",
+  "target": "anjirlib/cli/main.py",
+  "property": "every executable launch carries exactly one --brief FILE (spec \u00a74)",
+  "test": "test_seat_runs_process.py",
+  "edits": [
+   {
+    "anchor": ", harness_ref=a.harness_ref[-1] if a.harness_ref else None, brief=a.brief[-1] if a.brief else None)",
+    "replacement": ", harness_ref=a.harness_ref[-1] if a.harness_ref else None, brief=None)"
+   }
+  ]
+ },
+ {
+  "id": "M19-cli-allows-two-briefs",
+  "row": "M19",
+  "target": "anjirlib/cli/main.py",
+  "property": "--brief is a single occurrence",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "        if len(a.brief) > 1:  # PX8 \u00a74: --brief is a single occurrence\n            print(\"anjir: seat-run: --brief given twice\", file=sys.stderr)\n            return 2\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M19-recorder-keeps-eleven-env-names",
+  "row": "M19",
+  "target": "anjirlib/core/seat_recorder.py",
+  "property": "the eleven launcher variables are removed from the environment handed to every child (process \u00a72.11)",
+  "test": "test_seat_runs_process.py",
+  "edits": [
+   {
+    "anchor": "    env = dict(os.environ)\n    for name in _ENV_NAMES:\n        env.pop(name, None)\n    env.update(parsed)\n    return env",
+    "replacement": "    env = dict(os.environ)\n    env.update(parsed)\n    return env"
+   }
+  ]
+ },
+ {
+  "id": "M19-recorder-local-spawn-fallback",
+  "row": "M19",
+  "target": "anjirlib/core/seat_recorder.py",
+  "property": "an unreachable runner is exit 2, never a local unsandboxed spawn (spec \u00a73)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    except (OSError, seat_runner.AnjirError) as error:\n        # spec \u00a73/\u00a74: an unreachable runner is an explicit exit 2, never a local unsandboxed spawn\n        _write(stderr, f\"anjir: seat-run: {error}\\n\")\n        return 2",
+    "replacement": "    except (OSError, seat_runner.AnjirError) as error:\n        # mutant: silently run the command locally instead of refusing\n        import subprocess as _sp\n        return _sp.call(payload[\"argv\"], stdin=stdin, stdout=stdout, stderr=stderr)"
+   }
+  ]
+ },
+ {
+  "id": "M19-recorder-refuse-mode-sends-fds",
+  "row": "M19",
+  "target": "anjirlib/core/seat_recorder.py",
+  "property": "a refuse-mode request carries no descriptors (spec \u00a73)",
+  "test": "test_seat_runs_process.py",
+  "edits": [
+   {
+    "anchor": "        fds = () if mode == \"refuse\" else tuple(_fds(stdin, stdout, stderr))",
+    "replacement": "        fds = tuple(_fds(stdin, stdout, stderr))"
+   }
+  ]
+ },
+ {
+  "id": "M19-runner-start-line-omits-env-names",
+  "row": "M19",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "the start line names the --env variables in command-line order (process \u00a72.18)",
+  "test": "test_seat_runs_process.py",
+  "edits": [
+   {
+    "anchor": "        field = f\" env={','.join(payload.get('env_names') or [])}\" if payload.get(\"env_names\") else \"\"",
+    "replacement": "        field = \"\""
+   }
+  ]
+ },
+ {
+  "id": "M19-runner-spawn-failure-leaves-active",
+  "row": "M19",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a spawn failure keeps the raw 126/127 status and still ends the row (spec \u00a78)",
+  "test": "test_seat_runs_process.py",
+  "edits": [
+   {
+    "anchor": "            _finish_run(conn, payload, run_id, launch, inserted, connection, code=code, complete=True,\n                        expanded=expanded, backend=backend, marker=None, spawned=False)",
+    "replacement": "            _finish_run(conn, payload, run_id, launch, inserted, connection, code=code, complete=False,\n                        expanded=expanded, backend=backend, marker=None, spawned=False)"
+   }
+  ]
+ },
+ {
+  "id": "M20-recorder-treats-no-project-as-overridable",
+  "row": "M20",
+  "target": "anjirlib/core/seat_recorder.py",
+  "property": "--override cannot bypass a hard refusal (spec \u00a74)",
+  "test": "test_seat_runs_process.py",
+  "edits": [
+   {
+    "anchor": "_BYPASSABLE = (\"model-separation\", \"no-first-pass\", \"claude-after-ok\", \"claude-two-blocks\", \"no-actor\")",
+    "replacement": "_BYPASSABLE = (\"model-separation\", \"no-first-pass\", \"claude-after-ok\", \"claude-two-blocks\", \"no-actor\", \"no-project\")"
+   }
+  ]
+ },
+ {
+  "id": "M20-recorder-ignores-guard-refusal",
+  "row": "M20",
+  "target": "anjirlib/core/seat_recorder.py",
+  "property": "a CLI-detected guard refusal is sent as a refuse-mode request, never as an execution",
+  "test": "test_seat_runs_process.py",
+  "edits": [
+   {
+    "anchor": "    if rules and override is None:\n        # Spec \u00a73/\u00a74: an already-detected CLI refusal is a refuse-mode request with the same metadata and no",
+    "replacement": "    if False and rules and override is None:\n        # Spec \u00a73/\u00a74: an already-detected CLI refusal is a refuse-mode request with the same metadata and no"
+   }
+  ]
+ },
+ {
+  "id": "M20-runner-guards-outside-insertion-transaction",
+  "row": "M20",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "guards and actor selection are re-evaluated inside the row's insertion transaction (spec \u00a73)",
+  "test": "test_seat_runs_process.py",
+  "edits": [
+   {
+    "anchor": "    project = launch[\"project\"]\n    with db.tx(conn):\n        started = _now()",
+    "replacement": "    project = launch[\"project\"]\n    with db.tx(conn):\n        pass\n    if True:\n        started = _now()"
+   }
+  ]
+ },
+ {
+  "id": "M20-runner-cancel-keeps-raw-status",
+  "row": "M20",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a cancelled run keeps the error verdict the cancellation produces (spec \u00a73)",
+  "test": "test_seat_runs_process.py",
+  "edits": [
+   {
+    "anchor": "    cancelled = connection.cancel_event.signal if connection.cancel_event.is_set() else None\n    status = _status_of(code, cancelled)",
+    "replacement": "    status = _status_of(code, None)"
+   }
+  ]
+ },
+ {
+  "id": "M20-runner-close-failure-propagates",
+  "row": "M20",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a reporting failure at close is a warning and never changes the command's raw status (spec \u00a73)",
+  "test": "test_seat_runs_process.py",
+  "edits": [
+   {
+    "anchor": "        try:\n            _close_run(conn, run_id, ended, code, verdict, line, marker_value)\n        except (OSError, sqlite3.Error) as error:",
+    "replacement": "        try:\n            _close_run(conn, run_id, ended, code, verdict, line, marker_value)\n        except ZeroDivisionError as error:"
+   }
+  ]
+ },
+ {
+  "id": "M20-runner-omits-no-actor-override-line",
+  "row": "M20",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "an overridden no-actor run reports the no-actor note after its start line (SO \u00a73.7)",
+  "test": "test_seat_actor.py",
+  "edits": [
+   {
+    "anchor": "        if payload.get(\"override\") is not None and inserted.get(\"no_actor\"):\n            connection.diagnostic(f\"seat {payload['seat']} model {payload['model']}: no actor recorded \"\n                                 \"(--override)\")",
+    "replacement": "        if False and payload.get(\"override\") is not None and inserted.get(\"no_actor\"):\n            connection.diagnostic(f\"seat {payload['seat']} model {payload['model']}: no actor recorded \"\n                                 \"(--override)\")"
+   }
+  ]
+ },
+ {
+  "id": "M20-runner-override-not-needed-line-when-rules-fired",
+  "row": "M20",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "`--override not needed: no rule fired` is printed only when no rule fired",
+  "test": "test_seat_runs_process.py",
+  "edits": [
+   {
+    "anchor": "        if payload.get(\"override\") is not None and not inserted[\"rules\"]:",
+    "replacement": "        if payload.get(\"override\") is not None:"
+   }
+  ]
+ },
+ {
+  "id": "M18-runner-rejects-null-project-id",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "a projectless refusal keeps its null project id instead of failing payload validation (spec \u00a74)",
+  "test": "test_seat_runs_process.py",
+  "edits": [
+   {
+    "anchor": "    if payload.get(\"project_id\") is not None and not isinstance(payload.get(\"project_id\"), str):\n        raise AnjirError(\"run payload field project_id must be a string or null\", 2)",
+    "replacement": "    if not isinstance(payload.get(\"project_id\"), str):\n        raise AnjirError(\"run payload field project_id must be a string\", 2)"
+   }
+  ]
+ },
+ {
+  "id": "M18-runner-accepts-unknown-payload-field",
+  "row": "M18",
+  "target": "anjirlib/core/seat_runner.py",
+  "property": "unknown payload fields are refused (spec \u00a73)",
+  "test": "test_seat_runner.py",
+  "edits": [
+   {
+    "anchor": "    unknown = set(payload) - set(allowed)\n    if unknown:",
+    "replacement": "    unknown = set()\n    if unknown:"
+   }
+  ]
+ }
+]

@@ -1,0 +1,13 @@
+.......F..
+======================================================================
+FAIL: test_g7_uncommitted_edit_never_reaches_the_suite (test_gate.TestGate.test_g7_uncommitted_edit_never_reaches_the_suite)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 497, in test_g7_uncommitted_edit_never_reaches_the_suite
+    self.assertEqual(rc, 0)
+AssertionError: 1 != 0
+
+----------------------------------------------------------------------
+Ran 10 tests in 13.655s
+
+FAILED (failures=1)

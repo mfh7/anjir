@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "harnesses": {
+    "claude": [
+      {"id": "claude-projects", "kind": "directory", "path": "{home}/.claude/projects/{cwd_key}", "shared": true, "vps_grant": "self"},
+      {"id": "claude-scratch-project", "kind": "directory", "path": "{tmp}/claude-{uid}/{cwd_key}", "shared": true, "vps_grant": "self"},
+      {"id": "claude-sessions", "kind": "directory", "path": "{home}/.claude/sessions", "shared": true, "vps_grant": "self"},
+      {"id": "claude-session-env", "kind": "directory", "path": "{home}/.claude/session-env", "shared": true, "vps_grant": "self"},
+      {"id": "claude-shell-snapshots", "kind": "directory", "path": "{home}/.claude/shell-snapshots", "shared": true, "vps_grant": "self"},
+      {"id": "claude-plugins-cache", "kind": "directory", "path": "{home}/.claude/plugins/cache", "shared": true, "vps_grant": "self"},
+      {"id": "claude-marketplaces-lock", "kind": "file", "path": "{home}/.claude/plugins/known_marketplaces.json.lock", "shared": true, "vps_grant": null},
+      {"id": "claude-config", "kind": "file", "path": "{home}/.claude.json", "shared": true, "vps_grant": null},
+      {"id": "claude-config-tmp", "kind": "pattern", "path": "{home}/.claude.json.tmp.*", "shared": true, "vps_grant": null},
+      {"id": "claude-cc-socks", "kind": "directory", "path": "{tmp}/cc-socks", "shared": true, "vps_grant": "self"},
+      {"id": "claude-fswatch-probe", "kind": "pattern", "path": "{tmp}/claude-{uid}/fswatch-probe-*", "shared": true, "vps_grant": null},
+      {"id": "claude-fswatch-cwd", "kind": "pattern", "path": "{tmp}/claude-*-cwd", "shared": true, "vps_grant": null}
+    ],
+    "codex": [
+      {"id": "codex-home", "kind": "directory", "path": "{home}/.codex", "shared": true, "vps_grant": "self"},
+      {"id": "codex-daemon", "kind": "directory", "path": "{tmp}/codex-daemon-{uid}", "shared": true, "vps_grant": "self"}
+    ],
+    "pi": [
+      {"id": "pi-agent", "kind": "directory", "path": "{home}/.pi/agent", "shared": true, "vps_grant": "self"}
+    ],
+    "opencode": [
+      {"id": "opencode-data", "kind": "directory", "path": "{home}/.local/share/opencode", "shared": true, "vps_grant": "self"},
+      {"id": "opencode-cache", "kind": "directory", "path": "{home}/.cache/opencode", "shared": true, "vps_grant": "self"},
+      {"id": "opencode-state", "kind": "directory", "path": "{home}/.local/state/opencode", "shared": true, "vps_grant": "self"},
+      {"id": "opencode-config", "kind": "directory", "path": "{home}/.config/opencode", "shared": true, "vps_grant": "self"}
+    ]
+  },
+  "shared_cache": [
+    {"id": "cache-uv", "kind": "directory", "path": "{home}/.cache/uv", "shared": true, "vps_grant": "self"},
+    {"id": "cache-uv-share", "kind": "directory", "path": "{home}/.local/share/uv", "shared": true, "vps_grant": "self"},
+    {"id": "cache-npm", "kind": "directory", "path": "{home}/.npm", "shared": true, "vps_grant": "self"},
+    {"id": "cache-codebase-memory", "kind": "directory", "path": "{home}/.cache/codebase-memory-mcp", "shared": true, "vps_grant": "self"}
+  ],
+  "pm": [
+    {"id": "pm-main-repo", "kind": "directory", "path": "{main_repo}", "shared": false, "vps_grant": "self"},
+    {"id": "pm-worktrees", "kind": "directory", "path": "{worktrees}", "shared": false, "vps_grant": "self"},
+    {"id": "pm-anjir-home", "kind": "directory", "path": "{home}/.anjir", "shared": false, "vps_grant": "self"},
+    {"id": "pm-claude-home", "kind": "directory", "path": "{home}/.claude", "shared": false, "vps_grant": "self"},
+    {"id": "pm-pi-home", "kind": "directory", "path": "{home}/.pi", "shared": false, "vps_grant": "self"},
+    {"id": "pm-codex-home", "kind": "directory", "path": "{home}/.codex", "shared": false, "vps_grant": "self"},
+    {"id": "pm-codex-daemon", "kind": "directory", "path": "{tmp}/codex-daemon-{uid}", "shared": false, "vps_grant": "self"},
+    {"id": "pm-opencode-data", "kind": "directory", "path": "{home}/.local/share/opencode", "shared": false, "vps_grant": "self"},
+    {"id": "pm-opencode-cache", "kind": "directory", "path": "{home}/.cache/opencode", "shared": false, "vps_grant": "self"},
+    {"id": "pm-opencode-state", "kind": "directory", "path": "{home}/.local/state/opencode", "shared": false, "vps_grant": "self"},
+    {"id": "pm-opencode-config", "kind": "directory", "path": "{home}/.config/opencode", "shared": false, "vps_grant": "self"},
+    {"id": "pm-trash-mac", "kind": "directory", "path": "{home}/.Trash", "shared": false, "vps_grant": "self"},
+    {"id": "pm-trash-vps", "kind": "directory", "path": "{home}/.local/share/Trash", "shared": false, "vps_grant": "self"},
+    {"id": "pm-claude-config", "kind": "file", "path": "{home}/.claude.json", "shared": false, "vps_grant": null},
+    {"id": "pm-claude-config-pattern", "kind": "pattern", "path": "{home}/.claude.json*", "shared": false, "vps_grant": null},
+    {"id": "pm-claude-scratch", "kind": "directory", "path": "{tmp}/claude-{uid}", "shared": false, "vps_grant": "self"},
+    {"id": "pm-claude-cwd", "kind": "pattern", "path": "{tmp}/claude-*-cwd", "shared": false, "vps_grant": null},
+    {"id": "pm-zsh-tmp", "kind": "pattern", "path": "{tmp}/zsh*", "shared": false, "vps_grant": null},
+    {"id": "pm-anjir-tmp", "kind": "directory", "path": "{tmp}/anjir", "shared": false, "vps_grant": "self"},
+    {"id": "pm-dev", "kind": "directory", "path": "/dev", "shared": false, "vps_grant": "self"},
+    {"id": "pm-var-folders", "kind": "directory", "path": "/private/var/folders", "shared": false, "vps_grant": "self"},
+    {"id": "pm-claude-state", "kind": "directory", "path": "{home}/.local/state/claude", "shared": false, "vps_grant": "self"},
+    {"id": "pm-library-caches", "kind": "directory", "path": "{home}/Library/Caches/claude-cli-nodejs", "shared": false, "vps_grant": "self"},
+    {"id": "pm-cc-socks", "kind": "directory", "path": "{tmp}/cc-socks", "shared": false, "vps_grant": "self"},
+    {"id": "pm-remember-run", "kind": "directory", "path": "{home}/.remember/run", "shared": false, "vps_grant": "self"}
+  ]
+}

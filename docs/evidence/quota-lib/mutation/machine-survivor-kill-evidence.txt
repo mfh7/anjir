@@ -1,0 +1,16 @@
+# Kill evidence — fix-3, 11 key mutants, selection: message_exact or missing_first_window or all_windows_invalid or windows_present_but_empty
+Runner: /Users/user/VSCode/anjir/.devrun/quota/mutmut-env/bin/pytest (pytest on PATH lacks PYTHONDONTWRITEBYTECODE passthrough; results identical).
+Baseline (unmutated):
+18 passed, 186 deselected in 0.09s
+
+x_claude_rows__mutmut_26 => 1 failed, 17 passed, 186 deselected in 0.14s [KILLED]
+x_claude_rows__mutmut_29 => 1 failed, 17 passed, 186 deselected in 0.18s [KILLED]
+x_claude_rows__mutmut_42 => 1 failed, 17 passed, 186 deselected in 0.13s [KILLED]
+x_codex_machine_rows__mutmut_22 => 1 failed, 17 passed, 186 deselected in 0.13s [KILLED]
+x_codex_machine_rows__mutmut_27 => 1 failed, 17 passed, 186 deselected in 0.15s [KILLED]
+x_kenari_machine_rows__mutmut_29 => 18 passed, 186 deselected in 0.09s [SURVIVED]
+x_kenari_machine_rows__mutmut_51 => 1 failed, 17 passed, 186 deselected in 0.12s [KILLED]
+x_codex_rollout_machine__mutmut_53 => 1 failed, 17 passed, 186 deselected in 0.13s [KILLED]
+x_codex_rollout_machine__mutmut_72 => 1 failed, 17 passed, 186 deselected in 0.13s [KILLED]
+x_codex_rollout_machine__mutmut_99 => 18 passed, 186 deselected in 0.10s [SURVIVED]
+x_codex_rollout_machine__mutmut_103 => 1 failed, 17 passed, 186 deselected in 0.15s [KILLED]

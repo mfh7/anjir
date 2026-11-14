@@ -1,0 +1,5 @@
+anjirlib.core.context.x__usage_record__mutmut_2: survived
+anjirlib.core.context.x__usage_record__mutmut_4: survived
+anjirlib.core.context.x__usage_record__mutmut_6: survived
+anjirlib.core.context.x_pm_refresh_gate__mutmut_26: survived
+anjirlib.core.context.x_pm_refresh_gate__mutmut_54: survived

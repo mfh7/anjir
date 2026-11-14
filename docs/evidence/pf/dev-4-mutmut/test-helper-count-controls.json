@@ -1,0 +1,80 @@
+[
+ {
+  "assertions": [
+   "AssertionError: Lists differ: ['stored-brief'] != ['stored-copy']"
+  ],
+  "decisive": [
+   "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root) (case='an escaping symlink is not a stored copy')"
+  ],
+  "file": "tests/test_pf_recorder.py",
+  "id": "C1-pinned-literal",
+  "mutated_exit": 1,
+  "mutated_summary": [
+   "Ran 2 tests in 3.080s",
+   "FAILED (failures=1)"
+  ],
+  "restored_equal": true,
+  "restored_exit": 0,
+  "restored_summary": [
+   "Ran 2 tests in 3.003s",
+   "OK"
+  ]
+ },
+ {
+  "assertions": [
+   "subprocess.CalledProcessError: Command '['git', '-C', '/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-4-tmp/tmpdrw1kg6x/repo-efg0f1ad/nested', 'rev-parse', 'HEAD']' returned non-zero exit status 128.",
+   "subprocess.CalledProcessError: Command '['git', '-C', '/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-4-tmp/tmpx0lhbuuu/repo-1mquig_x/nested', 'rev-parse', 'HEAD']' returned non-zero exit status 128."
+  ],
+  "decisive": [
+   "ERROR: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix)",
+   "ERROR: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root)"
+  ],
+  "file": "tests/pf_helpers.py",
+  "id": "C2-helper-git-root",
+  "mutated_exit": 1,
+  "mutated_summary": [
+   "Ran 2 tests in 0.065s",
+   "FAILED (errors=2)"
+  ],
+  "restored_equal": true,
+  "restored_exit": 0,
+  "restored_summary": [
+   "Ran 2 tests in 2.970s",
+   "OK"
+  ]
+ },
+ {
+  "assertions": [
+   "AssertionError: 1 != 3",
+   "AssertionError: 1 != 3"
+  ],
+  "decisive": [
+   "FAIL: test_p3_harness_argv_matrix (test_pf_recorder.PFRecorderTest.test_p3_harness_argv_matrix)",
+   "FAIL: test_p3_stored_bytes_cwd_head_vs_flag_and_root (test_pf_recorder.PFRecorderTest.test_p3_stored_bytes_cwd_head_vs_flag_and_root)"
+  ],
+  "file": "tests/pf_helpers.py",
+  "id": "C3-helper-capture-destination",
+  "mutated_exit": 1,
+  "mutated_summary": [
+   "Ran 2 tests in 0.392s",
+   "FAILED (failures=2)"
+  ],
+  "restored_equal": true,
+  "restored_exit": 0,
+  "restored_summary": [
+   "Ran 2 tests in 2.990s",
+   "OK"
+  ]
+ },
+ {
+  "count_gate_exit": 0,
+  "count_gate_summary": [
+   "Ran 826 tests in 189.493s",
+   "OK"
+  ],
+  "id": "C4-count-control",
+  "mutated_count": "826",
+  "restored_count": "827",
+  "restored_equal": true
+ }
+]

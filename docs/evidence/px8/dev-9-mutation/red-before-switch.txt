@@ -1,0 +1,112 @@
+===== test_seat_runs_process.py
+- [2, 2]
+?  ^
+
++ [0, 2]
+?  ^
+
+
+======================================================================
+FAIL: test_s20_refusal_removal_is_best_effort_and_closes_connection (test_seat_runs_process.ProcBase.test_s20_refusal_removal_is_best_effort_and_closes_connection)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 1021, in test_s20_refusal_removal_is_best_effort_and_closes_connection
+    self.assertEqual(r.stderr,
+AssertionError: 'usage: anjir [-h] [--version]\n          [330 chars]md\n' != 'anjir: seat-run: refusal not recorded: le[53 chars]le\n'
++ anjir: seat-run: refusal not recorded: ledger /private/tmp/px8-d9/t681wzqo is not a regular file
+- usage: anjir [-h] [--version]
+-              {restore,register,name,send,outbox-write,codex-stop,extend,status,log,doctor,watch,waive,adopt,roster,whoami,context,seat-run,metrics,refresh,refresh-relay,standup,handover,wrap,gate,session-start,serve}
+-              ...
+- anjir: error: unrecognized arguments: --brief=/private/tmp/px8-d9/t681wzqo/repo/.devrun/px3/briefs/seat.md
+
+
+----------------------------------------------------------------------
+Ran 12 tests in 9.319s
+
+FAILED (failures=22, errors=2)
+----- exit 0
+===== test_seat_runner.py
+FAIL: test_cli_guards (test_seat_runner.CliGuardsTest.test_cli_guards) (aspect='--brief is required and a single occurrence')
+Spec §3/§4 + AC3: guard-only overrides, racing insertion, preserved contracts, no local spawn.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runner.py", line 2745, in test_cli_guards
+    self.assertEqual(rc, 2)
+AssertionError: 0 != 2
+
+======================================================================
+FAIL: test_cli_guards (test_seat_runner.CliGuardsTest.test_cli_guards) (aspect='the CLI subprocess reaches the fixture runner')
+Spec §3/§4 + AC3: guard-only overrides, racing insertion, preserved contracts, no local spawn.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runner.py", line 2758, in test_cli_guards
+    self.assertEqual(run.returncode, 0, run.stderr)
+AssertionError: 2 != 0 : usage: anjir [-h] [--version]
+             {restore,register,name,send,outbox-write,codex-stop,extend,status,log,doctor,watch,waive,adopt,roster,whoami,context,seat-run,metrics,refresh,refresh-relay,standup,handover,wrap,gate,session-start,serve}
+             ...
+anjir: error: unrecognized arguments: --brief=/private/tmp/px8-d9/8puem32x/repo/.devrun/px8/briefs/seat.md
+
+
+----------------------------------------------------------------------
+Ran 10 tests in 40.011s
+
+FAILED (failures=3, errors=5)
+----- exit 0
+===== test_seat_actor.py
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_actor.py", line 364, in test_r05_child_contract
+    self.assertEqual(r.returncode, 7, r.stderr)
+AssertionError: 2 != 7 : usage: anjir [-h] [--version]
+             {restore,register,name,send,outbox-write,codex-stop,extend,status,log,doctor,watch,waive,adopt,roster,whoami,context,seat-run,metrics,refresh,refresh-relay,standup,handover,wrap,gate,session-start,serve}
+             ...
+anjir: error: unrecognized arguments: --brief=/private/tmp/px8-d9/tmpevlwvg_1/repo/.devrun/so9/briefs/seat.md
+
+
+======================================================================
+FAIL: test_r06_harness_ref (test_seat_actor.TestRunActor.test_r06_harness_ref)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_actor.py", line 378, in test_r06_harness_ref
+    self.assertEqual(r.returncode, 0, r.stderr)
+AssertionError: 2 != 0 : usage: anjir [-h] [--version]
+             {restore,register,name,send,outbox-write,codex-stop,extend,status,log,doctor,watch,waive,adopt,roster,whoami,context,seat-run,metrics,refresh,refresh-relay,standup,handover,wrap,gate,session-start,serve}
+             ...
+anjir: error: unrecognized arguments: --brief=/private/tmp/px8-d9/tmpaccbt52q/repo/.devrun/so9/briefs/seat.md
+
+
+----------------------------------------------------------------------
+Ran 6 tests in 62.944s
+
+FAILED (failures=3, errors=2)
+----- exit 0
+===== test_occupancy.py
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_occupancy.py:2324: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d9/tmp5lffngml/bin/codex' mode='w' encoding='UTF-8'>
+  open(codex, "w").write("#!/bin/sh\n")
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_occupancy.py:2327: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d9/tmp5lffngml/bin/codex-code-mode-host' mode='w' encoding='UTF-8'>
+  open(host, "w").write("#!/bin/sh\nexit 0\n")
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_occupancy.py:2324: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d9/tmp5lffngml/bin/codex' mode='w' encoding='UTF-8'>
+  open(codex, "w").write("#!/bin/sh\n")
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_occupancy.py:2327: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d9/tmp5lffngml/bin/codex-code-mode-host' mode='w' encoding='UTF-8'>
+  open(host, "w").write("#!/bin/sh\nexit 0\n")
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+...../private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_occupancy.py:1797: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/anjirlib/core/occupancy.py' mode='r' encoding='UTF-8'>
+  self.assertNotIn("DELETE FROM OCCUPANCIES", open(occupancy.__file__).read().upper())
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.....................
+----------------------------------------------------------------------
+Ran 36 tests in 4.793s
+
+OK
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat solo delivered
+----- exit 0
+8354eb89c38589d0836f1cf38963398cfaff437f5bbf1e53f4e020e622f045ad  /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/anjirlib/cli/main.py
+cf3286e7b4f45592b1ed4cf48eda4665a322d67fb0bb988b3cff8e5cfe7683b7  /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/anjirlib/core/seat_recorder.py
+ead12e639931c8df42d4f35b8353e0dba45ec0eaf2b62e6722828838419e9c7f  /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/anjirlib/core/seat_runner.py
+restored ok

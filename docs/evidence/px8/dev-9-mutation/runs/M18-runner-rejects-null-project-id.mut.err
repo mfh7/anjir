@@ -1,0 +1,35 @@
+......F.....
+======================================================================
+FAIL: test_s15_no_project_and_guards (test_seat_runs_process.ProcBase.test_s15_no_project_and_guards)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 825, in test_s15_no_project_and_guards
+    self.assertEqual(r.returncode, 2, r.stderr)
+AssertionError: 1 != 2 : Traceback (most recent call last):
+  File "/private/tmp/px8-d9/qn5px46q/cli.py", line 7, in <module>
+    sys.exit(anjir.main(sys.argv[1:]))
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/anjirlib/cli/main.py", line 565, in main
+    return seat_recorder.run_seat(cmd, a.slice, a.phase, a.seat, a.model, a.log, a.override[-1] if a.override else None, a.env, harness_ref=a.harness_ref[-1] if a.harness_ref else None, brief=a.brief[-1] if a.brief else None)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/anjirlib/core/seat_recorder.py", line 310, in run_seat
+    status, captured = _send(payload, stdin, stdout, stderr)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/anjirlib/core/seat_recorder.py", line 345, in _send
+    status = request_run(payload, stdin, stdout, sink)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/anjirlib/core/seat_recorder.py", line 100, in request_run
+    seat_runner.send_frame(sock, frame, fds)
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/anjirlib/core/seat_runner.py", line 447, in send_frame
+    validate_frame(frame, "request" if "verb" in frame else "response")
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/anjirlib/core/seat_runner.py", line 390, in validate_frame
+    validate_payload(frame["verb"], frame["payload"])
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/anjirlib/core/seat_runner.py", line 351, in validate_payload
+    raise AnjirError("run payload field project_id must be a string", 2)
+anjirlib.core.errors.AnjirError: run payload field project_id must be a string
+
+
+----------------------------------------------------------------------
+Ran 12 tests in 23.325s
+
+FAILED (failures=1)

@@ -1,0 +1,700 @@
+
+######## tests/test_seat_runner.py
+
+######## tests/test_seat_runs_process.py
+
+=== method test_s09_success_row_and_lines: OLD vs NEW (55 -> 65 lines)
+--- old
++++ new
+@@ -9 +9 @@
+-        (row,) = self.rows()
++        (row,) = self.executed()
+@@ -11,2 +11,2 @@
+-        self.assertEqual(row["command"], os.path.basename(sys.executable))
+-        self.assertEqual(os.path.realpath(row["cwd"]), os.path.realpath(ROOT))
++        self.assertEqual(row["command"], "claude")
++        self.assertEqual(os.path.realpath(row["cwd"]), self.harness.repo)
+@@ -14 +14,2 @@
+-        self.assertEqual(row["project_id"], sessions.project_id(row["cwd"]) or sessions.project_id(os.path.dirname(row["log"])))
++        self.assertEqual(row["project_id"], sessions.project_id(self.harness.repo))
++        self.assertEqual(row["kind"], "seat")
+@@ -16 +17,2 @@
+-        # Review Focus 4: two recorders at once on one database both finish
++        # Review Focus 4: two recorders at once on one database both finish. The runner serializes only the
++        # guard/insertion transaction, never the whole run lifetime.
+@@ -19,3 +21 @@
+-            argv, _ = self.argv(self.child("import time; time.sleep(1); print('OK')"))
+-            procs.append(subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+-                                          cwd=ROOT, env=dict(os.environ)))
++            procs.append(self.harness.cli_popen(self.child("import time; time.sleep(1); print('OK')"))[0])
+@@ -23,3 +23,3 @@
+-            p.communicate(timeout=60)
+-            self.assertEqual(p.returncode, 0)
+-        rows = self.rows()
++            out, err = p.communicate(timeout=60)
++            self.assertEqual(p.returncode, 0, (out, err))
++        rows = self.executed()
+@@ -28,2 +28,2 @@
+-        # cr-1 finding 2 + spec 1.2 S9: with the recorder's stdout closed by its reader before the start line,
+-        # a child that exits 3 still runs, the recorder exits 3 and the row is finished with exit 3.
++        # cr-1 finding 2 + spec 1.2 S9: with the caller's stdout closed by its reader before the start line,
++        # a child that exits 3 still runs, the client exits 3 and the row is finished with exit 3.
+@@ -32 +32 @@
+-        os.close(rd)  # no reader: the recorder's start line gets EPIPE
++        os.close(rd)  # no reader: the runner's start line gets EPIPE
+@@ -34,2 +34,2 @@
+-            rec = subprocess.Popen(argv, stdout=wr, stderr=subprocess.PIPE, text=True, cwd=ROOT,
+-                                   env=dict(os.environ))
++            rec = subprocess.Popen(argv, stdout=wr, stderr=subprocess.PIPE, text=True, cwd=self.harness.repo,
++                                   env=clean_env())
+@@ -40 +40 @@
+-        row = self.rows()[-1]
++        row = self.executed()[-1]
+@@ -44,2 +44,4 @@
+-        # R3 step 7 (cr-1 finding 5): the child makes the database unusable before it ends, so `finish` fails;
+-        # the child's status is still returned and stderr holds the not-finished message.
++        # R3 step 7 (cr-1 finding 5): the ledger is never inside the run's writable grants, so a deliberate
++        # child write is a denied write under a real backend. Here the fixture double has no backend, so the
++        # child's DROP succeeds; what remains load-bearing is that a reporting failure at close time is a
++        # diagnostic and never changes the client's raw status.
+@@ -52 +54,8 @@
+-        with self.subTest(kind="finish-fails"):
++        with self.subTest(kind="reporting-failure-is-warning-only"):
++            expanded = seat_sandbox.expand_policy(
++                seat_sandbox.load_policy(), harness="claude", platform="darwin", home=self.harness.home,
++                uid=os.getuid(), cwd=self.harness.repo, project_id=self.harness.project,
++                area=os.path.join(self.harness.roots.area_root, self.harness.project[:8], "r-000000000000"))
++            self.assertNotIn(os.path.realpath(self.db),
++                             [os.path.realpath(grant["path"]) for grant in expanded["grants"]],
++                             "the served ledger must never be a grant of the run it records")
+@@ -55,0 +65 @@
++            self.assertIn("OK", self.read(log))
+
+=== method test_s10_verdicts_and_exit_codes: OLD vs NEW (20 -> 20 lines)
+--- old
++++ new
+@@ -13 +13 @@
+-                row = self.rows()[-1]
++                row = self.executed()[-1]
+@@ -20 +20 @@
+-        self.assertEqual(self.rows()[-1]["verdict"], "ok")
++        self.assertEqual(self.executed()[-1]["verdict"], "ok")
+
+=== method test_s11_spawn_errors: OLD vs NEW (24 -> 27 lines)
+--- old
++++ new
+@@ -2,3 +2,6 @@
+-        r, log = self.seat(["/nonexistent/x"])
+-        self.assertEqual(r.returncode, 127)
+-        row = self.rows()[-1]
++        # The harness basename stays recognized (an unknown one is a routable refusal); the executable itself
++        # cannot execute, so spec §8's 126/127 contract applies and the row still ends.
++        missing = os.path.join(self.harness.bin, "claude")
++        r, log = self.seat([missing, "--permission-mode", "acceptEdits"])
++        self.assertEqual(r.returncode, 127, r.stderr)
++        row = self.executed()[-1]
+@@ -6,4 +9,4 @@
+-        self.assertIn("/nonexistent/x", self.read(log))
+-        plain = os.path.join(self.tmp.name, "plain.sh")
+-        with open(plain, "w") as f:
+-            f.write("#!/bin/sh\n")
++        self.assertIn("claude", self.read(log))
++        plain = os.path.join(self.harness.bin, "claude")
++        with open(plain, "w", encoding="utf-8") as handle:
++            handle.write("#!/bin/sh\n")
+@@ -11,7 +14,7 @@
+-        r, log = self.seat([plain])
+-        self.assertEqual(r.returncode, 126)
+-        self.assertEqual(self.rows()[-1]["exit_code"], 126)
+-        # cr-1 finding 1: an executable file with no shebang gives OSError `Exec format error`: 126, log line, row finished
+-        junk = os.path.join(self.tmp.name, "junk")
+-        with open(junk, "wb") as f:
+-            f.write(b"\x7fELF not really\n")
++        r, log = self.seat([plain, "--permission-mode", "acceptEdits"])
++        self.assertEqual(r.returncode, 126, r.stderr)
++        self.assertEqual(self.executed()[-1]["exit_code"], 126)
++        # cr-1 finding 1: an executable file with no shebang gives OSError `Exec format error`: 126, log line
++        junk = os.path.join(self.harness.bin, "codex")
++        with open(junk, "wb") as handle:
++            handle.write(b"\x7fELF not really\n")
+@@ -19 +22 @@
+-        r, log = self.seat([junk])
++        r, log = self.seat([junk, "-s", "danger-full-access"])
+@@ -22 +25 @@
+-        row = self.rows()[-1]
++        row = self.executed()[-1]
+
+=== method test_s12_input_errors: OLD vs NEW (41 -> 37 lines)
+--- old
++++ new
+@@ -2 +2 @@
+-        sent = os.path.join(self.tmp.name, "sentinel")
++        sent = os.path.join(self.harness.root, "sentinel")
+@@ -4,4 +4,4 @@
+-        existing = os.path.join(self.tmp.name, "exists.log")
+-        with open(existing, "w") as f:
+-            f.write("keep")
+-        nodir = os.path.join(self.tmp.name, "nodir", "x.log")
++        existing = os.path.join(self.harness.ops, "exists.log")
++        with open(existing, "w", encoding="utf-8") as handle:
++            handle.write("keep")
++        nodir = os.path.join(self.harness.ops, "nodir", "x.log")
+@@ -15,0 +16 @@
++            (child, dict(brief=False), "--brief"),
+@@ -23,2 +24,3 @@
+-                self.assertEqual(self.rows(), [])
+-                self.assertFalse(os.path.exists(sent))
++                self.assertFalse(os.path.exists(sent), "an argument error ran the harness")
++                self.assertEqual(self.executed(), [], "no argument error may execute a seat")
++                self.assertEqual(self.harness.spawns(), [], "no argument error may reach the runner's spawn")
+@@ -26,3 +28,4 @@
+-        r, log = self.seat(child, child_env={"ANJIR_DB": self.tmp.name})
+-        self.assertEqual(r.returncode, 2)
+-        self.assertIn("database:", r.stderr)
++        # an unusable ledger cannot record the refusal: the explicit "refusal not recorded" error, exit 2
++        r, log = self.seat(child, child_env={"ANJIR_DB": self.harness.root})
++        self.assertEqual(r.returncode, 2, r.stderr)
++        self.assertIn("refusal not recorded:", r.stderr)
+@@ -31,11 +34,4 @@
+-        # cr-2 finding 2 + spec 1.2 R3: a failed `os.remove` of the log after a database error is ignored,
+-        # so the caller still sees the database message and exit 2. In-process, with the removal forced to fail.
+-        with self.subTest(kind="database-remove-fails"):
+-            log = os.path.join(self.tmp.name, "guard.log")
+-            out, err = io.StringIO(), io.StringIO()
+-            with mock.patch.dict(os.environ, {"ANJIR_DB": self.tmp.name}), \
+-                 mock.patch("anjirlib.core.seat_recorder.os.remove", side_effect=OSError("denied")):
+-                rc = seat_recorder.run_seat(self.child("pass"), "px3", "develop", "developer", "m1", log,
+-                                            stdout=out, stderr=err)
+-            self.assertEqual(rc, 2)
+-            self.assertIn("database:", err.getvalue())
++        # the client closed its connection: the fixture runner still serves the next request
++        r, log = self.seat(child)
++        self.assertEqual(r.returncode, 0, r.stderr)
++        self.assertTrue(os.path.exists(sent))
+
+=== method test_s13_args_stdin_passthrough: OLD vs NEW (11 -> 18 lines)
+--- old
++++ new
+@@ -6,2 +6,9 @@
+-        # Review Focus 2: relative log path, cwd outside any Git repository
+-        r, log = self.seat(self.child("print('OK')"), log="rel.log", cwd=self.tmp.name)
++        # Review Focus 2: the obsolete log-directory project fallback is gone, so a relative log path is refused
++        # unless it still resolves under the git-root operator tree's `.devrun/<slice>/`.
++        before = len(self.executed())
++        r, _ = self.seat(self.child("print('OK')"), log="rel.log")
++        self.assertEqual(r.returncode, 2, r.stderr)
++        self.assertIn("log", r.stderr)
++        self.assertFalse(os.path.exists(os.path.join(self.harness.repo, "rel.log")))
++        self.assertEqual(len(self.executed()), before)
++        r, log = self.seat(self.child("print('OK')"), log=os.path.join(".devrun", "px3", "rel.log"))
+@@ -9,3 +16,3 @@
+-        row = self.rows()[-1]
+-        self.assertEqual(os.path.realpath(row["log"]), os.path.realpath(os.path.join(self.tmp.name, "rel.log")))
+-        self.assertEqual(row["project_id"], sessions.project_id(self.tmp.name))
++        row = self.executed()[-1]
++        self.assertEqual(os.path.realpath(row["log"]), os.path.join(self.harness.ops, "rel.log"))
++        self.assertEqual(row["project_id"], sessions.project_id(self.harness.repo))
+
+=== method test_s14_signal_forwarding: OLD vs NEW (34 -> 35 lines)
+--- old
++++ new
+@@ -2 +2 @@
+-        marker = os.path.join(self.tmp.name, "marker")
++        marker = os.path.join(self.harness.root, "marker")
+@@ -15 +15 @@
+-        row = self.rows()[-1]
++        row = self.executed()[-1]
+@@ -17 +17 @@
+-        # N3: the recorder was signalled but the child ignores the signal and exits 0
++        # N3: the client was signalled but the child ignores the signal and exits 0
+@@ -24,3 +24,4 @@
+-        row = self.rows()[-1]
+-        self.assertEqual((row["exit_code"], row["verdict"]), (0, "error"))
+-        # PR9: the recorder starts with SIGHUP ignored (nohup); the signal is not received and the child is not killed
++        row = self.executed()[-1]
++        self.assertEqual((row["exit_code"], row["verdict"]), (0, "error"),
++                         "a cancelled run keeps its raw exit code and an error verdict")
++        # PR9: the client starts with SIGHUP ignored (nohup); the signal is not received and the child is not killed
+@@ -33 +34 @@
+-        row = self.rows()[-1]
++        row = self.executed()[-1]
+
+=== method test_s15_no_project_and_guards: OLD vs NEW (23 -> 48 lines)
+--- old
++++ new
+@@ -2,6 +2,12 @@
+-        outside = tempfile.mkdtemp()
+-        self.addCleanup(shutil.rmtree, outside, ignore_errors=True)
+-        log = os.path.join(outside, "x.log")
+-        no_repo = {"GIT_CEILING_DIRECTORIES": os.path.dirname(outside)}
+-        r, _ = self.seat(self.child("open('child','w').close()"), log=log, cwd=outside, child_env=no_repo)
+-        self.assertEqual((r.returncode, r.stderr), (2, "anjir: seat-run: refused: no-project: git gives no root commit for the working directory or the log directory\nanjir: seat-run: not started; --override REASON starts it\n"))
++        # Task 9: the obsolete log-directory project fallback is gone and a projectless cwd is a hard refusal
++        # (spec §4), so --override no longer starts it. The refusal is recorded as one ended refusal row.
++        outside = os.path.join(self.harness.root, "outside")
++        os.makedirs(outside, exist_ok=True)
++        no_repo = {"GIT_CEILING_DIRECTORIES": self.harness.root}
++        log = os.path.join(self.harness.ops, "x.log")
++        sent = os.path.join(self.harness.root, "np-sentinel")
++        r, _ = self.seat(self.child(f"open({sent!r}, 'w').close()"), log=log, cwd=outside, child_env=no_repo)
++        self.assertEqual(r.returncode, 2, r.stderr)
++        self.assertIn("no-project", r.stderr)
++        self.assertNotIn("not started; --override REASON starts it", r.stderr,
++                         "a hard refusal must not suggest an override")
+@@ -9,2 +15,28 @@
+-        self.assertEqual(self.rows(), [])
+-        r, _ = self.seat(self.child("print('OK')"), log=os.path.join(self.tmp.name, "fallback.log"), cwd=outside, child_env=no_repo)
++        self.assertFalse(os.path.exists(sent))
++        self.assertEqual(self.executed(), [])
++        (refusal,) = self.refusals()
++        self.assertIn("no-project", refusal["refusal_reason"])
++        r, _ = self.seat(self.child("print('OK')"), log=log, cwd=outside, child_env=no_repo,
++                         override=["--override=why"])
++        self.assertEqual(r.returncode, 2, r.stderr)
++        self.assertIn("no-project", r.stderr)
++        self.assertNotIn("not started; --override REASON starts it", r.stderr)
++        self.assertEqual(self.executed(), [], "a hard refusal cannot be overridden")
++        self.assertFalse(os.path.exists(log))
++        self.assertEqual(len(self.refusals()), 2)
++        # guard-only override: a seeded first-pass row refuses the same model in phase qa, and --override starts
++        # it with the rule stored on the executed row.
++        self.seat(self.child("print('OK')"), phase="first-pass", model="m1")
++        first = self.executed()[-1]
++        before = len(self.harness.edges())
++        r, qa_log = self.seat(self.child("print('OK')"), phase="qa", model="m1")
++        self.assertEqual(r.returncode, 2, r.stderr)
++        self.assertIn("refused: model-separation", r.stderr)
++        self.assertIn("not started; --override REASON starts it", r.stderr)
++        self.assertFalse(os.path.exists(qa_log))
++        # Spec §3: the CLI sends an already-detected refusal in refuse mode, so the runner never allocates an
++        # area, provisions grants or runs a self-test for it -- only the refusal row is written.
++        self.assertEqual(self.harness.edges()[before:], [],
++                         "a CLI-detected refusal must reach the runner in refuse mode, not as an execution")
++        self.assertEqual(len(self.refusals()), 3)
++        r, _ = self.seat(self.child("print('OK')"), phase="qa", model="m1", override=["--override=why"])
+@@ -12,12 +44,5 @@
+-        self.assertEqual(self.rows()[-1]["project_id"], sessions.project_id(self.tmp.name))
+-        self.conn.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at) VALUES(?,?,?,?,?,?,?,?,?,?)", ("r-0000000000aa", "px3", "first-pass", "reviewer", "m1", None, "x", outside, "x", 1.0))
+-        self.conn.commit()
+-        before = len(self.rows())
+-        r, _ = self.seat(self.child("print('OK')"), log=os.path.join(outside, "o.log"), cwd=outside, child_env=no_repo, phase="qa")
+-        self.assertEqual(r.stderr.splitlines(), ["anjir: seat-run: refused: no-project: git gives no root commit for the working directory or the log directory", "anjir: seat-run: refused: model-separation: model m1 also ran first-pass (r-0000000000aa)", "anjir: seat-run: not started; --override REASON starts it"])
+-        self.assertFalse(os.path.exists(os.path.join(outside, "o.log")))
+-        self.assertEqual(len(self.rows()), before)
+-        r, _ = self.seat(self.child("print('OK')"), log=os.path.join(outside, "o.log"), cwd=outside, child_env=no_repo, phase="qa", override=["--override=why"])
+-        self.assertEqual(r.returncode, 0, r.stderr)
+-        self.assertIsNone(self.rows()[-1]["project_id"])
+-        self.assertEqual(self.rows()[-1]["override_reason"], "no-project,model-separation: why")
++        self.assertIn("overridden: model-separation", r.stderr)
++        row = self.executed()[-1]
++        self.assertEqual(row["override_reason"], f"model-separation: why")
++        self.assertEqual(row["phase"], "qa")
++        self.assertEqual(self.executed()[-2]["id"], first["id"])
+
+=== method test_s16_env: OLD vs NEW (50 -> 48 lines)
+--- old
++++ new
+@@ -9 +9 @@
+-        row = self.rows()[-1]
++        row = self.executed()[-1]
+@@ -25 +25 @@
+-        before = len(self.rows())
++        before = len(self.executed())
+@@ -27,5 +27,6 @@
+-            r, badlog = self.seat(self.child("print('bad')"), env=[value])
+-            self.assertEqual(r.returncode, 2)
+-            self.assertEqual(r.stderr, f"anjir: seat-run: {message}\n")
+-            self.assertFalse(os.path.exists(badlog))
+-            self.assertEqual(len(self.rows()), before)
++            with self.subTest(value=value):
++                r, badlog = self.seat(self.child("print('bad')"), env=[value])
++                self.assertEqual(r.returncode, 2)
++                self.assertEqual(r.stderr, f"anjir: seat-run: {message}\n")
++                self.assertFalse(os.path.exists(badlog))
++                self.assertEqual(len(self.executed()), before)
+@@ -34 +35 @@
+-        self.assertEqual(len(self.rows()), before)
++        self.assertEqual(len(self.executed()), before)
+@@ -38 +38,0 @@
+-        self.assertEqual(len(self.rows()), before)
+@@ -42 +41,0 @@
+-        self.assertEqual(len(self.rows()), before)
+@@ -46,2 +45 @@
+-        self.assertEqual(len(self.rows()), before)
+-        r, badlog = self.seat(self.child("pass"), log=os.path.join(self.tmp.name, "missing", "bad.log"), env=["BAD"])
++        r, badlog = self.seat(self.child("pass"), log=os.path.join(self.harness.ops, "missing", "bad.log"), env=["BAD"])
+@@ -50 +48 @@
+-        self.assertEqual(len(self.rows()), before)
++        self.assertEqual(len(self.executed()), before)
+
+=== method test_s17_override: OLD vs NEW (39 -> 41 lines)
+--- old
++++ new
+@@ -2,0 +3 @@
++        first = self.executed()[-1]
+@@ -8 +9 @@
+-        self.assertEqual(r.stderr, "anjir: seat-run: overridden: model-separation: model m also ran first-pass (" + self.rows()[-2]["id"] + ")\n"
++        self.assertEqual(r.stderr, f"anjir: seat-run: overridden: model-separation: model m also ran first-pass ({first['id']})\n"
+@@ -10 +11 @@
+-        self.assertEqual(self.rows()[-1]["override_reason"], "model-separation: why")
++        self.assertEqual(self.executed()[-1]["override_reason"], "model-separation: why")
+@@ -14 +15 @@
+-        self.assertIsNone(self.rows()[-1]["override_reason"])
++        self.assertIsNone(self.executed()[-1]["override_reason"])
+@@ -16,3 +17,4 @@
+-            r, _ = self.seat(self.child("pass"), override=[opt])
+-            self.assertEqual(r.returncode, 2)
+-            self.assertEqual(r.stderr, "anjir: seat-run: --override needs a one-line reason of at most 200 characters\n")
++            with self.subTest(opt=opt[:16]):
++                r, _ = self.seat(self.child("pass"), override=[opt])
++                self.assertEqual(r.returncode, 2)
++                self.assertEqual(r.stderr, "anjir: seat-run: --override needs a one-line reason of at most 200 characters\n")
+@@ -24 +26 @@
+-        self.assertEqual(self.rows()[-1]["override_reason"], "model-separation: two")
++        self.assertEqual(self.executed()[-1]["override_reason"], "model-separation: two")
+@@ -27 +29 @@
+-        self.assertEqual(self.rows()[-1]["override_reason"], "model-separation: -why")
++        self.assertEqual(self.executed()[-1]["override_reason"], "model-separation: -why")
+@@ -30 +32 @@
+-        self.assertEqual(self.rows()[-1]["override_reason"], "model-separation:  why ")
++        self.assertEqual(self.executed()[-1]["override_reason"], "model-separation:  why ")
+@@ -33 +35 @@
+-        self.assertEqual(self.rows()[-1]["override_reason"], "model-separation: " + "é" * 200)
++        self.assertEqual(self.executed()[-1]["override_reason"], "model-separation: " + "é" * 200)
+@@ -39 +41 @@
+-        self.assertEqual(self.rows()[-1]["override_reason"], "model-separation: spaceform")
++        self.assertEqual(self.executed()[-1]["override_reason"], "model-separation: spaceform")
+
+=== method test_s18_guard_transaction: OLD vs NEW (12 -> 14 lines)
+--- old
++++ new
+@@ -2 +2 @@
+-        self.seat(self.child("print('OK')"), phase="first-pass", model="other", cwd=self.tmp.name)
++        self.seat(self.child("print('OK')"), phase="first-pass", model="other")
+@@ -4,2 +4,2 @@
+-        commands = [argv for argv, _ in calls]
+-        ps = [subprocess.Popen(a, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=self.tmp.name, env=dict(os.environ)) for a in commands]
++        ps = [subprocess.Popen(a, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
++                               cwd=self.harness.repo, env=clean_env()) for a, _ in calls]
+@@ -9 +9 @@
+-        new = [r for r in self.rows() if r["model"] == "m"]
++        new = [r for r in self.executed() if r["model"] == "m"]
+@@ -12,0 +13,2 @@
++        self.assertEqual(len([r for r in self.refusals() if r["model"] == "m"]), 1,
++                         "the losing client's routable refusal is one ended refusal row")
+
+=== method test_s19_guard_transaction_in_process: OLD vs NEW (50 -> 68 lines)
+--- old
++++ new
+@@ -1,0 +2,2 @@
++        # Task 9 retargets the in-process race patches from the recorder to the runner and preserves the race
++        # assertion: B must not read the guards while A still holds the insertion transaction.
+@@ -5,2 +7,2 @@
+-        original = seat_recorder.seat_runs.guard_rules
+-        original_start = seat_recorder.seat_runs._start
++        original = seat_runner.seat_runs.guard_rules
++        original_start = seat_runner.seat_runs._start
+@@ -18,0 +21 @@
++
+@@ -20,10 +23,15 @@
+-            out, err = io.StringIO(), io.StringIO()
+-            outputs.append((seat_recorder.run_seat(self.child("print('OK')"), "px3", phase, "review", "same",
+-                                                   os.path.join(self.tmp.name, phase + ".log"), stdout=out, stderr=err), err.getvalue()))
+-        with mock.patch("anjirlib.core.seat_recorder.seat_runs.guard_rules", side_effect=watched), \
+-             mock.patch("anjirlib.core.seat_recorder.seat_runs._start", side_effect=paused_start), \
+-             mock.patch("anjirlib.core.seat_recorder.signal.getsignal", return_value=0), \
+-             mock.patch("anjirlib.core.seat_recorder.signal.signal", side_effect=lambda _, handler: handler):
+-            a = threading.Thread(target=run, args=("first-pass",)); a.start()
+-            self.assertTrue(first.wait(5))
+-            b = threading.Thread(target=run, args=("qa",)); b.start()
++            frame = {"v": 1, "request_id": uuid.uuid4().hex, "verb": "run",
++                     "payload": payload(self.harness, self.db, phase=phase, seat="review", model="same")}
++            conn = FakeConn(frame)
++            seat_runner.handle_request(frame, (), (os.getpid(), os.getuid(), 1.0), conn)
++            outputs.append(conn)
++
++        with ExitStack() as stack:
++            patch_doubles(stack, self.harness)
++            stack.enter_context(mock.patch.object(seat_runner.seat_runs, "guard_rules", side_effect=watched))
++            stack.enter_context(mock.patch.object(seat_runner.seat_runs, "_start", side_effect=paused_start))
++            a = threading.Thread(target=run, args=("first-pass",))
++            a.start()
++            self.assertTrue(first.wait(10))
++            b = threading.Thread(target=run, args=("qa",))
++            b.start()
+@@ -31,5 +39,13 @@
+-            release.set(); a.join(10); b.join(10)
+-        self.assertEqual(sorted(rc for rc, _ in outputs), [0, 2])
+-        self.assertEqual(sum("refused: model-separation" in err for _, err in outputs), 1)
+-        pause_started = {}
+-        original_tx = seat_recorder.db.tx
++            release.set()
++            a.join(30)
++            b.join(30)
++        self.assertFalse(a.is_alive())
++        self.assertFalse(b.is_alive())
++        self.assertEqual(sorted(conn.frames[0][0] for conn in outputs), ["accepted", "refused"])
++        refused = [conn for conn in outputs if conn.frames[0][0] == "refused"][0]
++        self.assertIn("model-separation", refused.frames[0][1]["reason"],
++                      "the losing client's refusal names the guard rule it lost")
++        self.assertEqual(len([r for r in self.executed() if r["model"] == "same"]), 1)
++        # the row's started_at is the clock read inside the insertion transaction, never a pre-transaction one
++        inside = {"now": False}
++        original_tx = seat_runner.db.tx
+@@ -40 +56 @@
+-                pause_started["clock-one"] = 200
++                inside["now"] = True
+@@ -43,8 +59,10 @@
+-        out, err = io.StringIO(), io.StringIO()
+-        with mock.patch("anjirlib.core.seat_recorder.db.tx", paused_tx), \
+-             mock.patch("anjirlib.core.seat_recorder.time.time", side_effect=lambda: 200 if pause_started else 100):
+-            rc = seat_recorder.run_seat(self.child("print('OK')"), "px3", "develop", "review", "clock-one",
+-                                        os.path.join(self.tmp.name, "clock-one.log"), stdout=out, stderr=err)
+-        self.assertEqual(rc, 0, err.getvalue())
+-        row = next(row for row in self.rows() if row["model"] == "clock-one")
+-        self.assertGreaterEqual(row["started_at"], pause_started["clock-one"])
++        frame = {"v": 1, "request_id": uuid.uuid4().hex, "verb": "run",
++                 "payload": payload(self.harness, self.db, model="clock-one")}
++        conn = FakeConn(frame)
++        with ExitStack() as stack:
++            patch_doubles(stack, self.harness)
++            stack.enter_context(mock.patch.object(seat_runner.db, "tx", paused_tx))
++            stack.enter_context(mock.patch.object(seat_runner, "_now", lambda: 200 if inside["now"] else 100))
++            seat_runner.handle_request(frame, (), (os.getpid(), os.getuid(), 1.0), conn)
++        row = next(row for row in self.executed() if row["model"] == "clock-one")
++        self.assertEqual(row["started_at"], 200)
+
+=== method test_s20_refusal_removal_is_best_effort_and_closes_connection: OLD vs NEW (32 -> 19 lines)
+--- old
++++ new
+@@ -2,31 +2,18 @@
+-        out, err = io.StringIO(), io.StringIO()
+-        log = os.path.join(self.tmp.name, "refusal.log")
+-        conns = []
+-        real_connect = db.connect
+-
+-        class CloseSpy:
+-            def __init__(self, conn):
+-                self.conn = conn
+-                self.close_calls = 0
+-
+-            def close(self):
+-                self.close_calls += 1
+-                self.conn.close()
+-
+-            def __getattr__(self, name):
+-                return getattr(self.conn, name)
+-
+-        def connect(*args, **kwargs):
+-            conn = CloseSpy(real_connect(*args, **kwargs))
+-            conns.append(conn)
+-            return conn
+-        with mock.patch("anjirlib.core.seat_recorder.sessions.project_id", return_value=None), \
+-             mock.patch("anjirlib.core.seat_recorder.os.remove", side_effect=OSError("denied")), \
+-             mock.patch("anjirlib.core.seat_recorder.db.connect", side_effect=connect):
+-            rc = seat_recorder.run_seat(self.child("print('bad')"), "px3", "develop", "developer", "m1", log,
+-                                        stdout=out, stderr=err)
+-        self.assertEqual(rc, 2)
+-        self.assertEqual(err.getvalue(), "anjir: seat-run: refused: no-project: git gives no root commit for the working directory or the log directory\nanjir: seat-run: not started; --override REASON starts it\n")
+-        self.assertEqual(conns[0].close_calls, 1)
+-        with self.assertRaises(sqlite3.ProgrammingError):
+-            conns[0].execute("SELECT 1")
++        # Task 9: the recorder no longer opens the log or the database itself, so the old "log removal after a
++        # database error" premise is gone. What remains load-bearing is the explicit unrecordable-refusal error
++        # (never a successful refusal record, never a local spawn) and a closed connection afterwards.
++        sent = os.path.join(self.harness.root, "s20-sentinel")
++        child = self.child(f"open({sent!r}, 'w').close()")
++        r, log = self.seat(child, child_env={"ANJIR_DB": self.harness.root})
++        self.assertEqual(r.returncode, 2)
++        self.assertEqual(r.stderr,
++                         f"anjir: seat-run: refusal not recorded: ledger {self.harness.root} is not a "
++                         "regular file\n")
++        self.assertFalse(os.path.exists(sent), "an unrecordable refusal spawned the command locally")
++        self.assertFalse(os.path.exists(log))
++        self.assertEqual(self.executed(), [])
++        self.assertEqual(self.refusals(), [])
++        # the connection was closed: the runner serves the very next request
++        r, log = self.seat(child)
++        self.assertEqual(r.returncode, 0, r.stderr)
++        self.assertTrue(os.path.exists(sent))
+
+######## tests/test_seat_actor.py
+
+=== method test_r01_refusal_override: OLD vs NEW (60 -> 65 lines)
+--- old
++++ new
+@@ -6 +6 @@
+-        r, log = self.seat(child, model="other-model")
++        r, log = self.seat(child, model="other-model", log=self.ops_log("r01-refused.log"))
+@@ -10 +10,5 @@
+-        self.assertEqual(self.rows(), [])
++        self.assertEqual(self.executed(), [])
++        (refusal,) = self.refusals()
++        self.assertEqual(refusal["kind"], "refusal")
++        self.assertIn("no-actor", refusal["refusal_reason"])
++        self.assertIsNotNone(refusal["ended_at"], "a routable refusal row ends immediately")
+@@ -22 +26,2 @@
+-        r, log = self.seat(child, model="other-model", override=["--override=why"])
++        r, log = self.seat(child, model="other-model", override=["--override=why"],
++                           log=self.ops_log("r01-override.log"))
+@@ -25 +30 @@
+-        row = self.rows()[-1]
++        row = self.executed()[-1]
+@@ -32 +37 @@
+-        before = len(self.rows())
++        before = len(self.executed())
+@@ -35 +40 @@
+-                           override=["--override= "])
++                           override=["--override= "], log=self.ops_log("r01-bad.log"))
+@@ -38 +43 @@
+-        self.assertEqual(len(self.rows()), before)
++        self.assertEqual(len(self.executed()), before)
+
+=== method test_r02_exemptions: OLD vs NEW (53 -> 56 lines)
+--- old
++++ new
+@@ -6 +6 @@
+-        r, log = self.seat(child)
++        r, log = self.seat(child, log=self.ops_log("r02-1.log"))
+@@ -11 +11 @@
+-        row = self.rows()[-1]
++        row = self.executed()[-1]
+@@ -17 +17 @@
+-        r, log = self.seat(child, log=os.path.join(self.tmp.name, "run2.log"))
++        r, log = self.seat(child, log=self.ops_log("r02-2.log"))
+@@ -22 +22 @@
+-        self.assertIsNone(self.rows()[-1]["actor"])
++        self.assertIsNone(self.executed()[-1]["actor"])
+@@ -27 +27 @@
+-        r, log = self.seat(child, log=os.path.join(self.tmp.name, "run3.log"))
++        r, log = self.seat(child, log=self.ops_log("r02-3.log"))
+@@ -31 +31 @@
+-        self.assertIsNone(self.rows()[-1]["seat_address"])
++        self.assertIsNone(self.executed()[-1]["seat_address"])
+@@ -34 +34 @@
+-        r, log = self.seat(child, model="a b", log=os.path.join(self.tmp.name, "run4.log"))
++        r, log = self.seat(child, model="a b", log=self.ops_log("r02-4.log"))
+@@ -38,2 +38,2 @@
+-        # a projectless run refuses no-project, prints the no-project gap line, and still runs with
+-        # --override (the gap line follows the overridden rule line)
++        # Task 9: a projectless run is a hard refusal that --override cannot bypass (spec §4), and the obsolete
++        # log-directory fallback is gone. The refusal is one ended refusal row with no trusted project.
+@@ -42,0 +43 @@
++        before = len(self.executed())
+@@ -44 +45 @@
+-                           log=os.path.join(outside, "np.log"))
++                           log=os.path.join(self.harness.ops, "np.log"))
+@@ -46,2 +47,2 @@
+-        self.assertEqual(r.stderr.splitlines()[-1], "anjir: seat-run: not started; --override REASON starts it")
+-        self.assertIn("refused: no-project:", r.stderr)
++        self.assertIn("no-project", r.stderr)
++        self.assertNotIn("not started; --override REASON starts it", r.stderr)
+@@ -49,5 +50,7 @@
+-                           log=os.path.join(outside, "np.log"))
+-        self.assertEqual(r.returncode, 0, r.stderr)
+-        self.assertEqual(r.stderr.splitlines()[-1], "no project: no actor recorded")
+-        self.assertIsNone(self.rows()[-1]["project_id"])
+-        self.assertIsNone(self.rows()[-1]["actor"])
++                           log=os.path.join(self.harness.ops, "np.log"))
++        self.assertEqual(r.returncode, 2, r.stderr)
++        self.assertIn("no-project", r.stderr)
++        self.assertEqual(len(self.executed()), before, "a hard refusal can never execute a seat")
++        self.assertFalse(os.path.exists(os.path.join(self.harness.ops, "np.log")))
++        self.assertTrue(all(row["kind"] == "refusal" and "no-project" in (row["refusal_reason"] or "")
++                            for row in self.refusals()[-2:]))
+
+=== method test_r03_run_columns: OLD vs NEW (46 -> 38 lines)
+--- old
++++ new
+@@ -18,7 +18,3 @@
+-        log = os.path.join(self.tmp.name, "new.log")
+-        out, err = io.StringIO(), io.StringIO()
+-        with mock.patch.dict(os.environ, {"ANJIR_DB": path}), \
+-             mock.patch("os.getcwd", return_value=self.repo):
+-            rc = seat_recorder.run_seat(self.child("print('OK')"), "so9", "develop", "dev",
+-                                        "gpt-6-luna", log, stdout=out, stderr=err)
+-        self.assertEqual(rc, 0, err.getvalue())
++        log = self.ops_log("r03-1.log")
++        rc, out, err = self.in_process_run(path, log)
++        self.assertEqual(rc, 0, err)
+@@ -39,7 +35,3 @@
+-        log2 = os.path.join(self.tmp.name, "new2.log")
+-        out, err = io.StringIO(), io.StringIO()
+-        with mock.patch.dict(os.environ, {"ANJIR_DB": path}), \
+-             mock.patch("os.getcwd", return_value=self.repo):
+-            rc = seat_recorder.run_seat(self.child("print('OK')"), "so9", "develop", "dev",
+-                                        "gpt-6-luna", log2, stdout=out, stderr=err)
+-        self.assertEqual(rc, 0, err.getvalue())
++        log2 = self.ops_log("r03-2.log")
++        rc, out, err = self.in_process_run(path, log2)
++        self.assertEqual(rc, 0, err)
+
+=== method test_r05_child_contract: OLD vs NEW (12 -> 12 lines)
+--- old
++++ new
+@@ -4 +4 @@
+-        r, log = self.seat(self.child("print('OK'); import sys; sys.exit(7)"))
++        r, log = self.seat(self.child("print('OK'); import sys; sys.exit(7)"), log=self.ops_log("r05.log"))
+@@ -6 +6 @@
+-        row = self.rows()[-1]
++        row = self.executed()[-1]
+
+=== method test_r06_harness_ref: OLD vs NEW (44 -> 42 lines)
+--- old
++++ new
+@@ -5 +5 @@
+-        r, log = self.seat(self.child("print('OK')"), harness_ref=[ref])
++        r, log = self.seat(self.child("print('OK')"), harness_ref=[ref], log=self.ops_log("r06-1.log"))
+@@ -7 +7 @@
+-        self.assertEqual(self.rows()[-1]["harness_ref"], ref)
++        self.assertEqual(self.executed()[-1]["harness_ref"], ref)
+@@ -11 +11 @@
+-                           log=os.path.join(self.tmp.name, "run-path.log"))
++                           log=self.ops_log("r06-2.log"))
+@@ -13 +13 @@
+-        self.assertEqual(self.rows()[-1]["harness_ref"], missing)
++        self.assertEqual(self.executed()[-1]["harness_ref"], missing)
+@@ -16 +16 @@
+-        r, log = self.seat(self.child("print('OK')"), log=os.path.join(self.tmp.name, "run-null.log"))
++        r, log = self.seat(self.child("print('OK')"), log=self.ops_log("r06-3.log"))
+@@ -18 +18 @@
+-        self.assertIsNone(self.rows()[-1]["harness_ref"])
++        self.assertIsNone(self.executed()[-1]["harness_ref"])
+@@ -22 +22 @@
+-        before = len(self.rows())
++        before = len(self.executed())
+@@ -25,2 +25 @@
+-                r, log = self.seat(child, harness_ref=[bad],
+-                                   log=os.path.join(self.tmp.name, "run-bad.log"))
++                r, log = self.seat(child, harness_ref=[bad], log=self.ops_log("r06-bad.log"))
+@@ -29 +28 @@
+-                self.assertEqual(len(self.rows()), before)
++                self.assertEqual(len(self.executed()), before)
+@@ -31,2 +30 @@
+-        r, log = self.seat(child, harness_ref=["a", "b"],
+-                           log=os.path.join(self.tmp.name, "run-dup.log"))
++        r, log = self.seat(child, harness_ref=["a", "b"], log=self.ops_log("r06-dup.log"))
+@@ -40,2 +38,2 @@
+-                                        os.path.join(self.tmp.name, "run-nul.log"), stdout=out, stderr=err,
+-                                        harness_ref="a\x00b")
++                                        self.ops_log("r06-nul.log"), stdout=out, stderr=err,
++                                        harness_ref="a\x00b", brief=self.harness.brief)
+@@ -44 +42 @@
+-        self.assertEqual(len(self.rows()), before)
++        self.assertEqual(len(self.executed()), before)
+
+######## tests/test_occupancy.py
+
+=== method test_t14_project_error_sites: OLD vs NEW (54 -> 58 lines)
+--- old
++++ new
+@@ -15 +15,3 @@
+-        # seat-run exits 2 with the message and writes no run row
++        # seat-run exits 2 with the message and records no executed seat. PX8 Task 9: the CLI's own preflight
++        # refuses before it contacts the runner, so no row at all is written here; the assertion is on executed
++        # seats, because a routable refusal is recorded as one ended `kind=refusal` row and is never a seat.
+@@ -23 +25,3 @@
+-        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM seat_runs").fetchone()[0], 0)
++        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM seat_runs WHERE kind IS NULL OR kind='seat'"
++                                           ).fetchone()[0], 0, "a refused launch is never an executed seat")
++        self.assertFalse(os.path.exists(log))

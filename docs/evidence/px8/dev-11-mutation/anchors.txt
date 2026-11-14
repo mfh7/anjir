@@ -1,0 +1,24 @@
+Plan anchor	path	grep -n -F line (this tree, HEAD 0f792e8)
+plan:192 Files cli/main.py:483-500	anjirlib/cli/main.py	483:    a = p.parse_args(argv)
+plan:192 Files cli/main.py hook arms	anjirlib/cli/main.py	491:    if a.cmd == "session-start":  # C4 §4.4: its own guards; never reaches the generic error handler
+plan:192 Files cli/main.py codex-stop arm	anjirlib/cli/main.py	494:    if a.cmd == "codex-stop":
+plan:195 guard after parse, before note_venv_was_broken	anjirlib/cli/main.py	487:    if a.cmd in ('codex-stop', 'session-start') and os.environ.get('ANJIR_SEAT_RUN'):
+plan:195 note_venv_was_broken (the call the guard must precede)	anjirlib/cli/main.py	489:    note_venv_was_broken()
+plan:192 Files handoffs.py:511-523	anjirlib/core/handoffs.py	511:def session_start_main(harness, stdin=None, env=None):
+plan:195 session_start_main guard after env choice, before deadline/input	anjirlib/core/handoffs.py	515:    if env.get("ANJIR_SEAT_RUN"):
+plan:195 session_start_main deadline+input (the access the guard must precede)	anjirlib/core/handoffs.py	519:        with _deadline(SESSION_START_BUDGET):
+plan:192 Files outbox.py:206-211	anjirlib/core/outbox.py	206:def codex_stop(conn, payload, adapters=None, now=None):
+plan:195 codex_stop guard before adapters/now/payload	anjirlib/core/outbox.py	207:    if os.environ.get("ANJIR_SEAT_RUN"):
+plan:192 Files tests/test_handoffs.py:test_session_start_controlled_attended_zero	tests/test_handoffs.py	501:    def test_session_start_controlled_attended_zero(self):
+plan:192 Files tests/test_outbox.py:test_outbox_in_turn_is_delivered_and_removed	tests/test_outbox.py	63:    def test_outbox_in_turn_is_delivered_and_removed(self):
+plan:192 create tests/test_pm_launcher.py with test_hook_noop	tests/test_pm_launcher.py	91:    def test_hook_noop(self):
+spec §13 cli/main.py:483-500 (hook no-op checks precede note_venv_was_broken)	anjirlib/cli/main.py	487:    if a.cmd in ('codex-stop', 'session-start') and os.environ.get('ANJIR_SEAT_RUN'):
+spec §13 handoffs.py:511-523 (early guard for direct callers)	anjirlib/core/handoffs.py	511:def session_start_main(harness, stdin=None, env=None):
+spec §13 outbox.py:206-231 (Codex session/outbox updates; guard before session/outbox)	anjirlib/core/outbox.py	206:def codex_stop(conn, payload, adapters=None, now=None):
+spec §13 existing hook duties registration/lineage/handoff context	anjirlib/core/handoffs.py	472:def session_start(conn, harness, payload, env, claimed):
+spec §13 seat verdict extraction uses the log, not hook output	anjirlib/core/seat_recorder.py	194:            if name not in _ENV_NAMES:
+frozen scanner F9 (must stay byte-identical; not edited)	tests/test_outbox.py	1496:    def test_f9_whole_suite_patch_target_scan(self):
+frozen scanner F10 (must stay byte-identical; not edited)	tests/test_handoffs.py	678:    def test_f10_patch_target_scan(self):
+frozen scanner F11 (must stay byte-identical; not edited)	tests/test_handover.py	1198:    def test_f11_loop_and_cli_stub_patch_scan(self):
+support poison doubles (new in Task 11)	tests/support.py	330:class _PoisonAccess:
+support seat-tag context manager (new in Task 11)	tests/support.py	357:def _seat_tag(value):

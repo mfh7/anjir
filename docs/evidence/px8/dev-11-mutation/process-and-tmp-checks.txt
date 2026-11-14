@@ -1,0 +1,69 @@
+PX8 Task 11 — process and /private/tmp checks (Mac, run dsf-dev-px8-11)
+=====================================================================
+
+== Environment
+brief interpreter : /Users/user/.anjir/venv/bin/python, Python 3.12.14 (Darwin arm64)
+TMPDIR            : /private/tmp/px8-d11 (the launcher's value; never changed, never re-pointed)
+realpath(TMPDIR)+"/" = /private/tmp/px8-d11/ = 21 bytes (<= the plan's 43-byte socket budget)
+git -C "$TMPDIR" rev-parse --show-toplevel -> rc 128 (outside every git tree), no stdout
+copy              : this clone only, branch px8, start HEAD 15d31c0, work only here
+every command     : `perl -e 'alarm shift; exec @ARGV' <seconds> <cmd>` with < /dev/null, recorded as
+                    .devrun/px8/dev/<UTC-ts>-<label>.{cmd,out,err} (the .cmd file holds cmd/start/exit)
+
+== Fixture processes of this run
+command: pgrep -fl px8-d11 < /dev/null
+result : pgrep exit 1, no output (no fixture process of this run is alive)
+command: ps -Ao pid,ppid,command | grep -E "px8-d11|dev-px8-11" | grep -v -E "grep|launch-seat|seat-run --slice=px8|bin/python /Users/user/VSCode/anjir/anjir.py seat-run"
+result : one line only — the pm's own wrapper shell (pid 41532, `until [ -f .../dsf-dev-px8-11.end ] ...`),
+         which is the launcher of this seat, not a process started by any test, mutation or suite command.
+         No python, unittest, runner, recorder, harness or child of this run remains.
+This check was repeated after the final suite, after the final background suite, and after every mutation
+batch; the last three runs of it are in .devrun/px8/dev/20261021T03*.cmd plus the pgrep above.
+
+== Nothing new directly under /private/tmp (outside TMPDIR), /private/tmp/anjir, /private/tmp/anjir-ctl
+method: python lstat snapshot of the direct entries of each directory (tmpsnap.py), taken as the first command
+        of this run (.devrun/px8/dev/tmp-baseline.json) and again after the final suite
+        ($TMPDIR/tmp-final.json). Not `find`: a direct-entry delta, not a recursive walk.
+-- /private/tmp
+   added  : ['zeb_def_ipc_97319']
+   removed: []
+   changed: ['claude-501', 'px8-d11']
+-- /private/tmp/anjir
+   added: []  removed: []  changed: []
+-- /private/tmp/anjir-ctl
+   does not exist (unchanged from the baseline snapshot)
+
+classification of each delta entry:
+  /private/tmp/px8-d11          this run's TMPDIR (the brief's launcher value; the only entry this run owns);
+                                its mtime moves as the suite writes its own fixtures inside it
+  /private/tmp/zeb_def_ipc_97319  another session's Zebra/ABAP IPC socket (srwxr-xr-x, uid 501, created
+                                2026-10-21T09:20 local); one new socket per hour from a different tool. No
+                                command of this run names it: `grep -h '^cmd=' .devrun/px8/dev/*.cmd | grep -o
+                                '/private/tmp/[A-Za-z0-9._/-]*' | sort -u` lists only /private/tmp/px8-d11/...
+                                paths (loop30*.txt, loop30.sh). Not this run's write.
+  /private/tmp/claude-501        the harness's own scratchpad root for this uid (process §2.6 excludes the
+                                whole harness directory of the current user). Its mtime moves because this
+                                seat's own session files live under it; no command of this run wrote there.
+  /private/tmp/anjir (2 entries: s24, s29), /private/tmp/anjir-ctl (absent)  unchanged.
+
+== Direct /private/tmp delta across a suite run (probe, not just a snapshot comparison)
+command: U-delta-probe (U test_outbox.py, 45 tests, OK) bracketed by two direct-entry snapshots
+result : /private/tmp added [] removed [] changed ['px8-d11']
+         /private/tmp/anjir added [] removed [] changed []
+=> a suite run creates NOTHING new directly under /private/tmp; the only changed entry is this run's own TMPDIR.
+
+== Writes outside this copy and TMPDIR
+none. Every scratch file, redirect, socket, mutation restore byte-copy and loop output of this run is under
+  .devrun/px8/dev/ (commands, outputs, run.sh, tmpsnap.py, tmp-baseline.json)
+  docs/evidence/px8/dev-11-mutation/ (driver, edits, runs, dispositions, anchors, methods, ambiguities)
+  $TMPDIR=/private/tmp/px8-d11 (loop30.sh, loop30-*.txt, loop30-*-<n>.{out,err}, tmp snapshots, make-edits.py,
+  fix-handoffs-mutants.py, fix-outbox-mutant.py, fix-anchors.py, hashes-*.txt, pgrep-final.txt, red-test_pm_launcher.py)
+Nothing was written to /tmp, /private/tmp directly (no bare redirect, no cp, no mkdir), ~/work, ~/.anjir,
+~/.pi, ~/.claude*, ~/.codex or ~/.cache. No install, no network, no sudo, no git remote action, no push.
+
+== Test commands and their bounds
+Every U/S/frozen/loop/mutation command ran through .devrun/px8/dev/run.sh, i.e. under
+`perl -e 'alarm shift; exec @ARGV' <seconds>` with stdin /dev/null: S=1800s, U=300–900s, mutation batches
+=900–1800s, each of the 90 loop invocations=120–300s with its own alarm. No test starts a subprocess, thread or
+child of its own; the only threads are the in-process SQLite holders of other tasks' fixtures, joined by their
+own tests.

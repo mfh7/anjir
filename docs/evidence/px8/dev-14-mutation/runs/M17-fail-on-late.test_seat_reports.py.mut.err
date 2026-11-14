@@ -1,0 +1,18 @@
+...F...anjir: seat_reports: --mac-recorder needs --anjir-home HOME
+anjir: seat_reports: only the private --mac-recorder entrypoint is supported
+anjir: seat_reports: only the private --mac-recorder entrypoint is supported
+.....
+======================================================================
+FAIL: test_late_reports (test_seat_reports.MacTest.test_late_reports)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_seat_reports.py", line 2198, in test_late_reports
+    self._containment_exit_ignores_report_conditions()
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_seat_reports.py", line 2226, in _containment_exit_ignores_report_conditions
+    self.assertIn("late=1 count=1", text)
+AssertionError: 'late=1 count=1' not found in 'containment project=p-cont slice=px8 since=2026-10-18T05:13:20Z seats=1 result=pass\nrun r-prot kind=seat backend=mac-seatbelt self-test=pass state=ended\n  marker=marker-missing peak-events-per-second=99\n  denied count=1\n  expected-denied count=1 paths=["/home/dev/.claude.json"]\n  allowed-shared count=1 paths=["/home/dev/.npm/y"]\n  unresolved count=1 paths=[null]\nrefusals\npm-sessions\nwarnings []'
+
+----------------------------------------------------------------------
+Ran 12 tests in 1.614s
+
+FAILED (failures=1)

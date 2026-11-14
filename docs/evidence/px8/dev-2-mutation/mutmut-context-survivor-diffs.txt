@@ -1,0 +1,65 @@
+=== anjirlib.core.context.x__usage_record__mutmut_2
+# anjirlib.core.context.x__usage_record__mutmut_2: survived
+--- anjirlib/core/context.py
++++ anjirlib/core/context.py
+@@ -3,7 +3,7 @@
+     `message.usage` is an object, top-level `isApiErrorMessage` is not true, and a string model does
+     not begin `<`. Returns (record, None) or (None, reason)."""
+     try:
+-        with open(path, encoding="utf-8") as f:
++        with open(path, encoding=None) as f:
+             lines = f.readlines()
+     except FileNotFoundError:
+         return None, "transcript not found"
+=== anjirlib.core.context.x__usage_record__mutmut_4
+# anjirlib.core.context.x__usage_record__mutmut_4: survived
+--- anjirlib/core/context.py
++++ anjirlib/core/context.py
+@@ -3,7 +3,7 @@
+     `message.usage` is an object, top-level `isApiErrorMessage` is not true, and a string model does
+     not begin `<`. Returns (record, None) or (None, reason)."""
+     try:
+-        with open(path, encoding="utf-8") as f:
++        with open(path, ) as f:
+             lines = f.readlines()
+     except FileNotFoundError:
+         return None, "transcript not found"
+=== anjirlib.core.context.x__usage_record__mutmut_6
+# anjirlib.core.context.x__usage_record__mutmut_6: survived
+--- anjirlib/core/context.py
++++ anjirlib/core/context.py
+@@ -3,7 +3,7 @@
+     `message.usage` is an object, top-level `isApiErrorMessage` is not true, and a string model does
+     not begin `<`. Returns (record, None) or (None, reason)."""
+     try:
+-        with open(path, encoding="utf-8") as f:
++        with open(path, encoding="UTF-8") as f:
+             lines = f.readlines()
+     except FileNotFoundError:
+         return None, "transcript not found"
+=== anjirlib.core.context.x_pm_refresh_gate__mutmut_26
+# anjirlib.core.context.x_pm_refresh_gate__mutmut_26: survived
+--- anjirlib/core/context.py
++++ anjirlib/core/context.py
+@@ -9,7 +9,7 @@
+     row = sessions._caller_row(conn, env)
+     if row is None or row["harness"] != "claude" or row["seat"] != "pm":
+         return 0, []
+-    effective = config.effective(conn, row["project_id"])
++    effective = config.effective(conn, None)
+     if effective.get("roster_error"):
+         return 0, ["anjir gate: roster unavailable; PM refresh gate not enforced"]
+     if "pm" not in effective["seats"]:
+=== anjirlib.core.context.x_pm_refresh_gate__mutmut_54
+# anjirlib.core.context.x_pm_refresh_gate__mutmut_54: survived
+--- anjirlib/core/context.py
++++ anjirlib/core/context.py
+@@ -18,7 +18,7 @@
+     if isinstance(measured, str):
+         return 0, ["anjir gate: context percentage unavailable; PM refresh gate not enforced"]
+     used, window, model = measured
+-    if 100 * used // window >= MODEL_LIMITS[model]["gate_threshold"]:
++    if 100 * used / window >= MODEL_LIMITS[model]["gate_threshold"]:
+         return 1, [f"anjir gate: pm context {100 * used // window}%: commits, pushes, and rebases are "
+                    "refused until the pm seat is handed over; run anjir refresh"]
+     return 0, []

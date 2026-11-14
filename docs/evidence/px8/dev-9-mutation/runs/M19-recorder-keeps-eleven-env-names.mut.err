@@ -1,0 +1,13 @@
+.......F....
+======================================================================
+FAIL: test_s16_env (test_seat_runs_process.ProcBase.test_s16_env)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 879, in test_s16_env
+    self.assertTrue(all(k + "=None" in self.read(log) for k in names if k not in {"ANTHROPIC_API_KEY", "ANTHROPIC_MODEL"}))
+AssertionError: False is not true
+
+----------------------------------------------------------------------
+Ran 12 tests in 22.357s
+
+FAILED (failures=1)

@@ -1,0 +1,42 @@
+.FFFFrunner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+....
+======================================================================
+FAIL: test_install_contract (test_pm_launcher.InstallContractTest.test_install_contract) (aspect='the VPS trace set is the §7 list the launcher traces')
+Spec §16: render-only renders the wrappers and nothing else; a full install compiles through a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1377, in test_install_contract
+    self.assertIn(f" {option} ", " " + " ".join(a for n, a in self.calls() if n == "strace") + " ",
+AssertionError: ' -A ' not found in ' -f -q -o /dev/null -e trace=open,openat,openat2,creat,mkdir,mkdirat,mknodat,unlink,unlinkat,rmdir,rename,renameat,renameat2,link,linkat,symlink,symlinkat,truncate,ftruncate,chmod,fchmod,fchmodat,fchmodat2,chown,fchown,fchownat,lchown,utimensat,utimes,futimesat,setxattr,lsetxattr,fsetxattr,removexattr,lremovexattr,fremovexattr,exit_group,chdir,fchdir,clone,clone3,fork,vfork,execve true ' : the installer probes -A too
+
+======================================================================
+FAIL: test_install_contract (test_pm_launcher.InstallContractTest.test_install_contract) (option='-A', aspect='the VPS prerequisite check refuses an unusable strace option')
+Spec §16: render-only renders the wrappers and nothing else; a full install compiles through a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1439, in test_install_contract
+    self.assertNotEqual(proc.returncode, 0, f"a strace without {option} must refuse")
+AssertionError: 0 == 0 : a strace without -A must refuse
+
+======================================================================
+FAIL: test_install_contract (test_pm_launcher.InstallContractTest.test_install_contract) (option='-s', aspect='the VPS prerequisite check refuses an unusable strace option')
+Spec §16: render-only renders the wrappers and nothing else; a full install compiles through a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1439, in test_install_contract
+    self.assertNotEqual(proc.returncode, 0, f"a strace without {option} must refuse")
+AssertionError: 0 == 0 : a strace without -s must refuse
+
+======================================================================
+FAIL: test_install_contract (test_pm_launcher.InstallContractTest.test_install_contract) (option='--seccomp-bpf', aspect='the VPS prerequisite check refuses an unusable strace option')
+Spec §16: render-only renders the wrappers and nothing else; a full install compiles through a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1439, in test_install_contract
+    self.assertNotEqual(proc.returncode, 0, f"a strace without {option} must refuse")
+AssertionError: 0 == 0 : a strace without --seccomp-bpf must refuse
+
+----------------------------------------------------------------------
+Ran 6 tests in 10.861s
+
+FAILED (failures=4)

@@ -1,0 +1,18 @@
+.Frunner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+....
+======================================================================
+FAIL: test_install_contract (test_pm_launcher.InstallContractTest.test_install_contract) (aspect='--render-only renders anjir plus the two stateless wrappers only')
+Spec §16: render-only renders the wrappers and nothing else; a full install compiles through a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1183, in test_install_contract
+    proc = self.render()
+           ^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1135, in render
+    self.assertEqual(proc.returncode, 0, proc.stderr)
+AssertionError: 9 != 0 : 
+
+----------------------------------------------------------------------
+Ran 6 tests in 8.426s
+
+FAILED (failures=1)

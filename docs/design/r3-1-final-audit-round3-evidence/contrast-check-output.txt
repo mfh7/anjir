@@ -1,0 +1,9 @@
+python3 -I antislop-human/contrast-check.py <fg> <bg>   (pairs are the lowest from audit-3-contrast.js)
+
+#0365AF on #D8EBFB (light, id on the seated desk)   ratio 4.94:1  normal text PASS
+#A15C00 on #FCFAF7 (light, the reading, 72px)       ratio 4.98:1  normal text PASS
+#9DA2A8 on #142E43 (dark, "Seat" word on seated desk) ratio 5.44:1 normal text PASS
+#B02A2D on #FFE0DC (light, refused chip)            ratio 5.27:1  normal text PASS
+#945000 on #D7D4CE (light, ring against the seam)   ratio 4.17:1  non-text bar 3:1 PASS
+#7B8187 on #15191C (dark, control edge on card)     ratio 4.49:1  non-text bar 3:1 PASS
+#75716A on #FCFAF7 (light, control edge on card)    ratio 4.66:1  non-text bar 3:1 PASS

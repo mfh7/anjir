@@ -1,0 +1,451 @@
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_adapters.py:80: ResourceWarning: unclosed <socket.socket fd=8, family=1, type=1, proto=0, laddr=/private/tmp/px8-d11/y7ytwlh6/deliver.sock>
+  t = threading.Thread(target=lambda: got.append(srv.accept()[0].recv(65536)))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+................................/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_api.py:1040: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/anjirlib/core/handover.py' mode='r' encoding='UTF-8'>
+  self.assertIn("clock() >= end", open(core_handover.__file__).read())
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+..../private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_api.py:952: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/anjirlib/api/ops_handover.py' mode='r' encoding='UTF-8'>
+  tree = ast.parse(open(self.ops.__file__).read())
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+................................................................................/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:154: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmp540a8qo4/.anjir/outbox/1792551886986427000-59ac7a.json' mode='r' encoding='UTF-8'>
+  rec = json.load(open(r.stdout.strip()))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+................/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:224: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpfyiorqev/bin/codex' mode='w' encoding='UTF-8'>
+  open(codex, "w").write("#!/bin/sh\n"); os.chmod(codex, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:226: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpfyiorqev/bin/codex-code-mode-host' mode='w' encoding='UTF-8'>
+  open(h, "w").write(f"#!/bin/sh\n{body}\n"); os.chmod(h, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:224: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpaazqz9cj/bin/codex' mode='w' encoding='UTF-8'>
+  open(codex, "w").write("#!/bin/sh\n"); os.chmod(codex, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:226: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpaazqz9cj/bin/codex-code-mode-host' mode='w' encoding='UTF-8'>
+  open(h, "w").write(f"#!/bin/sh\n{body}\n"); os.chmod(h, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:224: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpu4q0pnz8/bin/codex' mode='w' encoding='UTF-8'>
+  open(codex, "w").write("#!/bin/sh\n"); os.chmod(codex, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:226: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpu4q0pnz8/bin/codex-code-mode-host' mode='w' encoding='UTF-8'>
+  open(h, "w").write(f"#!/bin/sh\n{body}\n"); os.chmod(h, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:224: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpnndb2ur7/bin/codex' mode='w' encoding='UTF-8'>
+  open(codex, "w").write("#!/bin/sh\n"); os.chmod(codex, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:226: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpnndb2ur7/bin/codex-code-mode-host' mode='w' encoding='UTF-8'>
+  open(h, "w").write(f"#!/bin/sh\n{body}\n"); os.chmod(h, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:224: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpnndb2ur7/bin/codex' mode='w' encoding='UTF-8'>
+  open(codex, "w").write("#!/bin/sh\n"); os.chmod(codex, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:226: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpnndb2ur7/bin/codex-code-mode-host' mode='w' encoding='UTF-8'>
+  open(h, "w").write(f"#!/bin/sh\n{body}\n"); os.chmod(h, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:224: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmphlzi7rt2/bin/codex' mode='w' encoding='UTF-8'>
+  open(codex, "w").write("#!/bin/sh\n"); os.chmod(codex, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:226: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmphlzi7rt2/bin/codex-code-mode-host' mode='w' encoding='UTF-8'>
+  open(h, "w").write(f"#!/bin/sh\n{body}\n"); os.chmod(h, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+../private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:224: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpob8lyp3v/bin/codex' mode='w' encoding='UTF-8'>
+  open(codex, "w").write("#!/bin/sh\n"); os.chmod(codex, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:226: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpob8lyp3v/bin/codex-code-mode-host' mode='w' encoding='UTF-8'>
+  open(h, "w").write(f"#!/bin/sh\n{body}\n"); os.chmod(h, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:224: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmphkbbukqi/bin/codex' mode='w' encoding='UTF-8'>
+  open(codex, "w").write("#!/bin/sh\n"); os.chmod(codex, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:226: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmphkbbukqi/bin/codex-code-mode-host' mode='w' encoding='UTF-8'>
+  open(h, "w").write(f"#!/bin/sh\n{body}\n"); os.chmod(h, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:224: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmp8epffigk/bin/codex' mode='w' encoding='UTF-8'>
+  open(codex, "w").write("#!/bin/sh\n"); os.chmod(codex, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:226: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmp8epffigk/bin/codex-code-mode-host' mode='w' encoding='UTF-8'>
+  open(h, "w").write(f"#!/bin/sh\n{body}\n"); os.chmod(h, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:224: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpqcc4c0_0/bin/codex' mode='w' encoding='UTF-8'>
+  open(codex, "w").write("#!/bin/sh\n"); os.chmod(codex, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:226: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpqcc4c0_0/bin/codex-code-mode-host' mode='w' encoding='UTF-8'>
+  open(h, "w").write(f"#!/bin/sh\n{body}\n"); os.chmod(h, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:224: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpthr2mumr/bin/codex' mode='w' encoding='UTF-8'>
+  open(codex, "w").write("#!/bin/sh\n"); os.chmod(codex, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:226: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpthr2mumr/bin/codex-code-mode-host' mode='w' encoding='UTF-8'>
+  open(h, "w").write(f"#!/bin/sh\n{body}\n"); os.chmod(h, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:224: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmp7trxm7ef/bin/codex' mode='w' encoding='UTF-8'>
+  open(codex, "w").write("#!/bin/sh\n"); os.chmod(codex, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:226: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmp7trxm7ef/bin/codex-code-mode-host' mode='w' encoding='UTF-8'>
+  open(h, "w").write(f"#!/bin/sh\n{body}\n"); os.chmod(h, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:292: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmp0uvfsoge/.anjir/outbox/1-abc.json' mode='w' encoding='UTF-8'>
+  p = os.path.join(d, "1-abc.json"); open(p, "w").write("{}")
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:224: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmp0uvfsoge/bin/codex' mode='w' encoding='UTF-8'>
+  open(codex, "w").write("#!/bin/sh\n"); os.chmod(codex, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:226: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmp0uvfsoge/bin/codex-code-mode-host' mode='w' encoding='UTF-8'>
+  open(h, "w").write(f"#!/bin/sh\n{body}\n"); os.chmod(h, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:224: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpsyli7e47/bin/codex' mode='w' encoding='UTF-8'>
+  open(codex, "w").write("#!/bin/sh\n"); os.chmod(codex, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:226: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpsyli7e47/bin/codex-code-mode-host' mode='w' encoding='UTF-8'>
+  open(h, "w").write(f"#!/bin/sh\n{body}\n"); os.chmod(h, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:224: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpalqxo6o3/bin/codex' mode='w' encoding='UTF-8'>
+  open(codex, "w").write("#!/bin/sh\n"); os.chmod(codex, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py:226: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpalqxo6o3/bin/codex-code-mode-host' mode='w' encoding='UTF-8'>
+  open(h, "w").write(f"#!/bin/sh\n{body}\n"); os.chmod(h, 0o755)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+........................................................../private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_db.py:121: ResourceWarning: unclosed file <_io.BufferedReader name='/private/tmp/px8-d11/tmplnpbs7j3/b1.db'>
+  before = open(path, "rb").read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_db.py:126: ResourceWarning: unclosed file <_io.BufferedReader name='/private/tmp/px8-d11/tmplnpbs7j3/b1.db'>
+  self.assertEqual(open(path, "rb").read(), before)  # refusal writes nothing
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+...../private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_db.py:63: ResourceWarning: unclosed file <_io.BufferedReader name='/private/tmp/px8-d11/tmpcda9dy0y/v1.db'>
+  before = open(path, "rb").read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_db.py:68: ResourceWarning: unclosed file <_io.BufferedReader name='/private/tmp/px8-d11/tmpcda9dy0y/v1.db'>
+  self.assertEqual(open(path, "rb").read(), before)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.................................../private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handoffs.py:869: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/anjirlib/core/outbox.py' mode='r' encoding='UTF-8'>
+  tree = ast.parse(open(core_outbox.__file__).read(), core_outbox.__file__)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handoffs.py:635: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/anjir.py' mode='r' encoding='UTF-8'>
+  for node, names in _f10_module_bindings(ast.parse(open(anjir.__file__).read(), anjir.__file__).body):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+...............................................................anjir: handover accept: no open offer for seat pm
+........................anjir: handover needs --file PATH or an open handoff for pm (anjir wrap)
+.........../private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1097: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/anjir.py' mode='r' encoding='UTF-8'>
+  tree = ast.parse(open(anjir.__file__).read(), anjir.__file__)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1119: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/anjir.py' mode='r' encoding='UTF-8'>
+  dup = ast.parse(open(anjir.__file__).read(), anjir.__file__)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1146: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/anjirlib/core/handover.py' mode='r' encoding='UTF-8'>
+  src = open(core_handover.__file__).read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1161: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/anjirlib/core/handoffs.py' mode='r' encoding='UTF-8'>
+  for node in ast.walk(ast.parse(open(handoffs.__file__).read(), handoffs.__file__)):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/support.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_adapters.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_api.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_atria_usage.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_capacity.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_cli.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_config.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_containment.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_context.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_db.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_envelope.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_foundation.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_gate.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handoffs.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_migration_so.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_multiproject.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_notices.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_occupancy.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_outbox.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_ownership.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_packaging.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_pi_adapter.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_pi_register.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_pm_launcher.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_protocol.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_quota.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_refresh.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_release.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_roster.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_seat_actor.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_seat_reports.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_seat_runner.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_seat_runs.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_seat_runs_process.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_seat_sandbox.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_send.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_sessions.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_snapshot_so.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_support.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_traceability.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_traceability_cli.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_verdicts.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1211: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_views.py' mode='r' encoding='UTF-8'>
+  fh, wc, cs = _f11_scan_patches(open(os.path.join(test_dir, fname)).read(), fname)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1316: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/anjirlib/cli/main.py' mode='r' encoding='UTF-8'>
+  src = open(cli_main.__file__).read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_handover.py:1326: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/anjirlib/core/handover.py' mode='r' encoding='UTF-8'>
+  self.assertIn("clock() >= end", open(core_handover.__file__).read())  # dropping it -> bound fails
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+........................................................./Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/tempfile.py:940: ResourceWarning: Implicitly cleaning up <TemporaryDirectory '/private/tmp/px8-d11/tmpyrenhnuq'>
+  _warnings.warn(warn_message, ResourceWarning)
+................../private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_occupancy.py:2324: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpy4s204mv/bin/codex' mode='w' encoding='UTF-8'>
+  open(codex, "w").write("#!/bin/sh\n")
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_occupancy.py:2327: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpy4s204mv/bin/codex-code-mode-host' mode='w' encoding='UTF-8'>
+  open(host, "w").write("#!/bin/sh\nexit 0\n")
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_occupancy.py:2324: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpy4s204mv/bin/codex' mode='w' encoding='UTF-8'>
+  open(codex, "w").write("#!/bin/sh\n")
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_occupancy.py:2327: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpy4s204mv/bin/codex-code-mode-host' mode='w' encoding='UTF-8'>
+  open(host, "w").write("#!/bin/sh\nexit 0\n")
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_occupancy.py:2324: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpy4s204mv/bin/codex' mode='w' encoding='UTF-8'>
+  open(codex, "w").write("#!/bin/sh\n")
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_occupancy.py:2327: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpy4s204mv/bin/codex-code-mode-host' mode='w' encoding='UTF-8'>
+  open(host, "w").write("#!/bin/sh\nexit 0\n")
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_occupancy.py:2324: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpy4s204mv/bin/codex' mode='w' encoding='UTF-8'>
+  open(codex, "w").write("#!/bin/sh\n")
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_occupancy.py:2327: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/px8-d11/tmpy4s204mv/bin/codex-code-mode-host' mode='w' encoding='UTF-8'>
+  open(host, "w").write("#!/bin/sh\nexit 0\n")
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+...../private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_occupancy.py:1797: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/anjirlib/core/occupancy.py' mode='r' encoding='UTF-8'>
+  self.assertNotIn("DELETE FROM OCCUPANCIES", open(occupancy.__file__).read().upper())
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.............................................................................................................................................................................................anjir: /private/tmp/px8-d11/tmpk5l1vawo/roster.toml: Expected '=' after a key in a key/value pair (at line 1, column 5)
+..............anjir: /private/tmp/px8-d11/tmplg7p0zif/roster.toml: seats.pm.nickname is required
+anjir: /private/tmp/px8-d11/tmplg7p0zif/roster.toml: seats.pm.bogus is not a valid key
+anjir: /private/tmp/px8-d11/tmplg7p0zif/roster.toml: seats.pm.nickname must be a non-empty string
+anjir: /private/tmp/px8-d11/tmplg7p0zif/roster.toml: 'bad name' is not a valid seat name
+anjir: /private/tmp/px8-d11/tmplg7p0zif/roster.toml: Expected '=' after a key in a key/value pair (at line 1, column 5)
+.......anjir: --since takes 90m, 24h, 7d or 2026-09-25T09:00
+................................/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/anjirlib/core/seat_reports.py:714: DeprecationWarning: This process (pid=56477) is multi-threaded, use of fork() may lead to deadlocks in the child.
+  middle = os.fork()
+anjir: seat_reports: --mac-recorder needs --anjir-home HOME
+anjir: seat_reports: only the private --mac-recorder entrypoint is supported
+anjir: seat_reports: only the private --mac-recorder entrypoint is supported
+.......runner: handler failed: BrokenPipeError(32, 'Broken pipe')
+..runner: refused request: expected 3 descriptors, received 0; extra or truncated descriptors are refused
+runner: refused request: expected 3 descriptors, received 4; extra or truncated descriptors are refused
+runner: refused request: expected 0 descriptors, received 3; extra or truncated descriptors are refused
+.runner: connection reader: [Errno 9] Bad file descriptor
+runner: refused connection: peer identity unavailable: [Errno 57] Socket is not connected
+..runner: refused connection: peer identity unavailable: no peer
+..usage: python -B -m anjirlib.core.seat_runner --serve ENDPOINT [--anjir-home HOME]
+usage: python -B -m anjirlib.core.seat_runner --serve ENDPOINT [--anjir-home HOME]
+../Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 65078 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+runner: replacing a dead runner pid=65078 at /private/tmp/px8-d11/he8kquz4/main/sock
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 65144 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+runner: refused connection: peer identity unavailable: [Errno 57] Socket is not connected
+runner: replacing a dead runner pid=65153 at /private/tmp/px8-d11/he8kquz4/forged/sock
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 65155 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 65164 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/traceback.py:241: ResourceWarning: unclosed <socket.socket fd=6, family=1, type=1, proto=0>
+  tb.tb_frame.clear()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+......./private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_seat_runs.py:458: ResourceWarning: unclosed file <_io.BufferedReader name='/private/tmp/px8-d11/tmp181pj5bk/old.db'>
+  before = open(path, "rb").read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_seat_runs.py:463: ResourceWarning: unclosed file <_io.BufferedReader name='/private/tmp/px8-d11/tmp181pj5bk/old.db'>
+  self.assertEqual(open(path, "rb").read(), before)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+................................anjir: --deadline needs a positive number of minutes, --kind send, and no --fyi
+anjir: --deadline needs a positive number of minutes, --kind send, and no --fyi
+anjir: --deadline needs a positive number of minutes, --kind send, and no --fyi
+....................................anjir gate: open block c1 m-550aee76aff0: terra answered blocking to you :: 'blocking: fix x'
+anjir gate: orphaned block c1 m-3630dfa26202: terra answered blocking to cc (dead) :: 'blocking: fix x'; take it over with anjir adopt --block m-3630dfa26202
+anjir gate: commits and pushes are refused until the reviewer answers OK to a revision sent with --verdict, or the user runs anjir waive --msg M --reason R --by-user
+anjir: name taken is bound to a live session (codex other-thread)
+............anjir: roster.toml invalid: /private/tmp/px8-d11/tmpt5_ao0wa/roster.toml: Expected '=' after a key in a key/value pair (at line 1, column 6); seat migration deferred; showing plain names
+..................................anjir gate: could not check (file is not a database); not gating
+.anjir gate: open block c1 m-f84e010cdaef: terra answered blocking to you :: 'blocking: fix x'
+anjir gate: commits and pushes are refused until the reviewer answers OK to a revision sent with --verdict, or the user runs anjir waive --msg M --reason R --by-user
+..........anjir: --verdict needs --kind send and no --fyi
+anjir: --verdict needs --kind send and no --fyi
+.........../private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_verdicts.py:313: ResourceWarning: unclosed file <_io.BufferedReader name='/private/tmp/px8-d11/tmp1xtievtk/b2a.db'>
+  before = open(path, "rb").read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_verdicts.py:318: ResourceWarning: unclosed file <_io.BufferedReader name='/private/tmp/px8-d11/tmp1xtievtk/b2a.db'>
+  self.assertEqual(open(path, "rb").read(), before)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+....anjir: waive needs --by-user from the user's own terminal
+.....................
+----------------------------------------------------------------------
+Ran 853 tests in 347.389s
+
+OK
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+you now hold seat pm (from claude-aaaa1111)
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+offer h-c85c3f54b263 for seat pm: open until accepted or cancelled; you still hold pm.
+launch: claude --model opus --permission-mode auto 'Run anjir whoami, then run anjir handover accept --seat pm, then read /private/tmp/px8-d11/tmpfe_l3rui/remember.md and continue as pm.'
+offer h-c85c3f54b263 for seat pm cancelled
+profile for seat pm delivered
+claude-dddd4444
+{"msg_id": "m-9492a2c5a723", "results": {"terra": "sent"}}
+{"msg_id": "m-58cc3d453c93", "results": {"terra": "sent"}}
+claude-dddd4444
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+{"msg_id": "m-dae29ae00016", "results": {"fab": "sent"}}
+{"msg_id": "m-f93e81098574", "results": {"fab": "sent"}}
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat solo delivered
+claude-sid2
+seat pm@p actor=pm
+profile for seat pm not delivered: not_alive; run anjir whoami
+codex-t9
+seat luna@p actor=luna
+profile for seat luna delivered
+claude-sid2
+seat pm@p actor=pm
+profile for seat pm delivered
+cc
+claude-sid2
+seat pm@p actor=pm
+not-a-seat
+SEATS
+  pm     Om Pusing      Project Manager      -      vacant actor=none
+claude-sid-new
+seat cc@p actor=cc
+STANDUP 2026-10-20 10:07 .. 2026-10-21 10:07 (project p)
+TEAM
+  cc     claude alive fake-model  sent 1 received 0
+  terra  codex  alive fake-model  sent 0 received 1
+  fab    claude alive fake-model  sent 0 received 0
+CONVERSATIONS
+  c1  cc, terra  1 msgs  hops 1/12  last 10:07  open
+NEEDS ATTENTION
+  (none)
+TOTALS
+  messages 1  notices 0  verdicts ok 0 blocking 0
+cc claude model=?
+no seat: name cc is not in roster.toml
+1048156919748625 client writing run signal=None
+1048156926883708 client wrote run signal=None
+1048158118202166 client injecting SIGINT during SIGTERM cancel send
+1048158133538666 client writing cancel signal=15
+1048158144786458 client wrote cancel signal=15
+1048158153219166 client writing cancel signal=2
+1048158165211458 client wrote cancel signal=2
+1048159416041000 daemon handle-returned cancels=[15, 2]
+1048159426854416 daemon reader-observed cancels=[15, 2]
+adopted m-3630dfa26202
+writer deadline 2.155 unchanged/integrity ok; replacement retained
+exclusive destination refused; actual restore transaction-free; initial writer refused
+reader restore elapsed 5.052 retained old rows; pending restore succeeded; next connect retried checkpoint
+{"msg_id": "m-06649aafc3c3", "results": {"terra": "sent"}}

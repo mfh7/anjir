@@ -1,0 +1,19 @@
+SESSIONS
+  boomer               boom   ?     model=rec-boom (transcript) project=-
+  cc seat=cc@p (Om Pusing, PM) actor=Om Pusing claude alive model=live-model (live) project=-
+  lone                 claude alive model=live-model (live) project=-
+  mystery              gemini ?     model=? (?) project=-
+  olddead              claude dead  model=rec-old (transcript) project=-
+  terra seat=terra@p (Terra, Reviewer) actor=Terra codex  alive model=live-model (live) project=-
+  (1 dead auto-named sessions hidden; --all-sessions shows them)
+HANDOVER
+  alpha  from cc (claude sid-cc-1)  open 5 min  model~opus mode=auto  to=terra  backup=-
+  beta  from olddead (claude n-olddea)  open 20 min  model~any mode=plan  to=any  backup=-
+CONVERSATIONS
+  c2                   open    hops=1/6 peer_ext=0/2
+NEEDS ATTENTION
+  handover of beta: sender dead, no live backup, seat unowned
+OPEN VERDICTS
+UNANSWERED
+  c2 c2q other->lone stale 50m :: 'c2 question'
+UNDELIVERED EVENTS

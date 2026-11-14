@@ -1,0 +1,272 @@
+[
+ {
+  "id": "M22-cli-remove-codex-stop-arm",
+  "row": "M22",
+  "target": "anjirlib/cli/main.py",
+  "property": "the CLI early guard suppresses codex-stop inside a seat",
+  "tests": [
+   "test_pm_launcher.py"
+  ],
+  "edits": [
+   {
+    "anchor": "    if a.cmd in ('codex-stop', 'session-start') and os.environ.get('ANJIR_SEAT_RUN'):\n        return 0  # PX8 R15: a seat hook is a silent no-op before any input, marker or database access\n",
+    "replacement": "    if a.cmd in ('session-start',) and os.environ.get('ANJIR_SEAT_RUN'):\n        return 0  # PX8 R15: a seat hook is a silent no-op before any input, marker or database access\n"
+   }
+  ]
+ },
+ {
+  "id": "M22-cli-remove-session-start-arm",
+  "row": "M22",
+  "target": "anjirlib/cli/main.py",
+  "property": "the CLI early guard suppresses session-start inside a seat",
+  "tests": [
+   "test_pm_launcher.py"
+  ],
+  "edits": [
+   {
+    "anchor": "    if a.cmd in ('codex-stop', 'session-start') and os.environ.get('ANJIR_SEAT_RUN'):\n        return 0  # PX8 R15: a seat hook is a silent no-op before any input, marker or database access\n",
+    "replacement": "    if a.cmd in ('codex-stop',) and os.environ.get('ANJIR_SEAT_RUN'):\n        return 0  # PX8 R15: a seat hook is a silent no-op before any input, marker or database access\n"
+   }
+  ]
+ },
+ {
+  "id": "M22-cli-remove-guard",
+  "row": "M22",
+  "target": "anjirlib/cli/main.py",
+  "property": "both CLI hooks are suppressed by one early return",
+  "tests": [
+   "test_pm_launcher.py"
+  ],
+  "edits": [
+   {
+    "anchor": "    if a.cmd in ('codex-stop', 'session-start') and os.environ.get('ANJIR_SEAT_RUN'):\n        return 0  # PX8 R15: a seat hook is a silent no-op before any input, marker or database access\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M22-cli-move-after-marker",
+  "row": "M22",
+  "target": "anjirlib/cli/main.py",
+  "property": "the CLI guard precedes note_venv_was_broken",
+  "tests": [
+   "test_pm_launcher.py"
+  ],
+  "edits": [
+   {
+    "anchor": "    if a.cmd in ('codex-stop', 'session-start') and os.environ.get('ANJIR_SEAT_RUN'):\n        return 0  # PX8 R15: a seat hook is a silent no-op before any input, marker or database access\n    note_venv_was_broken()\n",
+    "replacement": "    note_venv_was_broken()\n    if a.cmd in ('codex-stop', 'session-start') and os.environ.get('ANJIR_SEAT_RUN'):\n        return 0  # PX8 R15: a seat hook is a silent no-op before any input, marker or database access\n"
+   }
+  ]
+ },
+ {
+  "id": "M22-cli-move-after-bootstrap-input",
+  "row": "M22",
+  "target": "anjirlib/cli/main.py",
+  "property": "the CLI guard precedes the bootstrap/input of the codex-stop arm",
+  "tests": [
+   "test_pm_launcher.py"
+  ],
+  "edits": [
+   {
+    "anchor": "    if a.cmd in ('codex-stop', 'session-start') and os.environ.get('ANJIR_SEAT_RUN'):\n        return 0  # PX8 R15: a seat hook is a silent no-op before any input, marker or database access\n",
+    "replacement": "    if a.cmd == 'session-start' and os.environ.get('ANJIR_SEAT_RUN'):\n        return 0  # PX8 R15: a seat hook is a silent no-op before any input, marker or database access\n"
+   },
+   {
+    "anchor": "            payload = json.loads(sys.stdin.read() or \"{}\")\n            outbox.codex_stop(conn,",
+    "replacement": "            payload = json.loads(sys.stdin.read() or \"{}\")\n            if os.environ.get('ANJIR_SEAT_RUN'):\n                return 0\n            outbox.codex_stop(conn,"
+   }
+  ]
+ },
+ {
+  "id": "M22-cli-empty-tag-suppresses",
+  "row": "M22",
+  "target": "anjirlib/cli/main.py",
+  "property": "the CLI guard keys on a nonempty tag, so an empty value takes the normal path",
+  "tests": [
+   "test_pm_launcher.py"
+  ],
+  "edits": [
+   {
+    "anchor": "    if a.cmd in ('codex-stop', 'session-start') and os.environ.get('ANJIR_SEAT_RUN'):\n        return 0  # PX8 R15: a seat hook is a silent no-op before any input, marker or database access\n",
+    "replacement": "    if a.cmd in ('codex-stop', 'session-start') and 'ANJIR_SEAT_RUN' in os.environ:\n        return 0  # PX8 R15: a seat hook is a silent no-op before any input, marker or database access\n"
+   }
+  ]
+ },
+ {
+  "id": "M22-handoffs-remove-return",
+  "row": "M22",
+  "target": "anjirlib/core/handoffs.py",
+  "property": "the direct session_start_main caller is suppressed inside a seat",
+  "tests": [
+   "test_pm_launcher.py",
+   "test_handoffs.py"
+  ],
+  "edits": [
+   {
+    "anchor": "    if env.get(\"ANJIR_SEAT_RUN\"):\n        return 0  # PX8 R15: a seat run has no session hook; silent before the deadline, the input or any state\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M22-handoffs-move-after-deadline-input",
+  "row": "M22",
+  "target": "anjirlib/core/handoffs.py",
+  "property": "the handoffs guard precedes the deadline and the stdin read",
+  "tests": [
+   "test_pm_launcher.py",
+   "test_handoffs.py"
+  ],
+  "edits": [
+   {
+    "anchor": "    if env.get(\"ANJIR_SEAT_RUN\"):\n        return 0  # PX8 R15: a seat run has no session hook; silent before the deadline, the input or any state\n    conn, text, claimed = None, None, []\n    try:\n        with _deadline(SESSION_START_BUDGET):\n            payload = json.loads((stdin or sys.stdin).read() or \"{}\")\n",
+    "replacement": "    conn, text, claimed = None, None, []\n    try:\n        with _deadline(SESSION_START_BUDGET):\n            payload = json.loads((stdin or sys.stdin).read() or \"{}\")\n            if env.get(\"ANJIR_SEAT_RUN\"):\n                return 0\n"
+   }
+  ]
+ },
+ {
+  "id": "M22-handoffs-move-after-state",
+  "row": "M22",
+  "target": "anjirlib/core/handoffs.py",
+  "property": "the handoffs guard precedes the database connect",
+  "tests": [
+   "test_pm_launcher.py",
+   "test_handoffs.py"
+  ],
+  "edits": [
+   {
+    "anchor": "    if env.get(\"ANJIR_SEAT_RUN\"):\n        return 0  # PX8 R15: a seat run has no session hook; silent before the deadline, the input or any state\n    conn, text, claimed = None, None, []\n    try:\n        with _deadline(SESSION_START_BUDGET):\n            payload = json.loads((stdin or sys.stdin).read() or \"{}\")\n            with _deferred_suppressed():  # D14: a hook never prints the deferred-migration warning\n                conn = db.connect(timeout=1)  # Fabian plan #3: a locked database costs 1 s per statement, not 10 s\n",
+    "replacement": "    conn, text, claimed = None, None, []\n    try:\n        with _deadline(SESSION_START_BUDGET):\n            payload = json.loads((stdin or sys.stdin).read() or \"{}\")\n            with _deferred_suppressed():  # D14: a hook never prints the deferred-migration warning\n                conn = db.connect(timeout=1)  # Fabian plan #3: a locked database costs 1 s per statement, not 10 s\n            if env.get(\"ANJIR_SEAT_RUN\"):\n                return 0\n"
+   }
+  ]
+ },
+ {
+  "id": "M22-handoffs-empty-tag-suppresses",
+  "row": "M22",
+  "target": "anjirlib/core/handoffs.py",
+  "property": "the handoffs guard keys on a nonempty tag, so an empty value takes the normal path",
+  "tests": [
+   "test_pm_launcher.py",
+   "test_handoffs.py"
+  ],
+  "edits": [
+   {
+    "anchor": "    if env.get(\"ANJIR_SEAT_RUN\"):\n        return 0  # PX8 R15: a seat run has no session hook; silent before the deadline, the input or any state\n",
+    "replacement": "    if \"ANJIR_SEAT_RUN\" in env:\n        return 0  # PX8 R15: a seat run has no session hook; silent before the deadline, the input or any state\n"
+   }
+  ]
+ },
+ {
+  "id": "M22-outbox-remove-return",
+  "row": "M22",
+  "target": "anjirlib/core/outbox.py",
+  "property": "the direct codex_stop caller is suppressed inside a seat",
+  "tests": [
+   "test_pm_launcher.py",
+   "test_outbox.py"
+  ],
+  "edits": [
+   {
+    "anchor": "    if os.environ.get(\"ANJIR_SEAT_RUN\"):\n        return  # PX8 R15: a seat run drains no outbox and touches neither the payload nor the caller's connection\n",
+    "replacement": ""
+   }
+  ]
+ },
+ {
+  "id": "M22-outbox-move-after-adapters-now",
+  "row": "M22",
+  "target": "anjirlib/core/outbox.py",
+  "property": "the outbox guard precedes the adapter and clock defaults",
+  "tests": [
+   "test_pm_launcher.py",
+   "test_outbox.py"
+  ],
+  "edits": [
+   {
+    "anchor": "    if os.environ.get(\"ANJIR_SEAT_RUN\"):\n        return  # PX8 R15: a seat run drains no outbox and touches neither the payload nor the caller's connection\n    adapters = adapters or adapters_module.ADAPTERS\n    now = time.time() if now is None else now\n",
+    "replacement": "    adapters = adapters or adapters_module.ADAPTERS\n    now = time.time() if now is None else now\n    if os.environ.get(\"ANJIR_SEAT_RUN\"):\n        return  # PX8 R15: a seat run drains no outbox and touches neither the payload nor the caller's connection\n"
+   }
+  ]
+ },
+ {
+  "id": "M22-outbox-move-after-payload",
+  "row": "M22",
+  "target": "anjirlib/core/outbox.py",
+  "property": "the outbox guard precedes every payload read",
+  "tests": [
+   "test_pm_launcher.py",
+   "test_outbox.py"
+  ],
+  "edits": [
+   {
+    "anchor": "    if os.environ.get(\"ANJIR_SEAT_RUN\"):\n        return  # PX8 R15: a seat run drains no outbox and touches neither the payload nor the caller's connection\n    adapters = adapters or adapters_module.ADAPTERS\n    now = time.time() if now is None else now\n    thread, turn = payload.get(\"session_id\"), payload.get(\"turn_id\")\n",
+    "replacement": "    adapters = adapters or adapters_module.ADAPTERS\n    now = time.time() if now is None else now\n    thread, turn = payload.get(\"session_id\"), payload.get(\"turn_id\")\n    if os.environ.get(\"ANJIR_SEAT_RUN\"):\n        return  # PX8 R15: a seat run drains no outbox and touches neither the payload nor the caller's connection\n"
+   }
+  ]
+ },
+ {
+  "id": "M22-outbox-move-after-connection",
+  "row": "M22",
+  "target": "anjirlib/core/outbox.py",
+  "property": "the outbox guard precedes the caller-connection access",
+  "tests": [
+   "test_pm_launcher.py",
+   "test_outbox.py"
+  ],
+  "edits": [
+   {
+    "anchor": "    if os.environ.get(\"ANJIR_SEAT_RUN\"):\n        return  # PX8 R15: a seat run drains no outbox and touches neither the payload nor the caller's connection\n    adapters = adapters or adapters_module.ADAPTERS\n    now = time.time() if now is None else now\n    thread, turn = payload.get(\"session_id\"), payload.get(\"turn_id\")\n    if not thread or not turn:\n        with db.tx(conn):\n            db.event(conn, \"stop_payload_invalid\", keys=sorted(payload))\n        return\n    cwd, model = payload.get(\"cwd\") or os.getcwd(), payload.get(\"model\")\n    existing = sessions.session_by_native(conn, \"codex\", thread)\n",
+    "replacement": "    adapters = adapters or adapters_module.ADAPTERS\n    now = time.time() if now is None else now\n    thread, turn = payload.get(\"session_id\"), payload.get(\"turn_id\")\n    if not thread or not turn:\n        with db.tx(conn):\n            db.event(conn, \"stop_payload_invalid\", keys=sorted(payload))\n        return\n    cwd, model = payload.get(\"cwd\") or os.getcwd(), payload.get(\"model\")\n    existing = sessions.session_by_native(conn, \"codex\", thread)\n    if os.environ.get(\"ANJIR_SEAT_RUN\"):\n        return\n"
+   }
+  ]
+ },
+ {
+  "id": "M22-outbox-empty-tag-suppresses",
+  "row": "M22",
+  "target": "anjirlib/core/outbox.py",
+  "property": "the outbox guard keys on a nonempty tag, so an empty value takes the normal path",
+  "tests": [
+   "test_pm_launcher.py",
+   "test_outbox.py"
+  ],
+  "edits": [
+   {
+    "anchor": "    if os.environ.get(\"ANJIR_SEAT_RUN\"):\n        return  # PX8 R15: a seat run drains no outbox and touches neither the payload nor the caller's connection\n",
+    "replacement": "    if \"ANJIR_SEAT_RUN\" in os.environ:\n        return  # PX8 R15: a seat run drains no outbox and touches neither the payload nor the caller's connection\n"
+   }
+  ]
+ },
+ {
+  "id": "M22-outbox-touch-caller-conn",
+  "row": "M22",
+  "target": "anjirlib/core/outbox.py",
+  "property": "a suppressed codex_stop never touches the caller-owned connection",
+  "tests": [
+   "test_pm_launcher.py",
+   "test_outbox.py"
+  ],
+  "edits": [
+   {
+    "anchor": "    if os.environ.get(\"ANJIR_SEAT_RUN\"):\n        return  # PX8 R15: a seat run drains no outbox and touches neither the payload nor the caller's connection\n",
+    "replacement": "    if os.environ.get(\"ANJIR_SEAT_RUN\"):\n        conn.in_transaction\n        return  # PX8 R15: a seat run drains no outbox and touches neither the payload nor the caller's connection\n"
+   }
+  ]
+ },
+ {
+  "id": "M22-outbox-close-caller-conn",
+  "row": "M22",
+  "target": "anjirlib/core/outbox.py",
+  "property": "a suppressed codex_stop never closes the caller-owned connection",
+  "tests": [
+   "test_pm_launcher.py",
+   "test_outbox.py"
+  ],
+  "edits": [
+   {
+    "anchor": "    if os.environ.get(\"ANJIR_SEAT_RUN\"):\n        return  # PX8 R15: a seat run drains no outbox and touches neither the payload nor the caller's connection\n",
+    "replacement": "    if os.environ.get(\"ANJIR_SEAT_RUN\"):\n        conn.close()\n        return  # PX8 R15: a seat run drains no outbox and touches neither the payload nor the caller's connection\n"
+   }
+  ]
+ }
+]

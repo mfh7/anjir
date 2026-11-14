@@ -1,0 +1,63 @@
+{
+  "status": "illustrative-not-token-fit-or-launch-acceptance",
+  "serialization": "anjir-pi/docs/evidence/d0/BATCH-A-LOCAL-SOURCE-SERIALIZATION.json",
+  "sha256": "004da775359c828292cab21fbfe47e8751adebc3b95692eb5fd18414f65d17d7",
+  "utf8_bytes": 161581,
+  "unicode_characters": 161098,
+  "source_count": 8,
+  "local_tokenizer_packages": {
+    "transformers": false,
+    "tokenizers": false,
+    "tiktoken": false,
+    "sentencepiece": false
+  },
+  "exact_glm53_token_count": null,
+  "method": "Illustrative characters/4 rounded up, NOT tokenizer measurement or upper bound. Final prompts, model framing and final spec/review outputs absent. Added assumed preceding output budgets, not observed tokens. No Claude quota/cost equivalence established. Reviewer cost/fractions unavailable; no implicit provider substitution.",
+  "scenario": [
+    {
+      "role": "author",
+      "scenario_input_tokens_NOT_MEASURED": 40275,
+      "proposed_output_tokens": 16000,
+      "glm53_equivalent_peak_credits": 66.1898,
+      "offpeak_credits": 33.0949,
+      "peak_percent_lite_5h": 3.3095,
+      "peak_percent_lite_week": 0.6619,
+      "model": "zai/glm-5.3"
+    },
+    {
+      "role": "review",
+      "scenario_input_tokens_NOT_MEASURED": 56275,
+      "proposed_output_tokens": 8000,
+      "glm53_equivalent_peak_credits": null,
+      "offpeak_credits": null,
+      "peak_percent_lite_5h": null,
+      "peak_percent_lite_week": null,
+      "model": "Opus"
+    },
+    {
+      "role": "conditional_patch",
+      "scenario_input_tokens_NOT_MEASURED": 64275,
+      "proposed_output_tokens": 12000,
+      "glm53_equivalent_peak_credits": 73.1497,
+      "offpeak_credits": 36.5749,
+      "peak_percent_lite_5h": 3.6575,
+      "peak_percent_lite_week": 0.7315,
+      "model": "zai/glm-5.3"
+    },
+    {
+      "role": "delta_recheck",
+      "scenario_input_tokens_NOT_MEASURED": 76275,
+      "proposed_output_tokens": 4000,
+      "glm53_equivalent_peak_credits": null,
+      "offpeak_credits": null,
+      "peak_percent_lite_5h": null,
+      "peak_percent_lite_week": null,
+      "model": "Opus"
+    }
+  ],
+  "actual_opus_cost_and_quota_fraction": null,
+  "provider_context_claim": 1000000,
+  "provider_output_claim": 128000,
+  "measured_route_context_and_output_limits": null,
+  "glm_only_total_peak_credits": 139.3395
+}

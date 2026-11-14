@@ -1,0 +1,108 @@
+== pgrep -fl px8-d10 (fixture processes of this run)
+(none)
+
+== ps: this seat's copy or TMPDIR, excluding this seat's own launcher/CLI/pi
+ 9265  9263 tee /private/tmp/px8-d10/proc-check.txt
+
+== every /tmp path named by a recorded command of this run
+/private/tmp/px8-d10/loop30.sh
+/private/tmp/px8-d10/mut10
+/private/tmp/px8-d10/seat-area
+/tmp|/private/tmp|mkdtemp|TemporaryDirectory|NamedTemporaryFile|bind\(|open\(|write_text|write_bytes|mkdir|HOME|expanduser
+
+== /private/tmp, /private/tmp/anjir, /private/tmp/anjir-ctl (python lstat scan; baseline = first command of this run)
+baseline = mtime of the run's first command (20261020T160227ZZ) = 1792512147
+-- /private/tmp
+   total entries=497  newer-than-baseline=9
+   NEW 2026-10-20T16:15:46Z uid=501 zeb_def_ipc_75882
+   NEW 2026-10-20T17:00:00Z uid=501 jiti
+   NEW 2026-10-20T17:00:57Z uid=501 codex-daemon-501
+   NEW 2026-10-20T17:00:58Z uid=501 basechk
+   NEW 2026-10-20T17:01:45Z uid=501 claude-501
+   NEW 2026-10-20T17:16:18Z uid=501 zeb_def_ipc_16774
+   NEW 2026-10-20T18:16:49Z uid=501 zeb_def_ipc_21411
+   NEW 2026-10-20T19:17:21Z uid=501 zeb_def_ipc_36536
+   NEW 2026-10-20T19:52:07Z uid=501 px8-d10
+-- /private/tmp/anjir
+   total entries=2  newer-than-baseline=0
+   (no new entry)
+-- /private/tmp/anjir-ctl
+   (does not exist)
+
+== direct /private/tmp delta across a suite run (python lstat snapshot before/after, not find)
+command: .devrun/px8/dev/20261020T195456Z-U-tmpdelta-5files (the five migrated files) and 20261020T195603Z-S-delta-probe (full S, Ran 852 OK)
+added: []
+removed: []
+changed: ['px8-d10']
+
+full S (20261020T195603Z-S-delta-probe, Ran 852 tests OK):
+added: []
+removed: []
+changed: ['px8-d10']
+
+=> after the Task-10 change a full suite run creates NOTHING new directly under /private/tmp (not even a stale
+   /tmp/anjir-pi-* or /tmp/anjir-test-*.sock); the only changed entry is this run's own TMPDIR (/private/tmp/px8-d10),
+   whose mtime moves as the suite writes its own fixtures inside it.
+
+== classification of the entries whose mtime is newer than this run's baseline
+   /private/tmp/px8-d10            this run's TMPDIR (the brief's launcher value; the only entry this run owns)
+   /private/tmp/zeb_def_ipc_*       another session's Zebra/ABAP IPC sockets (one new socket per hour; no command of this run names them)
+   /private/tmp/jiti, /private/tmp/codex-daemon-501, /private/tmp/claude-501, /private/tmp/cc-socks
+                                    the harness's own scratch dirs of the current user (excluded by process §2.6; not this run's writes)
+   /private/tmp/basechk            another seat's probe tree (already named as pre-existing in dev-8-mutation/tmpcheck.txt; no command of this run names it)
+
+   Proof that none of these is this run's write: grep -h '^cmd=' .devrun/px8/dev/*.cmd names only /private/tmp/px8-d10/… paths (see above), and the
+   before/after snapshot delta across a full S run shows no added or removed direct entry.
+
+== /private/tmp/anjir and /private/tmp/anjir-ctl
+   /private/tmp/anjir: s24 s29 — the two pre-existing entries; no new entry (scan above: newer-than-baseline=0)
+   /private/tmp/anjir-ctl: does not exist
+
+== final state (after the final suite, both 30x loops and the background-job suite)
+HEAD = 03ce2e3a3e87b9d1b1c5e439ea6c76a9bbe0e4af (03ce2e3 docs(px8): Task 10 process and /private/tmp checks)
+git status --short:
+ M docs/evidence/px8/dev-10-mutation/process-and-tmp-checks.txt
+?? BRIEF.md
+
+shasum -a 256 -c of the eleven changed files against the hashes recorded BEFORE the loops:
+anjirlib/core/seat_runner.py: OK
+anjirlib/core/seat_recorder.py: OK
+anjirlib/cli/main.py: OK
+tests/support.py: OK
+tests/test_seat_runner.py: OK
+tests/test_seat_sandbox.py: OK
+tests/test_pi_adapter.py: OK
+tests/test_send.py: OK
+tests/test_pi_register.py: OK
+tests/test_adapters.py: OK
+tests/test_verdicts.py: OK
+
+pgrep -fl px8-d10 -> (none): no fixture process, daemon or child of this run is alive
+
+direct /private/tmp delta since the pre-loop snapshot:
+   added: ['zeb_def_ipc_50979']  (another session's Zebra/ABAP IPC socket, srwxr-xr-x, 03:17Z — hourly cadence, not this run)
+   removed: []   changed: ['px8-d10'] (this run's own TMPDIR)
+   /private/tmp/anjir: s24 s29 (unchanged, pre-existing); /private/tmp/anjir-ctl: does not exist
+
+== pre-existing Task-9 signal-test flake (NOT caused by Task 10)
+This run saw one failure in ~150 file-level runs of test_seat_runs_process.py: loop run 13 of
+20261020T214221Z-loop30-process-at-report (ERROR test_s14_signal_forwarding, subprocess.TimeoutExpired
+after 15 s on the two-signal subtest).
+
+Evidence that it predates Task 10:
+- the same subtest fails at baseline 5d0a576 (Task 9 tip) in a --no-hardlinks clone under $TMPDIR:
+  $TMPDIR/base5d0a576, first run of $TMPDIR/flakebase.sh (fb.1.err, same TimeoutExpired, first subtest).
+- Task 10's seat_runner.py diff touches no cancel/reader/signal/_reply/lock line (grep of the diff is empty):
+  the change is resolve_pi_session, its pre-expand_policy call (harness=='pi' only) and <area>/pi-session creation.
+- the failing test drives harness 'claude', so it never reaches any Task-10 line.
+- after the flake, 30 consecutive file runs of the same file were green ($TMPDIR/filehunt.sh, 30/30),
+  and 40 consecutive -k test_s14_signal_forwarding runs were green ($TMPDIR/s14hunt.sh, 40/40).
+
+No Task-10 code or test change was made in response: the test belongs to Task 9 and is out of this task's
+scope, so it is disclosed here for the pm rather than silently patched.
+
+== later observation (during the same run, hours later): other seats' TMPDIRs were removed by the pm
+removed since the first snapshot: pf-c4 pf-q2 px8-d9 px8-d9b…px8-d9g px8-g9 px8-g9e/f/g (other seats' dirs, not this run's)
+added since the first snapshot: zeb_def_ipc_5740/_35344/_50979/_67931 (another session's hourly IPC sockets)
+this run's TMPDIR /private/tmp/px8-d10 is still present; /private/tmp/anjir still holds only s24 s29;
+/private/tmp/anjir-ctl still does not exist.

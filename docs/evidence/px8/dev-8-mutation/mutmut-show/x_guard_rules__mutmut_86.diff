@@ -1,0 +1,12 @@
+# anjirlib.core.seat_runs.x_guard_rules__mutmut_86: survived
+--- anjirlib/core/seat_runs.py
++++ anjirlib/core/seat_runs.py
+@@ -12,7 +12,7 @@
+         hits = [(p, next((r for r in rows if r["phase"] == p and r["model"] == model), None)) for p in ("develop", "qa")]
+         hits = [(p, r) for p, r in hits if r]
+         if hits:
+-            out.append(Rule("model-separation", f"model {model} also ran " + ", ".join(f"{p} ({r['id']})" for p, r in hits)))
++            out.append(Rule("model-separation", f"model {model} also ran " + ", ".join(f"{p} ({r['ID']})" for p, r in hits)))
+     if model.startswith("claude-") and seat != "co-pm":
+         history = [r for r in rows if r["phase"] == phase and r["seat"] == seat and r["model"].startswith("claude-")]
+         if history and history[-1]["verdict"] == "ok":

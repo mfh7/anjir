@@ -1,0 +1,10 @@
+SESSIONS
+  cc                   claude alive model=fake-model (live) project=-
+  terra                codex  alive model=fake-model (live) project=-
+CONVERSATIONS
+  c1                   open    hops=3/12 peer_ext=0/1
+NEEDS ATTENTION
+OPEN VERDICTS
+  c1 m-000000000003 cc->terra verdict pending (unacked) 0m
+UNANSWERED
+UNDELIVERED EVENTS

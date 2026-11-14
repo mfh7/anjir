@@ -1,0 +1,22 @@
+..............F...
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='command-nonzero')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 277, in query_verdict_matrix
+    case.assertEqual(rc, expected_rc, text)
+AssertionError: 1 != 0 : containment project=p-v slice=px8 since=2023-11-14T22:13:20Z seats=1 result=fail
+run r-1 kind=seat backend=mac-seatbelt self-test=pass state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings []
+
+----------------------------------------------------------------------
+Ran 18 tests in 3.295s
+
+FAILED (failures=1)

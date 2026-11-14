@@ -1,0 +1,6 @@
+test_claude_deliver_over_socket (test_adapters.TestAdapters.test_claude_deliver_over_socket) ... skipped 'AF_UNIX socket path is 131 bytes, over the 100-byte bound: /private/tmp/pf-d3/longtmpdirlongtmpdirlongtmpdirlongtmpdirlongtmpdirlongtmpdirlongtmpdirlongtmpdirlongtmpdir/anjir-test-28916.sock'
+
+----------------------------------------------------------------------
+Ran 1 test in 0.008s
+
+OK (skipped=1)

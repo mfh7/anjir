@@ -1,0 +1,109 @@
+# Task 12 re-recorded plan file:line anchors (plan revision 5), taken from THIS tree.
+#
+# The plan's own anchors predate Tasks 1-11 (it was written against 818-test base `78a0734`); every anchor this
+# task cites was therefore re-recorded here from the actual files. The command block below is the exact
+# generator: its verbatim output follows each heading. `grep -n` output is quoted as produced.
+#
+# Generator (run from the copy root; output copied below unchanged):
+#   grep -n 'TOP_KEYS =\|MAC_ONLY_IDS =\|VPS_ONLY_IDS =\|^def runtime_roots\|^def expand_policy\|^def policy_hash\|^def validate_harness\|^def pm_harness_family\|^def validate_pm_harness\|^def provision_grants\|^def area_path\|^def control_path\|^def write_profile\|^def mac_profile\|^def vps_argv\|^def git_root\|^PM_HARNESSES' anjirlib/core/seat_sandbox.py
+#   grep -n '^PM_KEYS =\|^PM_KIND =\|^PM_MODE =\|^PM_ACCEPTED_KEYS =\|^def validate_payload\|    def accept_pm\|^def handle_request\|^PM_POLL =\|^def _pm_argv_prefix\|^def _pm_project\|^def _pm_ledger\|^def _pm_insert\|^def register_pm\|^def _close_pm_row\|^def _pm_ingest\|^def _finish_pm\|^def _start_pm_monitor\|^def _pm_watch\|^def recover_pm_sessions\|^def _stop_pm_monitors\|^def ensure_runner\|^def _ensure_recorder\|^def main' anjirlib/core/seat_runner.py
+#   grep -n '^def ' anjirlib/core/pm_launcher.py
+#   grep -n 'import anjirlib.core.pm_launcher\|pl = sub.add_parser\|pl.add_argument\|if a.cmd == "pm-launch"\|return pm_launcher.launch' anjirlib/cli/main.py
+#   grep -n '^def context_pointers\|^def context_pointer_warnings' anjirlib/core/occupancy.py
+#   grep -n '^def ensure_mac_recorder\|^def register_database\|^def ingest_mac\|^def ingest_trace' anjirlib/core/seat_reports.py
+#   grep -n '"pm": \[' anjirlib/core/seat-write-list.json
+#   grep -n 'def test_' tests/test_pm_launcher.py tests/test_seat_runner.py tests/test_refresh.py
+
+## seat_sandbox.py
+40:TOP_KEYS = ("version", "harnesses", "shared_cache", "pm")
+46:MAC_ONLY_IDS = frozenset({"pm-trash-mac", "pm-var-folders", "pm-library-caches"})
+47:VPS_ONLY_IDS = frozenset({"pm-trash-vps"})
+172:def runtime_roots(platform):
+293:def expand_policy(policy, *, harness, platform, home, uid, cwd, project_id, area,
+399:def policy_hash(expanded):
+458:def git_root(path):
+534:def validate_harness(argv, env, resume_run):
+632:PM_HARNESSES = ("claude", "pi")
+635:def pm_harness_family(argv):
+660:def validate_pm_harness(argv, env):
+677:def provision_grants(expanded):
+769:def area_path(project_id, run_id, platform):
+777:def control_path(expanded, run_id, purpose=None):
+783:def write_profile(expanded, project_id, run_id, text):
+848:def mac_profile(expanded, run_id, control, *, pm=False, ctl=False):
+884:def vps_argv(expanded, argv, trace_path, trace_names, *, append=False):
+
+## seat_runner.py
+41:PM_KEYS = frozenset({"kind", "mode", "argv", "model", "project_id", "cwd", "project_root", "worktrees_root",
+43:PM_KIND = "pm-session"
+44:PM_MODE = "register"
+45:PM_ACCEPTED_KEYS = ("run_id", "area", "profile_path", "sandbox_backend", "write_list_hash", "argv_prefix")
+326:def validate_payload(verb, payload):
+576:    def accept_pm(self, info):
+1027:def handle_request(frame, fds, peer, connection):
+1669:PM_POLL = 0.05  # how often a PM monitor re-checks its registered start identity
+1674:def _pm_argv_prefix(expanded, run_id, argv, project, platform, capabilities=None):
+1693:def _pm_project(payload):
+1723:def _pm_ledger(payload, uid):
+1756:def _pm_insert(conn, payload, run_id, *, project, area, expanded, platform, peer, started):
+1782:def register_pm(payload, peer):
+1821:def _close_pm_row(conn, run_id, ended):
+1827:def _pm_ingest(ledger, run_id, platform, anjir_home):
+1861:def _finish_pm(run_id, ledger, platform, anjir_home):
+1878:def _start_pm_monitor(run_id, pid, start, anjir_home, ledger=None, platform=None):
+1893:def _pm_watch(run_id, pid, start, anjir_home, ledger, platform, stop):
+1929:def recover_pm_sessions(anjir_home):
+1968:def _stop_pm_monitors(timeout=5):
+2005:def ensure_runner(*, python, anjir_home, endpoint=None):
+2055:def _ensure_recorder(anjir_home):
+2075:def main(argv=None):
+
+## pm_launcher.py
+41:def _home():
+46:def _anjir_home():
+51:def _python():
+56:def _launch_argv(project_root, worktrees_root, model, argv):
+65:def _session_script(wrapper, run_id, project_root, worktrees_root, model, executable):
+91:def _check_project(project_root, worktrees_root):
+109:def _env_for_pm(env):
+116:def _send_registration(sock, payload):
+139:def launch(argv, *, project_root, worktrees_root, model, env=None):
+174:def _ledger_path(environment):
+179:def main(argv=None):
+
+## cli/main.py
+25:import anjirlib.core.pm_launcher as pm_launcher
+484:    pl = sub.add_parser("pm-launch")
+485:    pl.add_argument("--project-root", dest="project_root", required=True)
+486:    pl.add_argument("--worktrees-root", dest="worktrees_root", required=True)
+487:    pl.add_argument("--model", required=True)
+488:    pl.add_argument("harness_argv", nargs=argparse.REMAINDER)
+497:    if a.cmd == "pm-launch":
+502:        return pm_launcher.launch(harness_argv, project_root=a.project_root,
+
+## occupancy.py
+861:def context_pointers(conn):
+884:def context_pointer_warnings(conn):
+
+## seat_reports.py
+605:def ingest_trace(conn, run):
+757:def ensure_mac_recorder(anjir_home, *, recorder_argv=None):
+832:def register_database(anjir_home, db_path):
+946:def ingest_mac(conn, source):
+
+## seat-write-list.json (PM entries; unchanged by Task 12)
+38:  "pm": [
+
+## test method identities (before 70198a2 / after)
+tests/test_pm_launcher.py: test_hook_noop (Task 11), test_pm_exec, test_pm_registration, test_pm_policy,
+                            test_pm_refresh            -> 1 before, 5 after (+4)
+tests/test_seat_runner.py:  test_runner_reuse         -> 13 before, 13 after (+0; subtests only)
+tests/test_refresh.py:      no edit                   -> 12 before, 12 after (+0; no edit at all)
+
+## spec anchors this task implements (spec revision 4, unchanged)
+docs/specs/2026-10-17-anjir-px8-design.md §13  -> PM launcher, register payload, PM list, PM profile, recovery
+docs/specs/2026-10-17-anjir-px8-design.md §11  -> the pm-session row: slice='' phase='' seat='pm', log='',
+                                                 command = harness basename, no self-test, no marker
+docs/specs/2026-10-17-anjir-px8-design.md §3   -> zero descriptors for a non-execute request; run/cancel verbs only
+docs/specs/2026-10-17-anjir-px8-design.md §7   -> VPS bwrap+strace argv and <area>/st.txt
+docs/specs/2026-10-17-anjir-px8-design.md §14  -> exclusive 0700 area, retained, never deleted by the runner

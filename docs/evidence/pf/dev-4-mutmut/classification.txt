@@ -1,0 +1,25 @@
+PF Task 4 mutation classification (plan §"Mutation classification and literal manual mutation schedule")
+
+Changed module for this task: anjirlib/core/preflight.py (Task 4 additions), tests/test_pf_recorder.py (new),
+tests/pf_helpers.py (git_commit helper).
+
+Class: (b) for every changed path.
+
+Reason (docs/process.md §2.3: "A module is (a) when the test file named as tests_dir runs it in-process only,
+without spawning a subprocess, committing Git fixtures, ..."): the named focused verifier for this task is
+`/Users/user/.anjir/venv/bin/python -B -m unittest discover -s tests -p test_pf_recorder.py`, and it
+
+  * creates real Git repositories X and Y, a second worktree of X and commits in them through
+    tests/pf_helpers.git / git_fixture / git_commit (subprocess),
+  * creates real symlinks, stored copies and nested directories under its own temporary directory,
+  * calls the production adapter's own `subprocess.run` git queries (rev-parse --show-toplevel, rev-parse HEAD)
+    against those repositories.
+
+It therefore commits Git fixtures and spawns subprocesses, which is class (b) by the rule's own definition.
+The plan states there are no class (a) modules and no mutmut stanzas for this slice; pm answer F10
+(`docs/evidence/pf/pr-1-pm-answers.md`) re-classified only db.py/seat_runs.py for Task 1. No mutmut run is
+required or possible for this task, and none was invented.
+
+Required evidence actually produced: the plan's M14-M18 manual schedule, 93 independent subedits, each applied
+alone, killed by the focused command, restored by byte rewrite (SHA-256 equal), and rerun green. See
+DISPOSITIONS.md and manual-mutations-summary.json in this directory.

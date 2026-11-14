@@ -1,0 +1,35 @@
+{
+  "scope": "Read-only verification of existing request and selected response observables; no model inference. Reasoning text and credentials excluded.",
+  "request_sha256": "1d0df3441e1db22683915c18fb221cd17723d1f5e8d60aa50bc92b1bd3d8d9f0",
+  "response_sha256": "be6d26c588480cf9f36f538a2ba62071f766dad48a5f7cf746ffdec7b81a88ab",
+  "request_checks": {
+    "model": "glm-5.3",
+    "max_tokens": 512,
+    "stream": false,
+    "tools_absent": true,
+    "tool_choice_absent": true,
+    "sole_prompt": "Return exactly the plain text ANJIR_ZAI_TEXT_VALIDATION_OK"
+  },
+  "response_observables": {
+    "model": "glm-5.3",
+    "finish_reason": "stop",
+    "tool_calls": null,
+    "content": "ANJIR_ZAI_TEXT_VALIDATION_OK",
+    "usage": {
+      "completion_tokens": 132,
+      "completion_tokens_details": {
+        "reasoning_tokens": 121
+      },
+      "prompt_tokens": 26,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "total_tokens": 158
+    }
+  },
+  "not_independently_verified": [
+    "Native human approval and classifier denial/executor attribution are PM-reported",
+    "One request/no retry and elapsed/HTTP status attributed to PM report, not a network trace",
+    "Quota capacity not observed"
+  ]
+}

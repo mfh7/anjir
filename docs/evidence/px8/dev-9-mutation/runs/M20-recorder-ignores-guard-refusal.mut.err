@@ -1,0 +1,20 @@
+......F.....
+======================================================================
+FAIL: test_s15_no_project_and_guards (test_seat_runs_process.ProcBase.test_s15_no_project_and_guards)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 854, in test_s15_no_project_and_guards
+    self.assertEqual(self.harness.edges()[before:], [],
+AssertionError: Lists differ: ['provision_grants', 'self_test'] != []
+
+First list contains 2 additional elements.
+First extra element 0:
+'provision_grants'
+
+- ['provision_grants', 'self_test']
++ [] : a CLI-detected refusal must reach the runner in refuse mode, not as an execution
+
+----------------------------------------------------------------------
+Ran 12 tests in 25.296s
+
+FAILED (failures=1)

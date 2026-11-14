@@ -1,0 +1,18 @@
+# t6-golden-numbers.txt — offline golden for the frozen human numeric formatting (spec §6)
+#
+# Code review round 1 finding 8: the old Codex renderer was Python (an integral float kept its
+# `.0`), while the old Claude renderer was jq (`round` rounds a positive half away from zero).
+# Rows are `lane | input value | expected used= text`; tests/test_capacity_human.py replays each
+# row through the frozen renderer, so this file cannot drift from the code.
+#
+# lane  | input | expected
+codex   | 50.0  | 50.0%
+codex   | 12.5  | 12.5%
+codex   | 12    | 12%
+codex   | 8.0   | 8.0%
+claude  | 18.5  | 19%
+claude  | 41.5  | 42%
+claude  | 41.4  | 41%
+claude  | 19.0  | 19%
+claude  | 3.25  | 3%
+claude  | 0.5   | 1%

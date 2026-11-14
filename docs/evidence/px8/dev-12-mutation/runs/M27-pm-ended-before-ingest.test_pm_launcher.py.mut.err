@@ -1,0 +1,39 @@
+.runner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+...FFF
+======================================================================
+FAIL: test_pm_registration (test_pm_launcher.PmRegistrationTest.test_pm_registration) (aspect='a dead persisted PM row is ingested then closed by recovery')
+Spec §13: the row, ingestion before ended_at, recovery by start identity, closure on exit.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 718, in test_pm_registration
+    self.assert_order("ingest_mac", "close_pm_row",
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 500, in assert_order
+    self.assertLess(self.calls.index(first), self.calls.index(second), what)
+AssertionError: 1 not less than 0 : spec §13: Mac PM ingestion precedes ended_at
+
+======================================================================
+FAIL: test_pm_registration (test_pm_launcher.PmRegistrationTest.test_pm_registration) (aspect='a live persisted PM row is recovered by start identity, once')
+Spec §13: the row, ingestion before ended_at, recovery by start identity, closure on exit.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 741, in test_pm_registration
+    self.assert_order("ingest_mac", "close_pm_row", "a live PM's ingestion precedes ended_at")
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 500, in assert_order
+    self.assertLess(self.calls.index(first), self.calls.index(second), what)
+AssertionError: 1 not less than 0 : a live PM's ingestion precedes ended_at
+
+======================================================================
+FAIL: test_pm_registration (test_pm_launcher.PmRegistrationTest.test_pm_registration) (aspect='a VPS PM ingests its trace before ended_at')
+Spec §13: the row, ingestion before ended_at, recovery by start identity, closure on exit.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 760, in test_pm_registration
+    self.assert_order("ingest_trace", "close_pm_row", "spec §13: VPS PM ingestion precedes ended_at")
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 500, in assert_order
+    self.assertLess(self.calls.index(first), self.calls.index(second), what)
+AssertionError: 1 not less than 0 : spec §13: VPS PM ingestion precedes ended_at
+
+----------------------------------------------------------------------
+Ran 5 tests in 3.110s
+
+FAILED (failures=3)

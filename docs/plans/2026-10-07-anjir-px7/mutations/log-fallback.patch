@@ -1,0 +1,13 @@
+diff --git a/anjirlib/core/seat_recorder.py b/anjirlib/core/seat_recorder.py
+index 4b09035..9755e1b 100644
+--- a/anjirlib/core/seat_recorder.py
++++ b/anjirlib/core/seat_recorder.py
+@@ -63,7 +63,7 @@ def run_seat(argv, slice, phase, seat, model, log, override=None, env_pairs=(),
+         return 2
+     cwd = os.getcwd()
+     try:
+-        project = sessions.project_id(cwd) or sessions.project_id(os.path.dirname(path))
++        project = sessions.project_id(cwd)
+         conn = db.connect()
+         with db.tx(conn):
+             started = time.time()

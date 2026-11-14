@@ -1,0 +1,17 @@
+# PI3 plan review round 1: pm answers
+
+Review: `pr-1-glmf.md` (`kenari/glm-5-3-flash`, run `r-25ab706f81a3`, 100 min, verdict `OK`, 5 minor, no blocking) on plan revision 1 `232d5ac`, SHA-256 `f07d56ad70fb3b6c2ba97cbe25a6618a875c4cf95e2a89a96a087f521ec0bd8e` (pm recomputed, matches). Answered 2026-10-17 ~08:00 WIB by the pm; each claim checked against the plan text before the answer. Containment after the run: clean (files written after the stamp outside the copy are only pm writes in the `pi3` worktree and parallel SO2a work in `so2`). The reviewer's own `__pycache__` incident in the review root was cleaned in-run and stays recorded in the review.
+
+Process: §2.5 forbids an "OK with minors applied as written" exemption, and the pm does not author plans. So the plan author (`openai/gpt-6.1-sol`) writes revision 2 with exactly the fixes below, and the original review seat performs a targeted review of the changed lines (§2.5 fourth row) on `kenari/glm-5-3-flash`.
+
+1. Accepted as an ambiguity, not as stated. Plan Task 2 Step 1 (line 110-111) has no literal bad row with the normal head `[anjir conv=c1 msg_id=m-1 from=a tier=x hop=1/6 reply_to=-]`; that head is in the valid rows (line 112). The bad-list clause "normal conv or msg_id tokens containing each forbidden character" does not show how a bad normal row is built, and the dry-run developer built an unmodified one. Fix in revision 2: give the explicit normal-head bad rows (e.g. `conv=c]1`, `msg_id=m]1`, a tab/space/NBSP inside each token), so no unmodified normal head can be read as bad.
+2. Accepted. Task 1 Step 3: for the Claude-sender subtest the sender stays alive (byte-identical body to the sender); for the Codex subtest the sender is dead and its backup alive. Name the closing mechanism (`handover_cancel`).
+3. Accepted. Mutation row A2: name the edit target as the derived `_ANJIR_SIDE_HEAD_RE` notice alternative (templates untouched), and add `test_pi3_side_head_builder` to A2's focused command.
+4. Accepted. Task 2 Step 3: state that the displayed pattern is a factored equivalent; the compiled template-derived object carries the brackets per alternative (show the derived shape the reviewer observed).
+5. Accepted, same fix as 2's last clause: the second offer follows `handover_cancel` of the first, because one seat holds one open offer (`handover.py` `_offer_insert` refusal).
+
+No count, task boundary or file-set change: final count stays 818 (811 + 7).
+
+## Correction to answer 1 (2026-10-17 ~08:10 WIB)
+
+Revision 2 run `sol-plan-pi3-2` stopped `blocked` (2 min, `.devrun/pi3/facts/plan-2/` in its copy): answer 1 asked for a bad normal row with a space inside a token, and the plan's prefix regex accepts `[anjir conv=c1 msg_id=a b from=a ...]` (the space ends the msg_id token, `msg_id='a'`). The pm reproduced it: with `T = [^\s\]]+`, rows with tab, U+00A0, LF, CR or `]` inside conv or msg_id are refused, the row with a plain space is accepted. A plain space is the field separator of the normal head, so "a space inside a normal token" is not expressible; answer 1 was wrong there. Corrected answer 1: the explicit normal-head bad rows are conv and msg_id tokens containing tab, LF, CR, U+00A0 and an internal `]` followed by more token text; a plain space is listed for the side heads only (notice msg_id/target, profile/handoff seat), as plan line 110 already does for them. The validation of normal-head fields after msg_id stays as today (out of PI3 scope, intent R-scope unchanged).

@@ -1,0 +1,368 @@
+"""PX8 §3/§4 (R2-R4): the `anjir seat-run` CLI client and guard adapter.
+
+It keeps the CLI's own preflight (argument validation, the project identity, the log's existence, the guard
+evaluation), snapshots the caller's environment and the absolute served ledger, and sends one framed request to
+the host runner. It spawns no child and has no local-spawn fallback (spec §3); every run write belongs to the
+runner, so this module no longer reads or writes `seat_runs` rows.
+"""
+import hashlib, os, re, signal, sqlite3, sys, threading
+
+import anjirlib.core.db as db
+import anjirlib.core.seat_runs as seat_runs
+import anjirlib.core.sessions as sessions
+from anjirlib.core.errors import AnjirError
+
+HARNESS_REF_MAX = 4096  # SO §3.7: one-line text, at most 4096 characters, no NUL/CR/LF
+
+_SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
+_ENV_NAMES = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_MAX_CONTEXT_TOKENS", "DISABLE_AUTO_COMPACT", "ANJIR_CLAUDE_COMMAND")
+
+
+def _say(stream, text):
+    try:
+        print(text, file=stream, flush=True)
+    except OSError:
+        # cr-1 finding 2: the reader is gone (BrokenPipeError). Point the fd at devnull so the interpreter's
+        # exit flush cannot raise again and change the returned status.
+        try:
+            os.dup2(os.open(os.devnull, os.O_WRONLY), stream.fileno())
+        except OSError:
+            pass
+
+
+def _write(stream, text):
+    """Write one diagnostic line to a text or binary stream; a broken reader never raises here."""
+    try:
+        stream.write(text)
+    except TypeError:
+        stream.write(text.encode("utf-8", "replace"))
+    except OSError:
+        return
+    try:
+        stream.flush()
+    except (OSError, ValueError):
+        pass
+
+
+def _runner_client():
+    """The private socket to the host runner. A seam: every unit test patches this at its fixture endpoint, so
+    no test ever reaches the production endpoint (spec §3). There is no local-spawn fallback."""
+    import anjirlib.core.seat_runner as seat_runner
+    return seat_runner.connect_runner()
+
+
+def request_run(payload, stdin, stdout, stderr):
+    """Spec §3: send one run request over the private socket and consume its exact response frames.
+
+    Execute mode sends exactly three descriptors (stdin/stdout/stderr); refuse mode sends none. The caller's
+    signal handlers are preserved, including SIG_IGN, and each received SIGINT/SIGTERM/SIGHUP is forwarded
+    once as a connection-owned cancel. The returned status is 128 + the first received signal, else the
+    command's raw status (`finished.status`). Nothing about the environment is logged or persisted here.
+    """
+    import anjirlib.core.seat_runner as seat_runner
+    mode = payload.get("mode")
+    if mode not in seat_runner.MODES:
+        _write(stderr, f"anjir: seat-run: unknown mode {mode!r}\n")
+        return 2
+    frame = seat_runner.request_frame("run", payload)
+    try:
+        sock = _runner_client()
+    except (OSError, seat_runner.AnjirError) as error:
+        # spec §3/§4: an unreachable runner is an explicit exit 2, never a local unsandboxed spawn
+        _write(stderr, f"anjir: seat-run: {error}\n")
+        return 2
+    lock = threading.Lock()
+    received = []  # one [signum, forwarded] entry per received signal; status uses received[0]
+    run_id = []
+
+    def send_cancel(entry):
+        with lock:
+            entry[1] = True
+            try:
+                seat_runner.send_frame(sock, seat_runner.request_frame(
+                    "cancel", {"run_id": run_id[0], "signal": int(entry[0])}))
+            except (OSError, seat_runner.AnjirError):
+                pass  # the connection is already gone; the disconnect rule owns the cancellation
+
+    def forward(signum, frame_):
+        entry = [signum, False]
+        received.append(entry)
+        if run_id:
+            send_cancel(entry)
+
+    # A signal handler can only be installed from the main thread. A caller in another thread forwards nothing:
+    # the process-wide handler (if any) belongs to the main thread and this call must not steal or restore it.
+    main_thread = threading.current_thread() is threading.main_thread()
+    old = ({s: signal.signal(s, forward) for s in _SIGNALS if signal.getsignal(s) is not signal.SIG_IGN}
+           if main_thread else {})
+    try:
+        fds = () if mode == "refuse" else tuple(_fds(stdin, stdout, stderr))
+        seat_runner.send_frame(sock, frame, fds)
+        while True:
+            try:
+                reply, got = seat_runner.recv_frame(sock, descriptors=0)
+            except (OSError, EOFError, seat_runner.AnjirError) as error:
+                _write(stderr, f"anjir: seat-run: runner connection lost: {error}\n")
+                return 2
+            seat_runner.close_fds(got)
+            kind = reply["response"]
+            body = reply["payload"]
+            if kind == "accepted":
+                with lock:
+                    run_id.append(body["run_id"])
+                    for entry in received:  # a signal arrived before acceptance; send each one exactly once
+                        if not entry[1]:
+                            send_cancel(entry)
+            elif kind == "diagnostic":
+                _write(stderr, str(body.get("text", "")) + "\n")
+            elif kind == "refused":
+                body = reply["payload"]
+                reason = body.get("reason", "refused")
+                if str(reason).startswith(seat_runner.ORPHAN_REFUSAL):
+                    # spec §4: an unrecordable refusal is an explicit error, not a successful refusal record
+                    _write(stderr, f"anjir: seat-run: refusal not recorded: "
+                                   f"{str(reason).split(': ', 1)[-1]}\n")
+                    return int(body.get("status", 2))
+                _write(stderr, f"anjir: seat-run: {reason}\n")
+                return int(body.get("status", 2))
+            elif kind == "cancelled":
+                continue  # this client's own cancel acknowledgement
+            elif kind == "finished":
+                if received:
+                    return 128 + int(received[0][0])
+                return int(body["status"])
+            else:
+                _write(stderr, f"anjir: seat-run: unexpected frame {kind}\n")
+                return 2
+    finally:
+        for s, h in old.items():
+            signal.signal(s, h)
+        try:
+            sock.close()
+        except OSError:
+            pass
+
+
+def _fds(stdin, stdout, stderr):
+    """The three descriptor numbers in the spec's exact stdin/stdout/stderr order."""
+    return [stdin.fileno(), stdout.fileno(), stderr.fileno()]
+
+
+# The rules `--override` may bypass (spec §4). `no-project` is deliberately absent: it is a hard refusal now,
+# so a refusal naming it must never print the `--override` hint.
+_BYPASSABLE = ("model-separation", "no-first-pass", "claude-after-ok", "claude-two-blocks", "no-actor")
+
+
+def _preflight(argv, slice, phase, seat, model, log, override, env_pairs, harness_ref, brief):
+    """The CLI's own preflight (spec §4: guard evaluation stays before sending; it is not guard ownership).
+
+    Returns `(command, path, parsed, reason)`: the argv list, the absolute log path, the `--env` pairs and the
+    first failing reason (or None). Every message keeps its historical text, so an operator's diagnostics and
+    the existing tests read the same as before the switch.
+    """
+    command = list(argv)
+    path = os.path.abspath(log)
+    reason = seat_runs.validate(slice, phase, seat, model)
+    if reason is None and not command:
+        reason = "no command"
+    if reason is None and not os.path.isdir(os.path.dirname(path)):
+        reason = f"log directory missing: {os.path.dirname(path)}"
+    parsed, names = [], set()
+    if reason is None:
+        for pair in env_pairs:
+            name = pair.split("=", 1)[0]
+            if "=" not in pair or not name or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+                reason = "--env needs NAME=VALUE"
+                break
+            if name not in _ENV_NAMES:
+                reason = f"--env name not allowed: {name}"
+                break
+            if name in names:
+                reason = f"--env name given twice: {name}"
+                break
+            names.add(name)
+            parsed.append(tuple(pair.split("=", 1)))
+    if reason is None and override is not None and (not (1 <= len(override) <= 200) or "\n" in override or "\r" in override or not override.strip()):
+        reason = "--override needs a one-line reason of at most 200 characters"
+    if reason is None and harness_ref is not None and (not isinstance(harness_ref, str) or not harness_ref.strip()
+            or len(harness_ref) > HARNESS_REF_MAX or any(ch in harness_ref for ch in "\x00\r\n")):
+        reason = "--harness-ref needs one non-empty line of at most 4096 characters"
+    if reason is None and brief is not None and not isinstance(brief, str):
+        reason = "--brief needs a file path"
+    return command, path, parsed, reason
+
+
+def _child_env(parsed):
+    """Spec §3: the caller's snapshot after the existing eleven removals and the explicit `--env` values.
+
+    The runner overwrites `TMPDIR`, `ANJIR_SEAT_RUN` and Pi session storage itself; the four identity
+    variables are never removed (process §2.11).
+    """
+    env = dict(os.environ)
+    for name in _ENV_NAMES:
+        env.pop(name, None)
+    env.update(parsed)
+    return env
+
+
+def _project_of(cwd):
+    """Spec §4: the launch's project is the git root's identity only; the log directory never rescues it."""
+    try:
+        return sessions.project_id(cwd)
+    except AnjirError as error:  # SO §3.4: a malformed project file exits 2, no run row
+        _say(sys.stderr, f"anjir: {error}")
+        return False
+
+
+def _guard_names(db_path, slice, phase, seat, model, project):
+    """The guard rules the CLI sees before sending (spec §3: guard evaluation stays before the request).
+
+    The runner re-evaluates the same rules inside the insertion transaction; this is a duplicate read of the
+    same policy, never a second owner. A ledger that cannot be read is not a preflight refusal: the runner's
+    storage validation owns that refusal and its explicit `refusal not recorded` diagnostic.
+    """
+    try:
+        db.suppress_deferred_warning()
+        try:
+            conn = db.connect(db_path)
+        finally:
+            db.release_deferred_warning()
+    except (OSError, sqlite3.Error, AnjirError):
+        return []
+    try:
+        return list(seat_runs.guard_rules(conn, slice, phase, seat, model, project))
+    except sqlite3.Error:
+        return []
+    finally:
+        conn.close()
+
+
+_RULE_SPLIT = re.compile(r"; (?=" + "|".join(re.escape(name) + ":" for name in
+                                             _BYPASSABLE + ("no-project",)) + ")")
+
+
+def _rule_shaped(reason):
+    """Whether the refusal is a guard rule the existing `--override` may bypass (spec §4)."""
+    return any(reason.startswith(name + ":") for name in _BYPASSABLE)
+
+
+def run_seat(argv, slice, phase, seat, model, log, override=None, env_pairs=(), stdin=None, stdout=None,
+             stderr=None, harness_ref=None, brief=None, resume_run=None):
+    """Spec §3/§4: one `anjir seat-run`, through the validated host runner. Never spawns locally.
+
+    The CLI keeps its preflight and sends the result as one framed request: execute mode with the caller's three
+    descriptors, or refuse mode with no descriptors when the preflight already knows the run must not start.
+    The runner re-evaluates the guards and the actor inside the insertion transaction, so a guard-only
+    `--override` is decided there, on the row it writes. `resume_run` is accepted for Task 10's Pi continuation
+    and refused until then.
+    """
+    stdin = sys.stdin if stdin is None else stdin
+    stdout = sys.stdout if stdout is None else stdout
+    stderr = sys.stderr if stderr is None else stderr
+    command, path, parsed, reason = _preflight(argv, slice, phase, seat, model, log, override, env_pairs,
+                                              harness_ref, brief)
+    if reason is not None:
+        _say(stderr, f"anjir: seat-run: {reason}")
+        return 2
+    if resume_run is not None:
+        _say(stderr, "anjir: seat-run: --resume-run is not available yet")
+        return 2
+    cwd = os.getcwd()
+    # The launch's identity is a hard refusal and is reported first; the brief is an argument of the launch
+    # itself, so its absence is reported once the identity is known to be usable (spec §4).
+    project = _project_of(cwd)
+    if project is False:
+        return 2
+    if brief is None:
+        _say(stderr, "anjir: seat-run: --brief FILE is required: every executable launch carries one brief")
+        return 2
+    if os.path.lexists(path):
+        _say(stderr, f"anjir: seat-run: log exists: {path}")
+        return 2
+    try:
+        with open(brief, "rb") as handle:
+            brief_bytes = handle.read()
+    except OSError as error:
+        _say(stderr, f"anjir: seat-run: brief: {error}")
+        return 2
+    payload = {"kind": "seat", "slice": slice, "phase": phase, "seat": seat, "model": model,
+               "argv": command, "cwd": cwd, "project_id": project, "db_path": os.path.abspath(db.db_path()),
+               "log": path, "brief_path": os.path.abspath(brief),
+               "brief_sha256": hashlib.sha256(brief_bytes).hexdigest(), "env": _child_env(parsed),
+               "env_names": [name for name, _ in parsed], "override": override, "harness_ref": harness_ref,
+               "resume_run": None, "guard_rules": [], "actor": None, "seat_address": None, "gap_line": None}
+    rules = _guard_names(payload["db_path"], slice, phase, seat, model, project)
+    if rules and override is None:
+        # Spec §3/§4: an already-detected CLI refusal is a refuse-mode request with the same metadata and no
+        # descriptors; the runner validates peer/storage and records one ended refusal row, never a spawn.
+        payload["mode"] = "refuse"
+        payload["refusal_reason"] = "; ".join(f"{rule.name}: {rule.explanation}" for rule in rules)
+        status, captured = _send(payload, stdin, stdout, stderr)
+        # The runner's refusal text is the single source: the historical `refused:`/hint lines are re-shaped
+        # from it, and an unrecordable refusal keeps the explicit error verbatim.
+        _write(stderr, captured if "refusal not recorded:" in captured
+               else _as_cli_lines(captured, status))
+        return status
+    payload["mode"] = "execute"
+    payload["guard_rules"] = [rule.name for rule in rules]
+    # The `--override not needed` line is the runner's: it is decided where the whole rule set (including the
+    # actor rule, which this preflight cannot see) is evaluated inside the insertion transaction (spec §3).
+    status, captured = _send(payload, stdin, stdout, stderr)
+    if captured:
+        _write(stderr, _as_cli_lines(captured, status))
+    return status
+
+
+def _as_cli_lines(captured, status):
+    """Re-shape the runner's refusal text into the CLI's historical lines.
+
+    A guard rule fired in the insertion transaction (a race the CLI's own preflight could not see): the runner's
+    reason is rule-shaped, so the CLI prints `refused: <rule>: ...` and the `--override` hint exactly as before
+    the switch. A hard refusal (peer, project, brief, log, ledger, harness, self-test) keeps the runner's own
+    sentence, because `--override` cannot bypass it (spec §4).
+    """
+    prefix = "anjir: seat-run: "
+    if status != 2 or not captured.startswith(prefix):
+        return captured
+    reason = captured[len(prefix):].rstrip("\n")
+    if not _rule_shaped(reason):
+        return captured
+    lines = [f"{prefix}refused: {part}" for part in _RULE_SPLIT.split(reason)]
+    lines.append(f"{prefix}not started; --override REASON starts it")
+    return "\n".join(lines) + "\n"
+
+
+def _send(payload, stdin, stdout, stderr):
+    """Send one request and return `(status, captured)`: the client's own stderr lines, exactly as written.
+
+    The runner's refusal text is the single source: one `refused` frame carries the reason. The caller decides
+    which historical CLI lines to print for it (a rule-shaped reason keeps `refused: <rule>: ...` and the
+    `--override` hint; a hard refusal prints the reason alone, because `--override` cannot bypass it, spec §4).
+    The sink keeps the caller's real stderr descriptor, because spec §3 sends it to the runner so the runner's
+    own diagnostic writes reach the operator.
+    """
+    sink = _Capture(stderr)
+    status = request_run(payload, stdin, stdout, sink)
+    return status, sink.text
+
+
+class _Capture:
+    """The caller's stderr with its text recorded: same descriptor, exactly the bytes the client wrote."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.parts = []
+
+    @property
+    def text(self):
+        return "".join(self.parts)
+
+    def write(self, text):
+        self.parts.append(text)
+        return len(text)
+
+    def flush(self):
+        return None
+
+    def fileno(self):
+        return self.stream.fileno()

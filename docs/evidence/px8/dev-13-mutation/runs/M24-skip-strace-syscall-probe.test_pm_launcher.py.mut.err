@@ -1,0 +1,15 @@
+.Frunner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+....
+======================================================================
+FAIL: test_install_contract (test_pm_launcher.InstallContractTest.test_install_contract) (aspect='the VPS trace set is the §7 list the launcher traces')
+Spec §16: render-only renders the wrappers and nothing else; a full install compiles through a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1372, in test_install_contract
+    self.assertEqual(len(traced), 1, f"exactly one whole-set syscall probe: {self.calls()}")
+AssertionError: 0 != 1 : exactly one whole-set syscall probe: [('uname', '-s'), ('bwrap', '--version'), ('strace', '-A -o /dev/null true'), ('strace', '-s -o /dev/null true'), ('strace', '--seccomp-bpf -o /dev/null true'), ('uv', 'python install 3.12'), ('uv', 'sync --project /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13 --managed-python --python 3.12'), ('bwrap', '--ro-bind / / --dev /dev --proc /proc --unshare-pid --die-with-parent --new-session true'), ('python', '/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/anjir.py doctor')]
+
+----------------------------------------------------------------------
+Ran 6 tests in 8.271s
+
+FAILED (failures=1)

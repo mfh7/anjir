@@ -1,0 +1,25 @@
+.FFrunner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+....
+======================================================================
+FAIL: test_install_contract (test_pm_launcher.InstallContractTest.test_install_contract) (aspect='a full Mac install compiles through a temporary file and atomic rename')
+Spec §16: render-only renders the wrappers and nothing else; a full install compiles through a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1262, in test_install_contract
+    self.assertEqual(proc.returncode, 0, proc.stderr)
+AssertionError: 2 != 0 : anjir install: Mac backend unavailable: the compiler produced no helper
+
+
+======================================================================
+FAIL: test_install_contract (test_pm_launcher.InstallContractTest.test_install_contract) (aspect='a compiler failure prevents readiness and installs no helper')
+Spec §16: render-only renders the wrappers and nothing else; a full install compiles through a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1329, in test_install_contract
+    self.assertIn("cc", self.called(), "the compile was attempted")
+AssertionError: 'cc' not found in ['uname', 'uv', 'uv'] : the compile was attempted
+
+----------------------------------------------------------------------
+Ran 6 tests in 7.695s
+
+FAILED (failures=2)

@@ -1,0 +1,31 @@
+......FF...
+======================================================================
+FAIL: test_g6_bad_input_exits_2_without_report (test_gate.TestGate.test_g6_bad_input_exits_2_without_report) [scratch_absent]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 488, in test_g6_bad_input_exits_2_without_report
+    self.assertEqual(rc, 2, out + err)
+AssertionError: 0 != 2 : containment: pass
+suite: pass (Ran 2)
+frozen: pass
+report: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmp24lsi77c/w/root/.devrun/gs/facts/gate-c254c2503cdd-1.txt
+RESULT: pass
+
+
+======================================================================
+FAIL: test_g6_bad_input_exits_2_without_report (test_gate.TestGate.test_g6_bad_input_exits_2_without_report) [scratch_is_a_file]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 488, in test_g6_bad_input_exits_2_without_report
+    self.assertEqual(rc, 2, out + err)
+AssertionError: 0 != 2 : containment: pass
+suite: pass (Ran 2)
+frozen: pass
+report: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmp24lsi77c/w/root/.devrun/gs/facts/gate-c254c2503cdd-2.txt
+RESULT: pass
+
+
+----------------------------------------------------------------------
+Ran 10 tests in 13.662s
+
+FAILED (failures=2)

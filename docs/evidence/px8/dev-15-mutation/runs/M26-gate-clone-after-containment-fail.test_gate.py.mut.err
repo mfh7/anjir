@@ -1,0 +1,14 @@
+.....F....
+======================================================================
+FAIL: test_g5_brief_outside_root_fails_containment_without_clone (test_gate.TestGate.test_g5_brief_outside_root_fails_containment_without_clone)
+Repurposed (AC10): ledger-driven containment exits 1/2 stop before the clone; 0 continues.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 437, in test_g5_brief_outside_root_fails_containment_without_clone
+    self.assertFalse(os.path.exists(gate_dir), "a containment failure must not reach the clone")
+AssertionError: True is not false : a containment failure must not reach the clone
+
+----------------------------------------------------------------------
+Ran 10 tests in 11.964s
+
+FAILED (failures=1)

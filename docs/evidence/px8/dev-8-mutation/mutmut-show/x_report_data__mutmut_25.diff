@@ -1,0 +1,12 @@
+# anjirlib.core.seat_runs.x_report_data__mutmut_25: survived
+--- anjirlib/core/seat_runs.py
++++ anjirlib/core/seat_runs.py
+@@ -7,7 +7,7 @@
+         for row in rows:
+             row["override_reason"] = db._col(row, "override_reason")
+     except sqlite3.OperationalError as e:  # an old database opened read-only has no seat_runs table yet
+-        if "no such table" not in str(e):  # cr-1 finding 3: a locked or malformed database is not "no rows"
++        if "XXno such tableXX" not in str(e):  # cr-1 finding 3: a locked or malformed database is not "no rows"
+             raise
+         rows = []
+     done = [r for r in rows if r["ended_at"] is not None]

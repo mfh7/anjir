@@ -1,0 +1,36 @@
+# PX8 Task 3 — plan anchors re-recorded from this tree (HEAD db6a26e6408334bca4d5aa379bbf9bbe404a1f53)
+# command: nl -ba FILE | sed -n RANGE  (each block labelled)
+
+== anjirlib/core/seat_sandbox.py (created by Task 2; Task 3 appends)
+69:    69	BWRAP = "/usr/bin/bwrap"
+70:    70	STRACE = "/usr/bin/strace"
+76:    76	SANDBOX_EXEC = "/usr/bin/sandbox-exec"
+77:    77	MAC_BACKEND = "mac-seatbelt"
+80:    80	HELPER_FILENAME = "seat_sandbox_check.dylib"
+83:    83	COMPLETION_POLL = 0.1
+84:    84	COMPLETION_BOUND = 10.0
+85:    85	TERM_GRACE = 1.0
+732:   732	def helper_path(expanded):
+741:   741	def load_native_helper(path):
+768:   768	def reset_native_helper():
+778:   778	def _run_backend(argv, **kwargs):
+783:   783	def _backend_binary(backend):
+865:   865	def self_test(expanded, backend, run_id, python):
+925:   925	def _probe_failure(result, config):
+960:   960	def _scan_members(started_at, group, allow, deny, member):
+985:   985	def _signal_round(started_at, group, allow, deny, member, sig):
+1032:  1032	def complete_mac(*, leader, run_id, started_at, group, allow, deny, member):
+
+== tests/test_seat_sandbox.py method lines
+   171	    def test_policy_schema(self):
+   303	    def test_policy_expansion(self):
+   562	    def test_harness_options(self):
+   629	    def test_mac_profile(self):
+   732	    def test_vps_argv(self):
+  1026	    def test_self_test(self):
+  1260	    def test_mac_completion(self):
+  1442	    def test_native_helper(self):
+
+== plan anchor: .devrun/px8/facts/spikes-45-49/s48-sc.c:4
+ls: .devrun/px8/facts/spikes-45-49/s48-sc.c: No such file or directory
+rc=1

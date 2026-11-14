@@ -1,0 +1,9 @@
+[project]
+name = "anjir"
+version = "0.39.0"
+description = "Local coordination for conversations between Claude Code and Codex sessions"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv]
+package = false  # the venv supplies Python only; the wrapper runs anjir.py from the checkout (spec §4, AD9)

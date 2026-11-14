@@ -1,0 +1,33 @@
+.FFFrunner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+....
+======================================================================
+FAIL: test_install_contract (test_pm_launcher.InstallContractTest.test_install_contract) (missing='sandbox-exec', aspect='a missing Mac prerequisite refuses the Mac backend')
+Spec §16: render-only renders the wrappers and nothing else; a full install compiles through a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1349, in test_install_contract
+    self.assertNotEqual(proc.returncode, 0, f"a missing {missing} must refuse the Mac backend")
+AssertionError: 0 == 0 : a missing sandbox-exec must refuse the Mac backend
+
+======================================================================
+FAIL: test_install_contract (test_pm_launcher.InstallContractTest.test_install_contract) (missing='log', aspect='a missing Mac prerequisite refuses the Mac backend')
+Spec §16: render-only renders the wrappers and nothing else; a full install compiles through a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1349, in test_install_contract
+    self.assertNotEqual(proc.returncode, 0, f"a missing {missing} must refuse the Mac backend")
+AssertionError: 0 == 0 : a missing log must refuse the Mac backend
+
+======================================================================
+FAIL: test_install_contract (test_pm_launcher.InstallContractTest.test_install_contract) (missing='cc', aspect='a missing Mac prerequisite refuses the Mac backend')
+Spec §16: render-only renders the wrappers and nothing else; a full install compiles through a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1352, in test_install_contract
+    self.assertNotIn("uv", self.called(), "the prerequisite check precedes venv provisioning")
+AssertionError: 'uv' unexpectedly found in ['uname', 'uv', 'uv'] : the prerequisite check precedes venv provisioning
+
+----------------------------------------------------------------------
+Ran 6 tests in 9.129s
+
+FAILED (failures=3)

@@ -1,0 +1,190 @@
+.EFEFEEEEEE.
+======================================================================
+ERROR: test_pm_exec (test_pm_launcher.PmExecTest.test_pm_exec) (aspect="the runner is bootstrapped before the sandbox is prepared or exec'ed")
+Spec §13: runner first, no descriptors, kernel peer identity, and a direct exec that keeps the tty.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/pm_launcher.py", line 159, in launch
+    info = _send_registration(sock, payload)
+                              ^^^^
+NameError: name 'sock' is not defined
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 519, in test_pm_exec
+    self.assertEqual(self.launch(argv=argv), 0)
+                     ^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 486, in launch
+    return pm_launcher.launch(list(argv), project_root=self.repo, worktrees_root=self.worktrees,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/pm_launcher.py", line 161, in launch
+    sock.close()
+    ^^^^
+NameError: name 'sock' is not defined
+
+======================================================================
+ERROR: test_pm_exec (test_pm_launcher.PmExecTest.test_pm_exec) (aspect='the kernel peer pid and start identity are registered, never a supplied pid')
+Spec §13: runner first, no descriptors, kernel peer identity, and a direct exec that keeps the tty.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 566, in test_pm_exec
+    row = self.rows()[0]
+          ^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 469, in rows
+    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: unable to open database file
+
+======================================================================
+ERROR: test_pm_exec (test_pm_launcher.PmExecTest.test_pm_exec) (aspect='the terminal is preserved by direct exec, never proxied')
+Spec §13: runner first, no descriptors, kernel peer identity, and a direct exec that keeps the tty.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/pm_launcher.py", line 159, in launch
+    info = _send_registration(sock, payload)
+                              ^^^^
+NameError: name 'sock' is not defined
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 601, in test_pm_exec
+    self.assertEqual(self.launch(), 0)
+                     ^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 486, in launch
+    return pm_launcher.launch(list(argv), project_root=self.repo, worktrees_root=self.worktrees,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/pm_launcher.py", line 161, in launch
+    sock.close()
+    ^^^^
+NameError: name 'sock' is not defined
+
+======================================================================
+ERROR: test_pm_policy (test_pm_launcher.PmPolicyTest.test_pm_policy) (aspect='model/profile-specific quoting and argument forwarding')
+Spec §13: the PM list per platform, no seat grants, the PM profile, quoting and forwarding.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/pm_launcher.py", line 159, in launch
+    info = _send_registration(sock, payload)
+                              ^^^^
+NameError: name 'sock' is not defined
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 850, in test_pm_policy
+    self.assertEqual(self.launch(argv=argv, model="claude-sonnet-4"), 0)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 486, in launch
+    return pm_launcher.launch(list(argv), project_root=self.repo, worktrees_root=self.worktrees,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/pm_launcher.py", line 161, in launch
+    sock.close()
+    ^^^^
+NameError: name 'sock' is not defined
+
+======================================================================
+ERROR: test_pm_policy (test_pm_launcher.PmPolicyTest.test_pm_policy) (aspect='a Pi PM keeps its configured command and gets the VPS prefix')
+Spec §13: the PM list per platform, no seat grants, the PM profile, quoting and forwarding.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/pm_launcher.py", line 159, in launch
+    info = _send_registration(sock, payload)
+                              ^^^^
+NameError: name 'sock' is not defined
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 878, in test_pm_policy
+    self.assertEqual(self.launch(argv=["pi", "-p", "hello"], env=env), 0)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 486, in launch
+    return pm_launcher.launch(list(argv), project_root=self.repo, worktrees_root=self.worktrees,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/pm_launcher.py", line 161, in launch
+    sock.close()
+    ^^^^
+NameError: name 'sock' is not defined
+
+======================================================================
+ERROR: test_pm_refresh (test_pm_launcher.PmRefreshTest.test_pm_refresh) (aspect="the refresh command is the session's own quoted invocation")
+Spec §13: a refresh is a new launcher, a new pid, a new row and a new immutable profile.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/pm_launcher.py", line 159, in launch
+    info = _send_registration(sock, payload)
+                              ^^^^
+NameError: name 'sock' is not defined
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 912, in test_pm_refresh
+    self.assertEqual(self.launch(model="claude-sonnet-4"), 0)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 486, in launch
+    return pm_launcher.launch(list(argv), project_root=self.repo, worktrees_root=self.worktrees,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/pm_launcher.py", line 161, in launch
+    sock.close()
+    ^^^^
+NameError: name 'sock' is not defined
+
+======================================================================
+ERROR: test_pm_refresh (test_pm_launcher.PmRefreshTest.test_pm_refresh) (aspect='a refresh is a new pid, a new row and a new immutable profile')
+Spec §13: a refresh is a new launcher, a new pid, a new row and a new immutable profile.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 952, in test_pm_refresh
+    with open(refresh_command, encoding="utf-8") as handle:
+              ^^^^^^^^^^^^^^^
+UnboundLocalError: cannot access local variable 'refresh_command' where it is not associated with a value
+
+======================================================================
+ERROR: test_pm_refresh (test_pm_launcher.PmRefreshTest.test_pm_refresh) (aspect='a VPS PM refresh creates a new area and trace, never a profile')
+Spec §13: a refresh is a new launcher, a new pid, a new row and a new immutable profile.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/pm_launcher.py", line 159, in launch
+    info = _send_registration(sock, payload)
+                              ^^^^
+NameError: name 'sock' is not defined
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 976, in test_pm_refresh
+    self.assertEqual(self.launch(argv=["pi", "-p", "one"]), 0)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 486, in launch
+    return pm_launcher.launch(list(argv), project_root=self.repo, worktrees_root=self.worktrees,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/anjirlib/core/pm_launcher.py", line 161, in launch
+    sock.close()
+    ^^^^
+NameError: name 'sock' is not defined
+
+======================================================================
+FAIL: test_pm_exec (test_pm_launcher.PmExecTest.test_pm_exec) (aspect='a PM registration sends no descriptor')
+Spec §13: runner first, no descriptors, kernel peer identity, and a direct exec that keeps the tty.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 546, in test_pm_exec
+    self.assertTrue(self.requests, "the launcher sent no request at all")
+AssertionError: [] is not true : the launcher sent no request at all
+
+======================================================================
+FAIL: test_pm_exec (test_pm_launcher.PmExecTest.test_pm_exec) (aspect='the accepted response carries exactly the §13 fields')
+Spec §13: runner first, no descriptors, kernel peer identity, and a direct exec that keeps the tty.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 578, in test_pm_exec
+    self.assertEqual(len(self.payloads), 1)
+AssertionError: 0 != 1
+
+----------------------------------------------------------------------
+Ran 5 tests in 2.437s
+
+FAILED (failures=2, errors=8)

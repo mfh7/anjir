@@ -1,0 +1,75 @@
+diff --git a/anjirlib/core/db.py b/anjirlib/core/db.py
+index 13ff890..dd85965 100644
+--- a/anjirlib/core/db.py
++++ b/anjirlib/core/db.py
+@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS lineages(
+ CREATE TABLE IF NOT EXISTS seat_runs(
+   id TEXT PRIMARY KEY, slice TEXT NOT NULL, phase TEXT NOT NULL, seat TEXT NOT NULL, model TEXT NOT NULL,
+   project_id TEXT, command TEXT NOT NULL, cwd TEXT NOT NULL, log TEXT NOT NULL,
+-  started_at REAL NOT NULL, ended_at REAL, exit_code INTEGER, verdict TEXT, verdict_line TEXT);
++  started_at REAL NOT NULL, ended_at REAL, exit_code INTEGER, verdict TEXT, verdict_line TEXT, override_reason TEXT);
+ CREATE INDEX IF NOT EXISTS seat_runs_slice ON seat_runs(slice, started_at);
+ """
+ MIGRATIONS = (("conversations", "hops_auto", "INTEGER NOT NULL DEFAULT 1"),  # spec §9
+@@ -52,7 +52,8 @@ MIGRATIONS = (("conversations", "hops_auto", "INTEGER NOT NULL DEFAULT 1"),  # s
+               ("messages", "recipient_log_offset", "INTEGER"), ("messages", "kind", "TEXT NOT NULL DEFAULT 'message'"),
+               ("messages", "asks_verdict", "INTEGER NOT NULL DEFAULT 0"), ("messages", "verdict", "TEXT"),  # B2b §8
+               ("messages", "verdict_superseded_by", "TEXT"), ("messages", "verdict_waived", "INTEGER NOT NULL DEFAULT 0"),
+-              ("messages", "verdict_adopted_by", "TEXT"))
++              ("messages", "verdict_adopted_by", "TEXT"),
++              ("seat_runs", "override_reason", "TEXT"))
+ 
+ 
+ def db_path():
+diff --git a/anjirlib/core/seat_runs.py b/anjirlib/core/seat_runs.py
+index b074004..417fede 100644
+--- a/anjirlib/core/seat_runs.py
++++ b/anjirlib/core/seat_runs.py
+@@ -73,15 +73,16 @@ def log_verdict(text, exit_code):
+     return (verdict or "none"), line
+ 
+ 
+-def start(conn, slice, phase, seat, model, project_id, command, cwd, log, now):
+-    """Insert an open row in one transaction and return its id (`r-` + 12 hex characters)."""
++def _start(conn, slice, phase, seat, model, project_id, command, cwd, log, now, override_reason=None):
+     run_id = "r-" + uuid.uuid4().hex[:12]
+-    with db.tx(conn):
+-        conn.execute("INSERT INTO seat_runs(id, slice, phase, seat, model, project_id, command, cwd, log, started_at)"
+-                     " VALUES(?,?,?,?,?,?,?,?,?,?)",
+-                     (run_id, slice, phase, seat, model, project_id, command, cwd, log, now))
++    conn.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at,override_reason) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
++                 (run_id, slice, phase, seat, model, project_id, command, cwd, log, now, override_reason))
+     return run_id
+ 
++def start(conn, slice, phase, seat, model, project_id, command, cwd, log, now, override_reason=None):
++    with db.tx(conn):
++        return _start(conn, slice, phase, seat, model, project_id, command, cwd, log, now, override_reason)
++
+ 
+ def finish(conn, run_id, ended_at, exit_code, verdict, line):
+     with db.tx(conn):
+@@ -120,8 +121,9 @@ def _block(rs):
+ def report_data(conn, slice):
+     """R6-R7 numbers for one slice: rows ordered by (started_at, id), header values, per-phase and per-group blocks."""
+     try:
+-        rows = [dict(r) for r in conn.execute(
+-            "SELECT * FROM seat_runs WHERE slice=? ORDER BY started_at, id", (slice,))]
++        rows = [dict(r) for r in conn.execute("SELECT * FROM seat_runs WHERE slice=? ORDER BY started_at, id", (slice,))]
++        for row in rows:
++            row["override_reason"] = db._col(row, "override_reason")
+     except sqlite3.OperationalError as e:  # an old database opened read-only has no seat_runs table yet
+         if "no such table" not in str(e):  # cr-1 finding 3: a locked or malformed database is not "no rows"
+             raise
+@@ -173,10 +175,8 @@ def report_text(conn, slice):
+     for (p, s, m), b in d["groups"]:
+         out.append(_cells(p, s, m, b["runs"], _f(b["minutes"]), *b["counts"], b["open"]))
+     out += ["", "## Runs", "",
+-            _cells("Id", "Phase", "Seat", "Model", "Start", "End", "Min", "Exit", "Verdict", "Verdict line"), _sep(10)]
++            _cells("Id", "Phase", "Seat", "Model", "Start", "End", "Min", "Exit", "Verdict", "Verdict line", "Override"), _sep(11)]
+     for r in d["rows"]:
+         fin = r["ended_at"] is not None
+-        out.append(_cells(r["id"], r["phase"], r["seat"], r["model"], _t(r["started_at"]), _t(r["ended_at"]),
+-                          _f(_mins(r)) if fin else "—", r["exit_code"] if fin else "—",
+-                          r["verdict"] if fin else "open", (r["verdict_line"] or "")[:80].replace("|", "\\|")))
++        out.append(_cells(r["id"], r["phase"], r["seat"], r["model"], _t(r["started_at"]), _t(r["ended_at"]), _f(_mins(r)) if fin else "—", r["exit_code"] if fin else "—", r["verdict"] if fin else "open", (r["verdict_line"] or "")[:80].replace("|", "\\|"), (r["override_reason"] or "").replace("|", "\\|")))
+     return 0, "\n".join(out)

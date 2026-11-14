@@ -1,0 +1,82 @@
+# PX8 Task 5 plan anchors, re-recorded from this tree at HEAD 30fee1b (2026-10-19T04:05:11Z)
+
+## plan line 121 (Files/Count)
+Files: create `anjirlib/core/seat_reports.py`; modify `tests/test_seat_reports.py`. Count: +4 (`test_trace_syscalls`, `test_trace_paths`, `test_trace_classifier`, `test_trace_interleaving`); cumulative +15, **833**.
+
+## plan lines 123-126 (steps)
+- [ ] Add failing four methods. Table-drive the entire spec §7 write/metadata set, flag-only write opens, no read-only opens, source/destination rename/link ordering, symlink link-location not target, fd annotations, unknown cwd, successful/failed chdir/fchdir and fork/vfork/clone inheritance, unfinished/resumed calls, interleaved pid prefixes, escaped strings and truncated/raw paths. Assert first-match §10 precedence for EROFS/EACCES/EPERM/EXDEV; success shared target count per path, unresolved success, omit own success and other errors. Control paths excluded before classification. CLONE_FS inaccurate paths remain reports only.
+- [ ] Implement `parse_trace(lines: list[tuple[int,str]], *, run: dict, policy: dict) -> tuple[list[dict],list[str]]` (input byte offset/line; report dict matches §11 excluding auto id), `insert_reports(conn: object, reports: list[dict]) -> None` using INSERT OR IGNORE by source_key `<run>:trace:<offset>:<target-index>`, `ingest_trace(conn: object, run: dict) -> list[str]`. Preserve raw detail and ingestion timestamps where no syscall time; distinguish missing trace warning from inability to prove enforcement/completion. No parser return is a containment verdict. Follow classifier §10 verbatim; no violation/completeness class.
+- [ ] Run `U test_seat_reports.py`, Task-5 mutations, S (833 assumption), frozen checks; verify parsing same trace twice leaves same row count.
+- [ ] stop; the pm commits
+
+## plan rows M14 / M15 / M2b (mutation table)
+365:| M2b / 5 | seat_reports.insert_reports: remove INSERT OR IGNORE retry idempotence/source-key target index | `U test_seat_reports.py`; repeated-trace row count / multi-target identity assertion fails |
+381:| M14 / 5 | parse_trace: treat read opens as writes; drop each metadata family independently; symlink target as write; omit second rename/link target; misorder null-grant denial/general denial; drop each refused errno independently; omit shared/unresolved success; store own/other-error success | `U test_seat_reports.py`; syscall and first-match class/path/count assertions fail |
+382:| M15 / 5 | parser: ignore successful chdir/fchdir/inheritance independently; update cwd on failed change; drop unfinished/resumed/pid separation; guess truncated path; retain ctl; omit per-target source key | `U test_seat_reports.py`; cwd/raw/interleaving/control/idempotence assertions fail |
+
+## plan class table row for core/seat_reports.py
+339:| core/seat_reports.py | detached recorder child and host trace boundary; M14–M17, M23–M26 |
+
+## plan class (b) table row for tests/test_seat_reports.py (grep pattern corrected: the plan has no (a) row for it)
+347:| tests/test_seat_reports.py | migration/recorder fixture assertions; M1–M3a, M14–M17 |
+
+## spec §7 trace set (the parser's WRITE_SYSCALLS + NON_WRITE_SYSCALLS partition)
+62:TRACE_SYSCALLS = (
+TRACE_SYSCALLS = (
+    "open", "openat", "openat2", "creat", "mkdir", "mkdirat", "mknodat", "unlink", "unlinkat", "rmdir",
+    "rename", "renameat", "renameat2", "link", "linkat", "symlink", "symlinkat", "truncate", "ftruncate",
+    "chmod", "fchmod", "fchmodat", "fchmodat2", "chown", "fchown", "fchownat", "lchown", "utimensat",
+    "utimes", "futimesat", "setxattr", "lsetxattr", "fsetxattr", "removexattr", "lremovexattr",
+    "fremovexattr", "exit_group", "chdir", "fchdir", "clone", "clone3", "fork", "vfork", "execve",
+)
+
+## spec section headings §7 §10 §11
+139:## 7. VPS backend argv (R7)
+185:## 10. VPS report parser (R11)
+199:## 11. Ledger (R12)
+
+## spec §10 classifier rules 1-5 (verbatim)
+For each candidate call, first match wins, applied to its relevant write paths; a multi-path call uses the first matching refusal path in argument order and retains all arguments in detail:
+
+1. Refusal result EROFS/EACCES/EPERM/EXDEV and resolved path matching a null-VPS-grant list entry: `expected-denied`.
+2. Any other candidate with those refusal results: `denied`, resolved path or raw argument if unresolved. This does not require an outside-path proof.
+3. Success with a resolved shared harness/cache path (including explicit VPS parent grants): `allowed-shared` (one row per shared write target).
+4. Success without a resolved write path: `unresolved`.
+5. Other successes: omit. Other errors: omit.
+
+Control calls are removed before this classifier. All stored rows are reports. A success with an unexpected resolved path gets a parser diagnostic in detail, not an invented violation class or exit. Trace integrity/path accuracy does not determine the gate. Store process pid/name where available, operation, timestamp from ingestion if no syscall timestamp exists, and source trace offset so retries do not duplicate rows. Trace file failure is a report warning provided enforcement/self-test and completion are established.
+
+## spec §11 seat_write_reports / cursor DDL in db.py
+106:CREATE TABLE IF NOT EXISTS seat_write_reports(
+112:CREATE INDEX IF NOT EXISTS seat_write_reports_project ON seat_write_reports(project_id, run_id, at, id);
+113:CREATE TABLE IF NOT EXISTS seat_recorder_cursors(
+
+## seat_runs.py reader anchors
+34:def _has_kind(conn: object) -> bool:
+40:def executed_predicate(alias: str = '') -> str:
+47:def _executed(conn: object, alias: str = '') -> str:
+53:def guard_rules(conn, slice, phase, seat, model, project_id):
+93:def open_run_counts(conn, project_id, now):
+104:def stale_open_runs(conn, now):
+176:def report_data(conn, slice):
+215:def report_text(conn, slice):
+
+## spike 58: per-pid cwd tracking (the §10 resolution basis)
+Question: can the post-exit trace resolve a relative path in a pathname-only call after `chdir`, `fchdir` and `fork`? Test tree `/home/dev/px8-s58` (test home `home`, writable root `root`), `bwrap ... --overlay ... home --bind root --chdir root strace -f -q -y --seccomp-bpf` with the component 4 set plus `chdir,fchdir,clone,clone3,fork,vfork`. `child.py`: `chdir(home)`, `setxattr(".pi")`, `truncate("other.txt")`, `chdir(".pi")`, `chmod("agent")`, `fchdir(root)`, `truncate("inroot.txt")`, fork: child `chdir(home)` + `removexattr(".pi")`; parent `lchown("inroot.txt")`.
+
+Raw `st.txt`: `47: 7 setxattr(".pi", "user.example", "1", 1, 0) = 0`, `48: 7 truncate("other.txt", 0) = 0` (no annotation); `50: 7 fchmodat(AT_FDCWD</home/dev/px8-s58/home/.pi>, "agent", 0700) = 0` (annotated); `54: 7 clone(...) = 8`. Prototype `res.py` (`resolved.txt`): `7 setxattr '.pi' -> /home/dev/px8-s58/home/.pi`, `7 truncate 'other.txt' -> /home/dev/px8-s58/home/other.txt`, `7 fchdir -> /home/dev/px8-s58/root`, `7 truncate 'inroot.txt' -> /home/dev/px8-s58/root/inroot.txt`, `7 clone -> child 8 inherits cwd /home/dev/px8-s58/root`, `8 removexattr '.pi' -> /home/dev/px8-s58/home/.pi`. Result: per-pid cwd tracking resolves every case; without it, `.pi` and `other.txt` resolve against `root` (wrong).
+
+## docs/evidence/px8/ba-1-pm-answers.md:13 (execve / -s 4096 / marker are unspiked)
+7. **VPS control directory and markers (minor, accepted).** Name the VPS control path and its bind state; the `execve` / `-s 4096` trace additions and the VPS marker probe become plan hands-on items with a named verifier.
+
+## plan-named .devrun fact roots: absent in this clone (recorded, not used)
+ls: .devrun/px8/facts/dr-4: No such file or directory
+ls: .devrun/px8/facts/plan-5: No such file or directory
+ls: .devrun/px8/facts/spike-54: No such file or directory
+
+## line counts at this HEAD
+    1287 tests/test_seat_reports.py
+     542 tests/test_seat_runs.py
+     618 anjirlib/core/seat_reports.py
+    1543 anjirlib/core/seat_sandbox.py
+    3990 total

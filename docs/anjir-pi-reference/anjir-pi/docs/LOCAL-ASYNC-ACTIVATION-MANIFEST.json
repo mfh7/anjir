@@ -1,0 +1,45 @@
+{
+  "source_session": "01a13ced-e990-71ba-bf29-34e855805a15",
+  "generation": 2,
+  "required_successor_model": "openai/gpt-6.1-sol",
+  "scope": "User-authorized local async setup/activation; no worker inference/allow rule/Batch A/F0",
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "sha256": "64b5fe231bd1145148b95edfd9225f30b34b06d5b8df99fb094d904dd764fee2"
+    },
+    {
+      "path": "anjir-pi/docs/LOCAL-ASYNC-ACTIVATION-RESUME.md",
+      "sha256": "797d908d53945fef85fb2fb805512dbe645f2da22c28c35676466e4de31a8def"
+    },
+    {
+      "path": "anjir-pi/docs/RESUME-NOW-MANIFEST.json",
+      "sha256": "b8f1f5709be48585d1216d607d0b79d82835dc0ab24ee04abc9549d407925e15"
+    },
+    {
+      "path": "/home/dev/.pi/agent/extensions/local-async/index.ts",
+      "sha256": "f3aa1ddd7a0528060213add0d355783130edc3be8c3d1be6ebc16579f2fdc135"
+    },
+    {
+      "path": "/home/dev/.pi/agent/extensions/local-async/jobs.mjs",
+      "sha256": "a6c09eb459724987133a1d694b473ae284a36b38916a7a1809531efc6013c615"
+    },
+    {
+      "path": "/home/dev/.pi/agent/tests/local-async.test.mjs",
+      "sha256": "782da0cabfd23b037c541a2ae7d4436a76a701fdd00d327535afa6e37a9586d0"
+    },
+    {
+      "path": "/home/dev/.pi/agent/tests/local-async-extension.test.mjs",
+      "sha256": "0bef97fb575f449fc2f06b3cef1ef730fdad49d27ef68d3ce95f8001c9c58cad"
+    },
+    {
+      "path": "docs/anjir-pi-analysis.md",
+      "sha256": "008717d991cbaade148b4856cffbf1a92f4b6b382553b0ad43e6bc7ee3c11ac9"
+    },
+    {
+      "path": "anjir-pi/docs/evidence/d0/PM-ZAI-WRAPPER-DEADLINE-CORRECTION-REPORT.md",
+      "sha256": "08b0bb2fa476c8c04c4cd32491afed605205a4aea7e2063888586e909ce63be2"
+    }
+  ],
+  "dynamic_state_excluded": "anjir-pi/docs/SELF-REFRESH-CONTROL-STATE.json"
+}

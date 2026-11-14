@@ -1,0 +1,13 @@
+diff --git a/anjirlib/core/seat_runs.py b/anjirlib/core/seat_runs.py
+index 417fede..b581068 100644
+--- a/anjirlib/core/seat_runs.py
++++ b/anjirlib/core/seat_runs.py
+@@ -44,7 +44,7 @@ def guard_rules(conn, slice, phase, seat, model, project_id):
+         hits = [(p, r) for p, r in hits if r]
+         if hits:
+             out.append(Rule("model-separation", f"model {model} also ran " + ", ".join(f"{p} ({r['id']})" for p, r in hits)))
+-    if model.startswith("claude-") and seat != "co-pm":
++    if True and seat != "co-pm":
+         history = [r for r in rows if r["phase"] == phase and r["seat"] == seat and r["model"].startswith("claude-")]
+         if history and history[-1]["verdict"] == "ok":
+             r = history[-1]

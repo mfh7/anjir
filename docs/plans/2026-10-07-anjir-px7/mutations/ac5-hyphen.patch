@@ -1,0 +1,13 @@
+diff --git a/anjirlib/cli/main.py b/anjirlib/cli/main.py
+index c0633db..7b3817e 100644
+--- a/anjirlib/cli/main.py
++++ b/anjirlib/cli/main.py
+@@ -543,7 +543,7 @@ def main(argv=None):
+         return 0
+     if a.cmd == "seat-run":  # PX3 R3: before the generic `try`, so the child's exit status is never remapped
+         cmd = a.command[1:] if a.command[:1] == ["--"] else a.command
+-        return seat_recorder.run_seat(cmd, a.slice, a.phase, a.seat, a.model, a.log, a.override[-1] if a.override else None, a.env)
++        return seat_recorder.run_seat(cmd, a.slice, a.phase, a.seat, a.model, a.log, None, a.env)
+     if a.cmd == "extend" and a.by_user and not protocol.by_user_allowed():
+         # Checked before any DB access: inside the Codex sandbox the DB is read-only, so no event can be written.
+         print("anjir: --by-user only works from the user's own terminal", file=sys.stderr)

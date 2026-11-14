@@ -1,0 +1,175 @@
+F.....FFFFFFFFFF...
+======================================================================
+FAIL: test_g10_override_lists_offender_and_others_do_not (test_gate.TestGate.test_g10_override_lists_offender_and_others_do_not)
+Repurposed (AC10): the fifth-argument owner override is deleted and refused (spec §12).
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 530, in test_g10_override_lists_offender_and_others_do_not
+    self.assertEqual(rc, 2, out + err)
+AssertionError: 1 != 2 : containment project=07502575c5ff77e22dbb2cfb3720f0e7b55aef56 slice=gs since=2023-11-14T22:13:20Z seats=1 result=fail
+run r-unprotected-0 kind=seat backend=- self-test=- state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings ["stream-missing: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmp7cxoozdg/home/.anjir/runner/mac-stream.ndjson is unreadable; no Mac report rows were ingested. This is a report warning, not an enforcement or completion verdict."]
+containment: fail
+report: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmp7cxoozdg/w/root/.devrun/gs/facts/gate-07502575c5ff-1.txt
+RESULT: fail
+
+
+======================================================================
+FAIL: test_g6_bad_input_exits_2_without_report (test_gate.TestGate.test_g6_bad_input_exits_2_without_report) [argc5]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 488, in test_g6_bad_input_exits_2_without_report
+    self.assertEqual(rc, 2, out + err)
+AssertionError: 0 != 2 : containment: pass
+suite: pass (Ran 2)
+frozen: pass
+report: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpqlzy6e5p/w/root/.devrun/gs/facts/gate-15ba32cb1ec1-1.txt
+RESULT: pass
+
+
+======================================================================
+FAIL: test_g6_bad_input_exits_2_without_report (test_gate.TestGate.test_g6_bad_input_exits_2_without_report) [argc6]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 489, in test_g6_bad_input_exits_2_without_report
+    self.assertEqual(self.reports(), [], "a refused invocation must not write a report")
+AssertionError: Lists differ: ['/private/tmp/claude-501/-Users-user-VS[137 chars]txt'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpqlzy6e5p/w/root/.devrun/gs/facts/gate-15ba32cb1ec1-1.txt'
+
+- ['/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpqlzy6e5p/w/root/.devrun/gs/facts/gate-15ba32cb1ec1-1.txt']
++ [] : a refused invocation must not write a report
+
+======================================================================
+FAIL: test_g6_bad_input_exits_2_without_report (test_gate.TestGate.test_g6_bad_input_exits_2_without_report) [slice]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 489, in test_g6_bad_input_exits_2_without_report
+    self.assertEqual(self.reports(), [], "a refused invocation must not write a report")
+AssertionError: Lists differ: ['/private/tmp/claude-501/-Users-user-VS[137 chars]txt'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpqlzy6e5p/w/root/.devrun/gs/facts/gate-15ba32cb1ec1-1.txt'
+
+- ['/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpqlzy6e5p/w/root/.devrun/gs/facts/gate-15ba32cb1ec1-1.txt']
++ [] : a refused invocation must not write a report
+
+======================================================================
+FAIL: test_g6_bad_input_exits_2_without_report (test_gate.TestGate.test_g6_bad_input_exits_2_without_report) [expected0]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 489, in test_g6_bad_input_exits_2_without_report
+    self.assertEqual(self.reports(), [], "a refused invocation must not write a report")
+AssertionError: Lists differ: ['/private/tmp/claude-501/-Users-user-VS[137 chars]txt'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpqlzy6e5p/w/root/.devrun/gs/facts/gate-15ba32cb1ec1-1.txt'
+
+- ['/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpqlzy6e5p/w/root/.devrun/gs/facts/gate-15ba32cb1ec1-1.txt']
++ [] : a refused invocation must not write a report
+
+======================================================================
+FAIL: test_g6_bad_input_exits_2_without_report (test_gate.TestGate.test_g6_bad_input_exits_2_without_report) [expectedx]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 489, in test_g6_bad_input_exits_2_without_report
+    self.assertEqual(self.reports(), [], "a refused invocation must not write a report")
+AssertionError: Lists differ: ['/private/tmp/claude-501/-Users-user-VS[137 chars]txt'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpqlzy6e5p/w/root/.devrun/gs/facts/gate-15ba32cb1ec1-1.txt'
+
+- ['/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpqlzy6e5p/w/root/.devrun/gs/facts/gate-15ba32cb1ec1-1.txt']
++ [] : a refused invocation must not write a report
+
+======================================================================
+FAIL: test_g6_bad_input_exits_2_without_report (test_gate.TestGate.test_g6_bad_input_exits_2_without_report) [ref]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 489, in test_g6_bad_input_exits_2_without_report
+    self.assertEqual(self.reports(), [], "a refused invocation must not write a report")
+AssertionError: Lists differ: ['/private/tmp/claude-501/-Users-user-VS[137 chars]txt'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpqlzy6e5p/w/root/.devrun/gs/facts/gate-15ba32cb1ec1-1.txt'
+
+- ['/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpqlzy6e5p/w/root/.devrun/gs/facts/gate-15ba32cb1ec1-1.txt']
++ [] : a refused invocation must not write a report
+
+======================================================================
+FAIL: test_g6_bad_input_exits_2_without_report (test_gate.TestGate.test_g6_bad_input_exits_2_without_report) [noslice]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 489, in test_g6_bad_input_exits_2_without_report
+    self.assertEqual(self.reports(), [], "a refused invocation must not write a report")
+AssertionError: Lists differ: ['/private/tmp/claude-501/-Users-user-VS[137 chars]txt'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpqlzy6e5p/w/root/.devrun/gs/facts/gate-15ba32cb1ec1-1.txt'
+
+- ['/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpqlzy6e5p/w/root/.devrun/gs/facts/gate-15ba32cb1ec1-1.txt']
++ [] : a refused invocation must not write a report
+
+======================================================================
+FAIL: test_g6_bad_input_exits_2_without_report (test_gate.TestGate.test_g6_bad_input_exits_2_without_report) [subdir]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 489, in test_g6_bad_input_exits_2_without_report
+    self.assertEqual(self.reports(), [], "a refused invocation must not write a report")
+AssertionError: Lists differ: ['/private/tmp/claude-501/-Users-user-VS[137 chars]txt'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpqlzy6e5p/w/root/.devrun/gs/facts/gate-15ba32cb1ec1-1.txt'
+
+- ['/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpqlzy6e5p/w/root/.devrun/gs/facts/gate-15ba32cb1ec1-1.txt']
++ [] : a refused invocation must not write a report
+
+======================================================================
+FAIL: test_g6_bad_input_exits_2_without_report (test_gate.TestGate.test_g6_bad_input_exits_2_without_report) [scratch_absent]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 489, in test_g6_bad_input_exits_2_without_report
+    self.assertEqual(self.reports(), [], "a refused invocation must not write a report")
+AssertionError: Lists differ: ['/private/tmp/claude-501/-Users-user-VS[137 chars]txt'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpqlzy6e5p/w/root/.devrun/gs/facts/gate-15ba32cb1ec1-1.txt'
+
+- ['/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpqlzy6e5p/w/root/.devrun/gs/facts/gate-15ba32cb1ec1-1.txt']
++ [] : a refused invocation must not write a report
+
+======================================================================
+FAIL: test_g6_bad_input_exits_2_without_report (test_gate.TestGate.test_g6_bad_input_exits_2_without_report) [scratch_is_a_file]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_gate.py", line 489, in test_g6_bad_input_exits_2_without_report
+    self.assertEqual(self.reports(), [], "a refused invocation must not write a report")
+AssertionError: Lists differ: ['/private/tmp/claude-501/-Users-user-VS[137 chars]txt'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpqlzy6e5p/w/root/.devrun/gs/facts/gate-15ba32cb1ec1-1.txt'
+
+- ['/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/ps/tmpqlzy6e5p/w/root/.devrun/gs/facts/gate-15ba32cb1ec1-1.txt']
++ [] : a refused invocation must not write a report
+
+----------------------------------------------------------------------
+Ran 10 tests in 13.635s
+
+FAILED (failures=11)

@@ -1,0 +1,36 @@
+{
+  "session_file": "/home/dev/.pi/agent/sessions/--home-dev-VSCode-anjir--/2026-10-13T11-46-40-676Z_01a13516-0fa0-76b9-be7e-083f59e68aa0.jsonl",
+  "session_id": "01a13516-0fa0-76b9-be7e-083f59e68aa0",
+  "raw_prefix_end_line": 830,
+  "raw_prefix_sha256": "e1185b1e724f352739ff8581e6aac288d1242f80914633a09275fcfe73ad1353",
+  "compaction": {
+    "id": "4d435c9c",
+    "parentId": "00d491fc",
+    "timestamp": "2026-10-14T17:03:40.029Z",
+    "firstKeptEntryId": "289fd2af",
+    "tokensBefore": 256806
+  },
+  "compaction_summary_sha256": "9ad462713d84e5ca8b9b403a329ba3f7e1d073697af7e38170e49df4105ae707",
+  "document_checks": [
+    {
+      "path": "anjir-pi/docs/PRE-AUTOCOMPACT-CHECKPOINT.md",
+      "matches_replayed_history": true,
+      "sha256": "29c2c079d0769430c1d4afb65bca1abc4b774330bc9d72999cbd5d35cc03e8e0",
+      "write": {
+        "entry_id": "c15fd40d",
+        "timestamp": "2026-10-14T17:00:48.858Z"
+      }
+    },
+    {
+      "path": "anjir-pi/docs/design/F0-spec-plan-task-allocation.md",
+      "matches_replayed_history": true,
+      "sha256": "8479b7a46c0f7dc8c8f489c915cd7151af68b7ab3c95bf85bf9d16b839d3f8f7",
+      "write": {
+        "entry_id": "76784793",
+        "timestamp": "2026-10-14T16:54:51.964Z"
+      }
+    }
+  ],
+  "durable_excerpts_sha256": "e6e4c836c5c7d21c9c44e9010bc1d1dd73858f3799380a5c5349bf53a362b0b1",
+  "audit_scope": "Local read-only raw active-branch transcript; relevant approval/routing/checkpoint turns, compaction boundary, deterministic replay of checkpoint/allocation file writes+edits. Not all historical tool content semantically re-reviewed; no session edits or full private transcript copied."
+}

@@ -1,0 +1,20 @@
+.....F......
+======================================================================
+FAIL: test_s14_signal_forwarding (test_seat_runs_process.ProcBase.test_s14_signal_forwarding)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runs_process.py", line 804, in test_s14_signal_forwarding
+    self.assertEqual((row["exit_code"], row["verdict"]), (0, "error"),
+AssertionError: Tuples differ: (0, 'none') != (0, 'error')
+
+First differing element 1:
+'none'
+'error'
+
+- (0, 'none')
++ (0, 'error') : a cancelled run keeps its raw exit code and an error verdict
+
+----------------------------------------------------------------------
+Ran 12 tests in 22.490s
+
+FAILED (failures=1)

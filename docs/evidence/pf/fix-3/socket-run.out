@@ -1,0 +1,9 @@
+test_claude_deliver_over_socket (test_adapters.TestAdapters.test_claude_deliver_over_socket) ... /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix3/tests/test_adapters.py:88: ResourceWarning: unclosed <socket.socket fd=8, family=1, type=1, proto=0, laddr=/private/tmp/pf-d3/anjir-test-28661.sock>
+  t = threading.Thread(target=lambda: got.append(srv.accept()[0].recv(65536)))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.010s
+
+OK

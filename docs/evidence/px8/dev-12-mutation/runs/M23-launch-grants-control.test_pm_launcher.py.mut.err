@@ -1,0 +1,15 @@
+.runner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+.F..
+======================================================================
+FAIL: test_pm_policy (test_pm_launcher.PmPolicyTest.test_pm_policy) (aspect='the PM profile denies the control directory and carries no seat report')
+Spec §13: the PM list per platform, no seat grants, the PM profile, quoting and forwarding.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 839, in test_pm_policy
+    self.assertIn(f'(deny file-write* (subpath "{self.roots.control_root}")', text)
+AssertionError: '(deny file-write* (subpath "/private/tmp/px8-d12/mwtuyfl6/run/anjir-ctl")' not found in '(version 1)\n(allow default)\n(deny file-write* (with message "anjir:r-111111111111"))\n(allow file-write* (subpath "/private/tmp/px8-d12/mwtuyfl6/run/anjir/pmproj/r-111111111111"))\n(allow file-write* (subpath "/private/tmp/px8-d12/mwtuyfl6/home/.cache/codebase-memory-mcp"))\n(allow file-write* (subpath "/private/tmp/px8-d12/mwtuyfl6/home/.npm"))\n(allow file-write* (subpath "/private/tmp/px8-d12/mwtuyfl6/home/.cache/uv"))\n(allow file-write* (subpath "/private/tmp/px8-d12/mwtuyfl6/home/.local/share/uv"))\n(allow file-write* (subpath "/private/tmp/px8-d12/mwtuyfl6/repo"))\n(allow file-write* (subpath "/dev"))\n(allow file-write* (subpath "/private/tmp/px8-d12/mwtuyfl6/home/.anjir"))\n(allow file-write* (subpath "/private/tmp/px8-d12/mwtuyfl6/run/anjir"))\n(allow file-write* (subpath "/private/tmp/px8-d12/mwtuyfl6/run/cc-socks"))\n(allow file-write* (literal "/private/tmp/px8-d12/mwtuyfl6/home/.claude.json"))\n(allow file-write* (regex #"^\\/private\\/tmp\\/px8-d12\\/mwtuyfl6\\/home\\/\\.claude\\.json[^/]*$"))\n(allow file-write* (subpath "/private/tmp/px8-d12/mwtuyfl6/home/.claude"))\n(allow file-write* (subpath "/private/tmp/px8-d12/mwtuyfl6/run/claude-501"))\n(allow file-write* (subpath "/private/tmp/px8-d12/mwtuyfl6/home/.local/state/claude"))\n(allow file-write* (subpath "/dev"))\n(allow file-write* (subpath "/private/tmp/px8-d12/mwtuyfl6/home/Library/Caches/claude-cli-nodejs"))\n(allow file-write* (subpath "/private/tmp/px8-d12/mwtuyfl6/repo"))\n(allow file-write* (subpath "/private/tmp/px8-d12/mwtuyfl6/home/.pi"))\n(allow file-write* (subpath "/private/tmp/px8-d12/mwtuyfl6/home/.remember/run"))\n(allow file-write* (subpath "/private/tmp/px8-d12/mwtuyfl6/home/.Trash"))\n(allow file-write* (subpath "/private/var/folders"))\n(allow file-write* (subpath "/private/tmp/px8-d12/mwtuyfl6/wt"))\n(deny file-write* (subpath "/private/tmp/px8-d12/mwtuyfl6/home/.anjir"))\n(deny file-write* (subpath "/private/tmp/px8-d12/mwtuyfl6/repo/.git"))\n(allow file-write* (literal "/private/tmp/px8-d12/mwtuyfl6/run/anjir-ctl/r-111111111111"))\n'
+
+----------------------------------------------------------------------
+Ran 5 tests in 3.073s
+
+FAILED (failures=1)

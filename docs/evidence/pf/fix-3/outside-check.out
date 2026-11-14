@@ -1,0 +1,5 @@
+# /tmp/anjir-test-*.sock:
+ls: /tmp/anjir-test-*.sock: No such file or directory
+# /private/tmp/anjir-test-*.sock:
+ls: /private/tmp/anjir-test-*.sock: No such file or directory
+# sockets under this TMPDIR:

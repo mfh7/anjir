@@ -1,0 +1,458 @@
+[
+  {
+    "id": "M6a-allow-unknown-basename",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M6",
+    "anchor": "    if name not in HARNESSES:\n        raise AnjirError(f\"unknown harness {name!r}",
+    "replacement": "    if False:\n        raise AnjirError(f\"unknown harness {name!r}",
+    "expect": "unknown harness basename refusal"
+  },
+  {
+    "id": "M6b-claude-omit-permission-mode",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M6",
+    "anchor": "    values = _option_values(args, (\"--permission-mode\",))\n    if not values:",
+    "replacement": "    values = _option_values(args, (\"--permission-mode\",))\n    if False:",
+    "expect": "claude mandatory --permission-mode"
+  },
+  {
+    "id": "M6c-claude-accept-empty-permission-mode",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M6",
+    "anchor": "    for value in values:\n        if not value.strip():",
+    "replacement": "    for value in values:\n        if False:",
+    "expect": "claude --permission-mode= empty refusal"
+  },
+  {
+    "id": "M6d-codex-omit-sandbox",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M6",
+    "anchor": "    if len(values) > 1:\n        raise AnjirError(\"codex has conflicting sandbox options; exactly one danger-full-access is allowed\", 2)\n    if not values or values[0] != \"danger-full-access\":",
+    "replacement": "    if len(values) > 1:\n        raise AnjirError(\"codex has conflicting sandbox options; exactly one danger-full-access is allowed\", 2)\n    if False:",
+    "expect": "codex mandatory sandbox option"
+  },
+  {
+    "id": "M6e-codex-accept-conflicting-sandbox",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M6",
+    "anchor": "    if len(values) > 1:\n        raise AnjirError(\"codex has conflicting sandbox options",
+    "replacement": "    if False:\n        raise AnjirError(\"codex has conflicting sandbox options",
+    "expect": "codex conflicting option refusal"
+  },
+  {
+    "id": "M6f-codex-accept-nested-sandbox",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M6",
+    "anchor": "    if not values or values[0] != \"danger-full-access\":",
+    "replacement": "    if False:",
+    "expect": "codex non-danger-full-access refusal"
+  },
+  {
+    "id": "M6g-codex-accept-bypass-flag",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M6",
+    "anchor": "    for arg in args:\n        if arg.split(\"=\", 1)[0] in (\"--dangerously-bypass-approvals-and-sandbox\",",
+    "replacement": "    for arg in []:\n        if arg.split(\"=\", 1)[0] in (\"--dangerously-bypass-approvals-and-sandbox\",",
+    "expect": "codex bypass-flag refusal"
+  },
+  {
+    "id": "M6h-pi-allow-session-dir",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M6",
+    "anchor": "        if name in _PI_FORBIDDEN_LONG:",
+    "replacement": "        if False:",
+    "expect": "pi forbidden flag/equals matrix"
+  },
+  {
+    "id": "M6i-pi-allow-combined-short-resume",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M6",
+    "anchor": "            if _PI_FORBIDDEN_SHORT in name[1:]:",
+    "replacement": "            if False:",
+    "expect": "pi combined short resume flag refusal"
+  },
+  {
+    "id": "M6j-pi-parse-options-after-separator",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M6",
+    "anchor": "    region = []\n    for arg in args:\n        if arg == \"--\" or not arg.startswith(\"-\") or arg == \"-\":\n            break\n        region.append(arg)\n    return region",
+    "replacement": "    return list(args)",
+    "expect": "pi prompt-separator subtest (a token after the separator is prompt text)"
+  },
+  {
+    "id": "M6k-pi-accept-continue-without-resume",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M6",
+    "anchor": "    if continue_flag and not resume_run:",
+    "replacement": "    if False:",
+    "expect": "pi -c without --resume-run refusal"
+  },
+  {
+    "id": "M6l-pi-accept-resume-without-continue",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M6",
+    "anchor": "    if resume_run and not continue_flag:",
+    "replacement": "    if False:",
+    "expect": "--resume-run without -c refusal"
+  },
+  {
+    "id": "M6m-accept-alternate-home",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M6",
+    "anchor": "    for key in HARNESS_HOME_ENV.get(name, ()):\n        if env.get(key):",
+    "replacement": "    for key in HARNESS_HOME_ENV.get(name, ()):\n        if False:",
+    "expect": "alternate-home diagnostics subtest"
+  },
+  {
+    "id": "M7a-remove-deny-file-write",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M7",
+    "anchor": "    lines = [\"(version 1)\", \"(allow default)\", f'(deny file-write* (with message \"anjir:{run_id}\"))']",
+    "replacement": "    lines = [\"(version 1)\", \"(allow default)\"]",
+    "expect": "exact generated profile assertion (line 3 deny)"
+  },
+  {
+    "id": "M7b-deny-with-report",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M7",
+    "anchor": "    lines = [\"(version 1)\", \"(allow default)\", f'(deny file-write* (with message \"anjir:{run_id}\"))']",
+    "replacement": "    lines = [\"(version 1)\", \"(allow default)\", f'(deny file-write* (with report) (with message \"anjir:{run_id}\"))']",
+    "expect": "a deny rule never carries (with report)"
+  },
+  {
+    "id": "M7c-omit-literal-escaping",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M7",
+    "anchor": "def _escape_literal(text):\n    return text.replace(\"\\\\\", \"\\\\\\\\\").replace('\"', '\\\\\"')",
+    "replacement": "def _escape_literal(text):\n    return text",
+    "expect": "escaping subtest"
+  },
+  {
+    "id": "M7d-omit-regex-escaping",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M7",
+    "anchor": "def _escape_regex(text):\n    out = []\n    for ch in text:\n        if ch == '\"':",
+    "replacement": "def _escape_regex(text):\n    out = []\n    for ch in text:\n        if True:",
+    "expect": "escaping / anchoring subtest"
+  },
+  {
+    "id": "M7e-omit-full-anchoring",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M7",
+    "anchor": "        predicate = f'(regex #\"^{_escape_regex(prefix)}{star}{_escape_regex(suffix)}$\")'",
+    "replacement": "        predicate = f'(regex #\"{_escape_regex(prefix)}{star}{_escape_regex(suffix)}\")'",
+    "expect": "anchored pattern assertion"
+  },
+  {
+    "id": "M7f-omit-decimal-pid-restriction",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M7",
+    "anchor": "        star = \"[0-9]+\" if os.path.basename(path) in DECIMAL_PID_PATTERNS else \"[^/]*\"",
+    "replacement": "        star = \"[^/]*\"",
+    "expect": "decimal-only Claude cwd pid pattern"
+  },
+  {
+    "id": "M7g-shared-allow-omit-report",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M7",
+    "anchor": "    tail = f'(with report) (with message \"anjir:{run_id}\")' if report else \"\"",
+    "replacement": "    tail = f'(with message \"anjir:{run_id}\")' if report else \"\"",
+    "expect": "shared allow carries (with report)"
+  },
+  {
+    "id": "M7h-shared-allow-omit-message",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M7",
+    "anchor": "    tail = f'(with report) (with message \"anjir:{run_id}\")' if report else \"\"",
+    "replacement": "    tail = '(with report)' if report else \"\"",
+    "expect": "shared allow carries the run message"
+  },
+  {
+    "id": "M7i-omit-git-final-deny",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M7",
+    "anchor": "    for exclusion in expanded[\"readonly\"]:\n        path = _escape_literal(exclusion[\"path\"])\n        _reject_text(exclusion[\"path\"], f\"exclusion {exclusion['id']}\")\n        kind = \"subpath\" if exclusion[\"kind\"] == \"subpath\" else \"literal\"\n        lines.append(f\"(deny file-write* ({kind} \\\"{path}\\\"))\")",
+    "replacement": "    for exclusion in expanded[\"readonly\"]:\n        if exclusion[\"id\"] == \"git\":\n            continue\n        path = _escape_literal(exclusion[\"path\"])\n        _reject_text(exclusion[\"path\"], f\"exclusion {exclusion['id']}\")\n        kind = \"subpath\" if exclusion[\"kind\"] == \"subpath\" else \"literal\"\n        lines.append(f\"(deny file-write* ({kind} \\\"{path}\\\"))\")",
+    "expect": "git final deny"
+  },
+  {
+    "id": "M7j-omit-control-final-deny",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M7",
+    "anchor": "    lines.append(f'(deny file-write* (subpath \"{_escape_literal(control_dir)}\"))')\n",
+    "replacement": "",
+    "expect": "control-directory final deny"
+  },
+  {
+    "id": "M7k-omit-control-literal-allow",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M7",
+    "anchor": "    if not pm:\n        lines.append(f'(allow file-write* (literal \"{_escape_literal(control)}\"))')",
+    "replacement": "    if False:\n        lines.append(f'(allow file-write* (literal \"{_escape_literal(control)}\"))')",
+    "expect": "the run's control literal re-allowed"
+  },
+  {
+    "id": "M7l-pm-allows-control",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M7",
+    "anchor": "    if not pm:\n        lines.append(f'(allow file-write* (literal \"{_escape_literal(control)}\"))')",
+    "replacement": "    if True:\n        lines.append(f'(allow file-write* (literal \"{_escape_literal(control)}\"))')",
+    "expect": "PM profiles do not allow the control directory"
+  },
+  {
+    "id": "M7m-hardcoded-control-deny",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M7",
+    "anchor": "    lines.append(f'(deny file-write* (subpath \"{_escape_literal(control_dir)}\"))')",
+    "replacement": "    lines.append('(deny file-write* (subpath \"/private/tmp/anjir-ctl\"))')",
+    "expect": "control deny consumes the effective control root"
+  },
+  {
+    "id": "M8a-writable-root",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M8",
+    "anchor": "    out = [BWRAP, \"--ro-bind\", \"/\", \"/\"]",
+    "replacement": "    out = [BWRAP, \"--bind\", \"/\", \"/\"]",
+    "expect": "the root is read-only"
+  },
+  {
+    "id": "M8b-omit-cwd-bind",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M8",
+    "anchor": "    for path in sorted(set(binds)):\n        out.extend([\"--bind\", path, path])",
+    "replacement": "    for path in sorted(set(binds)):\n        if path == cwd:\n            continue\n        out.extend([\"--bind\", path, path])",
+    "expect": "cwd bind"
+  },
+  {
+    "id": "M8c-omit-area-bind",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M8",
+    "anchor": "    for path in sorted(set(binds)):\n        out.extend([\"--bind\", path, path])",
+    "replacement": "    for path in sorted(set(binds)):\n        if path == area:\n            continue\n        out.extend([\"--bind\", path, path])",
+    "expect": "area bind"
+  },
+  {
+    "id": "M8d-bind-fixed-file",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M8",
+    "anchor": "        if grant[\"kind\"] != \"directory\" or grant[\"vps_grant\"] != \"self\":\n            continue",
+    "replacement": "        if grant[\"kind\"] == \"directory\" and grant[\"vps_grant\"] != \"self\":\n            continue",
+    "expect": "no file/pattern bind"
+  },
+  {
+    "id": "M8e-add-tmpfs",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M8",
+    "anchor": "    out.extend([\"--dev\", \"/dev\", \"--proc\", \"/proc\", \"--unshare-pid\", \"--die-with-parent\", \"--new-session\",",
+    "replacement": "    out.extend([\"--tmpfs\", \"/tmp\", \"--dev\", \"/dev\", \"--proc\", \"/proc\", \"--unshare-pid\", \"--die-with-parent\", \"--new-session\",",
+    "expect": "no private tmpfs"
+  },
+  {
+    "id": "M8f-omit-clone-git-ro-bind",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M8",
+    "anchor": "    for path in sorted(set(ro)):\n        out.extend([\"--ro-bind\", path, path])",
+    "replacement": "    for path in []:\n        out.extend([\"--ro-bind\", path, path])",
+    "expect": "clone .git ro-bind"
+  },
+  {
+    "id": "M8g-omit-anjir-home-reexclusion",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M8",
+    "anchor": "    if any(anjir_home == b or anjir_home.startswith(b.rstrip(\"/\") + \"/\") for b in binds):\n        ro.append(anjir_home)",
+    "replacement": "    if False:\n        ro.append(anjir_home)",
+    "expect": "anjir-home re-exclusion inside a writable grant"
+  },
+  {
+    "id": "M8h-omit-dev-proc",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M8",
+    "anchor": "    out.extend([\"--dev\", \"/dev\", \"--proc\", \"/proc\", \"--unshare-pid\", \"--die-with-parent\", \"--new-session\",",
+    "replacement": "    out.extend([\"--unshare-pid\", \"--die-with-parent\", \"--new-session\",",
+    "expect": "special files and namespaces"
+  },
+  {
+    "id": "M8i-omit-unshare-pid",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M8",
+    "anchor": "    out.extend([\"--dev\", \"/dev\", \"--proc\", \"/proc\", \"--unshare-pid\", \"--die-with-parent\", \"--new-session\",",
+    "replacement": "    out.extend([\"--dev\", \"/dev\", \"--proc\", \"/proc\", \"--die-with-parent\", \"--new-session\",",
+    "expect": "PID namespace flag"
+  },
+  {
+    "id": "M8j-omit-die-with-parent",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M8",
+    "anchor": "    out.extend([\"--dev\", \"/dev\", \"--proc\", \"/proc\", \"--unshare-pid\", \"--die-with-parent\", \"--new-session\",",
+    "replacement": "    out.extend([\"--dev\", \"/dev\", \"--proc\", \"/proc\", \"--unshare-pid\", \"--new-session\",",
+    "expect": "--die-with-parent flag"
+  },
+  {
+    "id": "M8k-omit-new-session",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M8",
+    "anchor": "    out.extend([\"--dev\", \"/dev\", \"--proc\", \"/proc\", \"--unshare-pid\", \"--die-with-parent\", \"--new-session\",",
+    "replacement": "    out.extend([\"--dev\", \"/dev\", \"--proc\", \"/proc\", \"--unshare-pid\", \"--die-with-parent\",",
+    "expect": "--new-session flag"
+  },
+  {
+    "id": "M8l-omit-chdir",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M8",
+    "anchor": "                \"--chdir\", cwd, STRACE, \"-f\", \"-q\", \"-y\", \"-s\", \"4096\", \"--seccomp-bpf\"])",
+    "replacement": "                STRACE, \"-f\", \"-q\", \"-y\", \"-s\", \"4096\", \"--seccomp-bpf\"])",
+    "expect": "the command cwd"
+  },
+  {
+    "id": "M8m-reorder-child-before-parent",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M8",
+    "anchor": "    for path in sorted(set(binds)):\n        out.extend([\"--bind\", path, path])",
+    "replacement": "    for path in sorted(set(binds), reverse=True):\n        out.extend([\"--bind\", path, path])",
+    "expect": "parents before children bind order"
+  },
+  {
+    "id": "M8n-omit-strace-trace-set",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M8",
+    "anchor": "    out.extend([\"-e\", \"trace=\" + \",\".join(names), \"-o\", trace_path, \"--\", *argv])",
+    "replacement": "    out.extend([\"-o\", trace_path, \"--\", *argv])",
+    "expect": "strace prefix -e trace= set"
+  },
+  {
+    "id": "M8o-omit-trace-s-4096",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M8",
+    "anchor": "                \"--chdir\", cwd, STRACE, \"-f\", \"-q\", \"-y\", \"-s\", \"4096\", \"--seccomp-bpf\"])",
+    "replacement": "                \"--chdir\", cwd, STRACE, \"-f\", \"-q\", \"-y\", \"--seccomp-bpf\"])",
+    "expect": "strace -s 4096"
+  },
+  {
+    "id": "M8p-initial-trace-append",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M8",
+    "anchor": "    if append:\n        out.append(\"-A\")",
+    "replacement": "    if True:\n        out.append(\"-A\")",
+    "expect": "the initial trace never appends (-A is marker-only)"
+  },
+  {
+    "id": "M9a-skip-absent-dir-creation",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M9",
+    "anchor": "    for component in reversed(missing):\n        try:\n            os.mkdir(component, 0o700)",
+    "replacement": "    for component in []:\n        try:\n            os.mkdir(component, 0o700)",
+    "expect": "absent directory provisioning"
+  },
+  {
+    "id": "M9b-skip-owner-check",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M9",
+    "anchor": "    owner = _owner_uid(path)\n    if owner != uid:",
+    "replacement": "    owner = _owner_uid(path)\n    if False:",
+    "expect": "ownership refusal"
+  },
+  {
+    "id": "M9c-skip-symlink-check",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M9",
+    "anchor": "    if resolved != os.path.abspath(path):",
+    "replacement": "    if False:",
+    "expect": "symlink widening refusal (grant path and ancestor alias)"
+  },
+  {
+    "id": "M9d-skip-real-directory-check",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M9",
+    "anchor": "    if not os.path.isdir(path):\n        raise AnjirError(f\"write-list directory {path} is not a real directory\", 2)",
+    "replacement": "    if False:\n        raise AnjirError(f\"write-list directory {path} is not a real directory\", 2)",
+    "expect": "a grant path that is not a real directory is refused"
+  },
+  {
+    "id": "M9e-chmod-existing-dir",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M9",
+    "anchor": "    _verify_dir(path, uid, managed)\n    return bool(missing)",
+    "replacement": "    os.chmod(path, 0o700)\n    _verify_dir(path, uid, managed)\n    return bool(missing)",
+    "expect": "existing directories are never chmodded"
+  },
+  {
+    "id": "M9f-omit-shared-mkdir-report",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M9",
+    "anchor": "        if created and grant[\"shared\"]:",
+    "replacement": "        if False:",
+    "expect": "allowed-shared mkdir report"
+  },
+  {
+    "id": "M9g-bypass-runtime-roots-area",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M9",
+    "anchor": "    return os.path.join(runtime_roots(platform).area_root, prefix, run_id)",
+    "replacement": "    return os.path.join(PLATFORMS.get(platform, \"/private/tmp\"), \"anjir\", prefix, run_id)",
+    "expect": "the area consumes the runtime_roots provider"
+  },
+  {
+    "id": "M9h-bypass-runtime-roots-control",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M9",
+    "anchor": "    return os.path.join(expanded[\"control_dir\"], name)",
+    "replacement": "    return os.path.join(runtime_roots(expanded[\"platform\"]).control_root, name)",
+    "expect": "the control path consumes the expanded effective control root"
+  },
+  {
+    "id": "M9i-bypass-runtime-roots-profile",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M9",
+    "anchor": "    root = runtime_roots(expanded[\"platform\"]).profile_root",
+    "replacement": "    root = os.path.join(PLATFORMS.get(expanded[\"platform\"], \"/private/tmp\"), \"anjir\")",
+    "expect": "the profile write consumes the runtime_roots provider"
+  },
+  {
+    "id": "M9j-production-default-area-root",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M9",
+    "anchor": "    return RuntimeRoots(os.path.join(tmp, \"anjir\"), os.path.join(tmp, \"anjir-ctl\"),\n                        os.path.join(tmp, \"anjir\"))",
+    "replacement": "    return RuntimeRoots(os.path.join(tmp, \"anjir-other\"), os.path.join(tmp, \"anjir-ctl\"),\n                        os.path.join(tmp, \"anjir\"))",
+    "expect": "production default area root"
+  },
+  {
+    "id": "M9k-production-default-control-root",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M9",
+    "anchor": "    return RuntimeRoots(os.path.join(tmp, \"anjir\"), os.path.join(tmp, \"anjir-ctl\"),\n                        os.path.join(tmp, \"anjir\"))",
+    "replacement": "    return RuntimeRoots(os.path.join(tmp, \"anjir\"), os.path.join(tmp, \"anjir-ctl-other\"),\n                        os.path.join(tmp, \"anjir\"))",
+    "expect": "production default control root"
+  },
+  {
+    "id": "M9l-production-default-profile-root",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M9",
+    "anchor": "    return RuntimeRoots(os.path.join(tmp, \"anjir\"), os.path.join(tmp, \"anjir-ctl\"),\n                        os.path.join(tmp, \"anjir\"))",
+    "replacement": "    return RuntimeRoots(os.path.join(tmp, \"anjir\"), os.path.join(tmp, \"anjir-ctl\"),\n                        os.path.join(tmp, \"anjir-profiles\"))",
+    "expect": "production default profile root equals area root"
+  },
+  {
+    "id": "M28a-deployment-hash-expanded",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M28",
+    "anchor": "    validate_policy(policy)\n    return hashlib.sha256(_canonical(policy)).hexdigest()",
+    "replacement": "    validate_policy(policy)\n    return hashlib.sha256(_canonical(policy[\"harnesses\"])).hexdigest()",
+    "expect": "deployment hash covers the whole policy, not a slice"
+  },
+  {
+    "id": "M28b-deployment-hash-run-dependent",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M28",
+    "anchor": "    validate_policy(policy)\n    return hashlib.sha256(_canonical(policy)).hexdigest()",
+    "replacement": "    validate_policy(policy)\n    return hashlib.sha256(_canonical(policy) + os.urandom(8)).hexdigest()",
+    "expect": "the deployment hash is stable and run independent"
+  },
+  {
+    "id": "M28c-ledger-hash-ignores-platform",
+    "target": "anjirlib/core/seat_sandbox.py",
+    "label": "M28",
+    "anchor": "    return hashlib.sha256(_canonical(expanded)).hexdigest()",
+    "replacement": "    return hashlib.sha256(_canonical(expanded[\"grants\"])).hexdigest()",
+    "expect": "two distinct run areas give distinct ledger hashes / platform difference"
+  }
+]

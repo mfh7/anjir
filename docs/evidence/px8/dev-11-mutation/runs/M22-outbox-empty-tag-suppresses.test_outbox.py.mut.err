@@ -1,0 +1,13 @@
+........F....................................
+======================================================================
+FAIL: test_outbox_in_turn_is_delivered_and_removed (test_outbox.TestCodexStop.test_outbox_in_turn_is_delivered_and_removed) (seat_tag='')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-11/tests/test_outbox.py", line 105, in test_outbox_in_turn_is_delivered_and_removed
+    self.assertFalse(os.path.exists(kept), "without the seat tag the outbox is drained")
+AssertionError: True is not false : without the seat tag the outbox is drained
+
+----------------------------------------------------------------------
+Ran 45 tests in 2.199s
+
+FAILED (failures=1)

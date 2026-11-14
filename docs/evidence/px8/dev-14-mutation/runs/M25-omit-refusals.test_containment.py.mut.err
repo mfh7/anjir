@@ -1,0 +1,22 @@
+....FF.............
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='exact-text')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 211, in query_pass_matrix
+    case.assertEqual(text, expected)
+AssertionError: 'cont[918 chars]als\npm-sessions\n  pm-session r-pm kind=pm-se[339 chars]s []' != 'cont[918 chars]als\n  r-refused reason="say \\"no\\""\npm-ses[374 chars]s []'
+Diff is 1373 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='refusal-and-pm-never-set-exit')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 244, in query_pass_matrix
+    case.assertIn('\n  r-ref reason="refused"\n', text)
+AssertionError: '\n  r-ref reason="refused"\n' not found in 'containment project=p-only slice=px8 since=2023-11-14T22:13:20Z seats=0 result=pass\nrefusals\npm-sessions\n  pm-session r-pm kind=pm-session backend=- self-test=- state=active\n    marker=- peak-events-per-second=-\n    denied count=0\n    expected-denied count=0 paths=[]\n    allowed-shared count=0 paths=[]\n    unresolved count=0 paths=[]\nwarnings []'
+
+----------------------------------------------------------------------
+Ran 18 tests in 3.492s
+
+FAILED (failures=2)

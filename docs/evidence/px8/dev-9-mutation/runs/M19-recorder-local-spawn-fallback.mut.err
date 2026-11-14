@@ -1,0 +1,47 @@
+.runner: handler failed: BrokenPipeError(32, 'Broken pipe')
+.Frunner: refused request: expected 3 descriptors, received 0; extra or truncated descriptors are refused
+runner: refused request: expected 3 descriptors, received 4; extra or truncated descriptors are refused
+runner: refused request: expected 0 descriptors, received 3; extra or truncated descriptors are refused
+.runner: connection reader: [Errno 9] Bad file descriptor
+runner: refused connection: peer identity unavailable: [Errno 57] Socket is not connected
+F.runner: refused connection: peer identity unavailable: no peer
+.usage: python -B -m anjirlib.core.seat_runner --serve ENDPOINT [--anjir-home HOME]
+usage: python -B -m anjirlib.core.seat_runner --serve ENDPOINT [--anjir-home HOME]
+../Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 46881 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+runner: replacing a dead runner pid=46881 at /private/tmp/px8-d9/zjs13sxn/main/sock
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 46896 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+runner: refused connection: peer identity unavailable: [Errno 57] Socket is not connected
+runner: replacing a dead runner pid=46956 at /private/tmp/px8-d9/zjs13sxn/forged/sock
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 46958 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/Users/user/.local/share/uv/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py:1127: ResourceWarning: subprocess 46963 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.
+======================================================================
+FAIL: test_cli_guards (test_seat_runner.CliGuardsTest.test_cli_guards) (aspect='an unreachable runner exits 2 and never spawns locally')
+Spec §3/§4 + AC3: guard-only overrides, racing insertion, preserved contracts, no local spawn.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runner.py", line 2736, in test_cli_guards
+    self.assertEqual(rc, 2, err)
+AssertionError: 0 != 2 : 
+
+======================================================================
+FAIL: test_disconnect (test_seat_runner.DisconnectTest.test_disconnect) (aspect='an unreachable runner is an error, never a local spawn')
+Spec §3: a disconnect after acceptance cancels and drains; a broken caller stdout never decides.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-9/tests/test_seat_runner.py", line 1567, in test_disconnect
+    self.assertEqual(status, 2)
+AssertionError: 0 != 2
+
+----------------------------------------------------------------------
+Ran 10 tests in 42.379s
+
+FAILED (failures=2)

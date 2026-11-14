@@ -1,0 +1,68 @@
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+you now hold seat pm (from claude-aaaa1111)
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+offer h-d087277a450a for seat pm: open until accepted or cancelled; you still hold pm.
+launch: claude --model opus --permission-mode auto 'Run anjir whoami, then run anjir handover accept --seat pm, then read /private/tmp/px8-d8/tmphf_m280h/remember.md and continue as pm.'
+offer h-d087277a450a for seat pm cancelled
+profile for seat pm delivered
+claude-dddd4444
+{"msg_id": "m-626b6b898cd3", "results": {"terra": "sent"}}
+{"msg_id": "m-26d9f0acb4b9", "results": {"terra": "sent"}}
+claude-dddd4444
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+{"msg_id": "m-1ae980d23980", "results": {"fab": "sent"}}
+{"msg_id": "m-df236be2cdca", "results": {"fab": "sent"}}
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat pm delivered
+profile for seat solo delivered
+claude-sid2
+seat pm@p actor=pm
+profile for seat pm not delivered: not_alive; run anjir whoami
+codex-t9
+seat luna@p actor=luna
+profile for seat luna delivered
+claude-sid2
+seat pm@p actor=pm
+profile for seat pm delivered
+cc
+claude-sid2
+seat pm@p actor=pm
+not-a-seat
+SEATS
+  pm     Om Pusing      Project Manager      -      vacant actor=none
+claude-sid-new
+seat cc@p actor=cc
+STANDUP 2026-10-19 08:40 .. 2026-10-20 08:40 (project p)
+TEAM
+  cc     claude alive fake-model  sent 1 received 0
+  terra  codex  alive fake-model  sent 0 received 1
+  fab    claude alive fake-model  sent 0 received 0
+CONVERSATIONS
+  c1  cc, terra  1 msgs  hops 1/12  last 08:40  open
+NEEDS ATTENTION
+  (none)
+TOTALS
+  messages 1  notices 0  verdicts ok 0 blocking 0
+cc claude model=?
+no seat: name cc is not in roster.toml
+adopted m-396e37b71050
+writer deadline 2.059 unchanged/integrity ok; replacement retained
+exclusive destination refused; actual restore transaction-free; initial writer refused
+reader restore elapsed 5.185 retained old rows; pending restore succeeded; next connect retried checkpoint
+{"msg_id": "m-d821e5454126", "results": {"terra": "sent"}}

@@ -1,0 +1,42 @@
+STANDUP Team F12 2026-09-20 14:13 .. 2026-09-21 14:13 (all projects)
+TEAM
+  cc     Om Pusing (PM)    claude alive live-model  sent 7 received 29
+  terra  Terra (Reviewer)  codex  alive live-model  sent 29 received 9
+  vac    Kosong (Spare)    vacant
+  olddead                  claude dead  rec-old  sent 1 received 0
+  lone                     claude alive live-model  sent 0 received 3
+  boomer                   boom   ?     rec-boom  sent 1 received 0
+  other                    codex  alive live-model  sent 3 received 0
+CONVERSATIONS
+  c2  lone, other  3 msgs  hops 1/6  last 14:11  open
+  c1  boomer, cc, olddead, terra  37 msgs  hops 3/24  last 14:05  open
+  c3  cc, terra  1 msgs  hops 0/6  last 2026-09-20 14:13  open
+NEEDS ATTENTION
+  c1 m-fail cc->terra failed not_alive :: 'failed one xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  c1 m-res cc->terra unknown (stale)  :: 'reserved row\nnaïve'
+  c1 m-block terra blocks cc 11m :: 'blocking: fix x xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  c1 m-vreq terra->cc verdict pending (stale) 117m
+  c2 c2q other->lone stale 50m :: 'c2 question'
+  c1 bulk22 terra->cc stale 116m :: 'bulk 22'
+  c1 bulk21 terra->cc stale 116m :: 'bulk 21'
+  c1 bulk20 terra->cc stale 116m :: 'bulk 20'
+  c1 bulk19 terra->cc stale 116m :: 'bulk 19'
+  c1 bulk18 terra->cc stale 116m :: 'bulk 18'
+  c1 bulk17 terra->cc stale 116m :: 'bulk 17'
+  c1 bulk16 terra->cc stale 116m :: 'bulk 16'
+  c1 bulk15 terra->cc stale 116m :: 'bulk 15'
+  c1 bulk14 terra->cc stale 116m :: 'bulk 14'
+  c1 bulk13 terra->cc stale 116m :: 'bulk 13'
+  c1 bulk12 terra->cc stale 116m :: 'bulk 12'
+  c1 bulk11 terra->cc stale 116m :: 'bulk 11'
+  c1 bulk10 terra->cc stale 116m :: 'bulk 10'
+  c1 bulk09 terra->cc stale 116m :: 'bulk 9'
+  c1 bulk08 terra->cc stale 116m :: 'bulk 8'
+  c1 bulk07 terra->cc stale 116m :: 'bulk 7'
+  c1 bulk06 terra->cc stale 116m :: 'bulk 6'
+  c1 bulk05 terra->cc stale 116m :: 'bulk 5'
+  c1 bulk04 terra->cc stale 116m :: 'bulk 4'
+  (more: 5 older unanswered messages; use anjir log --conv C)
+  venv was broken (hooks and gate skipped), noticed 2026-09-21 14:13
+TOTALS
+  messages 41  notices 1  verdicts ok 2 blocking 1

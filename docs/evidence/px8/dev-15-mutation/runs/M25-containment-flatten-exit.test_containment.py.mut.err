@@ -1,0 +1,211 @@
+........FFFFFF......FFFF
+======================================================================
+FAIL: test_injected_rg_error_exits_2 (test_containment.TestContainmentBehavior.test_injected_rg_error_exits_2)
+Repurposed: a failing fixture `anjir` keeps its own status, never fail-open (spec §12).
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 994, in test_injected_rg_error_exits_2
+    self.assertEqual((rc, out), (2, ""), out + err)
+AssertionError: Tuples differ: (0, '') != (2, '')
+
+First differing element 0:
+0
+2
+
+- (0, '')
+?  ^
+
++ (2, '')
+?  ^
+ : anjir: fixture: rg is not used here
+
+
+======================================================================
+FAIL: test_missing_stamp_exits_2 (test_containment.TestContainmentBehavior.test_missing_stamp_exits_2)
+Repurposed: an absent STAMP is exit 2, named in the diagnostic (spec §12).
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 834, in test_missing_stamp_exits_2
+    self.assertEqual((rc, out), (2, ""), out)
+AssertionError: Tuples differ: (0, '') != (2, '')
+
+First differing element 0:
+0
+2
+
+- (0, '')
+?  ^
+
++ (2, '')
+?  ^
+ : 
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (input='root-not-a-directory')
+Repurposed: every bad ROOT/SLICE/STAMP is exit 2 with a diagnostic and no report.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 824, in test_non_directory_inputs_exit_2
+    self.assertEqual((rc, out), (2, ""), out + err)
+AssertionError: Tuples differ: (0, '') != (2, '')
+
+First differing element 0:
+0
+2
+
+- (0, '')
+?  ^
+
++ (2, '')
+?  ^
+ : anjir: containment: root /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/px2/tmpt9t8fdf7/not-a-dir is not a directory
+
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (input='root-absent')
+Repurposed: every bad ROOT/SLICE/STAMP is exit 2 with a diagnostic and no report.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 824, in test_non_directory_inputs_exit_2
+    self.assertEqual((rc, out), (2, ""), out + err)
+AssertionError: Tuples differ: (0, '') != (2, '')
+
+First differing element 0:
+0
+2
+
+- (0, '')
+?  ^
+
++ (2, '')
+?  ^
+ : anjir: containment: root /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/px2/tmpt9t8fdf7/absent-root is not a directory
+
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (input='slice-invalid')
+Repurposed: every bad ROOT/SLICE/STAMP is exit 2 with a diagnostic and no report.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 824, in test_non_directory_inputs_exit_2
+    self.assertEqual((rc, out), (2, ""), out + err)
+AssertionError: Tuples differ: (0, '') != (2, '')
+
+First differing element 0:
+0
+2
+
+- (0, '')
+?  ^
+
++ (2, '')
+?  ^
+ : anjir: containment: invalid slice 'Bad Slice'
+
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (input='stamp-is-a-directory')
+Repurposed: every bad ROOT/SLICE/STAMP is exit 2 with a diagnostic and no report.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 824, in test_non_directory_inputs_exit_2
+    self.assertEqual((rc, out), (2, ""), out + err)
+AssertionError: Tuples differ: (0, '') != (2, '')
+
+First differing element 0:
+0
+2
+
+- (0, '')
+?  ^
+
++ (2, '')
+?  ^
+ : anjir: containment: stamp /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/px2/tmpt9t8fdf7 is not a regular file
+
+
+======================================================================
+FAIL: test_interface_matches_spec_block_byte_for_byte (test_containment.TestContainmentInterface.test_interface_matches_spec_block_byte_for_byte) (aspect='three arguments are delegated verbatim')
+The PX2 byte-equality test is repurposed (spec §12: "replace its byte-for-byte shell-source test
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 746, in test_interface_matches_spec_block_byte_for_byte
+    self.assertIn('exec anjir containment --root "$1" --slice "$2" --stamp "$3"', source)
+AssertionError: 'exec anjir containment --root "$1" --slice "$2" --stamp "$3"' not found in '#!/bin/sh\n# PX8 spec §12: `sh scripts/containment.sh ROOT SLICE STAMP` -- exactly three arguments.\n#\n# A pure delegation to the installed `anjir containment` wrapper on PATH. It performs no path or brief scan and\n# needs no scratch directory, brief store, temp root or owner override: the ledger query is the whole check.\n# stdout, stderr and the exit code are the query\'s own (0 pass, 1 fail, 2 bad/unreadable input or an active row).\nset -u\n\nif [ "$#" -ne 3 ]; then\n    echo "usage: sh containment.sh ROOT SLICE STAMP" >&2\n    exit 2\nfi\n\nanjir containment --root "$1" --slice "$2" --stamp "$3"\nexit 0\n'
+
+======================================================================
+FAIL: test_interface_matches_spec_block_byte_for_byte (test_containment.TestContainmentInterface.test_interface_matches_spec_block_byte_for_byte) (aspect='fail: exit 1 preserved with the whole report')
+The PX2 byte-equality test is repurposed (spec §12: "replace its byte-for-byte shell-source test
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 770, in test_interface_matches_spec_block_byte_for_byte
+    self.assertEqual((rc, err), (1, ""), out + err)
+AssertionError: Tuples differ: (0, '') != (1, '')
+
+First differing element 0:
+0
+1
+
+- (0, '')
+?  ^
+
++ (1, '')
+?  ^
+ : containment project=80249a8de75f0ab9914ec0d57b5568e3a500a262 slice=px8 since=2023-11-14T22:13:20Z seats=1 result=fail
+run r-unprotected kind=seat backend=- self-test=- state=ended
+  marker=- peak-events-per-second=-
+  denied count=0
+  expected-denied count=0 paths=[]
+  allowed-shared count=0 paths=[]
+  unresolved count=0 paths=[]
+refusals
+pm-sessions
+warnings ["stream-missing: /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/px2/tmpjeup5s_7/home/.anjir/runner/mac-stream.ndjson is unreadable; no Mac report rows were ingested. This is a report warning, not an enforcement or completion verdict."]
+
+
+======================================================================
+FAIL: test_interface_matches_spec_block_byte_for_byte (test_containment.TestContainmentInterface.test_interface_matches_spec_block_byte_for_byte) (aspect='error: exit 2 and the diagnostic stream preserved')
+The PX2 byte-equality test is repurposed (spec §12: "replace its byte-for-byte shell-source test
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 776, in test_interface_matches_spec_block_byte_for_byte
+    self.assertEqual((rc, out), (2, ""), out + err)
+AssertionError: Tuples differ: (0, '') != (2, '')
+
+First differing element 0:
+0
+2
+
+- (0, '')
+?  ^
+
++ (2, '')
+?  ^
+ : anjir: containment: stamp /private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/.devrun/px2/tmpjeup5s_7/absent-stamp is absent
+
+
+======================================================================
+FAIL: test_interface_matches_spec_block_byte_for_byte (test_containment.TestContainmentInterface.test_interface_matches_spec_block_byte_for_byte) (aspect='a broken delegation is never swallowed')
+The PX2 byte-equality test is repurposed (spec §12: "replace its byte-for-byte shell-source test
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-15/tests/test_containment.py", line 783, in test_interface_matches_spec_block_byte_for_byte
+    self.assertEqual((rc, out), (7, ""), out + err)
+AssertionError: Tuples differ: (0, '') != (7, '')
+
+First differing element 0:
+0
+7
+
+- (0, '')
+?  ^
+
++ (7, '')
+?  ^
+ : anjir: fixture failure detail
+
+
+----------------------------------------------------------------------
+Ran 18 tests in 12.058s
+
+FAILED (failures=10)

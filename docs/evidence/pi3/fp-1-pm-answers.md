@@ -1,0 +1,10 @@
+# PI3 first-pass round 1: pm answers
+
+Review: `docs/evidence/pi3/fp-1-glmf.md` (run `r-03b965cd0b1e`, `kenari/glm-5-3-flash`, 53.8 min, verdict `OK`, 4 minor). Each claim was checked against `f7847b8` before this answer.
+
+1. **Accepted, fix task.** `anjirlib/core/handover.py:290-297` builds the Pi head before `try:` at line 298; plan Task 1 Step 4 and Task 3 Step 5 place it inside the delivery try. With the head inside the try, a builder failure is a failed delivery (claim deleted, `ok=False` event, retry) instead of an exception to the caller. Fix 2 moves the construction inside the try and adds a test that pins the failure path (builder raises: return `False`, claim deleted, `handover_notice` event `ok=False`).
+2. **Accepted, pm evidence fix (no code change).** The Task 2 gate did not copy the A-row mutation artifacts and the Task 1 gate did not copy the developer report into `.devrun/pi3/facts/`. Restored from the pm's own Trash copies of the run directories: `facts/mutations/A1..A8-{red,restored}.txt` (20 files, from `pi3-t2`), `facts/dev-1/DONE.md` (Task 1 report), `facts/fix-1/DONE.md` (Task 1 fix 1 report, from `pi3-t1`). The code-review copy carries them.
+3. **Accepted, fix task.** `tests/test_handover.py:369-377`: the retry-success leg asserts only `assertIn(text, ...)`. Fix 2 pins the retried line's id (`^m-[0-9a-f]{12}$`, different from the failed attempt's id) and its exact head text `[anjir notice msg_id={id} to=pib]\n` + body.
+4. **Not a PI3 change.** No length bound on head tokens is old exposure (the PI2 normal-head token `[^ ]+` had it too) and no approved PI3 row names a bound; the reviewer's own fix is "none required for PI3". Carried to the roadmap backlog as one row (bounded Pi head tokens with a boundary test).
+
+Containment of the run: two strays `/private/tmp/anjir-rev-azu5os9p`, `/private/tmp/anjir-rev-o_9wfp31` (created 11:59 by the reviewer's `devrun-review/probe_normal.py`, `tempfile.mkdtemp(dir="/tmp", prefix="anjir-rev-")`) moved to the pm Trash `scratch-0825/s-1242/`. This is the incident recorded as §2.22 rule 26 (the brief predates the rule); the code-review and QA briefs carry its tempfile `dir=` line.

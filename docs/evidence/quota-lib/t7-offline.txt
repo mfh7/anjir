@@ -1,0 +1,19 @@
+# T7 Step 3 — simulasi OFFLINE (blocker sitecustomize aktif; semua urlopen ditolak)
+RuntimeError: network blocked by sitecustomize (OFFLINE verification)
+
+## a. rollout basi: resets di masa depan, API gagal (blocker) -> source=rollout state=stale exit 3
+lane=chatgpt account=- window=5h used_pct=12.5 resets=2026-10-18T22:24:30Z read_at=2026-10-18T22:14:30Z source=rollout state=stale
+lane=chatgpt account=- window=1wk used_pct=50.0 resets=2026-10-19T22:14:30Z read_at=2026-10-18T22:14:30Z source=rollout state=stale
+exit=3
+
+## b. rollout expired: resets di masa lalu -> state=expired exit 3
+lane=chatgpt account=- window=5h used_pct=90.0 resets=2026-09-21T14:13:20Z read_at=2026-10-18T22:14:30Z source=rollout state=expired
+lane=chatgpt account=- window=1wk used_pct=99.0 resets=2026-09-21T14:13:20Z read_at=2026-10-18T22:14:30Z source=rollout state=expired
+exit=3
+
+## c. ZAI_QUOTA_JSON hilang -> state=unknown reason= exit 3
+lane=zai account=- window=5h used=- limit=- resets=- read_at=- source=- state=unknown reason="[Errno 2] No such file or directory: '/nonexistent/nope.json'"
+exit=3
+
+## d. cold-start claude tanpa config -> tanpa baris exit 0
+exit=0

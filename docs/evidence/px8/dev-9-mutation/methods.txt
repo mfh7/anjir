@@ -1,0 +1,7 @@
+| test file | HEAD methods | now methods | added | removed |
+| --- | --- | --- | --- | --- |
+| `tests/test_seat_runner.py` | 9 | 10 | `CliGuardsTest.test_cli_guards` | - |
+| `tests/test_seat_runs_process.py` | 12 | 12 | - | - |
+| `tests/test_seat_actor.py` | 6 | 6 | - | - |
+| `tests/test_occupancy.py` | 36 | 36 | - | - |
+| **total (these four files)** | **63** | **64** | | |

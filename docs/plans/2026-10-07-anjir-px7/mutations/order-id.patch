@@ -1,0 +1,13 @@
+diff --git a/anjirlib/core/seat_runs.py b/anjirlib/core/seat_runs.py
+index 417fede..2cd5af7 100644
+--- a/anjirlib/core/seat_runs.py
++++ b/anjirlib/core/seat_runs.py
+@@ -31,7 +31,7 @@ Rule = __import__("collections").namedtuple("Rule", "name explanation")
+ 
+ def guard_rules(conn, slice, phase, seat, model, project_id):
+     """Return R1/R2 rules in R5 order; no process or schema effects."""
+-    rows = list(conn.execute("SELECT id,phase,seat,model,started_at,verdict FROM seat_runs WHERE slice=? AND project_id IS ? ORDER BY started_at,id", (slice, project_id)))
++    rows = list(conn.execute("SELECT id,phase,seat,model,started_at,verdict FROM seat_runs WHERE slice=? AND project_id IS ? ORDER BY started_at", (slice, project_id)))
+     out = []
+     if phase == "qa":
+         hit = next((r for r in rows if r["phase"] == "first-pass" and r["model"] == model), None)

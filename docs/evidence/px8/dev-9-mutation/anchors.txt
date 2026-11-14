@@ -1,0 +1,571 @@
+# plan file:line anchors re-recorded from THIS tree (HEAD 872bbb6 + Task 9 work); pre-Task-9 values on HEAD, post-switch values now
+
+=== docs/plans/2026-10-18-anjir-px8.md:164-174  [plan Task 9 block]  (HEAD 430 lines, now 430 lines)
+--- HEAD at the anchor:
+  164  ## Task 9: Switch the CLI and migrate execution/actor fixtures
+  165  Requirements: R2, R3, R4, R12
+  166  Criteria: AC2, AC3.
+  167  Host: both. Depends: 8. Subject: `feat(px8): route seat CLI through validated host runner`.
+  168  Files: modify `anjirlib/core/{seat_recorder,seat_runner}.py`, `anjirlib/cli/main.py: seat-run parser and dispatch`, `tests/{test_seat_runner,test_seat_runs_process,test_seat_actor,test_occupancy}.py`. Count +1 (`test_cli_guards`); cumulative +31, **849**.
+  169  
+  170  - [ ] First add `test_cli_guards` for guard-only overrides, racing model-history insertion, preserved env/actor/address/harness_ref/status behavior and unreachable-runner/no-local-spawn. Extend existing fixture methods below without adding identities. Run `U test_seat_runner.py` and `U test_seat_runs_process.py`; expect old parser/local-spawn assertions to fail before the switch. Task 8's validated handle_request is the sole execution API consumed here.
+  171  - [ ] Add single-occurrence `--brief FILE` to CLI (resume option follows in Task 10); extend `run_seat(..., brief=None, resume_run=None)` retaining existing other parameters. Retain the eleven removals/env-name-only diagnostics, four identity vars, actor/address/harness_ref/override validation. Snapshot absolute served state ledger via current bootstrap resolution, not daemon env. Send preflight refusals as refuse-mode requests, no fds. No seat-run call to ensure_runner and no local Popen; unreachable runner exits 2. Strict recognized argv basename, no shell wrappers guessed. Pi effective env/session directory and TMPDIR/tag overwritten by runner. Existing actor provenance tests remain meaningful; refusal rows no longer mistaken for executed seats.
+  172  - [ ] Migrate existing process/actor fixtures **without adding/removing methods**: use temporary recognized-basename executable doubles, fixture git-root cwd, operator log/brief store and one explicitly started test runner. Keep real transport, with test-owned daemon handlers injecting backend/process-census doubles at Python call seams; no production test flag. Full-suite tests may themselves be inside a seat: never try to start nested sandbox-exec or contact the production runner from that peer. Native nested containment is verified only by Tasks 16/17 from the pm's authorized fixture launcher. The fixture daemon is a test Python script importing serve/handle_request and patching sandbox calls, not a recognized production harness bypass. Fixture homes/grants/database are disposable. Existing tests whose deliberate child drops ledger or writes it (`test_seat_runs_process.py:97`) now assert refusal/no ledger mutation rather than grant ledger writes. Retarget in-process race patches from recorder to runner (`test_seat_runs_process.py:395-446`), preserve race assertion. Repurpose no-project override cases to hard refusal, log fallback no longer accepted. `test_occupancy.py:314-322,996-1002` asserts no executed row on refusal, not necessarily zero total rows. Preserve every old method identity/count; update only superseded behavior.
+  173  - [ ] Remove Task 8's temporary private actor forwarding shim after moving preflight to runner; all production `_start` writes now belong to runner. Run `U test_seat_runner.py`, `U test_seat_runs_process.py`, `U test_seat_actor.py`, `U test_occupancy.py`, M18–M20, S (849 assumption), frozen checks. No installed cutover yet; tests use the explicit fixture daemon, never the live endpoint.
+  174  - [ ] stop; the pm commits
+
+=== anjirlib/core/seat_recorder.py:16  [plan line 171 `seat_recorder.py:16` (env names)]  (HEAD 316 lines, now 368 lines)
+--- HEAD at the anchor:
+   16  _ENV_NAMES = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_MAX_CONTEXT_TOKENS", "DISABLE_AUTO_COMPACT", "ANJIR_CLAUDE_COMMAND")
+--- NOW at the same numbers (anchor moved):
+   16  
+
+=== anjirlib/core/seat_recorder.py:77-90  [plan line 171 `seat_recorder.py:77-90`]  (HEAD 316 lines, now 368 lines)
+--- HEAD at the anchor:
+   77      import anjirlib.core.seat_runner as seat_runner
+   78      mode = payload.get("mode")
+   79      if mode not in seat_runner.MODES:
+   80          _write(stderr, f"anjir: seat-run: unknown mode {mode!r}\n")
+   81          return 2
+   82      frame = seat_runner.request_frame("run", payload)
+   83      try:
+   84          sock = _runner_client()
+   85      except (OSError, seat_runner.AnjirError) as error:
+   86          # spec §3/§4: an unreachable runner is an explicit exit 2, never a local unsandboxed spawn
+   87          _write(stderr, f"anjir: seat-run: {error}\n")
+   88          return 2
+   89      lock = threading.Lock()
+   90      received = []  # one [signum, forwarded] entry per received signal; status uses received[0]
+--- NOW at the same numbers (anchor moved):
+   77  
+   78      def send_cancel(entry):
+   79          with lock:
+   80              entry[1] = True
+   81              try:
+   82                  seat_runner.send_frame(sock, seat_runner.request_frame(
+   83                      "cancel", {"run_id": run_id[0], "signal": int(entry[0])}))
+   84              except (OSError, seat_runner.AnjirError):
+   85                  pass  # the connection is already gone; the disconnect rule owns the cancellation
+   86  
+   87      def forward(signum, frame_):
+   88          entry = [signum, False]
+   89          received.append(entry)
+   90          if run_id:
+
+=== anjirlib/core/seat_recorder.py:156-205  [plan line 160 `seat_recorder.py:156-205` (status contract)]  (HEAD 316 lines, now 368 lines)
+--- HEAD at the anchor:
+  156              sock.close()
+  157          except OSError:
+  158              pass
+  159  
+  160  
+  161  def _fds(stdin, stdout, stderr):
+  162      """The three descriptor numbers in the spec's exact stdin/stdout/stderr order."""
+  163      return [stdin.fileno(), stdout.fileno(), stderr.fileno()]
+  164  
+  165  
+  166  def run_seat(argv, slice, phase, seat, model, log, override=None, env_pairs=(), stdin=None, stdout=None, stderr=None, harness_ref=None):
+  167      stdin = sys.stdin if stdin is None else stdin
+  168      stdout = sys.stdout if stdout is None else stdout
+  169      stderr = sys.stderr if stderr is None else stderr
+  170      command = list(argv)
+  171      path = os.path.abspath(log)
+  172      reason = seat_runs.validate(slice, phase, seat, model)
+  173      if reason is None and not command:
+  174          reason = "no command"
+  175      if reason is None and not os.path.isdir(os.path.dirname(path)):
+  176          reason = f"log directory missing: {os.path.dirname(path)}"
+  177      parsed, names = [], set()
+  178      if reason is None:
+  179          for pair in env_pairs:
+  180              name = pair.split("=", 1)[0]
+  181              if "=" not in pair or not name or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+  182                  reason = "--env needs NAME=VALUE"
+  183                  break
+  184              if name not in _ENV_NAMES:
+  185                  reason = f"--env name not allowed: {name}"
+  186                  break
+  187              if name in names:
+  188                  reason = f"--env name given twice: {name}"
+  189                  break
+  190              names.add(name)
+  191              parsed.append(tuple(pair.split("=", 1)))
+  192      if reason is None and override is not None and (not (1 <= len(override) <= 200) or "\n" in override or "\r" in override or not override.strip()):
+  193          reason = "--override needs a one-line reason of at most 200 characters"
+  194      if reason is None and harness_ref is not None and (not isinstance(harness_ref, str) or not harness_ref.strip()
+  195              or len(harness_ref) > HARNESS_REF_MAX or any(ch in harness_ref for ch in "\x00\r\n")):
+  196          reason = "--harness-ref needs one non-empty line of at most 4096 characters"
+  197      if reason is not None:
+  198          _say(stderr, f"anjir: seat-run: {reason}")
+  199          return 2
+  200      try:
+  201          logf = open(path, "xb")
+  202      except FileExistsError:
+  203          _say(stderr, f"anjir: seat-run: log exists: {path}")
+  204          return 2
+  205      except OSError as e:
+--- NOW at the same numbers (anchor moved):
+  156  def _preflight(argv, slice, phase, seat, model, log, override, env_pairs, harness_ref, brief):
+  157      """The CLI's own preflight (spec §4: guard evaluation stays before sending; it is not guard ownership).
+  158  
+  159      Returns `(command, path, parsed, reason)`: the argv list, the absolute log path, the `--env` pairs and the
+  160      first failing reason (or None). Every message keeps its historical text, so an operator's diagnostics and
+  161      the existing tests read the same as before the switch.
+  162      """
+  163      command = list(argv)
+  164      path = os.path.abspath(log)
+  165      reason = seat_runs.validate(slice, phase, seat, model)
+  166      if reason is None and not command:
+  167          reason = "no command"
+  168      if reason is None and not os.path.isdir(os.path.dirname(path)):
+  169          reason = f"log directory missing: {os.path.dirname(path)}"
+  170      parsed, names = [], set()
+  171      if reason is None:
+  172          for pair in env_pairs:
+  173              name = pair.split("=", 1)[0]
+  174              if "=" not in pair or not name or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+  175                  reason = "--env needs NAME=VALUE"
+  176                  break
+  177              if name not in _ENV_NAMES:
+  178                  reason = f"--env name not allowed: {name}"
+  179                  break
+  180              if name in names:
+  181                  reason = f"--env name given twice: {name}"
+  182                  break
+  183              names.add(name)
+  184              parsed.append(tuple(pair.split("=", 1)))
+  185      if reason is None and override is not None and (not (1 <= len(override) <= 200) or "\n" in override or "\r" in override or not override.strip()):
+  186          reason = "--override needs a one-line reason of at most 200 characters"
+  187      if reason is None and harness_ref is not None and (not isinstance(harness_ref, str) or not harness_ref.strip()
+  188              or len(harness_ref) > HARNESS_REF_MAX or any(ch in harness_ref for ch in "\x00\r\n")):
+  189          reason = "--harness-ref needs one non-empty line of at most 4096 characters"
+  190      if reason is None and brief is not None and not isinstance(brief, str):
+  191          reason = "--brief needs a file path"
+  192      return command, path, parsed, reason
+  193  
+  194  
+  195  def _child_env(parsed):
+  196      """Spec §3: the caller's snapshot after the existing eleven removals and the explicit `--env` values.
+  197  
+  198      The runner overwrites `TMPDIR`, `ANJIR_SEAT_RUN` and Pi session storage itself; the four identity
+  199      variables are never removed (process §2.11).
+  200      """
+  201      env = dict(os.environ)
+  202      for name in _ENV_NAMES:
+  203          env.pop(name, None)
+  204      env.update(parsed)
+  205      return env
+
+=== anjirlib/core/seat_recorder.py:24-47  [plan line 171 `seat_recorder.py:24-47` (harness_ref)]  (HEAD 316 lines, now 368 lines)
+--- HEAD at the anchor:
+   24  
+   25  def _resolve_run_actor(conn, project, seat, model):
+   26      """§3.7: (actor, seat_address, gap_line, no_actor_rule) for one run.
+   27  
+   28      Ownership moved to the host runner in Task 8 (spec §3: `_start` and all run writes belong to the runner);
+   29      this is the temporary private forwarding shim the recorder's still-active `run_seat` path calls until Task
+   30      9 removes it. It is a private name, so it is not a `MOVED_NAME_OWNERS` entry.
+   31      """
+   32      import anjirlib.core.seat_runner as seat_runner
+   33      return seat_runner._resolve_run_actor(conn, project, seat, model)
+   34  
+   35  
+   36  def _say(stream, text):
+   37      try:
+   38          print(text, file=stream, flush=True)
+   39      except OSError:
+   40          # cr-1 finding 2: the reader is gone (BrokenPipeError). Point the fd at devnull so the interpreter's
+   41          # exit flush cannot raise again and change the returned status.
+   42          try:
+   43              os.dup2(os.open(os.devnull, os.O_WRONLY), stream.fileno())
+   44          except OSError:
+   45              pass
+   46  
+   47  
+--- NOW at the same numbers (anchor moved):
+   24      except OSError:
+   25          # cr-1 finding 2: the reader is gone (BrokenPipeError). Point the fd at devnull so the interpreter's
+   26          # exit flush cannot raise again and change the returned status.
+   27          try:
+   28              os.dup2(os.open(os.devnull, os.O_WRONLY), stream.fileno())
+   29          except OSError:
+   30              pass
+   31  
+   32  
+   33  def _write(stream, text):
+   34      """Write one diagnostic line to a text or binary stream; a broken reader never raises here."""
+   35      try:
+   36          stream.write(text)
+   37      except TypeError:
+   38          stream.write(text.encode("utf-8", "replace"))
+   39      except OSError:
+   40          return
+   41      try:
+   42          stream.flush()
+   43      except (OSError, ValueError):
+   44          pass
+   45  
+   46  
+   47  def _runner_client():
+
+=== anjirlib/cli/main.py:449-456  [plan line 168 `cli/main.py` seat-run parser]  (HEAD 816 lines, now 820 lines)
+--- HEAD at the anchor:
+  449      sr = sub.add_parser("seat-run")  # PX3 R3: record one headless seat run; command = everything after the options
+  450      for opt in ("--slice", "--phase", "--seat", "--model", "--log"):
+  451          sr.add_argument(opt, required=True)
+  452      sr.add_argument("command", nargs=argparse.REMAINDER)
+  453      sr.add_argument("--env", action="append", default=[])
+  454      sr.add_argument("--override", action="append", default=[])
+  455      sr.add_argument("--harness-ref", dest="harness_ref", action="append", default=[])  # SO §3.7: one opaque context pointer
+  456      me = sub.add_parser("metrics"); me.add_argument("slice")  # PX3 R6: per-slice seat-run report
+--- NOW at the same numbers (anchor moved):
+  449      sr = sub.add_parser("seat-run")  # PX3 R3: record one headless seat run; command = everything after the options
+  450      for opt in ("--slice", "--phase", "--seat", "--model", "--log"):
+  451          sr.add_argument(opt, required=True)
+  452      sr.add_argument("command", nargs=argparse.REMAINDER)
+  453      sr.add_argument("--env", action="append", default=[])
+  454      sr.add_argument("--override", action="append", default=[])
+  455      sr.add_argument("--harness-ref", dest="harness_ref", action="append", default=[])  # SO §3.7: one opaque context pointer
+  456      sr.add_argument("--brief", action="append", default=[])  # PX8 §4: exactly one --brief FILE per executable launch
+
+=== anjirlib/cli/main.py:556-561  [plan line 171 `cli/main.py:556-561` dispatch]  (HEAD 816 lines, now 820 lines)
+--- HEAD at the anchor:
+  556      if a.cmd == "seat-run":  # PX3 R3: before the generic `try`, so the child's exit status is never remapped
+  557          cmd = a.command[1:] if a.command[:1] == ["--"] else a.command
+  558          if len(a.harness_ref) > 1:  # SO §3.7: single occurrence
+  559              print("anjir: seat-run: --harness-ref given twice", file=sys.stderr)
+  560              return 2
+  561          return seat_recorder.run_seat(cmd, a.slice, a.phase, a.seat, a.model, a.log, a.override[-1] if a.override else None, a.env, harness_ref=a.harness_ref[-1] if a.harness_ref else None)
+--- NOW at the same numbers (anchor moved):
+  556          return 0
+  557      if a.cmd == "seat-run":  # PX3 R3: before the generic `try`, so the child's exit status is never remapped
+  558          cmd = a.command[1:] if a.command[:1] == ["--"] else a.command
+  559          if len(a.harness_ref) > 1:  # SO §3.7: single occurrence
+  560              print("anjir: seat-run: --harness-ref given twice", file=sys.stderr)
+  561              return 2
+
+=== anjirlib/core/seat_runs.py:105-112  [plan line 160 `seat_runs.py:105-112`]  (HEAD 245 lines, now 245 lines)
+--- HEAD at the anchor:
+  105      """§3.7: open rows strictly older than 24 hours (id/address/start), oldest first; never ended."""
+  106      return [dict(row) for row in conn.execute(
+  107          "SELECT id, project_id, seat_address, started_at FROM seat_runs WHERE ended_at IS NULL"
+  108          " AND started_at<? AND " + _executed(conn) + " ORDER BY started_at, id", (now - RUN_WINDOW,))]
+  109  
+  110  
+  111  def log_verdict(text, exit_code):
+  112      """R4: last matching line of the log wins; a nonzero exit code turns the verdict into `error` (line kept)."""
+
+=== anjirlib/core/seat_runs.py:126-146  [_start/start after Task 8's trailing run_id]  (HEAD 245 lines, now 245 lines)
+--- HEAD at the anchor:
+  126  def _start(conn, slice, phase, seat, model, project_id, command, cwd, log, now, override_reason=None,
+  127             actor=None, seat_address=None, harness_ref=None, run_id: str | None = None):
+  128      """Insert one run row and return its id.
+  129  
+  130      The trailing `run_id` lets the host runner supply the trusted id it already allocated an area and profile
+  131      for, so orchestration can never write a row whose id differs from its area/profile/marker. Existing callers
+  132      that omit it keep the old UUID default unchanged (spec §3).
+  133      """
+  134      run_id = ("r-" + uuid.uuid4().hex[:12]) if run_id is None else run_id
+  135      conn.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at,"
+  136                   "override_reason,actor,seat_address,harness_ref) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+  137                   (run_id, slice, phase, seat, model, project_id, command, cwd, log, now, override_reason,
+  138                    actor, seat_address, harness_ref))
+  139      return run_id
+  140  
+  141  def start(conn, slice, phase, seat, model, project_id, command, cwd, log, now, override_reason=None,
+  142            actor=None, seat_address=None, harness_ref=None, run_id: str | None = None):
+  143      with db.tx(conn):
+  144          return _start(conn, slice, phase, seat, model, project_id, command, cwd, log, now, override_reason,
+  145                        actor, seat_address, harness_ref, run_id)
+  146  
+
+=== tests/test_seat_runs_process.py:97  [plan line 172 `test_seat_runs_process.py:97`]  (HEAD 473 lines, now 1058 lines)
+--- HEAD at the anchor:
+   97                  "conn.execute('DROP TABLE seat_runs')\n"
+--- NOW at the same numbers (anchor moved):
+   97      "result": "marker-seen", "marker_seen": True, "diagnostics": []}
+
+=== tests/test_seat_runs_process.py:395-446  [plan line 172 race patches]  (HEAD 473 lines, now 1058 lines)
+--- HEAD at the anchor:
+  395          original = seat_recorder.seat_runs.guard_rules
+  396          original_start = seat_recorder.seat_runs._start
+  397  
+  398          def watched(*args):
+  399              if first.is_set():
+  400                  b_entered.set()
+  401              return original(*args)
+  402  
+  403          def paused_start(*args):
+  404              first.set()  # A has read the rules and still owns the transaction, before its insert.
+  405              release.wait(5)
+  406              return original_start(*args)
+  407  
+  408          outputs = []
+  409          def run(phase):
+  410              out, err = io.StringIO(), io.StringIO()
+  411              outputs.append((seat_recorder.run_seat(self.child("print('OK')"), "px3", phase, "review", "same",
+  412                                                     os.path.join(self.tmp.name, phase + ".log"), stdout=out, stderr=err), err.getvalue()))
+  413          with mock.patch("anjirlib.core.seat_recorder.seat_runs.guard_rules", side_effect=watched), \
+  414               mock.patch("anjirlib.core.seat_recorder.seat_runs._start", side_effect=paused_start), \
+  415               mock.patch("anjirlib.core.seat_recorder.signal.getsignal", return_value=0), \
+  416               mock.patch("anjirlib.core.seat_recorder.signal.signal", side_effect=lambda _, handler: handler):
+  417              a = threading.Thread(target=run, args=("first-pass",)); a.start()
+  418              self.assertTrue(first.wait(5))
+  419              b = threading.Thread(target=run, args=("qa",)); b.start()
+  420              self.assertFalse(b_entered.wait(0.5), "run B entered guard_rules while A held its transaction")
+  421              release.set(); a.join(10); b.join(10)
+  422          self.assertEqual(sorted(rc for rc, _ in outputs), [0, 2])
+  423          self.assertEqual(sum("refused: model-separation" in err for _, err in outputs), 1)
+  424          pause_started = {}
+  425          original_tx = seat_recorder.db.tx
+  426  
+  427          @contextmanager
+  428          def paused_tx(conn):
+  429              with original_tx(conn):
+  430                  pause_started["clock-one"] = 200
+  431                  yield
+  432  
+  433          out, err = io.StringIO(), io.StringIO()
+  434          with mock.patch("anjirlib.core.seat_recorder.db.tx", paused_tx), \
+  435               mock.patch("anjirlib.core.seat_recorder.time.time", side_effect=lambda: 200 if pause_started else 100):
+  436              rc = seat_recorder.run_seat(self.child("print('OK')"), "px3", "develop", "review", "clock-one",
+  437                                          os.path.join(self.tmp.name, "clock-one.log"), stdout=out, stderr=err)
+  438          self.assertEqual(rc, 0, err.getvalue())
+  439          row = next(row for row in self.rows() if row["model"] == "clock-one")
+  440          self.assertGreaterEqual(row["started_at"], pause_started["clock-one"])
+  441  
+  442      def test_s20_refusal_removal_is_best_effort_and_closes_connection(self):
+  443          out, err = io.StringIO(), io.StringIO()
+  444          log = os.path.join(self.tmp.name, "refusal.log")
+  445          conns = []
+  446          real_connect = db.connect
+--- NOW at the same numbers (anchor moved):
+  395  
+  396  
+  397  def clean_env():
+  398      """The test process's environment without every alternate harness home.
+  399  
+  400      `support.Base` exports CLAUDE_HOME/CODEX_HOME under its own temp root for transcript isolation; spec §5
+  401      refuses an alternate harness home as a redirect outside the write list, so a seat-run child must not inherit
+  402      one. Nothing else is filtered: the eleven launcher names stay set on purpose (their removal is asserted).
+  403      """
+  404      return {key: value for key, value in os.environ.items() if key not in HARNESS_HOMES}
+  405  
+  406  
+  407  def ledger_rows(path, kind=None):
+  408      """The ledger's rows (oldest first), optionally filtered by kind; [] for a missing/unreadable file."""
+  409      if not os.path.exists(path) or not os.path.isfile(path):
+  410          return []
+  411      conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=10)
+  412      conn.row_factory = sqlite3.Row
+  413      try:
+  414          found = [dict(row) for row in conn.execute("SELECT * FROM seat_runs ORDER BY started_at, id")]
+  415      except sqlite3.Error:
+  416          return []
+  417      finally:
+  418          conn.close()
+  419      if kind == "executed":
+  420          return [row for row in found if row["kind"] in (None, "seat")]
+  421      if kind == "refusal":
+  422          return [row for row in found if row["kind"] == "refusal"]
+  423      return found
+  424  
+  425  
+  426  def make_harness(case, *, start=True, **over):
+  427      """A TMPDIR-owned fixture root plus (by default) one started fixture runner registered for cleanup."""
+  428      root = tempfile.mkdtemp(prefix="", dir=os.environ["TMPDIR"])
+  429      case.addCleanup(shutil.rmtree, root, True)
+  430      harness = RunnerHarness(case, root, **over)
+  431      return harness.start() if start else harness
+  432  
+  433  
+  434  def payload(harness, ledger, **fields):
+  435      """One execute-mode request body with every §3 field, for the in-process carriers."""
+  436      body = {"kind": "seat", "mode": "execute", "slice": harness.slice, "phase": "develop",
+  437              "seat": "developer", "model": "m1", "argv": ["claude", "--permission-mode", "acceptEdits"],
+  438              "cwd": harness.repo, "project_id": harness.project, "db_path": ledger,
+  439              "log": os.path.join(harness.ops, f"ip-{uuid.uuid4().hex[:8]}.log"),
+  440              "brief_path": harness.brief, "brief_sha256": harness.sha(), "env": {}, "env_names": [],
+  441              "override": None, "harness_ref": None, "resume_run": None, "guard_rules": [], "actor": None,
+  442              "seat_address": None, "gap_line": None}
+  443      body.update(fields)
+  444      if body["mode"] == "execute":
+  445          body.pop("refusal_reason", None)
+  446      else:
+
+=== tests/test_occupancy.py:314-322  [plan line 172 occupancy refusal]  (HEAD 2570 lines, now 2574 lines)
+--- HEAD at the anchor:
+  314          # seat-run exits 2 with the message and writes no run row
+  315          log = os.path.join(self.tmp.name, "run.log")
+  316          err = io.StringIO()
+  317          with mock.patch("os.getcwd", return_value=repo), contextlib.redirect_stderr(err):
+  318              rc = anjir.main(["seat-run", "--slice", "s", "--phase", "develop", "--seat", "developer",
+  319                               "--model", "m1", "--log", log, "--", "echo", "hi"])
+  320          self.assertEqual(rc, 2)
+  321          self.assertIn("not in the git index", err.getvalue())
+  322          self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM seat_runs").fetchone()[0], 0)
+--- NOW at the same numbers (anchor moved):
+  314          # seat-run exits 2 with the message and records no executed seat. PX8 Task 9: the CLI's own preflight
+  315          # refuses before it contacts the runner, so no row at all is written here; the assertion is on executed
+  316          # seats, because a routable refusal is recorded as one ended `kind=refusal` row and is never a seat.
+  317          log = os.path.join(self.tmp.name, "run.log")
+  318          err = io.StringIO()
+  319          with mock.patch("os.getcwd", return_value=repo), contextlib.redirect_stderr(err):
+  320              rc = anjir.main(["seat-run", "--slice", "s", "--phase", "develop", "--seat", "developer",
+  321                               "--model", "m1", "--log", log, "--", "echo", "hi"])
+  322          self.assertEqual(rc, 2)
+
+=== tests/test_occupancy.py:996-1002  [plan line 172 occupancy model guard]  (HEAD 2570 lines, now 2574 lines)
+--- HEAD at the anchor:
+  996              rc = anjir.main(["seat-run", "--slice", "s", "--phase", "develop", "--seat", "dev",
+  997                               "--model", "", "--log", log, "--", "echo", "hi"])
+  998          self.assertEqual(rc, 2)
+  999          self.assertIn("invalid model", err_stream.getvalue())
+ 1000          with contextlib.redirect_stderr(io.StringIO()):
+ 1001              with self.assertRaises(SystemExit) as caught:
+ 1002                  anjir.main(["seat-run", "--slice", "s", "--phase", "develop", "--seat", "dev",
+--- NOW at the same numbers (anchor moved):
+  996          self.assertEqual(occupancy.select_actor(entry, eff["actors"], "gpt-6-luna"), "ana")
+  997          log = os.path.join(self.tmp.name, "t07.log")
+  998          err_stream = io.StringIO()
+  999          with contextlib.redirect_stderr(err_stream):
+ 1000              rc = anjir.main(["seat-run", "--slice", "s", "--phase", "develop", "--seat", "dev",
+ 1001                               "--model", "", "--log", log, "--", "echo", "hi"])
+ 1002          self.assertEqual(rc, 2)
+
+=== tests/test_seat_actor.py:215-260  [spec R12 actor provenance anchor]  (HEAD 375 lines, now 414 lines)
+--- HEAD at the anchor:
+  215                           ["seat dev is not a roster seat of this project: no actor recorded"])
+  216          self.assertIsNone(self.rows()[-1]["seat_address"])
+  217  
+  218          # other guards retain effect: an invalid model still refuses with the existing message
+  219          r, log = self.seat(child, model="a b", log=os.path.join(self.tmp.name, "run4.log"))
+  220          self.assertEqual(r.returncode, 2)
+  221          self.assertIn("invalid model a b", r.stderr)
+  222  
+  223          # a projectless run refuses no-project, prints the no-project gap line, and still runs with
+  224          # --override (the gap line follows the overridden rule line)
+  225          outside = os.path.join(self.tmp.name, "outside")
+  226          os.makedirs(outside, exist_ok=True)
+  227          no_repo = {"GIT_CEILING_DIRECTORIES": self.tmp.name}
+  228          r, log = self.seat(child, cwd=outside, child_env=no_repo,
+  229                             log=os.path.join(outside, "np.log"))
+  230          self.assertEqual(r.returncode, 2)
+  231          self.assertEqual(r.stderr.splitlines()[-1], "anjir: seat-run: not started; --override REASON starts it")
+  232          self.assertIn("refused: no-project:", r.stderr)
+  233          r, log = self.seat(child, cwd=outside, child_env=no_repo, override=["--override=why"],
+  234                             log=os.path.join(outside, "np.log"))
+  235          self.assertEqual(r.returncode, 0, r.stderr)
+  236          self.assertEqual(r.stderr.splitlines()[-1], "no project: no actor recorded")
+  237          self.assertIsNone(self.rows()[-1]["project_id"])
+  238          self.assertIsNone(self.rows()[-1]["actor"])
+  239  
+  240      def test_r03_run_columns(self):
+  241          # AC17/R5: migrate a fixture old ledger; its rows keep all three new columns null.
+  242          path = os.path.join(self.tmp.name, "old.db")
+  243          raw = sqlite3.connect(path)
+  244          raw.executescript(db.SCHEMA.replace(OLD_SEAT_RUNS, ""))
+  245          raw.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at)"
+  246                      " VALUES('r-old','so9','develop','dev','gpt-6-luna','pp','claude','/w','/w/old.log',1.0)")
+  247          raw.commit()
+  248          raw.close()
+  249          self.write(self.roster, ROSTER)
+  250          conn = db.connect(path)
+  251          self.addCleanup(conn.close)
+  252          old = conn.execute("SELECT * FROM seat_runs WHERE id='r-old'").fetchone()
+  253          for column in ("actor", "seat_address", "harness_ref"):
+  254              self.assertIsNone(old[column], column)
+  255  
+  256          # a new effective-seat run stores the selected actor and the full address; no party is created.
+  257          log = os.path.join(self.tmp.name, "new.log")
+  258          out, err = io.StringIO(), io.StringIO()
+  259          with mock.patch.dict(os.environ, {"ANJIR_DB": path}), \
+  260               mock.patch("os.getcwd", return_value=self.repo):
+--- NOW at the same numbers (anchor moved):
+  215          self.insert_run("r-seeded-refusal-ok", time.time() - 30, ended_at=time.time() - 20, model="gpt-6-luna",
+  216                          kind="refusal", verdict="ok", refusal_reason="model separation")
+  217          payload = {"kind": "seat", "mode": "execute", "slice": "so9", "phase": "develop", "seat": "dev",
+  218                     "model": "gpt-6-luna", "argv": [sys.executable, "-c", "pass"], "cwd": self.repo,
+  219                     "project_id": self.PROJECT, "db_path": self.db, "log": os.path.join(self.tmp.name, "g.log"),
+  220                     "brief_path": "/w/BRIEF.md", "brief_sha256": "0" * 64, "env": {}, "env_names": [],
+  221                     "override": None, "harness_ref": None, "resume_run": None, "guard_rules": [],
+  222                     "actor": None, "seat_address": None, "gap_line": None}
+  223          launch = {"cwd": self.repo, "project": self.PROJECT, "log": payload["log"]}
+  224          with mock.patch.object(seat_runner, "_now", lambda: time.time()):
+  225              inserted = seat_runner._guard_and_insert(self.conn, payload, "r-new-run", launch,
+  226                                                       {"kind": "seat"})
+  227          self.assertEqual(inserted["kind"], "seat",
+  228                           "a seeded refusal row must not refuse a new run through guard/history selection")
+  229          self.assertEqual((inserted["actor"], inserted["address"]), ("ana", "dev@pp"))
+  230          self.assertEqual(inserted["rules"], [])
+  231  
+  232      def test_r02_exemptions(self):
+  233          # AC16/R4: a non-effective seat is exempt from no-actor only; exactly one gap line each.
+  234          sentinel = os.path.join(self.tmp.name, "sentinel")
+  235          child = self.child(f"open({sentinel!r}, 'w').close()")
+  236          # missing roster -> non-seat gap line, null actor/address, run starts
+  237          r, log = self.seat(child, log=self.ops_log("r02-1.log"))
+  238          self.assertEqual(r.returncode, 0, r.stderr)
+  239          self.assertTrue(os.path.exists(sentinel))
+  240          self.assertEqual(r.stderr.splitlines(),
+  241                           ["seat dev is not a roster seat of this project: no actor recorded"])
+  242          row = self.executed()[-1]
+  243          self.assertIsNone(row["actor"])
+  244          self.assertIsNone(row["seat_address"])
+  245  
+  246          # invalid roster -> the invalid-roster gap line replaces the general warning
+  247          self.write(self.roster, "this is not toml =")
+  248          r, log = self.seat(child, log=self.ops_log("r02-2.log"))
+  249          self.assertEqual(r.returncode, 0, r.stderr)
+  250          self.assertTrue(r.stderr.splitlines()[0].startswith("roster.toml invalid: "))
+  251          self.assertIn(": no actor recorded", r.stderr)
+  252          self.assertNotIn("seat migration deferred", r.stderr)
+  253          self.assertIsNone(self.executed()[-1]["actor"])
+  254  
+  255          # outside the project selection -> non-seat gap line
+  256          self.write(self.roster, ROSTER)
+  257          self.selection("pp", f'schema=1\nid="pp"\nseats=[]\n')
+  258          r, log = self.seat(child, log=self.ops_log("r02-3.log"))
+  259          self.assertEqual(r.returncode, 0, r.stderr)
+  260          self.assertEqual(r.stderr.splitlines(),
+
+=== tests/test_seat_runs.py:11-37  [spec R12 schema anchor]  (HEAD 607 lines, now 607 lines)
+--- HEAD at the anchor:
+   11  
+   12  T0 = 1699999200  # 2023-11-14 22:00:00 UTC
+   13  
+   14  
+   15  class SchemaTest(Base):
+   16      def test_s16_connect_adds_table(self):
+   17          old = db.SCHEMA.split("CREATE TABLE IF NOT EXISTS seat_runs")[0]
+   18          path = os.path.join(self.tmp.name, "old.db")
+   19          raw = sqlite3.connect(path)
+   20          raw.executescript(old)
+   21          raw.execute("INSERT INTO sessions(name, harness, native_id) VALUES('s1', 'claude', 'n1')")
+   22          raw.commit()
+   23          raw.close()
+   24          conn = db.connect(path)
+   25          self.addCleanup(conn.close)
+   26          kinds = {r["name"]: r["type"] for r in conn.execute("SELECT name, type FROM sqlite_master")}
+   27          self.assertEqual(kinds.get("seat_runs"), "table")
+   28          self.assertEqual(kinds.get("seat_runs_slice"), "index")
+   29          self.assertEqual(conn.execute("SELECT name FROM sessions").fetchone()["name"], "s1")
+   30          cols = [r["name"] for r in conn.execute("PRAGMA table_info(seat_runs)")]
+   31          self.assertEqual(cols[:18], ["id", "slice", "phase", "seat", "model", "project_id", "command", "cwd", "log", "started_at", "ended_at", "exit_code", "verdict", "verdict_line", "override_reason", "actor", "seat_address", "harness_ref"])
+   32          # PX8 Task 1: the 16 spec §11 columns follow the historical 18, in declaration order (34 total).
+   33          self.assertEqual(cols[18:], ["kind", "sandbox_backend", "write_list_hash", "write_list_json",
+   34                                       "self_test", "self_test_detail", "recorder_marker",
+   35                                       "recorder_peak_rate", "pi_session_dir", "run_area", "refusal_reason",
+   36                                       "host_platform", "runner_pid", "leader_pid", "process_group",
+   37                                       "leader_started_at"])
+
+=== docs/specs/2026-10-17-anjir-px8-design.md:309-310  [spec AC2/AC3]  (HEAD 388 lines, now 388 lines)
+--- HEAD at the anchor:
+  309  - **AC2** (R2, R3) `U(test_seat_runner.py)` methods `test_protocol_frames`, `test_descriptor_lifetime`, `test_peer_boundary`, `test_runner_reuse`, `test_cancel`, `test_disconnect` exercise fragmented/oversized/bad-version frames, exact SCM_RIGHTS order, stdin bytes, merged child log, broken caller stdout, fd leak checks, same-uid check, nested seat refusal, PM submission, concurrent runs and bounded group cancellation. Existing seat-run process tests must still cover exit/verdict/env/actor contracts with recognized harness doubles and real runner transport.
+  310  - **AC3** (R3, R4) `U(test_seat_runner.py)` methods `test_cli_guards`, `test_refusal_rows`, `test_path_validation`, `test_brief_validation` cover racing guard/start transactions, retained guard-only overrides, unrecordable refusal diagnostics, log O_EXCL/symlink escape, custom ledger, git-root/identity mismatch/plain export, all bad brief cases, stored-brief byte equality and hash mismatch, with no harness sentinel on refusal. `U(test_seat_actor.py)` preserves actor/address/harness_ref behavior; refusals no longer count as successful executions.
+
+=== docs/plans/2026-10-18-anjir-px8.md:385-387  [plan M18/M19/M20 rows]  (HEAD 430 lines, now 430 lines)
+--- HEAD at the anchor:
+  385  | M18 / 7,8,9 | runner framing/peer: remove size/version/duplicate-key/NUL/unknown-field check each; skip UID/group/profile/namespace check each; accept caller pid/db before peer validation; replace stale/symlink socket without lock; omit 0700/0600; serialize run lifetime globally | `U test_seat_runner.py`; protocol/peer/endpoint/overlap assertion fails |
+  386  | M19 / 7,8,9 | fd/client/CLI: accept wrong fd count/order/truncation; omit CLOEXEC or close at each error path; inherit unrelated fd; abort seat on broken stdout; log env value; use daemon env; strip identity vars; skip any of eleven removals; silently launch locally or bootstrap runner from seat-run | `U test_seat_runner.py`, `U test_seat_runs_process.py`, `U test_seat_actor.py`; fd/env/start/status/unreachable assertions fail |
+  387  | M20 / 7,8,9 | runner/client: allow foreign connection cancel; send same signal twice; change first-signal status; forward ignored signal; ignore disconnect; guard outside insertion transaction; override hard check; bypass brief/log/ledger/project/harness check individually | `U test_seat_runner.py`, `U test_seat_runs_process.py`; cancel/race/no-sentinel/routable refusal assertions fail |

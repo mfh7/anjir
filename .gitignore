@@ -1,0 +1,12 @@
+__pycache__/
+.anjir/
+.scratch/
+.venv/
+.devrun/
+mutants/
+HANDOFF-PM-LOBBY.md
+docs/research/ANJIR — A Virtual Office for Your AI Team.html
+docs/research/ANJIR-combined.pptx
+docs/research/ANJIR-product-deck.pptx
+docs/research/ANJIR-product-pitch-v3.pptx
+docs/research/Central-AI-dev-machine.pptx

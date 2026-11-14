@@ -1,0 +1,30 @@
+....FF.....F.......
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='exact-text')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 211, in query_pass_matrix
+    case.assertEqual(text, expected)
+AssertionError: 'cont[243 chars]cess=claude operation=file-write-create path=/[1017 chars]s []' != 'cont[243 chars]cess="claude" operation="file-write-create" pa[1049 chars]s []'
+Diff is 2201 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='refusal-and-pm-never-set-exit')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 244, in query_pass_matrix
+    case.assertIn('\n  r-ref reason="refused"\n', text)
+AssertionError: '\n  r-ref reason="refused"\n' not found in 'containment project=p-only slice=px8 since=2023-11-14T22:13:20Z seats=0 result=pass\nrefusals\n  r-ref reason=refused\npm-sessions\n  pm-session r-pm kind=pm-session backend=- self-test=- state=active\n    marker=- peak-events-per-second=-\n    denied count=0\n    expected-denied count=0 paths=[]\n    allowed-shared count=0 paths=[]\n    unresolved count=0 paths=[]\nwarnings []'
+
+======================================================================
+FAIL: test_non_directory_inputs_exit_2 (test_containment.TestContainmentBehavior.test_non_directory_inputs_exit_2) (error='mac-ingestion-seam')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 421, in query_error_matrix
+    case.assertIn(r'path="/tmp/mac-ingest"', out)
+AssertionError: 'path="/tmp/mac-ingest"' not found in 'containment project=dcef3579179c2b438e276fabd2b836a780d0b256 slice=px8 since=2023-11-14T22:13:20Z seats=1 result=pass\nrun r-real kind=seat backend=mac-seatbelt self-test=pass state=ended\n  marker=- peak-events-per-second=-\n  denied count=1\n    2023-11-14T22:14:30Z process=touch operation=file-write-create path=/tmp/mac-ingest late=1 count=1\n  expected-denied count=0 paths=[]\n  allowed-shared count=0 paths=[]\n  unresolved count=0 paths=[]\nrefusals\npm-sessions\nwarnings ["stream-size: 220 bytes retained; no rotation in PX8"]\n'
+
+----------------------------------------------------------------------
+Ran 18 tests in 3.457s
+
+FAILED (failures=3)

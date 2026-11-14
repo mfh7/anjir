@@ -1,0 +1,42 @@
+.FFrunner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+....
+======================================================================
+FAIL: test_install_contract (test_pm_launcher.InstallContractTest.test_install_contract) (aspect='the wrappers are stateless: no project, worktrees or model value')
+Spec §16: render-only renders the wrappers and nothing else; a full install compiles through a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1208, in test_install_contract
+    self.assertIn('"$@"', text, f"{name} forwards its arguments unchanged")
+AssertionError: '"$@"' not found in '#!/bin/sh\n# PX8 §13/§16 (R14, R19): stateless PM entrypoint, rendered by scripts/install.sh into\n# ~/.anjir/bin/anjir-pm-claude and ~/.anjir/bin/anjir-pm-pi; do not edit the rendered copy.\n#\n#   anjir-pm-claude --project-root ROOT --worktrees-root DIR --model MODEL -- <claude argv...>\n#\n# The wrapper carries no project state: the launcher arguments before `--` and the harness argv after it are\n# forwarded to `anjir pm-launch` unchanged, in the order they arrived. Per-project values live in the quoted\n# invocation a session carries (ANJIR_CLAUDE_COMMAND), never in this shared file, so two projects can launch\n# concurrently without overwriting each other. The harness argv\'s own executable is preserved (spec §13: never\n# substitute a literal `claude` for a profile-specific executable).\nANJIR=/private/tmp/px8-d13/iidy38jm/7ng1ni7q/.anjir/bin/anjir\nexec "$ANJIR" pm-launch "$1" "$2"\n' : anjir-pm-claude forwards its arguments unchanged
+
+======================================================================
+FAIL: test_install_contract (test_pm_launcher.InstallContractTest.test_install_contract) (aspect='a rendered wrapper forwards argv byte-identically from an unrelated cwd')
+Spec §16: render-only renders the wrappers and nothing else; a full install compiles through a
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-13/tests/test_pm_launcher.py", line 1249, in test_install_contract
+    self.assertEqual(forwarded, ["pm-launch", *argv],
+AssertionError: Lists differ: ['pm-[26 chars] '/p'] != ['pm-[26 chars] '/p', '--worktrees-root', '/w', '--model', 'm[78 chars] me']
+
+Second list contains 9 additional elements.
+First extra element 3:
+'--worktrees-root'
+
+- ['pm-launch', '--project-root', '/p']
++ ['pm-launch',
++  '--project-root',
++  '/p',
++  '--worktrees-root',
++  '/w',
++  '--model',
++  'm',
++  '--',
++  'claude-profile',
++  '--permission-mode',
++  'acceptEdits',
++  'say "hi" it\'s me'] : every launcher argument before -- and the harness argv after it are forwarded
+
+----------------------------------------------------------------------
+Ran 6 tests in 7.849s
+
+FAILED (failures=2)

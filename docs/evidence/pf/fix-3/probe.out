@@ -1,0 +1,7 @@
+exact + LF                                 -> []
+exact, no ending                           -> []
+exact + CRLF                               -> []
+exact + standalone CR at EOF               -> [('brief-token', 'P1: brief line 1 contains forbidden token TMPDIR')]
+exact + CR + x + LF (non-final segment)    -> [('brief-token', 'P1: brief line 1 contains forbidden token TMPDIR')]
+exact + CR + CRLF                          -> [('brief-token', 'P1: brief line 1 contains forbidden token TMPDIR')]
+exact + trailing space                     -> [('brief-token', 'P1: brief line 1 contains forbidden token TMPDIR')]

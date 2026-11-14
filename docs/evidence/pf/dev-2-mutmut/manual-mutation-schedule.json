@@ -1,0 +1,52 @@
+[
+  {
+    "id": "M5",
+    "target": "anjirlib/core/preflight.py",
+    "edits": [
+      {"suffix": "a-allow-unset", "old": "    if value is None:\n        return None, (Reason(\"tmpdir\", \"P1: TMPDIR <unset> is not an absolute writable directory\"),)", "new": "    if value is None:\n        return os.path.realpath(\"/\"), ()"},
+      {"suffix": "b-allow-empty", "old": "    if value == \"\":\n        return None, (Reason(\"tmpdir\", \"P1: TMPDIR <empty> is not an absolute writable directory\"),)", "new": "    if value == \"\":\n        return os.path.realpath(\"/\"), ()"},
+      {"suffix": "c-allow-relative", "old": "    if not os.path.isabs(value):\n        return None, (missing,)", "new": "    if not os.path.isabs(value):\n        return os.path.realpath(value), ()"},
+      {"suffix": "d-allow-missing-and-file", "old": "    if not os.path.isdir(value):", "new": "    if False:"},
+      {"suffix": "e-allow-unwritable", "old": "    if not (os.access(value, os.W_OK) and os.access(value, os.X_OK)):", "new": "    if False:"},
+      {"suffix": "f-allow-unsearchable", "old": "    if not (os.access(value, os.W_OK) and os.access(value, os.X_OK)):", "new": "    if not os.access(value, os.W_OK):"},
+      {"suffix": "g-create-missing-directory", "old": "    resolved = os.path.realpath(value)", "new": "    resolved = os.path.realpath(value)\n    os.makedirs(value, exist_ok=True)"},
+      {"suffix": "h-assign-fallback-tmpdir", "old": "    resolved = os.path.realpath(value)", "new": "    resolved = os.path.realpath(value)\n    (env if env is not None else {}).setdefault(\"TMPDIR\", resolved)"}
+    ]
+  },
+  {
+    "id": "M6",
+    "target": "anjirlib/core/preflight.py",
+    "edits": [
+      {"suffix": "a-skip-realpath", "old": "    resolved = os.path.realpath(value)", "new": "    resolved = value"},
+      {"suffix": "b-keep-git-ceiling", "old": "    child = {name: value for name, value in (env or {}).items() if not name.upper().startswith(\"GIT_\")}", "new": "    child = {name: value for name, value in (env or {}).items() if not name.upper().startswith(\"GIT_\") or name.upper() == \"GIT_CEILING_DIRECTORIES\"}"},
+      {"suffix": "c-keep-git-dir", "old": "    child = {name: value for name, value in (env or {}).items() if not name.upper().startswith(\"GIT_\")}", "new": "    child = {name: value for name, value in (env or {}).items() if not name.upper().startswith(\"GIT_\") or name.upper() == \"GIT_DIR\"}"},
+      {"suffix": "d-keep-git-work-tree", "old": "    child = {name: value for name, value in (env or {}).items() if not name.upper().startswith(\"GIT_\")}", "new": "    child = {name: value for name, value in (env or {}).items() if not name.upper().startswith(\"GIT_\") or name.upper() == \"GIT_WORK_TREE\"}"},
+      {"suffix": "e-every-error-is-not-a-repo", "old": "    if _NOT_A_REPOSITORY in stderr.lower():", "new": "    if proc.returncode != 0:"},
+      {"suffix": "f-skip-nearest-parent", "old": "        inside, _detail = _discover(_nearest_existing(resolved), env)", "new": "        inside, _detail = None, None"}
+    ]
+  },
+  {
+    "id": "M7",
+    "target": "anjirlib/core/preflight.py",
+    "edits": [
+      {"suffix": "a-drop-token-TMPDIR", "old": "TEMP_TOKENS = (\"TMPDIR\", \"tempfile\", \"mkdtemp\", \"dir=\")", "new": "TEMP_TOKENS = (\"tempfile\", \"mkdtemp\", \"dir=\")"},
+      {"suffix": "b-drop-token-tempfile", "old": "TEMP_TOKENS = (\"TMPDIR\", \"tempfile\", \"mkdtemp\", \"dir=\")", "new": "TEMP_TOKENS = (\"TMPDIR\", \"mkdtemp\", \"dir=\")"},
+      {"suffix": "c-drop-token-mkdtemp", "old": "TEMP_TOKENS = (\"TMPDIR\", \"tempfile\", \"mkdtemp\", \"dir=\")", "new": "TEMP_TOKENS = (\"TMPDIR\", \"tempfile\", \"dir=\")"},
+      {"suffix": "d-drop-token-dir-eq", "old": "TEMP_TOKENS = (\"TMPDIR\", \"tempfile\", \"mkdtemp\", \"dir=\")", "new": "TEMP_TOKENS = (\"TMPDIR\", \"tempfile\", \"mkdtemp\")"},
+      {"suffix": "e-drop-phrase-still-apply", "old": "REFERENCE_PHRASES = (\"still apply\", \"still holds\", \"except where\", \"as in brief\", \"same as round\",", "new": "REFERENCE_PHRASES = (\"still holds\", \"except where\", \"as in brief\", \"same as round\","},
+      {"suffix": "f-drop-phrase-still-holds", "old": "REFERENCE_PHRASES = (\"still apply\", \"still holds\", \"except where\", \"as in brief\", \"same as round\",", "new": "REFERENCE_PHRASES = (\"still apply\", \"except where\", \"as in brief\", \"same as round\","},
+      {"suffix": "g-drop-phrase-except-where", "old": "REFERENCE_PHRASES = (\"still apply\", \"still holds\", \"except where\", \"as in brief\", \"same as round\",", "new": "REFERENCE_PHRASES = (\"still apply\", \"still holds\", \"as in brief\", \"same as round\","},
+      {"suffix": "h-drop-phrase-as-in-brief", "old": "REFERENCE_PHRASES = (\"still apply\", \"still holds\", \"except where\", \"as in brief\", \"same as round\",", "new": "REFERENCE_PHRASES = (\"still apply\", \"still holds\", \"except where\", \"same as round\","},
+      {"suffix": "i-drop-phrase-same-as-round", "old": "REFERENCE_PHRASES = (\"still apply\", \"still holds\", \"except where\", \"as in brief\", \"same as round\",", "new": "REFERENCE_PHRASES = (\"still apply\", \"still holds\", \"except where\", \"as in brief\","},
+      {"suffix": "j-drop-phrase-same-limits-as-round", "old": "                     \"same limits as round\", \"unchanged from brief\")", "new": "                     \"unchanged from brief\")"},
+      {"suffix": "k-drop-phrase-unchanged-from-brief", "old": "                     \"same limits as round\", \"unchanged from brief\")", "new": "                     \"same limits as round\")"},
+      {"suffix": "l-trim-exception-whitespace", "old": "        if line.endswith(\"\\r\"):  # one terminal CR from a CRLF line ending, never a general strip\n            line = line[:-1]", "new": "        line = line.strip()"},
+      {"suffix": "m-make-exemption-mandatory", "old": "    return tuple(reasons)\n\n\ndef p1_check", "new": "    return tuple(reasons) or (() if EXEMPT_TMPDIR_LINE in text else (\n        Reason(\"brief-token\", \"P1: brief line 1 contains forbidden token TMPDIR\"),))\n\n\ndef p1_check"},
+      {"suffix": "n-accept-invalid-utf8", "old": "        text = data.decode(\"utf-8\")", "new": "        text = data.decode(\"utf-8\", \"replace\")"},
+      {"suffix": "o-case-insensitive-temp-tokens", "old": "                if token in line:", "new": "                if token.lower() in line.lower():"},
+      {"suffix": "p-preserve-matched-reference-token", "old": "                reasons.append(Reason(\"brief-reference\",\n                                      f\"P1: brief line {number} contains forbidden token {phrase}\"))", "new": "                start = lowered.index(phrase)\n                reasons.append(Reason(\"brief-reference\",\n                                      f\"P1: brief line {number} contains forbidden token \"\n                                      f\"{line[start:start + len(phrase)]}\"))"},
+      {"suffix": "q-merge-token-and-reference", "old": "        lowered = line.lower()", "new": "        if line != EXEMPT_TMPDIR_LINE and any(token in line for token in TEMP_TOKENS):\n            continue\n        lowered = line.lower()"},
+      {"suffix": "r-split-unicode-separators", "old": "    for number, line in enumerate(text.split(\"\\n\"), start=1):", "new": "    for number, line in enumerate(text.splitlines(), start=1):"}
+    ]
+  }
+]

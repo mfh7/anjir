@@ -1,0 +1,3188 @@
+"""PX8 Task 7 (R2, R3; AC2): the private same-user runner transport and connection-owned cancellation.
+
+Every endpoint, lock, runner record, ledger and fixture script lives below this test's owned short TMPDIR
+(`tempfile.mkdtemp(prefix='', dir=os.environ['TMPDIR'])`, asserted against the spec's byte budgets before any
+bind). No test binds, connects to, unlinks or creates the production endpoint, and no test starts the real
+daemon, a backend or a seat: `serve` runs in a thread of this process (or in a fixture daemon script that only
+imports `serve`), and every child is a fixture process whose pid/pgid this test records, terminates and asserts
+gone.
+"""
+import io, json, os, shutil, signal, socket, sqlite3, stat, struct, subprocess, sys, tempfile, textwrap, threading, time, uuid
+from unittest import mock
+
+import anjirlib.core.seat_recorder as seat_recorder
+import anjirlib.core.seat_reports as seat_reports
+import anjirlib.core.seat_runner as seat_runner
+import anjirlib.core.seat_sandbox as seat_sandbox
+from support import Base, fixture_child, fixture_root, fixture_socket
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PY = sys.executable
+FD_DIR = "/dev/fd" if os.path.isdir("/dev/fd") else "/proc/self/fd"
+CHILD_SIGNALS = """
+import os, signal, sys, time
+path, mode = sys.argv[1], sys.argv[2]
+def record(num, frame):
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write("%d\\n" % num)
+for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+    signal.signal(getattr(signal, name), record)
+print("ready", flush=True)
+if mode == "quick":
+    sys.exit(7)
+time.sleep(30)
+"""
+
+
+def open_fds():
+    return sorted(int(name) for name in os.listdir(FD_DIR) if name.isdigit())
+
+
+def wait_fds(expected, timeout=3.0):
+    """Poll until the open descriptor set equals `expected` (a serve thread may still be closing), then return it."""
+    deadline = time.time() + timeout
+    while True:
+        current = open_fds()
+        if current == expected or time.time() > deadline:
+            return current
+        time.sleep(0.02)
+
+
+def fd_open(fd):
+    try:
+        os.fstat(int(fd))
+    except OSError:
+        return False
+    return True
+
+
+def run_frame(payload, request_id=None, verb="run"):
+    return {"v": 1, "request_id": request_id or uuid.uuid4().hex, "verb": verb, "payload": payload}
+
+
+def seat_payload(**over):
+    payload = {"kind": "seat", "mode": "refuse", "refusal_reason": "preflight refusal", "slice": "px8", "phase": "develop", "seat": "developer",
+               "model": "m1", "argv": ["claude"], "cwd": "/x", "project_id": "p" * 8, "db_path": "/x/db",
+               "log": "/x/log", "brief_path": "/x/BRIEF.md", "brief_sha256": "0" * 64, "env": {},
+               "env_names": [], "override": None, "harness_ref": None, "resume_run": None,
+               "guard_rules": [], "actor": None, "seat_address": None, "gap_line": None}
+    payload.update(over)
+    if payload["mode"] == "execute":
+        payload.pop("refusal_reason", None)  # execute mode has no refusal_reason field (spec §3)
+    return payload
+
+
+class RunnerTest(Base):
+    """Owned short fixture root, one directory per fixture endpoint, tracked children and patched client."""
+
+    def setUp(self):
+        super().setUp()
+        self.root = tempfile.mkdtemp(prefix="", dir=os.environ["TMPDIR"])
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.endpoint = self.fixture_endpoint("main")
+        self.home = os.path.join(self.root, "home")
+        os.makedirs(self.home, mode=0o700, exist_ok=True)
+        self.procs = []
+        self.daemons = []
+        self.threads = []
+        self.thread_errors = []
+        self.addCleanup(self._reap)
+
+    def fixture_endpoint(self, name):
+        """`<TMPDIR>/<short>/<name>/sock`, byte-checked against spec §14/§12 before any bind."""
+        assert len(os.fsencode(name)) <= 9, name
+        endpoint = os.path.join(self.root, name, "sock")
+        assert len(os.fsencode(endpoint)) <= 103, endpoint
+        suffix = os.fsencode(endpoint)[len(os.fsencode(os.path.realpath(os.environ["TMPDIR"]).rstrip("/"))):]
+        assert len(suffix) <= 51, suffix
+        return endpoint
+
+    def start_thread(self, target, *, name="fixture", args=(), daemon=True, errors=None):
+        """Start a thread whose cleanup sets its stop event and joins it with a bound.
+
+        Every thread a test starts is registered here: a failing assertion must never leave a live thread that
+        keeps the interpreter (and therefore the whole run) alive.
+        """
+        stop = threading.Event()
+
+        def body():
+            try:
+                target(stop)
+            except BaseException as error:  # noqa: BLE001 -- recorded, surfaced by the assertions
+                (self.thread_errors if errors is None else errors).append(error)
+
+        thread = threading.Thread(target=body, args=args, name=name, daemon=daemon)
+        self.threads.append((thread, stop))
+        thread.start()
+
+        def finish():
+            stop.set()
+            thread.join(30)
+            self.assertFalse(thread.is_alive(), f"thread {name} did not stop within 30 seconds")
+
+        self.addCleanup(finish)
+        return thread, stop
+
+    def benign_signals(self, *signums):
+        """A recording no-op handler for the given signals.
+
+        A test that signals its own process must never race the recorder's own handler installation: a signal
+        delivered after `request_run` restored the *default* handler would kill the whole suite. With a benign
+        handler already installed, `request_run` replaces it for the call and restores it after, so a late
+        signal is recorded here and nothing dies. `SIG_IGN` is left alone (it must stay ignored).
+        """
+        case = self
+        previous, seen = {}, []
+
+        def handler(num, frame):
+            seen.append(num)
+
+        for signum in signums:
+            previous[signum] = signal.getsignal(signum)
+            signal.signal(signum, handler)
+
+        def restore():
+            for signum, old in previous.items():
+                signal.signal(signum, old)
+
+        self.addCleanup(restore)
+        return seen
+
+    def recv_refuses(self, sock, needle, what):
+        """Assert `recv_frame` refuses with a named error, on a bounded read.
+
+        A missing length/ancillary check would otherwise block waiting for a body that never comes: the short
+        timeout turns that into a named assertion instead of a hung test (this exact hang cost one run).
+        """
+        sock.settimeout(5.0)
+        try:
+            seat_runner.recv_frame(sock, descriptors=0)
+        except seat_runner.AnjirError as error:
+            self.assertIn(needle, str(error), what)
+            return error
+        except (socket.timeout, TimeoutError):
+            self.fail(f"{what}: recv_frame blocked on a body it should have refused from the header")
+        self.fail(f"{what}: recv_frame accepted the frame instead of refusing it")
+
+    def sockpair(self):
+        left, right = socket.socketpair()
+        self.addCleanup(left.close)
+        self.addCleanup(right.close)
+        return left, right
+
+    # -- tracked fixture processes ---------------------------------------------------------------------
+    def track(self, proc):
+        self.procs.append(proc)
+        return proc
+
+    def track_daemon(self, pid, stop_path):
+        self.daemons.append((pid, stop_path))
+        return pid
+
+    def spawn(self, argv, **kwargs):
+        kwargs.setdefault("stdin", subprocess.DEVNULL)
+        return self.track(subprocess.Popen(argv, start_new_session=True, **kwargs))
+
+    def wait_text(self, path, needle="ready", timeout=10):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if os.path.exists(path):
+                with open(path, encoding="utf-8", errors="replace") as handle:
+                    if needle in handle.read():
+                        return
+            time.sleep(0.02)
+        self.fail(f"fixture never wrote {needle!r} to {path}")
+
+    def child_script(self):
+        path = os.path.join(self.root, "child.py")
+        if not os.path.exists(path):
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(CHILD_SIGNALS)
+        return path
+
+    def _reap(self):
+        for pid, stop_path in self.daemons:
+            try:
+                with open(stop_path, "w", encoding="utf-8") as handle:
+                    handle.write("stop")
+            except OSError:
+                pass
+            deadline = time.time() + 10
+            while time.time() < deadline:
+                try:
+                    done, _ = os.waitpid(pid, os.WNOHANG)
+                except ChildProcessError:
+                    break
+                if done:
+                    break
+                time.sleep(0.02)
+            else:
+                self._kill_group(pid)
+        for proc in self.procs:
+            if proc.poll() is None:
+                self._kill_group(proc.pid)
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self._kill_group(proc.pid)
+                proc.wait(timeout=5)
+        alive = [proc.pid for proc in self.procs if proc.poll() is None]
+        assert not alive, f"fixture processes still alive: {alive}"
+
+    @staticmethod
+    def _kill_group(pid):
+        try:
+            os.killpg(os.getpgid(pid), signal.SIGKILL)
+        except OSError:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+
+    def server(self, handler, endpoint=None):
+        """A real serve() on its own owned endpoint (never the production endpoint, never a shared path)."""
+        return FixtureServer(self, handler, endpoint)
+
+    def client_factory(self, endpoint=None):
+        """Patch the recorder's private client factory at a fixture endpoint (never the production one)."""
+        return mock.patch.object(seat_recorder, "_runner_client",
+                                 lambda: seat_runner.connect_runner(endpoint or self.endpoint))
+
+    def recv_or_fail(self, sock, message):
+        """Read one frame; a silent peer becomes a named assertion, never an unnamed socket timeout."""
+        try:
+            reply, fds = seat_runner.recv_frame(sock, descriptors=0)
+        except (socket.timeout, TimeoutError, EOFError) as error:
+            self.fail(f"{message} (got {error!r})")
+        seat_runner.close_fds(fds)
+        return reply
+
+    def call_request(self, payload, *, stdin=None, stdout=None, stderr=None, endpoint=None):
+        """Call the recorder client with owned default streams (closed here, so no descriptor leaks)."""
+        owned = []
+        if stdin is None:
+            stdin = owned[owned.append(open(os.devnull, "rb")) or -1]
+        if stdout is None:
+            stdout = owned[owned.append(open(os.devnull, "wb")) or -1]
+        if stderr is None:
+            stderr = owned[owned.append(open(os.devnull, "wb")) or -1]
+        try:
+            with self.client_factory(endpoint):
+                return seat_recorder.request_run(payload, stdin, stdout, stderr)
+        finally:
+            for handle in owned:
+                handle.close()
+
+
+class FixtureServer:
+    """A real `serve()` on an owned endpoint: start, wait for readiness, stop and join."""
+
+    def __init__(self, case, handler, endpoint=None):
+        self.case = case
+        self.handler = handler
+        self.endpoint = endpoint or case.endpoint
+        self.stop = threading.Event()
+        self.error = None
+        self.thread = threading.Thread(target=self._run, daemon=True)
+
+    def _run(self):
+        try:
+            seat_runner.serve(self.endpoint, self.handler, self.stop)
+        except BaseException as error:  # noqa: BLE001 -- surfaced by __exit__
+            self.error = error
+
+    def __enter__(self):
+        self.thread.start()
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            if os.path.exists(seat_runner.runner_record_path(self.endpoint)):
+                return self
+            if not self.thread.is_alive():
+                break
+            time.sleep(0.02)
+        self.stop.set()
+        self.thread.join(5)
+        raise AssertionError(f"fixture server never became ready: {self.error!r}")
+
+    def __exit__(self, *exc):
+        self.stop.set()
+        self.thread.join(30)
+        if self.thread.is_alive():
+            raise AssertionError(f"the fixture server at {self.endpoint} did not stop within 30 seconds")
+        if self.error is not None and exc[0] is None:
+            raise self.error
+        return False
+
+
+class ProtocolFramesTest(RunnerTest):
+    def test_protocol_frames(self):
+        """Spec §3 framing: budgets, fragmentation, limits, duplicate keys, NUL, non-objects, descriptors."""
+        with self.subTest(aspect="production endpoint is exactly §3 and inside the byte budget"):
+            self.assertEqual(seat_runner.default_endpoint(uid=501, platform="darwin"),
+                             "/private/tmp/anjir-runner-501/sock")
+            self.assertEqual(seat_runner.default_endpoint(uid=501, platform="linux"),
+                             "/tmp/anjir-runner-501/sock")
+            self.assertEqual(seat_runner.endpoint_dir(uid=501, platform="darwin"), "/private/tmp/anjir-runner-501")
+            for endpoint in ("/private/tmp/anjir-runner-501/sock", "/tmp/anjir-runner-501/sock"):
+                self.assertLessEqual(len(os.fsencode(endpoint)), seat_runner.SUN_PATH_MAX)
+                self.assertEqual(seat_runner.check_endpoint(endpoint), endpoint)
+        with self.subTest(aspect="fixture endpoint fits the 43+9+51 budget before any bind"):
+            self.assertLessEqual(len(os.fsencode(os.path.realpath(os.environ["TMPDIR"])) + b"/"), 43)
+            self.assertLessEqual(len(os.fsencode(self.endpoint)), 103)
+            self.assertNotEqual(seat_runner.default_endpoint(), self.endpoint)
+        with self.subTest(aspect="over-budget fixture rejected before bind"):
+            over = os.path.join(self.root, "y" * 90, "sock")
+            self.assertGreater(len(os.fsencode(over)), seat_runner.SUN_PATH_MAX)
+            called = []
+            try:
+                seat_runner.serve(over, lambda conn: called.append(conn), threading.Event())
+            except BaseException as error:  # noqa: BLE001 -- the carrier asserts the exact type next
+                self.assertIsInstance(error, seat_runner.AnjirError,
+                                      f"an over-budget endpoint must refuse before bind, got {error!r}")
+                self.assertIn("AF_UNIX", str(error))
+            else:
+                self.fail("serve accepted an over-budget AF_UNIX endpoint")
+            self.assertFalse(os.path.exists(os.path.dirname(over)),
+                             "serve created a directory for an over-budget endpoint before refusing")
+            self.assertEqual(called, [])
+        with self.subTest(aspect="roundtrip and length prefix"):
+            left, right = self.sockpair()
+            frame = run_frame(seat_payload())
+            seat_runner.send_frame(left, frame)
+            (length,) = struct.unpack(">I", right.recv(4))
+            body = b""
+            while len(body) < length:
+                body += right.recv(length - len(body))
+            self.assertEqual(json.loads(body.decode("utf-8")), frame)
+            self.assertEqual(length, len(body))
+            seat_runner.send_frame(left, frame)  # the second frame is read by the parser itself
+            self.assertEqual(seat_runner.recv_frame(right, descriptors=0)[0], frame)
+        with self.subTest(aspect="fragmented header and body"):
+            left, right = self.sockpair()
+            frame = run_frame(seat_payload(argv=["claude", "x" * 400]))
+            blob = json.dumps(frame).encode("utf-8")
+            wire = struct.pack(">I", len(blob)) + blob
+
+            def drip():
+                for index in range(len(wire)):
+                    left.send(wire[index:index + 1])
+                    if index % 97 == 0:
+                        time.sleep(0.001)
+
+            writer, _writer_stop = self.start_thread(lambda stop: drip(), name="drip")
+            got, fds = seat_runner.recv_frame(right, descriptors=0)
+            writer.join(10)
+            self.assertEqual(fds, ())
+            self.assertEqual(got, frame)
+        with self.subTest(aspect="zero length rejected"):
+            left, right = self.sockpair()
+            left.send(b"\x00\x00\x00\x00")
+            self.recv_refuses(right, "length", "a zero length must be refused")
+        with self.subTest(aspect="oversize body rejected from the header alone"):
+            left, right = self.sockpair()
+            left.send(struct.pack(">I", seat_runner.MAX_FRAME + 1))
+            self.recv_refuses(right, "8 MiB", "an over-8-MiB body must be refused from the header alone")
+            left2, _ = self.sockpair()
+            left2.settimeout(5.0)  # bounded: a missing size check must fail an assertion, not block the send
+            try:
+                seat_runner.send_frame(left2, run_frame(seat_payload(
+                    mode="execute", env={"A": "b" * (seat_runner.MAX_FRAME + 1)})))
+            except seat_runner.AnjirError as error:
+                self.assertIn("8 MiB", str(error))
+            except (socket.timeout, TimeoutError):
+                self.fail("an over-budget frame must be refused before any byte is written")
+            else:
+                self.fail("send_frame accepted an over-budget frame")
+        with self.subTest(aspect="duplicate JSON keys rejected"):
+            left, right = self.sockpair()
+            blob = b'{"v":1,"v":1,"request_id":"' + b"0" * 32 + b'","verb":"run","payload":{}}'
+            left.send(struct.pack(">I", len(blob)) + blob)
+            self.recv_refuses(right, "duplicate", "duplicate JSON keys must be refused")
+        with self.subTest(aspect="unknown field, version and envelope shape rejected"):
+            left, _ = self.sockpair()
+            base = run_frame(seat_payload())
+            for bad, needle in (
+                    ({**base, "extra": 1}, "fields"),
+                    ({**base, "v": 2}, "version"),
+                    ({k: v for k, v in base.items() if k != "payload"}, "fields"),
+                    ({**base, "verb": "spawn"}, "verb"),
+                    ({**base, "request_id": "not-a-uuid"}, "request_id"),
+                    ({**base, "response": "accepted"}, "fields")):
+                with self.assertRaises(seat_runner.AnjirError) as caught:
+                    seat_runner.send_frame(left, bad)
+                self.assertIn(needle, str(caught.exception), bad)
+        with self.subTest(aspect="NUL in path, argv and env rejected"):
+            for payload, needle in (
+                    (seat_payload(cwd="/x\x00y"), "NUL"),
+                    (seat_payload(argv=["claude", "a\x00b"]), "NUL"),
+                    (seat_payload(env={"A": "b\x00c"}), "NUL"),
+                    (seat_payload(log="/x\x00log"), "NUL")):
+                left, right = self.sockpair()
+                blob = json.dumps(run_frame(payload)).encode("utf-8")
+                left.send(struct.pack(">I", len(blob)) + blob)
+                self.recv_refuses(right, needle, f"NUL in {needle} must be refused")
+            left, _ = self.sockpair()
+            with self.assertRaises(seat_runner.AnjirError) as caught:
+                seat_runner.send_frame(left, run_frame(seat_payload(argv=["claude\x00"])))
+            self.assertIn("NUL", str(caught.exception))
+        with self.subTest(aspect="non-object and non-JSON frames rejected"):
+            for blob in (b"[]", b'"x"', b"1", b"{", b"\xff\xfe"):
+                left, right = self.sockpair()
+                left.send(struct.pack(">I", len(blob)) + blob)
+                self.recv_refuses(right, "", f"a non-object frame must be refused: {blob!r}")
+        with self.subTest(aspect="descriptors are attached to the first header byte"):
+            left, right = self.sockpair()
+            read_fd, write_fd = os.pipe()
+            self.addCleanup(os.close, read_fd)
+            self.addCleanup(os.close, write_fd)
+            frame = run_frame(seat_payload(mode="execute"))
+            seat_runner.send_frame(left, frame, (read_fd,))
+            data, ancdata, flags, _ = right.recvmsg(4, socket.CMSG_SPACE(struct.calcsize("i")))
+            self.assertEqual(len(data), 4, "the ancillary data must ride the first header byte")
+            (length,) = struct.unpack(">I", data)
+            body = b""
+            while len(body) < length:
+                body += right.recv(length - len(body))
+            self.assertEqual(json.loads(body.decode("utf-8")), frame)
+            received = [struct.unpack("i", value)[0] for level, kind, value in ancdata
+                        if (level, kind) == (socket.SOL_SOCKET, socket.SCM_RIGHTS)]
+            self.assertEqual(len(received), 1)
+            os.close(received[0])
+            left3, right3 = self.sockpair()
+            frame3 = run_frame(seat_payload(mode="execute"))
+            seat_runner.send_frame(left3, frame3, (read_fd,))
+            got_frame, got = seat_runner.recv_frame(right3, descriptors=1)
+            self.assertEqual(len(got), 1)
+            self.assertFalse(os.get_inheritable(got[0]), "a received descriptor must be close-on-exec")
+            self.assertEqual(got_frame, frame3)
+            os.close(got[0])
+        with self.subTest(aspect="the serve handler is mandatory, never a permissive default"):
+            import inspect
+            signature = inspect.signature(seat_runner.serve)
+            self.assertIs(signature.parameters["handler"].default, inspect.Parameter.empty)
+            with self.assertRaises(TypeError):
+                seat_runner.serve(self.fixture_endpoint("nohandler"))
+            self.assertFalse(os.path.exists(os.path.dirname(self.fixture_endpoint("nohandler"))),
+                             "a handler-less serve created an endpoint directory")
+            self.assertEqual(seat_runner.main([]), 2)
+            self.assertEqual(seat_runner.main(["--serve"]), 2)
+        with self.subTest(aspect="the backend module imports no CLI code"):
+            with open(seat_runner.__file__, encoding="utf-8") as handle:
+                source = handle.read()
+            self.assertNotIn("anjirlib.cli", source)
+            self.assertNotIn("\nimport anjir\n", source)
+        with self.subTest(aspect="env values are never persisted or printed"):
+            secret = "s3cr3t-" + uuid.uuid4().hex
+            seen = {}
+
+            def handler(conn):
+                seen["env"] = dict(conn.request["payload"]["env"])
+                conn.accept("r-000000000000")
+                conn.diagnostic("env names only")
+                conn.finish({"run_id": "r-000000000000", "exit_code": 0, "status": 0, "verdict": "ok"})
+
+            out, err = os.path.join(self.root, "out.txt"), os.path.join(self.root, "err.txt")
+            logged = []
+            with mock.patch.object(seat_runner, "_log", logged.append):
+                with self.server(handler):
+                    with open(out, "wb") as stdout, open(err, "wb") as stderr:
+                        status = self.call_request(seat_payload(env={"ANTHROPIC_API_KEY": secret}),
+                                                   stdout=stdout, stderr=stderr)
+            self.assertEqual(status, 0)
+            self.assertFalse([text for text in logged if secret in text],
+                             "the runner diagnostic log must never carry an env value")
+            self.assertEqual(seen["env"], {"ANTHROPIC_API_KEY": secret})
+            for name in os.listdir(self.root):
+                path = os.path.join(self.root, name)
+                if os.path.isfile(path):
+                    with open(path, "rb") as handle:
+                        self.assertNotIn(secret.encode(), handle.read(), f"{name} persisted an env value")
+
+
+class DescriptorLifetimeTest(RunnerTest):
+    def test_descriptor_lifetime(self):
+        """Spec §3: exactly three SCM_RIGHTS descriptors, their identity, CLOEXEC and every error path."""
+        log = os.path.join(self.root, "child.log")
+        brief = b"writable-root: /x\n"
+        seen = {}
+        child_code = ("import os, sys\n"
+                      "print('fds=' + ','.join(sorted(os.listdir('/dev/fd'))), flush=True)\n"
+                      "sys.stdout.write('out\\n'); sys.stdout.flush()\n"
+                      "sys.stderr.write('err\\n'); sys.stderr.flush()\n")
+
+        def handler(conn):
+            seen["fds"] = tuple(conn.fds)
+            seen["stdin"] = conn.stdin.read()
+            with open(log, "wb") as target:
+                # close_fds=False on purpose: the child must see no runner descriptor *because the runner
+                # marked them close-on-exec*, not because the spawner closed them for us.
+                child = subprocess.Popen([PY, "-c", child_code], stdin=subprocess.DEVNULL, stdout=target,
+                                         stderr=subprocess.STDOUT, close_fds=False)
+                self.track(child)
+                seen["child"] = child.pid
+                child.wait(30)
+            conn.accept("r-000000000000")
+            conn.say("seat-run r-000000000000 start")
+            conn.diagnostic("one diagnostic")
+            conn.say("seat-run r-000000000000 end exit=0 verdict=ok minutes=0.0")
+            conn.finish({"run_id": "r-000000000000", "exit_code": 0, "status": 0, "verdict": "ok"})
+
+        stdout_path, stderr_path = os.path.join(self.root, "stdout"), os.path.join(self.root, "stderr")
+        read_fd, write_fd = os.pipe()
+        self.addCleanup(os.close, read_fd)
+        os.write(write_fd, brief)
+        os.close(write_fd)
+        before = open_fds()
+        with self.server(handler):
+            with open(stdout_path, "wb") as stdout, open(stderr_path, "wb") as stderr:
+                status = self.call_request(seat_payload(mode="execute"),
+                                           stdin=os.fdopen(read_fd, "rb", closefd=False),
+                                           stdout=stdout, stderr=stderr)
+        self.assertEqual(status, 0)
+        self.assertEqual(wait_fds(before), before, "the runner leaked or lost a descriptor")
+        with open(log, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+        child_fds = [int(value) for value in lines[0][len("fds="):].split(",")]
+        with self.subTest(aspect="exactly three descriptors, stdin/stdout/stderr order"):
+            self.assertEqual(len(seen["fds"]), 3)
+            self.assertEqual(len(set(seen["fds"])), 3)
+        with self.subTest(aspect="stdin byte identity"):
+            self.assertEqual(seen["stdin"], brief)
+        with self.subTest(aspect="the child sees none of the received descriptors"):
+            self.assertFalse(set(seen["fds"]) & set(child_fds),
+                             f"child inherited runner descriptors: {seen['fds']} vs {child_fds}")
+        with self.subTest(aspect="the child log merges stdout and stderr"):
+            self.assertEqual(lines[1:], ["out", "err"])
+        with self.subTest(aspect="the runner writes start/end lines to caller stdout"):
+            with open(stdout_path, encoding="utf-8") as handle:
+                self.assertEqual(handle.read(), "seat-run r-000000000000 start\n"
+                                                "seat-run r-000000000000 end exit=0 verdict=ok minutes=0.0\n")
+        with self.subTest(aspect="diagnostics reach caller stderr"):
+            with open(stderr_path, encoding="utf-8") as handle:
+                self.assertIn("one diagnostic", handle.read())
+        with self.subTest(aspect="wrong descriptor counts are refused and closed"):
+            for payload, make, needle in (
+                    (seat_payload(mode="execute"), lambda: (), "3 descriptors"),
+                    (seat_payload(mode="execute"), lambda: tuple(os.open(os.devnull, os.O_RDONLY) for _ in range(4)),
+                     "3 descriptors"),
+                    (seat_payload(mode="refuse"), lambda: tuple(os.open(os.devnull, os.O_RDONLY) for _ in range(3)),
+                     "0 descriptors")):
+                # Descriptors are process-wide and the fixture server runs in this process, so the count is
+                # taken before the server exists and after it has fully joined: only the client path is measured.
+                before = open_fds()
+                fds = make()
+                calls = []
+                with self.server(lambda conn: calls.append(conn)):
+                    client = seat_runner.connect_runner(self.endpoint)
+                    try:
+                        seat_runner.send_frame(client, run_frame(payload), fds)
+                        reply = self.recv_or_fail(client, f"a request with {len(fds)} descriptors got no "
+                                                          "refusal reply")
+                    finally:
+                        client.close()
+                    self.assertEqual(calls, [], "a handler ran for a rejected descriptor count")
+                    self.assertEqual(reply["response"], "refused", reply)
+                    self.assertIn(needle, reply["payload"]["reason"])
+                    self.assertTrue(all(fd_open(fd) for fd in fds),
+                                    "the caller's own descriptors must stay open")
+                seat_runner.close_fds(fds)
+                self.assertEqual(wait_fds(before), before,
+                                 "a rejected descriptor count leaked a received descriptor")
+        with self.subTest(aspect="truncated ancillary is rejected and closed"):
+            left, right = self.sockpair()
+            before = open_fds()
+            fds = tuple(os.open(os.devnull, os.O_RDONLY) for _ in range(3))
+            try:
+                seat_runner.send_frame(left, run_frame(seat_payload(mode="execute")), fds)
+                right.settimeout(5.0)
+                with self.assertRaises(seat_runner.AnjirError) as caught:
+                    seat_runner.recv_frame(right, descriptors=2)
+                self.assertIn("descriptor", str(caught.exception))
+            finally:
+                seat_runner.close_fds(fds)
+            self.assertEqual(wait_fds(before), before,
+                             "a rejected ancillary path leaked the received descriptors")
+
+
+class PeerBoundaryTest(RunnerTest):
+    def test_peer_boundary(self):
+        """Spec §3: kernel peer credentials, uid/group/profile/namespace refusal and PM acceptance."""
+        pid, uid = os.getpid(), os.getuid()
+        start = seat_runner._start_epoch(pid)
+        with self.subTest(aspect="kernel peer identity of a connected socket"):
+            left, _ = self.sockpair()
+            self.assertEqual(seat_runner.peer_identity(left), (pid, uid, start))
+            self.assertEqual(seat_runner.peer_identity(left), seat_runner.peer_identity(left))
+        with self.subTest(aspect="same effective uid accepted"):
+            self.assertIsNone(seat_runner.validate_peer((pid, uid, start), []))
+        with self.subTest(aspect="a different uid is refused"):
+            with self.assertRaises(seat_runner.AnjirError) as caught:
+                seat_runner.validate_peer((pid, uid + 1, start), [])
+            self.assertIn("uid", str(caught.exception))
+        with self.subTest(aspect="an active seat leader is refused, pid reuse is not"):
+            active = [{"leader_pid": pid, "leader_started_at": start}]
+            with self.assertRaises(seat_runner.AnjirError) as caught:
+                seat_runner.validate_peer((pid, uid, start), active)
+            self.assertIn("leader", str(caught.exception))
+            self.assertIsNone(seat_runner.validate_peer((pid, uid, start + 30.0), active))
+        with self.subTest(aspect="an active seat process group is refused"):
+            active = [{"process_group": os.getpgid(0), "leader_pid": 1, "leader_started_at": 0.0}]
+            with self.assertRaises(seat_runner.AnjirError) as caught:
+                seat_runner.validate_peer((pid, uid, start), active)
+            self.assertIn("group", str(caught.exception))
+        with self.subTest(aspect="a discovered seat member or namespace pid is refused"):
+            for key in ("members", "namespace"):
+                active = [{key: [pid], "leader_pid": 1, "leader_started_at": 0.0}]
+                with self.assertRaises(seat_runner.AnjirError) as caught:
+                    seat_runner.validate_peer((pid, uid, start), active)
+                self.assertIn("seat", str(caught.exception))
+        with self.subTest(aspect="a PM peer is accepted even on its own row"):
+            active = [{"kind": "pm-session", "seat": "pm", "leader_pid": pid, "leader_started_at": start,
+                       "process_group": os.getpgid(0)}]
+            self.assertIsNone(seat_runner.validate_peer((pid, uid, start), active))
+        with self.subTest(aspect="a caller-supplied pid is never trusted"):
+            seen = {}
+
+            def handler(conn):
+                seen["peer"] = conn.peer
+                seen["payload"] = dict(conn.request["payload"])
+                conn.accept("r-000000000000")
+                conn.finish({"run_id": "r-000000000000", "exit_code": 0, "status": 0, "verdict": "ok"})
+
+            with self.server(handler):
+                self.assertEqual(self.call_request(seat_payload()), 0)
+            self.assertEqual(seen["peer"], (pid, uid, start))
+            left, _ = self.sockpair()
+            for field in ("pid", "peer_pid", "uid"):
+                with self.assertRaises(seat_runner.AnjirError) as caught:
+                    seat_runner.send_frame(left, run_frame(seat_payload(**{field: 999999})))
+                self.assertIn(field, str(caught.exception))
+        with self.subTest(aspect="native credential getters fail closed"):
+            with mock.patch.object(seat_runner, "_peer_pid_uid", side_effect=OSError("no peer")):
+                with self.assertRaises(seat_runner.AnjirError) as caught:
+                    seat_runner.peer_identity(self.sockpair()[0])
+                self.assertIn("unavailable", str(caught.exception))
+            with mock.patch.object(seat_runner, "_start_epoch", side_effect=OSError("no start")):
+                with self.assertRaises(seat_runner.AnjirError) as caught:
+                    seat_runner.peer_identity(self.sockpair()[0])
+                self.assertIn("unavailable", str(caught.exception))
+            calls = []
+            with mock.patch.object(seat_runner, "_peer_pid_uid", side_effect=OSError("no peer")):
+                with self.server(lambda conn: calls.append(conn)):
+                    client = seat_runner.connect_runner(self.endpoint)
+                    try:
+                        # the refused peer's socket is closed immediately, so either write may see EPIPE:
+                        # the assertion is that no handler ran, never that a write succeeded
+                        try:
+                            client.sendall(b"\x00\x00\x00\x02{}")
+                        except OSError:
+                            pass
+                        try:
+                            self.assertEqual(client.recv(16), b"")
+                        except OSError:
+                            pass
+                    finally:
+                        client.close()
+            self.assertEqual(calls, [], "a handler ran for an unidentifiable peer")
+        with self.subTest(aspect="a nested seat peer is rejected before its payload storage"):
+            target = os.path.join(self.root, "payload-selected.db")
+            calls, logged = [], []
+            with mock.patch.object(seat_runner, "_active_rows",
+                                   lambda: [{"leader_pid": pid, "leader_started_at": start}]):
+                with mock.patch.object(seat_runner, "_log", logged.append):
+                    with self.server(lambda conn: calls.append(conn)):
+                        client = seat_runner.connect_runner(self.endpoint)
+                        try:
+                            seat_runner.send_frame(client, run_frame(seat_payload(db_path=target)))
+                            # Linux closes a socket with unread request bytes using ECONNRESET;
+                            # Darwin commonly reports the same refusal as EOF.  Both are an
+                            # observable refusal, while the assertions below still prove it was
+                            # before handler/storage selection.
+                            with self.assertRaises((seat_runner.AnjirError, EOFError,
+                                                   ConnectionResetError)):
+                                seat_runner.recv_frame(client)
+                        finally:
+                            client.close()
+            self.assertEqual(calls, [])
+            self.assertFalse(os.path.exists(target), "a rejected peer selected storage")
+            self.assertTrue(any("seat" in text for text in logged), logged)
+        with self.subTest(aspect="concurrent connections are not globally serialized"):
+            barrier = threading.Barrier(2, timeout=10)
+            order = []
+
+            def handler(conn):
+                conn.accept("r-000000000000")
+                order.append(("enter", conn.peer[0]))
+                barrier.wait()
+                order.append(("leave", conn.peer[0]))
+                conn.finish({"run_id": "r-000000000000", "exit_code": 0, "status": 0, "verdict": "ok"})
+
+            with self.server(handler):
+                concurrent = []
+                threads = [self.start_thread(lambda stop: self.call_request(seat_payload(mode="refuse")),
+                                             name=f"call-{i}", errors=concurrent)[0] for i in range(2)]
+                started = time.time()
+                for thread in threads:
+                    thread.join(20)
+                elapsed = time.time() - started
+            self.assertEqual(concurrent, [], "a concurrent client call raised")
+            self.assertEqual([kind for kind, _ in order], ["enter", "enter", "leave", "leave"], order)
+            self.assertLess(elapsed, 10)
+
+
+class RunnerReuseTest(RunnerTest):
+    DAEMON = """\
+import os, sys
+sys.path.insert(0, %r)
+import anjirlib.core.seat_runner as seat_runner
+
+endpoint = os.environ["PX8_ENDPOINT"]
+with open(os.environ["PX8_STARTS"], "a", encoding="utf-8") as handle:
+    handle.write("%%d\\n" %% os.getpid())
+
+class Stop:
+    def is_set(self):
+        # stop on the stop file, and always when the launcher is gone: a killed test must not orphan a daemon
+        return os.path.exists(os.environ["PX8_STOP"]) or os.getppid() != int(os.environ["PX8_PARENT"])
+
+def handler(conn):
+    payload = conn.request["payload"]
+    run_id = "r-000000000001"
+    conn.accept(run_id)
+    status = 3 if payload.get("override") == "ping" else 0
+    conn.finish({"run_id": run_id, "exit_code": status, "status": status, "verdict": "ok"})
+
+seat_runner.serve(endpoint, handler, Stop(), lock=False)
+"""
+
+    def setUp(self):
+        super().setUp()
+        self.starts = os.path.join(self.root, "starts.txt")
+        self.stop_path = os.path.join(self.root, "stop")
+        self.daemon = os.path.join(self.root, "daemon.py")
+        with open(self.daemon, "w", encoding="utf-8") as handle:
+            handle.write(self.DAEMON % REPO)
+        env = mock.patch.dict(os.environ, {"PX8_ENDPOINT": self.endpoint, "PX8_STARTS": self.starts,
+                                           "PX8_STOP": self.stop_path, "PX8_PARENT": str(os.getpid())})
+        env.start()
+        self.addCleanup(env.stop)
+        patcher = mock.patch.object(seat_runner, "_daemon_argv", lambda python, endpoint: [PY, self.daemon])
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        # The Mac recorder is a separate detached `log stream` process: every test patches it, so no unit test
+        # starts it. The call is recorded so the "before start and before reuse" order is asserted, not assumed.
+        self.recorder_calls = []
+        self.real_ensure_recorder = seat_runner._ensure_recorder  # the unpatched seam body, for one subtest
+        recorder = mock.patch.object(seat_runner, "_ensure_recorder",
+                                     lambda home: self.recorder_calls.append(home) or {"pid": 1})
+        recorder.start()
+        self.addCleanup(recorder.stop)
+
+    def ensure(self, **over):
+        kwargs = dict(python=PY, anjir_home=self.home, endpoint=self.endpoint)
+        kwargs.update(over)
+        return seat_runner.ensure_runner(**kwargs)
+
+    def start_pids(self):
+        if not os.path.exists(self.starts):
+            return []
+        with open(self.starts, encoding="utf-8") as handle:
+            return [int(line) for line in handle.read().split()]
+
+    def ping(self, client):
+        seat_runner.send_frame(client, run_frame(seat_payload(override="ping")))
+        kinds = []
+        while True:
+            reply, fds = seat_runner.recv_frame(client)
+            self.assertEqual(fds, ())
+            kinds.append(reply["response"])
+            if reply["response"] == "finished":
+                return kinds, reply["payload"]
+
+    def test_runner_reuse(self):
+        """Spec §3: flock serialized startup, runner.json identity, 5-second readiness and reuse."""
+        with self.subTest(aspect="first start writes §3 identity, modes and readiness within 5 seconds"):
+            started = time.time()
+            client = self.ensure()
+            elapsed = time.time() - started
+            try:
+                self.assertLess(elapsed, 5.0)
+                self.assertEqual(len(self.start_pids()), 1)
+                pid = self.start_pids()[0]
+                self.track_daemon(pid, self.stop_path)
+                record = seat_runner.read_runner_record(self.endpoint)
+                self.assertEqual(set(record), {"pid", "start", "protocol", "endpoint"})
+                self.assertEqual(record["pid"], pid)
+                self.assertEqual(record["protocol"], seat_runner.PROTOCOL_VERSION)
+                self.assertEqual(record["endpoint"], self.endpoint)
+                self.assertEqual(record["start"], seat_runner._start_epoch(pid))
+                self.assertEqual(stat.S_IMODE(os.lstat(os.path.dirname(self.endpoint)).st_mode), 0o700)
+                self.assertEqual(stat.S_IMODE(os.lstat(self.endpoint).st_mode), 0o600)
+                self.assertTrue(os.path.isfile(os.path.join(os.path.dirname(self.endpoint), "runner.lock")))
+                self.assertEqual(stat.S_IMODE(os.lstat(os.path.dirname(self.endpoint)).st_mode), 0o700)
+                self.assertTrue(os.path.isfile(os.path.join(self.home, "runner", "runner.log")))
+                self.assertEqual(self.ping(client), (["accepted", "finished"],
+                                                     {"run_id": "r-000000000001", "exit_code": 3,
+                                                      "status": 3, "verdict": "ok"}))
+            finally:
+                client.close()
+        with self.subTest(aspect="a second ensure reuses the live daemon"):
+            client = self.ensure()
+            try:
+                self.assertEqual(self.start_pids(), [self.record_pid()])
+                self.assertEqual(self.record_pid(), pid)
+                self.assertEqual(self.ping(client)[1]["status"], 3)
+            finally:
+                client.close()
+        with self.subTest(aspect="ensure_mac_recorder runs before daemon start and before reuse"):
+            # Two ensures: the first started the daemon, the second reused it. The recorder must have been
+            # ensured before each one, i.e. twice by now, and always for this installation home.
+            self.assertEqual(self.recorder_calls[:2], [self.home, self.home],
+                             "ensure_runner must call ensure_mac_recorder on start and on reuse")
+            calls_before = len(self.recorder_calls)
+            client = self.ensure()
+            try:
+                self.assertEqual(len(self.recorder_calls), calls_before + 1,
+                                 "a reuse must ensure the recorder again")
+            finally:
+                client.close()
+        with self.subTest(aspect="concurrent ensures start exactly one daemon"):
+            clients, errors = [], []
+
+            def run():
+                try:
+                    clients.append(self.ensure())
+                except BaseException as error:  # noqa: BLE001
+                    errors.append(error)
+
+            threads = [self.start_thread(lambda stop: run(), name=f"ensure-{i}", errors=errors)[0]
+                       for i in range(3)]
+            for thread in threads:
+                thread.join(30)
+            self.assertEqual(errors, [])
+            self.assertEqual(len(self.start_pids()), 1)
+            for client in clients:
+                client.close()
+        with self.subTest(aspect="startup is serialized by the flock"):
+            lock = os.path.join(os.path.dirname(self.endpoint), "runner.lock")
+            holder = self.spawn([PY, "-c", textwrap.dedent(f"""
+                import fcntl, time
+                handle = open({lock!r}, "ab")
+                fcntl.flock(handle, fcntl.LOCK_EX)
+                print("locked", flush=True)
+                time.sleep(1.5)
+                """)], stdout=subprocess.PIPE, text=True)
+            self.assertEqual(holder.stdout.readline().strip(), "locked")
+            result = {}
+
+            def attempt(stop):
+                result["client"] = self.ensure()
+
+            thread, _stop = self.start_thread(attempt, name="ensure-waits")
+            time.sleep(0.2)
+            self.assertTrue(thread.is_alive(), "ensure_runner ignored the startup flock")
+            thread.join(30)
+            self.assertFalse(thread.is_alive(), "ensure_runner never acquired the released flock")
+            result["client"].close()
+            holder.wait(10)
+        with self.subTest(aspect="a stale socket is replaced under the lock"):
+            old = self.record_pid()
+            os.kill(old, signal.SIGKILL)
+            deadline = time.time() + 5
+            while time.time() < deadline:
+                try:
+                    done, _ = os.waitpid(old, os.WNOHANG)
+                except ChildProcessError:
+                    break
+                if done:
+                    break
+                time.sleep(0.02)
+            self.assertTrue(os.path.exists(self.endpoint), "the stale socket must still be there")
+            client = self.ensure()
+            try:
+                new = self.record_pid()
+                self.assertNotEqual(new, old)
+                self.assertEqual(self.start_pids(), [old, new])
+                self.track_daemon(new, self.stop_path)
+                self.assertEqual(self.ping(client)[1]["status"], 3)
+            finally:
+                client.close()
+            self.daemons = [(pid, stop) for pid, stop in self.daemons if pid != old]
+        with self.subTest(aspect="an existing socket directory is tightened to 0700, never widened"):
+            endpoint = self.fixture_endpoint("loose")
+            os.makedirs(os.path.dirname(endpoint), mode=0o755)
+            os.chmod(os.path.dirname(endpoint), 0o755)
+            thread, stop = self.start_thread(
+                lambda stop: seat_runner.serve(endpoint, lambda conn: None, stop), name="loose-serve")
+            deadline = time.time() + 5
+            while time.time() < deadline and not os.path.exists(seat_runner.runner_record_path(endpoint)):
+                time.sleep(0.02)
+            self.assertEqual(stat.S_IMODE(os.lstat(os.path.dirname(endpoint)).st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(os.lstat(endpoint).st_mode), 0o600)
+            stop.set()
+            thread.join(30)
+        with self.subTest(aspect="a second serve waits on the flock instead of racing the claim"):
+            endpoint = self.fixture_endpoint("flock")
+            entered, handed = [], []
+
+            def first_body(stop):
+                seat_runner.serve(endpoint, lambda conn: entered.append("first"), stop)  # never serves: it is
+                # only held to prove the waiter blocks; a refused connection here is irrelevant to the claim
+
+            def takeover(conn):
+                handed.append("second")
+                conn.accept("r-000000000000")
+                conn.finish({"run_id": "r-000000000000", "exit_code": 0, "status": 0, "verdict": "ok"})
+
+            def second_body(stop):
+                seat_runner.serve(endpoint, takeover, stop)
+
+            first_thread, first_stop = self.start_thread(first_body, name="serve-first")
+            deadline = time.time() + 5
+            while time.time() < deadline and not os.path.exists(seat_runner.runner_record_path(endpoint)):
+                time.sleep(0.02)
+            inode = os.lstat(endpoint).st_ino
+            rival, rival_stop = self.start_thread(second_body, name="serve-second")
+            rival.join(1.5)
+            # The rival must be *waiting on the flock*, not racing the claim: still alive, no error, and the
+            # first server's socket is untouched. (Both servers share this process, so `runner.json`'s pid
+            # cannot distinguish them.)
+            self.assertTrue(rival.is_alive(),
+                            "a concurrent serve must wait on the startup flock, not race the claim")
+            self.assertEqual(self.thread_errors, [], "the waiting serve raised instead of waiting")
+            self.assertEqual(os.lstat(endpoint).st_ino, inode, "the live socket must be untouched")
+            self.assertEqual(seat_runner.read_runner_record(endpoint)["pid"], os.getpid())
+            # Releasing the first server hands the endpoint to the waiter.  ext4 can immediately reuse an
+            # unlinked socket inode, so inode is not an endpoint-identity token.  The distinct `takeover`
+            # handler below is one: it can answer only after the waiting server has bound and accepted.
+            first_stop.set()
+            first_thread.join(30)
+            self.assertFalse(first_thread.is_alive(), "the first server did not release the endpoint")
+            deadline = time.time() + 15
+            while time.time() < deadline and not os.path.exists(endpoint):
+                time.sleep(0.02)
+            self.assertTrue(os.path.exists(endpoint), "the waiting serve never bound after the first stopped")
+            self.assertEqual(self.thread_errors, [], "the waiting serve raised after the first stopped")
+            client = seat_runner.connect_runner(endpoint)
+            try:
+                seat_runner.send_frame(client, run_frame(seat_payload(mode="refuse")))
+                self.assertEqual(seat_runner.recv_frame(client)[0]["response"], "accepted")
+                self.assertEqual(seat_runner.recv_frame(client)[0]["response"], "finished")
+            finally:
+                client.close()
+            self.assertEqual(handed, ["second"], "the takeover did not serve the connection")
+            rival_stop.set()
+        with self.subTest(aspect="a live endpoint is never replaced"):
+            def ping_handler(conn):
+                status = 3 if conn.request["payload"].get("override") == "ping" else 0
+                conn.accept("r-000000000000")
+                conn.finish({"run_id": "r-000000000000", "exit_code": status, "status": status,
+                             "verdict": "ok"})
+
+            live = self.fixture_endpoint("live")
+            with self.server(ping_handler, live):
+                second_stop = threading.Event()
+                second = {}
+
+                def race(stop):
+                    try:
+                        # lock=False isolates the claim rule itself: a live endpoint is refused, not replaced
+                        seat_runner.serve(live, lambda conn: None, second_stop, lock=False)
+                    except BaseException as error:  # noqa: BLE001
+                        second["error"] = error
+
+                thread, _race_stop = self.start_thread(race, name="second-serve")
+                thread.join(15)
+                self.assertFalse(thread.is_alive(), "a second serve replaced a live endpoint")
+                self.assertIsInstance(second.get("error"), seat_runner.AnjirError,
+                                      f"a live endpoint must refuse a second server: {second}")
+                self.assertIn("already serving", str(second["error"]))
+                self.assertTrue(os.path.exists(live), "a refused claim removed the live socket")
+                client = seat_runner.connect_runner(live)
+                try:
+                    self.assertEqual(self.ping(client)[1]["status"], 3,
+                                     "the live runner must keep serving after a refused replacement")
+                finally:
+                    client.close()
+        with self.subTest(aspect="a symlink, a non-socket and a foreign owner are untouched"):
+            for name, setup, needle in (
+                    ("link", lambda path: os.symlink(os.path.join(self.root, "target"), path), "symlink"),
+                    ("file", lambda path: open(path, "w").close(), "socket")):
+                endpoint = self.fixture_endpoint(name)
+                os.makedirs(os.path.dirname(endpoint), mode=0o700)
+                setup(endpoint)
+                with self.assertRaises(seat_runner.AnjirError) as caught:
+                    seat_runner.ensure_runner(python=PY, anjir_home=self.home, endpoint=endpoint)
+                self.assertIn(needle, str(caught.exception))
+                self.assertTrue(os.path.lexists(endpoint), f"{name} endpoint was removed")
+                if name == "file":
+                    self.assertTrue(os.path.isfile(endpoint) and not os.path.islink(endpoint))
+                else:
+                    self.assertTrue(os.path.islink(endpoint))
+            with mock.patch.object(seat_runner, "_expected_uid", lambda: os.geteuid() + 1):
+                with self.assertRaises(seat_runner.AnjirError) as caught:
+                    seat_runner.ensure_runner(python=PY, anjir_home=self.home, endpoint=self.endpoint)
+                self.assertIn("owner", str(caught.exception))
+            self.assertTrue(os.path.exists(self.endpoint), "a foreign-owner socket was removed")
+        with self.subTest(aspect="a live pid with a different start identity is replaced"):
+            # A record can name a live pid whose start identity is not the daemon's (pid reuse). With no socket
+            # present, reuse would try to connect and fail; the start-identity guard must start a real daemon.
+            forged_endpoint = self.fixture_endpoint("forged")
+            os.makedirs(os.path.dirname(forged_endpoint), mode=0o700)
+            holder = self.spawn([PY, "-c", "import time; time.sleep(60)"])
+            with open(seat_runner.runner_record_path(forged_endpoint), "w", encoding="utf-8") as handle:
+                json.dump({"pid": holder.pid, "start": 1000.0, "protocol": seat_runner.PROTOCOL_VERSION,
+                           "endpoint": forged_endpoint}, handle)
+            os.environ["PX8_ENDPOINT"] = forged_endpoint
+            client = self.ensure(endpoint=forged_endpoint)
+            try:
+                fresh = seat_runner.read_runner_record(forged_endpoint)
+                self.assertNotEqual(fresh["pid"], holder.pid,
+                                    "a forged start identity must not be reused as the live runner")
+                self.assertAlmostEqual(fresh["start"], seat_runner._start_epoch(fresh["pid"]), delta=1.0)
+                self.track_daemon(fresh["pid"], self.stop_path)
+                self.assertEqual(self.ping(client)[1]["status"], 3)
+            finally:
+                client.close()
+        with self.subTest(aspect="a daemon exit removes its own socket and record"):
+            endpoint = self.fixture_endpoint("exit")
+            thread, stop = self.start_thread(
+                lambda stop: seat_runner.serve(endpoint, lambda conn: None, stop), name="exit-serve")
+            deadline = time.time() + 5
+            while time.time() < deadline and not os.path.exists(seat_runner.runner_record_path(endpoint)):
+                time.sleep(0.02)
+            self.assertTrue(os.path.exists(endpoint))
+            stop.set()
+            thread.join(30)
+            self.assertFalse(os.path.exists(endpoint), "an ended daemon left its socket")
+            self.assertFalse(os.path.exists(seat_runner.runner_record_path(endpoint)),
+                             "an ended daemon left its identity record")
+            os.environ["PX8_ENDPOINT"] = endpoint  # the fixture daemon serves the requested endpoint
+            client = self.ensure(endpoint=endpoint)
+            try:
+                self.assertTrue(os.path.exists(endpoint), "a fresh ensure did not restart the daemon")
+                self.track_daemon(seat_runner.read_runner_record(endpoint)["pid"], self.stop_path)
+            finally:
+                client.close()
+        with self.subTest(aspect="a protocol mismatch refuses instead of replacing"):
+            with open(seat_runner.runner_record_path(self.endpoint), "w", encoding="utf-8") as handle:
+                json.dump({"pid": os.getpid(), "start": seat_runner._start_epoch(os.getpid()),
+                           "protocol": seat_runner.PROTOCOL_VERSION + 1, "endpoint": self.endpoint}, handle)
+            before = self.start_pids()
+            with self.assertRaises(seat_runner.AnjirError) as caught:
+                self.ensure()
+            self.assertIn("protocol", str(caught.exception))
+            self.assertEqual(self.start_pids(), before)
+        with self.subTest(aspect="the real recorder seam calls ensure_mac_recorder on Mac only"):
+            # The subtest above proves the *call site* order; this one exercises the real seam body (the patch
+            # installed in setUp is lifted for the duration), so an edit that guts `_ensure_recorder` itself
+            # cannot pass unnoticed.
+            seen = []
+            with mock.patch.object(seat_runner, "_ensure_recorder", self.real_ensure_recorder), \
+                 mock.patch.object(seat_reports, "ensure_mac_recorder",
+                                   lambda home: seen.append(home) or {"pid": 7}):
+                with mock.patch.object(seat_runner, "_platform", lambda: "darwin"):
+                    self.assertEqual(seat_runner._ensure_recorder(self.home), {"pid": 7})
+                self.assertEqual(seen, [self.home],
+                                 "the Mac seam must call ensure_mac_recorder with the installation home")
+                seen.clear()
+                with mock.patch.object(seat_runner, "_platform", lambda: "linux"):
+                    self.assertIsNone(seat_runner._ensure_recorder(self.home),
+                                      "the VPS has no log stream: the seam must be a no-op there")
+                self.assertEqual(seen, [], "the VPS path must not start a Mac recorder")
+        with self.subTest(aspect="an unreachable endpoint never falls back to local execution"):
+            with self.assertRaises(seat_runner.AnjirError) as caught:
+                seat_runner.connect_runner(self.fixture_endpoint("absent"))
+            self.assertIn("unreachable", str(caught.exception))
+
+    def record_pid(self):
+        return seat_runner.read_runner_record(self.endpoint)["pid"]
+
+
+class CancelTest(RunnerTest):
+    def cancel_handler(self, *, report_status="raw", child_path=None, timeout=10):
+        """Fixture handler: connection-owned child group, forwarded cancel, TERM/1s/KILL escalation."""
+        state = {"calls": [], "signals": [], "finished": None, "event_set": None, "cancel_frames": None,
+                 "log": os.path.join(self.root, "child-" + uuid.uuid4().hex[:8] + ".log")}
+
+        def handler(conn):
+            state["calls"].append("accept")
+            conn.accept("r-000000000000")
+            path = child_path or os.path.join(self.root, "signals.txt")
+            with open(state["log"], "wb") as target:
+                child = subprocess.Popen([PY, self.child_script(), path, "record"], stdin=subprocess.DEVNULL,
+                                         stdout=target, stderr=subprocess.STDOUT, start_new_session=True)
+                self.track(child)
+                self.wait_text(state["log"])
+                signum = conn.cancel_wait(timeout)
+                state["event_set"] = conn.cancel_event.is_set()
+                state["cancel_frames"] = list(conn.cancel_frames)
+                state["calls"].append(("cancel", signum))
+                if signum is not None:
+                    state["signals"].append(signum)
+                    try:
+                        os.killpg(child.pid, signum)
+                    except OSError:
+                        pass
+                    if self.wait_gone(child, 1.0):
+                        state["calls"].append("term-exit")
+                    else:
+                        try:
+                            os.killpg(child.pid, signal.SIGKILL)
+                        except OSError:
+                            pass
+                        state["calls"].append("kill")
+                        child.wait(10)
+                else:
+                    try:
+                        os.killpg(child.pid, signal.SIGKILL)
+                    except OSError:
+                        pass
+                    state["calls"].append("drain")
+                    child.wait(10)
+            code = child.returncode
+            status = (128 + signum) if report_status == "signal" and signum is not None else (
+                code if code >= 0 else 128 - code)
+            state["finished"] = status
+            conn.finish({"run_id": "r-000000000000", "exit_code": code, "status": status, "verdict": "error"})
+
+        return handler, state
+
+    def wait_gone(self, proc, timeout):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if proc.poll() is not None:
+                return True
+            time.sleep(0.02)
+        return proc.poll() is not None
+
+    def test_cancel(self):
+        """Spec §3: connection-owned cancel, one forward per signal, first-signal status, bounded deadline."""
+        with self.subTest(aspect="SIGINT, SIGTERM and SIGHUP are each forwarded once"):
+            for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+                path = os.path.join(self.root, f"sig-{signum}.txt")
+                handler, state = self.cancel_handler(report_status="signal", child_path=path)
+                self.benign_signals(signum)
+                with self.server(handler):
+                    result = {}
+
+                    def send_soon():
+                        self.wait_text(state["log"])
+                        time.sleep(0.2)
+                        os.kill(os.getpid(), signum)
+
+                    thread, _stop = self.start_thread(lambda stop: send_soon(), name="send-soon")
+                    try:
+                        result["status"] = self.call_request(seat_payload(mode="execute"))
+                    finally:
+                        thread.join(30)
+                with open(path, encoding="utf-8") as handle:
+                    lines = [int(line) for line in handle.read().split()]
+                self.assertEqual(lines, [signum], f"{signum} forwarded {lines}")
+                self.assertEqual(state["signals"], [signum])
+                self.assertEqual(state["cancel_frames"], [signum],
+                                 f"{signum} produced {len(state['cancel_frames'])} cancel frames; exactly one "
+                                 "forward per received signal")
+                self.assertEqual(result["status"], 128 + signum)
+                self.assertEqual(state["finished"], 128 + signum)
+        with self.subTest(aspect="an ignored client signal stays ignored and is never forwarded"):
+            path = os.path.join(self.root, "ignored.txt")
+            handler, state = self.cancel_handler(timeout=2.0, child_path=path)
+            old = signal.getsignal(signal.SIGINT)
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+            try:
+                with self.server(handler):
+                    def poke():
+                        self.wait_text(state["log"])
+                        time.sleep(0.2)
+                        os.kill(os.getpid(), signal.SIGINT)
+
+                    thread, _stop = self.start_thread(lambda stop: poke(), name="poke")
+                    status = self.call_request(seat_payload(mode="execute"))
+                    thread.join(30)
+                self.assertIs(signal.getsignal(signal.SIGINT), signal.SIG_IGN)
+            finally:
+                signal.signal(signal.SIGINT, old)
+            self.assertEqual(state["signals"], [])
+            self.assertEqual(state["cancel_frames"], [], "an ignored signal produced a cancel frame")
+            self.assertEqual(status, 137, "the drained child's status, not a forwarded signal")
+            self.assertFalse(os.path.exists(path) and open(path).read().strip(),
+                             "an ignored signal reached the child")
+        with self.subTest(aspect="the first received signal sets the client status"):
+            path = os.path.join(self.root, "first.txt")
+            handler, state = self.cancel_handler(report_status="signal", child_path=path)
+            self.benign_signals(signal.SIGINT, signal.SIGTERM)
+            with self.server(handler):
+                result = {}
+
+                def send_two():
+                    self.wait_text(state["log"])
+                    time.sleep(0.2)
+                    os.kill(os.getpid(), signal.SIGTERM)
+                    time.sleep(0.05)
+                    os.kill(os.getpid(), signal.SIGINT)
+
+                thread, _stop = self.start_thread(lambda stop: send_two(), name="send-two")
+                try:
+                    result["status"] = self.call_request(seat_payload(mode="execute"))
+                finally:
+                    thread.join(30)
+            self.assertEqual(result["status"], 128 + signal.SIGTERM)
+            self.assertEqual(state["signals"], [signal.SIGTERM])
+            self.assertEqual(state["cancel_frames"], [signal.SIGTERM],
+                             f"two received signals produced {len(state['cancel_frames'])} cancel frames")
+        with self.subTest(aspect="a TERM-ignoring child is killed inside the immediate deadline"):
+            path = os.path.join(self.root, "deadline.txt")
+            handler, state = self.cancel_handler(report_status="signal", child_path=path)
+            self.benign_signals(signal.SIGTERM)
+            with self.server(handler):
+                result = {}
+
+                def send_term():
+                    self.wait_text(state["log"])
+                    time.sleep(0.2)
+                    result["sent"] = time.time()
+                    os.kill(os.getpid(), signal.SIGTERM)
+
+                thread, _stop = self.start_thread(lambda stop: send_term(), name="send-term")
+                try:
+                    result["status"] = self.call_request(seat_payload(mode="execute"))
+                finally:
+                    thread.join(30)
+            elapsed = time.time() - result["sent"]
+            self.assertEqual(result["status"], 128 + signal.SIGTERM)
+            self.assertIn("kill", state["calls"], state["calls"])
+            self.assertGreaterEqual(elapsed, 0.9)
+            self.assertLess(elapsed, 5.0, "cancellation did not start its deadline immediately")
+        with self.subTest(aspect="a foreign connection cannot cancel somebody else's run"):
+            path = os.path.join(self.root, "foreign.txt")
+            state = {"signals": []}
+            child = {}
+
+            def handler(conn):
+                run_id = "r-00000000000%d" % (0 if "run" not in child else 1)
+                conn.accept(run_id)
+                if run_id != "r-000000000000":
+                    time.sleep(0.5)
+                    conn.finish({"run_id": run_id, "exit_code": 0, "status": 0, "verdict": "ok"})
+                    return
+                with open(os.path.join(self.root, "foreign.log"), "wb") as target:
+                    proc = subprocess.Popen([PY, self.child_script(), path, "record"],
+                                            stdin=subprocess.DEVNULL, stdout=target,
+                                            stderr=subprocess.STDOUT, start_new_session=True)
+                    self.track(proc)
+                    child["proc"] = proc
+                    child["run"] = True
+                    self.wait_text(os.path.join(self.root, "foreign.log"))
+                    state["signals"].append(conn.cancel_wait(2.0))
+                    try:
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    except OSError:
+                        pass
+                    proc.wait(10)
+                conn.finish({"run_id": run_id, "exit_code": 137, "status": 137, "verdict": "error"})
+
+            with self.server(handler):
+                first = seat_runner.connect_runner(self.endpoint)
+                fds = (os.open(os.devnull, os.O_RDONLY), os.open(os.devnull, os.O_WRONLY),
+                       os.open(os.devnull, os.O_WRONLY))
+                try:
+                    seat_runner.send_frame(first, run_frame(seat_payload(mode="execute")), fds)
+                    self.assertEqual(seat_runner.recv_frame(first)[0]["response"], "accepted")
+                    self.wait_text(os.path.join(self.root, "foreign.log"))
+                    foreign = seat_runner.connect_runner(self.endpoint)
+                    try:
+                        seat_runner.send_frame(foreign, run_frame(seat_payload(mode="refuse")))
+                        self.assertEqual(seat_runner.recv_frame(foreign)[0]["response"], "accepted")
+                        seat_runner.send_frame(foreign, {"v": 1, "request_id": uuid.uuid4().hex,
+                                                         "verb": "cancel",
+                                                         "payload": {"run_id": "r-000000000000",
+                                                                     "signal": int(signal.SIGTERM)}})
+                        reply = self.recv_or_fail(foreign, "a foreign cancel got no reply")
+                    finally:
+                        foreign.close()
+                        seat_runner.close_fds(fds)
+                    self.assertEqual(reply["response"], "refused")
+                    self.assertIn("foreign", reply["payload"]["reason"])
+                    while True:
+                        reply, _ = seat_runner.recv_frame(first)
+                        if reply["response"] == "finished":
+                            break
+                finally:
+                    first.close()
+            self.assertEqual(state["signals"], [None])
+            self.assertFalse(os.path.exists(path) and open(path).read().strip())
+        with self.subTest(aspect="only SIGINT, SIGTERM and SIGHUP are accepted as cancel signals"):
+            calls = []
+
+            def handler(conn):
+                conn.accept("r-000000000000")
+                calls.append(conn.cancel_wait(1.0))
+                conn.finish({"run_id": "r-000000000000", "exit_code": 0, "status": 0, "verdict": "ok"})
+
+            with self.server(handler):
+                client = seat_runner.connect_runner(self.endpoint)
+                try:
+                    seat_runner.send_frame(client, run_frame(seat_payload(mode="refuse")))
+                    self.assertEqual(seat_runner.recv_frame(client)[0]["response"], "accepted")
+                    with self.assertRaises(seat_runner.AnjirError) as caught:
+                        seat_runner.send_frame(client, {"v": 1, "request_id": uuid.uuid4().hex, "verb": "cancel",
+                                                        "payload": {"run_id": "r-000000000000",
+                                                                    "signal": int(signal.SIGQUIT)}})
+                    self.assertIn("signal", str(caught.exception))
+                    self.assertEqual(seat_runner.recv_frame(client)[0]["response"], "finished")
+                finally:
+                    client.close()
+            self.assertEqual(calls, [None], "an unrestricted signal reached the run")
+        with self.subTest(aspect="a cancel after the run ended is acknowledged"):
+            calls = []
+            reply_entered = threading.Event()
+            release_reply = threading.Event()
+            handler_woke = threading.Event()
+            state = {}
+            original_reply = seat_runner.Connection._reply
+
+            def delay_cancel_reply(conn, response, payload):
+                if response == "cancelled":
+                    reply_entered.set()
+                    release_reply.wait(5)
+                return original_reply(conn, response, payload)
+
+            def handler(conn):
+                conn.accept("r-000000000000")
+                conn.finish({"run_id": "r-000000000000", "exit_code": 0, "status": 0, "verdict": "ok"})
+                calls.append(conn.cancel_wait(5.0))
+                handler_woke.set()
+
+            def release_after_observing_order(stop):
+                self.assertTrue(reply_entered.wait(5), "the cancellation reader never attempted its reply")
+                time.sleep(0.1)  # make the old set-event-before-reply ordering observable on every host
+                state["handler_woke_before_ack"] = handler_woke.is_set()
+                release_reply.set()
+
+            with mock.patch.object(seat_runner.Connection, "_reply", delay_cancel_reply):
+                with self.server(handler):
+                    thread, _stop = self.start_thread(release_after_observing_order,
+                                                      name="release-late-cancel-ack")
+                    client = seat_runner.connect_runner(self.endpoint)
+                    try:
+                        seat_runner.send_frame(client, run_frame(seat_payload(mode="refuse")))
+                        self.assertEqual(seat_runner.recv_frame(client)[0]["response"], "accepted")
+                        self.assertEqual(seat_runner.recv_frame(client)[0]["response"], "finished")
+                        seat_runner.send_frame(client, {"v": 1, "request_id": uuid.uuid4().hex, "verb": "cancel",
+                                                        "payload": {"run_id": "r-000000000000",
+                                                                    "signal": int(signal.SIGINT)}})
+                        reply = self.recv_or_fail(client, "an accepted cancel was never acknowledged")
+                    finally:
+                        client.close()
+                        thread.join(30)
+            self.assertFalse(state.get("handler_woke_before_ack"),
+                             "the handler returned before its accepted cancel was acknowledged")
+            self.assertEqual(reply["response"], "cancelled")
+            self.assertEqual(calls, [signal.SIGINT])
+
+
+class DisconnectTest(RunnerTest):
+    def test_disconnect(self):
+        """Spec §3: a disconnect after acceptance cancels and drains; a broken caller stdout never decides."""
+        with self.subTest(aspect="disconnect after acceptance kills the run-owned group and drains"):
+            path = os.path.join(self.root, "disc.txt")
+            log = os.path.join(self.root, "disc.log")
+            state = {"calls": [], "finish_error": None, "event_set": None}
+
+            def handler(conn):
+                conn.accept("r-000000000000")
+                with open(log, "wb") as target:
+                    child = subprocess.Popen([PY, self.child_script(), path, "record"],
+                                             stdin=subprocess.DEVNULL, stdout=target,
+                                             stderr=subprocess.STDOUT, start_new_session=True)
+                    self.track(child)
+                    self.wait_text(log)
+                    state["calls"].append("running")
+                    signum = conn.cancel_wait(10)
+                    state["event_set"] = conn.cancel_event.is_set()
+                    state["calls"].append(("cancel", signum))
+                    try:
+                        os.killpg(child.pid, signal.SIGKILL)
+                    except OSError:
+                        pass
+                    child.wait(10)
+                    state["calls"].append("drained")
+                    try:
+                        conn.finish({"run_id": "r-000000000000", "exit_code": 137, "status": 137,
+                                     "verdict": "error"})
+                    except OSError as error:
+                        state["finish_error"] = error
+
+            with self.server(handler):
+                client = seat_runner.connect_runner(self.endpoint)
+                fds = (os.open(os.devnull, os.O_RDONLY), os.open(os.devnull, os.O_WRONLY),
+                       os.open(os.devnull, os.O_WRONLY))
+                try:
+                    seat_runner.send_frame(client, run_frame(seat_payload(mode="execute")), fds)
+                    self.assertEqual(seat_runner.recv_frame(client)[0]["response"], "accepted")
+                    self.wait_text(log)
+                finally:
+                    client.close()
+                    seat_runner.close_fds(fds)
+                deadline = time.time() + 10
+                while time.time() < deadline and "drained" not in state["calls"]:
+                    time.sleep(0.02)
+            self.assertIn("drained", state["calls"])
+            self.assertIn(("cancel", None), state["calls"], "disconnect must set cancellation, not a signal")
+            self.assertTrue(state["event_set"], "connection loss must set the connection-bound cancel event")
+            self.assertIsNotNone(state["finish_error"], "the drained run must observe the broken connection")
+        with self.subTest(aspect="a server that drops the connection before finishing makes the client exit 2"):
+            def handler(conn):
+                conn.accept("r-000000000000")
+                conn.diagnostic("about to drop")
+                conn.sock.shutdown(socket.SHUT_RDWR)
+                conn.sock.close()
+
+            err = os.path.join(self.root, "dropped.err")
+            with self.server(handler):
+                with open(err, "wb") as stderr:
+                    status = self.call_request(seat_payload(mode="execute"), stderr=stderr)
+            self.assertEqual(status, 2, "a lost connection after acceptance must not look like success")
+            with open(err, encoding="utf-8") as handle:
+                self.assertIn("runner connection lost", handle.read())
+        with self.subTest(aspect="a disconnect before acceptance never invokes the handler"):
+            calls = []
+            with self.server(lambda conn: calls.append(conn)):
+                seat_runner.connect_runner(self.endpoint).close()
+                time.sleep(0.5)
+            self.assertEqual(calls, [])
+        with self.subTest(aspect="a broken caller stdout does not change the command result"):
+            state = {}
+
+            def handler(conn):
+                conn.accept("r-000000000000")
+                conn.say("seat-run r-000000000000 start")
+                state["broken_after_start"] = conn.stdout_broken
+                with open(os.path.join(self.root, "broken.log"), "wb") as target:
+                    child = subprocess.Popen([PY, "-c", "import sys; print('ran'); sys.exit(7)"],
+                                             stdin=subprocess.DEVNULL, stdout=target, stderr=subprocess.STDOUT)
+                    self.track(child)
+                    child.wait(30)
+                    state["child"] = child.returncode
+                conn.say("seat-run r-000000000000 end exit=7")
+                conn.finish({"run_id": "r-000000000000", "exit_code": 7, "status": 7, "verdict": "error"})
+
+            read_fd, write_fd = os.pipe()
+            os.close(read_fd)
+            with self.server(handler):
+                with open(os.devnull, "rb") as stdin, open(write_fd, "wb") as stdout:
+                    status = self.call_request(seat_payload(mode="execute"), stdin=stdin, stdout=stdout)
+            self.assertEqual(status, 7)
+            self.assertEqual(state["child"], 7)
+            self.assertTrue(state["broken_after_start"])
+            with open(os.path.join(self.root, "broken.log"), encoding="utf-8") as handle:
+                self.assertEqual(handle.read(), "ran\n")
+        with self.subTest(aspect="one disconnect never stops a concurrent run"):
+            results = {}
+
+            def handler(conn):
+                conn.accept("r-000000000000")
+                if conn.request["payload"].get("override") == "slow":
+                    time.sleep(0.5)
+                    conn.finish({"run_id": "r-000000000000", "exit_code": 0, "status": 0, "verdict": "ok"})
+
+            with self.server(handler):
+                survivor, _stop = self.start_thread(
+                    lambda stop: results.setdefault("status",
+                                                    self.call_request(seat_payload(override="slow"))),
+                    name="survivor")
+                time.sleep(0.2)
+                client = seat_runner.connect_runner(self.endpoint)
+                fds = (os.open(os.devnull, os.O_RDONLY), os.open(os.devnull, os.O_WRONLY),
+                       os.open(os.devnull, os.O_WRONLY))
+                seat_runner.send_frame(client, run_frame(seat_payload(mode="execute")), fds)
+                self.assertEqual(seat_runner.recv_frame(client)[0]["response"], "accepted")
+                client.close()
+                seat_runner.close_fds(fds)
+                survivor.join(30)
+            self.assertEqual(results.get("status"), 0)
+        with self.subTest(aspect="disconnect during a run: ordered lifecycle, cancellation, no ended row"):
+            # The connection-bound cancel is the only signal a disconnect may produce, and the run still
+            # drains. The row's ended_at may only be written by the final close, after the drain, and the
+            # cancellation timestamp must exist before completion is attempted (spec §8's bound).
+            case = OrchestrationFixture("runTest")
+            case.setUp()
+            try:
+                case.reset()
+                case.state["run"] = True
+
+                def complete_then_disconnect(**kwargs):
+                    # The watcher records the cancellation timestamp as soon as the connection-bound event is
+                    # set, so wait for that effect (bounded) instead of racing the scheduler.
+                    case.calls.append("complete_mac")
+                    deadline = time.time() + 10
+                    while time.time() < deadline and seat_sandbox._cancel_requested(kwargs["run_id"]) is None:
+                        time.sleep(0.01)
+                    self.assertIsNotNone(seat_sandbox._cancel_requested(kwargs["run_id"]),
+                                         "a disconnect must record the cancellation bound before completion")
+                    kwargs["leader"].wait(30)
+                    return True
+
+                payload = case.payload()
+                frame = {"v": 1, "request_id": uuid.uuid4().hex, "verb": "run", "payload": payload}
+                with mock.patch.object(seat_sandbox, "complete_mac", complete_then_disconnect):
+                    conn = FakeConnection(frame)
+
+                    def run_request():
+                        peer = (os.getpid(), os.getuid(), seat_runner._start_epoch(os.getpid()))
+                        seat_runner.handle_request(frame, (), peer, conn)
+
+                    worker, _w = self.start_thread(lambda stop: run_request(), name="request")
+                    deadline = time.time() + 10
+                    while time.time() < deadline and "spawn" not in case.calls:
+                        time.sleep(0.02)
+                    self.assertIn("spawn", case.calls, "the fixture run never started")
+                    conn.cancel_event.set(None)  # exactly what a disconnect after acceptance does
+                    worker.join(60)
+                    self.assertFalse(worker.is_alive(), "the run did not drain after the disconnect")
+                    self.assertTrue(conn.cancel_event.is_set(),
+                                    "a disconnect must set the connection-bound cancel event")
+                    self.assertEqual(list(dict.fromkeys(case.calls)),
+                                     ["register_database", "provision_grants", "self_test", "spawn",
+                                      "complete_mac", "marker_probe", "ingest_mac", "finish"],
+                                     "a disconnect must not skip completion, marker, ingestion or the close")
+                    row = case.ledger_row(conn.run_id)
+                    self.assertIsNotNone(row["ended_at"], "a drained disconnect still closes its row")
+                    self.assertEqual(row["kind"], "seat")
+                    self.assertEqual(conn.frames[0][0], "accepted")
+                    self.assertEqual(conn.frames[-1][0], "finished")
+            finally:
+                case.doCleanups()
+                case.conn.close()
+                case.tmp.cleanup()
+        with self.subTest(aspect="an unreachable runner is an error, never a local spawn"):
+            marker = os.path.join(self.root, "local-spawn")
+            payload = seat_payload(mode="execute",
+                                   argv=[PY, "-c", f"open({marker!r}, 'w').close()"])
+            err = os.path.join(self.root, "unreachable.err")
+            with open(err, "wb") as stderr:
+                status = self.call_request(payload, stderr=stderr,
+                                           endpoint=self.fixture_endpoint("norunner"))
+            self.assertEqual(status, 2)
+            with open(err, encoding="utf-8") as handle:
+                self.assertIn("unreachable", handle.read())
+            self.assertFalse(os.path.exists(marker), "the client spawned the command locally")
+        with self.subTest(aspect="stopping the server removes its socket and record"):
+            stop = threading.Event()
+            endpoint = self.fixture_endpoint("stopsock")
+            before = open_fds()
+            thread, stop = self.start_thread(
+                lambda stop: seat_runner.serve(endpoint, lambda conn: None, stop), name="stop-serve")
+            deadline = time.time() + 5
+            while time.time() < deadline and not os.path.exists(seat_runner.runner_record_path(endpoint)):
+                time.sleep(0.02)
+            self.assertTrue(os.path.exists(endpoint))
+            stop.set()
+            thread.join(30)
+            self.assertFalse(os.path.exists(endpoint))
+            self.assertFalse(os.path.exists(seat_runner.runner_record_path(endpoint)))
+            self.assertEqual(wait_fds(before), before, "serve leaked a descriptor")
+
+
+
+# =========================================================================================================
+# PX8 Task 8 (R2, R3, R4, R8, R9, R10, R12, R16; AC2, AC3, AC7): validated launch and host orchestration.
+# Every backend, completion, marker, ingestion and spawn edge below is a double; the only real processes are
+# fixture git repos and a tracked fixture child that stands in for the harness inside the run's own process
+# group. No test starts sandbox-exec, bwrap, strace, the real daemon or the production endpoint, and every
+# area/profile/control/ledger/log path is below this test's owned TMPDIR.
+# =========================================================================================================
+GIT_ENV = {
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_SYSTEM": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@t",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@t",
+}
+# The fixture child that stands in for the harness inside the run's process group. It is never the backend
+# argv: no unit test starts a real sandbox backend or the real daemon.
+FIXTURE_CHILD = """
+import os, sys
+with open(os.environ["PX8_SENTINEL"], "a", encoding="utf-8") as handle:
+    handle.write("fixture harness ran\\n")
+sys.stdout.write("OK\\n")
+sys.stdout.flush()
+sys.exit(0)
+"""
+
+
+class FakeProc:
+    """A spawn double with the small Popen surface orchestration touches (no real process)."""
+
+    def __init__(self, pid=424242, code=0):
+        self.pid = pid
+        self.returncode = code
+
+    def poll(self):
+        return self.returncode
+
+    def wait(self, timeout=None):
+        return self.returncode
+
+
+class FakeConnection:
+    """The `Connection` surface `handle_request` uses, recording every response frame in order."""
+
+    def __init__(self, request):
+        self.request = request
+        self.frames = []
+        self.said = []
+        self.fds = ()
+        self.stdin = None
+        self.stdout = None
+        self.stderr = None
+        self.run_id = None
+        self.accepted = False
+        self.finished = False
+        self.stdout_broken = False
+        self.cancel_event = seat_runner.CancelSignal()
+        self.cancel_frames = []
+
+    def accept(self, run_id):
+        self.run_id, self.accepted = run_id, True
+        self.frames.append(("accepted", {"run_id": run_id}))
+
+    def diagnostic(self, text):
+        self.frames.append(("diagnostic", {"text": str(text)}))
+
+    def refuse(self, reason, *, run_id=None, status=2):
+        self.finished = True
+        payload = {"reason": str(reason), "status": int(status)}
+        if run_id is not None:
+            payload["run_id"] = run_id
+        self.frames.append(("refused", payload))
+
+    def finish(self, payload):
+        self.finished = True
+        self.frames.append(("finished", dict(payload)))
+
+    def say(self, text):
+        self.said.append(str(text))
+        return True
+
+    def cancel_wait(self, timeout=None):
+        return self.cancel_event.wait(timeout)
+
+    @property
+    def kinds(self):
+        return [kind for kind, _ in self.frames]
+
+
+class OrchestrationFixture(RunnerTest):
+    """A fixture git project, operator tree, brief store, custom ledger and a double for every named edge.
+
+    It carries no test method of its own: the three Task-8 carriers subclass it, and `test_disconnect` builds one
+    directly to assert the ordered lifecycle of a run that loses its connection.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.platform = "darwin"
+        self.calls = []
+        self.spawns = []
+        self.backend_argv = []
+        self.sentinel = os.path.join(self.root, "harness-sentinel")
+        self.repo = os.path.join(self.root, "repo")
+        os.makedirs(self.repo)
+        self.git_env = {**os.environ, **GIT_ENV}
+        self.git(self.repo, "init", "-q")
+        self.write(os.path.join(self.repo, ".anjir", "project.toml"), 'schema=1\nid="px8proj"\n')
+        self.git(self.repo, "add", "-A")
+        self.git(self.repo, "commit", "-q", "-m", "root")
+        self.project = "px8proj"
+        self.slice = "px8"
+        self.ops = os.path.join(self.repo, ".devrun", self.slice)
+        self.briefs = os.path.join(self.ops, "briefs")
+        os.makedirs(self.briefs)
+        self.ledger_dir = os.path.join(self.root, "ledger")
+        os.makedirs(self.ledger_dir)
+        self.ledger = os.path.join(self.ledger_dir, "state.db")
+        self.brief_bytes = ("# Task brief\n\n## Scope and writable root\n\n"
+                            f"writable-root: {self.repo}\n").encode()
+        self.brief = os.path.join(self.briefs, "seat.md")
+        with open(self.brief, "wb") as handle:
+            handle.write(self.brief_bytes)
+        self.sha = __import__("hashlib").sha256(self.brief_bytes).hexdigest()
+        self.roots = seat_sandbox.RuntimeRoots(
+            area_root=os.path.join(self.root, "run", "anjir"),
+            control_root=os.path.join(self.root, "run", "anjir-ctl"),
+            profile_root=os.path.join(self.root, "run", "anjir"))
+        self.home = os.path.join(self.root, "anjirhome")
+        os.makedirs(self.home, mode=0o700, exist_ok=True)
+        self.state = self.default_state()
+        self._log_serial = 0
+        self._patch_all()
+
+    # -- fixture plumbing -------------------------------------------------------------------------------
+    def default_state(self):
+        return {"self_test": "pass", "complete": True, "marker": "marker-seen", "ingest": [],
+                "leader": None, "run": True}
+
+    def reset(self):
+        """A clean ledger, a clean brief store and clean double state, so each subtest's rows are exact."""
+        self.platform = "darwin"
+        self.calls.clear()
+        self.spawns.clear()
+        self.backend_argv.clear()
+        self.sleeps.clear()
+        self._clock_value = [1000.0]
+        self.state = self.default_state()
+        shutil.rmtree(self.ledger_dir, ignore_errors=True)
+        os.makedirs(self.ledger_dir, mode=0o700, exist_ok=True)
+        for name in os.listdir(self.briefs):
+            os.unlink(os.path.join(self.briefs, name))
+        with open(self.brief, "wb") as handle:
+            handle.write(self.brief_bytes)
+        for name in (".devrun/px8/alias",):
+            path = os.path.join(self.repo, name)
+            if os.path.islink(path):
+                os.unlink(path)
+        try:
+            os.unlink(self.sentinel)
+        except FileNotFoundError:
+            pass
+
+    def git(self, path, *args):
+        subprocess.run(["git", "-C", path, *args], check=True, capture_output=True, text=True,
+                       timeout=20, env=self.git_env)
+
+    @staticmethod
+    def write(path, text):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+
+    def patch(self, patcher):
+        """Start one patcher and register its stop. Receivers and names stay literal at every call site."""
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return patcher
+
+    def _patch_all(self):
+        """Every backend, completion, marker, ingestion, spawn, clock and home edge, as literal patch targets."""
+        self._real_backend_argv = seat_runner._backend_argv
+        self.patch(mock.patch.object(seat_sandbox, "runtime_roots", lambda platform: self.roots))
+        self.patch(mock.patch.object(seat_sandbox, "provision_grants", self.fake_provision))
+        self.patch(mock.patch.object(seat_sandbox, "self_test", self.fake_self_test))
+        self.patch(mock.patch.object(seat_sandbox, "vps_capabilities", self.fake_capabilities))
+        self.patch(mock.patch.object(seat_sandbox, "complete_mac", self.fake_complete_mac))
+        self.patch(mock.patch.object(seat_sandbox, "complete_vps", self.fake_complete_vps))
+        self.patch(mock.patch.object(seat_sandbox, "marker_probe", self.fake_marker_probe))
+        self.patch(mock.patch.object(seat_sandbox, "load_native_helper",
+                                     lambda path: (lambda pid, allow, deny: 0)))
+        self._real_status = seat_sandbox.claude_deployment_ready
+        self.patch(mock.patch.object(seat_sandbox, "claude_deployment_ready", self.fake_status))
+        self.patch(mock.patch.object(seat_reports, "register_database", self.fake_register))
+        self.patch(mock.patch.object(seat_reports, "ingest_mac", self.fake_ingest_mac))
+        self.patch(mock.patch.object(seat_reports, "ingest_trace", self.fake_ingest_trace))
+        self.patch(mock.patch.object(seat_runner, "_backend_argv", self.fake_backend_argv))
+        self.patch(mock.patch.object(seat_runner, "_spawn", self.fake_spawn))
+        self.patch(mock.patch.object(seat_runner, "_platform", lambda: self.platform))
+        self.patch(mock.patch.object(seat_runner, "_home", lambda: self.home))
+        self.patch(mock.patch.object(seat_runner, "_anjir_home", lambda: self.home))
+        self.patch(mock.patch.object(seat_runner, "_now", lambda: 1000.0))
+        # An injected clock and sleep (spec §8's drain bound is a *bound*, not a wall-clock wait): the fixture
+        # clock advances one second per read, so the 2 s / 10 s drain is asserted without a real 10 s pause.
+        self._clock_value = [1000.0]
+        self.patch(mock.patch.object(seat_runner, "_clock", self.fake_clock))
+        self.sleeps = []
+        self.patch(mock.patch.object(seat_runner, "_sleep", self.sleeps.append))
+        self._real_close_run = seat_runner._close_run
+        self.patch(mock.patch.object(seat_runner, "_close_run", self.fake_close_run))
+
+    # -- doubles ----------------------------------------------------------------------------------------
+    def fake_clock(self):
+        self._clock_value[0] += 1.0
+        return self._clock_value[0]
+
+    def fake_provision(self, expanded):
+        self.calls.append("provision_grants")
+        return []
+
+    def fake_status(self, anjir_home, policy=None):
+        """Double the VPS Claude deployment status read, recording it so the pinned order is observable."""
+        self.calls.append("claude_deployment_ready")
+        return self._real_status(anjir_home, policy)
+
+    def fake_capabilities(self):
+        self.calls.append("vps_capabilities")
+        return list(seat_sandbox.TRACE_SYSCALLS)
+
+    def fake_register(self, anjir_home, db_path):
+        self.calls.append("register_database")
+        return [db_path]
+
+    def fake_self_test(self, expanded, backend, run_id, python):
+        """Double the self-test, creating the two control files the real one creates (spec §8)."""
+        self.calls.append("self_test")
+        if self.state["self_test"] == "pass":
+            control = seat_sandbox.control_path(expanded, run_id)
+            os.makedirs(expanded["control_dir"], mode=0o700, exist_ok=True)
+            for path in (control, control + ".no"):
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.write("")
+                os.chmod(path, 0o600)
+        return {"result": self.state["self_test"], "detail": {"run_id": run_id}, "recorder_observed": None}
+
+    def ledger_row(self, run_id, ledger=None):
+        ledger = ledger or getattr(self, "active_ledger", None) or self.ledger
+        if not os.path.exists(ledger) or run_id is None:
+            return None
+        conn = sqlite3.connect(f"file:{ledger}?mode=ro", uri=True, timeout=5)
+        conn.row_factory = sqlite3.Row
+        try:
+            row = conn.execute("SELECT * FROM seat_runs WHERE id=?", (run_id,)).fetchone()
+            return None if row is None else dict(row)
+        finally:
+            conn.close()
+
+    def fake_complete_mac(self, *, leader, run_id, started_at, group, allow, deny, member):
+        self.calls.append("complete_mac")
+        row = self.ledger_row(run_id)
+        self.assertIsNotNone(row, "the row must exist before completion is attempted")
+        self.assertIsNone(row["ended_at"], "ended_at must follow completion, not precede it")
+        self.state["leader"] = getattr(leader, "pid", None)
+        leader.wait(30)  # the fixture child group really ends before completion is claimed
+        return self.state["complete"]
+
+    def fake_complete_vps(self, *, backend, trace_path, argv, cancelled_at):
+        self.calls.append("complete_vps")
+        row = self.ledger_row(self.state.get("run_id"))
+        if row is not None:
+            self.assertIsNone(row["ended_at"], "ended_at must follow completion, not precede it")
+        backend.wait(30)
+        return {"complete": self.state["complete"], "exit_code": 0, "leader_pid": 11, "diagnostics": []}
+
+    def fake_marker_probe(self, expanded, backend, run_id, python, trace_path=None, observe=None):
+        self.calls.append("marker_probe")
+        self.state["current_run_id"] = run_id
+        row = self.ledger_row(run_id)
+        self.assertIsNotNone(row, "the row must exist before the marker probe")
+        self.assertIsNone(row["ended_at"], "ended_at must follow the marker probe, not precede it")
+        if observe is not None:
+            self.state["observation"] = observe({"run_id": run_id, "control": "x", "trace_path": None,
+                                                 "profile": None, "argv": []})
+        return {"result": self.state["marker"], "marker_seen": self.state["marker"] == "marker-seen",
+                "diagnostics": [], "target": "x", "trace_path": trace_path, "profile": None, "argv": []}
+
+    def fake_ingest_mac(self, conn, source):
+        """Double the Mac ingestion; a `marker-seen:` warning names the run under test, as the real one does."""
+        self.calls.append("ingest_mac")
+        return [text.replace("{run_id}", str(self.state.get("current_run_id")))
+                for text in self.state["ingest"]]
+
+    def fake_ingest_trace(self, conn, run):
+        self.calls.append("ingest_trace")
+        return list(self.state["ingest"])
+
+    def fake_close_run(self, conn, run_id, ended, exit_code, verdict, line, marker):
+        self.calls.append("finish")
+        row = self.ledger_row(run_id)
+        self.assertIsNotNone(row, "the row must exist before it can end")
+        self.assertIsNone(row["ended_at"], "the row may end only once, in the final close")
+        return self._real_close_run(conn, run_id, ended, exit_code, verdict, line, marker)
+
+    def fake_backend_argv(self, expanded, backend, run_id, argv, project, capabilities=None):
+        """Record the real backend shape, then return only the fixture harness argv for spawn."""
+        compiled, profile = self._real_backend_argv(expanded, backend, run_id, argv, project, capabilities)
+        self.backend_argv.append(compiled)
+        return list(argv), profile
+
+    def fake_spawn(self, argv, **kwargs):
+        """Start only the fixture harness argv; backend shape is recorded by `fake_backend_argv`."""
+        self.calls.append("spawn")
+        self.spawns.append({"argv": list(argv), "kwargs": dict(kwargs)})
+        if not self.state["run"]:
+            return FakeProc()
+        proc = subprocess.Popen([PY, "-c", FIXTURE_CHILD], stdin=kwargs.get("stdin"),
+                                stdout=kwargs.get("stdout"), stderr=kwargs.get("stderr"),
+                                env=kwargs.get("env"), cwd=kwargs.get("cwd"), start_new_session=True)
+        self.track(proc)
+        return proc
+
+    # -- payloads and requests --------------------------------------------------------------------------
+    def payload(self, **over):
+        self._log_serial += 1
+        payload = seat_payload(
+            mode="execute", slice=self.slice, phase="develop", seat="developer", model="m1",
+            argv=["claude", "--permission-mode", "acceptEdits"], cwd=self.repo,
+            project_id=self.project, db_path=self.ledger,
+            log=os.path.join(self.ops, f"run-{self._log_serial}.log"), brief_path=self.brief,
+            brief_sha256=self.sha, env={"PX8_SENTINEL": self.sentinel}, env_names=[],
+            override=None, harness_ref=None, resume_run=None, guard_rules=[])
+        payload.update(over)
+        if payload.get("mode") == "execute":
+            payload.pop("refusal_reason", None)
+        return payload
+
+    def call(self, payload):
+        self.active_ledger = payload.get("db_path")
+        frame = {"v": 1, "request_id": uuid.uuid4().hex, "verb": "run", "payload": payload}
+        conn = FakeConnection(frame)
+        self.state["run_id"] = None
+        peer = (os.getpid(), os.getuid(), seat_runner._start_epoch(os.getpid()))
+        seat_runner.handle_request(frame, (), peer, conn)
+        return conn
+
+    def rows(self, ledger=None):
+        """The fixture ledger's rows, or [] when that path is not a readable seat ledger."""
+        ledger = ledger or self.ledger
+        if not os.path.exists(ledger) or not os.path.isfile(ledger):
+            return []
+        try:
+            conn = sqlite3.connect(f"file:{ledger}?mode=ro", uri=True, timeout=5)
+        except sqlite3.Error:
+            return []
+        conn.row_factory = sqlite3.Row
+        try:
+            return [dict(row) for row in conn.execute("SELECT * FROM seat_runs ORDER BY started_at, id")]
+        except sqlite3.Error:
+            return []
+        finally:
+            conn.close()
+
+    def sentinel_text(self):
+        try:
+            with open(self.sentinel, encoding="utf-8") as handle:
+                return handle.read()
+        except FileNotFoundError:
+            return ""
+
+    def refused(self, payload, needle, *, rows=1):
+        """Call one request; assert a refused frame naming `needle`, no spawn and `rows` new refusal rows.
+
+        A storage refusal cannot be recorded anywhere, so its row count is always compared against the
+        fixture's own good ledger, never the rejected path.
+        """
+        before = len(self.rows())
+        self.calls.clear()
+        sentinel = self.sentinel_text()
+        conn = self.call(payload)
+        self.assertEqual(conn.frames[0][0], "refused", conn.frames)
+        self.assertIn(needle, conn.frames[0][1]["reason"])
+        self.assertNotIn("spawn", self.calls, "a refused request must never spawn the harness")
+        self.assertEqual(self.sentinel_text(), sentinel, "a refused request ran the harness")
+        after = self.rows()
+        self.assertEqual(len(after), before + rows, [row["id"] for row in after])
+        if rows:
+            row = self.ledger_row(conn.frames[0][1].get("run_id"), self.ledger)
+            self.assertIsNotNone(row, "the refusal frame must name the stored row")
+            self.assertEqual(row["kind"], "refusal", row)
+            self.assertIsNotNone(row["ended_at"], "a refusal row ends immediately")
+            self.assertIn(needle, row["refusal_reason"])
+        else:
+            self.assertNotIn("run_id", conn.frames[0][1])
+        return conn
+
+
+class OrchestrationTest(OrchestrationFixture):
+    """Base for the Task-8 carriers (no test method here, so discovery counts only the three named ones)."""
+
+
+class RefusalRowsTest(OrchestrationTest):
+    def test_refusal_rows(self):
+        """Spec §3–§5: guarded insertion, refusal rows, VPS Claude status, ordered lifecycle and drain."""
+        with self.subTest(aspect="the success path runs the named edges in the pinned order"):
+            self.reset()
+            started_at = time.time()
+            conn = self.call(self.payload())
+            elapsed = time.time() - started_at
+            self.assertEqual((conn.frames[0][0], conn.frames[-1][0]), ("accepted", "finished"), conn.frames)
+            # The Mac observer legitimately polls `ingest_mac` until its drain bound, so compare the first
+            # occurrence of each edge rather than an exact call multiset.
+            self.assertEqual(list(dict.fromkeys(self.calls)),
+                             ["register_database", "provision_grants", "self_test", "spawn", "complete_mac",
+                              "marker_probe", "ingest_mac", "finish"],
+                             "the lifecycle order is spec §3/§8's pinned chain")
+            # A finished run must not wait for a cancellation that will never come: the cancel watcher polls a
+            # stop event, so the whole success path stays far below any wait bound (a plain join of an
+            # open-ended waiter cost 5 s per run and is a defect, not a slow test).
+            self.assertLess(elapsed, 5.0, "the success path waited for a cancellation that cannot arrive")
+            rows = self.rows()
+            self.assertEqual(len(rows), 1)
+            row = rows[0]
+            self.assertEqual((row["kind"], row["sandbox_backend"], row["host_platform"]),
+                             ("seat", "mac-seatbelt", "darwin"))
+            self.assertEqual(row["self_test"], "pass")
+            self.assertEqual(row["recorder_marker"], "marker-seen")
+            self.assertEqual(len(row["write_list_hash"]), 64)
+            self.assertEqual(json.loads(row["write_list_json"])["area"], row["run_area"])
+            self.assertEqual(row["runner_pid"], os.getpid())
+            self.assertEqual(row["leader_pid"], self.state["leader"])
+            self.assertEqual(row["process_group"], self.state["leader"])
+            self.assertIsNotNone(row["ended_at"])
+            self.assertEqual(self.sentinel_text(), "fixture harness ran\n")
+        with self.subTest(aspect="row, area, profile, control and marker ids are one run id"):
+            row = self.rows()[0]
+            area = os.path.realpath(row["run_area"])
+            self.assertEqual(os.path.basename(area), row["id"])
+            profile = os.path.join(self.roots.profile_root, self.project[:8], row["id"], "seat.sb")
+            self.assertTrue(os.path.isfile(profile), profile)
+            self.assertEqual(stat.S_IMODE(os.lstat(profile).st_mode), 0o600)
+            self.assertEqual(self.backend_argv[0][:3], [seat_sandbox.SANDBOX_EXEC, "-f", profile])
+            self.assertEqual(self.backend_argv[0][3], "--")
+            self.assertEqual(self.spawns[0]["argv"], ["claude", "--permission-mode", "acceptEdits"])
+            self.assertEqual(self.spawns[0]["kwargs"]["cwd"], os.path.realpath(self.repo))
+            env = self.spawns[0]["kwargs"]["env"]
+            self.assertEqual(env["ANJIR_SEAT_RUN"], row["id"])
+            self.assertEqual(env["TMPDIR"], area + "/")
+            self.assertEqual(env["PX8_SENTINEL"], self.sentinel)
+            self.assertTrue(self.spawns[0]["kwargs"]["start_new_session"],
+                            "the harness must start in its own process group")
+            self.assertTrue(os.path.isfile(os.path.join(self.roots.control_root, row["id"])),
+                            "the run's control literal must exist for the completion scan")
+        with self.subTest(aspect="a guard rule without override writes an ended refusal row"):
+            self.reset()
+            conn = self.call(self.payload(phase="qa"))
+            self.assertEqual(conn.frames[0][0], "refused", conn.frames)
+            self.assertIn("no-first-pass", conn.frames[0][1]["reason"])
+            self.assertNotIn("spawn", self.calls)
+            rows = self.rows()
+            self.assertEqual(len(rows), 1, [row["id"] for row in rows])
+            self.assertEqual(rows[0]["kind"], "refusal")
+            self.assertEqual(rows[0]["phase"], "qa")
+            self.assertIsNotNone(rows[0]["ended_at"])
+        with self.subTest(aspect="--override keeps its guard-only authority and starts the run"):
+            self.reset()
+            conn = self.call(self.payload(phase="qa", override="pm said so"))
+            self.assertEqual((conn.frames[0][0], conn.frames[-1][0]), ("accepted", "finished"), conn.frames)
+            self.assertIn("spawn", self.calls)
+            row = self.ledger_row(conn.run_id)
+            self.assertEqual(row["kind"], "seat")
+            self.assertIn("pm said so", row["override_reason"])
+            self.assertTrue(row["override_reason"].startswith("no-first-pass: "), row["override_reason"])
+            self.assertTrue(any("overridden: no-first-pass" in frame[1].get("text", "")
+                                for frame in conn.frames if frame[0] == "diagnostic"), conn.frames)
+        with self.subTest(aspect="--override cannot bypass a hard check"):
+            self.reset()
+            plain_dir = os.path.join(self.root, "plain-dir")
+            os.makedirs(plain_dir, exist_ok=True)
+            for over, needle, rows in (({"cwd": plain_dir}, "git root", 1),
+                                       ({"brief_path": os.path.join(self.root, "absent.md")}, "brief", 1),
+                                       ({"db_path": self.repo}, "not a regular file", 0)):
+                self.refused(self.payload(override="please", **over), needle, rows=rows)
+        with self.subTest(aspect="a refusal row is never history: an executed run still starts"):
+            self.reset()
+            conn = self.call(self.payload(mode="refuse", refusal_reason="preflight",
+                                          model="claude-x", argv=["claude", "--permission-mode", "acceptEdits"]))
+            self.assertEqual(conn.frames[0][0], "refused")
+            self.assertEqual(self.ledger_row(conn.frames[0][1]["run_id"])["kind"], "refusal")
+            started = self.call(self.payload(model="claude-x"))
+            self.assertEqual((started.frames[0][0], started.frames[-1][0]), ("accepted", "finished"),
+                             started.frames)
+            self.assertEqual(self.ledger_row(started.run_id)["kind"], "seat")
+        with self.subTest(aspect="concurrent guard and start are serialized in one transaction"):
+            self.reset()
+            original = seat_runner.seat_runs.guard_rules
+            first_in, go = threading.Event(), threading.Event()
+            order, errors, conns = [], [], []
+
+            def watched(*args):
+                order.append(threading.current_thread().name)
+                if threading.current_thread().name == "first":
+                    first_in.set()
+                    go.wait(10)
+                return original(*args)
+
+            def body(payload):
+                try:
+                    conns.append(self.call(payload))
+                except BaseException as error:  # noqa: BLE001
+                    errors.append(error)
+
+            with mock.patch.object(seat_runner.seat_runs, "guard_rules", side_effect=watched):
+                first = threading.Thread(target=body, name="first",
+                                         args=(self.payload(phase="first-pass", model="same"),))
+                first.start()
+                self.assertTrue(first_in.wait(10), "the first request never entered its guard transaction")
+                second = threading.Thread(target=body, name="second",
+                                          args=(self.payload(phase="qa", model="same"),))
+                second.start()
+                time.sleep(0.3)
+                go.set()
+                first.join(60)
+                second.join(60)
+            self.assertEqual(errors, [])
+            self.assertEqual(order, ["first", "second"],
+                             "the second guard ran before the first committed its insertion")
+            kinds = sorted(row["kind"] for row in self.rows())
+            self.assertEqual(kinds, ["refusal", "seat"], kinds)
+            self.assertEqual(sorted(conn.frames[0][0] for conn in conns), ["accepted", "refused"])
+        with self.subTest(aspect="the guard re-read and the insertion share one write transaction"):
+            # Deterministic, not a timing race: the row insert must observe an open `in_transaction` connection,
+            # and the guard read must have happened on the same connection inside it. An insertion outside the
+            # transaction lets two simultaneous clients both pass a model-history exclusion (spec §3).
+            self.reset()
+            observed = {}
+            real_start = seat_runner.seat_runs._start
+
+            def watched_start(conn, *args, **kwargs):
+                observed["in_transaction"] = conn.in_transaction
+                observed["guard_seen"] = observed.get("guard_seen", 0)
+                return real_start(conn, *args, **kwargs)
+
+            def watched_guard(conn, *args, **kwargs):
+                observed["guard_in_transaction"] = conn.in_transaction
+                observed["guard_seen"] = observed.get("guard_seen", 0) + 1
+                return seat_runner.seat_runs.guard_rules.__wrapped__(conn, *args, **kwargs) \
+                    if hasattr(seat_runner.seat_runs.guard_rules, "__wrapped__") else []
+
+            real_guard = seat_runner.seat_runs.guard_rules
+            with mock.patch.object(seat_runner.seat_runs, "_start", side_effect=watched_start), \
+                 mock.patch.object(seat_runner.seat_runs, "guard_rules",
+                                   lambda conn, *a, **k: (observed.__setitem__(
+                                       "guard_in_transaction", conn.in_transaction) or real_guard(conn, *a, **k))):
+                conn = self.call(self.payload())
+            self.assertEqual(conn.frames[0][0], "accepted", conn.frames)
+            self.assertTrue(observed.get("guard_in_transaction"),
+                            "the guard re-read must run inside the insertion transaction")
+            self.assertTrue(observed.get("in_transaction"),
+                            "the row insertion must run inside the guard transaction")
+        with self.subTest(aspect="a self-test failure is an ended sandbox-unavailable refusal"):
+            self.reset()
+            self.state["self_test"] = "fail"
+            conn = self.call(self.payload())
+            self.assertEqual(conn.frames[0][0], "refused")
+            self.assertIn("sandbox-unavailable", conn.frames[0][1]["reason"])
+            self.assertNotIn("spawn", self.calls)
+            self.assertNotIn("marker_probe", self.calls)
+            row = self.ledger_row(conn.frames[0][1]["run_id"])
+            self.assertEqual(row["kind"], "refusal")
+            self.assertEqual(row["self_test"], "fail")
+            self.assertEqual(self.sentinel_text(), "", "a failed self-test must not launch the harness")
+        with self.subTest(aspect="an unproved completion leaves the row active and skips the marker"):
+            self.reset()
+            self.state["complete"] = False
+            conn = self.call(self.payload())
+            self.assertEqual((conn.frames[0][0], conn.frames[-1][0]), ("accepted", "finished"), conn.frames)
+            self.assertIn("complete_mac", self.calls)
+            self.assertNotIn("marker_probe", self.calls)
+            self.assertNotIn("ingest_mac", self.calls)
+            self.assertNotIn("finish", self.calls)
+            self.assertIsNone(self.ledger_row(conn.run_id)["ended_at"],
+                              "an unproved completion must leave the row active")
+            self.assertTrue(any("completion was not proved" in frame[1].get("text", "")
+                                for frame in conn.frames if frame[0] == "diagnostic"), conn.frames)
+        with self.subTest(aspect="a missing marker still ends the row with marker-missing"):
+            self.reset()
+            self.state["marker"] = "marker-missing"
+            conn = self.call(self.payload())
+            self.assertEqual(self.ledger_row(conn.run_id)["recorder_marker"], "marker-missing")
+            self.assertIsNotNone(self.ledger_row(conn.run_id)["ended_at"])
+            self.assertIn("ingest_mac", self.calls)
+        with self.subTest(aspect="the Mac marker drain is bounded at 2 s seen and 10 s unobserved"):
+            self.reset()
+            self.state["marker"] = "marker-missing"
+            self.state["ingest"] = []
+            self.call(self.payload())
+            unobserved = len(self.calls)
+            self.assertGreaterEqual(self.sleeps.count(seat_sandbox.COMPLETION_POLL), 9,
+                                    "an unobserved marker must poll to the 10-second bound")
+            self.assertLessEqual(self.sleeps.count(seat_sandbox.COMPLETION_POLL), 12,
+                                 "an unobserved marker must not poll past the 10-second bound")
+            self.reset()
+            self.state["ingest"] = ["marker-seen: {run_id} control marker observed"]
+            conn = self.call(self.payload())
+            self.assertEqual(self.ledger_row(conn.run_id)["recorder_marker"], "marker-seen")
+            drains = self.sleeps.count(seat_sandbox.COMPLETION_POLL)
+            self.assertGreaterEqual(drains, 1, "an observed marker must still drain the stream")
+            self.assertLessEqual(drains, 4, "the post-observation drain is 2 seconds, not the 10 s bound")
+            self.assertGreater(unobserved, 0)
+        with self.subTest(aspect="reporting failure is warning-only, never a skipped completion"):
+            self.reset()
+            self.state["ingest"] = ["malformed-events: 1 stream line was not decodable"]
+            conn = self.call(self.payload())
+            self.assertEqual((conn.frames[0][0], conn.frames[-1][0]), ("accepted", "finished"), conn.frames)
+            self.assertTrue(any("malformed-events" in frame[1].get("text", "")
+                                for frame in conn.frames if frame[0] == "diagnostic"), conn.frames)
+            self.assertIsNotNone(self.ledger_row(conn.run_id)["ended_at"])
+        with self.subTest(aspect="VPS Claude deployment status gates the launch"):
+            policy = seat_sandbox.load_policy()
+            current = seat_sandbox.deployment_policy_hash(policy)
+            status_path = seat_sandbox.claude_status_path(self.home)
+            os.makedirs(os.path.dirname(status_path), exist_ok=True)
+            cases = [
+                ("ready", {"ready": True, "reason": "ok", "write_list_hash": current}, None),
+                ("false", {"ready": False, "reason": "not verified", "write_list_hash": current},
+                 "claude-vps-unavailable"),
+                ("absent", None, "claude-vps-unavailable"),
+                ("malformed", "{not json", "claude-vps-unavailable"),
+                ("stale-hash", {"ready": True, "reason": "ok", "write_list_hash": "0" * 64},
+                 "claude-vps-unavailable"),
+            ]
+            for name, status, needle in cases:
+                with self.subTest(status=name):
+                    self.reset()
+                    self.platform = "linux"
+                    try:
+                        os.unlink(status_path)
+                    except FileNotFoundError:
+                        pass
+                    if isinstance(status, str):
+                        with open(status_path, "w", encoding="utf-8") as handle:
+                            handle.write(status)
+                    elif status is not None:
+                        with open(status_path, "w", encoding="utf-8") as handle:
+                            json.dump(status, handle)
+                    conn = self.call(self.payload())
+                    if needle is None:
+                        self.assertEqual((conn.frames[0][0], conn.frames[-1][0]), ("accepted", "finished"),
+                                         conn.frames)
+                        self.assertIn("vps_capabilities", self.calls)
+                        self.assertIn("claude_deployment_ready", self.calls)
+                        self.assertLess(self.calls.index("vps_capabilities"),
+                                        self.calls.index("claude_deployment_ready"),
+                                        "the capability probe must precede the deployment-status check")
+                        self.assertLess(self.calls.index("claude_deployment_ready"),
+                                        self.calls.index("self_test"))
+                        self.assertEqual(self.ledger_row(conn.run_id)["sandbox_backend"], "linux-bwrap")
+                    else:
+                        self.assertEqual(conn.frames[0][0], "refused", conn.frames)
+                        self.assertIn(needle, conn.frames[0][1]["reason"])
+                        self.assertNotIn("spawn", self.calls)
+                        self.assertNotIn("self_test", self.calls)
+                        self.assertIn("vps_capabilities", self.calls,
+                                      "the capability probe precedes the status refusal")
+                        row = self.ledger_row(conn.frames[0][1]["run_id"])
+                        self.assertEqual(row["kind"], "refusal")
+                        self.assertTrue(row["refusal_reason"].startswith("claude-vps-unavailable"),
+                                        row["refusal_reason"])
+                        self.assertEqual(self.sentinel_text(), "")
+            try:
+                os.unlink(status_path)
+            except FileNotFoundError:
+                pass
+        with self.subTest(aspect="the VPS path runs complete_vps, marker, trace ingestion, then the close"):
+            policy = seat_sandbox.load_policy()
+            status_path = seat_sandbox.claude_status_path(self.home)
+            os.makedirs(os.path.dirname(status_path), exist_ok=True)
+            self.reset()
+            self.platform = "linux"
+            with open(status_path, "w", encoding="utf-8") as handle:
+                json.dump({"ready": True, "reason": "ok",
+                           "write_list_hash": seat_sandbox.deployment_policy_hash(policy)}, handle)
+            conn = self.call(self.payload())
+            self.assertEqual((conn.frames[0][0], conn.frames[-1][0]), ("accepted", "finished"), conn.frames)
+            self.assertEqual(list(dict.fromkeys(self.calls)),
+                             ["register_database", "provision_grants", "vps_capabilities",
+                              "claude_deployment_ready", "self_test", "spawn", "complete_vps", "marker_probe",
+                              "ingest_trace", "finish"],
+                             "the VPS lifecycle order is spec §3/§7/§8's pinned chain")
+            row = self.ledger_row(conn.run_id)
+            self.assertEqual(row["sandbox_backend"], "linux-bwrap")
+            self.assertEqual(row["host_platform"], "linux")
+            self.assertEqual(row["recorder_marker"], "marker-seen")
+            self.assertIsNotNone(row["ended_at"])
+            os.unlink(status_path)
+        with self.subTest(aspect="an unproved VPS completion leaves the row active and skips the marker"):
+            policy = seat_sandbox.load_policy()
+            status_path = seat_sandbox.claude_status_path(self.home)
+            self.reset()
+            self.platform = "linux"
+            with open(status_path, "w", encoding="utf-8") as handle:
+                json.dump({"ready": True, "reason": "ok",
+                           "write_list_hash": seat_sandbox.deployment_policy_hash(policy)}, handle)
+            self.state["complete"] = False
+            conn = self.call(self.payload())
+            self.assertIn("complete_vps", self.calls)
+            self.assertNotIn("marker_probe", self.calls)
+            self.assertNotIn("ingest_trace", self.calls)
+            self.assertNotIn("finish", self.calls)
+            self.assertIsNone(self.ledger_row(conn.run_id)["ended_at"])
+            os.unlink(status_path)
+        with self.subTest(aspect="--override never bypasses the VPS Claude deployment status"):
+            policy = seat_sandbox.load_policy()
+            status_path = seat_sandbox.claude_status_path(self.home)
+            os.makedirs(os.path.dirname(status_path), exist_ok=True)
+            self.reset()
+            self.platform = "linux"
+            with open(status_path, "w", encoding="utf-8") as handle:
+                json.dump({"ready": False, "reason": "not verified",
+                           "write_list_hash": seat_sandbox.deployment_policy_hash(policy)}, handle)
+            conn = self.call(self.payload(override="please"))
+            self.assertEqual(conn.frames[0][0], "refused", conn.frames)
+            self.assertIn("claude-vps-unavailable", conn.frames[0][1]["reason"])
+            self.assertNotIn("spawn", self.calls)
+            self.assertNotIn("self_test", self.calls)
+            os.unlink(status_path)
+        with self.subTest(aspect="the status hash is the deployment hash, not an expanded ledger hash"):
+            # Spec §7 / pm answer 2: the operator status file's `write_list_hash` carries the run-independent
+            # deployment hash. A status carrying the *expanded* ledger hash of some area must refuse, and the
+            # deployment hash must pass -- the two values are never interchangeable.
+            policy = seat_sandbox.load_policy()
+            deployment = seat_sandbox.deployment_policy_hash(policy)
+            expanded_hash = seat_sandbox.policy_hash(seat_sandbox.expand_policy(
+                policy, harness="claude", platform="linux", home=self.home, uid=os.getuid(), cwd=self.repo,
+                project_id=self.project, area=os.path.join(self.roots.area_root, self.project[:8], "other")))
+            self.assertNotEqual(deployment, expanded_hash,
+                                "the two hashes must differ for this fixture to prove anything")
+            status_path = seat_sandbox.claude_status_path(self.home)
+            os.makedirs(os.path.dirname(status_path), exist_ok=True)
+            self.reset()
+            self.platform = "linux"
+            with open(status_path, "w", encoding="utf-8") as handle:
+                json.dump({"ready": True, "reason": "ok", "write_list_hash": expanded_hash}, handle)
+            conn = self.call(self.payload())
+            self.assertEqual(conn.frames[0][0], "refused", conn.frames)
+            self.assertIn("claude-vps-unavailable", conn.frames[0][1]["reason"])
+            self.reset()
+            self.platform = "linux"
+            with open(status_path, "w", encoding="utf-8") as handle:
+                json.dump({"ready": True, "reason": "ok", "write_list_hash": deployment}, handle)
+            conn = self.call(self.payload())
+            self.assertEqual((conn.frames[0][0], conn.frames[-1][0]), ("accepted", "finished"), conn.frames)
+            os.unlink(status_path)
+        with self.subTest(aspect="a refusal that cannot be recorded is reported, not faked"):
+            self.reset()
+            err = os.path.join(self.root, "unrecorded.err")
+            missing = os.path.join(self.root, "no-such-dir")
+            with self.server(seat_runner._serve_request):
+                with open(err, "wb") as stderr:
+                    status = self.call_request(
+                        seat_payload(mode="refuse", refusal_reason="preflight refusal",
+                                     db_path=os.path.join(missing, "state.db")), stderr=stderr)
+            self.assertEqual(status, 2)
+            with open(err, encoding="utf-8") as handle:
+                self.assertEqual(handle.read(),
+                                 f"anjir: seat-run: refusal not recorded: database directory {missing} "
+                                 "does not exist\n")
+            self.assertEqual(self.rows(), [], "an unrecordable refusal must not write a row")
+        with self.subTest(aspect="a routable refusal is recorded and reported through the client"):
+            self.reset()
+            err = os.path.join(self.root, "recorded.err")
+            with self.server(seat_runner._serve_request):
+                with open(err, "wb") as stderr:
+                    status = self.call_request(
+                        seat_payload(mode="refuse", refusal_reason="model separation", slice=self.slice,
+                                     db_path=self.ledger, project_id=self.project, cwd=self.repo,
+                                     log=os.path.join(self.ops, "client.log"),
+                                     argv=["claude", "--permission-mode", "acceptEdits"]), stderr=stderr)
+            self.assertEqual(status, 2)
+            with open(err, encoding="utf-8") as handle:
+                self.assertEqual(handle.read(), "anjir: seat-run: model separation\n")
+            rows = self.rows()
+            self.assertEqual(len(rows), 1, rows)
+            self.assertEqual(rows[0]["kind"], "refusal")
+            self.assertEqual(rows[0]["refusal_reason"], "model separation")
+            self.assertNotIn("spawn", self.calls)
+            self.assertIn("register_database", self.calls,
+                          "a refusal row's ledger must be registered too (spec §3/§9)")
+
+
+class PathValidationTest(OrchestrationTest):
+    def test_path_validation(self):
+        """Spec §4: git-root cwd/project, operator log and custom ledger; every hard check resists override."""
+        with self.subTest(aspect="a valid custom ledger outside the grants is accepted"):
+            self.reset()
+            conn = self.call(self.payload())
+            self.assertEqual((conn.frames[0][0], conn.frames[-1][0]), ("accepted", "finished"), conn.frames)
+            self.assertEqual(self.ledger_row(conn.run_id)["kind"], "seat")
+            self.assertEqual(self.ledger_row(conn.run_id)["project_id"], self.project)
+        with self.subTest(aspect="cwd must be the git root"):
+            self.reset()
+            sub = os.path.join(self.repo, "sub")
+            os.makedirs(sub, exist_ok=True)
+            self.refused(self.payload(cwd=sub), "git root")
+            plain = os.path.join(self.root, "plain-export")
+            os.makedirs(plain, exist_ok=True)
+            self.write(os.path.join(plain, ".anjir", "project.toml"), 'schema=1\nid="px8proj"\n')
+            self.refused(self.payload(cwd=plain), "git root")
+            self.refused(self.payload(cwd=os.path.join(self.root, "absent-dir")), "not a directory")
+        with self.subTest(aspect="project identity mismatch is a hard refusal"):
+            self.reset()
+            other = os.path.join(self.root, "other")
+            os.makedirs(other, exist_ok=True)
+            self.write(os.path.join(other, ".anjir", "project.toml"), 'schema=1\nid="otherproj"\n')
+            for args in (("init", "-q"), ("add", "-A"), ("commit", "-q", "-m", "root")):
+                self.git(other, *args)
+            self.refused(self.payload(cwd=other), "project")
+            self.refused(self.payload(project_id="notpx8proj"), "project")
+        with self.subTest(aspect="a ledger inside the seat's writable grants is refused"):
+            self.reset()
+            inside = os.path.join(self.repo, "ledger.db")
+            open(inside, "w").close()
+            self.refused(self.payload(db_path=inside), "writable", rows=0)
+            area_db = os.path.join(self.roots.area_root, self.project[:8], "x.db")
+            os.makedirs(os.path.dirname(area_db), exist_ok=True)
+            open(area_db, "w").close()
+            self.refused(self.payload(db_path=area_db), "writable", rows=0)
+            self.refused(self.payload(db_path=os.path.join(self.roots.control_root, "x.db")), "writable",
+                         rows=0)
+        with self.subTest(aspect="a directory, symlink or special ledger is refused"):
+            self.reset()
+            directory = os.path.join(self.root, "dbdir")
+            os.makedirs(directory)
+            self.refused(self.payload(db_path=directory), "not a regular file", rows=0)
+            target = os.path.join(self.root, "real.db")
+            open(target, "w").close()
+            link = os.path.join(self.root, "link.db")
+            os.symlink(target, link)
+            self.refused(self.payload(db_path=link), "symlink", rows=0)
+            real_dir = os.path.join(self.root, "real-ledger-dir")
+            os.makedirs(real_dir, exist_ok=True)
+            alias_dir = os.path.join(self.root, "alias-ledger-dir")
+            os.symlink(real_dir, alias_dir)
+            self.refused(self.payload(db_path=os.path.join(alias_dir, "state.db")), "symlink", rows=0)
+            fifo = os.path.join(self.root, "fifo.db")
+            os.mkfifo(fifo)
+            self.refused(self.payload(db_path=fifo), "not a regular file", rows=0)
+            self.refused(self.payload(db_path="relative/state.db"), "absolute", rows=0)
+        with self.subTest(aspect="an absent ledger needs a same-uid writable parent"):
+            self.reset()
+            absent = os.path.join(self.root, "fresh", "state.db")
+            os.makedirs(os.path.dirname(absent), exist_ok=True)
+            conn = self.call(self.payload(db_path=absent))
+            self.assertEqual((conn.frames[0][0], conn.frames[-1][0]), ("accepted", "finished"), conn.frames)
+            self.assertTrue(os.path.exists(absent))
+            self.refused(self.payload(db_path=os.path.join(self.root, "no-such-dir", "state.db")),
+                         "does not exist", rows=0)
+            foreign = os.path.join(self.root, "foreign")
+            os.makedirs(foreign)
+            with mock.patch.object(seat_runner, "_owner_uid", lambda path: os.getuid() + 1):
+                self.refused(self.payload(db_path=os.path.join(foreign, "state.db")), "owned by", rows=0)
+        with self.subTest(aspect="the log lives under the operator tree's .devrun/<slice>"):
+            self.reset()
+            self.refused(self.payload(log=os.path.join(self.repo, "run.log")), ".devrun")
+            self.refused(self.payload(log=os.path.join(self.ops, "nested", "deep", "run.log")),
+                         "does not exist")
+            self.refused(self.payload(log=os.path.join(self.root, "outside.log")), "git root")
+            other_slice = os.path.join(self.repo, ".devrun", "other")
+            os.makedirs(other_slice, exist_ok=True)
+            self.refused(self.payload(log=os.path.join(other_slice, "run.log")), ".devrun")
+            taken = os.path.join(self.ops, "taken.log")
+            self.write(taken, "already here\n")
+            self.refused(self.payload(log=taken), "exists")
+            # A log path that appears *after* validation and before the O_EXCL open is the same routable
+            # refusal: the guard is not a pre-check that a race can step past.
+            raced = os.path.join(self.ops, "raced.log")
+            real_open = os.open
+
+            def open_after_race(path, flags, mode=0o777, *args, **kwargs):
+                if path == raced and not os.path.exists(raced):
+                    with open(raced, "w", encoding="utf-8") as handle:
+                        handle.write("raced\n")
+                return real_open(path, flags, mode, *args, **kwargs)
+
+            with mock.patch.object(seat_runner.os, "open", open_after_race):
+                self.refused(self.payload(log=raced), "exists")
+        with self.subTest(aspect="an ancestor symlink alias in the log path is refused"):
+            self.reset()
+            real = os.path.join(self.ops, "real")
+            os.makedirs(real, exist_ok=True)
+            alias = os.path.join(self.ops, "alias")
+            os.symlink(real, alias)
+            self.refused(self.payload(log=os.path.join(alias, "run.log")), "symlink")
+        with self.subTest(aspect="a foreign-owned log parent is refused"):
+            self.reset()
+            # A real ledger file first, so the ownership patch reaches the log check rather than the ledger's
+            # absent-parent check (which refuses earlier and unrecordably).
+            def foreign_operator_dir(path):
+                """Only the operator log directory reports a foreign owner, so the check under test is reached."""
+                if os.path.abspath(path) == os.path.abspath(self.ops):
+                    return os.getuid() + 1
+                return os.stat(path).st_uid
+
+            with mock.patch.object(seat_runner, "_owner_uid", foreign_operator_dir):
+                self.refused(self.payload(), "owned by")
+        with self.subTest(aspect="every hard check resists --override"):
+            self.reset()
+            plain = os.path.join(self.root, "plain-export")
+            os.makedirs(plain, exist_ok=True)
+            for over, needle, rows in (({"cwd": plain}, "git root", 1),
+                                       ({"db_path": self.repo}, "not a regular file", 0),
+                                       ({"log": os.path.join(self.repo, "run.log")}, ".devrun", 1)):
+                self.refused(self.payload(override="please", **over), needle, rows=rows)
+
+
+class BriefValidationTest(OrchestrationTest):
+    def test_brief_validation(self):
+        """Spec §4: exactly one absolute writable-root equal to cwd, plus stored-byte and hash equality."""
+        def rewrite(data):
+            with open(self.brief, "wb") as handle:
+                handle.write(data)
+            return __import__("hashlib").sha256(data).hexdigest()
+
+        with self.subTest(aspect="a stored byte-equal brief with the matching hash is accepted"):
+            self.reset()
+            conn = self.call(self.payload())
+            self.assertEqual((conn.frames[0][0], conn.frames[-1][0]), ("accepted", "finished"), conn.frames)
+            self.assertEqual(self.ledger_row(conn.run_id)["kind"], "seat")
+        with self.subTest(aspect="missing, unreadable and invalid-UTF-8 briefs refuse"):
+            self.reset()
+            self.refused(self.payload(brief_path=os.path.join(self.root, "absent.md")), "brief")
+            unreadable = os.path.join(self.briefs, "unreadable.md")
+            with open(unreadable, "wb") as handle:
+                handle.write(self.brief_bytes)
+            os.chmod(unreadable, 0o000)
+            try:
+                self.refused(self.payload(brief_path=unreadable), "brief")
+            finally:
+                os.chmod(unreadable, 0o600)
+            bad = os.path.join(self.briefs, "bad.md")
+            data = b"writable-root: " + os.fsencode(self.repo) + b"\n\xff\xfe"
+            with open(bad, "wb") as handle:
+                handle.write(data)
+            self.refused(self.payload(brief_path=bad, brief_sha256=__import__("hashlib")
+                                      .sha256(data).hexdigest()), "UTF-8")
+            self.refused(self.payload(brief_path="relative/BRIEF.md"), "absolute")
+        with self.subTest(aspect="missing, duplicate, relative and free-text writable roots refuse"):
+            self.reset()
+            cases = {
+                "missing": b"# no root here\n",
+                "duplicate": (f"writable-root: {self.repo}\nwritable-root: {self.repo}\n").encode(),
+                "relative": b"writable-root: repo\n",
+                "free-text": f"the root is {self.repo}\n".encode(),
+                "empty": b"writable-root:\n",
+            }
+            for name, data in cases.items():
+                with self.subTest(case=name):
+                    self.refused(self.payload(brief_sha256=rewrite(data)), "writable-root")
+        with self.subTest(aspect="a writable root that is not the cwd refuses"):
+            self.reset()
+            other = os.path.join(self.root, "elsewhere")
+            os.makedirs(other, exist_ok=True)
+            data = f"writable-root: {other}\n".encode()
+            self.refused(self.payload(brief_sha256=rewrite(data)), "writable-root")
+        with self.subTest(aspect="a hash mismatch refuses"):
+            self.reset()
+            self.refused(self.payload(brief_sha256="0" * 64), "hash")
+        with self.subTest(aspect="a brief with no stored byte-equal copy refuses"):
+            self.reset()
+            changed = f"# Task brief\n\nwritable-root: {self.repo}\n".encode()
+            other = os.path.join(self.root, "changed.md")
+            with open(other, "wb") as handle:
+                handle.write(changed)
+            self.refused(self.payload(brief_path=other,
+                                      brief_sha256=__import__("hashlib").sha256(changed).hexdigest()),
+                         "stored")
+        with self.subTest(aspect="a byte-equal brief elsewhere on disk is accepted"):
+            # Spec §4 makes the stored rule byte equality, not the caller's path: an identical brief outside
+            # `briefs/` is accepted because a byte-equal stored copy exists.
+            self.reset()
+            stray = os.path.join(self.root, "stray.md")
+            with open(stray, "wb") as handle:
+                handle.write(self.brief_bytes)
+            conn = self.call(self.payload(brief_path=stray))
+            self.assertEqual((conn.frames[0][0], conn.frames[-1][0]), ("accepted", "finished"), conn.frames)
+
+
+# =========================================================================================================
+# PX8 Task 9 (R2, R3, R4, R12; AC2, AC3): the CLI through the validated host runner, and its guards.
+# =========================================================================================================
+class CliGuardsTest(RunnerTest):
+    """`anjir seat-run` as the CLI client: guard-only overrides, the racing model-history insertion, the
+    preserved env/actor/address/harness_ref/status behaviour, `--brief` and the unreachable-runner rule.
+
+    Every case drives the **real CLI** (in this process, or as a subprocess for the dispatch path itself)
+    against the shared fixture runner from `test_seat_runs_process`: production `serve`/`handle_request` and
+    real transport, with the backend, self-test, completion, marker, ingestion, home and spawn seams doubled
+    and a recognized-basename harness double under TMPDIR. No test starts sandbox-exec, bwrap, the real daemon
+    or the production endpoint, and nothing spawns the command locally.
+    """
+
+    def setUp(self):
+        super().setUp()
+        from test_seat_runs_process import RunnerHarness
+        self.harness = RunnerHarness(self, self.root, slice="px8", project="px8cli")
+        self.repo = self.harness.repo
+        self.ops = self.harness.ops
+        self.ledger = self.harness.ledger
+        self.brief = self.harness.brief
+        conn = sqlite3.connect(self.ledger)  # the ledger exists before the first seeded row
+        conn.close()
+        import anjirlib.core.db as db_module
+        db_module.connect(self.ledger).close()
+        self.harness.start()
+
+    # -- the CLI, in this process (the race and the preserved contracts) ----------------------------------
+    def cli(self, cmd, *, phase="develop", seat="developer", model="m1", log=None, brief=True, env=(),
+            override=(), harness_ref=(), cwd=None, extra=()):
+        """Call `anjir.main(["seat-run", ...])` in this process; returns `(rc, stdout, stderr, log)`."""
+        CliGuardsTest._serial = getattr(CliGuardsTest, "_serial", 0) + 1
+        log = log or os.path.join(self.ops, f"cli-{CliGuardsTest._serial}.log")
+        argv = ["seat-run", "--slice=px8", f"--phase={phase}", f"--seat={seat}", f"--model={model}",
+                f"--log={log}"]
+        if brief is not False:
+            argv.append(f"--brief={self.brief if brief is True else brief}")
+        argv += [f"--env={value}" for value in env] + list(override)
+        argv += [f"--harness-ref={ref}" for ref in harness_ref] + list(extra)
+        argv += ["--", *cmd]
+        rc, out, err = self._main(argv, cwd or self.repo)
+        return rc, out, err, log
+
+    def _main(self, argv, cwd, client=None):
+        """Call `anjir.main` in this process with real text streams and the in-process fixture runner.
+
+        Spec §3 sends the caller's three descriptors to the runner, which writes the ordinary start/end lines
+        there, so `sys.stdout`/`sys.stderr` must be real text files (an `io.StringIO` has no descriptor, and a
+        tee would hide the runner's own writes). The files are read back for the assertions.
+        """
+        import anjir
+        from test_seat_runs_process import LocalRunner, clean_env
+        out_path = os.path.join(self.root, f"cli-out-{uuid.uuid4().hex[:8]}.txt")
+        err_path = os.path.join(self.root, f"cli-err-{uuid.uuid4().hex[:8]}.txt")
+        # An explicit client seam replaces the in-process runner entirely: an unreachable endpoint must be
+        # observed by the real client code, not shadowed by a second patch of the same attribute.
+        stack = mock.patch("anjirlib.core.seat_recorder._runner_client", client) if client else _null()
+        runner = _null() if client else LocalRunner(self, self.harness)
+        with open(os.devnull, "r") as stdin, open(out_path, "w", encoding="utf-8") as out, \
+             open(err_path, "w", encoding="utf-8") as err, \
+             mock.patch.dict(os.environ, {**clean_env(), "ANJIR_DB": self.ledger}, clear=True), \
+             mock.patch("os.getcwd", return_value=cwd), \
+             mock.patch.object(sys, "stdin", stdin), \
+             mock.patch.object(sys, "stdout", out), mock.patch.object(sys, "stderr", err), \
+             stack, runner:
+            rc = anjir.main(argv)
+        with open(out_path, encoding="utf-8", errors="replace") as handle:
+            stdout = handle.read()
+        with open(err_path, encoding="utf-8", errors="replace") as handle:
+            stderr = handle.read()
+        return rc, stdout, stderr
+
+    def row_for(self, log):
+        """The single ledger row whose log is `log` (rows can share a patched clock, so never index by time)."""
+        found = [row for row in self.harness.rows() if row["log"] == log]
+        self.assertEqual(len(found), 1, found)
+        return found[0]
+
+    def test_cli_guards(self):
+        """Spec §3/§4 + AC3: guard-only overrides, racing insertion, preserved contracts, no local spawn."""
+        with self.subTest(aspect="a guard-only override starts the run and stores the rule on its row"):
+            self.seed_first_pass("m1")
+            rc, out, err, log = self.cli(self.child("pass"), phase="qa", model="m1")
+            self.assertEqual(rc, 2, err)
+            self.assertIn("anjir: seat-run: refused: model-separation", err)
+            self.assertIn("not started; --override REASON starts it", err)
+            self.assertFalse(os.path.exists(log), "a refused run must not open its log")
+            self.assertEqual(self.row_for(log)["kind"], "refusal")
+            rc, out, err, log = self.cli(self.child("pass"), phase="qa", model="m1",
+                                         override=["--override=why"])
+            self.assertEqual(rc, 0, err)
+            row = self.row_for(log)
+            self.assertEqual(row["kind"], "seat")
+            self.assertEqual(row["override_reason"], "model-separation: why")
+            self.assertEqual(row["phase"], "qa")
+            self.assertIn("anjir: seat-run: overridden: model-separation", err)
+            self.assertEqual(len(self.harness.refusals()), 1)
+
+        with self.subTest(aspect="a hard refusal cannot be overridden"):
+            outside = os.path.join(self.root, "plain")
+            os.makedirs(outside, exist_ok=True)
+            log = os.path.join(self.ops, "plain.log")
+            rc, out, err, log = self.cli(self.child("pass"), cwd=outside, log=log,
+                                         override=["--override=why"])
+            self.assertEqual(rc, 2, err)
+            self.assertIn("no-project", err)
+            self.assertNotIn("not started; --override REASON starts it", err)
+            self.assertFalse(os.path.exists(log))
+            self.assertEqual(self.row_for(log)["kind"], "refusal")
+            self.assertEqual(self.harness.spawns(), [], "a hard refusal never reached the runner's spawn")
+
+        with self.subTest(aspect="a racing model-history insertion refuses the loser and keeps one row"):
+            # Two real CLI subprocesses against the one started fixture runner, both with the same model: the
+            # runner's insertion transaction is what serializes them, so exactly one row is executed and the
+            # other client gets one recorded refusal (model-separation if first-pass inserted first,
+            # no-first-pass if the qa request won the race).
+            procs = [self.harness.cli_popen(self.child("pass"), phase=phase, model="race")[0]
+                     for phase in ("first-pass", "qa")]
+            got = [proc.communicate(timeout=120) for proc in procs]
+            self.assertEqual(sorted(proc.returncode for proc in procs), [0, 2],
+                             [err for _out, err in got])
+            self.assertEqual(sum("anjir: seat-run: refused:" in err for _out, err in got), 1)
+            executed = [row for row in self.harness.executed() if row["model"] == "race"]
+            refusals = [row for row in self.harness.refusals() if row["model"] == "race"]
+            self.assertEqual((len(executed), len(refusals)), (1, 1), (executed, refusals))
+            self.assertTrue(any(name in refusals[0]["refusal_reason"]
+                                for name in ("model-separation", "no-first-pass")), refusals[0])
+            self.assertNotEqual(executed[0]["phase"], refusals[0]["phase"])
+
+        with self.subTest(aspect="env, actor, address and harness_ref are preserved"):
+            roster = os.path.join(os.path.dirname(self.ledger), "roster.toml")
+            with open(roster, "w", encoding="utf-8") as handle:
+                handle.write('[actors.ana]\nname = "Ana"\nmodel = "gpt-6-luna"\n\n'
+                             '[seats.developer]\nnickname = "Dev"\nposition = "Developer"\n'
+                             'actors = ["ana"]\n')
+            try:
+                rc, out, err, log = self.cli(self.child("pass"), model="gpt-6-luna",
+                                             env=["ANTHROPIC_MODEL=explicit-value"],
+                                             harness_ref=["harness-session-1"])
+            finally:
+                os.unlink(roster)  # the next subtest must not inherit this roster's seats
+            self.assertEqual(rc, 0, err)
+            self.assertIn("actor=ana seat_address=developer@px8cli", out.splitlines()[0])
+            self.assertIn("env=ANTHROPIC_MODEL", out.splitlines()[0])
+            row = self.row_for(log)
+            self.assertEqual((row["actor"], row["seat_address"], row["harness_ref"]),
+                             ("ana", "developer@px8cli", "harness-session-1"))
+            payloads = self.harness.seen_payloads()
+            self.assertEqual(payloads[-1]["env_names"], ["ANTHROPIC_MODEL"])
+            self.assertEqual(payloads[-1]["env"]["ANTHROPIC_MODEL"], "explicit-value")
+            self.assertNotIn("explicit-value", repr({key: row[key] for key in
+                                                     ("command", "cwd", "log", "refusal_reason")}))
+
+        with self.subTest(aspect="the child's raw status and the log verdict are preserved"):
+            rc, out, err, log = self.cli(self.child("import sys; print('OK'); sys.exit(7)"))
+            self.assertEqual(rc, 7, err)
+            row = self.row_for(log)
+            self.assertEqual((row["exit_code"], row["verdict"], row["verdict_line"]), (7, "error", "OK"))
+
+        with self.subTest(aspect="an unreachable runner exits 2 and never spawns locally"):
+            marker = os.path.join(self.root, "local-spawn")
+            log = os.path.join(self.ops, "unreachable.log")
+            argv = ["seat-run", "--slice=px8", "--phase=develop", "--seat=developer", "--model=m1",
+                    f"--log={log}", f"--brief={self.brief}", "--",
+                    *self.child(f"open({marker!r}, 'w').close()")]
+            before = len(self.harness.spawns())
+            rc, out, err = self._main(argv, self.repo,
+                                      client=lambda: seat_runner.connect_runner(
+                                          self.fixture_endpoint("norunner")))
+            self.assertEqual(rc, 2, err)
+            self.assertIn("unreachable", err)
+            self.assertFalse(os.path.exists(marker), "the CLI spawned the command locally")
+            self.assertFalse(os.path.exists(log))
+            self.assertEqual(len(self.harness.spawns()), before)
+
+        with self.subTest(aspect="--brief is required and a single occurrence"):
+            before = len(self.harness.spawns())
+            rc, out, err, log = self.cli(self.child("pass"), brief=False)
+            self.assertEqual(rc, 2)
+            self.assertIn("--brief", err)
+            rc, out, err, log = self.cli(self.child("pass"), log=os.path.join(self.ops, "twice.log"),
+                                         extra=[f"--brief={self.brief}"])
+            self.assertEqual(rc, 2)
+            self.assertIn("--brief given twice", err)
+            rc, out, err, log = self.cli(self.child("pass"), brief=os.path.join(self.root, "absent.md"))
+            self.assertEqual(rc, 2)
+            self.assertIn("brief", err)
+            self.assertEqual(len(self.harness.spawns()), before)
+
+        with self.subTest(aspect="the CLI subprocess reaches the fixture runner"):
+            run, log = self.harness.run_cli(self.harness.command("print('OK')"))
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertTrue(run.stdout.startswith("seat-run r-"), run.stdout)
+            self.assertEqual(self.harness.executed()[-1]["verdict"], "ok")
+            self.assertEqual(self.harness.executed()[-1]["log"], log)
+
+    def child(self, code):
+        """A recognized-basename harness double that execs the real python child (no production bypass)."""
+        return self.harness.command(code)
+
+    def seed_first_pass(self, model, serial="000001"):
+        """One ended executed `first-pass` row, so the `qa` phase guard has a real history to compare."""
+        conn = sqlite3.connect(self.ledger)
+        try:
+            conn.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,"
+                         "started_at,ended_at,kind) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                         (f"r-seeded{serial}", "px8", "first-pass", "reviewer", model, "px8cli", "claude",
+                          self.repo, os.path.join(self.ops, f"seed-{serial}.log"), 1.0, 2.0, "seat"))
+            conn.commit()
+        finally:
+            conn.close()
+
+# =========================================================================================================
+# PX8 Task 10 (R4, R16, R17; AC13, AC14): run areas, Pi continuation and the suite's own temp paths.
+# Every area/control/profile/ledger/socket path is below this test's owned TMPDIR; no test binds, connects to
+# or creates a production path, starts a real backend or the real daemon, and every fixture child is recorded,
+# terminated and asserted gone.
+# =========================================================================================================
+class AreaLifecycleTest(OrchestrationTest):
+    def test_area_lifecycle(self):
+        """Spec §14/AC13: two project areas, unsafe prefixes, exclusive mkdir, owner/0700/ancestors, full ids."""
+        with self.subTest(aspect="two projects get two canonical exclusive uid/0700 areas"):
+            self.reset()
+            first = seat_runner.allocate_area("alpha-0001" + "x" * 20, "r-" + "1" * 12, "darwin")
+            second = seat_runner.allocate_area("beta-0002" + "y" * 20, "r-" + "2" * 12, "darwin")
+            self.assertNotEqual(first, second)
+            self.assertEqual(os.path.dirname(os.path.dirname(first)), self.roots.area_root)
+            self.assertEqual(os.path.basename(os.path.dirname(first)), "alpha-00")
+            self.assertEqual(os.path.basename(os.path.dirname(second)), "beta-000")
+            self.assertEqual(os.path.basename(first), "r-" + "1" * 12)
+            for path in (first, second):
+                info = os.lstat(path)
+                self.assertTrue(stat.S_ISDIR(info.st_mode), path)
+                self.assertEqual(stat.S_IMODE(info.st_mode), 0o700, path)
+                self.assertEqual(info.st_uid, os.getuid(), path)
+                parent = os.path.dirname(path)
+                self.assertEqual(stat.S_IMODE(os.lstat(parent).st_mode), 0o700, parent)
+                self.assertEqual(os.lstat(parent).st_uid, os.getuid(), parent)
+                self.assertEqual(os.path.realpath(path), os.path.abspath(path))
+
+        with self.subTest(aspect="an unsafe project-id prefix is refused, never interpolated"):
+            for bad in ("", "../x", "/abs/path", "a/b", "..", ".", "a\\b", "a\nb", "a b", "a\x00b", "-lead"):
+                with self.subTest(prefix=bad):
+                    error = self._refusal(lambda bad=bad: seat_runner.allocate_area(
+                        bad, "r-" + "3" * 12, "darwin"))
+                    self.assertIn("prefix", str(error))
+            self.assertFalse(os.path.exists(os.path.join(self.roots.area_root, "..", "x")),
+                             "an unsafe prefix must never create a path outside the area root")
+
+        with self.subTest(aspect="an existing area is a collision and is never reused"):
+            self.reset()
+            run_id = "r-" + "4" * 12
+            path = seat_runner.allocate_area(self.project, run_id, "darwin")
+            marker = os.path.join(path, "first-run")
+            with open(marker, "w", encoding="utf-8") as handle:
+                handle.write("keep")
+            error = self._refusal(lambda: seat_runner.allocate_area(self.project, run_id, "darwin"))
+            self.assertIn("exists", str(error))
+            self.assertTrue(os.path.isfile(marker), "the collision must not remove the existing run's area")
+            # A different run id in the same project prefix still succeeds: a prefix collision never mixes runs.
+            other = seat_runner.allocate_area(self.project, "r-" + "5" * 12, "darwin")
+            self.assertEqual(os.path.dirname(other), os.path.dirname(path))
+            self.assertNotEqual(other, path)
+
+        with self.subTest(aspect="a symlinked or foreign-owned ancestor refuses"):
+            self.reset()
+            alias_root = os.path.join(self.root, "alias-root")
+            os.makedirs(alias_root)
+            os.symlink(alias_root, os.path.join(self.roots.area_root, "symlink-"))
+            error = self._refusal(lambda: seat_runner.allocate_area(
+                "symlink-" + "z" * 20, "r-" + "6" * 12, "darwin"))
+            self.assertIn("symlink", str(error))
+            real_owner = seat_runner._owner_uid
+            try:
+                seat_runner._owner_uid = lambda path: os.getuid() + 1
+                error = self._refusal(lambda: seat_runner.allocate_area(
+                    "foreign-" + "z" * 20, "r-" + "7" * 12, "darwin"))
+            finally:
+                seat_runner._owner_uid = real_owner
+            self.assertIn("owned by uid", str(error))
+
+        with self.subTest(aspect="the stored row keys are the full project id and this run's own id"):
+            self.reset()
+            conn = self.call(self.payload())
+            self.assertEqual(conn.frames[0][0], "accepted", conn.frames)
+            row = self.ledger_row(conn.run_id)
+            self.assertEqual(row["id"], conn.run_id)
+            self.assertEqual(row["project_id"], self.project, "the row keeps the full project id, not a prefix")
+            self.assertEqual(os.path.basename(os.path.realpath(row["run_area"])), row["id"])
+            self.assertEqual(os.path.dirname(os.path.dirname(os.path.realpath(row["run_area"]))),
+                             self.roots.area_root)
+            self.assertEqual(os.path.basename(os.path.dirname(os.path.realpath(row["run_area"]))),
+                             self.project[:8])
+            # Two runs of two projects never share an area, even under one runner and one ledger.
+            other_repo = os.path.join(self.root, "repo2")
+            os.makedirs(other_repo)
+            self.git(other_repo, "init", "-q")
+            self.write(os.path.join(other_repo, ".anjir", "project.toml"), 'schema=1\nid="otherproj"\n')
+            self.git(other_repo, "add", "-A")
+            self.git(other_repo, "commit", "-q", "-m", "root")
+            other_ops = os.path.join(other_repo, ".devrun", self.slice)
+            os.makedirs(os.path.join(other_ops, "briefs"))
+            other_brief = os.path.join(other_ops, "briefs", "seat.md")
+            data = ("# brief\n\n## Scope and writable root\n\n" f"writable-root: {other_repo}\n").encode()
+            with open(other_brief, "wb") as handle:
+                handle.write(data)
+            other = self.call(self.payload(cwd=other_repo, project_id="otherproj",
+                                           brief_path=other_brief,
+                                           brief_sha256=__import__("hashlib").sha256(data).hexdigest(),
+                                           log=os.path.join(other_ops, "run.log")))
+            self.assertEqual(other.frames[0][0], "accepted", other.frames)
+            first_area = os.path.realpath(self.ledger_row(conn.run_id)["run_area"])
+            second_area = os.path.realpath(self.ledger_row(other.run_id)["run_area"])
+            self.assertNotEqual(first_area, second_area)
+            self.assertNotEqual(os.path.dirname(first_area), os.path.dirname(second_area),
+                                "two projects never share a project-prefix directory")
+            # Every ancestor of both areas is a real directory owned by this uid.
+            for area in (first_area, second_area):
+                probe = area
+                while probe and probe != self.roots.area_root:
+                    self.assertFalse(os.path.islink(probe), probe)
+                    self.assertEqual(os.lstat(probe).st_uid, os.getuid(), probe)
+                    probe = os.path.dirname(probe)
+
+    def _refusal(self, fn):
+        """Run one call and return the AnjirError it raised (a wrong exception becomes a named assertion)."""
+        try:
+            fn()
+        except seat_runner.AnjirError as error:
+            self.assertEqual(error.code, 2, error)
+            return error
+        except BaseException as error:  # noqa: BLE001 -- asserted next
+            self.fail(f"expected AnjirError(2), got {error!r}")
+        self.fail("the call was accepted instead of refused")
+
+
+class PiContinuationTest(OrchestrationTest):
+    def test_pi_continuation(self):
+        """Spec §5/§14, AC13: A->B->C stay at A's stored effective directory; every bad resume refuses."""
+        pi = ["pi", "-p", "hi"]
+        pi_continue = ["pi", "-c", "-p", "hi"]
+
+        with self.subTest(aspect="a new Pi run stores its own area's pi-session"):
+            self.reset()
+            conn = self.call(self.payload(argv=pi))
+            self.assertEqual((conn.frames[0][0], conn.frames[-1][0]), ("accepted", "finished"), conn.frames)
+            row = self.ledger_row(conn.run_id)
+            self.assertEqual(row["command"], "pi")
+            expected = os.path.join(os.path.realpath(row["run_area"]), "pi-session")
+            self.assertEqual(row["pi_session_dir"], expected)
+            self.assertEqual(self.spawns[0]["kwargs"]["env"]["PI_SESSION_DIR"], expected)
+            self.assertTrue(os.path.isdir(expected), "a new Pi run's session directory is created")
+            # A new Pi run does not grant a resume directory (its own area already covers pi-session).
+            self.assertNotIn("resume", {grant["id"] for grant in self._expanded(conn.run_id)})
+
+        with self.subTest(aspect="A->B->C all continue at A's stored effective directory"):
+            self.reset()
+            first = self.call(self.payload(argv=pi))
+            a_dir = self.ledger_row(first.run_id)["pi_session_dir"]
+            with open(os.path.join(a_dir, "session.jsonl"), "w", encoding="utf-8") as handle:
+                handle.write("{}\n")
+            second = self.call(self.payload(argv=pi_continue, resume_run=first.run_id,
+                                            log=os.path.join(self.ops, "b.log")))
+            self.assertEqual(second.frames[0][0], "accepted", second.frames)
+            b_row = self.ledger_row(second.run_id)
+            self.assertEqual(b_row["pi_session_dir"], a_dir, "B follows A's stored directory")
+            self.assertNotEqual(os.path.realpath(b_row["run_area"]), os.path.dirname(a_dir))
+            self.assertEqual(self.spawns[-1]["kwargs"]["env"]["PI_SESSION_DIR"], a_dir)
+            # Only the stored directory is granted, not B's own area's pi-session.
+            resume = {g["id"]: g for g in self._expanded(second.run_id)}["resume"]
+            self.assertEqual(resume["path"], os.path.realpath(a_dir))
+            third = self.call(self.payload(argv=pi_continue, resume_run=second.run_id,
+                                           log=os.path.join(self.ops, "c.log")))
+            self.assertEqual(third.frames[0][0], "accepted", third.frames)
+            c_row = self.ledger_row(third.run_id)
+            self.assertEqual(c_row["pi_session_dir"], a_dir, "C continues at A's directory through B")
+
+        with self.subTest(aspect="missing, empty, foreign, active, non-Pi and moved resumes refuse"):
+            self.reset()
+            first = self.call(self.payload(argv=pi))
+            a_dir = self.ledger_row(first.run_id)["pi_session_dir"]
+            with open(os.path.join(a_dir, "session.jsonl"), "w", encoding="utf-8") as handle:
+                handle.write("{}\n")
+
+            def refused(payload, needle):
+                before = len(self.spawns)
+                sentinel = self.sentinel_text()
+                try:
+                    conn = self.call(payload)
+                except BaseException as error:  # noqa: BLE001 -- asserted as a named failure next
+                    # A resume refusal is a `refused` frame, never an exception escaping `handle_request`
+                    # (a missing stored directory must not surface as FileNotFoundError from the check itself).
+                    self.fail(f"the resume refusal for {needle!r} escaped as {error!r} instead of a refused "
+                              "frame")
+                self.assertEqual(conn.frames[0][0], "refused", conn.frames)
+                self.assertIn(needle, conn.frames[0][1]["reason"])
+                self.assertEqual(len(self.spawns), before, "a refused continuation never spawns")
+                self.assertEqual(self.sentinel_text(), sentinel,
+                                 "a refused continuation never ran the harness")
+                return conn
+
+            refused(self.payload(argv=pi_continue, resume_run="r-" + "f" * 12,
+                                 log=os.path.join(self.ops, "missing.log")), "no run row")
+            # empty stored directory
+            self._seed(run_id="r-" + "e" * 12, command="pi", pi_session_dir="")
+            refused(self.payload(argv=pi_continue, resume_run="r-" + "e" * 12,
+                                 log=os.path.join(self.ops, "empty.log")), "no stored session directory")
+            # foreign project/slice/seat
+            self._seed(run_id="r-" + "d" * 12, command="pi", pi_session_dir=a_dir, project_id="otherproj")
+            refused(self.payload(argv=pi_continue, resume_run="r-" + "d" * 12,
+                                 log=os.path.join(self.ops, "foreign.log")), "same-project")
+            self._seed(run_id="r-" + "c" * 12, command="pi", pi_session_dir=a_dir, seat="reviewer")
+            refused(self.payload(argv=pi_continue, resume_run="r-" + "c" * 12,
+                                 log=os.path.join(self.ops, "seat.log")), "same-project")
+            # active (not ended)
+            self._seed(run_id="r-" + "b" * 12, command="pi", pi_session_dir=a_dir, ended_at=None)
+            refused(self.payload(argv=pi_continue, resume_run="r-" + "b" * 12,
+                                 log=os.path.join(self.ops, "active.log")), "is not an ended")
+            # non-Pi
+            self._seed(run_id="r-" + "a" * 12, command="claude", pi_session_dir=a_dir)
+            refused(self.payload(argv=pi_continue, resume_run="r-" + "a" * 12,
+                                 log=os.path.join(self.ops, "nonpi.log")), "Pi seat")
+            # moved directory: the stored path no longer exists (spec §14's Trash move)
+            moved = os.path.join(self.root, "trash", "moved-session")
+            os.makedirs(moved)
+            with open(os.path.join(moved, "session.jsonl"), "w", encoding="utf-8") as handle:
+                handle.write("{}\n")
+            self._seed(run_id="r-" + "9" * 12, command="pi", pi_session_dir=moved)
+            shutil.rmtree(moved)
+            refused(self.payload(argv=pi_continue, resume_run="r-" + "9" * 12,
+                                 log=os.path.join(self.ops, "moved.log")), "is gone")
+            # a directory with no regular *.jsonl
+            empty_dir = os.path.join(self.root, "no-jsonl")
+            os.makedirs(empty_dir)
+            self._seed(run_id="r-" + "8" * 12, command="pi", pi_session_dir=empty_dir)
+            refused(self.payload(argv=pi_continue, resume_run="r-" + "8" * 12,
+                                 log=os.path.join(self.ops, "nojsonl.log")), "no regular *.jsonl")
+
+        with self.subTest(aspect="conflicting env and flag forms still refuse before any continuation"):
+            self.reset()
+            first = self.call(self.payload(argv=pi))
+            with open(os.path.join(self.ledger_row(first.run_id)["pi_session_dir"], "session.jsonl"), "w",
+                      encoding="utf-8") as handle:
+                handle.write("{}\n")
+            for argv, needle in ((["-r"], "pi"), (["--resume"], "pi"), (["--session-dir=/x"], "pi"),
+                                 (["-rc"], "pi")):
+                conn = self.call(self.payload(argv=["pi", *argv, "-p", "hi"],
+                                              resume_run=first.run_id,
+                                              log=os.path.join(self.ops, "flag.log")))
+                self.assertEqual(conn.frames[0][0], "refused", conn.frames)
+                self.assertIn(needle, conn.frames[0][1]["reason"])
+            # `-c` without resume, and resume without `-c`, are the coupling refusals.
+            for argv, resume, needle in ((["pi", "-c", "-p", "hi"], None, "--resume-run"),
+                                         (["pi", "-p", "hi"], first.run_id, "-c")):
+                conn = self.call(self.payload(argv=argv, resume_run=resume,
+                                              log=os.path.join(self.ops, "couple.log")))
+                self.assertEqual(conn.frames[0][0], "refused", conn.frames)
+                self.assertIn(needle, conn.frames[0][1]["reason"])
+            # An alternate Pi directory env redirect refuses (spec §5), resume or not.
+            conn = self.call(self.payload(argv=pi, env={"PI_SESSION_DIR": "/elsewhere"},
+                                          log=os.path.join(self.ops, "env.log")))
+            self.assertEqual(conn.frames[0][0], "refused", conn.frames)
+            self.assertIn("write list", conn.frames[0][1]["reason"])
+
+    def _seed(self, *, run_id, command, pi_session_dir, project_id=None, seat=None, ended_at=1.0):
+        """Seed one ended seat row directly, for the resume-refusal matrix (never an executed run)."""
+        conn = sqlite3.connect(self.ledger)
+        try:
+            conn.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,"
+                         "started_at,ended_at,kind,pi_session_dir,run_area) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                         (run_id, self.slice, "develop", seat or "developer", "m1",
+                          self.project if project_id is None else project_id, command, self.repo,
+                          os.path.join(self.ops, run_id + ".log"), 1.0, ended_at, "seat", pi_session_dir,
+                          os.path.join(self.roots.area_root, self.project[:8], run_id)))
+            conn.commit()
+        finally:
+            conn.close()
+
+    def _expanded(self, run_id):
+        """The expanded grants the fixture recorded for one run (from its stored write_list_json)."""
+        row = self.ledger_row(run_id)
+        self.assertIsNotNone(row, f"no row {run_id}")
+        return json.loads(row["write_list_json"])["grants"]
+
+
+class SuiteTmpdirTest(Base):
+    def test_suite_tmpdir(self):
+        """Spec §14/AC14: an outside-git TMPDIR, the byte budgets, and the five migrated socket fixtures."""
+        tmpdir = os.environ.get("TMPDIR")
+        self.assertTrue(tmpdir, "the suite requires TMPDIR (spec §14/AC14)")
+        real = os.path.realpath(tmpdir).rstrip("/") + "/"
+        with self.subTest(aspect="TMPDIR is outside every git tree"):
+            proc = subprocess.run(["git", "-C", tmpdir, "rev-parse", "--show-toplevel"],
+                                  capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=20)
+            self.assertNotEqual(proc.returncode, 0,
+                                f"TMPDIR {tmpdir} is inside the git tree {proc.stdout.strip()}")
+        with self.subTest(aspect="the command convention's byte bounds"):
+            # Production area `/private/tmp/anjir/<8>/<r-12hex>/` is 42 bytes; spec §14 prints 43 with the
+            # trailing-slash convention. The fixture TMPDIR cap keeps fixtures at or under that budget.
+            production = os.path.join("/private/tmp/anjir", "a" * 8, "r-" + "0" * 12)
+            self.assertEqual(len(os.fsencode(production)), 42)
+            self.assertEqual(len(os.fsencode(production + "/")), 43)
+            self.assertLessEqual(len(os.fsencode(real)), 43, real)
+            self.assertLessEqual(len(os.fsencode(real)) + 9 + 51, 103, real)
+        with self.subTest(aspect="an outside-seat fixture component and suffix stay inside the budget"):
+            root = tempfile.mkdtemp(prefix="", dir=os.environ["TMPDIR"])
+            self.addCleanup(shutil.rmtree, root, True)
+            component = os.sep + os.path.basename(root)
+            self.assertLessEqual(len(os.fsencode(component)), 9, component)
+            suffix = os.fsencode(os.path.join(root, "child", "anjir.sock"))[
+                len(os.fsencode(os.path.realpath(os.environ["TMPDIR"]).rstrip("/"))):]
+            self.assertLessEqual(len(suffix), 51, suffix)
+            self.assertLessEqual(len(os.fsencode(os.path.join(root, "child", "anjir.sock"))), 103)
+            self.assertTrue(fixture_socket(os.path.join(root, "child", "anjir.sock")))
+            over = os.path.join(root, "x" * 120)
+            with self.assertRaises(AssertionError):
+                fixture_socket(over)
+            # The adapter's own bind seam re-checks the same budget, so no fixture can bind out of bounds even
+            # if a call site forgets to; an over-budget path is refused before the socket exists.
+            from test_pi_adapter import _PiInjector
+            with self.assertRaises(AssertionError):
+                _PiInjector(over)
+            self.assertFalse(os.path.lexists(over), "an over-budget fixture path must never be bound")
+        with self.subTest(aspect="the five named socket fixtures keep the area and remove only their children"):
+            # Inside a seat the run area *is* each fixture's socket root (spec §14): no extra random parent. Each
+            # fixture's distinct identity is its own `pi/<nid>` child and socket/file suffix; cleanup removes that
+            # owned child only, so the area itself survives every one of the five cleanups.
+            area = os.path.join(os.path.realpath(os.environ["TMPDIR"]), "retained-area")
+            os.makedirs(area, mode=0o700, exist_ok=True)
+            self.addCleanup(shutil.rmtree, area, True)
+            case = _CleanupCase()
+            with mock.patch.dict(os.environ, {"ANJIR_SEAT_RUN": "r-" + "0" * 12, "TMPDIR": area}):
+                for tag, nid in (("pi-adapter", "01a13de1-0b13-7326-8174-d64fcd10179d"),
+                                 ("pi-send", "01a13de1-0b13-7326-8174-d64fcd10179e"),
+                                 ("pi-register", "01a13de1-0b13-7326-8174-d64fcd10179f")):
+                    self.assertEqual(fixture_root(case, tag), area, "no extra random parent inside the area")
+                    owned = fixture_child(case, area, "pi", nid)
+                    os.makedirs(owned, exist_ok=True)
+                    fixture_socket(os.path.join(owned, "anjir.sock"))
+                    with open(os.path.join(owned, "owned"), "w", encoding="utf-8") as handle:
+                        handle.write(tag)
+                for name in ("adapters", "verdicts"):
+                    self.assertEqual(fixture_root(case, name), area)
+                    path = fixture_socket(os.path.join(area, name + ".sock"))
+                    with open(path, "w", encoding="utf-8") as handle:
+                        handle.write(name)
+                    # The two single-socket fixtures register removal of their own file only (spec §14).
+                    case.addCleanup(lambda path=path: os.path.exists(path) and os.unlink(path))
+            self.assertTrue(os.path.isdir(area), "the run area must exist before the cleanups run")
+            case.run_cleanups()
+            self.assertTrue(os.path.isdir(area), "the run area must be retained after every fixture cleanup")
+            self.assertEqual(sorted(os.listdir(area)), [],
+                             "only the fixtures' owned children and files are removed, never the area")
+        with self.subTest(aspect="no hard-coded /tmp socket root or PermissionError skip remains"):
+            tests_dir = os.path.dirname(os.path.abspath(__file__))
+            source = {}
+            for name in ("test_pi_adapter.py", "test_send.py", "test_pi_register.py",
+                         "test_adapters.py", "test_verdicts.py"):
+                with open(os.path.join(tests_dir, name), encoding="utf-8") as handle:
+                    source[name] = handle.read()
+            for name in ("test_pi_adapter.py", "test_send.py", "test_pi_register.py"):
+                self.assertNotIn('mkdtemp(dir="/tmp"', source[name], name)
+                self.assertNotIn("anjir-pi-", source[name], f"{name} still names the old /tmp fixture prefix")
+                self.assertIn("fixture_root(self", source[name], name)
+            for name in ("test_pi_adapter.py", "test_pi_register.py"):
+                # The three named Pi fixture set-ups and the adapter/injector binds must not keep the incidental
+                # skip branches (spec §14/AC14: a fixture bind failure is a test failure).
+                self.assertNotIn("sandbox denies bind()", source[name], f"{name} keeps an incidental skip")
+                self.assertIn("fixture_socket(", source[name], f"{name} has no byte-checked bind")
+            for name, method in (("test_adapters.py", "test_claude_deliver_over_socket"),
+                                 ("test_verdicts.py", "test_liveness_for_orphans")):
+                body = self._method_source(source[name], method)
+                self.assertNotIn('"/tmp"', body, f"{name}:{method} still binds under /tmp")
+                self.assertNotIn("skipTest", body, f"{name}:{method} still has an incidental skip")
+                self.assertIn("fixture_root(self", body, f"{name}:{method} has no TMPDIR-owned root")
+                self.assertIn("fixture_socket(", body, f"{name}:{method} has no byte-checked bind")
+                self.assertIn("addCleanup", body, f"{name}:{method} removes no owned socket file")
+
+    @staticmethod
+    def _method_source(text, name):
+        """The exact source segment of one top-level method in a test module (AST, not a text search)."""
+        import ast
+        tree = ast.parse(text)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef) and node.name == name:
+                return ast.get_source_segment(text, node)
+        raise AssertionError(f"method {name} not found")
+
+
+class _CleanupCase:
+    """A minimal TestCase-shaped object that only collects `addCleanup` callables."""
+
+    def __init__(self):
+        self._cleanups = []
+
+    def addCleanup(self, fn, *args, **kwargs):
+        self._cleanups.append((fn, args, kwargs))
+
+    def run_cleanups(self):
+        while self._cleanups:
+            fn, args, kwargs = self._cleanups.pop()
+            fn(*args, **kwargs)
+
+class _null:
+    """A no-op context manager, so `_main`'s patch stack reads the same with or without a client override."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False

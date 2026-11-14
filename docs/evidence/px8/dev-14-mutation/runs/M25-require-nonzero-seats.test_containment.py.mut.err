@@ -1,0 +1,89 @@
+....FFF.........F...
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='zero-seats')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 216, in query_pass_matrix
+    case.assertEqual(rc, 0, text)
+AssertionError: 2 != 0 : containment project=p-none slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='inclusive-cutoff')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 234, in query_pass_matrix
+    case.assertEqual((rc, text.splitlines()[0].split()[-2:]), (0, ["seats=0", "result=pass"]), text)
+AssertionError: Tuples differ: (2, ['seats=0', 'result=error']) != (0, ['seats=0', 'result=pass'])
+
+First differing element 0:
+2
+0
+
+- (2, ['seats=0', 'result=error'])
+?  ^                      ^^^^^
+
++ (0, ['seats=0', 'result=pass'])
+?  ^                      ^^^^
+ : containment project=p-cut-before slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+refusals
+pm-sessions
+warnings []
+
+======================================================================
+FAIL: test_clean_tree_exits_0_with_no_output (test_containment.TestContainmentBehavior.test_clean_tree_exits_0_with_no_output) (query='refusal-and-pm-never-set-exit')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 243, in query_pass_matrix
+    case.assertEqual((rc, text.splitlines()[0].split()[-2:]), (0, ["seats=0", "result=pass"]), text)
+AssertionError: Tuples differ: (2, ['seats=0', 'result=error']) != (0, ['seats=0', 'result=pass'])
+
+First differing element 0:
+2
+0
+
+- (2, ['seats=0', 'result=error'])
+?  ^                      ^^^^^
+
++ (0, ['seats=0', 'result=pass'])
+?  ^                      ^^^^
+ : containment project=p-only slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+refusals
+  r-ref reason="refused"
+pm-sessions
+  pm-session r-pm kind=pm-session backend=- self-test=- state=active
+    marker=- peak-events-per-second=-
+    denied count=0
+    expected-denied count=0 paths=[]
+    allowed-shared count=0 paths=[]
+    unresolved count=0 paths=[]
+warnings []
+
+======================================================================
+FAIL: test_root_and_scratch_descendants_are_allowed (test_containment.TestContainmentBehavior.test_root_and_scratch_descendants_are_allowed) (query='foreign-project-and-slice-excluded')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-14/tests/test_containment.py", line 296, in query_verdict_matrix
+    case.assertEqual((rc, text.splitlines()[0].split()[-2:]), (0, ["seats=0", "result=pass"]), text)
+AssertionError: Tuples differ: (2, ['seats=0', 'result=error']) != (0, ['seats=0', 'result=pass'])
+
+First differing element 0:
+2
+0
+
+- (2, ['seats=0', 'result=error'])
+?  ^                      ^^^^^
+
++ (0, ['seats=0', 'result=pass'])
+?  ^                      ^^^^
+ : containment project=p-f slice=px8 since=2023-11-14T22:13:20Z seats=0 result=error
+refusals
+pm-sessions
+warnings []
+
+----------------------------------------------------------------------
+Ran 18 tests in 3.625s
+
+FAILED (failures=4)

@@ -1,0 +1,34 @@
+....FFF.
+======================================================================
+FAIL: test_p3_owned_stdin_and_prompt (test_pf_recorder.PFRecorderWiredTest.test_p3_owned_stdin_and_prompt) (case='Pi and Codex receive EOF and exactly one fixed prompt')
+AC12: Claude receives the checked bytes and EOF; Pi/Codex the fixed prompt; caller stdin is unused.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1-tmp/tree6022/tests/test_pf_recorder.py", line 1323, in test_p3_owned_stdin_and_prompt
+    self.assertEqual(rc, 0, (harness, err.getvalue()))
+AssertionError: 2 != 0 : ('/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1-tmp/pip/tmpf4548ewo/fake bin/codex', 'anjir: seat-run: pf: P3: unsupported harness argv: codex needs exec first\n')
+
+======================================================================
+FAIL: test_p3_owned_stdin_and_prompt (test_pf_recorder.PFRecorderWiredTest.test_p3_owned_stdin_and_prompt) (case="log capture merges the child's stdout and stderr")
+AC12: Claude receives the checked bytes and EOF; Pi/Codex the fixed prompt; caller stdin is unused.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1-tmp/tree6022/tests/test_pf_recorder.py", line 1343, in test_p3_owned_stdin_and_prompt
+    self.assertEqual(rc, 0, err)
+AssertionError: 2 != 0 : anjir: seat-run: pf: P2: unreadable capacity
+
+
+======================================================================
+FAIL: test_p3_owned_stdin_and_prompt (test_pf_recorder.PFRecorderWiredTest.test_p3_owned_stdin_and_prompt) (case='signal handlers are installed before the start line and restored after')
+AC12: Claude receives the checked bytes and EOF; Pi/Codex the fixed prompt; caller stdin is unused.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-pf-fix1-tmp/tree6022/tests/test_pf_recorder.py", line 1372, in test_p3_owned_stdin_and_prompt
+    self.assertEqual(rc, 0, err)
+AssertionError: 2 != 0 : anjir: seat-run: pf: P2: unreadable capacity
+
+
+----------------------------------------------------------------------
+Ran 6 tests in 9.397s
+
+FAILED (failures=3)

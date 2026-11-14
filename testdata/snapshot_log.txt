@@ -1,0 +1,6 @@
+--- 2026-09-21T14:13:20 msg_id=m-000000000001 from=cc to=terra model=fake-model status=sent answered_by=m-000000000002 hop=1 reply_to=-
+please review
+--- 2026-09-21T14:13:20 msg_id=m-000000000002 from=terra to=cc model=fake-model status=sent answered_by=m-000000000003 hop=2 reply_to=m-000000000001
+looks fine, one nit
+--- 2026-09-21T14:13:20 msg_id=m-000000000003 from=cc to=terra model=fake-model status=sent unacked hop=3 reply_to=m-000000000002 asks_verdict
+fixed the nit

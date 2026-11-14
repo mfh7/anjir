@@ -1,0 +1,146 @@
+diff --git a/tests/test_seat_runs.py b/tests/test_seat_runs.py
+index a864ff8..ab844ae 100644
+--- a/tests/test_seat_runs.py
++++ b/tests/test_seat_runs.py
+@@ -24,8 +24,15 @@ class SchemaTest(Base):
+         self.assertEqual(kinds.get("seat_runs_slice"), "index")
+         self.assertEqual(conn.execute("SELECT name FROM sessions").fetchone()["name"], "s1")
+         cols = [r["name"] for r in conn.execute("PRAGMA table_info(seat_runs)")]
+-        self.assertEqual(cols, ["id", "slice", "phase", "seat", "model", "project_id", "command", "cwd", "log",
+-                                "started_at", "ended_at", "exit_code", "verdict", "verdict_line"])
++        self.assertEqual(cols, ["id", "slice", "phase", "seat", "model", "project_id", "command", "cwd", "log", "started_at", "ended_at", "exit_code", "verdict", "verdict_line", "override_reason"])
++        old_column = db.SCHEMA.replace(", override_reason TEXT", "")
++        old_column_path = os.path.join(self.tmp.name, "old-column.db")
++        raw = sqlite3.connect(old_column_path)
++        raw.executescript(old_column)
++        raw.close()
++        migrated = db.connect(old_column_path)
++        self.addCleanup(migrated.close)
++        self.assertIn("override_reason", [r["name"] for r in migrated.execute("PRAGMA table_info(seat_runs)")])
+ 
+ 
+ class PureTest(unittest.TestCase):
+@@ -190,6 +197,10 @@ class PureTest(unittest.TestCase):
+         self.assertEqual(seat_runs.guard_rules(c8, "px7", "plan", "review", "claude-reset", "p"), [seat_runs.Rule("claude-two-blocks", "seat review has two blocking Claude runs in phase plan since its last ok (r-b7, r-b8)")])
+         c8.execute("DELETE FROM seat_runs"); r8("r-b1", "blocking", 20, model="claude-blocks"); r8("r-b2", "blocked", 24, model="claude-blocks"); r8("r-other-slice-ok", "ok", 60, model="claude-blocks", slice="other")
+         self.assertEqual(seat_runs.guard_rules(c8, "px7", "plan", "review", "claude-blocks", "p"), two)
++        c8.execute("DELETE FROM seat_runs")
++        c8.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at,ended_at,verdict,override_reason) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", ("r-overridden", "px7", "plan", "review", "claude-override", "p", "c", "/w", "/l", 50, 50, "blocked", "reason"))
++        r8("r-after-override", "blocking", 51, model="claude-override")
++        self.assertEqual(seat_runs.guard_rules(c8, "px7", "plan", "review", "claude-override", "p"), [seat_runs.Rule("claude-two-blocks", "seat review has two blocking Claude runs in phase plan since its last ok (r-overridden, r-after-override)")])
+ 
+     def test_s03_union_minutes(self):
+         self.assertEqual(seat_runs.union_minutes([(0, 600), (300, 900), (1200, 1800)]), 25.0)
+@@ -207,20 +218,22 @@ class RowTest(Base):
+         keys = ("slice", "phase", "seat", "model", "project_id", "command", "cwd", "log", "started_at")
+         self.assertEqual([row[k] for k in keys],
+                          ["px3", "develop", "developer", "m1", "abc", "claude", "/w", "/w/l.log", 100.0])
+-        for k in ("ended_at", "exit_code", "verdict", "verdict_line"):
++        for k in ("ended_at", "exit_code", "verdict", "verdict_line", "override_reason"):
+             self.assertIsNone(row[k])
+         seat_runs.finish(self.conn, rid, 160.0, 3, "error", "OK")
+         row = self.conn.execute(q, (rid,)).fetchone()
+-        self.assertEqual([row[k] for k in ("ended_at", "exit_code", "verdict", "verdict_line")], [160.0, 3, "error", "OK"])
+-        rid2 = seat_runs.start(self.conn, "px3", "qa", "qa", "m1", None, "claude", "/w", "/w/l2.log", 101.0)
+-        self.assertIsNone(self.conn.execute(q, (rid2,)).fetchone()["project_id"])
++        self.assertEqual([row[k] for k in ("ended_at", "exit_code", "verdict", "verdict_line", "override_reason")], [160.0, 3, "error", "OK", None])
++        rid2 = seat_runs.start(self.conn, "px3", "qa", "qa", "m1", None, "claude", "/w", "/w/l2.log", 101.0,
++                               override_reason="model-separation: why")
++        row = self.conn.execute(q, (rid2,)).fetchone()
++        self.assertIsNone(row["project_id"])
++        self.assertEqual(row["override_reason"], "model-separation: why")
+ 
+ 
+-def add_run(conn, rid, phase, seat, model, project, start, end, exit_code=None, verdict=None, line=None, slice="f12"):
+-    conn.execute("INSERT INTO seat_runs(id, slice, phase, seat, model, project_id, command, cwd, log, started_at,"
+-                 " ended_at, exit_code, verdict, verdict_line) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
++def add_run(conn, rid, phase, seat, model, project, start, end, exit_code=None, verdict=None, line=None, slice="f12", override=None):
++    conn.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at,ended_at,exit_code,verdict,verdict_line,override_reason) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                  (rid, slice, phase, seat, model, project, "claude", "/w", f"/w/{rid}.log", T0 + start,
+-                  None if end is None else T0 + end, exit_code, verdict, line))
++                  None if end is None else T0 + end, exit_code, verdict, line, override))
+ 
+ 
+ FIXTURE = [
+@@ -262,14 +275,14 @@ EXPECTED = "\n".join([
+     "",
+     "## Runs",
+     "",
+-    "| Id | Phase | Seat | Model | Start | End | Min | Exit | Verdict | Verdict line |",
+-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+-    "| r-000000000001 | plan | plan-author | opus | 2023-11-14 22:00 | 2023-11-14 22:10 | 10.0 | 0 | ok | OK |",
+-    "| r-000000000002 | plan | plan-review | opus | 2023-11-14 22:05 | 2023-11-14 22:15 | 10.0 | 0 | blocking | blocking: x |",
+-    "| r-000000000003 | develop | developer | deepseek | 2023-11-14 22:20 | 2023-11-14 22:30 | 10.0 | 0 | none |  |",
+-    "| r-000000000004 | code-review | code-review | glm | 2023-11-14 22:30 | 2023-11-14 22:35 | 5.0 | 3 | error | OK |",
+-    "| r-000000000005 | code-review | terra | terra | 2023-11-14 22:35 | 2023-11-14 22:40 | 5.0 | 0 | blocked | blocked: needs input |",
+-    "| r-000000000006 | qa | qa | glm | 2023-11-14 22:40 | — | — | — | open |  |",
++    "| Id | Phase | Seat | Model | Start | End | Min | Exit | Verdict | Verdict line | Override |",
++    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
++    "| r-000000000001 | plan | plan-author | opus | 2023-11-14 22:00 | 2023-11-14 22:10 | 10.0 | 0 | ok | OK |  |",
++    "| r-000000000002 | plan | plan-review | opus | 2023-11-14 22:05 | 2023-11-14 22:15 | 10.0 | 0 | blocking | blocking: x |  |",
++    "| r-000000000003 | develop | developer | deepseek | 2023-11-14 22:20 | 2023-11-14 22:30 | 10.0 | 0 | none |  |  |",
++    "| r-000000000004 | code-review | code-review | glm | 2023-11-14 22:30 | 2023-11-14 22:35 | 5.0 | 3 | error | OK |  |",
++    "| r-000000000005 | code-review | terra | terra | 2023-11-14 22:35 | 2023-11-14 22:40 | 5.0 | 0 | blocked | blocked: needs input |  |",
++    "| r-000000000006 | qa | qa | glm | 2023-11-14 22:40 | — | — | — | open |  |  |",
+ ])
+ 
+ 
+@@ -307,6 +320,27 @@ class ReportTest(Base):
+         ro = db.connect(path, readonly=True)
+         self.addCleanup(ro.close)
+         self.assertEqual(seat_runs.report_text(ro, "f12"), (1, "slice f12: no seat runs"))
++        # R6: an old readonly database whose seat_runs table lacks override_reason still renders metrics,
++        # with an empty Override cell.
++        old2 = db.SCHEMA.split("CREATE TABLE IF NOT EXISTS seat_runs")[0]
++        path2 = os.path.join(self.tmp.name, "old2.db")
++        raw = sqlite3.connect(path2)
++        raw.executescript(old2)
++        raw.execute("CREATE TABLE seat_runs(id TEXT PRIMARY KEY, slice TEXT NOT NULL, phase TEXT NOT NULL,"
++                    " seat TEXT NOT NULL, model TEXT NOT NULL, project_id TEXT, command TEXT NOT NULL,"
++                    " cwd TEXT NOT NULL, log TEXT NOT NULL, started_at REAL NOT NULL, ended_at REAL,"
++                    " exit_code INTEGER, verdict TEXT, verdict_line TEXT)")
++        raw.execute("INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at,"
++                    "ended_at,exit_code,verdict,verdict_line) VALUES('r-0000000000d1','f12','plan','p','m','p1',"
++                    "'claude','/w','/w/l.log',1000.0,1060.0,0,'ok','OK')")
++        raw.commit()
++        raw.close()
++        ro2 = db.connect(path2, readonly=True)
++        self.addCleanup(ro2.close)
++        rc, text = seat_runs.report_text(ro2, "f12")
++        self.assertEqual(rc, 0)
++        self.assertIn("| r-0000000000d1 | plan | p | m |", text)
++        self.assertIn("| ok | OK |  |", text)
+         # cr-1 finding 3: only "no such table" means "no rows"; any other OperationalError is raised
+         class Locked:
+             def execute(self, *a, **k):
+@@ -318,8 +352,12 @@ class ReportTest(Base):
+         add_run(self.conn, "r-0000000000a1", "qa", "qa", "glm", "p1", 0, 60, 0, "ok", "a|" + "b" * 118, slice="s7")
+         add_run(self.conn, "r-0000000000a2", "qa", "qa", "glm", "p1", 120, None, slice="s7")
+         text = seat_runs.report_text(self.conn, "s7")[1]
++        add_run(self.conn, "r-0000000000a9", "qa", "qa", "glm", "p1", 180, 240, 0, "ok", "OK", slice="s7", override="a|" + "b" * 118)
++        text = seat_runs.report_text(self.conn, "s7")[1]
++        self.assertIn("a\\|" + "b" * 118, text)
+         self.assertIn("| ok | a\\|" + "b" * 78 + " |", text)
+-        self.assertNotIn("b" * 79, text)
++        verdict_cell = [ln for ln in text.splitlines() if ln.startswith("| r-0000000000a1 ")][0].split(" | ")
++        self.assertEqual(verdict_cell[9], "a\\|" + "b" * 78)  # 80 source chars ("a|" + 78 b's), `|` escaped
+         self.assertIn("| — | — | — | open |  |", text)
+         add_run(self.conn, "r-0000000000a3", "qa", "sa", "mz", "p1", 0, 60, 0, "ok", "OK", slice="s7b")
+         add_run(self.conn, "r-0000000000a4", "qa", "sb", "my", "p1", 120, 180, 0, "ok", "OK", slice="s7b")
+@@ -329,11 +367,14 @@ class ReportTest(Base):
+     def test_s08_only_open_runs(self):
+         add_run(self.conn, "r-0000000000b1", "plan", "p", "m", "p1", 0, None, slice="s8")
+         add_run(self.conn, "r-0000000000b2", "plan", "p", "m", "p1", 60, None, slice="s8")
++        add_run(self.conn, "r-0000000000b3", "first-pass", "p", "m", "p1", 120, None, slice="s8")
+         text = seat_runs.report_text(self.conn, "s8")[1]
+-        self.assertIn("Runs: 2 (open: 2). Projects: 1. First start: 2023-11-14 22:00. Last end: —. Wall: — min.", text)
++        self.assertIn("Runs: 3 (open: 3). Projects: 1. First start: 2023-11-14 22:00. Last end: —. Wall: — min.", text)
+         self.assertIn("\n| plan | 2 | 0.0 | — | 0 | 0 | 0 | 0 | 0 | 2 |\n", text)
+-        self.assertIn("\n| total | 2 | 0.0 | — | 0 | 0 | 0 | 0 | 0 | 2 |\n", text)
++        self.assertIn("\n| first-pass | 1 | 0.0 | — | 0 | 0 | 0 | 0 | 0 | 1 |\n", text)
++        self.assertIn("\n| total | 3 | 0.0 | — | 0 | 0 | 0 | 0 | 0 | 3 |\n", text)
+         self.assertIn("\n| spec | 0 | 0.0 | — | 0 | 0 | 0 | 0 | 0 | 0 |\n", text)
++        self.assertIn("| Id | Phase | Seat | Model | Start | End | Min | Exit | Verdict | Verdict line | Override |", text)
+         add_run(self.conn, "r-0000000000c1", "qa", "p", "m", "p1", 0, None, slice="s8b")
+         add_run(self.conn, "r-0000000000c2", "qa", "p", "m", "p1", 60, 180, 0, "ok", "OK", slice="s8b")
+         text = seat_runs.report_text(self.conn, "s8b")[1]

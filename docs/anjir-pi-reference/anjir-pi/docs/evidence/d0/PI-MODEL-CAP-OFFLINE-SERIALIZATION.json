@@ -1,0 +1,17 @@
+{
+  "kind": "offline mocked provider serialization, NOT inference",
+  "source": "/opt/pi/node_modules/.pnpm/@earendil-works+pi-ai@1.2.0_@aws-sdk+credential-provider-node@3.972.85_@smithy+signatur_144c551f80b2a2be6608b2c21ec9e8f3/node_modules/@earendil-works/pi-ai/dist/api/openai-completions.js",
+  "real_network": "forbidden by global fetch sentinel; injected mock fetch only",
+  "model_is_synthetic_fixture": true,
+  "options_maxTokens_supplied": false,
+  "model_maxTokens": 16000,
+  "captured_max_tokens": 16000,
+  "tools_field_present": false,
+  "thinking": {
+    "type": "enabled",
+    "clear_thinking": false
+  },
+  "request_count": 1,
+  "fixture_stop_reason": "stop",
+  "scope_limit": "Proves installed provider buildBaseOptions/model cap to payload serialization with mock fetch, not hosted cap compliance, actual account/config, full CLI isolation/retry count or provider eligibility. Synthetic fixture usage is not actual nested model usage."
+}

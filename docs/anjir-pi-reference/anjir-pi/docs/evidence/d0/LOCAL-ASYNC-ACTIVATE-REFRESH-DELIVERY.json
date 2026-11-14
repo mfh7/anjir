@@ -1,0 +1,16 @@
+{
+  "request_id": "PI-LOCAL-ASYNC-ACTIVATE-REFRESH-20261015-01",
+  "binding": {
+    "name": "pm",
+    "harness": "claude",
+    "native_id": "e7d54267-a07d-4a32-b5fc-22f3132ba870",
+    "socket": "/tmp/cc-socks/71975.sock",
+    "cwd": "/Users/user/VSCode/anjir"
+  },
+  "transcript": "/Users/user/.claude/projects/-Users-user-VSCode-anjir/e7d54267-a07d-4a32-b5fc-22f3132ba870.jsonl",
+  "offset_before": 3244946,
+  "sent_at": "2026-10-15T01:41:57.475340+00:00",
+  "source_session": "01a13ced-e990-71ba-bf29-34e855805a15",
+  "manifest_sha256": "d8b8f62cb5b0c98b9fc28aa4065d3445a50cafb8d2437ab324e08a6547c86ee6",
+  "scope": "Standing native /new+Sol/bootstrap at verified final idle; local activation requested; no worker inference"
+}

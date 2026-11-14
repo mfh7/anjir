@@ -1,0 +1,33 @@
+# BA review, PX8 spec revision 3, round 3 (delta)
+
+Scope: the delta `f6096e4 → b60e866` on `docs/specs/2026-10-17-anjir-px8-design.md`, checked against the pm answers `docs/evidence/px8/ba-2-pm-answers.md`, the design note `docs/intent/px8.md` (SHA-256 `086c439a…` re-computed in this copy, matches revision 15), the decision log and the author's fact record `.devrun/px8/facts/spec-3/`. Writer/reviewer separation holds: revision 3 author is DeepSeek V4.1 Flash (`r-9b55f7c778e3`); I am Sonnet 5.5. The fallback is recorded in the new decision row "PX8 spec revision 3 author". The diff touches nothing outside N1–N4, their named knock-ons, and the §19 record. No revision-2 change was undone: §12 keeps the `/tmp/anjir/<p>/gate-<slice>/` fallback and the in-checkout rejection; §13 keeps the VPS `{home}/.local/share/Trash` grant; the §14 "crosses" → "may cross" wording change is itself pm decision N3, not a revert.
+
+## Round-2 findings
+
+| # | Status | Evidence |
+|---|---|---|
+| N1 Gate TMPDIR fallback | Closed | §12 now enumerates exactly three cases. Case 1 keeps a valid caller TMPDIR unchanged ("the gate never substitutes its own directory for a valid one"). Case 2 defines the fallback, states `<p>` is not recomputed in shell but taken from the `project=` field of the already-captured containment report — the pm answer asked for "one named `anjir` command, not recomputed in shell"; the report is the captured output of the named `anjir containment` command, and the value is `sessions.project_id(ROOT)` by §12's own query rule, so the decision's substance (single source, no shell recomputation) is met. Case 3 rejects with exit 2 and the decided detection rule `git -C "$TMPDIR" rev-parse --show-toplevel` succeeds, with a stated-equivalent allowance exactly as the pm wrote it. Slice-length arithmetic is correct: `/private/tmp/anjir/` is 19 bytes, +8+1+5+len(SLICE)+1 = 34+len(SLICE); with the 51-byte suffix from §14 (itself matching intent component 8's `43 + 51 = 94 < 104`) and the 104-byte Mac `sun_path` including NUL, 34+len+51 ≤ 103 gives len ≤ 18; over-long slices exit 2 naming the bound and the case-1 escape; truncation/hash rejected with reasons, as the pm allowed ("bound or hash, author's choice with the arithmetic shown"). Cleanup owner named: the PM, same Trash move as §14. AC10 lists the three TMPDIR cases plus the bound, with `test_g1` as carrier. Knock-ons done: R17 now cites §12 and §14; the old "both env-i TMPDIR values" wording is gone (checked by grep). `scripts/gate.sh:11,83,95` confirm the cited validation and the two `env -i` calls. See N5 for one residual edge in the case-3 rule. |
+| N2 Shared encoder callers | Closed | §5 makes `anjirlib.core.context.encode_cwd` the one public function, replacing (not keeping) the private name; all three uses call it on `os.path.realpath(cwd)`; both existing callers are stated to change (`context.py:43-45` encodes `row["cwd"]` as given, `refresh.py:136-137` hard-codes `/private/tmp` — both confirmed in the copy). The justification matches the pm basis: `sessions._resolve` resolves only for project identity (`sessions.py:139-144`), and `realpath` is idempotent. AC4 pins both callers by extending the existing `TestContext.test_encode_cwd_and_transcript_path_are_exact` (`tests/test_context.py:218-227`, confirmed) with a symlinked cwd, no new method, so the §17 count correctly stays 818+40=858. |
+| N3 AC6/AC13 verifiers, EXDEV, `.Trash` | Closed | AC6 now explicitly carries leader identification from the traced `execve` with the 10-second bound at the `+++ exited with`/`+++ killed by` line, long/truncated path handling under `-s 4096` recorded raw, and the §8 marker probe (`-A` append without overwriting `st.txt`, read-only `/tmp/anjir-ctl` target, excluded from report rows, marker absence cannot change the gate exit) — exactly the assignments §7 and §8 make. AC13's `pi-resume.md` names the host per step (Mac A→B→C; VPS steps under bwrap as dev) and adds the §14 Trash-move step with retained-contents/source-gone/continuation-refuses checks. §14 says "may cross file systems (`EXDEV`)", describes `mv` covering both the rename and copy-then-remove cases, and states the `/tmp`-vs-`$HOME` separation is not established by evidence. §13 makes `{home}/.Trash` Mac-only, skipped on the VPS rather than null-granted, with `{home}/.local/share/Trash` as the VPS PM grant; the "no Mac-only directories" clause now reads consistently. All four parts of the pm answer are implemented. |
+| N4 Developer-seat log integrity | Closed | §18's accepted developer-seat limit gains the clause: the run log is inside the seat's write grant, so neither the log nor the verdict extracted from it (`anjirlib/core/seat_recorder.py:194-203`, confirmed in the copy) is integrity-protected, and the PM judges from the gate, not the log verdict alone. Consistent with §4 and §15, which already state the same writability. |
+
+I do not disagree with any pm decision in `ba-2-pm-answers.md`.
+
+## New findings
+
+**N5. §12 case-3 detection misses a nonexistent TMPDIR inside a checkout (minor).**
+- Location: §12, case 3.
+- Evidence: the detection rule is `git -C "$TMPDIR" rev-parse --show-toplevel` succeeding. `git -C` on a path that does not exist fails before any repository lookup, so a caller TMPDIR naming a not-yet-created directory inside a git checkout (the shape of the original revision-1 PM error, `<copy>/.devrun/px8/tmp`) passes detection as "outside every git tree", the gate keeps it under case 1, and the suite's fixtures then discover the enclosing repository — the failure mode the case exists to reject. The pm answer allowed "a stated equivalent", so the fix needs no new decision.
+- After the fix: the rule (or its stated equivalent) resolves the first existing ancestor of `$TMPDIR` and runs the `rev-parse` test there, so a not-yet-created path inside a work tree is also rejected; AC10 gains that subtest case.
+
+## Could not verify
+
+- I executed nothing, per scope; the sandbox, gate, bwrap, strace and harness behavior are unverified here.
+- The 104-byte Mac `sun_path` and the 51-byte socket suffix are taken from §14/intent component 8 and platform convention, not re-measured.
+- The `project=` field's exact position as "the first line" of the containment report rests on §12's own format block; the shell delegation is future implementation.
+- Spike lines, the 818-test baseline and the pm's on-disk Claude directory observations remain as round 2: supplied evidence, not re-run.
+- `tests/test_gate.py:131,145,182,205` and `tests/test_containment.py:86,124,212` were verified in round 2 and are unchanged; spec-3 re-verified only `test_gate.py:85,238`, which I confirmed.
+
+blocking: none; one new minor finding
+
+OK

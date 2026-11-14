@@ -1,0 +1,7 @@
+# PX8 Task 11 method identity (discovered test-method count per touched test file)
+# before = `git show 15d31c0:<file> | grep -c "def test_"`; after = `grep -c "def test_" <file>` at HEAD 0f792e8
+file	before	after	delta	carrier
+tests/test_handoffs.py	54	54	+0	test_session_start_controlled_attended_zero gains the direct-hook poison/empty-tag subtests (plan:192,194)
+tests/test_outbox.py	45	45	+0	test_outbox_in_turn_is_delivered_and_removed gains the direct-hook poison/empty-tag subtests (plan:192,194)
+tests/test_pm_launcher.py	0	1	+1	the new file's only method: test_hook_noop (plan:192; Count +1 -> 853)
+TOTAL discovered	852	853	+1	matches the brief's expected `Ran 853`

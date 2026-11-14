@@ -1,0 +1,9 @@
+baseline 0 # tests 90 # pass 90 # fail 0
+X1 KILLED 1 # tests 90 # pass 89 # fail 1 restored
+X2 KILLED 1 # tests 90 # pass 89 # fail 1 restored
+X3 KILLED 1 # tests 90 # pass 89 # fail 1 restored
+X4 KILLED 1 # tests 90 # pass 89 # fail 1 restored
+X6 KILLED 1 # tests 90 # pass 89 # fail 1 restored
+X8 KILLED 1 # tests 90 # pass 89 # fail 1 restored
+final 0 # tests 90 # pass 90 # fail 0
+RESULT bad= []

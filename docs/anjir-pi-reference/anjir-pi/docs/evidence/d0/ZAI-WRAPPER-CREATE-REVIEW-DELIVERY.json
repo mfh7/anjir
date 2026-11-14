@@ -1,0 +1,14 @@
+{
+  "request_id": "PI-ZAI-WRAPPER-CREATE-REVIEW-20261015-01",
+  "binding": {
+    "name": "pm",
+    "harness": "claude",
+    "native_id": "e7d54267-a07d-4a32-b5fc-22f3132ba870",
+    "socket": "/tmp/cc-socks/71975.sock",
+    "cwd": "/Users/user/VSCode/anjir"
+  },
+  "transcript": "/Users/user/.claude/projects/-Users-user-VSCode-anjir/e7d54267-a07d-4a32-b5fc-22f3132ba870.jsonl",
+  "offset_before": 2846318,
+  "sent_at": "2026-10-15T00:51:46.975570+00:00",
+  "scope": "Local user authorized PM wrapper create/review only; no inference or allow-rule installation"
+}

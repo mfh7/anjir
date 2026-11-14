@@ -1,0 +1,460 @@
+{
+ "task_survivors": [
+  {
+   "task_id": "anjirlib.core.seat_runs.x__has_kind__mutmut_8",
+   "function": "_has_kind",
+   "diff_hash": "96a60263f7c0d3db",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x__has_kind__mutmut_8",
+     "survived"
+    ]
+   ],
+   "diff": "-    return any(row[1] == 'kind' for row in conn.execute('PRAGMA table_info(seat_runs)'))\n+    return any(row[1] == 'kind' for row in conn.execute('pragma table_info(seat_runs)'))"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x__has_kind__mutmut_9",
+   "function": "_has_kind",
+   "diff_hash": "9524e703e04fbb35",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x__has_kind__mutmut_9",
+     "survived"
+    ]
+   ],
+   "diff": "-    return any(row[1] == 'kind' for row in conn.execute('PRAGMA table_info(seat_runs)'))\n+    return any(row[1] == 'kind' for row in conn.execute('PRAGMA TABLE_INFO(SEAT_RUNS)'))"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x__start__mutmut_14",
+   "function": "_start",
+   "diff_hash": "8ab91d3ec835a2be",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x__start__mutmut_11",
+     "survived"
+    ]
+   ],
+   "diff": "-    conn.execute(\"INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at,\"\n+    conn.execute(\"insert into seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at,\""
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x__start__mutmut_15",
+   "function": "_start",
+   "diff_hash": "8ec0f765833e834e",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x__start__mutmut_12",
+     "survived"
+    ]
+   ],
+   "diff": "-    conn.execute(\"INSERT INTO seat_runs(id,slice,phase,seat,model,project_id,command,cwd,log,started_at,\"\n+    conn.execute(\"INSERT INTO SEAT_RUNS(ID,SLICE,PHASE,SEAT,MODEL,PROJECT_ID,COMMAND,CWD,LOG,STARTED_AT,\""
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x__start__mutmut_17",
+   "function": "_start",
+   "diff_hash": "975b03e29d668096",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x__start__mutmut_14",
+     "survived"
+    ]
+   ],
+   "diff": "-                 \"override_reason,actor,seat_address,harness_ref) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)\",\n+                 \"override_reason,actor,seat_address,harness_ref) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)\","
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x__start__mutmut_18",
+   "function": "_start",
+   "diff_hash": "1ba380bcbc7abc99",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x__start__mutmut_15",
+     "survived"
+    ]
+   ],
+   "diff": "-                 \"override_reason,actor,seat_address,harness_ref) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)\",\n+                 \"OVERRIDE_REASON,ACTOR,SEAT_ADDRESS,HARNESS_REF) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)\","
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_finish__mutmut_7",
+   "function": "finish",
+   "diff_hash": "6864483a460e6b7d",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_finish__mutmut_7",
+     "survived"
+    ]
+   ],
+   "diff": "-        conn.execute(\"UPDATE seat_runs SET ended_at=?, exit_code=?, verdict=?, verdict_line=? WHERE id=?\",\n+        conn.execute(\"update seat_runs set ended_at=?, exit_code=?, verdict=?, verdict_line=? where id=?\","
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_finish__mutmut_8",
+   "function": "finish",
+   "diff_hash": "d0b0d858821b60d0",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_finish__mutmut_8",
+     "survived"
+    ]
+   ],
+   "diff": "-        conn.execute(\"UPDATE seat_runs SET ended_at=?, exit_code=?, verdict=?, verdict_line=? WHERE id=?\",\n+        conn.execute(\"UPDATE SEAT_RUNS SET ENDED_AT=?, EXIT_CODE=?, VERDICT=?, VERDICT_LINE=? WHERE ID=?\","
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_guard_rules__mutmut_10",
+   "function": "guard_rules",
+   "diff_hash": "81cc0aef4e7c6650",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_guard_rules__mutmut_10",
+     "survived"
+    ]
+   ],
+   "diff": "-    rows = list(conn.execute(\"SELECT id,phase,seat,model,started_at,verdict FROM seat_runs WHERE slice=? AND project_id IS ? AND \" + _executed(conn) + \" ORDER BY started_at,id\", (slice, project_id)))\n+    rows = list(conn.execute(\"select id,phase,seat,model,started_at,verdict from seat_runs where slice=? and project_id is ? and \" + _executed(conn) + \" ORDER BY started_at,id\", (slice, project_id)))"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_guard_rules__mutmut_101",
+   "function": "guard_rules",
+   "diff_hash": "0012f035ca514d86",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_guard_rules__mutmut_101",
+     "survived"
+    ]
+   ],
+   "diff": "-        history = [r for r in rows if r[\"phase\"] == phase and r[\"seat\"] == seat and r[\"model\"].startswith(\"claude-\")]\n+        history = [r for r in rows if r[\"phase\"] == phase and r[\"SEAT\"] == seat and r[\"model\"].startswith(\"claude-\")]"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_guard_rules__mutmut_105",
+   "function": "guard_rules",
+   "diff_hash": "e0980cf43204e463",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_guard_rules__mutmut_105",
+     "survived"
+    ]
+   ],
+   "diff": "-        history = [r for r in rows if r[\"phase\"] == phase and r[\"seat\"] == seat and r[\"model\"].startswith(\"claude-\")]\n+        history = [r for r in rows if r[\"phase\"] == phase and r[\"seat\"] == seat and r[\"MODEL\"].startswith(\"claude-\")]"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_guard_rules__mutmut_11",
+   "function": "guard_rules",
+   "diff_hash": "9dc2a58686fa9659",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_guard_rules__mutmut_11",
+     "survived"
+    ]
+   ],
+   "diff": "-    rows = list(conn.execute(\"SELECT id,phase,seat,model,started_at,verdict FROM seat_runs WHERE slice=? AND project_id IS ? AND \" + _executed(conn) + \" ORDER BY started_at,id\", (slice, project_id)))\n+    rows = list(conn.execute(\"SELECT ID,PHASE,SEAT,MODEL,STARTED_AT,VERDICT FROM SEAT_RUNS WHERE SLICE=? AND PROJECT_ID IS ? AND \" + _executed(conn) + \" ORDER BY started_at,id\", (slice, project_id)))"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_guard_rules__mutmut_112",
+   "function": "guard_rules",
+   "diff_hash": "79261ee62ba05dd9",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_guard_rules__mutmut_112",
+     "survived"
+    ]
+   ],
+   "diff": "-        if history and history[-1][\"verdict\"] == \"ok\":\n+        if history and history[-1][\"VERDICT\"] == \"ok\":"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_guard_rules__mutmut_127",
+   "function": "guard_rules",
+   "diff_hash": "3419c164d36cd773",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_guard_rules__mutmut_127",
+     "survived"
+    ]
+   ],
+   "diff": "-            out.append(Rule(\"claude-after-ok\", f\"seat {seat} has an ok of a Claude run in phase {phase} ({r['id']}); the next run of this seat in this phase runs on a model that is not Claude\"))\n+            out.append(Rule(\"claude-after-ok\", f\"seat {seat} has an ok of a Claude run in phase {phase} ({r['ID']}); the next run of this seat in this phase runs on a model that is not Claude\"))"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_guard_rules__mutmut_135",
+   "function": "guard_rules",
+   "diff_hash": "ec1718416759d0ea",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_guard_rules__mutmut_135",
+     "survived"
+    ]
+   ],
+   "diff": "-            last_ok = max((i for i, r in enumerate(history) if r[\"verdict\"] == \"ok\"), default=-1)\n+            last_ok = max((i for i, r in enumerate(history) if r[\"VERDICT\"] == \"ok\"), default=-1)"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_guard_rules__mutmut_14",
+   "function": "guard_rules",
+   "diff_hash": "06440774b42a0e75",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_guard_rules__mutmut_14",
+     "survived"
+    ]
+   ],
+   "diff": "-    rows = list(conn.execute(\"SELECT id,phase,seat,model,started_at,verdict FROM seat_runs WHERE slice=? AND project_id IS ? AND \" + _executed(conn) + \" ORDER BY started_at,id\", (slice, project_id)))\n+    rows = list(conn.execute(\"SELECT id,phase,seat,model,started_at,verdict FROM seat_runs WHERE slice=? AND project_id IS ? AND \" + _executed(conn) + \" order by started_at,id\", (slice, project_id)))"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_guard_rules__mutmut_145",
+   "function": "guard_rules",
+   "diff_hash": "f23cc016b1515649",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_guard_rules__mutmut_145",
+     "survived"
+    ]
+   ],
+   "diff": "-            blocks = [r for r in history[last_ok + 1:] if r[\"verdict\"] in (\"blocking\", \"blocked\")]\n+            blocks = [r for r in history[last_ok + 1:] if r[\"VERDICT\"] in (\"blocking\", \"blocked\")]"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_guard_rules__mutmut_15",
+   "function": "guard_rules",
+   "diff_hash": "233f3a1775ecb273",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_guard_rules__mutmut_15",
+     "survived"
+    ]
+   ],
+   "diff": "-    rows = list(conn.execute(\"SELECT id,phase,seat,model,started_at,verdict FROM seat_runs WHERE slice=? AND project_id IS ? AND \" + _executed(conn) + \" ORDER BY started_at,id\", (slice, project_id)))\n+    rows = list(conn.execute(\"SELECT id,phase,seat,model,started_at,verdict FROM seat_runs WHERE slice=? AND project_id IS ? AND \" + _executed(conn) + \" ORDER BY STARTED_AT,ID\", (slice, project_id)))"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_guard_rules__mutmut_164",
+   "function": "guard_rules",
+   "diff_hash": "ee57e87687bee7f6",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_guard_rules__mutmut_164",
+     "survived"
+    ]
+   ],
+   "diff": "-                out.append(Rule(\"claude-two-blocks\", f\"seat {seat} has two blocking Claude runs in phase {phase} since its last ok ({a['id']}, {b['id']})\"))\n+                out.append(Rule(\"claude-two-blocks\", f\"seat {seat} has two blocking Claude runs in phase {phase} since its last ok ({a['ID']}, {b['id']})\"))"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_guard_rules__mutmut_166",
+   "function": "guard_rules",
+   "diff_hash": "de5837f9e400c529",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_guard_rules__mutmut_166",
+     "survived"
+    ]
+   ],
+   "diff": "-                out.append(Rule(\"claude-two-blocks\", f\"seat {seat} has two blocking Claude runs in phase {phase} since its last ok ({a['id']}, {b['id']})\"))\n+                out.append(Rule(\"claude-two-blocks\", f\"seat {seat} has two blocking Claude runs in phase {phase} since its last ok ({a['id']}, {b['ID']})\"))"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_guard_rules__mutmut_26",
+   "function": "guard_rules",
+   "diff_hash": "84c579e8516987e8",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_guard_rules__mutmut_26",
+     "survived"
+    ]
+   ],
+   "diff": "-        hit = next((r for r in rows if r[\"phase\"] == \"first-pass\" and r[\"model\"] == model), None)\n+        hit = next((r for r in rows if r[\"PHASE\"] == \"first-pass\" and r[\"model\"] == model), None)"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_guard_rules__mutmut_31",
+   "function": "guard_rules",
+   "diff_hash": "4f2ccded52d05316",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_guard_rules__mutmut_31",
+     "survived"
+    ]
+   ],
+   "diff": "-        hit = next((r for r in rows if r[\"phase\"] == \"first-pass\" and r[\"model\"] == model), None)\n+        hit = next((r for r in rows if r[\"phase\"] == \"first-pass\" and r[\"MODEL\"] == model), None)"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_guard_rules__mutmut_41",
+   "function": "guard_rules",
+   "diff_hash": "57c2b0bf8576a0b9",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_guard_rules__mutmut_41",
+     "survived"
+    ]
+   ],
+   "diff": "-            out.append(Rule(\"model-separation\", f\"model {model} also ran first-pass ({hit['id']})\"))\n+            out.append(Rule(\"model-separation\", f\"model {model} also ran first-pass ({hit['ID']})\"))"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_guard_rules__mutmut_45",
+   "function": "guard_rules",
+   "diff_hash": "d9bf331f2c289ae0",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_guard_rules__mutmut_45",
+     "survived"
+    ]
+   ],
+   "diff": "-        elif not any(r[\"phase\"] == \"first-pass\" for r in rows):\n+        elif not any(r[\"PHASE\"] == \"first-pass\" for r in rows):"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_guard_rules__mutmut_65",
+   "function": "guard_rules",
+   "diff_hash": "36be5139707d1c79",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_guard_rules__mutmut_65",
+     "survived"
+    ]
+   ],
+   "diff": "-        hits = [(p, next((r for r in rows if r[\"phase\"] == p and r[\"model\"] == model), None)) for p in (\"develop\", \"qa\")]\n+        hits = [(p, next((r for r in rows if r[\"PHASE\"] == p and r[\"model\"] == model), None)) for p in (\"develop\", \"qa\")]"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_guard_rules__mutmut_68",
+   "function": "guard_rules",
+   "diff_hash": "2d9e46f08af3bf22",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_guard_rules__mutmut_68",
+     "survived"
+    ]
+   ],
+   "diff": "-        hits = [(p, next((r for r in rows if r[\"phase\"] == p and r[\"model\"] == model), None)) for p in (\"develop\", \"qa\")]\n+        hits = [(p, next((r for r in rows if r[\"phase\"] == p and r[\"MODEL\"] == model), None)) for p in (\"develop\", \"qa\")]"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_guard_rules__mutmut_86",
+   "function": "guard_rules",
+   "diff_hash": "b93df716c6974a0a",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_guard_rules__mutmut_86",
+     "survived"
+    ]
+   ],
+   "diff": "-            out.append(Rule(\"model-separation\", f\"model {model} also ran \" + \", \".join(f\"{p} ({r['id']})\" for p, r in hits)))\n+            out.append(Rule(\"model-separation\", f\"model {model} also ran \" + \", \".join(f\"{p} ({r['ID']})\" for p, r in hits)))"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_guard_rules__mutmut_98",
+   "function": "guard_rules",
+   "diff_hash": "f530deadc0af3554",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_guard_rules__mutmut_98",
+     "survived"
+    ]
+   ],
+   "diff": "-        history = [r for r in rows if r[\"phase\"] == phase and r[\"seat\"] == seat and r[\"model\"].startswith(\"claude-\")]\n+        history = [r for r in rows if r[\"PHASE\"] == phase and r[\"seat\"] == seat and r[\"model\"].startswith(\"claude-\")]"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_report_data__mutmut_10",
+   "function": "report_data",
+   "diff_hash": "495d4f943860ac84",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_report_data__mutmut_10",
+     "survived"
+    ]
+   ],
+   "diff": "-        rows = [dict(r) for r in conn.execute(\"SELECT * FROM seat_runs WHERE slice=? AND \"\n+        rows = [dict(r) for r in conn.execute(\"select * from seat_runs where slice=? and \""
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_report_data__mutmut_11",
+   "function": "report_data",
+   "diff_hash": "986a6b6e8685df87",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_report_data__mutmut_11",
+     "survived"
+    ]
+   ],
+   "diff": "-        rows = [dict(r) for r in conn.execute(\"SELECT * FROM seat_runs WHERE slice=? AND \"\n+        rows = [dict(r) for r in conn.execute(\"SELECT * FROM SEAT_RUNS WHERE SLICE=? AND \""
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_report_data__mutmut_14",
+   "function": "report_data",
+   "diff_hash": "b9ab2342ca0846d6",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_report_data__mutmut_14",
+     "survived"
+    ]
+   ],
+   "diff": "-                                              \" ORDER BY started_at, id\", (slice,))]\n+                                              \" order by started_at, id\", (slice,))]"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_report_data__mutmut_15",
+   "function": "report_data",
+   "diff_hash": "7bbc820bd8063971",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_report_data__mutmut_15",
+     "survived"
+    ]
+   ],
+   "diff": "-                                              \" ORDER BY started_at, id\", (slice,))]\n+                                              \" ORDER BY STARTED_AT, ID\", (slice,))]"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_report_data__mutmut_25",
+   "function": "report_data",
+   "diff_hash": "a248dad140a9525f",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_report_data__mutmut_25",
+     "survived"
+    ]
+   ],
+   "diff": "-        if \"no such table\" not in str(e):  # cr-1 finding 3: a locked or malformed database is not \"no rows\"\n+        if \"XXno such tableXX\" not in str(e):  # cr-1 finding 3: a locked or malformed database is not \"no rows\""
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_report_data__mutmut_26",
+   "function": "report_data",
+   "diff_hash": "42eb7f20293bde8c",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_report_data__mutmut_26",
+     "survived"
+    ]
+   ],
+   "diff": "-        if \"no such table\" not in str(e):  # cr-1 finding 3: a locked or malformed database is not \"no rows\"\n+        if \"NO SUCH TABLE\" not in str(e):  # cr-1 finding 3: a locked or malformed database is not \"no rows\""
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_report_data__mutmut_28",
+   "function": "report_data",
+   "diff_hash": "85225ad41398d9a1",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_report_data__mutmut_28",
+     "survived"
+    ]
+   ],
+   "diff": "-        if \"no such table\" not in str(e):  # cr-1 finding 3: a locked or malformed database is not \"no rows\"\n+        if \"no such table\" not in str(None):  # cr-1 finding 3: a locked or malformed database is not \"no rows\""
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_report_data__mutmut_29",
+   "function": "report_data",
+   "diff_hash": "06d4fac05070c0db",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_report_data__mutmut_29",
+     "survived"
+    ]
+   ],
+   "diff": "-        rows = []\n+        rows = None"
+  },
+  {
+   "task_id": "anjirlib.core.seat_runs.x_union_minutes__mutmut_6",
+   "function": "union_minutes",
+   "diff_hash": "3b6a581803b32779",
+   "base_matches": [
+    [
+     "anjirlib.core.seat_runs.x_union_minutes__mutmut_6",
+     "survived"
+    ]
+   ],
+   "diff": "-        if cur_e is None or s > cur_e:\n+        if cur_e is None or s >= cur_e:"
+  }
+ ],
+ "task_stats": {
+  "mutants": 826,
+  "killed": 744,
+  "survived": 37,
+  "no_tests": 45
+ },
+ "base_stats": {
+  "mutants": 821,
+  "killed": 730,
+  "survived": 46,
+  "no_tests": 45
+ }
+}

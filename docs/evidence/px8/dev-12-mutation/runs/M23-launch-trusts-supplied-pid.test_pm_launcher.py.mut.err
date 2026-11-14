@@ -1,0 +1,78 @@
+.runner: refused request: expected 0 descriptors, received 1; extra or truncated descriptors are refused
+F.FFFFF
+======================================================================
+FAIL: test_pm_exec (test_pm_launcher.PmExecTest.test_pm_exec) (aspect='the kernel peer pid and start identity are registered, never a supplied pid')
+Spec §13: runner first, no descriptors, kernel peer identity, and a direct exec that keeps the tty.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 567, in test_pm_exec
+    self.assertEqual(row["leader_pid"], os.getpid(),
+AssertionError: 1 != 89336 : the runner registers the kernel peer pid, not a caller-supplied one
+
+======================================================================
+FAIL: test_pm_refresh (test_pm_launcher.PmRefreshTest.test_pm_refresh) (aspect='a refresh is a new pid, a new row and a new immutable profile')
+Spec §13: a refresh is a new launcher, a new pid, a new row and a new immutable profile.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 941, in test_pm_refresh
+    self.assertEqual((first_row["leader_pid"], second_row["leader_pid"]), (first.pid, second.pid),
+AssertionError: Tuples differ: (1, 1) != (89453, 89454)
+
+First differing element 0:
+1
+89453
+
+- (1, 1)
++ (89453, 89454) : a refresh registers a new pid, never the previous launcher's
+
+======================================================================
+FAIL: test_pm_refresh (test_pm_launcher.PmRefreshTest.test_pm_refresh) (aspect='the earlier PM ends and is closed without touching the new row')
+Spec §13: a refresh is a new launcher, a new pid, a new row and a new immutable profile.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 971, in test_pm_refresh
+    self.assertIsNone(self.row(second_info["run_id"])["ended_at"],
+AssertionError: 1000.0 is not None : the live refreshed PM row stays open
+
+======================================================================
+FAIL: test_pm_registration (test_pm_launcher.PmRegistrationTest.test_pm_registration) (aspect='register_pm registers the database after storage validation')
+Spec §13: the row, ingestion before ended_at, recovery by start identity, closure on exit.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 630, in test_pm_registration
+    self.assertEqual(row["leader_pid"], os.getpid())
+AssertionError: 1 != 89336
+
+======================================================================
+FAIL: test_pm_registration (test_pm_launcher.PmRegistrationTest.test_pm_registration) (aspect='a dead persisted PM row is ingested then closed by recovery')
+Spec §13: the row, ingestion before ended_at, recovery by start identity, closure on exit.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 716, in test_pm_registration
+    self.assertEqual([kind for kind, _ in self.ingests], ["ingest_mac"],
+AssertionError: Lists differ: ['ingest_trace', 'ingest_mac', 'ingest_mac'] != ['ingest_mac']
+
+First differing element 0:
+'ingest_trace'
+'ingest_mac'
+
+First list contains 2 additional elements.
+First extra element 1:
+'ingest_mac'
+
+- ['ingest_trace', 'ingest_mac', 'ingest_mac']
++ ['ingest_mac'] : spec §13: the Mac PM stream is ingested when the PM ends
+
+======================================================================
+FAIL: test_pm_registration (test_pm_launcher.PmRegistrationTest.test_pm_registration) (aspect='a live persisted PM row is recovered by start identity, once')
+Spec §13: the row, ingestion before ended_at, recovery by start identity, closure on exit.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-user-VSCode-anjir/e54c4a37-dd77-427f-94b1-caec2efafaaf/scratchpad/dev-px8-12/tests/test_pm_launcher.py", line 728, in test_pm_registration
+    self.assertEqual(len([t for t in threading.enumerate()
+AssertionError: 0 != 1 : recovery resumes exactly one monitor for a live PM row
+
+----------------------------------------------------------------------
+Ran 5 tests in 3.016s
+
+FAILED (failures=6)

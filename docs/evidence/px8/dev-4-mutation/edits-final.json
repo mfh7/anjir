@@ -1,0 +1,365 @@
+[
+ {
+  "id": "M13a-skip-family-check",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "    if missing:\n        detail = \"; \".join",
+    "replacement": "    if False:\n        detail = \"; \".join"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "a missing family is still refused"
+ },
+ {
+  "id": "M13b-omit-openat2-requirement",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "    \"openat2\": (\"openat2\",),",
+    "replacement": "    \"openat2\": (\"openat2\", \"openat\"),"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "openat2 must stay required"
+ },
+ {
+  "id": "M13c-omit-execve-requirement",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "    \"execve\": (\"execve\",),",
+    "replacement": "    \"execve\": (\"execve\", \"openat\"),"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "execve must stay required"
+ },
+ {
+  "id": "M13d-omit-s4096-option",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "REQUIRED_OPTIONS = (\"-A\", \"-s\", \"--seccomp-bpf\")",
+    "replacement": "REQUIRED_OPTIONS = (\"-A\", \"--seccomp-bpf\")"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "the -s option probe is required"
+ },
+ {
+  "id": "M13e-omit-A-option",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "REQUIRED_OPTIONS = (\"-A\", \"-s\", \"--seccomp-bpf\")",
+    "replacement": "REQUIRED_OPTIONS = (\"-s\", \"--seccomp-bpf\")"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "the -A option probe is required"
+ },
+ {
+  "id": "M13f-omit-seccomp-option",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "REQUIRED_OPTIONS = (\"-A\", \"-s\", \"--seccomp-bpf\")",
+    "replacement": "REQUIRED_OPTIONS = (\"-A\", \"-s\")"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "the --seccomp-bpf probe is required"
+ },
+ {
+  "id": "M13g-silent-legacy-names",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "    for name in unsupported:\n        kind = \"legacy\" if name in LEGACY_NAMES else \"unsupported\"\n        _emit(f\"anjir: vps: {kind} syscall {name} is not recognized by this strace; \"\n              f\"its family is covered by an equivalent native call\")",
+    "replacement": "    unsupported = []"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "an unsupported legacy name is printed"
+ },
+ {
+  "id": "M13h-first-child-exit-as-leader",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "        if state.get(\"leader_pid\") is None and _same_command(executed, argv):",
+    "replacement": "        if state.get(\"leader_pid\") is None:"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "the leader is the matching execve, not the first child"
+ },
+ {
+  "id": "M13i-ignore-killed-line",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "    if \"+++ exited with \" in line or \"+++ killed by \" in line:",
+    "replacement": "    if \"+++ exited with \" in line:"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "a killed command line is terminal"
+ },
+ {
+  "id": "M13j-initial-trace-append",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "        argv = vps_argv(expanded, [python, probe, json.dumps(config, sort_keys=True)], trace, capabilities)",
+    "replacement": "        argv = vps_argv(expanded, [python, probe, json.dumps(config, sort_keys=True)], trace, capabilities,\n                        append=True)"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "the initial trace never appends"
+ },
+ {
+  "id": "M13k-marker-without-append",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "    argv = vps_argv(expanded, [python, probe, json.dumps(config, sort_keys=True)],\n                    trace_path, names, append=True)",
+    "replacement": "    argv = vps_argv(expanded, [python, probe, json.dumps(config, sort_keys=True)],\n                    trace_path, names, append=False)"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "the marker probe appends (-A)"
+ },
+ {
+  "id": "M13l-writable-ctl-bind",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "        binds.append(grant[\"path\"])\n    for path in binds:\n        if path == \"/\" or control_dir == path or control_dir.startswith(path.rstrip(\"/\") + \"/\"):\n            raise AnjirError(f\"writable bind {path} would hide the control files under {control_dir}; the \"\n                             \"control directory is never writable\", 2)",
+    "replacement": "        binds.append(grant[\"path\"])\n    binds.append(control_dir)"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "the control directory is never writable"
+ },
+ {
+  "id": "M13m-omit-s4096-in-trace",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "                \"--chdir\", cwd, STRACE, \"-f\", \"-q\", \"-y\", \"-s\", \"4096\", \"--seccomp-bpf\"])",
+    "replacement": "                \"--chdir\", cwd, STRACE, \"-f\", \"-q\", \"-y\", \"-s\", \"32\", \"--seccomp-bpf\"])"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "the trace keeps -s 4096"
+ },
+ {
+  "id": "M13n-identity-unknown-completes",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "        if state.get(\"leader_pid\") is None:\n            diagnostics.append(\"trace identity failed: no execve matched the command, so no status can be \"\n                               \"attributed; the row stays active (containment 2)\")\n            return _vps_outcome(False, None, state, diagnostics)",
+    "replacement": "        if state.get(\"leader_pid\") is None:\n            return _vps_outcome(True, _raw_status(backend), state, diagnostics)"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "an unidentified run stays active"
+ },
+ {
+  "id": "M13o-namespace-alive-completes",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "    if alive:\n        diagnostics.append(\"the bwrap PID namespace still exists; the row stays active\")\n        return _vps_outcome(False, None, state, diagnostics)",
+    "replacement": "    if alive:\n        pass"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "a live namespace leaves the row active"
+ },
+ {
+  "id": "M13p-namespace-error-is-gone",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "    except OSError as error:\n        diagnostics.append(f\"cannot prove the PID namespace is gone: {error}; the row stays active\")\n        return _vps_outcome(False, None, state, diagnostics)",
+    "replacement": "    except OSError as error:\n        alive = False"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "a namespace check error is unprovable, not gone"
+ },
+ {
+  "id": "M13q-marker-missing-is-failure",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "    if not seen:\n        diagnostics.append(f\"marker-missing: no traced write of {target} in {trace_path}\")",
+    "replacement": "    if not seen:\n        raise AnjirError(f\"marker-missing: no traced write of {target}\", 2)"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "a missing marker is informational"
+ },
+ {
+  "id": "M13r-marker-profile-not-ctl",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "    profile = write_profile(expanded, _area_project_prefix(expanded), run_id + \"-marker\",\n                            mac_profile(expanded, run_id, target, ctl=True))",
+    "replacement": "    profile = write_profile(expanded, _area_project_prefix(expanded), run_id + \"-marker\",\n                            mac_profile(expanded, run_id, target))"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "the control profile carries the ctl message and no control-literal allow"
+ },
+ {
+  "id": "M13s-marker-ctl-literal-allowed",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "    if not pm and not ctl:\n        lines.append(f'(allow file-write* (literal \"{_escape_literal(control)}\"))')",
+    "replacement": "    if not pm:\n        lines.append(f'(allow file-write* (literal \"{_escape_literal(control)}\"))')"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "a ctl profile never allows the control literal"
+ },
+ {
+  "id": "M12j-remove-ten-second-bound",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "        if _clock() >= bound_start + COMPLETION_BOUND:\n            break",
+    "replacement": "        if _clock() >= bound_start + 60.0:\n            break"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "the VPS bound is 10 s"
+ },
+ {
+  "id": "M12k-omit-term",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "    _signal_group(group, signal.SIGTERM)\n    _sleep(TERM_GRACE)",
+    "replacement": "    _sleep(TERM_GRACE)"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "SIGTERM is sent to the bwrap group"
+ },
+ {
+  "id": "M12l-omit-kill",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "    if not _poll_backend(backend):\n        _signal_group(group, signal.SIGKILL)",
+    "replacement": "    pass"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "an ignored TERM escalates to SIGKILL"
+ },
+ {
+  "id": "M12m-cancel-timer-only-at-leader-end",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "            if cancelled_at is not None:\n                bound_start = _clock()",
+    "replacement": "            if False:\n                bound_start = _clock()"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "cancellation starts the bound at once"
+ },
+ {
+  "id": "M10l-vps-refusal-errno-is-eperm",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "              \"refusal\": \"EROFS\" if backend == VPS_BACKEND else \"EPERM\"}",
+    "replacement": "              \"refusal\": \"EPERM\"}"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "the VPS probe expects EROFS"
+ },
+ {
+  "id": "M10m-vps-self-test-without-binds",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "        argv = vps_argv(expanded, [python, probe, json.dumps(config, sort_keys=True)], trace, capabilities)",
+    "replacement": "        argv = [BWRAP, python, probe, json.dumps(config, sort_keys=True)]"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "the VPS self-test runs through the exact \u00a77 binds"
+ },
+ {
+  "id": "M10n-vps-capability-not-refused",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "        capabilities = vps_capabilities()",
+    "replacement": "        capabilities = list(TRACE_SYSCALLS)"
+   }
+  ],
+  "pre_edits": [],
+  "expect": "a missing prerequisite refuses before any control file"
+ },
+ {
+  "id": "M9x-bypass-control-root-for-marker",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "    target = control_path(expanded, run_id, \"ctl-marker\")",
+    "replacement": "    target = os.path.join(MUTANT_SAFE_TMP, \"anjir-ctl\", f\"{run_id}:ctl-marker\")"
+   }
+  ],
+  "pre_edits": [
+   {
+    "anchor": "BWRAP = \"/usr/bin/bwrap\"",
+    "replacement": "MUTANT_SAFE_TMP = os.environ[\"TMPDIR\"]\nBWRAP = \"/usr/bin/bwrap\""
+   }
+  ],
+  "expect": "the marker target consumes the effective control root"
+ },
+ {
+  "id": "M9y-bypass-profile-root",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "    root = runtime_roots(expanded[\"platform\"]).profile_root",
+    "replacement": "    root = os.path.join(MUTANT_SAFE_TMP, \"anjir\")"
+   }
+  ],
+  "pre_edits": [
+   {
+    "anchor": "BWRAP = \"/usr/bin/bwrap\"",
+    "replacement": "MUTANT_SAFE_TMP = os.environ[\"TMPDIR\"]\nBWRAP = \"/usr/bin/bwrap\""
+   }
+  ],
+  "expect": "the profile path consumes the effective profile root"
+ },
+ {
+  "id": "M9z-bypass-area-root-for-vps-probe",
+  "target": "anjirlib/core/seat_sandbox.py",
+  "edits": [
+   {
+    "anchor": "        probe = _write_private(os.path.join(inside, \"probe.py\"), PROBE_SOURCE)",
+    "replacement": "        os.makedirs(os.path.join(MUTANT_SAFE_TMP, \"anjir\", \"self-test\"), mode=0o700, exist_ok=True)\n        probe = _write_private(os.path.join(MUTANT_SAFE_TMP, \"anjir\", \"self-test\",\n                                            \"probe.py\"), PROBE_SOURCE)"
+   }
+  ],
+  "pre_edits": [
+   {
+    "anchor": "BWRAP = \"/usr/bin/bwrap\"",
+    "replacement": "MUTANT_SAFE_TMP = os.environ[\"TMPDIR\"]\nBWRAP = \"/usr/bin/bwrap\""
+   }
+  ],
+  "expect": "the VPS probe file is written inside the run's own area"
+ }
+]

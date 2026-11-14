@@ -1,0 +1,2 @@
+M24-skip-policy-distribution-check: killed restore_equal=True test_pm_launcher.py:rc=1/rerun=0/assert=1
+M24-skip-native-source-distribution-check: killed restore_equal=True test_pm_launcher.py:rc=1/rerun=0/assert=1

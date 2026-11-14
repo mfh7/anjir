@@ -1,0 +1,93 @@
+# Task 13 anchors re-recorded from this tree at f0c12a0 (2026-10-21T12:18:28Z)
+
+## plan Task 13 block
+$ awk NR>=211&&NR<=220 docs/plans/2026-10-18-anjir-px8.md
+211: ## Task 13: Render stateless PM wrappers and install policy/helper prerequisites
+212: Requirements: R14, R19, R20
+213: Criteria: AC18.
+214: Host: both. Depends: 12. Subject: `feat(px8): install sandbox policy and PM entrypoints`.
+215: Files: modify `scripts/install.sh`; create `scripts/anjir-pm-wrapper.sh`; modify `tests/test_pm_launcher.py`. Count +1 (`test_install_contract`); cumulative +40, **858**.
+216: 
+217: - [ ] Add failing method using fake HOME/ANJIR_VENV and fake tool PATH, no network/package install. Assert --render-only renders anjir plus two stateless wrappers, no compiler/uv/prerequisite execution. Full-install tool doubles check correct native compilation/temp+atomic rename, policy/C-source availability from checkout distribution, failures prevent readiness, no launchd/systemd unit, active runs/recorder never killed. VPS requires exact bwrap version 0.12.0, strace -A/-s/--seccomp-bpf/required syscalls and AppArmor/self-test check as dev, no sudo in ordinary install. Run `U test_pm_launcher.py`; expect absent wrappers/checks.
+218: - [ ] Extend install.sh after its existing wrapper render (`scripts/install.sh:14-24`) to render `$HOME/.anjir/bin/anjir-pm-claude` and `anjir-pm-pi` from new template, executable mode. Template forwards launcher args before `--` unchanged and actual harness argv after it, invoking `anjir pm-launch`; no per-project baked state. Retain existing unsupported path-character guard. --render-only returns before compile/network. Full Mac checks sandbox-exec/log/cc and compiles `cc -O2 -dynamiclib anjirlib/core/native/seat_sandbox_check.c -o "$HOME/.anjir/lib/seat_sandbox_check.dylib.new" < /dev/null` then verifies load and atomically renames; no killing live recorder/runs. Full VPS calls backend prerequisite verification, not privileged repair. Policy/native source remain checkout-owned data alongside Python (`pyproject.toml:10` sets package=false); verify installed wrapper can locate them from any cwd. No new packaging system or dependency.
+219: - [ ] Run `U test_pm_launcher.py`, mutations, S (858 assumption), frozen checks. Real disposable installations require pm/user authorization in Tasks 16/17; production installation is authorized separately in Task 18, never this developer task.
+220: - [ ] stop; the pm commits
+
+## scripts/install.sh (whole, 1-24 as the plan cites)
+$ nl -ba scripts/install.sh
+     1	#!/bin/sh
+     2	# FU (spec AD9): install anjir with a uv-managed Python 3.12 venv. Run from anywhere; idempotent.
+     3	#   sh scripts/install.sh               python + venv + wrapper + ~/.local/bin/anjir symlink
+     4	#   sh scripts/install.sh --render-only wrapper only (tests)
+     5	set -eu
+     6	REPO=$(cd "$(dirname "$0")/.." && pwd)
+     7	VENV=${ANJIR_VENV:-$HOME/.anjir/venv}
+     8	NL='
+     9	'
+    10	case "$REPO$VENV" in  # sed replacement specials and the single quotes the wrapper wraps paths in
+    11	  *"|"*|*"&"*|*"\\"*|*"'"*|*"$NL"*)
+    12	    echo "anjir install: unsupported character (| & \\ ' or newline) in $REPO or $VENV; move it first" >&2; exit 2 ;;
+    13	esac
+    14	mkdir -p "$HOME/.anjir/bin"
+    15	sed -e "s|@REPO@|'$REPO'|" -e "s|@VENV@|'$VENV'|" "$REPO/scripts/anjir-wrapper.sh" > "$HOME/.anjir/bin/anjir.new"
+    16	chmod 755 "$HOME/.anjir/bin/anjir.new"
+    17	mv "$HOME/.anjir/bin/anjir.new" "$HOME/.anjir/bin/anjir"
+    18	[ "${1:-}" = "--render-only" ] && exit 0
+    19	uv python install 3.12
+    20	UV_PROJECT_ENVIRONMENT="$VENV" uv sync --project "$REPO" --managed-python --python 3.12
+    21	mkdir -p "$HOME/.local/bin"
+    22	ln -sfn "$HOME/.anjir/bin/anjir" "$HOME/.local/bin/anjir"
+    23	"$HOME/.local/bin/anjir" doctor || true
+    24	echo "anjir: installed. Reinstall gate hooks in each gated repo: (cd <repo> && anjir gate --install-hooks)"
+
+## pyproject.toml:10 (package=false)
+$ nl -ba pyproject.toml | sed -n 1,10p
+     1	[project]
+     2	name = "anjir"
+     3	version = "0.24.2"
+     4	description = "Local coordination for conversations between Claude Code and Codex sessions"
+     5	requires-python = ">=3.12"
+     6	dependencies = []
+     7	
+     8	[tool.uv]
+     9	package = false  # the venv supplies Python only; the wrapper runs anjir.py from the checkout (spec §4, AD9)
+
+## pm_launcher wrapper/launch-argv seams Task 13 must consume
+$ grep -n "PM_WRAPPER\|_launch_argv\|_session_script\|def launch" anjirlib/core/pm_launcher.py
+36:PM_WRAPPER_CLAUDE = "anjir-pm-claude"
+37:PM_WRAPPER_PI = "anjir-pm-pi"
+56:def _launch_argv(project_root, worktrees_root, model, argv):
+65:def _session_script(wrapper, run_id, project_root, worktrees_root, model, executable):
+78:             *_launch_argv(project_root, worktrees_root, model, [executable])]
+139:def launch(argv, *, project_root, worktrees_root, model, env=None):
+169:        environment["ANJIR_CLAUDE_COMMAND"] = _session_script(
+170:            PM_WRAPPER_CLAUDE, info["run_id"], root, worktrees, model, argv[0])
+
+## seat_sandbox prerequisite seams
+$ grep -n "def vps_capabilities\|def claude_deployment_ready\|def helper_path\|def load_native_helper\|^BWRAP\|^STRACE\|^SANDBOX_EXEC\|^HELPER_FILENAME\|^REQUIRED_OPTIONS\|^POLICY_PATH\|^TRACE_SYSCALLS" anjirlib/core/seat_sandbox.py
+34:POLICY_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), POLICY_FILENAME)
+62:TRACE_SYSCALLS = (
+71:REQUIRED_OPTIONS = ("-A", "-s", "--seccomp-bpf")
+105:BWRAP = "/usr/bin/bwrap"
+106:STRACE = "/usr/bin/strace"
+112:SANDBOX_EXEC = "/usr/bin/sandbox-exec"
+116:HELPER_FILENAME = "seat_sandbox_check.dylib"
+420:def claude_deployment_ready(anjir_home, policy=None):
+938:def helper_path(expanded):
+947:def load_native_helper(path):
+1372:def vps_capabilities():
+
+## native source + policy JSON are checkout-owned data (spec §16)
+$ git ls-files anjirlib/core/native/seat_sandbox_check.c anjirlib/core/seat-write-list.json scripts/anjir-wrapper.sh scripts/install.sh
+anjirlib/core/native/seat_sandbox_check.c
+anjirlib/core/seat-write-list.json
+scripts/anjir-wrapper.sh
+scripts/install.sh
+
+## existing install tests Task 13 must not break
+$ grep -n "install.sh" tests/test_packaging.py
+47:            self.assertIn("install.sh", r.stderr)  # FU review 2: fix hint is the installer
+55:        self.assertIn("install.sh", r.stderr)  # FU review 2
+62:        self.assertIn("install.sh", r.stderr)
+219:        script = os.path.join(REPO, "scripts", "install.sh")
+233:        script = os.path.join(REPO, "scripts", "install.sh")
