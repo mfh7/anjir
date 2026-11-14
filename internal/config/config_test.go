@@ -45,6 +45,7 @@ func TestLoad(t *testing.T) {
 
 	t.Run("valid config with defaults", func(t *testing.T) {
 		t.Setenv("HOME", t.TempDir())
+		t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 		tmpDir := t.TempDir()
 		anjirDir := filepath.Join(tmpDir, ".anjir2")
 		if err := os.MkdirAll(anjirDir, 0755); err != nil {
@@ -66,11 +67,11 @@ func TestLoad(t *testing.T) {
 			t.Errorf("expected test_cmd 'go test ./...', got %q", p.TestCmd)
 		}
 
-		// WorktreesDir defaults to ~/.anjir/worktrees/<basename>-<8 hex digits>.
+		// WorktreesDir defaults to ~/.anjir2/worktrees/<basename>-<8 hex digits>.
 		homeDir, _ := os.UserHomeDir()
 		expectedWorktreesDir := config.DefaultWorktreesDir(homeDir, tmpDir)
 		if !isDefaultWorktreesDir(p.WorktreesDir, homeDir, filepath.Base(tmpDir)) {
-			t.Errorf("WorktreesDir %q is not <home>/.anjir/worktrees/<base>-<8 hex>", p.WorktreesDir)
+			t.Errorf("WorktreesDir %q is not <home>/.anjir2/worktrees/<base>-<8 hex>", p.WorktreesDir)
 		}
 		if p.WorktreesDir != expectedWorktreesDir {
 			t.Errorf("expected WorktreesDir %q, got %q", expectedWorktreesDir, p.WorktreesDir)

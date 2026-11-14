@@ -84,7 +84,7 @@ type Project struct {
 // Load reads <repoRoot>/.anjir2/project.toml and returns the Project configuration.
 // It returns an error if the file is missing or if test_cmd is empty.
 // WorktreesDir defaults to DefaultWorktreesDir(home, repoRoot), that is
-// ~/.anjir/worktrees/<basename of repoRoot>-<8 hex digits of the resolved root path>.
+// ~/.anjir2/worktrees/<basename of repoRoot>-<8 hex digits of the resolved root path>.
 // An explicit worktrees_dir is used as written, with ~ expanded.
 // BaseBranch defaults to "" (caller uses current branch).
 func Load(repoRoot string) (Project, error) {

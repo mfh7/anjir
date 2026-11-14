@@ -37,9 +37,11 @@ func TestLoadMinFreeDiskGB(t *testing.T) {
 // TestRepoKeyNamesTheDefaultWorktreesDir: the worktrees folder is named by the
 // repository key, so the scratch folder and the worktrees folder share one key.
 func TestRepoKeyNamesTheDefaultWorktreesDir(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	repo := t.TempDir()
 	home := t.TempDir()
-	want := filepath.Join(home, ".anjir", "worktrees", config.RepoKey(repo))
+	want := filepath.Join(home, ".anjir2", "worktrees", config.RepoKey(repo))
 	if got := config.DefaultWorktreesDir(home, repo); got != want {
 		t.Fatalf("DefaultWorktreesDir = %q, want %q", got, want)
 	}

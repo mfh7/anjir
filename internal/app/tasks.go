@@ -55,8 +55,17 @@ func (a *App) Show(repo, taskID string, w io.Writer) error {
 			return err
 		}
 	}
-	tokens := runTokens(usageLocator(l, p), p.WorktreesDir, t, runs, time.Now())
+	tokens := runTokens(usageLocator(l, p), taskWorktreeDir(l, p, t.ID), t, runs, time.Now())
 	return report.Summary(w, t, runs, events, tokens, taskDiffstat(repo, base, t), watchdog.DecisionLines(events))
+}
+
+// taskWorktreeDir returns the worktree path stored for the task, or
+// WorktreesDir/<id> when none is stored.
+func taskWorktreeDir(l *ledger.Ledger, p config.Project, id string) string {
+	if _, dir, _, err := l.TaskRequest(id); err == nil && dir != "" {
+		return dir
+	}
+	return filepath.Join(p.WorktreesDir, id)
 }
 
 // runTokens measures the token usage of each run from its harness's session
@@ -64,8 +73,7 @@ func (a *App) Show(repo, taskID string, w io.Writer) error {
 // for one run only, and each run counts only the calls by its own model. A run
 // whose usage cannot be read carries the reason in its Err; nothing here fails
 // the summary.
-func runTokens(loc usage.Locator, worktrees string, t ledger.Task, runs []ledger.Run, now time.Time) []report.RunTokens {
-	dir := filepath.Join(worktrees, t.ID)
+func runTokens(loc usage.Locator, dir string, t ledger.Task, runs []ledger.Run, now time.Time) []report.RunTokens {
 	out := make([]report.RunTokens, len(runs))
 	var spans []usage.Span
 	var at []int // at[k] is the index in runs of spans[k]

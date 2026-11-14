@@ -33,7 +33,7 @@ const (
 	handoffPoll = 5 * time.Millisecond
 	// watchdogLogDir is where the detached watchdog's log lives, under the
 	// user's home: never inside the repository, which must stay clean.
-	watchdogLogDir = ".anjir/logs"
+	watchdogLogDir = ".anjir2/logs"
 )
 
 // Starter starts the detached watchdog process. The real starter execs the

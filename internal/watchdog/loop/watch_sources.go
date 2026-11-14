@@ -72,12 +72,16 @@ func (s ledgerRuns) isWriterRun(r ledger.RunningRun) bool {
 	return req.Seat == r.Role
 }
 
-// taskWorktree returns the worktree directory of a task, or "" when the
+// taskWorktree returns the worktree path stored for a task, else the directory
+// under the project's worktrees_dir, or "" when the
 // project has no worktrees directory: an unknown worktree must not match any
 // dialog path (the folder-trust rule fails closed).
 func (s ledgerRuns) taskWorktree(task string) string {
 	if s.worktrees == "" || task == "" {
 		return ""
+	}
+	if _, dir, _, err := s.l.TaskRequest(task); err == nil && dir != "" {
+		return dir
 	}
 	abs, err := filepath.Abs(filepath.Join(s.worktrees, task))
 	if err != nil {

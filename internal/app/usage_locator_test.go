@@ -58,7 +58,7 @@ func locDeps(t *testing.T, l *ledger.Ledger) func(string, string) (time.Time, er
 
 func locTokens(l *ledger.Ledger, worktrees string) []string {
 	run := ledger.Run{Role: "code-writer", Harness: "claude", Model: "claude-sonnet-5-5", StartedAt: locT0.Add(-time.Hour).Format(time.RFC3339Nano)}
-	out := runTokens(usageLocator(l, config.Project{}), worktrees, ledger.Task{ID: "T-204"}, []ledger.Run{run}, locT0.Add(time.Hour))
+	out := runTokens(usageLocator(l, config.Project{}), filepath.Join(worktrees, "T-204"), ledger.Task{ID: "T-204"}, []ledger.Run{run}, locT0.Add(time.Hour))
 	return []string{out[0].Err, strconv.FormatInt(out[0].Input, 10)}
 }
 

@@ -12,9 +12,9 @@ import (
 	"github.com/mfh7/anjir/v2/internal/config"
 )
 
-// isDefaultWorktreesDir reports whether dir is <home>/.anjir/worktrees/<base>-<8 lowercase hex digits>.
+// isDefaultWorktreesDir reports whether dir is <home>/.anjir2/worktrees/<base>-<8 lowercase hex digits>.
 func isDefaultWorktreesDir(dir, home, base string) bool {
-	want := regexp.MustCompile("^" + regexp.QuoteMeta(filepath.Join(home, ".anjir", "worktrees", base)) + `-[0-9a-f]{8}$`)
+	want := regexp.MustCompile("^" + regexp.QuoteMeta(filepath.Join(home, ".anjir2", "worktrees", base)) + `-[0-9a-f]{8}$`)
 	return want.MatchString(dir)
 }
 
@@ -33,6 +33,8 @@ func writeRepo(t *testing.T, parent, name string) string {
 }
 
 func TestDefaultWorktreesDir(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	t.Run("same base name in two roots gives two directories", func(t *testing.T) {
 		home := t.TempDir()
 		a := writeRepo(t, t.TempDir(), "app")
@@ -107,7 +109,7 @@ func TestDefaultWorktreesDir(t *testing.T) {
 		missing := filepath.Join(t.TempDir(), "gone", "..", "proj")
 		got := config.DefaultWorktreesDir(home, missing)
 		sum := sha256.Sum256([]byte(filepath.Clean(missing)))
-		want := filepath.Join(home, ".anjir", "worktrees", "proj-"+hex.EncodeToString(sum[:])[:8])
+		want := filepath.Join(home, ".anjir2", "worktrees", "proj-"+hex.EncodeToString(sum[:])[:8])
 		if got != want {
 			t.Fatalf("got %q, want %q", got, want)
 		}
@@ -117,6 +119,7 @@ func TestDefaultWorktreesDir(t *testing.T) {
 func TestLoadWorktreesDirOverride(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 
 	t.Run("explicit worktrees_dir wins over the default", func(t *testing.T) {
 		root := writeRepo(t, t.TempDir(), "app")
