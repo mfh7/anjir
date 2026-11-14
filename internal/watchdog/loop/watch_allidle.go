@@ -33,6 +33,8 @@ type allIdle struct {
 	architectSeat string
 
 	ticks int
+	// start is the first tick of the period, all idle or held; a held tick
+	// keeps it, so focus flapping does not renew the period.
 	start time.Time
 }
 
@@ -51,6 +53,9 @@ const (
 	idleUnknown idleVerdict = iota
 	idleBusy
 	idleAll
+	// idleHeld is everything idle with the nudge held (watch_allidle_hold.go):
+	// not busy, not idle.
+	idleHeld
 )
 
 // WithAllIdle turns on the all-idle row. settings is the ledger, architectKey the
@@ -70,17 +75,41 @@ func (o *Observer) observeAllIdle(ctx context.Context, now time.Time, f idleFact
 	if a == nil || a.settings == nil {
 		return time.Time{}, time.Time{}
 	}
-	switch o.idleVerdict(ctx, now, f, warnings) {
+	verdict := o.idleVerdict(ctx, now, f, warnings)
+	hold := ""
+	if verdict == idleAll {
+		start := a.start
+		if a.start.IsZero() {
+			start = now
+		}
+		reason, ok := o.holdReason(now, start, warnings)
+		switch {
+		case !ok:
+			verdict = idleUnknown
+		case reason != "":
+			verdict, hold = idleHeld, reason
+		}
+	}
+	a.recordHold(hold, warnings)
+	switch verdict {
 	case idleBusy:
 		a.ticks = 0
+		a.start = time.Time{}
 		a.clearNudged(warnings)
 		return time.Time{}, time.Time{}
 	case idleUnknown:
 		a.ticks = 0
+		a.start = time.Time{}
+		return time.Time{}, time.Time{}
+	case idleHeld:
+		a.ticks = 0
+		if a.start.IsZero() {
+			a.start = now
+		}
 		return time.Time{}, time.Time{}
 	}
 	a.ticks++
-	if a.ticks == 1 {
+	if a.start.IsZero() {
 		a.start = now
 	}
 	nudged, _, err := a.settings.Setting(managerNudgedIdleKey)

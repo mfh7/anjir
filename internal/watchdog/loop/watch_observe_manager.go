@@ -14,8 +14,9 @@ import (
 // herdr status then. The all-idle row (watch_allidle.go) reuses it, so the
 // manager pane is not read a second time.
 type managerRead struct {
-	ok     bool
-	status string
+	ok      bool
+	status  string
+	focused bool
 }
 
 // observeManager updates the manager idle row and returns whether the manager
@@ -32,7 +33,7 @@ func (o *Observer) observeManager(ctx context.Context, now time.Time, warnings *
 		o.managerIdleSince = time.Time{}
 		return false
 	}
-	o.managerRead = managerRead{ok: configured && ps.Exists, status: ps.Status}
+	o.managerRead = managerRead{ok: configured && ps.Exists, status: ps.Status, focused: ps.Focused}
 	if !configured || !ps.Exists || !herdr.WaitsForInput(ps.Status) {
 		o.managerIdleSince = time.Time{}
 		return false

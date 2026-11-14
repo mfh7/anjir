@@ -94,6 +94,7 @@ func (a *App) Status(repo, seat string, stdout io.Writer) error {
 	b.WriteString(occupancySection(rows))
 	b.WriteString("\n")
 	b.WriteString(questionsSection(decisions))
+	b.WriteString(idleHeldSection(l))
 	_, err = io.WriteString(stdout, b.String())
 	return err
 }

@@ -83,6 +83,7 @@ The architect decides only what is reversible and inside the goal. A question ab
 If `anjir2 get architect.pane` is not set, or `anjir2 say` tells you the architect pane is gone or holds no agent, ask the user as before and say in one line that the architect was not reachable. Never resend a message that `anjir2 say` reports as accepted by herdr.
 
 When you need an action only the user can do, record it with anjir2 decision add "<question>" --open: the user gets one desktop notification and the question shows on the board and in anjir2 status.
+When you start a discussion with the user that waits on the user, record it with `anjir2 decision add "<topic>: waiting for the user" --open`; when the user closes or withdraws it (for example "diskusi selesai"), run `anjir2 decision answer D-n "<the user's words verbatim>" --by user`.
 
 ## Doing work
 

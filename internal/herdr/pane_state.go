@@ -14,6 +14,9 @@ type PaneState struct {
 	Exists   bool
 	HasAgent bool
 	Status   string
+	// Focused is true when herdr shows this pane as the focused one. A reply
+	// without the field is not focused.
+	Focused bool
 }
 
 // paneGetReply is the subset of herdr's `pane get` reply a pane state and a
@@ -23,6 +26,7 @@ type paneGetReply struct {
 		Pane struct {
 			PaneID        string  `json:"pane_id"`
 			AgentStatus   string  `json:"agent_status"`
+			Focused       bool    `json:"focused"`
 			Agent         *string `json:"agent"`
 			Cwd           string  `json:"cwd"`
 			ForegroundCwd string  `json:"foreground_cwd"`
@@ -56,7 +60,7 @@ func (c *Client) PaneState(ctx context.Context, pane string) (PaneState, error) 
 	if p.PaneID == "" {
 		return PaneState{}, nil
 	}
-	st := PaneState{Exists: true, Status: p.AgentStatus}
+	st := PaneState{Exists: true, Status: p.AgentStatus, Focused: p.Focused}
 	if p.Agent != nil && *p.Agent != "" {
 		st.HasAgent = true
 	}

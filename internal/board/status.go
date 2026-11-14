@@ -48,6 +48,9 @@ type WatchdogState struct {
 	// Interval is the watchdog's tick interval as the running watchdog stored it
 	// (WatchdogIntervalKey); zero means defaultWatchdogInterval.
 	Interval time.Duration
+	// IdleHeld is why the watchdog holds the all-idle nudge, empty when it does
+	// not (IdleHeldKey).
+	IdleHeld string
 }
 
 // defaultWatchdogInterval is the tick interval of a watchdog started without
@@ -135,6 +138,9 @@ func ReadWatchdogAlive(s SettingReader, now time.Time, stall time.Duration, aliv
 		if d, perr := time.ParseDuration(value); perr == nil && d > 0 {
 			st.Interval = d
 		}
+	}
+	if value, ok, err := s.Setting(IdleHeldKey); err == nil && ok {
+		st.IdleHeld = value
 	}
 	if value, ok, err := s.Setting(watchdogModeKey); err == nil && ok && value == watchdogModeDryRun {
 		st.DryRun = true
