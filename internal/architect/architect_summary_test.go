@@ -321,8 +321,8 @@ func TestFeedClearSendErrorRetries(t *testing.T) {
 	}
 }
 
-// TestFeedSummaryCutTo600Runes: a long title gives one message of 600 runes.
-func TestFeedSummaryCutTo600Runes(t *testing.T) {
+// TestFeedSummaryFitsIn600Runes: a long title gives one message within 600 runes.
+func TestFeedSummaryFitsIn600Runes(t *testing.T) {
 	l := summaryFixture(t)
 	id := newTask(t, l, strings.Repeat("é", 900), "one-shot")
 	_ = l.AddEvent(id, "merge", strings.Repeat("m", 500))
@@ -330,8 +330,8 @@ func TestFeedSummaryCutTo600Runes(t *testing.T) {
 	setStatus(t, l, id, "done")
 	fake := &fakePaneSender{}
 	feed(t, fake, l, "a")
-	if len(fake.calls) != 1 || utf8Len(fake.calls[0].text) != 600 {
-		t.Fatalf("calls = %d, runes = %d; want one of 600", len(fake.calls), utf8Len(fake.calls[0].text))
+	if len(fake.calls) != 1 || utf8Len(fake.calls[0].text) > MaxMessageRunes || !strings.HasSuffix(fake.calls[0].text, " | "+strings.Repeat("v", 200)) {
+		t.Fatalf("calls = %v; want one message within %d runes ending with the findings", fake.calls, MaxMessageRunes)
 	}
 }
 

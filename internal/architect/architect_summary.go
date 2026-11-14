@@ -25,8 +25,11 @@ const (
 	// summaryClaimTTL is what the feed claim is renewed to before each send, so
 	// it outlasts summarySendTimeout.
 	summaryClaimTTL = 2 * time.Minute
-	// summaryCommitRunes and summaryFindingsRunes cut the merge line and the
-	// last verdict line in the summary.
+	// summaryTitleRunes, summaryCommitRunes and summaryFindingsRunes cut the
+	// title, the merge line and the last verdict line in the summary. Worst case
+	// with an 11-rune id and a 10-rune tier: 11+1+120+3+5+10+3+6+3+120+3+200 =
+	// 485 runes, under MaxMessageRunes, so the final cut never drops a field.
+	summaryTitleRunes    = 120
 	summaryCommitRunes   = 120
 	summaryFindingsRunes = 200
 )
@@ -135,9 +138,10 @@ func sendSummaries(ctx context.Context, send Notifier, l Ledger, pane, owner str
 	return count, nil
 }
 
-// summaryText is "<id> <title> | tier <tier> | <result> | <commit> | <findings>",
-// cut to MaxMessageRunes. The ledger holds no commit id: a landed task shows
-// its merge event line, any other task "no commit".
+// summaryText is "<id> <title> | tier <tier> | <result> | <commit> | <findings>".
+// The title is cut to summaryTitleRunes, so every field fits; the whole text is
+// still cut to MaxMessageRunes. The ledger holds no commit id: a landed task
+// shows its merge event line, any other task "no commit".
 func summaryText(l Ledger, id, title, tier, result string) (string, error) {
 	if tier == "" {
 		tier = "one-shot"
@@ -156,7 +160,7 @@ func summaryText(l Ledger, id, title, tier, result string) (string, error) {
 	} else if ok {
 		findings = cutLine(line, summaryFindingsRunes)
 	}
-	text := strings.Join([]string{id + " " + cutLine(title, MaxMessageRunes), "tier " + tier, result, commit, findings}, " | ")
+	text := strings.Join([]string{id + " " + cutLine(title, summaryTitleRunes), "tier " + tier, result, commit, findings}, " | ")
 	return cutRunes(text, MaxMessageRunes), nil
 }
 
