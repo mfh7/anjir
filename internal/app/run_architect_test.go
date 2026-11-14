@@ -116,6 +116,8 @@ func (f *archHerdr) Run(_ context.Context, args ...string) (string, error) {
 			onRun(cwd, cmd)
 		}
 		return "", nil
+	case len(args) >= 2 && args[0] == "pane" && args[1] == "read":
+		return "❯ ", nil // an empty input line: the input guard lets a send through
 	case len(args) >= 4 && args[0] == "agent" && args[1] == "prompt":
 		f.mu.Lock()
 		f.notifies = append(f.notifies, archPrompt{text: args[3], at: time.Now()})

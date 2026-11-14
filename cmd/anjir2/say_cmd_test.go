@@ -127,6 +127,7 @@ func TestRunSay_SuccessLinePrintsExactly(t *testing.T) {
 	}{
 		{"native", deliver.Result{Native: true}, "sent to architect (native)\n"},
 		{"inbox", deliver.Result{Path: "/r/.anjir2/inbox/architect/x-1.md"}, "sent to architect (inbox file /r/.anjir2/inbox/architect/x-1.md)\n"},
+		{"typing", deliver.Result{Path: "/r/x.md", Queued: true, Typing: true}, "queued: architect is typing; delivered when the input line is clear\n"},
 		{"queued", deliver.Result{Path: "/r/x.md", Queued: true}, "queued: architect is waiting for the user; delivered when the pane is free\n"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

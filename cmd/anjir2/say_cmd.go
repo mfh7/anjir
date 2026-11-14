@@ -82,6 +82,10 @@ func runSay(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if err != nil {
 		return err
 	}
+	if res.Typing {
+		fmt.Fprintf(stdout, "queued: %s is typing; delivered when the input line is clear\n", *to)
+		return nil
+	}
 	if res.Queued {
 		fmt.Fprintf(stdout, "queued: %s is waiting for the user; delivered when the pane is free\n", *to)
 		return nil

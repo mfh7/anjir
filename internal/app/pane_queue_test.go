@@ -30,6 +30,9 @@ func (b *blockRunner) Run(ctx context.Context, args ...string) (string, error) {
 	if len(args) >= 3 && args[0] == "pane" && args[1] == "get" {
 		return fmt.Sprintf(`{"result":{"pane":{"pane_id":%q,"cwd":%q,"agent":"claude","agent_status":"blocked"}}}`, args[2], b.repo), nil
 	}
+	if len(args) >= 2 && args[0] == "pane" && args[1] == "read" {
+		return "❯ ", nil // an empty input line: the input guard lets a send through
+	}
 	if len(args) >= 4 && args[0] == "agent" && args[1] == "prompt" {
 		b.prompts = append(b.prompts, args[3])
 		if b.blocked {

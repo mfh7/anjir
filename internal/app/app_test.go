@@ -124,12 +124,11 @@ func count(lines []string, want string) int {
 // reportRef finds the task ID in a launch command's report instruction.
 var reportRef = regexp.MustCompile(`report (T-\d+)`)
 
-// fakeHerdr stands in for the herdr CLI behind herdr.Client. pane split
-// always fails (no live workspace), so the client falls back to tab create;
-// the replies satisfy the layout reads that Rebalance and ClosePane make.
-// onRun simulates the worker agent synchronously inside pane run, with the
-// pane's cwd and the quoted command line; onPrompt simulates the worker's
-// reaction to a follow-up prompt.
+// fakeHerdr stands in for the herdr CLI behind herdr.Client. pane split always
+// fails (no live workspace), so the client falls back to tab create; the replies
+// satisfy the layout reads that Rebalance and ClosePane make. onRun simulates the
+// worker agent inside pane run, with the pane's cwd and the quoted command line;
+// onPrompt simulates the worker's reaction to a follow-up prompt.
 type fakeHerdr struct {
 	t      *testing.T
 	cwd    string
@@ -137,9 +136,8 @@ type fakeHerdr struct {
 	prompt string
 	closed bool
 	onRun  func(cwd, cmd string)
-	// repo is the repository the fake's panes belong to: `pane get` reports it
-	// as the cwd, so the owner check sees a pane of this repository (a worker
-	// worktree of the repository resolves to it too).
+	// repo is the repository the fake's panes belong to: `pane get` reports it as
+	// the cwd, so the owner check sees a pane of this repository.
 	repo string
 }
 
@@ -167,14 +165,18 @@ func (f *fakeHerdr) Run(_ context.Context, args ...string) (string, error) {
 		f.prompt = args[3]
 		return "", nil
 	case len(args) >= 3 && args[0] == "agent" && args[1] == "wait":
-		// The simulated worker is always alive, so the start confirmation
-		// succeeds at once.
+		// The simulated worker is always alive, so the start confirmation succeeds.
 		return `{"result":{"agent":{"agent_status":"working"}}}`, nil
 	case len(args) >= 3 && args[0] == "pane" && args[1] == "close":
 		f.closed = true
 		return "", nil
 	case len(args) >= 3 && args[0] == "pane" && args[1] == "get":
 		return `{"result":{"pane":{"pane_id":"` + args[2] + `","cwd":"` + f.repo + `"}}}`, nil
+	case len(args) >= 2 && args[0] == "pane" && args[1] == "read":
+		// An empty Claude Code input line: the input guard lets a send through.
+		return "❯ ", nil
+	case len(args) >= 2 && args[0] == "pane" && args[1] == "read":
+		return "❯ ", nil // an empty input line: the input guard lets a send through
 	}
 	return "", nil
 }
@@ -200,8 +202,7 @@ func workerCommitsAndReports(t *testing.T, a *app.App, repo string) func(cwd, cm
 	}
 }
 
-// readyRepo returns a repo with committed project.toml and gitignore lines,
-// ready for Run, plus the App wired to the fake herdr.
+// readyRepo returns a ready repo (committed project.toml, gitignore) and the App on the fake herdr.
 func readyRepo(t *testing.T) (*app.App, *fakeHerdr, string) {
 	t.Helper()
 	repo := initRepo(t)
@@ -210,8 +211,7 @@ func readyRepo(t *testing.T) (*app.App, *fakeHerdr, string) {
 	if _, err := a.Init(repo, nil); err != nil {
 		t.Fatalf("Init: %v", err)
 	}
-	// A run starts a watchdog by itself; these tests are about the flow, so
-	// the setting turns that off. The watchdog tests set it on again.
+	// A run starts a watchdog by itself; the flow tests turn it off, the watchdog tests on.
 	if err := a.Set(repo, "watchdog", "off"); err != nil {
 		t.Fatalf("Set watchdog: %v", err)
 	}

@@ -31,7 +31,7 @@ func viaInbox(ctx context.Context, p Panes, t Target, from, text, why string) (R
 		}
 		return Result{}, fmt.Errorf("deliver: the message is in %s but the pointer line was not sent: %w", path, err)
 	}
-	return Result{Path: path, Queued: res == herdr.Queued, Why: why}, nil
+	return Result{Path: path, Queued: res == herdr.Queued || res == herdr.QueuedTyping, Typing: res == herdr.QueuedTyping, Why: why}, nil
 }
 
 // pointerLine is the one line typed into the pane.

@@ -49,6 +49,9 @@ type Result struct {
 	// Queued is true when herdr refused the pointer line for a blocked pane and
 	// it waits in the ledger queue.
 	Queued bool
+	// Typing is true when the pointer line was queued because the input line
+	// of the pane holds text the user typed.
+	Typing bool
 	// Why says why the native path was not used. It is empty when Native.
 	Why string
 }

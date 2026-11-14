@@ -22,6 +22,9 @@ type Owned struct {
 	warn    func(msg string)
 	queue   PaneQueue
 	seatOf  func(pane string) string
+	// inputClear reports whether the input line of a pane is free to type
+	// into; nil means no check.
+	inputClear func(ctx context.Context, pane string) bool
 }
 
 // PaneQueue stores the messages a seat pane could not take. Pending reports
@@ -39,6 +42,9 @@ const (
 	Sent Result = iota
 	// Queued: the message waits in the queue; nothing was typed.
 	Queued
+	// QueuedTyping: like Queued, because the input line of the pane holds
+	// text someone typed (or could not be read).
+	QueuedTyping
 )
 
 // SetQueue gives o the queue and the seat resolver (SeatOf returns "manager",
@@ -46,6 +52,13 @@ const (
 // queued and Owned behaves as before.
 func (o *Owned) SetQueue(q PaneQueue, seatOf func(pane string) string) {
 	o.queue, o.seatOf = q, seatOf
+}
+
+// SetInputGuard gives o the check that a seat pane's input line is clear.
+// Send queues a message for a seat pane when it returns false. Deliver, the
+// queue drain, never calls it.
+func (o *Owned) SetInputGuard(clear func(ctx context.Context, pane string) bool) {
+	o.inputClear = clear
 }
 
 // ownerWarned holds the (pane, repo) pairs already reported in this process,
@@ -143,7 +156,9 @@ func (o *Owned) Prompt(ctx context.Context, pane, text string) error {
 // repository; otherwise nothing is typed or queued and the error is returned.
 // For a seat pane with a queue set: a pane that already has queued messages
 // queues the new one without calling herdr (order is kept), and a prompt that
-// herdr refuses because the agent is blocked is queued instead of lost. A
+// herdr refuses because the agent is blocked is queued instead of lost. When
+// an input guard is set and says the line holds typed text or cannot be read,
+// the message is queued with nothing typed (QueuedTyping). A
 // failed enqueue is returned. A blocked pane that is no seat is an error as
 // before.
 func (o *Owned) Send(ctx context.Context, pane, text string) (Result, error) {
@@ -161,6 +176,12 @@ func (o *Owned) Send(ctx context.Context, pane, text string) (Result, error) {
 		}
 		if n > 0 {
 			return o.enqueue(pane, seat, text)
+		}
+		if o.inputClear != nil && !o.inputClear(ctx, pane) {
+			if _, err := o.enqueue(pane, seat, text); err != nil {
+				return Sent, err
+			}
+			return QueuedTyping, nil
 		}
 	}
 	err := o.Client.Prompt(ctx, pane, text)

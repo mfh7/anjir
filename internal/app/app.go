@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/gitx"
 	"github.com/mfh7/anjir/v2/internal/harness"
 	"github.com/mfh7/anjir/v2/internal/herdr"
+	"github.com/mfh7/anjir/v2/internal/inputline"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
@@ -248,11 +250,32 @@ func (a *App) herdrClient(repo string) *herdr.Owned {
 	// The anjir2 process itself runs in the manager pane; herdr exports its
 	// pane id, and using it as the anchor keeps the manager its width.
 	c.WorkerColumn = os.Getenv("HERDR_PANE_ID")
+	return a.queuedClient(c, repo)
+}
+
+// queuedClient is ownedClient plus the seat-pane queue and the input guard, so
+// every sender that types into a seat pane (the commands and the watchdog)
+// queues a line instead of typing over the user's draft.
+func (a *App) queuedClient(c *herdr.Client, repo string) *herdr.Owned {
 	o := a.ownedClient(c, repo)
 	q := ledgerPaneQueue{repo: repo}
 	o.SetQueue(q, q.seatOf)
+	o.SetInputGuard(paneInputClear(c))
 	return o
 }
+
+// paneInputClear returns the input guard of herdr.Owned: true when the input
+// line of the pane is empty or holds only dim text. A screen that cannot be
+// read is not clear.
+func paneInputClear(c *herdr.Client) func(ctx context.Context, pane string) bool {
+	return func(ctx context.Context, pane string) bool {
+		screen, err := c.ReadANSI(ctx, pane, inputGuardLines)
+		return err == nil && inputline.Clear(screen)
+	}
+}
+
+// inputGuardLines is how many screen lines the input guard reads.
+const inputGuardLines = 40
 
 // mainWorktree resolves a directory to its main worktree for the owner check;
 // a variable so a test can inject a literal resolver and run no git process.
