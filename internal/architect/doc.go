@@ -1,5 +1,4 @@
-// Package architect feeds the events of a run to the architect pane and
-// watches that pane: it tells the manager when the pane is down, and it sends
-// the architect the reports, merges, escalations and failing tests as they
-// are written to the ledger.
+// Package architect watches the architect pane and feeds it: it tells the
+// manager when the pane is down, and it sends the architect one summary per
+// ticket when that ticket ends. Events are not sent as themselves.
 package architect

@@ -1,15 +1,29 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/mfh7/anjir/v2/internal/architect"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
+
+const (
+	// openDecisionRunes is the most runes of the question in the notice.
+	openDecisionRunes = 200
+	// openDecisionTimeout bounds the notice, so a hung herdr cannot hold the command.
+	openDecisionTimeout = 5 * time.Second
+)
+
+// decisionNotifier returns the sender of the open-decision notice: the herdr
+// client the event feed uses. A variable so a test records the send without a herdr.
+var decisionNotifier = func(a *App, repo string) architect.Notifier { return a.herdrClient(repo) }
 
 // AddDecision records a project decision in the repository's ledger and returns
 // its id. The ledger checks the text and the decided-by value.
@@ -23,13 +37,30 @@ func (a *App) AddDecision(repo, question, answer, by, why string) (int64, error)
 }
 
 // AddOpenDecision records a question with no answer yet and returns its id.
+// It then sends one line to the architect pane, best effort: no pane, a failed
+// send or a timeout never fails the command.
 func (a *App) AddOpenDecision(repo, question, why string) (int64, error) {
 	l, err := ledgerFor(repo)
 	if err != nil {
 		return 0, err
 	}
 	defer l.Close()
-	return l.AddOpenDecision(question, why)
+	id, err := l.AddOpenDecision(question, why)
+	if err != nil {
+		return 0, err
+	}
+	pane, ok, err := l.Setting(architectPaneKey)
+	if err != nil || !ok || pane == "" {
+		return id, nil
+	}
+	line := strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(question)
+	if r := []rune(line); len(r) > openDecisionRunes {
+		line = string(r[:openDecisionRunes])
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), openDecisionTimeout)
+	defer cancel()
+	_ = decisionNotifier(a, repo).Notify(ctx, pane, fmt.Sprintf("decision D-%d open: %s", id, line))
+	return id, nil
 }
 
 // AnswerDecision fills the answer of the open decision id. The ledger refuses a

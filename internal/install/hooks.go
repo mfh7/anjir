@@ -40,12 +40,11 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'"
 }
 
-// HookSnippet returns the JSON for a Claude Code settings file with the two
-// hooks of the architect seat: a Stop hook that runs "<exe> event manager-turn"
-// (every finished manager turn goes to the architect pane), and a SessionStart
-// hook that runs "<exe> event session-start" for the sources clear, compact,
-// startup and resume (the seat context is printed back into the session). The
-// executable path is shell-quoted (wrapped in single quotes with internal
+// HookSnippet returns the JSON for a Claude Code settings file with the one
+// hook of the seats: a SessionStart hook that runs "<exe> event session-start"
+// for the sources clear, compact, startup and resume (the seat context is
+// printed back into the session). There is no Stop hook: the architect no
+// longer gets the manager's turns. The executable path is shell-quoted (wrapped in single quotes with internal
 // single quotes escaped as '"'"'), then the result is JSON-escaped for the JSON
 // string value. This ensures paths with spaces, quotes, dollar signs,
 // backticks, or other shell metacharacters are passed correctly to the shell.
@@ -54,9 +53,6 @@ func shellQuote(s string) string {
 // profile is global configuration, so the user adds the snippet by hand.
 func HookSnippet(exe string) string {
 	settings := hookSettings{Hooks: map[string][]hookGroup{
-		"Stop": {{
-			Hooks: []hookCommand{{Type: "command", Command: shellQuote(exe) + " event manager-turn"}},
-		}},
 		"SessionStart": {{
 			Matcher: sessionStartMatcher,
 			Hooks:   []hookCommand{{Type: "command", Command: shellQuote(exe) + " event session-start"}},

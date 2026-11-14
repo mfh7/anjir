@@ -147,33 +147,6 @@ func TestSessionPaneTimeout(t *testing.T) {
 	}
 }
 
-func forwardWith(t *testing.T, repo, envPane string, r *paneListRunner) int {
-	t.Helper()
-	t.Setenv("HERDR_PANE_ID", envPane)
-	fake := recordTurnSends(t)
-	if err := New(Opts{Herdr: r}).ForwardManagerTurn(context.Background(), repo, turnInput(t, false, "hello")); err != nil {
-		t.Fatal(err)
-	}
-	return len(fake.calls)
-}
-
-// TestForwardManagerTurnMovedPane: the manager pane moved (env stale), the
-// session still forwards; a session in another pane does not, even when the env
-// names the manager pane.
-func TestForwardManagerTurnMovedPane(t *testing.T) {
-	repo := t.TempDir()
-	turnSettings(t, repo, map[string]string{architectPaneKey: "arch-pane", managerPaneKey: "w8:pMGR"})
-	if n := forwardWith(t, repo, "wC:p1", &paneListRunner{out: paneListWith("w8:pMGR", "session-1")}); n != 1 {
-		t.Errorf("moved manager pane: %d sends, want 1", n)
-	}
-	if n := forwardWith(t, repo, "w8:pMGR", &paneListRunner{out: paneListWith("w8:pELSE", "session-1")}); n != 0 {
-		t.Errorf("non-manager session: %d sends, want 0", n)
-	}
-	if n := forwardWith(t, repo, "w8:pMGR", &paneListRunner{err: errors.New("down")}); n != 1 {
-		t.Errorf("herdr down, env matches: %d sends, want 1", n)
-	}
-}
-
 // paneReply is one answer of a sequenced fake herdr.
 type paneReply struct {
 	out string

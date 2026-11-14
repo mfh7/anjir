@@ -3,7 +3,6 @@ package architect
 import (
 	"context"
 	"strconv"
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -29,6 +28,11 @@ type Ledger interface {
 	ReleaseClaim(key, owner string) (bool, error)
 	MaxEventID() (int64, error)
 	EventsSince(cursor int64, limit int) ([]ledger.Event, error)
+	DeleteSetting(key string) error
+	RenewClaim(key, owner string, ttl time.Duration) (bool, error)
+	Tasks() ([]ledger.Task, error)
+	LastEvent(task, kind string) (line string, ok bool, err error)
+	AddEvent(task, kind, line string) error
 }
 
 // SplitMessage splits text into parts of at most max runes each.
@@ -119,20 +123,20 @@ func formatPrefix(i, n int) string {
 	return "(" + strconv.Itoa(i) + "/" + strconv.Itoa(n) + ") "
 }
 
-// Feed feeds new ledger events to the architect pane.
-// Returns how many events were pushed.
-// (1) read architect.pane; empty/absent: return 0, nil.
-// (2) Claim("architect.feed", owner, 10s); not won: return 0, nil; ReleaseClaim on return.
-// (3) read architect.cursor; ABSENT: set to MaxEventID() and return 0, nil (no history replay).
+// Feed sends the architect pane one summary per ended ticket and nothing for
+// an event as itself (D-145). It returns how many summaries were sent.
 //
-//	A non-numeric cursor is an error.
+//  1. architect.pane empty or absent: return 0, nil.
+//  2. Claim "architect.feed" for owner (10s); not won: return 0, nil. The
+//     claim is released on return.
+//  3. The cursor architect.cursor must be a number when present; a bad one is
+//     an error. Events are skipped, never sent: the cursor only moves to the
+//     newest event id, and only after the summaries of this pass had no error.
+//     An absent cursor is set to MaxEventID (no replay).
+//  4. sendSummaries sends the summary of every task that ended and has no
+//     marker (see architect_summary.go).
 //
-// (4) events := EventsSince(cursor, 100); keep: report, merge, escalate, close, verdict, watchdog, and test starting with "fail".
-// (5) for each event: text is "<task id> <kind>: <line>" (line cut to 300 runes, newlines replaced);
-//
-//	send each part of SplitMessage(text, 600); after fully sent, store id as cursor.
-//
-// On send error: return count so far and error WITHOUT moving cursor past failed event.
+// A failed send returns the error and leaves the cursor where it was.
 func Feed(ctx context.Context, send Notifier, l Ledger, owner string) (int, error) {
 	pane, ok, err := l.Setting(PaneKey)
 	if err != nil || !ok || pane == "" {
@@ -143,99 +147,34 @@ func Feed(ctx context.Context, send Notifier, l Ledger, owner string) (int, erro
 	if err != nil || !won {
 		return 0, err
 	}
-	released := false
-	defer func() {
-		if !released {
-			_, _ = l.ReleaseClaim(claimKey, owner)
-		}
-	}()
+	defer func() { _, _ = l.ReleaseClaim(claimKey, owner) }()
 
-	cursorStr, ok, err := l.Setting(CursorKey)
+	cursorStr, haveCursor, err := l.Setting(CursorKey)
 	if err != nil {
 		return 0, err
 	}
-
-	if !ok {
-		maxID, err := l.MaxEventID()
-		if err != nil {
+	var cursor int64
+	if haveCursor {
+		if cursor, err = strconv.ParseInt(cursorStr, 10, 64); err != nil {
 			return 0, err
 		}
-		if err := l.SetSetting(CursorKey, strconv.FormatInt(maxID, 10)); err != nil {
-			return 0, err
-		}
-		return 0, nil
 	}
 
-	cursor, err := strconv.ParseInt(cursorStr, 10, 64)
+	count, err := sendSummaries(ctx, send, l, pane, owner)
 	if err != nil {
-		return 0, err
-	}
-
-	events, err := l.EventsSince(cursor, 100)
-	if err != nil {
-		return 0, err
-	}
-
-	count := 0
-	for _, event := range events {
-		relevant := isRelevantEvent(event.Kind, event.Line)
-
-		if relevant {
-			text := formatEventText(event)
-			parts := SplitMessage(text, MaxMessageRunes)
-			for _, part := range parts {
-				if err := send.Notify(ctx, pane, part); err != nil {
-					return count, err
-				}
-			}
-			count++
-		}
-
-		if err := l.SetSetting(CursorKey, strconv.FormatInt(event.ID, 10)); err != nil {
-			return count, err
-		}
-	}
-
-	released = true
-	if _, err := l.ReleaseClaim(claimKey, owner); err != nil {
 		return count, err
 	}
-	return count, nil
-}
 
-func isRelevantEvent(kind, line string) bool {
-	switch kind {
-	case "watchdog":
-		// The manager nudge is the manager's business, not a prompt for the architect.
-		// The architect's own API error episode is not a prompt either (D-83): a
-		// prompt into a pane that sits on the error would be a retry.
-		return !strings.HasPrefix(line, "manager-nudge ") && !isArchitectAPIError(line)
-	case "report", "merge", "escalate", "close", "verdict":
-		return true
-	case "test":
-		return strings.HasPrefix(line, "fail")
-	default:
-		return false
+	if !haveCursor {
+		maxID, err := l.MaxEventID()
+		if err != nil {
+			return count, err
+		}
+		return count, l.SetSetting(CursorKey, strconv.FormatInt(maxID, 10))
 	}
-}
-
-// isArchitectAPIError reports whether a watchdog line is an event of the
-// architect's own API error episode (the start or the end). Such events are
-// skipped by the feed, not retried. The manager's episode events are forwarded.
-func isArchitectAPIError(line string) bool {
-	return strings.HasPrefix(line, "seat api error: architect ") || strings.HasPrefix(line, "seat api error cleared: architect")
-}
-
-func formatEventText(event ledger.Event) string {
-	line := event.Line
-	line = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(line)
-	runes := []rune(line)
-	if len(runes) > 300 {
-		line = string(runes[:300])
+	events, err := l.EventsSince(cursor, 100)
+	if err != nil || len(events) == 0 {
+		return count, err
 	}
-	taskID := event.Task
-	if taskID == "" {
-		taskID = "manager"
-	}
-	return taskID + " " + event.Kind + ": " + line
+	return count, l.SetSetting(CursorKey, strconv.FormatInt(events[len(events)-1].ID, 10))
 }

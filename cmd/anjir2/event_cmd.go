@@ -46,18 +46,14 @@ func cmdEvent(ctx context.Context, args []string) error {
 	return errors.New(usageEvent)
 }
 
-// eventManagerTurn forwards one finished manager turn to the architect pane. It
-// is a Claude Code Stop hook run by the manager's profile, and the turn belongs
-// to the manager only when this process runs in the manager pane.
-//
-// A Stop hook with exit code 2 blocks the stop, so manager-turn exits 0 in
-// every case, including a send error: the error goes to stderr and nothing
-// else.
+// eventManagerTurn is the old Claude Code Stop hook command. It forwards
+// nothing now (the architect gets questions and one summary per ticket), but it
+// still exists and exits 0 in every case, so a Stop hook installed earlier does
+// not fail or block a stop; an exit code 2 would. An error of the App goes to
+// stderr and nothing else.
 func eventManagerTurn(ctx context.Context) error {
 	repo, err := repoRoot()
 	if err != nil {
-		// Not inside a repository: the hook runs in the session's directory,
-		// so there is nothing to forward to and nothing to report.
 		return nil
 	}
 	if err := eventAppFor().ForwardManagerTurn(ctx, repo, os.Stdin); err != nil {

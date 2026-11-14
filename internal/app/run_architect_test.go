@@ -195,6 +195,16 @@ func archRunTask(t *testing.T, o Opts, pane, cursor string, f *archHerdr, extra 
 			t.Fatalf("Set architect.cursor: %v", err)
 		}
 	}
+	// Count every task, so the run's own ticket gets its summary.
+	if l, err := ledgerFor(repo); err != nil {
+		t.Fatal(err)
+	} else {
+		err := l.SetSetting("architect.summary.after", "0")
+		l.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	f.onRun = archWorker(t, a, repo, extra)
 	if _, err := a.Run(context.Background(), repo, flow.Request{Title: "Wired", Prompt: "work"}); err != nil {
 		t.Fatalf("Run: %v", err)
@@ -203,19 +213,14 @@ func archRunTask(t *testing.T, o Opts, pane, cursor string, f *archHerdr, extra 
 }
 
 // TestRunArchitectFeedWiring checks the production run path: events written
-// during the run reach the architect pane in order, the final flush pushes the
-// last event before the result notification, one identical error is logged once
-// across the ticks and the flush, and NoNotify sends nothing.
+// during the run are not sent, the run's ticket gets one summary before the
+// result notification, one identical error is logged once across the ticks and
+// the flush, and NoNotify sends nothing.
 func TestRunArchitectFeedWiring(t *testing.T) {
 	testenv.TempDir(t)
-	t.Run("events in order before the result", func(t *testing.T) {
-		old := architectFeedInterval
-		architectFeedInterval = time.Second
-		defer func() { architectFeedInterval = old }()
-
+	t.Run("one summary of the ticket before the result, no event", func(t *testing.T) {
 		f := &archHerdr{}
 		var task string
-		var secondWritten time.Time
 		extra := func(repo, id string) {
 			task = id
 			l, err := ledgerFor(repo)
@@ -223,59 +228,35 @@ func TestRunArchitectFeedWiring(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer l.Close()
-			if err := l.AddEvent(id, "merge", "first"); err != nil {
+			if err := l.AddEvent(id, "verdict", "VERDICT: ok"); err != nil {
 				t.Fatal(err)
 			}
-			// Wait until an interval tick has pushed the first event. The wait
-			// ends on the real condition, not on a fixed sleep, so a late tick
-			// under load does not change what the test checks.
-			deadline := time.Now().Add(30 * time.Second)
-			for !archHasPrompt(f.prompts(), task+" merge: first") {
-				if time.Now().After(deadline) {
-					t.Fatalf("interval feed did not push the first event within 30s; prompts = %v", f.prompts())
-				}
-				time.Sleep(10 * time.Millisecond)
-			}
-			// The second event is written just before the flow ends, so only
-			// the final flush can push it.
-			if err := l.AddEvent(id, "merge", "second"); err != nil {
-				t.Fatal(err)
-			}
-			secondWritten = time.Now()
 		}
 		_, stderr := archRunTask(t, Opts{}, "arch:pane", "0", f, extra)
 
 		prompts := f.prompts()
-		index := func(sub string) int {
-			for i, p := range prompts {
-				if strings.Contains(p.text, sub) {
-					return i
+		summary, result, others := -1, -1, 0
+		for i, p := range prompts {
+			switch {
+			case strings.HasPrefix(p.text, task+" Wired | tier "):
+				if summary >= 0 {
+					t.Errorf("second summary at %d; prompts = %v", i, prompts)
 				}
+				summary = i
+			case strings.Contains(p.text, "anjir2: "+task+" done"):
+				result = i
+			default:
+				others++
 			}
-			return -1
+			if strings.Contains(p.text, " verdict: ") || strings.Contains(p.text, " merge: ") {
+				t.Errorf("an event was sent as itself: %q", p.text)
+			}
 		}
-		first := index(task + " merge: first")
-		second := index(task + " merge: second")
-		result := index("anjir2: " + task + " done")
-		if first < 0 {
-			t.Fatalf("first event was not pushed; prompts = %v", prompts)
+		if summary < 0 || result < 0 || summary > result {
+			t.Fatalf("summary at %d, result at %d; want the summary first; prompts = %v", summary, result, prompts)
 		}
-		if second < 0 {
-			t.Fatalf("second event was not pushed by the final flush; prompts = %v", prompts)
-		}
-		if first > second {
-			t.Errorf("events out of order: first at %d, second at %d; prompts = %v", first, second, prompts)
-		}
-		// The first event was pushed by an interval tick, before the second
-		// event was even written; the final flush alone would be too late.
-		if !prompts[first].at.Before(secondWritten) {
-			t.Errorf("first event pushed at %v, after the second was written at %v; the interval feed did not run", prompts[first].at, secondWritten)
-		}
-		if result < 0 {
-			t.Fatalf("result notification missing; prompts = %v", prompts)
-		}
-		if result < second {
-			t.Errorf("result notification at %d came before the final flush event at %d; prompts = %v", result, second, prompts)
+		if !strings.Contains(prompts[summary].text, "| landed |") || !strings.Contains(prompts[summary].text, "VERDICT: ok") {
+			t.Errorf("summary = %q, want landed and the verdict line", prompts[summary].text)
 		}
 		if strings.Contains(stderr.String(), "architect feed") {
 			t.Errorf("unexpected feed error: %s", stderr.String())

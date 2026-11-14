@@ -9,16 +9,16 @@ import (
 	"testing"
 )
 
-// hookCommandOf parses a snippet and returns its one Stop hook command.
+// hookCommandOf parses a snippet and returns its one SessionStart hook command.
 func hookCommandOf(t *testing.T, snippet string) hookCommand {
 	t.Helper()
 	var got hookSettings
 	if err := json.Unmarshal([]byte(snippet), &got); err != nil {
 		t.Fatalf("snippet is not JSON: %v\n%s", err, snippet)
 	}
-	groups := got.Hooks["Stop"]
+	groups := got.Hooks["SessionStart"]
 	if len(groups) != 1 || len(groups[0].Hooks) != 1 {
-		t.Fatalf("Stop hooks = %+v, want one group with one command", groups)
+		t.Fatalf("SessionStart hooks = %+v, want one group with one command", groups)
 	}
 	return groups[0].Hooks[0]
 }
@@ -37,7 +37,7 @@ func TestHookSnippetParsesBack(t *testing.T) {
 	if cmd.Type != "command" {
 		t.Errorf("type = %q, want command", cmd.Type)
 	}
-	if want := "'/usr/local/bin/anjir2' event manager-turn"; cmd.Command != want {
+	if want := "'/usr/local/bin/anjir2' event session-start"; cmd.Command != want {
 		t.Errorf("command = %q, want %q", cmd.Command, want)
 	}
 }
@@ -49,10 +49,10 @@ func TestHookSnippetShellQuotesTheExe(t *testing.T) {
 		exe  string
 		want string
 	}{
-		{"/path with space/anjir2", "'/path with space/anjir2' event manager-turn"},
-		{`/path/"quoted"/anjir2`, `'/path/"quoted"/anjir2' event manager-turn`},
-		{`C:\anjir2\anjir2.exe`, `'C:\anjir2\anjir2.exe' event manager-turn`},
-		{`/path/with'single/anjir2`, `'/path/with'"'"'single/anjir2' event manager-turn`},
+		{"/path with space/anjir2", "'/path with space/anjir2' event session-start"},
+		{`/path/"quoted"/anjir2`, `'/path/"quoted"/anjir2' event session-start`},
+		{`C:\anjir2\anjir2.exe`, `'C:\anjir2\anjir2.exe' event session-start`},
+		{`/path/with'single/anjir2`, `'/path/with'"'"'single/anjir2' event session-start`},
 	} {
 		cmd := hookCommandOf(t, HookSnippet(tc.exe))
 		if cmd.Command != tc.want {
@@ -117,14 +117,14 @@ printf '%s\n' "$1" "$2" > "$OUT"
 		if err := json.Unmarshal([]byte(snippet), &got); err != nil {
 			t.Fatalf("snippet is not JSON: %v\n%s", err, snippet)
 		}
-		groups := got.Hooks["Stop"]
+		groups := got.Hooks["SessionStart"]
 		if len(groups) != 1 || len(groups[0].Hooks) != 1 {
-			t.Fatalf("Stop hooks = %+v, want one group with one command", groups)
+			t.Fatalf("SessionStart hooks = %+v, want one group with one command", groups)
 		}
 		cmdStr := groups[0].Hooks[0].Command
 		cmd := exec.Command("sh", "-c", cmdStr)
 		cmd.Env = append(os.Environ(), "OUT="+outFile)
-		cmd.Args = append(cmd.Args, "event", "manager-turn")
+		cmd.Args = append(cmd.Args, "event", "session-start")
 		if err := cmd.Run(); err != nil {
 			t.Fatalf("sh -c failed: %v", err)
 		}
@@ -132,7 +132,7 @@ printf '%s\n' "$1" "$2" > "$OUT"
 		if err != nil {
 			t.Fatalf("read output: %v", err)
 		}
-		want := "event\nmanager-turn\n"
+		want := "event\nsession-start\n"
 		if string(out) != want {
 			t.Errorf("output = %q, want %q", out, want)
 		}
@@ -165,9 +165,9 @@ printf '%s\n' "$1" "$2" > "$OUT"
 		if err := json.Unmarshal([]byte(snippet), &got); err != nil {
 			t.Fatalf("snippet is not JSON: %v\n%s", err, snippet)
 		}
-		groups := got.Hooks["Stop"]
+		groups := got.Hooks["SessionStart"]
 		if len(groups) != 1 || len(groups[0].Hooks) != 1 {
-			t.Fatalf("Stop hooks = %+v, want one group with one command", groups)
+			t.Fatalf("SessionStart hooks = %+v, want one group with one command", groups)
 		}
 		cmdStr := groups[0].Hooks[0].Command
 		cmd := exec.Command("sh", "-c", cmdStr)
@@ -179,7 +179,7 @@ printf '%s\n' "$1" "$2" > "$OUT"
 		if err != nil {
 			t.Fatalf("read output: %v", err)
 		}
-		want := "event\nmanager-turn\n"
+		want := "event\nsession-start\n"
 		if string(out) != want {
 			t.Errorf("output = %q, want %q", out, want)
 		}
@@ -203,21 +203,17 @@ func hookGroupsOf(t *testing.T, snippet string) map[string][]map[string]any {
 	return got.Hooks
 }
 
-// TestHookSnippetHasBothEvents: the snippet has the Stop hook (no matcher key)
-// and one SessionStart group with the exact matcher and the session-start
-// command, shell-quoted like the Stop command.
-func TestHookSnippetHasBothEvents(t *testing.T) {
+// TestHookSnippetHasOnlySessionStart: the snippet has no Stop hook, and one
+// SessionStart group with the exact matcher and the session-start command,
+// shell-quoted.
+func TestHookSnippetHasOnlySessionStart(t *testing.T) {
 	snippet := HookSnippet("/path with space/anjir2")
 	events := hookGroupsOf(t, snippet)
-	if len(events) != 2 {
-		t.Fatalf("events = %v, want Stop and SessionStart", events)
+	if _, has := events["Stop"]; has || strings.Contains(snippet, "manager-turn") {
+		t.Fatalf("snippet has a Stop hook:\n%s", snippet)
 	}
-	stop := events["Stop"]
-	if len(stop) != 1 {
-		t.Fatalf("Stop groups = %v, want one", stop)
-	}
-	if _, has := stop[0]["matcher"]; has {
-		t.Errorf("Stop group has a matcher key: %v", stop[0])
+	if len(events) != 1 {
+		t.Fatalf("events = %v, want SessionStart only", events)
 	}
 	session := events["SessionStart"]
 	if len(session) != 1 {
@@ -240,7 +236,7 @@ func TestHookSnippetHasBothEvents(t *testing.T) {
 }
 
 // TestHookSnippetSessionStartShellExecution: the session-start command runs
-// through the shell with a hostile executable path, the same as the Stop
+// through the shell with a hostile executable path, the same as the old Stop
 // command: the arguments arrive as two words, and the path is not expanded.
 func TestHookSnippetSessionStartShellExecution(t *testing.T) {
 	if _, err := exec.LookPath("sh"); err != nil {

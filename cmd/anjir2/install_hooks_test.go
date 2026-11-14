@@ -9,7 +9,7 @@ import (
 )
 
 // TestInstallPrintHooksPrintsSnippetWritesNothing: --print-hooks prints the
-// Stop hook for the running executable and writes no file or folder, in the
+// SessionStart hook for the running executable and writes no file or folder, in the
 // home directory or in CLAUDE_CONFIG_DIR.
 func TestInstallPrintHooksPrintsSnippetWritesNothing(t *testing.T) {
 	home := t.TempDir()
@@ -36,9 +36,9 @@ func TestInstallPrintHooksPrintsSnippetWritesNothing(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
 		t.Fatalf("stdout is not JSON: %v\n%s", err, stdout)
 	}
-	groups := got.Hooks["Stop"]
+	groups := got.Hooks["SessionStart"]
 	if len(groups) != 1 || len(groups[0].Hooks) != 1 {
-		t.Fatalf("Stop hooks = %+v, want one group with one command", groups)
+		t.Fatalf("SessionStart hooks = %+v, want one group with one command", groups)
 	}
 	hook := groups[0].Hooks[0]
 	if hook.Type != "command" {
@@ -48,7 +48,7 @@ func TestInstallPrintHooksPrintsSnippetWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("os.Executable: %v", err)
 	}
-	if want := "'" + exe + "' event manager-turn"; hook.Command != want {
+	if want := "'" + exe + "' event session-start"; hook.Command != want {
 		t.Errorf("command = %q, want %q", hook.Command, want)
 	}
 
