@@ -76,11 +76,11 @@ func builtSkills(repoRoot string) ([]builtSkill, error) {
 }
 
 // loadRulesOnce loads the rules file and history once per install run.
-// A file that does not parse returns a warning string.
+// A load failure returns a warning string; no warning means the rules loaded.
 func loadRulesOnce() loadedRules {
 	store, err := rules.NewStore()
 	if err != nil {
-		return loadedRules{}
+		return loadedRules{warn: "user rules not loaded: " + err.Error() + "; skills written without user rules"}
 	}
 	fileRules, err := rules.LoadFile(store.File)
 	if err != nil {
@@ -88,7 +88,7 @@ func loadRulesOnce() loadedRules {
 	}
 	entries, err := rules.LoadHistory(store.DB)
 	if err != nil {
-		return loadedRules{}
+		return loadedRules{warn: "~/.anjir2/user.db cannot be read; skills written without user rules"}
 	}
 	return loadedRules{fileRules: fileRules, entries: entries, ok: true}
 }
