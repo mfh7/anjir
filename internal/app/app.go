@@ -19,6 +19,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/inputline"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/seathold"
 )
 
 // Paths inside a repository that anjir2 owns, relative to the repository
@@ -267,6 +268,15 @@ func (a *App) queuedClient(c *herdr.Client, repo string) *herdr.Owned {
 	q := ledgerPaneQueue{repo: repo}
 	o.SetQueue(q, q.seatOf)
 	o.SetInputGuard(paneInputClear(c))
+	o.SetHold(func(seat string) bool {
+		l, err := openTurnLedger(repo)
+		if err != nil || l == nil {
+			return false
+		}
+		defer l.Close()
+		held, err := seathold.Held(l, seat, time.Now())
+		return err == nil && held
+	})
 	return o
 }
 

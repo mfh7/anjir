@@ -263,3 +263,22 @@ func TestSendAndPromptUnchangedByDeliver(t *testing.T) {
 		t.Fatalf("Prompt with pending: err %v, prompts %d, queue %d", err, br.prompts(), len(q.msgs))
 	}
 }
+
+func TestOwnedSendQueuesWhileHeld(t *testing.T) {
+	o, br, q := queueFixture(t, true)
+	br.blocked = false
+	o.SetHold(func(seat string) bool { return seat == "manager" })
+	res, err := o.Send(context.Background(), "mgr", "hello")
+	if err != nil || res != QueuedHold {
+		t.Fatalf("Send = %v, %v; want QueuedHold", res, err)
+	}
+	if len(q.msgs) != 1 || q.msgs[0] != (queuedMsg{"mgr", "manager", "hello"}) {
+		t.Errorf("queue = %+v, want one held line", q.msgs)
+	}
+	if q.enqueues != 1 {
+		t.Errorf("enqueues = %d, want one", q.enqueues)
+	}
+	if br.prompts() != 0 {
+		t.Errorf("herdr prompts = %d, want nothing typed", br.prompts())
+	}
+}

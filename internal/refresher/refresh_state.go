@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/seathold"
 )
 
 // Ledger settings the refresher reads and writes. The refresh.<seat>.* keys
@@ -15,8 +17,8 @@ const (
 	refreshWindowKey    = "refresh.window"
 	claudeHomeKey       = "claude.home"
 	refreshStateNormal  = "normal"
-	refreshStateWrap    = "wrap-requested"
-	refreshStateCleared = "cleared"
+	refreshStateWrap    = seathold.StateWrapRequested
+	refreshStateCleared = seathold.StateCleared
 	refreshStateStuck   = "stuck"
 )
 
@@ -47,15 +49,17 @@ type seatState struct {
 	since time.Time
 }
 
-// stateKey is the ledger setting that holds a seat's refresh state.
-func stateKey(seat string) string { return "refresh." + seat + ".state" }
-
-// sinceKey is the ledger setting that holds the time of a seat's last state change.
-func sinceKey(seat string) string { return "refresh." + seat + ".since" }
-
 // blockedKey is the ledger setting that holds the time a seat's refresh first
 // found its input line busy; empty when it is not blocked.
 func blockedKey(seat string) string { return "refresh." + seat + ".blocked-since" }
+
+// wrapTypedKey is the ledger setting that holds the since of the wrap request
+// whose text was typed; empty when it was not typed yet.
+func wrapTypedKey(seat string) string { return "refresh." + seat + ".wrap-typed" }
+
+// clearHandoffKey is the ledger setting that holds the handoff time a fresh
+// hold from stuck accepted, so its /clear needs no new handoff.
+func clearHandoffKey(seat string) string { return "refresh." + seat + ".clear-handoff" }
 
 // ConfirmedKey is the ledger setting that holds the time the SessionStart hook
 // confirmed a /clear of the seat, UTC, RFC3339Nano. The hook writes it; the
@@ -68,10 +72,6 @@ func HandoffKey(seat string) string { return "handoff." + seat }
 // HandoffAtKey is the ledger setting that holds the time the handoff was
 // written, UTC, RFC3339Nano.
 func HandoffAtKey(seat string) string { return "handoff." + seat + ".at" }
-
-// resumedKey is the ledger setting that holds the /clear time (the seat's
-// since) the continue prompt was sent for.
-func resumedKey(seat string) string { return "refresh." + seat + ".resumed" }
 
 // windowKey is the ledger setting that holds a seat's context window in tokens.
 func windowKey(seat string) string { return "refresh." + seat + ".window" }
@@ -151,7 +151,7 @@ func validWindow(raw string) (int, bool) {
 // or unparsable time is the zero time.
 func (r *Refresher) loadState(seat string) (seatState, error) {
 	st := seatState{state: refreshStateNormal}
-	v, ok, err := r.ledger.Setting(stateKey(seat))
+	v, ok, err := r.ledger.Setting(seathold.StateKey(seat))
 	if err != nil {
 		return st, err
 	}
@@ -161,7 +161,7 @@ func (r *Refresher) loadState(seat string) (seatState, error) {
 			st.state = v
 		}
 	}
-	raw, ok, err := r.ledger.Setting(sinceKey(seat))
+	raw, ok, err := r.ledger.Setting(seathold.SinceKey(seat))
 	if err != nil {
 		return st, err
 	}
@@ -173,19 +173,37 @@ func (r *Refresher) loadState(seat string) (seatState, error) {
 	return st, nil
 }
 
-// setState stores a seat's state and the time of the change, and clears the
-// seat's blocked-since time: a state change ends the wait for a free input line.
+// setState stores a seat's state, its time and the cleared blocked time in one
+// write; a failed write changes nothing, so the old state keeps its own since.
 func (r *Refresher) setState(seat, state string, now time.Time) error {
-	if err := r.clearBlocked(seat); err != nil {
-		return err
+	delete(r.blockedNotified, seat)
+	set := map[string]string{
+		seathold.StateKey(seat): state,
+		seathold.SinceKey(seat): now.UTC().Format(time.RFC3339Nano),
+		blockedKey(seat):        "",
 	}
-	if err := r.ledger.SetSetting(stateKey(seat), state); err != nil {
+	if err := r.ledger.ReplaceSettings(set, []string{clearHandoffKey(seat)}); err != nil {
 		return fmt.Errorf("refresh %s seat: store state: %w", seat, err)
 	}
-	if err := r.ledger.SetSetting(sinceKey(seat), now.UTC().Format(time.RFC3339Nano)); err != nil {
-		return fmt.Errorf("refresh %s seat: store since: %w", seat, err)
-	}
 	return nil
+}
+
+// handoffAccepted reports whether the stored handoff is the one a fresh hold
+// from stuck accepted, so the /clear may use it.
+func (r *Refresher) handoffAccepted(seat string) (bool, error) {
+	raw, ok, err := r.ledger.Setting(clearHandoffKey(seat))
+	if err != nil || !ok {
+		return false, err
+	}
+	at, perr := time.Parse(time.RFC3339Nano, raw)
+	if perr != nil {
+		return false, nil
+	}
+	handoff, ok, err := r.handoffTime(seat)
+	if err != nil || !ok {
+		return false, err
+	}
+	return at.Equal(handoff), nil
 }
 
 // handoffNewer reports whether the seat's handoff time is after t. A missing
@@ -249,7 +267,7 @@ func (r *Refresher) confirmedTime(seat string) (time.Time, bool, error) {
 // resumedFor reports whether the continue prompt was already sent for the /clear
 // at t: the stored resumed time equals t.
 func (r *Refresher) resumedFor(seat string, t time.Time) (bool, error) {
-	raw, ok, err := r.ledger.Setting(resumedKey(seat))
+	raw, ok, err := r.ledger.Setting(seathold.ResumedKey(seat))
 	if err != nil || !ok {
 		return false, err
 	}

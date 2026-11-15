@@ -11,6 +11,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/ctxmeter"
 	"github.com/mfh7/anjir/v2/internal/herdr"
+	"github.com/mfh7/anjir/v2/internal/seathold"
 )
 
 // The seat pane settings, as the watchdog wiring in app passes them to New.
@@ -44,14 +45,29 @@ var testSeats = Seats{Manager: managerPaneKey, Architect: architectPaneKey, Lang
 // refreshT0 is the fake clock's start: a fixed UTC time.
 var refreshT0 = time.Date(2026, 11, 12, 10, 0, 0, 0, time.UTC)
 
-// refreshSent is one text typed into a pane.
-type refreshSent struct{ pane, text string }
+// refreshSent is one text typed into a pane. direct marks the refresher's own
+// line, typed through Deliver, never through the queue.
+type refreshSent struct {
+	pane, text string
+	direct     bool
+}
 
 // refreshNote is one desktop notification.
 type refreshNote struct{ title, body string }
 
-// fakeRefreshLedger is an in-memory settings store.
-type fakeRefreshLedger struct{ settings map[string]string }
+// ledgerCall is one SetSetting or one ReplaceSettings of the fake ledger.
+type ledgerCall struct {
+	set map[string]string
+	del []string
+}
+
+// fakeRefreshLedger is an in-memory settings store that records every write.
+type fakeRefreshLedger struct {
+	settings   map[string]string
+	sets       []string
+	replaces   []ledgerCall
+	replaceErr error
+}
 
 func (f *fakeRefreshLedger) Setting(key string) (string, bool, error) {
 	v, ok := f.settings[key]
@@ -59,7 +75,26 @@ func (f *fakeRefreshLedger) Setting(key string) (string, bool, error) {
 }
 
 func (f *fakeRefreshLedger) SetSetting(key, value string) error {
+	f.sets = append(f.sets, key)
 	f.settings[key] = value
+	return nil
+}
+
+func (f *fakeRefreshLedger) ReplaceSettings(set map[string]string, del []string) error {
+	cp := map[string]string{}
+	for k, v := range set {
+		cp[k] = v
+	}
+	f.replaces = append(f.replaces, ledgerCall{set: cp, del: del})
+	if f.replaceErr != nil {
+		return f.replaceErr
+	}
+	for _, k := range del {
+		delete(f.settings, k)
+	}
+	for k, v := range set {
+		f.settings[k] = v
+	}
 	return nil
 }
 
@@ -70,8 +105,10 @@ type fakeRefreshPanes struct {
 	screens    map[string]string // pane -> ANSI screen; default is an empty prompt
 	readErr    error
 	sendErr    error    // when set, Prompt fails and records nothing
+	pending    int      // queued lines: Prompt queues while it is above zero
 	calls      []string // panes asked for PaneSession
 	sent       []refreshSent
+	queued     []refreshSent
 	notes      []refreshNote
 }
 
@@ -97,7 +134,20 @@ func (f *fakeRefreshPanes) Prompt(_ context.Context, pane, text string) error {
 	if f.sendErr != nil {
 		return f.sendErr
 	}
+	if f.pending > 0 {
+		f.queued = append(f.queued, refreshSent{pane: pane, text: text})
+		return nil
+	}
 	f.sent = append(f.sent, refreshSent{pane: pane, text: text})
+	return nil
+}
+
+// Deliver is the refresher's direct line: it never queues and is marked direct.
+func (f *fakeRefreshPanes) Deliver(_ context.Context, pane, text string) error {
+	if f.sendErr != nil {
+		return f.sendErr
+	}
+	f.sent = append(f.sent, refreshSent{pane: pane, text: text, direct: true})
 	return nil
 }
 
@@ -250,15 +300,25 @@ func (g *refreshRig) requireState(seat, want string) {
 	}
 }
 
-// startWrap runs the manager to its wrap request: the first tick starts the
-// idle run at refreshT0, and the tick 30 s later sends the request.
+// startWrap runs the manager to its wrap request and returns the state write
+// time; one WrapGrace after it the wrap text is typed.
 func (g *refreshRig) startWrap() time.Time {
 	g.t.Helper()
 	g.must(g.tick())
 	g.after(refreshIdleFor)
 	g.must(g.tick())
+	wrapAt := g.now()
+	g.grace()
 	g.requireSent("m1", wrapText("manager", 30))
-	return g.now()
+	return wrapAt
+}
+
+// grace moves the fake clock one WrapGrace past the wrap state write and runs
+// the tick that types the wrap text.
+func (g *refreshRig) grace() {
+	g.t.Helper()
+	g.after(seathold.WrapGrace)
+	g.must(g.tick())
 }
 
 // runToClear runs the manager through a handoff and its /clear. It returns
@@ -348,6 +408,7 @@ func TestRefreshGateAndIdleTime(t *testing.T) {
 	}
 	g.after(time.Second)
 	g.must(g.tick())
+	g.grace()
 	g.requireSent("m1", wrapText("manager", 25))
 }
 
@@ -413,6 +474,7 @@ func TestRefreshIdleClockRestarts(t *testing.T) {
 	}
 	g.after(7 * time.Second)
 	g.must(g.tick())
+	g.grace()
 	g.requireSent("m1", wrapText("manager", 30))
 }
 
@@ -479,6 +541,7 @@ func TestRefreshUnknownWindowOneWarning(t *testing.T) {
 	}
 	g.set(refreshWindowKey, "1000000")
 	g.must(g.tick())
+	g.grace()
 	g.requireSent("m1", wrapText("manager", 30))
 }
 
@@ -504,6 +567,7 @@ func TestRefreshInvalidGateFallsBackTo25(t *testing.T) {
 			g.must(g.tick())
 			g.after(refreshIdleFor)
 			g.must(g.tick())
+			g.grace()
 			if got := len(g.sentTo("m1")) == 1; got != tc.want {
 				t.Fatalf("wrap sent = %v, want %v (texts %q)", got, tc.want, g.sentTo("m1"))
 			}
@@ -559,6 +623,7 @@ func TestRefreshCooldown(t *testing.T) {
 	}
 	g.after(time.Minute)
 	g.must(g.tick())
+	g.grace()
 	g.requireSent("m1", wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language), wrapText("manager", 50))
 }
 
@@ -655,7 +720,7 @@ func TestRefreshOldHandoffDoesNotClear(t *testing.T) {
 }
 
 // TestRefreshStuckThenHandoffClears: a handoff written after the stuck time
-// clears the session.
+// starts a fresh hold, and clears only after its grace.
 func TestRefreshStuckThenHandoffClears(t *testing.T) {
 	g := newRefreshRig(t)
 	wrapAt := g.startWrap()
@@ -665,8 +730,40 @@ func TestRefreshStuckThenHandoffClears(t *testing.T) {
 	g.setHandoff("manager", wrapAt.Add(12*time.Minute))
 	g.after(2 * time.Minute)
 	g.must(g.tick())
+	g.requireState("manager", "wrap-requested")
+	g.requireSent("m1", wrapText("manager", 30))
+	if !seathold.HeldFrom(g.l.settings, "manager", g.now()) {
+		t.Fatal("the late handoff did not establish a hold")
+	}
+	g.after(seathold.WrapGrace)
+	g.must(g.tick())
 	g.requireSent("m1", wrapText("manager", 30), "/clear")
 	g.requireState("manager", "cleared")
+}
+
+// TestRefreshEarlyHandoffWaitsGrace: a handoff that arrives before the grace
+// does not clear the session before the grace has passed.
+func TestRefreshEarlyHandoffWaitsGrace(t *testing.T) {
+	g := newRefreshRig(t)
+	g.must(g.tick())
+	g.after(refreshIdleFor)
+	g.must(g.tick())
+	wrapAt := g.now()
+	g.after(2 * time.Second)
+	g.setHandoff("manager", g.now())
+	g.must(g.tick())
+	g.requireSent("m1")
+	g.requireState("manager", "wrap-requested")
+	g.after(seathold.WrapGrace - 3*time.Second)
+	g.must(g.tick())
+	g.requireSent("m1")
+	g.after(time.Second)
+	g.must(g.tick())
+	g.requireSent("m1", "/clear")
+	g.requireState("manager", "cleared")
+	if got := g.get("refresh.manager.since"); got == ts(wrapAt) {
+		t.Fatal("the /clear did not move the state's since")
+	}
 }
 
 // TestRefreshStuckBelowGateIsNormal: a stuck seat whose context falls below
@@ -756,6 +853,7 @@ func TestRefreshGuardDraftBlocksWrapRequest(t *testing.T) {
 	}
 	g.p.screens["m1"] = "❯"
 	g.must(g.tick())
+	g.grace()
 	g.requireSent("m1", wrapText("manager", 30))
 	if got := g.get("refresh.manager.blocked-since"); got != "" {
 		t.Fatalf("blocked-since = %q after the line was freed, want cleared", got)
@@ -824,6 +922,7 @@ func TestRefreshSeatsAreIndependent(t *testing.T) {
 	g.must(g.tick())
 	g.after(refreshIdleFor)
 	g.must(g.tick())
+	g.grace()
 	g.requireSent("m1", wrapText("manager", 30))
 	g.requireSent("a1", wrapText("architect", 30))
 	g.after(time.Second)
@@ -844,6 +943,7 @@ func TestRefreshSeatWithoutPaneSkipped(t *testing.T) {
 	g.must(g.tick())
 	g.after(refreshIdleFor)
 	g.must(g.tick())
+	g.grace()
 	g.requireSent("m1", wrapText("manager", 30))
 	for _, pane := range g.p.calls {
 		if pane == "a1" || pane == "" {
@@ -864,6 +964,8 @@ func TestRefreshHerdrErrorOtherSeatRuns(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "manager seat") {
 		t.Fatalf("err = %v, want the manager seat error", err)
 	}
+	g.after(seathold.WrapGrace)
+	_ = g.tick()
 	g.requireSent("a1", wrapText("architect", 30))
 	if len(g.sentTo("m1")) != 0 {
 		t.Fatalf("texts to m1 during a herdr error: %q", g.sentTo("m1"))
@@ -1012,4 +1114,158 @@ func TestRefreshFreshSessionNoWarning(t *testing.T) {
 		}
 		g.after(time.Minute)
 	}
+}
+
+// TestRefresherKeysFromSeathold pins that the refresher reads and writes the
+// seathold key names, so the hold and the refresher share one set of keys.
+func TestRefresherKeysFromSeathold(t *testing.T) {
+	g := newRefreshRig(t)
+	g.must(g.tick())
+	g.after(refreshIdleFor)
+	g.must(g.tick())
+	if len(g.l.replaces) != 1 {
+		t.Fatalf("ReplaceSettings calls = %d, want 1", len(g.l.replaces))
+	}
+	set := g.l.replaces[0].set
+	if set[seathold.StateKey("manager")] != seathold.StateWrapRequested {
+		t.Errorf("state key %q = %q, want %q", seathold.StateKey("manager"), set[seathold.StateKey("manager")], seathold.StateWrapRequested)
+	}
+	if _, ok := set[seathold.SinceKey("manager")]; !ok {
+		t.Errorf("the state write does not carry %q: %v", seathold.SinceKey("manager"), set)
+	}
+
+	// The refresher reads the same keys: a wrap-requested state older than
+	// handoffWait, written under the seathold names, goes stuck.
+	g.set(seathold.StateKey("manager"), seathold.StateWrapRequested)
+	g.set(seathold.SinceKey("manager"), ts(g.now().Add(-handoffWait-time.Second)))
+	g.set(wrapTypedKey("manager"), g.get(seathold.SinceKey("manager")))
+	g.after(time.Second)
+	g.must(g.tick())
+	g.requireState("manager", "stuck")
+}
+
+// TestRefresherTypesDirect: the refresher's own wrap request, /clear and
+// continue line go through Deliver, never the queue, even with a line waiting.
+func TestRefresherTypesDirect(t *testing.T) {
+	g := newRefreshRig(t)
+	g.p.pending = 1 // a queued line waits for the seat
+	clearAt := g.runToClear()
+	g.confirmAt(clearAt.Add(time.Second))
+	g.must(g.tick())
+	direct := map[string]bool{}
+	for _, s := range g.p.sent {
+		if s.pane == "m1" {
+			direct[s.text] = s.direct
+		}
+	}
+	for _, text := range []string{wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language)} {
+		if !direct[text] {
+			t.Errorf("%q was not typed through Deliver (direct)", text)
+		}
+	}
+	if len(g.p.queued) != 0 {
+		t.Errorf("the refresher queued %v behind the waiting line", g.p.queued)
+	}
+}
+
+// TestAlertKeepsPrompt: the stuck notice to the peer goes through Prompt, so
+// the peer's guard and hold apply to it.
+func TestAlertKeepsPrompt(t *testing.T) {
+	g := newRefreshRig(t)
+	g.startWrap()
+	g.after(10 * time.Minute)
+	g.must(g.tick())
+	found := false
+	for _, s := range g.p.sent {
+		if s.pane == "a1" {
+			found = true
+			if s.direct {
+				t.Errorf("the stuck notice went through Deliver, want Prompt")
+			}
+		}
+	}
+	if !found {
+		t.Fatal("the peer got no stuck notice")
+	}
+}
+
+// TestWrapGraceOrder: the state write types nothing; the wrap text follows one
+// WrapGrace later, past the MaxSend bound of a send that read the hold before it.
+func TestWrapGraceOrder(t *testing.T) {
+	g := newRefreshRig(t)
+	g.must(g.tick())
+	g.after(refreshIdleFor)
+	g.must(g.tick())
+	g.requireState("manager", "wrap-requested")
+	if len(g.p.sent) != 0 {
+		t.Fatalf("texts at the state write = %q, want none", g.sentTo("m1"))
+	}
+	g.after(seathold.WrapGrace - time.Second)
+	g.must(g.tick())
+	if got := g.sentTo("m1"); len(got) != 0 {
+		t.Fatalf("texts before the grace = %q, want none", got)
+	}
+	g.after(time.Second)
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 30))
+	g.after(time.Second)
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 30))
+}
+
+// TestSetStateIsOneWrite: a state change is one ReplaceSettings call carrying
+// the state, the since and the cleared blocked time; a failed write changes nothing.
+func TestSetStateIsOneWrite(t *testing.T) {
+	g := newRefreshRig(t)
+	g.must(g.tick())
+	g.after(refreshIdleFor)
+	g.must(g.tick())
+	if len(g.l.replaces) != 1 {
+		t.Fatalf("ReplaceSettings calls = %d, want 1", len(g.l.replaces))
+	}
+	set := g.l.replaces[0].set
+	if set[seathold.StateKey("manager")] != seathold.StateWrapRequested {
+		t.Errorf("state = %q, want %q", set[seathold.StateKey("manager")], seathold.StateWrapRequested)
+	}
+	if set[seathold.SinceKey("manager")] != ts(g.now()) {
+		t.Errorf("since = %q, want %q", set[seathold.SinceKey("manager")], ts(g.now()))
+	}
+	if v, ok := set[blockedKey("manager")]; !ok || v != "" {
+		t.Errorf("blocked key = %q, %v; want it set to empty", v, ok)
+	}
+	for _, k := range g.l.sets {
+		if k == seathold.StateKey("manager") || k == seathold.SinceKey("manager") {
+			t.Errorf("SetSetting wrote %q; the state and since are one write", k)
+		}
+	}
+
+	g2 := newRefreshRig(t)
+	g2.must(g2.tick())
+	g2.after(refreshIdleFor)
+	g2.l.replaceErr = errors.New("disk full")
+	if err := g2.tick(); err == nil || !strings.Contains(err.Error(), "disk full") {
+		t.Fatalf("tick error = %v, want the store error", err)
+	}
+	if got := g2.get(seathold.StateKey("manager")); got != "" {
+		t.Errorf("state = %q after a failed write, want unset", got)
+	}
+	if got := g2.get(seathold.SinceKey("manager")); got != "" {
+		t.Errorf("since = %q after a failed write, want unset", got)
+	}
+	if len(g2.p.sent) != 0 {
+		t.Fatalf("texts after a failed write = %q, want none", g2.sentTo("m1"))
+	}
+	g2.l.replaceErr = nil
+	g2.must(g2.tick())
+	if got := g2.get(seathold.StateKey("manager")); got != seathold.StateWrapRequested {
+		t.Fatalf("state = %q after the retry, want %q", got, seathold.StateWrapRequested)
+	}
+	g2.after(seathold.WrapGrace - time.Second)
+	g2.must(g2.tick())
+	if len(g2.p.sent) != 0 {
+		t.Fatalf("texts before the grace = %q, want none", g2.sentTo("m1"))
+	}
+	g2.after(time.Second)
+	g2.must(g2.tick())
+	g2.requireSent("m1", wrapText("manager", 30))
 }

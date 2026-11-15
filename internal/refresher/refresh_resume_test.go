@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/seathold"
 )
 
 // continueCount counts the continue prompts typed into the manager pane.
@@ -26,7 +28,7 @@ func (g *refreshRig) confirmAt(t time.Time) { g.set("refresh.manager.confirmed",
 type failResumedLedger struct{ *fakeRefreshLedger }
 
 func (f failResumedLedger) SetSetting(key, value string) error {
-	if key == resumedKey("manager") {
+	if key == seathold.ResumedKey("manager") {
 		return errors.New("disk full")
 	}
 	return f.fakeRefreshLedger.SetSetting(key, value)
@@ -254,6 +256,7 @@ func TestRefreshContinueSecondClear(t *testing.T) {
 	g.pct["sess-m"] = 50
 	g.after(31 * time.Minute)
 	g.must(g.tick())
+	g.grace()
 	g.after(time.Second)
 	g.setHandoff("manager", g.now())
 	g.after(clearIdleFor)

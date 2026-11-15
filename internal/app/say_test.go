@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -11,11 +12,18 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"testing/iotest"
 	"time"
 
+	"github.com/mfh7/anjir/v2/internal/ctxmeter"
 	"github.com/mfh7/anjir/v2/internal/herdr"
+	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/refresher"
+	"github.com/mfh7/anjir/v2/internal/seathold"
+	"github.com/mfh7/anjir/v2/internal/watchdog/loop"
+	"github.com/mfh7/anjir/v2/internal/watchdog/seat"
 )
 
 // fakeSayPanes stands in for herdr in the Say tests. It records every Send and
@@ -30,6 +38,7 @@ type fakeSayPanes struct {
 	sendErr    error
 	session    herdr.PaneSession
 	ownsErr    error
+	result     herdr.Result
 }
 
 type sayNotify struct {
@@ -48,7 +57,7 @@ func (f *fakeSayPanes) Send(ctx context.Context, pane, text string) (herdr.Resul
 	if f.sendErr != nil {
 		return herdr.Sent, f.sendErr
 	}
-	return herdr.Sent, nil
+	return f.result, nil
 }
 
 func (f *fakeSayPanes) PaneAlive(ctx context.Context, pane string) bool {
@@ -535,5 +544,178 @@ func TestValidFromName(t *testing.T) {
 				t.Errorf("validFromName(%q) = %v, want %v", tt.s, got, tt.want)
 			}
 		})
+	}
+}
+
+// m2Clock is the refresher's clock in the M2 window test.
+type m2Clock struct{ now time.Time }
+
+func (c *m2Clock) Now() time.Time { return c.now }
+
+// m2Runner is the herdr fake of the M2 window: both seat panes are idle claude
+// sessions in repo, the input line is empty, and every prompt is kept.
+type m2Runner struct {
+	repo    string
+	mu      sync.Mutex
+	prompts []string
+}
+
+func (r *m2Runner) Run(_ context.Context, args ...string) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	switch {
+	case len(args) >= 3 && args[0] == "pane" && args[1] == "get":
+		return fmt.Sprintf(`{"result":{"pane":{"pane_id":%q,"cwd":%q,"agent":"claude","agent_status":"idle","agent_session":{"kind":"id","value":%q}}}}`, args[2], r.repo, "sess-"+args[2]), nil
+	case len(args) >= 2 && args[0] == "pane" && args[1] == "read":
+		return "❯ ", nil
+	case len(args) >= 4 && args[0] == "agent" && args[1] == "prompt":
+		r.prompts = append(r.prompts, args[3])
+	}
+	return `{"result":{"type":"ok"}}`, nil
+}
+
+func (r *m2Runner) typed() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.prompts...)
+}
+
+// TestM2Window runs the reported defect end to end: the real say, refresher,
+// SessionStart confirmation and queue drain over one ledger and a fake herdr.
+func TestM2Window(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
+	repo := literalRepo(t)
+	if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	l, err := ledger.Open(filepath.Join(repo, ledgerPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	for k, v := range map[string]string{managerPaneKey: "mgr-pane", architectPaneKey: "arch-pane"} {
+		if err := l.SetSetting(k, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runner := &m2Runner{repo: repo}
+	a := New(Opts{Herdr: runner, Stderr: &bytes.Buffer{}})
+	client := a.herdrClient(repo)
+
+	// The clock starts ten minutes back, so the hold stays inside HoldMax while
+	// the real clock of say and the SessionStart hook stays after it.
+	clock := &m2Clock{now: time.Now().UTC().Add(-10 * time.Minute)}
+	measure := func(path string, _ int) (ctxmeter.Result, error) {
+		pct := 10.0
+		if strings.Contains(path, "sess-mgr-pane") {
+			pct = 30
+		}
+		return ctxmeter.Result{Percent: pct, Model: "claude-opus-5-5"}, nil
+	}
+	lastPrompt := func(string) (time.Time, error) { return time.Time{}, nil }
+	hook := func(string) (bool, error) { return true, nil }
+	ref := refresher.New(l, client, clock, measure, lastPrompt, hook, home, refresher.Seats{
+		Manager: managerPaneKey, Architect: architectPaneKey, Language: "English",
+	})
+	ctx := context.Background()
+
+	// The manager reaches the gate: the wrap-requested state is written and
+	// nothing is typed yet.
+	if err := ref.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	clock.now = clock.now.Add(30 * time.Second) // refreshIdleFor
+	if err := ref.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := runner.typed(); len(got) != 0 {
+		t.Fatalf("typed at the state write = %q, want none", got)
+	}
+
+	// A say to the held manager: the whole message goes to the inbox and the
+	// pointer line waits in the queue; nothing is typed into the pane.
+	res, err := a.Say(ctx, repo, "manager", "", "message M2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Held || !res.Queued || res.Path == "" {
+		t.Fatalf("Say = %+v, want held and queued with the inbox file", res)
+	}
+	if got := runner.typed(); len(got) != 0 {
+		t.Fatalf("say typed %q into the held pane", got)
+	}
+	if pending := pendingTexts(t, repo, "mgr-pane"); len(pending) != 1 {
+		t.Fatalf("queue = %v, want the pointer line", pending)
+	}
+
+	// The grace passes: the wrap text goes out directly, past the queue.
+	clock.now = clock.now.Add(seathold.WrapGrace)
+	if err := ref.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	typed := runner.typed()
+	if len(typed) != 1 || !strings.HasPrefix(typed[0], "anjir2: your context is at 30%") {
+		t.Fatalf("typed = %q, want the wrap text", typed)
+	}
+
+	// The seat writes its handoff at the fake clock's time.
+	if _, err := a.HandoffWrite(repo, "manager", "goal: M2"); err != nil {
+		t.Fatal(err)
+	}
+	clock.now = clock.now.Add(time.Second)
+	if err := l.SetSetting(refresher.HandoffAtKey("manager"), clock.now.UTC().Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+
+	// The /clear goes out directly, with the pointer line still queued.
+	clock.now = clock.now.Add(10 * time.Second) // clearIdleFor
+	if err := ref.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	typed = runner.typed()
+	if len(typed) != 2 || typed[1] != "/clear" {
+		t.Fatalf("typed = %q, want /clear after the wrap text", typed)
+	}
+	if pending := pendingTexts(t, repo, "mgr-pane"); len(pending) != 1 {
+		t.Fatalf("queue = %v, want the pointer line still waiting", pending)
+	}
+
+	// The SessionStart hook confirms the /clear; the continue line goes out
+	// directly, still with the pointer line queued.
+	if _, err := runSessionStart(t, repo, "mgr-pane", `{"source":"clear"}`); err != nil {
+		t.Fatal(err)
+	}
+	if err := ref.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	typed = runner.typed()
+	if len(typed) != 3 || !strings.HasPrefix(typed[2], "anjir2: this session was cleared") {
+		t.Fatalf("typed = %q, want the continue line", typed)
+	}
+	if pending := pendingTexts(t, repo, "mgr-pane"); len(pending) != 1 {
+		t.Fatalf("queue = %v, want the pointer line still waiting", pending)
+	}
+
+	// The drain delivers the pointer line once, after the continue line.
+	obs := seat.New(seat.Config{
+		Panes:    client,
+		Settings: l,
+		Seats:    seat.DefaultSeats("manager", managerPaneKey, "architect", architectPaneKey),
+	})
+	obs.WithQueue(loop.LedgerQueue(l), client, nil)
+	var warnings []string
+	obs.ObserveQueue(ctx, clock.now, &warnings)
+	typed = runner.typed()
+	if len(typed) != 4 || !strings.HasPrefix(typed[3], "anjir2: message, read ") {
+		t.Fatalf("typed = %q, want the pointer line last", typed)
+	}
+	if pending := pendingTexts(t, repo, "mgr-pane"); len(pending) != 0 {
+		t.Fatalf("queue = %v, want it drained", pending)
+	}
+	obs.ObserveQueue(ctx, clock.now, &warnings)
+	if got := runner.typed(); len(got) != 4 {
+		t.Fatalf("the pointer line was delivered again: %q", got)
 	}
 }

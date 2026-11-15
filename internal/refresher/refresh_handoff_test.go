@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/herdr"
+	"github.com/mfh7/anjir/v2/internal/seathold"
 )
 
 // TestRefreshDoneCountsAsIdle: herdr reports done for a finished turn in an
@@ -79,9 +80,10 @@ func TestRefreshStaleHandoffRewraps(t *testing.T) {
 			g.promptAt("sess-m", g.now())
 			g.after(clearIdleFor)
 			g.must(g.tick())
+			rewrapAt := g.now()
+			g.grace()
 			g.requireSent("m1", wrapText("manager", 30), wrapText("manager", 30))
 			g.requireState("manager", "wrap-requested")
-			rewrapAt := g.now()
 			if got := g.get("refresh.manager.since"); got != ts(rewrapAt) {
 				t.Fatalf("since after the new wrap request = %q, want %q", got, ts(rewrapAt))
 			}
@@ -211,6 +213,10 @@ func TestRefreshStuckStaleHandoffRewraps(t *testing.T) {
 	g.promptAt("sess-m", g.now())
 	g.after(clearIdleFor)
 	g.must(g.tick())
+	g.requireState("manager", "wrap-requested")
+	g.after(seathold.WrapGrace)
+	g.must(g.tick())
+	g.grace()
 	g.requireSent("m1", wrapText("manager", 30), wrapText("manager", 30))
 	g.requireState("manager", "wrap-requested")
 }
@@ -228,6 +234,9 @@ func TestRefreshStuckPromptBeforeHandoffClears(t *testing.T) {
 	g.after(time.Second)
 	g.setHandoff("manager", g.now())
 	g.after(clearIdleFor)
+	g.must(g.tick())
+	g.requireState("manager", "wrap-requested")
+	g.after(seathold.WrapGrace)
 	g.must(g.tick())
 	g.requireSent("m1", wrapText("manager", 30), "/clear")
 	g.requireState("manager", "cleared")

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"time"
 
 	"github.com/mfh7/anjir/v2/internal/architect"
 	"github.com/mfh7/anjir/v2/internal/deliver"
@@ -28,7 +29,7 @@ func (n seatNotifier) Notify(ctx context.Context, pane, text string) error {
 	if err != nil {
 		return err
 	}
-	t, err := deliver.TargetFor(n.settings, n.repo, n.seat, pane, inbox)
+	t, err := deliver.TargetFor(n.settings, n.repo, n.seat, pane, inbox, time.Now())
 	if err != nil {
 		return err
 	}

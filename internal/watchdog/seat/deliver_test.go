@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/herdr"
+	"github.com/mfh7/anjir/v2/internal/seathold"
 )
 
 // fakeQueue is an in-memory PaneQueue: messages in id order, with a delivered
@@ -307,5 +308,30 @@ func TestQueueReadErrorTypesNothing(t *testing.T) {
 	f.tick()
 	if f.qp.attempts != 0 || len(f.warnings) != 1 {
 		t.Errorf("attempts %d warnings %v", f.qp.attempts, f.warnings)
+	}
+}
+
+// held marks a seat as being refreshed at the fixture's clock.
+func (f *queueFixture) held(seat, state string) {
+	values := f.obs.settings.(*fakeSeatSettings).values
+	values[seathold.StateKey(seat)] = state
+	values[seathold.SinceKey(seat)] = f.now.UTC().Format(time.RFC3339Nano)
+}
+
+func TestDrainSkipsHeldSeat(t *testing.T) {
+	f := newQueueFixture()
+	f.queue.add("p-manager", 1, "one")
+	f.held("manager", seathold.StateCleared)
+	f.tick()
+	if f.qp.attempts != 0 {
+		t.Fatalf("a held seat got %d deliveries, want none", f.qp.attempts)
+	}
+	if p, _ := f.queue.PendingPaneMessages("p-manager"); len(p) != 1 {
+		t.Fatalf("the held message was lost: %v", p)
+	}
+	f.held("manager", "normal")
+	f.tick()
+	if got := strings.Join(f.texts(), ","); got != "p-manager:one" {
+		t.Fatalf("after the hold delivered %q, want the queued line", got)
 	}
 }

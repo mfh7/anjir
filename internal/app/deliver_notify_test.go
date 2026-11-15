@@ -11,7 +11,10 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/architect"
+	"github.com/mfh7/anjir/v2/internal/deliver"
+	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/seathold"
 )
 
 // feedFixture returns a repository whose ledger has an architect pane and one
@@ -119,4 +122,48 @@ func mustLedger(t *testing.T, repo string) *ledger.Ledger {
 	}
 	t.Cleanup(func() { l.Close() })
 	return l
+}
+
+// The feed's Notify to a seat being refreshed writes no socket byte: the whole
+// message goes to the inbox and the pointer line is queued (Result.Held).
+func TestNotifierHeldQueues(t *testing.T) {
+	repo, l := feedFixture(t)
+	sock, received := listenFake(t)
+	for k, v := range map[string]string{
+		"architect.socket":             sock,
+		"architect.socket-pane":        "arch-pane",
+		"architect.socket-session":     "sess-a",
+		seathold.StateKey("architect"): seathold.StateWrapRequested,
+		seathold.SinceKey("architect"): time.Now().UTC().Format(time.RFC3339Nano),
+	} {
+		if err := l.SetSetting(k, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	session := herdr.PaneSession{Exists: true, Agent: "claude", SessionID: "sess-a"}
+	fake := &fakeSayPanes{session: session, result: herdr.QueuedHold}
+	sn := seatNotifier{repo: repo, seat: "architect", panes: fake, settings: l}
+	if err := sn.Notify(context.Background(), "arch-pane", "hello"); err != nil {
+		t.Fatalf("Notify: %v", err)
+	}
+	if got := received(); got != "" {
+		t.Errorf("the socket received %q, want nothing while the seat is refreshed", got)
+	}
+	path := onePointer(t, fake, "arch-pane", "anjir2: message, read ")
+	if got := readFile(t, path); got != "hello\n" {
+		t.Errorf("file = %q", got)
+	}
+
+	inbox, err := inboxDir(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tgt, err := deliver.TargetFor(l, repo, "architect", "arch-pane", inbox, time.Now())
+	if err != nil || !tgt.Hold {
+		t.Fatalf("TargetFor = %+v, %v; want Hold true", tgt, err)
+	}
+	res, err := deliver.Deliver(context.Background(), fake, tgt, "", "hello")
+	if err != nil || !res.Held {
+		t.Fatalf("Deliver = %+v, %v; want Held true", res, err)
+	}
 }

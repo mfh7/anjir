@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/herdr"
+	"github.com/mfh7/anjir/v2/internal/seathold"
 )
 
 // The delivery of queued seat messages (D-74 to D-77). When herdr refused a
@@ -52,10 +53,11 @@ func (o *Seats) WithQueue(q PaneQueue, panes QueuePanes, guard InputGuard) {
 
 // ObserveQueue delivers, for each seat with a pane (manager first), at most one
 // queued message, the oldest, when the pane's agent waits for input as herdr
-// reports it (an unknown status is not free) and its input line is free. A
-// successful delivery is marked in the queue (delivered_at is the only record,
-// D-96: no ledger event, which the architect feed would forward into the queue
-// again). A failed delivery marks nothing: the message stays first in
+// reports it (an unknown status is not free) and its input line is free. A seat
+// being refreshed is skipped until its continue line, then its lines go out in
+// order. A successful delivery is marked in the queue (delivered_at is the only
+// record, D-96: no ledger event, which the architect feed would forward into the
+// queue again). A failed delivery marks nothing: the message stays first in
 // line, and the error is one warning. It never fails the tick. A nil Seats, or
 // one without its queue pieces, does nothing.
 func (o *Seats) ObserveQueue(ctx context.Context, now time.Time, warnings *[]string) {
@@ -114,6 +116,14 @@ func (o *Seats) deliverOne(ctx context.Context, now time.Time, s Seat, warnings 
 		return
 	}
 	if !ok || pane == "" {
+		return
+	}
+	held, err := seathold.Held(o.settings, s.Name, now)
+	if err != nil {
+		o.warnOnce(warnings, fmt.Sprintf("seat %s queue: %v", s.Name, err))
+		return
+	}
+	if held {
 		return
 	}
 	msgs, err := o.queue.PendingPaneMessages(pane)

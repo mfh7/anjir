@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"sync"
+
+	"github.com/mfh7/anjir/v2/internal/seathold"
 )
 
 // Owned is the herdr client anjir2 types through. It embeds *Client, so reads
@@ -22,6 +24,7 @@ type Owned struct {
 	warn    func(msg string)
 	queue   PaneQueue
 	seatOf  func(pane string) string
+	hold    func(seat string) bool
 	// inputClear reports whether the input line of a pane is free to type
 	// into; nil means no check.
 	inputClear func(ctx context.Context, pane string) bool
@@ -45,6 +48,9 @@ const (
 	// QueuedTyping: like Queued, because the input line of the pane holds
 	// text someone typed (or could not be read).
 	QueuedTyping
+	// QueuedHold: like Queued, because the seat is being refreshed; the line
+	// is delivered after its continue line.
+	QueuedHold
 )
 
 // SetQueue gives o the queue and the seat resolver (SeatOf returns "manager",
@@ -59,6 +65,12 @@ func (o *Owned) SetQueue(q PaneQueue, seatOf func(pane string) string) {
 // queue drain, never calls it.
 func (o *Owned) SetInputGuard(clear func(ctx context.Context, pane string) bool) {
 	o.inputClear = clear
+}
+
+// SetHold gives o the check that a seat is being refreshed: a true check queues
+// a line to that seat with nothing typed (QueuedHold). A nil check never holds.
+func (o *Owned) SetHold(held func(seat string) bool) {
+	o.hold = held
 }
 
 // ownerWarned holds the (pane, repo) pairs already reported in this process,
@@ -158,8 +170,9 @@ func (o *Owned) Prompt(ctx context.Context, pane, text string) error {
 // queues the new one without calling herdr (order is kept), and a prompt that
 // herdr refuses because the agent is blocked is queued instead of lost. When
 // an input guard is set and says the line holds typed text or cannot be read,
-// the message is queued with nothing typed (QueuedTyping). A
-// failed enqueue is returned. A blocked pane that is no seat is an error as
+// the message is queued with nothing typed (QueuedTyping). A seat pane whose
+// hold check is set and true queues the message (QueuedHold) whatever the pane.
+// A failed enqueue is returned. A blocked pane that is no seat is an error as
 // before.
 func (o *Owned) Send(ctx context.Context, pane, text string) (Result, error) {
 	if err := o.guard(ctx, pane); err != nil {
@@ -170,6 +183,17 @@ func (o *Owned) Send(ctx context.Context, pane, text string) (Result, error) {
 		seat = o.seatOf(pane)
 	}
 	if seat != "" {
+		if o.hold != nil {
+			if o.hold(seat) {
+				if _, err := o.enqueue(pane, seat, text); err != nil {
+					return Sent, err
+				}
+				return QueuedHold, nil
+			}
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, seathold.MaxSend)
+			defer cancel()
+		}
 		n, err := o.queue.Pending(pane)
 		if err != nil {
 			return Sent, fmt.Errorf("pane queue: %w", err)

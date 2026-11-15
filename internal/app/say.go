@@ -109,8 +109,7 @@ func (a *App) Say(ctx context.Context, repo, to, from, text string) (deliver.Res
 }
 
 // sayTarget reads the target seat from the repository's ledger, read only: the
-// pane id and the recorded socket settings. A missing ledger, or an unset or
-// empty pane, is the "no pane" error.
+// pane, the socket settings and the refresh state of one settings snapshot.
 func sayTarget(repo, to string) (deliver.Target, error) {
 	key := architectPaneKey
 	if to == "manager" {
@@ -136,7 +135,7 @@ func sayTarget(repo, to string) (deliver.Target, error) {
 	if !ok || pane == "" {
 		return deliver.Target{}, sayNoPaneError(to)
 	}
-	return deliver.TargetFor(l, repo, to, pane, inbox)
+	return deliver.TargetFor(l, repo, to, pane, inbox, time.Now())
 }
 
 // sayNoPaneError is the error for a target whose pane is not set.

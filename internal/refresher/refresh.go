@@ -10,6 +10,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/ctxmeter"
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/inputline"
+	"github.com/mfh7/anjir/v2/internal/seathold"
 )
 
 // Refresh timing and gate bounds.
@@ -53,6 +54,8 @@ type Seats struct {
 type Ledger interface {
 	Setting(key string) (value string, ok bool, err error)
 	SetSetting(key, value string) error
+	// ReplaceSettings stores set and deletes del in one transaction.
+	ReplaceSettings(set map[string]string, del []string) error
 }
 
 // Panes is what the refresher needs from herdr.
@@ -60,6 +63,9 @@ type Panes interface {
 	PaneSession(ctx context.Context, pane string) (herdr.PaneSession, error)
 	ReadANSI(ctx context.Context, pane string, lines int) (string, error)
 	Prompt(ctx context.Context, pane, text string) error
+	// Deliver types text directly, never through the queue: the refresher's
+	// own wrap request, /clear and continue line are never held behind it.
+	Deliver(ctx context.Context, pane, text string) error
 	ShowNotification(ctx context.Context, title, body string) error
 }
 
@@ -225,10 +231,9 @@ func (r *Refresher) normal(ctx context.Context, s refreshSeat, cfg refreshConfig
 	return r.requestWrap(ctx, s, cfg, res, now)
 }
 
-// requestWrap types the wrap request into the seat's pane, with the percent of
-// res, and sets the wrap-requested state. The SessionStart hook must be
-// installed and the guard must pass; otherwise nothing is typed.
-func (r *Refresher) requestWrap(ctx context.Context, s refreshSeat, cfg refreshConfig, res ctxmeter.Result, now time.Time) error {
+// requestWrap writes the wrap-requested state and types nothing: the wrap text
+// follows one WrapGrace later, so a send that read "not held" ends first.
+func (r *Refresher) requestWrap(ctx context.Context, s refreshSeat, cfg refreshConfig, _ ctxmeter.Result, now time.Time) error {
 	hasHook, herr := r.hook(cfg.home)
 	if herr != nil || !hasHook {
 		text := fmt.Sprintf("refresh needs the SessionStart hook in %s/settings.json; run `anjir2 install claude --print-hooks`", cfg.home)
@@ -240,31 +245,67 @@ func (r *Refresher) requestWrap(ctx context.Context, s refreshSeat, cfg refreshC
 	if !r.inputClear(ctx, s.pane) {
 		return r.blocked(ctx, s.name, now)
 	}
-	if err := r.clearBlocked(s.name); err != nil {
-		return err
-	}
-	pct := int(math.Floor(res.Percent))
-	if err := r.panes.Prompt(ctx, s.pane, wrapText(s.name, pct)); err != nil {
-		return fmt.Errorf("refresh %s seat: wrap request: %w", s.name, err)
-	}
 	return r.setState(s.name, refreshStateWrap, now)
 }
 
-// afterWrap is the wrap-requested state: once a handoff newer than the wrap
-// request exists, clearAfterHandoff decides between /clear and a new wrap
-// request; otherwise, after handoffWait, the seat is stuck.
+// afterWrap is the wrap-requested state: a handoff clears the session only
+// after the grace; otherwise, after handoffWait, the seat is stuck.
 func (r *Refresher) afterWrap(ctx context.Context, s, peer refreshSeat, st seatState, cfg refreshConfig, ps herdr.PaneSession, idleFor time.Duration, now time.Time) error {
 	newer, err := r.handoffNewer(s.name, st.since)
 	if err != nil {
 		return err
 	}
-	if newer {
+	accepted, err := r.handoffAccepted(s.name)
+	if err != nil {
+		return err
+	}
+	if newer || accepted {
+		if now.Sub(st.since) < seathold.WrapGrace {
+			return nil
+		}
 		return r.clearAfterHandoff(ctx, s, cfg, ps, idleFor, now)
+	}
+	if err := r.afterWrapText(ctx, s, st, cfg, ps, now); err != nil {
+		return err
 	}
 	if now.Sub(st.since) < handoffWait {
 		return nil
 	}
 	return r.gotStuck(ctx, s, peer, now)
+}
+
+// afterWrapText types the wrap request once, one WrapGrace after the state
+// write, when the input line is clear; a failed typing is retried next tick.
+func (r *Refresher) afterWrapText(ctx context.Context, s refreshSeat, st seatState, cfg refreshConfig, ps herdr.PaneSession, now time.Time) error {
+	since := st.since.UTC().Format(time.RFC3339Nano)
+	typed, ok, err := r.ledger.Setting(wrapTypedKey(s.name))
+	if err != nil {
+		return err
+	}
+	if ok && typed == since {
+		return nil
+	}
+	if now.Sub(st.since) < seathold.WrapGrace {
+		return nil
+	}
+	if !r.inputClear(ctx, s.pane) {
+		return r.blocked(ctx, s.name, now)
+	}
+	if err := r.clearBlocked(s.name); err != nil {
+		return err
+	}
+	res, ok, err := r.measureSeat(s.name, ps, cfg)
+	if err != nil || !ok {
+		return err
+	}
+	pct := int(math.Floor(res.Percent))
+	if err := r.panes.Deliver(ctx, s.pane, wrapText(s.name, pct)); err != nil {
+		return fmt.Errorf("refresh %s seat: wrap request: %w", s.name, err)
+	}
+	if err := r.ledger.SetSetting(wrapTypedKey(s.name), since); err != nil {
+		return fmt.Errorf("refresh %s seat: store wrap typed: %w", s.name, err)
+	}
+	return nil
 }
 
 // gotStuck tells the peer seat and the user that no handoff came, then records
@@ -276,15 +317,15 @@ func (r *Refresher) gotStuck(ctx context.Context, s, peer refreshSeat, now time.
 	return errors.Join(alertErr, r.setState(s.name, refreshStateStuck, now))
 }
 
-// stuck waits for a handoff newer than the stuck time, then clears the
-// session as wrap-requested does. Below the gate again, it is normal.
+// stuck waits for a handoff newer than the stuck time, then starts a fresh
+// hold for it. Below the gate again, it is normal.
 func (r *Refresher) stuck(ctx context.Context, s refreshSeat, cfg refreshConfig, ps herdr.PaneSession, st seatState, idleFor time.Duration, now time.Time) error {
 	newer, err := r.handoffNewer(s.name, st.since)
 	if err != nil {
 		return err
 	}
 	if newer {
-		return r.clearAfterHandoff(ctx, s, cfg, ps, idleFor, now)
+		return r.rehold(s.name, now)
 	}
 	res, ok, err := r.measureSeat(s.name, ps, cfg)
 	if err != nil || !ok {
@@ -292,6 +333,29 @@ func (r *Refresher) stuck(ctx context.Context, s refreshSeat, cfg refreshConfig,
 	}
 	if res.Percent < float64(cfg.gate) {
 		return r.setState(s.name, refreshStateNormal, now)
+	}
+	return nil
+}
+
+// rehold writes a fresh wrap-requested hold for a handoff that arrived in the
+// stuck state: the /clear waits one grace, so a send that read "not held" ends.
+func (r *Refresher) rehold(seat string, now time.Time) error {
+	at, ok, err := r.handoffTime(seat)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return r.setState(seat, refreshStateNormal, now)
+	}
+	delete(r.blockedNotified, seat)
+	set := map[string]string{
+		seathold.StateKey(seat): refreshStateWrap,
+		seathold.SinceKey(seat): now.UTC().Format(time.RFC3339Nano),
+		blockedKey(seat):        "",
+		clearHandoffKey(seat):   at.UTC().Format(time.RFC3339Nano),
+	}
+	if err := r.ledger.ReplaceSettings(set, nil); err != nil {
+		return fmt.Errorf("refresh %s seat: store state: %w", seat, err)
 	}
 	return nil
 }
@@ -309,7 +373,7 @@ func (r *Refresher) clearSession(ctx context.Context, s refreshSeat, idleFor tim
 	if err := r.clearBlocked(s.name); err != nil {
 		return err
 	}
-	if err := r.panes.Prompt(ctx, s.pane, clearText); err != nil {
+	if err := r.panes.Deliver(ctx, s.pane, clearText); err != nil {
 		return fmt.Errorf("refresh %s seat: /clear: %w", s.name, err)
 	}
 	return r.setState(s.name, refreshStateCleared, now)
@@ -353,10 +417,10 @@ func (r *Refresher) resume(ctx context.Context, s refreshSeat, st seatState, now
 	if err := r.clearBlocked(s.name); err != nil {
 		return err
 	}
-	if err := r.panes.Prompt(ctx, s.pane, continueTextFor(s.name, r.seats.Language)); err != nil {
+	if err := r.panes.Deliver(ctx, s.pane, continueTextFor(s.name, r.seats.Language)); err != nil {
 		return fmt.Errorf("refresh %s seat: continue prompt: %w", s.name, err)
 	}
-	if err := r.ledger.SetSetting(resumedKey(s.name), st.since.UTC().Format(time.RFC3339Nano)); err != nil {
+	if err := r.ledger.SetSetting(seathold.ResumedKey(s.name), st.since.UTC().Format(time.RFC3339Nano)); err != nil {
 		return fmt.Errorf("refresh %s seat: store resumed: %w", s.name, err)
 	}
 	return nil

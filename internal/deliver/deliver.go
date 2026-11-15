@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/mfh7/anjir/v2/internal/herdr"
+	"github.com/mfh7/anjir/v2/internal/seathold"
 )
 
 // Panes is what Deliver needs from herdr. *herdr.Owned satisfies it.
@@ -38,6 +40,12 @@ type Target struct {
 	// Socket, SocketPane and SocketSession are the ledger settings recorded by
 	// the session-start hook. Any empty one rules the native path out.
 	Socket, SocketPane, SocketSession string
+	// Hold is true when the seat is being refreshed: the message waits for
+	// its continue line instead of going native.
+	Hold bool
+	// HoldAt is when the hold was read, the now TargetFor took its settings
+	// snapshot at. A zero value means no snapshot was taken.
+	HoldAt time.Time
 }
 
 // Result tells how a message went.
@@ -52,6 +60,9 @@ type Result struct {
 	// Typing is true when the pointer line was queued because the input line
 	// of the pane holds text the user typed.
 	Typing bool
+	// Held is true when the seat is being refreshed and the message waits for
+	// its continue line.
+	Held bool
 	// Why says why the native path was not used. It is empty when Native.
 	Why string
 }
@@ -70,6 +81,9 @@ var seatPattern = regexp.MustCompile(`^[a-z0-9_-]+$`)
 // or context.Canceled means the message may have arrived (a byte reached the
 // socket, or the pointer send timed out); the caller must not send it again. Any
 // other error means nothing was delivered.
+//
+// The whole send is bounded by seathold.MaxSend from the hold read (t.HoldAt);
+// an older snapshot waits in the queue (Held) and the drain delivers it after.
 func Deliver(ctx context.Context, p Panes, t Target, from, text string) (Result, error) {
 	if strings.TrimSpace(text) == "" {
 		return Result{}, errors.New("deliver: empty message")
@@ -79,6 +93,12 @@ func Deliver(ctx context.Context, p Panes, t Target, from, text string) (Result,
 	}
 	if t.Pane == "" {
 		return Result{}, fmt.Errorf("deliver: no pane for the %s seat", t.Seat)
+	}
+
+	ctx, cancel := sendBound(ctx, t)
+	defer cancel()
+	if !t.HoldAt.IsZero() && ctx.Err() == context.DeadlineExceeded {
+		return heldViaInbox(ctx, p, t, from, text)
 	}
 	if err := p.Owns(ctx, t.Pane); err != nil {
 		return Result{}, fmt.Errorf("deliver: %w", err)
@@ -96,7 +116,36 @@ func Deliver(ctx context.Context, p Panes, t Target, from, text string) (Result,
 		}
 		why = "the socket failed: " + err.Error()
 	}
-	return viaInbox(ctx, p, t, from, text, why)
+	res, err := viaInbox(ctx, p, t, from, text, why)
+	if err != nil {
+		return Result{}, err
+	}
+	if t.Hold {
+		res.Held = true
+	}
+	return res, nil
+}
+
+// sendBound bounds a send by MaxSend from the hold read. A Target built without
+// TargetFor has no hold read, so it gets the same bound from now.
+func sendBound(ctx context.Context, t Target) (context.Context, context.CancelFunc) {
+	if t.HoldAt.IsZero() {
+		return context.WithTimeout(ctx, seathold.MaxSend)
+	}
+	return context.WithDeadline(ctx, t.HoldAt.Add(seathold.MaxSend))
+}
+
+// heldViaInbox takes the held path of a snapshot older than MaxSend: the whole
+// message in the inbox file and a pointer line that waits in the queue.
+func heldViaInbox(ctx context.Context, p Panes, t Target, from, text string) (Result, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), seathold.MaxSend)
+	defer cancel()
+	res, err := viaInbox(ctx, p, t, from, text, "the hold read is older than the send bound")
+	if err != nil {
+		return Result{}, err
+	}
+	res.Held = true
+	return res, nil
 }
 
 // nativeBlocker returns "" when the recorded socket is positively the seat's
@@ -104,6 +153,8 @@ func Deliver(ctx context.Context, p Panes, t Target, from, text string) (Result,
 // different value blocks.
 func nativeBlocker(ctx context.Context, p Panes, t Target) string {
 	switch {
+	case t.Hold:
+		return "the seat is being refreshed"
 	case t.Socket == "":
 		return "no socket is recorded for the seat"
 	case t.SocketPane == "":

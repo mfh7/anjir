@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/herdr"
+	"github.com/mfh7/anjir/v2/internal/seathold"
 )
 
 // env gives a test its own HOME and CLAUDE_CONFIG_DIR.
@@ -32,9 +33,14 @@ type fakePanes struct {
 	result   herdr.Result
 	sent     []string
 	ownCalls int
+	deadline time.Time
 }
 
-func (f *fakePanes) Owns(context.Context, string) error { f.ownCalls++; return f.ownsErr }
+func (f *fakePanes) Owns(ctx context.Context, _ string) error {
+	f.ownCalls++
+	f.deadline, _ = ctx.Deadline()
+	return f.ownsErr
+}
 func (f *fakePanes) PaneSession(context.Context, string) (herdr.PaneSession, error) {
 	return f.session, nil
 }
@@ -403,16 +409,142 @@ func (s mapSettings) Settings(keys ...string) (map[string]string, error) {
 func TestTargetFor(t *testing.T) {
 	env(t)
 	var calls int
-	got, err := TargetFor(mapSettings{map[string]string{"architect.socket": "/s", "architect.socket-pane": "p", "architect.socket-session": "id"}, &calls}, "/r", "architect", "p", "/i")
+	now := time.Now()
+	got, err := TargetFor(mapSettings{map[string]string{"architect.socket": "/s", "architect.socket-pane": "p", "architect.socket-session": "id"}, &calls}, "/r", "architect", "p", "/i", now)
 	if calls != 1 {
 		t.Errorf("TargetFor read the settings %d times, want one snapshot", calls)
 	}
 	if err != nil || got.Socket != "/s" || got.SocketPane != "p" || got.SocketSession != "id" || got.Seat != "architect" || got.InboxDir != "/i" {
 		t.Errorf("TargetFor = %+v, %v", got, err)
 	}
-	empty, _ := TargetFor(mapSettings{map[string]string{}, &calls}, "/r", "manager", "p", "/i")
+	if !got.HoldAt.Equal(now) {
+		t.Errorf("HoldAt = %v, want %v", got.HoldAt, now)
+	}
+	empty, _ := TargetFor(mapSettings{map[string]string{}, &calls}, "/r", "manager", "p", "/i", now)
 	if empty.Socket != "" || empty.SocketSession != "" {
 		t.Errorf("absent settings must read empty: %+v", empty)
 	}
 	_ = io.Discard
+}
+
+func TestTargetForHold(t *testing.T) {
+	env(t)
+	now := time.Now()
+	since := now.Add(-time.Minute).UTC().Format(time.RFC3339Nano)
+	m := map[string]string{
+		"architect.socket":             "/s",
+		"architect.socket-pane":        "p",
+		"architect.socket-session":     "id",
+		seathold.StateKey("architect"): seathold.StateWrapRequested,
+		seathold.SinceKey("architect"): since,
+	}
+	var calls int
+	got, err := TargetFor(mapSettings{m, &calls}, "/r", "architect", "p", "/i", now)
+	if err != nil {
+		t.Fatalf("TargetFor: %v", err)
+	}
+	if calls != 1 {
+		t.Errorf("TargetFor read the settings %d times, want one snapshot", calls)
+	}
+	if !got.Hold {
+		t.Error("Target.Hold = false, want true for a seat being refreshed")
+	}
+	if !got.HoldAt.Equal(now) {
+		t.Errorf("HoldAt = %v, want %v", got.HoldAt, now)
+	}
+
+	m[seathold.StateKey("architect")] = "normal"
+	calls = 0
+	got, err = TargetFor(mapSettings{m, &calls}, "/r", "architect", "p", "/i", now)
+	if err != nil || got.Hold {
+		t.Errorf("TargetFor = %+v, %v; want Hold false for an unrelated state", got, err)
+	}
+	if calls != 1 {
+		t.Errorf("TargetFor read the settings %d times, want one snapshot", calls)
+	}
+}
+
+func TestDeliverHoldSkipsNative(t *testing.T) {
+	env(t)
+	srv := newSocketServer(t)
+	tgt := target(t, srv.path)
+	tgt.Hold = true
+	tgt.HoldAt = time.Now()
+	fp := &fakePanes{session: claudeSession("sess-new")}
+
+	res, err := Deliver(context.Background(), fp, tgt, "", "the whole message")
+	if err != nil {
+		t.Fatalf("Deliver: %v", err)
+	}
+	if res.Native || res.Path == "" || !res.Held {
+		t.Fatalf("result = %+v, want the inbox file with Held", res)
+	}
+	if got := srv.got(); got != "" {
+		t.Errorf("the listener received %q, want nothing", got)
+	}
+	if len(fp.sent) != 1 {
+		t.Errorf("sent %v, want the one pointer line", fp.sent)
+	}
+	if data, _ := os.ReadFile(res.Path); string(data) != "the whole message\n" {
+		t.Errorf("file = %q, want the whole message", data)
+	}
+}
+
+func TestDeliverStaleSnapshotQueues(t *testing.T) {
+	env(t)
+	srv := newSocketServer(t)
+	tgt := target(t, srv.path)
+	tgt.HoldAt = time.Now().Add(-seathold.MaxSend - time.Second)
+	fp := &fakePanes{session: claudeSession("sess-new"), result: herdr.QueuedHold}
+
+	res, err := Deliver(context.Background(), fp, tgt, "", "hello")
+	if err != nil {
+		t.Fatalf("stale Deliver: %v", err)
+	}
+	if res.Native || res.Path == "" || !res.Queued || !res.Held {
+		t.Fatalf("stale result = %+v, want queued and held with the inbox file", res)
+	}
+	if got := srv.got(); got != "" {
+		t.Errorf("the listener received %q, want nothing", got)
+	}
+	if len(fp.sent) != 1 {
+		t.Errorf("sent %v, want the one queued pointer line", fp.sent)
+	}
+
+	tgt = target(t, srv.path)
+	tgt.HoldAt = time.Now()
+	fp = &fakePanes{session: claudeSession("sess-new")}
+	res, err = Deliver(context.Background(), fp, tgt, "", "hello")
+	if err != nil || !res.Native || res.Held || len(fp.sent) != 0 {
+		t.Fatalf("fresh Deliver = %+v, %v, sent %v; want native", res, err, fp.sent)
+	}
+	if got := srv.got(); got == "" {
+		t.Error("the fresh native send reached no listener")
+	}
+}
+
+// TestDeliverSendBoundFromHoldRead: the whole send is bounded by MaxSend from
+// the hold read, so a send that read "not held" before a state write ends first.
+func TestDeliverSendBoundFromHoldRead(t *testing.T) {
+	env(t)
+	now := time.Now()
+	fp := &fakePanes{session: claudeSession("sess-new")}
+	tgt := target(t, filepath.Join(t.TempDir(), "missing"))
+	tgt.HoldAt = now
+	if _, err := Deliver(context.Background(), fp, tgt, "", "hello"); err != nil {
+		t.Fatalf("Deliver: %v", err)
+	}
+	if want := now.Add(seathold.MaxSend); !fp.deadline.Equal(want) {
+		t.Fatalf("send deadline = %v, want the hold read plus MaxSend %v", fp.deadline, want)
+	}
+
+	fp = &fakePanes{session: claudeSession("sess-new")}
+	tgt = target(t, filepath.Join(t.TempDir(), "missing"))
+	start := time.Now()
+	if _, err := Deliver(context.Background(), fp, tgt, "", "hello"); err != nil {
+		t.Fatalf("Deliver without a snapshot: %v", err)
+	}
+	if fp.deadline.Before(start.Add(seathold.MaxSend)) || fp.deadline.After(time.Now().Add(seathold.MaxSend)) {
+		t.Fatalf("send deadline = %v, want about now plus MaxSend", fp.deadline)
+	}
 }

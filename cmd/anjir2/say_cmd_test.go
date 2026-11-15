@@ -245,3 +245,20 @@ func TestRunSay_QueuedPrintsTheQueuedLine(t *testing.T) {
 		})
 	}
 }
+
+func TestSayHeldPrintsRefreshLine(t *testing.T) {
+	inTempRepo(t)
+	fake := &recordSay{res: deliver.Result{Path: "/r/x.md", Queued: true, Held: true}}
+	var out bytes.Buffer
+	err := runSay(context.Background(), []string{"--to", "architect", "hi"}, strings.NewReader(""), &out, fake.say)
+	if err != nil {
+		t.Fatalf("runSay: %v", err)
+	}
+	want := "queued: architect is being refreshed (/clear); delivered after its continue line\n"
+	if out.String() != want {
+		t.Errorf("stdout = %q, want %q", out.String(), want)
+	}
+	if strings.Contains(out.String(), "sent to") {
+		t.Errorf("stdout = %q, must not say sent to for a held seat", out.String())
+	}
+}

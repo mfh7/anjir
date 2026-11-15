@@ -62,6 +62,9 @@ var dependencyLevels = map[string]int{
 	// seatbg is the one rule for a seat that waits for a background job, shared
 	// by the board and the watchdog. It imports the standard library only.
 	"seatbg": 1,
+	// seathold is the one rule for a seat that is being refreshed: a line to it
+	// waits from the wrap request until its continue line.
+	"seathold": 1,
 
 	// watchdog/loop is the long-running watchdog loop; it sits above watchdog
 	// (level 3), so watchdog must not import it, and below app (level 5), which
