@@ -3,6 +3,7 @@ package flow
 import (
 	"context"
 	"errors"
+	"fmt"
 )
 
 // verifyFix is the verification of a fix: after the blocking review, its one
@@ -29,4 +30,62 @@ func (d Deps) verifyFix(ctx context.Context, s reviewStep, findings string) erro
 		return d.stopReview(ctx, s, seat{}, err.Error(), runReasonOf(err.Error(), err), outside(err))
 	}
 	return nil
+}
+
+// awaitFix waits for the report of a fix run, ends the run when the flow
+// consumes the report, records the report and returns its event id.
+func (d Deps) awaitFix(ctx context.Context, s reviewStep, pane string, runID int64) (int64, error) {
+	rep, err := d.waitReport(ctx, watched{id: s.id, pane: pane, harness: s.req.Harness, dir: s.dir, seat: d.roles().Writer, note: s.note, activity: d.Activity, apiError: d.APIError})
+	if err != nil {
+		return 0, reportCause(fmt.Errorf("%s: %w", reportFailure(ctx, d.workerTimeout(), err), err))
+	}
+	if err := s.runs.end(runID, "done", ""); err != nil {
+		return 0, outside(fmt.Errorf("end the fix run: %w", err))
+	}
+	if err := s.note("report", rep); err != nil {
+		return 0, err
+	}
+	reportID, err := d.Ledger.LastEventID(s.id)
+	if err != nil {
+		return 0, outside(fmt.Errorf("read the fix report id: %w", err))
+	}
+	return reportID, nil
+}
+
+// fixDone commits a fix, runs the tests and the scope gate, and writes the
+// "fixed" checkpoint when the gate passed; testWhen and scopeWhen name it.
+func (d Deps) fixDone(ctx context.Context, s reviewStep, testCmd string, reportID int64, testWhen, scopeWhen string) error {
+	if err := d.guardCheckout(ctx, s.repo, s.dir); err != nil {
+		return outside(err)
+	}
+	if err := d.commitWork(s.dir, s.id); err != nil {
+		return outside(err)
+	}
+	g, err := d.verify(ctx, s.dir, s.base, testCmd, s.req.ExtraTestCmd, s.required, s.req.Scope, s.req.Reserved)
+	if err != nil {
+		return outside(err)
+	}
+	if err := noteGate(g, d.ReportDir, s.id, s.note); err != nil {
+		return err
+	}
+	if err := finalGateErr(testWhen, scopeWhen, g); err != nil {
+		return err
+	}
+	if err := s.note("test", "pass: "+testCmd); err != nil {
+		return err
+	}
+	// The fix finished and its gate passed: one checkpoint follows the gate.
+	cp := checkpoint{Stage: "fixed", ReportID: reportID, Harness: s.req.Harness, Model: s.req.Model, Effort: s.req.Effort}
+	if err := d.writeCheckpoint(s.id, s.dir, s.branch, cp); err != nil {
+		return outside(err)
+	}
+	return nil
+}
+
+// stopFix is the failure exit of a fix round: it refreshes the checkpoint on
+// the stop, then stops the review step.
+func (d Deps) stopFix(ctx context.Context, s reviewStep, err error) error {
+	err = d.refreshOnStop(s.id, err)
+	reason := stopReason(err)
+	return d.stopReview(ctx, s, seat{}, reason, runReasonOf(reason, err), err)
 }

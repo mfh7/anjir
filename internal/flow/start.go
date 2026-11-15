@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/harness"
 )
 
 // defaultStartTimeout bounds the post-launch wait that confirms the agent
@@ -92,4 +94,53 @@ func (d Deps) labelPane(ctx context.Context, pane, label string, note func(kind,
 		return note("watchdog", fmt.Sprintf("warning: pane %s not labeled %q: %v", pane, label, err))
 	}
 	return nil
+}
+
+// workerSession is one writer launch: the prompt, the task scratch folder and
+// the word a start failure names ("worker", "fix").
+type workerSession struct {
+	prompt     string
+	scratchDir string
+	label      string
+}
+
+// writerStart is the result of starting a writer session: the pane it runs on,
+// the run it opened, and the start failure when the agent never showed up.
+type writerStart struct {
+	pane string
+	run  int64
+	exit *startExit
+}
+
+// startWriter starts a writer session in the task's worktree: pane, agent,
+// dispatch line, run and start confirmation. An early failure finalizes.
+func (t *taskState) startWriter(ctx context.Context, d Deps, s workerSession) (writerStart, error) {
+	argv, err := harness.Build(d.Harnesses[t.req.Harness], harness.Opts{Model: t.req.Model, Effort: t.req.Effort, Prompt: s.prompt})
+	if err != nil {
+		return writerStart{}, t.fail(ctx, d, err.Error(), err)
+	}
+	argv = withWriterScratch(argv, s.scratchDir, t.req.Harness, t.req.WriterClaudeHome)
+	pn, err := d.Herdr.NewPane(ctx, t.dir)
+	if err != nil {
+		return writerStart{}, t.fail(ctx, d, fmt.Sprintf("open pane: %v", err), outside(err))
+	}
+	t.pane = pn
+	if err := d.labelPane(ctx, pn, paneLabel(t.id, d.writerSeat(t.req)), t.noter(d)); err != nil {
+		return writerStart{}, t.fail(ctx, d, err.Error(), outside(err))
+	}
+	if err := d.Herdr.RunCommand(ctx, pn, argv); err != nil {
+		return writerStart{}, t.fail(ctx, d, fmt.Sprintf("start %s: %v", s.label, err), outside(err))
+	}
+	t.run, err = t.runs.start(t.id, d.writerSeat(t.req), t.req.Harness, t.req.Model, pn, t.req.WriterActor)
+	if err != nil {
+		return writerStart{}, t.fail(ctx, d, fmt.Sprintf("start run: %v", err), outside(err))
+	}
+	if err := t.noter(d)("dispatch", dispatchLine(t.req, pn)); err != nil {
+		return writerStart{}, t.fail(ctx, d, err.Error(), err)
+	}
+	// Confirm the agent really started before waiting for its report: one
+	// relaunch on a fresh pane when herdr never saw an agent.
+	pn, exit := d.confirmStart(ctx, t.dir, argv, pn, paneLabel(t.id, d.writerSeat(t.req)), t.noter(d))
+	t.pane = pn // the check may have relaunched; finalization claims this pane
+	return writerStart{pane: pn, run: t.run, exit: exit}, nil
 }

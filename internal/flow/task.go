@@ -52,68 +52,109 @@ func (t *taskState) fail(ctx context.Context, d Deps, reason string, cause error
 // reviewed tier, the diffstat, the land and the cleanup. It returns the task
 // ID, also on handled failures.
 func (t *taskState) finish(ctx context.Context, d Deps) (string, error) {
-	note := t.noter(d)
+	if err := t.writerReport(ctx, d); err != nil {
+		return t.id, err
+	}
+	if err := t.gateStage(ctx, d); err != nil {
+		return t.id, err
+	}
+	if t.req.tier() == TierReviewed {
+		if err := t.reviewStage(ctx, d); err != nil {
+			return t.id, err
+		}
+	}
+	if err := t.landStage(ctx, d); err != nil {
+		return t.id, err
+	}
+	return t.id, nil
+}
 
+// writerReport waits for the writer's report, commits the work, writes the
+// "written" checkpoint and guards the main checkout.
+func (t *taskState) writerReport(ctx context.Context, d Deps) error {
+	note := t.noter(d)
 	rep, err := d.waitReport(ctx, watched{id: t.id, pane: t.pane, harness: t.req.Harness, dir: t.dir, seat: d.roles().Writer, note: note, activity: d.Activity, apiError: d.APIError})
 	if err != nil {
-		return t.id, t.fail(ctx, d, reportFailure(ctx, d.workerTimeout(), err), reportCause(err))
+		return t.fail(ctx, d, reportFailure(ctx, d.workerTimeout(), err), reportCause(err))
 	}
 	// The writer's run is over when the flow consumes its report. The flow
 	// moves on (tests, review, land) while the watchdog would still read a
 	// running run as a writer that never reported.
 	if err := t.runs.end(t.run, "done", ""); err != nil {
-		return t.id, t.fail(ctx, d, fmt.Sprintf("end the writer run: %v", err), outside(err))
+		return t.fail(ctx, d, fmt.Sprintf("end the writer run: %v", err), outside(err))
 	}
 	if err := note("report", rep); err != nil {
-		return t.id, t.fail(ctx, d, err.Error(), err)
+		return t.fail(ctx, d, err.Error(), err)
 	}
 	reportID, err := d.Ledger.LastEventID(t.id)
 	if err != nil {
-		return t.id, t.fail(ctx, d, fmt.Sprintf("read the report id: %v", err), outside(err))
+		return t.fail(ctx, d, fmt.Sprintf("read the report id: %v", err), outside(err))
 	}
 
 	if err := d.commitWork(t.dir, t.id); err != nil {
-		return t.id, t.fail(ctx, d, err.Error(), outside(err))
+		return t.fail(ctx, d, err.Error(), outside(err))
 	}
 	if err := d.writeCheckpoint(t.id, t.dir, t.branch, checkpoint{Stage: "written", ReportID: reportID, Harness: t.req.Harness, Model: t.req.Model, Effort: t.req.Effort}); err != nil {
-		return t.id, t.fail(ctx, d, err.Error(), outside(err))
+		return t.fail(ctx, d, err.Error(), outside(err))
 	}
 	// The main checkout must not have changed underneath the run; the check
 	// runs again right before the land.
 	if err := d.guardCheckout(ctx, t.repo, t.dir); err != nil {
-		return t.id, t.fail(ctx, d, stopReason(err), outside(err))
+		return t.fail(ctx, d, stopReason(err), outside(err))
 	}
-	// The tests and the path scope gate the work before the reviewer or the
-	// land sees it; a failure gets the one fix round inside gateWork.
+	return nil
+}
+
+// gateStage runs the tests and the path scope gate, with their one fix round,
+// and writes the "tested" checkpoint.
+func (t *taskState) gateStage(ctx context.Context, d Deps) error {
+	note := t.noter(d)
 	w := work{id: t.id, repo: t.repo, dir: t.dir, base: t.base, branch: t.branch, pane: t.pane, harness: t.req.Harness, model: t.req.Model, effort: t.req.Effort, actor: t.req.WriterActor, seat: d.writerSeat(t.req), testCmd: t.p.TestCmd, extraTestCmd: t.req.ExtraTestCmd, required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}, scope: t.req.Scope, reserved: t.req.Reserved, note: note, runs: t.runs, writerUserRules: t.req.WriterUserRules}
 	if _, err := d.gateWork(ctx, w); err != nil {
-		return t.id, t.fail(ctx, d, stopReason(err), err)
+		return t.fail(ctx, d, stopReason(err), err)
 	}
+	return t.testedStage(ctx, d, note)
+}
+
+// testedStage notes the passing test command and writes the "tested"
+// checkpoint.
+func (t *taskState) testedStage(ctx context.Context, d Deps, note func(kind, line string) error) error {
 	if err := note("test", "pass: "+t.p.TestCmd); err != nil {
-		return t.id, t.fail(ctx, d, err.Error(), err)
+		return t.fail(ctx, d, err.Error(), err)
 	}
 	if err := d.writeCheckpoint(t.id, t.dir, t.branch, checkpoint{Stage: "tested", Harness: t.req.Harness, Model: t.req.Model, Effort: t.req.Effort}); err != nil {
-		return t.id, t.fail(ctx, d, err.Error(), outside(err))
+		return t.fail(ctx, d, err.Error(), outside(err))
 	}
+	return nil
+}
 
-	if t.req.tier() == TierReviewed {
-		step := reviewStep{id: t.id, repo: t.repo, dir: t.dir, base: t.base, branch: t.branch, req: t.req, workerPane: t.pane, note: note, runs: t.runs, required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}}
-		if err := d.reviewed(ctx, step, t.p.TestCmd); err != nil {
-			return t.id, err
-		}
-	}
+// reviewStage runs the reviewed tier after the gate: one review, and on a
+// blocking verdict one fix and its verification.
+func (t *taskState) reviewStage(ctx context.Context, d Deps) error {
+	return d.reviewed(ctx, t.reviewStepOf(d), t.p.TestCmd)
+}
 
+// reviewStepOf builds the review step of the task: its writer pane, request,
+// required tests and open runs.
+func (t *taskState) reviewStepOf(d Deps) reviewStep {
+	return reviewStep{id: t.id, repo: t.repo, dir: t.dir, base: t.base, branch: t.branch, req: t.req, workerPane: t.pane, note: t.noter(d), runs: t.runs, required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}}
+}
+
+// landStage records the diffstat, guards the checkout again, lands the
+// verified SHA and cleans up: the worktree, the pane and the scratch folder.
+func (t *taskState) landStage(ctx context.Context, d Deps) error {
+	note := t.noter(d)
 	if err := d.recordDiffstat(t.id, t.repo, t.base, t.branch); err != nil {
-		return t.id, t.fail(ctx, d, fmt.Sprintf("record diffstat: %v", err), outside(err))
+		return t.fail(ctx, d, fmt.Sprintf("record diffstat: %v", err), outside(err))
 	}
 	if err := d.guardCheckout(ctx, t.repo, t.dir); err != nil {
-		return t.id, t.fail(ctx, d, stopReason(err), outside(err))
+		return t.fail(ctx, d, stopReason(err), outside(err))
 	}
 
 	message := fmt.Sprintf("%s (%s)", t.req.Title, t.id)
 	verified, ok, err := lastCheckpoint(d.Ledger, t.id)
 	if err != nil {
-		return t.id, t.fail(ctx, d, fmt.Sprintf("read the verified sha: %v", err), outside(err))
+		return t.fail(ctx, d, fmt.Sprintf("read the verified sha: %v", err), outside(err))
 	}
 	verifiedSHA := verified.SHA
 	var landErr error
@@ -123,23 +164,23 @@ func (t *taskState) finish(ctx context.Context, d Deps) (string, error) {
 	} else {
 		tip, err := d.Git.Head(t.repo, t.branch)
 		if err != nil {
-			return t.id, t.fail(ctx, d, fmt.Sprintf("read the branch tip: %v", err), outside(err))
+			return t.fail(ctx, d, fmt.Sprintf("read the branch tip: %v", err), outside(err))
 		}
 		if tip != verifiedSHA {
 			err := fmt.Errorf("land refused: branch tip %s differs from the verified sha %s", tip, verifiedSHA)
-			return t.id, t.fail(ctx, d, err.Error(), outside(err))
+			return t.fail(ctx, d, err.Error(), outside(err))
 		}
 		landErr = d.Git.LandVerified(t.repo, t.branch, t.base, message, verifiedSHA)
 	}
 	if landErr != nil {
-		return t.id, t.fail(ctx, d, fmt.Sprintf("land failed: %v", landErr), landCause(landErr))
+		return t.fail(ctx, d, fmt.Sprintf("land failed: %v", landErr), landCause(landErr))
 	}
 	mainSHA, err := d.Git.Head(t.repo, t.base)
 	if err != nil {
-		return t.id, t.fail(ctx, d, fmt.Sprintf("read the landed sha: %v", err), outside(err))
+		return t.fail(ctx, d, fmt.Sprintf("read the landed sha: %v", err), outside(err))
 	}
 	if err := note("merge", fmt.Sprintf("landed %s into %s as %s; verified %s", t.branch, t.base, mainSHA, verifiedSHA)); err != nil {
-		return t.id, t.fail(ctx, d, err.Error(), err)
+		return t.fail(ctx, d, err.Error(), err)
 	}
 	var cleanup error
 	if err := d.Git.RemoveWorktree(t.repo, t.dir, t.branch); err != nil {
@@ -149,7 +190,7 @@ func (t *taskState) finish(ctx context.Context, d Deps) (string, error) {
 	}
 	// With KeepPanes the pane stays open with the finished sessions in it;
 	// anjir2 clean closes it.
-	if !d.KeepPanes {
+	if t.pane != "" && !d.KeepPanes {
 		if err := d.Herdr.ClosePane(ctx, t.pane); err != nil {
 			cleanup = errors.Join(cleanup, outside(fmt.Errorf("close pane: %w", err)))
 		} else {
@@ -160,8 +201,8 @@ func (t *taskState) finish(ctx context.Context, d Deps) (string, error) {
 		cleanup = errors.Join(cleanup, outside(fmt.Errorf("set status done: %w", err)))
 	}
 	if cleanup != nil {
-		return t.id, t.fail(ctx, d, fmt.Sprintf("cleanup after landing failed: %v", cleanup), cleanup)
+		return t.fail(ctx, d, fmt.Sprintf("cleanup after landing failed: %v", cleanup), cleanup)
 	}
 	d.removeScratch(t.repo, t.id)
-	return t.id, nil
+	return nil
 }

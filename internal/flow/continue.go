@@ -1,0 +1,306 @@
+package flow
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/report"
+)
+
+// continueFixNote opens the fix prompt of a continue: the writer session that
+// read the findings is gone, but its work is still in the worktree.
+const continueFixNote = "an earlier session of this task stopped; the review findings below are for the work in this worktree."
+
+// Continue runs a stopped task on from its stage boundary after an outside
+// stop, with the normal rules; a dry run returns the plan and writes nothing.
+func Continue(ctx context.Context, d Deps, repo string, p config.Project, id string, dryRun bool) (string, error) {
+	d.Roles = rolesOf(p)
+	if id == "" {
+		return "", errors.New(continueRefused + "task id is empty")
+	}
+	// The pid is read before the plan's snapshot: the claim below compares
+	// against it, so a concurrent winner's pid can never be replaced.
+	clientPID, _, err := d.Ledger.ClientPID(id)
+	if err != nil {
+		return id, fmt.Errorf("%sthe client pid of %s cannot be read: %w", continueRefused, id, err)
+	}
+	task, err := d.Ledger.Task(id)
+	if err != nil {
+		return id, fmt.Errorf("%stask %s cannot be read: %w", continueRefused, id, err)
+	}
+	encoded, worktree, ok, err := d.Ledger.TaskRequest(id)
+	if err != nil {
+		return id, fmt.Errorf("%sthe stored request of %s cannot be read: %w", continueRefused, id, err)
+	}
+	var r Request
+	if ok {
+		if err := json.Unmarshal([]byte(encoded), &r); err != nil {
+			return id, fmt.Errorf("%sthe stored request of %s is unreadable: %w", continueRefused, id, err)
+		}
+	}
+	if strings.TrimSpace(r.TestCmd) != "" {
+		p.TestCmd = strings.TrimSpace(r.TestCmd)
+	}
+	r = d.withProjectRules(p, r)
+
+	events, err := d.Ledger.Events(id)
+	if err != nil {
+		return id, fmt.Errorf("%sthe events of %s cannot be read: %w", continueRefused, id, err)
+	}
+	runs, err := d.Ledger.Runs(id)
+	if err != nil {
+		return id, fmt.Errorf("%sthe runs of %s cannot be read: %w", continueRefused, id, err)
+	}
+	exists, clean, tip, err := d.continueState(worktree, task.Branch)
+	if err != nil {
+		return id, fmt.Errorf("%s%s", continueRefused, err)
+	}
+	used := continueCount(events)
+	plan := PlanContinue(ContinueInput{
+		Task: task, Request: r, HasRequest: ok, Worktree: worktree,
+		Events: events, Runs: runs, WorktreeExists: exists, WorktreeClean: clean,
+		Tip: tip, Continues: used,
+	})
+	if plan.Reason != "" {
+		return id, errors.New(continueRefused + plan.Reason)
+	}
+	findings, err := d.continueFindings(id, plan)
+	if err != nil {
+		return id, err
+	}
+	line := continueLine(id, plan, used+1)
+	if dryRun {
+		return line, nil
+	}
+
+	base := p.BaseBranch
+	if base == "" {
+		if base, err = d.Git.CurrentBranch(repo); err != nil {
+			return id, fmt.Errorf("%sfind base branch: %w", continueRefused, err)
+		}
+	}
+	// The task is claimed atomically before anything is recorded: two continues
+	// that planned from the same stored pid cannot both run the work.
+	claimed, err := d.Ledger.ClaimClientPID(id, clientPID, d.pid())
+	if err != nil {
+		return id, fmt.Errorf("%sclaim the task: %w", continueRefused, err)
+	}
+	if !claimed {
+		return id, errors.New(continueRefused + "another client took the task")
+	}
+
+	t := &taskState{id: id, repo: repo, base: base, branch: task.Branch, dir: worktree, req: r, p: p, runs: newRunBook(d.Ledger)}
+	note := t.noter(d)
+	if err := note("dispatch", fmt.Sprintf("continue: at %s after an outside stop (%d of %d)", plan.Next, used+1, continueLimit)); err != nil {
+		return id, t.fail(ctx, d, err.Error(), err)
+	}
+	if err := d.Ledger.SetStatus(id, "working"); err != nil {
+		return id, t.fail(ctx, d, fmt.Sprintf("set status working: %v", err), outside(err))
+	}
+	if err := t.continueFrom(ctx, d, plan, findings); err != nil {
+		return id, err
+	}
+	return line, nil
+}
+
+// continueState reads the state of the worktree a continue needs: whether it
+// exists, whether it is clean, and the branch tip.
+func (d Deps) continueState(worktree, branch string) (exists, clean bool, tip string, err error) {
+	if worktree == "" {
+		return false, false, "", nil
+	}
+	if _, err := os.Stat(worktree); err != nil {
+		if os.IsNotExist(err) {
+			return false, false, "", nil
+		}
+		return false, false, "", fmt.Errorf("read the worktree %s: %w", worktree, err)
+	}
+	clean, err = d.Git.Clean(worktree)
+	if err != nil {
+		return true, false, "", fmt.Errorf("check the worktree %s: %w", worktree, err)
+	}
+	if branch == "" {
+		return true, clean, "", nil
+	}
+	tip, err = d.Git.Head(worktree, branch)
+	if err != nil {
+		return true, clean, "", fmt.Errorf("read the branch tip of %s: %w", branch, err)
+	}
+	return true, clean, tip, nil
+}
+
+// continueFindings returns the body of the newest reviewer report when the
+// plan needs it, and refuses a plan whose findings are missing.
+func (d Deps) continueFindings(id string, plan ContinuePlan) (string, error) {
+	if plan.Next != NextReviewFix && plan.Next != NextVerify {
+		return "", nil
+	}
+	reports := report.ReviewerReports(d.ReportDir, id)
+	if len(reports) == 0 {
+		return "", errors.New(continueRefused + "no reviewer report is filed; continue cannot read the findings")
+	}
+	body, err := os.ReadFile(reports[0].Path)
+	if err != nil {
+		return "", fmt.Errorf("%sread the findings of %s: %w", continueRefused, id, err)
+	}
+	return string(body), nil
+}
+
+// continueCount counts the continues a task already used: the dispatch events
+// whose text starts with "continue:".
+func continueCount(events []ledger.Event) int {
+	n := 0
+	for _, event := range events {
+		if event.Kind == "dispatch" && strings.HasPrefix(event.Line, "continue:") {
+			n++
+		}
+	}
+	return n
+}
+
+// continueLine is the one line a continue prints: the stage it starts at, the
+// checkpoint it follows, and which continue of the limit this is.
+func continueLine(id string, plan ContinuePlan, n int) string {
+	return fmt.Sprintf("continue %s: %s after the %s checkpoint (%d of %d)", id, plan.Next, plan.Stage, n, continueLimit)
+}
+
+// continueFrom runs the planned stage and every stage after it, with the
+// normal rules.
+func (t *taskState) continueFrom(ctx context.Context, d Deps, plan ContinuePlan, findings string) error {
+	switch plan.Next {
+	case NextGate, NextReview:
+		if err := t.gateAtContinue(ctx, d, plan); err != nil {
+			return err
+		}
+		if t.req.tier() == TierReviewed {
+			// A fresh review at a continue has no writer pane: a blocking
+			// verdict opens a new writer session, as the review fix does.
+			s := t.reviewStepOf(d)
+			v, err := d.review(ctx, s)
+			if err != nil {
+				return err
+			}
+			if err := d.writeReviewed(ctx, s, v); err != nil {
+				return err
+			}
+			if !v.ok {
+				if err := t.continueFix(ctx, d, v.text); err != nil {
+					return err
+				}
+			}
+		}
+	case NextReviewFix:
+		if err := t.continueFix(ctx, d, findings); err != nil {
+			return err
+		}
+	case NextVerify:
+		if err := t.gateAtContinue(ctx, d, plan); err != nil {
+			return err
+		}
+		if err := t.continueVerify(ctx, d, plan.Reviewer, findings); err != nil {
+			return err
+		}
+	case NextLand:
+	default:
+		return t.fail(ctx, d, fmt.Sprintf("continue cannot start at the stage %q", plan.Next), errors.New("unknown continue stage"))
+	}
+	return t.landStage(ctx, d)
+}
+
+// continueFix runs the review's one fix round after a stop in a new writer
+// session, gates its work and has it verified.
+func (t *taskState) continueFix(ctx context.Context, d Deps, findings string) error {
+	s := t.reviewStepOf(d)
+	s.workerPane = "" // the writer session of the earlier run is gone
+	scratchDir, err := d.scratchStore().Create(t.repo, t.id)
+	if err != nil {
+		return t.fail(ctx, d, fmt.Sprintf("create scratch dir: %v", err), outside(err))
+	}
+	prompt := continueFixNote + "\n\n" + reviewFixPromptWithRules(t.req.WriterUserRules, d.agentPrompt(t.id, t.dir), findings)
+	d.discardReports(ctx, t.id, d.roles().Writer)
+	w, err := t.startWriter(ctx, d, workerSession{prompt: prompt, scratchDir: scratchDir, label: "fix"})
+	if err != nil {
+		return err
+	}
+	if w.exit != nil {
+		if w.exit.runReason == "" {
+			return t.fail(ctx, d, w.exit.reason, w.exit.cause)
+		}
+		return d.finalize(ctx, t.repo, t.id, t.runs, t.dir, t.pane, w.exit.reason, w.exit.runReason, w.exit.cause)
+	}
+	s.workerPane = w.pane
+	reportID, err := d.awaitFix(ctx, s, w.pane, w.run)
+	if err != nil {
+		return d.stopFix(ctx, s, err)
+	}
+	if err := d.fixDone(ctx, s, t.p.TestCmd, reportID, "test failed after the review fix", "out of scope after the review fix"); err != nil {
+		return d.stopFix(ctx, s, err)
+	}
+	return d.verifyFix(ctx, s, findings)
+}
+
+// continueVerify verifies the fix at a continue with the reviewer lane of the
+// reviewed checkpoint that blocked it.
+func (t *taskState) continueVerify(ctx context.Context, d Deps, lane Lane, findings string) error {
+	s := t.reviewStepOf(d)
+	s.req.Reviewer = lane
+	return d.verifyFix(ctx, s, findings)
+}
+
+// gateAtContinue runs the gate after a stop: a failing round opens a new
+// writer session with the gate's fix prompt, then the gate runs once more. A
+// spent fix round stops on a failure, and a re-gate before a verification
+// keeps the "fixed" checkpoint as the last boundary.
+func (t *taskState) gateAtContinue(ctx context.Context, d Deps, plan ContinuePlan) error {
+	note := t.noter(d)
+	required := requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}
+	g, err := d.verify(ctx, t.dir, t.base, t.p.TestCmd, t.req.ExtraTestCmd, required, t.req.Scope, t.req.Reserved)
+	if err != nil {
+		return t.fail(ctx, d, stopReason(err), outside(err))
+	}
+	if !g.failed() {
+		if plan.Next == NextVerify {
+			return nil
+		}
+		return t.testedStage(ctx, d, note)
+	}
+	if err := noteGate(g, d.ReportDir, t.id, note); err != nil {
+		return t.fail(ctx, d, err.Error(), err)
+	}
+	if plan.FixUsed {
+		err := finalGateErr("test failed after the fix", "out of scope after the fix", g)
+		return t.fail(ctx, d, stopReason(err), err)
+	}
+	scratchDir, err := d.scratchStore().Create(t.repo, t.id)
+	if err != nil {
+		return t.fail(ctx, d, fmt.Sprintf("create scratch dir: %v", err), outside(err))
+	}
+	prompt := fixPromptWithRules(t.req.WriterUserRules, d.agentPrompt(t.id, t.dir), t.base, t.req.Scope, g)
+	d.discardReports(ctx, t.id, d.roles().Writer)
+	w, err := t.startWriter(ctx, d, workerSession{prompt: prompt, scratchDir: scratchDir, label: "fix"})
+	if err != nil {
+		return err
+	}
+	if w.exit != nil {
+		if w.exit.runReason == "" {
+			return t.fail(ctx, d, w.exit.reason, w.exit.cause)
+		}
+		return d.finalize(ctx, t.repo, t.id, t.runs, t.dir, t.pane, w.exit.reason, w.exit.runReason, w.exit.cause)
+	}
+	s := t.reviewStepOf(d)
+	s.workerPane = w.pane
+	reportID, err := d.awaitFix(ctx, s, w.pane, w.run)
+	if err != nil {
+		return d.stopFix(ctx, s, err)
+	}
+	if err := d.fixDone(ctx, s, t.p.TestCmd, reportID, "test failed twice: "+t.p.TestCmd, "out of scope after the fix"); err != nil {
+		return d.stopFix(ctx, s, err)
+	}
+	return t.testedStage(ctx, d, note)
+}

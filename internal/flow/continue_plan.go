@@ -1,0 +1,258 @@
+package flow
+
+import (
+	"encoding/json"
+	"fmt"
+
+	"github.com/mfh7/anjir/v2/internal/ledger"
+)
+
+// ContinueNext is the stage a continue starts at: the last checkpoint names
+// the work that is done, this names the work that is left.
+type ContinueNext string
+
+const (
+	// NextGate re-runs the tests and the scope gate, with their one fix round.
+	NextGate ContinueNext = "gate"
+	// NextReview runs the reviewed tier's review.
+	NextReview ContinueNext = "review"
+	// NextReviewFix sends the blocking findings to a new writer session, gates
+	// its work and verifies it.
+	NextReviewFix ContinueNext = "review fix"
+	// NextVerify re-runs the tests and verifies the fix.
+	NextVerify ContinueNext = "verify"
+	// NextLand lands the work with the verified SHA.
+	NextLand ContinueNext = "land"
+)
+
+// continueLimit is how many times one task may be continued.
+const continueLimit = 3
+
+// continueRefused prefixes every refusal, so a refusal is recognisable
+// wherever it is read.
+const continueRefused = "continue refused: "
+
+// ContinueInput is everything PlanContinue reads. It holds no reader and no
+// writer: every fact is a field a test fills.
+type ContinueInput struct {
+	// Task is the task row as the ledger holds it.
+	Task ledger.Task
+	// Request is the stored request; HasRequest is false when none is stored.
+	Request    Request
+	HasRequest bool
+	// Worktree is the stored worktree path.
+	Worktree string
+	// Events are the task's events, oldest first: the cause, the checkpoints
+	// and the verdicts.
+	Events []ledger.Event
+	// Runs are the task's runs.
+	Runs []ledger.Run
+	// WorktreeExists and WorktreeClean are the state of the stored worktree.
+	WorktreeExists bool
+	WorktreeClean  bool
+	// Tip is the branch tip in the worktree.
+	Tip string
+	// Continues is how many continues the task already used.
+	Continues int
+}
+
+// ContinuePlan is the decision: the stage, the checkpoint it follows and the
+// reviewer lane; Next is empty on a refusal, and Reason says why.
+type ContinuePlan struct {
+	Next ContinueNext
+	// Stage is the stage of the last checkpoint, "" when there is none.
+	Stage string
+	// Verdict is the verdict line of a reviewed checkpoint.
+	Verdict string
+	// Reviewer is the lane of the reviewed checkpoint, for a verification.
+	Reviewer Lane
+	// FixUsed is the fix round the last checkpoint records: a spent round
+	// grants no second fix.
+	FixUsed bool
+	Reason  string
+}
+
+// PlanContinue decides, without any side effect, whether a stopped task can
+// be continued and where; every rule fails closed with a reason.
+func PlanContinue(in ContinueInput) ContinuePlan {
+	refuse := func(format string, args ...any) ContinuePlan {
+		return ContinuePlan{Reason: fmt.Sprintf(format, args...)}
+	}
+
+	if in.Task.Status != "stopped" {
+		return refuse("task status %q is not stopped", in.Task.Status)
+	}
+	cause, ok := lastCause(in.Events)
+	if !ok {
+		return refuse("the last stop recorded no cause; continue only follows an outside stop")
+	}
+	if cause != causeOutside {
+		return refuse("the last stop was not an outside cause (cause: %s)", cause)
+	}
+	if in.Request.tier() == TierSpec {
+		return refuse("the spec tier cannot be continued; its tickets run as tasks of their own")
+	}
+	if !in.HasRequest {
+		return refuse("task %s has no stored request; it was not started by anjir2 run", in.Task.ID)
+	}
+	if in.Worktree == "" {
+		return refuse("task %s has no stored worktree; nothing to continue in", in.Task.ID)
+	}
+	if !in.WorktreeExists {
+		return refuse("the worktree %s is missing", in.Worktree)
+	}
+	if !in.WorktreeClean {
+		return refuse("the worktree %s is not clean; commit or discard its changes first", in.Worktree)
+	}
+	for _, run := range in.Runs {
+		if run.Status == "running" {
+			return refuse("run %d (%s) is still running", run.ID, run.Role)
+		}
+	}
+	if in.Continues >= continueLimit {
+		return refuse("continue is limited to %d; this task already used %d", continueLimit, in.Continues)
+	}
+
+	cp, ok, reason := lastCheckpointOf(in.Events)
+	if reason != "" {
+		return refuse("%s", reason)
+	}
+	if !ok {
+		return refuse("stopped inside the writer stage; continue cannot pick that up yet")
+	}
+	if cp.SHA != "" && in.Tip != "" && in.Tip != cp.SHA {
+		return refuse("the branch tip %s differs from the last checkpoint's sha %s", in.Tip, cp.SHA)
+	}
+	if reason := laneChanged(cp, in.Request); reason != "" {
+		return refuse("%s", reason)
+	}
+
+	switch cp.Stage {
+	case "written":
+		if cp.FixUsed {
+			return refuse("stopped inside the fix stage; continue cannot pick that up yet")
+		}
+		return ContinuePlan{Next: NextGate, Stage: cp.Stage, FixUsed: cp.FixUsed}
+	case "tested":
+		return ContinuePlan{Next: afterTests(in.Request.tier()), Stage: cp.Stage, FixUsed: cp.FixUsed}
+	case "reviewed":
+		v, ok := verdictOf(in.Events, cp.ReportID)
+		if !ok {
+			return refuse("the verdict of the reviewed checkpoint cannot be read")
+		}
+		if v.ok {
+			return ContinuePlan{Next: NextLand, Stage: cp.Stage, Verdict: v.line, FixUsed: cp.FixUsed}
+		}
+		if cp.FixUsed {
+			return refuse("stopped inside the fix stage; continue cannot pick that up yet")
+		}
+		return ContinuePlan{Next: NextReviewFix, Stage: cp.Stage, Verdict: v.line, Reviewer: laneOf(cp), FixUsed: cp.FixUsed}
+	case "fixed":
+		reviewed, ok := reviewedCheckpoint(in.Events)
+		if !ok {
+			// A gate fix is re-gated before the review or the land: the tests
+			// run again first, as after any fix.
+			if in.Request.tier() == TierReviewed {
+				return ContinuePlan{Next: NextReview, Stage: cp.Stage, FixUsed: cp.FixUsed}
+			}
+			return ContinuePlan{Next: NextGate, Stage: cp.Stage, FixUsed: cp.FixUsed}
+		}
+		return ContinuePlan{Next: NextVerify, Stage: cp.Stage, Reviewer: laneOf(reviewed), FixUsed: cp.FixUsed}
+	case "verified":
+		return ContinuePlan{Next: NextLand, Stage: cp.Stage, FixUsed: cp.FixUsed}
+	}
+	return refuse("the last checkpoint names the stage %q, which continue cannot pick up", cp.Stage)
+}
+
+// afterTests is the stage that follows a passing gate: the review of the
+// reviewed tier, else the land.
+func afterTests(tier string) ContinueNext {
+	if tier == TierReviewed {
+		return NextReview
+	}
+	return NextLand
+}
+
+// lastCause returns the newest cause event of a task, and whether it has one.
+func lastCause(events []ledger.Event) (string, bool) {
+	for i := len(events) - 1; i >= 0; i-- {
+		if events[i].Kind == "cause" {
+			return events[i].Line, true
+		}
+	}
+	return "", false
+}
+
+// lastCheckpointOf returns the newest checkpoint of a task, and an error text
+// when one cannot be read.
+func lastCheckpointOf(events []ledger.Event) (checkpoint, bool, string) {
+	for i := len(events) - 1; i >= 0; i-- {
+		if events[i].Kind != "checkpoint" {
+			continue
+		}
+		var cp checkpoint
+		if err := json.Unmarshal([]byte(events[i].Line), &cp); err != nil {
+			return checkpoint{}, false, fmt.Sprintf("checkpoint %d of the task cannot be read: %v", events[i].ID, err)
+		}
+		return cp, true, ""
+	}
+	return checkpoint{}, false, ""
+}
+
+// reviewedCheckpoint returns the newest "reviewed" checkpoint of a task.
+func reviewedCheckpoint(events []ledger.Event) (checkpoint, bool) {
+	for i := len(events) - 1; i >= 0; i-- {
+		if events[i].Kind != "checkpoint" {
+			continue
+		}
+		var cp checkpoint
+		if err := json.Unmarshal([]byte(events[i].Line), &cp); err != nil {
+			continue
+		}
+		if cp.Stage == "reviewed" {
+			return cp, true
+		}
+	}
+	return checkpoint{}, false
+}
+
+// verdictOf returns the verdict event a checkpoint's ReportID names, and
+// false when that event is missing or holds no valid VERDICT line.
+func verdictOf(events []ledger.Event, reportID int64) (verdict, bool) {
+	for _, event := range events {
+		if event.ID != reportID || event.Kind != "verdict" {
+			continue
+		}
+		return parseVerdict(event.Line)
+	}
+	return verdict{}, false
+}
+
+// laneOf is the lane a checkpoint records.
+func laneOf(cp checkpoint) Lane {
+	return Lane{Harness: cp.Harness, Model: cp.Model, Effort: cp.Effort}
+}
+
+// requestLaneOf is the lane a checkpoint's stage runs in: the reviewer's for
+// a review or a verification, the writer's otherwise.
+func requestLaneOf(stage string, r Request) Lane {
+	switch stage {
+	case "reviewed", "verified":
+		return r.Reviewer
+	}
+	return Lane{Harness: r.Harness, Model: r.Model, Effort: r.Effort}
+}
+
+// laneChanged names the lane change that stops a continue, since a lane
+// change needs a decision; a checkpoint without a lane is not compared.
+func laneChanged(cp checkpoint, r Request) string {
+	if cp.Harness == "" {
+		return ""
+	}
+	want := requestLaneOf(cp.Stage, r)
+	if cp.Harness == want.Harness && cp.Model == want.Model {
+		return ""
+	}
+	return fmt.Sprintf("the lane of the %s checkpoint (%s) differs from the stored request's lane (%s); a lane change needs a decision (lane changed: CONT2)",
+		cp.Stage, laneName(cp.Harness, cp.Model), laneName(want.Harness, want.Model))
+}

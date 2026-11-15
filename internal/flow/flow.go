@@ -305,44 +305,20 @@ func runTask(ctx context.Context, d Deps, repo string, p config.Project, r Reque
 		return t.runSpec(ctx, d)
 	}
 
-	prompt := workerPromptWithRules(r.WriterProfile, r.WriterTextRule, r.WriterUserRules, r.Prompt, d.agentPrompt(id, wtDir), r.Scope)
-	argv, err := harness.Build(d.Harnesses[r.Harness], harness.Opts{Model: r.Model, Effort: r.Effort, Prompt: prompt})
+	w, err := t.startWriter(ctx, d, workerSession{prompt: workerPromptWithRules(r.WriterProfile, r.WriterTextRule, r.WriterUserRules, r.Prompt, d.agentPrompt(id, wtDir), r.Scope), scratchDir: scratchDir, label: "worker"})
 	if err != nil {
-		return id, t.fail(ctx, d, err.Error(), err)
+		return id, err
 	}
-	argv = withWriterScratch(argv, scratchDir, r.Harness, r.WriterClaudeHome)
-
-	pn, err := d.Herdr.NewPane(ctx, wtDir)
-	if err != nil {
-		return id, t.fail(ctx, d, fmt.Sprintf("open pane: %v", err), outside(err))
+	if w.exit == nil {
+		if err := d.Ledger.SetStatus(id, "working"); err != nil {
+			return id, t.fail(ctx, d, fmt.Sprintf("set status working: %v", err), outside(err))
+		}
 	}
-	t.pane = pn
-	if err := d.labelPane(ctx, pn, paneLabel(id, d.writerSeat(r)), note); err != nil {
-		return id, t.fail(ctx, d, err.Error(), outside(err))
-	}
-	if err := d.Herdr.RunCommand(ctx, pn, argv); err != nil {
-		return id, t.fail(ctx, d, fmt.Sprintf("start worker: %v", err), outside(err))
-	}
-	t.run, err = t.runs.start(id, d.writerSeat(r), r.Harness, r.Model, pn, r.WriterActor)
-	if err != nil {
-		return id, t.fail(ctx, d, fmt.Sprintf("start run: %v", err), outside(err))
-	}
-	if err := note("dispatch", dispatchLine(r, pn)); err != nil {
-		return id, t.fail(ctx, d, err.Error(), err)
-	}
-	if err := d.Ledger.SetStatus(id, "working"); err != nil {
-		return id, t.fail(ctx, d, fmt.Sprintf("set status working: %v", err), outside(err))
-	}
-
-	// Confirm the agent really started before waiting for its report: one
-	// relaunch on a fresh pane when herdr never saw an agent.
-	pn, exit := d.confirmStart(ctx, wtDir, argv, pn, paneLabel(id, d.writerSeat(r)), note)
-	t.pane = pn // the check may have relaunched; finalization claims this pane
-	if exit != nil {
+	if exit := w.exit; exit != nil {
 		if exit.runReason == "" {
 			return id, t.fail(ctx, d, exit.reason, exit.cause)
 		}
-		return id, d.finalize(ctx, repo, id, t.runs, t.dir, pn, exit.reason, exit.runReason, exit.cause)
+		return id, d.finalize(ctx, repo, id, t.runs, t.dir, t.pane, exit.reason, exit.runReason, exit.cause)
 	}
 
 	return t.finish(ctx, d)

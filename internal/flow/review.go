@@ -128,6 +128,27 @@ func (d Deps) reviewed(ctx context.Context, s reviewStep, testCmd string) error 
 	if err != nil {
 		return err
 	}
+	return d.reviewedVerdict(ctx, s, testCmd, v)
+}
+
+// reviewedVerdict is the review step from a known verdict: the "reviewed"
+// checkpoint, then on a blocking verdict one fix and its verification.
+func (d Deps) reviewedVerdict(ctx context.Context, s reviewStep, testCmd string, v verdict) error {
+	if err := d.writeReviewed(ctx, s, v); err != nil {
+		return err
+	}
+	if v.ok {
+		return nil
+	}
+	if err := d.reviewFix(ctx, s, s.workerPane, testCmd, v.text); err != nil {
+		return d.stopFix(ctx, s, err)
+	}
+	return d.verifyFix(ctx, s, v.text)
+}
+
+// writeReviewed records the "reviewed" checkpoint of a known verdict; the
+// caller decides what follows it.
+func (d Deps) writeReviewed(ctx context.Context, s reviewStep, v verdict) error {
 	reportID, err := d.Ledger.LastEventID(s.id)
 	if err != nil {
 		return d.stopReview(ctx, s, seat{}, err.Error(), runReasonOf(err.Error(), err), outside(err))
@@ -135,15 +156,7 @@ func (d Deps) reviewed(ctx context.Context, s reviewStep, testCmd string) error 
 	if err := d.writeCheckpoint(s.id, s.dir, s.branch, checkpoint{Stage: "reviewed", ReportID: reportID, Harness: s.req.Reviewer.Harness, Model: s.req.Reviewer.Model, Effort: s.req.Reviewer.Effort}); err != nil {
 		return d.stopReview(ctx, s, seat{}, err.Error(), runReasonOf(err.Error(), err), outside(err))
 	}
-	if v.ok {
-		return nil
-	}
-	if err := d.reviewFix(ctx, s, s.workerPane, testCmd, v.text); err != nil {
-		err = d.refreshOnStop(s.id, err)
-		reason := stopReason(err)
-		return d.stopReview(ctx, s, seat{}, reason, runReasonOf(reason, err), err)
-	}
-	return d.verifyFix(ctx, s, v.text)
+	return nil
 }
 
 // review runs the first review: the reviewer's prompt on the worktree branch.
@@ -309,47 +322,11 @@ func (d Deps) reviewFix(ctx context.Context, s reviewStep, pane, testCmd, findin
 	if err := s.note("dispatch", "fix: re-prompted the worker with the review findings"); err != nil {
 		return err
 	}
-	rep, err := d.waitReport(ctx, watched{id: s.id, pane: pane, harness: s.req.Harness, dir: s.dir, seat: d.roles().Writer, note: s.note, activity: d.Activity, apiError: d.APIError})
+	reportID, err := d.awaitFix(ctx, s, pane, runID)
 	if err != nil {
-		return reportCause(fmt.Errorf("%s: %w", reportFailure(ctx, d.workerTimeout(), err), err))
-	}
-	// The fix report answers the fix run: it ends here, before the tests and
-	// the verification that follow it.
-	if err := s.runs.end(runID, "done", ""); err != nil {
-		return outside(fmt.Errorf("end the fix run: %w", err))
-	}
-	if err := s.note("report", rep); err != nil {
 		return err
 	}
-	reportID, err := d.Ledger.LastEventID(s.id)
-	if err != nil {
-		return outside(fmt.Errorf("read the fix report id: %w", err))
-	}
-	if err := d.guardCheckout(ctx, s.repo, s.dir); err != nil {
-		return outside(err)
-	}
-	if err := d.commitWork(s.dir, s.id); err != nil {
-		return outside(err)
-	}
-	g, err := d.verify(ctx, s.dir, s.base, testCmd, s.req.ExtraTestCmd, s.required, s.req.Scope, s.req.Reserved)
-	if err != nil {
-		return outside(err)
-	}
-	if err := noteGate(g, d.ReportDir, s.id, s.note); err != nil {
-		return err
-	}
-	if err := finalGateErr("test failed after the review fix", "out of scope after the review fix", g); err != nil {
-		return err
-	}
-	if err := s.note("test", "pass: "+testCmd); err != nil {
-		return err
-	}
-	// The fix finished and its gate passed: one checkpoint follows the gate.
-	cp := checkpoint{Stage: "fixed", ReportID: reportID, Harness: s.req.Harness, Model: s.req.Model, Effort: s.req.Effort}
-	if err := d.writeCheckpoint(s.id, s.dir, s.branch, cp); err != nil {
-		return outside(err)
-	}
-	return nil
+	return d.fixDone(ctx, s, testCmd, reportID, "test failed after the review fix", "out of scope after the review fix")
 }
 
 // reviewerDispatchLine is the dispatch event line for a reviewer round: label
