@@ -36,8 +36,9 @@ type watched struct {
 	// agent's: the writer's session files for a writer wait, the reviewer's own
 	// session for a reviewer wait. Nil turns the guard off for the wait.
 	activity func(harness, dir string) (time.Time, error)
-	// apiError is the source of the writer's newest provider error record; nil
-	// for a reviewer wait.
+	// apiError is the source of this agent's newest provider error record: the
+	// writer's session for a writer wait, the reviewer's own for a reviewer
+	// wait. Nil turns the API check off for the wait.
 	apiError func(harness, dir string) (APIRecord, bool, error)
 }
 
@@ -83,13 +84,14 @@ type stallState struct {
 }
 
 // waitReport waits for the agent's report on w, bounded by the worker timeout
-// on d's clock. While it waits, the stall guard polls the agent's activity; see
-// checkStall. Without an Activity source the wait is the plain report wait.
+// on d's clock. While it waits, the guard polls the agent's activity and its
+// provider errors; see checkStall. Without an activity and an API error source
+// the wait is the plain report wait.
 func (d Deps) waitReport(ctx context.Context, w watched) (string, error) {
 	ctx, cancel := context.WithDeadline(ctx, d.clock().Add(d.workerTimeout()))
 	defer cancel()
 	role := d.reportRole(w.seat)
-	if w.activity == nil {
+	if w.activity == nil && w.apiError == nil {
 		text, err := report.Wait(ctx, d.ReportDir, w.id, role, d.Poll)
 		if err != nil {
 			return "", fmt.Errorf("wait for report: %w", err)
@@ -137,21 +139,30 @@ func (d Deps) pendingReport(ctx context.Context, id, role string) (string, bool)
 // An unreadable activity source takes no stall action on its tick: see
 // unknownActivity. The stall rules apply only on ticks where activity is
 // readable, and a readable tick ends the current stretch of unreadable activity.
+// A wait without an activity source, a reviewer wait, runs only the API check:
+// its stall rule and the unknown-activity rule stay off.
 func (d Deps) checkStall(ctx context.Context, w watched, st *stallState) (text string, got bool, err error) {
 	if st.off {
 		return "", false, nil
 	}
 	role := d.reportRole(w.seat)
-	act, err := w.activity(w.harness, w.dir)
-	if err != nil {
-		return "", false, d.unknownActivity(w, st)
+	var act time.Time
+	if w.activity != nil {
+		var err error
+		act, err = w.activity(w.harness, w.dir)
+		if err != nil {
+			return "", false, d.unknownActivity(w, st)
+		}
+		st.unknownSince = time.Time{}
 	}
-	st.unknownSince = time.Time{}
 	if w.apiError != nil {
 		text, got, held, err := d.checkAPIError(ctx, w, st, role)
 		if err != nil || got || held {
 			return text, got, err
 		}
+	}
+	if w.activity == nil {
+		return "", false, nil // no activity source: the stall rule is off
 	}
 	last := st.mark
 	if act.After(last) {
@@ -255,9 +266,8 @@ func runReasonOf(reason string, cause error) string {
 	return reason
 }
 
-// checkAPIError runs on a guard tick of a writer wait whose activity is
-// readable, before the stall rule. It reads the newest message record of the
-// writer's session.
+// checkAPIError runs on a guard tick of a wait with an API error source, before
+// the stall rule. It reads the newest message record of the agent's own session.
 //
 // While that record is a provider error and the agent waits for input, one
 // episode runs. A transient error gets one "api error: <label>" watchdog event

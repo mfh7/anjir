@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/harness"
@@ -203,6 +204,9 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 	if err := d.labelPane(ctx, pane, paneLabel(s.id, d.reviewerSeat(s.req)), s.note); err != nil {
 		return stop(err.Error(), outside(err))
 	}
+	// The reviewer's own session is the one that started with this round; the
+	// writer's file and an earlier round's are older and never count.
+	since := d.clock()
 	if err := d.Herdr.RunCommand(ctx, pane, argv); err != nil {
 		return stop(fmt.Sprintf("start reviewer: %v", err), outside(err))
 	}
@@ -226,9 +230,9 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 		return verdict{}, d.stopReview(ctx, s, rev, exit.reason, run, exit.cause)
 	}
 
-	// The reviewer's own activity, never the writer's: the worktree's session
-	// files belong to the writer, and the reviewer works in a temporary copy.
-	text, err := d.waitReport(ctx, watched{id: s.id, pane: pane, harness: lane.Harness, dir: s.dir, seat: d.roles().Reviewer, note: s.note, activity: d.ReviewerActivity})
+	// The reviewer's own activity and provider errors, never the writer's: the
+	// API check reads only a session file that started with this round.
+	text, err := d.waitReport(ctx, watched{id: s.id, pane: pane, harness: lane.Harness, dir: s.dir, seat: d.roles().Reviewer, note: s.note, activity: d.ReviewerActivity, apiError: d.reviewerAPIError(since)})
 	if err != nil {
 		return stop(reportFailure(ctx, d.workerTimeout(), err), reportCause(err))
 	}
@@ -262,6 +266,17 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 		rev.pane = ""
 	}
 	return v, nil
+}
+
+// reviewerAPIError is the reviewer wait's API error source, bound to the round's
+// start; nil when Deps has no reviewer source.
+func (d Deps) reviewerAPIError(since time.Time) func(harness, dir string) (APIRecord, bool, error) {
+	if d.ReviewerAPIError == nil {
+		return nil
+	}
+	return func(harness, dir string) (APIRecord, bool, error) {
+		return d.ReviewerAPIError(harness, dir, since)
+	}
 }
 
 // changedAfterReport is the stop reason when the worktree is not clean after

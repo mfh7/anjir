@@ -162,22 +162,22 @@ func (a *App) flowDeps(l *ledger.Ledger, repo string, p config.Project, hc *herd
 	if a.opts.StallAfter > 0 {
 		stall = a.opts.StallAfter
 	}
-	// ReviewerActivity stays unset: the writer's session files are keyed by the
-	// worktree, and the reviewer works in a temporary copy, so no source here
-	// can identify the reviewer's own session. The guard for a reviewer wait is
-	// therefore off, which is the safe reading; a writer wait keeps its guard.
+	// ReviewerActivity stays unset: a reviewer that runs a long command writes
+	// nothing for its whole run, so its stall rule is off. Its provider errors
+	// are read from the session file that started with the round.
 	return flow.Deps{
-		Ledger:        l,
-		Git:           flow.Gitx{},
-		Herdr:         hc,
-		Harnesses:     table,
-		ReportDir:     inbox,
-		Exe:           exe,
-		Activity:      usageLocator(l, p).LastActivity,
-		APIError:      apiErrorSource(usageLocator(l, p)),
-		StallAfter:    stall,
-		WorkerTimeout: time.Duration(p.WorkerTimeoutMinutes) * time.Minute,
-		KeepPanes:     p.KeepPanes,
+		Ledger:           l,
+		Git:              flow.Gitx{},
+		Herdr:            hc,
+		Harnesses:        table,
+		ReportDir:        inbox,
+		Exe:              exe,
+		Activity:         usageLocator(l, p).LastActivity,
+		APIError:         apiErrorSource(usageLocator(l, p)),
+		ReviewerAPIError: apiErrorSinceSource(reviewerLocator(l, p)),
+		StallAfter:       stall,
+		WorkerTimeout:    time.Duration(p.WorkerTimeoutMinutes) * time.Minute,
+		KeepPanes:        p.KeepPanes,
 	}, nil
 }
 

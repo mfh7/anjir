@@ -62,11 +62,14 @@ type Deps struct {
 	// session files it appends to); the stall guard reads it while a writer's
 	// report is awaited. Nil turns the guard off for writer waits.
 	Activity func(harness, dir string) (time.Time, error)
-	// APIError reads the newest message record of a claude writer's own session
-	// and reports whether it is a Claude API error; the stall guard reacts to it
-	// on writer waits (see checkAPIError). Nil, and any harness but claude,
+	// APIError reads the newest message record of a writer's own session and
+	// reports whether it is a provider error; the stall guard reacts to it on
+	// writer waits (see checkAPIError). Nil, and a harness without a reader,
 	// leave the guard as it is.
 	APIError func(harness, dir string) (APIRecord, bool, error)
+	// ReviewerAPIError reads the newest provider error record of the reviewer's
+	// own session, the one that started at or after since; nil turns it off.
+	ReviewerAPIError func(harness, dir string, since time.Time) (APIRecord, bool, error)
 	// APIBackoff is how long a transient API error may stay the newest record
 	// before the guard prompts the agent; zero means one minute.
 	APIBackoff time.Duration

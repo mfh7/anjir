@@ -33,6 +33,9 @@ func TestFlowDepsAPIErrorSourceForClaudeAndPi(t *testing.T) {
 	if d.APIError == nil {
 		t.Fatal("flowDeps: APIError is nil")
 	}
+	if d.ReviewerAPIError == nil {
+		t.Fatal("flowDeps: ReviewerAPIError is nil")
+	}
 	rec, ok, err := d.APIError("claude", wt)
 	if err != nil || !ok || rec.ID != "e1" || rec.Status != 503 || rec.Transient != nil {
 		t.Fatalf("claude: %+v, %v, %v", rec, ok, err)
