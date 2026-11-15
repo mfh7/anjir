@@ -1,5 +1,5 @@
-// Package handseat opens a reviewing seat by hand as a tracked "hand" run.
-// A writing seat is refused here; PANE1c adds writing seats later.
+// Package handseat opens a seat by hand as a tracked "hand" run: a reviewer on
+// a stopped or done task, or the task's own writer on a stopped task.
 package handseat
 
 import (
@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/harness"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/scratch"
@@ -27,19 +28,26 @@ const defaultStartTimeout = 90 * time.Second
 // startStates are the states that prove the launched agent is alive.
 var startStates = []string{"working", "idle", "blocked", "done"}
 
-// ErrWritingSeat is the refusal of a seat that writes, which needs PANE1c.
-var ErrWritingSeat = errors.New("a writing seat needs PANE1c")
-
-// CheckSeat refuses a seat that does not review; the app checks it before it
-// resolves a lane, so an unconfigured writing seat still gets this refusal.
-func CheckSeat(seat config.Seat) error {
-	if seat.Does == config.DoesReview {
+// CheckSeat refuses a seat that does not review and a writing seat that is not
+// the task's own writer seat, before the app resolves a lane.
+func CheckSeat(seat config.Seat, writerSeat string) error {
+	switch seat.Does {
+	case config.DoesReview:
 		return nil
-	}
-	if seat.Does == config.DoesWrite {
-		return ErrWritingSeat
+	case config.DoesWrite:
+		if seat.Name == writerSeat {
+			return nil
+		}
+		return fmt.Errorf("only the task's own writer seat %s may be opened as a writer", writerSeat)
 	}
 	return fmt.Errorf("seat open: seat %q does not review (does is %q)", seat.Name, seat.Does)
+}
+
+// Git is the worktree surface a hand writer needs: the branch tip and the
+// paths that make the worktree dirty.
+type Git interface {
+	Head(repo, branch string) (string, error)
+	DirtyFiles(repo string) ([]string, error)
 }
 
 // Herdr is the pane surface a hand seat needs.
@@ -58,7 +66,7 @@ type Override struct {
 }
 
 // Input is everything the open reads: the task, its worktree, the seat, the
-// resolved lane and the prompt file.
+// resolved lane, the stored request and the prompt file.
 type Input struct {
 	Repo       string
 	Task       ledger.Task
@@ -67,17 +75,22 @@ type Input struct {
 	Lane       config.Lane
 	Actor      string
 	Writer     *ledger.Run
+	WriterSeat string
+	Stored     *flow.Request
 	Overrides  []Override
 	Decision   string
 	PromptFile string
 }
 
 // Deps is the wiring of an open: the ledger, the pane client, the harness
-// table, the override check of run and the model-independence rule.
+// table, the git reader, the executable and the independence rules.
 type Deps struct {
 	Ledger    *ledger.Ledger
 	Herdr     Herdr
+	Git       Git
 	Harnesses map[string]harness.Harness
+	// Exe is the anjir2 executable a hand writer's prompt names.
+	Exe string
 	// CheckDecision applies the same override rule as run; nil allows none.
 	CheckDecision func(overrides []Override, decision string) error
 	// SameModel is app.sameModel: the writer and the reviewer must differ.
@@ -98,7 +111,15 @@ func Open(ctx context.Context, in Input, d Deps) error {
 	if in.Task.ID == "" {
 		return errors.New("seat open: no task")
 	}
-	if in.Task.Status != "stopped" && in.Task.Status != "done" {
+	if err := CheckSeat(in.Seat, in.WriterSeat); err != nil {
+		return err
+	}
+	writer := in.Seat.Does == config.DoesWrite
+	if writer {
+		if in.Task.Status != "stopped" {
+			return fmt.Errorf("seat open: task %s has status %q; a writing seat opens only on a stopped task", in.Task.ID, in.Task.Status)
+		}
+	} else if in.Task.Status != "stopped" && in.Task.Status != "done" {
 		return fmt.Errorf("seat open: task %s has status %q; only a stopped or done task takes a hand seat", in.Task.ID, in.Task.Status)
 	}
 	if strings.TrimSpace(in.Worktree) == "" {
@@ -107,9 +128,6 @@ func Open(ctx context.Context, in Input, d Deps) error {
 	if info, err := os.Stat(in.Worktree); err != nil || !info.IsDir() {
 		return fmt.Errorf("seat open: the worktree %s is missing", in.Worktree)
 	}
-	if err := CheckSeat(in.Seat); err != nil {
-		return err
-	}
 	if d.CheckDecision != nil {
 		if err := d.CheckDecision(in.Overrides, in.Decision); err != nil {
 			return err
@@ -117,7 +135,11 @@ func Open(ctx context.Context, in Input, d Deps) error {
 	} else if len(in.Overrides) > 0 {
 		return errors.New("seat open: lane overrides need --decision D-n that names them")
 	}
-	if in.Writer == nil {
+	if writer {
+		if err := checkWriterIndependence(in, d); err != nil {
+			return err
+		}
+	} else if in.Writer == nil {
 		warnf(d, "no writer run: independence not checked\n")
 	} else if d.SameModel != nil && d.SameModel(config.Lane{Harness: in.Writer.Harness, Model: in.Writer.Model}, in.Lane) {
 		return fmt.Errorf("seat open: seat %q runs %s, the same model as the task's last writer run %s; the review would not be independent",
@@ -128,7 +150,28 @@ func Open(ctx context.Context, in Input, d Deps) error {
 	if err != nil {
 		return err
 	}
-	prompt := text + promptTail(in.Task.ID, in.Seat.Name)
+	var prompt, tip string
+	var dirty []string
+	if writer {
+		if d.Git == nil {
+			return errors.New("seat open: no git reader")
+		}
+		tip, err = d.Git.Head(in.Worktree, in.Task.Branch)
+		if err != nil {
+			return fmt.Errorf("seat open: read the branch tip: %w", err)
+		}
+		dirty, err = d.Git.DirtyFiles(in.Worktree)
+		if err != nil {
+			return fmt.Errorf("seat open: read the dirty paths: %w", err)
+		}
+		var scope []string
+		if in.Stored != nil {
+			scope = in.Stored.Scope
+		}
+		prompt = text + "\n\n" + flow.HandWriterRules(d.Exe, in.Task.ID, in.Worktree, scope)
+	} else {
+		prompt = text + promptTail(in.Task.ID, in.Seat.Name)
+	}
 
 	h, ok := d.Harnesses[in.Lane.Harness]
 	if !ok {
@@ -164,10 +207,38 @@ func Open(ctx context.Context, in Input, d Deps) error {
 		return failStart(ctx, d, run, pane, fmt.Errorf("seat open: agent did not start: %w", err))
 	}
 	line := fmt.Sprintf("hand seat %s on %s/%s pane %s", in.Seat.Name, in.Lane.Harness, in.Lane.Model, pane)
+	if writer {
+		line = fmt.Sprintf("hand writer %s on %s/%s pane %s from %s, dirty: %s", in.Seat.Name, in.Lane.Harness, in.Lane.Model, pane, tip, dirtyText(dirty))
+	}
 	if err := d.Ledger.AddEvent(in.Task.ID, "dispatch", line); err != nil {
 		return failStart(ctx, d, run, pane, fmt.Errorf("seat open: record dispatch: %w", err))
 	}
 	return nil
+}
+
+// checkWriterIndependence refuses a hand writer on the reviewer's model: the
+// review of a reviewed task must stay independent of the writer.
+func checkWriterIndependence(in Input, d Deps) error {
+	if in.Stored == nil || in.Stored.Tier != flow.TierReviewed || d.SameModel == nil {
+		return nil
+	}
+	if d.SameModel(in.Lane, in.Stored.Reviewer) {
+		return fmt.Errorf("seat open: seat %q runs %s, the same model as the task's reviewer %s; the hand writer would not be independent of the review",
+			in.Seat.Name, laneName(in.Lane), laneName(in.Stored.Reviewer))
+	}
+	return nil
+}
+
+// dirtyText names the dirty paths of a worktree, capped at 20 paths.
+func dirtyText(paths []string) string {
+	if len(paths) == 0 {
+		return "none"
+	}
+	const max = 20
+	if len(paths) <= max {
+		return strings.Join(paths, ", ")
+	}
+	return fmt.Sprintf("%s, and %d more", strings.Join(paths[:max], ", "), len(paths)-max)
 }
 
 // readPrompt reads the prompt file, refusing an empty one and anything over

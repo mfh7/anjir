@@ -28,7 +28,7 @@ func (d Deps) writeCheckpoint(id, dir, branch string, cp checkpoint) error {
 	if err != nil {
 		return fmt.Errorf("read the runs for the %s checkpoint: %w", cp.Stage, err)
 	}
-	cp.FixUsed = fixRoundUsed(d.roles().Writer, runs)
+	cp.FixUsed = fixRoundUsed(d.writerSeatOfTask(id), runs)
 	sha, err := d.Git.Head(dir, branch)
 	if err != nil {
 		return fmt.Errorf("read the branch tip for the %s checkpoint: %w", cp.Stage, err)
@@ -50,12 +50,18 @@ func (d Deps) appendCheckpoint(id string, cp checkpoint) error {
 	return nil
 }
 
-// fixRoundUsed reports whether runs holds a writer run after the first one: a
-// fix, and also a relaunched writer, which errs toward granting no second fix.
+// fixRoundUsed reports whether runs holds a hand run of the writer seat or a
+// later writer run: a fix, and also a relaunched writer, so no second fix.
 func fixRoundUsed(writerRole string, runs []ledger.Run) bool {
 	seen := false
 	for _, run := range runs {
-		if run.Role != writerRole || run.Origin == ledger.OriginHand {
+		if run.Origin == ledger.OriginHand {
+			if run.Role == writerRole {
+				return true
+			}
+			continue
+		}
+		if run.Role != writerRole {
 			continue
 		}
 		if seen {
@@ -78,7 +84,7 @@ func (d Deps) refreshOnStop(id string, cause error) error {
 	if err != nil {
 		return errors.Join(cause, outside(fmt.Errorf("read the runs for the %s checkpoint: %w", cp.Stage, err)))
 	}
-	if !fixRoundUsed(d.roles().Writer, runs) {
+	if !fixRoundUsed(d.writerSeatOfTask(id), runs) {
 		return cause
 	}
 	cp.FixUsed = true
@@ -86,6 +92,18 @@ func (d Deps) refreshOnStop(id string, cause error) error {
 		return errors.Join(cause, outside(err))
 	}
 	return cause
+}
+
+// writerSeatOfTask is the writer seat the stored request names, else the role.
+func (d Deps) writerSeatOfTask(id string) string {
+	encoded, _, ok, err := d.Ledger.TaskRequest(id)
+	if err == nil && ok && encoded != "" {
+		var r Request
+		if json.Unmarshal([]byte(encoded), &r) == nil && r.Seat != "" {
+			return r.Seat
+		}
+	}
+	return d.roles().Writer
 }
 
 // lastCheckpoint returns the last checkpoint of a task, if it has one.

@@ -60,12 +60,28 @@ const scratchRule = "your TMPDIR is this task's scratch folder: keep temporary c
 // reporting instruction and the guard rails. The worker pastes the report line
 // into a shell, so the executable path is POSIX-quoted.
 func workerPrompt(profile, textRule, userPrompt string, a agentPrompt, scope []string) string {
-	rule := ""
-	if len(scope) > 0 {
-		rule = fmt.Sprintf("\n\nyou may change files only under these paths: %s. do not create or edit any other file; a change outside them is undone and counts against you.", scopeText(scope))
-	}
 	return seatSpec(profile, fmt.Sprintf("%s\n\n%s\n\n%s%s\n\n%s\n\nwhen done, %s\n\ndo not push; do not merge",
-		worktreeRule(a.dir), scratchRule, userPrompt, rule, textRule, reportHow(a.exe, a.id, "<short summary>")))
+		worktreeRule(a.dir), scratchRule, userPrompt, writerScopeRule(scope), textRule, reportHow(a.exe, a.id, "<short summary>")))
+}
+
+// writerScopeRule is the scope sentence of a writer prompt: the paths a writer
+// may change, or nothing when the task has no scope.
+func writerScopeRule(scope []string) string {
+	if len(scope) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("\n\nyou may change files only under these paths: %s. do not create or edit any other file; a change outside them is undone and counts against you.", scopeText(scope))
+}
+
+// HandWriterRules is the fixed tail of a hand writer's prompt: worktree,
+// scratch, scope, report and guard, from the same pieces as workerPrompt.
+func HandWriterRules(exe, id, dir string, scope []string) string {
+	rule := writerScopeRule(scope)
+	if len(scope) == 0 {
+		rule = "\n\nno scope recorded for this task."
+	}
+	return fmt.Sprintf("%s\n\n%s%s\n\n%s\n\ndo not commit; do not push; do not merge",
+		worktreeRule(dir), scratchRule, rule, reportHow(exe, id, "<short summary>"))
 }
 
 // specPrompt is the spec-writer's launch prompt: the seat profile, the

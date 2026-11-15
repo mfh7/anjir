@@ -52,8 +52,17 @@ func (a *App) SeatOpen(ctx context.Context, repo string, req SeatOpenRequest) er
 	if !ok {
 		return fmt.Errorf("seat open: unknown seat %q; the seats are %s", req.Seat, strings.Join(p.SeatNames(), ", "))
 	}
-	if err := handseat.CheckSeat(seat); err != nil {
+	writerSeat := writerSeatOf(encoded, p.Role(config.RoleWriter))
+	if err := handseat.CheckSeat(seat, writerSeat); err != nil {
 		return err
+	}
+	var stored *flow.Request
+	if seat.Does == config.DoesWrite && encoded != "" {
+		var r flow.Request
+		if err := json.Unmarshal([]byte(encoded), &r); err != nil {
+			return fmt.Errorf("seat open: the stored request of %s is unreadable: %w", req.Task, err)
+		}
+		stored = &r
 	}
 	lane, actor, err := a.fillLaneWithActor(ctx, l, p, flow.Lane{Harness: req.Harness, Model: req.Model, Effort: req.Effort}, seat.Name, "", nil, func() error {
 		return fmt.Errorf("seat open: seat %q has no harness; set seat.%s.harness or add a roster lane", seat.Name, seat.Name)
@@ -61,16 +70,22 @@ func (a *App) SeatOpen(ctx context.Context, repo string, req SeatOpenRequest) er
 	if err != nil {
 		return err
 	}
-	writer := lastWriterRun(l, req.Task, writerSeatOf(encoded, p.Role(config.RoleWriter)))
+	writer := lastWriterRun(l, req.Task, writerSeat)
 	overrides := seatOpenOverrides(req)
 	table, err := a.harnessTable()
 	if err != nil {
 		return err
 	}
+	exe, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("seat open: find executable: %w", err)
+	}
 	d := handseat.Deps{
 		Ledger:    l,
 		Herdr:     a.herdrClient(repo),
+		Git:       flow.Gitx{},
 		Harnesses: table,
+		Exe:       exe,
 		CheckDecision: func(given []handseat.Override, decision string) error {
 			_, err := checkOverrideDecision(l, overrideRequest(given), decision)
 			return err
@@ -86,6 +101,8 @@ func (a *App) SeatOpen(ctx context.Context, repo string, req SeatOpenRequest) er
 		Lane:       lane,
 		Actor:      actor,
 		Writer:     writer,
+		WriterSeat: writerSeat,
+		Stored:     stored,
 		Overrides:  overrides,
 		Decision:   req.Decision,
 		PromptFile: req.PromptFile,
@@ -95,10 +112,6 @@ func (a *App) SeatOpen(ctx context.Context, repo string, req SeatOpenRequest) er
 	}
 	if req.NoWatchdog {
 		return nil
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		return fmt.Errorf("seat open: find executable: %w", err)
 	}
 	stall := time.Duration(p.StallAfterMinutes) * time.Minute
 	if a.opts.StallAfter > 0 {
@@ -230,10 +243,10 @@ func (a *App) closeTask(repo, taskID, reason string) error {
 	return a.closeScratch(repo, taskID)
 }
 
-// endReportedHandRun ends the newest running hand run of a reviewing seat of
-// the task as done; a task with none is left alone.
+// endReportedHandRun ends the newest running hand run the report answers as
+// done: a worker report the writer seat's run, a reviewer report a reviewer's.
 func (a *App) endReportedHandRun(l *ledger.Ledger, repo, task, role string) error {
-	if role != "reviewer" {
+	if role != "" && role != "reviewer" {
 		return nil
 	}
 	runs, err := l.Runs(task)
@@ -252,6 +265,20 @@ func (a *App) endReportedHandRun(l *ledger.Ledger, repo, task, role string) erro
 	p, err := config.Load(repo)
 	if err != nil {
 		return err
+	}
+	if role == "" {
+		encoded, _, _, err := l.TaskRequest(task)
+		if err != nil {
+			return err
+		}
+		writerSeat := writerSeatOf(encoded, p.Role(config.RoleWriter))
+		for i := len(running) - 1; i >= 0; i-- {
+			run := runs[running[i]]
+			if run.Role == writerSeat {
+				return l.EndRun(run.ID, "done", "")
+			}
+		}
+		return nil
 	}
 	for i := len(running) - 1; i >= 0; i-- {
 		run := runs[running[i]]

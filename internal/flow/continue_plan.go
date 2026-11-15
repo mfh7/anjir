@@ -23,6 +23,9 @@ const (
 	NextVerify ContinueNext = "verify"
 	// NextLand lands the work with the verified SHA.
 	NextLand ContinueNext = "land"
+	// NextHandCommit commits the hand writer's changes, or writes the writer
+	// checkpoint when the flow's own hand commit is already the tip.
+	NextHandCommit ContinueNext = "hand commit"
 )
 
 // continueLimit is how many times one task may be continued.
@@ -69,7 +72,10 @@ type ContinuePlan struct {
 	// FixUsed is the fix round the last checkpoint records: a spent round
 	// grants no second fix.
 	FixUsed bool
-	Reason  string
+	// HandWriter marks a plan that follows a hand writer; the executor then
+	// stops on a blocking review instead of opening a fix.
+	HandWriter bool
+	Reason     string
 }
 
 // PlanContinue decides, without any side effect, whether a stopped task can
@@ -81,6 +87,9 @@ func PlanContinue(in ContinueInput) ContinuePlan {
 
 	if in.Task.Status != "stopped" {
 		return refuse("task status %q is not stopped", in.Task.Status)
+	}
+	if plan, applies := planHandContinue(in); applies {
+		return plan
 	}
 	cause, ok := lastCause(in.Events)
 	if !ok {
@@ -119,6 +128,14 @@ func PlanContinue(in ContinueInput) ContinuePlan {
 	}
 	if !ok {
 		return refuse("stopped inside the writer stage; continue cannot pick that up yet")
+	}
+	return planFromCheckpoint(in, cp)
+}
+
+// planFromCheckpoint decides the stage a checkpoint boundary continues at.
+func planFromCheckpoint(in ContinueInput, cp checkpoint) ContinuePlan {
+	refuse := func(format string, args ...any) ContinuePlan {
+		return ContinuePlan{Reason: fmt.Sprintf(format, args...)}
 	}
 	if cp.SHA != "" && in.Tip != "" && in.Tip != cp.SHA {
 		return refuse("the branch tip %s differs from the last checkpoint's sha %s", in.Tip, cp.SHA)

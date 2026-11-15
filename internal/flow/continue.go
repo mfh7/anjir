@@ -48,6 +48,9 @@ func Continue(ctx context.Context, d Deps, repo string, p config.Project, id str
 		p.TestCmd = strings.TrimSpace(r.TestCmd)
 	}
 	r = d.withProjectRules(p, r)
+	if r.Seat == "" {
+		r.Seat = d.writerSeat(r)
+	}
 
 	events, err := d.Ledger.Events(id)
 	if err != nil {
@@ -97,7 +100,11 @@ func Continue(ctx context.Context, d Deps, repo string, p config.Project, id str
 
 	t := &taskState{id: id, repo: repo, base: base, branch: task.Branch, dir: worktree, req: r, p: p, runs: newRunBook(d.Ledger)}
 	note := t.noter(d)
-	if err := note("dispatch", fmt.Sprintf("continue: at %s after an outside stop (%d of %d)", plan.Next, used+1, continueLimit)); err != nil {
+	dispatch := fmt.Sprintf("continue: at %s after an outside stop (%d of %d)", plan.Next, used+1, continueLimit)
+	if plan.HandWriter {
+		dispatch = fmt.Sprintf("continue: continued after a hand writer (%d of %d)", used+1, continueLimit)
+	}
+	if err := note("dispatch", dispatch); err != nil {
 		return id, t.fail(ctx, d, err.Error(), err)
 	}
 	if err := d.Ledger.SetStatus(id, "working"); err != nil {
@@ -167,6 +174,9 @@ func continueCount(events []ledger.Event) int {
 // continueLine is the one line a continue prints: the stage it starts at, the
 // checkpoint it follows, and which continue of the limit this is.
 func continueLine(id string, plan ContinuePlan, n int) string {
+	if plan.HandWriter {
+		return fmt.Sprintf("continue %s: continued after a hand writer (%d of %d)", id, n, continueLimit)
+	}
 	return fmt.Sprintf("continue %s: %s after the %s checkpoint (%d of %d)", id, plan.Next, plan.Stage, n, continueLimit)
 }
 
@@ -174,26 +184,16 @@ func continueLine(id string, plan ContinuePlan, n int) string {
 // normal rules.
 func (t *taskState) continueFrom(ctx context.Context, d Deps, plan ContinuePlan, findings string) error {
 	switch plan.Next {
-	case NextGate, NextReview:
-		if err := t.gateAtContinue(ctx, d, plan); err != nil {
+	case NextHandCommit:
+		if err := t.handWriterCommit(ctx, d); err != nil {
 			return err
 		}
-		if t.req.tier() == TierReviewed {
-			// A fresh review at a continue has no writer pane: a blocking
-			// verdict opens a new writer session, as the review fix does.
-			s := t.reviewStepOf(d)
-			v, err := d.review(ctx, s)
-			if err != nil {
-				return err
-			}
-			if err := d.writeReviewed(ctx, s, v); err != nil {
-				return err
-			}
-			if !v.ok {
-				if err := t.continueFix(ctx, d, v.text); err != nil {
-					return err
-				}
-			}
+		if err := t.continueStages(ctx, d, plan, findings); err != nil {
+			return err
+		}
+	case NextGate, NextReview:
+		if err := t.continueStages(ctx, d, plan, findings); err != nil {
+			return err
 		}
 	case NextReviewFix:
 		if err := t.continueFix(ctx, d, findings); err != nil {
@@ -211,6 +211,51 @@ func (t *taskState) continueFrom(ctx context.Context, d Deps, plan ContinuePlan,
 		return t.fail(ctx, d, fmt.Sprintf("continue cannot start at the stage %q", plan.Next), errors.New("unknown continue stage"))
 	}
 	return t.landStage(ctx, d)
+}
+
+// continueStages runs the gate and the reviewed tier's review; a blocking
+// review after a hand writer or a used fix round stops the task.
+func (t *taskState) continueStages(ctx context.Context, d Deps, plan ContinuePlan, findings string) error {
+	if err := t.gateAtContinue(ctx, d, plan); err != nil {
+		return err
+	}
+	if t.req.tier() != TierReviewed {
+		return nil
+	}
+	s := t.reviewStepOf(d)
+	v, err := d.review(ctx, s)
+	if err != nil {
+		return err
+	}
+	if err := d.writeReviewed(ctx, s, v); err != nil {
+		return err
+	}
+	if v.ok {
+		return nil
+	}
+	runs, err := d.Ledger.Runs(t.id)
+	if err != nil {
+		return t.fail(ctx, d, fmt.Sprintf("read the runs: %v", err), outside(err))
+	}
+	writerSeat := d.writerSeat(t.req)
+	if plan.HandWriter || fixRoundUsed(writerSeat, runs) {
+		reason := "blocking after the fix round"
+		if hasHandWriterRun(writerSeat, runs) {
+			reason = "blocking after the hand writer"
+		}
+		return t.fail(ctx, d, reason, nil)
+	}
+	return t.continueFix(ctx, d, v.text)
+}
+
+// hasHandWriterRun reports whether runs holds a hand run of the writer seat.
+func hasHandWriterRun(writerSeat string, runs []ledger.Run) bool {
+	for _, run := range runs {
+		if run.Origin == ledger.OriginHand && run.Role == writerSeat {
+			return true
+		}
+	}
+	return false
 }
 
 // continueFix runs the review's one fix round after a stop in a new writer

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/harness"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/testenv"
@@ -55,6 +56,19 @@ func (f *fakeHerdr) ClosePane(_ context.Context, pane string) error {
 	return nil
 }
 
+// fakeGit answers the branch tip and the dirty paths of a hand writer's
+// worktree.
+type fakeGit struct {
+	head     string
+	dirty    []string
+	headErr  error
+	dirtyErr error
+}
+
+func (f *fakeGit) Head(_, _ string) (string, error) { return f.head, f.headErr }
+
+func (f *fakeGit) DirtyFiles(string) ([]string, error) { return f.dirty, f.dirtyErr }
+
 // handTask returns an open ledger with n tasks; the last one has status.
 func handTask(t *testing.T, n int, status string) (*ledger.Ledger, ledger.Task) {
 	t.Helper()
@@ -96,6 +110,8 @@ func handDeps(l *ledger.Ledger, h Herdr, stderr io.Writer) Deps {
 	return Deps{
 		Ledger: l,
 		Herdr:  h,
+		Git:    &fakeGit{head: "sha-base"},
+		Exe:    "/usr/local/bin/anjir2",
 		Harnesses: map[string]harness.Harness{
 			"fake": {Name: "fake", Cmd: "fake-agent", ModelArgs: []string{"--model", "{model}"}, PromptArgs: []string{"--prompt", "{prompt}"}},
 		},
@@ -203,17 +219,125 @@ func TestSeatOpenRefusesOpenTask(t *testing.T) {
 	}
 }
 
-// TestSeatOpenRefusesWritingSeat: PANE1b opens reviewing seats only.
-func TestSeatOpenRefusesWritingSeat(t *testing.T) {
+// writerInput is one valid open of the task's own writing seat.
+func writerInput(task ledger.Task, worktree, prompt string) Input {
+	in := launchInput(task, config.Seat{Name: "code-writer", Does: config.DoesWrite}, worktree, prompt)
+	in.WriterSeat = "code-writer"
+	in.Stored = &flow.Request{Seat: "code-writer", Scope: []string{"internal/flow/"}}
+	return in
+}
+
+// TestSeatOpenWriterOnStoppedTask: a hand writer opens on a stopped task with
+// the base sha and the scope in its event and prompt.
+func TestSeatOpenWriterOnStoppedTask(t *testing.T) {
+	testenv.TempDir(t)
+	l, task := handTask(t, 1, "stopped")
+	worktree := t.TempDir()
+	f := &fakeHerdr{}
+	if err := Open(context.Background(), writerInput(task, worktree, promptFile(t, "write it\n")), handDeps(l, f, io.Discard)); err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	runs, err := l.Runs(task.ID)
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("runs = %v, %v", runs, err)
+	}
+	if runs[0].Origin != ledger.OriginHand || runs[0].Role != "code-writer" || runs[0].Status != "running" {
+		t.Fatalf("run = %+v, want a running hand run of code-writer", runs[0])
+	}
+	events, err := l.Events(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := "hand writer code-writer on fake/m1 pane pane-1 from sha-base, dirty: none"
+	found := false
+	for _, e := range events {
+		if e.Kind == "dispatch" && e.Line == line {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("events = %+v, want %q", events, line)
+	}
+	prompt := strings.Join(f.argv, " ")
+	for _, want := range []string{"you may change files only under these paths: internal/flow/", "do not commit; do not push; do not merge", "'/usr/local/bin/anjir2' report T-1 -"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("prompt lacks %q: %s", want, prompt)
+		}
+	}
+}
+
+// TestSeatOpenWriterRefusesDoneTask: a writing seat opens only on a stopped
+// task; a done task is refused.
+func TestSeatOpenWriterRefusesDoneTask(t *testing.T) {
+	testenv.TempDir(t)
+	l, task := handTask(t, 1, "done")
+	f := &fakeHerdr{}
+	err := Open(context.Background(), writerInput(task, t.TempDir(), promptFile(t, "write\n")), handDeps(l, f, io.Discard))
+	if err == nil || !strings.Contains(err.Error(), "stopped") {
+		t.Fatalf("error = %v, want a stopped-only refusal", err)
+	}
+	if f.cwd != "" {
+		t.Error("a refused writer created a pane")
+	}
+}
+
+// TestSeatOpenWriterRefusesOtherWritingSeat: only the task's own writer seat
+// may be opened as a writer.
+func TestSeatOpenWriterRefusesOtherWritingSeat(t *testing.T) {
 	testenv.TempDir(t)
 	l, task := handTask(t, 1, "stopped")
 	f := &fakeHerdr{}
-	err := Open(context.Background(), launchInput(task, config.Seat{Name: "code-writer", Does: config.DoesWrite}, t.TempDir(), promptFile(t, "write\n")), handDeps(l, f, io.Discard))
-	if err == nil || !strings.Contains(err.Error(), "a writing seat needs PANE1c") {
-		t.Fatalf("error = %v, want the PANE1c refusal", err)
+	in := writerInput(task, t.TempDir(), promptFile(t, "write\n"))
+	in.WriterSeat = "doc-writer"
+	err := Open(context.Background(), in, handDeps(l, f, io.Discard))
+	if err == nil || !strings.Contains(err.Error(), "only the task's own writer seat doc-writer may be opened as a writer") {
+		t.Fatalf("error = %v, want the W2 refusal", err)
 	}
 	if f.cwd != "" {
 		t.Error("a refused writing seat created a pane")
+	}
+}
+
+// TestSeatOpenWriterAcceptsDirtyWorktree: a dirty worktree is accepted and its
+// paths are recorded in the dispatch event.
+func TestSeatOpenWriterAcceptsDirtyWorktree(t *testing.T) {
+	testenv.TempDir(t)
+	l, task := handTask(t, 1, "stopped")
+	f := &fakeHerdr{}
+	d := handDeps(l, f, io.Discard)
+	d.Git = &fakeGit{head: "sha-base", dirty: []string{"a.go", "b.go"}}
+	if err := Open(context.Background(), writerInput(task, t.TempDir(), promptFile(t, "write\n")), d); err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	events, err := l.Events(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range events {
+		if e.Kind == "dispatch" && strings.Contains(e.Line, "dirty: a.go, b.go") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("events = %+v, want the dirty paths", events)
+	}
+}
+
+// TestSeatOpenWriterRefusesReviewerModel: a hand writer on the reviewer's model
+// is not independent and is refused.
+func TestSeatOpenWriterRefusesReviewerModel(t *testing.T) {
+	testenv.TempDir(t)
+	l, task := handTask(t, 1, "stopped")
+	f := &fakeHerdr{}
+	in := writerInput(task, t.TempDir(), promptFile(t, "write\n"))
+	in.Stored = &flow.Request{Seat: "code-writer", Tier: flow.TierReviewed, Reviewer: config.Lane{Harness: "fake", Model: "m1"}}
+	err := Open(context.Background(), in, handDeps(l, f, io.Discard))
+	if err == nil || !strings.Contains(err.Error(), "same model") {
+		t.Fatalf("error = %v, want the same-model refusal", err)
+	}
+	if f.cwd != "" {
+		t.Error("a refused writer created a pane")
 	}
 }
 

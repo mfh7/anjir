@@ -37,9 +37,11 @@ Commands:
                              (a run starts the board and the watchdog by itself;
                              anjir2 set watchdog off turns the watchdog off)
   seat open T-n --seat <name> --prompt-file <path>
-                             open a reviewing seat by hand on a stopped or done task, as a
-                             tracked run the watchdog watches; anjir2 report T-n --role reviewer ends
-                             it, anjir2 close T-n ends it and closes its pane
+                             open a reviewing seat by hand on a stopped or done task, or the
+                             task's own writing seat on a stopped task, as a tracked run the
+                             watchdog watches; anjir2 report T-n --role reviewer ends a review,
+                             anjir2 report T-n ends a hand writer, anjir2 close T-n ends it and
+                             closes its pane
   show T-n                   print a task's summary
   board [--repo DIR] [--once]  the task board: live (q quits), or one frame with --once
   ls                         list tasks

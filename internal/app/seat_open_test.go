@@ -3,6 +3,7 @@ package app_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/app"
+	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/scratch"
 )
@@ -192,16 +194,46 @@ func containsString(values []string, want string) bool {
 	return false
 }
 
-// TestSeatOpenRefusesWritingSeatBeforeLane: an unconfigured writing seat still
-// gets the PANE1c refusal, not a missing-lane error from the resolver.
+// TestSeatOpenRefusesWritingSeatBeforeLane: an unconfigured other writing seat
+// still gets the W2 refusal, not a missing-lane error from the resolver.
 func TestSeatOpenRefusesWritingSeatBeforeLane(t *testing.T) {
 	a, _, repo := readyRepo(t)
 	l := openLedger(t, repo)
 	if _, err := l.NewTask("a task", "one-shot", "b"); err != nil {
 		t.Fatal(err)
 	}
-	err := a.SeatOpen(context.Background(), repo, app.SeatOpenRequest{Task: "T-1", Seat: "code-writer", PromptFile: "/nonexistent/prompt"})
-	if err == nil || err.Error() != "a writing seat needs PANE1c" {
-		t.Fatalf("error = %v, want the PANE1c refusal", err)
+	err := a.SeatOpen(context.Background(), repo, app.SeatOpenRequest{Task: "T-1", Seat: "doc-writer", PromptFile: "/nonexistent/prompt"})
+	if err == nil || err.Error() != "only the task's own writer seat code-writer may be opened as a writer" {
+		t.Fatalf("error = %v, want the W2 refusal", err)
+	}
+}
+
+// TestWorkerReportEndsHandWriterRun: a worker report ends the task's running
+// hand run of the writer seat as done, after the report is filed.
+func TestWorkerReportEndsHandWriterRun(t *testing.T) {
+	a, _, repo := readyRepo(t)
+	l := openLedger(t, repo)
+	id := handTaskIn(t, l, "stopped")
+	encoded, err := json.Marshal(flow.Request{Title: "a task", Prompt: "work", Harness: "pi", Seat: "code-writer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.SetTaskRequest(id, string(encoded), t.TempDir()); err != nil {
+		t.Fatalf("SetTaskRequest: %v", err)
+	}
+	run, err := l.StartHandRun(id, "code-writer", "pi", "m1", "pane-hand", "")
+	if err != nil {
+		t.Fatalf("StartHandRun: %v", err)
+	}
+
+	if err := a.ReportWithRole(repo, id, "", "the hand writer is done"); err != nil {
+		t.Fatalf("ReportWithRole: %v", err)
+	}
+	runs, err := l.Runs(id)
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("runs = %v, %v", runs, err)
+	}
+	if runs[0].ID != run || runs[0].Status != "done" || !runs[0].EndedAt.Valid {
+		t.Fatalf("run = %+v, want the hand writer run ended done", runs[0])
 	}
 }
