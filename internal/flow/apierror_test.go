@@ -1,6 +1,8 @@
 package flow
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -53,5 +55,34 @@ func TestAPIEpisodeKey(t *testing.T) {
 	}
 	if apiEpisodeKey(APIRecord{ID: "a", At: at}) != apiEpisodeKey(APIRecord{ID: "a", At: at.Add(time.Hour)}) {
 		t.Error("the id alone must decide")
+	}
+}
+
+func TestAPILabelFallsBackToText(t *testing.T) {
+	text := "The ChatGPT user has reached their usage limit\n\task the user"
+	text += strings.Repeat("x", 120-len([]rune(text)))
+	if n := len([]rune(text)); n != 120 {
+		t.Fatalf("rune count = %d, want 120", n)
+	}
+	wantText := strings.NewReplacer("\n", " ", "\t", " ").Replace(text)
+	wantText = string([]rune(wantText)[:80])
+	got := apiLabel(APIRecord{Text: text})
+	if got != strconv.Quote(wantText) {
+		t.Errorf("label = %q, want %q", got, strconv.Quote(wantText))
+	}
+	if strings.ContainsAny(got, "\n\t") {
+		t.Errorf("label %q holds a newline or a tab", got)
+	}
+	if unq, err := strconv.Unquote(got); err != nil || len([]rune(unq)) != 80 {
+		t.Errorf("label %q: unquote = %q, %v; want 80 runes", got, unq, err)
+	}
+	if got, want := apiLabel(APIRecord{Code: "usage_limit_reached", Text: text}), "usage_limit_reached"; got != want {
+		t.Errorf("code with text = %q, want %q", got, want)
+	}
+	if got, want := apiLabel(APIRecord{Status: 429, Text: text}), "429"; got != want {
+		t.Errorf("status with text = %q, want %q", got, want)
+	}
+	if got, want := apiLabel(APIRecord{}), "unknown"; got != want {
+		t.Errorf("empty record = %q, want %q", got, want)
 	}
 }

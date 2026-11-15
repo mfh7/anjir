@@ -266,14 +266,26 @@ func TestLastAPIErrorAgreesWithInFile(t *testing.T) {
 // flowAPILabel and flowAPIEpisodeKey are the rules of internal/flow's apiLabel
 // and apiEpisodeKey, written out here so the usage rules are checked against
 // them on the same records.
-func flowAPILabel(code string, status int) string {
+func flowAPILabel(code string, status int, text string) string {
 	switch {
 	case code != "":
 		return code
 	case status > 0:
 		return strconv.Itoa(status)
+	case text != "":
+		return flowAPITextLabel(text)
 	}
 	return "unknown"
+}
+
+// flowAPITextLabel is flow's apiTextLabel: newlines and tabs become spaces, and
+// the result is cut to 80 runes and quoted.
+func flowAPITextLabel(s string) string {
+	s = strings.NewReplacer("\n", " ", "\t", " ").Replace(s)
+	if r := []rune(s); len(r) > 80 {
+		s = string(r[:80])
+	}
+	return strconv.Quote(s)
 }
 
 func flowAPIEpisodeKey(id string, at time.Time) string {
@@ -300,7 +312,7 @@ func TestLabelAndKeyMatchFlowRules(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s: not an API error record", line)
 		}
-		if got, want := e.Label(), flowAPILabel(e.Code, e.Status); got != want {
+		if got, want := e.Label(), flowAPILabel(e.Code, e.Status, e.Text); got != want {
 			t.Errorf("%s: Label = %q, flow rule = %q", line, got, want)
 		}
 		if got, want := e.Key(), flowAPIEpisodeKey(e.ID, e.At); got != want {
@@ -316,6 +328,7 @@ func TestLabelRules(t *testing.T) {
 	}{
 		{APIError{Code: "usage_limit_reached", Status: 429}, "usage_limit_reached"},
 		{APIError{Status: 503}, "503"},
+		{APIError{Text: "usage limit"}, "\"usage limit\""},
 		{APIError{}, "unknown"},
 	}
 	for _, c := range cases {

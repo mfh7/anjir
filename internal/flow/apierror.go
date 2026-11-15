@@ -2,6 +2,7 @@ package flow
 
 import (
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -51,15 +52,28 @@ func apiTransient(r APIRecord) bool {
 	return r.Status >= 500 && r.Status <= 599
 }
 
-// apiLabel names the error: its code, else its status number, else "unknown".
+// apiLabel names the error: its code, else its status number, else its text cut
+// to 80 runes and quoted, else "unknown".
 func apiLabel(r APIRecord) string {
 	switch {
 	case r.Code != "":
 		return r.Code
 	case r.Status > 0:
 		return strconv.Itoa(r.Status)
+	case r.Text != "":
+		return apiTextLabel(r.Text)
 	}
 	return "unknown"
+}
+
+// apiTextLabel is the provider's own text as a label: newlines and tabs become
+// spaces, and the result is cut to 80 runes and quoted.
+func apiTextLabel(s string) string {
+	s = strings.NewReplacer("\n", " ", "\t", " ").Replace(s)
+	if r := []rune(s); len(r) > 80 {
+		s = string(r[:80])
+	}
+	return strconv.Quote(s)
 }
 
 // apiEpisodeKey identifies one error record: its id, else its timestamp.

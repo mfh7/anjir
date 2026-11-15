@@ -127,3 +127,18 @@ func TestPiAPIErrorClassifyQuotaNeeds429(t *testing.T) {
 		}
 	}
 }
+
+func TestPiUsageLimitWithoutStatusIsNonTransient(t *testing.T) {
+	line := `{"type":"message","id":"m5","timestamp":"2026-11-16T10:00:00.000Z","message":{"role":"assistant","stopReason":"error","responseId":"r5","errorMessage":"The ChatGPT user has reached their Subscription Sharing usage limit. Ask the user to try again after their usage limit resets or use an API key instead."}}`
+	loc, cwd := piSessionWith(t, line+"\n")
+	e, ok, err := loc.LastAPIError("pi", cwd)
+	if err != nil || !ok {
+		t.Fatalf("LastAPIError = %+v, %v, %v", e, ok, err)
+	}
+	if e.Transient == nil || *e.Transient {
+		t.Fatalf("Transient = %v, want false", e.Transient)
+	}
+	if e.Status != 0 || e.Code != "" {
+		t.Fatalf("status = %d, code = %q; want 0 and \"\"", e.Status, e.Code)
+	}
+}

@@ -119,15 +119,28 @@ func LastAPIErrorInFile(path string) (APIError, bool, error) {
 }
 
 // Label is the short name of the error for the board and the notice: its Code,
-// else its status number, else "unknown".
+// else its status number, else its Text cut to 80 runes and quoted, else
+// "unknown".
 func (e APIError) Label() string {
 	switch {
 	case e.Code != "":
 		return e.Code
 	case e.Status > 0:
 		return strconv.Itoa(e.Status)
+	case e.Text != "":
+		return apiTextLabel(e.Text)
 	}
 	return "unknown"
+}
+
+// apiTextLabel is the provider's own text as a label: newlines and tabs become
+// spaces, and the result is cut to 80 runes and quoted.
+func apiTextLabel(s string) string {
+	s = strings.NewReplacer("\n", " ", "\t", " ").Replace(s)
+	if r := []rune(s); len(r) > 80 {
+		s = string(r[:80])
+	}
+	return strconv.Quote(s)
 }
 
 // Key identifies one error record: its ID, else its timestamp in UTC. Two reads

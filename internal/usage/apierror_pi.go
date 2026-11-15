@@ -141,8 +141,8 @@ func piAPIErrorTransient(e APIError) bool {
 	case e.Status == 429 && e.Code == "1308":
 		// "429: {...code 1308, Usage limit reached for 5 hour...}".
 		return false
-	case e.Status == 429 && strings.Contains(text, "usage limit"):
-		// "429: {...The ChatGPT user has reached ... usage limit...}".
+	case strings.Contains(text, "usage limit"):
+		// "429: {...usage limit...}" and the same text without a status.
 		return false
 	case e.Status == 429 && strings.Contains(text, "quota"):
 		// "429: {...used up today's text quota...}".
