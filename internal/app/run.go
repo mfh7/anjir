@@ -56,6 +56,12 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 		l.SetNewTaskDecision(decision)
 	}
 
+	// Warn when the brief names an identifier the scope defines and files
+	// outside the scope use; the run goes on whatever it prints.
+	for _, w := range scopeWarnings(repo, req.Prompt, req.Scope) {
+		fmt.Fprintf(a.stderr(), "anjir2: %s\n", w)
+	}
+
 	hc := a.herdrClient(repo)
 	// Remember the manager pane, so the watchdog observer can read its state.
 	if pane := os.Getenv("HERDR_PANE_ID"); pane != "" {

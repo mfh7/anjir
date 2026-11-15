@@ -1,0 +1,96 @@
+package app
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// scopeGit runs a git command in dir and fails the test on error.
+func scopeGit(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// scopeRepo creates a git repository with the given Go files committed.
+func scopeRepo(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	scopeGit(t, dir, "init", "-b", "main")
+	scopeGit(t, dir, "config", "user.name", "Test")
+	scopeGit(t, dir, "config", "user.email", "test@example.com")
+	for name, content := range files {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scopeGit(t, dir, "add", "-A")
+	scopeGit(t, dir, "commit", "-m", "base")
+	return dir
+}
+
+// TestScopeWarningsCallerOutside is the SHOW1 case: Summary is defined in a
+// scope file and called in a test file outside the scope, so one line names
+// that outside file.
+func TestScopeWarningsCallerOutside(t *testing.T) {
+	repo := scopeRepo(t, map[string]string{
+		"internal/report/report.go":      "package report\n\n// Summary is the report summary.\nfunc Summary() string { return \"\" }\n",
+		"internal/report/report_test.go": "package report\n\nfunc TestSummary(t *testing.T) { Summary() }\n",
+	})
+	brief := "change `report.Summary` in the report package"
+	lines := scopeWarnings(repo, brief, []string{"internal/report/report.go"})
+	if len(lines) != 1 {
+		t.Fatalf("got %d lines, want 1: %v", len(lines), lines)
+	}
+	want := "scope: Summary (defined in internal/report/report.go) is used outside the scope: internal/report/report_test.go"
+	if lines[0] != want {
+		t.Errorf("line = %q, want %q", lines[0], want)
+	}
+}
+
+// TestScopeWarningsNoScope: without a scope nothing is guarded.
+func TestScopeWarningsNoScope(t *testing.T) {
+	repo := scopeRepo(t, map[string]string{
+		"a.go": "package a\n\nfunc One() {}\n",
+	})
+	if lines := scopeWarnings(repo, "change `One`", nil); lines != nil {
+		t.Errorf("got %v, want nil", lines)
+	}
+}
+
+// TestScopeWarningsUndefinedNameIgnored: a backticked name no scope file
+// defines gives no line.
+func TestScopeWarningsUndefinedNameIgnored(t *testing.T) {
+	repo := scopeRepo(t, map[string]string{
+		"a.go": "package a\n\nfunc One() {}\n",
+	})
+	lines := scopeWarnings(repo, "change `Ghost` in a.go", []string{"a.go"})
+	if len(lines) != 0 {
+		t.Fatalf("got %v, want no lines", lines)
+	}
+}
+
+// TestScopeWarningsAllInside: every use of a defined name sits inside the
+// scope, so nothing is printed.
+func TestScopeWarningsAllInside(t *testing.T) {
+	repo := scopeRepo(t, map[string]string{
+		"pkg/x.go": "package pkg\n\nfunc One() {}\n",
+		"pkg/y.go": "package pkg\n\nfunc Other() { One() }\n",
+	})
+	lines := scopeWarnings(repo, "change `pkg.One`", []string{"pkg"})
+	if len(lines) != 0 {
+		t.Fatalf("got %v, want no lines", lines)
+	}
+}
