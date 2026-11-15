@@ -7,6 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,80 +15,81 @@ import (
 
 // Dependency levels from highest to lowest.
 // Higher levels can import lower levels, but not vice versa.
+// Each key is the package's directory relative to the module root.
 var dependencyLevels = map[string]int{
-	"cmd":      6,
-	"api":      6,
-	"app":      5,
-	"flow":     3,
-	"watchdog": 3,
-	"tier":     2,
-	"report":   2,
-	"decide":   2,
-	"quota":    2,
-	"usage":    2,
-	"board":    2,
+	"cmd/anjir2":        6,
+	"internal/api":      6,
+	"internal/app":      5,
+	"internal/flow":     3,
+	"internal/watchdog": 3,
+	"internal/tier":     2,
+	"internal/report":   2,
+	"internal/decide":   2,
+	"internal/quota":    2,
+	"internal/usage":    2,
+	"internal/board":    2,
 	// deliver sends one message to a seat by its harness path, with the inbox
 	// fallback; it reads herdr and ledger settings through small interfaces only.
-	"deliver": 2,
+	"internal/deliver": 2,
 	// board/view is the drawing and the live loop of the board; it sits above
 	// board and term, so board must not import it.
-	"board/view": 3,
-	"install":    2,
-	"occupancy":  2,
-	"plan":       1,
-	"ledger":     1,
-	"herdr":      1,
-	"harness":    1,
-	"gitx":       1,
-	"config":     1,
+	"internal/board/view": 3,
+	"internal/install":    2,
+	"internal/occupancy":  2,
+	"internal/plan":       1,
+	"internal/ledger":     1,
+	"internal/herdr":      1,
+	"internal/harness":    1,
+	"internal/gitx":       1,
+	"internal/config":     1,
 	// rules is the user layer of rules: the file and its history; it fits neither
 	// config (per repo) nor ledger (storage only), so it sits at level 1.
-	"rules":    1,
-	"ctxmeter": 1,
-	"term":     1,
+	"internal/rules":    1,
+	"internal/ctxmeter": 1,
+	"internal/term":     1,
 	// disk reads the free space of a path (syscall.Statfs) and imports nothing
 	// of ours; the disk guard of anjir2 run and the watchdog uses it.
-	"disk": 1,
+	"internal/disk": 1,
 	// scratch owns the per-task scratch folder: it creates and removes it. It
 	// imports config only, for the repository key, so it sits at level 1 (level 0
 	// is for test helpers and assets, which import nothing of ours).
-	"scratch": 1,
+	"internal/scratch": 1,
 	// proc lists the processes of the machine with one ps call and builds the
 	// process tree; it imports the standard library only, so it sits at level 1.
-	"proc": 1,
+	"internal/proc": 1,
 	// inputline reads the input line of a Claude Code screen and decides whether
 	// text may be typed into a pane; it is the one copy of that safety rule. It
 	// imports the standard library only, so it sits at level 1.
-	"inputline": 1,
+	"internal/inputline": 1,
 	// seatbg is the one rule for a seat that waits for a background job, shared
 	// by the board and the watchdog. It imports the standard library only.
-	"seatbg": 1,
+	"internal/seatbg": 1,
 	// seathold is the one rule for a seat that is being refreshed: a line to it
 	// waits from the wrap request until its continue line.
-	"seathold": 1,
+	"internal/seathold": 1,
 	// exewatch tells whether the running executable's file changed and replaces
 	// the process with it; it imports the standard library only.
-	"exewatch": 1,
+	"internal/exewatch": 1,
 
 	// watchdog/loop is the long-running watchdog loop; it sits above watchdog
 	// (level 3), so watchdog must not import it, and below app (level 5), which
 	// wires it and must not be imported by it. cmd and api (level 6) stay above
 	// app, so app still may not import them.
-	"watchdog/loop": 4,
+	"internal/watchdog/loop": 4,
 	// watchdog/seat observes the manager and architect seats: the observed model
 	// and the background jobs (D-21). It imports herdr, proc, inputline and ctxmeter,
 	// all at level 1, so the lowest level above them is 2; it stays below
 	// watchdog/loop (4), which wires it, and must not import loop.
-	"watchdog/seat": 2,
+	"internal/watchdog/seat": 2,
 
 	// architect feeds the events of a run to the architect pane and watches it.
-	"architect": 3,
+	"internal/architect": 3,
 	// refresher keeps the manager and architect sessions under their context
 	// limit (wrap request, /clear, continue prompt); it imports level 1 only.
-	"refresher": 3,
+	"internal/refresher": 3,
 	// testenv is the test-only helper that builds the environment of a child
 	// process; production code never imports it.
-	"testenv": 0,
+	"internal/testenv": 0,
 	// assets holds the embedded skill text; it imports nothing from internal/.
 	"assets": 0,
 }
@@ -96,8 +98,8 @@ var dependencyLevels = map[string]int{
 const modulePrefix = "github.com/mfh7/anjir/v2"
 
 // violations walks the tree rooted at rootDir, parses Go files, and returns
-// a list of dependency direction violations. It also reports unknown packages
-// under internal/ that are not in the level map.
+// a list of dependency direction violations. It also reports a package under
+// internal/ or cmd/ that has no key in the level map.
 func violations(rootDir string) ([]string, error) {
 	var errs []string
 
@@ -109,42 +111,19 @@ func violations(rootDir string) ([]string, error) {
 			return nil
 		}
 
-		// Get relative path from root
 		relPath, err := filepath.Rel(rootDir, path)
 		if err != nil {
 			return err
 		}
-
-		// Determine package name and level based on path structure
-		var pkgName string
-		var pkgLevel int
-		var ok bool
-
-		parts := strings.Split(relPath, string(filepath.Separator))
-		if len(parts) == 0 {
+		pkgDir := filepath.ToSlash(filepath.Dir(relPath))
+		if !trackedDir(pkgDir) {
 			return nil
 		}
 
-		switch parts[0] {
-		case "cmd":
-			// cmd/anjir2 is level 5
-			pkgName = "cmd"
-			pkgLevel, ok = dependencyLevels["cmd"]
-			if !ok {
-				return nil
-			}
-		case "internal":
-			if len(parts) < 2 {
-				return nil
-			}
-			pkgName = packageKey(parts[1:])
-			pkgLevel, ok = dependencyLevels[pkgName]
-			if !ok {
-				// Unknown package under internal/
-				errs = append(errs, "unknown package under internal/: "+pkgName)
-				return nil
-			}
-		default:
+		pkgName := packageKey(pkgDir)
+		pkgLevel, ok := dependencyLevels[pkgName]
+		if !ok {
+			errs = append(errs, "unknown package: "+pkgDir)
 			return nil
 		}
 
@@ -163,17 +142,11 @@ func violations(rootDir string) ([]string, error) {
 				continue
 			}
 
-			// Extract the package name from the import path
-			remaining := strings.TrimPrefix(importPath, modulePrefix+"/")
-			importParts := strings.Split(remaining, "/")
-			var importPkg string
-			if importParts[0] == "cmd" {
-				importPkg = "cmd"
-			} else if importParts[0] == "internal" && len(importParts) > 1 {
-				importPkg = packageKey(importParts[1:])
-			} else {
+			importDir := strings.TrimPrefix(importPath, modulePrefix+"/")
+			if !trackedDir(importDir) {
 				continue
 			}
+			importPkg := packageKey(importDir)
 
 			// Check if it's one of our tracked packages
 			importLevel, ok := dependencyLevels[importPkg]
@@ -198,17 +171,22 @@ func violations(rootDir string) ([]string, error) {
 	return errs, nil
 }
 
-// packageKey names the package a path under internal/ belongs to, given the
-// path parts after internal. A nested package with its own level in
-// dependencyLevels (board/view) is its own key; any other path is keyed by its
-// first part, so board/doc.go is package board.
-func packageKey(parts []string) string {
-	if len(parts) >= 2 {
-		if nested := parts[0] + "/" + parts[1]; dependencyLevels[nested] != 0 {
-			return nested
+// trackedDir reports whether a module-relative directory belongs to the
+// internal/ or cmd/ tree, the two trees the level map tracks.
+func trackedDir(relDir string) bool {
+	return strings.HasPrefix(relDir, "internal/") || strings.HasPrefix(relDir, "cmd/")
+}
+
+// packageKey names the package a directory belongs to: the longest key in
+// dependencyLevels that equals the directory or is one of its parents. It
+// returns "" when no keyed ancestor exists.
+func packageKey(relDir string) string {
+	for dir := relDir; dir != "" && dir != "."; dir = path.Dir(dir) {
+		if _, ok := dependencyLevels[dir]; ok {
+			return dir
 		}
 	}
-	return parts[0]
+	return ""
 }
 
 // itoa converts an int to string (simple helper to avoid strconv import).
@@ -300,7 +278,7 @@ func SomeFunc() int { return 0 }
 		t.Fatalf("expected 1 violation, got %d: %v", len(vs), vs)
 	}
 
-	if !strings.Contains(vs[0], "config") || !strings.Contains(vs[0], "imports app") {
+	if !strings.Contains(vs[0], "config") || !strings.Contains(vs[0], "imports internal/app") {
 		t.Errorf("violation message incorrect: %s", vs[0])
 	}
 }
@@ -432,7 +410,7 @@ var _ = view.Once
 	if len(vs) != 1 {
 		t.Fatalf("expected 1 violation, got %d: %v", len(vs), vs)
 	}
-	if !strings.Contains(vs[0], "board (level 2) imports board/view") {
+	if !strings.Contains(vs[0], "internal/board (level 2) imports internal/board/view") {
 		t.Errorf("violation message incorrect: %s", vs[0])
 	}
 }
@@ -491,8 +469,8 @@ var _ = loop.Loop{}
 		t.Fatalf("expected 2 violations, got %d: %v", len(vs), vs)
 	}
 	want := []string{
-		"watchdog (level 3) imports watchdog/loop (level 4)",
-		"watchdog/loop (level 4) imports app (level 5)",
+		"internal/watchdog (level 3) imports internal/watchdog/loop (level 4)",
+		"internal/watchdog/loop (level 4) imports internal/app (level 5)",
 	}
 	for i, w := range want {
 		found := false
@@ -559,7 +537,7 @@ var _ = loop.Loop{}
 	if len(vs) != 1 {
 		t.Fatalf("expected 1 violation, got %d: %v", len(vs), vs)
 	}
-	if !strings.Contains(vs[0], "app (level 5) imports api (level 6)") {
+	if !strings.Contains(vs[0], "internal/app (level 5) imports internal/api (level 6)") {
 		t.Errorf("violation message incorrect: %s", vs[0])
 	}
 }
