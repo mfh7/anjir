@@ -40,8 +40,11 @@ var dependencyLevels = map[string]int{
 	"harness":    1,
 	"gitx":       1,
 	"config":     1,
-	"ctxmeter":   1,
-	"term":       1,
+	// rules is the user layer of rules: the file and its history; it fits neither
+	// config (per repo) nor ledger (storage only), so it sits at level 1.
+	"rules":    1,
+	"ctxmeter": 1,
+	"term":     1,
 	// disk reads the free space of a path (syscall.Statfs) and imports nothing
 	// of ours; the disk guard of anjir2 run and the watchdog uses it.
 	"disk": 1,
@@ -52,12 +55,10 @@ var dependencyLevels = map[string]int{
 	// proc lists the processes of the machine with one ps call and builds the
 	// process tree; it imports the standard library only, so it sits at level 1.
 	"proc": 1,
-
 	// inputline reads the input line of a Claude Code screen and decides whether
 	// text may be typed into a pane; it is the one copy of that safety rule. It
 	// imports the standard library only, so it sits at level 1.
 	"inputline": 1,
-
 	// seatbg is the one rule for a seat that waits for a background job, shared
 	// by the board and the watchdog. It imports the standard library only.
 	"seatbg": 1,
@@ -67,7 +68,6 @@ var dependencyLevels = map[string]int{
 	// wires it and must not be imported by it. cmd and api (level 6) stay above
 	// app, so app still may not import them.
 	"watchdog/loop": 4,
-
 	// watchdog/seat observes the manager and architect seats: the observed model
 	// and the background jobs (D-21). It imports herdr, proc, inputline and ctxmeter,
 	// all at level 1, so the lowest level above them is 2; it stays below

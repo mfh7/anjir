@@ -119,6 +119,7 @@ func (a *App) printSeatContext(repo, seat, source string, tasks []ledger.Task, s
 	if err != nil {
 		return err
 	}
+	block += rulesNotice()
 	if _, err := io.WriteString(stdout, block); err != nil {
 		return err
 	}
@@ -195,7 +196,6 @@ func (a *App) seatContextBlock(repo, seat, source string, tasks []ledger.Task, d
 
 	decisionsText := decisionsSection(decisions, room/2)
 	ticketsText := ticketsSection(tasks, room-len(decisionsText))
-
 	var b strings.Builder
 	b.WriteString(header)
 	b.WriteString(decisionsText)

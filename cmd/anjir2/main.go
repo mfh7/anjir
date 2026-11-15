@@ -69,6 +69,8 @@ Commands:
   decision add "<question>" --open [--why "..."]   record a question with no answer yet
   decision answer D-n "<answer>" --by user|architect   answer an open decision
   decision ls [--open] [--json]   list the recorded decisions, oldest first (open ones show OPEN)
+  rule add|change|lock|retire|ls|record   the user's rules in ~/.anjir2/rules.toml and their history
+                             (add --words "<text>" | --words-file <path>; lock --off unlocks; ls --json)
   push [--approval D-n]      push the base branch to the remote, fast-forward only; it needs no approval (D-40);
                              --approval records the user's decision D-n that names the head sha, used once
   push ls [--json]           list the recorded pushes, oldest first (read-only; no approval is shown as -)
