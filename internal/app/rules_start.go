@@ -2,7 +2,10 @@ package app
 
 import (
 	"fmt"
+	"sort"
+	"strings"
 
+	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/install"
 	"github.com/mfh7/anjir/v2/internal/rules"
 )
@@ -30,27 +33,79 @@ func rulesNotice() string {
 }
 
 // rulesSection is the USER RULES section session start adds for a seat. It
-// renders the rules that apply to the seat in full, before the decisions. A
-// missing file or history is no section; a file that does not parse keeps
-// today's notice line and prints no section.
-func rulesSection(seat string) string {
+// renders the merged user and project rules that apply to the seat, before the
+// decisions, and one "rules: ..." line per note. A user file that does not
+// parse or an unreadable history leaves the user rules out; the project rules
+// are still delivered.
+func rulesSection(p config.Project, seat string) string {
+	block, notes := seatRulesBlock(p, seat)
+	var b strings.Builder
+	if block != "" {
+		heading := "USER RULES (~/.anjir2/rules.toml)"
+		if len(p.Rules) > 0 {
+			heading = "USER RULES (~/.anjir2/rules.toml + .anjir2/project.toml)"
+		}
+		b.WriteString(heading + "\n" + block + "\n")
+	}
+	for _, note := range notes {
+		b.WriteString("rules: " + note + "\n")
+	}
+	return b.String()
+}
+
+// seatRulesBlock loads the user rules and the project rules of p, merges them,
+// and returns the block for the seat plus the notes of the merge and of every
+// skipped project rule.
+func seatRulesBlock(p config.Project, seat string) (string, []string) {
+	userRules, entries := loadUserRules()
+	projectRules, notes := projectRules(p)
+	merged, mergeNotes := rules.Merge(userRules, projectRules)
+	notes = append(notes, mergeNotes...)
+	return rules.SeatRulesBlock(merged, entries, seat), notes
+}
+
+// loadUserRules reads the user rules file and its history. A missing store, a
+// file that does not parse or an unreadable history returns no user rules.
+func loadUserRules() (map[string]rules.Rule, []rules.Entry) {
 	store, err := rules.NewStore()
 	if err != nil {
-		return ""
+		return nil, nil
 	}
 	fileRules, err := rules.LoadFile(store.File)
 	if err != nil {
-		return ""
+		return nil, nil
 	}
 	entries, err := rules.LoadHistory(store.DB)
 	if err != nil {
-		return ""
+		return nil, nil
 	}
-	block := rules.SeatRulesBlock(fileRules, entries, seat)
-	if block == "" {
-		return ""
+	return fileRules, entries
+}
+
+// projectRules converts the [rules] table of the project into rules. An entry
+// with an invalid id or seats is skipped with a note.
+func projectRules(p config.Project) (map[string]rules.Rule, []string) {
+	out := make(map[string]rules.Rule, len(p.Rules))
+	var notes []string
+	ids := make([]string, 0, len(p.Rules))
+	for id := range p.Rules {
+		ids = append(ids, id)
 	}
-	return "USER RULES (~/.anjir2/rules.toml)\n" + block + "\n"
+	sort.Strings(ids)
+	for _, id := range ids {
+		pr := p.Rules[id]
+		if err := rules.ValidID(id); err != nil {
+			notes = append(notes, fmt.Sprintf("project rule %s skipped: %v", id, err))
+			continue
+		}
+		seats, err := rules.ParseSeats(pr.Seats)
+		if err != nil {
+			notes = append(notes, fmt.Sprintf("project rule %s skipped: %v", id, err))
+			continue
+		}
+		out[id] = rules.Rule{ID: id, Seats: seats, Words: pr.Words, Translation: pr.Translation, Source: pr.Source}
+	}
+	return out, notes
 }
 
 // rulesOutOfDateNotice is the one line session start adds when the installed

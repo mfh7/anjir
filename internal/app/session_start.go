@@ -115,7 +115,7 @@ func (a *App) printSeatContext(repo, seat, source string, tasks []ledger.Task, s
 	if err != nil {
 		return err
 	}
-	block := rulesSection(seat)
+	block := rulesSection(settingsProject(repo), seat)
 	block += rulesOutOfDateNotice(seat)
 	block += rulesNotice()
 	ctxBlock, err := a.seatContextBlock(repo, seat, source, tasks, decisions)

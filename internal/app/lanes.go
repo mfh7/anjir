@@ -9,7 +9,6 @@ import (
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/quota"
-	"github.com/mfh7/anjir/v2/internal/rules"
 )
 
 // writerClaudeHomeKey is the optional ledger setting that names the Claude home
@@ -84,8 +83,8 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 	}
 	req.WriterClaudeHome = home
 	// Load user rules for all seats
-	req.WriterUserRules = seatUserRulesBlock(writer.Name)
-	req.ReviewerUserRules = seatUserRulesBlock(reviewerSeat)
+	req.WriterUserRules = seatUserRulesBlock(p, writer.Name)
+	req.ReviewerUserRules = seatUserRulesBlock(p, reviewerSeat)
 	worker, workerActor, err := a.fillLaneWithActor(ctx, l, p, flow.Lane{Harness: req.Harness, Model: req.Model, Effort: req.Effort}, writer.Name, firstSet(req.Tier, flow.TierOneShot), p.Roster, func() error { return noWorkerHarness(writer.Name) })
 	if err != nil {
 		return req, err
@@ -107,8 +106,8 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 			return req, err
 		}
 		req.SpecLane = spec
-		req.SpecUserRules = seatUserRulesBlock(specSeat)
-		req.PlanUserRules = seatUserRulesBlock(p.Role(config.RolePlan))
+		req.SpecUserRules = seatUserRulesBlock(p, specSeat)
+		req.PlanUserRules = seatUserRulesBlock(p, p.Role(config.RolePlan))
 	}
 	if req.Tier != flow.TierReviewed && req.Tier != flow.TierSpec {
 		if req.Reviewer != (flow.Lane{}) {
@@ -159,22 +158,12 @@ func seatProfile(p config.Project, seat string) string {
 	return s.PromptProfile()
 }
 
-// seatUserRulesBlock returns the user rules block for a seat. A file that does
-// not parse returns an empty string.
-func seatUserRulesBlock(seat string) string {
-	store, err := rules.NewStore()
-	if err != nil {
-		return ""
-	}
-	fileRules, err := rules.LoadFile(store.File)
-	if err != nil {
-		return ""
-	}
-	entries, err := rules.LoadHistory(store.DB)
-	if err != nil {
-		return ""
-	}
-	return rules.SeatRulesBlock(fileRules, entries, seat)
+// seatUserRulesBlock returns the merged user and project rules block for a
+// seat. A user file that does not parse leaves the user rules out; the project
+// rules are still delivered.
+func seatUserRulesBlock(p config.Project, seat string) string {
+	block, _ := seatRulesBlock(p, seat)
+	return block
 }
 
 // noWorkerHarness is the error when no writer harness can be found anywhere.

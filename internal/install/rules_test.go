@@ -10,6 +10,13 @@ import (
 	"github.com/mfh7/anjir/v2/internal/rules"
 )
 
+// udb1Rule is one real rule in rules.toml, so an unreadable user.db must keep
+// its id and words out of every skill.
+const udb1Rule = `[rules.udb1-rule]
+seats = "all"
+words = "udb1 fixture words"
+`
+
 // addRule writes one rule to the user store under the test's temp HOME.
 func addRule(t *testing.T, id string, seats rules.Seats, words string) {
 	t.Helper()
@@ -99,7 +106,7 @@ func TestInstallUnreadableUserDBWarnsOnce(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "rules.toml"), []byte(""), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "rules.toml"), []byte(udb1Rule), 0o600); err != nil {
 		t.Fatalf("WriteFile: %v", err)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "user.db"), 0o700); err != nil {
@@ -131,6 +138,9 @@ func TestInstallUnreadableUserDBWarnsOnce(t *testing.T) {
 		if strings.Contains(text, "No user rules apply to this seat.") {
 			t.Errorf("%s claims no rule applies although user.db cannot be read", name)
 		}
+		if strings.Contains(text, "udb1-rule") || strings.Contains(text, "udb1 fixture words") {
+			t.Errorf("%s carries the rule text although user.db cannot be read", name)
+		}
 	}
 }
 
@@ -145,7 +155,7 @@ func TestSkillForUnreadableUserDBWritesNoUserRulesText(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "rules.toml"), []byte(""), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "rules.toml"), []byte(udb1Rule), 0o600); err != nil {
 		t.Fatalf("WriteFile: %v", err)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "user.db"), 0o700); err != nil {
@@ -165,6 +175,9 @@ func TestSkillForUnreadableUserDBWritesNoUserRulesText(t *testing.T) {
 	}
 	if strings.Contains(text, "No user rules apply to this seat.") {
 		t.Errorf("SkillFor text claims no rule applies although user.db cannot be read:\n%s", text)
+	}
+	if strings.Contains(text, "udb1-rule") || strings.Contains(text, "udb1 fixture words") {
+		t.Errorf("SkillFor text carries the rule text although user.db cannot be read:\n%s", text)
 	}
 	var buf bytes.Buffer
 	buf.ReadFrom(r)

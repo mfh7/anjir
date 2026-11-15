@@ -153,8 +153,10 @@ func SeatRules(fileRules map[string]Rule, entries []Entry, seat string) []Listed
 			continue
 		}
 		item := Listed{Rule: rule}
-		if e, ok := latest[id]; ok {
-			item.Row = e.Row
+		if !rule.Project {
+			if e, ok := latest[id]; ok {
+				item.Row = e.Row
+			}
 		}
 		matched = append(matched, item)
 	}
@@ -177,22 +179,26 @@ func appliesToSeat(seats Seats, seat string) bool {
 // RenderRulesBlock renders the rules as a text block. For each rule: a line
 // `U-<n> <id>` plus ` (locked)` when locked, the words line `words: <words>`
 // byte for byte, and, when set, `translation (added): <translation>`.
-// A rule without a history row shows `U-?`. No rules -> empty string.
+// A project rule shows `P <id>` instead of a user row. A rule without a
+// history row shows `U-?`. No rules -> empty string.
 func RenderRulesBlock(rules []Listed) string {
 	if len(rules) == 0 {
 		return ""
 	}
 	var b strings.Builder
 	for _, r := range rules {
-		uid := "U-?"
-		if r.Row > 0 {
-			uid = fmt.Sprintf("U-%d", r.Row)
+		label := "U-?"
+		switch {
+		case r.Rule.Project:
+			label = "P"
+		case r.Row > 0:
+			label = fmt.Sprintf("U-%d", r.Row)
 		}
 		locked := ""
 		if r.Rule.Locked {
 			locked = " (locked)"
 		}
-		b.WriteString(fmt.Sprintf("%s %s%s\n", uid, r.Rule.ID, locked))
+		b.WriteString(fmt.Sprintf("%s %s%s\n", label, r.Rule.ID, locked))
 		b.WriteString(fmt.Sprintf("words: %s\n", r.Rule.Words))
 		if r.Rule.Translation != "" {
 			b.WriteString(fmt.Sprintf("translation (added): %s\n", r.Rule.Translation))

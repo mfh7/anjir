@@ -85,6 +85,9 @@ type Project struct {
 	// RequiredTests is the [required_tests] section: the command and pass line
 	// that prove a ticket's required tests ran and passed.
 	RequiredTests RequiredTests `toml:"required_tests"`
+	// Rules is the [rules.<id>] table: the rules this repository gives its own
+	// seats. A locked user rule still wins over a project rule of the same id.
+	Rules map[string]ProjectRule `toml:"rules"`
 }
 
 // Load reads <repoRoot>/.anjir2/project.toml and returns the Project configuration.

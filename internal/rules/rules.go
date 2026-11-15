@@ -131,6 +131,7 @@ func (s *Seats) UnmarshalJSON(b []byte) error {
 }
 
 // Rule is one user rule. Words is the user's text, kept byte for byte.
+// Project is set only by Merge, never read from a file.
 type Rule struct {
 	ID          string `toml:"-" json:"id"`
 	Seats       Seats  `toml:"seats" json:"seats"`
@@ -138,6 +139,7 @@ type Rule struct {
 	Translation string `toml:"translation,omitempty" json:"translation,omitempty"`
 	Locked      bool   `toml:"locked" json:"locked"`
 	Source      string `toml:"source,omitempty" json:"source,omitempty"`
+	Project     bool   `toml:"-" json:"-"`
 }
 
 // State is a rule as one history row records it. Retired marks a rule that was
