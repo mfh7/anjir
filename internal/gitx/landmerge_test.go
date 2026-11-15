@@ -4,13 +4,43 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
-// TestAddDetachedWorktreeAtRev: the new worktree is checked out at the given
-// commit and on no branch.
-func TestAddDetachedWorktreeAtRev(t *testing.T) {
+// TestAddLandWorktreeIsOnBranch: the new worktree is checked out on the land
+// branch at the given commit.
+func TestAddLandWorktreeIsOnBranch(t *testing.T) {
 	r := repo(t)
+	if err := os.WriteFile(filepath.Join(r, "second.txt"), []byte("second\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, r, "add", "second.txt")
+	git(t, r, "commit", "-m", "second")
+	rev := git(t, r, "rev-parse", "HEAD")
+	branch := "anjir2-land/T-1"
+
+	dir := filepath.Join(t.TempDir(), "land")
+	if err := AddLandWorktree(r, dir, branch, rev); err != nil {
+		t.Fatalf("AddLandWorktree: %v", err)
+	}
+	if got, err := CurrentBranch(dir); err != nil || got != branch {
+		t.Fatalf("CurrentBranch = %q, %v, want %s", got, err, branch)
+	}
+	if got := git(t, dir, "rev-parse", "HEAD"); got != rev {
+		t.Fatalf("worktree HEAD = %s, want %s", got, rev)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "second.txt")); err != nil {
+		t.Fatalf("the worktree lacks the commit's file: %v", err)
+	}
+}
+
+// TestAddLandWorktreeResetsLeftoverBranch: a land branch a crashed land left
+// behind is reset to the new revision.
+func TestAddLandWorktreeResetsLeftoverBranch(t *testing.T) {
+	r := repo(t)
+	branch := "anjir2-land/T-1"
+	git(t, r, "branch", branch, "main")
 	if err := os.WriteFile(filepath.Join(r, "second.txt"), []byte("second\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -19,17 +49,71 @@ func TestAddDetachedWorktreeAtRev(t *testing.T) {
 	rev := git(t, r, "rev-parse", "HEAD")
 
 	dir := filepath.Join(t.TempDir(), "land")
-	if err := AddDetachedWorktree(r, dir, rev); err != nil {
-		t.Fatalf("AddDetachedWorktree: %v", err)
+	if err := AddLandWorktree(r, dir, branch, rev); err != nil {
+		t.Fatalf("AddLandWorktree over a leftover branch: %v", err)
 	}
 	if got := git(t, dir, "rev-parse", "HEAD"); got != rev {
 		t.Fatalf("worktree HEAD = %s, want %s", got, rev)
 	}
-	if _, err := run(dir, "symbolic-ref", "--short", "HEAD"); err == nil {
-		t.Fatal("the worktree is on a branch, want a detached HEAD")
+	if got := git(t, r, "rev-parse", "refs/heads/"+branch); got != rev {
+		t.Fatalf("branch = %s, want %s", got, rev)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "second.txt")); err != nil {
-		t.Fatalf("the worktree lacks the commit's file: %v", err)
+}
+
+// TestRemoveLandWorktreeDeletesBranch: the worktree and its branch go, a
+// missing branch is fine, and a branch whose directory is gone is deleted.
+func TestRemoveLandWorktreeDeletesBranch(t *testing.T) {
+	r := repo(t)
+	branch := "anjir2-land/T-1"
+	dir := filepath.Join(t.TempDir(), "land")
+	if err := AddLandWorktree(r, dir, branch, "main"); err != nil {
+		t.Fatalf("AddLandWorktree: %v", err)
+	}
+	if err := RemoveLandWorktree(r, dir, branch); err != nil {
+		t.Fatalf("RemoveLandWorktree: %v", err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("the land worktree is still there: %v", err)
+	}
+	if _, err := run(r, "rev-parse", "--verify", "refs/heads/"+branch); err == nil {
+		t.Fatalf("branch %s is still there", branch)
+	}
+	if err := RemoveLandWorktree(r, dir, branch); err != nil {
+		t.Fatalf("second RemoveLandWorktree: %v", err)
+	}
+
+	if err := AddLandWorktree(r, dir, branch, "main"); err != nil {
+		t.Fatalf("AddLandWorktree again: %v", err)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatalf("remove the worktree directory by hand: %v", err)
+	}
+	if err := RemoveLandWorktree(r, dir, branch); err != nil {
+		t.Fatalf("RemoveLandWorktree with the directory gone: %v", err)
+	}
+	if _, err := run(r, "rev-parse", "--verify", "refs/heads/"+branch); err == nil {
+		t.Fatalf("branch %s survived a remove without its directory", branch)
+	}
+}
+
+// TestRemoveLandWorktreeReportsLookupError: a branch lookup that fails for
+// another reason than a missing ref is an error, not a silent success.
+func TestRemoveLandWorktreeReportsLookupError(t *testing.T) {
+	r := repo(t)
+	dir := filepath.Join(t.TempDir(), "land")
+	bin := t.TempDir()
+	script := "#!/bin/sh\ncase \"$1\" in\nrev-parse) echo 'fatal: cannot read objects: Permission denied' >&2; exit 128;;\nesac\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+
+	err := RemoveLandWorktree(r, dir, "anjir2-land/T-1")
+	if err == nil {
+		t.Fatal("RemoveLandWorktree with a failing ref lookup: want an error, got nil")
+	}
+	if !strings.Contains(err.Error(), "Permission denied") {
+		t.Fatalf("RemoveLandWorktree error = %v, want the lookup failure", err)
 	}
 }
 
@@ -49,7 +133,7 @@ func TestSquashIntoReturnsTree(t *testing.T) {
 		git(t, wt, "commit", "-m", "ticket work")
 
 		dir := filepath.Join(t.TempDir(), "land")
-		if err := AddDetachedWorktree(r, dir, "main"); err != nil {
+		if err := AddLandWorktree(r, dir, "anjir2-land/T-1", "main"); err != nil {
 			t.Fatal(err)
 		}
 		tree, err := SquashInto(dir, "ticket")
@@ -78,7 +162,7 @@ func TestSquashIntoReturnsTree(t *testing.T) {
 		git(t, r, "commit", "-m", "main change")
 
 		dir := filepath.Join(t.TempDir(), "land")
-		if err := AddDetachedWorktree(r, dir, "main"); err != nil {
+		if err := AddLandWorktree(r, dir, "anjir2-land/T-1", "main"); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := SquashInto(dir, "ticket"); !errors.Is(err, ErrMergeConflict) {

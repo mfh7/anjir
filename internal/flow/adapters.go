@@ -31,11 +31,11 @@ type Git interface {
 	ModifiedFiles(dir, base string) ([]string, error)
 	// MergeBase is the commit both sides of the diff start from.
 	MergeBase(repo, a, b string) (string, error)
-	AddDetachedWorktree(repo, dir, rev string) error
+	AddLandWorktree(repo, dir, branch, rev string) error
 	// SquashInto merges rev into dir without a commit and returns the tree
 	// of the staged result.
 	SquashInto(dir, rev string) (tree string, err error)
-	RemoveDetachedWorktree(repo, dir string) error
+	RemoveLandWorktree(repo, dir, branch string) error
 	// TreeOf is the tree hash of a commit; it writes nothing.
 	TreeOf(repo, rev string) (string, error)
 }
@@ -76,14 +76,14 @@ func (Gitx) ModifiedFiles(dir, base string) ([]string, error) {
 func (Gitx) MergeBase(repo, a, b string) (string, error) {
 	return gitx.MergeBase(repo, a, b)
 }
-func (Gitx) AddDetachedWorktree(repo, dir, rev string) error {
-	return gitx.AddDetachedWorktree(repo, dir, rev)
+func (Gitx) AddLandWorktree(repo, dir, branch, rev string) error {
+	return gitx.AddLandWorktree(repo, dir, branch, rev)
 }
 func (Gitx) SquashInto(dir, rev string) (string, error) {
 	return gitx.SquashInto(dir, rev)
 }
-func (Gitx) RemoveDetachedWorktree(repo, dir string) error {
-	return gitx.RemoveDetachedWorktree(repo, dir)
+func (Gitx) RemoveLandWorktree(repo, dir, branch string) error {
+	return gitx.RemoveLandWorktree(repo, dir, branch)
 }
 func (Gitx) TreeOf(repo, rev string) (string, error) { return gitx.TreeOf(repo, rev) }
 

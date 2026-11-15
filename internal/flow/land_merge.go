@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 )
@@ -148,15 +147,16 @@ func (t *taskState) land(ctx context.Context, d Deps, note func(kind, line strin
 	return nil
 }
 
-// landMerge tests the verified commit on the current base in a detached
-// worktree, lands it and returns the tested tree; errors are finalized.
+// landMerge tests the verified commit on the base in a worktree on the land
+// branch, lands it and returns the tested tree; errors are finalized.
 func (t *taskState) landMerge(ctx context.Context, d Deps, note func(kind, line string) error, message, verifiedSHA, baseHead string) (string, error) {
 	landDir := t.dir + ".land"
-	removeLandWorktree(d, t.repo, landDir, note)
-	if err := d.Git.AddDetachedWorktree(t.repo, landDir, baseHead); err != nil {
+	branch := landBranch(t.id)
+	removeLandWorktree(d, t.repo, landDir, branch, note)
+	if err := d.Git.AddLandWorktree(t.repo, landDir, branch, baseHead); err != nil {
 		return "", t.fail(ctx, d, fmt.Sprintf("add the land worktree: %v", err), outside(err))
 	}
-	defer removeLandWorktree(d, t.repo, landDir, note)
+	defer removeLandWorktree(d, t.repo, landDir, branch, note)
 
 	tree, err := d.Git.SquashInto(landDir, verifiedSHA)
 	if err != nil {
@@ -193,13 +193,13 @@ func (t *taskState) landMerge(ctx context.Context, d Deps, note func(kind, line 
 	return tree, nil
 }
 
-// removeLandWorktree removes the land worktree at dir when it exists. A
+// landBranch is the branch the land worktree of a task is checked out on.
+func landBranch(id string) string { return "anjir2-land/" + id }
+
+// removeLandWorktree removes the land worktree at dir and its branch. A
 // failure is one warning event, never a stop.
-func removeLandWorktree(d Deps, repo, dir string, note func(kind, line string) error) {
-	if _, err := os.Stat(dir); err != nil {
-		return
-	}
-	if err := d.Git.RemoveDetachedWorktree(repo, dir); err != nil {
+func removeLandWorktree(d Deps, repo, dir, branch string, note func(kind, line string) error) {
+	if err := d.Git.RemoveLandWorktree(repo, dir, branch); err != nil {
 		_ = note("watchdog", fmt.Sprintf("warning: land worktree not removed: %v", err))
 	}
 }

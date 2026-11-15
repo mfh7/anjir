@@ -47,11 +47,13 @@ type fakeGit struct {
 	lastHead string
 	// mergeBaseFn answers MergeBase; nil returns lastHead without a Head call.
 	mergeBaseFn func(a, b string) (string, error)
-	// landAdds and landRemoved are the detached worktree directories added
-	// and removed; squashes are the directories SquashInto ran in.
-	landAdds    []string
-	landRemoved []string
-	squashes    []string
+	// landAdds and landRemoved are the land worktree directories, with their
+	// branches; squashes are the directories SquashInto ran in.
+	landAdds           []string
+	landAddBranches    []string
+	landRemoved        []string
+	landRemoveBranches []string
+	squashes           []string
 	// squashErr makes SquashInto fail; lastSquashTree is its newest answer.
 	squashErr      error
 	lastSquashTree string
@@ -155,8 +157,9 @@ func (g *fakeGit) MergeBase(_, a, b string) (string, error) {
 	return g.lastHead, nil
 }
 
-func (g *fakeGit) AddDetachedWorktree(_, dir, _ string) error {
+func (g *fakeGit) AddLandWorktree(_, dir, branch, _ string) error {
 	g.landAdds = append(g.landAdds, dir)
+	g.landAddBranches = append(g.landAddBranches, branch)
 	return os.MkdirAll(dir, 0o755)
 }
 
@@ -169,8 +172,9 @@ func (g *fakeGit) SquashInto(dir, _ string) (string, error) {
 	return g.lastSquashTree, nil
 }
 
-func (g *fakeGit) RemoveDetachedWorktree(_, dir string) error {
+func (g *fakeGit) RemoveLandWorktree(_, dir, branch string) error {
 	g.landRemoved = append(g.landRemoved, dir)
+	g.landRemoveBranches = append(g.landRemoveBranches, branch)
 	return os.RemoveAll(dir)
 }
 

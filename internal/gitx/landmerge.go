@@ -1,15 +1,17 @@
 package gitx
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 )
 
-// AddDetachedWorktree adds a detached worktree at dir for rev. Under test both
-// the repository and the new directory must be inside the temp directory.
-func AddDetachedWorktree(repo, dir, rev string) error {
+// AddLandWorktree adds a worktree at dir on branch at rev; prune and -B clear
+// a crashed land's leftover. Under test both paths must be inside the temp dir.
+func AddLandWorktree(repo, dir, branch, rev string) error {
 	if err := guardWrites(repo); err != nil {
 		return err
 	}
@@ -19,7 +21,10 @@ func AddDetachedWorktree(repo, dir, rev string) error {
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
 		return fmt.Errorf("create worktree parent: %w", err)
 	}
-	_, err := run(repo, "worktree", "add", "--detach", dir, rev)
+	if _, err := run(repo, "worktree", "prune"); err != nil {
+		return err
+	}
+	_, err := run(repo, "worktree", "add", "-B", branch, dir, rev)
 	return err
 }
 
@@ -41,17 +46,47 @@ func SquashInto(dir, rev string) (string, error) {
 	return writeTree(dir)
 }
 
-// RemoveDetachedWorktree removes the worktree at dir. Under test both paths
-// must be inside the temp directory.
-func RemoveDetachedWorktree(repo, dir string) error {
+// RemoveLandWorktree removes the worktree at dir when it exists, then the
+// branch; an absent branch is not an error. Under test both paths are guarded.
+func RemoveLandWorktree(repo, dir, branch string) error {
 	if err := guardWrites(repo); err != nil {
 		return err
 	}
 	if err := guardWrites(dir); err != nil {
 		return err
 	}
-	_, err := run(repo, "worktree", "remove", "--force", dir)
+	if _, err := os.Stat(dir); err == nil {
+		if _, err := run(repo, "worktree", "remove", "--force", dir); err != nil {
+			return err
+		}
+	}
+	if _, err := run(repo, "worktree", "prune"); err != nil {
+		return err
+	}
+	exists, err := branchExists(repo, branch)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return nil
+	}
+	_, err = run(repo, "branch", "-D", branch)
 	return err
+}
+
+// branchExists reports whether repo has a local branch named branch; a branch
+// that cannot be looked up is an error, not an absent branch.
+func branchExists(repo, branch string) (bool, error) {
+	_, err := run(repo, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch)
+	if err == nil {
+		return true, nil
+	}
+	// rev-parse --verify exits 1 exactly when the ref does not resolve.
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return false, nil
+	}
+	return false, err
 }
 
 // TreeOf returns the tree hash of the commit rev. It writes nothing.

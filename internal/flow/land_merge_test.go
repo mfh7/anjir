@@ -102,8 +102,8 @@ func TestLandMovedBaseTestsMergeGreen(t *testing.T) {
 	if len(e.git.landed) != 1 {
 		t.Fatalf("landed = %v, want one landing", e.git.landed)
 	}
-	if len(e.git.landRemoved) != 1 || e.git.landRemoved[0] != landDir {
-		t.Fatalf("removed land worktrees = %v, want %s", e.git.landRemoved, landDir)
+	if len(e.git.landRemoved) != 2 || e.git.landRemoved[0] != landDir || e.git.landRemoved[1] != landDir {
+		t.Fatalf("removed land worktrees = %v, want %s before the add and after the land", e.git.landRemoved, landDir)
 	}
 	wantStatus(t, e.led, id, "done")
 }
@@ -131,8 +131,8 @@ func TestLandMovedBaseTestsMergeRedStops(t *testing.T) {
 		t.Fatalf("landed = %v, want nothing landed", e.git.landed)
 	}
 	landDir := e.git.worktrees[0] + ".land"
-	if len(e.git.landRemoved) != 1 || e.git.landRemoved[0] != landDir {
-		t.Fatalf("removed land worktrees = %v, want %s", e.git.landRemoved, landDir)
+	if len(e.git.landRemoved) != 2 || e.git.landRemoved[0] != landDir || e.git.landRemoved[1] != landDir {
+		t.Fatalf("removed land worktrees = %v, want %s before the add and after the red test", e.git.landRemoved, landDir)
 	}
 	if len(e.git.removed) != 0 {
 		t.Fatalf("task worktree removed after a red merge test: %v", e.git.removed)
@@ -287,6 +287,62 @@ func TestLandTreeMismatchStops(t *testing.T) {
 	if len(e.git.treeCalls) != 1 {
 		t.Fatalf("TreeOf calls = %v, want one", e.git.treeCalls)
 	}
+}
+
+// TestLandMergeUsesLandBranch: the moved-base land adds and removes the land
+// worktree on the task's land branch.
+func TestLandMergeUsesLandBranch(t *testing.T) {
+	e := newEnv(t)
+	movedBase(&e)
+	r := &landRunner{}
+	e.deps.TestRunner = r.run
+
+	id, err := runOneShot(t, e)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	want := "anjir2-land/" + id
+	if len(e.git.landAddBranches) != 1 || e.git.landAddBranches[0] != want {
+		t.Fatalf("added land branches = %v, want %s", e.git.landAddBranches, want)
+	}
+	if len(e.git.landRemoveBranches) != 2 || e.git.landRemoveBranches[0] != want || e.git.landRemoveBranches[1] != want {
+		t.Fatalf("removed land branches = %v, want %s before the add and after the land", e.git.landRemoveBranches, want)
+	}
+	wantStatus(t, e.led, id, "done")
+}
+
+// TestLandMergeLeftoverRemovedWithBranch: a .land directory a crashed land
+// left behind is removed with the land branch before the add.
+func TestLandMergeLeftoverRemovedWithBranch(t *testing.T) {
+	e := newEnv(t)
+	movedBase(&e)
+	r := &landRunner{onCall: func(dir string) error {
+		if strings.HasSuffix(dir, ".land") {
+			return nil
+		}
+		return os.MkdirAll(dir+".land", 0o755)
+	}}
+	e.deps.TestRunner = r.run
+
+	id, err := runOneShot(t, e)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	landDir := e.git.worktrees[0] + ".land"
+	want := "anjir2-land/" + id
+	if len(e.git.landRemoved) < 2 || e.git.landRemoved[0] != landDir {
+		t.Fatalf("removed land worktrees = %v, want %s first", e.git.landRemoved, landDir)
+	}
+	if got := e.git.landRemoveBranches[0]; got != want {
+		t.Fatalf("removed land branch = %s, want %s", got, want)
+	}
+	if len(e.git.landAddBranches) != 1 || e.git.landAddBranches[0] != want {
+		t.Fatalf("added land branches = %v, want %s", e.git.landAddBranches, want)
+	}
+	if _, err := os.Stat(landDir); !os.IsNotExist(err) {
+		t.Fatalf("the leftover land directory survived: %v", err)
+	}
+	wantStatus(t, e.led, id, "done")
 }
 
 // containsLine reports whether lines holds want.
