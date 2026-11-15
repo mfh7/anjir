@@ -162,3 +162,117 @@ func TestBriefFixedRefusesUnknownOrAnswered(t *testing.T) {
 		t.Fatalf("claimed task error = %v, want an already-answered refusal", err)
 	}
 }
+
+// decidedEnv is a briefLaneEnv whose App carries a decision, so a one-shot
+// accepts reviewer flags as the brief round's lane.
+func decidedEnv(t *testing.T, decision string) *briefLaneEnv {
+	t.Helper()
+	e := newBriefLaneEnv(t)
+	e.a = New(Opts{Stderr: io.Discard, SkipOverrideGuard: true, Decision: decision})
+	return e
+}
+
+// TestOneShotReviewerFlagsSetBriefLane: on a one-shot, reviewer flags backed by
+// a decision fill the brief lane only, and the flow sees no reviewer lane.
+func TestOneShotReviewerFlagsSetBriefLane(t *testing.T) {
+	e := decidedEnv(t, "D-1")
+	req := flow.Request{
+		Title: "One", Prompt: "work", Harness: "pi", Model: "m2",
+		Reviewer: flow.Lane{Harness: "claude", Model: "m1"},
+	}
+	got, err := e.a.resolveRequest(context.Background(), e.l, e.p, req)
+	if err != nil {
+		t.Fatalf("resolveRequest: %v", err)
+	}
+	if want := (flow.Lane{Harness: "claude", Model: "m1"}); got.BriefReviewer != want {
+		t.Fatalf("BriefReviewer = %+v, want %+v", got.BriefReviewer, want)
+	}
+	if got.Reviewer != (flow.Lane{}) {
+		t.Fatalf("Reviewer = %+v, want none on a one-shot", got.Reviewer)
+	}
+	got, err = e.a.briefLane(context.Background(), e.l, e.p, got)
+	if err != nil {
+		t.Fatalf("briefLane: %v", err)
+	}
+	if want := (flow.Lane{Harness: "claude", Model: "m1"}); got.BriefReviewer != want {
+		t.Fatalf("BriefReviewer after briefLane = %+v, want %+v", got.BriefReviewer, want)
+	}
+}
+
+// TestOneShotReviewerFlagsSameModelRefused: the brief reviewer may not run the
+// writer's model.
+func TestOneShotReviewerFlagsSameModelRefused(t *testing.T) {
+	e := decidedEnv(t, "D-1")
+	req := flow.Request{
+		Title: "One", Prompt: "work", Harness: "pi", Model: "m2",
+		Reviewer: flow.Lane{Harness: "pi", Model: "m2"},
+	}
+	_, err := e.a.resolveRequest(context.Background(), e.l, e.p, req)
+	if err == nil || !strings.Contains(err.Error(), "the brief reviewer must run a different model than the writer") {
+		t.Fatalf("resolveRequest error = %v, want the same-model refusal", err)
+	}
+}
+
+// TestOneShotReviewerFlagsNeedDecision: without a decision the one-shot keeps
+// the old refusal, with the hint that a decision makes the flags the brief lane.
+func TestOneShotReviewerFlagsNeedDecision(t *testing.T) {
+	e := decidedEnv(t, "")
+	req := flow.Request{
+		Title: "One", Prompt: "work", Harness: "pi", Model: "m2",
+		Reviewer: flow.Lane{Harness: "claude", Model: "m1"},
+	}
+	_, err := e.a.resolveRequest(context.Background(), e.l, e.p, req)
+	if err == nil {
+		t.Fatal("resolveRequest accepted reviewer flags on a one-shot without a decision")
+	}
+	for _, want := range []string{"need the reviewed or spec tier", "--decision D-n makes them the brief round's lane only"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error = %v, want it to contain %q", err, want)
+		}
+	}
+}
+
+// TestBriefLaneKeepsDecidedLane: a brief lane already set by the decision is
+// not replaced by the reviewer seat's lane.
+func TestBriefLaneKeepsDecidedLane(t *testing.T) {
+	e := newBriefLaneEnv(t)
+	e.p.Seats = map[string]config.SeatOverride{
+		"code-reviewer": {Harness: "other", Model: "m3"},
+	}
+	req := flow.Request{
+		Title: "One", Prompt: "work", Harness: "pi", Model: "m2",
+		ReviewerSeat:  "code-reviewer",
+		BriefReviewer: flow.Lane{Harness: "claude", Model: "m1"},
+	}
+	got, err := e.a.briefLane(context.Background(), e.l, e.p, req)
+	if err != nil {
+		t.Fatalf("briefLane: %v", err)
+	}
+	if want := (flow.Lane{Harness: "claude", Model: "m1"}); got.BriefReviewer != want {
+		t.Fatalf("BriefReviewer = %+v, want the decided lane %+v", got.BriefReviewer, want)
+	}
+}
+
+// TestReviewedTierReviewerFlagsUnchanged: a reviewed run still takes the flags
+// as its reviewer lane, and the brief uses that same lane.
+func TestReviewedTierReviewerFlagsUnchanged(t *testing.T) {
+	e := decidedEnv(t, "D-1")
+	req := flow.Request{
+		Title: "Reviewed", Prompt: "work", Harness: "pi", Model: "m2",
+		Tier: flow.TierReviewed, Reviewer: flow.Lane{Harness: "claude", Model: "m1"},
+	}
+	got, err := e.a.resolveRequest(context.Background(), e.l, e.p, req)
+	if err != nil {
+		t.Fatalf("resolveRequest: %v", err)
+	}
+	if want := (flow.Lane{Harness: "claude", Model: "m1"}); got.Reviewer != want {
+		t.Fatalf("Reviewer = %+v, want %+v", got.Reviewer, want)
+	}
+	got, err = e.a.briefLane(context.Background(), e.l, e.p, got)
+	if err != nil {
+		t.Fatalf("briefLane: %v", err)
+	}
+	if want := (flow.Lane{Harness: "claude", Model: "m1"}); got.BriefReviewer != want {
+		t.Fatalf("BriefReviewer = %+v, want %+v", got.BriefReviewer, want)
+	}
+}

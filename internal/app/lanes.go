@@ -110,9 +110,28 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 		req.PlanUserRules = seatUserRulesBlock(p, p.Role(config.RolePlan))
 	}
 	if req.Tier != flow.TierReviewed && req.Tier != flow.TierSpec {
-		if req.Reviewer != (flow.Lane{}) {
-			return req, fmt.Errorf("reviewer flags need the reviewed or spec tier: pass --tier reviewed, --tier spec, or --facts with a reviewed fact")
+		if req.Reviewer == (flow.Lane{}) {
+			return req, nil
 		}
+		if a.opts.Decision == "" {
+			return req, fmt.Errorf("reviewer flags need the reviewed or spec tier: pass --tier reviewed, --tier spec, or --facts with a reviewed fact; on a one-shot, --decision D-n makes them the brief round's lane only")
+		}
+		brief, briefActor, err := a.fillLaneWithActor(ctx, l, p, req.Reviewer, reviewerSeat, "", nil, func() error {
+			return fmt.Errorf("reviewed tier needs a reviewer: set %q (the old key reviewer.harness still works), pass --reviewer-harness, or add a roster lane that differs from %s",
+				"anjir2 set seat."+reviewerSeat+".harness <name>", laneName(worker))
+		})
+		if err != nil {
+			return req, err
+		}
+		if sameModel(worker, brief) {
+			return req, fmt.Errorf("the brief reviewer must run a different model than the writer (%s)", laneName(worker))
+		}
+		if err := checkSeatModels(p, reviewerSeat, brief); err != nil {
+			return req, err
+		}
+		brief.Actor = briefActor
+		req.BriefReviewer = brief
+		req.Reviewer = flow.Lane{}
 		return req, nil
 	}
 	candidates := otherLanes(p.Roster, worker)

@@ -21,7 +21,7 @@ func (a *App) briefLane(ctx context.Context, l *ledger.Ledger, p config.Project,
 	if req.Reviewer != (flow.Lane{}) {
 		req.BriefReviewer = req.Reviewer
 		req.BriefReviewer.Actor = req.ReviewerActor
-	} else if req.Tier != flow.TierReviewed {
+	} else if req.Tier != flow.TierReviewed && req.BriefReviewer == (flow.Lane{}) {
 		seat := req.ReviewerSeat
 		if seat == "" {
 			seat = p.Role(config.RoleReviewer)
