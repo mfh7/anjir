@@ -55,31 +55,52 @@ func rulesSection(p config.Project, seat string) string {
 
 // seatRulesBlock loads the user rules and the project rules of p, merges them,
 // and returns the block for the seat plus the notes of the merge and of every
-// skipped project rule.
+// skipped project rule. A broken history keeps the user rules for the lock
+// check only, so no user rule text reaches the seat.
 func seatRulesBlock(p config.Project, seat string) (string, []string) {
-	userRules, entries := loadUserRules()
+	userRules, entries, lockOnly, note := loadUserRules()
 	projectRules, notes := projectRules(p)
 	merged, mergeNotes := rules.Merge(userRules, projectRules)
 	notes = append(notes, mergeNotes...)
+	if note != "" {
+		notes = append(notes, note)
+	}
+	if lockOnly {
+		merged = projectRulesOnly(merged)
+	}
 	return rules.SeatRulesBlock(merged, entries, seat), notes
 }
 
-// loadUserRules reads the user rules file and its history. A missing store, a
-// file that does not parse or an unreadable history returns no user rules.
-func loadUserRules() (map[string]rules.Rule, []rules.Entry) {
+// loadUserRules reads the user rules file and its history. lockOnly is set
+// when the file parses but the history does not: the rules then serve the lock
+// check only. note says that the lock could not be checked when the file
+// exists but cannot be read.
+func loadUserRules() (fileRules map[string]rules.Rule, entries []rules.Entry, lockOnly bool, note string) {
 	store, err := rules.NewStore()
 	if err != nil {
-		return nil, nil
+		return nil, nil, false, ""
 	}
-	fileRules, err := rules.LoadFile(store.File)
+	fileRules, err = rules.LoadFile(store.File)
 	if err != nil {
-		return nil, nil
+		return nil, nil, false, "user rules unreadable; locked user rules cannot be checked against project rules"
 	}
-	entries, err := rules.LoadHistory(store.DB)
+	entries, err = rules.LoadHistory(store.DB)
 	if err != nil {
-		return nil, nil
+		return fileRules, nil, true, ""
 	}
-	return fileRules, entries
+	return fileRules, entries, false, ""
+}
+
+// projectRulesOnly drops every user rule, so a broken history shows no user
+// rule text while the merge still enforced the locks.
+func projectRulesOnly(merged map[string]rules.Rule) map[string]rules.Rule {
+	out := make(map[string]rules.Rule, len(merged))
+	for id, r := range merged {
+		if r.Project {
+			out[id] = r
+		}
+	}
+	return out
 }
 
 // projectRules converts the [rules] table of the project into rules. An entry
