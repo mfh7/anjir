@@ -1,10 +1,13 @@
 package app
 
 import (
+	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mfh7/anjir/v2/internal/rules"
 )
@@ -80,5 +83,137 @@ func TestSessionStartRulesNotice(t *testing.T) {
 	}
 	if strings.Contains(out, "rules:") {
 		t.Fatalf("session start printed a rules line with no rules file:\n%s", out)
+	}
+}
+
+// sessionStartWithin runs session start and fails the test when it does not
+// return within two seconds.
+func sessionStartWithin(t *testing.T, repo, pane, stdin string) (string, error) {
+	t.Helper()
+	t.Setenv("HERDR_PANE_ID", pane)
+	type result struct {
+		out string
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		var out bytes.Buffer
+		err := New(Opts{}).SessionStartContext(context.Background(), repo, strings.NewReader(stdin), &out)
+		done <- result{out.String(), err}
+	}()
+	select {
+	case r := <-done:
+		return r.out, r.err
+	case <-time.After(2 * time.Second):
+		t.Fatal("session start did not return within 2s")
+		return "", nil
+	}
+}
+
+// TestSessionStartRulesSectionFullWordsBeforeDecisions: the USER RULES section
+// holds a long rule with newlines and quotes byte for byte, before DECISIONS.
+func TestSessionStartRulesSectionFullWordsBeforeDecisions(t *testing.T) {
+	repo := sessionLedger(t, sessionSettings())
+	insertDecisionAt(t, repo, "2026-11-15T00:00:00Z", "a decision", "yes", "user", "")
+	s := rulesHome(t)
+	words := "first line with \"quotes\"\nsecond line with 'single' and a backslash \\\n" + strings.Repeat("long ", 30)
+	if _, err := s.Add(rules.Rule{ID: "long", Seats: rules.AllSeats(), Words: words}); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	out, err := sessionStartWithin(t, repo, "mgr-pane", `{"source":"startup"}`)
+	if err != nil {
+		t.Fatalf("session start: %v", err)
+	}
+	if !strings.Contains(out, "USER RULES (~/.anjir2/rules.toml)\n") {
+		t.Fatalf("session start has no USER RULES section:\n%s", out)
+	}
+	if !strings.Contains(out, "words: "+words+"\n") {
+		t.Fatalf("session start does not hold the rule words byte for byte:\n%s", out)
+	}
+	rulesIdx := strings.Index(out, "USER RULES")
+	decisionsIdx := strings.Index(out, "DECISIONS")
+	if rulesIdx < 0 || decisionsIdx < 0 || rulesIdx > decisionsIdx {
+		t.Fatalf("USER RULES at %d is not before DECISIONS at %d:\n%s", rulesIdx, decisionsIdx, out)
+	}
+}
+
+// TestSessionStartNoRulesSectionWithoutFile: a missing rules file adds no
+// USER RULES section.
+func TestSessionStartNoRulesSectionWithoutFile(t *testing.T) {
+	repo := sessionLedger(t, sessionSettings())
+	rulesHome(t)
+	out, err := sessionStartWithin(t, repo, "mgr-pane", `{"source":"startup"}`)
+	if err != nil {
+		t.Fatalf("session start: %v", err)
+	}
+	if strings.Contains(out, "USER RULES") {
+		t.Fatalf("session start has a USER RULES section without a rules file:\n%s", out)
+	}
+}
+
+// TestSessionStartUnparsableRulesNoSection: a file that does not parse keeps
+// the notice line and adds no USER RULES section.
+func TestSessionStartUnparsableRulesNoSection(t *testing.T) {
+	repo := sessionLedger(t, sessionSettings())
+	s := rulesHome(t)
+	if err := os.MkdirAll(filepath.Dir(s.File), 0o700); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	if err := os.WriteFile(s.File, []byte("not toml ["), 0o600); err != nil {
+		t.Fatalf("write broken file: %v", err)
+	}
+	out, err := sessionStartWithin(t, repo, "mgr-pane", `{"source":"startup"}`)
+	if err != nil {
+		t.Fatalf("session start: %v", err)
+	}
+	if !strings.Contains(out, "does not parse") {
+		t.Fatalf("session start does not name the broken file:\n%s", out)
+	}
+	if strings.Contains(out, "USER RULES") {
+		t.Fatalf("session start has a USER RULES section for a broken file:\n%s", out)
+	}
+}
+
+// TestSessionStartRulesOutOfDateNotice: the notice appears when the installed
+// manager skill is older than the rules file, and not when it is newer.
+func TestSessionStartRulesOutOfDateNotice(t *testing.T) {
+	repo := sessionLedger(t, sessionSettings())
+	s := rulesHome(t)
+	if _, err := s.Add(rules.Rule{ID: "one", Seats: rules.AllSeats(), Words: "one"}); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	skillDir := filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "skills", "anjir2-manager")
+	if err := os.MkdirAll(skillDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	skillPath := filepath.Join(skillDir, "SKILL.md")
+	if err := os.WriteFile(skillPath, []byte("skill"), 0o644); err != nil {
+		t.Fatalf("write skill: %v", err)
+	}
+	old := time.Now().Add(-time.Hour)
+	now := time.Now()
+	if err := os.Chtimes(skillPath, old, old); err != nil {
+		t.Fatalf("Chtimes skill: %v", err)
+	}
+	if err := os.Chtimes(s.File, now, now); err != nil {
+		t.Fatalf("Chtimes rules: %v", err)
+	}
+	out, err := sessionStartWithin(t, repo, "mgr-pane", `{"source":"startup"}`)
+	if err != nil {
+		t.Fatalf("session start: %v", err)
+	}
+	if !strings.Contains(out, "older than ~/.anjir2/rules.toml") {
+		t.Fatalf("session start has no out-of-date line:\n%s", out)
+	}
+	newer := now.Add(time.Hour)
+	if err := os.Chtimes(skillPath, newer, newer); err != nil {
+		t.Fatalf("Chtimes skill newer: %v", err)
+	}
+	out, err = sessionStartWithin(t, repo, "mgr-pane", `{"source":"startup"}`)
+	if err != nil {
+		t.Fatalf("session start: %v", err)
+	}
+	if strings.Contains(out, "older than ~/.anjir2/rules.toml") {
+		t.Fatalf("session start has an out-of-date line although the skill is newer:\n%s", out)
 	}
 }

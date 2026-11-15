@@ -67,74 +67,48 @@ func Skill() (string, error) {
 // SkillFor returns the text of the named skill, built from its embedded
 // markdown and the seat data. It fails for a name that is not a skill.
 func SkillFor(name string) (string, error) {
-	seatName, ok := seatOf(name)
-	if !ok {
-		return "", fmt.Errorf("unknown skill %q: the skills are %s", name, strings.Join(SkillNames(), ", "))
-	}
-	seat, ok := config.Project{}.Seat(seatName)
-	if !ok {
-		return "", fmt.Errorf("the %s seat is not built in", seatName)
-	}
-	text, err := assets.Skill(seatName)
+	text, seat, err := builtinSkillText(name)
 	if err != nil {
 		return "", err
 	}
-	return renderSkill(name, text, seat)
+	loaded := loadRulesOnce()
+	if loaded.warn != "" {
+		fmt.Fprintf(os.Stderr, "warning: %s\n", loaded.warn)
+	}
+	rulesBlock, _ := loaded.block(seat.Name)
+	return renderSkill(name, text, seat, rulesBlock)
 }
 
-// renderSkill fills the placeholders of a skill text with the seat's data.
-// This function is kept for backward compatibility but is no longer used by builtSkills.
-func renderSkill(name, text string, seat config.Seat) (string, error) {
+// builtinSkillText returns the embedded text and the seat of a built-in skill.
+func builtinSkillText(name string) (string, config.Seat, error) {
+	seatName, ok := seatOf(name)
+	if !ok {
+		return "", config.Seat{}, fmt.Errorf("unknown skill %q: the skills are %s", name, strings.Join(SkillNames(), ", "))
+	}
+	seat, ok := config.Project{}.Seat(seatName)
+	if !ok {
+		return "", config.Seat{}, fmt.Errorf("the %s seat is not built in", seatName)
+	}
+	text, err := assets.Skill(seatName)
+	if err != nil {
+		return "", config.Seat{}, err
+	}
+	return text, seat, nil
+}
+
+// renderSkill fills the placeholders of a skill text with the seat's data and
+// the rules block already loaded for the run.
+func renderSkill(name, text string, seat config.Seat, rulesBlock string) (string, error) {
 	tmpl, err := template.New(name).Parse(text)
 	if err != nil {
 		return "", fmt.Errorf("skill %s: %w", name, err)
 	}
 	var b bytes.Buffer
-	rulesBlock, warn := seatRulesBlock(seat.Name)
-	if warn != "" {
-		fmt.Fprintf(os.Stderr, "warning: %s\n", warn)
-	}
 	data := skillData{Marker: Marker, Position: seat.Position, Duties: seat.Duties, Profile: seat.Profile, Rules: rulesBlock}
 	if err := tmpl.Execute(&b, data); err != nil {
 		return "", fmt.Errorf("skill %s: %w", name, err)
 	}
 	return b.String(), nil
-}
-
-// renderSkillWithRules fills the placeholders of a skill text with pre-loaded rules.
-func renderSkillWithRules(name, text, rulesBlock string, seat config.Seat) (string, error) {
-	tmpl, err := template.New(name).Parse(text)
-	if err != nil {
-		return "", fmt.Errorf("skill %s: %w", name, err)
-	}
-	var b bytes.Buffer
-	data := skillData{Marker: Marker, Position: seat.Position, Duties: seat.Duties, Profile: seat.Profile, Rules: rulesBlock}
-	if err := tmpl.Execute(&b, data); err != nil {
-		return "", fmt.Errorf("skill %s: %w", name, err)
-	}
-	return b.String(), nil
-}
-
-// seatRulesBlock returns the rules block for a seat from the real store. A file
-// that does not parse returns an empty block and a warning string.
-func seatRulesBlock(seat string) (block string, warn string) {
-	store, err := rules.NewStore()
-	if err != nil {
-		return "", ""
-	}
-	fileRules, err := rules.LoadFile(store.File)
-	if err != nil {
-		return "", "~/.anjir2/rules.toml does not parse; skills written without user rules"
-	}
-	entries, err := rules.LoadHistory(store.DB)
-	if err != nil {
-		return "", ""
-	}
-	block = rules.SeatRulesBlock(fileRules, entries, seat)
-	if block == "" {
-		return "No user rules apply to this seat.\n", ""
-	}
-	return block, ""
 }
 
 // seatOf returns the seat a skill is built from, and false for another name.

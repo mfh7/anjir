@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mfh7/anjir/v2/assets"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/rules"
 )
@@ -25,6 +24,7 @@ type loadedRules struct {
 	fileRules map[string]rules.Rule
 	entries   []rules.Entry
 	warn      string
+	ok        bool
 }
 
 // builtSkills builds every skill install writes: the skill of each built-in seat
@@ -40,7 +40,6 @@ func builtSkills(repoRoot string) ([]builtSkill, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Load rules once for all builtin skills
 	loaded := loadRulesOnce()
 	if loaded.warn != "" {
 		fmt.Fprintf(os.Stderr, "warning: %s\n", loaded.warn)
@@ -52,11 +51,19 @@ func builtSkills(repoRoot string) ([]builtSkill, error) {
 		switch {
 		case s.Skill == "":
 		case s.SkillBuiltin:
-			text, err := skillForWithRules(name, loaded)
+			text, seat, err := builtinSkillText(name)
 			if err != nil {
 				return nil, err
 			}
-			out = append(out, builtSkill{name, text})
+			rulesBlock, loadedOK := loaded.block(seatName)
+			if !loadedOK && loaded.warn == "" {
+				rulesBlock = "No user rules apply to this seat.\n"
+			}
+			rendered, err := renderSkill(name, text, seat, rulesBlock)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, builtSkill{name, rendered})
 		default:
 			text, err := projectSkill(repoRoot, name, s)
 			if err != nil {
@@ -83,7 +90,20 @@ func loadRulesOnce() loadedRules {
 	if err != nil {
 		return loadedRules{}
 	}
-	return loadedRules{fileRules: fileRules, entries: entries}
+	return loadedRules{fileRules: fileRules, entries: entries, ok: true}
+}
+
+// block returns the rules text for a seat and whether the rules were loaded.
+// A file that did not parse returns no text and false.
+func (l loadedRules) block(seat string) (string, bool) {
+	if l.warn != "" || !l.ok {
+		return "", false
+	}
+	block := rules.SeatRulesBlock(l.fileRules, l.entries, seat)
+	if block == "" {
+		return "No user rules apply to this seat.\n", true
+	}
+	return block, true
 }
 
 // projectOf loads the project of repoRoot, or returns the empty project, which
@@ -128,29 +148,4 @@ func withOwnership(name string, seat config.Seat, text string) string {
 	}
 	desc := strings.ReplaceAll(seat.Duties, "\n", " ")
 	return "---\nname: " + name + "\ndescription: " + strconv.Quote(desc) + "\n---\n" + Marker + "\n\n" + text
-}
-
-// skillForWithRules builds a skill with pre-loaded rules.
-// A file that did not parse returns skills without user rules.
-func skillForWithRules(name string, loaded loadedRules) (string, error) {
-	seatName, ok := seatOf(name)
-	if !ok {
-		return "", fmt.Errorf("unknown skill %q", name)
-	}
-	seat, ok := config.Project{}.Seat(seatName)
-	if !ok {
-		return "", fmt.Errorf("the %s seat is not built in", seatName)
-	}
-	text, err := assets.Skill(seatName)
-	if err != nil {
-		return "", err
-	}
-	var rulesBlock string
-	if loaded.fileRules != nil {
-		rulesBlock = rules.SeatRulesBlock(loaded.fileRules, loaded.entries, seatName)
-	}
-	if rulesBlock == "" {
-		rulesBlock = "No user rules apply to this seat.\n"
-	}
-	return renderSkillWithRules(name, text, rulesBlock, seat)
 }
