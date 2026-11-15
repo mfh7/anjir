@@ -2,6 +2,8 @@ package flow
 
 import (
 	"os"
+
+	"github.com/mfh7/anjir/v2/internal/gitx"
 )
 
 // fakeGit records the git calls and answers from fields.
@@ -20,6 +22,10 @@ type fakeGit struct {
 	stat            string          // answer for DiffStat
 	statErr         error           // error for DiffStat
 	diffstats       int             // DiffStat calls
+	// pkgs answers PackageLines; pkgErr is its error; pkgCalls counts calls.
+	pkgs     []gitx.PackageLines
+	pkgErr   error
+	pkgCalls int
 	// changed answers ChangedFiles on its n-th call (1-based); nil means no
 	// changed files. changes counts the calls.
 	changed    func(n int) []string
@@ -80,6 +86,11 @@ func (g *fakeGit) AddWorktree(_ string, dir, _, _ string) error {
 func (g *fakeGit) DiffStat(string, string, string) (string, error) {
 	g.diffstats++
 	return g.stat, g.statErr
+}
+
+func (g *fakeGit) PackageLines(string, string, string) ([]gitx.PackageLines, error) {
+	g.pkgCalls++
+	return g.pkgs, g.pkgErr
 }
 
 func (g *fakeGit) Land(_, branch, base, message string) error {

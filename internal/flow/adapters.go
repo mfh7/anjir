@@ -22,6 +22,9 @@ type Git interface {
 	RemoveWorktree(repo, dir, branch string) error
 	CommitAll(dir, message string) (bool, error)
 	DiffStat(repo, base, branch string) (string, error)
+	// PackageLines counts the non-test .go lines of each package the change
+	// touched, before and after.
+	PackageLines(repo, base, branch string) ([]gitx.PackageLines, error)
 	ChangedFiles(dir, base string) ([]string, error)
 }
 
@@ -48,6 +51,9 @@ func (Gitx) RemoveWorktree(repo, dir, branch string) error {
 func (Gitx) CommitAll(dir, message string) (bool, error) { return gitx.CommitAll(dir, message) }
 func (Gitx) DiffStat(repo, base, branch string) (string, error) {
 	return gitx.DiffStat(repo, base, branch)
+}
+func (Gitx) PackageLines(repo, base, branch string) ([]gitx.PackageLines, error) {
+	return gitx.PackageLineCounts(repo, base, branch)
 }
 func (Gitx) ChangedFiles(dir, base string) ([]string, error) {
 	return gitx.ChangedFiles(dir, base)

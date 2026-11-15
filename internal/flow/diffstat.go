@@ -1,20 +1,19 @@
 package flow
 
-// recordDiffstat stores the diffstat of branch against base in the ledger,
-// before the branch lands, so the summary can show it after the branch is
-// gone. A diffstat that git cannot produce records nothing and never blocks
-// the landing; only a ledger write failure is returned.
+import "github.com/mfh7/anjir/v2/internal/report"
+
+// recordDiffstat stores the diffstat of branch against base, with the package
+// line block, before the branch lands; a git failure records nothing.
 func (d Deps) recordDiffstat(id, repo, base, branch string) error {
 	stat, err := d.Git.DiffStat(repo, base, branch)
 	if err != nil {
 		return nil
 	}
-	return d.Ledger.SetDiffstat(id, stat)
+	return d.Ledger.SetDiffstat(id, stat+d.packageLines(repo, base, branch))
 }
 
 // reviewDiffstat is the diffstat of the worktree's branch against base, as the
-// reviewer reads it. A git failure is named in its place, so the review still
-// runs on the diff itself.
+// reviewer reads it; a git failure is named in its place.
 func (d Deps) reviewDiffstat(dir, base string) string {
 	stat, err := d.Git.DiffStat(dir, base, "HEAD")
 	if err != nil {
@@ -23,5 +22,19 @@ func (d Deps) reviewDiffstat(dir, base string) string {
 	if stat == "" {
 		return "(no changes)"
 	}
-	return stat
+	return stat + d.packageLines(dir, base, "HEAD")
+}
+
+// packageLines is the package line block appended to a diffstat, or one line
+// naming why it is missing; a line count is a signal, never a gate.
+func (d Deps) packageLines(repo, base, branch string) string {
+	pkgs, err := d.Git.PackageLines(repo, base, branch)
+	if err != nil {
+		return "\nPackage lines: unavailable (" + err.Error() + ")"
+	}
+	block := report.PackageLinesBlock(pkgs)
+	if block == "" {
+		return ""
+	}
+	return "\n" + block
 }

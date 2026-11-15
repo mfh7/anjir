@@ -3,7 +3,11 @@ package flow
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/gitx"
+	"github.com/mfh7/anjir/v2/internal/report"
 )
 
 // landingSnapshot records the task's stored diffstat at the moment Land is
@@ -87,5 +91,80 @@ func TestDiffstatErrorStillLands(t *testing.T) {
 	task, err := e.led.Task(id)
 	if err != nil || task.Diffstat != "" {
 		t.Fatalf("stored diffstat = %q, %v; want none", task.Diffstat, err)
+	}
+}
+
+// TestRecordDiffstatAppendsPackageLines: the stored diffstat holds the
+// diffstat and then the package line block.
+func TestRecordDiffstatAppendsPackageLines(t *testing.T) {
+	e := newEnv(t)
+	e.git.stat = fakeStat
+	e.git.pkgs = []gitx.PackageLines{{Dir: "internal/app", Before: 5720, After: 5760}}
+	e.herdr.onRun = e.workerReports("did the thing")
+	var seen []string
+	landingSnapshot(e, &seen)
+
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	want := fakeStat + "\n" + report.PackageLinesBlock(e.git.pkgs)
+	if len(seen) != 1 || seen[0] != want {
+		t.Fatalf("diffstat at Land = %q, want %q", seen, want)
+	}
+	task, err := e.led.Task(id)
+	if err != nil || task.Diffstat != want {
+		t.Fatalf("stored diffstat = %q, %v; want %q", task.Diffstat, err, want)
+	}
+}
+
+// TestPackageLinesErrorStillLands: a failing package count stores the
+// diffstat plus one "unavailable" line and does not stop the landing.
+func TestPackageLinesErrorStillLands(t *testing.T) {
+	e := newEnv(t)
+	e.git.stat = fakeStat
+	e.git.pkgErr = errors.New("git grep failed")
+	e.herdr.onRun = e.workerReports("did the thing")
+
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(e.git.landed) != 1 {
+		t.Fatalf("landed = %v, want one landing", e.git.landed)
+	}
+	want := fakeStat + "\nPackage lines: unavailable (git grep failed)"
+	task, err := e.led.Task(id)
+	if err != nil || task.Diffstat != want {
+		t.Fatalf("stored diffstat = %q, %v; want %q", task.Diffstat, err, want)
+	}
+	wantStatus(t, e.led, id, "done")
+}
+
+// TestReviewDiffstatShowsPackageLines: the reviewer's prompt carries the
+// package line block after the diffstat.
+func TestReviewDiffstatShowsPackageLines(t *testing.T) {
+	e := newEnv(t)
+	withOther(&e)
+	e.git.stat = fakeStat
+	e.git.pkgs = []gitx.PackageLines{{Dir: "internal/app", Before: 5720, After: 5760}}
+	var reviewerArgv []string
+	route := routeRuns(e, e.workerReports("did it"), okVerdict)
+	e.herdr.onRun = func(dir string, argv []string) {
+		if strings.Contains(argv[len(argv)-1], reviewerMarker) {
+			reviewerArgv = argv
+		}
+		route(dir, argv)
+	}
+
+	if _, err := Run(context.Background(), e.deps, e.repo, e.project, reviewedReq()); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if reviewerArgv == nil {
+		t.Fatal("reviewer was not launched")
+	}
+	prompt := reviewerArgv[len(reviewerArgv)-1]
+	if !strings.Contains(prompt, report.PackageLinesBlock(e.git.pkgs)) {
+		t.Fatalf("reviewer prompt lacks the package block:\n%s", prompt)
 	}
 }

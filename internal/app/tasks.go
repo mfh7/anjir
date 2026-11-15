@@ -168,6 +168,13 @@ func diffstat(repo, base string, t ledger.Task) string {
 	if err != nil {
 		return fmt.Sprintf("unavailable (branch %s is gone after landing)", t.Branch)
 	}
+	pkgs, err := gitx.PackageLineCounts(repo, base, t.Branch)
+	if err != nil {
+		return out + "\nPackage lines: unavailable (" + err.Error() + ")"
+	}
+	if block := report.PackageLinesBlock(pkgs); block != "" {
+		return out + "\n" + block
+	}
 	return out
 }
 

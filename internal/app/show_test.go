@@ -222,3 +222,49 @@ func TestShowSpecParent(t *testing.T) {
 		t.Errorf("show output = %q, want no unavailable diffstat", text)
 	}
 }
+
+// TestShowLiveBranchAddsPackageLines: a task without a stored diffstat, whose
+// branch still exists, gets the live diffstat and the package line block.
+func TestShowLiveBranchAddsPackageLines(t *testing.T) {
+	isolateSessions(t)
+	repo := initRepo(t)
+	writeProject(t, repo, "true", filepath.Join(t.TempDir(), "wt"))
+	a := app.New(app.Opts{})
+	if _, err := a.Init(repo, nil); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	commitAll(t, repo, "config")
+	git(t, repo, "checkout", "-b", "t/1-live")
+	if err := os.MkdirAll(filepath.Join(repo, "pkg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "pkg", "a.go"), []byte("package pkg\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	commitAll(t, repo, "add a package")
+	git(t, repo, "checkout", "main")
+
+	l := openLedger(t, repo)
+	id, err := l.NewTask("Live", "one-shot", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.SetBranch(id, "t/1-live"); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.SetStatus(id, "stopped"); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := a.Show(repo, id, &out); err != nil {
+		t.Fatalf("Show: %v", err)
+	}
+	text := out.String()
+	if !strings.Contains(text, "pkg/a.go") {
+		t.Errorf("show output lacks the live diffstat:\n%s", text)
+	}
+	if !strings.Contains(text, "Package lines (non-test .go, before -> after;") || !strings.Contains(text, "  pkg new -> 1\n") {
+		t.Errorf("show output lacks the package line block:\n%s", text)
+	}
+}
