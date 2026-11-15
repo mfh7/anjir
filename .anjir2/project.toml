@@ -5,6 +5,11 @@ worker_timeout_minutes = 60
 cmd  = "go test ./... -count=1 -v -run '^({names})$'"
 pass = "--- PASS: {name} "
 
+# A new package under internal/ needs the dependency check (D-175).
+[[scope.require]]
+new_under = "internal/"
+needs     = "internal/depcheck"
+
 # Backup lane for the code-writer seat: Z.ai is not used Monday to Friday 13:00 to 17:00 WIB
 # (kenari/glm-5-3-flash is the same model as zai/glm-5.3-flash)
 [[roster]]

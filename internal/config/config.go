@@ -88,6 +88,9 @@ type Project struct {
 	// Rules is the [rules.<id>] table: the rules this repository gives its own
 	// seats. A locked user rule still wins over a project rule of the same id.
 	Rules map[string]ProjectRule `toml:"rules"`
+	// Scope is the [scope] section: rules on a task's --scope before a flow
+	// starts.
+	Scope ScopeConfig `toml:"scope"`
 }
 
 // Load reads <repoRoot>/.anjir2/project.toml and returns the Project configuration.
@@ -173,6 +176,9 @@ func Load(repoRoot string) (Project, error) {
 		return p, err
 	}
 	if err := checkSeats(p, md, configPath, repoRoot); err != nil {
+		return p, err
+	}
+	if err := checkScope(&p, md, configPath); err != nil {
 		return p, err
 	}
 

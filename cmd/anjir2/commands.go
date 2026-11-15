@@ -113,7 +113,7 @@ type appRunner interface {
 // from --facts, else one-shot. A handled failure prints the ID too, then the
 // error.
 func cmdRun(ctx context.Context, args []string) error {
-	const usageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--decision D-n] [--no-board] [--no-watchdog] [--no-notify]`
+	const usageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--new a/,b.go] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--decision D-n] [--no-board] [--no-watchdog] [--no-notify]`
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	harness := fs.String("harness", "", "writer harness (default: the seat.<writer seat>.harness setting, else the roster)")
@@ -122,6 +122,7 @@ func cmdRun(ctx context.Context, args []string) error {
 	tierFlag := fs.String("tier", "", "force the tier: one-shot, reviewed or spec (wins over --facts)")
 	facts := fs.String("facts", "", "comma-separated tier facts: multi-session, several-modules, public-interface, data, security, review")
 	scopeFlag := fs.String("scope", "", "comma-separated paths the task may change, relative to the repo root (a file, or a dir with or without a trailing slash; default: no limit)")
+	newFlag := fs.String("new", "", "comma-separated paths the ticket creates, relative to the repo root; a scope entry that does not exist must be listed here")
 	seatFlag := fs.String("seat", "", "writer seat: a seat that writes (default: the one seat whose paths cover every --scope entry, else the seat of the writer role in [roles])")
 	testCmd := fs.String("test-cmd", "", "test command for this task instead of the project test_cmd (run in the task worktree)")
 	requireTests := fs.String("require-tests", "", "comma-separated test names that must exist and pass (needs [required_tests] in .anjir2/project.toml)")
@@ -144,6 +145,10 @@ func cmdRun(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	newPaths, err := flow.ParseScope(*newFlag)
+	if err != nil {
+		return err
+	}
 	requiredTests, err := flow.ParseRequiredTests(*requireTests)
 	if err != nil {
 		return err
@@ -151,6 +156,13 @@ func cmdRun(ctx context.Context, args []string) error {
 	repo, err := repoRoot()
 	if err != nil {
 		return err
+	}
+	warnings, err := app.CheckScope(repo, task, scope, newPaths)
+	if err != nil {
+		return err
+	}
+	for _, w := range warnings {
+		fmt.Fprintln(os.Stderr, w)
 	}
 	t, reason, err := app.ResolveTier(*tierFlag, *facts)
 	if err != nil {
