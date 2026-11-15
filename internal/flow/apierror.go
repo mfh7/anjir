@@ -5,9 +5,9 @@ import (
 	"time"
 )
 
-// defaultAPIBackoff is how long a transient API error may stay the agent's
-// newest record before the guard prompts the agent; Deps.APIBackoff overrides it.
-const defaultAPIBackoff = time.Minute
+// defaultAPIBackoff is how long a provider error may stay the agent's newest
+// record before the guard acts; Deps.APIBackoff overrides it.
+const defaultAPIBackoff = 30 * time.Second
 
 // APIRecord is a Claude API error record from the agent's own session file, as
 // the guard reads it. It mirrors the reader's record so flow does not import
@@ -76,4 +76,13 @@ func (d Deps) apiBackoff() time.Duration {
 		return d.APIBackoff
 	}
 	return defaultAPIBackoff
+}
+
+// apiGraceStart is when the grace of an episode starts: the record's own time,
+// or now when that time is absent or ahead of the clock.
+func apiGraceStart(r APIRecord, now time.Time) time.Time {
+	if r.At.IsZero() || r.At.After(now.Add(2*time.Second)) {
+		return now
+	}
+	return r.At
 }

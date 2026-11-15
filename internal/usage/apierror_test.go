@@ -178,8 +178,8 @@ func TestLastAPIErrorNoSessionIsNotAnError(t *testing.T) {
 	if e, ok, err := loc.LastAPIError("claude", "/work/other"); e != (APIError{}) || ok || err != nil {
 		t.Fatalf("only non-jsonl files = %+v, %v, %v; want zero, false, nil", e, ok, err)
 	}
-	if _, _, err := loc.LastAPIError("pi", "/work/x"); err == nil || !strings.Contains(err.Error(), "not supported") {
-		t.Fatalf("pi: err = %v, want not supported", err)
+	if _, _, err := loc.LastAPIError("codex", "/work/x"); err == nil || !strings.Contains(err.Error(), "not supported") {
+		t.Fatalf("codex: err = %v, want not supported", err)
 	}
 }
 

@@ -22,9 +22,9 @@ func usageLocator(l *ledger.Ledger, p config.Project) usage.Locator {
 	return usage.Locator{WriterHome: value}
 }
 
-// apiErrorSource is the flow's source of a claude writer's newest API error: the
-// locator's reader, with its record turned into the flow's. Any other harness
-// gets the reader's "not supported" error, which the guard ignores.
+// apiErrorSource is the flow's source of a writer's newest provider error: the
+// locator's reader, with its record turned into the flow's. A harness the reader
+// does not support gets its "not supported" error, which the guard ignores.
 func apiErrorSource(loc usage.Locator) func(harness, dir string) (flow.APIRecord, bool, error) {
 	return func(harness, dir string) (flow.APIRecord, bool, error) {
 		e, ok, err := loc.LastAPIError(harness, dir)

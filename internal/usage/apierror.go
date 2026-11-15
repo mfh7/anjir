@@ -20,39 +20,42 @@ const apiTailBytes = 256 << 10
 // apiTextRunes bounds APIError.Text.
 const apiTextRunes = 120
 
-// APIError is a Claude API error record: a session line of type "assistant"
-// with isApiErrorMessage true.
+// APIError is a provider error record of a harness session: for claude a line
+// of type "assistant" with isApiErrorMessage true, for pi an assistant
+// message record with stopReason "error".
 type APIError struct {
-	// ID is the record's uuid; empty when the line has none.
+	// ID is the record's id; empty when the line has none.
 	ID string
 	// At is the record's timestamp; zero when absent or unreadable.
 	At time.Time
-	// Status is apiErrorStatus (0 when absent or unknown).
+	// Status is the provider status (0 when absent or unknown).
 	Status int
-	// Code is apiError, such as usage_limit_reached; empty when absent or not
-	// a string.
+	// Code is the provider code, such as usage_limit_reached; empty when
+	// absent or not a string.
 	Code string
 	// ErrorKind is the record's error field, such as rate_limit.
 	ErrorKind string
-	// Transient is apiErrorIsTransient; nil when the key is absent.
+	// Transient says whether one prompt can help the error; nil when the
+	// record has no answer of its own.
 	Transient *bool
 	// Text is the human text of the record, cut to 120 runes.
 	Text string
 }
 
-// LastAPIError reports whether the newest message record (the last line of
-// type assistant or user) of the newest session file of the claude worktree
-// cwd is a Claude API error, and returns it. Only the tail of the file is read.
-// A recovered retry writes a normal record after the error, so that is not an
-// error. Malformed lines and lines of other types are skipped. A session
-// directory that does not exist, a directory without a .jsonl session file,
-// and a file without a message record all give ok false with a nil error: no
-// session yet is not a failure. A real read error (a directory or file that
-// exists but cannot be read) is an error. Any harness other than claude is an
-// error.
+// LastAPIError reports whether the newest message record of the newest session
+// file of the worktree cwd is a provider error, and returns it. The harness
+// decides the record shape. Only the tail of the file is read. A recovered
+// retry writes a normal record after the error, so that is not an error.
+// Malformed lines and lines of other types are skipped. A session directory
+// that does not exist, a directory without a .jsonl session file, and a file
+// without a message record all give ok false with a nil error: no session yet
+// is not a failure. A real read error (a directory or file that exists but
+// cannot be read) is an error. A harness without a reader is an error.
 func (l Locator) LastAPIError(harnessName, cwd string) (APIError, bool, error) {
-	if harnessName != "claude" {
-		return APIError{}, false, fmt.Errorf("usage: api errors of harness %q: not supported (supported: claude)", harnessName)
+	switch harnessName {
+	case "claude", "pi":
+	default:
+		return APIError{}, false, fmt.Errorf("usage: api errors of harness %q: not supported (supported: claude, pi)", harnessName)
 	}
 	if cwd == "" {
 		return APIError{}, false, errNoCwd
@@ -92,14 +95,17 @@ func (l Locator) LastAPIError(harnessName, cwd string) (APIError, bool, error) {
 	if newest == "" {
 		return APIError{}, false, nil // no session file yet
 	}
+	if harnessName == "pi" {
+		return lastPiAPIErrorInFile(filepath.Join(dir, newest))
+	}
 	return LastAPIErrorInFile(filepath.Join(dir, newest))
 }
 
-// LastAPIErrorInFile applies the rule of LastAPIError to one session file given
-// by its path: the newest message record of its tail is a Claude API error. A
-// missing file, and a file with no message record, give ok false with a nil
-// error. Any other read error is an error. LastAPIError calls it for the newest
-// session file, so the two cannot disagree.
+// LastAPIErrorInFile applies the rule of LastAPIError to one claude session
+// file given by its path: the newest message record of its tail is a Claude API
+// error. A missing file, and a file with no message record, give ok false with
+// a nil error. Any other read error is an error. LastAPIError calls it for the
+// newest claude session file, so the two cannot disagree.
 func LastAPIErrorInFile(path string) (APIError, bool, error) {
 	tail, err := readTail(path, apiTailBytes)
 	if errors.Is(err, fs.ErrNotExist) {

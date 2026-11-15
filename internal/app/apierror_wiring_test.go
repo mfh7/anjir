@@ -9,11 +9,10 @@ import (
 	"github.com/mfh7/anjir/v2/internal/config"
 )
 
-// TestFlowDepsAPIErrorSourceForClaudeNotPi: flowDeps sets the API error reader;
-// a claude writer's newest error record comes through, and pi gets no record
-// (the reader refuses the harness, which the guard ignores).
-func TestFlowDepsAPIErrorSourceForClaudeNotPi(t *testing.T) {
-	l, _, wt, _, env := locEnv(t)
+// TestFlowDepsAPIErrorSourceForClaudeAndPi: flowDeps sets the API error reader;
+// a claude writer's newest error record comes through, and so does a pi writer's.
+func TestFlowDepsAPIErrorSourceForClaudeAndPi(t *testing.T) {
+	l, _, wt, home, env := locEnv(t)
 	locSession(t, env, wt, locT0)
 	slug := strings.NewReplacer("/", "-", ".", "-").Replace(wt)
 	line := `{"type":"assistant","isApiErrorMessage":true,"apiErrorStatus":503,"uuid":"e1","timestamp":"2026-11-13T09:00:00Z"}` + "\n"
@@ -38,7 +37,16 @@ func TestFlowDepsAPIErrorSourceForClaudeNotPi(t *testing.T) {
 	if err != nil || !ok || rec.ID != "e1" || rec.Status != 503 || rec.Transient != nil {
 		t.Fatalf("claude: %+v, %v, %v", rec, ok, err)
 	}
-	if rec, ok, err := d.APIError("pi", wt); ok || err == nil {
-		t.Fatalf("pi: %+v, %v, %v; want no record and an error", rec, ok, err)
+	piDir := filepath.Join(home, ".pi", "agent", "sessions", "--"+strings.ReplaceAll(strings.TrimPrefix(wt, "/"), "/", "-")+"--")
+	if err := os.MkdirAll(piDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	piLine := `{"type":"message","id":"p1","timestamp":"2026-11-13T09:00:00Z","message":{"role":"assistant","stopReason":"error","responseId":"p1","errorMessage":"503: {\"code\":\"all_providers_failed\",\"message\":\"upstream unavailable\"}"}}` + "\n"
+	if err := os.WriteFile(filepath.Join(piDir, "s.jsonl"), []byte(piLine), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec, ok, err = d.APIError("pi", wt)
+	if err != nil || !ok || rec.ID != "p1" || rec.Status != 503 || rec.Code != "all_providers_failed" || rec.Transient == nil || !*rec.Transient {
+		t.Fatalf("pi: %+v, %v, %v", rec, ok, err)
 	}
 }

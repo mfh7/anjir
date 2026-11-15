@@ -36,8 +36,8 @@ type watched struct {
 	// agent's: the writer's session files for a writer wait, the reviewer's own
 	// session for a reviewer wait. Nil turns the guard off for the wait.
 	activity func(harness, dir string) (time.Time, error)
-	// apiError is the source of the writer's newest API error record, for a
-	// writer wait of the claude harness; nil for a reviewer wait.
+	// apiError is the source of the writer's newest provider error record; nil
+	// for a reviewer wait.
 	apiError func(harness, dir string) (APIRecord, bool, error)
 }
 
@@ -71,12 +71,14 @@ type stallState struct {
 	unknownNoted bool
 	off          bool
 	// apiKey is the error record of the current API error episode ("" when
-	// none); apiSince is the episode's first tick, apiBlocked is set for a
-	// non-transient episode (the stall clock is paused while it lasts) and
-	// apiActed for a transient one whose prompt has been sent.
+	// none); apiSince is when its grace started, apiBlocked is set for a
+	// non-transient episode (the stall clock is paused while it lasts),
+	// apiNoted records that the api-block event was written, and apiActed is
+	// set for a transient one whose prompt has been sent.
 	apiKey     string
 	apiSince   time.Time
 	apiBlocked bool
+	apiNoted   bool
 	apiActed   bool
 }
 
@@ -145,7 +147,7 @@ func (d Deps) checkStall(ctx context.Context, w watched, st *stallState) (text s
 		return "", false, d.unknownActivity(w, st)
 	}
 	st.unknownSince = time.Time{}
-	if w.apiError != nil && w.harness == "claude" {
+	if w.apiError != nil {
 		text, got, held, err := d.checkAPIError(ctx, w, st, role)
 		if err != nil || got || held {
 			return text, got, err
@@ -253,25 +255,25 @@ func runReasonOf(reason string, cause error) string {
 	return reason
 }
 
-// checkAPIError runs on a guard tick of a claude writer wait whose activity is
+// checkAPIError runs on a guard tick of a writer wait whose activity is
 // readable, before the stall rule. It reads the newest message record of the
 // writer's session.
 //
-// While that record is a Claude API error and the agent waits for input, one
+// While that record is a provider error and the agent waits for input, one
 // episode runs. A transient error gets one "api error: <label>" watchdog event
-// and, after the backoff, one stall action (stallAction); a non-transient error
-// gets one api-block event and no prompt, and holds the stall clock: held is
-// true, so the caller takes no stall action. The task is not stopped. A
-// non-transient episode ends when the error is no longer the newest record or
-// the agent no longer waits for input: one api-clear event, and the stall clock
-// restarts from that tick. A report that is already filed wins over everything.
+// and, after the grace, one stall action (stallAction). A non-transient error
+// holds the stall clock during the grace, then writes one api-block event and
+// stops the task with an outside cause; nothing is typed into the pane. The
+// grace starts at the record's own time, or at the first tick when that time is
+// absent or ahead of the clock. A report that is already filed wins over
+// everything.
 //
 // A source error or a pane-state error takes no API action on its tick. It
 // holds the stall rule (held is true) only while a non-transient episode is
 // active, because the stall clock is paused for that episode. With no episode
 // active it holds nothing, so the normal stall rule runs on that tick: a source
-// that always fails must not hide a real stall. A transient episode whose
-// backoff has not ended holds the stall rule (held is true).
+// that always fails must not hide a real stall. An episode whose grace has not
+// ended holds the stall rule (held is true).
 func (d Deps) checkAPIError(ctx context.Context, w watched, st *stallState, role string) (text string, got, held bool, err error) {
 	rec, isErr, srcErr := w.apiError(w.harness, w.dir)
 	if srcErr != nil {
@@ -299,38 +301,42 @@ func (d Deps) checkAPIError(ctx context.Context, w watched, st *stallState, role
 	now := d.clock()
 	transient := apiTransient(rec)
 	if st.apiKey == "" {
-		st.apiKey, st.apiSince = key, now
-		kind := "watchdog"
-		if !transient {
-			kind, st.apiBlocked = "api-block", true
+		st.apiKey, st.apiSince = key, apiGraceStart(rec, now)
+		st.apiBlocked = !transient
+		if transient {
+			if err := w.note("watchdog", "api error: "+apiLabel(rec)); err != nil {
+				return "", false, false, err
+			}
 		}
-		if err := w.note(kind, "api error: "+apiLabel(rec)); err != nil {
-			return "", false, false, err
-		}
-	}
-	if !transient {
-		return "", false, true, nil
 	}
 	if st.apiActed {
 		return "", false, false, nil
 	}
 	if now.Sub(st.apiSince) < d.apiBackoff() {
-		return "", false, true, nil // the backoff comes first: no stall action before it ends
+		return "", false, true, nil // the grace comes first: no action before it ends
+	}
+	if !transient {
+		if err := w.note("api-block", "api error: "+apiLabel(rec)); err != nil {
+			return "", false, false, err
+		}
+		st.apiNoted = true
+		return "", false, false, outside(fmt.Errorf("provider error: %s; worktree kept", apiLabel(rec)))
 	}
 	st.apiActed = true
 	text, got, err = d.stallAction(ctx, w, st, role, d.apiBackoff())
 	return text, got, true, err
 }
 
-// endAPIEpisode ends the current API error episode, if any. A non-transient
-// one writes the api-clear event and restarts the stall clock from now.
+// endAPIEpisode ends the current API error episode, if any. An episode whose
+// api-block event was written gets one api-clear event, and the stall clock
+// restarts from now.
 func (d Deps) endAPIEpisode(w watched, st *stallState) error {
 	if st.apiKey == "" {
 		return nil
 	}
-	blocked := st.apiBlocked
-	st.apiKey, st.apiSince, st.apiBlocked, st.apiActed = "", time.Time{}, false, false
-	if !blocked {
+	noted := st.apiNoted
+	st.apiKey, st.apiSince, st.apiBlocked, st.apiNoted, st.apiActed = "", time.Time{}, false, false, false
+	if !noted {
 		return nil
 	}
 	st.mark = d.clock()

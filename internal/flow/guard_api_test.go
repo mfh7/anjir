@@ -12,8 +12,8 @@ import (
 )
 
 // apiRig drives checkStall one tick at a time on a fake clock with a settable
-// API error record and pane status. The stall bound is 10 minutes, the backoff
-// one minute; activity is readable but old, so the stall rule fires once the
+// API error record and pane status. The stall bound is 10 minutes, the grace
+// 30 seconds; activity is readable but old, so the stall rule fires once the
 // clock passes the bound.
 type apiRig struct {
 	t     *testing.T
@@ -83,12 +83,12 @@ func (r *apiRig) wantActions(interrupts, prompts int) {
 func TestAPITransientOneEventThenPromptAfterBackoff(t *testing.T) {
 	r := newAPIRig(t)
 	r.fail("e1", 503, "", nil)
-	for i := 0; i < 5; i++ {
-		r.ok(10 * time.Second) // 50 s: before the backoff
+	for i := 0; i < 3; i++ {
+		r.ok(10 * time.Second) // 20 s since the first tick: before the grace
 	}
 	r.wantNotes("watchdog: api error: 503")
 	r.wantActions(0, 0)
-	r.ok(25 * time.Second) // 75 s: past the backoff
+	r.ok(10 * time.Second) // 30 s since the first tick: the grace ends
 	r.wantActions(1, 1)
 	if r.st.stalls != 1 {
 		t.Fatalf("stalls = %d, want 1: the prompt counts as the first stall", r.st.stalls)
@@ -165,7 +165,7 @@ func TestAPITransientReplacedBeforeBackoffNoPrompt(t *testing.T) {
 	}
 }
 
-func TestAPINonTransientBlocksWithoutPrompt(t *testing.T) {
+func TestAPINonTransientStopsAfterGrace(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		status int
@@ -183,12 +183,15 @@ func TestAPINonTransientBlocksWithoutPrompt(t *testing.T) {
 	} {
 		r := newAPIRig(t)
 		r.fail("e1", c.status, c.code, c.tr)
-		for i := 0; i < 5; i++ {
-			r.ok(time.Minute)
+		r.ok(time.Second) // the episode starts and holds the stall clock
+		r.wantNotes()
+		_, _, err := r.tick(30 * time.Second)
+		if !isOutside(err) || stopCause(err) != causeOutside {
+			t.Fatalf("%s: err = %v, want an outside stop", c.name, err)
 		}
-		// Hours of silence, many times the stall bound: the stall clock is paused.
-		r.ok(2 * time.Hour)
-		r.ok(2 * time.Hour)
+		if !strings.Contains(err.Error(), "provider error: "+c.label+"; worktree kept") {
+			t.Fatalf("%s: err = %v", c.name, err)
+		}
 		r.wantNotes("api-block: api error: " + c.label)
 		r.wantActions(0, 0)
 		if r.st.stalls != 0 || r.st.off {
@@ -197,67 +200,50 @@ func TestAPINonTransientBlocksWithoutPrompt(t *testing.T) {
 	}
 }
 
-func TestAPINonTransientClearsWhenRecordReplaced(t *testing.T) {
+func TestAPINonTransientClearsBeforeGrace(t *testing.T) {
 	r := newAPIRig(t)
 	r.fail("e1", 429, "usage_limit_reached", nil)
-	r.ok(time.Minute)
-	r.ok(3 * time.Hour)
+	r.ok(time.Second) // the episode starts
 	r.recover()
-	r.ok(time.Minute)
-	r.wantNotes("api-block: api error: usage_limit_reached", "api-clear: api error cleared")
-	if !r.st.mark.Equal(r.clk.now) {
-		t.Fatalf("mark = %v, want now %v", r.st.mark, r.clk.now)
-	}
-	// Silence counts from the clear, not from the old mark: no stall yet.
+	r.ok(time.Second) // the episode ends before its grace: no event, no stop
+	r.wantNotes()
+	r.wantActions(0, 0)
+	// The silence after the clear still stalls as usual.
 	r.ok(9 * time.Minute)
 	r.wantActions(0, 0)
-	if len(r.notes) != 2 {
-		t.Fatalf("notes = %q", r.notes)
-	}
-	// A later real stall is counted from that moment.
 	r.ok(2 * time.Minute)
 	r.wantActions(1, 1)
 	if r.st.stalls != 1 {
 		t.Fatalf("stalls = %d", r.st.stalls)
 	}
-	// A new error record is a new episode with a new api-block.
-	r.fail("e2", 429, "usage_limit_reached", nil)
-	r.ok(time.Second)
-	if got := r.notes[len(r.notes)-1]; got != "api-block: api error: usage_limit_reached" {
-		t.Fatalf("notes = %q", r.notes)
-	}
-	r.ok(time.Second)
-	n := 0
-	for _, l := range r.notes {
-		if strings.HasPrefix(l, "api-block") {
-			n++
-		}
-	}
-	if n != 2 {
-		t.Fatalf("api-block events = %d, want 2", n)
-	}
 }
 
-func TestAPINonTransientClearsWhenAgentWorksAgain(t *testing.T) {
+func TestAPINonTransientAgentWorksBeforeGraceNoStop(t *testing.T) {
 	r := newAPIRig(t)
 	r.fail("e1", 403, "", nil)
-	r.ok(time.Minute)
+	r.ok(time.Second) // the episode starts
 	r.e.herdr.status = "working"
-	r.ok(time.Minute)
-	r.ok(time.Minute)
-	r.wantNotes("api-block: api error: 403", "api-clear: api error cleared")
-	if !r.st.mark.Equal(r.clk.now.Add(-time.Minute)) {
-		t.Fatalf("mark = %v, want the tick of the clear", r.st.mark)
+	r.ok(time.Second) // the agent works again: the episode ends
+	r.ok(time.Second)
+	r.wantNotes()
+	r.wantActions(0, 0)
+	if r.st.apiKey != "" || r.st.apiBlocked {
+		t.Fatalf("episode = %q, blocked = %v; want none", r.st.apiKey, r.st.apiBlocked)
 	}
 }
 
-func TestAPINonTransientNewRecordWhileBlocked(t *testing.T) {
+func TestAPINonTransientNewRecordBeforeGrace(t *testing.T) {
 	r := newAPIRig(t)
 	r.fail("e1", 403, "", nil)
-	r.ok(time.Minute)
+	r.ok(time.Second) // the first episode starts
 	r.fail("e2", 401, "", nil)
-	r.ok(time.Minute)
-	r.wantNotes("api-block: api error: 403", "api-clear: api error cleared", "api-block: api error: 401")
+	r.ok(time.Second) // a new record ends it and starts a new episode
+	r.wantNotes()
+	_, _, err := r.tick(30 * time.Second)
+	if !isOutside(err) || !strings.Contains(err.Error(), "provider error: 401") {
+		t.Fatalf("err = %v, want the second record's outside stop", err)
+	}
+	r.wantNotes("api-block: api error: 401")
 }
 
 func TestAPIWorkerTimeoutStillEndsTheWait(t *testing.T) {
@@ -308,27 +294,21 @@ func TestAPISourceOrPaneErrorDoNothing(t *testing.T) {
 	r.ok(5 * time.Minute)
 	r.wantNotes()
 	r.wantActions(0, 0)
-	// A blocked episode stays blocked through a source error.
+	// A non-transient episode holds through a source error during its grace.
 	r = newAPIRig(t)
 	r.fail("e1", 403, "", nil)
-	r.ok(time.Minute)
+	r.ok(10 * time.Second)
 	r.srcEr = errors.New("unreadable")
 	r.ok(3 * time.Hour)
-	r.wantNotes("api-block: api error: 403")
+	r.wantNotes()
 	r.wantActions(0, 0)
+	if !r.st.apiBlocked {
+		t.Fatal("the episode must still hold")
+	}
 }
 
-func TestAPIOffForOtherHarnessAndNilSource(t *testing.T) {
+func TestAPIOffForNilSource(t *testing.T) {
 	r := newAPIRig(t)
-	r.w.harness = "pi"
-	r.fail("e1", 503, "", nil)
-	r.ok(time.Minute)
-	r.wantNotes()
-	// A plain silence still stalls as before.
-	r.ok(11 * time.Minute)
-	r.wantActions(1, 1)
-
-	r = newAPIRig(t)
 	r.w.apiError = nil
 	r.ok(time.Minute)
 	r.ok(11 * time.Minute)
@@ -381,44 +361,41 @@ func TestAPISourceAlwaysErrorsStillStalls(t *testing.T) {
 	}
 }
 
-// A block episode that is active holds the stall rule through a source error
-// and a pane error, until the episode ends.
+// A non-transient episode that is active holds the stall rule through a source
+// error and a pane error, until the source is readable again.
 func TestAPIBlockedEpisodeHoldsThroughReadErrors(t *testing.T) {
 	r := newAPIRig(t)
 	r.fail("e1", 403, "", nil)
-	r.ok(time.Minute)
+	r.ok(10 * time.Second) // the episode starts, inside its grace
 	r.srcEr = errors.New("unreadable")
-	r.ok(3 * time.Hour)
+	r.ok(3 * time.Hour) // held: no stop while the source is unreadable
 	r.srcEr = nil
 	r.e.herdr.paneErr = errors.New("herdr down")
-	r.ok(3 * time.Hour)
-	r.wantNotes("api-block: api error: 403")
+	r.ok(3 * time.Hour) // held: no stop while the pane state is unknown
+	r.wantNotes()
 	r.wantActions(0, 0)
 	if !r.st.apiBlocked || r.st.stalls != 0 {
 		t.Fatalf("apiBlocked = %v, stalls = %d: the episode must still hold", r.st.apiBlocked, r.st.stalls)
 	}
-	// The episode ends when the record is replaced: the stall clock restarts
-	// from that tick, and the silence after it stalls as usual.
+	// The pane state is readable again: the grace is long past, so it stops.
 	r.e.herdr.paneErr = nil
-	r.recover()
-	r.ok(time.Minute)
-	r.wantNotes("api-block: api error: 403", "api-clear: api error cleared")
-	r.ok(9 * time.Minute)
-	r.wantActions(0, 0)
-	r.ok(2 * time.Minute)
-	r.wantActions(1, 1)
+	_, _, err := r.tick(time.Minute)
+	if !isOutside(err) {
+		t.Fatalf("err = %v, want an outside stop", err)
+	}
+	r.wantNotes("api-block: api error: 403")
 }
 
 // A transient error first seen after the stall bound still waits its full
-// backoff: the prompt comes from the api rule, one minute after the first tick.
+// grace: the prompt comes from the api rule, 30 seconds after the first tick.
 func TestAPITransientWaitsFullBackoffEvenPastStallBound(t *testing.T) {
 	r := newAPIRig(t)
 	r.fail("e1", 503, "", nil)
 	r.ok(11 * time.Minute)
 	r.wantActions(0, 0)
-	r.ok(30 * time.Second)
+	r.ok(20 * time.Second)
 	r.wantActions(0, 0)
-	r.ok(40 * time.Second)
+	r.ok(10 * time.Second)
 	r.wantActions(1, 1)
 	if r.st.stalls != 1 {
 		t.Fatalf("stalls = %d, want 1", r.st.stalls)
