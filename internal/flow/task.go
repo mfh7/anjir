@@ -78,7 +78,7 @@ func (t *taskState) finish(ctx context.Context, d Deps) (string, error) {
 	}
 	// The tests and the path scope gate the work before the reviewer or the
 	// land sees it; a failure gets the one fix round inside gateWork.
-	w := work{id: t.id, repo: t.repo, dir: t.dir, base: t.base, pane: t.pane, harness: t.req.Harness, model: t.req.Model, actor: t.req.WriterActor, seat: d.writerSeat(t.req), testCmd: t.p.TestCmd, extraTestCmd: t.req.ExtraTestCmd, scope: t.req.Scope, reserved: t.req.Reserved, note: note, runs: t.runs}
+	w := work{id: t.id, repo: t.repo, dir: t.dir, base: t.base, pane: t.pane, harness: t.req.Harness, model: t.req.Model, actor: t.req.WriterActor, seat: d.writerSeat(t.req), testCmd: t.p.TestCmd, extraTestCmd: t.req.ExtraTestCmd, scope: t.req.Scope, reserved: t.req.Reserved, note: note, runs: t.runs, writerUserRules: t.req.WriterUserRules}
 	if err := d.gateWork(ctx, w); err != nil {
 		return t.id, t.fail(ctx, d, stopReason(err), err)
 	}

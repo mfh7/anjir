@@ -140,3 +140,71 @@ func sortedKeys[V any](m map[string]V) []string {
 	sort.Strings(keys)
 	return keys
 }
+
+// SeatRules returns the rules that apply to a seat name, sorted by id. Each
+// rule carries the U-n of its latest history row (0 when missing). A seat name
+// matches when Seats.All is true, or when the name is in Seats.Names.
+func SeatRules(fileRules map[string]Rule, entries []Entry, seat string) []Listed {
+	latest := Latest(entries)
+	var matched []Listed
+	for _, id := range sortedKeys(fileRules) {
+		rule := fileRules[id]
+		if !appliesToSeat(rule.Seats, seat) {
+			continue
+		}
+		item := Listed{Rule: rule}
+		if e, ok := latest[id]; ok {
+			item.Row = e.Row
+		}
+		matched = append(matched, item)
+	}
+	return matched
+}
+
+// appliesToSeat reports whether a rule's seats includes the seat name.
+func appliesToSeat(seats Seats, seat string) bool {
+	if seats.All {
+		return true
+	}
+	for _, name := range seats.Names {
+		if name == seat {
+			return true
+		}
+	}
+	return false
+}
+
+// RenderRulesBlock renders the rules as a text block. For each rule: a line
+// `U-<n> <id>` plus ` (locked)` when locked, the words line `words: <words>`
+// byte for byte, and, when set, `translation (added): <translation>`.
+// A rule without a history row shows `U-?`. No rules -> empty string.
+func RenderRulesBlock(rules []Listed) string {
+	if len(rules) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for _, r := range rules {
+		uid := "U-?"
+		if r.Row > 0 {
+			uid = fmt.Sprintf("U-%d", r.Row)
+		}
+		locked := ""
+		if r.Rule.Locked {
+			locked = " (locked)"
+		}
+		b.WriteString(fmt.Sprintf("%s %s%s\n", uid, r.Rule.ID, locked))
+		b.WriteString(fmt.Sprintf("words: %s\n", r.Rule.Words))
+		if r.Rule.Translation != "" {
+			b.WriteString(fmt.Sprintf("translation (added): %s\n", r.Rule.Translation))
+		}
+	}
+	return b.String()
+}
+
+// SeatRulesBlock returns the rendered rules block for a seat from already
+// loaded rules and history entries. It does not load or parse files itself.
+// A seat with no matching rules returns an empty string.
+func SeatRulesBlock(fileRules map[string]Rule, entries []Entry, seat string) string {
+	rules := SeatRules(fileRules, entries, seat)
+	return RenderRulesBlock(rules)
+}

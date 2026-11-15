@@ -133,7 +133,7 @@ func (d Deps) reviewed(ctx context.Context, s reviewStep, testCmd string) error 
 
 // review runs the first review: the reviewer's prompt on the worktree branch.
 func (d Deps) review(ctx context.Context, s reviewStep) (verdict, error) {
-	prompt := reviewerPrompt(s.req.ReviewerProfile, s.req.ReviewerTextRule, s.req.Prompt, d.agentPrompt(s.id, s.dir), s.base, s.req.Scope, d.reviewDiffstat(s.dir, s.base))
+	prompt := reviewerPromptWithRules(s.req.ReviewerProfile, s.req.ReviewerTextRule, s.req.ReviewerUserRules, s.req.Prompt, d.agentPrompt(s.id, s.dir), s.base, s.req.Scope, d.reviewDiffstat(s.dir, s.base))
 	return d.reviewer(ctx, s, reviewRound{prompt: prompt, label: "reviewer"})
 }
 
@@ -288,7 +288,7 @@ func (d Deps) reviewFix(ctx context.Context, s reviewStep, pane, testCmd, findin
 	if err != nil {
 		return fmt.Errorf("start the fix run: %w", err)
 	}
-	if err := d.Herdr.Prompt(ctx, pane, reviewFixPrompt(d.agentPrompt(s.id, s.dir), findings)); err != nil {
+	if err := d.Herdr.Prompt(ctx, pane, reviewFixPromptWithRules(s.req.WriterUserRules, d.agentPrompt(s.id, s.dir), findings)); err != nil {
 		return fmt.Errorf("review fix prompt failed: %w", err)
 	}
 	if err := s.note("dispatch", "fix: re-prompted the worker with the review findings"); err != nil {

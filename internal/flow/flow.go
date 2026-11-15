@@ -156,6 +156,14 @@ type Request struct {
 	// PlanProfile is the plan-writer seat's profile, which opens the spec
 	// phase's plan prompt. Empty means no profile.
 	PlanProfile string
+	// WriterUserRules, ReviewerUserRules, SpecUserRules and PlanUserRules are the
+	// user rules blocks of the writer, reviewer, spec and plan seats. Each block
+	// is the rendered text of the rules that apply to that seat. Empty means no
+	// rules apply.
+	WriterUserRules   string
+	ReviewerUserRules string
+	SpecUserRules     string
+	PlanUserRules     string
 	// WriterClaudeHome is the Claude profile folder of the code writer
 	// (the setting seat.code-writer.claude-home). When it is not empty and the
 	// writer's harness is claude, the writer starts with CLAUDE_CONFIG_DIR set
@@ -295,7 +303,7 @@ func runTask(ctx context.Context, d Deps, repo string, p config.Project, r Reque
 		return t.runSpec(ctx, d)
 	}
 
-	prompt := workerPrompt(r.WriterProfile, r.WriterTextRule, r.Prompt, d.agentPrompt(id, wtDir), r.Scope)
+	prompt := workerPromptWithRules(r.WriterProfile, r.WriterTextRule, r.WriterUserRules, r.Prompt, d.agentPrompt(id, wtDir), r.Scope)
 	argv, err := harness.Build(d.Harnesses[r.Harness], harness.Opts{Model: r.Model, Effort: r.Effort, Prompt: prompt})
 	if err != nil {
 		return id, t.fail(ctx, d, err.Error(), err)

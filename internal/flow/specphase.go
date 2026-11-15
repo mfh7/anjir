@@ -92,7 +92,7 @@ func (d Deps) specPhase(ctx context.Context, st specState) (specResult, error) {
 		return stop(err.Error(), err)
 	}
 
-	specRun := specPrompt(d.roles().Spec, st.req.SpecProfile, st.req.SpecTextRule, st.req.Prompt, d.agentPrompt(st.id, st.dir), st.req.Scope)
+	specRun := specPromptWithRules(d.roles().Spec, st.req.SpecProfile, st.req.SpecTextRule, st.req.SpecUserRules, st.req.Prompt, d.agentPrompt(st.id, st.dir), st.req.Scope)
 	if err := d.phaseAgent(ctx, st, panes, d.roles().Spec, "spec phase", specRun); err != nil {
 		return stop(err.Error(), err)
 	}
@@ -111,7 +111,7 @@ func (d Deps) specPhase(ctx context.Context, st specState) (specResult, error) {
 	// worker role, so the inbox is drained before the plan launch, as the fix
 	// rounds drain it.
 	d.discardReports(ctx, st.id, d.roles().Writer)
-	planRun := planPrompt(d.roles().Plan, st.req.PlanProfile, st.req.PlanTextRule, st.req.Prompt, d.agentPrompt(st.id, st.dir), st.req.Scope)
+	planRun := planPromptWithRules(d.roles().Plan, st.req.PlanProfile, st.req.PlanTextRule, st.req.PlanUserRules, st.req.Prompt, d.agentPrompt(st.id, st.dir), st.req.Scope)
 	if err := d.phaseAgent(ctx, st, panes, d.roles().Plan, "plan phase", planRun); err != nil {
 		return stop(err.Error(), err)
 	}

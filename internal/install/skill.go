@@ -3,11 +3,14 @@ package install
 import (
 	"bytes"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"text/template"
 
 	"github.com/mfh7/anjir/v2/assets"
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/rules"
 )
 
 // Marker is the line after the frontmatter that says install wrote the file.
@@ -52,6 +55,7 @@ type skillData struct {
 	Position string
 	Duties   string
 	Profile  string
+	Rules    string
 }
 
 // Skill returns the text of the skill of the manager role's seat. It fails only
@@ -85,11 +89,37 @@ func renderSkill(name, text string, seat config.Seat) (string, error) {
 		return "", fmt.Errorf("skill %s: %w", name, err)
 	}
 	var b bytes.Buffer
-	data := skillData{Marker: Marker, Position: seat.Position, Duties: seat.Duties, Profile: seat.Profile}
+	rulesBlock, warn := seatRulesBlock(seat.Name)
+	if warn != "" {
+		fmt.Fprintf(os.Stderr, "warning: %s\n", warn)
+	}
+	data := skillData{Marker: Marker, Position: seat.Position, Duties: seat.Duties, Profile: seat.Profile, Rules: rulesBlock}
 	if err := tmpl.Execute(&b, data); err != nil {
 		return "", fmt.Errorf("skill %s: %w", name, err)
 	}
 	return b.String(), nil
+}
+
+// seatRulesBlock returns the rules block for a seat from the real store. A file
+// that does not parse returns an empty block and a warning string.
+func seatRulesBlock(seat string) (block string, warn string) {
+	store, err := rules.NewStore()
+	if err != nil {
+		return "", ""
+	}
+	fileRules, err := rules.LoadFile(store.File)
+	if err != nil {
+		return "", "~/.anjir2/rules.toml does not parse; skills written without user rules"
+	}
+	entries, err := rules.LoadHistory(store.DB)
+	if err != nil {
+		return "", ""
+	}
+	block = rules.SeatRulesBlock(fileRules, entries, seat)
+	if block == "" {
+		return "No user rules apply to this seat.\n", ""
+	}
+	return block, ""
 }
 
 // seatOf returns the seat a skill is built from, and false for another name.
@@ -100,4 +130,35 @@ func seatOf(skill string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// RulesOutOfDate reports whether the installed seat skills are older than the
+// rules file. It compares the mtime of ~/.anjir2/rules.toml with the mtime of
+// the installed SKILL.md of the session's seat skill in the Claude target.
+// A missing skill or rules file returns false.
+func RulesOutOfDate(seat string) bool {
+	store, err := rules.NewStore()
+	if err != nil {
+		return false
+	}
+	fi, err := os.Stat(store.File)
+	if err != nil {
+		return false
+	}
+	rulesMtime := fi.ModTime()
+
+	claudeDir := os.Getenv("CLAUDE_CONFIG_DIR")
+	if claudeDir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return false
+		}
+		claudeDir = filepath.Join(home, ".claude")
+	}
+	skillPath := filepath.Join(claudeDir, "skills", "anjir2-"+seat, "SKILL.md")
+	sfi, err := os.Stat(skillPath)
+	if err != nil {
+		return false
+	}
+	return sfi.ModTime().Before(rulesMtime)
 }

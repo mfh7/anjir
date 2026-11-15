@@ -44,6 +44,8 @@ type work struct {
 	reserved     []Reserved
 	note         func(kind, line string) error
 	runs         *runBook
+	// writerUserRules is the user rules block for the writer seat.
+	writerUserRules string
 }
 
 // verify runs the test command in dir, then the extra check when there is one
@@ -287,7 +289,7 @@ func (d Deps) fixOnce(ctx context.Context, w work, g gate) error {
 	if err != nil {
 		return fmt.Errorf("start the fix run: %w", err)
 	}
-	if err := d.Herdr.Prompt(ctx, w.pane, fixPrompt(d.agentPrompt(w.id, w.dir), w.base, w.scope, g)); err != nil {
+	if err := d.Herdr.Prompt(ctx, w.pane, fixPromptWithRules(w.writerUserRules, d.agentPrompt(w.id, w.dir), w.base, w.scope, g)); err != nil {
 		return fmt.Errorf("fix prompt failed: %w", err)
 	}
 	if err := w.note("dispatch", fixLine(g)); err != nil {
