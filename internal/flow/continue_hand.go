@@ -19,7 +19,7 @@ const (
 
 // planHandContinue is the continue entry after a hand writer: the newest run is
 // a done hand run of the writer seat. It skips the cause and clean checks.
-func planHandContinue(in ContinueInput) (ContinuePlan, bool) {
+func planHandContinue(in ContinueInput, crash bool) (ContinuePlan, bool) {
 	run, ok := newestRun(in.Runs)
 	if !ok || run.Origin != ledger.OriginHand || run.Status != "done" {
 		return ContinuePlan{}, false
@@ -44,6 +44,9 @@ func planHandContinue(in ContinueInput) (ContinuePlan, bool) {
 	}
 	for _, r := range in.Runs {
 		if r.Status == "running" {
+			if crash {
+				return refuse("run %d (%s) is still running; a dead client with a running run is anjir2 resume's case", r.ID, r.Role)
+			}
 			return refuse("run %d (%s) is still running", r.ID, r.Role)
 		}
 	}

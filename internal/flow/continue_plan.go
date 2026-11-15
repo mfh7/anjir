@@ -57,6 +57,9 @@ type ContinueInput struct {
 	Tip string
 	// Continues is how many continues the task already used.
 	Continues int
+	// ClientDead is true when the stored client pid is positive and that
+	// process is not alive: the crash path.
+	ClientDead bool
 }
 
 // ContinuePlan is the decision: the stage, the checkpoint it follows and the
@@ -75,6 +78,9 @@ type ContinuePlan struct {
 	// HandWriter marks a plan that follows a hand writer; the executor then
 	// stops on a blocking review instead of opening a fix.
 	HandWriter bool
+	// AfterCrash marks a plan that takes over a task a dead client left
+	// working or in review; the cause check is skipped.
+	AfterCrash bool
 	Reason     string
 }
 
@@ -85,18 +91,29 @@ func PlanContinue(in ContinueInput) ContinuePlan {
 		return ContinuePlan{Reason: fmt.Sprintf(format, args...)}
 	}
 
-	if in.Task.Status != "stopped" {
+	crash := false
+	switch in.Task.Status {
+	case "stopped":
+	case "working", "review":
+		if !in.ClientDead {
+			return refuse("task status %q is not stopped", in.Task.Status)
+		}
+		crash = true
+	default:
 		return refuse("task status %q is not stopped", in.Task.Status)
 	}
-	if plan, applies := planHandContinue(in); applies {
+	if plan, applies := planHandContinue(in, crash); applies {
+		plan.AfterCrash = crash
 		return plan
 	}
-	cause, ok := lastCause(in.Events)
-	if !ok {
-		return refuse("the last stop recorded no cause; continue only follows an outside stop")
-	}
-	if cause != causeOutside {
-		return refuse("the last stop was not an outside cause (cause: %s)", cause)
+	if !crash {
+		cause, ok := lastCause(in.Events)
+		if !ok {
+			return refuse("the last stop recorded no cause; continue only follows an outside stop")
+		}
+		if cause != causeOutside {
+			return refuse("the last stop was not an outside cause (cause: %s)", cause)
+		}
 	}
 	if in.Request.tier() == TierSpec {
 		return refuse("the spec tier cannot be continued; its tickets run as tasks of their own")
@@ -115,6 +132,9 @@ func PlanContinue(in ContinueInput) ContinuePlan {
 	}
 	for _, run := range in.Runs {
 		if run.Status == "running" {
+			if crash {
+				return refuse("run %d (%s) is still running; a dead client with a running run is anjir2 resume's case", run.ID, run.Role)
+			}
 			return refuse("run %d (%s) is still running", run.ID, run.Role)
 		}
 	}
@@ -129,7 +149,9 @@ func PlanContinue(in ContinueInput) ContinuePlan {
 	if !ok {
 		return refuse("stopped inside the writer stage; continue cannot pick that up yet")
 	}
-	return planFromCheckpoint(in, cp)
+	plan := planFromCheckpoint(in, cp)
+	plan.AfterCrash = crash
+	return plan
 }
 
 // planFromCheckpoint decides the stage a checkpoint boundary continues at.

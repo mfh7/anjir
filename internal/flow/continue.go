@@ -30,6 +30,7 @@ func Continue(ctx context.Context, d Deps, repo string, p config.Project, id str
 	if err != nil {
 		return id, fmt.Errorf("%sthe client pid of %s cannot be read: %w", continueRefused, id, err)
 	}
+	clientDead := clientPID > 0 && !d.clientAlive()(clientPID)
 	task, err := d.Ledger.Task(id)
 	if err != nil {
 		return id, fmt.Errorf("%stask %s cannot be read: %w", continueRefused, id, err)
@@ -68,7 +69,7 @@ func Continue(ctx context.Context, d Deps, repo string, p config.Project, id str
 	plan := PlanContinue(ContinueInput{
 		Task: task, Request: r, HasRequest: ok, Worktree: worktree,
 		Events: events, Runs: runs, WorktreeExists: exists, WorktreeClean: clean,
-		Tip: tip, Continues: used,
+		Tip: tip, Continues: used, ClientDead: clientDead,
 	})
 	if plan.Reason != "" {
 		return id, errors.New(continueRefused + plan.Reason)
@@ -77,7 +78,7 @@ func Continue(ctx context.Context, d Deps, repo string, p config.Project, id str
 	if err != nil {
 		return id, err
 	}
-	line := continueLine(id, plan, used+1)
+	line := continueLine(id, plan, used+1, clientPID)
 	if dryRun {
 		return line, nil
 	}
@@ -103,6 +104,12 @@ func Continue(ctx context.Context, d Deps, repo string, p config.Project, id str
 	dispatch := fmt.Sprintf("continue: at %s after an outside stop (%d of %d)", plan.Next, used+1, continueLimit)
 	if plan.HandWriter {
 		dispatch = fmt.Sprintf("continue: continued after a hand writer (%d of %d)", used+1, continueLimit)
+	}
+	if plan.AfterCrash {
+		dispatch = fmt.Sprintf("continue: at %s after a client crash (pid %d) (%d of %d)", plan.Next, clientPID, used+1, continueLimit)
+		if plan.HandWriter {
+			dispatch = fmt.Sprintf("continue: continued after a hand writer, after a client crash (pid %d) (%d of %d)", clientPID, used+1, continueLimit)
+		}
 	}
 	if err := note("dispatch", dispatch); err != nil {
 		return id, t.fail(ctx, d, err.Error(), err)
@@ -173,7 +180,13 @@ func continueCount(events []ledger.Event) int {
 
 // continueLine is the one line a continue prints: the stage it starts at, the
 // checkpoint it follows, and which continue of the limit this is.
-func continueLine(id string, plan ContinuePlan, n int) string {
+func continueLine(id string, plan ContinuePlan, n, pid int) string {
+	if plan.AfterCrash {
+		if plan.HandWriter {
+			return fmt.Sprintf("continue %s: continued after a hand writer, after a client crash (pid %d) (%d of %d)", id, pid, n, continueLimit)
+		}
+		return fmt.Sprintf("continue %s: %s after a client crash (pid %d) (%d of %d)", id, plan.Next, pid, n, continueLimit)
+	}
 	if plan.HandWriter {
 		return fmt.Sprintf("continue %s: continued after a hand writer (%d of %d)", id, n, continueLimit)
 	}
