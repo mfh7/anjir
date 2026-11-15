@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -166,19 +167,24 @@ type fileDoc struct {
 // LoadFile reads the rules file. A missing file is an empty rule set, not an
 // error. A file that does not parse returns the parse error.
 func LoadFile(path string) (map[string]Rule, error) {
-	// Stat first: reading a FIFO would block, and a session start must never
-	// block on the rules file.
-	fi, err := os.Stat(path)
+	// One open, then check and read that same file: a path swapped between a
+	// check and a read could otherwise make a session start block on a FIFO.
+	f, err := openRulesFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return map[string]Rule{}, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
 	if !fi.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s: not a regular file", path)
 	}
-	data, err := os.ReadFile(path)
+	data, err := io.ReadAll(f)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
