@@ -98,6 +98,7 @@ When you start a discussion with the user that waits on the user, record it with
    - `--test-cmd "<cmd>"` when the repository's test command does not fit this task
    - `--require-tests TestA,TestB` when the brief requires tests: name them in the brief and pass them here, so the flow checks that each one exists and passes
    - `--harness`, `--model` and `--effort`: any such flag needs `--decision D-n` whose answer names the value; `anjir2 run` refuses it without one. Otherwise pass none; the settings decide
+   - Every brief ends with a section `## Brief questions` that answers the ten questions of the brief review, one line each, from the code (no "expectation lines only" for a behaviour change). Answer 6 lists every scope path and, for a behaviour change, the trace of the changed behaviour up to where it leaves its package: (a) the changed function, method or field, (b) every function that returns or wraps it, up to the exported hook and the place it is wired, (c) the literal text of the old behaviour. Search the project's test files ([files] tests in .anjir2/project.toml, or its defaults) for each of these with a whole-word search, and mark each hit "changes: why" or "unaffected: why". A test file that changes goes in the scope.
 2. Start it IN THE BACKGROUND: with Claude Code, the Bash tool with run_in_background set to true. Never run it in the
    foreground.
 3. Tell the user in one line what was started. The board opens by itself at the top right, and the worker pane stacks

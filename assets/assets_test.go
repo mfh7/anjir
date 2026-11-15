@@ -150,6 +150,19 @@ func TestDocSkillsPhrases(t *testing.T) {
 	assertHasPhrases(t, "doc-reviewer", "A humanizer pass", "Readability for a new reader", "Every claim against the code", "A missing humanizer is blocking", "VERDICT: blocking: humanizer pass not done", "do NOT edit files", "--role reviewer")
 }
 
+// TestBriefQuestionsRuleInManagerAndArchitect: the manager ends every brief
+// with the section, and the architect blocks a brief that lacks it or lacks the
+// upward test trace for a behaviour change.
+func TestBriefQuestionsRuleInManagerAndArchitect(t *testing.T) {
+	assertHasPhrases(t, "manager", "## Brief questions", "[files] tests")
+	assertHasPhrases(t, "architect", "`## Brief questions`")
+	for _, seat := range []string{"manager", "architect"} {
+		if strings.Contains(skillText(t, seat), "_test.go") {
+			t.Errorf("%s skill names _test.go; the text names the project's [files] tests", seat)
+		}
+	}
+}
+
 // oldManagerSeat is the name the manager seat had before its rename; no alias is kept.
 const oldManagerSeat = "project" + "-manager"
 
