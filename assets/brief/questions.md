@@ -13,9 +13,9 @@ shows it, and give VERDICT: blocking with the first gap.
    A new path needs its creation listed, and a file the brief changes needs to be
    in the scope.
 7. Does a new value (an event kind, a status, a config key) or a new command need
-   its validator's or pin test's file in the scope? A new command needs its usage
-   line in cmd/anjir2/main.go, pinned by TestUsageListsEveryCommand.
-8. Does a test depend on timing (sleeps, goroutine races) where a seam would make
-   it deterministic?
+   its validator's or pin test's file in the scope? A new command needs its usage or
+   help text and the test that pins that text in the scope.
+8. Does a test depend on timing (sleeps, races between threads, processes or
+   goroutines) where a seam would make it deterministic?
 9. Does a check compare a name or a path where the content matters?
 10. Does a changed signature reach callers outside the scope?

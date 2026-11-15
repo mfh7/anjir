@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/config"
 )
 
 // modifiedGit answers ModifiedFiles from a field; fakeGit answers none.
@@ -56,7 +58,7 @@ func TestReviewTestsSplit(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			tests, rest := reviewTests(c.off, c.held, c.modified)
+			tests, rest := reviewTests(c.off, c.held, c.modified, config.Project{}.TestFileGlobs())
 			if !reflect.DeepEqual(tests, c.tests) || !reflect.DeepEqual(rest, c.rest) {
 				t.Fatalf("reviewTests = %q, %q; want %q, %q", tests, rest, c.tests, c.rest)
 			}
@@ -260,4 +262,85 @@ func TestContinueReviewPromptNamesOutsideTests(t *testing.T) {
 		t.Fatalf("reviewer prompt does not name the file: %q", reviewerPrompt)
 	}
 	wantStatus(t, e.led, id, "done")
+}
+
+// reviewedOutsideFile is a reviewed-tier env whose branch modifies file in
+// place outside the scope, with the given project.
+func reviewedOutsideFile(t *testing.T, file string, project config.Project) (env, Request) {
+	t.Helper()
+	e := newEnv(t)
+	e.project.Files = project.Files
+	withOther(&e)
+	e.git.changed = func(int) []string { return []string{file} }
+	e.deps.Git = &modifiedGit{fakeGit: e.git, modified: []string{file}}
+	req := reviewedReq()
+	req.Scope = []string{"internal/app/"}
+	return e, req
+}
+
+// TestReviewTestsPythonTestFileGoesToReview: in a Python repository the default
+// tests globs send a modified existing test file to the reviewer.
+func TestReviewTestsPythonTestFileGoesToReview(t *testing.T) {
+	const file = "tests/test_x.py"
+	e, req := reviewedOutsideFile(t, file, config.Project{})
+	var reviewerPrompt string
+	route := routeRuns(e, e.workerReports("did it"), okVerdict)
+	e.herdr.onRun = func(dir string, argv []string) {
+		if strings.Contains(argv[len(argv)-1], reviewerMarker) {
+			reviewerPrompt = argv[len(argv)-1]
+		}
+		route(dir, argv)
+	}
+
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, req)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	wantStatus(t, e.led, id, "done")
+	if !strings.Contains(reviewerPrompt, "Tests outside the scope that this ticket changed: "+file) {
+		t.Fatalf("reviewer prompt does not name the file: %q", reviewerPrompt)
+	}
+}
+
+// TestReviewTestsJSSpecFileGoesToReview: a modified existing *.spec.ts file goes
+// to the reviewer through the default tests globs.
+func TestReviewTestsJSSpecFileGoesToReview(t *testing.T) {
+	const file = "src/a.spec.ts"
+	e, req := reviewedOutsideFile(t, file, config.Project{})
+	var reviewerPrompt string
+	route := routeRuns(e, e.workerReports("did it"), okVerdict)
+	e.herdr.onRun = func(dir string, argv []string) {
+		if strings.Contains(argv[len(argv)-1], reviewerMarker) {
+			reviewerPrompt = argv[len(argv)-1]
+		}
+		route(dir, argv)
+	}
+
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, req)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	wantStatus(t, e.led, id, "done")
+	if !strings.Contains(reviewerPrompt, "Tests outside the scope that this ticket changed: "+file) {
+		t.Fatalf("reviewer prompt does not name the file: %q", reviewerPrompt)
+	}
+}
+
+// TestReviewTestsEmptyGlobsStillStops: [files] tests = [] turns the reviewer
+// route off, so a modified existing test file still stops the task.
+func TestReviewTestsEmptyGlobsStillStops(t *testing.T) {
+	const file = "a_test.go"
+	project := config.Project{Files: config.Files{Tests: []string{}}}
+	e, req := reviewedOutsideFile(t, file, project)
+	e.herdr.onRun = e.workerReports("did it")
+	e.herdr.onPrompt = e.workerReportsAgain("still did it")
+
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, req)
+	if err == nil || !strings.Contains(err.Error(), "out of scope after the fix") || !strings.Contains(err.Error(), file) {
+		t.Fatalf("Run error = %v, want out of scope naming %s", err, file)
+	}
+	wantStatus(t, e.led, id, "stopped")
+	if e.herdr.runs != 1 {
+		t.Fatalf("RunCommand calls = %d, want 1: the reviewer must not launch", e.herdr.runs)
+	}
 }

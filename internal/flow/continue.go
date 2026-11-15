@@ -264,7 +264,7 @@ func (t *taskState) gateAtContinue(ctx context.Context, d Deps, plan ContinuePla
 	if err != nil {
 		return t.fail(ctx, d, stopReason(err), outside(err))
 	}
-	g = g.forTier(t.req.tier(), d.modifiedFiles(t.dir, t.base))
+	g = g.forTier(t.req.tier(), d.modifiedFiles(t.dir, t.base), t.p.TestFileGlobs())
 	if err := noteGate(g, d.ReportDir, t.id, note); err != nil {
 		return t.fail(ctx, d, err.Error(), err)
 	}

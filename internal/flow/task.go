@@ -109,7 +109,7 @@ func (t *taskState) writerReport(ctx context.Context, d Deps) error {
 // and writes the "tested" checkpoint.
 func (t *taskState) gateStage(ctx context.Context, d Deps) error {
 	note := t.noter(d)
-	w := work{id: t.id, repo: t.repo, dir: t.dir, base: t.base, branch: t.branch, pane: t.pane, harness: t.req.Harness, model: t.req.Model, effort: t.req.Effort, actor: t.req.WriterActor, seat: d.writerSeat(t.req), testCmd: t.p.TestCmd, extraTestCmd: t.req.ExtraTestCmd, required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}, scope: t.req.Scope, reserved: t.req.Reserved, note: note, runs: t.runs, writerUserRules: t.req.WriterUserRules, tier: t.req.tier()}
+	w := work{id: t.id, repo: t.repo, dir: t.dir, base: t.base, branch: t.branch, pane: t.pane, harness: t.req.Harness, model: t.req.Model, effort: t.req.Effort, actor: t.req.WriterActor, seat: d.writerSeat(t.req), testCmd: t.p.TestCmd, extraTestCmd: t.req.ExtraTestCmd, required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}, scope: t.req.Scope, reserved: t.req.Reserved, testGlobs: t.p.TestFileGlobs(), note: note, runs: t.runs, writerUserRules: t.req.WriterUserRules, tier: t.req.tier()}
 	if _, err := d.gateWork(ctx, w); err != nil {
 		return t.fail(ctx, d, stopReason(err), err)
 	}
@@ -137,7 +137,7 @@ func (t *taskState) reviewStage(ctx context.Context, d Deps) error {
 // reviewStepOf builds the review step of the task: its writer pane, request,
 // required tests and open runs.
 func (t *taskState) reviewStepOf(d Deps) reviewStep {
-	return reviewStep{id: t.id, repo: t.repo, dir: t.dir, base: t.base, branch: t.branch, req: t.req, workerPane: t.pane, note: t.noter(d), runs: t.runs, required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}}
+	return reviewStep{id: t.id, repo: t.repo, dir: t.dir, base: t.base, branch: t.branch, req: t.req, workerPane: t.pane, note: t.noter(d), runs: t.runs, required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}, testGlobs: t.p.TestFileGlobs()}
 }
 
 // landStage records the diffstat, guards the checkout again, lands the

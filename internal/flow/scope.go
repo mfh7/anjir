@@ -79,11 +79,11 @@ type Reserved struct {
 	Globs []string
 }
 
-// reviewTests splits off into the existing test files the reviewer judges and
-// the rest that still stop the task; a new, deleted or renamed one stays in rest.
-func reviewTests(off, held, modified []string) (tests, rest []string) {
+// reviewTests splits off the existing test files the reviewer judges; the rest,
+// including a new, deleted or renamed file, stops the task. Empty globs match nothing.
+func reviewTests(off, held, modified, globs []string) (tests, rest []string) {
 	for _, f := range off {
-		if strings.HasSuffix(f, "_test.go") && !slices.Contains(held, f) && slices.Contains(modified, f) {
+		if config.PathsMatch(globs, []string{f}) && !slices.Contains(held, f) && slices.Contains(modified, f) {
 			tests = append(tests, f)
 			continue
 		}

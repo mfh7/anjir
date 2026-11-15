@@ -34,11 +34,11 @@ func (g gate) failed() bool { return g.testErr != nil || len(g.off) > 0 }
 
 // forTier hands the existing test files outside the scope to the reviewer in
 // the reviewed tier; every other tier keeps them off and stops the task.
-func (g gate) forTier(tier string, modified []string) gate {
+func (g gate) forTier(tier string, modified, globs []string) gate {
 	if tier != TierReviewed || len(g.off) == 0 {
 		return g
 	}
-	g.reviewTests, g.off = reviewTests(g.off, g.held, modified)
+	g.reviewTests, g.off = reviewTests(g.off, g.held, modified, globs)
 	return g
 }
 
@@ -68,8 +68,11 @@ type work struct {
 	required requiredCheck
 	scope    []string
 	reserved []Reserved
-	note     func(kind, line string) error
-	runs     *runBook
+	// testGlobs are the project's [files] tests globs, which decide whether an
+	// existing test file outside the scope goes to the reviewer.
+	testGlobs []string
+	note      func(kind, line string) error
+	runs      *runBook
 	// writerUserRules is the user rules block for the writer seat.
 	writerUserRules string
 	// tier is the request's tier: the reviewed tier hands the existing test
@@ -253,7 +256,7 @@ func (d Deps) gateWork(ctx context.Context, w work) (bool, error) {
 	if err != nil {
 		return false, outside(err)
 	}
-	g = g.forTier(w.tier, d.modifiedFiles(w.dir, w.base))
+	g = g.forTier(w.tier, d.modifiedFiles(w.dir, w.base), w.testGlobs)
 	if err := noteGate(g, d.ReportDir, w.id, w.note); err != nil {
 		return false, err
 	}
@@ -268,7 +271,7 @@ func (d Deps) gateWork(ctx context.Context, w work) (bool, error) {
 	if err != nil {
 		return true, d.refreshOnStop(w.id, outside(err))
 	}
-	g = g.forTier(w.tier, d.modifiedFiles(w.dir, w.base))
+	g = g.forTier(w.tier, d.modifiedFiles(w.dir, w.base), w.testGlobs)
 	if err := noteGate(g, d.ReportDir, w.id, w.note); err != nil {
 		return true, d.refreshOnStop(w.id, err)
 	}

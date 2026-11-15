@@ -30,3 +30,8 @@ models = ["opus"]
 harness = "pi"
 model = "openai/gpt-6.1-sol"
 models = ["openai/gpt-6.1-sol"]
+
+[rules.anjir2-usage-pin]
+seats = "manager, architect, code-reviewer"
+words = "A new anjir2 command needs its usage line in cmd/anjir2/main.go and its key in the command table of cmd/anjir2/commands.go, both pinned by TestUsageListsEveryCommand (cmd/anjir2/usage_test.go); a brief that adds a command keeps both files in its scope."
+source = "D-302 (the user's \"ya, FILES1\": this repository's line moves into its own project rules)"

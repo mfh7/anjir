@@ -108,6 +108,9 @@ type Project struct {
 	// Language is the [language] table: the language every seat writes in.
 	// Load sets seats to the built-in default when the key is absent.
 	Language Language `toml:"language"`
+	// Files is the [files] table: the globs that decide what counts as a test
+	// file or a source file; a nil key gives the default, an empty list turns it off.
+	Files Files `toml:"files"`
 }
 
 // Load reads <repoRoot>/.anjir2/project.toml and returns the Project configuration.
@@ -149,6 +152,9 @@ func Load(repoRoot string) (Project, error) {
 	}
 
 	if err := checkRequiredTests(p, md); err != nil {
+		return p, err
+	}
+	if err := checkFiles(&p, md); err != nil {
 		return p, err
 	}
 

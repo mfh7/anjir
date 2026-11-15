@@ -102,6 +102,9 @@ type reviewStep struct {
 	// required is the project's required-tests command and pass line plus the
 	// names the ticket requires; the review fix re-gates with it.
 	required requiredCheck
+	// testGlobs are the project's [files] tests globs for the review round.
+	// The brief round leaves them nil and never reaches forTier or outsideTests.
+	testGlobs []string
 }
 
 // verdict is the reviewer's parsed final line. text is the reviewer's whole
@@ -163,7 +166,7 @@ func (d Deps) writeReviewed(ctx context.Context, s reviewStep, v verdict) error 
 // review runs the first review: the reviewer's prompt on the worktree branch.
 func (d Deps) review(ctx context.Context, s reviewStep) (verdict, error) {
 	prompt := reviewerPromptWithRules(s.req.ReviewerProfile, s.req.ReviewerTextRule, s.req.ReviewerUserRules, s.req.Prompt, d.agentPrompt(s.id, s.dir), s.base, s.req.Scope, d.reviewDiffstat(s.dir, s.base))
-	prompt = outsideTestsPrompt(prompt, d.outsideTests(s.dir, s.base, s.req.Scope, s.req.Reserved))
+	prompt = outsideTestsPrompt(prompt, d.outsideTests(s.dir, s.base, s.req.Scope, s.req.Reserved, s.testGlobs))
 	return d.reviewer(ctx, s, reviewRound{prompt: prompt, label: "reviewer"})
 }
 
@@ -173,13 +176,13 @@ const maxReviewTestPaths = 20
 
 // outsideTests recomputes the existing test files the ticket changed outside
 // the scope from git, so a continue and a resume get the same list.
-func (d Deps) outsideTests(dir, base string, scope []string, reserved []Reserved) []string {
+func (d Deps) outsideTests(dir, base string, scope []string, reserved []Reserved, globs []string) []string {
 	changed, err := d.Git.ChangedFiles(dir, base)
 	if err != nil {
 		return nil
 	}
 	off, held, _ := offLimits(scope, reserved, changed)
-	tests, _ := reviewTests(off, held, d.modifiedFiles(dir, base))
+	tests, _ := reviewTests(off, held, d.modifiedFiles(dir, base), globs)
 	return tests
 }
 
