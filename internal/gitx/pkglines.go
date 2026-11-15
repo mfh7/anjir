@@ -34,7 +34,7 @@ func PackageLineCounts(repo, base, branch string) ([]PackageLines, error) {
 	if err != nil || len(dirs) == 0 {
 		return nil, err
 	}
-	point, err := mergeBase(repo, base, branch)
+	point, err := MergeBase(repo, base, branch)
 	if err != nil {
 		return nil, err
 	}
@@ -73,8 +73,8 @@ func PackageLineCounts(repo, base, branch string) ([]PackageLines, error) {
 	return pkgs, nil
 }
 
-// mergeBase is the commit both sides of the diff start from.
-func mergeBase(repo, base, branch string) (string, error) {
+// MergeBase is the commit both sides of the diff start from.
+func MergeBase(repo, base, branch string) (string, error) {
 	cmd := exec.Command("git", "merge-base", base, branch)
 	cmd.Dir = repo
 	out, err := cmd.Output()

@@ -87,6 +87,18 @@ type work struct {
 // test or an out-of-scope path is a gate result; only a git failure is an
 // error.
 func (d Deps) verify(ctx context.Context, dir, base, testCmd, extraCmd string, rc requiredCheck, scope []string, reserved []Reserved) (gate, error) {
+	g := d.testsAt(ctx, dir, testCmd, extraCmd, rc)
+	changed, err := d.Git.ChangedFiles(dir, base)
+	if err != nil {
+		return gate{}, fmt.Errorf("list changed files: %w", err)
+	}
+	g.off, g.held, g.owners = offLimits(scope, reserved, changed)
+	return g, nil
+}
+
+// testsAt runs the test command, then the extra check, then the required
+// check: the test half of verify, without the scope check.
+func (d Deps) testsAt(ctx context.Context, dir, testCmd, extraCmd string, rc requiredCheck) gate {
 	out, testErr := d.runTests(ctx, dir, testCmd)
 	failed := testCmd
 	if testErr == nil && extraCmd != "" {
@@ -105,12 +117,7 @@ func (d Deps) verify(ctx context.Context, dir, base, testCmd, extraCmd string, r
 	if testErr == nil {
 		failed = ""
 	}
-	changed, err := d.Git.ChangedFiles(dir, base)
-	if err != nil {
-		return gate{}, fmt.Errorf("list changed files: %w", err)
-	}
-	off, held, owners := offLimits(scope, reserved, changed)
-	return gate{out: out, testErr: testErr, cmd: failed, off: off, held: held, owners: owners}, nil
+	return gate{out: out, testErr: testErr, cmd: failed}
 }
 
 // maxGateLine bounds the test event line of a failing gate. The ledger keeps

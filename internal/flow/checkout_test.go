@@ -139,8 +139,14 @@ func TestMovedBaseHeadLands(t *testing.T) {
 		}
 	}
 	// Another task lands on the base while this one is being tested: the tip of
-	// the base moves, and the checkout stays clean.
+	// the base moves, and the checkout stays clean. The land happens once, on
+	// the gate's run; the merge test's second run must not land again.
+	landed := false
 	e.deps.TestRunner = func(context.Context, string, string) (string, error) {
+		if landed {
+			return "ok", nil
+		}
+		landed = true
 		if err := os.WriteFile(filepath.Join(e.repo, "parallel.txt"), []byte("other\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}

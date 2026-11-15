@@ -29,6 +29,15 @@ type Git interface {
 	// ModifiedFiles lists the paths that differ from the merge base of base
 	// and HEAD, so an added, deleted or renamed path is never listed.
 	ModifiedFiles(dir, base string) ([]string, error)
+	// MergeBase is the commit both sides of the diff start from.
+	MergeBase(repo, a, b string) (string, error)
+	AddDetachedWorktree(repo, dir, rev string) error
+	// SquashInto merges rev into dir without a commit and returns the tree
+	// of the staged result.
+	SquashInto(dir, rev string) (tree string, err error)
+	RemoveDetachedWorktree(repo, dir string) error
+	// TreeOf is the tree hash of a commit; it writes nothing.
+	TreeOf(repo, rev string) (string, error)
 }
 
 // Gitx adapts the gitx package functions to Git; every method forwards to
@@ -64,6 +73,19 @@ func (Gitx) ChangedFiles(dir, base string) ([]string, error) {
 func (Gitx) ModifiedFiles(dir, base string) ([]string, error) {
 	return gitx.ModifiedFiles(dir, base)
 }
+func (Gitx) MergeBase(repo, a, b string) (string, error) {
+	return gitx.MergeBase(repo, a, b)
+}
+func (Gitx) AddDetachedWorktree(repo, dir, rev string) error {
+	return gitx.AddDetachedWorktree(repo, dir, rev)
+}
+func (Gitx) SquashInto(dir, rev string) (string, error) {
+	return gitx.SquashInto(dir, rev)
+}
+func (Gitx) RemoveDetachedWorktree(repo, dir string) error {
+	return gitx.RemoveDetachedWorktree(repo, dir)
+}
+func (Gitx) TreeOf(repo, rev string) (string, error) { return gitx.TreeOf(repo, rev) }
 
 // Herdr is the pane surface Run needs; *herdr.Client satisfies it. flow
 // waits on agent states once, right after the launch, to confirm the agent

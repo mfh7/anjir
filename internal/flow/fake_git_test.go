@@ -42,6 +42,23 @@ type fakeGit struct {
 	// headFn answers Head on its n-th call (1-based); nil means "sha-1".
 	headFn    func(n int) string
 	headCalls int
+	// lastHead is the newest Head answer, which MergeBase returns when no
+	// test sets mergeBaseFn.
+	lastHead string
+	// mergeBaseFn answers MergeBase; nil returns lastHead without a Head call.
+	mergeBaseFn func(a, b string) (string, error)
+	// landAdds and landRemoved are the detached worktree directories added
+	// and removed; squashes are the directories SquashInto ran in.
+	landAdds    []string
+	landRemoved []string
+	squashes    []string
+	// squashErr makes SquashInto fail; lastSquashTree is its newest answer.
+	squashErr      error
+	lastSquashTree string
+	// treeFn answers TreeOf; nil returns lastSquashTree. treeCalls records
+	// every TreeOf revision.
+	treeFn    func(rev string) (string, error)
+	treeCalls []string
 }
 
 func (g *fakeGit) CurrentBranch(string) (string, error) {
@@ -54,9 +71,11 @@ func (g *fakeGit) CurrentBranch(string) (string, error) {
 func (g *fakeGit) Head(_, _ string) (string, error) {
 	g.headCalls++
 	if g.headFn != nil {
-		return g.headFn(g.headCalls), nil
+		g.lastHead = g.headFn(g.headCalls)
+		return g.lastHead, nil
 	}
-	return "sha-1", nil
+	g.lastHead = "sha-1"
+	return g.lastHead, nil
 }
 
 func (g *fakeGit) Clean(dir string) (bool, error) {
@@ -125,6 +144,42 @@ func (g *fakeGit) ChangedFiles(string, string) ([]string, error) {
 // ModifiedFiles answers no modified path: a test that needs one wraps fakeGit.
 func (g *fakeGit) ModifiedFiles(string, string) ([]string, error) {
 	return nil, nil
+}
+
+// MergeBase answers the newest Head answer unless a test sets mergeBaseFn, so
+// every rig that does not move the base sees B == M.
+func (g *fakeGit) MergeBase(_, a, b string) (string, error) {
+	if g.mergeBaseFn != nil {
+		return g.mergeBaseFn(a, b)
+	}
+	return g.lastHead, nil
+}
+
+func (g *fakeGit) AddDetachedWorktree(_, dir, _ string) error {
+	g.landAdds = append(g.landAdds, dir)
+	return os.MkdirAll(dir, 0o755)
+}
+
+func (g *fakeGit) SquashInto(dir, _ string) (string, error) {
+	g.squashes = append(g.squashes, dir)
+	if g.squashErr != nil {
+		return "", g.squashErr
+	}
+	g.lastSquashTree = "tree-merge"
+	return g.lastSquashTree, nil
+}
+
+func (g *fakeGit) RemoveDetachedWorktree(_, dir string) error {
+	g.landRemoved = append(g.landRemoved, dir)
+	return os.RemoveAll(dir)
+}
+
+func (g *fakeGit) TreeOf(_, rev string) (string, error) {
+	g.treeCalls = append(g.treeCalls, rev)
+	if g.treeFn != nil {
+		return g.treeFn(rev)
+	}
+	return g.lastSquashTree, nil
 }
 
 func (g *fakeGit) CommitAll(string, string) (bool, error) {

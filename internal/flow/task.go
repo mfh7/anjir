@@ -140,47 +140,11 @@ func (t *taskState) reviewStepOf(d Deps) reviewStep {
 	return reviewStep{id: t.id, repo: t.repo, dir: t.dir, base: t.base, branch: t.branch, req: t.req, workerPane: t.pane, note: t.noter(d), runs: t.runs, required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}, testGlobs: t.p.TestFileGlobs()}
 }
 
-// landStage records the diffstat, guards the checkout again, lands the
-// verified SHA and cleans up: the worktree, the pane and the scratch folder.
+// landStage lands the verified SHA under the land lock and cleans up: the
+// worktree, the pane and the scratch folder.
 func (t *taskState) landStage(ctx context.Context, d Deps) error {
-	note := t.noter(d)
-	if err := d.recordDiffstat(t.id, t.repo, t.base, t.branch); err != nil {
-		return t.fail(ctx, d, fmt.Sprintf("record diffstat: %v", err), outside(err))
-	}
-	if err := d.guardCheckout(ctx, t.repo, t.dir); err != nil {
-		return t.fail(ctx, d, stopReason(err), outside(err))
-	}
-
-	message := fmt.Sprintf("%s (%s)", t.req.Title, t.id)
-	verified, ok, err := lastCheckpoint(d.Ledger, t.id)
-	if err != nil {
-		return t.fail(ctx, d, fmt.Sprintf("read the verified sha: %v", err), outside(err))
-	}
-	verifiedSHA := verified.SHA
-	var landErr error
-	if !ok || verifiedSHA == "" {
-		verifiedSHA = "unknown"
-		landErr = d.Git.Land(t.repo, t.branch, t.base, message)
-	} else {
-		tip, err := d.Git.Head(t.repo, t.branch)
-		if err != nil {
-			return t.fail(ctx, d, fmt.Sprintf("read the branch tip: %v", err), outside(err))
-		}
-		if tip != verifiedSHA {
-			err := fmt.Errorf("land refused: branch tip %s differs from the verified sha %s", tip, verifiedSHA)
-			return t.fail(ctx, d, err.Error(), outside(err))
-		}
-		landErr = d.Git.LandVerified(t.repo, t.branch, t.base, message, verifiedSHA)
-	}
-	if landErr != nil {
-		return t.fail(ctx, d, fmt.Sprintf("land failed: %v", landErr), landCause(landErr))
-	}
-	mainSHA, err := d.Git.Head(t.repo, t.base)
-	if err != nil {
-		return t.fail(ctx, d, fmt.Sprintf("read the landed sha: %v", err), outside(err))
-	}
-	if err := note("merge", fmt.Sprintf("landed %s into %s as %s; verified %s", t.branch, t.base, mainSHA, verifiedSHA)); err != nil {
-		return t.fail(ctx, d, err.Error(), err)
+	if err := t.land(ctx, d, t.noter(d)); err != nil {
+		return err
 	}
 	var cleanup error
 	if err := d.Git.RemoveWorktree(t.repo, t.dir, t.branch); err != nil {
