@@ -49,12 +49,10 @@ func TestRulesNoticeFIFO(t *testing.T) {
 	}
 }
 
-// noticeWithin runs rulesNotice and fails the test when it does not return
-// within one second.
-func noticeWithin(t *testing.T) string {
+// noticeWithin waits for one rulesNotice result and fails the test when it does
+// not arrive within one second.
+func noticeWithin(t *testing.T, done <-chan string) string {
 	t.Helper()
-	done := make(chan string, 1)
-	go func() { done <- rulesNotice() }()
 	select {
 	case line := <-done:
 		return line
@@ -86,38 +84,62 @@ func TestRulesNoticeSwap(t *testing.T) {
 	path := filepath.Join(dir, "rules.toml")
 	next := filepath.Join(dir, "next")
 
+	type swap struct {
+		target string
+		done   chan struct{}
+	}
+	requests := make(chan swap)
 	stop := make(chan struct{})
-	swapped := make(chan struct{})
+	workerDone := make(chan struct{})
 	go func() {
-		defer close(swapped)
+		defer close(workerDone)
 		for {
 			select {
 			case <-stop:
 				return
-			default:
-			}
-			for _, target := range []string{regular, fifo} {
-				if err := os.Symlink(target, next); err != nil {
-					return
+			case req := <-requests:
+				if err := os.Symlink(req.target, next); err == nil {
+					if err := os.Rename(next, path); err == nil {
+						// 20 ms keeps the test's own rename churn from saturating the filesystem.
+						time.Sleep(20 * time.Millisecond)
+					}
 				}
-				if err := os.Rename(next, path); err != nil {
-					return
-				}
+				close(req.done)
 			}
 		}
 	}()
+	t.Cleanup(func() {
+		close(stop)
+		<-workerDone
+	})
+
+	results := make(chan string)
+	stopNotice := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case <-stopNotice:
+				return
+			default:
+			}
+			results <- rulesNotice()
+		}
+	}()
+	t.Cleanup(func() { close(stopNotice) })
 
 	deadline := time.Now().Add(time.Second)
+	targets := []string{regular, fifo}
 	calls := 0
-	for time.Now().Before(deadline) {
-		line := noticeWithin(t)
+	for i := 0; time.Now().Before(deadline); i++ {
+		req := swap{target: targets[i%2], done: make(chan struct{})}
+		requests <- req
+		line := noticeWithin(t, results)
+		<-req.done
 		calls++
 		if line != "" && !strings.Contains(line, "anjir2 rule ls") {
 			t.Fatalf("rulesNotice during a swap = %q, want silence or the one line naming anjir2 rule ls", line)
 		}
 	}
-	close(stop)
-	<-swapped
 	if calls == 0 {
 		t.Fatal("no rulesNotice call ran during the swap")
 	}

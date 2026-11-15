@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,6 +16,17 @@ import (
 	"github.com/mfh7/anjir/v2/internal/plan"
 	"github.com/mfh7/anjir/v2/internal/report"
 )
+
+// goroutineDump logs every goroutine's stack so a flake shows where it sat.
+func goroutineDump(t *testing.T) {
+	t.Helper()
+	var buf [1 << 20]byte
+	n := runtime.Stack(buf[:], true)
+	if n == 0 {
+		return
+	}
+	t.Log(string(buf[:n]))
+}
 
 // specFixture is a task with a worktree, ready for the spec phase: the fakes of
 // newEnv, a task row, and a specState whose fail is the task's single
@@ -393,13 +406,17 @@ func TestSpecPhaseStallGuardAppliesToBothAgents(t *testing.T) {
 			f.e.deps.StallAfter = 20 * time.Millisecond
 			// A broken guard must fail fast as a timeout, not hang the suite.
 			f.e.deps.WorkerTimeout = 2 * time.Second
+			var activity atomic.Int64
 			f.e.deps.Activity = func(string, string) (time.Time, error) {
+				activity.Add(1)
 				clk.now = clk.now.Add(time.Millisecond)
 				return time.Time{}, nil
 			}
 			f.agents(t, c.files, c.done)
 			_, err := f.e.deps.specPhase(context.Background(), f.st)
 			if err == nil || !strings.Contains(err.Error(), "stalled: no activity") {
+				t.Logf("specPhase error = %v, Activity calls = %d", err, activity.Load())
+				goroutineDump(t)
 				t.Fatalf("specPhase error = %v, want the stall", err)
 			}
 			if len(f.e.herdr.interrupts) != 1 {

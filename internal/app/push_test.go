@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,6 +15,17 @@ import (
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	_ "modernc.org/sqlite"
 )
+
+// goroutineDump logs every goroutine's stack so a flake shows where it sat.
+func goroutineDump(t *testing.T) {
+	t.Helper()
+	var buf [1 << 20]byte
+	n := runtime.Stack(buf[:], true)
+	if n == 0 {
+		return
+	}
+	t.Log(string(buf[:n]))
+}
 
 // pushGit runs git in dir and returns its trimmed output.
 func pushGit(t *testing.T, dir string, args ...string) string {
@@ -349,6 +361,7 @@ func TestPushConcurrentApprovalPushesOnce(t *testing.T) {
 			break
 		}
 		if i > 400 {
+			goroutineDump(t)
 			t.Fatal("the first push never reached its hook")
 		}
 		time.Sleep(25 * time.Millisecond)

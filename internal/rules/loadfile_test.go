@@ -134,42 +134,49 @@ func TestLoadFileSwap(t *testing.T) {
 	path := filepath.Join(dir, "rules.toml")
 	next := filepath.Join(dir, "next")
 
+	type swap struct {
+		target string
+		done   chan struct{}
+	}
+	requests := make(chan swap)
 	stop := make(chan struct{})
-	swapped := make(chan struct{})
+	workerDone := make(chan struct{})
 	go func() {
-		defer close(swapped)
+		defer close(workerDone)
 		for {
 			select {
 			case <-stop:
 				return
-			default:
-			}
-			for _, target := range []string{regular, fifo} {
-				if err := os.Symlink(target, next); err != nil {
-					return
+			case req := <-requests:
+				if err := os.Symlink(req.target, next); err == nil {
+					if err := os.Rename(next, path); err == nil {
+						// 20 ms keeps the test's own rename churn from saturating the filesystem.
+						time.Sleep(20 * time.Millisecond)
+					}
 				}
-				if err := os.Rename(next, path); err != nil {
-					return
-				}
+				close(req.done)
 			}
 		}
 	}()
+	t.Cleanup(func() {
+		close(stop)
+		<-workerDone
+	})
 
-	deadline := time.Now().Add(time.Second)
 	// The first rename creates the path; before it the path is missing, which
 	// is an empty set and not the case under test.
-	for {
-		if _, err := os.Lstat(path); err == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the swap never created the rules path")
-		}
-		time.Sleep(time.Millisecond)
-	}
+	first := swap{target: regular, done: make(chan struct{})}
+	requests <- first
+	<-first.done
+
+	deadline := time.Now().Add(time.Second)
+	targets := []string{fifo, regular}
 	calls := 0
-	for time.Now().Before(deadline) {
+	for i := 0; time.Now().Before(deadline); i++ {
+		req := swap{target: targets[i%2], done: make(chan struct{})}
+		requests <- req
 		got, err := loadWithin(t, path)
+		<-req.done
 		calls++
 		if err != nil {
 			if !strings.Contains(err.Error(), "not a regular file") {
@@ -181,8 +188,6 @@ func TestLoadFileSwap(t *testing.T) {
 			t.Fatalf("LoadFile during a swap = %v, want the one rule", got)
 		}
 	}
-	close(stop)
-	<-swapped
 	if calls == 0 {
 		t.Fatal("no LoadFile call ran during the swap")
 	}
