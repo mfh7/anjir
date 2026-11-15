@@ -143,6 +143,51 @@ func TestShowUnsupportedHarnessPrintsReason(t *testing.T) {
 	}
 }
 
+// TestShowPrintsReviewSection pins that `show` of a task that has a reviewer
+// report in the inbox prints a REVIEW section with the report's path and body.
+func TestShowPrintsReviewSection(t *testing.T) {
+	f := newFinishedTask(t, "pi", "")
+
+	// Write a reviewer report into the inbox for this task.
+	inbox := filepath.Join(f.repo, ".anjir2", "inbox")
+	taskFolder := filepath.Join(inbox, f.id)
+	if err := os.MkdirAll(taskFolder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	reportPath := filepath.Join(taskFolder, "1000.reviewer.txt")
+	if err := os.WriteFile(reportPath, []byte("VERDICT: OK\nfindings here"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := f.appl.Show(f.repo, f.id, &out); err != nil {
+		t.Fatalf("Show: %v", err)
+	}
+	text := out.String()
+	if !strings.Contains(text, "REVIEW:") {
+		t.Errorf("show output lacks the REVIEW heading:\n%s", text)
+	}
+	if !strings.Contains(text, reportPath) {
+		t.Errorf("show output lacks the report path %q:\n%s", reportPath, text)
+	}
+	if !strings.Contains(text, "findings here") {
+		t.Errorf("show output lacks the report body:\n%s", text)
+	}
+}
+
+// TestShowNoReviewSectionWhenNoReports pins that `show` of a task with no
+// reviewer reports in the inbox prints no REVIEW section.
+func TestShowNoReviewSectionWhenNoReports(t *testing.T) {
+	f := newFinishedTask(t, "pi", "")
+	var out bytes.Buffer
+	if err := f.appl.Show(f.repo, f.id, &out); err != nil {
+		t.Fatalf("Show: %v", err)
+	}
+	if strings.Contains(out.String(), "REVIEW:") {
+		t.Errorf("show output has a REVIEW section, want none:\n%s", out.String())
+	}
+}
+
 // TestShowSpecParent: a done spec parent prints its tier, its status and the
 // fact that it has no diff of its own, not a branch that is gone.
 func TestShowSpecParent(t *testing.T) {

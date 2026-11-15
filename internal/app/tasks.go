@@ -56,7 +56,14 @@ func (a *App) Show(repo, taskID string, w io.Writer) error {
 		}
 	}
 	tokens := runTokens(usageLocator(l, p), taskWorktreeDir(l, p, t.ID), t, runs, time.Now())
-	return report.Summary(w, t, runs, events, tokens, taskDiffstat(repo, base, t), watchdog.DecisionLines(events))
+	if err := report.Summary(w, t, runs, events, tokens, taskDiffstat(repo, base, t), watchdog.DecisionLines(events)); err != nil {
+		return err
+	}
+	inbox, err := inboxDir(repo)
+	if err != nil {
+		return err
+	}
+	return report.ReviewSection(w, inbox, taskID)
 }
 
 // taskWorktreeDir returns the worktree path stored for the task, or

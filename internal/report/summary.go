@@ -3,6 +3,8 @@ package report
 import (
 	"fmt"
 	"io"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
@@ -195,3 +197,42 @@ func totalTokensLine(tokens []RunTokens) string {
 func countsText(in, out, cached int64) string {
 	return fmt.Sprintf("in %d / out %d (cached %d)", in, out, cached)
 }
+
+// ReviewSection writes the task's review section to w: the newest reviewer
+// report's path, its body clipped to reviewBodyLines lines, and the paths of
+// every older reviewer report. When the task has no reviewer report, it writes
+// nothing and returns nil.
+func ReviewSection(w io.Writer, inboxDir, task string) error {
+	reports := ReviewerReports(inboxDir, task)
+	if len(reports) == 0 {
+		return nil
+	}
+	newest := reports[0]
+	if _, err := fmt.Fprintf(w, "\nREVIEW:\n%s\n", newest.Path); err != nil {
+		return err
+	}
+	data, err := os.ReadFile(newest.Path)
+	if err != nil {
+		return fmt.Errorf("read review report: %w", err)
+	}
+	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
+	if len(lines) > reviewBodyLines {
+		if _, err := fmt.Fprintf(w, "%s\n... %d more lines\n", strings.Join(lines[:reviewBodyLines], "\n"), len(lines)-reviewBodyLines); err != nil {
+			return err
+		}
+	} else {
+		if _, err := fmt.Fprintf(w, "%s\n", strings.Join(lines, "\n")); err != nil {
+			return err
+		}
+	}
+	for _, older := range reports[1:] {
+		if _, err := fmt.Fprintf(w, "older: %s\n", older.Path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// reviewBodyLines is how many lines of the newest reviewer report ReviewSection
+// prints before clipping with "... N more lines".
+const reviewBodyLines = 40

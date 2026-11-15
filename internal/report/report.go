@@ -156,6 +156,39 @@ func Filed(dir, task, role string, since time.Time) bool {
 	return false
 }
 
+// ReviewerReport is one reviewer report of a task: its file path on disk and
+// its stamp, the unix-nanosecond number in its file name.
+type ReviewerReport struct {
+	Path  string
+	Stamp int64
+}
+
+// ReviewerReports lists the reviewer reports of a task, newest stamp first:
+// both the unconsumed <stamp>.reviewer.txt and the consumed <stamp>.reviewer.read.
+// A folder that is missing or unreadable has no reports.
+func ReviewerReports(dir, task string) []ReviewerReport {
+	entries, err := os.ReadDir(filepath.Join(dir, task))
+	if err != nil {
+		return nil
+	}
+	var out []ReviewerReport
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		stamp, ok := stampOf(entry.Name(), "reviewer")
+		if !ok {
+			continue
+		}
+		out = append(out, ReviewerReport{
+			Path:  filepath.Join(dir, task, entry.Name()),
+			Stamp: stamp,
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Stamp > out[j].Stamp })
+	return out
+}
+
 // stampOf reads the stamp of a report file name of the given role: a worker
 // report is <stamp>.txt or <stamp>.read, a reviewer report is
 // <stamp>.<role>.txt or <stamp>.<role>.read. Any other name returns false.
