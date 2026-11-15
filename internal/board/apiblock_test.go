@@ -63,7 +63,7 @@ func TestAPIBlockLeavesStoppedDoneAndClosedAlone(t *testing.T) {
 	if got := ids(s, GroupNeeds); !eq(got, []string{"T-1"}) {
 		t.Fatalf("NEEDS YOU = %v", got)
 	}
-	if l := s.Groups[0].Items[0].Line; l != (Line{Kind: "escalate", Text: "stopped for real"}) {
+	if l := s.Groups[0].Items[0].Line; l != (Line{Kind: "escalate", Text: "[cause not set] stopped for real"}) {
 		t.Fatalf("stopped Line = %v", l)
 	}
 	if got := ids(s, GroupDone); !eq(got, []string{"T-2"}) {

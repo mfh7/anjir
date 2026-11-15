@@ -254,7 +254,7 @@ func item(t ledger.Task, runs []ledger.Run, events []ledger.Event) Item {
 			it.Line = l
 		}
 	case "stopped":
-		it.Line = waitLine(runs, events)
+		it.Line = withCause(waitLine(runs, events), events)
 	case "closed":
 		it.Line = closeLine(events)
 	}

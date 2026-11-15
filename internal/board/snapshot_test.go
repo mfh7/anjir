@@ -136,22 +136,22 @@ func TestWaitLine(t *testing.T) {
 		{Kind: "escalate", Line: "tests still fail after one fix"},
 		{Kind: "report", Line: "I tried"},
 	}
-	if it := item(stopped, reason, escalate); it.Line != (Line{Kind: "escalate", Text: "tests still fail after one fix"}) {
+	if it := item(stopped, reason, escalate); it.Line != (Line{Kind: "escalate", Text: "[cause not set] tests still fail after one fix"}) {
 		t.Errorf("escalate line = %+v", it.Line)
 	}
-	if it := item(stopped, reason, nil); it.Line != (Line{Kind: "stopped", Text: "test failed"}) {
+	if it := item(stopped, reason, nil); it.Line != (Line{Kind: "stopped", Text: "[cause not set] test failed"}) {
 		t.Errorf("reason line = %+v", it.Line)
 	}
-	if it := item(stopped, nil, nil); it.Line != (Line{Kind: "stopped", Text: "stopped"}) {
+	if it := item(stopped, nil, nil); it.Line != (Line{Kind: "stopped", Text: "[cause not set] stopped"}) {
 		t.Errorf("bare stopped line = %+v", it.Line)
 	}
 	// A run without a reason, and an escalate as the only event, both reach
 	// their loops' first index.
-	if it := item(stopped, []ledger.Run{{Role: "code-writer"}}, nil); it.Line != (Line{Kind: "stopped", Text: "stopped"}) {
+	if it := item(stopped, []ledger.Run{{Role: "code-writer"}}, nil); it.Line != (Line{Kind: "stopped", Text: "[cause not set] stopped"}) {
 		t.Errorf("run without reason: line = %+v", it.Line)
 	}
 	first := []ledger.Event{{Kind: "escalate", Line: "only event"}}
-	if it := item(stopped, nil, first); it.Line != (Line{Kind: "escalate", Text: "only event"}) {
+	if it := item(stopped, nil, first); it.Line != (Line{Kind: "escalate", Text: "[cause not set] only event"}) {
 		t.Errorf("escalate as first event: line = %+v", it.Line)
 	}
 }
