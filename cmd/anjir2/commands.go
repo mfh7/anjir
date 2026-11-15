@@ -113,7 +113,7 @@ type appRunner interface {
 // from --facts, else one-shot. A handled failure prints the ID too, then the
 // error.
 func cmdRun(ctx context.Context, args []string) error {
-	const usageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--new a/,b.go] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--decision D-n] [--no-board] [--no-watchdog] [--no-notify]`
+	const usageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--new a/,b.go] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--brief-fixed T-n] [--decision D-n] [--no-board] [--no-watchdog] [--no-notify]`
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	harness := fs.String("harness", "", "writer harness (default: the seat.<writer seat>.harness setting, else the roster)")
@@ -129,6 +129,7 @@ func cmdRun(ctx context.Context, args []string) error {
 	rHarness := fs.String("reviewer-harness", "", "reviewer harness (reviewed tier; default: the seat.<reviewer seat>.harness setting, else the roster)")
 	rModel := fs.String("reviewer-model", "", "reviewer model (reviewed tier)")
 	rEffort := fs.String("reviewer-effort", "", "reviewer effort (reviewed tier)")
+	briefFixed := fs.String("brief-fixed", "", "the stopped task (T-n) whose blocking brief gaps this brief answers; the brief review is skipped")
 	decision := fs.String("decision", "", "decision (D-n) that names the harness, model and effort overrides; required when any of them is given")
 	noBoard := fs.Bool("no-board", false, "do not open the board pane automatically")
 	noWatchdog := fs.Bool("no-watchdog", false, "do not start the watchdog automatically")
@@ -179,6 +180,7 @@ func cmdRun(ctx context.Context, args []string) error {
 		TierForced:    *tierFlag != "",
 		TierReason:    reason,
 		Reviewer:      flow.Lane{Harness: *rHarness, Model: *rModel, Effort: *rEffort},
+		BriefFixed:    *briefFixed,
 		Scope:         scope,
 		TestCmd:       *testCmd,
 		RequiredTests: requiredTests,

@@ -18,6 +18,15 @@ import (
 //go:embed skills/*.md
 var Files embed.FS
 
+// BriefQuestions is the fixed question list of the brief review, embedded from
+// brief/questions.md.
+//
+//go:embed brief/questions.md
+var briefQuestions string
+
+// BriefQuestions returns the fixed questions a brief review answers.
+func BriefQuestions() string { return briefQuestions }
+
 //go:embed seats.toml
 var seatsTOML string
 

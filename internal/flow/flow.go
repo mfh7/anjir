@@ -126,6 +126,10 @@ type Request struct {
 	// Reviewer is the reviewer's lane; the reviewed tier uses it, and the spec
 	// tier resolves it up front because its children may be reviewed.
 	Reviewer Lane
+	// BriefReviewer is the lane of the brief review; empty means no reviewer on another model.
+	BriefReviewer Lane
+	// BriefFixed names the stopped task whose brief gaps this run answers.
+	BriefFixed string
 	// SpecLane is the lane of the spec phase's two agents, the spec-writer and
 	// the plan-writer. Empty means the request's own lane. It is never the
 	// children's lane: each ticket runs on the request's lane, its reviewer's
@@ -237,12 +241,8 @@ func (d Deps) prepare(p config.Project, r Request) (config.Project, error) {
 // worktree and the stored request exist, because its phase runs in that
 // worktree and its children are tasks of their own.
 func runTask(ctx context.Context, d Deps, repo string, p config.Project, r Request, id string) (string, error) {
-	// Every error from here on exits through fail: it finalizes the task and
-	// returns a non-nil error preserving the underlying cause. dir and pane
-	// are set only once the worktree and pane actually exist, so finalize
-	// claims and cleans up exactly what was created; run stays 0 until a run
-	// is open. Resume builds the same state from the ledger and continues in
-	// finish, so the two paths share every step after the writer's report.
+	// Every error from here on exits through fail; Resume builds the same state
+	// from the ledger, so both share every step after the writer's report.
 	t := &taskState{
 		id:   id,
 		repo: repo,
@@ -298,6 +298,9 @@ func runTask(ctx context.Context, d Deps, repo string, p config.Project, r Reque
 	scratchDir, err := d.scratchStore().Create(repo, id)
 	if err != nil {
 		return id, t.fail(ctx, d, fmt.Sprintf("create scratch dir: %v", err), outside(err))
+	}
+	if err := briefReview(ctx, d, t); err != nil {
+		return id, err
 	}
 	// The spec tier runs its phase in this worktree and then its children, each
 	// as a task of its own; it never launches a worker of the parent task.

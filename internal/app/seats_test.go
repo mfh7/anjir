@@ -140,8 +140,8 @@ func TestReviewerLaneResolutionOrder(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(runs) != 2 || runs[1].Role != "code-reviewer" || runs[1].Harness != c.harness || runs[1].Model != c.model {
-				t.Fatalf("runs = %+v, want code-reviewer on %s/%s", runs, c.harness, c.model)
+			if len(runs) != 3 || runs[0].Role != "brief-reviewer" || runs[2].Role != "code-reviewer" || runs[2].Harness != c.harness || runs[2].Model != c.model {
+				t.Fatalf("runs = %+v, want the brief reviewer, the writer and code-reviewer on %s/%s", runs, c.harness, c.model)
 			}
 		})
 	}

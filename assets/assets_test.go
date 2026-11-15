@@ -152,3 +152,28 @@ func TestDocSkillsPhrases(t *testing.T) {
 
 // oldManagerSeat is the name the manager seat had before its rename; no alias is kept.
 const oldManagerSeat = "project" + "-manager"
+
+// TestBriefQuestionsPinned: the ten questions of a brief review, each one
+// present in the embedded file.
+func TestBriefQuestionsPinned(t *testing.T) {
+	text := BriefQuestions()
+	for _, q := range []string{
+		"1. A timeout:",
+		"2. A crash halfway:",
+		"3. An empty or unknown value:",
+		"4. Two runs at the same time:",
+		"5. An oversized input:",
+		"6. Is every path of the scope real,",
+		"7. Does a new value",
+		"8. Does a test depend on timing",
+		"9. Does a check compare a name or a path where the content matters?",
+		"10. Does a changed signature reach callers outside the scope?",
+	} {
+		if !strings.Contains(text, q) {
+			t.Errorf("brief questions lack %q", q)
+		}
+	}
+	if strings.Contains(text, "11. ") {
+		t.Errorf("brief questions hold an eleventh question")
+	}
+}

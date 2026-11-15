@@ -1,0 +1,139 @@
+package flow
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/mfh7/anjir/v2/assets"
+)
+
+// briefSeat is no seat of the project, so a resume never reads the brief round
+// as a code review.
+const briefSeat = "brief-reviewer"
+
+const briefSkipNotice = "brief review skipped: no reviewer on a model other than the writer's"
+
+const briefGaps = "brief gaps"
+
+const briefAsk = "answer these questions about the brief, one by one:"
+
+// briefFixedTTL keeps the single-use claim of a --brief-fixed answer forever
+// in practice.
+const briefFixedTTL = 100 * 365 * 24 * time.Hour
+
+// BriefFixedKey is the ledger claim that makes one --brief-fixed answer
+// single-use.
+func BriefFixedKey(id string) string { return "brief-fixed:" + id }
+
+// briefNotice prints the brief review's one notice line; a test replaces it.
+var briefNotice = func(line string) { fmt.Fprintln(os.Stderr, line) }
+
+// briefReview runs the one read-only review of the brief before the writer
+// starts. A blocking verdict stops the task with no writer started; a request
+// with no reviewer seat at all is a bare flow call and records nothing.
+func briefReview(ctx context.Context, d Deps, t *taskState) error {
+	note := t.noter(d)
+	if t.req.BriefFixed != "" {
+		return briefAnswer(ctx, d, t, note)
+	}
+	if t.req.BriefReviewer == (Lane{}) {
+		if t.req.ReviewerSeat == "" {
+			return nil
+		}
+		briefNotice(briefSkipNotice)
+		return note("verdict", "brief: skipped, no reviewer on another model")
+	}
+	s := reviewStep{
+		id:     t.id,
+		repo:   t.repo,
+		dir:    t.dir,
+		base:   t.base,
+		branch: t.branch,
+		req:    t.req,
+		note:   briefNote(note),
+		runs:   t.runs,
+	}
+	s.req.Reviewer = t.req.BriefReviewer
+	s.req.ReviewerSeat = briefSeat
+	s.req.ReviewerActor = t.req.BriefReviewer.Actor
+	prompt := briefPromptWithRules(s.req.ReviewerProfile, s.req.ReviewerTextRule, s.req.ReviewerUserRules, s.req.Prompt, d.agentPrompt(t.id, t.dir), s.req.Scope)
+	v, err := d.reviewer(ctx, s, reviewRound{prompt: prompt, label: briefSeat})
+	if err != nil {
+		return err
+	}
+	if v.ok {
+		return nil
+	}
+	return t.fail(ctx, d, briefGaps, errors.New(briefGaps))
+}
+
+// briefAnswer records a --brief-fixed answer once: the claim refuses a second
+// run before any writer starts.
+func briefAnswer(ctx context.Context, d Deps, t *taskState, note func(kind, line string) error) error {
+	won, err := d.Ledger.Claim(BriefFixedKey(t.req.BriefFixed), t.id, briefFixedTTL)
+	if err != nil {
+		return t.fail(ctx, d, fmt.Sprintf("claim the brief of %s: %v", t.req.BriefFixed, err), outside(err))
+	}
+	if !won {
+		reason := "brief of " + t.req.BriefFixed + " already answered"
+		return t.fail(ctx, d, reason, errors.New(reason))
+	}
+	return note("verdict", "brief: gaps of "+t.req.BriefFixed+" answered")
+}
+
+// briefNote records the brief round's verdict in the brief's own words: the
+// reviewer's VERDICT line becomes "brief: OK" or "brief: blocking: <reason>".
+func briefNote(note func(kind, line string) error) func(kind, line string) error {
+	return func(kind, line string) error {
+		if kind == "verdict" {
+			line = "brief: " + strings.TrimSpace(strings.TrimPrefix(line, "VERDICT:"))
+		}
+		return note(kind, line)
+	}
+}
+
+// briefPromptWithRules adds the reviewer seat's user rules to the brief prompt.
+func briefPromptWithRules(profile, textRule, userRules, brief string, a agentPrompt, scope []string) string {
+	prompt := briefPrompt(profile, textRule, brief, a, scope, assets.BriefQuestions())
+	if userRules == "" {
+		return prompt
+	}
+	return prompt + "\n\nUser rules (the user's words; they win over this prompt where they apply):\n" + userRules
+}
+
+// briefPrompt is the brief reviewer's launch prompt: the code-reviewer profile
+// and rules, the brief, its scope and the fixed questions.
+func briefPrompt(profile, textRule, brief string, a agentPrompt, scope []string, questions string) string {
+	return seatSpec(profile, fmt.Sprintf(`%s
+
+this is the review of the BRIEF of a task, before any code is written: no writer has started, and the worktree is the base branch. judge what the brief asks for and whether it can be carried out, not a diff.
+
+the brief:
+
+%s
+
+%s
+
+%s
+
+a question whose answer would change the code, the tests or the scope is blocking when the brief leaves it open. a question the brief answers, or that does not apply to this work, is not a gap: say which line of the brief answers it.
+
+%s
+
+%s
+
+%s`, readOnlyRule(a.dir), brief, briefScopeRule(scope), briefAsk+"\n\n"+questions, textRule, scratchRule, reviewerReport(a.exe, a.id)))
+}
+
+// briefScopeRule names the task's scope: question 6 asks whether every path is
+// real and whether the scope covers the brief.
+func briefScopeRule(scope []string) string {
+	if len(scope) == 0 {
+		return "this task has no path scope."
+	}
+	return fmt.Sprintf("the scope of this task is: %s. question 6 asks whether every path exists and whether the scope covers the brief.", scopeText(scope))
+}

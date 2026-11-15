@@ -81,6 +81,10 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 	if err != nil {
 		return "", err
 	}
+	req, err = a.briefLane(ctx, l, p, req)
+	if err != nil {
+		return "", err
+	}
 	d, err := a.flowDeps(l, repo, p, hc)
 	if err != nil {
 		return "", err

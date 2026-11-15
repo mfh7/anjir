@@ -134,7 +134,9 @@ func (f *fakeHerdr) Run(_ context.Context, args ...string) (string, error) {
 		}
 		f.task = m[1]
 		f.runs++
-		if f.runs > 1 {
+		// Every reviewer round, the brief's first, files a reviewer report; the
+		// worker writes the files.
+		if strings.Contains(at(3), "read-only reviewer") {
 			return "", f.runReviewer()
 		}
 		if f.hang {
@@ -493,8 +495,8 @@ func TestRunReviewedLandsWithVerdict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(runs) != 2 || runs[0].Role != "code-writer" || runs[1].Role != "code-reviewer" || runs[1].Harness != "pi" || runs[1].Model != "review-model" {
-		t.Errorf("runs = %+v, want the worker and then the reviewer on pi/review-model", runs)
+	if len(runs) != 3 || runs[0].Role != "brief-reviewer" || runs[1].Role != "code-writer" || runs[2].Role != "code-reviewer" || runs[2].Harness != "pi" || runs[2].Model != "review-model" {
+		t.Errorf("runs = %+v, want the brief reviewer, the worker and then the reviewer on pi/review-model", runs)
 	}
 	events, err := l.Events(id)
 	if err != nil {

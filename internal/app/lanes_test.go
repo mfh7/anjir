@@ -123,8 +123,8 @@ func TestRunReviewerFromRosterDiffersFromWorker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(runs) != 2 || runs[1].Role != "code-reviewer" || runs[1].Harness != "claude" || runs[1].Model != "m1" {
-		t.Fatalf("runs = %+v, want the worker on pi/m2 and the reviewer on claude/m1", runs)
+	if len(runs) != 3 || runs[0].Role != "brief-reviewer" || runs[1].Role != "code-writer" || runs[2].Role != "code-reviewer" || runs[2].Harness != "claude" || runs[2].Model != "m1" {
+		t.Fatalf("runs = %+v, want the brief reviewer, the writer and the reviewer on claude/m1", runs)
 	}
 	events, err := openLedger(t, repo).Events(id)
 	if err != nil {
@@ -224,8 +224,8 @@ func TestRunRosterLaneSuppliesEffortAndDiffersByModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(runs) != 2 || runs[0].Model != "m2" || runs[1].Model != "m3" {
-		t.Fatalf("runs = %+v, want pi/m2 then pi/m3", runs)
+	if len(runs) != 3 || runs[0].Model != "m3" || runs[1].Model != "m2" || runs[2].Model != "m3" {
+		t.Fatalf("runs = %+v, want the brief on m3, then the writer m2 and the reviewer m3", runs)
 	}
 }
 
@@ -329,10 +329,10 @@ func TestRunReviewerActorSettingWinsOverFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(runs) != 2 {
-		t.Fatalf("runs = %+v, want the worker and the reviewer", runs)
+	if len(runs) != 3 || runs[0].Role != "brief-reviewer" {
+		t.Fatalf("runs = %+v, want the brief reviewer, the worker and the reviewer", runs)
 	}
-	rev := runs[1]
+	rev := runs[2]
 	if rev.Role != "code-reviewer" || rev.Harness != "codex" || rev.Model != "rev-sule" {
 		t.Errorf("reviewer lane = %s/%s, want codex/rev-sule (the setting actor's lane)", rev.Harness, rev.Model)
 	}
