@@ -137,26 +137,28 @@ func TestNewPaneWidenManagerStuck(t *testing.T) {
 	}
 }
 
-// TestNewPaneTopPaneRows covers the board acceptance line: when TopPane is
-// the first pane of the worker column, it ends up with at most TopPaneRows
-// rows and the worker pane shares the rest.
-func TestNewPaneTopPaneRows(t *testing.T) {
+// TestNewPaneKeepsBoardFloor covers the board acceptance line: when TopPane is
+// the first pane of the worker column, a later split leaves it at its floor and
+// shares the rest of the column with the worker panes.
+func TestNewPaneKeepsBoardFloor(t *testing.T) {
 	f := workerWindow(95)
-	f.panes = append(f.panes, simPane{id: "board", x: 95, y: 0, width: 100, height: 40})
+	f.panes = append(f.panes,
+		simPane{id: "board", x: 95, y: 0, width: 100, height: 23},
+		simPane{id: "w1", x: 95, y: 23, width: 100, height: 34})
 	c := newWorkerClient(f)
 	c.TopPane = "board"
-	c.TopPaneRows = 5
-	id, err := c.NewPane(context.Background(), "/tmp/w1")
+	c.TopPaneMinRows = 23
+	id, err := c.NewPane(context.Background(), "/tmp/w2")
 	if err != nil {
 		t.Fatal(err)
 	}
 	board := f.paneByID("board")
-	if board.height > 5 {
-		t.Fatalf("top pane height=%d, want at most 5", board.height)
+	if abs(board.height-23) > 1 {
+		t.Fatalf("board height=%d, want its floor of 23", board.height)
 	}
 	worker := f.paneByID(id)
-	if worker.height < 1 || abs(worker.height+board.height-40) > 2 {
-		t.Fatalf("heights board=%d worker=%d, want board<=5 sharing 40 rows", board.height, worker.height)
+	if worker.height < 5 || abs(worker.height-f.paneByID("w1").height) > 1 {
+		t.Fatalf("heights board=%d w1=%d new=%d, want the workers to share the rest", board.height, f.paneByID("w1").height, worker.height)
 	}
 }
 
@@ -274,72 +276,6 @@ func TestWidenReversalHalvesAmount(t *testing.T) {
 	}
 	if f.resizeAmounts[2] >= f.resizeAmounts[1] {
 		t.Fatalf("amounts=%v, want the third halved", f.resizeAmounts)
-	}
-}
-
-// TestCapTopPaneDisabledAndOrder pins the cap guards: TopPaneRows zero and a
-// TopPane that is not the first pane of the column both leave the layout
-// alone, and a top pane already at the cap is not resized.
-func TestCapTopPaneDisabledAndOrder(t *testing.T) {
-	t.Run("rows zero", func(t *testing.T) {
-		f := workerWindow(95)
-		f.panes = append(f.panes, simPane{id: "board", x: 95, y: 0, width: 100, height: 40})
-		c := newWorkerClient(f)
-		c.TopPane = "board"
-		if err := c.capTopPane(context.Background()); err != nil {
-			t.Fatal(err)
-		}
-		if f.resizeCalls != 0 {
-			t.Fatalf("resize calls=%d, want 0", f.resizeCalls)
-		}
-	})
-	t.Run("not first pane", func(t *testing.T) {
-		f := workerWindow(95)
-		f.panes = append(f.panes, simPane{id: "worker", x: 95, y: 0, width: 100, height: 30},
-			simPane{id: "board", x: 95, y: 30, width: 100, height: 10})
-		c := newWorkerClient(f)
-		c.TopPane = "board"
-		c.TopPaneRows = 5
-		if err := c.capTopPane(context.Background()); err != nil {
-			t.Fatal(err)
-		}
-		if f.resizeCalls != 0 {
-			t.Fatalf("resize calls=%d, want 0", f.resizeCalls)
-		}
-	})
-	t.Run("already at cap", func(t *testing.T) {
-		f := workerWindow(95)
-		f.panes = append(f.panes, simPane{id: "board", x: 95, y: 0, width: 100, height: 5})
-		c := newWorkerClient(f)
-		c.TopPane = "board"
-		c.TopPaneRows = 5
-		if err := c.capTopPane(context.Background()); err != nil {
-			t.Fatal(err)
-		}
-		if f.resizeCalls != 0 {
-			t.Fatalf("resize calls=%d, want 0", f.resizeCalls)
-		}
-	})
-}
-
-// TestCapReversalHalvesAmount pins the cap feedback: a wrong-way resize
-// halves the step.
-func TestCapReversalHalvesAmount(t *testing.T) {
-	f := workerWindow(95)
-	f.panes = append(f.panes, simPane{id: "board", x: 95, y: 0, width: 100, height: 20},
-		simPane{id: "n1", x: 95, y: 20, width: 100, height: 20})
-	f.growUp = true // an up resize grows the top pane instead
-	c := newWorkerClient(f)
-	c.TopPane = "board"
-	c.TopPaneRows = 5
-	if err := c.capTopPane(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if len(f.resizeAmounts) < 3 || f.resizeAmounts[2] >= f.resizeAmounts[1] {
-		t.Fatalf("amounts=%v, want the third halved", f.resizeAmounts)
-	}
-	if f.resizeAmounts[0] != 0.03 {
-		t.Fatalf("first amount=%v, want the full 0.03 step", f.resizeAmounts[0])
 	}
 }
 
@@ -506,47 +442,6 @@ func TestWidenDirectionAndExactCount(t *testing.T) {
 	}
 	if f.panes[0].width != 60 || f.resizeCalls != 10 {
 		t.Fatalf("width=%d calls=%d, want exactly 60 after 10 resizes", f.panes[0].width, f.resizeCalls)
-	}
-}
-
-// TestCapTopPaneStuck pins the cap stop condition: two resizes that change
-// nothing end the loop.
-func TestCapTopPaneStuck(t *testing.T) {
-	f := workerWindow(95)
-	f.panes = append(f.panes, simPane{id: "board", x: 95, y: 0, width: 100, height: 40})
-	f.stuck = true
-	c := newWorkerClient(f)
-	c.TopPane = "board"
-	c.TopPaneRows = 5
-	if err := c.capTopPane(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if f.resizeCalls != 2 {
-		t.Fatalf("resize calls=%d, want 2", f.resizeCalls)
-	}
-}
-
-// TestCapContinuesWhenReplyLacksFlag pins that a resize reply without a
-// changed flag counts as changed, so the loop keeps going.
-func TestCapContinuesWhenReplyLacksFlag(t *testing.T) {
-	f := workerWindow(95)
-	f.panes = append(f.panes, simPane{id: "board", x: 95, y: 0, width: 100, height: 20},
-		simPane{id: "n1", x: 95, y: 20, width: 100, height: 20})
-	f.noChangedFlag = true
-	c := newWorkerClient(f)
-	c.TopPane = "board"
-	c.TopPaneRows = 5
-	if err := c.capTopPane(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if f.resizeCalls != 15 {
-		t.Fatalf("resize calls=%d, want exactly 15 (one row per resize, stop at the cap)", f.resizeCalls)
-	}
-	if f.resizeAmounts[0] != 0.03 {
-		t.Fatalf("first amount=%v, want the full 0.03 step", f.resizeAmounts[0])
-	}
-	if f.panes[1].height != 5 {
-		t.Fatalf("top pane height=%d, want exactly 5", f.panes[1].height)
 	}
 }
 

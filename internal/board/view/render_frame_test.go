@@ -146,14 +146,15 @@ func TestRenderFrame100x40(t *testing.T) {
 	}
 }
 
-// TestRenderFrame80x24: the same board on the usual terminal. The feed needs six
-// free rows and there are not enough, so the frame has no feed; the T-7 title
-// is cut with "…" and the row is exactly 79 runes.
+// TestRenderFrame80x24: the same board on the usual terminal. The feed keeps
+// its six rows, so the body stops after FLOW and DONE and CLOSED scroll out; the
+// T-7 title is cut with "…" and the row is exactly 79 runes.
 func TestRenderFrame80x24(t *testing.T) {
-	lines := frameFull100()[:22]
+	lines := frameFull100()[:16]
 	lines[0] = "ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off"
 	lines[14] = "T-7  tidy the ledger notes and the board docs for the next re…  reviewed  0m29s"
-	lines = append(lines, "watchdog: running (heartbeat 12s ago)")
+	lines = append(lines, frameFull100()[22:24]...)
+	lines = append(lines, frameFull100()[26:]...)
 	want := strings.Join(lines, "\n")
 	if got := Render(frameSnapshot(), 80, 24, frameNow(), false); got != want {
 		t.Errorf("frame 80x24 mismatch\n got:\n%s\nwant:\n%s", got, want)
@@ -179,6 +180,7 @@ func TestRenderFrame60x14(t *testing.T) {
 		"T-7  tidy the ledger notes and the board …  reviewed  0m29s",
 		"    write ▸  test ·  review ·  land ·",
 		"done: 3  T-3  landed",
+		"14:04:40 T-7 dispatch code-writer opencode / nemotron",
 		"watchdog: running (heartbeat 12s ago)",
 	}, "\n")
 	if got := Render(frameSnapshot(), 60, 14, frameNow(), false); got != want {

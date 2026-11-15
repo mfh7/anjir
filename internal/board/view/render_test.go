@@ -100,7 +100,8 @@ func TestRenderFeedFillsRemainingHeight(t *testing.T) {
 }
 
 // TestRenderNeverExceedsHeight: a short terminal keeps only the first lines.
-// The compact layout of this fixture is seven lines, so it stops there.
+// The compact layout of this fixture is six body rows and three feed rows, so
+// it stops there.
 func TestRenderNeverExceedsHeight(t *testing.T) {
 	s, now := fixture()
 	for h := 1; h <= 25; h++ {
@@ -108,8 +109,8 @@ func TestRenderNeverExceedsHeight(t *testing.T) {
 			t.Errorf("height %d: %d lines", h, n)
 		}
 	}
-	if n := len(strings.Split(Render(s, 80, 10, now, false), "\n")); n != 7 {
-		t.Errorf("height 10: %d lines, want the 7 compact rows", n)
+	if n := len(strings.Split(Render(s, 80, 10, now, false), "\n")); n != 10 {
+		t.Errorf("height 10: %d lines, want the 6 compact body rows and 3 feed rows", n)
 	}
 }
 

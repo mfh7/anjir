@@ -87,12 +87,13 @@ func TestRenderNoOrphanHeadingAt80x24(t *testing.T) {
 		"    write ✓  test ▸  land ·",
 		"T-7  tidy the ledger notes and the board docs for the next re…  reviewed  0m29s",
 		"    write ▸  test ·  review ·  land ·",
-		"DONE (5)",
-		"✓ T-1  rename the board  20m00s  landed",
-		"✓ T-2  bump the ledger  22m10s  landed",
-		"✓ T-3  old change  3m00s  landed",
-		"✓ T-12  late fix  10m00s  landed",
-		"✓ T-13  late docs  10m00s  landed",
+		"",
+		"ACTIVITY",
+		"14:00:00 T-4 tier reviewed: touches several modules",
+		"14:03:00 T-4 escalate verify: blocking, the retry never clears the session",
+		"14:04:05 T-6 dispatch code-writer pi / qwen",
+		"14:04:30 T-6 test go test: running",
+		"14:04:40 T-7 dispatch code-writer opencode / nemotron",
 		"watchdog: running (heartbeat 12s ago)",
 	}, "\n")
 	if got := Render(orphanSnapshot(), 80, 24, frameNow(), false); got != want {
@@ -212,6 +213,7 @@ func TestRenderOrphanSnapshotPlain60x14(t *testing.T) {
 		"T-7  tidy the ledger notes and the board …  reviewed  0m29s",
 		"    write ▸  test ·  review ·  land ·",
 		"done: 5  T-3  landed",
+		"14:04:40 T-7 dispatch code-writer opencode / nemotron",
 		"watchdog: running (heartbeat 12s ago)",
 	}, "\n")
 	if got := Render(orphanSnapshot(), 60, 14, frameNow(), false); got != want {

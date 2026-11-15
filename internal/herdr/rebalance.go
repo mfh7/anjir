@@ -8,9 +8,11 @@ import (
 	"strconv"
 )
 
-// Rebalance equalizes the heights of panes in the column containing anyPane.
-// It nudges one boundary at a time and rereads layout after each resize because
-// herdr's resize amount is not a reliable ratio delta.
+// Rebalance moves the pane heights of the column containing anyPane toward
+// their targets. The targets are an equal share of the column, or the floor of
+// the client's top pane when that pane opens the column (see paneTargets).
+// Rebalance nudges one boundary at a time and rereads layout after each resize
+// because herdr's resize amount is not a reliable ratio delta.
 func (c *Client) Rebalance(ctx context.Context, anyPane string) error {
 	if anyPane == "" {
 		return fmt.Errorf("pane layout: empty pane")
@@ -29,20 +31,30 @@ func (c *Client) Rebalance(ctx context.Context, anyPane string) error {
 		if len(column) < 2 {
 			return nil
 		}
-		total, lo, hi := 0, column[0].Rect.Height, column[0].Rect.Height
-		for _, p := range column {
-			total += p.Rect.Height
-			lo, hi = min(lo, p.Rect.Height), max(hi, p.Rect.Height)
+		heights := make([]int, len(column))
+		for i, p := range column {
+			heights[i] = p.Rect.Height
 		}
-		if hi-lo <= 1 {
+		floor := 0
+		if c.TopPane != "" && column[0].ID == c.TopPane {
+			floor = c.TopPaneMinRows
+		}
+		targets, topMin := paneTargets(heights, floor)
+		if heightsSettled(heights, targets, topMin) {
 			return nil
+		}
+		// targetAt is the target height of the column down to each boundary.
+		targetAt := make([]int, len(column))
+		sum := 0
+		for i, t := range targets {
+			sum += t
+			targetAt[i] = sum
 		}
 		// Fix the boundary that is furthest from its target first, so the pane it takes from is still large.
 		best, bestDev, cumulative := -1, 0, 0
 		for i := 0; i < len(column)-1; i++ {
 			cumulative += column[i].Rect.Height
-			target := (total*(i+1) + len(column)/2) / len(column)
-			if dev := abs(cumulative - target); dev > bestDev {
+			if dev := abs(cumulative - targetAt[i]); dev > bestDev {
 				best, bestDev = i, dev
 			}
 		}
@@ -52,7 +64,7 @@ func (c *Client) Rebalance(ctx context.Context, anyPane string) error {
 			for j := 0; j <= best; j++ {
 				cumulative += column[j].Rect.Height
 			}
-			target := (total*(best+1) + len(column)/2) / len(column)
+			target := targetAt[best]
 			pane, direction := column[best].ID, "down"
 			if cumulative > target {
 				pane, direction = column[best+1].ID, "up"

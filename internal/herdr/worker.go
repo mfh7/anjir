@@ -105,61 +105,6 @@ func (c *Client) widenManager(ctx context.Context) error {
 	return nil
 }
 
-// capTopPane shrinks the optional top pane of the worker column to at most
-// TopPaneRows rows, resizing it up until it fits, halving the step when the
-// height moves the wrong way, and stopping after two resizes that changed
-// nothing.
-func (c *Client) capTopPane(ctx context.Context) error {
-	if c.TopPane == "" || c.TopPaneRows <= 0 {
-		return nil
-	}
-	layout, err := c.readLayout(ctx, c.TopPane)
-	if err != nil {
-		return err
-	}
-	column, err := layout.column(c.TopPane)
-	if err != nil || len(column) == 0 || column[0].ID != c.TopPane {
-		return nil
-	}
-	if column[0].Rect.Height <= c.TopPaneRows {
-		return nil
-	}
-	amount, stuck := 0.03, 0
-	prev := 0
-	for step := 0; step < 120; step++ {
-		out, err := c.r.Run(ctx, "pane", "resize", "--pane", c.TopPane,
-			"--direction", "up", "--amount", strconv.FormatFloat(amount, 'f', -1, 64))
-		if err != nil {
-			return fmt.Errorf("pane resize: %w", err)
-		}
-		changed, perr := changedFromReply(out)
-		if perr != nil {
-			return fmt.Errorf("pane resize: %v", perr)
-		}
-		if !changed {
-			stuck++
-			if stuck >= 2 {
-				return nil
-			}
-		} else {
-			stuck = 0
-		}
-		layout, err := c.readLayout(ctx, c.TopPane)
-		if err != nil {
-			return err
-		}
-		p := layout.pane(c.TopPane)
-		if p.ID == "" || p.Rect.Height <= c.TopPaneRows {
-			return nil
-		}
-		if prev > 0 && p.Rect.Height > prev {
-			amount /= 2
-		}
-		prev = p.Rect.Height
-	}
-	return nil
-}
-
 // changedFromReply reads the resize reply's changed flag. A reply without
 // the flag counts as changed, so older herdr versions do not stall the loop.
 func changedFromReply(out string) (bool, error) {

@@ -17,12 +17,12 @@ const boardCommandWord = " board"
 // topmost one downward and then moves that pane below the board, since herdr
 // only splits right or down; otherwise it splits the anchor (the manager
 // pane) to the right, as NewPane does for the first worker pane. The new pane
-// becomes the client's TopPane, capped at maxRows rows, and the column is
-// rebalanced. The pane is labeled "board"; a failed label is returned with the
-// pane id after the board is set up, so the pane is still usable and the
-// caller treats the error as a warning.
-func (c *Client) NewBoardPane(ctx context.Context, argv []string, maxRows int) (string, error) {
-	return c.newBoardPane(ctx, argv, maxRows, nil)
+// becomes the client's TopPane, with minRows as its least height, and the
+// column is rebalanced. The pane is labeled "board"; a failed label is
+// returned with the pane id after the board is set up, so the pane is still
+// usable and the caller treats the error as a warning.
+func (c *Client) NewBoardPane(ctx context.Context, argv []string, minRows int) (string, error) {
+	return c.newBoardPane(ctx, argv, minRows, nil)
 }
 
 // newBoardPane is NewBoardPane with an optional gate: when gate is set it runs
@@ -31,7 +31,7 @@ func (c *Client) NewBoardPane(ctx context.Context, argv []string, maxRows int) (
 // when the gate refuses the new pane, that pane is closed and no id is returned.
 // Owned passes its owner check, so the board is never split or typed into a
 // pane of another repository.
-func (c *Client) newBoardPane(ctx context.Context, argv []string, maxRows int, gate func(ctx context.Context, pane string) error) (string, error) {
+func (c *Client) newBoardPane(ctx context.Context, argv []string, minRows int, gate func(ctx context.Context, pane string) error) (string, error) {
 	if c.WorkerColumn == "" {
 		return "", fmt.Errorf("board pane: no worker column")
 	}
@@ -84,15 +84,12 @@ func (c *Client) newBoardPane(ctx context.Context, argv []string, maxRows int, g
 		}
 	}
 	c.TopPane = id
-	c.TopPaneRows = maxRows
+	c.TopPaneMinRows = minRows
 	if err := c.Rebalance(ctx, id); err != nil {
 		return id, fmt.Errorf("board pane rebalance: %w", err)
 	}
 	if err := c.widenManager(ctx); err != nil {
 		return id, fmt.Errorf("board pane widen manager: %w", err)
-	}
-	if err := c.capTopPane(ctx); err != nil {
-		return id, fmt.Errorf("board pane cap: %w", err)
 	}
 	return id, labelErr
 }

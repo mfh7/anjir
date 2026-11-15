@@ -3,7 +3,6 @@ package app
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"path/filepath"
@@ -238,100 +237,11 @@ func TestEnsureBoardAdoptsAnOpenBoard(t *testing.T) {
 
 	a.ensureBoard(context.Background(), c, l, repo, "/bin/anjir2")
 
-	if c.TopPane != "w8:pB" || c.TopPaneRows != boardPaneRows {
-		t.Fatalf("TopPane = %q/%d, want w8:pB/%d for a running board", c.TopPane, c.TopPaneRows, boardPaneRows)
+	if c.TopPane != "w8:pB" || c.TopPaneMinRows != boardMinRows {
+		t.Fatalf("TopPane = %q/%d, want w8:pB/%d for a running board", c.TopPane, c.TopPaneMinRows, boardMinRows)
 	}
 	if f.splitCalls() != 0 {
 		t.Fatalf("split calls = %d, want 0 for an open board", f.splitCalls())
-	}
-}
-
-// sizingFake models a small herdr window so a later pane split can be checked:
-// the manager on the left, the board at the top of the worker column and one
-// worker under it. The board starts taller than the cap.
-type sizingFake struct {
-	panes        []sizingPane
-	boardResized bool
-	repo         string // the cwd pane get reports: a pane of this repository
-}
-
-type sizingPane struct {
-	ID   string     `json:"pane_id"`
-	Rect sizingRect `json:"rect"`
-}
-
-type sizingRect struct {
-	X      int `json:"x"`
-	Y      int `json:"y"`
-	Width  int `json:"width"`
-	Height int `json:"height"`
-}
-
-func newSizingFake() *sizingFake {
-	return &sizingFake{panes: []sizingPane{
-		{ID: "w8:pA", Rect: sizingRect{X: 0, Y: 0, Width: 60, Height: 60}},
-		{ID: "w8:pB", Rect: sizingRect{X: 60, Y: 0, Width: 40, Height: 30}},
-		{ID: "w8:pW", Rect: sizingRect{X: 60, Y: 30, Width: 40, Height: 30}},
-	}}
-}
-
-func (f *sizingFake) Run(_ context.Context, args ...string) (string, error) {
-	switch {
-	case hasPrefix(args, "pane", "layout"):
-		return layoutJSON(f.panes), nil
-	case hasPrefix(args, "pane", "split"):
-		// A worker split adds one pane at the bottom of the column.
-		f.panes = append(f.panes, sizingPane{ID: "w8:pW1", Rect: sizingRect{X: 60, Y: 60, Width: 40, Height: 10}})
-		return `{"result":{"pane":{"pane_id":"w8:pW1"}}}`, nil
-	case hasPrefix(args, "pane", "resize"):
-		if len(args) >= 6 && args[3] == "w8:pB" && args[5] == "up" {
-			f.boardResized = true
-		}
-		return `{"result":{"resize":{"changed":false}}}`, nil
-	case hasPrefix(args, "pane", "run"):
-		return "", nil
-	case hasPrefix(args, "pane", "get"):
-		return `{"result":{"pane":{"pane_id":"w8:pB","cwd":"` + f.repo + `"}}}`, nil
-	case hasPrefix(args, "pane", "process-info"):
-		return `{"result":{"process_info":{"foreground_processes":[{"cmdline":"/x/anjir2 board --repo /r"}]}}}`, nil
-	}
-	return "", nil
-}
-
-func layoutJSON(panes []sizingPane) string {
-	reply := struct {
-		Result struct {
-			Layout struct {
-				Panes []sizingPane `json:"panes"`
-			} `json:"layout"`
-		} `json:"result"`
-	}{}
-	reply.Result.Layout.Panes = panes
-	b, _ := json.Marshal(reply)
-	return string(b)
-}
-
-func TestSubsequentRunKeepsTheAdoptedBoardCapped(t *testing.T) {
-	t.Setenv("HERDR_PANE_ID", "w8:pA")
-	f := newSizingFake()
-	l := boardTestLedger(t)
-	if err := l.SetSetting(boardPaneKey, "w8:pB"); err != nil {
-		t.Fatal(err)
-	}
-	repo := notifyRepo(t)
-	f.repo = repo
-	a := boardApp(f, io.Discard, Opts{})
-	c := a.herdrClient(repo)
-	a.ensureBoard(context.Background(), c, l, repo, "/bin/anjir2")
-	if c.TopPane != "w8:pB" || c.TopPaneRows != boardPaneRows {
-		t.Fatalf("TopPane = %q/%d, want the board adopted", c.TopPane, c.TopPaneRows)
-	}
-
-	if _, err := c.NewPane(context.Background(), "/wt"); err != nil {
-		t.Fatalf("NewPane: %v", err)
-	}
-	if !f.boardResized {
-		t.Fatal("a later run's pane split did not cap the board; the 14-row cap was not applied")
 	}
 }
 

@@ -1,13 +1,10 @@
 package view
 
 import (
-	"fmt"
 	"regexp"
 	"strings"
 	"testing"
 	"unicode/utf8"
-
-	"github.com/mfh7/anjir/v2/internal/term"
 
 	"github.com/mfh7/anjir/v2/internal/board"
 )
@@ -141,15 +138,42 @@ func TestRenderViewGoldenFrames(t *testing.T) {
 			"    write ✓  test ▸  land ·",
 			"  T-7  tidy the ledger notes and the board docs for the next …  reviewed  0m29s",
 			"    write ▸  test ·  review ·  land ·",
-			"DONE (3)",
-			"  ✓ T-1  rename the board  20m00s  landed",
-			"  ✓ T-2  bump the ledger  22m10s  landed",
-			"  ✓ T-3  old change  3m00s  landed",
-			"CLOSED (1)",
-			"  - T-5  retired idea  30m00s  no longer needed",
+			"",
+			"ACTIVITY",
+			"14:00:00 T-4 tier reviewed: touches several modules",
+			"14:03:00 T-4 escalate verify: blocking, the retry never clears the session",
+			"14:04:05 T-6 dispatch code-writer pi / qwen",
+			"14:04:30 T-6 test go test: running",
+			"14:04:40 T-7 dispatch code-writer opencode / nemotron",
 			"watchdog: running (heartbeat 12s ago)",
 		}},
-		{"80x24 middle", 80, 24, "T-1", []string{
+		{"80x24 middle", 80, 24, "T-6", []string{
+			"ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off",
+			"TEAM",
+			"? manager        claude / model not observed  unknown",
+			"✗ architect      claude / model not observed  gone",
+			"● code-writer    pi / qwen                    working  T-6",
+			"● code-writer    opencode / nemotron          working  T-7",
+			"○ code-reviewer  claude / sonnet              idle",
+			"NEEDS YOU (1)",
+			"  T-4  fix the login  reviewed  5m09s",
+			"    write ✓  test ✓  review ✓ (ok)  verify ✗  land ·",
+			"    escalate verify: blocking, the retry never clears the session",
+			"FLOW (2)",
+			"> T-6  add the board  one-shot  1m09s",
+			"    write ✓  test ▸  land ·",
+			"  T-7  tidy the ledger notes and the board docs for the next …  reviewed  0m29s",
+			"    write ▸  test ·  review ·  land ·",
+			"",
+			"ACTIVITY",
+			"14:00:00 T-4 tier reviewed: touches several modules",
+			"14:03:00 T-4 escalate verify: blocking, the retry never clears the session",
+			"14:04:05 T-6 dispatch code-writer pi / qwen",
+			"14:04:30 T-6 test go test: running",
+			"14:04:40 T-7 dispatch code-writer opencode / nemotron",
+			"watchdog: running (heartbeat 12s ago)",
+		}},
+		{"80x24 last", 80, 24, "T-7", []string{
 			"ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off",
 			"TEAM",
 			"? manager        claude / model not observed  unknown",
@@ -164,39 +188,15 @@ func TestRenderViewGoldenFrames(t *testing.T) {
 			"FLOW (2)",
 			"  T-6  add the board  one-shot  1m09s",
 			"    write ✓  test ▸  land ·",
-			"  T-7  tidy the ledger notes and the board docs for the next …  reviewed  0m29s",
+			"> T-7  tidy the ledger notes and the board docs for the next …  reviewed  0m29s",
 			"    write ▸  test ·  review ·  land ·",
-			"DONE (3)",
-			"> ✓ T-1  rename the board  20m00s  landed",
-			"  ✓ T-2  bump the ledger  22m10s  landed",
-			"  ✓ T-3  old change  3m00s  landed",
-			"CLOSED (1)",
-			"  - T-5  retired idea  30m00s  no longer needed",
-			"watchdog: running (heartbeat 12s ago)",
-		}},
-		{"80x24 last", 80, 24, "T-5", []string{
-			"ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off",
-			"TEAM",
-			"? manager        claude / model not observed  unknown",
-			"✗ architect      claude / model not observed  gone",
-			"● code-writer    pi / qwen                    working  T-6",
-			"● code-writer    opencode / nemotron          working  T-7",
-			"○ code-reviewer  claude / sonnet              idle",
-			"NEEDS YOU (1)",
-			"  T-4  fix the login  reviewed  5m09s",
-			"    write ✓  test ✓  review ✓ (ok)  verify ✗  land ·",
-			"    escalate verify: blocking, the retry never clears the session",
-			"FLOW (2)",
-			"  T-6  add the board  one-shot  1m09s",
-			"    write ✓  test ▸  land ·",
-			"  T-7  tidy the ledger notes and the board docs for the next …  reviewed  0m29s",
-			"    write ▸  test ·  review ·  land ·",
-			"DONE (3)",
-			"  ✓ T-1  rename the board  20m00s  landed",
-			"  ✓ T-2  bump the ledger  22m10s  landed",
-			"  ✓ T-3  old change  3m00s  landed",
-			"CLOSED (1)",
-			"> - T-5  retired idea  30m00s  no longer needed",
+			"",
+			"ACTIVITY",
+			"14:00:00 T-4 tier reviewed: touches several modules",
+			"14:03:00 T-4 escalate verify: blocking, the retry never clears the session",
+			"14:04:05 T-6 dispatch code-writer pi / qwen",
+			"14:04:30 T-6 test go test: running",
+			"14:04:40 T-7 dispatch code-writer opencode / nemotron",
 			"watchdog: running (heartbeat 12s ago)",
 		}},
 		{"60x14 first", 60, 14, "T-4", []string{
@@ -212,6 +212,7 @@ func TestRenderViewGoldenFrames(t *testing.T) {
 			"  T-7  tidy the ledger notes and the boar…  reviewed  0m29s",
 			"    write ▸  test ·  review ·  land ·",
 			"done: 3  T-3  landed",
+			"14:04:40 T-7 dispatch code-writer opencode / nemotron",
 			"watchdog: running (heartbeat 12s ago)",
 		}},
 		{"60x14 middle", 60, 14, "T-6", []string{
@@ -227,6 +228,7 @@ func TestRenderViewGoldenFrames(t *testing.T) {
 			"  T-7  tidy the ledger notes and the boar…  reviewed  0m29s",
 			"    write ▸  test ·  review ·  land ·",
 			"done: 3  T-3  landed",
+			"14:04:40 T-7 dispatch code-writer opencode / nemotron",
 			"watchdog: running (heartbeat 12s ago)",
 		}},
 		{"60x14 last", 60, 14, "T-7", []string{
@@ -242,6 +244,7 @@ func TestRenderViewGoldenFrames(t *testing.T) {
 			"> T-7  tidy the ledger notes and the boar…  reviewed  0m29s",
 			"    write ▸  test ·  review ·  land ·",
 			"done: 3  T-3  landed",
+			"14:04:40 T-7 dispatch code-writer opencode / nemotron",
 			"watchdog: running (heartbeat 12s ago)",
 		}},
 	} {
@@ -251,98 +254,6 @@ func TestRenderViewGoldenFrames(t *testing.T) {
 				t.Errorf("frame mismatch\n got:\n%s\nwant:\n%s", got, want)
 			}
 		})
-	}
-}
-
-// TestRenderViewGoldenScrolledList: a compact list of ten FLOW tasks in 60 by 14,
-// with the last task selected through Apply. The body starts at row 2 (Top 2):
-// the team line and the NEEDS YOU heading scroll out of the body, and the
-// header and the status line stay.
-func TestRenderViewGoldenScrolledList(t *testing.T) {
-	s := frameSnapshot()
-	for i := 20; i < 28; i++ {
-		s.Groups[1].Items = append(s.Groups[1].Items, board.Item{
-			ID: fmt.Sprintf("T-%d", i), Title: "queued task", Tier: "one-shot", Status: "working",
-			Stages: []board.Stage{{Name: "write", State: board.StateActive}},
-			Line:   board.Line{Kind: "dispatch", Text: "x"},
-		})
-	}
-	v, _ := View{}.place(s, 14).Apply(term.KeyEnd, s, bodyRoom(s, 14))
-	if v.Selected != "T-27" || v.Top != 2 {
-		t.Fatalf("End: selected %q, Top %d; want T-27 and 2", v.Selected, v.Top)
-	}
-	got := RenderView(s, v, 60, 14, frameNow(), false)
-	want := strings.Join([]string{
-		"ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off",
-		"  T-4  fix the login  reviewed  5m09s",
-		"FLOW (10)",
-		"  T-6  add the board  one-shot  1m09s",
-		"  T-7  tidy the ledger notes and the boar…  reviewed  0m29s",
-		"  T-20  queued task  one-shot",
-		"  T-21  queued task  one-shot",
-		"  T-22  queued task  one-shot",
-		"  T-23  queued task  one-shot",
-		"  T-24  queued task  one-shot",
-		"  T-25  queued task  one-shot",
-		"  T-26  queued task  one-shot",
-		"> T-27  queued task  one-shot",
-		"watchdog: running (heartbeat 12s ago)",
-	}, "\n")
-	if got != want {
-		t.Errorf("scrolled frame mismatch\n got:\n%s\nwant:\n%s", got, want)
-	}
-}
-
-// trimLines is the frame with the trailing blanks of each line removed.
-func trimLines(frame string) string {
-	lines := strings.Split(frame, "\n")
-	for i, line := range lines {
-		lines[i] = strings.TrimRight(line, " ")
-	}
-	return strings.Join(lines, "\n")
-}
-
-// sgrRE matches the styles of a frame.
-var sgrRE = regexp.MustCompile(`\x1b\[[0-9;]*m`)
-
-// TestRenderViewColorKeepsPlainText: with colors, every frame of the golden set
-// is the plain frame once its styles are removed, the selected row is in reverse
-// video from its first column to the width, and no other task row is.
-func TestRenderViewColorKeepsPlainText(t *testing.T) {
-	s := frameSnapshot()
-	for _, size := range [][2]int{{100, 40}, {80, 24}, {60, 14}} {
-		// The compact layout has no row for CLOSED, and its DONE summary is not
-		// a task row: those tasks are not selectable there.
-		sels := []string{"T-4", "T-1", "T-5", "T-6", "T-7"}
-		if size[1] <= compactHeight {
-			sels = []string{"T-4", "T-6", "T-7"}
-		}
-		for _, sel := range sels {
-			v := View{Selected: sel}
-			plain := RenderView(s, v, size[0], size[1], frameNow(), false)
-			colored := RenderView(s, v, size[0], size[1], frameNow(), true)
-			// The selected row is padded with blanks to the width, so trailing
-			// blanks are not compared.
-			if got := trimLines(sgrRE.ReplaceAllString(colored, "")); got != trimLines(plain) {
-				t.Errorf("%dx%d %s: colored frame without its styles differs from the plain frame", size[0], size[1], sel)
-			}
-			marked := 0
-			for _, line := range strings.Split(colored, "\n") {
-				if !strings.Contains(line, "\x1b[7m") {
-					continue
-				}
-				marked++
-				if !strings.HasPrefix(line, "\x1b[7m> ") {
-					t.Errorf("%dx%d %s: reverse row does not start with the marker: %q", size[0], size[1], sel, line)
-				}
-				if n := utf8.RuneCountInString(sgrRE.ReplaceAllString(line, "")); n != size[0]-1 {
-					t.Errorf("%dx%d %s: reverse row is %d runes, want %d", size[0], size[1], sel, n, size[0]-1)
-				}
-			}
-			if marked != 1 {
-				t.Errorf("%dx%d %s: %d reverse rows, want 1", size[0], size[1], sel, marked)
-			}
-		}
 	}
 }
 

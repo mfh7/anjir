@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/herdr"
@@ -20,9 +21,9 @@ const (
 	boardClaimKey = "board.opening"
 	// boardClaimTTL is how long a claim survives a crashed opener.
 	boardClaimTTL = 30 * time.Second
-	// boardPaneRows is the most rows the board may take at the top of the
-	// worker column.
-	boardPaneRows = 14
+	// boardMinRows is the least height of the board at the top of the worker
+	// column: the full layout with room for the activity feed.
+	boardMinRows = 23
 )
 
 // ensureBoard opens the board pane before the flow starts, unless the user
@@ -51,7 +52,7 @@ func (a *App) ensureBoard(ctx context.Context, c *herdr.Owned, l *ledger.Ledger,
 		a.adoptBoard(c, pane)
 		return
 	}
-	pane, err := c.NewBoardPane(ctx, []string{exe, "board", "--repo", repo}, boardPaneRows)
+	pane, err := c.NewBoardPane(ctx, []string{exe, "board", "--repo", repo}, boardMinRows)
 	// The board pane exists and runs even when a later step failed, so its id
 	// is remembered either way: the next run then finds the board instead of
 	// opening a second one.
@@ -65,12 +66,28 @@ func (a *App) ensureBoard(ctx context.Context, c *herdr.Owned, l *ledger.Ledger,
 	}
 }
 
-// adoptBoard makes an already-open board the client's top pane, so every
-// later split in this run keeps it capped at boardPaneRows rows instead of
-// rebalancing it back to an equal share.
+// adoptBoard makes an already-open board the client's top pane with its
+// floor, so every later split or close in this run keeps the board at least
+// boardMinRows rows instead of giving it the equal share.
 func (a *App) adoptBoard(c *herdr.Owned, pane string) {
 	c.TopPane = pane
-	c.TopPaneRows = boardPaneRows
+	c.TopPaneMinRows = boardMinRows
+}
+
+// rememberedBoardPane returns the board pane the ledger remembers, or "" when
+// there is none: a missing setting, a missing ledger and a read error all mean
+// no board. The read leaves the ledger untouched.
+func rememberedBoardPane(repo string) string {
+	l, err := ledger.OpenReadOnly(filepath.Join(repo, ledgerPath))
+	if err != nil {
+		return ""
+	}
+	defer l.Close()
+	pane, ok, err := l.Setting(boardPaneKey)
+	if err != nil || !ok {
+		return ""
+	}
+	return pane
 }
 
 // boardOpen returns the remembered board pane when it still exists and is

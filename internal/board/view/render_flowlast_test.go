@@ -148,11 +148,11 @@ func TestFlowLastCompactUnchanged(t *testing.T) {
 // walk the rows in drawn order, each ticket once.
 func TestFlowLastSelection(t *testing.T) {
 	s := idleSnapshot()
-	full := selectable(s, false)
+	full := selectable(s, false, 40)
 	if want := []string{"T-4", "T-3", "T-2", "T-1"}; !slices.Equal(full, want) {
 		t.Errorf("selectable %v, want %v", full, want)
 	}
-	if got := selectable(s, true); !slices.Equal(got, nil) {
+	if got := selectable(s, true, 14); !slices.Equal(got, nil) {
 		t.Errorf("compact selectable %v, want none", got)
 	}
 	lines := frameLines(s, View{Selected: "T-3"}, 40, false)

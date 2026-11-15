@@ -240,7 +240,9 @@ func (a *App) harnessTable() (map[string]harness.Harness, error) {
 
 // herdrClient returns the pane client of repo: the injected runner in tests,
 // the real herdr CLI otherwise. Every text or key sent through it passes the
-// owner check (see ownedClient).
+// owner check (see ownedClient). The remembered board pane is the client's top
+// pane with boardMinRows as its floor, so a pane closed by any anjir2 process
+// leaves the board its room; with no remembered board there is no floor.
 func (a *App) herdrClient(repo string) *herdr.Owned {
 	r := a.opts.Herdr
 	if r == nil {
@@ -250,6 +252,10 @@ func (a *App) herdrClient(repo string) *herdr.Owned {
 	// The anjir2 process itself runs in the manager pane; herdr exports its
 	// pane id, and using it as the anchor keeps the manager its width.
 	c.WorkerColumn = os.Getenv("HERDR_PANE_ID")
+	if pane := rememberedBoardPane(repo); pane != "" {
+		c.TopPane = pane
+		c.TopPaneMinRows = boardMinRows
+	}
 	return a.queuedClient(c, repo)
 }
 

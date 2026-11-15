@@ -239,8 +239,8 @@ func (o *Owned) Interrupt(ctx context.Context, pane string) error {
 // NewBoardPane opens the board pane. Both the pane it splits from and the new
 // pane must belong to the repository, so no board is split or typed in another
 // repository's pane.
-func (o *Owned) NewBoardPane(ctx context.Context, argv []string, maxRows int) (string, error) {
-	return o.Client.newBoardPane(ctx, argv, maxRows, o.guard)
+func (o *Owned) NewBoardPane(ctx context.Context, argv []string, minRows int) (string, error) {
+	return o.Client.newBoardPane(ctx, argv, minRows, o.guard)
 }
 
 // RunCommand starts argv in the pane when the pane belongs to the repository.

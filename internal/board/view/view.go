@@ -57,7 +57,7 @@ func (v View) Apply(k term.Key, s board.Snapshot, bodyRows int) (View, bool) {
 	if k == term.KeyQuit || k == term.KeyEsc || k == term.KeyQ {
 		return v, true
 	}
-	ids := selectable(s, v.compact)
+	ids := selectable(s, v.compact, bodyRows)
 	if len(ids) > 0 {
 		// A selection that is no longer shown counts as the first task, the one
 		// the frame marks.
@@ -91,24 +91,31 @@ func (v View) Apply(k term.Key, s board.Snapshot, bodyRows int) (View, bool) {
 // selected task's rows, its title, stage and reason rows, inside the room, and
 // Top stays within the body.
 func (v View) settle(s board.Snapshot, room int) View {
-	ids := selectable(s, v.compact)
+	ids := selectable(s, v.compact, room)
 	if !slices.Contains(ids, v.Selected) {
 		v.Selected = ""
 		if len(ids) > 0 {
 			v.Selected = ids[0]
 		}
 	}
+	// The full layout gives the feed its rows first, so the selection scrolls
+	// within the same window the frame draws.
+	budget := room
 	body := bodyLines(s, 0, time.Time{}, v.compact, "", room)
-	v.Top = clampTop(v.Top, len(body), room)
-	if first, last := itemSpan(body, v.Selected); first >= 0 && room > 0 {
-		if last >= v.Top+room {
-			v.Top = last - room + 1
+	if !v.compact {
+		budget = max(room-feedMinRows, 0)
+		body = fitFull(body, budget, s)
+	}
+	v.Top = clampTop(v.Top, len(body), budget)
+	if first, last := itemSpan(body, v.Selected); first >= 0 && budget > 0 {
+		if last >= v.Top+budget {
+			v.Top = last - budget + 1
 		}
 		if first < v.Top {
 			v.Top = first
 		}
 	}
-	v.Top = clampTop(v.Top, len(body), room)
+	v.Top = clampTop(v.Top, len(body), budget)
 	return v
 }
 
@@ -120,8 +127,10 @@ func clampTop(top, n, room int) int {
 
 // selectable is the ids of the tasks that have their own row in the frame, in
 // display order. The compact layout shows no CLOSED task, and its DONE summary
-// is one row for the whole group, so neither has selectable rows.
-func selectable(s board.Snapshot, compact bool) []string {
+// is one row for the whole group, so neither has selectable rows. In the full
+// layout the body is shortened to leave the feed its room; a task behind
+// "+N more" has no row and is not selectable.
+func selectable(s board.Snapshot, compact bool, room int) []string {
 	var ids []string
 	flow := flowLast(s, compact)
 	for _, it := range flow {
@@ -135,7 +144,17 @@ func selectable(s board.Snapshot, compact bool) []string {
 			ids = append(ids, it.ID)
 		}
 	}
-	return ids
+	if compact || room < 1 {
+		return ids
+	}
+	body := fitFull(bodyLines(s, 0, time.Time{}, false, "", room), max(room-feedMinRows, 0), s)
+	shown := make(map[string]bool, len(body))
+	for _, r := range body {
+		if r.title {
+			shown[r.id] = true
+		}
+	}
+	return slices.DeleteFunc(ids, func(id string) bool { return !shown[id] })
 }
 
 // itemSpan is the index of the first and the last row of task id in body, or

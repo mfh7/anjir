@@ -60,10 +60,10 @@ func TestApplyUpDownStopAtTheEnds(t *testing.T) {
 func TestApplyPageAndHomeEnd(t *testing.T) {
 	s := frameSnapshot()
 	applyAll(t, View{}, s, 4, []keyStep{
-		{term.KeyPageDown, "T-1"},
+		{term.KeyPageDown, "T-2"},
 		{term.KeyPageDown, "T-5"},
 		{term.KeyPageDown, "T-5"},
-		{term.KeyPageUp, "T-1"},
+		{term.KeyPageUp, "T-7"},
 		{term.KeyPageUp, "T-4"},
 		{term.KeyPageUp, "T-4"},
 	})
@@ -163,20 +163,33 @@ func longList(n int) board.Snapshot {
 	return board.Snapshot{Repo: "/r/long", Groups: []board.Group{{Name: board.GroupWorking, Items: items}}}
 }
 
+// bodyWindow is the rows of the body a frame of room body rows draws: the
+// full layout gives the feed its rows first.
+func bodyWindow(compact bool, room int) int {
+	if compact {
+		return room
+	}
+	return max(room-feedMinRows, 0)
+}
+
 // checkWindow fails the test when the selected task's rows are not all inside
 // the window of v, or when Top is outside the body.
 func checkWindow(t *testing.T, s board.Snapshot, v View, room int) {
 	t.Helper()
+	window := bodyWindow(v.compact, room)
 	body := bodyLines(s, 0, time.Time{}, v.compact, "", room)
-	if v.Top < 0 || v.Top > max(len(body)-room, 0) {
-		t.Errorf("selected %q: Top %d outside [0, %d]", v.Selected, v.Top, max(len(body)-room, 0))
+	if !v.compact {
+		body = fitFull(body, window, s)
+	}
+	if v.Top < 0 || v.Top > max(len(body)-window, 0) {
+		t.Errorf("selected %q: Top %d outside [0, %d]", v.Selected, v.Top, max(len(body)-window, 0))
 	}
 	first, last := itemSpan(body, v.Selected)
 	if first < 0 {
 		t.Fatalf("selected %q has no rows in the body", v.Selected)
 	}
-	if first < v.Top || last >= v.Top+room {
-		t.Errorf("selected %q rows %d..%d outside the window [%d, %d)", v.Selected, first, last, v.Top, v.Top+room)
+	if first < v.Top || last >= v.Top+window {
+		t.Errorf("selected %q rows %d..%d outside the window [%d, %d)", v.Selected, first, last, v.Top, v.Top+window)
 	}
 }
 
@@ -185,16 +198,18 @@ func checkWindow(t *testing.T, s board.Snapshot, v View, room int) {
 func TestApplyTopFollowsTheSelection(t *testing.T) {
 	s := longList(20)
 	room := bodyRoom(s, 40)
-	// The body is a heading and two rows per task: 41 rows, with room for 39.
+	// The body is a heading and two rows per task: 41 rows, and the window is
+	// the body room less the feed's rows.
+	last := len(bodyLines(s, 0, time.Time{}, false, "", room)) - bodyWindow(false, room)
 	v := View{}.place(s, 40)
 	v = applyAll(t, v, s, room, []keyStep{{term.KeyEnd, "T-20"}})
-	if v.Top != 2 {
-		t.Errorf("End: Top %d, want 2 (the last rows of the 41-row body)", v.Top)
+	if v.Top != last {
+		t.Errorf("End: Top %d, want %d (the last rows of the body)", v.Top, last)
 	}
 	checkWindow(t, s, v, room)
 	v = applyAll(t, v, s, room, []keyStep{{term.KeyUp, "T-19"}})
-	if v.Top != 2 {
-		t.Errorf("Up to T-19 moved Top to %d, want 2: T-19 is inside the window", v.Top)
+	if v.Top != last {
+		t.Errorf("Up to T-19 moved Top to %d, want %d: T-19 is inside the window", v.Top, last)
 	}
 	v = applyAll(t, v, s, room, []keyStep{{term.KeyHome, "T-1"}})
 	if v.Top != 1 {
@@ -240,7 +255,7 @@ func TestApplyTopInvariantForEveryStep(t *testing.T) {
 // the selected task's title row is marked, while a stale selection is not.
 func TestRenderViewHonorsSelectionAndTop(t *testing.T) {
 	s := longList(20)
-	v := View{Selected: "T-20", Top: 2}
+	v := View{Selected: "T-20", Top: 9}
 	lines := strings.Split(RenderView(s, v, 60, 40, frameNow(), false), "\n")
 	if !slices.Contains(lines, "> T-20  a task  one-shot") {
 		t.Errorf("selected T-20 not marked at its row:\n%s", strings.Join(lines, "\n"))

@@ -31,10 +31,11 @@ type Client struct {
 	// behaviour: split the pane that has focus.
 	WorkerColumn string
 	// TopPane is an optional pane id at the top of the worker column (for
-	// example a board) that TopPaneRows caps.
+	// example a board) whose height TopPaneMinRows keeps.
 	TopPane string
-	// TopPaneRows is the maximum height of TopPane; zero disables the cap.
-	TopPaneRows int
+	// TopPaneMinRows is the least height of TopPane when it is the first pane
+	// of its column; zero means no floor.
+	TopPaneMinRows int
 	// MinManagerCols is the minimum width of the manager (anchor) column
 	// after a split; NewPane resizes the root vertical split until the
 	// column is at least this wide.
@@ -86,9 +87,6 @@ func (c *Client) NewPane(ctx context.Context, cwd string) (string, error) {
 		}
 		if err := c.widenManager(ctx); err != nil {
 			return id, fmt.Errorf("widen manager after pane split: %w", err)
-		}
-		if err := c.capTopPane(ctx); err != nil {
-			return id, fmt.Errorf("cap top pane after pane split: %w", err)
 		}
 		return id, nil
 	}

@@ -54,7 +54,7 @@ func TestNoWaitsNoRow(t *testing.T) {
 }
 
 func TestWaitRowIsNotSelectableAndKeptByCompactFit(t *testing.T) {
-	if got := selectable(waitSnapshot(false), false); len(got) != 0 {
+	if got := selectable(waitSnapshot(false), false, 40); len(got) != 0 {
 		t.Errorf("selectable = %v", got)
 	}
 	// A tight compact frame drops task reason rows first; the wait row stays.

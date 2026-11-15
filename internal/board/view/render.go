@@ -53,7 +53,8 @@ const (
 
 const (
 	// compactHeight is the largest height of the compact layout. The board's
-	// own pane is capped at 14 rows, so the compact layout is the usual one.
+	// own pane has a floor of 23 rows, but a user may still shrink it, so the
+	// compact layout remains the fallback.
 	compactHeight = 16
 	// narrowWidth is the width below which title and team rows drop their
 	// optional columns.
@@ -100,8 +101,9 @@ var kindSGR = map[string]string{
 // Render is RenderView with a zero View: no task is selected.
 //
 // A frame of height 17 or more is the full layout: the TEAM, the groups with
-// their stages, and the activity feed when there is room for it. A shorter
-// frame is the compact layout: one team row, the groups, and one done row.
+// their stages, and the activity feed, which always keeps feedMinRows rows;
+// DONE and CLOSED are shortened first. A shorter frame is the compact layout:
+// one team row, the groups, one done row and the newest activity entries.
 func Render(s board.Snapshot, width, height int, now time.Time, color bool) string {
 	return RenderView(s, View{}, width, height, now, color)
 }
@@ -118,28 +120,36 @@ func RenderView(s board.Snapshot, v View, width, height int, now time.Time, colo
 	}
 	height = normHeight(height)
 	compact := isCompact(height)
+	room := bodyRoom(s, height)
 	sel := v.Selected
-	if !slices.Contains(selectable(s, compact), sel) {
+	if !slices.Contains(selectable(s, compact, room), sel) {
 		sel = ""
 	}
-	room := bodyRoom(s, height)
 	// Layout is decided on the pane's width; every line is cut one cell
 	// shorter, so none uses the last column.
 	cw := lineWidth(width)
 	body := bodyLines(s, width, now, compact, sel, room)
-	top := clampTop(v.Top, len(body), room)
-	budget := max(height-len(statusRows(s.Watchdog)), 0)
+	// The full layout keeps feedMinRows rows for the feed: the body scrolls or
+	// gives up DONE and CLOSED rows first, and the feed stays.
+	budget := room
+	if !compact {
+		budget = max(room-feedMinRows, 0)
+		body = fitFull(body, budget, s)
+	}
+	top := clampTop(v.Top, len(body), budget)
+	limit := max(height-len(statusRows(s.Watchdog)), 0)
 	head := headRows(s, cw, now)
 
-	rows := slices.Concat(head[:min(len(head), budget)], body[top:min(top+room, len(body))])
-	// A body that fits leaves room for the feed: a blank line, its heading,
-	// then the newest entries, newest last.
-	if !compact && len(body) <= room {
-		if avail := room - len(body); avail >= feedMinRows {
-			rows = append(rows, activityBlock(s.Activity, avail-2, now)...)
-		}
+	shown := dropOrphans(body[top:min(top+budget, len(body))])
+	rows := slices.Concat(head[:min(len(head), limit)], shown)
+	// The rows left after the body take the feed: the compact layout shows the
+	// newest entries without a heading, the full one a blank line and ACTIVITY.
+	avail := limit - min(len(head), limit) - len(shown)
+	if compact {
+		rows = append(rows, compactActivity(s.Activity, avail, now)...)
+	} else if avail >= feedMinRows {
+		rows = append(rows, activityBlock(s.Activity, avail-2, now)...)
 	}
-	rows = dropOrphans(rows)
 	// The watchdog status line is the last line of the frame.
 	rows = append(rows, statusRows(s.Watchdog)...)
 	out := make([]string, 0, len(rows))
@@ -408,34 +418,6 @@ func oldestStage(rows []row) int {
 		}
 	}
 	return best
-}
-
-// activityBlock is the feed: a blank line, the heading, and up to limit
-// entries, newest last.
-func activityBlock(entries []board.Entry, limit int, now time.Time) []row {
-	block := []row{{}, {parts: []part{{"ACTIVITY", bold}}, heading: true}}
-	if len(entries) == 0 {
-		return append(block, row{parts: []part{{"no events yet", dim}}})
-	}
-	start := max(len(entries)-limit, 0)
-	for _, e := range entries[start:] {
-		block = append(block, row{parts: entryParts(e, now.Location())})
-	}
-	return block
-}
-
-// entryParts is one feed row: "<hh:mm:ss> <task> <kind> <line>".
-func entryParts(e board.Entry, loc *time.Location) []part {
-	ts := "--:--:--"
-	if !e.Time.IsZero() {
-		ts = e.Time.In(loc).Format("15:04:05")
-	}
-	return []part{
-		{ts, dim},
-		{" " + e.Task, bold},
-		{" " + e.Kind, kindSGR[e.Kind]},
-		{" " + e.Line, ""},
-	}
 }
 
 // elapsed is the task's age, or for a finished task its duration. Empty when

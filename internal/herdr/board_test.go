@@ -34,7 +34,6 @@ func TestNewBoardPaneWithEmptyColumn(t *testing.T) {
 		reply{out: ""},
 		reply{out: `{"result":{"layout":{"panes":[{"pane_id":"w8:pG","rect":{"x":60,"y":0,"width":40,"height":15}}]}}}`},
 		reply{out: `{"result":{"layout":{"panes":[{"pane_id":"w8:pA","rect":{"x":0,"y":0,"width":60,"height":15}},{"pane_id":"w8:pG","rect":{"x":60,"y":0,"width":40,"height":15}}]}}}`},
-		reply{out: `{"result":{"layout":{"panes":[{"pane_id":"w8:pG","rect":{"x":60,"y":0,"width":40,"height":15}}]}}}`},
 	)
 	c.WorkerColumn = "w8:pA"
 	id, err := c.NewBoardPane(context.Background(), []string{"/bin/anjir2", "board", "--repo", "/r"}, 20)
@@ -59,13 +58,13 @@ func TestNewBoardPaneWithEmptyColumn(t *testing.T) {
 			t.Errorf("board command lacks %s: %s", want, f.calls[3][3])
 		}
 	}
-	if c.TopPane != "w8:pG" || c.TopPaneRows != 20 {
-		t.Errorf("TopPane = %q/%d, want w8:pG/20", c.TopPane, c.TopPaneRows)
+	if c.TopPane != "w8:pG" || c.TopPaneMinRows != 20 {
+		t.Errorf("TopPane = %q/%d, want w8:pG/20", c.TopPane, c.TopPaneMinRows)
 	}
 	// The whole sequence: read the layout, split the anchor right, label and
-	// run the board, then read the layout for the rebalance, the manager width
-	// and the top-pane cap.
-	assertVerbs(t, f.calls, "layout", "split", "rename", "run", "layout", "layout", "layout")
+	// run the board, then read the layout for the rebalance and the manager
+	// width. No resized cap follows.
+	assertVerbs(t, f.calls, "layout", "split", "rename", "run", "layout", "layout")
 }
 
 func TestNewBoardPaneSplitsTopWorkerDown(t *testing.T) {
@@ -78,10 +77,9 @@ func TestNewBoardPaneSplitsTopWorkerDown(t *testing.T) {
 		reply{out: ""},
 		reply{out: `{"result":{"layout":{"panes":[{"pane_id":"w8:pG","rect":{"x":60,"y":0,"width":40,"height":15}},{"pane_id":"w8:pW","rect":{"x":60,"y":15,"width":40,"height":15}}]}}}`},
 		reply{out: `{"result":{"layout":{"panes":[{"pane_id":"w8:pA","rect":{"x":0,"y":0,"width":60,"height":30}},{"pane_id":"w8:pG","rect":{"x":60,"y":0,"width":40,"height":15}}]}}}`},
-		reply{out: `{"result":{"layout":{"panes":[{"pane_id":"w8:pG","rect":{"x":60,"y":0,"width":40,"height":15}}]}}}`},
 	)
 	c.WorkerColumn = "w8:pA"
-	if _, err := c.NewBoardPane(context.Background(), []string{"/bin/anjir2", "board"}, 20); err != nil {
+	if _, err := c.NewBoardPane(context.Background(), []string{"/bin/anjir2", "board"}, 15); err != nil {
 		t.Fatalf("NewBoardPane: %v", err)
 	}
 	wantSplit := []string{"pane", "split", "--pane", "w8:pW", "--direction", "down", "--ratio", "0.5", "--no-focus"}
@@ -99,7 +97,7 @@ func TestNewBoardPaneSplitsTopWorkerDown(t *testing.T) {
 	if !equalArgs(f.calls[4], wantGet) {
 		t.Fatalf("call before the move = %v, want %v", f.calls[4], wantGet)
 	}
-	assertVerbs(t, f.calls, "layout", "split", "rename", "run", "get", "move", "layout", "layout", "layout")
+	assertVerbs(t, f.calls, "layout", "split", "rename", "run", "get", "move", "layout", "layout")
 }
 
 // TestNewBoardPaneUnreadableTabID checks that a pane get that fails or carries
@@ -247,7 +245,6 @@ func TestNewBoardPaneRenameFailureKeepsBoard(t *testing.T) {
 		reply{out: ""},
 		reply{out: `{"result":{"layout":{"panes":[{"pane_id":"w8:pG","rect":{"x":60,"y":0,"width":40,"height":15}}]}}}`},
 		reply{out: `{"result":{"layout":{"panes":[{"pane_id":"w8:pA","rect":{"x":0,"y":0,"width":60,"height":15}},{"pane_id":"w8:pG","rect":{"x":60,"y":0,"width":40,"height":15}}]}}}`},
-		reply{out: `{"result":{"layout":{"panes":[{"pane_id":"w8:pG","rect":{"x":60,"y":0,"width":40,"height":15}}]}}}`},
 	)
 	c.WorkerColumn = "w8:pA"
 	id, err := c.NewBoardPane(context.Background(), []string{"/bin/anjir2", "board"}, 20)
@@ -257,8 +254,8 @@ func TestNewBoardPaneRenameFailureKeepsBoard(t *testing.T) {
 	if id != "w8:pG" {
 		t.Fatalf("board pane = %q, want w8:pG returned with the error", id)
 	}
-	if c.TopPane != "w8:pG" || c.TopPaneRows != 20 {
-		t.Errorf("TopPane = %q/%d, want w8:pG/20", c.TopPane, c.TopPaneRows)
+	if c.TopPane != "w8:pG" || c.TopPaneMinRows != 20 {
+		t.Errorf("TopPane = %q/%d, want w8:pG/20", c.TopPane, c.TopPaneMinRows)
 	}
 	ran := false
 	for _, call := range f.calls {
@@ -269,7 +266,7 @@ func TestNewBoardPaneRenameFailureKeepsBoard(t *testing.T) {
 	if !ran {
 		t.Fatalf("the board command did not run after the failed label: %v", f.calls)
 	}
-	assertVerbs(t, f.calls, "layout", "split", "rename", "run", "layout", "layout", "layout")
+	assertVerbs(t, f.calls, "layout", "split", "rename", "run", "layout", "layout")
 }
 
 // errBoardGate is the refusal a gate test returns.
@@ -377,4 +374,28 @@ func TestNewBoardPaneFirstGateRefusalClosesNothing(t *testing.T) {
 			t.Fatalf("a refused first gate split or closed: %v", call)
 		}
 	}
+}
+
+// TestNewBoardPaneTakesMinRows: the new board pane becomes the client's top
+// pane with minRows as its floor. The final layout already settles the column
+// at that floor (23, 19, 18 of 60 rows), so any resize call means the floor was
+// not used and the column was equalized instead.
+func TestNewBoardPaneTakesMinRows(t *testing.T) {
+	c, f := newFake(t,
+		reply{out: `{"result":{"layout":{"panes":[{"pane_id":"w8:pA","rect":{"x":0,"y":0,"width":60,"height":60}}]}}}`},
+		reply{out: splitReply},
+		reply{out: ""}, // rename
+		reply{out: ""}, // run
+		reply{out: `{"result":{"layout":{"panes":[{"pane_id":"w8:pG","rect":{"x":60,"y":0,"width":40,"height":23}},{"pane_id":"w8:pW","rect":{"x":60,"y":23,"width":40,"height":19}},{"pane_id":"w8:pX","rect":{"x":60,"y":42,"width":40,"height":18}}]}}}`},
+	)
+	c.WorkerColumn = "w8:pA"
+	if _, err := c.NewBoardPane(context.Background(), []string{"/bin/anjir2", "board"}, 23); err != nil {
+		t.Fatalf("NewBoardPane: %v", err)
+	}
+	if c.TopPane != "w8:pG" || c.TopPaneMinRows != 23 {
+		t.Errorf("TopPane = %q/%d, want w8:pG/23", c.TopPane, c.TopPaneMinRows)
+	}
+	// The rebalance settles on this layout, and the manager width needs no
+	// correction: two layout reads, no resize.
+	assertVerbs(t, f.calls, "layout", "split", "rename", "run", "layout", "layout")
 }

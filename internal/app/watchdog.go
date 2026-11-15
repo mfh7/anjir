@@ -133,7 +133,7 @@ func (a *App) watchdogLoop(l *ledger.Ledger, repo string, p config.Project, opts
 	if r == nil {
 		r = herdr.NewRunner(a.opts.HerdrBin)
 	}
-	client := a.queuedClient(herdr.New(r), repo)
+	client := a.herdrClient(repo)
 	manager, _, _ := l.Setting(managerPaneKey)
 
 	stall := time.Duration(p.StallAfterMinutes) * time.Minute
