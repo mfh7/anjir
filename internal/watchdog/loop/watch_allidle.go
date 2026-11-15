@@ -103,8 +103,7 @@ func (o *Observer) observeAllIdle(ctx context.Context, now time.Time, f idleFact
 		a.clearNudged(warnings)
 		return time.Time{}, time.Time{}
 	case idleUnknown:
-		a.ticks = 0
-		a.start = time.Time{}
+		// Neither ends nor starts the period; only busy or held does.
 		return time.Time{}, time.Time{}
 	case idleHeld:
 		a.ticks = 0

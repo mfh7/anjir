@@ -307,6 +307,49 @@ func TestAllIdleNudgedIdleReadFailsClosed(t *testing.T) {
 	e.wantNudges(t, 0)
 }
 
+// TestAllIdleUnknownKeepsPeriod: an unreadable tick neither ends nor starts
+// the period; only a busy or held one does, as before.
+func TestAllIdleUnknownKeepsPeriod(t *testing.T) {
+	e := newIdleEnv(t)
+	e.tick(t)
+	e.f.panes.stateErr["a1"] = errors.New("herdr down")
+	e.tick(t)
+	e.f.panes.stateErr["a1"] = nil
+	e.tick(t)
+	e.wantNudges(t, 1)
+	e.ticks(t, 3)
+	e.wantNudges(t, 1)
+}
+
+// TestAllIdleUnknownAfterBusy: after somebody works an unknown tick starts no
+// period; the period starts at the next idle tick.
+func TestAllIdleUnknownAfterBusy(t *testing.T) {
+	e := newIdleEnv(t)
+	e.tick(t)
+	e.f.manager.state.Status = "working"
+	e.tick(t)
+	e.f.manager.state.Status = "idle"
+	e.f.panes.stateErr["a1"] = errors.New("herdr down")
+	e.tick(t)
+	e.f.panes.stateErr["a1"] = nil
+	e.tick(t)
+	e.tick(t)
+	e.wantNudges(t, 1)
+	e.ticks(t, 3)
+	e.wantNudges(t, 1)
+}
+
+// TestAllIdleUnknownAloneStartsNoPeriod: unknown ticks from zero give no nudge.
+func TestAllIdleUnknownAloneStartsNoPeriod(t *testing.T) {
+	e := newIdleEnv(t)
+	e.f.panes.stateErr["a1"] = errors.New("herdr down")
+	e.ticks(t, 4)
+	e.wantNudges(t, 0)
+	e.f.panes.stateErr["a1"] = nil
+	e.ticks(t, 2)
+	e.wantNudges(t, 1)
+}
+
 // TestAllIdleNudgeRefusedOnArchitectPane: when manager.pane is the architect
 // pane the nudge is refused with a warning, and nothing is typed.
 func TestAllIdleNudgeRefusedOnArchitectPane(t *testing.T) {
