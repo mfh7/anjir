@@ -14,6 +14,11 @@ import (
 // somebody works.
 const managerNudgedIdleKey = "manager.nudged-idle"
 
+// managerNudgedUnreasonedKey remembers the idle period of the manager with an
+// open task that got its no-recorded-reason nudge (watch_wait.go). It is stored
+// only once the nudge was delivered.
+const managerNudgedUnreasonedKey = "manager.nudged-unreasoned"
+
 // markNudged stores what a manager nudge was for, so the observer does not
 // nudge for it again: manager.nudged-after for a finished task and
 // manager.nudged-idle for an all-idle period. An action with neither stores
@@ -28,6 +33,12 @@ func (e *Executor) markNudged(action watchdog.Action) error {
 		value := action.IdlePeriod.UTC().Format(time.RFC3339)
 		if err := e.Settings.SetSetting(managerNudgedIdleKey, value); err != nil {
 			return fmt.Errorf("store %s: %w", managerNudgedIdleKey, err)
+		}
+	}
+	if !action.UnreasonedPeriod.IsZero() {
+		value := action.UnreasonedPeriod.UTC().Format(time.RFC3339)
+		if err := e.Settings.SetSetting(managerNudgedUnreasonedKey, value); err != nil {
+			return fmt.Errorf("store %s: %w", managerNudgedUnreasonedKey, err)
 		}
 	}
 	return nil

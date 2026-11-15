@@ -93,6 +93,9 @@ type Input struct {
 	// IdleStart is the start of the current all-idle period from its first tick,
 	// not yet nudged; zero when there is none. A finished-task nudge marks it.
 	IdleStart time.Time
+	// UnreasonedIdle is the start of an idle period of the manager with an open
+	// task and no recorded reason, due for its one nudge; zero when none.
+	UnreasonedIdle time.Time
 	// ManagerBackground reports that the manager screen shows background work
 	// (D-14). Row (f) with no open task then waits the full stall bound, not
 	// managerFinishedWait. The observer sets it; false when unknown.
@@ -133,9 +136,9 @@ type Action struct {
 	// for. The executor stores it as manager.nudged-after once the nudge is
 	// carried out, so it never needs to parse Text. Empty for every other action.
 	FinishedID string
-	// IdlePeriod is the all-idle period a manager nudge is for (Input.IdlePeriod);
-	// the executor stores it as manager.nudged-idle. Zero for every other action.
-	IdlePeriod time.Time
+	// IdlePeriod and UnreasonedPeriod are the periods a manager nudge is for; the
+	// executor stores them as manager.nudged-idle and manager.nudged-unreasoned.
+	IdlePeriod, UnreasonedPeriod time.Time
 }
 
 // forbiddenWords are words that must always go to the user.
@@ -205,14 +208,8 @@ func Evaluate(in Input) []Action {
 		}
 	}
 
-	// Manager idle row (f). A manager that waits for its running tickets is
-	// not idle, so the row acts only when no run is live.
-	if in.ManagerIdle && in.OpenTasks > 0 && len(in.Runs) == 0 {
-		action := evaluateManager(in)
-		if action.Kind != "none" {
-			actions = append(actions, action)
-		}
-	}
+	// Manager idle rows with an open task: no recorded reason, then row (f).
+	actions = append(actions, evaluateOpenTaskManager(in)...)
 
 	// Row (f), no open task (D-10): the manager may rightly wait with nothing
 	// queued, so this branch only nudges, and never escalates. The all-idle row

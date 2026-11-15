@@ -36,6 +36,8 @@ type allIdle struct {
 	// start is the first tick of the period, all idle or held; a held tick
 	// keeps it, so focus flapping does not renew the period.
 	start time.Time
+	// wait is the idle-period memory of the manager with an open task (watch_wait.go).
+	wait managerWait
 }
 
 // idleFacts are what the tick already knows and the all-idle row reuses.
@@ -90,7 +92,10 @@ func (o *Observer) observeAllIdle(ctx context.Context, now time.Time, f idleFact
 			verdict, hold = idleHeld, reason
 		}
 	}
-	a.recordHold(hold, warnings)
+	if !f.openOK || f.openTasks == 0 {
+		// With an open task the row of watch_wait.go owns the held line.
+		a.recordHold(hold, warnings)
+	}
 	switch verdict {
 	case idleBusy:
 		a.ticks = 0

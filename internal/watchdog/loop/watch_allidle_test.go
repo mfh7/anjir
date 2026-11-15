@@ -185,13 +185,17 @@ func TestAllIdleWaitingForBackgroundIsNotIdle(t *testing.T) {
 	}
 }
 
-// TestAllIdleNeedsNoOpenTask: an open task, or an open count that cannot be
-// read, gives no nudge from the new row.
+// TestAllIdleNeedsNoOpenTask: an open task gives no all-idle nudge (the idle
+// manager gets the no-recorded-reason nudge instead, once), and an open count
+// that cannot be read gives none.
 func TestAllIdleNeedsNoOpenTask(t *testing.T) {
 	e := newIdleEnv(t)
 	e.f.tasks.n = 1
 	e.ticks(t, 4)
-	e.wantNudges(t, 0)
+	e.wantNudges(t, 1)
+	if want := "m1: " + watchdog.UnreasonedNudgeText; e.prompter.typed[0] != want {
+		t.Errorf("typed %q, want the no-recorded-reason nudge", e.prompter.typed[0])
+	}
 
 	e = newIdleEnv(t)
 	e.f.tasks.err = errors.New("ledger down")

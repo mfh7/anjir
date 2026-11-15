@@ -207,7 +207,7 @@ func (e *Executor) executeNudge(ctx context.Context, action watchdog.Action) err
 
 	// Without a setting store the once-only mark could not be kept, so the
 	// nudge is refused before anything is written or sent.
-	if (action.FinishedID != "" || !action.IdlePeriod.IsZero()) && e.Settings == nil {
+	if (action.FinishedID != "" || !action.IdlePeriod.IsZero() || !action.UnreasonedPeriod.IsZero()) && e.Settings == nil {
 		return fmt.Errorf("nudge after %s: no setting store", action.FinishedID)
 	}
 

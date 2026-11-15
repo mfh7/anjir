@@ -287,8 +287,8 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 			NudgedAfter:      nudgedAfter,
 			IdlePeriod:       idlePeriod,
 			IdleStart:        idleStart,
-			// ManagerBackground: the manager has at least one background job in this
-			// tick (D-14, D-16). A failed read counts as none.
+			UnreasonedIdle:   o.observeWait(now, idleFacts{openTasks: openTasks, openOK: openOK}, &warnings),
+			// ManagerBackground: a background job this tick (D-14, D-16); a failed read counts as none.
 			ManagerBackground: managerJobs > 0,
 		},
 		Warnings:      warnings,

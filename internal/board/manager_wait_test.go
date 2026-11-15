@@ -1,0 +1,38 @@
+package board
+
+import (
+	"testing"
+	"time"
+)
+
+func TestWaitValueRoundTrip(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	at := time.Unix(1700000000, 0)
+	task, got, text, ok := ParseWait(WaitValue("T-5", at, "merge | then test"))
+	if !ok || task != "T-5" || !got.Equal(at) || text != "merge | then test" {
+		t.Errorf("parsed %q %v %q %v", task, got, text, ok)
+	}
+	for _, bad := range []string{"", "T-5", "T-5|x|y", "|1|y"} {
+		if _, _, _, ok := ParseWait(bad); ok {
+			t.Errorf("%q parsed", bad)
+		}
+	}
+}
+
+func TestManagerLines(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	at := time.Unix(1700000000, 0)
+	want := "waiting: T-5 (recorded " + at.Local().Format("15:04") + "): review it"
+	if got := WaitLine("T-5", at, "review it"); got != want {
+		t.Errorf("WaitLine = %q, want %q", got, want)
+	}
+	if got := BackgroundWaitLine("go test"); got != "waiting: background go test" {
+		t.Errorf("BackgroundWaitLine = %q", got)
+	}
+	s := heldSettings{ManagerWaitKey: NoReasonLine}
+	if st := ReadWatchdogAlive(s, timeNowForTest(), 0, func(int) bool { return false }); st.ManagerWait != "idle, no recorded reason" {
+		t.Errorf("ManagerWait = %q", st.ManagerWait)
+	}
+}

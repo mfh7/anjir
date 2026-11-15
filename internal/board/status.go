@@ -51,6 +51,9 @@ type WatchdogState struct {
 	// IdleHeld is why the watchdog holds the all-idle nudge, empty when it does
 	// not (IdleHeldKey).
 	IdleHeld string
+	// ManagerWait is the manager line while a task is open and the manager is
+	// idle (ManagerWaitKey); empty when there is none.
+	ManagerWait string
 }
 
 // defaultWatchdogInterval is the tick interval of a watchdog started without
@@ -141,6 +144,9 @@ func ReadWatchdogAlive(s SettingReader, now time.Time, stall time.Duration, aliv
 	}
 	if value, ok, err := s.Setting(IdleHeldKey); err == nil && ok {
 		st.IdleHeld = value
+	}
+	if value, ok, err := s.Setting(ManagerWaitKey); err == nil && ok {
+		st.ManagerWait = value
 	}
 	if value, ok, err := s.Setting(watchdogModeKey); err == nil && ok && value == watchdogModeDryRun {
 		st.DryRun = true
