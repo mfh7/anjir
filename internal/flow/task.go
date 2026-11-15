@@ -78,7 +78,7 @@ func (t *taskState) finish(ctx context.Context, d Deps) (string, error) {
 	}
 	// The tests and the path scope gate the work before the reviewer or the
 	// land sees it; a failure gets the one fix round inside gateWork.
-	w := work{id: t.id, repo: t.repo, dir: t.dir, base: t.base, pane: t.pane, harness: t.req.Harness, model: t.req.Model, actor: t.req.WriterActor, seat: d.writerSeat(t.req), testCmd: t.p.TestCmd, extraTestCmd: t.req.ExtraTestCmd, scope: t.req.Scope, reserved: t.req.Reserved, note: note, runs: t.runs, writerUserRules: t.req.WriterUserRules}
+	w := work{id: t.id, repo: t.repo, dir: t.dir, base: t.base, pane: t.pane, harness: t.req.Harness, model: t.req.Model, actor: t.req.WriterActor, seat: d.writerSeat(t.req), testCmd: t.p.TestCmd, extraTestCmd: t.req.ExtraTestCmd, required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}, scope: t.req.Scope, reserved: t.req.Reserved, note: note, runs: t.runs, writerUserRules: t.req.WriterUserRules}
 	if err := d.gateWork(ctx, w); err != nil {
 		return t.id, t.fail(ctx, d, stopReason(err), err)
 	}
@@ -87,7 +87,7 @@ func (t *taskState) finish(ctx context.Context, d Deps) (string, error) {
 	}
 
 	if t.req.tier() == TierReviewed {
-		step := reviewStep{id: t.id, repo: t.repo, dir: t.dir, base: t.base, req: t.req, workerPane: t.pane, note: note, runs: t.runs}
+		step := reviewStep{id: t.id, repo: t.repo, dir: t.dir, base: t.base, req: t.req, workerPane: t.pane, note: note, runs: t.runs, required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}}
 		if err := d.reviewed(ctx, step, t.p.TestCmd); err != nil {
 			return t.id, err
 		}

@@ -31,6 +31,10 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 	if err != nil {
 		return "", err
 	}
+	// A required-tests run needs the section before any lane or pane work.
+	if err := flow.CheckRequiredTestsSection(p, req.RequiredTests); err != nil {
+		return "", err
+	}
 	// The disk guard runs before anything is recorded: a refused run leaves no
 	// ledger row, no setting and no pane behind.
 	if err := checkFreeDisk(p); err != nil {

@@ -82,6 +82,9 @@ type Project struct {
 	// SeatDefaults is the [seat_defaults] table: it replaces, per key, the
 	// built-in default of a seat key that a seat leaves unset.
 	SeatDefaults assets.Defaults `toml:"seat_defaults"`
+	// RequiredTests is the [required_tests] section: the command and pass line
+	// that prove a ticket's required tests ran and passed.
+	RequiredTests RequiredTests `toml:"required_tests"`
 }
 
 // Load reads <repoRoot>/.anjir2/project.toml and returns the Project configuration.
@@ -108,6 +111,10 @@ func Load(repoRoot string) (Project, error) {
 	// Validate test_cmd is not empty
 	if p.TestCmd == "" {
 		return p, fmt.Errorf("test_cmd is required and cannot be empty")
+	}
+
+	if err := checkRequiredTests(p, md); err != nil {
+		return p, err
 	}
 
 	// Apply defaults for WorktreesDir if not set

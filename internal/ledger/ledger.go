@@ -345,11 +345,12 @@ func (l *Ledger) Runs(task string) ([]Run, error) {
 }
 
 // AddEvent adds an event to a task.
-// The kind must be one of: tier, dispatch, report, test, verdict, watchdog, escalate, merge, close, api-block, api-clear.
+// The kind must be one of: tier, required, dispatch, report, test, verdict, watchdog, escalate, merge, close, api-block, api-clear.
 // The line is truncated to 1000 runes.
 func (l *Ledger) AddEvent(task, kind, line string) error {
 	validKinds := map[string]bool{
 		"tier":     true,
+		"required": true,
 		"dispatch": true,
 		"report":   true,
 		"test":     true,

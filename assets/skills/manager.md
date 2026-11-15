@@ -96,6 +96,7 @@ When you start a discussion with the user that waits on the user, record it with
    - `--tier` or `--facts` only when the user named a tier or the task needs a tier above one-shot (see the tier section); nothing for a one-shot run
    - `--scope a/,b.md` for the paths the task may change, when the user's words name them
    - `--test-cmd "<cmd>"` when the repository's test command does not fit this task
+   - `--require-tests TestA,TestB` when the brief requires tests: name them in the brief and pass them here, so the flow checks that each one exists and passes
    - `--harness`, `--model` and `--effort`: any such flag needs `--decision D-n` whose answer names the value; `anjir2 run` refuses it without one. Otherwise pass none; the settings decide
 2. Start it IN THE BACKGROUND: with Claude Code, the Bash tool with run_in_background set to true. Never run it in the
    foreground.

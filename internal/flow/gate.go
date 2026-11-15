@@ -40,10 +40,13 @@ type work struct {
 	// extraTestCmd is the ticket's own check, which runs after testCmd passed;
 	// empty means none.
 	extraTestCmd string
-	scope        []string
-	reserved     []Reserved
-	note         func(kind, line string) error
-	runs         *runBook
+	// required is the project's required-tests command and pass line plus the
+	// names the ticket requires; empty names turn it off.
+	required requiredCheck
+	scope    []string
+	reserved []Reserved
+	note     func(kind, line string) error
+	runs     *runBook
 	// writerUserRules is the user rules block for the writer seat.
 	writerUserRules string
 }
@@ -54,7 +57,7 @@ type work struct {
 // add to the gate, never replace, skip or shorten the main command. A failing
 // test or an out-of-scope path is a gate result; only a git failure is an
 // error.
-func (d Deps) verify(ctx context.Context, dir, base, testCmd, extraCmd string, scope []string, reserved []Reserved) (gate, error) {
+func (d Deps) verify(ctx context.Context, dir, base, testCmd, extraCmd string, rc requiredCheck, scope []string, reserved []Reserved) (gate, error) {
 	out, testErr := d.runTests(ctx, dir, testCmd)
 	failed := testCmd
 	if testErr == nil && extraCmd != "" {
@@ -65,6 +68,10 @@ func (d Deps) verify(ctx context.Context, dir, base, testCmd, extraCmd string, s
 		if extraErr != nil {
 			testErr, failed = extraErr, extraCmd
 		}
+	}
+	if testErr == nil && rc.enabled() {
+		r := d.requiredGate(ctx, dir, rc, out)
+		out, testErr, failed = r.out, r.err, r.cmd
 	}
 	if testErr == nil {
 		failed = ""
@@ -90,7 +97,7 @@ const maxGateLine = 200
 func noteGate(g gate, reportDir, id string, note func(kind, line string) error) error {
 	if g.testErr != nil {
 		path, saveErr := writeGateLog(reportDir, id, g.out)
-		if err := note("test", gateFailLine(g.cmd, g.testErr, path, reportDir, saveErr)); err != nil {
+		if err := note("test", gateFailLineFor(g, path, reportDir, saveErr)); err != nil {
 			return err
 		}
 	}
@@ -107,44 +114,7 @@ func noteGate(g gate, reportDir, id string, note func(kind, line string) error) 
 // the output path is kept whole (shortened to the task inbox when the absolute
 // path does not fit), and the error text and the command are cut.
 func gateFailLine(testCmd string, testErr error, saved, inbox string, saveErr error) string {
-	const prefix = "fail: "
-	const sep = ": "
-	note := " (output: " + gatePath(saved, inbox, maxGateLine-len([]rune(prefix))-len([]rune(sep))-len([]rune(" (output: )"))-1) + ")"
-	if saveErr != nil {
-		note = " (output not saved: " + saveErr.Error() + ")"
-	}
-	budget := maxGateLine - len([]rune(prefix)) - len([]rune(note)) - len([]rune(sep))
-	if budget < 0 {
-		// Only a long "not saved" reason can get here: cut it, keeping its
-		// opening and its closing paren.
-		keep := maxGateLine - len([]rune(prefix)) - 1
-		if keep < 0 {
-			keep = 0
-		}
-		if len([]rune(note)) > keep {
-			note = string([]rune(note)[:keep]) + ")"
-		}
-		budget = 0
-	}
-	// The test runner wraps its error with the command, which the line already
-	// names: keep the cause, not the repetition.
-	text := testErr.Error()
-	if rest, ok := strings.CutPrefix(text, fmt.Sprintf("test command %q: ", testCmd)); ok {
-		text = rest
-	}
-	msg := []rune(text)
-	if len(msg) > budget {
-		msg = msg[:budget]
-	}
-	budget -= len(msg)
-	cmd := []rune(testCmd)
-	if len(cmd) > budget {
-		cmd = cmd[:budget]
-	}
-	if len(cmd) == 0 {
-		return prefix + string(msg) + note
-	}
-	return prefix + string(cmd) + ": " + string(msg) + note
+	return gateFailLineReserve(testCmd, testErr, saved, inbox, saveErr, 0)
 }
 
 // gatePath returns the path of a saved gate log in the shortest whole
@@ -225,7 +195,7 @@ func scopeErr(when string, g gate) error {
 // It returns nil when the work passes; otherwise the error is the cause the
 // task stops with. Nothing loops after the fix round.
 func (d Deps) gateWork(ctx context.Context, w work) error {
-	g, err := d.verify(ctx, w.dir, w.base, w.testCmd, w.extraTestCmd, w.scope, w.reserved)
+	g, err := d.verify(ctx, w.dir, w.base, w.testCmd, w.extraTestCmd, w.required, w.scope, w.reserved)
 	if err != nil {
 		return err
 	}
@@ -238,7 +208,7 @@ func (d Deps) gateWork(ctx context.Context, w work) error {
 	if err := d.fixOnce(ctx, w, g); err != nil {
 		return err
 	}
-	g, err = d.verify(ctx, w.dir, w.base, w.testCmd, w.extraTestCmd, w.scope, w.reserved)
+	g, err = d.verify(ctx, w.dir, w.base, w.testCmd, w.extraTestCmd, w.required, w.scope, w.reserved)
 	if err != nil {
 		return err
 	}

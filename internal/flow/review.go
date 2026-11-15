@@ -97,6 +97,9 @@ type reviewStep struct {
 	// verification each open their own, and the review fix opens a new
 	// code-writer run.
 	runs *runBook
+	// required is the project's required-tests command and pass line plus the
+	// names the ticket requires; the review fix re-gates with it.
+	required requiredCheck
 }
 
 // verdict is the reviewer's parsed final line. text is the reviewer's whole
@@ -312,7 +315,7 @@ func (d Deps) reviewFix(ctx context.Context, s reviewStep, pane, testCmd, findin
 	if err := d.commitWork(s.dir, s.id); err != nil {
 		return err
 	}
-	g, err := d.verify(ctx, s.dir, s.base, testCmd, s.req.ExtraTestCmd, s.req.Scope, s.req.Reserved)
+	g, err := d.verify(ctx, s.dir, s.base, testCmd, s.req.ExtraTestCmd, s.required, s.req.Scope, s.req.Reserved)
 	if err != nil {
 		return err
 	}

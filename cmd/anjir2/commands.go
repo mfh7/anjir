@@ -113,7 +113,7 @@ type appRunner interface {
 // from --facts, else one-shot. A handled failure prints the ID too, then the
 // error.
 func cmdRun(ctx context.Context, args []string) error {
-	const usageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--seat <name>] [--test-cmd "<cmd>"] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--decision D-n] [--no-board] [--no-watchdog] [--no-notify]`
+	const usageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--decision D-n] [--no-board] [--no-watchdog] [--no-notify]`
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	harness := fs.String("harness", "", "writer harness (default: the seat.<writer seat>.harness setting, else the roster)")
@@ -124,6 +124,7 @@ func cmdRun(ctx context.Context, args []string) error {
 	scopeFlag := fs.String("scope", "", "comma-separated paths the task may change, relative to the repo root (a file, or a dir with or without a trailing slash; default: no limit)")
 	seatFlag := fs.String("seat", "", "writer seat: a seat that writes (default: the one seat whose paths cover every --scope entry, else the seat of the writer role in [roles])")
 	testCmd := fs.String("test-cmd", "", "test command for this task instead of the project test_cmd (run in the task worktree)")
+	requireTests := fs.String("require-tests", "", "comma-separated test names that must exist and pass (needs [required_tests] in .anjir2/project.toml)")
 	rHarness := fs.String("reviewer-harness", "", "reviewer harness (reviewed tier; default: the seat.<reviewer seat>.harness setting, else the roster)")
 	rModel := fs.String("reviewer-model", "", "reviewer model (reviewed tier)")
 	rEffort := fs.String("reviewer-effort", "", "reviewer effort (reviewed tier)")
@@ -143,6 +144,10 @@ func cmdRun(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	requiredTests, err := flow.ParseRequiredTests(*requireTests)
+	if err != nil {
+		return err
+	}
 	repo, err := repoRoot()
 	if err != nil {
 		return err
@@ -152,18 +157,19 @@ func cmdRun(ctx context.Context, args []string) error {
 		return err
 	}
 	req := flow.Request{
-		Title:      firstLine(task),
-		Prompt:     task,
-		Harness:    *harness,
-		Model:      *model,
-		Effort:     *effort,
-		Seat:       *seatFlag,
-		Tier:       t,
-		TierForced: *tierFlag != "",
-		TierReason: reason,
-		Reviewer:   flow.Lane{Harness: *rHarness, Model: *rModel, Effort: *rEffort},
-		Scope:      scope,
-		TestCmd:    *testCmd,
+		Title:         firstLine(task),
+		Prompt:        task,
+		Harness:       *harness,
+		Model:         *model,
+		Effort:        *effort,
+		Seat:          *seatFlag,
+		Tier:          t,
+		TierForced:    *tierFlag != "",
+		TierReason:    reason,
+		Reviewer:      flow.Lane{Harness: *rHarness, Model: *rModel, Effort: *rEffort},
+		Scope:         scope,
+		TestCmd:       *testCmd,
+		RequiredTests: requiredTests,
 	}
 	id, err := runApp(app.Opts{Decision: *decision, NoBoard: *noBoard, NoWatchdog: *noWatchdog, NoNotify: *noNotify}).Run(ctx, repo, req)
 	if id != "" {

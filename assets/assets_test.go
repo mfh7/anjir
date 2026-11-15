@@ -92,6 +92,12 @@ func TestWaitRuleIsInManager(t *testing.T) {
 	assertHasPhrases(t, "manager", "end the turn", "forbidden", "run_in_background")
 }
 
+// TestManagerSkillNamesRequiredTests: the manager names the tests a brief
+// requires and passes them with --require-tests.
+func TestManagerSkillNamesRequiredTests(t *testing.T) {
+	assertHasPhrases(t, "manager", "--require-tests TestA,TestB", "name them in the brief")
+}
+
 // TestNoSkillRemovesScratchWithRmOfCommandSubstitution: no skill tells an agent
 // to rm -rf a command substitution, which is how scratch copies were leaked.
 func TestNoSkillRemovesScratchWithRmOfCommandSubstitution(t *testing.T) {

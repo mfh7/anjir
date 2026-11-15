@@ -50,6 +50,14 @@ func Summary(w io.Writer, t ledger.Task, runs []ledger.Run, events []ledger.Even
 			break
 		}
 	}
+	for _, event := range events {
+		if event.Kind == "required" {
+			if _, err := fmt.Fprintf(w, "%s\n", event.Line); err != nil {
+				return err
+			}
+			break
+		}
+	}
 	if t.Decision != 0 {
 		if _, err := fmt.Fprintf(w, "Decision: D-%d\n", t.Decision); err != nil {
 			return err

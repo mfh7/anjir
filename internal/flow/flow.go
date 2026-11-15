@@ -187,6 +187,8 @@ type Request struct {
 	// check but never replace, skip or shorten the project's test command.
 	// Empty means no extra check.
 	ExtraTestCmd string
+	// RequiredTests are the test names the ticket requires; each must pass.
+	RequiredTests []string
 }
 
 // Run drives one task through its tier: create the task, open a worktree on a
@@ -250,7 +252,7 @@ func runTask(ctx context.Context, d Deps, repo string, p config.Project, r Reque
 	}
 	note := t.noter(d)
 
-	if err := note("tier", r.tierLine()); err != nil {
+	if err := noteStart(note, r); err != nil {
 		return id, t.fail(ctx, d, err.Error(), err)
 	}
 
@@ -374,7 +376,7 @@ func (d Deps) validate(p config.Project, r Request) error {
 	if err := validateScope(r.Scope); err != nil {
 		return err
 	}
-	if err := validateRules(r); err != nil {
+	if err := validateRulesAndRequired(p, r); err != nil {
 		return err
 	}
 	return d.validateTier(r)
