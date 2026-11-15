@@ -111,6 +111,8 @@ type Project struct {
 	// Files is the [files] table: the globs that decide what counts as a test
 	// file or a source file; a nil key gives the default, an empty list turns it off.
 	Files Files `toml:"files"`
+	// Defects is the [defects] table: where a defect of anjir2 itself is reported.
+	Defects Defects `toml:"defects"`
 }
 
 // Load reads <repoRoot>/.anjir2/project.toml and returns the Project configuration.
@@ -149,6 +151,10 @@ func Load(repoRoot string) (Project, error) {
 		}
 	case !seatLanguageRE.MatchString(p.Language.Seats):
 		return p, fmt.Errorf("language.seats in %s must be 1 to 40 letters, spaces and hyphens, got %q", configPath, p.Language.Seats)
+	}
+
+	if err := applyDefects(&p, md, configPath); err != nil {
+		return p, err
 	}
 
 	if err := checkRequiredTests(p, md); err != nil {

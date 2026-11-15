@@ -183,6 +183,21 @@ func TestLaunchRuleInManagerAndArchitect(t *testing.T) {
 	)
 }
 
+// TestDefectRuleInManagerAndArchitect: the manager skill says how to report a
+// defect of anjir2 itself, and the architect skill says how it judges one.
+func TestDefectRuleInManagerAndArchitect(t *testing.T) {
+	assertHasPhrases(t, "manager",
+		"## Product defects",
+		"[defects]",
+		"mfh7/anjir",
+		"gh issue list --repo mfh7/anjir",
+		"only after the user's yes",
+		"no repository name, no local path",
+		"take the issue path below instead",
+	)
+	assertHasPhrases(t, "architect", "reports a product defect of anjir2")
+}
+
 // oldManagerSeat is the name the manager seat had before its rename; no alias is kept.
 const oldManagerSeat = "project" + "-manager"
 

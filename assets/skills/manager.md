@@ -131,6 +131,27 @@ command never waits in the foreground: it ends the turn. When the line arrives:
 3. A stopped task is a question for the user: say what stopped it and ask what to do next.
 4. A stopped task that nobody waits for any more is closed with a reason: `anjir2 close T-n "<reason>"`.
 
+## Product defects
+
+A product defect is anjir2 itself doing something wrong: a command, the flow, the watchdog, the board, a skill or a
+built-in default. It is not a fault in this repository's own code. When you find one, read `[defects] report` in
+`.anjir2/project.toml` (default `issue`).
+
+With `report = "architect"`, send the defect to the architect with `anjir2 say --to architect --from manager`: what
+you saw, what you expected, and the command or the task where it happened. The architect judges it and answers with a
+ticket proposal or with the reason it is not a defect. When no architect guards the project (`anjir2 get
+architect.pane` prints nothing), take the issue path below instead.
+
+With `report = "issue"`, offer the user to check it and to report it as an issue on the anjir2 repository
+`mfh7/anjir`. When the user agrees, search the existing issues first with `gh issue list --repo mfh7/anjir
+--state all --search "<two or three key words>"`. If one matches, show it to the user and do not draft a new one.
+Otherwise write a draft with a title, what happened, what was expected, the steps to repeat it, and the output of
+`anjir2 version` and the operating system. The draft carries no private data of the user's repository:
+no repository name, no local path, no code, no names of people. Write `<repo>` for the repository and `<path>`
+for a path. Show the whole draft to the user, and file it with
+`gh issue create --repo mfh7/anjir` only after the user's yes. When gh is missing, not logged in, or cannot reach
+the repository, give the user the draft and the link https://github.com/mfh7/anjir/issues/new instead.
+
 ## Plain words for the user
 
 Every text the user reads (answers, reports, questions, summaries, handoff text meant for the user) never shows a code
