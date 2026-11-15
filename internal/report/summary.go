@@ -32,6 +32,19 @@ func Summary(w io.Writer, t ledger.Task, runs []ledger.Run, events []ledger.Even
 	if _, err := fmt.Fprintf(w, "Task: %s — %s\nTier: %s\nStatus: %s\n", t.ID, t.Title, t.Tier, t.Status); err != nil {
 		return err
 	}
+	if t.Status == "stopped" {
+		cause := ""
+		for _, event := range events {
+			if event.Kind == "cause" {
+				cause = event.Line
+			}
+		}
+		if cause != "" {
+			if _, err := fmt.Fprintf(w, "stop cause: %s\n", cause); err != nil {
+				return err
+			}
+		}
+	}
 	if t.Status == "closed" {
 		for _, event := range events {
 			if event.Kind == "close" {
@@ -105,6 +118,10 @@ func Summary(w io.Writer, t ledger.Task, runs []ledger.Run, events []ledger.Even
 			}
 		case "verdict":
 			if _, err := fmt.Fprintf(w, "Verdict: %s\n", event.Line); err != nil {
+				return err
+			}
+		case "merge":
+			if _, err := fmt.Fprintf(w, "Merge: %s\n", event.Line); err != nil {
 				return err
 			}
 		case "watchdog":

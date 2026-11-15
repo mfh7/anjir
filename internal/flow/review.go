@@ -84,11 +84,12 @@ type seat struct {
 // reviewStep is what the review needs from Run: the task, its worktree and
 // base branch, the request, the worker's seat, and the event recorder.
 type reviewStep struct {
-	id   string
-	repo string
-	dir  string
-	base string
-	req  Request
+	id     string
+	repo   string
+	dir    string
+	base   string
+	branch string
+	req    Request
 	// workerPane is the writer's pane: the fix round prompts it. The writer's
 	// run is already closed, so the review only needs the pane.
 	workerPane string
@@ -124,8 +125,18 @@ type reviewRound struct {
 // does, and the returned error is returned as is.
 func (d Deps) reviewed(ctx context.Context, s reviewStep, testCmd string) error {
 	v, err := d.review(ctx, s)
-	if err != nil || v.ok {
+	if err != nil {
 		return err
+	}
+	reportID, err := d.Ledger.LastEventID(s.id)
+	if err != nil {
+		return d.stopReview(ctx, s, seat{}, err.Error(), runReasonOf(err.Error(), err), outside(err))
+	}
+	if err := d.writeCheckpoint(s.id, s.dir, s.branch, checkpoint{Stage: "reviewed", ReportID: reportID, Harness: s.req.Reviewer.Harness, Model: s.req.Reviewer.Model, Effort: s.req.Reviewer.Effort}); err != nil {
+		return d.stopReview(ctx, s, seat{}, err.Error(), runReasonOf(err.Error(), err), outside(err))
+	}
+	if v.ok {
+		return nil
 	}
 	if err := d.reviewFix(ctx, s, s.workerPane, testCmd, v.text); err != nil {
 		reason := stopReason(err)
@@ -152,7 +163,7 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 		return verdict{}, d.stopReview(ctx, s, rev, reason, runReasonOf(reason, cause), cause)
 	}
 	if err := d.Ledger.SetStatus(s.id, "review"); err != nil {
-		return stop(fmt.Sprintf("set status review: %v", err), err)
+		return stop(fmt.Sprintf("set status review: %v", err), outside(err))
 	}
 	d.discardReports(ctx, s.id, d.roles().Reviewer)
 
@@ -167,23 +178,23 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 	}
 	scratchDir, err := d.scratchStore().Create(s.repo, s.id)
 	if err != nil {
-		return stop(fmt.Sprintf("create scratch dir: %v", err), err)
+		return stop(fmt.Sprintf("create scratch dir: %v", err), outside(err))
 	}
 	argv = withScratch(argv, scratchDir)
 	pane, err := d.Herdr.NewPane(ctx, s.dir)
 	if err != nil {
-		return stop(fmt.Sprintf("open reviewer pane: %v", err), err)
+		return stop(fmt.Sprintf("open reviewer pane: %v", err), outside(err))
 	}
 	rev.pane = pane
 	if err := d.labelPane(ctx, pane, paneLabel(s.id, d.reviewerSeat(s.req)), s.note); err != nil {
-		return stop(err.Error(), err)
+		return stop(err.Error(), outside(err))
 	}
 	if err := d.Herdr.RunCommand(ctx, pane, argv); err != nil {
-		return stop(fmt.Sprintf("start reviewer: %v", err), err)
+		return stop(fmt.Sprintf("start reviewer: %v", err), outside(err))
 	}
 	rev.run, err = s.runs.start(s.id, d.reviewerSeat(s.req), lane.Harness, lane.Model, pane, s.req.ReviewerActor)
 	if err != nil {
-		return stop(fmt.Sprintf("start reviewer run: %v", err), err)
+		return stop(fmt.Sprintf("start reviewer run: %v", err), outside(err))
 	}
 	if err := s.note("dispatch", reviewerDispatchLine(round.label, lane, pane)); err != nil {
 		return stop(err.Error(), err)
@@ -205,7 +216,7 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 	// files belong to the writer, and the reviewer works in a temporary copy.
 	text, err := d.waitReport(ctx, watched{id: s.id, pane: pane, harness: lane.Harness, dir: s.dir, seat: d.roles().Reviewer, note: s.note, activity: d.ReviewerActivity})
 	if err != nil {
-		return stop(reportFailure(ctx, d.workerTimeout(), err), err)
+		return stop(reportFailure(ctx, d.workerTimeout(), err), reportCause(err))
 	}
 	v, ok := parseVerdict(text)
 	if !ok {
@@ -215,7 +226,7 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 	// the worktree would be committed by the fix round and landed.
 	clean, cerr := d.Git.Clean(s.dir)
 	if cerr != nil {
-		return stop(fmt.Sprintf("check the worktree after the review: %v", cerr), cerr)
+		return stop(fmt.Sprintf("check the worktree after the review: %v", cerr), outside(cerr))
 	}
 	if !clean {
 		err := errors.New(d.changedAfterReport(s.dir))
@@ -227,12 +238,12 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 	// The verdict answers the reviewer's run: it ends here, when the flow has
 	// consumed it, whatever happens to the pane next.
 	if err := s.runs.end(rev.run, "done", ""); err != nil {
-		return stop(fmt.Sprintf("end reviewer run: %v", err), err)
+		return stop(fmt.Sprintf("end reviewer run: %v", err), outside(err))
 	}
 	// With KeepPanes the reviewer pane stays open with its session in it.
 	if !d.KeepPanes {
 		if err := d.Herdr.ClosePane(ctx, pane); err != nil {
-			return stop(fmt.Sprintf("close reviewer pane: %v", err), err)
+			return stop(fmt.Sprintf("close reviewer pane: %v", err), outside(err))
 		}
 		rev.pane = ""
 	}
@@ -271,7 +282,7 @@ func (d Deps) stopReview(ctx context.Context, s reviewStep, rev seat, reason, ru
 	ctx = context.WithoutCancel(ctx)
 	if s.workerPane != "" && !d.KeepPanes { // KeepPanes leaves it for anjir2 clean
 		if e := d.Herdr.ClosePane(ctx, s.workerPane); e != nil {
-			err = errors.Join(err, fmt.Errorf("close worker pane: %w", e))
+			err = errors.Join(err, outside(fmt.Errorf("close worker pane: %w", e)))
 		}
 	}
 	return err
@@ -289,35 +300,43 @@ func (d Deps) reviewFix(ctx context.Context, s reviewStep, pane, testCmd, findin
 	// progress, not as a finished writer.
 	runID, err := s.runs.start(s.id, d.writerSeat(s.req), s.req.Harness, s.req.Model, pane, s.req.WriterActor)
 	if err != nil {
-		return fmt.Errorf("start the fix run: %w", err)
+		return outside(fmt.Errorf("start the fix run: %w", err))
+	}
+	// The round is used from here on, even if the fix stops midway.
+	if err := d.writeCheckpoint(s.id, s.dir, s.branch, checkpoint{Stage: "fixed", Harness: s.req.Harness, Model: s.req.Model, Effort: s.req.Effort, FixUsed: true}); err != nil {
+		return outside(err)
 	}
 	if err := d.Herdr.Prompt(ctx, pane, reviewFixPromptWithRules(s.req.WriterUserRules, d.agentPrompt(s.id, s.dir), findings)); err != nil {
-		return fmt.Errorf("review fix prompt failed: %w", err)
+		return outside(fmt.Errorf("review fix prompt failed: %w", err))
 	}
 	if err := s.note("dispatch", "fix: re-prompted the worker with the review findings"); err != nil {
 		return err
 	}
 	rep, err := d.waitReport(ctx, watched{id: s.id, pane: pane, harness: s.req.Harness, dir: s.dir, seat: d.roles().Writer, note: s.note, activity: d.Activity, apiError: d.APIError})
 	if err != nil {
-		return fmt.Errorf("%s: %w", reportFailure(ctx, d.workerTimeout(), err), err)
+		return reportCause(fmt.Errorf("%s: %w", reportFailure(ctx, d.workerTimeout(), err), err))
 	}
 	// The fix report answers the fix run: it ends here, before the tests and
 	// the verification that follow it.
 	if err := s.runs.end(runID, "done", ""); err != nil {
-		return fmt.Errorf("end the fix run: %w", err)
+		return outside(fmt.Errorf("end the fix run: %w", err))
 	}
 	if err := s.note("report", rep); err != nil {
 		return err
 	}
+	reportID, err := d.Ledger.LastEventID(s.id)
+	if err != nil {
+		return outside(fmt.Errorf("read the fix report id: %w", err))
+	}
 	if err := d.guardCheckout(ctx, s.repo, s.dir); err != nil {
-		return err
+		return outside(err)
 	}
 	if err := d.commitWork(s.dir, s.id); err != nil {
-		return err
+		return outside(err)
 	}
 	g, err := d.verify(ctx, s.dir, s.base, testCmd, s.req.ExtraTestCmd, s.required, s.req.Scope, s.req.Reserved)
 	if err != nil {
-		return err
+		return outside(err)
 	}
 	if err := noteGate(g, d.ReportDir, s.id, s.note); err != nil {
 		return err
@@ -325,7 +344,10 @@ func (d Deps) reviewFix(ctx context.Context, s reviewStep, pane, testCmd, findin
 	if err := finalGateErr("test failed after the review fix", "out of scope after the review fix", g); err != nil {
 		return err
 	}
-	return s.note("test", "pass: "+testCmd)
+	if err := s.note("test", "pass: "+testCmd); err != nil {
+		return err
+	}
+	return d.writeCheckpoint(s.id, s.dir, s.branch, checkpoint{Stage: "fixed", ReportID: reportID, Harness: s.req.Harness, Model: s.req.Model, Effort: s.req.Effort, FixUsed: true})
 }
 
 // reviewerDispatchLine is the dispatch event line for a reviewer round: label

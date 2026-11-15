@@ -45,23 +45,23 @@ func (d Deps) confirmStart(ctx context.Context, wtDir string, argv []string, pan
 			return pane, &startExit{reason: err.Error(), cause: err}
 		}
 		if err := d.Herdr.ClosePane(ctx, pane); err != nil {
-			return pane, &startExit{reason: fmt.Sprintf("close pane before relaunch: %v", err), cause: err}
+			return pane, &startExit{reason: fmt.Sprintf("close pane before relaunch: %v", err), cause: outside(err)}
 		}
 		next, err := d.Herdr.NewPane(ctx, wtDir)
 		if err != nil {
-			return pane, &startExit{reason: fmt.Sprintf("reopen pane: %v", err), cause: err}
+			return pane, &startExit{reason: fmt.Sprintf("reopen pane: %v", err), cause: outside(err)}
 		}
 		if err := d.labelPane(ctx, next, label, note); err != nil {
-			return next, &startExit{reason: err.Error(), cause: err}
+			return next, &startExit{reason: err.Error(), cause: outside(err)}
 		}
 		if err := d.Herdr.RunCommand(ctx, next, argv); err != nil {
-			return next, &startExit{reason: fmt.Sprintf("restart worker: %v", err), cause: err}
+			return next, &startExit{reason: fmt.Sprintf("restart worker: %v", err), cause: outside(err)}
 		}
 		if _, err := d.Herdr.Wait(ctx, next, startStates, d.startTimeout()); err != nil {
 			if ctx.Err() != nil {
 				return next, &startExit{reason: "cancelled while waiting for the agent to start", cause: ctx.Err()}
 			}
-			cause := fmt.Errorf("agent did not start after relaunch: %v", err)
+			cause := outside(fmt.Errorf("agent did not start after relaunch: %v", err))
 			return next, &startExit{reason: cause.Error(), runReason: runReasonAgentNotStarted, cause: cause}
 		}
 		pane = next

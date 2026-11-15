@@ -24,24 +24,29 @@ func (d Deps) finalize(ctx context.Context, repo, id string, runs *runBook, dir,
 	if dir != "" {
 		line = fmt.Sprintf("%s; worktree kept at %s", reason, dir)
 	}
+	// The cause is recorded before the escalate: a stop always says whether it
+	// came from outside, even when the escalate row cannot be written.
+	if err := d.Ledger.AddEvent(id, "cause", stopCause(cause)); err != nil {
+		errs = append(errs, outside(fmt.Errorf("record cause event: %w", err)))
+	}
 	// The scratch folder goes only once the escalate row is written: a stop
 	// without its escalate keeps the folder for inspection.
 	escalated := true
 	if err := d.Ledger.AddEvent(id, "escalate", line); err != nil {
 		escalated = false
-		errs = append(errs, fmt.Errorf("record escalate event: %w", err))
+		errs = append(errs, outside(fmt.Errorf("record escalate event: %w", err)))
 	}
 	if runs != nil {
 		if err := runs.endAll("stopped", runReason); err != nil {
-			errs = append(errs, fmt.Errorf("end run: %w", err))
+			errs = append(errs, outside(fmt.Errorf("end run: %w", err)))
 		}
 	}
 	if err := d.Ledger.SetStatus(id, "stopped"); err != nil {
-		errs = append(errs, fmt.Errorf("set status stopped: %w", err))
+		errs = append(errs, outside(fmt.Errorf("set status stopped: %w", err)))
 	}
 	if pane != "" && !d.KeepPanes { // KeepPanes leaves the pane for anjir2 clean
 		if err := d.Herdr.ClosePane(ctx, pane); err != nil {
-			errs = append(errs, fmt.Errorf("close pane: %w", err))
+			errs = append(errs, outside(fmt.Errorf("close pane: %w", err)))
 		}
 	}
 	if escalated {

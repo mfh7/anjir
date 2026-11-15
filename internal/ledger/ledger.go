@@ -344,50 +344,6 @@ func (l *Ledger) Runs(task string) ([]Run, error) {
 	return runs, nil
 }
 
-// AddEvent adds an event to a task.
-// The kind must be one of: tier, required, dispatch, report, test, verdict, watchdog, escalate, merge, close, api-block, api-clear.
-// The line is truncated to 1000 runes.
-func (l *Ledger) AddEvent(task, kind, line string) error {
-	validKinds := map[string]bool{
-		"tier":     true,
-		"required": true,
-		"dispatch": true,
-		"report":   true,
-		"test":     true,
-		"verdict":  true,
-		"watchdog": true,
-		"escalate": true,
-		"merge":    true,
-		"close":    true,
-		// api-block and api-clear mark a stretch where the agent's newest
-		// session record is a Claude API error no prompt can help.
-		"api-block": true,
-		"api-clear": true,
-	}
-
-	if !validKinds[kind] {
-		return fmt.Errorf("invalid event kind: %s", kind)
-	}
-
-	// Truncate to 1000 runes: long enough for a whole recovery refusal, so a
-	// user reads the instructions, not a cut that loses them.
-	runes := []rune(line)
-	if len(runes) > 1000 {
-		line = string(runes[:1000])
-	}
-
-	now := time.Now().UTC().Format(time.RFC3339)
-
-	if _, err := l.db.Exec(
-		"INSERT INTO events (task, time, kind, line) VALUES (?, ?, ?, ?)",
-		task, now, kind, line,
-	); err != nil {
-		return fmt.Errorf("insert event: %w", err)
-	}
-
-	return nil
-}
-
 // Events retrieves all events for a task.
 func (l *Ledger) Events(task string) ([]Event, error) {
 	rows, err := l.db.Query(

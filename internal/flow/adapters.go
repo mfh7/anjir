@@ -12,11 +12,13 @@ import (
 // Git is the git surface Run needs. Gitx adapts the gitx package to it.
 type Git interface {
 	CurrentBranch(repo string) (string, error)
+	Head(repo, branch string) (string, error)
 	Clean(repo string) (bool, error)
 	// DirtyFiles lists the paths that make repo dirty, tracked or not.
 	DirtyFiles(repo string) ([]string, error)
 	AddWorktree(repo, dir, branch, base string) error
 	Land(repo, branch, base, message string) error
+	LandVerified(repo, branch, base, message, verified string) error
 	RemoveWorktree(repo, dir, branch string) error
 	CommitAll(dir, message string) (bool, error)
 	DiffStat(repo, base, branch string) (string, error)
@@ -28,6 +30,7 @@ type Git interface {
 type Gitx struct{}
 
 func (Gitx) CurrentBranch(repo string) (string, error) { return gitx.CurrentBranch(repo) }
+func (Gitx) Head(repo, branch string) (string, error)  { return gitx.Head(repo, branch) }
 func (Gitx) Clean(repo string) (bool, error)           { return gitx.Clean(repo) }
 func (Gitx) DirtyFiles(repo string) ([]string, error)  { return gitx.DirtyFiles(repo) }
 func (Gitx) AddWorktree(repo, dir, branch, base string) error {
@@ -35,6 +38,9 @@ func (Gitx) AddWorktree(repo, dir, branch, base string) error {
 }
 func (Gitx) Land(repo, branch, base, message string) error {
 	return gitx.Land(repo, branch, base, message)
+}
+func (Gitx) LandVerified(repo, branch, base, message, verified string) error {
+	return gitx.LandVerified(repo, branch, base, message, verified)
 }
 func (Gitx) RemoveWorktree(repo, dir, branch string) error {
 	return gitx.RemoveWorktree(repo, dir, branch)

@@ -14,9 +14,19 @@ import (
 func (d Deps) verifyFix(ctx context.Context, s reviewStep, findings string) error {
 	prompt := verifyPromptWithRules(s.req.ReviewerProfile, s.req.ReviewerTextRule, s.req.ReviewerUserRules, s.req.Prompt, d.agentPrompt(s.id, s.dir), s.base, s.req.Scope, d.reviewDiffstat(s.dir, s.base), findings)
 	v, err := d.reviewer(ctx, s, reviewRound{prompt: prompt, label: "verification reviewer", verdictPrefix: "verify: "})
-	if err != nil || v.ok {
+	if err != nil {
 		return err
 	}
-	reason := "verification: " + v.line
-	return d.stopReview(ctx, s, seat{}, reason, reason, errors.New(reason))
+	if !v.ok {
+		reason := "verification: " + v.line
+		return d.stopReview(ctx, s, seat{}, reason, reason, errors.New(reason))
+	}
+	reportID, err := d.Ledger.LastEventID(s.id)
+	if err != nil {
+		return d.stopReview(ctx, s, seat{}, err.Error(), runReasonOf(err.Error(), err), outside(err))
+	}
+	if err := d.writeCheckpoint(s.id, s.dir, s.branch, checkpoint{Stage: "verified", ReportID: reportID, Harness: s.req.Reviewer.Harness, Model: s.req.Reviewer.Model, Effort: s.req.Reviewer.Effort, FixUsed: true}); err != nil {
+		return d.stopReview(ctx, s, seat{}, err.Error(), runReasonOf(err.Error(), err), outside(err))
+	}
+	return nil
 }

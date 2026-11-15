@@ -34,7 +34,7 @@ func (g gate) failed() bool { return g.testErr != nil || len(g.off) > 0 }
 // command and scope, the event recorder, and the book of open runs (the fix
 // round opens a new code-writer run).
 type work struct {
-	id, repo, dir, base, pane, harness, model, actor, testCmd string
+	id, repo, dir, base, branch, pane, harness, model, effort, actor, testCmd string
 	// seat is the writer seat: the ledger role of a fix run.
 	seat string
 	// extraTestCmd is the ticket's own check, which runs after testCmd passed;
@@ -192,30 +192,32 @@ func scopeErr(when string, g gate) error {
 
 // gateWork checks the worker's committed work: the tests and the scope. A
 // failing round gets the one fix round, and a second failing round is final.
-// It returns nil when the work passes; otherwise the error is the cause the
-// task stops with. Nothing loops after the fix round.
-func (d Deps) gateWork(ctx context.Context, w work) error {
+// It reports whether the fix round was used, and returns nil when the work
+// passes; otherwise the error is the cause the task stops with. Nothing loops
+// after the fix round.
+func (d Deps) gateWork(ctx context.Context, w work) (bool, error) {
 	g, err := d.verify(ctx, w.dir, w.base, w.testCmd, w.extraTestCmd, w.required, w.scope, w.reserved)
 	if err != nil {
-		return err
+		return false, outside(err)
 	}
 	if !g.failed() {
-		return nil
+		return false, nil
 	}
 	if err := noteGate(g, d.ReportDir, w.id, w.note); err != nil {
-		return err
+		return false, err
 	}
-	if err := d.fixOnce(ctx, w, g); err != nil {
-		return err
+	fixed, err := d.fixOnce(ctx, w, g)
+	if err != nil {
+		return fixed, err
 	}
 	g, err = d.verify(ctx, w.dir, w.base, w.testCmd, w.extraTestCmd, w.required, w.scope, w.reserved)
 	if err != nil {
-		return err
+		return true, outside(err)
 	}
 	if err := noteGate(g, d.ReportDir, w.id, w.note); err != nil {
-		return err
+		return true, err
 	}
-	return finalGateErr(fmt.Sprintf("test failed twice: %s", failedCmd(w.testCmd, g)), "out of scope after the fix", g)
+	return true, finalGateErr(fmt.Sprintf("test failed twice: %s", failedCmd(w.testCmd, g)), "out of scope after the fix", g)
 }
 
 // failedCmd is the command a failing gate names: the one that failed, else the
@@ -253,32 +255,48 @@ func finalGateErr(testWhen, scopeWhen string, g gate) error {
 // fix round. The fix round is a NEW code-writer run on the same pane, harness,
 // model and actor: the writer's first run ended with its report, and the
 // watchdog must see the fix as work in progress, not as a finished writer.
-func (d Deps) fixOnce(ctx context.Context, w work, g gate) error {
+// It reports whether the fix round was used, so a stop midway still leaves the
+// round marked as used for a later continue.
+func (d Deps) fixOnce(ctx context.Context, w work, g gate) (bool, error) {
 	d.discardReports(ctx, w.id, d.roles().Writer)
 	runID, err := w.runs.start(w.id, w.seat, w.harness, w.model, w.pane, w.actor)
 	if err != nil {
-		return fmt.Errorf("start the fix run: %w", err)
+		return false, outside(fmt.Errorf("start the fix run: %w", err))
+	}
+	// The round is used from here on, even if the fix stops midway.
+	if err := d.writeCheckpoint(w.id, w.dir, w.branch, checkpoint{Stage: "fixed", Harness: w.harness, Model: w.model, Effort: w.effort, FixUsed: true}); err != nil {
+		return true, outside(err)
 	}
 	if err := d.Herdr.Prompt(ctx, w.pane, fixPromptWithRules(w.writerUserRules, d.agentPrompt(w.id, w.dir), w.base, w.scope, g)); err != nil {
-		return fmt.Errorf("fix prompt failed: %w", err)
+		return true, outside(fmt.Errorf("fix prompt failed: %w", err))
 	}
 	if err := w.note("dispatch", fixLine(g)); err != nil {
-		return err
+		return true, err
 	}
 	rep, err := d.waitReport(ctx, watched{id: w.id, pane: w.pane, harness: w.harness, dir: w.dir, seat: d.roles().Writer, note: w.note, activity: d.Activity, apiError: d.APIError})
 	if err != nil {
-		return fmt.Errorf("%s: %w", reportFailure(ctx, d.workerTimeout(), err), err)
+		return true, reportCause(fmt.Errorf("%s: %w", reportFailure(ctx, d.workerTimeout(), err), err))
 	}
 	// The fix report answers the fix run: it ends here, before the tests and
 	// the commit that follow it.
 	if err := w.runs.end(runID, "done", ""); err != nil {
-		return fmt.Errorf("end the fix run: %w", err)
+		return true, outside(fmt.Errorf("end the fix run: %w", err))
 	}
 	if err := w.note("report", rep); err != nil {
-		return err
+		return true, err
+	}
+	reportID, err := d.Ledger.LastEventID(w.id)
+	if err != nil {
+		return true, outside(fmt.Errorf("read the fix report id: %w", err))
 	}
 	if err := d.guardCheckout(ctx, w.repo, w.dir); err != nil {
-		return err
+		return true, outside(err)
 	}
-	return d.commitWork(w.dir, w.id)
+	if err := d.commitWork(w.dir, w.id); err != nil {
+		return true, outside(err)
+	}
+	if err := d.writeCheckpoint(w.id, w.dir, w.branch, checkpoint{Stage: "fixed", ReportID: reportID, Harness: w.harness, Model: w.model, Effort: w.effort, FixUsed: true}); err != nil {
+		return true, outside(err)
+	}
+	return true, nil
 }

@@ -261,13 +261,13 @@ func runTask(ctx context.Context, d Deps, repo string, p config.Project, r Reque
 		var err error
 		base, err = d.Git.CurrentBranch(repo)
 		if err != nil {
-			return id, t.fail(ctx, d, fmt.Sprintf("find base branch: %v", err), err)
+			return id, t.fail(ctx, d, fmt.Sprintf("find base branch: %v", err), outside(err))
 		}
 	}
 	t.base = base
 	clean, err := d.Git.Clean(repo)
 	if err != nil {
-		return id, t.fail(ctx, d, fmt.Sprintf("check repo: %v", err), err)
+		return id, t.fail(ctx, d, fmt.Sprintf("check repo: %v", err), outside(err))
 	}
 	if !clean {
 		err := fmt.Errorf("repo %s is not clean; commit or stash before dispatching", repo)
@@ -276,28 +276,28 @@ func runTask(ctx context.Context, d Deps, repo string, p config.Project, r Reque
 
 	branch := taskBranch(id, r.Title)
 	if err := d.Ledger.SetBranch(id, branch); err != nil {
-		return id, t.fail(ctx, d, fmt.Sprintf("set task branch: %v", err), err)
+		return id, t.fail(ctx, d, fmt.Sprintf("set task branch: %v", err), outside(err))
 	}
 	t.branch = branch
 	wtDir, err := filepath.Abs(filepath.Join(p.WorktreesDir, id))
 	if err != nil {
-		return id, t.fail(ctx, d, fmt.Sprintf("find the worktree path: %v", err), err)
+		return id, t.fail(ctx, d, fmt.Sprintf("find the worktree path: %v", err), outside(err))
 	}
 	if err := d.Git.AddWorktree(repo, wtDir, branch, base); err != nil {
-		return id, t.fail(ctx, d, fmt.Sprintf("add worktree: %v", err), err)
+		return id, t.fail(ctx, d, fmt.Sprintf("add worktree: %v", err), outside(err))
 	}
 	t.dir = wtDir
 	// The request, the worktree and the client pid are stored before the agent
 	// starts: a client that dies while the panes live leaves a resume what it
 	// needs to pick the task up.
 	if err := d.recordRequest(id, wtDir, r); err != nil {
-		return id, t.fail(ctx, d, fmt.Sprintf("store request: %v", err), err)
+		return id, t.fail(ctx, d, fmt.Sprintf("store request: %v", err), outside(err))
 	}
 	// The task's scratch folder is the TMPDIR of every agent it starts. It is
 	// created before the first agent, and the flow removes it when the task ends.
 	scratchDir, err := d.scratchStore().Create(repo, id)
 	if err != nil {
-		return id, t.fail(ctx, d, fmt.Sprintf("create scratch dir: %v", err), err)
+		return id, t.fail(ctx, d, fmt.Sprintf("create scratch dir: %v", err), outside(err))
 	}
 	// The spec tier runs its phase in this worktree and then its children, each
 	// as a task of its own; it never launches a worker of the parent task.
@@ -314,24 +314,24 @@ func runTask(ctx context.Context, d Deps, repo string, p config.Project, r Reque
 
 	pn, err := d.Herdr.NewPane(ctx, wtDir)
 	if err != nil {
-		return id, t.fail(ctx, d, fmt.Sprintf("open pane: %v", err), err)
+		return id, t.fail(ctx, d, fmt.Sprintf("open pane: %v", err), outside(err))
 	}
 	t.pane = pn
 	if err := d.labelPane(ctx, pn, paneLabel(id, d.writerSeat(r)), note); err != nil {
-		return id, t.fail(ctx, d, err.Error(), err)
+		return id, t.fail(ctx, d, err.Error(), outside(err))
 	}
 	if err := d.Herdr.RunCommand(ctx, pn, argv); err != nil {
-		return id, t.fail(ctx, d, fmt.Sprintf("start worker: %v", err), err)
+		return id, t.fail(ctx, d, fmt.Sprintf("start worker: %v", err), outside(err))
 	}
 	t.run, err = t.runs.start(id, d.writerSeat(r), r.Harness, r.Model, pn, r.WriterActor)
 	if err != nil {
-		return id, t.fail(ctx, d, fmt.Sprintf("start run: %v", err), err)
+		return id, t.fail(ctx, d, fmt.Sprintf("start run: %v", err), outside(err))
 	}
 	if err := note("dispatch", dispatchLine(r, pn)); err != nil {
 		return id, t.fail(ctx, d, err.Error(), err)
 	}
 	if err := d.Ledger.SetStatus(id, "working"); err != nil {
-		return id, t.fail(ctx, d, fmt.Sprintf("set status working: %v", err), err)
+		return id, t.fail(ctx, d, fmt.Sprintf("set status working: %v", err), outside(err))
 	}
 
 	// Confirm the agent really started before waiting for its report: one

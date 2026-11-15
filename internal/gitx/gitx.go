@@ -7,10 +7,21 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // ErrNothingToLand is returned when a squash merge produces no changes.
 var ErrNothingToLand = errors.New("nothing to land")
+
+// landLockWaits are the waits between retries when another git process holds
+// .git/index.lock. A package variable so tests run fast.
+var landLockWaits = []time.Duration{
+	1 * time.Second,
+	2 * time.Second,
+	3 * time.Second,
+	4 * time.Second,
+	5 * time.Second,
+}
 
 func run(repo string, args ...string) (string, error) {
 	cmd := exec.Command("git", args...)
@@ -84,13 +95,144 @@ func AddWorktree(repo, dir, branch, base string) error {
 	return err
 }
 
+// ErrMergeConflict is returned when a squash merge hits a real conflict.
+var ErrMergeConflict = errors.New("merge conflict")
+
 // Land squash-merges branch and commits it with message. The repo must be clean
 // and checked out on base. Failed operations leave it clean. Under test the
 // repository must be inside the temp directory: Land merges into base.
+//
+// A transient .git/index.lock is waited out and retried, never answered with
+// merge --abort or reset --hard: another git process holds the lock for a
+// moment, and resetting would act on that process's state. A real merge
+// conflict and every other git error keep the abort and reset path.
 func Land(repo, branch, base, message string) error {
 	if err := guardWrites(repo); err != nil {
 		return err
 	}
+	verified, err := Head(repo, branch)
+	if err != nil {
+		return err
+	}
+	return land(repo, branch, base, message, verified)
+}
+
+// LandVerified is Land with a pinned commit: every merge attempt checks that
+// branch still points at verified and merges that commit, so a branch that
+// moves during an index.lock retry cannot land unverified work.
+func LandVerified(repo, branch, base, message, verified string) error {
+	if verified == "" {
+		return fmt.Errorf("land: verified sha is empty")
+	}
+	return land(repo, branch, base, message, verified)
+}
+
+func land(repo, branch, base, message, verified string) error {
+	if err := guardWrites(repo); err != nil {
+		return err
+	}
+	if err := landReady(repo, base); err != nil {
+		return err
+	}
+	target := branch
+	if verified != "" {
+		target = verified
+	}
+	for attempt := 0; ; attempt++ {
+		if verified != "" {
+			if err := checkVerifiedTip(repo, branch, verified); err != nil {
+				return err
+			}
+		}
+		_, err := run(repo, "merge", "--squash", target)
+		if err == nil {
+			break
+		}
+		if !indexLockHeld(err) {
+			conflict := strings.TrimSpace(err.Error())
+			_, _ = run(repo, "merge", "--abort")
+			_, _ = run(repo, "reset", "--hard", base)
+			if mergeConflict(err) {
+				return fmt.Errorf("%w: squash merge conflict or failure (%s)", ErrMergeConflict, conflict)
+			}
+			return fmt.Errorf("squash merge failure (%s)", conflict)
+		}
+		if attempt >= len(landLockWaits) {
+			return fmt.Errorf("land: git index.lock held (%d tries)", len(landLockWaits))
+		}
+		time.Sleep(landLockWaits[attempt])
+		if err := landReady(repo, base); err != nil {
+			return err
+		}
+	}
+	clean, err := Clean(repo)
+	if err != nil {
+		return err
+	}
+	if clean {
+		return ErrNothingToLand
+	}
+	// The squash merge left the changes staged. Capture that state so a commit
+	// retry can tell the expected staged changes from someone else's.
+	staged, err := statusSnapshot(repo)
+	if err != nil {
+		return err
+	}
+	for attempt := 0; ; attempt++ {
+		_, err := run(repo, "commit", "-m", message)
+		if err == nil {
+			return nil
+		}
+		if !indexLockHeld(err) {
+			_, _ = run(repo, "reset", "--hard", base)
+			return fmt.Errorf("commit squash merge: %w", err)
+		}
+		if attempt >= len(landLockWaits) {
+			return fmt.Errorf("land: git index.lock held (%d tries)", len(landLockWaits))
+		}
+		time.Sleep(landLockWaits[attempt])
+		if verified != "" {
+			if err := checkVerifiedTip(repo, branch, verified); err != nil {
+				return err
+			}
+		}
+		current, err := CurrentBranch(repo)
+		if err != nil {
+			return err
+		}
+		if current != base {
+			return fmt.Errorf("land requires branch %q, currently on %q", base, current)
+		}
+		now, err := statusSnapshot(repo)
+		if err != nil {
+			return err
+		}
+		if now != staged {
+			return fmt.Errorf("land requires a clean repository")
+		}
+	}
+}
+
+// checkVerifiedTip refuses a branch that no longer points at the verified sha.
+func checkVerifiedTip(repo, branch, verified string) error {
+	tip, err := Head(repo, branch)
+	if err != nil {
+		return err
+	}
+	if tip != verified {
+		return fmt.Errorf("land refused: branch tip %s differs from the verified sha %s", tip, verified)
+	}
+	return nil
+}
+
+// statusSnapshot is the porcelain status of repo, used to notice a checkout or
+// index change between two commit retries.
+func statusSnapshot(repo string) (string, error) {
+	return run(repo, "status", "--porcelain", "--untracked-files=all")
+}
+
+// landReady checks the two preconditions of a land: a clean repository on base.
+func landReady(repo, base string) error {
 	clean, err := Clean(repo)
 	if err != nil {
 		return err
@@ -105,25 +247,20 @@ func Land(repo, branch, base, message string) error {
 	if current != base {
 		return fmt.Errorf("land requires branch %q, currently on %q", base, current)
 	}
-	if _, err = run(repo, "merge", "--squash", branch); err != nil {
-		conflict := strings.TrimSpace(err.Error())
-		_, _ = run(repo, "merge", "--abort")
-		_, _ = run(repo, "reset", "--hard", base)
-		return fmt.Errorf("squash merge conflict or failure (%s)", conflict)
-	}
-	clean, err = Clean(repo)
-	if err != nil {
-		return err
-	}
-	if clean {
-		return ErrNothingToLand
-	}
-	if _, err := run(repo, "commit", "-m", message); err != nil {
-		commitErr := err
-		_, _ = run(repo, "reset", "--hard", base)
-		return fmt.Errorf("commit squash merge: %w", commitErr)
-	}
 	return nil
+}
+
+// indexLockHeld reports whether err is git refusing to write because another
+// process holds .git/index.lock.
+func indexLockHeld(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "index.lock")
+}
+
+// mergeConflict reports whether a failed merge is a real conflict, not another
+// git failure such as a bad object or unrelated histories.
+func mergeConflict(err error) bool {
+	text := err.Error()
+	return strings.Contains(text, "CONFLICT") || strings.Contains(text, "Automatic merge failed")
 }
 
 // RemoveWorktree removes dir and deletes only the named branch. Under test the
