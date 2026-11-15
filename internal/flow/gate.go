@@ -24,10 +24,33 @@ type gate struct {
 	// held are the paths of off that belong to another write seat, and owners
 	// are those seats.
 	held, owners []string
+	// reviewTests are the existing test files outside the scope that the
+	// reviewed tier hands to the reviewer instead of stopping the task.
+	reviewTests []string
 }
 
 // failed reports whether the round failed a test or left the scope.
 func (g gate) failed() bool { return g.testErr != nil || len(g.off) > 0 }
+
+// forTier hands the existing test files outside the scope to the reviewer in
+// the reviewed tier; every other tier keeps them off and stops the task.
+func (g gate) forTier(tier string, modified []string) gate {
+	if tier != TierReviewed || len(g.off) == 0 {
+		return g
+	}
+	g.reviewTests, g.off = reviewTests(g.off, g.held, modified)
+	return g
+}
+
+// modifiedFiles lists the paths the branch modified in place. A git failure
+// counts as none, so every off path stays off and stops the task.
+func (d Deps) modifiedFiles(dir, base string) []string {
+	modified, err := d.Git.ModifiedFiles(dir, base)
+	if err != nil {
+		return nil
+	}
+	return modified
+}
 
 // work is what the gate needs to know about the worker's committed work: the
 // task, its worktree and base branch, the writer's pane and lane, the test
@@ -49,6 +72,9 @@ type work struct {
 	runs     *runBook
 	// writerUserRules is the user rules block for the writer seat.
 	writerUserRules string
+	// tier is the request's tier: the reviewed tier hands the existing test
+	// files outside the scope to the reviewer.
+	tier string
 }
 
 // verify runs the test command in dir, then the extra check when there is one
@@ -102,9 +128,36 @@ func noteGate(g gate, reportDir, id string, note func(kind, line string) error) 
 		}
 	}
 	if len(g.off) > 0 {
-		return note("test", "scope: fail: "+strings.Join(g.off, ", "))
+		if err := note("test", "scope: fail: "+strings.Join(g.off, ", ")); err != nil {
+			return err
+		}
+	}
+	if len(g.reviewTests) > 0 {
+		return note("test", reviewTestsLine(g.reviewTests))
 	}
 	return nil
+}
+
+// reviewTestsLine is the test event line that hands the existing test files
+// outside the scope to the reviewer, cut at maxGateLine with "... and N more".
+func reviewTestsLine(paths []string) string {
+	const prefix = "scope: tests for the reviewer: "
+	if line := prefix + strings.Join(paths, ", "); len([]rune(line)) <= maxGateLine {
+		return line
+	}
+	n := 0
+	for n < len(paths) {
+		more := fmt.Sprintf(", ... and %d more", len(paths)-n-1)
+		if len([]rune(prefix+strings.Join(paths[:n+1], ", ")+more)) > maxGateLine {
+			break
+		}
+		n++
+	}
+	more := fmt.Sprintf(", ... and %d more", len(paths)-n)
+	if n == 0 {
+		return prefix + strings.TrimPrefix(more, ", ")
+	}
+	return prefix + strings.Join(paths[:n], ", ") + more
 }
 
 // gateFailLine is the test event line for a failing test command: the prefix
@@ -200,11 +253,12 @@ func (d Deps) gateWork(ctx context.Context, w work) (bool, error) {
 	if err != nil {
 		return false, outside(err)
 	}
-	if !g.failed() {
-		return false, nil
-	}
+	g = g.forTier(w.tier, d.modifiedFiles(w.dir, w.base))
 	if err := noteGate(g, d.ReportDir, w.id, w.note); err != nil {
 		return false, err
+	}
+	if !g.failed() {
+		return false, nil
 	}
 	fixed, reportID, err := d.fixOnce(ctx, w, g)
 	if err != nil {
@@ -214,6 +268,7 @@ func (d Deps) gateWork(ctx context.Context, w work) (bool, error) {
 	if err != nil {
 		return true, d.refreshOnStop(w.id, outside(err))
 	}
+	g = g.forTier(w.tier, d.modifiedFiles(w.dir, w.base))
 	if err := noteGate(g, d.ReportDir, w.id, w.note); err != nil {
 		return true, d.refreshOnStop(w.id, err)
 	}

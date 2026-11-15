@@ -122,6 +122,11 @@ func (g *fakeGit) ChangedFiles(string, string) ([]string, error) {
 	return g.changed(g.changes), nil
 }
 
+// ModifiedFiles answers no modified path: a test that needs one wraps fakeGit.
+func (g *fakeGit) ModifiedFiles(string, string) ([]string, error) {
+	return nil, nil
+}
+
 func (g *fakeGit) CommitAll(string, string) (bool, error) {
 	g.commits++
 	return g.commitErr == nil, g.commitErr

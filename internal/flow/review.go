@@ -163,7 +163,55 @@ func (d Deps) writeReviewed(ctx context.Context, s reviewStep, v verdict) error 
 // review runs the first review: the reviewer's prompt on the worktree branch.
 func (d Deps) review(ctx context.Context, s reviewStep) (verdict, error) {
 	prompt := reviewerPromptWithRules(s.req.ReviewerProfile, s.req.ReviewerTextRule, s.req.ReviewerUserRules, s.req.Prompt, d.agentPrompt(s.id, s.dir), s.base, s.req.Scope, d.reviewDiffstat(s.dir, s.base))
+	prompt = outsideTestsPrompt(prompt, d.outsideTests(s.dir, s.base, s.req.Scope, s.req.Reserved))
 	return d.reviewer(ctx, s, reviewRound{prompt: prompt, label: "reviewer"})
+}
+
+// maxReviewTestPaths bounds the paths the review prompt lists; the rest are
+// counted.
+const maxReviewTestPaths = 20
+
+// outsideTests recomputes the existing test files the ticket changed outside
+// the scope from git, so a continue and a resume get the same list.
+func (d Deps) outsideTests(dir, base string, scope []string, reserved []Reserved) []string {
+	changed, err := d.Git.ChangedFiles(dir, base)
+	if err != nil {
+		return nil
+	}
+	off, held, _ := offLimits(scope, reserved, changed)
+	tests, _ := reviewTests(off, held, d.modifiedFiles(dir, base))
+	return tests
+}
+
+// outsideTestsBlock is the fixed block the review and verification prompts add
+// for the test files outside the scope; an empty list adds nothing.
+func outsideTestsBlock(tests []string) string {
+	if len(tests) == 0 {
+		return ""
+	}
+	named, more := tests, ""
+	if len(named) > maxReviewTestPaths {
+		more = fmt.Sprintf(", ... and %d more", len(named)-maxReviewTestPaths)
+		named = named[:maxReviewTestPaths]
+	}
+	return fmt.Sprintf("\n\nTests outside the scope that this ticket changed: %s%s. Judge each one: blocking if it weakens, skips or deletes a check instead of following the ticket's behaviour change; name each file in your numbered list.", strings.Join(named, ", "), more)
+}
+
+// outsideTestsPrompt exempts the listed test files from the scope rule, which
+// otherwise makes every path outside the scope a blocking finding, and appends
+// the fixed judge block. An empty list leaves the prompt as it is.
+func outsideTestsPrompt(prompt string, tests []string) string {
+	if len(tests) == 0 {
+		return prompt
+	}
+	const rule = "any changed file outside that scope is a blocking finding."
+	const qualified = "any changed file outside that scope is a blocking finding, except the test files listed below: their path alone is not a blocking finding."
+	if strings.Contains(prompt, rule) {
+		prompt = strings.Replace(prompt, rule, qualified, 1)
+	} else {
+		prompt += "\n\nThe test files listed below are the exception to the scope rule above: their path alone is not a blocking finding."
+	}
+	return prompt + outsideTestsBlock(tests)
 }
 
 // reviewer launches the reviewer of round in a new pane on the worktree, waits

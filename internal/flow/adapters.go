@@ -26,6 +26,9 @@ type Git interface {
 	// touched, before and after.
 	PackageLines(repo, base, branch string) ([]gitx.PackageLines, error)
 	ChangedFiles(dir, base string) ([]string, error)
+	// ModifiedFiles lists the paths that differ from the merge base of base
+	// and HEAD, so an added, deleted or renamed path is never listed.
+	ModifiedFiles(dir, base string) ([]string, error)
 }
 
 // Gitx adapts the gitx package functions to Git; every method forwards to
@@ -57,6 +60,9 @@ func (Gitx) PackageLines(repo, base, branch string) ([]gitx.PackageLines, error)
 }
 func (Gitx) ChangedFiles(dir, base string) ([]string, error) {
 	return gitx.ChangedFiles(dir, base)
+}
+func (Gitx) ModifiedFiles(dir, base string) ([]string, error) {
+	return gitx.ModifiedFiles(dir, base)
 }
 
 // Herdr is the pane surface Run needs; *herdr.Client satisfies it. flow

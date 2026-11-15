@@ -264,14 +264,15 @@ func (t *taskState) gateAtContinue(ctx context.Context, d Deps, plan ContinuePla
 	if err != nil {
 		return t.fail(ctx, d, stopReason(err), outside(err))
 	}
+	g = g.forTier(t.req.tier(), d.modifiedFiles(t.dir, t.base))
+	if err := noteGate(g, d.ReportDir, t.id, note); err != nil {
+		return t.fail(ctx, d, err.Error(), err)
+	}
 	if !g.failed() {
 		if plan.Next == NextVerify {
 			return nil
 		}
 		return t.testedStage(ctx, d, note)
-	}
-	if err := noteGate(g, d.ReportDir, t.id, note); err != nil {
-		return t.fail(ctx, d, err.Error(), err)
 	}
 	if plan.FixUsed {
 		err := finalGateErr("test failed after the fix", "out of scope after the fix", g)

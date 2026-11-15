@@ -79,6 +79,19 @@ type Reserved struct {
 	Globs []string
 }
 
+// reviewTests splits off into the existing test files the reviewer judges and
+// the rest that still stop the task; a new, deleted or renamed one stays in rest.
+func reviewTests(off, held, modified []string) (tests, rest []string) {
+	for _, f := range off {
+		if strings.HasSuffix(f, "_test.go") && !slices.Contains(held, f) && slices.Contains(modified, f) {
+			tests = append(tests, f)
+			continue
+		}
+		rest = append(rest, f)
+	}
+	return tests, rest
+}
+
 // offLimits returns the changed paths a task may not change, in order: the
 // paths outside scope and the paths inside the globs of a reserved seat. It
 // also returns the reserved subset and the seats that own it, so the error can
