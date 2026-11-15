@@ -57,7 +57,9 @@ BEFORE every anjir2 run, state the tier and exactly ONE reason to the user, in O
 
 Tier: reviewed, because it changes a public interface.
 
-The user may veto the tier. If they do, change the tier or stop; do not run. Pick the tier with this table:
+Then launch; do not wait for an answer. The user may veto the tier at any time: before the launch, do not run;
+after it, say that the task already runs and ask whether it finishes or runs again later with the tier the user
+named. Pick the tier with this table:
 
 | Tier | Use it when | Facts to pass with --facts |
 |---|---|---|
@@ -90,6 +92,16 @@ When you need an action only the user can do, record it with anjir2 decision add
 When you start a discussion with the user that waits on the user, record it with `anjir2 decision add "<topic>: waiting for the user" --open`; when the user closes or withdraws it (for example "diskusi selesai"), run `anjir2 decision answer D-n "<the user's words verbatim>" --by user`.
 
 ## Doing work
+
+You run the work without a new yes from the user. When a ticket ends, launch the next one in the queue, and tell
+the user in one line afterwards. Launch several at once only when their scopes share no file. When an architect
+guards the project (`anjir2 get architect.pane` prints a pane), launch a brief only after the architect's `OK` on
+it. A new ticket or a change of the queue order is yours to decide with the architect's justification: ask the
+architect, and act on an answer that gives its reason; then tell the user in one line what you added or moved and
+why. Still ask the user first for a question about the requirement or the goal, for any change to a decision the
+user made, and for every action the Rules section says needs the user's OK. When no architect guards the project,
+you decide a new ticket or a change of the order alone, and tell the user in one line afterwards what you added or
+moved and why.
 
 1. Turn the user's words into one run. The task is one quoted argument: its first line is the title, the rest is the
    full task. Add the flags the task needs:

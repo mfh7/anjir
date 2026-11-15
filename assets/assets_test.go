@@ -163,6 +163,26 @@ func TestBriefQuestionsRuleInManagerAndArchitect(t *testing.T) {
 	}
 }
 
+// TestLaunchRuleInManagerAndArchitect: the manager launches without a new yes,
+// and the architect's OK on a brief is the go-ahead.
+func TestLaunchRuleInManagerAndArchitect(t *testing.T) {
+	assertHasPhrases(t, "manager",
+		"without a new yes from the user",
+		"share no file",
+		"with the architect's justification",
+		"you decide a new ticket or a change of the order alone",
+		"veto",
+		"do not wait for an answer",
+	)
+	if strings.Contains(skillText(t, "manager"), "change the tier or stop; do not run") {
+		t.Error("manager skill still makes a launch wait for a possible veto")
+	}
+	assertHasPhrases(t, "architect",
+		"the manager launches it without asking the user",
+		"never yours to justify",
+	)
+}
+
 // oldManagerSeat is the name the manager seat had before its rename; no alias is kept.
 const oldManagerSeat = "project" + "-manager"
 
