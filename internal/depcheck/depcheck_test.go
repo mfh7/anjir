@@ -65,6 +65,9 @@ var dependencyLevels = map[string]int{
 	// seathold is the one rule for a seat that is being refreshed: a line to it
 	// waits from the wrap request until its continue line.
 	"seathold": 1,
+	// exewatch tells whether the running executable's file changed and replaces
+	// the process with it; it imports the standard library only.
+	"exewatch": 1,
 
 	// watchdog/loop is the long-running watchdog loop; it sits above watchdog
 	// (level 3), so watchdog must not import it, and below app (level 5), which

@@ -1,6 +1,7 @@
 package view
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -13,6 +14,10 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/board"
 )
+
+// ErrUpdated is returned by RunLive when the executable changed and the board
+// must be restarted.
+var ErrUpdated = errors.New("board: executable updated")
 
 // Run shows the board of repo on the terminal until q, Esc or Ctrl-C. It
 // redraws every second, and at once on a resize. It uses the alternate screen,
@@ -37,6 +42,12 @@ func RunWith(repo string, probe board.PaneProbe) error {
 // mode when it returns. The probe reads pane states for the TEAM section; nil
 // means no herdr. A nil detail means Enter does nothing.
 func RunWithDetail(repo string, probe board.PaneProbe, detail DetailFunc) error {
+	return RunLive(repo, probe, detail, nil)
+}
+
+// RunLive is RunWithDetail with an update check: when updated reports true on a
+// tick, the loop returns ErrUpdated instead of drawing. A nil updated is off.
+func RunLive(repo string, probe board.PaneProbe, detail DetailFunc, updated func() bool) error {
 	restore := term.RawMode(os.Stdin)
 	defer restore()
 	fmt.Fprint(os.Stdout, "\x1b[?1049h\x1b[?25l\x1b[2J")
@@ -61,20 +72,23 @@ func RunWithDetail(repo string, probe board.PaneProbe, detail DetailFunc) error 
 	// One cache for the whole run: it keeps git and the disk off most reloads.
 	header := board.NewHeaderCache(board.GitDisk{})
 	l := &liveLoop{
-		read:   func() board.Snapshot { return loadFrame(repo, probe, header) },
-		detail: detail,
-		color:  term.ColorOn(os.LookupEnv),
-		size:   func() (int, int) { return term.Size(os.Stdout) },
-		out:    os.Stdout,
-		now:    time.Now,
-		v:      View{canDetail: detail != nil},
+		read:    func() board.Snapshot { return loadFrame(repo, probe, header) },
+		detail:  detail,
+		color:   term.ColorOn(os.LookupEnv),
+		size:    func() (int, int) { return term.Size(os.Stdout) },
+		out:     os.Stdout,
+		now:     time.Now,
+		updated: updated,
+		v:       View{canDetail: detail != nil},
 	}
 	l.reload()
 	l.show()
 	for {
 		select {
 		case <-tick.C:
-			l.tick()
+			if err := l.tick(); err != nil {
+				return err
+			}
 		case <-resize:
 			l.reload()
 			l.show()
@@ -96,12 +110,13 @@ func RunWithDetail(repo string, probe board.PaneProbe, detail DetailFunc) error 
 // liveLoop is the state of the live board and its three events: a key, a tick
 // and a resize. It draws to out after each of them.
 type liveLoop struct {
-	read   func() board.Snapshot
-	detail DetailFunc
-	color  bool
-	size   func() (width, height int)
-	out    io.Writer
-	now    func() time.Time
+	read    func() board.Snapshot
+	detail  DetailFunc
+	color   bool
+	size    func() (width, height int)
+	out     io.Writer
+	now     func() time.Time
+	updated func() bool
 
 	snap board.Snapshot
 	// text is the detail text of the open task, or "error: ..." when the
@@ -129,14 +144,18 @@ func (l *liveLoop) load() {
 	l.text = t
 }
 
-// tick is the one-second event: the snapshot is read again, and in the detail
-// view the text is loaded again.
-func (l *liveLoop) tick() {
+// tick is the one-second event: an update ends the loop, else the snapshot is
+// read again, and in the detail view the text is loaded again.
+func (l *liveLoop) tick() error {
+	if l.updated != nil && l.updated() {
+		return ErrUpdated
+	}
 	l.reload()
 	if l.v.Mode == ModeDetail {
 		l.load()
 	}
 	l.show()
+	return nil
 }
 
 // key applies one key and redraws. It reports whether the key quits. Enter

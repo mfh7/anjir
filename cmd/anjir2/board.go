@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/app"
 	"github.com/mfh7/anjir/v2/internal/board/view"
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/exewatch"
 	"github.com/mfh7/anjir/v2/internal/herdr"
 )
 
@@ -50,9 +52,42 @@ func runBoard(args []string, out io.Writer) error {
 }
 
 // boardRunWithProbe runs the live view with a herdr probe for the TEAM section
-// and the detail view of a task (boardDetail).
+// and the detail view of a task (boardDetail). It re-execs the board when its
+// executable file changed.
 func boardRunWithProbe(repo string) error {
-	return view.RunWithDetail(repo, makeBoardProbe(createHerdrClient()), boardDetail(repo))
+	exe, err := boardExe()
+	if err != nil {
+		return view.RunWithDetail(repo, makeBoardProbe(createHerdrClient()), boardDetail(repo))
+	}
+	w := exewatch.New(exe, nil)
+	err = view.RunLive(repo, makeBoardProbe(createHerdrClient()), boardDetail(repo), w.Updated)
+	if !errors.Is(err, view.ErrUpdated) {
+		return err
+	}
+	os.Exit(boardReexec(exe, os.Args, os.Environ(), exewatch.Exec, os.Stderr))
+	return nil
+}
+
+// boardExe is the path of the running executable with its symlinks resolved.
+func boardExe() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(exe)
+}
+
+// boardReexec replaces the process with exe and returns the exit status when
+// it cannot: 0 where a process cannot be replaced in place, 1 otherwise. It
+// prints one line on w.
+func boardReexec(exe string, argv, env []string, exec func(string, []string, []string) error, w io.Writer) int {
+	err := exewatch.Reexec(exe, argv, env, exec)
+	if errors.Is(err, exewatch.ErrNoReexec) {
+		fmt.Fprintln(w, "anjir2 was updated: restart the board (anjir2 board)")
+		return 0
+	}
+	fmt.Fprintf(w, "anjir2 was updated: restart the board (anjir2 board): %v\n", err)
+	return 1
 }
 
 // boardDetail is the detail text of a task on the board: the same text that
