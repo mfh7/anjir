@@ -174,7 +174,7 @@ func land(repo, branch, base, message, verified string) error {
 	}
 	// The squash merge left the changes staged. Capture that state so a commit
 	// retry can tell the expected staged changes from someone else's.
-	staged, err := statusSnapshot(repo)
+	staged, err := readStagedState(repo)
 	if err != nil {
 		return err
 	}
@@ -203,7 +203,7 @@ func land(repo, branch, base, message, verified string) error {
 		if current != base {
 			return fmt.Errorf("land requires branch %q, currently on %q", base, current)
 		}
-		now, err := statusSnapshot(repo)
+		now, err := readStagedState(repo)
 		if err != nil {
 			return err
 		}
@@ -229,6 +229,62 @@ func checkVerifiedTip(repo, branch, verified string) error {
 // index change between two commit retries.
 func statusSnapshot(repo string) (string, error) {
 	return run(repo, "status", "--porcelain", "--untracked-files=all")
+}
+
+// stagedState is the whole staged index: its tree hash and its porcelain
+// status. The tree hash catches a same-path change the status letters cannot.
+type stagedState struct {
+	tree   string
+	status string
+}
+
+// readStagedState records the staged content and the status line of repo.
+func readStagedState(repo string) (stagedState, error) {
+	tree, err := writeTree(repo)
+	if err != nil {
+		return stagedState{}, err
+	}
+	status, err := statusSnapshot(repo)
+	if err != nil {
+		return stagedState{}, err
+	}
+	return stagedState{tree: tree, status: status}, nil
+}
+
+// writeTree returns the tree hash of the staged index. It reads a copy of the
+// index because git write-tree takes .git/index.lock, which the waiter may hold.
+func writeTree(repo string) (string, error) {
+	index, err := run(repo, "rev-parse", "--git-path", "index")
+	if err != nil {
+		return "", err
+	}
+	if !filepath.IsAbs(index) {
+		index = filepath.Join(repo, index)
+	}
+	data, err := os.ReadFile(index)
+	if err != nil {
+		return "", fmt.Errorf("read the index: %w", err)
+	}
+	copyFile, err := os.CreateTemp("", "anjir2-index-*")
+	if err != nil {
+		return "", fmt.Errorf("copy the index: %w", err)
+	}
+	defer os.Remove(copyFile.Name())
+	if _, err := copyFile.Write(data); err != nil {
+		copyFile.Close()
+		return "", fmt.Errorf("copy the index: %w", err)
+	}
+	if err := copyFile.Close(); err != nil {
+		return "", fmt.Errorf("copy the index: %w", err)
+	}
+	cmd := exec.Command("git", "write-tree")
+	cmd.Dir = repo
+	cmd.Env = append(os.Environ(), "GIT_INDEX_FILE="+copyFile.Name())
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("git write-tree: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	return strings.TrimSpace(string(out)), nil
 }
 
 // landReady checks the two preconditions of a land: a clean repository on base.

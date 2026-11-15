@@ -25,7 +25,7 @@ func (d Deps) verifyFix(ctx context.Context, s reviewStep, findings string) erro
 	if err != nil {
 		return d.stopReview(ctx, s, seat{}, err.Error(), runReasonOf(err.Error(), err), outside(err))
 	}
-	if err := d.writeCheckpoint(s.id, s.dir, s.branch, checkpoint{Stage: "verified", ReportID: reportID, Harness: s.req.Reviewer.Harness, Model: s.req.Reviewer.Model, Effort: s.req.Reviewer.Effort, FixUsed: true}); err != nil {
+	if err := d.writeCheckpoint(s.id, s.dir, s.branch, checkpoint{Stage: "verified", ReportID: reportID, Harness: s.req.Reviewer.Harness, Model: s.req.Reviewer.Model, Effort: s.req.Reviewer.Effort}); err != nil {
 		return d.stopReview(ctx, s, seat{}, err.Error(), runReasonOf(err.Error(), err), outside(err))
 	}
 	return nil

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
@@ -233,6 +234,114 @@ func TestCheckpointAfterEachStage(t *testing.T) {
 			t.Fatalf("fix used = %v, %v, %v; want true after the test-gate fix", cps[1].FixUsed, cps[2].FixUsed, cps[3].FixUsed)
 		}
 	})
+}
+
+func TestCheckpointGateFixSurvivesReview(t *testing.T) {
+	e := newEnv(t)
+	withOther(&e)
+	e.herdr.onRun = routeRuns(e, e.workerReports("did the thing"), okVerdict)
+	e.herdr.onPrompt = e.workerReportsAgain("fixed it")
+	calls := 0
+	e.deps.TestRunner = func(_ context.Context, _, _ string) (string, error) {
+		calls++
+		if calls == 1 {
+			return "FAIL: boom", errors.New("exit 1")
+		}
+		return "ok", nil
+	}
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, reviewedReq())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	cps := checkpoints(t, e.led, id)
+	if len(cps) == 0 {
+		t.Fatal("no checkpoints")
+	}
+	last := cps[len(cps)-1]
+	if last.Stage != "reviewed" {
+		t.Fatalf("last checkpoint = %+v, want reviewed", last)
+	}
+	if !last.FixUsed {
+		t.Fatal("the reviewed checkpoint has FixUsed false after a passing test-gate fix")
+	}
+}
+
+func TestCheckpointNoFixedForUnfinishedFix(t *testing.T) {
+	e := newEnv(t)
+	withOther(&e)
+	e.deps.WorkerTimeout = 50 * time.Millisecond
+	var n reviewLaunches
+	e.herdr.onRun = verifyRoutes(e, e.workerReports("did the thing"), blockVerdict, verifyOK, &n)
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, reviewedReq())
+	if err == nil || !strings.Contains(err.Error(), "worker timeout") {
+		t.Fatalf("Run error = %v, want a worker timeout on the first review fix", err)
+	}
+	cps := checkpoints(t, e.led, id)
+	if len(cps) == 0 {
+		t.Fatal("no checkpoints")
+	}
+	last := cps[len(cps)-1]
+	if last.Stage != "reviewed" {
+		t.Fatalf("last checkpoint = %+v, want reviewed: the unfinished fix wrote a checkpoint", last)
+	}
+	if !last.FixUsed {
+		t.Fatal("the last checkpoint has FixUsed false after a fix round started")
+	}
+}
+
+func TestCheckpointFailedFixGateNotFixed(t *testing.T) {
+	t.Run("test gate", func(t *testing.T) {
+		e := newEnv(t)
+		e.herdr.onRun = e.workerReports("did the thing")
+		e.herdr.onPrompt = e.workerReportsAgain("fixed it")
+		calls := 0
+		e.deps.TestRunner = func(_ context.Context, _, _ string) (string, error) {
+			calls++
+			return "FAIL: boom", errors.New("exit 1")
+		}
+		id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+		if err == nil || !strings.Contains(err.Error(), "test failed twice") {
+			t.Fatalf("Run error = %v, want the failed post-fix gate", err)
+		}
+		wantNoFixedCheckpoint(t, e, id)
+	})
+	t.Run("review fix", func(t *testing.T) {
+		e := newEnv(t)
+		withOther(&e)
+		var n reviewLaunches
+		e.herdr.onRun = verifyRoutes(e, e.workerReports("did the thing"), blockVerdict, verifyOK, &n)
+		e.herdr.onPrompt = e.workerReportsAgain("fixed it")
+		calls := 0
+		e.deps.TestRunner = func(_ context.Context, _, _ string) (string, error) {
+			calls++
+			if calls == 2 {
+				return "FAIL after fix", errors.New("exit 1")
+			}
+			return "ok", nil
+		}
+		id, err := Run(context.Background(), e.deps, e.repo, e.project, reviewedReq())
+		if err == nil || !strings.Contains(err.Error(), "test failed after the review fix") {
+			t.Fatalf("Run error = %v, want the failed post-fix gate", err)
+		}
+		wantNoFixedCheckpoint(t, e, id)
+	})
+}
+
+// wantNoFixedCheckpoint fails when a failed post-fix gate left a fixed stage.
+func wantNoFixedCheckpoint(t *testing.T, e env, id string) {
+	t.Helper()
+	cps := checkpoints(t, e.led, id)
+	if len(cps) == 0 {
+		t.Fatal("no checkpoints")
+	}
+	for _, cp := range cps {
+		if cp.Stage == "fixed" {
+			t.Fatalf("checkpoint = %+v, want no fixed stage after a failed gate", cp)
+		}
+	}
+	if last := cps[len(cps)-1]; !last.FixUsed {
+		t.Fatalf("last checkpoint = %+v, want FixUsed true after the fix round", last)
+	}
 }
 
 func TestLandRefusesTipOtherThanVerified(t *testing.T) {

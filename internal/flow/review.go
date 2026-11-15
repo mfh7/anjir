@@ -139,6 +139,7 @@ func (d Deps) reviewed(ctx context.Context, s reviewStep, testCmd string) error 
 		return nil
 	}
 	if err := d.reviewFix(ctx, s, s.workerPane, testCmd, v.text); err != nil {
+		err = d.refreshOnStop(s.id, s.dir, s.branch, err)
 		reason := stopReason(err)
 		return d.stopReview(ctx, s, seat{}, reason, runReasonOf(reason, err), err)
 	}
@@ -302,10 +303,6 @@ func (d Deps) reviewFix(ctx context.Context, s reviewStep, pane, testCmd, findin
 	if err != nil {
 		return outside(fmt.Errorf("start the fix run: %w", err))
 	}
-	// The round is used from here on, even if the fix stops midway.
-	if err := d.writeCheckpoint(s.id, s.dir, s.branch, checkpoint{Stage: "fixed", Harness: s.req.Harness, Model: s.req.Model, Effort: s.req.Effort, FixUsed: true}); err != nil {
-		return outside(err)
-	}
 	if err := d.Herdr.Prompt(ctx, pane, reviewFixPromptWithRules(s.req.WriterUserRules, d.agentPrompt(s.id, s.dir), findings)); err != nil {
 		return outside(fmt.Errorf("review fix prompt failed: %w", err))
 	}
@@ -347,7 +344,12 @@ func (d Deps) reviewFix(ctx context.Context, s reviewStep, pane, testCmd, findin
 	if err := s.note("test", "pass: "+testCmd); err != nil {
 		return err
 	}
-	return d.writeCheckpoint(s.id, s.dir, s.branch, checkpoint{Stage: "fixed", ReportID: reportID, Harness: s.req.Harness, Model: s.req.Model, Effort: s.req.Effort, FixUsed: true})
+	// The fix finished and its gate passed: both checkpoints follow the gate.
+	cp := checkpoint{Stage: "fixed", ReportID: reportID, Harness: s.req.Harness, Model: s.req.Model, Effort: s.req.Effort}
+	if err := d.writeCheckpoint(s.id, s.dir, s.branch, cp); err != nil {
+		return outside(err)
+	}
+	return d.writeCheckpoint(s.id, s.dir, s.branch, cp)
 }
 
 // reviewerDispatchLine is the dispatch event line for a reviewer round: label

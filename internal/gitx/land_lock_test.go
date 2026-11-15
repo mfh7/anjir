@@ -259,6 +259,61 @@ func TestLandCommitRetryStopsOnStagedChange(t *testing.T) {
 	}
 }
 
+func TestLandCommitRetryStopsOnSameFileChange(t *testing.T) {
+	shortLandWaits(t, time.Second, time.Second, time.Second, time.Second, time.Second)
+	r, _ := landRepo(t)
+	verified, err := Head(r, "ticket")
+	if err != nil {
+		t.Fatal(err)
+	}
+	headBefore := git(t, r, "rev-parse", "HEAD")
+	lock := filepath.Join(r, ".git", "index.lock")
+	marker := filepath.Join(r, ".git", "hook-ran")
+	hook := filepath.Join(r, ".git", "hooks", "post-merge")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\ntouch .git/index.lock\ntouch .git/hook-ran\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		deadline := time.Now().Add(3 * time.Second)
+		for {
+			if _, err := os.Stat(marker); err == nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				done <- errors.New("the post-merge hook never ran")
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+		time.Sleep(200 * time.Millisecond)
+		if err := os.Remove(lock); err != nil {
+			done <- err
+			return
+		}
+		if err := os.WriteFile(filepath.Join(r, "file.txt"), []byte("UNVERIFIED replacement\n"), 0o644); err != nil {
+			done <- err
+			return
+		}
+		cmd := exec.Command("git", "add", "file.txt")
+		cmd.Dir = r
+		done <- cmd.Run()
+	}()
+	err = LandVerified(r, "ticket", "main", "T-1: land", verified)
+	if stageErr := <-done; stageErr != nil {
+		t.Fatalf("restage file.txt: %v", stageErr)
+	}
+	if err == nil || !strings.Contains(err.Error(), "land requires a clean repository") {
+		t.Fatalf("LandVerified error = %v, want the clean-repository error", err)
+	}
+	if got := git(t, r, "rev-parse", "HEAD"); got != headBefore {
+		t.Fatalf("HEAD = %s, want %s: the retry committed the restaged file", got, headBefore)
+	}
+	if got := git(t, r, "show", ":file.txt"); got != "UNVERIFIED replacement" {
+		t.Fatalf("staged file.txt = %q, want the restaged content left in place", got)
+	}
+}
+
 func TestMergeConflictOnlyForRealConflicts(t *testing.T) {
 	if !mergeConflict(errors.New("CONFLICT (content): Merge conflict in file.txt")) {
 		t.Fatal("a CONFLICT line is not read as a conflict")

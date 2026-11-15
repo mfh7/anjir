@@ -206,18 +206,29 @@ func (d Deps) gateWork(ctx context.Context, w work) (bool, error) {
 	if err := noteGate(g, d.ReportDir, w.id, w.note); err != nil {
 		return false, err
 	}
-	fixed, err := d.fixOnce(ctx, w, g)
+	fixed, reportID, err := d.fixOnce(ctx, w, g)
 	if err != nil {
-		return fixed, err
+		return fixed, d.refreshOnStop(w.id, w.dir, w.branch, err)
 	}
 	g, err = d.verify(ctx, w.dir, w.base, w.testCmd, w.extraTestCmd, w.required, w.scope, w.reserved)
 	if err != nil {
-		return true, outside(err)
+		return true, d.refreshOnStop(w.id, w.dir, w.branch, outside(err))
 	}
 	if err := noteGate(g, d.ReportDir, w.id, w.note); err != nil {
-		return true, err
+		return true, d.refreshOnStop(w.id, w.dir, w.branch, err)
 	}
-	return true, finalGateErr(fmt.Sprintf("test failed twice: %s", failedCmd(w.testCmd, g)), "out of scope after the fix", g)
+	if err := finalGateErr(fmt.Sprintf("test failed twice: %s", failedCmd(w.testCmd, g)), "out of scope after the fix", g); err != nil {
+		return true, d.refreshOnStop(w.id, w.dir, w.branch, err)
+	}
+	// The fix finished and its gate passed: both checkpoints follow the gate.
+	cp := checkpoint{Stage: "fixed", ReportID: reportID, Harness: w.harness, Model: w.model, Effort: w.effort}
+	if err := d.writeCheckpoint(w.id, w.dir, w.branch, cp); err != nil {
+		return true, outside(err)
+	}
+	if err := d.writeCheckpoint(w.id, w.dir, w.branch, cp); err != nil {
+		return true, outside(err)
+	}
+	return true, nil
 }
 
 // failedCmd is the command a failing gate names: the one that failed, else the
@@ -255,48 +266,41 @@ func finalGateErr(testWhen, scopeWhen string, g gate) error {
 // fix round. The fix round is a NEW code-writer run on the same pane, harness,
 // model and actor: the writer's first run ended with its report, and the
 // watchdog must see the fix as work in progress, not as a finished writer.
-// It reports whether the fix round was used, so a stop midway still leaves the
-// round marked as used for a later continue.
-func (d Deps) fixOnce(ctx context.Context, w work, g gate) (bool, error) {
+// It reports whether the fix round was used and the id of its report, so the
+// checkpoints can mark the finished fix and the round as used.
+func (d Deps) fixOnce(ctx context.Context, w work, g gate) (bool, int64, error) {
 	d.discardReports(ctx, w.id, d.roles().Writer)
 	runID, err := w.runs.start(w.id, w.seat, w.harness, w.model, w.pane, w.actor)
 	if err != nil {
-		return false, outside(fmt.Errorf("start the fix run: %w", err))
-	}
-	// The round is used from here on, even if the fix stops midway.
-	if err := d.writeCheckpoint(w.id, w.dir, w.branch, checkpoint{Stage: "fixed", Harness: w.harness, Model: w.model, Effort: w.effort, FixUsed: true}); err != nil {
-		return true, outside(err)
+		return false, 0, outside(fmt.Errorf("start the fix run: %w", err))
 	}
 	if err := d.Herdr.Prompt(ctx, w.pane, fixPromptWithRules(w.writerUserRules, d.agentPrompt(w.id, w.dir), w.base, w.scope, g)); err != nil {
-		return true, outside(fmt.Errorf("fix prompt failed: %w", err))
+		return true, 0, outside(fmt.Errorf("fix prompt failed: %w", err))
 	}
 	if err := w.note("dispatch", fixLine(g)); err != nil {
-		return true, err
+		return true, 0, err
 	}
 	rep, err := d.waitReport(ctx, watched{id: w.id, pane: w.pane, harness: w.harness, dir: w.dir, seat: d.roles().Writer, note: w.note, activity: d.Activity, apiError: d.APIError})
 	if err != nil {
-		return true, reportCause(fmt.Errorf("%s: %w", reportFailure(ctx, d.workerTimeout(), err), err))
+		return true, 0, reportCause(fmt.Errorf("%s: %w", reportFailure(ctx, d.workerTimeout(), err), err))
 	}
 	// The fix report answers the fix run: it ends here, before the tests and
 	// the commit that follow it.
 	if err := w.runs.end(runID, "done", ""); err != nil {
-		return true, outside(fmt.Errorf("end the fix run: %w", err))
+		return true, 0, outside(fmt.Errorf("end the fix run: %w", err))
 	}
 	if err := w.note("report", rep); err != nil {
-		return true, err
+		return true, 0, err
 	}
 	reportID, err := d.Ledger.LastEventID(w.id)
 	if err != nil {
-		return true, outside(fmt.Errorf("read the fix report id: %w", err))
+		return true, 0, outside(fmt.Errorf("read the fix report id: %w", err))
 	}
 	if err := d.guardCheckout(ctx, w.repo, w.dir); err != nil {
-		return true, outside(err)
+		return true, 0, outside(err)
 	}
 	if err := d.commitWork(w.dir, w.id); err != nil {
-		return true, outside(err)
+		return true, 0, outside(err)
 	}
-	if err := d.writeCheckpoint(w.id, w.dir, w.branch, checkpoint{Stage: "fixed", ReportID: reportID, Harness: w.harness, Model: w.model, Effort: w.effort, FixUsed: true}); err != nil {
-		return true, outside(err)
-	}
-	return true, nil
+	return true, reportID, nil
 }
