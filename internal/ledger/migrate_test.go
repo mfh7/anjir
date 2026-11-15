@@ -235,3 +235,41 @@ func TestSetDiffstatRoundTrip(t *testing.T) {
 		t.Fatalf("replaced diffstat = %q", task.Diffstat)
 	}
 }
+
+// TestMigrateAddsRunOrigin: a runs table from before schema v11 gains the
+// origin column, and its existing rows read as flow runs.
+func TestMigrateAddsRunOrigin(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	raw, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec(schemaV1Frozen); err != nil {
+		raw.Close()
+		t.Fatalf("create old database: %v", err)
+	}
+	if err := raw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	l, err := Open(path)
+	if err != nil {
+		t.Fatalf("Open old database: %v", err)
+	}
+	defer l.Close()
+
+	runs, err := l.Runs("T-1")
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("runs = %v, %v; want one", runs, err)
+	}
+	if runs[0].Origin != OriginFlow {
+		t.Fatalf("origin = %q, want %q", runs[0].Origin, OriginFlow)
+	}
+	id, err := l.StartHandRun("T-1", "code-reviewer", "pi", "m1", "p9", "")
+	if err != nil {
+		t.Fatalf("StartHandRun after migration: %v", err)
+	}
+	if id == 0 {
+		t.Fatal("StartHandRun returned no id")
+	}
+}

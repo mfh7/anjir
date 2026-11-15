@@ -21,6 +21,12 @@ import (
 // base name other than the task id. Nothing is deleted then.
 var ErrRefused = errors.New("scratch: refused to remove a directory that is not the scratch folder of the task")
 
+// WithEnv returns argv with TMPDIR set to dir. The assignment goes through
+// env, so the agent and everything it starts use dir as their temp directory.
+func WithEnv(argv []string, dir string) []string {
+	return append([]string{"env", "TMPDIR=" + dir}, argv...)
+}
+
 // Root returns the scratch root of the repository at repo: <os temp dir>/anjir2-<repo key>.
 func Root(repo string) string {
 	return filepath.Join(os.TempDir(), "anjir2-"+config.RepoKey(repo))

@@ -222,7 +222,10 @@ func (a *App) ReportWithRole(repo, taskID, role, text string) error {
 	if err != nil {
 		return err
 	}
-	return report.Write(dir, taskID, role, text)
+	if err := report.Write(dir, taskID, role, text); err != nil {
+		return err
+	}
+	return a.endReportedHandRun(l, repo, taskID, role)
 }
 
 // firstLine is the text's first non-empty line, trimmed.
@@ -355,15 +358,8 @@ func (a *App) Get(repo, key string) (string, bool, error) {
 	return l.Setting(key)
 }
 
-// Close closes a task with a reason. The task must be open or stopped.
+// Close closes a task with a reason. The task must be open or stopped; a done
+// task is not closed, but a running hand run of it is ended.
 func (a *App) Close(repo, taskID, reason string) error {
-	l, err := ledgerFor(repo)
-	if err != nil {
-		return err
-	}
-	defer l.Close()
-	if err := l.CloseTask(taskID, reason); err != nil {
-		return err
-	}
-	return a.closeScratch(repo, taskID)
+	return a.closeTask(repo, taskID, reason)
 }

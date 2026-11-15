@@ -100,7 +100,11 @@ func Summary(w io.Writer, t ledger.Task, runs []ledger.Run, events []ledger.Even
 			}
 			who = who + " " + run.Harness + " / " + run.Model
 		}
-		if _, err := fmt.Fprintf(w, "- %s: %s (%s)\n", who, duration, run.Status); err != nil {
+		hand := ""
+		if run.Origin == ledger.OriginHand {
+			hand = " (hand)"
+		}
+		if _, err := fmt.Fprintf(w, "- %s: %s (%s)%s\n", who, duration, run.Status, hand); err != nil {
 			return err
 		}
 		if _, err := io.WriteString(w, runTokensLine(tokens, i)+"\n"); err != nil {

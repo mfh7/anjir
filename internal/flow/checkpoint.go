@@ -55,7 +55,7 @@ func (d Deps) appendCheckpoint(id string, cp checkpoint) error {
 func fixRoundUsed(writerRole string, runs []ledger.Run) bool {
 	seen := false
 	for _, run := range runs {
-		if run.Role != writerRole {
+		if run.Role != writerRole || run.Origin == ledger.OriginHand {
 			continue
 		}
 		if seen {

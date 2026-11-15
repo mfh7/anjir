@@ -163,3 +163,19 @@ func TestRemoveRefusesWhatIsNotTheTaskFolder(t *testing.T) {
 		wantContent(t, filepath.Join(Dir(repo, "T-2"), "keep.txt"), "keep")
 	})
 }
+
+// TestWithEnvPutsTMPDIRFirst: the exported env wrap is the one launch prefix
+// the flow and a hand seat share.
+func TestWithEnvPutsTMPDIRFirst(t *testing.T) {
+	argv := []string{"agent", "--prompt", "x"}
+	got := WithEnv(argv, "/tmp/scratch")
+	want := []string{"env", "TMPDIR=/tmp/scratch", "agent", "--prompt", "x"}
+	if len(got) != len(want) {
+		t.Fatalf("WithEnv = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("WithEnv = %v, want %v", got, want)
+		}
+	}
+}

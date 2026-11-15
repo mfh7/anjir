@@ -32,14 +32,23 @@ func (l *Ledger) taskSelect() string {
 // Column lists for runs. actor came in schema v3; a read-only ledger that is
 // still at v1 or v2 has no such column, so its reads select NULL.
 const (
-	runColumns        = "id, task, role, harness, model, pane, status, started_at, ended_at, reason, actor"
-	runColumnsNoActor = "id, task, role, harness, model, pane, status, started_at, ended_at, reason, NULL"
+	runColumns        = "id, task, role, harness, model, pane, status, started_at, ended_at, reason, actor, origin"
+	runColumnsNoActor = "id, task, role, harness, model, pane, status, started_at, ended_at, reason, NULL, origin"
+	// runColumnsNoOrigin is a ledger before schema v11: origin came in v11.
+	runColumnsNoOrigin = "id, task, role, harness, model, pane, status, started_at, ended_at, reason, actor, 'flow'"
+	// runColumnsNoActorNoOrigin is a ledger at v1 or v2: neither column exists.
+	runColumnsNoActorNoOrigin = "id, task, role, harness, model, pane, status, started_at, ended_at, reason, NULL, 'flow'"
 )
 
 // runSelect returns the run column list this ledger can read.
 func (l *Ledger) runSelect() string {
-	if l.noActor {
+	switch {
+	case l.noActor && l.noOrigin:
+		return runColumnsNoActorNoOrigin
+	case l.noActor:
 		return runColumnsNoActor
+	case l.noOrigin:
+		return runColumnsNoOrigin
 	}
 	return runColumns
 }
@@ -77,6 +86,10 @@ func OpenReadOnly(path string) (*Ledger, error) {
 		return nil, err
 	}
 	if l.noActor, err = l.missingColumn("runs", "actor"); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if l.noOrigin, err = l.missingColumn("runs", "origin"); err != nil {
 		db.Close()
 		return nil, err
 	}

@@ -98,7 +98,7 @@ func PlanResume(in PlanInput) ResumePlan {
 		return none("client still running (pid %d)", in.ClientPID)
 	}
 
-	run, reason := onlyRunningRun(in.Runs)
+	run, reason := onlyRunningRun(in.Runs, in.Task.ID)
 	if reason != "" {
 		return none("%s", reason)
 	}
@@ -183,15 +183,20 @@ func paneGoneRefusal(pane, task, worktree, harness string) string {
 		pane, continueOption(harness), worktreeName(worktree), task)
 }
 
-// onlyRunningRun returns the single run of the task whose status is running. A
-// task with no running run, or with several, cannot be resumed: the ledger
-// does not say where the task stopped.
-func onlyRunningRun(runs []ledger.Run) (ledger.Run, string) {
+// onlyRunningRun returns the single flow run of the task whose status is
+// running. A running hand run is not a flow stage: it refuses the resume, since
+// the task is in the user's hands, not in a flow that can be picked up. A task
+// with no running flow run, or with several, cannot be resumed either.
+func onlyRunningRun(runs []ledger.Run, task string) (ledger.Run, string) {
 	var found []ledger.Run
 	for _, run := range runs {
-		if run.Status == "running" {
-			found = append(found, run)
+		if run.Status != "running" {
+			continue
 		}
+		if run.Origin == ledger.OriginHand {
+			return ledger.Run{}, fmt.Sprintf("run %d (%s) is a hand run; end it with anjir2 close %s", run.ID, run.Role, task)
+		}
+		found = append(found, run)
 	}
 	switch len(found) {
 	case 1:

@@ -28,11 +28,9 @@ func (d Deps) scratchStore() ScratchStore {
 	return scratchFolders{}
 }
 
-// withScratch returns the command that starts argv with TMPDIR set to dir. The
-// shell reads the assignment through env, so the agent and everything it starts
-// use dir as their temp directory.
+// withScratch returns the command that starts argv with TMPDIR set to dir.
 func withScratch(argv []string, dir string) []string {
-	return append([]string{"env", "TMPDIR=" + dir}, argv...)
+	return scratch.WithEnv(argv, dir)
 }
 
 // writerClaudeConfigEnv is the variable that points a claude agent at its profile.

@@ -41,6 +41,9 @@ type Run struct {
 	EndedAt   sql.NullString
 	Reason    sql.NullString
 	Actor     sql.NullString
+	// Origin is "flow" for a run of the flow and "hand" for a seat opened
+	// by hand; a run from before the column reads as flow.
+	Origin string
 }
 
 // Event represents an event in the ledger.
@@ -73,6 +76,8 @@ type Ledger struct {
 	noDecisions bool
 	// noOpenDecisions: a read-only ledger before schema v6 (see OpenReadOnly).
 	noOpenDecisions bool
+	// noOrigin: a read-only ledger before schema v11 (see OpenReadOnly).
+	noOrigin bool
 }
 
 // Open opens or creates a ledger database at the given path.
@@ -331,7 +336,7 @@ func (l *Ledger) Runs(task string) ([]Run, error) {
 	var runs []Run
 	for rows.Next() {
 		var run Run
-		if err := rows.Scan(&run.ID, &run.Task, &run.Role, &run.Harness, &run.Model, &run.Pane, &run.Status, &run.StartedAt, &run.EndedAt, &run.Reason, &run.Actor); err != nil {
+		if err := rows.Scan(&run.ID, &run.Task, &run.Role, &run.Harness, &run.Model, &run.Pane, &run.Status, &run.StartedAt, &run.EndedAt, &run.Reason, &run.Actor, &run.Origin); err != nil {
 			return nil, fmt.Errorf("scan run: %w", err)
 		}
 		runs = append(runs, run)

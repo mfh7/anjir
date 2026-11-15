@@ -16,7 +16,8 @@ import (
 // still open, so keep_panes runs can be tidied up later, and removes the scratch
 // folders of finished tasks that a run left behind. With taskID set,
 // only that task's panes are closed; an unknown task ID is an error. Panes
-// of tasks that are open, working or in review are never touched. A pane
+// of tasks that are open, working or in review are never touched, and the pane
+// and scratch folder of a hand run that still runs are kept. A pane
 // herdr no longer knows about (pane not found) is counted as already gone,
 // not an error. After closing, the column of the closed panes is rebalanced
 // once on a pane that is still there, when one can be found. It returns how
@@ -42,22 +43,34 @@ func (a *App) Clean(ctx context.Context, repo, taskID string) (int, error) {
 	}
 
 	closing := map[string]bool{}
+	kept := map[string]bool{}
 	var panes []string
 	var finished []string
 	for _, t := range tasks {
 		if t.Status != "done" && t.Status != "stopped" && t.Status != "closed" {
 			continue
 		}
-		finished = append(finished, t.ID)
 		runs, err := l.Runs(t.ID)
 		if err != nil {
 			return 0, err
 		}
+		handRunning := false
 		for _, r := range runs {
-			if r.Pane != "" && !closing[r.Pane] {
+			if r.Origin == ledger.OriginHand && r.Status == "running" {
+				handRunning = true
+				if r.Pane != "" {
+					kept[r.Pane] = true
+					fmt.Fprintf(a.stderr(), "kept pane %s: hand run of %s still running (anjir2 close %s ends it)\n", r.Pane, r.Role, t.ID)
+				}
+				continue
+			}
+			if r.Pane != "" && !closing[r.Pane] && !kept[r.Pane] {
 				closing[r.Pane] = true
 				panes = append(panes, r.Pane)
 			}
+		}
+		if !handRunning {
+			finished = append(finished, t.ID)
 		}
 	}
 	a.removeFinishedScratch(repo, finished)

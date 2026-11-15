@@ -312,3 +312,30 @@ func TestEventsSince(t *testing.T) {
 		t.Fatalf("EventsSince(0, -1) = %d events, want 5", len(evts))
 	}
 }
+
+// TestOpenReadOnlyRunsWithoutOrigin: a ledger written before schema v11 has no
+// runs.origin column; a read-only open still reads its runs, with origin flow.
+func TestOpenReadOnlyRunsWithoutOrigin(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "no-origin.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(schemaV1Frozen); err != nil {
+		t.Fatalf("create old schema: %v", err)
+	}
+	db.Close()
+
+	l, err := OpenReadOnly(path)
+	if err != nil {
+		t.Fatalf("OpenReadOnly: %v", err)
+	}
+	defer l.Close()
+	runs, err := l.Runs("T-1")
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("Runs = %v, %v; want one", runs, err)
+	}
+	if runs[0].Origin != OriginFlow {
+		t.Fatalf("origin = %q, want %q", runs[0].Origin, OriginFlow)
+	}
+}

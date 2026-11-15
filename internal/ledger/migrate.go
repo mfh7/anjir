@@ -126,7 +126,13 @@ var steps = []string{
 	 queued_at TEXT NOT NULL,
 	 delivered_at TEXT
 	)`,
+	// v11: where a run came from: a flow run, or a seat opened by hand.
+	`ALTER TABLE runs ADD COLUMN origin TEXT NOT NULL DEFAULT 'flow'`,
 }
+
+// stepRunOrigin is the version that adds runs.origin. It is applied by
+// ensureRunOrigin, which adds the column only when it is missing.
+const stepRunOrigin = 11
 
 // migrate brings the ledger up to the latest version in one write transaction.
 // A database already at the latest version is left alone without taking the
@@ -171,7 +177,7 @@ func migrate(db *sql.DB) error {
 		return nil
 	}
 	for v := max(version, 0); v < len(steps); v++ {
-		if _, err := conn.ExecContext(ctx, steps[v]); err != nil {
+		if err := applyStep(ctx, conn, v); err != nil {
 			return fmt.Errorf("apply migration to version %d: %w", v+1, err)
 		}
 	}
@@ -182,6 +188,32 @@ func migrate(db *sql.DB) error {
 		return fmt.Errorf("commit migrations: %w", err)
 	}
 	committed = true
+	return nil
+}
+
+// applyStep runs steps[i]. The origin step adds its column only when it is
+// missing: SQLite cannot add a column conditionally, and a test fixture may set
+// an older user_version on a database that already carries it.
+func applyStep(ctx context.Context, conn *sql.Conn, i int) error {
+	if i == stepRunOrigin-1 {
+		return ensureRunOrigin(ctx, conn)
+	}
+	_, err := conn.ExecContext(ctx, steps[i])
+	return err
+}
+
+// ensureRunOrigin adds runs.origin when it is missing.
+func ensureRunOrigin(ctx context.Context, conn *sql.Conn) error {
+	var found int
+	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM pragma_table_info('runs') WHERE name = 'origin'").Scan(&found); err != nil {
+		return fmt.Errorf("read the runs columns: %w", err)
+	}
+	if found > 0 {
+		return nil
+	}
+	if _, err := conn.ExecContext(ctx, "ALTER TABLE runs ADD COLUMN origin TEXT NOT NULL DEFAULT 'flow'"); err != nil {
+		return fmt.Errorf("add runs.origin: %w", err)
+	}
 	return nil
 }
 

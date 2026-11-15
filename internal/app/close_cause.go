@@ -25,6 +25,15 @@ func (a *App) CloseWithCause(repo, taskID, cause, reason string) error {
 		return err
 	}
 	defer l.Close()
+	t, err := l.Task(taskID)
+	if err != nil {
+		return err
+	}
+	if t.Status == "stopped" {
+		if _, err := a.endHandRuns(l, repo, taskID); err != nil {
+			return err
+		}
+	}
 	if err := l.CloseStoppedWithCause(taskID, cause, reason); err != nil {
 		return err
 	}
