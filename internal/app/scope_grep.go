@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -13,6 +14,9 @@ import (
 // scopeMaxNames is how many identifiers of one brief the check follows; more
 // than that and the brief stops to be a scope guard.
 const scopeMaxNames = 40
+
+// scopeMaxFiles caps the .go files read from one directory scope entry.
+const scopeMaxFiles = 200
 
 // isGoIdentifier reports whether s has the shape of a Go identifier.
 func isGoIdentifier(s string) bool {
@@ -34,7 +38,8 @@ func isGoIdentifier(s string) bool {
 
 // briefIdentifiers picks the names a brief points at: backticked words and
 // dotted qualified names (pkg.Name, Type.Method), taking the last dot element.
-// Each name appears at most once, in first-seen order, at most scopeMaxNames.
+// A plain word outside backticks is prose, not a name. Each name appears at
+// most once, in first-seen order, at most scopeMaxNames.
 func briefIdentifiers(brief string) []string {
 	seen := map[string]bool{}
 	var names []string
@@ -59,7 +64,7 @@ func briefIdentifiers(brief string) []string {
 		// A dotted word is a qualified name when its last dot sits inside the
 		// word and every dot element is a Go identifier; take the last element.
 		elements := dotElems(word)
-		if elements != nil {
+		if len(elements) >= 2 {
 			add(elements[len(elements)-1])
 		}
 	}
@@ -93,12 +98,12 @@ func dotElems(s string) []string {
 }
 
 // definesName reports whether the text of a scope .go file defines name: a
-// plain text match on "func Name(", "func (...) Name(", "type Name " and
-// "Name =" is enough for the guard's purpose.
+// plain text match on "func Name(", a method line "func (recv) Name(",
+// "type Name " and "Name =" is enough for the guard's purpose.
 func definesName(content, name string) bool {
 	for _, line := range strings.Split(content, "\n") {
 		if strings.Contains(line, "func "+name+"(") ||
-			strings.Contains(line, "func (...) "+name+"(") ||
+			(strings.HasPrefix(line, "func (") && strings.Contains(line, ") "+name+"(")) ||
 			strings.Contains(line, "type "+name+" ") ||
 			strings.Contains(line, "type "+name+"{") ||
 			strings.Contains(line, " "+name+" =") {
@@ -106,6 +111,40 @@ func definesName(content, name string) bool {
 		}
 	}
 	return false
+}
+
+// scopeDefFiles lists the scope's Go files for the "defines" side: a .go file
+// entry as it is, and the .go files of a directory entry, test files skipped,
+// at most scopeMaxFiles per entry.
+func scopeDefFiles(repo string, scope []string) []string {
+	var files []string
+	for _, s := range scope {
+		if strings.HasSuffix(s, ".go") {
+			files = append(files, s)
+			continue
+		}
+		root := filepath.Join(repo, s)
+		if info, err := os.Stat(root); err != nil || !info.IsDir() {
+			continue
+		}
+		n := 0
+		filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+				return nil
+			}
+			rel, err := filepath.Rel(repo, p)
+			if err != nil {
+				return nil
+			}
+			files = append(files, filepath.ToSlash(rel))
+			n++
+			if n == scopeMaxFiles {
+				return fs.SkipAll
+			}
+			return nil
+		})
+	}
+	return files
 }
 
 // scopeWarnings lists, one line each, the identifiers the brief names that
@@ -119,10 +158,7 @@ func scopeWarnings(repo, brief string, scope []string) []string {
 	names := briefIdentifiers(brief)
 	// Which scope .go file defines which name.
 	defined := map[string]string{}
-	for _, s := range scope {
-		if !strings.HasSuffix(s, ".go") {
-			continue
-		}
+	for _, s := range scopeDefFiles(repo, scope) {
 		content, err := os.ReadFile(filepath.Join(repo, s))
 		if err != nil {
 			continue

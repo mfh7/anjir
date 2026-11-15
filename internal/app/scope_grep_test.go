@@ -94,3 +94,60 @@ func TestScopeWarningsAllInside(t *testing.T) {
 		t.Fatalf("got %v, want no lines", lines)
 	}
 }
+
+// TestScopeWarningsMethodDefined: a method of a type in a scope file, called
+// outside the scope, gives one line.
+func TestScopeWarningsMethodDefined(t *testing.T) {
+	repo := scopeRepo(t, map[string]string{
+		"internal/deps/deps.go": "package deps\n\ntype Deps struct{}\n\nfunc (d Deps) reviewed() bool { return true }\n",
+		"internal/flow/flow.go": "package flow\n\nfunc Use(d deps.Deps) bool { return d.reviewed() }\n",
+	})
+	lines := scopeWarnings(repo, "change `Deps.reviewed`", []string{"internal/deps/deps.go"})
+	if len(lines) != 1 {
+		t.Fatalf("got %d lines, want 1: %v", len(lines), lines)
+	}
+	want := "scope: reviewed (defined in internal/deps/deps.go) is used outside the scope: internal/flow/flow.go"
+	if lines[0] != want {
+		t.Errorf("line = %q, want %q", lines[0], want)
+	}
+}
+
+// TestScopeWarningsDirectoryScope: a directory scope entry finds the func its
+// files define and names the outside file that uses it.
+func TestScopeWarningsDirectoryScope(t *testing.T) {
+	repo := scopeRepo(t, map[string]string{
+		"internal/report/report.go":      "package report\n\nfunc Summary() string { return \"\" }\n",
+		"internal/report/report_test.go": "package report\n\nfunc TestSummary(t *testing.T) { Summary() }\n",
+		"internal/other/use.go":          "package other\n\nfunc Use() string { return report.Summary() }\n",
+	})
+	lines := scopeWarnings(repo, "change `report.Summary`", []string{"internal/report"})
+	if len(lines) != 1 {
+		t.Fatalf("got %d lines, want 1: %v", len(lines), lines)
+	}
+	want := "scope: Summary (defined in internal/report/report.go) is used outside the scope: internal/other/use.go"
+	if lines[0] != want {
+		t.Errorf("line = %q, want %q", lines[0], want)
+	}
+}
+
+// TestScopeWarningsIgnoresPlainWords: the brief's prose never fills the name
+// cap, so a real identifier further down is still checked.
+func TestScopeWarningsIgnoresPlainWords(t *testing.T) {
+	repo := scopeRepo(t, map[string]string{
+		"pkg/x.go": "package pkg\n\nfunc Name() {}\n",
+		"pkg/y.go": "package pkg\n\nfunc Use() { Name() }\n",
+	})
+	words := make([]string, 60)
+	for i := range words {
+		words[i] = []string{"Feature", "ticket", "the", "run", "scope", "brief"}[i%6]
+	}
+	brief := strings.Join(words, " ") + " change `pkg.Name`"
+	lines := scopeWarnings(repo, brief, []string{"pkg/x.go"})
+	if len(lines) != 1 {
+		t.Fatalf("got %d lines, want 1: %v", len(lines), lines)
+	}
+	want := "scope: Name (defined in pkg/x.go) is used outside the scope: pkg/y.go"
+	if lines[0] != want {
+		t.Errorf("line = %q, want %q", lines[0], want)
+	}
+}
