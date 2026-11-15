@@ -48,6 +48,9 @@ type Seat struct {
 	// own, else the default of seat_defaults for a seat that reviews (does =
 	// review) or, for every other seat, that writes.
 	TextRule string
+	// Language is the language of the seat's messages and files, from the
+	// project's [language] seats; empty adds no sentence to the prompt.
+	Language string
 	// Models are the models that may fill the seat's lane; empty means any.
 	Models []string
 	Lane   Lane
@@ -90,7 +93,9 @@ func (p Project) Seat(name string) (Seat, bool) {
 	if hasTable {
 		s = applyOverride(s, o)
 	}
-	return p.applyDefaults(s), true
+	s = p.applyDefaults(s)
+	s.Language = p.Language.Seats
+	return s, true
 }
 
 // applyOverride changes the keys of s that the table sets.
@@ -131,11 +136,13 @@ func firstSet(values ...string) string {
 }
 
 // PromptProfile is the text that opens the prompt of a run in this seat: the
-// position and the duties, then the profile, then the models the seat takes
-// when it has a list. A seat with neither gets the opener alone.
+// position, the duties, the seat language when set, the profile and the models.
 func (s Seat) PromptProfile() string {
 	opener := "You are " + s.Position + " on this team. Your duties: " + s.Duties + "."
 	text := opener
+	if s.Language != "" {
+		text += " Write every message, report, comment, commit message and file in " + s.Language + "; quote the user's words verbatim in their own language."
+	}
 	if s.Profile != "" {
 		text += " " + s.Profile
 	}

@@ -39,7 +39,7 @@ func (c *refreshClock) set(t time.Time) {
 }
 
 // testSeats are the seat settings every test refresher is built with.
-var testSeats = Seats{Manager: managerPaneKey, Architect: architectPaneKey}
+var testSeats = Seats{Manager: managerPaneKey, Architect: architectPaneKey, Language: "English"}
 
 // refreshT0 is the fake clock's start: a fixed UTC time.
 var refreshT0 = time.Date(2026, 11, 12, 10, 0, 0, 0, time.UTC)
@@ -312,7 +312,7 @@ func TestRefreshFullPath(t *testing.T) {
 	if len(g.p.notes) != 0 {
 		t.Fatalf("notifications = %v, want none after a confirmed /clear", g.p.notes)
 	}
-	g.requireSent("m1", wrapText("manager", 30), "/clear", continueText)
+	g.requireSent("m1", wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language))
 	if len(g.sentTo("a1")) != 0 {
 		t.Fatalf("architect got text %q, want none (10 percent)", g.sentTo("a1"))
 	}
@@ -559,7 +559,7 @@ func TestRefreshCooldown(t *testing.T) {
 	}
 	g.after(time.Minute)
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30), "/clear", continueText, wrapText("manager", 50))
+	g.requireSent("m1", wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language), wrapText("manager", 50))
 }
 
 // TestRefreshNoHandoffStuck: no handoff within 10 minutes gives one notice to

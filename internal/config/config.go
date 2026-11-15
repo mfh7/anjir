@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -33,6 +34,19 @@ type Actor struct {
 // StateDir is the folder of a repository that holds anjir2's per-repository
 // state: project.toml, the ledger, the inbox and the logs.
 const StateDir = ".anjir2"
+
+// defaultSeatLanguage is the language of the seats when neither the project
+// nor the built-in data names one.
+const defaultSeatLanguage = "English"
+
+// seatLanguageRE is what a seat language looks like: 1 to 40 letters, spaces
+// and hyphens. A newline would submit a line the refresher types into a pane.
+var seatLanguageRE = regexp.MustCompile(`^[\p{L} -]{1,40}$`)
+
+// Language is the [language] table: the language every seat writes in.
+type Language struct {
+	Seats string `toml:"seats"`
+}
 
 // Project represents the configuration stored in .anjir2/project.toml.
 type Project struct {
@@ -91,6 +105,9 @@ type Project struct {
 	// Scope is the [scope] section: rules on a task's --scope before a flow
 	// starts.
 	Scope ScopeConfig `toml:"scope"`
+	// Language is the [language] table: the language every seat writes in.
+	// Load sets seats to the built-in default when the key is absent.
+	Language Language `toml:"language"`
 }
 
 // Load reads <repoRoot>/.anjir2/project.toml and returns the Project configuration.
@@ -117,6 +134,18 @@ func Load(repoRoot string) (Project, error) {
 	// Validate test_cmd is not empty
 	if p.TestCmd == "" {
 		return p, fmt.Errorf("test_cmd is required and cannot be empty")
+	}
+
+	// Apply the seat language: the built-in default when absent, 1 to 40
+	// letters, spaces and hyphens otherwise.
+	switch {
+	case !md.IsDefined("language", "seats"):
+		p.Language.Seats = builtinData().Language.Seats
+		if p.Language.Seats == "" {
+			p.Language.Seats = defaultSeatLanguage
+		}
+	case !seatLanguageRE.MatchString(p.Language.Seats):
+		return p, fmt.Errorf("language.seats in %s must be 1 to 40 letters, spaces and hyphens, got %q", configPath, p.Language.Seats)
 	}
 
 	if err := checkRequiredTests(p, md); err != nil {

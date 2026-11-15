@@ -51,3 +51,9 @@ ANJIR_REPORT
 Replace the middle line with the summary and keep both ANJIR_REPORT lines exactly as they are. The reference to the task is T-n: use the task ID you were given. The quoted marker means the shell expands nothing in the message, so backticks, dollar signs and quotes are safe in it.
 
 Never kill processes by name or pattern: no pkill, no killall, no pgrep -f and no kill by command line. Stop only a process you started yourself, by its own pid.
+
+## Language
+
+The seat language of this repository is `[language] seats` in `.anjir2/project.toml`, default English; every run prompt and the /clear line name it.
+
+Write in the seat language in every message and file. Quote the user's words verbatim. Text the user reads reaches the user through the manager.

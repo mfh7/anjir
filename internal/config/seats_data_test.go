@@ -82,7 +82,7 @@ func TestProfilesHoldWhatDutiesDoNot(t *testing.T) {
 		if s.Profile == "" || strings.Contains(low, "model "+"policy") || strings.Contains(s.Profile, "Your job") || strings.Contains(s.Profile, "You are "+s.Position) || strings.Contains(s.Profile, s.Duties) {
 			t.Errorf("seat %s profile = %q", name, s.Profile)
 		}
-		want := "You are " + s.Position + " on this team. Your duties: " + s.Duties + ". " + s.Profile
+		want := "You are " + s.Position + " on this team. Your duties: " + s.Duties + ". Write every message, report, comment, commit message and file in " + s.Language + "; quote the user's words verbatim in their own language. " + s.Profile
 		if got := s.PromptProfile(); got != want {
 			t.Errorf("seat %s PromptProfile = %q, want %q", name, got, want)
 		}
@@ -167,7 +167,7 @@ func TestNewSeatNeedsItsKeys(t *testing.T) {
 	if !ok || s.Position != "Test Writer" || s.Does != "write" {
 		t.Fatalf("Seat(test-writer) = %+v, %v", s, ok)
 	}
-	if want := "You are Test Writer on this team. Your duties: writes tests."; s.PromptProfile() != want {
+	if want := "You are Test Writer on this team. Your duties: writes tests. Write every message, report, comment, commit message and file in English; quote the user's words verbatim in their own language."; s.PromptProfile() != want {
 		t.Errorf("prompt profile = %q, want %q", s.PromptProfile(), want)
 	}
 	names := p.SeatNames()

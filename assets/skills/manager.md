@@ -158,3 +158,9 @@ When a message from anjir2 says your context is at some percent and asks for a h
 - `anjir2 init` (first time in a repository), `anjir2 clean`, `anjir2 close T-n "<reason>"`
 - `anjir2 watchdog stop [--repo DIR]` (the only way to stop a watchdog)
 - `anjir2 report` is for the agents in the panes, not for you.
+
+## Language
+
+The seat language of this repository is `[language] seats` in `.anjir2/project.toml`, default English; every run prompt and the /clear line name it.
+
+Answer the user in the language of the user's first message of the session. The first line of every handoff names that language. Keep it after /clear, and change it only when the user asks. Everything you send to other seats and write in files is in the seat language, with the user's words quoted verbatim.

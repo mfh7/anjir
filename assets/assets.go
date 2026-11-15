@@ -127,6 +127,12 @@ type Data struct {
 	Seats    []BuiltinSeat
 	Roles    Roles
 	Defaults Defaults
+	Language Language
+}
+
+// Language is the [language] table: the language every seat writes in.
+type Language struct {
+	Seats string `toml:"seats"`
 }
 
 // file is the shape of seats.toml and of the tables of a project file that
@@ -135,6 +141,7 @@ type file struct {
 	Seats    map[string]BuiltinSeat `toml:"seats"`
 	Roles    Roles                  `toml:"roles"`
 	Defaults Defaults               `toml:"seat_defaults"`
+	Language Language               `toml:"language"`
 }
 
 // decode reads the text of seats.toml and refuses a key a table does not take.
@@ -147,7 +154,7 @@ func decode(text string) (Data, toml.MetaData, error) {
 	if u := md.Undecoded(); len(u) > 0 {
 		return Data{}, md, fmt.Errorf("assets/seats.toml: unknown key %q", u[0].String())
 	}
-	d := Data{Roles: doc.Roles, Defaults: doc.Defaults}
+	d := Data{Roles: doc.Roles, Defaults: doc.Defaults, Language: doc.Language}
 	for _, k := range md.Keys() {
 		if len(k) != 2 || k[0] != "seats" {
 			continue

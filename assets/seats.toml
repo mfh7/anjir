@@ -14,6 +14,12 @@
 # with "You are <position> on this team. Your duties: <duties>." and then the profile.
 # A [seats.<name>] table of .anjir2/project.toml changes the keys it sets or defines a new
 # seat. A lane (harness, model) is never built in: it is the user's choice.
+#
+# [language] seats is the language every seat writes in. A project may override it
+# in .anjir2/project.toml; the value is 1 to 40 letters, spaces and hyphens.
+
+[language]
+seats = "English"
 
 [roles]
 writer = "code-writer"
