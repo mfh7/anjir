@@ -83,6 +83,7 @@ func SkillFor(name string) (string, error) {
 }
 
 // renderSkill fills the placeholders of a skill text with the seat's data.
+// This function is kept for backward compatibility but is no longer used by builtSkills.
 func renderSkill(name, text string, seat config.Seat) (string, error) {
 	tmpl, err := template.New(name).Parse(text)
 	if err != nil {
@@ -93,6 +94,20 @@ func renderSkill(name, text string, seat config.Seat) (string, error) {
 	if warn != "" {
 		fmt.Fprintf(os.Stderr, "warning: %s\n", warn)
 	}
+	data := skillData{Marker: Marker, Position: seat.Position, Duties: seat.Duties, Profile: seat.Profile, Rules: rulesBlock}
+	if err := tmpl.Execute(&b, data); err != nil {
+		return "", fmt.Errorf("skill %s: %w", name, err)
+	}
+	return b.String(), nil
+}
+
+// renderSkillWithRules fills the placeholders of a skill text with pre-loaded rules.
+func renderSkillWithRules(name, text, rulesBlock string, seat config.Seat) (string, error) {
+	tmpl, err := template.New(name).Parse(text)
+	if err != nil {
+		return "", fmt.Errorf("skill %s: %w", name, err)
+	}
+	var b bytes.Buffer
 	data := skillData{Marker: Marker, Position: seat.Position, Duties: seat.Duties, Profile: seat.Profile, Rules: rulesBlock}
 	if err := tmpl.Execute(&b, data); err != nil {
 		return "", fmt.Errorf("skill %s: %w", name, err)

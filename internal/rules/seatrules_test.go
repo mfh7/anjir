@@ -102,6 +102,97 @@ func TestSeatRulesUN(t *testing.T) {
 	}
 }
 
+// TestSeatRulesLatestUN: the exact U-n of the latest history row is returned
+// after an add and a change.
+func TestSeatRulesLatestUN(t *testing.T) {
+	s := newTestStore(t)
+	// Add a rule (creates U-1)
+	mustAdd(t, s, "tracked-rule", "initial words")
+	// Change the rule (creates U-2, which should be the latest)
+	if _, err := s.Change("tracked-rule", Patch{Words: ptr("changed words")}); err != nil {
+		t.Fatalf("Change: %v", err)
+	}
+
+	fileRules, err := LoadFile(s.File)
+	if err != nil {
+		t.Fatalf("LoadFile: %v", err)
+	}
+	entries, err := LoadHistory(s.DB)
+	if err != nil {
+		t.Fatalf("LoadHistory: %v", err)
+	}
+
+	rules := SeatRules(fileRules, entries, "manager")
+	if len(rules) != 1 {
+		t.Fatalf("rules = %d, want 1", len(rules))
+	}
+	// The latest row should be U-2 (the change)
+	if rules[0].Row != 2 {
+		t.Errorf("tracked-rule row = %d, want 2 (latest history row)", rules[0].Row)
+	}
+}
+
+// TestSeatRulesAllAndList: "all" and list seat match work correctly.
+func TestSeatRulesAllAndList(t *testing.T) {
+	s := newTestStore(t)
+	// Rule for all seats
+	mustAdd(t, s, "rule-all", "applies to all")
+	// Rule for specific seats
+	mustAdd(t, s, "rule-specific", "specific seats only")
+	if _, err := s.Change("rule-specific", Patch{Seats: ptr(Seats{Names: []string{"manager", "architect"}})}); err != nil {
+		t.Fatalf("Change: %v", err)
+	}
+
+	fileRules, err := LoadFile(s.File)
+	if err != nil {
+		t.Fatalf("LoadFile: %v", err)
+	}
+	entries, err := LoadHistory(s.DB)
+	if err != nil {
+		t.Fatalf("LoadHistory: %v", err)
+	}
+
+	// Manager should get both rules
+	mgrRules := SeatRules(fileRules, entries, "manager")
+	if len(mgrRules) != 2 {
+		t.Fatalf("manager rules = %d, want 2", len(mgrRules))
+	}
+
+	// Code-writer should get only the "all" rule
+	writerRules := SeatRules(fileRules, entries, "code-writer")
+	if len(writerRules) != 1 {
+		t.Fatalf("code-writer rules = %d, want 1", len(writerRules))
+	}
+	if writerRules[0].Rule.ID != "rule-all" {
+		t.Errorf("code-writer rule = %s, want rule-all", writerRules[0].Rule.ID)
+	}
+}
+
+// TestSeatRulesEmptyBlock: a seat with no rules returns empty string.
+func TestSeatRulesEmptyBlock(t *testing.T) {
+	s := newTestStore(t)
+	// Add a rule only for architect
+	mustAdd(t, s, "arch-only", "architect only")
+	if _, err := s.Change("arch-only", Patch{Seats: ptr(Seats{Names: []string{"architect"}})}); err != nil {
+		t.Fatalf("Change: %v", err)
+	}
+
+	fileRules, err := LoadFile(s.File)
+	if err != nil {
+		t.Fatalf("LoadFile: %v", err)
+	}
+	entries, err := LoadHistory(s.DB)
+	if err != nil {
+		t.Fatalf("LoadHistory: %v", err)
+	}
+
+	// Code-writer should have no matching rules
+	block := SeatRulesBlock(fileRules, entries, "code-writer")
+	if block != "" {
+		t.Errorf("block = %q, want empty string for seat with no rules", block)
+	}
+}
+
 // TestRenderRulesBlock: the block format is correct.
 func TestRenderRulesBlock(t *testing.T) {
 	s := newTestStore(t)
@@ -179,9 +270,11 @@ func TestSeatRulesBlock(t *testing.T) {
 }
 
 // TestRenderRulesBlockLongWords: words with newlines and quotes are preserved byte for byte.
+// The fixture is over 100 runes to test long words rendering.
 func TestRenderRulesBlockLongWords(t *testing.T) {
 	s := newTestStore(t)
-	longWords := "Jangan pernah mempersempit keputusan user.\n\"kutip\" dan 'single' dan \\ backslash\nbaris dua"
+	// Fixture over 100 runes with quotes, newlines, and special characters
+	longWords := "Jangan pernah mempersempit atau mengubah keputusan user tanpa bertanya dulu.\n\"Kutip ganda\" dan 'single' dan \\ backslash harus utuh.\nBaris ketiga dengan tab\tselesai."
 	mustAdd(t, s, "long-rule", longWords)
 
 	fileRules, err := LoadFile(s.File)
@@ -204,8 +297,8 @@ func TestRenderRulesBlockLongWords(t *testing.T) {
 	if !strings.Contains(block, longWords) {
 		t.Error("block missing long words with newlines")
 	}
-	if len([]rune(longWords)) < 100 {
-		t.Skip("words too short for long test")
+	if got := len([]rune(longWords)); got < 100 {
+		t.Fatalf("fixture too short: %d runes, want >= 100", got)
 	}
 }
 

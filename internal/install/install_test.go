@@ -1,6 +1,7 @@
 package install
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"sort"
@@ -535,6 +536,57 @@ func TestForeignSkillFileRefusedOthersReported(t *testing.T) {
 	for _, skill := range SkillNames() {
 		if !seen[skillFileOf(d.Home, skill, ".codex", "skills")] {
 			t.Errorf("%s was not reported", skill)
+		}
+	}
+}
+
+// TestInstallWarnsOnceForUnparsableRules: an unparsable rules file prints exactly
+// one warning line and all skills are still written.
+func TestInstallWarnsOnceForUnparsableRules(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	d := Dirs{Home: home}
+
+	// Create an unparsable rules file
+	rulesDir := filepath.Join(home, ".anjir2")
+	if err := os.MkdirAll(rulesDir, 0o700); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	rulesFile := filepath.Join(rulesDir, "rules.toml")
+	if err := os.WriteFile(rulesFile, []byte("not valid toml ["), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	// Capture stderr to count warnings
+	oldStderr := os.Stderr
+	r, w, _ := os.Pipe()
+	os.Stderr = w
+
+	steps, err := Install(d, Options{Names: []string{"claude"}})
+
+	// Close writer and restore stderr before reading
+	w.Close()
+	os.Stderr = oldStderr
+
+	if err != nil {
+		t.Fatalf("Install failed: %v", err)
+	}
+
+	// Read stderr output
+	var buf bytes.Buffer
+	buf.ReadFrom(r)
+	stderr := buf.String()
+
+	// Count warning lines - the warning message uses the full path
+	warningCount := strings.Count(stderr, "does not parse")
+	if warningCount != 1 {
+		t.Errorf("warning printed %d times, want 1; stderr: %q", warningCount, stderr)
+	}
+
+	// All skills should still be written
+	for _, step := range steps {
+		if step.Status != Written {
+			t.Errorf("step %+v not written", step)
 		}
 	}
 }

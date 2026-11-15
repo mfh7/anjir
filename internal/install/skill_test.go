@@ -431,6 +431,19 @@ func TestSkillForTextAndCommentsSeats(t *testing.T) {
 	}
 }
 
+// TestSkillHasUserRulesSection: every seat skill has the ## User rules section.
+func TestSkillHasUserRulesSection(t *testing.T) {
+	for _, name := range SkillNames() {
+		skill, err := SkillFor(name)
+		if err != nil {
+			t.Fatalf("SkillFor(%q): %v", name, err)
+		}
+		if !strings.Contains(skill, "## User rules") {
+			t.Errorf("%s lacks the ## User rules section", name)
+		}
+	}
+}
+
 // TestSkillCarriesPlaceholdersAndGuards: the embedded text keeps the four seat
 // placeholders and names the commands and flags the guards rely on.
 func TestSkillCarriesPlaceholdersAndGuards(t *testing.T) {

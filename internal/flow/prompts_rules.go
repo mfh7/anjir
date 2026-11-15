@@ -1,9 +1,6 @@
 package flow
 
-// This file holds prompt wrappers that add user rules blocks.
-// It keeps prompts.go under 400 lines.
-
-// workerPromptWithRules is like workerPrompt but adds the user rules block.
+// workerPromptWithRules adds the user rules block to the worker prompt.
 func workerPromptWithRules(profile, textRule, userRules, userPrompt string, a agentPrompt, scope []string) string {
 	base := workerPrompt(profile, textRule, userPrompt, a, scope)
 	if userRules == "" {
@@ -12,7 +9,7 @@ func workerPromptWithRules(profile, textRule, userRules, userPrompt string, a ag
 	return base + "\n\nUser rules (the user's words; they win over this prompt where they apply):\n" + userRules
 }
 
-// fixPromptWithRules is like fixPrompt but adds the user rules block.
+// fixPromptWithRules adds the user rules block to the fix prompt.
 func fixPromptWithRules(userRules string, a agentPrompt, base string, scope []string, g gate) string {
 	prompt := fixPrompt(a, base, scope, g)
 	if userRules == "" {
@@ -21,7 +18,7 @@ func fixPromptWithRules(userRules string, a agentPrompt, base string, scope []st
 	return prompt + "\n\nUser rules (the user's words; they win over this prompt where they apply):\n" + userRules
 }
 
-// reviewFixPromptWithRules is like reviewFixPrompt but adds the user rules block.
+// reviewFixPromptWithRules adds the user rules block to the review fix prompt.
 func reviewFixPromptWithRules(userRules string, a agentPrompt, findings string) string {
 	prompt := reviewFixPrompt(a, findings)
 	if userRules == "" {
@@ -30,7 +27,7 @@ func reviewFixPromptWithRules(userRules string, a agentPrompt, findings string) 
 	return prompt + "\n\nUser rules (the user's words; they win over this prompt where they apply):\n" + userRules
 }
 
-// reviewerPromptWithRules is like reviewerPrompt but adds the user rules block.
+// reviewerPromptWithRules adds the user rules block to the reviewer prompt.
 func reviewerPromptWithRules(profile, textRule, userRules, request string, a agentPrompt, base string, scope []string, stat string) string {
 	prompt := reviewerPrompt(profile, textRule, request, a, base, scope, stat)
 	if userRules == "" {
@@ -39,7 +36,7 @@ func reviewerPromptWithRules(profile, textRule, userRules, request string, a age
 	return prompt + "\n\nUser rules (the user's words; they win over this prompt where they apply):\n" + userRules
 }
 
-// verifyPromptWithRules is like verifyPrompt but adds the user rules block.
+// verifyPromptWithRules adds the user rules block to the verify prompt.
 func verifyPromptWithRules(profile, textRule, userRules, request string, a agentPrompt, base string, scope []string, stat, findings string) string {
 	prompt := verifyPrompt(profile, textRule, request, a, base, scope, stat, findings)
 	if userRules == "" {
@@ -48,7 +45,7 @@ func verifyPromptWithRules(profile, textRule, userRules, request string, a agent
 	return prompt + "\n\nUser rules (the user's words; they win over this prompt where they apply):\n" + userRules
 }
 
-// specPromptWithRules is like specPrompt but adds the user rules block.
+// specPromptWithRules adds the user rules block to the spec prompt.
 func specPromptWithRules(seat, profile, textRule, userRules, userPrompt string, a agentPrompt, scope []string) string {
 	prompt := specPrompt(seat, profile, textRule, userPrompt, a, scope)
 	if userRules == "" {
@@ -57,7 +54,7 @@ func specPromptWithRules(seat, profile, textRule, userRules, userPrompt string, 
 	return prompt + "\n\nUser rules (the user's words; they win over this prompt where they apply):\n" + userRules
 }
 
-// planPromptWithRules is like planPrompt but adds the user rules block.
+// planPromptWithRules adds the user rules block to the plan prompt.
 func planPromptWithRules(seat, profile, textRule, userRules, userPrompt string, a agentPrompt, scope []string) string {
 	prompt := planPrompt(seat, profile, textRule, userPrompt, a, scope)
 	if userRules == "" {

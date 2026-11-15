@@ -417,3 +417,75 @@ func TestSpecAndPlanPromptsCarryTheScratchRuleOnce(t *testing.T) {
 		}
 	}
 }
+
+// TestWorkerPromptWithRules: the worker prompt holds the user rules block.
+func TestWorkerPromptWithRules(t *testing.T) {
+	a := promptAgent("/bin/anjir2", "T-7")
+	userRules := "U-1 test-rule\nwords: test words\n"
+	p := workerPromptWithRules("", textRule, userRules, "do x", a, nil)
+	if !strings.Contains(p, "User rules (the user's words; they win over this prompt where they apply):") {
+		t.Errorf("worker prompt lacks user rules header: %q", p)
+	}
+	if !strings.Contains(p, userRules) {
+		t.Errorf("worker prompt lacks user rules block: %q", p)
+	}
+	// Empty rules adds nothing
+	p2 := workerPromptWithRules("", textRule, "", "do x", a, nil)
+	if strings.Contains(p2, "User rules") {
+		t.Errorf("worker prompt with empty rules carries user rules header: %q", p2)
+	}
+}
+
+// TestReviewerPromptWithRules: the reviewer prompt holds the user rules block.
+func TestReviewerPromptWithRules(t *testing.T) {
+	a := promptAgent("/bin/anjir2", "T-7")
+	userRules := "U-1 test-rule\nwords: test words\n"
+	p := reviewerPromptWithRules("", reviewTextRule, userRules, "do x", a, "main", nil, "a | 1 +")
+	if !strings.Contains(p, "User rules (the user's words; they win over this prompt where they apply):") {
+		t.Errorf("reviewer prompt lacks user rules header: %q", p)
+	}
+	if !strings.Contains(p, userRules) {
+		t.Errorf("reviewer prompt lacks user rules block: %q", p)
+	}
+	// Empty rules adds nothing
+	p2 := reviewerPromptWithRules("", reviewTextRule, "", "do x", a, "main", nil, "a | 1 +")
+	if strings.Contains(p2, "User rules") {
+		t.Errorf("reviewer prompt with empty rules carries user rules header: %q", p2)
+	}
+}
+
+// TestSpecPromptWithRules: the spec prompt holds the user rules block.
+func TestSpecPromptWithRules(t *testing.T) {
+	a := promptAgent("/bin/anjir2", "T-7")
+	userRules := "U-1 test-rule\nwords: test words\n"
+	p := specPromptWithRules("spec-writer", "", textRule, userRules, "do x", a, nil)
+	if !strings.Contains(p, "User rules (the user's words; they win over this prompt where they apply):") {
+		t.Errorf("spec prompt lacks user rules header: %q", p)
+	}
+	if !strings.Contains(p, userRules) {
+		t.Errorf("spec prompt lacks user rules block: %q", p)
+	}
+	// Empty rules adds nothing
+	p2 := specPromptWithRules("spec-writer", "", textRule, "", "do x", a, nil)
+	if strings.Contains(p2, "User rules") {
+		t.Errorf("spec prompt with empty rules carries user rules header: %q", p2)
+	}
+}
+
+// TestPlanPromptWithRules: the plan prompt holds the user rules block.
+func TestPlanPromptWithRules(t *testing.T) {
+	a := promptAgent("/bin/anjir2", "T-7")
+	userRules := "U-1 test-rule\nwords: test words\n"
+	p := planPromptWithRules("plan-writer", "", textRule, userRules, "do x", a, nil)
+	if !strings.Contains(p, "User rules (the user's words; they win over this prompt where they apply):") {
+		t.Errorf("plan prompt lacks user rules header: %q", p)
+	}
+	if !strings.Contains(p, userRules) {
+		t.Errorf("plan prompt lacks user rules block: %q", p)
+	}
+	// Empty rules adds nothing
+	p2 := planPromptWithRules("plan-writer", "", textRule, "", "do x", a, nil)
+	if strings.Contains(p2, "User rules") {
+		t.Errorf("plan prompt with empty rules carries user rules header: %q", p2)
+	}
+}
