@@ -35,6 +35,7 @@ func (a *App) Status(repo, seat string, stdout io.Writer) error {
 		decisions = []ledger.Decision{}
 		settings  = map[string]string{}
 		rows      []occupancy.Row
+		causes    map[string]string
 	)
 	p := settingsProject(repo)
 	l, err := openTurnLedger(repo)
@@ -44,6 +45,9 @@ func (a *App) Status(repo, seat string, stdout io.Writer) error {
 	if l != nil {
 		defer l.Close()
 		if tasks, err = l.Tasks(); err != nil {
+			return err
+		}
+		if causes, err = stoppedCauses(l, tasks); err != nil {
 			return err
 		}
 		for _, name := range statusSeats(p) {
@@ -78,7 +82,7 @@ func (a *App) Status(repo, seat string, stdout io.Writer) error {
 			return err
 		}
 	}
-	block, err := a.seatContextBlock(repo, seat, "status", tasks, decisions)
+	block, err := a.seatContextBlock(repo, seat, "status", tasks, decisions, causes)
 	if err != nil {
 		return err
 	}

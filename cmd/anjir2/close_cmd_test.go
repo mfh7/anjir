@@ -28,6 +28,22 @@ func TestCmdCloseRejectsMissingArguments(t *testing.T) {
 	}
 }
 
+func TestCloseArgsSeparatesEmptyCause(t *testing.T) {
+	cause, hasCause, rest, err := closeArgs([]string{"T-1", "--cause", "", "why"})
+	if err != nil {
+		t.Fatalf("closeArgs: %v", err)
+	}
+	if !hasCause || cause != "" {
+		t.Fatalf("cause = %q, hasCause = %v; want a supplied empty cause", cause, hasCause)
+	}
+	if got := strings.Join(rest, " "); got != "T-1 why" {
+		t.Fatalf("rest = %q, want T-1 why", got)
+	}
+	if _, hasCause, _, err := closeArgs([]string{"T-1", "why"}); err != nil || hasCause {
+		t.Fatalf("no --cause: hasCause = %v, err = %v", hasCause, err)
+	}
+}
+
 // TestCmdCloseParsesCloseT1Reason tests that the close command accepts the
 // expected arguments format. The actual close logic is tested in the ledger
 // and app layers; this test verifies the command parses arguments correctly.

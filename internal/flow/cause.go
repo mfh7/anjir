@@ -8,6 +8,10 @@ import (
 )
 
 const (
+	// causeBrief is a stop at the brief review: the brief has gaps.
+	causeBrief = "brief"
+	// causeScope is a stop where only the scope failed after the fix.
+	causeScope = "scope"
 	// causeOutside is a stop the flow is certain came from outside: a quota or
 	// usage limit, a harness or herdr failure, a disk error, a run timeout, or
 	// a land failure from git that is not a merge conflict.
@@ -16,6 +20,23 @@ const (
 	// cannot name.
 	causeUnset = "unset"
 )
+
+// causedError marks a stop the flow can name at the failure site.
+type causedError struct {
+	cause string
+	err   error
+}
+
+func (e causedError) Error() string { return e.err.Error() }
+func (e causedError) Unwrap() error { return e.err }
+
+// withCause marks err with a cause. A nil error stays nil.
+func withCause(c string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return causedError{cause: c, err: err}
+}
 
 // outsideError marks a stop the flow is certain came from outside. The flow
 // wraps the error at the failure site it knows, so a verdict or a test output
@@ -64,6 +85,10 @@ func landCause(err error) error {
 func stopCause(cause error) string {
 	if cause == nil {
 		return causeUnset
+	}
+	var ce causedError
+	if errors.As(cause, &ce) {
+		return ce.cause
 	}
 	if errors.Is(cause, context.DeadlineExceeded) || isOutside(cause) {
 		return causeOutside

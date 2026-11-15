@@ -149,7 +149,7 @@ func TestSessionStartManagerLiteral(t *testing.T) {
 		"next: 6c\n" +
 		"\n" +
 		"OPEN TICKETS\n" +
-		"T-3  stopped  halted one\n" +
+		"T-3  stopped  halted one (cause not set)\n" +
 		"T-1  open  first open\n" +
 		"T-5  working  busy\n" +
 		"T-6  review  in review\n" +
@@ -179,7 +179,7 @@ func TestSessionStartArchitectLiteral(t *testing.T) {
 		"HANDOFF: none stored\n" +
 		"\n" +
 		"OPEN TICKETS\n" +
-		"T-3  stopped  halted one\n" +
+		"T-3  stopped  halted one (cause not set)\n" +
 		"T-1  open  first open\n" +
 		"T-5  working  busy\n" +
 		"T-6  review  in review\n" +

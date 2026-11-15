@@ -252,7 +252,7 @@ func finalGateErr(testWhen, scopeWhen string, g gate) error {
 	case testPart != nil:
 		return testPart
 	case len(g.off) > 0:
-		return scopeErr(scopeWhen, g)
+		return withCause(causeScope, scopeErr(scopeWhen, g))
 	}
 	return nil
 }

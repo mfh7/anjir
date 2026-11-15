@@ -14,24 +14,54 @@ func init() {
 	commands["close"] = cmdClose
 }
 
-// cmdClose closes a task with a reason. Usage: anjir2 close T-n "<reason>"
+const closeUsage = `usage: anjir2 close T-n [--cause brief|scope|design|writer|outside] "<reason>"`
+
+// cmdClose closes a task with a reason, optionally recording a stop cause.
 func cmdClose(_ context.Context, args []string) error {
-	if len(args) < 2 {
-		return errors.New(`usage: anjir2 close T-n "<reason>"`)
+	cause, hasCause, rest, err := closeArgs(args)
+	if err != nil {
+		return err
 	}
-	taskID := args[0]
-	// Join remaining args as the reason, in case it has spaces
-	reason := strings.Join(args[1:], " ")
-	if reason == "" {
+	if len(rest) < 2 {
+		return errors.New(closeUsage)
+	}
+	taskID := rest[0]
+	reason := strings.Join(rest[1:], " ")
+	if reason == "" && !hasCause {
 		return errors.New("reason is empty")
 	}
 	repo, err := repoRoot()
 	if err != nil {
 		return err
 	}
-	if err := app.New(app.Opts{}).Close(repo, taskID, reason); err != nil {
+	a := app.New(app.Opts{})
+	if hasCause {
+		err = a.CloseWithCause(repo, taskID, cause, reason)
+	} else {
+		err = a.Close(repo, taskID, reason)
+	}
+	if err != nil {
 		return err
 	}
 	fmt.Fprintf(os.Stdout, "anjir2: closed %s\n", taskID)
 	return nil
+}
+
+// closeArgs splits the arguments into the optional --cause value and the rest.
+func closeArgs(args []string) (string, bool, []string, error) {
+	var cause string
+	hasCause := false
+	rest := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		if args[i] != "--cause" {
+			rest = append(rest, args[i])
+			continue
+		}
+		if i+1 >= len(args) {
+			return "", false, nil, errors.New("--cause needs a value; " + closeUsage)
+		}
+		cause, hasCause = args[i+1], true
+		i++
+	}
+	return cause, hasCause, rest, nil
 }

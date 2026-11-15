@@ -15,7 +15,6 @@ import (
 	"github.com/mfh7/anjir/v2/internal/gitx"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/report"
-	"github.com/mfh7/anjir/v2/internal/scratch"
 	"github.com/mfh7/anjir/v2/internal/usage"
 	"github.com/mfh7/anjir/v2/internal/watchdog"
 )
@@ -366,10 +365,5 @@ func (a *App) Close(repo, taskID, reason string) error {
 	if err := l.CloseTask(taskID, reason); err != nil {
 		return err
 	}
-	// A stopped task's scratch folder normally went when it stopped; a leftover
-	// one goes now. A failure is one warning and never fails the close.
-	if err := scratch.Remove(repo, taskID); err != nil {
-		fmt.Fprintf(a.stderr(), "anjir2: warning: scratch dir of %s not removed: %v\n", taskID, err)
-	}
-	return nil
+	return a.closeScratch(repo, taskID)
 }

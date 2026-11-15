@@ -68,7 +68,7 @@ func briefReview(ctx context.Context, d Deps, t *taskState) error {
 	if v.ok {
 		return nil
 	}
-	return t.fail(ctx, d, briefGaps, errors.New(briefGaps))
+	return t.fail(ctx, d, briefGaps, withCause(causeBrief, errors.New(briefGaps)))
 }
 
 // briefAnswer records a --brief-fixed answer once: the claim refuses a second

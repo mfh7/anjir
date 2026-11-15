@@ -118,7 +118,11 @@ func (a *App) printSeatContext(repo, seat, source string, tasks []ledger.Task, s
 	block := rulesSection(settingsProject(repo), seat)
 	block += rulesOutOfDateNotice(seat)
 	block += rulesNotice()
-	ctxBlock, err := a.seatContextBlock(repo, seat, source, tasks, decisions)
+	causes, err := stoppedCausesFor(repo, tasks)
+	if err != nil {
+		return err
+	}
+	ctxBlock, err := a.seatContextBlock(repo, seat, source, tasks, decisions, causes)
 	if err != nil {
 		return err
 	}
@@ -183,7 +187,7 @@ func seatPaneKey(seat string) string {
 // tickets the rest. `anjir2 status` prints the same block and then its own
 // sections, so the two share this one builder; each reads the decisions once and
 // passes them in.
-func (a *App) seatContextBlock(repo, seat, source string, tasks []ledger.Task, decisions []ledger.Decision) (string, error) {
+func (a *App) seatContextBlock(repo, seat, source string, tasks []ledger.Task, decisions []ledger.Decision, causes map[string]string) (string, error) {
 	handoff, at, hasHandoff, err := a.HandoffShow(repo, seat)
 	if err != nil {
 		return "", err
@@ -198,7 +202,7 @@ func (a *App) seatContextBlock(repo, seat, source string, tasks []ledger.Task, d
 		len(handoffText) - 1 - 1 - len(skill)
 
 	decisionsText := decisionsSection(decisions, room/2)
-	ticketsText := ticketsSection(tasks, room-len(decisionsText))
+	ticketsText := ticketsSection(tasks, causes, room-len(decisionsText))
 	var b strings.Builder
 	b.WriteString(header)
 	b.WriteString(decisionsText)
@@ -324,7 +328,7 @@ func decisionsFinal(dropped int) string {
 // come first; the others keep the order of the ledger. At most
 // sessionStartTickets lines are printed, and only while they fit budget bytes;
 // a line counts the rest.
-func ticketsSection(tasks []ledger.Task, budget int) string {
+func ticketsSection(tasks []ledger.Task, causes map[string]string, budget int) string {
 	var stopped, others []ledger.Task
 	for _, t := range tasks {
 		switch t.Status {
@@ -342,7 +346,7 @@ func ticketsSection(tasks []ledger.Task, budget int) string {
 	const head = "OPEN TICKETS\n"
 	used, printed := len(head), 0
 	for printed < min(len(open), sessionStartTickets) {
-		line := ticketLine(open[printed])
+		line := ticketLine(open[printed], causes)
 		if used+len(line)+len(ticketsMore(len(open)-printed-1)) > budget {
 			break
 		}
@@ -352,7 +356,7 @@ func ticketsSection(tasks []ledger.Task, budget int) string {
 	var b strings.Builder
 	b.WriteString(head)
 	for _, t := range open[:printed] {
-		b.WriteString(ticketLine(t))
+		b.WriteString(ticketLine(t, causes))
 	}
 	if printed < len(open) {
 		b.WriteString(ticketsMore(len(open) - printed))
@@ -360,9 +364,9 @@ func ticketsSection(tasks []ledger.Task, budget int) string {
 	return b.String()
 }
 
-// ticketLine is one open ticket: id, status and title.
-func ticketLine(t ledger.Task) string {
-	return fmt.Sprintf("%s  %s  %s\n", t.ID, t.Status, ticketTitle(t.Title))
+// ticketLine is one open ticket: id, status, title and a stopped ticket's cause.
+func ticketLine(t ledger.Task, causes map[string]string) string {
+	return fmt.Sprintf("%s  %s  %s%s\n", t.ID, t.Status, ticketTitle(t.Title), causeSuffix(t, causes))
 }
 
 // ticketsMore is the line that counts the open tickets not printed. With none
