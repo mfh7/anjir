@@ -301,7 +301,7 @@ func groupRows(g board.Group, w board.Watchdog, width int, narrow bool, now time
 	if sel != "" {
 		titleWidth -= markWidth
 	}
-	for _, it := range g.Items {
+	for _, it := range displayItems(g) {
 		switch g.Name {
 		case board.GroupDone:
 			rows = append(rows, itemRow(finishedRow(it, "✓", green, titleWidth, now), it.ID, sel))

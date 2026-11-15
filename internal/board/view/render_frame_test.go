@@ -119,20 +119,20 @@ func frameFull100() []string {
 		"T-7  tidy the ledger notes and the board docs for the next release  reviewed  0m29s",
 		"    write ▸  test ·  review ·  land ·",
 		"DONE (3)",
-		"✓ T-1  rename the board  20m00s  landed",
-		"✓ T-2  bump the ledger  22m10s  landed",
 		"✓ T-3  old change  3m00s  landed",
+		"✓ T-2  bump the ledger  22m10s  landed",
+		"✓ T-1  rename the board  20m00s  landed",
 		"CLOSED (1)",
 		"- T-5  retired idea  30m00s  no longer needed",
 		"",
 		"ACTIVITY",
-		"13:20:00 T-1 merge landed on main",
-		"13:52:10 T-2 merge landed on main",
-		"14:00:00 T-4 tier reviewed: touches several modules",
-		"14:03:00 T-4 escalate verify: blocking, the retry never clears the session",
-		"14:04:05 T-6 dispatch code-writer pi / qwen",
-		"14:04:30 T-6 test go test: running",
 		"14:04:40 T-7 dispatch code-writer opencode / nemotron",
+		"14:04:30 T-6 test go test: running",
+		"14:04:05 T-6 dispatch code-writer pi / qwen",
+		"14:03:00 T-4 escalate verify: blocking, the retry never clears the session",
+		"14:00:00 T-4 tier reviewed: touches several modules",
+		"13:52:10 T-2 merge landed on main",
+		"13:20:00 T-1 merge landed on main",
 		"watchdog: running (heartbeat 12s ago)",
 	}
 }
@@ -154,7 +154,8 @@ func TestRenderFrame80x24(t *testing.T) {
 	lines[0] = "ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off"
 	lines[14] = "T-7  tidy the ledger notes and the board docs for the next re…  reviewed  0m29s"
 	lines = append(lines, frameFull100()[22:24]...)
-	lines = append(lines, frameFull100()[26:]...)
+	lines = append(lines, frameFull100()[24:29]...)
+	lines = append(lines, frameFull100()[31])
 	want := strings.Join(lines, "\n")
 	if got := Render(frameSnapshot(), 80, 24, frameNow(), false); got != want {
 		t.Errorf("frame 80x24 mismatch\n got:\n%s\nwant:\n%s", got, want)

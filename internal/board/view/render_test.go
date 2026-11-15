@@ -57,7 +57,7 @@ func fixture() (board.Snapshot, time.Time) {
 }
 
 // TestRenderGolden: the whole full frame at 80 by 24: the one-line header, each group with its heading and rows, the reason line of
-// the NEEDS YOU task, and the feed with all six entries, newest last.
+// the NEEDS YOU task, and the feed with all six entries, newest first.
 func TestRenderGolden(t *testing.T) {
 	s, now := fixture()
 	want := strings.Join([]string{
@@ -73,12 +73,12 @@ func TestRenderGolden(t *testing.T) {
 		"- T-2  closed task  30m00s  no longer needed",
 		"",
 		"ACTIVITY",
-		"12:30:00 T-2 close no longer needed",
-		"13:31:00 T-3 merge landed on main",
-		"14:00:10 T-4 tier reviewed: touches several modules",
-		"14:03:00 T-4 escalate watchdog: waiting for folder trust",
-		"14:04:05 T-5 dispatch code-writer pi / qwen",
 		"14:04:30 T-5 test go test: running",
+		"14:04:05 T-5 dispatch code-writer pi / qwen",
+		"14:03:00 T-4 escalate watchdog: waiting for folder trust",
+		"14:00:10 T-4 tier reviewed: touches several modules",
+		"13:31:00 T-3 merge landed on main",
+		"12:30:00 T-2 close no longer needed",
 	}, "\n")
 	if got := Render(s, 80, 24, now, false); got != want {
 		t.Errorf("frame mismatch\n got:\n%s\nwant:\n%s", got, want)
@@ -91,8 +91,8 @@ func TestRenderGolden(t *testing.T) {
 func TestRenderFeedFillsRemainingHeight(t *testing.T) {
 	s, now := fixture()
 	lines := strings.Split(Render(s, 80, 17, now, false), "\n")
-	if len(lines) != 17 || lines[10] != "" || lines[11] != "ACTIVITY" || lines[16] != "14:04:30 T-5 test go test: running" {
-		t.Errorf("height 17: %d lines, want the feed with its newest entry last:\n%s", len(lines), strings.Join(lines, "\n"))
+	if len(lines) != 17 || lines[10] != "" || lines[11] != "ACTIVITY" || lines[12] != "14:04:30 T-5 test go test: running" {
+		t.Errorf("height 17: %d lines, want the feed with its newest entry first:\n%s", len(lines), strings.Join(lines, "\n"))
 	}
 	if got := Render(s, 80, 16, now, false); strings.Contains(got, "ACTIVITY") || len(strings.Split(got, "\n")) > 16 {
 		t.Errorf("height 16: want the compact frame with no feed:\n%s", got)

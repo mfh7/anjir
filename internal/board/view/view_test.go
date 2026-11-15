@@ -37,19 +37,19 @@ func applyAll(t *testing.T, v View, s board.Snapshot, room int, steps []keyStep)
 
 // TestApplyUpDownStopAtTheEnds: the first Up keeps the first task, Down moves
 // by one task through the display order, and Down at the last task stays on it.
-// The full layout shows the task order T-4, T-6, T-7, T-1, T-2, T-3, T-5.
+// The full layout shows the task order T-4, T-6, T-7, T-3, T-2, T-1, T-5.
 func TestApplyUpDownStopAtTheEnds(t *testing.T) {
 	s, room := frameSnapshot(), bodyRoom(frameSnapshot(), 40)
 	applyAll(t, View{}, s, room, []keyStep{
 		{term.KeyUp, "T-4"},
 		{term.KeyDown, "T-6"},
 		{term.KeyDown, "T-7"},
-		{term.KeyDown, "T-1"},
-		{term.KeyDown, "T-2"},
 		{term.KeyDown, "T-3"},
+		{term.KeyDown, "T-2"},
+		{term.KeyDown, "T-1"},
 		{term.KeyDown, "T-5"},
 		{term.KeyDown, "T-5"},
-		{term.KeyUp, "T-3"},
+		{term.KeyUp, "T-1"},
 		{term.KeyUp, "T-2"},
 	})
 }
@@ -60,7 +60,7 @@ func TestApplyUpDownStopAtTheEnds(t *testing.T) {
 func TestApplyPageAndHomeEnd(t *testing.T) {
 	s := frameSnapshot()
 	applyAll(t, View{}, s, 4, []keyStep{
-		{term.KeyPageDown, "T-2"},
+		{term.KeyPageDown, "T-3"},
 		{term.KeyPageDown, "T-5"},
 		{term.KeyPageDown, "T-5"},
 		{term.KeyPageUp, "T-7"},

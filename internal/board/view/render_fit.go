@@ -102,7 +102,7 @@ func finishedEnd(it board.Item) time.Time {
 }
 
 // compactActivity is the compact layout's feed: up to limit, at most
-// maxCompactFeed, of the newest entries, newest last, without the blank line
+// maxCompactFeed, of the newest entries, newest first, without the blank line
 // and the heading of the full feed.
 func compactActivity(entries []board.Entry, limit int, now time.Time) []row {
 	limit = min(limit, maxCompactFeed, len(entries))
@@ -110,22 +110,22 @@ func compactActivity(entries []board.Entry, limit int, now time.Time) []row {
 		return nil
 	}
 	out := make([]row, 0, limit)
-	for _, e := range entries[len(entries)-limit:] {
-		out = append(out, row{parts: entryParts(e, now.Location())})
+	for i := len(entries) - 1; i >= len(entries)-limit; i-- {
+		out = append(out, row{parts: entryParts(entries[i], now.Location())})
 	}
 	return out
 }
 
 // activityBlock is the feed: a blank line, the heading, and up to limit
-// entries, newest last.
+// entries, newest first.
 func activityBlock(entries []board.Entry, limit int, now time.Time) []row {
 	block := []row{{}, {parts: []part{{"ACTIVITY", bold}}, heading: true}}
 	if len(entries) == 0 {
 		return append(block, row{parts: []part{{"no events yet", dim}}})
 	}
 	start := max(len(entries)-limit, 0)
-	for _, e := range entries[start:] {
-		block = append(block, row{parts: entryParts(e, now.Location())})
+	for i := len(entries) - 1; i >= start; i-- {
+		block = append(block, row{parts: entryParts(entries[i], now.Location())})
 	}
 	return block
 }

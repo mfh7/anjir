@@ -140,7 +140,7 @@ func selectable(s board.Snapshot, compact bool, room int) []string {
 		if compact && (g.Name == board.GroupDone || g.Name == board.GroupClosed) {
 			continue
 		}
-		for _, it := range withoutIDs(g.Items, flow) {
+		for _, it := range withoutIDs(displayItems(g), flow) {
 			ids = append(ids, it.ID)
 		}
 	}

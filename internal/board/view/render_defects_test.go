@@ -89,11 +89,11 @@ func TestRenderNoOrphanHeadingAt80x24(t *testing.T) {
 		"    write ▸  test ·  review ·  land ·",
 		"",
 		"ACTIVITY",
-		"14:00:00 T-4 tier reviewed: touches several modules",
-		"14:03:00 T-4 escalate verify: blocking, the retry never clears the session",
-		"14:04:05 T-6 dispatch code-writer pi / qwen",
-		"14:04:30 T-6 test go test: running",
 		"14:04:40 T-7 dispatch code-writer opencode / nemotron",
+		"14:04:30 T-6 test go test: running",
+		"14:04:05 T-6 dispatch code-writer pi / qwen",
+		"14:03:00 T-4 escalate verify: blocking, the retry never clears the session",
+		"14:00:00 T-4 tier reviewed: touches several modules",
 		"watchdog: running (heartbeat 12s ago)",
 	}, "\n")
 	if got := Render(orphanSnapshot(), 80, 24, frameNow(), false); got != want {

@@ -77,14 +77,14 @@ func feedEntries(lines []string) int {
 // TestRenderKeepsActivityRoom: at the board's least height and above, the full
 // layout always draws the ACTIVITY heading with at least four entries, and DONE
 // and CLOSED are shortened to their newest two rows plus "+3 more" when they do
-// not fit beside it.
+// not fit beside it. At 23 rows the frame cuts the CLOSED "+3 more" row too.
 func TestRenderKeepsActivityRoom(t *testing.T) {
 	s := fullBoardSnapshot()
 	for _, tc := range []struct {
 		height int
 		more   int
 	}{
-		{23, 2},
+		{23, 1},
 		{27, 1},
 		{35, 0},
 	} {
@@ -204,7 +204,7 @@ func TestShortenedFinishedLeavesFlowRowsAlone(t *testing.T) {
 	if !cut {
 		t.Fatal("the three-row DONE group was not shortened")
 	}
-	if got := rowIDs(out); !slices.Equal(got, []string{"T-6", "T-5", "T-4", "T-2", "T-3"}) {
+	if got := rowIDs(out); !slices.Equal(got, []string{"T-6", "T-5", "T-4", "T-3", "T-2"}) {
 		t.Fatalf("task rows %v, want FLOW's three then DONE's newest two", got)
 	}
 	if !strings.Contains(rowText(out), "+1 more") {
