@@ -5,11 +5,23 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 )
+
+// goroutineDump logs every goroutine's stack so a flake shows where it sat.
+func goroutineDump(t *testing.T) {
+	t.Helper()
+	var buf [1 << 20]byte
+	n := runtime.Stack(buf[:], true)
+	if n == 0 {
+		return
+	}
+	t.Log(string(buf[:n]))
+}
 
 // TestRulesNoticeFIFO: session start must not block when rules.toml is a named
 // pipe a writer never opens.
@@ -32,6 +44,7 @@ func TestRulesNoticeFIFO(t *testing.T) {
 			t.Fatalf("rulesNotice = %q, want the one line naming anjir2 rule ls", line)
 		}
 	case <-time.After(200 * time.Millisecond):
+		goroutineDump(t)
 		t.Fatal("rulesNotice blocked on a FIFO")
 	}
 }
@@ -46,6 +59,7 @@ func noticeWithin(t *testing.T) string {
 	case line := <-done:
 		return line
 	case <-time.After(time.Second):
+		goroutineDump(t)
 		t.Fatal("rulesNotice did not return within 1s")
 		return ""
 	}

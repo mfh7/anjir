@@ -5,11 +5,23 @@ package rules
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 )
+
+// goroutineDump logs every goroutine's stack so a flake shows where it sat.
+func goroutineDump(t *testing.T) {
+	t.Helper()
+	var buf [1 << 20]byte
+	n := runtime.Stack(buf[:], true)
+	if n == 0 {
+		return
+	}
+	t.Log(string(buf[:n]))
+}
 
 // loadBound is how long one LoadFile call may take. A call that opens a FIFO
 // without O_NONBLOCK waits for a writer, so it never returns on its own.
@@ -44,6 +56,7 @@ func loadWithin(t *testing.T, path string) (map[string]Rule, error) {
 	case res := <-done:
 		return res.rules, res.err
 	case <-time.After(loadBound):
+		goroutineDump(t)
 		t.Fatalf("LoadFile(%s) did not return within %s", path, loadBound)
 		return nil, nil
 	}
