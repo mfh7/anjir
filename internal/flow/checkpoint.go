@@ -34,6 +34,12 @@ func (d Deps) writeCheckpoint(id, dir, branch string, cp checkpoint) error {
 		return fmt.Errorf("read the branch tip for the %s checkpoint: %w", cp.Stage, err)
 	}
 	cp.SHA = sha
+	return d.appendCheckpoint(id, cp)
+}
+
+// appendCheckpoint records cp as it is, so a refresh can keep the SHA and
+// report of the stage that finished.
+func (d Deps) appendCheckpoint(id string, cp checkpoint) error {
 	line, err := json.Marshal(cp)
 	if err != nil {
 		return fmt.Errorf("encode the %s checkpoint: %w", cp.Stage, err)
@@ -60,9 +66,10 @@ func fixRoundUsed(writerRole string, runs []ledger.Run) bool {
 	return false
 }
 
-// refreshOnStop appends the last checkpoint again with FixUsed from the runs
-// ledger, so a stop after or inside a fix keeps the used round visible.
-func (d Deps) refreshOnStop(id, dir, branch string, cause error) error {
+// refreshOnStop re-appends the last checkpoint as it was stored, with FixUsed
+// on when the runs ledger holds a fix, so a stop inside a fix keeps the round
+// visible without naming the unfinished fix's commit.
+func (d Deps) refreshOnStop(id string, cause error) error {
 	cp, ok, err := lastCheckpoint(d.Ledger, id)
 	if err != nil || !ok {
 		return errors.Join(cause, err)
@@ -74,7 +81,8 @@ func (d Deps) refreshOnStop(id, dir, branch string, cause error) error {
 	if !fixRoundUsed(d.roles().Writer, runs) {
 		return cause
 	}
-	if err := d.writeCheckpoint(id, dir, branch, cp); err != nil {
+	cp.FixUsed = true
+	if err := d.appendCheckpoint(id, cp); err != nil {
 		return errors.Join(cause, outside(err))
 	}
 	return cause

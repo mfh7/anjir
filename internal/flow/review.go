@@ -139,7 +139,7 @@ func (d Deps) reviewed(ctx context.Context, s reviewStep, testCmd string) error 
 		return nil
 	}
 	if err := d.reviewFix(ctx, s, s.workerPane, testCmd, v.text); err != nil {
-		err = d.refreshOnStop(s.id, s.dir, s.branch, err)
+		err = d.refreshOnStop(s.id, err)
 		reason := stopReason(err)
 		return d.stopReview(ctx, s, seat{}, reason, runReasonOf(reason, err), err)
 	}
@@ -344,12 +344,12 @@ func (d Deps) reviewFix(ctx context.Context, s reviewStep, pane, testCmd, findin
 	if err := s.note("test", "pass: "+testCmd); err != nil {
 		return err
 	}
-	// The fix finished and its gate passed: both checkpoints follow the gate.
+	// The fix finished and its gate passed: one checkpoint follows the gate.
 	cp := checkpoint{Stage: "fixed", ReportID: reportID, Harness: s.req.Harness, Model: s.req.Model, Effort: s.req.Effort}
 	if err := d.writeCheckpoint(s.id, s.dir, s.branch, cp); err != nil {
 		return outside(err)
 	}
-	return d.writeCheckpoint(s.id, s.dir, s.branch, cp)
+	return nil
 }
 
 // reviewerDispatchLine is the dispatch event line for a reviewer round: label

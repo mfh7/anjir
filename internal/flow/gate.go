@@ -208,23 +208,20 @@ func (d Deps) gateWork(ctx context.Context, w work) (bool, error) {
 	}
 	fixed, reportID, err := d.fixOnce(ctx, w, g)
 	if err != nil {
-		return fixed, d.refreshOnStop(w.id, w.dir, w.branch, err)
+		return fixed, d.refreshOnStop(w.id, err)
 	}
 	g, err = d.verify(ctx, w.dir, w.base, w.testCmd, w.extraTestCmd, w.required, w.scope, w.reserved)
 	if err != nil {
-		return true, d.refreshOnStop(w.id, w.dir, w.branch, outside(err))
+		return true, d.refreshOnStop(w.id, outside(err))
 	}
 	if err := noteGate(g, d.ReportDir, w.id, w.note); err != nil {
-		return true, d.refreshOnStop(w.id, w.dir, w.branch, err)
+		return true, d.refreshOnStop(w.id, err)
 	}
 	if err := finalGateErr(fmt.Sprintf("test failed twice: %s", failedCmd(w.testCmd, g)), "out of scope after the fix", g); err != nil {
-		return true, d.refreshOnStop(w.id, w.dir, w.branch, err)
+		return true, d.refreshOnStop(w.id, err)
 	}
-	// The fix finished and its gate passed: both checkpoints follow the gate.
+	// The fix finished and its gate passed: one checkpoint follows the gate.
 	cp := checkpoint{Stage: "fixed", ReportID: reportID, Harness: w.harness, Model: w.model, Effort: w.effort}
-	if err := d.writeCheckpoint(w.id, w.dir, w.branch, cp); err != nil {
-		return true, outside(err)
-	}
 	if err := d.writeCheckpoint(w.id, w.dir, w.branch, cp); err != nil {
 		return true, outside(err)
 	}

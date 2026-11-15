@@ -158,8 +158,8 @@ func TestCheckpointAfterEachStage(t *testing.T) {
 			t.Fatalf("Run: %v", err)
 		}
 		cps := checkpoints(t, e.led, id)
-		wantStages := []string{"written", "tested", "reviewed", "fixed", "fixed", "verified"}
-		wantSHAs := []string{"sha-a", "sha-a", "sha-a", "sha-a", "sha-b", "sha-b"}
+		wantStages := []string{"written", "tested", "reviewed", "fixed", "verified"}
+		wantSHAs := []string{"sha-a", "sha-a", "sha-a", "sha-a", "sha-b"}
 		if len(cps) != len(wantStages) {
 			t.Fatalf("checkpoints = %+v, want %d", cps, len(wantStages))
 		}
@@ -168,8 +168,8 @@ func TestCheckpointAfterEachStage(t *testing.T) {
 				t.Fatalf("checkpoint %d = %+v, want stage %s sha %s", i, cp, wantStages[i], wantSHAs[i])
 			}
 		}
-		if !cps[3].FixUsed || !cps[4].FixUsed || !cps[5].FixUsed {
-			t.Fatalf("fix used = %v, %v, %v; want true after the fix", cps[3].FixUsed, cps[4].FixUsed, cps[5].FixUsed)
+		if !cps[3].FixUsed || !cps[4].FixUsed {
+			t.Fatalf("fix used = %v, %v; want true after the fix", cps[3].FixUsed, cps[4].FixUsed)
 		}
 	})
 	t.Run("one-shot", func(t *testing.T) {
@@ -220,8 +220,8 @@ func TestCheckpointAfterEachStage(t *testing.T) {
 			t.Fatalf("Run: %v", err)
 		}
 		cps := checkpoints(t, e.led, id)
-		wantStages := []string{"written", "fixed", "fixed", "tested"}
-		wantSHAs := []string{"sha-a", "sha-a", "sha-b", "sha-b"}
+		wantStages := []string{"written", "fixed", "tested"}
+		wantSHAs := []string{"sha-a", "sha-a", "sha-b"}
 		if len(cps) != len(wantStages) {
 			t.Fatalf("checkpoints = %+v, want %d", cps, len(wantStages))
 		}
@@ -230,8 +230,8 @@ func TestCheckpointAfterEachStage(t *testing.T) {
 				t.Fatalf("checkpoint %d = %+v, want stage %s sha %s", i, cp, wantStages[i], wantSHAs[i])
 			}
 		}
-		if !cps[1].FixUsed || !cps[2].FixUsed || !cps[3].FixUsed {
-			t.Fatalf("fix used = %v, %v, %v; want true after the test-gate fix", cps[1].FixUsed, cps[2].FixUsed, cps[3].FixUsed)
+		if !cps[1].FixUsed || !cps[2].FixUsed {
+			t.Fatalf("fix used = %v, %v; want true after the test-gate fix", cps[1].FixUsed, cps[2].FixUsed)
 		}
 	})
 }
@@ -351,7 +351,7 @@ func TestLandRefusesTipOtherThanVerified(t *testing.T) {
 	e.herdr.onRun = verifyRoutes(e, e.workerReports("did the thing"), blockVerdict, verifyOK, &n)
 	e.herdr.onPrompt = e.workerReportsAgain("fixed it")
 	e.git.headFn = func(n int) string {
-		if n <= 6 {
+		if n <= 5 {
 			return "sha-a"
 		}
 		return "sha-b"
