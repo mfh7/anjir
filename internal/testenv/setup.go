@@ -8,18 +8,15 @@ import (
 	"testing"
 )
 
-// setupTempHome creates temp HOME and CLAUDE_CONFIG_DIR, sets XDG vars, and
-// preserves real Go caches. Returns the temp home and a cleanup function.
-// Reads Go caches before changing HOME.
+// setupTempHome creates a temp HOME and CLAUDE_CONFIG_DIR, points the XDG
+// variables inside it, keeps the real Go caches, and returns a cleanup function.
 func setupTempHome() (home string, cleanup func(), err error) {
-	// Read real Go caches first.
 	realCache, realModcache := GoCaches()
 	realGopath, err := realGOPATH()
 	if err != nil {
 		realGopath = ""
 	}
 
-	// Make fresh temp directories.
 	home, err = os.MkdirTemp("", "anjir2-home-")
 	if err != nil {
 		return "", nil, err
@@ -30,7 +27,6 @@ func setupTempHome() (home string, cleanup func(), err error) {
 		return "", nil, err
 	}
 
-	// Set HOME and CLAUDE_CONFIG_DIR.
 	if err := os.Setenv("HOME", home); err != nil {
 		os.RemoveAll(home)
 		os.RemoveAll(claude)
@@ -42,7 +38,6 @@ func setupTempHome() (home string, cleanup func(), err error) {
 		return "", nil, err
 	}
 
-	// Point XDG variables inside the temp HOME.
 	xdgConfig := filepath.Join(home, ".config")
 	xdgData := filepath.Join(home, ".local", "share")
 	xdgState := filepath.Join(home, ".local", "state")
@@ -75,7 +70,6 @@ func setupTempHome() (home string, cleanup func(), err error) {
 		return "", nil, err
 	}
 
-	// Set Go cache variables to real values.
 	if realCache != "" {
 		if err := os.Setenv("GOCACHE", realCache); err != nil {
 			os.RemoveAll(home)

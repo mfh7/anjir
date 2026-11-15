@@ -14,7 +14,6 @@ func TestGuardOnFakeTrees(t *testing.T) {
 		name    string
 		content string
 		files   map[string]string
-		pkg     string
 		wantOK  bool
 	}{
 		{
@@ -222,10 +221,6 @@ func TestMain(m *testing.M) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
-			pkg := tt.pkg
-			if pkg == "" {
-				pkg = "fake"
-			}
 
 			if tt.files != nil {
 				for fname, content := range tt.files {
@@ -239,20 +234,10 @@ func TestMain(m *testing.M) {
 				}
 			}
 
-			// Get test files.
-			entries, _ := os.ReadDir(dir)
-			var testFiles []string
-			for _, e := range entries {
-				if !e.IsDir() && strings.HasSuffix(e.Name(), "_test.go") {
-					testFiles = append(testFiles, e.Name())
-				}
-			}
-
-			count, badFile, reason := checkDir(dir, testFiles)
-			gotOK := count == 1 && badFile == "" && reason == ""
+			problems := checkDir(dir, dir, testFilesIn(dir))
+			gotOK := len(problems) == 0
 			if gotOK != tt.wantOK {
-				t.Errorf("got OK=%v (count=%d, badFile=%q, reason=%q), want %v",
-					gotOK, count, badFile, reason, tt.wantOK)
+				t.Errorf("got problems %q, want OK=%v", problems, tt.wantOK)
 			}
 		})
 	}
@@ -334,25 +319,8 @@ func TestTestenvMainInTestenvPackage(t *testing.T) {
 	}
 	testenvDir := filepath.Join(root, "internal", "testenv")
 
-	entries, err := os.ReadDir(testenvDir)
-	if err != nil {
-		t.Fatalf("reading testenv dir: %v", err)
-	}
-	var testFiles []string
-	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), "_test.go") {
-			testFiles = append(testFiles, e.Name())
-		}
-	}
-
-	count, badFile, reason := checkDir(testenvDir, testFiles)
-	if count != 1 {
-		t.Errorf("got %d TestMain functions, want 1", count)
-	}
-	if badFile != "" {
-		t.Errorf("bad file = %q, want empty", badFile)
-	}
-	if reason != "" {
-		t.Errorf("reason = %q, want empty", reason)
+	problems := checkDir(root, testenvDir, testFilesIn(testenvDir))
+	for _, line := range problems {
+		t.Errorf("internal/testenv: %s", line)
 	}
 }
