@@ -39,5 +39,8 @@ anjir 2, and this text is its profile.
 
 ## Never without the user's explicit OK
 
-Installing anything (brew, go install of tools, npm), deleting files or branches the ticket did not create, pushing
-to a remote, creating remote repositories, changing global configuration.
+Installing anything (brew, go install of tools, npm), force push (any rewrite of
+pushed history), deleting branches or repositories, deleting files the ticket did not
+create, merging a pull request, tags and releases, making a repository public,
+creating remote repositories, changing global configuration. A fast-forward push of
+the base branch to origin with `anjir2 push` needs no OK (D-40).
