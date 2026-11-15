@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,6 +17,13 @@ func shortLandWaits(t *testing.T, waits ...time.Duration) {
 	old := landLockWaits
 	landLockWaits = waits
 	t.Cleanup(func() { landLockWaits = old })
+}
+
+func setLandHook(t *testing.T, fn func(stage string)) {
+	t.Helper()
+	old := landHook
+	landHook = fn
+	t.Cleanup(func() { landHook = old })
 }
 
 // landRepo returns a repo with a worktree on branch ticket that changes
@@ -96,7 +102,7 @@ func TestLandIndexLockGivesUpWithoutReset(t *testing.T) {
 }
 
 func TestLandStopsWhenCheckoutChangesDuringRetry(t *testing.T) {
-	shortLandWaits(t, 200*time.Millisecond, 200*time.Millisecond, 200*time.Millisecond, 200*time.Millisecond, 200*time.Millisecond)
+	shortLandWaits(t, time.Millisecond)
 	r, _ := landRepo(t)
 	verified, err := Head(r, "ticket")
 	if err != nil {
@@ -107,22 +113,19 @@ func TestLandStopsWhenCheckoutChangesDuringRetry(t *testing.T) {
 	if err := os.WriteFile(lock, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	done := make(chan error, 1)
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		_ = os.Remove(lock)
-		if err := os.WriteFile(filepath.Join(r, "staged.txt"), []byte("x\n"), 0o644); err != nil {
-			done <- err
+	setLandHook(t, func(stage string) {
+		if stage != landAfterWait {
 			return
 		}
-		cmd := exec.Command("git", "add", "staged.txt")
-		cmd.Dir = r
-		done <- cmd.Run()
-	}()
+		if err := os.Remove(lock); err != nil {
+			t.Fatalf("remove index.lock: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(r, "staged.txt"), []byte("x\n"), 0o644); err != nil {
+			t.Fatalf("write staged.txt: %v", err)
+		}
+		git(t, r, "add", "staged.txt")
+	})
 	err = LandVerified(r, "ticket", "main", "T-1: land", verified)
-	if stageErr := <-done; stageErr != nil {
-		t.Fatalf("stage the file: %v", stageErr)
-	}
 	if err == nil || !strings.Contains(err.Error(), "land requires a clean repository") {
 		t.Fatalf("Land error = %v, want the clean-repository error", err)
 	}
@@ -165,7 +168,7 @@ func TestLandConflictStillAborts(t *testing.T) {
 }
 
 func TestLandVerifiedRefusesMovedBranchDuringRetry(t *testing.T) {
-	shortLandWaits(t, 200*time.Millisecond, 200*time.Millisecond, 200*time.Millisecond, 200*time.Millisecond, 200*time.Millisecond)
+	shortLandWaits(t, time.Millisecond)
 	r, wt := landRepo(t)
 	verified, err := Head(r, "ticket")
 	if err != nil {
@@ -176,28 +179,20 @@ func TestLandVerifiedRefusesMovedBranchDuringRetry(t *testing.T) {
 	if err := os.WriteFile(lock, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	done := make(chan error, 1)
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		_ = os.Remove(lock)
+	setLandHook(t, func(stage string) {
+		if stage != landAfterWait {
+			return
+		}
+		if err := os.Remove(lock); err != nil {
+			t.Fatalf("remove index.lock: %v", err)
+		}
 		if err := os.WriteFile(filepath.Join(wt, "after-verified.txt"), []byte("x\n"), 0o644); err != nil {
-			done <- err
-			return
+			t.Fatalf("write after-verified.txt: %v", err)
 		}
-		cmd := exec.Command("git", "add", "after-verified.txt")
-		cmd.Dir = wt
-		if err := cmd.Run(); err != nil {
-			done <- err
-			return
-		}
-		cmd = exec.Command("git", "commit", "-m", "after verified")
-		cmd.Dir = wt
-		done <- cmd.Run()
-	}()
+		git(t, wt, "add", "after-verified.txt")
+		git(t, wt, "commit", "-m", "after verified")
+	})
 	err = LandVerified(r, "ticket", "main", "T-1: land", verified)
-	if moveErr := <-done; moveErr != nil {
-		t.Fatalf("move the branch: %v", moveErr)
-	}
 	if err == nil || !strings.Contains(err.Error(), "verified sha") {
 		t.Fatalf("LandVerified error = %v, want the verified-sha refusal", err)
 	}
@@ -210,44 +205,36 @@ func TestLandVerifiedRefusesMovedBranchDuringRetry(t *testing.T) {
 }
 
 func TestLandCommitRetryStopsOnStagedChange(t *testing.T) {
-	shortLandWaits(t, 200*time.Millisecond, 200*time.Millisecond, 200*time.Millisecond, 200*time.Millisecond, 200*time.Millisecond)
+	shortLandWaits(t, time.Millisecond)
 	r, _ := landRepo(t)
 	verified, err := Head(r, "ticket")
 	if err != nil {
 		t.Fatal(err)
 	}
 	headBefore := git(t, r, "rev-parse", "HEAD")
-	marker := filepath.Join(r, ".git", "commit-wait")
-	hook := filepath.Join(r, ".git", "hooks", "pre-commit")
-	script := "#!/bin/sh\nwhile [ ! -f \"" + marker + "\" ]; do sleep 0.01; done\nexit 0\n"
-	if err := os.WriteFile(hook, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() {
-		lock := filepath.Join(r, ".git", "index.lock")
-		if err := os.WriteFile(lock, nil, 0o644); err != nil {
-			done <- err
-			return
+	lock := filepath.Join(r, ".git", "index.lock")
+	locked := false
+	setLandHook(t, func(stage string) {
+		switch stage {
+		case landBeforeCommit:
+			if locked {
+				return
+			}
+			locked = true
+			if err := os.WriteFile(lock, nil, 0o644); err != nil {
+				t.Fatalf("write index.lock: %v", err)
+			}
+		case landAfterWait:
+			if err := os.Remove(lock); err != nil {
+				t.Fatalf("remove index.lock: %v", err)
+			}
+			if err := os.WriteFile(filepath.Join(r, "unrelated.txt"), []byte("x\n"), 0o644); err != nil {
+				t.Fatalf("write unrelated.txt: %v", err)
+			}
+			git(t, r, "add", "unrelated.txt")
 		}
-		if err := os.WriteFile(marker, nil, 0o644); err != nil {
-			done <- err
-			return
-		}
-		time.Sleep(50 * time.Millisecond)
-		_ = os.Remove(lock)
-		if err := os.WriteFile(filepath.Join(r, "unrelated.txt"), []byte("x\n"), 0o644); err != nil {
-			done <- err
-			return
-		}
-		cmd := exec.Command("git", "add", "unrelated.txt")
-		cmd.Dir = r
-		done <- cmd.Run()
-	}()
+	})
 	err = LandVerified(r, "ticket", "main", "T-1: land", verified)
-	if stageErr := <-done; stageErr != nil {
-		t.Fatalf("stage the unrelated file: %v", stageErr)
-	}
 	if err == nil || !strings.Contains(err.Error(), "land requires a clean repository") {
 		t.Fatalf("LandVerified error = %v, want the clean-repository error", err)
 	}
@@ -259,8 +246,46 @@ func TestLandCommitRetryStopsOnStagedChange(t *testing.T) {
 	}
 }
 
+func TestLandUndoesCommitWithForeignChange(t *testing.T) {
+	shortLandWaits(t, time.Millisecond)
+	r, _ := landRepo(t)
+	verified, err := Head(r, "ticket")
+	if err != nil {
+		t.Fatal(err)
+	}
+	headBefore := git(t, r, "rev-parse", "HEAD")
+	setLandHook(t, func(stage string) {
+		if stage != landBeforeCommit {
+			return
+		}
+		if err := os.WriteFile(filepath.Join(r, "unrelated.txt"), []byte("x\n"), 0o644); err != nil {
+			t.Fatalf("write unrelated.txt: %v", err)
+		}
+		git(t, r, "add", "unrelated.txt")
+	})
+	err = LandVerified(r, "ticket", "main", "T-1: land", verified)
+	if err == nil || !strings.Contains(err.Error(), "unrelated.txt") {
+		t.Fatalf("LandVerified error = %v, want the foreign-change error naming unrelated.txt", err)
+	}
+	if !strings.Contains(err.Error(), "the commit was undone") {
+		t.Fatalf("LandVerified error = %v, want the undone-commit notice", err)
+	}
+	if got := git(t, r, "rev-parse", "HEAD"); got != headBefore {
+		t.Fatalf("HEAD = %s, want %s: the foreign commit stayed", got, headBefore)
+	}
+	staged := git(t, r, "diff", "--cached", "--name-only")
+	for _, name := range []string{"unrelated.txt", "file.txt"} {
+		if !strings.Contains(staged, name) {
+			t.Fatalf("staged files = %q, want %s still staged", staged, name)
+		}
+	}
+	if got := git(t, r, "diff", "--name-only"); got != "" {
+		t.Fatalf("unstaged changes = %q, want nothing outside the index", got)
+	}
+}
+
 func TestLandCommitRetryStopsOnSameFileChange(t *testing.T) {
-	shortLandWaits(t, time.Second, time.Second, time.Second, time.Second, time.Second)
+	shortLandWaits(t, time.Millisecond)
 	r, _ := landRepo(t)
 	verified, err := Head(r, "ticket")
 	if err != nil {
@@ -268,41 +293,28 @@ func TestLandCommitRetryStopsOnSameFileChange(t *testing.T) {
 	}
 	headBefore := git(t, r, "rev-parse", "HEAD")
 	lock := filepath.Join(r, ".git", "index.lock")
-	marker := filepath.Join(r, ".git", "hook-ran")
-	hook := filepath.Join(r, ".git", "hooks", "post-merge")
-	if err := os.WriteFile(hook, []byte("#!/bin/sh\ntouch .git/index.lock\ntouch .git/hook-ran\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() {
-		deadline := time.Now().Add(3 * time.Second)
-		for {
-			if _, err := os.Stat(marker); err == nil {
-				break
-			}
-			if time.Now().After(deadline) {
-				done <- errors.New("the post-merge hook never ran")
+	locked := false
+	setLandHook(t, func(stage string) {
+		switch stage {
+		case landBeforeCommit:
+			if locked {
 				return
 			}
-			time.Sleep(time.Millisecond)
+			locked = true
+			if err := os.WriteFile(lock, nil, 0o644); err != nil {
+				t.Fatalf("write index.lock: %v", err)
+			}
+		case landAfterWait:
+			if err := os.Remove(lock); err != nil {
+				t.Fatalf("remove index.lock: %v", err)
+			}
+			if err := os.WriteFile(filepath.Join(r, "file.txt"), []byte("UNVERIFIED replacement\n"), 0o644); err != nil {
+				t.Fatalf("write file.txt: %v", err)
+			}
+			git(t, r, "add", "file.txt")
 		}
-		time.Sleep(200 * time.Millisecond)
-		if err := os.Remove(lock); err != nil {
-			done <- err
-			return
-		}
-		if err := os.WriteFile(filepath.Join(r, "file.txt"), []byte("UNVERIFIED replacement\n"), 0o644); err != nil {
-			done <- err
-			return
-		}
-		cmd := exec.Command("git", "add", "file.txt")
-		cmd.Dir = r
-		done <- cmd.Run()
-	}()
+	})
 	err = LandVerified(r, "ticket", "main", "T-1: land", verified)
-	if stageErr := <-done; stageErr != nil {
-		t.Fatalf("restage file.txt: %v", stageErr)
-	}
 	if err == nil || !strings.Contains(err.Error(), "land requires a clean repository") {
 		t.Fatalf("LandVerified error = %v, want the clean-repository error", err)
 	}

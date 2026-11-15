@@ -134,6 +134,10 @@ func land(repo, branch, base, message, verified string) error {
 	if err := landReady(repo, base); err != nil {
 		return err
 	}
+	baseHead, err := run(repo, "rev-parse", "--verify", base+"^{commit}")
+	if err != nil {
+		return err
+	}
 	target := branch
 	if verified != "" {
 		target = verified
@@ -161,6 +165,7 @@ func land(repo, branch, base, message, verified string) error {
 			return fmt.Errorf("land: git index.lock held (%d tries)", len(landLockWaits))
 		}
 		time.Sleep(landLockWaits[attempt])
+		landCheck(landAfterWait)
 		if err := landReady(repo, base); err != nil {
 			return err
 		}
@@ -179,9 +184,10 @@ func land(repo, branch, base, message, verified string) error {
 		return err
 	}
 	for attempt := 0; ; attempt++ {
+		landCheck(landBeforeCommit)
 		_, err := run(repo, "commit", "-m", message)
 		if err == nil {
-			return nil
+			return checkLandedCommit(repo, baseHead, staged.tree)
 		}
 		if !indexLockHeld(err) {
 			_, _ = run(repo, "reset", "--hard", base)
@@ -191,6 +197,7 @@ func land(repo, branch, base, message, verified string) error {
 			return fmt.Errorf("land: git index.lock held (%d tries)", len(landLockWaits))
 		}
 		time.Sleep(landLockWaits[attempt])
+		landCheck(landAfterWait)
 		if verified != "" {
 			if err := checkVerifiedTip(repo, branch, verified); err != nil {
 				return err
