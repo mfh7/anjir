@@ -79,7 +79,11 @@ func (a *App) continueOptions(ctx context.Context, l *ledger.Ledger, p config.Pr
 		return flow.ContinueOptions{}, err
 	}
 	resolved.Actor = actor
-	return flow.ContinueOptions{Reviewer: resolved, Decision: fmt.Sprintf("D-%d", decision)}, nil
+	alts, err := a.reviewerAlts(ctx, l, p, worker, resolved, reviewerSeat)
+	if err != nil {
+		return flow.ContinueOptions{}, err
+	}
+	return flow.ContinueOptions{Reviewer: resolved, ReviewerAlts: alts, Decision: fmt.Sprintf("D-%d", decision)}, nil
 }
 
 // storedRequest reads the request a run stored for a task.

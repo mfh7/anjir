@@ -339,7 +339,9 @@ func requestLaneOf(stage string, r Request) Lane {
 }
 
 // laneChanged names the lane change that stops a continue, since a lane
-// change needs a decision; a checkpoint without a lane is not compared.
+// change needs a decision; a checkpoint without a lane is not compared. For a
+// reviewed or verified checkpoint the lane may be any one the changed-line
+// cap pick moved to, so the request's reviewer alternatives count as no change.
 func laneChanged(cp checkpoint, r Request) string {
 	if cp.Harness == "" {
 		return ""
@@ -347,6 +349,13 @@ func laneChanged(cp checkpoint, r Request) string {
 	want := requestLaneOf(cp.Stage, r)
 	if cp.Harness == want.Harness && cp.Model == want.Model {
 		return ""
+	}
+	if cp.Stage == "reviewed" || cp.Stage == "verified" {
+		for _, alt := range r.ReviewerAlts {
+			if cp.Harness == alt.Harness && cp.Model == alt.Model {
+				return ""
+			}
+		}
 	}
 	return fmt.Sprintf("the lane of the %s checkpoint (%s) differs from the stored request's lane (%s); a lane change needs a decision (lane changed: CONT2)",
 		cp.Stage, laneName(cp.Harness, cp.Model), laneName(want.Harness, want.Model))

@@ -192,3 +192,152 @@ func TestAppContinueReviewerOverrideNeedsDecision(t *testing.T) {
 		t.Fatalf("error = %v, want the writer's model refused", err)
 	}
 }
+
+// TestContinueReviewerOverrideRebuildsAlts: an override on a reviewed-tier
+// continue rebuilds the stored ReviewerAlts for the new primary (roster
+// without the writer's model), and the continue's review pick reads them: over
+// the new primary's cap it runs the first fitting alternative.
+func TestContinueReviewerOverrideRebuildsAlts(t *testing.T) {
+	isolateSessions(t)
+	repo := initRepo(t)
+	worktrees := filepath.Join(t.TempDir(), "wt")
+	if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := fmt.Sprintf(`test_cmd = "true"
+worktrees_dir = %q
+
+[[roster]]
+harness = "codex"
+model = "cap-model"
+
+[[roster]]
+harness = "omp"
+model = "alt-model"
+
+[models."cap-model"]
+max_changed_lines = 10
+`, worktrees)
+	if err := os.WriteFile(filepath.Join(repo, ".anjir2", "project.toml"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bootstrap := app.New(app.Opts{})
+	if _, err := bootstrap.Init(repo, nil); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	if err := bootstrap.Set(repo, "watchdog", "off"); err != nil {
+		t.Fatalf("Set watchdog: %v", err)
+	}
+	commitAll(t, repo, "config")
+
+	worktree := filepath.Join(worktrees, "T-1")
+	git(t, repo, "worktree", "add", "-b", "t/1-cap-alt", worktree, "main")
+	body := make([]byte, 0, 600*len("worker line\n"))
+	for i := 0; i < 600; i++ {
+		body = append(body, "worker line\n"...)
+	}
+	if err := os.WriteFile(filepath.Join(worktree, "marker.txt"), body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, worktree, "add", "marker.txt")
+	git(t, worktree, "commit", "-m", "worker: marker")
+
+	l := openLedger(t, repo)
+	id, err := l.NewTask("Cap alt", "reviewed", "t/1-cap-alt")
+	if err != nil {
+		t.Fatalf("NewTask: %v", err)
+	}
+	stored := flow.Request{
+		Title: "Cap alt", Prompt: "add marker", Harness: "pi", Model: "test/model",
+		Tier: flow.TierReviewed, ReviewerSeat: "code-reviewer",
+		Reviewer: flow.Lane{Harness: "pi", Model: "old-rev"},
+	}
+	encoded, err := json.Marshal(stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.SetTaskRequest(id, string(encoded), worktree); err != nil {
+		t.Fatalf("SetTaskRequest: %v", err)
+	}
+	sha := git(t, worktree, "rev-parse", "HEAD")
+	checkpoint := fmt.Sprintf(`{"stage":"tested","sha":%q,"harness":"pi","model":"test/model","fix_used":false}`, sha)
+	if err := l.AddEvent(id, "checkpoint", checkpoint); err != nil {
+		t.Fatalf("AddEvent checkpoint: %v", err)
+	}
+	if err := l.AddEvent(id, "cause", "outside"); err != nil {
+		t.Fatalf("AddEvent cause: %v", err)
+	}
+	if err := l.SetStatus(id, "stopped"); err != nil {
+		t.Fatalf("SetStatus: %v", err)
+	}
+	l.Close()
+
+	if _, err := app.New(app.Opts{}).AddDecision(repo, "which reviewer?", "review on codex/cap-model; it is over cap for this one", "user", ""); err != nil {
+		t.Fatalf("AddDecision: %v", err)
+	}
+	fake := &resumeHerdr{fakeHerdr: &fakeHerdr{t: t, repo: repo}, alive: true}
+	a := app.New(app.Opts{Herdr: fake, HerdrBin: noRealHerdr, Decision: "D-1"})
+	fake.onRun = func(cwd, cmd string) {
+		m := reportRef.FindStringSubmatch(cmd)
+		if m == nil {
+			t.Fatalf("launch command has no report instruction: %s", cmd)
+		}
+		if err := a.ReportWithRole(repo, m[1], "reviewer", "looks good\nVERDICT: OK"); err != nil {
+			t.Fatalf("reviewer report: %v", err)
+		}
+	}
+
+	var out bytes.Buffer
+	override := flow.Lane{Harness: "codex", Model: "cap-model"}
+	if err := a.Continue(context.Background(), repo, id, false, override, &out); err != nil {
+		t.Fatalf("Continue: %v", err)
+	}
+
+	l = openLedger(t, repo)
+	defer l.Close()
+	storedEncoded, _, ok, err := l.TaskRequest(id)
+	if err != nil || !ok {
+		t.Fatalf("TaskRequest: %v", err)
+	}
+	var req flow.Request
+	if err := json.Unmarshal([]byte(storedEncoded), &req); err != nil {
+		t.Fatal(err)
+	}
+	if req.Reviewer != override || req.BriefReviewer != override {
+		t.Fatalf("stored reviewer = %+v, brief = %+v; want %+v", req.Reviewer, req.BriefReviewer, override)
+	}
+	wantAlts := []flow.Lane{{Harness: "omp", Model: "alt-model"}}
+	if len(req.ReviewerAlts) != 1 || req.ReviewerAlts[0] != wantAlts[0] {
+		t.Fatalf("stored ReviewerAlts = %+v, want %+v (no writer or primary model)", req.ReviewerAlts, wantAlts)
+	}
+	lanes, err := l.Events(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	switched := false
+	for _, ev := range lanes {
+		if ev.Kind == "lane" && strings.Contains(ev.Line, "lane review codex/cap-model -> omp/alt-model") && strings.Contains(ev.Line, "over cap 10") {
+			switched = true
+		}
+	}
+	if !switched {
+		t.Fatalf("events = %+v, want the lane switch line", lanes)
+	}
+	runs, err := l.Runs(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reviewer *ledger.Run
+	for i := range runs {
+		if runs[i].Role == "code-reviewer" {
+			reviewer = &runs[i]
+		}
+	}
+	if reviewer == nil || reviewer.Harness != "omp" || reviewer.Model != "alt-model" {
+		t.Fatalf("runs = %+v, want the review on omp/alt-model", runs)
+	}
+	task, err := l.Task(id)
+	if err != nil || task.Status != "done" {
+		t.Fatalf("task status = %v, %v; want done", task.Status, err)
+	}
+}

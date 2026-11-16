@@ -129,6 +129,14 @@ type Request struct {
 	// Reviewer is the reviewer's lane; the reviewed tier uses it, and the spec
 	// tier resolves it up front because its children may be reviewed.
 	Reviewer Lane
+	// ReviewerAlts are the alternative reviewer lanes, in pick order: the
+	// reviewer seat's own lane first, then the roster lanes that fit. The
+	// changed-line cap pick at a review round's start takes the first one
+	// whose model is under its cap. Empty means no alternative.
+	ReviewerAlts []Lane
+	// ReviewerOverCap names the decision that keeps the primary reviewer lane
+	// whatever its cap (--reviewer-over-cap); empty means no waiver.
+	ReviewerOverCap string
 	// BriefReviewer is the lane of the brief review; empty means no reviewer on another model.
 	BriefReviewer Lane
 	// BriefFixed names the stopped task whose brief gaps this run answers.

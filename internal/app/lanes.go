@@ -151,6 +151,9 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 	}
 	req.Reviewer = reviewer
 	req.ReviewerActor = reviewerActor
+	if req.ReviewerAlts, err = a.reviewerAlts(ctx, l, p, worker, reviewer, reviewerSeat); err != nil {
+		return req, err
+	}
 	return req, nil
 }
 

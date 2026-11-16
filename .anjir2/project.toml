@@ -17,6 +17,10 @@ harness = "pi"
 model = "zai/glm-5.3-flash"
 effort = "low"
 
+# Changed-line cap of the GLM review lane (D-336, which set 600)
+[models."zai/glm-5.3"]
+max_changed_lines = 600
+
 # Lane of the doc-writer seat. The built-in seat has no lane, because a built-in
 # lane would force a harness on every user.
 [seats.doc-writer]

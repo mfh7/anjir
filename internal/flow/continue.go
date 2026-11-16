@@ -28,6 +28,9 @@ func Continue(ctx context.Context, d Deps, repo string, p config.Project, id str
 type ContinueOptions struct {
 	// Reviewer is the new reviewer lane; the zero value means no change.
 	Reviewer Lane
+	// ReviewerAlts are the alternatives rebuilt for the new lane, in the same
+	// order and with the same rules a run builds them; empty means none.
+	ReviewerAlts []Lane
 	// Decision is the decision that backs the change, as "D-n".
 	Decision string
 }
@@ -120,7 +123,7 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 
 	old := oldReviewer(r)
 	if opts.Reviewer != (Lane{}) {
-		applyReviewerLane(&r, opts.Reviewer)
+		applyReviewerLane(&r, opts.Reviewer, opts.ReviewerAlts)
 	}
 	t := &taskState{id: id, repo: repo, base: base, branch: task.Branch, dir: worktree, req: r, p: p, runs: newRunBook(d.Ledger)}
 	note := t.noter(d)
@@ -129,7 +132,7 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 		if err := note("dispatch", laneLine); err != nil {
 			return id, t.fail(ctx, d, err.Error(), err)
 		}
-		if err := d.rewriteReviewerLane(id, encoded, worktree, opts.Reviewer); err != nil {
+		if err := d.rewriteReviewerLane(id, encoded, worktree, opts.Reviewer, opts.ReviewerAlts); err != nil {
 			return id, t.fail(ctx, d, fmt.Sprintf("store the reviewer lane: %v", err), outside(err))
 		}
 	}
@@ -164,14 +167,14 @@ func oldReviewer(r Request) Lane {
 	return r.BriefReviewer
 }
 
-// rewriteReviewerLane stores the request with the new reviewer lane, as a run
-// would set it for the request's tier.
-func (d Deps) rewriteReviewerLane(id, encoded, worktree string, lane Lane) error {
+// rewriteReviewerLane stores the request with the new reviewer lane and its
+// alternatives, as a run would set them for the request's tier.
+func (d Deps) rewriteReviewerLane(id, encoded, worktree string, lane Lane, alts []Lane) error {
 	var stored Request
 	if err := json.Unmarshal([]byte(encoded), &stored); err != nil {
 		return err
 	}
-	applyReviewerLane(&stored, lane)
+	applyReviewerLane(&stored, lane, alts)
 	out, err := encodeRequest(stored)
 	if err != nil {
 		return err
@@ -180,12 +183,14 @@ func (d Deps) rewriteReviewerLane(id, encoded, worktree string, lane Lane) error
 }
 
 // applyReviewerLane sets the reviewer lane on a request as a run would: the
-// reviewed tier keeps it as the reviewer, every other tier as the brief lane.
-func applyReviewerLane(r *Request, lane Lane) {
+// reviewed tier keeps it and its alternatives as the reviewer's, every other
+// tier sets the brief lane and leaves the alternatives as stored.
+func applyReviewerLane(r *Request, lane Lane, alts []Lane) {
 	if r.tier() == TierReviewed {
 		r.Reviewer = lane
 		r.ReviewerActor = lane.Actor
 		r.BriefReviewer = lane
+		r.ReviewerAlts = alts
 		return
 	}
 	r.BriefReviewer = lane
@@ -291,6 +296,12 @@ func (t *taskState) continueFrom(ctx context.Context, d Deps, plan ContinuePlan,
 			return err
 		}
 	case NextReviewFix:
+		if plan.Reviewer != (Lane{}) {
+			// The lane that reviewed verifies the fix (D-223); the actor lookup
+			// reads the stored request before the lane is reassigned.
+			t.req.ReviewerActor = actorOfLane(t.req, plan.Reviewer)
+			t.req.Reviewer = plan.Reviewer
+		}
 		if err := t.continueFix(ctx, d, findings); err != nil {
 			return err
 		}
@@ -345,6 +356,9 @@ func (t *taskState) continueStages(ctx context.Context, d Deps, plan ContinuePla
 	}
 	if t.req.tier() != TierReviewed {
 		return nil
+	}
+	if err := t.pickReviewLane(ctx, d); err != nil {
+		return err
 	}
 	s := t.reviewStepOf(d)
 	v, err := d.review(ctx, s)
@@ -424,6 +438,7 @@ func (t *taskState) continueFix(ctx context.Context, d Deps, findings string) er
 func (t *taskState) continueVerify(ctx context.Context, d Deps, lane Lane, findings string) error {
 	s := t.reviewStepOf(d)
 	s.req.Reviewer = lane
+	s.req.ReviewerActor = actorOfLane(t.req, lane)
 	return d.verifyFix(ctx, s, findings)
 }
 

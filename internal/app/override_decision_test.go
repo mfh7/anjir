@@ -13,6 +13,25 @@ import (
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
+// TestNamesOverCap: the waiver check accepts the flag name and the plain
+// words, and nothing else that merely mentions a cap.
+func TestNamesOverCap(t *testing.T) {
+	tests := []struct {
+		name, answer string
+		want         bool
+	}{
+		{"flag name", "keep the lane: --reviewer-over-cap", true},
+		{"plain words", "keep the reviewer over cap", true},
+		{"other cap talk", "the cap is 300 lines", false},
+		{"empty", "", false},
+	}
+	for _, tc := range tests {
+		if got := namesOverCap(tc.answer); got != tc.want {
+			t.Errorf("%s: namesOverCap(%q) = %v, want %v", tc.name, tc.answer, got, tc.want)
+		}
+	}
+}
+
 func TestContainsToken(t *testing.T) {
 	tests := []struct {
 		name, text, value string
@@ -60,7 +79,7 @@ func TestParseDecisionID(t *testing.T) {
 }
 
 // overrideLedger is a ledger with decisions D-1 (open), D-2 (user, names the
-// values), D-3 (architect, names nothing).
+// values), D-3 (architect, names nothing), D-4 (user, names the waiver).
 func overrideLedger(t *testing.T) *ledger.Ledger {
 	t.Helper()
 	l, err := ledger.Open(t.TempDir() + "/ledger.db")
@@ -75,6 +94,9 @@ func overrideLedger(t *testing.T) *ledger.Ledger {
 		t.Fatal(err)
 	}
 	if _, err := l.AddDecision("q", "nothing about lanes", "architect", ""); err != nil { // D-3
+		t.Fatal(err)
+	}
+	if _, err := l.AddDecision("q", "keep the reviewer over cap for this ticket: --reviewer-over-cap", "user", ""); err != nil { // D-4
 		t.Fatal(err)
 	}
 	return l
@@ -116,6 +138,9 @@ func TestCheckOverrideDecision(t *testing.T) {
 		{"substring of a longer token", flow.Request{Model: "sonne"}, "D-2", 0, "does not name --model sonne"},
 		{"architect answer names nothing", flow.Request{Model: "sonnet-5"}, "D-3", 0, "does not name --model sonnet-5"},
 		{"not a decision id", flow.Request{Model: "x"}, "abc", 0, "not a decision id"},
+		{"waiver alone with a decision that names it", flow.Request{ReviewerOverCap: "D-4"}, "D-4", 4, ""},
+		{"waiver alone needs a decision", flow.Request{ReviewerOverCap: "D-4"}, "", 0, "given: --reviewer-over-cap"},
+		{"waiver decision that names nothing", flow.Request{ReviewerOverCap: "D-4"}, "D-3", 0, "does not name the --reviewer-over-cap waiver"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

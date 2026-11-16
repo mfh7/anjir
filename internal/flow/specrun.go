@@ -141,6 +141,8 @@ func childRequest(parentID string, parent Request, p config.Project, spec string
 		Effort:            parent.Effort,
 		Tier:              tier,
 		Reviewer:          parent.Reviewer,
+		ReviewerAlts:      parent.ReviewerAlts,
+		ReviewerOverCap:   parent.ReviewerOverCap,
 		BriefReviewer:     parent.BriefReviewer,
 		WriterProfile:     parent.WriterProfile,
 		ReviewerProfile:   parent.ReviewerProfile,

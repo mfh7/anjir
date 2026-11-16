@@ -23,6 +23,8 @@ Commands:
                              flags: --tier one-shot|reviewed|spec  --facts a,b
                              --harness h  --model m  --effort e
                              --reviewer-harness h  --reviewer-model m  --reviewer-effort e
+                             --reviewer-over-cap  keep the reviewer lane even over its max_changed_lines
+                             cap (needs --decision; the decision must name it)
                              --decision D-n  (required with any harness, model or effort
                              override above; the decision must name each value)
                              --scope a/,b.md  the paths the task may change, relative to the repo root

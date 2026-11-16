@@ -114,7 +114,7 @@ type appRunner interface {
 // from --facts, else one-shot. A handled failure prints the ID too, then the
 // error.
 func cmdRun(ctx context.Context, args []string) error {
-	const usageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--new a/,b.go] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--brief-fixed T-n] [--decision D-n] [--no-board] [--no-watchdog] [--no-notify]`
+	const usageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--new a/,b.go] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--reviewer-over-cap] [--brief-fixed T-n] [--decision D-n] [--no-board] [--no-watchdog] [--no-notify]`
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	harness := fs.String("harness", "", "writer harness (default: the seat.<writer seat>.harness setting, else the roster)")
@@ -130,6 +130,7 @@ func cmdRun(ctx context.Context, args []string) error {
 	rHarness := fs.String("reviewer-harness", "", "reviewer harness (reviewed tier; on a one-shot with --decision: the brief round only)")
 	rModel := fs.String("reviewer-model", "", "reviewer model (reviewed tier; on a one-shot with --decision: the brief round only)")
 	rEffort := fs.String("reviewer-effort", "", "reviewer effort (reviewed tier; on a one-shot with --decision: the brief round only)")
+	overCap := fs.Bool("reviewer-over-cap", false, "keep the chosen reviewer lane even over its max_changed_lines cap (needs --decision)")
 	briefFixed := fs.String("brief-fixed", "", "the stopped task (T-n) whose blocking brief gaps this brief answers; the brief review is skipped")
 	decision := fs.String("decision", "", "decision (D-n) that names the harness, model and effort overrides; required when any of them is given")
 	noBoard := fs.Bool("no-board", false, "do not open the board pane automatically")
@@ -170,21 +171,29 @@ func cmdRun(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	if *overCap && strings.TrimSpace(*decision) == "" {
+		return errors.New("run: --reviewer-over-cap needs --decision D-n that names it")
+	}
+	overCapDecision := ""
+	if *overCap {
+		overCapDecision = *decision
+	}
 	req := flow.Request{
-		Title:         firstLine(task),
-		Prompt:        task,
-		Harness:       *harness,
-		Model:         *model,
-		Effort:        *effort,
-		Seat:          *seatFlag,
-		Tier:          t,
-		TierForced:    *tierFlag != "",
-		TierReason:    reason,
-		Reviewer:      flow.Lane{Harness: *rHarness, Model: *rModel, Effort: *rEffort},
-		BriefFixed:    *briefFixed,
-		Scope:         scope,
-		TestCmd:       *testCmd,
-		RequiredTests: requiredTests,
+		Title:           firstLine(task),
+		Prompt:          task,
+		Harness:         *harness,
+		Model:           *model,
+		Effort:          *effort,
+		Seat:            *seatFlag,
+		Tier:            t,
+		TierForced:      *tierFlag != "",
+		TierReason:      reason,
+		Reviewer:        flow.Lane{Harness: *rHarness, Model: *rModel, Effort: *rEffort},
+		ReviewerOverCap: overCapDecision,
+		BriefFixed:      *briefFixed,
+		Scope:           scope,
+		TestCmd:         *testCmd,
+		RequiredTests:   requiredTests,
 	}
 	id, err := runApp(app.Opts{Decision: *decision, NoBoard: *noBoard, NoWatchdog: *noWatchdog, NoNotify: *noNotify}).Run(ctx, repo, req)
 	if id != "" {

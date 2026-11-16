@@ -456,3 +456,26 @@ func TestPlanContinueWriterStopStillRefused(t *testing.T) {
 		t.Fatalf("reason = %q, want %q", plan.Reason, want)
 	}
 }
+
+// TestContinueAfterLaneCapSwitchNotRefused: a reviewed or verified checkpoint
+// on an alternative lane the cap pick chose is no lane change, so a continue
+// is not refused; any other stage still is.
+func TestContinueAfterLaneCapSwitchNotRefused(t *testing.T) {
+	base, _ := planInputBase(t, TierReviewed)
+	r := base.Request
+	r.Reviewer = glmLane
+	r.ReviewerAlts = []Lane{solLane}
+	for _, stage := range []string{"reviewed", "verified"} {
+		cp := checkpoint{Stage: stage, SHA: "sha-a", Harness: solLane.Harness, Model: solLane.Model}
+		if got := laneChanged(cp, r); got != "" {
+			t.Fatalf("%s checkpoint on the picked alt: laneChanged = %q, want none", stage, got)
+		}
+	}
+	cp := checkpoint{Stage: "tested", SHA: "sha-a", Harness: solLane.Harness, Model: solLane.Model}
+	if got := laneChanged(cp, r); !strings.Contains(got, "a lane change needs a decision") {
+		t.Fatalf("tested checkpoint on another lane: laneChanged = %q, want the refusal", got)
+	}
+	if got := laneChanged(checkpoint{Stage: "verified", Harness: "third", Model: "m3"}, r); !strings.Contains(got, "a lane change needs a decision") {
+		t.Fatalf("verified checkpoint on an unknown lane: laneChanged = %q, want the refusal", got)
+	}
+}

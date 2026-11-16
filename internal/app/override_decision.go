@@ -51,19 +51,23 @@ func ParseDecisionID(s string) (int64, error) {
 	return n, nil
 }
 
-// checkOverrideDecision refuses a run that carries lane overrides unless the
-// decision named by decision backs them: it exists, is answered, was decided
-// by the user or the architect, and its answer names every override value. It
-// returns the decision id to record, or 0 when the run has no overrides.
+// checkOverrideDecision refuses a run that carries lane overrides, or the
+// --reviewer-over-cap waiver, unless the decision named by decision backs
+// them: it exists, is answered, was decided by the user or the architect, and
+// its answer names every override value and the waiver. It returns the
+// decision id to record, or 0 when the run has none of them.
 func checkOverrideDecision(l *ledger.Ledger, req flow.Request, decision string) (int64, error) {
 	given := overrides(req)
-	if len(given) == 0 {
+	if len(given) == 0 && req.ReviewerOverCap == "" {
 		return 0, nil
 	}
 	if strings.TrimSpace(decision) == "" {
-		names := make([]string, len(given))
-		for i, o := range given {
-			names[i] = o.flag
+		names := make([]string, 0, len(given)+1)
+		for _, o := range given {
+			names = append(names, o.flag)
+		}
+		if req.ReviewerOverCap != "" {
+			names = append(names, "--reviewer-over-cap")
 		}
 		return 0, fmt.Errorf("run: --model/--harness/--effort overrides need --decision D-n that names them (see: anjir2 decision add ... --by user); given: %s", strings.Join(names, ", "))
 	}
@@ -94,7 +98,16 @@ func checkOverrideDecision(l *ledger.Ledger, req flow.Request, decision string) 
 			return 0, fmt.Errorf("run: decision D-%d does not name %s %s", id, o.flag, o.value)
 		}
 	}
+	if req.ReviewerOverCap != "" && !namesOverCap(d.Answer) {
+		return 0, fmt.Errorf("run: decision D-%d does not name the --reviewer-over-cap waiver", id)
+	}
 	return id, nil
+}
+
+// namesOverCap reports whether an answer names the over-cap waiver: it says
+// "reviewer-over-cap" or "over cap".
+func namesOverCap(answer string) bool {
+	return containsToken(answer, "reviewer-over-cap") || containsToken(answer, "over cap")
 }
 
 // containsToken reports whether text contains value, ignoring case, as a whole

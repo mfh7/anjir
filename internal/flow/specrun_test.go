@@ -283,7 +283,10 @@ prompt = "do wide"
 	e.project.TestCmd = "go test ./..."
 	e.deps.TestRunner = func(context.Context, string, string) (string, error) { return "", nil }
 
-	if _, err := Run(context.Background(), e.deps, e.repo, e.project, specReq()); err != nil {
+	req := specReq()
+	req.ReviewerAlts = []Lane{{Harness: "third", Model: "model-c", Actor: "Rin"}}
+	req.ReviewerOverCap = "D-9"
+	if _, err := Run(context.Background(), e.deps, e.repo, e.project, req); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	parent := specReq()
@@ -310,6 +313,12 @@ prompt = "do wide"
 	}
 	if narrow.Reviewer != parent.Reviewer {
 		t.Fatalf("reviewer lane = %+v, want the parent's %+v", narrow.Reviewer, parent.Reviewer)
+	}
+	if len(narrow.ReviewerAlts) != 1 || narrow.ReviewerAlts[0] != req.ReviewerAlts[0] {
+		t.Fatalf("reviewer alts = %+v, want the parent's %+v", narrow.ReviewerAlts, req.ReviewerAlts)
+	}
+	if narrow.ReviewerOverCap != "D-9" {
+		t.Fatalf("reviewer over cap = %q, want the parent's D-9", narrow.ReviewerOverCap)
 	}
 	if strings.Join(narrow.Scope, ",") != "internal/flow/" {
 		t.Fatalf("narrow scope = %v, want the ticket's own scope", narrow.Scope)

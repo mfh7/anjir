@@ -129,8 +129,12 @@ func (t *taskState) testedStage(ctx context.Context, d Deps, note func(kind, lin
 }
 
 // reviewStage runs the reviewed tier after the gate: one review, and on a
-// blocking verdict one fix and its verification.
+// blocking verdict one fix and its verification. The cap pick runs before the
+// review step is built, so every later round of this run keeps the picked lane.
 func (t *taskState) reviewStage(ctx context.Context, d Deps) error {
+	if err := t.pickReviewLane(ctx, d); err != nil {
+		return err
+	}
 	return d.reviewed(ctx, t.reviewStepOf(d), t.p.TestCmd)
 }
 

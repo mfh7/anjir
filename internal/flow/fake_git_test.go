@@ -31,6 +31,12 @@ type fakeGit struct {
 	changed    func(n int) []string
 	changes    int
 	changedErr error
+	// changedLines answers ChangedLines; changedLinesErr is its error;
+	// changedLinesCalls counts the calls (the cap pick runs one per review
+	// round start, never at a verification).
+	changedLines      int
+	changedLinesErr   error
+	changedLinesCalls int
 	// onLand runs at the start of Land, so a test can see what the ledger
 	// holds at that moment.
 	onLand func()
@@ -141,6 +147,12 @@ func (g *fakeGit) ChangedFiles(string, string) ([]string, error) {
 		return nil, nil
 	}
 	return g.changed(g.changes), nil
+}
+
+// ChangedLines answers the changed-line count a cap pick reads.
+func (g *fakeGit) ChangedLines(string, string) (int, error) {
+	g.changedLinesCalls++
+	return g.changedLines, g.changedLinesErr
 }
 
 // ModifiedFiles answers no modified path: a test that needs one wraps fakeGit.

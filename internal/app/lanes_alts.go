@@ -1,0 +1,54 @@
+package app
+
+import (
+	"context"
+	"errors"
+
+	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/flow"
+	"github.com/mfh7/anjir/v2/internal/ledger"
+)
+
+// errNoSeatLane marks a reviewer seat with no lane of its own: the resolver
+// found no harness for it, so it contributes no alternative.
+var errNoSeatLane = errors.New("no reviewer seat lane")
+
+// reviewerAlts builds a request's alternative reviewer lanes, in order: the
+// reviewer seat's own configured lane first (resolved by the same resolver a
+// run uses), then the roster lanes. Lanes on the writer's model, lanes the
+// seat's models refuse, lanes equal to the primary by harness and model, and
+// duplicates are dropped. The brief round never reads the list.
+func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Project, worker, primary flow.Lane, reviewerSeat string) ([]flow.Lane, error) {
+	var alts []flow.Lane
+	seen := []string{laneID(primary)}
+	add := func(lane flow.Lane) {
+		if sameModel(worker, lane) || checkSeatModels(p, reviewerSeat, lane) != nil {
+			return
+		}
+		id := laneID(lane)
+		for _, got := range seen {
+			if got == id {
+				return
+			}
+		}
+		seen = append(seen, id)
+		alts = append(alts, lane)
+	}
+	seatLane, actor, err := a.fillLaneWithActor(ctx, l, p, flow.Lane{}, reviewerSeat, "", nil, func() error { return errNoSeatLane })
+	if err != nil && !errors.Is(err, errNoSeatLane) {
+		return nil, err
+	}
+	if err == nil {
+		seatLane.Actor = actor
+		add(seatLane)
+	}
+	for _, lane := range otherLanes(p.Roster, worker) {
+		add(flow.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort, Actor: lane.Actor})
+	}
+	return alts, nil
+}
+
+// laneID is a lane's identity for the alternatives: harness and model.
+func laneID(l flow.Lane) string {
+	return l.Harness + "/" + l.Model
+}
