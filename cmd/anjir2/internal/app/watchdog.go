@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 	"github.com/mfh7/anjir/v2/internal/architect"
 	"github.com/mfh7/anjir/v2/internal/board"
 	"github.com/mfh7/anjir/v2/internal/config"
@@ -16,8 +18,6 @@ import (
 	"github.com/mfh7/anjir/v2/internal/install"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/refresher"
-	"github.com/mfh7/anjir/v2/internal/watchdog"
-	"github.com/mfh7/anjir/v2/internal/watchdog/loop"
 )
 
 // WatchdogOpts configures one watchdog process.

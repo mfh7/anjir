@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 	"github.com/mfh7/anjir/v2/internal/board"
 	"github.com/mfh7/anjir/v2/internal/ledger"
-	"github.com/mfh7/anjir/v2/internal/watchdog"
-	"github.com/mfh7/anjir/v2/internal/watchdog/loop"
 )
 
 // fakeStarter records every start instead of running a process. onStart runs

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/mfh7/anjir/v2/internal/watchdog/loop"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 )
 
 // TestWatchdogExit: the idle exit and a cancelled context are a clean stop

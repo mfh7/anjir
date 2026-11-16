@@ -11,9 +11,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/proc"
-	"github.com/mfh7/anjir/v2/internal/watchdog/loop"
 )
 
 // TaskStopOpts is the injectable part of StopTask. Zero fields mean the real

@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 	"github.com/mfh7/anjir/v2/internal/config"
-	"github.com/mfh7/anjir/v2/internal/watchdog/loop"
 )
 
 // typedRunner answers `pane read` with a screen whose input line holds typed text.

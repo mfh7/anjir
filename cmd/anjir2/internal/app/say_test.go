@@ -22,8 +22,6 @@ import (
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/refresher"
 	"github.com/mfh7/anjir/v2/internal/seathold"
-	"github.com/mfh7/anjir/v2/internal/watchdog/loop"
-	"github.com/mfh7/anjir/v2/internal/watchdog/seat"
 )
 
 // fakeSayPanes stands in for herdr in the Say tests. It records every Send and
@@ -698,24 +696,10 @@ func TestM2Window(t *testing.T) {
 		t.Fatalf("queue = %v, want the pointer line still waiting", pending)
 	}
 
-	// The drain delivers the pointer line once, after the continue line.
-	obs := seat.New(seat.Config{
-		Panes:    client,
-		Settings: l,
-		Seats:    seat.DefaultSeats("manager", managerPaneKey, "architect", architectPaneKey),
-	})
-	obs.WithQueue(loop.LedgerQueue(l), client, nil)
-	var warnings []string
-	obs.ObserveQueue(ctx, clock.now, &warnings)
-	typed = runner.typed()
-	if len(typed) != 4 || !strings.HasPrefix(typed[3], "anjir2: message, read ") {
-		t.Fatalf("typed = %q, want the pointer line last", typed)
-	}
-	if pending := pendingTexts(t, repo, "mgr-pane"); len(pending) != 0 {
-		t.Fatalf("queue = %v, want it drained", pending)
-	}
-	obs.ObserveQueue(ctx, clock.now, &warnings)
-	if got := runner.typed(); len(got) != 4 {
-		t.Fatalf("the pointer line was delivered again: %q", got)
+	// The pointer line stays queued: the drain is pinned by loop
+	// TestLoopTickDeliversOneQueuedMessage and seat
+	// TestQueueFreePaneDeliversOnePerTickInOrder.
+	if pending := pendingTexts(t, repo, "mgr-pane"); len(pending) != 1 || !strings.HasPrefix(pending[0], "anjir2: message, read ") {
+		t.Fatalf("queue = %v, want the pointer line still waiting", pending)
 	}
 }

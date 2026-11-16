@@ -10,13 +10,13 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/gitx"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/report"
 	"github.com/mfh7/anjir/v2/internal/usage"
-	"github.com/mfh7/anjir/v2/internal/watchdog"
 )
 
 // Show writes a task's plain-text summary: the ledger rows through

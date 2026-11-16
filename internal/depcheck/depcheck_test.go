@@ -17,17 +17,17 @@ import (
 // Higher levels can import lower levels, but not vice versa.
 // Each key is the package's directory relative to the module root.
 var dependencyLevels = map[string]int{
-	"cmd/anjir2":              6,
-	"cmd/anjir2/internal/api": 6,
-	"cmd/anjir2/internal/app": 5,
-	"internal/flow":           3,
-	"internal/watchdog":       3,
-	"internal/tier":           2,
-	"internal/report":         2,
-	"internal/decide":         2,
-	"internal/quota":          2,
-	"internal/usage":          2,
-	"internal/board":          2,
+	"cmd/anjir2":                                6,
+	"cmd/anjir2/internal/api":                   6,
+	"cmd/anjir2/internal/app":                   5,
+	"internal/flow":                             3,
+	"cmd/anjir2/internal/app/internal/watchdog": 3,
+	"internal/tier":                             2,
+	"internal/report":                           2,
+	"internal/decide":                           2,
+	"internal/quota":                            2,
+	"internal/usage":                            2,
+	"internal/board":                            2,
 	// deliver sends one message to a seat by its harness path, with the inbox
 	// fallback; it reads herdr and ledger settings through small interfaces only.
 	"internal/deliver": 2,
@@ -75,12 +75,12 @@ var dependencyLevels = map[string]int{
 	// (level 3), so watchdog must not import it, and below app (level 5), which
 	// wires it and must not be imported by it. cmd and api (level 6) stay above
 	// app, so app still may not import them.
-	"internal/watchdog/loop": 4,
+	"cmd/anjir2/internal/app/internal/loop": 4,
 	// watchdog/seat observes the manager and architect seats: the observed model
 	// and the background jobs (D-21). It imports herdr, proc, inputline and ctxmeter,
 	// all at level 1, so the lowest level above them is 2; it stays below
 	// watchdog/loop (4), which wires it, and must not import loop.
-	"internal/watchdog/seat": 2,
+	"cmd/anjir2/internal/app/internal/loop/internal/seat": 2,
 
 	// architect feeds the events of a run to the architect pane and watches it.
 	"internal/architect": 3,
@@ -437,21 +437,21 @@ func TestDependencyDirectionWatchdogLoop(t *testing.T) {
 	}
 
 	// watchdog imports watchdog/loop: a violation (3 < 4).
-	write("internal/watchdog/rules.go", `package watchdog
+	write("cmd/anjir2/internal/app/internal/watchdog/rules.go", `package watchdog
 
-import "github.com/mfh7/anjir/v2/internal/watchdog/loop"
+import "github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 
 var _ = loop.Loop{}
 `)
 	// watchdog/loop imports watchdog: allowed (4 >= 3).
-	write("internal/watchdog/loop/loop.go", `package loop
+	write("cmd/anjir2/internal/app/internal/loop/loop.go", `package loop
 
-import "github.com/mfh7/anjir/v2/internal/watchdog"
+import "github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 
 var _ = watchdog.Evaluate
 `)
 	// watchdog/loop imports app: a violation (4 < 5).
-	write("internal/watchdog/loop/wire.go", `package loop
+	write("cmd/anjir2/internal/app/internal/loop/wire.go", `package loop
 
 import "github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 
@@ -460,7 +460,7 @@ var _ = app.New
 	// app imports watchdog/loop: allowed (5 >= 4).
 	write("cmd/anjir2/internal/app/watchdog.go", `package app
 
-import "github.com/mfh7/anjir/v2/internal/watchdog/loop"
+import "github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 
 var _ = loop.Loop{}
 `)
@@ -473,8 +473,8 @@ var _ = loop.Loop{}
 		t.Fatalf("expected 2 violations, got %d: %v", len(vs), vs)
 	}
 	want := []string{
-		"internal/watchdog (level 3) imports internal/watchdog/loop (level 4)",
-		"internal/watchdog/loop (level 4) imports cmd/anjir2/internal/app (level 5)",
+		"cmd/anjir2/internal/app/internal/watchdog (level 3) imports cmd/anjir2/internal/app/internal/loop (level 4)",
+		"cmd/anjir2/internal/app/internal/loop (level 4) imports cmd/anjir2/internal/app (level 5)",
 	}
 	for i, w := range want {
 		found := false
@@ -529,7 +529,7 @@ var _ = app.New
 	// app imports watchdog/loop: allowed (5 >= 4).
 	write("cmd/anjir2/internal/app/d.go", `package app
 
-import "github.com/mfh7/anjir/v2/internal/watchdog/loop"
+import "github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 
 var _ = loop.Loop{}
 `)

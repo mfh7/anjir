@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 	"github.com/mfh7/anjir/v2/internal/board"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ledger"
-	"github.com/mfh7/anjir/v2/internal/watchdog/loop"
 )
 
 // watchdogRepo writes a project config with the given stall_after_minutes and
@@ -142,7 +142,7 @@ func TestWatchdogStallThresholdComesFromTheProject(t *testing.T) {
 // TestNoSecondStallThresholdConstant proves the watchdog code declares no
 // threshold constant of its own: the only threshold is the project value.
 func TestNoSecondStallThresholdConstant(t *testing.T) {
-	for _, dir := range []string{".", "../../../../internal/watchdog", "../../../../internal/watchdog/loop"} {
+	for _, dir := range []string{".", "internal/watchdog", "internal/loop"} {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			t.Fatalf("read %s: %v", dir, err)
