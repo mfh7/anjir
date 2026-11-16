@@ -1,6 +1,7 @@
 package loop_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -125,4 +126,32 @@ func TestIdleHeldArchitectFocusIgnored(t *testing.T) {
 	e.f.panes.states["a1"] = loop.PaneState{Exists: true, HasAgent: true, Status: "idle", Focused: true}
 	e.ticks(t, 2)
 	e.wantNudges(t, 1)
+}
+
+// TestIdleHeldWaitUntilMark: a manager wait-until mark in the future holds the
+// all-idle nudge and shows its line; once the mark is past, the normal two-tick
+// rule nudges once and the held line is cleared.
+func TestIdleHeldWaitUntilMark(t *testing.T) {
+	e, _ := newHeldEnv(t, false)
+	mark := e.f.clock.now.Add(2 * time.Hour)
+	e.set.vals["seat.manager.wait-until"] = strconv.FormatInt(mark.Unix(), 10) + "|waiting for the provider reset"
+	want := "manager waits until " + mark.Local().Format("15:04") + ": waiting for the provider reset"
+
+	for _, at := range []time.Time{e.f.clock.now, e.f.clock.now.Add(time.Hour), e.f.clock.now.Add(119 * time.Minute)} {
+		e.f.clock.now = at
+		e.tick(t)
+		e.wantNudges(t, 0)
+		if got := e.set.vals["watchdog.idle-held"]; got != want {
+			t.Errorf("idle-held at %s = %q, want %q", at.Format("15:04"), got, want)
+		}
+	}
+
+	e.f.clock.now = mark.Add(time.Minute)
+	e.tick(t)
+	e.wantNudges(t, 0)
+	e.tick(t)
+	e.wantNudges(t, 1)
+	if got := e.set.vals["watchdog.idle-held"]; got != "" {
+		t.Errorf("idle-held = %q after the mark passed", got)
+	}
 }

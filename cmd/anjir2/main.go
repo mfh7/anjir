@@ -99,6 +99,7 @@ Commands:
                              one seat's one-stop view (default manager): handoff, decisions, open tickets, seats,
                              occupancy, open questions
   wait T-n "<what I do when it ends>"   record that the manager waits for an open ticket (the watchdog then does not read the manager as idle)
+  wait --until HH:MM "<reason>"   record that the manager waits on purpose until that time (the watchdog holds its manager nudges until then)
   handoff write --seat manager|architect   store this session's handoff (text on stdin, at most 16 KiB)
   handoff show --seat manager|architect   print the stored handoff
   event manager-turn|session-start   Claude Code hook (stdin JSON); not for hand use

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -327,5 +328,47 @@ func TestFinishedNudgeDryRunWritesOneRow(t *testing.T) {
 	}
 	if len(prompter.prompts) != 0 {
 		t.Fatalf("dry-run prompted: %v", prompter.prompts)
+	}
+}
+
+// TestWaitUntilHoldsFinishedNudge: a future manager wait-until mark holds the
+// finished-task nudge through DecisionOpen; a past mark lets it through.
+func TestWaitUntilHoldsFinishedNudge(t *testing.T) {
+	f := newFinFixture(t)
+	finNewTask(t, f.l, "done") // T-1
+	f.obs.WithAllIdle(f.l, "architect.pane", "manager", "architect")
+	mark := f.start.Add(2 * time.Hour)
+	if err := f.l.SetSetting("seat.manager.wait-until", strconv.FormatInt(mark.Unix(), 10)+"|waiting for the provider reset"); err != nil {
+		t.Fatal(err)
+	}
+	prompter := &fakePrompter{}
+	exec := &Executor{Prompter: prompter, Sender: &fakeSender{}, Notify: &fakeNotifier{}, Recorder: f.l, Settings: f.l, Manager: "mgr"}
+
+	finLoop(t, f.obs, exec)
+	for _, m := range []time.Duration{11, 20} {
+		f.clock.now = f.start.Add(m * time.Minute)
+		finLoop(t, f.obs, exec)
+	}
+	if len(prompter.prompts) != 0 {
+		t.Fatalf("prompts = %+v, want none while the mark is in the future", prompter.prompts)
+	}
+
+	f = newFinFixture(t)
+	finNewTask(t, f.l, "done") // T-1
+	f.obs.WithAllIdle(f.l, "architect.pane", "manager", "architect")
+	if err := f.l.SetSetting("seat.manager.wait-until", strconv.FormatInt(f.start.Add(-time.Hour).Unix(), 10)+"|waiting for the provider reset"); err != nil {
+		t.Fatal(err)
+	}
+	prompter = &fakePrompter{}
+	exec = &Executor{Prompter: prompter, Sender: &fakeSender{}, Notify: &fakeNotifier{}, Recorder: f.l, Settings: f.l, Manager: "mgr"}
+
+	finLoop(t, f.obs, exec)
+	for _, m := range []time.Duration{11, 20} {
+		f.clock.now = f.start.Add(m * time.Minute)
+		finLoop(t, f.obs, exec)
+	}
+	want := "what next? (T-1 finished; no ticket is open; if you wait for the user, say so in one line and keep waiting)"
+	if len(prompter.prompts) != 1 || prompter.prompts[0].text != want {
+		t.Fatalf("prompts = %+v, want the finished nudge %q", prompter.prompts, want)
 	}
 }

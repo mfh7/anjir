@@ -104,8 +104,9 @@ type Input struct {
 	// (D-14). Row (f) with no open task then waits the full stall bound, not
 	// managerFinishedWait. The observer sets it; false when unknown.
 	ManagerBackground bool
-	// DecisionOpen reports that a decision waits for the user; it holds every
-	// manager nudge.
+	// DecisionOpen reports that a decision waits for the user or that the
+	// manager recorded a wait until a later time (anjir2 wait --until); it holds
+	// every manager nudge.
 	DecisionOpen  bool
 	RosterLeft    func(task string) bool
 	UserQuestions []UserQuestion

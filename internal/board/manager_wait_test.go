@@ -36,3 +36,18 @@ func TestManagerLines(t *testing.T) {
 		t.Errorf("ManagerWait = %q", st.ManagerWait)
 	}
 }
+
+func TestWaitUntilValueRoundTrip(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	at := time.Unix(1700000000, 0)
+	until, text, ok := ParseWaitUntil(WaitUntilValue(at, "reset | then retest"))
+	if !ok || !until.Equal(at) || text != "reset | then retest" {
+		t.Errorf("parsed %v %q %v", until, text, ok)
+	}
+	for _, bad := range []string{"", "x", "12|", "abc|t"} {
+		if _, _, ok := ParseWaitUntil(bad); ok {
+			t.Errorf("%q parsed", bad)
+		}
+	}
+}

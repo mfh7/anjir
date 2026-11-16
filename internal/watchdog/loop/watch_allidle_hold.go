@@ -19,8 +19,9 @@ type openDecisionSource interface {
 
 // holdReason says why a tick that is otherwise all idle is held. It is empty
 // when nothing holds it. An open decision holds with no time limit and wins; a
-// focused manager pane holds until focusHoldLimit after the period start. ok is
-// false when the open decisions could not be read.
+// manager wait-until mark holds until its time; a focused manager pane holds
+// until focusHoldLimit after the period start. ok is false when the open
+// decisions or the mark could not be read.
 func (o *Observer) holdReason(now, start time.Time, warnings *[]string) (reason string, ok bool) {
 	a := o.idle
 	if src, has := a.settings.(openDecisionSource); has {
@@ -31,6 +32,16 @@ func (o *Observer) holdReason(now, start time.Time, warnings *[]string) (reason 
 		}
 		if len(ids) > 0 {
 			return fmt.Sprintf("D-%d open (waiting for the user)", ids[0]), true
+		}
+	}
+	if seat := a.managerSeat; seat != "" {
+		value, _, err := a.settings.Setting(board.WaitUntilKey(seat))
+		if err != nil {
+			*warnings = append(*warnings, fmt.Sprintf("manager wait-until: %v", err))
+			return "", false
+		}
+		if until, text, ok := board.ParseWaitUntil(value); ok && now.Before(until) {
+			return board.WaitUntilLine(until, text), true
 		}
 	}
 	if o.managerRead.focused {
@@ -57,6 +68,21 @@ func (o *Observer) observeDecisionOpen(warnings *[]string) bool {
 		return false
 	}
 	return len(ids) > 0
+}
+
+// observeWaitUntil reports whether the manager recorded a wait-until mark that
+// is still in the future. A read error is a warning and no hold.
+func (o *Observer) observeWaitUntil(now time.Time, warnings *[]string) bool {
+	if o.idle == nil || o.idle.settings == nil || o.idle.managerSeat == "" {
+		return false
+	}
+	value, _, err := o.idle.settings.Setting(board.WaitUntilKey(o.idle.managerSeat))
+	if err != nil {
+		*warnings = append(*warnings, fmt.Sprintf("manager wait-until: %v", err))
+		return false
+	}
+	until, _, ok := board.ParseWaitUntil(value)
+	return ok && now.Before(until)
 }
 
 // recordHold stores the reason in board.IdleHeldKey, empty when nothing is

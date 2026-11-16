@@ -17,6 +17,35 @@ const ManagerWaitKey = "watchdog.manager-wait"
 // waits for: "<T-n>|<unix time>|<text>".
 func WaitKey(seat string) string { return "seat." + seat + ".wait" }
 
+// WaitUntilKey is the setting in which `anjir2 wait --until` records a
+// deliberate manager wait: "<unix time>|<text>".
+func WaitUntilKey(seat string) string { return "seat." + seat + ".wait-until" }
+
+// WaitUntilValue builds the value of WaitUntilKey.
+func WaitUntilValue(until time.Time, text string) string {
+	return strconv.FormatInt(until.Unix(), 10) + "|" + text
+}
+
+// ParseWaitUntil reads a value of WaitUntilKey. ok is false for an empty value,
+// no "|", a time that is not an integer, or an empty text. The text keeps any
+// "|" after the first one.
+func ParseWaitUntil(value string) (until time.Time, text string, ok bool) {
+	parts := strings.SplitN(value, "|", 2)
+	if len(parts) != 2 {
+		return time.Time{}, "", false
+	}
+	sec, err := strconv.ParseInt(parts[0], 10, 64)
+	if err != nil || parts[1] == "" {
+		return time.Time{}, "", false
+	}
+	return time.Unix(sec, 0), parts[1], true
+}
+
+// WaitUntilLine is the held line for a manager wait-until mark.
+func WaitUntilLine(until time.Time, text string) string {
+	return "manager waits until " + until.Local().Format("15:04") + ": " + text
+}
+
 // TurnStartKey is the setting in which the watchdog records when the latest
 // turn of the manager seat began, as a unix time.
 func TurnStartKey(seat string) string { return "seat." + seat + ".turn-start" }

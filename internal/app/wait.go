@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -44,4 +45,57 @@ func (a *App) Wait(repo, task, text string) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("recorded: waiting for %s at %s: %s", task, now.Local().Format("15:04"), text), nil
+}
+
+// nextClock returns the next occurrence of the local wall time hhmm after now.
+// hhmm must be HH:MM from 00:00 to 23:59. A wall time that does not exist that
+// day is what time.Date normalises it to.
+func nextClock(now time.Time, hhmm string) (time.Time, error) {
+	if len(hhmm) != 5 || hhmm[2] != ':' || !twoDigits(hhmm[:2]) || !twoDigits(hhmm[3:]) {
+		return time.Time{}, errors.New("wait: --until wants HH:MM (00:00 to 23:59)")
+	}
+	hh, _ := strconv.Atoi(hhmm[:2])
+	mm, _ := strconv.Atoi(hhmm[3:])
+	if hh > 23 || mm > 59 {
+		return time.Time{}, errors.New("wait: --until wants HH:MM (00:00 to 23:59)")
+	}
+	y, m, d := now.Date()
+	until := time.Date(y, m, d, hh, mm, 0, 0, now.Location())
+	if !until.After(now) {
+		until = time.Date(y, m, d+1, hh, mm, 0, 0, now.Location())
+	}
+	return until, nil
+}
+
+// twoDigits reports whether s is exactly two ASCII digits.
+func twoDigits(s string) bool {
+	return len(s) == 2 && s[0] >= '0' && s[0] <= '9' && s[1] >= '0' && s[1] <= '9'
+}
+
+// WaitUntil records that the manager seat waits on purpose until hhmm, with the
+// reason in text. It writes seat.<manager seat>.wait-until, which the watchdog
+// reads to hold its manager nudges. It refuses a blank text and a project with
+// no manager seat, and reads no task.
+func (a *App) WaitUntil(repo, hhmm, text string) (string, error) {
+	text = strings.Join(strings.Fields(text), " ")
+	if text == "" {
+		return "", errors.New("wait: the text is blank; say what you wait for")
+	}
+	l, err := ledgerFor(repo)
+	if err != nil {
+		return "", err
+	}
+	defer l.Close()
+	seat := settingsProject(repo).Role(config.RoleManager)
+	if seat == "" {
+		return "", errors.New("wait: the project names no manager seat")
+	}
+	until, err := nextClock(time.Now(), hhmm)
+	if err != nil {
+		return "", err
+	}
+	if err := l.SetSetting(board.WaitUntilKey(seat), board.WaitUntilValue(until, text)); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("recorded: waiting until %s: %s", until.Local().Format("15:04"), text), nil
 }

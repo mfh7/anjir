@@ -3,6 +3,8 @@ package app
 import (
 	"strings"
 	"testing"
+	"time"
+	_ "time/tzdata"
 
 	"github.com/mfh7/anjir/v2/internal/board"
 	"github.com/mfh7/anjir/v2/internal/ledger"
@@ -46,5 +48,75 @@ func TestWaitRecordsOpenTaskOnly(t *testing.T) {
 		if _, err := a.Wait(repo, c.task, c.text); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: err %v, want %q", c.task, err, c.want)
 		}
+	}
+}
+
+func TestNextClockTime(t *testing.T) {
+	zone := time.FixedZone("X", 7*3600)
+	now := time.Date(2026, 11, 16, 10, 30, 0, 0, zone)
+	for _, c := range []struct {
+		hhmm string
+		want time.Time
+	}{
+		{"11:00", time.Date(2026, 11, 16, 11, 0, 0, 0, zone)},
+		{"10:30", time.Date(2026, 11, 17, 10, 30, 0, 0, zone)},
+		{"09:00", time.Date(2026, 11, 17, 9, 0, 0, 0, zone)},
+		{"23:59", time.Date(2026, 11, 16, 23, 59, 0, 0, zone)},
+	} {
+		got, err := nextClock(now, c.hhmm)
+		if err != nil || !got.Equal(c.want) {
+			t.Errorf("%q: got %v, %v; want %v", c.hhmm, got, err, c.want)
+		}
+	}
+	for _, bad := range []string{"24:00", "9:00", "10:5", "ab:cd", ""} {
+		if _, err := nextClock(now, bad); err == nil || err.Error() != "wait: --until wants HH:MM (00:00 to 23:59)" {
+			t.Errorf("%q: err %v", bad, err)
+		}
+	}
+
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name string
+		now  time.Time
+		want time.Time
+		diff time.Duration
+	}{
+		{"fall back", time.Date(2026, 10, 31, 10, 30, 0, 0, ny), time.Date(2026, 11, 1, 10, 0, 0, 0, ny), 24*time.Hour + 30*time.Minute},
+		{"spring forward", time.Date(2026, 3, 7, 10, 30, 0, 0, ny), time.Date(2026, 3, 8, 10, 0, 0, 0, ny), 22*time.Hour + 30*time.Minute},
+	} {
+		got, err := nextClock(c.now, "10:00")
+		if err != nil || !got.Equal(c.want) || got.Sub(c.now) != c.diff {
+			t.Errorf("%s: got %v (%v after), %v; want %v (%v after)", c.name, got, got.Sub(c.now), err, c.want, c.diff)
+		}
+	}
+}
+
+func TestWaitUntilRecordsMark(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	repo := t.TempDir()
+	l, err := ledgerFor(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.Close()
+
+	a := New(Opts{})
+	line, err := a.WaitUntil(repo, "14:00", "  waiting\nfor reset ")
+	if err != nil || !strings.HasPrefix(line, "recorded: waiting until ") || !strings.HasSuffix(line, ": waiting for reset") {
+		t.Fatalf("line %q err %v", line, err)
+	}
+	withLedger(t, repo, func(l *ledger.Ledger) {
+		v, ok, _ := l.Setting(board.WaitUntilKey("manager"))
+		until, text, parsed := board.ParseWaitUntil(v)
+		if !ok || !parsed || until.IsZero() || text != "waiting for reset" {
+			t.Errorf("stored %q", v)
+		}
+	})
+	if _, err := a.WaitUntil(repo, "14:00", " \n"); err == nil || !strings.Contains(err.Error(), "blank") {
+		t.Errorf("blank text: err %v", err)
 	}
 }
