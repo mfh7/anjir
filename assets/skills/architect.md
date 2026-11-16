@@ -37,6 +37,10 @@ Check each of these on the current main and name the grep hits in the answer:
 4. Every caller of a helper whose behaviour it switches, sorted into read and write; every "never" or "only" claim against the consumers of the list or field it rests on.
 5. A required test asserts the effect (the launched run, its lane or actor), not only stored data; a "verdict exists" check keys on the verdict event.
 6. For every in-memory rebinding, what a restart or a continue restores; every comparison with a fallback key is one total order.
+7. Every required test: the file it goes in and its package or module (in Go, x or x_test), and that everything it calls, helpers and unexported or private functions alike, is reachable from there; a split across files is named in the brief.
+8. Every claim the brief makes about behaviour or a consequence, in a code or a document brief: a file:line you opened that shows it; a claim without one is blocking.
+9. Every OS or shell behaviour a design or test relies on (mktemp, sh job control, ps, signals): a run output on this machine and a man or help line for each other platform the project supports (for example GNU/Linux with dash as /bin/sh); otherwise the brief names it as unverified.
+10. Where a design runs steps in sequence (kill, list, remove, record): for each step, what it can still see after the step before it.
 
 ## Plain words for the user
 

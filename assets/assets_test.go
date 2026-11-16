@@ -90,7 +90,7 @@ func TestManagerSkillNamesDelegate(t *testing.T) {
 }
 
 // TestArchitectSkillHasDesignChecklist: the architect skill holds the design
-// checklist heading and the first words of its six items.
+// checklist heading and the first words of its ten items.
 func TestArchitectSkillHasDesignChecklist(t *testing.T) {
 	assertHasPhrases(t, "architect",
 		"## Before OK on a design or brief",
@@ -100,6 +100,10 @@ func TestArchitectSkillHasDesignChecklist(t *testing.T) {
 		"4. Every caller",
 		"5. A required test",
 		"6. For every in-memory rebinding",
+		"7. Every required test",
+		"8. Every claim the brief makes",
+		"9. Every OS or shell behaviour",
+		"10. Where a design runs steps in sequence",
 	)
 }
 
