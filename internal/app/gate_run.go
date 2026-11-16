@@ -68,8 +68,10 @@ func (a *App) GateRun(repo, sha string) error {
 	} else {
 		status, reason = a.runGateCommand(p, logFile, dir, scratchDir)
 	}
-	if scratch.Remove(repo, "gate-"+sha7); err != nil {
-		fmt.Fprintf(logFile, "gate: warning: scratch dir not removed: %v\n", err)
+	if scratchDir != "" {
+		if err := scratch.Remove(repo, "gate-"+sha7); err != nil {
+			fmt.Fprintf(logFile, "gate: warning: scratch dir not removed: %v\n", err)
+		}
 	}
 	if err := gitx.RemoveLandWorktree(repo, dir, branch); err != nil {
 		fmt.Fprintf(logFile, "gate: warning: worktree not removed: %v\n", err)

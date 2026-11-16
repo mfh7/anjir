@@ -142,3 +142,26 @@ func TestGateRunTimeoutStopsOwnGroupChild(t *testing.T) {
 		t.Error("a child in its own group wrote after the timeout")
 	}
 }
+
+// TestGateRunCreateFailureLogsOnlyNoScratch: a scratch folder that cannot be
+// made logs one warning, and no removal warning for a folder never made.
+func TestGateRunCreateFailureLogsOnlyNoScratch(t *testing.T) {
+	installSayFake(t, &fakeSayPanes{})
+	f := newGateFixture(t, "true")
+	setManagerPane(t, f.repo)
+	if err := os.WriteFile(scratch.Root(f.repo), []byte("not a dir"), 0o644); err != nil {
+		t.Fatalf("write the scratch root file: %v", err)
+	}
+	a := New(Opts{Stderr: &bytes.Buffer{}})
+	if err := a.GateRun(f.repo, f.head); err != nil {
+		t.Fatalf("GateRun: %v", err)
+	}
+	requireGateRow(t, a, f.repo, ledger.GatePass, "")
+	log := gateLog(t, f.repo, f.head)
+	if !strings.Contains(log, "gate: warning: no scratch dir:") {
+		t.Errorf("gate log lacks the no-scratch warning:\n%s", log)
+	}
+	if strings.Contains(log, "scratch dir not removed") {
+		t.Errorf("gate log holds a removal warning for a folder never made:\n%s", log)
+	}
+}
