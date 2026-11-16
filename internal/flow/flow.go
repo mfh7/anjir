@@ -302,32 +302,45 @@ func runTask(ctx context.Context, d Deps, repo string, p config.Project, r Reque
 	if err != nil {
 		return id, t.fail(ctx, d, fmt.Sprintf("create scratch dir: %v", err), outside(err))
 	}
-	if err := briefReview(ctx, d, t); err != nil {
+	if err := t.fromBrief(ctx, d, scratchDir, false); err != nil {
 		return id, err
+	}
+	return id, nil
+}
+
+// fromBrief runs the brief round and the stages after it; skipBrief keeps a
+// recorded verdict from a second brief review.
+func (t *taskState) fromBrief(ctx context.Context, d Deps, scratchDir string, skipBrief bool) error {
+	if !skipBrief {
+		if err := briefReview(ctx, d, t); err != nil {
+			return err
+		}
 	}
 	// The spec tier runs its phase in this worktree and then its children, each
 	// as a task of its own; it never launches a worker of the parent task.
-	if r.tier() == TierSpec {
-		return t.runSpec(ctx, d)
+	if t.req.tier() == TierSpec {
+		_, err := t.runSpec(ctx, d)
+		return err
 	}
 
-	w, err := t.startWriter(ctx, d, workerSession{prompt: workerPromptWithRules(r.WriterProfile, r.WriterTextRule, r.WriterUserRules, r.Prompt, d.agentPrompt(id, wtDir), r.Scope), scratchDir: scratchDir, label: "worker"})
+	w, err := t.startWriter(ctx, d, workerSession{prompt: workerPromptWithRules(t.req.WriterProfile, t.req.WriterTextRule, t.req.WriterUserRules, t.req.Prompt, d.agentPrompt(t.id, t.dir), t.req.Scope), scratchDir: scratchDir, label: "worker"})
 	if err != nil {
-		return id, err
+		return err
 	}
 	if w.exit == nil {
-		if err := d.Ledger.SetStatus(id, "working"); err != nil {
-			return id, t.fail(ctx, d, fmt.Sprintf("set status working: %v", err), outside(err))
+		if err := d.Ledger.SetStatus(t.id, "working"); err != nil {
+			return t.fail(ctx, d, fmt.Sprintf("set status working: %v", err), outside(err))
 		}
 	}
 	if exit := w.exit; exit != nil {
 		if exit.runReason == "" {
-			return id, t.fail(ctx, d, exit.reason, exit.cause)
+			return t.fail(ctx, d, exit.reason, exit.cause)
 		}
-		return id, d.finalize(ctx, repo, id, t.runs, t.dir, t.pane, exit.reason, exit.runReason, exit.cause)
+		return d.finalize(ctx, t.repo, t.id, t.runs, t.dir, t.pane, exit.reason, exit.runReason, exit.cause)
 	}
 
-	return t.finish(ctx, d)
+	_, err = t.finish(ctx, d)
+	return err
 }
 
 // validate rejects a Deps, Project or Request that cannot run, before any

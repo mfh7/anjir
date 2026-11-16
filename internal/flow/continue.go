@@ -20,6 +20,21 @@ const continueFixNote = "an earlier session of this task stopped; the review fin
 // Continue runs a stopped task on from its stage boundary after an outside
 // stop, with the normal rules; a dry run returns the plan and writes nothing.
 func Continue(ctx context.Context, d Deps, repo string, p config.Project, id string, dryRun bool) (string, error) {
+	return ContinueWith(ctx, d, repo, p, id, dryRun, ContinueOptions{})
+}
+
+// ContinueOptions carries the reviewer lane change a continue may take before
+// the first review verdict.
+type ContinueOptions struct {
+	// Reviewer is the new reviewer lane; the zero value means no change.
+	Reviewer Lane
+	// Decision is the decision that backs the change, as "D-n".
+	Decision string
+}
+
+// ContinueWith is Continue with the reviewer lane change a stopped task may
+// take before any reviewer judged the work.
+func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id string, dryRun bool, opts ContinueOptions) (string, error) {
 	d.Roles = rolesOf(p)
 	if id == "" {
 		return "", errors.New(continueRefused + "task id is empty")
@@ -70,6 +85,7 @@ func Continue(ctx context.Context, d Deps, repo string, p config.Project, id str
 		Task: task, Request: r, HasRequest: ok, Worktree: worktree,
 		Events: events, Runs: runs, WorktreeExists: exists, WorktreeClean: clean,
 		Tip: tip, Continues: used, ClientDead: clientDead,
+		ReviewerOverride: opts.Reviewer != (Lane{}),
 	})
 	if plan.Reason != "" {
 		return id, errors.New(continueRefused + plan.Reason)
@@ -80,6 +96,9 @@ func Continue(ctx context.Context, d Deps, repo string, p config.Project, id str
 	}
 	line := continueLine(id, plan, used+1, clientPID)
 	if dryRun {
+		if opts.Reviewer != (Lane{}) {
+			line += fmt.Sprintf("; reviewer lane %s -> %s by %s", laneName(oldReviewer(r).Harness, oldReviewer(r).Model), laneName(opts.Reviewer.Harness, opts.Reviewer.Model), opts.Decision)
+		}
 		return line, nil
 	}
 
@@ -99,8 +118,21 @@ func Continue(ctx context.Context, d Deps, repo string, p config.Project, id str
 		return id, errors.New(continueRefused + "another client took the task")
 	}
 
+	old := oldReviewer(r)
+	if opts.Reviewer != (Lane{}) {
+		applyReviewerLane(&r, opts.Reviewer)
+	}
 	t := &taskState{id: id, repo: repo, base: base, branch: task.Branch, dir: worktree, req: r, p: p, runs: newRunBook(d.Ledger)}
 	note := t.noter(d)
+	if opts.Reviewer != (Lane{}) {
+		laneLine := fmt.Sprintf("lane: reviewer %s -> %s by %s", laneName(old.Harness, old.Model), laneName(opts.Reviewer.Harness, opts.Reviewer.Model), opts.Decision)
+		if err := note("dispatch", laneLine); err != nil {
+			return id, t.fail(ctx, d, err.Error(), err)
+		}
+		if err := d.rewriteReviewerLane(id, encoded, worktree, opts.Reviewer); err != nil {
+			return id, t.fail(ctx, d, fmt.Sprintf("store the reviewer lane: %v", err), outside(err))
+		}
+	}
 	dispatch := fmt.Sprintf("continue: at %s after an outside stop (%d of %d)", plan.Next, used+1, continueLimit)
 	if plan.HandWriter {
 		dispatch = fmt.Sprintf("continue: continued after a hand writer (%d of %d)", used+1, continueLimit)
@@ -121,6 +153,43 @@ func Continue(ctx context.Context, d Deps, repo string, p config.Project, id str
 		return id, err
 	}
 	return line, nil
+}
+
+// oldReviewer is the reviewer lane a stored request holds: the reviewer's, or
+// the brief reviewer's when no reviewer is set.
+func oldReviewer(r Request) Lane {
+	if r.Reviewer != (Lane{}) {
+		return r.Reviewer
+	}
+	return r.BriefReviewer
+}
+
+// rewriteReviewerLane stores the request with the new reviewer lane, as a run
+// would set it for the request's tier.
+func (d Deps) rewriteReviewerLane(id, encoded, worktree string, lane Lane) error {
+	var stored Request
+	if err := json.Unmarshal([]byte(encoded), &stored); err != nil {
+		return err
+	}
+	applyReviewerLane(&stored, lane)
+	out, err := encodeRequest(stored)
+	if err != nil {
+		return err
+	}
+	return d.Ledger.SetTaskRequest(id, out, worktree)
+}
+
+// applyReviewerLane sets the reviewer lane on a request as a run would: the
+// reviewed tier keeps it as the reviewer, every other tier as the brief lane.
+func applyReviewerLane(r *Request, lane Lane) {
+	if r.tier() == TierReviewed {
+		r.Reviewer = lane
+		r.ReviewerActor = lane.Actor
+		r.BriefReviewer = lane
+		return
+	}
+	r.BriefReviewer = lane
+	r.Reviewer = Lane{}
 }
 
 // continueState reads the state of the worktree a continue needs: whether it
@@ -200,6 +269,9 @@ func continueLine(id string, plan ContinuePlan, n, pid int) string {
 	if plan.HandWriter {
 		return fmt.Sprintf("continue %s: continued after a hand writer (%d of %d)", id, n, continueLimit)
 	}
+	if plan.Next == NextBrief {
+		return fmt.Sprintf("continue %s: brief after an outside stop (%d of %d)", id, n, continueLimit)
+	}
 	return fmt.Sprintf("continue %s: %s after the %s checkpoint (%d of %d)", id, plan.Next, plan.Stage, n, continueLimit)
 }
 
@@ -230,10 +302,39 @@ func (t *taskState) continueFrom(ctx context.Context, d Deps, plan ContinuePlan,
 			return err
 		}
 	case NextLand:
+	case NextBrief:
+		scratchDir, err := d.scratchStore().Create(t.repo, t.id)
+		if err != nil {
+			return t.fail(ctx, d, fmt.Sprintf("create scratch dir: %v", err), outside(err))
+		}
+		events, err := d.Ledger.Events(t.id)
+		if err != nil {
+			return t.fail(ctx, d, fmt.Sprintf("read the events: %v", err), outside(err))
+		}
+		return t.fromBrief(ctx, d, scratchDir, briefVerdictRecorded(events))
 	default:
 		return t.fail(ctx, d, fmt.Sprintf("continue cannot start at the stage %q", plan.Next), errors.New("unknown continue stage"))
 	}
 	return t.landStage(ctx, d)
+}
+
+// briefVerdictRecorded reports whether a non-blocking brief verdict is on the
+// task, so a rerun brief round is skipped.
+func briefVerdictRecorded(events []ledger.Event) bool {
+	for _, event := range events {
+		if event.Kind != "verdict" {
+			continue
+		}
+		switch {
+		case event.Line == "brief: OK":
+			return true
+		case strings.HasPrefix(event.Line, "brief: skipped"):
+			return true
+		case strings.HasPrefix(event.Line, "brief: gaps of ") && strings.HasSuffix(event.Line, " answered"):
+			return true
+		}
+	}
+	return false
 }
 
 // continueStages runs the gate and the reviewed tier's review; a blocking

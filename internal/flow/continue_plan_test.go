@@ -151,6 +151,7 @@ func TestContinuePlanTable(t *testing.T) {
 			name: "no checkpoint is inside the writer",
 			build: func(t *testing.T) ContinueInput {
 				in, _ := planInputBase(t, TierOneShot)
+				in.Runs = []ledger.Run{{ID: 1, Role: "code-writer", Status: "done"}}
 				return in
 			},
 			reason: "stopped inside the writer stage",
@@ -329,5 +330,129 @@ func TestContinuePlanTable(t *testing.T) {
 				t.Fatalf("reviewer = %+v, want %+v", plan.Reviewer, r.reviewer)
 			}
 		})
+	}
+}
+
+// TestPlanContinueReviewerOverrideBeforeReview: a reviewed-tier task stopped
+// outside after its gate, before any verdict, continues at the review.
+func TestPlanContinueReviewerOverrideBeforeReview(t *testing.T) {
+	in, log := planInputBase(t, TierReviewed)
+	log.checkpoint(t, checkpoint{Stage: "tested", SHA: "sha-a", Harness: "fake", Model: "model-a"})
+	in.Events = log.events
+	in.ReviewerOverride = true
+
+	plan := PlanContinue(in)
+	if plan.Reason != "" {
+		t.Fatalf("plan refused: %s", plan.Reason)
+	}
+	if plan.Next != NextReview {
+		t.Fatalf("next = %q, want %q", plan.Next, NextReview)
+	}
+}
+
+// TestPlanContinueReviewerOverrideAfterVerdictRefused: once a reviewer judged
+// the work, only that reviewer may verify its fix (D-223).
+func TestPlanContinueReviewerOverrideAfterVerdictRefused(t *testing.T) {
+	t.Run("blocking verdict", func(t *testing.T) {
+		in, log := planInputBase(t, TierReviewed)
+		reportID := log.add("verdict", "VERDICT: blocking: parse drops the last byte")
+		log.checkpoint(t, checkpoint{Stage: "reviewed", SHA: "sha-a", ReportID: reportID, Harness: "other", Model: "rev-model"})
+		in.Events = log.events
+		in.ReviewerOverride = true
+
+		plan := PlanContinue(in)
+		if plan.Reason != reviewerOverrideRefusal {
+			t.Fatalf("reason = %q, want %q", plan.Reason, reviewerOverrideRefusal)
+		}
+		if plan.Next != "" {
+			t.Fatalf("next = %q on a refusal", plan.Next)
+		}
+	})
+	t.Run("fixed after a review", func(t *testing.T) {
+		in, log := planInputBase(t, TierReviewed)
+		reportID := log.add("verdict", "VERDICT: blocking: parse drops the last byte")
+		log.checkpoint(t, checkpoint{Stage: "reviewed", SHA: "sha-a", ReportID: reportID, Harness: "other", Model: "rev-model"})
+		log.checkpoint(t, checkpoint{Stage: "fixed", SHA: "sha-b", Harness: "fake", Model: "model-a", FixUsed: true})
+		in.Events = log.events
+		in.Tip = "sha-b"
+		in.ReviewerOverride = true
+
+		plan := PlanContinue(in)
+		if plan.Reason != reviewerOverrideRefusal {
+			t.Fatalf("reason = %q, want %q", plan.Reason, reviewerOverrideRefusal)
+		}
+	})
+}
+
+// TestPlanContinueReviewerOverrideAfterUncheckpointedVerdictRefused: a verdict
+// without its checkpoint still counts, so the same reviewer verifies (D-223).
+func TestPlanContinueReviewerOverrideAfterUncheckpointedVerdictRefused(t *testing.T) {
+	build := func(t *testing.T, verdict string) ContinueInput {
+		t.Helper()
+		in, log := planInputBase(t, TierReviewed)
+		log.checkpoint(t, checkpoint{Stage: "tested", SHA: "sha-a", Harness: "fake", Model: "model-a"})
+		log.add("verdict", verdict)
+		in.Events = log.events
+		in.Runs = []ledger.Run{{ID: 1, Role: "code-reviewer", Status: "done"}}
+		in.ReviewerOverride = true
+		return in
+	}
+	for _, verdict := range []string{"VERDICT: blocking: x", "verify: VERDICT: OK"} {
+		t.Run(verdict, func(t *testing.T) {
+			plan := PlanContinue(build(t, verdict))
+			if plan.Reason != reviewerOverrideRefusal {
+				t.Fatalf("reason = %q, want %q", plan.Reason, reviewerOverrideRefusal)
+			}
+		})
+	}
+	t.Run("brief verdict only", func(t *testing.T) {
+		plan := PlanContinue(build(t, "brief: OK"))
+		if plan.Reason != "" {
+			t.Fatalf("plan refused: %s", plan.Reason)
+		}
+		if plan.Next != NextReview {
+			t.Fatalf("next = %q, want %q", plan.Next, NextReview)
+		}
+	})
+}
+
+// TestPlanContinueBriefRoundStopRunsBriefAgain: a task with no checkpoint and
+// no run but the brief reviewer continues with a fresh brief round.
+func TestPlanContinueBriefRoundStopRunsBriefAgain(t *testing.T) {
+	t.Run("one done brief run", func(t *testing.T) {
+		in, _ := planInputBase(t, TierOneShot)
+		in.Runs = []ledger.Run{{ID: 1, Role: briefSeat, Status: "done"}}
+
+		plan := PlanContinue(in)
+		if plan.Reason != "" {
+			t.Fatalf("plan refused: %s", plan.Reason)
+		}
+		if plan.Next != NextBrief || plan.Stage != "" {
+			t.Fatalf("plan = %+v, want the brief with no stage", plan)
+		}
+	})
+	t.Run("zero runs", func(t *testing.T) {
+		in, _ := planInputBase(t, TierOneShot)
+
+		plan := PlanContinue(in)
+		if plan.Reason != "" {
+			t.Fatalf("plan refused: %s", plan.Reason)
+		}
+		if plan.Next != NextBrief {
+			t.Fatalf("next = %q, want %q", plan.Next, NextBrief)
+		}
+	})
+}
+
+// TestPlanContinueWriterStopStillRefused: a task with a writer run and no
+// checkpoint keeps the unchanged refusal.
+func TestPlanContinueWriterStopStillRefused(t *testing.T) {
+	in, _ := planInputBase(t, TierOneShot)
+	in.Runs = []ledger.Run{{ID: 1, Role: "code-writer", Status: "done"}}
+
+	plan := PlanContinue(in)
+	want := "stopped inside the writer stage; continue cannot pick that up yet"
+	if plan.Reason != want {
+		t.Fatalf("reason = %q, want %q", plan.Reason, want)
 	}
 }

@@ -3,6 +3,7 @@ package flow
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
@@ -26,7 +27,13 @@ const (
 	// NextHandCommit commits the hand writer's changes, or writes the writer
 	// checkpoint when the flow's own hand commit is already the tip.
 	NextHandCommit ContinueNext = "hand commit"
+	// NextBrief runs the brief round again after a stop outside it.
+	NextBrief ContinueNext = "brief"
 )
+
+// reviewerOverrideRefusal is the refusal of a reviewer lane change after a
+// verdict: the reviewer that judged the work verifies its fix.
+const reviewerOverrideRefusal = "a reviewer lane change is allowed only before the first review verdict; the reviewer that judged the work verifies its fix (D-223)"
 
 // continueLimit is how many times one task may be continued.
 const continueLimit = 3
@@ -60,6 +67,9 @@ type ContinueInput struct {
 	// ClientDead is true when the stored client pid is positive and that
 	// process is not alive: the crash path.
 	ClientDead bool
+	// ReviewerOverride is true when the continue carries a reviewer lane
+	// change; the plan allows one only before the first review verdict.
+	ReviewerOverride bool
 }
 
 // ContinuePlan is the decision: the stage, the checkpoint it follows and the
@@ -104,7 +114,7 @@ func PlanContinue(in ContinueInput) ContinuePlan {
 	}
 	if plan, applies := planHandContinue(in, crash); applies {
 		plan.AfterCrash = crash
-		return plan
+		return withReviewerOverride(in, plan)
 	}
 	if !crash {
 		cause, ok := lastCause(in.Events)
@@ -147,11 +157,57 @@ func PlanContinue(in ContinueInput) ContinuePlan {
 		return refuse("%s", reason)
 	}
 	if !ok {
+		if briefRoundOnly(in.Runs) {
+			plan := ContinuePlan{Next: NextBrief}
+			plan.AfterCrash = crash
+			return withReviewerOverride(in, plan)
+		}
 		return refuse("stopped inside the writer stage; continue cannot pick that up yet")
 	}
 	plan := planFromCheckpoint(in, cp)
 	plan.AfterCrash = crash
-	return plan
+	return withReviewerOverride(in, plan)
+}
+
+// withReviewerOverride applies the reviewer lane rule to a valid plan: a lane
+// change is allowed only before the first review verdict.
+func withReviewerOverride(in ContinueInput, plan ContinuePlan) ContinuePlan {
+	if !in.ReviewerOverride || plan.Reason != "" {
+		return plan
+	}
+	if _, ok := reviewedCheckpoint(in.Events); ok {
+		return ContinuePlan{Reason: reviewerOverrideRefusal}
+	}
+	if codeReviewVerdict(in.Events) {
+		return ContinuePlan{Reason: reviewerOverrideRefusal}
+	}
+	switch plan.Next {
+	case NextGate, NextReview, NextHandCommit, NextBrief:
+		return plan
+	}
+	return ContinuePlan{Reason: reviewerOverrideRefusal}
+}
+
+// codeReviewVerdict reports whether a reviewer judged the work: a verdict
+// event that is not a brief-round verdict.
+func codeReviewVerdict(events []ledger.Event) bool {
+	for _, event := range events {
+		if event.Kind == "verdict" && !strings.HasPrefix(event.Line, "brief: ") {
+			return true
+		}
+	}
+	return false
+}
+
+// briefRoundOnly reports whether every run of the task is a brief review, so
+// a stop outside the brief round can run the brief again.
+func briefRoundOnly(runs []ledger.Run) bool {
+	for _, run := range runs {
+		if run.Role != briefSeat {
+			return false
+		}
+	}
+	return true
 }
 
 // planFromCheckpoint decides the stage a checkpoint boundary continues at.

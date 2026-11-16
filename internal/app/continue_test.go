@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -76,7 +77,7 @@ func TestContinueDryRunPrintsThePlanAndWritesNothing(t *testing.T) {
 	before := countEvents(t, l, id, "dispatch")
 
 	var out bytes.Buffer
-	if err := a.Continue(context.Background(), repo, id, true, &out); err != nil {
+	if err := a.Continue(context.Background(), repo, id, true, flow.Lane{}, &out); err != nil {
 		t.Fatalf("Continue: %v", err)
 	}
 	if want := "continue T-1: land after the tested checkpoint (1 of 3)\n"; out.String() != want {
@@ -104,7 +105,7 @@ func TestContinueRefusalIsOneLineAndChangesNothing(t *testing.T) {
 	before := countEvents(t, l, id, "dispatch")
 
 	var out bytes.Buffer
-	err := a.Continue(context.Background(), repo, id, false, &out)
+	err := a.Continue(context.Background(), repo, id, false, flow.Lane{}, &out)
 	if err == nil {
 		t.Fatal("Continue: want a refusal")
 	}
@@ -138,7 +139,7 @@ func TestContinueLandsATestedTask(t *testing.T) {
 	repo, id, worktree, l, a := continueSetup(t)
 
 	var out bytes.Buffer
-	if err := a.Continue(context.Background(), repo, id, false, &out); err != nil {
+	if err := a.Continue(context.Background(), repo, id, false, flow.Lane{}, &out); err != nil {
 		t.Fatalf("Continue: %v", err)
 	}
 	if want := "continue T-1: land after the tested checkpoint (1 of 3)\n"; out.String() != want {
@@ -159,5 +160,35 @@ func TestContinueLandsATestedTask(t *testing.T) {
 	}
 	if got := countEvents(t, l, id, "dispatch"); got != 1 {
 		t.Fatalf("dispatch events = %d, want the one continue", got)
+	}
+}
+
+// TestAppContinueReviewerOverrideNeedsDecision: a reviewer lane change needs a
+// decision that names it and a model other than the writer's.
+func TestAppContinueReviewerOverrideNeedsDecision(t *testing.T) {
+	repo, id, _, _, _ := continueSetup(t)
+	ctx := context.Background()
+	lane := flow.Lane{Harness: "other", Model: "rev2"}
+
+	err := app.New(app.Opts{}).Continue(ctx, repo, id, true, lane, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "need --decision") {
+		t.Fatalf("error = %v, want the missing-decision refusal", err)
+	}
+
+	a := app.New(app.Opts{})
+	if _, err := a.AddDecision(repo, "which reviewer?", "use other/rev9", "user", ""); err != nil {
+		t.Fatalf("AddDecision: %v", err)
+	}
+	err = app.New(app.Opts{Decision: "D-1"}).Continue(ctx, repo, id, true, lane, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "does not name --reviewer-model rev2") {
+		t.Fatalf("error = %v, want the answer that does not name the model refused", err)
+	}
+
+	if _, err := a.AddDecision(repo, "same model?", "use pi test/model", "user", ""); err != nil {
+		t.Fatalf("AddDecision: %v", err)
+	}
+	err = app.New(app.Opts{Decision: "D-2"}).Continue(ctx, repo, id, true, flow.Lane{Harness: "pi", Model: "test/model"}, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "needs a reviewer on a different model than the writer") {
+		t.Fatalf("error = %v, want the writer's model refused", err)
 	}
 }

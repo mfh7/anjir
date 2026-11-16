@@ -2,16 +2,18 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
+	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
 // Continue runs a stopped task on from its stage boundary after an outside
-// stop, printing the plan on w and returning a refusal as its error.
-func (a *App) Continue(ctx context.Context, repo, id string, dryRun bool, w io.Writer) error {
+// stop; a non-zero lane changes the stored reviewer lane before the first verdict.
+func (a *App) Continue(ctx context.Context, repo, id string, dryRun bool, lane flow.Lane, w io.Writer) error {
 	p, err := config.Load(repo)
 	if err != nil {
 		return err
@@ -25,15 +27,73 @@ func (a *App) Continue(ctx context.Context, repo, id string, dryRun bool, w io.W
 	}
 	defer l.Close()
 
+	opts, err := a.continueOptions(ctx, l, p, id, lane)
+	if err != nil {
+		return err
+	}
 	hc := a.herdrClient(repo)
 	d, err := a.flowDeps(l, repo, p, hc)
 	if err != nil {
 		return err
 	}
-	line, err := flow.Continue(ctx, d, repo, p, id, dryRun)
+	line, err := flow.ContinueWith(ctx, d, repo, p, id, dryRun, opts)
 	if err != nil {
 		return err
 	}
 	fmt.Fprintln(w, line)
 	return nil
+}
+
+// continueOptions resolves the reviewer lane change of a continue, and refuses
+// one that no decision backs or that runs the writer's model.
+func (a *App) continueOptions(ctx context.Context, l *ledger.Ledger, p config.Project, id string, lane flow.Lane) (flow.ContinueOptions, error) {
+	if lane == (flow.Lane{}) {
+		return flow.ContinueOptions{}, nil
+	}
+	decision, err := checkOverrideDecision(l, flow.Request{Reviewer: lane}, a.opts.Decision)
+	if err != nil {
+		return flow.ContinueOptions{}, err
+	}
+	stored, err := storedRequest(l, id)
+	if err != nil {
+		return flow.ContinueOptions{}, err
+	}
+	reviewerSeat := stored.ReviewerSeat
+	worker := flow.Lane{Harness: stored.Harness, Model: stored.Model, Effort: stored.Effort}
+	resolved, actor, err := a.fillLaneWithActor(ctx, l, p, lane, reviewerSeat, "", nil, func() error {
+		return fmt.Errorf("reviewed tier needs a reviewer: set %q (the old key reviewer.harness still works), pass --reviewer-harness, or add a roster lane that differs from %s",
+			"anjir2 set seat."+reviewerSeat+".harness <name>", laneName(worker))
+	})
+	if err != nil {
+		return flow.ContinueOptions{}, err
+	}
+	if sameModel(worker, resolved) {
+		writerSeat := stored.Seat
+		if writerSeat == "" {
+			writerSeat = p.Role(config.RoleWriter)
+		}
+		return flow.ContinueOptions{}, fmt.Errorf("%s needs a reviewer on a different model than the writer (%s): set seat.%s.model (and seat.%s.model if it is empty), or add a roster lane with another model",
+			firstSet(stored.Tier, flow.TierOneShot), laneName(worker), reviewerSeat, writerSeat)
+	}
+	if err := checkSeatModels(p, reviewerSeat, resolved); err != nil {
+		return flow.ContinueOptions{}, err
+	}
+	resolved.Actor = actor
+	return flow.ContinueOptions{Reviewer: resolved, Decision: fmt.Sprintf("D-%d", decision)}, nil
+}
+
+// storedRequest reads the request a run stored for a task.
+func storedRequest(l *ledger.Ledger, id string) (flow.Request, error) {
+	encoded, _, ok, err := l.TaskRequest(id)
+	if err != nil {
+		return flow.Request{}, err
+	}
+	if !ok {
+		return flow.Request{}, fmt.Errorf("continue refused: task %s has no stored request; it was not started by anjir2 run", id)
+	}
+	var r flow.Request
+	if err := json.Unmarshal([]byte(encoded), &r); err != nil {
+		return flow.Request{}, fmt.Errorf("continue refused: the stored request of %s is unreadable: %w", id, err)
+	}
+	return r, nil
 }
