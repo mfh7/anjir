@@ -1,5 +1,7 @@
 package watchdog
 
+import "strings"
+
 // IdleNudgeText is the nudge the all-idle row types into the manager pane.
 const IdleNudgeText = "nobody is working and no ticket is open; check whether an architect answer has not reached you (read the architect pane with herdr pane read, or ask with anjir2 say --to architect), then continue; if you wait for the user, say so in one line and keep waiting"
 
@@ -28,7 +30,7 @@ func evaluateAllIdle(in Input) Action {
 	}
 	action := Action{
 		Kind:       "nudge",
-		Text:       IdleNudgeText,
+		Text:       idleText(in.Stopped),
 		Reason:     "everything is idle with no open task",
 		IdlePeriod: in.IdlePeriod,
 	}
@@ -38,4 +40,36 @@ func evaluateAllIdle(in Input) Action {
 		action.FinishedID = in.NewestFinished
 	}
 	return action
+}
+
+// StoppedTask is a task that is stopped now, with its cut stop reason.
+type StoppedTask struct{ ID, Reason string }
+
+// idleText is IdleNudgeText, plus the tasks that are still stopped.
+func idleText(stopped []StoppedTask) string {
+	if len(stopped) == 0 {
+		return IdleNudgeText
+	}
+	parts := make([]string, len(stopped))
+	for i, s := range stopped {
+		parts[i] = s.ID
+		if s.Reason != "" {
+			parts[i] += " (" + s.Reason + ")"
+		}
+	}
+	return IdleNudgeText + "; still stopped: " + strings.Join(parts, ", ")
+}
+
+// finishedText is the row (f) text; a stopped task is named as a stop with its
+// reason.
+func finishedText(in Input) string {
+	const wait = "if you wait for the user, say so in one line and keep waiting)"
+	if in.NewestStatus != "stopped" {
+		return "what next? (" + in.NewestFinished + " finished; no ticket is open; " + wait
+	}
+	why := ""
+	if in.NewestReason != "" {
+		why = ": " + in.NewestReason
+	}
+	return "what next? (" + in.NewestFinished + " stopped" + why + "; no ticket is open; close, continue or relaunch it; " + wait
 }

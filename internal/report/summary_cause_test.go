@@ -30,3 +30,28 @@ func TestSummaryShowsCauseAndVerifiedSha(t *testing.T) {
 		t.Fatalf("summary lacks both shas:\n%s", out)
 	}
 }
+
+func TestSummaryStopReason(t *testing.T) {
+	var out bytes.Buffer
+	task := ledger.Task{ID: "T-1", Title: "Stopped", Tier: "one-shot", Status: "stopped"}
+	events := []ledger.Event{
+		{Kind: "escalate", Line: "old reason"},
+		{Kind: "cause", Line: "outside"},
+		{Kind: "escalate", Line: "blocking after the hand writer; worktree kept at /x"},
+	}
+	if err := Summary(&out, task, nil, events, nil, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	want := "stop cause: outside\nstop reason: blocking after the hand writer; worktree kept at /x\n"
+	if !strings.Contains(out.String(), want) {
+		t.Fatalf("summary lacks the stop reason after the cause:\n%s", out.String())
+	}
+
+	out.Reset()
+	if err := Summary(&out, task, nil, nil, nil, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "stop reason") {
+		t.Fatalf("summary has a reason without an escalate event:\n%s", out.String())
+	}
+}

@@ -60,20 +60,25 @@ func (f *fakeReports) Filed(task, role string, _ time.Time) bool {
 	return f.filed[reportKey(task, role)]
 }
 
-// fakeTasks is a TaskSource with a fixed count, a fixed newest finished id and
-// a fixed nudged-after id.
+// fakeTasks is a TaskSource with a fixed count, a fixed newest finished task
+// (id, status, reason), the stopped tasks and a fixed nudged-after id.
 type fakeTasks struct {
 	n       int
 	err     error
 	newest  string
+	status  string
+	reason  string
+	stopped []loop.FinishedTask
 	nudged  string
 	newErr  error
 	nudgErr error
 }
 
-func (f *fakeTasks) OpenTasks() (int, error)         { return f.n, f.err }
-func (f *fakeTasks) NewestFinished() (string, error) { return f.newest, f.newErr }
-func (f *fakeTasks) NudgedAfter() (string, error)    { return f.nudged, f.nudgErr }
+func (f *fakeTasks) OpenTasks() (int, error) { return f.n, f.err }
+func (f *fakeTasks) Finished() (loop.FinishedTasks, error) {
+	return loop.FinishedTasks{Newest: loop.FinishedTask{ID: f.newest, Status: f.status, Reason: f.reason}, Stopped: f.stopped}, f.newErr
+}
+func (f *fakeTasks) NudgedAfter() (string, error) { return f.nudged, f.nudgErr }
 
 // fakeManagerRow is one manager nudge row with the time it was written.
 type fakeManagerRow struct {

@@ -83,6 +83,12 @@ type Input struct {
 	// or stopped; empty when there is none. Row (f) with no open task nudges
 	// once per such task.
 	NewestFinished string
+	// NewestStatus and NewestReason are the status ("done", "closed",
+	// "stopped") and the cut stop or close reason of NewestFinished.
+	NewestStatus, NewestReason string
+	// Stopped lists the tasks stopped now, newest first, at most three; the
+	// all-idle nudge names them.
+	Stopped []StoppedTask
 	// NudgedAfter is the finished task id the manager was last nudged after
 	// (the ledger setting manager.nudged-after); empty when unset.
 	NudgedAfter string
@@ -488,7 +494,7 @@ func evaluateFinishedManager(in Input) Action {
 
 	return Action{
 		Kind:       "nudge",
-		Text:       "what next? (" + in.NewestFinished + " finished; no ticket is open; if you wait for the user, say so in one line and keep waiting)",
+		Text:       finishedText(in),
 		Reason:     "manager idle with no open task after " + in.NewestFinished,
 		FinishedID: in.NewestFinished,
 	}

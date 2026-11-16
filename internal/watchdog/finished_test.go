@@ -253,3 +253,33 @@ func TestEvaluate_RowF_OpenTasks_Unchanged(t *testing.T) {
 		t.Fatalf("at twice the bound: %+v, want one escalate", got)
 	}
 }
+
+// TestFinishedNudgeStoppedText: a stop is named as a stop with its reason; an
+// empty reason drops the colon.
+func TestFinishedNudgeStoppedText(t *testing.T) {
+	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	in := finishedFixture(now)
+	in.NewestStatus, in.NewestReason = "stopped", "blocking after the hand writer"
+	want := "what next? (T-5 stopped: blocking after the hand writer; no ticket is open; close, continue or relaunch it; if you wait for the user, say so in one line and keep waiting)"
+	if got := Evaluate(in); len(got) != 1 || got[0].Text != want || got[0].FinishedID != "T-5" {
+		t.Fatalf("with a reason: %+v, want text %q", got, want)
+	}
+	in.NewestReason = ""
+	want = "what next? (T-5 stopped; no ticket is open; close, continue or relaunch it; if you wait for the user, say so in one line and keep waiting)"
+	if got := Evaluate(in); len(got) != 1 || got[0].Text != want {
+		t.Fatalf("empty reason: %+v, want text %q", got, want)
+	}
+}
+
+// TestFinishedNudgeDoneTextUnchanged: a done or closed task keeps today's text.
+func TestFinishedNudgeDoneTextUnchanged(t *testing.T) {
+	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	want := "what next? (T-5 finished; no ticket is open; if you wait for the user, say so in one line and keep waiting)"
+	for _, status := range []string{"done", "closed", ""} {
+		in := finishedFixture(now)
+		in.NewestStatus = status
+		if got := Evaluate(in); len(got) != 1 || got[0].Text != want {
+			t.Fatalf("status %q: %+v, want text %q", status, got, want)
+		}
+	}
+}

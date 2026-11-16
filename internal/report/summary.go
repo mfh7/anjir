@@ -35,14 +35,22 @@ func Summary(w io.Writer, t ledger.Task, runs []ledger.Run, events []ledger.Even
 		return err
 	}
 	if t.Status == "stopped" {
-		cause := ""
+		cause, reason := "", ""
 		for _, event := range events {
-			if event.Kind == "cause" {
+			switch event.Kind {
+			case "cause":
 				cause = event.Line
+			case "escalate":
+				reason = event.Line
 			}
 		}
 		if cause != "" {
 			if _, err := fmt.Fprintf(w, "stop cause: %s\n", cause); err != nil {
+				return err
+			}
+		}
+		if reason != "" {
+			if _, err := fmt.Fprintf(w, "stop reason: %s\n", reason); err != nil {
 				return err
 			}
 		}

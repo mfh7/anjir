@@ -119,8 +119,8 @@ type loopTaskCount struct{ n int }
 
 func (s *loopTaskCount) OpenTasks() (int, error) { return s.n, nil }
 
-// NewestFinished has no finished task: the loop tests do not test row (f).
-func (s *loopTaskCount) NewestFinished() (string, error) { return "", nil }
+// Finished has no finished task: the loop tests do not test row (f).
+func (s *loopTaskCount) Finished() (FinishedTasks, error) { return FinishedTasks{}, nil }
 
 // NudgedAfter has no stored nudge.
 func (s *loopTaskCount) NudgedAfter() (string, error) { return "", nil }

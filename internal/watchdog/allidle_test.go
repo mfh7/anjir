@@ -56,3 +56,18 @@ func TestEvaluateAllIdleWithLiveIdleWorker(t *testing.T) {
 		t.Fatalf("all-idle nudges = %d, want 1", nudges)
 	}
 }
+
+// TestAllIdleNamesStillStopped: the all-idle text lists the tasks still
+// stopped, and is the constant alone when none is.
+func TestAllIdleNamesStillStopped(t *testing.T) {
+	start := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	in := Input{Now: start.Add(time.Minute), ManagerIdle: true, IdlePeriod: start}
+	if got := Evaluate(in); len(got) != 1 || got[0].Text != IdleNudgeText {
+		t.Fatalf("none stopped: %+v, want the constant alone", got)
+	}
+	in.Stopped = []StoppedTask{{ID: "T-9", Reason: "stalled twice"}, {ID: "T-7"}}
+	want := IdleNudgeText + "; still stopped: T-9 (stalled twice), T-7"
+	if got := Evaluate(in); len(got) != 1 || got[0].Text != want {
+		t.Fatalf("two stopped: %+v, want text %q", got, want)
+	}
+}

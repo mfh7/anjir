@@ -92,26 +92,26 @@ func (o *Observer) observeOpenTasks(warnings *[]string) (int, bool) {
 	return n, true
 }
 
-// observeFinished reads the newest finished task and the finished task the
-// manager was last nudged after (D-10). It fails closed: when the open-task
-// count is unknown, or either read fails, the newest finished id is "" so row
-// (f) with no open task cannot nudge on a guess.
-func (o *Observer) observeFinished(openOK bool, warnings *[]string) (string, string) {
+// observeFinished reads the newest finished task, the tasks still stopped and
+// the finished task the manager was last nudged after (D-10). It fails closed:
+// when the open-task count is unknown, or any read fails, the finished facts
+// are empty so row (f) with no open task cannot nudge on a guess.
+func (o *Observer) observeFinished(openOK bool, warnings *[]string) (FinishedTasks, string) {
 	if o.tasks == nil {
-		return "", ""
+		return FinishedTasks{}, ""
 	}
-	newest, err := o.tasks.NewestFinished()
+	fin, err := o.tasks.Finished()
 	if err != nil {
 		*warnings = append(*warnings, fmt.Sprintf("newest finished task: %v", err))
-		return "", ""
+		return FinishedTasks{}, ""
 	}
 	nudged, err := o.tasks.NudgedAfter()
 	if err != nil {
 		*warnings = append(*warnings, fmt.Sprintf("manager nudged-after: %v", err))
-		return "", ""
+		return FinishedTasks{}, ""
 	}
 	if !openOK {
-		return "", nudged
+		return FinishedTasks{}, nudged
 	}
-	return newest, nudged
+	return fin, nudged
 }

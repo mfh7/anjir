@@ -64,12 +64,30 @@ type ReportSource interface {
 	Filed(task, role string, since time.Time) bool
 }
 
+// maxStoppedListed is how many stopped tasks the all-idle nudge names;
+// maxReasonRunes cuts a stop or close reason in a nudge.
+const (
+	maxStoppedListed = 3
+	maxReasonRunes   = 120
+)
+
+// FinishedTask is a task that ended. Reason is the cut escalate line of a
+// stopped task, the cut close line of a closed one, "" for a done one.
+type FinishedTask struct{ ID, Status, Reason string }
+
+// FinishedTasks is the newest finished task (zero when none) and the tasks
+// that are stopped now, newest first.
+type FinishedTasks struct {
+	Newest  FinishedTask
+	Stopped []FinishedTask
+}
+
 // TaskSource counts the tasks that are still open, names the newest task that
-// finished (done, closed or stopped; "" when none), and returns the finished
-// task the manager was last nudged after ("" when unset).
+// finished (done, closed or stopped) with the tasks still stopped, and returns
+// the finished task the manager was last nudged after ("" when unset).
 type TaskSource interface {
 	OpenTasks() (int, error)
-	NewestFinished() (string, error)
+	Finished() (FinishedTasks, error)
 	NudgedAfter() (string, error)
 }
 
@@ -271,7 +289,7 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 	openTasks, openOK := o.observeOpenTasks(&warnings)
 	// The all-idle row reads the seat background settings, so it follows ObserveJobs.
 	idleStart, idlePeriod := o.observeAllIdle(ctx, now, idleFacts{runs: runs, openTasks: openTasks, openOK: openOK}, &warnings)
-	newestFinished, nudgedAfter := o.observeFinished(openOK, &warnings)
+	fin, nudgedAfter := o.observeFinished(openOK, &warnings)
 
 	return TickResult{
 		Input: watchdog.Input{
@@ -283,7 +301,10 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 			ManagerNudges:    managerNudges,
 			ManagerIdleSince: o.managerIdleSince,
 			LastRunLive:      o.lastRunLive,
-			NewestFinished:   newestFinished,
+			NewestFinished:   fin.Newest.ID,
+			NewestStatus:     fin.Newest.Status,
+			NewestReason:     fin.Newest.Reason,
+			Stopped:          stoppedTasks(fin.Stopped),
 			NudgedAfter:      nudgedAfter,
 			IdlePeriod:       idlePeriod,
 			IdleStart:        idleStart,
@@ -456,4 +477,13 @@ func (o *Observer) reviewerActive(info RunInfo, all []RunInfo) bool {
 		}
 	}
 	return false
+}
+
+// stoppedTasks converts the stopped list to the watchdog input type.
+func stoppedTasks(in []FinishedTask) []watchdog.StoppedTask {
+	var out []watchdog.StoppedTask
+	for _, t := range in {
+		out = append(out, watchdog.StoppedTask{ID: t.ID, Reason: t.Reason})
+	}
+	return out
 }

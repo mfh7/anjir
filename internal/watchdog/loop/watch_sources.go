@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -119,8 +120,15 @@ func (s inboxReports) Filed(task, role string, since time.Time) bool {
 	return report.Filed(s.dir, task, role, since)
 }
 
+// taskLedger is the part of *ledger.Ledger that ledgerTasks reads.
+type taskLedger interface {
+	Tasks() ([]ledger.Task, error)
+	LastEvent(task, kind string) (string, bool, error)
+	Setting(key string) (string, bool, error)
+}
+
 // ledgerTasks adapts *ledger.Ledger to TaskSource.
-type ledgerTasks struct{ l *ledger.Ledger }
+type ledgerTasks struct{ l taskLedger }
 
 // OpenTasks counts the tasks that are still open, working or in review.
 func (s ledgerTasks) OpenTasks() (int, error) {
@@ -138,30 +146,100 @@ func (s ledgerTasks) OpenTasks() (int, error) {
 	return n, nil
 }
 
-// NewestFinished returns the id of the newest task whose status is done, closed
-// or stopped, or "" when there is none. Newest is the highest number in T-<n>,
-// compared as a number, so T-100 is newer than T-99. A task id without a
-// number is skipped.
-func (s ledgerTasks) NewestFinished() (string, error) {
+// Finished returns the newest finished task (done, closed or stopped) and the
+// tasks that are stopped now, newest first, at most maxStoppedListed. Newest is
+// the latest finished_at; an equal, missing or unparseable time falls back to
+// the higher T-<n>, compared as a number. A task id without a number is skipped.
+func (s ledgerTasks) Finished() (FinishedTasks, error) {
 	tasks, err := s.l.Tasks()
 	if err != nil {
-		return "", err
+		return FinishedTasks{}, err
 	}
-	best := ""
-	var bestN int64 = -1
+	var finished, stopped []ledger.Task
 	for _, t := range tasks {
+		if _, ok := taskNumber(t.ID); !ok {
+			continue
+		}
 		switch t.Status {
-		case "done", "closed", "stopped":
-		default:
-			continue
+		case "done", "closed":
+			finished = append(finished, t)
+		case "stopped":
+			finished = append(finished, t)
+			stopped = append(stopped, t)
 		}
-		n, ok := taskNumber(t.ID)
-		if !ok || n <= bestN {
-			continue
-		}
-		best, bestN = t.ID, n
 	}
-	return best, nil
+	var out FinishedTasks
+	if len(finished) == 0 {
+		return out, nil
+	}
+	newest := finished[0]
+	for _, t := range finished[1:] {
+		if finishedAfter(t, newest) {
+			newest = t
+		}
+	}
+	if out.Newest, err = s.finishedTask(newest); err != nil {
+		return FinishedTasks{}, err
+	}
+	sort.SliceStable(stopped, func(i, j int) bool { return finishedAfter(stopped[i], stopped[j]) })
+	if len(stopped) > maxStoppedListed {
+		stopped = stopped[:maxStoppedListed]
+	}
+	for _, t := range stopped {
+		ft, err := s.finishedTask(t)
+		if err != nil {
+			return FinishedTasks{}, err
+		}
+		out.Stopped = append(out.Stopped, ft)
+	}
+	return out, nil
+}
+
+// finishedTask adds the reason: the newest escalate line of a stopped task, the
+// newest close line of a closed one, nothing for a done one.
+func (s ledgerTasks) finishedTask(t ledger.Task) (FinishedTask, error) {
+	ft := FinishedTask{ID: t.ID, Status: t.Status}
+	kind := ""
+	switch t.Status {
+	case "stopped":
+		kind = "escalate"
+	case "closed":
+		kind = "close"
+	default:
+		return ft, nil
+	}
+	line, _, err := s.l.LastEvent(t.ID, kind)
+	if err != nil {
+		return FinishedTask{}, err
+	}
+	ft.Reason = stopReason(line)
+	return ft, nil
+}
+
+// finishedAfter reports whether a finished later than b. Times that are equal,
+// missing or unparseable fall back to the higher task number.
+func finishedAfter(a, b ledger.Task) bool {
+	ta, errA := time.Parse(time.RFC3339, a.FinishedAt.String)
+	tb, errB := time.Parse(time.RFC3339, b.FinishedAt.String)
+	if a.FinishedAt.Valid && b.FinishedAt.Valid && errA == nil && errB == nil && !ta.Equal(tb) {
+		return ta.After(tb)
+	}
+	na, _ := taskNumber(a.ID)
+	nb, _ := taskNumber(b.ID)
+	return na > nb
+}
+
+// stopReason cuts an escalate or close line for a nudge: the text from
+// "; worktree kept" on is dropped and at most maxReasonRunes runes remain.
+func stopReason(line string) string {
+	if i := strings.Index(line, "; worktree kept"); i >= 0 {
+		line = line[:i]
+	}
+	line = strings.TrimSpace(line)
+	if r := []rune(line); len(r) > maxReasonRunes {
+		line = string(r[:maxReasonRunes])
+	}
+	return line
 }
 
 // NudgedAfter returns the manager.nudged-after setting, or "" when it is unset.

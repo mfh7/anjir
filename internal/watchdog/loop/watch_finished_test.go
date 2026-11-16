@@ -43,6 +43,12 @@ func finNewTask(t *testing.T, l *ledger.Ledger, status string) string {
 	return id
 }
 
+// newestID is the id of the newest finished task.
+func newestID(s ledgerTasks) (string, error) {
+	f, err := s.Finished()
+	return f.Newest.ID, err
+}
+
 // TestLedgerTasksNewestFinished checks which statuses count as finished and
 // that the newest is compared as a number: T-100 is newer than T-99.
 func TestLedgerTasksNewestFinished(t *testing.T) {
@@ -53,8 +59,8 @@ func TestLedgerTasksNewestFinished(t *testing.T) {
 	defer l.Close()
 	tasks := ledgerTasks{l: l}
 
-	if got, err := tasks.NewestFinished(); err != nil || got != "" {
-		t.Fatalf("empty ledger: NewestFinished = %q, %v; want \"\"", got, err)
+	if got, err := tasks.Finished(); err != nil || got.Newest.ID != "" {
+		t.Fatalf("empty ledger: Finished = %+v, %v; want none", got, err)
 	}
 
 	// T-1 done, T-2 working, T-3 review, T-4 open, T-5 stopped, T-6 closed.
@@ -64,20 +70,20 @@ func TestLedgerTasksNewestFinished(t *testing.T) {
 	finNewTask(t, l, "open")
 	finNewTask(t, l, "stopped")
 	finNewTask(t, l, "closed")
-	if got, _ := tasks.NewestFinished(); got != "T-6" {
-		t.Fatalf("NewestFinished = %q, want T-6 (closed counts)", got)
+	if got, _ := newestID(tasks); got != "T-6" {
+		t.Fatalf("newest = %q, want T-6 (closed counts)", got)
 	}
 	if err := l.SetStatus("T-6", "working"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := tasks.NewestFinished(); got != "T-5" {
-		t.Fatalf("NewestFinished = %q, want T-5 (stopped counts, working does not)", got)
+	if got, _ := newestID(tasks); got != "T-5" {
+		t.Fatalf("newest = %q, want T-5 (stopped counts, working does not)", got)
 	}
 	if err := l.SetStatus("T-5", "review"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := tasks.NewestFinished(); got != "T-1" {
-		t.Fatalf("NewestFinished = %q, want T-1 (done counts)", got)
+	if got, _ := newestID(tasks); got != "T-1" {
+		t.Fatalf("newest = %q, want T-1 (done counts)", got)
 	}
 
 	// Fill the ledger to T-100. T-99 done and T-100 done: T-100 is newest. A
@@ -91,14 +97,14 @@ func TestLedgerTasksNewestFinished(t *testing.T) {
 	if err := l.SetStatus("T-100", "done"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := tasks.NewestFinished(); got != "T-100" {
-		t.Fatalf("NewestFinished = %q, want T-100 (numeric, not string)", got)
+	if got, _ := newestID(tasks); got != "T-100" {
+		t.Fatalf("newest = %q, want T-100 (numeric, not string)", got)
 	}
 	if err := l.SetStatus("T-100", "open"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := tasks.NewestFinished(); got != "T-99" {
-		t.Fatalf("NewestFinished = %q, want T-99", got)
+	if got, _ := newestID(tasks); got != "T-99" {
+		t.Fatalf("newest = %q, want T-99", got)
 	}
 }
 

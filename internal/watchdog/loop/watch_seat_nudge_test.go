@@ -101,9 +101,11 @@ func (m jobManager) Pane() (string, bool, error) { return m.pane, m.pane != "", 
 // jobTasks has no open task and one finished task, T-5, not yet nudged.
 type jobTasks struct{}
 
-func (jobTasks) OpenTasks() (int, error)         { return 0, nil }
-func (jobTasks) NewestFinished() (string, error) { return "T-5", nil }
-func (jobTasks) NudgedAfter() (string, error)    { return "", nil }
+func (jobTasks) OpenTasks() (int, error) { return 0, nil }
+func (jobTasks) Finished() (FinishedTasks, error) {
+	return FinishedTasks{Newest: FinishedTask{ID: "T-5", Status: "done"}}, nil
+}
+func (jobTasks) NudgedAfter() (string, error) { return "", nil }
 
 // jobEvents has no watchdog history.
 type jobEvents struct{}
