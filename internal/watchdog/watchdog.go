@@ -215,7 +215,17 @@ func Evaluate(in Input) []Action {
 	}
 
 	// Manager idle rows with an open task: no recorded reason, then row (f).
-	actions = append(actions, evaluateOpenTaskManager(in)...)
+	// A stopped newest task takes row (f)'s stop nudge even with open tasks, and
+	// that nudge replaces the plain "what next?" on the tick it fires.
+	if in.ManagerIdle && in.OpenTasks > 0 && in.NewestStatus == "stopped" && in.NewestFinished != in.NudgedAfter {
+		if action := evaluateFinishedManager(in); action.Kind != "none" {
+			actions = append(actions, action)
+		} else {
+			actions = append(actions, evaluateOpenTaskManager(in)...)
+		}
+	} else {
+		actions = append(actions, evaluateOpenTaskManager(in)...)
+	}
 
 	// Row (f), no open task (D-10): the manager may rightly wait with nothing
 	// queued, so this branch only nudges, and never escalates. The all-idle row

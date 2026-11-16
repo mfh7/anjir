@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/ledger"
@@ -29,6 +30,12 @@ const (
 // task did not land or stop, or the pane is the board itself. A notify error
 // is ignored: a plain shell has no agent to prompt.
 func (a *App) notifyResult(ctx context.Context, c *herdr.Owned, l *ledger.Ledger, id string) {
+	a.notifyResultIn(ctx, c, l, "", id)
+}
+
+// notifyResultIn is notifyResult with the repository, so an outside stop also
+// names its next step. An empty repo keeps the line unchanged.
+func (a *App) notifyResultIn(ctx context.Context, c *herdr.Owned, l *ledger.Ledger, repo, id string) {
 	manager := os.Getenv("HERDR_PANE_ID")
 	if a.opts.NoNotify || manager == "" || id == "" {
 		return
@@ -48,6 +55,9 @@ func (a *App) notifyResult(ctx context.Context, c *herdr.Owned, l *ledger.Ledger
 	if text == "" {
 		return
 	}
+	if task.Status == "stopped" && repo != "" && lastCause(events) == "outside" {
+		text = a.outsideStopText(ctx, l, repo, id, text)
+	}
 	// The run context is cancelled when the user sends SIGINT or SIGTERM, and
 	// that is exactly when a stopped task must still reach the manager. A
 	// notification context detached from the run keeps its values but not its
@@ -55,6 +65,45 @@ func (a *App) notifyResult(ctx context.Context, c *herdr.Owned, l *ledger.Ledger
 	nctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), notifyTimeout)
 	defer cancel()
 	_ = c.Notify(nctx, manager, text)
+}
+
+// outsideStopText replaces the decision tail of an outside stop with its next
+// step: the dry-run continue line, or the continue refusal.
+func (a *App) outsideStopText(ctx context.Context, l *ledger.Ledger, repo, id, text string) string {
+	plan, refused, err := a.continuePlanLine(ctx, l, repo, id)
+	if err != nil {
+		return text
+	}
+	head, ok := strings.CutSuffix(text, ". It needs a decision: anjir2 show "+id)
+	if !ok {
+		return text
+	}
+	if refused {
+		return head + ". Continue refused: " + plan + "; close it and relaunch"
+	}
+	return head + ". Next: anjir2 continue " + id + " (dry run: " + oneLine(plan, len([]rune(plan))) + ")"
+}
+
+// continuePlanLine returns the dry-run continue line of a task, or the refusal
+// reason when the plan refuses it. It writes nothing.
+func (a *App) continuePlanLine(ctx context.Context, l *ledger.Ledger, repo, id string) (string, bool, error) {
+	p, err := config.Load(repo)
+	if err != nil {
+		return "", false, err
+	}
+	d, err := a.flowDeps(l, repo, p, a.herdrClient(repo))
+	if err != nil {
+		return "", false, err
+	}
+	line, err := flow.ContinueWith(ctx, d, repo, p, id, true, flow.ContinueOptions{})
+	if err != nil {
+		const refused = "continue refused: "
+		if reason, ok := strings.CutPrefix(err.Error(), refused); ok {
+			return reason, true, nil
+		}
+		return "", false, err
+	}
+	return line, false, nil
 }
 
 // notification is the line the manager pane gets for task: the result and the

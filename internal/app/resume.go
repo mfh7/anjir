@@ -47,7 +47,7 @@ func (a *App) Resume(ctx context.Context, repo, id string) (string, error) {
 	before, beforeErr := l.Task(id)
 	id, err = flow.Resume(ctx, d, repo, p, id)
 	if finishedByThisResume(l, id, before, beforeErr) {
-		a.notifyResult(ctx, hc, l, id)
+		a.notifyResultIn(ctx, hc, l, repo, id)
 	}
 	return id, err
 }

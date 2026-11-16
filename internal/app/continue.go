@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/config"
@@ -38,6 +39,17 @@ func (a *App) Continue(ctx context.Context, repo, id string, dryRun bool, lane f
 		return err
 	}
 	line, err := flow.ContinueWith(ctx, d, repo, p, id, dryRun, opts)
+	if !dryRun {
+		// Notify only for a continue this process claimed: every refusal returns
+		// before the claim, and a lost claim leaves the winner's pid stored.
+		pid := os.Getpid()
+		if d.PID != nil {
+			pid = d.PID()
+		}
+		if stored, ok, perr := l.ClientPID(id); perr == nil && ok && stored == pid {
+			a.notifyResultIn(ctx, hc, l, repo, id)
+		}
+	}
 	if err != nil {
 		return err
 	}

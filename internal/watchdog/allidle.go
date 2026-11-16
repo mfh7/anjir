@@ -1,6 +1,9 @@
 package watchdog
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // IdleNudgeText is the nudge the all-idle row types into the manager pane.
 const IdleNudgeText = "nobody is working and no ticket is open; check whether an architect answer has not reached you (read the architect pane with herdr pane read, or ask with anjir2 say --to architect), then continue; if you wait for the user, say so in one line and keep waiting"
@@ -76,7 +79,12 @@ func finishedText(in Input) string {
 		}
 	}
 	state := "no ticket is open; "
-	if len(others) > 0 {
+	if in.OpenTasks > 0 {
+		state = fmt.Sprintf("%d other ticket(s) open; ", in.OpenTasks)
+		if len(others) > 0 {
+			state = fmt.Sprintf("%d other ticket(s) open; still stopped: ", in.OpenTasks) + stoppedList(others) + "; "
+		}
+	} else if len(others) > 0 {
 		state = "no ticket is running; still stopped: " + stoppedList(others) + "; "
 	}
 	if in.NewestStatus != "stopped" {

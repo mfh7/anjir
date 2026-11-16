@@ -108,7 +108,7 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 	feedCancel()
 	<-feedDone
 
-	// Final flush before notifyResult, with a detached context.
+	// Final flush before notifyResultIn, with a detached context.
 	flushCtx, flushCancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer flushCancel()
 	if !a.opts.NoNotify && os.Getenv("HERDR_PANE_ID") != "" {
@@ -116,7 +116,7 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 		feedLog.result(err)
 	}
 
-	a.notifyResult(ctx, hc, l, id)
+	a.notifyResultIn(ctx, hc, l, repo, id)
 
 	if p.KeepPanes && id != "" {
 		fmt.Fprintf(a.stderr(), "anjir2: panes of %s kept open; close them with: anjir2 clean\n", id)
