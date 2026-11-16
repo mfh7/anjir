@@ -33,13 +33,14 @@ func fakePlugin(calls *[]string, answers string) install.PluginDeps {
 	}
 }
 
-// isolatePlugin points HOME and CLAUDE_CONFIG_DIR at fresh temp directories and
-// returns the home.
+// isolatePlugin points HOME and CLAUDE_CONFIG_DIR at fresh temp directories,
+// moves the cwd out of any repository, and returns the home.
 func isolatePlugin(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	t.Chdir(t.TempDir())
 	return home
 }
 

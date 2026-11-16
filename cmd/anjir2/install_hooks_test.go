@@ -16,6 +16,7 @@ func TestInstallPrintHooksPrintsSnippetWritesNothing(t *testing.T) {
 	claudeDir := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("CLAUDE_CONFIG_DIR", claudeDir)
+	t.Chdir(t.TempDir())
 
 	var cmdErr error
 	stdout, _ := capture(t, func() {
@@ -68,6 +69,7 @@ func TestInstallPrintHooksPrintsSnippetWritesNothing(t *testing.T) {
 func TestInstallPrintHooksRejectsOtherFlags(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Chdir(t.TempDir())
 	for _, args := range [][]string{
 		{"claude", "--print-hooks", "--dest", t.TempDir()},
 		{"claude", "--print-hooks", "--dest="},
@@ -87,6 +89,7 @@ func TestInstallPrintHooksRejectsOtherFlags(t *testing.T) {
 func TestInstallPrintHooksPrintsSessionStart(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Chdir(t.TempDir())
 
 	var cmdErr error
 	stdout, _ := capture(t, func() {

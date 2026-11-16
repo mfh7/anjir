@@ -11,13 +11,14 @@ import (
 	"github.com/mfh7/anjir/v2/internal/install"
 )
 
-// isolateHome points HOME at a temp dir and clears CLAUDE_CONFIG_DIR, so no
-// command under test can reach the real home directory.
+// isolateHome points HOME at a temp dir, clears CLAUDE_CONFIG_DIR, and moves
+// the cwd out of any repository, away from the real home directory.
 func isolateHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Chdir(t.TempDir())
 	return home
 }
 
@@ -141,6 +142,30 @@ func TestInstallRefusalPrintsEveryStep(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(foreign); string(b) != "my own writer skill\n" {
 		t.Errorf("foreign file changed: %q", b)
+	}
+}
+
+// TestInstallTestsDoNotReadTheRealRepo: install reads the project.toml of the
+// repository at the cwd, never the one of the checkout that holds the test.
+func TestInstallTestsDoNotReadTheRealRepo(t *testing.T) {
+	requireGit(t)
+	isolateHome(t)
+	repo := initRepo(t)
+	if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	project := filepath.Join(repo, ".anjir2", "project.toml")
+	if err := os.WriteFile(project, []byte("test_cmd = \"true\"\n[models.\"x/y\"]\nflavor = \"x\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(repo)
+	err := cmdInstall(context.Background(), []string{"--dest", t.TempDir()})
+	if err == nil || !strings.Contains(err.Error(), project) {
+		t.Fatalf("error = %v, want the config refusal naming %s", err, project)
+	}
+	t.Chdir(t.TempDir())
+	if err := cmdInstall(context.Background(), []string{"--dest", t.TempDir()}); err != nil {
+		t.Fatalf("cmdInstall outside a repository: %v", err)
 	}
 }
 
