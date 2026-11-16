@@ -75,6 +75,10 @@ type ContinueInput struct {
 	ReviewerOverride bool
 	// TipOnBase is true when the branch holds no commit outside the base.
 	TipOnBase bool
+	// ForkUnknown is true when the merge base of the branch and the base
+	// cannot be read; the writer branch then refuses instead of reading an
+	// unknown fork as leftover commits.
+	ForkUnknown bool
 }
 
 // ContinuePlan is the decision: the stage, the checkpoint it follows and the
@@ -96,7 +100,13 @@ type ContinuePlan struct {
 	// AfterCrash marks a plan that takes over a task a dead client left
 	// working or in review; the cause check is skipped.
 	AfterCrash bool
-	Reason     string
+	// Leftover is true when the earlier writer's work is still there:
+	// uncommitted changes, commits outside the base, or both.
+	Leftover bool
+	// LeftoverBase is the fork sha the writer note names; ContinueWith sets
+	// it after the plan.
+	LeftoverBase string
+	Reason       string
 }
 
 // PlanContinue decides, without any side effect, whether a stopped task can
@@ -142,7 +152,7 @@ func PlanContinue(in ContinueInput) ContinuePlan {
 	if !in.WorktreeExists {
 		return refuse("the worktree %s is missing", in.Worktree)
 	}
-	if !in.WorktreeClean {
+	if !in.WorktreeClean && !writerLeftover(in) {
 		return refuse("the worktree %s is not clean; commit or discard its changes first", in.Worktree)
 	}
 	for _, run := range in.Runs {
@@ -168,10 +178,10 @@ func PlanContinue(in ContinueInput) ContinuePlan {
 			return withReviewerOverride(in, plan)
 		}
 		if writerRerunRuns(in.Runs, in.Request.Seat) {
-			if !in.TipOnBase {
-				return refuse("the writer left a commit with no checkpoint; continue cannot pick that up yet")
+			if in.ForkUnknown {
+				return refuse("the merge base of the task branch and the base cannot be read; continue cannot tell the earlier writer's commits")
 			}
-			plan := ContinuePlan{Next: NextWriter}
+			plan := ContinuePlan{Next: NextWriter, Leftover: !in.WorktreeClean || !in.TipOnBase}
 			plan.AfterCrash = crash
 			return withReviewerOverride(in, plan)
 		}
@@ -240,6 +250,27 @@ func writerRerunRuns(runs []ledger.Run, seat string) bool {
 		}
 	}
 	return written
+}
+
+// writerLeftover reports whether the no-checkpoint writer case applies: only
+// brief and writer runs, none running, no checkpoint and a continue still
+// allowed. That case keeps the earlier writer's work.
+func writerLeftover(in ContinueInput) bool {
+	if in.Continues >= continueLimit {
+		return false
+	}
+	if _, ok, reason := lastCheckpointOf(in.Events); ok || reason != "" {
+		return false
+	}
+	if !writerRerunRuns(in.Runs, in.Request.Seat) {
+		return false
+	}
+	for _, run := range in.Runs {
+		if run.Status == "running" {
+			return false
+		}
+	}
+	return true
 }
 
 // planFromCheckpoint decides the stage a checkpoint boundary continues at.

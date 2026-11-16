@@ -3,16 +3,16 @@ package flow
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
-const (
-	writerLeftCommit = "the writer left a commit with no checkpoint; continue cannot pick that up yet"
-	writerNoPickup   = "stopped inside the writer stage; continue cannot pick that up yet"
-)
+const writerNoPickup = "stopped inside the writer stage; continue cannot pick that up yet"
 
 // writerStopInput is a stopped task whose brief passed and whose writer run
 // ended with no checkpoint.
@@ -35,19 +35,21 @@ func TestPlanContinueWriterNoCommitRunsWriter(t *testing.T) {
 	}
 }
 
-func TestPlanContinueWriterLeftCommitRefused(t *testing.T) {
+func TestPlanContinueWriterLeftCommitRuns(t *testing.T) {
 	in := writerStopInput(t)
 	in.TipOnBase = false
-	if plan := PlanContinue(in); plan.Reason != writerLeftCommit {
-		t.Fatalf("reason = %q, want %q", plan.Reason, writerLeftCommit)
+	plan := PlanContinue(in)
+	if plan.Reason != "" || plan.Next != NextWriter || !plan.Leftover {
+		t.Fatalf("plan = %+v, want the writer with the leftover", plan)
 	}
 }
 
-func TestPlanContinueWriterDirtyStillRefused(t *testing.T) {
+func TestPlanContinueWriterDirtyRuns(t *testing.T) {
 	in := writerStopInput(t)
 	in.WorktreeClean = false
-	if plan := PlanContinue(in); !strings.Contains(plan.Reason, "is not clean") {
-		t.Fatalf("reason = %q, want the not-clean refusal", plan.Reason)
+	plan := PlanContinue(in)
+	if plan.Reason != "" || plan.Next != NextWriter || !plan.Leftover {
+		t.Fatalf("plan = %+v, want the writer with the leftover", plan)
 	}
 }
 
@@ -133,9 +135,117 @@ func TestContinueTipOnBaseMergeBaseError(t *testing.T) {
 	id := seedWriterStop(t, e)
 	e.git.mergeBaseFn = func(string, string) (string, error) { return "", errors.New("no merge base") }
 
-	continueRefusal(t, e, id, writerLeftCommit)
+	continueRefusal(t, e, id, "the merge base of the task branch and the base cannot be read; continue cannot tell the earlier writer's commits")
 	if got := dispatchLines(t, e.led, id); len(got) != 0 {
 		t.Fatalf("dispatch lines = %q, want none: no claim taken", got)
 	}
 	wantStatus(t, e.led, id, "stopped")
+}
+
+// TestContinueWriterPromptNamesLeftover: a dirty worktree puts the continue
+// note and the fork sha in the new writer's prompt; a clean worktree on the
+// base keeps today's prompt.
+func TestContinueWriterPromptNamesLeftover(t *testing.T) {
+	t.Run("dirty worktree", func(t *testing.T) {
+		e := newEnv(t)
+		withOther(&e)
+		id := seedWriterStop(t, e)
+		e.git.clean = false
+		e.herdr.onRun = routeRuns(e, e.workerReports("did the thing"), okVerdict)
+
+		if _, err := Continue(context.Background(), e.deps, e.repo, e.project, id, false); err != nil {
+			t.Fatalf("Continue: %v", err)
+		}
+		prompt := e.herdr.argvs[0][len(e.herdr.argvs[0])-1]
+		if !strings.Contains(prompt, "stopped outside (for example a provider quota)") {
+			t.Fatalf("writer prompt = %q, want the continue note", prompt)
+		}
+		if !strings.Contains(prompt, "sha-1..HEAD") {
+			t.Fatalf("writer prompt = %q, want the fork sha in the note", prompt)
+		}
+	})
+	t.Run("clean on base", func(t *testing.T) {
+		e := newEnv(t)
+		withOther(&e)
+		id := seedWriterStop(t, e)
+		e.herdr.onRun = routeRuns(e, e.workerReports("did the thing"), okVerdict)
+
+		if _, err := Continue(context.Background(), e.deps, e.repo, e.project, id, false); err != nil {
+			t.Fatalf("Continue: %v", err)
+		}
+		prompt := e.herdr.argvs[0][len(e.herdr.argvs[0])-1]
+		if strings.Contains(prompt, "stopped outside (for example a provider quota)") {
+			t.Fatalf("writer prompt = %q, want no continue note", prompt)
+		}
+	})
+}
+
+// TestContinueWriterCommitsLeftoverAtReport: the report's one commit holds the
+// earlier writer's leftover change and the new change, and the written
+// checkpoint follows the report.
+func TestContinueWriterCommitsLeftoverAtReport(t *testing.T) {
+	e := newEnv(t)
+	withOther(&e)
+	e.repo = initRepo(t)
+	e.deps.Git = Gitx{}
+	id := seedWriterStop(t, e)
+	dir := filepath.Join(e.project.WorktreesDir, id)
+	git(t, e.repo, "worktree", "add", "-b", "t/1-stop", dir, "main")
+	if err := os.WriteFile(filepath.Join(dir, "leftover.txt"), []byte("leftover\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var committed []string
+	var branchCommits string
+	e.deps.TestRunner = func(_ context.Context, dir, _ string) (string, error) {
+		committed = strings.Fields(git(t, dir, "show", "--name-only", "--pretty=format:", "HEAD"))
+		branchCommits = git(t, dir, "rev-list", "--count", "main..HEAD")
+		return "ok", nil
+	}
+	e.herdr.onRun = routeRuns(e, func(dir string, argv []string) {
+		if err := os.WriteFile(filepath.Join(dir, "new.txt"), []byte("new\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		e.workerReports("did the thing")(dir, argv)
+	}, okVerdict)
+
+	if _, err := Continue(context.Background(), e.deps, e.repo, e.project, id, false); err != nil {
+		t.Fatalf("Continue: %v", err)
+	}
+	if len(committed) != 2 || !slices.Contains(committed, "leftover.txt") || !slices.Contains(committed, "new.txt") {
+		t.Fatalf("commit files = %q, want the leftover and the new change in one commit", committed)
+	}
+	if branchCommits != "1" {
+		t.Fatalf("commits on the branch = %s, want 1", branchCommits)
+	}
+	if got := countStage(checkpoints(t, e.led, id), "written"); got != 1 {
+		t.Fatalf("written checkpoints = %d, want 1", got)
+	}
+	events := mustEvents(t, e, id)
+	reportAt, writtenAt := -1, -1
+	for i, event := range events {
+		switch {
+		case event.Kind == "report":
+			reportAt = i
+		case event.Kind == "checkpoint" && strings.Contains(event.Line, `"stage":"written"`):
+			writtenAt = i
+		}
+	}
+	if reportAt < 0 || writtenAt < 0 || writtenAt < reportAt {
+		t.Fatalf("report at %d, written checkpoint at %d; want the checkpoint after the report", reportAt, writtenAt)
+	}
+}
+
+// TestContinueLineNamesLeftover: the continue line names the kept work only
+// when the plan has a leftover.
+func TestContinueLineNamesLeftover(t *testing.T) {
+	plan := ContinuePlan{Next: NextWriter, Leftover: true}
+	want := "continue T-1: writer after an outside stop, keeping the earlier writer's work (1 of 3)"
+	if got := continueLine("T-1", plan, 1, 0); got != want {
+		t.Fatalf("line = %q, want %q", got, want)
+	}
+	plan.Leftover = false
+	want = "continue T-1: writer after an outside stop (1 of 3)"
+	if got := continueLine("T-1", plan, 1, 0); got != want {
+		t.Fatalf("line = %q, want %q", got, want)
+	}
 }

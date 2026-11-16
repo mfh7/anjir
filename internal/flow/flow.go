@@ -310,15 +310,16 @@ func runTask(ctx context.Context, d Deps, repo string, p config.Project, r Reque
 	if err != nil {
 		return id, t.fail(ctx, d, fmt.Sprintf("create scratch dir: %v", err), outside(err))
 	}
-	if err := t.fromBrief(ctx, d, scratchDir, false); err != nil {
+	if err := t.fromBrief(ctx, d, scratchDir, false, ""); err != nil {
 		return id, err
 	}
 	return id, nil
 }
 
 // fromBrief runs the brief round and the stages after it; skipBrief keeps a
-// recorded verdict from a second brief review.
-func (t *taskState) fromBrief(ctx context.Context, d Deps, scratchDir string, skipBrief bool) error {
+// recorded verdict from a second brief review, and a non-empty note is
+// appended to the writer prompt.
+func (t *taskState) fromBrief(ctx context.Context, d Deps, scratchDir string, skipBrief bool, note string) error {
 	if !skipBrief {
 		if err := briefReview(ctx, d, t); err != nil {
 			return err
@@ -331,7 +332,11 @@ func (t *taskState) fromBrief(ctx context.Context, d Deps, scratchDir string, sk
 		return err
 	}
 
-	w, err := t.startWriter(ctx, d, workerSession{prompt: workerPromptWithRules(t.req.WriterProfile, t.req.WriterTextRule, t.req.WriterUserRules, t.req.Prompt, d.agentPrompt(t.id, t.dir), t.req.Scope), scratchDir: scratchDir, label: "worker"})
+	prompt := t.req.Prompt
+	if note != "" {
+		prompt += "\n\n" + note
+	}
+	w, err := t.startWriter(ctx, d, workerSession{prompt: workerPromptWithRules(t.req.WriterProfile, t.req.WriterTextRule, t.req.WriterUserRules, prompt, d.agentPrompt(t.id, t.dir), t.req.Scope), scratchDir: scratchDir, label: "worker"})
 	if err != nil {
 		return err
 	}

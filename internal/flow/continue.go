@@ -17,6 +17,10 @@ import (
 // read the findings is gone, but its work is still in the worktree.
 const continueFixNote = "an earlier session of this task stopped; the review findings below are for the work in this worktree."
 
+// continueWriterNote tells the new writer run that an earlier run's work is
+// still in the worktree; %s is the fork sha.
+const continueWriterNote = "This task stopped outside (for example a provider quota) during an earlier writer run, before its report. That run's work is still in this worktree: uncommitted changes (git status, git diff) and commits since the base (git log --oneline %s..HEAD). Read it first, keep what is right, finish the task and file the report as usual."
+
 // Continue runs a stopped task on from its stage boundary after an outside
 // stop, with the normal rules; a dry run returns the plan and writes nothing.
 func Continue(ctx context.Context, d Deps, repo string, p config.Project, id string, dryRun bool) (string, error) {
@@ -91,18 +95,28 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 		}
 	}
 	tipOnBase := false
+	forkUnknown := false
+	fork := ""
 	if tip != "" {
-		fork, err := d.Git.MergeBase(repo, base, tip)
-		tipOnBase = err == nil && fork == tip
+		fork, err = d.Git.MergeBase(repo, base, tip)
+		if err != nil {
+			forkUnknown = true
+		} else {
+			tipOnBase = fork == tip
+		}
 	}
 	plan := PlanContinue(ContinueInput{
 		Task: task, Request: r, HasRequest: ok, Worktree: worktree,
 		Events: events, Runs: runs, WorktreeExists: exists, WorktreeClean: clean,
 		Tip: tip, Continues: used, ClientDead: clientDead,
 		ReviewerOverride: opts.Reviewer != (Lane{}), TipOnBase: tipOnBase,
+		ForkUnknown: forkUnknown,
 	})
 	if plan.Reason != "" {
 		return id, errors.New(continueRefused + plan.Reason)
+	}
+	if plan.Leftover {
+		plan.LeftoverBase = fork
 	}
 	findings, err := d.continueFindings(id, plan)
 	if err != nil {
@@ -279,6 +293,9 @@ func continueLine(id string, plan ContinuePlan, n, pid int) string {
 		return fmt.Sprintf("continue %s: continued after a hand writer (%d of %d)", id, n, continueLimit)
 	}
 	if plan.Next == NextWriter {
+		if plan.Leftover {
+			return fmt.Sprintf("continue %s: writer after an outside stop, keeping the earlier writer's work (%d of %d)", id, n, continueLimit)
+		}
 		return fmt.Sprintf("continue %s: writer after an outside stop (%d of %d)", id, n, continueLimit)
 	}
 	if plan.Next == NextBrief {
@@ -329,7 +346,11 @@ func (t *taskState) continueFrom(ctx context.Context, d Deps, plan ContinuePlan,
 		if err != nil {
 			return t.fail(ctx, d, fmt.Sprintf("read the events: %v", err), outside(err))
 		}
-		return t.fromBrief(ctx, d, scratchDir, briefVerdictRecorded(events))
+		note := ""
+		if plan.Leftover && plan.Next == NextWriter {
+			note = fmt.Sprintf(continueWriterNote, plan.LeftoverBase)
+		}
+		return t.fromBrief(ctx, d, scratchDir, briefVerdictRecorded(events), note)
 	default:
 		return t.fail(ctx, d, fmt.Sprintf("continue cannot start at the stage %q", plan.Next), errors.New("unknown continue stage"))
 	}

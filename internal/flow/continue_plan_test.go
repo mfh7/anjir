@@ -148,14 +148,14 @@ func TestContinuePlanTable(t *testing.T) {
 			reason: "continue is limited to 3",
 		},
 		{
-			name: "no checkpoint is inside the writer",
+			name: "no checkpoint with a writer commit continues at the writer",
 			build: func(t *testing.T) ContinueInput {
 				in, _ := planInputBase(t, TierOneShot)
 				in.Request.Seat = "code-writer"
 				in.Runs = []ledger.Run{{ID: 1, Role: "code-writer", Status: "done"}}
 				return in
 			},
-			reason: "the writer left a commit with no checkpoint",
+			next: NextWriter,
 		},
 		{
 			name: "written continues at the gate",
@@ -445,17 +445,31 @@ func TestPlanContinueBriefRoundStopRunsBriefAgain(t *testing.T) {
 	})
 }
 
-// TestPlanContinueWriterStopStillRefused: a task with a writer run, no
-// checkpoint and a commit on the branch is refused with the rule-3 reason.
-func TestPlanContinueWriterStopStillRefused(t *testing.T) {
+// TestPlanContinueWriterStopWithCommitRuns: a task with a writer run, no
+// checkpoint and a commit on the branch continues at the writer with the
+// earlier work kept.
+func TestPlanContinueWriterStopWithCommitRuns(t *testing.T) {
 	in, _ := planInputBase(t, TierOneShot)
 	in.Request.Seat = "code-writer"
 	in.Runs = []ledger.Run{{ID: 1, Role: "code-writer", Status: "done"}}
 
 	plan := PlanContinue(in)
-	want := "the writer left a commit with no checkpoint; continue cannot pick that up yet"
-	if plan.Reason != want {
-		t.Fatalf("reason = %q, want %q", plan.Reason, want)
+	if plan.Reason != "" || plan.Next != NextWriter || !plan.Leftover {
+		t.Fatalf("plan = %+v, want the writer with the leftover", plan)
+	}
+}
+
+// TestPlanContinueDirtyAfterCheckpointStillRefused: a written checkpoint keeps
+// the clean-worktree refusal, whatever the runs are.
+func TestPlanContinueDirtyAfterCheckpointStillRefused(t *testing.T) {
+	in, log := planInputBase(t, TierOneShot)
+	log.checkpoint(t, checkpoint{Stage: "written", SHA: "sha-a", Harness: "fake", Model: "model-a"})
+	in.Events = log.events
+	in.WorktreeClean = false
+
+	plan := PlanContinue(in)
+	if !strings.Contains(plan.Reason, "is not clean") {
+		t.Fatalf("reason = %q, want the not-clean refusal", plan.Reason)
 	}
 }
 
