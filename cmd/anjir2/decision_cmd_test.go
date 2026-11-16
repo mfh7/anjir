@@ -105,16 +105,28 @@ func TestDecisionAddUsageErrors(t *testing.T) {
 	}
 }
 
-// TestDecisionAddInvalidBy: --by must be user or architect; another value is
-// an error with the message, and nothing is recorded.
+// TestDecisionAddInvalidBy: --by must be user, architect or delegate; an
+// unknown or explicitly empty value is an error, and nothing is recorded.
 func TestDecisionAddInvalidBy(t *testing.T) {
-	fake := &fakeDecision{id: 1}
-	_, err := runDecisionWith(t, fake.deps(), "add", "Q", "A", "--by", "manager")
-	if err == nil || !strings.Contains(err.Error(), "--by must be user or architect") {
-		t.Fatalf("error = %v, want the --by message", err)
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{"add unknown", []string{"add", "Q", "A", "--by", "manager"}},
+		{"add empty", []string{"add", "Q", "A", "--by", ""}},
+		{"answer empty", []string{"answer", "D-1", "A", "--by", ""}},
 	}
-	if len(fake.calls) != 0 {
-		t.Errorf("recorded %v for --by manager; want nothing", fake.calls)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := &fakeDecision{id: 1}
+			_, err := runDecisionWith(t, fake.deps(), tt.args...)
+			if err == nil || !strings.Contains(err.Error(), "--by must be user, architect or delegate") {
+				t.Fatalf("error = %v, want the --by message", err)
+			}
+			if len(fake.calls) != 0 {
+				t.Errorf("recorded %v; want nothing", fake.calls)
+			}
+		})
 	}
 }
 
@@ -237,5 +249,17 @@ func TestDecisionLsJSONAnsweredAt(t *testing.T) {
 		} else if got != "" {
 			t.Errorf("row %d answered_at = %q, want empty", i, got)
 		}
+	}
+}
+
+// TestDecisionAddByDelegate: --by delegate reaches the add func unchanged.
+func TestDecisionAddByDelegate(t *testing.T) {
+	fake := &fakeDecision{id: 3}
+	out, err := runDecisionWith(t, fake.deps(), "add", "Q", "A", "--by", "delegate")
+	if err != nil || out != "recorded decision D-3\n" {
+		t.Fatalf("add = %q, %v; want the recorded line", out, err)
+	}
+	if want := []string{"/fake/repo|Q|A|delegate|"}; strings.Join(fake.calls, ";") != strings.Join(want, ";") {
+		t.Errorf("add calls = %v, want %v", fake.calls, want)
 	}
 }

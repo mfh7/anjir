@@ -107,7 +107,7 @@ func handoffRuleMarker(text string) error {
 		if r := []rune(shown); len(r) > 80 {
 			shown = string(r[:80])
 		}
-		return fmt.Errorf("handoff: line %d looks like a rule (%q); record rules with: anjir2 decision add \"<question>\" \"<answer>\" --by user|architect", i+1, shown)
+		return fmt.Errorf("handoff: line %d looks like a rule (%q); record rules with: anjir2 decision add \"<question>\" \"<answer>\" --by user|architect|delegate", i+1, shown)
 	}
 	return nil
 }

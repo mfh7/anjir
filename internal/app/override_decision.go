@@ -53,9 +53,9 @@ func ParseDecisionID(s string) (int64, error) {
 
 // checkOverrideDecision refuses a run that carries lane overrides, or the
 // --reviewer-over-cap waiver, unless the decision named by decision backs
-// them: it exists, is answered, was decided by the user or the architect, and
-// its answer names every override value and the waiver. It returns the
-// decision id to record, or 0 when the run has none of them.
+// them: it exists, is answered, was decided by the user, the architect or a
+// delegate, and its answer names every override value and the waiver. It
+// returns the decision id to record, or 0 when the run has none of them.
 func checkOverrideDecision(l *ledger.Ledger, req flow.Request, decision string) (int64, error) {
 	given := overrides(req)
 	if len(given) == 0 && req.ReviewerOverCap == "" {
@@ -90,8 +90,8 @@ func checkOverrideDecision(l *ledger.Ledger, req flow.Request, decision string) 
 		return 0, fmt.Errorf("run: decision D-%d does not exist", id)
 	case d.Open:
 		return 0, fmt.Errorf("run: decision D-%d is not answered yet", id)
-	case d.DecidedBy != "user" && d.DecidedBy != "architect":
-		return 0, fmt.Errorf("run: decision D-%d was answered by %s; overrides need an answer by the user or the architect", id, d.DecidedBy)
+	case d.DecidedBy != "user" && d.DecidedBy != "architect" && d.DecidedBy != "delegate":
+		return 0, fmt.Errorf("run: decision D-%d was answered by %s; overrides need an answer by the user, the architect or a delegate", id, d.DecidedBy)
 	}
 	for _, o := range given {
 		if !containsToken(d.Answer, strings.TrimSpace(o.value)) {

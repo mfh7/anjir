@@ -82,9 +82,9 @@ Commands:
                              and offer plugins (claude, pi: humanizer and antislop; codex: antislop)
                              through the harness installers; it asks first and never installs without a yes
   occupancy [--json]         per seat and model: what the ledger shows each model has done, and its advisory evidence ceiling
-  decision add "<question>" "<answer>" --by user|architect [--why "..."]   record a project decision
+  decision add "<question>" "<answer>" --by user|architect|delegate [--why "..."]   record a project decision
   decision add "<question>" --open [--why "..."]   record a question with no answer yet
-  decision answer D-n "<answer>" --by user|architect   answer an open decision
+  decision answer D-n "<answer>" --by user|architect|delegate   answer an open decision
   decision ls [--open] [--json]   list the recorded decisions, oldest first (open ones show OPEN)
   rule add|change|lock|retire|ls|record   the user's rules in ~/.anjir2/rules.toml and their history
                              (add --words "<text>" | --words-file <path>; lock --off unlocks; ls --json)

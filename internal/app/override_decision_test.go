@@ -165,7 +165,7 @@ func TestCheckOverrideDecisionAnsweredByOther(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	// The ledger's methods only write user or architect; a row by anyone else
+	// The ledger's methods only write user, architect or delegate; a row by anyone else
 	// has to be written under the ledger's feet.
 	id, err := l.AddOpenDecision("q", "")
 	if err != nil {
@@ -329,5 +329,23 @@ func TestZeroOptsRefusesOverrideWithoutDecision(t *testing.T) {
 	_, err := New(Opts{}).Run(context.Background(), repo, flow.Request{Title: "T", Prompt: "p", Model: "sonnet-5"})
 	if err == nil || !strings.Contains(err.Error(), "--decision") {
 		t.Fatalf("error = %v, want the override refusal", err)
+	}
+}
+
+// TestCheckOverrideDecisionDelegate: a lane override accepts an answer by a
+// delegate that names the lane.
+func TestCheckOverrideDecisionDelegate(t *testing.T) {
+	l, err := ledger.Open(filepath.Join(t.TempDir(), "ledger.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	id, err := l.AddDecision("q", "use sonnet-5", "delegate", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := checkOverrideDecision(l, flow.Request{Model: "sonnet-5"}, "D-1")
+	if err != nil || got != id {
+		t.Fatalf("checkOverrideDecision = %d, %v; want %d, nil", got, err, id)
 	}
 }

@@ -23,8 +23,8 @@ func init() {
 // usageDecisionAdd and usageDecisionLs are the lines a bad decision command
 // line returns; usageDecision is the one for a missing or unknown subcommand.
 const (
-	usageDecisionAdd    = `usage: anjir2 decision add "<question>" "<answer>" --by user|architect [--why "..."]  or  anjir2 decision add "<question>" --open [--why "..."]`
-	usageDecisionAnswer = `usage: anjir2 decision answer D-n "<answer>" --by user|architect`
+	usageDecisionAdd    = `usage: anjir2 decision add "<question>" "<answer>" --by user|architect|delegate [--why "..."]  or  anjir2 decision add "<question>" --open [--why "..."]`
+	usageDecisionAnswer = `usage: anjir2 decision answer D-n "<answer>" --by user|architect|delegate`
 	usageDecisionLs     = "usage: anjir2 decision ls [--open] [--json]"
 	usageDecision       = usageDecisionAdd + "\n" + usageDecisionAnswer + "\n" + usageDecisionLs
 )
@@ -71,7 +71,7 @@ func runDecision(args []string, stdout io.Writer, d decisionDeps) error {
 func runDecisionAdd(args []string, stdout io.Writer, d decisionDeps) error {
 	fs := flag.NewFlagSet("decision add", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	by := fs.String("by", "", "who decided: user or architect (required)")
+	by := fs.String("by", "", "who decided: user, architect or delegate (required)")
 	why := fs.String("why", "", "the reason (optional)")
 	open := fs.Bool("open", false, "record a question with no answer yet")
 	pos, err := parseArgs(fs, args)
@@ -79,7 +79,7 @@ func runDecisionAdd(args []string, stdout io.Writer, d decisionDeps) error {
 		return errors.New(usageDecisionAdd)
 	}
 	if *open {
-		if len(pos) != 1 || *by != "" {
+		if len(pos) != 1 || setFlag(fs, "by") {
 			return errors.New(usageDecisionAdd)
 		}
 		repo, err := d.repo()
@@ -93,11 +93,11 @@ func runDecisionAdd(args []string, stdout io.Writer, d decisionDeps) error {
 		fmt.Fprintf(stdout, "recorded open decision D-%d\n", id)
 		return nil
 	}
-	if len(pos) != 2 || *by == "" {
+	if len(pos) != 2 || !setFlag(fs, "by") {
 		return errors.New(usageDecisionAdd)
 	}
-	if *by != "user" && *by != "architect" {
-		return fmt.Errorf("--by must be user or architect, got %q", *by)
+	if !validDeciderFlag(*by) {
+		return fmt.Errorf("--by must be user, architect or delegate, got %q", *by)
 	}
 	repo, err := d.repo()
 	if err != nil {
@@ -116,13 +116,13 @@ func runDecisionAdd(args []string, stdout io.Writer, d decisionDeps) error {
 func runDecisionAnswer(args []string, stdout io.Writer, d decisionDeps) error {
 	fs := flag.NewFlagSet("decision answer", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	by := fs.String("by", "", "who answered: user or architect (required)")
+	by := fs.String("by", "", "who answered: user, architect or delegate (required)")
 	pos, err := parseArgs(fs, args)
-	if err != nil || len(pos) != 2 || *by == "" {
+	if err != nil || len(pos) != 2 || !setFlag(fs, "by") {
 		return errors.New(usageDecisionAnswer)
 	}
-	if *by != "user" && *by != "architect" {
-		return fmt.Errorf("--by must be user or architect, got %q", *by)
+	if !validDeciderFlag(*by) {
+		return fmt.Errorf("--by must be user, architect or delegate, got %q", *by)
 	}
 	num, ok := strings.CutPrefix(pos[0], "D-")
 	id, err := strconv.ParseInt(num, 10, 64)
@@ -138,6 +138,22 @@ func runDecisionAnswer(args []string, stdout io.Writer, d decisionDeps) error {
 	}
 	fmt.Fprintf(stdout, "answered decision D-%d\n", id)
 	return nil
+}
+
+// setFlag reports whether fs saw name on the command line.
+func setFlag(fs *flag.FlagSet, name string) bool {
+	set := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == name {
+			set = true
+		}
+	})
+	return set
+}
+
+// validDeciderFlag reports whether by is a decider the ledger accepts.
+func validDeciderFlag(by string) bool {
+	return by == "user" || by == "architect" || by == "delegate"
 }
 
 // decisionJSON is one decision in the --json output.

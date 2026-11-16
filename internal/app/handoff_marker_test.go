@@ -44,7 +44,7 @@ func TestHandoffRuleMarker(t *testing.T) {
 			if !strings.HasPrefix(err.Error(), want) {
 				t.Fatalf("error = %q, want prefix %q", err, want)
 			}
-			if !strings.Contains(err.Error(), `record rules with: anjir2 decision add "<question>" "<answer>" --by user|architect`) {
+			if !strings.Contains(err.Error(), `record rules with: anjir2 decision add "<question>" "<answer>" --by user|architect|delegate`) {
 				t.Fatalf("error %q does not point to the decision command", err)
 			}
 		})

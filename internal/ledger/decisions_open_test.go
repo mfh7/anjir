@@ -119,3 +119,24 @@ PRAGMA user_version=5;`)
 		t.Fatalf("migrated decisions = %+v, %v", ds, err)
 	}
 }
+
+// TestAnswerDecisionDelegate: an open decision answered by a delegate closes
+// with that decider.
+func TestAnswerDecisionDelegate(t *testing.T) {
+	l, err := Open(filepath.Join(t.TempDir(), "ledger.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	id, err := l.AddOpenDecision("Which lane?", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.AnswerDecision(id, "the high lane", "delegate"); err != nil {
+		t.Fatalf("AnswerDecision by delegate: %v", err)
+	}
+	ds, err := l.Decisions()
+	if err != nil || len(ds) != 1 || ds[0].Open || ds[0].Answer != "the high lane" || ds[0].DecidedBy != "delegate" {
+		t.Fatalf("answered decision = %+v, %v; want a closed row by delegate", ds, err)
+	}
+}

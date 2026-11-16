@@ -33,12 +33,11 @@ type Decision struct {
 	AnsweredAt time.Time
 }
 
-// AddDecision records a decision and returns its id. decidedBy must be "user"
-// or "architect"; question and answer must not be blank; the limits are in
-// runes. The time is now, in UTC.
+// AddDecision records a decision and returns its id. decidedBy must be "user",
+// "architect" or "delegate"; question and answer must not be blank (limit in runes).
 func (l *Ledger) AddDecision(question, answer, decidedBy, why string) (int64, error) {
-	if decidedBy != "user" && decidedBy != "architect" {
-		return 0, fmt.Errorf("decided-by must be user or architect, got %q", decidedBy)
+	if !validDecider(decidedBy) {
+		return 0, fmt.Errorf("decided-by must be user, architect or delegate, got %q", decidedBy)
 	}
 	if strings.TrimSpace(question) == "" {
 		return 0, errors.New("question is empty")
@@ -96,12 +95,18 @@ func (l *Ledger) AddOpenDecision(question, why string) (int64, error) {
 	return id, nil
 }
 
+// validDecider reports whether by is one of the three deciders a decision may
+// record: the user, the architect, or a delegate acting on the user's behalf.
+func validDecider(by string) bool {
+	return by == "user" || by == "architect" || by == "delegate"
+}
+
 // AnswerDecision fills the answer of the open decision id. It is an error when
 // the decision does not exist or is already answered: an answer is never
 // overwritten. The original time stays; the answering time is recorded.
 func (l *Ledger) AnswerDecision(id int64, answer, decidedBy string) error {
-	if decidedBy != "user" && decidedBy != "architect" {
-		return fmt.Errorf("decided-by must be user or architect, got %q", decidedBy)
+	if !validDecider(decidedBy) {
+		return fmt.Errorf("decided-by must be user, architect or delegate, got %q", decidedBy)
 	}
 	if strings.TrimSpace(answer) == "" {
 		return errors.New("answer is empty")

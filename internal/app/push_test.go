@@ -587,3 +587,18 @@ func TestPushesEmptyAndOldLedger(t *testing.T) {
 		t.Errorf("user_version = %d, %v; listing migrated the ledger", v, err)
 	}
 }
+
+// TestPushRefusesDelegateApproval: a delegate is not the user, so a push
+// approval written by delegate is refused with the user's-answer text.
+func TestPushRefusesDelegateApproval(t *testing.T) {
+	f := newPushFixture(t, "")
+	before := f.remoteHead(t)
+	id := f.approve(t, "delegate", "push "+f.head)
+	_, err := app.New(app.Opts{}).Push(f.repo, id)
+	if err == nil || !strings.Contains(err.Error(), "a push needs the user's own answer") {
+		t.Fatalf("Push error = %v, want the user's-own-answer refusal", err)
+	}
+	if got := f.remoteHead(t); got != before {
+		t.Errorf("remote main moved to %s", got)
+	}
+}

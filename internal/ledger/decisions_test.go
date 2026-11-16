@@ -273,3 +273,20 @@ func TestDecisionsOlderReadOnlyLedger(t *testing.T) {
 		t.Fatal("a read-only open created the decisions table")
 	}
 }
+
+// TestAddDecisionDelegate: a decision recorded by a delegate keeps that
+// decider, and an unknown decider is refused with the three-value text.
+func TestAddDecisionDelegate(t *testing.T) {
+	l := openTestLedger(t)
+	id, err := l.AddDecision("Q", "A", "delegate", "")
+	if err != nil {
+		t.Fatalf("AddDecision by delegate: %v", err)
+	}
+	got, err := l.Decisions()
+	if err != nil || len(got) != 1 || got[0].ID != id || got[0].DecidedBy != "delegate" {
+		t.Fatalf("decisions = %+v, %v; want one row by delegate", got, err)
+	}
+	if _, err := l.AddDecision("Q2", "A2", "pm", ""); err == nil || !strings.Contains(err.Error(), "decided-by must be user, architect or delegate") {
+		t.Fatalf("AddDecision by pm error = %v, want the decided-by message", err)
+	}
+}
