@@ -34,10 +34,13 @@ type Deps struct {
 	Ledger *ledger.Ledger
 	// Roles names the seats that fill the roles of a run. Run and Resume set it
 	// from the project, so a caller leaves it empty.
-	Roles     Roles
-	Git       Git
-	Herdr     Herdr
-	Harnesses map[string]harness.Harness
+	Roles Roles
+	Git   Git
+	Herdr Herdr
+	// ArchitectNotify sends one line to the architect seat; nil means the project
+	// has no architect seat.
+	ArchitectNotify func(ctx context.Context, line string) error
+	Harnesses       map[string]harness.Harness
 	// ReportDir is where workers drop their reports and report.Wait reads them.
 	ReportDir string
 	// Exe is the absolute path of the anjir2 binary; it goes into the worker
@@ -141,6 +144,8 @@ type Request struct {
 	BriefReviewer Lane
 	// BriefFixed names the stopped task whose brief gaps this run answers.
 	BriefFixed string
+	// FixHold holds this ticket's review fix for an architect note (run --fix-hold).
+	FixHold bool
 	// SpecLane is the lane of the spec phase's two agents, the spec-writer and
 	// the plan-writer. Empty means the request's own lane. It is never the
 	// children's lane: each ticket runs on the request's lane, its reviewer's

@@ -48,10 +48,12 @@ Commands:
   board [--repo DIR] [--once]  the task board: live (q quits), or one frame with --once
   ls                         list tasks
   report T-n "<text>"        file a worker report (the worker agent runs this)
-  note T-n <file|-> [--from <seat>]   file a note for the task's review-fix round (at most 16 KiB;
-                             --none says there is no note); with review.fixhold set the fix is held
-                             until a note arrives or the hold ends, and the note reaches the fix
-                             and the verification prompt
+  note T-n <file|->|--none|--hold [--from <seat>]
+                             file a note for the task's review-fix round (at most 16 KiB;
+                             --none says there is no note, --hold marks the ticket to hold its
+                             fix); with run --fix-hold or note T-n --hold the fix waits up to 10m
+                             for a note (it goes on as soon as one arrives), and the note reaches
+                             the fix and the verification prompt
   set <key> <value>          store a setting (seat.<name>.harness|model|effort, e.g. seat.<writer seat>.harness,
                              seat.<writer seat>.model.<one-shot|reviewed|spec> sets the writer model for one tier,
                              or seat.<spec seat>.harness for the spec tier; the old worker.* and reviewer.* keys still work)

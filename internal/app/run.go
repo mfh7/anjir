@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -166,9 +167,21 @@ func (a *App) flowDeps(l *ledger.Ledger, repo string, p config.Project, hc *herd
 	// nothing for its whole run, so its stall rule is off. Its provider errors
 	// are read from the session file that started with the round.
 	return flow.Deps{
-		Ledger:           l,
-		Git:              flow.Gitx{},
-		Herdr:            hc,
+		Ledger: l,
+		Git:    flow.Gitx{},
+		Herdr:  hc,
+		ArchitectNotify: func(ctx context.Context, line string) error {
+			pane, ok, err := l.Setting(architectPaneKey)
+			if err != nil {
+				return err
+			}
+			if !ok || pane == "" {
+				return errors.New("no architect seat")
+			}
+			ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+			return decisionNotifier(a, repo, l).Notify(ctx, pane, line)
+		},
 		Harnesses:        table,
 		ReportDir:        inbox,
 		Exe:              exe,

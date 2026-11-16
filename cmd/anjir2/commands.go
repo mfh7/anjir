@@ -115,7 +115,7 @@ type appRunner interface {
 // from --facts, else one-shot. A handled failure prints the ID too, then the
 // error.
 func cmdRun(ctx context.Context, args []string) error {
-	const usageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--new a/,b.go] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--reviewer-over-cap] [--brief-fixed T-n] [--decision D-n] [--no-board] [--no-watchdog] [--no-notify]`
+	const usageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--new a/,b.go] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--reviewer-over-cap] [--brief-fixed T-n] [--fix-hold] [--decision D-n] [--no-board] [--no-watchdog] [--no-notify]`
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	harness := fs.String("harness", "", "writer harness (default: the seat.<writer seat>.harness setting, else the roster)")
@@ -133,6 +133,7 @@ func cmdRun(ctx context.Context, args []string) error {
 	rEffort := fs.String("reviewer-effort", "", "reviewer effort (reviewed tier; on a one-shot with --decision: the brief round only)")
 	overCap := fs.Bool("reviewer-over-cap", false, "keep the chosen reviewer lane even over its max_changed_lines cap (needs --decision)")
 	briefFixed := fs.String("brief-fixed", "", "the stopped task (T-n) whose blocking brief gaps this brief answers; the brief review is skipped")
+	fixHold := fs.Bool("fix-hold", false, "hold the review fix for an architect note, at most 10 minutes")
 	decision := fs.String("decision", "", "decision (D-n) that names the harness, model and effort overrides; required when any of them is given")
 	noBoard := fs.Bool("no-board", false, "do not open the board pane automatically")
 	noWatchdog := fs.Bool("no-watchdog", false, "do not start the watchdog automatically")
@@ -192,6 +193,7 @@ func cmdRun(ctx context.Context, args []string) error {
 		Reviewer:        flow.Lane{Harness: *rHarness, Model: *rModel, Effort: *rEffort},
 		ReviewerOverCap: overCapDecision,
 		BriefFixed:      *briefFixed,
+		FixHold:         *fixHold,
 		Scope:           scope,
 		TestCmd:         *testCmd,
 		RequiredTests:   requiredTests,
@@ -238,7 +240,7 @@ func cmdLs(_ context.Context, args []string) error {
 
 // cmdNote files a note for a task's fix round, or records that there is none.
 func cmdNote(_ context.Context, args []string) error {
-	const usageLine = "usage: anjir2 note T-n <file|-> [--from <seat>]  or  anjir2 note T-n --none [--from <seat>]"
+	const usageLine = "usage: anjir2 note T-n <file|-> [--from <seat>]  or  anjir2 note T-n --none [--from <seat>]  or  anjir2 note T-n --hold [--from <seat>]"
 	if len(args) < 2 {
 		return errors.New(usageLine)
 	}
@@ -256,8 +258,9 @@ func cmdNote(_ context.Context, args []string) error {
 		i++
 	}
 	none := source == "--none"
+	hold := source == "--hold"
 	var text []byte
-	if !none {
+	if !none && !hold {
 		var err error
 		if text, err = readNote(source); err != nil {
 			return err
@@ -267,9 +270,13 @@ func cmdNote(_ context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	path, err := app.New(app.Opts{}).Note(repo, taskID, from, text, none)
+	path, err := app.New(app.Opts{}).Note(repo, taskID, from, text, none, hold)
 	if err != nil {
 		return err
+	}
+	if hold {
+		fmt.Println("hold: recorded; it applies only if the review fix has not started")
+		return nil
 	}
 	if none {
 		fmt.Println("note: none")

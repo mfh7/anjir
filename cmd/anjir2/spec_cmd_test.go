@@ -89,3 +89,32 @@ func TestRunUsageNamesSpec(t *testing.T) {
 		t.Fatalf("top-level usage does not name the spec tier:\n%s", usage)
 	}
 }
+
+// TestRunFixHoldFlag: --fix-hold reaches the request; without it the hold is
+// off.
+func TestRunFixHoldFlag(t *testing.T) {
+	t.Run("with the flag", func(t *testing.T) {
+		f := withRunApp(t)
+		repo := initRepo(t)
+		writeProject(t, repo, "true", t.TempDir())
+		t.Chdir(repo)
+		if err := cmdRun(context.Background(), []string{"build it", "--fix-hold"}); err != nil {
+			t.Fatalf("cmdRun: %v", err)
+		}
+		if !f.req.FixHold {
+			t.Fatal("FixHold = false, want true with --fix-hold")
+		}
+	})
+	t.Run("without the flag", func(t *testing.T) {
+		f := withRunApp(t)
+		repo := initRepo(t)
+		writeProject(t, repo, "true", t.TempDir())
+		t.Chdir(repo)
+		if err := cmdRun(context.Background(), []string{"build it"}); err != nil {
+			t.Fatalf("cmdRun: %v", err)
+		}
+		if f.req.FixHold {
+			t.Fatal("FixHold = true, want false without --fix-hold")
+		}
+	})
+}

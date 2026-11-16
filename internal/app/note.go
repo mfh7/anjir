@@ -20,10 +20,14 @@ const noteFromMaxRunes = 40
 // task's inbox and one dispatch event records it. With none it records "no
 // note" and writes no file. from defaults to architect and is cut at 40 runes.
 // A task that is done or closed is refused: a note reaches only an open fix
-// round. It returns the note file's path, empty for none.
-func (a *App) Note(repo, taskID, from string, text []byte, none bool) (string, error) {
+// round. With hold it records the ticket's fix hold and writes no file. It
+// returns the note file's path, empty for none and hold.
+func (a *App) Note(repo, taskID, from string, text []byte, none, hold bool) (string, error) {
 	if strings.TrimSpace(taskID) == "" {
 		return "", errors.New("task id is empty")
+	}
+	if hold && (none || len(text) > 0) {
+		return "", errors.New("note: --hold takes no file and no --none")
 	}
 	from = noteFrom(from)
 	l, err := ledgerFor(repo)
@@ -37,6 +41,9 @@ func (a *App) Note(repo, taskID, from string, text []byte, none bool) (string, e
 	}
 	if task.Status == "done" || task.Status == "closed" {
 		return "", fmt.Errorf("the task is %s; a note reaches only an open fix round", task.Status)
+	}
+	if hold {
+		return "", l.AddEvent(taskID, "dispatch", "fix-hold: "+from)
 	}
 	if none {
 		return "", l.AddEvent(taskID, "dispatch", "note: "+from+" none")

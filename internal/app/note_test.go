@@ -61,7 +61,7 @@ func TestNoteWritesFileAndEvent(t *testing.T) {
 	repo := initRepo(t)
 	id, l := noteTask(t, repo)
 
-	path, err := app.New(app.Opts{}).Note(repo, id, "", []byte("FIX DESIGN: parse the last byte\n"), false)
+	path, err := app.New(app.Opts{}).Note(repo, id, "", []byte("FIX DESIGN: parse the last byte\n"), false, false)
 	if err != nil {
 		t.Fatalf("Note: %v", err)
 	}
@@ -81,6 +81,50 @@ func TestNoteWritesFileAndEvent(t *testing.T) {
 	}
 }
 
+// TestNoteHoldRecordsEvent: --hold records one fix-hold event and writes no
+// file; it refuses a file or --none, and a done task is refused.
+func TestNoteHoldRecordsEvent(t *testing.T) {
+	repo := initRepo(t)
+	id, l := noteTask(t, repo)
+	a := app.New(app.Opts{})
+
+	path, err := a.Note(repo, id, "architect", nil, false, true)
+	if err != nil {
+		t.Fatalf("Note hold: %v", err)
+	}
+	if path != "" {
+		t.Fatalf("note path = %q, want none for a hold", path)
+	}
+	want := "fix-hold: architect"
+	if lines := noteEvents(t, l, id); len(lines) != 1 || lines[0] != want {
+		t.Fatalf("dispatch events = %q, want [%q]", lines, want)
+	}
+	if entries := inboxNotes(t, repo, id); len(entries) != 0 {
+		t.Fatalf("inbox files = %q, want none", entries)
+	}
+	for _, c := range []struct {
+		name string
+		text []byte
+		none bool
+	}{
+		{"text", []byte("a note"), false},
+		{"none", nil, true},
+	} {
+		if _, err := a.Note(repo, id, "architect", c.text, c.none, true); err == nil || !strings.Contains(err.Error(), "note: --hold takes no file and no --none") {
+			t.Fatalf("%s: Note error = %v, want the hold refusal", c.name, err)
+		}
+	}
+	if lines := noteEvents(t, l, id); len(lines) != 1 {
+		t.Fatalf("dispatch events = %q, want only the hold", lines)
+	}
+	if err := l.SetStatus(id, "done"); err != nil {
+		t.Fatalf("SetStatus: %v", err)
+	}
+	if _, err := a.Note(repo, id, "architect", nil, false, true); err == nil || !strings.Contains(err.Error(), "the task is done; a note reaches only an open fix round") {
+		t.Fatalf("done: Note error = %v, want the done refusal", err)
+	}
+}
+
 // TestNoteRefusesOversizedAndClosed: an oversized note and a note for a done
 // task are refused, and neither writes a file.
 func TestNoteRefusesOversizedAndClosed(t *testing.T) {
@@ -89,7 +133,7 @@ func TestNoteRefusesOversizedAndClosed(t *testing.T) {
 	a := app.New(app.Opts{})
 
 	big := strings.Repeat("x", app.NoteMaxBytes+1)
-	if _, err := a.Note(repo, id, "architect", []byte(big), false); err == nil {
+	if _, err := a.Note(repo, id, "architect", []byte(big), false, false); err == nil {
 		t.Fatal("Note: want the oversized note refused")
 	}
 	if lines := noteEvents(t, l, id); len(lines) != 0 {
@@ -101,7 +145,7 @@ func TestNoteRefusesOversizedAndClosed(t *testing.T) {
 	if err := l.SetStatus(id, "done"); err != nil {
 		t.Fatalf("SetStatus: %v", err)
 	}
-	if _, err := a.Note(repo, id, "architect", []byte("a note"), false); err == nil || !strings.Contains(err.Error(), "the task is done; a note reaches only an open fix round") {
+	if _, err := a.Note(repo, id, "architect", []byte("a note"), false, false); err == nil || !strings.Contains(err.Error(), "the task is done; a note reaches only an open fix round") {
 		t.Fatalf("Note error = %v, want the done refusal", err)
 	}
 	if lines := noteEvents(t, l, id); len(lines) != 0 {

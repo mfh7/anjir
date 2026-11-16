@@ -2,6 +2,7 @@ package flow
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -10,13 +11,11 @@ import (
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
-// fixHoldKey is the project setting that holds a fix for an architect note: a
-// Go duration, capped at fixHoldCap. Unset, empty, "0" and an unparsable value
-// are off.
-const fixHoldKey = "review.fixhold"
+// fixHoldMax is the longest a fix waits for an architect note.
+const fixHoldMax = 10 * time.Minute
 
-// fixHoldCap is the longest a fix is held for a note.
-const fixHoldCap = 30 * time.Minute
+// fixHoldPrefix starts the dispatch line that marks a ticket for a fix hold.
+const fixHoldPrefix = "fix-hold: "
 
 // The event lines a note round writes and reads.
 const (
@@ -32,26 +31,19 @@ type fixNote struct {
 	path string
 }
 
-// fixHold reads review.fixhold: a positive duration, capped at fixHoldCap.
-func (d Deps) fixHold() time.Duration {
-	value, ok, err := d.Ledger.Setting(fixHoldKey)
-	if err != nil || !ok {
-		return 0
+// architectNote sends the one line that tells the architect seat a fix waits.
+func (d Deps) architectNote(ctx context.Context, s reviewStep) error {
+	if d.ArchitectNotify == nil {
+		return errors.New("no architect seat")
 	}
-	hold, err := time.ParseDuration(strings.TrimSpace(value))
-	if err != nil || hold <= 0 {
-		return 0
-	}
-	if hold > fixHoldCap {
-		return fixHoldCap
-	}
-	return hold
+	return d.ArchitectNotify(ctx, fmt.Sprintf("%s: blocking code review held for your note (at most 10m): anjir2 note %s <file> | anjir2 note %s --none; findings: anjir2 show %s", s.id, s.id, s.id, s.id))
 }
 
 // fixFindings returns the findings a fix round uses: the reviewer's findings,
 // plus the reference to the architect note filed for this round when there is
-// one. With review.fixhold set and no note yet, it holds the fix for a note
-// first. The verification receives the same text.
+// one. A marked ticket tells the architect seat once, then waits up to
+// fixHoldMax for a note; an unmarked fix starts at once. The verification
+// receives the same text.
 func (d Deps) fixFindings(ctx context.Context, s reviewStep, findings string) (string, error) {
 	events, err := d.Ledger.Events(s.id)
 	if err != nil {
@@ -59,13 +51,24 @@ func (d Deps) fixFindings(ctx context.Context, s reviewStep, findings string) (s
 	}
 	note, filed := noteFor(events)
 	if !filed {
-		hold := d.fixHold()
-		if hold <= 0 {
-			return findings, s.note("dispatch", usesNoNoteLine)
+		held := s.req.FixHold
+		for _, event := range events {
+			if event.Kind == "dispatch" && strings.HasPrefix(event.Line, fixHoldPrefix) {
+				held = true
+				break
+			}
 		}
-		note, filed, err = d.waitFixNote(ctx, s, hold)
-		if err != nil {
-			return "", err
+		if held {
+			if err := d.architectNote(ctx, s); err != nil {
+				if e := s.note("dispatch", fmt.Sprintf("fix: no hold: the architect seat cannot be told (%v)", err)); e != nil {
+					return "", e
+				}
+			} else {
+				note, filed, err = d.waitFixNote(ctx, s, fixHoldMax)
+				if err != nil {
+					return "", err
+				}
+			}
 		}
 	}
 	if !filed || note.path == "" {
