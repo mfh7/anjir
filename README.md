@@ -6,7 +6,7 @@ Anjir 2 is an orchestrator that runs coding agents (Claude Code, pi, opencode, c
 
 ## Prerequisites
 
-- herdr: anjir2 starts each agent in a herdr pane, so run anjir2 inside herdr.
+- herdr: anjir2 starts each agent in a herdr pane, so run anjir2 inside herdr; see [docs/herdr.md](docs/herdr.md).
 - At least one harness on your PATH: `claude`, `pi`, `codex`, `opencode` or `omp`.
 - git: anjir2 works in git repositories and lands each task as one commit.
 - Go 1.27 or later, only if you build from source (see Install).
