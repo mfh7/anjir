@@ -36,14 +36,14 @@ func (d Deps) leaveBlockedLane(ctx context.Context, s reviewStep, rev seat, pb p
 	return laneOut{lane: s.req.Reviewer, label: pb.label, err: werr}
 }
 
-// reviewLanes runs the code review and, while the reviewer's provider is
-// blocked, repeats the round on the next lane of the request's alternatives.
-// Each lane runs at most once. s ends holding the lane that reviewed, for the
+// reviewLanes runs a review round and, while the reviewer's provider is
+// blocked, repeats it on the next lane of the request's alternatives. Each
+// lane runs at most once. s ends holding the lane that reviewed, for the
 // checkpoint and the verification (D-223).
-func (d Deps) reviewLanes(ctx context.Context, s *reviewStep) (verdict, error) {
+func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewStep) (verdict, error), kind string) (verdict, error) {
 	tried := []Lane{s.req.Reviewer}
 	for {
-		v, err := d.review(ctx, *s)
+		v, err := run(*s)
 		var out laneOut
 		if !errors.As(err, &out) {
 			return v, err
@@ -61,7 +61,7 @@ func (d Deps) reviewLanes(ctx context.Context, s *reviewStep) (verdict, error) {
 			reason := fmt.Sprintf("provider error: %s; no reviewer lane left (tried: %s); worktree kept", out.label, strings.Join(names, ", "))
 			return verdict{}, d.stopReview(ctx, *s, seat{}, reason, reason, outside(errors.New(reason)))
 		}
-		line := fmt.Sprintf("lane review %s -> %s: provider blocked (%s)",
+		line := fmt.Sprintf("lane %s %s -> %s: provider blocked (%s)", kind,
 			laneName(out.lane.Harness, out.lane.Model), laneName(next.Harness, next.Model), out.label)
 		if err := s.note("lane", line); err != nil {
 			return verdict{}, d.stopReview(ctx, *s, seat{}, err.Error(), err.Error(), err)

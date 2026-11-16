@@ -136,7 +136,7 @@ func (t *taskState) reviewStage(ctx context.Context, d Deps) error {
 		return err
 	}
 	s := t.reviewStepOf(d)
-	v, err := d.reviewLanes(ctx, &s)
+	v, err := d.reviewLanes(ctx, &s, func(s reviewStep) (verdict, error) { return d.review(ctx, s) }, "review")
 	t.keepReviewLane(s)
 	if err != nil {
 		return err

@@ -213,6 +213,7 @@ func applyReviewerLane(r *Request, lane Lane, alts []Lane) {
 	}
 	r.BriefReviewer = lane
 	r.Reviewer = Lane{}
+	r.ReviewerAlts = alts
 }
 
 // continueState reads the state of the worktree a continue needs: whether it
@@ -389,7 +390,7 @@ func (t *taskState) continueStages(ctx context.Context, d Deps, plan ContinuePla
 		return err
 	}
 	s := t.reviewStepOf(d)
-	v, err := d.reviewLanes(ctx, &s)
+	v, err := d.reviewLanes(ctx, &s, func(s reviewStep) (verdict, error) { return d.review(ctx, s) }, "review")
 	t.keepReviewLane(s)
 	if err != nil {
 		return err

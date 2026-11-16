@@ -18,15 +18,15 @@ var errNoBriefLane = errors.New("no reviewer lane for the brief review")
 // briefLane fills the brief review lane before checking --brief-fixed: the
 // reviewer's lane for reviewed and spec runs, else the code-reviewer seat's.
 func (a *App) briefLane(ctx context.Context, l *ledger.Ledger, p config.Project, req flow.Request) (flow.Request, error) {
+	seat := req.ReviewerSeat
+	if seat == "" {
+		seat = p.Role(config.RoleReviewer)
+	}
+	worker := flow.Lane{Harness: req.Harness, Model: req.Model, Effort: req.Effort}
 	if req.Reviewer != (flow.Lane{}) {
 		req.BriefReviewer = req.Reviewer
 		req.BriefReviewer.Actor = req.ReviewerActor
 	} else if req.Tier != flow.TierReviewed && req.BriefReviewer == (flow.Lane{}) {
-		seat := req.ReviewerSeat
-		if seat == "" {
-			seat = p.Role(config.RoleReviewer)
-		}
-		worker := flow.Lane{Harness: req.Harness, Model: req.Model, Effort: req.Effort}
 		lane, actor, err := a.fillLaneWithActor(ctx, l, p, flow.Lane{}, seat, "", nil, func() error { return errNoBriefLane })
 		// No lane on another model is no reviewer for the brief: the run still
 		// starts, and the flow reports the skip.
@@ -34,6 +34,13 @@ func (a *App) briefLane(ctx context.Context, l *ledger.Ledger, p config.Project,
 			lane.Actor = actor
 			req.BriefReviewer = lane
 		}
+	}
+	if req.Tier != flow.TierReviewed && req.Tier != flow.TierSpec && req.BriefReviewer != (flow.Lane{}) && len(req.ReviewerAlts) == 0 {
+		alts, err := a.reviewerAlts(ctx, l, p, worker, req.BriefReviewer, seat)
+		if err != nil {
+			return req, err
+		}
+		req.ReviewerAlts = alts
 	}
 	if req.BriefFixed != "" {
 		return req, checkBriefFixed(l, req.BriefFixed)

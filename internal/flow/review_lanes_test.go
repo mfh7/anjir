@@ -274,25 +274,6 @@ func TestVerifyProviderBlockStillStops(t *testing.T) {
 	}
 }
 
-func TestBriefProviderBlockStillStops(t *testing.T) {
-	bl := &blockLanes{blocked: map[string]bool{"other": true}}
-	e := blockEnv(t, bl)
-	r := briefReq()
-	r.ReviewerAlts = []Lane{laneB}
-
-	id, err := Run(context.Background(), e.deps, e.repo, e.project, r)
-	if err == nil {
-		t.Fatal("Run succeeded; want the brief round's provider block to stop the task")
-	}
-	if !strings.Contains(err.Error(), "provider error: usage_limit_reached; worktree kept") || strings.Contains(err.Error(), "no reviewer lane left") {
-		t.Fatalf("err = %v, want today's text", err)
-	}
-	wantStatus(t, e.led, id, "stopped")
-	if got := eventLines(t, e.led, id, "lane"); len(got) != 0 {
-		t.Fatalf("lane events = %q, want none", got)
-	}
-}
-
 func TestReviewTransientErrorNoSwitch(t *testing.T) {
 	bl := &blockLanes{}
 	e := blockEnv(t, bl)

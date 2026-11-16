@@ -126,7 +126,8 @@ type reviewRound struct {
 	label         string
 	verdictPrefix string
 	// fallback lets a provider block end the run and move the round to the next
-	// reviewer lane; only the code review sets it.
+	// reviewer lane; the code review and the brief round set it, the
+	// verification never does.
 	fallback bool
 }
 

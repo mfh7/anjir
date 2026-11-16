@@ -20,7 +20,7 @@ var errNoSeatLane = errors.New("no reviewer seat lane")
 // run uses), then the roster lanes. Lanes on the writer's model, lanes the
 // seat's models refuse, lanes equal to the primary by harness and model, and
 // duplicates are dropped. For an Anthropic writer the Anthropic lanes go last,
-// the rest keeping their order (D-208 Q1). The brief round never reads the list.
+// the rest keeping their order (D-208 Q1). The brief round reads the list too.
 func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Project, worker, primary flow.Lane, reviewerSeat string) ([]flow.Lane, error) {
 	var alts []flow.Lane
 	seen := []string{laneID(primary)}

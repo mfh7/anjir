@@ -56,12 +56,15 @@ func briefReview(ctx context.Context, d Deps, t *taskState) error {
 		req:    t.req,
 		note:   briefNote(note),
 		runs:   t.runs,
+		off:    t.p.ModelOff,
 	}
 	s.req.Reviewer = t.req.BriefReviewer
 	s.req.ReviewerSeat = briefSeat
 	s.req.ReviewerActor = t.req.BriefReviewer.Actor
 	prompt := briefPromptWithRules(s.req.ReviewerProfile, s.req.ReviewerTextRule, s.req.ReviewerUserRules, s.req.Prompt, d.agentPrompt(t.id, t.dir), s.req.Scope)
-	v, err := d.reviewer(ctx, s, reviewRound{prompt: prompt, label: briefSeat})
+	v, err := d.reviewLanes(ctx, &s, func(s reviewStep) (verdict, error) {
+		return d.reviewer(ctx, s, reviewRound{prompt: prompt, label: briefSeat, fallback: true})
+	}, "brief")
 	if err != nil {
 		return err
 	}
