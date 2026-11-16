@@ -23,7 +23,7 @@ const defaultTimeout = 10 * time.Second
 const maxStdout = 64 * 1024
 
 // Checker runs the configured quota command for a lane.
-// Run defaults to os/exec with a timeout; tests inject a fake.
+// The command prints the remaining percent on line 1 and may print `reset <RFC3339>` later.
 type Checker struct {
 	// Cmd is the quota command. Split into argv without a shell (whitespace
 	// split, with simple double-quote support). Empty means no check.
@@ -35,16 +35,55 @@ type Checker struct {
 	Run func(ctx context.Context, argv []string, env []string) (stdout string, err error)
 }
 
+// Reading is one quota command result: the remaining percent, plus the time
+// the lane's limiting window is back when the command reports it.
+type Reading struct {
+	Percent  int
+	Reset    time.Time
+	HasReset bool
+}
+
+// resetPrefix marks the optional output line that carries the reset time.
+const resetPrefix = "reset "
+
+// Read runs the quota command and parses the percent plus an optional reset line.
+// checked is false when Cmd is empty; a malformed reset line is an error.
+func (c Checker) Read(ctx context.Context, lane config.Lane) (Reading, bool, error) {
+	stdout, argv0, checked, err := c.runCmd(ctx, lane)
+	if !checked || err != nil {
+		return Reading{}, checked, err
+	}
+	r, err := parseReading(stdout)
+	if err != nil {
+		return Reading{}, true, fmt.Errorf("quota: %s: %w", argv0, err)
+	}
+	return r, true, nil
+}
+
 // Percent runs the quota command for the lane and parses the remaining percent.
 // It returns (percent, checked, err): checked is false when Cmd is empty
-// (no check configured).
+// (no check configured). It ignores any reset line and never fails on one.
 func (c Checker) Percent(ctx context.Context, lane config.Lane) (int, bool, error) {
+	stdout, argv0, checked, err := c.runCmd(ctx, lane)
+	if !checked || err != nil {
+		return 0, checked, err
+	}
+	pct, err := parsePercent(stdout)
+	if err != nil {
+		return 0, true, fmt.Errorf("quota: %s: %w", argv0, err)
+	}
+	return pct, true, nil
+}
+
+// runCmd executes the quota command and returns its stdout and argv[0].
+// checked is false when Cmd is empty (no check configured).
+func (c Checker) runCmd(ctx context.Context, lane config.Lane) (stdout, argv0 string, checked bool, err error) {
 	if strings.TrimSpace(c.Cmd) == "" {
-		return 0, false, nil
+		return "", "", false, nil
 	}
 	argv, err := SplitArgv(c.Cmd)
 	if err != nil {
-		return 0, true, fmt.Errorf("quota: split %q: %w", c.Cmd, err)
+		return "", "", true, fmt.Errorf("quota: split %q: %w", c.Cmd, err)
 	}
 	env := []string{
 		"ANJIR_LANE_HARNESS=" + lane.Harness,
@@ -55,15 +94,11 @@ func (c Checker) Percent(ctx context.Context, lane config.Lane) (int, bool, erro
 	if run == nil {
 		run = runExec
 	}
-	stdout, err := run(ctx, argv, env)
+	stdout, err = run(ctx, argv, env)
 	if err != nil {
-		return 0, true, fmt.Errorf("quota: %s: %w", argv[0], err)
+		return "", argv[0], true, fmt.Errorf("quota: %s: %w", argv[0], err)
 	}
-	pct, err := parsePercent(stdout)
-	if err != nil {
-		return 0, true, fmt.Errorf("quota: %s: %w", argv[0], err)
-	}
-	return pct, true, nil
+	return stdout, argv[0], true, nil
 }
 
 // Pick returns the first lane whose remaining quota is at or above Threshold,
@@ -94,6 +129,33 @@ func (c Checker) Pick(ctx context.Context, lanes []config.Lane) (config.Lane, []
 // skipReason explains why a lane was skipped.
 func skipReason(lane config.Lane, pct, threshold int) string {
 	return fmt.Sprintf("%s/%s: %d percent under %d", lane.Harness, lane.Model, pct, threshold)
+}
+
+// parseReading parses the percent line and the first later `reset <RFC3339>` line.
+// Other lines are ignored; a malformed reset line is an error.
+func parseReading(stdout string) (Reading, error) {
+	pct, err := parsePercent(stdout)
+	if err != nil {
+		return Reading{}, err
+	}
+	r := Reading{Percent: pct}
+	scanner := bufio.NewScanner(strings.NewReader(stdout))
+	scanner.Buffer(make([]byte, maxStdout), maxStdout)
+	scanner.Scan()
+	for scanner.Scan() {
+		line := scanner.Text()
+		if !strings.HasPrefix(line, resetPrefix) {
+			continue
+		}
+		t, err := time.Parse(time.RFC3339, strings.TrimSpace(strings.TrimPrefix(line, resetPrefix)))
+		if err != nil {
+			return Reading{}, fmt.Errorf("bad reset line %q", line)
+		}
+		r.Reset = t
+		r.HasReset = true
+		break
+	}
+	return r, nil
 }
 
 // parsePercent reads the first line of stdout and parses a leading integer

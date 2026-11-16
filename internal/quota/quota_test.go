@@ -282,3 +282,82 @@ func TestRunExecBackgroundChildHoldingStdoutDoesNotHang(t *testing.T) {
 		t.Fatalf("out = %q, want 50", out)
 	}
 }
+
+func TestReadResetLine(t *testing.T) {
+	out := "42\nunknown line\nreset 2026-11-17T03:00:00+07:00\n"
+	c := Checker{Cmd: "x", Run: fakeRun(out)}
+	r, checked, err := c.Read(context.Background(), config.Lane{})
+	if !checked || err != nil {
+		t.Fatalf("got checked %v err %v, want a reading", checked, err)
+	}
+	if r.Percent != 42 {
+		t.Fatalf("percent %d, want 42", r.Percent)
+	}
+	want := time.Date(2026, 11, 17, 3, 0, 0, 0, time.FixedZone("", 7*3600))
+	if !r.HasReset || !r.Reset.Equal(want) {
+		t.Fatalf("reset %v has %v, want %v", r.Reset, r.HasReset, want)
+	}
+}
+
+func TestReadNoResetLine(t *testing.T) {
+	c := Checker{Cmd: "x", Run: fakeRun("42\nother text\n")}
+	r, checked, err := c.Read(context.Background(), config.Lane{})
+	if !checked || err != nil {
+		t.Fatalf("got checked %v err %v, want a reading", checked, err)
+	}
+	if r.Percent != 42 || r.HasReset || !r.Reset.IsZero() {
+		t.Fatalf("got %+v, want percent 42 and no reset", r)
+	}
+}
+
+func TestReadBadResetLineIsError(t *testing.T) {
+	outs := []string{
+		"42\nreset tomorrow\n",
+		"42\nreset \n",
+		"42\nreset   \n",
+		"42\nreset \nreset 2026-11-17T03:00:00Z\n",
+	}
+	for _, out := range outs {
+		c := Checker{Cmd: "x", Run: fakeRun(out)}
+		if _, _, err := c.Read(context.Background(), config.Lane{}); err == nil {
+			t.Errorf("out %q: want error on a bad reset line, got nil", out)
+		} else if !strings.Contains(err.Error(), "bad reset line") {
+			t.Errorf("out %q: error %v misses the bad reset line", out, err)
+		}
+	}
+}
+
+func TestReadFirstResetLineWins(t *testing.T) {
+	out := "42\nreset 2026-11-17T03:00:00Z\nreset 2026-11-18T03:00:00Z\n"
+	c := Checker{Cmd: "x", Run: fakeRun(out)}
+	r, _, err := c.Read(context.Background(), config.Lane{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := time.Date(2026, 11, 17, 3, 0, 0, 0, time.UTC)
+	if !r.HasReset || !r.Reset.Equal(want) {
+		t.Fatalf("reset %v has %v, want the first line %v", r.Reset, r.HasReset, want)
+	}
+}
+
+func TestPercentUnchangedWithResetLine(t *testing.T) {
+	cases := []string{
+		"42\nreset 2026-11-17T03:00:00Z\n",
+		"42\nreset not-a-time\n",
+	}
+	for _, out := range cases {
+		c := Checker{Cmd: "x", Run: fakeRun(out)}
+		pct, checked, err := c.Percent(context.Background(), config.Lane{})
+		if !checked || err != nil || pct != 42 {
+			t.Errorf("out %q: got %d %v %v, want 42 with no error", out, pct, checked, err)
+		}
+	}
+}
+
+func TestReadEmptyCmd(t *testing.T) {
+	c := Checker{}
+	r, checked, err := c.Read(context.Background(), config.Lane{Harness: "pi", Model: "m"})
+	if checked || err != nil || r != (Reading{}) {
+		t.Fatalf("got %+v %v %v, want no check", r, checked, err)
+	}
+}
