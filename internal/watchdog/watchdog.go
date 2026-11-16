@@ -106,9 +106,12 @@ type Input struct {
 	// (D-14). Row (f) with no open task then waits the full stall bound, not
 	// managerFinishedWait. The observer sets it; false when unknown.
 	ManagerBackground bool
-	RosterLeft        func(task string) bool
-	UserQuestions     []UserQuestion
-	Rules             []Rule
+	// DecisionOpen reports that a decision waits for the user; it holds every
+	// manager nudge.
+	DecisionOpen  bool
+	RosterLeft    func(task string) bool
+	UserQuestions []UserQuestion
+	Rules         []Rule
 }
 
 // UserQuestion is a question to the user.
@@ -429,6 +432,9 @@ func startExpired(run Run, now time.Time) bool {
 // The idle time runs from managerIdleStart, so a gap between two runs of one
 // flow is not counted as idle.
 func evaluateManager(in Input) Action {
+	if in.DecisionOpen {
+		return Action{Kind: "none"}
+	}
 	effectiveStall := stallAfter(in.StallAfter)
 
 	// Unknown idle start time (zero value) - no action
@@ -485,6 +491,9 @@ const managerFinishedWait = 60 * time.Second
 // or the full stall bound when ManagerBackground is set (D-14). The idle-episode
 // count (ManagerNudges) does not gate it. It never escalates.
 func evaluateFinishedManager(in Input) Action {
+	if in.DecisionOpen {
+		return Action{Kind: "none"}
+	}
 	if in.NewestFinished == "" || in.NewestFinished == in.NudgedAfter {
 		return Action{Kind: "none"}
 	}

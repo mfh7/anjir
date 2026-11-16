@@ -41,6 +41,24 @@ func (o *Observer) holdReason(now, start time.Time, warnings *[]string) (reason 
 	return "", true
 }
 
+// observeDecisionOpen reports whether a decision waits for the user. A read
+// error is a warning and no hold; a store without the read never holds.
+func (o *Observer) observeDecisionOpen(warnings *[]string) bool {
+	if o.idle == nil || o.idle.settings == nil {
+		return false
+	}
+	src, has := o.idle.settings.(openDecisionSource)
+	if !has {
+		return false
+	}
+	ids, err := src.OpenDecisionIDs()
+	if err != nil {
+		*warnings = append(*warnings, fmt.Sprintf("open decisions: %v", err))
+		return false
+	}
+	return len(ids) > 0
+}
+
 // recordHold stores the reason in board.IdleHeldKey, empty when nothing is
 // held, and writes only when the value changes. A failure is a warning.
 func (a *allIdle) recordHold(reason string, warnings *[]string) {

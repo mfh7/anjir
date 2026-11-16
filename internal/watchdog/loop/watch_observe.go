@@ -311,6 +311,7 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 			UnreasonedIdle:   o.observeWait(now, idleFacts{openTasks: openTasks, openOK: openOK}, &warnings),
 			// ManagerBackground: a background job this tick (D-14, D-16); a failed read counts as none.
 			ManagerBackground: managerJobs > 0,
+			DecisionOpen:      o.observeDecisionOpen(&warnings),
 		},
 		Warnings:      warnings,
 		ManagerDialog: managerDialog,
