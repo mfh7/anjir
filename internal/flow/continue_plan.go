@@ -29,6 +29,9 @@ const (
 	NextHandCommit ContinueNext = "hand commit"
 	// NextBrief runs the brief round again after a stop outside it.
 	NextBrief ContinueNext = "brief"
+	// NextWriter runs the writer again after a stop outside it, before its
+	// first commit.
+	NextWriter ContinueNext = "writer"
 )
 
 // reviewerOverrideRefusal is the refusal of a reviewer lane change after a
@@ -70,6 +73,8 @@ type ContinueInput struct {
 	// ReviewerOverride is true when the continue carries a reviewer lane
 	// change; the plan allows one only before the first review verdict.
 	ReviewerOverride bool
+	// TipOnBase is true when the branch holds no commit outside the base.
+	TipOnBase bool
 }
 
 // ContinuePlan is the decision: the stage, the checkpoint it follows and the
@@ -162,6 +167,14 @@ func PlanContinue(in ContinueInput) ContinuePlan {
 			plan.AfterCrash = crash
 			return withReviewerOverride(in, plan)
 		}
+		if writerRerunRuns(in.Runs, in.Request.Seat) {
+			if !in.TipOnBase {
+				return refuse("the writer left a commit with no checkpoint; continue cannot pick that up yet")
+			}
+			plan := ContinuePlan{Next: NextWriter}
+			plan.AfterCrash = crash
+			return withReviewerOverride(in, plan)
+		}
 		return refuse("stopped inside the writer stage; continue cannot pick that up yet")
 	}
 	plan := planFromCheckpoint(in, cp)
@@ -182,7 +195,7 @@ func withReviewerOverride(in ContinueInput, plan ContinuePlan) ContinuePlan {
 		return ContinuePlan{Reason: reviewerOverrideRefusal}
 	}
 	switch plan.Next {
-	case NextGate, NextReview, NextHandCommit, NextBrief:
+	case NextGate, NextReview, NextHandCommit, NextBrief, NextWriter:
 		return plan
 	}
 	return ContinuePlan{Reason: reviewerOverrideRefusal}
@@ -208,6 +221,25 @@ func briefRoundOnly(runs []ledger.Run) bool {
 		}
 	}
 	return true
+}
+
+// writerRerunRuns reports whether the runs are brief reviews and at least one
+// run of the writer seat.
+func writerRerunRuns(runs []ledger.Run, seat string) bool {
+	if seat == "" {
+		return false
+	}
+	written := false
+	for _, run := range runs {
+		switch run.Role {
+		case briefSeat:
+		case seat:
+			written = true
+		default:
+			return false
+		}
+	}
+	return written
 }
 
 // planFromCheckpoint decides the stage a checkpoint boundary continues at.

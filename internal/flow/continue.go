@@ -84,11 +84,22 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 		return id, fmt.Errorf("%s%s", continueRefused, err)
 	}
 	used := continueCount(events)
+	base := p.BaseBranch
+	if base == "" {
+		if base, err = d.Git.CurrentBranch(repo); err != nil {
+			return id, fmt.Errorf("%sfind base branch: %w", continueRefused, err)
+		}
+	}
+	tipOnBase := false
+	if tip != "" {
+		fork, err := d.Git.MergeBase(repo, base, tip)
+		tipOnBase = err == nil && fork == tip
+	}
 	plan := PlanContinue(ContinueInput{
 		Task: task, Request: r, HasRequest: ok, Worktree: worktree,
 		Events: events, Runs: runs, WorktreeExists: exists, WorktreeClean: clean,
 		Tip: tip, Continues: used, ClientDead: clientDead,
-		ReviewerOverride: opts.Reviewer != (Lane{}),
+		ReviewerOverride: opts.Reviewer != (Lane{}), TipOnBase: tipOnBase,
 	})
 	if plan.Reason != "" {
 		return id, errors.New(continueRefused + plan.Reason)
@@ -103,13 +114,6 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 			line += fmt.Sprintf("; reviewer lane %s -> %s by %s", laneName(oldReviewer(r).Harness, oldReviewer(r).Model), laneName(opts.Reviewer.Harness, opts.Reviewer.Model), opts.Decision)
 		}
 		return line, nil
-	}
-
-	base := p.BaseBranch
-	if base == "" {
-		if base, err = d.Git.CurrentBranch(repo); err != nil {
-			return id, fmt.Errorf("%sfind base branch: %w", continueRefused, err)
-		}
 	}
 	// The task is claimed atomically before anything is recorded: two continues
 	// that planned from the same stored pid cannot both run the work.
@@ -274,6 +278,9 @@ func continueLine(id string, plan ContinuePlan, n, pid int) string {
 	if plan.HandWriter {
 		return fmt.Sprintf("continue %s: continued after a hand writer (%d of %d)", id, n, continueLimit)
 	}
+	if plan.Next == NextWriter {
+		return fmt.Sprintf("continue %s: writer after an outside stop (%d of %d)", id, n, continueLimit)
+	}
 	if plan.Next == NextBrief {
 		return fmt.Sprintf("continue %s: brief after an outside stop (%d of %d)", id, n, continueLimit)
 	}
@@ -313,7 +320,7 @@ func (t *taskState) continueFrom(ctx context.Context, d Deps, plan ContinuePlan,
 			return err
 		}
 	case NextLand:
-	case NextBrief:
+	case NextBrief, NextWriter:
 		scratchDir, err := d.scratchStore().Create(t.repo, t.id)
 		if err != nil {
 			return t.fail(ctx, d, fmt.Sprintf("create scratch dir: %v", err), outside(err))

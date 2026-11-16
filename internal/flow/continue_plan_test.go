@@ -151,10 +151,11 @@ func TestContinuePlanTable(t *testing.T) {
 			name: "no checkpoint is inside the writer",
 			build: func(t *testing.T) ContinueInput {
 				in, _ := planInputBase(t, TierOneShot)
+				in.Request.Seat = "code-writer"
 				in.Runs = []ledger.Run{{ID: 1, Role: "code-writer", Status: "done"}}
 				return in
 			},
-			reason: "stopped inside the writer stage",
+			reason: "the writer left a commit with no checkpoint",
 		},
 		{
 			name: "written continues at the gate",
@@ -444,14 +445,15 @@ func TestPlanContinueBriefRoundStopRunsBriefAgain(t *testing.T) {
 	})
 }
 
-// TestPlanContinueWriterStopStillRefused: a task with a writer run and no
-// checkpoint keeps the unchanged refusal.
+// TestPlanContinueWriterStopStillRefused: a task with a writer run, no
+// checkpoint and a commit on the branch is refused with the rule-3 reason.
 func TestPlanContinueWriterStopStillRefused(t *testing.T) {
 	in, _ := planInputBase(t, TierOneShot)
+	in.Request.Seat = "code-writer"
 	in.Runs = []ledger.Run{{ID: 1, Role: "code-writer", Status: "done"}}
 
 	plan := PlanContinue(in)
-	want := "stopped inside the writer stage; continue cannot pick that up yet"
+	want := "the writer left a commit with no checkpoint; continue cannot pick that up yet"
 	if plan.Reason != want {
 		t.Fatalf("reason = %q, want %q", plan.Reason, want)
 	}
