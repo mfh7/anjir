@@ -4,10 +4,11 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
-// goRepo creates a git repository with the given Go files committed.
+// goRepo creates a git repository with the given files committed.
 func goRepo(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -36,7 +37,7 @@ func TestGrepWholeWord(t *testing.T) {
 	})
 
 	// A match: the two Go files, not the markdown note.
-	files, err := Grep(repo, "Summary")
+	files, err := Grep(repo, "Summary", suffixKinds{source: []string{".go"}})
 	if err != nil {
 		t.Fatalf("Grep(Summary): %v", err)
 	}
@@ -45,7 +46,7 @@ func TestGrepWholeWord(t *testing.T) {
 	}
 
 	// No match is an empty list, not an error.
-	files, err = Grep(repo, "Absent")
+	files, err = Grep(repo, "Absent", suffixKinds{source: []string{".go"}})
 	if err != nil {
 		t.Fatalf("Grep(Absent): %v", err)
 	}
@@ -54,11 +55,58 @@ func TestGrepWholeWord(t *testing.T) {
 	}
 
 	// SummaryX is longer than Summary, so -w keeps it out.
-	files, err = Grep(repo, "Summar")
+	files, err = Grep(repo, "Summar", suffixKinds{source: []string{".go"}})
 	if err != nil {
 		t.Fatalf("Grep(Summar): %v", err)
 	}
 	if len(files) != 0 {
 		t.Errorf("Grep(Summar) = %v, want no files", files)
+	}
+}
+
+// suffixKinds is a FileKinds fake: a path is a source or test file when it
+// ends with one of the suffixes.
+type suffixKinds struct {
+	source []string
+	test   []string
+}
+
+func (k suffixKinds) IsSource(p string) bool { return hasSuffix(p, k.source) }
+func (k suffixKinds) IsTest(p string) bool   { return hasSuffix(p, k.test) }
+
+func hasSuffix(p string, suffixes []string) bool {
+	for _, s := range suffixes {
+		if strings.HasSuffix(p, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// TestGrepKinds: the kinds decide which hits are kept, and a binary file is
+// skipped.
+func TestGrepKinds(t *testing.T) {
+	repo := goRepo(t, map[string]string{
+		"a.py":      "Summary = 1\n",
+		"a_test.go": "package a\n\nfunc TestSummary(t *testing.T) { Summary() }\n",
+		"notes.md":  "# Summary\n",
+		"bin.py":    "Summary\x00\n",
+	})
+	kinds := suffixKinds{source: []string{".py", ".go"}, test: []string{"_test.go"}}
+	files, err := Grep(repo, "Summary", kinds)
+	if err != nil {
+		t.Fatalf("Grep(Summary): %v", err)
+	}
+	if want := []string{"a.py", "a_test.go"}; !reflect.DeepEqual(files, want) {
+		t.Errorf("Grep(Summary) = %v, want %v", files, want)
+	}
+}
+
+// TestGrepNilKinds: no kinds is an error, not an empty list.
+func TestGrepNilKinds(t *testing.T) {
+	repo := goRepo(t, map[string]string{"a.go": "package a\n\nfunc Summary() {}\n"})
+	_, err := Grep(repo, "Summary", nil)
+	if err == nil || !strings.Contains(err.Error(), "no file patterns") {
+		t.Fatalf("Grep with nil kinds = %v, want the no file patterns error", err)
 	}
 }

@@ -15,7 +15,7 @@ import (
 // than that and the brief stops to be a scope guard.
 const scopeMaxNames = 40
 
-// scopeMaxFiles caps the .go files read from one directory scope entry.
+// scopeMaxFiles caps the files read from one directory scope entry.
 const scopeMaxFiles = 200
 
 // isGoIdentifier reports whether s has the shape of a Go identifier.
@@ -113,13 +113,13 @@ func definesName(content, name string) bool {
 	return false
 }
 
-// scopeDefFiles lists the scope's Go files for the "defines" side: a .go file
-// entry as it is, and the .go files of a directory entry, test files skipped,
-// at most scopeMaxFiles per entry.
-func scopeDefFiles(repo string, scope []string) []string {
+// scopeDefFiles lists the scope's source files for the "holds" side: a file
+// entry as it is, and the source files of a directory entry, test files
+// skipped, at most scopeMaxFiles per entry.
+func scopeDefFiles(repo string, scope []string, kinds gitx.FileKinds) []string {
 	var files []string
 	for _, s := range scope {
-		if strings.HasSuffix(s, ".go") {
+		if kinds.IsSource(s) {
 			files = append(files, s)
 			continue
 		}
@@ -129,14 +129,18 @@ func scopeDefFiles(repo string, scope []string) []string {
 		}
 		n := 0
 		filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+			if err != nil || d.IsDir() {
 				return nil
 			}
 			rel, err := filepath.Rel(repo, p)
 			if err != nil {
 				return nil
 			}
-			files = append(files, filepath.ToSlash(rel))
+			rel = filepath.ToSlash(rel)
+			if !kinds.IsSource(rel) || kinds.IsTest(rel) {
+				return nil
+			}
+			files = append(files, rel)
 			n++
 			if n == scopeMaxFiles {
 				return fs.SkipAll
@@ -147,35 +151,69 @@ func scopeDefFiles(repo string, scope []string) []string {
 	return files
 }
 
+// wordHit reports whether content holds name as a whole word, the git grep -w
+// rule: the neighbours are not letters, digits or "_".
+func wordHit(content, name string) bool {
+	for i := 0; ; {
+		j := strings.Index(content[i:], name)
+		if j < 0 {
+			return false
+		}
+		start := i + j
+		end := start + len(name)
+		if (start == 0 || !isWordByte(content[start-1])) && (end == len(content) || !isWordByte(content[end])) {
+			return true
+		}
+		i = start + 1
+	}
+}
+
+// isWordByte reports whether b is a word byte in the git grep -w sense.
+func isWordByte(b byte) bool {
+	return b == '_' || (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+}
+
+// scopeHit is the scope file that holds a name and the verb its line uses.
+type scopeHit struct {
+	file string
+	verb string
+}
+
 // scopeWarnings lists, one line each, the identifiers the brief names that
-// the scope defines and that files outside the scope use. It never refuses
+// the scope holds and that files outside the scope use. It never refuses
 // the run and writes no ledger; a git error becomes one "grep failed" line
 // and the check goes on.
-func scopeWarnings(repo, brief string, scope []string) []string {
+func scopeWarnings(repo, brief string, scope []string, kinds gitx.FileKinds) []string {
 	if len(scope) == 0 {
 		return nil
 	}
 	names := briefIdentifiers(brief)
-	// Which scope .go file defines which name.
-	defined := map[string]string{}
-	for _, s := range scopeDefFiles(repo, scope) {
+	// Which scope file holds which name, and how the line words it.
+	held := map[string]scopeHit{}
+	for _, s := range scopeDefFiles(repo, scope, kinds) {
 		content, err := os.ReadFile(filepath.Join(repo, s))
 		if err != nil {
 			continue
 		}
+		verb := "named in"
+		holds := func(n string) bool { return wordHit(string(content), n) }
+		if strings.HasSuffix(s, ".go") {
+			verb = "defined in"
+			holds = func(n string) bool { return definesName(string(content), n) }
+		}
 		for _, n := range names {
-			if defined[n] == "" && definesName(string(content), n) {
-				defined[n] = s
+			if held[n].file == "" && holds(n) {
+				held[n] = scopeHit{file: s, verb: verb}
 			}
 		}
 	}
 	var lines []string
 	for _, n := range names {
-		defFile, ok := defined[n]
+		hit, ok := held[n]
 		if !ok {
 			continue
 		}
-		files, err := gitx.Grep(repo, n)
+		files, err := gitx.Grep(repo, n, kinds)
 		if err != nil {
 			lines = append(lines, "scope: grep failed: "+err.Error())
 			continue
@@ -189,7 +227,7 @@ func scopeWarnings(repo, brief string, scope []string) []string {
 		if len(outside) == 0 {
 			continue
 		}
-		lines = append(lines, warnLine(n, defFile, outside))
+		lines = append(lines, warnLine(n, hit.file, hit.verb, outside))
 	}
 	return lines
 }
@@ -207,14 +245,14 @@ func inScopePath(scope []string, file string) bool {
 }
 
 // warnLine formats one warning: up to five outside files, the rest counted.
-func warnLine(name, defFile string, outside []string) string {
+func warnLine(name, defFile, verb string, outside []string) string {
 	rest := 0
 	lim := len(outside)
 	if lim > 5 {
 		rest = lim - 5
 		lim = 5
 	}
-	line := fmt.Sprintf("scope: %s (defined in %s) is used outside the scope: %s", name, defFile, strings.Join(outside[:lim], ", "))
+	line := fmt.Sprintf("scope: %s (%s %s) is used outside the scope: %s", name, verb, defFile, strings.Join(outside[:lim], ", "))
 	if rest > 0 {
 		line += fmt.Sprintf(" (+%d more)", rest)
 	}

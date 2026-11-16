@@ -7,10 +7,14 @@ import (
 	"strings"
 )
 
-// Grep lists the repository-relative Go files of repo that contain word as a
-// whole word. No match is not an error; it returns an empty list.
-func Grep(repo, word string) ([]string, error) {
-	cmd := exec.Command("git", "grep", "-l", "-w", "-F", "-e", word, "--", "*.go")
+// Grep lists the repository-relative source and test files of repo that
+// contain word as a whole word. No match is not an error; it returns an
+// empty list.
+func Grep(repo, word string, kinds FileKinds) ([]string, error) {
+	if kinds == nil {
+		return nil, errors.New("no file patterns")
+	}
+	cmd := exec.Command("git", "grep", "-l", "-w", "-F", "-I", "-e", word)
 	cmd.Dir = repo
 	out, err := cmd.Output()
 	if err != nil {
@@ -25,7 +29,7 @@ func Grep(repo, word string) ([]string, error) {
 	}
 	var files []string
 	for line := range strings.SplitSeq(string(out), "\n") {
-		if line != "" {
+		if line != "" && (kinds.IsSource(line) || kinds.IsTest(line)) {
 			files = append(files, line)
 		}
 	}

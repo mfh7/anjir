@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/config"
 )
 
 // scopeGit runs a git command in dir and fails the test on error.
@@ -20,7 +22,7 @@ func scopeGit(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// scopeRepo creates a git repository with the given Go files committed.
+// scopeRepo creates a git repository with the given files committed.
 func scopeRepo(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -50,7 +52,7 @@ func TestScopeWarningsCallerOutside(t *testing.T) {
 		"internal/report/report_test.go": "package report\n\nfunc TestSummary(t *testing.T) { Summary() }\n",
 	})
 	brief := "change `report.Summary` in the report package"
-	lines := scopeWarnings(repo, brief, []string{"internal/report/report.go"})
+	lines := scopeWarnings(repo, brief, []string{"internal/report/report.go"}, config.Project{})
 	if len(lines) != 1 {
 		t.Fatalf("got %d lines, want 1: %v", len(lines), lines)
 	}
@@ -65,7 +67,7 @@ func TestScopeWarningsNoScope(t *testing.T) {
 	repo := scopeRepo(t, map[string]string{
 		"a.go": "package a\n\nfunc One() {}\n",
 	})
-	if lines := scopeWarnings(repo, "change `One`", nil); lines != nil {
+	if lines := scopeWarnings(repo, "change `One`", nil, config.Project{}); lines != nil {
 		t.Errorf("got %v, want nil", lines)
 	}
 }
@@ -76,7 +78,7 @@ func TestScopeWarningsUndefinedNameIgnored(t *testing.T) {
 	repo := scopeRepo(t, map[string]string{
 		"a.go": "package a\n\nfunc One() {}\n",
 	})
-	lines := scopeWarnings(repo, "change `Ghost` in a.go", []string{"a.go"})
+	lines := scopeWarnings(repo, "change `Ghost` in a.go", []string{"a.go"}, config.Project{})
 	if len(lines) != 0 {
 		t.Fatalf("got %v, want no lines", lines)
 	}
@@ -89,7 +91,7 @@ func TestScopeWarningsAllInside(t *testing.T) {
 		"pkg/x.go": "package pkg\n\nfunc One() {}\n",
 		"pkg/y.go": "package pkg\n\nfunc Other() { One() }\n",
 	})
-	lines := scopeWarnings(repo, "change `pkg.One`", []string{"pkg"})
+	lines := scopeWarnings(repo, "change `pkg.One`", []string{"pkg"}, config.Project{})
 	if len(lines) != 0 {
 		t.Fatalf("got %v, want no lines", lines)
 	}
@@ -102,7 +104,7 @@ func TestScopeWarningsMethodDefined(t *testing.T) {
 		"internal/deps/deps.go": "package deps\n\ntype Deps struct{}\n\nfunc (d Deps) reviewed() bool { return true }\n",
 		"internal/flow/flow.go": "package flow\n\nfunc Use(d deps.Deps) bool { return d.reviewed() }\n",
 	})
-	lines := scopeWarnings(repo, "change `Deps.reviewed`", []string{"internal/deps/deps.go"})
+	lines := scopeWarnings(repo, "change `Deps.reviewed`", []string{"internal/deps/deps.go"}, config.Project{})
 	if len(lines) != 1 {
 		t.Fatalf("got %d lines, want 1: %v", len(lines), lines)
 	}
@@ -120,7 +122,7 @@ func TestScopeWarningsDirectoryScope(t *testing.T) {
 		"internal/report/report_test.go": "package report\n\nfunc TestSummary(t *testing.T) { Summary() }\n",
 		"internal/other/use.go":          "package other\n\nfunc Use() string { return report.Summary() }\n",
 	})
-	lines := scopeWarnings(repo, "change `report.Summary`", []string{"internal/report"})
+	lines := scopeWarnings(repo, "change `report.Summary`", []string{"internal/report"}, config.Project{})
 	if len(lines) != 1 {
 		t.Fatalf("got %d lines, want 1: %v", len(lines), lines)
 	}
@@ -142,12 +144,71 @@ func TestScopeWarningsIgnoresPlainWords(t *testing.T) {
 		words[i] = []string{"Feature", "ticket", "the", "run", "scope", "brief"}[i%6]
 	}
 	brief := strings.Join(words, " ") + " change `pkg.Name`"
-	lines := scopeWarnings(repo, brief, []string{"pkg/x.go"})
+	lines := scopeWarnings(repo, brief, []string{"pkg/x.go"}, config.Project{})
 	if len(lines) != 1 {
 		t.Fatalf("got %d lines, want 1: %v", len(lines), lines)
 	}
 	want := "scope: Name (defined in pkg/x.go) is used outside the scope: pkg/y.go"
 	if lines[0] != want {
 		t.Errorf("line = %q, want %q", lines[0], want)
+	}
+}
+
+// TestScopeWarningsPython: a Python scope file holds the name and a test file
+// outside the scope uses it, so the line says "named in".
+func TestScopeWarningsPython(t *testing.T) {
+	repo := scopeRepo(t, map[string]string{
+		"app/core.py":        "def load_user(user_id):\n    return user_id\n",
+		"tests/test_core.py": "from app.core import load_user\n\nload_user(1)\n",
+	})
+	lines := scopeWarnings(repo, "change `load_user`", []string{"app/core.py"}, config.Project{})
+	if len(lines) != 1 {
+		t.Fatalf("got %d lines, want 1: %v", len(lines), lines)
+	}
+	want := "scope: load_user (named in app/core.py) is used outside the scope: tests/test_core.py"
+	if lines[0] != want {
+		t.Errorf("line = %q, want %q", lines[0], want)
+	}
+}
+
+// TestScopeWarningsGoUnchanged: a Go scope file keeps the "defined in" line.
+func TestScopeWarningsGoUnchanged(t *testing.T) {
+	repo := scopeRepo(t, map[string]string{
+		"pkg/x.go": "package pkg\n\nfunc One() {}\n",
+		"pkg/y.go": "package pkg\n\nfunc Use() { One() }\n",
+	})
+	lines := scopeWarnings(repo, "change `pkg.One`", []string{"pkg/x.go"}, config.Project{})
+	if len(lines) != 1 {
+		t.Fatalf("got %d lines, want 1: %v", len(lines), lines)
+	}
+	want := "scope: One (defined in pkg/x.go) is used outside the scope: pkg/y.go"
+	if lines[0] != want {
+		t.Errorf("line = %q, want %q", lines[0], want)
+	}
+}
+
+// TestScopeWarningsNonSourceIgnored: a README that names the word is not a
+// source or test file, so it gives no line.
+func TestScopeWarningsNonSourceIgnored(t *testing.T) {
+	repo := scopeRepo(t, map[string]string{
+		"app/core.py": "def load_user(user_id):\n    return user_id\n",
+		"README.md":   "Call load_user to load a user.\n",
+	})
+	lines := scopeWarnings(repo, "change `load_user`", []string{"app/core.py"}, config.Project{})
+	if len(lines) != 0 {
+		t.Fatalf("got %v, want no lines", lines)
+	}
+}
+
+// TestScopeWarningsDirEntrySkipsTests: a directory entry walks source files
+// only, so a test file that holds the word gives no line.
+func TestScopeWarningsDirEntrySkipsTests(t *testing.T) {
+	repo := scopeRepo(t, map[string]string{
+		"app/core.py":      "def load(user_id):\n    return user_id\n",
+		"app/test_core.py": "def test_load():\n    load_user = 1\n    return load_user\n",
+	})
+	lines := scopeWarnings(repo, "change `load_user`", []string{"app"}, config.Project{})
+	if len(lines) != 0 {
+		t.Fatalf("got %v, want no lines", lines)
 	}
 }

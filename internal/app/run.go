@@ -59,7 +59,7 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 
 	// Warn when the brief names an identifier the scope defines and files
 	// outside the scope use; the run goes on whatever it prints.
-	for _, w := range scopeWarnings(repo, req.Prompt, req.Scope) {
+	for _, w := range scopeWarnings(repo, req.Prompt, req.Scope, p) {
 		fmt.Fprintf(a.stderr(), "anjir2: %s\n", w)
 	}
 
