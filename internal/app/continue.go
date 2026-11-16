@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
@@ -76,6 +77,9 @@ func (a *App) continueOptions(ctx context.Context, l *ledger.Ledger, p config.Pr
 			firstSet(stored.Tier, flow.TierOneShot), laneName(worker), reviewerSeat, writerSeat)
 	}
 	if err := checkSeatModels(p, reviewerSeat, resolved); err != nil {
+		return flow.ContinueOptions{}, err
+	}
+	if err := checkModelTime(p, resolved, time.Now()); err != nil {
 		return flow.ContinueOptions{}, err
 	}
 	resolved.Actor = actor

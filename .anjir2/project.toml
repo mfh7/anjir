@@ -11,8 +11,8 @@ new_under = "internal/"
 needs     = "internal/depcheck"
 
 # Code-writer backup lane only, and the first roster lane, so it is the writer fallback (D-353: GLM flash
-# never reviews, enforced by the code-reviewer allow list below). Z.ai is not used Monday to Friday
-# 13:00 to 17:00 WIB (kenari/glm-5-3-flash is the same model as zai/glm-5.3-flash)
+# never reviews, enforced by the code-reviewer allow list below). The zai/ models carry a not_during
+# window in the [models] tables below (D-357, D-373).
 [[roster]]
 harness = "pi"
 model = "zai/glm-5.3-flash"
@@ -33,9 +33,14 @@ effort = "medium"
 [seats.code-reviewer]
 models = ["openai/gpt-6.1-sol", "opus", "zai/glm-5.3"]
 
+# Every zai/ model in the roster gets this not_during line (D-373).
+[models."zai/glm-5.3-flash"]
+not_during = ["Mon-Fri 13:00-17:00 +07:00"]
+
 # Changed-line cap of the GLM review lane (D-336, which set 600)
 [models."zai/glm-5.3"]
 max_changed_lines = 600
+not_during = ["Mon-Fri 13:00-17:00 +07:00"]
 
 # Lane of the doc-writer seat. The built-in seat has no lane, because a built-in
 # lane would force a harness on every user.

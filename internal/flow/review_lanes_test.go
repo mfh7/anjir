@@ -3,6 +3,7 @@ package flow
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -356,5 +357,40 @@ func TestProviderBlockTextUnchanged(t *testing.T) {
 	wrapped := reportCause(errors.Join(errors.New("wait for report"), err))
 	if !errors.As(wrapped, &pb) {
 		t.Fatal("the typed block is lost through reportCause")
+	}
+}
+
+// windowAroundNow returns a not_during window that contains the current time.
+func windowAroundNow() string {
+	now := time.Now().UTC()
+	off := 12*time.Hour - time.Duration(now.Hour())*time.Hour - time.Duration(now.Minute())*time.Minute
+	for off >= 12*time.Hour {
+		off -= 24 * time.Hour
+	}
+	for off < -12*time.Hour {
+		off += 24 * time.Hour
+	}
+	sign := "+"
+	if off < 0 {
+		sign = "-"
+		off = -off
+	}
+	return fmt.Sprintf("Sun-Sat 00:00-23:59 %s%02d:%02d", sign, int(off/time.Hour), int(off%time.Hour/time.Minute))
+}
+
+func TestFallbackSkipsModelOff(t *testing.T) {
+	bl := &blockLanes{blocked: map[string]bool{"alpha": true}}
+	e := blockEnv(t, bl)
+	e.project.Models = map[string]config.ModelOverride{
+		"m-b": {NotDuring: []string{windowAroundNow()}},
+	}
+
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, blockReq(laneB, laneC))
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	wantStatus(t, e.led, id, "done")
+	if want := []string{"alpha/m-a", "gamma/m-c"}; !slices.Equal(bl.launched, want) {
+		t.Fatalf("launched = %v, want the off lane skipped %v", bl.launched, want)
 	}
 }

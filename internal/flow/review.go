@@ -101,6 +101,8 @@ type reviewStep struct {
 	runs *runBook
 	// caps are the project's changed-line caps by model; a lane switch reads them.
 	caps map[string]int
+	// off reports a model's not_during window at now; nil means no window.
+	off func(model string, now time.Time) (window string, ok bool)
 	// required is the project's required-tests command and pass line plus the
 	// names the ticket requires; the review fix re-gates with it.
 	required requiredCheck

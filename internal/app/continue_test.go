@@ -341,3 +341,28 @@ max_changed_lines = 10
 		t.Fatalf("task status = %v, %v; want done", task.Status, err)
 	}
 }
+
+func TestContinueOverrideModelOff(t *testing.T) {
+	repo, id, _, _, _ := continueSetup(t)
+	win := allDayWindow(t)
+	path := filepath.Join(repo, ".anjir2", "project.toml")
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fmt.Fprintf(f, "\n[models.\"m1\"]\nnot_during = [%q]\n", win); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	a := app.New(app.Opts{})
+	if _, err := a.AddDecision(repo, "which reviewer?", "use claude/m1", "user", ""); err != nil {
+		t.Fatalf("AddDecision: %v", err)
+	}
+
+	err = app.New(app.Opts{Decision: "D-1"}).Continue(context.Background(), repo, id, true, flow.Lane{Harness: "claude", Model: "m1"}, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "model m1 is not used during "+win) {
+		t.Fatalf("Continue error = %v, want the not_during refusal", err)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
@@ -26,4 +27,16 @@ func checkSeatModels(p config.Project, seat string, lane flow.Lane) error {
 		given = lane.Harness + " with no model"
 	}
 	return fmt.Errorf("seat %s takes only the models %s; the lane gives %s", seat, strings.Join(s.Models, ", "), given)
+}
+
+// checkModelTime refuses a lane whose model is inside a not_during window at
+// now. A lane with no model cannot be matched, so it passes.
+func checkModelTime(p config.Project, lane flow.Lane, now time.Time) error {
+	if lane.Model == "" {
+		return nil
+	}
+	if window, ok := p.ModelOff(lane.Model, now); ok {
+		return fmt.Errorf("model %s is not used during %s (project.toml [models.%q] not_during)", lane.Model, window, lane.Model)
+	}
+	return nil
 }

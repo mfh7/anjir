@@ -71,9 +71,8 @@ func (d Deps) reviewLanes(ctx context.Context, s *reviewStep) (verdict, error) {
 	}
 }
 
-// nextReviewLane picks the first untried alternative whose model cap covers the
-// changed lines. When the count fails only lanes without a cap qualify. The
-// over-cap waiver belongs to the primary and is not passed on.
+// nextReviewLane picks the first untried alternative that is not inside a
+// not_during window and whose model cap covers the changed lines.
 func (d Deps) nextReviewLane(s reviewStep, tried []Lane) (Lane, bool) {
 	var rest []Lane
 	for _, alt := range s.req.ReviewerAlts {
@@ -88,6 +87,7 @@ func (d Deps) nextReviewLane(s reviewStep, tried []Lane) (Lane, bool) {
 	if len(rest) == 0 {
 		return Lane{}, false
 	}
+	now := d.clock()
 	changed := 0
 	if len(s.caps) > 0 {
 		n, err := d.Git.ChangedLines(s.dir, s.base)
@@ -96,7 +96,9 @@ func (d Deps) nextReviewLane(s reviewStep, tried []Lane) (Lane, bool) {
 			var uncapped []Lane
 			for _, l := range rest {
 				if s.caps[l.Model] == 0 {
-					uncapped = append(uncapped, l)
+					if _, off := laneWindow(l, s.off, now); !off {
+						uncapped = append(uncapped, l)
+					}
 				}
 			}
 			if len(uncapped) == 0 {
@@ -106,6 +108,6 @@ func (d Deps) nextReviewLane(s reviewStep, tried []Lane) (Lane, bool) {
 		}
 		changed = n
 	}
-	lane, _, ok := pickReviewLane(rest[0], rest[1:], s.caps, changed, "")
+	lane, _, ok := pickReviewLane(rest[0], rest[1:], s.caps, changed, "", s.off, now)
 	return lane, ok
 }

@@ -153,7 +153,7 @@ func (t *taskState) keepReviewLane(s reviewStep) {
 // reviewStepOf builds the review step of the task: its writer pane, request,
 // required tests and open runs.
 func (t *taskState) reviewStepOf(d Deps) reviewStep {
-	return reviewStep{id: t.id, repo: t.repo, dir: t.dir, base: t.base, branch: t.branch, req: t.req, workerPane: t.pane, note: t.noter(d), runs: t.runs, caps: t.p.ModelCaps(), required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}, testGlobs: t.p.TestFileGlobs()}
+	return reviewStep{id: t.id, repo: t.repo, dir: t.dir, base: t.base, branch: t.branch, req: t.req, workerPane: t.pane, note: t.noter(d), runs: t.runs, caps: t.p.ModelCaps(), off: t.p.ModelOff, required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}, testGlobs: t.p.TestFileGlobs()}
 }
 
 // landStage lands the verified SHA under the land lock and cleans up: the

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mfh7/anjir/v2/internal/app"
 	"github.com/mfh7/anjir/v2/internal/flow"
@@ -731,5 +732,84 @@ func TestRunUnknownActorViaSettingsIsError(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("Run error = %q, want it to name %q", err, want)
 		}
+	}
+}
+
+// allDayWindow returns a not_during window that contains the current time: a
+// fixed offset puts now at 12:00 local, inside 00:00-23:59.
+func allDayWindow(t *testing.T) string {
+	t.Helper()
+	now := time.Now().UTC()
+	off := 12*time.Hour - time.Duration(now.Hour())*time.Hour - time.Duration(now.Minute())*time.Minute
+	for off >= 12*time.Hour {
+		off -= 24 * time.Hour
+	}
+	for off < -12*time.Hour {
+		off += 24 * time.Hour
+	}
+	sign := "+"
+	if off < 0 {
+		sign = "-"
+		off = -off
+	}
+	return fmt.Sprintf("Sun-Sat 00:00-23:59 %s%02d:%02d", sign, int(off/time.Hour), int(off%time.Hour/time.Minute))
+}
+
+func TestLaunchRefusesWriterModelOff(t *testing.T) {
+	testenv.TempDir(t)
+	var stderr bytes.Buffer
+	win := allDayWindow(t)
+	models := fmt.Sprintf("\n[models.\"m1\"]\nnot_during = [%q]\n", win)
+	a, _, repo := rosterRepo(t, "", rosterLane("claude", "m1")+rosterLane("pi", "m2")+models, &stderr)
+
+	_, err := a.Run(context.Background(), repo, flow.Request{Title: "Off", Prompt: "work", Harness: "claude", Model: "m1"})
+	if err == nil || !strings.Contains(err.Error(), "model m1 is not used during "+win) {
+		t.Fatalf("Run error = %v, want the not_during refusal", err)
+	}
+	if tasks, err := a.List(repo); err != nil || len(tasks) != 0 {
+		t.Fatalf("tasks = %+v, %v; want none", tasks, err)
+	}
+}
+
+func TestLaunchRefusesReviewerModelOff(t *testing.T) {
+	testenv.TempDir(t)
+	var stderr bytes.Buffer
+	win := allDayWindow(t)
+	models := fmt.Sprintf("\n[models.\"m1\"]\nnot_during = [%q]\n", win)
+	a, _, repo := rosterRepo(t, "", models, &stderr)
+
+	_, err := a.Run(context.Background(), repo, flow.Request{
+		Title: "Off reviewer", Prompt: "work", Harness: "pi", Model: "m2",
+		Tier: flow.TierReviewed, Reviewer: flow.Lane{Harness: "claude", Model: "m1"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "model m1 is not used during "+win) {
+		t.Fatalf("Run error = %v, want the not_during refusal", err)
+	}
+	if tasks, err := a.List(repo); err != nil || len(tasks) != 0 {
+		t.Fatalf("tasks = %+v, %v; want none", tasks, err)
+	}
+}
+
+func TestRosterPickSkipsModelOff(t *testing.T) {
+	testenv.TempDir(t)
+	var stderr bytes.Buffer
+	win := allDayWindow(t)
+	models := fmt.Sprintf("\n[models.\"m1\"]\nnot_during = [%q]\n", win)
+	a, f, repo := rosterRepo(t, "", rosterLane("claude", "m1")+rosterLane("pi", "m2")+models, &stderr)
+	f.onRun = workerCommitsAndReports(t, a, repo)
+
+	id, err := a.Run(context.Background(), repo, flow.Request{Title: "Roster", Prompt: "work"})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if want := "skipped lane: claude/m1: not during " + win + "\n"; stderr.String() != want {
+		t.Errorf("stderr = %q, want %q", stderr.String(), want)
+	}
+	runs, err := openLedger(t, repo).Runs(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 1 || runs[0].Harness != "pi" || runs[0].Model != "m2" {
+		t.Fatalf("runs = %+v, want one run on pi/m2", runs)
 	}
 }

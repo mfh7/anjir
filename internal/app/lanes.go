@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
@@ -65,6 +66,7 @@ func keysOf(p config.Project, seat, tier string) seatKeys {
 // reviewer must run a different model than the writer (see sameModel): a
 // reviewer on the writer's model is refused, whatever gave it.
 func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Project, req flow.Request) (flow.Request, error) {
+	now := time.Now()
 	writer, req, err := pickWriterSeat(p, req)
 	if err != nil {
 		return req, err
@@ -94,6 +96,9 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 	if err := checkSeatModels(p, writer.Name, worker); err != nil {
 		return req, err
 	}
+	if err := checkModelTime(p, worker, now); err != nil {
+		return req, err
+	}
 	if req.Tier == flow.TierSpec {
 		specSeat := p.Role(config.RoleSpec)
 		req.SpecProfile = seatProfile(p, specSeat)
@@ -103,6 +108,9 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 			return req, err
 		}
 		if err := checkSeatModels(p, specSeat, spec); err != nil {
+			return req, err
+		}
+		if err := checkModelTime(p, spec, now); err != nil {
 			return req, err
 		}
 		req.SpecLane = spec
@@ -129,6 +137,9 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 		if err := checkSeatModels(p, reviewerSeat, brief); err != nil {
 			return req, err
 		}
+		if err := checkModelTime(p, brief, now); err != nil {
+			return req, err
+		}
 		brief.Actor = briefActor
 		req.BriefReviewer = brief
 		req.Reviewer = flow.Lane{}
@@ -147,6 +158,9 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 			req.Tier, laneName(worker), reviewerSeat, writer.Name)
 	}
 	if err := checkSeatModels(p, reviewerSeat, reviewer); err != nil {
+		return req, err
+	}
+	if err := checkModelTime(p, reviewer, now); err != nil {
 		return req, err
 	}
 	req.Reviewer = reviewer
@@ -228,6 +242,7 @@ func (a *App) fillLane(ctx context.Context, l *ledger.Ledger, p config.Project, 
 	if lane.Harness != "" {
 		return lane, nil
 	}
+	candidates = a.dropOffLanes(p, candidates)
 	if len(candidates) == 0 {
 		return lane, none()
 	}
@@ -370,6 +385,21 @@ func firstSet(values ...string) string {
 		}
 	}
 	return ""
+}
+
+// dropOffLanes removes the candidates whose model is inside a not_during
+// window now, printing one skip line each.
+func (a *App) dropOffLanes(p config.Project, candidates []config.Lane) []config.Lane {
+	now := time.Now()
+	kept := make([]config.Lane, 0, len(candidates))
+	for _, c := range candidates {
+		if window, ok := p.ModelOff(c.Model, now); ok {
+			fmt.Fprintf(a.stderr(), "skipped lane: %s: not during %s\n", laneName(flow.Lane{Harness: c.Harness, Model: c.Model}), window)
+			continue
+		}
+		kept = append(kept, c)
+	}
+	return kept
 }
 
 // pickLane returns the first candidate that passes the project's quota check.

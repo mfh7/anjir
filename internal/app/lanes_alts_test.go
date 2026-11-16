@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/config"
@@ -117,7 +118,7 @@ func repoProject(t *testing.T) (config.Project, string) {
 		t.Fatal(err)
 	}
 	repo := reportRepo(t)
-	if err := os.WriteFile(filepath.Join(repo, ".anjir2", "project.toml"), data, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repo, ".anjir2", "project.toml"), withoutWindows(data), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	p, err := config.Load(repo)
@@ -125,6 +126,40 @@ func repoProject(t *testing.T) (config.Project, string) {
 		t.Fatalf("Load: %v", err)
 	}
 	return p, repo
+}
+
+// withoutWindows drops every not_during line and any models table left with no
+// key, so a test of the roster order does not depend on the wall clock.
+func withoutWindows(data []byte) []byte {
+	var kept []string
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "not_during") {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	var out []string
+	for i := 0; i < len(kept); i++ {
+		line := kept[i]
+		if strings.HasPrefix(strings.TrimSpace(line), "[models.") {
+			hasKey := false
+			for j := i + 1; j < len(kept); j++ {
+				t := strings.TrimSpace(kept[j])
+				if strings.HasPrefix(t, "[") {
+					break
+				}
+				if t != "" && !strings.HasPrefix(t, "#") {
+					hasKey = true
+					break
+				}
+			}
+			if !hasKey {
+				continue
+			}
+		}
+		out = append(out, line)
+	}
+	return []byte(strings.Join(out, "\n"))
 }
 
 func TestWriterFallbackStaysFirstRosterLane(t *testing.T) {
