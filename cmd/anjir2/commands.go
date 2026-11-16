@@ -29,6 +29,7 @@ var commands = map[string]func(context.Context, []string) error{
 	"get":    cmdGet,
 	"clean":  cmdClean,
 	"board":  cmdBoard,
+	"note":   cmdNote,
 }
 
 // Seams of init: the PATH lookup, the version command and the terminal check.
@@ -223,6 +224,71 @@ func cmdLs(_ context.Context, args []string) error {
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", t.ID, t.Status, t.Tier, t.Title)
 	}
 	return w.Flush()
+}
+
+// cmdNote files a note for a task's fix round, or records that there is none.
+func cmdNote(_ context.Context, args []string) error {
+	const usageLine = "usage: anjir2 note T-n <file|-> [--from <seat>]  or  anjir2 note T-n --none [--from <seat>]"
+	if len(args) < 2 {
+		return errors.New(usageLine)
+	}
+	taskID := strings.TrimSpace(args[0])
+	if taskID == "" {
+		return errors.New(usageLine)
+	}
+	source := args[1]
+	from := ""
+	for i := 2; i < len(args); i++ {
+		if args[i] != "--from" || i+1 >= len(args) {
+			return errors.New(usageLine)
+		}
+		from = args[i+1]
+		i++
+	}
+	none := source == "--none"
+	var text []byte
+	if !none {
+		var err error
+		if text, err = readNote(source); err != nil {
+			return err
+		}
+	}
+	repo, err := repoRoot()
+	if err != nil {
+		return err
+	}
+	path, err := app.New(app.Opts{}).Note(repo, taskID, from, text, none)
+	if err != nil {
+		return err
+	}
+	if none {
+		fmt.Println("note: none")
+		return nil
+	}
+	fmt.Printf("note: %s\n", path)
+	return nil
+}
+
+// readNote reads a note from a file or, for "-", from stdin, one byte past the
+// cap so an oversized note is refused instead of cut.
+func readNote(source string) ([]byte, error) {
+	if source == "-" {
+		data, err := io.ReadAll(io.LimitReader(os.Stdin, app.NoteMaxBytes+1))
+		if err != nil {
+			return nil, fmt.Errorf("read the note from stdin: %w", err)
+		}
+		return data, nil
+	}
+	f, err := os.Open(source)
+	if err != nil {
+		return nil, fmt.Errorf("read the note: %w", err)
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, app.NoteMaxBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("read the note: %w", err)
+	}
+	return data, nil
 }
 
 // cmdReport files a report for a task.

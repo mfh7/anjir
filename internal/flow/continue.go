@@ -163,7 +163,17 @@ func (d Deps) continueFindings(id string, plan ContinuePlan) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%sread the findings of %s: %w", continueRefused, id, err)
 	}
-	return string(body), nil
+	findings := string(body)
+	if plan.Next == NextVerify {
+		events, err := d.Ledger.Events(id)
+		if err != nil {
+			return "", fmt.Errorf("%sthe events of %s cannot be read: %w", continueRefused, id, err)
+		}
+		if note, filed := noteFor(events); filed && note.path != "" {
+			findings = appendFixNote(findings, note)
+		}
+	}
+	return findings, nil
 }
 
 // continueCount counts the continues a task already used: the dispatch events
@@ -276,6 +286,11 @@ func hasHandWriterRun(writerSeat string, runs []ledger.Run) bool {
 func (t *taskState) continueFix(ctx context.Context, d Deps, findings string) error {
 	s := t.reviewStepOf(d)
 	s.workerPane = "" // the writer session of the earlier run is gone
+	// A note filed while the task was stopped is used without a hold.
+	findings, err := d.fixFindings(ctx, s, findings)
+	if err != nil {
+		return d.stopFix(ctx, s, err)
+	}
 	scratchDir, err := d.scratchStore().Create(t.repo, t.id)
 	if err != nil {
 		return t.fail(ctx, d, fmt.Sprintf("create scratch dir: %v", err), outside(err))

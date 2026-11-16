@@ -144,10 +144,16 @@ func (d Deps) reviewedVerdict(ctx context.Context, s reviewStep, testCmd string,
 	if v.ok {
 		return nil
 	}
-	if err := d.reviewFix(ctx, s, s.workerPane, testCmd, v.text); err != nil {
+	// The note is chosen before the fix starts and is what the verification
+	// receives: the verifier judges against the same text as the fix.
+	findings, err := d.fixFindings(ctx, s, v.text)
+	if err != nil {
 		return d.stopFix(ctx, s, err)
 	}
-	return d.verifyFix(ctx, s, v.text)
+	if err := d.reviewFix(ctx, s, s.workerPane, testCmd, findings); err != nil {
+		return d.stopFix(ctx, s, err)
+	}
+	return d.verifyFix(ctx, s, findings)
 }
 
 // writeReviewed records the "reviewed" checkpoint of a known verdict; the
