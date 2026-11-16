@@ -96,7 +96,7 @@ func boardReexec(exe string, argv, env []string, exec func(string, []string, []s
 func boardDetail(repo string) view.DetailFunc {
 	return func(id string) (string, error) {
 		var buf bytes.Buffer
-		if err := app.New(app.Opts{}).Show(repo, id, &buf); err != nil {
+		if err := app.New(app.Opts{Stderr: io.Discard}).Show(repo, id, &buf); err != nil {
 			return "", err
 		}
 		return buf.String(), nil

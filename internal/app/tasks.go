@@ -250,6 +250,11 @@ func (a *App) Set(repo, key, value string) error {
 		return errors.New("settings key is empty")
 	}
 	if strings.HasPrefix(key, "seat.") {
+		// settingsProject reads leniently; a write refuses under an unknown key.
+		var uk *config.UnknownKeyError
+		if _, err := config.Load(repo); errors.As(err, &uk) {
+			return err
+		}
 		if err := checkSeatSetting(repo, key, value); err != nil {
 			return err
 		}
