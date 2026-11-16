@@ -87,7 +87,7 @@ report = "architect"
 [gate]
 command = '''
 set -e
-export HOME="$(mktemp -d)" GOCACHE="$(go env GOCACHE)" GOMODCACHE="$(go env GOMODCACHE)" GOPATH="$(go env GOPATH)"
+export HOME="$(mktemp -d "${TMPDIR:-/tmp}/gate-home.XXXXXX")" GOCACHE="$(go env GOCACHE)" GOMODCACHE="$(go env GOMODCACHE)" GOPATH="$(go env GOPATH)"
 test -z "$(gofmt -l .)"
 go vet ./...
 go test ./... -count=1

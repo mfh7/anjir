@@ -14,6 +14,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/gitx"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/proc"
+	"github.com/mfh7/anjir/v2/internal/scratch"
 )
 
 // GateRun runs the project's gate command against sha in a temporary worktree,
@@ -50,6 +51,12 @@ func (a *App) GateRun(repo, sha string) error {
 	}
 	defer logFile.Close()
 
+	scratchDir, err := scratch.Create(repo, "gate-"+sha7)
+	if err != nil {
+		scratchDir = ""
+		fmt.Fprintf(logFile, "gate: warning: no scratch dir: %v\n", err)
+	}
+
 	started := time.Now()
 	dir := filepath.Join(p.WorktreesDir, "gate-"+sha7)
 	branch := "anjir2/gate-" + sha7
@@ -59,7 +66,10 @@ func (a *App) GateRun(repo, sha string) error {
 	} else if err := gitx.AddLandWorktree(repo, dir, branch, sha); err != nil {
 		status, reason = ledger.GateFail, fmt.Sprintf("add the gate worktree: %v", err)
 	} else {
-		status, reason = a.runGateCommand(p, logFile, dir)
+		status, reason = a.runGateCommand(p, logFile, dir, scratchDir)
+	}
+	if scratch.Remove(repo, "gate-"+sha7); err != nil {
+		fmt.Fprintf(logFile, "gate: warning: scratch dir not removed: %v\n", err)
 	}
 	if err := gitx.RemoveLandWorktree(repo, dir, branch); err != nil {
 		fmt.Fprintf(logFile, "gate: warning: worktree not removed: %v\n", err)
@@ -113,9 +123,9 @@ func (a *App) gateRow(l *ledger.Ledger, sha, sha7 string) (int64, error) {
 	return l.StartGate(sha, os.Getpid())
 }
 
-// runGateCommand runs the project's command in dir under the gate timeout and
-// writes its output to log; on timeout it stops the whole process tree.
-func (a *App) runGateCommand(p config.Project, log *os.File, dir string) (string, string) {
+// runGateCommand runs the project's command in dir under the gate timeout with
+// TMPDIR set to scratchDir, and stops its whole process tree on timeout.
+func (a *App) runGateCommand(p config.Project, log *os.File, dir, scratchDir string) (string, string) {
 	timeout := a.opts.GateTimeout
 	if timeout <= 0 {
 		timeout = time.Duration(p.Gate.TimeoutMinutes) * time.Minute
@@ -124,6 +134,10 @@ func (a *App) runGateCommand(p config.Project, log *os.File, dir string) (string
 	cmd.Dir = dir
 	cmd.Stdout = log
 	cmd.Stderr = log
+	cmd.SysProcAttr = gateProcAttr()
+	if scratchDir != "" {
+		cmd.Env = append(os.Environ(), "TMPDIR="+scratchDir)
+	}
 	if err := cmd.Start(); err != nil {
 		return ledger.GateFail, err.Error()
 	}
@@ -147,16 +161,20 @@ func (a *App) runGateCommand(p config.Project, log *os.File, dir string) (string
 	}
 }
 
-// killGateTree kills pid and every descendant listed before the kill.
+// killGateTree lists the descendants first, then kills the process group, then
+// each listed pid, so a child in its own group is not missed.
 func killGateTree(pid int) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if all, err := proc.List(ctx, proc.ExecRunner); err == nil {
-		desc := proc.Descendants(all, pid)
-		for i := len(desc) - 1; i >= 0; i-- {
-			if p, err := os.FindProcess(desc[i].PID); err == nil {
-				_ = p.Kill()
-			}
+	all, err := proc.List(ctx, proc.ExecRunner)
+	var desc []proc.Proc
+	if err == nil {
+		desc = proc.Descendants(all, pid)
+	}
+	killGateGroup(pid)
+	for i := len(desc) - 1; i >= 0; i-- {
+		if p, err := os.FindProcess(desc[i].PID); err == nil {
+			_ = p.Kill()
 		}
 	}
 	if p, err := os.FindProcess(pid); err == nil {

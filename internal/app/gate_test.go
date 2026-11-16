@@ -385,14 +385,15 @@ func TestGateRunRejectedKeepsLog(t *testing.T) {
 // writes after the run ended.
 func TestGateRunTimeoutStopsDescendants(t *testing.T) {
 	installSayFake(t, &fakeSayPanes{})
-	f := newGateFixture(t, `(sleep 0.5; echo late > marker) & wait`)
+	marker := filepath.Join(t.TempDir(), "marker")
+	f := newGateFixture(t, "(sleep 0.5; echo late > '"+marker+"') & wait")
 	setManagerPane(t, f.repo)
 	a := New(Opts{Stderr: &bytes.Buffer{}, GateTimeout: 100 * time.Millisecond})
 	if err := a.GateRun(f.repo, f.head); err != nil {
 		t.Fatalf("GateRun: %v", err)
 	}
 	time.Sleep(700 * time.Millisecond)
-	if _, err := os.Stat(filepath.Join(f.repo, "marker")); !os.IsNotExist(err) {
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
 		t.Error("a descendant wrote after the timeout")
 	}
 }
