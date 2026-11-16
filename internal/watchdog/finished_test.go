@@ -1,6 +1,7 @@
 package watchdog
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -281,5 +282,43 @@ func TestFinishedNudgeDoneTextUnchanged(t *testing.T) {
 		if got := Evaluate(in); len(got) != 1 || got[0].Text != want {
 			t.Fatalf("status %q: %+v, want text %q", status, got, want)
 		}
+	}
+}
+
+// TestFinishedTextNamesOtherStopped: a finished task's nudge names every other
+// task still stopped and says no ticket is running (T-339 behind T-340).
+func TestFinishedTextNamesOtherStopped(t *testing.T) {
+	now := time.Date(2026, 11, 15, 23, 24, 22, 0, time.UTC)
+	in := finishedFixture(now)
+	in.NewestFinished = "T-340"
+	in.Stopped = []StoppedTask{{ID: "T-339", Reason: "quota block"}}
+	want := "what next? (T-340 finished; no ticket is running; still stopped: T-339 (quota block); if you wait for the user, say so in one line and keep waiting)"
+	got := Evaluate(in)
+	if len(got) != 1 || got[0].Text != want {
+		t.Fatalf("got %+v, want text %q", got, want)
+	}
+	if text := got[0].Text; strings.Contains(text, "no ticket is open") {
+		t.Errorf("text = %q, must not say no ticket is open", text)
+	}
+}
+
+// TestFinishedTextStoppedSkipsItself: the stopped task the nudge is about is
+// not repeated in the still-stopped list.
+func TestFinishedTextStoppedSkipsItself(t *testing.T) {
+	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	in := finishedFixture(now)
+	in.NewestStatus, in.NewestReason = "stopped", "stalled twice"
+	in.Stopped = []StoppedTask{{ID: "T-5", Reason: "stalled twice"}, {ID: "T-3"}}
+	got := Evaluate(in)
+	if len(got) != 1 {
+		t.Fatalf("got %+v, want one nudge", got)
+	}
+	const marker = "still stopped: "
+	i := strings.Index(got[0].Text, marker)
+	if i < 0 {
+		t.Fatalf("text = %q, want %q", got[0].Text, marker)
+	}
+	if tail := got[0].Text[i+len(marker):]; !strings.HasPrefix(tail, "T-3;") {
+		t.Errorf("still-stopped list = %q, want only T-3", tail)
 	}
 }

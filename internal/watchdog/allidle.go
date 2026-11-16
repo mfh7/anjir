@@ -45,11 +45,8 @@ func evaluateAllIdle(in Input) Action {
 // StoppedTask is a task that is stopped now, with its cut stop reason.
 type StoppedTask struct{ ID, Reason string }
 
-// idleText is IdleNudgeText, plus the tasks that are still stopped.
-func idleText(stopped []StoppedTask) string {
-	if len(stopped) == 0 {
-		return IdleNudgeText
-	}
+// stoppedList renders the stopped tasks as "<id> (<reason>)", joined by commas.
+func stoppedList(stopped []StoppedTask) string {
 	parts := make([]string, len(stopped))
 	for i, s := range stopped {
 		parts[i] = s.ID
@@ -57,19 +54,37 @@ func idleText(stopped []StoppedTask) string {
 			parts[i] += " (" + s.Reason + ")"
 		}
 	}
-	return IdleNudgeText + "; still stopped: " + strings.Join(parts, ", ")
+	return strings.Join(parts, ", ")
+}
+
+// idleText is IdleNudgeText, plus the tasks that are still stopped.
+func idleText(stopped []StoppedTask) string {
+	if len(stopped) == 0 {
+		return IdleNudgeText
+	}
+	return IdleNudgeText + "; still stopped: " + stoppedList(stopped)
 }
 
 // finishedText is the row (f) text; a stopped task is named as a stop with its
-// reason.
+// reason, and every other task still stopped is named after it.
 func finishedText(in Input) string {
 	const wait = "if you wait for the user, say so in one line and keep waiting)"
+	var others []StoppedTask
+	for _, s := range in.Stopped {
+		if s.ID != in.NewestFinished {
+			others = append(others, s)
+		}
+	}
+	state := "no ticket is open; "
+	if len(others) > 0 {
+		state = "no ticket is running; still stopped: " + stoppedList(others) + "; "
+	}
 	if in.NewestStatus != "stopped" {
-		return "what next? (" + in.NewestFinished + " finished; no ticket is open; " + wait
+		return "what next? (" + in.NewestFinished + " finished; " + state + wait
 	}
 	why := ""
 	if in.NewestReason != "" {
 		why = ": " + in.NewestReason
 	}
-	return "what next? (" + in.NewestFinished + " stopped" + why + "; no ticket is open; close, continue or relaunch it; " + wait
+	return "what next? (" + in.NewestFinished + " stopped" + why + "; " + state + "close, continue or relaunch it; " + wait
 }
