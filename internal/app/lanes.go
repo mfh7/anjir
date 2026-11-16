@@ -222,7 +222,9 @@ func writerClaudeHome(l *ledger.Ledger, p config.Project, seat string) (string, 
 // seat's ledger settings (for the writer, the settings of the run's tier first), then from the project's override of the seat. When
 // the harness is still unknown it takes the first candidate roster lane that
 // passes the quota check, and the lane's model and effort fill only the fields
-// still empty. With no candidate, none returns the error.
+// still empty. With no candidate, none returns the error. A lane whose harness
+// and model match a roster lane takes that lane's effort when the effort is
+// still empty.
 func (a *App) fillLane(ctx context.Context, l *ledger.Ledger, p config.Project, lane flow.Lane, seat, tier string, candidates []config.Lane, none func() error) (flow.Lane, error) {
 	var err error
 	keys := keysOf(p, seat, tier)
@@ -240,6 +242,7 @@ func (a *App) fillLane(ctx context.Context, l *ledger.Ledger, p config.Project, 
 	lane.Model = firstSet(lane.Model, s.Lane.Model)
 	lane.Effort = firstSet(lane.Effort, s.Lane.Effort)
 	if lane.Harness != "" {
+		lane.Effort = rosterEffort(p.Roster, lane)
 		return lane, nil
 	}
 	candidates = a.dropOffLanes(p, candidates)
@@ -351,6 +354,7 @@ func (a *App) fillLaneWithActor(ctx context.Context, l *ledger.Ledger, p config.
 	lane.Harness = firstSet(lane.Harness, s.Lane.Harness)
 	lane.Model = firstSet(lane.Model, s.Lane.Model)
 	lane.Effort = firstSet(lane.Effort, s.Lane.Effort)
+	lane.Effort = rosterEffort(p.Roster, lane)
 	// The recorded actor stays configured only when the final model equals the actor's model
 	recordedActor := ""
 	if lane.Model == actorModel {
