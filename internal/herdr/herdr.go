@@ -65,7 +65,8 @@ func New(r Runner) *Client {
 
 // NewPane creates a pane with the given working directory and returns its ID.
 // It splits the current pane; when there is nothing to split (for example in
-// a headless run) it falls back to a new tab in the current workspace.
+// a headless run) it falls back to a new tab in the current workspace. The
+// layout steps after the split are best effort.
 func (c *Client) NewPane(ctx context.Context, cwd string) (string, error) {
 	target, direction := c.splitTarget(ctx)
 	args := []string{"pane", "split"}
@@ -82,12 +83,9 @@ func (c *Client) NewPane(ctx context.Context, cwd string) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("pane split: %v", err)
 		}
-		if err := c.Rebalance(ctx, id); err != nil {
-			return id, fmt.Errorf("rebalance after pane split: %w", err)
-		}
-		if err := c.widenManager(ctx); err != nil {
-			return id, fmt.Errorf("widen manager after pane split: %w", err)
-		}
+		// Layout is best effort; a race with another pane must not hide this one.
+		_ = c.Rebalance(ctx, id)
+		_ = c.widenManager(ctx)
 		return id, nil
 	}
 	out, tabErr := c.r.Run(ctx, "tab", "create", "--cwd", cwd, "--no-focus")
@@ -98,9 +96,7 @@ func (c *Client) NewPane(ctx context.Context, cwd string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("tab create: %v", err)
 	}
-	if err := c.Rebalance(ctx, id); err != nil {
-		return id, fmt.Errorf("rebalance after tab create: %w", err)
-	}
+	_ = c.Rebalance(ctx, id)
 	return id, nil
 }
 

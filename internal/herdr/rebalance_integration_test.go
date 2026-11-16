@@ -42,12 +42,24 @@ func TestClosePaneIgnoresRebalanceError(t *testing.T) {
 	}
 }
 
-func TestNewPaneReturnsIDAndWrapsRebalanceError(t *testing.T) {
+func TestNewPaneIgnoresRebalanceError(t *testing.T) {
 	boom := errors.New("resize boom")
 	multi := `{"result":{"layout":{"panes":[{"pane_id":"a","rect":{"x":0,"y":0,"width":100,"height":20}},{"pane_id":"w8:pG","rect":{"x":0,"y":20,"width":100,"height":80}}]}}}`
 	c, _ := newFake(t, reply{out: splitReply}, reply{out: multi}, reply{err: boom})
 	id, err := c.NewPane(context.Background(), "/tmp/x")
-	if id != "w8:pG" || !errors.Is(err, boom) || !strings.Contains(err.Error(), "rebalance after pane split") {
+	if id != "w8:pG" || err != nil {
+		t.Fatalf("NewPane=(%q,%v)", id, err)
+	}
+}
+
+func TestNewPaneTabIgnoresRebalanceError(t *testing.T) {
+	boom := errors.New("resize boom")
+	multi := `{"result":{"layout":{"panes":[{"pane_id":"a","rect":{"x":0,"y":0,"width":100,"height":20}},{"pane_id":"w8:pT","rect":{"x":0,"y":20,"width":100,"height":80}}]}}}`
+	c, _ := newFake(t,
+		reply{err: errors.New("split boom")},
+		reply{out: tabReply}, reply{out: multi}, reply{err: boom})
+	id, err := c.NewPane(context.Background(), "/tmp/x")
+	if id != "w8:pT" || err != nil {
 		t.Fatalf("NewPane=(%q,%v)", id, err)
 	}
 }
