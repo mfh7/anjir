@@ -83,6 +83,12 @@ func TestManagerSkillNamesUserLanguageKey(t *testing.T) {
 	}
 }
 
+// TestManagerSkillNamesDelegate: the manager skill holds the delegate sentence
+// whole.
+func TestManagerSkillNamesDelegate(t *testing.T) {
+	assertHasPhrases(t, "manager", "A decision someone else takes on the user's behalf is recorded --by delegate, with that person's words verbatim; --by user is only for the user's own words.")
+}
+
 // TestArchitectSkillHasDesignChecklist: the architect skill holds the design
 // checklist heading and the first words of its six items.
 func TestArchitectSkillHasDesignChecklist(t *testing.T) {

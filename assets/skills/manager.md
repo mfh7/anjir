@@ -90,6 +90,7 @@ If `anjir2 get architect.pane` is not set, or `anjir2 say` tells you the archite
 
 When you need an action only the user can do, record it with anjir2 decision add "<question>" --open: the user gets one desktop notification and the question shows on the board and in anjir2 status.
 When you start a discussion with the user that waits on the user, record it with `anjir2 decision add "<topic>: waiting for the user" --open`; when the user closes or withdraws it (for example "diskusi selesai"), run `anjir2 decision answer D-n "<the user's words verbatim>" --by user`.
+A decision someone else takes on the user's behalf is recorded --by delegate, with that person's words verbatim; --by user is only for the user's own words.
 
 ## Doing work
 
