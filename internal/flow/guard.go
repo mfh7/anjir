@@ -14,12 +14,21 @@ import (
 // the stall guard interrupts it; Deps.StallAfter overrides it.
 const defaultStallAfter = 10 * time.Minute
 
-// stallError ends a wait whose agent stalled twice: no activity for StallAfter,
-// one interrupt, then no activity for StallAfter again. It is the cause the
-// task stops with; runReasonOf turns it into the run's exit reason.
-type stallError struct{ after time.Duration }
+// stallError ends a wait whose agent stalled twice: no activity for the stall
+// bound, one interrupt, then a second silence or a second provider error. It is
+// the cause the task stops with; runReasonOf turns it into the run's exit
+// reason.
+type stallError struct {
+	after time.Duration
+	// api is the provider error label when the second action came from the
+	// transient API path; "" for the plain stall rule.
+	api string
+}
 
 func (e stallError) Error() string {
+	if e.api != "" {
+		return fmt.Sprintf("stalled: provider error %s again after the interrupt (waited %s); worktree kept", e.api, e.after)
+	}
 	return fmt.Sprintf("stalled: no activity for %s after the interrupt", e.after)
 }
 
@@ -171,15 +180,15 @@ func (d Deps) checkStall(ctx context.Context, w watched, st *stallState) (text s
 	if d.clock().Sub(last) <= d.stallAfter() {
 		return "", false, nil
 	}
-	return d.stallAction(ctx, w, st, role, d.stallAfter())
+	return d.stallAction(ctx, w, st, role, d.stallAfter(), "")
 }
 
 // stallAction is what the guard does to an agent that stalled, or whose API
 // error was not cured within the backoff: waited is the time the note names. A
-// filed report wins. A second action in the same wait returns a stallError; the
-// first interrupts the agent, sends the stall prompt and counts as the wait's
-// first stall.
-func (d Deps) stallAction(ctx context.Context, w watched, st *stallState, role string, waited time.Duration) (text string, got bool, err error) {
+// filed report wins. A second action in the same wait returns a stallError, an
+// outside one when apiLabel names a provider error; the first interrupts the
+// agent, sends the stall prompt and counts as the wait's first stall.
+func (d Deps) stallAction(ctx context.Context, w watched, st *stallState, role string, waited time.Duration, apiLabel string) (text string, got bool, err error) {
 	if text, ok := d.pendingReport(ctx, w.id, role); ok {
 		return text, true, nil
 	}
@@ -190,7 +199,11 @@ func (d Deps) stallAction(ctx context.Context, w watched, st *stallState, role s
 		if text, ok := d.pendingReport(ctx, w.id, role); ok {
 			return text, true, nil
 		}
-		return "", false, stallError{after: d.stallAfter()}
+		serr := stallError{after: waited, api: apiLabel}
+		if apiLabel != "" {
+			return "", false, outside(serr)
+		}
+		return "", false, serr
 	}
 	st.stalls++
 	if err := w.note("watchdog", fmt.Sprintf("stalled %s: interrupted the agent and asked it to continue (rule)", waited)); err != nil {
@@ -333,7 +346,7 @@ func (d Deps) checkAPIError(ctx context.Context, w watched, st *stallState, role
 		return "", false, false, outside(fmt.Errorf("provider error: %s; worktree kept", apiLabel(rec)))
 	}
 	st.apiActed = true
-	text, got, err = d.stallAction(ctx, w, st, role, d.apiBackoff())
+	text, got, err = d.stallAction(ctx, w, st, role, d.apiBackoff(), apiLabel(rec))
 	return text, got, true, err
 }
 

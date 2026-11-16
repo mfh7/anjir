@@ -401,3 +401,88 @@ func TestAPITransientWaitsFullBackoffEvenPastStallBound(t *testing.T) {
 		t.Fatalf("stalls = %d, want 1", r.st.stalls)
 	}
 }
+
+// A second transient episode in one wait stops the task outside and names the
+// provider error and the backoff it waited, not the stall bound.
+func TestStallTwiceOnAPIErrorStopsOutside(t *testing.T) {
+	r := newAPIRig(t)
+	r.fail("e1", 503, "", nil)
+	r.ok(time.Second)
+	r.ok(2 * time.Minute)
+	r.wantActions(1, 1)
+	r.recover()
+	r.ok(time.Second)
+	r.fail("e2", 529, "", nil)
+	r.ok(time.Second)
+	_, _, err := r.tick(2 * time.Minute)
+	var se stallError
+	if !errors.As(err, &se) {
+		t.Fatalf("err = %v, want a stallError", err)
+	}
+	if !isOutside(err) || stopCause(err) != causeOutside {
+		t.Fatalf("err = %v, want an outside stop", err)
+	}
+	want := "stalled: provider error 529 again after the interrupt (waited 30s); worktree kept"
+	if err.Error() != want {
+		t.Fatalf("err = %q, want %q", err, want)
+	}
+	if strings.Contains(err.Error(), "10m") {
+		t.Fatalf("err = %q, want the backoff, not the stall bound", err)
+	}
+}
+
+// The plain stall path keeps the stall text and stays the flow's own verdict.
+func TestPlainStallTwiceStaysUnset(t *testing.T) {
+	r := newAPIRig(t)
+	r.w.apiError = nil
+	r.ok(11 * time.Minute)
+	r.wantActions(1, 1)
+	_, _, err := r.tick(11 * time.Minute)
+	var se stallError
+	if !errors.As(err, &se) {
+		t.Fatalf("err = %v, want a stallError", err)
+	}
+	if isOutside(err) || stopCause(err) != causeUnset {
+		t.Fatalf("err = %v, want an unset cause", err)
+	}
+	want := "stalled: no activity for 10m0s after the interrupt"
+	if err.Error() != want {
+		t.Fatalf("err = %q, want %q", err, want)
+	}
+}
+
+// A writer wait stopped by a second transient provider error records the same
+// outside cause a provider-error stop writes today.
+func TestWriterAPIStallRecordsCauseOutside(t *testing.T) {
+	e := newEnv(t)
+	clk := &stepClock{now: time.Now(), step: 10 * time.Second}
+	e.deps.Now = clk.Now
+	e.deps.StallAfter = 50 * time.Millisecond // a short guard tick; no activity source keeps the stall rule off
+	tr := true
+	calls := 0
+	e.deps.APIError = func(string, string) (APIRecord, bool, error) {
+		calls++
+		switch {
+		case calls <= 4:
+			return APIRecord{ID: "e1", Status: 503, Transient: &tr}, true, nil
+		case calls == 5:
+			return APIRecord{}, false, nil // the first episode ends
+		default:
+			return APIRecord{ID: "e2", Status: 503, Transient: &tr}, true, nil
+		}
+	}
+
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	if err == nil {
+		t.Fatal("Run succeeded; want the second provider error to stop the task")
+	}
+	wantStatus(t, e.led, id, "stopped")
+	wantCause(t, e.led, id, causeOutside)
+	if n := stallLines(t, e, id, "stalled twice: stopping"); n != 1 {
+		t.Fatalf("stalled-twice events = %d; events %v", n, eventLines(t, e.led, id, "watchdog"))
+	}
+	esc := eventLines(t, e.led, id, "escalate")
+	if len(esc) != 1 || !strings.Contains(esc[0], "provider error 503 again after the interrupt (waited 30s)") {
+		t.Fatalf("escalate = %v, want the provider error and the backoff named", esc)
+	}
+}
