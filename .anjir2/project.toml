@@ -94,7 +94,7 @@ go test ./... -count=1
 go test -race ./... -count=1
 go test ./internal/testenv -run Guard -count=1
 if git grep -in "$(id -un)" -- . ':!LICENSE'; then echo "owner name found"; exit 1; fi
-if command -v gitleaks >/dev/null; then gitleaks git --log-opts=HEAD~1..HEAD .; fi
+if command -v gitleaks >/dev/null; then gitleaks git --log-opts="origin/main..HEAD" .; fi
 '''
 timeout_minutes = 30
 required = false
