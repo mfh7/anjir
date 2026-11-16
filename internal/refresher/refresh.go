@@ -28,11 +28,15 @@ const (
 )
 
 // continueTextFor is the line typed after a /clear: the manager names the
-// user's language from its handoff, the architect the seat language.
-func continueTextFor(seat, language string) string {
+// user's language from the project, else its handoff; the architect the seat
+// language.
+func continueTextFor(seat, seatLanguage, userLanguage string) string {
 	where := "in the user's language named in your handoff"
-	if seat == "architect" && language != "" {
-		where = "in " + language
+	switch {
+	case seat == "manager" && userLanguage != "":
+		where = "in " + userLanguage
+	case seat == "architect" && seatLanguage != "":
+		where = "in " + seatLanguage
 	}
 	return "anjir2: this session was cleared and your handoff was loaded; say in one line, " + where + ", that you continued from it, then go on with the next step."
 }
@@ -48,6 +52,7 @@ type Seats struct {
 	Manager   string // the setting that names the manager pane, e.g. manager.pane
 	Architect string // the setting that names the architect pane
 	Language  string // the language of the seats, e.g. English
+	User      string // the user's language, e.g. Indonesian; empty = the manager names it from its handoff
 }
 
 // Ledger is what the refresher needs from the ledger: its settings.
@@ -417,7 +422,7 @@ func (r *Refresher) resume(ctx context.Context, s refreshSeat, st seatState, now
 	if err := r.clearBlocked(s.name); err != nil {
 		return err
 	}
-	if err := r.panes.Deliver(ctx, s.pane, continueTextFor(s.name, r.seats.Language)); err != nil {
+	if err := r.panes.Deliver(ctx, s.pane, continueTextFor(s.name, r.seats.Language, r.seats.User)); err != nil {
 		return fmt.Errorf("refresh %s seat: continue prompt: %w", s.name, err)
 	}
 	if err := r.ledger.SetSetting(seathold.ResumedKey(s.name), st.since.UTC().Format(time.RFC3339Nano)); err != nil {

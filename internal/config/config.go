@@ -44,9 +44,11 @@ const defaultSeatLanguage = "English"
 // and hyphens. A newline would submit a line the refresher types into a pane.
 var seatLanguageRE = regexp.MustCompile(`^[\p{L} -]{1,40}$`)
 
-// Language is the [language] table: the language every seat writes in.
+// Language is the [language] table: seats is the language every seat writes
+// in, user the language the manager answers the user in.
 type Language struct {
 	Seats string `toml:"seats"`
+	User  string `toml:"user"`
 }
 
 // Project represents the configuration stored in .anjir2/project.toml.
@@ -106,8 +108,9 @@ type Project struct {
 	// Scope is the [scope] section: rules on a task's --scope before a flow
 	// starts.
 	Scope ScopeConfig `toml:"scope"`
-	// Language is the [language] table: the language every seat writes in.
-	// Load sets seats to the built-in default when the key is absent.
+	// Language is the [language] table: seats is the language every seat writes
+	// in, user the language the manager answers the user in. Load sets seats to
+	// the built-in default when the key is absent.
 	Language Language `toml:"language"`
 	// Files is the [files] table: the globs that decide what counts as a test
 	// file or a source file; a nil key gives the default, an empty list turns it off.
@@ -176,6 +179,11 @@ func load(repoRoot string, uk *unknownKeys) (Project, error) {
 		}
 	case !seatLanguageRE.MatchString(p.Language.Seats):
 		return p, fmt.Errorf("language.seats in %s must be 1 to 40 letters, spaces and hyphens, got %q", configPath, p.Language.Seats)
+	}
+
+	// The user language is optional; when set it is checked like a seat language.
+	if p.Language.User != "" && !seatLanguageRE.MatchString(p.Language.User) {
+		return p, fmt.Errorf("language.user in %s must be 1 to 40 letters, spaces and hyphens, got %q", configPath, p.Language.User)
 	}
 
 	if err := applyDefects(&p, md, configPath); err != nil {

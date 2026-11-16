@@ -6,7 +6,8 @@ import (
 )
 
 // TestSkillsHaveLanguageSection: each skill has one Language section, and the
-// manager's names the user's first message, /clear and the handoff line.
+// manager's names the user language key, the user's first own message, /clear
+// and the handoff line.
 func TestSkillsHaveLanguageSection(t *testing.T) {
 	for _, seat := range Seats() {
 		text := skillText(t, seat)
@@ -21,10 +22,11 @@ func TestSkillsHaveLanguageSection(t *testing.T) {
 		)
 	}
 	assertHasPhrases(t, "manager",
-		"language of the user's first message",
+		"`[language] user` in `.anjir2/project.toml`",
+		"language of the user's first own message",
 		"first line of every handoff",
-		"Keep it after /clear",
-		"change it only when the user asks",
+		"the /clear line and other text anjir2 injects are not the user's message",
+		"Change it only when the user asks",
 		"quoted verbatim",
 	)
 	for _, seat := range []string{"architect", "code-writer", "code-reviewer", "doc-writer", "doc-reviewer"} {

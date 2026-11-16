@@ -71,6 +71,32 @@ func assertHasPhrases(t *testing.T, seat string, phrases ...string) {
 	}
 }
 
+// TestManagerSkillNamesUserLanguageKey: the manager skill names the user
+// language key and no longer the old first-message sentence.
+func TestManagerSkillNamesUserLanguageKey(t *testing.T) {
+	text := skillText(t, "manager")
+	if !strings.Contains(text, "`[language] user`") {
+		t.Error("manager skill lacks the [language] user key")
+	}
+	if strings.Contains(text, "Answer the user in the language of the user's first message of the session.") {
+		t.Error("manager skill still holds the old first-message sentence")
+	}
+}
+
+// TestArchitectSkillHasDesignChecklist: the architect skill holds the design
+// checklist heading and the first words of its six items.
+func TestArchitectSkillHasDesignChecklist(t *testing.T) {
+	assertHasPhrases(t, "architect",
+		"## Before OK on a design or brief",
+		"1. Every entry path",
+		"2. Every implementer",
+		"3. Every existing test",
+		"4. Every caller",
+		"5. A required test",
+		"6. For every in-memory rebinding",
+	)
+}
+
 // TestScratchRuleIsInWriterAndReviewer: the code writer and the code reviewer
 // keep scratch under $TMPDIR and keep the Go caches on the real ones.
 func TestScratchRuleIsInWriterAndReviewer(t *testing.T) {

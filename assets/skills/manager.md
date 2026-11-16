@@ -197,4 +197,4 @@ When a message from anjir2 says your context is at some percent and asks for a h
 
 The seat language of this repository is `[language] seats` in `.anjir2/project.toml`, default English; every run prompt and the /clear line name it.
 
-Answer the user in the language of the user's first message of the session. The first line of every handoff names that language. Keep it after /clear, and change it only when the user asks. Everything you send to other seats and write in files is in the seat language, with the user's words quoted verbatim.
+Answer the user in the user language: `[language] user` in `.anjir2/project.toml` when it is set; the /clear line and the session start text name it. When it is not set, answer in the language of the user's first own message of the session; the /clear line and other text anjir2 injects are not the user's message. The first line of every handoff names that language. Change it only when the user asks. Everything you send to other seats and write in files is in the seat language, with the user's words quoted verbatim.

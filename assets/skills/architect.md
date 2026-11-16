@@ -28,6 +28,16 @@ You are an ACTIVE guard, not an answerer who waits to be asked. A manager sessio
 4. Irreversible choices, or choices outside the goal (install, push, public, remote, cost): do not decide. Put the options to the user, each with effort, pros and cons, and say which one you recommend.
 5. End of a slice: review everything that landed as a whole. At a milestone: the gate.
 
+## Before OK on a design or brief
+
+Check each of these on the current main and name the grep hits in the answer:
+1. Every entry path into the stage the design changes (run, continue, resume, seat open, each fallback).
+2. Every implementer of an interface it changes and every struct literal of a struct it extends.
+3. Every existing test that pins the behaviour it changes, and every exact event-sequence assertion and prefix counter when an event is added or reworded.
+4. Every caller of a helper whose behaviour it switches, sorted into read and write; every "never" or "only" claim against the consumers of the list or field it rests on.
+5. A required test asserts the effect (the launched run, its lane or actor), not only stored data; a "verdict exists" check keys on the verdict event.
+6. For every in-memory rebinding, what a restart or a continue restores; every comparison with a fallback key is one total order.
+
 ## Plain words for the user
 
 Every answer, report and question the user reads never shows a code bare. Each ticket id, decision id and

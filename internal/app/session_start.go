@@ -195,16 +195,23 @@ func (a *App) seatContextBlock(repo, seat, source string, tasks []ledger.Task, d
 
 	header := fmt.Sprintf("anjir2 context refresh for the %s seat (%s)\n\n", seat, source)
 	handoffText := handoffSection(handoff, at, hasHandoff)
-	skill := fmt.Sprintf("Your skill: anjir2-%s. Continue from the handoff above.\n", settingsProject(repo).Role(seat))
-	// The fixed parts: header, the win line with its blank line, the handoff
-	// with its blank line, the blank line after the tickets, and the skill line.
-	room := sessionStartBlockLimit - len(header) - len(decisionsWinLine) - 1 -
+	proj := settingsProject(repo)
+	skill := fmt.Sprintf("Your skill: anjir2-%s. Continue from the handoff above.\n", proj.Role(seat))
+	userLine := ""
+	if seat == "manager" && proj.Language.User != "" {
+		userLine = fmt.Sprintf("Answer the user in %s ([language] user in .anjir2/project.toml).\n\n", proj.Language.User)
+	}
+	// The fixed parts: header, the user language line, the win line with its
+	// blank line, the handoff with its blank line, the blank line after the
+	// tickets, and the skill line.
+	room := sessionStartBlockLimit - len(header) - len(userLine) - len(decisionsWinLine) - 1 -
 		len(handoffText) - 1 - 1 - len(skill)
 
 	decisionsText := decisionsSection(decisions, room/2)
 	ticketsText := ticketsSection(tasks, causes, room-len(decisionsText))
 	var b strings.Builder
 	b.WriteString(header)
+	b.WriteString(userLine)
 	b.WriteString(decisionsText)
 	b.WriteString(decisionsWinLine)
 	b.WriteString("\n")

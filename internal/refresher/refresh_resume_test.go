@@ -13,7 +13,7 @@ import (
 func (g *refreshRig) continueCount() int {
 	n := 0
 	for _, s := range g.sentTo("m1") {
-		if s == continueTextFor("manager", testSeats.Language) {
+		if s == continueTextFor("manager", testSeats.Language, "") {
 			n++
 		}
 	}
@@ -37,7 +37,7 @@ func (f failResumedLedger) SetSetting(key, value string) error {
 // TestRefreshContinueTextExact pins the manager continue prompt text.
 func TestRefreshContinueTextExact(t *testing.T) {
 	want := "anjir2: this session was cleared and your handoff was loaded; say in one line, in the user's language named in your handoff, that you continued from it, then go on with the next step."
-	if got := continueTextFor("manager", testSeats.Language); got != want {
+	if got := continueTextFor("manager", testSeats.Language, ""); got != want {
 		t.Fatalf("continue text\n got %q\nwant %q", got, want)
 	}
 }
@@ -46,12 +46,21 @@ func TestRefreshContinueTextExact(t *testing.T) {
 // from its handoff, and the architect line names the seat language.
 func TestRefresherLineNamesLanguage(t *testing.T) {
 	manager := "anjir2: this session was cleared and your handoff was loaded; say in one line, in the user's language named in your handoff, that you continued from it, then go on with the next step."
-	if got := continueTextFor("manager", "English"); got != manager {
+	if got := continueTextFor("manager", "English", ""); got != manager {
 		t.Errorf("manager line = %q, want %q", got, manager)
 	}
 	architect := "anjir2: this session was cleared and your handoff was loaded; say in one line, in Bahasa Indonesia, that you continued from it, then go on with the next step."
-	if got := continueTextFor("architect", "Bahasa Indonesia"); got != architect {
+	if got := continueTextFor("architect", "Bahasa Indonesia", ""); got != architect {
 		t.Errorf("architect line = %q, want %q", got, architect)
+	}
+}
+
+// TestRefresherManagerLineNamesUserLanguage: the manager line names the user
+// language when the project sets it.
+func TestRefresherManagerLineNamesUserLanguage(t *testing.T) {
+	want := "anjir2: this session was cleared and your handoff was loaded; say in one line, in Indonesian, that you continued from it, then go on with the next step."
+	if got := continueTextFor("manager", "English", "Indonesian"); got != want {
+		t.Errorf("manager line = %q, want %q", got, want)
 	}
 }
 
@@ -62,12 +71,12 @@ func TestRefreshContinueAfterConfirmed(t *testing.T) {
 	clearAt := g.runToClear()
 	g.confirmAt(clearAt.Add(3 * time.Second))
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language))
+	g.requireSent("m1", wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language, ""))
 	if got := g.get("refresh.manager.resumed"); got != ts(clearAt) {
 		t.Fatalf("resumed = %q, want %q", got, ts(clearAt))
 	}
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language))
+	g.requireSent("m1", wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language, ""))
 }
 
 // TestRefreshContinueOncePerRefresher: a second tick and a new refresher on the
@@ -187,7 +196,7 @@ func TestRefreshContinueDraftBlocks(t *testing.T) {
 	}
 	g.p.screens["m1"] = "❯"
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language))
+	g.requireSent("m1", wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language, ""))
 }
 
 // TestRefreshContinuePromptErrorRetries: a failed send stores nothing and the
@@ -205,7 +214,7 @@ func TestRefreshContinuePromptErrorRetries(t *testing.T) {
 	}
 	g.p.sendErr = nil
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language))
+	g.requireSent("m1", wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language, ""))
 	if got := g.get("refresh.manager.resumed"); got != ts(clearAt) {
 		t.Fatalf("resumed = %q, want %q", got, ts(clearAt))
 	}
@@ -270,7 +279,7 @@ func TestRefreshContinueSecondClear(t *testing.T) {
 	}
 	g.confirmAt(clear2.Add(2 * time.Second))
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language), wrapText("manager", 50), "/clear", continueTextFor("manager", testSeats.Language))
+	g.requireSent("m1", wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language, ""), wrapText("manager", 50), "/clear", continueTextFor("manager", testSeats.Language, ""))
 	if got := g.get("refresh.manager.resumed"); got != ts(clear2) {
 		t.Fatalf("resumed = %q, want %q", got, ts(clear2))
 	}

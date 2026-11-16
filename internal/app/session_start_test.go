@@ -190,6 +190,40 @@ func TestSessionStartArchitectLiteral(t *testing.T) {
 	}
 }
 
+// TestSessionStartNamesUserLanguage: the manager seat prints the user language
+// line after the header when [language] user is set; other seats and an unset
+// key print none.
+func TestSessionStartNamesUserLanguage(t *testing.T) {
+	repo := sessionLedger(t, sessionSettings())
+	if err := os.WriteFile(filepath.Join(repo, ".anjir2", "project.toml"), []byte("test_cmd = \"true\"\n\n[language]\nuser = \"Indonesian\"\n"), 0o644); err != nil {
+		t.Fatalf("write project.toml: %v", err)
+	}
+	line := "Answer the user in Indonesian ([language] user in .anjir2/project.toml).\n\n"
+	out, err := runSessionStart(t, repo, "mgr-pane", `{"source":"startup"}`)
+	if err != nil {
+		t.Fatalf("SessionStartContext: %v", err)
+	}
+	header := "anjir2 context refresh for the manager seat (startup)\n\n"
+	if !strings.HasPrefix(out, header+line) {
+		t.Errorf("manager output does not start with the header and the user language line:\n%s", out)
+	}
+	out, err = runSessionStart(t, repo, "arch-pane", `{"source":"startup"}`)
+	if err != nil {
+		t.Fatalf("SessionStartContext: %v", err)
+	}
+	if strings.Contains(out, "Answer the user in") {
+		t.Errorf("architect output names the user language:\n%s", out)
+	}
+	unset := sessionLedger(t, sessionSettings())
+	out, err = runSessionStart(t, unset, "mgr-pane", `{"source":"startup"}`)
+	if err != nil {
+		t.Fatalf("SessionStartContext: %v", err)
+	}
+	if strings.Contains(out, "Answer the user in") {
+		t.Errorf("unset output names the user language:\n%s", out)
+	}
+}
+
 // TestSessionStartNoneForms: no handoff, no decisions and no open tickets print
 // the three "none" forms. A ticket that is done does not count as open.
 func TestSessionStartNoneForms(t *testing.T) {

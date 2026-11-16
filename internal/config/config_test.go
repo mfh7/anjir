@@ -585,3 +585,27 @@ func TestNotifyCmd(t *testing.T) {
 		}
 	})
 }
+
+// TestLanguageUserKey: [language] user is read when set, empty when absent, and
+// a value with a newline is refused with the key named.
+func TestLanguageUserKey(t *testing.T) {
+	isolateHome(t)
+	p, err := loadSeats(t, "\n[language]\nuser = \"Indonesian\"\n")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if p.Language.User != "Indonesian" {
+		t.Errorf("Language.User = %q, want Indonesian", p.Language.User)
+	}
+	p, err = loadSeats(t, "")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if p.Language.User != "" {
+		t.Errorf("Language.User = %q, want empty", p.Language.User)
+	}
+	_, err = loadSeats(t, "\n[language]\nuser = \"\"\"Bahasa\nX\"\"\"\n")
+	if err == nil || !strings.Contains(err.Error(), "language.user") {
+		t.Fatalf("Load error = %v, want it to name language.user", err)
+	}
+}

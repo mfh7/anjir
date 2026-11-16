@@ -226,7 +226,7 @@ func (a *App) architectWatcher(l *ledger.Ledger, client *herdr.Owned, repo, mana
 // is the CLAUDE_CONFIG_DIR of this process, else <home>/.claude; the claude.home
 // setting overrides it at each tick.
 func (a *App) refresher(l *ledger.Ledger, client *herdr.Owned, p config.Project) *refresher.Refresher {
-	seats := refresher.Seats{Manager: managerPaneKey, Architect: architectPaneKey, Language: p.Language.Seats}
+	seats := refresher.Seats{Manager: managerPaneKey, Architect: architectPaneKey, Language: p.Language.Seats, User: p.Language.User}
 	return refresher.New(l, client, loop.SystemClock{}, projectMeasurer(p), ctxmeter.LastUserPrompt, install.HasSessionStartHook, defaultClaudeHome(), seats)
 }
 
