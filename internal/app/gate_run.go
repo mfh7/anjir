@@ -41,7 +41,10 @@ func (a *App) GateRun(repo, sha string) error {
 		return err
 	}
 
-	relLog, logPath := gateLogPath(repo, sha7)
+	logPath, err := gateLogPath(repo, sha7)
+	if err != nil {
+		return fmt.Errorf("gate: log path: %w", err)
+	}
 	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
 		return fmt.Errorf("gate: create log directory: %w", err)
 	}
@@ -85,7 +88,7 @@ func (a *App) GateRun(repo, sha string) error {
 	}
 	line := fmt.Sprintf("gate pass %s (%s)", sha7, time.Since(started).Round(time.Second))
 	if status != ledger.GatePass {
-		line = fmt.Sprintf("gate FAIL %s: %s (log %s)", sha7, reason, relLog)
+		line = fmt.Sprintf("gate FAIL %s: %s (log %s)", sha7, reason, logPath)
 	}
 	_, _ = a.Say(context.Background(), repo, "manager", "gate", line)
 	return nil

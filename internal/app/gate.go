@@ -91,11 +91,14 @@ func gateShortSHA(sha string) string {
 	return sha
 }
 
-// gateLogPath returns the gate log of sha7, relative to the repository, and
-// its absolute path.
-func gateLogPath(repo, sha7 string) (rel, abs string) {
-	rel = filepath.Join(config.StateDir, "gates", sha7+".log")
-	return rel, filepath.Join(repo, rel)
+// gateLogPath returns the absolute path of the gate log of sha7, under the
+// user's home and never inside the repository.
+func gateLogPath(repo, sha7 string) (string, error) {
+	dir, err := repoLogPath(repo, "gates")
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, sha7+".log"), nil
 }
 
 // Gate claims one row for the base tip, starts its background run and returns
@@ -161,7 +164,11 @@ func (a *App) Gate(repo string, again bool) (string, error) {
 		return "", err
 	}
 
-	logRel, logAbs := gateLogPath(repo, sha7)
+	logPath, err := gateLogPath(repo, sha7)
+	if err != nil {
+		_ = l.EndGate(id, ledger.GateFail, "start: log path")
+		return "", fmt.Errorf("gate: log path: %w", err)
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		_ = l.EndGate(id, ledger.GateFail, "start: find executable")
@@ -172,14 +179,14 @@ func (a *App) Gate(repo string, again bool) (string, error) {
 		Argv: []string{exe, "gate", "--run", head},
 		Dir:  repo,
 		Env:  env,
-		Log:  logAbs,
+		Log:  logPath,
 	})
 	if err != nil {
 		_ = l.EndGate(id, ledger.GateFail, fmt.Sprintf("start: %v", err))
 		return "", fmt.Errorf("gate: %w", err)
 	}
 	_ = l.TakeGate(id, pid)
-	return fmt.Sprintf("gate %s started (log %s)", sha7, logRel), nil
+	return fmt.Sprintf("gate %s started (log %s)", sha7, logPath), nil
 }
 
 // gateRunningLine reads the claimed row again for its start time.

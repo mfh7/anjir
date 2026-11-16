@@ -96,11 +96,38 @@ func (f *fakeGateStarter) StartGate(spec StartSpec) (int, error) {
 // gateLog reads the gate log of sha.
 func gateLog(t *testing.T, repo, sha string) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(repo, config.StateDir, "gates", gateShortSHA(sha)+".log"))
+	path, err := gateLogPath(repo, gateShortSHA(sha))
+	if err != nil {
+		t.Fatalf("gate log path: %v", err)
+	}
+	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read gate log: %v", err)
 	}
 	return string(data)
+}
+
+// gateStartedLog returns the log path of a "started (log ...)" line.
+func gateStartedLog(t *testing.T, line string) string {
+	t.Helper()
+	const marker = "started (log "
+	i := strings.Index(line, marker)
+	if i < 0 || !strings.HasSuffix(line, ")") {
+		t.Fatalf("line = %q, want a started line with a log path", line)
+	}
+	return line[i+len(marker) : len(line)-1]
+}
+
+// writeOldGitignore commits the .gitignore of a repository set up before the
+// gates line was ignored: the ledger and the inbox, but no gates folder.
+func writeOldGitignore(t *testing.T, repo string) {
+	t.Helper()
+	body := ".anjir2/ledger.db\n.anjir2/ledger.db-*\n.anjir2/inbox/\n"
+	if err := os.WriteFile(filepath.Join(repo, ".gitignore"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gateGit(t, repo, "add", "-A")
+	gateGit(t, repo, "commit", "-m", "old gitignore")
 }
 
 // TestGateRunPass: a passing command records pass, removes its worktree and
@@ -217,8 +244,12 @@ func TestGateStartSkipsRunningAndPassed(t *testing.T) {
 	if len(fake.specs) != 0 {
 		t.Fatalf("started %d runs over a passed gate, want none", len(fake.specs))
 	}
+	logPath, err := gateLogPath(f.repo, gateShortSHA(f.head))
+	if err != nil {
+		t.Fatal(err)
+	}
 	line, err = a.Gate(f.repo, true)
-	if err != nil || !strings.Contains(line, "started (log .anjir2/gates/"+gateShortSHA(f.head)+".log)") {
+	if err != nil || !strings.Contains(line, "started (log "+logPath+")") {
 		t.Fatalf("Gate --again = %q, %v; want a start", line, err)
 	}
 	if len(fake.specs) != 1 || !strings.Contains(strings.Join(fake.specs[0].Argv, " "), "gate --run "+f.head) {
@@ -354,11 +385,13 @@ func TestGateConcurrentStartsOnlyOne(t *testing.T) {
 func TestGateRunRejectedKeepsLog(t *testing.T) {
 	f := newGateFixture(t, "exit 0")
 	sha7 := gateShortSHA(f.head)
-	dir := filepath.Join(f.repo, config.StateDir, "gates")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	logPath, err := gateLogPath(f.repo, sha7)
+	if err != nil {
 		t.Fatal(err)
 	}
-	logPath := filepath.Join(dir, sha7+".log")
+	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(logPath, []byte("old output\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -378,6 +411,38 @@ func TestGateRunRejectedKeepsLog(t *testing.T) {
 	data, err := os.ReadFile(logPath)
 	if err != nil || string(data) != "old output\n" {
 		t.Fatalf("log = %q, %v; want the old output", data, err)
+	}
+}
+
+// TestGateLogOutsideRepository: a repository set up before the gates line was
+// ignored stays clean after a gate run, and the log lives under the home.
+func TestGateLogOutsideRepository(t *testing.T) {
+	installSayFake(t, &fakeSayPanes{})
+	f := newGateFixture(t, "exit 0")
+	setManagerPane(t, f.repo)
+	writeOldGitignore(t, f.repo)
+	f.head = gateGit(t, f.repo, "rev-parse", "HEAD")
+
+	a := New(Opts{Stderr: &bytes.Buffer{}, GateStarter: &fakeGateStarter{}})
+	line, err := a.Gate(f.repo, false)
+	if err != nil {
+		t.Fatalf("Gate: %v", err)
+	}
+	logPath := gateStartedLog(t, line)
+	if !filepath.IsAbs(logPath) {
+		t.Fatalf("started line names %q, want an absolute path", logPath)
+	}
+	if rel, err := filepath.Rel(f.repo, logPath); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		t.Fatalf("gate log %q is inside the repository", logPath)
+	}
+	if err := a.GateRun(f.repo, f.head); err != nil {
+		t.Fatalf("GateRun: %v", err)
+	}
+	if out := gateGit(t, f.repo, "status", "--porcelain", "--untracked-files=all"); out != "" {
+		t.Errorf("git status after a gate run = %q, want empty", out)
+	}
+	if _, err := os.Stat(filepath.Join(f.repo, config.StateDir, "gates")); !os.IsNotExist(err) {
+		t.Errorf(".anjir2/gates exists in the repository: %v", err)
 	}
 }
 
