@@ -87,6 +87,8 @@ report = "architect"
 [gate]
 command = '''
 set -e
+unset ANJIR_GATE_ROW
+export TMPDIR="$(mktemp -d /tmp/ag.XXXXXX)"
 export HOME="$(mktemp -d "${TMPDIR:-/tmp}/gate-home.XXXXXX")" GOCACHE="$(go env GOCACHE)" GOMODCACHE="$(go env GOMODCACHE)" GOPATH="$(go env GOPATH)"
 test -z "$(gofmt -l .)"
 go vet ./...
