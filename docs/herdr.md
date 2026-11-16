@@ -4,6 +4,10 @@ herdr is a terminal workspace manager for AI coding agents. anjir2 runs each age
 its own herdr pane, opens the board in one more, and reads the state of each pane to know whether the agent is
 working, waiting or gone. Everything on this page was checked with herdr 0.9.5.
 
+The page covers how to install herdr, start it and attach to it, what keeps running when a client or the server stops,
+how to use herdr over SSH, the daily operations on workspaces, tabs and panes (including the panes anjir2 owns), and
+troubleshooting.
+
 ## Why anjir2 runs inside herdr
 
 herdr gives each of its panes the environment variable `HERDR_PANE_ID`. When you run `anjir2 run` in a herdr pane,
@@ -121,6 +125,114 @@ herdr can also keep a list of saved machines: `herdr machine add`, `herdr machin
 
 By default herdr refuses to start inside one of its own panes, with the message "nested herdr is disabled by default".
 Run `herdr` from a plain terminal, not from a herdr pane.
+
+## Daily operations
+
+herdr arranges terminals in three levels. A workspace holds tabs, and a tab holds panes; each pane is one terminal.
+The sidebar lists the workspaces and calls them spaces.
+
+Most keys start with the prefix key, `ctrl+b` by default. A binding written `prefix+x` means: press `ctrl+b`, let go,
+then press `x`. `prefix+shift+n` means `ctrl+b`, then `shift+n`. `prefix+?` opens herdr's own help screen.
+
+The keys below are herdr's defaults, checked with herdr 0.9.5. You can change any of them in the `[keys]` table of
+`config.toml`; `herdr --help` prints where that file is. `herdr --default-config` prints every action with its default
+key. After you edit the file, `prefix+shift+r` or `herdr server reload-config` loads it again, and
+`herdr config reset-keys` backs the file up and removes your own key bindings.
+
+The commands work from any pane and talk to the running server. Most of them print JSON. They take ids, which you
+read from the list commands; inside a pane, `$HERDR_PANE_ID` holds that pane's id.
+
+```bash
+herdr workspace list
+herdr tab list --workspace <workspace-id>
+herdr pane list --workspace <workspace-id>
+```
+
+### Screens and the mouse
+
+- `prefix+?` opens the help screen, and `prefix+s` opens the settings screen.
+- `prefix+w` opens the workspace picker, where you choose a workspace to switch to.
+- `prefix+b` shows or hides the sidebar.
+- With the mouse, you can click in herdr's interface, scroll a pane's scrollback with the wheel, and right-click a
+  pane to open herdr's pane menu. Text you select with the mouse is copied. To let your terminal handle clicks instead,
+  set `mouse_capture = false` in the `[ui]` table.
+
+### Workspaces
+
+| Operation                    | Default key      | Command                                         |
+|------------------------------|------------------|-------------------------------------------------|
+| Create a workspace           | `prefix+shift+n` | `herdr workspace create [--cwd PATH] [--label TEXT]` |
+| Pick and switch to one       | `prefix+w`       | `herdr workspace focus <workspace-id>`          |
+| Rename the workspace         | `prefix+shift+w` | `herdr workspace rename <workspace-id> <label>` |
+| Close the workspace          | `prefix+shift+d` | `herdr workspace close <workspace-id>`          |
+
+`workspace create` also takes `--focus` or `--no-focus`. Without `--cwd`, the new workspace starts in the directory
+set by `new_cwd` in the `[terminal]` table (by default, the directory of the pane or workspace it came from).
+By default herdr asks you to confirm before it closes a workspace (`confirm_close` in the `[ui]` table). Keys to
+move to the next or previous workspace, or to switch by number, exist (`next_workspace`, `previous_workspace`,
+`switch_workspace`) but have no default; set them in `[keys]` if you want them.
+
+```bash
+herdr workspace create --cwd ~/code/my-repo --label my-repo
+```
+
+### Tabs
+
+| Operation                | Default key                 | Command                                 |
+|--------------------------|-----------------------------|-----------------------------------------|
+| New tab                  | `prefix+c`                  | `herdr tab create [--workspace <workspace-id>] [--cwd PATH] [--label TEXT]` |
+| Rename the tab           | `prefix+shift+t`            | `herdr tab rename <tab-id> <label>`     |
+| Next or previous tab     | `prefix+n`, `prefix+p`      | `herdr tab focus <tab-id>`              |
+| Switch to tab 1 to 9     | `prefix+1` to `prefix+9`    | `herdr tab focus <tab-id>`              |
+| Close the tab            | `prefix+shift+x`            | `herdr tab close <tab-id>`              |
+
+By default the new-tab key asks for a name first (`prompt_new_tab_name` in `[ui]`). `move_tab_previous` and
+`move_tab_next` change a tab's place in the row; they have no default key.
+
+### Panes
+
+| Operation                         | Default key                       | Command                                    |
+|-----------------------------------|-----------------------------------|--------------------------------------------|
+| Split vertically                  | `prefix+v`                        | see the split command below                |
+| Split horizontally                | `prefix+minus`                    | see the split command below                |
+| Move focus left, down, up, right  | `prefix+h`, `prefix+j`, `prefix+k`, `prefix+l` | `herdr pane focus --direction left`        |
+| Focus the next or previous pane   | `prefix+tab`, `prefix+shift+tab`  |                                            |
+| Resize                            | `prefix+r` (resize mode)          | `herdr pane resize --pane <pane-id> --direction left --amount <number>` |
+| Zoom the pane in or out           | `prefix+z`                        | `herdr pane zoom <pane-id> --toggle`       |
+| Rename the pane                   | `prefix+shift+p`                  | `herdr pane rename <pane-id> <label>`      |
+| Close the pane                    | `prefix+x`                        | `herdr pane close <pane-id>`               |
+| Swap with a neighbour             |                                   | `herdr pane swap --pane <pane-id> --direction left` |
+| Move to another tab or workspace  |                                   | `herdr pane move <pane-id> --tab <tab-id>` |
+| Edit the scrollback               | `prefix+e`                        |                                            |
+| Detach the client                 | `prefix+q`                        |                                            |
+
+`herdr pane split <pane-id> --direction right` (or `down`) splits a pane by command; `--cwd PATH` sets the new
+pane's directory, and `--no-focus` keeps focus where it is. The directions of `focus`, `resize` and `swap` are
+`left`, `right`, `up` and `down`. `pane zoom` takes `--on` or `--off` in place of `--toggle`, and
+`pane rename <pane-id> --clear` removes a label. `pane move` can also take `--new-tab`, `--workspace <workspace-id>`
+or `--new-workspace`. A pane moved into another workspace gets a new pane id.
+
+`prefix+r` opens resize mode. To resize without that mode, bind `resize_pane_left`, `resize_pane_down`,
+`resize_pane_up` and `resize_pane_right` in `[keys]` (the default config suggests `ctrl+shift+alt+left` and so on);
+they have no default.
+
+Closing the last pane in herdr's interface asks for confirmation; `herdr pane close` does not ask. Detaching
+(`prefix+q`) leaves the server and every pane running, as described in
+[What keeps running, and what stops](#what-keeps-running-and-what-stops).
+
+### Panes anjir2 owns
+
+`anjir2 run` opens a pane for the writer, one for the reviewer and one for the board, and follows each of them by
+its pane id. Treat these panes as anjir2's while the task runs.
+
+- If you close a writer or reviewer pane while its task runs, `anjir2 resume` refuses that task: see
+  [The writer's pane is gone](#the-writers-pane-is-gone).
+- Moving one of these panes to another workspace gives it a new id, while anjir2 keeps following the old one.
+- anjir2 labels its panes so you can tell them apart: the task id and the seat (for example `T-n code-writer`), and
+  `board` for the board. Renaming such a pane changes only what you see. The task goes on, because anjir2 follows
+  the pane id and never reads the label.
+- The pane where you ran `anjir2 run` is the manager pane: the session in it is where you talk to anjir2's manager,
+  and anjir2 writes the task's result line there.
 
 ## Troubleshooting
 
