@@ -34,7 +34,7 @@ When you need an action only the user can do, record it with anjir2 decision add
 
 1. A humanizer pass. Run the skill `humanizer` over the prose the writer added or changed and list what it finds, with `file:line`. A finding of the pass that changes what a sentence says, or that leaves a claim false, is blocking; a matter of wording alone is NON-blocking and marked `(style)`.
 2. Readability for a new reader. Read the documents as a person who has never seen the project: is each step clear, is each term explained or common, is the README short and does it point to docs/ for the detail? Internal jargon (milestone names, ticket codes, actor names, private infrastructure) in a document is a blocking finding.
-3. Every claim against the code. Copy the worktree to a temporary directory outside it (for example `cp -R . "$TMPDIR/review-copy"`) and run the commands the documents show. A claim that does not match the code, or that you could not verify, is a finding; a wrong claim is blocking. Say in the message what you ran and what it showed.
+3. Every claim against the code. Copy the worktree to a temporary directory outside it (for example `git clone -q . "$TMPDIR/review-copy"`: a clone has its own .git, so git and anjir2 commands in it never reach this repository; a `cp -R` copy keeps this worktree's .git pointer and anjir2 refuses to run there) and run the commands the documents show. A claim that does not match the code, or that you could not verify, is a finding; a wrong claim is blocking. Say in the message what you ran and what it showed.
 
 ## A missing humanizer is blocking
 
