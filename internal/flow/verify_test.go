@@ -60,7 +60,7 @@ func TestVerifiedBlockingFixLandsAfterVerifyOK(t *testing.T) {
 		t.Fatalf("Run: %v", err)
 	}
 	wantEvents(t, e.led, id, "tier", "dispatch", "report", "test", "dispatch", "verdict",
-		"dispatch", "report", "test", "dispatch", "verdict", "merge")
+		"dispatch", "dispatch", "report", "test", "dispatch", "verdict", "merge")
 	if n.review != 1 || n.verify != 1 {
 		t.Fatalf("reviewer launches = review %d, verify %d; want one each", n.review, n.verify)
 	}
@@ -113,7 +113,7 @@ func TestVerifiedBlockingFixStopsWhenVerificationBlocks(t *testing.T) {
 		t.Fatal("Run: want an error when the verification blocks")
 	}
 	wantEvents(t, e.led, id, "tier", "dispatch", "report", "test", "dispatch", "verdict",
-		"dispatch", "report", "test", "dispatch", "verdict", "escalate")
+		"dispatch", "dispatch", "report", "test", "dispatch", "verdict", "escalate")
 	esc := eventLines(t, e.led, id, "escalate")
 	if len(esc) != 1 || !strings.Contains(esc[0], "verification: VERDICT: blocking: the fix still drops") {
 		t.Fatalf("escalate = %q, want the verification reason", esc)

@@ -169,7 +169,7 @@ func (d Deps) continueFindings(id string, plan ContinuePlan) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("%sthe events of %s cannot be read: %w", continueRefused, id, err)
 		}
-		if note, filed := noteFor(events); filed && note.path != "" {
+		if note, ok := fixBasis(events); ok && note.path != "" {
 			findings = appendFixNote(findings, note)
 		}
 	}

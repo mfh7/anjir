@@ -20,9 +20,9 @@ const fixHoldCap = 30 * time.Minute
 
 // The event lines a note round writes and reads.
 const (
-	notePrefix      = "note: "
-	usesNotePrefix  = "fix: uses note "
-	blockingVerdict = "VERDICT: blocking:"
+	notePrefix     = "note: "
+	usesNotePrefix = "fix: uses note "
+	usesNoNoteLine = "fix: uses no note"
 )
 
 // fixNote is the note a fix round uses: the seat that filed it and the file's
@@ -61,7 +61,7 @@ func (d Deps) fixFindings(ctx context.Context, s reviewStep, findings string) (s
 	if !filed {
 		hold := d.fixHold()
 		if hold <= 0 {
-			return findings, nil
+			return findings, s.note("dispatch", usesNoNoteLine)
 		}
 		note, filed, err = d.waitFixNote(ctx, s, hold)
 		if err != nil {
@@ -69,13 +69,13 @@ func (d Deps) fixFindings(ctx context.Context, s reviewStep, findings string) (s
 		}
 	}
 	if !filed || note.path == "" {
-		return findings, nil
+		return findings, s.note("dispatch", usesNoNoteLine)
 	}
 	if _, err := os.ReadFile(note.path); err != nil {
 		if e := s.note("dispatch", fmt.Sprintf("fix: warning: the note %s cannot be read: %v; the fix goes on with the review findings", note.path, err)); e != nil {
 			return "", e
 		}
-		return findings, nil
+		return findings, s.note("dispatch", usesNoNoteLine)
 	}
 	if err := s.note("dispatch", usesNotePrefix+note.path); err != nil {
 		return "", err
@@ -139,10 +139,32 @@ func noteFor(events []ledger.Event) (fixNote, bool) {
 	return fixNote{}, false
 }
 
+// fixBasis returns the note the fix start recorded and whether it recorded a
+// basis: the newest "fix: uses note" or "fix: uses no note" after the boundary.
+func fixBasis(events []ledger.Event) (fixNote, bool) {
+	start := noteVerdictIndex(events)
+	for i := len(events) - 1; i > start; i-- {
+		if events[i].Kind != "dispatch" {
+			continue
+		}
+		if events[i].Line == usesNoNoteLine {
+			return fixNote{}, true
+		}
+		if path, ok := strings.CutPrefix(events[i].Line, usesNotePrefix); ok {
+			return fixNote{from: noteFrom(events, path), path: path}, true
+		}
+	}
+	return fixNote{}, false
+}
+
 // noteVerdictIndex is the index of the newest blocking verdict, -1 when there is none.
 func noteVerdictIndex(events []ledger.Event) int {
 	for i := len(events) - 1; i >= 0; i-- {
-		if events[i].Kind == "verdict" && strings.Contains(events[i].Line, blockingVerdict) {
+		if events[i].Kind != "verdict" {
+			continue
+		}
+		line := strings.TrimPrefix(events[i].Line, "verify: ")
+		if v, ok := parseVerdict(line); ok && !v.ok {
 			return i
 		}
 	}

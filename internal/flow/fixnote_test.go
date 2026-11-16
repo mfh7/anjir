@@ -122,8 +122,8 @@ func TestFixHoldOffDoesNotWait(t *testing.T) {
 	if clock.calls != 0 {
 		t.Fatalf("clock reads = %d, want none: the hold is off", clock.calls)
 	}
-	if lines := eventLines(t, e.led, id, "dispatch"); len(lines) != 0 {
-		t.Fatalf("dispatch events = %q, want none", lines)
+	if lines := eventLines(t, e.led, id, "dispatch"); len(lines) != 1 || lines[0] != usesNoNoteLine {
+		t.Fatalf("dispatch events = %q, want only %q", lines, usesNoNoteLine)
 	}
 }
 
@@ -189,6 +189,7 @@ func TestFixHoldWaitsThenGoesOn(t *testing.T) {
 	want := []string{
 		"fix: holding up to " + hold.String() + " for an architect note (anjir2 note " + id + " <file> or --none)",
 		"fix: no note within " + hold.String() + "; the fix goes on with the review findings",
+		usesNoNoteLine,
 	}
 	if lines := eventLines(t, e.led, id, "dispatch"); strings.Join(lines, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("dispatch events = %q, want %q", lines, want)
@@ -225,17 +226,18 @@ func TestFixNoteNoneReleasesHold(t *testing.T) {
 		t.Fatalf("findings = %q, want them unchanged", got)
 	}
 	lines := eventLines(t, e.led, id, "dispatch")
-	fixLines := 0
+	var fixLines []string
 	for _, line := range lines {
 		if strings.HasPrefix(line, "fix: ") {
-			fixLines++
-			if !strings.HasPrefix(line, "fix: holding up to ") {
-				t.Fatalf("unexpected fix event %q", line)
-			}
+			fixLines = append(fixLines, line)
 		}
 	}
-	if fixLines != 1 {
-		t.Fatalf("fix events = %q, want only the hold line", lines)
+	want := []string{
+		"fix: holding up to 5m0s for an architect note (anjir2 note " + id + " <file> or --none)",
+		usesNoNoteLine,
+	}
+	if strings.Join(fixLines, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("fix events = %q, want %q", fixLines, want)
 	}
 }
 
@@ -375,6 +377,173 @@ func TestFixNoteSurvivesLongFindings(t *testing.T) {
 	}
 	if !strings.Contains(prompt, "VERDICT: blocking: x") {
 		t.Fatalf("fix prompt lost the verdict line:\n%s", prompt)
+	}
+}
+
+// TestFixRecordsNoNoteBasis: every no-note branch records the basis once, so a
+// recovery verification knows the writer saw no note.
+func TestFixRecordsNoNoteBasis(t *testing.T) {
+	const findings = "found a bug\nVERDICT: blocking: x"
+	blocking := func(t *testing.T, e env, id string) {
+		t.Helper()
+		if err := e.led.AddEvent(id, "verdict", "VERDICT: blocking: x"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	holdLine := func(id string) string {
+		return "fix: holding up to 5m0s for an architect note (anjir2 note " + id + " <file> or --none)"
+	}
+
+	t.Run("no hold and no note", func(t *testing.T) {
+		e := newEnv(t)
+		id := newNoteTask(t, e)
+		blocking(t, e, id)
+		got, err := e.deps.fixFindings(context.Background(), noteStep(e, id), findings)
+		if err != nil {
+			t.Fatalf("fixFindings: %v", err)
+		}
+		if got != findings {
+			t.Fatalf("findings = %q, want them unchanged", got)
+		}
+		wantDispatch(t, e, id, usesNoNoteLine)
+	})
+
+	t.Run("hold ends with no note", func(t *testing.T) {
+		e := newEnv(t)
+		id := newNoteTask(t, e)
+		blocking(t, e, id)
+		if err := e.led.SetSetting(fixHoldKey, "5m"); err != nil {
+			t.Fatal(err)
+		}
+		clock := &advanceClock{now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), step: time.Minute}
+		e.deps.Now = clock.Now
+		got, err := e.deps.fixFindings(context.Background(), noteStep(e, id), findings)
+		if err != nil {
+			t.Fatalf("fixFindings: %v", err)
+		}
+		if got != findings {
+			t.Fatalf("findings = %q, want them unchanged", got)
+		}
+		wantDispatch(t, e, id, holdLine(id), "fix: no note within 5m0s; the fix goes on with the review findings", usesNoNoteLine)
+	})
+
+	t.Run("none note", func(t *testing.T) {
+		e := newEnv(t)
+		id := newNoteTask(t, e)
+		blocking(t, e, id)
+		if err := e.led.SetSetting(fixHoldKey, "5m"); err != nil {
+			t.Fatal(err)
+		}
+		clock := &advanceClock{now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), step: time.Minute}
+		clock.onCall = func(n int) {
+			if n == 2 {
+				if err := e.led.AddEvent(id, "dispatch", "note: architect none"); err != nil {
+					t.Errorf("file the none event: %v", err)
+				}
+			}
+		}
+		e.deps.Now = clock.Now
+		got, err := e.deps.fixFindings(context.Background(), noteStep(e, id), findings)
+		if err != nil {
+			t.Fatalf("fixFindings: %v", err)
+		}
+		if got != findings {
+			t.Fatalf("findings = %q, want them unchanged", got)
+		}
+		wantDispatch(t, e, id, holdLine(id), "note: architect none", usesNoNoteLine)
+	})
+
+	t.Run("unreadable note", func(t *testing.T) {
+		e := newEnv(t)
+		id := newNoteTask(t, e)
+		blocking(t, e, id)
+		missing := filepath.Join(t.TempDir(), "missing.note.md")
+		if err := e.led.AddEvent(id, "dispatch", "note: architect "+missing); err != nil {
+			t.Fatal(err)
+		}
+		got, err := e.deps.fixFindings(context.Background(), noteStep(e, id), findings)
+		if err != nil {
+			t.Fatalf("fixFindings: %v", err)
+		}
+		if got != findings {
+			t.Fatalf("findings = %q, want them unchanged", got)
+		}
+		lines := eventLines(t, e.led, id, "dispatch")
+		if len(lines) != 3 || !strings.HasPrefix(lines[1], "fix: warning: the note "+missing+" cannot be read:") || lines[2] != usesNoNoteLine {
+			t.Fatalf("dispatch events = %q, want the note, one warning and %q", lines, usesNoNoteLine)
+		}
+	})
+}
+
+// TestContinueVerifyNoNoteBasisIgnoresLateNote: a note filed while the task is
+// stopped is not used by a recovery verification after a no-note fix start.
+func TestContinueVerifyNoNoteBasisIgnoresLateNote(t *testing.T) {
+	e := newEnv(t)
+	withOther(&e)
+	id, _ := seedStopped(t, e, reviewedReq())
+	addCheckpoint(t, e, id, checkpoint{Stage: "written", SHA: "sha-1", Harness: "fake"})
+	addCheckpoint(t, e, id, checkpoint{Stage: "tested", SHA: "sha-1", Harness: "fake"})
+	reportID := addVerdict(t, e, id, "VERDICT: blocking: parse drops the last byte")
+	addCheckpoint(t, e, id, checkpoint{Stage: "reviewed", SHA: "sha-1", ReportID: reportID, Harness: "other", Model: "rev-model"})
+	addCheckpoint(t, e, id, checkpoint{Stage: "fixed", SHA: "sha-1", Harness: "fake", FixUsed: true})
+	if err := report.Write(e.reportDir, id, "reviewer", blockVerdict); err != nil {
+		t.Fatalf("write findings: %v", err)
+	}
+	if err := e.led.AddEvent(id, "dispatch", usesNoNoteLine); err != nil {
+		t.Fatal(err)
+	}
+	late := fileNote(t, e, id, "FIX DESIGN LATE")
+	var n reviewLaunches
+	e.herdr.onRun = verifyRoutes(e, e.workerReports("fixed it"), blockVerdict, verifyOK, &n)
+
+	if _, err := Continue(context.Background(), e.deps, e.repo, e.project, id, false); err != nil {
+		t.Fatalf("Continue: %v", err)
+	}
+	var prompt string
+	for _, argv := range e.herdr.argvs {
+		if p := argv[len(argv)-1]; strings.Contains(p, verificationMarker) {
+			prompt = p
+		}
+	}
+	if prompt == "" {
+		t.Fatal("no verification launch")
+	}
+	if strings.Contains(prompt, late) {
+		t.Fatalf("verification prompt names the late note %q:\n%s", late, prompt)
+	}
+	if strings.Contains(prompt, "Architect note") {
+		t.Fatalf("verification prompt carries a note the writer never saw:\n%s", prompt)
+	}
+}
+
+// TestNoteBoundaryUsesParseVerdict: the boundary parser finds a blocking verdict
+// with extra spaces, and a verification verdict still counts.
+func TestNoteBoundaryUsesParseVerdict(t *testing.T) {
+	for _, line := range []string{"VERDICT:  blocking: x", "verify: VERDICT: blocking: x"} {
+		t.Run(line, func(t *testing.T) {
+			e := newEnv(t)
+			id := newNoteTask(t, e)
+			fileNote(t, e, id, "an old note")
+			if err := e.led.AddEvent(id, "verdict", line); err != nil {
+				t.Fatal(err)
+			}
+			events, err := e.led.Events(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if note, filed := noteFor(events); filed {
+				t.Fatalf("noteFor = %+v, want no note: the verdict is the boundary", note)
+			}
+		})
+	}
+}
+
+// wantDispatch fails unless the task's dispatch events are exactly want, in order.
+func wantDispatch(t *testing.T, e env, id string, want ...string) {
+	t.Helper()
+	lines := eventLines(t, e.led, id, "dispatch")
+	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("dispatch events = %q, want %q", lines, want)
 	}
 }
 

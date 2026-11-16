@@ -106,7 +106,7 @@ func TestReviewedBlockingFixLandsWithOneFix(t *testing.T) {
 		t.Fatalf("Run: %v", err)
 	}
 	wantEvents(t, e.led, id, "tier", "dispatch", "report", "test", "dispatch", "verdict",
-		"dispatch", "report", "test", "dispatch", "verdict", "merge")
+		"dispatch", "dispatch", "report", "test", "dispatch", "verdict", "merge")
 	if len(e.herdr.prompts) != 1 {
 		t.Fatalf("worker prompts = %d, want exactly one fix prompt", len(e.herdr.prompts))
 	}
@@ -141,7 +141,7 @@ func TestReviewedBlockingFixTestsFailStops(t *testing.T) {
 		t.Fatal("Run: want an error when tests fail after the fix")
 	}
 	wantEvents(t, e.led, id, "tier", "dispatch", "report", "test", "dispatch", "verdict",
-		"dispatch", "report", "test", "escalate")
+		"dispatch", "dispatch", "report", "test", "escalate")
 	if len(e.git.landed) != 0 {
 		t.Fatalf("landed = %v, want nothing landed", e.git.landed)
 	}
