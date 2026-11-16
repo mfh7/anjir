@@ -33,20 +33,20 @@ var dependencyLevels = map[string]int{
 	"internal/deliver": 2,
 	// board/view is the drawing and the live loop of the board; it sits above
 	// board and term, so board must not import it.
-	"cmd/anjir2/internal/view": 3,
-	"internal/install":         2,
-	"internal/occupancy":       2,
-	"internal/plan":            1,
-	"internal/ledger":          1,
-	"internal/herdr":           1,
-	"internal/harness":         1,
-	"internal/gitx":            1,
-	"internal/config":          1,
+	"cmd/anjir2/internal/view":    3,
+	"internal/install":            2,
+	"internal/occupancy":          2,
+	"internal/flow/internal/plan": 1,
+	"internal/ledger":             1,
+	"internal/herdr":              1,
+	"internal/harness":            1,
+	"internal/gitx":               1,
+	"internal/config":             1,
 	// rules is the user layer of rules: the file and its history; it fits neither
 	// config (per repo) nor ledger (storage only), so it sits at level 1.
-	"internal/rules":    1,
-	"internal/ctxmeter": 1,
-	"internal/term":     1,
+	"internal/rules":                         1,
+	"internal/ctxmeter":                      1,
+	"cmd/anjir2/internal/view/internal/term": 1,
 	// disk reads the free space of a path (syscall.Statfs) and imports nothing
 	// of ours; the disk guard of anjir2 run and the watchdog uses it.
 	"internal/disk": 1,

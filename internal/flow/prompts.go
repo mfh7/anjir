@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/mfh7/anjir/v2/internal/plan"
+	"github.com/mfh7/anjir/v2/internal/flow/internal/plan"
 )
 
 // maxTailRunes bounds the failing test output sent back to the worker on a

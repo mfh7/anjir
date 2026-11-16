@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mfh7/anjir/v2/internal/config"
-	"github.com/mfh7/anjir/v2/internal/plan"
+	"github.com/mfh7/anjir/v2/internal/flow/internal/plan"
 )
 
 // Limits of a child request built from a ticket.

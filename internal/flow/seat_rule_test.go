@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/config"
-	"github.com/mfh7/anjir/v2/internal/plan"
+	"github.com/mfh7/anjir/v2/internal/flow/internal/plan"
 )
 
 // The text rules as they were before seats could set their own, written out

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/view/internal/term"
 	"github.com/mfh7/anjir/v2/internal/board"
-	"github.com/mfh7/anjir/v2/internal/term"
 )
 
 func stagesOK() []board.Stage {

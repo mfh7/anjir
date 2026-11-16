@@ -1,7 +1,7 @@
 package view
 
 import (
-	"github.com/mfh7/anjir/v2/internal/term"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/view/internal/term"
 )
 
 // DetailFunc is the text of one task for the detail view: it takes the id of

@@ -3,7 +3,7 @@ package view
 import (
 	"testing"
 
-	"github.com/mfh7/anjir/v2/internal/term"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/view/internal/term"
 
 	"github.com/mfh7/anjir/v2/internal/board"
 )

@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mfh7/anjir/v2/internal/flow/internal/plan"
 	"github.com/mfh7/anjir/v2/internal/harness"
-	"github.com/mfh7/anjir/v2/internal/plan"
 	"github.com/mfh7/anjir/v2/internal/report"
 )
 

@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/config"
-	"github.com/mfh7/anjir/v2/internal/plan"
+	"github.com/mfh7/anjir/v2/internal/flow/internal/plan"
 )
 
 // Tests for the mutants of internal/flow that no test covered (coverage
