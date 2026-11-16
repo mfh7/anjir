@@ -18,20 +18,26 @@ harness = "pi"
 model = "zai/glm-5.3-flash"
 effort = "low"
 
-# Code-reviewer fallback lane, D-205: Opus after Sol
-[[roster]]
-harness = "claude"
-model = "opus"
-
-# Code-reviewer fallback lane, D-205: GLM last; D-336 caps it at 600 changed lines, D-337 sets effort medium
+# Code-reviewer fallback lane: GLM after Sol, outside the zai window (D-205 without Opus, D-418, D-424);
+# D-336 caps it at 600 changed lines, D-337 sets effort medium
 [[roster]]
 harness = "pi"
 model = "zai/glm-5.3"
 effort = "medium"
 
-# Models that may review code (D-355): every other code-reviewer model is refused until it is added here
+# Inside the zai window (D-357) a roster pick skips zai/glm-5.3 and takes these (D-418, D-424)
+[[roster]]
+harness = "pi"
+model = "kenari/glm-5-3"
+effort = "medium"
+
+[[roster]]
+harness = "pi"
+model = "kenari/gemini-3-8-flash"
+
+# Models that may review code (D-355, D-418: no Opus; D-426): every other code-reviewer model is refused
 [seats.code-reviewer]
-models = ["openai/gpt-6.1-sol", "opus", "zai/glm-5.3"]
+models = ["openai/gpt-6.1-sol", "zai/glm-5.3", "kenari/glm-5-3", "kenari/gemini-3-8-flash"]
 
 # Every zai/ model in the roster gets this not_during line (D-373).
 [models."zai/glm-5.3-flash"]
@@ -41,6 +47,14 @@ not_during = ["Mon-Fri 13:00-17:00 +07:00"]
 [models."zai/glm-5.3"]
 max_changed_lines = 600
 not_during = ["Mon-Fri 13:00-17:00 +07:00"]
+
+# The GLM cap also on the kenari provider (D-336, D-426 U2)
+[models."kenari/glm-5-3"]
+max_changed_lines = 600
+
+# Keeps a code review over 600 lines off gemini, so it waits for 17:00 WIB (D-426 U2, D-428)
+[models."kenari/gemini-3-8-flash"]
+max_changed_lines = 600
 
 # Lane of the doc-writer seat. The built-in seat has no lane, because a built-in
 # lane would force a harness on every user.
