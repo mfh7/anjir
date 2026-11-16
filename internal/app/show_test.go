@@ -264,7 +264,7 @@ func TestShowLiveBranchAddsPackageLines(t *testing.T) {
 	if !strings.Contains(text, "pkg/a.go") {
 		t.Errorf("show output lacks the live diffstat:\n%s", text)
 	}
-	if !strings.Contains(text, "Package lines (non-test .go, before -> after;") || !strings.Contains(text, "  pkg new -> 1\n") {
+	if !strings.Contains(text, "Package lines (source files per directory, tests excluded, before -> after;") || !strings.Contains(text, "  pkg new -> 1\n") {
 		t.Errorf("show output lacks the package line block:\n%s", text)
 	}
 }

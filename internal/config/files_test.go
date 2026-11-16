@@ -102,6 +102,34 @@ func TestIsSourceNotTest(t *testing.T) {
 	}
 }
 
+// TestProjectFileKinds: the default globs decide source and test, and an
+// explicit empty source list turns source off everywhere.
+func TestProjectFileKinds(t *testing.T) {
+	p := config.Project{}
+	for _, tc := range []struct {
+		path           string
+		source, isTest bool
+	}{
+		{"pkg/a.go", true, false},
+		{"pkg/a_test.go", true, true},
+		{"README.md", false, false},
+	} {
+		if got := p.IsSource(tc.path); got != tc.source {
+			t.Errorf("IsSource(%q) = %v, want %v", tc.path, got, tc.source)
+		}
+		if got := p.IsTest(tc.path); got != tc.isTest {
+			t.Errorf("IsTest(%q) = %v, want %v", tc.path, got, tc.isTest)
+		}
+	}
+
+	off := loadFilesProject(t, "\n[files]\nsource = []\n")
+	for _, path := range []string{"pkg/a.go", "pkg/a_test.go", "README.md"} {
+		if off.IsSource(path) {
+			t.Errorf("IsSource(%q) = true with source off, want false", path)
+		}
+	}
+}
+
 // TestConfigRejectsBadFileGlob: an absolute glob, one with ".." or a backslash,
 // a bad pattern, or a key over its bounds is a load error naming key and glob.
 func TestConfigRejectsBadFileGlob(t *testing.T) {

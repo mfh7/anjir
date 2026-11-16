@@ -22,10 +22,12 @@ type fakeGit struct {
 	stat            string          // answer for DiffStat
 	statErr         error           // error for DiffStat
 	diffstats       int             // DiffStat calls
-	// pkgs answers PackageLines; pkgErr is its error; pkgCalls counts calls.
+	// pkgs answers PackageLines; pkgErr is its error; pkgCalls counts calls;
+	// pkgKinds records the kinds each call received.
 	pkgs     []gitx.PackageLines
 	pkgErr   error
 	pkgCalls int
+	pkgKinds []gitx.FileKinds
 	// changed answers ChangedFiles on its n-th call (1-based); nil means no
 	// changed files. changes counts the calls.
 	changed    func(n int) []string
@@ -115,8 +117,9 @@ func (g *fakeGit) DiffStat(string, string, string) (string, error) {
 	return g.stat, g.statErr
 }
 
-func (g *fakeGit) PackageLines(string, string, string) ([]gitx.PackageLines, error) {
+func (g *fakeGit) PackageLines(_, _, _ string, kinds gitx.FileKinds) ([]gitx.PackageLines, error) {
 	g.pkgCalls++
+	g.pkgKinds = append(g.pkgKinds, kinds)
 	return g.pkgs, g.pkgErr
 }
 

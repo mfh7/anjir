@@ -58,7 +58,7 @@ func (a *App) Show(repo, taskID string, w io.Writer) error {
 		}
 	}
 	tokens := runTokens(usageLocator(l, p), taskWorktreeDir(l, p, t.ID), t, runs, time.Now())
-	if err := report.Summary(w, t, runs, events, tokens, taskDiffstat(repo, base, t), watchdog.DecisionLines(events)); err != nil {
+	if err := report.Summary(w, t, runs, events, tokens, taskDiffstat(repo, base, p, t), watchdog.DecisionLines(events)); err != nil {
 		return err
 	}
 	inbox, err := inboxDir(repo)
@@ -147,11 +147,11 @@ func runEnd(s string) (time.Time, error) {
 // tickets, not a diff of its own, and it removes its worktree and branch when
 // the spec phase ends, so "no branch recorded" would read as a fault instead of
 // by design. Every other task uses diffstat.
-func taskDiffstat(repo, base string, t ledger.Task) string {
+func taskDiffstat(repo, base string, p config.Project, t ledger.Task) string {
 	if t.Tier == flow.TierSpec && t.Status == "done" {
 		return "none: the spec tier lands its tickets, not a diff of its own\n"
 	}
-	return diffstat(repo, base, t)
+	return diffstat(repo, base, p, t)
 }
 
 // diffstat is the task's diffstat: the one flow stored before landing, else
@@ -159,7 +159,7 @@ func taskDiffstat(repo, base string, t ledger.Task) string {
 // branch after landing, so a task without a stored diffstat and without its
 // branch reports the diffstat as unavailable instead of failing the whole
 // summary; a branch that was never recorded does the same.
-func diffstat(repo, base string, t ledger.Task) string {
+func diffstat(repo, base string, p config.Project, t ledger.Task) string {
 	if t.Diffstat != "" {
 		return t.Diffstat
 	}
@@ -170,7 +170,7 @@ func diffstat(repo, base string, t ledger.Task) string {
 	if err != nil {
 		return fmt.Sprintf("unavailable (branch %s is gone after landing)", t.Branch)
 	}
-	pkgs, err := gitx.PackageLineCounts(repo, base, t.Branch)
+	pkgs, err := gitx.PackageLineCounts(repo, base, t.Branch, p)
 	if err != nil {
 		return out + "\nPackage lines: unavailable (" + err.Error() + ")"
 	}

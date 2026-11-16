@@ -19,7 +19,7 @@ func TestPackageLinesBlockMarksOver400(t *testing.T) {
 	}
 	block := PackageLinesBlock(pkgs)
 	for _, want := range []string{
-		"Package lines (non-test .go, before -> after; * = over ~400, ask whether it holds more than one job):\n",
+		"Package lines (source files per directory, tests excluded, before -> after; * = over ~400, ask whether it holds more than one job):\n",
 		"  internal/big 390 -> 401 *\n",
 		"  internal/edge 400 -> 400\n",
 		"  internal/new new -> 362\n",

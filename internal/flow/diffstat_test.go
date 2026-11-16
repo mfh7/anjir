@@ -168,3 +168,29 @@ func TestReviewDiffstatShowsPackageLines(t *testing.T) {
 		t.Fatalf("reviewer prompt lacks the package block:\n%s", prompt)
 	}
 }
+
+// testKinds is a comparable FileKinds value a test can compare by identity.
+type testKinds struct{ name string }
+
+func (testKinds) IsSource(string) bool { return true }
+func (testKinds) IsTest(string) bool   { return false }
+
+// TestDiffstatPassesProjectKinds: recordDiffstat and reviewDiffstat hand the
+// kinds they are given to the Git port.
+func TestDiffstatPassesProjectKinds(t *testing.T) {
+	e := newEnv(t)
+	e.git.stat = fakeStat
+	kinds := testKinds{name: "project"}
+	if err := e.deps.recordDiffstat("T-1", e.repo, "main", "ticket", kinds); err != nil {
+		t.Fatalf("recordDiffstat: %v", err)
+	}
+	e.deps.reviewDiffstat(e.repo, "main", kinds)
+	if len(e.git.pkgKinds) != 2 {
+		t.Fatalf("PackageLines calls = %d, want 2", len(e.git.pkgKinds))
+	}
+	for i, got := range e.git.pkgKinds {
+		if got != kinds {
+			t.Errorf("call %d kinds = %#v, want %#v", i+1, got, kinds)
+		}
+	}
+}

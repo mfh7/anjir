@@ -8,6 +8,9 @@ import (
 	"testing"
 )
 
+// goKinds is the Go layout: .go files are source, _test.go files are tests.
+var goKinds = globKinds{source: []string{"**/*.go"}, tests: []string{"**/*_test.go"}}
+
 // writeLines writes rel under dir with n lines, the first a package clause.
 func writeLines(t *testing.T, dir, rel string, n int) {
 	t.Helper()
@@ -42,7 +45,7 @@ func TestPackageLinesCountsNonTestGo(t *testing.T) {
 	writeLines(t, wt, "pkg/b.go", 2)
 	commitAllIn(t, wt, "b")
 
-	pkgs, err := PackageLineCounts(r, "main", "ticket")
+	pkgs, err := PackageLineCounts(r, "main", "ticket", goKinds)
 	if err != nil {
 		t.Fatalf("PackageLineCounts: %v", err)
 	}
@@ -72,7 +75,7 @@ func TestPackageLinesNewAndRemovedPackage(t *testing.T) {
 	git(t, wt, "rm", "old/a.go")
 	commitAllIn(t, wt, "move")
 
-	pkgs, err := PackageLineCounts(r, "main", "ticket")
+	pkgs, err := PackageLineCounts(r, "main", "ticket", goKinds)
 	if err != nil {
 		t.Fatalf("PackageLineCounts: %v", err)
 	}
@@ -100,7 +103,7 @@ func TestPackageLinesDirectFilesOnly(t *testing.T) {
 	writeLines(t, wt, "p/sub/y.go", 3)
 	commitAllIn(t, wt, "grow")
 
-	pkgs, err := PackageLineCounts(r, "main", "ticket")
+	pkgs, err := PackageLineCounts(r, "main", "ticket", goKinds)
 	if err != nil {
 		t.Fatalf("PackageLineCounts: %v", err)
 	}
@@ -127,7 +130,7 @@ func TestPackageLinesTestOnlyChange(t *testing.T) {
 	writeLines(t, wt, "p/a_test.go", 5)
 	commitAllIn(t, wt, "test only")
 
-	pkgs, err := PackageLineCounts(r, "main", "ticket")
+	pkgs, err := PackageLineCounts(r, "main", "ticket", goKinds)
 	if err != nil {
 		t.Fatalf("PackageLineCounts: %v", err)
 	}
@@ -151,7 +154,7 @@ func TestPackageLinesNoGoChange(t *testing.T) {
 	}
 	commitAllIn(t, wt, "docs only")
 
-	pkgs, err := PackageLineCounts(r, "main", "ticket")
+	pkgs, err := PackageLineCounts(r, "main", "ticket", goKinds)
 	if err != nil {
 		t.Fatalf("PackageLineCounts: %v", err)
 	}
@@ -179,7 +182,7 @@ func TestPackageLinesUnusualPaths(t *testing.T) {
 	writeLines(t, wt, "pkg/quote\"name.go", 2)
 	commitAllIn(t, wt, "grow")
 
-	pkgs, err := PackageLineCounts(r, "main", "ticket")
+	pkgs, err := PackageLineCounts(r, "main", "ticket", goKinds)
 	if err != nil {
 		t.Fatalf("PackageLineCounts: %v", err)
 	}

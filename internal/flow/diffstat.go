@@ -1,20 +1,23 @@
 package flow
 
-import "github.com/mfh7/anjir/v2/internal/report"
+import (
+	"github.com/mfh7/anjir/v2/internal/gitx"
+	"github.com/mfh7/anjir/v2/internal/report"
+)
 
 // recordDiffstat stores the diffstat of branch against base, with the package
 // line block, before the branch lands; a git failure records nothing.
-func (d Deps) recordDiffstat(id, repo, base, branch string) error {
+func (d Deps) recordDiffstat(id, repo, base, branch string, kinds gitx.FileKinds) error {
 	stat, err := d.Git.DiffStat(repo, base, branch)
 	if err != nil {
 		return nil
 	}
-	return d.Ledger.SetDiffstat(id, stat+d.packageLines(repo, base, branch))
+	return d.Ledger.SetDiffstat(id, stat+d.packageLines(repo, base, branch, kinds))
 }
 
 // reviewDiffstat is the diffstat of the worktree's branch against base, as the
 // reviewer reads it; a git failure is named in its place.
-func (d Deps) reviewDiffstat(dir, base string) string {
+func (d Deps) reviewDiffstat(dir, base string, kinds gitx.FileKinds) string {
 	stat, err := d.Git.DiffStat(dir, base, "HEAD")
 	if err != nil {
 		return "(unavailable: " + err.Error() + ")"
@@ -22,13 +25,13 @@ func (d Deps) reviewDiffstat(dir, base string) string {
 	if stat == "" {
 		return "(no changes)"
 	}
-	return stat + d.packageLines(dir, base, "HEAD")
+	return stat + d.packageLines(dir, base, "HEAD", kinds)
 }
 
 // packageLines is the package line block appended to a diffstat, or one line
 // naming why it is missing; a line count is a signal, never a gate.
-func (d Deps) packageLines(repo, base, branch string) string {
-	pkgs, err := d.Git.PackageLines(repo, base, branch)
+func (d Deps) packageLines(repo, base, branch string, kinds gitx.FileKinds) string {
+	pkgs, err := d.Git.PackageLines(repo, base, branch, kinds)
 	if err != nil {
 		return "\nPackage lines: unavailable (" + err.Error() + ")"
 	}

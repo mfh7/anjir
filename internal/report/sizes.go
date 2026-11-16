@@ -21,7 +21,7 @@ func PackageLinesBlock(pkgs []gitx.PackageLines) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("Package lines (non-test .go, before -> after; * = over ~400, ask whether it holds more than one job):\n")
+	b.WriteString("Package lines (source files per directory, tests excluded, before -> after; * = over ~400, ask whether it holds more than one job):\n")
 	shown := pkgs
 	if len(shown) > maxSizeRows {
 		shown = shown[:maxSizeRows]

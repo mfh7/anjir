@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/gitx"
 	"github.com/mfh7/anjir/v2/internal/harness"
 )
 
@@ -109,6 +110,9 @@ type reviewStep struct {
 	// testGlobs are the project's [files] tests globs for the review round.
 	// The brief round leaves them nil and never reaches forTier or outsideTests.
 	testGlobs []string
+	// kinds decides which changed paths are source and which are tests for
+	// the diffstat; the brief round leaves it nil and prints no diffstat.
+	kinds gitx.FileKinds
 }
 
 // verdict is the reviewer's parsed final line. text is the reviewer's whole
@@ -167,7 +171,7 @@ func (d Deps) writeReviewed(ctx context.Context, s reviewStep, v verdict) error 
 
 // review runs the first review: the reviewer's prompt on the worktree branch.
 func (d Deps) review(ctx context.Context, s reviewStep) (verdict, error) {
-	prompt := reviewerPromptWithRules(s.req.ReviewerProfile, s.req.ReviewerTextRule, s.req.ReviewerUserRules, s.req.Prompt, d.agentPrompt(s.id, s.dir), s.base, s.req.Scope, d.reviewDiffstat(s.dir, s.base))
+	prompt := reviewerPromptWithRules(s.req.ReviewerProfile, s.req.ReviewerTextRule, s.req.ReviewerUserRules, s.req.Prompt, d.agentPrompt(s.id, s.dir), s.base, s.req.Scope, d.reviewDiffstat(s.dir, s.base, s.kinds))
 	prompt = outsideTestsPrompt(prompt, d.outsideTests(s.dir, s.base, s.req.Scope, s.req.Reserved, s.testGlobs))
 	return d.reviewer(ctx, s, reviewRound{prompt: prompt, label: "reviewer", fallback: true})
 }

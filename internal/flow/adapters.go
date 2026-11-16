@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"time"
 
+	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/gitx"
 	"github.com/mfh7/anjir/v2/internal/herdr"
 )
@@ -22,9 +23,9 @@ type Git interface {
 	RemoveWorktree(repo, dir, branch string) error
 	CommitAll(dir, message string) (bool, error)
 	DiffStat(repo, base, branch string) (string, error)
-	// PackageLines counts the non-test .go lines of each package the change
-	// touched, before and after.
-	PackageLines(repo, base, branch string) ([]gitx.PackageLines, error)
+	// PackageLines counts the source lines that are not tests of each
+	// directory the change touched, before and after.
+	PackageLines(repo, base, branch string, kinds gitx.FileKinds) ([]gitx.PackageLines, error)
 	ChangedFiles(dir, base string) ([]string, error)
 	// ChangedLines counts the added and deleted lines between base and the
 	// HEAD of dir, from git diff --numstat; a binary file counts 0.
@@ -67,8 +68,8 @@ func (Gitx) CommitAll(dir, message string) (bool, error) { return gitx.CommitAll
 func (Gitx) DiffStat(repo, base, branch string) (string, error) {
 	return gitx.DiffStat(repo, base, branch)
 }
-func (Gitx) PackageLines(repo, base, branch string) ([]gitx.PackageLines, error) {
-	return gitx.PackageLineCounts(repo, base, branch)
+func (Gitx) PackageLines(repo, base, branch string, kinds gitx.FileKinds) ([]gitx.PackageLines, error) {
+	return gitx.PackageLineCounts(repo, base, branch, kinds)
 }
 func (Gitx) ChangedFiles(dir, base string) ([]string, error) {
 	return gitx.ChangedFiles(dir, base)
@@ -111,8 +112,9 @@ type Herdr interface {
 
 // Compile-time checks that the production implementations fit.
 var (
-	_ Git   = Gitx{}
-	_ Herdr = (*herdr.Client)(nil)
+	_ Git            = Gitx{}
+	_ Herdr          = (*herdr.Client)(nil)
+	_ gitx.FileKinds = config.Project{}
 )
 
 // ShellTestRunner runs cmd with the POSIX shell in dir and returns the

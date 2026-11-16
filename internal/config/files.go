@@ -74,13 +74,20 @@ func (p Project) SourceFileGlobs() []string {
 	return p.Files.Source
 }
 
+// IsSource reports whether path matches the project's source globs.
+func (p Project) IsSource(path string) bool {
+	return PathsMatch(p.SourceFileGlobs(), []string{path})
+}
+
+// IsTest reports whether path matches the project's tests globs.
+func (p Project) IsTest(path string) bool {
+	return PathsMatch(p.TestFileGlobs(), []string{path})
+}
+
 // IsSourceNotTest reports whether path is a source file that is not a test
 // file. A source file that also matches the tests globs counts as a test.
 func (p Project) IsSourceNotTest(path string) bool {
-	if !PathsMatch(p.SourceFileGlobs(), []string{path}) {
-		return false
-	}
-	return !PathsMatch(p.TestFileGlobs(), []string{path})
+	return p.IsSource(path) && !p.IsTest(path)
 }
 
 // checkFiles validates the [files] globs, and turns an explicit empty list

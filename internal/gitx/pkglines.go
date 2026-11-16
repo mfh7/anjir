@@ -11,7 +11,14 @@ import (
 	"strings"
 )
 
-// PackageLines is one Go package a change touched: the non-test .go line count
+// FileKinds tells which paths are source and which are tests; a path that
+// is both counts as a test.
+type FileKinds interface {
+	IsSource(path string) bool
+	IsTest(path string) bool
+}
+
+// PackageLines is one directory a change touched: the source line count
 // before the change and after it, and the same count for each of its files.
 type PackageLines struct {
 	Dir    string
@@ -20,17 +27,21 @@ type PackageLines struct {
 	Files  []FileLines
 }
 
-// FileLines is one non-test .go file of a touched package at both revisions.
+// FileLines is one source file of a touched directory at both revisions.
 type FileLines struct {
 	Path   string
 	Before int
 	After  int
 }
 
-// PackageLineCounts counts the non-test .go lines of every package that
-// differs between base and branch, Before at their merge base and After at branch.
-func PackageLineCounts(repo, base, branch string) ([]PackageLines, error) {
-	dirs, err := touchedDirs(repo, base, branch)
+// PackageLineCounts counts the source lines that are not tests of every
+// directory that differs between base and branch, Before at their merge base
+// and After at branch.
+func PackageLineCounts(repo, base, branch string, kinds FileKinds) ([]PackageLines, error) {
+	if kinds == nil {
+		return nil, errors.New("no file patterns")
+	}
+	dirs, err := touchedDirs(repo, base, branch, kinds)
 	if err != nil || len(dirs) == 0 {
 		return nil, err
 	}
@@ -38,11 +49,11 @@ func PackageLineCounts(repo, base, branch string) ([]PackageLines, error) {
 	if err != nil {
 		return nil, err
 	}
-	before, err := grepCounts(repo, point, dirs)
+	before, err := grepCounts(repo, point, dirs, kinds)
 	if err != nil {
 		return nil, err
 	}
-	after, err := grepCounts(repo, branch, dirs)
+	after, err := grepCounts(repo, branch, dirs, kinds)
 	if err != nil {
 		return nil, err
 	}
@@ -68,6 +79,9 @@ func PackageLineCounts(repo, base, branch string) ([]PackageLines, error) {
 			p.After += after[name]
 			p.Files = append(p.Files, FileLines{Path: name, Before: before[name], After: after[name]})
 		}
+		if p.Before == 0 && p.After == 0 {
+			continue
+		}
 		pkgs = append(pkgs, p)
 	}
 	return pkgs, nil
@@ -84,9 +98,9 @@ func MergeBase(repo, base, branch string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// touchedDirs lists the package directories of the changed .go files, sorted;
-// a test-only change and a deleted file's directory both count.
-func touchedDirs(repo, base, branch string) ([]string, error) {
+// touchedDirs lists the directories of the changed source and test files,
+// sorted; a test-only change and a deleted file's directory both count.
+func touchedDirs(repo, base, branch string, kinds FileKinds) ([]string, error) {
 	cmd := exec.Command("git", "diff", "--name-only", "--no-renames", "-z", base+"..."+branch)
 	cmd.Dir = repo
 	out, err := cmd.Output()
@@ -96,7 +110,7 @@ func touchedDirs(repo, base, branch string) ([]string, error) {
 	seen := make(map[string]bool)
 	var dirs []string
 	for name := range strings.SplitSeq(string(out), "\x00") {
-		if !strings.HasSuffix(name, ".go") {
+		if name == "" || (!kinds.IsSource(name) && !kinds.IsTest(name)) {
 			continue
 		}
 		dir := path.Dir(name)
@@ -109,15 +123,13 @@ func touchedDirs(repo, base, branch string) ([]string, error) {
 	return dirs, nil
 }
 
-// grepCounts counts the non-test .go lines of dirs at rev in one git grep
-// call; a missing file or directory counts 0, so exit code 1 is not an error.
-func grepCounts(repo, rev string, dirs []string) (map[string]int, error) {
-	args := []string{"grep", "-c", "-z", "", rev, "--"}
+// grepCounts counts the source lines that are not tests of dirs at rev in one
+// git grep call; a missing file or directory counts 0, so exit code 1 is not
+// an error.
+func grepCounts(repo, rev string, dirs []string, kinds FileKinds) (map[string]int, error) {
+	args := []string{"grep", "-c", "-I", "-z", "", rev, "--"}
 	for _, dir := range dirs {
-		args = append(args,
-			":(glob)"+path.Join(dir, "*.go"),
-			":(exclude,glob)"+path.Join(dir, "*_test.go"),
-		)
+		args = append(args, ":(glob)"+path.Join(dir, "*"))
 	}
 	cmd := exec.Command("git", args...)
 	cmd.Dir = repo
@@ -152,6 +164,9 @@ func grepCounts(repo, rev string, dirs []string) (map[string]int, error) {
 		}
 		name, ok := strings.CutPrefix(head, prefix)
 		if !ok {
+			continue
+		}
+		if !kinds.IsSource(name) || kinds.IsTest(name) {
 			continue
 		}
 		n, err := strconv.Atoi(countText)
