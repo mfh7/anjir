@@ -143,3 +143,43 @@ func TestInstallRefusalPrintsEveryStep(t *testing.T) {
 		t.Errorf("foreign file changed: %q", b)
 	}
 }
+
+// TestInstallRefusesCopy: install from a copy of a worktree fails before it
+// writes anything.
+func TestInstallRefusesCopy(t *testing.T) {
+	requireGit(t)
+	isolateHome(t)
+	repo := initRepo(t)
+	linked := addWorktree(t, repo)
+	copyDir := filepath.Join(t.TempDir(), "review-copy")
+	copyTree(t, linked, copyDir)
+	dest := t.TempDir()
+	t.Chdir(copyDir)
+	err := cmdInstall(context.Background(), []string{"--dest", dest})
+	if err == nil || !strings.Contains(err.Error(), "not a worktree of the repository") {
+		t.Fatalf("error = %v, want the copy refusal", err)
+	}
+	entries, err := os.ReadDir(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Errorf("dest holds %d entries after the refusal, want none", len(entries))
+	}
+}
+
+// TestInstallOutsideRepoStillWorks: outside git, install writes the skills as
+// before.
+func TestInstallOutsideRepoStillWorks(t *testing.T) {
+	isolateHome(t)
+	dest := t.TempDir()
+	t.Chdir(t.TempDir())
+	if err := cmdInstall(context.Background(), []string{"--dest", dest}); err != nil {
+		t.Fatalf("cmdInstall: %v", err)
+	}
+	for _, skill := range install.SkillNames() {
+		if _, err := os.Stat(filepath.Join(dest, skill, "SKILL.md")); err != nil {
+			t.Errorf("%s not written: %v", skill, err)
+		}
+	}
+}
