@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/refresher"
 	"github.com/mfh7/anjir/v2/internal/ledger"
-	"github.com/mfh7/anjir/v2/internal/refresher"
 )
 
 // sessionLedger creates a ledger under a fresh repository with the given

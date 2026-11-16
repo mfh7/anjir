@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/tier"
 	"github.com/mfh7/anjir/v2/internal/flow"
-	"github.com/mfh7/anjir/v2/internal/tier"
 )
 
 // forcedReason is the tier reason recorded when --tier names the tier.

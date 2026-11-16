@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/mfh7/anjir/v2/internal/refresher"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/refresher"
 )
 
 // handoffMaxBytes is the most bytes a handoff may hold.

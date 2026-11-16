@@ -21,11 +21,8 @@ type nestPending struct {
 // pendingNest holds today's single-importer packages. A row is not a failure;
 // the list may only shrink, and a row that no longer holds is a failure.
 var pendingNest = map[string]nestPending{
-	"internal/architect": {target: "cmd/anjir2/internal/app/internal/architect", ticket: "MV-B"},
-	"internal/refresher": {target: "cmd/anjir2/internal/app/internal/refresher", ticket: "MV-B"},
-	"internal/tier":      {target: "cmd/anjir2/internal/app/internal/tier", ticket: "MV-B"},
-	"internal/plan":      {target: "internal/flow/internal/plan", ticket: "MV-D"},
-	"internal/term":      {target: "cmd/anjir2/internal/view/internal/term", ticket: "MV-D"},
+	"internal/plan": {target: "internal/flow/internal/plan", ticket: "MV-D"},
+	"internal/term": {target: "cmd/anjir2/internal/view/internal/term", ticket: "MV-D"},
 }
 
 // nestImporters maps each package directory with a non-test .go file to its

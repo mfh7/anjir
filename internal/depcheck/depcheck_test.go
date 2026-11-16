@@ -22,7 +22,7 @@ var dependencyLevels = map[string]int{
 	"cmd/anjir2/internal/app":                   5,
 	"internal/flow":                             3,
 	"cmd/anjir2/internal/app/internal/watchdog": 3,
-	"internal/tier":                             2,
+	"cmd/anjir2/internal/app/internal/tier":     2,
 	"internal/report":                           2,
 	"internal/decide":                           2,
 	"internal/quota":                            2,
@@ -83,10 +83,10 @@ var dependencyLevels = map[string]int{
 	"cmd/anjir2/internal/app/internal/loop/internal/seat": 2,
 
 	// architect feeds the events of a run to the architect pane and watches it.
-	"internal/architect": 3,
+	"cmd/anjir2/internal/app/internal/architect": 3,
 	// refresher keeps the manager and architect sessions under their context
 	// limit (wrap request, /clear, continue prompt); it imports level 1 only.
-	"internal/refresher": 3,
+	"cmd/anjir2/internal/app/internal/refresher": 3,
 	// testenv is the test-only helper that builds the environment of a child
 	// process; production code never imports it.
 	"internal/testenv": 0,

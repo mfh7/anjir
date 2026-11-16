@@ -17,10 +17,10 @@ import (
 	"testing/iotest"
 	"time"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/refresher"
 	"github.com/mfh7/anjir/v2/internal/ctxmeter"
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/ledger"
-	"github.com/mfh7/anjir/v2/internal/refresher"
 	"github.com/mfh7/anjir/v2/internal/seathold"
 )
 

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mfh7/anjir/v2/internal/architect"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/architect"
 	"github.com/mfh7/anjir/v2/internal/deliver"
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/ledger"
