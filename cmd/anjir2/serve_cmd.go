@@ -10,7 +10,7 @@ import (
 	"os"
 	"syscall"
 
-	"github.com/mfh7/anjir/v2/internal/api"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/api"
 )
 
 func init() {

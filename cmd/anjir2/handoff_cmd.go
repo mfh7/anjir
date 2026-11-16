@@ -9,7 +9,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/mfh7/anjir/v2/internal/app"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 )
 
 func init() {

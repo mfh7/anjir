@@ -7,7 +7,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/mfh7/anjir/v2/internal/app"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 )
 
 // The event command registers itself, so its line in the command table stays

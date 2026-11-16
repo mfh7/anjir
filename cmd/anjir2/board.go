@@ -10,10 +10,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/mfh7/anjir/v2/internal/app"
-	"github.com/mfh7/anjir/v2/internal/board/view"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/exewatch"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/view"
 	"github.com/mfh7/anjir/v2/internal/config"
-	"github.com/mfh7/anjir/v2/internal/exewatch"
 	"github.com/mfh7/anjir/v2/internal/herdr"
 )
 

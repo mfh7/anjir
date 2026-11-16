@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mfh7/anjir/v2/internal/exewatch"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/exewatch"
 )
 
 // TestBoardUpdatedReexecFailurePrintsLine: a failed re-exec prints one line and

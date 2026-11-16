@@ -88,7 +88,7 @@ func TestSuggestionKeysMergeAndValidate(t *testing.T) {
 }
 
 // TestNoSuggestedModelInGoCode pins that the table stays data: no model name of the embedded table is a string
-// literal in a non-test Go file of internal/harness or internal/app.
+// literal in a non-test Go file of internal/harness or cmd/anjir2/internal/app.
 func TestNoSuggestedModelInGoCode(t *testing.T) {
 	isolateHome(t)
 	var models []string
@@ -98,10 +98,13 @@ func TestNoSuggestedModelInGoCode(t *testing.T) {
 	if len(models) == 0 {
 		t.Fatal("the embedded table has no suggested model to look for")
 	}
-	for _, dir := range []string{".", filepath.Join("..", "app")} {
+	for _, dir := range []string{".", filepath.Join("..", "..", "cmd", "anjir2", "internal", "app")} {
 		files, err := filepath.Glob(filepath.Join(dir, "*.go"))
 		if err != nil {
 			t.Fatal(err)
+		}
+		if len(files) == 0 {
+			t.Fatalf("no .go file in %s", dir)
 		}
 		for _, f := range files {
 			if strings.HasSuffix(f, "_test.go") {

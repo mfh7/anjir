@@ -76,11 +76,12 @@ func TestInitDoesNotWriteWorkerTimeoutMinutes(t *testing.T) {
 
 // app.Run hands the project's worker_timeout_minutes to flow as
 // Deps.WorkerTimeout, the same way stall_after_minutes reaches it, and there is
-// no CLI flag. The check reads the wiring line because the internal/app tests
-// are owned by another change at the same time; dropping the field from the
-// Deps literal (or renaming the key) fails here instead of going unnoticed.
+// no CLI flag. The check reads the wiring line because the
+// cmd/anjir2/internal/app tests are owned by another change at the same time;
+// dropping the field from the Deps literal (or renaming the key) fails here
+// instead of going unnoticed.
 func TestRunWiresWorkerTimeoutIntoFlow(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join("..", "app", "run.go"))
+	src, err := os.ReadFile(filepath.Join("..", "..", "cmd", "anjir2", "internal", "app", "run.go"))
 	if err != nil {
 		t.Fatalf("read app.Run: %v", err)
 	}

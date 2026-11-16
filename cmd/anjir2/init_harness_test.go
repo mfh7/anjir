@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mfh7/anjir/v2/internal/app"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 )
 
 // fakeInitSeams replaces the PATH lookup, the version command and the terminal check of init, so a test

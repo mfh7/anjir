@@ -17,31 +17,31 @@ import (
 // Higher levels can import lower levels, but not vice versa.
 // Each key is the package's directory relative to the module root.
 var dependencyLevels = map[string]int{
-	"cmd/anjir2":        6,
-	"internal/api":      6,
-	"internal/app":      5,
-	"internal/flow":     3,
-	"internal/watchdog": 3,
-	"internal/tier":     2,
-	"internal/report":   2,
-	"internal/decide":   2,
-	"internal/quota":    2,
-	"internal/usage":    2,
-	"internal/board":    2,
+	"cmd/anjir2":              6,
+	"cmd/anjir2/internal/api": 6,
+	"cmd/anjir2/internal/app": 5,
+	"internal/flow":           3,
+	"internal/watchdog":       3,
+	"internal/tier":           2,
+	"internal/report":         2,
+	"internal/decide":         2,
+	"internal/quota":          2,
+	"internal/usage":          2,
+	"internal/board":          2,
 	// deliver sends one message to a seat by its harness path, with the inbox
 	// fallback; it reads herdr and ledger settings through small interfaces only.
 	"internal/deliver": 2,
 	// board/view is the drawing and the live loop of the board; it sits above
 	// board and term, so board must not import it.
-	"internal/board/view": 3,
-	"internal/install":    2,
-	"internal/occupancy":  2,
-	"internal/plan":       1,
-	"internal/ledger":     1,
-	"internal/herdr":      1,
-	"internal/harness":    1,
-	"internal/gitx":       1,
-	"internal/config":     1,
+	"cmd/anjir2/internal/view": 3,
+	"internal/install":         2,
+	"internal/occupancy":       2,
+	"internal/plan":            1,
+	"internal/ledger":          1,
+	"internal/herdr":           1,
+	"internal/harness":         1,
+	"internal/gitx":            1,
+	"internal/config":          1,
 	// rules is the user layer of rules: the file and its history; it fits neither
 	// config (per repo) nor ledger (storage only), so it sits at level 1.
 	"internal/rules":    1,
@@ -69,7 +69,7 @@ var dependencyLevels = map[string]int{
 	"internal/seathold": 1,
 	// exewatch tells whether the running executable's file changed and replaces
 	// the process with it; it imports the standard library only.
-	"internal/exewatch": 1,
+	"cmd/anjir2/internal/exewatch": 1,
 
 	// watchdog/loop is the long-running watchdog loop; it sits above watchdog
 	// (level 3), so watchdog must not import it, and below app (level 5), which
@@ -236,7 +236,7 @@ func TestDependencyDirectionFakeViolation(t *testing.T) {
 	// Create a clean tree structure
 	internalDir := filepath.Join(tmpDir, "internal")
 	configDir := filepath.Join(internalDir, "config")
-	appDir := filepath.Join(internalDir, "app")
+	appDir := filepath.Join(tmpDir, "cmd", "anjir2", "internal", "app")
 
 	if err := os.MkdirAll(configDir, 0755); err != nil {
 		t.Fatalf("mkdir config: %v", err)
@@ -249,7 +249,7 @@ func TestDependencyDirectionFakeViolation(t *testing.T) {
 	configFile := filepath.Join(configDir, "x.go")
 	content := `package config
 
-import "github.com/mfh7/anjir/v2/internal/app"
+import "github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 
 var _ = app.SomeFunc
 `
@@ -278,7 +278,7 @@ func SomeFunc() int { return 0 }
 		t.Fatalf("expected 1 violation, got %d: %v", len(vs), vs)
 	}
 
-	if !strings.Contains(vs[0], "config") || !strings.Contains(vs[0], "imports internal/app") {
+	if !strings.Contains(vs[0], "config") || !strings.Contains(vs[0], "imports cmd/anjir2/internal/app") {
 		t.Errorf("violation message incorrect: %s", vs[0])
 	}
 }
@@ -373,7 +373,7 @@ func TestDependencyDirectionUnknownPackage(t *testing.T) {
 func TestDependencyDirectionNestedPackage(t *testing.T) {
 	tmpDir := t.TempDir()
 
-	boardViewDir := filepath.Join(tmpDir, "internal", "board", "view")
+	boardViewDir := filepath.Join(tmpDir, "cmd", "anjir2", "internal", "view")
 	if err := os.MkdirAll(boardViewDir, 0755); err != nil {
 		t.Fatalf("mkdir board/view: %v", err)
 	}
@@ -391,10 +391,14 @@ var _ = board.Snapshot{}
 	}
 
 	// A file directly in board imports board/view: a violation (2 < 3).
-	boardFile := filepath.Join(tmpDir, "internal", "board", "snapshot.go")
+	boardDir := filepath.Join(tmpDir, "internal", "board")
+	if err := os.MkdirAll(boardDir, 0755); err != nil {
+		t.Fatalf("mkdir board: %v", err)
+	}
+	boardFile := filepath.Join(boardDir, "snapshot.go")
 	boardContent := `package board
 
-import "github.com/mfh7/anjir/v2/internal/board/view"
+import "github.com/mfh7/anjir/v2/cmd/anjir2/internal/view"
 
 var _ = view.Once
 `
@@ -410,7 +414,7 @@ var _ = view.Once
 	if len(vs) != 1 {
 		t.Fatalf("expected 1 violation, got %d: %v", len(vs), vs)
 	}
-	if !strings.Contains(vs[0], "internal/board (level 2) imports internal/board/view") {
+	if !strings.Contains(vs[0], "internal/board (level 2) imports cmd/anjir2/internal/view") {
 		t.Errorf("violation message incorrect: %s", vs[0])
 	}
 }
@@ -449,12 +453,12 @@ var _ = watchdog.Evaluate
 	// watchdog/loop imports app: a violation (4 < 5).
 	write("internal/watchdog/loop/wire.go", `package loop
 
-import "github.com/mfh7/anjir/v2/internal/app"
+import "github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 
 var _ = app.New
 `)
 	// app imports watchdog/loop: allowed (5 >= 4).
-	write("internal/app/watchdog.go", `package app
+	write("cmd/anjir2/internal/app/watchdog.go", `package app
 
 import "github.com/mfh7/anjir/v2/internal/watchdog/loop"
 
@@ -470,7 +474,7 @@ var _ = loop.Loop{}
 	}
 	want := []string{
 		"internal/watchdog (level 3) imports internal/watchdog/loop (level 4)",
-		"internal/watchdog/loop (level 4) imports internal/app (level 5)",
+		"internal/watchdog/loop (level 4) imports cmd/anjir2/internal/app (level 5)",
 	}
 	for i, w := range want {
 		found := false
@@ -502,28 +506,28 @@ func TestDependencyDirectionExistingBoundaries(t *testing.T) {
 	}
 
 	// app imports api: a violation (5 < 6).
-	write("internal/app/a.go", `package app
+	write("cmd/anjir2/internal/app/a.go", `package app
 
-import "github.com/mfh7/anjir/v2/internal/api"
+import "github.com/mfh7/anjir/v2/cmd/anjir2/internal/api"
 
 var _ = api.Server{}
 `)
 	// api imports app: allowed (6 >= 5).
-	write("internal/api/b.go", `package api
+	write("cmd/anjir2/internal/api/b.go", `package api
 
-import "github.com/mfh7/anjir/v2/internal/app"
+import "github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 
 var _ = app.New
 `)
 	// cmd imports app: allowed (6 >= 5).
 	write("cmd/anjir2/c.go", `package main
 
-import "github.com/mfh7/anjir/v2/internal/app"
+import "github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 
 var _ = app.New
 `)
 	// app imports watchdog/loop: allowed (5 >= 4).
-	write("internal/app/d.go", `package app
+	write("cmd/anjir2/internal/app/d.go", `package app
 
 import "github.com/mfh7/anjir/v2/internal/watchdog/loop"
 
@@ -537,7 +541,7 @@ var _ = loop.Loop{}
 	if len(vs) != 1 {
 		t.Fatalf("expected 1 violation, got %d: %v", len(vs), vs)
 	}
-	if !strings.Contains(vs[0], "internal/app (level 5) imports internal/api (level 6)") {
+	if !strings.Contains(vs[0], "cmd/anjir2/internal/app (level 5) imports cmd/anjir2/internal/api (level 6)") {
 		t.Errorf("violation message incorrect: %s", vs[0])
 	}
 }

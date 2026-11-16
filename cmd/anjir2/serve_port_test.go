@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/mfh7/anjir/v2/internal/api"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/api"
 )
 
 // TestServePortInUseIsOneLine: a port another listener holds makes serve return

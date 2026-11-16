@@ -21,16 +21,12 @@ type nestPending struct {
 // pendingNest holds today's single-importer packages. A row is not a failure;
 // the list may only shrink, and a row that no longer holds is a failure.
 var pendingNest = map[string]nestPending{
-	"internal/api":           {target: "cmd/anjir2/internal/api", ticket: "MV-E"},
-	"internal/app":           {target: "cmd/anjir2/internal/app", ticket: "MV-E"},
-	"internal/board/view":    {target: "cmd/anjir2/internal/view", ticket: "MV-E"},
-	"internal/exewatch":      {target: "cmd/anjir2/internal/exewatch", ticket: "MV-E"},
-	"internal/watchdog":      {target: "internal/app/internal/watchdog", ticket: "MV-A"},
-	"internal/watchdog/loop": {target: "internal/app/internal/loop", ticket: "MV-A"},
-	"internal/watchdog/seat": {target: "internal/app/internal/loop/internal/seat", ticket: "MV-A"},
-	"internal/architect":     {target: "internal/app/internal/architect", ticket: "MV-B"},
-	"internal/refresher":     {target: "internal/app/internal/refresher", ticket: "MV-B"},
-	"internal/tier":          {target: "internal/app/internal/tier", ticket: "MV-B"},
+	"internal/watchdog":      {target: "cmd/anjir2/internal/app/internal/watchdog", ticket: "MV-A"},
+	"internal/watchdog/loop": {target: "cmd/anjir2/internal/app/internal/loop", ticket: "MV-A"},
+	"internal/watchdog/seat": {target: "cmd/anjir2/internal/app/internal/loop/internal/seat", ticket: "MV-A"},
+	"internal/architect":     {target: "cmd/anjir2/internal/app/internal/architect", ticket: "MV-B"},
+	"internal/refresher":     {target: "cmd/anjir2/internal/app/internal/refresher", ticket: "MV-B"},
+	"internal/tier":          {target: "cmd/anjir2/internal/app/internal/tier", ticket: "MV-B"},
 	"internal/plan":          {target: "internal/flow/internal/plan", ticket: "MV-D"},
 	"internal/term":          {target: "cmd/anjir2/internal/view/internal/term", ticket: "MV-D"},
 }
@@ -329,10 +325,10 @@ func TestPackageKeyLongestParent(t *testing.T) {
 		dir  string
 		want string
 	}{
-		{"internal/app/internal/handseat", "internal/app"},
-		{"internal/board/view/x", "internal/board/view"},
+		{"cmd/anjir2/internal/app/internal/handseat", "cmd/anjir2/internal/app"},
+		{"cmd/anjir2/internal/view/x", "cmd/anjir2/internal/view"},
 		{"internal/zzz", ""},
-		{"cmd/anjir2/internal/view", "cmd/anjir2"},
+		{"cmd/anjir2/internal/e2e", "cmd/anjir2"},
 	}
 	for _, c := range cases {
 		if got := packageKey(c.dir); got != c.want {
