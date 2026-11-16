@@ -43,11 +43,13 @@ func CheckSeat(seat config.Seat, writerSeat string) error {
 	return fmt.Errorf("seat open: seat %q does not review (does is %q)", seat.Name, seat.Does)
 }
 
-// Git is the worktree surface a hand writer needs: the branch tip and the
-// paths that make the worktree dirty.
+// Git is the worktree surface a hand seat needs: the branch tip, the dirty
+// paths, and the review worktrees of a done task.
 type Git interface {
 	Head(repo, branch string) (string, error)
 	DirtyFiles(repo string) ([]string, error)
+	AddLandWorktree(repo, dir, branch, rev string) error
+	RemoveLandWorktree(repo, dir, branch string) error
 }
 
 // Herdr is the pane surface a hand seat needs.
@@ -101,7 +103,7 @@ type Deps struct {
 
 // Open launches the seat as a hand run. Every refusal happens before a pane;
 // a later failure ends the run agent-not-started, closes the pane and returns.
-func Open(ctx context.Context, in Input, d Deps) error {
+func Open(ctx context.Context, in Input, d Deps) (err error) {
 	if d.Ledger == nil {
 		return errors.New("seat open: no ledger")
 	}
@@ -125,8 +127,25 @@ func Open(ctx context.Context, in Input, d Deps) error {
 	if strings.TrimSpace(in.Worktree) == "" {
 		return fmt.Errorf("seat open: task %s has no stored worktree", in.Task.ID)
 	}
+	missing := false
 	if info, err := os.Stat(in.Worktree); err != nil || !info.IsDir() {
-		return fmt.Errorf("seat open: the worktree %s is missing", in.Worktree)
+		missing = true
+	}
+	var reviewSHA string
+	if missing {
+		if writer || in.Task.Status != "done" {
+			return fmt.Errorf("seat open: the worktree %s is missing", in.Worktree)
+		}
+		line, ok, err := d.Ledger.LastEvent(in.Task.ID, "merge")
+		if err != nil {
+			return fmt.Errorf("seat open: read the landed commit: %w", err)
+		}
+		if ok {
+			reviewSHA = landedSHA(line)
+		}
+		if reviewSHA == "" {
+			return fmt.Errorf("seat open: task %s has no landed commit", in.Task.ID)
+		}
 	}
 	if d.CheckDecision != nil {
 		if err := d.CheckDecision(in.Overrides, in.Decision); err != nil {
@@ -181,6 +200,17 @@ func Open(ctx context.Context, in Input, d Deps) error {
 	if err != nil {
 		return fmt.Errorf("seat open: %w", err)
 	}
+	var runID int64
+	if reviewSHA != "" {
+		if err := addReviewTree(d, in, reviewSHA); err != nil {
+			return err
+		}
+		defer func() {
+			if err != nil {
+				removeReviewTree(d, in, runID)
+			}
+		}()
+	}
 	scratchDir, err := scratch.Create(in.Repo, in.Task.ID)
 	if err != nil {
 		return fmt.Errorf("seat open: %w", err)
@@ -196,6 +226,7 @@ func Open(ctx context.Context, in Input, d Deps) error {
 		closePane(ctx, d, pane)
 		return fmt.Errorf("seat open: %w", err)
 	}
+	runID = run
 	label := in.Task.ID + " " + in.Seat.Name
 	if err := d.Herdr.Rename(ctx, pane, label); err != nil {
 		return failStart(ctx, d, run, pane, fmt.Errorf("seat open: label pane: %w", err))

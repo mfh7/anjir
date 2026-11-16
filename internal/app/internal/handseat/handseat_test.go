@@ -56,18 +56,44 @@ func (f *fakeHerdr) ClosePane(_ context.Context, pane string) error {
 	return nil
 }
 
-// fakeGit answers the branch tip and the dirty paths of a hand writer's
-// worktree.
+// fakeGit answers the branch tip, the dirty paths and the review worktree
+// calls of a hand seat's worktree.
 type fakeGit struct {
 	head     string
 	dirty    []string
 	headErr  error
 	dirtyErr error
+	addErr   error
+	removeEr error
+	adds     []addCall
+	removes  []removeCall
+	onAdd    func(dir string)
+}
+
+type addCall struct {
+	repo, dir, branch, rev string
+}
+
+type removeCall struct {
+	repo, dir, branch string
 }
 
 func (f *fakeGit) Head(_, _ string) (string, error) { return f.head, f.headErr }
 
 func (f *fakeGit) DirtyFiles(string) ([]string, error) { return f.dirty, f.dirtyErr }
+
+func (f *fakeGit) AddLandWorktree(repo, dir, branch, rev string) error {
+	f.adds = append(f.adds, addCall{repo: repo, dir: dir, branch: branch, rev: rev})
+	if f.onAdd != nil {
+		f.onAdd(dir)
+	}
+	return f.addErr
+}
+
+func (f *fakeGit) RemoveLandWorktree(repo, dir, branch string) error {
+	f.removes = append(f.removes, removeCall{repo: repo, dir: dir, branch: branch})
+	return f.removeEr
+}
 
 // handTask returns an open ledger with n tasks; the last one has status.
 func handTask(t *testing.T, n int, status string) (*ledger.Ledger, ledger.Task) {

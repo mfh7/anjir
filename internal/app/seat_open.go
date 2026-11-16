@@ -11,6 +11,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/app/internal/handseat"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
+	"github.com/mfh7/anjir/v2/internal/gitx"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
@@ -196,7 +197,56 @@ func (a *App) endHandRuns(l *ledger.Ledger, repo, task string) (int, error) {
 			fmt.Fprintf(a.stderr(), "anjir2: warning: close pane %s (hand run of %s): %v\n", pane, task, err)
 		}
 	}
+	a.removeReviewTree(l, repo, task, 0)
 	return len(panes), nil
+}
+
+// removeReviewTree removes the review worktree and branch of a done hand task
+// when this feature made it and no other run still uses it.
+func (a *App) removeReviewTree(l *ledger.Ledger, repo, task string, except int64) {
+	t, err := l.Task(task)
+	if err != nil || t.Status != "done" {
+		return
+	}
+	events, err := l.Events(task)
+	if err != nil {
+		return
+	}
+	made := false
+	for _, e := range events {
+		if e.Kind == "dispatch" && strings.HasPrefix(e.Line, handseat.ReviewTreeEventPrefix) {
+			made = true
+			break
+		}
+	}
+	if !made {
+		return
+	}
+	if otherRunRunning(l, task, except) {
+		fmt.Fprintf(a.stderr(), "anjir2: %s: another run still uses the review worktree; leaving it\n", task)
+		return
+	}
+	_, worktree, _, err := l.TaskRequest(task)
+	if err != nil || strings.TrimSpace(worktree) == "" {
+		return
+	}
+	if err := gitx.RemoveLandWorktree(repo, worktree, handseat.ReviewBranch(task)); err != nil {
+		fmt.Fprintf(a.stderr(), "anjir2: warning: remove the review worktree %s: %v\n", worktree, err)
+	}
+}
+
+// otherRunRunning reports whether a run of task is running, other than except.
+func otherRunRunning(l *ledger.Ledger, task string, except int64) bool {
+	runs, err := l.Runs(task)
+	if err != nil {
+		return false
+	}
+	for _, run := range runs {
+		if run.Status == "running" && run.ID != except {
+			return true
+		}
+	}
+	return false
 }
 
 // closeHandRuns ends the hand runs a close may end. A done task with one stays
@@ -275,7 +325,11 @@ func (a *App) endReportedHandRun(l *ledger.Ledger, repo, task, role string) erro
 		for i := len(running) - 1; i >= 0; i-- {
 			run := runs[running[i]]
 			if run.Role == writerSeat {
-				return l.EndRun(run.ID, "done", "")
+				if err := l.EndRun(run.ID, "done", ""); err != nil {
+					return err
+				}
+				a.removeReviewTree(l, repo, task, run.ID)
+				return nil
 			}
 		}
 		return nil
@@ -284,7 +338,11 @@ func (a *App) endReportedHandRun(l *ledger.Ledger, repo, task, role string) erro
 		run := runs[running[i]]
 		seat, ok := p.Seat(run.Role)
 		if ok && seat.Does == config.DoesReview {
-			return l.EndRun(run.ID, "done", "")
+			if err := l.EndRun(run.ID, "done", ""); err != nil {
+				return err
+			}
+			a.removeReviewTree(l, repo, task, run.ID)
+			return nil
 		}
 	}
 	return nil
