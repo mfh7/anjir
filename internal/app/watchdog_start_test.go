@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -341,13 +342,17 @@ func TestEnsureWatchdogStartFailureIsOneLine(t *testing.T) {
 }
 
 // TestEnsureWatchdogConcurrentStart: many runs starting together start one
-// watchdog. The starter here is fast and writes nothing, which is the worst
-// case: the winners of the claim race must still see the one child.
+// watchdog. The fake child becomes visible by taking watchdog.lock on Start.
 func TestEnsureWatchdogConcurrentStart(t *testing.T) {
-	repo, _ := startRepo(t)
+	repo, l := startRepo(t)
 	const n = 12
-	fake := &fakeStarter{}
+	fake := &fakeStarter{onStart: func() {
+		if _, err := l.Claim(loop.LockKey, fmt.Sprintf("%d:fakechild", os.Getpid()), time.Hour); err != nil {
+			t.Error(err)
+		}
+	}}
 	opts, _ := startOpts(fake)
+	opts.Alive = func(int) bool { return true }
 	opts.Handoff = 200 * time.Millisecond
 	t.Setenv("HERDR_PANE_ID", "w8:pA")
 	a := New(opts)
@@ -381,9 +386,8 @@ func TestEnsureWatchdogConcurrentStart(t *testing.T) {
 	}
 }
 
-// TestEnsureWatchdogHandoffKeepsTheClaim: the start claim is held until the
-// child is visible (it wrote a heartbeat), so a second run that arrives right
-// after the first Start returns still starts nothing.
+// TestEnsureWatchdogHandoffKeepsTheClaim: the start claim held for the 5 s
+// handoff stops the second run, not the heartbeat.
 func TestEnsureWatchdogHandoffKeepsTheClaim(t *testing.T) {
 	repo, l := startRepo(t)
 	t.Setenv("HERDR_PANE_ID", "w8:pA")
