@@ -141,8 +141,11 @@ func TestReviewerPromptCopyExampleHasNoEscapedQuotes(t *testing.T) {
 	if strings.Contains(p, `\"`) {
 		t.Errorf("the prompt contains an escaped quote:\n%s", p)
 	}
-	if !strings.Contains(p, `cp -R . "$TMPDIR/review-copy"`) {
+	if !strings.Contains(p, `git clone -q . "$TMPDIR/review-copy"`) {
 		t.Errorf("the prompt lacks the plain copy example")
+	}
+	if strings.Contains(p, `cp -R . "$TMPDIR/review-copy"`) {
+		t.Errorf("the prompt still has the cp -R copy example")
 	}
 }
 

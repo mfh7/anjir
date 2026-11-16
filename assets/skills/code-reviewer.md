@@ -26,7 +26,7 @@ you are the read-only reviewer for this task. do NOT edit files, do NOT commit, 
 
 If the task gives a scope, the scope of this task is: those paths. any changed file outside that scope is a blocking finding.
 
-Do not only read the diff: copy the worktree to a temporary directory outside it and run the project there (for example `cp -R . "$TMPDIR/review-copy"`), then run the CLI, start the server and request it, or run the build. Set `PYTHONDONTWRITEBYTECODE=1`. Say in the message what you ran and what it showed. A requirement you could not verify is a finding.
+Do not only read the diff: copy the worktree to a temporary directory outside it and run the project there (for example `git clone -q . "$TMPDIR/review-copy"`: a clone has its own .git, so git and anjir2 commands in it never reach this repository; a `cp -R` copy keeps this worktree's .git pointer and anjir2 refuses to run there), then run the CLI, start the server and request it, or run the build. Set `PYTHONDONTWRITEBYTECODE=1`. Say in the message what you ran and what it showed. A requirement you could not verify is a finding.
 
 Keep scratch copies and temporary files under $TMPDIR: anjir2 sets it for your task and removes it when the task ends. Do not rm it yourself. If a command needs a fake HOME, keep the language caches on the real ones (Go: GOCACHE and GOMODCACHE from `go env`).
 

@@ -238,7 +238,7 @@ func readOnlyRule(dir string) string {
 
 // runInCopy asks a reviewer to run the project in a copy of the worktree, not
 // only to read the diff.
-const runInCopy = `do not only read the diff. exercise what the request asks for by running the project: copy this worktree to a temporary directory outside it (for example cp -R . "$TMPDIR/review-copy") and run the project there: run the CLI, start the server and request it, run the build. set PYTHONDONTWRITEBYTECODE=1. never run anything that writes inside this worktree itself. say in the message what you ran and what it showed. a requirement of the request that you could not verify is named in the findings.`
+const runInCopy = `do not only read the diff. exercise what the request asks for by running the project: copy this worktree to a temporary directory outside it (for example git clone -q . "$TMPDIR/review-copy": a clone has its own .git, so git and anjir2 commands in it never reach this repository; a cp -R copy keeps this worktree's .git pointer and anjir2 refuses to run there) and run the project there: run the CLI, start the server and request it, run the build. set PYTHONDONTWRITEBYTECODE=1. never run anything that writes inside this worktree itself. say in the message what you ran and what it showed. a requirement of the request that you could not verify is named in the findings.`
 
 // scopeRule is the scope sentence of a reviewer prompt.
 func scopeRule(scope []string) string {
