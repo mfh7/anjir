@@ -29,7 +29,7 @@ effort = "medium"
 [[roster]]
 harness = "pi"
 model = "kenari/glm-5-3"
-effort = "medium"
+effort = "high"
 
 [[roster]]
 harness = "pi"
