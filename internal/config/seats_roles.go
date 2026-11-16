@@ -75,7 +75,7 @@ func (p Project) applyDefaults(s Seat) Seat {
 // file and, with path empty, of the built-in data: unknown keys, a role that
 // names an unknown seat, a writer role that does not write, a reviewer role
 // that does not review, a bad tier or an empty models entry.
-func checkRoles(p Project, md toml.MetaData, path string) error {
+func checkRoles(p Project, md toml.MetaData, path string, uk *unknownKeys) error {
 	where := "the built-in data"
 	if path != "" {
 		where = path
@@ -83,9 +83,13 @@ func checkRoles(p Project, md toml.MetaData, path string) error {
 	for _, k := range md.Undecoded() {
 		switch {
 		case len(k) >= 2 && k[0] == "roles":
-			return fmt.Errorf("unknown key %q in [roles] in %s: a role is one of %v", k[1], where, assets.RoleNames())
+			if err := uk.note(fmt.Sprintf("unknown key %q in [roles] in %s: a role is one of %v", k[1], where, assets.RoleNames())); err != nil {
+				return err
+			}
 		case len(k) >= 2 && k[0] == "seat_defaults":
-			return fmt.Errorf("unknown key %q in [%s] in %s: it takes tier, models and text_rule, and the tables write and review", k[len(k)-1], joinKey(k[:len(k)-1]), where)
+			if err := uk.note(fmt.Sprintf("unknown key %q in [%s] in %s: it takes tier, models and text_rule, and the tables write and review", k[len(k)-1], joinKey(k[:len(k)-1]), where)); err != nil {
+				return err
+			}
 		}
 	}
 	for _, role := range assets.RoleNames() {

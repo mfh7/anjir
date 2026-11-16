@@ -168,9 +168,10 @@ func LoadWith(repo string, opts Options) (Snapshot, error) {
 }
 
 // stallFor is the repository's stall bound, from the project config. A config
-// that cannot be read leaves the default ten minutes.
+// that cannot be read leaves the default ten minutes. Unknown-key warnings are
+// dropped: the board redraws and its header has no slot for them.
 func stallFor(repo string) time.Duration {
-	p, err := config.Load(repo)
+	p, _, err := config.LoadForRead(repo)
 	if err != nil {
 		return 0
 	}
@@ -410,7 +411,7 @@ func teamActors(p config.Project) map[string]string {
 // teamProject is the project config of repo, or the zero project (the built-in
 // roles) when it cannot be read.
 func teamProject(repo string) config.Project {
-	p, err := config.Load(repo)
+	p, _, err := config.LoadForRead(repo)
 	if err != nil {
 		return config.Project{}
 	}

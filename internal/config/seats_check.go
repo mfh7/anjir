@@ -22,10 +22,12 @@ func TierRank(tier string) int {
 // unknown keys, bad names, a new seat without its required keys, and every
 // seat's does, paths, tier, reviewer, actor and skill. path names the file in
 // the error and repoRoot is the repository the skill paths stay inside.
-func checkSeats(p Project, md toml.MetaData, path, repoRoot string) error {
+func checkSeats(p Project, md toml.MetaData, path, repoRoot string, uk *unknownKeys) error {
 	for _, k := range md.Undecoded() {
 		if len(k) == 3 && k[0] == "seats" {
-			return fmt.Errorf("unknown key %q in seat %q in %s: a seat takes %s", k[2], k[1], path, seatKeys)
+			if err := uk.note(fmt.Sprintf("unknown key %q in seat %q in %s: a seat takes %s", k[2], k[1], path, seatKeys)); err != nil {
+				return err
+			}
 		}
 	}
 	tables := make([]string, 0, len(p.Seats))

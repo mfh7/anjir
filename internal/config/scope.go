@@ -24,10 +24,12 @@ type ScopeRequire struct {
 
 // checkScope validates the [scope] section, cleans its paths like --scope, and
 // refuses an unknown key in a [[scope.require]] entry.
-func checkScope(p *Project, md toml.MetaData, configPath string) error {
+func checkScope(p *Project, md toml.MetaData, configPath string, uk *unknownKeys) error {
 	for _, k := range md.Undecoded() {
 		if len(k) == 3 && k[0] == "scope" && k[1] == "require" {
-			return fmt.Errorf("unknown key %q in [[scope.require]] in %s: an entry takes new_under and needs", k[2], configPath)
+			if err := uk.note(fmt.Sprintf("unknown key %q in [[scope.require]] in %s: an entry takes new_under and needs", k[2], configPath)); err != nil {
+				return err
+			}
 		}
 	}
 	for i := range p.Scope.Require {

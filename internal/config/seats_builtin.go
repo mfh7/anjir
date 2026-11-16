@@ -50,5 +50,5 @@ func BuiltinLoadError() error {
 	if _, err := assets.BuiltinData(); err != nil {
 		return err
 	}
-	return checkRoles(Project{}, toml.MetaData{}, "")
+	return checkRoles(Project{}, toml.MetaData{}, "", nil)
 }

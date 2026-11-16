@@ -160,7 +160,7 @@ func loadHeader(repo string, h Header, opts Options) Header {
 	g := opts.Header.get(repo, opts.Now)
 	g.Test = h.Test
 	g.MinFreeDiskGB = defaultMinFreeDiskGB
-	if p, err := config.Load(repo); err == nil {
+	if p, _, err := config.LoadForRead(repo); err == nil {
 		g.MinFreeDiskGB = p.MinFreeDiskGB
 	}
 	return g

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 
@@ -20,6 +22,8 @@ type UnsetKey struct {
 type InitReport struct {
 	Unset         []UnsetKey
 	ConfigIgnored bool
+	// warnings are the project.toml warnings ReportInit prints once.
+	warnings []string
 	// Writer is the lane the code writer has before a run, from the settings,
 	// the seat override or the roster. Its fields are empty where nothing
 	// gives them.
@@ -38,6 +42,9 @@ type InitReport struct {
 // git ignores .anjir2/project.toml. A git failure reports no warning.
 func ReportInit(repo string) InitReport {
 	rep := reportSeats(repo)
+	for _, w := range rep.warnings {
+		fmt.Fprintf(os.Stderr, "anjir2: warning: %s\n", w)
+	}
 	rep.ConfigIgnored = configIgnored(repo)
 	return rep
 }
@@ -62,10 +69,11 @@ func reportSeats(repo string) InitReport {
 		}
 		return v
 	}
-	p, err := config.Load(repo)
+	p, warnings, err := config.LoadForRead(repo)
 	if err != nil {
 		p = config.Project{}
 	}
+	rep.warnings = warnings
 	// The writer's lane as a run fills it before the quota check: a roster
 	// lane gives the harness and the model when neither a key nor an actor
 	// does, and the first roster lane stands in for the one the quota check

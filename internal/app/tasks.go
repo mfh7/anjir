@@ -25,9 +25,12 @@ import (
 // current branch. Token usage that cannot be read is shown as the reason; it
 // never fails Show.
 func (a *App) Show(repo, taskID string, w io.Writer) error {
-	p, err := config.Load(repo)
+	p, warnings, err := config.LoadForRead(repo)
 	if err != nil {
 		return err
+	}
+	for _, w := range warnings {
+		fmt.Fprintf(a.stderr(), "anjir2: warning: %s\n", w)
 	}
 	l, err := ledgerFor(repo)
 	if err != nil {
@@ -276,8 +279,9 @@ var seatSettingFields = []string{"harness", "model", "effort", "actor", "claude-
 
 // settingsProject is the project the seat settings keys are checked against:
 // the repository's, or with no readable project.toml, only the built-in seats.
+// It is called many times per command, so it drops the unknown-key warnings.
 func settingsProject(repo string) config.Project {
-	p, err := config.Load(repo)
+	p, _, err := config.LoadForRead(repo)
 	if err != nil {
 		return config.Project{}
 	}

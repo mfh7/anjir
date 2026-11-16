@@ -3,6 +3,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -122,6 +123,30 @@ type Project struct {
 // An explicit worktrees_dir is used as written, with ~ expanded.
 // BaseBranch defaults to "" (caller uses current branch).
 func Load(repoRoot string) (Project, error) {
+	p, err := load(repoRoot, nil)
+	var uke *UnknownKeyError
+	if errors.As(err, &uke) {
+		return p, fmt.Errorf("%w%s", err, unknownKeySuffix)
+	}
+	return p, err
+}
+
+// LoadForRead is Load for a command that only reads: an unknown table key is
+// a warning, not an error, and every other check still runs.
+func LoadForRead(repoRoot string) (Project, []string, error) {
+	uk := &unknownKeys{}
+	p, err := load(repoRoot, uk)
+	if err != nil {
+		return p, nil, err
+	}
+	warnings := make([]string, len(uk.msgs))
+	for i, m := range uk.msgs {
+		warnings[i] = m + unknownKeySuffix
+	}
+	return p, warnings, nil
+}
+
+func load(repoRoot string, uk *unknownKeys) (Project, error) {
 	var p Project
 	configPath := filepath.Join(repoRoot, StateDir, "project.toml")
 
@@ -213,17 +238,17 @@ func Load(repoRoot string) (Project, error) {
 		return p, fmt.Errorf("min_free_disk_gb must be between 0 and 1000, got %d", p.MinFreeDiskGB)
 	}
 
-	if err := checkRoles(p, md, configPath); err != nil {
+	if err := checkRoles(p, md, configPath, uk); err != nil {
 		return p, err
 	}
-	if err := checkSeats(p, md, configPath, repoRoot); err != nil {
+	if err := checkSeats(p, md, configPath, repoRoot, uk); err != nil {
 		return p, err
 	}
-	if err := checkScope(&p, md, configPath); err != nil {
+	if err := checkScope(&p, md, configPath, uk); err != nil {
 		return p, err
 	}
 
-	if err := checkModels(p, md, configPath); err != nil {
+	if err := checkModels(p, md, configPath, uk); err != nil {
 		return p, err
 	}
 

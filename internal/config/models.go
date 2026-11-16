@@ -20,10 +20,14 @@ type ModelOverride struct {
 // checkModels refuses a [models."<id>"] table that sets a key other than
 // window or max_changed_lines, that sets neither, or that sets one of the two
 // to a non-positive number. An absent key is unset, not zero.
-func checkModels(p Project, md toml.MetaData, path string) error {
+func checkModels(p Project, md toml.MetaData, path string, uk *unknownKeys) error {
+	withUnknown := map[string]bool{}
 	for _, k := range md.Undecoded() {
 		if len(k) >= 2 && k[0] == "models" {
-			return fmt.Errorf("unknown key %q in [models.%q] in %s: it takes window or max_changed_lines", k[len(k)-1], k[1], path)
+			if err := uk.note(fmt.Sprintf("unknown key %q in [models.%q] in %s: it takes window or max_changed_lines", k[len(k)-1], k[1], path)); err != nil {
+				return err
+			}
+			withUnknown[k[1]] = true
 		}
 	}
 	ids := make([]string, 0, len(p.Models))
@@ -35,7 +39,7 @@ func checkModels(p Project, md toml.MetaData, path string) error {
 		m := p.Models[id]
 		windowSet := md.IsDefined("models", id, "window")
 		capSet := md.IsDefined("models", id, "max_changed_lines")
-		if !windowSet && !capSet {
+		if !windowSet && !capSet && !withUnknown[id] {
 			return fmt.Errorf("[models.%q] in %s: it takes window or max_changed_lines", id, path)
 		}
 		if windowSet && m.Window <= 0 {
