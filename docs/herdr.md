@@ -4,9 +4,9 @@ herdr is a terminal workspace manager for AI coding agents. anjir2 runs each age
 its own herdr pane, opens the board in one more, and reads the state of each pane to know whether the agent is
 working, waiting or gone. Everything on this page was checked with herdr 0.9.5.
 
-The page covers how to install herdr, start it and attach to it, what keeps running when a client or the server stops,
-how to use herdr over SSH, the daily operations on workspaces, tabs and panes (including the panes anjir2 owns), and
-troubleshooting.
+The page covers how to install herdr, start it and attach to it, how to start anjir2 in a new repository, what keeps
+running when a client or the server stops, how to use herdr over SSH, the daily operations on workspaces, tabs and
+panes (including the panes anjir2 owns), and troubleshooting.
 
 ## Why anjir2 runs inside herdr
 
@@ -63,8 +63,35 @@ herdr session stop <name>     # stop a session
 herdr session delete <name>   # delete a stopped session
 ```
 
-Once herdr is open, start a pane inside your repository and run anjir2 there (`anjir2 init` once, then
-`anjir2 run "<task>"`).
+Once herdr is open, follow [Start anjir2 in a new repository](#start-anjir2-in-a-new-repository).
+
+## Start anjir2 in a new repository
+
+From an open herdr to the first task in a repository, with the manager session and the optional architect pane:
+
+1. Open herdr ([Start and attach](#start-and-attach)).
+2. Create a workspace for the repository: `prefix+shift+n`, or `herdr workspace create --cwd <repo path>`; the
+   Workspaces table under [Daily operations](#daily-operations) holds the details.
+3. In the workspace's pane, `cd` into the repository. The working tree must be clean: a run in a dirty repository
+   is refused.
+4. Once per machine, install the skills: `anjir2 install` writes them into every harness whose config folder
+   exists, `anjir2 install <harness>` into one. The two used below are `/anjir2-manager` and
+   `/anjir2-architect`. Install also offers plugins for claude, pi and codex, and it asks before it installs one.
+5. Once per repository, run `anjir2 init`. It writes `.anjir2/project.toml`, asks for the test command when it
+   cannot find one, proposes a writer and a reviewer from the harnesses on your PATH, with a yes or no question
+   for each seat, and adds the ledger and the report inbox to `.gitignore`. Commit `.anjir2/project.toml` and
+   the `.gitignore` change before you ask for work: a run needs a clean repository. For the seat choice, see the
+   [Quick start](../README.md#quick-start) in the README and [seats.md](seats.md).
+6. In that pane, start the agent CLI (for Claude Code, `claude`) and type `/anjir2-manager`. Ask for the work in
+   plain words. The manager runs `anjir2 run "<task>"` in that pane, which becomes the manager pane, and the board
+   and the watchdog start by themselves ([Why anjir2 runs inside herdr](#why-anjir2-runs-inside-herdr)).
+7. Optional, an architect pane: split a second pane in the same workspace (`prefix+v`), start the agent CLI there
+   and type `/anjir2-architect`. Read that pane's id with `echo $HERDR_PANE_ID` inside it, or with
+   `herdr pane list`, then run `anjir2 set architect.pane <pane id>` in the repository. An empty value clears
+   the setting.
+
+You talk to the manager pane. The panes anjir2 opens for a task are its own while the task runs
+([Panes anjir2 owns](#panes-anjir2-owns)).
 
 ## What keeps running, and what stops
 
