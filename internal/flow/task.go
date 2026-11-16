@@ -135,13 +135,25 @@ func (t *taskState) reviewStage(ctx context.Context, d Deps) error {
 	if err := t.pickReviewLane(ctx, d); err != nil {
 		return err
 	}
-	return d.reviewed(ctx, t.reviewStepOf(d), t.p.TestCmd)
+	s := t.reviewStepOf(d)
+	v, err := d.reviewLanes(ctx, &s)
+	t.keepReviewLane(s)
+	if err != nil {
+		return err
+	}
+	return d.reviewedVerdict(ctx, s, t.p.TestCmd, v)
+}
+
+// keepReviewLane copies the lane a review round ended on back into the task's
+// request, so a later stage and a restart read the lane that reviewed.
+func (t *taskState) keepReviewLane(s reviewStep) {
+	t.req.Reviewer, t.req.ReviewerActor = s.req.Reviewer, s.req.ReviewerActor
 }
 
 // reviewStepOf builds the review step of the task: its writer pane, request,
 // required tests and open runs.
 func (t *taskState) reviewStepOf(d Deps) reviewStep {
-	return reviewStep{id: t.id, repo: t.repo, dir: t.dir, base: t.base, branch: t.branch, req: t.req, workerPane: t.pane, note: t.noter(d), runs: t.runs, required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}, testGlobs: t.p.TestFileGlobs()}
+	return reviewStep{id: t.id, repo: t.repo, dir: t.dir, base: t.base, branch: t.branch, req: t.req, workerPane: t.pane, note: t.noter(d), runs: t.runs, caps: t.p.ModelCaps(), required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}, testGlobs: t.p.TestFileGlobs()}
 }
 
 // landStage lands the verified SHA under the land lock and cleans up: the

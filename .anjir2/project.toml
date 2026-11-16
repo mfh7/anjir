@@ -10,12 +10,28 @@ pass = "--- PASS: {name} "
 new_under = "internal/"
 needs     = "internal/depcheck"
 
-# Backup lane for the code-writer seat: Z.ai is not used Monday to Friday 13:00 to 17:00 WIB
-# (kenari/glm-5-3-flash is the same model as zai/glm-5.3-flash)
+# Code-writer backup lane only, and the first roster lane, so it is the writer fallback (D-353: GLM flash
+# never reviews, enforced by the code-reviewer allow list below). Z.ai is not used Monday to Friday
+# 13:00 to 17:00 WIB (kenari/glm-5-3-flash is the same model as zai/glm-5.3-flash)
 [[roster]]
 harness = "pi"
 model = "zai/glm-5.3-flash"
 effort = "low"
+
+# Code-reviewer fallback lane, D-205: Opus after Sol
+[[roster]]
+harness = "claude"
+model = "opus"
+
+# Code-reviewer fallback lane, D-205: GLM last; D-336 caps it at 600 changed lines, D-337 sets effort medium
+[[roster]]
+harness = "pi"
+model = "zai/glm-5.3"
+effort = "medium"
+
+# Models that may review code (D-355): every other code-reviewer model is refused until it is added here
+[seats.code-reviewer]
+models = ["openai/gpt-6.1-sol", "opus", "zai/glm-5.3"]
 
 # Changed-line cap of the GLM review lane (D-336, which set 600)
 [models."zai/glm-5.3"]

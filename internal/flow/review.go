@@ -99,6 +99,8 @@ type reviewStep struct {
 	// verification each open their own, and the review fix opens a new
 	// code-writer run.
 	runs *runBook
+	// caps are the project's changed-line caps by model; a lane switch reads them.
+	caps map[string]int
 	// required is the project's required-tests command and pass line plus the
 	// names the ticket requires; the review fix re-gates with it.
 	required requiredCheck
@@ -121,18 +123,9 @@ type reviewRound struct {
 	prompt        string
 	label         string
 	verdictPrefix string
-}
-
-// reviewed is the reviewed tier after the gate: one review, and on a blocking
-// verdict one fix and one verification of the fix by the same reviewer lane.
-// Every failure is final: it stops the task through stopReview, as the review
-// does, and the returned error is returned as is.
-func (d Deps) reviewed(ctx context.Context, s reviewStep, testCmd string) error {
-	v, err := d.review(ctx, s)
-	if err != nil {
-		return err
-	}
-	return d.reviewedVerdict(ctx, s, testCmd, v)
+	// fallback lets a provider block end the run and move the round to the next
+	// reviewer lane; only the code review sets it.
+	fallback bool
 }
 
 // reviewedVerdict is the review step from a known verdict: the "reviewed"
@@ -173,7 +166,7 @@ func (d Deps) writeReviewed(ctx context.Context, s reviewStep, v verdict) error 
 func (d Deps) review(ctx context.Context, s reviewStep) (verdict, error) {
 	prompt := reviewerPromptWithRules(s.req.ReviewerProfile, s.req.ReviewerTextRule, s.req.ReviewerUserRules, s.req.Prompt, d.agentPrompt(s.id, s.dir), s.base, s.req.Scope, d.reviewDiffstat(s.dir, s.base))
 	prompt = outsideTestsPrompt(prompt, d.outsideTests(s.dir, s.base, s.req.Scope, s.req.Reserved, s.testGlobs))
-	return d.reviewer(ctx, s, reviewRound{prompt: prompt, label: "reviewer"})
+	return d.reviewer(ctx, s, reviewRound{prompt: prompt, label: "reviewer", fallback: true})
 }
 
 // maxReviewTestPaths bounds the paths the review prompt lists; the rest are
@@ -291,6 +284,10 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 	// API check reads only a session file that started with this round.
 	text, err := d.waitReport(ctx, watched{id: s.id, pane: pane, harness: lane.Harness, dir: s.dir, seat: d.roles().Reviewer, note: s.note, activity: d.ReviewerActivity, apiError: d.reviewerAPIError(since)})
 	if err != nil {
+		var pb providerBlock
+		if round.fallback && errors.As(err, &pb) {
+			return verdict{}, d.leaveBlockedLane(ctx, s, rev, pb, err)
+		}
 		return stop(reportFailure(ctx, d.workerTimeout(), err), reportCause(err))
 	}
 	v, ok := parseVerdict(text)

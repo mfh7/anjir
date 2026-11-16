@@ -361,7 +361,8 @@ func (t *taskState) continueStages(ctx context.Context, d Deps, plan ContinuePla
 		return err
 	}
 	s := t.reviewStepOf(d)
-	v, err := d.review(ctx, s)
+	v, err := d.reviewLanes(ctx, &s)
+	t.keepReviewLane(s)
 	if err != nil {
 		return err
 	}

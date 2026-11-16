@@ -111,3 +111,18 @@ func TestPromptProfileWithModels(t *testing.T) {
 		t.Errorf("PromptProfile without a list = %q", got)
 	}
 }
+
+func TestProjectSeatModelsOnlyTableLoads(t *testing.T) {
+	isolateHome(t)
+	p, err := loadSeats(t, "\n[seats.code-reviewer]\nmodels = [\"openai/gpt-6.1-sol\", \"opus\"]\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, ok := p.Seat("code-reviewer")
+	if !ok {
+		t.Fatal("code-reviewer seat missing")
+	}
+	if s.Lane != (config.Lane{}) || !slices.Equal(s.Models, []string{"openai/gpt-6.1-sol", "opus"}) {
+		t.Fatalf("seat = lane %+v models %v, want no lane and the two models", s.Lane, s.Models)
+	}
+}

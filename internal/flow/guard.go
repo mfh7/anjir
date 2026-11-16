@@ -343,11 +343,20 @@ func (d Deps) checkAPIError(ctx context.Context, w watched, st *stallState, role
 			return "", false, false, err
 		}
 		st.apiNoted = true
-		return "", false, false, outside(fmt.Errorf("provider error: %s; worktree kept", apiLabel(rec)))
+		label := apiLabel(rec)
+		return "", false, false, outside(providerBlock{label: label})
 	}
 	st.apiActed = true
 	text, got, err = d.stallAction(ctx, w, st, role, d.apiBackoff(), apiLabel(rec))
 	return text, got, true, err
+}
+
+// providerBlock is a non-transient provider error of an agent. Its text is the
+// stop reason; a review round finds it with errors.As to move to the next lane.
+type providerBlock struct{ label string }
+
+func (e providerBlock) Error() string {
+	return fmt.Sprintf("provider error: %s; worktree kept", e.label)
 }
 
 // endAPIEpisode ends the current API error episode, if any. An episode whose

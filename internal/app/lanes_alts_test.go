@@ -1,6 +1,9 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/config"
@@ -56,5 +59,100 @@ func TestReviewerAltsActorBackedSeatLane(t *testing.T) {
 	want := flow.Lane{Harness: "pi", Model: "seat-model", Actor: "SeatActor"}
 	if len(alts) != 1 || alts[0] != want {
 		t.Fatalf("ReviewerAlts = %+v, want [%+v]", alts, want)
+	}
+}
+
+var (
+	solRev   = flow.Lane{Harness: "pi", Model: "openai/gpt-6.1-sol"}
+	opusLane = config.Lane{Harness: "claude", Model: "opus"}
+	glmLane  = config.Lane{Harness: "pi", Model: "zai/glm-5.3", Effort: "medium"}
+	flashLn  = config.Lane{Harness: "pi", Model: "zai/glm-5.3-flash", Effort: "low"}
+)
+
+// altNames lists alts as harness/model.
+func altNames(alts []flow.Lane) []string {
+	var out []string
+	for _, a := range alts {
+		out = append(out, a.Harness+"/"+a.Model)
+	}
+	return out
+}
+
+func TestReviewerAltsAnthropicWriterPutsAnthropicLast(t *testing.T) {
+	e := newSpecResolveEnv(t)
+	e.req.Harness, e.req.Model = "claude", "sonnet"
+	e.req.Reviewer = solRev
+	e.p.Roster = []config.Lane{opusLane, glmLane}
+	if got, want := altNames(altsOf(t, e)), []string{"pi/zai/glm-5.3", "claude/opus"}; !slices.Equal(got, want) {
+		t.Fatalf("alts = %v, want %v", got, want)
+	}
+}
+
+func TestReviewerAltsNonAnthropicWriterKeepsOrder(t *testing.T) {
+	e := newSpecResolveEnv(t)
+	e.req.Harness, e.req.Model = "pi", "deepseek/deepseek-v4"
+	e.req.Reviewer = solRev
+	e.p.Roster = []config.Lane{opusLane, glmLane, flashLn}
+	if got, want := altNames(altsOf(t, e)), []string{"claude/opus", "pi/zai/glm-5.3", "pi/zai/glm-5.3-flash"}; !slices.Equal(got, want) {
+		t.Fatalf("alts = %v, want %v", got, want)
+	}
+}
+
+func TestReviewerAltsSeatModelsExcludeFlash(t *testing.T) {
+	e := newSpecResolveEnv(t)
+	e.req.Harness, e.req.Model = "claude", "sonnet"
+	e.req.Reviewer = solRev
+	e.p.Roster = []config.Lane{opusLane, glmLane, flashLn}
+	e.p.Seats = map[string]config.SeatOverride{"code-reviewer": {Models: []string{"openai/gpt-6.1-sol", "opus", "zai/glm-5.3"}}}
+	if got, want := altNames(altsOf(t, e)), []string{"pi/zai/glm-5.3", "claude/opus"}; !slices.Equal(got, want) {
+		t.Fatalf("alts = %v, want no flash and Anthropic last: %v", got, want)
+	}
+}
+
+// repoProject loads this repository's own project.toml from a temp copy.
+func repoProject(t *testing.T) (config.Project, string) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", ".anjir2", "project.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := reportRepo(t)
+	if err := os.WriteFile(filepath.Join(repo, ".anjir2", "project.toml"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err := config.Load(repo)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	return p, repo
+}
+
+func TestWriterFallbackStaysFirstRosterLane(t *testing.T) {
+	p, repo := repoProject(t)
+	e := newSpecResolveEnv(t)
+	e.p = p
+	e.req.Harness, e.req.Model, e.req.Effort = "", "", ""
+	e.req.Reviewer = flow.Lane{}
+	e.req.Tier = flow.TierOneShot
+	req, err := e.resolve(t)
+	if err != nil {
+		t.Fatalf("resolveRequest: %v", err)
+	}
+	if req.Harness != "pi" || req.Model != "zai/glm-5.3-flash" {
+		t.Fatalf("writer lane = %s/%s, want pi/zai/glm-5.3-flash", req.Harness, req.Model)
+	}
+	if got := ReportInit(repo).Writer; got.Harness != "pi" || got.Model != "zai/glm-5.3-flash" {
+		t.Fatalf("init report writer = %+v, want pi/zai/glm-5.3-flash", got)
+	}
+}
+
+func TestReviewerAltsRosterAfterWriterLane(t *testing.T) {
+	p, _ := repoProject(t)
+	e := newSpecResolveEnv(t)
+	e.p = p
+	e.req.Harness, e.req.Model = "pi", "deepseek/deepseek-v4"
+	e.req.Reviewer = solRev
+	if got, want := altNames(altsOf(t, e)), []string{"claude/opus", "pi/zai/glm-5.3"}; !slices.Equal(got, want) {
+		t.Fatalf("alts = %v, want %v (flash dropped by the allow list)", got, want)
 	}
 }
