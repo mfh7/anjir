@@ -3,11 +3,11 @@ package app
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -223,45 +223,57 @@ func TestStopTaskRefusesReusedPID(t *testing.T) {
 func TestStopTaskSignalsContinueClient(t *testing.T) {
 	e := newTaskStopEnv(t)
 	e.workingClient(t)
-	task, err := e.ledger.Task(e.id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	created, err := time.Parse(time.RFC3339, task.CreatedAt)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The dispatch must be stamped in a later second than the task, so the
-	// client can start beyond CreatedAt + tolerance and still be accepted.
-	for !time.Now().After(created.Add(time.Second)) {
-		runtime.Gosched()
-	}
 	if err := e.ledger.AddEvent(e.id, "dispatch", "continue: at review after an outside stop (1 of 3)"); err != nil {
 		t.Fatal(err)
 	}
-	var dispatch time.Time
-	for _, ev := range e.events(t) {
-		if ev.Kind == "dispatch" {
-			at, err := time.Parse(time.RFC3339, ev.Time)
-			if err != nil {
-				t.Fatal(err)
-			}
-			dispatch = at
-		}
-	}
-	if dispatch.IsZero() {
-		t.Fatal("no dispatch event")
-	}
-	if !dispatch.After(created) {
-		t.Fatalf("dispatch %s is not after created %s", dispatch, created)
-	}
-	e.now = created.Add(6 * time.Second)
+	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	e.setTaskTimes(t, created, created.Add(10*time.Second))
+	e.now = created.Add(7 * time.Second)
 	e.procs = []proc.Proc{{PID: 1234, Elapsed: 0, Command: "/usr/local/bin/anjir2 continue --repo " + e.repo}}
 	if err := e.stop(t); err != nil {
 		t.Fatal(err)
 	}
-	if len(e.signals) != 1 {
-		t.Fatalf("signals = %v, want one SIGTERM", e.signals)
+	if len(e.signals) != 1 || !strings.Contains(e.signals[0], "1234") || !strings.Contains(e.signals[0], "terminated") {
+		t.Fatalf("signals = %v, want one SIGTERM to 1234", e.signals)
+	}
+}
+
+func TestStopTaskRefusesContinueStartWithoutDispatch(t *testing.T) {
+	e := newTaskStopEnv(t)
+	e.workingClient(t)
+	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	e.setTaskTimes(t, created, time.Time{})
+	e.now = created.Add(7 * time.Second)
+	e.procs = []proc.Proc{{PID: 1234, Elapsed: 0, Command: "/usr/local/bin/anjir2 continue --repo " + e.repo}}
+	err := e.stop(t)
+	if err == nil || !strings.Contains(err.Error(), "reused pid") || !strings.Contains(err.Error(), "not signalled") {
+		t.Fatalf("error = %v, want the reused-pid refusal ending in not signalled", err)
+	}
+	if len(e.signals) != 0 {
+		t.Errorf("signals = %v, want none", e.signals)
+	}
+	if evs := e.stopEvents(t); len(evs) != 0 {
+		t.Errorf("stop events = %d, want none", len(evs))
+	}
+}
+
+// setTaskTimes stamps the task row and its dispatch event from fixed times, so
+// a test never depends on the real clock. A zero dispatch leaves events alone.
+func (e *taskStopEnv) setTaskTimes(t *testing.T, created, dispatch time.Time) {
+	t.Helper()
+	raw, err := sql.Open("sqlite", filepath.Join(e.repo, ledgerPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	if _, err := raw.Exec("UPDATE tasks SET created_at = ? WHERE id = ?", created.Format(time.RFC3339), e.id); err != nil {
+		t.Fatal(err)
+	}
+	if dispatch.IsZero() {
+		return
+	}
+	if _, err := raw.Exec("UPDATE events SET time = ? WHERE task = ? AND kind = 'dispatch'", dispatch.Format(time.RFC3339), e.id); err != nil {
+		t.Fatal(err)
 	}
 }
 
