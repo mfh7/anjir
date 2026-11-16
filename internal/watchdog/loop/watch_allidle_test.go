@@ -363,3 +363,19 @@ func TestAllIdleNudgeRefusedOnArchitectPane(t *testing.T) {
 		t.Errorf("warnings = %q, want the refusal", warned)
 	}
 }
+
+// TestAllIdleOnFinishedReadErrorKeepsGenericText: a failed finished read does
+// not silence the all-idle rule (D-165); it names no task and row (f) is quiet.
+func TestAllIdleOnFinishedReadErrorKeepsGenericText(t *testing.T) {
+	e := newIdleEnv(t)
+	e.f.tasks.newErr = errors.New("events down")
+	e.f.tasks.newest, e.f.tasks.status = "T-264", "stopped"
+	e.f.tasks.stopped = []loop.FinishedTask{{ID: "T-264", Status: "stopped"}}
+	e.ticks(t, 2)
+	e.wantNudges(t, 1)
+	if want := "m1: " + watchdog.IdleNudgeText; e.prompter.typed[0] != want {
+		t.Errorf("typed %q, want %q", e.prompter.typed[0], want)
+	}
+	e.ticks(t, 4)
+	e.wantNudges(t, 1)
+}

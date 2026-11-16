@@ -50,7 +50,8 @@ func newestID(s ledgerTasks) (string, error) {
 }
 
 // TestLedgerTasksNewestFinished checks which statuses count as finished and
-// that the newest is compared as a number: T-100 is newer than T-99.
+// that the newest is by finish time, with the number on a tie: T-100 is newer
+// than T-99.
 func TestLedgerTasksNewestFinished(t *testing.T) {
 	l, err := ledger.Open(filepath.Join(t.TempDir(), "l.db"))
 	if err != nil {

@@ -24,3 +24,18 @@ func TestFinishedNudgeNotHeldByFocus(t *testing.T) {
 		t.Errorf("idle-held = %q, want the focus hold still recorded", got)
 	}
 }
+
+// TestFinishedNudgeWaitsSixtySeconds: a new stop is not nudged at 30 s of
+// manager idleness and is nudged at the first tick at or after 60 s.
+func TestFinishedNudgeWaitsSixtySeconds(t *testing.T) {
+	e, _ := newHeldEnv(t, true) // focus holds only the all-idle row
+	e.f.tasks.newest, e.f.tasks.status, e.f.tasks.reason = "T-264", "stopped", "stalled twice"
+	e.tick(t) // idle episode starts
+	e.tick(t) // 30 s
+	e.wantNudges(t, 0)
+	e.tick(t) // 60 s
+	e.wantNudges(t, 1)
+	if !strings.Contains(e.prompter.typed[0], "T-264 stopped") {
+		t.Errorf("typed %q, want the row (f) text", e.prompter.typed[0])
+	}
+}

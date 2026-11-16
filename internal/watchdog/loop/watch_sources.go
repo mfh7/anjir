@@ -148,8 +148,9 @@ func (s ledgerTasks) OpenTasks() (int, error) {
 
 // Finished returns the newest finished task (done, closed or stopped) and the
 // tasks that are stopped now, newest first, at most maxStoppedListed. Newest is
-// the latest finished_at; an equal, missing or unparseable time falls back to
-// the higher T-<n>, compared as a number. A task id without a number is skipped.
+// the latest finished_at; a parsable time ranks above a missing or unparseable
+// one, and ties fall to the higher T-<n>, compared as a number. A task id
+// without a number is skipped.
 func (s ledgerTasks) Finished() (FinishedTasks, error) {
 	tasks, err := s.l.Tasks()
 	if err != nil {
@@ -216,17 +217,29 @@ func (s ledgerTasks) finishedTask(t ledger.Task) (FinishedTask, error) {
 	return ft, nil
 }
 
-// finishedAfter reports whether a finished later than b. Times that are equal,
-// missing or unparseable fall back to the higher task number.
+// finishedAfter reports whether a finished later than b: a parsable finished_at
+// ranks above none, then the later time, then the higher task number.
 func finishedAfter(a, b ledger.Task) bool {
-	ta, errA := time.Parse(time.RFC3339, a.FinishedAt.String)
-	tb, errB := time.Parse(time.RFC3339, b.FinishedAt.String)
-	if a.FinishedAt.Valid && b.FinishedAt.Valid && errA == nil && errB == nil && !ta.Equal(tb) {
+	ta, okA := finishTime(a)
+	tb, okB := finishTime(b)
+	if okA != okB {
+		return okA
+	}
+	if okA && !ta.Equal(tb) {
 		return ta.After(tb)
 	}
 	na, _ := taskNumber(a.ID)
 	nb, _ := taskNumber(b.ID)
 	return na > nb
+}
+
+// finishTime is the parsed finished_at of t; false when missing or unparseable.
+func finishTime(t ledger.Task) (time.Time, bool) {
+	if !t.FinishedAt.Valid {
+		return time.Time{}, false
+	}
+	ts, err := time.Parse(time.RFC3339, t.FinishedAt.String)
+	return ts, err == nil
 }
 
 // stopReason cuts an escalate or close line for a nudge: the text from

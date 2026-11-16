@@ -74,21 +74,48 @@ func TestNewestFinishedByTimeLowerNumberLater(t *testing.T) {
 	}
 }
 
-// TestNewestFinishedTieFallsBackToNumber: an equal, missing or unparseable
-// finished_at ranks by the higher task number.
-func TestNewestFinishedTieFallsBackToNumber(t *testing.T) {
-	cases := map[string][]ledger.Task{
-		"equal":       {noticeTask("T-9", "done", "2026-11-16T02:00:00Z"), noticeTask("T-10", "stopped", "2026-11-16T02:00:00Z")},
-		"missing":     {noticeTask("T-10", "done", ""), noticeTask("T-9", "done", "2026-11-16T02:00:00Z")},
-		"unparseable": {noticeTask("T-9", "done", "2026-11-16T02:00:00Z"), noticeTask("T-10", "closed", "yesterday")},
+// TestNewestFinishedTimedBeforeUntimed: an equal finished_at ranks by the
+// higher task number; a parseable finished_at ranks above a missing or
+// unparseable one; two without a time rank by number.
+func TestNewestFinishedTimedBeforeUntimed(t *testing.T) {
+	cases := map[string]struct {
+		tasks []ledger.Task
+		want  string
+	}{
+		"equal":        {[]ledger.Task{noticeTask("T-9", "done", "2026-11-16T02:00:00Z"), noticeTask("T-10", "stopped", "2026-11-16T02:00:00Z")}, "T-10"},
+		"missing":      {[]ledger.Task{noticeTask("T-10", "done", ""), noticeTask("T-9", "done", "2026-11-16T02:00:00Z")}, "T-9"},
+		"unparseable":  {[]ledger.Task{noticeTask("T-9", "done", "2026-11-16T02:00:00Z"), noticeTask("T-10", "closed", "yesterday")}, "T-9"},
+		"both missing": {[]ledger.Task{noticeTask("T-9", "done", ""), noticeTask("T-10", "closed", "yesterday")}, "T-10"},
 	}
-	for name, tasks := range cases {
+	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			got, err := ledgerTasks{l: &noticeLedger{tasks: tasks}}.Finished()
-			if err != nil || got.Newest.ID != "T-10" {
-				t.Fatalf("Finished = %+v, %v; want T-10", got, err)
+			got, err := ledgerTasks{l: &noticeLedger{tasks: c.tasks}}.Finished()
+			if err != nil || got.Newest.ID != c.want {
+				t.Fatalf("Finished = %+v, %v; want %s", got, err, c.want)
 			}
 		})
+	}
+}
+
+// TestFinishedRankingMixedTimesTotal: a task with a time ranks above one
+// without, whatever the input order, so the ranking has no cycle.
+func TestFinishedRankingMixedTimesTotal(t *testing.T) {
+	t1 := noticeTask("T-1", "stopped", "2026-11-16T10:00:00Z")
+	t2 := noticeTask("T-2", "stopped", "")
+	t3 := noticeTask("T-3", "stopped", "2026-11-16T09:00:00Z")
+	orders := [][]ledger.Task{{t1, t2, t3}, {t1, t3, t2}, {t2, t1, t3}, {t2, t3, t1}, {t3, t1, t2}, {t3, t2, t1}}
+	for i, tasks := range orders {
+		got, err := ledgerTasks{l: &noticeLedger{tasks: tasks}}.Finished()
+		if err != nil || got.Newest.ID != "T-1" {
+			t.Fatalf("order %d: newest = %+v, %v; want T-1", i, got.Newest, err)
+		}
+		var ids []string
+		for _, s := range got.Stopped {
+			ids = append(ids, s.ID)
+		}
+		if strings.Join(ids, ",") != "T-1,T-3,T-2" {
+			t.Fatalf("order %d: stopped = %v, want T-1,T-3,T-2", i, ids)
+		}
 	}
 }
 
@@ -102,9 +129,9 @@ func TestStopReasonCut(t *testing.T) {
 	}
 }
 
-// TestFinishedReadErrorNoNudge: a failed escalate read gives a warning and no
-// nudge, even long after the idle bound.
-func TestFinishedReadErrorNoNudge(t *testing.T) {
+// TestFinishedReadErrorNoRowFNudge: a failed escalate read gives a warning and
+// no row (f) nudge, even long after the idle bound.
+func TestFinishedReadErrorNoRowFNudge(t *testing.T) {
 	nl := &noticeLedger{
 		tasks:  []ledger.Task{noticeTask("T-2", "stopped", "2026-11-16T02:00:00Z")},
 		lastEr: errors.New("events down"),
