@@ -80,6 +80,28 @@ func (a *App) push(repo string, approval int64) (PushResult, error) {
 		return PushResult{}, err
 	}
 	defer l.Close()
+	status, display := "none", ""
+	if latest, found, err := l.LatestGate(head); err != nil {
+		return PushResult{}, err
+	} else if found {
+		status = a.gateStatus(latest)
+		switch status {
+		case ledger.GatePass:
+			display = "pass"
+		case ledger.GateFail:
+			display = "FAIL"
+		default:
+			display = status
+		}
+	}
+	if display == "" {
+		fmt.Fprintf(a.stderr(), "gate: none for %s\n", head[:7])
+	} else {
+		fmt.Fprintf(a.stderr(), "gate: %s %s\n", display, head[:7])
+	}
+	if p.Gate.Required && status != ledger.GatePass {
+		return PushResult{}, fmt.Errorf("push: gate of %s is %s; [gate] required is true", head[:7], status)
+	}
 	var id int64
 	if approval == 0 {
 		id, err = l.RecordPush(head, p.Remote, base)

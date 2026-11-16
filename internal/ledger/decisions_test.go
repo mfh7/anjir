@@ -116,7 +116,7 @@ func TestMigrateFromV4Database(t *testing.T) {
 	if err := l.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	if version != len(steps) || version != 11 {
+	if version != len(steps) {
 		t.Fatalf("user_version = %d, want %d", version, len(steps))
 	}
 	if _, err := l.AddDecision("Q?", "A", "user", ""); err != nil {

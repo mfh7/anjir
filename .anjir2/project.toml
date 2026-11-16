@@ -82,3 +82,19 @@ source = "D-302 (the user's \"ya, FILES1\": this repository's line moves into it
 # Product defects of anjir2 found in this repository go to the architect (D-310).
 [defects]
 report = "architect"
+
+# This repository's gate (GATE1): the manager's post-land checks; required = false, so push only names it (D-40).
+[gate]
+command = '''
+set -e
+export HOME="$(mktemp -d)" GOCACHE="$(go env GOCACHE)" GOMODCACHE="$(go env GOMODCACHE)" GOPATH="$(go env GOPATH)"
+test -z "$(gofmt -l .)"
+go vet ./...
+go test ./... -count=1
+go test -race ./... -count=1
+go test ./internal/testenv -run Guard -count=1
+if git grep -in "$(id -un)" -- . ':!LICENSE'; then echo "owner name found"; exit 1; fi
+if command -v gitleaks >/dev/null; then gitleaks git --log-opts=HEAD~1..HEAD .; fi
+'''
+timeout_minutes = 30
+required = false

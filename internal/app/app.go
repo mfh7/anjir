@@ -38,7 +38,7 @@ const defaultOverrides = ".config/anjir2/harnesses.toml"
 // ledger line needs the sidecar pattern too: the SQLite WAL write-ahead
 // files (ledger.db-wal, ledger.db-shm) exist while the ledger is open, and
 // flow refuses to dispatch from an unclean repository.
-var gitignoreLines = []string{config.StateDir + "/ledger.db", config.StateDir + "/ledger.db-*", config.StateDir + "/inbox/"}
+var gitignoreLines = []string{config.StateDir + "/ledger.db", config.StateDir + "/ledger.db-*", config.StateDir + "/inbox/", config.StateDir + "/gates/"}
 
 // Opts are the App's wiring choices. The zero value is production wiring:
 // the herdr CLI found on the PATH and the harness defaults overridden by
@@ -82,6 +82,12 @@ type Opts struct {
 	// Alive reports whether a pid names a live process; nil means the real
 	// kernel check. Tests inject a fake so a dead lock owner is deterministic.
 	Alive board.AliveFunc
+	// GateStarter starts the detached gate process; nil means the real one.
+	// Tests inject a fake that records what would have been started.
+	GateStarter GateStarter
+	// GateTimeout overrides the project's gate timeout when positive; tests
+	// use milliseconds.
+	GateTimeout time.Duration
 }
 
 // App is the operation registry: the only layer cmd and api call. One method

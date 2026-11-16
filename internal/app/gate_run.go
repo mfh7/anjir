@@ -1,0 +1,165 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/gitx"
+	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/proc"
+)
+
+// GateRun runs the project's gate command against sha in a temporary worktree,
+// records the result and sends one line to the manager.
+func (a *App) GateRun(repo, sha string) error {
+	if err := guardRepo(repo); err != nil {
+		return err
+	}
+	p, err := config.Load(repo)
+	if err != nil {
+		return err
+	}
+	if p.Gate.Command == "" {
+		return errors.New("no [gate] command in project.toml")
+	}
+	sha7 := gateShortSHA(sha)
+	l, err := ledgerFor(repo)
+	if err != nil {
+		return err
+	}
+	defer l.Close()
+	id, err := a.gateRow(l, sha, sha7)
+	if err != nil {
+		return err
+	}
+
+	relLog, logPath := gateLogPath(repo, sha7)
+	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
+		return fmt.Errorf("gate: create log directory: %w", err)
+	}
+	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+	if err != nil {
+		return fmt.Errorf("gate: open log: %w", err)
+	}
+	defer logFile.Close()
+
+	started := time.Now()
+	dir := filepath.Join(p.WorktreesDir, "gate-"+sha7)
+	branch := "anjir2/gate-" + sha7
+	status, reason := ledger.GatePass, ""
+	if err := gitx.RemoveLandWorktree(repo, dir, branch); err != nil {
+		status, reason = ledger.GateFail, fmt.Sprintf("remove the crashed gate's leftover: %v", err)
+	} else if err := gitx.AddLandWorktree(repo, dir, branch, sha); err != nil {
+		status, reason = ledger.GateFail, fmt.Sprintf("add the gate worktree: %v", err)
+	} else {
+		status, reason = a.runGateCommand(p, logFile, dir)
+	}
+	if err := gitx.RemoveLandWorktree(repo, dir, branch); err != nil {
+		fmt.Fprintf(logFile, "gate: warning: worktree not removed: %v\n", err)
+	}
+	if status == ledger.GateFail {
+		fmt.Fprintf(logFile, "gate: %s\n", reason)
+	}
+
+	if err := l.EndGate(id, status, reason); err != nil {
+		return err
+	}
+	line := fmt.Sprintf("gate pass %s (%s)", sha7, time.Since(started).Round(time.Second))
+	if status != ledger.GatePass {
+		line = fmt.Sprintf("gate FAIL %s: %s (log %s)", sha7, reason, relLog)
+	}
+	_, _ = a.Say(context.Background(), repo, "manager", "gate", line)
+	return nil
+}
+
+// gateRow takes the claimed row from the starter, retires a lost row, or
+// starts a new row with this process's pid.
+func (a *App) gateRow(l *ledger.Ledger, sha, sha7 string) (int64, error) {
+	if id, err := strconv.ParseInt(os.Getenv(gateRowEnv), 10, 64); err == nil && id > 0 {
+		latest, found, err := l.LatestGate(sha)
+		if err != nil {
+			return 0, err
+		}
+		if found && latest.ID == id && latest.Status == ledger.GateRunning {
+			if err := l.TakeGate(id, os.Getpid()); err != nil {
+				return 0, err
+			}
+			return id, nil
+		}
+	}
+	latest, found, err := l.LatestGate(sha)
+	if err != nil {
+		return 0, err
+	}
+	if found && latest.Status == ledger.GateRunning {
+		switch {
+		case latest.Pid == os.Getpid():
+			return latest.ID, nil
+		case a.gateAlive(latest.Pid):
+			return 0, fmt.Errorf("gate %s is running (pid %d)", sha7, latest.Pid)
+		default:
+			if err := l.EndGate(latest.ID, ledger.GateFail, fmt.Sprintf("lost: pid %d gone", latest.Pid)); err != nil {
+				return 0, err
+			}
+		}
+	}
+	return l.StartGate(sha, os.Getpid())
+}
+
+// runGateCommand runs the project's command in dir under the gate timeout and
+// writes its output to log; on timeout it stops the whole process tree.
+func (a *App) runGateCommand(p config.Project, log *os.File, dir string) (string, string) {
+	timeout := a.opts.GateTimeout
+	if timeout <= 0 {
+		timeout = time.Duration(p.Gate.TimeoutMinutes) * time.Minute
+	}
+	cmd := exec.Command("sh", "-c", p.Gate.Command)
+	cmd.Dir = dir
+	cmd.Stdout = log
+	cmd.Stderr = log
+	if err := cmd.Start(); err != nil {
+		return ledger.GateFail, err.Error()
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case err := <-done:
+		if err != nil {
+			return ledger.GateFail, err.Error()
+		}
+		return ledger.GatePass, ""
+	case <-timer.C:
+		killGateTree(cmd.Process.Pid)
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+		}
+		return ledger.GateFail, fmt.Sprintf("timeout after %s", timeout)
+	}
+}
+
+// killGateTree kills pid and every descendant listed before the kill.
+func killGateTree(pid int) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if all, err := proc.List(ctx, proc.ExecRunner); err == nil {
+		desc := proc.Descendants(all, pid)
+		for i := len(desc) - 1; i >= 0; i-- {
+			if p, err := os.FindProcess(desc[i].PID); err == nil {
+				_ = p.Kill()
+			}
+		}
+	}
+	if p, err := os.FindProcess(pid); err == nil {
+		_ = p.Kill()
+	}
+}

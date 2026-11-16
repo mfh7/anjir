@@ -117,6 +117,9 @@ type Project struct {
 	Files Files `toml:"files"`
 	// Defects is the [defects] table: where a defect of anjir2 itself is reported.
 	Defects Defects `toml:"defects"`
+	// Gate is the [gate] table: the project's gate command, its timeout and
+	// whether a push needs it to pass.
+	Gate Gate `toml:"gate"`
 }
 
 // Load reads <repoRoot>/.anjir2/project.toml and returns the Project configuration.
@@ -253,6 +256,9 @@ func load(repoRoot string, uk *unknownKeys) (Project, error) {
 		return p, err
 	}
 	if err := checkScope(&p, md, configPath, uk); err != nil {
+		return p, err
+	}
+	if err := checkGate(&p, md, configPath, uk); err != nil {
 		return p, err
 	}
 

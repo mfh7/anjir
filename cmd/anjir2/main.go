@@ -88,6 +88,9 @@ Commands:
   decision ls [--open] [--json]   list the recorded decisions, oldest first (open ones show OPEN)
   rule add|change|lock|retire|ls|record   the user's rules in ~/.anjir2/rules.toml and their history
                              (add --words "<text>" | --words-file <path>; lock --off unlocks; ls --json)
+  gate [--again]             start a gate run of the base branch tip in the background and return
+                             at once; --again reruns a gate that passed
+  gate ls [--json]           list the recorded gate runs, newest last
   push [--approval D-n]      push the base branch to the remote, fast-forward only; it needs no approval (D-40);
                              --approval records the user's decision D-n that names the head sha, used once
   push ls [--json]           list the recorded pushes, oldest first (read-only; no approval is shown as -)

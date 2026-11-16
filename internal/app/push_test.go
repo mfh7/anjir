@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"bytes"
 	"database/sql"
 	"os"
 	"os/exec"
@@ -600,5 +601,102 @@ func TestPushRefusesDelegateApproval(t *testing.T) {
 	}
 	if got := f.remoteHead(t); got != before {
 		t.Errorf("remote main moved to %s", got)
+	}
+}
+
+// addGate records one gate row for the fixture's head.
+func (f pushFixture) addGate(t *testing.T, status string, pid int) {
+	t.Helper()
+	l, err := ledger.Open(filepath.Join(f.repo, ".anjir2", "ledger.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	if pid == 0 {
+		pid = 1
+	}
+	id, err := l.StartGate(f.head, pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status != ledger.GateRunning {
+		if err := l.EndGate(id, status, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestPushNamesGate: push prints one gate line on stderr for each state of the
+// newest gate row of the head.
+func TestPushNamesGate(t *testing.T) {
+	tests := []struct {
+		name   string
+		status string
+		pid    int
+		alive  bool
+		want   string
+	}{
+		{name: "none", want: "gate: none for "},
+		{name: "pass", status: ledger.GatePass, want: "gate: pass "},
+		{name: "fail", status: ledger.GateFail, want: "gate: FAIL "},
+		{name: "running", status: ledger.GateRunning, pid: 777, alive: true, want: "gate: running "},
+		{name: "lost", status: ledger.GateRunning, pid: 777, alive: false, want: "gate: lost "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newPushFixture(t, "")
+			if tt.status != "" {
+				f.addGate(t, tt.status, tt.pid)
+			}
+			var stderr bytes.Buffer
+			a := app.New(app.Opts{Stderr: &stderr, Alive: func(int) bool { return tt.alive }})
+			if _, err := a.PushNoApproval(f.repo); err != nil {
+				t.Fatalf("PushNoApproval: %v", err)
+			}
+			if got, want := stderr.String(), tt.want+f.head[:7]+"\n"; got != want {
+				t.Errorf("stderr = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// TestPushRefusesWhenGateRequired: with required = true a gate that is not
+// pass refuses the push before any push row is written.
+func TestPushRefusesWhenGateRequired(t *testing.T) {
+	f := newPushFixture(t, "\n[gate]\nrequired = true\n")
+	f.addGate(t, ledger.GateFail, 0)
+	var stderr bytes.Buffer
+	a := app.New(app.Opts{Stderr: &stderr})
+	_, err := a.PushNoApproval(f.repo)
+	if err == nil || !strings.Contains(err.Error(), "push: gate of "+f.head[:7]+" is fail; [gate] required is true") {
+		t.Fatalf("PushNoApproval = %v, want the required-gate refusal", err)
+	}
+	if pushes := f.pushes(t); len(pushes) != 0 {
+		t.Errorf("pushes = %+v, want none for a refused push", pushes)
+	}
+	if got := stderr.String(); got != "gate: FAIL "+f.head[:7]+"\n" {
+		t.Errorf("stderr = %q, want the FAIL line", got)
+	}
+}
+
+// TestPushGoesOnWhenNotRequired: required = false leaves push unchanged even
+// when the gate failed.
+func TestPushGoesOnWhenNotRequired(t *testing.T) {
+	f := newPushFixture(t, "\n[gate]\nrequired = false\n")
+	f.addGate(t, ledger.GateFail, 0)
+	var stderr bytes.Buffer
+	a := app.New(app.Opts{Stderr: &stderr})
+	res, err := a.PushNoApproval(f.repo)
+	if err != nil {
+		t.Fatalf("PushNoApproval: %v", err)
+	}
+	if res.SHA != f.head {
+		t.Errorf("pushed %s, want %s", res.SHA, f.head)
+	}
+	if pushes := f.pushes(t); len(pushes) != 1 || pushes[0].SHA != f.head {
+		t.Errorf("pushes = %+v, want the one free push", pushes)
+	}
+	if got := stderr.String(); got != "gate: FAIL "+f.head[:7]+"\n" {
+		t.Errorf("stderr = %q, want the FAIL line", got)
 	}
 }

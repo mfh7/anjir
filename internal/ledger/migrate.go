@@ -128,6 +128,17 @@ var steps = []string{
 	)`,
 	// v11: where a run came from: a flow run, or a seat opened by hand.
 	`ALTER TABLE runs ADD COLUMN origin TEXT NOT NULL DEFAULT 'flow'`,
+	// v12: gate runs: the project's gate command against one base tip. A row
+	// is running while its process lives; pass and fail are final.
+	`CREATE TABLE IF NOT EXISTS gates (
+	 id INTEGER PRIMARY KEY,
+	 sha TEXT NOT NULL,
+	 status TEXT NOT NULL,
+	 pid INTEGER NOT NULL,
+	 started_at TEXT NOT NULL,
+	 ended_at TEXT,
+	 detail TEXT
+	)`,
 }
 
 // stepRunOrigin is the version that adds runs.origin. It is applied by
