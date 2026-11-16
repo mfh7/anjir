@@ -339,6 +339,7 @@ func (c *Client) ReadANSI(ctx context.Context, pane string, lines int) (string, 
 }
 
 // ClosePane closes the pane. Closing the last pane of a tab closes the tab.
+// The rebalance after the close is best effort: its error is dropped.
 func (c *Client) ClosePane(ctx context.Context, pane string) error {
 	if pane == "" {
 		return fmt.Errorf("pane close: empty pane")
@@ -358,9 +359,7 @@ func (c *Client) ClosePane(ctx context.Context, pane string) error {
 		return fmt.Errorf("pane close: %w", err)
 	}
 	if neighbor != "" {
-		if err := c.Rebalance(ctx, neighbor); err != nil {
-			return fmt.Errorf("rebalance after pane close: %w", err)
-		}
+		_ = c.Rebalance(ctx, neighbor)
 	}
 	return nil
 }

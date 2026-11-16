@@ -30,6 +30,18 @@ func TestMutationsRebalanceAfterSuccess(t *testing.T) {
 	}
 }
 
+func TestClosePaneIgnoresRebalanceError(t *testing.T) {
+	before := `{"result":{"layout":{"panes":[{"pane_id":"closing","rect":{"x":0,"y":0,"width":100,"height":50}},{"pane_id":"stay","rect":{"x":0,"y":50,"width":100,"height":50}}]}}}`
+	gone := errors.New(`herdr: {"error":{"code":"pane_not_found","message":"pane not found"}}`)
+	c, f := newFake(t, reply{out: before}, reply{out: `{"result":{"type":"ok"}}`}, reply{err: gone})
+	if err := c.ClosePane(context.Background(), "closing"); err != nil {
+		t.Fatalf("ClosePane=%v, want nil", err)
+	}
+	if len(f.calls) < 2 || !equalArgs(f.calls[1], []string{"pane", "close", "closing"}) {
+		t.Fatalf("ClosePane calls=%v", f.calls)
+	}
+}
+
 func TestNewPaneReturnsIDAndWrapsRebalanceError(t *testing.T) {
 	boom := errors.New("resize boom")
 	multi := `{"result":{"layout":{"panes":[{"pane_id":"a","rect":{"x":0,"y":0,"width":100,"height":20}},{"pane_id":"w8:pG","rect":{"x":0,"y":20,"width":100,"height":80}}]}}}`
