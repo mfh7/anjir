@@ -108,9 +108,20 @@ func realGOPATH() (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
+// dropGoTmpdir removes GOTMPDIR from the environment of the test binary.
+// Since Go 1.27 t.TempDir creates its folders under GOTMPDIR when it is set,
+// and GOTMPDIR does not follow a TMPDIR that a test sets, so a folder made
+// after TempDir would land beside the new temp directory instead of inside it.
+// Dropping it once at the start of the binary makes t.TempDir follow TMPDIR
+// again, and Go's own temp folders use os.TempDir too.
+func dropGoTmpdir() {
+	os.Unsetenv("GOTMPDIR")
+}
+
 // Main sets up temp HOME and CLAUDE_CONFIG_DIR, runs tests, and cleans up.
 // Usage: func TestMain(m *testing.M) { os.Exit(testenv.Main(m)) }
 func Main(m *testing.M) int {
+	dropGoTmpdir()
 	_, cleanup, err := setupTempHome()
 	if err != nil {
 		panic(err)
