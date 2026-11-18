@@ -27,13 +27,15 @@ func env(t *testing.T) {
 
 // fakePanes is a herdr stand-in that records the lines sent to a pane.
 type fakePanes struct {
-	session  herdr.PaneSession
-	ownsErr  error
-	sendErr  error
-	result   herdr.Result
-	sent     []string
-	ownCalls int
-	deadline time.Time
+	session    herdr.PaneSession
+	ownsErr    error
+	sendErr    error
+	result     herdr.Result
+	pending    int
+	pendingErr error
+	sent       []string
+	ownCalls   int
+	deadline   time.Time
 }
 
 func (f *fakePanes) Owns(ctx context.Context, _ string) error {
@@ -43,6 +45,9 @@ func (f *fakePanes) Owns(ctx context.Context, _ string) error {
 }
 func (f *fakePanes) PaneSession(context.Context, string) (herdr.PaneSession, error) {
 	return f.session, nil
+}
+func (f *fakePanes) Pending(string) (int, error) {
+	return f.pending, f.pendingErr
 }
 func (f *fakePanes) Send(_ context.Context, _, text string) (herdr.Result, error) {
 	f.sent = append(f.sent, text)

@@ -1,0 +1,150 @@
+package deliver
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/mfh7/anjir/v2/internal/herdr"
+)
+
+// PiDirEnv opts a process into Pi native delivery. The sending anjir2 and the
+// target Pi session must both carry it, and both must name the same directory:
+// the receiver listens there and the sender derives its endpoint from it. A
+// process without it never sends natively, and a target without it has no
+// endpoint to reach.
+const PiDirEnv = "ANJIR2_PI_SOCKET_DIR"
+
+// piEndpointMaxBytes is the receiver's ENDPOINT_MAX_BYTES: a unix socket path
+// is about 104 bytes on macOS, so a longer endpoint is one the receiver would
+// not have listened on.
+const piEndpointMaxBytes = 100
+
+// piBinding is the Pi native binding of one pane: the socket the receiver of
+// that pane's Pi session listens on.
+type piBinding struct {
+	Endpoint    string
+	Pane        string
+	SessionFile string
+}
+
+// PiNative sends text to the Pi session of pane through the session's own
+// socket when pane is a Pi target this process may reach.
+//
+// It is the one native decision and send of both call paths: Deliver (say and
+// the seat notifier) and the seat route of the owned herdr client (task
+// results and watchdog nudges). It reports true when the receiver acked the
+// delivery, so the caller must type nothing and send nothing else. false with
+// a nil error means the pane is not a Pi target, or the socket refused before
+// a byte: the caller's own path applies. An error means the attempt may have
+// reached the receiver: the caller must not type, resend or fall back.
+//
+// The caller has already checked that pane belongs to the repository and has no
+// message waiting in the seat queue.
+func PiNative(ctx context.Context, p Panes, pane, text string) (bool, error) {
+	if os.Getenv(PiDirEnv) == "" {
+		return false, nil
+	}
+	ps, psErr := p.PaneSession(ctx, pane)
+	b, why := piBindingFor(ps, psErr, pane)
+	if why != "" {
+		return false, nil
+	}
+	err := sendPiNative(ctx, b, text)
+	if err == nil {
+		return true, nil
+	}
+	var late *mayHaveArrived
+	if errors.As(err, &late) {
+		return false, err
+	}
+	return false, nil
+}
+
+// piBindingFor returns the Pi native binding of pane, or the reason there is
+// none. Every unknown or unprovable value blocks: no opt-in, an unsafe socket
+// directory, a pane that is not a Pi session, a session file that is not an
+// absolute path, an endpoint over the unix path limit, and an endpoint that is
+// not a private socket of this user.
+func piBindingFor(ps herdr.PaneSession, psErr error, pane string) (piBinding, string) {
+	if pane == "" {
+		return piBinding{}, "the pane is empty"
+	}
+	dir := os.Getenv(PiDirEnv)
+	if dir == "" {
+		return piBinding{}, "the process is not opted into Pi delivery (" + PiDirEnv + " is not set)"
+	}
+	if err := checkPiDir(dir); err != nil {
+		return piBinding{}, "the Pi socket directory is not usable: " + err.Error()
+	}
+	switch {
+	case psErr != nil:
+		return piBinding{}, "herdr could not read the pane session: " + psErr.Error()
+	case !ps.Exists:
+		return piBinding{}, "herdr does not know the pane"
+	case ps.Agent != "pi":
+		return piBinding{}, fmt.Sprintf("the pane holds agent %q, not pi", ps.Agent)
+	case ps.SessionPath == "":
+		return piBinding{}, "herdr reports no Pi session file for the pane"
+	}
+	file, err := normalizeSessionFile(ps.SessionPath)
+	if err != nil {
+		return piBinding{}, err.Error()
+	}
+	endpoint, err := piEndpoint(dir, pane, file)
+	if err != nil {
+		return piBinding{}, err.Error()
+	}
+	if err := checkPiEndpoint(endpoint); err != nil {
+		return piBinding{}, err.Error()
+	}
+	return piBinding{Endpoint: endpoint, Pane: pane, SessionFile: file}, ""
+}
+
+// normalizeSessionFile is the receiver's resolve(): the path must be absolute,
+// and it is cleaned lexically, so the sender and the receiver hash the same
+// string. Symbolic links are not resolved, as on the receiver's side.
+func normalizeSessionFile(path string) (string, error) {
+	if !filepath.IsAbs(path) {
+		return "", fmt.Errorf("the Pi session file %q is not an absolute path", path)
+	}
+	return filepath.Clean(path), nil
+}
+
+// piEndpoint is the receiver's endpointFor: p- plus the first 16 hex characters
+// of sha256("anjir2-pi-v1\n" + pane + "\n" + sessionFile), in dir. A path over
+// the unix limit is refused, because the receiver would not have listened there.
+func piEndpoint(dir, pane, sessionFile string) (string, error) {
+	sum := sha256.Sum256([]byte("anjir2-pi-v1\n" + pane + "\n" + sessionFile))
+	path := filepath.Join(dir, "p-"+hex.EncodeToString(sum[:])[:16]+".sock")
+	if len(path) > piEndpointMaxBytes {
+		return "", fmt.Errorf("the Pi endpoint %s is over the %d-byte unix path limit", path, piEndpointMaxBytes)
+	}
+	return path, nil
+}
+
+// sendPiNative is the one native send of both call paths: one fresh opaque id
+// per logical attempt, one frame, one ack, no retry.
+func sendPiNative(ctx context.Context, b piBinding, text string) error {
+	id, err := newDeliveryID()
+	if err != nil {
+		return err
+	}
+	return sendPiSocket(ctx, b.Endpoint, id, text)
+}
+
+// newDeliveryID returns one opaque id for one delivery attempt. The receiver
+// dedupes on it, so it must never repeat: a repeated id would be acked without
+// injecting the message a second time.
+func newDeliveryID() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", fmt.Errorf("deliver: no delivery id: %w", err)
+	}
+	return "anjir2-" + hex.EncodeToString(b[:]), nil
+}

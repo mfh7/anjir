@@ -28,6 +28,9 @@ type Owned struct {
 	// inputClear reports whether the input line of a pane is free to type
 	// into; nil means no check.
 	inputClear func(ctx context.Context, pane string) bool
+	// seatRoute tries the native delivery of a seat pane; nil means every
+	// message is typed.
+	seatRoute SeatRoute
 }
 
 // PaneQueue stores the messages a seat pane could not take. Pending reports
@@ -60,6 +63,15 @@ func (o *Owned) SetQueue(q PaneQueue, seatOf func(pane string) string) {
 	o.queue, o.seatOf = q, seatOf
 }
 
+// Pending reports how many messages wait in the pane's queue. Without a queue
+// it is zero.
+func (o *Owned) Pending(pane string) (int, error) {
+	if o.queue == nil {
+		return 0, nil
+	}
+	return o.queue.Pending(pane)
+}
+
 // SetInputGuard gives o the check that a seat pane's input line is clear.
 // Send queues a message for a seat pane when it returns false. Deliver, the
 // queue drain, never calls it.
@@ -71,6 +83,20 @@ func (o *Owned) SetInputGuard(clear func(ctx context.Context, pane string) bool)
 // a line to that seat with nothing typed (QueuedHold). A nil check never holds.
 func (o *Owned) SetHold(held func(seat string) bool) {
 	o.hold = held
+}
+
+// SeatRoute tries the native delivery of one seat pane. It reports true when
+// the message went to the seat's own session and nothing may be typed; false
+// means the caller's normal path applies. It runs only for a pane that SeatOf
+// names as a seat, after the ownership check, the refresh hold and the
+// pending-message rule, and before the input-line guard: a native send types
+// nothing, so it needs no clear line. It must not call Prompt, Notify or Send.
+type SeatRoute func(ctx context.Context, pane, text string) bool
+
+// SetSeatRoute gives o the native route of a seat pane. Without it, every
+// message is typed as before.
+func (o *Owned) SetSeatRoute(route SeatRoute) {
+	o.seatRoute = route
 }
 
 // ownerWarned holds the (pane, repo) pairs already reported in this process,
@@ -158,9 +184,11 @@ func (o *Owned) warnOnce(pane string, err error) {
 	o.warn(fmt.Sprintf("%v; nothing is typed into it", err))
 }
 
-// Prompt is Send that returns only the error: a queued message is nil.
+// Prompt is Send that returns only the error: a queued message is nil. A seat
+// pane with a route set goes native when the route takes it, so nothing is
+// typed; every other case is Send.
 func (o *Owned) Prompt(ctx context.Context, pane, text string) error {
-	_, err := o.Send(ctx, pane, text)
+	_, err := o.send(ctx, pane, text, true)
 	return err
 }
 
@@ -173,8 +201,15 @@ func (o *Owned) Prompt(ctx context.Context, pane, text string) error {
 // the message is queued with nothing typed (QueuedTyping). A seat pane whose
 // hold check is set and true queues the message (QueuedHold) whatever the pane.
 // A failed enqueue is returned. A blocked pane that is no seat is an error as
-// before.
+// before. Send never takes the seat route: the fallback pointer line of a
+// delivery is typed, never sent natively a second time.
 func (o *Owned) Send(ctx context.Context, pane, text string) (Result, error) {
+	return o.send(ctx, pane, text, false)
+}
+
+// send is Send with the seat route optional: route is true only for the direct
+// Prompt and Notify edges.
+func (o *Owned) send(ctx context.Context, pane, text string, route bool) (Result, error) {
 	if err := o.guard(ctx, pane); err != nil {
 		return Sent, err
 	}
@@ -200,6 +235,12 @@ func (o *Owned) Send(ctx context.Context, pane, text string) (Result, error) {
 		}
 		if n > 0 {
 			return o.enqueue(pane, seat, text)
+		}
+		// The route goes before the input-line guard: a native send types
+		// nothing, so a draft or a screen without the Claude prompt marker is
+		// no reason to hold it. The guard still decides the typed fallback.
+		if route && o.seatRoute != nil && o.seatRoute(ctx, pane, text) {
+			return Sent, nil
 		}
 		if o.inputClear != nil && !o.inputClear(ctx, pane) {
 			if _, err := o.enqueue(pane, seat, text); err != nil {

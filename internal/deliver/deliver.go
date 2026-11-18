@@ -1,7 +1,8 @@
 // Package deliver sends one message to one seat the way that seat's harness
 // takes it: one JSON line on the Claude session socket when the socket is
-// provably the seat's own, otherwise the whole message in a file of the seat's
-// inbox and one short line in the pane that names the file.
+// provably the seat's own, one request frame on the Pi session socket when the
+// pane is a Pi session this process may reach, otherwise the whole message in a
+// file of the seat's inbox and one short line in the pane that names the file.
 package deliver
 
 import (
@@ -20,7 +21,8 @@ import (
 type Panes interface {
 	// Owns reports an error unless the pane belongs to the repository.
 	Owns(ctx context.Context, pane string) error
-	// PaneSession reads the agent and the session id of the pane.
+	// PaneSession reads the agent and the session binding of the pane: the
+	// session id of a Claude session, the session file of a Pi session.
 	PaneSession(ctx context.Context, pane string) (herdr.PaneSession, error)
 	// Send types one line into the pane, or queues it for a blocked seat.
 	Send(ctx context.Context, pane, text string) (herdr.Result, error)
@@ -38,7 +40,9 @@ type Target struct {
 	// InboxDir/<Seat>.
 	InboxDir string
 	// Socket, SocketPane and SocketSession are the ledger settings recorded by
-	// the session-start hook. Any empty one rules the native path out.
+	// the session-start hook for a Claude session. Any empty one rules the
+	// Claude path out; a Pi pane is bound by its own session file instead, read
+	// from herdr at send time, so it needs none of them.
 	Socket, SocketPane, SocketSession string
 	// Hold is true when the seat is being refreshed: the message waits for
 	// its continue line instead of going native.
@@ -73,9 +77,14 @@ var seatPattern = regexp.MustCompile(`^[a-z0-9_-]+$`)
 // the fallback; the text already carries any "from: " prefix.
 //
 // The pane must belong to the repository, checked before anything else. The
-// native path needs every binding check of nativeBlocker to pass and the
-// socket to take the whole line. Any other case, or a socket that failed
-// before a byte was written, falls back to the inbox file plus one pointer line.
+// native path needs every binding check of nativeBlocker to pass and the Claude
+// socket to take the whole line; when the pane is a Pi session, it needs every
+// check of piBindingFor to pass, no message of the seat to be waiting in the
+// queue, and the Pi receiver to ack the frame. Any other case, or a socket that
+// failed before a byte was written, falls back to the inbox file plus one
+// pointer line. At most one native transport is tried: a pane is either a
+// Claude session or a Pi session, and a Pi pane never dials a recorded Claude
+// socket.
 //
 // It honours ctx for the whole send. An error that wraps context.DeadlineExceeded
 // or context.Canceled means the message may have arrived (a byte reached the
@@ -104,7 +113,8 @@ func Deliver(ctx context.Context, p Panes, t Target, from, text string) (Result,
 		return Result{}, fmt.Errorf("deliver: %w", err)
 	}
 
-	why := nativeBlocker(ctx, p, t)
+	ps, psErr := p.PaneSession(ctx, t.Pane)
+	why := nativeBlocker(ps, psErr, t)
 	if why == "" {
 		err := sendSocket(ctx, t.Socket, text)
 		if err == nil {
@@ -115,6 +125,27 @@ func Deliver(ctx context.Context, p Panes, t Target, from, text string) (Result,
 			return Result{}, err
 		}
 		why = "the socket failed: " + err.Error()
+	}
+	if !t.Hold {
+		b, piWhy := piBindingFor(ps, psErr, t.Pane)
+		if piWhy == "" {
+			piWhy = pendingBlocker(p, t.Pane)
+		}
+		if piWhy == "" {
+			err := sendPiNative(ctx, b, text)
+			if err == nil {
+				return Result{Native: true}, nil
+			}
+			var late *mayHaveArrived
+			if errors.As(err, &late) {
+				return Result{}, err
+			}
+			why = "the Pi socket failed: " + err.Error()
+		} else if psErr == nil && ps.Agent == "pi" {
+			// The pane is a Pi session: its own refusal is the useful reason,
+			// not the "not claude" one of the Claude binding.
+			why = piWhy
+		}
 	}
 	res, err := viaInbox(ctx, p, t, from, text, why)
 	if err != nil {
@@ -148,10 +179,36 @@ func heldViaInbox(ctx context.Context, p Panes, t Target, from, text string) (Re
 	return res, nil
 }
 
-// nativeBlocker returns "" when the recorded socket is positively the seat's
-// own, and otherwise the first check that failed. Every unknown, empty or
-// different value blocks.
-func nativeBlocker(ctx context.Context, p Panes, t Target) string {
+// seatQueue reports the messages already waiting for a pane. *herdr.Owned
+// satisfies it.
+type seatQueue interface {
+	Pending(pane string) (int, error)
+}
+
+// pendingBlocker returns "" when the seat pane has no queued message, and
+// otherwise the reason a native send would jump the queue. A client that cannot
+// report the queue cannot prove the order either, so it blocks too.
+func pendingBlocker(p Panes, pane string) string {
+	q, ok := p.(seatQueue)
+	if !ok {
+		return "the client cannot report the seat's queued messages"
+	}
+	n, err := q.Pending(pane)
+	switch {
+	case err != nil:
+		return "the seat queue could not be read: " + err.Error()
+	case n == 1:
+		return "the seat has 1 message queued"
+	case n > 1:
+		return fmt.Sprintf("the seat has %d messages queued", n)
+	}
+	return ""
+}
+
+// nativeBlocker returns "" when the recorded Claude socket is positively the
+// seat's own, and otherwise the first check that failed. Every unknown, empty
+// or different value blocks. ps and psErr are the pane session Deliver read.
+func nativeBlocker(ps herdr.PaneSession, psErr error, t Target) string {
 	switch {
 	case t.Hold:
 		return "the seat is being refreshed"
@@ -164,10 +221,9 @@ func nativeBlocker(ctx context.Context, p Panes, t Target) string {
 	case t.SocketPane != t.Pane:
 		return fmt.Sprintf("the socket was recorded for pane %s, the seat is now in pane %s", t.SocketPane, t.Pane)
 	}
-	ps, err := p.PaneSession(ctx, t.Pane)
 	switch {
-	case err != nil:
-		return "herdr could not read the pane session: " + err.Error()
+	case psErr != nil:
+		return "herdr could not read the pane session: " + psErr.Error()
 	case !ps.Exists:
 		return "herdr does not know the pane"
 	case ps.Agent != "claude":

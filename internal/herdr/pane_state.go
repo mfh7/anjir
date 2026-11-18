@@ -31,8 +31,10 @@ type paneGetReply struct {
 			Cwd           string  `json:"cwd"`
 			ForegroundCwd string  `json:"foreground_cwd"`
 			AgentSession  *struct {
-				Kind  string `json:"kind"`
-				Value string `json:"value"`
+				Agent  string `json:"agent"`
+				Kind   string `json:"kind"`
+				Source string `json:"source"`
+				Value  string `json:"value"`
 			} `json:"agent_session"`
 		} `json:"pane"`
 	} `json:"result"`
