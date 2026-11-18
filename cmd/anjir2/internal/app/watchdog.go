@@ -150,6 +150,10 @@ func (a *App) watchdogLoop(l *ledger.Ledger, repo string, p config.Project, opts
 	// The messages the sender queued for a blocked seat pane (D-76): the owned
 	// client delivers them directly, one per seat per tick.
 	observer.WithQueue(client, loop.LedgerQueue(l), nil)
+	// The native route of that drain (T-461): a queued message for a Pi seat pane
+	// goes to the session socket before the Claude-oriented input guard, so an old
+	// backlog can drain without a typed line.
+	observer.WithQueueNative(loop.QueueNative(client, repo))
 	// The notice of a blocked seat episode (D-75 Q2): the project's notify_cmd, empty
 	// by default, and the real runner. It runs in every mode, like the job notices.
 	observer.WithNotify(p.NotifyCmd, loop.NotifyRun)

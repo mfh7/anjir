@@ -33,6 +33,53 @@ type piBinding struct {
 	SessionFile string
 }
 
+// PiQueueTarget is one resolved Pi native target of a queued message: the
+// session file the delivery id is scoped to, and the binding the send uses.
+type PiQueueTarget struct {
+	// SessionFile is the Pi session file of the pane, cleaned as the receiver
+	// cleans it.
+	SessionFile string
+	b           piBinding
+}
+
+// PiQueueBindingFor resolves the Pi native target of pane from the pane session
+// the caller already read. It is piBindingFor with the session file named for
+// the caller, so the queue drain can scope the delivery id to the session it is
+// about to reach. The reason is empty when the target is usable.
+func PiQueueBindingFor(ps herdr.PaneSession, pane string) (PiQueueTarget, string) {
+	b, why := piBindingFor(ps, nil, pane)
+	if why != "" {
+		return PiQueueTarget{}, why
+	}
+	return PiQueueTarget{SessionFile: b.SessionFile, b: b}, ""
+}
+
+// Send delivers text with the caller's reserved delivery id: one frame, one
+// ack, no fresh id. A nil error means the receiver acked it. An error for which
+// PiMayHaveArrived is true means the frame may have reached the receiver: the
+// caller must not type, resend or fall back. Any other error means nothing
+// reached the receiver.
+func (t PiQueueTarget) Send(ctx context.Context, text, deliveryID string) error {
+	return sendPiSocket(ctx, t.b.Endpoint, deliveryID, text)
+}
+
+// PiMayHaveArrived reports whether err means the frame may have reached the
+// receiver.
+func PiMayHaveArrived(err error) bool {
+	var late *mayHaveArrived
+	return errors.As(err, &late)
+}
+
+// PiQueueDeliveryID returns the stable delivery id of one queued message: the
+// same row of the same queue in the same Pi session always gets the same id, so
+// a durable record of an attempt names exactly one delivery. scope is the
+// queue's identity, the repository root; a different scope, row or session is a
+// different delivery.
+func PiQueueDeliveryID(scope string, row int64, sessionFile string) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("anjir2-pi-queue-v1\n%s\n%d\n%s", scope, row, sessionFile)))
+	return "anjir2-q-" + hex.EncodeToString(sum[:16])
+}
+
 // PiNative sends text to the Pi session of pane through the session's own
 // socket when pane is a Pi target this process may reach.
 //

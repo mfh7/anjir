@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop/internal/seat"
+	"github.com/mfh7/anjir/v2/internal/deliver"
+	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/proc"
 )
@@ -31,6 +33,54 @@ func (o *Observer) WithQueue(panes seat.QueuePanes, queue seat.PaneQueue, guard 
 	o.seats.WithQueue(queue, panes, guard)
 }
 
+// WithQueueNative turns on the native route of the queue drain (T-461); see
+// seat.Seats.WithQueueNative. Without it, every queued message is typed as
+// before.
+func (o *Observer) WithQueueNative(native seat.QueueNative) {
+	if o.seats == nil {
+		o.seats = seat.New(seat.Config{Manager: o.manager})
+	}
+	o.seats.WithQueueNative(native)
+}
+
+// QueueNative adapts the owned client to the seat drain's native route: the same
+// Pi binding and send as the seat route of T-460, with the delivery id the drain
+// reserved. scope is the repository root, which the delivery id is derived from.
+func QueueNative(panes deliver.Panes, scope string) seat.QueueNative {
+	return nativeQueue{panes: panes, scope: scope}
+}
+
+type nativeQueue struct {
+	panes deliver.Panes
+	scope string
+}
+
+func (n nativeQueue) Owns(ctx context.Context, pane string) error { return n.panes.Owns(ctx, pane) }
+
+func (n nativeQueue) NativeTarget(pane string, row int64, ps herdr.PaneSession) (string, string, string) {
+	target, why := deliver.PiQueueBindingFor(ps, pane)
+	if why != "" {
+		return "", "", why
+	}
+	return target.SessionFile, deliver.PiQueueDeliveryID(n.scope, row, target.SessionFile), ""
+}
+
+func (n nativeQueue) NativeSend(ctx context.Context, pane, text, deliveryID string, ps herdr.PaneSession) seat.NativeOutcome {
+	target, why := deliver.PiQueueBindingFor(ps, pane)
+	if why != "" {
+		return seat.NativeNotSent
+	}
+	err := target.Send(ctx, text, deliveryID)
+	switch {
+	case err == nil:
+		return seat.NativeAcked
+	case deliver.PiMayHaveArrived(err):
+		return seat.NativeUncertain
+	default:
+		return seat.NativeNotSent
+	}
+}
+
 // LedgerQueue adapts the ledger's pane queue to the seat observer's.
 func LedgerQueue(l *ledger.Ledger) seat.PaneQueue { return ledgerQueue{l: l} }
 
@@ -50,6 +100,33 @@ func (q ledgerQueue) PendingPaneMessages(pane string) ([]seat.QueuedMessage, err
 
 func (q ledgerQueue) MarkPaneMessageDelivered(id int64, now time.Time) error {
 	return q.l.MarkPaneMessageDelivered(id, now)
+}
+
+// The durable record of a native attempt (T-461): the queue drain reserves the
+// attempt before a byte leaves and recovers it after a restart.
+
+func (q ledgerQueue) PaneMessageNativeClaim(id int64) (seat.NativeClaim, bool, error) {
+	rec, ok, err := q.l.PaneMessageNativeClaim(id)
+	if err != nil || !ok {
+		return seat.NativeClaim{}, ok, err
+	}
+	return seat.NativeClaim{Session: rec.Session, DeliveryID: rec.DeliveryID, Sent: rec.Sent}, true, nil
+}
+
+func (q ledgerQueue) ClaimPaneMessageNative(id int64, session, deliveryID string, now time.Time) (bool, error) {
+	return q.l.ClaimPaneMessageNative(id, session, deliveryID, now)
+}
+
+func (q ledgerQueue) MarkPaneMessageNativeSent(id int64, session, deliveryID string, now time.Time) error {
+	return q.l.MarkPaneMessageNativeSent(id, session, deliveryID, now)
+}
+
+func (q ledgerQueue) MarkPaneMessageNativeDelivered(id int64, now time.Time) error {
+	return q.l.MarkPaneMessageNativeDelivered(id, now)
+}
+
+func (q ledgerQueue) ReleasePaneMessageNative(id int64) error {
+	return q.l.ReleasePaneMessageNative(id)
 }
 
 // ProcessList lists the processes of the machine with one ps call. It is the

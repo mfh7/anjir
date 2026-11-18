@@ -525,3 +525,59 @@ func (s *piAckServer) next() string {
 		return ""
 	}
 }
+
+// TestPiQueueDeliveryIDIsStableAndScoped: the id of a queued row is the same for
+// the same queue, row and session, and different for any other.
+func TestPiQueueDeliveryIDIsStableAndScoped(t *testing.T) {
+	id := PiQueueDeliveryID("/repo", 7, "/s/session.jsonl")
+	if id != PiQueueDeliveryID("/repo", 7, "/s/session.jsonl") {
+		t.Fatal("the delivery id of one row is not stable")
+	}
+	if !strings.HasPrefix(id, "anjir2-q-") {
+		t.Errorf("delivery id = %q, want the queue prefix", id)
+	}
+	for _, other := range []string{
+		PiQueueDeliveryID("/other", 7, "/s/session.jsonl"),
+		PiQueueDeliveryID("/repo", 8, "/s/session.jsonl"),
+		PiQueueDeliveryID("/repo", 7, "/s/other.jsonl"),
+	} {
+		if other == id {
+			t.Errorf("delivery id %q repeats across a different scope, row or session", other)
+		}
+	}
+}
+
+// TestPiQueueTargetSendsTheReservedID: the queue target resolves the same
+// binding as PiNative and sends the caller's id, not a fresh one.
+func TestPiQueueTargetSendsTheReservedID(t *testing.T) {
+	env(t)
+	dir := piDir(t)
+	file := filepath.Join(dir, "session.jsonl")
+	t.Setenv(PiDirEnv, dir)
+	recv := newPiAckServer(t, dir, "p1", file)
+
+	target, why := PiQueueBindingFor(piSession(file), "p1")
+	if why != "" || target.SessionFile != file {
+		t.Fatalf("PiQueueBindingFor = %+v, %q; want the session file", target, why)
+	}
+	id := PiQueueDeliveryID("/repo", 7, target.SessionFile)
+	if err := target.Send(context.Background(), "queued text", id); err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+	line := recv.next()
+	if line == "" {
+		t.Fatal("no request reached the Pi receiver")
+	}
+	var req piRequest
+	if err := json.Unmarshal([]byte(line), &req); err != nil {
+		t.Fatalf("parse %q: %v", line, err)
+	}
+	if req.ID != id || req.Text != "queued text" {
+		t.Errorf("frame = %+v, want the reserved id and the queued text", req)
+	}
+
+	// A refusal before a byte is not an unconfirmed send.
+	if _, why := PiQueueBindingFor(piSession(filepath.Join(dir, "other.jsonl")), "p1"); why == "" {
+		t.Error("a pane with no endpoint must have no target")
+	}
+}

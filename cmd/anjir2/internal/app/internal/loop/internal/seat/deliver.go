@@ -41,7 +41,8 @@ type QueuePanes interface {
 }
 
 // WithQueue turns on the delivery of queued messages. A nil guard is
-// InputClear. A nil queue or nil panes leaves it off.
+// InputClear. A nil queue or nil panes leaves it off. WithQueueNative adds the
+// native route of a Pi seat pane in front of the guard.
 func (o *Seats) WithQueue(q PaneQueue, panes QueuePanes, guard InputGuard) {
 	if guard == nil {
 		guard = InputClear
@@ -132,6 +133,7 @@ func (o *Seats) deliverOne(ctx context.Context, now time.Time, s Seat, warnings 
 		return
 	}
 	if len(msgs) == 0 {
+		delete(o.nativeAcked, s.Name)
 		return
 	}
 	first := msgs[0]
@@ -140,12 +142,23 @@ func (o *Seats) deliverOne(ctx context.Context, now time.Time, s Seat, warnings 
 			first = m
 		}
 	}
+	// An ack kept for a row that is no longer the head names a row that is no
+	// longer pending: the durable record, if any, decides the rest.
+	if ack, ok := o.nativeAcked[s.Name]; ok && ack.id != first.ID {
+		delete(o.nativeAcked, s.Name)
+	}
 	ps, err := o.seatPanes.PaneSession(ctx, pane)
 	if err != nil {
 		o.warnOnce(warnings, fmt.Sprintf("seat %s pane %s: %v", s.Name, pane, err))
 		return
 	}
 	if !ps.Exists || !herdr.WaitsForInput(ps.Status) {
+		return
+	}
+	// The native route goes before the input-line guard: a native send types
+	// nothing, so a Pi screen without the Claude prompt marker is no reason to
+	// hold the message. A pre-send failure falls through to the guarded path.
+	if o.nativeOne(ctx, now, s, pane, first, ps, warnings) {
 		return
 	}
 	screen, err := o.queuePanes.ReadANSI(ctx, pane, guardLines)

@@ -19,6 +19,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
+	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/deliver"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/seathold"
@@ -606,4 +607,295 @@ func TestPiNativeSayRespectsPendingFIFO(t *testing.T) {
 	if len(pending) != 2 || pending[0] != "anjir2: message, read /older" || !strings.HasPrefix(pending[1], "anjir2: message, read ") {
 		t.Fatalf("queue = %v, want the older line first and the new pointer line behind it", pending)
 	}
+}
+
+// piTick runs one watchdog observer tick over the fixture's ledger and repo and
+// returns its warnings. A fresh App and observer per call is the restart case
+// too: the queue and its native records are the only state that carries over.
+func (f *piFixture) piTick(t *testing.T) []string {
+	t.Helper()
+	lp := f.app().watchdogLoop(f.ledger, f.repo, config.Project{}, WatchdogOpts{})
+	res, err := lp.Observer.Tick(context.Background())
+	if err != nil {
+		t.Fatalf("observer Tick: %v", err)
+	}
+	return res.Warnings
+}
+
+// piQueueRow is one queued message of the fixture's pane.
+type piQueueRow struct {
+	ID   int64
+	Text string
+}
+
+// piQueueRows returns the pending rows of the fixture's pane, oldest first.
+func (f *piFixture) piQueueRows(t *testing.T) []piQueueRow {
+	t.Helper()
+	msgs, err := f.ledger.PendingPaneMessages(f.pane)
+	if err != nil {
+		t.Fatalf("PendingPaneMessages: %v", err)
+	}
+	out := make([]piQueueRow, 0, len(msgs))
+	for _, m := range msgs {
+		out = append(out, piQueueRow{ID: m.ID, Text: m.Text})
+	}
+	return out
+}
+
+// piEnqueuePointer queues the inbox pointer line the sender writes for a blocked
+// seat pane: the exact text the drain must deliver literally.
+func (f *piFixture) piEnqueuePointer(t *testing.T) string {
+	t.Helper()
+	text := "anjir2: message, read " + filepath.Join(f.repo, ".anjir2", "inbox", "manager", "old.md")
+	if err := (ledgerPaneQueue{repo: f.repo}).Enqueue(f.pane, "manager", text); err != nil {
+		t.Fatalf("Enqueue: %v", err)
+	}
+	return text
+}
+
+// piQueueResult queues a real task result behind whatever waits already, the way
+// the sender does when the pane has a backlog.
+func (f *piFixture) piQueueResult(t *testing.T) string {
+	t.Helper()
+	a := f.app()
+	id, err := f.ledger.NewTask("Fix the parse bug", "reviewed", "b")
+	if err != nil {
+		t.Fatalf("NewTask: %v", err)
+	}
+	if err := f.ledger.SetStatus(id, "done"); err != nil {
+		t.Fatalf("SetStatus: %v", err)
+	}
+	a.notifyResultIn(context.Background(), a.herdrClient(f.repo), f.ledger, f.repo, id)
+	return id
+}
+
+// TestPiQueueNativeFIFO: an old Pi backlog with no Claude prompt drains through
+// the session socket, one row per tick, in order, with nothing typed.
+func TestPiQueueNativeFIFO(t *testing.T) {
+	f := newPiFixture(t)
+	pointer := f.piEnqueuePointer(t)
+	id := f.piQueueResult(t)
+
+	// The result queued behind the pointer instead of jumping it natively.
+	if !f.receiver.none(t) {
+		t.Fatal("the result jumped the queue")
+	}
+	rows := f.piQueueRows(t)
+	if len(rows) != 2 || rows[0].Text != pointer || !strings.HasPrefix(rows[1].Text, "anjir2: "+id+" done") {
+		t.Fatalf("queue = %+v, want the pointer and the result behind it", rows)
+	}
+
+	// Tick 1: the oldest row goes native and is marked once.
+	f.piTick(t)
+	frame := f.receiver.next(t)
+	if frame.Text != pointer {
+		t.Fatalf("frame 1 = %q, want the old inbox pointer line", frame.Text)
+	}
+	if !strings.HasPrefix(frame.ID, "anjir2-q-") {
+		t.Errorf("frame id = %q, want the stable queue delivery id", frame.ID)
+	}
+	if got := f.runner.typed(); len(got) != 0 {
+		t.Errorf("typed %v into the pane, want nothing", got)
+	}
+	rows = f.piQueueRows(t)
+	if len(rows) != 1 || !strings.HasPrefix(rows[0].Text, "anjir2: "+id+" done") {
+		t.Fatalf("queue after tick 1 = %+v, want only the result", rows)
+	}
+	if !f.receiver.none(t) {
+		t.Error("tick 1 sent more than one frame")
+	}
+
+	// Tick 2: the next row goes native, and the queue is empty.
+	f.piTick(t)
+	frame = f.receiver.next(t)
+	if !strings.HasPrefix(frame.Text, "anjir2: "+id+" done") {
+		t.Fatalf("frame 2 = %q, want the task result", frame.Text)
+	}
+	if got := f.runner.typed(); len(got) != 0 {
+		t.Errorf("typed %v into the pane, want nothing", got)
+	}
+	if rows := f.piQueueRows(t); len(rows) != 0 {
+		t.Fatalf("queue after tick 2 = %+v, want empty", rows)
+	}
+	if !f.receiver.none(t) {
+		t.Error("tick 2 sent more than one frame")
+	}
+}
+
+// TestPiQueueNativeUnconfirmed: a receiver that never acks leaves the head row
+// in place with a durable record of the unknown outcome. No tick and no restart
+// sends it again, and nothing is typed.
+func TestPiQueueNativeUnconfirmed(t *testing.T) {
+	f := newPiFixtureAck(t, false)
+	pointer := f.piEnqueuePointer(t)
+	f.piQueueResult(t)
+	rows := f.piQueueRows(t)
+	if len(rows) != 2 {
+		t.Fatalf("queue = %+v, want two rows", rows)
+	}
+	head := rows[0]
+
+	warnings := f.piTick(t)
+	if frame := f.receiver.next(t); frame.Text != pointer {
+		t.Fatalf("frame = %q, want the head row", frame.Text)
+	}
+	if got := f.runner.typed(); len(got) != 0 {
+		t.Errorf("typed %v after an unconfirmed send, want nothing", got)
+	}
+	if !strings.Contains(strings.Join(warnings, "\n"), "unconfirmed") {
+		t.Errorf("warnings = %q, want the unconfirmed delivery named", warnings)
+	}
+	rec, ok, err := f.ledger.PaneMessageNativeClaim(head.ID)
+	if err != nil || !ok {
+		t.Fatalf("native record = %+v, %v; want the reserved attempt", rec, err)
+	}
+	if rec.Sent || rec.Session != f.session {
+		t.Errorf("native record = %+v, want an unconfirmed attempt on %s", rec, f.session)
+	}
+
+	// Two more ticks, each a fresh observer over the same ledger: no resend.
+	for i := 0; i < 2; i++ {
+		f.piTick(t)
+		if !f.receiver.none(t) {
+			t.Fatalf("tick %d resent the unconfirmed row", i+2)
+		}
+		if got := f.runner.typed(); len(got) != 0 {
+			t.Errorf("tick %d typed %v, want nothing", i+2, got)
+		}
+	}
+	rows = f.piQueueRows(t)
+	if len(rows) != 2 || rows[0].ID != head.ID {
+		t.Fatalf("queue = %+v, want the head row preserved", rows)
+	}
+	if rec, ok, _ := f.ledger.PaneMessageNativeClaim(head.ID); !ok || rec.Sent {
+		t.Errorf("native record = %+v, %v; want the unconfirmed attempt kept", rec, ok)
+	}
+}
+
+// TestPiQueueNativeNotSent: every case where the native send does not happen
+// keeps the guarded path and the row, and a lost mark recovers without a second
+// send.
+func TestPiQueueNativeNotSent(t *testing.T) {
+	t.Run("missing endpoint falls back to the guarded path", func(t *testing.T) {
+		f := newPiFixture(t)
+		f.dropReceiver(t)
+		f.piEnqueuePointer(t)
+		f.piTick(t)
+		if got := f.runner.typed(); len(got) != 0 {
+			t.Errorf("typed %v, want nothing: a Pi screen has no Claude prompt line", got)
+		}
+		rows := f.piQueueRows(t)
+		if len(rows) != 1 {
+			t.Fatalf("queue = %+v, want the row kept", rows)
+		}
+		if _, ok, err := f.ledger.PaneMessageNativeClaim(rows[0].ID); err != nil || ok {
+			t.Errorf("native record = %v, %v; want the reservation released", ok, err)
+		}
+	})
+
+	t.Run("held seat keeps its row", func(t *testing.T) {
+		f := newPiFixture(t)
+		now := time.Now().UTC()
+		if err := f.ledger.SetSetting(seathold.StateKey("manager"), seathold.StateWrapRequested); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.ledger.SetSetting(seathold.SinceKey("manager"), now.Format(time.RFC3339Nano)); err != nil {
+			t.Fatal(err)
+		}
+		f.piEnqueuePointer(t)
+		f.piTick(t)
+		if !f.receiver.none(t) {
+			t.Error("a held seat received a native frame")
+		}
+		if got := f.runner.typed(); len(got) != 0 {
+			t.Errorf("typed %v into a held pane, want nothing", got)
+		}
+		if rows := f.piQueueRows(t); len(rows) != 1 {
+			t.Fatalf("queue = %+v, want the row kept", rows)
+		}
+	})
+
+	t.Run("foreign pane is not sent", func(t *testing.T) {
+		f := newPiFixture(t)
+		f.runner.repo = t.TempDir() // not a git repository, so not this repo
+		f.piEnqueuePointer(t)
+		f.piTick(t)
+		if !f.receiver.none(t) {
+			t.Error("a pane of another repository received a native frame")
+		}
+		if got := f.runner.typed(); len(got) != 0 {
+			t.Errorf("typed %v into a foreign pane, want nothing", got)
+		}
+		if rows := f.piQueueRows(t); len(rows) != 1 {
+			t.Fatalf("queue = %+v, want the row kept", rows)
+		}
+	})
+
+	t.Run("a new session does not inherit an unconfirmed attempt", func(t *testing.T) {
+		f := newPiFixtureAck(t, false)
+		f.piEnqueuePointer(t)
+		f.piTick(t)
+		if frame := f.receiver.next(t); frame.Text == "" {
+			t.Fatal("the first attempt did not reach the old session")
+		}
+		rows := f.piQueueRows(t)
+		if len(rows) != 1 {
+			t.Fatalf("queue = %+v, want the row kept", rows)
+		}
+		rec, ok, err := f.ledger.PaneMessageNativeClaim(rows[0].ID)
+		if err != nil || !ok || rec.Sent {
+			t.Fatalf("native record = %+v, %v; want the unconfirmed attempt", rec, err)
+		}
+
+		// The pane now runs a new Pi session with its own receiver.
+		next := filepath.Join(f.dir, "next.jsonl")
+		f.runner.session = next
+		f.receiver = newPiReceiver(t, f.dir, f.pane, next, true)
+		f.piTick(t)
+		if !f.receiver.none(t) {
+			t.Error("the unconfirmed attempt moved to the new session")
+		}
+		if got := f.runner.typed(); len(got) != 0 {
+			t.Errorf("typed %v, want nothing", got)
+		}
+		if rows := f.piQueueRows(t); len(rows) != 1 {
+			t.Fatalf("queue = %+v, want the row kept", rows)
+		}
+		if rec, ok, _ := f.ledger.PaneMessageNativeClaim(rows[0].ID); !ok || rec.Session != f.session || rec.Sent {
+			t.Errorf("native record = %+v, %v; want the old session kept and not sent", rec, ok)
+		}
+	})
+
+	t.Run("a lost mark recovers without a second send", func(t *testing.T) {
+		f := newPiFixture(t)
+		f.piEnqueuePointer(t)
+		rows := f.piQueueRows(t)
+		if len(rows) != 1 {
+			t.Fatalf("queue = %+v, want one row", rows)
+		}
+		// The crash window after an ack: the record says sent, the row is still
+		// pending, and the mark never landed.
+		deliveryID := deliver.PiQueueDeliveryID(f.repo, rows[0].ID, f.session)
+		now := time.Now().UTC()
+		if ok, err := f.ledger.ClaimPaneMessageNative(rows[0].ID, f.session, deliveryID, now); err != nil || !ok {
+			t.Fatalf("ClaimPaneMessageNative = %v, %v", ok, err)
+		}
+		if err := f.ledger.MarkPaneMessageNativeSent(rows[0].ID, f.session, deliveryID, now); err != nil {
+			t.Fatalf("MarkPaneMessageNativeSent: %v", err)
+		}
+
+		f.piTick(t)
+		if !f.receiver.none(t) {
+			t.Error("the acked row was sent a second time")
+		}
+		if got := f.runner.typed(); len(got) != 0 {
+			t.Errorf("typed %v, want nothing", got)
+		}
+		if rows := f.piQueueRows(t); len(rows) != 0 {
+			t.Fatalf("queue = %+v, want the row marked from the record", rows)
+		}
+		if _, ok, err := f.ledger.PaneMessageNativeClaim(rows[0].ID); err != nil || ok {
+			t.Errorf("native record = %v, %v; want it dropped with the mark", ok, err)
+		}
+	})
 }

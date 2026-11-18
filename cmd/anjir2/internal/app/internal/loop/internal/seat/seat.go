@@ -85,6 +85,14 @@ type Seats struct {
 	queuePanes QueuePanes
 	queueGuard InputGuard
 	markRetry  map[string]failedMark
+	// queueNative is the native route of the queue drain, set by
+	// WithQueueNative (deliver_native.go). Its attempts are recorded in the
+	// queue, so a restart recovers them. nativeAcked holds, per seat name, the
+	// row the receiver acked whose durable mark did not land: the ack is kept
+	// here so the next tick retries the mark, and it is memory only, so a
+	// restart falls back to the record, which is then unconfirmed and not resent.
+	queueNative QueueNative
+	nativeAcked map[string]nativeAck
 
 	// The blocked-episode notice, set by WithNotify (notify.go). blocked holds, per
 	// seat name, whether its episode is open.
@@ -105,15 +113,16 @@ type Seats struct {
 // New builds a seat observer from cfg. Job observation stays off until WithJobs.
 func New(cfg Config) *Seats {
 	return &Seats{
-		seatPanes:  cfg.Panes,
-		settings:   cfg.Settings,
-		claudeHome: cfg.ClaudeHome,
-		seats:      cfg.Seats,
-		jobRows:    cfg.Rows,
-		manager:    cfg.Manager,
-		jobs:       map[jobKey]*jobMark{},
-		warned:     map[string]bool{},
-		blocked:    map[string]bool{},
-		apiEpisode: map[string]string{},
+		seatPanes:   cfg.Panes,
+		settings:    cfg.Settings,
+		claudeHome:  cfg.ClaudeHome,
+		seats:       cfg.Seats,
+		jobRows:     cfg.Rows,
+		manager:     cfg.Manager,
+		jobs:        map[jobKey]*jobMark{},
+		warned:      map[string]bool{},
+		blocked:     map[string]bool{},
+		apiEpisode:  map[string]string{},
+		nativeAcked: map[string]nativeAck{},
 	}
 }
