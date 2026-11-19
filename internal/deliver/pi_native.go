@@ -7,17 +7,16 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"os"
+	"io/fs"
 	"path/filepath"
 
 	"github.com/mfh7/anjir/v2/internal/herdr"
 )
 
-// PiDirEnv opts a process into Pi native delivery. The sending anjir2 and the
-// target Pi session must both carry it, and both must name the same directory:
-// the receiver listens there and the sender derives its endpoint from it. A
-// process without it never sends natively, and a target without it has no
-// endpoint to reach.
+// PiDirEnv names the Pi socket directory when it is set and not empty. The
+// sending anjir2 and the target Pi session read the same rule: this value when
+// it is set, and <home>/.anjir2/pi otherwise (PiSocketDir). Only the receiver
+// creates the default directory; a sender never does.
 const PiDirEnv = "ANJIR2_PI_SOCKET_DIR"
 
 // piEndpointMaxBytes is the receiver's ENDPOINT_MAX_BYTES: a unix socket path
@@ -31,6 +30,45 @@ type piBinding struct {
 	Endpoint    string
 	Pane        string
 	SessionFile string
+}
+
+// piRefusalCause is why a Pi binding is not usable. Only a default socket
+// directory that is not there, or an endpoint that is not there, takes a cure:
+// the receiver creates the default directory and listens on the endpoint.
+type piRefusalCause int
+
+const (
+	piBindingUsable piRefusalCause = iota
+	piBindingMissing
+	piBindingOther
+)
+
+// piBindingCause names the cause of a failed check from the error itself: a
+// directory that is not there and an endpoint that is not there are both
+// fs.ErrNotExist, whatever their reason text says.
+func piBindingCause(err error) piRefusalCause {
+	if errors.Is(err, fs.ErrNotExist) {
+		return piBindingMissing
+	}
+	return piBindingOther
+}
+
+// piDirCause names the cause of a socket directory that is not usable. A
+// directory that is not there is a refusal with the receiver cure only when it
+// is the default one: the receiver creates that path and never one the
+// environment names, which is the user's to create.
+func piDirCause(err error, fromEnv bool) piRefusalCause {
+	cause := piBindingCause(err)
+	if cause == piBindingMissing && fromEnv {
+		return piBindingOther
+	}
+	return cause
+}
+
+// piCure is the remedy for a Pi socket directory or endpoint that is not
+// there: the receiver that creates the directory and listens on the endpoint.
+func piCure(seat string) string {
+	return fmt.Sprintf("(install the receiver with `anjir2 install pi`, then restart the pi session in the %s pane)", seat)
 }
 
 // PiQueueTarget is one resolved Pi native target of a queued message: the
@@ -47,7 +85,7 @@ type PiQueueTarget struct {
 // the caller, so the queue drain can scope the delivery id to the session it is
 // about to reach. The reason is empty when the target is usable.
 func PiQueueBindingFor(ps herdr.PaneSession, pane string) (PiQueueTarget, string) {
-	b, why := piBindingFor(ps, nil, pane)
+	b, why, _ := piBindingFor(ps, nil, pane)
 	if why != "" {
 		return PiQueueTarget{}, why
 	}
@@ -94,11 +132,8 @@ func PiQueueDeliveryID(scope string, row int64, sessionFile string) string {
 // The caller has already checked that pane belongs to the repository and has no
 // message waiting in the seat queue.
 func PiNative(ctx context.Context, p Panes, pane, text string) (bool, error) {
-	if os.Getenv(PiDirEnv) == "" {
-		return false, nil
-	}
 	ps, psErr := p.PaneSession(ctx, pane)
-	b, why := piBindingFor(ps, psErr, pane)
+	b, why, _ := piBindingFor(ps, psErr, pane)
 	if why != "" {
 		return false, nil
 	}
@@ -113,44 +148,44 @@ func PiNative(ctx context.Context, p Panes, pane, text string) (bool, error) {
 	return false, nil
 }
 
-// piBindingFor returns the Pi native binding of pane, or the reason there is
-// none. Every unknown or unprovable value blocks: no opt-in, an unsafe socket
-// directory, a pane that is not a Pi session, a session file that is not an
-// absolute path, an endpoint over the unix path limit, and an endpoint that is
-// not a private socket of this user.
-func piBindingFor(ps herdr.PaneSession, psErr error, pane string) (piBinding, string) {
+// piBindingFor returns the Pi native binding of pane, the reason there is
+// none, and the cause of that reason. Every unknown or unprovable value blocks:
+// an unreadable home, an unsafe socket directory, a pane that is not a Pi
+// session, a session file that is not an absolute path, an endpoint over the
+// unix path limit, and an endpoint that is not a private socket of this user.
+func piBindingFor(ps herdr.PaneSession, psErr error, pane string) (piBinding, string, piRefusalCause) {
 	if pane == "" {
-		return piBinding{}, "the pane is empty"
+		return piBinding{}, "the pane is empty", piBindingOther
 	}
-	dir := os.Getenv(PiDirEnv)
-	if dir == "" {
-		return piBinding{}, "the process is not opted into Pi delivery (" + PiDirEnv + " is not set)"
+	dir, dirFromEnv, err := piSocketDir()
+	if err != nil {
+		return piBinding{}, err.Error(), piBindingOther
 	}
 	if err := checkPiDir(dir); err != nil {
-		return piBinding{}, "the Pi socket directory is not usable: " + err.Error()
+		return piBinding{}, "the Pi socket directory is not usable: " + err.Error(), piDirCause(err, dirFromEnv)
 	}
 	switch {
 	case psErr != nil:
-		return piBinding{}, "herdr could not read the pane session: " + psErr.Error()
+		return piBinding{}, "herdr could not read the pane session: " + psErr.Error(), piBindingOther
 	case !ps.Exists:
-		return piBinding{}, "herdr does not know the pane"
+		return piBinding{}, "herdr does not know the pane", piBindingOther
 	case ps.Agent != "pi":
-		return piBinding{}, fmt.Sprintf("the pane holds agent %q, not pi", ps.Agent)
+		return piBinding{}, fmt.Sprintf("the pane holds agent %q, not pi", ps.Agent), piBindingOther
 	case ps.SessionPath == "":
-		return piBinding{}, "herdr reports no Pi session file for the pane"
+		return piBinding{}, "herdr reports no Pi session file for the pane", piBindingOther
 	}
 	file, err := normalizeSessionFile(ps.SessionPath)
 	if err != nil {
-		return piBinding{}, err.Error()
+		return piBinding{}, err.Error(), piBindingOther
 	}
 	endpoint, err := piEndpoint(dir, pane, file)
 	if err != nil {
-		return piBinding{}, err.Error()
+		return piBinding{}, err.Error(), piBindingOther
 	}
 	if err := checkPiEndpoint(endpoint); err != nil {
-		return piBinding{}, err.Error()
+		return piBinding{}, err.Error(), piBindingCause(err)
 	}
-	return piBinding{Endpoint: endpoint, Pane: pane, SessionFile: file}, ""
+	return piBinding{Endpoint: endpoint, Pane: pane, SessionFile: file}, "", piBindingUsable
 }
 
 // normalizeSessionFile is the receiver's resolve(): the path must be absolute,

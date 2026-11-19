@@ -27,6 +27,14 @@ var briefQuestions string
 // BriefQuestions returns the fixed questions a brief review answers.
 func BriefQuestions() string { return briefQuestions }
 
+// PiReceiver is the anjir2 delivery receiver for Pi, embedded from
+// pi/anjir2-delivery.ts. Pi loads every file of its extensions folder by
+// itself, so anjir2 install writes this file there and names no settings entry.
+// The receiver's test file is not embedded.
+//
+//go:embed pi/anjir2-delivery.ts
+var PiReceiver []byte
+
 //go:embed seats.toml
 var seatsTOML string
 

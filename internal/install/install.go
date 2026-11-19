@@ -9,8 +9,8 @@ import (
 	"strings"
 )
 
-// Dirs locates the folders install writes into. DirsFromEnv fills Home and
-// InheritedConfigDir from the real environment; the caller sets ClaudeDir from
+// Dirs locates the folders install writes into. DirsFromEnv fills Home and the
+// inherited variables from the real environment; the caller sets ClaudeDir from
 // the target it resolved. Tests set them to temp dirs.
 type Dirs struct {
 	Home string // the user's home directory
@@ -22,6 +22,11 @@ type Dirs struct {
 	// "" when it is unset. It never chooses the target; it only makes the
 	// plugin offer pass the target to the claude CLI.
 	InheritedConfigDir string
+	// InheritedAgentDir is the PI_CODING_AGENT_DIR this process inherited, or
+	// "" when it is unset. Like InheritedConfigDir it never chooses the
+	// target: it only makes the receiver offer warn that a bare pi in this
+	// shell would load another profile.
+	InheritedAgentDir string
 }
 
 // DirsFromEnv returns the real home directory and the inherited
@@ -31,7 +36,11 @@ func DirsFromEnv() (Dirs, error) {
 	if err != nil {
 		return Dirs{}, fmt.Errorf("home directory: %w", err)
 	}
-	return Dirs{Home: home, InheritedConfigDir: os.Getenv("CLAUDE_CONFIG_DIR")}, nil
+	return Dirs{
+		Home:               home,
+		InheritedConfigDir: os.Getenv("CLAUDE_CONFIG_DIR"),
+		InheritedAgentDir:  os.Getenv("PI_CODING_AGENT_DIR"),
+	}, nil
 }
 
 // target is one harness. Config is its config folder, which must exist for an

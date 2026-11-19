@@ -4,10 +4,12 @@ import {
   chmodSync,
   existsSync,
   lstatSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
@@ -255,7 +257,7 @@ test("parseRequest accepts the exact frame and refuses everything else", () => {
   }
 });
 
-test("no socket without the explicit opt-in", async () => {
+test("no socket without a usable pane, session file and directory", async () => {
   const cases: Array<{
     name: string;
     env?: (dir: string, pane: string) => Record<string, string | undefined>;
@@ -263,7 +265,6 @@ test("no socket without the explicit opt-in", async () => {
     mode?: string;
     file?: (h: Harness) => string | undefined;
   }> = [
-    { name: "no environment", env: () => ({}) },
     { name: "no pane", env: (dir) => ({ ANJIR2_PI_SOCKET_DIR: dir }) },
     { name: "no session file", file: () => undefined },
     { name: "not a TUI", mode: "rpc" },
@@ -288,6 +289,111 @@ test("no socket without the explicit opt-in", async () => {
     } finally {
       await h.cleanup();
     }
+  }
+});
+
+/**
+ * Runs fn with process.env.HOME pointing at home, then restores it. The
+ * receiver reads the home with os.homedir(), so the default directory follows
+ * this value.
+ */
+async function withHome(home: string, fn: () => Promise<void>): Promise<void> {
+  const saved = process.env.HOME;
+  process.env.HOME = home;
+  try {
+    await fn();
+  } finally {
+    if (saved === undefined) delete process.env.HOME;
+    else process.env.HOME = saved;
+  }
+}
+
+test("default dir when the env is unset", async () => {
+  const root = tempDir();
+  const sessionFile = join(root, "session.jsonl");
+  writeFileSync(sessionFile, "");
+  const pane = "w8:pEX";
+  const home = join(root, "home");
+  mkdirSync(home, { mode: 0o700 });
+  const socketDir = join(home, ".anjir2", "pi");
+  const pi = new FakePi();
+  const receiver = new DeliveryReceiver(pi, { env: { HERDR_PANE_ID: pane } });
+  try {
+    await withHome(home, async () => {
+      await receiver.start(ctxFor(sessionFile));
+    });
+    assert.equal(statSync(join(home, ".anjir2")).mode & 0o777, 0o700);
+    assert.equal(statSync(socketDir).mode & 0o777, 0o700);
+    const endpoint = endpointFor(socketDir, pane, sessionFile);
+    assert.equal(receiver.path, endpoint);
+    assert.equal(existsSync(endpoint), true);
+    const socket = await open(endpoint);
+    socket.destroy();
+  } finally {
+    await receiver.stop();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("unsafe existing default dir: no listen and no chmod", async () => {
+  const root = tempDir();
+  const sessionFile = join(root, "session.jsonl");
+  writeFileSync(sessionFile, "");
+  const pane = "w8:pEX";
+  const home = join(root, "home");
+  const socketDir = join(home, ".anjir2", "pi");
+  mkdirSync(socketDir, { recursive: true, mode: 0o755 });
+  chmodSync(socketDir, 0o755);
+  const pi = new FakePi();
+  const receiver = new DeliveryReceiver(pi, { env: { HERDR_PANE_ID: pane } });
+  try {
+    await withHome(home, async () => {
+      await receiver.start(ctxFor(sessionFile));
+    });
+    assert.equal(receiver.path, "");
+    assert.equal(existsSync(endpointFor(socketDir, pane, sessionFile)), false);
+    assert.equal(statSync(socketDir).mode & 0o777, 0o755);
+  } finally {
+    await receiver.stop();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("env set: the env dir, no default dir created", async () => {
+  const root = tempDir();
+  const home = join(root, "home");
+  mkdirSync(home, { mode: 0o700 });
+  const h = harness();
+  try {
+    await withHome(home, async () => {
+      await h.receiver.start(ctxFor(h.sessionFile));
+    });
+    assert.equal(h.receiver.path, h.endpoint);
+    assert.equal(existsSync(h.endpoint), true);
+    assert.equal(existsSync(join(home, ".anjir2")), false);
+  } finally {
+    await h.cleanup();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("no HERDR_PANE_ID: no dir created", async () => {
+  const root = tempDir();
+  const sessionFile = join(root, "session.jsonl");
+  writeFileSync(sessionFile, "");
+  const home = join(root, "home");
+  mkdirSync(home, { mode: 0o700 });
+  const pi = new FakePi();
+  const receiver = new DeliveryReceiver(pi, { env: {} });
+  try {
+    await withHome(home, async () => {
+      await receiver.start(ctxFor(sessionFile));
+    });
+    assert.equal(receiver.path, "");
+    assert.equal(existsSync(join(home, ".anjir2")), false);
+  } finally {
+    await receiver.stop();
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

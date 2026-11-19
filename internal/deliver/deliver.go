@@ -134,7 +134,7 @@ func Deliver(ctx context.Context, p Panes, t Target, from, text string) (Result,
 		why = "the socket failed: " + err.Error()
 	}
 	if !t.Hold {
-		b, piWhy := piBindingFor(ps, psErr, t.Pane)
+		b, piWhy, cause := piBindingFor(ps, psErr, t.Pane)
 		if piWhy == "" {
 			piWhy = pendingBlocker(p, t.Pane)
 		}
@@ -150,7 +150,11 @@ func Deliver(ctx context.Context, p Panes, t Target, from, text string) (Result,
 			why = "the Pi socket failed: " + err.Error()
 		} else if psErr == nil && ps.Agent == "pi" {
 			// The pane is a Pi session: its own refusal is the useful reason,
-			// not the "not claude" one of the Claude binding.
+			// not the "not claude" one of the Claude binding. A directory or
+			// endpoint that is not there names the receiver that creates both.
+			if cause == piBindingMissing {
+				piWhy += " " + piCure(t.Seat)
+			}
 			why = piWhy
 		}
 	}

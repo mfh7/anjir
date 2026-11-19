@@ -125,6 +125,7 @@ func TestPiEndpointMatchesReceiver(t *testing.T) {
 // TestPiBindingRefusals: every unknown or unprovable value blocks the native
 // path, and the reason names the check that failed.
 func TestPiBindingRefusals(t *testing.T) {
+	env(t)
 	dir := piDir(t)
 	file := filepath.Join(dir, "session.jsonl")
 	good := piListener(t, dir, "w8:pM", file)
@@ -149,7 +150,7 @@ func TestPiBindingRefusals(t *testing.T) {
 		setup   func(t *testing.T, endpoint string)
 		want    string
 	}{
-		{name: "no opt-in", dir: "", pane: "w8:pM", session: piSession(file), want: PiDirEnv},
+		{name: "default directory missing", dir: "", pane: "w8:pM", session: piSession(file), want: "not usable"},
 		{name: "relative directory", dir: "rel", pane: "w8:pM", session: piSession(file), want: "not absolute"},
 		{name: "directory open to others", dir: open, pane: "w8:pM", session: piSession(file), want: "owner-only"},
 		{name: "directory is a symlink", dir: linkDir, pane: "w8:pM", session: piSession(file), want: "symlink"},
@@ -200,7 +201,7 @@ func TestPiBindingRefusals(t *testing.T) {
 				}
 				tt.setup(t, endpoint)
 			}
-			_, why := piBindingFor(tt.session, tt.psErr, tt.pane)
+			_, why, _ := piBindingFor(tt.session, tt.psErr, tt.pane)
 			if why == "" || !strings.Contains(why, tt.want) {
 				t.Fatalf("piBindingFor reason = %q, want it to contain %q", why, tt.want)
 			}
@@ -208,7 +209,7 @@ func TestPiBindingRefusals(t *testing.T) {
 	}
 
 	t.Setenv(PiDirEnv, dir)
-	b, why := piBindingFor(piSession(file), nil, "w8:pM")
+	b, why, _ := piBindingFor(piSession(file), nil, "w8:pM")
 	if why != "" || b.Endpoint != good || b.Pane != "w8:pM" || b.SessionFile != file {
 		t.Fatalf("piBindingFor = %+v, %q; want the listener %s", b, why, good)
 	}
@@ -222,7 +223,7 @@ func TestPiNativeSharedRoutine(t *testing.T) {
 	file := filepath.Join(dir, "session.jsonl")
 	fp := &fakePanes{session: piSession(file)}
 
-	t.Run("no opt-in", func(t *testing.T) {
+	t.Run("default directory missing", func(t *testing.T) {
 		t.Setenv(PiDirEnv, "")
 		sent, err := PiNative(context.Background(), fp, "p1", "hello")
 		if sent || err != nil {
@@ -451,8 +452,8 @@ func TestPiNativeDeliverHeldSeatNeverSends(t *testing.T) {
 	}
 }
 
-// TestPiNativeClaudePaneKeepsTheClaudeFrame: the Pi opt-in does not change a
-// Claude pane's frame.
+// TestPiNativeClaudePaneKeepsTheClaudeFrame: the Pi environment does not
+// change a Claude pane's frame.
 func TestPiNativeClaudePaneKeepsTheClaudeFrame(t *testing.T) {
 	env(t)
 	dir := piDir(t)

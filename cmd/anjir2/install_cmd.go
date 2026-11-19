@@ -111,6 +111,7 @@ func cmdInstall(_ context.Context, args []string) error {
 	install.OfferPlugins(d, opts, steps, deps, os.Stdout)
 	exe, exeErr := os.Executable()
 	install.OfferSessionStartHook(d, opts, exe, exeErr, in, deps.Terminal, os.Stdout)
+	install.OfferPiReceiver(d, opts, in, deps.Terminal, os.Stdout)
 	if written == 0 && len(names) == 0 && *dest == "" {
 		fmt.Fprintln(os.Stderr, "anjir2: no harness folder found; name one, for example: anjir2 install claude")
 	}

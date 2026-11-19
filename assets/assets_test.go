@@ -261,3 +261,18 @@ func TestBriefQuestionsPinned(t *testing.T) {
 		t.Errorf("brief questions hold an eleventh question")
 	}
 }
+
+// TestPiReceiverIsEmbedded: the delivery receiver travels in the binary, so
+// install writes it without a copy on disk. The test file beside it stays out.
+func TestPiReceiverIsEmbedded(t *testing.T) {
+	text := string(PiReceiver)
+	if !strings.Contains(text, "class DeliveryReceiver") {
+		t.Errorf("PiReceiver holds no DeliveryReceiver: %.60q", text)
+	}
+	if strings.Contains(text, "node:test") {
+		t.Error("PiReceiver holds the receiver's test file")
+	}
+	if !strings.HasSuffix(text, "\n") {
+		t.Error("PiReceiver does not end with a newline")
+	}
+}

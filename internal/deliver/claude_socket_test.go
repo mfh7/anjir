@@ -223,13 +223,14 @@ func claudeRefusalRows() []claudeRefusal {
 		},
 		{
 			// The Claude binding refuses first; the Pi path then names its own
-			// opt-in. A claude process in the foreground must not be dialed.
+			// reason, the default socket directory the receiver creates. A
+			// claude process in the foreground must not be dialed.
 			name: "agent pi", session: herdr.PaneSession{Exists: true, Agent: "pi", SessionID: "sess-1"},
 			procs: []herdr.ForegroundProc{{PID: pid, Name: "claude"}},
 			setup: func(t *testing.T, root string) *countListener {
 				return listenCount(t, filepath.Join(root, fmt.Sprintf("%d.sock", pid)))
 			},
-			want: "Pi delivery",
+			want: "the Pi socket directory",
 		},
 		{
 			name: "agent empty", session: herdr.PaneSession{Exists: true, SessionID: "sess-1"},

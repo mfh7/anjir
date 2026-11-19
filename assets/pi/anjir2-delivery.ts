@@ -17,13 +17,16 @@
  *
  * Endpoint: <ANJIR2_PI_SOCKET_DIR>/p-<16 hex>.sock, the hex being the first
  * 16 characters of sha256("anjir2-pi-v1\n" + HERDR_PANE_ID + "\n" + the
- * normalized absolute session file). The Go side derives the same name.
+ * normalized absolute session file). <ANJIR2_PI_SOCKET_DIR> is the value of
+ * that variable when it is set, and <home>/.anjir2/pi otherwise, the same rule
+ * the Go side reads. The Go side derives the same endpoint name.
  */
 
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, lstatSync, renameSync, unlinkSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, renameSync, unlinkSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
-import { isAbsolute, join, resolve } from "node:path";
+import { homedir } from "node:os";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 /** The customType of every message this receiver injects. */
@@ -269,6 +272,29 @@ function checkDir(dir: string): string | null {
   return null;
 }
 
+/**
+ * The socket directory of a session with no ANJIR2_PI_SOCKET_DIR:
+ * <home>/.anjir2/pi, the path the Go sender derives when its environment has
+ * none either.
+ */
+function defaultPiDir(): string {
+  return join(homedir(), ".anjir2", "pi");
+}
+
+/**
+ * Creates the default socket directory when it is missing, each new part
+ * owner-only. An existing part keeps its mode, so an unsafe directory stays
+ * unsafe and checkDir refuses it.
+ */
+function makeDefaultPiDir(dir: string): void {
+  try {
+    mkdirSync(dirname(dir), { recursive: true, mode: 0o700 });
+    mkdirSync(dir, { mode: 0o700 });
+  } catch {
+    // EEXIST and a refused create alike: checkDir decides.
+  }
+}
+
 /** True when any filesystem entry sits at path. */
 function pathExists(path: string): boolean {
   try {
@@ -345,18 +371,21 @@ export class DeliveryReceiver {
   }
 
   /**
-   * Opens the listener for one session, or does nothing when the session is
-   * not opted in. A previous listener is closed first, so a reload or a switch
-   * never leaves two.
+   * Opens the listener for one session, or does nothing without a pane, a
+   * session file or a TUI. The default socket directory is created here, just
+   * before the listener, and never by a sender; a previous listener is closed
+   * first, so a reload or a switch never leaves two.
    */
   async start(ctx: SessionContext): Promise<void> {
     await this.stop();
-    const dir = this.env.ANJIR2_PI_SOCKET_DIR;
     const pane = this.env.HERDR_PANE_ID;
     const file = ctx.sessionManager.getSessionFile();
-    if (!dir || !pane || !file) return;
+    if (!pane || !file) return;
     if (ctx.mode !== "tui") return;
     if (!isAbsolute(file)) return;
+    const envDir = this.env.ANJIR2_PI_SOCKET_DIR;
+    const dir = envDir || defaultPiDir();
+    if (!envDir) makeDefaultPiDir(dir);
     if (checkDir(dir) !== null) return;
     const sessionFile = resolve(file);
     const endpoint = endpointFor(dir, pane, sessionFile);
