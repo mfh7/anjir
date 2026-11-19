@@ -65,12 +65,15 @@ anjir2 set seat.code-writer.effort <effort>
 # its reason are in the task's summary. --scope limits the paths the task may change
 # (comma-separated, relative to the repo root: a file, or a directory with or without
 # a trailing slash). A change outside the scope gets the one fix round; if it stays
-# there, the task stops and nothing lands. Without --scope there is no limit.
+# there, the task stops and nothing lands. Without --scope there is no limit. A --scope
+# entry inside the paths of another write seat (by default README.md and docs/** belong to the
+# doc-writer seat, so a code-writer run may not name them) is refused at launch, and the
+# error names the seat to use with --seat.
 # --test-cmd "<cmd>" replaces the project test_cmd for this task, for example a frontend
 # task checked by its build while the project test_cmd runs the backend tests.
 anjir2 run "add a --version flag to the CLI" --harness claude --model <model> --effort high
 anjir2 run "rotate the signing key" --facts security --reviewer-harness pi --reviewer-model <model>
-anjir2 run "add the settings page" --scope frontend/,README.md
+anjir2 run "add the settings page" --scope frontend/
 
 # The code writer comes from the flags, else the seat.code-writer.* settings (or the
 # old worker.* keys), else the project's [seats.code-writer] override, else the first
@@ -284,6 +287,31 @@ and says `Start each seat session with: CLAUDE_CONFIG_DIR=<dir> claude`. For an 
 warning, and it adds how to keep the inherited profile on purpose: `anjir2 set claude.home <inherited dir>`. A bare
 `anjir2 install` skips Claude when the profile folder does not exist yet and then prints no profile line;
 `--dest` and `--print-hooks` print none either.
+
+For Pi, `anjir2 install pi` prints `Pi profile: <dir> (default)`, where `<dir>` is `.pi/agent` in your home folder.
+Install always writes there, even when the shell sets `PI_CODING_AGENT_DIR`. If the shell sets it to another folder,
+a warning follows that ends with `Start each Pi seat session with: PI_CODING_AGENT_DIR=<dir> pi`; start every Pi
+seat with that command. Install then offers the delivery receiver: it prints the file it would write
+(`~/.pi/agent/extensions/anjir2-delivery.ts`) with its size and sha256, and asks `[y/N]` (default no). On `y` it
+writes that one file. Pi loads every file in its `extensions/` folder in each session, so no settings file is
+changed. If the file is already there and the same, install prints `already in <file>: skipped`; if it differs,
+install asks whether to replace it. The receiver listens only in a Pi session that runs inside a herdr pane, on a
+private socket in `~/.anjir2/pi`, which it creates with mode 0700. With the receiver in place, `anjir2 say` and task
+delivery reach a Pi seat directly, with no environment variable to set. This works on macOS and Linux only, since
+it needs unix sockets. When `anjir2 say` cannot reach the receiver, it falls back to the inbox (the message goes to
+a file and a pointer line is typed into the pane) and prints `why not native: <reason>`. When the seat's socket is
+missing, or the default folder `~/.anjir2/pi` is, the reason ends with
+``(install the receiver with `anjir2 install pi`, then restart the pi session in the <seat> pane)``.
+`ANJIR2_PI_SOCKET_DIR` overrides the socket folder. If you use it, set it to the same value in the shell that sends
+(the manager's) and in every Pi seat session, and create the folder yourself with mode 0700. Neither anjir2 nor the
+receiver creates a folder named by the variable, so when that folder is missing the reason names no cure; a missing
+socket inside it still gets the cure above. If only one side sets the variable, the two sides look in different
+folders and native delivery fails (the inbox fallback still delivers). Installing the receiver and restarting does
+not fix that: first set the variable to the same value on both sides, or unset it on both, then restart the Pi seat
+session. On `n`, an empty answer, end of input or a run
+without a terminal, install writes no receiver; the skills it wrote before the question stay. With `--dry-run` it
+writes nothing. To add the receiver later, run `anjir2 install pi` in a terminal, answer `y`, then restart each Pi
+seat session.
 
 ```
 anjir2 install                   # every harness whose config folder exists (claude, codex, ...)

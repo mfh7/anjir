@@ -84,7 +84,10 @@ From an open herdr to the first task in a repository, with the manager session a
    `claude.home` for the repository, run `anjir2 install claude` again inside it. Install also offers plugins for
    claude, pi and codex, and it asks before it installs one. Then `anjir2 install claude` offers to add the
    SessionStart hook to the profile's `settings.json` (`[y/N]`, default no). The refresh after `/clear` needs that
-   hook: answer `y`, or add the snippet it prints to that file by hand.
+   hook: answer `y`, or add the snippet it prints to that file by hand. For Pi seats, `anjir2 install pi` offers
+   the delivery receiver (`[y/N]`, default no). `anjir2 say` reaches a Pi seat directly only with that receiver: answer `y`,
+   then start or restart the Pi seat session. If install printed a `PI_CODING_AGENT_DIR` warning, start each Pi
+   seat with the command at the end of that warning.
 5. Once per repository, run `anjir2 init`. It writes `.anjir2/project.toml`, asks for the test command when it
    cannot find one, proposes a writer and a reviewer from the harnesses on your PATH, with a yes or no question
    for each seat, and adds the ledger and the report inbox to `.gitignore`. Commit `.anjir2/project.toml` and
@@ -94,7 +97,8 @@ From an open herdr to the first task in a repository, with the manager session a
    install printed after `Start each seat session with:`, that is `CLAUDE_CONFIG_DIR=<dir> claude`; a warning line
    ends with a note in parentheses on keeping the shell's profile, which is not part of the command. Plain `claude`
    is right only when install printed the `Claude profile:` line and no `Start each seat session with:` line. If it
-   printed no `Claude profile:` line, run `anjir2 install claude` first. Ask for the work in plain words. The
+   printed no `Claude profile:` line, run `anjir2 install claude` first. For Pi, use the
+   `PI_CODING_AGENT_DIR=<dir> pi` command when install printed one, else plain `pi`. Ask for the work in plain words. The
    manager runs `anjir2 run "<task>"` in that pane, which becomes the manager pane, and the board
    and the watchdog start by themselves ([Why anjir2 runs inside herdr](#why-anjir2-runs-inside-herdr)).
 7. Optional, an architect pane: split a second pane in the same workspace (`prefix+v`), start the agent CLI there
