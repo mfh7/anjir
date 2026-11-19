@@ -487,7 +487,7 @@ func TestRefreshHookMissingOneWarning(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		if err := g.tick(); err != nil {
 			warnings++
-			if !strings.Contains(err.Error(), "refresh needs the SessionStart hook in /h/settings.json; run `anjir2 install claude --print-hooks`") {
+			if !strings.Contains(err.Error(), "refresh needs the SessionStart hook in /h/settings.json; run `anjir2 install claude` in a terminal and answer y, or add the snippet from `anjir2 install claude --print-hooks` by hand") {
 				t.Fatalf("warning = %v", err)
 			}
 		}

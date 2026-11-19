@@ -47,10 +47,8 @@ type target struct {
 // from <home>/.claude/skills.
 func targets(d Dirs) []target {
 	h := func(parts ...string) string { return filepath.Join(append([]string{d.Home}, parts...)...) }
-	claude := target{"claude", h(".claude"), h(".claude", "skills")}
-	if d.ClaudeDir != "" {
-		claude = target{"claude", d.ClaudeDir, filepath.Join(d.ClaudeDir, "skills")}
-	}
+	claudeDir := claudeTarget(d)
+	claude := target{"claude", claudeDir, filepath.Join(claudeDir, "skills")}
 	return []target{
 		claude,
 		{"codex", h(".codex"), h(".codex", "skills")},
@@ -59,6 +57,29 @@ func targets(d Dirs) []target {
 		{"pi", h(".pi", "agent"), h(".pi", "agent", "skills")},
 		{"omp", h(".omp", "agent"), h(".omp", "agent", "skills")},
 	}
+}
+
+// claudeTarget is the Claude profile install writes into: the resolved
+// claude.home target when there is one, else <home>/.claude.
+func claudeTarget(d Dirs) string {
+	if d.ClaudeDir != "" {
+		return d.ClaudeDir
+	}
+	return filepath.Join(d.Home, ".claude")
+}
+
+// PlansClaudeStep reports whether install plans a Claude step: claude is named,
+// or nothing is named and the target folder is there.
+func PlansClaudeStep(names []string, target string) bool {
+	if len(names) > 0 {
+		for _, n := range names {
+			if n == "claude" {
+				return true
+			}
+		}
+		return false
+	}
+	return isDir(target)
 }
 
 // HarnessNames lists the harness names install accepts, in install order.

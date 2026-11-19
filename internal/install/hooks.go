@@ -49,14 +49,11 @@ func shellQuote(s string) string {
 // string value. This ensures paths with spaces, quotes, dollar signs,
 // backticks, or other shell metacharacters are passed correctly to the shell.
 //
-// It returns text only. install writes no harness settings file: a harness
-// profile is global configuration, so the user adds the snippet by hand.
+// It returns text only. install writes the hook into a settings file only
+// through OfferSessionStartHook, on the user's y at a terminal.
 func HookSnippet(exe string) string {
 	settings := hookSettings{Hooks: map[string][]hookGroup{
-		"SessionStart": {{
-			Matcher: sessionStartMatcher,
-			Hooks:   []hookCommand{{Type: "command", Command: shellQuote(exe) + " event session-start"}},
-		}},
+		"SessionStart": {sessionStartGroup(exe)},
 	}}
 	data, err := json.MarshalIndent(settings, "", "  ")
 	if err != nil {
@@ -64,6 +61,15 @@ func HookSnippet(exe string) string {
 		return "{}\n"
 	}
 	return string(data) + "\n"
+}
+
+// sessionStartGroup is the one SessionStart group of this tool: the snippet
+// prints it and the settings merge appends it, so both stay the same group.
+func sessionStartGroup(exe string) hookGroup {
+	return hookGroup{
+		Matcher: sessionStartMatcher,
+		Hooks:   []hookCommand{{Type: "command", Command: shellQuote(exe) + " event session-start"}},
+	}
 }
 
 // sessionStartCommandText is the text that marks the SessionStart command of

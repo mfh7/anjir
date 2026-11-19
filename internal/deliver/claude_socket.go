@@ -2,7 +2,9 @@ package deliver
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 
 	"github.com/mfh7/anjir/v2/internal/herdr"
@@ -18,20 +20,38 @@ type processLister interface {
 	ProcessInfo(ctx context.Context, pane string) (herdr.ProcessInfo, error)
 }
 
+// socketCause is why the derive could not prove the pane's socket. The cure a
+// refusal names follows from it; no cure is ever read back out of the Why text.
+type socketCause int
+
+const (
+	// causeNone is the derived socket.
+	causeNone socketCause = iota
+	// causeNoProcess and causeManyProcess: the pane holds zero or more than one
+	// claude process, so one session is what the user has to start.
+	causeNoProcess
+	causeManyProcess
+	// causeNoSocket: the session has not written its socket under
+	// ClaudeSocketDir, so a restart writes it.
+	causeNoSocket
+	// causeOther names no cure of its own; the Why alone carries the cause.
+	causeOther
+)
+
 // deriveClaudeSocket returns the messaging socket of the Claude session in the
-// pane, or the reason it cannot be proven to be the seat's own.
+// pane, the cause when it cannot be proven to be the seat's own, and the reason.
 //
 // The naming is Claude Code's internal convention, not a documented API: the
 // socket of a session is <ClaudeSocketDir>/<claude pid>.sock, and herdr reports
 // the pane's foreground processes. Observed on macOS; Linux is unverified.
-func deriveClaudeSocket(ctx context.Context, p Panes, t Target) (string, string) {
+func deriveClaudeSocket(ctx context.Context, p Panes, t Target) (string, socketCause, string) {
 	pl, ok := p.(processLister)
 	if !ok {
-		return "", "this client cannot report the pane's processes"
+		return "", causeOther, "this client cannot report the pane's processes"
 	}
 	info, err := pl.ProcessInfo(ctx, t.Pane)
 	if err != nil {
-		return "", "herdr could not read the pane's processes: " + err.Error()
+		return "", causeOther, "herdr could not read the pane's processes: " + err.Error()
 	}
 	var claude []herdr.ForegroundProc
 	for _, f := range info.Foreground {
@@ -41,28 +61,36 @@ func deriveClaudeSocket(ctx context.Context, p Panes, t Target) (string, string)
 	}
 	switch len(claude) {
 	case 0:
-		return "", "the pane has no claude process in the foreground"
+		return "", causeNoProcess, "the pane has no claude process in the foreground"
 	case 1:
 	default:
-		return "", fmt.Sprintf("the pane has %d claude processes in the foreground, want one", len(claude))
+		return "", causeManyProcess, fmt.Sprintf("the pane has %d claude processes in the foreground, want one", len(claude))
 	}
 	pid := claude[0].PID
 	if pid <= 0 {
-		return "", "herdr reports no valid pid for the claude process"
+		return "", causeOther, "herdr reports no valid pid for the claude process"
 	}
 	path := filepath.Join(ClaudeSocketDir, fmt.Sprintf("%d.sock", pid))
 	if err := checkPrivateDir(ClaudeSocketDir, "the Claude socket directory"); err != nil {
-		return "", err.Error()
+		return "", causeOther, err.Error()
 	}
 	if err := checkPrivateSocket(path, "the Claude socket"); err != nil {
-		return "", err.Error()
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", causeNoSocket, err.Error()
+		}
+		return "", causeOther, err.Error()
 	}
-	return path, ""
+	return path, causeNone, ""
 }
 
-// claudeCure is the remedy a fallback names when the seat's Claude socket is
-// missing or stale: a session that has not written the binding yet gets one
-// after a /compact or a restart.
-func claudeCure(seat string) string {
-	return fmt.Sprintf("(run /compact in the %s pane, or restart its claude session)", seat)
+// claudeCure is the remedy a refusal names for its cause, or "" when only the
+// Why helps.
+func claudeCure(cause socketCause, seat string) string {
+	switch cause {
+	case causeNoProcess, causeManyProcess:
+		return fmt.Sprintf("(start one claude session in the %s pane)", seat)
+	case causeNoSocket:
+		return fmt.Sprintf("(restart the claude session in the %s pane)", seat)
+	}
+	return ""
 }

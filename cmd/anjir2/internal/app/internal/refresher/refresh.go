@@ -241,7 +241,7 @@ func (r *Refresher) normal(ctx context.Context, s refreshSeat, cfg refreshConfig
 func (r *Refresher) requestWrap(ctx context.Context, s refreshSeat, cfg refreshConfig, _ ctxmeter.Result, now time.Time) error {
 	hasHook, herr := r.hook(cfg.home)
 	if herr != nil || !hasHook {
-		text := fmt.Sprintf("refresh needs the SessionStart hook in %s/settings.json; run `anjir2 install claude --print-hooks`", cfg.home)
+		text := fmt.Sprintf("refresh needs the SessionStart hook in %s/settings.json; run `anjir2 install claude` in a terminal and answer y, or add the snippet from `anjir2 install claude --print-hooks` by hand", cfg.home)
 		if herr != nil {
 			text += ": " + herr.Error()
 		}

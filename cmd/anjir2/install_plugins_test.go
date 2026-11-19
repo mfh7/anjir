@@ -74,6 +74,8 @@ func TestInstallPrintsPluginLinesAfterSteps(t *testing.T) {
 	}
 }
 
+// TestInstallNoPluginsFlag: --no-plugins names plugins only; the hook step
+// still runs.
 func TestInstallNoPluginsFlag(t *testing.T) {
 	isolatePlugin(t)
 	var calls []string
@@ -82,6 +84,9 @@ func TestInstallNoPluginsFlag(t *testing.T) {
 	stdout, _ := capture(t, func() { _ = cmdInstall(context.Background(), []string{"claude", "--no-plugins"}) })
 	if strings.Contains(stdout, "plugin:") || len(calls) != 0 {
 		t.Errorf("stdout %q calls %v", stdout, calls)
+	}
+	if !strings.Contains(stdout, "hook: claude SessionStart: added to") {
+		t.Errorf("--no-plugins skipped the hook step: %q", stdout)
 	}
 }
 

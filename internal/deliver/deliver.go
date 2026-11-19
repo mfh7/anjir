@@ -228,9 +228,12 @@ func claudeSocketFor(ctx context.Context, p Panes, ps herdr.PaneSession, psErr e
 	if paneWhy := paneSessionBlocker(ps, psErr); paneWhy != "" {
 		return "", paneWhy
 	}
-	path, deriveWhy := deriveClaudeSocket(ctx, p, t)
+	path, cause, deriveWhy := deriveClaudeSocket(ctx, p, t)
 	if deriveWhy != "" {
-		return "", deriveWhy + " " + claudeCure(t.Seat)
+		if cure := claudeCure(cause, t.Seat); cure != "" {
+			return "", deriveWhy + " " + cure
+		}
+		return "", deriveWhy
 	}
 	return path, ""
 }

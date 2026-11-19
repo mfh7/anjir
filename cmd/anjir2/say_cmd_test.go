@@ -268,7 +268,7 @@ func TestSayHeldPrintsRefreshLine(t *testing.T) {
 func TestSayCmdPrintsFallbackReason(t *testing.T) {
 	inTempRepo(t)
 	path := "/r/.anjir2/inbox/architect/x-1.md"
-	why := "the pane has no claude process in the foreground (run /compact in the architect pane, or restart its claude session)"
+	why := "the pane has no claude process in the foreground (start one claude session in the architect pane)"
 	for _, tt := range []struct {
 		name string
 		res  deliver.Result

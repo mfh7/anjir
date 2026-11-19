@@ -141,45 +141,52 @@ func TestDeliverDerivedClaudeSocketNative(t *testing.T) {
 	}
 }
 
-// Every failed check of the derive keeps the inbox path and names its reason.
-func TestDeliverDerivedClaudeSocketRefusals(t *testing.T) {
+// claudeRefusal is one refusal of the derive: what the pane shows, and the
+// cure the fallback names for it ("" for a cause that names none).
+type claudeRefusal struct {
+	name          string
+	session       herdr.PaneSession
+	procs         []herdr.ForegroundProc
+	infoErr       error
+	noProcessInfo bool
+	hold          bool
+	cure          string
+	setup         func(t *testing.T, root string) *countListener
+	want          string
+}
+
+// The cures a refusal names, one per cause.
+const (
+	startCure   = "(start one claude session in the manager pane)"
+	restartCure = "(restart the claude session in the manager pane)"
+)
+
+// claudeRefusalRows is the table of every refusal of the derive.
+func claudeRefusalRows() []claudeRefusal {
 	const pid = 4242
 	inboxOnly := func(t *testing.T, path string) *countListener { return nil }
-	tests := []struct {
-		name          string
-		session       herdr.PaneSession
-		procs         []herdr.ForegroundProc
-		infoErr       error
-		noProcessInfo bool
-		hold          bool
-		cure          bool
-		setup         func(t *testing.T, root string) *countListener
-		want          string
-	}{
+	return []claudeRefusal{
 		{
 			name: "pid zero", session: claudeSession("sess-1"),
-			cure:  true,
 			procs: []herdr.ForegroundProc{{PID: 0, Name: "claude"}},
 			setup: func(t *testing.T, root string) *countListener { return listenCount(t, filepath.Join(root, "0.sock")) },
 			want:  "no valid pid",
 		},
 		{
 			name: "pid negative", session: claudeSession("sess-1"),
-			cure:  true,
 			procs: []herdr.ForegroundProc{{PID: -1, Name: "claude"}},
 			setup: func(t *testing.T, root string) *countListener { return listenCount(t, filepath.Join(root, "-1.sock")) },
 			want:  "no valid pid",
 		},
 		{
 			name: "dead process", session: claudeSession("sess-1"),
-			cure:  true,
+			cure:  restartCure,
 			procs: []herdr.ForegroundProc{{PID: pid, Argv0: "claude"}},
 			setup: inboxOnly,
 			want:  "is not there",
 		},
 		{
 			name: "regular file at the socket path", session: claudeSession("sess-1"),
-			cure:  true,
 			procs: []herdr.ForegroundProc{{PID: pid, Name: "claude"}},
 			setup: func(t *testing.T, root string) *countListener {
 				if err := os.WriteFile(filepath.Join(root, fmt.Sprintf("%d.sock", pid)), nil, 0o600); err != nil {
@@ -191,7 +198,6 @@ func TestDeliverDerivedClaudeSocketRefusals(t *testing.T) {
 		},
 		{
 			name: "group-readable socket", session: claudeSession("sess-1"),
-			cure:  true,
 			procs: []herdr.ForegroundProc{{PID: pid, Name: "claude"}},
 			setup: func(t *testing.T, root string) *countListener {
 				path := filepath.Join(root, fmt.Sprintf("%d.sock", pid))
@@ -205,7 +211,6 @@ func TestDeliverDerivedClaudeSocketRefusals(t *testing.T) {
 		},
 		{
 			name: "directory not owner-only", session: claudeSession("sess-1"),
-			cure:  true,
 			procs: []herdr.ForegroundProc{{PID: pid, Name: "claude"}},
 			setup: func(t *testing.T, root string) *countListener {
 				c := listenCount(t, filepath.Join(root, fmt.Sprintf("%d.sock", pid)))
@@ -238,30 +243,29 @@ func TestDeliverDerivedClaudeSocketRefusals(t *testing.T) {
 		},
 		{
 			name: "no claude process", session: claudeSession("sess-1"),
-			cure:  true,
+			cure:  startCure,
 			procs: []herdr.ForegroundProc{{PID: 77, Name: "node"}},
 			setup: inboxOnly,
 			want:  "no claude process",
 		},
 		{
 			name: "two claude processes", session: claudeSession("sess-1"),
-			cure:  true,
+			cure:  startCure,
 			procs: []herdr.ForegroundProc{{PID: 1, Name: "claude"}, {PID: 2, Name: "claude"}},
 			setup: inboxOnly,
 			want:  "2 claude processes",
 		},
 		{
 			name: "process info error", session: claudeSession("sess-1"),
-			cure:    true,
 			infoErr: errors.New("herdr: no reply"),
 			setup:   inboxOnly,
 			want:    "could not read the pane's processes",
 		},
 		{
 			name: "client without process info", session: claudeSession("sess-1"),
-			cure: true, noProcessInfo: true,
-			setup: inboxOnly,
-			want:  "cannot report the pane's processes",
+			noProcessInfo: true,
+			setup:         inboxOnly,
+			want:          "cannot report the pane's processes",
 		},
 		{
 			name: "held seat", session: claudeSession("sess-1"),
@@ -271,41 +275,45 @@ func TestDeliverDerivedClaudeSocketRefusals(t *testing.T) {
 			want:  "being refreshed",
 		},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			env(t)
-			t.Setenv(PiDirEnv, "")
-			root := claudeDir(t)
-			var listener *countListener
-			if tt.setup != nil {
-				listener = tt.setup(t, root)
-			}
-			var p Panes = &derivedPanes{fakePanes: &fakePanes{session: tt.session}, procs: tt.procs, infoErr: tt.infoErr}
-			if tt.noProcessInfo {
-				p = &fakePanes{session: tt.session}
-			}
-			tgt := target(t, "")
-			tgt.Socket, tgt.SocketPane, tgt.SocketSession = "", "", ""
-			if tt.hold {
-				tgt.Hold, tgt.HoldAt = true, time.Now()
-			}
+}
 
-			res, err := Deliver(context.Background(), p, tgt, "", "the whole message")
-			if err != nil {
-				t.Fatalf("Deliver: %v", err)
-			}
+// runClaudeRefusal delivers into the pane the row describes and returns the
+// result and the listener the row set up.
+func runClaudeRefusal(t *testing.T, tt claudeRefusal) (Result, *countListener) {
+	t.Helper()
+	env(t)
+	t.Setenv(PiDirEnv, "")
+	root := claudeDir(t)
+	var listener *countListener
+	if tt.setup != nil {
+		listener = tt.setup(t, root)
+	}
+	var p Panes = &derivedPanes{fakePanes: &fakePanes{session: tt.session}, procs: tt.procs, infoErr: tt.infoErr}
+	if tt.noProcessInfo {
+		p = &fakePanes{session: tt.session}
+	}
+	tgt := target(t, "")
+	tgt.Socket, tgt.SocketPane, tgt.SocketSession = "", "", ""
+	if tt.hold {
+		tgt.Hold, tgt.HoldAt = true, time.Now()
+	}
+	res, err := Deliver(context.Background(), p, tgt, "", "the whole message")
+	if err != nil {
+		t.Fatalf("Deliver: %v", err)
+	}
+	return res, listener
+}
+
+// Every failed check of the derive keeps the inbox path and names its reason.
+func TestDeliverDerivedClaudeSocketRefusals(t *testing.T) {
+	for _, tt := range claudeRefusalRows() {
+		t.Run(tt.name, func(t *testing.T) {
+			res, listener := runClaudeRefusal(t, tt)
 			if res.Native || res.Path == "" {
 				t.Fatalf("result = %+v, want the inbox file", res)
 			}
 			if !strings.Contains(res.Why, tt.want) {
 				t.Errorf("Why = %q, want it to name %q", res.Why, tt.want)
-			}
-			cure := "(run /compact in the manager pane, or restart its claude session)"
-			if tt.cure && !strings.HasSuffix(res.Why, cure) {
-				t.Errorf("Why = %q, want it to end with %q", res.Why, cure)
-			}
-			if !tt.cure && strings.Contains(res.Why, "run /compact") {
-				t.Errorf("Why = %q, want no cure outside the Claude socket refusals", res.Why)
 			}
 			if body, err := os.ReadFile(res.Path); err != nil || string(body) != "the whole message\n" {
 				t.Errorf("inbox file = %q, %v; want the whole message", body, err)
@@ -317,6 +325,31 @@ func TestDeliverDerivedClaudeSocketRefusals(t *testing.T) {
 				if n := listener.stop(t); n != 0 {
 					t.Errorf("the derived socket took %d connections, want none", n)
 				}
+			}
+		})
+	}
+}
+
+// TestDeliverClaudeCurePerCause: each refusal names the cure its cause allows,
+// exactly, and no refusal names /compact: that only re-runs the SessionStart
+// hook, which is what a seat without the hook never had.
+func TestDeliverClaudeCurePerCause(t *testing.T) {
+	for _, tt := range claudeRefusalRows() {
+		t.Run(tt.name, func(t *testing.T) {
+			res, _ := runClaudeRefusal(t, tt)
+			if strings.Contains(res.Why, "/compact") {
+				t.Errorf("Why = %q, want no /compact cure", res.Why)
+			}
+			if tt.cure == "" {
+				for _, cure := range []string{startCure, restartCure} {
+					if strings.Contains(res.Why, cure) {
+						t.Errorf("Why = %q, want no cure for this cause", res.Why)
+					}
+				}
+				return
+			}
+			if !strings.HasSuffix(res.Why, " "+tt.cure) {
+				t.Errorf("Why = %q, want it to end with %q", res.Why, tt.cure)
 			}
 		})
 	}

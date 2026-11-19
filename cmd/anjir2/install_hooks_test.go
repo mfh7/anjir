@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/install"
 )
 
 // TestInstallPrintHooksPrintsSnippetWritesNothing: --print-hooks prints the
@@ -122,5 +125,54 @@ func TestInstallPrintHooksPrintsSessionStart(t *testing.T) {
 	}
 	if want := "'" + exe + "' event session-start"; groups[0].Hooks[0].Command != want {
 		t.Errorf("command = %q, want %q", groups[0].Hooks[0].Command, want)
+	}
+}
+
+// TestInstallHookOfferUsesInstallTarget: the hook question and the file it adds
+// the hook to are the install target <home>/.claude, never the inherited
+// CLAUDE_CONFIG_DIR.
+func TestInstallHookOfferUsesInstallTarget(t *testing.T) {
+	home := isolatePlugin(t)
+	bench := filepath.Join(t.TempDir(), "bench")
+	t.Setenv("CLAUDE_CONFIG_DIR", bench)
+	t.Chdir(t.TempDir())
+	installPluginDeps = func() install.PluginDeps { return fakePlugin(nil, "n\nn\ny\n") }
+	t.Cleanup(func() { installPluginDeps = func() install.PluginDeps { return fakePlugin(nil, "") } })
+	var cmdErr error
+	stdout, _ := capture(t, func() { cmdErr = cmdInstall(context.Background(), []string{"claude"}) })
+	if cmdErr != nil {
+		t.Fatalf("cmdInstall: %v", cmdErr)
+	}
+	profile := filepath.Join(home, ".claude")
+	settings := filepath.Join(profile, "settings.json")
+	if ok, err := install.HasSessionStartHook(profile); err != nil || !ok {
+		t.Fatalf("HasSessionStartHook = %v, %v; want the hook in %s", ok, err, settings)
+	}
+	if want := "Add the anjir2 SessionStart hook to " + install.ShellPath(settings) + "?"; !strings.Contains(stdout, want) {
+		t.Errorf("the question does not name %s:\n%s", settings, stdout)
+	}
+	if _, err := os.Lstat(bench); err == nil {
+		t.Errorf("the inherited profile %s was written", bench)
+	}
+}
+
+// TestInstallHookAndPluginsShareOneReader: the plugin step and the hook step
+// read one reader, so each question takes its own line and the last y answers
+// the hook.
+func TestInstallHookAndPluginsShareOneReader(t *testing.T) {
+	home := isolatePlugin(t)
+	installPluginDeps = func() install.PluginDeps { return fakePlugin(nil, "n\nn\ny\n") }
+	t.Cleanup(func() { installPluginDeps = func() install.PluginDeps { return fakePlugin(nil, "") } })
+	var cmdErr error
+	stdout, _ := capture(t, func() { cmdErr = cmdInstall(context.Background(), []string{"claude"}) })
+	if cmdErr != nil {
+		t.Fatalf("cmdInstall: %v", cmdErr)
+	}
+	if n := strings.Count(stdout, "not installed (answered no)"); n != 2 {
+		t.Errorf("%d plugin questions took their own line, want 2:\n%s", n, stdout)
+	}
+	profile := filepath.Join(home, ".claude")
+	if ok, err := install.HasSessionStartHook(profile); err != nil || !ok {
+		t.Errorf("the hook did not get the last y: %v, %v\n%s", ok, err, stdout)
 	}
 }

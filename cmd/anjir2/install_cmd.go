@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -31,15 +32,15 @@ func cmdInstall(_ context.Context, args []string) error {
 	fs.SetOutput(os.Stderr)
 	dest := fs.String("dest", "", "write <DIR>/<skill name>/SKILL.md for each skill and nothing else")
 	dryRun := fs.Bool("dry-run", false, "print what would be written; write nothing")
-	printHooks := fs.Bool("print-hooks", false, "print the Claude Code Stop and SessionStart hook JSON for this executable; write nothing")
+	printHooks := fs.Bool("print-hooks", false, "print the Claude Code SessionStart hook JSON for this executable; write nothing")
 	noPlugins := fs.Bool("no-plugins", false, "do not offer the humanizer and antislop plugins")
 	names, err := parseArgs(fs, args)
 	if err != nil {
 		return err
 	}
 	if *printHooks {
-		// The snippet (both hooks) is text for the user to add to a harness
-		// profile by hand: no file and no folder is written here. A harness name is
+		// The snippet is text for the user to add to a harness profile by
+		// hand: no file and no folder is written here. A harness name is
 		// accepted and ignored; any other flag is a usage error, even one
 		// set to its default value (--dry-run=false, --dest=), so the
 		// check reads which flags were supplied, not their values.
@@ -101,7 +102,15 @@ func cmdInstall(_ context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	install.OfferPlugins(d, opts, steps, installPluginDeps(), os.Stdout)
+	// One reader for the plugin step and the hook step, so an answer typed
+	// ahead survives the first one: bufio.NewReader hands an existing reader
+	// back unchanged.
+	deps := installPluginDeps()
+	in := bufio.NewReader(deps.In)
+	deps.In = in
+	install.OfferPlugins(d, opts, steps, deps, os.Stdout)
+	exe, exeErr := os.Executable()
+	install.OfferSessionStartHook(d, opts, exe, exeErr, in, deps.Terminal, os.Stdout)
 	if written == 0 && len(names) == 0 && *dest == "" {
 		fmt.Fprintln(os.Stderr, "anjir2: no harness folder found; name one, for example: anjir2 install claude")
 	}
@@ -111,16 +120,7 @@ func cmdInstall(_ context.Context, args []string) error {
 // plansClaudeStep reports whether install plans a Claude step: claude is
 // named, or nothing is named and the target's config folder exists.
 func plansClaudeStep(names []string, target string) bool {
-	if len(names) > 0 {
-		for _, n := range names {
-			if n == "claude" {
-				return true
-			}
-		}
-		return false
-	}
-	fi, err := os.Stat(target)
-	return err == nil && fi.IsDir()
+	return install.PlansClaudeStep(names, target)
 }
 
 // printClaudeProfile prints the profile install targets first, and, when a
