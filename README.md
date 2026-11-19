@@ -269,12 +269,21 @@ folder:
 
 | Harness | Skill folder |
 |---|---|
-| `claude` | `$CLAUDE_CONFIG_DIR/skills` when that variable is set, else `~/.claude/skills` |
+| `claude` | `<claude.home>/skills` when install runs inside a repository whose `claude.home` is set, else `~/.claude/skills` |
 | `codex` | `~/.codex/skills` |
 | `agents` | `~/.agents/skills` |
 | `opencode` | `~/.config/opencode/skills` |
 | `pi` | `~/.pi/agent/skills` |
 | `omp` | `~/.omp/agent/skills` |
+
+Install does not follow a `CLAUDE_CONFIG_DIR` inherited from your shell. When it writes Claude skills, its first
+output line names the profile and where that choice came from: `Claude profile: <dir> (claude.home)` or
+`Claude profile: <dir> (default)`. If a bare `claude` in this shell would use another profile, because the shell
+has a different `CLAUDE_CONFIG_DIR` or because `claude.home` is not `~/.claude`, the next line names both profiles
+and says `Start each seat session with: CLAUDE_CONFIG_DIR=<dir> claude`. For an inherited variable that line is a
+warning, and it adds how to keep the inherited profile on purpose: `anjir2 set claude.home <inherited dir>`. A bare
+`anjir2 install` skips Claude when the profile folder does not exist yet and then prints no profile line;
+`--dest` and `--print-hooks` print none either.
 
 ```
 anjir2 install                   # every harness whose config folder exists (claude, codex, ...)
@@ -286,7 +295,7 @@ anjir2 install --dest DIR        # write DIR/<skill name>/SKILL.md for each skil
 Each skill file is `<skill name>/SKILL.md` inside the folder, so a named harness gets three folders. Every file starts
 with a marker line after the frontmatter; running install again overwrites a file that has the marker. A file at one of
 those paths without the marker is never overwritten: the command fails and names the path, reports the other files as not
-written, and writes nothing. Install never deletes anything. A symlink at the target is refused. Install also offers plugins for claude and pi (humanizer and antislop) and codex (antislop only) through their own installers (one yes/no question per plugin, nothing without a yes; `--no-plugins` turns it off).
+written, and writes nothing. Install never deletes anything. A symlink at the target is refused. Install also offers plugins for claude and pi (humanizer and antislop) and codex (antislop only) through their own installers (for claude, into the profile named on the first line; one yes/no question per plugin, nothing without a yes; `--no-plugins` turns it off).
 
 ## Watchdog and deciders
 
@@ -440,7 +449,7 @@ Refresh is on by default, but it does nothing until the hooks are in place. To s
 
    anjir2 never writes a hook. The SessionStart hook is what gives the context back after `/clear`.
 2. Both seats must run their Claude sessions in the Claude home that anjir2 reads, and the SessionStart hook must be in
-   that home's `settings.json`. The default home is the `CLAUDE_CONFIG_DIR` of the watchdog process, else `~/.claude`.
+   that home's `settings.json`. The default home is `~/.claude`; an inherited `CLAUDE_CONFIG_DIR` is not used.
    For another home:
 
    ```bash

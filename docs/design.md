@@ -283,8 +283,8 @@ user gets ONE desktop notification (`anjir2: <seat> input line is busy`); the re
 line. A no-break space after the marker counts as a space. Test captures of the screen are in `internal/app/testdata`.
 
 Settings, read at each tick: `refresh` (`on` or `off`; default on; any other value turns the refresh off with a warning);
-`refresh.gate` (percent, 5 to 90; any other value, or an unset one, gives 25); `claude.home` (default: the
-`CLAUDE_CONFIG_DIR` of the watchdog process, else `<home>/.claude`); `refresh.window` (tokens; the window of both seats,
+`refresh.gate` (percent, 5 to 90; any other value, or an unset one, gives 25); `claude.home` (default:
+`<home>/.claude`; an inherited `CLAUDE_CONFIG_DIR` is not used); `refresh.window` (tokens; the window of both seats,
 in place of the table's); `refresh.manager.window` and `refresh.architect.window` (tokens; a seat's own window, in place
 of `refresh.window` for that seat; a value that is not a positive integer is ignored, so the global one applies).
 
