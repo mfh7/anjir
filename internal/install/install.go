@@ -9,20 +9,29 @@ import (
 	"strings"
 )
 
-// Dirs locates the folders install writes into. DirsFromEnv fills them from
-// the real environment; tests set them to temp dirs.
+// Dirs locates the folders install writes into. DirsFromEnv fills Home and
+// InheritedConfigDir from the real environment; the caller sets ClaudeDir from
+// the target it resolved. Tests set them to temp dirs.
 type Dirs struct {
-	Home      string // the user's home directory
-	ClaudeDir string // $CLAUDE_CONFIG_DIR, or "" when it is not set
+	Home string // the user's home directory
+	// ClaudeDir is the Claude profile install targets when it is not the
+	// default <Home>/.claude, that is when the repository's claude.home names
+	// it. Empty means the default.
+	ClaudeDir string
+	// InheritedConfigDir is the CLAUDE_CONFIG_DIR this process inherited, or
+	// "" when it is unset. It never chooses the target; it only makes the
+	// plugin offer pass the target to the claude CLI.
+	InheritedConfigDir string
 }
 
-// DirsFromEnv returns the real home directory and $CLAUDE_CONFIG_DIR.
+// DirsFromEnv returns the real home directory and the inherited
+// CLAUDE_CONFIG_DIR. The inherited value is never the install target.
 func DirsFromEnv() (Dirs, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return Dirs{}, fmt.Errorf("home directory: %w", err)
 	}
-	return Dirs{Home: home, ClaudeDir: os.Getenv("CLAUDE_CONFIG_DIR")}, nil
+	return Dirs{Home: home, InheritedConfigDir: os.Getenv("CLAUDE_CONFIG_DIR")}, nil
 }
 
 // target is one harness. Config is its config folder, which must exist for an
@@ -34,7 +43,8 @@ type target struct {
 }
 
 // targets lists the harnesses in install order. Claude Code reads its skills
-// from $CLAUDE_CONFIG_DIR/skills when that variable is set.
+// from ClaudeDir/skills when the caller resolved a claude.home target, else
+// from <home>/.claude/skills.
 func targets(d Dirs) []target {
 	h := func(parts ...string) string { return filepath.Join(append([]string{d.Home}, parts...)...) }
 	claude := target{"claude", h(".claude"), h(".claude", "skills")}

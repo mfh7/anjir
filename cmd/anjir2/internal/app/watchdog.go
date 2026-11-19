@@ -227,8 +227,8 @@ func (a *App) architectWatcher(l *ledger.Ledger, client *herdr.Owned, repo, mana
 }
 
 // refresher builds the context refresher for the watchdog loop. The Claude home
-// is the CLAUDE_CONFIG_DIR of this process, else <home>/.claude; the claude.home
-// setting overrides it at each tick.
+// is <home>/.claude; an inherited CLAUDE_CONFIG_DIR is not used, and the
+// claude.home setting overrides it at each tick.
 func (a *App) refresher(l *ledger.Ledger, client *herdr.Owned, p config.Project) *refresher.Refresher {
 	seats := refresher.Seats{Manager: managerPaneKey, Architect: architectPaneKey, Language: p.Language.Seats, User: p.Language.User}
 	return refresher.New(l, client, loop.SystemClock{}, projectMeasurer(p), ctxmeter.LastUserPrompt, install.HasSessionStartHook, defaultClaudeHome(), seats)
@@ -244,12 +244,10 @@ func projectMeasurer(p config.Project) refresher.Measurer {
 	}
 }
 
-// defaultClaudeHome returns CLAUDE_CONFIG_DIR, else <home>/.claude, or "" when
-// the home directory is unknown.
+// defaultClaudeHome returns <home>/.claude, or "" when the home directory is
+// unknown. An inherited CLAUDE_CONFIG_DIR is not used; the claude.home setting
+// overrides the result at each tick.
 func defaultClaudeHome() string {
-	if v := os.Getenv("CLAUDE_CONFIG_DIR"); v != "" {
-		return v
-	}
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
 		return ""

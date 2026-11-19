@@ -66,7 +66,7 @@ func TestInstallPrintsPluginLinesAfterSteps(t *testing.T) {
 	if w < 0 || p < w || !strings.Contains(stdout, "plugin: claude antislop: not installed (answered no)") {
 		t.Errorf("stdout = %q", stdout)
 	}
-	if _, err := os.Stat(filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "skills", "anjir2-manager", "SKILL.md")); err != nil {
+	if _, err := os.Stat(filepath.Join(os.Getenv("HOME"), ".claude", "skills", "anjir2-manager", "SKILL.md")); err != nil {
 		t.Errorf("skill gone after a plugin failure: %v", err)
 	}
 	if len(calls) == 0 {
@@ -82,5 +82,53 @@ func TestInstallNoPluginsFlag(t *testing.T) {
 	stdout, _ := capture(t, func() { _ = cmdInstall(context.Background(), []string{"claude", "--no-plugins"}) })
 	if strings.Contains(stdout, "plugin:") || len(calls) != 0 {
 		t.Errorf("stdout %q calls %v", stdout, calls)
+	}
+}
+
+// TestPluginOfferUsesInstallTarget: with an inherited CLAUDE_CONFIG_DIR that is
+// not the target, every claude CLI call gets the target as CLAUDE_CONFIG_DIR,
+// the question shows that prefix, and the inherited profile is never named.
+func TestPluginOfferUsesInstallTarget(t *testing.T) {
+	home := isolatePlugin(t)
+	bench := filepath.Join(t.TempDir(), "bench")
+	t.Setenv("CLAUDE_CONFIG_DIR", bench)
+	target := filepath.Join(home, ".claude")
+	t.Chdir(t.TempDir())
+	var calls, envs []string
+	installPluginDeps = func() install.PluginDeps {
+		return install.PluginDeps{
+			Run: func(_ context.Context, env []string, name string, args ...string) ([]byte, error) {
+				calls = append(calls, name+" "+strings.Join(args, " "))
+				envs = append(envs, strings.Join(env, ","))
+				if len(args) > 1 && args[1] == "install" {
+					return []byte("nope"), errors.New("exit status 1")
+				}
+				return nil, nil
+			},
+			LookPath: func(string) (string, error) { return "/bin/x", nil },
+			In:       strings.NewReader("y\ny\n"),
+			Terminal: true,
+		}
+	}
+	t.Cleanup(func() { installPluginDeps = func() install.PluginDeps { return fakePlugin(nil, "") } })
+	var cmdErr error
+	stdout, _ := capture(t, func() { cmdErr = cmdInstall(context.Background(), []string{"claude"}) })
+	if cmdErr != nil {
+		t.Fatalf("cmdInstall: %v", cmdErr)
+	}
+	if len(calls) == 0 {
+		t.Fatal("fake runner not used")
+	}
+	for i, env := range envs {
+		if env != "CLAUDE_CONFIG_DIR="+target {
+			t.Errorf("call %s env = %q, want the install target", calls[i], env)
+		}
+	}
+	if !strings.Contains(stdout, "Install humanizer for claude (CLAUDE_CONFIG_DIR="+target+" ") {
+		t.Errorf("question does not show the target prefix: %q", stdout)
+	}
+	offer := stdout[strings.Index(stdout, "plugin: claude"):]
+	if strings.Contains(offer, "bench") {
+		t.Errorf("the plugin offer names the inherited profile: %q", offer)
 	}
 }

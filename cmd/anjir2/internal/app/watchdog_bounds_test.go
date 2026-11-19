@@ -108,14 +108,14 @@ func TestCleanStopSilentOnSuccess(t *testing.T) {
 	}
 }
 
-// TestDefaultClaudeHomeEnvAndFallback proves CLAUDE_CONFIG_DIR wins when set and
-// the home fallback is <home>/.claude when it is empty.
+// TestDefaultClaudeHomeEnvAndFallback proves an inherited CLAUDE_CONFIG_DIR does
+// not choose the home: both halves give <home>/.claude.
 func TestDefaultClaudeHomeEnvAndFallback(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("CLAUDE_CONFIG_DIR", "/custom/claude")
-	if got := defaultClaudeHome(); got != "/custom/claude" {
-		t.Fatalf("defaultClaudeHome with CLAUDE_CONFIG_DIR = %q, want the variable", got)
+	if got, want := defaultClaudeHome(), filepath.Join(home, ".claude"); got != want {
+		t.Fatalf("defaultClaudeHome with CLAUDE_CONFIG_DIR = %q, want %q", got, want)
 	}
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	if got, want := defaultClaudeHome(), filepath.Join(home, ".claude"); got != want {

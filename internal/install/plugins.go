@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 	"unicode"
@@ -106,18 +107,37 @@ func (o offer) commands(prefix string) string {
 	return strings.Join(parts, " && ")
 }
 
-// envPrefix is the `CLAUDE_CONFIG_DIR=<dir> ` hint prefix; empty for no dir.
-func envPrefix(dir string) string {
+// EnvPrefix is the `CLAUDE_CONFIG_DIR=<dir> ` prefix a printed command needs;
+// empty for no dir. The path is shell-quoted when it needs it.
+func EnvPrefix(dir string) string {
 	if dir == "" {
 		return ""
 	}
-	q := dir
-	if strings.IndexFunc(dir, func(r rune) bool {
+	return "CLAUDE_CONFIG_DIR=" + ShellPath(dir) + " "
+}
+
+// ShellPath quotes path for a shell command line when it holds a character
+// outside the set the prefix leaves bare.
+func ShellPath(path string) string {
+	if strings.IndexFunc(path, func(r rune) bool {
 		return !(r < 128 && isAlnum(r) || strings.ContainsRune("/._-", r))
-	}) >= 0 {
-		q = "'" + strings.ReplaceAll(dir, "'", `'\''`) + "'"
+	}) < 0 {
+		return path
 	}
-	return "CLAUDE_CONFIG_DIR=" + q + " "
+	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+}
+
+// claudePluginTarget is the Claude profile the claude CLI must be given, or
+// "" when a bare claude would pick the target by itself (the target is the
+// default and no CLAUDE_CONFIG_DIR is inherited).
+func (d Dirs) claudePluginTarget() string {
+	if d.ClaudeDir != "" {
+		return d.ClaudeDir
+	}
+	if d.InheritedConfigDir != "" {
+		return filepath.Join(d.Home, ".claude")
+	}
+	return ""
 }
 
 // OfferPlugins is the plugin step of install. steps are the result of Install;
@@ -134,10 +154,6 @@ func OfferPlugins(d Dirs, o Options, steps []Step, p PluginDeps, out io.Writer) 
 			present[s.Harness] = true
 		}
 	}
-	var env []string
-	if d.ClaudeDir != "" {
-		env = []string{"CLAUDE_CONFIG_DIR=" + d.ClaudeDir}
-	}
 	in := bufio.NewReader(p.In)
 	for _, h := range harnessOffers {
 		if !present[h.harness] {
@@ -146,8 +162,10 @@ func OfferPlugins(d Dirs, o Options, steps []Step, p PluginDeps, out io.Writer) 
 		var henv []string
 		prefix := ""
 		if h.harness == "claude" {
-			henv = env
-			prefix = envPrefix(d.ClaudeDir)
+			if target := d.claudePluginTarget(); target != "" {
+				henv = []string{"CLAUDE_CONFIG_DIR=" + target}
+				prefix = EnvPrefix(target)
+			}
 		}
 		for _, l := range h.lines {
 			fmt.Fprintln(out, l)

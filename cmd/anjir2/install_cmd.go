@@ -5,8 +5,11 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 	"github.com/mfh7/anjir/v2/internal/install"
 )
 
@@ -70,6 +73,22 @@ func cmdInstall(_ context.Context, args []string) error {
 	}
 	if err == nil {
 		opts.RepoRoot = repo
+	} else {
+		repo = ""
+	}
+	// --dest names its own folder: it plans no Claude profile step, so the
+	// target is not read at all.
+	if *dest == "" {
+		target, fromHome, err := app.New(app.Opts{}).InstallClaudeHome(repo)
+		if err != nil {
+			return err
+		}
+		if fromHome {
+			d.ClaudeDir = target
+		}
+		if plansClaudeStep(names, target) {
+			printClaudeProfile(os.Stdout, d, target, fromHome)
+		}
 	}
 	steps, err := install.Install(d, opts)
 	written := 0
@@ -87,6 +106,48 @@ func cmdInstall(_ context.Context, args []string) error {
 		fmt.Fprintln(os.Stderr, "anjir2: no harness folder found; name one, for example: anjir2 install claude")
 	}
 	return nil
+}
+
+// plansClaudeStep reports whether install plans a Claude step: claude is
+// named, or nothing is named and the target's config folder exists.
+func plansClaudeStep(names []string, target string) bool {
+	if len(names) > 0 {
+		for _, n := range names {
+			if n == "claude" {
+				return true
+			}
+		}
+		return false
+	}
+	fi, err := os.Stat(target)
+	return err == nil && fi.IsDir()
+}
+
+// printClaudeProfile prints the profile install targets first, and, when a
+// bare claude in this shell would use another profile, one line naming both
+// and the start command of a seat session.
+func printClaudeProfile(w io.Writer, d install.Dirs, target string, fromHome bool) {
+	source := "default"
+	bare := filepath.Join(d.Home, ".claude")
+	if fromHome {
+		source = "claude.home"
+	}
+	fmt.Fprintf(w, "Claude profile: %s (%s)\n", target, source)
+	inherited := d.InheritedConfigDir
+	if inherited != "" {
+		bare = inherited
+	}
+	if filepath.Clean(bare) == filepath.Clean(target) {
+		return
+	}
+	if inherited != "" {
+		fmt.Fprintf(w, "warning: this shell has CLAUDE_CONFIG_DIR=%s; install targets %s. Start each seat session with: %sclaude (or keep %s on purpose: anjir2 set claude.home %s)\n",
+			install.ShellPath(inherited), install.ShellPath(target), install.EnvPrefix(target),
+			install.ShellPath(inherited), install.ShellPath(inherited))
+		return
+	}
+	fmt.Fprintf(w, "note: a bare claude in this shell uses %s; install targets %s (claude.home). Start each seat session with: %sclaude\n",
+		install.ShellPath(bare), install.ShellPath(target), install.EnvPrefix(target))
 }
 
 // formatStep is one output line of anjir2 install.

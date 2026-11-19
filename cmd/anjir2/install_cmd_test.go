@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/install"
+	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
 // isolateHome points HOME at a temp dir, clears CLAUDE_CONFIG_DIR, and moves
@@ -208,3 +209,147 @@ func TestInstallOutsideRepoStillWorks(t *testing.T) {
 		}
 	}
 }
+
+// ledgerRepo creates a git repository with a ledger holding claude.home.
+func ledgerRepo(t *testing.T, claudeHome string) string {
+	t.Helper()
+	requireGit(t)
+	repo := initRepo(t)
+	l, err := ledger.Open(filepath.Join(repo, ".anjir2", "ledger.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.SetSetting("claude.home", claudeHome); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return repo
+}
+
+// TestInstallClaudeTargetDefaultIgnoresInheritedEnv: an inherited
+// CLAUDE_CONFIG_DIR never chooses the target. Without a repository ledger the
+// skill goes to <home>/.claude, the first line names that default, and nothing
+// is created under the inherited profile.
+func TestInstallClaudeTargetDefaultIgnoresInheritedEnv(t *testing.T) {
+	home := isolateHome(t)
+	bench := filepath.Join(t.TempDir(), "bench")
+	t.Setenv("CLAUDE_CONFIG_DIR", bench)
+	var cmdErr error
+	stdout, _ := capture(t, func() { cmdErr = cmdInstall(context.Background(), []string{"claude", "--no-plugins", "--dry-run"}) })
+	if cmdErr != nil {
+		t.Fatalf("cmdInstall: %v", cmdErr)
+	}
+	if got, want := firstLine(stdout), "Claude profile: "+filepath.Join(home, ".claude")+" (default)"; got != want {
+		t.Errorf("first line = %q, want %q", got, want)
+	}
+	stdout, _ = capture(t, func() { cmdErr = cmdInstall(context.Background(), []string{"claude", "--no-plugins"}) })
+	if cmdErr != nil {
+		t.Fatalf("cmdInstall: %v", cmdErr)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude", "skills", "anjir2-manager", "SKILL.md")); err != nil {
+		t.Errorf("skill not written under home: %v", err)
+	}
+	if _, err := os.Lstat(bench); err == nil {
+		t.Error("the inherited profile was created")
+	}
+}
+
+// TestInstallClaudeTargetFromClaudeHome: a ledger with claude.home sends the
+// skills there even with a different inherited profile, and the first line
+// names the source. A repository without a ledger gets the default and no
+// ledger is created.
+func TestInstallClaudeTargetFromClaudeHome(t *testing.T) {
+	home := isolateHome(t)
+	dev := filepath.Join(t.TempDir(), "dev")
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(t.TempDir(), "bench"))
+	repo := ledgerRepo(t, dev)
+	t.Chdir(repo)
+	var cmdErr error
+	stdout, _ := capture(t, func() { cmdErr = cmdInstall(context.Background(), []string{"claude", "--no-plugins"}) })
+	if cmdErr != nil {
+		t.Fatalf("cmdInstall: %v", cmdErr)
+	}
+	if got, want := firstLine(stdout), "Claude profile: "+dev+" (claude.home)"; got != want {
+		t.Errorf("first line = %q, want %q", got, want)
+	}
+	if _, err := os.Stat(filepath.Join(dev, "skills", "anjir2-manager", "SKILL.md")); err != nil {
+		t.Errorf("skill not written under claude.home: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(home, ".claude")); err == nil {
+		t.Error("~/.claude was created although claude.home is set")
+	}
+
+	bare := initRepo(t)
+	t.Chdir(bare)
+	if cmdErr := cmdInstall(context.Background(), []string{"claude", "--no-plugins"}); cmdErr != nil {
+		t.Fatalf("cmdInstall without a ledger: %v", cmdErr)
+	}
+	if _, err := os.Stat(filepath.Join(bare, ".anjir2", "ledger.db")); !os.IsNotExist(err) {
+		t.Errorf("install created a ledger: %v", err)
+	}
+}
+
+// TestInstallWarnsOnInheritedClaudeConfigDir: the profile line is followed by
+// exactly one note or warning only when the target differs from what a bare
+// claude would use.
+func TestInstallWarnsOnInheritedClaudeConfigDir(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		home bool   // the ledger holds claude.home=<tmp>/dev
+		env  string // the inherited CLAUDE_CONFIG_DIR: "", "dev" or "bench"
+		kind string // "note", "warning" or "" for no second line
+	}{
+		{name: "claude.home, env unset", home: true, kind: "note"},
+		{name: "claude.home, env same", home: true, env: "dev"},
+		{name: "no claude.home, env unset"},
+		{name: "no claude.home, env other", env: "bench", kind: "warning"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := isolateHome(t)
+			dirs := map[string]string{
+				"dev":   filepath.Join(t.TempDir(), "dev"),
+				"bench": filepath.Join(t.TempDir(), "bench"),
+			}
+			inherited := dirs[tc.env]
+			t.Setenv("CLAUDE_CONFIG_DIR", inherited)
+			target := filepath.Join(home, ".claude")
+			if tc.home {
+				t.Chdir(ledgerRepo(t, dirs["dev"]))
+				target = dirs["dev"]
+			}
+			var cmdErr error
+			stdout, _ := capture(t, func() { cmdErr = cmdInstall(context.Background(), []string{"claude", "--no-plugins"}) })
+			if cmdErr != nil {
+				t.Fatalf("cmdInstall: %v", cmdErr)
+			}
+			lines := strings.Split(stdout, "\n")
+			if len(lines) < 3 {
+				t.Fatalf("stdout = %q, want a profile line and a step line", stdout)
+			}
+			var want string
+			switch tc.kind {
+			case "note":
+				want = "note: a bare claude in this shell uses " + quoted(filepath.Join(home, ".claude")) +
+					"; install targets " + quoted(target) + " (claude.home). Start each seat session with: CLAUDE_CONFIG_DIR=" + quoted(target) + " claude"
+			case "warning":
+				want = "warning: this shell has CLAUDE_CONFIG_DIR=" + quoted(inherited) + "; install targets " + quoted(target) +
+					". Start each seat session with: CLAUDE_CONFIG_DIR=" + quoted(target) + " claude (or keep " + quoted(inherited) +
+					" on purpose: anjir2 set claude.home " + quoted(inherited) + ")"
+			}
+			if want == "" {
+				if strings.HasPrefix(lines[1], "note:") || strings.HasPrefix(lines[1], "warning:") {
+					t.Errorf("second line = %q, want none", lines[1])
+				}
+				return
+			}
+			if lines[1] != want {
+				t.Errorf("second line = %q, want %q", lines[1], want)
+			}
+		})
+	}
+}
+
+// quoted is a path as the profile lines show it: shell-quoted when it needs it.
+func quoted(path string) string { return install.ShellPath(path) }

@@ -86,19 +86,20 @@ func TestHarnessDestinations(t *testing.T) {
 	}
 }
 
-// TestClaudeConfigDirOverridesHome: with CLAUDE_CONFIG_DIR set, the skill goes
-// to $CLAUDE_CONFIG_DIR/skills and nothing is written under ~/.claude.
-func TestClaudeConfigDirOverridesHome(t *testing.T) {
+// TestClaudeHomeOverridesDefault: with Dirs.ClaudeDir resolved from the
+// repository's claude.home, the skill goes to ClaudeDir/skills and nothing is
+// written under ~/.claude.
+func TestClaudeHomeOverridesDefault(t *testing.T) {
 	d := fakeHome(t)
 	d.ClaudeDir = filepath.Join(t.TempDir(), "profile")
 	if _, err := Install(d, Options{Names: []string{"claude"}}); err != nil {
 		t.Fatalf("Install: %v", err)
 	}
 	if !exists(skillFile(d.ClaudeDir, "skills")) {
-		t.Errorf("skill not written under CLAUDE_CONFIG_DIR/skills")
+		t.Errorf("skill not written under the claude.home profile's skills folder")
 	}
 	if exists(filepath.Join(d.Home, ".claude")) {
-		t.Error("~/.claude was created although CLAUDE_CONFIG_DIR is set")
+		t.Error("~/.claude was created although claude.home names another profile")
 	}
 }
 
