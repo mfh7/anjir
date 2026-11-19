@@ -265,7 +265,7 @@ func TestReservedPathsFollowTheSeat(t *testing.T) {
 		want       []flow.Reserved
 	}{
 		{"automatic code-writer", "", nil, []flow.Reserved{{Seat: "doc-writer", Globs: docGlobs}}},
-		{"--seat code-writer", "code-writer", []string{"README.md", "main.go"}, []flow.Reserved{{Seat: "doc-writer", Globs: docGlobs}}},
+		{"--seat code-writer", "code-writer", []string{"main.go"}, []flow.Reserved{{Seat: "doc-writer", Globs: docGlobs}}},
 		{"doc-writer", "doc-writer", nil, nil},
 	} {
 		e := seatEnv(t)

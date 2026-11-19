@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -73,6 +74,9 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 	}
 	reviewerSeat := p.ReviewerName(writer)
 	req.Reserved = reservedPaths(p, writer.Name)
+	if err := checkScopeReserved(req.Scope, writer.Name, req.Reserved); err != nil {
+		return req, err
+	}
 	req.WriterProfile = writer.PromptProfile()
 	rules := p.TextRules(writer.Name)
 	req.WriterTextRule, req.ReviewerTextRule = rules.Writer, rules.Reviewer
@@ -183,6 +187,38 @@ func reservedPaths(p config.Project, running string) []flow.Reserved {
 		}
 	}
 	return out
+}
+
+// checkScopeReserved refuses a --scope entry that lies inside the paths of
+// another write seat. The scope gate would refuse that change at the end of the
+// run, so the conflict stops the run before a worktree exists, and the error
+// names the entry, the owning seat and the cure. An empty scope is no conflict,
+// and neither is a directory entry that only contains reserved paths without
+// lying inside a glob (such as "cmd/"): the gate still holds those paths.
+func checkScopeReserved(scope []string, running string, reserved []flow.Reserved) error {
+	var seats []string // owning seat of each group, in the order the scope names it
+	entries := map[string][]string{}
+	for _, e := range scope {
+		for _, r := range reserved {
+			if !config.PathsMatch(r.Globs, []string{e}) {
+				continue
+			}
+			if _, seen := entries[r.Seat]; !seen {
+				seats = append(seats, r.Seat)
+			}
+			entries[r.Seat] = append(entries[r.Seat], e)
+			break
+		}
+	}
+	groups := make([]string, 0, len(seats))
+	for _, seat := range seats {
+		groups = append(groups, fmt.Sprintf("scope: %s belongs to the %s seat; this run is in the %s seat. Drop it from --scope and give that change to a ticket of the %s seat (--seat %s)",
+			strings.Join(entries[seat], ", "), seat, running, seat, seat))
+	}
+	if len(groups) == 0 {
+		return nil
+	}
+	return errors.New(strings.Join(groups, "\n"))
 }
 
 // seatProfile is the prompt profile of a seat, empty when the seat is missing.
