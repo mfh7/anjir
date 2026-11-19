@@ -16,9 +16,18 @@
 - A reviewed or spec run is refused when its reviewer runs the same model as its writer. The refusal names the settings to change.
 - `anjir2 install` offers the humanizer and antislop plugins through each harness's own installer, one yes or no question each. Nothing installs without a yes. Claude and pi get both plugins; codex gets antislop only.
 - The harness override file is `~/.config/anjir2/harnesses.toml`.
+- `anjir2 install` writes the Claude skills to the repository's `claude.home` when it is set, else to `~/.claude`, and names that profile on its first output line. It does not follow a `CLAUDE_CONFIG_DIR` inherited from the shell; it warns about one and prints how to start each seat session with the right profile.
+- `anjir2 install claude` offers to add the SessionStart hook, which the refresh after `/clear` needs, to the profile's `settings.json`. It shows the hook and asks yes or no; only a yes writes it, merged into the existing file. Otherwise it prints the snippet to add by hand.
 - The manager skill no longer contradicts itself about waiting.
 - docs/seats.md says which harness and model to choose for each seat, and why a reviewer needs a different model from the writer.
 - not in it: a Homebrew tap (no tap repository exists yet); a Linux or VPS run with herdr (not tested in production).
+
+## Unreleased (2026-11-19): install profile and SessionStart hook
+- `anjir2 install` picks the Claude profile from the repository's `claude.home`, else `~/.claude`, and prints `Claude profile: <dir> (claude.home)` or `Claude profile: <dir> (default)` first; an inherited `CLAUDE_CONFIG_DIR` is not followed; when a bare `claude` in this shell would use another profile, the next line says `Start each seat session with: CLAUDE_CONFIG_DIR=<dir> claude`, as a warning for an inherited variable;
+- `anjir2 install claude` offers the SessionStart hook after the plugin offers (not with `--dest` or `--print-hooks`): at a terminal it prints the group and the target `settings.json` and asks `[y/N]`; on `y` it appends the group to `hooks.SessionStart`, keeps every other key with an equal JSON value, writes the file atomically with its mode kept (a new file gets 0600) and follows a symlink; a file that is not JSON, or whose top level is null or not an object, is refused;
+- on no, an empty answer, EOF, no terminal, `--dry-run` or a failed merge it leaves `settings.json` unchanged (the skills are still written, except with `--dry-run`) and prints the snippet to add by hand; a hook already present prints `already in <file>: skipped`; there is no flag that answers yes;
+- `anjir2 install claude --print-hooks` prints the SessionStart hook only; there is no Stop hook any more, and `anjir2 event manager-turn` forwards nothing and exits 0, so a Stop hook added earlier does not fail;
+- the refresh warning for a missing hook says to run `anjir2 install claude` in a terminal and answer y, or to add the `--print-hooks` snippet by hand.
 
 ## Unreleased (2026-11-13): pane owner check, scratch and disk guard, watchdog nudges
 - structure (architect decision D-9): the architect watcher is `internal/architect`, the context refresher is

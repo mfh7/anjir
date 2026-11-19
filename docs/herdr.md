@@ -82,7 +82,9 @@ From an open herdr to the first task in a repository, with the manager session a
    follows with `Start each seat session with: CLAUDE_CONFIG_DIR=<dir> claude`; steps 6 and 7 use that
    command. This step runs before `anjir2 init`, so on a new repository the profile is `~/.claude`. If you later set
    `claude.home` for the repository, run `anjir2 install claude` again inside it. Install also offers plugins for
-   claude, pi and codex, and it asks before it installs one.
+   claude, pi and codex, and it asks before it installs one. Then `anjir2 install claude` offers to add the
+   SessionStart hook to the profile's `settings.json` (`[y/N]`, default no). The refresh after `/clear` needs that
+   hook: answer `y`, or add the snippet it prints to that file by hand.
 5. Once per repository, run `anjir2 init`. It writes `.anjir2/project.toml`, asks for the test command when it
    cannot find one, proposes a writer and a reviewer from the harnesses on your PATH, with a yes or no question
    for each seat, and adds the ledger and the report inbox to `.gitignore`. Commit `.anjir2/project.toml` and

@@ -91,7 +91,7 @@ anjir2 occupancy [--json]  # per seat and model: what the ledger shows each mode
 anjir2 say --to architect --from manager "<text>"  # send to the manager or architect pane; accepted by herdr, not proof of reading
 anjir2 decision add "<question>" "<answer>" --by user --why "<reason>"  # record a project decision (--by user|architect)
 anjir2 decision ls [--json]  # the recorded decisions, oldest first
-anjir2 event manager-turn    # the Claude Code Stop hook command; reads the hook JSON on stdin (see Architect pane)
+anjir2 event manager-turn    # the old Claude Code Stop hook command; does nothing and exits 0 (see Architect pane)
 anjir2 event session-start   # the Claude Code SessionStart hook command; prints the seat context in a seat pane (see Refresh)
 anjir2 handoff write --seat manager|architect   # store the handoff read from stdin (at most 16 KiB)
 anjir2 handoff show --seat manager|architect    # print the stored handoff
@@ -420,10 +420,10 @@ anjir2 say --to architect --from manager "<one question and the options>"
 anjir2 say --to manager -    # the text comes from stdin, 8 KiB at most
 ```
 
-To forward the manager's finished turns to the architect, add the snippet that `anjir2 install claude --print-hooks`
-prints to the manager's Claude profile yourself; anjir2 never writes a hook into a profile. The Stop hook runs
-`anjir2 event manager-turn`, which forwards "manager turn: <first 500 runes>" only when the turn runs in the pane
-recorded as `manager.pane`. It writes no ledger row and always exits 0.
+The architect no longer gets the manager's finished turns. `anjir2 install claude --print-hooks` prints no Stop hook,
+and anjir2 writes none. The command `anjir2 event manager-turn` still exists so that a Stop hook added by an earlier
+version keeps working: it forwards nothing and always exits 0. You can remove that Stop hook from your Claude
+profile.
 
 Project decisions are recorded with `anjir2 decision add` and listed with `anjir2 decision ls`. Limits: 500 runes for
 the question, 2000 for the answer, 1000 for the why. A read-only open does not migrate a ledger older than schema 5 and
@@ -439,15 +439,25 @@ The refresh keeps the manager and architect sessions short. When a seat's contex
 project decisions and the open tickets back into the cleared session, and the session carries on. The session is not
 exited. Worker sessions are not refreshed.
 
-Refresh is on by default, but it does nothing until the hooks are in place. To switch it on:
+Refresh is on by default, but it does nothing until the SessionStart hook is in place. To switch it on:
 
-1. Print the hooks and add both of them to the `settings.json` of the Claude profile yourself:
+1. Add the SessionStart hook to the `settings.json` of the Claude profile. This hook is what gives the context back
+   after `/clear`. Run `anjir2 install claude` in a terminal: after the skills and the plugin questions it prints the
+   SessionStart group and the path of the target `settings.json`, then asks `[y/N]`. On `y` it adds the group to that
+   file and keeps every other setting and hook (key order and spacing may change). The file is replaced in one step
+   and keeps its mode; a new file gets mode 0600. A `settings.json` that is a symlink stays a link, and its target is
+   written. A file that is not JSON, or whose top level is not a JSON object, is left alone.
+
+   Install leaves `settings.json` unchanged and prints the snippet for you to add by hand when you answer no or press
+   Enter, when the input is not a terminal, with `--dry-run`, or when it cannot read the file or merge into it. The
+   skills are still written in those cases, except with `--dry-run`. When it cannot find its own executable it prints
+   no snippet and points to `--print-hooks`. When the hook is already there it prints
+   `hook: claude SessionStart: already in <file>: skipped`. Until the hook is in place, the refresh warns that it needs
+   it and names the same two ways to add it. To only see the snippet:
 
    ```bash
-   anjir2 install claude --print-hooks   # the Stop hook and the SessionStart hook; writes nothing
+   anjir2 install claude --print-hooks   # the SessionStart hook only; writes nothing
    ```
-
-   anjir2 never writes a hook. The SessionStart hook is what gives the context back after `/clear`.
 2. Both seats must run their Claude sessions in the Claude home that anjir2 reads, and the SessionStart hook must be in
    that home's `settings.json`. The default home is `~/.claude`; an inherited `CLAUDE_CONFIG_DIR` is not used.
    For another home:

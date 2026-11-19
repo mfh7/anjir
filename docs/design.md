@@ -201,11 +201,10 @@ rebuilds or installs.
 the result notification; the watchdog tick feeds it in every mode, dry-run included. The feed pushes one line per ledger
 event of the kinds report, merge, escalate, close, verdict and watchdog, and per test line that starts with "fail"; a
 long line goes as numbered parts of at most 600 runes. While the pane is down (gone or no agent) the feed is skipped.
-A Stop hook in the manager's Claude profile runs `anjir2 event manager-turn`, which forwards each finished manager turn
-(its first 500 runes) only when the turn runs in the pane recorded as `manager.pane`; `anjir2 install claude
---print-hooks` prints the snippet and writes nothing, and the user adds it by hand. `anjir2 say --to manager|architect
-[--from NAME] TEXT...` sends numbered parts and prints `sent N part(s) to <target>`; that is acceptance by herdr, not
-proof that the agent read the message.
+The manager's finished turns are no longer forwarded: `anjir2 install claude --print-hooks` prints no Stop hook, and
+`anjir2 event manager-turn` stays only so that a Stop hook added earlier exits 0; it forwards nothing.
+`anjir2 say --to manager|architect [--from NAME] TEXT...` sends numbered parts and prints `sent N part(s) to
+<target>`; that is acceptance by herdr, not proof that the agent read the message.
 
 **Knowledge and refresh (as built).** `anjir2 decision add "<question>" "<answer>" --by user|architect
 [--why "..."]` writes a row to the ledger table `decisions` (schema v5: question, answer, decided by user or architect,
@@ -228,10 +227,16 @@ The SessionStart hook `anjir2 event session-start` prints the seat context only 
 that is not done or closed, stopped ones first, at most 50, titles cut to 80 runes; or `OPEN TICKETS: none`) and `Your
 skill: anjir2-<seat>. Continue from the handoff above.` For source `clear` only it then records
 `refresh.<seat>.confirmed`. In any other pane, outside a repository or without a ledger file it prints nothing and creates
-nothing; it always exits 0. `anjir2 install claude --print-hooks` prints the Stop hook (`event manager-turn`) and the
-SessionStart hook (matcher `clear|compact|startup|resume`) and writes nothing; the user adds them to the Claude profile by
-hand. `install.HasSessionStartHook` reads `<claudeHome>/settings.json` read-only and is true only when a SessionStart
-command contains `event session-start`.
+nothing; it always exits 0. `anjir2 install claude --print-hooks` prints the SessionStart hook only (matcher
+`clear|compact|startup|resume`) and writes nothing. `anjir2 install claude` offers the same group after the plugin
+offers (skipped with `--dest` and `--print-hooks`): at a terminal it shows the group and the target `settings.json` and
+asks `[y/N]`; on `y` it appends the group to `hooks.SessionStart`, keeps every other key with an equal JSON value, writes the
+file atomically with its mode kept (a new file gets 0600) and follows a symlink. A file that is not JSON or whose top
+level is null or not an object is refused. On no, an empty answer, EOF, no terminal, `--dry-run` or a failed merge it
+leaves `settings.json` unchanged and prints the snippet to add by hand (when the executable cannot be found, it names
+`--print-hooks` instead); the skills written before the offer stay written. A hook already present is skipped.
+`install.HasSessionStartHook` reads `<claudeHome>/settings.json` read-only and is true only when a SessionStart command
+contains `event session-start`.
 
 The context is measured by `internal/ctxmeter` from the session's transcript
 `<claude home>/projects/<cwd with every character outside [A-Za-z0-9] replaced by "-">/<session id>.jsonl`: the last
@@ -310,10 +315,12 @@ the run process; the watchdog tick is not affected by the flag. New settings: `h
 `refresh.<seat>.confirmed` (written by the SessionStart hook), and `refresh.<seat>.blocked-since` and `refresh.<seat>.resumed`
 (kept by anjir2).
 
-**Not built:** automatic installation of the SessionStart hook (the user adds it by hand); `/compact` (the refresh only
-ever types `/clear`); a refresh of worker sessions; measuring Pi, Codex or other non-Claude sessions; a context window
-for any model other than `claude-opus-5-5` (the user sets `refresh.window` or a seat's `refresh.<seat>.window` instead);
-headless calls; a fuller "second brain"; any merge, commit, push, install or rebuild by the architect.
+**Built:** installation of the SessionStart hook as a y/N offer of `anjir2 install claude` (written only on `y`).
+
+**Not built:** `/compact` (the refresh only ever types `/clear`); a refresh of worker sessions; measuring Pi, Codex or
+other non-Claude sessions; a context window for any model other than `claude-opus-5-5` (the user sets `refresh.window`
+or a seat's `refresh.<seat>.window` instead); headless calls; a fuller "second brain"; any merge, commit, push, install
+or rebuild by the architect.
 
 ## 2.3 Board (as built)
 
