@@ -17,7 +17,9 @@ import (
 	"github.com/mfh7/anjir/v2/internal/seathold"
 )
 
-// Panes is what Deliver needs from herdr. *herdr.Owned satisfies it.
+// Panes is what Deliver needs from herdr. *herdr.Owned satisfies it. A client
+// that also answers ProcessInfo lets Deliver derive a Claude socket at send
+// time; see processLister.
 type Panes interface {
 	// Owns reports an error unless the pane belongs to the repository.
 	Owns(ctx context.Context, pane string) error
@@ -67,7 +69,9 @@ type Result struct {
 	// Held is true when the seat is being refreshed and the message waits for
 	// its continue line.
 	Held bool
-	// Why says why the native path was not used. It is empty when Native.
+	// Why says why the native path was not used, and for a Claude socket that
+	// is missing or stale the remedy the reader can apply. It is empty when
+	// Native.
 	Why string
 }
 
@@ -78,7 +82,10 @@ var seatPattern = regexp.MustCompile(`^[a-z0-9_-]+$`)
 //
 // The pane must belong to the repository, checked before anything else. The
 // native path needs every binding check of nativeBlocker to pass and the Claude
-// socket to take the whole line; when the pane is a Pi session, it needs every
+// socket to take the whole line. A recorded Claude binding that is missing or
+// no longer fits the pane is replaced at send time by the socket derived from
+// the pane's claude process (see deriveClaudeSocket); the ledger is not written.
+// When the pane is a Pi session, it needs every
 // check of piBindingFor to pass, no message of the seat to be waiting in the
 // queue, and the Pi receiver to ack the frame. Any other case, or a socket that
 // failed before a byte was written, falls back to the inbox file plus one
@@ -114,9 +121,9 @@ func Deliver(ctx context.Context, p Panes, t Target, from, text string) (Result,
 	}
 
 	ps, psErr := p.PaneSession(ctx, t.Pane)
-	why := nativeBlocker(ps, psErr, t)
+	socket, why := claudeSocketFor(ctx, p, ps, psErr, t)
 	if why == "" {
-		err := sendSocket(ctx, t.Socket, text)
+		err := sendSocket(ctx, socket, text)
 		if err == nil {
 			return Result{Native: true}, nil
 		}
@@ -205,6 +212,29 @@ func pendingBlocker(p Panes, pane string) string {
 	return ""
 }
 
+// claudeSocketFor returns the Claude socket Deliver should dial, and "" when
+// that socket is positively the seat's own. A recorded binding that matches is
+// used as it is. One that is missing or no longer fits the pane is exchanged
+// for the socket derived from the pane's claude process. A herdr error, an
+// unknown pane and a non-claude agent are not stale: they block as before.
+func claudeSocketFor(ctx context.Context, p Panes, ps herdr.PaneSession, psErr error, t Target) (string, string) {
+	why := nativeBlocker(ps, psErr, t)
+	if why == "" {
+		return t.Socket, ""
+	}
+	if t.Hold {
+		return "", why
+	}
+	if paneWhy := paneSessionBlocker(ps, psErr); paneWhy != "" {
+		return "", paneWhy
+	}
+	path, deriveWhy := deriveClaudeSocket(ctx, p, t)
+	if deriveWhy != "" {
+		return "", deriveWhy + " " + claudeCure(t.Seat)
+	}
+	return path, ""
+}
+
 // nativeBlocker returns "" when the recorded Claude socket is positively the
 // seat's own, and otherwise the first check that failed. Every unknown, empty
 // or different value blocks. ps and psErr are the pane session Deliver read.
@@ -221,6 +251,18 @@ func nativeBlocker(ps herdr.PaneSession, psErr error, t Target) string {
 	case t.SocketPane != t.Pane:
 		return fmt.Sprintf("the socket was recorded for pane %s, the seat is now in pane %s", t.SocketPane, t.Pane)
 	}
+	if why := paneSessionBlocker(ps, psErr); why != "" {
+		return why
+	}
+	if ps.SessionID != t.SocketSession {
+		return "the session in the pane is not the session the socket was recorded for"
+	}
+	return ""
+}
+
+// paneSessionBlocker returns the first reason the pane is not a provable Claude
+// session, and "" when it is one.
+func paneSessionBlocker(ps herdr.PaneSession, psErr error) string {
 	switch {
 	case psErr != nil:
 		return "herdr could not read the pane session: " + psErr.Error()
@@ -230,8 +272,6 @@ func nativeBlocker(ps herdr.PaneSession, psErr error, t Target) string {
 		return fmt.Sprintf("the pane holds agent %q, not claude", ps.Agent)
 	case ps.SessionID == "":
 		return "herdr reports no session id for the pane"
-	case ps.SessionID != t.SocketSession:
-		return "the session in the pane is not the session the socket was recorded for"
 	}
 	return ""
 }

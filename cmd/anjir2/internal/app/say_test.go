@@ -19,6 +19,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/refresher"
 	"github.com/mfh7/anjir/v2/internal/ctxmeter"
+	"github.com/mfh7/anjir/v2/internal/deliver"
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/seathold"
@@ -37,6 +38,8 @@ type fakeSayPanes struct {
 	session    herdr.PaneSession
 	ownsErr    error
 	result     herdr.Result
+	procs      []herdr.ForegroundProc
+	infoErr    error
 }
 
 type sayNotify struct {
@@ -56,6 +59,10 @@ func (f *fakeSayPanes) Send(ctx context.Context, pane, text string) (herdr.Resul
 		return herdr.Sent, f.sendErr
 	}
 	return f.result, nil
+}
+
+func (f *fakeSayPanes) ProcessInfo(context.Context, string) (herdr.ProcessInfo, error) {
+	return herdr.ProcessInfo{Foreground: f.procs}, f.infoErr
 }
 
 func (f *fakeSayPanes) PaneAlive(ctx context.Context, pane string) bool {
@@ -142,6 +149,40 @@ func listenFake(t *testing.T) (string, func() string) {
 		}
 	}()
 	return path, func() string {
+		select {
+		case s := <-got:
+			return s
+		case <-time.After(500 * time.Millisecond):
+			return ""
+		}
+	}
+}
+
+// listenAt accepts connections on the unix socket at path and returns a
+// function that reads the bytes of the next connection.
+func listenAt(t *testing.T, path string) func() string {
+	t.Helper()
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		t.Skipf("unix sockets are not available: %v", err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan string, 4)
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			data, _ := io.ReadAll(c)
+			c.Close()
+			got <- string(data)
+		}
+	}()
+	return func() string {
 		select {
 		case s := <-got:
 			return s
@@ -702,4 +743,64 @@ func TestM2Window(t *testing.T) {
 	if pending := pendingTexts(t, repo, "mgr-pane"); len(pending) != 1 || !strings.HasPrefix(pending[0], "anjir2: message, read ") {
 		t.Fatalf("queue = %v, want the pointer line still waiting", pending)
 	}
+}
+
+// TestSayNativeWhateverRegistrationOrder: the seat is reached natively whether
+// the Claude session started before the pane was registered (no hook ran, no
+// socket row) or after (the hook recorded the binding).
+func TestSayNativeWhateverRegistrationOrder(t *testing.T) {
+	const pid = 4646
+
+	t.Run("session first, no socket row", func(t *testing.T) {
+		root, err := os.MkdirTemp("/tmp", "say1")
+		if err != nil {
+			t.Skipf("no short temp directory: %v", err)
+		}
+		t.Cleanup(func() { os.RemoveAll(root) })
+		old := deliver.ClaudeSocketDir
+		deliver.ClaudeSocketDir = root
+		t.Cleanup(func() { deliver.ClaudeSocketDir = old })
+		next := listenAt(t, filepath.Join(root, fmt.Sprintf("%d.sock", pid)))
+		fake := &fakeSayPanes{
+			session: herdr.PaneSession{Exists: true, Agent: "claude", SessionID: "sess-1"},
+			procs:   []herdr.ForegroundProc{{PID: pid, Name: "claude"}},
+		}
+		installSayFake(t, fake)
+		repo := sayRepo(t, map[string]string{architectPaneKey: "arch-pane"})
+
+		res, err := New(Opts{}).Say(context.Background(), repo, "architect", "", "hello")
+		if err != nil || !res.Native {
+			t.Fatalf("Say = %+v, %v; want native through the derived socket", res, err)
+		}
+		if line := next(); !strings.Contains(line, `"content":"hello"`) {
+			t.Errorf("the derived socket received %q, want the JSON line", line)
+		}
+		if len(fake.notified) != 0 {
+			t.Errorf("a native send also typed %v", fake.notified)
+		}
+		if got := socketSettings(t, repo, "architect"); got != [3]string{} {
+			t.Errorf("socket settings = %v, want none: the derive must not write the ledger", got)
+		}
+		if files := inboxFiles(t, repo, "architect"); len(files) != 0 {
+			t.Errorf("inbox files = %v, want none", files)
+		}
+	})
+
+	t.Run("hook binding present", func(t *testing.T) {
+		path, next := listenFake(t)
+		fake := &fakeSayPanes{session: herdr.PaneSession{Exists: true, Agent: "claude", SessionID: "sess-1"}}
+		installSayFake(t, fake)
+		repo := sayRepo(t, map[string]string{
+			architectPaneKey:   "arch-pane",
+			"architect.socket": path, "architect.socket-pane": "arch-pane", "architect.socket-session": "sess-1",
+		})
+
+		res, err := New(Opts{}).Say(context.Background(), repo, "architect", "", "hello")
+		if err != nil || !res.Native {
+			t.Fatalf("Say = %+v, %v; want native through the recorded socket", res, err)
+		}
+		if line := next(); !strings.Contains(line, `"content":"hello"`) {
+			t.Errorf("the recorded socket received %q, want the JSON line", line)
+		}
+	})
 }

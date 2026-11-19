@@ -10,3 +10,6 @@ var errNoPiSockets = errors.New("this platform has no unix socket delivery")
 
 func checkPiDir(string) error      { return errNoPiSockets }
 func checkPiEndpoint(string) error { return errNoPiSockets }
+
+func checkPrivateDir(string, string) error    { return errNoPiSockets }
+func checkPrivateSocket(string, string) error { return errNoPiSockets }

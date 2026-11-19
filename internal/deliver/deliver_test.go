@@ -72,12 +72,20 @@ func newSocketServer(t *testing.T) *socketServer {
 	if err != nil {
 		t.Skipf("no short temp directory: %v", err)
 	}
-	path := filepath.Join(dir, "s")
+	return newSocketServerAt(t, filepath.Join(dir, "s"))
+}
+
+// newSocketServerAt is newSocketServer on a path the caller chose.
+func newSocketServerAt(t *testing.T, path string) *socketServer {
+	t.Helper()
 	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 	if err != nil {
 		t.Skipf("unix sockets are not available: %v", err)
 	}
 	t.Cleanup(func() { ln.Close() })
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	s := &socketServer{path: path, lines: make(chan string, 8), ln: ln}
 	go func() {
 		for {

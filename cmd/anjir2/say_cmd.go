@@ -100,6 +100,9 @@ func runSay(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		fmt.Fprintf(stdout, "sent to %s (native)\n", *to)
 	} else {
 		fmt.Fprintf(stdout, "sent to %s (inbox file %s)\n", *to, res.Path)
+		if res.Why != "" {
+			fmt.Fprintf(stdout, "why not native: %s\n", res.Why)
+		}
 	}
 	return nil
 }

@@ -13,24 +13,30 @@ import (
 // must be absolute, a real directory (not a symlink), owned by this user and
 // closed to every other user. The receiver's checkDir is the same list.
 func checkPiDir(dir string) error {
+	return checkPrivateDir(dir, "the socket directory")
+}
+
+// checkPrivateDir is checkPiDir with the name of the directory in its reasons,
+// so a Claude socket directory reads as itself.
+func checkPrivateDir(dir, label string) error {
 	if !filepath.IsAbs(dir) {
-		return fmt.Errorf("the socket directory %q is not absolute", dir)
+		return fmt.Errorf("%s %q is not absolute", label, dir)
 	}
 	st, err := os.Lstat(dir)
 	if err != nil {
-		return fmt.Errorf("the socket directory %q: %w", dir, err)
+		return fmt.Errorf("%s %q: %w", label, dir, err)
 	}
 	if st.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("the socket directory %q is a symlink", dir)
+		return fmt.Errorf("%s %q is a symlink", label, dir)
 	}
 	if !st.IsDir() {
-		return fmt.Errorf("the socket directory %q is not a directory", dir)
+		return fmt.Errorf("%s %q is not a directory", label, dir)
 	}
 	if st.Mode().Perm()&0o077 != 0 {
-		return fmt.Errorf("the socket directory %q is not owner-only", dir)
+		return fmt.Errorf("%s %q is not owner-only", label, dir)
 	}
 	if uid, ok := fileUID(st); !ok || uid != uint32(os.Getuid()) {
-		return fmt.Errorf("the socket directory %q is not owned by this user", dir)
+		return fmt.Errorf("%s %q is not owned by this user", label, dir)
 	}
 	return nil
 }
@@ -40,21 +46,27 @@ func checkPiDir(dir string) error {
 // another user may connect to. The receiver creates the socket and chmods it
 // 0600, so anything else is foreign.
 func checkPiEndpoint(path string) error {
+	return checkPrivateSocket(path, "the Pi endpoint")
+}
+
+// checkPrivateSocket is checkPiEndpoint with the name of the socket in its
+// reasons, so a Claude socket reads as itself.
+func checkPrivateSocket(path, label string) error {
 	st, err := os.Lstat(path)
 	if err != nil {
-		return fmt.Errorf("the Pi endpoint %q is not there: %w", path, err)
+		return fmt.Errorf("%s %q is not there: %w", label, path, err)
 	}
 	if st.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("the Pi endpoint %q is a symlink", path)
+		return fmt.Errorf("%s %q is a symlink", label, path)
 	}
 	if st.Mode()&os.ModeSocket == 0 {
-		return fmt.Errorf("the Pi endpoint %q is not a socket", path)
+		return fmt.Errorf("%s %q is not a socket", label, path)
 	}
 	if st.Mode().Perm()&0o077 != 0 {
-		return fmt.Errorf("the Pi endpoint %q is not owner-only", path)
+		return fmt.Errorf("%s %q is not owner-only", label, path)
 	}
 	if uid, ok := fileUID(st); !ok || uid != uint32(os.Getuid()) {
-		return fmt.Errorf("the Pi endpoint %q is not owned by this user", path)
+		return fmt.Errorf("%s %q is not owned by this user", label, path)
 	}
 	return nil
 }

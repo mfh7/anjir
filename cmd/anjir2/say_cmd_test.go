@@ -262,3 +262,39 @@ func TestSayHeldPrintsRefreshLine(t *testing.T) {
 		t.Errorf("stdout = %q, must not say sent to for a held seat", out.String())
 	}
 }
+
+// TestSayCmdPrintsFallbackReason: the fallback prints one second line naming
+// why the native path was not used, and only when there is a reason.
+func TestSayCmdPrintsFallbackReason(t *testing.T) {
+	inTempRepo(t)
+	path := "/r/.anjir2/inbox/architect/x-1.md"
+	why := "the pane has no claude process in the foreground (run /compact in the architect pane, or restart its claude session)"
+	for _, tt := range []struct {
+		name string
+		res  deliver.Result
+		want string
+	}{
+		{
+			"with a reason",
+			deliver.Result{Path: path, Why: why},
+			"sent to architect (inbox file " + path + ")\nwhy not native: " + why + "\n",
+		},
+		{
+			"without a reason",
+			deliver.Result{Path: path},
+			"sent to architect (inbox file " + path + ")\n",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := &recordSay{res: tt.res}
+			var out bytes.Buffer
+			if err := runSay(context.Background(), []string{"--to", "architect", "hello"}, strings.NewReader(""), &out, fake.say); err != nil {
+				t.Fatalf("runSay: %v", err)
+			}
+			if out.String() != tt.want {
+				t.Errorf("stdout = %q, want %q", out.String(), tt.want)
+			}
+			checkOneArchitectSend(t, fake)
+		})
+	}
+}
