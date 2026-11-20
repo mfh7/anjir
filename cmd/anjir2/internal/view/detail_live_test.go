@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/view/internal/draw"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/view/internal/term"
 
 	"github.com/mfh7/anjir/v2/internal/board"
@@ -34,7 +35,7 @@ func testLoop(snap *board.Snapshot, d DetailFunc, out *bytes.Buffer) *liveLoop {
 		size:   func() (int, int) { return 100, 6 },
 		out:    out,
 		now:    frameNow,
-		v:      View{canDetail: d != nil},
+		v:      draw.View{CanDetail: d != nil},
 	}
 	l.reload()
 	return l
@@ -56,7 +57,7 @@ func TestLiveEnterLoadsOnceAndKeysDoNotReload(t *testing.T) {
 	if l.key(term.KeyEnter) {
 		t.Fatal("Enter quits")
 	}
-	if l.v.Mode != ModeDetail || l.v.Open != "T-4" {
+	if l.v.Mode != draw.ModeDetail || l.v.Open != "T-4" {
 		t.Fatalf("Enter: mode %v open %q, want the T-4 detail", l.v.Mode, l.v.Open)
 	}
 	if !slices.Equal(f.calls, []string{"T-4"}) {
@@ -83,7 +84,7 @@ func TestLiveEnterLoadsOnceAndKeysDoNotReload(t *testing.T) {
 	if l.key(term.KeyEsc) {
 		t.Fatal("Esc in the detail view quits")
 	}
-	if l.v.Mode != ModeList || l.v.Selected != "T-4" {
+	if l.v.Mode != draw.ModeList || l.v.Selected != "T-4" {
 		t.Errorf("Esc: mode %v selected %q, want the list with T-4 selected", l.v.Mode, l.v.Selected)
 	}
 	if len(f.calls) != 1 {
@@ -142,7 +143,7 @@ func TestLiveLoaderErrorIsShown(t *testing.T) {
 		t.Errorf("frame lacks the error:\n%s", out.String())
 	}
 	l.key(term.KeyEsc)
-	if l.v.Mode != ModeList {
+	if l.v.Mode != draw.ModeList {
 		t.Error("Esc after an error does not go back")
 	}
 }
@@ -162,7 +163,7 @@ func TestLiveTaskGoneShowsTheError(t *testing.T) {
 	if !strings.Contains(out.String(), "error: no task T-4") {
 		t.Errorf("frame after the task is gone lacks the error:\n%s", out.String())
 	}
-	if l.key(term.KeyEsc) || l.v.Mode != ModeList {
+	if l.key(term.KeyEsc) || l.v.Mode != draw.ModeList {
 		t.Error("Esc does not go back once the task is gone")
 	}
 }
@@ -186,7 +187,7 @@ func TestLiveNilDetailAndEmptyListDoNothing(t *testing.T) {
 	var out bytes.Buffer
 	l := testLoop(&snap, nil, &out)
 	l.key(term.KeyEnter)
-	if l.v.Mode != ModeList {
+	if l.v.Mode != draw.ModeList {
 		t.Errorf("Enter with no detail function: mode %v, want the list", l.v.Mode)
 	}
 
@@ -194,7 +195,7 @@ func TestLiveNilDetailAndEmptyListDoNothing(t *testing.T) {
 	f := &fakeDetail{text: sixLines}
 	l = testLoop(&empty, f.fn, &out)
 	l.key(term.KeyEnter)
-	if l.v.Mode != ModeList || len(f.calls) != 0 {
+	if l.v.Mode != draw.ModeList || len(f.calls) != 0 {
 		t.Errorf("Enter on an empty list: mode %v, loader calls %v, want nothing", l.v.Mode, f.calls)
 	}
 }
@@ -221,8 +222,8 @@ func TestLiveDetailShowsTheTextByteForByte(t *testing.T) {
 	l.size = func() (int, int) { return 100, 40 }
 	l.key(term.KeyEnter)
 
-	rows := strings.Split(RenderDetail(l.v.Open, l.text, 0, 100, 40, false), "\n")
-	n := len(wrapDetail(text, 100))
+	rows := strings.Split(draw.RenderDetail(l.v.Open, l.text, 0, 100, 40, false), "\n")
+	n := len(draw.WrapDetail(text, 100))
 	if got := strings.Join(rows[1:1+n], "\n"); got != text {
 		t.Errorf("the lines shown are %q, want the text %q", got, text)
 	}

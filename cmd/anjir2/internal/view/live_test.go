@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/view/internal/draw"
 )
 
 // TestOnceNoLedger: one frame of an empty repository, no escape codes.
@@ -47,7 +49,7 @@ func TestOnceUnreadableLedger(t *testing.T) {
 // TestPaintFramesTheRedraw: a redraw starts at the home position, ends by
 // clearing the rest of the screen, and erases each line but the last.
 func TestPaintFramesTheRedraw(t *testing.T) {
-	p := paintView(loadFrame(t.TempDir(), nil, nil), View{}, 80, 24, time.Date(2026, 11, 10, 14, 5, 9, 0, time.UTC), false)
+	p := paintView(loadFrame(t.TempDir(), nil, nil), draw.View{}, 80, 24, time.Date(2026, 11, 10, 14, 5, 9, 0, time.UTC), false)
 	if !strings.HasPrefix(p, "\x1b[H") || !strings.HasSuffix(p, "\x1b[K\x1b[J") {
 		t.Errorf("redraw not framed by home and clear: %q", p)
 	}

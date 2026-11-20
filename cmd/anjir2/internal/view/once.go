@@ -5,6 +5,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/view/internal/draw"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/view/internal/term"
 
 	"github.com/mfh7/anjir/v2/internal/board"
@@ -31,7 +32,7 @@ func OnceWith(repo string, out io.Writer, width, height int, probe board.PanePro
 	if err != nil {
 		snap.Err = err.Error()
 	}
-	frame := Render(snap, width, height, time.Now(), false)
+	frame := draw.Render(snap, width, height, time.Now(), false)
 	if _, werr := io.WriteString(out, frame+"\n"); werr != nil {
 		return werr
 	}

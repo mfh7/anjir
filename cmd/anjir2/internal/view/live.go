@@ -10,10 +10,15 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/view/internal/draw"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/view/internal/term"
 
 	"github.com/mfh7/anjir/v2/internal/board"
 )
+
+// DetailFunc is the detail function of the board; it is draw.DetailFunc, kept
+// here so cmd/anjir2 names it through this package.
+type DetailFunc = draw.DetailFunc
 
 // ErrUpdated is returned by RunLive when the executable changed and the board
 // must be restarted.
@@ -35,7 +40,7 @@ func RunWith(repo string, probe board.PaneProbe) error {
 // RunWithDetail shows the board of repo on the terminal until q, Esc or Ctrl-C.
 // It redraws every second, at once on a resize, and at once on every key: the
 // arrows, PageUp and PageDown, Home and End move the selection and scroll the
-// body (see View). Enter opens the detail of the selected task: the text the
+// body (see draw.View). Enter opens the detail of the selected task: the text the
 // detail function returns for it, reloaded every second while it is open. Esc
 // and q go back from the detail, and quit from the list. It uses the alternate
 // screen, hides the cursor, and restores the screen, the cursor and the line
@@ -79,7 +84,7 @@ func RunLive(repo string, probe board.PaneProbe, detail DetailFunc, updated func
 		out:     os.Stdout,
 		now:     time.Now,
 		updated: updated,
-		v:       View{canDetail: detail != nil},
+		v:       draw.View{CanDetail: detail != nil},
 	}
 	l.reload()
 	l.show()
@@ -122,7 +127,7 @@ type liveLoop struct {
 	// text is the detail text of the open task, or "error: ..." when the
 	// detail function failed. It is kept here, not in the view.
 	text string
-	v    View
+	v    draw.View
 }
 
 // reload reads the ledger and the panes into the snapshot.
@@ -151,7 +156,7 @@ func (l *liveLoop) tick() error {
 		return ErrUpdated
 	}
 	l.reload()
-	if l.v.Mode == ModeDetail {
+	if l.v.Mode == draw.ModeDetail {
 		l.load()
 	}
 	l.show()
@@ -162,17 +167,17 @@ func (l *liveLoop) tick() error {
 // that opens a detail loads its text once, here.
 func (l *liveLoop) key(k term.Key) bool {
 	_, h := l.size()
-	room := bodyRoom(l.snap, h)
-	if l.v.Mode == ModeDetail {
-		room = detailRoom(h)
+	room := draw.BodyRoom(l.snap, h)
+	if l.v.Mode == draw.ModeDetail {
+		room = draw.DetailRoom(h)
 	}
 	was := l.v.Mode
-	next, quit := l.v.place(l.snap, h).Apply(k, l.snap, room)
+	next, quit := l.v.Place(l.snap, h).Apply(k, l.snap, room)
 	l.v = next
 	if quit {
 		return true
 	}
-	if was == ModeList && l.v.Mode == ModeDetail {
+	if was == draw.ModeList && l.v.Mode == draw.ModeDetail {
 		l.load()
 	}
 	l.show()
@@ -183,10 +188,10 @@ func (l *liveLoop) key(k term.Key) bool {
 // line count is set for the frame's width, and DetailTop is kept within it.
 func (l *liveLoop) show() {
 	w, h := l.size()
-	l.v = l.v.place(l.snap, h)
-	if l.v.Mode == ModeDetail {
-		l.v = l.v.withText(len(wrapDetail(l.text, lineWidth(w))), detailRoom(h))
-		io.WriteString(l.out, paintFrame(RenderDetail(l.v.Open, l.text, l.v.DetailTop, w, h, l.color)))
+	l.v = l.v.Place(l.snap, h)
+	if l.v.Mode == draw.ModeDetail {
+		l.v = l.v.WithText(len(draw.WrapDetail(l.text, draw.LineWidth(w))), draw.DetailRoom(h))
+		io.WriteString(l.out, paintFrame(draw.RenderDetail(l.v.Open, l.text, l.v.DetailTop, w, h, l.color)))
 		return
 	}
 	io.WriteString(l.out, paintView(l.snap, l.v, w, h, l.now(), l.color))
@@ -204,8 +209,8 @@ func loadFrame(repo string, probe board.PaneProbe, header *board.HeaderCache) bo
 }
 
 // paintView is the bytes of one redraw of the frame of s under v.
-func paintView(s board.Snapshot, v View, w, h int, now time.Time, color bool) string {
-	return paintFrame(RenderView(s, v, w, h, now, color))
+func paintView(s board.Snapshot, v draw.View, w, h int, now time.Time, color bool) string {
+	return paintFrame(draw.RenderView(s, v, w, h, now, color))
 }
 
 // paintFrame is the bytes of one redraw of a frame: the cursor goes home, each
