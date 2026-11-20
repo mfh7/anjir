@@ -1,6 +1,6 @@
 //go:build !windows
 
-package app
+package seatblock
 
 import (
 	"os"
@@ -37,19 +37,19 @@ func TestRulesNoticeFIFO(t *testing.T) {
 		t.Skipf("mkfifo: %v", err)
 	}
 	done := make(chan string, 1)
-	go func() { done <- rulesNotice() }()
+	go func() { done <- RulesNotice() }()
 	select {
 	case line := <-done:
 		if !strings.Contains(line, "anjir2 rule ls") {
-			t.Fatalf("rulesNotice = %q, want the one line naming anjir2 rule ls", line)
+			t.Fatalf("RulesNotice = %q, want the one line naming anjir2 rule ls", line)
 		}
 	case <-time.After(200 * time.Millisecond):
 		goroutineDump(t)
-		t.Fatal("rulesNotice blocked on a FIFO")
+		t.Fatal("RulesNotice blocked on a FIFO")
 	}
 }
 
-// noticeWithin waits for one rulesNotice result and fails the test when it does
+// noticeWithin waits for one RulesNotice result and fails the test when it does
 // not arrive within one second.
 func noticeWithin(t *testing.T, done <-chan string) string {
 	t.Helper()
@@ -58,7 +58,7 @@ func noticeWithin(t *testing.T, done <-chan string) string {
 		return line
 	case <-time.After(time.Second):
 		goroutineDump(t)
-		t.Fatal("rulesNotice did not return within 1s")
+		t.Fatal("RulesNotice did not return within 1s")
 		return ""
 	}
 }
@@ -122,7 +122,7 @@ func TestRulesNoticeSwap(t *testing.T) {
 				return
 			default:
 			}
-			results <- rulesNotice()
+			results <- RulesNotice()
 		}
 	}()
 	t.Cleanup(func() { close(stopNotice) })
@@ -137,10 +137,10 @@ func TestRulesNoticeSwap(t *testing.T) {
 		<-req.done
 		calls++
 		if line != "" && !strings.Contains(line, "anjir2 rule ls") {
-			t.Fatalf("rulesNotice during a swap = %q, want silence or the one line naming anjir2 rule ls", line)
+			t.Fatalf("RulesNotice during a swap = %q, want silence or the one line naming anjir2 rule ls", line)
 		}
 	}
 	if calls == 0 {
-		t.Fatal("no rulesNotice call ran during the swap")
+		t.Fatal("no RulesNotice call ran during the swap")
 	}
 }

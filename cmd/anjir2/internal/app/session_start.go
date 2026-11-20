@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/refresher"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/seatblock"
 	"github.com/mfh7/anjir/v2/internal/deliver"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
@@ -18,23 +19,6 @@ import (
 const (
 	// sessionStartStdinLimit bounds the SessionStart hook JSON read from stdin.
 	sessionStartStdinLimit = 1 << 20
-	// sessionStartBlockLimit is the size bound of the whole seat block. Claude
-	// Code saves a longer hook output to a file and shows only a preview, so the
-	// handoff would never be seen. Decisions and tickets shrink to fit; the
-	// handoff is printed in full.
-	sessionStartBlockLimit = 16 << 10
-	// sessionStartDecisions is the most decisions printed; the older ones are
-	// counted in a final line.
-	sessionStartDecisions = 40
-	// sessionStartDecisionRunes is the most runes of a decision question printed.
-	sessionStartDecisionRunes = 100
-	// sessionStartTickets is the most ticket lines printed; the rest are
-	// counted in a final line.
-	sessionStartTickets = 50
-	// sessionStartTitleRunes is the most runes of a ticket title printed.
-	sessionStartTitleRunes = 80
-	// decisionsWinLine follows the DECISIONS section, before the handoff.
-	decisionsWinLine = "Decisions win over the handoff.\n"
 )
 
 // sessionStartSources are the values of the hook's source field that the
@@ -115,9 +99,9 @@ func (a *App) printSeatContext(repo, seat, source string, tasks []ledger.Task, s
 	if err != nil {
 		return err
 	}
-	block := rulesSection(settingsProject(repo), seat)
-	block += rulesOutOfDateNotice(seat)
-	block += rulesNotice()
+	block := seatblock.RulesSection(settingsProject(repo), seat)
+	block += seatblock.RulesOutOfDateNotice(seat)
+	block += seatblock.RulesNotice()
 	causes, err := stoppedCausesFor(repo, tasks)
 	if err != nil {
 		return err
@@ -182,7 +166,7 @@ func seatPaneKey(seat string) string {
 // seatContextBlock is the text the SessionStart hook prints for a seat: the
 // decisions (one line each, open ones marked OPEN), a line that says they win,
 // the handoff, the open tickets and the skill line. The block is at most
-// sessionStartBlockLimit bytes unless the handoff alone is larger; the handoff
+// seatblock.BlockLimit bytes unless the handoff alone is larger; the handoff
 // is never cut. Decisions get half of the room left after the fixed parts, the
 // tickets the rest. `anjir2 status` prints the same block and then its own
 // sections, so the two share this one builder; each reads the decisions once and
@@ -194,7 +178,7 @@ func (a *App) seatContextBlock(repo, seat, source string, tasks []ledger.Task, d
 	}
 
 	header := fmt.Sprintf("anjir2 context refresh for the %s seat (%s)\n\n", seat, source)
-	handoffText := handoffSection(handoff, at, hasHandoff)
+	handoffText := seatblock.HandoffSection(handoff, at, hasHandoff)
 	proj := settingsProject(repo)
 	skill := fmt.Sprintf("Your skill: anjir2-%s. Continue from the handoff above.\n", proj.Role(seat))
 	userLine := ""
@@ -204,16 +188,16 @@ func (a *App) seatContextBlock(repo, seat, source string, tasks []ledger.Task, d
 	// The fixed parts: header, the user language line, the win line with its
 	// blank line, the handoff with its blank line, the blank line after the
 	// tickets, and the skill line.
-	room := sessionStartBlockLimit - len(header) - len(userLine) - len(decisionsWinLine) - 1 -
+	room := seatblock.BlockLimit - len(header) - len(userLine) - len(seatblock.WinLine) - 1 -
 		len(handoffText) - 1 - 1 - len(skill)
 
-	decisionsText := decisionsSection(decisions, room/2)
-	ticketsText := ticketsSection(tasks, causes, room-len(decisionsText))
+	decisionsText := seatblock.DecisionsSection(decisions, room/2)
+	ticketsText := seatblock.TicketsSection(tasks, causes, room-len(decisionsText))
 	var b strings.Builder
 	b.WriteString(header)
 	b.WriteString(userLine)
 	b.WriteString(decisionsText)
-	b.WriteString(decisionsWinLine)
+	b.WriteString(seatblock.WinLine)
 	b.WriteString("\n")
 	b.WriteString(handoffText)
 	b.WriteString("\n")
@@ -266,128 +250,6 @@ func seatOfPane(l *ledger.Ledger, pane string) (string, error) {
 		return "architect", nil
 	}
 	return "", nil
-}
-
-// handoffSection is the HANDOFF block: the stored text and the time it was
-// written, or the single line that says there is none.
-func handoffSection(text string, at time.Time, ok bool) string {
-	if !ok {
-		return "HANDOFF: none stored\n"
-	}
-	return fmt.Sprintf("HANDOFF (written %s)\n%s\n", at.UTC().Format(time.RFC3339), text)
-}
-
-// decisionsSection is the DECISIONS block: one line per decision, the newest
-// sessionStartDecisions at most. While the block would exceed budget bytes the
-// oldest printed decision is dropped too. A final line counts the older ones and
-// names the full text. With no decisions it is the one-line "none" form.
-func decisionsSection(decisions []ledger.Decision, budget int) string {
-	if len(decisions) == 0 {
-		return "DECISIONS: none recorded\n"
-	}
-	const head = "DECISIONS\n"
-	lines := make([]string, 0, sessionStartDecisions)
-	for _, x := range decisions[max(0, len(decisions)-sessionStartDecisions):] {
-		lines = append(lines, decisionLine(x))
-	}
-	// kept counts the newest lines that fit with the final line they need.
-	used, kept := len(head), 0
-	for kept < len(lines) {
-		line := lines[len(lines)-1-kept]
-		if used+len(line)+len(decisionsFinal(len(decisions)-kept-1)) > budget {
-			break
-		}
-		used += len(line)
-		kept++
-	}
-	var b strings.Builder
-	b.WriteString(head)
-	for _, line := range lines[len(lines)-kept:] {
-		b.WriteString(line)
-	}
-	b.WriteString(decisionsFinal(len(decisions) - kept))
-	return b.String()
-}
-
-// decisionLine is one decision: its id, time, who decided, OPEN for an open one
-// (which has no decider, so "-") and the question on one line, cut to
-// sessionStartDecisionRunes. The answer and the reason stay in `anjir2 decision ls`.
-func decisionLine(x ledger.Decision) string {
-	who, marker := x.DecidedBy, ""
-	if x.Open {
-		who, marker = "-", "OPEN "
-	}
-	return fmt.Sprintf("D-%d  %s  by %s  %s%s\n", x.ID, x.Time.Format("2006-01-02 15:04"), who,
-		marker, cutRunes(flatLine(x.Question), sessionStartDecisionRunes))
-}
-
-// decisionsFinal is the last line of the DECISIONS block: how many older
-// decisions are not printed, or only the pointer when none are left out.
-func decisionsFinal(dropped int) string {
-	if dropped == 0 {
-		return "Full text: anjir2 decision ls\n"
-	}
-	return fmt.Sprintf("... %d older decisions; full text: anjir2 decision ls\n", dropped)
-}
-
-// ticketsSection is the OPEN TICKETS block: every task that is not done or
-// closed. A stopped ticket needs a decision of the manager, so stopped tickets
-// come first; the others keep the order of the ledger. At most
-// sessionStartTickets lines are printed, and only while they fit budget bytes;
-// a line counts the rest.
-func ticketsSection(tasks []ledger.Task, causes map[string]string, budget int) string {
-	var stopped, others []ledger.Task
-	for _, t := range tasks {
-		switch t.Status {
-		case "done", "closed":
-		case "stopped":
-			stopped = append(stopped, t)
-		default:
-			others = append(others, t)
-		}
-	}
-	open := append(stopped, others...)
-	if len(open) == 0 {
-		return "OPEN TICKETS: none\n"
-	}
-	const head = "OPEN TICKETS\n"
-	used, printed := len(head), 0
-	for printed < min(len(open), sessionStartTickets) {
-		line := ticketLine(open[printed], causes)
-		if used+len(line)+len(ticketsMore(len(open)-printed-1)) > budget {
-			break
-		}
-		used += len(line)
-		printed++
-	}
-	var b strings.Builder
-	b.WriteString(head)
-	for _, t := range open[:printed] {
-		b.WriteString(ticketLine(t, causes))
-	}
-	if printed < len(open) {
-		b.WriteString(ticketsMore(len(open) - printed))
-	}
-	return b.String()
-}
-
-// ticketLine is one open ticket: id, status, title and a stopped ticket's cause.
-func ticketLine(t ledger.Task, causes map[string]string) string {
-	return fmt.Sprintf("%s  %s  %s%s\n", t.ID, t.Status, ticketTitle(t.Title), causeSuffix(t, causes))
-}
-
-// ticketsMore is the line that counts the open tickets not printed. With none
-// left out it is empty, so its length is zero.
-func ticketsMore(n int) string {
-	if n <= 0 {
-		return ""
-	}
-	return fmt.Sprintf("... and %d more\n", n)
-}
-
-// ticketTitle is a title on one line, cut to sessionStartTitleRunes.
-func ticketTitle(title string) string {
-	return cutRunes(flatLine(title), sessionStartTitleRunes)
 }
 
 // recordRefreshConfirmed stores the time of a /clear refresh of a seat. It

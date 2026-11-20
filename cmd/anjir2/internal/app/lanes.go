@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/seatblock"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
@@ -234,7 +235,7 @@ func seatProfile(p config.Project, seat string) string {
 // seat. A user file that does not parse leaves the user rules out; the project
 // rules are still delivered.
 func seatUserRulesBlock(p config.Project, seat string) string {
-	block, _ := seatRulesBlock(p, seat)
+	block, _ := seatblock.SeatRulesBlock(p, seat)
 	return block
 }
 

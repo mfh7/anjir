@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/refresher"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/seatblock"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
@@ -480,7 +481,7 @@ func TestSessionStartDecisionQuestionCut(t *testing.T) {
 }
 
 // TestSessionStartBlockSize: 200 decisions with 2 KB answers, a 7 KB handoff and
-// 50 tickets make a block under sessionStartBlockLimit; the handoff is in full
+// 50 tickets make a block under seatblock.BlockLimit; the handoff is in full
 // and the order and the skill line hold.
 func TestSessionStartBlockSize(t *testing.T) {
 	repo := sessionLedger(t, sessionSettings())
@@ -505,8 +506,8 @@ func TestSessionStartBlockSize(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SessionStartContext: %v", err)
 	}
-	if len(out) >= sessionStartBlockLimit {
-		t.Errorf("block is %d bytes, want under %d", len(out), sessionStartBlockLimit)
+	if len(out) >= seatblock.BlockLimit {
+		t.Errorf("block is %d bytes, want under %d", len(out), seatblock.BlockLimit)
 	}
 	if !strings.Contains(out, strings.TrimSuffix(handoff, "\n")+"\n") {
 		t.Error("the handoff is not printed in full")

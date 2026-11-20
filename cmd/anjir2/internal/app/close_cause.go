@@ -94,14 +94,3 @@ func lastCause(events []ledger.Event) string {
 	}
 	return ""
 }
-
-// causeSuffix is the cause note a stopped ticket's line ends with.
-func causeSuffix(t ledger.Task, causes map[string]string) string {
-	if t.Status != "stopped" {
-		return ""
-	}
-	if c := causes[t.ID]; c != "" && c != "unset" {
-		return " (cause: " + c + ")"
-	}
-	return " (cause not set)"
-}

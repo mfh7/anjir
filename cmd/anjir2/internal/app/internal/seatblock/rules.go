@@ -1,4 +1,8 @@
-package app
+// Package seatblock builds the seat block session start prints: the rules
+// section, the decisions and the open tickets, with the byte budget that keeps
+// the block under the hook output limit. It is text building only: the hook,
+// the ledger and the pane wiring stay in app.
+package seatblock
 
 import (
 	"fmt"
@@ -10,10 +14,10 @@ import (
 	"github.com/mfh7/anjir/v2/internal/rules"
 )
 
-// rulesNotice is the one line session start adds when the user's rules file
+// RulesNotice is the one line session start adds when the user's rules file
 // does not parse or differs from its history. It never fails and never blocks
 // on the rules file: a missing store or history is silence.
-func rulesNotice() string {
+func RulesNotice() string {
 	store, err := rules.NewStore()
 	if err != nil {
 		return ""
@@ -32,13 +36,13 @@ func rulesNotice() string {
 	return ""
 }
 
-// rulesSection is the USER RULES section session start adds for a seat. It
+// RulesSection is the USER RULES section session start adds for a seat. It
 // renders the merged user and project rules that apply to the seat, before the
 // decisions, and one "rules: ..." line per note. A user file that does not
 // parse or an unreadable history leaves the user rules out; the project rules
 // are still delivered.
-func rulesSection(p config.Project, seat string) string {
-	block, notes := seatRulesBlock(p, seat)
+func RulesSection(p config.Project, seat string) string {
+	block, notes := SeatRulesBlock(p, seat)
 	var b strings.Builder
 	if block != "" {
 		heading := "USER RULES (~/.anjir2/rules.toml)"
@@ -53,11 +57,11 @@ func rulesSection(p config.Project, seat string) string {
 	return b.String()
 }
 
-// seatRulesBlock loads the user rules and the project rules of p, merges them,
+// SeatRulesBlock loads the user rules and the project rules of p, merges them,
 // and returns the block for the seat plus the notes of the merge and of every
 // skipped project rule. A broken history keeps the user rules for the lock
 // check only, so no user rule text reaches the seat.
-func seatRulesBlock(p config.Project, seat string) (string, []string) {
+func SeatRulesBlock(p config.Project, seat string) (string, []string) {
 	userRules, entries, lockOnly, note := loadUserRules()
 	projectRules, notes := projectRules(p)
 	merged, mergeNotes := rules.Merge(userRules, projectRules)
@@ -129,9 +133,9 @@ func projectRules(p config.Project) (map[string]rules.Rule, []string) {
 	return out, notes
 }
 
-// rulesOutOfDateNotice is the one line session start adds when the installed
+// RulesOutOfDateNotice is the one line session start adds when the installed
 // seat skills are older than the rules file.
-func rulesOutOfDateNotice(seat string) string {
+func RulesOutOfDateNotice(seat string) string {
 	if install.RulesOutOfDate(seat) {
 		return "rules: the installed seat skills are older than ~/.anjir2/rules.toml; run anjir2 install\n"
 	}

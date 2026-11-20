@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/refresher"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/seatblock"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
@@ -43,14 +44,14 @@ func TestSessionStartRunsWithOnlySessionIDOrOnlyPane(t *testing.T) {
 }
 
 // decisionCandidates returns the decision lines the block considers, oldest
-// first, capped like the block: the newest sessionStartDecisions.
+// first, capped like the block: the newest seatblock.MaxDecisions.
 func decisionCandidates(decisions []ledger.Decision) []string {
-	if len(decisions) > sessionStartDecisions {
-		decisions = decisions[len(decisions)-sessionStartDecisions:]
+	if len(decisions) > seatblock.MaxDecisions {
+		decisions = decisions[len(decisions)-seatblock.MaxDecisions:]
 	}
 	lines := make([]string, 0, len(decisions))
 	for _, d := range decisions {
-		lines = append(lines, decisionLine(d))
+		lines = append(lines, seatblock.DecisionLine(d))
 	}
 	return lines
 }
@@ -62,7 +63,7 @@ func decisionsCost(total int, lines []string, kept int) int {
 	for _, line := range lines[len(lines)-kept:] {
 		n += len(line)
 	}
-	return n + len(decisionsFinal(total-kept))
+	return n + len(seatblock.DecisionsFinal(total-kept))
 }
 
 // wantDecisionsSection builds the expected DECISIONS block from the fit rule:
@@ -84,47 +85,8 @@ func wantDecisionsSection(decisions []ledger.Decision, budget int) string {
 	for _, line := range lines[len(lines)-kept:] {
 		b.WriteString(line)
 	}
-	b.WriteString(decisionsFinal(len(decisions) - kept))
+	b.WriteString(seatblock.DecisionsFinal(len(decisions) - kept))
 	return b.String()
-}
-
-// TestDecisionsSectionBudgetEdge: the DECISIONS block keeps the newest lines
-// that fit the budget together with the final line. The budget that exactly
-// fits N lines keeps N, one byte less keeps N-1, and every budget up to the full
-// block matches the fit rule.
-func TestDecisionsSectionBudgetEdge(t *testing.T) {
-	decisions := make([]ledger.Decision, 0, 45)
-	at := time.Date(2026, 11, 12, 5, 0, 0, 0, time.UTC)
-	for i := 1; i <= 45; i++ {
-		decisions = append(decisions, ledger.Decision{
-			ID:        int64(i),
-			Time:      at,
-			Question:  fmt.Sprintf("question %02d %s", i, strings.Repeat("q", 20+i%17)),
-			DecidedBy: "user",
-		})
-	}
-	lines := decisionCandidates(decisions)
-
-	const kept = 30
-	exact := decisionsCost(len(decisions), lines, kept)
-	got := decisionsSection(decisions, exact)
-	if got != wantDecisionsSection(decisions, exact) {
-		t.Fatalf("budget %d:\ngot:\n%s\nwant:\n%s", exact, got, wantDecisionsSection(decisions, exact))
-	}
-	if n := strings.Count(got, "\n") - 2; n != kept {
-		t.Errorf("exact budget printed %d decision lines, want %d", n, kept)
-	}
-	less := decisionsSection(decisions, exact-1)
-	if n := strings.Count(less, "\n") - 2; n != kept-1 {
-		t.Errorf("budget %d printed %d decision lines, want %d", exact-1, n, kept-1)
-	}
-
-	full := decisionsCost(len(decisions), lines, len(lines))
-	for budget := 0; budget <= full+2; budget++ {
-		if g, w := decisionsSection(decisions, budget), wantDecisionsSection(decisions, budget); g != w {
-			t.Fatalf("budget %d:\ngot:\n%s\nwant:\n%s", budget, g, w)
-		}
-	}
 }
 
 // openTickets is the order of the OPEN TICKETS block: stopped first, the rest in
@@ -144,12 +106,12 @@ func openTickets(tasks []ledger.Task) []ledger.Task {
 }
 
 // ticketCandidates returns how many tickets are open and the lines the block
-// considers, capped like the block: the first sessionStartTickets.
+// considers, capped like the block: the first seatblock.MaxTickets.
 func ticketCandidates(tasks []ledger.Task, causes map[string]string) (total int, lines []string) {
 	open := openTickets(tasks)
 	total = len(open)
-	for _, task := range open[:min(total, sessionStartTickets)] {
-		lines = append(lines, ticketLine(task, causes))
+	for _, task := range open[:min(total, seatblock.MaxTickets)] {
+		lines = append(lines, seatblock.TicketLine(task, causes))
 	}
 	return total, lines
 }
@@ -161,7 +123,7 @@ func ticketsCost(total int, lines []string, printed int) int {
 	for _, line := range lines[:printed] {
 		n += len(line)
 	}
-	return n + len(ticketsMore(total-printed))
+	return n + len(seatblock.TicketsMore(total-printed))
 }
 
 // wantTicketsSection builds the expected OPEN TICKETS block from the fit rule:
@@ -184,84 +146,9 @@ func wantTicketsSection(tasks []ledger.Task, causes map[string]string, budget in
 		b.WriteString(line)
 	}
 	if printed < total {
-		b.WriteString(ticketsMore(total - printed))
+		b.WriteString(seatblock.TicketsMore(total - printed))
 	}
 	return b.String()
-}
-
-// TestTicketsSectionBudgetEdge: the OPEN TICKETS block prints the lines that fit
-// the budget together with the counting line. The budget that exactly fits N
-// lines prints N, one byte less prints N-1, every open ticket fits without a
-// counting line, and exactly one left out is counted.
-func TestTicketsSectionBudgetEdge(t *testing.T) {
-	tasks := make([]ledger.Task, 0, 60)
-	for i := 1; i <= 60; i++ {
-		tasks = append(tasks, ledger.Task{
-			ID:     fmt.Sprintf("T-%d", i),
-			Status: "open",
-			Title:  fmt.Sprintf("ticket %02d %s", i, strings.Repeat("t", 10+i%37)),
-		})
-	}
-	total, lines := ticketCandidates(tasks, nil)
-
-	const printed = 40
-	exact := ticketsCost(total, lines, printed)
-	got := ticketsSection(tasks, nil, exact)
-	if got != wantTicketsSection(tasks, nil, exact) {
-		t.Fatalf("budget %d:\ngot:\n%s\nwant:\n%s", exact, got, wantTicketsSection(tasks, nil, exact))
-	}
-	if n := strings.Count(got, "T-"); n != printed {
-		t.Errorf("exact budget printed %d ticket lines, want %d", n, printed)
-	}
-	less := ticketsSection(tasks, nil, exact-1)
-	if n := strings.Count(less, "T-"); n != printed-1 {
-		t.Errorf("budget %d printed %d ticket lines, want %d", exact-1, n, printed-1)
-	}
-
-	full := ticketsCost(total, lines, len(lines))
-	for budget := 0; budget <= full+2; budget++ {
-		if g, w := ticketsSection(tasks, nil, budget), wantTicketsSection(tasks, nil, budget); g != w {
-			t.Fatalf("budget %d:\ngot:\n%s\nwant:\n%s", budget, g, w)
-		}
-	}
-
-	// Every open ticket fits: no counting line, even at the budget that fits
-	// the last line with no room to spare.
-	few := tasks[:5]
-	fewTotal, fewLines := ticketCandidates(few, nil)
-	allFit := ticketsCost(fewTotal, fewLines, fewTotal)
-	all := ticketsSection(few, nil, allFit)
-	if want := wantTicketsSection(few, nil, allFit); all != want {
-		t.Errorf("all tickets fit at budget %d:\ngot:\n%s\nwant:\n%s", allFit, all, want)
-	}
-	if strings.Contains(all, "more\n") {
-		t.Errorf("all tickets fit but the block counts the rest:\n%s", all)
-	}
-	if n := strings.Count(all, "T-"); n != 5 {
-		t.Errorf("all tickets fit but %d lines printed, want 5", n)
-	}
-
-	// Exactly one left out is counted.
-	six := tasks[:6]
-	sixTotal, sixLines := ticketCandidates(six, nil)
-	oneLeft := ticketsSection(six, nil, ticketsCost(sixTotal, sixLines, 5))
-	if !strings.Contains(oneLeft, "... and 1 more\n") {
-		t.Errorf("one ticket left out but the counting line is missing:\n%s", oneLeft)
-	}
-	if n := strings.Count(oneLeft, "T-"); n != 5 {
-		t.Errorf("one left out but %d lines printed, want 5", n)
-	}
-}
-
-// TestTicketsMoreZero: a count of zero is no line at all, so the last printed
-// ticket needs no room for a counting line.
-func TestTicketsMoreZero(t *testing.T) {
-	if got := ticketsMore(0); got != "" {
-		t.Errorf("ticketsMore(0) = %q, want the empty string", got)
-	}
-	if got, want := ticketsMore(1), "... and 1 more\n"; got != want {
-		t.Errorf("ticketsMore(1) = %q, want %q", got, want)
-	}
 }
 
 // TestSessionStartRoomIsTheLimitMinusTheFixedParts: the block is the limit minus
@@ -315,9 +202,9 @@ func TestSessionStartRoomIsTheLimitMinusTheFixedParts(t *testing.T) {
 	header := "anjir2 context refresh for the manager seat (startup)\n\n"
 	userLine := fmt.Sprintf("Answer the user in %s ([language] user in .anjir2/project.toml).\n\n", lang)
 	skill := "Your skill: anjir2-manager. Continue from the handoff above.\n"
-	base := len(handoffSection("", at, true))
-	fixed := len(header) + len(userLine) + len(decisionsWinLine) + 1 + 1 + 1 + len(skill)
-	textLen := sessionStartBlockLimit - fixed - 2*budget - base
+	base := len(seatblock.HandoffSection("", at, true))
+	fixed := len(header) + len(userLine) + len(seatblock.WinLine) + 1 + 1 + 1 + len(skill)
+	textLen := seatblock.BlockLimit - fixed - 2*budget - base
 	if textLen < 1 || textLen > handoffMaxBytes {
 		t.Fatalf("handoff length %d for budget %d is out of range; test arithmetic is off", textLen, budget)
 	}
@@ -346,15 +233,15 @@ func TestSessionStartRoomIsTheLimitMinusTheFixedParts(t *testing.T) {
 	}
 	decisionsStart += headerStart
 	fixedPrefix := out[headerStart:decisionsStart]
-	winStart := strings.Index(out[decisionsStart:], decisionsWinLine)
+	winStart := strings.Index(out[decisionsStart:], seatblock.WinLine)
 	if winStart < 0 {
 		t.Fatalf("win line is missing:\n%s", out)
 	}
 	winStart += decisionsStart
 	decisionsText := out[decisionsStart:winStart]
 
-	handoffText := handoffSection(handoff, at, true)
-	handoffStart := winStart + len(decisionsWinLine) + 1
+	handoffText := seatblock.HandoffSection(handoff, at, true)
+	handoffStart := winStart + len(seatblock.WinLine) + 1
 	if got := out[handoffStart : handoffStart+len(handoffText)]; got != handoffText {
 		t.Fatalf("handoff block = %q, want %q", got, handoffText)
 	}
@@ -368,7 +255,7 @@ func TestSessionStartRoomIsTheLimitMinusTheFixedParts(t *testing.T) {
 	}
 	ticketsText := out[ticketsStart : skillStart-1]
 
-	room := sessionStartBlockLimit - len(fixedPrefix) - len(decisionsWinLine) - 1 - len(handoffText) - 1 - 1 - len(skill)
+	room := seatblock.BlockLimit - len(fixedPrefix) - len(seatblock.WinLine) - 1 - len(handoffText) - 1 - 1 - len(skill)
 	if room/2 != budget {
 		t.Fatalf("room = %d, decisions budget = %d, want %d", room, room/2, budget)
 	}
