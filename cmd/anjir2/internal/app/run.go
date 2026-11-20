@@ -70,6 +70,11 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 		if err := a.rememberManagerPane(ctx, hc, l, repo, pane); err != nil {
 			return "", err
 		}
+		// The pane that was just stored is the architect's anchor; the stack
+		// runs before the board opens, so the board never splits it.
+		if hc.StackPane != "" {
+			a.stackBelow(ctx, hc, pane, hc.StackPane)
+		}
 	}
 
 	dirty, err := dirtyFiles(repo)
@@ -144,6 +149,56 @@ func (a *App) rememberManagerPane(ctx context.Context, hc *herdr.Owned, l *ledge
 		fmt.Fprintf(a.stderr(), "anjir2: manager pane not labelled: %v\n", err)
 	}
 	return nil
+}
+
+// stackBelow moves architect under manager, so the architect sits under the
+// manager in the manager's tab and the workers and the board keep the worker
+// column to themselves. Both panes must belong to the repository first, so a
+// stack never moves a pane of another repository. The stack has its own bound:
+// the caller goes on whatever happens. A failure is one stderr line and
+// nothing more; no pane is closed and nothing is retried.
+func (a *App) stackBelow(ctx context.Context, hc *herdr.Owned, manager, architect string) {
+	if manager == "" || architect == "" {
+		return
+	}
+	sctx, cancel := context.WithTimeout(ctx, hc.StackBound())
+	defer cancel()
+	for _, pane := range []string{manager, architect} {
+		if err := hc.Owns(sctx, pane); err != nil {
+			fmt.Fprintf(a.stderr(), "anjir2: architect pane not stacked: %v\n", err)
+			return
+		}
+	}
+	id, err := hc.StackBelow(sctx, manager, architect)
+	if err != nil {
+		fmt.Fprintf(a.stderr(), "anjir2: architect pane not stacked: %v\n", err)
+		return
+	}
+	if id == "" || id == architect {
+		return
+	}
+	// A cross-workspace move gives the pane a new id. Keep it here so the board
+	// split of this run uses the pane's real id, then store it.
+	hc.StackPane = id
+	if hc.StackMoved != nil {
+		hc.StackMoved(architect, id)
+	}
+}
+
+// stackArchitectPane puts the architect pane under the manager pane when the
+// ledger remembers the manager. Without a stored manager pane there is nowhere
+// to put it, so nothing happens and herdr is not asked: the first anjir2 run
+// stacks it.
+func (a *App) stackArchitectPane(ctx context.Context, hc *herdr.Owned, l *ledger.Ledger, architect string) {
+	manager, ok, err := l.Setting(managerPaneKey)
+	if err != nil {
+		fmt.Fprintf(a.stderr(), "anjir2: architect pane not stacked: %v\n", err)
+		return
+	}
+	if !ok || manager == "" {
+		return
+	}
+	a.stackBelow(ctx, hc, manager, architect)
 }
 
 // flowDeps builds the flow wiring Run and Resume share: the real git adapter,

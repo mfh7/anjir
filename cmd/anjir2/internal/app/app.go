@@ -259,11 +259,67 @@ func (a *App) herdrClient(repo string) *herdr.Owned {
 	// The anjir2 process itself runs in the manager pane; herdr exports its
 	// pane id, and using it as the anchor keeps the manager its width.
 	c.WorkerColumn = os.Getenv("HERDR_PANE_ID")
+	if c.WorkerColumn != "" {
+		// The architect belongs under the manager. Outside herdr there is no
+		// anchor, so the pane stays where it is.
+		c.StackPane = rememberedArchitectPane(repo)
+	}
 	if pane := rememberedBoardPane(repo); pane != "" {
 		c.TopPane = pane
 		c.TopPaneMinRows = boardMinRows
 	}
-	return a.queuedClient(c, repo)
+	o := a.queuedClient(c, repo)
+	// A column stack moves a pane of the user's, so it must be one of this
+	// repository's, like every send.
+	c.StackCheck = o.Owns
+	c.StackMoved = a.architectPaneMoved(repo)
+	return o
+}
+
+// rememberedArchitectPane returns the architect pane the ledger remembers, or
+// "" when there is none: a missing setting, a missing ledger and a read error
+// all mean no architect to stack. The read leaves the ledger untouched.
+func rememberedArchitectPane(repo string) string {
+	l, err := ledger.OpenReadOnly(filepath.Join(repo, ledgerPath))
+	if err != nil {
+		return ""
+	}
+	defer l.Close()
+	pane, ok, err := l.Setting(architectPaneKey)
+	if err != nil || !ok {
+		return ""
+	}
+	return pane
+}
+
+// architectPaneMoved stores the new id of a moved architect pane and says so.
+// The store keeps the setting only while it still names the pane that was
+// moved: a newer value set meanwhile is the user's or another command's and
+// stays. The read and the write are two steps on the ledger, so the comparison
+// is best effort, not a lock.
+func (a *App) architectPaneMoved(repo string) func(movedID, newID string) {
+	return func(movedID, newID string) {
+		l, err := ledgerFor(repo)
+		if err != nil {
+			fmt.Fprintf(a.stderr(), "anjir2: architect pane not stacked: %v\n", err)
+			return
+		}
+		defer l.Close()
+		stored, _, err := l.Setting(architectPaneKey)
+		if err != nil {
+			fmt.Fprintf(a.stderr(), "anjir2: architect pane not stacked: %v\n", err)
+			return
+		}
+		if stored != movedID {
+			fmt.Fprintf(a.stderr(), "anjir2: architect pane not stacked: architect.pane holds %s, not the moved pane %s\n", stored, movedID)
+			return
+		}
+		if err := l.SetSetting(architectPaneKey, newID); err != nil {
+			fmt.Fprintf(a.stderr(), "anjir2: architect pane not stacked: %v\n", err)
+			return
+		}
+		fmt.Fprintf(a.stderr(), "anjir2: architect pane is now %s\n", newID)
+	}
 }
 
 // queuedClient is ownedClient plus the seat-pane queue and the input guard, so

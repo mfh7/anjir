@@ -289,7 +289,7 @@ func (a *App) Set(repo, key, value string) error {
 	if key != architectPaneKey || value == "" {
 		return nil
 	}
-	// Set has no context, so the label gets its own short one.
+	// Set has no context, so the label and the stack get their own short one.
 	ctx, cancel := context.WithTimeout(context.Background(), seatLabelTimeout)
 	defer cancel()
 	hc := a.herdrClient(repo)
@@ -300,6 +300,9 @@ func (a *App) Set(repo, key, value string) error {
 	if err := hc.Rename(ctx, value, filepath.Base(repo)+" architect"); err != nil {
 		fmt.Fprintf(a.stderr(), "anjir2: architect pane not labelled: %v\n", err)
 	}
+	// The architect belongs under the manager. Without a stored manager pane
+	// there is nowhere to put it: the first anjir2 run stacks it.
+	a.stackArchitectPane(ctx, hc, l, value)
 	return nil
 }
 

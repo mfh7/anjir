@@ -40,6 +40,20 @@ type Client struct {
 	// after a split; NewPane resizes the root vertical split until the
 	// column is at least this wide.
 	MinManagerCols int
+	// StackPane is the seat pane that belongs under the anchor, the manager:
+	// after the split that opens the worker column, NewPane and newBoardPane
+	// stack it there, so the workers and the board keep the column to
+	// themselves. Empty means no stacking.
+	StackPane string
+	// StackCheck reports whether StackPane may be moved. A nil check, or one
+	// that refuses, leaves the pane where it is.
+	StackCheck func(ctx context.Context, pane string) error
+	// StackMoved is called after a column stack gave StackPane a new id, with
+	// the id that was moved and the id it has now; the client has already set
+	// StackPane to the new id. Nil means nobody stores the new id.
+	StackMoved func(movedID, newID string)
+	// StackTimeout bounds one stack; zero means DefaultStackBound.
+	StackTimeout time.Duration
 	// Socket is the herdr unix socket path for the event stream. Empty means
 	// $HERDR_SOCKET_PATH, then ~/.config/herdr/herdr.sock.
 	Socket string
@@ -86,6 +100,7 @@ func (c *Client) NewPane(ctx context.Context, cwd string) (string, error) {
 		// Layout is best effort; a race with another pane must not hide this one.
 		_ = c.Rebalance(ctx, id)
 		_ = c.widenManager(ctx)
+		c.stackColumnIfColumnOpened(ctx, target, direction)
 		return id, nil
 	}
 	out, tabErr := c.r.Run(ctx, "tab", "create", "--cwd", cwd, "--no-focus")

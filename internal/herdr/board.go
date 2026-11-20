@@ -91,6 +91,7 @@ func (c *Client) newBoardPane(ctx context.Context, argv []string, minRows int, g
 	if err := c.widenManager(ctx); err != nil {
 		return id, fmt.Errorf("board pane widen manager: %w", err)
 	}
+	c.stackColumnIfColumnOpened(ctx, target, direction)
 	return id, labelErr
 }
 
