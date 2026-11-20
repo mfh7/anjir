@@ -94,3 +94,29 @@ func claudeCure(cause socketCause, seat string) string {
 	}
 	return ""
 }
+
+// paneSessionCause is why the pane session is not a provable Claude session.
+// Only a pane with no session id takes a cure: herdr's agent integration records
+// that id. The reason text is never matched.
+type paneSessionCause int
+
+const (
+	// paneSessionNone is the provable Claude session.
+	paneSessionNone paneSessionCause = iota
+	// paneSessionNoID: the pane is a Claude session herdr does not bind.
+	paneSessionNoID
+	// paneSessionReadError, paneSessionUnknown and paneSessionOtherAgent name
+	// no cure of their own; the Why alone carries the cause.
+	paneSessionReadError
+	paneSessionUnknown
+	paneSessionOtherAgent
+)
+
+// claudeSessionCure is the remedy the pane session blocker names for its cause,
+// or "" when only the Why helps.
+func claudeSessionCure(cause paneSessionCause, seat string) string {
+	if cause != paneSessionNoID {
+		return ""
+	}
+	return fmt.Sprintf("(run `herdr integration install claude`, then restart the claude session in the %s pane)", seat)
+}

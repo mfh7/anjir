@@ -34,12 +34,14 @@ type piBinding struct {
 
 // piRefusalCause is why a Pi binding is not usable. Only a default socket
 // directory that is not there, or an endpoint that is not there, takes a cure:
-// the receiver creates the default directory and listens on the endpoint.
+// the receiver creates the default directory and listens on the endpoint. A
+// pane herdr binds to no Pi session takes the herdr integration cure instead.
 type piRefusalCause int
 
 const (
 	piBindingUsable piRefusalCause = iota
 	piBindingMissing
+	piBindingNoSession
 	piBindingOther
 )
 
@@ -69,6 +71,14 @@ func piDirCause(err error, fromEnv bool) piRefusalCause {
 // there: the receiver that creates the directory and listens on the endpoint.
 func piCure(seat string) string {
 	return fmt.Sprintf("(install the receiver with `anjir2 install pi`, then restart the pi session in the %s pane)", seat)
+}
+
+// piSessionCure is the remedy for a Pi pane herdr binds to no session file:
+// herdr's Pi agent integration is what records it. Unverified: a Pi pane
+// without that integration is what this case describes, but it was not
+// observed, because the trial ran with the integration installed.
+func piSessionCure(seat string) string {
+	return fmt.Sprintf("(run `herdr integration install pi`, then restart the pi session in the %s pane)", seat)
 }
 
 // PiQueueTarget is one resolved Pi native target of a queued message: the
@@ -172,7 +182,7 @@ func piBindingFor(ps herdr.PaneSession, psErr error, pane string) (piBinding, st
 	case ps.Agent != "pi":
 		return piBinding{}, fmt.Sprintf("the pane holds agent %q, not pi", ps.Agent), piBindingOther
 	case ps.SessionPath == "":
-		return piBinding{}, "herdr reports no Pi session file for the pane", piBindingOther
+		return piBinding{}, "herdr reports no Pi session file for the pane", piBindingNoSession
 	}
 	file, err := normalizeSessionFile(ps.SessionPath)
 	if err != nil {

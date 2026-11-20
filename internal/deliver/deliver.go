@@ -151,9 +151,13 @@ func Deliver(ctx context.Context, p Panes, t Target, from, text string) (Result,
 		} else if psErr == nil && ps.Agent == "pi" {
 			// The pane is a Pi session: its own refusal is the useful reason,
 			// not the "not claude" one of the Claude binding. A directory or
-			// endpoint that is not there names the receiver that creates both.
-			if cause == piBindingMissing {
+			// endpoint that is not there names the receiver that creates both,
+			// and a pane herdr does not bind names herdr's own integration.
+			switch cause {
+			case piBindingMissing:
 				piWhy += " " + piCure(t.Seat)
+			case piBindingNoSession:
+				piWhy += " " + piSessionCure(t.Seat)
 			}
 			why = piWhy
 		}
@@ -229,7 +233,10 @@ func claudeSocketFor(ctx context.Context, p Panes, ps herdr.PaneSession, psErr e
 	if t.Hold {
 		return "", why
 	}
-	if paneWhy := paneSessionBlocker(ps, psErr); paneWhy != "" {
+	if paneWhy, cause := paneSessionBlocker(ps, psErr); paneWhy != "" {
+		if cure := claudeSessionCure(cause, t.Seat); cure != "" {
+			return "", paneWhy + " " + cure
+		}
 		return "", paneWhy
 	}
 	path, cause, deriveWhy := deriveClaudeSocket(ctx, p, t)
@@ -258,7 +265,7 @@ func nativeBlocker(ps herdr.PaneSession, psErr error, t Target) string {
 	case t.SocketPane != t.Pane:
 		return fmt.Sprintf("the socket was recorded for pane %s, the seat is now in pane %s", t.SocketPane, t.Pane)
 	}
-	if why := paneSessionBlocker(ps, psErr); why != "" {
+	if why, _ := paneSessionBlocker(ps, psErr); why != "" {
 		return why
 	}
 	if ps.SessionID != t.SocketSession {
@@ -268,17 +275,17 @@ func nativeBlocker(ps herdr.PaneSession, psErr error, t Target) string {
 }
 
 // paneSessionBlocker returns the first reason the pane is not a provable Claude
-// session, and "" when it is one.
-func paneSessionBlocker(ps herdr.PaneSession, psErr error) string {
+// session, its cause, and "" when the pane is one.
+func paneSessionBlocker(ps herdr.PaneSession, psErr error) (string, paneSessionCause) {
 	switch {
 	case psErr != nil:
-		return "herdr could not read the pane session: " + psErr.Error()
+		return "herdr could not read the pane session: " + psErr.Error(), paneSessionReadError
 	case !ps.Exists:
-		return "herdr does not know the pane"
+		return "herdr does not know the pane", paneSessionUnknown
 	case ps.Agent != "claude":
-		return fmt.Sprintf("the pane holds agent %q, not claude", ps.Agent)
+		return fmt.Sprintf("the pane holds agent %q, not claude", ps.Agent), paneSessionOtherAgent
 	case ps.SessionID == "":
-		return "herdr reports no session id for the pane"
+		return "herdr reports no session id for the pane", paneSessionNoID
 	}
-	return ""
+	return "", paneSessionNone
 }

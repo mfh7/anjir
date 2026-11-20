@@ -353,3 +353,52 @@ func TestInstallWarnsOnInheritedClaudeConfigDir(t *testing.T) {
 
 // quoted is a path as the profile lines show it: shell-quoted when it needs it.
 func quoted(path string) string { return install.ShellPath(path) }
+
+// TestInstallPrintsBypassAndHerdrNotes: install prints the bypass note after
+// the hook offer and the herdr integration note after it, both from one
+// read-only herdr status call on the install target, and writes no settings.
+func TestInstallPrintsBypassAndHerdrNotes(t *testing.T) {
+	home := isolateHome(t)
+	t.Setenv("PI_CODING_AGENT_DIR", "")
+	profile := filepath.Join(home, ".claude")
+	if err := os.MkdirAll(profile, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var envs []string
+	installPluginDeps = func() install.PluginDeps {
+		return install.PluginDeps{
+			Run: func(_ context.Context, env []string, name string, args ...string) ([]byte, error) {
+				if name == "herdr" {
+					envs = append(envs, strings.Join(env, ","))
+					return []byte("claude: not installed (" + profile + "/hooks/herdr-agent-state.sh)\n"), nil
+				}
+				return nil, nil
+			},
+			LookPath: func(string) (string, error) { return "/bin/x", nil },
+			In:       strings.NewReader(""),
+			Terminal: true,
+		}
+	}
+	t.Cleanup(func() { installPluginDeps = func() install.PluginDeps { return fakePlugin(nil, "") } })
+
+	var cmdErr error
+	stdout, _ := capture(t, func() { cmdErr = cmdInstall(context.Background(), []string{"claude"}) })
+	if cmdErr != nil {
+		t.Fatalf("cmdInstall: %v", cmdErr)
+	}
+	hook := strings.Index(stdout, "hook: claude SessionStart: not added")
+	bypass := strings.Index(stdout, "note: anjir2 starts Claude workers with --dangerously-skip-permissions.")
+	herdr := strings.Index(stdout, "herdr integration: claude is not installed in ")
+	if hook < 0 || bypass < 0 || herdr < 0 {
+		t.Fatalf("stdout lacks a line: hook %d, bypass %d, herdr %d:\n%s", hook, bypass, herdr, stdout)
+	}
+	if !(hook < bypass && bypass < herdr) {
+		t.Errorf("lines are out of order: hook %d, bypass %d, herdr %d", hook, bypass, herdr)
+	}
+	if want := "CLAUDE_CONFIG_DIR=" + profile; len(envs) != 1 || envs[0] != want {
+		t.Errorf("status env = %v, want one call with %q", envs, want)
+	}
+	if _, err := os.Lstat(filepath.Join(profile, "settings.json")); !os.IsNotExist(err) {
+		t.Errorf("install wrote settings.json: %v", err)
+	}
+}

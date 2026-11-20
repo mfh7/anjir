@@ -82,8 +82,19 @@ func TestInstallNoPluginsFlag(t *testing.T) {
 	installPluginDeps = func() install.PluginDeps { return fakePlugin(&calls, "y\n") }
 	t.Cleanup(func() { installPluginDeps = func() install.PluginDeps { return fakePlugin(nil, "") } })
 	stdout, _ := capture(t, func() { _ = cmdInstall(context.Background(), []string{"claude", "--no-plugins"}) })
-	if strings.Contains(stdout, "plugin:") || len(calls) != 0 {
-		t.Errorf("stdout %q calls %v", stdout, calls)
+	// Lines, not text: the herdr integration note names a plugin-free command
+	// whose argument holds "plugin" as a word too.
+	for _, line := range strings.Split(stdout, "\n") {
+		if strings.HasPrefix(line, "plugin:") {
+			t.Errorf("--no-plugins printed %q", line)
+		}
+	}
+	// The herdr integration note runs its own read-only status call, which is
+	// not a plugin install.
+	for _, call := range calls {
+		if !strings.HasPrefix(call, "herdr integration ") {
+			t.Errorf("--no-plugins ran %q", call)
+		}
 	}
 	if !strings.Contains(stdout, "hook: claude SessionStart: added to") {
 		t.Errorf("--no-plugins skipped the hook step: %q", stdout)
