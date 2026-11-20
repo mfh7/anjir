@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop/internal/dialog"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 	"github.com/mfh7/anjir/v2/internal/decide"
 )
@@ -33,7 +34,7 @@ func (d *countingDecider) Decide(context.Context, decide.Question) (decide.Answe
 
 // mdDialog is the dialog the observer builds from a harmless blue/green tail.
 func mdDialog(tail string) *ManagerDialog {
-	return &ManagerDialog{Pane: mdPane, Question: dialogFromTail(tail, "")}
+	return &ManagerDialog{Pane: mdPane, Question: dialog.FromTail(tail, "")}
 }
 
 const harmlessTail = "Which colour should the banner be?\n1. Blue\n2. Green"

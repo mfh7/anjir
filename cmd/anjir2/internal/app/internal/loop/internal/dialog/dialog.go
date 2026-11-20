@@ -1,4 +1,4 @@
-package loop
+package dialog
 
 import (
 	"path/filepath"
@@ -8,6 +8,9 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/decide"
 )
+
+// dialogTextRunes bounds the dialog text taken from the tail.
+const dialogTextRunes = 400
 
 // numberedOption matches a numbered option line such as "1. yes" or "2) no".
 var numberedOption = regexp.MustCompile(`^\s*(\d+)[.)]\s+(.+?)\s*$`)
@@ -145,17 +148,17 @@ func dialogPath(text string) (string, bool) {
 // prompt. Exact text, case-sensitive.
 const permissionPrompt = "Do you want to proceed?"
 
-// dialogFromTail builds the question a blocked pane shows. A tail with the
+// FromTail builds the question a blocked pane shows. A tail with the
 // tool permission prompt is the permission question: the harness answers it
 // itself or the user does, never the watchdog. A tail that asks about trust
 // and names exactly one path equal to the run's worktree is the folder-trust
 // question; everything else, including a missing path, several paths, a
 // subdirectory, a path outside the worktree or extra words after the path, is
 // a plain choice. Reversible stays false: only a later rule may turn it on.
-func dialogFromTail(tail, worktree string) *decide.Question {
+func FromTail(tail, worktree string) *decide.Question {
 	q := &decide.Question{
 		Kind:       "choice",
-		Text:       lastLines(tail, dialogTextRunes),
+		Text:       LastLines(tail, dialogTextRunes),
 		Options:    numberedOptions(tail),
 		Reversible: false,
 	}
@@ -180,9 +183,9 @@ func dialogFromTail(tail, worktree string) *decide.Question {
 	return q
 }
 
-// lastLines returns the last non-empty lines of text, at most maxRunes runes,
+// LastLines returns the last non-empty lines of text, at most maxRunes runes,
 // keeping their order. A single line longer than maxRunes keeps its tail.
-func lastLines(text string, maxRunes int) string {
+func LastLines(text string, maxRunes int) string {
 	var lines []string
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimRight(line, " \t\r")

@@ -6,6 +6,7 @@ import (
 	"hash/fnv"
 	"time"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop/internal/dialog"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop/internal/seat"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 	"github.com/mfh7/anjir/v2/internal/decide"
@@ -19,8 +20,6 @@ const (
 	managerNudgedAfterKey = "manager.nudged-after"
 	// tailLines is how many lines of a pane the observer reads per tick.
 	tailLines = 40
-	// dialogTextRunes bounds the dialog text taken from the tail.
-	dialogTextRunes = 400
 	// reviewerRole is the report role of a reviewer run.
 	reviewerRole = "reviewer"
 )
@@ -138,7 +137,7 @@ type ManagerDialog struct {
 	Pane     string
 	Question *decide.Question
 	ReadErr  string
-	// TooLong is set when dialogFromTail cut the dialog text: the dialog is
+	// TooLong is set when dialog.FromTail cut the dialog text: the dialog is
 	// longer than the kept text, so it is not readable whole (D-100).
 	TooLong bool
 }
@@ -429,7 +428,7 @@ func (o *Observer) observeRun(ctx context.Context, info RunInfo, all []RunInfo, 
 	run.Status = status
 	run.LastOutput = seen.lastOutput
 	if status == "blocked" && tailErr == nil {
-		run.Dialog = dialogFromTail(tail, info.Worktree)
+		run.Dialog = dialog.FromTail(tail, info.Worktree)
 	}
 	return run, warnings, true
 }

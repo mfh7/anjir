@@ -6,6 +6,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop/internal/dialog"
 	"github.com/mfh7/anjir/v2/internal/herdr"
 )
 
@@ -46,7 +47,7 @@ func (o *Observer) observeManager(ctx context.Context, now time.Time, warnings *
 
 // observeManagerDialog reads the dialog of the MANAGER pane (D-98). Nothing is
 // read unless the manager pane is blocked: the screen tail is taken only then,
-// the way a run is observed, and turned into a question with dialogFromTail and
+// the way a run is observed, and turned into a question with dialog.FromTail and
 // no worktree. The architect pane is never asked for its state or its tail. A
 // state error is a warning and reads as "not blocked"; an unreadable tail is
 // reported to the executor, which fails closed.
@@ -74,8 +75,8 @@ func (o *Observer) observeManagerDialog(ctx context.Context, warnings *[]string)
 		*warnings = append(*warnings, fmt.Sprintf("manager dialog pane %s: %v", pane, err))
 		return &ManagerDialog{Pane: pane, ReadErr: err.Error()}
 	}
-	q := dialogFromTail(tail, "")
-	return &ManagerDialog{Pane: pane, Question: q, TooLong: lastLines(tail, math.MaxInt32) != q.Text}
+	q := dialog.FromTail(tail, "")
+	return &ManagerDialog{Pane: pane, Question: q, TooLong: dialog.LastLines(tail, math.MaxInt32) != q.Text}
 }
 
 // observeOpenTasks counts the open tasks, warning instead of failing. The bool

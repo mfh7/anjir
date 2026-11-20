@@ -1,4 +1,4 @@
-package loop
+package dialog
 
 import (
 	"strings"
@@ -38,7 +38,7 @@ func TestDialogFromTailPermission(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			q := dialogFromTail(tt.tail, tt.worktree)
+			q := FromTail(tt.tail, tt.worktree)
 			if q == nil || q.Kind != "permission" {
 				t.Fatalf("dialog = %+v, want kind permission", q)
 			}
