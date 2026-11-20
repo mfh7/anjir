@@ -1,6 +1,6 @@
 ---
 name: anjir2-doc-writer
-description: Use when a session was started by hand and takes the doc-writer seat of anjir2 for one task: it writes the documents of that task in the task's worktree for a reader who is new to the project, checks every claim against the code and files the report. The flow does not need it.
+description: "Use when a session was started by hand and takes the doc-writer seat of anjir2 for one task: it writes the documents of that task in the task's worktree for a reader who is new to the project, checks every claim against the code and files the report. The flow does not need it."
 ---
 {{.Marker}}
 

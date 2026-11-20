@@ -1,6 +1,7 @@
 package install
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -42,7 +43,7 @@ func TestSkillCarriesManagerSeat(t *testing.T) {
 // its description says when to use it, and the marker line follows it.
 func TestSkillFrontmatterAndMarker(t *testing.T) {
 	skill := skillText(t)
-	if !strings.HasPrefix(skill, "---\nname: anjir2-manager\ndescription: Use for any code change, fix or feature request in a repository that has .anjir2/project.toml, even when the user does not name anjir2; also when the user asks what anjir2 is doing or has done.") {
+	if !strings.HasPrefix(skill, "---\nname: anjir2-manager\ndescription: \"Use for any code change, fix or feature request in a repository that has .anjir2/project.toml, even when the user does not name anjir2; also when the user asks what anjir2 is doing or has done.\"") {
 		t.Fatalf("skill does not start with the frontmatter name and description:\n%.200s", skill)
 	}
 	head, _, ok := strings.Cut(skill[len("---\n"):], "\n---\n")
@@ -202,6 +203,35 @@ func TestSkillFrontmatterNamesEachSkill(t *testing.T) {
 		}
 		if !strings.HasPrefix(skill, "---\nname: "+name+"\ndescription: ") {
 			t.Errorf("%s does not start with its frontmatter name and description:\n%.120s", name, skill)
+		}
+	}
+}
+
+// TestBuiltinSkillDescriptionsQuoted: line 3 of every built-in skill is a
+// quoted scalar, so a YAML parser reads the frontmatter as a name and one
+// description string, in Pi and in Claude Code alike.
+func TestBuiltinSkillDescriptionsQuoted(t *testing.T) {
+	for _, name := range SkillNames() {
+		skill, err := SkillFor(name)
+		if err != nil {
+			t.Fatalf("SkillFor(%q): %v", name, err)
+		}
+		lines := strings.Split(skill, "\n")
+		if len(lines) < 3 {
+			t.Fatalf("%s has %d line(s), want at least 3", name, len(lines))
+		}
+		const prefix = "description: "
+		if !strings.HasPrefix(lines[2], prefix+"\"") {
+			t.Errorf("%s: line 3 is not a quoted description: %.120q", name, lines[2])
+			continue
+		}
+		text, err := strconv.Unquote(strings.TrimPrefix(lines[2], prefix))
+		if err != nil {
+			t.Errorf("%s: description does not unquote: %v", name, err)
+			continue
+		}
+		if text == "" || strings.Contains(text, "\n") {
+			t.Errorf("%s: description is %q, want one non-empty line", name, text)
 		}
 	}
 }

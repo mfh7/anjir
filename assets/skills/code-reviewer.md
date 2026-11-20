@@ -1,6 +1,6 @@
 ---
 name: anjir2-code-reviewer
-description: Use when a session was started by hand and takes the code-reviewer seat of anjir2 for one task: it reviews the task's worktree read-only, runs the project in a temporary copy, answers with a VERDICT line and files the report. The flow does not need it.
+description: "Use when a session was started by hand and takes the code-reviewer seat of anjir2 for one task: it reviews the task's worktree read-only, runs the project in a temporary copy, answers with a VERDICT line and files the report. The flow does not need it."
 ---
 {{.Marker}}
 

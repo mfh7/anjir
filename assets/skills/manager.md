@@ -1,6 +1,6 @@
 ---
 name: anjir2-manager
-description: Use for any code change, fix or feature request in a repository that has .anjir2/project.toml, even when the user does not name anjir2; also when the user asks what anjir2 is doing or has done.
+description: "Use for any code change, fix or feature request in a repository that has .anjir2/project.toml, even when the user does not name anjir2; also when the user asks what anjir2 is doing or has done."
 ---
 {{.Marker}}
 

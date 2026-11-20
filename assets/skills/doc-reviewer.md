@@ -1,6 +1,6 @@
 ---
 name: anjir2-doc-reviewer
-description: Use when a session was started by hand and takes the doc-reviewer seat of anjir2 for one task: it reviews the documents of the task's worktree read-only, with a humanizer pass, a readability check for a new reader and a check of every claim against the code, answers with a VERDICT line and files the report. The flow does not need it.
+description: "Use when a session was started by hand and takes the doc-reviewer seat of anjir2 for one task: it reviews the documents of the task's worktree read-only, with a humanizer pass, a readability check for a new reader and a check of every claim against the code, answers with a VERDICT line and files the report. The flow does not need it."
 ---
 {{.Marker}}
 

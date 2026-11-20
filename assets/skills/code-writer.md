@@ -1,6 +1,6 @@
 ---
 name: anjir2-code-writer
-description: Use when a session was started by hand and takes the code-writer seat of anjir2 for one task: it writes the code, configuration and tests of that task in the task's worktree, runs the test command and files the report. The flow does not need it.
+description: "Use when a session was started by hand and takes the code-writer seat of anjir2 for one task: it writes the code, configuration and tests of that task in the task's worktree, runs the test command and files the report. The flow does not need it."
 ---
 {{.Marker}}
 

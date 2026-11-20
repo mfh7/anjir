@@ -1,6 +1,6 @@
 ---
 name: anjir2-architect
-description: Use only in the session the user started by hand as the architect of anjir2 for this repository: it guards the goal, checks design notes and specs, reads the diff of every ticket and decides or escalates; it writes nothing.
+description: "Use only in the session the user started by hand as the architect of anjir2 for this repository: it guards the goal, checks design notes and specs, reads the diff of every ticket and decides or escalates; it writes nothing."
 ---
 {{.Marker}}
 
