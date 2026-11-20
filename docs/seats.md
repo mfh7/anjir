@@ -5,13 +5,16 @@ A seat is a job in an anjir2 run. Each seat has a position, duties and a profile
 
 ## The seats
 
-- `project-manager`: coordinates the work, keeps the project state and closes finished work. Writes no work artifacts.
+- `manager`: coordinates the work, keeps the project state and closes finished work. Writes no work artifacts.
 - `code-writer`: writes code, configuration and tests to the plan.
 - `code-reviewer`: reviews a change against the spec and verifies the fix. It is never the change's author.
 - `spec-writer`: turns needs and evidence into a numbered spec.
 - `plan-writer`: turns the approved spec into an ordered work plan.
 - `architect`: checks design notes and specs against the goal, reads the diff of each ticket, and sends the
   irreversible choices to you.
+- `doc-writer`: writes documents for a reader who is new to the project, and runs the humanizer skill over them.
+- `doc-reviewer`: reviews documents for a new reader and checks every claim against the code. It is never the
+  documents' author.
 
 For the commands, see the README.
 

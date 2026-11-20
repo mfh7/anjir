@@ -273,11 +273,13 @@ for new input: <error>`. The stuck state works the same way once a handoff newer
 
 After a `/clear`, when the state is `cleared`, `refresh.<seat>.confirmed` is at or after the `/clear` time
 (`refresh.<seat>.since`), the pane waits for input and the input-line guard passes, the refresher types ONE continue prompt,
-the constant `continueText` in `internal/app/refresh.go`: `anjir2: this session was cleared and your handoff was loaded;
-say in one line that you continued from it, then go on with the next step.` It stores `refresh.<seat>.resumed` = the
-`/clear` time only after the prompt was typed, so a failed send is tried again on the next tick. A restarted watchdog
-does not send the prompt twice for the same `/clear`; a later `/clear` gets its own prompt. Without the confirmation no
-prompt is typed, and the notice above still goes out. The 30 minute cooldown does not delay the prompt.
+built by `continueTextFor` in `cmd/anjir2/internal/app/internal/refresher/refresh.go`: `anjir2: this session was
+cleared and your handoff was loaded; say in one line, <where>, that you continued from it, then go on with the next
+step.` `<where>` is `in <user language>` for the manager when `[language] user` is set, `in <seat language>` for the
+architect when the seat language is set, and `in the user's language named in your handoff` otherwise. It stores
+`refresh.<seat>.resumed` = the `/clear` time only after the prompt was typed, so a failed send is tried again on the
+next tick. A restarted watchdog does not send the prompt twice for the same `/clear`; a later `/clear` gets its own
+prompt. Without the confirmation no prompt is typed, and the notice above still goes out. The 30 minute cooldown does not delay the prompt.
 
 THE GUARD: before anything is typed into a pane (the wrap request, `/clear`, a notice to the other seat), the refresher
 reads the pane's visible screen with colour codes and looks at the input line, the last line whose first visible
@@ -646,8 +648,11 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
 
 ## 8. Quota (U8)
 
-Before every dispatch call `scripts/capacity.sh --machine` (anjir v1, unchanged). A lane under its threshold is
-skipped for the next model in the roster. Nothing new.
+When anjir2 picks a lane from the roster or the actors (`pickLane`, `cmd/anjir2/internal/app/lanes.go`), it runs
+the `quota_cmd` of `.anjir2/project.toml` for the candidate lanes in order and takes the first one that passes. A lane
+with less quota left than `quota_threshold` (percent left, default 20) is skipped for the next one, and each skipped
+lane is printed on stderr as `skipped lane: ...`. An empty `quota_cmd` means no check at all (`internal/quota/quota.go`). anjir v1's `capacity.sh` fits as one
+such command.
 
 ## 9. Any project from day 0 (U9)
 

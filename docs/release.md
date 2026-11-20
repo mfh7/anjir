@@ -17,7 +17,7 @@ gofmt -l .    # should print nothing
 go vet ./...
 go test ./...
 scripts/cross-build.sh /tmp/test-build 0.0.0-test
-scripts/install_test.sh
+(repo=$PWD; cd /tmp && "$repo/scripts/install_test.sh")    # refuses to run from the repository root
 scripts/notices.sh --check
 ```
 
@@ -72,7 +72,6 @@ These are the ideas and findings that wait until after v2.0.0. Security bugs and
 - The verification prompt says it checks only two things, while the review text rule invites style findings.
 - A stopped task has no gate rerun. Closing a stopped task leaves its worktree and branch in place.
 - A writer that waits on its own background command is nudged as if it were idle.
-- The watchdog's `--idle-exit` ends the idle nudges between tasks.
 - Spec and plan writer panes get no `CLAUDE_CONFIG_DIR`.
 - The forbidden-word list in the watchdog source is duplicated.
 - The antislop rules take an explicit mode only in the conversation where it is named. Flow runs get the sentence from their prompt.
