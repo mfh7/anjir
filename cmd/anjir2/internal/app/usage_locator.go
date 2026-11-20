@@ -3,6 +3,7 @@ package app
 import (
 	"time"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
@@ -17,7 +18,7 @@ func usageLocator(l *ledger.Ledger, p config.Project) usage.Locator {
 	if l == nil {
 		return usage.Locator{}
 	}
-	value, ok, err := l.Setting(writerClaudeHomeKey(p))
+	value, ok, err := l.Setting(lanekeys.WriterClaudeHomeKey(p))
 	if err != nil || !ok || value == "" {
 		return usage.Locator{}
 	}

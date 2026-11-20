@@ -4,7 +4,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 )
 
@@ -56,18 +55,6 @@ func TestWriterModelEmptyTierIsOneShot(t *testing.T) {
 	s := map[string]string{"seat.code-writer.model.one-shot": "quick", "seat.code-writer.model": "seat-model"}
 	if got := writerModelFor(t, "", s); got != "quick" {
 		t.Errorf("model = %q, want quick", got)
-	}
-}
-
-// TestKeysOfTier: only the code writer has tier keys, first in the lookup order.
-func TestKeysOfTier(t *testing.T) {
-	got := keysOf(config.Project{}, seatWriter, "spec").model
-	want := []string{"seat.code-writer.model.spec", "seat.code-writer.model", "worker.model"}
-	if len(got) != 3 || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
-		t.Errorf("writer model keys = %v, want %v", got, want)
-	}
-	if got := keysOf(config.Project{}, seatReviewer, "spec").model; len(got) != 2 {
-		t.Errorf("reviewer model keys = %v, want no tier key", got)
 	}
 }
 

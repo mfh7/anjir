@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/usage"
@@ -68,7 +69,7 @@ func TestFlowDepsActivityUsesWriterHomeSetting(t *testing.T) {
 	want := locT0.Add(time.Minute)
 	locSession(t, setting, wt, want)
 	locSession(t, env, wt, locT0.Add(time.Hour)) // must lose to the setting
-	if err := l.SetSetting(writerClaudeHomeKey(config.Project{}), setting); err != nil {
+	if err := l.SetSetting(lanekeys.WriterClaudeHomeKey(config.Project{}), setting); err != nil {
 		t.Fatal(err)
 	}
 	got, err := locDeps(t, l)("claude", wt)
@@ -81,7 +82,7 @@ func TestRunTokensUsesWriterHomeSetting(t *testing.T) {
 	l, worktrees, wt, _, env := locEnv(t)
 	setting := t.TempDir()
 	locSession(t, setting, wt, locT0)
-	if err := l.SetSetting(writerClaudeHomeKey(config.Project{}), setting); err != nil {
+	if err := l.SetSetting(lanekeys.WriterClaudeHomeKey(config.Project{}), setting); err != nil {
 		t.Fatal(err)
 	}
 	if got := locTokens(l, worktrees); got[0] != "" || got[1] != "11" {
@@ -94,7 +95,7 @@ func TestUsageLocatorUnsetOrEmptyFallsBackToSearch(t *testing.T) {
 	for _, empty := range []bool{false, true} {
 		l, worktrees, wt, home, _ := locEnv(t)
 		if empty {
-			if err := l.SetSetting(writerClaudeHomeKey(config.Project{}), ""); err != nil {
+			if err := l.SetSetting(lanekeys.WriterClaudeHomeKey(config.Project{}), ""); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -120,7 +121,7 @@ func TestUsageLocatorFailingSettingReadFallsBack(t *testing.T) {
 	if err := l.Close(); err != nil { // every later read fails
 		t.Fatal(err)
 	}
-	if _, _, err := l.Setting(writerClaudeHomeKey(config.Project{})); err == nil {
+	if _, _, err := l.Setting(lanekeys.WriterClaudeHomeKey(config.Project{})); err == nil {
 		t.Fatal("setting read on a closed ledger should fail")
 	}
 	if (usageLocator(l, config.Project{}) != usage.Locator{}) {

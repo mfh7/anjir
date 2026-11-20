@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
@@ -17,27 +18,27 @@ import (
 // launch an agent with a model its harness cannot resolve.
 func specLane(l *ledger.Ledger, p config.Project, worker flow.Lane) (flow.Lane, error) {
 	specSeat := p.Role(config.RoleSpec)
-	keys := keysOf(p, specSeat, "")
-	harness, err := fromSettings(l, "", keys.harness)
+	keys := lanekeys.KeysOf(p, specSeat, "")
+	harness, err := lanekeys.FromSettings(l, "", keys.Harness)
 	if err != nil {
 		return flow.Lane{}, err
 	}
-	model, err := fromSettings(l, "", keys.model)
+	model, err := lanekeys.FromSettings(l, "", keys.Model)
 	if err != nil {
 		return flow.Lane{}, err
 	}
-	effort, err := fromSettings(l, "", keys.effort)
+	effort, err := lanekeys.FromSettings(l, "", keys.Effort)
 	if err != nil {
 		return flow.Lane{}, err
 	}
-	specHarness := firstSet(harness, worker.Harness)
+	specHarness := lanekeys.FirstSet(harness, worker.Harness)
 	if specHarness != worker.Harness && model == "" {
 		return flow.Lane{}, fmt.Errorf("seat.%s.harness is %q but seat.%s.model is unset: a spec lane on another harness needs its own model; %q is a model of %q, so set %q",
 			specSeat, specHarness, specSeat, worker.Model, worker.Harness, "anjir2 set seat."+specSeat+".model <name>")
 	}
 	return flow.Lane{
 		Harness: specHarness,
-		Model:   firstSet(model, worker.Model),
-		Effort:  firstSet(effort, worker.Effort),
+		Model:   lanekeys.FirstSet(model, worker.Model),
+		Effort:  lanekeys.FirstSet(effort, worker.Effort),
 	}, nil
 }

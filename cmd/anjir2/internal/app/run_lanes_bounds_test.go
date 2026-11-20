@@ -13,6 +13,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/architect"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/handseat"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/deliver"
 	"github.com/mfh7/anjir/v2/internal/flow"
@@ -461,7 +462,7 @@ func TestResolveRequestReviewerAltsError(t *testing.T) {
 func TestWriterClaudeHomeOtherSeat(t *testing.T) {
 	e := newSpecResolveEnv(t)
 	p := config.Project{}
-	if err := e.l.SetSetting(writerClaudeHomeKey(p), "/writer"); err != nil {
+	if err := e.l.SetSetting(lanekeys.WriterClaudeHomeKey(p), "/writer"); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.l.SetSetting("seat.doc-writer.claude-home", "/doc"); err != nil {

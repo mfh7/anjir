@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
@@ -111,13 +112,13 @@ func seatsSection(settings map[string]string, p config.Project) string {
 	b.WriteString("Seats\n")
 	for _, seat := range statusSeats(p) {
 		fmt.Fprintf(&b, "%s  configured: %s  observed: %s\n", seat,
-			firstSet(settings["seat."+seat+".model"], "not set"),
-			firstSet(settings["seat."+seat+".observed-model"], "not observed"))
+			lanekeys.FirstSet(settings["seat."+seat+".model"], "not set"),
+			lanekeys.FirstSet(settings["seat."+seat+".observed-model"], "not observed"))
 	}
 	writer := p.Role(config.RoleWriter)
-	fmt.Fprintf(&b, "%s  model: %s", writer, firstSet(settings["seat."+writer+".model"], "-"))
+	fmt.Fprintf(&b, "%s  model: %s", writer, lanekeys.FirstSet(settings["seat."+writer+".model"], "-"))
 	for _, tier := range writerTiers {
-		fmt.Fprintf(&b, "  %s: %s", tier, firstSet(settings["seat."+writer+".model."+tier], "-"))
+		fmt.Fprintf(&b, "  %s: %s", tier, lanekeys.FirstSet(settings["seat."+writer+".model."+tier], "-"))
 	}
 	b.WriteString("\n")
 	return b.String()

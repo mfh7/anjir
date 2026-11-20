@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/handseat"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/gitx"
@@ -91,7 +92,7 @@ func (a *App) SeatOpen(ctx context.Context, repo string, req SeatOpenRequest) er
 			_, err := checkOverrideDecision(l, overrideRequest(given), decision)
 			return err
 		},
-		SameModel: func(writer, reviewer config.Lane) bool { return sameModel(writer, reviewer) },
+		SameModel: func(writer, reviewer config.Lane) bool { return lanekeys.SameModel(writer, reviewer) },
 		Stderr:    a.stderr(),
 	}
 	in := handseat.Input{

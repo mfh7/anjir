@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 )
@@ -37,7 +38,7 @@ func pickWriterSeat(p config.Project, req flow.Request) (config.Seat, flow.Reque
 		return config.Seat{}, req, fmt.Errorf("seat %q does %s: --seat takes a seat with does = %q", name, doesWord(seat.Does), config.DoesWrite)
 	}
 	req.Seat = name
-	tier := firstSet(req.Tier, flow.TierOneShot)
+	tier := lanekeys.FirstSet(req.Tier, flow.TierOneShot)
 	if seat.Tier != "" && config.TierRank(tier) < config.TierRank(seat.Tier) {
 		if req.TierForced {
 			return config.Seat{}, req, fmt.Errorf("--tier %s is below the minimum tier %s of seat %q: use --tier %s or higher", tier, seat.Tier, name, seat.Tier)

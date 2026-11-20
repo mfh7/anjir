@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
@@ -25,7 +26,7 @@ func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Proje
 	var alts []flow.Lane
 	seen := []string{laneID(primary)}
 	add := func(lane flow.Lane) {
-		if sameModel(worker, lane) || checkSeatModels(p, reviewerSeat, lane) != nil {
+		if lanekeys.SameModel(worker, lane) || checkSeatModels(p, reviewerSeat, lane) != nil {
 			return
 		}
 		id := laneID(lane)
@@ -45,7 +46,7 @@ func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Proje
 		seatLane.Actor = actor
 		add(seatLane)
 	}
-	for _, lane := range otherLanes(p.Roster, worker) {
+	for _, lane := range lanekeys.OtherLanes(p.Roster, worker) {
 		add(flow.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort, Actor: lane.Actor})
 	}
 	if isAnthropic(worker) {

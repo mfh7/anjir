@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
@@ -30,7 +31,7 @@ func (a *App) briefLane(ctx context.Context, l *ledger.Ledger, p config.Project,
 		lane, actor, err := a.fillLaneWithActor(ctx, l, p, flow.Lane{}, seat, "", nil, func() error { return errNoBriefLane })
 		// No lane on another model is no reviewer for the brief: the run still
 		// starts, and the flow reports the skip.
-		if err == nil && lane.Harness != "" && !sameModel(worker, lane) {
+		if err == nil && lane.Harness != "" && !lanekeys.SameModel(worker, lane) {
 			lane.Actor = actor
 			req.BriefReviewer = lane
 		}

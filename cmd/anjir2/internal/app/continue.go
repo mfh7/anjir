@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
@@ -80,13 +81,13 @@ func (a *App) continueOptions(ctx context.Context, l *ledger.Ledger, p config.Pr
 	if err != nil {
 		return flow.ContinueOptions{}, err
 	}
-	if sameModel(worker, resolved) {
+	if lanekeys.SameModel(worker, resolved) {
 		writerSeat := stored.Seat
 		if writerSeat == "" {
 			writerSeat = p.Role(config.RoleWriter)
 		}
 		return flow.ContinueOptions{}, fmt.Errorf("%s needs a reviewer on a different model than the writer (%s): set seat.%s.model (and seat.%s.model if it is empty), or add a roster lane with another model",
-			firstSet(stored.Tier, flow.TierOneShot), laneName(worker), reviewerSeat, writerSeat)
+			lanekeys.FirstSet(stored.Tier, flow.TierOneShot), laneName(worker), reviewerSeat, writerSeat)
 	}
 	if err := checkSeatModels(p, reviewerSeat, resolved); err != nil {
 		return flow.ContinueOptions{}, err

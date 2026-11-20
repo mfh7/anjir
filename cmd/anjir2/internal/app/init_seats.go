@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/setup"
 )
 
 // OfferSeats proposes a lane for each unset seat that found can fill and, on a
@@ -20,22 +22,22 @@ func (a *App) OfferSeats(repo string, found []FoundHarness, in *bufio.Reader, ou
 	}
 	rep := reportSeats(repo)
 	writer := rep.Writer
-	if rep.seatUnset(rep.WriterSeat) {
-		if p, ok := proposeWriter(found, rep.WriterSeat); ok {
+	if rep.SeatUnset(rep.WriterSeat) {
+		if p, ok := setup.ProposeWriter(found, rep.WriterSeat); ok {
 			if err := a.offer(repo, p, in, out, terminal); err != nil {
 				return err
 			}
 			writer = p.Lane()
 		}
 	}
-	if rep.seatUnset(rep.ReviewerSeat) {
+	if rep.SeatUnset(rep.ReviewerSeat) {
 		if writer.Harness == "" {
 			fmt.Fprintln(out, "cannot tell the writer's model: set seat."+rep.ReviewerSeat+".harness and model yourself")
 			return nil
 		}
-		p, ok := proposeReviewer(found, writer, rep.ReviewerSeat)
+		p, ok := setup.ProposeReviewer(found, writer, rep.ReviewerSeat)
 		if !ok {
-			fmt.Fprintln(out, noSecondModelText(writer))
+			fmt.Fprintln(out, setup.NoSecondModelText(writer))
 			return nil
 		}
 		return a.offer(repo, p, in, out, terminal)
