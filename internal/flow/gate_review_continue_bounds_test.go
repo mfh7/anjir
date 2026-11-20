@@ -128,6 +128,57 @@ func TestF3ScopeNoteError(t *testing.T) {
 	}
 }
 
+// TestF3ReviewerTestsLineCount pins the count of the "... and N more" tail and
+// the 200-rune cut of reviewTestsLine on three lists that each stop at exactly
+// maxGateLine runes: one that keeps five paths and names the two it drops, one
+// that keeps only the first path of nine, and one that keeps its first path of
+// two. The count is over all paths, not over the loop step that stopped.
+func TestF3ReviewerTestsLineCount(t *testing.T) {
+	long, mid, tiny := strings.Repeat("a", 105), strings.Repeat("b", 10), strings.Repeat("c", 1)
+	wide := func(n int) []string {
+		out := make([]string, n)
+		for i := range out {
+			out[i] = tiny
+		}
+		return out
+	}
+	// Case 2 and 3 keep a 153-rune path: 31 + 153 + 16 = 200 runes.
+	far := strings.Repeat("d", 153)
+	cases := []struct {
+		name  string
+		paths []string
+		want  string
+	}{
+		{
+			name:  "five kept of seven",
+			paths: []string{long, mid, mid, mid, mid, mid, mid},
+			want:  f3ReviewTestsPrefix + strings.Join([]string{long, mid, mid, mid, mid}, ", ") + ", ... and 2 more",
+		},
+		{
+			name:  "one kept of nine",
+			paths: append([]string{far}, wide(8)...),
+			want:  f3ReviewTestsPrefix + far + ", ... and 8 more",
+		},
+		{
+			name:  "one kept of two",
+			paths: []string{far, strings.Repeat("e", 40)},
+			want:  f3ReviewTestsPrefix + far + ", ... and 1 more",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			// Each want lands on the cut, so a case that drifted off it is
+			// caught here instead of passing on a shorter list.
+			if n := utf8.RuneCountInString(c.want); n != maxGateLine {
+				t.Fatalf("want is %d runes, want the %d-rune cut", n, maxGateLine)
+			}
+			if got := reviewTestsLine(c.paths); got != c.want {
+				t.Fatalf("reviewTestsLine = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 // TestF3ReviewerTestsLineLimit pins the 200-rune boundary of reviewTestsLine:
 // exactly 200 runes stay whole, and a longer list names whole paths and the
 // exact remaining count.
