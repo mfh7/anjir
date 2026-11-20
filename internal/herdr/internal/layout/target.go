@@ -1,15 +1,15 @@
-package herdr
+package layout
 
-// minOtherRows is the least height every pane of a column keeps when the top
+// MinOtherRows is the least height every pane of a column keeps when the top
 // pane asks for its floor: above that, the top pane's floor is reduced.
-const minOtherRows = 5
+const MinOtherRows = 5
 
 // paneTargets returns the height target of each pane of one column, top pane
 // first, rounded to the nearest row, and the least height the first pane must
 // keep (zero when no floor applies). topFloor is a least height for the first
 // pane: when the equal share is smaller, the first pane's target becomes
-// min(topFloor, total-minOtherRows*(n-1)), so every other pane keeps at least
-// minOtherRows rows, and the rest of the column is shared equally. A zero
+// min(topFloor, total-MinOtherRows*(n-1)), so every other pane keeps at least
+// MinOtherRows rows, and the rest of the column is shared equally. A zero
 // floor, a single pane and a column too short for the floor all give the equal
 // share.
 func paneTargets(heights []int, topFloor int) (targets []int, topMin int) {
@@ -22,7 +22,7 @@ func paneTargets(heights []int, topFloor int) (targets []int, topMin int) {
 		total += h
 	}
 	if topFloor > 0 && n > 1 {
-		floor := min(topFloor, total-minOtherRows*(n-1))
+		floor := min(topFloor, total-MinOtherRows*(n-1))
 		if floor > total/n {
 			topMin = floor
 		}
@@ -51,7 +51,7 @@ func paneTargets(heights []int, topFloor int) (targets []int, topMin int) {
 // equal share, and an equal column keeps every pair of panes within one row, as
 // Rebalance always did. A column with a floor keeps two hard minima that the
 // tolerance never crosses: the first pane keeps topMin rows and every other
-// pane keeps minOtherRows rows.
+// pane keeps MinOtherRows rows.
 func heightsSettled(heights, targets []int, topMin int) bool {
 	if len(heights) == 0 || len(targets) == 0 {
 		return true
@@ -61,7 +61,7 @@ func heightsSettled(heights, targets []int, topMin int) bool {
 			return false
 		}
 		for _, h := range heights[1:] {
-			if h < minOtherRows {
+			if h < MinOtherRows {
 				return false
 			}
 		}

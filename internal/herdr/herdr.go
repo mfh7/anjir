@@ -355,11 +355,11 @@ func (c *Client) ClosePane(ctx context.Context, pane string) error {
 	if pane == "" {
 		return fmt.Errorf("pane close: empty pane")
 	}
-	layout, layoutErr := c.readLayout(ctx, pane)
+	l, layoutErr := c.readLayout(ctx, pane)
 	var neighbor string
 	if layoutErr == nil {
-		for _, p := range layout.Panes {
-			if p.ID != pane && p.Rect.X == layout.pane(pane).Rect.X && p.Rect.Width == layout.pane(pane).Rect.Width {
+		for _, p := range l.Panes {
+			if p.ID != pane && p.Rect.X == l.Pane(pane).Rect.X && p.Rect.Width == l.Pane(pane).Rect.Width {
 				neighbor = p.ID
 				break
 			}

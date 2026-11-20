@@ -379,3 +379,12 @@ func TestRebalanceDoesNotResizeManagerColumn(t *testing.T) {
 		}
 	}
 }
+
+// abs is the test copy of the layout package's distance helper, for the tests
+// that stay in herdr.
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
+}

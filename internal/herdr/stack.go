@@ -118,11 +118,11 @@ func (c *Client) movePane(ctx context.Context, pane string, extra ...string) (st
 // which is what a stack would produce: the same x and width as upper, with its
 // top edge on the bottom edge of upper. An unreadable layout is not stacked.
 func (c *Client) stacked(ctx context.Context, upper, lower string) bool {
-	layout, err := c.readLayout(ctx, upper)
+	lay, err := c.readLayout(ctx, upper)
 	if err != nil {
 		return false
 	}
-	u, l := layout.pane(upper), layout.pane(lower)
+	u, l := lay.Pane(upper), lay.Pane(lower)
 	if u.ID == "" || l.ID == "" {
 		return false
 	}

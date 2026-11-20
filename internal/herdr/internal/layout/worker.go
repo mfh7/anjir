@@ -1,4 +1,4 @@
-package herdr
+package layout
 
 import (
 	"context"
@@ -8,55 +8,55 @@ import (
 	"strconv"
 )
 
-// splitTarget picks the pane to split and the direction for the next worker
+// SplitTarget picks the pane to split and the direction for the next worker
 // pane. With no anchor it is today's behaviour: the pane that has focus,
 // split right. With an anchor, the anchor's column is read from herdr: when
 // it holds no pane besides the anchor, the anchor is split right (this
 // opens the worker column); otherwise the last pane of the column is split
 // down, so worker panes stack in one column and the manager keeps its width.
 // A layout that cannot be read also falls back to today's behaviour.
-func (c *Client) splitTarget(ctx context.Context) (pane string, direction string) {
-	if c.WorkerColumn == "" {
+func SplitTarget(ctx context.Context, r Runner, cfg Config) (pane string, direction string) {
+	if cfg.WorkerColumn == "" {
 		return "", "right"
 	}
-	layout, err := c.readLayout(ctx, c.WorkerColumn)
+	layout, err := Read(ctx, r, cfg.WorkerColumn)
 	if err != nil {
 		return "", "right"
 	}
-	if _, err := layout.column(c.WorkerColumn); err != nil {
+	if _, err := layout.Column(cfg.WorkerColumn); err != nil {
 		return "", "right"
 	}
-	anchor := layout.pane(c.WorkerColumn)
-	var others []layoutPane
+	anchor := layout.Pane(cfg.WorkerColumn)
+	var others []Pane
 	for _, p := range layout.Panes {
 		// The worker column is everything to the right of the anchor in a
 		// root vertical split.
-		if p.Rect.X == anchor.Rect.X+anchor.Rect.Width && p.ID != c.WorkerColumn {
+		if p.Rect.X == anchor.Rect.X+anchor.Rect.Width && p.ID != cfg.WorkerColumn {
 			others = append(others, p)
 		}
 	}
 	sort.Slice(others, func(i, j int) bool { return others[i].Rect.Y < others[j].Rect.Y })
 	if len(others) == 0 {
-		return c.WorkerColumn, "right"
+		return cfg.WorkerColumn, "right"
 	}
 	return others[len(others)-1].ID, "down"
 }
 
-// widenManager grows the manager column when the split left it narrower
+// WidenManager grows the manager column when the split left it narrower
 // than MinManagerCols. It resizes the anchor pane left or right (whichever
 // points into the rest of the window), halves the step when the width moves
 // the wrong way, and stops after two resizes that changed nothing, like
 // Rebalance.
-func (c *Client) widenManager(ctx context.Context) error {
-	if c.WorkerColumn == "" || c.MinManagerCols <= 0 {
+func WidenManager(ctx context.Context, r Runner, cfg Config) error {
+	if cfg.WorkerColumn == "" || cfg.MinManagerCols <= 0 {
 		return nil
 	}
-	layout, err := c.readLayout(ctx, c.WorkerColumn)
+	layout, err := Read(ctx, r, cfg.WorkerColumn)
 	if err != nil {
 		return err
 	}
-	anchor := layout.pane(c.WorkerColumn)
-	if anchor.ID == "" || anchor.Rect.Width >= c.MinManagerCols {
+	anchor := layout.Pane(cfg.WorkerColumn)
+	if anchor.ID == "" || anchor.Rect.Width >= cfg.MinManagerCols {
 		return nil
 	}
 	direction := "right"
@@ -66,7 +66,7 @@ func (c *Client) widenManager(ctx context.Context) error {
 	amount, stuck := 0.03, 0
 	prev := 0
 	for step := 0; step < 120; step++ {
-		out, err := c.r.Run(ctx, "pane", "resize", "--pane", c.WorkerColumn,
+		out, err := r.Run(ctx, "pane", "resize", "--pane", cfg.WorkerColumn,
 			"--direction", direction, "--amount", strconv.FormatFloat(amount, 'f', -1, 64))
 		if err != nil {
 			return fmt.Errorf("pane resize: %w", err)
@@ -83,12 +83,12 @@ func (c *Client) widenManager(ctx context.Context) error {
 		} else {
 			stuck = 0
 		}
-		layout, err := c.readLayout(ctx, c.WorkerColumn)
+		layout, err := Read(ctx, r, cfg.WorkerColumn)
 		if err != nil {
 			return err
 		}
-		anchor = layout.pane(c.WorkerColumn)
-		if anchor.ID == "" || anchor.Rect.Width >= c.MinManagerCols {
+		anchor = layout.Pane(cfg.WorkerColumn)
+		if anchor.ID == "" || anchor.Rect.Width >= cfg.MinManagerCols {
 			return nil
 		}
 		if prev > 0 && anchor.Rect.Width < prev {

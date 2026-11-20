@@ -1,4 +1,4 @@
-package herdr
+package layout
 
 import (
 	"context"
@@ -8,23 +8,45 @@ import (
 	"strconv"
 )
 
+// Runner executes the herdr binary and returns its standard output. herdr's
+// own Runner satisfies it.
+type Runner interface {
+	Run(ctx context.Context, args ...string) (stdout string, err error)
+}
+
+// Config is the layout part of a client: the pane ids and widths the column
+// split works with.
+type Config struct {
+	// WorkerColumn is the anchor pane id whose column receives the worker
+	// panes. Empty means the pane that has focus.
+	WorkerColumn string
+	// TopPane is an optional pane id at the top of the worker column whose
+	// height TopPaneMinRows keeps.
+	TopPane string
+	// TopPaneMinRows is the least height of TopPane when it is the first pane
+	// of its column; zero means no floor.
+	TopPaneMinRows int
+	// MinManagerCols is the minimum width of the manager (anchor) column.
+	MinManagerCols int
+}
+
 // Rebalance moves the pane heights of the column containing anyPane toward
 // their targets. The targets are an equal share of the column, or the floor of
-// the client's top pane when that pane opens the column (see paneTargets).
+// the config's top pane when that pane opens the column (see paneTargets).
 // Rebalance nudges one boundary at a time and rereads layout after each resize
 // because herdr's resize amount is not a reliable ratio delta.
-func (c *Client) Rebalance(ctx context.Context, anyPane string) error {
+func Rebalance(ctx context.Context, r Runner, cfg Config, anyPane string) error {
 	if anyPane == "" {
 		return fmt.Errorf("pane layout: empty pane")
 	}
 	unchanged := 0
 	amount, lastDir := 0.03, "" // herdr ignores tiny amounts, so start coarse and halve on every reversal
 	for step := 0; step < 120; step++ {
-		layout, err := c.readLayout(ctx, anyPane)
+		layout, err := Read(ctx, r, anyPane)
 		if err != nil {
 			return err
 		}
-		column, err := layout.column(anyPane)
+		column, err := layout.Column(anyPane)
 		if err != nil {
 			return err
 		}
@@ -36,8 +58,8 @@ func (c *Client) Rebalance(ctx context.Context, anyPane string) error {
 			heights[i] = p.Rect.Height
 		}
 		floor := 0
-		if c.TopPane != "" && column[0].ID == c.TopPane {
-			floor = c.TopPaneMinRows
+		if cfg.TopPane != "" && column[0].ID == cfg.TopPane {
+			floor = cfg.TopPaneMinRows
 		}
 		targets, topMin := paneTargets(heights, floor)
 		if heightsSettled(heights, targets, topMin) {
@@ -73,7 +95,7 @@ func (c *Client) Rebalance(ctx context.Context, anyPane string) error {
 				amount = max(amount/2, 0.005)
 			}
 			lastDir = direction
-			out, err := c.r.Run(ctx, "pane", "resize", "--pane", pane, "--direction", direction, "--amount", strconv.FormatFloat(amount, 'f', -1, 64))
+			out, err := r.Run(ctx, "pane", "resize", "--pane", pane, "--direction", direction, "--amount", strconv.FormatFloat(amount, 'f', -1, 64))
 			if err != nil {
 				return fmt.Errorf("pane resize: %w", err)
 			}
@@ -102,7 +124,8 @@ func (c *Client) Rebalance(ctx context.Context, anyPane string) error {
 	return nil
 }
 
-type layoutPane struct {
+// Pane is one pane of a herdr layout as the client reads it.
+type Pane struct {
 	ID   string `json:"pane_id"`
 	Rect struct {
 		X      int `json:"x"`
@@ -111,24 +134,30 @@ type layoutPane struct {
 		Y      int `json:"y"`
 	} `json:"rect"`
 }
-type paneLayout struct {
-	Panes []layoutPane `json:"panes"`
+
+// Layout is the pane layout herdr reports.
+type Layout struct {
+	Panes []Pane `json:"panes"`
 }
 
-func (l paneLayout) pane(id string) layoutPane {
+// Pane returns the pane with the given id, or a zero Pane when the layout has
+// none.
+func (l Layout) Pane(id string) Pane {
 	for _, p := range l.Panes {
 		if p.ID == id {
 			return p
 		}
 	}
-	return layoutPane{}
+	return Pane{}
 }
-func (l paneLayout) column(id string) ([]layoutPane, error) {
-	anchor := l.pane(id)
+
+// Column returns the panes in the column of id, top pane first.
+func (l Layout) Column(id string) ([]Pane, error) {
+	anchor := l.Pane(id)
 	if anchor.ID == "" {
 		return nil, fmt.Errorf("pane layout has no pane %q", id)
 	}
-	var out []layoutPane
+	var out []Pane
 	for _, p := range l.Panes {
 		if p.Rect.X == anchor.Rect.X && p.Rect.Width == anchor.Rect.Width {
 			out = append(out, p)
@@ -137,21 +166,24 @@ func (l paneLayout) column(id string) ([]layoutPane, error) {
 	sort.Slice(out, func(i, j int) bool { return out[i].Rect.Y < out[j].Rect.Y })
 	return out, nil
 }
-func (c *Client) readLayout(ctx context.Context, pane string) (paneLayout, error) {
-	out, err := c.r.Run(ctx, "pane", "layout", "--pane", pane)
+
+// Read reads the pane layout of pane from herdr.
+func Read(ctx context.Context, r Runner, pane string) (Layout, error) {
+	out, err := r.Run(ctx, "pane", "layout", "--pane", pane)
 	if err != nil {
-		return paneLayout{}, fmt.Errorf("pane layout: %w", err)
+		return Layout{}, fmt.Errorf("pane layout: %w", err)
 	}
 	var response struct {
 		Result struct {
-			Layout paneLayout `json:"layout"`
+			Layout Layout `json:"layout"`
 		} `json:"result"`
 	}
 	if err := json.Unmarshal([]byte(out), &response); err != nil {
-		return paneLayout{}, fmt.Errorf("pane layout: cannot parse herdr reply: %w", err)
+		return Layout{}, fmt.Errorf("pane layout: cannot parse herdr reply: %w", err)
 	}
 	return response.Result.Layout, nil
 }
+
 func abs(n int) int {
 	if n < 0 {
 		return -n

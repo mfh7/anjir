@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/mfh7/anjir/v2/internal/herdr/internal/layout"
 )
 
 // boardCommandWord is what a board pane's command line contains: the word
@@ -122,16 +124,16 @@ func (c *Client) paneTabID(ctx context.Context, pane string) (string, error) {
 // anchor (split right) when the column holds no pane yet. An unreadable
 // layout falls back to the anchor.
 func (c *Client) boardSplitTarget(ctx context.Context) (string, string) {
-	layout, err := c.readLayout(ctx, c.WorkerColumn)
+	l, err := c.readLayout(ctx, c.WorkerColumn)
 	if err != nil {
 		return c.WorkerColumn, "right"
 	}
-	anchor := layout.pane(c.WorkerColumn)
+	anchor := l.Pane(c.WorkerColumn)
 	if anchor.ID == "" {
 		return c.WorkerColumn, "right"
 	}
-	var column []layoutPane
-	for _, p := range layout.Panes {
+	var column []layout.Pane
+	for _, p := range l.Panes {
 		// The worker column lies to the right of the anchor, in a root
 		// vertical split, as splitTarget finds it.
 		if p.ID != c.WorkerColumn && p.Rect.X == anchor.Rect.X+anchor.Rect.Width {
