@@ -749,8 +749,13 @@ and sizes drift.
 
 Pane labels (architect decision D-12, L1): task panes are labelled `<task id> <seat>`, for example `T-160 code-writer`
 (the reviewer, spec-writer and plan-writer panes alike), and the board pane `board`. The label is set with `herdr pane
-rename` right after the pane is created; a failed rename is one warning and never fails a launch. anjir2 labels no
-manager or architect pane.
+rename` right after the pane is created; a failed rename is one warning and never fails a launch. The seat panes get
+a label when anjir2 stores them and the pane belongs to the repository (`herdr.Owned.Owns`): `anjir2 run` labels the
+manager pane `<repo base> manager` after it stores `manager.pane`, and `anjir2 set architect.pane <id>` labels the
+architect pane `<repo base> architect`. A pane of another repository and an empty value get no label (the
+architect setting is still stored, the manager setting is not); a failed rename is one stderr line, `anjir2: manager
+pane not labelled: <err>` or `anjir2: architect pane not labelled: <err>`, and changes nothing else. No code reads a
+label.
 
 Read-only building blocks of the seat observer (D-16; O3 uses them for the seat background jobs, section 7.1):
 - `internal/proc`: the processes of the machine (one `ps` call, the process tree, a subtree's CPU time); it never

@@ -260,10 +260,14 @@ Builds all four targets (darwin/amd64, darwin/arm64, linux/amd64, linux/arm64) w
 
 ## Install the skills
 
-`anjir2 install` writes four skills into the skill folder of each agent harness: `/anjir2-manager`,
-`/anjir2-code-writer`, `/anjir2-code-reviewer` and `/anjir2-architect`. Each is for a session started by hand that takes that seat of anjir2
+`anjir2 install` writes six skills into the skill folder of each agent harness: `/anjir2-manager`,
+`/anjir2-code-writer`, `/anjir2-code-reviewer`, `/anjir2-architect`, `/anjir2-doc-writer` and `/anjir2-doc-reviewer`.
+Each is for a session started by hand that takes that seat of anjir2
 for a task: a manager session can ask for work in plain words and anjir2 runs it, while a code-writer or code-reviewer
 session writes or reviews one task under the same rules, and the architect session guards the goal and decides reversible choices.
+A doc-writer session writes the documents of one task for a reader new to the project, and a doc-reviewer session
+reviews them and checks each claim against the code. When install runs inside a repository whose
+`.anjir2/project.toml` gives one of its own seats a skill file, that seat's skill is written too.
 The flow does not need them: it gives its agents those rules in their prompt. The spec-writer and the plan-writer have no skill, because the flow calls them and no session takes their
 seat by hand.
 
@@ -302,6 +306,10 @@ it needs unix sockets. When `anjir2 say` cannot reach the receiver, it falls bac
 a file and a pointer line is typed into the pane) and prints `why not native: <reason>`. When the seat's socket is
 missing, or the default folder `~/.anjir2/pi` is, the reason ends with
 ``(install the receiver with `anjir2 install pi`, then restart the pi session in the <seat> pane)``.
+When herdr reports the seat's pane but cannot tie it to a session, the reason names herdr's agent integration
+instead: ``(run `herdr integration install claude`, then restart the claude session in the <seat> pane)`` for a
+Claude pane with no session id, and ``(run `herdr integration install pi`, then restart the pi session in the <seat>
+pane)`` for a Pi pane with no session file. The Pi case has not yet been seen on a live pane.
 `ANJIR2_PI_SOCKET_DIR` overrides the socket folder. If you use it, set it to the same value in the shell that sends
 (the manager's) and in every Pi seat session, and create the folder yourself with mode 0700. Neither anjir2 nor the
 receiver creates a folder named by the variable, so when that folder is missing the reason names no cure; a missing
@@ -313,6 +321,26 @@ without a terminal, install writes no receiver; the skills it wrote before the q
 writes nothing. To add the receiver later, run `anjir2 install pi` in a terminal, answer `y`, then restart each Pi
 seat session.
 
+Install ends with two checks that only read and never write. The first is the Claude bypass mode. anjir2 starts
+Claude workers with `--dangerously-skip-permissions`, and Claude asks once per profile to accept that mode. When the
+profile's `settings.json` does not contain `"skipDangerousModePermissionPrompt": true` (a missing file counts as not
+containing it), install prints `note: anjir2 starts Claude workers with --dangerously-skip-permissions. Claude asks
+once per profile to accept that mode, and a worker pane waits on that question. Accept it before your first run:
+<prefix>claude --dangerously-skip-permissions, answer 'Yes, I accept', then /exit.` Run that command once before
+your first run; `<prefix>` is the `CLAUDE_CONFIG_DIR=<dir> ` of the profile, or empty when a bare `claude` already
+uses it. When the key is there, install prints nothing. When the file cannot be read or is not a JSON object, it
+prints `note: Claude bypass-mode acceptance not checked (<file>: <error>)`. The second check is herdr's agent
+integration, which lets `anjir2 say` find the session in a Claude or Pi pane. Install runs `herdr integration
+status` and prints one line for each of claude and pi it set up: `herdr integration: <h> ok` when the integration is
+current, or `herdr integration: <h> is not installed in <profile>; anjir2 say reaches a <h> seat directly only with
+it. Run: <prefix>herdr integration install <h>, then restart the <h> seat sessions.` when it is missing. For claude
+the prefix is the same as above; for pi it is `PI_CODING_AGENT_DIR=<dir> ` only when the shell sets that variable to
+another folder. Any other state prints `herdr integration: <h> <state> (not checked)`, and a harness that herdr
+does not list gets no line. When the check cannot run, install prints `herdr integration: not checked (dry-run)`,
+`herdr integration: not checked (herdr not found)` or `herdr integration: not checked (<error>)`. Both checks are
+skipped with `--dest`; the bypass check runs only when install sets up Claude, and the herdr check only when it sets
+up claude or pi.
+
 ```
 anjir2 install                   # every harness whose config folder exists (claude, codex, ...)
 anjir2 install claude pi         # the named harnesses; a missing folder is created
@@ -320,7 +348,7 @@ anjir2 install --dry-run         # print what would be written; write nothing
 anjir2 install --dest DIR        # write DIR/<skill name>/SKILL.md for each skill; no harness, no other file
 ```
 
-Each skill file is `<skill name>/SKILL.md` inside the folder, so a named harness gets three folders. Every file starts
+Each skill file is `<skill name>/SKILL.md` inside the folder, so a named harness gets one folder per skill. Every file starts
 with a marker line after the frontmatter; running install again overwrites a file that has the marker. A file at one of
 those paths without the marker is never overwritten: the command fails and names the path, reports the other files as not
 written, and writes nothing. Install never deletes anything. A symlink at the target is refused. Install also offers plugins for claude and pi (humanizer and antislop) and codex (antislop only) through their own installers (for claude, into the profile named on the first line; one yes/no question per plugin, nothing without a yes; `--no-plugins` turns it off).

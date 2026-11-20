@@ -87,7 +87,16 @@ From an open herdr to the first task in a repository, with the manager session a
    hook: answer `y`, or add the snippet it prints to that file by hand. For Pi seats, `anjir2 install pi` offers
    the delivery receiver (`[y/N]`, default no). `anjir2 say` reaches a Pi seat directly only with that receiver: answer `y`,
    then start or restart the Pi seat session. If install printed a `PI_CODING_AGENT_DIR` warning, start each Pi
-   seat with the command at the end of that warning.
+   seat with the command at the end of that warning. Install then checks herdr's agent integration and prints one
+   line for each of claude and pi it set up. When a line reads `herdr integration: <h> is not installed in
+   <profile>; anjir2 say reaches a <h> seat directly only with it. Run: <prefix>herdr integration install <h>, then
+   restart the <h> seat sessions.`, run that command as printed, profile prefix included, then start or restart
+   those seat sessions. Without the integration, `anjir2 say` cannot reach the seat directly and falls back to the
+   inbox: it writes the message to a file and types a pointer line into the pane. For Claude seats, install may
+   also print `note: anjir2 starts Claude workers with --dangerously-skip-permissions. Claude asks once per profile to accept that mode, and a worker pane waits on
+   that question. Accept it before your first run: <prefix>claude --dangerously-skip-permissions, answer 'Yes, I
+   accept', then /exit.` Do that once per profile before the first run; otherwise the first worker pane waits on
+   that question.
 5. Once per repository, run `anjir2 init`. It writes `.anjir2/project.toml`, asks for the test command when it
    cannot find one, proposes a writer and a reviewer from the harnesses on your PATH, with a yes or no question
    for each seat, and adds the ledger and the report inbox to `.gitignore`. Commit `.anjir2/project.toml` and
@@ -276,6 +285,12 @@ its pane id. Treat these panes as anjir2's while the task runs.
   the pane id and never reads the label.
 - The pane where you ran `anjir2 run` is the manager pane: the session in it is where you talk to anjir2's manager,
   and anjir2 writes the task's result line there.
+- anjir2 also labels the two panes you open yourself, when they are in the repository (their working directory is
+  in the same repository): the manager pane gets `<repo folder name> manager` when `anjir2 run` stores it as
+  `manager.pane`, and the architect pane gets `<repo folder name> architect` when `anjir2 set architect.pane <pane
+  id>` stores it. A pane in another repository and an empty value get no label. If the rename fails, anjir2 prints
+  one line, `anjir2: manager pane not labelled: <error>` or `anjir2: architect pane not labelled: <error>`, and goes
+  on. Renaming these panes also changes only what you see.
 
 ## Troubleshooting
 
