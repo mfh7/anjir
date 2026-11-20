@@ -1,4 +1,4 @@
-package app
+package scopecheck
 
 import (
 	"fmt"
@@ -179,11 +179,11 @@ type scopeHit struct {
 	verb string
 }
 
-// scopeWarnings lists, one line each, the identifiers the brief names that
+// Warnings lists, one line each, the identifiers the brief names that
 // the scope holds and that files outside the scope use. It never refuses
 // the run and writes no ledger; a git error becomes one "grep failed" line
 // and the check goes on.
-func scopeWarnings(repo, brief string, scope []string, kinds gitx.FileKinds) []string {
+func Warnings(repo, brief string, scope []string, kinds gitx.FileKinds) []string {
 	if len(scope) == 0 {
 		return nil
 	}

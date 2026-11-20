@@ -1,4 +1,7 @@
-package app
+// Package scopecheck guards a task's --scope before a flow starts: it checks
+// the entries against the repository and warns about the names the brief uses
+// outside the scope.
+package scopecheck
 
 import (
 	"fmt"

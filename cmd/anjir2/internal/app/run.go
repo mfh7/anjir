@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/architect"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/scopecheck"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/herdr"
@@ -60,7 +61,7 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 
 	// Warn when the brief names an identifier the scope defines and files
 	// outside the scope use; the run goes on whatever it prints.
-	for _, w := range scopeWarnings(repo, req.Prompt, req.Scope, p) {
+	for _, w := range scopecheck.Warnings(repo, req.Prompt, req.Scope, p) {
 		fmt.Fprintf(a.stderr(), "anjir2: %s\n", w)
 	}
 

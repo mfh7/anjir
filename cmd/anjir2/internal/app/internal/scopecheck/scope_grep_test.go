@@ -1,4 +1,4 @@
-package app
+package scopecheck
 
 import (
 	"os"
@@ -52,7 +52,7 @@ func TestScopeWarningsCallerOutside(t *testing.T) {
 		"internal/report/report_test.go": "package report\n\nfunc TestSummary(t *testing.T) { Summary() }\n",
 	})
 	brief := "change `report.Summary` in the report package"
-	lines := scopeWarnings(repo, brief, []string{"internal/report/report.go"}, config.Project{})
+	lines := Warnings(repo, brief, []string{"internal/report/report.go"}, config.Project{})
 	if len(lines) != 1 {
 		t.Fatalf("got %d lines, want 1: %v", len(lines), lines)
 	}
@@ -67,7 +67,7 @@ func TestScopeWarningsNoScope(t *testing.T) {
 	repo := scopeRepo(t, map[string]string{
 		"a.go": "package a\n\nfunc One() {}\n",
 	})
-	if lines := scopeWarnings(repo, "change `One`", nil, config.Project{}); lines != nil {
+	if lines := Warnings(repo, "change `One`", nil, config.Project{}); lines != nil {
 		t.Errorf("got %v, want nil", lines)
 	}
 }
@@ -78,7 +78,7 @@ func TestScopeWarningsUndefinedNameIgnored(t *testing.T) {
 	repo := scopeRepo(t, map[string]string{
 		"a.go": "package a\n\nfunc One() {}\n",
 	})
-	lines := scopeWarnings(repo, "change `Ghost` in a.go", []string{"a.go"}, config.Project{})
+	lines := Warnings(repo, "change `Ghost` in a.go", []string{"a.go"}, config.Project{})
 	if len(lines) != 0 {
 		t.Fatalf("got %v, want no lines", lines)
 	}
@@ -91,7 +91,7 @@ func TestScopeWarningsAllInside(t *testing.T) {
 		"pkg/x.go": "package pkg\n\nfunc One() {}\n",
 		"pkg/y.go": "package pkg\n\nfunc Other() { One() }\n",
 	})
-	lines := scopeWarnings(repo, "change `pkg.One`", []string{"pkg"}, config.Project{})
+	lines := Warnings(repo, "change `pkg.One`", []string{"pkg"}, config.Project{})
 	if len(lines) != 0 {
 		t.Fatalf("got %v, want no lines", lines)
 	}
@@ -104,7 +104,7 @@ func TestScopeWarningsMethodDefined(t *testing.T) {
 		"internal/deps/deps.go": "package deps\n\ntype Deps struct{}\n\nfunc (d Deps) reviewed() bool { return true }\n",
 		"internal/flow/flow.go": "package flow\n\nfunc Use(d deps.Deps) bool { return d.reviewed() }\n",
 	})
-	lines := scopeWarnings(repo, "change `Deps.reviewed`", []string{"internal/deps/deps.go"}, config.Project{})
+	lines := Warnings(repo, "change `Deps.reviewed`", []string{"internal/deps/deps.go"}, config.Project{})
 	if len(lines) != 1 {
 		t.Fatalf("got %d lines, want 1: %v", len(lines), lines)
 	}
@@ -122,7 +122,7 @@ func TestScopeWarningsDirectoryScope(t *testing.T) {
 		"internal/report/report_test.go": "package report\n\nfunc TestSummary(t *testing.T) { Summary() }\n",
 		"internal/other/use.go":          "package other\n\nfunc Use() string { return report.Summary() }\n",
 	})
-	lines := scopeWarnings(repo, "change `report.Summary`", []string{"internal/report"}, config.Project{})
+	lines := Warnings(repo, "change `report.Summary`", []string{"internal/report"}, config.Project{})
 	if len(lines) != 1 {
 		t.Fatalf("got %d lines, want 1: %v", len(lines), lines)
 	}
@@ -144,7 +144,7 @@ func TestScopeWarningsIgnoresPlainWords(t *testing.T) {
 		words[i] = []string{"Feature", "ticket", "the", "run", "scope", "brief"}[i%6]
 	}
 	brief := strings.Join(words, " ") + " change `pkg.Name`"
-	lines := scopeWarnings(repo, brief, []string{"pkg/x.go"}, config.Project{})
+	lines := Warnings(repo, brief, []string{"pkg/x.go"}, config.Project{})
 	if len(lines) != 1 {
 		t.Fatalf("got %d lines, want 1: %v", len(lines), lines)
 	}
@@ -161,7 +161,7 @@ func TestScopeWarningsPython(t *testing.T) {
 		"app/core.py":        "def load_user(user_id):\n    return user_id\n",
 		"tests/test_core.py": "from app.core import load_user\n\nload_user(1)\n",
 	})
-	lines := scopeWarnings(repo, "change `load_user`", []string{"app/core.py"}, config.Project{})
+	lines := Warnings(repo, "change `load_user`", []string{"app/core.py"}, config.Project{})
 	if len(lines) != 1 {
 		t.Fatalf("got %d lines, want 1: %v", len(lines), lines)
 	}
@@ -177,7 +177,7 @@ func TestScopeWarningsGoUnchanged(t *testing.T) {
 		"pkg/x.go": "package pkg\n\nfunc One() {}\n",
 		"pkg/y.go": "package pkg\n\nfunc Use() { One() }\n",
 	})
-	lines := scopeWarnings(repo, "change `pkg.One`", []string{"pkg/x.go"}, config.Project{})
+	lines := Warnings(repo, "change `pkg.One`", []string{"pkg/x.go"}, config.Project{})
 	if len(lines) != 1 {
 		t.Fatalf("got %d lines, want 1: %v", len(lines), lines)
 	}
@@ -194,7 +194,7 @@ func TestScopeWarningsNonSourceIgnored(t *testing.T) {
 		"app/core.py": "def load_user(user_id):\n    return user_id\n",
 		"README.md":   "Call load_user to load a user.\n",
 	})
-	lines := scopeWarnings(repo, "change `load_user`", []string{"app/core.py"}, config.Project{})
+	lines := Warnings(repo, "change `load_user`", []string{"app/core.py"}, config.Project{})
 	if len(lines) != 0 {
 		t.Fatalf("got %v, want no lines", lines)
 	}
@@ -207,7 +207,7 @@ func TestScopeWarningsDirEntrySkipsTests(t *testing.T) {
 		"app/core.py":      "def load(user_id):\n    return user_id\n",
 		"app/test_core.py": "def test_load():\n    load_user = 1\n    return load_user\n",
 	})
-	lines := scopeWarnings(repo, "change `load_user`", []string{"app"}, config.Project{})
+	lines := Warnings(repo, "change `load_user`", []string{"app"}, config.Project{})
 	if len(lines) != 0 {
 		t.Fatalf("got %v, want no lines", lines)
 	}
