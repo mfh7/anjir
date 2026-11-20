@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/push"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/gitx"
 	"github.com/mfh7/anjir/v2/internal/ledger"
@@ -122,10 +123,10 @@ func (a *App) Gate(repo string, again bool) (string, error) {
 	if base == "" {
 		base = current
 	}
-	if err := requireMainWorktree(repo); err != nil {
+	if err := push.RequireMainWorktree(repo); err != nil {
 		return "", err
 	}
-	if err := pushPreconditions(repo, base, current); err != nil {
+	if err := push.Preconditions(repo, base, current); err != nil {
 		return "", err
 	}
 	head, err := gitx.Head(repo, base)
