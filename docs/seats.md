@@ -130,7 +130,7 @@ The ceiling is advice only: it routes nothing, dispatches nothing and blocks not
 
 ## Plugins
 
-`anjir2 install` writes the four seat skills into each harness's skill folder. It then offers two plugins, humanizer
+`anjir2 install` writes the six seat skills into each harness's skill folder. It then offers two plugins, humanizer
 and antislop, for each harness that it handled:
 
 - `claude`: humanizer and antislop.

@@ -262,6 +262,7 @@ Builds all four targets (darwin/amd64, darwin/arm64, linux/amd64, linux/arm64) w
 
 `anjir2 install` writes six skills into the skill folder of each agent harness: `/anjir2-manager`,
 `/anjir2-code-writer`, `/anjir2-code-reviewer`, `/anjir2-architect`, `/anjir2-doc-writer` and `/anjir2-doc-reviewer`.
+Those are the Claude Code commands; in Pi, type `/skill:<name>`, for example `/skill:anjir2-manager`.
 Each is for a session started by hand that takes that seat of anjir2
 for a task: a manager session can ask for work in plain words and anjir2 runs it, while a code-writer or code-reviewer
 session writes or reviews one task under the same rules, and the architect session guards the goal and decides reversible choices.

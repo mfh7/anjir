@@ -75,8 +75,9 @@ From an open herdr to the first task in a repository, with the manager session a
 3. In the workspace's pane, `cd` into the repository. The working tree must be clean: a run in a dirty repository
    is refused.
 4. Once per machine, install the skills: `anjir2 install` writes them into every harness whose config folder
-   exists, `anjir2 install <harness>` into one. The two used below are `/anjir2-manager` and
-   `/anjir2-architect`. For Claude Code seats, run `anjir2 install claude`: a bare `anjir2 install` skips Claude
+   exists, `anjir2 install <harness>` into one. The two used below are the manager and architect skills:
+   `/anjir2-manager` and `/anjir2-architect` in Claude Code, `/skill:anjir2-manager` and `/skill:anjir2-architect`
+   in Pi. For Claude Code seats, run `anjir2 install claude`: a bare `anjir2 install` skips Claude
    when its profile folder does not exist yet. The first output line names the Claude profile the skills go to,
    `Claude profile: <dir> (<source>)`. When a bare `claude` in this shell would use another profile, one more line
    follows with `Start each seat session with: CLAUDE_CONFIG_DIR=<dir> claude`; steps 6 and 7 use that
@@ -102,18 +103,41 @@ From an open herdr to the first task in a repository, with the manager session a
    for each seat, and adds the ledger and the report inbox to `.gitignore`. Commit `.anjir2/project.toml` and
    the `.gitignore` change before you ask for work: a run needs a clean repository. For the seat choice, see the
    [Quick start](../README.md#quick-start) in the README and [seats.md](seats.md).
-6. In that pane, start the agent CLI and type `/anjir2-manager`. For Claude Code, start it with the command that
-   install printed after `Start each seat session with:`, that is `CLAUDE_CONFIG_DIR=<dir> claude`; a warning line
+6. In that pane, start the agent CLI and type the manager skill command: `/anjir2-manager` in Claude Code,
+   `/skill:anjir2-manager` in Pi. Pi's skill command is `/skill:<name>`; without it, Pi's model picks skills on its
+   own and may load a different one than the pane needs (Pi's own `docs/skills.md`). For Claude Code, start it with
+   the command that install printed after `Start each seat session with:`, that is `CLAUDE_CONFIG_DIR=<dir> claude`; a warning line
    ends with a note in parentheses on keeping the shell's profile, which is not part of the command. Plain `claude`
    is right only when install printed the `Claude profile:` line and no `Start each seat session with:` line. If it
    printed no `Claude profile:` line, run `anjir2 install claude` first. For Pi, use the
    `PI_CODING_AGENT_DIR=<dir> pi` command when install printed one, else plain `pi`. Ask for the work in plain words. The
    manager runs `anjir2 run "<task>"` in that pane, which becomes the manager pane, and the board
    and the watchdog start by themselves ([Why anjir2 runs inside herdr](#why-anjir2-runs-inside-herdr)).
-7. Optional, an architect pane: split a second pane in the same workspace (`prefix+v`), start the agent CLI there
-   the same way as in step 6 and type `/anjir2-architect`. Read that pane's id with `echo $HERDR_PANE_ID` inside
-   it, or with `herdr pane list`, then run `anjir2 set architect.pane <pane id>` in the repository. An empty value clears
-   the setting.
+7. Optional, an architect pane: open a second pane, for example with a split in the same workspace (`prefix+v`).
+   Start the agent CLI there the same way as in step 6 and type `/anjir2-architect` in Claude Code or
+   `/skill:anjir2-architect` in Pi. Read that pane's id with `echo $HERDR_PANE_ID` inside it, or with
+   `herdr pane list`, then run `anjir2 set architect.pane <pane id>` in the repository. An empty value clears the
+   setting.
+
+   You do not have to place the pane yourself. anjir2 moves the architect pane under the manager pane, in the
+   manager's tab, so the workers and the board keep the column to the right of the manager. It does so at three
+   moments:
+
+   - when `anjir2 set architect.pane` stores the pane and anjir2 already knows the manager pane. Before the first
+     `anjir2 run` it does not know the manager pane yet, so the set only stores the pane;
+   - when `anjir2 run` starts inside herdr and stores the pane it runs in as the manager pane;
+   - right after the split that opens the worker column. This move prints nothing when it fails.
+
+   anjir2 pulls the architect pane in from another tab or another workspace too. herdr gives a pane that comes from
+   another workspace a new id; anjir2 stores that id as `architect.pane` and prints `anjir2: architect pane is now
+   <id>` on stderr.
+
+   When a move cannot be made, anjir2 prints `anjir2: architect pane not stacked: <reason>` on stderr and goes on.
+   It refuses when the architect pane is the manager pane, and when either pane's working directory is not in this
+   repository (when it is the architect pane, `anjir2 set` prints `anjir2: architect pane not labelled: <reason>`
+   instead and moves nothing). herdr 0.9.5 does not move a pane inside its own tab, so when both panes share a tab,
+   anjir2 first moves the architect pane out to a tab of its own. If the move back then fails, the reason may end
+   with `; it is in tab <tab id>`; anjir2 adds that part only when herdr can still tell it the pane's tab.
 
 You talk to the manager pane. The panes anjir2 opens for a task are its own while the task runs
 ([Panes anjir2 owns](#panes-anjir2-owns)).
