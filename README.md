@@ -52,7 +52,8 @@ repository; commands run from there still reach the repository's ledger.
 # and adds the ledger and report inbox to .gitignore. Commit .anjir2/project.toml.
 anjir2 init
 
-# Set the default lane of a seat once, or pass --harness, --model and --effort per run
+# Set the default lane of a seat once, or pass --harness, --model and --effort per run;
+# a run with any of those flags also needs --decision D-n, a recorded decision that names each value
 anjir2 set seat.code-writer.harness claude
 anjir2 set seat.code-writer.model <model>
 anjir2 set seat.code-writer.effort <effort>
@@ -66,13 +67,13 @@ anjir2 set seat.code-writer.effort <effort>
 # (comma-separated, relative to the repo root: a file, or a directory with or without
 # a trailing slash). A change outside the scope gets the one fix round; if it stays
 # there, the task stops and nothing lands. Without --scope there is no limit. A --scope
-# entry inside the paths of another write seat (by default README.md and docs/** belong to the
-# doc-writer seat, so a code-writer run may not name them) is refused at launch, and the
-# error names the seat to use with --seat.
+# entry inside the paths of another write seat (by default README.md, docs/**, CHANGELOG.md and
+# SECURITY.md belong to the doc-writer seat, so a code-writer run may not name them) is refused at
+# launch, and the error names the seat to use with --seat.
 # --test-cmd "<cmd>" replaces the project test_cmd for this task, for example a frontend
 # task checked by its build while the project test_cmd runs the backend tests.
-anjir2 run "add a --version flag to the CLI" --harness claude --model <model> --effort high
-anjir2 run "rotate the signing key" --facts security --reviewer-harness pi --reviewer-model <model>
+anjir2 run "add a --version flag to the CLI" --harness claude --model <model> --effort high --decision D-n
+anjir2 run "rotate the signing key" --facts security --reviewer-harness pi --reviewer-model <model> --decision D-n
 anjir2 run "add the settings page" --scope frontend/
 
 # The code writer comes from the flags, else the seat.code-writer.* settings (or the
@@ -92,7 +93,7 @@ anjir2 show T-1    # a task's summary: tier, runs, events, and the diffstat
 anjir2 get seat.code-writer.harness
 anjir2 occupancy [--json]  # per seat and model: what the ledger shows each model has done, and its advisory evidence ceiling
 anjir2 say --to architect --from manager "<text>"  # send to the manager or architect pane; accepted by herdr, not proof of reading
-anjir2 decision add "<question>" "<answer>" --by user --why "<reason>"  # record a project decision (--by user|architect)
+anjir2 decision add "<question>" "<answer>" --by user --why "<reason>"  # record a project decision (--by user|architect|delegate)
 anjir2 decision ls [--json]  # the recorded decisions, oldest first
 anjir2 event manager-turn    # the old Claude Code Stop hook command; does nothing and exits 0 (see Architect pane)
 anjir2 event session-start   # the Claude Code SessionStart hook command; prints the seat context in a seat pane (see Refresh)
@@ -133,7 +134,7 @@ anjir2 watchdog [--repo DIR] [--once] [--interval 30s] [--idle-exit 15m] [--dry-
 # The watchdog starts by itself: anjir2 run starts one detached watchdog when it runs inside herdr, so runs
 # are watched without a second command. anjir2 set watchdog off (or --no-watchdog on the run) turns that off,
 # and anjir2 set watchdog dry-run starts it in dry-run mode, which writes its decisions without touching a
-# pane. The detached process logs to ~/.anjir/logs/watchdog-<repository hash>.log, outside the repository,
+# pane. The detached process logs to ~/.anjir2/logs/watchdog-<repository hash>.log, outside the repository,
 # and exits 0 after --idle-exit with no running run, no open task and no live manager or architect pane.
 
 # Run by the worker agent, not by you: files its report for the task.
@@ -151,7 +152,7 @@ anjir2 report T-1 "done: <short summary>"
 anjir2 version     # also --version
 ```
 
-Config keys: `test_cmd` (required), `worktrees_dir` (default `~/.anjir/worktrees/<base>-<h>`, where `<base>` is the name
+Config keys: `test_cmd` (required), `worktrees_dir` (default `~/.anjir2/worktrees/<base>-<h>`, where `<base>` is the name
 of the repository folder with symlinks resolved and `<h>` the first 8 hex digits of the sha256 of that path, so two
 repositories never share a folder; an explicit value is used with `~` expanded; there is no migration: a repository that
 used the old default `~/.anjir/worktrees/<repo>` gets a new, empty folder, and anjir2 neither reads nor deletes the old
@@ -161,11 +162,15 @@ a finished task (landed or stopped) open, so its worker and reviewer sessions st
 `anjir2: panes of T-n kept open; close them with: anjir2 clean`. Harness commands live in `internal/harness` and can
 be overridden in `~/.config/anjir2/harnesses.toml`.
 
-Seats: a run is filled by a seat. Six are built: `project-manager`, `architect`, `code-writer` (writes the change), `code-reviewer`
-(reviews it, and verifies the fix), `spec-writer` and `plan-writer` (the spec tier; they share the spec-writer lane in M3). Each seat
+Seats: a run is filled by a seat. Eight are built: `manager`, `architect`, `code-writer` (writes the change), `code-reviewer`
+(reviews it, and verifies the fix), `spec-writer` and `plan-writer` (the spec tier; they share the spec-writer lane in M3),
+`doc-writer` (writes README.md, docs/**, CHANGELOG.md and SECURITY.md, at least in the reviewed tier) and `doc-reviewer`
+(reviews the doc-writer's change). Each seat
 has a position, duties and a profile that opens its prompts; the profile text is built in. A project can override a
-seat in `.anjir2/project.toml`: `[seats.code-writer]` takes `harness`, `model`, `effort`, `profile` and `actor`, and
-changes only the keys it sets. An unknown seat name or key is an error. `anjir2 run` records the seat of each run, and
+seat in `.anjir2/project.toml`: `[seats.code-writer]` takes `position`, `duties`, `profile`, `does`, `paths`, `tier`,
+`reviewer`, `skill`, `text_rule`, `models`, `harness`, `model`, `effort` and `actor`, and changes only the keys it sets.
+An unknown key is an error. A table whose name is not a built-in seat defines a new seat, and it must set `position`,
+`duties` and `does`. `anjir2 run` records the seat of each run, and
 `anjir2 show` prints it before the harness and model. Ledgers made before seats keep their old role names (`worker`,
 `reviewer`).
 
@@ -406,13 +411,16 @@ sections, top to bottom:
   member. The code-writer and code-reviewer rows always show, with the agent and model from their seat settings. The
   manager and architect rows show when `manager.pane` and `architect.pane` are set; they come from a read-only herdr
   pane probe, with the agent `claude`. Their model is the one the watchdog observed in the seat's last transcript
-  record (setting `seat.<seat>.observed-model`), so it stays empty until a running watchdog has read the transcript. A
+  record (setting `seat.<seat>.observed-model`), else the configured `seat.<seat>.model`, else empty. A
   member's actor name shows in its own column when exactly one `[[actors]]` entry in `.anjir2/project.toml` has that
   member's model (an exact match, for example `claude-opus-5-5`). States: `working`, `idle`, `gone`, `no agent`,
   `unknown`, `blocked`, `done`, and `waiting (bg)` (compact `wait(bg)`): a manager or architect that herdr reports as
   `idle` or `done` while the watchdog saw a background job of its seat in the last 60 seconds. Other herdr status words
   are shown as they are, with `?`. Without herdr the state is `unknown`.
-- NEEDS YOU (stopped tasks), FLOW (open, working and review tasks), DONE and CLOSED (the last five of each). A task in
+- NEEDS YOU (stopped tasks, and active tasks whose agent waits on a Claude API error), FLOW (open, working and
+  review tasks), DONE and CLOSED (the last five of each). When no
+  task is stopped, open, working or in review, the full layout shows FLOW (last 3) instead: the three newest done or
+  closed tasks, newest first, with their final stages, and DONE and CLOSED leave those three out. A task in
   NEEDS YOU or FLOW shows a title row, `<id>  <title>  <tier>  <elapsed>`, and under it a stages row such as `write ✓
   test ✓  review ✓ (ok)  verify ✗  land ·`. The stages follow the tier and the ticket's events: ✓ done, ▸ active, ✗
   failed, · waiting. An escalate event stops the stages of a stopped or closed task only, and a watchdog dry-run
@@ -426,8 +434,8 @@ line (the marker, seat, name and state of each member; the name is the actor, el
 shortens the seat words, then cuts or drops the names, then drops whole members from the end), NEEDS YOU, FLOW, one
 `done: N` row with the newest done task and its result, and the status line; it leaves out CLOSED and the feed. Rows
 are given up in this order: the done row, the reason lines, then the stage rows of the oldest tasks. The board pane is
-capped at 14 rows, so the compact layout is the usual one. For the full layout, run `anjir2 board` by hand in a pane
-or tab of 17 rows or more. Under 60 columns the tier and elapsed columns of the title rows and the agent and model of
+kept at 23 rows or more when its column has room (every other pane keeps at least 5), so it shows the full layout; in
+a shorter pane or tab, `anjir2 board` falls back to the compact layout. Under 60 columns the tier and elapsed columns of the title rows and the agent and model of
 the team rows are dropped. Text that does not fit is cut with `…`, a stage row is cut by whole stages, and a heading
 is never left without a row.
 
@@ -469,8 +477,9 @@ feed. `--no-notify` stops the run's own feed; the watchdog tick is not affected 
 If the architect pane is gone or holds no agent, the manager pane gets one notice and you get one herdr notification
 per outage. The feed waits until the pane is back.
 
-Messages between the seats go through `say`, which prints `sent N part(s) to <target>` when herdr accepted every part.
-That is not proof the agent read it.
+Messages between the seats go through `say`. It prints `sent to <target> (native)` when it reached the seat's session
+directly, or `sent to <target> (inbox file <path>)` when it wrote the message to a file and typed a pointer line into
+the pane; a held message prints a line that starts with `queued:`. That is not proof the agent read it.
 
 ```bash
 anjir2 say --to architect --from manager "<one question and the options>"
@@ -524,9 +533,8 @@ Refresh is on by default, but it does nothing until the SessionStart hook is in 
    ```
 
    A seat whose transcript is not in that home is skipped quietly.
-3. A model whose context window is not in anjir2's table gets no refresh until you give its window. The manager runs
-   Sonnet, which is not in the table, so it needs its window. The architect runs Opus and uses the table's window unless
-   you set one. Each seat has its own setting:
+3. A model whose context window is not in anjir2's table gets no refresh until you give its window. A model in the
+   table uses the table's window unless you set one. Each seat has its own setting:
 
    ```bash
    anjir2 set refresh.manager.window <tokens>     # the manager seat only
@@ -535,8 +543,9 @@ Refresh is on by default, but it does nothing until the SessionStart hook is in 
    ```
 
    A seat's own value wins over `refresh.window`. A value that is not a positive whole number is ignored, and the
-   global value applies to that seat. The only model in the table is `claude-opus-5-5`, with a known window of 1,000,000
-   tokens.
+   global value applies to that seat. The table is `assets/models.toml`: `claude-opus-5-5`, `claude-sonnet-5-5`,
+   `claude-haiku-5-5`, `claude-fable-5-2`, `claude-opus-5` and `claude-sonnet-5` at 1,000,000 tokens, and
+   `claude-haiku-4-5` at 200,000.
 
 To switch it off, `anjir2 set refresh off`; `anjir2 set refresh on` switches it back on. Any other value turns the
 refresh off with a warning. `anjir2 set refresh.gate <5-90>` changes the gate; any other value gives 25.
