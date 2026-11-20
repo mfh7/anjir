@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/proccheck"
 	"github.com/mfh7/anjir/v2/internal/proc"
 )
 
@@ -49,7 +50,7 @@ func TestWatchdogStallIsMinutes(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	expiry, _, err := parseLockValue(value)
+	expiry, _, err := proccheck.ParseLockValue(value)
 	if err != nil {
 		t.Fatalf("parseLockValue(%q): %v", value, err)
 	}
@@ -157,20 +158,6 @@ func TestWatchdogLogPathRelativeRepo(t *testing.T) {
 	}
 }
 
-// TestSameDirRelativePath proves sameDir of a relative path and its absolute
-// form is true.
-func TestSameDirRelativePath(t *testing.T) {
-	base := t.TempDir()
-	t.Chdir(base)
-	if err := os.Mkdir("sub", 0o755); err != nil {
-		t.Fatal(err)
-	}
-	abs := filepath.Join(base, "sub")
-	if !sameDir("sub", abs) {
-		t.Fatalf("sameDir(%q, %q) = false, want true", "sub", abs)
-	}
-}
-
 // TestWatchdogStopDefaults proves a zero Stall loads the project's stall, and a
 // zero Poll and Timeout use the 200ms and 10s defaults: the stop completes
 // against the fakes and a zero timeout does not end the wait at once.
@@ -215,32 +202,6 @@ func TestWatchdogStopDefaults(t *testing.T) {
 			t.Fatalf("WatchdogStop with a zero Timeout = %v, want the 10s default to complete", err)
 		}
 	})
-}
-
-// TestRepoArgsEdges proves a --repo at the very start of the remaining text and
-// an empty value followed by " --flag" are both parsed exactly.
-func TestRepoArgsEdges(t *testing.T) {
-	if got := repoArgs(" --repo /a"); len(got) != 1 || got[0] != "/a" {
-		t.Fatalf("repoArgs at the start of the text = %v, want [/a]", got)
-	}
-	if got := repoArgs("anjir2 watchdog --repo  --dry-run"); len(got) != 1 || got[0] != "" {
-		t.Fatalf("repoArgs with an empty value before --dry-run = %v, want one empty value", got)
-	}
-	if got := repoArgs("anjir2 watchdog --repo /a --dry-run"); len(got) != 1 || got[0] != "/a" {
-		t.Fatalf("repoArgs with a value before --dry-run = %v, want [/a]", got)
-	}
-}
-
-// TestCutExactLength proves a string of exactly n bytes is returned whole and
-// one byte longer is cut to n.
-func TestCutExactLength(t *testing.T) {
-	s := strings.Repeat("a", 10)
-	if got := cut(s, 10); got != s {
-		t.Fatalf("cut of exactly n = %q, want the whole string", got)
-	}
-	if got := cut(s+"b", 10); got != s {
-		t.Fatalf("cut of n+1 = %q, want the first n bytes", got)
-	}
 }
 
 // TestStopTaskDefaults proves a zero Poll and Timeout use the 200ms and 60s

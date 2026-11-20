@@ -7,11 +7,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/proccheck"
 	"github.com/mfh7/anjir/v2/internal/board"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ledger"
@@ -19,12 +18,6 @@ import (
 )
 
 const (
-	// stopStartTolerance is how much later than the lock time a process may
-	// have started and still be taken for the lock's owner (ps reports whole
-	// seconds).
-	stopStartTolerance = 5 * time.Second
-	// stopCommandCut is how much of a foreign command line the refusal prints.
-	stopCommandCut = 100
 	// stopLockTTLFactor mirrors the watchdog lock's TTL: three stall bounds.
 	stopLockTTLFactor = 3
 )
@@ -81,9 +74,9 @@ func (a *App) WatchdogStop(ctx context.Context, repo string, o StopOpts) error {
 		fmt.Fprintln(o.Out, "watchdog: not running (no lock)")
 		return nil
 	}
-	expiry, pid, err := parseLockValue(value)
+	expiry, pid, err := proccheck.ParseLockValue(value)
 	if err != nil {
-		return fmt.Errorf("watchdog: lock value %q is not a lock (%v): nothing signalled", cut(value, stopCommandCut), err)
+		return fmt.Errorf("watchdog: lock value %q is not a lock (%v): nothing signalled", proccheck.Cut(value, proccheck.CommandCut), err)
 	}
 
 	now := time.Now
@@ -111,7 +104,7 @@ func (a *App) WatchdogStop(ctx context.Context, repo string, o StopOpts) error {
 	if err != nil {
 		return fmt.Errorf("watchdog stop: process list: %w", err)
 	}
-	if err := checkWatchdogProc(procs, pid, repo, lockTime, now()); err != nil {
+	if err := proccheck.CheckWatchdogProc(procs, pid, repo, lockTime, now()); err != nil {
 		return err
 	}
 
@@ -145,10 +138,10 @@ func (a *App) WatchdogStop(ctx context.Context, repo string, o StopOpts) error {
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("watchdog: stop cancelled while waiting for pid %d: %w", pid, err)
 		}
-		if cur, ok, err := l.Setting(loop.LockKey); err == nil && (!ok || lockOwner(cur) != lockOwner(value)) {
+		if cur, ok, err := l.Setting(loop.LockKey); err == nil && (!ok || proccheck.LockOwner(cur) != proccheck.LockOwner(value)) {
 			break
 		}
-		if procs, err := list(ctx); err == nil && !listed(procs, pid) {
+		if procs, err := list(ctx); err == nil && !proccheck.Listed(procs, pid) {
 			break
 		}
 		if !time.Now().Before(deadline) {
@@ -157,128 +150,4 @@ func (a *App) WatchdogStop(ctx context.Context, repo string, o StopOpts) error {
 	}
 	fmt.Fprintf(o.Out, "watchdog: stopped pid %d\n", pid)
 	return nil
-}
-
-// parseLockValue reads "<unix expiry>:<pid>:<token>".
-func parseLockValue(value string) (expiry time.Time, pid int, err error) {
-	expText, owner, found := strings.Cut(value, ":")
-	if !found {
-		return time.Time{}, 0, errors.New("no owner")
-	}
-	secs, err := strconv.ParseInt(expText, 10, 64)
-	if err != nil {
-		return time.Time{}, 0, errors.New("no expiry")
-	}
-	pidText, _, _ := strings.Cut(owner, ":")
-	pid, err = strconv.Atoi(pidText)
-	if err != nil || pid <= 1 {
-		return time.Time{}, 0, errors.New("no pid")
-	}
-	return time.Unix(secs, 0), pid, nil
-}
-
-// lockOwner is the owner part ("<pid>:<token>") of a lock value. A renewal
-// changes the expiry but not the owner, so only the owner tells a release (or a
-// takeover) from a renewal by the process that is still running.
-func lockOwner(value string) string {
-	_, owner, _ := strings.Cut(value, ":")
-	return owner
-}
-
-// listed reports whether pid is in procs.
-func listed(procs []proc.Proc, pid int) bool {
-	for _, p := range procs {
-		if p.PID == pid {
-			return true
-		}
-	}
-	return false
-}
-
-// checkWatchdogProc is the identity check of the lock's pid. The pid is looked
-// up by number only.
-func checkWatchdogProc(procs []proc.Proc, pid int, repo string, lockTime, now time.Time) error {
-	var p *proc.Proc
-	for i := range procs {
-		if procs[i].PID == pid {
-			p = &procs[i]
-			break
-		}
-	}
-	if p == nil {
-		return fmt.Errorf("watchdog: lock names pid %d but it is not in the process list: not signalled", pid)
-	}
-	refuse := func(why string) error {
-		return fmt.Errorf("watchdog: lock names pid %d but %s: not signalled", pid, why)
-	}
-	fields := strings.Fields(p.Command)
-	if len(fields) < 2 || filepath.Base(fields[0]) != "anjir2" || fields[1] != "watchdog" {
-		return refuse(fmt.Sprintf("its command line is %q", cut(p.Command, stopCommandCut)))
-	}
-	repos := repoArgs(p.Command)
-	if len(repos) > 1 {
-		return refuse("its command line names --repo more than once")
-	}
-	if len(repos) == 0 {
-		return refuse("its command line has no --repo (a watchdog started by hand: stop that one by hand)")
-	}
-	if len(repos) == 1 {
-		// A relative path would be resolved against the target's working
-		// directory, which is not known here, so it is refused.
-		if !filepath.IsAbs(repos[0]) {
-			return refuse(fmt.Sprintf("its --repo %q is relative", cut(repos[0], stopCommandCut)))
-		}
-		if !sameDir(repos[0], repo) {
-			return refuse(fmt.Sprintf("its --repo is %q, not this repository", cut(repos[0], stopCommandCut)))
-		}
-	}
-	if started := now.Add(-p.Elapsed); started.After(lockTime.Add(stopStartTolerance)) {
-		return refuse("it started after the lock was taken (a reused pid)")
-	}
-	return nil
-}
-
-// repoArgs returns the value of every --repo argument of a command line. A
-// value runs to the next " --" so a directory with spaces stays whole.
-func repoArgs(command string) []string {
-	var out []string
-	for _, sep := range []string{" --repo ", " --repo="} {
-		rest := command
-		for {
-			i := strings.Index(rest, sep)
-			if i < 0 {
-				break
-			}
-			rest = rest[i+len(sep):]
-			v := rest
-			if j := strings.Index(v, " --"); j >= 0 {
-				v = v[:j]
-			}
-			out = append(out, strings.TrimSpace(v))
-		}
-	}
-	return out
-}
-
-// sameDir reports whether two paths are one directory after EvalSymlinks; a
-// path that cannot be resolved is compared as given.
-func sameDir(a, b string) bool {
-	resolve := func(p string) string {
-		if abs, err := filepath.Abs(p); err == nil {
-			p = abs
-		}
-		if r, err := filepath.EvalSymlinks(p); err == nil {
-			return r
-		}
-		return filepath.Clean(p)
-	}
-	return resolve(a) == resolve(b)
-}
-
-// cut shortens s to n bytes.
-func cut(s string, n int) string {
-	if len(s) > n {
-		return s[:n]
-	}
-	return s
 }

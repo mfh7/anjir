@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/proccheck"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/proc"
 )
@@ -137,7 +138,7 @@ func (a *App) StopTask(ctx context.Context, repo, id, reason string, o TaskStopO
 			fmt.Fprintf(o.Out, "anjir2: stopped %s (status %s)\n", id, cur.Status)
 			return nil
 		}
-		if procs, err := list(waitCtx); err == nil && !listed(procs, pid) {
+		if procs, err := list(waitCtx); err == nil && !proccheck.Listed(procs, pid) {
 			return fmt.Errorf("stop: client pid %d exited but %s is still %s: the client did not finish its stop; see anjir2 resume or continue", pid, id, cur.Status)
 		}
 		if waitCtx.Err() != nil {
@@ -199,10 +200,10 @@ func checkStopProc(procs []proc.Proc, pid int, ref, now time.Time) error {
 	fields := strings.Fields(p.Command)
 	if len(fields) < 2 || filepath.Base(fields[0]) != "anjir2" ||
 		(fields[1] != "run" && fields[1] != "continue" && fields[1] != "resume") {
-		return refuse(fmt.Sprintf("its command line is %q", cut(p.Command, stopCommandCut)))
+		return refuse(fmt.Sprintf("its command line is %q", proccheck.Cut(p.Command, proccheck.CommandCut)))
 	}
-	if started := now.Add(-p.Elapsed); started.After(ref.Add(stopStartTolerance)) {
-		return refuse(fmt.Sprintf("it started after the task's client was recorded (a reused pid); its command line is %q", cut(p.Command, stopCommandCut)))
+	if started := now.Add(-p.Elapsed); started.After(ref.Add(proccheck.StartTolerance)) {
+		return refuse(fmt.Sprintf("it started after the task's client was recorded (a reused pid); its command line is %q", proccheck.Cut(p.Command, proccheck.CommandCut)))
 	}
 	return nil
 }
