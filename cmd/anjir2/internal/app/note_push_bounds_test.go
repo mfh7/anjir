@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
@@ -283,7 +284,10 @@ func TestListReturnsTasks(t *testing.T) {
 // a pane id without whitespace is stored.
 func TestSetArchitectPaneLeadingSpace(t *testing.T) {
 	repo := t.TempDir()
-	a := New(Opts{})
+	// Storing an architect pane now asks herdr for its owner; the fake answers
+	// it as an unknown pane, so the label step runs no real herdr.
+	var stderr bytes.Buffer
+	a := New(Opts{Herdr: &seatLabelRunner{}, HerdrBin: "/nonexistent/anjir2-tests-must-not-run-herdr", Stderr: &stderr})
 	err := a.Set(repo, architectPaneKey, " w1:p2")
 	if err == nil || !strings.Contains(err.Error(), "whitespace") {
 		t.Fatalf("Set of a value with leading whitespace: error = %v, want the whitespace refusal", err)
@@ -296,6 +300,9 @@ func TestSetArchitectPaneLeadingSpace(t *testing.T) {
 	}
 	if v, ok, err := a.Get(repo, architectPaneKey); err != nil || !ok || v != "w1:p2" {
 		t.Fatalf("Get = %q, %v, %v; want w1:p2 stored", v, ok, err)
+	}
+	if lines := seatLabelLines(stderr.String()); len(lines) != 1 || !strings.Contains(lines[0], "architect pane not labelled") {
+		t.Fatalf("stderr = %q, want one line saying the architect pane was not labelled", stderr.String())
 	}
 }
 

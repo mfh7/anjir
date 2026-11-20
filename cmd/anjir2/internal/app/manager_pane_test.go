@@ -10,7 +10,8 @@ import (
 
 // storeRunner answers `pane get` as herdr does for one pane: with the cwd it
 // is given, or as an unknown pane. Any other call is a test failure, since
-// storing the manager pane types nothing.
+// storing the manager pane types no text. `pane rename` is the one accepted
+// write: a stored pane is labelled.
 type storeRunner struct {
 	cwd      string
 	notFound bool
@@ -23,6 +24,9 @@ func (r storeRunner) Run(_ context.Context, args ...string) (string, error) {
 			return "", errors.New("herdr: pane_not_found")
 		}
 		return `{"result":{"pane":{"pane_id":"` + args[2] + `","cwd":"` + r.cwd + `"}}}`, nil
+	}
+	if len(args) == 4 && args[0] == "pane" && args[1] == "rename" {
+		return "", nil
 	}
 	r.t.Errorf("unexpected herdr call while storing the manager pane: %v", args)
 	return "", nil
@@ -59,7 +63,7 @@ func TestRememberManagerPaneStoresOnlyAnOwnPane(t *testing.T) {
 			var stderr bytes.Buffer
 			a := New(Opts{Herdr: storeRunner{cwd: c.cwd, notFound: c.notFound, t: t}, Stderr: &stderr})
 
-			if err := a.rememberManagerPane(ctx, a.herdrClient(repo), l, "new-pane"); err != nil {
+			if err := a.rememberManagerPane(ctx, a.herdrClient(repo), l, repo, "new-pane"); err != nil {
 				t.Fatalf("rememberManagerPane: %v", err)
 			}
 			got, _, err := l.Setting(managerPaneKey)

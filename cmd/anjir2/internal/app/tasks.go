@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -241,10 +242,16 @@ func firstLine(text string) string {
 	return ""
 }
 
+// seatLabelTimeout bounds the herdr work Set does to label the architect pane.
+const seatLabelTimeout = 10 * time.Second
+
 // Set stores a settings key in the repository's ledger. A seat key,
 // seat.<name>.<field>, must name a built-in seat and a field a seat takes, and
 // an actor it sets must be an actor the project defines. The watchdog setting
-// must be one of on, dry-run or off. Other keys are stored as they are.
+// must be one of on, dry-run or off. Other keys are stored as they are. A
+// non-empty architect.pane gets the seat label "<repo base> architect" when
+// the pane belongs to the repository; the store stands and one line on stderr
+// says why when it does not.
 func (a *App) Set(repo, key, value string) error {
 	if key == "" {
 		return errors.New("settings key is empty")
@@ -276,7 +283,24 @@ func (a *App) Set(repo, key, value string) error {
 		return err
 	}
 	defer l.Close()
-	return l.SetSetting(key, value)
+	if err := l.SetSetting(key, value); err != nil {
+		return err
+	}
+	if key != architectPaneKey || value == "" {
+		return nil
+	}
+	// Set has no context, so the label gets its own short one.
+	ctx, cancel := context.WithTimeout(context.Background(), seatLabelTimeout)
+	defer cancel()
+	hc := a.herdrClient(repo)
+	if err := hc.Owns(ctx, value); err != nil {
+		fmt.Fprintf(a.stderr(), "anjir2: architect pane not labelled: %v\n", err)
+		return nil
+	}
+	if err := hc.Rename(ctx, value, filepath.Base(repo)+" architect"); err != nil {
+		fmt.Fprintf(a.stderr(), "anjir2: architect pane not labelled: %v\n", err)
+	}
+	return nil
 }
 
 // seatSettingFields are the fields a seat.<name>.<field> settings key takes.
