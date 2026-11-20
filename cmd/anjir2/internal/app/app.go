@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mfh7/anjir/v2/internal/board"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/gitx"
 	"github.com/mfh7/anjir/v2/internal/harness"
@@ -20,6 +19,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/inputline"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/seathold"
+	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
 // Paths inside a repository that anjir2 owns, relative to the repository
@@ -81,7 +81,7 @@ type Opts struct {
 	Decision string
 	// Alive reports whether a pid names a live process; nil means the real
 	// kernel check. Tests inject a fake so a dead lock owner is deterministic.
-	Alive board.AliveFunc
+	Alive watchdogstate.AliveFunc
 	// GateStarter starts the detached gate process; nil means the real one.
 	// Tests inject a fake that records what would have been started.
 	GateStarter GateStarter

@@ -12,12 +12,12 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/refresher"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
-	"github.com/mfh7/anjir/v2/internal/board"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ctxmeter"
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/install"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
 // WatchdogOpts configures one watchdog process.
@@ -87,7 +87,7 @@ func (a *App) Watchdog(ctx context.Context, repo string, opts WatchdogOpts) erro
 	if opts.Interval > 0 {
 		interval = opts.Interval.String()
 	}
-	if err := l.SetSetting(board.WatchdogIntervalKey, interval); err != nil {
+	if err := l.SetSetting(watchdogstate.WatchdogIntervalKey, interval); err != nil {
 		return fmt.Errorf("store watchdog interval: %w", err)
 	}
 

@@ -3,13 +3,13 @@ package loop
 import (
 	"time"
 
-	"github.com/mfh7/anjir/v2/internal/board"
+	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
-// The staleness rule lives in internal/board, next to the status line that
-// shows it, so the watchdog loop, the start decision of anjir2 run and the
-// board cannot disagree about what a stale heartbeat is. These are the app's
-// names for it.
+// The staleness rule lives in internal/watchdogstate, with the status line it
+// serves, so the watchdog loop, the start decision of anjir2 run and the board
+// cannot disagree about what a stale heartbeat is. These are the app's names
+// for it.
 
 // HeartbeatStore remembers when the watchdog last completed a tick. The real
 // store keeps the ledger setting "watchdog.heartbeat" as an RFC3339 UTC stamp;
@@ -24,11 +24,11 @@ type HeartbeatStore interface {
 // stale: a watchdog that never ran has no gap to report. A zero or negative
 // stallAfter means the default 10 minutes. Exactly stallAfter is not stale.
 func HeartbeatStale(now, last time.Time, stallAfter time.Duration) bool {
-	return board.HeartbeatStale(now, last, stallAfter)
+	return watchdogstate.HeartbeatStale(now, last, stallAfter)
 }
 
 // stallAfterOr returns d, or 10 minutes when d is zero or negative.
-func stallAfterOr(d time.Duration) time.Duration { return board.StallAfterOr(d) }
+func stallAfterOr(d time.Duration) time.Duration { return watchdogstate.StallAfterOr(d) }
 
 // formatDuration renders a duration for a ledger row or a manager line,
 // rounded to the second and never negative.

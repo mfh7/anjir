@@ -6,13 +6,6 @@ import (
 	"time"
 )
 
-// ManagerWaitKey is the ledger setting in which the watchdog stores the one
-// line that says why the manager is idle while a task is open: a recorded wait,
-// a background job, or no reason at all. It is empty when the manager is not
-// idle or the idle manager is held (IdleHeldKey). The board and anjir2 status
-// only read it.
-const ManagerWaitKey = "watchdog.manager-wait"
-
 // WaitKey is the setting in which `anjir2 wait` records what the manager seat
 // waits for: "<T-n>|<unix time>|<text>".
 func WaitKey(seat string) string { return "seat." + seat + ".wait" }

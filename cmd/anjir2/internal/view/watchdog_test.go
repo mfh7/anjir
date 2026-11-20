@@ -6,11 +6,12 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/board"
+	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
 // watchdogFrame returns the lines of one frame of the given height with the given
 // status line.
-func watchdogFrame(w board.Watchdog, now func() (board.Snapshot, time.Time), height int) []string {
+func watchdogFrame(w watchdogstate.Watchdog, now func() (board.Snapshot, time.Time), height int) []string {
 	s, at := now()
 	s.Watchdog = w
 	return strings.Split(Render(s, 80, height, at, false), "\n")
@@ -28,13 +29,13 @@ func TestRenderWatchdogLineGolden(t *testing.T) {
 	)
 	tests := []struct {
 		name string
-		w    board.Watchdog
+		w    watchdogstate.Watchdog
 	}{
-		{"running", board.Watchdog{Line: running}},
-		{"running dry-run", board.Watchdog{Line: dryRun}},
-		{"not running", board.Watchdog{Line: notRun}},
-		{"lock held", board.Watchdog{Line: noBeatYet}},
-		{"stale", board.Watchdog{Line: stale, Stale: true}},
+		{"running", watchdogstate.Watchdog{Line: running}},
+		{"running dry-run", watchdogstate.Watchdog{Line: dryRun}},
+		{"not running", watchdogstate.Watchdog{Line: notRun}},
+		{"lock held", watchdogstate.Watchdog{Line: noBeatYet}},
+		{"stale", watchdogstate.Watchdog{Line: stale, Stale: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -70,8 +71,8 @@ func TestRenderWatchdogLineGolden(t *testing.T) {
 func TestRenderWatchdogLineTakesOneFeedRow(t *testing.T) {
 	// At height 17 the feed has room for five entries without the line and four
 	// with it, so the oldest entry goes.
-	without := watchdogFrame(board.Watchdog{}, fixture, 17)
-	with := watchdogFrame(board.Watchdog{Line: "watchdog: not running"}, fixture, 17)
+	without := watchdogFrame(watchdogstate.Watchdog{}, fixture, 17)
+	with := watchdogFrame(watchdogstate.Watchdog{Line: "watchdog: not running"}, fixture, 17)
 	if len(without) != len(with) {
 		t.Fatalf("frames differ in height: %d without the line, %d with it", len(without), len(with))
 	}
@@ -89,7 +90,7 @@ func TestRenderWatchdogLineTakesOneFeedRow(t *testing.T) {
 // TestRenderWatchdogLineWithout: a snapshot with no status line renders the
 // frame it always did: no watchdog status line at all.
 func TestRenderWatchdogLineWithout(t *testing.T) {
-	lines := watchdogFrame(board.Watchdog{}, fixture, 24)
+	lines := watchdogFrame(watchdogstate.Watchdog{}, fixture, 24)
 	for _, line := range lines {
 		if strings.HasPrefix(line, "watchdog: ") {
 			t.Errorf("frame without a status line has %q", line)

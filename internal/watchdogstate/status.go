@@ -1,4 +1,4 @@
-package board
+package watchdogstate
 
 import (
 	"fmt"
@@ -21,6 +21,18 @@ const (
 	// touching a pane.
 	watchdogModeDryRun = "dry-run"
 )
+
+// IdleHeldKey is the ledger setting in which the watchdog records why it holds
+// the all-idle nudge: the reason and, for a focused manager pane, the time the
+// hold ends. It is empty when nothing is held.
+const IdleHeldKey = "watchdog.idle-held"
+
+// ManagerWaitKey is the ledger setting in which the watchdog stores the one
+// line that says why the manager is idle while a task is open: a recorded wait,
+// a background job, or no reason at all. It is empty when the manager is not
+// idle or the idle manager is held (IdleHeldKey). The board and anjir2 status
+// only read it.
+const ManagerWaitKey = "watchdog.manager-wait"
 
 // SettingReader reads one ledger setting; *ledger.Ledger satisfies it.
 type SettingReader interface {

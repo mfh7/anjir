@@ -11,10 +11,10 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/proccheck"
-	"github.com/mfh7/anjir/v2/internal/board"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/proc"
+	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
 const (
@@ -94,7 +94,7 @@ func (a *App) WatchdogStop(ctx context.Context, repo string, o StopOpts) error {
 	// The lock record holds its expiry, renewed on every tick, and no start
 	// time: the last renewal is expiry - TTL, which is never earlier than the
 	// moment the owner started, so a process that started later is not it.
-	lockTime := expiry.Add(-stopLockTTLFactor * board.StallAfterOr(stall))
+	lockTime := expiry.Add(-stopLockTTLFactor * watchdogstate.StallAfterOr(stall))
 
 	list := o.List
 	if list == nil {

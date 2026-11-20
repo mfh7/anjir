@@ -15,6 +15,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/seatbg"
+	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
 // ledgerRel is the ledger's place under a repository root.
@@ -94,10 +95,10 @@ type Snapshot struct {
 	Activity []Entry
 	// Watchdog is the status line at the bottom of the frame, read from the
 	// ledger settings the watchdog writes. The zero value has no line.
-	Watchdog Watchdog
+	Watchdog watchdogstate.Watchdog
 	// WatchdogState is the watchdog the line above was made from: the header
 	// reads its heartbeat age and liveness.
-	WatchdogState WatchdogState
+	WatchdogState watchdogstate.WatchdogState
 	// Team is the list of team members (manager, architect, running agents,
 	// idle seats). Empty when no herdr probe is available.
 	Team   []Member
@@ -135,13 +136,13 @@ func LoadWith(repo string, opts Options) (Snapshot, error) {
 	opts.Now = now
 	path := filepath.Join(repo, ledgerRel)
 	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		snap.Watchdog = WatchdogState{}.Status(now)
+		snap.Watchdog = watchdogstate.WatchdogState{}.Status(now)
 		snap.Header = loadHeader(repo, snap.Header, opts)
 		return snap, nil
 	}
 	l, err := ledger.OpenReadOnly(path)
 	if err != nil {
-		snap.Watchdog = WatchdogState{}.Status(now)
+		snap.Watchdog = watchdogstate.WatchdogState{}.Status(now)
 		snap.Header = loadHeader(repo, snap.Header, opts)
 		return snap, err
 	}
@@ -161,7 +162,7 @@ func LoadWith(repo string, opts Options) (Snapshot, error) {
 		}
 	}
 	snap = buildWith(repo, tasks, runs, events, l, opts)
-	snap.WatchdogState = ReadWatchdog(l, now, stallFor(repo))
+	snap.WatchdogState = watchdogstate.ReadWatchdog(l, now, stallFor(repo))
 	snap.Watchdog = snap.WatchdogState.Status(now)
 	snap.Header = loadHeader(repo, snap.Header, opts)
 	return snap, nil

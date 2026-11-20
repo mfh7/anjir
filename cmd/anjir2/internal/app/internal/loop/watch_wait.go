@@ -10,6 +10,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/seatbg"
+	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
 // The row for an idle manager with no recorded reason (D-180, D-196). While a
@@ -37,7 +38,7 @@ type taskLookup interface {
 
 // observeWait updates the idle-period memory for this tick and returns the
 // period start when the one nudge is due, zero otherwise. It also keeps the
-// manager line of the board (board.ManagerWaitKey) and the held line.
+// manager line of the board (watchdogstate.ManagerWaitKey) and the held line.
 func (o *Observer) observeWait(now time.Time, f idleFacts, warnings *[]string) time.Time {
 	a := o.idle
 	if a == nil || a.settings == nil || o.manager == nil || a.managerSeat == "" {
@@ -210,7 +211,7 @@ func (a *allIdle) storeTurnStart(at time.Time, warnings *[]string) {
 
 // recordManagerWait stores the manager line, writing only when it changes.
 func (a *allIdle) recordManagerWait(line string, warnings *[]string) {
-	cur, _, err := a.settings.Setting(board.ManagerWaitKey)
+	cur, _, err := a.settings.Setting(watchdogstate.ManagerWaitKey)
 	if err != nil {
 		*warnings = append(*warnings, fmt.Sprintf("manager-wait: %v", err))
 		return
@@ -218,7 +219,7 @@ func (a *allIdle) recordManagerWait(line string, warnings *[]string) {
 	if cur == line {
 		return
 	}
-	if err := a.settings.SetSetting(board.ManagerWaitKey, line); err != nil {
+	if err := a.settings.SetSetting(watchdogstate.ManagerWaitKey, line); err != nil {
 		*warnings = append(*warnings, fmt.Sprintf("manager-wait: %v", err))
 	}
 }

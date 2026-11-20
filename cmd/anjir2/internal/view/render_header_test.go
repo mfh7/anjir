@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/board"
+	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
 const gib = 1 << 30
@@ -33,7 +34,7 @@ func headerSnap() board.Snapshot {
 			HasUpstream: true, Ahead: 2, Behind: 1, Dirty: 3,
 			Test: board.TestPass, HasDisk: true, DiskFree: 18 * gib, MinFreeDiskGB: 5,
 		},
-		WatchdogState: board.WatchdogState{
+		WatchdogState: watchdogstate.WatchdogState{
 			LockHeld: true, HasHeartbeat: true, Last: headerNow().Add(-12 * time.Second),
 		},
 	}
@@ -123,12 +124,12 @@ func TestHeaderTestResult(t *testing.T) {
 // intervals, red when stale, "off" in red when no watchdog runs.
 func TestHeaderHeartbeatThresholds(t *testing.T) {
 	now := headerNow()
-	run := func(age time.Duration, stale bool) board.WatchdogState {
-		return board.WatchdogState{LockHeld: true, HasHeartbeat: true, Last: now.Add(-age), Stale: stale}
+	run := func(age time.Duration, stale bool) watchdogstate.WatchdogState {
+		return watchdogstate.WatchdogState{LockHeld: true, HasHeartbeat: true, Last: now.Add(-age), Stale: stale}
 	}
 	cases := []struct {
 		name string
-		w    board.WatchdogState
+		w    watchdogstate.WatchdogState
 		text string
 		sgr  string
 	}{
@@ -136,10 +137,10 @@ func TestHeaderHeartbeatThresholds(t *testing.T) {
 		{"two intervals exactly", run(60*time.Second, false), "🐕 1m", green},
 		{"yellow", run(61*time.Second, false), "🐕 1m", yellow},
 		{"stale", run(11*time.Minute, true), "🐕 11m", red},
-		{"not running", board.WatchdogState{}, "🐕 off", red},
-		{"stale heartbeat without lock", board.WatchdogState{HasHeartbeat: true, Stale: true, Last: now.Add(-time.Hour)}, "🐕 off", red},
-		{"no tick yet", board.WatchdogState{LockHeld: true}, "🐕 --", yellow},
-		{"own interval", board.WatchdogState{LockHeld: true, HasHeartbeat: true, Last: now.Add(-25 * time.Second), Interval: 10 * time.Second}, "🐕 25s", yellow},
+		{"not running", watchdogstate.WatchdogState{}, "🐕 off", red},
+		{"stale heartbeat without lock", watchdogstate.WatchdogState{HasHeartbeat: true, Stale: true, Last: now.Add(-time.Hour)}, "🐕 off", red},
+		{"no tick yet", watchdogstate.WatchdogState{LockHeld: true}, "🐕 --", yellow},
+		{"own interval", watchdogstate.WatchdogState{LockHeld: true, HasHeartbeat: true, Last: now.Add(-25 * time.Second), Interval: 10 * time.Second}, "🐕 25s", yellow},
 	}
 	for _, c := range cases {
 		if got := heartField(c.w, now); got.text != c.text || got.sgr != c.sgr {
@@ -348,7 +349,7 @@ func TestHeaderFitsAt60(t *testing.T) {
 	s := board.Snapshot{
 		Repo:   "/r/x",
 		Header: board.Header{Version: "v1", Branch: "main", Test: board.TestPass, HasDisk: true, DiskFree: 9 * gib, MinFreeDiskGB: 5},
-		WatchdogState: board.WatchdogState{
+		WatchdogState: watchdogstate.WatchdogState{
 			LockHeld: true, HasHeartbeat: true, Last: headerNow().Add(-3 * time.Second),
 		},
 	}

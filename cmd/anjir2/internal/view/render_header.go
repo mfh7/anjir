@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/board"
+	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
 // mascot is the small bear before the name.
@@ -159,13 +160,13 @@ func testField(result string) part {
 }
 
 // heartField is "🐕 <age>" coloured by the heartbeat's level.
-func heartField(w board.WatchdogState, now time.Time) part {
+func heartField(w watchdogstate.WatchdogState, now time.Time) part {
 	text, level := w.HeartbeatAge(now)
 	sgr := green
 	switch level {
-	case board.HeartYellow:
+	case watchdogstate.HeartYellow:
 		sgr = yellow
-	case board.HeartRed:
+	case watchdogstate.HeartRed:
 		sgr = red
 	}
 	return part{"🐕 " + text, sgr}

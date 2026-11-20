@@ -14,8 +14,8 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
-	"github.com/mfh7/anjir/v2/internal/board"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
 // fakeStarter records every start instead of running a process. onStart runs
@@ -80,9 +80,9 @@ func startRepo(t *testing.T) (string, *ledger.Ledger) {
 // harmlessly if that reading is wrong, so the decision fails toward watching.)
 func TestDecideStartTable(t *testing.T) {
 	now := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
-	fresh := board.WatchdogState{Last: now.Add(-time.Minute), HasHeartbeat: true}
-	stale := board.WatchdogState{Last: now.Add(-11 * time.Minute), HasHeartbeat: true, Stale: true}
-	live := board.WatchdogState{LockPID: 42, LockHeld: true}
+	fresh := watchdogstate.WatchdogState{Last: now.Add(-time.Minute), HasHeartbeat: true}
+	stale := watchdogstate.WatchdogState{Last: now.Add(-11 * time.Minute), HasHeartbeat: true, Stale: true}
+	live := watchdogstate.WatchdogState{LockPID: 42, LockHeld: true}
 	tests := []struct {
 		name string
 		in   startInput
@@ -96,13 +96,13 @@ func TestDecideStartTable(t *testing.T) {
 		{"not inside herdr", startInput{mode: watchdog.ModeOn}, ""},
 		{"fresh heartbeat, no lock, starts", startInput{pane: "w8:pA", mode: watchdog.ModeOn, state: fresh}, watchdog.ModeOn},
 		{"stale heartbeat", startInput{pane: "w8:pA", mode: watchdog.ModeOn, state: stale}, watchdog.ModeOn},
-		{"zero heartbeat", startInput{pane: "w8:pA", mode: watchdog.ModeOn, state: board.WatchdogState{}}, watchdog.ModeOn},
+		{"zero heartbeat", startInput{pane: "w8:pA", mode: watchdog.ModeOn, state: watchdogstate.WatchdogState{}}, watchdog.ModeOn},
 		{"lock held by a live pid", startInput{pane: "w8:pA", mode: watchdog.ModeOn, state: live}, ""},
-		{"lock held by a dead pid starts", startInput{pane: "w8:pA", mode: watchdog.ModeOn, state: board.WatchdogState{LockPID: 42}}, watchdog.ModeOn},
-		{"expired lock starts", startInput{pane: "w8:pA", mode: watchdog.ModeOn, state: board.WatchdogState{LockPID: 42, LockHeld: false}}, watchdog.ModeOn},
-		{"unparsable owner starts", startInput{pane: "w8:pA", mode: watchdog.ModeOn, state: board.WatchdogState{}}, watchdog.ModeOn},
-		{"stale heartbeat but lock held", startInput{pane: "w8:pA", mode: watchdog.ModeOn, state: board.WatchdogState{Last: stale.Last, HasHeartbeat: true, Stale: true, LockHeld: true}}, ""},
-		{"fresh heartbeat and a held lock", startInput{pane: "w8:pA", mode: watchdog.ModeOn, state: board.WatchdogState{Last: fresh.Last, HasHeartbeat: true, LockPID: 42, LockHeld: true}}, ""},
+		{"lock held by a dead pid starts", startInput{pane: "w8:pA", mode: watchdog.ModeOn, state: watchdogstate.WatchdogState{LockPID: 42}}, watchdog.ModeOn},
+		{"expired lock starts", startInput{pane: "w8:pA", mode: watchdog.ModeOn, state: watchdogstate.WatchdogState{LockPID: 42, LockHeld: false}}, watchdog.ModeOn},
+		{"unparsable owner starts", startInput{pane: "w8:pA", mode: watchdog.ModeOn, state: watchdogstate.WatchdogState{}}, watchdog.ModeOn},
+		{"stale heartbeat but lock held", startInput{pane: "w8:pA", mode: watchdog.ModeOn, state: watchdogstate.WatchdogState{Last: stale.Last, HasHeartbeat: true, Stale: true, LockHeld: true}}, ""},
+		{"fresh heartbeat and a held lock", startInput{pane: "w8:pA", mode: watchdog.ModeOn, state: watchdogstate.WatchdogState{Last: fresh.Last, HasHeartbeat: true, LockPID: 42, LockHeld: true}}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -272,10 +272,10 @@ func TestCleanStopThenStartStartsAWatchingWatchdog(t *testing.T) {
 
 	// The board reads the ledger after the clean stop: not running.
 	now := time.Now()
-	if state := board.ReadWatchdog(l, now, 10*time.Minute); state.Running() {
+	if state := watchdogstate.ReadWatchdog(l, now, 10*time.Minute); state.Running() {
 		t.Fatalf("watchdog state after a clean stop = %+v, want not running", state)
 	}
-	if line := board.ReadWatchdog(l, now, 10*time.Minute).Status(now).Line; line != "watchdog: not running" {
+	if line := watchdogstate.ReadWatchdog(l, now, 10*time.Minute).Status(now).Line; line != "watchdog: not running" {
 		t.Errorf("board line after a clean stop = %q, want %q", line, "watchdog: not running")
 	}
 
@@ -284,7 +284,7 @@ func TestCleanStopThenStartStartsAWatchingWatchdog(t *testing.T) {
 	if err := l.SetSetting(loop.HeartbeatKey, time.Now().UTC().Format(time.RFC3339)); err != nil {
 		t.Fatal(err)
 	}
-	if line := board.ReadWatchdog(l, now, 10*time.Minute).Status(now).Line; line != "watchdog: not running" {
+	if line := watchdogstate.ReadWatchdog(l, now, 10*time.Minute).Status(now).Line; line != "watchdog: not running" {
 		t.Errorf("board line with a fresh heartbeat and no lock = %q, want %q", line, "watchdog: not running")
 	}
 
@@ -312,7 +312,7 @@ func TestBoardLineAfterACrashIsStale(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	state := board.ReadWatchdog(l, now, 10*time.Minute)
+	state := watchdogstate.ReadWatchdog(l, now, 10*time.Minute)
 	if state.Running() {
 		t.Fatalf("watchdog state with a stale heartbeat = %+v, want not running", state)
 	}

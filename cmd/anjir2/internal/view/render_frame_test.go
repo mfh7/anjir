@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mfh7/anjir/v2/internal/board"
+	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
 // frameSnapshot is the board the frame tests draw: a team of five with a gone
@@ -92,7 +93,7 @@ func frameSnapshot() board.Snapshot {
 			{Time: at(14, 4, 30), Task: "T-6", Kind: "test", Line: "go test: running"},
 			{Time: at(14, 4, 40), Task: "T-7", Kind: "dispatch", Line: "code-writer opencode / nemotron"},
 		},
-		Watchdog: board.Watchdog{Line: "watchdog: running (heartbeat 12s ago)"},
+		Watchdog: watchdogstate.Watchdog{Line: "watchdog: running (heartbeat 12s ago)"},
 	}
 }
 

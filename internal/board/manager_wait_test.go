@@ -3,6 +3,8 @@ package board
 import (
 	"testing"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
 func TestWaitValueRoundTrip(t *testing.T) {
@@ -31,8 +33,8 @@ func TestManagerLines(t *testing.T) {
 	if got := BackgroundWaitLine("go test"); got != "waiting: background go test" {
 		t.Errorf("BackgroundWaitLine = %q", got)
 	}
-	s := heldSettings{ManagerWaitKey: NoReasonLine}
-	if st := ReadWatchdogAlive(s, timeNowForTest(), 0, func(int) bool { return false }); st.ManagerWait != "idle, no recorded reason" {
+	s := heldSettings{watchdogstate.ManagerWaitKey: NoReasonLine}
+	if st := watchdogstate.ReadWatchdogAlive(s, timeNowForTest(), 0, func(int) bool { return false }); st.ManagerWait != "idle, no recorded reason" {
 		t.Errorf("ManagerWait = %q", st.ManagerWait)
 	}
 }

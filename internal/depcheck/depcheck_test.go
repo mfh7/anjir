@@ -67,6 +67,9 @@ var dependencyLevels = map[string]int{
 	// seathold is the one rule for a seat that is being refreshed: a line to it
 	// waits from the wrap request until its continue line.
 	"internal/seathold": 1,
+	// watchdogstate is the one staleness rule of the watchdog: the heartbeat,
+	// the lock and the mode of the ledger; it imports the standard library only.
+	"internal/watchdogstate": 1,
 	// exewatch tells whether the running executable's file changed and replaces
 	// the process with it; it imports the standard library only.
 	"cmd/anjir2/internal/exewatch": 1,

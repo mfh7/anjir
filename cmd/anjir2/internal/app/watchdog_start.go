@@ -12,8 +12,8 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
-	"github.com/mfh7/anjir/v2/internal/board"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
 const (
@@ -113,7 +113,7 @@ type startInput struct {
 	// mode is the parsed watchdog setting.
 	mode string
 	// state is the watchdog as the ledger describes it.
-	state board.WatchdogState
+	state watchdogstate.WatchdogState
 }
 
 // decideStart returns the mode to start in, or "" when nothing is started.
@@ -206,8 +206,8 @@ func (a *App) startAndHandOff(l *ledger.Ledger, spec StartSpec, stall time.Durat
 
 // readWatchdog reads the watchdog state with the injected liveness check, so a
 // test can model a dead lock owner without depending on a real pid.
-func (a *App) readWatchdog(l *ledger.Ledger, stall time.Duration) board.WatchdogState {
-	return board.ReadWatchdogAlive(l, time.Now(), stall, a.opts.Alive)
+func (a *App) readWatchdog(l *ledger.Ledger, stall time.Duration) watchdogstate.WatchdogState {
+	return watchdogstate.ReadWatchdogAlive(l, time.Now(), stall, a.opts.Alive)
 }
 
 // handoff is how long the start claim is held while the child takes over.

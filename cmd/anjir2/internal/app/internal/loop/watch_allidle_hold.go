@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/board"
+	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
 // focusHoldLimit is how long a focused manager pane holds the all-idle nudge,
@@ -85,10 +86,10 @@ func (o *Observer) observeWaitUntil(now time.Time, warnings *[]string) bool {
 	return ok && now.Before(until)
 }
 
-// recordHold stores the reason in board.IdleHeldKey, empty when nothing is
+// recordHold stores the reason in watchdogstate.IdleHeldKey, empty when nothing is
 // held, and writes only when the value changes. A failure is a warning.
 func (a *allIdle) recordHold(reason string, warnings *[]string) {
-	cur, _, err := a.settings.Setting(board.IdleHeldKey)
+	cur, _, err := a.settings.Setting(watchdogstate.IdleHeldKey)
 	if err != nil {
 		*warnings = append(*warnings, fmt.Sprintf("idle-held: %v", err))
 		return
@@ -96,7 +97,7 @@ func (a *allIdle) recordHold(reason string, warnings *[]string) {
 	if cur == reason {
 		return
 	}
-	if err := a.settings.SetSetting(board.IdleHeldKey, reason); err != nil {
+	if err := a.settings.SetSetting(watchdogstate.IdleHeldKey, reason); err != nil {
 		*warnings = append(*warnings, fmt.Sprintf("idle-held: %v", err))
 	}
 }

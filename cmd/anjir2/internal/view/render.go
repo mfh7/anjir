@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mfh7/anjir/v2/internal/board"
+	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
 // part is a piece of a line and the ANSI style it gets when colors are on.
@@ -292,7 +293,7 @@ func flowLastRows(items []board.Item, width int, narrow bool, now time.Time, sel
 // right under the NEEDS YOU heading: the tasks that wait for the user are
 // exactly the ones nobody watches then. With a selection, the task rows are
 // narrowed by the gutter.
-func groupRows(g board.Group, w board.Watchdog, width int, narrow bool, now time.Time, sel string) []row {
+func groupRows(g board.Group, w watchdogstate.Watchdog, width int, narrow bool, now time.Time, sel string) []row {
 	rows := []row{{parts: []part{{fmt.Sprintf("%s (%d)", groupLabel(g.Name), len(g.Items)+len(g.Waits)), groupSGR[g.Name]}}, heading: true}}
 	if g.Name == board.GroupNeeds && w.Stale {
 		rows = append(rows, row{parts: []part{{w.Line, red}}})
@@ -369,7 +370,7 @@ func dropOrphans(rows []row) []row {
 }
 
 // statusRows is the watchdog status line, or nothing when there is none.
-func statusRows(w board.Watchdog) []row {
+func statusRows(w watchdogstate.Watchdog) []row {
 	if w.Line == "" {
 		return nil
 	}

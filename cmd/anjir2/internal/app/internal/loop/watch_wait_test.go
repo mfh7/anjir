@@ -12,6 +12,7 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 	"github.com/mfh7/anjir/v2/internal/board"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
 // waitLedger is the idle settings store plus the open decisions and the task
@@ -65,7 +66,7 @@ func TestUnreasonedIdleNudgesOncePerPeriod(t *testing.T) {
 	if e.prompter.typed[0] != noReasonNudge {
 		t.Errorf("typed %q", e.prompter.typed[0])
 	}
-	if got := e.set.vals[board.ManagerWaitKey]; got != board.NoReasonLine {
+	if got := e.set.vals[watchdogstate.ManagerWaitKey]; got != board.NoReasonLine {
 		t.Errorf("manager-wait = %q", got)
 	}
 	e.ticks(t, 5)
@@ -96,7 +97,7 @@ func TestRecordedWaitHolds(t *testing.T) {
 	e.record("T-1", e.f.clock.now, "review it")
 	e.ticks(t, 4)
 	e.wantNudges(t, 0)
-	got := e.set.vals[board.ManagerWaitKey]
+	got := e.set.vals[watchdogstate.ManagerWaitKey]
 	if !strings.HasPrefix(got, "waiting: T-1 (recorded ") || !strings.HasSuffix(got, "): review it") {
 		t.Errorf("manager-wait = %q", got)
 	}
@@ -158,7 +159,7 @@ func TestOpenDecisionAndBackgroundHold(t *testing.T) {
 	e.bgAt("manager", 0)
 	e.tick(t)
 	e.wantNudges(t, 0)
-	if got := e.set.vals[board.ManagerWaitKey]; got != "waiting: background go test ./..." {
+	if got := e.set.vals[watchdogstate.ManagerWaitKey]; got != "waiting: background go test ./..." {
 		t.Errorf("manager-wait = %q", got)
 	}
 	if got := e.set.vals["watchdog.idle-held"]; got != "" {

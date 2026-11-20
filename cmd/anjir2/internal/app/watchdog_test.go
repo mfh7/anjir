@@ -15,9 +15,9 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
-	"github.com/mfh7/anjir/v2/internal/board"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
 // watchdogRepo writes a project config with the given stall_after_minutes and
@@ -555,7 +555,7 @@ func TestWatchdogStoresItsTickInterval(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ledgerFor: %v", err)
 		}
-		v, ok, err := l.Setting(board.WatchdogIntervalKey)
+		v, ok, err := l.Setting(watchdogstate.WatchdogIntervalKey)
 		l.Close()
 		if err != nil || !ok || v != c.want {
 			t.Errorf("interval %v: setting = %q, %v, %v; want %q", c.in, v, ok, err, c.want)
