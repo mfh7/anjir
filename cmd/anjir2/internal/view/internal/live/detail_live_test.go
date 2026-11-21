@@ -1,4 +1,4 @@
-package view
+package live
 
 import (
 	"bytes"
