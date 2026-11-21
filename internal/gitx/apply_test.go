@@ -316,3 +316,34 @@ func TestWorkTreeTree(t *testing.T) {
 		}
 	})
 }
+
+// TestWorkTreeTreeKeepsStderrOut: only write-tree's stdout is the tree hash,
+// so a trace line or an error text on stderr never ends up in it.
+func TestWorkTreeTreeKeepsStderrOut(t *testing.T) {
+	t.Run("a trace on stderr", func(t *testing.T) {
+		r := repo(t)
+		want := git(t, r, "rev-parse", "HEAD^{tree}")
+		t.Setenv("GIT_TRACE", "1")
+		got, err := WorkTreeTree(r)
+		if err != nil {
+			t.Fatalf("WorkTreeTree: %v", err)
+		}
+		if got != want {
+			t.Fatalf("tree = %q, want the HEAD tree %q: a trace line reached the hash", got, want)
+		}
+	})
+	t.Run("a failing write-tree names stderr", func(t *testing.T) {
+		r := repo(t)
+		bin := t.TempDir()
+		script := "#!/bin/sh\ncase \"$1\" in\nwrite-tree) echo 'fatal: write-tree broke' >&2; exit 128;;\nesac\nexit 0\n"
+		if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", bin)
+
+		_, err := WorkTreeTree(r)
+		if err == nil || !strings.Contains(err.Error(), "fatal: write-tree broke") {
+			t.Fatalf("WorkTreeTree error = %v, want the stderr text", err)
+		}
+	})
+}

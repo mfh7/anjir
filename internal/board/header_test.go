@@ -221,6 +221,8 @@ func TestLastLandedTestLand(t *testing.T) {
 		{"land pass, base main", []string{"land: main moved to 1592216; the tests passed on the merge"}, TestPass},
 		{"land pass, base trunk", []string{"land: trunk moved to 1592216; the tests passed on the merge"}, TestPass},
 		{"land fail", []string{"land: tests fail on the merge with main 1592216: go test ./..."}, TestFail},
+		{"apply pass", []string{"apply: main at 1592216 is not the fork; the tests passed on the merge"}, TestPass},
+		{"apply fail", []string{"apply: tests fail on main at 1592216: go test ./..."}, TestFail},
 		{"pass before reviewer note", []string{"pass: go test ./...", "scope: tests for the reviewer: a_test.go"}, TestPass},
 		{"fail before reviewer note", []string{"fail: go test", "scope: tests for the reviewer: a_test.go"}, TestFail},
 		{"only reviewer note", []string{"scope: tests for the reviewer: a_test.go"}, ""},

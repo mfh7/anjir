@@ -136,8 +136,8 @@ func notification(task ledger.Task, events []ledger.Event) string {
 		if tier == "" {
 			tier = "one-shot"
 		}
-		return fmt.Sprintf("anjir2: %s ready (%s): %s. The apply stage comes with LANDMODE L4a2; the work is kept on branch %s: anjir2 show %s",
-			task.ID, tier, oneLine(task.Title, notifyTitleRunes), task.Branch, task.ID)
+		return fmt.Sprintf("anjir2: %s ready (%s): %s. It applies on a clean main checkout: anjir2 continue %s",
+			task.ID, tier, oneLine(task.Title, notifyTitleRunes), task.ID)
 	case "stopped":
 		return fmt.Sprintf("anjir2: %s stopped: %s. It needs a decision: anjir2 show %s",
 			task.ID, lastEscalate(events), task.ID)

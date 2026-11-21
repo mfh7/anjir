@@ -147,7 +147,7 @@ func firstLine(out string) string {
 // WorkTreeTree returns the tree hash of the working tree of repo, untracked
 // files included. It honours .gitignore and info/exclude, keeps tracked files,
 // and never touches .git/index: it stages into a temporary index and writes
-// only loose objects.
+// only loose objects. A line git writes on stderr never reaches the hash.
 func WorkTreeTree(repo string) (string, error) {
 	// The temporary index runs `git add`, so the guard applies as it does to
 	// every writer.
@@ -176,9 +176,11 @@ func WorkTreeTree(repo string) (string, error) {
 	tree := exec.Command("git", "write-tree")
 	tree.Dir = repo
 	tree.Env = env
-	out, err := tree.CombinedOutput()
+	var stderr bytes.Buffer
+	tree.Stderr = &stderr
+	out, err := tree.Output()
 	if err != nil {
-		return "", fmt.Errorf("git write-tree: %w: %s", err, strings.TrimSpace(string(out)))
+		return "", fmt.Errorf("git write-tree: %w: %s", err, strings.TrimSpace(stderr.String()))
 	}
 	return strings.TrimSpace(string(out)), nil
 }

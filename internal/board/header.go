@@ -172,20 +172,22 @@ const (
 	// internal/flow/gate.go reviewTestsLine: a note for the reviewer, not a
 	// test result; the next older test event decides.
 	reviewerTestNotePrefix = "scope: tests for the reviewer: "
-	// internal/flow/land_merge.go:178: the base moved during the run and the
+	// internal/flow/land_merge.go:166: the base moved during the run and the
 	// tests passed on the merge.
 	landTestsPassedSuffix = "; the tests passed on the merge"
-	// internal/flow/land_merge.go:172: the tests failed on the merge with the
+	// internal/flow/land_merge.go:160: the tests failed on the merge with the
 	// base <base> <sha>.
 	landPrefix = "land: "
+	// internal/flow/apply.go: the re-test line of an apply onto a moved head.
+	applyPrefix = "apply: "
 )
 
 // lastLandedTest is the result of the test event of the task that reached done
 // last (by end time, then id): TestPass when its newest test event says
-// "pass", or is a land line reporting the tests passed on the merge; TestFail
-// when it says "fail" or is a land line reporting the tests failed. A
-// "scope: tests for the reviewer: ..." note is skipped, and the next older
-// test event decides. "" when no task is done or it has no deciding test
+// "pass", or is a land or apply line reporting the tests passed on the merge;
+// TestFail when it says "fail" or is a land or apply line reporting the tests
+// failed. A "scope: tests for the reviewer: ..." note is skipped, and the next
+// older test event decides. "" when no task is done or it has no deciding test
 // event.
 func lastLandedTest(tasks []ledger.Task, events map[string][]ledger.Event) string {
 	var best *ledger.Task
@@ -213,7 +215,7 @@ func lastLandedTest(tasks []ledger.Task, events map[string][]ledger.Event) strin
 			if strings.HasPrefix(line, reviewerTestNotePrefix) {
 				continue
 			}
-			if strings.HasPrefix(line, landPrefix) {
+			if strings.HasPrefix(line, landPrefix) || strings.HasPrefix(line, applyPrefix) {
 				if strings.HasSuffix(line, landTestsPassedSuffix) {
 					return TestPass
 				}

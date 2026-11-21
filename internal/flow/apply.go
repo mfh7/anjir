@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/gitx"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
@@ -14,10 +16,10 @@ import (
 // the key is per repo: one apply runs at a time.
 const applyLockKey = "apply"
 
-// applyReady runs the apply stage of a ready task: it refuses a task it cannot
-// apply, takes the repo's apply lock, checks that the main checkout is clean
-// and claims the task. In this build it ends before the write, so the task
-// goes back to ready with one line that says why.
+// applyReady runs the apply stage of a ready task, from the refusals to done:
+// it refuses a task it cannot apply, takes the repo's apply lock, checks that
+// the main checkout is clean, claims the task and writes the verified change
+// into the main checkout's working tree. It makes no commit.
 func (d Deps) applyReady(ctx context.Context, repo string, p config.Project, task ledger.Task, r Request, worktree string, clientPID int, dryRun bool, opts ContinueOptions) (string, error) {
 	id := task.ID
 	refuse := func(reason string) (string, error) {
@@ -82,6 +84,16 @@ func (d Deps) applyReady(ctx context.Context, repo string, p config.Project, tas
 	if !clean {
 		return fmt.Sprintf("continue %s: the main checkout is not clean; %s stays ready", id, id), nil
 	}
+	// The first head read came before the lock; the run must write onto the
+	// head it re-reads under it.
+	head, branch, err = d.Git.CheckoutHead(repo)
+	if err != nil {
+		return refuse(fmt.Sprintf("read the main checkout: %v", err))
+	}
+	name = branch
+	if name == "" {
+		name = "detached HEAD"
+	}
 	claimed, err := d.Ledger.ClaimClientPID(id, clientPID, d.pid())
 	if err != nil {
 		return refuse(fmt.Sprintf("claim the task: %v", err))
@@ -96,8 +108,112 @@ func (d Deps) applyReady(ctx context.Context, repo string, p config.Project, tas
 	if err := d.Ledger.SetStatus(id, "working"); err != nil {
 		return id, t.fail(ctx, d, fmt.Sprintf("set status working: %v", err), outside(err))
 	}
-	return t.backToReady(ctx, d, fmt.Sprintf("the write step is not built yet (LANDMODE L4a2b2); %s stays ready", id))
+	return t.applyWrite(ctx, d, start, head, name)
 }
+
+// applyWrite writes the verified change into the working tree of the main
+// checkout and ends the task done: no index change, no commit, no branch, no
+// push. An apply onto a head that is not the task's fork re-tests the change
+// on that head first, and a red test there stops the task.
+func (t *taskState) applyWrite(ctx context.Context, d Deps, start applyStart, head, name string) (string, error) {
+	note := t.noter(d)
+	verified, err := t.verifiedSHA(ctx, d)
+	if err != nil {
+		return t.id, err
+	}
+	var tree string
+	if head == start.fork {
+		tree, err = d.Git.TreeOf(t.repo, verified)
+		if err != nil {
+			return t.id, t.fail(ctx, d, fmt.Sprintf("read the tested tree: %v", err), outside(err))
+		}
+	} else {
+		var g gate
+		var cleanup func()
+		tree, g, cleanup, err = t.mergeTestAt(ctx, d, note, verified, head)
+		defer cleanup()
+		if err != nil {
+			return t.id, err
+		}
+		if g.testErr != nil {
+			_, _ = writeGateLog(d.ReportDir, t.id, g.out)
+			line := fmt.Sprintf("apply: tests fail on %s at %s: %s", name, shortSHA(head), g.cmd)
+			if err := note("test", cutLine(line, maxGateLine)); err != nil {
+				return t.id, t.fail(ctx, d, err.Error(), err)
+			}
+			return t.id, t.fail(ctx, d, fmt.Sprintf("tests fail on %s at %s", name, shortSHA(head)), outside(g.testErr))
+		}
+		if err := note("test", fmt.Sprintf("apply: %s at %s is not the fork; the tests passed on the merge", name, shortSHA(head))); err != nil {
+			return t.id, t.fail(ctx, d, err.Error(), err)
+		}
+		now, nowBranch, err := d.Git.CheckoutHead(t.repo)
+		if err != nil {
+			return t.id, t.fail(ctx, d, fmt.Sprintf("read the main checkout: %v", err), outside(err))
+		}
+		if now != head || nowBranch != t.base {
+			return t.backToReady(ctx, d, fmt.Sprintf("%s moved during the test; %s stays ready", name, t.id))
+		}
+	}
+	clean, err := d.Git.Clean(t.repo)
+	if err != nil {
+		return t.id, t.fail(ctx, d, fmt.Sprintf("read the main checkout: %v", err), outside(err))
+	}
+	if !clean {
+		return t.backToReady(ctx, d, fmt.Sprintf("the main checkout is not clean; %s stays ready", t.id))
+	}
+	if err := note("dispatch", fmt.Sprintf("apply: writing onto %s at %s", name, shortSHA(head))); err != nil {
+		return t.id, t.fail(ctx, d, err.Error(), err)
+	}
+	files, err := d.Git.ApplyTree(t.repo, head, tree)
+	if err != nil {
+		switch {
+		case errors.Is(err, gitx.ErrApplyConflict):
+			return t.id, t.fail(ctx, d, fmt.Sprintf("apply refused: git apply found conflicts in %s; nothing was written", conflictPaths(err)), err)
+		case errors.Is(err, gitx.ErrNothingToLand):
+			return t.id, t.fail(ctx, d, fmt.Sprintf("apply refused: nothing to apply, the tested tree equals %s at %s", name, shortSHA(head)), err)
+		}
+		return t.id, t.fail(ctx, d, fmt.Sprintf("apply failed: %v", err), outside(err))
+	}
+	got, err := d.Git.WorkTreeTree(t.repo)
+	if err != nil {
+		return t.id, t.fail(ctx, d, fmt.Sprintf("read the applied tree: %v; the applied files stay in the main checkout", err), outside(err))
+	}
+	if got != tree {
+		return t.id, t.fail(ctx, d, errApplyTreeMismatch.Error(), errApplyTreeMismatch)
+	}
+	if err := note("merge", fmt.Sprintf("applied %s onto %s at %s: %d files, not committed", t.id, name, shortSHA(head), len(files))); err != nil {
+		return t.id, t.fail(ctx, d, err.Error(), err)
+	}
+	var cleanupErr error
+	if err := d.Git.RemoveWorktree(t.repo, t.dir, t.branch); err != nil {
+		cleanupErr = errors.Join(cleanupErr, outside(fmt.Errorf("remove worktree: %w", err)))
+	} else {
+		t.dir = "" // gone; finalize must not claim it is kept
+	}
+	if err := d.Ledger.SetStatus(t.id, "done"); err != nil {
+		cleanupErr = errors.Join(cleanupErr, outside(fmt.Errorf("set status done: %w", err)))
+	}
+	if cleanupErr != nil {
+		return t.id, t.fail(ctx, d, fmt.Sprintf("cleanup after the apply failed: %v", cleanupErr), cleanupErr)
+	}
+	d.removeScratch(t.repo, t.id)
+	return fmt.Sprintf("continue %s: applied onto %s at %s: %d files, not committed", t.id, name, shortSHA(head), len(files)), nil
+}
+
+// conflictPaths names the paths of a refused apply, at most the first five,
+// from the error ApplyTree wraps ErrApplyConflict in.
+func conflictPaths(err error) string {
+	rest := strings.TrimPrefix(err.Error(), gitx.ErrApplyConflict.Error()+": ")
+	paths := strings.Split(rest, ", ")
+	if len(paths) > 5 {
+		return strings.Join(paths[:5], ", ") + ", ..."
+	}
+	return rest
+}
+
+// errApplyTreeMismatch is the stop of an apply whose written working tree
+// holds another tree than the one the test passed.
+var errApplyTreeMismatch = errors.New("the applied tree differs from the tested tree; the applied files stay in the main checkout")
 
 // backToReady ends an apply that cannot go on: one dispatch event that says
 // why, the status back to ready, and the line the caller prints. The worktree,

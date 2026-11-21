@@ -303,7 +303,7 @@ func TestNotificationSpecWithoutAPlanFallsBackToTheDuration(t *testing.T) {
 
 func TestNotificationReadyLine(t *testing.T) {
 	task := ledger.Task{ID: "T-10", Title: "Fix the parse bug", Tier: "reviewed", Status: "ready", Branch: "anjir2/T-10"}
-	want := "anjir2: T-10 ready (reviewed): Fix the parse bug. The apply stage comes with LANDMODE L4a2; the work is kept on branch anjir2/T-10: anjir2 show T-10"
+	want := "anjir2: T-10 ready (reviewed): Fix the parse bug. It applies on a clean main checkout: anjir2 continue T-10"
 	if got := notification(task, nil); got != want {
 		t.Fatalf("notification = %q, want %q", got, want)
 	}
@@ -311,7 +311,7 @@ func TestNotificationReadyLine(t *testing.T) {
 
 func TestNotificationReadyDefaultsToOneShot(t *testing.T) {
 	task := ledger.Task{ID: "T-11", Title: "Plain", Status: "ready", Branch: "b"}
-	want := "anjir2: T-11 ready (one-shot): Plain. The apply stage comes with LANDMODE L4a2; the work is kept on branch b: anjir2 show T-11"
+	want := "anjir2: T-11 ready (one-shot): Plain. It applies on a clean main checkout: anjir2 continue T-11"
 	if got := notification(task, nil); got != want {
 		t.Fatalf("notification = %q, want %q", got, want)
 	}
@@ -324,7 +324,7 @@ func TestNotificationReadyCutsTheTitle(t *testing.T) {
 		t.Fatalf("notification = %q, want the ready prefix", got)
 	}
 	title := strings.TrimPrefix(got, "anjir2: T-12 ready (one-shot): ")
-	title, _, _ = strings.Cut(title, ". The apply stage")
+	title, _, _ = strings.Cut(title, ". It applies")
 	if runes := []rune(title); len(runes) != 80 {
 		t.Fatalf("title has %d runes, want 80", len(runes))
 	}
