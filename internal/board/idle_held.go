@@ -4,7 +4,7 @@ package board
 const IdleHeldPrefix = "all-idle nudge held: "
 
 // IdleHeldLine is the one line that says why the nudge is held, or "" when the
-// setting value is empty.
+// value of the setting watchdogstate.IdleHeldKey is empty.
 func IdleHeldLine(value string) string {
 	if value == "" {
 		return ""

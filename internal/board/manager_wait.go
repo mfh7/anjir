@@ -44,7 +44,9 @@ func WaitUntilLine(until time.Time, text string) string {
 func TurnStartKey(seat string) string { return "seat." + seat + ".turn-start" }
 
 // NoReasonLine is the manager line while a task is open, the manager is idle
-// and nothing explains it.
+// and nothing explains it. The watchdog stores it, WaitLine and
+// BackgroundWaitLine under watchdogstate.ManagerWaitKey; the board and anjir2
+// status only read it.
 const NoReasonLine = "idle, no recorded reason"
 
 // WaitValue builds the value of WaitKey.
