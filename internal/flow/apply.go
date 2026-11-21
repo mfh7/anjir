@@ -16,6 +16,10 @@ import (
 // the key is per repo: one apply runs at a time.
 const applyLockKey = "apply"
 
+// applyWritingPrefix starts the dispatch line an apply records just before it
+// writes the tested tree into the main checkout.
+const applyWritingPrefix = "apply: writing onto "
+
 // applyReady runs the apply stage of a ready task, from the refusals to done:
 // it refuses a task it cannot apply, takes the repo's apply lock, checks that
 // the main checkout is clean, claims the task and writes the verified change
@@ -74,6 +78,9 @@ func (d Deps) applyReady(ctx context.Context, repo string, p config.Project, tas
 		return refuse(fmt.Sprintf("claim the apply lock: %v", err))
 	}
 	if !ok {
+		if d.landHolder(applyLockKey) == id {
+			return fmt.Sprintf("continue %s: the apply lock is held by %s itself, from an apply that ended without releasing it or one that runs now; it expires at most %s after it was taken; %s stays ready", id, id, d.landLockTTL(), id), nil
+		}
 		return fmt.Sprintf("continue %s: an apply runs (%s); %s stays ready", id, d.landHolder(applyLockKey), id), nil
 	}
 	defer func() { _, _ = d.Ledger.ReleaseClaim(applyLockKey, id) }()
@@ -161,7 +168,7 @@ func (t *taskState) applyWrite(ctx context.Context, d Deps, start applyStart, he
 	if !clean {
 		return t.backToReady(ctx, d, fmt.Sprintf("the main checkout is not clean; %s stays ready", t.id))
 	}
-	if err := note("dispatch", fmt.Sprintf("apply: writing onto %s at %s", name, shortSHA(head))); err != nil {
+	if err := note("dispatch", fmt.Sprintf("%s%s at %s", applyWritingPrefix, name, shortSHA(head))); err != nil {
 		return t.id, t.fail(ctx, d, err.Error(), err)
 	}
 	files, err := d.Git.ApplyTree(t.repo, head, tree)
@@ -184,8 +191,20 @@ func (t *taskState) applyWrite(ctx context.Context, d Deps, start applyStart, he
 	if err := note("merge", fmt.Sprintf("applied %s onto %s at %s: %d files, not committed", t.id, name, shortSHA(head), len(files))); err != nil {
 		return t.id, t.fail(ctx, d, err.Error(), err)
 	}
+	if err := t.finishApplied(ctx, d); err != nil {
+		return t.id, err
+	}
+	return fmt.Sprintf("continue %s: applied onto %s at %s: %d files, not committed", t.id, name, shortSHA(head), len(files)), nil
+}
+
+// finishApplied ends an applied task: it removes the worktree and the branch
+// unless the worktree is already gone, sets the status done and removes the
+// scratch folder. A cleanup failure stops the task with the joined error.
+func (t *taskState) finishApplied(ctx context.Context, d Deps) error {
 	var cleanupErr error
-	if err := d.Git.RemoveWorktree(t.repo, t.dir, t.branch); err != nil {
+	if _, err := os.Stat(t.dir); os.IsNotExist(err) {
+		t.dir = "" // gone; finalize must not claim it is kept
+	} else if err := d.Git.RemoveWorktree(t.repo, t.dir, t.branch); err != nil {
 		cleanupErr = errors.Join(cleanupErr, outside(fmt.Errorf("remove worktree: %w", err)))
 	} else {
 		t.dir = "" // gone; finalize must not claim it is kept
@@ -194,10 +213,10 @@ func (t *taskState) applyWrite(ctx context.Context, d Deps, start applyStart, he
 		cleanupErr = errors.Join(cleanupErr, outside(fmt.Errorf("set status done: %w", err)))
 	}
 	if cleanupErr != nil {
-		return t.id, t.fail(ctx, d, fmt.Sprintf("cleanup after the apply failed: %v", cleanupErr), cleanupErr)
+		return t.fail(ctx, d, fmt.Sprintf("cleanup after the apply failed: %v", cleanupErr), cleanupErr)
 	}
 	d.removeScratch(t.repo, t.id)
-	return fmt.Sprintf("continue %s: applied onto %s at %s: %d files, not committed", t.id, name, shortSHA(head), len(files)), nil
+	return nil
 }
 
 // conflictPaths names the paths of a refused apply, at most the first five,

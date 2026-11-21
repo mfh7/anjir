@@ -85,6 +85,18 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 	if err != nil {
 		return id, fmt.Errorf("%sthe events of %s cannot be read: %w", continueRefused, id, err)
 	}
+	// An apply that recorded its writing line and never got further may have
+	// written into the main checkout, so the clean read of it decides whether
+	// this continue can plan at all. Every other continue reads no main
+	// checkout here.
+	mainDirty := false
+	if open, _ := applyEventState(events, id); open {
+		clean, err := d.Git.Clean(repo)
+		if err != nil {
+			return id, fmt.Errorf("%sread the main checkout: %w", continueRefused, err)
+		}
+		mainDirty = !clean
+	}
 	runs, err := d.Ledger.Runs(id)
 	if err != nil {
 		return id, fmt.Errorf("%sthe runs of %s cannot be read: %w", continueRefused, id, err)
@@ -115,9 +127,14 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 		Task: task, Request: r, HasRequest: ok, Worktree: worktree,
 		Events: events, Runs: runs, WorktreeExists: exists, WorktreeClean: clean,
 		Tip: tip, Continues: used, ClientDead: clientDead,
+		MainDirty:        mainDirty,
 		ReviewerOverride: opts.Reviewer != (Lane{}), TipOnBase: tipOnBase,
 		ForkUnknown: forkUnknown,
 	})
+	if plan.ApplyCrash && !dryRun {
+		t := &taskState{id: id, repo: repo, base: base, branch: task.Branch, dir: worktree, req: r, p: p, runs: newRunBook(d.Ledger)}
+		return id, d.stopApplyCrash(ctx, t, clientPID)
+	}
 	if plan.Reason != "" {
 		return id, errors.New(continueRefused + plan.Reason)
 	}
@@ -143,6 +160,11 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 	}
 	if !claimed {
 		return id, errors.New(continueRefused + "another client took the task")
+	}
+	if plan.AfterCrash {
+		// The task was working with a dead client, so that client is the only
+		// process that took the apply lock for it: its claim is safe to drop.
+		_, _ = d.Ledger.ReleaseClaim(applyLockKey, id)
 	}
 
 	old := oldReviewer(r)
@@ -305,6 +327,9 @@ func continueLine(id string, plan ContinuePlan, n, pid int) string {
 		}
 		return fmt.Sprintf("continue %s: writer after an outside stop (%d of %d)", id, n, continueLimit)
 	}
+	if plan.Next == NextApplyCleanup {
+		return fmt.Sprintf("continue %s: apply cleanup after an outside stop (%d of %d)", id, n, continueLimit)
+	}
 	if plan.Next == NextBrief {
 		return fmt.Sprintf("continue %s: brief after an outside stop (%d of %d)", id, n, continueLimit)
 	}
@@ -344,6 +369,8 @@ func (t *taskState) continueFrom(ctx context.Context, d Deps, plan ContinuePlan,
 			return err
 		}
 	case NextLand:
+	case NextApplyCleanup:
+		return t.finishApplied(ctx, d)
 	case NextBrief, NextWriter:
 		scratchDir, err := d.scratchStore().Create(t.repo, t.id)
 		if err != nil {

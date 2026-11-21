@@ -261,6 +261,41 @@ func TestApplyReadyLockBusy(t *testing.T) {
 	}
 }
 
+// TestApplyReadySelfHeldLockLine: the apply lock held under the task's own id
+// comes from an apply of this task that ended without releasing it, or from one
+// that runs now; the task stays ready and the claim is kept.
+func TestApplyReadySelfHeldLockLine(t *testing.T) {
+	e := newEnv(t)
+	e.project.Land.Mode = config.LandApply
+	id := seedReady(t, &e)
+	eventsBefore := len(mustEvents(t, e, id))
+	pidBefore := clientPIDOf(t, e, id)
+	if ok, err := e.led.Claim(applyLockKey, id, time.Hour); err != nil || !ok {
+		t.Fatalf("Claim = %v, %v; want the test to hold the lock", ok, err)
+	}
+
+	line, err := Continue(context.Background(), e.deps, e.repo, e.project, id, false)
+	if err != nil {
+		t.Fatalf("Continue: %v", err)
+	}
+	want := fmt.Sprintf("continue %s: the apply lock is held by %s itself, from an apply that ended without releasing it or one that runs now; it expires at most %s after it was taken; %s stays ready",
+		id, id, e.deps.landLockTTL(), id)
+	if line != want {
+		t.Fatalf("line = %q, want %q", line, want)
+	}
+	if got := len(mustEvents(t, e, id)); got != eventsBefore {
+		t.Fatalf("events = %d, want the %d from before", got, eventsBefore)
+	}
+	if got := clientPIDOf(t, e, id); got != pidBefore {
+		t.Fatalf("client pid = %d, want the unchanged %d", got, pidBefore)
+	}
+	wantStatus(t, e.led, id, "ready")
+	value, ok, err := e.led.Setting(applyLockKey)
+	if err != nil || !ok || !strings.HasSuffix(value, ":"+id) {
+		t.Fatalf("%s lock = %q, %v, %v; want the task's own claim kept", applyLockKey, value, ok, err)
+	}
+}
+
 // TestApplyReadyDirtyCheckout: a clean head but a dirty main checkout stops the
 // apply with one line, and the lock is released again.
 func TestApplyReadyDirtyCheckout(t *testing.T) {

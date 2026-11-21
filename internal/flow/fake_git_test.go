@@ -18,6 +18,7 @@ type fakeGit struct {
 	landed          [][3]string     // branch, base, message
 	commits         int             // CommitAll calls
 	dirty           map[string]bool // directories Clean reports as dirty
+	cleanDirs       []string        // directory of each Clean call, in order
 	commitErr       error           // error for CommitAll
 	stat            string          // answer for DiffStat
 	statErr         error           // error for DiffStat
@@ -91,6 +92,8 @@ type fakeGit struct {
 	// workTreeCalls counts the calls.
 	workTreeFn    func(repo string) (string, error)
 	workTreeCalls int
+	// removeWorktreeErr makes RemoveWorktree fail without removing anything.
+	removeWorktreeErr error
 	// treeFn answers TreeOf; nil returns lastSquashTree. treeCalls records
 	// every TreeOf revision.
 	treeFn    func(rev string) (string, error)
@@ -115,6 +118,7 @@ func (g *fakeGit) Head(_, _ string) (string, error) {
 }
 
 func (g *fakeGit) Clean(dir string) (bool, error) {
+	g.cleanDirs = append(g.cleanDirs, dir)
 	if g.dirty[dir] {
 		return false, nil
 	}
@@ -282,6 +286,9 @@ func (g *fakeGit) CommitAll(string, string) (bool, error) {
 }
 
 func (g *fakeGit) RemoveWorktree(_ string, dir, _ string) error {
+	if g.removeWorktreeErr != nil {
+		return g.removeWorktreeErr
+	}
 	g.removed = append(g.removed, dir)
 	return os.RemoveAll(dir)
 }

@@ -32,6 +32,9 @@ const (
 	// NextWriter runs the writer again after a stop outside it, before its
 	// first commit.
 	NextWriter ContinueNext = "writer"
+	// NextApplyCleanup removes the worktree and the branch of a task whose
+	// change is already in the main checkout, and ends it done.
+	NextApplyCleanup ContinueNext = "apply cleanup"
 )
 
 // reviewerOverrideRefusal is the refusal of a reviewer lane change after a
@@ -70,6 +73,9 @@ type ContinueInput struct {
 	// ClientDead is true when the stored client pid is positive and that
 	// process is not alive: the crash path.
 	ClientDead bool
+	// MainDirty is true when an apply's writing line is open and the main
+	// checkout is not clean.
+	MainDirty bool
 	// ReviewerOverride is true when the continue carries a reviewer lane
 	// change; the plan allows one only before the first review verdict.
 	ReviewerOverride bool
@@ -106,6 +112,9 @@ type ContinuePlan struct {
 	// AfterCrash marks a plan that takes over a task a dead client left
 	// working or in review; the cause check is skipped.
 	AfterCrash bool
+	// ApplyCrash marks a refusal that stops the task first: its client crashed
+	// during an apply, so the continue cannot tell how far that apply came.
+	ApplyCrash bool
 	// Leftover is true when the earlier writer's work is still there:
 	// uncommitted changes, commits outside the base, or both.
 	Leftover bool
@@ -132,6 +141,9 @@ func PlanContinue(in ContinueInput) ContinuePlan {
 		crash = true
 	default:
 		return refuse("task status %q is not stopped", in.Task.Status)
+	}
+	if plan, applies := planApplyContinue(in, crash); applies {
+		return withReviewerOverride(in, plan)
 	}
 	if plan, applies := planHandContinue(in, crash); applies {
 		plan.AfterCrash = crash
