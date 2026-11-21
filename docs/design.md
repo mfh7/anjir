@@ -614,9 +614,9 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
   key is `config.RepoKey`, the key of the default worktrees dir) and starts the writer, the reviewer, the spec-writer
   and the plan-writer with `TMPDIR` set to it, and each launch prompt says so too (`scratchRule` in the worker,
   reviewer, verify, spec and plan prompts of `internal/flow/prompts.go`; the fix and stall prompts, which go to the same
-  live session, do not repeat it). `T-n` is removed when the task ends: after landing (done), when a stop
-  has written its escalate row (a stop without one keeps it), and by `anjir2 close`. `anjir2 clean` removes the
-  leftovers of done, stopped and closed tasks. `internal/scratch` makes entries writable first, deletes in Go, and
+  live session, do not repeat it). `T-n` is removed after landing (done) and by `anjir2 close`. A stopped
+  task keeps it: it is the agents' TMPDIR and holds what a continue needs. `anjir2 clean` removes the scratch of done
+  and closed tasks only. `internal/scratch` makes entries writable first, deletes in Go, and
   refuses any path that is not strictly under the resolved temp dir with the task id as its base name. The empty
   parent `anjir2-<key>` stays on purpose: parallel tasks share it, and removing it would race. Tests that reach the
   scratch use their own TMPDIR (`testenv.TempDir`); `testenv.Env` passes the real GOCACHE and GOMODCACHE to test
