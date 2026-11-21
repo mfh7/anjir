@@ -3,10 +3,12 @@ package app_test
 import (
 	"context"
 	"errors"
+	"os"
 	"testing"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/scratch"
 )
 
 // cleanFake is a herdr runner for Clean tests: it records the panes closed
@@ -165,5 +167,31 @@ func TestCleanFailsOnRealCloseError(t *testing.T) {
 
 	if _, err := a.Clean(context.Background(), repo, ""); err == nil {
 		t.Error("Clean ignored a real pane close error; want it returned")
+	}
+}
+
+func TestCleanLeavesAReadyTaskAlone(t *testing.T) {
+	repo, _ := cleanFixture(t, "ready", "done")
+	if err := os.MkdirAll(scratch.Dir(repo, "T-1"), 0o700); err != nil {
+		t.Fatalf("create the ready task's scratch dir: %v", err)
+	}
+	if err := os.MkdirAll(scratch.Dir(repo, "T-2"), 0o700); err != nil {
+		t.Fatalf("create the done task's scratch dir: %v", err)
+	}
+	f := &cleanFake{t: t, closeEr: map[string]error{}}
+	a := app.New(app.Opts{Herdr: f, HerdrBin: noRealHerdr})
+
+	n, err := a.Clean(context.Background(), repo, "")
+	if err != nil {
+		t.Fatalf("Clean: %v", err)
+	}
+	if n != 1 || len(f.closes) != 1 || f.closes[0] != "pane-2" {
+		t.Errorf("closed = %d closes = %v, want only the done task's pane-2", n, f.closes)
+	}
+	if _, err := os.Stat(scratch.Dir(repo, "T-1")); err != nil {
+		t.Errorf("ready task's scratch dir is gone, want it kept: %v", err)
+	}
+	if _, err := os.Stat(scratch.Dir(repo, "T-2")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("done task's scratch dir = %v, want it removed", err)
 	}
 }

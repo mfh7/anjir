@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/scratch"
 )
 
 // applySHA is a fork sha of the shape a run writes.
@@ -287,16 +288,12 @@ func TestApplyGuardPassesOnStartPathsAndForeignPaths(t *testing.T) {
 
 // An apply-mode run starts although the main checkout is dirty, and its start
 // state holds the task branch's sha and the paths the checkout was dirty with.
+// The run ends ready: the work waits for a clean checkout.
 func TestApplyRunStartsOnADirtyCheckout(t *testing.T) {
 	e, g := applyEnv(t, "keep.txt")
 	id, err := Run(context.Background(), e.deps, e.repo, e.project, applyReq())
-	if err == nil {
-		t.Fatal("Run succeeded, want the land stage stop")
-	}
-	for _, refused := range []string{"is not clean", "commit or stash before dispatching"} {
-		if strings.Contains(err.Error(), refused) {
-			t.Fatalf("apply-mode run refused the dirty checkout: %v", err)
-		}
+	if err != nil {
+		t.Fatalf("Run: %v", err)
 	}
 	start, rerr := readApplyStart(e.reportDir, id)
 	if rerr != nil {
@@ -308,19 +305,21 @@ func TestApplyRunStartsOnADirtyCheckout(t *testing.T) {
 	if strings.Join(start.paths, ",") != "keep.txt" {
 		t.Fatalf("start paths = %q, want [keep.txt]", start.paths)
 	}
+	wantStatus(t, e.led, id, "ready")
 }
 
-// The land stage is not built yet: an apply-mode task that passed its last check
-// stops there, with one line, and nothing is merged, committed or removed.
-func TestApplyTaskStopsAtTheLandStage(t *testing.T) {
+// The apply-mode ready stage: a task that passed its last check ends ready
+// with one merge event, the pane closed, and the worktree, the branch and the
+// scratch folder kept. Nothing is merged, committed or removed.
+func TestApplyTaskGoesReady(t *testing.T) {
 	e, g := applyEnv(t, "keep.txt")
 	id, err := Run(context.Background(), e.deps, e.repo, e.project, applyReq())
-	if err == nil {
-		t.Fatal("Run succeeded, want the land stage stop")
+	if err != nil {
+		t.Fatalf("Run: %v", err)
 	}
-	want := fmt.Sprintf("land mode apply: the apply stage is not built yet (LANDMODE L4); nothing landed, the work is safe in the worktree %s", g.wt)
-	if !strings.Contains(err.Error(), want) {
-		t.Fatalf("err = %q, want it to contain %q", err, want)
+	want := "ready: verified " + g.headSHA + ", waits for a clean checkout"
+	if lines := eventLines(t, e.led, id, "merge"); len(lines) != 1 || lines[0] != want {
+		t.Fatalf("merge events = %q, want exactly %q", lines, want)
 	}
 	if len(e.git.landed) != 0 || len(e.git.landAdds) != 0 {
 		t.Fatalf("landed %v, land worktrees %v; want nothing", e.git.landed, e.git.landAdds)
@@ -328,7 +327,23 @@ func TestApplyTaskStopsAtTheLandStage(t *testing.T) {
 	if len(e.git.removed) != 0 {
 		t.Fatalf("worktree removed = %v, want it kept", e.git.removed)
 	}
-	wantStatus(t, e.led, id, "stopped")
+	scratchDir := scratch.Dir(e.repo, id)
+	if _, err := os.Stat(scratchDir); err != nil {
+		t.Fatalf("scratch dir %s is gone, want it kept: %v", scratchDir, err)
+	}
+	if len(e.herdr.closed) == 0 {
+		t.Fatalf("closed panes = %v, want the writer's pane closed", e.herdr.closed)
+	}
+	task, err := e.led.Task(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Status != "ready" {
+		t.Fatalf("status = %q, want ready", task.Status)
+	}
+	if task.FinishedAt.Valid {
+		t.Error("finished_at set for a ready task; want it unset")
+	}
 }
 
 // Without its start state the guard cannot tell the task's paths from the user's,
@@ -409,9 +424,9 @@ func TestApplyContinueNeedsTheStartState(t *testing.T) {
 	}
 }
 
-// With its start state in place the same continue stops at the apply stage, as a
-// run does, and lands nothing.
-func TestApplyContinueStopsAtTheApplyStage(t *testing.T) {
+// With its start state in place the same continue goes ready, as a run does,
+// and lands nothing.
+func TestApplyContinueGoesReady(t *testing.T) {
 	e := newEnv(t)
 	e.project.Land.Mode = config.LandApply
 	id := seedTestedApplyTask(t, e)
@@ -419,15 +434,13 @@ func TestApplyContinueStopsAtTheApplyStage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err := Continue(context.Background(), e.deps, e.repo, e.project, id, false)
-	if err == nil {
-		t.Fatal("Continue succeeded, want the apply stage stop")
+	if _, err := Continue(context.Background(), e.deps, e.repo, e.project, id, false); err != nil {
+		t.Fatalf("Continue: %v", err)
 	}
-	want := "land mode apply: the apply stage is not built yet (LANDMODE L4); nothing landed, the work is safe in the worktree " + filepath.Join(e.project.WorktreesDir, id)
-	if !strings.Contains(err.Error(), want) {
-		t.Fatalf("err = %q, want it to contain %q", err, want)
+	wantStatus(t, e.led, id, "ready")
+	if lines := eventLines(t, e.led, id, "merge"); len(lines) != 1 || !strings.HasPrefix(lines[0], "ready: verified ") {
+		t.Fatalf("merge events = %q, want one ready line", lines)
 	}
-	wantStatus(t, e.led, id, "stopped")
 	if len(e.git.landed) != 0 || len(e.git.landAdds) != 0 {
 		t.Fatalf("landed %v, land worktrees %v; want nothing", e.git.landed, e.git.landAdds)
 	}

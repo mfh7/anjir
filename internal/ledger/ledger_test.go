@@ -101,7 +101,7 @@ func TestSetStatus(t *testing.T) {
 	}
 
 	// Test valid status transitions
-	for _, status := range []string{"working", "review", "open"} {
+	for _, status := range []string{"working", "review", "open", "ready"} {
 		if err := l.SetStatus(id, status); err != nil {
 			t.Errorf("SetStatus(%q) failed: %v", status, err)
 		}
@@ -126,7 +126,7 @@ func TestSetStatus(t *testing.T) {
 }
 
 // TestSetStatusFinishedAtBoundaries pins which statuses set finished_at: only
-// done and stopped do; open states keep it unset.
+// done and stopped do; the open states, ready included, keep it unset.
 func TestSetStatusFinishedAtBoundaries(t *testing.T) {
 	l := openTestLedger(t)
 
@@ -135,7 +135,7 @@ func TestSetStatusFinishedAtBoundaries(t *testing.T) {
 		t.Fatalf("NewTask failed: %v", err)
 	}
 
-	for _, status := range []string{"working", "review", "open"} {
+	for _, status := range []string{"working", "review", "open", "ready"} {
 		if err := l.SetStatus(id, status); err != nil {
 			t.Fatalf("SetStatus(%q) failed: %v", status, err)
 		}
@@ -790,6 +790,46 @@ func TestCloseTaskRefusals(t *testing.T) {
 	}
 	if err := l.CloseTask(id2, ""); err == nil {
 		t.Error("CloseTask with empty reason should fail")
+	}
+}
+
+// TestCloseTaskAcceptsReady pins that a ready task closes like a stopped one:
+// the status is closed, finished_at is set, and one close event holds the reason.
+func TestCloseTaskAcceptsReady(t *testing.T) {
+	l := openTestLedger(t)
+
+	id, err := l.NewTask("Ready task", "one-shot", "rig/T-1")
+	if err != nil {
+		t.Fatalf("NewTask failed: %v", err)
+	}
+	if err := l.SetStatus(id, "ready"); err != nil {
+		t.Fatalf("SetStatus ready failed: %v", err)
+	}
+	if err := l.CloseTask(id, "user closed it"); err != nil {
+		t.Fatalf("CloseTask on a ready task failed: %v", err)
+	}
+	task, err := l.Task(id)
+	if err != nil {
+		t.Fatalf("Task failed: %v", err)
+	}
+	if task.Status != "closed" {
+		t.Errorf("status = %q, want closed", task.Status)
+	}
+	if !task.FinishedAt.Valid {
+		t.Error("finished_at not set for closed status")
+	}
+	events, err := l.Events(id)
+	if err != nil {
+		t.Fatalf("Events failed: %v", err)
+	}
+	var closes []string
+	for _, ev := range events {
+		if ev.Kind == "close" {
+			closes = append(closes, ev.Line)
+		}
+	}
+	if len(closes) != 1 || closes[0] != "user closed it" {
+		t.Fatalf("close events = %q, want one with the reason", closes)
 	}
 }
 

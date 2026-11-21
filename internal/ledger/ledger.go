@@ -169,8 +169,10 @@ func (l *Ledger) NewTask(title, tier, branch string) (string, error) {
 }
 
 // SetStatus sets the status of a task.
-// Valid statuses are: open, working, review, done, stopped, closed.
-// When status is set to done, stopped or closed, finished_at is set to the current time.
+// Valid statuses are: open, working, review, done, stopped, ready, closed.
+// Ready is not a finished status: it keeps finished_at unset, like the open
+// states. When status is set to done, stopped or closed, finished_at is set to
+// the current time.
 func (l *Ledger) SetStatus(id, status string) error {
 	validStatuses := map[string]bool{
 		"open":    true,
@@ -178,6 +180,7 @@ func (l *Ledger) SetStatus(id, status string) error {
 		"review":  true,
 		"done":    true,
 		"stopped": true,
+		"ready":   true,
 		"closed":  true,
 	}
 
@@ -499,9 +502,9 @@ func (l *Ledger) DeleteSetting(key string) error {
 	return nil
 }
 
-// CloseTask closes a task with a reason. The task must be open or stopped.
-// The reason is truncated to 200 runes.
-// Returns an error for an empty reason, an unknown task, or any status other than open or stopped.
+// CloseTask closes a task with a reason. The task must be open, stopped or
+// ready. The reason is truncated to 200 runes.
+// Returns an error for an empty reason, an unknown task, or any other status.
 func (l *Ledger) CloseTask(id, reason string) error {
 	if reason == "" {
 		return fmt.Errorf("close: reason is empty")
@@ -529,14 +532,14 @@ func (l *Ledger) CloseTask(id, reason string) error {
 		return fmt.Errorf("query task: %w", err)
 	}
 
-	if status != "open" && status != "stopped" {
+	if status != "open" && status != "stopped" && status != "ready" {
 		return fmt.Errorf("close: cannot close task with status %q", status)
 	}
 
 	// Set status to closed and finished_at
 	finishedAt := time.Now().UTC().Format(time.RFC3339)
 	if _, err := tx.Exec(
-		"UPDATE tasks SET status = 'closed', finished_at = ? WHERE id = ? AND status IN ('open', 'stopped')",
+		"UPDATE tasks SET status = 'closed', finished_at = ? WHERE id = ? AND status IN ('open', 'stopped', 'ready')",
 		finishedAt, id,
 	); err != nil {
 		return fmt.Errorf("update task status: %w", err)

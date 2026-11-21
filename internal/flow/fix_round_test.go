@@ -314,7 +314,7 @@ func TestContinueSecondScopeFailureStopsAfterTheFix(t *testing.T) {
 		id, _ := seedStopped(t, e, r)
 		if mode == config.LandApply {
 			// The gate stops before the land; the start state is only here so
-			// an unexpected reach of the apply stage fails with its own note.
+			// an unexpected reach of the ready stage would end ready, not stop.
 			if err := writeApplyStart(e.reportDir, "T-1", applySHA("a"), nil); err != nil {
 				t.Fatalf("writeApplyStart: %v", err)
 			}
@@ -427,8 +427,8 @@ func TestFixRoundReviewFixLandsUnderLandModes(t *testing.T) {
 			e.project.Land.Mode = mode
 		}
 		if mode == config.LandApply {
-			// The apply stage is not built yet (LANDMODE L4): the continue
-			// runs the same fix rounds and stops at the land with the note.
+			// The apply stage is not built yet (LANDMODE L4a2): the continue
+			// runs the same fix rounds and ends ready instead of landing.
 			if err := writeApplyStart(e.reportDir, "T-1", applySHA("a"), nil); err != nil {
 				t.Fatalf("writeApplyStart: %v", err)
 			}
@@ -444,9 +444,10 @@ func TestFixRoundReviewFixLandsUnderLandModes(t *testing.T) {
 
 		_, err := Continue(context.Background(), e.deps, e.repo, e.project, id, false)
 		if mode == config.LandApply {
-			if err == nil || !strings.Contains(err.Error(), "the apply stage is not built yet") {
-				t.Fatalf("error = %v, want the LANDMODE note at the land", err)
+			if err != nil {
+				t.Fatalf("Continue: %v", err)
 			}
+			wantStatus(t, e.led, id, "ready")
 		} else if err != nil {
 			t.Fatalf("Continue: %v", err)
 		}
@@ -458,6 +459,8 @@ func TestFixRoundReviewFixLandsUnderLandModes(t *testing.T) {
 			if len(e.git.landed) != 1 {
 				t.Fatalf("landed = %v, want one landing", e.git.landed)
 			}
+		} else if len(e.git.landed) != 0 {
+			t.Fatalf("landed = %v, want no landing in apply mode", e.git.landed)
 		}
 	})
 }

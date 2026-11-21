@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
@@ -296,6 +297,47 @@ func TestNotificationSpecWithoutAPlanFallsBackToTheDuration(t *testing.T) {
 	task := doneTask("T-14", "Build the thing", "spec")
 	want := "anjir2: T-14 done (spec, 6m19s): Build the thing. Details: anjir2 show T-14"
 	if got := notification(task, nil); got != want {
+		t.Fatalf("notification = %q, want %q", got, want)
+	}
+}
+
+func TestNotificationReadyLine(t *testing.T) {
+	task := ledger.Task{ID: "T-10", Title: "Fix the parse bug", Tier: "reviewed", Status: "ready", Branch: "anjir2/T-10"}
+	want := "anjir2: T-10 ready (reviewed): Fix the parse bug. The apply stage comes with LANDMODE L4a2; the work is kept on branch anjir2/T-10: anjir2 show T-10"
+	if got := notification(task, nil); got != want {
+		t.Fatalf("notification = %q, want %q", got, want)
+	}
+}
+
+func TestNotificationReadyDefaultsToOneShot(t *testing.T) {
+	task := ledger.Task{ID: "T-11", Title: "Plain", Status: "ready", Branch: "b"}
+	want := "anjir2: T-11 ready (one-shot): Plain. The apply stage comes with LANDMODE L4a2; the work is kept on branch b: anjir2 show T-11"
+	if got := notification(task, nil); got != want {
+		t.Fatalf("notification = %q, want %q", got, want)
+	}
+}
+
+func TestNotificationReadyCutsTheTitle(t *testing.T) {
+	task := ledger.Task{ID: "T-12", Title: strings.Repeat("z", 100), Status: "ready", Branch: "b"}
+	got := notification(task, nil)
+	if !strings.HasPrefix(got, "anjir2: T-12 ready (one-shot): ") {
+		t.Fatalf("notification = %q, want the ready prefix", got)
+	}
+	title := strings.TrimPrefix(got, "anjir2: T-12 ready (one-shot): ")
+	title, _, _ = strings.Cut(title, ". The apply stage")
+	if runes := []rune(title); len(runes) != 80 {
+		t.Fatalf("title has %d runes, want 80", len(runes))
+	}
+}
+
+func TestNotificationSpecDoneNamesReadyChildren(t *testing.T) {
+	task := ledger.Task{ID: "T-13", Title: "Build it", Tier: flow.TierSpec, Status: "done"}
+	events := []ledger.Event{
+		{Kind: "dispatch", Line: "plan: 2 tickets: a, b"},
+		{Kind: "report", Line: "child a T-2 ready"},
+	}
+	want := "anjir2: T-13 done (spec, 2 tickets): Build it. Details: anjir2 show T-13; child T-2 is ready to apply"
+	if got := notification(task, events); got != want {
 		t.Fatalf("notification = %q, want %q", got, want)
 	}
 }

@@ -394,8 +394,10 @@ func (a *App) Get(repo, key string) (string, bool, error) {
 	return l.Setting(key)
 }
 
-// Close closes a task with a reason. The task must be open or stopped; a done
-// task is not closed, but a running hand run of it is ended.
+// Close closes a task with a reason. The task must be open, stopped or ready;
+// a done task is not closed, but a running hand run of it is ended. A closed
+// ready task keeps its worktree and branch; removing them stays the user's
+// step, as for every closed task.
 func (a *App) Close(repo, taskID, reason string) error {
 	return a.closeTask(repo, taskID, reason)
 }

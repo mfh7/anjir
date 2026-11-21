@@ -53,11 +53,12 @@ func (a *App) Resume(ctx context.Context, repo, id string) (string, error) {
 }
 
 // finishedByThisResume reports whether this invocation moved the task to a
-// terminal status. A refusal changes no status on purpose, so a task that was
-// already done or stopped keeps it: notifying it would prompt the manager with
-// the result of an earlier run (for a stopped task, with the line this refusal
-// just escalated). A resume that fails after it claimed the task does move the
-// status, and its stop or landing is reported like a run's.
+// terminal status or to ready. A refusal changes no status on purpose, so a
+// task that was already done, stopped or ready keeps its status: notifying it
+// would prompt the manager with the result of an earlier run (for a stopped
+// task, with the line this refusal just escalated). A resume that fails after
+// it claimed the task does move the status, and its stop, ready end or landing
+// is reported like a run's.
 func finishedByThisResume(l *ledger.Ledger, id string, before ledger.Task, beforeErr error) bool {
 	if beforeErr != nil {
 		return false
@@ -69,5 +70,5 @@ func finishedByThisResume(l *ledger.Ledger, id string, before ledger.Task, befor
 	if after.Status == before.Status {
 		return false
 	}
-	return after.Status == "done" || after.Status == "stopped"
+	return after.Status == "done" || after.Status == "stopped" || after.Status == "ready"
 }

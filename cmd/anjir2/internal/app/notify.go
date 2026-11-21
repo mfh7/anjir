@@ -27,8 +27,8 @@ const (
 
 // notifyResult sends the one-line result of a finished task to the manager
 // pane, unless --no-notify was given, the process is not inside herdr, the
-// task did not land or stop, or the pane is the board itself. A notify error
-// is ignored: a plain shell has no agent to prompt.
+// task did not land, go ready or stop, or the pane is the board itself. A
+// notify error is ignored: a plain shell has no agent to prompt.
 func (a *App) notifyResult(ctx context.Context, c *herdr.Owned, l *ledger.Ledger, id string) {
 	a.notifyResultIn(ctx, c, l, "", id)
 }
@@ -107,9 +107,10 @@ func (a *App) continuePlanLine(ctx context.Context, l *ledger.Ledger, repo, id s
 }
 
 // notification is the line the manager pane gets for task: the result and the
-// duration when it landed, or the last escalate line when it stopped. A spec
-// tier parent names its ticket count instead of a duration. Other statuses have
-// no line.
+// duration when it landed, the ready line when it waits for the apply stage,
+// or the last escalate line when it stopped. A spec tier parent names its
+// ticket count instead of a duration, and a parent whose child went ready
+// names that child. Other statuses have no line.
 func notification(task ledger.Task, events []ledger.Event) string {
 	switch task.Status {
 	case "done":
@@ -117,19 +118,44 @@ func notification(task ledger.Task, events []ledger.Event) string {
 		if tier == "" {
 			tier = "one-shot"
 		}
+		ready := readyChildNotice(events)
 		if tier == flow.TierSpec {
 			if n, ok := specTickets(events); ok {
-				return fmt.Sprintf("anjir2: %s done (spec, %d tickets): %s. Details: anjir2 show %s",
+				line := fmt.Sprintf("anjir2: %s done (spec, %d tickets): %s. Details: anjir2 show %s",
 					task.ID, n, oneLine(task.Title, notifyTitleRunes), task.ID)
+				if ready != "" {
+					line += "; " + ready
+				}
+				return line
 			}
 		}
 		return fmt.Sprintf("anjir2: %s done (%s, %s): %s. Details: anjir2 show %s",
 			task.ID, tier, taskDuration(task), oneLine(task.Title, notifyTitleRunes), task.ID)
+	case "ready":
+		tier := task.Tier
+		if tier == "" {
+			tier = "one-shot"
+		}
+		return fmt.Sprintf("anjir2: %s ready (%s): %s. The apply stage comes with LANDMODE L4a2; the work is kept on branch %s: anjir2 show %s",
+			task.ID, tier, oneLine(task.Title, notifyTitleRunes), task.Branch, task.ID)
 	case "stopped":
 		return fmt.Sprintf("anjir2: %s stopped: %s. It needs a decision: anjir2 show %s",
 			task.ID, lastEscalate(events), task.ID)
 	}
 	return ""
+}
+
+// readyChildNotice is the ready-child part of a spec parent's done notice:
+// one sentence per child the parent reported as ready, "" when there is none.
+func readyChildNotice(events []ledger.Event) string {
+	var parts []string
+	for _, ev := range events {
+		f := strings.Fields(ev.Line)
+		if ev.Kind == "report" && len(f) == 4 && f[0] == "child" && f[3] == "ready" {
+			parts = append(parts, fmt.Sprintf("child %s is ready to apply", f[2]))
+		}
+	}
+	return strings.Join(parts, ",")
 }
 
 // specTickets reads the ticket count of a spec tier parent from the plan

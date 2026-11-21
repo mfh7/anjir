@@ -157,11 +157,11 @@ func (t *taskState) reviewStepOf(d Deps) reviewStep {
 }
 
 // landStage lands the verified SHA under the land lock and cleans up: the
-// worktree, the pane and the scratch folder. An apply-mode task stops before the
-// lock instead.
+// worktree, the pane and the scratch folder. An apply-mode task goes ready
+// before the lock instead: it ends ready with its work kept.
 func (t *taskState) landStage(ctx context.Context, d Deps) error {
 	if d.landApply {
-		return t.stopAtApplyStage(ctx, d)
+		return t.readyStage(ctx, d)
 	}
 	if err := t.land(ctx, d, t.noter(d)); err != nil {
 		return err
@@ -189,16 +189,4 @@ func (t *taskState) landStage(ctx context.Context, d Deps) error {
 	}
 	d.removeScratch(t.repo, t.id)
 	return nil
-}
-
-// stopAtApplyStage ends an apply-mode task at the land stage: nothing is merged,
-// committed or removed until LANDMODE L4 builds the apply stage. It reads the
-// start state first, because a continue or a resume reaches the land stage
-// without passing the guard, and a missing or malformed start state is a stop.
-func (t *taskState) stopAtApplyStage(ctx context.Context, d Deps) error {
-	if _, err := readApplyStart(d.ReportDir, t.id); err != nil {
-		return t.fail(ctx, d, err.Error(), outside(err))
-	}
-	err := fmt.Errorf("land mode apply: the apply stage is not built yet (LANDMODE L4); nothing landed, the work is safe in the worktree %s", t.dir)
-	return t.fail(ctx, d, err.Error(), outside(err))
 }

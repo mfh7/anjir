@@ -29,9 +29,11 @@ const specContext = "Context: the specification written for this build (a model 
 // exist: the spec phase writes the spec and the plan, then every ticket runs
 // as a full task of its own, one after the other, in plan order. A child lands
 // on the base branch before the next child starts, so a later child builds on
-// an earlier one. A child that stops stops the parent; the remaining tickets
-// are not started and one event lists them. The parent is done only when every
-// child is done, and it has no diff of its own.
+// an earlier one. In apply mode a child goes ready instead of landing, so a
+// parent with tickets left stops and says why; when the ready child was the
+// last ticket, the parent is done. A child that stops stops the parent; the
+// remaining tickets are not started and one event lists them. The parent is
+// done only when every child is done or ready, and it has no diff of its own.
 func (t *taskState) runSpec(ctx context.Context, d Deps) (string, error) {
 	note := t.noter(d)
 	if err := d.Ledger.SetStatus(t.id, "working"); err != nil {
@@ -103,6 +105,29 @@ func (t *taskState) runSpec(ctx context.Context, d Deps) (string, error) {
 				}
 			}
 			return t.id, t.fail(ctx, d, reason, err)
+		}
+		// A ready child is not on the base branch, so the next ticket cannot
+		// build on it: the parent stops until the child is applied (D-579).
+		childStatus := "done"
+		if d.landApply {
+			ct, err := d.Ledger.Task(childID)
+			if err != nil {
+				return t.id, t.fail(ctx, d, fmt.Sprintf("read the status of %s: %v", childID, err), outside(err))
+			}
+			childStatus = ct.Status
+		}
+		if childStatus == "ready" {
+			if err := note("report", fmt.Sprintf("child %s %s ready", ticket.ID, childID)); err != nil {
+				return t.id, t.fail(ctx, d, err.Error(), err)
+			}
+			if rest := remainingIDs(ordered[i+1:]); rest != "" {
+				if err := note("dispatch", "not run: "+rest); err != nil {
+					return t.id, t.fail(ctx, d, err.Error(), err)
+				}
+				reason := fmt.Sprintf("child %s (%s) is ready to apply; the next ticket builds on it and it is not on %s until it is applied, so the parent stops: apply %s, then run the rest (%s)", ticket.ID, childID, t.base, childID, rest)
+				return t.id, t.fail(ctx, d, reason, nil)
+			}
+			continue
 		}
 		if err := note("report", fmt.Sprintf("child %s %s done", ticket.ID, childID)); err != nil {
 			return t.id, t.fail(ctx, d, err.Error(), err)

@@ -36,7 +36,7 @@ type Deps struct {
 	// from the project, so a caller leaves it empty.
 	Roles Roles
 	// landApply marks an apply-mode run: the checkout may start dirty, the guard
-	// watches the task's own paths, and the run stops at the land stage.
+	// watches the task's own paths, and the task goes ready at the land stage.
 	landApply bool
 	Git       Git
 	Herdr     Herdr

@@ -75,6 +75,12 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 	if r.Seat == "" {
 		r.Seat = d.writerSeat(r)
 	}
+	// A ready task waits for the apply stage (LANDMODE L4a2). The refusal is
+	// read-only by design: no event, no claim, no status change, so no notice
+	// goes out and a dry run answers with the same line.
+	if task.Status == "ready" {
+		return id, errors.New(continueRefused + fmt.Sprintf("task %s is ready to apply; the apply stage is not built yet (LANDMODE L4a2), nothing changed", id))
+	}
 
 	events, err := d.Ledger.Events(id)
 	if err != nil {
