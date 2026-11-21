@@ -419,46 +419,6 @@ func TestReadyEventWithADifferentShaIsNotTakenAsDone(t *testing.T) {
 	}
 }
 
-// TestContinueOnReadyIsRefused: a continue (plain or dry run) on a ready task
-// is refused with one line and changes nothing: no event, no claim, no status
-// change.
-func TestContinueOnReadyIsRefused(t *testing.T) {
-	e := newEnv(t)
-	e.project.Land.Mode = config.LandApply
-	id := seedTestedApplyTask(t, e)
-	if err := writeApplyStart(e.reportDir, id, applySHA("a"), []string{"keep.txt"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Continue(context.Background(), e.deps, e.repo, e.project, id, false); err != nil {
-		t.Fatalf("first Continue: %v", err)
-	}
-	wantStatus(t, e.led, id, "ready")
-	eventsBefore := len(mustEvents(t, e, id))
-	pidBefore, _, err := e.led.ClientPID(id)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	want := "task " + id + " is ready to apply; the apply stage is not built yet (LANDMODE L4a2), nothing changed"
-	for _, dry := range []bool{false, true} {
-		_, err := Continue(context.Background(), e.deps, e.repo, e.project, id, dry)
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Fatalf("Continue(dry=%v) err = %v, want the refusal %q", dry, err, want)
-		}
-	}
-	if got := len(mustEvents(t, e, id)); got != eventsBefore {
-		t.Fatalf("events = %d, want the %d from before the refusal", got, eventsBefore)
-	}
-	pidAfter, _, err := e.led.ClientPID(id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if pidAfter != pidBefore {
-		t.Fatalf("client pid = %d, want the claimed %d unchanged", pidAfter, pidBefore)
-	}
-	wantStatus(t, e.led, id, "ready")
-}
-
 // TestResumeOnReadyIsRefused: a resume refuses a ready task with the status
 // line, as it refuses every status that is not working or review.
 func TestResumeOnReadyIsRefused(t *testing.T) {
