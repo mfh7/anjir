@@ -53,6 +53,12 @@ type SeatLiveness interface {
 	SeatLive(ctx context.Context) bool
 }
 
+// ApplyTicker starts the apply of a ready task once per tick and reports
+// whether a ready task waits for it. *ApplyTrigger satisfies it.
+type ApplyTicker interface {
+	Tick(ctx context.Context, now time.Time) (bool, error)
+}
+
 // EventStream is the herdr event stream the loop subscribes to. *herdr.Client
 // satisfies it.
 type EventStream interface {
@@ -86,13 +92,20 @@ type Loop struct {
 	// mode including dry-run. An error from it becomes a warning and never
 	// fails the tick.
 	Refresh interface{ Tick(context.Context) error }
+	// Apply starts the apply of the oldest ready task. It is called in EVERY
+	// watchdog mode, right after the refresh watcher (the trigger keeps its own
+	// DryRun). An error from it becomes a warning and never fails the tick. Nil
+	// turns it off.
+	Apply ApplyTicker
 	// SeatLive reports whether the manager or architect pane is live. It is
-	// asked only when no run and no open task keep the watchdog busy, and only
-	// when IdleExit is set. Nil means no seat keeps the watchdog alive.
+	// asked only when no run, no open task and no ready task keep the watchdog
+	// busy, and only when IdleExit is set. Nil means no seat keeps the watchdog
+	// alive.
 	SeatLive SeatLiveness
 	// IdleExit is how long the watchdog keeps running with no running run, no
-	// open task and no live manager or architect pane; zero means it never
-	// exits for idleness (and SeatLive is not asked).
+	// open task, no ready task waiting for the apply trigger and no live
+	// manager or architect pane; zero means it never exits for idleness (and
+	// SeatLive is not asked).
 	IdleExit time.Duration
 	// Disk watches the free space of the worktrees dir and TMPDIR: one notice
 	// and one escalate per low episode (see checkDisk). Limit zero turns it off.
@@ -232,6 +245,18 @@ func (l *Loop) tick(ctx context.Context) error {
 			l.addWarning(fmt.Sprintf("refresh watcher: %v", err))
 		}
 	}
+	// The apply trigger (D-564 A2) starts the apply of the oldest ready task
+	// when no apply holds the lock and the main checkout is clean. A ready task
+	// also keeps the watchdog from its idle exit, so the trigger outlives the
+	// wait it serves. A failure is a warning: it never fails the tick.
+	var ready bool
+	if l.Apply != nil {
+		waiting, err := l.Apply.Tick(ctx, now)
+		ready = waiting
+		if err != nil {
+			l.addWarning(fmt.Sprintf("apply trigger: %v", err))
+		}
+	}
 	// Commit the checkpoint verdicts only after the executor succeeded, so a
 	// failed tick keeps the pending escalation for the next tick.
 	if err := l.commitCheckpoint(updates); err != nil {
@@ -242,7 +267,7 @@ func (l *Loop) tick(ctx context.Context) error {
 			return fmt.Errorf("heartbeat: %w", err)
 		}
 	}
-	if err := l.checkIdle(ctx, now, res); err != nil {
+	if err := l.checkIdle(ctx, now, res, ready); err != nil {
 		return err
 	}
 	l.syncSubscriptions(ctx, panesOf(res.Runs))
@@ -250,16 +275,17 @@ func (l *Loop) tick(ctx context.Context) error {
 }
 
 // checkIdle tracks how long nothing has been watched and returns
-// ErrWatchdogIdle once that is IdleExit. A running run, an open task or a live
-// manager or architect pane resets the clock; the seat pane is asked only when
-// the run and the task checks leave the tick idle. IdleExit 0 never exits and
-// never asks SeatLive. A zero now cannot date the start of an idle stretch, so
-// it leaves the clock alone and the watchdog keeps running.
-func (l *Loop) checkIdle(ctx context.Context, now time.Time, res TickResult) error {
+// ErrWatchdogIdle once that is IdleExit. A running run, an open task, a ready
+// task waiting for the apply trigger or a live manager or architect pane
+// resets the clock; the seat pane is asked only when the run, the task and the
+// ready checks leave the tick idle. IdleExit 0 never exits and never asks
+// SeatLive. A zero now cannot date the start of an idle stretch, so it leaves
+// the clock alone and the watchdog keeps running.
+func (l *Loop) checkIdle(ctx context.Context, now time.Time, res TickResult, ready bool) error {
 	if l.IdleExit <= 0 {
 		return nil
 	}
-	busy := len(res.Runs) > 0 || res.OpenTasks > 0
+	busy := len(res.Runs) > 0 || res.OpenTasks > 0 || ready
 	if !busy && l.SeatLive != nil {
 		busy = l.SeatLive.SeatLive(ctx)
 	}
