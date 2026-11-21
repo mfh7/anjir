@@ -3,7 +3,7 @@
 Status: approved by the user 2026-11-09 09:34 WIB ("ya, kerjakan"); open items in "Open questions". Written 2026-11-09 from the user's answers at 08:30 WIB.
 Replaces the open parts of the 2026-11-08 orchestrator draft where they conflict.
 
-Goal (user): this time it must not fail. Keep it simple like the first prototype, but with results; not as big as anjir v1 with zero
+Goal (user): this time it must not fail. Keep it simple like rig (https://github.com/zanuartri/herdr-rig), but with results; not as big as anjir v1 with zero
 result. No over-engineering.
 
 ## User decisions (2026-11-09 08:30 WIB), each mapped below
@@ -12,17 +12,17 @@ result. No over-engineering.
 |---|---|---|
 | U1 | One-shot is faster and cheaper (benchmark); there must be a basis for when spec and plan are really needed. Superpowers is not used. References: addyosmani/agent-skills, mattpocock/skills | §1 |
 | U2 | Seats and roster stay, optional, depending on U1 | §2 |
-| U3 | No harness dependency like anjir v1; herdr makes it almost free. the first prototype is a reference proven with Claude Code, pi and opencode | §3 |
+| U3 | No harness dependency like anjir v1; herdr makes it almost free. rig is a reference proven with Claude Code, pi and opencode | §3 |
 | U4 | Decide what the ledger records; it must not bloat and become hard to read | §4 |
-| U5 | No LLM for notes: a short note at the end like the first prototype, or a script that summarizes | §5 |
+| U5 | No LLM for notes: a short note at the end like rig, or a script that summarizes | §5 |
 | U6 | The review loop repeated anjir v1's collapse; it depends on U1 | §1, §6 |
 | U7 | The watchdog monitors everything, including items that need the user's decision, which it may override and must record (requested in anjir v1 as SUP, 2026-11-04). Consider Jev for decisions | §7 |
 | U8 | Quota check: anjir v1's, do not make it hard | §8 |
 | U9 | Runs in any project: required from day 0 | §9 |
 | U10 | Human gate: see U7 | §7 |
 | U11 | GitHub: asked why the conclusion became "without GitHub" | §10 |
-| U12 | Keep simple like the first prototype, results over size | whole note |
-| U13 (08:52) | Fork the first prototype only if the stack is the same and its code quality holds; if a new build is more feasible, build new; pick a stack that needs no extra installs | §11 |
+| U12 | Keep simple like rig, results over size | whole note |
+| U13 (08:52) | Fork rig only if the stack is the same and its code quality holds; if a new build is more feasible, build new; pick a stack that needs no extra installs | §11 |
 | U14 (08:52) | Jev: check kenari.id plans; imajev was tested on the Mac mini with weak results; find the cheapest Jev option | §7 |
 | U15 (08:52) | The day 0 real repo is chosen later by mood and work; anjir 2 must be ready for any repo | §9 |
 | U16 (08:52) | Spec and plan are for the model, not for the user; the user approves and sets requirements and goals; spec and plan (if any) must match them and must not block while requirements and goals are clear enough | §1 |
@@ -90,7 +90,7 @@ finding gets one fix and one verification of that fix (section 6); a blocking ve
 
 ## 2. Seats and roster (U2)
 
-Kept as data: seat to harness, model and effort, as in the first prototype's harness table plus anjir's roster. The seats are
+Kept as data: seat to harness, model and effort, as in rig's harness table plus anjir's roster. The seats are
 project-manager, code-writer, code-reviewer, spec-writer and plan-writer; the first three run in a task, the last two
 are definitions only. A seat's lane comes from the settings `seat.<name>.harness|model|effort|actor` or from a
 `[seats.<name>]` override in `.anjir2/project.toml`; with no lane, the roster decides. Code-reviewer independence
@@ -379,7 +379,7 @@ and mouse-wheel parsing; a web UI; themes.
 
 ## 3. Harness independence (U3)
 
-Copy the approach of the first prototype: harnesses are data, not code (`claude`, `codex`, `omp`, `pi`, `opencode`, with
+Copy the approach of rig: harnesses are data, not code (`claude`, `codex`, `omp`, `pi`, `opencode`, with
 model and effort argument templates; prompt passed at launch so a TUI dialog cannot eat it). herdr gives every
 harness the same pane, status and wait primitives. No code path may assume Claude Code; benchmark run 6 already ran
 Sonnet manager, pi workers and opencode reviewers.
@@ -403,7 +403,7 @@ reads as not set.
 
 ## 5. Notes and summary (U5)
 
-No LLM for notes. Workers end with a short report message (the first prototype sent it to the manager with a `say` command). At the end, a script
+No LLM for notes. Workers end with a short report message (rig sent it to the manager with a `say` command). At the end, a script
 prints the summary from the ledger and git: tier, runs (harness, model, time), test result, verdict, diffstat,
 watchdog decisions. Tokens per run from the session files (the benchmark's `tokens.py`).
 
@@ -674,12 +674,8 @@ GitHub stays optional for push and pull requests where a repo uses it (anjir's o
 Decision basis for U13, checked 2026-11-09:
 - Stack on the machines: Mac mini has Bun 1.4.4, Node 22, Python 3.15, sqlite3; the VPS has Node 24, Python 3.12
   (with `sqlite3` 3.45), no Bun, no herdr. Python 3 with its built-in `sqlite3` needs no install anywhere; Bun does.
-- The first prototype's quality (checked 2026-11-09): one author, created 2026-11-08; 814 lines in one file with two
-  terminal backends (herdr CLI and herdr desktop app through `hc`); 4 tests in 85 lines; 43 `any` types; 7 empty
-  `catch {}`; 23 lines over 160 characters; settle by 3-second polling, not herdr events; flow judgment in the
-  manager skill (an LLM, anjir v1's failure mode). Three bugs found in our runs (a stale listener lost a verdict for 35 minutes, a test environment leaked into
-  tests, one more), upstream PR #1.
-- Verdict: build new (U13). Copy from the first prototype the ideas, not the code: harness table as data, prompt
+- rig was checked against U13 on 2026-11-09 (commit 9024859).
+- Verdict: build new (U13). Copy from rig the ideas, not the code: harness table as data, prompt
   passed at launch, one worktree and branch per ticket, short report messages, squash landing on the base branch.
 - Stack (user 09:07 WIB: anjir must be easy to distribute as a public product, not only on the user's machines;
   Python withdrawn because users would need a runtime). Proposal: Go. One static binary per OS and CPU from one
@@ -836,23 +832,23 @@ watchdog process. Acceptance for milestone 1: the `tally` benchmark with the sam
 models reaches hidden tests 29/29 and UI 5/5, with time and tokens at or below herdr plain run 6 (9 min 18 s,
 2.53 M tokens) plus or minus 20%.
 
-## 12. Fastest timeline, bootstrapped with the first prototype (user 09:31 WIB)
+## 12. Fastest timeline, bootstrapped with rig (user 09:31 WIB)
 
 Working method from hour 0 is anjir 2's own: the user sets requirement and goal per milestone; the project-manager seat states
 the tier and one reason before each ticket; one-shot by default; reviewed tier gets one read-only review, one fix,
 no loop; tickets end with a short report; acceptance is a command that passes, not a model's word.
 
-Bootstrap tool until anjir 2 can build itself: the first prototype (Bun is on the Mac mini) with the benchmark run 6 line-up:
-Sonnet manager (the prototype's manager role, the project-manager seat's ancestor) in Claude Code with the clean profile, pi code-writers on
+Bootstrap tool until anjir 2 can build itself: rig (Bun is on the Mac mini) with the benchmark run 6 line-up:
+Sonnet manager (rig's manager role, the project-manager seat's ancestor) in Claude Code with the clean profile, pi code-writers on
 `kenari/qwen3-5-397b-a17b:free`, opencode code-reviewers on `kenari/nemotron-3-ultra-550b-a55b:free`. The tier rule goes
-into the project-manager's first prompt; the prototype
+into the project-manager's first prompt; rig
 was not modified. Its own ledger and reports are the record until M2.
 
 | Milestone | Target | Built | Acceptance (all by command) |
 |---|---|---|---|
 | M0 | day 0, about 3 h | Go installed, compile cost measured; new repo with `go.mod`, CI (`gofmt`, `go vet`, `go test`, dependency-direction check), empty package tree from §11, `.anjir2/project.toml` for itself | CI green; `go build` peak memory recorded |
 | M1 | day 1 | `config`, `ledger`, `harness`, `herdr`, `gitx`, `report`, `flow` (one-shot tier), `app`, `cmd` | `anjir2 init` + `anjir2 run "<task>"` lands a one-shot change with `test_cmd` green in the `tally` repo and in a fresh scratch repo |
-| M2 | day 2 | `tier`, reviewed tier, `quota` (configured command), `usage`, end summary; switch: from here anjir 2 builds itself, the first prototype retired | `tally` benchmark: hidden 29/29, UI 5/5, time and tokens within 20% of herdr plain run 6; one change in a cloned outside open-source repo |
+| M2 | day 2 | `tier`, reviewed tier, `quota` (configured command), `usage`, end summary; switch: from here anjir 2 builds itself, rig retired | `tally` benchmark: hidden 29/29, UI 5/5, time and tokens within 20% of herdr plain run 6; one change in a cloned outside open-source repo |
 | M3 | day 3 | `watchdog` (herdr events, rules), `decide` (rules + imajev adapter), spec tier, `api` read-only + `api/openapi.yaml` | D1 to D3 style tests (client gone, stall, server crash) recover from the ledger; outside repo again |
 | M4 | day 4 | release: `.goreleaser.yaml`, `scripts/install.sh`, Homebrew tap, docs; gremlins mutation run (4 workers) on `flow`, `tier`, `ledger` | install from the release on the VPS (Linux) and run the scratch repo there; v0.1.0 tagged |
 
@@ -864,7 +860,7 @@ Guards against "anjir only fits the anjir repo" (anjir v1's end state):
 - Nothing from anjir v1 is read at run time: no `~/.anjir`, no `docs/process.md`, no v1 hooks.
 - CI runs an end-to-end test against a fixture repo created in a temp directory.
 
-How the plan was carried out: the first prototype was used only as the bootstrap tool, until anjir 2 could build itself (from M2 on);
+How the plan was carried out: rig was used only as the bootstrap tool, until anjir 2 could build itself (from M2 on);
 milestones M0 to M4 were reached by tickets, not on the days of the table, and the Homebrew tap of M4 is not done (see
 docs/release.md). The table above stays as the original plan.
 

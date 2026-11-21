@@ -597,6 +597,14 @@ its runs and its last 200 events. Ctrl-C or SIGTERM stops it cleanly. The contra
 response, is `api/openapi.yaml`. The API is read-only, loopback only and has no authentication in M3: anyone with a local
 account that can reach 127.0.0.1:8787 can read the task list.
 
+## Acknowledgements
+
+anjir2 was bootstrapped with [rig](https://github.com/zanuartri/herdr-rig) by Zanuar Tri Romadon (MIT License), which
+ran anjir2's first tickets until anjir2 could build itself. anjir2 took these ideas from rig: the harness table as data
+(with its omp flags), the install target table, the prompt passed at launch, one worktree and branch per ticket, short
+report messages, squash landing on the base branch, and the first board layout (a NEEDS YOU group, an activity feed
+and done rows). anjir2 is a new build in Go and contains no rig code.
+
 ## License
 
 anjir2 is released under the MIT License; see the file LICENSE. The licenses of the third-party modules that are linked into the release binaries are in the file THIRD-PARTY-NOTICES.

@@ -11,6 +11,7 @@
 - manager and architect refresh (handoff, `/clear`, one continue prompt), with an input-line guard.
 - `anjir2 install` writes the skills of each harness; `scripts/install.sh` installs a release and checks its SHA256.
 - names: AnjiR! branding; binary `anjir2`; state folder `.anjir2/`; module path `github.com/mfh7/anjir/v2`; repository `mfh7/anjir`.
+- credit: anjir2 was bootstrapped with rig (https://github.com/zanuartri/herdr-rig, by Zanuar Tri Romadon, MIT License) and took ideas from it, such as the harness table as data, one worktree and branch per ticket, squash landing and the first board layout; anjir2 is a new build and contains no rig code.
 - quality: gremlins mutation runs on report, ledger, config, gitx, harness, proc and flow; the survivors went to test tickets S5 to S9, with the counts in docs/release.md (section A). The mutation runs were made on 2026-11-13 and 2026-11-14.
 - `anjir2 init` finds the harnesses on PATH and proposes the writer and reviewer lanes, with a yes or no question for each seat.
 - A reviewed or spec run is refused when its reviewer runs the same model as its writer. The refusal names the settings to change.
