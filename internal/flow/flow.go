@@ -76,6 +76,10 @@ type Deps struct {
 	// ReviewerAPIError reads the newest provider error record of the reviewer's
 	// own session, the one that started at or after since; nil turns it off.
 	ReviewerAPIError func(harness, dir string, since time.Time) (APIRecord, bool, error)
+	// OddOutput reads the newest odd-output mark the loop watchdog wrote for the
+	// pane under the task (DEGEN1); the guard acts on a mark newer than the first
+	// one its wait read. Nil turns the odd check off.
+	OddOutput func(task, pane string) (OddMark, bool, error)
 	// APIBackoff is how long a transient API error may stay the newest record
 	// before the guard prompts the agent; zero means one minute.
 	APIBackoff time.Duration

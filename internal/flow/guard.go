@@ -23,9 +23,15 @@ type stallError struct {
 	// api is the provider error label when the second action came from the
 	// transient API path; "" for the plain stall rule.
 	api string
+	// odd is the odd-output kind when the second action came from an odd mark
+	// (DEGEN1); "" otherwise.
+	odd string
 }
 
 func (e stallError) Error() string {
+	if e.odd != "" {
+		return fmt.Sprintf("stalled: odd output (%s) after the interrupt", e.odd)
+	}
 	if e.api != "" {
 		return fmt.Sprintf("stalled: provider error %s again after the interrupt (waited %s); worktree kept", e.api, e.after)
 	}
@@ -93,17 +99,24 @@ type stallState struct {
 	apiBlocked bool
 	apiNoted   bool
 	apiActed   bool
+	// oddKnown is set once the wait read a readable odd answer, which makes it
+	// the wait's baseline; oddID is that baseline, the newest mark's id (0 when
+	// the answer carried none); oddActed is set when the wait spent its first
+	// action on an odd mark.
+	oddKnown bool
+	oddID    int64
+	oddActed bool
 }
 
 // waitReport waits for the agent's report on w, bounded by the worker timeout
-// on d's clock. While it waits, the guard polls the agent's activity and its
-// provider errors; see checkStall. Without an activity and an API error source
-// the wait is the plain report wait.
+// on d's clock. While it waits, the guard polls the agent's activity, its
+// provider errors and the odd-output mark of its pane; see checkStall. Without
+// any of those sources the wait is the plain report wait.
 func (d Deps) waitReport(ctx context.Context, w watched) (string, error) {
 	ctx, cancel := context.WithDeadline(ctx, d.clock().Add(d.workerTimeout()))
 	defer cancel()
 	role := d.reportRole(w.seat)
-	if w.activity == nil && w.apiError == nil {
+	if w.activity == nil && w.apiError == nil && (d.OddOutput == nil || w.pane == "") {
 		text, err := report.Wait(ctx, d.ReportDir, w.id, role, d.Poll)
 		if err != nil {
 			return "", fmt.Errorf("wait for report: %w", err)
@@ -153,7 +166,16 @@ func (d Deps) pendingReport(ctx context.Context, id, role string) (string, bool)
 // readable, and a readable tick ends the current stretch of unreadable activity.
 // A wait without an activity source, a reviewer wait, runs only the API check:
 // its stall rule and the unknown-activity rule stay off.
+//
+// The odd-output check comes first, before the guard-off check (D-617), so it
+// covers every harness, also those whose activity cannot be read.
 func (d Deps) checkStall(ctx context.Context, w watched, st *stallState) (text string, got bool, err error) {
+	if d.OddOutput != nil && w.pane != "" {
+		text, got, acted, err := d.checkOdd(ctx, w, st, d.reportRole(w.seat))
+		if acted || err != nil {
+			return text, got, err
+		}
+	}
 	if st.off {
 		return "", false, nil
 	}
@@ -216,6 +238,15 @@ func (d Deps) stallAction(ctx context.Context, w watched, st *stallState, role s
 	if err := w.note("watchdog", fmt.Sprintf("stalled %s: interrupted the agent and asked it to continue (rule)", waited)); err != nil {
 		return "", false, err
 	}
+	return d.interruptAndResume(ctx, w, st, role)
+}
+
+// interruptAndResume interrupts the agent of w, sends its resume prompt and
+// restarts the wait's stall clock, which is the first stall action of a wait and
+// the first odd action of one. A report filed while the agent is interrupted
+// wins over the action (an interrupt of an agent that is already gone fails); an
+// interrupt or prompt failure is returned as it is.
+func (d Deps) interruptAndResume(ctx context.Context, w watched, st *stallState, role string) (text string, got bool, err error) {
 	intErr := d.Herdr.Interrupt(ctx, w.pane)
 	if intErr == nil {
 		intErr = d.Herdr.Prompt(ctx, w.pane, w.resumePrompt(d))

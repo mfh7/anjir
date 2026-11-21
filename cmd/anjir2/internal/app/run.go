@@ -252,6 +252,7 @@ func (a *App) flowDeps(l *ledger.Ledger, repo string, p config.Project, hc *herd
 		Exe:              exe,
 		Activity:         usageLocator(l, p).LastActivity,
 		APIError:         apiErrorSource(usageLocator(l, p)),
+		OddOutput:        oddOutputSource(l),
 		ReviewerAPIError: apiErrorSinceSource(reviewerLocator(l, p)),
 		StallAfter:       stall,
 		WorkerTimeout:    time.Duration(p.WorkerTimeoutMinutes) * time.Minute,
