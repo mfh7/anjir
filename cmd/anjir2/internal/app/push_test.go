@@ -700,3 +700,67 @@ func TestPushGoesOnWhenNotRequired(t *testing.T) {
 		t.Errorf("stderr = %q, want the FAIL line", got)
 	}
 }
+
+// TestPushRefusesInApplyMode: with [land] mode = "apply" a free push and an
+// approved one both refuse with one line before the gate line, the ledger or
+// git; the repository's own tool pushes in that mode.
+func TestPushRefusesInApplyMode(t *testing.T) {
+	const refusal = "push: land mode apply: the repo's own tool pushes"
+	tests := []struct {
+		name         string
+		withApproval bool
+	}{
+		{name: "no approval"},
+		{name: "approval", withApproval: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newPushFixture(t, "\n[land]\nmode = \"apply\"\n")
+			before := f.remoteHead(t)
+			var stderr bytes.Buffer
+			a := app.New(app.Opts{Stderr: &stderr})
+			var err error
+			if tt.withApproval {
+				id := f.approve(t, "user", "push "+f.head)
+				_, err = a.Push(f.repo, id)
+			} else {
+				_, err = a.PushNoApproval(f.repo)
+			}
+			if err == nil || err.Error() != refusal {
+				t.Fatalf("push = %v, want %q", err, refusal)
+			}
+			if pushes := f.pushes(t); len(pushes) != 0 {
+				t.Errorf("pushes = %+v, want none for a refused push", pushes)
+			}
+			if got := stderr.String(); got != "" {
+				t.Errorf("stderr = %q, want empty: no gate line before the refusal", got)
+			}
+			if got := f.remoteHead(t); got != before {
+				t.Errorf("remote main moved to %s", got)
+			}
+		})
+	}
+}
+
+// TestPushLandsInSquashMode: an explicit [land] mode = "squash" pushes as
+// today.
+func TestPushLandsInSquashMode(t *testing.T) {
+	f := newPushFixture(t, "\n[land]\nmode = \"squash\"\n")
+	var stderr bytes.Buffer
+	res, err := app.New(app.Opts{Stderr: &stderr}).PushNoApproval(f.repo)
+	if err != nil {
+		t.Fatalf("PushNoApproval: %v", err)
+	}
+	if res.SHA != f.head {
+		t.Errorf("pushed %s, want %s", res.SHA, f.head)
+	}
+	if got := f.remoteHead(t); got != f.head {
+		t.Errorf("remote main = %s, want %s", got, f.head)
+	}
+	if pushes := f.pushes(t); len(pushes) != 1 || pushes[0].SHA != f.head {
+		t.Errorf("pushes = %+v, want the one free push", pushes)
+	}
+	if got, want := stderr.String(), "gate: none for "+f.head[:7]+"\n"; got != want {
+		t.Errorf("stderr = %q, want %q", got, want)
+	}
+}

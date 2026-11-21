@@ -120,6 +120,9 @@ type Project struct {
 	// Gate is the [gate] table: the project's gate command, its timeout and
 	// whether a push needs it to pass.
 	Gate Gate `toml:"gate"`
+	// Land is the [land] table: how a verified task reaches the repository.
+	// Load sets mode to squash when the key is absent.
+	Land Land `toml:"land"`
 }
 
 // Load reads <repoRoot>/.anjir2/project.toml and returns the Project configuration.
@@ -259,6 +262,9 @@ func load(repoRoot string, uk *unknownKeys) (Project, error) {
 		return p, err
 	}
 	if err := checkGate(&p, md, configPath, uk); err != nil {
+		return p, err
+	}
+	if err := checkLand(&p, md, configPath, uk); err != nil {
 		return p, err
 	}
 

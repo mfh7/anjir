@@ -60,6 +60,9 @@ func Run(repo string, approval int64, d Deps) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	if p.Land.Mode == config.LandApply {
+		return Result{}, errors.New("push: land mode apply: the repo's own tool pushes")
+	}
 	base := p.BaseBranch
 	current, err := gitx.CurrentBranch(repo)
 	if err != nil {
