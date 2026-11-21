@@ -229,7 +229,7 @@ func (a *App) ReportWithRole(repo, taskID, role, text string) error {
 	if err := report.Write(dir, taskID, role, text); err != nil {
 		return err
 	}
-	return a.endReportedHandRun(l, repo, taskID, role)
+	return a.endReportedHandRun(l, repo, taskID, role, text)
 }
 
 // firstLine is the text's first non-empty line, trimmed.

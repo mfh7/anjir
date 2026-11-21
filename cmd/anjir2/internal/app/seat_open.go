@@ -296,7 +296,7 @@ func (a *App) closeTask(repo, taskID, reason string) error {
 
 // endReportedHandRun ends the newest running hand run the report answers as
 // done: a worker report the writer seat's run, a reviewer report a reviewer's.
-func (a *App) endReportedHandRun(l *ledger.Ledger, repo, task, role string) error {
+func (a *App) endReportedHandRun(l *ledger.Ledger, repo, task, role, text string) error {
 	if role != "" && role != "reviewer" {
 		return nil
 	}
@@ -329,6 +329,7 @@ func (a *App) endReportedHandRun(l *ledger.Ledger, repo, task, role string) erro
 				if err := l.EndRun(run.ID, "done", ""); err != nil {
 					return err
 				}
+				a.queueHandNotice(l, task, run.Role, role, text)
 				a.removeReviewTree(l, repo, task, run.ID)
 				return nil
 			}
@@ -342,6 +343,7 @@ func (a *App) endReportedHandRun(l *ledger.Ledger, repo, task, role string) erro
 			if err := l.EndRun(run.ID, "done", ""); err != nil {
 				return err
 			}
+			a.queueHandNotice(l, task, run.Role, role, text)
 			a.removeReviewTree(l, repo, task, run.ID)
 			return nil
 		}

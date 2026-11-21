@@ -258,7 +258,7 @@ func TestEndReportedHandRunEndsTheNewestMatchingRun(t *testing.T) {
 			t.Fatalf("StartHandRun: %v", err)
 		}
 		insertRunningHandRun(t, repo, id, "code-reviewer")
-		if err := New(Opts{Stderr: &bytes.Buffer{}}).endReportedHandRun(l, repo, id, ""); err != nil {
+		if err := New(Opts{Stderr: &bytes.Buffer{}}).endReportedHandRun(l, repo, id, "", ""); err != nil {
 			t.Fatalf("endReportedHandRun: %v", err)
 		}
 		runs, err := l.Runs(id)
@@ -285,7 +285,7 @@ func TestEndReportedHandRunEndsTheNewestMatchingRun(t *testing.T) {
 			t.Fatalf("StartHandRun: %v", err)
 		}
 		insertRunningHandRun(t, repo, id, "code-writer")
-		if err := New(Opts{Stderr: &bytes.Buffer{}}).endReportedHandRun(l, repo, id, "reviewer"); err != nil {
+		if err := New(Opts{Stderr: &bytes.Buffer{}}).endReportedHandRun(l, repo, id, "reviewer", ""); err != nil {
 			t.Fatalf("endReportedHandRun: %v", err)
 		}
 		runs, err := l.Runs(id)
@@ -320,7 +320,7 @@ func TestEndReportedHandRunEndsTheNewestMatchingRun(t *testing.T) {
 		if _, err := l.StartHandRun(id, "code-writer", "pi", "m1", "", ""); err != nil {
 			t.Fatalf("StartHandRun: %v", err)
 		}
-		if err := New(Opts{Stderr: &bytes.Buffer{}}).endReportedHandRun(l, repo, id, ""); err != nil {
+		if err := New(Opts{Stderr: &bytes.Buffer{}}).endReportedHandRun(l, repo, id, "", ""); err != nil {
 			t.Fatalf("endReportedHandRun: %v", err)
 		}
 		if _, err := os.Stat(worktree); !os.IsNotExist(err) {
