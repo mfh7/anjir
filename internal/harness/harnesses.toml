@@ -1,5 +1,7 @@
 # Default harness table (docs/design.md §3). A harness is data: a command, fixed args, and templates
 # for model, effort and prompt. Placeholders: {model}, {effort}, {prompt}. Nothing else in braces is allowed.
+# The table follows the harness table of rig (https://github.com/zanuartri/herdr-rig, MIT) as data;
+# anjir2 holds no rig code.
 #
 # Launch form: the interactive command, as it is run in a pane. The prompt is the last
 # argument, so a startup dialog cannot eat it (claude's folder-trust prompt defaults to "No, exit").
@@ -29,7 +31,7 @@ version_args = ["--version"]
 suggested_models = []
 
 [omp]
-# Unverified: omp is not installed on this machine, so these flags are unchecked.
+# Unverified: taken from rig's harness table; omp is not installed on this machine, so these flags are unchecked.
 cmd = "omp"
 args = []
 model_args = ["--model={model}"]
