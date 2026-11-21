@@ -129,7 +129,8 @@ func TestAPITransientSecondEpisodeOrStallStopsTheTask(t *testing.T) {
 	}
 	r.wantActions(1, 1)
 
-	// A stall after the api prompt ends the wait the same way.
+	// A stall after the api prompt ends the wait the same way: the wait spent
+	// its one interrupt on the provider error, so the plain stall stays outside.
 	r = newAPIRig(t)
 	r.fail("e1", 503, "", nil)
 	r.ok(time.Second)
@@ -138,6 +139,12 @@ func TestAPITransientSecondEpisodeOrStallStopsTheTask(t *testing.T) {
 	_, _, err = r.tick(11 * time.Minute)
 	if !errors.As(err, &se) {
 		t.Fatalf("stall after the api prompt: err = %v, want a stallError", err)
+	}
+	if !isOutside(err) || stopCause(err) != causeOutside {
+		t.Fatalf("stall after the api prompt: err = %v, want an outside stop", err)
+	}
+	if want := "stalled: no activity for 10m0s after the interrupt"; err.Error() != want {
+		t.Fatalf("err = %q, want %q", err, want)
 	}
 }
 

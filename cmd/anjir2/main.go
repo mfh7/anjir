@@ -64,7 +64,10 @@ Commands:
   close T-n [--cause brief|scope|design|writer|outside] "<reason>"
                              close a stopped or open task with a reason; --cause
                              records the cause of a stopped task
-  stop T-n "<reason>"        stop a running task: SIGTERM to its client, which records it stopped
+  stop T-n [--outside] "<reason>"
+                             stop a running task: SIGTERM to its client, which records it stopped;
+                             --outside: the stop is not the work's fault (cause outside), so
+                             anjir2 continue can pick it up
   clean [T-n]                close the panes that finished tasks (done or stopped) left open because
                              keep_panes is on; with T-n, only that task's panes
   resume T-n [--no-notify]   pick up a task whose client died while its writer's pane lived

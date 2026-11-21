@@ -3,8 +3,10 @@ package flow
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/mfh7/anjir/v2/internal/gitx"
+	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
 const (
@@ -20,6 +22,27 @@ const (
 	// cannot name.
 	causeUnset = "unset"
 )
+
+// StopOutsidePrefix is the prefix of the stop event the app writes for
+// `anjir2 stop --outside` (cmd/anjir2/internal/app/stop_task.go). The flow
+// reads only this fixed prefix, never the user's reason.
+const StopOutsidePrefix = "stop (outside): "
+
+// pendingOutsideStop reports whether the newest stop request of a task is an
+// outside one. It walks the events newest first: the first cause event met
+// ends the walk, because that stop request was already finalized; the first
+// stop event met decides.
+func pendingOutsideStop(events []ledger.Event) bool {
+	for i := len(events) - 1; i >= 0; i-- {
+		switch events[i].Kind {
+		case "cause":
+			return false
+		case "stop":
+			return strings.HasPrefix(events[i].Line, StopOutsidePrefix)
+		}
+	}
+	return false
+}
 
 // causedError marks a stop the flow can name at the failure site.
 type causedError struct {
@@ -61,8 +84,8 @@ func isOutside(err error) bool {
 }
 
 // reportCause classifies a failed report wait: a timeout or a report storage
-// failure is outside, a stall is the flow's own verdict, and a cancelled
-// parent is neither.
+// failure is outside, a stall is the flow's own verdict unless the wait's
+// first action answered a provider error, and a cancelled parent is neither.
 func reportCause(err error) error {
 	var se stallError
 	if errors.As(err, &se) || errors.Is(err, context.Canceled) {

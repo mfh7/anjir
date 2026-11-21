@@ -13,6 +13,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/proccheck"
+	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/proc"
 )
@@ -22,6 +23,9 @@ import (
 type TaskStopOpts struct {
 	// Out receives the one status line of a stop that is not an error.
 	Out io.Writer
+	// Outside marks a stop that is not the work's fault: the client records
+	// cause outside, so anjir2 continue can pick the task up.
+	Outside bool
 	// List returns the process list; nil means one real ps call.
 	List func(ctx context.Context) ([]proc.Proc, error)
 	// Signal sends sig to pid; nil means the real signal.
@@ -38,7 +42,9 @@ type TaskStopOpts struct {
 // argument, and have started no later than the task's client was recorded. Any
 // failed check signals nothing and writes nothing. On success it writes a stop
 // event with the reason, sends SIGTERM once, and waits a bounded time for the
-// task to leave open, working or review. It never sends any other signal.
+// task to leave open, working or review. It never sends any other signal. With
+// Outside the stop event starts with flow.StopOutsidePrefix, so the flow records
+// the stop as an outside cause.
 func (a *App) StopTask(ctx context.Context, repo, id, reason string, o TaskStopOpts) error {
 	if strings.TrimSpace(reason) == "" {
 		return errors.New("stop: reason is empty")
@@ -94,7 +100,13 @@ func (a *App) StopTask(ctx context.Context, repo, id, reason string, o TaskStopO
 		return err
 	}
 
-	if err := l.AddEvent(id, "stop", fmt.Sprintf("stop: SIGTERM to client pid %d: %s", pid, reason)); err != nil {
+	line := fmt.Sprintf("SIGTERM to client pid %d: %s", pid, reason)
+	if o.Outside {
+		line = flow.StopOutsidePrefix + line
+	} else {
+		line = "stop: " + line
+	}
+	if err := l.AddEvent(id, "stop", line); err != nil {
 		return fmt.Errorf("stop: %w", err)
 	}
 

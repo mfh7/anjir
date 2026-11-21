@@ -73,13 +73,16 @@ func (w watched) inProgress(d Deps) string {
 // while activity is readable); unknownNoted records that the wait has already
 // written its "activity unknown" line, which is written once per wait. off is
 // set once activity has stayed unreadable for longer than the stall bound,
-// which disables the guard for the rest of the wait.
+// which disables the guard for the rest of the wait. afterOutside is set when
+// the wait's first stall action answered an outside cause, a transient
+// provider error; DEGEN1's odd-output action sets it too.
 type stallState struct {
 	mark         time.Time
 	stalls       int
 	unknownSince time.Time
 	unknownNoted bool
 	off          bool
+	afterOutside bool
 	// apiKey is the error record of the current API error episode ("" when
 	// none); apiSince is when its grace started, apiBlocked is set for a
 	// non-transient episode (the stall clock is paused while it lasts),
@@ -186,8 +189,9 @@ func (d Deps) checkStall(ctx context.Context, w watched, st *stallState) (text s
 // stallAction is what the guard does to an agent that stalled, or whose API
 // error was not cured within the backoff: waited is the time the note names. A
 // filed report wins. A second action in the same wait returns a stallError, an
-// outside one when apiLabel names a provider error; the first interrupts the
-// agent, sends the stall prompt and counts as the wait's first stall.
+// outside one when apiLabel names a provider error or when the wait's first
+// action already answered one (afterOutside); the first interrupts the agent,
+// sends the stall prompt and counts as the wait's first stall.
 func (d Deps) stallAction(ctx context.Context, w watched, st *stallState, role string, waited time.Duration, apiLabel string) (text string, got bool, err error) {
 	if text, ok := d.pendingReport(ctx, w.id, role); ok {
 		return text, true, nil
@@ -200,12 +204,15 @@ func (d Deps) stallAction(ctx context.Context, w watched, st *stallState, role s
 			return text, true, nil
 		}
 		serr := stallError{after: waited, api: apiLabel}
-		if apiLabel != "" {
+		if apiLabel != "" || st.afterOutside {
 			return "", false, outside(serr)
 		}
 		return "", false, serr
 	}
 	st.stalls++
+	if apiLabel != "" {
+		st.afterOutside = true
+	}
 	if err := w.note("watchdog", fmt.Sprintf("stalled %s: interrupted the agent and asked it to continue (rule)", waited)); err != nil {
 		return "", false, err
 	}
@@ -361,7 +368,8 @@ func (e providerBlock) Error() string {
 
 // endAPIEpisode ends the current API error episode, if any. An episode whose
 // api-block event was written gets one api-clear event, and the stall clock
-// restarts from now.
+// restarts from now. afterOutside stays set: the wait spent its one interrupt
+// on the provider error, so a later plain stall still ends outside.
 func (d Deps) endAPIEpisode(w watched, st *stallState) error {
 	if st.apiKey == "" {
 		return nil

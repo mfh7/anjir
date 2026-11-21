@@ -19,14 +19,26 @@ func (d Deps) finalize(ctx context.Context, repo, id string, runs *runBook, dir,
 		cause = errors.New(reason)
 	}
 	errs := []error{cause, fmt.Errorf("task %s stopped: %s", id, reason)}
+	// A cancelled run may be an `anjir2 stop --outside`: the client cancels the
+	// command context and the app marks its stop event, so the flow reads that
+	// mark before it detaches ctx.
+	cancelled := errors.Is(ctx.Err(), context.Canceled) || errors.Is(cause, context.Canceled)
 	ctx = context.WithoutCancel(ctx) // finalization must run even if the parent is done
 	line := reason
 	if dir != "" {
 		line = fmt.Sprintf("%s; worktree kept at %s", reason, dir)
 	}
 	// The cause is recorded before the escalate: a stop always says whether it
-	// came from outside, even when the escalate row cannot be written.
-	if err := d.Ledger.AddEvent(id, "cause", stopCause(cause)); err != nil {
+	// came from outside, even when the escalate row cannot be written. A cause
+	// the flow set wins over a pending outside stop; a failed event read keeps
+	// the flow's cause.
+	word := stopCause(cause)
+	if word == causeUnset && cancelled {
+		if events, err := d.Ledger.Events(id); err == nil && pendingOutsideStop(events) {
+			word = causeOutside
+		}
+	}
+	if err := d.Ledger.AddEvent(id, "cause", word); err != nil {
 		errs = append(errs, outside(fmt.Errorf("record cause event: %w", err)))
 	}
 	if err := d.Ledger.AddEvent(id, "escalate", line); err != nil {
