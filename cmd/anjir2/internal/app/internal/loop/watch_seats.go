@@ -43,6 +43,16 @@ func (o *Observer) WithQueueNative(native seat.QueueNative) {
 	o.seats.WithQueueNative(native)
 }
 
+// WithQueueObsolete drops a queued message the seat drain should no longer type
+// (D-566); see seat.Seats.WithQueueObsolete. A nil f delivers every row as
+// before.
+func (o *Observer) WithQueueObsolete(f func(text string) bool) {
+	if o.seats == nil {
+		o.seats = seat.New(seat.Config{Manager: o.manager})
+	}
+	o.seats.WithQueueObsolete(f)
+}
+
 // QueueNative adapts the owned client to the seat drain's native route: the same
 // Pi binding and send as the seat route of T-460, with the delivery id the drain
 // reserved. scope is the repository root, which the delivery id is derived from.

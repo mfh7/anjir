@@ -136,6 +136,15 @@ func (o *Seats) deliverOne(ctx context.Context, now time.Time, s Seat, warnings 
 		delete(o.nativeAcked, s.Name)
 		return
 	}
+	// An obsolete row is marked delivered, not typed, before the head is picked:
+	// the native-ack check below then reads the first non-obsolete row.
+	if o.queueObsolete != nil {
+		var done bool
+		msgs, done = o.dropObsolete(now, s, msgs, warnings)
+		if done {
+			return
+		}
+	}
 	first := msgs[0]
 	for _, m := range msgs[1:] {
 		if m.ID < first.ID {

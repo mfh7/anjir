@@ -93,6 +93,10 @@ type Seats struct {
 	// restart falls back to the record, which is then unconfirmed and not resent.
 	queueNative QueueNative
 	nativeAcked map[string]nativeAck
+	// queueObsolete, set by WithQueueObsolete (deliver_obsolete.go), names a
+	// queued message the drain should no longer type: the row is marked
+	// delivered without being typed. nil keeps every message.
+	queueObsolete func(text string) bool
 
 	// The blocked-episode notice, set by WithNotify (notify.go). blocked holds, per
 	// seat name, whether its episode is open.
