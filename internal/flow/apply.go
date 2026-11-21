@@ -188,6 +188,12 @@ func (t *taskState) applyWrite(ctx context.Context, d Deps, start applyStart, he
 	if got != tree {
 		return t.id, t.fail(ctx, d, errApplyTreeMismatch.Error(), errApplyTreeMismatch)
 	}
+	// The list is kept before the applied event: a guard of a parallel task that
+	// reads the event also reads the list it belongs to. A list that cannot be
+	// written stops the task here, with the files left where they are.
+	if err := writeAppliedList(d.ReportDir, t.id, files); err != nil {
+		return t.id, t.fail(ctx, d, fmt.Sprintf("record the applied files: %v; the applied files stay in the main checkout", err), outside(err))
+	}
 	if err := note("merge", fmt.Sprintf("applied %s onto %s at %s: %d files, not committed", t.id, name, shortSHA(head), len(files))); err != nil {
 		return t.id, t.fail(ctx, d, err.Error(), err)
 	}

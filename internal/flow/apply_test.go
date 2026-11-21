@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -726,6 +727,167 @@ func TestApplyReadyTreeMismatchStops(t *testing.T) {
 	}
 	if _, err := os.Stat(worktree); err != nil {
 		t.Fatalf("worktree %s: %v", worktree, err)
+	}
+}
+
+// TestApplyReadyRecordsTheAppliedList: an apply keeps the files it wrote in the
+// task's inbox, in the order ApplyTree answered them, and records no event for
+// the list.
+func TestApplyReadyRecordsTheAppliedList(t *testing.T) {
+	e := newEnv(t)
+	e.project.Land.Mode = config.LandApply
+	id := seedReady(t, &e)
+	fork := applySHA("a")
+	e.git.checkoutFn = func() (string, string, error) { return fork, "main", nil }
+	e.git.treeFn = func(string) (string, error) { return "tree-verified", nil }
+	e.git.applyFiles = []string{"CHANGELOG.md", "line\nbreak.txt"}
+	eventsBefore := len(mustEvents(t, e, id))
+
+	line, err := Continue(context.Background(), e.deps, e.repo, e.project, id, false)
+	if err != nil {
+		t.Fatalf("Continue: %v", err)
+	}
+	want := fmt.Sprintf("continue %s: applied onto main at %s: 2 files, not committed", id, shortSHA(fork))
+	if line != want {
+		t.Fatalf("line = %q, want %q", line, want)
+	}
+	got, err := readAppliedList(e.reportDir, id)
+	if err != nil {
+		t.Fatalf("readAppliedList: %v", err)
+	}
+	if strings.Join(got, "|") != strings.Join(e.git.applyFiles, "|") {
+		t.Fatalf("applied list = %q, want %q", got, e.git.applyFiles)
+	}
+	events := mustEvents(t, e, id)
+	if len(events) != eventsBefore+3 {
+		t.Fatalf("events = %d, want the %d from before plus three: the list writes no event", len(events), eventsBefore)
+	}
+	for i, want := range []string{
+		fmt.Sprintf("apply: onto main at %s", shortSHA(fork)),
+		fmt.Sprintf("apply: writing onto main at %s", shortSHA(fork)),
+		fmt.Sprintf("applied %s onto main at %s: 2 files, not committed", id, shortSHA(fork)),
+	} {
+		if got := events[eventsBefore+i].Line; got != want {
+			t.Fatalf("event %d = %q, want %q", eventsBefore+i, got, want)
+		}
+	}
+	wantStatus(t, e.led, id, "done")
+}
+
+// TestApplyReadyAppliedListWriteFails: a list that cannot be written stops the
+// task before the applied event, with the files left in the main checkout. The
+// newest write line then has nothing after it, so a continue is the open-write
+// refusal until the checkout is clean again.
+func TestApplyReadyAppliedListWriteFails(t *testing.T) {
+	e := newEnv(t)
+	e.project.Land.Mode = config.LandApply
+	id := seedReady(t, &e)
+	fork := applySHA("a")
+	_, worktree, _, err := e.led.TaskRequest(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.git.checkoutFn = func() (string, string, error) { return fork, "main", nil }
+	e.git.treeFn = func(string) (string, error) { return "tree-verified", nil }
+	// A directory where the list goes makes the rename fail.
+	if err := os.MkdirAll(filepath.Join(appliedListPath(e.reportDir, id), "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = Continue(context.Background(), e.deps, e.repo, e.project, id, false)
+	// The write error carries the inbox writer's own text, then where the files are.
+	if err == nil {
+		t.Fatal("Continue succeeded, want the applied list write stop")
+	}
+	for _, want := range []string{"record the applied files: write " + appliedListPath(e.reportDir, id), "; the applied files stay in the main checkout"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("Continue error = %v, want it to contain %q", err, want)
+		}
+	}
+	if got := lastCauseLine(t, e, id); got != causeOutside {
+		t.Fatalf("cause = %q, want %q", got, causeOutside)
+	}
+	wantStatus(t, e.led, id, "stopped")
+	for _, line := range eventLines(t, e.led, id, "merge") {
+		if strings.HasPrefix(line, "applied ") {
+			t.Fatalf("merge events = %v, want no applied line", line)
+		}
+	}
+	wantWrite := fmt.Sprintf("apply: writing onto main at %s", shortSHA(fork))
+	if lines := eventLines(t, e.led, id, "dispatch"); !containsLine(lines, wantWrite) {
+		t.Fatalf("dispatch events = %v, want %q", lines, wantWrite)
+	}
+	if _, err := os.Stat(worktree); err != nil {
+		t.Fatalf("worktree %s: %v", worktree, err)
+	}
+	if len(e.git.applies) != 1 {
+		t.Fatalf("applies = %v, want one apply before the list", e.git.applies)
+	}
+
+	// The write line has nothing after it, so a continue is refused as an open
+	// write while the main checkout is dirty.
+	e.git.dirty = map[string]bool{e.repo: true}
+	eventsBefore := len(mustEvents(t, e, id))
+	_, err = Continue(context.Background(), e.deps, e.repo, e.project, id, false)
+	if err == nil || err.Error() != continueRefused+applyWriteRefusal(id) {
+		t.Fatalf("Continue = %v, want %q", err, continueRefused+applyWriteRefusal(id))
+	}
+	if got := len(mustEvents(t, e, id)); got != eventsBefore {
+		t.Fatalf("events = %d after the refusal, want the %d from before", got, eventsBefore)
+	}
+}
+
+// TestApplyParallelTaskGoesReadyOverAnAppliedFile: a task that started before
+// another task's apply does not stop on the file that apply wrote, and stops
+// with the file named when the applied list is gone.
+func TestApplyParallelTaskGoesReadyOverAnAppliedFile(t *testing.T) {
+	e := newEnv(t)
+	e.project.Land.Mode = config.LandApply
+	b := seedTestedApplyTask(t, e)
+	if err := writeApplyStart(e.reportDir, b, applySHA("a"), nil); err != nil {
+		t.Fatal(err)
+	}
+	a := seedReady(t, &e)
+	fork := applySHA("a")
+	e.git.checkoutFn = func() (string, string, error) { return fork, "main", nil }
+	e.git.treeFn = func(string) (string, error) { return "tree-verified", nil }
+	e.git.applyFiles = []string{"CHANGELOG.md"}
+
+	if _, err := Continue(context.Background(), e.deps, e.repo, e.project, a, false); err != nil {
+		t.Fatalf("Continue A: %v", err)
+	}
+	wantStatus(t, e.led, a, "done")
+
+	// The main checkout is dirty with the file the apply wrote, and no other checkout is.
+	e.git.dirtyPaths = func(dir string) []string {
+		if dir == e.repo {
+			return []string{"CHANGELOG.md"}
+		}
+		return nil
+	}
+	e.git.changed = func(int) []string { return []string{"CHANGELOG.md"} }
+	if err := os.Remove(appliedListPath(e.reportDir, a)); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := Continue(context.Background(), e.deps, e.repo, e.project, b, false)
+	if err == nil || !strings.Contains(err.Error(), "applied list "+appliedListPath(e.reportDir, a)+" cannot be read") {
+		t.Fatalf("Continue B = %v, want the unreadable applied list stop", err)
+	}
+	wantStatus(t, e.led, b, "stopped")
+	if got := lastCauseLine(t, e, b); got != causeOutside {
+		t.Fatalf("cause = %q, want %q", got, causeOutside)
+	}
+
+	if err := writeAppliedList(e.reportDir, a, []string{"CHANGELOG.md"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Continue(context.Background(), e.deps, e.repo, e.project, b, false); err != nil {
+		t.Fatalf("Continue B after the list is back: %v", err)
+	}
+	wantStatus(t, e.led, b, "ready")
+	if lines := eventLines(t, e.led, b, "merge"); len(lines) != 1 || !strings.HasPrefix(lines[0], "ready: verified ") {
+		t.Fatalf("merge events = %q, want one ready line", lines)
 	}
 }
 

@@ -22,6 +22,9 @@ const (
 	checkoutBackoff = 400 * time.Millisecond
 	// checkoutNamedFiles bounds the dirty paths an escalate event names.
 	checkoutNamedFiles = 5
+	// appliedEventsPage is how many events one page of the applied-task read
+	// asks the ledger for.
+	appliedEventsPage = 200
 )
 
 // checkoutMoved is the error of a run stopped because the main checkout
@@ -87,13 +90,22 @@ func (d Deps) guardCheckout(ctx context.Context, id, repo, dir string) error {
 
 // guardApply is the guard of an apply-mode run: the main checkout may be dirty,
 // so what counts is a path that was clean when the run started and that belongs
-// to this task's own change. It is asked again the same way a squash-mode answer
-// is, because a parallel run that lands right now holds its paths for a moment.
+// to this task's own change. The start set also holds the files of every task
+// that applied after this one started: an apply writes into the main checkout
+// without a commit, so those paths are the user's own from this task's point of
+// view, the same as a path that was already dirty at start. It is asked again the
+// same way a squash-mode answer is, because a parallel run that lands right now
+// holds its paths for a moment.
 func (d Deps) guardApply(ctx context.Context, id, repo, dir string) error {
 	start, err := readApplyStart(d.ReportDir, id)
 	if err != nil {
 		return err
 	}
+	applied, err := d.appliedSince(id)
+	if err != nil {
+		return err
+	}
+	start.paths = append(start.paths, applied...)
 	for attempt := 1; ; attempt++ {
 		files, err := d.applyHit(repo, dir, start)
 		if err != nil {
@@ -110,6 +122,48 @@ func (d Deps) guardApply(ctx context.Context, id, repo, dir string) error {
 		}
 		if err := sleepCtx(ctx, checkoutBackoff); err != nil {
 			return fmt.Errorf("check the main checkout: %w", err)
+		}
+	}
+}
+
+// appliedSince answers the paths that the tasks applied after task id started
+// wrote into the main checkout. It starts from the id of the task's first event,
+// because the apply-start file is written after that event and before the first
+// dispatch, and an apply in between would be in neither set. Event ids are
+// global and only grow, so one cursor over the ledger's pages finds them.
+func (d Deps) appliedSince(id string) ([]string, error) {
+	events, err := d.Ledger.Events(id)
+	if err != nil {
+		return nil, fmt.Errorf("read the events of %s: %w", id, err)
+	}
+	var cursor int64
+	if len(events) > 0 {
+		cursor = events[0].ID
+	}
+	var paths []string
+	for {
+		page, err := d.Ledger.EventsSince(cursor, appliedEventsPage)
+		if err != nil {
+			return nil, fmt.Errorf("read the applied tasks: %w", err)
+		}
+		for _, event := range page {
+			cursor = event.ID
+			if event.Kind != "merge" || event.Task == id {
+				continue
+			}
+			// The applied merge event is the one applyWrite records; a ready
+			// line and a squash landing read as something else.
+			if !strings.HasPrefix(event.Line, "applied "+event.Task+" onto ") {
+				continue
+			}
+			list, err := readAppliedList(d.ReportDir, event.Task)
+			if err != nil {
+				return nil, err
+			}
+			paths = append(paths, list...)
+		}
+		if len(page) < appliedEventsPage {
+			return paths, nil
 		}
 	}
 }

@@ -202,6 +202,92 @@ func TestWriteApplyStartRefusesAStartSetOverTheCap(t *testing.T) {
 	}
 }
 
+// The applied list keeps the paths an apply wrote exactly, in the order the
+// apply wrote them, and nothing else.
+func TestAppliedListRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	paths := []string{"plain.txt", "with space.txt", "catatan-ünïcode.txt", "line\nbreak.txt"}
+	if err := writeAppliedList(dir, "T-1", paths); err != nil {
+		t.Fatalf("writeAppliedList: %v", err)
+	}
+	got, err := readAppliedList(dir, "T-1")
+	if err != nil {
+		t.Fatalf("readAppliedList: %v", err)
+	}
+	if strings.Join(got, "|") != strings.Join(paths, "|") {
+		t.Fatalf("paths = %q, want %q", got, paths)
+	}
+	data, err := os.ReadFile(appliedListPath(dir, "T-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := strings.Join(paths, "\x00") + "\x00"; string(data) != want {
+		t.Fatalf("file = %q, want %q", data, want)
+	}
+
+	// A list over the cap is refused and leaves no file: the reader would refuse
+	// it too, and every task started before the apply would stop on it.
+	big := strings.Repeat("a", applyStartMaxBytes+1)
+	err = writeAppliedList(dir, "T-2", []string{big})
+	wantErr := fmt.Sprintf("the applied list has more paths than apply mode keeps (over %d MiB)", applyStartMaxBytes>>20)
+	if err == nil || err.Error() != wantErr {
+		t.Fatalf("writeAppliedList err = %v, want %q", err, wantErr)
+	}
+	if _, err := os.Stat(appliedListPath(dir, "T-2")); !os.IsNotExist(err) {
+		t.Fatalf("applied list of T-2 is on disk (%v), want no file", err)
+	}
+}
+
+// The applied list reader fails closed: a list it cannot read, or one that is
+// not what the writer writes, stops the task instead of leaving it with a start
+// set that misses the files another task applied.
+func TestReadAppliedListFailsClosed(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		content string
+		reason  string
+	}{
+		{"empty file", "", "it is empty"},
+		{"last path unterminated", "a.txt", "its last path is not terminated"},
+		{"empty path field", "a.txt\x00\x00b.txt\x00", "a path field is empty"},
+		{"over the cap", strings.Repeat("a", applyStartMaxBytes+1), "it is larger than 4 MiB"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := appliedListPath(dir, "T-1")
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(c.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := readAppliedList(dir, "T-1")
+			if err == nil {
+				t.Fatalf("readAppliedList accepted %q", c.name)
+			}
+			want := fmt.Sprintf("applied list %s is malformed: %s", path, c.reason)
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("err = %q, want it to contain %q", err, want)
+			}
+		})
+	}
+
+	// A list that is not there names the file as well.
+	t.Run("missing file", func(t *testing.T) {
+		dir := t.TempDir()
+		path := appliedListPath(dir, "T-9")
+		_, err := readAppliedList(dir, "T-9")
+		if err == nil {
+			t.Fatal("readAppliedList of a missing file succeeded")
+		}
+		for _, want := range []string{path, "cannot be read"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("err = %q, want it to contain %q", err, want)
+			}
+		}
+	})
+}
+
 // applyHit is the guard's rule: only a path that was clean at start and belongs
 // to this task's own change stops it. Nothing in that set is a clean answer,
 // except a task with no change of its own and a path the main checkout gained:
@@ -254,7 +340,7 @@ func TestApplyGuardStopsOnAStolenPath(t *testing.T) {
 				t.Fatal(err)
 			}
 			g := &applyGit{fakeGit: &fakeGit{}, repo: "repo", wt: "wt", mainDirty: dirtySeq([]string{"keep.txt", c.stolen}), committed: c.committed, wtDirty: c.dirty}
-			err := (Deps{Git: g, ReportDir: dir, landApply: true}).guardCheckout(context.Background(), "T-1", "repo", "wt")
+			err := (Deps{Git: g, Ledger: newEnv(t).led, ReportDir: dir, landApply: true}).guardCheckout(context.Background(), "T-1", "repo", "wt")
 			var moved checkoutMoved
 			if !errors.As(err, &moved) {
 				t.Fatalf("guardApply = %v, want a checkoutMoved", err)
@@ -278,11 +364,161 @@ func TestApplyGuardPassesOnStartPathsAndForeignPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := &applyGit{fakeGit: &fakeGit{}, repo: "repo", wt: "wt", mainDirty: dirtySeq([]string{"keep.txt", "other.txt"}), committed: []string{"mine.txt"}}
-	if err := (Deps{Git: g, ReportDir: dir, landApply: true}).guardCheckout(context.Background(), "T-1", "repo", "wt"); err != nil {
+	if err := (Deps{Git: g, Ledger: newEnv(t).led, ReportDir: dir, landApply: true}).guardCheckout(context.Background(), "T-1", "repo", "wt"); err != nil {
 		t.Fatalf("guardApply = %v, want nil", err)
 	}
 	if g.mainCalls != 1 {
 		t.Fatalf("main checkout answers = %d, want 1", g.mainCalls)
+	}
+}
+
+// An apply-mode guard counts the files of every task that applied after this
+// task started as paths that were dirty at start, so a parallel task does not
+// stop on them. A list it cannot read stops the task and names the file.
+func TestApplyGuardCountsFilesAppliedAfterTheStart(t *testing.T) {
+	appliedLine := func(id string) string {
+		return fmt.Sprintf("applied %s onto main at aaaaaaa: 1 files, not committed", id)
+	}
+	addEvent := func(t *testing.T, e env, id, kind, line string) {
+		t.Helper()
+		if err := e.led.AddEvent(id, kind, line); err != nil {
+			t.Fatalf("AddEvent %s: %v", kind, err)
+		}
+	}
+	writeList := func(t *testing.T, e env, id string, paths []string) {
+		t.Helper()
+		if err := writeAppliedList(e.reportDir, id, paths); err != nil {
+			t.Fatalf("writeAppliedList: %v", err)
+		}
+	}
+	for _, c := range []struct {
+		name string
+		// start are the paths the guarded task started dirty with.
+		start []string
+		// before records what happens before the guarded task's start event.
+		before func(t *testing.T, e env, a, b string)
+		// after records what happens after that event and before the guard.
+		after func(t *testing.T, e env, a, b string)
+		// committed and dirty are the worktree and main checkout answers.
+		committed, dirty []string
+		// moved is the file the stop names; nil wants the guard to pass.
+		moved []string
+		// unreadable wants the fail-closed stop instead of a checkoutMoved.
+		unreadable bool
+	}{
+		{
+			name: "a file a later apply wrote",
+			after: func(t *testing.T, e env, a, _ string) {
+				addEvent(t, e, a, "merge", appliedLine(a))
+				writeList(t, e, a, []string{"CHANGELOG.md"})
+			},
+			committed: []string{"CHANGELOG.md"},
+			dirty:     []string{"CHANGELOG.md"},
+		},
+		{
+			name:  "an apply before the start event is in the start set already",
+			start: []string{"CHANGELOG.md"},
+			before: func(t *testing.T, e env, a, _ string) {
+				addEvent(t, e, a, "merge", appliedLine(a))
+			},
+			committed: []string{"CHANGELOG.md"},
+			dirty:     []string{"CHANGELOG.md"},
+		},
+		{
+			name: "an applied list that cannot be read",
+			after: func(t *testing.T, e env, a, _ string) {
+				addEvent(t, e, a, "merge", appliedLine(a))
+			},
+			committed:  []string{"CHANGELOG.md"},
+			dirty:      []string{"CHANGELOG.md"},
+			unreadable: true,
+		},
+		{
+			name: "the union adds only the applied paths",
+			after: func(t *testing.T, e env, a, _ string) {
+				addEvent(t, e, a, "merge", appliedLine(a))
+				writeList(t, e, a, []string{"CHANGELOG.md"})
+			},
+			committed: []string{"CHANGELOG.md", "stolen.txt"},
+			dirty:     []string{"CHANGELOG.md", "stolen.txt"},
+			moved:     []string{"stolen.txt"},
+		},
+		{
+			name: "an applied line on the second page",
+			after: func(t *testing.T, e env, a, _ string) {
+				for i := 0; i < appliedEventsPage; i++ {
+					addEvent(t, e, a, "dispatch", "filler")
+				}
+				addEvent(t, e, a, "merge", appliedLine(a))
+				writeList(t, e, a, []string{"CHANGELOG.md"})
+			},
+			committed: []string{"CHANGELOG.md"},
+			dirty:     []string{"CHANGELOG.md"},
+		},
+		{
+			name: "own and non-applied merge lines",
+			after: func(t *testing.T, e env, a, b string) {
+				addEvent(t, e, b, "merge", appliedLine(b))
+				addEvent(t, e, a, "merge", "ready: verified sha-1, waits for a clean checkout")
+			},
+			dirty: []string{},
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			g := &applyGit{fakeGit: e.git, repo: "repo", wt: "wt", mainDirty: dirtySeq(c.dirty), committed: c.committed}
+			a, err := e.led.NewTask("A", "one-shot", "t/1-a")
+			if err != nil {
+				t.Fatalf("NewTask A: %v", err)
+			}
+			b, err := e.led.NewTask("B", "one-shot", "t/1-b")
+			if err != nil {
+				t.Fatalf("NewTask B: %v", err)
+			}
+			if c.before != nil {
+				c.before(t, e, a, b)
+			}
+			addEvent(t, e, b, "tier", "tier: one-shot")
+			if err := writeApplyStart(e.reportDir, b, applySHA("a"), c.start); err != nil {
+				t.Fatalf("writeApplyStart: %v", err)
+			}
+			if c.after != nil {
+				c.after(t, e, a, b)
+			}
+
+			d := Deps{Git: g, Ledger: e.led, ReportDir: e.reportDir, landApply: true}
+			err = d.guardCheckout(context.Background(), b, "repo", "wt")
+			// A stop that counts reads the checkout once per retry; a list that
+			// cannot be read stops the task before any checkout read.
+			calls := 1
+			if c.unreadable {
+				calls = 0
+				var moved checkoutMoved
+				if err == nil || errors.As(err, &moved) {
+					t.Fatalf("guardApply = %v, want the unreadable-list stop", err)
+				}
+				want := "applied list " + appliedListPath(e.reportDir, a) + " cannot be read"
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("err = %q, want it to contain %q", err, want)
+				}
+			} else if c.moved == nil {
+				if err != nil {
+					t.Fatalf("guardApply = %v, want nil", err)
+				}
+			} else {
+				calls = checkoutRetries
+				var moved checkoutMoved
+				if !errors.As(err, &moved) {
+					t.Fatalf("guardApply = %v, want a checkoutMoved", err)
+				}
+				if strings.Join(moved.files, ",") != strings.Join(c.moved, ",") {
+					t.Fatalf("moved files = %q, want %q", moved.files, c.moved)
+				}
+			}
+			if g.mainCalls != calls {
+				t.Fatalf("main checkout answers = %d, want %d", g.mainCalls, calls)
+			}
+		})
 	}
 }
 
