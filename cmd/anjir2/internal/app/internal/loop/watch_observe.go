@@ -131,6 +131,9 @@ type TickResult struct {
 	// Odd names the runs whose odd behaviour counted on this tick (DEGEN1),
 	// nil when none.
 	Odd []OddSighting
+	// SeatOdd names the seat panes whose odd behaviour counted on this tick
+	// (DEGEN1c1), nil when none. DEGEN1c2 acts on it; nothing reads it yet.
+	SeatOdd []SeatOddSighting
 }
 
 // ManagerDialog is what the observer saw in a blocked manager pane (D-98).
@@ -194,6 +197,11 @@ type Observer struct {
 	// seats is the seat observer of the manager and the architect: the observed
 	// models (O2) and the background jobs (D-16), see package seat. Nil turns it off.
 	seats *seat.Seats
+
+	// seatOdd is the odd detector's memory of each seat pane, keyed by seat name
+	// (DEGEN1c1). Nil until the first tick that reads a seat pane, and in memory
+	// only, like seen.
+	seatOdd map[string]*seatOddMemory
 }
 
 // NewObserver builds an observer over the given sources. stallAfter is passed
@@ -295,6 +303,9 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 	// The notice of a seat whose pane is blocked on a dialog (D-75 Q2): once per
 	// episode, in every watchdog mode, and nothing when notify_cmd is empty.
 	o.seats.ObserveBlocked(ctx, now, &warnings)
+	// The odd detector on the seat panes (D-563, DEGEN1c1): the same detector
+	// the run panes get, reported for DEGEN1c2 and with no effect of its own.
+	seatOdd := o.observeSeatOdd(ctx, now, &warnings)
 	managerDialog := o.observeManagerDialog(ctx, &warnings)
 	openTasks, openOK := o.observeOpenTasks(&warnings)
 	// The all-idle row reads the seat background settings, so it follows ObserveJobs.
@@ -326,6 +337,7 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 		Warnings:      warnings,
 		ManagerDialog: managerDialog,
 		Odd:           odd,
+		SeatOdd:       seatOdd,
 	}, nil
 }
 

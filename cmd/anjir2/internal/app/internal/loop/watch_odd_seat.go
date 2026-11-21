@@ -1,0 +1,86 @@
+package loop
+
+// The odd check of the seat panes (D-563, D-565, DEGEN1c1). The observer runs
+// the same detector on the manager and the architect pane that it runs on every
+// run pane (odd.go), with the same reads: the pane state every tick, and its
+// tail only while the pane works. What it finds is reported in
+// TickResult.SeatOdd. Nothing acts on that report yet; DEGEN1c2 is the part
+// that notices and interrupts.
+
+import (
+	"context"
+	"fmt"
+	"time"
+)
+
+// SeatOddSighting is one odd behaviour that counted on one seat pane on this
+// tick: the seat, its pane and the kind (oddDegenerate, oddCycling or
+// oddFrozen). DEGEN1c2 acts on it; nothing reads it yet.
+type SeatOddSighting struct {
+	Seat string
+	Pane string
+	Kind string
+}
+
+// seatOddMemory is the detector's memory of one seat pane, held per seat name.
+// A seat whose setting names another pane starts a fresh memory, since a new
+// pane is a new screen. It lives in memory only, like the run memory.
+type seatOddMemory struct {
+	pane string
+	odd  oddState
+}
+
+// observeSeatOdd runs the odd detector on every seat pane whose setting is set
+// and returns the seat panes whose odd behaviour counted on this tick. A zero
+// now, a nil seat observer or a nil PaneSource returns nil and reads nothing. A
+// State or Tail error is one warning per tick.
+func (o *Observer) observeSeatOdd(ctx context.Context, now time.Time, warnings *[]string) []SeatOddSighting {
+	if now.IsZero() || o.seats == nil || o.panes == nil {
+		return nil
+	}
+	panes := o.seats.SeatPanes(warnings)
+	if len(panes) == 0 {
+		o.seatOdd = nil
+		return nil
+	}
+	if o.seatOdd == nil {
+		o.seatOdd = map[string]*seatOddMemory{}
+	}
+	live := make(map[string]bool, len(panes))
+	var out []SeatOddSighting
+	for _, sp := range panes {
+		live[sp.Seat] = true
+		// The status rules are the run pane's: a failed read, an absent pane or
+		// an empty status is unknown, and only a working pane is asked for a tail.
+		status := "unknown"
+		ps, err := o.panes.State(ctx, sp.Pane)
+		if err != nil {
+			*warnings = append(*warnings, fmt.Sprintf("seat %s pane %s: %v", sp.Seat, sp.Pane, err))
+		} else if ps.Exists && ps.Status != "" {
+			status = ps.Status
+		}
+		var tail string
+		var tailErr error
+		if status == "working" {
+			tail, tailErr = o.panes.Tail(ctx, sp.Pane, tailLines)
+			if tailErr != nil {
+				*warnings = append(*warnings, fmt.Sprintf("seat %s pane %s: %v", sp.Seat, sp.Pane, tailErr))
+			}
+		}
+		mem := o.seatOdd[sp.Seat]
+		if mem == nil || mem.pane != sp.Pane {
+			mem = &seatOddMemory{pane: sp.Pane}
+			o.seatOdd[sp.Seat] = mem
+		}
+		if kind := mem.odd.observe(now, status, tail, tailErr == nil); kind != "" {
+			out = append(out, SeatOddSighting{Seat: sp.Seat, Pane: sp.Pane, Kind: kind})
+		}
+	}
+	// A seat whose pane setting was cleared keeps no memory.
+	for name := range o.seatOdd {
+		if !live[name] {
+			delete(o.seatOdd, name)
+		}
+	}
+	return out
+}
