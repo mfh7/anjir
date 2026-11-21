@@ -194,27 +194,32 @@ func makeReadOnlyTree(t *testing.T, dir string) {
 	}
 }
 
-// TestStoppedTaskRemovesScratchAfterTheEscalate: a stopped task writes its
-// escalate first and removes its scratch folder after it, recorded in order.
-func TestStoppedTaskRemovesScratchAfterTheEscalate(t *testing.T) {
+// TestStoppedTaskKeepsScratch: a stop keeps the scratch folder and the files
+// in it, because a continue hands that same folder back to the agents; no
+// removal is recorded.
+func TestStoppedTaskKeepsScratch(t *testing.T) {
 	e := newEnv(t)
 	rec := &recordingScratch{inner: scratchFolders{}, led: e.led}
 	e.deps.Scratch = rec
 	e.deps.WorkerTimeout = 20 * time.Millisecond // the worker never reports
 	var scratchDir string
-	e.herdr.onRun = func(_ string, argv []string) { scratchDir = tmpdirOf(t, argv) }
+	e.herdr.onRun = func(_ string, argv []string) {
+		scratchDir = tmpdirOf(t, argv)
+		if err := os.WriteFile(filepath.Join(scratchDir, "notes.txt"), []byte("work"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	if err == nil || !strings.Contains(err.Error(), "stopped") {
 		t.Fatalf("Run error = %v, want stopped", err)
 	}
 	wantStatus(t, e.led, id, "stopped")
-	want := []string{fmt.Sprintf("remove %s escalated=true", id)}
-	if strings.Join(rec.calls, "; ") != strings.Join(want, "; ") {
-		t.Fatalf("removals = %v, want %v", rec.calls, want)
+	if len(rec.calls) != 0 {
+		t.Fatalf("removals = %v, want none after a stop", rec.calls)
 	}
-	if _, err := os.Stat(scratchDir); !os.IsNotExist(err) {
-		t.Fatalf("scratch folder %s still exists after the stop (stat: %v)", scratchDir, err)
+	if _, err := os.Stat(filepath.Join(scratchDir, "notes.txt")); err != nil {
+		t.Fatalf("the scratch file is gone after the stop: %v", err)
 	}
 }
 
@@ -260,8 +265,8 @@ func TestScratchCreateFailureStopsTheTask(t *testing.T) {
 	}
 }
 
-// TestStopKeepsScratchWhenTheEscalateCannotBeWritten: removal follows a written
-// escalate. With the ledger closed the escalate fails, and the folder stays.
+// TestStopKeepsScratchWhenTheEscalateCannotBeWritten: a stop whose escalate
+// row cannot be written keeps the folder, as every stop does now.
 func TestStopKeepsScratchWhenTheEscalateCannotBeWritten(t *testing.T) {
 	e := newEnv(t)
 	dir, err := scratch.Create(e.repo, "T-1")

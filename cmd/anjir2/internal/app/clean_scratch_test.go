@@ -10,10 +10,11 @@ import (
 	"github.com/mfh7/anjir/v2/internal/scratch"
 )
 
-// TestCleanRemovesFinishedScratchAndKeepsOpenOnes: clean removes the scratch
-// folders of done, stopped and closed tasks that a run left behind, and keeps
-// the folders of working, review and open tasks.
-func TestCleanRemovesFinishedScratchAndKeepsOpenOnes(t *testing.T) {
+// TestCleanRemovesDoneAndClosedScratchAndKeepsTheRest: clean removes the
+// scratch folders of done and closed tasks that a run left behind, and keeps
+// the folders of stopped, working and open tasks: a stopped task keeps its
+// folder for a continue.
+func TestCleanRemovesDoneAndClosedScratchAndKeepsTheRest(t *testing.T) {
 	// TMPDIR is the test's temp root, so the real temp dir is never touched.
 	t.Setenv("TMPDIR", filepath.Dir(t.TempDir()))
 	repo, _ := cleanFixture(t, "done", "stopped", "closed", "working", "open")
@@ -33,14 +34,14 @@ func TestCleanRemovesFinishedScratchAndKeepsOpenOnes(t *testing.T) {
 	if _, err := a.Clean(context.Background(), repo, ""); err != nil {
 		t.Fatalf("Clean: %v", err)
 	}
-	for _, id := range []string{"T-1", "T-2", "T-3"} {
+	for _, id := range []string{"T-1", "T-3"} {
 		if _, err := os.Stat(scratch.Dir(repo, id)); !os.IsNotExist(err) {
-			t.Errorf("finished task %s: scratch folder still there (stat: %v)", id, err)
+			t.Errorf("done or closed task %s: scratch folder still there (stat: %v)", id, err)
 		}
 	}
-	for _, id := range []string{"T-4", "T-5"} {
+	for _, id := range []string{"T-2", "T-4", "T-5"} {
 		if _, err := os.Stat(filepath.Join(scratch.Dir(repo, id), "scratch.txt")); err != nil {
-			t.Errorf("open task %s: scratch folder was removed: %v", id, err)
+			t.Errorf("stopped or open task %s: scratch folder was removed: %v", id, err)
 		}
 	}
 }

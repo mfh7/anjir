@@ -14,10 +14,11 @@ import (
 
 // Clean closes the panes of finished tasks (status done, stopped or closed) that are
 // still open, so keep_panes runs can be tidied up later, and removes the scratch
-// folders of finished tasks that a run left behind. With taskID set,
-// only that task's panes are closed; an unknown task ID is an error. Panes
-// of tasks that are open, working or in review are never touched, and the pane
-// and scratch folder of a hand run that still runs are kept. A pane
+// folders of done and closed tasks that a run left behind. A stopped task keeps
+// its scratch folder: it is the agents' TMPDIR, held for a continue. With
+// taskID set, only that task's panes are closed; an unknown task ID is an
+// error. Panes of tasks that are open, working or in review are never touched,
+// and the pane and scratch folder of a hand run that still runs are kept. A pane
 // herdr no longer knows about (pane not found) is counted as already gone,
 // not an error. After closing, the column of the closed panes is rebalanced
 // once on a pane that is still there, when one can be found. It returns how
@@ -69,7 +70,7 @@ func (a *App) Clean(ctx context.Context, repo, taskID string) (int, error) {
 				panes = append(panes, r.Pane)
 			}
 		}
-		if !handRunning {
+		if !handRunning && (t.Status == "done" || t.Status == "closed") {
 			finished = append(finished, t.ID)
 		}
 	}
@@ -95,11 +96,12 @@ func (a *App) Clean(ctx context.Context, repo, taskID string) (int, error) {
 	return closed, errors.Join(errs...)
 }
 
-// removeFinishedScratch removes the scratch folders of finished tasks that were
-// left behind: a run removes its own when it ends, but a client that died did
-// not. A task that is still open keeps its folder; each removal is limited to
-// its folder (scratch.Remove checks it). A failure is one warning on stderr and
-// never fails the clean.
+// removeFinishedScratch removes the scratch folders of done and closed tasks
+// that were left behind: a run removes its own when it ends, but a client that
+// died did not. A task that is still open, and a stopped task held for a
+// continue, keep their folder; each removal is limited to its folder
+// (scratch.Remove checks it). A failure is one warning on stderr and never
+// fails the clean.
 func (a *App) removeFinishedScratch(repo string, ids []string) {
 	for _, id := range ids {
 		if err := scratch.Remove(repo, id); err != nil {

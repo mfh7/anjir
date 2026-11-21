@@ -10,10 +10,10 @@ import (
 // finalize is the single failure exit for every error after the task is
 // created: it records an escalate event with reason, ends every open run with
 // the status stopped and the exit reason runReason, marks the task stopped,
-// closes a launched pane, removes the task's scratch folder and keeps any
-// worktree in place for inspection. It always returns a non-nil error: the
-// original cause joined with a summary and any finalization failures, so a
-// cancelled parent still surfaces context.Canceled to the caller.
+// closes a launched pane and keeps any worktree in place for inspection. It
+// always returns a non-nil error: the original cause joined with a summary and
+// any finalization failures, so a cancelled parent still surfaces
+// context.Canceled to the caller.
 func (d Deps) finalize(ctx context.Context, repo, id string, runs *runBook, dir, pane, reason, runReason string, cause error) error {
 	if cause == nil {
 		cause = errors.New(reason)
@@ -29,11 +29,7 @@ func (d Deps) finalize(ctx context.Context, repo, id string, runs *runBook, dir,
 	if err := d.Ledger.AddEvent(id, "cause", stopCause(cause)); err != nil {
 		errs = append(errs, outside(fmt.Errorf("record cause event: %w", err)))
 	}
-	// The scratch folder goes only once the escalate row is written: a stop
-	// without its escalate keeps the folder for inspection.
-	escalated := true
 	if err := d.Ledger.AddEvent(id, "escalate", line); err != nil {
-		escalated = false
 		errs = append(errs, outside(fmt.Errorf("record escalate event: %w", err)))
 	}
 	if runs != nil {
@@ -49,9 +45,8 @@ func (d Deps) finalize(ctx context.Context, repo, id string, runs *runBook, dir,
 			errs = append(errs, outside(fmt.Errorf("close pane: %w", err)))
 		}
 	}
-	if escalated {
-		d.removeScratch(repo, id)
-	}
+	// The scratch folder stays: it is the agents' TMPDIR and holds what a
+	// continue needs. Done and close remove it.
 	return errors.Join(errs...)
 }
 
