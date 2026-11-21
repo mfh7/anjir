@@ -2,9 +2,23 @@ package flow
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/mfh7/anjir/v2/internal/flow/internal/plan"
+)
+
+// repoRuleFiles lists, in prompt order, the rule files a repository may keep at
+// the root of its worktree. A prompt names the files that exist there and never
+// their content.
+var repoRuleFiles = []string{"CLAUDE.md", "AGENTS.md", "CONTRIBUTING.md", ".github/CONTRIBUTING.md"}
+
+// The two voices of the rule line: a writer is told what to do with git, a
+// reviewer only what to check the change against.
+const (
+	repoRuleWriter   = "writer"
+	repoRuleReviewer = "reviewer"
 )
 
 // maxTailRunes bounds the failing test output sent back to the worker on a
@@ -27,6 +41,51 @@ type agentPrompt struct {
 	exe string
 	id  string
 	dir string
+	// repoRules holds the rule files found at the root of the worktree. Nil
+	// means the repository rules are not named: a squash-mode prompt stays as
+	// it was, and so does a prompt whose worktree holds none of the files.
+	// withRepoRules fills it; nothing fills it in production yet, and the
+	// apply-mode wiring will call withRepoRules where the prompts are built.
+	repoRules []string
+}
+
+// withRepoRules fills repoRules with the repoRuleFiles that exist at the root of
+// the worktree as regular files, in list order. It reads no file content.
+func (a agentPrompt) withRepoRules() agentPrompt {
+	var found []string
+	for _, name := range repoRuleFiles {
+		info, err := os.Stat(filepath.Join(a.dir, name))
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		found = append(found, name)
+	}
+	a.repoRules = found
+	return a
+}
+
+// repoRulesLine is the sentence that points an agent at the repository's own
+// rules: the writer's voice says who lands the change, the reviewer's only what
+// to check. It is empty when the worktree holds no rule file.
+func repoRulesLine(files []string, role string) string {
+	if len(files) == 0 {
+		return ""
+	}
+	named := strings.Join(files, ", ")
+	if role == repoRuleWriter {
+		return fmt.Sprintf("this repository has its own rule files at the root of this worktree: %s. follow them for code style, formatting and tests; for git, anjir2's rule wins: do not run the repository's commit, push, PR, merge or release steps (anjir2 records your changes itself).", named)
+	}
+	return fmt.Sprintf("this repository has its own rule files at the root of this worktree: %s. check the change against them for code style, formatting and tests.", named)
+}
+
+// repoRulesParagraph is repoRulesLine as its own paragraph, or "" when the
+// line is empty.
+func repoRulesParagraph(files []string, role string) string {
+	line := repoRulesLine(files, role)
+	if line == "" {
+		return ""
+	}
+	return "\n\n" + line
 }
 
 // agentPrompt is the prompt plumbing of a task: the executable and the
@@ -60,8 +119,8 @@ const scratchRule = "your TMPDIR is this task's scratch folder: keep temporary c
 // reporting instruction and the guard rails. The worker pastes the report line
 // into a shell, so the executable path is POSIX-quoted.
 func workerPrompt(profile, textRule, userPrompt string, a agentPrompt, scope []string) string {
-	return seatSpec(profile, fmt.Sprintf("%s\n\n%s\n\n%s%s\n\n%s\n\nwhen done, %s\n\ndo not push; do not merge",
-		worktreeRule(a.dir), scratchRule, userPrompt, writerScopeRule(scope), textRule, reportHow(a.exe, a.id, "<short summary>")))
+	return seatSpec(profile, fmt.Sprintf("%s\n\n%s\n\n%s%s\n\n%s%s\n\nwhen done, %s\n\ndo not push; do not merge",
+		worktreeRule(a.dir), scratchRule, userPrompt, writerScopeRule(scope), textRule, repoRulesParagraph(a.repoRules, repoRuleWriter), reportHow(a.exe, a.id, "<short summary>")))
 }
 
 // writerScopeRule is the scope sentence of a writer prompt: the paths a writer
@@ -164,14 +223,25 @@ func fixPrompt(a agentPrompt, base string, scope []string, g gate) string {
 			fmt.Fprintf(&b, "%s: restore it with git checkout %s -- %s, or git rm -- %s if %s does not have it\n",
 				f, base, shellQuote(f), shellQuote(f), base)
 		}
-		b.WriteString("\nrestore each of them, do not change other files, then commit.\n\n")
+		b.WriteString("\nrestore each of them, do not change other files" + fixCommitRule(a) + ".\n\n")
 		if len(g.held) > 0 {
 			fmt.Fprintf(&b, "%s belong to the %s seat, so this task never changes them: list the document changes the task needs in your report, for a ticket of that seat.\n\n", strings.Join(g.held, ", "), strings.Join(g.owners, " and "))
 		}
 	}
-	fmt.Fprintf(&b, "fix the problems above, then when done %s\n\ndo not push; do not merge",
-		reportHow(a.exe, a.id, "<short summary>"))
+	fmt.Fprintf(&b, "fix the problems above, then when done %s\n\ndo not push; do not merge%s",
+		reportHow(a.exe, a.id, "<short summary>"), repoRulesParagraph(a.repoRules, repoRuleWriter))
 	return b.String()
+}
+
+// fixCommitRule is the tail of the restore sentence of a fix prompt: a
+// squash-mode worker commits its restore; an apply-mode worker does not, because
+// the flow commits what the writer leaves and a repository hook may refuse the
+// agent's own commit.
+func fixCommitRule(a agentPrompt) string {
+	if len(a.repoRules) > 0 {
+		return ""
+	}
+	return ", then commit"
 }
 
 // baseMovedRule tells a reviewer which diff belongs to the task. Tasks run in
@@ -190,8 +260,8 @@ func baseMovedRule(base string) string {
 // and not only read the diff, and the verdict line the message must end with.
 // The executable path is POSIX-quoted.
 func reviewerPrompt(profile, textRule, request string, a agentPrompt, base string, scope []string, stat string) string {
-	return seatSpec(profile, fmt.Sprintf("%s\n\n%s review the diff of this worktree branch against %s (git diff %s...HEAD) for bugs against the request above.\n%s\n\n%s\n\ndiffstat against %s:\n%s\n\n%s\n\n%s\n\n%s\n\n%s\n\n%s",
-		request, readOnlyRule(a.dir), base, base, reviewSite(a.dir), scopeRule(scope), base, stat, baseMovedRule(base), runInCopy, textRule, scratchRule, reviewerReport(a.exe, a.id)))
+	return seatSpec(profile, fmt.Sprintf("%s\n\n%s review the diff of this worktree branch against %s (git diff %s...HEAD) for bugs against the request above.\n%s\n\n%s\n\ndiffstat against %s:\n%s\n\n%s\n\n%s\n\n%s%s\n\n%s\n\n%s",
+		request, readOnlyRule(a.dir), base, base, reviewSite(a.dir), scopeRule(scope), base, stat, baseMovedRule(base), runInCopy, textRule, repoRulesParagraph(a.repoRules, repoRuleReviewer), scratchRule, reviewerReport(a.exe, a.id)))
 }
 
 // verifyPrompt is the verification round's launch prompt: the code-reviewer
@@ -217,7 +287,7 @@ check ONLY two things: whether each blocking finding above is really fixed, and 
 
 %s
 
-%s
+%s%s
 
 %s
 
@@ -227,7 +297,7 @@ diffstat against %s:
 %s
 
 %s`,
-		request, readOnlyRule(a.dir), reviewSite(a.dir), tail(findings, maxTailRunes), scopeRule(scope), runInCopy, textRule, scratchRule, base, stat, baseMovedRule(base), reviewerReport(a.exe, a.id)))
+		request, readOnlyRule(a.dir), reviewSite(a.dir), tail(findings, maxTailRunes), scopeRule(scope), runInCopy, textRule, repoRulesParagraph(a.repoRules, repoRuleReviewer), scratchRule, base, stat, baseMovedRule(base), reviewerReport(a.exe, a.id)))
 }
 
 // readOnlyRule is the opening of every reviewer prompt: the role, the rules
@@ -258,8 +328,8 @@ func reviewerReport(exe, id string) string {
 // reviewFixPrompt asks the worker to fix the blocking findings of a review; it
 // carries the tail of the reviewer's message, which ends with the verdict line.
 func reviewFixPrompt(a agentPrompt, findings string) string {
-	return fmt.Sprintf("%s\n\nan independent review of your work found blocking problems:\n\n%s\n\nfix them, then when done %s\n\ndo not push; do not merge",
-		worktreeRule(a.dir), tail(findings, maxTailRunes), reportHow(a.exe, a.id, "<short summary>"))
+	return fmt.Sprintf("%s\n\nan independent review of your work found blocking problems:\n\n%s\n\nfix them, then when done %s\n\ndo not push; do not merge%s",
+		worktreeRule(a.dir), tail(findings, maxTailRunes), reportHow(a.exe, a.id, "<short summary>"), repoRulesParagraph(a.repoRules, repoRuleWriter))
 }
 
 // stallPrompt is sent to an agent the stall guard interrupted: its last

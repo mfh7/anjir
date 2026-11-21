@@ -492,3 +492,181 @@ func TestPlanPromptWithRules(t *testing.T) {
 		t.Errorf("plan prompt with empty rules carries user rules header: %q", p2)
 	}
 }
+
+// repoRulesNoise is text that sits inside a rule file of the test worktree: no
+// prompt may copy it, because a prompt only names the files.
+const repoRulesNoise = "MARKER-REPO-RULE-CONTENT: commit only through ship.sh"
+
+// wantRepoRulesWriterLine is the writer's rule line for the files
+// repoRulesWorktree creates, written out in full, independent of repoRulesLine's
+// code: a change to the production sentence must fail these tests.
+const wantRepoRulesWriterLine = "this repository has its own rule files at the root of this worktree: CLAUDE.md, .github/CONTRIBUTING.md. follow them for code style, formatting and tests; for git, anjir2's rule wins: do not run the repository's commit, push, PR, merge or release steps (anjir2 records your changes itself)."
+
+// wantRepoRulesReviewerLine is the rule line of a reviewer and a verifier for
+// the same files.
+const wantRepoRulesReviewerLine = "this repository has its own rule files at the root of this worktree: CLAUDE.md, .github/CONTRIBUTING.md. check the change against them for code style, formatting and tests."
+
+// The list of rule files is data in one place, in the order the prompts name
+// the files.
+func TestRepoRuleFilesAreTheFourNamesInOrder(t *testing.T) {
+	want := "CLAUDE.md, AGENTS.md, CONTRIBUTING.md, .github/CONTRIBUTING.md"
+	if got := strings.Join(repoRuleFiles, ", "); got != want {
+		t.Fatalf("repoRuleFiles = %q, want %q", got, want)
+	}
+}
+
+// The rule line has a writer's voice and a reviewer's, and nothing at all for a
+// worktree without a rule file.
+func TestRepoRulesLine(t *testing.T) {
+	files := []string{"CLAUDE.md", ".github/CONTRIBUTING.md"}
+	if got := repoRulesLine(files, repoRuleWriter); got != wantRepoRulesWriterLine {
+		t.Errorf("writer line = %q, want %q", got, wantRepoRulesWriterLine)
+	}
+	if got := repoRulesLine(files, repoRuleReviewer); got != wantRepoRulesReviewerLine {
+		t.Errorf("reviewer line = %q, want %q", got, wantRepoRulesReviewerLine)
+	}
+	for _, role := range []string{repoRuleWriter, repoRuleReviewer} {
+		if got := repoRulesLine(nil, role); got != "" {
+			t.Errorf("%s line without files = %q, want nothing", role, got)
+		}
+	}
+}
+
+// repoRulesWorktree is a worktree holding CLAUDE.md and .github/CONTRIBUTING.md,
+// and a directory named AGENTS.md: a directory is no rule file.
+func repoRulesWorktree(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte(repoRulesNoise+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, ".github"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".github", "CONTRIBUTING.md"), []byte("run make test\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "AGENTS.md"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// promptAgentIn is the prompt plumbing of an agent whose worktree is dir.
+func promptAgentIn(dir string) agentPrompt {
+	return agentPrompt{exe: "/bin/anjir2", id: "T-7", dir: dir}
+}
+
+// withRepoRules names the rule files that exist at the worktree root, in list
+// order, and skips a directory that carries a rule file's name.
+func TestWithRepoRulesNamesTheRuleFilesThatExist(t *testing.T) {
+	a := promptAgentIn(repoRulesWorktree(t)).withRepoRules()
+	if got := strings.Join(a.repoRules, ", "); got != "CLAUDE.md, .github/CONTRIBUTING.md" {
+		t.Fatalf("repoRules = %q, want the two files that exist, in list order", got)
+	}
+}
+
+// The launch prompts that reach a writer, a reviewer and a verifier name the
+// repository's rule files once, as their own paragraph right after the text
+// rule, and never copy their text. The doc seats build the same three prompts.
+func TestRepoRulesLineGoesIntoTheLaunchPrompts(t *testing.T) {
+	a := promptAgentIn(repoRulesWorktree(t)).withRepoRules()
+	for _, c := range []struct {
+		name, prompt, textRule, want string
+	}{
+		{"worker", workerPrompt("", textRule, textRequest, a, nil), textRule, wantRepoRulesWriterLine},
+		{"worker-doc", workerPrompt("", docWriterRule, textRequest, a, nil), docWriterRule, wantRepoRulesWriterLine},
+		{"reviewer", reviewerPrompt("", reviewTextRule, textRequest, a, "main", nil, "a | 1 +"), reviewTextRule, wantRepoRulesReviewerLine},
+		{"reviewer-doc", reviewerPrompt("", docReviewerRule, textRequest, a, "main", nil, "a | 1 +"), docReviewerRule, wantRepoRulesReviewerLine},
+		{"verify", verifyPrompt("", reviewTextRule, textRequest, a, "main", nil, "a | 1 +", "found a bug"), reviewTextRule, wantRepoRulesReviewerLine},
+		{"verify-doc", verifyPrompt("", docReviewerRule, textRequest, a, "main", nil, "a | 1 +", "found a bug"), docReviewerRule, wantRepoRulesReviewerLine},
+	} {
+		if n := strings.Count(c.prompt, c.want); n != 1 {
+			t.Errorf("%s prompt carries the rule line %d times, want 1: %q", c.name, n, c.prompt)
+		}
+		if !strings.Contains(c.prompt, "\n\n"+c.want+"\n\n") {
+			t.Errorf("%s prompt does not carry the rule line as its own paragraph: %q", c.name, c.prompt)
+		}
+		text, line, report := strings.Index(c.prompt, c.textRule), strings.Index(c.prompt, c.want), strings.Index(c.prompt, "run this command, replacing")
+		if text < 0 || line < 0 || report < 0 {
+			t.Fatalf("%s prompt lacks the text rule, the rule line or the report instruction", c.name)
+		}
+		if !(text < line && line < report) {
+			t.Errorf("%s prompt places the rule line at %d, want after the text rule (%d) and before the report instruction (%d)", c.name, line, text, report)
+		}
+		if strings.Contains(c.prompt, repoRulesNoise) {
+			t.Errorf("%s prompt copies the content of a rule file: %q", c.name, c.prompt)
+		}
+	}
+}
+
+// A worktree without a rule file, and a prompt built without the rule list
+// (squash mode), add nothing: the prompts stay the ones built today, byte for
+// byte.
+func TestNoRepoRuleFileLeavesThePromptsUnchanged(t *testing.T) {
+	for _, dir := range []string{t.TempDir(), worktreeWithSpace} {
+		bare, found := promptAgentIn(dir), promptAgentIn(dir).withRepoRules()
+		if found.repoRules != nil {
+			t.Fatalf("withRepoRules on %q found %q, want none", dir, found.repoRules)
+		}
+		for name, pair := range map[string][2]string{
+			"worker":    {workerPrompt("", textRule, "do x", bare, nil), workerPrompt("", textRule, "do x", found, nil)},
+			"reviewer":  {reviewerPrompt("", reviewTextRule, "do x", bare, "main", nil, "a | 1 +"), reviewerPrompt("", reviewTextRule, "do x", found, "main", nil, "a | 1 +")},
+			"verify":    {verifyPrompt("", reviewTextRule, "do x", bare, "main", nil, "a | 1 +", "found a bug"), verifyPrompt("", reviewTextRule, "do x", found, "main", nil, "a | 1 +", "found a bug")},
+			"fix":       {fixPrompt(bare, "main", nil, gate{off: []string{"other.go"}}), fixPrompt(found, "main", nil, gate{off: []string{"other.go"}})},
+			"reviewfix": {reviewFixPrompt(bare, "found a bug"), reviewFixPrompt(found, "found a bug")},
+		} {
+			if pair[0] != pair[1] {
+				t.Errorf("%s prompt changed with no rule file in %q:\n%s\nwant\n%s", name, dir, pair[1], pair[0])
+			}
+		}
+	}
+}
+
+// The spec, plan and stall prompts are not part of apply mode's writer,
+// reviewer and verification briefs: they name no rule file.
+func TestOtherPromptsDoNotNameTheRepoRules(t *testing.T) {
+	a := promptAgentIn(repoRulesWorktree(t)).withRepoRules()
+	for name, p := range map[string]string{
+		"spec":         specPrompt("spec-writer", "", textRule, "do x", a, nil),
+		"plan":         planPrompt("plan-writer", "", textRule, "do x", a, nil),
+		"stall":        stallPrompt(a),
+		"review-stall": stallPromptFor(a, true, "the review"),
+	} {
+		if strings.Contains(p, "its own rule files at the root of this worktree") {
+			t.Errorf("%s prompt names the repository rules: %q", name, p)
+		}
+	}
+}
+
+// The fix prompts open a new writer session that never saw the worker prompt,
+// so they carry the writer's rule line too. In apply mode the flow commits what
+// the writer leaves, so the fix prompt drops its own commit.
+func TestFixPromptsCarryTheWriterRuleLine(t *testing.T) {
+	withRules := promptAgentIn(repoRulesWorktree(t)).withRepoRules()
+	fix := fixPrompt(withRules, "main", nil, gate{off: []string{"other.go"}})
+	if n := strings.Count(fix, wantRepoRulesWriterLine); n != 1 {
+		t.Errorf("fix prompt carries the rule line %d times, want 1: %q", n, fix)
+	}
+	if strings.Contains(fix, "then commit") {
+		t.Errorf("apply-mode fix prompt asks for a commit: %q", fix)
+	}
+	if !strings.Contains(fix, "restore each of them, do not change other files.") {
+		t.Errorf("fix prompt lost the restore sentence: %q", fix)
+	}
+	rf := reviewFixPrompt(withRules, "found a bug")
+	if n := strings.Count(rf, wantRepoRulesWriterLine); n != 1 {
+		t.Errorf("review fix prompt carries the rule line %d times, want 1: %q", n, rf)
+	}
+	if strings.Contains(rf, repoRulesNoise) {
+		t.Errorf("review fix prompt copies the content of a rule file: %q", rf)
+	}
+	// Squash mode keeps today's text and its commit.
+	bare := promptAgentIn(t.TempDir())
+	if got := fixPrompt(bare, "main", nil, gate{off: []string{"other.go"}}); !strings.Contains(got, "restore each of them, do not change other files, then commit.") {
+		t.Errorf("squash-mode fix prompt lost the commit instruction: %q", got)
+	}
+	if got := reviewFixPrompt(bare, "found a bug"); strings.Contains(got, "its own rule files") {
+		t.Errorf("squash-mode review fix prompt names the repository rules: %q", got)
+	}
+}
