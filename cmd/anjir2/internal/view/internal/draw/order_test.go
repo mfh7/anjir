@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/view/internal/term"
-
 	"github.com/mfh7/anjir/v2/internal/board"
 )
 
@@ -64,18 +62,13 @@ func rowLine(r row) string {
 	return strings.Join(parts, "")
 }
 
-// groupText is the plain text of the rows body draws under the group name: from
-// its heading to the next heading.
-func groupText(body []row, name string) string {
+// finishedText is the plain text of the finished rows of body: the rows that
+// start with mark, one per line.
+func finishedText(body []row, mark string) string {
 	var b strings.Builder
-	in := false
 	for _, r := range body {
-		if r.heading {
-			in = strings.HasPrefix(rowLine(r), name+" (")
-			continue
-		}
-		if in {
-			b.WriteString(rowLine(r))
+		if line := rowLine(r); strings.HasPrefix(line, mark+" ") {
+			b.WriteString(line)
 			b.WriteString("\n")
 		}
 	}
@@ -114,7 +107,7 @@ func TestDoneClosedNewestFirst(t *testing.T) {
 	want := "✓ T-290  finished task  40m00s  landed\n" +
 		"✓ T-291  finished task  40m00s  landed\n" +
 		"+1 more\n"
-	if got := groupText(short, board.GroupDone); got != want {
+	if got := finishedText(short, "✓") + "+1 more\n"; got != want {
 		t.Errorf("shortened DONE group\n got:\n%s\nwant:\n%s", got, want)
 	}
 	if !strings.Contains(rowText(body), "T-288") {
@@ -129,7 +122,7 @@ func TestDoneClosedNewestFirst(t *testing.T) {
 	wantClosed := "- T-102  finished task  40m00s  no longer needed\n" +
 		"- T-101  finished task  40m00s  no longer needed\n" +
 		"+1 more\n"
-	if got := groupText(shortClosed, board.GroupClosed); got != wantClosed {
+	if got := finishedText(shortClosed, "-") + "+1 more\n"; got != wantClosed {
 		t.Errorf("shortened CLOSED group\n got:\n%s\nwant:\n%s", got, wantClosed)
 	}
 }
@@ -173,22 +166,28 @@ func TestActivityNewestFirst(t *testing.T) {
 	}
 }
 
-// TestSelectionFollowsNewestFirst: the cursor walks the drawn order, so DONE and
-// CLOSED are walked newest first too.
-func TestSelectionFollowsNewestFirst(t *testing.T) {
+// TestFinishedTasksAreNotSelectable: the DONE and CLOSED rows are drawn newest
+// first but they are not task rows of the grid, so the cursor never lands on
+// one; a selection that names one marks no row.
+func TestFinishedTasksAreNotSelectable(t *testing.T) {
 	s := finishedSnapshot()
 	room := BodyRoom(s, 40)
+	if got := selectable(s, false, room); len(got) != 0 {
+		t.Errorf("selectable tasks %v, want none: the board has no open task", got)
+	}
+	v := View{Selected: "T-290"}.Place(s, 40)
+	if v.Selected != "" {
+		t.Errorf("selected %q, want no task: a finished row is not selectable", v.Selected)
+	}
+	if got := RenderView(s, View{Selected: "T-290"}, 80, 40, frameNow(), false); strings.Contains(got, "> ") {
+		t.Errorf("a finished row is marked:\n%s", got)
+	}
+	// The rows themselves stay in end order, newest first.
 	body := bodyLines(s, 80, frameNow(), false, "", room)
-	if got, want := selectable(s, false, room), rowIDs(body); !slices.Equal(got, want) {
-		t.Fatalf("selectable order\n got: %v\nwant the drawn order %v", got, want)
+	if got := finishedText(body, "✓"); !strings.HasPrefix(got, "✓ T-290") || !strings.Contains(got, "✓ T-288") {
+		t.Errorf("DONE rows are not newest first:\n%s", got)
 	}
-	v := View{}.settle(s, room)
-	walked := []string{v.Selected}
-	for range 5 {
-		v, _ = v.Apply(term.KeyDown, s, room)
-		walked = append(walked, v.Selected)
-	}
-	if want := []string{"T-290", "T-291", "T-288", "T-102", "T-101", "T-100"}; !slices.Equal(walked, want) {
-		t.Errorf("cursor walk %v, want the drawn order %v", walked, want)
+	if got := finishedText(body, "-"); !strings.HasPrefix(got, "- T-102") {
+		t.Errorf("CLOSED rows are not newest first:\n%s", got)
 	}
 }

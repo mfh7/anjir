@@ -319,6 +319,23 @@ func insertStageAfter(stages []Stage, afterName string, newStage Stage) []Stage 
 	return result
 }
 
+// CurrentStage returns the stage a ticket is at: the first active stage, else
+// the first failed one, else the first waiting one, else the last stage. It
+// reports false when the ticket has no stages.
+func CurrentStage(stages []Stage) (Stage, bool) {
+	if len(stages) == 0 {
+		return Stage{}, false
+	}
+	for _, state := range []StageState{StateActive, StateFailed, StateWaiting} {
+		for _, s := range stages {
+			if s.State == state {
+				return s, true
+			}
+		}
+	}
+	return stages[len(stages)-1], true
+}
+
 // ActiveStage returns the name of the first active or failed stage, and false if none.
 func ActiveStage(stages []Stage) (string, bool) {
 	for _, s := range stages {

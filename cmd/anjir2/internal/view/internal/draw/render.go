@@ -16,11 +16,11 @@ import (
 type part struct{ text, sgr string }
 
 // row is one line of the frame. drop says whether a compact frame may remove
-// the row when it does not fit; id is the task a row belongs to (its title,
-// stage and reason rows), and orders the stage rows, oldest first. title marks
-// the task's own row, the one that is selected. heading marks a section heading
-// (TEAM, a group, ACTIVITY): it is kept only when a row is drawn under it. A row
-// with no parts is a blank line. selected marks the row of the selected task.
+// the row when it does not fit; id is the task a row belongs to (its main row
+// and its "└" row), and orders the "└" rows, oldest first. title marks the
+// task's own row, the one that is selected. heading marks a section heading
+// (TEAM, ACTIVITY): it is kept only when a row is drawn under it. A row with no
+// parts is a blank line. selected marks the row of the selected task.
 type row struct {
 	parts    []part
 	drop     dropClass
@@ -36,8 +36,7 @@ type dropClass int
 const (
 	dropNone dropClass = iota
 	dropDoneRow
-	dropReasonRow
-	dropStageRow
+	dropJoinRow
 )
 
 const (
@@ -70,12 +69,8 @@ const (
 
 // groupSGR and kindSGR give the groups and the event kinds their colors.
 var groupSGR = map[string]string{
-	board.GroupNeeds:   "\x1b[1;35m",
-	board.GroupWorking: "\x1b[1;33m",
-	board.GroupDone:    "\x1b[1;32m",
-	board.GroupClosed:  "\x1b[1;36m",
-
-	board.GroupFlowLast: "\x1b[1;33m",
+	board.GroupNeeds: "\x1b[1;35m",
+	board.GroupDone:  "\x1b[1;32m",
 }
 
 var kindSGR = map[string]string{
@@ -101,20 +96,24 @@ var kindSGR = map[string]string{
 // cursor or change the screen. A width or height below 1 means 80 or 24.
 // Render is RenderView with a zero View: no task is selected.
 //
-// A frame of height 17 or more is the full layout: the TEAM, the groups with
-// their stages, and the activity feed, which always keeps feedMinRows rows;
-// DONE and CLOSED are shortened first. A shorter frame is the compact layout:
-// one team row, the groups, one done row and the newest activity entries.
+// A frame of height 17 or more is the full layout. It shows the TEAM block,
+// the open tasks as a grid or, when the pane is too narrow for it, one row per
+// task with its current stage by name, both with a "└" row under each task;
+// then DONE and CLOSED, and the activity feed, which always keeps feedMinRows
+// rows; DONE and CLOSED are shortened first. A shorter frame is the compact
+// layout: one team row, the by-name rows, one done row and the newest activity
+// entries. No layout draws a group heading or a single-letter stage column.
 func Render(s board.Snapshot, width, height int, now time.Time, color bool) string {
 	return RenderView(s, View{}, width, height, now, color)
 }
 
 // RenderView draws one frame of the board as the view v shows it, with the same
 // size rules as Render. The header and the watchdog line stay fixed; the body
-// (the TEAM section and the groups) fills the rows between them, from v.Top on.
-// The selected task's row is marked with ">" in the first column, or with colors
-// the whole row in reverse video. The other task rows get the same two-column
-// gutter, so the ids line up. A selection the frame does not show is not marked.
+// (the TEAM block, the tasks and the finished rows) fills the rows between
+// them, from v.Top on. The selected task's row is marked with ">" in the first
+// column, or with colors the whole row in reverse video. The other task rows,
+// the grid header and the "└" rows get the same two-cell gutter, so the columns
+// line up. A selection the frame does not show is not marked.
 func RenderView(s board.Snapshot, v View, width, height int, now time.Time, color bool) string {
 	if width < 1 {
 		width = 80
@@ -137,7 +136,10 @@ func RenderView(s board.Snapshot, v View, width, height int, now time.Time, colo
 		budget = max(room-feedMinRows, 0)
 		body = fitFull(body, budget, s)
 	}
-	top := clampTop(v.Top, len(body), budget)
+	// The frame settles Top against the rows it actually draws, at its own
+	// width, so the selected task is in view whatever layout Place settled
+	// against.
+	top := keepTop(body, budget, sel, v.Top)
 	limit := max(height-len(statusRows(s.Watchdog)), 0)
 	head := headRows(s, cw, now)
 
@@ -200,8 +202,10 @@ func BodyRoom(s board.Snapshot, height int) int {
 
 // bodyLines is the body of a frame as rows: the TEAM section and the groups. A
 // compact body is fitted to room rows, dropping rows in the order fitCompact
-// gives. The row count does not depend on the width, so the view can place the
-// selected task before anything is drawn.
+// gives. The row count of a full body is near width-independent: only the grid
+// header comes and goes, and RenderView settles Top against the rows it
+// actually draws, so the view can place the selection before anything is
+// drawn.
 func bodyLines(s board.Snapshot, width int, now time.Time, compact bool, sel string, room int) []row {
 	body := frameBody(s, width, now, compact, sel)
 	if compact {
@@ -210,9 +214,10 @@ func bodyLines(s board.Snapshot, width int, now time.Time, compact bool, sel str
 	return body
 }
 
-// frameBody is the part of the frame below the header: the team, then the
-// groups in board order. The compact layout shows one team row, the NEEDS YOU
-// and FLOW groups, and a one-row summary of DONE; CLOSED is left out.
+// frameBody is the part of the frame below the header: the team, the open
+// tasks, and the finished tasks. The compact layout shows one team row, the
+// by-name rows with their "└" rows, and a one-row summary of DONE; CLOSED is
+// left out.
 func frameBody(s board.Snapshot, width int, now time.Time, compact bool, sel string) []row {
 	narrow := width < narrowWidth
 	width = LineWidth(width) // one cell less than the pane
@@ -226,36 +231,79 @@ func frameBody(s board.Snapshot, width int, now time.Time, compact bool, sel str
 		}
 	}
 	body = append(body, questionRows(s)...)
-	flow := flowLast(s, compact)
-	if len(flow) > 0 {
-		body = append(body, flowLastRows(flow, width, narrow, now, sel)...)
+	tasks, idle := taskItems(s)
+	if len(tasks) > 0 {
+		if !compact {
+			body = append(body, row{})
+			body = append(body, staleMarker(s, tasks)...)
+		}
+		body = append(body, taskRows(s, tasks, width, now, compact, idle, sel)...)
 	}
-	for _, g := range s.Groups {
-		g.Items = withoutIDs(g.Items, flow)
-		if len(g.Items) == 0 && len(g.Waits) == 0 {
-			continue
+	body = append(body, needsWaits(s)...)
+	if finished := finishedRows(s, width, now, compact, sel); len(finished) > 0 {
+		if !compact {
+			body = append(body, row{})
 		}
-		if compact {
-			switch g.Name {
-			case board.GroupClosed:
-				continue
-			case board.GroupDone:
-				body = append(body, doneSummary(g.Items, width))
-				continue
-			}
-		}
-		body = append(body, groupRows(g, s.Watchdog, width, narrow, now, sel)...)
+		body = append(body, finished...)
 	}
 	return body
 }
 
-// flowLast is the finished tickets the full layout shows under the heading
-// FLOW (last 3); the compact layout has none.
-func flowLast(s board.Snapshot, compact bool) []board.Item {
-	if compact {
+// staleMarker is the stale watchdog line drawn right above the first task row,
+// when a task waits for the user: nobody watches the tasks that wait for the
+// user then. It replaces the marker the NEEDS YOU heading carried.
+func staleMarker(s board.Snapshot, tasks []board.Item) []row {
+	if !s.Watchdog.Stale || !slices.ContainsFunc(tasks, waitsForYou) {
 		return nil
 	}
-	return s.FlowLast
+	return []row{{parts: []part{{s.Watchdog.Line, red}}}}
+}
+
+// needsWaits are the NEEDS YOU rows that belong to no task, such as a seat
+// that waits for the user.
+func needsWaits(s board.Snapshot) []row {
+	var rows []row
+	for _, g := range s.Groups {
+		if g.Name != board.GroupNeeds {
+			continue
+		}
+		for _, l := range g.Waits {
+			rows = append(rows, waitRow(l))
+		}
+	}
+	return rows
+}
+
+// finishedRows are the DONE and CLOSED tasks: each task's result row, without
+// the group heading and its count. The compact layout shows DONE as one summary
+// row and leaves CLOSED out. The tasks on the idle board's grid are not
+// repeated here.
+func finishedRows(s board.Snapshot, width int, now time.Time, compact bool, sel string) []row {
+	titleWidth := width
+	if sel != "" {
+		titleWidth -= markWidth
+	}
+	var rows []row
+	for _, g := range s.Groups {
+		if g.Name != board.GroupDone && g.Name != board.GroupClosed {
+			continue
+		}
+		items := withoutIDs(displayItems(g), s.FlowLast)
+		if compact {
+			if g.Name == board.GroupDone && len(items) > 0 {
+				rows = append(rows, doneSummary(items, width))
+			}
+			continue
+		}
+		mark, sgr := "✓", green
+		if g.Name == board.GroupClosed {
+			mark, sgr = "-", cyan
+		}
+		for _, it := range items {
+			rows = append(rows, itemRow(finishedRow(it, mark, sgr, titleWidth, now), it.ID, sel))
+		}
+	}
+	return rows
 }
 
 // withoutIDs is items without those whose id is in drop.
@@ -270,58 +318,6 @@ func withoutIDs(items, drop []board.Item) []board.Item {
 		}
 	}
 	return out
-}
-
-// flowLastRows is the group FLOW (last 3): a heading, then each finished task
-// with its title row and its final stage row.
-func flowLastRows(items []board.Item, width int, narrow bool, now time.Time, sel string) []row {
-	rows := []row{{parts: []part{{board.GroupFlowLast, groupSGR[board.GroupFlowLast]}}, heading: true}}
-	titleWidth := width
-	if sel != "" {
-		titleWidth -= markWidth
-	}
-	for _, it := range items {
-		rows = append(rows, itemRow(titleRow(it, titleWidth, narrow, now), it.ID, sel))
-		if len(it.Stages) > 0 {
-			rows = append(rows, stageRow(it, width))
-		}
-	}
-	return rows
-}
-
-// groupRows is a group's heading and its tasks. A stale watchdog is a marker
-// right under the NEEDS YOU heading: the tasks that wait for the user are
-// exactly the ones nobody watches then. With a selection, the task rows are
-// narrowed by the gutter.
-func groupRows(g board.Group, w watchdogstate.Watchdog, width int, narrow bool, now time.Time, sel string) []row {
-	rows := []row{{parts: []part{{fmt.Sprintf("%s (%d)", groupLabel(g.Name), len(g.Items)+len(g.Waits)), groupSGR[g.Name]}}, heading: true}}
-	if g.Name == board.GroupNeeds && w.Stale {
-		rows = append(rows, row{parts: []part{{w.Line, red}}})
-	}
-	titleWidth := width
-	if sel != "" {
-		titleWidth -= markWidth
-	}
-	for _, it := range displayItems(g) {
-		switch g.Name {
-		case board.GroupDone:
-			rows = append(rows, itemRow(finishedRow(it, "✓", green, titleWidth, now), it.ID, sel))
-		case board.GroupClosed:
-			rows = append(rows, itemRow(finishedRow(it, "-", cyan, titleWidth, now), it.ID, sel))
-		default:
-			rows = append(rows, itemRow(titleRow(it, titleWidth, narrow, now), it.ID, sel))
-			if len(it.Stages) > 0 {
-				rows = append(rows, stageRow(it, width))
-			}
-			if g.Name == board.GroupNeeds && it.Line.Kind != "" {
-				rows = append(rows, reasonRow(it.ID, it.Line))
-			}
-		}
-	}
-	for _, l := range g.Waits {
-		rows = append(rows, waitRow(l))
-	}
-	return rows
 }
 
 // itemRow makes r the task's own row for id. With a selection (sel not empty)
@@ -381,26 +377,14 @@ func statusRows(w watchdogstate.Watchdog) []row {
 	return []row{{parts: []part{{w.Line, sgr}}}}
 }
 
-// groupLabel is the heading word of a group. The WORKING group is shown as
-// FLOW; the name stays WORKING in the snapshot.
-func groupLabel(name string) string {
-	if name == board.GroupWorking {
-		return "FLOW"
-	}
-	return name
-}
-
 // fitCompact removes rows from a compact frame until it fits the budget: the
-// done row first, then the reason lines, then the stage rows of the oldest
-// items. Every other row stays, and the caller cuts what is still too long.
+// done row first, then the "└" rows of the oldest tasks. Every other row stays,
+// and the caller cuts what is still too long.
 func fitCompact(rows []row, budget int) []row {
 	for len(rows) > budget {
 		i := slices.IndexFunc(rows, func(r row) bool { return r.drop == dropDoneRow })
 		if i < 0 {
-			i = slices.IndexFunc(rows, func(r row) bool { return r.drop == dropReasonRow })
-		}
-		if i < 0 {
-			i = oldestStage(rows)
+			i = oldestJoin(rows)
 		}
 		if i < 0 {
 			break
@@ -410,11 +394,11 @@ func fitCompact(rows []row, budget int) []row {
 	return rows
 }
 
-// oldestStage is the index of the stage row of the lowest task id, or -1.
-func oldestStage(rows []row) int {
+// oldestJoin is the index of the "└" row of the lowest task id, or -1.
+func oldestJoin(rows []row) int {
 	best := -1
 	for i, r := range rows {
-		if r.drop == dropStageRow && (best < 0 || board.IDCmp(r.id, rows[best].id) < 0) {
+		if r.drop == dropJoinRow && (best < 0 || board.IDCmp(r.id, rows[best].id) < 0) {
 			best = i
 		}
 	}

@@ -110,20 +110,18 @@ func frameFull100() []string {
 		"● code-writer    pi / qwen                    working  T-6",
 		"● code-writer    opencode / nemotron          working  T-7",
 		"○ code-reviewer  claude / sonnet              idle",
-		"NEEDS YOU (1)",
-		"T-4  fix the login  reviewed  5m09s",
-		"    write ✓  test ✓  review ✓ (ok)  verify ✗  land ·",
-		"    escalate verify: blocking, the retry never clears the session",
-		"FLOW (2)",
-		"T-6  add the board  one-shot  1m09s",
-		"    write ✓  test ▸  land ·",
-		"T-7  tidy the ledger notes and the board docs for the next release  reviewed  0m29s",
-		"    write ▸  test ·  review ·  land ·",
-		"DONE (3)",
+		"",
+		"task  title                                      tier      write test review fix verify land   time",
+		"T-4   fix the login                              reviewed    ✓    ✓     ✓     -    ✗     ·    5m09s",
+		"      └ stopped: verify: blocking, the retry never clears the session",
+		"T-6   add the board                              one-shot    ✓    ▸     -     -    -     ·    1m09s",
+		"      └ code-writer pi/qwen · test running",
+		"T-7   tidy the ledger notes and the board docs…  reviewed    ▸    ·     ·     -    -     ·    0m29s",
+		"      └ code-writer opencode/nemotron · writing",
+		"",
 		"✓ T-3  old change  3m00s  landed",
 		"✓ T-2  bump the ledger  22m10s  landed",
 		"✓ T-1  rename the board  20m00s  landed",
-		"CLOSED (1)",
 		"- T-5  retired idea  30m00s  no longer needed",
 		"",
 		"ACTIVITY",
@@ -147,46 +145,101 @@ func TestRenderFrame100x40(t *testing.T) {
 	}
 }
 
-// TestRenderFrame80x24: the same board on the usual terminal. The feed keeps
-// its six rows, so the body stops after FLOW and DONE and CLOSED scroll out; the
-// T-7 title is cut with "…" and the row is exactly 79 runes.
+// TestRenderFrame80x24: the same board on the usual terminal. The grid still
+// fits without a selection (78 cells of columns plus a 21-cell title), the body
+// stops after the first DONE row, and the feed keeps its four entries.
 func TestRenderFrame80x24(t *testing.T) {
-	lines := frameFull100()[:16]
-	lines[0] = "ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off"
-	lines[14] = "T-7  tidy the ledger notes and the board docs for the next re…  reviewed  0m29s"
-	lines = append(lines, frameFull100()[22:24]...)
-	lines = append(lines, frameFull100()[24:29]...)
-	lines = append(lines, frameFull100()[31])
-	want := strings.Join(lines, "\n")
+	want := strings.Join([]string{
+		"ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off",
+		"TEAM",
+		"? manager        claude / model not observed  unknown",
+		"✗ architect      claude / model not observed  gone",
+		"● code-writer    pi / qwen                    working  T-6",
+		"● code-writer    opencode / nemotron          working  T-7",
+		"○ code-reviewer  claude / sonnet              idle",
+		"",
+		"task  title                  tier      write test review fix verify land   time",
+		"T-4   fix the login          reviewed    ✓    ✓     ✓     -    ✗     ·    5m09s",
+		"      └ stopped: verify: blocking, the retry never clears the session",
+		"T-6   add the board          one-shot    ✓    ▸     -     -    -     ·    1m09s",
+		"      └ code-writer pi/qwen · test running",
+		"T-7   tidy the ledger note…  reviewed    ▸    ·     ·     -    -     ·    0m29s",
+		"      └ code-writer opencode/nemotron · writing",
+		"",
+		"✓ T-3  old change  3m00s  landed",
+		"",
+		"ACTIVITY",
+		"14:04:40 T-7 dispatch code-writer opencode / nemotron",
+		"14:04:30 T-6 test go test: running",
+		"14:04:05 T-6 dispatch code-writer pi / qwen",
+		"14:03:00 T-4 escalate verify: blocking, the retry never clears the session",
+		"watchdog: running (heartbeat 12s ago)",
+	}, "\n")
 	if got := Render(frameSnapshot(), 80, 24, frameNow(), false); got != want {
 		t.Errorf("frame 80x24 mismatch\n got:\n%s\nwant:\n%s", got, want)
 	}
-	if n := utf8.RuneCountInString(lines[14]); n != 79 {
-		t.Errorf("T-7 row has %d runes, want 79", n)
-	}
 }
 
-// TestRenderFrame60x14: the compact layout: one team row, the groups with their
-// stages, one done row, and the status line last. Nothing is drawn below it.
+// TestRenderFrame60x14: the compact layout: one team row, the tasks with their
+// current stage by name and their "└" rows, one done row, and the status line
+// last. Nothing is drawn below it.
 func TestRenderFrame60x14(t *testing.T) {
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off",
 		"team  ? unknown  ✗ gone  ● working  ● working  ○ idle",
-		"NEEDS YOU (1)",
-		"T-4  fix the login  reviewed  5m09s",
-		"    write ✓  test ✓  review ✓ (ok)  verify ✗  land ·",
-		"    escalate verify: blocking, the retry never clears the s",
-		"FLOW (2)",
-		"T-6  add the board  one-shot  1m09s",
-		"    write ✓  test ▸  land ·",
-		"T-7  tidy the ledger notes and the board …  reviewed  0m29s",
-		"    write ▸  test ·  review ·  land ·",
+		"T-4 ✗ verify  fix the login                           5m09s",
+		"    └ stopped: verify: blocking, the retry never clears th…",
+		"T-6 ▸ test    add the board                           1m09s",
+		"    └ code-writer pi/qwen · test running",
+		"T-7 ▸ write   tidy the ledger notes and the board d…  0m29s",
+		"    └ code-writer opencode/nemotron · writing",
 		"done: 3  T-3  landed",
 		"14:04:40 T-7 dispatch code-writer opencode / nemotron",
+		"14:04:30 T-6 test go test: running",
+		"14:04:05 T-6 dispatch code-writer pi / qwen",
 		"watchdog: running (heartbeat 12s ago)",
 	}, "\n")
 	if got := Render(frameSnapshot(), 60, 14, frameNow(), false); got != want {
 		t.Errorf("frame 60x14 mismatch\n got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// TestRenderFrame60x40: a narrow pane at full height: no grid, one row per task
+// with its current stage by name, then the finished rows and the feed.
+func TestRenderFrame60x40(t *testing.T) {
+	want := strings.Join([]string{
+		"ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off",
+		"TEAM",
+		"? manager        claude / model not observed  unknown",
+		"✗ architect      claude / model not observed  gone",
+		"● code-writer    pi / qwen                    working  T-6",
+		"● code-writer    opencode / nemotron          working  T-7",
+		"○ code-reviewer  claude / sonnet              idle",
+		"",
+		"T-4 ✗ verify  fix the login                           5m09s",
+		"    └ stopped: verify: blocking, the retry never clears th…",
+		"T-6 ▸ test    add the board                           1m09s",
+		"    └ code-writer pi/qwen · test running",
+		"T-7 ▸ write   tidy the ledger notes and the board d…  0m29s",
+		"    └ code-writer opencode/nemotron · writing",
+		"",
+		"✓ T-3  old change  3m00s  landed",
+		"✓ T-2  bump the ledger  22m10s  landed",
+		"✓ T-1  rename the board  20m00s  landed",
+		"- T-5  retired idea  30m00s  no longer needed",
+		"",
+		"ACTIVITY",
+		"14:04:40 T-7 dispatch code-writer opencode / nemotron",
+		"14:04:30 T-6 test go test: running",
+		"14:04:05 T-6 dispatch code-writer pi / qwen",
+		"14:03:00 T-4 escalate verify: blocking, the retry never cle",
+		"14:00:00 T-4 tier reviewed: touches several modules",
+		"13:52:10 T-2 merge landed on main",
+		"13:20:00 T-1 merge landed on main",
+		"watchdog: running (heartbeat 12s ago)",
+	}, "\n")
+	if got := Render(frameSnapshot(), 60, 40, frameNow(), false); got != want {
+		t.Errorf("frame 60x40 mismatch\n got:\n%s\nwant:\n%s", got, want)
 	}
 }
 
@@ -206,40 +259,49 @@ func TestRenderFrameColorKeepsPlainText(t *testing.T) {
 	}
 }
 
-// TestRenderNarrowDropsTierAndElapsed: at width 40 the title rows have no tier
-// and no elapsed time, and the team rows have no agent or model.
-func TestRenderNarrowDropsTierAndElapsed(t *testing.T) {
+// TestRenderNarrowByNameRows: at width 40 the body is the by-name rows: each
+// task shows its current stage by name, its title and its time, with no tier
+// and no single-letter column, and no grid header.
+func TestRenderNarrowByNameRows(t *testing.T) {
 	lines := strings.Split(Render(frameSnapshot(), 40, 30, frameNow(), false), "\n")
-	for _, want := range []string{"T-4  fix the login", "T-6  add the board"} {
+	for _, want := range []string{
+		"T-4 ✗ verify  fix the login       5m09s",
+		"T-6 ▸ test    add the board       1m09s",
+		"T-7 ▸ write   tidy the ledger n…  0m29s",
+	} {
 		if !slices.Contains(lines, want) {
-			t.Errorf("narrow frame lacks the title row %q:\n%s", want, strings.Join(lines, "\n"))
+			t.Errorf("narrow frame lacks the by-name row %q:\n%s", want, strings.Join(lines, "\n"))
 		}
 	}
-	for _, line := range lines[:8] {
-		if strings.Contains(line, "qwen") || strings.Contains(line, "claude") || strings.Contains(line, "reviewed") {
-			t.Errorf("narrow frame keeps agent, model or tier: %q", line)
+	for _, line := range lines {
+		if strings.HasPrefix(line, "task  ") || strings.HasPrefix(line, "T-4  ") {
+			t.Errorf("narrow frame draws a grid header or a grid row: %q", line)
 		}
 	}
 }
 
-// TestRenderLongTitleCutToTheRow: a title too long for its row is cut with "…"
-// and the row is exactly width-1 runes, with the tier and elapsed time after it.
+// TestRenderLongTitleCutToTheRow: a title too long for its by-name row is cut
+// with "…" and the row is exactly width-1 runes, with the time at its end.
 func TestRenderLongTitleCutToTheRow(t *testing.T) {
 	s := frameSnapshot()
 	s.Groups[1].Items[1].Title = strings.Repeat("長", 200)
-	for _, width := range []int{60, 80, 100} {
+	for _, width := range []int{40, 60, 80} {
 		lines := strings.Split(Render(s, width, 40, frameNow(), false), "\n")
-		var row string
+		var rows []string
 		for _, line := range lines {
-			if strings.HasPrefix(line, "T-7  ") {
-				row = line
+			if strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(line, "> ")), "T-7 ") {
+				rows = append(rows, line)
 			}
 		}
+		if len(rows) != 1 {
+			t.Fatalf("width %d: %d T-7 rows:\n%s", width, len(rows), strings.Join(lines, "\n"))
+		}
+		row := rows[0]
 		if n := utf8.RuneCountInString(row); n != width-1 {
 			t.Errorf("width %d: T-7 row has %d runes: %q", width, n, row)
 		}
-		if !strings.Contains(row, "…  reviewed  0m29s") {
-			t.Errorf("width %d: T-7 row lacks the cut title and its tier and elapsed time: %q", width, row)
+		if !strings.Contains(row, "…") || !strings.HasSuffix(row, "0m29s") {
+			t.Errorf("width %d: T-7 row lacks the cut title or its time: %q", width, row)
 		}
 	}
 }
@@ -269,25 +331,22 @@ func TestRenderErrKeptInCompact(t *testing.T) {
 	}
 }
 
-// TestRenderCompactDropsInOrder: a compact frame that does not fit drops the done
-// row first, then the reason line, then the stage rows of the oldest task. The
-// frame has twelve rows above its status line, so height 13 keeps them all.
+// TestRenderCompactDropsInOrder: a compact frame that does not fit drops the
+// done row first, then the "└" rows of the oldest tasks. The frame has eight
+// body rows, so height 10 keeps them all.
 func TestRenderCompactDropsInOrder(t *testing.T) {
-	frame := func(h int) string { return Render(frameSnapshot(), 80, h, frameNow(), false) }
-	if got := frame(13); !strings.Contains(got, "done: 3") || !strings.Contains(got, "escalate verify") || !strings.Contains(got, "write ✓  test ✓") {
-		t.Errorf("height 13 should keep every row:\n%s", got)
+	frame := func(h int) string { return Render(frameSnapshot(), 60, h, frameNow(), false) }
+	if got := frame(10); !strings.Contains(got, "done: 3") || !strings.Contains(got, "└ stopped: verify") {
+		t.Errorf("height 10 should keep every row:\n%s", got)
 	}
-	if got := frame(12); strings.Contains(got, "done: 3") || !strings.Contains(got, "escalate verify") {
-		t.Errorf("height 12: want the done row dropped and the reason kept:\n%s", got)
+	if got := frame(9); strings.Contains(got, "done: 3") || !strings.Contains(got, "└ stopped: verify") {
+		t.Errorf("height 9: want the done row dropped and the joins kept:\n%s", got)
 	}
-	if got := frame(11); strings.Contains(got, "escalate verify") || !strings.Contains(got, "write ✓  test ✓") {
-		t.Errorf("height 11: want the reason line dropped and T-4's stages kept:\n%s", got)
+	if got := frame(8); strings.Contains(got, "└ stopped: verify") || !strings.Contains(got, "└ code-writer pi/qwen") {
+		t.Errorf("height 8: want the oldest join dropped and T-6's join kept:\n%s", got)
 	}
-	if got := frame(10); strings.Contains(got, "write ✓  test ✓") || !strings.Contains(got, "write ✓  test ▸") {
-		t.Errorf("height 10: want T-4's stages dropped and T-6's kept:\n%s", got)
-	}
-	if got := frame(9); strings.Contains(got, "write ✓  test ▸") || !strings.Contains(got, "write ▸  test ·") {
-		t.Errorf("height 9: want T-6's stages dropped and T-7's kept:\n%s", got)
+	if got := frame(7); strings.Contains(got, "└ code-writer pi/qwen") || !strings.Contains(got, "└ code-writer opencode/nemotron") {
+		t.Errorf("height 7: want T-6's join dropped and T-7's kept:\n%s", got)
 	}
 }
 

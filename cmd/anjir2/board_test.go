@@ -45,8 +45,9 @@ func TestBoardOnceRealLedger(t *testing.T) {
 	frame := out.String()
 	for _, want := range []string{
 		"ʕ•ᴥ•ʔ AnjiR!  📦 " + filepath.Base(repo),
-		"FLOW (1)",
-		"T-1  add the board  one-shot",
+		"task  title",
+		"T-1   add the board",
+		"one-shot",
 		"dispatch started in the worktree",
 	} {
 		if !strings.Contains(frame, want) {
@@ -105,7 +106,7 @@ func TestBoardOnceWithoutHerdr(t *testing.T) {
 	if err := runBoard([]string{"--repo", repo, "--once"}, &out); err != nil {
 		t.Fatalf("runBoard without herdr: %v", err)
 	}
-	if !strings.Contains(out.String(), "T-1  no herdr here") {
+	if !strings.Contains(out.String(), "no herdr here") {
 		t.Errorf("frame lacks the task:\n%s", out.String())
 	}
 }

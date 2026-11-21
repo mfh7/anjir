@@ -2,22 +2,22 @@ package draw
 
 import (
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
-	"unicode/utf8"
 
 	"github.com/mfh7/anjir/v2/internal/board"
 )
 
-// headingLine matches the section headings of the frame: TEAM, ACTIVITY and the
-// counted group headings.
-var headingLine = regexp.MustCompile(`^(TEAM|ACTIVITY|(NEEDS YOU|FLOW|DONE|CLOSED) \(\d+\))$`)
+// headingLine matches the section headings the frame still draws: TEAM and
+// ACTIVITY. The counted group headings and FLOW (last 3) are gone.
+var headingLine = regexp.MustCompile(`^(TEAM|ACTIVITY)$`)
+
+// removedHeadings are the headings the board no longer draws.
+var removedHeadings = []string{"NEEDS YOU (", "FLOW (", "DONE (", "CLOSED ("}
 
 // orphanSnapshot is frameSnapshot with a CLOSED group of five items and a DONE
-// group of five. At 80 by 24 its CLOSED heading lands on the last row the frame
-// keeps before the status line, so the frame has no room for its rows.
+// group of five.
 func orphanSnapshot() board.Snapshot {
 	s := frameSnapshot()
 	closed := &s.Groups[3].Items
@@ -67,37 +67,23 @@ func TestRenderNoOrphanHeading(t *testing.T) {
 	}
 }
 
-// TestRenderNoOrphanHeadingAt80x24: the CLOSED heading would be the last row
-// before the status line; it is dropped, and the frame ends with the DONE rows.
-func TestRenderNoOrphanHeadingAt80x24(t *testing.T) {
-	want := strings.Join([]string{
-		"ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off",
-		"TEAM",
-		"? manager        claude / model not observed  unknown",
-		"✗ architect      claude / model not observed  gone",
-		"● code-writer    pi / qwen                    working  T-6",
-		"● code-writer    opencode / nemotron          working  T-7",
-		"○ code-reviewer  claude / sonnet              idle",
-		"NEEDS YOU (1)",
-		"T-4  fix the login  reviewed  5m09s",
-		"    write ✓  test ✓  review ✓ (ok)  verify ✗  land ·",
-		"    escalate verify: blocking, the retry never clears the session",
-		"FLOW (2)",
-		"T-6  add the board  one-shot  1m09s",
-		"    write ✓  test ▸  land ·",
-		"T-7  tidy the ledger notes and the board docs for the next re…  reviewed  0m29s",
-		"    write ▸  test ·  review ·  land ·",
-		"",
-		"ACTIVITY",
-		"14:04:40 T-7 dispatch code-writer opencode / nemotron",
-		"14:04:30 T-6 test go test: running",
-		"14:04:05 T-6 dispatch code-writer pi / qwen",
-		"14:03:00 T-4 escalate verify: blocking, the retry never clears the session",
-		"14:00:00 T-4 tier reviewed: touches several modules",
-		"watchdog: running (heartbeat 12s ago)",
-	}, "\n")
-	if got := Render(orphanSnapshot(), 80, 24, frameNow(), false); got != want {
-		t.Errorf("frame 80x24 mismatch\n got:\n%s\nwant:\n%s", got, want)
+// TestRenderNoRemovedHeadingOrShortColumn: over every width from 1 to 120 and
+// every height from 1 to 50, no frame draws a counted group heading, the FLOW
+// (last 3) heading, or a single-letter stage column.
+func TestRenderNoRemovedHeadingOrShortColumn(t *testing.T) {
+	s, now := orphanSnapshot(), frameNow()
+	for w := 1; w <= 120; w++ {
+		for h := 1; h <= 50; h++ {
+			frame := Render(s, w, h, now, false)
+			for _, gone := range removedHeadings {
+				if strings.Contains(frame, gone) {
+					t.Fatalf("%dx%d: frame has the removed heading %q:\n%s", w, h, gone, frame)
+				}
+			}
+			if strings.Contains(frame, " w t f r l") {
+				t.Fatalf("%dx%d: frame has single-letter stage columns:\n%s", w, h, frame)
+			}
+		}
 	}
 }
 
@@ -126,62 +112,6 @@ func TestRenderActivityHeadingHasEntries(t *testing.T) {
 	}
 }
 
-// fiveStageItem is a task with the five stages of the stage row tests.
-func fiveStageItem() board.Item {
-	return board.Item{
-		ID: "T-4", Title: "fix the login", Tier: "reviewed", Status: "stopped",
-		Created: at(14, 0, 0),
-		Stages: []board.Stage{
-			{Name: "write", State: board.StateDone},
-			{Name: "test", State: board.StateDone},
-			{Name: "review", State: board.StateDone, Note: "ok"},
-			{Name: "verify", State: board.StateFailed},
-			{Name: "land", State: board.StateWaiting},
-		},
-	}
-}
-
-// TestStageRowWholeStages: at widths 30 to 60 the stage row is at most the
-// width, and it is either all five stages or whole stages ending in "…" right
-// after the last one shown. It never ends inside a stage.
-func TestStageRowWholeStages(t *testing.T) {
-	allowed := []string{"write ✓", "test ✓", "review ✓ (ok)", "verify ✗", "land ·"}
-	full := "    write ✓  test ✓  review ✓ (ok)  verify ✗  land ·"
-	want := map[int]string{
-		30: "    write ✓  test ✓…",
-		40: "    write ✓  test ✓  review ✓ (ok)…",
-		50: "    write ✓  test ✓  review ✓ (ok)  verify ✗…",
-		60: full,
-	}
-	for _, width := range []int{30, 40, 50, 60} {
-		line := fit(stageRow(fiveStageItem(), width).parts, width, false)
-		if n := utf8.RuneCountInString(line); n > width {
-			t.Errorf("width %d: stage row has %d runes: %q", width, n, line)
-		}
-		if line != want[width] {
-			t.Errorf("width %d: stage row\n got: %q\nwant: %q", width, line, want[width])
-		}
-		body := strings.TrimPrefix(line, "    ")
-		body = strings.TrimSuffix(body, "…")
-		for _, piece := range strings.Split(body, "  ") {
-			if !slices.Contains(allowed, piece) {
-				t.Errorf("width %d: piece %q is not a whole stage in %q", width, piece, line)
-			}
-		}
-		if !strings.HasSuffix(line, "…") && line != full {
-			t.Errorf("width %d: row neither whole nor ends in …: %q", width, line)
-		}
-	}
-}
-
-// TestStageRowNoStageFits: when not even the first stage fits, the row is the
-// indent and "…".
-func TestStageRowNoStageFits(t *testing.T) {
-	if got := fit(stageRow(fiveStageItem(), 9).parts, 9, false); got != "    …" {
-		t.Errorf("width 9: stage row = %q, want the indent and …", got)
-	}
-}
-
 // TestRenderColorKeepsPlainTextAtSizes: with colors the frame, without its
 // escape codes, is the plain frame, at the compact, usual and large sizes.
 func TestRenderColorKeepsPlainTextAtSizes(t *testing.T) {
@@ -203,17 +133,16 @@ func TestRenderOrphanSnapshotPlain60x14(t *testing.T) {
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off",
 		"team  ? unknown  ✗ gone  ● working  ● working  ○ idle",
-		"NEEDS YOU (1)",
-		"T-4  fix the login  reviewed  5m09s",
-		"    write ✓  test ✓  review ✓ (ok)  verify ✗  land ·",
-		"    escalate verify: blocking, the retry never clears the s",
-		"FLOW (2)",
-		"T-6  add the board  one-shot  1m09s",
-		"    write ✓  test ▸  land ·",
-		"T-7  tidy the ledger notes and the board …  reviewed  0m29s",
-		"    write ▸  test ·  review ·  land ·",
+		"T-4 ✗ verify  fix the login                           5m09s",
+		"    └ stopped: verify: blocking, the retry never clears th…",
+		"T-6 ▸ test    add the board                           1m09s",
+		"    └ code-writer pi/qwen · test running",
+		"T-7 ▸ write   tidy the ledger notes and the board d…  0m29s",
+		"    └ code-writer opencode/nemotron · writing",
 		"done: 5  T-3  landed",
 		"14:04:40 T-7 dispatch code-writer opencode / nemotron",
+		"14:04:30 T-6 test go test: running",
+		"14:04:05 T-6 dispatch code-writer pi / qwen",
 		"watchdog: running (heartbeat 12s ago)",
 	}, "\n")
 	if got := Render(orphanSnapshot(), 60, 14, frameNow(), false); got != want {

@@ -24,8 +24,11 @@ func TestWaitRowOnlyContentOfNeedsYou(t *testing.T) {
 	for _, height := range []int{40, 8} {
 		got := frameLines(waitSnapshot(false), View{}, height, false)
 		text := strings.Join(got, "\n")
-		if !strings.Contains(text, "NEEDS YOU (1)\n    escalate "+waitText) {
-			t.Errorf("height %d: heading and row missing:\n%s", height, text)
+		if !strings.Contains(text, "    escalate "+waitText) {
+			t.Errorf("height %d: wait row missing:\n%s", height, text)
+		}
+		if strings.Contains(text, "NEEDS YOU (") {
+			t.Errorf("height %d: frame has a group heading:\n%s", height, text)
 		}
 	}
 }
@@ -34,7 +37,7 @@ func TestWaitRowAfterTasksInBothViews(t *testing.T) {
 	for _, height := range []int{40, 8} {
 		text := strings.Join(frameLines(waitSnapshot(true), View{}, height, false), "\n")
 		i, j := strings.Index(text, "T-4"), strings.Index(text, waitText)
-		if !strings.Contains(text, "NEEDS YOU (2)") || i < 0 || j < i {
+		if i < 0 || j < i || strings.Contains(text, "NEEDS YOU (") {
 			t.Errorf("height %d: wrong frame:\n%s", height, text)
 		}
 	}
@@ -44,12 +47,12 @@ func TestNoWaitsNoRow(t *testing.T) {
 	s := waitSnapshot(true)
 	s.Groups[0].Waits = nil
 	text := strings.Join(frameLines(s, View{}, 40, false), "\n")
-	if strings.Contains(text, "waits for the user") || !strings.Contains(text, "NEEDS YOU (1)") {
-		t.Errorf("frame:\n%s", text)
+	if strings.Contains(text, waitText) {
+		t.Errorf("frame shows the wait without Waits:\n%s", text)
 	}
 	s.Groups[0].Items = nil
-	if text := strings.Join(frameLines(s, View{}, 40, false), "\n"); strings.Contains(text, "NEEDS YOU") {
-		t.Errorf("an empty group is shown:\n%s", text)
+	if text := strings.Join(frameLines(s, View{}, 40, false), "\n"); strings.Contains(text, "T-4") || strings.Contains(text, "NEEDS YOU") {
+		t.Errorf("frame shows a task or a heading with none:\n%s", text)
 	}
 }
 

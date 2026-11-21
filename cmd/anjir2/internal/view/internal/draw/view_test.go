@@ -37,20 +37,17 @@ func applyAll(t *testing.T, v View, s board.Snapshot, room int, steps []keyStep)
 
 // TestApplyUpDownStopAtTheEnds: the first Up keeps the first task, Down moves
 // by one task through the display order, and Down at the last task stays on it.
-// The full layout shows the task order T-4, T-6, T-7, T-3, T-2, T-1, T-5.
+// Only the tasks with a grid or by-name row are selectable: T-4, T-6, T-7; the
+// finished rows are not.
 func TestApplyUpDownStopAtTheEnds(t *testing.T) {
 	s, room := frameSnapshot(), BodyRoom(frameSnapshot(), 40)
 	applyAll(t, View{}, s, room, []keyStep{
 		{term.KeyUp, "T-4"},
 		{term.KeyDown, "T-6"},
 		{term.KeyDown, "T-7"},
-		{term.KeyDown, "T-3"},
-		{term.KeyDown, "T-2"},
-		{term.KeyDown, "T-1"},
-		{term.KeyDown, "T-5"},
-		{term.KeyDown, "T-5"},
-		{term.KeyUp, "T-1"},
-		{term.KeyUp, "T-2"},
+		{term.KeyDown, "T-7"},
+		{term.KeyUp, "T-6"},
+		{term.KeyUp, "T-4"},
 	})
 }
 
@@ -60,10 +57,8 @@ func TestApplyUpDownStopAtTheEnds(t *testing.T) {
 func TestApplyPageAndHomeEnd(t *testing.T) {
 	s := frameSnapshot()
 	applyAll(t, View{}, s, 4, []keyStep{
-		{term.KeyPageDown, "T-3"},
-		{term.KeyPageDown, "T-5"},
-		{term.KeyPageDown, "T-5"},
-		{term.KeyPageUp, "T-7"},
+		{term.KeyPageDown, "T-7"},
+		{term.KeyPageDown, "T-7"},
 		{term.KeyPageUp, "T-4"},
 		{term.KeyPageUp, "T-4"},
 	})
@@ -72,7 +67,7 @@ func TestApplyPageAndHomeEnd(t *testing.T) {
 		{term.KeyPageDown, "T-7"},
 	})
 	applyAll(t, View{}, s, 4, []keyStep{
-		{term.KeyEnd, "T-5"},
+		{term.KeyEnd, "T-7"},
 		{term.KeyHome, "T-4"},
 		{term.KeyHome, "T-4"},
 	})
@@ -150,8 +145,8 @@ func TestApplyEmptySnapshot(t *testing.T) {
 	}
 }
 
-// longList is a snapshot of n FLOW tasks, each with a title row and a stage
-// row in the full layout.
+// longList is a snapshot of n working tasks, each with a by-name or grid row in
+// the full layout.
 func longList(n int) board.Snapshot {
 	var items []board.Item
 	for i := 1; i <= n; i++ {
@@ -194,26 +189,26 @@ func checkWindow(t *testing.T, s board.Snapshot, v View, room int) {
 }
 
 // TestApplyTopFollowsTheSelection: on a list longer than the room, Top follows
-// the selection down and up, and moves only as far as it must.
+// the selection down and up, and moves only as far as it must. The body is a
+// grid header and one row per task (no run, no "└" rows), so a list of 40 has
+// 41 rows in a window of 33.
 func TestApplyTopFollowsTheSelection(t *testing.T) {
-	s := longList(20)
+	s := longList(40)
 	room := BodyRoom(s, 40)
-	// The body is a heading and two rows per task: 41 rows, and the window is
-	// the body room less the feed's rows.
 	last := len(bodyLines(s, 0, time.Time{}, false, "", room)) - bodyWindow(false, room)
 	v := View{}.Place(s, 40)
-	v = applyAll(t, v, s, room, []keyStep{{term.KeyEnd, "T-20"}})
+	v = applyAll(t, v, s, room, []keyStep{{term.KeyEnd, "T-40"}})
 	if v.Top != last {
 		t.Errorf("End: Top %d, want %d (the last rows of the body)", v.Top, last)
 	}
 	checkWindow(t, s, v, room)
-	v = applyAll(t, v, s, room, []keyStep{{term.KeyUp, "T-19"}})
+	v = applyAll(t, v, s, room, []keyStep{{term.KeyUp, "T-39"}})
 	if v.Top != last {
-		t.Errorf("Up to T-19 moved Top to %d, want %d: T-19 is inside the window", v.Top, last)
+		t.Errorf("Up to T-39 moved Top to %d, want %d: T-39 is inside the window", v.Top, last)
 	}
 	v = applyAll(t, v, s, room, []keyStep{{term.KeyHome, "T-1"}})
 	if v.Top != 1 {
-		t.Errorf("Home: Top %d, want 1 (T-1's title row is row 1 of the body)", v.Top)
+		t.Errorf("Home: Top %d, want 1 (T-1's row is row 1 of the body)", v.Top)
 	}
 	v = applyAll(t, v, s, room, []keyStep{{term.KeyHome, "T-1"}})
 	if v.Top != 1 {
@@ -252,12 +247,12 @@ func TestApplyTopInvariantForEveryStep(t *testing.T) {
 }
 
 // TestRenderViewHonorsSelectionAndTop: RenderView draws the body from Top, and
-// the selected task's title row is marked, while a stale selection is not.
+// the selected task's row is marked, while a stale selection is not.
 func TestRenderViewHonorsSelectionAndTop(t *testing.T) {
 	s := longList(20)
 	v := View{Selected: "T-20", Top: 9}
 	lines := strings.Split(RenderView(s, v, 60, 40, frameNow(), false), "\n")
-	if !slices.Contains(lines, "> T-20  a task  one-shot") {
+	if !slices.Contains(lines, "> T-20 ▸ write  a task") {
 		t.Errorf("selected T-20 not marked at its row:\n%s", strings.Join(lines, "\n"))
 	}
 	stale := strings.Split(RenderView(s, View{Selected: "T-99"}, 60, 40, frameNow(), false), "\n")

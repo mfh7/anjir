@@ -56,20 +56,21 @@ func fixture() (board.Snapshot, time.Time) {
 	return s, at(14, 5, 9)
 }
 
-// TestRenderGolden: the whole full frame at 80 by 24: the one-line header, each group with its heading and rows, the reason line of
-// the NEEDS YOU task, and the feed with all six entries, newest first.
+// TestRenderGolden: the whole full frame at 80 by 24: the one-line header, the
+// open tasks as a grid (its stages are all "-", the fixture has none), the
+// finished rows, and the feed with all six entries, newest first.
 func TestRenderGolden(t *testing.T) {
 	s, now := fixture()
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ AnjiR!  📦 x  · test  🐕 off",
-		"NEEDS YOU (1)",
-		"T-4  fix the login  reviewed  3m00s",
-		"    escalate watchdog: waiting for folder trust",
-		"FLOW (1)",
-		"T-5  add the board  one-shot  1m09s",
-		"DONE (1)",
+		"",
+		"task  title                  tier      write test review fix verify land   time",
+		"T-4   fix the login          reviewed    -    -     -     -    -     -    3m00s",
+		"      └ stopped: watchdog: waiting for folder trust",
+		"T-5   add the board          one-shot    -    -     -     -    -     -    1m09s",
+		"      └ code-writer pi/qwen",
+		"",
 		"✓ T-3  old change  30m00s  landed",
-		"CLOSED (1)",
 		"- T-2  closed task  30m00s  no longer needed",
 		"",
 		"ACTIVITY",
@@ -100,8 +101,8 @@ func TestRenderFeedFillsRemainingHeight(t *testing.T) {
 }
 
 // TestRenderNeverExceedsHeight: a short terminal keeps only the first lines.
-// The compact layout of this fixture is six body rows and three feed rows, so
-// it stops there.
+// The compact layout of this fixture is the header, the by-name rows with their
+// "└" rows and the done row (nine lines), so it stops there.
 func TestRenderNeverExceedsHeight(t *testing.T) {
 	s, now := fixture()
 	for h := 1; h <= 25; h++ {
@@ -109,20 +110,21 @@ func TestRenderNeverExceedsHeight(t *testing.T) {
 			t.Errorf("height %d: %d lines", h, n)
 		}
 	}
-	if n := len(strings.Split(Render(s, 80, 10, now, false), "\n")); n != 10 {
-		t.Errorf("height 10: %d lines, want the 6 compact body rows and 3 feed rows", n)
+	if n := len(strings.Split(Render(s, 80, 10, now, false), "\n")); n != 9 {
+		t.Errorf("height 10: %d lines, want the 5 compact body rows and 3 feed rows", n)
 	}
 }
 
 // TestRenderCutsTitleByRunes: a title of multi-byte runes is cut to the room
 // left, by runes, with the ellipsis at the cut, and the row is exactly the
-// width in runes.
+// width in runes. At 61 columns the body is the by-name rows: "<id> <symbol>
+// <stage>  <title>  <time>".
 func TestRenderCutsTitleByRunes(t *testing.T) {
 	s, now := fixture()
 	s.Groups[0].Items[0].Title = strings.Repeat("日本語", 20)
 	lines := strings.Split(Render(s, 61, 20, now, false), "\n") // lines are cut to width-1
-	// Room for the title: 60 - 3 (id) - 2 - 10 ("  reviewed") - 7 ("  3m00s") = 38.
-	want := "T-4  " + strings.Repeat("日本語", 12) + "日…  reviewed  3m00s"
+	// Room for the title: 60 - 9 ("T-4 - -  ") - 7 ("  3m00s") = 44.
+	want := "T-4 - -  " + strings.Repeat("日本語", 14) + "日…  3m00s"
 	if lines[2] != want {
 		t.Errorf("line = %q\nwant   %q", lines[2], want)
 	}

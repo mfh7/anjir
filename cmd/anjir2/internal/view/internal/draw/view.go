@@ -98,25 +98,32 @@ func (v View) settle(s board.Snapshot, room int) View {
 			v.Selected = ids[0]
 		}
 	}
-	// The full layout gives the feed its rows first, so the selection scrolls
-	// within the same window the frame draws.
+	// The layout here is decided without the frame's width, so its rows can
+	// differ from the frame's by the grid header. RenderView settles Top again
+	// against the body it actually draws, which is what the screen shows.
 	budget := room
 	body := bodyLines(s, 0, time.Time{}, v.compact, "", room)
 	if !v.compact {
 		budget = max(room-feedMinRows, 0)
 		body = fitFull(body, budget, s)
 	}
-	v.Top = clampTop(v.Top, len(body), budget)
-	if first, last := itemSpan(body, v.Selected); first >= 0 && budget > 0 {
-		if last >= v.Top+budget {
-			v.Top = last - budget + 1
+	v.Top = keepTop(body, budget, v.Selected, v.Top)
+	return v
+}
+
+// keepTop moves top as little as it can so the rows of the selected task sel
+// ("": none) sit within budget rows of body, and top stays within the body.
+func keepTop(body []row, budget int, sel string, top int) int {
+	top = clampTop(top, len(body), budget)
+	if first, last := itemSpan(body, sel); first >= 0 && budget > 0 {
+		if last >= top+budget {
+			top = last - budget + 1
 		}
-		if first < v.Top {
-			v.Top = first
+		if first < top {
+			top = first
 		}
 	}
-	v.Top = clampTop(v.Top, len(body), budget)
-	return v
+	return clampTop(top, len(body), budget)
 }
 
 // clampTop is top kept within a body of n rows shown in room rows: from 0 to
@@ -125,36 +132,17 @@ func clampTop(top, n, room int) int {
 	return min(max(top, 0), max(n-room, 0))
 }
 
-// selectable is the ids of the tasks that have their own row in the frame, in
-// display order. The compact layout shows no CLOSED task, and its DONE summary
-// is one row for the whole group, so neither has selectable rows. In the full
-// layout the body is shortened to leave the feed its room; a task behind
-// "+N more" has no row and is not selectable.
+// selectable is the ids of the tasks that have a grid or by-name row in the
+// frame, in display order: NEEDS YOU first, then WORKING, or the last finished
+// tasks on an idle board. A finished task's row under DONE or CLOSED is not
+// selectable, and the compact layout shows neither.
 func selectable(s board.Snapshot, compact bool, room int) []string {
-	var ids []string
-	flow := flowLast(s, compact)
-	for _, it := range flow {
+	tasks, _ := taskItems(s)
+	ids := make([]string, 0, len(tasks))
+	for _, it := range tasks {
 		ids = append(ids, it.ID)
 	}
-	for _, g := range s.Groups {
-		if compact && (g.Name == board.GroupDone || g.Name == board.GroupClosed) {
-			continue
-		}
-		for _, it := range withoutIDs(displayItems(g), flow) {
-			ids = append(ids, it.ID)
-		}
-	}
-	if compact || room < 1 {
-		return ids
-	}
-	body := fitFull(bodyLines(s, 0, time.Time{}, false, "", room), max(room-feedMinRows, 0), s)
-	shown := make(map[string]bool, len(body))
-	for _, r := range body {
-		if r.title {
-			shown[r.id] = true
-		}
-	}
-	return slices.DeleteFunc(ids, func(id string) bool { return !shown[id] })
+	return ids
 }
 
 // itemSpan is the index of the first and the last row of task id in body, or

@@ -3,6 +3,7 @@ package draw
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -12,10 +13,10 @@ import (
 	"github.com/mfh7/anjir/v2/internal/board"
 )
 
-// TestRenderViewGoldenScrolledList: a compact list of ten FLOW tasks in 60 by 14,
-// with the last task selected through Apply. The body starts at row 2 (Top 2):
-// the team line and the NEEDS YOU heading scroll out of the body, and the
-// header and the status line stay.
+// TestRenderViewGoldenScrolledList: a compact list of eleven tasks in 60 by 14,
+// with the last task selected through Apply. The body does not fit, so the
+// compact fit drops the "└" rows oldest first; the header and the status line
+// stay.
 func TestRenderViewGoldenScrolledList(t *testing.T) {
 	s := frameSnapshot()
 	for i := 20; i < 28; i++ {
@@ -26,24 +27,24 @@ func TestRenderViewGoldenScrolledList(t *testing.T) {
 		})
 	}
 	v, _ := View{}.Place(s, 14).Apply(term.KeyEnd, s, BodyRoom(s, 14))
-	if v.Selected != "T-27" || v.Top != 2 {
-		t.Fatalf("End: selected %q, Top %d; want T-27 and 2", v.Selected, v.Top)
+	if v.Selected != "T-27" || v.Top != 0 {
+		t.Fatalf("End: selected %q, Top %d; want T-27 and 0", v.Selected, v.Top)
 	}
 	got := RenderView(s, v, 60, 14, frameNow(), false)
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off",
-		"  T-4  fix the login  reviewed  5m09s",
-		"FLOW (10)",
-		"  T-6  add the board  one-shot  1m09s",
-		"  T-7  tidy the ledger notes and the boar…  reviewed  0m29s",
-		"  T-20  queued task  one-shot",
-		"  T-21  queued task  one-shot",
-		"  T-22  queued task  one-shot",
-		"  T-23  queued task  one-shot",
-		"  T-24  queued task  one-shot",
-		"  T-25  queued task  one-shot",
-		"  T-26  queued task  one-shot",
-		"> T-27  queued task  one-shot",
+		"team  ? unknown  ✗ gone  ● working  ● working  ○ idle",
+		"  T-4 ✗ verify  fix the login                         5m09s",
+		"  T-6 ▸ test    add the board                         1m09s",
+		"  T-7 ▸ write   tidy the ledger notes and the board…  0m29s",
+		"  T-20 ▸ write   queued task",
+		"  T-21 ▸ write   queued task",
+		"  T-22 ▸ write   queued task",
+		"  T-23 ▸ write   queued task",
+		"  T-24 ▸ write   queued task",
+		"  T-25 ▸ write   queued task",
+		"  T-26 ▸ write   queued task",
+		"> T-27 ▸ write   queued task",
 		"watchdog: running (heartbeat 12s ago)",
 	}, "\n")
 	if got != want {
@@ -64,20 +65,14 @@ func trimLines(frame string) string {
 var sgrRE = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
 // TestRenderViewColorKeepsPlainText: with colors, every frame of the golden set
-// is the plain frame once its styles are removed, the selected row is in reverse
-// video from its first column to the width, and no other task row is.
+// is the plain frame once its styles are removed, the selected task's row is in
+// reverse video from its first column to the width, and no other row is. Only
+// the tasks with a grid or by-name row are selectable: T-4, T-6 and T-7; the
+// finished rows are not.
 func TestRenderViewColorKeepsPlainText(t *testing.T) {
 	s := frameSnapshot()
 	for _, size := range [][2]int{{100, 40}, {80, 24}, {60, 14}} {
-		// The compact layout has no row for CLOSED, and its DONE summary is not
-		// a task row. In a full frame whose body does not fit beside the feed,
-		// DONE and CLOSED are shortened first, so their older tasks have no row
-		// on screen there either.
-		sels := []string{"T-4", "T-6", "T-7"}
-		if size[1] >= 40 {
-			sels = []string{"T-4", "T-1", "T-5", "T-6", "T-7"}
-		}
-		for _, sel := range sels {
+		for _, sel := range []string{"T-4", "T-6", "T-7"} {
 			v := View{Selected: sel}
 			plain := RenderView(s, v, size[0], size[1], frameNow(), false)
 			colored := RenderView(s, v, size[0], size[1], frameNow(), true)
@@ -103,5 +98,33 @@ func TestRenderViewColorKeepsPlainText(t *testing.T) {
 				t.Errorf("%dx%d %s: %d reverse rows, want 1", size[0], size[1], sel, marked)
 			}
 		}
+	}
+}
+
+// TestSettleUsesTheGridRows: many working tasks in a pane wide enough for the
+// grid: settling Place and then End puts the last task's row in the frame, with
+// the selection marker. Settle and the render must use one row geometry, the
+// frame's at its real width, so the grid header does not push the selection
+// out of the window.
+func TestSettleUsesTheGridRows(t *testing.T) {
+	s := frameSnapshot()
+	s.Team = nil
+	s.Groups = []board.Group{{Name: board.GroupWorking}}
+	for i := 9; i <= 34; i++ {
+		s.Groups[0].Items = append(s.Groups[0].Items, board.Item{
+			ID: fmt.Sprintf("T-%d", i), Title: "queued task", Tier: "one-shot", Status: "working",
+			Created: at(14, 0, 0),
+			Stages:  []board.Stage{{Name: "write", State: board.StateActive}},
+		})
+	}
+	v, _ := View{}.Place(s, 17).Apply(term.KeyEnd, s, BodyRoom(s, 17))
+	if v.Selected != "T-34" {
+		t.Fatalf("End: selected %q, want T-34", v.Selected)
+	}
+	frame := RenderView(s, v, 100, 17, frameNow(), false)
+	if !slices.ContainsFunc(strings.Split(frame, "\n"), func(l string) bool {
+		return strings.HasPrefix(l, "> T-34 ")
+	}) {
+		t.Errorf("the selected row is not in the frame:\n%s", frame)
 	}
 }

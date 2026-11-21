@@ -478,6 +478,45 @@ func TestUnknownLinesIgnored(t *testing.T) {
 	}
 }
 
+func TestCurrentStage(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		stages []Stage
+		want   string
+		ok     bool
+	}{
+		{"active first", []Stage{
+			{Name: "write", State: StateDone},
+			{Name: "test", State: StateActive},
+			{Name: "land", State: StateWaiting},
+		}, "test", true},
+		{"failed before waiting", []Stage{
+			{Name: "write", State: StateDone},
+			{Name: "test", State: StateFailed},
+			{Name: "land", State: StateWaiting},
+		}, "test", true},
+		{"first waiting", []Stage{
+			{Name: "write", State: StateDone},
+			{Name: "test", State: StateDone},
+			{Name: "land", State: StateWaiting},
+		}, "land", true},
+		{"all done keeps the last", []Stage{
+			{Name: "write", State: StateDone},
+			{Name: "test", State: StateDone},
+			{Name: "land", State: StateDone},
+		}, "land", true},
+		{"no stages", nil, "", false},
+		{"empty stages", []Stage{}, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := CurrentStage(tc.stages)
+			if ok != tc.ok || got.Name != tc.want {
+				t.Errorf("CurrentStage = (%+v, %v), want (%q, %v)", got, ok, tc.want, tc.ok)
+			}
+		})
+	}
+}
+
 func TestActiveStage(t *testing.T) {
 	t.Run("returns active stage", func(t *testing.T) {
 		stages := []Stage{

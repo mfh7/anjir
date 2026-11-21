@@ -1,0 +1,297 @@
+package draw
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/mfh7/anjir/v2/internal/board"
+)
+
+// specSnapshot is a board whose only task is a spec parent at its children.
+func specSnapshot() board.Snapshot {
+	return board.Snapshot{Repo: "/r/shop", Groups: []board.Group{{Name: board.GroupWorking, Items: []board.Item{{
+		ID: "T-9", Title: "a spec task", Tier: "spec", Status: "working", Created: at(14, 0, 0),
+		Stages: []board.Stage{
+			{Name: "plan", State: board.StateDone},
+			{Name: "children", State: board.StateActive, Note: "2/3"},
+			{Name: "land", State: board.StateWaiting},
+		},
+	}}}}}
+}
+
+// blockingSnapshot is a board whose only task got a blocking review verdict.
+func blockingSnapshot() board.Snapshot {
+	return board.Snapshot{Repo: "/r/shop", Groups: []board.Group{{Name: board.GroupWorking, Items: []board.Item{{
+		ID: "T-9", Title: "a reviewed task", Tier: "reviewed", Status: "review", Created: at(14, 0, 0),
+		Stages: []board.Stage{
+			{Name: "write", State: board.StateDone}, {Name: "test", State: board.StateDone},
+			{Name: "review", State: board.StateDone, Note: "blocking"}, {Name: "land", State: board.StateWaiting},
+		},
+	}}}}}
+}
+
+// oneShotSnapshot is a board whose only task is one-shot, so it has no review
+// and, not having needed them, no fix and no verify either.
+func oneShotSnapshot() board.Snapshot {
+	return board.Snapshot{Repo: "/r/shop", Groups: []board.Group{{Name: board.GroupWorking, Items: []board.Item{{
+		ID: "T-9", Title: "a small task", Tier: "one-shot", Status: "working", Created: at(14, 0, 0),
+		Stages: []board.Stage{
+			{Name: "write", State: board.StateDone}, {Name: "test", State: board.StateActive},
+			{Name: "land", State: board.StateWaiting},
+		},
+	}}}}}
+}
+
+// noStagesSnapshot is a board whose only task has no stage at all: an unknown
+// state the stages do not cover.
+func noStagesSnapshot(tier string) board.Snapshot {
+	return board.Snapshot{Repo: "/r/shop", Groups: []board.Group{{Name: board.GroupWorking, Items: []board.Item{{
+		ID: "T-9", Title: "mystery task", Tier: tier, Status: "working", Created: at(14, 0, 0),
+	}}}}}
+}
+
+// TestGridWidthBoundary: the grid is drawn from the first pane wide enough for
+// its columns and a minTitle title, and the by-name rows below it, with and
+// without a selection.
+func TestGridWidthBoundary(t *testing.T) {
+	s := frameSnapshot()
+	tasks, _ := taskItems(s)
+	w := gridWidth(tasks, frameNow()) + 1 // lines are one cell narrower than the pane
+	for _, tc := range []struct {
+		pane     int
+		sel      string
+		wantGrid bool
+	}{
+		{w - 1, "", false},
+		{w, "", true},
+		{w, "T-4", false},
+		{w + 2, "T-4", true},
+	} {
+		lines := strings.Split(RenderView(s, View{Selected: tc.sel}, tc.pane, 40, frameNow(), false), "\n")
+		hasHeader := slices.ContainsFunc(lines, func(l string) bool {
+			return strings.HasPrefix(l, "task  title") || strings.HasPrefix(l, "  task  title")
+		})
+		hasByName := slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(strings.TrimPrefix(l, "> "), "T-4 ✗ verify") })
+		if hasHeader != tc.wantGrid || hasByName == tc.wantGrid {
+			t.Errorf("pane %d sel %q: header %t, by-name %t, want grid %t:\n%s", tc.pane, tc.sel, hasHeader, hasByName, tc.wantGrid, strings.Join(lines, "\n"))
+		}
+	}
+}
+
+// TestOneShotRowDashes: a one-shot row shows "-" in the review, fix and verify
+// columns: the task has no such stage.
+func TestOneShotRowDashes(t *testing.T) {
+	lines := strings.Split(Render(oneShotSnapshot(), 100, 40, frameNow(), false), "\n")
+	want := "T-9   a small task                               one-shot    ✓    ▸     -     -    -     ·    5m09s"
+	if !slices.Contains(lines, want) {
+		t.Errorf("one-shot row missing:\n%s", strings.Join(lines, "\n"))
+	}
+}
+
+// TestReviewBlockingCellShowsX: a review that ended blocking shows "✗" in its
+// column, in red with colors.
+func TestReviewBlockingCellShowsX(t *testing.T) {
+	lines := strings.Split(Render(blockingSnapshot(), 100, 40, frameNow(), false), "\n")
+	if !slices.ContainsFunc(lines, func(l string) bool {
+		return strings.HasPrefix(l, "T-9") && strings.Contains(l, "✗") && !strings.Contains(l, "verify")
+	}) {
+		t.Errorf("no blocking review cell:\n%s", strings.Join(lines, "\n"))
+	}
+	colored := Render(blockingSnapshot(), 100, 40, frameNow(), true)
+	if !strings.Contains(colored, red+"  ✗   "+reset) {
+		t.Errorf("blocking cell not red:\n%q", colored)
+	}
+}
+
+// TestSpecRowShowsTheSpan: a spec task's six stage columns are one text span of
+// its stages, cut to the span's width.
+func TestSpecRowShowsTheSpan(t *testing.T) {
+	lines := strings.Split(Render(specSnapshot(), 100, 40, frameNow(), false), "\n")
+	if !slices.Contains(lines, "T-9   a spec task                                    spec  plan ✓ · children ▸ (2/3) · land…  5m09s") {
+		t.Errorf("spec row without its stage span:\n%s", strings.Join(lines, "\n"))
+	}
+}
+
+// TestIdleGridIsDimAndSelectable: the idle board's grid is drawn dim, has no
+// "└" rows, and its tasks are the selection.
+func TestIdleGridIsDimAndSelectable(t *testing.T) {
+	s := idleSnapshot()
+	plain := Render(s, 80, 40, frameNow(), false)
+	if !strings.Contains(plain, "T-4   fourth                one-shot") {
+		t.Errorf("idle grid row missing:\n%s", plain)
+	}
+	if strings.Contains(plain, "└") {
+		t.Errorf("idle grid has a \"└\" row:\n%s", plain)
+	}
+	colored := Render(s, 80, 40, frameNow(), true)
+	if !strings.Contains(colored, dim+"T-4 ") {
+		t.Errorf("idle grid row not dim:\n%q", colored)
+	}
+	found := false
+	for _, line := range strings.Split(colored, "\n") {
+		if !strings.HasPrefix(sgrRE.ReplaceAllString(line, ""), "task") {
+			continue
+		}
+		if strings.Contains(line, bold) {
+			t.Errorf("idle grid header not dim:\n%q", line)
+		}
+		found = true
+	}
+	if !found {
+		t.Errorf("no grid header in the idle frame:\n%s", colored)
+	}
+	if want := []string{"T-4", "T-3", "T-2"}; !slices.Equal(selectable(s, false, 40), want) {
+		t.Errorf("selectable %v, want %v", selectable(s, false, 40), want)
+	}
+}
+
+// TestNoStagesRow: a task whose stages are unknown (Change 13): all six grid
+// cells are "-", the tier text cut to eight cells or "-" when empty, and the
+// "└" row from it.Run without a stage, or none at all; the by-name row shows
+// "-" for the symbol and the stage.
+func TestNoStagesRow(t *testing.T) {
+	for _, tc := range []struct {
+		tier, run string
+		grid      []string
+		byName    []string
+	}{
+		{"exotic", "", []string{
+			"task  title                                        tier    write test review fix verify land   time",
+			"T-9   mystery task                                 exotic    -    -     -     -    -     -    5m09s",
+		}, []string{"T-9 - -  mystery task"}},
+		{"exotic", "code-writer pi / qwen", []string{
+			"T-9   mystery task                                 exotic    -    -     -     -    -     -    5m09s",
+			"      └ code-writer pi/qwen",
+		}, []string{"T-9 - -  mystery task", "    └ code-writer pi/qwen"}},
+		{"", "", []string{
+			"T-9   mystery task                                   -       -    -     -     -    -     -    5m09s",
+		}, []string{"T-9 - -  mystery task"}},
+		{"", "code-writer pi / qwen", []string{
+			"T-9   mystery task                                   -       -    -     -     -    -     -    5m09s",
+			"      └ code-writer pi/qwen",
+		}, []string{"T-9 - -  mystery task", "    └ code-writer pi/qwen"}},
+	} {
+		s := noStagesSnapshot(tc.tier)
+		s.Groups[0].Items[0].Run = tc.run
+		lines := strings.Split(Render(s, 100, 40, frameNow(), false), "\n")
+		for _, want := range tc.grid {
+			if !slices.Contains(lines, want) {
+				t.Errorf("tier %q run %q: grid lacks %q:\n%s", tc.tier, tc.run, want, strings.Join(lines, "\n"))
+			}
+		}
+		if tc.run == "" && slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, "└") }) {
+			t.Errorf("tier %q run %q: grid draws a \"└\" row without a run or team member:\n%s", tc.tier, tc.run, strings.Join(lines, "\n"))
+		}
+		lines = strings.Split(Render(s, 60, 20, frameNow(), false), "\n")
+		for _, want := range tc.byName {
+			if !slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(l, want) }) {
+				t.Errorf("tier %q run %q: by-name lacks %q:\n%s", tc.tier, tc.run, want, strings.Join(lines, "\n"))
+			}
+		}
+	}
+	if st, ok := board.CurrentStage(nil); ok || st.Name != "" {
+		t.Errorf("CurrentStage(nil) = %q, %t", st.Name, ok)
+	}
+	if st, ok := board.CurrentStage([]board.Stage{}); ok {
+		t.Errorf("CurrentStage(empty) = %q, %t", st.Name, ok)
+	}
+}
+
+// TestNoFrameHasTheOldBoard: over the whole size grid no frame draws a NEEDS
+// YOU, a FLOW or a single-letter stage column, or a group heading with a count.
+func TestNoFrameHasTheOldBoard(t *testing.T) {
+	singles := []string{" w ", " t ", " f ", " r ", " l "}
+	for w := 1; w <= 120; w += 7 {
+		for h := 1; h <= 50; h += 5 {
+			frame := Render(frameSnapshot(), w, h, frameNow(), false)
+			for _, banned := range []string{"NEEDS YOU (", "FLOW (", "FLOW (last"} {
+				if strings.Contains(frame, banned) {
+					t.Fatalf("%dx%d: frame has %q:\n%s", w, h, banned, frame)
+				}
+			}
+			for _, line := range strings.Split(frame, "\n") {
+				if strings.Contains(line, "NEEDS YOU") || strings.Contains(line, "DONE (") || strings.Contains(line, "CLOSED (") {
+					t.Fatalf("%dx%d: frame has a group heading: %q", w, h, line)
+				}
+				for _, s := range singles {
+					if strings.HasPrefix(strings.TrimLeft(line, "> "), s) && len(strings.TrimSpace(strings.TrimLeft(line, "> "))) <= 20 {
+						t.Fatalf("%dx%d: frame may have a single-letter stage column: %q", w, h, line)
+					}
+				}
+			}
+		}
+	}
+}
+
+// wideTitleSnapshot is a board whose two tasks have titles wider than the
+// title column: one of sixty emoji and one of CJK text, two cells per rune
+// each.
+func wideTitleSnapshot() board.Snapshot {
+	stages := []board.Stage{
+		{Name: "write", State: board.StateDone},
+		{Name: "test", State: board.StateActive},
+		{Name: "land", State: board.StateWaiting},
+	}
+	return board.Snapshot{Repo: "/r/shop", Groups: []board.Group{{Name: board.GroupWorking, Items: []board.Item{
+		{
+			ID: "T-1", Title: strings.Repeat("\U0001F42B", 60), Tier: "one-shot", Status: "working",
+			Created: at(14, 0, 0), Stages: stages,
+		},
+		{
+			ID: "T-2", Title: strings.Repeat("整備", 40), Tier: "one-shot", Status: "working",
+			Created: at(14, 0, 0), Stages: stages,
+		},
+	}}}}
+}
+
+// TestWideTitleKeepsTheColumns: titles of emoji and CJK text are cut by
+// cells, not runes, so the stage cells and the time stay in their columns:
+// in the grid at 100 columns, and in the by-name rows at 60.
+func TestWideTitleKeepsTheColumns(t *testing.T) {
+	lines := strings.Split(Render(wideTitleSnapshot(), 100, 40, frameNow(), false), "\n")
+	for _, id := range []string{"T-1", "T-2"} {
+		line := ""
+		for _, l := range lines {
+			if strings.HasPrefix(l, id+" ") {
+				line = l
+				break
+			}
+		}
+		if line == "" {
+			t.Fatalf("%s: no grid row:\n%s", id, strings.Join(lines, "\n"))
+		}
+		row := strings.TrimRight(line, " ")
+		if !strings.HasSuffix(row, "5m09s") {
+			t.Errorf("%s: grid row lost the time column: %q", id, row)
+		}
+		for _, mark := range []string{"✓", "▸", "·", "-"} {
+			if !strings.Contains(row, mark) {
+				t.Errorf("%s: grid row lost a stage cell %q: %q", id, mark, row)
+			}
+		}
+		if w := Cells(row); w != 99 {
+			t.Errorf("%s: grid row is %d cells, want 99: %q", id, w, row)
+		}
+	}
+	lines = strings.Split(Render(wideTitleSnapshot(), 60, 20, frameNow(), false), "\n")
+	for _, id := range []string{"T-1", "T-2"} {
+		found := false
+		for _, l := range lines {
+			if !strings.HasPrefix(l, id+" ") {
+				continue
+			}
+			found = true
+			row := strings.TrimRight(l, " ")
+			if !strings.Contains(row, "▸ test") {
+				t.Errorf("%s: by-name row lost its stage: %q", id, row)
+			}
+			if !strings.HasSuffix(row, "5m09s") {
+				t.Errorf("%s: by-name row lost the time column: %q", id, row)
+			}
+		}
+		if !found {
+			t.Fatalf("%s: no by-name row:\n%s", id, strings.Join(lines, "\n"))
+		}
+	}
+}

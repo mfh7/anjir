@@ -1,6 +1,7 @@
 package draw
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +19,8 @@ func watchdogFrame(w watchdogstate.Watchdog, now func() (board.Snapshot, time.Ti
 }
 
 // TestRenderWatchdogLineGolden: the status line sits at the bottom of the
-// frame in all three states, and a stale one also marks the NEEDS YOU heading.
+// frame in all three states, and a stale one also stands right above the first
+// task row, whose NEEDS YOU heading is gone.
 func TestRenderWatchdogLineGolden(t *testing.T) {
 	const (
 		running   = "watchdog: running (heartbeat 12s ago)"
@@ -49,18 +51,19 @@ func TestRenderWatchdogLineGolden(t *testing.T) {
 			if !tt.w.Stale {
 				return
 			}
-			// Stale also marks the NEEDS YOU heading, one line under it.
-			idx := -1
-			for i, line := range lines {
-				if strings.HasPrefix(line, board.GroupNeeds+" (") {
-					idx = i
+			// Stale also stands right above the first task row: the grid header
+			// on a wide pane, the by-name row on a narrow one.
+			for _, width := range []int{80, 60} {
+				s, now := fixture()
+				s.Watchdog = tt.w
+				lines := strings.Split(Render(s, width, 24, now, false), "\n")
+				idx := slices.Index(lines, tt.w.Line)
+				if idx < 0 || idx == len(lines)-1 {
+					t.Fatalf("width %d: stale frame has no marker above the tasks:\n%s", width, strings.Join(lines, "\n"))
 				}
-			}
-			if idx < 0 {
-				t.Fatalf("stale frame has no %s heading:\n%s", board.GroupNeeds, strings.Join(lines, "\n"))
-			}
-			if lines[idx+1] != tt.w.Line {
-				t.Errorf("marker under %q = %q, want %q", lines[idx], lines[idx+1], tt.w.Line)
+				if next := lines[idx+1]; !strings.HasPrefix(next, "task  title") && !strings.HasPrefix(next, "T-4 ") {
+					t.Errorf("width %d: marker at %d is not above the first task row (%q):\n%s", width, idx, next, strings.Join(lines, "\n"))
+				}
 			}
 		})
 	}

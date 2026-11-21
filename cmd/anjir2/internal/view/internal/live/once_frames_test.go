@@ -176,11 +176,12 @@ func TestPaintedRowKeepsItsLastCharacter(t *testing.T) {
 			t.Errorf("width %d: first text row has %d cells, want %d", width, n, width-1)
 		}
 	}
-	// A title row of the board that fills the width keeps its tail.
+	// A title row of the board that fills the width keeps its tail. At 60
+	// columns the body is the by-name rows, so the tail is the elapsed time.
 	s := frameSnapshot()
 	s.Groups[1].Items[1].Title = strings.Repeat("t", 200)
 	painted := paintFrame(draw.Render(s, 60, 40, frameNow(), false))
-	if !strings.Contains(painted, "…  reviewed  0m29s\x1b[K\n") {
+	if !strings.Contains(painted, "…  0m29s\x1b[K\n") {
 		t.Errorf("title row lost its tail: %q", painted)
 	}
 	// Width 1 keeps its minimum: one cell.

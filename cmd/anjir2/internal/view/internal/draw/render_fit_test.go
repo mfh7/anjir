@@ -101,19 +101,18 @@ func TestRenderKeepsActivityRoom(t *testing.T) {
 	}
 }
 
-// TestRenderShortenedFinishedTasksAreNotSelectable: a task behind "+3 more" has
-// no row, so the view cannot select it; the newest two of the group stay.
+// TestRenderShortenedFinishedTasksAreNotSelectable: only the tasks with a grid
+// or by-name row are selectable. A finished task behind "+3 more" has no row, and
+// even the finished rows the frame shows are not selectable.
 func TestRenderShortenedFinishedTasksAreNotSelectable(t *testing.T) {
 	s := fullBoardSnapshot()
 	ids := selectable(s, false, BodyRoom(s, 23))
+	if want := []string{"T-4", "T-5", "T-6", "T-7"}; !slices.Equal(ids, want) {
+		t.Fatalf("selectable %v, want the NEEDS YOU tasks %v", ids, want)
+	}
 	for _, hidden := range []string{"T-1", "T-2", "T-3", "T-8", "T-9", "T-10"} {
 		if slices.Contains(ids, hidden) {
-			t.Errorf("%s is selectable behind \"+3 more\"", hidden)
-		}
-	}
-	for _, shown := range []string{"T-4", "T-5", "T-11", "T-12"} {
-		if !slices.Contains(ids, shown) {
-			t.Errorf("%s is not selectable, want it among the newest two of its group", shown)
+			t.Errorf("%s is selectable though no finished task has a row", hidden)
 		}
 	}
 }
@@ -130,13 +129,13 @@ func TestRenderCompactActivity(t *testing.T) {
 	if strings.Contains(strings.Join(lines, "\n"), "ACTIVITY") {
 		t.Errorf("compact frame has the ACTIVITY heading:\n%s", strings.Join(lines, "\n"))
 	}
-	// A body of twelve title rows fills the compact frame; no row is left.
-	s = flatList(12)
+	// A body of thirteen by-name rows fills the compact frame; no row is left.
+	s = flatList(13)
 	if got := feedEntries(strings.Split(Render(s, 80, 14, frameNow(), false), "\n")); got != 0 {
 		t.Errorf("compact frame with no row left has %d activity entries, want none", got)
 	}
 	// One row left is one entry.
-	s = flatList(11)
+	s = flatList(12)
 	lines = strings.Split(Render(s, 80, 14, frameNow(), false), "\n")
 	if got := feedEntries(lines); got != 1 {
 		t.Errorf("compact frame has %d activity entries, want 1:\n%s", got, strings.Join(lines, "\n"))
@@ -192,9 +191,9 @@ func TestShortenedFinishedKeepsTheNewestByFinishTime(t *testing.T) {
 	}
 }
 
-// TestShortenedFinishedLeavesFlowRowsAlone: tasks the board shows under FLOW
-// (last 3) are not part of the DONE group, so shortening DONE keeps their rows,
-// their stage rows and their selection.
+// TestShortenedFinishedLeavesFlowRowsAlone: tasks the idle board shows in its
+// grid are not part of the DONE group, so shortening DONE keeps their rows and
+// their selection.
 func TestShortenedFinishedLeavesFlowRowsAlone(t *testing.T) {
 	s := doneGroupSnapshot(6)
 	items := s.Groups[2].Items
@@ -205,24 +204,15 @@ func TestShortenedFinishedLeavesFlowRowsAlone(t *testing.T) {
 		t.Fatal("the three-row DONE group was not shortened")
 	}
 	if got := rowIDs(out); !slices.Equal(got, []string{"T-6", "T-5", "T-4", "T-3", "T-2"}) {
-		t.Fatalf("task rows %v, want FLOW's three then DONE's newest two", got)
+		t.Fatalf("task rows %v, want the idle grid's three then DONE's newest two", got)
 	}
 	if !strings.Contains(rowText(out), "+1 more") {
 		t.Errorf("shortened group has no \"+1 more\":\n%s", rowText(out))
 	}
-	if n := strings.Count(rowText(out), "write ✓"); n != 3 {
-		t.Errorf("%d stage rows, want one per FLOW task", n)
-	}
-	// The frame is short enough that the group is shortened; on a taller one
-	// all three non-FLOW tasks have a row.
+	// The idle grid's rows and the selection are untouched.
 	ids := selectable(s, false, BodyRoom(s, 17))
-	for _, id := range []string{"T-4", "T-5", "T-6", "T-2", "T-3"} {
-		if !slices.Contains(ids, id) {
-			t.Errorf("%s is not selectable", id)
-		}
-	}
-	if slices.Contains(ids, "T-1") {
-		t.Error("T-1 is selectable behind \"+1 more\"")
+	if want := []string{"T-6", "T-5", "T-4"}; !slices.Equal(ids, want) {
+		t.Errorf("selectable %v, want the idle grid's tasks %v", ids, want)
 	}
 }
 
