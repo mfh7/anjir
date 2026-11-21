@@ -15,8 +15,8 @@ import (
 
 // TestRenderViewGoldenScrolledList: a compact list of eleven tasks in 60 by 14,
 // with the last task selected through Apply. The body does not fit, so the
-// compact fit drops the "└" rows oldest first; the header and the status line
-// stay.
+// compact fit drops the "└" rows oldest first; the header, the strip, the
+// landed line and the status line stay.
 func TestRenderViewGoldenScrolledList(t *testing.T) {
 	s := frameSnapshot()
 	for i := 20; i < 28; i++ {
@@ -27,14 +27,13 @@ func TestRenderViewGoldenScrolledList(t *testing.T) {
 		})
 	}
 	v, _ := View{}.Place(s, 14).Apply(term.KeyEnd, s, BodyRoom(s, 14))
-	if v.Selected != "T-27" || v.Top != 0 {
-		t.Fatalf("End: selected %q, Top %d; want T-27 and 0", v.Selected, v.Top)
+	if v.Selected != "T-27" || v.Top != 1 {
+		t.Fatalf("End: selected %q, Top %d; want T-27 and 1", v.Selected, v.Top)
 	}
 	got := RenderView(s, v, 60, 14, frameNow(), false)
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off",
-		"team  ? unknown  ✗ gone  ● working  ● working  ○ idle",
-		"  T-4 ✗ verify  fix the login                         5m09s",
+		"seats ? mgr  ✗ arch  ● writer ×2  ○ reviewer",
 		"  T-6 ▸ test    add the board                         1m09s",
 		"  T-7 ▸ write   tidy the ledger notes and the board…  0m29s",
 		"  T-20 ▸ write   queued task",
@@ -45,6 +44,7 @@ func TestRenderViewGoldenScrolledList(t *testing.T) {
 		"  T-25 ▸ write   queued task",
 		"  T-26 ▸ write   queued task",
 		"> T-27 ▸ write   queued task",
+		"landed  T-3 · T-2 · T-1   closed  T-5",
 		"watchdog: running (heartbeat 12s ago)",
 	}, "\n")
 	if got != want {

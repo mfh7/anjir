@@ -205,7 +205,7 @@ func TestNoFrameHasTheOldBoard(t *testing.T) {
 	for w := 1; w <= 120; w += 7 {
 		for h := 1; h <= 50; h += 5 {
 			frame := Render(frameSnapshot(), w, h, frameNow(), false)
-			for _, banned := range []string{"NEEDS YOU (", "FLOW (", "FLOW (last"} {
+			for _, banned := range []string{"NEEDS YOU (", "FLOW (", "FLOW (last", "TEAM", "ACTIVITY", "DONE (", "CLOSED ("} {
 				if strings.Contains(frame, banned) {
 					t.Fatalf("%dx%d: frame has %q:\n%s", w, h, banned, frame)
 				}

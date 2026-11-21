@@ -73,9 +73,9 @@ func TestApplyPageAndHomeEnd(t *testing.T) {
 	})
 }
 
-// TestApplyCompactSkipsClosedAndDoneSummary: in the compact layout CLOSED is not
-// shown and the DONE summary is one row, so the selection is T-4, T-6, T-7.
-func TestApplyCompactSkipsClosedAndDoneSummary(t *testing.T) {
+// TestApplyCompactWalksTheTasks: in the compact layout the finished tasks have
+// no rows, so the selection walks T-4, T-6, T-7.
+func TestApplyCompactWalksTheTasks(t *testing.T) {
 	s := frameSnapshot()
 	v := View{}.Place(s, 14)
 	if !v.compact {
@@ -158,13 +158,10 @@ func longList(n int) board.Snapshot {
 	return board.Snapshot{Repo: "/r/long", Groups: []board.Group{{Name: board.GroupWorking, Items: items}}}
 }
 
-// bodyWindow is the rows of the body a frame of room body rows draws: the
-// full layout gives the feed its rows first.
+// bodyWindow is the rows of the body a frame of room body rows draws: the body
+// fills the room in both layouts; the fixed rows around it are not part of it.
 func bodyWindow(compact bool, room int) int {
-	if compact {
-		return room
-	}
-	return max(room-feedMinRows, 0)
+	return room
 }
 
 // checkWindow fails the test when the selected task's rows are not all inside
@@ -173,9 +170,6 @@ func checkWindow(t *testing.T, s board.Snapshot, v View, room int) {
 	t.Helper()
 	window := bodyWindow(v.compact, room)
 	body := bodyLines(s, 0, time.Time{}, v.compact, "", room)
-	if !v.compact {
-		body = fitFull(body, window, s)
-	}
 	if v.Top < 0 || v.Top > max(len(body)-window, 0) {
 		t.Errorf("selected %q: Top %d outside [0, %d]", v.Selected, v.Top, max(len(body)-window, 0))
 	}
@@ -189,12 +183,15 @@ func checkWindow(t *testing.T, s board.Snapshot, v View, room int) {
 }
 
 // TestApplyTopFollowsTheSelection: on a list longer than the room, Top follows
-// the selection down and up, and moves only as far as it must. The body is a
-// grid header and one row per task (no run, no "└" rows), so a list of 40 has
-// 41 rows in a window of 33.
+// the selection down and up, and moves only as far as it must. The body is one
+// row per task (no run, no "└" rows), so a list of 40 has 40 rows in a window
+// of 36.
 func TestApplyTopFollowsTheSelection(t *testing.T) {
 	s := longList(40)
 	room := BodyRoom(s, 40)
+	if room != 36 {
+		t.Fatalf("BodyRoom %d, want 36", room)
+	}
 	last := len(bodyLines(s, 0, time.Time{}, false, "", room)) - bodyWindow(false, room)
 	v := View{}.Place(s, 40)
 	v = applyAll(t, v, s, room, []keyStep{{term.KeyEnd, "T-40"}})
@@ -207,11 +204,11 @@ func TestApplyTopFollowsTheSelection(t *testing.T) {
 		t.Errorf("Up to T-39 moved Top to %d, want %d: T-39 is inside the window", v.Top, last)
 	}
 	v = applyAll(t, v, s, room, []keyStep{{term.KeyHome, "T-1"}})
-	if v.Top != 1 {
-		t.Errorf("Home: Top %d, want 1 (T-1's row is row 1 of the body)", v.Top)
+	if v.Top != 0 {
+		t.Errorf("Home: Top %d, want 0 (T-1's row is row 0 of the body)", v.Top)
 	}
 	v = applyAll(t, v, s, room, []keyStep{{term.KeyHome, "T-1"}})
-	if v.Top != 1 {
+	if v.Top != 0 {
 		t.Errorf("Home again moved Top to %d", v.Top)
 	}
 	checkWindow(t, s, v, room)

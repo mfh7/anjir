@@ -24,7 +24,7 @@ type View struct {
 	// DetailTop is the index of the first text line the detail view shows.
 	DetailTop int
 	// compact is the layout of the frame the view is placed in: a compact
-	// frame shows no CLOSED task, and its DONE summary is not a task row.
+	// frame has no ledger line and drops its "└" rows first.
 	compact bool
 	// CanDetail is whether Enter can open a detail: a DetailFunc is set.
 	CanDetail bool
@@ -101,13 +101,8 @@ func (v View) settle(s board.Snapshot, room int) View {
 	// The layout here is decided without the frame's width, so its rows can
 	// differ from the frame's by the grid header. RenderView settles Top again
 	// against the body it actually draws, which is what the screen shows.
-	budget := room
 	body := bodyLines(s, 0, time.Time{}, v.compact, "", room)
-	if !v.compact {
-		budget = max(room-feedMinRows, 0)
-		body = fitFull(body, budget, s)
-	}
-	v.Top = keepTop(body, budget, v.Selected, v.Top)
+	v.Top = keepTop(body, room, v.Selected, v.Top)
 	return v
 }
 
@@ -134,8 +129,8 @@ func clampTop(top, n, room int) int {
 
 // selectable is the ids of the tasks that have a grid or by-name row in the
 // frame, in display order: NEEDS YOU first, then WORKING, or the last finished
-// tasks on an idle board. A finished task's row under DONE or CLOSED is not
-// selectable, and the compact layout shows neither.
+// tasks on an idle board. The ids of the landed line have no row, so they are
+// not selectable.
 func selectable(s board.Snapshot, compact bool, room int) []string {
 	tasks, _ := taskItems(s)
 	ids := make([]string, 0, len(tasks))

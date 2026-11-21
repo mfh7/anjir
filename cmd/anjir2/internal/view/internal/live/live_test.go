@@ -15,8 +15,8 @@ func TestPaintFramesTheRedraw(t *testing.T) {
 	if !strings.HasPrefix(p, "\x1b[H") || !strings.HasSuffix(p, "\x1b[K\x1b[J") {
 		t.Errorf("redraw not framed by home and clear: %q", p)
 	}
-	if n := strings.Count(p, "\x1b[K\n"); n != 5 {
-		t.Errorf("line separators = %d, want 5 for the six-line empty frame (its watchdog line)", n)
+	if n := strings.Count(p, "\x1b[K\n"); n != 4 {
+		t.Errorf("line separators = %d, want 4 for the five-line empty frame (its watchdog line)", n)
 	}
 	if !strings.Contains(p, "watchdog: not running") {
 		t.Errorf("empty repository frame lacks its watchdog line: %q", p)

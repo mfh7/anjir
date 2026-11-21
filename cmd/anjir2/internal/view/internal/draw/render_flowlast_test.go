@@ -73,24 +73,24 @@ func TestFullFrameKeepsStageRowsOfActiveTickets(t *testing.T) {
 }
 
 // TestFlowLastShownAfterTeam: an idle board's grid draws the last three
-// finished tasks, newest first, each stage in its column; not repeated in DONE
-// or CLOSED.
+// finished tasks, newest first, each stage in its column; not repeated in the
+// landed line.
 func TestFlowLastShownAfterTeam(t *testing.T) {
 	got := frameLines(idleSnapshot(), View{}, 40, false)
 	want := []string{
-		"TEAM",
-		"○ code-writer  pi / qwen  idle",
+		"seats ○ code-writer",
 		"",
 		"task  title                 tier      write test review fix verify land    time",
 		"T-4   fourth                one-shot    ✓    ✓     -     -    -     ✓    10m00s",
 		"T-3   third                 one-shot    ✓    ✗     -     -    -     ·    10m00s",
 		"T-2   second                one-shot    ✓    ✓     -     -    -     ✓    10m00s",
 		"",
-		"✓ T-1  first  10m00s  landed",
+		"landed  T-1",
+		"ledger  no events yet",
 	}
-	i := slices.Index(got, "TEAM")
+	i := slices.Index(got, "seats ○ code-writer")
 	if i < 0 {
-		t.Fatalf("no TEAM:\n%s", strings.Join(got, "\n"))
+		t.Fatalf("no seat strip:\n%s", strings.Join(got, "\n"))
 	}
 	body := got[i:]
 	if len(body) < len(want) {
@@ -123,7 +123,7 @@ func TestFlowLastFailedStageIsRedWithName(t *testing.T) {
 }
 
 // TestFlowLastFewerThanThreeAndNone: what exists is drawn in the idle grid;
-// none, no grid and the finished rows alone.
+// none, no grid and the landed line alone.
 func TestFlowLastFewerThanThreeAndNone(t *testing.T) {
 	s := idleSnapshot()
 	s.FlowLast = s.FlowLast[:1]
@@ -136,14 +136,14 @@ func TestFlowLastFewerThanThreeAndNone(t *testing.T) {
 	if strings.Contains(text, "task  title") || strings.Contains(text, "T-4   fourth") {
 		t.Errorf("grid shown with no tickets:\n%s", text)
 	}
-	if !strings.Contains(text, "✓ T-4  fourth  10m00s  landed") {
-		t.Errorf("the finished rows are gone:\n%s", text)
+	if !strings.Contains(text, "landed  T-4 · T-2 · T-1   closed  T-3") {
+		t.Errorf("the landed line is gone:\n%s", text)
 	}
 }
 
 // TestFlowLastCompactUnchanged: the compact frame lists the finished tasks by
-// name when FlowLast is set and drops them with it; the rest of the frame, the
-// team line and the done summary, stays the same.
+// name when FlowLast is set and drops them with it; the strip and the landed
+// line stay.
 func TestFlowLastCompactUnchanged(t *testing.T) {
 	s := idleSnapshot()
 	with := RenderView(s, View{}, 80, 14, frameNow(), false)
@@ -152,15 +152,16 @@ func TestFlowLastCompactUnchanged(t *testing.T) {
 	if !strings.Contains(with, "T-4 ✓ land  fourth") || strings.Contains(without, "fourth  ") {
 		t.Errorf("compact frames:\nwith:\n%s\nwithout:\n%s", with, without)
 	}
-	// The rest of the frame is the old output, literally.
-	if want := "ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off\nteam  ○ code-writer qwen idle\ndone: 3  T-4  landed"; without != want {
+	// The rest of the frame is the new output, literally: header, strip and
+	// landed line, and nothing else.
+	if want := "ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off\nseats ○ code-writer\nlanded  T-4 · T-2 · T-1   closed  T-3"; without != want {
 		t.Errorf("compact frame without FlowLast\n got: %q\nwant: %q", without, want)
 	}
 }
 
 // TestFlowLastSelection: the gutter is on the idle grid's by-name rows, and the
-// keys walk the tasks in drawn order, each ticket once; the finished row below
-// is not selectable.
+// keys walk the tasks in drawn order, each ticket once; the landed line's ids
+// are not selectable.
 func TestFlowLastSelection(t *testing.T) {
 	s := idleSnapshot()
 	want := []string{"T-4", "T-3", "T-2"}
@@ -177,7 +178,7 @@ func TestFlowLastSelection(t *testing.T) {
 			title = append(title, l)
 		}
 	}
-	wantMarks := []string{"  T-4 ✓ land", "> T-3 ✗ test", "  T-2 ✓ land", "  ✓ T-1"}
+	wantMarks := []string{"  T-4 ✓ land", "> T-3 ✗ test", "  T-2 ✓ land", "landed  T-1"}
 	if len(title) != len(wantMarks) {
 		t.Fatalf("title rows %q", title)
 	}
@@ -199,10 +200,9 @@ func TestFlowLastSelection(t *testing.T) {
 	}
 }
 
-// TestTeamSeatModelDrawing: the observed or configured model reads as the model;
-// a seat with neither shows "model not observed", dim with colours, plain
-// without, and no model name.
-func TestTeamSeatModelDrawing(t *testing.T) {
+// TestTeamSeatDrawing: the strip draws marks and seat words only; no model, no
+// "model not observed", with or without a model.
+func TestTeamSeatDrawing(t *testing.T) {
 	team := []board.Member{
 		{Seat: "manager", Role: board.RoleManager, Agent: "claude", Model: "opus", ModelSource: "observed", State: "idle"},
 		{Seat: "architect", Role: board.RoleArchitect, Agent: "claude", Model: "sonnet", ModelSource: "configured", State: "idle"},
@@ -210,25 +210,17 @@ func TestTeamSeatModelDrawing(t *testing.T) {
 	}
 	s := board.Snapshot{Repo: "/r", Team: team}
 	plain := RenderView(s, View{}, 100, 40, frameNow(), false)
-	if !strings.Contains(plain, "claude / opus") || !strings.Contains(plain, "claude / sonnet") {
-		t.Errorf("models missing:\n%s", plain)
+	for _, banned := range []string{"opus", "sonnet", "model not observed"} {
+		if strings.Contains(plain, banned) {
+			t.Errorf("strip shows %q:\n%s", banned, plain)
+		}
 	}
-	if strings.Contains(plain, "model not observed") {
-		t.Errorf("model not observed shown though models exist:\n%s", plain)
+	if !strings.Contains(plain, "seats ○ manager  ○ architect  ○ code-writer") {
+		t.Errorf("strip lacks its entries:\n%s", plain)
 	}
-	if !strings.Contains(plain, "code-writer  ") || strings.Contains(plain, "pi /") {
-		t.Errorf("worker row without a model changed:\n%s", plain)
-	}
+	// A seat with neither a model nor an actor draws the same strip.
 	s.Team = []board.Member{{Seat: "manager", Role: board.RoleManager, Agent: "claude", State: "idle"}}
-	plain = RenderView(s, View{}, 100, 40, frameNow(), false)
-	if !strings.Contains(plain, "claude / model not observed") || strings.Contains(plain, "\x1b") {
-		t.Errorf("plain frame:\n%q", plain)
-	}
-	colored := RenderView(s, View{}, 100, 40, frameNow(), true)
-	if !strings.Contains(colored, "\x1b[2mmodel not observed\x1b[0m") {
-		t.Errorf("model not observed not dim:\n%q", colored)
-	}
-	if strings.Contains(colored, "\x1b[2mclaude") {
-		t.Errorf("agent drawn dim:\n%q", colored)
+	if got := RenderView(s, View{}, 100, 40, frameNow(), false); !strings.Contains(got, "seats ○ manager") || strings.Contains(got, "\x1b") {
+		t.Errorf("plain frame:\n%q", got)
 	}
 }

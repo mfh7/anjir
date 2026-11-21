@@ -1,8 +1,11 @@
 package draw
 
 import (
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/mfh7/anjir/v2/internal/board"
 )
@@ -19,186 +22,176 @@ func actorTeam() []board.Member {
 	}
 }
 
-// teamFrame is the TEAM section of a frame with team at width, as lines.
-func teamFrame(team []board.Member, width int) []string {
+// stripFrame is the seat strip of a frame with team at width, plain.
+func stripFrame(team []board.Member, width int) string {
 	s := frameSnapshot()
 	s.Team = team
-	lines := strings.Split(Render(s, width, 40, frameNow(), false), "\n")
+	for _, line := range strings.Split(Render(s, width, 40, frameNow(), false), "\n") {
+		if strings.HasPrefix(line, "seats") {
+			return line
+		}
+	}
+	return ""
+}
+
+// joinRows are the "└" rows of a frame with team that name a seat.
+func joinRows(team []board.Member, width int) []string {
+	s := frameSnapshot()
+	s.Team = team
 	var out []string
-	for i, line := range lines {
-		if line == "TEAM" {
-			for _, l := range lines[i+1:] {
-				if l == "" || strings.HasPrefix(l, "NEEDS") || strings.HasPrefix(l, "FLOW") {
-					break
-				}
-				out = append(out, l)
-			}
-			break
+	for _, line := range strings.Split(Render(s, width, 40, frameNow(), false), "\n") {
+		if strings.Contains(line, "└ code-writer") {
+			out = append(out, strings.TrimSpace(line))
 		}
 	}
 	return out
 }
 
-// TestTeamRowsActorColumn: with one actor name the full layout has the actor
-// column, padded so the state words line up. A member without a name has blank
-// space there and shows its model in the agent column as before.
-func TestTeamRowsActorColumn(t *testing.T) {
-	got := teamFrame(actorTeam(), 100)
-	sp := func(n int) string { return strings.Repeat(" ", n) }
-	// The column order is: marker, seat, actor, agent and model, state, task.
-	// Seats pad to "code-reviewer" (13), the agent column to "claude / model not observed" (27).
-	want := []string{
-		"○ manager" + sp(13) + "claude / model not observed" + sp(2) + "idle",
-		"● code-writer" + sp(4) + "ada" + sp(2) + "pi / qwen" + sp(20) + "working  T-6",
-		"● code-writer" + sp(9) + "opencode / nemotron" + sp(10) + "working  T-7",
-		"○ code-reviewer" + sp(7) + "claude / sonnet" + sp(14) + "idle",
-	}
-	if len(got) != len(want) {
-		t.Fatalf("team has %d rows, want %d:\n%s", len(got), len(want), strings.Join(got, "\n"))
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("row %d:\n got %q\nwant %q", i, got[i], want[i])
-		}
+// TestStripFoldsSameSeats: members that share a seat, a state word, an
+// api-error label and a stored job fold into one entry "<seat> ×<n>", in
+// first-seen order.
+func TestStripFoldsSameSeats(t *testing.T) {
+	got := stripFrame(frameSnapshot().Team, 100)
+	if want := "seats ? manager  ✗ architect  ● code-writer ×2  ○ code-reviewer"; got != want {
+		t.Errorf("strip = %q, want %q", got, want)
 	}
 }
 
-// TestTeamRowsNoActorNoColumn: with no actor names in the team the layout is
-// exactly the one it had before the actor column.
-func TestTeamRowsNoActorNoColumn(t *testing.T) {
-	team := actorTeam()
-	for i := range team {
-		team[i].Actor = ""
+// TestStripPresence: no strip row without a team, "seats ● code-writer" with
+// one member.
+func TestStripPresence(t *testing.T) {
+	if got := stripFrame(nil, 100); got != "" {
+		t.Errorf("no team: strip row %q, want none", got)
 	}
-	got := teamFrame(team, 100)
-	for _, line := range got {
-		if strings.Contains(line, "ada") {
-			t.Errorf("actor column drawn with no actors: %q", line)
-		}
-	}
-	if len(got) != 4 || got[1] != "● code-writer    pi / qwen                    working  T-6" || got[3] != "○ code-reviewer  claude / sonnet              idle" {
-		t.Errorf("team without actors changed:\n%s", strings.Join(got, "\n"))
+	one := []board.Member{{Seat: "code-writer", Role: board.RoleWriter, Agent: "pi", Model: "qwen", State: "working"}}
+	if got := stripFrame(one, 100); got != "seats ● code-writer" {
+		t.Errorf("one member: strip row %q, want %q", got, "seats ● code-writer")
 	}
 }
 
-// TestTeamRowsNarrowDropsActor: a narrow frame has no actor column, nor agent
-// and model.
-func TestTeamRowsNarrowDropsActor(t *testing.T) {
-	for _, line := range teamFrame(actorTeam(), 40) {
-		if strings.Contains(line, "ada") || strings.Contains(line, "qwen") {
-			t.Errorf("narrow team row keeps actor or model: %q", line)
-		}
+// TestStripWaitingBG: the waiting (bg) entry has idle's "○" in dim, and the
+// stored job follows as " (bg: <job>)", cut to bgWhatMax cells.
+func TestStripWaitingBG(t *testing.T) {
+	m := board.Member{Seat: "manager", Role: board.RoleManager, Agent: "claude", Model: "opus", State: "waiting (bg)", Background: "make all (+1 more)"}
+	if got := stripFrame([]board.Member{m}, 100); got != "seats ○ manager (bg: make all (+1 more))" {
+		t.Errorf("strip = %q, want the job after the seat", got)
+	}
+	long := strings.Repeat("x", 100)
+	m.Background = long
+	got := stripFrame([]board.Member{m}, 200)
+	if !strings.Contains(got, " (bg: ") {
+		t.Fatalf("strip lacks the job: %q", got)
+	}
+	job := strings.TrimSuffix(strings.TrimPrefix(strings.SplitAfter(got, " (bg: ")[1], ""), ")")
+	if n := utf8.RuneCountInString(job); n > bgWhatMax {
+		t.Errorf("job is %d runes, want at most %d: %q", n, bgWhatMax, job)
 	}
 }
 
-// TestTeamRowsLongActorIsCutByRow: a very long actor name keeps every frame row
-// exactly the width of the frame, with multi-byte runes.
-func TestTeamRowsLongActorIsCutByRow(t *testing.T) {
-	team := actorTeam()
-	team[1].Actor = strings.Repeat("長", 200)
+// TestStripJobGivesUpBeforeTheSeat: the "(bg: …)" job gives up before the full
+// seat word: a line too narrow for the job still holds the full seat, whole.
+func TestStripJobGivesUpBeforeTheSeat(t *testing.T) {
+	m := board.Member{Seat: "manager", Role: board.RoleManager, Agent: "claude", State: "waiting (bg)", Background: "make all (+1 more)"}
+	team := []board.Member{m}
+	if got := stripFrame(team, 41); got != "seats ○ manager (bg: make all (+1 more))" {
+		t.Errorf("width 41: %q, want the whole strip", got)
+	}
+	// The job makes the strip 40 cells, one more than width 40 draws.
+	if got := stripFrame(team, 40); got != "seats ○ manager" {
+		t.Errorf("width 40: %q, want the full seat without the job", got)
+	}
+	if got := stripFrame(team, 12); got != "seats ○ mgr" {
+		t.Errorf("width 12: %q, want the short seat", got)
+	}
+}
+
+// TestStripAPIErrorLabel: the manager's and the architect's entry carries
+// " api error: <label>" in red right after the seat; a worker never does, and
+// an empty label changes nothing.
+func TestStripAPIErrorLabel(t *testing.T) {
+	m := board.Member{Seat: "manager", Role: board.RoleManager, Agent: "claude", State: "idle", APIError: "usage_limit_reached"}
 	s := frameSnapshot()
-	s.Team = team
-	for _, width := range []int{60, 80, 100} {
-		for _, line := range strings.Split(Render(s, width, 40, frameNow(), false), "\n") {
-			if strings.HasPrefix(line, "●") && strings.Contains(line, "長") {
-				if n := runeLen(line); n > width {
-					t.Errorf("width %d: row is %d runes: %q", width, n, line)
-				}
-			}
-		}
+	s.Team = []board.Member{m}
+	frame := Render(s, 100, 40, frameNow(), true)
+	if !strings.Contains(frame, red+" api error: usage_limit_reached"+reset) {
+		t.Errorf("label not in red after the seat:\n%q", frame)
+	}
+	if plain := Render(s, 100, 40, frameNow(), false); !strings.Contains(plain, "seats ○ manager api error: usage_limit_reached") {
+		t.Errorf("plain frame lacks the label: %q", plain)
+	}
+	arch := board.Member{Seat: "architect", Role: board.RoleArchitect, Agent: "claude", State: "idle", APIError: "503"}
+	s.Team = []board.Member{arch}
+	if frame := Render(s, 100, 40, frameNow(), true); !strings.Contains(frame, " api error: 503") {
+		t.Errorf("architect label missing:\n%q", frame)
+	}
+	worker := board.Member{Seat: "code-writer", Role: board.RoleWriter, Agent: "pi", State: "working", APIError: "503"}
+	s.Team = []board.Member{worker}
+	if frame := Render(s, 100, 40, frameNow(), true); strings.Contains(frame, "api error") {
+		t.Errorf("worker shows the label:\n%q", frame)
 	}
 }
 
-// TestTeamLineNamesWhenNoActor: the compact line names a member by its model
-// when it has no actor, and by the actor when it has one.
-func TestTeamLineNamesWhenNoActor(t *testing.T) {
-	team := actorTeam()
-	got := compactText(team, 120)
-	want := "team  ○ manager idle  ● code-writer ada working  ● code-writer nemotron working  ○ code-reviewer sonnet idle"
-	if got != want {
-		t.Errorf("compact at 120:\n got %q\nwant %q", got, want)
-	}
-	// At 100 the seat words give way, and the names stay.
-	if got := compactText(team, 100); got != "team  ○ mgr idle  ● writer ada working  ● writer nemotron working  ○ reviewer sonnet idle" {
-		t.Errorf("compact at 100: %q", got)
-	}
-}
-
-// namedTeam is the compact-line fixture of the degradation steps: a writer with
-// a multi-byte actor name, a reviewer with a long model and no actor, and a
-// manager with neither.
-func namedTeam() []board.Member {
-	return []board.Member{
-		{Seat: "code-writer", Role: board.RoleWriter, Agent: "pi", Model: "qwen", Actor: "Zoë Ångström", State: "working", Task: "T-6"},
-		{Seat: "code-reviewer", Role: board.RoleReviewer, Agent: "claude", Model: "nemotron-4-340b", State: "idle"},
-		{Seat: "manager", Role: board.RoleManager, Agent: "claude", State: "unknown"},
-	}
-}
-
-// compactText is the plain text of the compact team line of team at width.
-func compactText(team []board.Member, width int) string {
-	var b strings.Builder
-	for _, p := range teamLine(team, width) {
-		b.WriteString(p.text)
-	}
-	return b.String()
-}
-
-// TestTeamLineDegradesInOrder: the compact line gives up, in order, the full
-// seat words, the short seat words, the seat word, the name cut to six runes,
-// the name, and then whole members. Each step is checked at a fixed width.
-func TestTeamLineDegradesInOrder(t *testing.T) {
-	for _, tc := range []struct {
-		step  string
-		width int
-		want  string
-	}{
-		// (a) everything: names cut to ten runes
-		{"a", 90, "team  ● code-writer Zoë Ångst… working  ○ code-reviewer nemotron-… idle  ? manager unknown"},
-		// (b) the short seat words, then no seat word; the name stays
-		{"b short seats", 76, "team  ● writer Zoë Ångst… working  ○ reviewer nemotron-… idle  ? mgr unknown"},
-		{"b no seat word", 56, "team  ● Zoë Ångst… working  ○ nemotron-… idle  ? unknown"},
-		// (c) the name cut to six runes
-		{"c", 48, "team  ● Zoë Å… working  ○ nemot… idle  ? unknown"},
-		// (d) the name dropped: marker and state only
-		{"d", 34, "team  ● working  ○ idle  ? unknown"},
-		// (e) whole members from the end, with "…"
-		{"e two", 26, "team  ● working  ○ idle  …"},
-		{"e one", 18, "team  ● working  …"},
-	} {
-		if got := compactText(namedTeam(), tc.width); got != tc.want {
-			t.Errorf("step %s at width %d:\n got %q\nwant %q", tc.step, tc.width, got, tc.want)
-		}
-	}
-}
-
-// TestTeamLineNoNamesIsTodaysText: with no actors and no models the compact line
-// is the text it was before names, at every step.
-func TestTeamLineNoNamesIsTodaysText(t *testing.T) {
-	team := []board.Member{
-		{Seat: "manager", Role: board.RoleManager, Agent: "claude", State: "unknown"},
-		{Seat: "architect", Role: board.RoleArchitect, Agent: "claude", State: "gone"},
-		{Seat: "code-writer", Role: board.RoleWriter, Agent: "pi", State: "working", Task: "T-6"},
-		{Seat: "code-reviewer", Role: board.RoleReviewer, Agent: "claude", State: "idle"},
-	}
+// TestStripShortening: the strip gives up, in order, the "(bg: …)" jobs, the
+// short seat words, the seat words, and then whole entries from the end. Each
+// step is checked at a fixed width with frameSnapshot's team.
+func TestStripShortening(t *testing.T) {
+	team := frameSnapshot().Team
 	for _, tc := range []struct {
 		width int
 		want  string
 	}{
-		{100, "team  ? manager unknown  ✗ architect gone  ● code-writer working  ○ code-reviewer idle"},
-		{70, "team  ? mgr unknown  ✗ arch gone  ● writer working  ○ reviewer idle"},
-		{60, "team  ? unknown  ✗ gone  ● working  ○ idle"},
-		{30, "team  ? unknown  ✗ gone  …"},
+		{70, "seats ? manager  ✗ architect  ● code-writer ×2  ○ code-reviewer"},
+		{64, "seats ? manager  ✗ architect  ● code-writer ×2  ○ code-reviewer"},
+		{63, "seats ? mgr  ✗ arch  ● writer ×2  ○ reviewer"},
+		{45, "seats ? mgr  ✗ arch  ● writer ×2  ○ reviewer"},
+		{44, "seats ?  ✗  ● ×2  ○"},
+		{20, "seats ?  ✗  ● ×2  ○"},
+		{19, "seats ?  ✗  …"},
+		{10, "seats"},
 	} {
-		if got := compactText(team, tc.width); got != tc.want {
+		if got := stripFrame(team, tc.width); got != tc.want {
 			t.Errorf("width %d: %q, want %q", tc.width, got, tc.want)
 		}
 	}
 }
 
-// TestActorNameIsSanitized: a control character in an actor name never reaches
-// the terminal, in the full layout or the compact line.
-func TestActorNameIsSanitized(t *testing.T) {
+// TestStripNeverTooWide: at every width from 1 to 120 the strip is no wider
+// than the width, and every entry is a whole full or short seat word, or a
+// marker. No model, "model not observed", actor or state word is in it.
+func TestStripNeverTooWide(t *testing.T) {
+	team := actorTeam()
+	team[1].Actor = strings.Repeat("長", 200)
+	for w := 1; w <= 120; w++ {
+		text := stripFrame(team, w)
+		if n := utf8.RuneCountInString(text); n > w {
+			t.Fatalf("width %d: strip is %d runes: %q", w, n, text)
+		}
+		for _, banned := range []string{"qwen", "nemotron", "sonnet", "claude", "model not observed", "ada", "working", "idle"} {
+			if strings.Contains(text, banned) {
+				t.Fatalf("width %d: strip has %q: %q", w, banned, text)
+			}
+		}
+		entries := strings.Split(strings.TrimPrefix(text, "seats"), "  ")
+		for _, seg := range entries {
+			seg = strings.TrimSpace(seg)
+			if seg == "" || seg == "…" {
+				continue
+			}
+			m := entry.FindStringSubmatch(seg)
+			if m == nil {
+				t.Fatalf("width %d: entry %q is cut or unknown in %q", w, seg, text)
+			}
+		}
+	}
+}
+
+// entry matches one whole strip entry: a marker, optionally a full or short
+// seat word (with a fold count) and an api-error label.
+var entry = regexp.MustCompile(`^[?✗●○✓!]( (manager|mgr|architect|arch|code-writer|writer|code-reviewer|reviewer))?( ×\d+)?( api error: .+)?$`)
+
+// TestStripSanitized: a control character in an actor or a model never reaches
+// the strip.
+func TestStripSanitized(t *testing.T) {
 	team := actorTeam()
 	team[1].Actor = "ada\x1b[31m\x07x"
 	s := frameSnapshot()
@@ -207,6 +200,42 @@ func TestActorNameIsSanitized(t *testing.T) {
 		got := Render(s, width, 40, frameNow(), false)
 		if strings.Contains(got, "\x1b") || strings.Contains(got, "\x07") {
 			t.Errorf("width %d: control character reached the frame: %q", width, got)
+		}
+	}
+}
+
+// TestActorShowsOnTheJoinRow: the actor name shows on the task's "└" row, not
+// on the strip.
+func TestActorShowsOnTheJoinRow(t *testing.T) {
+	rows := joinRows(actorTeam(), 100)
+	want := []string{"└ code-writer ada pi/qwen · test running", "└ code-writer opencode/nemotron · writing"}
+	if !slices.Equal(rows, want) {
+		t.Errorf("join rows %q, want %q", rows, want)
+	}
+	team := actorTeam()
+	for i := range team {
+		team[i].Actor = ""
+	}
+	rows = joinRows(team, 100)
+	if !slices.Equal(rows, []string{"└ code-writer pi/qwen · test running", "└ code-writer opencode/nemotron · writing"}) {
+		t.Errorf("join rows without actors %q", rows)
+	}
+}
+
+// TestLongActorKeepsTheRowsWhole: a very long actor name keeps every frame row
+// within the frame's width, at 60, 80 and 100 columns.
+func TestLongActorKeepsTheRowsWhole(t *testing.T) {
+	team := actorTeam()
+	team[1].Actor = strings.Repeat("長", 200)
+	s := frameSnapshot()
+	s.Team = team
+	for _, width := range []int{60, 80, 100} {
+		for _, line := range strings.Split(Render(s, width, 40, frameNow(), false), "\n") {
+			if strings.Contains(line, "長") {
+				if n := utf8.RuneCountInString(line); n > width-1 {
+					t.Errorf("width %d: row is %d runes: %q", width, n, line)
+				}
+			}
 		}
 	}
 }

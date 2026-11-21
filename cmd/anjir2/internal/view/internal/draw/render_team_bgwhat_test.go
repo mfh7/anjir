@@ -4,29 +4,45 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
-// TestRenderWaitingBGWhat: the full row names the job a waiting (bg) seat waits
-// for, cut to bgWhatMax runes, and a seat in another state or with no stored job
-// keeps its plain state word. The compact line is unchanged.
+// TestRenderWaitingBGWhat: the strip names the job a waiting (bg) seat waits
+// for, cut to bgWhatMax cells, and the line stays within its width. A seat in
+// another state or with no stored job names no job.
 func TestRenderWaitingBGWhat(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	snap := waitingSnapshot("waiting (bg)")
 	snap.Team[0].Background = "make all (+1 more)"
 	frame := Render(snap, 100, 24, time.Now(), false)
-	if !strings.Contains(frame, "waiting (bg: make all (+1 more))") {
-		t.Errorf("row lacks the job:\n%s", frame)
+	if !strings.Contains(frame, " (bg: make all (+1 more))") {
+		t.Errorf("strip lacks the job:\n%s", frame)
 	}
 
-	if got := stateWithBackground("waiting (bg)", ""); got != "waiting (bg)" {
-		t.Errorf("no job: %q", got)
+	idle := waitingSnapshot("idle")
+	idle.Team[0].Background = "make"
+	if strings.Contains(Render(idle, 100, 24, time.Now(), false), " (bg: ") {
+		t.Error("an idle seat names a job")
 	}
-	if got := stateWithBackground("idle", "make"); got != "idle" {
-		t.Errorf("idle: %q", got)
+	if strings.Contains(Render(waitingSnapshot("waiting (bg)"), 100, 24, time.Now(), false), " (bg: ") {
+		t.Error("a waiting (bg) seat without a job names one")
 	}
-	long := strings.Repeat("x", 100)
-	if got := stateWithBackground("waiting (bg)", long); len([]rune(got)) > len("waiting (bg: )")+bgWhatMax {
-		t.Errorf("job not cut: %d runes", len([]rune(got)))
+
+	// A 100-rune job is cut to bgWhatMax cells and the line stays within its
+	// width, at every size the strip is drawn at.
+	snap.Team[0].Background = strings.Repeat("長", 100)
+	for _, width := range []int{40, 60, 80, 100, 200} {
+		for _, line := range strings.Split(Render(snap, width, 24, time.Now(), false), "\n") {
+			if !strings.HasPrefix(line, "seats") {
+				continue
+			}
+			if n := utf8.RuneCountInString(line); n > width-1 {
+				t.Errorf("width %d: strip is %d runes: %q", width, n, line)
+			}
+			if strings.Contains(line, "(bg:") && width < 60 {
+				t.Errorf("width %d: strip kept a job it had no room for: %q", width, line)
+			}
+		}
 	}
 }

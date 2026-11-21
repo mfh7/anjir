@@ -19,8 +19,9 @@ type part struct{ text, sgr string }
 // the row when it does not fit; id is the task a row belongs to (its main row
 // and its "└" row), and orders the "└" rows, oldest first. title marks the
 // task's own row, the one that is selected. heading marks a section heading
-// (TEAM, ACTIVITY): it is kept only when a row is drawn under it. A row with no
-// parts is a blank line. selected marks the row of the selected task.
+// ("Questions waiting for the user"): it is kept only when a row is drawn
+// under it. A row with no parts is a blank line. selected marks the row of the
+// selected task.
 type row struct {
 	parts    []part
 	drop     dropClass
@@ -35,7 +36,6 @@ type dropClass int
 
 const (
 	dropNone dropClass = iota
-	dropDoneRow
 	dropJoinRow
 )
 
@@ -46,7 +46,6 @@ const (
 	red    = "\x1b[31m"
 	green  = "\x1b[32m"
 	yellow = "\x1b[33m"
-	cyan   = "\x1b[36m"
 	// reverseSGR is the style of a selected row when colors are on.
 	reverseSGR = "\x1b[7m"
 )
@@ -56,21 +55,17 @@ const (
 	// own pane has a floor of 23 rows, but a user may still shrink it, so the
 	// compact layout remains the fallback.
 	compactHeight = 16
-	// narrowWidth is the width below which title and team rows drop their
+	// narrowWidth is the width below which the detail rows drop their
 	// optional columns.
 	narrowWidth = 60
 	// markWidth is the gutter before the title rows when a task is selected:
 	// ">" or a space, then a space.
 	markWidth = 2
-	// feedMinRows is the room the activity feed needs: a blank line, its
-	// heading and at least four entries.
-	feedMinRows = 6
 )
 
 // groupSGR and kindSGR give the groups and the event kinds their colors.
 var groupSGR = map[string]string{
 	board.GroupNeeds: "\x1b[1;35m",
-	board.GroupDone:  "\x1b[1;32m",
 }
 
 var kindSGR = map[string]string{
@@ -92,34 +87,36 @@ var kindSGR = map[string]string{
 // Render draws one frame of the board, at most height lines of width-1 cells (a
 // line never uses the pane's last column). now sets the elapsed times and the
 // heartbeat age; color adds ANSI styles.
-// Lines are cut by runes and sanitized, so a ledger line can never move the
+// Lines are cut by cells and sanitized, so a ledger line can never move the
 // cursor or change the screen. A width or height below 1 means 80 or 24.
 // Render is RenderView with a zero View: no task is selected.
 //
-// A frame of height 17 or more is the full layout. It shows the TEAM block,
-// the open tasks as a grid or, when the pane is too narrow for it, one row per
-// task with its current stage by name, both with a "└" row under each task;
-// then DONE and CLOSED, and the activity feed, which always keeps feedMinRows
-// rows; DONE and CLOSED are shortened first. A shorter frame is the compact
-// layout: one team row, the by-name rows, one done row and the newest activity
-// entries. No layout draws a group heading or a single-letter stage column.
+// A frame of height 17 or more is the full layout: the head rows, the one-line
+// seat strip, a blank line, the tasks as a grid or, when the pane is too
+// narrow for it, one row per task with its current stage by name, each with
+// its "└" row, then the landed line and the ledger line. A shorter frame is
+// the compact layout: head rows, the strip, the by-name rows with their "└"
+// rows and the landed line. The watchdog line is the last line of either
+// layout. No layout draws a group heading or a single-letter stage column.
 func Render(s board.Snapshot, width, height int, now time.Time, color bool) string {
 	return RenderView(s, View{}, width, height, now, color)
 }
 
 // RenderView draws one frame of the board as the view v shows it, with the same
-// size rules as Render. The header and the watchdog line stay fixed; the body
-// (the TEAM block, the tasks and the finished rows) fills the rows between
-// them, from v.Top on. The selected task's row is marked with ">" in the first
-// column, or with colors the whole row in reverse video. The other task rows,
-// the grid header and the "└" rows get the same two-cell gutter, so the columns
-// line up. A selection the frame does not show is not marked.
+// size rules as Render. The head rows, the seat strip, the landed line, the
+// ledger line (full layout only) and the watchdog line are fixed; the body
+// (the questions and the tasks) fills the rows between them, from v.Top on.
+// The selected task's row is marked with ">" in the first column, or with
+// colors the whole row in reverse video. The other task rows, the grid header
+// and the "└" rows get the same two-cell gutter, so the columns line up. A
+// selection the frame does not show is not marked.
 func RenderView(s board.Snapshot, v View, width, height int, now time.Time, color bool) string {
 	if width < 1 {
 		width = 80
 	}
 	height = normHeight(height)
 	compact := isCompact(height)
+	full := !compact
 	room := BodyRoom(s, height)
 	sel := v.Selected
 	if !slices.Contains(selectable(s, compact, room), sel) {
@@ -129,29 +126,52 @@ func RenderView(s board.Snapshot, v View, width, height int, now time.Time, colo
 	// shorter, so none uses the last column.
 	cw := LineWidth(width)
 	body := bodyLines(s, width, now, compact, sel, room)
-	// The full layout keeps feedMinRows rows for the feed: the body scrolls or
-	// gives up DONE and CLOSED rows first, and the feed stays.
-	budget := room
-	if !compact {
-		budget = max(room-feedMinRows, 0)
-		body = fitFull(body, budget, s)
-	}
 	// The frame settles Top against the rows it actually draws, at its own
 	// width, so the selected task is in view whatever layout Place settled
 	// against.
-	top := keepTop(body, budget, sel, v.Top)
+	top := keepTop(body, room, sel, v.Top)
+	shown := dropOrphans(body[top:min(top+room, len(body))])
+
 	limit := max(height-len(statusRows(s.Watchdog)), 0)
 	head := headRows(s, cw, now)
+	rows := head[:min(len(head), limit)]
+	left := limit - len(rows)
+	// The fixed rows below the head give up, from the end: the ledger line,
+	// the blank above the bottom lines, the blank under the strip, the landed
+	// line, the strip. They are reserved in the reverse order, the strip
+	// first, so that at every height from three on the header is the first
+	// line and the watchdog line the last, and a scarce row goes to the row
+	// that gives up last.
+	take := func(n int) bool {
+		if left < n {
+			return false
+		}
+		left -= n
+		return true
+	}
+	strip := seatStrip(s.Team, cw)
+	landed := landedRow(s, cw)
+	useStrip := len(strip) > 0 && take(1)
+	useLanded := len(landed) > 0 && take(1)
+	useBlank1 := full && take(1)
+	useBlank2 := full && len(shown) > 0 && take(1)
+	useLedger := full && take(1)
 
-	shown := dropOrphans(body[top:min(top+budget, len(body))])
-	rows := slices.Concat(head[:min(len(head), limit)], shown)
-	// The rows left after the body take the feed: the compact layout shows the
-	// newest entries without a heading, the full one a blank line and ACTIVITY.
-	avail := limit - min(len(head), limit) - len(shown)
-	if compact {
-		rows = append(rows, compactActivity(s.Activity, avail, now)...)
-	} else if avail >= feedMinRows {
-		rows = append(rows, activityBlock(s.Activity, avail-2, now)...)
+	if useStrip {
+		rows = append(rows, row{parts: strip})
+	}
+	if useBlank1 {
+		rows = append(rows, row{})
+	}
+	rows = append(rows, shown...)
+	if useBlank2 {
+		rows = append(rows, row{})
+	}
+	if useLanded {
+		rows = append(rows, landed...)
+	}
+	if useLedger {
+		rows = append(rows, ledgerRow(s, cw, now)...)
 	}
 	// The watchdog status line is the last line of the frame.
 	rows = append(rows, statusRows(s.Watchdog)...)
@@ -193,18 +213,31 @@ func headRows(s board.Snapshot, width int, now time.Time) []row {
 }
 
 // BodyRoom is the number of rows the body has in a frame of height rows of s:
-// the frame less its header rows and its watchdog line. The view scrolls the
-// body within this room.
+// the frame less its head rows, its seat strip, its landed line and, in the
+// full layout, the two blank lines and the ledger line; the watchdog line is
+// subtracted too. The view scrolls the body within this room.
 func BodyRoom(s board.Snapshot, height int) int {
-	budget := max(normHeight(height)-len(statusRows(s.Watchdog)), 0)
-	return max(budget-len(headRows(s, 0, time.Time{})), 0)
+	h := normHeight(height)
+	n := max(h-len(statusRows(s.Watchdog)), 0)
+	n = max(n-len(headRows(s, 0, time.Time{})), 0)
+	if len(s.Team) > 0 {
+		n = max(n-1, 0)
+	}
+	done, closed := landedIDs(s)
+	if len(done)+len(closed) > 0 {
+		n = max(n-1, 0)
+	}
+	if !isCompact(h) {
+		n = max(n-3, 0)
+	}
+	return max(n, 0)
 }
 
-// bodyLines is the body of a frame as rows: the TEAM section and the groups. A
-// compact body is fitted to room rows, dropping rows in the order fitCompact
-// gives. The row count of a full body is near width-independent: only the grid
-// header comes and goes, and RenderView settles Top against the rows it
-// actually draws, so the view can place the selection before anything is
+// bodyLines is the body of a frame as rows: the questions and the tasks. A
+// compact body is fitted to room rows, dropping the "└" rows of the oldest
+// tasks first. The row count of a full body is near width-independent: only
+// the grid header comes and goes, and RenderView settles Top against the rows
+// it actually draws, so the view can place the selection before anything is
 // drawn.
 func bodyLines(s board.Snapshot, width int, now time.Time, compact bool, sel string, room int) []row {
 	body := frameBody(s, width, now, compact, sel)
@@ -214,44 +247,26 @@ func bodyLines(s board.Snapshot, width int, now time.Time, compact bool, sel str
 	return body
 }
 
-// frameBody is the part of the frame below the header: the team, the open
-// tasks, and the finished tasks. The compact layout shows one team row, the
-// by-name rows with their "└" rows, and a one-row summary of DONE; CLOSED is
-// left out.
+// frameBody is the body between the fixed rows: the questions, and the open
+// tasks with their "└" rows.
 func frameBody(s board.Snapshot, width int, now time.Time, compact bool, sel string) []row {
-	narrow := width < narrowWidth
 	width = LineWidth(width) // one cell less than the pane
 	var body []row
-	if len(s.Team) > 0 {
-		if compact {
-			body = append(body, row{parts: teamLine(s.Team, width)})
-		} else {
-			body = append(body, row{parts: []part{{"TEAM", bold}}, heading: true})
-			body = append(body, teamRows(s.Team, narrow)...)
-		}
-	}
 	body = append(body, questionRows(s)...)
 	tasks, idle := taskItems(s)
 	if len(tasks) > 0 {
 		if !compact {
-			body = append(body, row{})
 			body = append(body, staleMarker(s, tasks)...)
 		}
 		body = append(body, taskRows(s, tasks, width, now, compact, idle, sel)...)
 	}
 	body = append(body, needsWaits(s)...)
-	if finished := finishedRows(s, width, now, compact, sel); len(finished) > 0 {
-		if !compact {
-			body = append(body, row{})
-		}
-		body = append(body, finished...)
-	}
 	return body
 }
 
 // staleMarker is the stale watchdog line drawn right above the first task row,
 // when a task waits for the user: nobody watches the tasks that wait for the
-// user then. It replaces the marker the NEEDS YOU heading carried.
+// user then. It is the first row of the body after any question rows.
 func staleMarker(s board.Snapshot, tasks []board.Item) []row {
 	if !s.Watchdog.Stale || !slices.ContainsFunc(tasks, waitsForYou) {
 		return nil
@@ -269,38 +284,6 @@ func needsWaits(s board.Snapshot) []row {
 		}
 		for _, l := range g.Waits {
 			rows = append(rows, waitRow(l))
-		}
-	}
-	return rows
-}
-
-// finishedRows are the DONE and CLOSED tasks: each task's result row, without
-// the group heading and its count. The compact layout shows DONE as one summary
-// row and leaves CLOSED out. The tasks on the idle board's grid are not
-// repeated here.
-func finishedRows(s board.Snapshot, width int, now time.Time, compact bool, sel string) []row {
-	titleWidth := width
-	if sel != "" {
-		titleWidth -= markWidth
-	}
-	var rows []row
-	for _, g := range s.Groups {
-		if g.Name != board.GroupDone && g.Name != board.GroupClosed {
-			continue
-		}
-		items := withoutIDs(displayItems(g), s.FlowLast)
-		if compact {
-			if g.Name == board.GroupDone && len(items) > 0 {
-				rows = append(rows, doneSummary(items, width))
-			}
-			continue
-		}
-		mark, sgr := "✓", green
-		if g.Name == board.GroupClosed {
-			mark, sgr = "-", cyan
-		}
-		for _, it := range items {
-			rows = append(rows, itemRow(finishedRow(it, mark, sgr, titleWidth, now), it.ID, sel))
 		}
 	}
 	return rows
@@ -352,8 +335,8 @@ func reversed(parts []part, width int) []part {
 }
 
 // dropOrphans removes the rows at the end of a cut frame that have nothing
-// under them: a heading, or the blank line that comes before the feed. It
-// stops at the first row that is neither, so a heading with rows below stays.
+// under them: a heading, or a blank line. It stops at the first row that is
+// neither, so a heading with rows below stays.
 func dropOrphans(rows []row) []row {
 	for len(rows) > 0 {
 		last := rows[len(rows)-1]
@@ -377,15 +360,12 @@ func statusRows(w watchdogstate.Watchdog) []row {
 	return []row{{parts: []part{{w.Line, sgr}}}}
 }
 
-// fitCompact removes rows from a compact frame until it fits the budget: the
-// done row first, then the "└" rows of the oldest tasks. Every other row stays,
-// and the caller cuts what is still too long.
+// fitCompact removes "└" rows from a compact frame, oldest task first, until
+// it fits the budget. Every other row stays, and the caller cuts what is
+// still too long.
 func fitCompact(rows []row, budget int) []row {
 	for len(rows) > budget {
-		i := slices.IndexFunc(rows, func(r row) bool { return r.drop == dropDoneRow })
-		if i < 0 {
-			i = oldestJoin(rows)
-		}
+		i := oldestJoin(rows)
 		if i < 0 {
 			break
 		}
@@ -444,47 +424,11 @@ func fit(parts []part, width int, color bool) string {
 	return b.String()
 }
 
-// cutParts cuts a row to width runes and ends the cut with "…". Each piece
-// keeps its own style.
-func cutParts(parts []part, width int) []part {
-	total := 0
-	for _, p := range parts {
-		total += runeLen(sanitize(p.text))
-	}
-	if total <= width {
-		return parts
-	}
-	budget := max(width-1, 0)
-	var out []part
-	for _, p := range parts {
-		if budget == 0 {
-			break
-		}
-		text := cut(sanitize(p.text), budget)
-		budget -= runeLen(text)
-		out = append(out, part{text, p.sgr})
-	}
-	return append(out, part{"…", ""})
-}
-
 // cut keeps the first n runes of s. It never cuts inside a multi-byte
 // character.
 func cut(s string, n int) string {
 	r := []rune(s)
 	return string(r[:min(max(n, 0), len(r))])
-}
-
-// cutEll is cut with "…" when s does not fit: n runes in all, the last one
-// the ellipsis.
-func cutEll(s string, n int) string {
-	if n <= 0 {
-		return ""
-	}
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-	return string(r[:n-1]) + "…"
 }
 
 // sanitize turns control characters, including C1 controls, into spaces so

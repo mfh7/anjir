@@ -1,11 +1,12 @@
 package draw
 
 import (
-	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mfh7/anjir/v2/internal/board"
 )
@@ -53,31 +54,18 @@ func itemIDs(items []board.Item) []string {
 	return ids
 }
 
-// rowLine is the plain text of one row.
-func rowLine(r row) string {
-	parts := make([]string, 0, len(r.parts))
-	for _, p := range r.parts {
-		parts = append(parts, p.text)
-	}
-	return strings.Join(parts, "")
-}
-
-// finishedText is the plain text of the finished rows of body: the rows that
-// start with mark, one per line.
-func finishedText(body []row, mark string) string {
-	var b strings.Builder
-	for _, r := range body {
-		if line := rowLine(r); strings.HasPrefix(line, mark+" ") {
-			b.WriteString(line)
-			b.WriteString("\n")
+// stripLine is the plain text of the row that starts with label.
+func lineWithPrefix(frame, label string) string {
+	for _, line := range strings.Split(frame, "\n") {
+		if strings.HasPrefix(line, label) {
+			return line
 		}
 	}
-	return b.String()
+	return ""
 }
 
-// TestDoneClosedNewestFirst: DONE and CLOSED are drawn newest end time first, a
-// tie goes to the higher id, and the "+N more" row of a shortened group comes
-// after the rows it keeps.
+// TestDoneClosedNewestFirst: DONE and CLOSED are ordered newest end time first,
+// a tie goes to the higher id, and the landed line lists them in that order.
 func TestDoneClosedNewestFirst(t *testing.T) {
 	s := finishedSnapshot()
 	groups := map[string]board.Group{}
@@ -98,77 +86,114 @@ func TestDoneClosedNewestFirst(t *testing.T) {
 		t.Errorf("NEEDS YOU order %v, want the snapshot order T-1, T-2", got)
 	}
 
-	// A shortened DONE group keeps its newest two rows, then "+1 more".
-	body := bodyLines(s, 80, frameNow(), false, "", 40)
-	short, cut := shortenFinished(body, s, board.GroupDone)
-	if !cut {
-		t.Fatal("the three-row DONE group was not shortened")
-	}
-	want := "✓ T-290  finished task  40m00s  landed\n" +
-		"✓ T-291  finished task  40m00s  landed\n" +
-		"+1 more\n"
-	if got := finishedText(short, "✓") + "+1 more\n"; got != want {
-		t.Errorf("shortened DONE group\n got:\n%s\nwant:\n%s", got, want)
-	}
-	if !strings.Contains(rowText(body), "T-288") {
-		t.Error("the unshortened body does not hold T-288")
-	}
-
-	// The same rule for CLOSED.
-	shortClosed, cut := shortenFinished(body, s, board.GroupClosed)
-	if !cut {
-		t.Fatal("the three-row CLOSED group was not shortened")
-	}
-	wantClosed := "- T-102  finished task  40m00s  no longer needed\n" +
-		"- T-101  finished task  40m00s  no longer needed\n" +
-		"+1 more\n"
-	if got := finishedText(shortClosed, "-") + "+1 more\n"; got != wantClosed {
-		t.Errorf("shortened CLOSED group\n got:\n%s\nwant:\n%s", got, wantClosed)
+	// The landed line holds both groups in that order.
+	frame := Render(s, 100, 40, frameNow(), false)
+	want := "landed  T-290 · T-291 · T-288   closed  T-102 · T-101 · T-100"
+	if got := lineWithPrefix(frame, "landed"); got != want {
+		t.Errorf("landed line\n got: %q\nwant: %q", got, want)
 	}
 }
 
-// TestActivityNewestFirst: the full feed draws its newest entries first, the
-// newest directly under the heading, and the compact feed does the same.
-func TestActivityNewestFirst(t *testing.T) {
-	var entries []board.Entry
-	for i := 1; i <= 5; i++ {
-		entries = append(entries, board.Entry{
-			Time: at(13, 10*i, 0), Task: fmt.Sprintf("T-%d", i), Kind: "test", Line: "go test: running",
-		})
+// TestLandedLineClosedPart: the closed part is there when a closed task is
+// among the five newest finished, and absent when five done tasks ended later;
+// a board with only a closed task starts the line "closed".
+func TestLandedLineClosedPart(t *testing.T) {
+	// frameSnapshot's only closed task is among the five newest finished.
+	frame := Render(frameSnapshot(), 100, 40, frameNow(), false)
+	if got := lineWithPrefix(frame, "landed"); got != "landed  T-3 · T-2 · T-1   closed  T-5" {
+		t.Errorf("frameSnapshot landed line: %q", got)
 	}
-	now := frameNow()
-	full := activityBlock(entries, 3, now)
-	if got := rowLine(full[1]); got != "ACTIVITY" {
-		t.Fatalf("second row %q, want the heading", got)
+	// orphanSnapshot has five DONE newer than every CLOSED task.
+	frame = Render(orphanSnapshot(), 100, 40, frameNow(), false)
+	if got := lineWithPrefix(frame, "landed"); got != "landed  T-3 · T-13 · T-2 · T-12 · T-1" {
+		t.Errorf("orphanSnapshot landed line: %q", got)
 	}
-	want := []string{
-		"13:50:00 T-5 test go test: running",
-		"13:40:00 T-4 test go test: running",
-		"13:30:00 T-3 test go test: running",
+	// Only a closed task: the line starts "closed".
+	s := board.Snapshot{Repo: "/r/x", Groups: []board.Group{
+		{Name: board.GroupClosed, Items: []board.Item{endedItem("T-2", at(13, 0, 0))}},
+	}}
+	for i := range s.Groups[0].Items {
+		s.Groups[0].Items[i].Status = "closed"
 	}
-	var gotFull []string
-	for _, r := range full[2:] {
-		gotFull = append(gotFull, rowLine(r))
-	}
-	if !slices.Equal(gotFull, want) {
-		t.Errorf("full feed\n got: %v\nwant: %v", gotFull, want)
-	}
-
-	var gotCompact []string
-	for _, r := range compactActivity(entries, 3, now) {
-		gotCompact = append(gotCompact, rowLine(r))
-	}
-	if !slices.Equal(gotCompact, want) {
-		t.Errorf("compact feed\n got: %v\nwant: %v", gotCompact, want)
-	}
-	if len(compactActivity(entries, 0, now)) != 0 {
-		t.Error("a compact feed of no rows has entries")
+	if got := lineWithPrefix(Render(s, 100, 40, frameNow(), false), "closed"); got != "closed  T-2" {
+		t.Errorf("closed-only landed line: %q", got)
 	}
 }
 
-// TestFinishedTasksAreNotSelectable: the DONE and CLOSED rows are drawn newest
-// first but they are not task rows of the grid, so the cursor never lands on
-// one; a selection that names one marks no row.
+// landedLineRE matches a landed line whose every id is whole: either it starts
+// "landed", holds done ids and may hold a closed part, or it starts "closed".
+var landedLineRE = regexp.MustCompile(
+	`^(landed  T-\d+( · T-\d+)*(   closed  T-\d+( · T-\d+)*)?|closed  T-\d+( · T-\d+)*)$`)
+
+// TestLandedIdsDroppedWhole: at a narrow width the landed ids go whole from the
+// end, never cut, and the line is never wider than the frame's lines.
+func TestLandedIdsDroppedWhole(t *testing.T) {
+	s := finishedSnapshot()
+	for w := 20; w <= 100; w++ {
+		frame := Render(s, w, 40, frameNow(), false)
+		got := lineWithPrefix(frame, "landed")
+		if got == "" {
+			got = lineWithPrefix(frame, "closed")
+		}
+		if got == "" {
+			t.Fatalf("width %d: no landed line:\n%s", w, frame)
+		}
+		if n := utf8.RuneCountInString(got); n > w-1 {
+			t.Errorf("width %d: landed line is %d runes: %q", w, n, got)
+		}
+		if !landedLineRE.MatchString(got) {
+			t.Errorf("width %d: landed line holds a cut id: %q", w, got)
+		}
+	}
+}
+
+// TestLedgerLineNewestFirst: the ledger line holds the newest entries first,
+// each as "<HH:MM> <task> <kind>", whole entries as many as fit.
+func TestLedgerLineNewestFirst(t *testing.T) {
+	s := frameSnapshot()
+	for _, tc := range []struct {
+		width int
+		want  string
+	}{
+		{100, "ledger  14:04 T-7 dispatch · 14:04 T-6 test · 14:04 T-6 dispatch · 14:03 T-4 escalate"},
+		{80, "ledger  14:04 T-7 dispatch · 14:04 T-6 test · 14:04 T-6 dispatch"},
+		{60, "ledger  14:04 T-7 dispatch · 14:04 T-6 test"},
+	} {
+		frame := Render(s, tc.width, 40, frameNow(), false)
+		if got := lineWithPrefix(frame, "ledger"); got != tc.want {
+			t.Errorf("width %d:\n got %q\nwant %q", tc.width, got, tc.want)
+		}
+	}
+}
+
+// TestLedgerLineKindColors: an entry's kind carries the color kindSGR gives it.
+func TestLedgerLineKindColors(t *testing.T) {
+	s := board.Snapshot{Repo: "/r/x", Activity: []board.Entry{
+		{Time: at(13, 10, 0), Task: "T-1", Kind: "escalate", Line: "x"},
+	}}
+	frame := Render(s, 100, 24, frameNow(), true)
+	want := dim + "13:10" + reset + bold + " T-1" + reset + kindSGR["escalate"] + " escalate" + reset
+	if !strings.Contains(frame, want) {
+		t.Errorf("colored entry missing:\n%q", frame)
+	}
+}
+
+// TestLedgerLineEmpty: no entries shows "ledger  no events yet", with the text
+// dim.
+func TestLedgerLineEmpty(t *testing.T) {
+	s := board.Snapshot{Repo: "/r/x"}
+	frame := Render(s, 100, 24, frameNow(), true)
+	if !strings.Contains(frame, dim+"  no events yet"+reset) {
+		t.Errorf("no-events text not dim:\n%q", frame)
+	}
+	if plain := Render(s, 100, 24, frameNow(), false); !strings.Contains(plain, "ledger  no events yet") {
+		t.Errorf("plain frame lacks the no-events text: %q", plain)
+	}
+}
+
+// TestFinishedTasksAreNotSelectable: the ids of the landed line have no grid or
+// by-name row, so the cursor never lands on one; a selection that names one
+// marks no row.
 func TestFinishedTasksAreNotSelectable(t *testing.T) {
 	s := finishedSnapshot()
 	room := BodyRoom(s, 40)
@@ -177,17 +202,13 @@ func TestFinishedTasksAreNotSelectable(t *testing.T) {
 	}
 	v := View{Selected: "T-290"}.Place(s, 40)
 	if v.Selected != "" {
-		t.Errorf("selected %q, want no task: a finished row is not selectable", v.Selected)
+		t.Errorf("selected %q, want no task: a landed id is not selectable", v.Selected)
 	}
 	if got := RenderView(s, View{Selected: "T-290"}, 80, 40, frameNow(), false); strings.Contains(got, "> ") {
-		t.Errorf("a finished row is marked:\n%s", got)
+		t.Errorf("a landed id is marked:\n%s", got)
 	}
-	// The rows themselves stay in end order, newest first.
-	body := bodyLines(s, 80, frameNow(), false, "", room)
-	if got := finishedText(body, "✓"); !strings.HasPrefix(got, "✓ T-290") || !strings.Contains(got, "✓ T-288") {
-		t.Errorf("DONE rows are not newest first:\n%s", got)
-	}
-	if got := finishedText(body, "-"); !strings.HasPrefix(got, "- T-102") {
-		t.Errorf("CLOSED rows are not newest first:\n%s", got)
+	// The landed line itself is unchanged by the selection.
+	if got := lineWithPrefix(RenderView(s, View{Selected: "T-290"}, 80, 40, frameNow(), false), "landed"); got != "landed  T-290 · T-291 · T-288   closed  T-102 · T-101 · T-100" {
+		t.Errorf("landed line changed: %q", got)
 	}
 }

@@ -18,7 +18,7 @@ func at(h, m, s int) time.Time {
 }
 
 // fixture is a board with one item in each group and six feed entries. It has
-// no team, so its frames show no TEAM section.
+// no team, so its frames show no seat strip.
 func fixture() (board.Snapshot, time.Time) {
 	s := board.Snapshot{
 		Repo: "/r/x",
@@ -57,8 +57,8 @@ func fixture() (board.Snapshot, time.Time) {
 }
 
 // TestRenderGolden: the whole full frame at 80 by 24: the one-line header, the
-// open tasks as a grid (its stages are all "-", the fixture has none), the
-// finished rows, and the feed with all six entries, newest first.
+// open tasks as a grid (its stages are all "-", the fixture has none), then
+// the landed line and the ledger line, newest first.
 func TestRenderGolden(t *testing.T) {
 	s, now := fixture()
 	want := strings.Join([]string{
@@ -70,39 +70,18 @@ func TestRenderGolden(t *testing.T) {
 		"T-5   add the board          one-shot    -    -     -     -    -     -    1m09s",
 		"      └ code-writer pi/qwen",
 		"",
-		"✓ T-3  old change  30m00s  landed",
-		"- T-2  closed task  30m00s  no longer needed",
-		"",
-		"ACTIVITY",
-		"14:04:30 T-5 test go test: running",
-		"14:04:05 T-5 dispatch code-writer pi / qwen",
-		"14:03:00 T-4 escalate watchdog: waiting for folder trust",
-		"14:00:10 T-4 tier reviewed: touches several modules",
-		"13:31:00 T-3 merge landed on main",
-		"12:30:00 T-2 close no longer needed",
+		"landed  T-3   closed  T-2",
+		"ledger  14:04 T-5 test · 14:04 T-5 dispatch · 14:03 T-4 escalate",
 	}, "\n")
 	if got := Render(s, 80, 24, now, false); got != want {
 		t.Errorf("frame mismatch\n got:\n%s\nwant:\n%s", got, want)
 	}
 }
 
-// TestRenderFeedFillsRemainingHeight: a full frame of height 17 gives the feed
-// the rows left after the groups: a blank line, its heading and the five
-// newest entries. Height 16 is the compact layout, which has no feed.
-func TestRenderFeedFillsRemainingHeight(t *testing.T) {
-	s, now := fixture()
-	lines := strings.Split(Render(s, 80, 17, now, false), "\n")
-	if len(lines) != 17 || lines[10] != "" || lines[11] != "ACTIVITY" || lines[12] != "14:04:30 T-5 test go test: running" {
-		t.Errorf("height 17: %d lines, want the feed with its newest entry first:\n%s", len(lines), strings.Join(lines, "\n"))
-	}
-	if got := Render(s, 80, 16, now, false); strings.Contains(got, "ACTIVITY") || len(strings.Split(got, "\n")) > 16 {
-		t.Errorf("height 16: want the compact frame with no feed:\n%s", got)
-	}
-}
-
 // TestRenderNeverExceedsHeight: a short terminal keeps only the first lines.
-// The compact layout of this fixture is the header, the by-name rows with their
-// "└" rows and the done row (nine lines), so it stops there.
+// The compact layout of this fixture is the header, the by-name rows with
+// their "└" rows and the landed line (six lines at height 10), so it stops
+// there.
 func TestRenderNeverExceedsHeight(t *testing.T) {
 	s, now := fixture()
 	for h := 1; h <= 25; h++ {
@@ -110,8 +89,8 @@ func TestRenderNeverExceedsHeight(t *testing.T) {
 			t.Errorf("height %d: %d lines", h, n)
 		}
 	}
-	if n := len(strings.Split(Render(s, 80, 10, now, false), "\n")); n != 9 {
-		t.Errorf("height 10: %d lines, want the 5 compact body rows and 3 feed rows", n)
+	if n := len(strings.Split(Render(s, 80, 10, now, false), "\n")); n != 6 {
+		t.Errorf("height 10: %d lines, want the header, four by-name rows and the landed line", n)
 	}
 }
 
@@ -137,7 +116,7 @@ func TestRenderCutsTitleByRunes(t *testing.T) {
 }
 
 // TestRenderLinesFitWidth: every line of a frame is at most width runes, also
-// for a feed line that is longer than the terminal.
+// for a ledger entry that is longer than the terminal.
 func TestRenderLinesFitWidth(t *testing.T) {
 	s, now := fixture()
 	s.Activity[1].Line = strings.Repeat("ü", 200)
@@ -166,15 +145,14 @@ func TestRenderColorKeepsText(t *testing.T) {
 }
 
 // TestRenderEmptyLedger: no tasks shows the message under the header, then the
-// feed's heading and its "no events yet".
+// empty ledger line.
 func TestRenderEmptyLedger(t *testing.T) {
 	s := board.Snapshot{Repo: "/r/x", Empty: true}
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ AnjiR!  📦 x  · test  🐕 off",
 		"no anjir2 tasks yet in /r/x",
 		"",
-		"ACTIVITY",
-		"no events yet",
+		"ledger  no events yet",
 	}, "\n")
 	if got := Render(s, 80, 24, at(14, 5, 9), false); got != want {
 		t.Errorf("empty frame\n got:\n%s\nwant:\n%s", got, want)
@@ -316,60 +294,26 @@ func TestSanitizeControls(t *testing.T) {
 	}
 }
 
-// closedSnapshot is a CLOSED group with one task of the given title and the
-// reason "x", and no clock, so the row has no elapsed time.
-func closedSnapshot(title string) board.Snapshot {
+// closedSnapshot is a CLOSED group with one task of the given title and no
+// clock, so the landed line has no time to draw.
+func closedSnapshot() board.Snapshot {
 	return board.Snapshot{
 		Repo: "/r/x",
 		Groups: []board.Group{{Name: board.GroupClosed, Items: []board.Item{{
-			ID: "T-2", Title: title, Status: "closed",
+			ID: "T-2", Title: "closed task", Status: "closed",
 			Line: board.Line{Kind: "close", Text: "x"},
 		}}}},
 	}
 }
 
-// TestRenderClosedTaskTitleFits: a closed task whose title fits is kept whole:
-// "- <id>  <title>  <reason>", with the reason after two spaces.
-func TestRenderClosedTaskTitleFits(t *testing.T) {
-	s := closedSnapshot("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz12345678")
-	lines := strings.Split(Render(s, 80, 24, at(14, 5, 9), false), "\n")
-	// Line 0 is the header, line 1 the CLOSED heading, line 2 the task.
-	want := "- T-2  ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz12345678  x"
-	if lines[2] != want {
-		t.Errorf("closed task line\n got: %q\nwant: %q", lines[2], want)
-	}
-	// "- T-2  " (7) + title (60) + "  x" (3) = 70
-	if n := utf8.RuneCountInString(lines[2]); n != 70 {
-		t.Errorf("line has %d runes, want 70", n)
-	}
-}
-
-// TestRenderClosedTaskTitleDoesNotFit: a closed task with a title that does
-// not fit is cut with "…", the reason stays, and the row is exactly the width.
-func TestRenderClosedTaskTitleDoesNotFit(t *testing.T) {
-	s := closedSnapshot("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz12345678901234567890")
-	lines := strings.Split(Render(s, 81, 24, at(14, 5, 9), false), "\n") // cut to width-1
-	if n := utf8.RuneCountInString(lines[2]); n != 80 {
-		t.Errorf("line has %d runes, want 80", n)
-	}
-	if !strings.HasSuffix(lines[2], "…  x") {
-		t.Errorf("line does not end with \"…  x\": %q", lines[2])
-	}
-}
-
-// TestRenderClosedTaskTitleBoundary: at the width where the title just fits it
-// is whole; one column less and it is cut by one rune.
-func TestRenderClosedTaskTitleBoundary(t *testing.T) {
-	s := closedSnapshot("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz12345678")
-	// At width 71 (cut to 70) the row is exactly the title, so nothing is cut.
-	lines := strings.Split(Render(s, 71, 24, at(14, 5, 9), false), "\n")
-	if n := utf8.RuneCountInString(lines[2]); n != 70 || strings.Contains(lines[2], "…") {
-		t.Errorf("width 70: %d runes, line %q; want 70 runes uncut", n, lines[2])
-	}
-	// At width 70 (cut to 69) the title is cut by one rune, with the ellipsis.
-	lines = strings.Split(Render(s, 70, 24, at(14, 5, 9), false), "\n")
-	if n := utf8.RuneCountInString(lines[2]); n != 69 || !strings.Contains(lines[2], "…") {
-		t.Errorf("width 69: %d runes, line %q; want 69 runes with the ellipsis", n, lines[2])
+// TestRenderClosedTaskOnTheLandedLine: a closed task is drawn as its id on the
+// landed line, never cut, whatever its title says.
+func TestRenderClosedTaskOnTheLandedLine(t *testing.T) {
+	s := closedSnapshot()
+	s.Groups[0].Items[0].Title = strings.Repeat("x", 200)
+	frame := Render(s, 80, 24, at(14, 5, 9), false)
+	if got := lineWithPrefix(frame, "closed"); got != "closed  T-2" {
+		t.Errorf("landed line\n got: %q\nwant: %q", got, "closed  T-2")
 	}
 }
 

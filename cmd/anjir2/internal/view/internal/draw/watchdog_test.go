@@ -69,24 +69,16 @@ func TestRenderWatchdogLineGolden(t *testing.T) {
 	}
 }
 
-// TestRenderWatchdogLineTakesOneFeedRow: the status line costs one row of the
-// frame, so the feed shows one entry fewer and the frame is still height long.
-func TestRenderWatchdogLineTakesOneFeedRow(t *testing.T) {
-	// At height 17 the feed has room for five entries without the line and four
-	// with it, so the oldest entry goes.
-	without := watchdogFrame(watchdogstate.Watchdog{}, fixture, 17)
-	with := watchdogFrame(watchdogstate.Watchdog{Line: "watchdog: not running"}, fixture, 17)
-	if len(without) != len(with) {
-		t.Fatalf("frames differ in height: %d without the line, %d with it", len(without), len(with))
-	}
-	if !strings.Contains(strings.Join(without, "\n"), "13:31:00") {
-		t.Fatalf("the frame without the line lacks its oldest feed row")
-	}
-	if strings.Contains(strings.Join(with, "\n"), "13:31:00") {
-		t.Errorf("the frame with the line did not drop one feed row")
-	}
-	if !strings.Contains(strings.Join(with, "\n"), "14:00:10") {
-		t.Errorf("the frame with the line lost more than one feed row")
+// TestRenderWatchdogLineTakesOneBodyRow: the status line costs exactly one row
+// of the body: the body room with the line is one less than without it.
+func TestRenderWatchdogLineTakesOneBodyRow(t *testing.T) {
+	s, _ := fixture()
+	s.Activity = nil // the ledger line is full-layout only; drop it for the count
+	without := BodyRoom(s, 17)
+	s.Watchdog = watchdogstate.Watchdog{Line: "watchdog: not running"}
+	with := BodyRoom(s, 17)
+	if with != without-1 {
+		t.Errorf("BodyRoom with the line %d, without %d; want one row less", with, without)
 	}
 }
 

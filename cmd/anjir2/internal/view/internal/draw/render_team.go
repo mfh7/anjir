@@ -1,7 +1,8 @@
 package draw
 
 import (
-	"strings"
+	"slices"
+	"strconv"
 
 	"github.com/mfh7/anjir/v2/internal/board"
 )
@@ -34,92 +35,7 @@ func stateMark(state string) (mark, sgr string) {
 	return "?", yellow
 }
 
-// modelNotObserved is the text of a manager or architect row with no model.
-const modelNotObserved = "model not observed"
-
-// whoParts is "<agent> / <model>" as parts. A manager or architect without a
-// model shows modelNotObserved, dim, in place of the model; any other member
-// without a model shows just "<agent>".
-func whoParts(m board.Member) []part {
-	who := sanitize(m.Agent)
-	model, sgr := sanitize(m.Model), ""
-	if model == "" && (m.Role == board.RoleManager || m.Role == board.RoleArchitect) {
-		model, sgr = modelNotObserved, dim
-	}
-	switch {
-	case model == "":
-		return []part{{who, ""}}
-	case who == "":
-		return []part{{model, sgr}}
-	}
-	return []part{{who + " / ", ""}, {model, sgr}}
-}
-
-// whoText is the text of whoParts.
-func whoText(m board.Member) string {
-	var b strings.Builder
-	for _, p := range whoParts(m) {
-		b.WriteString(p.text)
-	}
-	return b.String()
-}
-
-// teamRows are the TEAM rows of the full layout, one per member. The seat is
-// padded to the longest seat. The actor column is there only when some member
-// has an actor name. Narrow frames leave out the actor, agent and model.
-func teamRows(team []board.Member, narrow bool) []row {
-	seatWidth, actorWidth, whoWidth := 0, 0, 0
-	for _, m := range team {
-		seatWidth = max(seatWidth, runeLen(sanitize(m.Seat)))
-		actorWidth = max(actorWidth, runeLen(sanitize(m.Actor)))
-		whoWidth = max(whoWidth, runeLen(whoText(m)))
-	}
-	rows := make([]row, 0, len(team))
-	for _, m := range team {
-		state := memberState(m)
-		mark, sgr := stateMark(state)
-		seat, actor, who := sanitize(m.Seat), sanitize(m.Actor), whoText(m)
-		parts := []part{
-			{mark + " ", sgr},
-			{seat + strings.Repeat(" ", seatWidth-runeLen(seat)), ""},
-		}
-		// The actor and agent columns are padded too, so the state words line up.
-		if !narrow && actorWidth > 0 {
-			parts = append(parts, part{"  " + actor + strings.Repeat(" ", actorWidth-runeLen(actor)), ""})
-		}
-		if !narrow && whoWidth > 0 {
-			parts = append(parts, part{"  ", ""})
-			parts = append(parts, whoParts(m)...)
-			parts = append(parts, part{strings.Repeat(" ", whoWidth-runeLen(who)), ""})
-		}
-		parts = append(parts, part{"  " + stateWithBackground(state, m.Background), sgr})
-		if label := sanitize(m.APIError); label != "" && (m.Role == board.RoleManager || m.Role == board.RoleArchitect) {
-			// An open API error episode of a seat (D-83): shown in red, like a stopped state.
-			parts = append(parts, part{"  api error: " + label, red})
-		}
-		if task := sanitize(m.Task); task != "" {
-			parts = append(parts, part{"  " + task, ""})
-		}
-		rows = append(rows, row{parts: parts})
-	}
-	return rows
-}
-
-// bgWhatMax is the most runes of the job a waiting (bg) seat names in its row.
-const bgWhatMax = 40
-
-// stateWithBackground is the state word of a full team row. A waiting (bg)
-// seat that has a stored job reads "waiting (bg: <job>)", the job sanitized and
-// cut to bgWhatMax runes. Every other state is left as it is.
-func stateWithBackground(state, what string) string {
-	what = sanitize(what)
-	if state != "waiting (bg)" || what == "" {
-		return state
-	}
-	return "waiting (bg: " + cutEll(what, bgWhatMax) + ")"
-}
-
-// roleWords are the short words of the roles on the compact team line.
+// roleWords are the short words of the roles on the seat strip.
 var roleWords = map[string]string{
 	board.RoleManager:   "mgr",
 	board.RoleArchitect: "arch",
@@ -127,8 +43,8 @@ var roleWords = map[string]string{
 	board.RoleReviewer:  "reviewer",
 }
 
-// shortSeat is the short word of a member's role on the compact team line. A
-// seat that fills no known role keeps its name, cut to six runes.
+// shortSeat is the short word of a member's role on the seat strip. A seat
+// that fills no known role keeps its name, cut to six runes.
 func shortSeat(m board.Member) string {
 	if w, ok := roleWords[m.Role]; ok {
 		return w
@@ -136,93 +52,109 @@ func shortSeat(m board.Member) string {
 	return cut(sanitize(m.Seat), 6)
 }
 
-// nameMax and nameShort are the most runes of a member's name on the compact
-// team line, and the most when the line is short of room.
-const (
-	nameMax   = 10
-	nameShort = 6
-)
+// bgWhatMax is the most cells of the job a waiting (bg) seat names on the
+// strip.
+const bgWhatMax = 40
 
-// memberName is the name of a member on the compact team line: the actor name,
-// else the model, sanitized; empty when the member has neither.
-func memberName(m board.Member) string {
-	if actor := sanitize(m.Actor); actor != "" {
-		return actor
-	}
-	return sanitize(m.Model)
+// stripEntry is one entry of the seat strip: the members that share a seat, a
+// state word, an api-error label and a stored job, folded into one.
+type stripEntry struct {
+	mark, sgr string
+	first     board.Member // the first member of the fold
+	n         int
 }
 
-// shortWaitBG is the compact form of the waiting (bg) state.
-const shortWaitBG = "wait(bg)"
-
-// teamLine is the one team row of the compact layout: "team", then each member
-// as "<marker> <seat> <name> <state>" separated by two spaces. The line gives
-// up, in order: the full names, the short seat words, the seat word, the name
-// cut to six runes, the name, and last the state words, a waiting (bg) state
-// shown as shortWaitBG. When it is still wider than width, whole members are
-// left out from the end, each as "<marker> <state>", with "…" after the last
-// one shown. A seat word or a name is never cut past those steps.
-func teamLine(team []board.Member, width int) []part {
-	full := func(m board.Member) string { return sanitize(m.Seat) }
-	none := func(board.Member) string { return "" }
-	name := func(m board.Member) string { return cutEll(memberName(m), nameMax) }
-	nameCut := func(m board.Member) string { return cutEll(memberName(m), nameShort) }
-	noName := func(board.Member) string { return "" }
-	steps := []struct {
-		seat  func(board.Member) string
-		name  func(board.Member) string
-		short bool
-	}{
-		{full, name, false},
-		{shortSeat, name, false},
-		{none, name, false},
-		{none, nameCut, false},
-		{none, noName, false},
-		{none, noName, true},
-	}
-	for _, st := range steps {
-		if line := teamParts(team, st.seat, st.name, st.short); partsLen(line) <= width {
-			return line
-		}
-	}
-	for n := len(team) - 1; n >= 0; n-- {
-		line := append(teamParts(team[:n], none, noName, true), part{"  …", ""})
-		if partsLen(line) <= width {
-			return line
-		}
-	}
-	return cutParts([]part{{"team", bold}}, width)
+// foldKey is the key two members fold under: the same seat, state word,
+// api-error label and stored job.
+func foldKey(m board.Member) string {
+	return sanitize(m.Seat) + "\x00" + memberState(m) + "\x00" + sanitize(m.APIError) + "\x00" + sanitize(m.Background)
 }
 
-// teamParts is "team" and each member of team: "  <marker>", the seat name as
-// seatName gives it and the name as name gives it, each when not empty, then
-// " <state>". With short, a waiting (bg) state is written as shortWaitBG.
-func teamParts(team []board.Member, seatName func(board.Member) string, name func(board.Member) string, short bool) []part {
-	parts := []part{{"team", bold}}
+// stripEntries folds team into the strip's entries, in first-seen order.
+func stripEntries(team []board.Member) []stripEntry {
+	var out []stripEntry
 	for _, m := range team {
-		state := memberState(m)
-		mark, sgr := stateMark(state)
-		parts = append(parts, part{"  ", ""}, part{mark, sgr})
-		if seat := seatName(m); seat != "" {
+		mark, sgr := stateMark(memberState(m))
+		if i := slices.IndexFunc(out, func(e stripEntry) bool {
+			return e.mark == mark && foldKey(e.first) == foldKey(m)
+		}); i >= 0 {
+			out[i].n++
+			continue
+		}
+		out = append(out, stripEntry{mark: mark, sgr: sgr, first: m, n: 1})
+	}
+	return out
+}
+
+// seatStrip is the one-line seat strip under the header: "seats", then one
+// entry per seat, as "<marker> <seat>", with the marker and color of the
+// member's state. It is nil when the board has no team.
+func seatStrip(team []board.Member, width int) []part {
+	if len(team) == 0 {
+		return nil
+	}
+	entries := stripEntries(team)
+	// The forms give up, in order: the jobs, the full seat words, the short
+	// seat words.
+	for form := 0; form < 4; form++ {
+		if p := stripParts(entries, form, false); partsWidth(p) <= width {
+			return p
+		}
+	}
+	// Too wide even for the markers alone: whole entries go from the end,
+	// and "…" follows the last one shown.
+	for n := len(entries) - 1; n >= 1; n-- {
+		if p := stripParts(entries[:n], 3, true); partsWidth(p) <= width {
+			return p
+		}
+	}
+	return []part{{"seats", ""}}
+}
+
+// stripParts is the strip at one form: 0 the full seat words and the
+// "(bg: …)" jobs, 1 the full seat words without the jobs, 2 the short seat
+// words, 3 the markers alone. A seat word is never cut. With ell, "…" follows
+// the entries.
+func stripParts(entries []stripEntry, form int, ell bool) []part {
+	parts := []part{{"seats", ""}}
+	for i, e := range entries {
+		sep := "  "
+		if i == 0 {
+			sep = " "
+		}
+		parts = append(parts, part{sep + e.mark, e.sgr})
+		if form < 3 {
+			seat := sanitize(e.first.Seat)
+			if form >= 2 {
+				seat = shortSeat(e.first)
+			}
 			parts = append(parts, part{" " + seat, ""})
+			if form == 0 && memberState(e.first) == "waiting (bg)" {
+				if job := sanitize(e.first.Background); job != "" {
+					parts = append(parts, part{" (bg: " + cutCellsEll(job, bgWhatMax) + ")", ""})
+				}
+			}
 		}
-		if n := name(m); n != "" {
-			parts = append(parts, part{" " + n, ""})
+		if e.n > 1 {
+			parts = append(parts, part{" ×" + strconv.Itoa(e.n), ""})
 		}
-		text := state
-		if short && state == "waiting (bg)" {
-			text = shortWaitBG
+		if label := sanitize(e.first.APIError); label != "" && (e.first.Role == board.RoleManager || e.first.Role == board.RoleArchitect) {
+			// An open API error episode of a seat (D-83): shown in red, right
+			// after the seat.
+			parts = append(parts, part{" api error: " + label, red})
 		}
-		parts = append(parts, part{" " + text, sgr})
+	}
+	if ell {
+		parts = append(parts, part{"  …", ""})
 	}
 	return parts
 }
 
-// partsLen is the width of parts in runes, after sanitizing.
-func partsLen(parts []part) int {
+// partsWidth is the width of parts in cells, after sanitizing.
+func partsWidth(parts []part) int {
 	n := 0
 	for _, p := range parts {
-		n += runeLen(sanitize(p.text))
+		n += Cells(sanitize(p.text))
 	}
 	return n
 }
