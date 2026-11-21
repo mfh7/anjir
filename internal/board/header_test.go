@@ -210,3 +210,30 @@ func TestLastLandedTest(t *testing.T) {
 		t.Errorf("no landed task: %q", got)
 	}
 }
+
+// TestLastLandedTestLand: land lines and reviewer notes decide as documented.
+func TestLastLandedTestLand(t *testing.T) {
+	tests := []struct {
+		name  string
+		lines []string
+		want  string
+	}{
+		{"land pass, base main", []string{"land: main moved to 1592216; the tests passed on the merge"}, TestPass},
+		{"land pass, base trunk", []string{"land: trunk moved to 1592216; the tests passed on the merge"}, TestPass},
+		{"land fail", []string{"land: tests fail on the merge with main 1592216: go test ./..."}, TestFail},
+		{"pass before reviewer note", []string{"pass: go test ./...", "scope: tests for the reviewer: a_test.go"}, TestPass},
+		{"fail before reviewer note", []string{"fail: go test", "scope: tests for the reviewer: a_test.go"}, TestFail},
+		{"only reviewer note", []string{"scope: tests for the reviewer: a_test.go"}, ""},
+	}
+	for _, tc := range tests {
+		var ev []ledger.Event
+		for i, line := range tc.lines {
+			ev = append(ev, testEvent(int64(i+1), "T-1", line))
+		}
+		tasks := []ledger.Task{doneTask("T-1", "2026-11-13T09:00:00Z")}
+		got := Build("/r", tasks, nil, map[string][]ledger.Event{"T-1": ev}).Header.Test
+		if got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
