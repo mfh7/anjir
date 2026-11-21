@@ -44,7 +44,7 @@ func RunWith(repo string, probe board.PaneProbe) error {
 // detail function returns for it, reloaded every second while it is open. Esc
 // and q go back from the detail, and quit from the list. It uses the alternate
 // screen, hides the cursor, and restores the screen, the cursor and the line
-// mode when it returns. The probe reads pane states for the TEAM section; nil
+// mode when it returns. The probe reads pane states for the seat strip; nil
 // means no herdr. A nil detail means Enter does nothing.
 func RunWithDetail(repo string, probe board.PaneProbe, detail DetailFunc) error {
 	return RunLive(repo, probe, detail, nil)

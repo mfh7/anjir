@@ -198,8 +198,9 @@ func lockOwner(value string, now time.Time, alive AliveFunc) (int, bool) {
 type Watchdog struct {
 	// Line is the rendered line, e.g. "watchdog: running (heartbeat 12s ago)".
 	Line string
-	// Stale marks a watchdog that died while tasks may exist: the line also
-	// goes to the NEEDS YOU heading, where a dead watchdog is visible.
+	// Stale marks a watchdog that died while tasks may exist: when a task
+	// waits for the user, the line is also drawn in red right above the first
+	// task row, where a dead watchdog is visible.
 	Stale bool
 }
 

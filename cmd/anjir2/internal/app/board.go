@@ -22,7 +22,7 @@ const (
 	// boardClaimTTL is how long a claim survives a crashed opener.
 	boardClaimTTL = 30 * time.Second
 	// boardMinRows is the least height of the board at the top of the worker
-	// column: the full layout with room for the activity feed.
+	// column: the full layout, with its blank rows and its ledger line.
 	boardMinRows = 23
 )
 

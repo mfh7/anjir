@@ -26,7 +26,7 @@ func Once(repo string, out io.Writer, width, height int) error {
 
 // OnceWith writes one frame without escape codes, followed by a newline. The
 // error of a failed read is shown in the frame and returned. The probe reads
-// pane states for the TEAM section; nil means no herdr.
+// pane states for the seat strip; nil means no herdr.
 func OnceWith(repo string, out io.Writer, width, height int, probe board.PaneProbe) error {
 	snap, err := board.LoadWith(repo, board.Options{Probe: probe, Header: board.NewHeaderCache(board.GitDisk{})})
 	if err != nil {

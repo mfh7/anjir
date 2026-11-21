@@ -404,40 +404,91 @@ model = "imajev"
 
 ## Board
 
-`anjir2 board` shows the tasks of the repository in a terminal, read from the ledger, and redraws every second. The
-sections, top to bottom:
+`anjir2 board` shows the tasks of the repository in a terminal, read from the ledger, and redraws every second. This is
+an 80x24 pane with one stopped task and two running ones:
 
-- TEAM: one row per member: a marker, the seat, the agent and model, the state word, and the task id of a working
-  member. The code-writer and code-reviewer rows always show, with the agent and model from their seat settings. The
-  manager and architect rows show when `manager.pane` and `architect.pane` are set; they come from a read-only herdr
-  pane probe, with the agent `claude`. Their model is the one the watchdog observed in the seat's last transcript
-  record (setting `seat.<seat>.observed-model`), else the configured `seat.<seat>.model`, else empty. A
-  member's actor name shows in its own column when exactly one `[[actors]]` entry in `.anjir2/project.toml` has that
-  member's model (an exact match, for example `claude-opus-5-5`). States: `working`, `idle`, `gone`, `no agent`,
-  `unknown`, `blocked`, `done`, and `waiting (bg)` (compact `wait(bg)`): a manager or architect that herdr reports as
-  `idle` or `done` while the watchdog saw a background job of its seat in the last 60 seconds. Other herdr status words
-  are shown as they are, with `?`. Without herdr the state is `unknown`.
-- NEEDS YOU (stopped tasks, and active tasks whose agent waits on a Claude API error), FLOW (open, working and
-  review tasks), DONE and CLOSED (the last five of each). When no
-  task is stopped, open, working or in review, the full layout shows FLOW (last 3) instead: the three newest done or
-  closed tasks, newest first, with their final stages, and DONE and CLOSED leave those three out. A task in
-  NEEDS YOU or FLOW shows a title row, `<id>  <title>  <tier>  <elapsed>`, and under it a stages row such as `write ✓
-  test ✓  review ✓ (ok)  verify ✗  land ·`. The stages follow the tier and the ticket's events: ✓ done, ▸ active, ✗
-  failed, · waiting. An escalate event stops the stages of a stopped or closed task only, and a watchdog dry-run
-  escalate is ignored. A NEEDS YOU task adds a row with the escalate line or the stop reason. A DONE task is one row,
-  `✓ <id>  <title>  <elapsed>  <result>`, where the result is `landed` for a merged task; a CLOSED task is one row
-  with `-` and its close reason.
-- ACTIVITY: the newest events of all tasks, shown only when at least 6 rows are free.
+```
+ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off
+seats ? manager  ✗ architect  ● code-writer ×2  ○ code-reviewer
 
-Two layouts, chosen by the pane height: full at 17 rows or more, and compact at 16 or fewer. Compact shows one team
-line (the marker, seat, name and state of each member; the name is the actor, else the model, and a narrow line first
-shortens the seat words, then cuts or drops the names, then drops whole members from the end), NEEDS YOU, FLOW, one
-`done: N` row with the newest done task and its result, and the status line; it leaves out CLOSED and the feed. Rows
-are given up in this order: the done row, the reason lines, then the stage rows of the oldest tasks. The board pane is
-kept at 23 rows or more when its column has room (every other pane keeps at least 5), so it shows the full layout; in
-a shorter pane or tab, `anjir2 board` falls back to the compact layout. Under 60 columns the tier and elapsed columns of the title rows and the agent and model of
-the team rows are dropped. Text that does not fit is cut with `…`, a stage row is cut by whole stages, and a heading
-is never left without a row.
+task  title                  tier      write test review fix verify land   time
+T-4   fix the login          reviewed    ✓    ✓     ✓     -    ✗     ·    5m09s
+      └ stopped: verify: blocking, the retry never clears the session
+T-6   add the board          one-shot    ✓    ▸     -     -    -     ·    1m09s
+      └ code-writer pi/qwen · test running
+T-7   tidy the ledger note…  reviewed    ▸    ·     ·     -    -     ·    0m29s
+      └ code-writer opencode/nemotron · writing
+
+landed  T-3 · T-2 · T-1   closed  T-5
+ledger  14:04 T-7 dispatch · 14:04 T-6 test · 14:04 T-6 dispatch
+watchdog: running (heartbeat 12s ago)
+```
+
+The lines, top to bottom:
+
+- The header names the repository and a few facts about it, such as the branch. Under it come `error: <message>` when
+  the ledger cannot be read and `no anjir2 tasks yet in <repo>` when it holds no task.
+- The seat strip: `seats`, then one entry per seat, `<marker> <seat>`. The marker is the state: `●` working (green),
+  `○` idle or waiting on a background job (dim), `✓` done (green), `✗` gone or no agent (red), `!` blocked (yellow),
+  and `?` for any other state, unknown included (yellow). A manager or architect waits on a background job when herdr
+  reports it `idle` or `done` while the watchdog saw a background job of its seat in the last 60 seconds; it keeps the
+  `○` marker and, when the strip has room, names the job, `(bg: <job>)`, cut to 40 cells. A manager or architect with
+  an open Claude API error gets `api error: <label>` in red after its seat. Members with the same seat, state, API
+  error and job fold into one entry, `code-writer ×2`. The strip shows the manager and
+  the architect when `manager.pane` and `architect.pane` are set (their states come from a read-only herdr pane probe),
+  one entry per running run, and the writer and reviewer seats as idle when nothing runs in them. A strip too wide for
+  the pane first drops the jobs, then uses the short words `mgr`, `arch`, `writer` and `reviewer` (any other seat
+  keeps its name, cut to six letters), then shows the markers alone, and last drops whole entries from the end and
+  ends with `…`. A seat word is never cut.
+- "Questions waiting for the user": a heading and one line per open question. A line also says when the watchdog
+  holds its all-idle nudge, and why, and while a task is open a line may give the manager's wait reason.
+- When the watchdog is stale and a task waits for you, the watchdog line is also drawn in red right above the first
+  task row, because nobody watches those tasks then (full layout only).
+- The tasks: stopped tasks and tasks blocked on a Claude API error first, then open, working and review tasks. On a
+  wide enough pane they form a grid: id, title (cut with `…`), tier (`one-shot`, `reviewed` or `spec`), one column
+  for each of the six stages write, test, review, fix, verify and land, and the elapsed time. A stage cell is `✓`
+  done, `▸` active, `✗` failed (a review that ended blocking too), `·` waiting, or `-` where the task has no such
+  stage, as a one-shot task has no review, fix or verify. A spec task's stage columns hold one text of its own stages.
+  When the pane is too narrow for the grid's columns plus a 20-cell title, and in every compact frame, each task is
+  one row with its current stage by name instead, `<id> <symbol> <stage>  <title>  <time>`. The current stage is the
+  active one, else the failed one, else the next waiting one, else the last one; a task without stages shows `-`.
+- Under each task a `└` row says where it stands. A stopped task shows `└ stopped: <reason>` and a task blocked on
+  the API `└ api-block: <line>`, both in magenta. Any other task shows the seat, its actor name when one is known, the
+  agent and model, and what the stage is doing: `writing`, `<stage> running`, `<stage> failed` or
+  `waits for <stage>`. The actor name is the run's stored actor, else the name of the only `[[actors]]` entry in
+  `.anjir2/project.toml` with that model (an exact match, for example `claude-opus-5-5`).
+- Rows for a seat that waits for you, when it belongs to no task.
+- The landed line: `landed` and the ids of up to five done tasks, newest first, then `closed` and the ids of up to
+  five closed tasks when one of them is among the five newest finished tasks, done and closed together. It shows
+  whole ids as fit and is left out when it holds none.
+- The ledger line (full layout only): the newest events of all tasks, each `<HH:MM> <task> <kind>`, as many whole
+  entries as fit, or `ledger  no events yet`. `anjir2 show T-n` has the text of each event.
+- The watchdog line, always last.
+
+When no task is stopped, open, working or in review, the board is idle: the task rows show the three newest finished
+tasks, dimmed and without `└` rows, and the landed line leaves those three out.
+
+Two layouts, chosen by the pane height: full above 16 rows, and compact at 16 or fewer. Compact has no blank lines, no
+ledger line and no grid; when its tasks do not fit, the `└` rows of the lowest task ids go first, then the list
+scrolls. This is the same board in a 60x14 pane:
+
+```
+ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off
+seats ? mgr  ✗ arch  ● writer ×2  ○ reviewer
+T-4 ✗ verify  fix the login                           5m09s
+    └ stopped: verify: blocking, the retry never clears th…
+T-6 ▸ test    add the board                           1m09s
+    └ code-writer pi/qwen · test running
+T-7 ▸ write   tidy the ledger notes and the board d…  0m29s
+    └ code-writer opencode/nemotron · writing
+landed  T-3 · T-2 · T-1   closed  T-5
+watchdog: running (heartbeat 12s ago)
+```
+
+A frame too short for its fixed lines gives them up in this order: the ledger line, the blank line above the bottom
+lines, the blank line under the strip, the landed line, the strip. The header stays first and the watchdog line last.
+The board pane is kept at 23 rows or more when its column has room (every other pane keeps at least 5), so it shows the
+full layout; in a shorter pane or tab, `anjir2 board` falls back to the compact layout.
 
 The board opens by itself at the top right when you run a task, unless you run `anjir2 set board off` or pass
 `--no-board`. The manager pane gets one line per finished task with the result, unless you pass `--no-notify`. Open it
@@ -446,18 +497,17 @@ by hand in a second pane or tab: `anjir2 board` in the repository, or `anjir2 bo
 **Keys.** Up and Down move the selection one ticket and stop at the ends; PageUp and PageDown move it by the body rows
 minus one (at least one ticket); Home and End select the first and the last ticket. The selected ticket's row starts
 with `>` (with colors the whole row is in reverse video) and keeps its place across refreshes; when that ticket is gone,
-the first one is selected. In the compact layout the done row cannot be selected; in the full layout every ticket row
-can. Enter opens the detail of the
-selected ticket: the text `anjir2 show T-n` prints, reloaded every second. In the detail, Up, Down, PageUp, PageDown,
-Home and End scroll, and Esc, `q` or Enter go back to the list with the selection kept; a loader error shows as
-`error: <message>`. Esc, `q` and Ctrl-C quit the list, and Ctrl-C quits from the detail too. The mouse is not read: the
-wheel scrolls only where the terminal sends arrow keys, and other keys and escape sequences are ignored.
+the first one is selected. Only the task rows can be selected: the ids on the landed line and the fixed lines cannot.
+Enter opens the detail of the selected ticket: the text `anjir2 show T-n` prints, reloaded every second. In the detail,
+Up, Down, PageUp, PageDown, Home and End scroll, and Esc, `q` or Enter go back to the list with the selection kept; a
+loader error shows as `error: <message>`. Esc, `q` and Ctrl-C quit the list, and Ctrl-C quits from the detail too. The
+mouse is not read: the wheel scrolls only where the terminal sends arrow keys, and other keys and escape sequences are
+ignored.
 
 `anjir2 board --once` prints one frame without colors and exits, for scripts. `NO_COLOR` turns colors
 off. The board only reads the ledger and never changes it. Its last line is the watchdog status: `watchdog: running
 (heartbeat 12s ago)`, `watchdog: stale (heartbeat 14m ago) - runs are not watched` or `watchdog: not running`, with
-`(dry-run)` when the running watchdog is a dry-run one. A stale line is also shown in red under the NEEDS YOU heading,
-because those are the tasks nobody watches then.
+`(dry-run)` when the running watchdog is a dry-run one.
 
 ## Architect pane
 

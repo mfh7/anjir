@@ -24,7 +24,8 @@ var ledgerRel = filepath.Join(config.StateDir, "ledger.db")
 const (
 	// doneLimit is how many finished tasks the DONE group keeps.
 	doneLimit = 5
-	// activityKeep bounds the feed kept in a snapshot; a frame shows fewer.
+	// activityKeep bounds the events kept in a snapshot; the ledger line of a
+	// frame shows fewer.
 	activityKeep = 200
 )
 
@@ -34,7 +35,8 @@ const (
 	GroupWorking = "WORKING"
 	GroupDone    = "DONE"
 	GroupClosed  = "CLOSED"
-	// GroupFlowLast heads the three newest finished tasks of an idle board.
+	// GroupFlowLast names the three newest finished tasks of an idle board. No
+	// frame draws this name; the tasks are in Snapshot.FlowLast.
 	GroupFlowLast = "FLOW (last 3)"
 )
 
@@ -68,7 +70,7 @@ type Group struct {
 	Waits []Line
 }
 
-// Entry is one row of the activity feed.
+// Entry is one event of a task, for the board's ledger line.
 type Entry struct {
 	Time time.Time
 	Task string
@@ -83,13 +85,14 @@ type Snapshot struct {
 	Empty bool
 	// Err is a read error, shown in place of the groups.
 	Err string
-	// Groups holds NEEDS YOU, WORKING and DONE in that order; Render skips the
-	// empty ones.
+	// Groups holds NEEDS YOU, WORKING, DONE, then CLOSED. No frame draws a
+	// group heading: the first two are the task rows, the last two the landed
+	// line.
 	Groups []Group
 	// FlowLast is the three newest finished tasks (done or closed), newest
 	// first, with their final stages. It is set only when no task is active
-	// (NEEDS YOU and WORKING are both empty); the full view draws it as
-	// GroupFlowLast and does not repeat them in DONE and CLOSED.
+	// (NEEDS YOU and WORKING are both empty); both layouts draw them as the
+	// dimmed task rows of an idle board, and the landed line leaves them out.
 	FlowLast []Item
 	// Activity is the events of every task, oldest first.
 	Activity []Entry
@@ -109,7 +112,7 @@ type Snapshot struct {
 
 // Options configures how LoadWith reads the ledger.
 type Options struct {
-	// Probe reads pane states for the TEAM section. Nil means no herdr.
+	// Probe reads pane states for the seat strip. Nil means no herdr.
 	Probe PaneProbe
 	// Now sets the time for the snapshot. Zero means time.Now().
 	Now time.Time
@@ -179,7 +182,7 @@ func stallFor(repo string) time.Duration {
 	return time.Duration(p.StallAfterMinutes) * time.Minute
 }
 
-// Build groups the tasks and makes the activity feed; it is pure.
+// Build groups the tasks and collects the events of the ledger line; it is pure.
 func Build(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, events map[string][]ledger.Event) Snapshot {
 	return buildWith(repo, tasks, runs, events, nil, Options{})
 }
@@ -218,7 +221,7 @@ func buildWith(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, e
 	snap.Activity = activity(tasks, events)
 	snap.Header.Test = lastLandedTest(tasks, events)
 
-	// Build Team section from ledger (always), plus probe for manager/architect states
+	// Build the team from the ledger (always), plus the probe for the manager and architect states
 	if l != nil {
 		now := opts.Now
 		if now.IsZero() {
@@ -419,7 +422,7 @@ func teamProject(repo string) config.Project {
 	return p
 }
 
-// buildTeamSection builds the TEAM section from ledger settings, running runs,
+// buildTeamSection builds the board's team from ledger settings, running runs,
 // and probe results. The actor names come from the project config of repo.
 func buildTeamSection(repo string, l *ledger.Ledger, tasks []ledger.Task, runs map[string][]ledger.Run, probe PaneProbe, now time.Time) []Member {
 	ctx := context.Background()

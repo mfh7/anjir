@@ -2,7 +2,7 @@ package board
 
 import "github.com/mfh7/anjir/v2/internal/config"
 
-// The roles the team rows name. The seat that fills each one is data.
+// The roles the seat strip names. The seat that fills each one is data.
 const (
 	RoleManager   = config.RoleManager
 	RoleArchitect = config.RoleArchitect
@@ -10,7 +10,7 @@ const (
 	RoleReviewer  = config.RoleReviewer
 )
 
-// Roles names the seat of each role the TEAM section shows. The caller reads it
+// Roles names the seat of each role the seat strip shows. The caller reads it
 // from the project.
 type Roles struct {
 	Writer, Reviewer, Manager, Architect string

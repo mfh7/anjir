@@ -22,7 +22,7 @@ type PaneProbe interface {
 	State(ctx context.Context, pane string) (PaneStatus, error)
 }
 
-// Member is one row of the TEAM section of the board snapshot.
+// Member is one member of the board's team, drawn on the seat strip.
 type Member struct {
 	Seat string // the seat that fills the row, as a run records it
 	// Role is the role the seat fills: RoleManager, RoleArchitect, RoleWriter
@@ -51,7 +51,7 @@ type Member struct {
 // background job of the seat runs.
 const waitingBG = "waiting (bg)"
 
-// buildTeam builds the team rows from settings, running runs, and probe results.
+// buildTeam builds the team members from settings, running runs, and probe results.
 // It is a pure function so it can be tested without a ledger. now is the
 // snapshot time, against which the background settings are judged.
 //

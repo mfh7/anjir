@@ -327,30 +327,53 @@ or rebuild by the architect.
 
 ## 2.3 Board (as built)
 
-`anjir2 board` is the read-only face of anjir2: one screen with the team and the flow of tickets, redrawn every second
-from the ledger, the herdr pane states and the watchdog heartbeat. It never changes the ledger or a pane.
+`anjir2 board` is the read-only face of anjir2: one screen with the seats and the tasks, redrawn every second from the
+ledger, the herdr pane states and the watchdog heartbeat. It never changes the ledger or a pane.
 
-Two layouts, chosen by the frame height: full at 17 rows or more (TEAM, the groups with their stages, and the ACTIVITY
-feed when at least 6 rows are free), and compact at 16 or fewer (one team line, NEEDS YOU, FLOW, one `done: N` row and
-the status line; no CLOSED and no feed). `anjir2 board --once` writes one frame without colors or escape codes.
+A frame is, top to bottom: the header; the seat strip; the questions waiting for the user; in the full layout, the
+stale watchdog line in red when a task waits for the user; the tasks, as a grid or as by-name rows, each with its "└"
+row; the rows of a seat that waits for the user; the landed line; the ledger line; and the watchdog line, always last
+(user decisions D-564 and D-565). Two layouts, chosen by the frame height: full above 16 rows (`compactHeight`), with a blank
+line under the strip and above the bottom lines, and compact at 16 or fewer, with no blank lines, no ledger line and
+never the grid; a compact body that does not fit drops the "└" rows of the lowest task ids first, then scrolls. A frame
+too short for its fixed lines gives up the ledger line, the two blank lines, the landed line and the strip, in that
+order (`RenderView`, `cmd/anjir2/internal/view/internal/draw/render.go`). `anjir2 board --once` writes one frame without
+colors or escape codes.
 
-TEAM (architect decision D-13, B7): one row per member, with the seat, the agent and model, the state and, for a working
-member, its task. A member's name is its ACTOR when exactly one `[[actors]]` entry of `.anjir2/project.toml` has the
-member's model (an exact match; a running run's stored actor comes first), and the model when there is no such entry.
-The full layout shows the actor in its own column. The compact team line shows the name and gives up, in order: the full
-seat names, the short seat words (`mgr`, `arch`, `writer`, `reviewer`), the seat word, the name cut to six runes, the
-name, and finally whole members from the end, each as `<marker> <state>` followed by `…`
-(`cmd/anjir2/internal/view/internal/draw/render_team.go`). The manager and architect models are the settings
-`seat.manager.observed-model` and `seat.architect.observed-model`. The watchdog writes them on each tick from the last
-usage record of the seat's transcript (`ctxmeter.LastModel`,
-`cmd/anjir2/internal/app/internal/loop/internal/seat/models.go`). That runs whatever the refresh switch says; an
-unreadable transcript leaves the old value, and a setting is written only when its value changes.
+Seat strip (D-564; D-13, B7): `seats`, then one entry `<marker> <seat>` per member, with the marker and color of its
+state; members with the same seat, state, API error label and job fold into `<seat> ×<n>`. The strip names no state
+word, model, actor or task. A strip too wide for the line drops, in order, the `(bg: <job>)` jobs, the full seat names
+for the short words `mgr`, `arch`, `writer` and `reviewer` (another seat keeps its name cut to six runes), every seat
+word (markers only), and finally whole entries from the end, followed by `…`
+(`cmd/anjir2/internal/view/internal/draw/render_team.go`). A task's "└" row carries who works on it: the seat, the
+actor, the agent and model, and the stage it is at. The actor is the running run's stored actor, else the name of the
+only `[[actors]]` entry of `.anjir2/project.toml` with the member's model (an exact match), else none (`buildTeam`,
+`internal/board/team.go`). The manager and architect models are not drawn on the board; the watchdog still writes
+them to `seat.manager.observed-model` and `seat.architect.observed-model`
+(`cmd/anjir2/internal/app/internal/loop/internal/seat/models.go`), and `anjir2 status` shows them in its Seats block.
 
-WAITING (architect decision D-15, B8): a manager or architect whose herdr state is `idle` or `done` shows `waiting (bg)`
-(compact `wait(bg)`, `cmd/anjir2/internal/view/internal/draw/render_team.go`) while its `seat.<seat>.background` setting
-is within 60 seconds of now. The setting is the time (RFC3339, UTC) the watchdog's seat observer last saw a background
-job of the seat (section 7.1). A value up to 60 seconds in the future counts, for clock skew. Any other state is shown
-as it is, and an empty, unparsable or older value leaves the state alone (`seatState`, `internal/board/team.go`). The
+Grid and by-name rows (D-564, D-565): the grid has the columns task, title, tier, the six stages write, test, review,
+fix, verify and land in flow order, and time. A stage cell is `✓` done, `▸` active, `✗` failed (or a review that ended
+blocking), `·` waiting, and `-` where the tier has no such stage; a spec task's stage columns hold one text of its
+stages. The grid is drawn only when the line holds its fixed columns plus a 20-cell title (`gridWidth`, `minTitle`);
+otherwise, and in every compact frame, each task is one row `<id> <symbol> <stage>  <title>  <time>` with its current
+stage by name (`board.CurrentStage`: the active stage, else the failed one, else the first waiting one, else the last).
+The "└" row of a stopped task is `└ stopped: <reason>`, of an API-blocked task `└ api-block: <line>`. An idle board (no
+stopped, open, working or review task) shows its three newest finished tasks as dimmed rows with no "└" row
+(`cmd/anjir2/internal/view/internal/draw/render_grid.go`).
+
+Landed and ledger lines (D-564): `landed  <id> · …` holds the newest done tasks, at most five, then `closed  <id> · …`
+when a closed task is among the five newest finished tasks; whole ids as fit, without the ids an idle board already
+shows, and no line when no id is left. The ledger line, full layout only, is `ledger  ` and the newest events of all
+tasks as `<HH:MM> <task> <kind>`, whole entries as fit, or `ledger  no events yet`
+(`cmd/anjir2/internal/view/internal/draw/render_fit.go`). Only the task rows can be selected.
+
+WAITING (architect decision D-15, B8): a manager or architect whose herdr state is `idle` or `done` is `waiting (bg)`
+while its `seat.<seat>.background` setting is within 60 seconds of now. The setting is the time (RFC3339, UTC) the
+watchdog's seat observer last saw a background job of the seat (section 7.1). A value up to 60 seconds in the future
+counts, for clock skew. Any other state is shown as it is, and an empty, unparsable or older value leaves the state
+alone (`seatState`, `internal/board/team.go`). The strip draws `waiting (bg)` with the idle marker `○` and, in its
+widest form, the job as ` (bg: <job>)`, cut to 40 cells (`cmd/anjir2/internal/view/internal/draw/render_team.go`). The
 board only reads the ledger.
 
 The list is interactive. Up and Down move the selection one ticket; PageUp and PageDown move it by the body rows minus
@@ -371,8 +394,10 @@ holds the frames and the detail state, and `cmd/anjir2/internal/view` holds the 
 `view.RunWithDetail`, `view.Once`, `view.OnceWith`). `cmd/anjir2` calls `view` for the live board and
 for `board --once`.
 
-The automatic board pane opens at the top of the worker column and is capped at 14 rows (`boardPaneRows`), so the
-compact layout is the usual one. The full layout needs a pane of 17 rows or more, started by hand with `anjir2 board`.
+The automatic board pane opens at the top of the worker column with a floor of 23 rows when the column has room
+(`boardMinRows`, `cmd/anjir2/internal/app/board.go`), so the full layout is the usual one. A board in a shorter
+pane or tab, for example one started by hand with `anjir2 board` in a small terminal, falls back to the compact layout
+at 16 rows or fewer.
 
 **Not built:** any action from the board (it only reads); quota figures; the Occupancy table on the board; mouse clicks
 and mouse-wheel parsing; a web UI; themes.

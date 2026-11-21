@@ -26,7 +26,18 @@
 - `anjir2 run` labels the manager pane `<repo folder name> manager`, and `anjir2 set architect.pane` labels the architect pane `<repo folder name> architect`, when the pane belongs to the repository.
 - The manager skill no longer contradicts itself about waiting.
 - docs/seats.md says which harness and model to choose for each seat, and why a reviewer needs a different model from the writer.
+- `anjir2 board` shows a one-line seat strip, the open tasks as a grid of the six stages write, test, review, fix, verify and land (each task's current stage by name when the pane is narrow), and one landed line and one ledger line, in place of the team rows, the grouped task lists, the done and closed rows and the activity feed.
 - not in it: a Homebrew tap (no tap repository exists yet); a Linux or VPS run with herdr (not tested in production).
+
+## Unreleased (2026-11-21): board look
+- the seat strip under the header is `seats` and one `<marker> <seat>` entry per member: `●` working, `○` idle or waiting on a background job, `✓` done, `✗` gone or no agent, `!` blocked, `?` any other state; members with the same seat, state, API error and job fold into `<seat> ×<n>`; a manager or architect with an open API error gets `api error: <label>`, and one waiting on a background job `(bg: <job>)`; a narrow strip drops the jobs, then uses `mgr`, `arch`, `writer` and `reviewer`, then the markers alone, then whole entries from the end with `…`;
+- the tasks form a grid with the columns task, title, tier (`one-shot`, `reviewed` or `spec`), write, test, review, fix, verify, land and time; a stage cell is `✓` done, `▸` active, `✗` failed or a blocking review, `·` waiting, `-` where the tier has no such stage; a spec task's stage columns hold one text of its stages;
+- when the pane is too narrow for the grid's columns and a 20-cell title, and in every compact frame, each task is one row `<id> <symbol> <stage>  <title>  <time>`, with the current stage: the active one, else the failed one, else the next waiting one, else the last; there are no single-letter stage columns;
+- under each task a `└` row shows `stopped: <reason>`, `api-block: <line>`, or the seat, actor, agent and model and `writing`, `<stage> running`, `<stage> failed` or `waits for <stage>`; the manager and architect models are no longer on the board (`anjir2 status` shows them);
+- an idle board shows its three newest finished tasks as dimmed rows with no `└` row, in both layouts;
+- the landed line, `landed  <id> · …` and `closed  <id> · …`, holds up to five done tasks newest first and the closed tasks when one is among the five newest finished ones, whole ids as fit, without the ids an idle board shows; it replaces the DONE and CLOSED rows;
+- the ledger line, full layout only, holds the newest events of all tasks as `<HH:MM> <task> <kind>`, or `ledger  no events yet`; it replaces the ACTIVITY feed;
+- the full layout is above 16 rows, the compact one at 16 or fewer, with no blank lines and no ledger line; a compact list that does not fit drops the `└` rows of the lowest task ids first, then scrolls; the stale watchdog line goes right above the first task row when a task waits for the user; only task rows can be selected, not the landed ids.
 
 ## Unreleased (2026-11-19): install profile, SessionStart hook, Pi delivery and scope check
 - `anjir2 install` picks the Claude profile from the repository's `claude.home`, else `~/.claude`, and prints `Claude profile: <dir> (claude.home)` or `Claude profile: <dir> (default)` first; an inherited `CLAUDE_CONFIG_DIR` is not followed; when a bare `claude` in this shell would use another profile, the next line says `Start each seat session with: CLAUDE_CONFIG_DIR=<dir> claude`, as a warning for an inherited variable;

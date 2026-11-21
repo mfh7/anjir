@@ -51,7 +51,7 @@ func runBoard(args []string, out io.Writer) error {
 	return boardOnceWithProbe(repo, out, width, height)
 }
 
-// boardRunWithProbe runs the live view with a herdr probe for the TEAM section
+// boardRunWithProbe runs the live view with a herdr probe for the seat strip
 // and the detail view of a task (boardDetail). It re-execs the board when its
 // executable file changed.
 func boardRunWithProbe(repo string) error {
@@ -103,7 +103,7 @@ func boardDetail(repo string) view.DetailFunc {
 	}
 }
 
-// boardOnceWithProbe writes one frame with a herdr probe for the TEAM section.
+// boardOnceWithProbe writes one frame with a herdr probe for the seat strip.
 func boardOnceWithProbe(repo string, out io.Writer, width, height int) error {
 	return view.OnceWith(repo, out, width, height, makeBoardProbe(createHerdrClient()))
 }
@@ -111,7 +111,8 @@ func boardOnceWithProbe(repo string, out io.Writer, width, height int) error {
 // createHerdrClient returns a herdr client that reads the environment. The
 // anchor is HERDR_PANE_ID: the anjir2 process runs in the manager pane, and
 // herdr exports that pane's id, which keeps the manager its width. When herdr
-// is missing, the client's calls fail and the TEAM states show "unknown".
+// is missing, the client's calls fail and the seat strip marks the manager and
+// architect "?" (state unknown).
 func createHerdrClient() *herdr.Client {
 	c := herdr.New(herdr.NewRunner(""))
 	c.WorkerColumn = os.Getenv("HERDR_PANE_ID")
