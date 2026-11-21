@@ -35,8 +35,11 @@ type Deps struct {
 	// Roles names the seats that fill the roles of a run. Run and Resume set it
 	// from the project, so a caller leaves it empty.
 	Roles Roles
-	Git   Git
-	Herdr Herdr
+	// landApply marks an apply-mode run: the checkout may start dirty, the guard
+	// watches the task's own paths, and the run stops at the land stage.
+	landApply bool
+	Git       Git
+	Herdr     Herdr
 	// ArchitectNotify sends one line to the architect seat; nil means the project
 	// has no architect seat.
 	ArchitectNotify func(ctx context.Context, line string) error
@@ -223,6 +226,7 @@ type Request struct {
 // ID, also on handled failures.
 func Run(ctx context.Context, d Deps, repo string, p config.Project, r Request) (string, error) {
 	d.Roles = rolesOf(p)
+	d.landApply = p.Land.Mode == config.LandApply
 	p, err := d.prepare(p, r)
 	if err != nil {
 		return "", err
@@ -281,13 +285,15 @@ func runTask(ctx context.Context, d Deps, repo string, p config.Project, r Reque
 		}
 	}
 	t.base = base
-	clean, err := d.Git.Clean(repo)
-	if err != nil {
-		return id, t.fail(ctx, d, fmt.Sprintf("check repo: %v", err), outside(err))
-	}
-	if !clean {
-		err := fmt.Errorf("repo %s is not clean; commit or stash before dispatching", repo)
-		return id, t.fail(ctx, d, err.Error(), err)
+	if !d.landApply {
+		clean, err := d.Git.Clean(repo)
+		if err != nil {
+			return id, t.fail(ctx, d, fmt.Sprintf("check repo: %v", err), outside(err))
+		}
+		if !clean {
+			err := fmt.Errorf("repo %s is not clean; commit or stash before dispatching", repo)
+			return id, t.fail(ctx, d, err.Error(), err)
+		}
 	}
 
 	branch := taskBranch(id, r.Title)
@@ -303,6 +309,13 @@ func runTask(ctx context.Context, d Deps, repo string, p config.Project, r Reque
 		return id, t.fail(ctx, d, fmt.Sprintf("add worktree: %v", err), outside(err))
 	}
 	t.dir = wtDir
+	// An apply-mode run starts the task on the checkout's dirty paths as they
+	// are, so the guard needs them later to tell the task's paths from them.
+	if d.landApply {
+		if err := t.recordApplyStart(d, branch); err != nil {
+			return id, t.fail(ctx, d, err.Error(), outside(err))
+		}
+	}
 	// The request, the worktree and the client pid are stored before the agent
 	// starts: a client that dies while the panes live leaves a resume what it
 	// needs to pick the task up.

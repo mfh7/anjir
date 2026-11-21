@@ -331,7 +331,7 @@ func TestStopReasonNamesTheChangedCheckout(t *testing.T) {
 // guardCheckout itself: the retry count, the named files and the clean answer.
 func TestGuardCheckoutRetriesThenStops(t *testing.T) {
 	d := Deps{Git: &fakeGit{dirtyFiles: dirtySeq([]string{"a.txt"})}}
-	err := d.guardCheckout(context.Background(), "/repo", "/wt/T-1")
+	err := d.guardCheckout(context.Background(), "T-1", "/repo", "/wt/T-1")
 	var moved checkoutMoved
 	if !errors.As(err, &moved) {
 		t.Fatalf("guardCheckout error = %v, want a checkoutMoved", err)
@@ -344,7 +344,7 @@ func TestGuardCheckoutRetriesThenStops(t *testing.T) {
 	}
 
 	g := &fakeGit{dirtyFiles: dirtySeq([]string{"a.txt"}, nil)}
-	if err := (Deps{Git: g}).guardCheckout(context.Background(), "/repo", "/wt/T-1"); err != nil {
+	if err := (Deps{Git: g}).guardCheckout(context.Background(), "T-1", "/repo", "/wt/T-1"); err != nil {
 		t.Fatalf("guardCheckout after one dirty answer = %v, want nil", err)
 	}
 	if g.dirtyCalls != 2 {
@@ -356,7 +356,7 @@ func TestGuardCheckoutRetriesThenStops(t *testing.T) {
 func TestGuardCheckoutCancelStops(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	err := (Deps{Git: &fakeGit{dirtyFiles: dirtySeq([]string{"a.txt"})}}).guardCheckout(ctx, "/repo", "/wt/T-1")
+	err := (Deps{Git: &fakeGit{dirtyFiles: dirtySeq([]string{"a.txt"})}}).guardCheckout(ctx, "T-1", "/repo", "/wt/T-1")
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("guardCheckout error = %v, want context.Canceled", err)
 	}

@@ -47,6 +47,11 @@ type fakeGit struct {
 	dirtyFiles func(n int) []string
 	dirtyCalls int
 	dirtyErr   error
+	// dirtyPaths answers DirtyPaths by directory; nil means every checkout is
+	// clean. dirtyPathsErr is its error, dirtyPathsCalls its call count.
+	dirtyPaths      func(dir string) []string
+	dirtyPathsErr   error
+	dirtyPathsCalls int
 	// headFn answers Head on its n-th call (1-based); nil means "sha-1".
 	headFn    func(n int) string
 	headCalls int
@@ -105,6 +110,19 @@ func (g *fakeGit) DirtyFiles(string) ([]string, error) {
 		return nil, nil
 	}
 	return g.dirtyFiles(g.dirtyCalls), nil
+}
+
+// DirtyPaths answers the apply-mode guard by directory: the main checkout and
+// the worktree are asked about separately.
+func (g *fakeGit) DirtyPaths(dir string) ([]string, error) {
+	g.dirtyPathsCalls++
+	if g.dirtyPathsErr != nil {
+		return nil, g.dirtyPathsErr
+	}
+	if g.dirtyPaths == nil {
+		return nil, nil
+	}
+	return g.dirtyPaths(dir), nil
 }
 
 func (g *fakeGit) AddWorktree(_ string, dir, _, _ string) error {

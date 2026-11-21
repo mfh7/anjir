@@ -43,6 +43,7 @@ type ContinueOptions struct {
 // take before any reviewer judged the work.
 func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id string, dryRun bool, opts ContinueOptions) (string, error) {
 	d.Roles = rolesOf(p)
+	d.landApply = p.Land.Mode == config.LandApply
 	if id == "" {
 		return "", errors.New(continueRefused + "task id is empty")
 	}

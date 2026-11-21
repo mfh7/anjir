@@ -56,7 +56,7 @@ func (d Deps) awaitFix(ctx context.Context, s reviewStep, pane string, runID int
 // fixDone commits a fix, runs the tests and the scope gate, and writes the
 // "fixed" checkpoint when the gate passed; testWhen and scopeWhen name it.
 func (d Deps) fixDone(ctx context.Context, s reviewStep, testCmd string, reportID int64, testWhen, scopeWhen string) error {
-	if err := d.guardCheckout(ctx, s.repo, s.dir); err != nil {
+	if err := d.guardCheckout(ctx, s.id, s.repo, s.dir); err != nil {
 		return outside(err)
 	}
 	if err := d.commitWork(s.dir, s.id); err != nil {

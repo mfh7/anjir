@@ -8,12 +8,13 @@ import (
 	"time"
 )
 
-// The main checkout is clean when a run starts (flow requires it), and it must
-// stay clean while the run lasts: a worker that edits it instead of its
-// worktree, or anything else writing there, must stop the run before the work
-// lands. Another run that lands at the same moment briefly leaves the checkout
-// dirty (a staged squash merge), so a dirty answer is asked again before it
-// counts.
+// The main checkout is clean when a squash-mode run starts (flow requires it),
+// and it must stay clean while the run lasts: a worker that edits it instead of
+// its worktree, or anything else writing there, must stop the run before the
+// work lands. An apply-mode run starts on a dirty checkout and guards only the
+// paths of its own change. Another run that lands at the same moment briefly
+// leaves the checkout dirty (a staged squash merge), so a dirty answer is asked
+// again before it counts.
 const (
 	// checkoutRetries is how often a dirty checkout is asked about again.
 	checkoutRetries = 5
@@ -57,10 +58,44 @@ func stopReason(err error) string {
 // stayed changed. A dirty answer is asked again up to checkoutRetries times,
 // checkoutBackoff apart, because a parallel run that lands right now holds the
 // checkout dirty for a moment; only a checkout that stays dirty counts. The
-// error is a checkoutMoved, which names the files and the worktree at dir.
-func (d Deps) guardCheckout(ctx context.Context, repo, dir string) error {
+// error is a checkoutMoved, which names the files and the worktree at dir. An
+// apply-mode run asks a narrower question (see guardApply), which needs the task
+// ID to find the state the run started from.
+func (d Deps) guardCheckout(ctx context.Context, id, repo, dir string) error {
+	if d.landApply {
+		return d.guardApply(ctx, id, repo, dir)
+	}
 	for attempt := 1; ; attempt++ {
 		files, err := d.Git.DirtyFiles(repo)
+		if err != nil {
+			return fmt.Errorf("check the main checkout: %w", err)
+		}
+		if len(files) == 0 {
+			return nil
+		}
+		if attempt >= checkoutRetries {
+			if len(files) > checkoutNamedFiles {
+				files = files[:checkoutNamedFiles]
+			}
+			return checkoutMoved{files: files, dir: dir}
+		}
+		if err := sleepCtx(ctx, checkoutBackoff); err != nil {
+			return fmt.Errorf("check the main checkout: %w", err)
+		}
+	}
+}
+
+// guardApply is the guard of an apply-mode run: the main checkout may be dirty,
+// so what counts is a path that was clean when the run started and that belongs
+// to this task's own change. It is asked again the same way a squash-mode answer
+// is, because a parallel run that lands right now holds its paths for a moment.
+func (d Deps) guardApply(ctx context.Context, id, repo, dir string) error {
+	start, err := readApplyStart(d.ReportDir, id)
+	if err != nil {
+		return err
+	}
+	for attempt := 1; ; attempt++ {
+		files, err := d.applyHit(repo, dir, start)
 		if err != nil {
 			return fmt.Errorf("check the main checkout: %w", err)
 		}

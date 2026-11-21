@@ -78,12 +78,16 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 		}
 	}
 
-	dirty, err := dirtyFiles(repo)
-	if err != nil {
-		return "", err
-	}
-	if len(dirty) > 0 {
-		return "", dirtyError(repo, dirty)
+	// A squash-mode run needs a clean checkout; an apply-mode run starts on the
+	// checkout as it is and lets the guard watch the task's own paths.
+	if p.Land.Mode != config.LandApply {
+		dirty, err := dirtyFiles(repo)
+		if err != nil {
+			return "", err
+		}
+		if len(dirty) > 0 {
+			return "", dirtyError(repo, dirty)
+		}
 	}
 	req, err = a.resolveRequest(ctx, l, p, req)
 	if err != nil {

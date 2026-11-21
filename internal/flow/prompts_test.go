@@ -644,6 +644,7 @@ func TestOtherPromptsDoNotNameTheRepoRules(t *testing.T) {
 // the writer leaves, so the fix prompt drops its own commit.
 func TestFixPromptsCarryTheWriterRuleLine(t *testing.T) {
 	withRules := promptAgentIn(repoRulesWorktree(t)).withRepoRules()
+	withRules.apply = true
 	fix := fixPrompt(withRules, "main", nil, gate{off: []string{"other.go"}})
 	if n := strings.Count(fix, wantRepoRulesWriterLine); n != 1 {
 		t.Errorf("fix prompt carries the rule line %d times, want 1: %q", n, fix)
@@ -668,5 +669,35 @@ func TestFixPromptsCarryTheWriterRuleLine(t *testing.T) {
 	}
 	if got := reviewFixPrompt(bare, "found a bug"); strings.Contains(got, "its own rule files") {
 		t.Errorf("squash-mode review fix prompt names the repository rules: %q", got)
+	}
+}
+
+// An apply-mode worktree with no rule file still drops the fix commit, and names
+// no rule file: the commit rule keys on the mode, the rule line on the files.
+func TestApplyFixPromptDropsTheCommitWithoutRuleFiles(t *testing.T) {
+	a := promptAgentIn(t.TempDir())
+	a.apply = true
+	fix := fixPrompt(a, "main", nil, gate{off: []string{"other.go"}})
+	if !strings.Contains(fix, "restore each of them, do not change other files.") {
+		t.Fatalf("fix prompt lost the restore sentence without its commit: %q", fix)
+	}
+	if strings.Contains(fix, "then commit") {
+		t.Fatalf("apply-mode fix prompt asks for a commit: %q", fix)
+	}
+	if strings.Contains(fix, "its own rule files") {
+		t.Fatalf("fix prompt names rule files the worktree does not hold: %q", fix)
+	}
+}
+
+// The commit rule keys on the apply flag, never on the rule files: a squash-mode
+// prompt keeps its commit even when a rule file sits at the worktree root.
+func TestSquashFixPromptKeepsTheCommit(t *testing.T) {
+	a := promptAgentIn(repoRulesWorktree(t)).withRepoRules()
+	fix := fixPrompt(a, "main", nil, gate{off: []string{"other.go"}})
+	if !strings.Contains(fix, "restore each of them, do not change other files, then commit.") {
+		t.Fatalf("squash-mode fix prompt lost the commit instruction: %q", fix)
+	}
+	if n := strings.Count(fix, wantRepoRulesWriterLine); n != 1 {
+		t.Fatalf("fix prompt carries the rule line %d times, want 1: %q", n, fix)
 	}
 }

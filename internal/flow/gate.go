@@ -358,7 +358,7 @@ func (d Deps) fixOnce(ctx context.Context, w work, g gate) (bool, int64, error) 
 	if err != nil {
 		return true, 0, outside(fmt.Errorf("read the fix report id: %w", err))
 	}
-	if err := d.guardCheckout(ctx, w.repo, w.dir); err != nil {
+	if err := d.guardCheckout(ctx, w.id, w.repo, w.dir); err != nil {
 		return true, 0, outside(err)
 	}
 	if err := d.commitWork(w.dir, w.id); err != nil {

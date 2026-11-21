@@ -76,7 +76,7 @@ func (t *taskState) land(ctx context.Context, d Deps, note func(kind, line strin
 	if err := d.recordDiffstat(t.id, t.repo, t.base, t.branch, t.p); err != nil {
 		return t.fail(ctx, d, fmt.Sprintf("record diffstat: %v", err), outside(err))
 	}
-	if err := d.guardCheckout(ctx, t.repo, t.dir); err != nil {
+	if err := d.guardCheckout(ctx, t.id, t.repo, t.dir); err != nil {
 		return t.fail(ctx, d, stopReason(err), outside(err))
 	}
 

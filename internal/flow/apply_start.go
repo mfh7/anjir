@@ -1,0 +1,205 @@
+package flow
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+// applyStartName is the file in a task's inbox that keeps the state an
+// apply-mode run started from: the fork sha of the task branch on the first
+// line, then the paths that were dirty in the main checkout at that moment, one
+// per field, NUL-separated.
+const applyStartName = "apply-start"
+
+// applyStartMaxBytes caps the start state. A main checkout with more dirty paths
+// than this is one the user has to clean before apply mode can tell the task's
+// paths from theirs.
+const applyStartMaxBytes = 4 << 20
+
+// applyStart is the state an apply-mode run started from: the fork sha its
+// change is measured against, and the paths the main checkout was already
+// dirty with.
+type applyStart struct {
+	fork  string
+	paths []string
+}
+
+// applyStartTooBig is the stop of a main checkout holding more dirty paths than
+// apply mode keeps.
+func applyStartTooBig() error {
+	return fmt.Errorf("main checkout has more dirty paths than apply mode keeps (over %d MiB); clean or ignore some", applyStartMaxBytes>>20)
+}
+
+// applyStartPath is where the start state of task id lives.
+func applyStartPath(reportDir, id string) string {
+	return filepath.Join(reportDir, id, applyStartName)
+}
+
+// writeApplyStart keeps the start state of task id in its inbox folder. The
+// file is written beside its place and renamed, so a run that dies mid-write
+// leaves no half file for the guard to read.
+func writeApplyStart(reportDir, id, fork string, paths []string) error {
+	var b strings.Builder
+	b.WriteString(fork)
+	b.WriteString("\n")
+	for _, p := range paths {
+		b.WriteString(p)
+		b.WriteByte(0)
+	}
+	if b.Len() > applyStartMaxBytes {
+		return applyStartTooBig()
+	}
+	folder := filepath.Join(reportDir, id)
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		return fmt.Errorf("create the report inbox %s: %w", folder, err)
+	}
+	path := applyStartPath(reportDir, id)
+	tmp, err := os.CreateTemp(folder, applyStartName+".*")
+	if err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	if _, err := tmp.WriteString(b.String()); err != nil {
+		tmp.Close()
+		os.Remove(tmp.Name())
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmp.Name())
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		os.Remove(tmp.Name())
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	return nil
+}
+
+// readApplyStart reads the start state of task id, or names the file it cannot
+// read. It fails closed: a wrong start set would let the guard miss a path the
+// task stole.
+func readApplyStart(reportDir, id string) (applyStart, error) {
+	path := applyStartPath(reportDir, id)
+	f, err := os.Open(path)
+	if err != nil {
+		return applyStart{}, fmt.Errorf("apply-start %s cannot be read: %w", path, err)
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, applyStartMaxBytes+1))
+	if err != nil {
+		return applyStart{}, fmt.Errorf("apply-start %s cannot be read: %w", path, err)
+	}
+	start, reason := parseApplyStart(string(data))
+	if reason != "" {
+		return applyStart{}, fmt.Errorf("apply-start %s is malformed: %s", path, reason)
+	}
+	return start, nil
+}
+
+// parseApplyStart splits the file content into the fork sha and the start paths.
+// A non-empty reason says what makes the content unusable.
+func parseApplyStart(content string) (applyStart, string) {
+	if len(content) > applyStartMaxBytes {
+		return applyStart{}, fmt.Sprintf("it is larger than %d MiB", applyStartMaxBytes>>20)
+	}
+	if content == "" {
+		return applyStart{}, "it is empty"
+	}
+	fork, rest, ok := strings.Cut(content, "\n")
+	if !ok {
+		return applyStart{}, "it has no fork line"
+	}
+	if !isFullSHA(fork) {
+		return applyStart{}, "its fork sha is not 40 or 64 lowercase hex characters"
+	}
+	fields := strings.Split(rest, "\x00")
+	// Every path the writer writes ends with a NUL, so the field after the last
+	// one is empty; a missing NUL means the file was cut short.
+	if fields[len(fields)-1] != "" {
+		return applyStart{}, "its last path is not terminated"
+	}
+	fields = fields[:len(fields)-1]
+	paths := make([]string, 0, len(fields))
+	for _, p := range fields {
+		if p == "" {
+			return applyStart{}, "a path field is empty"
+		}
+		paths = append(paths, p)
+	}
+	return applyStart{fork: fork, paths: paths}, ""
+}
+
+// isFullSHA reports whether s is a 40 or 64 character lowercase hexadecimal sha.
+func isFullSHA(s string) bool {
+	if len(s) != 40 && len(s) != 64 {
+		return false
+	}
+	for _, c := range s {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// recordApplyStart keeps the state this task starts from in its inbox: the tip
+// of its own branch, which cannot move while the task runs, and the dirty paths
+// the main checkout had at start.
+func (t *taskState) recordApplyStart(d Deps, branch string) error {
+	fork, err := d.Git.Head(t.repo, branch)
+	if err != nil {
+		return fmt.Errorf("read the fork sha: %w", err)
+	}
+	paths, err := d.Git.DirtyPaths(t.repo)
+	if err != nil {
+		return fmt.Errorf("read the dirty paths of the main checkout: %w", err)
+	}
+	return writeApplyStart(d.ReportDir, t.id, fork, paths)
+}
+
+// applyHit answers the apply-mode guard: the main checkout's new dirty paths that
+// the task also changed, or all of them when the task changed nothing itself.
+func (d Deps) applyHit(repo, dir string, start applyStart) ([]string, error) {
+	committed, err := d.Git.ChangedFiles(dir, start.fork)
+	if err != nil {
+		return nil, err
+	}
+	uncommitted, err := d.Git.DirtyPaths(dir)
+	if err != nil {
+		return nil, err
+	}
+	own := make(map[string]bool, len(committed)+len(uncommitted))
+	for _, p := range committed {
+		own[p] = true
+	}
+	for _, p := range uncommitted {
+		own[p] = true
+	}
+	mainDirty, err := d.Git.DirtyPaths(repo)
+	if err != nil {
+		return nil, err
+	}
+	wasDirty := make(map[string]bool, len(start.paths))
+	for _, p := range start.paths {
+		wasDirty[p] = true
+	}
+	var fresh, hit []string
+	for _, p := range mainDirty {
+		if wasDirty[p] {
+			continue
+		}
+		fresh = append(fresh, p)
+		if own[p] {
+			hit = append(hit, p)
+		}
+	}
+	if len(own) == 0 {
+		sort.Strings(fresh)
+		return fresh, nil
+	}
+	sort.Strings(hit)
+	return hit, nil
+}

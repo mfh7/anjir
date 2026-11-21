@@ -17,6 +17,9 @@ type Git interface {
 	Clean(repo string) (bool, error)
 	// DirtyFiles lists the paths that make repo dirty, tracked or not.
 	DirtyFiles(repo string) ([]string, error)
+	// DirtyPaths lists the same paths raw, one entry per path, a rename
+	// yielding only the path that exists now.
+	DirtyPaths(repo string) ([]string, error)
 	AddWorktree(repo, dir, branch, base string) error
 	Land(repo, branch, base, message string) error
 	LandVerified(repo, branch, base, message, verified string) error
@@ -52,6 +55,7 @@ func (Gitx) CurrentBranch(repo string) (string, error) { return gitx.CurrentBran
 func (Gitx) Head(repo, branch string) (string, error)  { return gitx.Head(repo, branch) }
 func (Gitx) Clean(repo string) (bool, error)           { return gitx.Clean(repo) }
 func (Gitx) DirtyFiles(repo string) ([]string, error)  { return gitx.DirtyFiles(repo) }
+func (Gitx) DirtyPaths(repo string) ([]string, error)  { return gitx.DirtyPaths(repo) }
 func (Gitx) AddWorktree(repo, dir, branch, base string) error {
 	return gitx.AddWorktree(repo, dir, branch, base)
 }

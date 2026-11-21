@@ -41,11 +41,13 @@ type agentPrompt struct {
 	exe string
 	id  string
 	dir string
+	// apply marks an apply-mode prompt: the change is left uncommitted for the
+	// repository's own tool, so a fix prompt asks for no commit.
+	apply bool
 	// repoRules holds the rule files found at the root of the worktree. Nil
-	// means the repository rules are not named: a squash-mode prompt stays as
-	// it was, and so does a prompt whose worktree holds none of the files.
-	// withRepoRules fills it; nothing fills it in production yet, and the
-	// apply-mode wiring will call withRepoRules where the prompts are built.
+	// means the repository rules are not named: a prompt whose worktree holds
+	// none of the files, and every prompt of a squash-mode run, names no rule
+	// file. Deps.agentPrompt fills it through withRepoRules in apply mode.
 	repoRules []string
 }
 
@@ -89,9 +91,14 @@ func repoRulesParagraph(files []string, role string) string {
 }
 
 // agentPrompt is the prompt plumbing of a task: the executable and the
-// worktree an agent works in.
+// worktree an agent works in. An apply-mode task names the repository's own rule
+// files in every prompt that asks an agent to work on the change.
 func (d Deps) agentPrompt(id, dir string) agentPrompt {
-	return agentPrompt{exe: d.Exe, id: id, dir: dir}
+	a := agentPrompt{exe: d.Exe, id: id, dir: dir, apply: d.landApply}
+	if !a.apply {
+		return a
+	}
+	return a.withRepoRules()
 }
 
 // worktreeRule pins a writer to its worktree, near the start of its prompt. A
@@ -238,7 +245,7 @@ func fixPrompt(a agentPrompt, base string, scope []string, g gate) string {
 // the flow commits what the writer leaves and a repository hook may refuse the
 // agent's own commit.
 func fixCommitRule(a agentPrompt) string {
-	if len(a.repoRules) > 0 {
+	if a.apply {
 		return ""
 	}
 	return ", then commit"

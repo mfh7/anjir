@@ -65,6 +65,7 @@ const resumeRefused = "resume refused: "
 // "resume refused: <reason>".
 func Resume(ctx context.Context, d Deps, repo string, p config.Project, id string) (string, error) {
 	d.Roles = rolesOf(p)
+	d.landApply = p.Land.Mode == config.LandApply
 	if id == "" {
 		return "", errors.New(resumeRefused + "task id is empty")
 	}
