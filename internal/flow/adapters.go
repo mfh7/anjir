@@ -45,6 +45,15 @@ type Git interface {
 	RemoveLandWorktree(repo, dir, branch string) error
 	// TreeOf is the tree hash of a commit; it writes nothing.
 	TreeOf(repo, rev string) (string, error)
+	// CheckoutHead is the commit and the branch checked out in repo; the
+	// branch is "" on a detached HEAD.
+	CheckoutHead(repo string) (sha, branch string, err error)
+	// ApplyTree writes the change from..tree into the working tree of repo
+	// and returns the changed paths; gitx.ErrApplyConflict writes nothing.
+	ApplyTree(repo, from, tree string) ([]string, error)
+	// WorkTreeTree is the tree of the working tree, untracked files
+	// included; the index stays as it is.
+	WorkTreeTree(repo string) (string, error)
 }
 
 // Gitx adapts the gitx package functions to Git; every method forwards to
@@ -95,6 +104,13 @@ func (Gitx) RemoveLandWorktree(repo, dir, branch string) error {
 	return gitx.RemoveLandWorktree(repo, dir, branch)
 }
 func (Gitx) TreeOf(repo, rev string) (string, error) { return gitx.TreeOf(repo, rev) }
+func (Gitx) CheckoutHead(repo string) (sha, branch string, err error) {
+	return gitx.CheckoutHead(repo)
+}
+func (Gitx) ApplyTree(repo, from, tree string) ([]string, error) {
+	return gitx.ApplyTree(repo, from, tree)
+}
+func (Gitx) WorkTreeTree(repo string) (string, error) { return gitx.WorkTreeTree(repo) }
 
 // Herdr is the pane surface Run needs; *herdr.Client satisfies it. flow
 // waits on agent states once, right after the launch, to confirm the agent

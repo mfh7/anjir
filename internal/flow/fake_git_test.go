@@ -70,6 +70,27 @@ type fakeGit struct {
 	// squashErr makes SquashInto fail; lastSquashTree is its newest answer.
 	squashErr      error
 	lastSquashTree string
+	// landAddRevs is the rev of each AddLandWorktree call, squashRevs the rev
+	// of each SquashInto call; landAddErr makes AddLandWorktree fail without
+	// creating the directory.
+	landAddRevs []string
+	landAddErr  error
+	squashRevs  []string
+	// checkoutFn answers CheckoutHead; nil answers ("sha-1", "main", nil).
+	// checkoutCalls counts the calls.
+	checkoutFn    func() (sha, branch string, err error)
+	checkoutCalls int
+	// applies is the from and tree of each ApplyTree call; applyErr is its
+	// error, applyFiles its answer (nil answers ["file.txt"]), lastApplyTree
+	// the newest tree applied without an error.
+	applies       [][2]string
+	applyErr      error
+	applyFiles    []string
+	lastApplyTree string
+	// workTreeFn answers WorkTreeTree; nil answers lastApplyTree.
+	// workTreeCalls counts the calls.
+	workTreeFn    func(repo string) (string, error)
+	workTreeCalls int
 	// treeFn answers TreeOf; nil returns lastSquashTree. treeCalls records
 	// every TreeOf revision.
 	treeFn    func(rev string) (string, error)
@@ -190,14 +211,19 @@ func (g *fakeGit) MergeBase(_, a, b string) (string, error) {
 	return g.lastHead, nil
 }
 
-func (g *fakeGit) AddLandWorktree(_, dir, branch, _ string) error {
+func (g *fakeGit) AddLandWorktree(_, dir, branch, rev string) error {
 	g.landAdds = append(g.landAdds, dir)
 	g.landAddBranches = append(g.landAddBranches, branch)
+	g.landAddRevs = append(g.landAddRevs, rev)
+	if g.landAddErr != nil {
+		return g.landAddErr
+	}
 	return os.MkdirAll(dir, 0o755)
 }
 
-func (g *fakeGit) SquashInto(dir, _ string) (string, error) {
+func (g *fakeGit) SquashInto(dir, rev string) (string, error) {
 	g.squashes = append(g.squashes, dir)
+	g.squashRevs = append(g.squashRevs, rev)
 	if g.squashErr != nil {
 		return "", g.squashErr
 	}
@@ -217,6 +243,37 @@ func (g *fakeGit) TreeOf(_, rev string) (string, error) {
 		return g.treeFn(rev)
 	}
 	return g.lastSquashTree, nil
+}
+
+// CheckoutHead answers the commit and branch the fake reports as checked out.
+func (g *fakeGit) CheckoutHead(string) (string, string, error) {
+	g.checkoutCalls++
+	if g.checkoutFn != nil {
+		return g.checkoutFn()
+	}
+	return "sha-1", "main", nil
+}
+
+// ApplyTree records the change and answers the paths it wrote.
+func (g *fakeGit) ApplyTree(_, from, tree string) ([]string, error) {
+	g.applies = append(g.applies, [2]string{from, tree})
+	if g.applyErr != nil {
+		return nil, g.applyErr
+	}
+	g.lastApplyTree = tree
+	if g.applyFiles == nil {
+		return []string{"file.txt"}, nil
+	}
+	return g.applyFiles, nil
+}
+
+// WorkTreeTree answers the tree of the working tree.
+func (g *fakeGit) WorkTreeTree(repo string) (string, error) {
+	g.workTreeCalls++
+	if g.workTreeFn != nil {
+		return g.workTreeFn(repo)
+	}
+	return g.lastApplyTree, nil
 }
 
 func (g *fakeGit) CommitAll(string, string) (bool, error) {

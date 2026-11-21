@@ -16,7 +16,7 @@ import (
 // rule the scan enforces: an exported function of internal/gitx that runs one
 // of them must call guardWrites first, because a test that reached one with a
 // real repository would merge into the real base branch or commit into it.
-var writingSubcommands = []string{"worktree", "merge", "commit", "checkout", "reset", "branch", "push", "add"}
+var writingSubcommands = []string{"worktree", "merge", "commit", "checkout", "reset", "branch", "push", "add", "apply", "read-tree"}
 
 // scan writers reports every exported function of the package's non-test files
 // that runs a writing git subcommand without calling guardWrites. It reads the

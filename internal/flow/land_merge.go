@@ -147,26 +147,14 @@ func (t *taskState) land(ctx context.Context, d Deps, note func(kind, line strin
 	return nil
 }
 
-// landMerge tests the verified commit on the base in a worktree on the land
-// branch, lands it and returns the tested tree; errors are finalized.
+// landMerge tests the verified commit on the base with mergeTestAt, lands it
+// and returns the tested tree; errors are finalized.
 func (t *taskState) landMerge(ctx context.Context, d Deps, note func(kind, line string) error, message, verifiedSHA, baseHead string) (string, error) {
-	landDir := t.dir + ".land"
-	branch := landBranch(t.id)
-	removeLandWorktree(d, t.repo, landDir, branch, note)
-	if err := d.Git.AddLandWorktree(t.repo, landDir, branch, baseHead); err != nil {
-		return "", t.fail(ctx, d, fmt.Sprintf("add the land worktree: %v", err), outside(err))
-	}
-	defer removeLandWorktree(d, t.repo, landDir, branch, note)
-
-	tree, err := d.Git.SquashInto(landDir, verifiedSHA)
+	tree, g, cleanup, err := t.mergeTestAt(ctx, d, note, verifiedSHA, baseHead)
+	defer cleanup()
 	if err != nil {
-		return "", t.fail(ctx, d, fmt.Sprintf("land failed: %v", err), landCause(err))
+		return "", err
 	}
-
-	testCtx, cancel := context.WithTimeout(ctx, d.workerTimeout())
-	defer cancel()
-	rc := requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}
-	g := d.testsAt(testCtx, landDir, t.p.TestCmd, t.req.ExtraTestCmd, rc)
 	if g.testErr != nil {
 		_, _ = writeGateLog(d.ReportDir, t.id, g.out)
 		line := fmt.Sprintf("land: tests fail on the merge with %s %s: %s", t.base, shortSHA(baseHead), g.cmd)
@@ -191,6 +179,33 @@ func (t *taskState) landMerge(ctx context.Context, d Deps, note func(kind, line 
 		return "", t.fail(ctx, d, fmt.Sprintf("land failed: %v", err), landCause(err))
 	}
 	return tree, nil
+}
+
+// mergeTestAt tests verifiedSHA squashed onto the commit at in the task's land
+// worktree on its land branch, and returns the staged tree with the test
+// result. It writes no test line and decides no stop for a red test: the
+// caller does. A failure to add the worktree or to squash is finalized here.
+// cleanup removes the land worktree, is never nil, and the caller defers it
+// right after the call.
+func (t *taskState) mergeTestAt(ctx context.Context, d Deps, note func(kind, line string) error, verifiedSHA, at string) (tree string, g gate, cleanup func(), err error) {
+	landDir := t.dir + ".land"
+	branch := landBranch(t.id)
+	cleanup = func() {}
+	removeLandWorktree(d, t.repo, landDir, branch, note)
+	if err := d.Git.AddLandWorktree(t.repo, landDir, branch, at); err != nil {
+		return "", gate{}, cleanup, t.fail(ctx, d, fmt.Sprintf("add the land worktree: %v", err), outside(err))
+	}
+	cleanup = func() { removeLandWorktree(d, t.repo, landDir, branch, note) }
+
+	tree, err = d.Git.SquashInto(landDir, verifiedSHA)
+	if err != nil {
+		return "", gate{}, cleanup, t.fail(ctx, d, fmt.Sprintf("land failed: %v", err), landCause(err))
+	}
+
+	testCtx, cancel := context.WithTimeout(ctx, d.workerTimeout())
+	defer cancel()
+	rc := requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}
+	return tree, d.testsAt(testCtx, landDir, t.p.TestCmd, t.req.ExtraTestCmd, rc), cleanup, nil
 }
 
 // landBranch is the branch the land worktree of a task is checked out on.
