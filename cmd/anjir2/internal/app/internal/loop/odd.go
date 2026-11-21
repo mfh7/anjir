@@ -73,8 +73,9 @@ const oddSpinnerGlyphs = "✻✽✶✳✢·●○◐◓◑◒"
 
 // OddSighting is one odd behaviour the observer found on one tick: the run and
 // the pane it was seen in and the kind (oddDegenerate, oddCycling or
-// oddFrozen). DEGEN1b's mark and the flow guard read it; nothing reads it in
-// this part.
+// oddFrozen). Loop.tick hands the sightings of a tick to the executor's odd-mark
+// step (watch_odd.go), which writes the odd-output mark for the flow guard to
+// read later.
 type OddSighting struct {
 	RunID int64
 	Task  string

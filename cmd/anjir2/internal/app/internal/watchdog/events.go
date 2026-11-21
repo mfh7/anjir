@@ -21,6 +21,9 @@ const (
 	EventSwitchModel = "switch-model"
 	// EventManagerNudge marks a nudge sent to the manager pane.
 	EventManagerNudge = "manager-nudge"
+	// EventOdd marks an odd behaviour the observer found in a run pane
+	// (DEGEN1); the flow guard reads it, the watchdog does not count it.
+	EventOdd = "odd-output"
 )
 
 // DecisionPrefixes are the line prefixes of a watchdog or decider decision: a

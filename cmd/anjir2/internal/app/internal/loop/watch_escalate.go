@@ -43,11 +43,14 @@ func (e *Executor) lastEscalateMatches(task, line string) bool {
 // key keeps the run marker and the mode, so two runs that reuse a pane and a
 // reason never dedupe against each other, and neither do two modes; a row
 // without a marker belongs to run 0 and only matches another row without one.
+// An odd mark is passed over like an escalate row: a sighting is not progress,
+// so it never ends the episode and never repeats the escalate and its manager
+// notify.
 func duplicateEscalate(events []ledger.Event, runID int64, wantLine string) bool {
 	want := escalationKeyOf(wantLine)
 	start := -1 // index of the last non-escalate row that ends this run episode
 	for i, ev := range events {
-		if isEscalateRow(ev) || !rowEndsEpisode(ev.Line, runID) {
+		if isEscalateRow(ev) || isOddMarkRow(ev) || !rowEndsEpisode(ev.Line, runID) {
 			continue
 		}
 		start = i
@@ -137,6 +140,17 @@ func rowInRun(line string, runID int64) bool {
 
 // isEscalateRow reports whether a stored row is an escalate row.
 func isEscalateRow(ev ledger.Event) bool { return ev.Kind == "escalate" }
+
+// isOddMarkRow reports whether a stored row is an odd mark (DEGEN1b1): a
+// watchdog row whose stripped line starts with the odd-output prefix. Such a
+// row is a sighting, not progress, so the escalate dedupe passes over it.
+func isOddMarkRow(ev ledger.Event) bool {
+	if ev.Kind != "watchdog" {
+		return false
+	}
+	_, ok := eventPane(watchdog.StripMarkers(ev.Line), watchdog.EventOdd)
+	return ok
+}
 
 // withMarkers appends the run marker and, in dry-run mode, the dry-run marker,
 // keeping the whole line inside the 200-rune budget the watchdog keeps for a

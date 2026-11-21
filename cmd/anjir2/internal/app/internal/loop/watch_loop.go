@@ -205,6 +205,17 @@ func (l *Loop) tick(ctx context.Context) error {
 			return fmt.Errorf("execute manager dialog: %w", err)
 		}
 	}
+	// The odd mark (DEGEN1b1): one row per sighting of this tick, so the flow
+	// guard can read it later. A failure is a warning, never a failed tick. An
+	// executor without the step skips it. Known miss: a tick that fails before
+	// this step writes no mark, and the detector has already reset that run's
+	// memory, so the sighting is lost and the next one needs a fresh build-up;
+	// a miss, not a false action.
+	if oa, ok := l.Executor.(OddApplier); ok && l.Executor != nil && len(res.Odd) > 0 {
+		if err := oa.ApplyOdd(ctx, res.Odd); err != nil {
+			l.addWarning(fmt.Sprintf("odd mark: %v", err))
+		}
+	}
 	// The disk rows inform the manager and escalate a long episode. A failure is
 	// a warning: it never fails the tick, and the marks are retried next tick.
 	if err := l.checkDisk(ctx, now, res.Runs); err != nil {
