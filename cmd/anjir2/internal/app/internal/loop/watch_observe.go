@@ -128,6 +128,9 @@ type TickResult struct {
 	// ManagerDialog is the dialog open in the MANAGER pane, nil when that pane
 	// is not blocked (or cannot be read). The architect pane is never part of it.
 	ManagerDialog *ManagerDialog
+	// Odd names the runs whose odd behaviour counted on this tick (DEGEN1),
+	// nil when none.
+	Odd []OddSighting
 }
 
 // ManagerDialog is what the observer saw in a blocked manager pane (D-98).
@@ -149,6 +152,8 @@ type runSeen struct {
 	tailKnown  bool
 	status     string
 	lastOutput time.Time
+	// odd is the detector's memory of this run (odd.go, D-563).
+	odd oddState
 }
 
 // Observer turns the real world (ledger, herdr, report inbox) into a
@@ -225,9 +230,15 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 	counts, failed := o.readEvents(infos, &warnings)
 
 	runs := make([]watchdog.Run, 0, len(infos))
+	var odd []OddSighting
 	for _, info := range infos {
-		run, warn, ok := o.observeRun(ctx, info, infos, now)
+		run, warn, ok, kind := o.observeRun(ctx, info, infos, now)
 		warnings = append(warnings, warn...)
+		if kind != "" {
+			// A sighting stands whatever the task's history says: it comes from
+			// the pane, not from the ledger.
+			odd = append(odd, OddSighting{RunID: info.RunID, Task: info.Task, Pane: info.Pane, Kind: kind})
+		}
 		if !ok {
 			continue
 		}
@@ -314,6 +325,7 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 		},
 		Warnings:      warnings,
 		ManagerDialog: managerDialog,
+		Odd:           odd,
 	}, nil
 }
 
@@ -356,12 +368,14 @@ func (o *Observer) readManagerNudges(since time.Time, warnings *[]string) (int, 
 
 // observeRun builds one watchdog run from the pane and report sources. The
 // bool is false when the run must be skipped: a zero clock cannot date a
-// sighting, so the run is left out instead of being judged against it.
-func (o *Observer) observeRun(ctx context.Context, info RunInfo, all []RunInfo, now time.Time) (watchdog.Run, []string, bool) {
+// sighting, so the run is left out instead of being judged against it. The
+// fourth result is the odd behaviour that counted on this tick ("" for none),
+// found from the tail already read here.
+func (o *Observer) observeRun(ctx context.Context, info RunInfo, all []RunInfo, now time.Time) (watchdog.Run, []string, bool, string) {
 	var warnings []string
 	if now.IsZero() {
 		warnings = append(warnings, fmt.Sprintf("run %d pane %s: clock is zero, skipping", info.RunID, info.Pane))
-		return watchdog.Run{}, warnings, false
+		return watchdog.Run{}, warnings, false, ""
 	}
 	run := watchdog.Run{
 		RunID:          info.RunID,
@@ -424,13 +438,17 @@ func (o *Observer) observeRun(ctx context.Context, info RunInfo, all []RunInfo, 
 	}
 	seen.status = status
 
+	// The odd detector reads the tail this tick already holds, so it adds no
+	// read. A tick that is not a readable working one resets its memory.
+	odd := seen.odd.observe(now, status, tail, tailErr == nil)
+
 	run.HasAgent = ps.HasAgent
 	run.Status = status
 	run.LastOutput = seen.lastOutput
 	if status == "blocked" && tailErr == nil {
 		run.Dialog = dialog.FromTail(tail, info.Worktree)
 	}
-	return run, warnings, true
+	return run, warnings, true, odd
 }
 
 // hashTail hashes a pane tail, so an unchanged screen is cheap to compare.
