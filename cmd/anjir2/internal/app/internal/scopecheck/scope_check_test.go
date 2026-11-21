@@ -126,6 +126,32 @@ func TestCheckScopeWarnsNamedPathMissing(t *testing.T) {
 	}
 }
 
+func TestCheckScopeNoWarningForLineRange(t *testing.T) {
+	repo := scopeCheckRepo(t, map[string]string{"internal/app/app.go": "package app\n"}, "")
+	task := "read internal/app/app.go:616-618 and internal/app/app.go:3-4,"
+	warnings, err := CheckScope(repo, task, []string{"internal/app"}, nil)
+	if err != nil {
+		t.Fatalf("CheckScope: %v", err)
+	}
+	if len(warnings) != 0 {
+		t.Errorf("warnings = %v, want none", warnings)
+	}
+}
+
+// An open range such as :12- has no second number, so scopeCleanWord leaves the
+// word whole and the named path still looks missing.
+func TestCheckScopeWarnsOpenLineRange(t *testing.T) {
+	repo := scopeCheckRepo(t, map[string]string{"internal/app/app.go": "package app\n"}, "")
+	warnings, err := CheckScope(repo, "read internal/app/app.go:12-", []string{"internal/app"}, nil)
+	if err != nil {
+		t.Fatalf("CheckScope: %v", err)
+	}
+	want := "scope: the task names internal/app/app.go:12-, which does not exist and is not in --new"
+	if len(warnings) != 1 || warnings[0] != want {
+		t.Errorf("warnings = %v, want [%q]", warnings, want)
+	}
+}
+
 func TestCheckScopeNoScope(t *testing.T) {
 	repo := scopeCheckRepo(t, map[string]string{"internal/app/app.go": "package app\n"}, "")
 	warnings, err := CheckScope(repo, "change internal/missing/x.go", nil, nil)

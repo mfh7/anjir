@@ -17,7 +17,7 @@ import (
 // scopeMaxWarningLines caps the named-path warnings; the tail becomes a count.
 const scopeMaxWarningLines = 20
 
-var scopeLineSuffix = regexp.MustCompile(`:\d+(?::\d+)?$`)
+var scopeLineSuffix = regexp.MustCompile(`:\d+(?:[-:]\d+)?$`)
 
 // CheckScope checks a task's --scope against the repository before a flow
 // starts: a missing entry needs --new, a project rule may need another path.
@@ -134,7 +134,8 @@ func scopeTopDirs(repo string) map[string]bool {
 	return top
 }
 
-// scopeCleanWord strips surrounding punctuation and a trailing :line suffix.
+// scopeCleanWord strips surrounding punctuation and a trailing :line, :line:col
+// or :line-line suffix.
 func scopeCleanWord(w string) string {
 	const cut = "`\"'()[]{},.;:!?"
 	w = strings.Trim(w, cut)
