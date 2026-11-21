@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
 	"github.com/mfh7/anjir/v2/internal/config"
@@ -21,8 +22,12 @@ type UnsetKey struct {
 // InitReport is what anjir2 init tells the user after it has written the
 // project config: the unset seat settings and whether git ignores the config.
 type InitReport struct {
-	Unset         []UnsetKey
-	ConfigIgnored bool
+	Unset []UnsetKey
+	// ConfigIgnored is true when git ignores .anjir2/project.toml by any rule.
+	// ConfigExcluded is true when that rule is the info/exclude file init
+	// writes, not one of the user's.
+	ConfigIgnored  bool
+	ConfigExcluded bool
 	// warnings are the project.toml warnings ReportInit prints once.
 	warnings []string
 	// Writer is the lane the code writer has before a run, from the settings,
@@ -46,7 +51,7 @@ func ReportInit(repo, ledgerFile string) InitReport {
 	for _, w := range rep.warnings {
 		fmt.Fprintf(os.Stderr, "anjir2: warning: %s\n", w)
 	}
-	rep.ConfigIgnored = configIgnored(repo)
+	rep.ConfigIgnored, rep.ConfigExcluded = configIgnore(repo)
 	return rep
 }
 
@@ -161,11 +166,30 @@ func (rep *InitReport) addUnset(p config.Project, seat string, harnessSet, model
 	}
 }
 
-// configIgnored reports whether git ignores .anjir2/project.toml. Exit code 0 of
-// check-ignore means ignored; any other result, including a failure to run git
-// or a directory that is not a repository, means no warning.
-func configIgnored(repo string) bool {
-	cmd := exec.Command("git", "check-ignore", "-q", filepath.Join(config.StateDir, "project.toml"))
+// configIgnore reports whether git ignores .anjir2/project.toml and whether
+// the rule that does is the info/exclude file init writes. A check-ignore
+// failure, including a directory that is not a repository, means neither.
+func configIgnore(repo string) (ignored, byExclude bool) {
+	cmd := exec.Command("git", "check-ignore", "-v", "--", filepath.Join(config.StateDir, "project.toml"))
 	cmd.Dir = repo
-	return cmd.Run() == nil
+	out, err := cmd.Output()
+	if err != nil {
+		return false, false
+	}
+	// The line is <source>:<linenum>:<pattern>\t<pathname>. The source may
+	// contain a colon (a Windows drive), so cut it from the right.
+	line, _, ok := strings.Cut(strings.TrimSpace(string(out)), "\t")
+	if !ok {
+		return true, false
+	}
+	i := strings.LastIndex(line, ":")
+	if i < 0 {
+		return true, false
+	}
+	j := strings.LastIndex(line[:i], ":")
+	if j < 0 {
+		return true, false
+	}
+	source := filepath.ToSlash(line[:j])
+	return true, source == "info/exclude" || strings.HasSuffix(source, "/info/exclude")
 }

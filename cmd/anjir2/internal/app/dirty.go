@@ -6,9 +6,9 @@ import (
 	"strings"
 )
 
-// cleanHint tells the user what to commit before the first run. Init prints it
-// after it writes files, and a refused run repeats it.
-const cleanHint = "commit .gitignore (and .anjir2/project.toml if you track it) before the first run; run needs a clean repository"
+// cleanHint tells the user what to do with the changes that block a run. Init
+// prints it after it writes files, and a refused run repeats it.
+const cleanHint = "commit or stash these changes before the first run; run needs a clean repository"
 
 // maxListedFiles is how many dirty files a refused run names before "and n more".
 const maxListedFiles = 5

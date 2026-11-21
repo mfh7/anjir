@@ -73,7 +73,10 @@ func cmdInit(ctx context.Context, args []string) error {
 		fmt.Printf("unset: %s   anjir2 set %s %s\n", u.Key, u.Key, u.Value)
 	}
 	fmt.Printf("optional: %s   anjir2 set %s <absolute path of the Claude profile the claude writers use>\n", rep.WriterClaudeHomeKey, rep.WriterClaudeHomeKey)
-	if rep.ConfigIgnored {
+	switch {
+	case rep.ConfigExcluded:
+		fmt.Println("note: .anjir2/project.toml is untracked and excluded by init; anjir2 reads it from this checkout; to share it with the repository, git add -f .anjir2/project.toml")
+	case rep.ConfigIgnored:
 		fmt.Println("warning: .anjir2/project.toml is ignored by git: a fresh worktree will not have it; track it (git add -f .anjir2/project.toml) or the test_cmd and the other keys are lost in the worktrees")
 	}
 	fmt.Println("note: test_cmd runs in a fresh worktree of the base branch: it must work from a clean checkout (install dependencies in the command itself if needed)")

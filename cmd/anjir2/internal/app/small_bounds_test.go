@@ -18,40 +18,37 @@ import (
 	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
-// TestIgnoreAnjirFilesEmptyGitignore: an empty .gitignore receives the lines
+// TestAppendExcludeNewlines: a missing exclude file receives the lines
 // without a leading blank line, and a file without a final newline gets one
 // before the lines.
-func TestIgnoreAnjirFilesEmptyGitignore(t *testing.T) {
+func TestAppendExcludeNewlines(t *testing.T) {
 	wantLines := strings.Join(gitignoreLines, "\n") + "\n"
 
-	empty := t.TempDir()
-	if err := os.WriteFile(filepath.Join(empty, ".gitignore"), nil, 0o644); err != nil {
-		t.Fatal(err)
+	empty := filepath.Join(t.TempDir(), "info", "exclude")
+	if err := appendExclude(empty, gitignoreLines); err != nil {
+		t.Fatalf("appendExclude on a missing file: %v", err)
 	}
-	if err := ignoreAnjirFiles(empty); err != nil {
-		t.Fatalf("ignoreAnjirFiles on an empty file: %v", err)
-	}
-	got, err := os.ReadFile(filepath.Join(empty, ".gitignore"))
+	got, err := os.ReadFile(empty)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(got) != wantLines {
-		t.Fatalf("empty .gitignore = %q, want %q", got, wantLines)
+		t.Fatalf("new exclude file = %q, want %q", got, wantLines)
 	}
 
-	unterminated := t.TempDir()
-	if err := os.WriteFile(filepath.Join(unterminated, ".gitignore"), []byte("keep"), 0o644); err != nil {
+	unterminated := filepath.Join(t.TempDir(), "exclude")
+	if err := os.WriteFile(unterminated, []byte("keep"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := ignoreAnjirFiles(unterminated); err != nil {
-		t.Fatalf("ignoreAnjirFiles without a final newline: %v", err)
+	if err := appendExclude(unterminated, gitignoreLines); err != nil {
+		t.Fatalf("appendExclude without a final newline: %v", err)
 	}
-	got, err = os.ReadFile(filepath.Join(unterminated, ".gitignore"))
+	got, err = os.ReadFile(unterminated)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := "keep\n" + wantLines; string(got) != want {
-		t.Fatalf(".gitignore = %q, want %q", got, want)
+		t.Fatalf("exclude = %q, want %q", got, want)
 	}
 }
 

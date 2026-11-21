@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -34,10 +35,11 @@ var (
 // home directory when Opts.HarnessOverrides is empty.
 const defaultOverrides = ".config/anjir2/harnesses.toml"
 
-// gitignoreLines are the anjir2 paths that must never be committed. The
-// ledger line needs the sidecar pattern too: the SQLite WAL write-ahead
-// files (ledger.db-wal, ledger.db-shm) exist while the ledger is open, and
-// flow refuses to dispatch from an unclean repository.
+// gitignoreLines are the anjir2 paths that must never be committed. They go
+// to the repository's shared exclude file, never to .gitignore. The ledger
+// line needs the sidecar pattern too: the SQLite WAL write-ahead files
+// (ledger.db-wal, ledger.db-shm) exist while the ledger is open, and flow
+// refuses to dispatch from an unclean repository.
 var gitignoreLines = []string{config.StateDir + "/ledger.db", config.StateDir + "/ledger.db-*", config.StateDir + "/inbox/", config.StateDir + "/gates/"}
 
 // Opts are the App's wiring choices. The zero value is production wiring:
@@ -104,19 +106,22 @@ func New(opts Opts) *App {
 
 // Init prepares a repository for anjir2: it writes .anjir2/project.toml when
 // missing (detecting test_cmd, asking once through ask when detection fails,
-// never overwriting an existing config), and adds the ledger and the report
-// inbox to .gitignore. Both steps are idempotent.
+// never overwriting an existing config), and adds the ledger, the report
+// inbox and (while it is untracked) the project config to the repository's
+// shared exclude file. The .gitignore is never touched. Both steps are
+// idempotent.
 //
-// When the repository is dirty after that (the .gitignore edit is one change
-// the user has to commit), Init prints the commit hint to stderr.
+// A repository that has no other change is clean after that, so a run can
+// start without a commit. When other changes are present Init prints the
+// commit hint to stderr.
 func (a *App) Init(repo string, ask func(string) (string, error)) (config.Project, error) {
 	if err := guardRepo(repo); err != nil {
 		return config.Project{}, err
 	}
-	// Init writes .anjir2/project.toml and .gitignore; guard the destinations
-	// themselves, so a temp repository whose .anjir2 or .gitignore links
-	// outside is refused before anything is written.
-	for _, path := range []string{filepath.Join(repo, config.StateDir), filepath.Join(repo, config.StateDir, "project.toml"), filepath.Join(repo, ".gitignore")} {
+	// Init writes .anjir2/project.toml; guard the destination itself, so a
+	// temp repository whose .anjir2 links outside is refused before anything
+	// is written. The exclude file is guarded where its path is known.
+	for _, path := range []string{filepath.Join(repo, config.StateDir), filepath.Join(repo, config.StateDir, "project.toml")} {
 		if err := guardPath(path); err != nil {
 			return config.Project{}, err
 		}
@@ -146,27 +151,94 @@ func (a *App) stderr() io.Writer {
 	return os.Stderr
 }
 
-// ignoreAnjirFiles appends the anjir2 ledger and inbox to <repo>/.gitignore,
-// creating the file when missing. Lines already present are left alone, so
-// calling it again changes nothing.
+// ignoreAnjirFiles writes the anjir2 lines to the repository's shared exclude
+// file, <git common dir>/info/exclude: the ledger and the report inbox, and
+// .anjir2/project.toml while git does not track it. The common dir is the one
+// of the main checkout, so a linked worktree writes the same file. Lines
+// already present are left alone, so calling it again changes nothing.
 func ignoreAnjirFiles(repo string) error {
-	path := filepath.Join(repo, ".gitignore")
+	common, err := gitCommonDir(repo)
+	if err != nil {
+		return err
+	}
+	tracked, err := projectTracked(repo)
+	if err != nil {
+		return err
+	}
+	want := gitignoreLines
+	if !tracked {
+		// A fresh worktree has no untracked project.toml either way; the
+		// line keeps the main checkout's copy out of git status.
+		want = append(append([]string{}, gitignoreLines...), filepath.Join(config.StateDir, "project.toml"))
+	}
+	path := filepath.Join(common, "info", "exclude")
+	if err := guardPath(path); err != nil {
+		return err
+	}
+	return appendExclude(path, want)
+}
+
+// initGit runs one git query of init. The call has no timeout, like the other
+// git calls of init: init is an interactive command, and a hung git is ended
+// by the user with Ctrl-C. This is an accepted limitation.
+func initGit(repo string, args ...string) ([]byte, error) {
+	cmd := exec.Command("git", args...)
+	cmd.Dir = repo
+	return cmd.Output()
+}
+
+// gitCommonDir returns the repository's common git directory, where the
+// shared exclude file lives. The main checkout and every linked worktree
+// report the same directory.
+func gitCommonDir(repo string) (string, error) {
+	out, err := initGit(repo, "rev-parse", "--git-common-dir")
+	if err != nil {
+		return "", fmt.Errorf("init: find the git common dir: %w", err)
+	}
+	common := strings.TrimSpace(string(out))
+	if common == "" {
+		return "", errors.New("init: find the git common dir: git printed no directory")
+	}
+	if !filepath.IsAbs(common) {
+		common = filepath.Join(repo, common)
+	}
+	return common, nil
+}
+
+// projectTracked reports whether git tracks .anjir2/project.toml. Exit status
+// 1 of ls-files means it is not tracked; any other failure is an error.
+func projectTracked(repo string) (bool, error) {
+	_, err := initGit(repo, "ls-files", "--error-unmatch", "--", filepath.Join(config.StateDir, "project.toml"))
+	if err == nil {
+		return true, nil
+	}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return false, nil
+	}
+	return false, fmt.Errorf("init: check whether .anjir2/project.toml is tracked: %w", err)
+}
+
+// appendExclude appends the missing lines to the exclude file, creating the
+// file and its directory when missing, and adds a final newline to a file
+// that lacks one before the lines.
+func appendExclude(path string, want []string) error {
 	data, err := os.ReadFile(path)
 	switch {
 	case err == nil:
 	case errors.Is(err, fs.ErrNotExist):
 		data = nil
 	default:
-		return fmt.Errorf("read .gitignore: %w", err)
+		return fmt.Errorf("read %s: %w", path, err)
 	}
 	present := map[string]bool{}
 	for _, line := range strings.Split(string(data), "\n") {
 		present[strings.TrimSpace(line)] = true
 	}
 	var missing []string
-	for _, want := range gitignoreLines {
-		if !present[want] {
-			missing = append(missing, want)
+	for _, w := range want {
+		if !present[w] {
+			missing = append(missing, w)
 		}
 	}
 	if len(missing) == 0 {
@@ -181,8 +253,44 @@ func ignoreAnjirFiles(repo string) error {
 		b.WriteString(line)
 		b.WriteString("\n")
 	}
-	if err := os.WriteFile(path, b.Bytes(), 0o644); err != nil {
-		return fmt.Errorf("write .gitignore: %w", err)
+	return replaceFile(path, b.Bytes())
+}
+
+// replaceFile writes data to path through a temp file in the same directory
+// and renames it over path, so a crash leaves the old file or the new one,
+// never a truncated one. An existing file keeps its mode; a new one is 0o644.
+// Two init runs on one repository at the same moment are not supported, and a
+// hand edit of the exclude file racing the rename can be lost; neither leaves
+// a truncated file.
+func replaceFile(path string, data []byte) error {
+	mode := fs.FileMode(0o644)
+	if fi, err := os.Stat(path); err == nil {
+		mode = fi.Mode().Perm()
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("stat %s: %w", path, err)
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	f, err := os.CreateTemp(dir, "exclude-*")
+	if err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	name := f.Name()
+	defer os.Remove(name)
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	if err := os.Chmod(name, mode); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	if err := os.Rename(name, path); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
 }

@@ -62,7 +62,8 @@ func continueNotifySetup(t *testing.T, testCmd, stage string, fixUsed bool) (rep
 		t.Fatalf("Set watchdog: %v", err)
 	}
 	continueNotifyGit(t, repo, "add", "-A")
-	continueNotifyGit(t, repo, "commit", "-m", "config")
+	// Init leaves the repository clean, so this commit may carry nothing.
+	continueNotifyGit(t, repo, "commit", "--allow-empty", "-m", "config")
 
 	worktree = filepath.Join(worktrees, "T-1")
 	continueNotifyGit(t, repo, "worktree", "add", "-b", "t/1-continue-me", worktree, "main")

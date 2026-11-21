@@ -276,6 +276,10 @@ func newFixture(t *testing.T, testCmd string) string {
 	if err := os.WriteFile(filepath.Join(repo, ".anjir2", "project.toml"), []byte(cfg), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// Stage the config before Init: a tracked project.toml gets no exclude
+	// line from init, and the commit below carries it into the task
+	// worktrees.
+	git(t, repo, "add", ".anjir2/project.toml")
 	if _, err := app.New(app.Opts{}).Init(repo, nil); err != nil {
 		t.Fatalf("Init: %v", err)
 	}

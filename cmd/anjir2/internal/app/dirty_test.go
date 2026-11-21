@@ -13,13 +13,16 @@ import (
 	"github.com/mfh7/anjir/v2/internal/flow"
 )
 
-// initHint is the line Init prints on a dirty repository, after the
-// .gitignore edit.
-const initHint = "anjir2: commit .gitignore (and .anjir2/project.toml if you track it) before the first run; run needs a clean repository\n"
+// initHint is the line Init prints on a dirty repository, after the exclude
+// file is written.
+const initHint = "anjir2: commit or stash these changes before the first run; run needs a clean repository\n"
 
 func TestInitPrintsHintOnDirtyRepo(t *testing.T) {
 	repo := initRepo(t)
 	writeProject(t, repo, "true", filepath.Join(t.TempDir(), "wt"))
+	if err := os.WriteFile(filepath.Join(repo, "work.txt"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	var stderr bytes.Buffer
 	if _, err := app.New(app.Opts{Stderr: &stderr}).Init(repo, nil); err != nil {
 		t.Fatalf("Init: %v", err)
@@ -32,12 +35,16 @@ func TestInitPrintsHintOnDirtyRepo(t *testing.T) {
 func TestInitPrintsNothingOnCleanRepo(t *testing.T) {
 	repo := initRepo(t)
 	writeProject(t, repo, "true", filepath.Join(t.TempDir(), "wt"))
-	if _, err := app.New(app.Opts{Stderr: &bytes.Buffer{}}).Init(repo, nil); err != nil {
+	var first bytes.Buffer
+	if _, err := app.New(app.Opts{Stderr: &first}).Init(repo, nil); err != nil {
 		t.Fatalf("first Init: %v", err)
 	}
-	commitAll(t, repo, "config")
+	if first.Len() != 0 {
+		t.Fatalf("Init on a clean repo printed %q", first.String())
+	}
 
-	// A second Init on a clean repository changes nothing and says nothing.
+	// A second Init on the same clean repository changes nothing and says
+	// nothing.
 	var stderr bytes.Buffer
 	if _, err := app.New(app.Opts{Stderr: &stderr}).Init(repo, nil); err != nil {
 		t.Fatalf("second Init: %v", err)
@@ -61,7 +68,7 @@ func TestRunDirtyRepoErrorListsFiles(t *testing.T) {
 		t.Fatal("Run on a dirty repo succeeded")
 	}
 	msg := err.Error()
-	for _, want := range []string{"is not clean", "f1.txt", "f5.txt", "and 2 more", "commit .gitignore", "run needs a clean repository"} {
+	for _, want := range []string{"is not clean", "f1.txt", "f5.txt", "and 2 more", "commit or stash these changes", "run needs a clean repository"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("error %q lacks %q", msg, want)
 		}

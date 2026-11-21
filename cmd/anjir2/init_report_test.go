@@ -41,8 +41,36 @@ func TestInitPrintsUnsetAndWarnings(t *testing.T) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
 	}
+	// A .gitignore of the user's keeps the warning; the note is for the
+	// exclude line init writes itself.
+	if strings.Contains(out, "note: .anjir2/project.toml is untracked") {
+		t.Errorf("output carries the exclude note for a config a .gitignore ignores:\n%s", out)
+	}
 	if _, err := os.Stat(filepath.Join(repo, ".anjir2", "ledger.db")); !os.IsNotExist(err) {
 		t.Errorf("init created a ledger (stat err = %v)", err)
+	}
+}
+
+// TestInitNotesTheExcludeOfUntrackedConfig: init excludes an untracked
+// project.toml itself and says so with one note, not the warning for a
+// .gitignore of the user's.
+func TestInitNotesTheExcludeOfUntrackedConfig(t *testing.T) {
+	isolateInitHome(t)
+	fakeInitSeams(t, nil, false)
+	repo := initRepo(t)
+	writeProject(t, repo, "true", filepath.Join(t.TempDir(), "wt"))
+	t.Chdir(repo)
+	out := captureStdout(t, func() {
+		if err := cmdInit(t.Context(), nil); err != nil {
+			t.Fatal(err)
+		}
+	})
+	const note = "note: .anjir2/project.toml is untracked and excluded by init; anjir2 reads it from this checkout; to share it with the repository, git add -f .anjir2/project.toml\n"
+	if !strings.Contains(out, note) {
+		t.Errorf("output lacks %q:\n%s", note, out)
+	}
+	if strings.Contains(out, "warning: .anjir2/project.toml is ignored by git") {
+		t.Errorf("output carries the .gitignore warning for the exclude init wrote:\n%s", out)
 	}
 }
 

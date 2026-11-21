@@ -118,8 +118,8 @@ func TestInitRefusesOutsideTemp(t *testing.T) {
 }
 
 // TestInitRefusesSymlinkOutOfTemp proves init checks its destinations: a temp
-// repository whose .anjir2 links outside is refused before project.toml or
-// .gitignore is written.
+// repository whose .anjir2 links outside is refused before project.toml is
+// written.
 func TestInitRefusesSymlinkOutOfTemp(t *testing.T) {
 	repo := t.TempDir()
 	if err := os.Symlink("/", filepath.Join(repo, ".anjir2")); err != nil {

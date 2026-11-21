@@ -87,11 +87,13 @@ func writeProject(t *testing.T, repo, testCmd, worktreesDir string) {
 	}
 }
 
-// commitAll commits everything not ignored, as a user does after init.
+// commitAll commits everything not ignored, as a user does after init. Init
+// leaves the repository clean, so the commit may have nothing to carry;
+// --allow-empty keeps this step from failing on that.
 func commitAll(t *testing.T, repo, message string) {
 	t.Helper()
 	git(t, repo, "add", "-A")
-	git(t, repo, "commit", "-m", message)
+	git(t, repo, "commit", "--allow-empty", "-m", message)
 }
 
 // readLines reads a file as trimmed lines.
@@ -202,7 +204,8 @@ func workerCommitsAndReports(t *testing.T, a *app.App, repo string) func(cwd, cm
 	}
 }
 
-// readyRepo returns a ready repo (committed project.toml, gitignore) and the App on the fake herdr.
+// readyRepo returns a ready repo (init done, watchdog off) and the App on the
+// fake herdr.
 func readyRepo(t *testing.T) (*app.App, *fakeHerdr, string) {
 	t.Helper()
 	repo := initRepo(t)
@@ -230,6 +233,17 @@ func openLedger(t *testing.T, repo string) *ledger.Ledger {
 	return l
 }
 
+// excludeFile returns the repository's shared exclude file, the one init
+// writes.
+func excludeFile(t *testing.T, repo string) string {
+	t.Helper()
+	common := git(t, repo, "rev-parse", "--git-common-dir")
+	if !filepath.IsAbs(common) {
+		common = filepath.Join(repo, common)
+	}
+	return filepath.Join(common, "info", "exclude")
+}
+
 func TestInitCreatesConfigAndIgnoresIdempotently(t *testing.T) {
 	repo := initRepo(t)
 
@@ -249,29 +263,33 @@ func TestInitCreatesConfigAndIgnoresIdempotently(t *testing.T) {
 	if p.TestCmd != "make test" {
 		t.Fatalf("test_cmd = %q, want make test", p.TestCmd)
 	}
-	for _, line := range []string{".anjir2/ledger.db", ".anjir2/ledger.db-*", ".anjir2/inbox/"} {
-		if got := count(readLines(t, filepath.Join(repo, ".gitignore")), line); got != 1 {
-			t.Fatalf(".gitignore has %q %d times, want 1", line, got)
+	// The ledger, the inbox, the gates and the untracked config land in the
+	// shared exclude file; no .gitignore is created.
+	exclude := excludeFile(t, repo)
+	for _, line := range []string{".anjir2/ledger.db", ".anjir2/ledger.db-*", ".anjir2/inbox/", ".anjir2/gates/", ".anjir2/project.toml"} {
+		if got := count(readLines(t, exclude), line); got != 1 {
+			t.Fatalf("exclude has %q %d times, want 1", line, got)
 		}
 	}
+	if _, err := os.Stat(filepath.Join(repo, ".gitignore")); !os.IsNotExist(err) {
+		t.Fatalf("Init created a .gitignore (stat err = %v)", err)
+	}
 
-	// A pre-existing .gitignore entry survives, and a file without a final
-	// newline does not glue lines together.
+	// A pre-existing .gitignore survives byte for byte.
 	repo2 := initRepo(t)
-	if err := os.WriteFile(filepath.Join(repo2, ".gitignore"), []byte("node_modules"), 0o644); err != nil {
+	ignore := []byte("node_modules")
+	if err := os.WriteFile(filepath.Join(repo2, ".gitignore"), ignore, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := a.Init(repo2, func(string) (string, error) { return "make test", nil }); err != nil {
 		t.Fatalf("Init: %v", err)
 	}
-	lines := readLines(t, filepath.Join(repo2, ".gitignore"))
-	if len(lines) == 0 || lines[0] != "node_modules" {
-		t.Fatalf("existing .gitignore entries lost: %v", lines)
+	got, err := os.ReadFile(filepath.Join(repo2, ".gitignore"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, line := range []string{".anjir2/ledger.db", ".anjir2/ledger.db-*", ".anjir2/inbox/"} {
-		if got := count(lines, line); got != 1 {
-			t.Fatalf(".gitignore has %q %d times, want 1", line, got)
-		}
+	if !bytes.Equal(got, ignore) {
+		t.Fatalf(".gitignore = %q after init, want %q", got, ignore)
 	}
 
 	// Init again: nothing changes, and the existing config is not rewritten.
@@ -279,7 +297,7 @@ func TestInitCreatesConfigAndIgnoresIdempotently(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ignoreBefore, err := os.ReadFile(filepath.Join(repo, ".gitignore"))
+	excludeBefore, err := os.ReadFile(exclude)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -290,9 +308,101 @@ func TestInitCreatesConfigAndIgnoresIdempotently(t *testing.T) {
 		t.Fatalf("second Init: %v", err)
 	}
 	after, _ := os.ReadFile(filepath.Join(repo, ".anjir2", "project.toml"))
-	ignoreAfter, _ := os.ReadFile(filepath.Join(repo, ".gitignore"))
-	if string(before) != string(after) || string(ignoreBefore) != string(ignoreAfter) {
+	excludeAfter, _ := os.ReadFile(exclude)
+	if string(before) != string(after) || !bytes.Equal(excludeBefore, excludeAfter) {
 		t.Fatal("second Init changed files")
+	}
+}
+
+// TestInitLeavesRepoClean: init in a repository with no .gitignore that has
+// no other change leaves git status empty and prints no hint.
+func TestInitLeavesRepoClean(t *testing.T) {
+	repo := initRepo(t)
+	writeProject(t, repo, "true", filepath.Join(t.TempDir(), "wt"))
+	var stderr bytes.Buffer
+	if _, err := app.New(app.Opts{Stderr: &stderr}).Init(repo, nil); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	if status := git(t, repo, "status", "--porcelain", "--untracked-files=all"); status != "" {
+		t.Fatalf("status after init = %q, want clean", status)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("Init on a clean repo printed %q", stderr.String())
+	}
+}
+
+// TestInitWritesExcludeOnce: a second init adds no duplicate line.
+func TestInitWritesExcludeOnce(t *testing.T) {
+	repo := initRepo(t)
+	writeProject(t, repo, "true", filepath.Join(t.TempDir(), "wt"))
+	a := app.New(app.Opts{Stderr: &bytes.Buffer{}})
+	if _, err := a.Init(repo, nil); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	exclude := excludeFile(t, repo)
+	first, err := os.ReadFile(exclude)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Init(repo, nil); err != nil {
+		t.Fatalf("second Init: %v", err)
+	}
+	second, err := os.ReadFile(exclude)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(first, second) {
+		t.Fatalf("second Init changed the exclude file: %q, want %q", second, first)
+	}
+	for _, line := range []string{".anjir2/ledger.db", ".anjir2/project.toml"} {
+		if got := count(readLines(t, exclude), line); got != 1 {
+			t.Fatalf("exclude has %q %d times, want 1", line, got)
+		}
+	}
+}
+
+// TestInitKeepsTrackedProjectOutOfExclude: a tracked project.toml gets no
+// exclude line, so the config stays shared with the worktrees.
+func TestInitKeepsTrackedProjectOutOfExclude(t *testing.T) {
+	repo := initRepo(t)
+	writeProject(t, repo, "true", filepath.Join(t.TempDir(), "wt"))
+	git(t, repo, "add", ".anjir2/project.toml")
+	if _, err := app.New(app.Opts{Stderr: &bytes.Buffer{}}).Init(repo, nil); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	lines := readLines(t, excludeFile(t, repo))
+	if got := count(lines, ".anjir2/project.toml"); got != 0 {
+		t.Fatalf("exclude has .anjir2/project.toml %d times for a tracked config, want 0: %v", got, lines)
+	}
+	for _, line := range []string{".anjir2/ledger.db", ".anjir2/ledger.db-*", ".anjir2/inbox/", ".anjir2/gates/"} {
+		if got := count(lines, line); got != 1 {
+			t.Fatalf("exclude has %q %d times, want 1", line, got)
+		}
+	}
+}
+
+// TestInitUsesCommonDirOfLinkedWorktree: init in a linked worktree writes the
+// exclude file of the main checkout, which git shares with both trees.
+func TestInitUsesCommonDirOfLinkedWorktree(t *testing.T) {
+	repo := initRepo(t)
+	writeProject(t, repo, "true", filepath.Join(t.TempDir(), "wt"))
+	linked := filepath.Join(t.TempDir(), "linked")
+	git(t, repo, "worktree", "add", "-b", "linked", linked)
+	if _, err := app.New(app.Opts{Stderr: &bytes.Buffer{}}).Init(linked, func(string) (string, error) { return "make test", nil }); err != nil {
+		t.Fatalf("Init in a linked worktree: %v", err)
+	}
+	for _, line := range []string{".anjir2/ledger.db", ".anjir2/project.toml"} {
+		if got := count(readLines(t, filepath.Join(repo, ".git", "info", "exclude")), line); got != 1 {
+			t.Fatalf("the shared exclude has %q %d times, want 1", line, got)
+		}
+	}
+	// The linked worktree's .git is a file pointing at the main checkout, so
+	// only the shared exclude can keep it clean.
+	if fi, err := os.Stat(filepath.Join(linked, ".git")); err != nil || fi.IsDir() {
+		t.Fatalf("the linked worktree's .git is not the expected file: %v", err)
+	}
+	if status := git(t, linked, "status", "--porcelain", "--untracked-files=all"); status != "" {
+		t.Fatalf("status in the linked worktree after init = %q, want clean", status)
 	}
 }
 
