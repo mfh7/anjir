@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mfh7/anjir/v2/internal/report"
 )
@@ -43,6 +44,17 @@ func (g *dirtyOnceGit) Clean(string) (bool, error) {
 	return g.calls > 1, nil
 }
 
+// crossSecond sleeps past the whole-second boundary, so a run seeded now no
+// longer shares its start second with events the flow writes later: the
+// whole-second compare of fix rounds needs distinct seconds.
+func crossSecond(t *testing.T) {
+	t.Helper()
+	now := time.Now().Unix()
+	for time.Now().Unix() == now {
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 // handReport files the worker report a hand writer leaves.
 func handReport(t *testing.T, e env, id string) {
 	t.Helper()
@@ -61,7 +73,8 @@ func handReq() Request {
 }
 
 // TestContinueAfterHandWriterLandsThroughGate: a hand writer's changes are
-// committed by the flow, checkpointed with FixUsed, gated, reviewed and landed.
+// committed by the flow, checkpointed, gated, reviewed and landed. The hand
+// writer answered no failure, so its checkpoint records no fix round.
 func TestContinueAfterHandWriterLandsThroughGate(t *testing.T) {
 	e := newEnv(t)
 	withOther(&e)
@@ -88,8 +101,8 @@ func TestContinueAfterHandWriterLandsThroughGate(t *testing.T) {
 	for _, cp := range checkpoints(t, e.led, id) {
 		if cp.Stage == "written" {
 			written++
-			if !cp.FixUsed {
-				t.Fatalf("written checkpoint FixUsed = false, want true")
+			if cp.FixUsed {
+				t.Fatalf("written checkpoint FixUsed = true, want false")
 			}
 		}
 	}
@@ -105,7 +118,8 @@ func TestContinueAfterHandWriterLandsThroughGate(t *testing.T) {
 }
 
 // TestContinueAfterHandWriterScopeFailStops: a scope failure after a hand
-// writer stops the task with no fix round.
+// writer that answered no failure opens the gate's one fix round; a second
+// scope failure stops the task with no second fix writer.
 func TestContinueAfterHandWriterScopeFailStops(t *testing.T) {
 	e := newEnv(t)
 	r := handReq()
@@ -114,14 +128,15 @@ func TestContinueAfterHandWriterScopeFailStops(t *testing.T) {
 	e.git.dirty = map[string]bool{dir: true}
 	e.git.changed = func(int) []string { return []string{"outside.go"} }
 	handReport(t, e, id)
+	e.herdr.onRun = routeRuns(e, e.workerReports("fixed it"), okVerdict)
 
 	_, err := Continue(context.Background(), e.deps, e.repo, e.project, id, false)
-	if err == nil || !strings.Contains(err.Error(), "out of scope") {
-		t.Fatalf("error = %v, want the scope failure", err)
+	if err == nil || !strings.Contains(err.Error(), "out of scope after the fix") {
+		t.Fatalf("error = %v, want the second scope failure stop", err)
 	}
 	wantStatus(t, e.led, id, "stopped")
-	if e.herdr.panes != 0 {
-		t.Fatalf("panes = %d, want no fix round", e.herdr.panes)
+	if e.herdr.panes != 1 {
+		t.Fatalf("panes = %d, want the one gate fix writer", e.herdr.panes)
 	}
 	if got := countStage(checkpoints(t, e.led, id), "fixed"); got != 0 {
 		t.Fatalf("fixed checkpoints = %d, want none", got)
@@ -171,7 +186,8 @@ func TestContinueAfterHandWriterOtherModelNeedsNoNewDecision(t *testing.T) {
 }
 
 // TestContinueAfterHandWriterCrashAfterCommit: the flow's own hand commit is
-// already the tip, so the continue writes the checkpoint without a commit.
+// already the tip, so the continue writes the checkpoint without a commit. The
+// hand writer answered no failure, so its checkpoint records no fix round.
 func TestContinueAfterHandWriterCrashAfterCommit(t *testing.T) {
 	e := newEnv(t)
 	id, _ := seedHandWriter(t, e, handReq())
@@ -194,8 +210,8 @@ func TestContinueAfterHandWriterCrashAfterCommit(t *testing.T) {
 	for _, cp := range checkpoints(t, e.led, id) {
 		if cp.Stage == "written" {
 			written++
-			if !cp.FixUsed {
-				t.Fatalf("written checkpoint FixUsed = false, want true")
+			if cp.FixUsed {
+				t.Fatalf("written checkpoint FixUsed = true, want false")
 			}
 		}
 	}
@@ -217,37 +233,40 @@ func TestContinueAfterHandWriterRefusesCommitWithoutEvent(t *testing.T) {
 	continueRefusal(t, e, id, "the hand writer committed")
 }
 
-// TestContinueAfterHandWriterBlockingReviewStops: a blocking review after a
-// hand writer stops the task instead of opening a fix.
-func TestContinueAfterHandWriterBlockingReviewStops(t *testing.T) {
+// TestContinueAfterHandWriterBlockingReviewOpensFix: a blocking review after
+// a hand writer that answered no failure opens the review's fix round; the fix
+// is verified and the task lands.
+func TestContinueAfterHandWriterBlockingReviewOpensFix(t *testing.T) {
 	e := newEnv(t)
 	withOther(&e)
 	r := reviewedReq()
 	r.Seat = "code-writer"
 	id, _ := seedHandWriter(t, e, r)
 	e.deps.Git = &dirtyOnceGit{fakeGit: e.git}
+	crossSecond(t)
 	handReport(t, e, id)
-	e.herdr.onRun = routeRuns(e, func(string, []string) { t.Error("unexpected worker launch") }, blockVerdict)
+	var n reviewLaunches
+	e.herdr.onRun = verifyRoutes(e, e.workerReports("fixed it"), blockVerdict, verifyOK, &n)
 
-	_, err := Continue(context.Background(), e.deps, e.repo, e.project, id, false)
-	if err == nil || !strings.Contains(err.Error(), "blocking after the hand writer") {
-		t.Fatalf("error = %v, want the hand writer blocking stop", err)
+	if _, err := Continue(context.Background(), e.deps, e.repo, e.project, id, false); err != nil {
+		t.Fatalf("Continue: %v", err)
 	}
-	wantStatus(t, e.led, id, "stopped")
-	if e.herdr.panes != 1 {
-		t.Fatalf("panes = %d, want the reviewer only", e.herdr.panes)
+	wantStatus(t, e.led, id, "done")
+	if n.review != 1 || n.verify != 1 {
+		t.Fatalf("review launches = %+v, want one review and one verification", n)
 	}
-	if got := countStage(checkpoints(t, e.led, id), "fixed"); got != 0 {
-		t.Fatalf("fixed checkpoints = %d, want none", got)
+	if got := countStage(checkpoints(t, e.led, id), "fixed"); got == 0 {
+		t.Fatalf("fixed checkpoints = 0, want the fix checkpointed")
 	}
-	if len(e.git.landed) != 0 {
-		t.Fatalf("landed = %v, want none", e.git.landed)
+	if len(e.git.landed) != 1 {
+		t.Fatalf("landed = %v, want one landing", e.git.landed)
 	}
 }
 
-// TestCheckpointAfterHandWriterKeepsFixUsed: a checkpoint written after a hand
-// writer keeps FixUsed true, so a later stop grants no second fix.
-func TestCheckpointAfterHandWriterKeepsFixUsed(t *testing.T) {
+// TestCheckpointAfterHandWriterHasNoFixRound: a checkpoint written after a
+// hand writer that answered no failure keeps FixUsed false, so a later stop
+// still grants the fix round.
+func TestCheckpointAfterHandWriterHasNoFixRound(t *testing.T) {
 	e := newEnv(t)
 	id, dir := seedHandWriter(t, e, handReq())
 
@@ -256,8 +275,8 @@ func TestCheckpointAfterHandWriterKeepsFixUsed(t *testing.T) {
 	}
 	cps := checkpoints(t, e.led, id)
 	last := cps[len(cps)-1]
-	if last.Stage != "tested" || !last.FixUsed {
-		t.Fatalf("checkpoint = %+v, want tested with FixUsed true", last)
+	if last.Stage != "tested" || last.FixUsed {
+		t.Fatalf("checkpoint = %+v, want tested with FixUsed false", last)
 	}
 }
 
@@ -332,35 +351,36 @@ func (g *handCrashGit) Clean(string) (bool, error) {
 	return true, nil
 }
 
-// TestContinueAfterInterruptedHandReviewStops: a hand continue whose review
-// stopped outside cannot later grant a fix; a blocking verdict stops the task.
-func TestContinueAfterInterruptedHandReviewStops(t *testing.T) {
+// TestContinueAfterInterruptedHandReviewOpensFix: a hand continue whose
+// review stopped outside keeps the blocking verdict on the task; the next
+// continue opens the review's fix round, verifies it and lands.
+func TestContinueAfterInterruptedHandReviewOpensFix(t *testing.T) {
 	e := newEnv(t)
 	withOther(&e)
 	r := reviewedReq()
 	r.Seat = "code-writer"
 	id, _ := seedHandWriter(t, e, r)
 	e.deps.Git = &handCrashGit{fakeGit: e.git}
+	crossSecond(t)
 	handReport(t, e, id)
-	e.herdr.onRun = routeRuns(e, func(string, []string) { t.Error("unexpected writer launch") }, blockVerdict)
+	var n reviewLaunches
+	e.herdr.onRun = verifyRoutes(e, e.workerReports("fixed it"), blockVerdict, verifyOK, &n)
 
 	if _, err := Continue(context.Background(), e.deps, e.repo, e.project, id, false); err == nil {
 		t.Fatal("Continue: want the review's outside stop")
 	}
 	wantStatus(t, e.led, id, "stopped")
 
-	_, err := Continue(context.Background(), e.deps, e.repo, e.project, id, false)
-	if err == nil || !strings.Contains(err.Error(), "blocking after the hand writer") {
-		t.Fatalf("error = %v, want the hand writer blocking stop", err)
+	if _, err := Continue(context.Background(), e.deps, e.repo, e.project, id, false); err != nil {
+		t.Fatalf("Continue: %v", err)
 	}
-	wantStatus(t, e.led, id, "stopped")
-	if e.herdr.prompts != nil {
-		t.Fatalf("prompts = %v, want no writer launched", e.herdr.prompts)
+	wantStatus(t, e.led, id, "done")
+	// The first continue's review ran before its outside stop; the second
+	// continue re-reviews, then fixes and verifies.
+	if n.review != 2 || n.verify != 1 {
+		t.Fatalf("review launches = %+v, want two reviews and one verification", n)
 	}
-	if got := countStage(checkpoints(t, e.led, id), "fixed"); got != 0 {
-		t.Fatalf("fixed checkpoints = %d, want none", got)
-	}
-	if len(e.git.landed) != 0 {
-		t.Fatalf("landed = %v, want none", e.git.landed)
+	if len(e.git.landed) != 1 {
+		t.Fatalf("landed = %v, want one landing", e.git.landed)
 	}
 }

@@ -91,11 +91,17 @@ type ContinuePlan struct {
 	Verdict string
 	// Reviewer is the lane of the reviewed checkpoint, for a verification.
 	Reviewer Lane
-	// FixUsed is the fix round the last checkpoint records: a spent round
-	// grants no second fix.
+	// FixUsed is true when either fix round was used: the gate's or the
+	// review's, for a caller that only needs "any round spent".
 	FixUsed bool
-	// HandWriter marks a plan that follows a hand writer; the executor then
-	// stops on a blocking review instead of opening a fix.
+	// GateFixUsed is true when a writer run started at or after a failing
+	// test, so the gate's one fix round is spent.
+	GateFixUsed bool
+	// ReviewFixUsed is true when a writer run started at or after a blocking
+	// verdict, so the review's one fix round is spent.
+	ReviewFixUsed bool
+	// HandWriter marks a plan that follows a hand writer: it skips the cause
+	// and clean checks and names the hand writer in the continue line.
 	HandWriter bool
 	// AfterCrash marks a plan that takes over a task a dead client left
 	// working or in review; the cause check is skipped.
@@ -274,6 +280,9 @@ func writerLeftover(in ContinueInput) bool {
 }
 
 // planFromCheckpoint decides the stage a checkpoint boundary continues at.
+// The fix rounds come from the runs and events, never from the checkpoint's
+// stored FixUsed: a round counts only when a writer run started at or after
+// the failure it answered.
 func planFromCheckpoint(in ContinueInput, cp checkpoint) ContinuePlan {
 	refuse := func(format string, args ...any) ContinuePlan {
 		return ContinuePlan{Reason: fmt.Sprintf(format, args...)}
@@ -284,42 +293,83 @@ func planFromCheckpoint(in ContinueInput, cp checkpoint) ContinuePlan {
 	if reason := laneChanged(cp, in.Request); reason != "" {
 		return refuse("%s", reason)
 	}
+	with := func(plan ContinuePlan) ContinuePlan {
+		return fillFixRounds(in, plan)
+	}
+	reviewUsed := reviewFixUsed(in.Request.Seat, in.Runs, in.Events)
 
 	switch cp.Stage {
 	case "written":
-		if cp.FixUsed {
+		// A written checkpoint is inside the fix stage only when the newest
+		// writer run is itself that fix: it started at or after a failing
+		// test or a blocking verdict, so gateFixUsed or reviewFixUsed is a
+		// round this run already spent. A replacement writer (a continue
+		// after an outside stop, a lane switch, a hand writer) started before
+		// any failure, so this continue takes its work to the gate.
+		if run, ok := newestWriterRun(in.Request.Seat, in.Runs); ok && runAnswersFailure(run, in.Events) {
 			return refuse("stopped inside the fix stage; continue cannot pick that up yet")
 		}
-		return ContinuePlan{Next: NextGate, Stage: cp.Stage, FixUsed: cp.FixUsed}
+		return with(ContinuePlan{Next: NextGate, Stage: cp.Stage})
 	case "tested":
-		return ContinuePlan{Next: afterTests(in.Request.tier()), Stage: cp.Stage, FixUsed: cp.FixUsed}
+		return with(ContinuePlan{Next: afterTests(in.Request.tier()), Stage: cp.Stage})
 	case "reviewed":
 		v, ok := verdictOf(in.Events, cp.ReportID)
 		if !ok {
 			return refuse("the verdict of the reviewed checkpoint cannot be read")
 		}
 		if v.ok {
-			return ContinuePlan{Next: NextLand, Stage: cp.Stage, Verdict: v.line, FixUsed: cp.FixUsed}
+			return with(ContinuePlan{Next: NextLand, Stage: cp.Stage, Verdict: v.line})
 		}
-		if cp.FixUsed {
+		// A blocking review starts the review's fix round unless a writer run
+		// already answered a blocking verdict.
+		if reviewUsed {
 			return refuse("stopped inside the fix stage; continue cannot pick that up yet")
 		}
-		return ContinuePlan{Next: NextReviewFix, Stage: cp.Stage, Verdict: v.line, Reviewer: laneOf(cp), FixUsed: cp.FixUsed}
+		return with(ContinuePlan{Next: NextReviewFix, Stage: cp.Stage, Verdict: v.line, Reviewer: laneOf(cp)})
 	case "fixed":
 		reviewed, ok := reviewedCheckpoint(in.Events)
 		if !ok {
 			// A gate fix is re-gated before the review or the land: the tests
 			// run again first, as after any fix.
 			if in.Request.tier() == TierReviewed {
-				return ContinuePlan{Next: NextReview, Stage: cp.Stage, FixUsed: cp.FixUsed}
+				return with(ContinuePlan{Next: NextReview, Stage: cp.Stage})
 			}
-			return ContinuePlan{Next: NextGate, Stage: cp.Stage, FixUsed: cp.FixUsed}
+			return with(ContinuePlan{Next: NextGate, Stage: cp.Stage})
 		}
-		return ContinuePlan{Next: NextVerify, Stage: cp.Stage, Reviewer: laneOf(reviewed), FixUsed: cp.FixUsed}
+		return with(ContinuePlan{Next: NextVerify, Stage: cp.Stage, Reviewer: laneOf(reviewed)})
 	case "verified":
-		return ContinuePlan{Next: NextLand, Stage: cp.Stage, FixUsed: cp.FixUsed}
+		return with(ContinuePlan{Next: NextLand, Stage: cp.Stage})
 	}
 	return refuse("the last checkpoint names the stage %q, which continue cannot pick up", cp.Stage)
+}
+
+// fillFixRounds sets the fix-round fields of a plan that the checkpoint
+// boundary does not build, from the runs and events of the continue.
+func fillFixRounds(in ContinueInput, plan ContinuePlan) ContinuePlan {
+	plan.GateFixUsed = gateFixUsed(in.Request.Seat, in.Runs, in.Events)
+	plan.ReviewFixUsed = reviewFixUsed(in.Request.Seat, in.Runs, in.Events)
+	plan.FixUsed = plan.GateFixUsed || plan.ReviewFixUsed
+	return plan
+}
+
+// newestWriterRun returns the newest run of the writer seat.
+func newestWriterRun(writerRole string, runs []ledger.Run) (ledger.Run, bool) {
+	var found ledger.Run
+	ok := false
+	for _, run := range runs {
+		if run.Role == writerRole {
+			found, ok = run, true
+		}
+	}
+	return found, ok
+}
+
+// runAnswersFailure reports whether run started at or after a failing test or
+// a blocking verdict: it is a fix of that failure, not a replacement writer.
+func runAnswersFailure(run ledger.Run, events []ledger.Event) bool {
+	_, gate := gateFixRun(run.Role, []ledger.Run{run}, events)
+	_, review := reviewFixRun(run.Role, []ledger.Run{run}, events)
+	return gate || review
 }
 
 // afterTests is the stage that follows a passing gate: the review of the

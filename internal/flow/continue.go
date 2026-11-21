@@ -406,25 +406,22 @@ func (t *taskState) continueStages(ctx context.Context, d Deps, plan ContinuePla
 	if err != nil {
 		return t.fail(ctx, d, fmt.Sprintf("read the runs: %v", err), outside(err))
 	}
+	events, err := d.Ledger.Events(t.id)
+	if err != nil {
+		return t.fail(ctx, d, fmt.Sprintf("read the events: %v", err), outside(err))
+	}
 	writerSeat := d.writerSeat(t.req)
-	if plan.HandWriter || fixRoundUsed(writerSeat, runs) {
+	// The review's fix round is spent only by a writer run that started at or
+	// after a blocking verdict, so a replacement writer (after an outside
+	// stop, a lane switch, a hand writer) still gets the fix round.
+	if plan.ReviewFixUsed || reviewFixUsed(writerSeat, runs, events) {
 		reason := "blocking after the fix round"
-		if hasHandWriterRun(writerSeat, runs) {
+		if fix, ok := reviewFixRun(writerSeat, runs, events); ok && fix.Origin == ledger.OriginHand {
 			reason = "blocking after the hand writer"
 		}
 		return t.fail(ctx, d, reason, nil)
 	}
 	return t.continueFix(ctx, d, v.text)
-}
-
-// hasHandWriterRun reports whether runs holds a hand run of the writer seat.
-func hasHandWriterRun(writerSeat string, runs []ledger.Run) bool {
-	for _, run := range runs {
-		if run.Origin == ledger.OriginHand && run.Role == writerSeat {
-			return true
-		}
-	}
-	return false
 }
 
 // continueFix runs the review's one fix round after a stop in a new writer
@@ -494,7 +491,7 @@ func (t *taskState) gateAtContinue(ctx context.Context, d Deps, plan ContinuePla
 		}
 		return t.testedStage(ctx, d, note)
 	}
-	if plan.FixUsed {
+	if plan.GateFixUsed {
 		err := finalGateErr("test failed after the fix", "out of scope after the fix", g)
 		return t.fail(ctx, d, stopReason(err), err)
 	}

@@ -458,7 +458,11 @@ func TestF2RefreshCheckpointWriteFailure(t *testing.T) {
 	if err := (Deps{Ledger: rw}).appendCheckpoint(id, cp); err != nil {
 		t.Fatalf("appendCheckpoint: %v", err)
 	}
-	// Two writer runs of the seat: the second one is a fix.
+	// A failing test, then two writer runs of the seat: a run that starts at
+	// or after the failure is its fix, so the round is used.
+	if err := rw.AddEvent(id, "test", "fail: go test ./..."); err != nil {
+		t.Fatalf("AddEvent test: %v", err)
+	}
 	for i := 0; i < 2; i++ {
 		runID, err := rw.StartRun(id, "code-writer", "fake", "fake-model", "pane-1", "")
 		if err != nil {
@@ -529,14 +533,15 @@ func TestF2WriterSeatRequest(t *testing.T) {
 			t.Fatalf("writerSeatOfTask = %q, want %q", seat, "custom-writer")
 		}
 		runs := []ledger.Run{
-			{ID: 1, Task: id, Role: "custom-writer", Status: "done"},
-			{ID: 2, Task: id, Role: "custom-writer", Status: "done"},
+			{ID: 1, Task: id, Role: "custom-writer", Status: "done", StartedAt: "2026-01-01T00:00:01.500000000Z"},
+			{ID: 2, Task: id, Role: "custom-writer", Status: "done", StartedAt: "2026-01-01T00:00:02.000000000Z"},
 		}
-		if !fixRoundUsed(seat, runs) {
-			t.Fatalf("fixRoundUsed(%q) = false, want the seat's second run read as a fix", seat)
+		events := []ledger.Event{{ID: 1, Task: id, Time: "2026-01-01T00:00:01Z", Kind: "test", Line: "fail: go test ./..."}}
+		if !gateFixUsed(seat, runs, events) {
+			t.Fatalf("gateFixUsed(%q) = false, want the seat's run after the failure read as a fix", seat)
 		}
-		if fixRoundUsed(e.deps.roles().Writer, runs) {
-			t.Fatalf("fixRoundUsed(%q) = true, want the role's own runs to stay separate", e.deps.roles().Writer)
+		if gateFixUsed(e.deps.roles().Writer, runs, events) {
+			t.Fatalf("gateFixUsed(%q) = true, want the role's own runs to stay separate", e.deps.roles().Writer)
 		}
 	})
 

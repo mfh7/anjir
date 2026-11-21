@@ -116,13 +116,25 @@ func TestContinueVerifyStopKeepsFixedBoundary(t *testing.T) {
 }
 
 // TestContinueSpentRoundNoSecondFix: after a completed review fix, a failing
-// re-gate stops the task instead of granting another writer fix.
+// re-gate stops the task instead of granting another writer fix. The ledger
+// holds the failure the fix answered and the fix writer run that started at
+// or after it, so both fix rounds read as used.
 func TestContinueSpentRoundNoSecondFix(t *testing.T) {
 	e := newEnv(t)
 	withOther(&e)
 	id, _ := seedStopped(t, e, reviewedReq())
 	addCheckpoint(t, e, id, checkpoint{Stage: "written", SHA: "sha-1", Harness: "fake"})
 	addCheckpoint(t, e, id, checkpoint{Stage: "tested", SHA: "sha-1", Harness: "fake"})
+	if err := e.led.AddEvent(id, "test", "fail: go test ./..."); err != nil {
+		t.Fatalf("AddEvent test: %v", err)
+	}
+	fixRunID, err := e.led.StartRun(id, "code-writer", "fake", "model-a", "pane-0", "")
+	if err != nil {
+		t.Fatalf("StartRun fix writer: %v", err)
+	}
+	if err := e.led.EndRun(fixRunID, "done", ""); err != nil {
+		t.Fatalf("EndRun fix writer: %v", err)
+	}
 	reportID := addVerdict(t, e, id, "VERDICT: blocking: parse drops the last byte")
 	addCheckpoint(t, e, id, checkpoint{Stage: "reviewed", SHA: "sha-1", ReportID: reportID, Harness: "other", Model: "rev-model"})
 	addCheckpoint(t, e, id, checkpoint{Stage: "fixed", SHA: "sha-1", Harness: "fake", FixUsed: true})
@@ -146,11 +158,23 @@ func TestContinueSpentRoundNoSecondFix(t *testing.T) {
 }
 
 // TestContinueGateFixedOneShotRunsTests: a gate-fixed one-shot re-runs the
-// tests before the land, so a failing test stops it instead of landing.
+// tests before the land, so a failing test stops it instead of landing. The
+// ledger holds the failing test and the fix writer run that answered it, so
+// the gate fix round reads as used.
 func TestContinueGateFixedOneShotRunsTests(t *testing.T) {
 	e := newEnv(t)
 	id, _ := seedStopped(t, e, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
 	addCheckpoint(t, e, id, checkpoint{Stage: "written", SHA: "sha-1", Harness: "fake"})
+	if err := e.led.AddEvent(id, "test", "fail: go test ./..."); err != nil {
+		t.Fatalf("AddEvent test: %v", err)
+	}
+	fixRunID, err := e.led.StartRun(id, "code-writer", "fake", "model-a", "pane-0", "")
+	if err != nil {
+		t.Fatalf("StartRun fix writer: %v", err)
+	}
+	if err := e.led.EndRun(fixRunID, "done", ""); err != nil {
+		t.Fatalf("EndRun fix writer: %v", err)
+	}
 	addCheckpoint(t, e, id, checkpoint{Stage: "fixed", SHA: "sha-1", Harness: "fake", FixUsed: true})
 	calls := 0
 	e.deps.TestRunner = func(context.Context, string, string) (string, error) {

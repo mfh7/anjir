@@ -2,6 +2,7 @@ package flow
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -9,12 +10,15 @@ import (
 )
 
 // planLog builds an event log for a plan test: ids follow the append order, so
-// a checkpoint can name the verdict event that follows it.
+// a checkpoint can name the verdict event that follows it. Each event gets a
+// whole-second time one second after the previous one, so a run's start can be
+// placed before or after any event.
 type planLog struct{ events []ledger.Event }
 
 func (l *planLog) add(kind, line string) int64 {
-	l.events = append(l.events, ledger.Event{ID: int64(len(l.events) + 1), Kind: kind, Line: line})
-	return int64(len(l.events))
+	n := int64(len(l.events) + 1)
+	l.events = append(l.events, ledger.Event{ID: n, Time: fmt.Sprintf("2026-01-01T00:00:%02dZ", n-1), Kind: kind, Line: line})
+	return n
 }
 
 func (l *planLog) checkpoint(t *testing.T, cp checkpoint) {
@@ -168,11 +172,14 @@ func TestContinuePlanTable(t *testing.T) {
 			next: NextGate,
 		},
 		{
-			name: "written with the fix used is inside the fix",
+			name: "written inside the fix: the newest writer run answers a failure",
 			build: func(t *testing.T) ContinueInput {
 				in, log := planInputBase(t, TierOneShot)
+				in.Request.Seat = "code-writer"
+				log.add("test", "fail: go test ./...")
 				log.checkpoint(t, checkpoint{Stage: "written", SHA: "sha-a", Harness: "fake", Model: "model-a", FixUsed: true})
 				in.Events = log.events
+				in.Runs = []ledger.Run{{ID: 1, Role: "code-writer", Status: "done", StartedAt: "2026-01-01T00:00:05.000000000Z"}}
 				return in
 			},
 			reason: "stopped inside the fix stage",
@@ -225,12 +232,15 @@ func TestContinuePlanTable(t *testing.T) {
 			reviewer: Lane{Harness: "other", Model: "rev-model"},
 		},
 		{
-			name: "reviewed blocking with the fix used is inside the fix",
+			name: "reviewed blocking inside the fix: a writer run answers the verdict",
 			build: func(t *testing.T) ContinueInput {
 				in, log := planInputBase(t, TierReviewed)
+				in.Request.Seat = "code-writer"
+				log.add("test", "fail: go test ./...")
 				reportID := log.add("verdict", "VERDICT: blocking: parse drops the last byte")
 				log.checkpoint(t, checkpoint{Stage: "reviewed", SHA: "sha-a", ReportID: reportID, Harness: "other", Model: "rev-model", FixUsed: true})
 				in.Events = log.events
+				in.Runs = []ledger.Run{{ID: 1, Role: "code-writer", Status: "done", StartedAt: "2026-01-01T00:00:05.000000000Z"}}
 				return in
 			},
 			reason: "stopped inside the fix stage",

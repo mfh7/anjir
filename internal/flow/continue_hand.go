@@ -62,7 +62,7 @@ func planHandContinue(in ContinueInput, crash bool) (ContinuePlan, bool) {
 		if in.WorktreeClean {
 			return refuse("the hand writer changed nothing")
 		}
-		return ContinuePlan{Next: NextHandCommit, HandWriter: true, FixUsed: true}, true
+		return fillFixRounds(in, ContinuePlan{Next: NextHandCommit, HandWriter: true}), true
 	}
 	if !in.WorktreeClean {
 		return refuse("the hand writer committed; nothing lands that the flow did not commit")
@@ -73,17 +73,18 @@ func planHandContinue(in ContinueInput, crash bool) (ContinuePlan, bool) {
 	}
 	cp, ok := checkpointAfter(in.Events, commitID)
 	if !ok {
-		return ContinuePlan{Next: NextHandCommit, HandWriter: true, FixUsed: true}, true
+		return fillFixRounds(in, ContinuePlan{Next: NextHandCommit, HandWriter: true}), true
 	}
 	if cp.SHA != in.Tip {
 		return refuse("the branch tip %s differs from the last checkpoint's sha %s", in.Tip, cp.SHA)
 	}
 	if cp.Stage == "written" {
-		return ContinuePlan{Next: NextGate, Stage: cp.Stage, HandWriter: true, FixUsed: true}, true
+		return fillFixRounds(in, ContinuePlan{Next: NextGate, Stage: cp.Stage, HandWriter: true}), true
 	}
 	// A later checkpoint is the normal plan's boundary, still after a hand
-	// writer, so the fix round is used and a blocking review must stop.
-	cp.FixUsed = true
+	// writer. The fix rounds are the ones the runs and events name: a hand
+	// writer that answered no failure started before every failure, so a
+	// blocking review after it still gets the review's fix round.
 	plan := planFromCheckpoint(in, cp)
 	plan.HandWriter = true
 	return plan, true

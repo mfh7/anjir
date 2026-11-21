@@ -134,8 +134,10 @@ func TestContinueAfterCrashInHandCommit(t *testing.T) {
 	for _, cp := range checkpoints(t, e.led, id) {
 		if cp.Stage == "written" {
 			written++
-			if !cp.FixUsed {
-				t.Fatalf("written checkpoint FixUsed = false, want true")
+			// The hand writer answered no failure, so the checkpoint records no
+			// fix round.
+			if cp.FixUsed {
+				t.Fatalf("written checkpoint FixUsed = true, want false")
 			}
 		}
 	}
