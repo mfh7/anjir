@@ -113,6 +113,9 @@ type reviewStep struct {
 	// kinds decides which changed paths are source and which are tests for
 	// the diffstat; the brief round leaves it nil and prints no diffstat.
 	kinds gitx.FileKinds
+	// split is the split review the cap pick chose: its two parts and the
+	// larger one's changed lines; nil means a single read of the whole diff.
+	split *reviewSplit
 }
 
 // verdict is the reviewer's parsed final line. text is the reviewer's whole
@@ -129,6 +132,9 @@ type reviewRound struct {
 	prompt        string
 	label         string
 	verdictPrefix string
+	// verdictKind is the event kind of the round's VERDICT line; "" means
+	// "verdict", as every round but a split part writes it.
+	verdictKind string
 	// fallback lets a provider block end the run and move the round to the next
 	// reviewer lane; the code review and the brief round set it, the
 	// verification never does.
@@ -173,6 +179,9 @@ func (d Deps) writeReviewed(ctx context.Context, s reviewStep, v verdict) error 
 func (d Deps) review(ctx context.Context, s reviewStep) (verdict, error) {
 	prompt := reviewerPromptWithRules(s.req.ReviewerProfile, s.req.ReviewerTextRule, s.req.ReviewerUserRules, s.req.Prompt, d.agentPrompt(s.id, s.dir), s.base, s.req.Scope, d.reviewDiffstat(s.dir, s.base, s.kinds))
 	prompt = outsideTestsPrompt(prompt, d.outsideTests(s.dir, s.base, s.req.Scope, s.req.Reserved, s.testGlobs))
+	if s.split != nil {
+		return d.splitReview(ctx, s, prompt)
+	}
 	return d.reviewer(ctx, s, reviewRound{prompt: prompt, label: "reviewer", fallback: true})
 }
 
@@ -311,7 +320,11 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 		err := errors.New(d.changedAfterReport(s.dir))
 		return stop(err.Error(), err)
 	}
-	if err := s.note("verdict", round.verdictPrefix+v.line); err != nil {
+	kind := round.verdictKind
+	if kind == "" {
+		kind = "verdict"
+	}
+	if err := s.note(kind, round.verdictPrefix+v.line); err != nil {
 		return stop(err.Error(), err)
 	}
 	// The verdict answers the reviewer's run: it ends here, when the flow has
@@ -406,7 +419,8 @@ func (d Deps) reviewFix(ctx context.Context, s reviewStep, pane, testCmd, findin
 }
 
 // reviewerDispatchLine is the dispatch event line for a reviewer round: label
-// is "reviewer" or "verification reviewer".
+// is "reviewer", "verification reviewer", or the label of a split round,
+// "reviewer part A" or "reviewer part B".
 func reviewerDispatchLine(label string, l Lane, pane string) string {
 	return fmt.Sprintf("%s %s pane %s", label, laneName(l.Harness, l.Model), pane)
 }

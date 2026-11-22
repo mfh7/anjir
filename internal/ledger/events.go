@@ -6,7 +6,7 @@ import (
 )
 
 // AddEvent adds an event to a task.
-// The kind must be one of: tier, required, dispatch, report, test, verdict, watchdog, escalate, merge, close, api-block, api-clear, lane, checkpoint, cause, stop.
+// The kind must be one of: tier, required, dispatch, report, test, verdict, review-part, watchdog, escalate, merge, close, api-block, api-clear, lane, checkpoint, cause, stop.
 // The line is truncated to 1000 runes.
 func (l *Ledger) AddEvent(task, kind, line string) error {
 	validKinds := map[string]bool{
@@ -20,6 +20,9 @@ func (l *Ledger) AddEvent(task, kind, line string) error {
 		"escalate": true,
 		"merge":    true,
 		"close":    true,
+		// review-part records the VERDICT of one part of a split review; it is
+		// not a verdict.
+		"review-part": true,
 		// api-block and api-clear mark a stretch where the agent's newest
 		// session record is a Claude API error no prompt can help.
 		"api-block": true,

@@ -121,7 +121,8 @@ func (d Deps) stopNoLaneLeft(ctx context.Context, s reviewStep, label string, tr
 }
 
 // nextReviewLane picks the first untried alternative that is not inside a
-// not_during window and whose model cap covers the changed lines.
+// not_during window and whose model cap covers the changed lines. A split
+// review asks for a lane that covers the larger part, so it reads no count.
 func (d Deps) nextReviewLane(s reviewStep, tried []Lane) (Lane, bool) {
 	var rest []Lane
 	for _, alt := range s.req.ReviewerAlts {
@@ -138,7 +139,9 @@ func (d Deps) nextReviewLane(s reviewStep, tried []Lane) (Lane, bool) {
 	}
 	now := d.clock()
 	changed := 0
-	if len(s.caps) > 0 {
+	if s.split != nil {
+		changed = s.split.larger
+	} else if len(s.caps) > 0 {
 		n, err := d.Git.ChangedLines(s.dir, s.base)
 		if err != nil {
 			laneCapNotice(fmt.Sprintf("anjir2: count the changed lines of %s: %v; only reviewer lanes without a cap are used", s.id, err))
