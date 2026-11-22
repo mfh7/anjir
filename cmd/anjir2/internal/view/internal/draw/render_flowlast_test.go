@@ -154,7 +154,7 @@ func TestFlowLastCompactUnchanged(t *testing.T) {
 	}
 	// The rest of the frame is the new output, literally: header, strip and
 	// landed line, and nothing else.
-	if want := "ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off\nseats ○ code-writer\nlanded  T-4 · T-2 · T-1   closed  T-3"; without != want {
+	if want := "ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05\nseats ○ code-writer\nlanded  T-4 · T-2 · T-1   closed  T-3"; without != want {
 		t.Errorf("compact frame without FlowLast\n got: %q\nwant: %q", without, want)
 	}
 }

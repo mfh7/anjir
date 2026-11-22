@@ -8,14 +8,14 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/view/internal/draw"
 )
 
-// TestPaintFramesTheRedraw: a redraw starts at the home position, ends by
-// clearing the rest of the screen, and erases each line but the last.
+// TestPaintFramesTheRedraw: a redraw starts at the home position, erases every
+// line before it writes it, and ends by clearing the rest of the screen.
 func TestPaintFramesTheRedraw(t *testing.T) {
 	p := paintView(loadFrame(t.TempDir(), nil, nil), draw.View{}, 80, 24, time.Date(2026, 11, 10, 14, 5, 9, 0, time.UTC), false)
-	if !strings.HasPrefix(p, "\x1b[H") || !strings.HasSuffix(p, "\x1b[K\x1b[J") {
+	if !strings.HasPrefix(p, "\x1b[H") || !strings.HasSuffix(p, "\x1b[J") {
 		t.Errorf("redraw not framed by home and clear: %q", p)
 	}
-	if n := strings.Count(p, "\x1b[K\n"); n != 4 {
+	if n := strings.Count(p, "\n"); n != 4 {
 		t.Errorf("line separators = %d, want 4 for the five-line empty frame (its watchdog line)", n)
 	}
 	if !strings.Contains(p, "watchdog: not running") {

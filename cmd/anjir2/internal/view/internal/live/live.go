@@ -214,7 +214,13 @@ func paintView(s board.Snapshot, v draw.View, w, h int, now time.Time, color boo
 }
 
 // paintFrame is the bytes of one redraw of a frame: the cursor goes home, each
-// line is erased to its end, and the rest of the screen is cleared.
+// line is erased before it is written, and the rest of the screen is cleared.
+// The erase goes before the line because an erase after a line that fills the
+// pane's last cell would wipe that cell (D-59).
 func paintFrame(frame string) string {
-	return "\x1b[H" + strings.ReplaceAll(frame, "\n", "\x1b[K\n") + "\x1b[K\x1b[J"
+	lines := strings.Split(frame, "\n")
+	for i, line := range lines {
+		lines[i] = "\x1b[2K" + line
+	}
+	return "\x1b[H" + strings.Join(lines, "\n") + "\x1b[J"
 }

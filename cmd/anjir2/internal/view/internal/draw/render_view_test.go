@@ -13,10 +13,10 @@ import (
 func TestRenderViewGoldenFrames(t *testing.T) {
 	// The fixed lines above and below the body, per size.
 	top := map[int][]string{
-		100: {"ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off",
+		100: {"ʕ•ᴥ•ʔ shop                                                                    watchdog ○ off   14:05",
 			"seats ? manager  ✗ architect  ● code-writer ×2  ○ code-reviewer",
 			""},
-		80: {"ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off",
+		80: {"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
 			"seats ? manager  ✗ architect  ● code-writer ×2  ○ code-reviewer",
 			""},
 		60: {"ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off",

@@ -62,7 +62,7 @@ func fixture() (board.Snapshot, time.Time) {
 func TestRenderGolden(t *testing.T) {
 	s, now := fixture()
 	want := strings.Join([]string{
-		"ʕ•ᴥ•ʔ AnjiR!  📦 x  · test  🐕 off",
+		"ʕ•ᴥ•ʔ x                                                   watchdog ○ off   14:05",
 		"",
 		"task  title                  tier      write test review fix verify land   time",
 		"T-4   fix the login          reviewed    -    -     -     -    -     -    3m00s",
@@ -149,7 +149,7 @@ func TestRenderColorKeepsText(t *testing.T) {
 func TestRenderEmptyLedger(t *testing.T) {
 	s := board.Snapshot{Repo: "/r/x", Empty: true}
 	want := strings.Join([]string{
-		"ʕ•ᴥ•ʔ AnjiR!  📦 x  · test  🐕 off",
+		"ʕ•ᴥ•ʔ x                                                   watchdog ○ off   14:05",
 		"no anjir2 tasks yet in /r/x",
 		"",
 		"ledger  no events yet",

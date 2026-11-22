@@ -44,7 +44,7 @@ func TestBoardOnceRealLedger(t *testing.T) {
 	}
 	frame := out.String()
 	for _, want := range []string{
-		"ʕ•ᴥ•ʔ AnjiR!  📦 " + filepath.Base(repo),
+		"ʕ•ᴥ•ʔ " + filepath.Base(repo),
 		"task  title",
 		"T-1   add the board",
 		"one-shot",

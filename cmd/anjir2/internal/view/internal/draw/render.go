@@ -58,6 +58,10 @@ const (
 	// narrowWidth is the width below which the detail rows drop their
 	// optional columns.
 	narrowWidth = 60
+	// wideWidth is the narrowest pane that gets the wide frame: the approved
+	// mockup's 110-column frame, shrunk. The approved narrow frame is 60 wide,
+	// so the wide frame starts at the next cell.
+	wideWidth = 61
 	// markWidth is the gutter before the title rows when a task is selected:
 	// ">" or a space, then a space.
 	markWidth = 2
@@ -106,10 +110,12 @@ func Render(s board.Snapshot, width, height int, now time.Time, color bool) stri
 // size rules as Render. The head rows, the seat strip, the landed line, the
 // ledger line (full layout only) and the watchdog line are fixed; the body
 // (the questions and the tasks) fills the rows between them, from v.Top on.
-// The selected task's row is marked with ">" in the first column, or with
-// colors the whole row in reverse video. The other task rows, the grid header
-// and the "└" rows get the same two-cell gutter, so the columns line up. A
-// selection the frame does not show is not marked.
+// A pane of wideWidth cells or more draws the wide header as its first row,
+// cut at the pane's last cell; a narrower pane keeps the one-line header, cut
+// one cell short. The selected task's row is marked with ">" in the first
+// column, or with colors the whole row in reverse video. The other task rows,
+// the grid header and the "└" rows get the same two-cell gutter, so the
+// columns line up. A selection the frame does not show is not marked.
 func RenderView(s board.Snapshot, v View, width, height int, now time.Time, color bool) string {
 	if width < 1 {
 		width = 80
@@ -117,6 +123,7 @@ func RenderView(s board.Snapshot, v View, width, height int, now time.Time, colo
 	height = normHeight(height)
 	compact := isCompact(height)
 	full := !compact
+	wide := width >= wideWidth
 	room := BodyRoom(s, height)
 	sel := v.Selected
 	if !slices.Contains(selectable(s, compact, room), sel) {
@@ -133,8 +140,9 @@ func RenderView(s board.Snapshot, v View, width, height int, now time.Time, colo
 	shown := dropOrphans(body[top:min(top+room, len(body))])
 
 	limit := max(height-len(statusRows(s.Watchdog)), 0)
-	head := headRows(s, cw, now)
-	rows := head[:min(len(head), limit)]
+	head := headRows(s, width, now)
+	headShown := min(len(head), limit)
+	rows := head[:headShown]
 	left := limit - len(rows)
 	// The fixed rows below the head give up, from the end: the ledger line,
 	// the blank above the bottom lines, the blank under the strip, the landed
@@ -176,12 +184,18 @@ func RenderView(s board.Snapshot, v View, width, height int, now time.Time, colo
 	// The watchdog status line is the last line of the frame.
 	rows = append(rows, statusRows(s.Watchdog)...)
 	out := make([]string, 0, len(rows))
-	for _, r := range rows {
+	for i, r := range rows {
 		parts := r.parts
 		if r.selected && color {
 			parts = reversed(parts, cw)
 		}
-		out = append(out, fit(parts, cw, color))
+		// The wide header is drawn to the pane's last cell; every other row
+		// keeps one cell short (D-59).
+		lineWidth := cw
+		if wide && headShown > 0 && i == 0 {
+			lineWidth = width
+		}
+		out = append(out, fit(parts, lineWidth, color))
 	}
 	return strings.Join(out, "\n")
 }
@@ -199,10 +213,15 @@ func isCompact(height int) bool {
 	return normHeight(height) <= compactHeight
 }
 
-// headRows are the fixed rows at the top of a frame: the title line, the read
-// error, and the empty-ledger message.
+// headRows are the fixed rows at the top of a frame: the header line, the read
+// error, and the empty-ledger message. width is the pane's width: a wide pane
+// gets the wide header, a narrow one the one-line header.
 func headRows(s board.Snapshot, width int, now time.Time) []row {
-	head := []row{{parts: headerParts(s, width, now)}}
+	header := headerParts(s, LineWidth(width), now)
+	if width >= wideWidth {
+		header = headerPartsWide(s, width, now)
+	}
+	head := []row{{parts: header}}
 	if s.Err != "" {
 		head = append(head, row{parts: []part{{"error: " + s.Err, red}}})
 	}

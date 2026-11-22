@@ -103,7 +103,7 @@ func frameNow() time.Time { return at(14, 5, 9) }
 // frameFull100 is the frame of frameSnapshot at 100 by 40, plain.
 func frameFull100() []string {
 	return []string{
-		"ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off",
+		"ʕ•ᴥ•ʔ shop                                                                    watchdog ○ off   14:05",
 		"seats ? manager  ✗ architect  ● code-writer ×2  ○ code-reviewer",
 		"",
 		"task  title                                      tier      write test review fix verify land   time",
@@ -134,7 +134,7 @@ func TestRenderFrame100x40(t *testing.T) {
 // ledger line holds three whole entries.
 func TestRenderFrame80x24(t *testing.T) {
 	want := strings.Join([]string{
-		"ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off",
+		"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
 		"seats ? manager  ✗ architect  ● code-writer ×2  ○ code-reviewer",
 		"",
 		"task  title                  tier      write test review fix verify land   time",
@@ -317,12 +317,12 @@ func TestRenderCompactDropsInOrder(t *testing.T) {
 func TestRenderShortFrameKeepsTheStrip(t *testing.T) {
 	for h, want := range map[int][]string{
 		3: {
-			"ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off",
+			"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
 			"seats ? manager  ✗ architect  ● code-writer ×2  ○ code-reviewer",
 			"watchdog: running (heartbeat 12s ago)",
 		},
 		4: {
-			"ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off",
+			"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
 			"seats ? manager  ✗ architect  ● code-writer ×2  ○ code-reviewer",
 			"landed  T-3 · T-2 · T-1   closed  T-5",
 			"watchdog: running (heartbeat 12s ago)",

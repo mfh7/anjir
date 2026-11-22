@@ -134,9 +134,44 @@ func headerSnap() board.Snapshot {
 // ansiRE matches the escape sequences paintFrame and the styles write.
 var ansiRE = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
 
-// TestPaintedFramesLeaveTheLastColumn: in what paintFrame writes, no line is
-// wider than width-1 cells, for the board (compact and full) and the detail
-// view, with and without colours.
+// paintedLines is the lines of a painted frame, the home that starts it, the
+// clear that ends it and the erase that precedes every line left out.
+func paintedLines(painted string) []string {
+	body := strings.TrimSuffix(strings.TrimPrefix(painted, "\x1b[H"), "\x1b[J")
+	lines := strings.Split(body, "\n")
+	for i, line := range lines {
+		lines[i] = strings.TrimPrefix(line, "\x1b[2K")
+	}
+	return lines
+}
+
+// TestPaintFrameErasesBeforeEachLine: every line of a redraw is preceded by the
+// erase of its own line, and no line is followed by one: a line that fills the
+// pane's last cell would lose that cell to an erase after it (D-59). The wide
+// header's clock keeps its last digit.
+func TestPaintFrameErasesBeforeEachLine(t *testing.T) {
+	frame := draw.Render(headerSnap(), 110, 24, headerNow(), false)
+	if first := strings.Split(frame, "\n")[0]; draw.Cells(first) != 110 || !strings.HasSuffix(first, "14:05") {
+		t.Fatalf("header is not the 110-cell wide header with its clock: %q", first)
+	}
+	painted := paintFrame(frame)
+	if strings.Contains(painted, "\x1b[K") {
+		t.Errorf("redraw erases after a line: %q", painted)
+	}
+	if !strings.Contains(painted, "14:05\n") {
+		t.Errorf("the clock is not followed by a line end: %q", painted)
+	}
+	for i, line := range strings.Split(strings.TrimSuffix(strings.TrimPrefix(painted, "\x1b[H"), "\x1b[J"), "\n") {
+		if !strings.HasPrefix(line, "\x1b[2K") {
+			t.Errorf("line %d has no erase before it: %q", i, line)
+		}
+	}
+}
+
+// TestPaintedFramesLeaveTheLastColumn: in what paintFrame writes, the wide
+// header may fill the pane's last cell and every other line is at most width-1
+// cells, for the board (compact and full) and the detail view, with and
+// without colours.
 func TestPaintedFramesLeaveTheLastColumn(t *testing.T) {
 	long := strings.Repeat("x", 300) + "\n" + strings.Repeat("長", 100)
 	for _, width := range []int{40, 60, 80, 100} {
@@ -148,10 +183,13 @@ func TestPaintedFramesLeaveTheLastColumn(t *testing.T) {
 				"detail":  paintFrame(draw.RenderDetail("T-1", long, 0, width, 12, color)),
 			}
 			for name, painted := range frames {
-				body := strings.TrimSuffix(strings.TrimPrefix(painted, "\x1b[H"), "\x1b[K\x1b[J")
-				for i, line := range strings.Split(body, "\x1b[K\n") {
-					if n := draw.Cells(ansiRE.ReplaceAllString(line, "")); n > width-1 {
-						t.Errorf("%s %d (colour %v) line %d: %d cells, want at most %d: %q", name, width, color, i, n, width-1, line)
+				for i, line := range paintedLines(painted) {
+					limit := width - 1
+					if i == 0 {
+						limit = width
+					}
+					if n := draw.Cells(ansiRE.ReplaceAllString(line, "")); n > limit {
+						t.Errorf("%s %d (colour %v) line %d: %d cells, want at most %d: %q", name, width, color, i, n, limit, line)
 					}
 				}
 			}
@@ -160,18 +198,18 @@ func TestPaintedFramesLeaveTheLastColumn(t *testing.T) {
 }
 
 // TestPaintedRowKeepsItsLastCharacter: a row built to fill the whole width ends
-// one cell before the edge with its last character, which the erase that
-// paintFrame appends does not touch.
+// one cell before the edge with its last character, which the erase of the next
+// line does not touch.
 func TestPaintedRowKeepsItsLastCharacter(t *testing.T) {
 	for _, width := range []int{40, 60, 80, 100} {
 		text := strings.Repeat("x", width-2) + "Z" + strings.Repeat("y", 40)
 		painted := paintFrame(draw.RenderDetail("T-1", text, 0, width, 8, false))
-		want := strings.Repeat("x", width-2) + "Z" + "\x1b[K\n"
-		if !strings.Contains(painted, "\n"+want) {
+		want := "\x1b[2K" + strings.Repeat("x", width-2) + "Z" + "\n"
+		if !strings.Contains(painted, want) {
 			t.Errorf("width %d: no row ends with Z before the erase: %q", width, painted)
 		}
 		// Every wrapped row is full: width-1 cells.
-		rows := strings.Split(strings.TrimPrefix(painted, "\x1b[H"), "\x1b[K\n")
+		rows := paintedLines(painted)
 		if n := draw.Cells(rows[1]); n != width-1 {
 			t.Errorf("width %d: first text row has %d cells, want %d", width, n, width-1)
 		}
@@ -181,7 +219,7 @@ func TestPaintedRowKeepsItsLastCharacter(t *testing.T) {
 	s := frameSnapshot()
 	s.Groups[1].Items[1].Title = strings.Repeat("t", 200)
 	painted := paintFrame(draw.Render(s, 60, 40, frameNow(), false))
-	if !strings.Contains(painted, "…  0m29s\x1b[K\n") {
+	if !strings.Contains(painted, "…  0m29s\n\x1b[2K") {
 		t.Errorf("title row lost its tail: %q", painted)
 	}
 	// Width 1 keeps its minimum: one cell.
@@ -194,7 +232,8 @@ func TestPaintedRowKeepsItsLastCharacter(t *testing.T) {
 
 // TestEmojiRowsStayWithinTheCellLimit: a row with wide emoji is cut by cells,
 // not runes: no painted line of the board (full, compact) or the detail view is
-// wider than width-1 cells, whatever a title or detail line holds.
+// wider than the wide header's pane or, for every other line, width-1 cells,
+// whatever a title or detail line holds.
 func TestEmojiRowsStayWithinTheCellLimit(t *testing.T) {
 	for _, width := range []int{40, 60, 80, 100} {
 		s := frameSnapshot()
@@ -207,10 +246,13 @@ func TestEmojiRowsStayWithinTheCellLimit(t *testing.T) {
 			"detail":  paintFrame(draw.RenderDetail("T-1", text, 0, width, 12, false)),
 		}
 		for name, painted := range frames {
-			body := strings.TrimSuffix(strings.TrimPrefix(painted, "\x1b[H"), "\x1b[K\x1b[J")
-			for i, line := range strings.Split(body, "\x1b[K\n") {
-				if n := draw.Cells(ansiRE.ReplaceAllString(line, "")); n > width-1 {
-					t.Errorf("%s %d line %d: %d cells, want at most %d: %q", name, width, i, n, width-1, line)
+			for i, line := range paintedLines(painted) {
+				limit := width - 1
+				if i == 0 {
+					limit = width
+				}
+				if n := draw.Cells(ansiRE.ReplaceAllString(line, "")); n > limit {
+					t.Errorf("%s %d line %d: %d cells, want at most %d: %q", name, width, i, n, limit, line)
 				}
 			}
 		}

@@ -40,9 +40,12 @@ func headerSnap() board.Snapshot {
 	}
 }
 
-// headerLine is the first line of a frame.
+// headerLine is the narrow header at width, plain or coloured: the fields are
+// chosen and cut at the frame's own line width. The wide header is a different
+// line; TestWideHeaderMatchesMockup checks that one.
 func headerLine(s board.Snapshot, width int, color bool) string {
-	return strings.Split(Render(s, width, 24, headerNow(), color), "\n")[0]
+	line := LineWidth(width)
+	return fit(headerParts(s, line, headerNow()), line, color)
 }
 
 const fullPlain = "ʕ•ᴥ•ʔ AnjiR!  📦 anjir  🏷️ v0.3.0+4  🌿 main ↑2↓1 ✎3  ✔ test  🐕 12s  💾 18G"
