@@ -394,3 +394,103 @@ func TestLookupConfigDirsAndUnusable(t *testing.T) {
 		})
 	}
 }
+
+func TestLookupPiKeyForms(t *testing.T) {
+	cases := []struct {
+		name    string
+		apiKey  string
+		wantTok string
+		wantErr string // the exact text, with FILE for the models.json path
+	}{
+		{name: "env name", apiKey: "$K1", wantTok: "v1"},
+		{name: "braced env name", apiKey: "${K1}", wantTok: "v1"},
+		{name: "literal", apiKey: "lit-key", wantTok: "lit-key"},
+		{name: "escaped dollar", apiKey: "$$lit", wantTok: "$lit"},
+		{name: "escaped bang", apiKey: "$!lit", wantTok: "!lit"},
+		{
+			name:    "a command",
+			apiKey:  "!cmd",
+			wantErr: "kenari via pi: providers.kenari.apiKey in FILE is a command; anjir2 does not run it: add [credential.kenari.pi] to ~/.anjir2/quota.toml",
+		},
+		{
+			name:    "empty env",
+			apiKey:  "$EMPTY",
+			wantErr: "kenari via pi: env EMPTY named by providers.kenari.apiKey in FILE is empty",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			file := writePiModels(t, home, fmt.Sprintf(`{"providers":{"kenari":{"apiKey":%q}}}`, tc.apiKey))
+			getenv := func(name string) string {
+				if name == "K1" {
+					return " v1 "
+				}
+				return ""
+			}
+			creds, err := (Settings{}).Lookup("kenari", "pi", PiSources(home), getenv, fixedNow())
+			if tc.wantErr != "" {
+				if !errors.Is(err, ErrNoKey) {
+					t.Fatalf("got %v, want ErrNoKey", err)
+				}
+				if got, want := err.Error(), strings.ReplaceAll(tc.wantErr, "FILE", file); got != want {
+					t.Fatalf("got %q, want %q", got, want)
+				}
+				for _, secret := range []string{"v1", "lit-key"} {
+					if strings.Contains(strings.ReplaceAll(err.Error(), file, "FILE"), secret) {
+						t.Fatalf("the error text holds %q: %v", secret, err)
+					}
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(creds) != 1 || creds[0].Token != tc.wantTok || creds[0].Account != "pi" {
+				t.Fatalf("got %+v, want token %q on account pi", creds, tc.wantTok)
+			}
+		})
+	}
+}
+
+func TestLookupPiKeyNotInQuotaToml(t *testing.T) {
+	// pi_key is not a key of the file: it warns and cannot turn the pi form on.
+	home := t.TempDir()
+	path := writeQuotaFile(t, home, "[credential.kenari.pi]\npi_key = true\n")
+	_, warnings, err := LoadSettings(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0], `unknown key "pi_key" in [credential.kenari.pi]`) {
+		t.Fatalf("warnings = %v, want one unknown key warning for pi_key", warnings)
+	}
+	if !strings.HasPrefix(warnings[0], path+":") {
+		t.Fatalf("warning %q does not name %s", warnings[0], path)
+	}
+
+	// A [credential.<p>.pi] table from quota.toml still wins whole.
+	home = t.TempDir()
+	writePiModels(t, home, `{"providers":{"kenari":{"apiKey":"from-pi"}}}`)
+	writeFixture(t, filepath.Join(home, "tok.json"), `{"kenari":{"apiKey":"from-table"}}`)
+	writeQuotaFile(t, home, "[credential.kenari.pi]\nfile = \"~/tok.json\"\ntoken = \"kenari.apiKey\"\n")
+	getenv := func(string) string { return "v1" }
+	creds, err := loadSettingsFor(t, home).Lookup("kenari", "pi", PiSources(home), getenv, fixedNow())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(creds) != 1 || creds[0].Token != "from-table" {
+		t.Fatalf("got %+v, want the quota.toml token", creds)
+	}
+
+	// Without PiKey a $NAME value in the user's own file is a literal.
+	home = t.TempDir()
+	writeFixture(t, filepath.Join(home, "tok.json"), `{"kenari":{"apiKey":"$K1"}}`)
+	writeQuotaFile(t, home, "[credential.kenari.pi]\nfile = \"~/tok.json\"\ntoken = \"kenari.apiKey\"\n")
+	creds, err = loadSettingsFor(t, home).Lookup("kenari", "pi", nil, getenv, fixedNow())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(creds) != 1 || creds[0].Token != "$K1" {
+		t.Fatalf("got %+v, want the literal $K1", creds)
+	}
+}

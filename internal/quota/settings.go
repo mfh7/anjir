@@ -22,6 +22,10 @@ type CredentialSource struct {
 	KeyFile    string   `toml:"key_file"`
 	Env        string   `toml:"env"`
 	ConfigDirs []string `toml:"config_dirs"`
+	// PiKey marks a token that pi itself resolves: a literal, $NAME or ${NAME}
+	// from the environment, or a leading !command. It comes from a built-in
+	// source only, never from quota.toml, so the file cannot turn it on.
+	PiKey bool `toml:"-"`
 }
 
 // Settings is the per-user quota file: the quota command override and the

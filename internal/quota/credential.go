@@ -87,7 +87,7 @@ func (src CredentialSource) resolve(provider, harness string, getenv func(string
 	dirsSet := len(src.ConfigDirs) > 0
 	switch {
 	case fileSet && tokenSet && !keySet && !envSet && !dirsSet:
-		return src.fromFile(provider, harness, now)
+		return src.fromFile(provider, harness, getenv, now)
 	case keySet && !fileSet && !tokenSet && !envSet && !dirsSet:
 		return src.fromKeyFile(provider, harness)
 	case envSet && !fileSet && !tokenSet && !keySet && !dirsSet:
@@ -102,8 +102,9 @@ func (src CredentialSource) resolve(provider, harness string, getenv func(string
 }
 
 // fromFile reads a JSON file and takes the token and the optional expiry from
-// the dotted paths of the source. It never refreshes and never writes.
-func (src CredentialSource) fromFile(provider, harness string, now time.Time) ([]Credential, error) {
+// the dotted paths of the source. With src.PiKey the token is resolved the way
+// pi resolves a models.json apiKey. It never refreshes and never writes.
+func (src CredentialSource) fromFile(provider, harness string, getenv func(string) string, now time.Time) ([]Credential, error) {
 	prefix := fmt.Sprintf("%s via %s", provider, harness)
 	data, err := readCredentialFile(src.File, prefix)
 	if err != nil {
@@ -117,6 +118,11 @@ func (src CredentialSource) fromFile(provider, harness string, now time.Time) ([
 	token, _ := v.(string)
 	if !ok || token == "" {
 		return nil, errf(ErrNoKey, nil, "%s: no token at %s in %s", prefix, src.Token, src.File)
+	}
+	if src.PiKey {
+		if token, err = src.piKey(token, provider, harness, getenv); err != nil {
+			return nil, err
+		}
 	}
 	cred := Credential{Provider: provider, Harness: harness, Account: harness, Token: token}
 	if src.Expires == "" {
@@ -135,6 +141,64 @@ func (src CredentialSource) fromFile(provider, harness string, now time.Time) ([
 	}
 	cred.Expires = expires
 	return []Credential{cred}, nil
+}
+
+// piKey resolves one apiKey value of pi's models.json the way pi does: $NAME or
+// ${NAME} is an environment variable, a leading ! is a command, $$ and $! are a
+// literal $ and !, and anything else is the key itself. anjir2 never runs
+// another tool's credential command, so it names the command error instead. The
+// error text never holds the key or the variable's value.
+func (src CredentialSource) piKey(token, provider, harness string, getenv func(string) string) (string, error) {
+	prefix := fmt.Sprintf("%s via %s", provider, harness)
+	switch {
+	case strings.HasPrefix(token, "!"):
+		return "", errf(ErrNoKey, nil, "%s: %s in %s is a command; anjir2 does not run it: add [credential.%s.%s] to ~/.anjir2/quota.toml", prefix, src.Token, src.File, provider, harness)
+	case strings.HasPrefix(token, "$$"), strings.HasPrefix(token, "$!"):
+		return token[1:], nil
+	}
+	name, ok := piEnvName(token)
+	if !ok {
+		return token, nil
+	}
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	value := strings.TrimSpace(getenv(name))
+	if value == "" {
+		return "", errf(ErrNoKey, nil, "%s: env %s named by %s in %s is empty", prefix, name, src.Token, src.File)
+	}
+	return value, nil
+}
+
+// piEnvName reads a whole value of the "$NAME" or "${NAME}" form. Any other
+// text, a $ in the middle of it included, is a literal.
+func piEnvName(token string) (string, bool) {
+	name := token
+	switch {
+	case strings.HasPrefix(name, "${") && strings.HasSuffix(name, "}"):
+		name = name[2 : len(name)-1]
+	case strings.HasPrefix(name, "$"):
+		name = name[1:]
+	default:
+		return "", false
+	}
+	if name == "" || !isEnvName(name) {
+		return "", false
+	}
+	return name, true
+}
+
+// isEnvName reports whether name is [A-Za-z_][A-Za-z0-9_]*.
+func isEnvName(name string) bool {
+	for i, r := range name {
+		switch {
+		case r == '_' || 'A' <= r && r <= 'Z' || 'a' <= r && r <= 'z':
+		case i > 0 && '0' <= r && r <= '9':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // readCredentialFile reads one credential file of at most 1 MiB. The error text
