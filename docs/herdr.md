@@ -100,8 +100,11 @@ From an open herdr to the first task in a repository, with the manager session a
    that question.
 5. Once per repository, run `anjir2 init`. It writes `.anjir2/project.toml`, asks for the test command when it
    cannot find one, proposes a writer and a reviewer from the harnesses on your PATH, with a yes or no question
-   for each seat, and adds the ledger, the report inbox and the gate folder to `.gitignore`. Commit `.anjir2/project.toml` and
-   the `.gitignore` change before you ask for work: a run needs a clean repository. For the seat choice, see the
+   for each seat, and adds the ledger, the report inbox and the gate folder to the repository's own exclude file,
+   `<git common dir>/info/exclude`; `.gitignore` is left alone. While git does not track `.anjir2/project.toml`, init adds
+   that file to the exclude file too, so nothing must be committed before the first run. If you choose to track
+   `.anjir2/project.toml`, commit it before you ask for work: in the default squash mode a run needs a clean
+   repository (apply mode starts on a dirty one; see [Land modes](../README.md#land-modes) in the README). For the seat choice, see the
    [Quick start](../README.md#quick-start) in the README and [seats.md](seats.md).
 6. In that pane, start the agent CLI and type the manager skill command: `/anjir2-manager` in Claude Code,
    `/skill:anjir2-manager` in Pi. Pi's skill command is `/skill:<name>`; without it, Pi's model picks skills on its

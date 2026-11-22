@@ -49,7 +49,10 @@ repository; commands run from there still reach the repository's ledger.
 
 ```bash
 # One time per repository: writes .anjir2/project.toml (asks for test_cmd when it cannot detect one)
-# and adds the ledger and report inbox to .gitignore. Commit .anjir2/project.toml.
+# and adds the ledger, the report inbox and the gate folder to the repository's own exclude file,
+# <git common dir>/info/exclude, not to .gitignore. While git does not track .anjir2/project.toml, that file
+# goes into the exclude file too, so nothing must be committed before the first run. Committing
+# .anjir2/project.toml to share the settings is your choice.
 anjir2 init
 
 # Set the default lane of a seat once, or pass --harness, --model and --effort per run;
@@ -82,7 +85,8 @@ anjir2 run "add the settings page" --scope frontend/
 # printed as "skipped lane: ..."). A reviewed run takes the code-reviewer lane the same
 # way (seat.code-reviewer.*, reviewer.*, [seats.code-reviewer]), else the first roster
 # lane that differs from the writer. A run in a dirty repository is refused, and the
-# error names the dirty files. Every prompt names the task's worktree and pins every
+# error names the dirty files (in squash mode; apply mode starts on a dirty checkout,
+# see Land modes). Every prompt names the task's worktree and pins every
 # command to it. A run also checks after each worker report, and again right before
 # landing, that the main checkout is still clean (a dirty answer is retried briefly, for
 # another run landing at the same moment): if it stays changed, the task stops, nothing
@@ -102,8 +106,14 @@ anjir2 handoff show --seat manager|architect    # print the stored handoff
 
 anjir2 clean        # close the panes of finished tasks (done, stopped or closed) that keep_panes left open;
                     # ignores panes that are already gone, rebalances once, prints the count
-anjir2 clean T-1    # the same, limited to one task; never touches open, working or review tasks
-anjir2 close T-1 "<reason>"  # close a stopped or open task with a reason
+anjir2 clean T-1    # the same, limited to one task; never touches open, working, review or ready tasks
+anjir2 close T-1 "<reason>"  # close a stopped, open or ready task with a reason; a closed ready task keeps
+                    # its worktree and branch, and removing them is your step
+anjir2 continue T-1 [--dry-run]  # on a ready task: apply its change to the main checkout (see Land modes)
+anjir2 wait T-1 "<what I do when it ends>"  # record that the manager waits for an open or ready task
+anjir2 stop T-1 [--outside] "<reason>"  # stop an open, working or review task: SIGTERM to its recorded
+                    # client. --outside records cause outside (not the work's fault), so anjir2 continue
+                    # can pick the task up again
 anjir2 resume T-1 [--no-notify]  # pick a task up again after the client that ran it died: the writer's
                     # pane still holds its agent and no report is filed yet. Anything else is refused
                     # (a live client, a dead pane, a reviewer stage, a report already filed, several running
@@ -127,15 +137,16 @@ anjir2 watchdog [--repo DIR] [--once] [--interval 30s] [--idle-exit 15m] [--dry-
                     # and manager-nudge-failed rows count toward the action caps, which is safe and fails closed
                     # (the watchdog acts less, never twice). The end summary lists every decision the watchdog made
                     # under "Watchdog decisions:", so the user can revert any of them. --idle-exit (default 15m,
-                    # 0 means never) makes it exit 0 once there has been no running run, no open task and no live
-                    # manager or architect pane for that long, so a watchdog never outlives the last task or the
-                    # seat sessions it serves.
+                    # 0 means never) makes it exit 0 once there has been no running run, no open task, no ready
+                    # task waiting for the apply trigger and no live manager or architect pane for that long, so a
+                    # watchdog never outlives the last task or the seat sessions it serves.
 
 # The watchdog starts by itself: anjir2 run starts one detached watchdog when it runs inside herdr, so runs
 # are watched without a second command. anjir2 set watchdog off (or --no-watchdog on the run) turns that off,
 # and anjir2 set watchdog dry-run starts it in dry-run mode, which writes its decisions without touching a
 # pane. The detached process logs to ~/.anjir2/logs/watchdog-<repository hash>.log, outside the repository,
-# and exits 0 after --idle-exit with no running run, no open task and no live manager or architect pane.
+# and exits 0 after --idle-exit with no running run, no open task, no ready task waiting for the apply
+# trigger and no live manager or architect pane.
 
 # Run by the worker agent, not by you: files its report for the task.
 anjir2 report T-1 "done: <short summary>"
@@ -227,6 +238,88 @@ no reviewer can be found. A child that stops stops the build, and the remaining 
 test command always runs for every ticket, and a ticket's `test_cmd` is only an additional check after it. The spec
 tier itself cannot be resumed in M3 (its children can, like any other task). The result names the ticket count, and
 `anjir2 ls` lists the children with their `[<parent>/<ticket>]` titles.
+
+## Land modes
+
+A project chooses how verified work reaches the repository in `.anjir2/project.toml`:
+
+```toml
+[land]
+mode = "apply"
+```
+
+`squash` is the default, used when `[land]` or its `mode` is absent: a task lands on the base branch as one squash
+commit, as described above. `[land]` takes no other key, and any value other than `"squash"` or `"apply"` stops the
+config load with `[land] mode in <path> must be "squash" or "apply", got "<value>"`.
+
+In apply mode anjir2 never commits a task. A verified task waits as ready, and its change is later written into the
+working tree of the main checkout, uncommitted; you, or the repository's own tooling, commit and push it. Apply mode
+also changes these things:
+
+- `anjir2 run` starts on the main checkout as it is, dirty or not.
+- The checkout guard stops a task only for a path that was clean when the run started and that the task itself
+  changed. Paths another task applied after this one started count as already dirty.
+- When the worktree root holds `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md` or `.github/CONTRIBUTING.md`, the writer
+  and reviewer prompts name those files for code style, formatting and tests. For git, anjir2's rule wins: the writer
+  is told not to run the repository's commit, push, PR, merge or release steps, and a fix prompt has no commit step.
+- `anjir2 push` refuses with `push: land mode apply: the repo's own tool pushes`.
+- In both modes, `anjir2 init` writes anjir2's own paths to `<git common dir>/info/exclude` (see Usage), so they
+  never make the checkout dirty.
+
+**Ready.** When the task's last check passes, it records `ready: verified <sha>, waits for a clean checkout`, closes
+its pane (unless `keep_panes` is set), keeps its worktree, branch and scratch folder, and takes the status `ready`. The
+manager pane gets `anjir2: <id> ready (<tier>): <title>. It applies on a clean main checkout: anjir2 continue <id>`. A
+spec build stops when a child goes ready while tickets remain, because the next ticket would build on a change that is
+not on the base branch yet. `anjir2 clean` skips a ready task, `anjir2 wait <id>` accepts one, and
+`anjir2 close <id> "<reason>"` closes one and keeps its worktree and branch.
+
+**Apply by hand.** `anjir2 continue <id>` applies a ready task. It is refused with a reviewer lane flag, when `[land]`
+is no longer apply (`set mode = "apply" again or close it`), and when the worktree is missing. `--dry-run` changes
+nothing and prints `continue <id>: apply onto <branch> at <short head>`, then `; the head is the fork, no re-test` or
+`; re-test on <branch> at <short head>`, and `; the main checkout is not clean, <id> stays ready` when that holds;
+`<branch>` reads `detached HEAD` when no branch is checked out. A real apply runs these steps:
+
+1. It takes the repository's apply lock, once. A held lock prints `continue <id>: an apply runs (<holder>); <id> stays
+   ready`, and a main checkout with any change or untracked file prints `continue <id>: the main checkout is not
+   clean; <id> stays ready`. Neither records anything.
+2. It records `apply: onto <branch> at <short head>`.
+3. When that head is not the commit the task forked from, it tests the change merged onto the head. A red test stops
+   the task with cause outside (`apply: tests fail on <branch> at <short head>: <test command>`); a head that moved
+   during the test sends the task back to ready.
+4. It checks again that the checkout is clean (if not, the task goes back to ready), records
+   `apply: writing onto <branch> at <short head>`, and writes the change with `git apply` into the working tree only:
+   no index change, no commit. A conflict stops the task with
+   `apply refused: git apply found conflicts in <paths>; nothing was written`.
+5. It compares the working tree with the tested tree. A difference stops the task with `the applied tree differs from
+   the tested tree; the applied files stay in the main checkout`.
+6. It records `applied <id> onto <branch> at <short head>: <n> files, not committed`, removes the worktree and the
+   branch, sets the status `done` and removes the scratch folder.
+
+If an apply is cut off after it started writing and the main checkout is not clean, the next continue is refused with
+`an apply of <id> may have written into the main checkout, which is not clean; check git status there, then discard
+those files and continue <id>, or keep them and close <id>`. A task whose newest merge event is its `applied` line
+only gets its cleanup finished.
+
+**Apply by the watchdog.** With `mode = "apply"` the watchdog applies ready tasks itself. It reads the mode once when
+it starts, so restart it after you change the mode. Each tick it takes the ready task with the oldest ready line. When
+the apply lock is held or the main checkout is not clean (untracked files count), it does nothing and tries again on
+the next tick. Otherwise it starts `anjir2 continue <id>` as a detached process in the main checkout, and that continue
+makes its own lock and clean checks. A start that left no new event on the task is not repeated for 5 minutes. A
+dry-run watchdog starts nothing and writes one row `would apply <id> [dry-run]` per ready line. The detached continue
+appends its output to `~/.anjir2/logs/apply-<hash>/<id>.log`, where `<hash>` is the first 12 hex characters of the
+SHA-256 of the repository's absolute path. When the ledger knows the manager pane, the continue runs with that pane as
+its `HERDR_PANE_ID`, so its result line goes there; a continue that stops before it claims the task sends none.
+
+The result line of `anjir2 run` and `anjir2 continue` is typed only into a pane whose directory belongs to the same
+repository. For a pane elsewhere nothing is typed or queued, and the process prints once
+`anjir2: pane owner: pane <pane> is in <dir>, not in repo <repo>; nothing is typed into it` on its stderr: the run's
+terminal, or the apply log for the watchdog's continue. The result stays in `anjir2 show <id>`.
+
+**Known limit.** The clean check (`git status`) and the tree comparison both honour `.gitignore` and `info/exclude`,
+so ignored files in the main checkout never make it dirty and are not compared. When the task's change holds a path
+that the main checkout's ignore rules match, such as a force-added file or a file under a rule the change itself adds,
+`git apply` writes the file but the comparison leaves it out. The trees then differ, and the task stops with the
+mismatch line of step 5, its files left in place.
 
 ## Install
 
@@ -375,6 +468,33 @@ and its error names both paths with their free space. A running watchdog sends t
 and one escalate when the episode has lasted as long as `stall_after_minutes`. `anjir2 resume` runs the same check
 first. Once an episode has started, a path counts as low until its free space is at least the floor plus 1 GiB, so an
 escalate can show 5.4 GiB free against a floor of 5.
+
+**Odd output:** The watchdog also looks at what a working pane shows, on run panes and on the manager and architect
+panes, and knows three kinds. `O1` degenerate output: the last 20 non-blank lines hold at most 2 distinct characters,
+or one line occurs 10 times among them. `O2` cycling screen: two screens alternate within a 4-tick window (about 2
+minutes at the default 30 s interval). `O3` frozen behind a timer: one screen stays unchanged for 5 minutes, with
+spinner glyphs and digits masked. A kind counts once it has held on 3 consecutive working ticks; then that pane's
+memory starts over, and a pane that stops working resets it too.
+
+On a run pane the watchdog writes the row `odd-output <pane> <O>: <what> [run:<id>]`, ending in ` [dry-run]` in dry-run
+mode, and the flow acts on it while it waits for the agent. The first row of a wait is only a baseline. A newer one
+interrupts the agent and asks it to continue (`odd output (<O>): interrupted the agent and asked it to continue`).
+After that interrupt, another odd row or a stall in the same wait stops the task with cause outside (an odd row gives
+`stalled: odd output (<O>) after the interrupt`). The worktree is kept, so `anjir2 continue` can take the task up
+again. A dry-run row never acts. One false positive is known: a Claude Code agent that thinks for over five minutes
+shows only a line like `✻ Thinking… (5m 12s · ↓ 3.4k tokens)`, which reads as `O3` once the digits are masked. It
+costs one interrupt, never a stop on its own.
+
+On the manager or architect pane, each sighting runs the project's `notify_cmd` (when set) once, with the message
+`anjir2: odd output in the <seat> pane (<O>: <what>)` as its last argument and in `ANJIR2_NOTIFY_MESSAGE`, and the seat
+in `ANJIR2_NOTIFY_SEAT`. Then the watchdog writes one row without a task,
+`odd-output <pane> <O>: <what> in the <seat> pane; <outcome>` (ending in ` [dry-run]` in dry-run mode). For `O1` and
+`O2` it sends Escape, but only outside dry-run, only while the seat is not held for a refresh, and only when the input
+line, read right before, is empty or holds only dim text. The outcome is one of `frozen screen: notice only` (for
+`O3`), `dry-run: not interrupted`, `seat held for a refresh: not interrupted`, `input line unreadable: not
+interrupted`, `input line not empty: not interrupted`, `interrupted` and `interrupt failed: <error>`. No continue
+prompt is typed, and a seat is never stopped. A pane that keeps the odd screen while it works counts again after 3
+more ticks, and each count runs `notify_cmd` again.
 
 **Deciders:** Model deciders are optional and configured in `.anjir2/project.toml`. Order: rules, then model deciders in file order, then the user. A model decider acts only on reversible questions; `delete`, `install`, `push` and `merge` always go to the user. Example:
 

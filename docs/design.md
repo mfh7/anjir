@@ -671,6 +671,51 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
   - `anjir2 close T-n "<reason>"` is the only command that sets `closed` (open or stopped tasks only). A task landed
     by hand is closed that way; the ledger keeps the reason text only, cut to 200 runes, and no commit link.
 
+### Later changes (2026-11-22)
+
+- Odd output (D-563, D-565): the observer runs one detector (`cmd/anjir2/internal/app/internal/loop/odd.go`) on every
+  run pane and on the manager and architect panes, from the tail it already reads while a pane works. `O1` degenerate
+  output: the last 20 non-blank lines hold at most 2 distinct characters, or one line occurs 10 times among them. `O2`
+  cycling screen: exactly two screens, alternating, in a 4-tick window (D-565: "O2: window 4 ticks (2 min), not 10,
+  then the usual 3-tick confirm"). `O3` frozen behind a timer: one screen unchanged for 5 minutes, with spinner glyphs
+  and digits masked (D-565: "O3: 5 min, not stall_after_minutes (10)"; `stall_after_minutes` itself is unchanged). A
+  kind counts after 3 consecutive working ticks (ticks closer than 25 seconds are one tick), and then the memory of
+  that pane resets; a tick that is not working or not readable resets it too. The memory lives in the process only.
+- Run-pane mark and guard: each count writes the watchdog row `odd-output <pane> <O>: <what> [run:<id>]` (plus
+  ` [dry-run]`), and nothing else (`cmd/anjir2/internal/app/internal/loop/watch_odd.go`). The flow guard
+  (`internal/flow/guard_odd.go`) reads the newest mark of the pane while it waits for a report. The first mark of a
+  wait is the baseline; a newer one interrupts the agent and asks it to continue, noted as `odd output (<O>):
+  interrupted the agent and asked it to continue`; a second action in the same wait (another mark, or a stall) stops
+  the task with cause outside, an odd one as `stalled: odd output (<O>) after the interrupt`, worktree kept. A dry-run
+  mark never acts. Known false positive: a hidden Claude Code think over five minutes reads as `O3` and costs one
+  interrupt.
+- Seat-pane notice (`cmd/anjir2/internal/app/internal/loop/watch_odd_seat.go`,
+  `cmd/anjir2/internal/app/internal/loop/internal/seat/odd_act.go`): each sighting runs `notify_cmd` once with
+  `anjir2: odd output in the <seat> pane (<O>: <what>)` (also in `ANJIR2_NOTIFY_MESSAGE`, the seat in
+  `ANJIR2_NOTIFY_SEAT`), then writes one taskless row `odd-output <pane> <O>: <what> in the <seat> pane; <outcome>`.
+  Escape is sent for `O1` and `O2` only, outside dry-run, while the seat is not held for a refresh, and when the input
+  line read right before is empty or dim (U-3). Outcomes: `frozen screen: notice only` (`O3`, D-623), `dry-run: not
+  interrupted`, `seat held for a refresh: not interrupted`, `input line unreadable: not interrupted`, `input line not
+  empty: not interrupted`, `interrupted`, `interrupt failed: <err>`, and the wiring cases `no pane client: not
+  interrupted` and `refresh state unreadable: not interrupted`. No continue prompt is typed (D-622) and a seat is never
+  stopped.
+- Apply trigger (D-564 A2; `cmd/anjir2/internal/app/internal/loop/watch_apply.go`,
+  `cmd/anjir2/internal/app/watchdog_apply.go`): only when `[land] mode = "apply"`, read once at watchdog start. Each
+  tick takes the ready task whose newest `ready: verified <sha>, waits for a clean checkout` line has the lowest event
+  id. A held apply lock or a main checkout that `gitx.Clean` finds dirty (untracked files count) writes nothing and is
+  tried next tick. The trigger starts the detached `anjir2 continue <id>` in the main checkout, with the ledger's
+  `manager.pane` as `HERDR_PANE_ID` when set and its output appended to `~/.anjir2/logs/apply-<hash>/<id>.log`; the
+  continue keeps its own lock and clean checks. A start that got no new event is not repeated for 5 minutes. Dry run
+  writes `would apply <id> [dry-run]` once per ready line and starts nothing. The continue's result line passes the
+  pane owner check (`internal/herdr/owner.go`): a manager pane whose cwd is in another main worktree gets nothing, and
+  the refusal line `anjir2: pane owner: pane <pane> is in <dir>, not in repo <repo>; nothing is typed into it` lands
+  in the apply log. A waiting ready task keeps the watchdog from its idle exit
+  (`cmd/anjir2/internal/app/internal/loop/watch_loop.go`).
+- Ready nudges (`cmd/anjir2/internal/app/internal/watchdog/allidle.go`): with a ready task, the all-idle nudge reads
+  `nobody is working and no ticket is running; ready to apply on a clean main checkout: <ids>; ...` and row (f) reads
+  `no ticket is running; ready to apply on a clean main checkout: <ids>; ...` or `<n> other ticket(s) open; ready to
+  apply on a clean main checkout: <ids>; ...`. Without a ready task both texts are unchanged.
+
 ## 8. Quota (U8)
 
 When anjir2 picks a lane from the roster or the actors (`pickLane`, `cmd/anjir2/internal/app/lanes.go`), it runs
@@ -898,6 +943,9 @@ docs/release.md). The table above stays as the original plan.
 - Binary name `anjir2` until cut-over: anjir v1's `anjir` is on PATH and used by hooks and handovers.
 - Per ticket: one worktree and branch `t/<n>-<slug>` outside the repo (`worktrees_dir`), squash-landed locally onto
   `main` after `test_cmd` passes; one commit per ticket with the ticket id. Push `main` after each landing.
+- In apply mode (`[land] mode = "apply"`, D-564) a task ends `ready` instead of landing, and `anjir2 continue <id>` or
+  the watchdog's apply trigger writes it uncommitted into the working tree of the main checkout. The repository's own
+  tool commits and pushes; `anjir2 push` refuses in that mode.
 - Per milestone: SemVer tag (`v0.0.x` for M0-M3, `v0.1.0` at M4) and a CHANGELOG entry, as in anjir v1's rule; pull
   requests optional (anjir v1's PR-per-slice rule is not carried over unless the user says so).
 - anjir 2 itself needs only local git; GitHub is used for push, CI and releases.
