@@ -23,6 +23,10 @@ type StatusError struct{ Code int }
 
 func (e *StatusError) Error() string { return fmt.Sprintf("HTTP %d", e.Code) }
 
+// ErrShape is what a reader wraps when a 2xx body is not the shape it parses
+// (v1's QuotaError with reason "parse").
+var ErrShape = errors.New("response is not the expected shape")
+
 // timeoutError reports a request that ran out of time. Its text is fixed, so it
 // cannot carry a header value or a Location header.
 type timeoutError struct{}

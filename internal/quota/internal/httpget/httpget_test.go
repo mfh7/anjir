@@ -3,6 +3,7 @@ package httpget
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -110,6 +111,20 @@ func TestGetErrorHidesHeaderValue(t *testing.T) {
 	var ue *url.Error
 	if !errors.As(err, &ue) {
 		t.Fatalf("err = %v (%T), want *url.Error", err, err)
+	}
+}
+
+func TestErrShapeIsDistinct(t *testing.T) {
+	wrapped := fmt.Errorf("kenari used_rp is missing: %w", ErrShape)
+	if !errors.Is(wrapped, ErrShape) {
+		t.Fatalf("errors.Is(%v, ErrShape) = false", wrapped)
+	}
+	var se *StatusError
+	if errors.As(ErrShape, &se) {
+		t.Errorf("ErrShape is a *StatusError")
+	}
+	if errors.As(wrapped, &se) {
+		t.Errorf("wrapped ErrShape is a *StatusError")
 	}
 }
 
