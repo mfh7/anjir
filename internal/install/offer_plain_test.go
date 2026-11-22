@@ -34,7 +34,15 @@ func offerQuestions(t *testing.T) []offerQuestion {
 	var qs []offerQuestion
 
 	home, _ := hookProfile(t)
-	qs = append(qs, offerQuestion{"hook add", questionOf(t, offerHook(t, home, "/opt/anjir2", "n\n", true, false)), true})
+	qs = append(qs, offerQuestion{"hook add both", questionOf(t, offerHook(t, home, "/opt/anjir2", "n\n", true, false)), true})
+
+	// A profile that already has the SessionStart hook is asked the guard
+	// question only, and that one names no /clear.
+	home, profile := hookProfile(t)
+	if err := os.WriteFile(filepath.Join(profile, "settings.json"), []byte(hookSettingsWith("SessionStart")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	qs = append(qs, offerQuestion{"hook add guard", questionOf(t, offerHook(t, home, "/opt/anjir2", "n\n", true, false)), false})
 
 	home = piHome(t)
 	qs = append(qs, offerQuestion{"receiver add", questionOf(t, offerReceiver(t, home, "n\n", true, false)), false})

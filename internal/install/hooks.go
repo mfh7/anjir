@@ -14,6 +14,11 @@ import (
 // gets the context too.
 const sessionStartMatcher = "clear|compact|startup|resume"
 
+// preToolUseMatcher is the PreToolUse matcher: the exact name of the pick-list
+// question tool of Claude Code, so the guard runs when a menu would open and not
+// once per tool call. A matcher of letters only is an exact tool name.
+const preToolUseMatcher = "AskUserQuestion"
+
 // hookCommand is one command a harness hook runs.
 type hookCommand struct {
 	Type    string `json:"type"`
@@ -40,22 +45,44 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'"
 }
 
-// HookSnippet returns the JSON for a Claude Code settings file with the one
-// hook of the seats: a SessionStart hook that runs "<exe> event session-start"
+// HookSnippet returns the JSON for a Claude Code settings file with the two
+// hooks of the seats: a SessionStart hook that runs "<exe> event session-start"
 // for the sources clear, compact, startup and resume (the seat context is
-// printed back into the session). There is no Stop hook: the architect no
+// printed back into the session), and a PreToolUse hook that runs "<exe> event
+// pre-tool-use" when the manager seat would open a pick-list menu (the guard
+// that denies it). There is no Stop hook: the architect no
 // longer gets the manager's turns. The executable path is shell-quoted (wrapped in single quotes with internal
 // single quotes escaped as '"'"'), then the result is JSON-escaped for the JSON
 // string value. This ensures paths with spaces, quotes, dollar signs,
 // backticks, or other shell metacharacters are passed correctly to the shell.
 //
-// It returns text only. install writes the hook into a settings file only
+// It returns text only. install writes the hooks into a settings file only
 // through OfferSessionStartHook, on the user's y at a terminal.
 func HookSnippet(exe string) string {
-	settings := hookSettings{Hooks: map[string][]hookGroup{
+	return snippetJSON(map[string][]hookGroup{
 		"SessionStart": {sessionStartGroup(exe)},
-	}}
-	data, err := json.MarshalIndent(settings, "", "  ")
+		"PreToolUse":   {preToolUseGroup(exe)},
+	})
+}
+
+// missingSnippet is the snippet of the groups that are not in the settings
+// file yet, in the format of HookSnippet: the offer shows and adds only what is
+// missing, so a group that is there is never added twice.
+func missingSnippet(exe string, ss, pg bool) string {
+	groups := map[string][]hookGroup{}
+	if !ss {
+		groups["SessionStart"] = []hookGroup{sessionStartGroup(exe)}
+	}
+	if !pg {
+		groups["PreToolUse"] = []hookGroup{preToolUseGroup(exe)}
+	}
+	return snippetJSON(groups)
+}
+
+// snippetJSON renders hook groups as a settings file fragment with two-space
+// indent and a trailing newline.
+func snippetJSON(groups map[string][]hookGroup) string {
+	data, err := json.MarshalIndent(hookSettings{Hooks: groups}, "", "  ")
 	if err != nil {
 		// Every field is a string or a slice of them, so this cannot fail.
 		return "{}\n"
@@ -68,13 +95,26 @@ func HookSnippet(exe string) string {
 func sessionStartGroup(exe string) hookGroup {
 	return hookGroup{
 		Matcher: sessionStartMatcher,
-		Hooks:   []hookCommand{{Type: "command", Command: shellQuote(exe) + " event session-start"}},
+		Hooks:   []hookCommand{{Type: "command", Command: shellQuote(exe) + " " + sessionStartCommandText}},
+	}
+}
+
+// preToolUseGroup is the one PreToolUse group of this tool, built the same way
+// as the SessionStart group.
+func preToolUseGroup(exe string) hookGroup {
+	return hookGroup{
+		Matcher: preToolUseMatcher,
+		Hooks:   []hookCommand{{Type: "command", Command: shellQuote(exe) + " " + preToolUseCommandText}},
 	}
 }
 
 // sessionStartCommandText is the text that marks the SessionStart command of
 // this tool, in any settings file.
 const sessionStartCommandText = "event session-start"
+
+// preToolUseCommandText is the text that marks the PreToolUse command of this
+// tool, in any settings file.
+const preToolUseCommandText = "event pre-tool-use"
 
 // HasSessionStartHook reports whether the Claude home has a SessionStart hook
 // that runs this tool's session-start command: some group under
@@ -123,4 +163,91 @@ func HasSessionStartHook(claudeHome string) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// HasPreToolUseGuard reports whether the Claude home has a PreToolUse guard of
+// this tool: a group under hooks.PreToolUse whose matcher is
+// "AskUserQuestion", "*" or empty, and that holds a command hook running this
+// tool's pre-tool-use command. A matcher that is not a string, or a regex such
+// as "Ask.*", counts as absent, because the guard does not run for every menu
+// then. The offer adds this tool's group beside it, and the same deny twice
+// does no harm. A missing file, a missing key and an empty home are handled as
+// in HasSessionStartHook.
+func HasPreToolUseGuard(claudeHome string) (bool, error) {
+	if claudeHome == "" {
+		return false, errors.New("claude home is empty")
+	}
+	data, err := os.ReadFile(filepath.Join(claudeHome, "settings.json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var top struct {
+		Hooks map[string]json.RawMessage `json:"hooks"`
+	}
+	if err := json.Unmarshal(data, &top); err != nil {
+		return false, err
+	}
+	raw, ok := top.Hooks["PreToolUse"]
+	if !ok || string(raw) == "null" {
+		return false, nil
+	}
+	// The matcher and the type are read as raw JSON, so a value that is not a
+	// string leaves its group out instead of failing the whole file.
+	var groups []struct {
+		Matcher json.RawMessage `json:"matcher"`
+		Hooks   []struct {
+			Type    json.RawMessage `json:"type"`
+			Command string          `json:"command"`
+		} `json:"hooks"`
+	}
+	if err := json.Unmarshal(raw, &groups); err != nil {
+		return false, err
+	}
+	for _, g := range groups {
+		if !preToolUseMatcherMatches(g.Matcher) {
+			continue
+		}
+		for _, h := range g.Hooks {
+			if !isJSONString(h.Type, "command") {
+				continue
+			}
+			if strings.Contains(h.Command, preToolUseCommandText) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+// preToolUseMatcherMatches reports whether a raw matcher selects every call of
+// the pick-list question tool: an absent matcher, an empty one, "*" or the
+// exact tool name. Any other matcher, a JSON null, and a value that is not a
+// string, does not.
+func preToolUseMatcherMatches(raw json.RawMessage) bool {
+	if len(raw) == 0 {
+		return true
+	}
+	// Unmarshalling a null into a string succeeds and leaves it empty, which
+	// would read as an empty matcher: it is no matcher at all.
+	if isJSONNull(raw) {
+		return false
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err != nil {
+		return false
+	}
+	return s == "" || s == "*" || s == preToolUseMatcher
+}
+
+// isJSONString reports whether raw holds the JSON string want. An absent value
+// is not, so a hook without a type is no command hook.
+func isJSONString(raw json.RawMessage, want string) bool {
+	var s string
+	if err := json.Unmarshal(raw, &s); err != nil {
+		return false
+	}
+	return s == want
 }

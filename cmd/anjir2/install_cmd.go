@@ -32,7 +32,7 @@ func cmdInstall(_ context.Context, args []string) error {
 	fs.SetOutput(os.Stderr)
 	dest := fs.String("dest", "", "write <DIR>/<skill name>/SKILL.md for each skill and nothing else")
 	dryRun := fs.Bool("dry-run", false, "print what would be written; write nothing")
-	printHooks := fs.Bool("print-hooks", false, "print the Claude Code SessionStart hook JSON for this executable; write nothing")
+	printHooks := fs.Bool("print-hooks", false, "print the Claude Code hook JSON of anjir2 (SessionStart and PreToolUse) for this executable; write nothing")
 	noPlugins := fs.Bool("no-plugins", false, "do not offer the humanizer and antislop plugins")
 	names, err := parseArgs(fs, args)
 	if err != nil {

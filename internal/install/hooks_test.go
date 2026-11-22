@@ -203,35 +203,77 @@ func hookGroupsOf(t *testing.T, snippet string) map[string][]map[string]any {
 	return got.Hooks
 }
 
-// TestHookSnippetHasOnlySessionStart: the snippet has no Stop hook, and one
-// SessionStart group with the exact matcher and the session-start command,
-// shell-quoted.
-func TestHookSnippetHasOnlySessionStart(t *testing.T) {
+// TestHookSnippetHasBothGroups: the snippet has no Stop hook, and exactly the
+// two events of this tool: one SessionStart group with the exact matcher and
+// the session-start command, one PreToolUse group with the tool-name matcher and
+// the pre-tool-use command, both shell-quoted.
+func TestHookSnippetHasBothGroups(t *testing.T) {
 	snippet := HookSnippet("/path with space/anjir2")
 	events := hookGroupsOf(t, snippet)
 	if _, has := events["Stop"]; has || strings.Contains(snippet, "manager-turn") {
 		t.Fatalf("snippet has a Stop hook:\n%s", snippet)
 	}
-	if len(events) != 1 {
-		t.Fatalf("events = %v, want SessionStart only", events)
+	if len(events) != 2 || len(events["SessionStart"]) != 1 || len(events["PreToolUse"]) != 1 {
+		t.Fatalf("events = %v, want one SessionStart and one PreToolUse group", events)
 	}
-	session := events["SessionStart"]
-	if len(session) != 1 {
-		t.Fatalf("SessionStart groups = %v, want one", session)
+	for _, tc := range []struct{ event, matcher, command string }{
+		{"SessionStart", "clear|compact|startup|resume", "'/path with space/anjir2' event session-start"},
+		{"PreToolUse", "AskUserQuestion", "'/path with space/anjir2' event pre-tool-use"},
+	} {
+		group := events[tc.event][0]
+		if got := group["matcher"]; got != tc.matcher {
+			t.Errorf("%s matcher = %v, want %s", tc.event, got, tc.matcher)
+		}
+		hooks, ok := group["hooks"].([]any)
+		if !ok || len(hooks) != 1 {
+			t.Fatalf("%s hooks = %v, want one command", tc.event, group["hooks"])
+		}
+		hook, ok := hooks[0].(map[string]any)
+		if !ok || hook["type"] != "command" {
+			t.Fatalf("%s hook = %v, want a command", tc.event, hooks[0])
+		}
+		if hook["command"] != tc.command {
+			t.Errorf("%s command = %v, want %q", tc.event, hook["command"], tc.command)
+		}
 	}
-	if got := session[0]["matcher"]; got != "clear|compact|startup|resume" {
-		t.Errorf("SessionStart matcher = %v, want clear|compact|startup|resume", got)
+}
+
+// TestMissingSnippetOnlyMissing: the snippet the offer shows holds exactly the
+// groups that are missing, in the format of HookSnippet.
+func TestMissingSnippetOnlyMissing(t *testing.T) {
+	snippet := missingSnippet("/opt/anjir2", true, true)
+	if events := hookGroupsOf(t, snippet); len(events) != 0 {
+		t.Errorf("both present: events = %v, want none", events)
 	}
-	hooks, ok := session[0]["hooks"].([]any)
-	if !ok || len(hooks) != 1 {
-		t.Fatalf("SessionStart hooks = %v, want one command", session[0]["hooks"])
-	}
-	hook, ok := hooks[0].(map[string]any)
-	if !ok || hook["type"] != "command" {
-		t.Fatalf("SessionStart hook = %v, want a command", hooks[0])
-	}
-	if want := "'/path with space/anjir2' event session-start"; hook["command"] != want {
-		t.Errorf("SessionStart command = %v, want %q", hook["command"], want)
+	for _, tc := range []struct {
+		name   string
+		ss, pg bool
+		events []string
+	}{
+		{"both missing", false, false, []string{"SessionStart", "PreToolUse"}},
+		{"SessionStart present", true, false, []string{"PreToolUse"}},
+		{"PreToolUse present", false, true, []string{"SessionStart"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			snippet := missingSnippet("/opt/anjir2", tc.ss, tc.pg)
+			events := hookGroupsOf(t, snippet)
+			if len(events) != len(tc.events) {
+				t.Fatalf("events = %v, want %v", events, tc.events)
+			}
+			for _, event := range tc.events {
+				want := hookGroupsOf(t, HookSnippet("/opt/anjir2"))[event]
+				got := events[event]
+				if len(got) != 1 || len(want) != 1 {
+					t.Fatalf("%s = %v, want %v", event, got, want)
+				}
+				if want[0]["matcher"] != got[0]["matcher"] {
+					t.Errorf("%s matcher = %v, want %v", event, got[0]["matcher"], want[0]["matcher"])
+				}
+			}
+			if !strings.HasSuffix(snippet, "\n") {
+				t.Error("snippet has no trailing newline")
+			}
+		})
 	}
 }
 
@@ -365,5 +407,76 @@ func TestHasSessionStartHookCreatesNothing(t *testing.T) {
 	}
 	if _, err := os.Stat(missing); !os.IsNotExist(err) {
 		t.Errorf("missing home was created: %v", err)
+	}
+}
+
+// TestHasSessionStartHookIgnoresMatcherAndType: the SessionStart detector keeps
+// reading the command strings only, so a group whose matcher or type is not a
+// string still counts when its command is this tool's.
+func TestHasSessionStartHookIgnoresMatcherAndType(t *testing.T) {
+	home := writeSettings(t, `{"hooks":{"SessionStart":[{"matcher":7,"hooks":[{"type":8,"command":"'/x/anjir2' event session-start"}]}]}}`)
+	got, err := HasSessionStartHook(home)
+	if err != nil || !got {
+		t.Fatalf("HasSessionStartHook = %v, %v; want true, nil", got, err)
+	}
+}
+
+// TestHasPreToolUseGuard: the guard is found in a PreToolUse group that selects
+// the question tool and runs this tool's pre-tool-use command, and nowhere else.
+func TestHasPreToolUseGuard(t *testing.T) {
+	for _, tc := range []struct {
+		name, settings string
+		want           bool
+	}{
+		{"command present", `{"hooks":{"PreToolUse":[{"matcher":"AskUserQuestion","hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, true},
+		{"command in a later group", `{"hooks":{"PreToolUse":[{"matcher":"AskUserQuestion","hooks":[{"type":"command","command":"herdr x"}]},{"matcher":"Bash","hooks":[{"type":"command","command":"'/x' event pre-tool-use"}]}]}}`, false},
+		{"empty matcher", `{"hooks":{"PreToolUse":[{"matcher":"","hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, true},
+		{"star matcher", `{"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, true},
+		{"no matcher", `{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, true},
+		{"command absent", `{"hooks":{"PreToolUse":[{"matcher":"AskUserQuestion","hooks":[{"type":"command","command":"'/x/anjir2' event session-start"}]}]}}`, false},
+		{"other event only", `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}],"Stop":[{"hooks":[{"type":"command","command":"'/x' event pre-tool-use"}]}]}}`, false},
+		{"no hooks key", `{"model":"opus"}`, false},
+		{"no PreToolUse key", `{"hooks":{"Stop":[]}}`, false},
+		{"empty PreToolUse", `{"hooks":{"PreToolUse":[]}}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := writeSettings(t, tc.settings)
+			got, err := HasPreToolUseGuard(home)
+			if err != nil || got != tc.want {
+				t.Fatalf("HasPreToolUseGuard = %v, %v; want %v, nil", got, err, tc.want)
+			}
+		})
+	}
+	if got, err := HasPreToolUseGuard(""); got || err == nil {
+		t.Errorf("empty home: got %v, %v; want false and an error", got, err)
+	}
+}
+
+// TestHasPreToolUseGuardIgnoresOtherMatcher: a guard that does not select the
+// question tool is not this tool's guard, so the offer adds its own group. A
+// matcher or a type that is not a string, null included, leaves the group out
+// too, with no error, and the same group with type "command" counts.
+func TestHasPreToolUseGuardIgnoresOtherMatcher(t *testing.T) {
+	for _, tc := range []struct {
+		name, settings string
+		want           bool
+	}{
+		{"other tool matcher", `{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, false},
+		{"regex matcher", `{"hooks":{"PreToolUse":[{"matcher":"Ask.*","hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, false},
+		{"numeric matcher", `{"hooks":{"PreToolUse":[{"matcher":7,"hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, false},
+		{"null matcher", `{"hooks":{"PreToolUse":[{"matcher":null,"hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, false},
+		{"null matcher, guard group too", `{"hooks":{"PreToolUse":[{"matcher":null,"hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]},{"matcher":"AskUserQuestion","hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, true},
+		{"type is not command", `{"hooks":{"PreToolUse":[{"matcher":"AskUserQuestion","hooks":[{"type":"prompt","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, false},
+		{"numeric type", `{"hooks":{"PreToolUse":[{"matcher":"AskUserQuestion","hooks":[{"type":7,"command":"'/x/anjir2' event pre-tool-use"}]}]}}`, false},
+		{"null type", `{"hooks":{"PreToolUse":[{"matcher":"AskUserQuestion","hooks":[{"type":null,"command":"'/x/anjir2' event pre-tool-use"}]}]}}`, false},
+		{"the same group as a command", `{"hooks":{"PreToolUse":[{"matcher":"AskUserQuestion","hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := writeSettings(t, tc.settings)
+			got, err := HasPreToolUseGuard(home)
+			if err != nil || got != tc.want {
+				t.Fatalf("HasPreToolUseGuard = %v, %v; want %v, nil", got, err, tc.want)
+			}
+		})
 	}
 }

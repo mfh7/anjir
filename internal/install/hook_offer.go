@@ -13,12 +13,13 @@ import (
 	"strings"
 )
 
-// OfferSessionStartHook is the hook step of install. It offers to add the
-// SessionStart hook to the Claude profile install targets, and writes nothing
-// unless the user answers y to that question at a terminal. There is no flag,
-// environment variable or ledger key that answers yes for the user.
+// OfferSessionStartHook is the hook step of install. It offers to add the two
+// anjir2 hooks to the Claude profile install targets, the SessionStart hook and
+// the PreToolUse guard of the manager's menu, with one question, and writes
+// nothing unless the user answers y to that question at a terminal. There is no
+// flag, environment variable or ledger key that answers yes for the user.
 //
-// exe is the path the hook runs and exeErr the failure to find it. in is the
+// exe is the path the hooks run and exeErr the failure to find it. in is the
 // same reader the plugin step used, so an answer typed ahead is not lost.
 func OfferSessionStartHook(d Dirs, o Options, exe string, exeErr error, in *bufio.Reader, terminal bool, out io.Writer) {
 	// The step belongs to the Claude profile line: a named claude, or no name
@@ -30,31 +31,48 @@ func OfferSessionStartHook(d Dirs, o Options, exe string, exeErr error, in *bufi
 	home := claudeTarget(d)
 	settings := filepath.Join(home, "settings.json")
 	shown := ShellPath(settings)
-	present, hookErr := HasSessionStartHook(home)
-	if hookErr == nil && present {
-		fmt.Fprintf(out, "hook: claude SessionStart: already in %s: skipped\n", shown)
+	// Each event is looked for on its own, so a profile that already runs one
+	// of the two gets only the other read back to it.
+	ss, ssErr := HasSessionStartHook(home)
+	pg, pgErr := HasPreToolUseGuard(home)
+	if ssErr == nil && pgErr == nil && ss && pg {
+		fmt.Fprintf(out, "hook: claude: already in %s: skipped\n", shown)
 		return
+	}
+	// label names what the lines about the groups talk about: both events of
+	// this tool when both are missing, the one event when only it is missing.
+	label := "claude"
+	switch {
+	case !ss && !pg:
+		label = "claude hooks"
+	case !ss:
+		label = "claude SessionStart"
+	case !pg:
+		label = "claude PreToolUse"
 	}
 	if exeErr != nil {
-		fmt.Fprintf(out, "hook: claude SessionStart: not added (cannot find this executable: %v); add the snippet from `anjir2 install claude --print-hooks` to %s by hand\n", exeErr, shown)
+		fmt.Fprintf(out, "hook: %s: not added (cannot find this executable: %v); add the snippet from `anjir2 install claude --print-hooks` to %s by hand\n", label, exeErr, shown)
 		return
 	}
-	snippet := HookSnippet(exe)
+	snippet := missingSnippet(exe, ss, pg)
 	notAdded := func(reason string) {
-		fmt.Fprintf(out, "hook: claude SessionStart: not added (%s); add this to %s by hand:\n", reason, shown)
+		fmt.Fprintf(out, "hook: %s: not added (%s); add this to %s by hand:\n", label, reason, shown)
 		fmt.Fprint(out, snippet)
 	}
 	// notAddedLater is the line of a run that did not ask: it names the
 	// terminal command that does, and the hand edit too.
 	notAddedLater := func(reason string) {
-		fmt.Fprintf(out, "hook: claude SessionStart: not added (%s); to add it run `anjir2 install claude` in a terminal, or add this to %s by hand:\n", reason, shown)
+		fmt.Fprintf(out, "hook: %s: not added (%s); to add it run `anjir2 install claude` in a terminal, or add this to %s by hand:\n", label, reason, shown)
 		fmt.Fprint(out, snippet)
 	}
 	switch {
-	case hookErr != nil:
+	case ssErr != nil:
 		// The detector cannot tell whether the hook is there, and the merge
 		// cannot read the file either: it is the user's to fix.
-		notAdded(fmt.Sprintf("%s: %v", shown, hookErr))
+		notAdded(fmt.Sprintf("%s: %v", shown, ssErr))
+		return
+	case pgErr != nil:
+		notAdded(fmt.Sprintf("%s: %v", shown, pgErr))
 		return
 	case o.DryRun:
 		notAddedLater("dry-run")
@@ -63,10 +81,15 @@ func OfferSessionStartHook(d Dirs, o Options, exe string, exeErr error, in *bufi
 		notAddedLater("not a terminal")
 		return
 	}
-	fmt.Fprintf(out, "hook: claude SessionStart: this group is added to %s:\n", shown)
+	fmt.Fprintf(out, "hook: %s: this group is added to %s:\n", label, shown)
 	fmt.Fprint(out, snippet)
-	fmt.Fprintf(out, "hook: claude SessionStart: it runs %s event session-start on clear, compact, startup and resume\n", ShellPath(exe))
-	fmt.Fprint(out, "Let anjir2 give its manager and architect sessions in Claude Code their handoff, decisions and open tickets back at each start, /clear and compact? Yes: those sessions go on where they stopped. No: after a /clear they start without it; run anjir2 install claude again to add it later. [y/N] ")
+	if !ss {
+		fmt.Fprintf(out, "hook: claude SessionStart: it runs %s event session-start on clear, compact, startup and resume\n", ShellPath(exe))
+	}
+	if !pg {
+		fmt.Fprintf(out, "hook: claude PreToolUse: it runs %s event pre-tool-use before a pick-list question tool call\n", ShellPath(exe))
+	}
+	fmt.Fprint(out, hookQuestion(ss, pg))
 	line, err := in.ReadString('\n')
 	ans := strings.ToLower(strings.TrimSpace(line))
 	switch {
@@ -75,11 +98,11 @@ func OfferSessionStartHook(d Dirs, o Options, exe string, exeErr error, in *bufi
 		fmt.Fprintln(out)
 		notAdded("no answer")
 	case ans == "y" || ans == "yes":
-		if err := mergeSessionStartHook(settings, exe); err != nil {
+		if err := mergeHooks(settings, exe, ss, pg); err != nil {
 			notAdded(err.Error())
 			return
 		}
-		fmt.Fprintf(out, "hook: claude SessionStart: added to %s\n", shown)
+		fmt.Fprintf(out, "hook: %s: added to %s\n", addedLabel(ss, pg), shown)
 	case ans == "":
 		notAdded("no answer")
 	default:
@@ -87,18 +110,52 @@ func OfferSessionStartHook(d Dirs, o Options, exe string, exeErr error, in *bufi
 	}
 }
 
-// mergeSessionStartHook appends the SessionStart group of exe to the settings
-// file at path and writes it back atomically.
-func mergeSessionStartHook(path, exe string) error {
+// addedLabel names the line a yes ends with: both groups went in at once, so the
+// line names none of them, or only the one event that was missing.
+func addedLabel(ss, pg bool) string {
+	switch {
+	case !ss && pg:
+		return "claude SessionStart"
+	case ss && !pg:
+		return "claude PreToolUse"
+	}
+	return "claude"
+}
+
+// hookQuestion is the one question of the hook step, in everyday words: yes and
+// no both say what they change for the user, and the question names only the
+// hooks that are missing.
+func hookQuestion(ss, pg bool) string {
+	switch {
+	case !ss && !pg:
+		return "Let anjir2 give its manager and architect sessions in Claude Code their handoff, decisions and open tickets back at each start, /clear and compact, and have its manager ask you questions in plain text instead of a pick-list menu? Yes: those sessions go on where they stopped, and the manager writes every option with its pros and cons. No: after a /clear they start without it, and the manager may still show menus; run anjir2 install claude again to add it later. [y/N] "
+	case !ss:
+		return "Let anjir2 give its manager and architect sessions in Claude Code their handoff, decisions and open tickets back at each start, /clear and compact? Yes: those sessions go on where they stopped. No: after a /clear they start without it; run anjir2 install claude again to add it later. [y/N] "
+	default:
+		return "Have the anjir2 manager in Claude Code ask you questions in plain text instead of a pick-list menu? Yes: it writes every option with its pros and cons. No: it may still show menus; run anjir2 install claude again to add it later. [y/N] "
+	}
+}
+
+// mergeHooks appends the groups of exe that the file does not have yet to the
+// settings file at path, in one read and one atomic write.
+func mergeHooks(path, exe string, ss, pg bool) error {
 	target, mode, data, err := readSettings(path)
 	if err != nil {
 		return err
 	}
-	merged, err := addSessionStartGroup(data, exe)
-	if err != nil {
-		return fmt.Errorf("%s: %w", path, err)
+	if !ss {
+		data, err = addHookGroup(data, "SessionStart", sessionStartGroup(exe))
+		if err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
 	}
-	return writeSettingsFile(target, merged, mode)
+	if !pg {
+		data, err = addHookGroup(data, "PreToolUse", preToolUseGroup(exe))
+		if err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+	}
+	return writeSettingsFile(target, data, mode)
 }
 
 // readSettings resolves path and returns the file to write, its mode and its
@@ -143,10 +200,10 @@ func readSettings(path string) (string, fs.FileMode, []byte, error) {
 	return target, 0o600, []byte("{}"), nil
 }
 
-// addSessionStartGroup returns doc with one SessionStart group appended, the
-// same group HookSnippet holds. Every other top-level key, hook event and
-// SessionStart group keeps its value; key order and whitespace may change.
-func addSessionStartGroup(doc []byte, exe string) ([]byte, error) {
+// addHookGroup returns doc with one group of the event appended, the same group
+// HookSnippet holds. Every other top-level key, hook event and group of that
+// event keeps its value; key order and whitespace may change.
+func addHookGroup(doc []byte, event string, g hookGroup) ([]byte, error) {
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(doc, &top); err != nil {
 		return nil, err
@@ -162,12 +219,12 @@ func addSessionStartGroup(doc []byte, exe string) ([]byte, error) {
 		}
 	}
 	var groups []json.RawMessage
-	if raw, ok := hooks["SessionStart"]; ok && !isJSONNull(raw) {
+	if raw, ok := hooks[event]; ok && !isJSONNull(raw) {
 		if err := json.Unmarshal(raw, &groups); err != nil {
 			return nil, err
 		}
 	}
-	group, err := encodeJSON(sessionStartGroup(exe))
+	group, err := encodeJSON(g)
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +233,7 @@ func addSessionStartGroup(doc []byte, exe string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	hooks["SessionStart"] = rawGroups
+	hooks[event] = rawGroups
 	rawHooks, err := encodeJSON(hooks)
 	if err != nil {
 		return nil, err

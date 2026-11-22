@@ -96,7 +96,7 @@ func TestInstallNoPluginsFlag(t *testing.T) {
 			t.Errorf("--no-plugins ran %q", call)
 		}
 	}
-	if !strings.Contains(stdout, "hook: claude SessionStart: added to") {
+	if !strings.Contains(stdout, "hook: claude: added to") {
 		t.Errorf("--no-plugins skipped the hook step: %q", stdout)
 	}
 }

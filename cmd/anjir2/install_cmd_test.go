@@ -386,7 +386,8 @@ func TestInstallPrintsBypassAndHerdrNotes(t *testing.T) {
 	if cmdErr != nil {
 		t.Fatalf("cmdInstall: %v", cmdErr)
 	}
-	hook := strings.Index(stdout, "hook: claude SessionStart: not added")
+	// A fresh temp home has neither group, so the line names both of them.
+	hook := strings.Index(stdout, "hook: claude hooks: not added")
 	bypass := strings.Index(stdout, "note: anjir2 starts Claude workers with --dangerously-skip-permissions.")
 	herdr := strings.Index(stdout, "herdr integration: claude is not installed in ")
 	if hook < 0 || bypass < 0 || herdr < 0 {

@@ -40,6 +40,9 @@ func TestInstallPrintHooksPrintsSnippetWritesNothing(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
 		t.Fatalf("stdout is not JSON: %v\n%s", err, stdout)
 	}
+	if len(got.Hooks) != 2 {
+		t.Fatalf("hook events = %v, want SessionStart and PreToolUse", got.Hooks)
+	}
 	groups := got.Hooks["SessionStart"]
 	if len(groups) != 1 || len(groups[0].Hooks) != 1 {
 		t.Fatalf("SessionStart hooks = %+v, want one group with one command", groups)
@@ -87,8 +90,9 @@ func TestInstallPrintHooksRejectsOtherFlags(t *testing.T) {
 }
 
 // TestInstallPrintHooksPrintsSessionStart: --print-hooks prints the SessionStart
-// hook as well, with the session-start command of this executable, and the
-// clear, compact, startup and resume matcher.
+// hook with the session-start command of this executable and the clear, compact,
+// startup and resume matcher, and the PreToolUse guard with the question tool
+// matcher and the pre-tool-use command.
 func TestInstallPrintHooksPrintsSessionStart(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
@@ -126,6 +130,16 @@ func TestInstallPrintHooksPrintsSessionStart(t *testing.T) {
 	if want := "'" + exe + "' event session-start"; groups[0].Hooks[0].Command != want {
 		t.Errorf("command = %q, want %q", groups[0].Hooks[0].Command, want)
 	}
+	guard := got.Hooks["PreToolUse"]
+	if len(guard) != 1 || len(guard[0].Hooks) != 1 {
+		t.Fatalf("PreToolUse hooks = %+v, want one group with one command", guard)
+	}
+	if guard[0].Matcher != "AskUserQuestion" {
+		t.Errorf("PreToolUse matcher = %q, want AskUserQuestion", guard[0].Matcher)
+	}
+	if want := "'" + exe + "' event pre-tool-use"; guard[0].Hooks[0].Command != want {
+		t.Errorf("PreToolUse command = %q, want %q", guard[0].Hooks[0].Command, want)
+	}
 }
 
 // TestInstallHookOfferUsesInstallTarget: the group line names the install
@@ -151,7 +165,7 @@ func TestInstallHookOfferUsesInstallTarget(t *testing.T) {
 	if want := "Let anjir2 give its manager and architect sessions"; !strings.Contains(stdout, want) {
 		t.Errorf("the question is not the plain one:\n%s", stdout)
 	}
-	if want := "hook: claude SessionStart: this group is added to " + install.ShellPath(settings) + ":"; !strings.Contains(stdout, want) {
+	if want := "hook: claude hooks: this group is added to " + install.ShellPath(settings) + ":"; !strings.Contains(stdout, want) {
 		t.Errorf("the detail line does not name %s:\n%s", settings, stdout)
 	}
 	if _, err := os.Lstat(bench); err == nil {

@@ -53,18 +53,16 @@ func decodeJSON(t *testing.T, data []byte) any {
 	return v
 }
 
-// snippetGroups returns the SessionStart groups of a snippet as JSON values.
-func snippetGroups(t *testing.T, exe string) []any {
+// snippetGroups returns the groups of one event of a snippet as JSON values.
+func snippetGroups(t *testing.T, exe, event string) []any {
 	t.Helper()
 	var parsed struct {
-		Hooks struct {
-			SessionStart []any `json:"SessionStart"`
-		} `json:"hooks"`
+		Hooks map[string][]any `json:"hooks"`
 	}
 	if err := json.Unmarshal([]byte(HookSnippet(exe)), &parsed); err != nil {
 		t.Fatalf("snippet is not JSON: %v", err)
 	}
-	return parsed.Hooks.SessionStart
+	return parsed.Hooks[event]
 }
 
 // TestHookOfferYesMergesIntoSettings: y adds the group next to everything the
@@ -92,7 +90,7 @@ func TestHookOfferYesMergesIntoSettings(t *testing.T) {
 	if qi < 0 || si > qi {
 		t.Errorf("the snippet does not come before the question:\n%s", out)
 	}
-	if want := "hook: claude SessionStart: added to " + ShellPath(path) + "\n"; !strings.HasSuffix(out, want) {
+	if want := "hook: claude: added to " + ShellPath(path) + "\n"; !strings.HasSuffix(out, want) {
 		t.Errorf("output does not end with %q:\n%s", want, out)
 	}
 
@@ -115,8 +113,10 @@ func TestHookOfferYesMergesIntoSettings(t *testing.T) {
 	}
 	wantHooks := want["hooks"].(map[string]any)
 	gotHooks := got["hooks"].(map[string]any)
-	if len(gotHooks) != len(wantHooks) {
-		t.Errorf("hook events = %v, want %v", gotHooks, wantHooks)
+	// The two groups of this tool are added: one SessionStart group and the
+	// PreToolUse guard.
+	if len(gotHooks) != len(wantHooks)+1 {
+		t.Errorf("hook events = %v, want %v and PreToolUse", gotHooks, wantHooks)
 	}
 	for k, v := range wantHooks {
 		if k != "SessionStart" && !reflect.DeepEqual(gotHooks[k], v) {
@@ -130,11 +130,21 @@ func TestHookOfferYesMergesIntoSettings(t *testing.T) {
 	if other := wantHooks["SessionStart"].([]any); !reflect.DeepEqual(groups[0], other[0]) {
 		t.Errorf("the other tool's group = %v, want %v", groups[0], other[0])
 	}
-	if ours := snippetGroups(t, exe); !reflect.DeepEqual(groups[1], ours[0]) {
+	if ours := snippetGroups(t, exe, "SessionStart"); !reflect.DeepEqual(groups[1], ours[0]) {
 		t.Errorf("our group = %v, want %v", groups[1], ours[0])
+	}
+	guard, ok := gotHooks["PreToolUse"].([]any)
+	if !ok || len(guard) != 1 {
+		t.Fatalf("PreToolUse = %v, want one group", gotHooks["PreToolUse"])
+	}
+	if ours := snippetGroups(t, exe, "PreToolUse"); !reflect.DeepEqual(guard[0], ours[0]) {
+		t.Errorf("our guard = %v, want %v", guard[0], ours[0])
 	}
 	if ok, err := HasSessionStartHook(profile); err != nil || !ok {
 		t.Errorf("HasSessionStartHook = %v, %v; want true, nil", ok, err)
+	}
+	if ok, err := HasPreToolUseGuard(profile); err != nil || !ok {
+		t.Errorf("HasPreToolUseGuard = %v, %v; want true, nil", ok, err)
 	}
 	if fi, err := os.Stat(path); err != nil {
 		t.Fatalf("stat settings: %v", err)
@@ -157,7 +167,7 @@ func TestHookOfferYesCreatesSettings(t *testing.T) {
 	const exe = "/usr/local/bin/anjir2"
 	out := offerHook(t, home, exe, "y\n", true, false)
 	path := filepath.Join(profile, "settings.json")
-	want := "hook: claude SessionStart: added to " + ShellPath(path) + "\n"
+	want := "hook: claude: added to " + ShellPath(path) + "\n"
 	if !strings.HasSuffix(out, want) {
 		t.Errorf("output does not end with %q:\n%s", want, out)
 	}
@@ -206,9 +216,11 @@ func TestHookOfferNeverWritesWithoutYes(t *testing.T) {
 				}
 				out := offerHook(t, home, exe, tc.answers, tc.terminal, tc.dryRun)
 
-				line := "hook: claude SessionStart: not added (" + tc.reason + "); add this to " + ShellPath(path) + " by hand:\n"
+				// Both groups are missing in a fresh profile, so the line
+				// names the two of them at once.
+				line := "hook: claude hooks: not added (" + tc.reason + "); add this to " + ShellPath(path) + " by hand:\n"
 				if tc.later {
-					line = "hook: claude SessionStart: not added (" + tc.reason + "); to add it run `anjir2 install claude` in a terminal, or add this to " + ShellPath(path) + " by hand:\n"
+					line = "hook: claude hooks: not added (" + tc.reason + "); to add it run `anjir2 install claude` in a terminal, or add this to " + ShellPath(path) + " by hand:\n"
 				}
 				if !strings.Contains(out, line) {
 					t.Errorf("present=%v: output lacks %q:\n%s", present, line, out)
@@ -241,15 +253,33 @@ func TestHookOfferNeverWritesWithoutYes(t *testing.T) {
 	}
 }
 
-// TestHookOfferAlreadyPresentSkips: a settings file that already runs the
-// session-start command is skipped without a question and left alone.
-func TestHookOfferAlreadyPresentSkips(t *testing.T) {
-	const before = `{"hooks":{"SessionStart":[{"matcher":"startup","hooks":[{"type":"command","command":"'/opt/anjir2' event session-start"}]}]}}` + "\n"
+// hookSettingsWith returns a settings file that already holds our group of the
+// given events.
+func hookSettingsWith(events ...string) string {
+	groups := map[string][]hookGroup{}
+	for _, event := range events {
+		switch event {
+		case "SessionStart":
+			groups[event] = []hookGroup{sessionStartGroup("/opt/anjir2")}
+		case "PreToolUse":
+			groups[event] = []hookGroup{preToolUseGroup("/opt/anjir2")}
+		}
+	}
+	return snippetJSON(groups)
+}
+
+// TestHookOfferBothPresentSkips: a settings file that already runs both hooks
+// is skipped with one line and no question, and it stays byte for byte.
+func TestHookOfferBothPresentSkips(t *testing.T) {
+	before := hookSettingsWith("SessionStart", "PreToolUse")
 	home, profile := hookProfile(t)
 	path := writeHookSettings(t, profile, before, 0o644)
 	out := offerHook(t, home, "/opt/anjir2", "y\n", true, false)
-	if want := "hook: claude SessionStart: already in " + ShellPath(path) + ": skipped\n"; out != want {
+	if want := "hook: claude: already in " + ShellPath(path) + ": skipped\n"; out != want {
 		t.Errorf("output = %q, want %q", out, want)
+	}
+	if strings.Contains(out, "[y/N] ") {
+		t.Errorf("both present still asked a question:\n%s", out)
 	}
 	got, err := os.ReadFile(path)
 	if err != nil {
@@ -257,6 +287,90 @@ func TestHookOfferAlreadyPresentSkips(t *testing.T) {
 	}
 	if string(got) != before {
 		t.Errorf("settings = %q, want %q", got, before)
+	}
+}
+
+// TestHookOfferSessionStartPresentOffersGuard: a profile that already has the
+// SessionStart hook is offered only the PreToolUse guard, the yes adds only that
+// group, and the SessionStart group stays the one it had. A PreToolUse group
+// whose matcher is null is no guard, so it does not skip the offer.
+func TestHookOfferSessionStartPresentOffersGuard(t *testing.T) {
+	before := hookSettingsWith("SessionStart")
+	before = strings.Replace(before, `"hooks": {`,
+		`"hooks": {
+    "PreToolUse": [
+      {
+        "matcher": null,
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'/opt/anjir2' event pre-tool-use"
+          }
+        ]
+      }
+    ],`, 1)
+	home, profile := hookProfile(t)
+	path := writeHookSettings(t, profile, before, 0o644)
+	out := offerHook(t, home, "/opt/anjir2", "y\n", true, false)
+
+	if strings.Contains(out, "already in ") {
+		t.Fatalf("a null matcher skipped the offer:\n%s", out)
+	}
+	snippet := missingSnippet("/opt/anjir2", true, false)
+	if !strings.Contains(out, snippet) {
+		t.Fatalf("output does not hold the guard-only snippet:\n%s", out)
+	}
+	if strings.Contains(out, "event session-start on clear") {
+		t.Errorf("output names the SessionStart group that is already there:\n%s", out)
+	}
+	if want := "Have the anjir2 manager in Claude Code ask you questions in plain text"; !strings.Contains(out, want) {
+		t.Errorf("output lacks the guard-only question %q:\n%s", want, out)
+	}
+	if !strings.Contains(out, "hook: claude PreToolUse: added to "+ShellPath(path)+"\n") {
+		t.Errorf("output does not name the added guard:\n%s", out)
+	}
+
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read settings: %v", err)
+	}
+	var got struct {
+		Hooks map[string][]json.RawMessage `json:"hooks"`
+	}
+	if err := json.Unmarshal(after, &got); err != nil {
+		t.Fatalf("settings is not JSON: %v\n%s", err, after)
+	}
+	if n := len(got.Hooks["SessionStart"]); n != 1 {
+		t.Errorf("SessionStart groups = %d, want the 1 that was there", n)
+	}
+	// The null-matcher group stays, and this tool's guard is added beside it.
+	if n := len(got.Hooks["PreToolUse"]); n != 2 {
+		t.Errorf("PreToolUse groups = %d, want the old one and ours", n)
+	}
+	if ok, err := HasPreToolUseGuard(profile); err != nil || !ok {
+		t.Errorf("HasPreToolUseGuard = %v, %v; want true, nil", ok, err)
+	}
+}
+
+// TestHookOfferNoAddsNeither: with both groups missing, an answer of n writes
+// neither of them and leaves the file exactly as it was.
+func TestHookOfferNoAddsNeither(t *testing.T) {
+	const before = `{"model":"x"}` + "\n"
+	home, profile := hookProfile(t)
+	path := writeHookSettings(t, profile, before, 0o644)
+	out := offerHook(t, home, "/opt/anjir2", "n\n", true, false)
+	if !strings.Contains(out, HookSnippet("/opt/anjir2")) {
+		t.Fatalf("output does not hold both groups:\n%s", out)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read settings: %v", err)
+	}
+	if string(got) != before {
+		t.Errorf("settings = %q, want %q", got, before)
+	}
+	if ok, err := HasPreToolUseGuard(profile); err != nil || ok {
+		t.Errorf("HasPreToolUseGuard = %v, %v; want false, nil", ok, err)
 	}
 }
 
@@ -276,7 +390,7 @@ func TestHookOfferBadSettingsNoWrite(t *testing.T) {
 			home, profile := hookProfile(t)
 			path := writeHookSettings(t, profile, tc.content, 0o644)
 			out := offerHook(t, home, exe, "y\n", true, false)
-			if !strings.Contains(out, "hook: claude SessionStart: not added ("+ShellPath(path)+": ") {
+			if !strings.Contains(out, "hook: claude hooks: not added ("+ShellPath(path)+": ") {
 				t.Errorf("output does not name the file and its error:\n%s", out)
 			}
 			if !strings.Contains(out, tc.want) {
@@ -312,7 +426,7 @@ func TestHookOfferFollowsSymlink(t *testing.T) {
 		t.Skipf("no symlinks here: %v", err)
 	}
 	out := offerHook(t, home, exe, "y\n", true, false)
-	if want := "hook: claude SessionStart: added to " + ShellPath(link) + "\n"; !strings.HasSuffix(out, want) {
+	if want := "hook: claude: added to " + ShellPath(link) + "\n"; !strings.HasSuffix(out, want) {
 		t.Errorf("output does not end with %q:\n%s", want, out)
 	}
 	if fi, err := os.Lstat(link); err != nil {
@@ -340,22 +454,28 @@ func TestHookOfferFollowsSymlink(t *testing.T) {
 // without a terminal print the snippet alone, as they did before.
 func TestHookOfferDetailLine(t *testing.T) {
 	const exe = "/opt/anjir2/bin/anjir2"
-	detail := "hook: claude SessionStart: it runs " + ShellPath(exe) + " event session-start on clear, compact, startup and resume\n"
+	details := []string{
+		"hook: claude SessionStart: it runs " + ShellPath(exe) + " event session-start on clear, compact, startup and resume\n",
+		"hook: claude PreToolUse: it runs " + ShellPath(exe) + " event pre-tool-use before a pick-list question tool call\n",
+	}
 
 	home, _ := hookProfile(t)
 	out := offerHook(t, home, exe, "n\n", true, false)
-	si, di, qi := strings.Index(out, HookSnippet(exe)), strings.Index(out, detail), strings.Index(out, "[y/N] ")
-	if di < 0 {
-		t.Fatalf("output lacks the detail line %q:\n%s", detail, out)
-	}
-	if si < 0 || si > di {
-		t.Errorf("the detail line does not come after the snippet:\n%s", out)
-	}
-	if qi < 0 || di > qi {
-		t.Errorf("the detail line does not come before the question:\n%s", out)
-	}
-	if n := strings.Count(out, detail); n != 1 {
-		t.Errorf("the detail line is printed %d times:\n%s", n, out)
+	si, qi := strings.Index(out, HookSnippet(exe)), strings.Index(out, "[y/N] ")
+	for _, detail := range details {
+		di := strings.Index(out, detail)
+		if di < 0 {
+			t.Fatalf("output lacks the detail line %q:\n%s", detail, out)
+		}
+		if si < 0 || si > di {
+			t.Errorf("the detail line %q does not come after the snippet:\n%s", detail, out)
+		}
+		if qi < 0 || di > qi {
+			t.Errorf("the detail line %q does not come before the question:\n%s", detail, out)
+		}
+		if n := strings.Count(out, detail); n != 1 {
+			t.Errorf("the detail line %q is printed %d times:\n%s", detail, n, out)
+		}
 	}
 
 	for _, tc := range []struct {
@@ -372,8 +492,13 @@ func TestHookOfferDetailLine(t *testing.T) {
 			if !strings.Contains(out, HookSnippet(exe)) {
 				t.Errorf("output holds no snippet:\n%s", out)
 			}
-			if strings.Contains(out, detail) || strings.Contains(out, "[y/N] ") {
-				t.Errorf("a run that does not ask printed the detail line or a question:\n%s", out)
+			for _, detail := range details {
+				if strings.Contains(out, detail) {
+					t.Errorf("a run that does not ask printed the detail line %q:\n%s", detail, out)
+				}
+			}
+			if strings.Contains(out, "[y/N] ") {
+				t.Errorf("a run that does not ask printed a question:\n%s", out)
 			}
 		})
 	}

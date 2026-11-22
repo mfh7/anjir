@@ -9,7 +9,8 @@ import (
 )
 
 // fakeEventApp records the repository and stdin it was given and returns err.
-// For session-start it writes out to stdout and returns sessionErr.
+// For session-start it writes out to stdout and returns sessionErr; for
+// pre-tool-use it writes preOut to stdout and returns preErr.
 type fakeEventApp struct {
 	repo       string
 	stdin      io.Reader
@@ -18,6 +19,9 @@ type fakeEventApp struct {
 	out        string
 	sessionErr error
 	sessions   int
+	preOut     string
+	preErr     error
+	preTool    int
 }
 
 func (f *fakeEventApp) ForwardManagerTurn(_ context.Context, repo string, stdin io.Reader) error {
@@ -33,6 +37,14 @@ func (f *fakeEventApp) SessionStartContext(_ context.Context, repo string, stdin
 	f.stdin = stdin
 	io.WriteString(stdout, f.out)
 	return f.sessionErr
+}
+
+func (f *fakeEventApp) PreToolUseDecision(_ context.Context, repo string, stdin io.Reader, stdout io.Writer) error {
+	f.preTool++
+	f.repo = repo
+	f.stdin = stdin
+	io.WriteString(stdout, f.preOut)
+	return f.preErr
 }
 
 // useFakeEventApp puts f in place of the real App for the duration of the test.
@@ -188,5 +200,57 @@ func TestEventSessionStartNoRepositoryPrintsNothing(t *testing.T) {
 	}
 	if fake.sessions != 0 {
 		t.Errorf("App called %d times, want none", fake.sessions)
+	}
+}
+
+// TestEventPreToolUsePrintsWhatTheAppWrites: the decision the App writes goes to
+// stdout unchanged, nothing goes to stderr, the exit code is 0 and the App is
+// called once with the repository.
+func TestEventPreToolUsePrintsWhatTheAppWrites(t *testing.T) {
+	repo := initRepo(t)
+	t.Chdir(repo)
+	fake := &fakeEventApp{preOut: "{\"hookSpecificOutput\":{\"permissionDecision\":\"deny\"}}\n"}
+	useFakeEventApp(t, fake)
+
+	var code int
+	stdout, stderr := capture(t, func() { code = execute([]string{"event", "pre-tool-use"}) })
+	if code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+	if stdout != fake.preOut {
+		t.Errorf("stdout = %q, want %q", stdout, fake.preOut)
+	}
+	if stderr != "" {
+		t.Errorf("stderr = %q, want none", stderr)
+	}
+	if fake.preTool != 1 {
+		t.Errorf("App called %d times, want 1", fake.preTool)
+	}
+	if fake.repo == "" {
+		t.Error("App got an empty repository")
+	}
+}
+
+// TestEventPreToolUseAppErrorExitsZero: an error of the App goes to stderr as
+// "anjir2: event pre-tool-use: <error>", nothing goes to stdout, and the command
+// still returns nil (exit code 0), so a PreToolUse hook never blocks a call by
+// its own failure.
+func TestEventPreToolUseAppErrorExitsZero(t *testing.T) {
+	repo := initRepo(t)
+	t.Chdir(repo)
+	fake := &fakeEventApp{preErr: errors.New("ledger is a directory")}
+	useFakeEventApp(t, fake)
+
+	var code int
+	stdout, stderr := capture(t, func() { code = execute([]string{"event", "pre-tool-use"}) })
+	if code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+	want := "anjir2: event pre-tool-use: ledger is a directory"
+	if !strings.Contains(stderr, want) {
+		t.Errorf("stderr = %q, want it to contain %q", stderr, want)
+	}
+	if stdout != "" {
+		t.Errorf("stdout = %q, want none", stdout)
 	}
 }

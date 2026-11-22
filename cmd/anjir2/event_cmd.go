@@ -17,22 +17,23 @@ func init() {
 }
 
 // usageEvent is the one line a bad event command line returns.
-const usageEvent = "usage: anjir2 event manager-turn|session-start"
+const usageEvent = "usage: anjir2 event manager-turn|session-start|pre-tool-use"
 
 // eventApp is the operations the event command needs from the App.
 type eventApp interface {
 	ForwardManagerTurn(ctx context.Context, repo string, stdin io.Reader) error
 	SessionStartContext(ctx context.Context, repo string, stdin io.Reader, stdout io.Writer) error
+	PreToolUseDecision(ctx context.Context, repo string, stdin io.Reader, stdout io.Writer) error
 }
 
 // eventAppFor builds the App the event command runs on. A test replaces it, so
 // the command can be driven without a herdr.
 var eventAppFor = func() eventApp { return app.New(app.Opts{}) }
 
-// cmdEvent runs `anjir2 event manager-turn|session-start`. Both are Claude Code
-// hooks: the hook JSON is on stdin, and each subcommand exits 0 in every case,
-// so a hook never disturbs the session. Only a bad command line is a normal
-// usage error.
+// cmdEvent runs `anjir2 event manager-turn|session-start|pre-tool-use`. All
+// three are Claude Code hooks: the hook JSON is on stdin, and each subcommand
+// exits 0 in every case, so a hook never disturbs the session. Only a bad
+// command line is a normal usage error.
 func cmdEvent(ctx context.Context, args []string) error {
 	if len(args) != 1 {
 		return errors.New(usageEvent)
@@ -42,6 +43,8 @@ func cmdEvent(ctx context.Context, args []string) error {
 		return eventManagerTurn(ctx)
 	case "session-start":
 		return eventSessionStart(ctx)
+	case "pre-tool-use":
+		return eventPreToolUse(ctx)
 	}
 	return errors.New(usageEvent)
 }
@@ -75,6 +78,22 @@ func eventSessionStart(ctx context.Context) error {
 	}
 	if err := eventAppFor().SessionStartContext(ctx, repo, os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintf(os.Stderr, "anjir2: event session-start: %v\n", err)
+	}
+	return nil
+}
+
+// eventPreToolUse is the Claude Code PreToolUse hook of the manager's menu: the
+// decision of the App goes to stdout, and every error goes to stderr while the
+// hook still exits 0. Only the App's own deny stops a tool call; any other
+// outcome, an error included, lets the call through.
+func eventPreToolUse(ctx context.Context) error {
+	repo, err := repoRoot()
+	if err != nil {
+		// Not inside a repository: no ledger and no seat, so nothing to decide.
+		return nil
+	}
+	if err := eventAppFor().PreToolUseDecision(ctx, repo, os.Stdin, os.Stdout); err != nil {
+		fmt.Fprintf(os.Stderr, "anjir2: event pre-tool-use: %v\n", err)
 	}
 	return nil
 }
