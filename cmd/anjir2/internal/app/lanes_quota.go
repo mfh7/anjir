@@ -28,13 +28,20 @@ func (a *App) quotaReader(p config.Project) quota.Reader {
 	return a.opts.BuiltinQuota
 }
 
+// askBelow is the ask line a pick judges a lane by: the project's quota_ask for
+// the lane's model, which is 10 unless [models."<model>"] sets it (D-391,
+// D-398).
+func (a *App) askBelow(p config.Project) func(model string) int {
+	return p.QuotaAsk
+}
+
 // givenLane checks a lane that a flag, a ledger setting or the seat file named,
-// before the launch. A lane that is readable is kept even under the threshold:
-// the ask line for a low lane is a later part. A read that fails warns and
-// keeps the lane, so a broken check never refuses a launch (D-395 a). A lane
-// with no quota left falls back to the first candidate that is not the same
-// lane, in roster order (D-391 a, D-405 b); with no candidate left the launch
-// is refused. The bool reports a fallback lane.
+// before the launch. A lane that is readable is kept even under its ask line:
+// the ask step is QCHK2b. A read that fails warns and keeps the lane, so a
+// broken check never refuses a launch (D-395 a). A lane with no quota left
+// falls back to the first candidate that is not the same lane, in roster order
+// (D-391 a, D-405 b); with no candidate left the launch is refused. The bool
+// reports a fallback lane.
 func (a *App) givenLane(ctx context.Context, p config.Project, lane flow.Lane, candidates []config.Lane) (flow.Lane, bool, error) {
 	verdict, _, readErr := quota.Judge(ctx, a.quotaReader(p), config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort})
 	switch verdict {

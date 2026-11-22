@@ -52,12 +52,58 @@ func Judge(ctx context.Context, r Reader, lane config.Lane) (Verdict, Reading, e
 	return Readable, reading, nil
 }
 
-// PickLane returns the first lane that clears the threshold, plus a skip reason
-// for every lane it passed over and a warning for every lane whose quota could
-// not be read. A lane with no reading is taken; a lane whose read fails is
-// taken with a warning, so a broken check never refuses a launch. With no
-// reader every lane is assumed fine and the first lane is returned.
-func PickLane(ctx context.Context, r Reader, lanes []config.Lane, threshold int) (config.Lane, []string, []string, error) {
+// Under is one lane a pick passed over because it is under its ask line, with
+// the reading that said so. Line is the ask line the lane was judged by, 0 for
+// a lane with no quota left, which is skipped at any line.
+type Under struct {
+	Lane    config.Lane
+	Reading Reading
+	Line    int
+}
+
+// text is the skip reason of this lane, the same line a pick prints.
+func (u Under) text() string {
+	if u.Reading.Percent == 0 {
+		return fmt.Sprintf("%s/%s: 0 percent left", u.Lane.Harness, u.Lane.Model)
+	}
+	return fmt.Sprintf("%s/%s: %d percent, under its ask line %d", u.Lane.Harness, u.Lane.Model, u.Reading.Percent, u.Line)
+}
+
+// UnderError is a pick that found no lane at or above its ask line: every lane
+// it read is under its line, or has no quota left.
+type UnderError struct{ Lanes []Under }
+
+func (e *UnderError) Error() string {
+	texts := make([]string, len(e.Lanes))
+	for i, u := range e.Lanes {
+		texts[i] = u.text()
+	}
+	return "quota: no lane at or above its ask line: " + strings.Join(texts, "; ")
+}
+
+// AllEmpty reports that every lane it names has 0 percent left, so no lane can
+// run even with the user's answer.
+func (e *UnderError) AllEmpty() bool {
+	if len(e.Lanes) == 0 {
+		return false
+	}
+	for _, u := range e.Lanes {
+		if u.Reading.Percent > 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// PickLane returns the first lane that is at or above its ask line, plus a skip
+// reason for every lane it passed over and a warning for every lane whose quota
+// could not be read. A lane with no reading is taken; a lane whose read fails is
+// taken with a warning, so a broken check never refuses a launch. A lane with 0
+// percent left is never taken. askBelow gives the ask line of a model; nil means
+// 0 for every model, so nothing asks. With no reader every lane is assumed fine
+// and the first lane is returned. When no lane is taken the error is an
+// *UnderError naming every lane that was passed over.
+func PickLane(ctx context.Context, r Reader, lanes []config.Lane, askBelow func(model string) int) (config.Lane, []string, []string, error) {
 	if len(lanes) == 0 {
 		return config.Lane{}, nil, nil, errors.New("quota: no lanes")
 	}
@@ -65,6 +111,7 @@ func PickLane(ctx context.Context, r Reader, lanes []config.Lane, threshold int)
 		return lanes[0], nil, nil, nil
 	}
 	var skipped, warnings []string
+	var under []Under
 	for _, lane := range lanes {
 		verdict, reading, readErr := Judge(ctx, r, lane)
 		switch verdict {
@@ -74,10 +121,23 @@ func PickLane(ctx context.Context, r Reader, lanes []config.Lane, threshold int)
 			warnings = append(warnings, fmt.Sprintf("%s/%s: quota unreadable, launching anyway: %v", lane.Harness, lane.Model, readErr))
 			return lane, skipped, warnings, nil
 		}
-		if reading.Percent >= threshold {
-			return lane, skipped, warnings, nil
+		if verdict == Empty {
+			u := Under{Lane: lane, Reading: reading}
+			skipped = append(skipped, u.text())
+			under = append(under, u)
+			continue
 		}
-		skipped = append(skipped, fmt.Sprintf("%s/%s: %d percent under %d", lane.Harness, lane.Model, reading.Percent, threshold))
+		line := 0
+		if askBelow != nil {
+			line = askBelow(lane.Model)
+		}
+		if reading.Percent < line {
+			u := Under{Lane: lane, Reading: reading, Line: line}
+			skipped = append(skipped, u.text())
+			under = append(under, u)
+			continue
+		}
+		return lane, skipped, warnings, nil
 	}
-	return config.Lane{}, skipped, warnings, fmt.Errorf("quota: no lane at or above %d percent: %s", threshold, strings.Join(skipped, "; "))
+	return config.Lane{}, skipped, warnings, &UnderError{Lanes: under}
 }

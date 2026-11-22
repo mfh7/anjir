@@ -79,7 +79,18 @@ func TestJudgeVerdicts(t *testing.T) {
 	}
 }
 
-func TestPickLaneThresholdOrder(t *testing.T) {
+// askFixed is an askBelow that gives every model the same ask line.
+func askFixed(line int) func(string) int {
+	return func(string) int { return line }
+}
+
+// askLines is an askBelow that gives each model its own line, and 0 for a model
+// the table does not name.
+func askLines(lines map[string]int) func(string) int {
+	return func(model string) int { return lines[model] }
+}
+
+func TestPickLaneAskLineOrder(t *testing.T) {
 	ctx := context.Background()
 	lanes := []config.Lane{
 		{Harness: "a", Model: "m1"},
@@ -87,15 +98,15 @@ func TestPickLaneThresholdOrder(t *testing.T) {
 		{Harness: "c", Model: "m3"},
 	}
 
-	f := &fakeReader{percent: map[string]int{"m1": 19, "m2": 20, "m3": 21}}
-	lane, skipped, warnings, err := PickLane(ctx, f, lanes, 20)
+	f := &fakeReader{percent: map[string]int{"m1": 0, "m2": 40}}
+	lane, skipped, warnings, err := PickLane(ctx, f, lanes[:2], askFixed(10))
 	if err != nil {
 		t.Fatalf("PickLane: %v", err)
 	}
 	if lane.Model != "m2" {
-		t.Fatalf("picked %s, want m2", lane.Model)
+		t.Fatalf("picked %s, want m2 after the empty lane", lane.Model)
 	}
-	if want := []string{"a/m1: 19 percent under 20"}; !sameStrings(skipped, want) {
+	if want := []string{"a/m1: 0 percent left"}; !sameStrings(skipped, want) {
 		t.Fatalf("skipped %q, want %q", skipped, want)
 	}
 	if len(warnings) != 0 {
@@ -105,28 +116,97 @@ func TestPickLaneThresholdOrder(t *testing.T) {
 		t.Fatalf("read %q, want %q (each lane once, in order)", f.reads, want)
 	}
 
-	f = &fakeReader{percent: map[string]int{"m1": 20}}
-	lane, _, _, err = PickLane(ctx, f, lanes[:1], 20)
-	if err != nil || lane.Model != "m1" {
-		t.Fatalf("at the threshold: got %v %v, want m1 taken", lane, err)
+	f = &fakeReader{percent: map[string]int{"m1": 7, "m2": 40}}
+	lane, skipped, _, err = PickLane(ctx, f, lanes[:2], askFixed(10))
+	if err != nil || lane.Model != "m2" {
+		t.Fatalf("under the line: got %v %v, want m2", lane, err)
+	}
+	if want := []string{"a/m1: 7 percent, under its ask line 10"}; !sameStrings(skipped, want) {
+		t.Fatalf("skipped %q, want %q", skipped, want)
 	}
 
-	f = &fakeReader{percent: map[string]int{"m1": 12, "m2": 12}}
-	lane, skipped, _, err = PickLane(ctx, f, lanes[:2], 20)
-	if err == nil {
-		t.Fatalf("all under: got lane %v, want the no-lane error", lane)
+	f = &fakeReader{percent: map[string]int{"m1": 10}}
+	lane, skipped, _, err = PickLane(ctx, f, lanes[:1], askFixed(10))
+	if err != nil || lane.Model != "m1" || len(skipped) != 0 {
+		t.Fatalf("at the line: got %v %v skipped %q, want m1 taken", lane, err, skipped)
 	}
+
+	// An ask line of 0 asks nothing, and a lane with 0 percent left is still
+	// never taken.
+	f = &fakeReader{percent: map[string]int{"m1": 3}}
+	lane, skipped, _, err = PickLane(ctx, f, lanes[:1], askFixed(0))
+	if err != nil || lane.Model != "m1" || len(skipped) != 0 {
+		t.Fatalf("line 0: got %v %v skipped %q, want m1 taken", lane, err, skipped)
+	}
+	f = &fakeReader{percent: map[string]int{"m1": 0, "m2": 3}}
+	lane, skipped, _, err = PickLane(ctx, f, lanes[:2], nil)
+	if err != nil || lane.Model != "m2" {
+		t.Fatalf("nil askBelow: got %v %v, want m2", lane, err)
+	}
+	if want := []string{"a/m1: 0 percent left"}; !sameStrings(skipped, want) {
+		t.Fatalf("nil askBelow: skipped %q, want %q", skipped, want)
+	}
+
+	// Each model has its own line: 20 is under 25 on the first model and at 10
+	// on the second.
+	f = &fakeReader{percent: map[string]int{"m1": 20, "m2": 20}}
+	lane, skipped, _, err = PickLane(ctx, f, lanes[:2], askLines(map[string]int{"m1": 25, "m2": 10}))
+	if err != nil || lane.Model != "m2" {
+		t.Fatalf("per-model lines: got %v %v, want m2", lane, err)
+	}
+	if want := []string{"a/m1: 20 percent, under its ask line 25"}; !sameStrings(skipped, want) {
+		t.Fatalf("per-model lines: skipped %q, want %q", skipped, want)
+	}
+	if want := []string{"m1", "m2"}; !sameStrings(f.reads, want) {
+		t.Fatalf("read %q, want %q", f.reads, want)
+	}
+}
+
+func TestPickLaneNoneFitsUnderError(t *testing.T) {
+	ctx := context.Background()
+	lanes := []config.Lane{
+		{Harness: "a", Model: "m1"},
+		{Harness: "b", Model: "m2"},
+	}
+
+	f := &fakeReader{percent: map[string]int{"m1": 7, "m2": 0}}
+	lane, skipped, _, err := PickLane(ctx, f, lanes, askFixed(10))
 	if lane != (config.Lane{}) {
-		t.Fatalf("all under: got lane %v, want none", lane)
+		t.Fatalf("no lane fits: got lane %v, want none", lane)
 	}
-	for _, want := range []string{"quota: no lane at or above 20 percent", "a/m1: 12 percent under 20", "b/m2: 12 percent under 20"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error %v misses %q", err, want)
+	var ue *UnderError
+	if !errors.As(err, &ue) {
+		t.Fatalf("no lane fits: got error %v, want an *UnderError", err)
+	}
+	wantUnder := []Under{
+		{Lane: lanes[0], Reading: Reading{Percent: 7}, Line: 10},
+		{Lane: lanes[1], Reading: Reading{Percent: 0}},
+	}
+	if len(ue.Lanes) != len(wantUnder) {
+		t.Fatalf("UnderError.Lanes = %+v, want %+v", ue.Lanes, wantUnder)
+	}
+	for i := range wantUnder {
+		if ue.Lanes[i] != wantUnder[i] {
+			t.Errorf("UnderError.Lanes[%d] = %+v, want %+v", i, ue.Lanes[i], wantUnder[i])
 		}
 	}
-	want := []string{"a/m1: 12 percent under 20", "b/m2: 12 percent under 20"}
-	if !sameStrings(skipped, want) {
+	if want := "quota: no lane at or above its ask line: a/m1: 7 percent, under its ask line 10; b/m2: 0 percent left"; err.Error() != want {
+		t.Fatalf("error = %q, want %q", err.Error(), want)
+	}
+	if ue.AllEmpty() {
+		t.Errorf("AllEmpty = true, want false while one lane has 7 percent left")
+	}
+	if want := []string{"a/m1: 7 percent, under its ask line 10", "b/m2: 0 percent left"}; !sameStrings(skipped, want) {
 		t.Fatalf("skipped %q, want %q", skipped, want)
+	}
+
+	f = &fakeReader{percent: map[string]int{"m1": 0, "m2": 0}}
+	_, _, _, err = PickLane(ctx, f, lanes, askFixed(10))
+	if !errors.As(err, &ue) {
+		t.Fatalf("all empty: got error %v, want an *UnderError", err)
+	}
+	if !ue.AllEmpty() {
+		t.Errorf("AllEmpty = false, want true when every lane has 0 percent left")
 	}
 }
 
@@ -138,7 +218,7 @@ func TestPickLaneUnreadableIsWarning(t *testing.T) {
 	}
 	boom := errors.New("boom")
 	f := &fakeReader{errs: map[string]error{"m1": boom}}
-	lane, skipped, warnings, err := PickLane(ctx, f, lanes, 20)
+	lane, skipped, warnings, err := PickLane(ctx, f, lanes, askFixed(10))
 	if err != nil {
 		t.Fatalf("failed read must not refuse the launch, got %v", err)
 	}
@@ -156,14 +236,14 @@ func TestPickLaneUnreadableIsWarning(t *testing.T) {
 	}
 
 	f = &fakeReader{percent: map[string]int{"m1": 5}, errs: map[string]error{"m2": boom}}
-	lane, skipped, warnings, err = PickLane(ctx, f, lanes, 20)
+	lane, skipped, warnings, err = PickLane(ctx, f, lanes, askFixed(10))
 	if err != nil {
 		t.Fatalf("PickLane: %v", err)
 	}
 	if lane.Model != "m2" {
 		t.Fatalf("picked %q, want the unreadable lane after the skipped one", lane.Model)
 	}
-	if want := []string{"a/m1: 5 percent under 20"}; !sameStrings(skipped, want) {
+	if want := []string{"a/m1: 5 percent, under its ask line 10"}; !sameStrings(skipped, want) {
 		t.Fatalf("skipped %q, want %q", skipped, want)
 	}
 	if want := []string{"b/m2: quota unreadable, launching anyway: boom"}; !sameStrings(warnings, want) {
@@ -178,7 +258,7 @@ func TestPickLaneNoReaderTakesFirst(t *testing.T) {
 		{Harness: "b", Model: "m2"},
 	}
 
-	lane, skipped, warnings, err := PickLane(ctx, nil, lanes, 99)
+	lane, skipped, warnings, err := PickLane(ctx, nil, lanes, askFixed(99))
 	if err != nil || lane.Model != "m1" {
 		t.Fatalf("nil reader: got %v %v, want the first lane", lane, err)
 	}
@@ -186,11 +266,11 @@ func TestPickLaneNoReaderTakesFirst(t *testing.T) {
 		t.Fatalf("nil reader: skipped %q warnings %q, want none", skipped, warnings)
 	}
 
-	if _, _, _, err := PickLane(ctx, nil, nil, 20); err == nil || err.Error() != "quota: no lanes" {
+	if _, _, _, err := PickLane(ctx, nil, nil, askFixed(10)); err == nil || err.Error() != "quota: no lanes" {
 		t.Fatalf("empty list: got %v, want quota: no lanes", err)
 	}
 
-	lane, _, _, err = PickLane(ctx, Checker{}, lanes, 99)
+	lane, _, _, err = PickLane(ctx, Checker{}, lanes, askFixed(99))
 	if err != nil || lane.Model != "m1" {
 		t.Fatalf("checker without a command: got %v %v, want the first lane", lane, err)
 	}

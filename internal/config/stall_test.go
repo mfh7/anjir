@@ -73,7 +73,7 @@ func TestInitWritesOnlyTheKeysItDecides(t *testing.T) {
 		}
 	}
 	p, err := config.Load(dir)
-	if err != nil || p.StallAfterMinutes != 10 || p.QuotaThreshold != 20 {
-		t.Fatalf("Load after Init = %+v, %v; want the defaults 10 and 20", p, err)
+	if err != nil || p.StallAfterMinutes != 10 {
+		t.Fatalf("Load after Init = %+v, %v; want the stall default 10", p, err)
 	}
 }

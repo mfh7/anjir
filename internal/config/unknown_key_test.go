@@ -30,7 +30,7 @@ func TestLoadUnknownKeyStrictWithHint(t *testing.T) {
 	if err == nil {
 		t.Fatal("Load accepted an unknown key")
 	}
-	for _, want := range []string{`unknown key "future_key" in [models."c/d"]`, "it takes window, max_changed_lines or not_during", unknownKeyHint} {
+	for _, want := range []string{`unknown key "future_key" in [models."c/d"]`, "it takes window, max_changed_lines, not_during or quota_ask", unknownKeyHint} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q lacks %q", err, want)
 		}

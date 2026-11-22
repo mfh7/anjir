@@ -7,12 +7,20 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
+// defaultQuotaAsk is the percent left under which a run of a model is the
+// user's decision, when the model's table sets no quota_ask (D-391).
+const defaultQuotaAsk = 10
+
 // ModelOverride is one [models."<id>"] table: the context window, the
-// changed-line cap, and the weekly windows the model is not used in.
+// changed-line cap, the weekly windows the model is not used in, and the
+// percent left under which a run of the model asks the user.
 type ModelOverride struct {
 	Window          int      `toml:"window"`
 	MaxChangedLines int      `toml:"max_changed_lines"`
 	NotDuring       []string `toml:"not_during"`
+	// QuotaAsk is the ask line of this model. A pointer, because absent means
+	// the default 10 and an explicit 0 is refused.
+	QuotaAsk *int `toml:"quota_ask"`
 }
 
 // checkModels refuses a [models."<id>"] table with an unknown key, no key, a
@@ -21,7 +29,7 @@ func checkModels(p Project, md toml.MetaData, path string, uk *unknownKeys) erro
 	withUnknown := map[string]bool{}
 	for _, k := range md.Undecoded() {
 		if len(k) >= 2 && k[0] == "models" {
-			if err := uk.note(fmt.Sprintf("unknown key %q in [models.%q] in %s: it takes window, max_changed_lines or not_during", k[len(k)-1], k[1], path)); err != nil {
+			if err := uk.note(fmt.Sprintf("unknown key %q in [models.%q] in %s: it takes window, max_changed_lines, not_during or quota_ask", k[len(k)-1], k[1], path)); err != nil {
 				return err
 			}
 			withUnknown[k[1]] = true
@@ -37,8 +45,12 @@ func checkModels(p Project, md toml.MetaData, path string, uk *unknownKeys) erro
 		windowSet := md.IsDefined("models", id, "window")
 		capSet := md.IsDefined("models", id, "max_changed_lines")
 		notDuringSet := md.IsDefined("models", id, "not_during")
-		if !windowSet && !capSet && !notDuringSet && !withUnknown[id] {
-			return fmt.Errorf("[models.%q] in %s: it takes window, max_changed_lines or not_during", id, path)
+		askSet := md.IsDefined("models", id, "quota_ask")
+		if !windowSet && !capSet && !notDuringSet && !askSet && !withUnknown[id] {
+			return fmt.Errorf("[models.%q] in %s: it takes window, max_changed_lines, not_during or quota_ask", id, path)
+		}
+		if m.QuotaAsk != nil && (*m.QuotaAsk < 1 || *m.QuotaAsk > 100) {
+			return fmt.Errorf("[models.%q] in %s: quota_ask must be 1 to 100, got %d", id, path, *m.QuotaAsk)
 		}
 		if windowSet && m.Window <= 0 {
 			return fmt.Errorf("[models.%q] in %s: window must be a positive number of tokens, got %d", id, path, m.Window)
@@ -53,6 +65,17 @@ func checkModels(p Project, md toml.MetaData, path string, uk *unknownKeys) erro
 		}
 	}
 	return nil
+}
+
+// QuotaAsk returns the ask line of a model: the percent left under which a run
+// of the model is the user's decision (D-391). It is the model's quota_ask when
+// set, else 10. The key is the model string a lane carries, so two providers of
+// one model each have their own line (D-398).
+func (p Project) QuotaAsk(model string) int {
+	if m, ok := p.Models[model]; ok && m.QuotaAsk != nil {
+		return *m.QuotaAsk
+	}
+	return defaultQuotaAsk
 }
 
 // ModelWindows returns the project's window per model id, for ctxmeter. A

@@ -58,9 +58,8 @@ type Project struct {
 	BaseBranch   string `toml:"base_branch"`
 	// Remote is the git remote `anjir2 push` pushes the base branch to. Load
 	// sets "origin" when the key is absent.
-	Remote         string `toml:"remote,omitempty"`
-	QuotaCmd       string `toml:"quota_cmd"`
-	QuotaThreshold int    `toml:"quota_threshold"`
+	Remote   string `toml:"remote,omitempty"`
+	QuotaCmd string `toml:"quota_cmd"`
 	// NotifyCmd is the command run once per blocked episode of a seat pane, with
 	// the message as its last argument (D-75 Q2). Empty, the default, runs nothing.
 	NotifyCmd string `toml:"notify_cmd"`
@@ -145,12 +144,16 @@ func Load(repoRoot string) (Project, error) {
 func LoadForRead(repoRoot string) (Project, []string, error) {
 	uk := &unknownKeys{}
 	p, err := load(repoRoot, uk)
-	if err != nil {
+	var retired *retiredKeyError
+	if err != nil && !errors.As(err, &retired) {
 		return p, nil, err
 	}
 	warnings := make([]string, len(uk.msgs))
 	for i, m := range uk.msgs {
 		warnings[i] = m + unknownKeySuffix
+	}
+	if retired != nil {
+		warnings = append(warnings, retired.msg)
 	}
 	return p, warnings, nil
 }
@@ -220,11 +223,6 @@ func load(repoRoot string, uk *unknownKeys) (Project, error) {
 		p.Remote = "origin"
 	}
 
-	// Apply defaults for quota_threshold (percent left, default 20).
-	if p.QuotaThreshold == 0 {
-		p.QuotaThreshold = 20
-	}
-
 	// Apply the stall guard bound: 10 minutes when absent, 1 to 240 otherwise.
 	// An explicit 0 is an error, not "absent": md tells the two apart.
 	switch {
@@ -290,8 +288,24 @@ func load(repoRoot string, uk *unknownKeys) (Project, error) {
 		return p, err
 	}
 
+	if md.IsDefined("quota_threshold") {
+		return p, &retiredKeyError{msg: retiredQuotaThreshold(configPath)}
+	}
+
 	return p, nil
 }
+
+// retiredQuotaThreshold is the message an old quota_threshold key gets: the key
+// is retired, and the ask line of a model now decides (D-661).
+func retiredQuotaThreshold(path string) string {
+	return fmt.Sprintf("quota_threshold in %s is retired: a lane is skipped at 0 percent left and asks the user under its [models.\"<model>\"] quota_ask line (default 10); remove the key", path)
+}
+
+// retiredKeyError is a project.toml key this version retired: Load refuses it,
+// LoadForRead reports it as a warning.
+type retiredKeyError struct{ msg string }
+
+func (e *retiredKeyError) Error() string { return e.msg }
 
 // DetectTestCmd detects the appropriate test command for a repository.
 // It returns:
@@ -391,8 +405,7 @@ func Init(repoRoot string, ask func(prompt string) (string, error)) (Project, er
 
 	// Encode only the keys Init decides. Writing the optional keys with their zero
 	// values would turn "absent" into an explicit 0, which Load refuses for
-	// stall_after_minutes and worker_timeout_minutes, and silently defaults
-	// for quota_threshold.
+	// stall_after_minutes and worker_timeout_minutes.
 	initial := struct {
 		TestCmd      string `toml:"test_cmd"`
 		WorktreesDir string `toml:"worktrees_dir"`

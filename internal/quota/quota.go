@@ -28,8 +28,6 @@ type Checker struct {
 	// Cmd is the quota command. Split into argv without a shell (whitespace
 	// split, with simple double-quote support). Empty means no check.
 	Cmd string
-	// Threshold is the minimum percent remaining for a lane to qualify.
-	Threshold int
 	// Run executes argv with the given extra environment and returns stdout.
 	// When nil, os/exec is used with a 10 second timeout.
 	Run func(ctx context.Context, argv []string, env []string) (stdout string, err error)

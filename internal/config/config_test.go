@@ -418,7 +418,6 @@ func TestLoadQuotaAndRoster(t *testing.T) {
 		configPath := filepath.Join(anjirDir, "project.toml")
 		content := `test_cmd = "go test ./..."
 quota_cmd = "capacity.sh"
-quota_threshold = 30
 
 [[roster]]
 harness = "pi"
@@ -438,9 +437,6 @@ model = "gpt-5"
 		}
 		if p.QuotaCmd != "capacity.sh" {
 			t.Errorf("QuotaCmd = %q, want capacity.sh", p.QuotaCmd)
-		}
-		if p.QuotaThreshold != 30 {
-			t.Errorf("QuotaThreshold = %d, want 30", p.QuotaThreshold)
 		}
 		if len(p.Roster) != 2 {
 			t.Fatalf("Roster has %d lanes, want 2", len(p.Roster))
@@ -467,9 +463,6 @@ model = "gpt-5"
 		}
 		if p.QuotaCmd != "" {
 			t.Errorf("QuotaCmd = %q, want empty", p.QuotaCmd)
-		}
-		if p.QuotaThreshold != 20 {
-			t.Errorf("QuotaThreshold = %d, want default 20", p.QuotaThreshold)
 		}
 		if len(p.Roster) != 0 {
 			t.Errorf("Roster = %v, want empty", p.Roster)

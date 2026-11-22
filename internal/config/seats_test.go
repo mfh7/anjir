@@ -96,11 +96,11 @@ func TestSeatOverrideChangesOnlyTheKeysItSets(t *testing.T) {
 }
 
 func TestSeatsSectionAbsentLoadsAsBefore(t *testing.T) {
-	p, err := loadSeats(t, "quota_threshold = 30\n[[roster]]\nharness = \"pi\"\nmodel = \"m2\"\n")
+	p, err := loadSeats(t, "[[roster]]\nharness = \"pi\"\nmodel = \"m2\"\n")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.QuotaThreshold != 30 || len(p.Roster) != 1 || p.Roster[0] != (config.Lane{Harness: "pi", Model: "m2"}) {
+	if len(p.Roster) != 1 || p.Roster[0] != (config.Lane{Harness: "pi", Model: "m2"}) {
 		t.Errorf("Load = %+v, want the same fields as before seats", p)
 	}
 	if s, _ := p.Seat("code-writer"); s.Lane != (config.Lane{}) {

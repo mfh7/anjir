@@ -67,7 +67,7 @@ func TestRunRosterLaneSkippedByQuota(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if want := "skipped lane: claude/m1: 5 percent under 20\n"; stderr.String() != want {
+	if want := "skipped lane: claude/m1: 5 percent, under its ask line 10\n"; stderr.String() != want {
 		t.Errorf("stderr = %q, want %q", stderr.String(), want)
 	}
 	runs, err := openLedger(t, repo).Runs(id)
@@ -85,8 +85,8 @@ func TestRunNoRosterLaneQualifiesRefuses(t *testing.T) {
 	a, _, repo := rosterRepo(t, quota, rosterLane("claude", "m1"), &stderr)
 
 	_, err := a.Run(context.Background(), repo, flow.Request{Title: "Roster", Prompt: "work"})
-	if err == nil || !strings.Contains(err.Error(), "no lane at or above 20 percent") {
-		t.Fatalf("Run error = %v, want no lane at or above 20 percent", err)
+	if err == nil || !strings.Contains(err.Error(), "no lane at or above its ask line") {
+		t.Fatalf("Run error = %v, want no lane at or above its ask line", err)
 	}
 	if tasks, err := a.List(repo); err != nil || len(tasks) != 0 {
 		t.Fatalf("tasks = %+v, %v; want none", tasks, err)

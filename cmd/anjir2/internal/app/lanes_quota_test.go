@@ -91,7 +91,7 @@ func TestRunOptsQuotaReaderWins(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if want := "skipped lane: claude/m1: 5 percent under 20\n"; stderr.String() != want {
+	if want := "skipped lane: claude/m1: 5 percent, under its ask line 10\n"; stderr.String() != want {
 		t.Errorf("stderr = %q, want %q", stderr.String(), want)
 	}
 	runs, err := openLedger(t, repo).Runs(id)
