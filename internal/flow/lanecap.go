@@ -66,7 +66,9 @@ func offReason(primary Lane, alts []Lane, off func(model string, now time.Time) 
 }
 
 // pickReviewLane sets the reviewer lane of the review round about to start;
-// a cap is checked only there, never for a fix's verification (D-223).
+// a cap is checked only there, never for a fix's verification (D-223). A lane
+// whose provider blocked it less than laneBlockTTL ago is skipped, with one
+// "lane" event for each skip.
 func (t *taskState) pickReviewLane(ctx context.Context, d Deps) error {
 	caps := t.p.ModelCaps()
 	now := d.clock()
@@ -74,6 +76,13 @@ func (t *taskState) pickReviewLane(ctx context.Context, d Deps) error {
 	if len(caps) == 0 && t.req.ReviewerOverCap == "" && !anyLaneOff(t.req.Reviewer, t.req.ReviewerAlts, off, now) {
 		return nil
 	}
+	// A block of the primary is the review round's business (reviewLanes); the
+	// pick only keeps a blocked alternative out of the alternatives it weighs.
+	blocks := d.laneBlocks(t.id, t.req.ReviewerAlts)
+	blocked, alts := partitionLanes(t.req.ReviewerAlts, blocks)
+	note := t.noter(d)
+	// The pick belongs to the code review, so its skip lines name that round.
+	skip := func(b laneBlock) error { return note("lane", skipLine("review", b)) }
 	changed, err := d.Git.ChangedLines(t.dir, t.base)
 	if err != nil {
 		window, primaryOff := laneWindow(t.req.Reviewer, off, now)
@@ -82,32 +91,42 @@ func (t *taskState) pickReviewLane(ctx context.Context, d Deps) error {
 			return nil
 		}
 		laneCapNotice(fmt.Sprintf("anjir2: count the changed lines of %s: %v; the stored reviewer lane is not during %s", t.id, err, window))
-		for _, alt := range t.req.ReviewerAlts {
+		for i, alt := range t.req.ReviewerAlts {
+			if _, isBlocked := blocks[laneID(alt)]; isBlocked {
+				continue
+			}
 			if _, altOff := laneWindow(alt, off, now); altOff {
 				continue
 			}
 			if caps[alt.Model] != 0 {
 				continue
 			}
+			if err := noteSkipsBetween(t.req.ReviewerAlts, -1, i, blocks, skip); err != nil {
+				return err
+			}
 			line := fmt.Sprintf("lane review %s -> %s: not during %s",
 				laneName(t.req.Reviewer.Harness, t.req.Reviewer.Model), laneName(alt.Harness, alt.Model), window)
-			if err := t.noter(d)("lane", line); err != nil {
+			if err := note("lane", line); err != nil {
 				return err
 			}
 			t.req.Reviewer, t.req.ReviewerActor = alt, alt.Actor
 			return nil
 		}
-		cause := fmt.Errorf("no reviewer lane fits: the changed-line count failed (%v) and %s is not during %s",
-			err, laneName(t.req.Reviewer.Harness, t.req.Reviewer.Model), window)
+		cause := fmt.Errorf("no reviewer lane fits: the changed-line count failed (%v) and %s is not during %s%s",
+			err, laneName(t.req.Reviewer.Harness, t.req.Reviewer.Model), window, skippedSuffix(blocked))
 		return t.fail(ctx, d, cause.Error(), outside(cause))
 	}
-	lane, line, ok := pickReviewLane(t.req.Reviewer, t.req.ReviewerAlts, caps, changed, t.req.ReviewerOverCap, off, now)
+	lane, line, ok := pickReviewLane(t.req.Reviewer, alts, caps, changed, t.req.ReviewerOverCap, off, now)
 	if !ok {
-		cause := fmt.Errorf("no reviewer lane fits %d changed lines (caps: %s)%s", changed, capsText(caps), offReason(t.req.Reviewer, t.req.ReviewerAlts, off, now))
+		cause := fmt.Errorf("no reviewer lane fits %d changed lines (caps: %s)%s%s", changed, capsText(caps), offReason(t.req.Reviewer, alts, off, now), skippedSuffix(blocked))
 		return t.fail(ctx, d, cause.Error(), outside(cause))
 	}
-	note := t.noter(d)
 	if line != "" {
+		if lane != t.req.Reviewer {
+			if err := noteSkipsBetween(t.req.ReviewerAlts, -1, laneIndexOf(t.req.ReviewerAlts, lane), blocks, skip); err != nil {
+				return err
+			}
+		}
 		if err := note("lane", line); err != nil {
 			return err
 		}
