@@ -64,11 +64,11 @@ model = "opus"
 models = ["opus", "zai/glm-5.3"]
 
 # Lane of the doc-reviewer seat: the same as the code-reviewer lane, so its model differs
-# from the doc-writer's (opus).
+# from the doc-writer's (opus). GLM 5.3 added as the Sol replacement, zai first outside peak hours (D-653).
 [seats.doc-reviewer]
 harness = "pi"
 model = "openai/gpt-6.1-sol"
-models = ["openai/gpt-6.1-sol"]
+models = ["openai/gpt-6.1-sol", "zai/glm-5.3", "kenari/glm-5-3"]
 
 # The user's language (LANG1, D-370); the seats keep the default English (U-11)
 [language]
