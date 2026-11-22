@@ -21,10 +21,31 @@ const (
 
 // countStrip is the strip of a wide frame as parts, cut to width cells: the
 // label and the counts of running, applying, ready, open-decision and landed
-// tasks. n counts the NEEDS YOU items, the seat waits and the open decisions. A
-// working task whose "land" stage is active is applying, every other working
-// task is running.
+// tasks. The label counts the NEEDS YOU items, the seat waits and the open
+// decisions. A working task whose "land" stage is active is applying, every
+// other working task is running.
 func countStrip(s board.Snapshot, width int) []part {
+	return countStripParts(s, "landed today", width, func(c stripCount) bool {
+		return !c.optional || c.n > 0
+	})
+}
+
+// stripCount is one count of the count strip: the number it shows and that
+// number as a part, with the style its count gets. optional marks a count the
+// wide strip draws only when it is not zero; the narrow strip leaves every
+// count at zero out.
+type stripCount struct {
+	n        int
+	part     part
+	optional bool
+}
+
+// stripCounts are the count strip's counts in screen order: running, applying,
+// ready, open decisions and landed tasks. A working task whose "land" stage is
+// active is applying, every other working task is running. landed is how the
+// landed count names itself after its number: "landed today" in a wide strip,
+// "today" in a narrow one.
+func stripCounts(s board.Snapshot, landed string) []stripCount {
 	working := groupItems(s, board.GroupWorking)
 	ready := groupItems(s, board.GroupReady)
 	running, applying := 0, 0
@@ -35,34 +56,44 @@ func countStrip(s board.Snapshot, width int) []part {
 		}
 		running++
 	}
-	label, labelSGR := " NOTHING OPEN ", stripIdle
+	return []stripCount{
+		{running, part{fmt.Sprintf("▸ %d running", running), countSGR(running, stripRun)}, false},
+		{applying, part{fmt.Sprintf("↻ %d applying", applying), stripRun}, true},
+		{len(ready), part{fmt.Sprintf("◆ %d ready", len(ready)), countSGR(len(ready), stripReady)}, false},
+		{len(s.Questions), part{decisionItem(len(s.Questions)), countSGR(len(s.Questions), stripDecide)}, false},
+		{s.LandedToday, part{fmt.Sprintf("✓ %d %s", s.LandedToday, landed), green}, true},
+	}
+}
+
+// stripLabel is the strip's label: " NEEDS YOU <n> " in reverse red while n
+// rows wait for the user, " NEEDS YOU 0 " dim while tasks run or wait to land,
+// " NOTHING OPEN " in reverse green otherwise.
+func stripLabel(s board.Snapshot) part {
 	if n := needsCount(s); n > 0 {
-		label, labelSGR = fmt.Sprintf(" NEEDS YOU %d ", n), stripNeeds
-	} else if len(working) > 0 || len(ready) > 0 {
-		label, labelSGR = " NEEDS YOU 0 ", dim
+		return part{fmt.Sprintf(" NEEDS YOU %d ", n), stripNeeds}
 	}
-	items := []part{
-		{fmt.Sprintf("▸ %d running", running), countSGR(running, stripRun)},
+	if len(groupItems(s, board.GroupWorking)) > 0 || len(groupItems(s, board.GroupReady)) > 0 {
+		return part{" NEEDS YOU 0 ", dim}
 	}
-	if applying > 0 {
-		items = append(items, part{fmt.Sprintf("↻ %d applying", applying), stripRun})
-	}
-	items = append(items,
-		part{fmt.Sprintf("◆ %d ready", len(ready)), countSGR(len(ready), stripReady)},
-		part{decisionItem(len(s.Questions)), countSGR(len(s.Questions), stripDecide)},
-	)
-	if s.LandedToday > 0 {
-		items = append(items, part{fmt.Sprintf("✓ %d landed today", s.LandedToday), green})
-	}
-	parts := []part{{label, labelSGR}}
+	return part{" NOTHING OPEN ", stripIdle}
+}
+
+// countStripParts is a strip as parts, cut to width cells: the label, then the
+// counts keep accepts, three blanks apart. The label never goes, and whole
+// counts drop from the right end.
+func countStripParts(s board.Snapshot, landed string, width int, keep func(stripCount) bool) []part {
+	parts := []part{stripLabel(s)}
 	w := partsWidth(parts)
-	for _, it := range items {
-		n := 3 + partsWidth([]part{it})
+	for _, c := range stripCounts(s, landed) {
+		if !keep(c) {
+			continue
+		}
+		n := 3 + partsWidth([]part{c.part})
 		if w+n > width {
 			break
 		}
 		w += n
-		parts = append(parts, part{"   ", ""}, it)
+		parts = append(parts, part{"   ", ""}, c.part)
 	}
 	return parts
 }
