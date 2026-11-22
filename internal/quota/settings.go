@@ -1,0 +1,95 @@
+package quota
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+)
+
+// CredentialSource is one [credential.<provider>.<harness>] table: where the
+// credential of that pair comes from. Exactly one kind of value is used:
+// file with token, key_file, env, or config_dirs.
+type CredentialSource struct {
+	File       string   `toml:"file"`
+	Token      string   `toml:"token"`
+	Expires    string   `toml:"expires"`
+	KeyFile    string   `toml:"key_file"`
+	Env        string   `toml:"env"`
+	ConfigDirs []string `toml:"config_dirs"`
+}
+
+// Settings is the per-user quota file: the quota command override and the
+// credential sources per provider and harness.
+type Settings struct {
+	Cmd         string                                 `toml:"cmd"`
+	Credentials map[string]map[string]CredentialSource `toml:"credential"`
+}
+
+// SettingsPath returns the per-user quota file under home.
+func SettingsPath(home string) string {
+	return filepath.Join(home, ".anjir2", "quota.toml")
+}
+
+// LoadSettings reads the per-user quota file for home. A missing file gives an
+// empty Settings and no warning. A TOML syntax error names the path. An unknown
+// key is a warning, not an error: a broken per-user file must not block a
+// launch. LoadSettings reads only quota.toml, never a credential file.
+func LoadSettings(home string) (Settings, []string, error) {
+	path := SettingsPath(home)
+	if _, err := os.Stat(path); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return Settings{}, nil, nil
+		}
+		return Settings{}, nil, fmt.Errorf("%s: %w", path, err)
+	}
+	var s Settings
+	md, err := toml.DecodeFile(path, &s)
+	if err != nil {
+		return Settings{}, nil, fmt.Errorf("%s: %w", path, err)
+	}
+	var warnings []string
+	for _, k := range md.Undecoded() {
+		warnings = append(warnings, unknownKeyWarning(path, k))
+	}
+	sort.Strings(warnings)
+	s.expandHome(home)
+	return s, warnings, nil
+}
+
+// unknownKeyWarning names one key the file does not take and the table it sits
+// in.
+func unknownKeyWarning(path string, k toml.Key) string {
+	if len(k) >= 4 && k[0] == "credential" {
+		return fmt.Sprintf("%s: unknown key %q in [credential.%s.%s]: it takes file, token, expires, key_file, env or config_dirs", path, k[len(k)-1], k[1], k[2])
+	}
+	return fmt.Sprintf("%s: unknown key %q at the top level: it takes cmd and [credential.<provider>.<harness>]", path, k[len(k)-1])
+}
+
+// expandHome expands a leading "~/" against home; every other path is kept.
+func expandHome(p, home string) string {
+	if strings.HasPrefix(p, "~/") {
+		return filepath.Join(home, p[2:])
+	}
+	return p
+}
+
+// expandHome rewrites the path values of every source against home.
+func (s *Settings) expandHome(home string) {
+	for provider, harnesses := range s.Credentials {
+		for harness, src := range harnesses {
+			src.File = expandHome(src.File, home)
+			src.KeyFile = expandHome(src.KeyFile, home)
+			for i, dir := range src.ConfigDirs {
+				src.ConfigDirs[i] = expandHome(dir, home)
+			}
+			harnesses[harness] = src
+		}
+		s.Credentials[provider] = harnesses
+	}
+}
