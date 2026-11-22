@@ -49,10 +49,9 @@ func TestBoardOnceRealLedger(t *testing.T) {
 		"task  title",
 		"T-1   add the board",
 		"one-shot",
-		"ledger  ",
-		" T-1 dispatch",
 		" NEEDS YOU 0 ",
 		"▸ 1 running",
+		" ↑↓ select",
 	} {
 		if !strings.Contains(frame, want) {
 			t.Errorf("frame lacks %q:\n%s", want, frame)

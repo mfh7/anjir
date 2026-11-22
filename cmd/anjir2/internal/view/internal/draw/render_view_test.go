@@ -11,7 +11,8 @@ import (
 // wide pane draws the grid, the 80-column one with a selection the by-name rows
 // (the grid plus its gutter does not fit), the compact one the by-name rows.
 func TestRenderViewGoldenFrames(t *testing.T) {
-	// The fixed lines above and below the body, per size.
+	// The fixed lines above and below the body, per size. A wide frame has the
+	// blank line under the strip above the body and only the footer below it.
 	top := map[int][]string{
 		100: {"ʕ•ᴥ•ʔ shop                                                                    watchdog ○ off   14:05",
 			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
@@ -23,14 +24,8 @@ func TestRenderViewGoldenFrames(t *testing.T) {
 			"seats ? mgr  ✗ arch  ● writer ×2  ○ reviewer"},
 	}
 	bottom := map[int][]string{
-		100: {"",
-			"landed  T-3 · T-2 · T-1   closed  T-5",
-			"ledger  14:04 T-7 dispatch · 14:04 T-6 test · 14:04 T-6 dispatch · 14:03 T-4 escalate",
-			" ↑↓ select   enter details   esc back   q quit                                         board 100×40"},
-		80: {"",
-			"landed  T-3 · T-2 · T-1   closed  T-5",
-			"ledger  14:04 T-7 dispatch · 14:04 T-6 test · 14:04 T-6 dispatch",
-			" ↑↓ select   enter details   esc back   q quit                      board 80×24"},
+		100: {" ↑↓ select   enter details   esc back   q quit                                         board 100×40"},
+		80:  {" ↑↓ select   enter details   esc back   q quit                      board 80×24"},
 		60: {"landed  T-3 · T-2 · T-1   closed  T-5",
 			"watchdog: running (heartbeat 12s ago)"},
 	}

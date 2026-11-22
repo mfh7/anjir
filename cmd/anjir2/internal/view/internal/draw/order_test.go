@@ -54,7 +54,7 @@ func itemIDs(items []board.Item) []string {
 	return ids
 }
 
-// stripLine is the plain text of the row that starts with label.
+// lineWithPrefix is the plain text of the row that starts with label.
 func lineWithPrefix(frame, label string) string {
 	for _, line := range strings.Split(frame, "\n") {
 		if strings.HasPrefix(line, label) {
@@ -62,6 +62,16 @@ func lineWithPrefix(frame, label string) string {
 		}
 	}
 	return ""
+}
+
+// lineText is one line drawn by the frame's own path, cut and styled by fit:
+// "" when the line has no row. A wide frame no longer draws the landed line and
+// the ledger line, so the tests of those lines build them here.
+func lineText(rows []row, width int, color bool) string {
+	if len(rows) == 0 {
+		return ""
+	}
+	return fit(rows[0].parts, width, color)
 }
 
 // TestDoneClosedNewestFirst: DONE and CLOSED are ordered newest end time first,
@@ -87,9 +97,8 @@ func TestDoneClosedNewestFirst(t *testing.T) {
 	}
 
 	// The landed line holds both groups in that order.
-	frame := Render(s, 100, 40, frameNow(), false)
 	want := "landed  T-290 · T-291 · T-288   closed  T-102 · T-101 · T-100"
-	if got := lineWithPrefix(frame, "landed"); got != want {
+	if got := lineText(landedRow(s, LineWidth(100)), LineWidth(100), false); got != want {
 		t.Errorf("landed line\n got: %q\nwant: %q", got, want)
 	}
 }
@@ -99,13 +108,11 @@ func TestDoneClosedNewestFirst(t *testing.T) {
 // a board with only a closed task starts the line "closed".
 func TestLandedLineClosedPart(t *testing.T) {
 	// frameSnapshot's only closed task is among the five newest finished.
-	frame := Render(frameSnapshot(), 100, 40, frameNow(), false)
-	if got := lineWithPrefix(frame, "landed"); got != "landed  T-3 · T-2 · T-1   closed  T-5" {
+	if got := lineText(landedRow(frameSnapshot(), LineWidth(100)), LineWidth(100), false); got != "landed  T-3 · T-2 · T-1   closed  T-5" {
 		t.Errorf("frameSnapshot landed line: %q", got)
 	}
 	// orphanSnapshot has five DONE newer than every CLOSED task.
-	frame = Render(orphanSnapshot(), 100, 40, frameNow(), false)
-	if got := lineWithPrefix(frame, "landed"); got != "landed  T-3 · T-13 · T-2 · T-12 · T-1" {
+	if got := lineText(landedRow(orphanSnapshot(), LineWidth(100)), LineWidth(100), false); got != "landed  T-3 · T-13 · T-2 · T-12 · T-1" {
 		t.Errorf("orphanSnapshot landed line: %q", got)
 	}
 	// Only a closed task: the line starts "closed".
@@ -115,7 +122,7 @@ func TestLandedLineClosedPart(t *testing.T) {
 	for i := range s.Groups[0].Items {
 		s.Groups[0].Items[i].Status = "closed"
 	}
-	if got := lineWithPrefix(Render(s, 100, 40, frameNow(), false), "closed"); got != "closed  T-2" {
+	if got := lineText(landedRow(s, LineWidth(100)), LineWidth(100), false); got != "closed  T-2" {
 		t.Errorf("closed-only landed line: %q", got)
 	}
 }
@@ -126,14 +133,20 @@ var landedLineRE = regexp.MustCompile(
 	`^(landed  T-\d+( · T-\d+)*(   closed  T-\d+( · T-\d+)*)?|closed  T-\d+( · T-\d+)*)$`)
 
 // TestLandedIdsDroppedWhole: at a narrow width the landed ids go whole from the
-// end, never cut, and the line is never wider than the frame's lines.
+// end, never cut, and the line is never wider than the frame's lines; from 61
+// cells on the line is built by landedRow, since a wide frame draws none.
 func TestLandedIdsDroppedWhole(t *testing.T) {
 	s := finishedSnapshot()
 	for w := 20; w <= 100; w++ {
-		frame := Render(s, w, 40, frameNow(), false)
-		got := lineWithPrefix(frame, "landed")
-		if got == "" {
-			got = lineWithPrefix(frame, "closed")
+		var got, frame string
+		if w >= wideWidth {
+			got = lineText(landedRow(s, LineWidth(w)), LineWidth(w), false)
+		} else {
+			frame = Render(s, w, 40, frameNow(), false)
+			got = lineWithPrefix(frame, "landed")
+			if got == "" {
+				got = lineWithPrefix(frame, "closed")
+			}
 		}
 		if got == "" {
 			t.Fatalf("width %d: no landed line:\n%s", w, frame)
@@ -148,7 +161,9 @@ func TestLandedIdsDroppedWhole(t *testing.T) {
 }
 
 // TestLedgerLineNewestFirst: the ledger line holds the newest entries first,
-// each as "<HH:MM> <task> <kind>", whole entries as many as fit.
+// each as "<HH:MM> <task> <kind>", whole entries as many as fit. A wide frame
+// draws no ledger line, so the 100 and 80-cell lines are built by ledgerRow and
+// the 60-cell one comes from the narrow frame.
 func TestLedgerLineNewestFirst(t *testing.T) {
 	s := frameSnapshot()
 	for _, tc := range []struct {
@@ -159,8 +174,13 @@ func TestLedgerLineNewestFirst(t *testing.T) {
 		{80, "ledger  14:04 T-7 dispatch · 14:04 T-6 test · 14:04 T-6 dispatch"},
 		{60, "ledger  14:04 T-7 dispatch · 14:04 T-6 test"},
 	} {
-		frame := Render(s, tc.width, 40, frameNow(), false)
-		if got := lineWithPrefix(frame, "ledger"); got != tc.want {
+		var got string
+		if tc.width >= wideWidth {
+			got = lineText(ledgerRow(s, LineWidth(tc.width), frameNow()), LineWidth(tc.width), false)
+		} else {
+			got = lineWithPrefix(Render(s, tc.width, 40, frameNow(), false), "ledger")
+		}
+		if got != tc.want {
 			t.Errorf("width %d:\n got %q\nwant %q", tc.width, got, tc.want)
 		}
 	}
@@ -171,10 +191,10 @@ func TestLedgerLineKindColors(t *testing.T) {
 	s := board.Snapshot{Repo: "/r/x", Activity: []board.Entry{
 		{Time: at(13, 10, 0), Task: "T-1", Kind: "escalate", Line: "x"},
 	}}
-	frame := Render(s, 100, 24, frameNow(), true)
+	line := lineText(ledgerRow(s, LineWidth(100), frameNow()), LineWidth(100), true)
 	want := dim + "13:10" + reset + bold + " T-1" + reset + kindSGR["escalate"] + " escalate" + reset
-	if !strings.Contains(frame, want) {
-		t.Errorf("colored entry missing:\n%q", frame)
+	if !strings.Contains(line, want) {
+		t.Errorf("colored entry missing:\n%q", line)
 	}
 }
 
@@ -182,18 +202,19 @@ func TestLedgerLineKindColors(t *testing.T) {
 // dim.
 func TestLedgerLineEmpty(t *testing.T) {
 	s := board.Snapshot{Repo: "/r/x"}
-	frame := Render(s, 100, 24, frameNow(), true)
-	if !strings.Contains(frame, dim+"  no events yet"+reset) {
-		t.Errorf("no-events text not dim:\n%q", frame)
+	line := lineText(ledgerRow(s, LineWidth(100), frameNow()), LineWidth(100), true)
+	if !strings.Contains(line, dim+"  no events yet"+reset) {
+		t.Errorf("no-events text not dim:\n%q", line)
 	}
-	if plain := Render(s, 100, 24, frameNow(), false); !strings.Contains(plain, "ledger  no events yet") {
-		t.Errorf("plain frame lacks the no-events text: %q", plain)
+	if plain := lineText(ledgerRow(s, LineWidth(100), frameNow()), LineWidth(100), false); !strings.Contains(plain, "ledger  no events yet") {
+		t.Errorf("plain ledger line lacks the no-events text: %q", plain)
 	}
 }
 
 // TestFinishedTasksAreNotSelectable: the ids of the landed line have no grid or
 // by-name row, so the cursor never lands on one; a selection that names one
-// marks no row.
+// marks no row. The landed line is read from the narrow frame, the only one that
+// draws it.
 func TestFinishedTasksAreNotSelectable(t *testing.T) {
 	s := finishedSnapshot()
 	room := BodyRoom(s, 60, 40)
@@ -208,7 +229,7 @@ func TestFinishedTasksAreNotSelectable(t *testing.T) {
 		t.Errorf("a landed id is marked:\n%s", got)
 	}
 	// The landed line itself is unchanged by the selection.
-	if got := lineWithPrefix(RenderView(s, View{Selected: "T-290"}, 80, 40, frameNow(), false), "landed"); got != "landed  T-290 · T-291 · T-288   closed  T-102 · T-101 · T-100" {
+	if got := lineWithPrefix(RenderView(s, View{Selected: "T-290"}, 60, 40, frameNow(), false), "landed"); got != "landed  T-290 · T-291 · T-288   closed  T-102 · T-101" {
 		t.Errorf("landed line changed: %q", got)
 	}
 }

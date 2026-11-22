@@ -56,9 +56,9 @@ func fixture() (board.Snapshot, time.Time) {
 	return s, at(14, 5, 9)
 }
 
-// TestRenderGolden: the whole full frame at 80 by 24: the one-line header, the
-// open tasks as a grid (its stages are all "-", the fixture has none), then
-// the landed line and the ledger line, newest first.
+// TestRenderGolden: the whole full frame at 80 by 24: the wide header, the
+// count strip, the blank line under it, the open tasks as a grid (its stages are
+// all "-", the fixture has none), and the footer.
 func TestRenderGolden(t *testing.T) {
 	s, now := fixture()
 	want := strings.Join([]string{
@@ -70,9 +70,6 @@ func TestRenderGolden(t *testing.T) {
 		"      └ stopped: watchdog: waiting for folder trust",
 		"T-5   add the board          one-shot    -    -     -     -    -     -    1m09s",
 		"      └ code-writer pi/qwen",
-		"",
-		"landed  T-3   closed  T-2",
-		"ledger  14:04 T-5 test · 14:04 T-5 dispatch · 14:03 T-4 escalate",
 		" ↑↓ select   enter details   esc back   q quit                      board 80×24",
 	}, "\n")
 	if got := Render(s, 80, 24, now, false); got != want {
@@ -81,9 +78,9 @@ func TestRenderGolden(t *testing.T) {
 }
 
 // TestRenderNeverExceedsHeight: a short terminal keeps only the first lines.
-// The compact layout of this fixture is the header, the strip, the by-name rows
-// with their "└" rows, the landed line and the footer (eight lines at height
-// 10), so it stops there.
+// The compact layout of this fixture is the wide header, the count strip, the
+// by-name rows with their "└" rows and the footer (seven lines at height 10), so
+// it stops there.
 func TestRenderNeverExceedsHeight(t *testing.T) {
 	s, now := fixture()
 	for h := 1; h <= 25; h++ {
@@ -91,8 +88,8 @@ func TestRenderNeverExceedsHeight(t *testing.T) {
 			t.Errorf("height %d: %d lines", h, n)
 		}
 	}
-	if n := len(strings.Split(Render(s, 80, 10, now, false), "\n")); n != 8 {
-		t.Errorf("height 10: %d lines, want the header, the strip, four by-name rows, the landed line and the footer", n)
+	if n := len(strings.Split(Render(s, 80, 10, now, false), "\n")); n != 7 {
+		t.Errorf("height 10: %d lines, want the header, the strip, four by-name rows and the footer", n)
 	}
 }
 
@@ -130,24 +127,44 @@ func TestRenderLinesFitWidth(t *testing.T) {
 }
 
 // TestRenderColorKeepsText: colors add escape codes around the same text; with
-// the codes removed the frame is the plain frame.
+// the codes removed the frame is the plain frame. At 80 cells the group color
+// comes from the "└ stopped" row and the reverse red from the strip's label; at
+// 60 the narrow frame still draws the landed line, so the escalate kind color
+// stays pinned there.
 func TestRenderColorKeepsText(t *testing.T) {
 	s, now := fixture()
 	plain := Render(s, 80, 20, now, false)
 	colored := Render(s, 80, 20, now, true)
-	if !strings.Contains(colored, "\x1b[1;35m") || !strings.Contains(colored, "\x1b[1;31m") {
-		t.Error("colored frame has no group or kind color")
+	if !strings.Contains(colored, "\x1b[1;35m") || !strings.Contains(colored, "\x1b[1;7;31m") {
+		t.Error("colored frame has no group color or no reverse red strip label")
 	}
 	if got := regexp.MustCompile(`\x1b\[[0-9;]*m`).ReplaceAllString(colored, ""); got != plain {
 		t.Errorf("colored text differs from the plain frame\n got: %q\nwant: %q", got, plain)
 	}
-	if strings.Contains(plain, "\x1b") {
+	narrowPlain := Render(s, 60, 20, now, false)
+	narrowColored := Render(s, 60, 20, now, true)
+	if !strings.Contains(narrowColored, "\x1b[1;35m") {
+		t.Error("narrow colored frame has no group color")
+	}
+	if got := regexp.MustCompile(`\x1b\[[0-9;]*m`).ReplaceAllString(narrowColored, ""); got != narrowPlain {
+		t.Errorf("narrow colored text differs from the plain frame\n got: %q\nwant: %q", got, narrowPlain)
+	}
+	// The kind color of the ledger line: the narrow frame still draws it, and
+	// one entry of the escalate kind is enough to pin the color. The fixture's
+	// own escalate entry is the fourth newest, and only two entries fit in 59
+	// cells.
+	kind := s
+	kind.Activity = []board.Entry{{Time: at(14, 3, 0), Task: "T-4", Kind: "escalate", Line: "x"}}
+	if got := Render(kind, 60, 20, now, true); !strings.Contains(got, "\x1b[1;31m escalate") {
+		t.Error("narrow colored frame has no kind color")
+	}
+	if strings.Contains(plain, "\x1b") || strings.Contains(narrowPlain, "\x1b") {
 		t.Error("plain frame contains an escape byte")
 	}
 }
 
 // TestRenderEmptyLedger: no tasks shows the message under the header, then the
-// empty ledger line.
+// strip and the blank line under it, with no ledger line in a wide frame.
 func TestRenderEmptyLedger(t *testing.T) {
 	s := board.Snapshot{Repo: "/r/x", Empty: true}
 	want := strings.Join([]string{
@@ -155,7 +172,6 @@ func TestRenderEmptyLedger(t *testing.T) {
 		"no anjir2 tasks yet in /r/x",
 		" NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions",
 		"",
-		"ledger  no events yet",
 		" ↑↓ select   enter details   esc back   q quit                      board 80×24",
 	}, "\n")
 	if got := Render(s, 80, 24, at(14, 5, 9), false); got != want {
@@ -311,11 +327,12 @@ func closedSnapshot() board.Snapshot {
 }
 
 // TestRenderClosedTaskOnTheLandedLine: a closed task is drawn as its id on the
-// landed line, never cut, whatever its title says.
+// landed line, never cut, whatever its title says. The frame is 60 wide: a wide
+// frame draws no landed line.
 func TestRenderClosedTaskOnTheLandedLine(t *testing.T) {
 	s := closedSnapshot()
 	s.Groups[0].Items[0].Title = strings.Repeat("x", 200)
-	frame := Render(s, 80, 24, at(14, 5, 9), false)
+	frame := Render(s, 60, 24, at(14, 5, 9), false)
 	if got := lineWithPrefix(frame, "closed"); got != "closed  T-2" {
 		t.Errorf("landed line\n got: %q\nwant: %q", got, "closed  T-2")
 	}

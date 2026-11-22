@@ -100,7 +100,8 @@ func frameSnapshot() board.Snapshot {
 // frameNow is the clock of the frame tests.
 func frameNow() time.Time { return at(14, 5, 9) }
 
-// frameFull100 is the frame of frameSnapshot at 100 by 40, plain.
+// frameFull100 is the frame of frameSnapshot at 100 by 40, plain: the wide
+// header, the count strip, the blank line under it, the grid, and the footer.
 func frameFull100() []string {
 	return []string{
 		"ʕ•ᴥ•ʔ shop                                                                    watchdog ○ off   14:05",
@@ -113,15 +114,12 @@ func frameFull100() []string {
 		"      └ code-writer pi/qwen · test running",
 		"T-7   tidy the ledger notes and the board docs…  reviewed    ▸    ·     ·     -    -     ·    0m29s",
 		"      └ code-writer opencode/nemotron · writing",
-		"",
-		"landed  T-3 · T-2 · T-1   closed  T-5",
-		"ledger  14:04 T-7 dispatch · 14:04 T-6 test · 14:04 T-6 dispatch · 14:03 T-4 escalate",
 		" ↑↓ select   enter details   esc back   q quit                                         board 100×40",
 	}
 }
 
 // TestRenderFrame100x40: the full frame on a large pane, plain. Every section
-// is in order, with no blank line but the one before the feed.
+// is in order, with no blank line but the one under the strip.
 func TestRenderFrame100x40(t *testing.T) {
 	want := strings.Join(frameFull100(), "\n")
 	if got := Render(frameSnapshot(), 100, 40, frameNow(), false); got != want {
@@ -130,8 +128,7 @@ func TestRenderFrame100x40(t *testing.T) {
 }
 
 // TestRenderFrame80x24: the same board on the usual terminal. The grid still
-// fits without a selection (78 cells of columns plus a 21-cell title), and the
-// ledger line holds three whole entries.
+// fits without a selection (78 cells of columns plus a 21-cell title).
 func TestRenderFrame80x24(t *testing.T) {
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
@@ -144,9 +141,6 @@ func TestRenderFrame80x24(t *testing.T) {
 		"      └ code-writer pi/qwen · test running",
 		"T-7   tidy the ledger note…  reviewed    ▸    ·     ·     -    -     ·    0m29s",
 		"      └ code-writer opencode/nemotron · writing",
-		"",
-		"landed  T-3 · T-2 · T-1   closed  T-5",
-		"ledger  14:04 T-7 dispatch · 14:04 T-6 test · 14:04 T-6 dispatch",
 		" ↑↓ select   enter details   esc back   q quit                      board 80×24",
 	}, "\n")
 	if got := Render(frameSnapshot(), 80, 24, frameNow(), false); got != want {
@@ -312,8 +306,8 @@ func TestRenderCompactDropsInOrder(t *testing.T) {
 }
 
 // TestRenderShortFrameKeepsTheStrip: a frame with room for one fixed row only
-// keeps the strip, which gives up after the landed line; with room for two the
-// landed line is there too. The wide footer is the last line either way.
+// keeps the strip, which gives up after the body; with room for two the first
+// body row is there too. The wide footer is the last line either way.
 func TestRenderShortFrameKeepsTheStrip(t *testing.T) {
 	for h, want := range map[int][]string{
 		3: {
@@ -324,7 +318,7 @@ func TestRenderShortFrameKeepsTheStrip(t *testing.T) {
 		4: {
 			"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
 			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
-			"landed  T-3 · T-2 · T-1   closed  T-5",
+			"T-4 ✗ verify  fix the login                                               5m09s",
 			" ↑↓ select   enter details   esc back   q quit                       board 80×4",
 		},
 	} {

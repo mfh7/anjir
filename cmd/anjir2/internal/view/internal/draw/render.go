@@ -88,34 +88,42 @@ var kindSGR = map[string]string{
 	"api-clear": "\x1b[97m",
 }
 
-// Render draws one frame of the board, at most height lines of width-1 cells (a
-// line never uses the pane's last column). now sets the elapsed times and the
-// heartbeat age; color adds ANSI styles.
+// Render draws one frame of the board, at most height lines: the wide header
+// fills the pane's last cell and every other line is cut one cell short. now
+// sets the elapsed times and the heartbeat age; color adds ANSI styles.
 // Lines are cut by cells and sanitized, so a ledger line can never move the
 // cursor or change the screen. A width or height below 1 means 80 or 24.
 // Render is RenderView with a zero View: no task is selected.
 //
-// A frame of height 17 or more is the full layout: the head rows, the one-line
-// strip, a blank line, the tasks as a grid or, when the pane is too
-// narrow for it, one row per task with its current stage by name, each with
-// its "└" row, then the landed line and the ledger line. A shorter frame is
-// the compact layout: head rows, the strip, the by-name rows with their "└"
-// rows and the landed line. The strip is the count strip (render_strip.go) in a
-// wide frame and the seat strip in a narrow one. A narrow frame ends with the
-// watchdog line; a wide one with the key-hint footer. No layout draws a group
-// heading or a single-letter stage column.
+// A wide frame (width 61 or more) draws the wide header, the head rows, the
+// count strip, a blank line in the full layout, its body fitted to the room,
+// and the key-hint footer. It draws no landed line and no ledger line. Its body
+// is one keep section, so a frame too short for it drops the "└" rows of the
+// lowest task ids first and keeps every task row. A narrow frame of height 17 or
+// more is the full layout: the head rows, the seat strip, a blank line, the
+// tasks as a grid or, when the pane is too narrow for it, one row per task with
+// its current stage by name, each with its "└" row, then the landed line and the
+// ledger line. A narrow frame below that is the compact layout: head rows, the
+// seat strip, the by-name rows with their "└" rows and the landed line, then
+// the watchdog line. No layout draws a group heading or a single-letter stage
+// column.
 func Render(s board.Snapshot, width, height int, now time.Time, color bool) string {
 	return RenderView(s, View{}, width, height, now, color)
 }
 
 // RenderView draws one frame of the board as the view v shows it, with the same
-// size rules as Render. The head rows, the strip, the landed line, the ledger
-// line (full layout only) and the bottom line are fixed; the body (the
-// questions and the tasks) fills the rows between them, from v.Top on. The
-// strip is the count strip in a wide frame, which always draws it, and the seat
-// strip in a narrow one, which needs a team. The bottom line is the watchdog
-// line in a narrow frame and the key-hint footer in a wide one, which names
-// v.Pane and the frame's size.
+// size rules as Render. The head rows, the strip and the bottom line are fixed;
+// the body (the questions and the tasks) fills the rows between them, from
+// v.Top on. A wide frame fits its body to the room with fitSections at every
+// height; a narrow frame fits a compact body with fitCompact. The head rows are
+// the wide header of a wide frame and the one-line header of a narrow one, plus
+// the read error and the empty-board message. The strip is the count strip in a
+// wide frame, which always draws it, and the seat strip in a narrow one, which
+// needs a team. A narrow full frame adds the blank line under the strip, the
+// blank line above the bottom lines, the landed line and the ledger line; a
+// wide full frame adds only the blank line under the strip. The bottom line is
+// the watchdog line in a narrow frame and the key-hint footer in a wide one,
+// which names v.Pane and the frame's size.
 // A pane of wideWidth cells or more draws the wide header as its first row,
 // cut at the pane's last cell; a narrower pane keeps the one-line header, cut
 // one cell short. The selected task's row is marked with ">" in the first
@@ -160,7 +168,8 @@ func RenderView(s board.Snapshot, v View, width, height int, now time.Time, colo
 	// line, the strip. They are reserved in the reverse order, the strip
 	// first, so that at every height from three on the header is the first
 	// line and the bottom line the last, and a scarce row goes to the row
-	// that gives up last.
+	// that gives up last. A wide frame has only the strip and, in the full
+	// layout, the blank under it: it draws no landed line and no ledger line.
 	take := func(n int) bool {
 		if left < n {
 			return false
@@ -174,10 +183,10 @@ func RenderView(s board.Snapshot, v View, width, height int, now time.Time, colo
 	}
 	landed := landedRow(s, cw)
 	useStrip := len(strip) > 0 && take(1)
-	useLanded := len(landed) > 0 && take(1)
+	useLanded := !wide && len(landed) > 0 && take(1)
 	useBlank1 := full && take(1)
-	useBlank2 := full && len(shown) > 0 && take(1)
-	useLedger := full && take(1)
+	useBlank2 := !wide && full && len(shown) > 0 && take(1)
+	useLedger := !wide && full && take(1)
 
 	if useStrip {
 		rows = append(rows, row{parts: strip})
@@ -250,20 +259,26 @@ func headRows(s board.Snapshot, width int, now time.Time) []row {
 }
 
 // BodyRoom is the number of rows the body has in a frame of width columns and
-// height rows of s: the frame less its head rows, its strip, its landed line
-// and, in the full layout, the two blank lines and the ledger line; the bottom
-// line is subtracted too, the watchdog line in a narrow frame and the footer in
-// a wide one. A wide frame always draws the count strip; a narrow one draws the
-// seat strip only with a team. The view scrolls the body within this room.
+// height rows of s. A wide frame keeps the footer, the head rows, the count
+// strip and, in the full layout, the blank line under the strip. A narrow frame
+// keeps its bottom line (the watchdog line, or nothing without one), its head
+// rows, its seat strip when there is a team, its landed line when something
+// landed, and, in the full layout, the two blank lines and the ledger line. The
+// view scrolls the body within this room.
 func BodyRoom(s board.Snapshot, width, height int) int {
 	h := normHeight(height)
-	bottom := len(statusRows(s.Watchdog))
 	if width >= wideWidth {
-		bottom = 1
+		n := max(h-1-len(headRows(s, width, time.Time{})), 0) // the footer
+		n = max(n-1, 0)                                       // the count strip
+		if !isCompact(h) {
+			n = max(n-1, 0) // the blank under the strip
+		}
+		return n
 	}
+	bottom := len(statusRows(s.Watchdog))
 	n := max(h-bottom, 0)
 	n = max(n-len(headRows(s, width, time.Time{})), 0)
-	if width >= wideWidth || len(s.Team) > 0 {
+	if len(s.Team) > 0 {
 		n = max(n-1, 0)
 	}
 	done, closed := landedIDs(s)
@@ -276,15 +291,19 @@ func BodyRoom(s board.Snapshot, width, height int) int {
 	return max(n, 0)
 }
 
-// bodyLines is the body of a frame as rows: the questions and the tasks. A
-// compact body is fitted to room rows, dropping the "└" rows of the oldest
-// tasks first. The row count of a full body is near width-independent: only
-// the grid header comes and goes, and RenderView settles Top against the rows
-// it actually draws, so the view can place the selection before anything is
-// drawn.
+// bodyLines is the body of a frame as rows: the questions and the tasks. A wide
+// body is fitted to room rows with fitSections at every height, dropping the
+// "└" rows of the oldest tasks first. A narrow compact body is fitted with
+// fitCompact. The row count of a narrow full body is near width-independent:
+// only the grid header comes and goes, and RenderView settles Top against the
+// rows it actually draws, so the view can place the selection before anything
+// is drawn.
 func bodyLines(s board.Snapshot, width int, now time.Time, compact bool, sel string, room int) []row {
 	body := frameBody(s, width, now, compact, sel)
-	if compact {
+	switch {
+	case width >= wideWidth:
+		body = fitSections([]section{{rows: body, step: stepKeep}}, room)
+	case compact:
 		body = fitCompact(body, room)
 	}
 	return body

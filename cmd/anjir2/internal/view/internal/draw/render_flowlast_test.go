@@ -77,8 +77,8 @@ func TestFullFrameKeepsStageRowsOfActiveTickets(t *testing.T) {
 }
 
 // TestFlowLastShownAfterTeam: an idle board's grid draws the last three
-// finished tasks, newest first, each stage in its column; not repeated in the
-// landed line.
+// finished tasks, newest first, each stage in its column, and no task is drawn
+// twice: the wide frame has no landed line.
 func TestFlowLastShownAfterTeam(t *testing.T) {
 	got := frameLines(idleSnapshot(), View{}, 40, false)
 	want := []string{
@@ -88,9 +88,6 @@ func TestFlowLastShownAfterTeam(t *testing.T) {
 		"T-4   fourth                one-shot    ✓    ✓     -     -    -     ✓    10m00s",
 		"T-3   third                 one-shot    ✓    ✗     -     -    -     ·    10m00s",
 		"T-2   second                one-shot    ✓    ✓     -     -    -     ✓    10m00s",
-		"",
-		"landed  T-1",
-		"ledger  no events yet",
 	}
 	i := slices.Index(got, noStripLine)
 	if i < 0 {
@@ -127,7 +124,8 @@ func TestFlowLastFailedStageIsRedWithName(t *testing.T) {
 }
 
 // TestFlowLastFewerThanThreeAndNone: what exists is drawn in the idle grid;
-// none, no grid and the landed line alone.
+// none, no grid and, at 60 cells where the frame is narrow, the landed line
+// alone.
 func TestFlowLastFewerThanThreeAndNone(t *testing.T) {
 	s := idleSnapshot()
 	s.FlowLast = s.FlowLast[:1]
@@ -140,14 +138,15 @@ func TestFlowLastFewerThanThreeAndNone(t *testing.T) {
 	if strings.Contains(text, "task  title") || strings.Contains(text, "T-4   fourth") {
 		t.Errorf("grid shown with no tickets:\n%s", text)
 	}
-	if !strings.Contains(text, "landed  T-4 · T-2 · T-1   closed  T-3") {
-		t.Errorf("the landed line is gone:\n%s", text)
+	narrow := RenderView(s, View{}, 60, 40, frameNow(), false)
+	if !strings.Contains(narrow, "landed  T-4 · T-2 · T-1   closed  T-3") {
+		t.Errorf("the narrow frame's landed line is gone:\n%s", narrow)
 	}
 }
 
 // TestFlowLastCompactUnchanged: the compact frame lists the finished tasks by
-// name when FlowLast is set and drops them with it; the strip and the landed
-// line stay.
+// name when FlowLast is set and drops them with it; the strip and the wide
+// footer stay.
 func TestFlowLastCompactUnchanged(t *testing.T) {
 	s := idleSnapshot()
 	with := RenderView(s, View{}, 80, 14, frameNow(), false)
@@ -156,9 +155,9 @@ func TestFlowLastCompactUnchanged(t *testing.T) {
 	if !strings.Contains(with, "T-4 ✓ land  fourth") || strings.Contains(without, "fourth  ") {
 		t.Errorf("compact frames:\nwith:\n%s\nwithout:\n%s", with, without)
 	}
-	// The rest of the frame is the new output, literally: header, strip,
-	// landed line and the wide footer, and nothing else.
-	if want := "ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05\n" + noStripLine + "\nlanded  T-4 · T-2 · T-1   closed  T-3\n ↑↓ select   enter details   esc back   q quit                      board 80×14"; without != want {
+	// The rest of the frame is the new output, literally: the wide header, the
+	// strip and the wide footer, and nothing else.
+	if want := "ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05\n" + noStripLine + "\n ↑↓ select   enter details   esc back   q quit                      board 80×14"; without != want {
 		t.Errorf("compact frame without FlowLast\n got: %q\nwant: %q", without, want)
 	}
 }
@@ -175,7 +174,7 @@ func TestFlowLastSelection(t *testing.T) {
 	if got := selectable(s, true, 14); !slices.Equal(got, want) {
 		t.Errorf("compact selectable %v, want %v too: the idle by-name rows are drawn there", got, want)
 	}
-	lines := frameLines(s, View{Selected: "T-3"}, 40, false)
+	lines := strings.Split(RenderView(s, View{Selected: "T-3"}, 60, 40, frameNow(), false), "\n")
 	var title []string
 	for _, l := range lines {
 		if strings.Contains(l, "T-") && !strings.HasPrefix(l, "    ") {
