@@ -13,9 +13,10 @@ import (
 	"strings"
 )
 
-// OfferSessionStartHook is the hook step of install. It offers to add the two
-// anjir2 hooks to the Claude profile install targets, the SessionStart hook and
-// the PreToolUse guard of the manager's menu, with one question, and writes
+// OfferSessionStartHook is the hook step of install. It offers to add the three
+// anjir2 hooks to the Claude profile install targets, the SessionStart hook, the
+// PreToolUse guard of the manager's menu and the UserPromptSubmit hook that
+// names the language at every message, with one question, and writes
 // nothing unless the user answers y to that question at a terminal. There is no
 // flag, environment variable or ledger key that answers yes for the user.
 //
@@ -32,29 +33,28 @@ func OfferSessionStartHook(d Dirs, o Options, exe string, exeErr error, in *bufi
 	settings := filepath.Join(home, "settings.json")
 	shown := ShellPath(settings)
 	// Each event is looked for on its own, so a profile that already runs one
-	// of the two gets only the other read back to it.
+	// of the three gets only the others read back to it.
 	ss, ssErr := HasSessionStartHook(home)
 	pg, pgErr := HasPreToolUseGuard(home)
-	if ssErr == nil && pgErr == nil && ss && pg {
+	up, upErr := HasUserPromptHook(home)
+	if ssErr == nil && pgErr == nil && upErr == nil && ss && pg && up {
 		fmt.Fprintf(out, "hook: claude: already in %s: skipped\n", shown)
 		return
 	}
-	// label names what the lines about the groups talk about: both events of
-	// this tool when both are missing, the one event when only it is missing.
+	// label names what the lines about the groups talk about: the events of
+	// this tool when more than one is missing, the one event when only it is
+	// missing.
 	label := "claude"
-	switch {
-	case !ss && !pg:
+	if one := missingEvent(ss, pg, up); one != "" {
+		label = one
+	} else if !ss || !pg || !up {
 		label = "claude hooks"
-	case !ss:
-		label = "claude SessionStart"
-	case !pg:
-		label = "claude PreToolUse"
 	}
 	if exeErr != nil {
 		fmt.Fprintf(out, "hook: %s: not added (cannot find this executable: %v); add the snippet from `anjir2 install claude --print-hooks` to %s by hand\n", label, exeErr, shown)
 		return
 	}
-	snippet := missingSnippet(exe, ss, pg)
+	snippet := missingSnippet(exe, ss, pg, up)
 	notAdded := func(reason string) {
 		fmt.Fprintf(out, "hook: %s: not added (%s); add this to %s by hand:\n", label, reason, shown)
 		fmt.Fprint(out, snippet)
@@ -74,6 +74,9 @@ func OfferSessionStartHook(d Dirs, o Options, exe string, exeErr error, in *bufi
 	case pgErr != nil:
 		notAdded(fmt.Sprintf("%s: %v", shown, pgErr))
 		return
+	case upErr != nil:
+		notAdded(fmt.Sprintf("%s: %v", shown, upErr))
+		return
 	case o.DryRun:
 		notAddedLater("dry-run")
 		return
@@ -89,7 +92,10 @@ func OfferSessionStartHook(d Dirs, o Options, exe string, exeErr error, in *bufi
 	if !pg {
 		fmt.Fprintf(out, "hook: claude PreToolUse: it runs %s event pre-tool-use before a pick-list question tool call\n", ShellPath(exe))
 	}
-	fmt.Fprint(out, hookQuestion(ss, pg))
+	if !up {
+		fmt.Fprintf(out, "hook: claude UserPromptSubmit: it runs %s event user-prompt before each message you send\n", ShellPath(exe))
+	}
+	fmt.Fprint(out, hookQuestion(ss, pg, up))
 	line, err := in.ReadString('\n')
 	ans := strings.ToLower(strings.TrimSpace(line))
 	switch {
@@ -98,11 +104,11 @@ func OfferSessionStartHook(d Dirs, o Options, exe string, exeErr error, in *bufi
 		fmt.Fprintln(out)
 		notAdded("no answer")
 	case ans == "y" || ans == "yes":
-		if err := mergeHooks(settings, exe, ss, pg); err != nil {
+		if err := mergeHooks(settings, exe, ss, pg, up); err != nil {
 			notAdded(err.Error())
 			return
 		}
-		fmt.Fprintf(out, "hook: %s: added to %s\n", addedLabel(ss, pg), shown)
+		fmt.Fprintf(out, "hook: %s: added to %s\n", addedLabel(ss, pg, up), shown)
 	case ans == "":
 		notAdded("no answer")
 	default:
@@ -110,35 +116,66 @@ func OfferSessionStartHook(d Dirs, o Options, exe string, exeErr error, in *bufi
 	}
 }
 
-// addedLabel names the line a yes ends with: both groups went in at once, so the
-// line names none of them, or only the one event that was missing.
-func addedLabel(ss, pg bool) string {
+// missingEvent names the one event of this tool that is missing, as the label
+// of the lines about it, and returns "" when none or more than one is missing.
+func missingEvent(ss, pg, up bool) string {
 	switch {
-	case !ss && pg:
+	case !ss && pg && up:
 		return "claude SessionStart"
-	case ss && !pg:
+	case ss && !pg && up:
 		return "claude PreToolUse"
+	case ss && pg && !up:
+		return "claude UserPromptSubmit"
+	}
+	return ""
+}
+
+// addedLabel names the line a yes ends with: every missing group went in at
+// once, so the line names none of them, or only the one event that was missing.
+func addedLabel(ss, pg, up bool) string {
+	if one := missingEvent(ss, pg, up); one != "" {
+		return one
 	}
 	return "claude"
 }
 
 // hookQuestion is the one question of the hook step, in everyday words: yes and
 // no both say what they change for the user, and the question names only the
-// hooks that are missing.
-func hookQuestion(ss, pg bool) string {
-	switch {
-	case !ss && !pg:
-		return "Let anjir2 give its manager and architect sessions in Claude Code their handoff, decisions and open tickets back at each start, /clear and compact, and have its manager ask you questions in plain text instead of a pick-list menu? Yes: those sessions go on where they stopped, and the manager writes every option with its pros and cons. No: after a /clear they start without it, and the manager may still show menus; run anjir2 install claude again to add it later. [y/N] "
-	case !ss:
-		return "Let anjir2 give its manager and architect sessions in Claude Code their handoff, decisions and open tickets back at each start, /clear and compact? Yes: those sessions go on where they stopped. No: after a /clear they start without it; run anjir2 install claude again to add it later. [y/N] "
-	default:
-		return "Have the anjir2 manager in Claude Code ask you questions in plain text instead of a pick-list menu? Yes: it writes every option with its pros and cons. No: it may still show menus; run anjir2 install claude again to add it later. [y/N] "
+// hooks that are missing. The parts are joined in the order SessionStart,
+// PreToolUse, UserPromptSubmit, so one, two and three missing hooks each read
+// as one sentence.
+func hookQuestion(ss, pg, up bool) string {
+	var ask, yes, no []string
+	if !ss {
+		ask = append(ask, "give its manager and architect sessions in Claude Code their handoff, decisions and open tickets back at each start, /clear and compact")
+		yes = append(yes, "those sessions go on where they stopped")
+		no = append(no, "after a /clear they start without it")
 	}
+	if !pg {
+		ask = append(ask, "have its manager ask you questions in plain text instead of a pick-list menu")
+		yes = append(yes, "the manager writes every option with its pros and cons")
+		no = append(no, "the manager may still show menus")
+	}
+	if !up {
+		ask = append(ask, "remind its manager and architect at every message you send which language to write in")
+		yes = append(yes, "they keep to that language in every line you see")
+		no = append(no, "a long session may slip into another language")
+	}
+	return "Let anjir2 " + joinParts(ask) + "? Yes: " + joinParts(yes) + ". No: " + joinParts(no) + "; run anjir2 install claude again to add it later. [y/N] "
+}
+
+// joinParts joins the parts of a question: one part alone, two with ", and",
+// three or more with commas and "and" before the last.
+func joinParts(parts []string) string {
+	if len(parts) < 2 {
+		return strings.Join(parts, "")
+	}
+	return strings.Join(parts[:len(parts)-1], ", ") + ", and " + parts[len(parts)-1]
 }
 
 // mergeHooks appends the groups of exe that the file does not have yet to the
 // settings file at path, in one read and one atomic write.
-func mergeHooks(path, exe string, ss, pg bool) error {
+func mergeHooks(path, exe string, ss, pg, up bool) error {
 	target, mode, data, err := readSettings(path)
 	if err != nil {
 		return err
@@ -151,6 +188,12 @@ func mergeHooks(path, exe string, ss, pg bool) error {
 	}
 	if !pg {
 		data, err = addHookGroup(data, "PreToolUse", preToolUseGroup(exe))
+		if err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+	}
+	if !up {
+		data, err = addHookGroup(data, "UserPromptSubmit", userPromptGroup(exe))
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}

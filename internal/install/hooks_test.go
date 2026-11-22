@@ -204,21 +204,28 @@ func hookGroupsOf(t *testing.T, snippet string) map[string][]map[string]any {
 }
 
 // TestHookSnippetHasBothGroups: the snippet has no Stop hook, and exactly the
-// two events of this tool: one SessionStart group with the exact matcher and
+// three events of this tool: one SessionStart group with the exact matcher and
 // the session-start command, one PreToolUse group with the tool-name matcher and
-// the pre-tool-use command, both shell-quoted.
+// the pre-tool-use command, and one UserPromptSubmit group with no matcher and
+// the user-prompt command, all shell-quoted.
 func TestHookSnippetHasBothGroups(t *testing.T) {
 	snippet := HookSnippet("/path with space/anjir2")
 	events := hookGroupsOf(t, snippet)
 	if _, has := events["Stop"]; has || strings.Contains(snippet, "manager-turn") {
 		t.Fatalf("snippet has a Stop hook:\n%s", snippet)
 	}
-	if len(events) != 2 || len(events["SessionStart"]) != 1 || len(events["PreToolUse"]) != 1 {
-		t.Fatalf("events = %v, want one SessionStart and one PreToolUse group", events)
+	if len(events) != 3 || len(events["SessionStart"]) != 1 || len(events["PreToolUse"]) != 1 || len(events["UserPromptSubmit"]) != 1 {
+		t.Fatalf("events = %v, want one SessionStart, one PreToolUse and one UserPromptSubmit group", events)
 	}
-	for _, tc := range []struct{ event, matcher, command string }{
+	for _, tc := range []struct {
+		event   string
+		matcher any
+		command string
+	}{
 		{"SessionStart", "clear|compact|startup|resume", "'/path with space/anjir2' event session-start"},
 		{"PreToolUse", "AskUserQuestion", "'/path with space/anjir2' event pre-tool-use"},
+		// UserPromptSubmit takes no matcher, so the key is absent.
+		{"UserPromptSubmit", nil, "'/path with space/anjir2' event user-prompt"},
 	} {
 		group := events[tc.event][0]
 		if got := group["matcher"]; got != tc.matcher {
@@ -241,21 +248,26 @@ func TestHookSnippetHasBothGroups(t *testing.T) {
 // TestMissingSnippetOnlyMissing: the snippet the offer shows holds exactly the
 // groups that are missing, in the format of HookSnippet.
 func TestMissingSnippetOnlyMissing(t *testing.T) {
-	snippet := missingSnippet("/opt/anjir2", true, true)
+	snippet := missingSnippet("/opt/anjir2", true, true, true)
 	if events := hookGroupsOf(t, snippet); len(events) != 0 {
-		t.Errorf("both present: events = %v, want none", events)
+		t.Errorf("all present: events = %v, want none", events)
 	}
 	for _, tc := range []struct {
 		name   string
 		ss, pg bool
+		up     bool
 		events []string
 	}{
-		{"both missing", false, false, []string{"SessionStart", "PreToolUse"}},
-		{"SessionStart present", true, false, []string{"PreToolUse"}},
-		{"PreToolUse present", false, true, []string{"SessionStart"}},
+		{"all missing", false, false, false, []string{"SessionStart", "PreToolUse", "UserPromptSubmit"}},
+		{"SessionStart present", true, false, false, []string{"PreToolUse", "UserPromptSubmit"}},
+		{"PreToolUse present", false, true, false, []string{"SessionStart", "UserPromptSubmit"}},
+		{"UserPromptSubmit present", false, false, true, []string{"SessionStart", "PreToolUse"}},
+		{"only SessionStart missing", false, true, true, []string{"SessionStart"}},
+		{"only PreToolUse missing", true, false, true, []string{"PreToolUse"}},
+		{"only UserPromptSubmit missing", true, true, false, []string{"UserPromptSubmit"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			snippet := missingSnippet("/opt/anjir2", tc.ss, tc.pg)
+			snippet := missingSnippet("/opt/anjir2", tc.ss, tc.pg, tc.up)
 			events := hookGroupsOf(t, snippet)
 			if len(events) != len(tc.events) {
 				t.Fatalf("events = %v, want %v", events, tc.events)
@@ -418,6 +430,58 @@ func TestHasSessionStartHookIgnoresMatcherAndType(t *testing.T) {
 	got, err := HasSessionStartHook(home)
 	if err != nil || !got {
 		t.Fatalf("HasSessionStartHook = %v, %v; want true, nil", got, err)
+	}
+}
+
+// TestHasUserPromptHook: the detector finds the user-prompt command in any group
+// of hooks.UserPromptSubmit. That event takes no matcher, so a matcher and a type
+// that are not strings still count, and a command under another event does not.
+func TestHasUserPromptHook(t *testing.T) {
+	for _, tc := range []struct {
+		name, settings string
+		want           bool
+	}{
+		{"command present", `{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"'/x/anjir2' event user-prompt"}]}]}}`, true},
+		{"command in a later group", `{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"herdr x"}]},{"hooks":[{"type":"command","command":"'/x' event user-prompt"}]}]}}`, true},
+		{"command absent", `{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"'/x/anjir2' event session-start"}]}]}}`, false},
+		{"command only under SessionStart", `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"'/x/anjir2' event user-prompt"}]}]}}`, false},
+		{"no hooks key", `{"model":"opus"}`, false},
+		{"no UserPromptSubmit key", `{"hooks":{"Stop":[]}}`, false},
+		{"empty UserPromptSubmit", `{"hooks":{"UserPromptSubmit":[]}}`, false},
+		{"null UserPromptSubmit", `{"hooks":{"UserPromptSubmit":null}}`, false},
+		{"numeric matcher and type", `{"hooks":{"UserPromptSubmit":[{"matcher":7,"hooks":[{"type":8,"command":"'/x/anjir2' event user-prompt"}]}]}}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := writeSettings(t, tc.settings)
+			got, err := HasUserPromptHook(home)
+			if err != nil || got != tc.want {
+				t.Fatalf("HasUserPromptHook = %v, %v; want %v, nil", got, err, tc.want)
+			}
+		})
+	}
+	if got, err := HasUserPromptHook(t.TempDir()); got || err != nil {
+		t.Errorf("missing file: got %v, %v; want false, nil", got, err)
+	}
+	for _, tc := range []struct {
+		name, settings string
+	}{
+		{"bad JSON", `{"hooks":`},
+		{"top level is an array", `[]`},
+		{"hooks is an array", `{"hooks":[]}`},
+		{"UserPromptSubmit is an object", `{"hooks":{"UserPromptSubmit":{"hooks":[]}}}`},
+		{"group hooks is a string", `{"hooks":{"UserPromptSubmit":[{"hooks":"x"}]}}`},
+		{"command is a number", `{"hooks":{"UserPromptSubmit":[{"hooks":[{"command":1}]}]}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := writeSettings(t, tc.settings)
+			got, err := HasUserPromptHook(home)
+			if err == nil || got {
+				t.Fatalf("HasUserPromptHook = %v, %v; want false and an error", got, err)
+			}
+		})
+	}
+	if got, err := HasUserPromptHook(""); got || err == nil {
+		t.Errorf("empty home: got %v, %v; want false and an error", got, err)
 	}
 }
 

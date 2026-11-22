@@ -36,13 +36,21 @@ func offerQuestions(t *testing.T) []offerQuestion {
 	home, _ := hookProfile(t)
 	qs = append(qs, offerQuestion{"hook add both", questionOf(t, offerHook(t, home, "/opt/anjir2", "n\n", true, false)), true})
 
-	// A profile that already has the SessionStart hook is asked the guard
-	// question only, and that one names no /clear.
+	// A profile that already has the SessionStart and UserPromptSubmit hooks
+	// is asked the guard question only, and that one names no /clear.
 	home, profile := hookProfile(t)
-	if err := os.WriteFile(filepath.Join(profile, "settings.json"), []byte(hookSettingsWith("SessionStart")), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(profile, "settings.json"), []byte(hookSettingsWith("SessionStart", "UserPromptSubmit")), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	qs = append(qs, offerQuestion{"hook add guard", questionOf(t, offerHook(t, home, "/opt/anjir2", "n\n", true, false)), false})
+
+	// A profile that already has the SessionStart and PreToolUse hooks is
+	// asked the language question only.
+	home, profile = hookProfile(t)
+	if err := os.WriteFile(filepath.Join(profile, "settings.json"), []byte(hookSettingsWith("SessionStart", "PreToolUse")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	qs = append(qs, offerQuestion{"hook add language", questionOf(t, offerHook(t, home, "/opt/anjir2", "n\n", true, false)), false})
 
 	home = piHome(t)
 	qs = append(qs, offerQuestion{"receiver add", questionOf(t, offerReceiver(t, home, "n\n", true, false)), false})
@@ -97,8 +105,9 @@ func TestOfferQuestionsArePlain(t *testing.T) {
 				plain = strings.ReplaceAll(plain, "/clear", "")
 			}
 			for _, bad := range []string{
-				"settings.json", "SessionStart", "socket", "extensions",
-				"CLAUDE_CONFIG_DIR", "marketplace", "event session-start", "/",
+				"settings.json", "SessionStart", "PreToolUse", "UserPromptSubmit",
+				"socket", "extensions", "CLAUDE_CONFIG_DIR", "marketplace",
+				"event session-start", "/",
 			} {
 				if strings.Contains(plain, bad) {
 					t.Errorf("question holds %q: %q", bad, q.question)

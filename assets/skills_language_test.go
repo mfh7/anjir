@@ -37,3 +37,14 @@ func TestSkillsHaveLanguageSection(t *testing.T) {
 		)
 	}
 }
+
+// TestSkillsLanguageNamesVisibleLines: the manager and the architect skills name
+// every line the user can see, the status lines between tool calls and the
+// handoff's first line included, so the language rule covers what the user
+// reads and not only the final answer.
+func TestSkillsLanguageNamesVisibleLines(t *testing.T) {
+	const phrase = "every line the user can see, the status lines between tool calls and the handoff's first line included"
+	for _, seat := range []string{"manager", "architect"} {
+		assertHasPhrases(t, seat, phrase)
+	}
+}

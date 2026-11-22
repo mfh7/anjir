@@ -45,12 +45,14 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'"
 }
 
-// HookSnippet returns the JSON for a Claude Code settings file with the two
+// HookSnippet returns the JSON for a Claude Code settings file with the three
 // hooks of the seats: a SessionStart hook that runs "<exe> event session-start"
 // for the sources clear, compact, startup and resume (the seat context is
-// printed back into the session), and a PreToolUse hook that runs "<exe> event
+// printed back into the session), a PreToolUse hook that runs "<exe> event
 // pre-tool-use" when the manager seat would open a pick-list menu (the guard
-// that denies it). There is no Stop hook: the architect no
+// that denies it), and a UserPromptSubmit hook that runs "<exe> event
+// user-prompt" before each message the user sends (the line that names the
+// language to write in). There is no Stop hook: the architect no
 // longer gets the manager's turns. The executable path is shell-quoted (wrapped in single quotes with internal
 // single quotes escaped as '"'"'), then the result is JSON-escaped for the JSON
 // string value. This ensures paths with spaces, quotes, dollar signs,
@@ -60,21 +62,25 @@ func shellQuote(s string) string {
 // through OfferSessionStartHook, on the user's y at a terminal.
 func HookSnippet(exe string) string {
 	return snippetJSON(map[string][]hookGroup{
-		"SessionStart": {sessionStartGroup(exe)},
-		"PreToolUse":   {preToolUseGroup(exe)},
+		"SessionStart":     {sessionStartGroup(exe)},
+		"PreToolUse":       {preToolUseGroup(exe)},
+		"UserPromptSubmit": {userPromptGroup(exe)},
 	})
 }
 
 // missingSnippet is the snippet of the groups that are not in the settings
 // file yet, in the format of HookSnippet: the offer shows and adds only what is
 // missing, so a group that is there is never added twice.
-func missingSnippet(exe string, ss, pg bool) string {
+func missingSnippet(exe string, ss, pg, up bool) string {
 	groups := map[string][]hookGroup{}
 	if !ss {
 		groups["SessionStart"] = []hookGroup{sessionStartGroup(exe)}
 	}
 	if !pg {
 		groups["PreToolUse"] = []hookGroup{preToolUseGroup(exe)}
+	}
+	if !up {
+		groups["UserPromptSubmit"] = []hookGroup{userPromptGroup(exe)}
 	}
 	return snippetJSON(groups)
 }
@@ -108,6 +114,14 @@ func preToolUseGroup(exe string) hookGroup {
 	}
 }
 
+// userPromptGroup is the one UserPromptSubmit group of this tool. That event
+// takes no matcher, so the group has none and its JSON has no matcher key.
+func userPromptGroup(exe string) hookGroup {
+	return hookGroup{
+		Hooks: []hookCommand{{Type: "command", Command: shellQuote(exe) + " " + userPromptCommandText}},
+	}
+}
+
 // sessionStartCommandText is the text that marks the SessionStart command of
 // this tool, in any settings file.
 const sessionStartCommandText = "event session-start"
@@ -115,6 +129,10 @@ const sessionStartCommandText = "event session-start"
 // preToolUseCommandText is the text that marks the PreToolUse command of this
 // tool, in any settings file.
 const preToolUseCommandText = "event pre-tool-use"
+
+// userPromptCommandText is the text that marks the UserPromptSubmit command of
+// this tool, in any settings file.
+const userPromptCommandText = "event user-prompt"
 
 // HasSessionStartHook reports whether the Claude home has a SessionStart hook
 // that runs this tool's session-start command: some group under
@@ -127,6 +145,30 @@ const preToolUseCommandText = "event pre-tool-use"
 // shape, are errors: the detector cannot tell whether the hook is there. An
 // empty claudeHome is an error.
 func HasSessionStartHook(claudeHome string) (bool, error) {
+	return hasEventCommand(claudeHome, "SessionStart", sessionStartCommandText)
+}
+
+// HasUserPromptHook reports whether the Claude home has a UserPromptSubmit hook
+// that runs this tool's user-prompt command: some group under
+// hooks.UserPromptSubmit whose hooks have a command containing "event
+// user-prompt". That event takes no matcher, so the matcher and the type of a
+// hook do not matter here. A missing file and a key that is not there do not
+// count (false, nil). It reads <claudeHome>/settings.json and writes nothing and
+// creates nothing.
+//
+// A file that is not JSON, and a hooks or hooks.UserPromptSubmit value of the
+// wrong shape, are errors: the detector cannot tell whether the hook is there.
+// An empty claudeHome is an error.
+func HasUserPromptHook(claudeHome string) (bool, error) {
+	return hasEventCommand(claudeHome, "UserPromptSubmit", userPromptCommandText)
+}
+
+// hasEventCommand reports whether the Claude home has a hook under event with a
+// command that contains text. Every event it serves is matched on its command
+// strings alone, so a matcher or a type that is not a string still counts. A
+// missing file and a missing or null key are false, nil; a file that is not
+// JSON, a value of the wrong shape and an empty home are errors.
+func hasEventCommand(claudeHome, event, text string) (bool, error) {
 	if claudeHome == "" {
 		return false, errors.New("claude home is empty")
 	}
@@ -143,7 +185,7 @@ func HasSessionStartHook(claudeHome string) (bool, error) {
 	if err := json.Unmarshal(data, &top); err != nil {
 		return false, err
 	}
-	raw, ok := top.Hooks["SessionStart"]
+	raw, ok := top.Hooks[event]
 	if !ok || string(raw) == "null" {
 		return false, nil
 	}
@@ -157,7 +199,7 @@ func HasSessionStartHook(claudeHome string) (bool, error) {
 	}
 	for _, g := range groups {
 		for _, h := range g.Hooks {
-			if strings.Contains(h.Command, sessionStartCommandText) {
+			if strings.Contains(h.Command, text) {
 				return true, nil
 			}
 		}

@@ -2,6 +2,7 @@ package install
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -113,10 +114,10 @@ func TestHookOfferYesMergesIntoSettings(t *testing.T) {
 	}
 	wantHooks := want["hooks"].(map[string]any)
 	gotHooks := got["hooks"].(map[string]any)
-	// The two groups of this tool are added: one SessionStart group and the
-	// PreToolUse guard.
-	if len(gotHooks) != len(wantHooks)+1 {
-		t.Errorf("hook events = %v, want %v and PreToolUse", gotHooks, wantHooks)
+	// The three groups of this tool are added: one SessionStart group, the
+	// PreToolUse guard and the UserPromptSubmit hook.
+	if len(gotHooks) != len(wantHooks)+2 {
+		t.Errorf("hook events = %v, want %v, PreToolUse and UserPromptSubmit", gotHooks, wantHooks)
 	}
 	for k, v := range wantHooks {
 		if k != "SessionStart" && !reflect.DeepEqual(gotHooks[k], v) {
@@ -140,11 +141,21 @@ func TestHookOfferYesMergesIntoSettings(t *testing.T) {
 	if ours := snippetGroups(t, exe, "PreToolUse"); !reflect.DeepEqual(guard[0], ours[0]) {
 		t.Errorf("our guard = %v, want %v", guard[0], ours[0])
 	}
+	prompt, ok := gotHooks["UserPromptSubmit"].([]any)
+	if !ok || len(prompt) != 1 {
+		t.Fatalf("UserPromptSubmit = %v, want one group", gotHooks["UserPromptSubmit"])
+	}
+	if ours := snippetGroups(t, exe, "UserPromptSubmit"); !reflect.DeepEqual(prompt[0], ours[0]) {
+		t.Errorf("our prompt hook = %v, want %v", prompt[0], ours[0])
+	}
 	if ok, err := HasSessionStartHook(profile); err != nil || !ok {
 		t.Errorf("HasSessionStartHook = %v, %v; want true, nil", ok, err)
 	}
 	if ok, err := HasPreToolUseGuard(profile); err != nil || !ok {
 		t.Errorf("HasPreToolUseGuard = %v, %v; want true, nil", ok, err)
+	}
+	if ok, err := HasUserPromptHook(profile); err != nil || !ok {
+		t.Errorf("HasUserPromptHook = %v, %v; want true, nil", ok, err)
 	}
 	if fi, err := os.Stat(path); err != nil {
 		t.Fatalf("stat settings: %v", err)
@@ -263,15 +274,17 @@ func hookSettingsWith(events ...string) string {
 			groups[event] = []hookGroup{sessionStartGroup("/opt/anjir2")}
 		case "PreToolUse":
 			groups[event] = []hookGroup{preToolUseGroup("/opt/anjir2")}
+		case "UserPromptSubmit":
+			groups[event] = []hookGroup{userPromptGroup("/opt/anjir2")}
 		}
 	}
 	return snippetJSON(groups)
 }
 
-// TestHookOfferBothPresentSkips: a settings file that already runs both hooks
-// is skipped with one line and no question, and it stays byte for byte.
+// TestHookOfferBothPresentSkips: a settings file that already runs all three
+// hooks is skipped with one line and no question, and it stays byte for byte.
 func TestHookOfferBothPresentSkips(t *testing.T) {
-	before := hookSettingsWith("SessionStart", "PreToolUse")
+	before := hookSettingsWith("SessionStart", "PreToolUse", "UserPromptSubmit")
 	home, profile := hookProfile(t)
 	path := writeHookSettings(t, profile, before, 0o644)
 	out := offerHook(t, home, "/opt/anjir2", "y\n", true, false)
@@ -291,11 +304,12 @@ func TestHookOfferBothPresentSkips(t *testing.T) {
 }
 
 // TestHookOfferSessionStartPresentOffersGuard: a profile that already has the
-// SessionStart hook is offered only the PreToolUse guard, the yes adds only that
-// group, and the SessionStart group stays the one it had. A PreToolUse group
-// whose matcher is null is no guard, so it does not skip the offer.
+// SessionStart and UserPromptSubmit hooks is offered only the PreToolUse guard,
+// the yes adds only that group, and the other two stay the ones they had. A
+// PreToolUse group whose matcher is null is no guard, so it does not skip the
+// offer.
 func TestHookOfferSessionStartPresentOffersGuard(t *testing.T) {
-	before := hookSettingsWith("SessionStart")
+	before := hookSettingsWith("SessionStart", "UserPromptSubmit")
 	before = strings.Replace(before, `"hooks": {`,
 		`"hooks": {
     "PreToolUse": [
@@ -316,14 +330,16 @@ func TestHookOfferSessionStartPresentOffersGuard(t *testing.T) {
 	if strings.Contains(out, "already in ") {
 		t.Fatalf("a null matcher skipped the offer:\n%s", out)
 	}
-	snippet := missingSnippet("/opt/anjir2", true, false)
+	snippet := missingSnippet("/opt/anjir2", true, false, true)
 	if !strings.Contains(out, snippet) {
 		t.Fatalf("output does not hold the guard-only snippet:\n%s", out)
 	}
-	if strings.Contains(out, "event session-start on clear") {
-		t.Errorf("output names the SessionStart group that is already there:\n%s", out)
+	for _, detail := range []string{"event session-start on clear", "event user-prompt before each message"} {
+		if strings.Contains(out, detail) {
+			t.Errorf("output names a group that is already there (%q):\n%s", detail, out)
+		}
 	}
-	if want := "Have the anjir2 manager in Claude Code ask you questions in plain text"; !strings.Contains(out, want) {
+	if want := "Let anjir2 have its manager ask you questions in plain text"; !strings.Contains(out, want) {
 		t.Errorf("output lacks the guard-only question %q:\n%s", want, out)
 	}
 	if !strings.Contains(out, "hook: claude PreToolUse: added to "+ShellPath(path)+"\n") {
@@ -342,6 +358,9 @@ func TestHookOfferSessionStartPresentOffersGuard(t *testing.T) {
 	}
 	if n := len(got.Hooks["SessionStart"]); n != 1 {
 		t.Errorf("SessionStart groups = %d, want the 1 that was there", n)
+	}
+	if n := len(got.Hooks["UserPromptSubmit"]); n != 1 {
+		t.Errorf("UserPromptSubmit groups = %d, want the 1 that was there", n)
 	}
 	// The null-matcher group stays, and this tool's guard is added beside it.
 	if n := len(got.Hooks["PreToolUse"]); n != 2 {
@@ -372,6 +391,9 @@ func TestHookOfferNoAddsNeither(t *testing.T) {
 	if ok, err := HasPreToolUseGuard(profile); err != nil || ok {
 		t.Errorf("HasPreToolUseGuard = %v, %v; want false, nil", ok, err)
 	}
+	if ok, err := HasUserPromptHook(profile); err != nil || ok {
+		t.Errorf("HasUserPromptHook = %v, %v; want false, nil", ok, err)
+	}
 }
 
 // TestHookOfferBadSettingsNoWrite: a file the hook detector or the merge
@@ -383,6 +405,7 @@ func TestHookOfferBadSettingsNoWrite(t *testing.T) {
 		{"invalid JSON", `{"hooks":`, "unexpected end of JSON input"},
 		{"hooks is a string", `{"hooks":"x"}`, "cannot unmarshal"},
 		{"SessionStart is an object", `{"hooks":{"SessionStart":{}}}`, "cannot unmarshal"},
+		{"UserPromptSubmit is an object", `{"hooks":{"UserPromptSubmit":{}}}`, "cannot unmarshal"},
 		{"top level is null", "null\n", "the top level is not a JSON object"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -457,6 +480,7 @@ func TestHookOfferDetailLine(t *testing.T) {
 	details := []string{
 		"hook: claude SessionStart: it runs " + ShellPath(exe) + " event session-start on clear, compact, startup and resume\n",
 		"hook: claude PreToolUse: it runs " + ShellPath(exe) + " event pre-tool-use before a pick-list question tool call\n",
+		"hook: claude UserPromptSubmit: it runs " + ShellPath(exe) + " event user-prompt before each message you send\n",
 	}
 
 	home, _ := hookProfile(t)
@@ -499,6 +523,89 @@ func TestHookOfferDetailLine(t *testing.T) {
 			}
 			if strings.Contains(out, "[y/N] ") {
 				t.Errorf("a run that does not ask printed a question:\n%s", out)
+			}
+		})
+	}
+}
+
+// TestHookOfferUpgradeAddsOnlyUserPrompt: a profile that already runs the
+// SessionStart and PreToolUse hooks of this tool, as an earlier install wrote
+// them, is offered the UserPromptSubmit hook alone. The yes adds that one group,
+// and a second run finds all three and skips.
+func TestHookOfferUpgradeAddsOnlyUserPrompt(t *testing.T) {
+	const exe = "/opt/anjir2"
+	before := hookSettingsWith("SessionStart", "PreToolUse")
+	home, profile := hookProfile(t)
+	path := writeHookSettings(t, profile, before, 0o644)
+	out := offerHook(t, home, exe, "y\n", true, false)
+
+	if snippet := missingSnippet(exe, true, true, false); !strings.Contains(out, snippet) {
+		t.Fatalf("output does not hold the UserPromptSubmit-only snippet:\n%s", out)
+	}
+	if strings.Contains(out, "event session-start on clear") || strings.Contains(out, "event pre-tool-use before") {
+		t.Errorf("output names a group that is already there:\n%s", out)
+	}
+	detail := "hook: claude UserPromptSubmit: it runs " + ShellPath(exe) + " event user-prompt before each message you send\n"
+	if !strings.Contains(out, detail) {
+		t.Errorf("output lacks the detail line %q:\n%s", detail, out)
+	}
+	if want := "Let anjir2 remind its manager and architect"; !strings.Contains(out, want) {
+		t.Errorf("output lacks the UserPromptSubmit-only question %q:\n%s", want, out)
+	}
+	if want := "hook: claude UserPromptSubmit: added to " + ShellPath(path) + "\n"; !strings.HasSuffix(out, want) {
+		t.Errorf("output does not end with %q:\n%s", want, out)
+	}
+
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read settings: %v", err)
+	}
+	var got struct {
+		Hooks map[string][]json.RawMessage `json:"hooks"`
+	}
+	if err := json.Unmarshal(after, &got); err != nil {
+		t.Fatalf("settings is not JSON: %v\n%s", err, after)
+	}
+	for _, event := range []string{"SessionStart", "PreToolUse", "UserPromptSubmit"} {
+		if n := len(got.Hooks[event]); n != 1 {
+			t.Errorf("%s groups = %d, want 1", event, n)
+		}
+	}
+	if ok, err := HasUserPromptHook(profile); err != nil || !ok {
+		t.Errorf("HasUserPromptHook = %v, %v; want true, nil", ok, err)
+	}
+
+	// A second run finds all three and writes nothing.
+	out = offerHook(t, home, exe, "y\n", true, false)
+	if want := "hook: claude: already in " + ShellPath(path) + ": skipped\n"; out != want {
+		t.Errorf("second run output = %q, want %q", out, want)
+	}
+	again, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read settings after the second run: %v", err)
+	}
+	if !bytes.Equal(again, after) {
+		t.Errorf("the second run changed the settings:\n%s\nwant:\n%s", again, after)
+	}
+}
+
+// TestHookQuestionComposesMissingParts: the one question is composed from the
+// parts of the hooks that are missing, and one or two missing hooks keep the
+// text an earlier install printed byte for byte.
+func TestHookQuestionComposesMissingParts(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		ss, pg, up bool
+		want       string
+	}{
+		{"all three", false, false, false, "Let anjir2 give its manager and architect sessions in Claude Code their handoff, decisions and open tickets back at each start, /clear and compact, have its manager ask you questions in plain text instead of a pick-list menu, and remind its manager and architect at every message you send which language to write in? Yes: those sessions go on where they stopped, the manager writes every option with its pros and cons, and they keep to that language in every line you see. No: after a /clear they start without it, the manager may still show menus, and a long session may slip into another language; run anjir2 install claude again to add it later. [y/N] "},
+		{"SessionStart and PreToolUse", false, false, true, "Let anjir2 give its manager and architect sessions in Claude Code their handoff, decisions and open tickets back at each start, /clear and compact, and have its manager ask you questions in plain text instead of a pick-list menu? Yes: those sessions go on where they stopped, and the manager writes every option with its pros and cons. No: after a /clear they start without it, and the manager may still show menus; run anjir2 install claude again to add it later. [y/N] "},
+		{"SessionStart only", false, true, true, "Let anjir2 give its manager and architect sessions in Claude Code their handoff, decisions and open tickets back at each start, /clear and compact? Yes: those sessions go on where they stopped. No: after a /clear they start without it; run anjir2 install claude again to add it later. [y/N] "},
+		{"PreToolUse only", true, false, true, "Let anjir2 have its manager ask you questions in plain text instead of a pick-list menu? Yes: the manager writes every option with its pros and cons. No: the manager may still show menus; run anjir2 install claude again to add it later. [y/N] "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := hookQuestion(tc.ss, tc.pg, tc.up); got != tc.want {
+				t.Errorf("hookQuestion(%v, %v, %v) = %q, want %q", tc.ss, tc.pg, tc.up, got, tc.want)
 			}
 		})
 	}

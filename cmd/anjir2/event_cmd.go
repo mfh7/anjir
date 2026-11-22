@@ -17,21 +17,22 @@ func init() {
 }
 
 // usageEvent is the one line a bad event command line returns.
-const usageEvent = "usage: anjir2 event manager-turn|session-start|pre-tool-use"
+const usageEvent = "usage: anjir2 event manager-turn|session-start|pre-tool-use|user-prompt"
 
 // eventApp is the operations the event command needs from the App.
 type eventApp interface {
 	ForwardManagerTurn(ctx context.Context, repo string, stdin io.Reader) error
 	SessionStartContext(ctx context.Context, repo string, stdin io.Reader, stdout io.Writer) error
 	PreToolUseDecision(ctx context.Context, repo string, stdin io.Reader, stdout io.Writer) error
+	UserPromptContext(ctx context.Context, repo string, stdin io.Reader, stdout io.Writer) error
 }
 
 // eventAppFor builds the App the event command runs on. A test replaces it, so
 // the command can be driven without a herdr.
 var eventAppFor = func() eventApp { return app.New(app.Opts{}) }
 
-// cmdEvent runs `anjir2 event manager-turn|session-start|pre-tool-use`. All
-// three are Claude Code hooks: the hook JSON is on stdin, and each subcommand
+// cmdEvent runs `anjir2 event manager-turn|session-start|pre-tool-use|user-prompt`.
+// All four are Claude Code hooks: the hook JSON is on stdin, and each subcommand
 // exits 0 in every case, so a hook never disturbs the session. Only a bad
 // command line is a normal usage error.
 func cmdEvent(ctx context.Context, args []string) error {
@@ -45,6 +46,8 @@ func cmdEvent(ctx context.Context, args []string) error {
 		return eventSessionStart(ctx)
 	case "pre-tool-use":
 		return eventPreToolUse(ctx)
+	case "user-prompt":
+		return eventUserPrompt(ctx)
 	}
 	return errors.New(usageEvent)
 }
@@ -94,6 +97,22 @@ func eventPreToolUse(ctx context.Context) error {
 	}
 	if err := eventAppFor().PreToolUseDecision(ctx, repo, os.Stdin, os.Stdout); err != nil {
 		fmt.Fprintf(os.Stderr, "anjir2: event pre-tool-use: %v\n", err)
+	}
+	return nil
+}
+
+// eventUserPrompt is the Claude Code UserPromptSubmit hook: the line the App writes
+// goes to stdout, where Claude Code adds it to the context of the turn, and every
+// error goes to stderr while the hook still exits 0, so a failing hook never
+// blocks a prompt.
+func eventUserPrompt(ctx context.Context) error {
+	repo, err := repoRoot()
+	if err != nil {
+		// Not inside a repository: no ledger and no seat, so no line to print.
+		return nil
+	}
+	if err := eventAppFor().UserPromptContext(ctx, repo, os.Stdin, os.Stdout); err != nil {
+		fmt.Fprintf(os.Stderr, "anjir2: event user-prompt: %v\n", err)
 	}
 	return nil
 }

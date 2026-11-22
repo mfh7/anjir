@@ -40,8 +40,8 @@ func TestInstallPrintHooksPrintsSnippetWritesNothing(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
 		t.Fatalf("stdout is not JSON: %v\n%s", err, stdout)
 	}
-	if len(got.Hooks) != 2 {
-		t.Fatalf("hook events = %v, want SessionStart and PreToolUse", got.Hooks)
+	if len(got.Hooks) != 3 {
+		t.Fatalf("hook events = %v, want SessionStart, PreToolUse and UserPromptSubmit", got.Hooks)
 	}
 	groups := got.Hooks["SessionStart"]
 	if len(groups) != 1 || len(groups[0].Hooks) != 1 {
@@ -139,6 +139,16 @@ func TestInstallPrintHooksPrintsSessionStart(t *testing.T) {
 	}
 	if want := "'" + exe + "' event pre-tool-use"; guard[0].Hooks[0].Command != want {
 		t.Errorf("PreToolUse command = %q, want %q", guard[0].Hooks[0].Command, want)
+	}
+	prompt := got.Hooks["UserPromptSubmit"]
+	if len(prompt) != 1 || len(prompt[0].Hooks) != 1 {
+		t.Fatalf("UserPromptSubmit hooks = %+v, want one group with one command", prompt)
+	}
+	if prompt[0].Matcher != "" {
+		t.Errorf("UserPromptSubmit matcher = %q, want none", prompt[0].Matcher)
+	}
+	if want := "'" + exe + "' event user-prompt"; prompt[0].Hooks[0].Command != want {
+		t.Errorf("UserPromptSubmit command = %q, want %q", prompt[0].Hooks[0].Command, want)
 	}
 }
 

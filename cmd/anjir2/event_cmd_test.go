@@ -10,7 +10,8 @@ import (
 
 // fakeEventApp records the repository and stdin it was given and returns err.
 // For session-start it writes out to stdout and returns sessionErr; for
-// pre-tool-use it writes preOut to stdout and returns preErr.
+// pre-tool-use it writes preOut to stdout and returns preErr; for user-prompt
+// it writes upOut to stdout and returns upErr.
 type fakeEventApp struct {
 	repo       string
 	stdin      io.Reader
@@ -22,6 +23,9 @@ type fakeEventApp struct {
 	preOut     string
 	preErr     error
 	preTool    int
+	upOut      string
+	upErr      error
+	userPrompt int
 }
 
 func (f *fakeEventApp) ForwardManagerTurn(_ context.Context, repo string, stdin io.Reader) error {
@@ -45,6 +49,14 @@ func (f *fakeEventApp) PreToolUseDecision(_ context.Context, repo string, stdin 
 	f.stdin = stdin
 	io.WriteString(stdout, f.preOut)
 	return f.preErr
+}
+
+func (f *fakeEventApp) UserPromptContext(_ context.Context, repo string, stdin io.Reader, stdout io.Writer) error {
+	f.userPrompt++
+	f.repo = repo
+	f.stdin = stdin
+	io.WriteString(stdout, f.upOut)
+	return f.upErr
 }
 
 // useFakeEventApp puts f in place of the real App for the duration of the test.
@@ -247,6 +259,58 @@ func TestEventPreToolUseAppErrorExitsZero(t *testing.T) {
 		t.Errorf("exit code = %d, want 0", code)
 	}
 	want := "anjir2: event pre-tool-use: ledger is a directory"
+	if !strings.Contains(stderr, want) {
+		t.Errorf("stderr = %q, want it to contain %q", stderr, want)
+	}
+	if stdout != "" {
+		t.Errorf("stdout = %q, want none", stdout)
+	}
+}
+
+// TestEventUserPromptPrintsWhatTheAppWrites: the line the App writes goes to
+// stdout unchanged, nothing goes to stderr, the exit code is 0 and the App is
+// called once with the repository.
+func TestEventUserPromptPrintsWhatTheAppWrites(t *testing.T) {
+	repo := initRepo(t)
+	t.Chdir(repo)
+	fake := &fakeEventApp{upOut: "Write in English ([language] seats); quote the user's words verbatim.\n"}
+	useFakeEventApp(t, fake)
+
+	var code int
+	stdout, stderr := capture(t, func() { code = execute([]string{"event", "user-prompt"}) })
+	if code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+	if stdout != fake.upOut {
+		t.Errorf("stdout = %q, want %q", stdout, fake.upOut)
+	}
+	if stderr != "" {
+		t.Errorf("stderr = %q, want none", stderr)
+	}
+	if fake.userPrompt != 1 {
+		t.Errorf("App called %d times, want 1", fake.userPrompt)
+	}
+	if fake.repo == "" {
+		t.Error("App got an empty repository")
+	}
+}
+
+// TestEventUserPromptAppErrorExitsZero: an error of the App goes to stderr as
+// "anjir2: event user-prompt: <error>", nothing goes to stdout, and the command
+// still returns nil (exit code 0), so a UserPromptSubmit hook never blocks a
+// prompt.
+func TestEventUserPromptAppErrorExitsZero(t *testing.T) {
+	repo := initRepo(t)
+	t.Chdir(repo)
+	fake := &fakeEventApp{upErr: errors.New("ledger is a directory")}
+	useFakeEventApp(t, fake)
+
+	var code int
+	stdout, stderr := capture(t, func() { code = execute([]string{"event", "user-prompt"}) })
+	if code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+	want := "anjir2: event user-prompt: ledger is a directory"
 	if !strings.Contains(stderr, want) {
 		t.Errorf("stderr = %q, want it to contain %q", stderr, want)
 	}
