@@ -196,11 +196,11 @@ func TestLedgerLineEmpty(t *testing.T) {
 // marks no row.
 func TestFinishedTasksAreNotSelectable(t *testing.T) {
 	s := finishedSnapshot()
-	room := BodyRoom(s, 40)
+	room := BodyRoom(s, 60, 40)
 	if got := selectable(s, false, room); len(got) != 0 {
 		t.Errorf("selectable tasks %v, want none: the board has no open task", got)
 	}
-	v := View{Selected: "T-290"}.Place(s, 40)
+	v := View{Selected: "T-290"}.Place(s, 60, 40)
 	if v.Selected != "" {
 		t.Errorf("selected %q, want no task: a landed id is not selectable", v.Selected)
 	}

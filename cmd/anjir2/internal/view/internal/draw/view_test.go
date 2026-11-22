@@ -40,7 +40,7 @@ func applyAll(t *testing.T, v View, s board.Snapshot, room int, steps []keyStep)
 // Only the tasks with a grid or by-name row are selectable: T-4, T-6, T-7; the
 // finished rows are not.
 func TestApplyUpDownStopAtTheEnds(t *testing.T) {
-	s, room := frameSnapshot(), BodyRoom(frameSnapshot(), 40)
+	s, room := frameSnapshot(), BodyRoom(frameSnapshot(), 60, 40)
 	applyAll(t, View{}, s, room, []keyStep{
 		{term.KeyUp, "T-4"},
 		{term.KeyDown, "T-6"},
@@ -77,11 +77,11 @@ func TestApplyPageAndHomeEnd(t *testing.T) {
 // no rows, so the selection walks T-4, T-6, T-7.
 func TestApplyCompactWalksTheTasks(t *testing.T) {
 	s := frameSnapshot()
-	v := View{}.Place(s, 14)
+	v := View{}.Place(s, 60, 14)
 	if !v.compact {
 		t.Fatal("height 14 is not the compact layout")
 	}
-	v = applyAll(t, v, s, BodyRoom(s, 14), []keyStep{
+	v = applyAll(t, v, s, BodyRoom(s, 60, 14), []keyStep{
 		{term.KeyEnd, "T-7"},
 		{term.KeyDown, "T-7"},
 		{term.KeyHome, "T-4"},
@@ -92,15 +92,15 @@ func TestApplyCompactWalksTheTasks(t *testing.T) {
 	}
 }
 
-// TestApplyEnterAndQuitKeys: Enter changes nothing; q, Ctrl-C and Esc quit (the
-// key reports it), and no other key quits.
+// TestApplyEnterAndQuitKeys: Enter changes nothing; q and Ctrl-C quit (the key
+// reports it), Esc does nothing in the list, and no other key quits.
 func TestApplyEnterAndQuitKeys(t *testing.T) {
-	s, room := frameSnapshot(), BodyRoom(frameSnapshot(), 40)
+	s, room := frameSnapshot(), BodyRoom(frameSnapshot(), 60, 40)
 	v := View{Selected: "T-6"}
 	if got, quit := v.Apply(term.KeyEnter, s, room); quit || got != v {
 		t.Errorf("Enter: view %+v quit %v, want %+v unchanged, no quit", got, quit, v)
 	}
-	for _, k := range []term.Key{term.KeyQuit, term.KeyEsc} {
+	for _, k := range []term.Key{term.KeyQuit, term.KeyQ} {
 		if _, quit := v.Apply(k, s, room); !quit {
 			t.Errorf("key %v does not quit", k)
 		}
@@ -110,23 +110,26 @@ func TestApplyEnterAndQuitKeys(t *testing.T) {
 			t.Errorf("key %v quits", k)
 		}
 	}
+	if got, quit := v.Apply(term.KeyEsc, s, room); quit || got != v {
+		t.Errorf("Esc: view %+v quit %v, want %+v unchanged, no quit", got, quit, v)
+	}
 }
 
 // TestApplyRefreshKeepsSelectionByID: a refresh that adds a task keeps the
 // selected task; when the selected task is gone the first task is selected.
 func TestApplyRefreshKeepsSelectionByID(t *testing.T) {
 	s := frameSnapshot()
-	v := applyAll(t, View{}, s, BodyRoom(s, 40), []keyStep{{term.KeyDown, "T-6"}, {term.KeyDown, "T-7"}})
+	v := applyAll(t, View{}, s, BodyRoom(s, 60, 40), []keyStep{{term.KeyDown, "T-6"}, {term.KeyDown, "T-7"}})
 
 	added := frameSnapshot()
 	added.Groups[0].Items = append(added.Groups[0].Items, board.Item{ID: "T-9", Title: "new", Status: "stopped"})
-	if got := v.Place(added, 40); got.Selected != "T-7" {
+	if got := v.Place(added, 60, 40); got.Selected != "T-7" {
 		t.Errorf("after a refresh that adds T-9: selected %q, want T-7", got.Selected)
 	}
 
 	gone := frameSnapshot()
 	gone.Groups[1].Items = gone.Groups[1].Items[:1]
-	if got := v.Place(gone, 40); got.Selected != "T-4" {
+	if got := v.Place(gone, 60, 40); got.Selected != "T-4" {
 		t.Errorf("after a refresh that removes T-7: selected %q, want T-4", got.Selected)
 	}
 }
@@ -135,7 +138,7 @@ func TestApplyRefreshKeepsSelectionByID(t *testing.T) {
 // and no key panics or moves the view.
 func TestApplyEmptySnapshot(t *testing.T) {
 	var s board.Snapshot
-	v := View{}.Place(s, 40)
+	v := View{}.Place(s, 60, 40)
 	for _, k := range []term.Key{term.KeyUp, term.KeyDown, term.KeyPageUp, term.KeyPageDown, term.KeyHome, term.KeyEnd, term.KeyEnter} {
 		var quit bool
 		v, quit = v.Apply(k, s, 10)
@@ -188,12 +191,12 @@ func checkWindow(t *testing.T, s board.Snapshot, v View, room int) {
 // of 36.
 func TestApplyTopFollowsTheSelection(t *testing.T) {
 	s := longList(40)
-	room := BodyRoom(s, 40)
+	room := BodyRoom(s, 60, 40)
 	if room != 36 {
 		t.Fatalf("BodyRoom %d, want 36", room)
 	}
 	last := len(bodyLines(s, 0, time.Time{}, false, "", room)) - bodyWindow(false, room)
-	v := View{}.Place(s, 40)
+	v := View{}.Place(s, 60, 40)
 	v = applyAll(t, v, s, room, []keyStep{{term.KeyEnd, "T-40"}})
 	if v.Top != last {
 		t.Errorf("End: Top %d, want %d (the last rows of the body)", v.Top, last)
@@ -228,8 +231,8 @@ func TestApplyTopInvariantForEveryStep(t *testing.T) {
 		{"frame full", frameSnapshot(), 40},
 		{"frame compact", frameSnapshot(), 14},
 	} {
-		room := BodyRoom(tc.s, tc.height)
-		v := View{}.Place(tc.s, tc.height)
+		room := BodyRoom(tc.s, 60, tc.height)
+		v := View{}.Place(tc.s, 60, tc.height)
 		walk := []term.Key{term.KeyDown, term.KeyDown, term.KeyDown, term.KeyDown, term.KeyDown, term.KeyDown, term.KeyDown, term.KeyDown, term.KeyDown, term.KeyDown,
 			term.KeyDown, term.KeyDown, term.KeyDown, term.KeyDown, term.KeyDown, term.KeyDown, term.KeyDown, term.KeyDown, term.KeyDown, term.KeyDown,
 			term.KeyUp, term.KeyUp, term.KeyUp, term.KeyPageDown, term.KeyPageDown, term.KeyPageUp, term.KeyEnd, term.KeyHome, term.KeyPageDown, term.KeyUp}

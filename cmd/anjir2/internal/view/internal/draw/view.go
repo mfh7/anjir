@@ -17,6 +17,9 @@ type View struct {
 	Selected string
 	// Top is the index of the first body row shown.
 	Top int
+	// Pane is the pane the frame is drawn in ("w8:p1"), or "" when the board
+	// runs outside herdr. The wide footer names it.
+	Pane string
 	// Mode is the list of tasks or the detail of the open task.
 	Mode Mode
 	// Open is the id of the task the detail view shows; "" in the list.
@@ -26,6 +29,9 @@ type View struct {
 	// compact is the layout of the frame the view is placed in: a compact
 	// frame has no ledger line and drops its "└" rows first.
 	compact bool
+	// width is the width of the frame the view is placed in: the body is
+	// built at it, so its rows are the ones the frame draws.
+	width int
 	// CanDetail is whether Enter can open a detail: a DetailFunc is set.
 	CanDetail bool
 	// detailLines is the number of wrapped lines of the open task's text at the
@@ -34,12 +40,13 @@ type View struct {
 	detailLines int
 }
 
-// Place sets the layout of v for a frame of height rows of s, then settles the
-// selection and Top for that frame. The live loop calls it before it applies a
-// key or draws.
-func (v View) Place(s board.Snapshot, height int) View {
+// Place sets the layout of v for a frame of width columns and height rows of s,
+// then settles the selection and Top for that frame. The live loop calls it
+// before it applies a key or draws.
+func (v View) Place(s board.Snapshot, width, height int) View {
 	v.compact = isCompact(height)
-	return v.settle(s, BodyRoom(s, height))
+	v.width = width
+	return v.settle(s, width, BodyRoom(s, width, height))
 }
 
 // Apply changes v by one key and reports whether the key quits. In the list,
@@ -47,14 +54,15 @@ func (v View) Place(s board.Snapshot, height int) View {
 // selection by one task and stop at the ends; PageUp and PageDown move by
 // bodyRows-1 tasks, at least one; Home and End select the first and the last.
 // Enter opens the detail of the selected task when a DetailFunc is set (see
-// the detail view in detail.go); Esc, q and Ctrl-C quit. In the detail view
-// bodyRows is the text room of the frame (DetailRoom), and the keys scroll or
-// go back (see applyDetail). A list result is settled for s: see settle.
+// the detail view in detail.go); q and Ctrl-C quit, and Esc does nothing in the
+// list. In the detail view bodyRows is the text room of the frame (DetailRoom),
+// and the keys scroll or go back (see applyDetail). A list result is settled for
+// s: see settle.
 func (v View) Apply(k term.Key, s board.Snapshot, bodyRows int) (View, bool) {
 	if v.Mode == ModeDetail {
 		return v.applyDetail(k, bodyRows)
 	}
-	if k == term.KeyQuit || k == term.KeyEsc || k == term.KeyQ {
+	if k == term.KeyQuit || k == term.KeyQ {
 		return v, true
 	}
 	ids := selectable(s, v.compact, bodyRows)
@@ -82,15 +90,15 @@ func (v View) Apply(k term.Key, s board.Snapshot, bodyRows int) (View, bool) {
 			v = v.openDetail(ids[cur])
 		}
 	}
-	return v.settle(s, bodyRows), false
+	return v.settle(s, v.width, bodyRows), false
 }
 
-// settle makes v valid for s with room body rows. A selected task that is still
-// shown keeps its place by id; otherwise the first task is selected, or none
-// when there is no task. Then Top moves as little as it can to keep the
-// selected task's rows, its title, stage and reason rows, inside the room, and
-// Top stays within the body.
-func (v View) settle(s board.Snapshot, room int) View {
+// settle makes v valid for s with room body rows in a frame of width columns. A
+// selected task that is still shown keeps its place by id; otherwise the first
+// task is selected, or none when there is no task. Then Top moves as little as
+// it can to keep the selected task's rows, its title, stage and reason rows,
+// inside the room, and Top stays within the body.
+func (v View) settle(s board.Snapshot, width, room int) View {
 	ids := selectable(s, v.compact, room)
 	if !slices.Contains(ids, v.Selected) {
 		v.Selected = ""
@@ -98,10 +106,10 @@ func (v View) settle(s board.Snapshot, room int) View {
 			v.Selected = ids[0]
 		}
 	}
-	// The layout here is decided without the frame's width, so its rows can
-	// differ from the frame's by the grid header. RenderView settles Top again
-	// against the body it actually draws, which is what the screen shows.
-	body := bodyLines(s, 0, time.Time{}, v.compact, "", room)
+	// The body here is built at the frame's width, so it holds the rows the
+	// frame draws, the grid header included. RenderView settles Top again
+	// against the body it draws, which is the same body.
+	body := bodyLines(s, width, time.Time{}, v.compact, "", room)
 	v.Top = keepTop(body, room, v.Selected, v.Top)
 	return v
 }

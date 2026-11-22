@@ -86,12 +86,16 @@ func TestDetailCtrlCQuits(t *testing.T) {
 	}
 }
 
-// TestListEscQAndCtrlCQuit: in the list Esc, q and Ctrl-C quit, and Enter with
-// no detail function changes nothing.
+// TestListEscQAndCtrlCQuit: in the list q and Ctrl-C quit, Esc does nothing (it
+// is the footer's way back, not a quit), and Enter with no detail function
+// changes nothing.
 func TestListEscQAndCtrlCQuit(t *testing.T) {
-	s, room := frameSnapshot(), BodyRoom(frameSnapshot(), 40)
+	s, room := frameSnapshot(), BodyRoom(frameSnapshot(), 60, 40)
 	v := View{Selected: "T-6"}
-	for _, k := range []term.Key{term.KeyEsc, term.KeyQ, term.KeyQuit} {
+	if got, quit := v.Apply(term.KeyEsc, s, room); quit || got != v {
+		t.Errorf("list: Esc quits %v or changes the view %+v, want %+v and no quit", quit, got, v)
+	}
+	for _, k := range []term.Key{term.KeyQ, term.KeyQuit} {
 		if _, quit := v.Apply(k, s, room); !quit {
 			t.Errorf("list: key %v does not quit", k)
 		}
@@ -104,7 +108,7 @@ func TestListEscQAndCtrlCQuit(t *testing.T) {
 // TestEnterOpensTheSelectedDetail: Enter on the selected task opens its detail
 // at the first line, keeping the list selection; with no task Enter does nothing.
 func TestEnterOpensTheSelectedDetail(t *testing.T) {
-	s, room := frameSnapshot(), BodyRoom(frameSnapshot(), 40)
+	s, room := frameSnapshot(), BodyRoom(frameSnapshot(), 60, 40)
 	v := View{CanDetail: true, Selected: "T-6"}
 	v, quit := v.Apply(term.KeyEnter, s, room)
 	if quit || v.Mode != ModeDetail || v.Open != "T-6" || v.DetailTop != 0 {

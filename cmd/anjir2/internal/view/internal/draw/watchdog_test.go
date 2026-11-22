@@ -10,17 +10,17 @@ import (
 	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
-// watchdogFrame returns the lines of one frame of the given height with the given
-// status line.
+// watchdogFrame returns the lines of one narrow frame (60 columns) of the given
+// height with the given status line.
 func watchdogFrame(w watchdogstate.Watchdog, now func() (board.Snapshot, time.Time), height int) []string {
 	s, at := now()
 	s.Watchdog = w
-	return strings.Split(Render(s, 80, height, at, false), "\n")
+	return strings.Split(Render(s, 60, height, at, false), "\n")
 }
 
-// TestRenderWatchdogLineGolden: the status line sits at the bottom of the
-// frame in all three states, and a stale one also stands right above the first
-// task row, whose NEEDS YOU heading is gone.
+// TestRenderWatchdogLineGolden: in a narrow frame the status line sits at the
+// bottom in all five states, and a stale one also stands right above the first
+// task row, at 60 and at 80 columns (a wide frame draws no status line).
 func TestRenderWatchdogLineGolden(t *testing.T) {
 	const (
 		running   = "watchdog: running (heartbeat 12s ago)"
@@ -74,9 +74,9 @@ func TestRenderWatchdogLineGolden(t *testing.T) {
 func TestRenderWatchdogLineTakesOneBodyRow(t *testing.T) {
 	s, _ := fixture()
 	s.Activity = nil // the ledger line is full-layout only; drop it for the count
-	without := BodyRoom(s, 17)
+	without := BodyRoom(s, 60, 17)
 	s.Watchdog = watchdogstate.Watchdog{Line: "watchdog: not running"}
-	with := BodyRoom(s, 17)
+	with := BodyRoom(s, 60, 17)
 	if with != without-1 {
 		t.Errorf("BodyRoom with the line %d, without %d; want one row less", with, without)
 	}

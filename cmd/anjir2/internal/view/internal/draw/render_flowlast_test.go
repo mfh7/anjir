@@ -152,9 +152,9 @@ func TestFlowLastCompactUnchanged(t *testing.T) {
 	if !strings.Contains(with, "T-4 ✓ land  fourth") || strings.Contains(without, "fourth  ") {
 		t.Errorf("compact frames:\nwith:\n%s\nwithout:\n%s", with, without)
 	}
-	// The rest of the frame is the new output, literally: header, strip and
-	// landed line, and nothing else.
-	if want := "ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05\nseats ○ code-writer\nlanded  T-4 · T-2 · T-1   closed  T-3"; without != want {
+	// The rest of the frame is the new output, literally: header, strip,
+	// landed line and the wide footer, and nothing else.
+	if want := "ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05\nseats ○ code-writer\nlanded  T-4 · T-2 · T-1   closed  T-3\n ↑↓ select   enter details   esc back   q quit                      board 80×14"; without != want {
 		t.Errorf("compact frame without FlowLast\n got: %q\nwant: %q", without, want)
 	}
 }
@@ -188,7 +188,7 @@ func TestFlowLastSelection(t *testing.T) {
 		}
 	}
 	// Keys: Down from the first goes T-4, T-3, T-2 and stops at the last.
-	v := View{}.Place(s, 40)
+	v := View{}.Place(s, 60, 40)
 	var seen []string
 	seen = append(seen, v.Selected)
 	for range 4 {

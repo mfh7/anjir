@@ -26,7 +26,7 @@ func TestRenderViewGoldenScrolledList(t *testing.T) {
 			Line:   board.Line{Kind: "dispatch", Text: "x"},
 		})
 	}
-	v, _ := View{}.Place(s, 14).Apply(term.KeyEnd, s, BodyRoom(s, 14))
+	v, _ := View{}.Place(s, 60, 14).Apply(term.KeyEnd, s, BodyRoom(s, 60, 14))
 	if v.Selected != "T-27" || v.Top != 1 {
 		t.Fatalf("End: selected %q, Top %d; want T-27 and 1", v.Selected, v.Top)
 	}
@@ -117,7 +117,7 @@ func TestSettleUsesTheGridRows(t *testing.T) {
 			Stages:  []board.Stage{{Name: "write", State: board.StateActive}},
 		})
 	}
-	v, _ := View{}.Place(s, 17).Apply(term.KeyEnd, s, BodyRoom(s, 17))
+	v, _ := View{}.Place(s, 100, 17).Apply(term.KeyEnd, s, BodyRoom(s, 100, 17))
 	if v.Selected != "T-34" {
 		t.Fatalf("End: selected %q, want T-34", v.Selected)
 	}

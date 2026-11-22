@@ -100,16 +100,19 @@ var kindSGR = map[string]string{
 // narrow for it, one row per task with its current stage by name, each with
 // its "└" row, then the landed line and the ledger line. A shorter frame is
 // the compact layout: head rows, the strip, the by-name rows with their "└"
-// rows and the landed line. The watchdog line is the last line of either
-// layout. No layout draws a group heading or a single-letter stage column.
+// rows and the landed line. A narrow frame ends with the watchdog line; a wide
+// one with the key-hint footer. No layout draws a group heading or a
+// single-letter stage column.
 func Render(s board.Snapshot, width, height int, now time.Time, color bool) string {
 	return RenderView(s, View{}, width, height, now, color)
 }
 
 // RenderView draws one frame of the board as the view v shows it, with the same
 // size rules as Render. The head rows, the seat strip, the landed line, the
-// ledger line (full layout only) and the watchdog line are fixed; the body
-// (the questions and the tasks) fills the rows between them, from v.Top on.
+// ledger line (full layout only) and the bottom line are fixed; the body (the
+// questions and the tasks) fills the rows between them, from v.Top on. The
+// bottom line is the watchdog line in a narrow frame and the key-hint footer in
+// a wide one, which names v.Pane and the frame's size.
 // A pane of wideWidth cells or more draws the wide header as its first row,
 // cut at the pane's last cell; a narrower pane keeps the one-line header, cut
 // one cell short. The selected task's row is marked with ">" in the first
@@ -124,7 +127,7 @@ func RenderView(s board.Snapshot, v View, width, height int, now time.Time, colo
 	compact := isCompact(height)
 	full := !compact
 	wide := width >= wideWidth
-	room := BodyRoom(s, height)
+	room := BodyRoom(s, width, height)
 	sel := v.Selected
 	if !slices.Contains(selectable(s, compact, room), sel) {
 		sel = ""
@@ -139,7 +142,12 @@ func RenderView(s board.Snapshot, v View, width, height int, now time.Time, colo
 	top := keepTop(body, room, sel, v.Top)
 	shown := dropOrphans(body[top:min(top+room, len(body))])
 
-	limit := max(height-len(statusRows(s.Watchdog)), 0)
+	// The bottom line: the footer of a wide frame, else the watchdog line.
+	bottom := len(statusRows(s.Watchdog))
+	if wide {
+		bottom = 1
+	}
+	limit := max(height-bottom, 0)
 	head := headRows(s, width, now)
 	headShown := min(len(head), limit)
 	rows := head[:headShown]
@@ -148,7 +156,7 @@ func RenderView(s board.Snapshot, v View, width, height int, now time.Time, colo
 	// the blank above the bottom lines, the blank under the strip, the landed
 	// line, the strip. They are reserved in the reverse order, the strip
 	// first, so that at every height from three on the header is the first
-	// line and the watchdog line the last, and a scarce row goes to the row
+	// line and the bottom line the last, and a scarce row goes to the row
 	// that gives up last.
 	take := func(n int) bool {
 		if left < n {
@@ -181,8 +189,12 @@ func RenderView(s board.Snapshot, v View, width, height int, now time.Time, colo
 	if useLedger {
 		rows = append(rows, ledgerRow(s, cw, now)...)
 	}
-	// The watchdog status line is the last line of the frame.
-	rows = append(rows, statusRows(s.Watchdog)...)
+	// The bottom line is the last line of the frame.
+	if wide {
+		rows = append(rows, row{parts: footerParts(v, width, height)})
+	} else {
+		rows = append(rows, statusRows(s.Watchdog)...)
+	}
 	out := make([]string, 0, len(rows))
 	for i, r := range rows {
 		parts := r.parts
@@ -231,14 +243,19 @@ func headRows(s board.Snapshot, width int, now time.Time) []row {
 	return head
 }
 
-// BodyRoom is the number of rows the body has in a frame of height rows of s:
-// the frame less its head rows, its seat strip, its landed line and, in the
-// full layout, the two blank lines and the ledger line; the watchdog line is
-// subtracted too. The view scrolls the body within this room.
-func BodyRoom(s board.Snapshot, height int) int {
+// BodyRoom is the number of rows the body has in a frame of width columns and
+// height rows of s: the frame less its head rows, its seat strip, its landed
+// line and, in the full layout, the two blank lines and the ledger line; the
+// bottom line is subtracted too, the watchdog line in a narrow frame and the
+// footer in a wide one. The view scrolls the body within this room.
+func BodyRoom(s board.Snapshot, width, height int) int {
 	h := normHeight(height)
-	n := max(h-len(statusRows(s.Watchdog)), 0)
-	n = max(n-len(headRows(s, 0, time.Time{})), 0)
+	bottom := len(statusRows(s.Watchdog))
+	if width >= wideWidth {
+		bottom = 1
+	}
+	n := max(h-bottom, 0)
+	n = max(n-len(headRows(s, width, time.Time{})), 0)
 	if len(s.Team) > 0 {
 		n = max(n-1, 0)
 	}

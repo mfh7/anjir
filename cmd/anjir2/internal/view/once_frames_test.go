@@ -51,3 +51,18 @@ func TestOnceShowsActor(t *testing.T) {
 		t.Errorf("--once output lacks the actor join row %q:\n%s", want, out.String())
 	}
 }
+
+// TestOnceWritesThePane: --once inside herdr names its pane on the frame's last
+// line, as the live board's footer does.
+func TestOnceWritesThePane(t *testing.T) {
+	t.Setenv("HERDR_PANE_ID", "w8:p94")
+	var out bytes.Buffer
+	if err := OnceWith(t.TempDir(), &out, 200, 24, nil); err != nil {
+		t.Fatalf("OnceWith: %v", err)
+	}
+	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+	last := lines[len(lines)-1]
+	if want := "board w8:p94 · 200×24"; !strings.HasSuffix(last, want) {
+		t.Errorf("last line %q, want it to end with %q", last, want)
+	}
+}

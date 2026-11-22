@@ -24,10 +24,10 @@ type DetailFunc = draw.DetailFunc
 // must be restarted.
 var ErrUpdated = errors.New("board: executable updated")
 
-// Run shows the board of repo on the terminal until q, Esc or Ctrl-C. It
-// redraws every second, and at once on a resize. It uses the alternate screen,
-// hides the cursor, and restores the screen, the cursor and the line mode when
-// it returns. Run is shorthand for RunWith(repo, nil).
+// Run shows the board of repo on the terminal until q or Ctrl-C. It redraws
+// every second, and at once on a resize. It uses the alternate screen, hides
+// the cursor, and restores the screen, the cursor and the line mode when it
+// returns. Run is shorthand for RunWith(repo, nil).
 func Run(repo string) error {
 	return RunWith(repo, nil)
 }
@@ -37,15 +37,16 @@ func RunWith(repo string, probe board.PaneProbe) error {
 	return RunWithDetail(repo, probe, nil)
 }
 
-// RunWithDetail shows the board of repo on the terminal until q, Esc or Ctrl-C.
-// It redraws every second, at once on a resize, and at once on every key: the
+// RunWithDetail shows the board of repo on the terminal until q or Ctrl-C. It
+// redraws every second, at once on a resize, and at once on every key: the
 // arrows, PageUp and PageDown, Home and End move the selection and scroll the
 // body (see draw.View). Enter opens the detail of the selected task: the text the
 // detail function returns for it, reloaded every second while it is open. Esc
-// and q go back from the detail, and quit from the list. It uses the alternate
-// screen, hides the cursor, and restores the screen, the cursor and the line
-// mode when it returns. The probe reads pane states for the seat strip; nil
-// means no herdr. A nil detail means Enter does nothing.
+// goes back from the detail, and q quits from there or from the list; in the
+// list Esc does nothing. It uses the alternate screen, hides the cursor, and
+// restores the screen, the cursor and the line mode when it returns. The probe
+// reads pane states for the seat strip; nil means no herdr. A nil detail means
+// Enter does nothing.
 func RunWithDetail(repo string, probe board.PaneProbe, detail DetailFunc) error {
 	return RunLive(repo, probe, detail, nil)
 }
@@ -84,7 +85,7 @@ func RunLive(repo string, probe board.PaneProbe, detail DetailFunc, updated func
 		out:     os.Stdout,
 		now:     time.Now,
 		updated: updated,
-		v:       draw.View{CanDetail: detail != nil},
+		v:       draw.View{CanDetail: detail != nil, Pane: os.Getenv("HERDR_PANE_ID")},
 	}
 	l.reload()
 	l.show()
@@ -166,13 +167,13 @@ func (l *liveLoop) tick() error {
 // key applies one key and redraws. It reports whether the key quits. Enter
 // that opens a detail loads its text once, here.
 func (l *liveLoop) key(k term.Key) bool {
-	_, h := l.size()
-	room := draw.BodyRoom(l.snap, h)
+	w, h := l.size()
+	room := draw.BodyRoom(l.snap, w, h)
 	if l.v.Mode == draw.ModeDetail {
 		room = draw.DetailRoom(h)
 	}
 	was := l.v.Mode
-	next, quit := l.v.Place(l.snap, h).Apply(k, l.snap, room)
+	next, quit := l.v.Place(l.snap, w, h).Apply(k, l.snap, room)
 	l.v = next
 	if quit {
 		return true
@@ -188,7 +189,7 @@ func (l *liveLoop) key(k term.Key) bool {
 // line count is set for the frame's width, and DetailTop is kept within it.
 func (l *liveLoop) show() {
 	w, h := l.size()
-	l.v = l.v.Place(l.snap, h)
+	l.v = l.v.Place(l.snap, w, h)
 	if l.v.Mode == draw.ModeDetail {
 		l.v = l.v.WithText(len(draw.WrapDetail(l.text, draw.LineWidth(w))), draw.DetailRoom(h))
 		io.WriteString(l.out, paintFrame(draw.RenderDetail(l.v.Open, l.text, l.v.DetailTop, w, h, l.color)))

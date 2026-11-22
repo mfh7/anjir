@@ -14,7 +14,7 @@ type DetailFunc = live.DetailFunc
 // must be restarted.
 var ErrUpdated = live.ErrUpdated
 
-// Run shows the board of repo on the terminal until q, Esc or Ctrl-C; it is
+// Run shows the board of repo on the terminal until q or Ctrl-C; it is
 // live.Run.
 func Run(repo string) error {
 	return live.Run(repo)
@@ -25,7 +25,7 @@ func RunWith(repo string, probe board.PaneProbe) error {
 	return live.RunWith(repo, probe)
 }
 
-// RunWithDetail shows the board of repo on the terminal until q, Esc or Ctrl-C,
+// RunWithDetail shows the board of repo on the terminal until q or Ctrl-C,
 // with the detail view of the selected task; nil means Enter does nothing. It
 // is live.RunWithDetail.
 func RunWithDetail(repo string, probe board.PaneProbe, detail DetailFunc) error {

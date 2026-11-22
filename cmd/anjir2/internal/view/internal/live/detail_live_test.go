@@ -200,14 +200,23 @@ func TestLiveNilDetailAndEmptyListDoNothing(t *testing.T) {
 	}
 }
 
-// TestLiveListEscAndCtrlCQuit: in the list Esc and Ctrl-C quit as q does.
+// TestLiveListEscAndCtrlCQuit: in the list Ctrl-C quits as q does, and Esc does
+// nothing: it is the footer's way back, not a quit.
 func TestLiveListEscAndCtrlCQuit(t *testing.T) {
 	snap := frameSnapshot()
 	var out bytes.Buffer
-	for _, k := range []term.Key{term.KeyEsc, term.KeyQuit} {
-		if !testLoop(&snap, nil, &out).key(k) {
-			t.Errorf("list: key %v does not quit", k)
-		}
+	l := testLoop(&snap, nil, &out)
+	if l.key(term.KeyEsc) {
+		t.Error("list: Esc quits")
+	}
+	if l.v.Mode != draw.ModeList {
+		t.Errorf("list: Esc left the list: mode %v", l.v.Mode)
+	}
+	if !l.key(term.KeyQuit) {
+		t.Error("list: Ctrl-C does not quit")
+	}
+	if !testLoop(&snap, nil, &out).key(term.KeyQ) {
+		t.Error("list: q does not quit")
 	}
 }
 

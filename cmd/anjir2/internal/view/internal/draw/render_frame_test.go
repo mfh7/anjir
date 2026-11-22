@@ -116,7 +116,7 @@ func frameFull100() []string {
 		"",
 		"landed  T-3 · T-2 · T-1   closed  T-5",
 		"ledger  14:04 T-7 dispatch · 14:04 T-6 test · 14:04 T-6 dispatch · 14:03 T-4 escalate",
-		"watchdog: running (heartbeat 12s ago)",
+		" ↑↓ select   enter details   esc back   q quit                                         board 100×40",
 	}
 }
 
@@ -147,7 +147,7 @@ func TestRenderFrame80x24(t *testing.T) {
 		"",
 		"landed  T-3 · T-2 · T-1   closed  T-5",
 		"ledger  14:04 T-7 dispatch · 14:04 T-6 test · 14:04 T-6 dispatch",
-		"watchdog: running (heartbeat 12s ago)",
+		" ↑↓ select   enter details   esc back   q quit                      board 80×24",
 	}, "\n")
 	if got := Render(frameSnapshot(), 80, 24, frameNow(), false); got != want {
 		t.Errorf("frame 80x24 mismatch\n got:\n%s\nwant:\n%s", got, want)
@@ -313,19 +313,19 @@ func TestRenderCompactDropsInOrder(t *testing.T) {
 
 // TestRenderShortFrameKeepsTheStrip: a frame with room for one fixed row only
 // keeps the seat strip, which gives up after the landed line; with room for two
-// the landed line is there too.
+// the landed line is there too. The wide footer is the last line either way.
 func TestRenderShortFrameKeepsTheStrip(t *testing.T) {
 	for h, want := range map[int][]string{
 		3: {
 			"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
 			"seats ? manager  ✗ architect  ● code-writer ×2  ○ code-reviewer",
-			"watchdog: running (heartbeat 12s ago)",
+			" ↑↓ select   enter details   esc back   q quit                       board 80×3",
 		},
 		4: {
 			"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
 			"seats ? manager  ✗ architect  ● code-writer ×2  ○ code-reviewer",
 			"landed  T-3 · T-2 · T-1   closed  T-5",
-			"watchdog: running (heartbeat 12s ago)",
+			" ↑↓ select   enter details   esc back   q quit                       board 80×4",
 		},
 	} {
 		if got := strings.Split(Render(frameSnapshot(), 80, h, frameNow(), false), "\n"); !slices.Equal(got, want) {

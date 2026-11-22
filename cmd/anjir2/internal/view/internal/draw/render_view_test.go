@@ -26,11 +26,11 @@ func TestRenderViewGoldenFrames(t *testing.T) {
 		100: {"",
 			"landed  T-3 · T-2 · T-1   closed  T-5",
 			"ledger  14:04 T-7 dispatch · 14:04 T-6 test · 14:04 T-6 dispatch · 14:03 T-4 escalate",
-			"watchdog: running (heartbeat 12s ago)"},
+			" ↑↓ select   enter details   esc back   q quit                                         board 100×40"},
 		80: {"",
 			"landed  T-3 · T-2 · T-1   closed  T-5",
 			"ledger  14:04 T-7 dispatch · 14:04 T-6 test · 14:04 T-6 dispatch",
-			"watchdog: running (heartbeat 12s ago)"},
+			" ↑↓ select   enter details   esc back   q quit                      board 80×24"},
 		60: {"landed  T-3 · T-2 · T-1   closed  T-5",
 			"watchdog: running (heartbeat 12s ago)"},
 	}

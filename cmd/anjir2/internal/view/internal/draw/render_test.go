@@ -72,6 +72,7 @@ func TestRenderGolden(t *testing.T) {
 		"",
 		"landed  T-3   closed  T-2",
 		"ledger  14:04 T-5 test · 14:04 T-5 dispatch · 14:03 T-4 escalate",
+		" ↑↓ select   enter details   esc back   q quit                      board 80×24",
 	}, "\n")
 	if got := Render(s, 80, 24, now, false); got != want {
 		t.Errorf("frame mismatch\n got:\n%s\nwant:\n%s", got, want)
@@ -80,8 +81,8 @@ func TestRenderGolden(t *testing.T) {
 
 // TestRenderNeverExceedsHeight: a short terminal keeps only the first lines.
 // The compact layout of this fixture is the header, the by-name rows with
-// their "└" rows and the landed line (six lines at height 10), so it stops
-// there.
+// their "└" rows, the landed line and the footer (seven lines at height 10),
+// so it stops there.
 func TestRenderNeverExceedsHeight(t *testing.T) {
 	s, now := fixture()
 	for h := 1; h <= 25; h++ {
@@ -89,8 +90,8 @@ func TestRenderNeverExceedsHeight(t *testing.T) {
 			t.Errorf("height %d: %d lines", h, n)
 		}
 	}
-	if n := len(strings.Split(Render(s, 80, 10, now, false), "\n")); n != 6 {
-		t.Errorf("height 10: %d lines, want the header, four by-name rows and the landed line", n)
+	if n := len(strings.Split(Render(s, 80, 10, now, false), "\n")); n != 7 {
+		t.Errorf("height 10: %d lines, want the header, four by-name rows, the landed line and the footer", n)
 	}
 }
 
@@ -153,6 +154,7 @@ func TestRenderEmptyLedger(t *testing.T) {
 		"no anjir2 tasks yet in /r/x",
 		"",
 		"ledger  no events yet",
+		" ↑↓ select   enter details   esc back   q quit                      board 80×24",
 	}, "\n")
 	if got := Render(s, 80, 24, at(14, 5, 9), false); got != want {
 		t.Errorf("empty frame\n got:\n%s\nwant:\n%s", got, want)
