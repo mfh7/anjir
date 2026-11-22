@@ -21,15 +21,19 @@ const maxQuestion = 10
 // then a space, a dot, a closing paren or a colon.
 var answerStart = regexp.MustCompile(`^(\d{1,2})[ .):]`)
 
-// Check runs the mechanical checks of a brief and returns the report. repo is
-// the checkout the checks that read files use. The lines come in a fixed order:
-// questions, launch, scope, tests, pins, acceptance.
-func Check(repo string, text []byte, parse Parser) (Report, error) {
+// Check runs the mechanical checks of a brief and returns the report, the
+// launch the brief's one `anjir2 run` line names, and ok: ok is true only when
+// that line was read whole and its flags parsed, so the checks that read the
+// repository have a line to work with. Those checks run in the app layer, after
+// this one. The lines come in a fixed order: questions, launch, scope, tests,
+// pins, acceptance.
+func Check(text []byte, parse Parser) (Report, Launch, bool) {
 	lines := splitLines(text)
 	rep := Report{SHA: sum(text)}
 	rep.Lines = append(rep.Lines, checkQuestions(lines)...)
-	rep.Lines = append(rep.Lines, checkLaunch(lines, parse)...)
-	return rep, nil
+	read, l, ok := readLaunch(lines, parse)
+	rep.Lines = append(rep.Lines, read...)
+	return rep, l, ok
 }
 
 // splitLines splits a brief on newlines. Every line is kept whole: a long line

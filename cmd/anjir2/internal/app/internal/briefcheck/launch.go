@@ -56,6 +56,15 @@ func flagStopped(errs []error) bool {
 // shell expansion, one task word, a real decision, a scope. No line or several
 // leave nothing to read, so the flag checks do not run.
 func checkLaunch(lines []string, parse Parser) []Line {
+	out, _, _ := readLaunch(lines, parse)
+	return out
+}
+
+// readLaunch is checkLaunch with the launch the line names and ok, which is
+// true only when the brief holds exactly one launch line, the splitter read it
+// and run's parser returned no error: then the checks that read the repository
+// have flags to work with.
+func readLaunch(lines []string, parse Parser) ([]Line, Launch, bool) {
 	var numbers []int
 	var texts []string
 	for i, line := range lines {
@@ -66,7 +75,7 @@ func checkLaunch(lines []string, parse Parser) []Line {
 	}
 	switch len(numbers) {
 	case 0:
-		return []Line{{Tag: tagFail, Text: "launch: no anjir2 run line"}}
+		return []Line{{Tag: tagFail, Text: "launch: no anjir2 run line"}}, Launch{}, false
 	case 1:
 	default:
 		at := make([]string, len(numbers))
@@ -75,7 +84,7 @@ func checkLaunch(lines []string, parse Parser) []Line {
 		}
 		return []Line{{Tag: tagFail, Text: fmt.Sprintf(
 			"launch: %d anjir2 run lines (lines %s); check the part's own task file",
-			len(numbers), strings.Join(at, ", "))}}
+			len(numbers), strings.Join(at, ", "))}}, Launch{}, false
 	}
 	num, text := numbers[0], texts[0]
 	words, err := splitWords(strings.TrimPrefix(text, "anjir2 run "))
@@ -109,7 +118,7 @@ func checkLaunch(lines []string, parse Parser) []Line {
 	if err == nil && len(errs) == 0 && len(l.Scope) == 0 {
 		out = append(out, Line{Tag: tagWarn, Text: "launch: no --scope: the run has no path limit"})
 	}
-	return out
+	return out, l, err == nil && len(errs) == 0
 }
 
 // launchText returns the text of a line that reads as a launch line, with the

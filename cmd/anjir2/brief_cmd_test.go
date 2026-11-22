@@ -11,7 +11,8 @@ import (
 	"testing"
 )
 
-// briefQuestions is a Brief questions section with ten answers.
+// briefQuestions is a Brief questions section with ten answers. Answer 6 names
+// the launch line's --scope path, as the launch cross-check asks.
 const briefQuestions = `## Brief questions
 
 1 Goal: one
@@ -19,7 +20,7 @@ const briefQuestions = `## Brief questions
 3 Errors: three
 4 Change: four
 5 Tests: five
-6 Scope: six
+6 Scope: a.go
 7 Pins: seven
 8 Size: eight
 9 Risks: nine
@@ -27,11 +28,19 @@ const briefQuestions = `## Brief questions
 
 `
 
-// briefRepo makes a repository for a brief check and chdirs into it.
+// briefRepo makes a repository for a brief check and chdirs into it. a.go is
+// committed, so the launch line's --scope a.go exists, and the project config
+// is committed too, so the check's config load reads it and the tree stays
+// clean.
 func briefRepo(t *testing.T) string {
 	t.Helper()
 	repo := initRepo(t)
 	writeProject(t, repo, "true", t.TempDir())
+	if err := os.WriteFile(filepath.Join(repo, "a.go"), []byte("package a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "add", "-A")
+	git(t, repo, "commit", "-m", "project")
 	t.Chdir(repo)
 	return repo
 }
@@ -103,6 +112,8 @@ func TestBriefCheckFindingExitsOne(t *testing.T) {
 	}
 	for _, want := range []string{
 		"FAIL  launch: no anjir2 run line",
+		"skip  scope: no launch flags",
+		"skip  tests: no launch flags",
 		"brief check: 1 finding, no warnings",
 	} {
 		if !strings.Contains(out, want) {
@@ -226,8 +237,7 @@ func TestBriefCheckRequireTestsCap(t *testing.T) {
 // TestBriefCheckWritesNothing: the check leaves the working tree and the ledger
 // alone.
 func TestBriefCheckWritesNothing(t *testing.T) {
-	repo := initRepo(t)
-	t.Chdir(repo)
+	repo := briefRepo(t)
 	path := writeBrief(t, cleanBriefText(t))
 	before := gitStatus(t, repo)
 	code, out, errOut := executeBoth(t, "brief", "check", path)
@@ -351,6 +361,55 @@ func TestBriefCheckLaunchQuoting(t *testing.T) {
 				t.Errorf("%d findings, want %d:\n%s", n, tc.finding, out)
 			}
 		})
+	}
+}
+
+// TestBriefCheckScopeLinesMatchRun: the brief check prints the same scope
+// warnings `anjir2 run` prints, for the same flags and the same task text.
+func TestBriefCheckScopeLinesMatchRun(t *testing.T) {
+	repo := briefRepo(t)
+	for _, name := range []string{"internal/app/app.go", "internal/other/other.go"} {
+		p := filepath.Join(repo, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("package x\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git(t, repo, "add", "-A")
+	git(t, repo, "commit", "-m", "scope files")
+	text := briefQuestions + "The task reads internal/app and internal/other/other.go.\n" +
+		`anjir2 run "do it" --scope internal/app` + "\n"
+	path := writeBrief(t, text)
+	code, out, errOut := executeBoth(t, "brief", "check", path)
+	if code != 0 {
+		t.Fatalf("exit code = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
+	}
+	f := withRunApp(t)
+	runCode, _, runErr := executeBoth(t, "run", text, "--scope", "internal/app")
+	if runCode != 0 {
+		t.Fatalf("run exit code = %d, want 0\nstderr:\n%s", runCode, runErr)
+	}
+	if f.req.Prompt != strings.TrimSpace(text) {
+		t.Fatalf("run task = %q, want the brief's text", f.req.Prompt)
+	}
+	var warns, stderr []string
+	for _, line := range strings.Split(out, "\n") {
+		if w, ok := strings.CutPrefix(line, "warn  "); ok {
+			warns = append(warns, w)
+		}
+	}
+	for _, line := range strings.Split(strings.TrimSpace(runErr), "\n") {
+		if line != "" {
+			stderr = append(stderr, line)
+		}
+	}
+	if len(warns) == 0 {
+		t.Fatalf("the brief check printed no warning:\n%s", out)
+	}
+	if !slices.Equal(warns, stderr) {
+		t.Errorf("brief check warnings = %q, run stderr = %q", warns, stderr)
 	}
 }
 

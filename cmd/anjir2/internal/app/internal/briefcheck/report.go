@@ -8,12 +8,18 @@ import (
 )
 
 // The tags of a report line: a pass, a finding, a warning, and a check the
-// brief left nothing to run.
+// brief left nothing to run. The exported names carry the same values out of
+// the package, so every layer builds lines with one set of tags.
 const (
 	tagOK   = "ok"
 	tagFail = "FAIL"
 	tagWarn = "warn"
 	tagSkip = "skip"
+
+	TagOK   = tagOK
+	TagFail = tagFail
+	TagWarn = tagWarn
+	TagSkip = tagSkip
 )
 
 // MaxBytes is the most a brief may hold. A brief becomes the one command-line

@@ -4,6 +4,7 @@
 package scopecheck
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -21,25 +22,43 @@ var scopeLineSuffix = regexp.MustCompile(`:\d+(?:[-:]\d+)?$`)
 
 // CheckScope checks a task's --scope against the repository before a flow
 // starts: a missing entry needs --new, a project rule may need another path.
+// It returns the first finding, so a run stops where it always did; Findings
+// lists them all.
 func CheckScope(repo, task string, scope, newPaths []string) (warnings []string, err error) {
+	errs, warnings, err := Findings(repo, task, scope, newPaths)
+	switch {
+	case len(errs) > 0:
+		return nil, errors.New(errs[0])
+	case err != nil:
+		return nil, err
+	}
+	return warnings, nil
+}
+
+// Findings runs CheckScope's checks without stopping at the first one, so a
+// brief check can list them all: every missing entry, every --new outside
+// --scope, then every project [[scope.require]] miss, in run's order and with
+// run's texts. err is the project config load. The named-path warnings come
+// only when no finding stopped the run, as CheckScope always printed them.
+func Findings(repo, task string, scope, newPaths []string) (errs, warnings []string, err error) {
 	if len(scope) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	for _, e := range scope {
 		if !scopePathExists(repo, e) && !scopeUnder(newPaths, e) {
-			return nil, fmt.Errorf("scope: %s does not exist; list it in --new if the ticket creates it", e)
+			errs = append(errs, fmt.Sprintf("scope: %s does not exist; list it in --new if the ticket creates it", e))
 		}
 	}
 	for _, p := range newPaths {
 		if !scopeIn(scope, p) {
-			return nil, fmt.Errorf("scope: --new %s is outside --scope", p)
+			errs = append(errs, fmt.Sprintf("scope: --new %s is outside --scope", p))
 		}
 	}
-	p, err := config.Load(repo)
+	proj, err := config.Load(repo)
 	if err != nil {
-		return nil, err
+		return errs, nil, err
 	}
-	for _, r := range p.Scope.Require {
+	for _, r := range proj.Scope.Require {
 		// Load cleans both paths; clean again so a hand-built Project matches.
 		newUnder := path.Clean(r.NewUnder)
 		needs := path.Clean(r.Needs)
@@ -57,11 +76,14 @@ func CheckScope(repo, task string, scope, newPaths []string) (warnings []string,
 				continue
 			}
 			if !scopeIn(scope, needs) {
-				return nil, fmt.Errorf("scope: %s is a new directory under %s/; project.toml [[scope.require]] needs %s in --scope", dir, newUnder, needs)
+				errs = append(errs, fmt.Sprintf("scope: %s is a new directory under %s/; project.toml [[scope.require]] needs %s in --scope", dir, newUnder, needs))
 			}
 		}
 	}
-	return scopeNamedPathWarnings(repo, task, scope, newPaths), nil
+	if len(errs) > 0 {
+		return errs, nil, nil
+	}
+	return nil, scopeNamedPathWarnings(repo, task, scope, newPaths), nil
 }
 
 // scopeIn reports whether file equals an entry or sits under a directory entry

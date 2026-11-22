@@ -1,0 +1,136 @@
+package app_test
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
+)
+
+// scopeBrief is a brief whose answer 6 names the given text and whose launch
+// line, line 14, carries the given flags. The launch line itself names the
+// flags' values, so a check that reads the brief's text finds them.
+func scopeBrief(named, flags string) []byte {
+	answers := "## Brief questions\n\n" +
+		"1 Goal: one\n2 Order: two\n3 Errors: three\n4 Change: four\n5 Tests: five\n" +
+		"6 Scope: " + named + "\n7 Pins: seven\n8 Size: eight\n9 Risks: nine\n10 Acceptance: ten\n"
+	return []byte(answers + "\nanjir2 run \"do it\" " + flags + "\n")
+}
+
+// launchReturning is a parser that hands back the given launch and no error.
+func launchReturning(l app.BriefLaunch) func([]string) (app.BriefLaunch, []error) {
+	return func([]string) (app.BriefLaunch, []error) { return l, nil }
+}
+
+// writeRepoFile writes a repository-relative file, creating its directories.
+func writeRepoFile(t *testing.T, repo, name, content string) {
+	t.Helper()
+	p := filepath.Join(repo, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// lineTexts returns the texts of the report's lines with the given tag.
+func lineTexts(rep app.BriefReport, tag string) []string {
+	var out []string
+	for _, l := range rep.Lines {
+		if l.Tag == tag {
+			out = append(out, l.Text)
+		}
+	}
+	return out
+}
+
+// TestBriefCheckScopeFindings: the brief check lists run's scope findings, with
+// run's text, as findings of the report.
+func TestBriefCheckScopeFindings(t *testing.T) {
+	repo := initRepo(t)
+	writeProject(t, repo, "true", t.TempDir())
+	writeRepoFile(t, repo, "internal/app/app.go", "package app\n")
+	text := scopeBrief("internal/app/missing.go", "--scope internal/app/missing.go")
+	rep, err := app.BriefCheck(repo, text, launchReturning(app.BriefLaunch{
+		Scope: []string{"internal/app/missing.go"},
+	}))
+	if err != nil {
+		t.Fatalf("BriefCheck: %v", err)
+	}
+	want := "scope: internal/app/missing.go does not exist; list it in --new if the ticket creates it"
+	got := lineTexts(rep, "FAIL")
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("findings = %q, want [%q]", got, want)
+	}
+	if rep.Findings() != 1 {
+		t.Errorf("Report.Findings() = %d, want 1", rep.Findings())
+	}
+}
+
+// TestBriefCheckScopeWarnsOnly: a path the brief names outside --scope is one
+// warn line and no finding.
+func TestBriefCheckScopeWarnsOnly(t *testing.T) {
+	repo := initRepo(t)
+	writeProject(t, repo, "true", t.TempDir())
+	writeRepoFile(t, repo, "internal/app/app.go", "package app\n")
+	writeRepoFile(t, repo, "internal/other/other.go", "package other\n")
+	text := scopeBrief("internal/app and internal/other/other.go", "--scope internal/app")
+	rep, err := app.BriefCheck(repo, text, launchReturning(app.BriefLaunch{
+		Scope: []string{"internal/app"},
+	}))
+	if err != nil {
+		t.Fatalf("BriefCheck: %v", err)
+	}
+	want := "scope: the task names internal/other/other.go, outside --scope (fine if only read)"
+	if got := lineTexts(rep, "warn"); len(got) != 1 || got[0] != want {
+		t.Errorf("warnings = %q, want [%q]", got, want)
+	}
+	if rep.Findings() != 0 {
+		t.Errorf("Report.Findings() = %d, want none", rep.Findings())
+	}
+}
+
+// TestBriefCheckIdentifierWarnings: the identifier warnings run prints when it
+// starts are warn lines of the report too.
+func TestBriefCheckIdentifierWarnings(t *testing.T) {
+	repo := initRepo(t)
+	writeProject(t, repo, "true", t.TempDir())
+	writeRepoFile(t, repo, "internal/app/thing.go", "package app\n\nfunc Exported() {}\n")
+	writeRepoFile(t, repo, "internal/other/use.go", "package other\n\nfunc use() { Exported() }\n")
+	commitAll(t, repo, "scope files")
+	text := scopeBrief("`Exported` lives in internal/app", "--scope internal/app")
+	rep, err := app.BriefCheck(repo, text, launchReturning(app.BriefLaunch{
+		Scope: []string{"internal/app"},
+	}))
+	if err != nil {
+		t.Fatalf("BriefCheck: %v", err)
+	}
+	want := "scope: Exported (defined in internal/app/thing.go) is used outside the scope: internal/other/use.go"
+	if got := lineTexts(rep, "warn"); len(got) != 1 || got[0] != want {
+		t.Errorf("warnings = %q, want [%q]", got, want)
+	}
+}
+
+// TestBriefCheckRequiredSectionMissing: a launch line with required tests and a
+// project without a [required_tests] section is one finding with flow's text.
+func TestBriefCheckRequiredSectionMissing(t *testing.T) {
+	repo := initRepo(t)
+	writeProject(t, repo, "true", t.TempDir())
+	text := scopeBrief("TestFoo is the test", "--require-tests TestFoo")
+	rep, err := app.BriefCheck(repo, text, launchReturning(app.BriefLaunch{
+		RequiredTests: []string{"TestFoo"},
+	}))
+	if err != nil {
+		t.Fatalf("BriefCheck: %v", err)
+	}
+	want := "required tests need a [required_tests] section in .anjir2/project.toml"
+	if got := lineTexts(rep, "FAIL"); len(got) == 0 || got[0] != want {
+		t.Errorf("findings = %q, want the first one %q", got, want)
+	}
+	if !strings.Contains(strings.Join(lineTexts(rep, "FAIL"), "\n"), want) {
+		t.Errorf("report lacks the required-section finding:\n%#v", rep.Lines)
+	}
+}

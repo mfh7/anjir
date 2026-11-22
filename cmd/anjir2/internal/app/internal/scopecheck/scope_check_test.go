@@ -3,6 +3,7 @@ package scopecheck
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -28,6 +29,38 @@ func scopeCheckRepo(t *testing.T, files map[string]string, extra string) string 
 // scopeRule is one [[scope.require]] entry with the given paths.
 func scopeRule(newUnder, needs string) string {
 	return "\n[[scope.require]]\nnew_under = \"" + newUnder + "\"\nneeds = \"" + needs + "\"\n"
+}
+
+// TestScopeFindingsCollectsAll: Findings lists every finding, in run's order
+// and with run's texts, while CheckScope still returns the first one.
+func TestScopeFindingsCollectsAll(t *testing.T) {
+	files := map[string]string{
+		"internal/app/app.go":           "package app\n",
+		"internal/depcheck/depcheck.go": "package depcheck\n",
+	}
+	repo := scopeCheckRepo(t, files, scopeRule("internal/", "internal/depcheck"))
+	scope := []string{"internal/app", "internal/m1.go", "internal/m2.go"}
+	newPaths := []string{"internal/newpkg/x.go"}
+	errs, warnings, err := Findings(repo, "create internal/newpkg/x.go", scope, newPaths)
+	if err != nil {
+		t.Fatalf("Findings: %v", err)
+	}
+	want := []string{
+		"scope: internal/m1.go does not exist; list it in --new if the ticket creates it",
+		"scope: internal/m2.go does not exist; list it in --new if the ticket creates it",
+		"scope: --new internal/newpkg/x.go is outside --scope",
+		"scope: internal/newpkg is a new directory under internal/; project.toml [[scope.require]] needs internal/depcheck in --scope",
+	}
+	if !slices.Equal(errs, want) {
+		t.Errorf("errs = %q, want %q", errs, want)
+	}
+	if warnings != nil {
+		t.Errorf("warnings = %q, want none beside a finding", warnings)
+	}
+	_, err = CheckScope(repo, "create internal/newpkg/x.go", scope, newPaths)
+	if err == nil || err.Error() != want[0] {
+		t.Errorf("CheckScope error = %v, want %q", err, want[0])
+	}
 }
 
 func TestCheckScopeRefusesMissingEntry(t *testing.T) {
