@@ -9,8 +9,8 @@ import (
 )
 
 // The tickets box of a wide frame. The functions here are pure and no caller
-// reaches them until BL2b4 wires the box into RenderView; BL2b3 adds the detail
-// rows under each task.
+// reaches them until BL2b4 wires the box into RenderView; the detail rows under
+// each task are in render_ticket_detail.go.
 
 // ticketColumnMinima are the narrowest widths of the box's stage columns, in
 // ticketStageNames order: brief, write, test, review, fix, verify, land. They
@@ -148,12 +148,13 @@ func ticketRow(it board.Item, l ticketCols, width int, now time.Time) row {
 }
 
 // ticketsBox is the tickets box of a wide frame width cells wide: the title
-// with the number of open tasks, the header, one row per task, then in the full
-// layout a blank row and the legend. A compact frame draws no blank and no
-// legend (Q9). The box spans the pane's width, so its rows reach the last
-// column (BL2a G8). s supplies the detail rows BL2b3 draws under each task.
+// with the number of open tasks, the header, one row per task with its detail
+// rows under it, then in the full layout a blank row and the legend. A compact
+// frame draws no blank and no legend (Q9). The box spans the pane's width, so
+// its rows reach the last column (BL2a G8).
 func ticketsBox(s board.Snapshot, tasks []board.Item, width int, now time.Time, compact bool) []row {
-	l, ok := ticketLayout(tasks, max(width-4, 0), now)
+	inner := max(width-4, 0)
+	l, ok := ticketLayout(tasks, inner, now)
 	if !ok {
 		// A frame below the box boundary keeps today's body instead (Q1 (e)),
 		// so no caller asks for a box that does not fit.
@@ -163,6 +164,7 @@ func ticketsBox(s board.Snapshot, tasks []board.Item, width int, now time.Time, 
 	rows := []row{boxTop(title, width, dim), ticketHeader(l, width)}
 	for _, it := range tasks {
 		rows = append(rows, ticketRow(it, l, width, now))
+		rows = append(rows, detailRows(s, it, ticketGlyphCells+l.id, inner)...)
 	}
 	if !compact {
 		rows = append(rows, boxRow(nil, width, dim))

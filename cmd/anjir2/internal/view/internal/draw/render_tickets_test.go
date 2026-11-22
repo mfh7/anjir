@@ -9,36 +9,11 @@ import (
 	"github.com/mfh7/anjir/v2/internal/board"
 )
 
-// The box's own rows are the golden rows of render_ticket_cells_test.go less
-// the detail rows, which BL2b3 draws: a detail row's content starts with the
-// nine blanks of the glyph and id columns and then a label word.
-
 // plainBox is a box's rows as the lines a frame draws them, styles left out.
 func plainBox(rows []row) []string {
 	out := make([]string, len(rows))
 	for i, r := range rows {
 		out[i] = plainText(r.parts)
-	}
-	return out
-}
-
-// withoutDetailRows drops the detail rows of a golden: the ones whose content
-// starts with nine blanks and a label word.
-func withoutDetailRows(rows []string) []string {
-	var out []string
-	for _, r := range rows {
-		cells := []rune(r)
-		content := string(cells[2 : len(cells)-2])
-		detail := false
-		for _, label := range []string{"now", "last", "lane", "land", "ready"} {
-			if strings.HasPrefix(content, strings.Repeat(" ", 9)+label+" ") {
-				detail = true
-				break
-			}
-		}
-		if !detail {
-			out = append(out, r)
-		}
 	}
 	return out
 }
@@ -89,7 +64,7 @@ func rowPart(t *testing.T, parts []part, text string) part {
 }
 
 // TestTicketsBoxMatchesMockup: at 110 columns the box is the Main and Busy
-// frames' own rows, less their detail rows.
+// frames' own rows, detail rows and all.
 func TestTicketsBoxMatchesMockup(t *testing.T) {
 	cases := []struct {
 		name string
@@ -98,14 +73,13 @@ func TestTicketsBoxMatchesMockup(t *testing.T) {
 		rows []string
 	}{
 		{"main", mainTicketsSnap(), wideNow(), mainTicketsGolden},
-		{"busy", busyTicketsSnap(), busyNow(), busyTicketsGolden},
+		{"busy", busyDetailSnap(), busyNow(), busyTicketsGolden},
 	}
 	for _, c := range cases {
 		got := plainBox(ticketsBox(c.snap, ticketsTasks(c.snap), 110, c.now, false))
-		want := withoutDetailRows(c.rows)
-		if !slices.Equal(got, want) {
+		if !slices.Equal(got, c.rows) {
 			t.Errorf("%s: box rows differ\n got:\n%s\nwant:\n%s",
-				c.name, strings.Join(got, "\n"), strings.Join(want, "\n"))
+				c.name, strings.Join(got, "\n"), strings.Join(c.rows, "\n"))
 		}
 	}
 }
