@@ -28,7 +28,12 @@ func (a *App) briefLane(ctx context.Context, l *ledger.Ledger, p config.Project,
 		req.BriefReviewer = req.Reviewer
 		req.BriefReviewer.Actor = req.ReviewerActor
 	} else if req.Tier != flow.TierReviewed && req.BriefReviewer == (flow.Lane{}) {
-		lane, actor, err := a.fillLaneWithActor(ctx, l, p, flow.Lane{}, seat, "", nil, func() error { return errNoBriefLane })
+		lane, actor, err := a.fillLaneFallback(ctx, l, p, flow.Lane{}, seat, "", nil, lanekeys.OtherLanes(p.Roster, worker), func() error { return errNoBriefLane })
+		// A seat lane with no quota left falls back to the roster; with no lane
+		// left the brief round has no reviewer.
+		if errors.Is(err, errQuotaEmpty) {
+			fmt.Fprintf(a.stderr(), "%v; the brief round has no reviewer\n", err)
+		}
 		// No lane on another model is no reviewer for the brief: the run still
 		// starts, and the flow reports the skip.
 		if err == nil && lane.Harness != "" && !lanekeys.SameModel(worker, lane) {

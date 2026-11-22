@@ -50,7 +50,7 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 	// Load user rules for all seats
 	req.WriterUserRules = seatUserRulesBlock(p, writer.Name)
 	req.ReviewerUserRules = seatUserRulesBlock(p, reviewerSeat)
-	worker, workerActor, err := a.fillLaneWithActor(ctx, l, p, flow.Lane{Harness: req.Harness, Model: req.Model, Effort: req.Effort}, writer.Name, lanekeys.FirstSet(req.Tier, flow.TierOneShot), p.Roster, func() error { return noWorkerHarness(writer.Name) })
+	worker, workerActor, err := a.fillLaneFallback(ctx, l, p, flow.Lane{Harness: req.Harness, Model: req.Model, Effort: req.Effort}, writer.Name, lanekeys.FirstSet(req.Tier, flow.TierOneShot), p.Roster, p.Roster, func() error { return noWorkerHarness(writer.Name) })
 	if err != nil {
 		return req, err
 	}
@@ -87,7 +87,7 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 		if a.opts.Decision == "" {
 			return req, fmt.Errorf("reviewer flags need the reviewed or spec tier: pass --tier reviewed, --tier spec, or --facts with a reviewed fact; on a one-shot, --decision D-n makes them the brief round's lane only")
 		}
-		brief, briefActor, err := a.fillLaneWithActor(ctx, l, p, req.Reviewer, reviewerSeat, "", nil, func() error {
+		brief, briefActor, err := a.fillLaneFallback(ctx, l, p, req.Reviewer, reviewerSeat, "", nil, lanekeys.OtherLanes(p.Roster, worker), func() error {
 			return fmt.Errorf("reviewed tier needs a reviewer: set %q (the old key reviewer.harness still works), pass --reviewer-harness, or add a roster lane that differs from %s",
 				"anjir2 set seat."+reviewerSeat+".harness <name>", laneName(worker))
 		})
@@ -109,7 +109,7 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 		return req, nil
 	}
 	candidates := lanekeys.OtherLanes(p.Roster, worker)
-	reviewer, reviewerActor, err := a.fillLaneWithActor(ctx, l, p, req.Reviewer, reviewerSeat, "", candidates, func() error {
+	reviewer, reviewerActor, err := a.fillLaneFallback(ctx, l, p, req.Reviewer, reviewerSeat, "", candidates, candidates, func() error {
 		return fmt.Errorf("reviewed tier needs a reviewer: set %q (the old key reviewer.harness still works), pass --reviewer-harness, or add a roster lane that differs from %s",
 			"anjir2 set seat."+reviewerSeat+".harness <name>", laneName(worker))
 	})
@@ -219,8 +219,9 @@ func writerClaudeHome(l *ledger.Ledger, p config.Project, seat string) (string, 
 // passes the quota check, and the lane's model and effort fill only the fields
 // still empty. With no candidate, none returns the error. A lane whose harness
 // and model match a roster lane takes that lane's effort when the effort is
-// still empty.
-func (a *App) fillLane(ctx context.Context, l *ledger.Ledger, p config.Project, lane flow.Lane, seat, tier string, candidates []config.Lane, none func() error) (flow.Lane, error) {
+// still empty. A given harness is quota-checked, and a lane with no quota left
+// is replaced by a lane from fallback (see givenLane).
+func (a *App) fillLane(ctx context.Context, l *ledger.Ledger, p config.Project, lane flow.Lane, seat, tier string, candidates, fallback []config.Lane, none func() error) (flow.Lane, error) {
 	var err error
 	keys := lanekeys.KeysOf(p, seat, tier)
 	if lane.Harness, err = lanekeys.FromSettings(l, lane.Harness, keys.Harness); err != nil {
@@ -238,6 +239,13 @@ func (a *App) fillLane(ctx context.Context, l *ledger.Ledger, p config.Project, 
 	lane.Effort = lanekeys.FirstSet(lane.Effort, s.Lane.Effort)
 	if lane.Harness != "" {
 		lane.Effort = rosterEffort(p.Roster, lane)
+		picked, fellBack, err := a.givenLane(ctx, p, lane, fallback)
+		if err != nil {
+			return lane, err
+		}
+		if fellBack {
+			return picked, nil
+		}
 		return lane, nil
 	}
 	candidates = a.dropOffLanes(p, candidates)
@@ -260,8 +268,17 @@ func (a *App) fillLane(ctx context.Context, l *ledger.Ledger, p config.Project, 
 
 // fillLaneWithActor is like fillLane but also resolves the actor for the seat.
 // It returns the filled lane, the actor name (empty when none or when the
-// model was overridden), and an error.
+// model was overridden), and an error. It has no fallback list: a lane with no
+// quota left is reported as such to the caller.
 func (a *App) fillLaneWithActor(ctx context.Context, l *ledger.Ledger, p config.Project, lane flow.Lane, seat, tier string, candidates []config.Lane, none func() error) (flow.Lane, string, error) {
+	return a.fillLaneFallback(ctx, l, p, lane, seat, tier, candidates, nil, none)
+}
+
+// fillLaneFallback is fillLaneWithActor with a fallback list: a lane that the
+// caller gave (a flag, a ledger setting or the seat file) and that has no quota
+// left is replaced by a lane from fallback (see givenLane). A nil fallback list
+// means the caller has none.
+func (a *App) fillLaneFallback(ctx context.Context, l *ledger.Ledger, p config.Project, lane flow.Lane, seat, tier string, candidates, fallback []config.Lane, none func() error) (flow.Lane, string, error) {
 	keys := lanekeys.KeysOf(p, seat, tier)
 	// Read the actor from settings first, then from the seat override
 	actorName, err := lanekeys.FromSettings(l, "", keys.Actor)
@@ -274,7 +291,7 @@ func (a *App) fillLaneWithActor(ctx context.Context, l *ledger.Ledger, p config.
 	}
 	// If no actor, fall back to regular fillLane
 	if actorName == "" {
-		filled, err := a.fillLane(ctx, l, p, lane, seat, tier, candidates, none)
+		filled, err := a.fillLane(ctx, l, p, lane, seat, tier, candidates, fallback, none)
 		return filled, "", err
 	}
 	// Look up the actor
@@ -303,6 +320,10 @@ func (a *App) fillLaneWithActor(ctx context.Context, l *ledger.Ledger, p config.
 	actorModel := actor.Model
 	actorEffort := actor.Effort
 	var actorHarness string
+	// given records a harness from a flag or a ledger setting: the final lane is
+	// quota-checked. A harness from the actor's workstation pick was read when it
+	// was picked; one from the seat file is recorded by givenBySeat below.
+	given := lane.Harness != ""
 	if lane.Harness == "" {
 		if len(actor.Workstations) == 0 {
 			return lane, "", fmt.Errorf("actor %q has no workstations", actor.Name)
@@ -346,6 +367,7 @@ func (a *App) fillLaneWithActor(ctx context.Context, l *ledger.Ledger, p config.
 		lane.Harness = actorHarness
 	}
 	// Finally, seat override (file config) fills in any remaining empty fields
+	givenBySeat := lane.Harness == "" && s.Lane.Harness != ""
 	lane.Harness = lanekeys.FirstSet(lane.Harness, s.Lane.Harness)
 	lane.Model = lanekeys.FirstSet(lane.Model, s.Lane.Model)
 	lane.Effort = lanekeys.FirstSet(lane.Effort, s.Lane.Effort)
@@ -355,7 +377,17 @@ func (a *App) fillLaneWithActor(ctx context.Context, l *ledger.Ledger, p config.
 	if lane.Model == actorModel {
 		recordedActor = actor.Name
 	}
-	return flow.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort}, recordedActor, nil
+	final := flow.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort}
+	if given || givenBySeat {
+		picked, fellBack, err := a.givenLane(ctx, p, final, fallback)
+		if err != nil {
+			return final, "", err
+		}
+		if fellBack {
+			return picked, "", nil
+		}
+	}
+	return final, recordedActor, nil
 }
 
 // dropOffLanes removes the candidates whose model is inside a not_during

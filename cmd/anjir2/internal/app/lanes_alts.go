@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/quota"
 )
 
 // errNoSeatLane marks a reviewer seat with no lane of its own: the resolver
@@ -20,12 +22,17 @@ var errNoSeatLane = errors.New("no reviewer seat lane")
 // reviewer seat's own configured lane first (resolved by the same resolver a
 // run uses), then the roster lanes. Lanes on the writer's model, lanes the
 // seat's models refuse, lanes equal to the primary by harness and model, and
-// duplicates are dropped. For an Anthropic writer the Anthropic lanes go last,
-// the rest keeping their order (D-208 Q1). The brief round reads the list too.
+// duplicates are dropped. A lane with no quota left is dropped with one line,
+// and a lane whose read fails is kept with a warning. For an Anthropic writer
+// the Anthropic lanes go last, the rest keeping their order (D-208 Q1). The
+// brief round reads the list too.
 func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Project, worker, primary flow.Lane, reviewerSeat string) ([]flow.Lane, error) {
 	var alts []flow.Lane
 	seen := []string{laneID(primary)}
-	add := func(lane flow.Lane) {
+	// add passes the filters and the dedup, then judges the lane unless the
+	// fill read it already: an empty lane is dropped, an unreadable one is kept
+	// with a warning.
+	add := func(lane flow.Lane, checked bool) {
 		if lanekeys.SameModel(worker, lane) || checkSeatModels(p, reviewerSeat, lane) != nil {
 			return
 		}
@@ -36,18 +43,30 @@ func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Proje
 			}
 		}
 		seen = append(seen, id)
+		if !checked {
+			verdict, _, readErr := quota.Judge(ctx, a.quotaReader(p), config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort})
+			switch verdict {
+			case quota.Empty:
+				fmt.Fprintf(a.stderr(), "quota: dropped reviewer alternative %s: %v\n", id, errQuotaEmpty)
+				return
+			case quota.Unreadable:
+				fmt.Fprintf(a.stderr(), "warning: %s: quota unreadable, launching anyway: %v\n", id, readErr)
+			}
+		}
 		alts = append(alts, lane)
 	}
 	seatLane, actor, err := a.fillLaneWithActor(ctx, l, p, flow.Lane{}, reviewerSeat, "", nil, func() error { return errNoSeatLane })
-	if err != nil && !errors.Is(err, errNoSeatLane) {
+	if err != nil && !errors.Is(err, errNoSeatLane) && !errors.Is(err, errQuotaEmpty) {
 		return nil, err
 	}
-	if err == nil {
+	if errors.Is(err, errQuotaEmpty) {
+		fmt.Fprintf(a.stderr(), "quota: dropped reviewer alternative %s: %v\n", laneID(seatLane), errQuotaEmpty)
+	} else if err == nil {
 		seatLane.Actor = actor
-		add(seatLane)
+		add(seatLane, true)
 	}
 	for _, lane := range lanekeys.OtherLanes(p.Roster, worker) {
-		add(flow.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort, Actor: lane.Actor})
+		add(flow.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort, Actor: lane.Actor}, false)
 	}
 	if isAnthropic(worker) {
 		sort.SliceStable(alts, func(i, j int) bool { return !isAnthropic(alts[i]) && isAnthropic(alts[j]) })
