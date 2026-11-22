@@ -22,16 +22,14 @@ func actorTeam() []board.Member {
 	}
 }
 
-// stripFrame is the seat strip of a frame with team at width, plain.
+// stripFrame is the seat strip at width, plain; empty when it would not start
+// with "seats", which happens only at a width that cuts the word.
 func stripFrame(team []board.Member, width int) string {
-	s := frameSnapshot()
-	s.Team = team
-	for _, line := range strings.Split(Render(s, width, 40, frameNow(), false), "\n") {
-		if strings.HasPrefix(line, "seats") {
-			return line
-		}
+	line := fit(seatStrip(team, LineWidth(width)), LineWidth(width), false)
+	if !strings.HasPrefix(line, "seats") {
+		return ""
 	}
-	return ""
+	return line
 }
 
 // joinRows are the "└" rows of a frame with team that name a seat.
@@ -112,21 +110,21 @@ func TestStripAPIErrorLabel(t *testing.T) {
 	m := board.Member{Seat: "manager", Role: board.RoleManager, Agent: "claude", State: "idle", APIError: "usage_limit_reached"}
 	s := frameSnapshot()
 	s.Team = []board.Member{m}
-	frame := Render(s, 100, 40, frameNow(), true)
+	frame := Render(s, 60, 40, frameNow(), true)
 	if !strings.Contains(frame, red+" api error: usage_limit_reached"+reset) {
 		t.Errorf("label not in red after the seat:\n%q", frame)
 	}
-	if plain := Render(s, 100, 40, frameNow(), false); !strings.Contains(plain, "seats ○ manager api error: usage_limit_reached") {
+	if plain := Render(s, 60, 40, frameNow(), false); !strings.Contains(plain, "seats ○ manager api error: usage_limit_reached") {
 		t.Errorf("plain frame lacks the label: %q", plain)
 	}
 	arch := board.Member{Seat: "architect", Role: board.RoleArchitect, Agent: "claude", State: "idle", APIError: "503"}
 	s.Team = []board.Member{arch}
-	if frame := Render(s, 100, 40, frameNow(), true); !strings.Contains(frame, " api error: 503") {
+	if frame := Render(s, 60, 40, frameNow(), true); !strings.Contains(frame, " api error: 503") {
 		t.Errorf("architect label missing:\n%q", frame)
 	}
 	worker := board.Member{Seat: "code-writer", Role: board.RoleWriter, Agent: "pi", State: "working", APIError: "503"}
 	s.Team = []board.Member{worker}
-	if frame := Render(s, 100, 40, frameNow(), true); strings.Contains(frame, "api error") {
+	if frame := Render(s, 60, 40, frameNow(), true); strings.Contains(frame, "api error") {
 		t.Errorf("worker shows the label:\n%q", frame)
 	}
 }

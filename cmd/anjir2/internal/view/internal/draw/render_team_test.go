@@ -38,7 +38,7 @@ func TestRenderShowsTeam(t *testing.T) {
 		t.Fatal(err)
 	}
 	snap.Team = nil
-	frame1 := Render(snap, 80, 24, time.Now(), false)
+	frame1 := Render(snap, 60, 24, time.Now(), false)
 	if strings.Contains(frame1, "seats ") {
 		t.Errorf("frame without a team has a seat strip:\n%s", frame1)
 	}
@@ -46,7 +46,7 @@ func TestRenderShowsTeam(t *testing.T) {
 	snap.Team = []board.Member{
 		{Seat: "code-writer", Role: board.RoleWriter, Agent: "pi", Model: "qwen", State: "working", Task: id},
 	}
-	frame2 := Render(snap, 80, 24, time.Now(), false)
+	frame2 := Render(snap, 60, 24, time.Now(), false)
 	if !strings.Contains(frame2, "\nseats ● code-writer\n") {
 		t.Errorf("frame with a team lacks the seat strip:\n%s", frame2)
 	}
@@ -63,13 +63,19 @@ func waitingSnapshot(state string) board.Snapshot {
 // TestRenderWaitingBGStrip: the waiting (bg) entry keeps idle's "○" marker and
 // dim color, and no other state word is drawn on the strip.
 func TestRenderWaitingBGStrip(t *testing.T) {
-	frame := Render(waitingSnapshot("waiting (bg)"), 80, 24, time.Now(), true)
+	frame := Render(waitingSnapshot("waiting (bg)"), 60, 24, time.Now(), true)
 	if !strings.Contains(frame, dim+" ○"+reset) {
 		t.Errorf("waiting (bg) marker is not the idle marker in the idle color:\n%q", frame)
 	}
 	for _, state := range []string{"waiting (bg)", "idle"} {
 		if strings.Contains(frame, state) {
 			t.Errorf("strip shows the state word %q:\n%q", state, frame)
+		}
+	}
+	// A wide frame draws the count strip, never a seat line.
+	for _, line := range strings.Split(Render(waitingSnapshot("waiting (bg)"), 80, 24, time.Now(), false), "\n") {
+		if strings.HasPrefix(line, "seats") {
+			t.Errorf("wide frame draws a seat line: %q", line)
 		}
 	}
 }
@@ -85,13 +91,13 @@ func apiErrorSnapshot(seat, state, label string) board.Snapshot {
 // TestRenderAPIErrorLabelAbsentWhenEmpty: an empty label changes nothing: the row
 // is the same as a row that never had a label.
 func TestRenderAPIErrorLabelAbsentWhenEmpty(t *testing.T) {
-	plain := Render(apiErrorSnapshot("manager", "idle", ""), 100, 24, time.Now(), true)
+	plain := Render(apiErrorSnapshot("manager", "idle", ""), 60, 24, time.Now(), true)
 	if strings.Contains(plain, "api error") {
 		t.Errorf("empty label drawn:\n%q", plain)
 	}
 	none := Render(board.Snapshot{Team: []board.Member{
 		{Seat: "manager", Role: board.RoleManager, Agent: "claude", Model: "opus", Pane: "m1", State: "idle"},
-	}}, 100, 24, time.Now(), true)
+	}}, 60, 24, time.Now(), true)
 	if plain != none {
 		t.Errorf("empty label changes the frame:\n%q\n%q", plain, none)
 	}
@@ -99,7 +105,7 @@ func TestRenderAPIErrorLabelAbsentWhenEmpty(t *testing.T) {
 
 // TestRenderAPIErrorLabelNotOnWorkerRow: a worker row never shows the label.
 func TestRenderAPIErrorLabelNotOnWorkerRow(t *testing.T) {
-	frame := Render(apiErrorSnapshot("code-writer", "working", "503"), 100, 24, time.Now(), true)
+	frame := Render(apiErrorSnapshot("code-writer", "working", "503"), 60, 24, time.Now(), true)
 	if strings.Contains(frame, "api error") {
 		t.Errorf("worker row shows the label:\n%q", frame)
 	}

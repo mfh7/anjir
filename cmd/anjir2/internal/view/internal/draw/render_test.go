@@ -63,6 +63,7 @@ func TestRenderGolden(t *testing.T) {
 	s, now := fixture()
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ x                                                   watchdog ○ off   14:05",
+		" NEEDS YOU 1    ▸ 1 running   ◆ 0 ready   ? 0 open decisions",
 		"",
 		"task  title                  tier      write test review fix verify land   time",
 		"T-4   fix the login          reviewed    -    -     -     -    -     -    3m00s",
@@ -80,9 +81,9 @@ func TestRenderGolden(t *testing.T) {
 }
 
 // TestRenderNeverExceedsHeight: a short terminal keeps only the first lines.
-// The compact layout of this fixture is the header, the by-name rows with
-// their "└" rows, the landed line and the footer (seven lines at height 10),
-// so it stops there.
+// The compact layout of this fixture is the header, the strip, the by-name rows
+// with their "└" rows, the landed line and the footer (eight lines at height
+// 10), so it stops there.
 func TestRenderNeverExceedsHeight(t *testing.T) {
 	s, now := fixture()
 	for h := 1; h <= 25; h++ {
@@ -90,8 +91,8 @@ func TestRenderNeverExceedsHeight(t *testing.T) {
 			t.Errorf("height %d: %d lines", h, n)
 		}
 	}
-	if n := len(strings.Split(Render(s, 80, 10, now, false), "\n")); n != 7 {
-		t.Errorf("height 10: %d lines, want the header, four by-name rows, the landed line and the footer", n)
+	if n := len(strings.Split(Render(s, 80, 10, now, false), "\n")); n != 8 {
+		t.Errorf("height 10: %d lines, want the header, the strip, four by-name rows, the landed line and the footer", n)
 	}
 }
 
@@ -105,13 +106,13 @@ func TestRenderCutsTitleByRunes(t *testing.T) {
 	lines := strings.Split(Render(s, 61, 20, now, false), "\n") // lines are cut to width-1
 	// Room for the title: 60 - 9 ("T-4 - -  ") - 7 ("  3m00s") = 44.
 	want := "T-4 - -  " + strings.Repeat("日本語", 14) + "日…  3m00s"
-	if lines[2] != want {
-		t.Errorf("line = %q\nwant   %q", lines[2], want)
+	if lines[3] != want {
+		t.Errorf("line = %q\nwant   %q", lines[3], want)
 	}
-	if n := utf8.RuneCountInString(lines[2]); n != 60 {
+	if n := utf8.RuneCountInString(lines[3]); n != 60 {
 		t.Errorf("line has %d runes, want 60", n)
 	}
-	if !utf8.ValidString(lines[2]) {
+	if !utf8.ValidString(lines[3]) {
 		t.Error("line is not valid UTF-8")
 	}
 }
@@ -152,6 +153,7 @@ func TestRenderEmptyLedger(t *testing.T) {
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ x                                                   watchdog ○ off   14:05",
 		"no anjir2 tasks yet in /r/x",
+		" NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions",
 		"",
 		"ledger  no events yet",
 		" ↑↓ select   enter details   esc back   q quit                      board 80×24",

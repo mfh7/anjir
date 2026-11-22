@@ -15,17 +15,17 @@ func TestRenderWaitingBGWhat(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	snap := waitingSnapshot("waiting (bg)")
 	snap.Team[0].Background = "make all (+1 more)"
-	frame := Render(snap, 100, 24, time.Now(), false)
+	frame := Render(snap, 60, 24, time.Now(), false)
 	if !strings.Contains(frame, " (bg: make all (+1 more))") {
 		t.Errorf("strip lacks the job:\n%s", frame)
 	}
 
 	idle := waitingSnapshot("idle")
 	idle.Team[0].Background = "make"
-	if strings.Contains(Render(idle, 100, 24, time.Now(), false), " (bg: ") {
+	if strings.Contains(Render(idle, 60, 24, time.Now(), false), " (bg: ") {
 		t.Error("an idle seat names a job")
 	}
-	if strings.Contains(Render(waitingSnapshot("waiting (bg)"), 100, 24, time.Now(), false), " (bg: ") {
+	if strings.Contains(Render(waitingSnapshot("waiting (bg)"), 60, 24, time.Now(), false), " (bg: ") {
 		t.Error("a waiting (bg) seat without a job names one")
 	}
 

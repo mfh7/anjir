@@ -38,6 +38,7 @@ func TestBoardOnceRealLedger(t *testing.T) {
 	// The temporary repository path is long; a wide frame keeps it whole.
 	t.Setenv("COLUMNS", "300")
 	t.Setenv("LINES", "40")
+	t.Setenv("HERDR_PANE_ID", "")
 	var out bytes.Buffer
 	if err := runBoard([]string{"--repo", repo, "--once"}, &out); err != nil {
 		t.Fatalf("runBoard: %v", err)
@@ -50,6 +51,8 @@ func TestBoardOnceRealLedger(t *testing.T) {
 		"one-shot",
 		"ledger  ",
 		" T-1 dispatch",
+		" NEEDS YOU 0 ",
+		"▸ 1 running",
 	} {
 		if !strings.Contains(frame, want) {
 			t.Errorf("frame lacks %q:\n%s", want, frame)
@@ -103,6 +106,7 @@ func TestBoardOnceWithoutHerdr(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	t.Setenv("COLUMNS", "300")
 	t.Setenv("LINES", "40")
+	t.Setenv("HERDR_PANE_ID", "")
 	var out bytes.Buffer
 	if err := runBoard([]string{"--repo", repo, "--once"}, &out); err != nil {
 		t.Fatalf("runBoard without herdr: %v", err)

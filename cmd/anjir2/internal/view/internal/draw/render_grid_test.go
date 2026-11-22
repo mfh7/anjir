@@ -211,6 +211,11 @@ func TestNoFrameHasTheOldBoard(t *testing.T) {
 				}
 			}
 			for _, line := range strings.Split(frame, "\n") {
+				// The count strip of a wide frame is the one line that may
+				// name NEEDS YOU; it is not the old group heading.
+				if w >= wideWidth && (strings.HasPrefix(line, " NEEDS YOU ") || strings.HasPrefix(line, " NOTHING OPEN ")) {
+					continue
+				}
 				if strings.Contains(line, "NEEDS YOU") || strings.Contains(line, "DONE (") || strings.Contains(line, "CLOSED (") {
 					t.Fatalf("%dx%d: frame has a group heading: %q", w, h, line)
 				}

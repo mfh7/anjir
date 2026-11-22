@@ -47,9 +47,10 @@ func TestLandedLeavesFlowLastOut(t *testing.T) {
 
 // TestBodyRoom: BodyRoom is the frame less its bottom line, its head rows, the
 // strip, the landed line and, in the full layout, the two blanks and the ledger
-// line; never below 0. The bottom line is the footer in a wide frame and the
-// watchdog line in a narrow one, so the two counts differ only when there is no
-// watchdog line to draw.
+// line; never below 0. A wide frame always has its strip, a narrow one only with
+// a team. The bottom line is the footer in a wide frame and the watchdog line in
+// a narrow one, so the two counts differ only when there is no watchdog line to
+// draw.
 func TestBodyRoom(t *testing.T) {
 	fix := frameSnapshot()
 	noWatchdog := fix
@@ -78,9 +79,10 @@ func TestBodyRoom(t *testing.T) {
 		// one keeps its footer.
 		{"narrow without the watchdog line", noWatchdog, 60, 40, 40 - 0 - 1 - 1 - 1 - 3},
 		{"wide without the watchdog line", noWatchdog, 100, 40, 40 - 1 - 1 - 1 - 1 - 3},
-		// No team: the strip row goes.
+		// No team: a narrow frame loses its strip row, a wide frame keeps
+		// its count strip.
 		{"narrow without a team", noTeam, 60, 40, 40 - 1 - 1 - 0 - 1 - 3},
-		{"wide without a team", noTeam, 100, 40, 40 - 1 - 1 - 0 - 1 - 3},
+		{"wide without a team", noTeam, 100, 40, 40 - 1 - 1 - 1 - 1 - 3},
 		// No finished task: the landed line goes.
 		{"narrow without finished tasks", noDone, 60, 40, 40 - 1 - 1 - 1 - 0 - 3},
 		{"wide without finished tasks", noDone, 100, 40, 40 - 1 - 1 - 1 - 0 - 3},

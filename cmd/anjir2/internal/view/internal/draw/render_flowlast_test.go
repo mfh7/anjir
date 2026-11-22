@@ -34,6 +34,10 @@ func idleSnapshot() board.Snapshot {
 	}
 }
 
+// noStripLine is the count strip of an idle board: nothing open and nothing
+// landed today.
+const noStripLine = " NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions"
+
 func frameLines(s board.Snapshot, v View, height int, color bool) []string {
 	return strings.Split(RenderView(s, v, 80, height, frameNow(), color), "\n")
 }
@@ -78,7 +82,7 @@ func TestFullFrameKeepsStageRowsOfActiveTickets(t *testing.T) {
 func TestFlowLastShownAfterTeam(t *testing.T) {
 	got := frameLines(idleSnapshot(), View{}, 40, false)
 	want := []string{
-		"seats ○ code-writer",
+		noStripLine,
 		"",
 		"task  title                 tier      write test review fix verify land    time",
 		"T-4   fourth                one-shot    ✓    ✓     -     -    -     ✓    10m00s",
@@ -88,9 +92,9 @@ func TestFlowLastShownAfterTeam(t *testing.T) {
 		"landed  T-1",
 		"ledger  no events yet",
 	}
-	i := slices.Index(got, "seats ○ code-writer")
+	i := slices.Index(got, noStripLine)
 	if i < 0 {
-		t.Fatalf("no seat strip:\n%s", strings.Join(got, "\n"))
+		t.Fatalf("no count strip:\n%s", strings.Join(got, "\n"))
 	}
 	body := got[i:]
 	if len(body) < len(want) {
@@ -154,7 +158,7 @@ func TestFlowLastCompactUnchanged(t *testing.T) {
 	}
 	// The rest of the frame is the new output, literally: header, strip,
 	// landed line and the wide footer, and nothing else.
-	if want := "ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05\nseats ○ code-writer\nlanded  T-4 · T-2 · T-1   closed  T-3\n ↑↓ select   enter details   esc back   q quit                      board 80×14"; without != want {
+	if want := "ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05\n" + noStripLine + "\nlanded  T-4 · T-2 · T-1   closed  T-3\n ↑↓ select   enter details   esc back   q quit                      board 80×14"; without != want {
 		t.Errorf("compact frame without FlowLast\n got: %q\nwant: %q", without, want)
 	}
 }
@@ -209,7 +213,7 @@ func TestTeamSeatDrawing(t *testing.T) {
 		{Seat: "code-writer", Role: board.RoleWriter, Agent: "pi", State: "idle"},
 	}
 	s := board.Snapshot{Repo: "/r", Team: team}
-	plain := RenderView(s, View{}, 100, 40, frameNow(), false)
+	plain := RenderView(s, View{}, 60, 40, frameNow(), false)
 	for _, banned := range []string{"opus", "sonnet", "model not observed"} {
 		if strings.Contains(plain, banned) {
 			t.Errorf("strip shows %q:\n%s", banned, plain)
@@ -220,7 +224,7 @@ func TestTeamSeatDrawing(t *testing.T) {
 	}
 	// A seat with neither a model nor an actor draws the same strip.
 	s.Team = []board.Member{{Seat: "manager", Role: board.RoleManager, Agent: "claude", State: "idle"}}
-	if got := RenderView(s, View{}, 100, 40, frameNow(), false); !strings.Contains(got, "seats ○ manager") || strings.Contains(got, "\x1b") {
+	if got := RenderView(s, View{}, 60, 40, frameNow(), false); !strings.Contains(got, "seats ○ manager") || strings.Contains(got, "\x1b") {
 		t.Errorf("plain frame:\n%q", got)
 	}
 }

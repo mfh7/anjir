@@ -104,7 +104,7 @@ func frameNow() time.Time { return at(14, 5, 9) }
 func frameFull100() []string {
 	return []string{
 		"ʕ•ᴥ•ʔ shop                                                                    watchdog ○ off   14:05",
-		"seats ? manager  ✗ architect  ● code-writer ×2  ○ code-reviewer",
+		" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
 		"",
 		"task  title                                      tier      write test review fix verify land   time",
 		"T-4   fix the login                              reviewed    ✓    ✓     ✓     -    ✗     ·    5m09s",
@@ -135,7 +135,7 @@ func TestRenderFrame100x40(t *testing.T) {
 func TestRenderFrame80x24(t *testing.T) {
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
-		"seats ? manager  ✗ architect  ● code-writer ×2  ○ code-reviewer",
+		" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
 		"",
 		"task  title                  tier      write test review fix verify land   time",
 		"T-4   fix the login          reviewed    ✓    ✓     ✓     -    ✗     ·    5m09s",
@@ -312,18 +312,18 @@ func TestRenderCompactDropsInOrder(t *testing.T) {
 }
 
 // TestRenderShortFrameKeepsTheStrip: a frame with room for one fixed row only
-// keeps the seat strip, which gives up after the landed line; with room for two
-// the landed line is there too. The wide footer is the last line either way.
+// keeps the strip, which gives up after the landed line; with room for two the
+// landed line is there too. The wide footer is the last line either way.
 func TestRenderShortFrameKeepsTheStrip(t *testing.T) {
 	for h, want := range map[int][]string{
 		3: {
 			"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
-			"seats ? manager  ✗ architect  ● code-writer ×2  ○ code-reviewer",
+			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
 			" ↑↓ select   enter details   esc back   q quit                       board 80×3",
 		},
 		4: {
 			"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
-			"seats ? manager  ✗ architect  ● code-writer ×2  ○ code-reviewer",
+			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
 			"landed  T-3 · T-2 · T-1   closed  T-5",
 			" ↑↓ select   enter details   esc back   q quit                       board 80×4",
 		},
