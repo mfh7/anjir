@@ -4,14 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 )
 
-// laneOut ends a code-review round whose reviewer hit a provider block: the
-// run is over and reviewLanes picks the next lane. It is never a stop.
+// laneOut ends a code-review round whose reviewer hit a provider block or
+// stayed idle twice: the run is over and reviewLanes picks the next lane. It is
+// never a stop.
 type laneOut struct {
 	lane  Lane
 	label string
 	err   error // the wait's own error, for a stop with no lane left
+	// idle is the stall bound when the round left the lane because its reviewer
+	// stayed idle twice (leaveIdleLane); zero for a provider block.
+	idle time.Duration
 }
 
 func (e laneOut) Error() string {
@@ -105,13 +110,20 @@ func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewSte
 			return verdict{}, d.stopReview(ctx, *s, seat{}, reason, reason, reportCause(out.err))
 		}
 		if !ok {
+			if out.idle > 0 {
+				return verdict{}, d.stopIdleNoLaneLeft(ctx, *s, out.idle, tried, blocked)
+			}
 			return verdict{}, d.stopNoLaneLeft(ctx, *s, label, tried, blocked, blocks)
 		}
 		from := laneIndexOf(s.req.ReviewerAlts, s.req.Reviewer)
 		if err := noteSkipsBetween(s.req.ReviewerAlts, from, laneIndexOf(s.req.ReviewerAlts, next), blocks, skip); err != nil {
 			return verdict{}, fail(err)
 		}
-		if err := s.note("lane", switchLine(kind, out.lane, next, out.label)); err != nil {
+		line := switchLine(kind, out.lane, next, out.label)
+		if out.idle > 0 {
+			line = idleSwitchLine(kind, out.lane, next, out.idle)
+		}
+		if err := s.note("lane", line); err != nil {
 			return verdict{}, fail(err)
 		}
 		s.req.Reviewer, s.req.ReviewerActor = next, next.Actor

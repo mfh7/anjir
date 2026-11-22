@@ -232,8 +232,10 @@ func (a *App) flowDeps(l *ledger.Ledger, repo string, p config.Project, hc *herd
 		stall = a.opts.StallAfter
 	}
 	// ReviewerActivity stays unset: a reviewer that runs a long command writes
-	// nothing for its whole run, so its stall rule is off. Its provider errors
-	// are read from the session file that started with the round.
+	// nothing for its whole run. Its stall rule reads the pane instead
+	// (ReviewerIdleStall): idle with no report is a stall, a running command is
+	// not. Its provider errors are read from the session file that started with
+	// the round.
 	return flow.Deps{
 		Ledger: l,
 		Git:    flow.Gitx{},
@@ -250,16 +252,17 @@ func (a *App) flowDeps(l *ledger.Ledger, repo string, p config.Project, hc *herd
 			defer cancel()
 			return decisionNotifier(a, repo, l).Notify(ctx, pane, line)
 		},
-		Harnesses:        table,
-		ReportDir:        inbox,
-		Exe:              exe,
-		Activity:         usageLocator(l, p).LastActivity,
-		APIError:         apiErrorSource(usageLocator(l, p)),
-		OddOutput:        oddOutputSource(l),
-		ReviewerAPIError: apiErrorSinceSource(reviewerLocator(l, p)),
-		StallAfter:       stall,
-		WorkerTimeout:    time.Duration(p.WorkerTimeoutMinutes) * time.Minute,
-		KeepPanes:        p.KeepPanes,
+		Harnesses:         table,
+		ReportDir:         inbox,
+		Exe:               exe,
+		Activity:          usageLocator(l, p).LastActivity,
+		APIError:          apiErrorSource(usageLocator(l, p)),
+		OddOutput:         oddOutputSource(l),
+		ReviewerAPIError:  apiErrorSinceSource(reviewerLocator(l, p)),
+		ReviewerIdleStall: true,
+		StallAfter:        stall,
+		WorkerTimeout:     time.Duration(p.WorkerTimeoutMinutes) * time.Minute,
+		KeepPanes:         p.KeepPanes,
 	}, nil
 }
 

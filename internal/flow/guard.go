@@ -15,9 +15,10 @@ import (
 const defaultStallAfter = 10 * time.Minute
 
 // stallError ends a wait whose agent stalled twice: no activity for the stall
-// bound, one interrupt, then a second silence or a second provider error. It is
-// the cause the task stops with; runReasonOf turns it into the run's exit
-// reason.
+// bound, one interrupt, then a second silence or a second provider error. A
+// second odd mark and a second idle stretch of a reviewer pane end a wait the
+// same way. It is the cause the task stops with; runReasonOf turns it into the
+// run's exit reason.
 type stallError struct {
 	after time.Duration
 	// api is the provider error label when the second action came from the
@@ -26,9 +27,15 @@ type stallError struct {
 	// odd is the odd-output kind when the second action came from an odd mark
 	// (DEGEN1); "" otherwise.
 	odd string
+	// idle is set when the second action came from the reviewer pane idle rule
+	// (RVSTALL1).
+	idle bool
 }
 
 func (e stallError) Error() string {
+	if e.idle {
+		return fmt.Sprintf("stalled: reviewer idle for %s after the interrupt", e.after)
+	}
 	if e.odd != "" {
 		return fmt.Sprintf("stalled: odd output (%s) after the interrupt", e.odd)
 	}
@@ -55,6 +62,9 @@ type watched struct {
 	// writer's session for a writer wait, the reviewer's own for a reviewer
 	// wait. Nil turns the API check off for the wait.
 	apiError func(harness, dir string) (APIRecord, bool, error)
+	// paneIdle turns on the pane idle rule (checkIdle) for a wait with no
+	// activity source: a reviewer wait with Deps.ReviewerIdleStall.
+	paneIdle bool
 }
 
 // resumePrompt is the prompt that resumes the agent of w after a stall: the
@@ -106,6 +116,11 @@ type stallState struct {
 	oddKnown bool
 	oddID    int64
 	oddActed bool
+	// idleSince is the first idle sample of the current idle stretch of the
+	// reviewer pane, zero while the pane works; idleRead is the time of the last
+	// pane read. The idle rule lives in guard_idle.go.
+	idleSince time.Time
+	idleRead  time.Time
 }
 
 // waitReport waits for the agent's report on w, bounded by the worker timeout
@@ -116,7 +131,7 @@ func (d Deps) waitReport(ctx context.Context, w watched) (string, error) {
 	ctx, cancel := context.WithDeadline(ctx, d.clock().Add(d.workerTimeout()))
 	defer cancel()
 	role := d.reportRole(w.seat)
-	if w.activity == nil && w.apiError == nil && (d.OddOutput == nil || w.pane == "") {
+	if w.activity == nil && w.apiError == nil && !w.paneIdle && (d.OddOutput == nil || w.pane == "") {
 		text, err := report.Wait(ctx, d.ReportDir, w.id, role, d.Poll)
 		if err != nil {
 			return "", fmt.Errorf("wait for report: %w", err)
@@ -164,8 +179,9 @@ func (d Deps) pendingReport(ctx context.Context, id, role string) (string, bool)
 // An unreadable activity source takes no stall action on its tick: see
 // unknownActivity. The stall rules apply only on ticks where activity is
 // readable, and a readable tick ends the current stretch of unreadable activity.
-// A wait without an activity source, a reviewer wait, runs only the API check:
-// its stall rule and the unknown-activity rule stay off.
+// A wait without an activity source runs only the API check; a reviewer wait
+// with paneIdle also runs the pane idle rule (checkIdle); the plain stall rule
+// and the unknown-activity rule stay off.
 //
 // The odd-output check comes first, before the guard-off check (D-617), so it
 // covers every harness, also those whose activity cannot be read.
@@ -196,6 +212,9 @@ func (d Deps) checkStall(ctx context.Context, w watched, st *stallState) (text s
 		}
 	}
 	if w.activity == nil {
+		if w.paneIdle {
+			return d.checkIdle(ctx, w, st, role)
+		}
 		return "", false, nil // no activity source: the stall rule is off
 	}
 	last := st.mark

@@ -91,6 +91,14 @@ type Deps struct {
 	// off, which is the safe reading: a reviewer that runs a long command writes
 	// nothing for its whole run.
 	ReviewerActivity func(harness, dir string) (time.Time, error)
+	// ReviewerIdleStall turns on the pane rule of a reviewer wait that has no
+	// ReviewerActivity: a reviewer pane that waits for input (herdr idle or
+	// done) for StallAfter with no report is interrupted and asked to continue
+	// once; the second time ends the round, and a code-review, split-part or
+	// brief round moves to the next reviewer lane. A pane that runs a command is
+	// working and never counts. False keeps a reviewer's stall rule off, as
+	// before.
+	ReviewerIdleStall bool
 	// KeepPanes leaves the panes of a task that ends (landed or stopped)
 	// open, so its sessions stay inspectable; anjir2 clean closes them later.
 	// A pane closed for another reason, like the one a start failure replaces,

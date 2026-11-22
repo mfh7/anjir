@@ -298,11 +298,15 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 
 	// The reviewer's own activity and provider errors, never the writer's: the
 	// API check reads only a session file that started with this round.
-	text, err := d.waitReport(ctx, watched{id: s.id, pane: pane, harness: lane.Harness, dir: s.dir, seat: d.roles().Reviewer, note: s.note, activity: d.ReviewerActivity, apiError: d.reviewerAPIError(since)})
+	text, err := d.waitReport(ctx, watched{id: s.id, pane: pane, harness: lane.Harness, dir: s.dir, seat: d.roles().Reviewer, note: s.note, activity: d.ReviewerActivity, apiError: d.reviewerAPIError(since), paneIdle: d.ReviewerIdleStall && d.ReviewerActivity == nil})
 	if err != nil {
 		var pb providerBlock
 		if round.fallback && errors.As(err, &pb) {
 			return verdict{}, d.leaveBlockedLane(ctx, s, rev, pb, err)
+		}
+		var se stallError
+		if round.fallback && errors.As(err, &se) && se.idle {
+			return verdict{}, d.leaveIdleLane(ctx, s, rev, se, err)
 		}
 		return stop(reportFailure(ctx, d.workerTimeout(), err), reportCause(err))
 	}
