@@ -114,6 +114,9 @@ type Snapshot struct {
 	// idle seats). Empty when no herdr probe is available.
 	Team   []Member
 	Header Header // the data of the header line (see header.go)
+	// LandedToday is the number of tasks that landed since local midnight, from
+	// the merge events whose line starts "landed ".
+	LandedToday int
 	// Questions are the open decisions, one line each (see QuestionLines).
 	Questions []string
 }
@@ -231,13 +234,14 @@ func buildWith(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, e
 	}
 	snap.Activity = activity(tasks, events)
 	snap.Header.Test = lastLandedTest(tasks, events)
+	now := opts.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	snap.LandedToday = landedToday(events, now)
 
 	// Build the team from the ledger (always), plus the probe for the manager and architect states
 	if l != nil {
-		now := opts.Now
-		if now.IsZero() {
-			now = time.Now()
-		}
 		snap.Team = buildTeamSection(repo, l, tasks, runs, opts.Probe, now)
 		snap.Questions = loadQuestions(l)
 		if waits := seatWaits(l, rolesOf(teamProject(repo))); len(waits) > 0 {

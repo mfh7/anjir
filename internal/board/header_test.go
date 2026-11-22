@@ -14,12 +14,16 @@ type fakeReader struct {
 	describes, branches, aheads, dirties, frees int
 	failGit, failDisk                           bool
 	detached                                    bool
+	noTag                                       bool
 }
 
 func (f *fakeReader) Describe(string) (string, string, error) {
 	f.describes++
 	if f.failGit {
 		return "", "", errors.New("describe failed")
+	}
+	if f.noTag {
+		return "abc1234", "abc1234", nil
 	}
 	return "v1.0.0+2", "abc1234", nil
 }
@@ -116,6 +120,23 @@ func TestHeaderCacheFailuresDropOnlyTheirField(t *testing.T) {
 	h = NewHeaderCache(f).get("/r", t0)
 	if h.HasDisk || h.DiskFree != 0 || h.Branch != "main" || h.Version != "v1.0.0+2" {
 		t.Errorf("disk failure: %+v", h)
+	}
+}
+
+// TestHeaderCacheKeepsSha: Describe's sha is kept in Header.Sha with a tag and
+// without one, and left empty when Describe fails, together with Version.
+func TestHeaderCacheKeepsSha(t *testing.T) {
+	h := NewHeaderCache(&fakeReader{}).get("/r", t0)
+	if h.Sha != "abc1234" || h.Version != "v1.0.0+2" {
+		t.Errorf("tagged: Sha %q, Version %q; want abc1234, v1.0.0+2", h.Sha, h.Version)
+	}
+	h = NewHeaderCache(&fakeReader{noTag: true}).get("/r", t0)
+	if h.Sha != "abc1234" || h.Version != "abc1234" {
+		t.Errorf("no tag: Sha %q, Version %q; want the short sha in both", h.Sha, h.Version)
+	}
+	h = NewHeaderCache(&fakeReader{failGit: true}).get("/r", t0)
+	if h.Sha != "" || h.Version != "" {
+		t.Errorf("failed describe: Sha %q, Version %q; want both empty", h.Sha, h.Version)
 	}
 }
 

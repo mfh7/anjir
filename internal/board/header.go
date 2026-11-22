@@ -34,6 +34,8 @@ type Header struct {
 	Version string
 	// Branch is the checked-out branch, or the short sha on a detached HEAD.
 	Branch string
+	// Sha is the 7-character sha of HEAD; empty when Describe failed.
+	Sha string
 	// HasUpstream is true when the branch has an upstream; Ahead and Behind are
 	// then counted as of the last fetch.
 	HasUpstream   bool
@@ -136,6 +138,7 @@ func (c *HeaderCache) readGit(repo string) Header {
 	version, sha, derr := c.r.Describe(repo)
 	if derr == nil {
 		h.Version = version
+		h.Sha = sha
 	}
 	if b, err := c.r.Branch(repo); err == nil && b != "" {
 		h.Branch = b
