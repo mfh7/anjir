@@ -1,0 +1,77 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"strconv"
+
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
+	"github.com/mfh7/anjir/v2/internal/quota"
+)
+
+func init() {
+	commands["quota"] = cmdQuota
+}
+
+const usageQuota = "usage: anjir2 quota [--machine]"
+
+// exitCodeError makes execute return a specific exit code without printing.
+type exitCodeError struct{ code int }
+
+func (e exitCodeError) Error() string { return fmt.Sprintf("exit code %d", e.code) }
+
+// cmdQuota prints one line per provider reading. With --machine the lines are
+// anjir v1's capacity.sh lines and the exit code is 3 when a line is not ok.
+func cmdQuota(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("quota", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	machine := fs.Bool("machine", false, "print anjir v1's machine lines")
+	pos, err := parseArgs(fs, args)
+	if err != nil || len(pos) != 0 {
+		return errors.New(usageQuota)
+	}
+	lines, warnings, err := app.New(app.Opts{}).QuotaMachine(ctx)
+	for _, w := range warnings {
+		fmt.Fprintf(os.Stderr, "warning: %s\n", w)
+	}
+	if err != nil {
+		return err
+	}
+	for _, l := range lines {
+		if *machine {
+			fmt.Println(l.String())
+		} else {
+			fmt.Println(plainQuotaLine(l))
+		}
+	}
+	if *machine && quota.ExitCode(lines) == 3 {
+		return exitCodeError{3}
+	}
+	return nil
+}
+
+// plainQuotaLine is the short human form of one line.
+func plainQuotaLine(l quota.Line) string {
+	account := l.Account
+	if account == "" {
+		account = "-"
+	}
+	if l.Reason != "" {
+		return fmt.Sprintf("%s %s: unreadable (%s)", l.Lane, account, quota.ReasonToken(l.Reason))
+	}
+	used := "-"
+	switch {
+	case l.HasUsedPct:
+		used = strconv.FormatFloat(l.UsedPct, 'f', 1, 64) + "%"
+	case l.HasUsed:
+		used = fmt.Sprintf("%d of %d", l.Used, l.Limit)
+	}
+	resets := "-"
+	if !l.Resets.IsZero() {
+		resets = l.Resets.UTC().Format("2006-01-02T15:04:05Z")
+	}
+	return fmt.Sprintf("%s %s: %s used in %s, resets %s (%s)", l.Lane, account, used, l.Window, resets, l.State)
+}

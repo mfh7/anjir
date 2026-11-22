@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -88,6 +89,7 @@ Commands:
                              and offer plugins (claude, pi: humanizer and antislop; codex: antislop)
                              through the harness installers; it asks first and never installs without a yes
   occupancy [--json]         per seat and model: what the ledger shows each model has done, and its advisory evidence ceiling
+  quota [--machine]          per provider and credential source: the quota read from the provider; --machine prints anjir v1's capacity.sh lines and exits 3 when a line is not ok
   decision add "<question>" "<answer>" --by user|architect|delegate [--why "..."]   record a project decision
   decision add "<question>" --open [--why "..."]   record a question with no answer yet
   decision answer D-n "<answer>" --by user|architect|delegate   answer an open decision
@@ -149,6 +151,10 @@ func execute(args []string) int {
 	ctx, stop := commandContext(os.Stderr)
 	defer stop()
 	if err := cmd(ctx, rest); err != nil {
+		var ec exitCodeError
+		if errors.As(err, &ec) {
+			return ec.code
+		}
 		fmt.Fprintf(os.Stderr, "anjir2: %v\n", err)
 		return 1
 	}
