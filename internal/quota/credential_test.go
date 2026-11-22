@@ -494,3 +494,248 @@ func TestLookupPiKeyNotInQuotaToml(t *testing.T) {
 		t.Fatalf("got %+v, want the literal $K1", creds)
 	}
 }
+
+// writePiAuth writes pi's auth.json under home and returns its path.
+func writePiAuth(t *testing.T, home, doc string) string {
+	t.Helper()
+	path := filepath.Join(home, ".pi", "agent", "auth.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return writeFixture(t, path, doc)
+}
+
+// writeCodexAuth writes the Codex CLI's auth.json under home and returns its
+// path.
+func writeCodexAuth(t *testing.T, home, doc string) string {
+	t.Helper()
+	path := filepath.Join(home, ".codex", "auth.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return writeFixture(t, path, doc)
+}
+
+// noSecret reports whether text holds any of the fake secrets below. The
+// error texts of every lookup keep the login out of them.
+func noSecret(text string, secrets ...string) bool {
+	for _, s := range secrets {
+		if strings.Contains(text, s) {
+			return false
+		}
+	}
+	return true
+}
+
+func TestLookupPiAuthType(t *testing.T) {
+	now := fixedNow()
+	const secret = "p-test"
+	cases := []struct {
+		name     string
+		doc      string
+		wantErr  error
+		wantText string // the exact text, with FILE for the auth.json path
+		wantTok  string
+	}{
+		{
+			name:    "oauth with a future expiry",
+			doc:     fmt.Sprintf(`{"openai":{"type":"oauth","access":%q,"expires":%d}}`, secret, now.Add(time.Hour).UnixMilli()),
+			wantTok: secret,
+		},
+		{
+			name:     "an api key",
+			doc:      `{"openai":{"type":"api_key","key":"sk-test"}}`,
+			wantErr:  ErrAPIKey,
+			wantText: "openai via pi: api key, no plan quota",
+		},
+		{
+			name:     "another kind",
+			doc:      `{"openai":{"type":"device","access":"` + secret + `"}}`,
+			wantErr:  ErrNoKey,
+			wantText: "openai via pi: openai.type in FILE is not oauth",
+		},
+		{
+			name:    "no type",
+			doc:     `{"openai":{"access":"` + secret + `"}}`,
+			wantTok: secret,
+		},
+		{
+			name:     "no entry",
+			doc:      `{}`,
+			wantErr:  ErrNoKey,
+			wantText: "openai via pi: no token at openai.access in FILE",
+		},
+		{
+			name:     "expired",
+			doc:      fmt.Sprintf(`{"openai":{"type":"oauth","access":%q,"expires":%d}}`, secret, now.Add(-time.Hour).UnixMilli()),
+			wantErr:  ErrLoginExpired,
+			wantText: "openai via pi: login expired; run pi once",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			file := writePiAuth(t, home, tc.doc)
+			creds, err := (Settings{}).Lookup("openai", "pi", DefaultSources(home), nil, now)
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) {
+					t.Fatalf("got %v, want %v", err, tc.wantErr)
+				}
+				if got, want := err.Error(), strings.ReplaceAll(tc.wantText, "FILE", file); got != want {
+					t.Fatalf("got %q, want %q", got, want)
+				}
+				if !noSecret(err.Error(), secret) {
+					t.Fatalf("the error text holds the token: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(creds) != 1 || creds[0].Token != tc.wantTok || creds[0].Account != "pi" || creds[0].AccountID != "" {
+				t.Fatalf("got %+v, want token %q on account pi with no account id", creds, tc.wantTok)
+			}
+		})
+	}
+
+	// No auth.json at all is a missing token too, and the text names the file.
+	home := t.TempDir()
+	_, err := (Settings{}).Lookup("openai", "pi", DefaultSources(home), nil, now)
+	file := filepath.Join(home, ".pi", "agent", "auth.json")
+	if !errors.Is(err, ErrNoKey) || !strings.Contains(err.Error(), file) {
+		t.Fatalf("no file: got %v, want ErrNoKey naming %s", err, file)
+	}
+}
+
+func TestLookupCodexAccountID(t *testing.T) {
+	const secret, account = "c-test", "acct-test"
+	cases := []struct {
+		name    string
+		doc     string
+		wantErr error
+		wantID  string
+	}{
+		{
+			name:   "account id trimmed",
+			doc:    `{"tokens":{"access_token":"c-test","account_id":" acct-test "}}`,
+			wantID: account,
+		},
+		{
+			name: "no account id",
+			doc:  `{"tokens":{"access_token":"c-test"}}`,
+		},
+		{
+			name: "a numeric account id",
+			doc:  `{"tokens":{"access_token":"c-test","account_id":7}}`,
+		},
+		{
+			name:    "no token",
+			doc:     `{"tokens":{}}`,
+			wantErr: ErrNoKey,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			file := writeCodexAuth(t, home, tc.doc)
+			creds, err := (Settings{}).Lookup("openai", "codex", DefaultSources(home), nil, fixedNow())
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) {
+					t.Fatalf("got %v, want %v", err, tc.wantErr)
+				}
+				want := "openai via codex: no token at tokens.access_token in " + file
+				if err.Error() != want {
+					t.Fatalf("got %q, want %q", err, want)
+				}
+				if !noSecret(err.Error(), secret, account) {
+					t.Fatalf("the error text holds a value: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(creds) != 1 || creds[0].Token != secret || creds[0].AccountID != tc.wantID || creds[0].Account != "codex" {
+				t.Fatalf("got %+v, want token %q with account id %q on account codex", creds, secret, tc.wantID)
+			}
+		})
+	}
+}
+
+func TestLookupOpenAINoCrossHarness(t *testing.T) {
+	// Only the Codex CLI's login: a pi lane is unreadable and never takes it.
+	home := t.TempDir()
+	codexFile := writeCodexAuth(t, home, `{"tokens":{"access_token":"c-test","account_id":"acct-test"}}`)
+	piFile := filepath.Join(home, ".pi", "agent", "auth.json")
+	creds, err := (Settings{}).Lookup("openai", "pi", DefaultSources(home), nil, fixedNow())
+	if !errors.Is(err, ErrNoKey) {
+		t.Fatalf("pi: got %v, want ErrNoKey", err)
+	}
+	if !strings.Contains(err.Error(), piFile) || strings.Contains(err.Error(), codexFile) {
+		t.Fatalf("pi: %v, want it to name %s only", err, piFile)
+	}
+	for _, c := range creds {
+		if !noSecret(c.Token+c.AccountID, "c-test", "acct-test") {
+			t.Fatalf("pi: got the codex login: %+v", c)
+		}
+	}
+
+	// Only pi's login: a codex lane is unreadable and never takes it.
+	home = t.TempDir()
+	piFile = writePiAuth(t, home, `{"openai":{"type":"oauth","access":"p-test","expires":1795000000000}}`)
+	codexFile = filepath.Join(home, ".codex", "auth.json")
+	creds, err = (Settings{}).Lookup("openai", "codex", DefaultSources(home), nil, fixedNow())
+	if !errors.Is(err, ErrNoKey) {
+		t.Fatalf("codex: got %v, want ErrNoKey", err)
+	}
+	if !strings.Contains(err.Error(), codexFile) || strings.Contains(err.Error(), piFile) {
+		t.Fatalf("codex: %v, want it to name %s only", err, codexFile)
+	}
+	for _, c := range creds {
+		if !noSecret(c.Token+c.AccountID, "p-test") {
+			t.Fatalf("codex: got the pi login: %+v", c)
+		}
+	}
+
+	// A harness with no source at all is named in the missing-table text.
+	_, err = (Settings{}).Lookup("openai", "opencode", DefaultSources(home), nil, fixedNow())
+	if !errors.Is(err, ErrNoKey) || !strings.Contains(err.Error(), "[credential.openai.opencode]") {
+		t.Fatalf("opencode: got %v, want ErrNoKey naming [credential.openai.opencode]", err)
+	}
+}
+
+func TestLookupSourceFieldsNotInQuotaToml(t *testing.T) {
+	// type_at and account_id_at are built-in-only fields: a user's keys of
+	// those names warn and cannot set them.
+	home := t.TempDir()
+	path := writeQuotaFile(t, home, "[credential.openai.codex]\nfile = \"~/tok.json\"\ntoken = \"tokens.access_token\"\ntype_at = \"tokens.type\"\naccount_id_at = \"tokens.account_id\"\n")
+	s, warnings, err := LoadSettings(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(warnings) != 2 {
+		t.Fatalf("warnings = %v, want two unknown key warnings", warnings)
+	}
+	for _, key := range []string{"account_id_at", "type_at"} {
+		if !strings.Contains(warnings[0]+warnings[1], `unknown key "`+key+`" in [credential.openai.codex]`) {
+			t.Fatalf("warnings = %v, want one for %s", warnings, key)
+		}
+	}
+	for _, w := range warnings {
+		if !strings.HasPrefix(w, path+":") {
+			t.Fatalf("warning %q does not name %s", w, path)
+		}
+	}
+
+	// The user's table still wins whole over the built-in codex source, and
+	// with no way to name the account id it reads none.
+	writeFixture(t, filepath.Join(home, "tok.json"), `{"tokens":{"access_token":"from-table","account_id":"acct-test"}}`)
+	writeCodexAuth(t, home, `{"tokens":{"access_token":"from-codex","account_id":"acct-test"}}`)
+	creds, err := s.Lookup("openai", "codex", DefaultSources(home), nil, fixedNow())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(creds) != 1 || creds[0].Token != "from-table" || creds[0].AccountID != "" {
+		t.Fatalf("got %+v, want the table's token and no account id", creds)
+	}
+}

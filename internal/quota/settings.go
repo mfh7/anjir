@@ -26,6 +26,13 @@ type CredentialSource struct {
 	// from the environment, or a leading !command. It comes from a built-in
 	// source only, never from quota.toml, so the file cannot turn it on.
 	PiKey bool `toml:"-"`
+	// TypeAt is the dotted path of pi's auth.json credential type. Only
+	// "oauth" carries a plan quota, so a source that names it refuses any
+	// other kind. Built-in sources only, like PiKey.
+	TypeAt string `toml:"-"`
+	// AccountIDAt is the dotted path of the ChatGPT account id the usage
+	// request names. Built-in sources only, like PiKey.
+	AccountIDAt string `toml:"-"`
 }
 
 // Settings is the per-user quota file: the quota command override and the

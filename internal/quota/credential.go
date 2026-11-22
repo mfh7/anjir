@@ -25,11 +25,13 @@ var (
 // Credential is one resolved credential source of a provider and harness.
 // Account is the harness, or the harness and a name ("<harness>:<name>") when
 // one harness carries several logins. Token is empty when the login lives in
-// ConfigDir and is read later.
+// ConfigDir and is read later. AccountID is the account the usage request
+// names, empty when the source has none.
 type Credential struct {
 	Provider  string
 	Harness   string
 	Account   string
+	AccountID string
 	Token     string
 	ConfigDir string
 	Expires   time.Time
@@ -102,8 +104,10 @@ func (src CredentialSource) resolve(provider, harness string, getenv func(string
 }
 
 // fromFile reads a JSON file and takes the token and the optional expiry from
-// the dotted paths of the source. With src.PiKey the token is resolved the way
-// pi resolves a models.json apiKey. It never refreshes and never writes.
+// the dotted paths of the source. With src.TypeAt a credential of another kind
+// is refused before the token is read, and with src.AccountIDAt its account id
+// travels with the credential. With src.PiKey the token is resolved the way pi
+// resolves a models.json apiKey. It never refreshes and never writes.
 func (src CredentialSource) fromFile(provider, harness string, getenv func(string) string, now time.Time) ([]Credential, error) {
 	prefix := fmt.Sprintf("%s via %s", provider, harness)
 	data, err := readCredentialFile(src.File, prefix)
@@ -113,6 +117,9 @@ func (src CredentialSource) fromFile(provider, harness string, getenv func(strin
 	var doc any
 	if err := json.Unmarshal(data, &doc); err != nil {
 		return nil, errf(ErrNoKey, err, "%s: parse %s: %v", prefix, src.File, err)
+	}
+	if err := src.checkType(doc, prefix); err != nil {
+		return nil, err
 	}
 	v, ok := jsonPath(doc, src.Token)
 	token, _ := v.(string)
@@ -125,6 +132,13 @@ func (src CredentialSource) fromFile(provider, harness string, getenv func(strin
 		}
 	}
 	cred := Credential{Provider: provider, Harness: harness, Account: harness, Token: token}
+	if src.AccountIDAt != "" {
+		if id, ok := jsonPath(doc, src.AccountIDAt); ok {
+			if text, isText := id.(string); isText {
+				cred.AccountID = strings.TrimSpace(text)
+			}
+		}
+	}
 	if src.Expires == "" {
 		return []Credential{cred}, nil
 	}
@@ -141,6 +155,28 @@ func (src CredentialSource) fromFile(provider, harness string, getenv func(strin
 	}
 	cred.Expires = expires
 	return []Credential{cred}, nil
+}
+
+// checkType reads the credential type at src.TypeAt. A source without that
+// path takes every kind. Only "oauth" carries a plan quota: an API key has
+// none, and any other kind, a non-string value included, is not a login
+// anjir2 reads. The error text names the path, never the value.
+func (src CredentialSource) checkType(doc any, prefix string) error {
+	if src.TypeAt == "" {
+		return nil
+	}
+	v, ok := jsonPath(doc, src.TypeAt)
+	if !ok {
+		return nil
+	}
+	kind, _ := v.(string)
+	switch kind {
+	case "oauth":
+		return nil
+	case "api_key":
+		return errf(ErrAPIKey, nil, "%s: api key, no plan quota", prefix)
+	}
+	return errf(ErrNoKey, nil, "%s: %s in %s is not oauth", prefix, src.TypeAt, src.File)
 }
 
 // piKey resolves one apiKey value of pi's models.json the way pi does: $NAME or
