@@ -189,9 +189,9 @@ func checkWindow(t *testing.T, s board.Snapshot, v View, room int) {
 // the selection down and up, and moves only as far as it must. The body is the
 // card box, three rows per task and no "└" rows, so a list of 40 has 122 rows in
 // a window of 35: the footer, the two header lines, the strip and the blank line
-// under the strip. The box borders belong to no task, so End leaves the bottom
-// border below the window and Home leaves the top border above it (E1: the border
-// fix is a later ticket).
+// under the strip. The box's borders belong to no task, so they go with the
+// first and the last task: End shows the bottom border at the window's last row
+// and Home shows the top border first.
 func TestApplyTopFollowsTheSelection(t *testing.T) {
 	s := longList(40)
 	room := BodyRoom(s, 60, 40)
@@ -203,20 +203,20 @@ func TestApplyTopFollowsTheSelection(t *testing.T) {
 	}
 	v := View{}.Place(s, 60, 40)
 	v = applyAll(t, v, s, room, []keyStep{{term.KeyEnd, "T-40"}})
-	if v.Top != 86 {
-		t.Errorf("End: Top %d, want 86 (T-40's last row at the window's last row)", v.Top)
+	if v.Top != 87 {
+		t.Errorf("End: Top %d, want 87 (the bottom border at the window's last row)", v.Top)
 	}
 	checkWindow(t, s, v, room)
 	v = applyAll(t, v, s, room, []keyStep{{term.KeyUp, "T-39"}})
-	if v.Top != 86 {
-		t.Errorf("Up to T-39 moved Top to %d, want 86: T-39 is inside the window", v.Top)
+	if v.Top != 87 {
+		t.Errorf("Up to T-39 moved Top to %d, want 87: T-39 is inside the window", v.Top)
 	}
 	v = applyAll(t, v, s, room, []keyStep{{term.KeyHome, "T-1"}})
-	if v.Top != 1 {
-		t.Errorf("Home: Top %d, want 1 (T-1's head row first, the top border above)", v.Top)
+	if v.Top != 0 {
+		t.Errorf("Home: Top %d, want 0 (the top border first, T-1's head row under it)", v.Top)
 	}
 	v = applyAll(t, v, s, room, []keyStep{{term.KeyHome, "T-1"}})
-	if v.Top != 1 {
+	if v.Top != 0 {
 		t.Errorf("Home again moved Top to %d", v.Top)
 	}
 	checkWindow(t, s, v, room)
@@ -269,6 +269,80 @@ func TestRenderViewHonorsSelectionAndTop(t *testing.T) {
 	for _, line := range stale {
 		if strings.HasPrefix(line, ">") || strings.Contains(line, "│ ■>") || strings.Contains(line, "│ ▸>") {
 			t.Errorf("stale selection marked %q", line)
+		}
+	}
+}
+
+// TestApplyHomeEndShowTheBoxBorders: on a list longer than the room, Home shows
+// the box's top border with its title and End its bottom border, at the narrow
+// card width, the tight card width and the tickets box's width.
+func TestApplyHomeEndShowTheBoxBorders(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		width, height int
+		// underTop is the frame row right under the box's top border.
+		underTop string
+	}{
+		{"narrow cards", 60, 40, "│ ▸>T-1 "},
+		{"tight cards", 80, 40, "│ ▸>T-1 "},
+		{"tickets box", 120, 30, "│   task  title"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := longList(40)
+			room := BodyRoom(s, tc.width, tc.height)
+			body := bodyLines(s, tc.width, time.Time{}, false, "", room)
+			v := View{}.Place(s, tc.width, tc.height)
+			v = applyAll(t, v, s, room, []keyStep{{term.KeyEnd, "T-40"}})
+			if want := len(body) - room; v.Top != want {
+				t.Errorf("End: Top %d, want %d (the bottom border at the window's last row)", v.Top, want)
+			}
+			lines := strings.Split(RenderView(s, v, tc.width, tc.height, frameNow(), false), "\n")
+			if row := lines[len(lines)-2]; !strings.HasPrefix(row, "╰") {
+				t.Errorf("End: the row above the footer is %q, want the box's bottom border", row)
+			}
+			if !slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(l, "│ ▸>T-40 ") }) {
+				t.Errorf("End: T-40's marked head row is not in the frame:\n%s", strings.Join(lines, "\n"))
+			}
+
+			v = applyAll(t, v, s, room, []keyStep{{term.KeyHome, "T-1"}})
+			if v.Top != 0 {
+				t.Errorf("Home: Top %d, want 0 (the box's top border first)", v.Top)
+			}
+			lines = strings.Split(RenderView(s, v, tc.width, tc.height, frameNow(), false), "\n")
+			if first := lines[len(lines)-1-room]; !strings.HasPrefix(first, "╭─ tickets · 40 open") {
+				t.Errorf("Home: the first body row is %q, want the box's top border with its title", first)
+			}
+			if next := lines[len(lines)-room]; !strings.HasPrefix(next, tc.underTop) {
+				t.Errorf("Home: the row under the top border is %q, want %q", next, tc.underTop)
+			}
+		})
+	}
+}
+
+// TestKeepTopTaskRowsBeforeBorders: the box rows that belong to no task go with
+// the first and the last task, and the task's own rows win when the room cannot
+// hold both. The body is the card box of five tasks in a room of three and of
+// four rows: the top border at 0, three rows per card and the bottom border at
+// 16.
+func TestKeepTopTaskRowsBeforeBorders(t *testing.T) {
+	body := bodyLines(longList(5), 60, time.Time{}, false, "", 3)
+	if len(body) != 17 {
+		t.Fatalf("body has %d rows, want the card box's 17", len(body))
+	}
+	for _, tc := range []struct {
+		name    string
+		room    int
+		sel     string
+		top     int
+		wantTop int
+	}{
+		{"T-1, room of 3: the task's rows", 3, "T-1", 9, 1},
+		{"T-5, room of 3: the task's rows", 3, "T-5", 0, 13},
+		{"T-5, room of 4: the bottom border too", 4, "T-5", 0, 13},
+		{"T-1, room of 4: the top border too", 4, "T-1", 9, 0},
+	} {
+		if got := keepTop(body, tc.room, tc.sel, tc.top); got != tc.wantTop {
+			t.Errorf("%s: keepTop %d, want %d", tc.name, got, tc.wantTop)
 		}
 	}
 }

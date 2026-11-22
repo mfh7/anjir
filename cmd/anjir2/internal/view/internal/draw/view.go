@@ -97,7 +97,9 @@ func (v View) Apply(k term.Key, s board.Snapshot, bodyRows int) (View, bool) {
 // selected task that is still shown keeps its place by id; otherwise the first
 // task is selected, or none when there is no task. Then Top moves as little as
 // it can to keep the selected task's rows, its title, stage and reason rows,
-// inside the room, and Top stays within the body.
+// inside the room, and the rows of the box that belong to no task go with the
+// first and the last task; when the room cannot hold both, the task's rows
+// win. Top stays within the body.
 func (v View) settle(s board.Snapshot, width, room int) View {
 	ids := selectable(s, v.compact, room)
 	if !slices.Contains(ids, v.Selected) {
@@ -116,18 +118,48 @@ func (v View) settle(s board.Snapshot, width, room int) View {
 
 // keepTop moves top as little as it can so the rows of the selected task sel
 // ("": none) sit within budget rows of body, and top stays within the body.
+// The rows of a box that belong to no task, its top border with the title and
+// its bottom border, go with the first and the last task: keepTop shows them
+// too when the room has space for them, and the task's own rows win when it
+// has not.
 func keepTop(body []row, budget int, sel string, top int) int {
 	top = clampTop(top, len(body), budget)
 	if first, last := itemSpan(body, sel); first >= 0 && budget > 0 {
-		if last >= top+budget {
-			top = last - budget + 1
-		}
-		if first < top {
-			top = first
-		}
+		boxFirst, boxLast := boxSpan(body, first, last)
+		top = spanInView(top, budget, boxFirst, boxLast)
+		top = spanInView(top, budget, first, last)
 	}
 	return clampTop(top, len(body), budget)
 }
+
+// spanInView moves top as little as it can so the rows first..last sit within
+// budget rows of the body.
+func spanInView(top, budget, first, last int) int {
+	if last >= top+budget {
+		top = last - budget + 1
+	}
+	if first < top {
+		top = first
+	}
+	return top
+}
+
+// boxSpan is the span first..last widened over the box rows next to it that
+// belong to no task: up over the rows above the box's first task, down over
+// the rows below its last task.
+func boxSpan(body []row, first, last int) (int, int) {
+	for first > 0 && boxRowWithNoTask(body[first-1]) {
+		first--
+	}
+	for last+1 < len(body) && boxRowWithNoTask(body[last+1]) {
+		last++
+	}
+	return first, last
+}
+
+// boxRowWithNoTask reports whether r is a row of a box that belongs to no
+// task: a border, the tickets box's header row, its blank row or its legend.
+func boxRowWithNoTask(r row) bool { return r.full && r.id == "" }
 
 // clampTop is top kept within a body of n rows shown in room rows: from 0 to
 // n-room, and 0 when the body fits.

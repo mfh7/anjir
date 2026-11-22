@@ -16,8 +16,9 @@ import (
 // TestRenderViewGoldenScrolledList: a compact list of eleven tasks in 60 by 14,
 // with the last task selected through Apply. The body is the narrow ticket card
 // box, taller than the room: the fit gives up the card detail rows it can and
-// the view scrolls to the selection, so the body is the box's last ten rows. The
-// two header lines, the strip and the narrow footer stay.
+// the view scrolls to the selection, so the body is the box's last ten rows, the
+// bottom border under them. The two header lines, the strip and the narrow footer
+// stay.
 func TestRenderViewGoldenScrolledList(t *testing.T) {
 	s := frameSnapshot()
 	for i := 20; i < 28; i++ {
@@ -28,15 +29,14 @@ func TestRenderViewGoldenScrolledList(t *testing.T) {
 		})
 	}
 	v, _ := View{}.Place(s, 60, 14).Apply(term.KeyEnd, s, BodyRoom(s, 60, 14))
-	if v.Selected != "T-27" || v.Top != 24 {
-		t.Fatalf("End: selected %q, Top %d; want T-27 and 24", v.Selected, v.Top)
+	if v.Selected != "T-27" || v.Top != 25 {
+		t.Fatalf("End: selected %q, Top %d; want T-27 and 25", v.Selected, v.Top)
 	}
 	got := RenderView(s, v, 60, 14, frameNow(), false)
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ shop                                             14:05",
 		"watchdog ○ off",
 		" NEEDS YOU 1    ▸ 10 running",
-		"│   write ▸                                                │",
 		"│ ▸ T-25  write                                            │",
 		"│   queued task                                            │",
 		"│   write ▸                                                │",
@@ -46,6 +46,7 @@ func TestRenderViewGoldenScrolledList(t *testing.T) {
 		"│ ▸>T-27  write                                            │",
 		"│   queued task                                            │",
 		"│   write ▸                                                │",
+		"╰──────────────────────────────────────────────────────────╯",
 		" ↑↓ select  enter details  q quit                     60×14",
 	}, "\n")
 	if got != want {
@@ -67,9 +68,15 @@ func TestRenderViewColorKeepsPlainText(t *testing.T) {
 	// The 60-column frame draws the card box. Its selected head row reverses only
 	// the content between the borders, and only a plain frame writes the ">"
 	// mark, so the coloured frame is the unselected plain one without its styles.
-	unmarked := Render(s, 60, 14, frameNow(), false)
+	// The room cuts the box by one row and that border goes with the selection, so
+	// the unselected frame is drawn at the selection's Top.
 	for _, sel := range []string{"T-4", "T-6", "T-7"} {
-		colored := RenderView(s, View{Selected: sel}, 60, 14, frameNow(), true)
+		top := 0
+		if sel == "T-7" {
+			top = 1
+		}
+		unmarked := RenderView(s, View{Top: top}, 60, 14, frameNow(), false)
+		colored := RenderView(s, View{Selected: sel, Top: top}, 60, 14, frameNow(), true)
 		if got := sgrRE.ReplaceAllString(colored, ""); got != unmarked {
 			t.Errorf("60x14 %s: colored frame without its styles differs from the unselected frame\n got:\n%s\nwant:\n%s", sel, got, unmarked)
 		}
@@ -94,7 +101,7 @@ func TestRenderViewColorKeepsPlainText(t *testing.T) {
 		}
 	}
 	// The 80-column frame draws the card box too.
-	unmarked = Render(s, 80, 24, frameNow(), false)
+	unmarked := Render(s, 80, 24, frameNow(), false)
 	for _, sel := range []string{"T-4", "T-6", "T-7"} {
 		colored := RenderView(s, View{Selected: sel}, 80, 24, frameNow(), true)
 		if got := sgrRE.ReplaceAllString(colored, ""); got != unmarked {

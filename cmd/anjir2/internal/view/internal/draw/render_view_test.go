@@ -10,7 +10,8 @@ import (
 // draws the tickets box and the 80-column one the narrow ticket card box, both
 // marking the selected task with ">" after its glyph; the compact 60-column one
 // draws the two-line header, the narrow count strip and the narrow ticket card
-// box with the same mark, and its room cuts the box before the bottom border.
+// box with the same mark, and its room cuts it by one row: the bottom border, or
+// the top one while the last task is selected.
 func TestRenderViewGoldenFrames(t *testing.T) {
 	// The fixed lines above and below the body, per size. A wide frame has the
 	// blank line under the strip above the body and only the footer below it; a
@@ -83,6 +84,7 @@ func TestRenderViewGoldenFrames(t *testing.T) {
 			"│ ▸" + mark(sel, 2) + "T-7   write                                       0m29 │",
 			"│   tidy the ledger notes and the board docs for the next… │",
 			"│   write ▸ › test · › review · › land ·                   │",
+			"╰──────────────────────────────────────────────────────────╯",
 		}
 	}
 	for _, tc := range []struct {
@@ -109,7 +111,15 @@ func TestRenderViewGoldenFrames(t *testing.T) {
 			case 80:
 				body = cardRows(tc.selIdx)
 			default:
+				// The room holds one row less than the box, and the bottom border
+				// gives way before the last task's rows: the frame starts one row
+				// lower while T-7 is selected and ends with the border otherwise.
 				body = narrowRows(tc.selIdx)
+				if tc.selIdx == 2 {
+					body = body[1:]
+				} else {
+					body = body[:len(body)-1]
+				}
 			}
 			var want []string
 			want = append(want, top[tc.width]...)

@@ -282,13 +282,19 @@ func TestNarrowCardsSelection(t *testing.T) {
 			t.Errorf("60x%d: Up from the last card selects %q, want T-4", height, got)
 		}
 
-		unmarked := Render(s, 60, height, frameNow(), false)
 		for _, tc := range []struct{ sel, want string }{
 			{"T-4", "■>T-4"},
 			{"T-6", "▸>T-6"},
 			{"T-7", "▸>T-7"},
 		} {
-			plain := RenderView(s, View{Selected: tc.sel}, 60, height, frameNow(), false)
+			// At 60x14 the room cuts the box by one row and that border goes with
+			// the selection, so the unselected frame is drawn at the selection's Top.
+			top := 0
+			if height == 14 && tc.sel == "T-7" {
+				top = 1
+			}
+			unmarked := RenderView(s, View{Top: top}, 60, height, frameNow(), false)
+			plain := RenderView(s, View{Selected: tc.sel, Top: top}, 60, height, frameNow(), false)
 			got, want := strings.Split(plain, "\n"), strings.Split(unmarked, "\n")
 			if len(got) != len(want) {
 				t.Fatalf("60x%d %s: %d lines, want %d", height, tc.sel, len(got), len(want))
