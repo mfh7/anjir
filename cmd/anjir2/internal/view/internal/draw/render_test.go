@@ -130,8 +130,9 @@ func TestRenderLinesFitWidth(t *testing.T) {
 // TestRenderColorKeepsText: colors add escape codes around the same text; with
 // the codes removed the frame is the plain frame. At 80 cells the card head's
 // glyph and id take the stopped task's bold red, the now row names the seat in
-// the seat colour, and the strip's label is reverse red; the escalate colour of
-// the ledger line is read from ledgerRow, since no frame draws the ledger line.
+// the seat colour, and the strip's label is reverse red; at 60 the same card head
+// colour, since the narrow body is the card box too. The escalate colour of the
+// ledger line is read from ledgerRow, since no frame draws the ledger line.
 func TestRenderColorKeepsText(t *testing.T) {
 	s, now := fixture()
 	plain := Render(s, 80, 20, now, false)
@@ -144,8 +145,8 @@ func TestRenderColorKeepsText(t *testing.T) {
 	}
 	narrowPlain := Render(s, 60, 20, now, false)
 	narrowColored := Render(s, 60, 20, now, true)
-	if !strings.Contains(narrowColored, "\x1b[1;35m") {
-		t.Error("narrow colored frame has no group color")
+	if !strings.Contains(narrowColored, "\x1b[1;31m") {
+		t.Error("narrow colored frame has no card head colour")
 	}
 	if got := regexp.MustCompile(`\x1b\[[0-9;]*m`).ReplaceAllString(narrowColored, ""); got != narrowPlain {
 		t.Errorf("narrow colored text differs from the plain frame\n got: %q\nwant: %q", got, narrowPlain)

@@ -222,11 +222,12 @@ func TestPaintedRowKeepsItsLastCharacter(t *testing.T) {
 		}
 	}
 	// A title row of the board that fills the width keeps its tail. At 60
-	// columns the body is the by-name rows, so the tail is the elapsed time.
+	// columns the body is the card box, so the title row fills the pane and its
+	// tail is the box's right border.
 	s := frameSnapshot()
 	s.Groups[1].Items[1].Title = strings.Repeat("t", 200)
 	painted := paintFrame(draw.Render(s, 60, 40, frameNow(), false))
-	if !strings.Contains(painted, "…  0m29s\n\x1b[2K") {
+	if !strings.Contains(painted, "… │\n\x1b[2K") {
 		t.Errorf("title row lost its tail: %q", painted)
 	}
 	// Width 1 keeps its minimum: one cell.

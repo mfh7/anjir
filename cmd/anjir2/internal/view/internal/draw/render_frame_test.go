@@ -163,19 +163,24 @@ func TestRenderFrame80x24(t *testing.T) {
 }
 
 // TestRenderFrame60x14: the compact narrow layout: the two-line header, the
-// narrow count strip, the tasks with their current stage by name and their "└"
-// rows, and the narrow footer last. Nothing is drawn below it.
+// narrow count strip, the narrow ticket card box with its rows from the top, and
+// the narrow footer last. The fit drops the two "now" rows and the room still
+// cuts the box before its bottom border. Nothing is drawn below the footer.
 func TestRenderFrame60x14(t *testing.T) {
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ shop                                             14:05",
 		"watchdog ○ off",
 		" NEEDS YOU 1    ▸ 2 running",
-		"T-4 ✗ verify  fix the login                           5m09s",
-		"    └ stopped: verify: blocking, the retry never clears th…",
-		"T-6 ▸ test    add the board                           1m09s",
-		"    └ code-writer pi/qwen · test running",
-		"T-7 ▸ write   tidy the ledger notes and the board d…  0m29s",
-		"    └ code-writer opencode/nemotron · writing",
+		"╭─ tickets · 3 open ───────────────────────────────────────╮",
+		"│ ■ T-4   verify stopped                              5m09 │",
+		"│   fix the login                                          │",
+		"│   write ✓ › test ✓ › review ✓ › verify ■ › land ·        │",
+		"│ ▸ T-6   test                                        1m09 │",
+		"│   add the board                                          │",
+		"│   write ✓ › test ▸ › land ·                              │",
+		"│ ▸ T-7   write                                       0m29 │",
+		"│   tidy the ledger notes and the board docs for the next… │",
+		"│   write ▸ › test · › review · › land ·                   │",
 		" ↑↓ select  enter details  q quit                     60×14",
 	}, "\n")
 	if got := Render(frameSnapshot(), 60, 14, frameNow(), false); got != want {
@@ -184,21 +189,28 @@ func TestRenderFrame60x14(t *testing.T) {
 }
 
 // TestRenderFrame60x40: a narrow pane at full height: the two-line header, the
-// narrow count strip, the blank line under it, one row per task with its current
-// stage by name, and the narrow footer. No seat strip, landed line, ledger line
-// or watchdog line.
+// narrow count strip, the blank line under it, the whole narrow ticket card box,
+// and the narrow footer. No seat strip, landed line, ledger line or watchdog
+// line.
 func TestRenderFrame60x40(t *testing.T) {
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ shop                                             14:05",
 		"watchdog ○ off",
 		" NEEDS YOU 1    ▸ 2 running",
 		"",
-		"T-4 ✗ verify  fix the login                           5m09s",
-		"    └ stopped: verify: blocking, the retry never clears th…",
-		"T-6 ▸ test    add the board                           1m09s",
-		"    └ code-writer pi/qwen · test running",
-		"T-7 ▸ write   tidy the ledger notes and the board d…  0m29s",
-		"    └ code-writer opencode/nemotron · writing",
+		"╭─ tickets · 3 open ───────────────────────────────────────╮",
+		"│ ■ T-4   verify stopped                              5m09 │",
+		"│   fix the login                                          │",
+		"│   write ✓ › test ✓ › review ✓ › verify ■ › land ·        │",
+		"│ ▸ T-6   test                                        1m09 │",
+		"│   add the board                                          │",
+		"│   write ✓ › test ▸ › land ·                              │",
+		"│   now  code-writer · qwen                                │",
+		"│ ▸ T-7   write                                       0m29 │",
+		"│   tidy the ledger notes and the board docs for the next… │",
+		"│   write ▸ › test · › review · › land ·                   │",
+		"│   now  code-writer · nemotron                            │",
+		"╰──────────────────────────────────────────────────────────╯",
 		" ↑↓ select  enter details  q quit                     60×40",
 	}, "\n")
 	if got := Render(frameSnapshot(), 60, 40, frameNow(), false); got != want {
@@ -222,63 +234,48 @@ func TestRenderFrameColorKeepsPlainText(t *testing.T) {
 	}
 }
 
-// TestRenderNarrowByNameRows: at width 40 the body is the by-name rows: each
-// task shows its current stage by name, its title and its time, with no tier
-// and no single-letter column, and no grid header.
+// TestRenderNarrowByNameRows: at width 40 the body is the narrow ticket card
+// box: one head row per task with its stage, its title and its total, and no grid
+// header and no by-name row. The name stays, as BL3c kept
+// TestWideFrameBelowBoxKeepsTodayBody, because it pins the frame that drew the
+// by-name rows until BL3e2.
 func TestRenderNarrowByNameRows(t *testing.T) {
 	lines := strings.Split(Render(frameSnapshot(), 40, 30, frameNow(), false), "\n")
 	for _, want := range []string{
-		"T-4 ✗ verify  fix the login       5m09s",
-		"T-6 ▸ test    add the board       1m09s",
-		"T-7 ▸ write   tidy the ledger n…  0m29s",
+		"│ ■ T-4   verify stopped          5m09 │",
+		"│ ▸ T-6   test                    1m09 │",
+		"│ ▸ T-7   write                   0m29 │",
 	} {
 		if !slices.Contains(lines, want) {
-			t.Errorf("narrow frame lacks the by-name row %q:\n%s", want, strings.Join(lines, "\n"))
+			t.Errorf("narrow frame lacks the card head row %q:\n%s", want, strings.Join(lines, "\n"))
 		}
 	}
 	for _, line := range lines {
-		if strings.HasPrefix(line, "task  ") || strings.HasPrefix(line, "T-4  ") {
-			t.Errorf("narrow frame draws a grid header or a grid row: %q", line)
+		if strings.HasPrefix(line, "task  ") || strings.HasPrefix(line, "T-4  ") || strings.HasPrefix(line, "T-4 ✗") {
+			t.Errorf("narrow frame draws a grid header or a by-name row: %q", line)
 		}
 	}
 }
 
 // TestRenderLongTitleCutToTheRow: a title too long for its row is cut with "…".
-// At 40 and 60 the row is the by-name row of T-7, exactly width-1 runes, with the
-// time at its end. At 80 it is the card's title row, under T-7's head row, cut to
-// the box's inner width, so the row is exactly the pane's 80 runes.
+// At 40, 60 and 80 the row is the card's title row, under T-7's head row, cut to
+// the box's inner width, so the row is exactly the pane's runes and ends with the
+// box's right border; the head row keeps its total at the end.
 func TestRenderLongTitleCutToTheRow(t *testing.T) {
 	s := frameSnapshot()
 	s.Groups[1].Items[1].Title = strings.Repeat("長", 200)
-	for _, width := range []int{40, 60} {
+	for _, width := range []int{40, 60, 80} {
 		lines := strings.Split(Render(s, width, 40, frameNow(), false), "\n")
-		var rows []string
-		for _, line := range lines {
-			if strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(line, "> ")), "T-7 ") {
-				rows = append(rows, line)
-			}
+		head := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "│ ▸ T-7") })
+		if head < 0 || head+1 >= len(lines) {
+			t.Fatalf("width %d: no T-7 head row:\n%s", width, strings.Join(lines, "\n"))
 		}
-		if len(rows) != 1 {
-			t.Fatalf("width %d: %d T-7 rows:\n%s", width, len(rows), strings.Join(lines, "\n"))
+		if row := lines[head+1]; utf8.RuneCountInString(row) != width || !strings.Contains(row, "…") || !strings.HasSuffix(row, " │") {
+			t.Errorf("width %d: T-7 title row is not the cut title in its box: %q", width, row)
 		}
-		row := rows[0]
-		if n := utf8.RuneCountInString(row); n != width-1 {
-			t.Errorf("width %d: T-7 row has %d runes: %q", width, n, row)
+		if row := lines[head]; !strings.HasSuffix(row, "0m29 │") {
+			t.Errorf("width %d: T-7 head row lacks its total: %q", width, row)
 		}
-		if !strings.Contains(row, "…") || !strings.HasSuffix(row, "0m29s") {
-			t.Errorf("width %d: T-7 row lacks the cut title or its time: %q", width, row)
-		}
-	}
-	lines := strings.Split(Render(s, 80, 40, frameNow(), false), "\n")
-	head := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "│ ▸ T-7") })
-	if head < 0 || head+1 >= len(lines) {
-		t.Fatalf("no T-7 head row:\n%s", strings.Join(lines, "\n"))
-	}
-	if row := lines[head+1]; utf8.RuneCountInString(row) != 80 || !strings.Contains(row, "…") || !strings.HasSuffix(row, " │") {
-		t.Errorf("T-7 title row is not the cut title in its box: %q", row)
-	}
-	if row := lines[head]; !strings.HasSuffix(row, "0m29 │") {
-		t.Errorf("T-7 head row lacks its total: %q", row)
 	}
 }
 
@@ -308,24 +305,34 @@ func TestRenderErrKeptInCompact(t *testing.T) {
 	}
 }
 
-// TestRenderCompactDropsInOrder: a compact frame that does not fit drops the
-// "└" rows of the oldest tasks first; the strip and the narrow footer stay. The
-// body has six rows and the fixed rows take four, so height 10 keeps them all.
+// TestRenderCompactDropsInOrder: a compact narrow frame that does not fit gives
+// up the card detail rows of the lowest task ids first. A stopped task has none
+// (Q6 a), so T-6's and T-7's "now" rows go. The strip, the narrow footer and
+// T-4's head row stay, and the box keeps its rows from the top until the room
+// cuts it.
 func TestRenderCompactDropsInOrder(t *testing.T) {
 	frame := func(h int) string { return Render(frameSnapshot(), 60, h, frameNow(), false) }
-	if got := frame(10); !strings.Contains(got, "└ stopped: verify") || !strings.Contains(got, "└ code-writer opencode/nemotron") {
-		t.Errorf("height 10 should keep every row:\n%s", got)
+	if got := frame(18); !strings.Contains(got, "now  code-writer · qwen") || !strings.Contains(got, "now  code-writer · nemotron") {
+		t.Errorf("height 18 should keep both now rows:\n%s", got)
 	}
-	if got := frame(9); strings.Contains(got, "└ stopped: verify") || !strings.Contains(got, "└ code-writer pi/qwen") {
-		t.Errorf("height 9: want the oldest join dropped and T-6's kept:\n%s", got)
+	if got := frame(16); strings.Contains(got, "now  code-writer · qwen") || !strings.Contains(got, "now  code-writer · nemotron") {
+		t.Errorf("height 16: want T-6's now row dropped and T-7's kept:\n%s", got)
 	}
-	if got := frame(8); strings.Contains(got, "└ code-writer pi/qwen") || !strings.Contains(got, "└ code-writer opencode/nemotron") {
-		t.Errorf("height 8: want T-6's join dropped and T-7's kept:\n%s", got)
+	if got := frame(15); strings.Contains(got, "now  code-writer · qwen") || strings.Contains(got, "now  code-writer · nemotron") {
+		t.Errorf("height 15: want both now rows dropped:\n%s", got)
+	} else if lines := strings.Split(got, "\n"); !strings.HasPrefix(lines[len(lines)-2], "╰") {
+		t.Errorf("height 15: want the box bottom above the footer:\n%s", got)
 	}
-	for _, h := range []int{9, 8, 7} {
+	if got := frame(14); strings.Contains(got, "╰") {
+		t.Errorf("height 14: want the room to cut the box before its bottom:\n%s", got)
+	}
+	for _, h := range []int{14, 13, 12, 10, 8, 7} {
 		lines := strings.Split(frame(h), "\n")
 		if !slices.Contains(lines, " NEEDS YOU 1    ▸ 2 running") || !strings.HasPrefix(lines[len(lines)-1], " ↑↓ select  enter details  q quit") {
 			t.Errorf("height %d lost the strip or the narrow footer:\n%s", h, strings.Join(lines, "\n"))
+		}
+		if !slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(l, "│ ■ T-4") }) {
+			t.Errorf("height %d lost T-4's head row:\n%s", h, strings.Join(lines, "\n"))
 		}
 		if slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(l, "landed") }) {
 			t.Errorf("height %d draws a landed line:\n%s", h, strings.Join(lines, "\n"))

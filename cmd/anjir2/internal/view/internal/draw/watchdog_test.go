@@ -20,9 +20,9 @@ func watchdogFrame(w watchdogstate.Watchdog, now func() (board.Snapshot, time.Ti
 
 // TestRenderWatchdogLineGolden: no narrow frame draws the status line: the
 // narrow footer is the bottom line in all five states. A stale status line still
-// stands above the first task row: at 60 right above it, at 80 as the last row
-// of the head section, with the card box one blank row under it (a wide frame
-// draws no status line either).
+// stands above the first task row: at 60 and at 80 as the last row of the head
+// section, with the card box one blank row under it (a wide frame draws no status
+// line either).
 func TestRenderWatchdogLineGolden(t *testing.T) {
 	const (
 		running   = "watchdog: running (heartbeat 12s ago)"
@@ -56,9 +56,8 @@ func TestRenderWatchdogLineGolden(t *testing.T) {
 				}
 				return
 			}
-			// Stale also stands above the first task row: the card box at 80
-			// columns, one blank row under the marker, and the first by-name row
-			// at 60.
+			// Stale also stands above the first task row: the card box, at 60 and at
+			// 80 columns, one blank row under the marker.
 			for _, width := range []int{80, 60} {
 				s, now := fixture()
 				s.Watchdog = tt.w
@@ -67,14 +66,8 @@ func TestRenderWatchdogLineGolden(t *testing.T) {
 				if idx < 0 || idx == len(lines)-1 {
 					t.Fatalf("width %d: stale frame has no marker above the tasks:\n%s", width, strings.Join(lines, "\n"))
 				}
-				if width == 80 {
-					if next := lines[idx+1]; next != "" || idx+2 >= len(lines) || !strings.HasPrefix(lines[idx+2], "╭─ tickets") {
-						t.Errorf("width 80: marker at %d is not above the card box (%q):\n%s", idx, next, strings.Join(lines, "\n"))
-					}
-					continue
-				}
-				if next := lines[idx+1]; !strings.HasPrefix(next, "task  title") && !strings.HasPrefix(next, "T-4 ") {
-					t.Errorf("width %d: marker at %d is not above the first task row (%q):\n%s", width, idx, next, strings.Join(lines, "\n"))
+				if next := lines[idx+1]; next != "" || idx+2 >= len(lines) || !strings.HasPrefix(lines[idx+2], "╭─ tickets") {
+					t.Errorf("width %d: marker at %d is not above the card box (%q):\n%s", width, idx, next, strings.Join(lines, "\n"))
 				}
 			}
 		})

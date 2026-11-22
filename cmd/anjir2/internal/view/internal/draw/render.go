@@ -109,11 +109,11 @@ var kindSGR = map[string]string{
 // A narrow frame (width 60 or less) draws the two-line header, the narrow count
 // strip, a blank line in the full layout, its body and the narrow footer. It
 // draws no seat strip, no landed line, no ledger line and no watchdog line. A
-// narrow frame of height 17 or more is the full layout: the tasks as a grid or,
-// when the pane is too narrow for it, one row per task with its current stage by
-// name, each with its "└" row. A narrow frame below that is the compact layout:
-// the by-name rows with their "└" rows. No layout draws a group heading or a
-// single-letter stage column.
+// non-idle narrow frame draws its open tasks as the narrow ticket card box,
+// fitted to the room like a wide frame's body. Only an idle narrow frame keeps
+// the by-name or grid rows with their "└" rows: the last finished tasks, one
+// row per task with its current stage by name, fitted with fitCompact. No
+// layout draws a group heading or a single-letter stage column.
 func Render(s board.Snapshot, width, height int, now time.Time, color bool) string {
 	return RenderView(s, View{}, width, height, now, color)
 }
@@ -122,14 +122,15 @@ func Render(s board.Snapshot, width, height int, now time.Time, color bool) stri
 // size rules as Render. The head rows, the strip and the bottom line are fixed;
 // the body (the questions and the tasks) fills the rows between them, from
 // v.Top on. A wide frame fits its body to the room with fitSections at every
-// height; a narrow frame fits a compact body with fitCompact. The head rows are
-// the wide header of a wide frame and the two-line header of a narrow one, plus
-// the read error and the empty-board message. The strip is the count strip at
-// every width, in its wide form and in its narrow one. A full frame of either
-// layout adds the blank line under the strip; that blank line and the strip are
-// the only fixed rows a narrow frame draws under its head. The bottom line is
-// the narrow footer in a narrow frame and the key-hint footer in a wide one,
-// which names v.Pane and the frame's size.
+// height, and so does a non-idle narrow frame; only an idle narrow frame fits
+// its body with fitCompact. The head rows are the wide header of a wide frame
+// and the two-line header of a narrow one, plus the read error and the
+// empty-board message. The strip is the count strip at every width, in its wide
+// form and in its narrow one. A full frame of either layout adds the blank line
+// under the strip; that blank line and the strip are the only fixed rows a
+// narrow frame draws under its head. The bottom line is the narrow footer in a
+// narrow frame and the key-hint footer in a wide one, which names v.Pane and the
+// frame's size.
 // A pane of wideWidth cells or more draws the wide header and the rows of the
 // tickets box, or of the narrower card box, at the pane's last cell, and every
 // other row one cell short. The selected task is marked per layout: in either
@@ -297,16 +298,16 @@ func BodyRoom(s board.Snapshot, width, height int) int {
 }
 
 // bodyLines is the body of a frame as rows: the questions and the tasks. A wide
-// body is a list of keep sections, the tickets box or the narrower card box
-// among them, fitted to room rows with fitSections at every height, dropping
-// the detail rows of the lowest task ids first. A narrow compact body is fitted
-// with fitCompact; the body between a narrow frame's fixed rows is the
-// questions and the by-name or grid rows with their "└" rows. The row count of
-// a narrow full body is near width-independent: only the grid header comes and
-// goes, and RenderView settles Top against the rows it actually draws, so the
-// view can place the selection before anything is drawn.
+// body and a non-idle narrow one are a list of keep sections, the tickets box
+// or the narrower card box among them, fitted to room rows with fitSections at
+// every height, dropping the detail rows of the lowest task ids first. An idle
+// narrow body is the questions and the by-name or grid rows with their "└"
+// rows, fitted with fitCompact. The row count of a narrow full body is near
+// width-independent: only the grid header comes and goes, and RenderView
+// settles Top against the rows it actually draws, so the view can place the
+// selection before anything is drawn.
 func bodyLines(s board.Snapshot, width int, now time.Time, compact bool, sel string, room int) []row {
-	if width >= wideWidth {
+	if _, idle := taskItems(s); width >= wideWidth || !idle {
 		return fitSections(frameSections(s, width, now, compact, sel), room)
 	}
 	body := frameBody(s, width, now, compact, sel)
@@ -316,8 +317,8 @@ func bodyLines(s board.Snapshot, width int, now time.Time, compact bool, sel str
 	return body
 }
 
-// frameBody is the body of a narrow frame between the fixed rows: the questions,
-// and the open tasks with their "└" rows.
+// frameBody is the body of an idle narrow frame between the fixed rows: the
+// questions, and the last finished tasks with their "└" rows.
 func frameBody(s board.Snapshot, width int, now time.Time, compact bool, sel string) []row {
 	width = LineWidth(width) // one cell less than the pane
 	var body []row
@@ -333,16 +334,17 @@ func frameBody(s board.Snapshot, width int, now time.Time, compact bool, sel str
 	return body
 }
 
-// frameSections is the body of a wide frame as keep sections, in the order the
-// frame draws them: the questions with the stale marker, the tickets box, the
-// needs rows. The box spans the pane's width and says itself whether the pane
-// is wide enough for its columns (Q1 (e)); a pane below that draws the narrow
-// ticket card box instead (D-716), which holds every task's card and detail
-// rows and no grid or by-name row. An idle board draws no box (Q4 a), and none
-// of its last finished tasks either, at the widths where the box would stand:
-// it keeps today's body, grid or by-name rows, until BL6 has the idle box.
-// Both boxes give up a detail row before any other row, the lowest task id
-// first, and never a task's own row, its track or a border (n-fit).
+// frameSections is the body of every non-idle frame and of an idle wide one, as
+// keep sections, in the order the frame draws them: the questions with the
+// stale marker, the tickets box, the needs rows. The box spans the pane's width
+// and says itself whether the pane is wide enough for its columns (Q1 (e)); a
+// pane below that draws the narrow ticket card box instead (D-716), which holds
+// every task's card and detail rows and no grid or by-name row. An idle board
+// draws no box (Q4 a), and none of its last finished tasks either, at the
+// widths where the box would stand: it keeps today's body, grid or by-name
+// rows, until BL6 has the idle box. Both boxes give up a detail row before any
+// other row, the lowest task id first, and never a task's own row, its track or
+// a border (n-fit).
 func frameSections(s board.Snapshot, width int, now time.Time, compact bool, sel string) []section {
 	head := questionRows(s)
 	tasks, idle := taskItems(s)

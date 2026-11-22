@@ -14,9 +14,10 @@ import (
 )
 
 // TestRenderViewGoldenScrolledList: a compact list of eleven tasks in 60 by 14,
-// with the last task selected through Apply. The body does not fit, so the
-// compact fit drops the "└" rows oldest first; the two header lines, the strip
-// and the narrow footer stay.
+// with the last task selected through Apply. The body is the narrow ticket card
+// box, taller than the room: the fit gives up the card detail rows it can and
+// the view scrolls to the selection, so the body is the box's last ten rows. The
+// two header lines, the strip and the narrow footer stay.
 func TestRenderViewGoldenScrolledList(t *testing.T) {
 	s := frameSnapshot()
 	for i := 20; i < 28; i++ {
@@ -27,24 +28,24 @@ func TestRenderViewGoldenScrolledList(t *testing.T) {
 		})
 	}
 	v, _ := View{}.Place(s, 60, 14).Apply(term.KeyEnd, s, BodyRoom(s, 60, 14))
-	if v.Selected != "T-27" || v.Top != 1 {
-		t.Fatalf("End: selected %q, Top %d; want T-27 and 1", v.Selected, v.Top)
+	if v.Selected != "T-27" || v.Top != 24 {
+		t.Fatalf("End: selected %q, Top %d; want T-27 and 24", v.Selected, v.Top)
 	}
 	got := RenderView(s, v, 60, 14, frameNow(), false)
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ shop                                             14:05",
 		"watchdog ○ off",
 		" NEEDS YOU 1    ▸ 10 running",
-		"  T-6 ▸ test    add the board                         1m09s",
-		"  T-7 ▸ write   tidy the ledger notes and the board…  0m29s",
-		"  T-20 ▸ write   queued task",
-		"  T-21 ▸ write   queued task",
-		"  T-22 ▸ write   queued task",
-		"  T-23 ▸ write   queued task",
-		"  T-24 ▸ write   queued task",
-		"  T-25 ▸ write   queued task",
-		"  T-26 ▸ write   queued task",
-		"> T-27 ▸ write   queued task",
+		"│   write ▸                                                │",
+		"│ ▸ T-25  write                                            │",
+		"│   queued task                                            │",
+		"│   write ▸                                                │",
+		"│ ▸ T-26  write                                            │",
+		"│   queued task                                            │",
+		"│   write ▸                                                │",
+		"│ ▸>T-27  write                                            │",
+		"│   queued task                                            │",
+		"│   write ▸                                                │",
 		" ↑↓ select  enter details  q quit                     60×14",
 	}, "\n")
 	if got != want {
@@ -52,57 +53,48 @@ func TestRenderViewGoldenScrolledList(t *testing.T) {
 	}
 }
 
-// trimLines is the frame with the trailing blanks of each line removed.
-func trimLines(frame string) string {
-	lines := strings.Split(frame, "\n")
-	for i, line := range lines {
-		lines[i] = strings.TrimRight(line, " ")
-	}
-	return strings.Join(lines, "\n")
-}
-
 // sgrRE matches the styles of a frame.
 var sgrRE = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
 // TestRenderViewColorKeepsPlainText: with colors, every frame of the golden set
-// is the plain frame once its styles are removed. A narrow frame marks the
-// selected task with "> " in the gutter and the whole row in reverse video; a
-// wide frame marks it with ">" after the glyph in the plain frame and reverses
-// the content of its box row, between the borders, with colours. In the
-// 80-column card box the blank after the glyph stays blank, so the coloured
-// frame without its styles is the unselected plain frame.
+// is the plain frame once its styles are removed. A wide frame marks the selected
+// task with ">" after the glyph in the plain frame and reverses the content of
+// its box row, between the borders, with colours. The narrow frame draws the same
+// card box, so its rule is the same: the blank after the glyph stays blank, and
+// the coloured frame without its styles is the unselected plain frame.
 func TestRenderViewColorKeepsPlainText(t *testing.T) {
 	s := frameSnapshot()
+	// The 60-column frame draws the card box. Its selected head row reverses only
+	// the content between the borders, and only a plain frame writes the ">"
+	// mark, so the coloured frame is the unselected plain one without its styles.
+	unmarked := Render(s, 60, 14, frameNow(), false)
 	for _, sel := range []string{"T-4", "T-6", "T-7"} {
-		v := View{Selected: sel}
-		plain := RenderView(s, v, 60, 14, frameNow(), false)
-		colored := RenderView(s, v, 60, 14, frameNow(), true)
-		// The selected row is padded with blanks to the width, so trailing
-		// blanks are not compared.
-		if got := trimLines(sgrRE.ReplaceAllString(colored, "")); got != trimLines(plain) {
-			t.Errorf("60x14 %s: colored frame without its styles differs from the plain frame", sel)
+		colored := RenderView(s, View{Selected: sel}, 60, 14, frameNow(), true)
+		if got := sgrRE.ReplaceAllString(colored, ""); got != unmarked {
+			t.Errorf("60x14 %s: colored frame without its styles differs from the unselected frame\n got:\n%s\nwant:\n%s", sel, got, unmarked)
 		}
 		marked := 0
 		for _, line := range strings.Split(colored, "\n") {
-			if !strings.Contains(line, "\x1b[7m") {
+			if !strings.Contains(line, reverseSGR) {
 				continue
 			}
 			marked++
-			if !strings.HasPrefix(line, "\x1b[7m> ") {
-				t.Errorf("60x14 %s: reverse row does not start with the marker: %q", sel, line)
+			if !strings.HasPrefix(line, dim+"│ "+reset) || !strings.HasSuffix(line, dim+" │"+reset) {
+				t.Errorf("60x14 %s: the selected row reverses its border: %q", sel, line)
 			}
-			if n := utf8.RuneCountInString(sgrRE.ReplaceAllString(line, "")); n != 59 {
-				t.Errorf("60x14 %s: reverse row is %d runes, want 59", sel, n)
+			if n := utf8.RuneCountInString(sgrRE.ReplaceAllString(line, "")); n != 60 {
+				t.Errorf("60x14 %s: reverse row is %d runes, want the pane's 60", sel, n)
+			}
+			if plain := sgrRE.ReplaceAllString(line, ""); !strings.Contains(plain, " "+sel+" ") {
+				t.Errorf("60x14 %s: the reversed row is not the selected task: %q", sel, line)
 			}
 		}
 		if marked != 1 {
 			t.Errorf("60x14 %s: %d reverse rows, want 1", sel, marked)
 		}
 	}
-	// The 80-column frame draws the card box. Its selected head row reverses only
-	// the content between the borders, and only a plain frame writes the ">"
-	// mark, so the coloured frame is the unselected plain one without its styles.
-	unmarked := Render(s, 80, 24, frameNow(), false)
+	// The 80-column frame draws the card box too.
+	unmarked = Render(s, 80, 24, frameNow(), false)
 	for _, sel := range []string{"T-4", "T-6", "T-7"} {
 		colored := RenderView(s, View{Selected: sel}, 80, 24, frameNow(), true)
 		if got := sgrRE.ReplaceAllString(colored, ""); got != unmarked {

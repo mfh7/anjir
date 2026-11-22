@@ -9,8 +9,8 @@ import (
 // the selection on a first, a middle and a last task, plain. The 100-column pane
 // draws the tickets box and the 80-column one the narrow ticket card box, both
 // marking the selected task with ">" after its glyph; the compact 60-column one
-// draws the two-line header, the narrow count strip and the by-name rows, marked
-// with the two-cell gutter, above the narrow footer.
+// draws the two-line header, the narrow count strip and the narrow ticket card
+// box with the same mark, and its room cuts the box before the bottom border.
 func TestRenderViewGoldenFrames(t *testing.T) {
 	// The fixed lines above and below the body, per size. A wide frame has the
 	// blank line under the strip above the body and only the footer below it; a
@@ -72,20 +72,17 @@ func TestRenderViewGoldenFrames(t *testing.T) {
 		}
 	}
 	narrowRows := func(sel int) []string {
-		gutter := func(i int) string {
-			if i == sel {
-				return "> "
-			}
-			return "  "
-		}
-		t7 := "T-7 ▸ write   tidy the ledger notes and the board…  0m29s"
 		return []string{
-			gutter(0) + "T-4 ✗ verify  fix the login" + padTo(gutter(0)+"T-4 ✗ verify  fix the login") + "5m09s",
-			"      └ stopped: verify: blocking, the retry never clears …",
-			gutter(1) + "T-6 ▸ test    add the board" + padTo(gutter(1)+"T-6 ▸ test    add the board") + "1m09s",
-			"      └ code-writer pi/qwen · test running",
-			gutter(2) + t7,
-			"      └ code-writer opencode/nemotron · writing",
+			"╭─ tickets · 3 open ───────────────────────────────────────╮",
+			"│ ■" + mark(sel, 0) + "T-4   verify stopped                              5m09 │",
+			"│   fix the login                                          │",
+			"│   write ✓ › test ✓ › review ✓ › verify ■ › land ·        │",
+			"│ ▸" + mark(sel, 1) + "T-6   test                                        1m09 │",
+			"│   add the board                                          │",
+			"│   write ✓ › test ▸ › land ·                              │",
+			"│ ▸" + mark(sel, 2) + "T-7   write                                       0m29 │",
+			"│   tidy the ledger notes and the board docs for the next… │",
+			"│   write ▸ › test · › review · › land ·                   │",
 		}
 	}
 	for _, tc := range []struct {
@@ -124,13 +121,6 @@ func TestRenderViewGoldenFrames(t *testing.T) {
 			}
 		})
 	}
-}
-
-// padTo pads head with spaces so the row's time lands at the end: the 60-column
-// rows are cut to 59 runes.
-func padTo(head string) string {
-	pad := 59 - len([]rune(head)) - len([]rune("5m09s"))
-	return strings.Repeat(" ", pad)
 }
 
 // TestRenderViewStaleSelectionNotMarked: a selection the frame does not show (a

@@ -105,18 +105,23 @@ func TestRenderColorKeepsPlainTextAtSizes(t *testing.T) {
 
 // TestRenderOrphanSnapshotPlain60x14 is the compact frame of the orphan snapshot,
 // for the record of the frame at 60 by 14: the two header lines, the narrow
-// strip, the by-name rows and the narrow footer.
+// strip, the narrow ticket card box with the rows TestRenderFrame60x14 draws, and
+// the narrow footer.
 func TestRenderOrphanSnapshotPlain60x14(t *testing.T) {
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ shop                                             14:05",
 		"watchdog ○ off",
 		" NEEDS YOU 1    ▸ 2 running",
-		"T-4 ✗ verify  fix the login                           5m09s",
-		"    └ stopped: verify: blocking, the retry never clears th…",
-		"T-6 ▸ test    add the board                           1m09s",
-		"    └ code-writer pi/qwen · test running",
-		"T-7 ▸ write   tidy the ledger notes and the board d…  0m29s",
-		"    └ code-writer opencode/nemotron · writing",
+		"╭─ tickets · 3 open ───────────────────────────────────────╮",
+		"│ ■ T-4   verify stopped                              5m09 │",
+		"│   fix the login                                          │",
+		"│   write ✓ › test ✓ › review ✓ › verify ■ › land ·        │",
+		"│ ▸ T-6   test                                        1m09 │",
+		"│   add the board                                          │",
+		"│   write ✓ › test ▸ › land ·                              │",
+		"│ ▸ T-7   write                                       0m29 │",
+		"│   tidy the ledger notes and the board docs for the next… │",
+		"│   write ▸ › test · › review · › land ·                   │",
 		" ↑↓ select  enter details  q quit                     60×14",
 	}, "\n")
 	if got := Render(orphanSnapshot(), 60, 14, frameNow(), false); got != want {

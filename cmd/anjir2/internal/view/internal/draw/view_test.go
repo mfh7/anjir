@@ -186,33 +186,37 @@ func checkWindow(t *testing.T, s board.Snapshot, v View, room int) {
 }
 
 // TestApplyTopFollowsTheSelection: on a list longer than the room, Top follows
-// the selection down and up, and moves only as far as it must. The body is one
-// row per task (no run, no "└" rows), so a list of 40 has 40 rows in a window
-// of 35: the footer, the two header lines, the strip and the blank line under
-// the strip.
+// the selection down and up, and moves only as far as it must. The body is the
+// card box, three rows per task and no "└" rows, so a list of 40 has 122 rows in
+// a window of 35: the footer, the two header lines, the strip and the blank line
+// under the strip. The box borders belong to no task, so End leaves the bottom
+// border below the window and Home leaves the top border above it (E1: the border
+// fix is a later ticket).
 func TestApplyTopFollowsTheSelection(t *testing.T) {
 	s := longList(40)
 	room := BodyRoom(s, 60, 40)
 	if room != 35 {
 		t.Fatalf("BodyRoom %d, want 35", room)
 	}
-	last := len(bodyLines(s, 0, time.Time{}, false, "", room)) - bodyWindow(false, room)
+	if n := len(bodyLines(s, 0, time.Time{}, false, "", room)); n != 122 {
+		t.Fatalf("body has %d rows, want the card box's 122", n)
+	}
 	v := View{}.Place(s, 60, 40)
 	v = applyAll(t, v, s, room, []keyStep{{term.KeyEnd, "T-40"}})
-	if v.Top != last {
-		t.Errorf("End: Top %d, want %d (the last rows of the body)", v.Top, last)
+	if v.Top != 86 {
+		t.Errorf("End: Top %d, want 86 (T-40's last row at the window's last row)", v.Top)
 	}
 	checkWindow(t, s, v, room)
 	v = applyAll(t, v, s, room, []keyStep{{term.KeyUp, "T-39"}})
-	if v.Top != last {
-		t.Errorf("Up to T-39 moved Top to %d, want %d: T-39 is inside the window", v.Top, last)
+	if v.Top != 86 {
+		t.Errorf("Up to T-39 moved Top to %d, want 86: T-39 is inside the window", v.Top)
 	}
 	v = applyAll(t, v, s, room, []keyStep{{term.KeyHome, "T-1"}})
-	if v.Top != 0 {
-		t.Errorf("Home: Top %d, want 0 (T-1's row is row 0 of the body)", v.Top)
+	if v.Top != 1 {
+		t.Errorf("Home: Top %d, want 1 (T-1's head row first, the top border above)", v.Top)
 	}
 	v = applyAll(t, v, s, room, []keyStep{{term.KeyHome, "T-1"}})
-	if v.Top != 0 {
+	if v.Top != 1 {
 		t.Errorf("Home again moved Top to %d", v.Top)
 	}
 	checkWindow(t, s, v, room)
@@ -248,17 +252,22 @@ func TestApplyTopInvariantForEveryStep(t *testing.T) {
 }
 
 // TestRenderViewHonorsSelectionAndTop: RenderView draws the body from Top, and
-// the selected task's row is marked, while a stale selection is not.
+// the selected task's head row is marked with ">" after its glyph, while a stale
+// selection is not marked.
 func TestRenderViewHonorsSelectionAndTop(t *testing.T) {
 	s := longList(20)
 	v := View{Selected: "T-20", Top: 9}
 	lines := strings.Split(RenderView(s, v, 60, 40, frameNow(), false), "\n")
-	if !slices.Contains(lines, "> T-20 ▸ write  a task") {
-		t.Errorf("selected T-20 not marked at its row:\n%s", strings.Join(lines, "\n"))
+	marked := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "│ ▸>T-20  write") })
+	if marked < 0 {
+		t.Fatalf("selected T-20 not marked at its head row:\n%s", strings.Join(lines, "\n"))
+	}
+	if row := lines[marked]; !strings.HasSuffix(row, " │") || Cells(row) != 60 {
+		t.Errorf("marked row is not the box's full row: %q", row)
 	}
 	stale := strings.Split(RenderView(s, View{Selected: "T-99"}, 60, 40, frameNow(), false), "\n")
 	for _, line := range stale {
-		if strings.HasPrefix(line, ">") {
+		if strings.HasPrefix(line, ">") || strings.Contains(line, "│ ■>") || strings.Contains(line, "│ ▸>") {
 			t.Errorf("stale selection marked %q", line)
 		}
 	}
