@@ -62,6 +62,14 @@ func requestError(url string, err error) error {
 // is a *StatusError like any other non-2xx code. Neither the header value nor a
 // Location header appears in an error.
 func Get(ctx context.Context, c *http.Client, url, header, value string) ([]byte, error) {
+	return GetHeaders(ctx, c, url, map[string]string{header: value})
+}
+
+// GetHeaders is Get with every header of the map set on the request, for the
+// readers whose endpoint wants more than one. The same rules hold: a nil client
+// uses one with a 15 second timeout, no redirect is followed, and no header
+// value appears in an error.
+func GetHeaders(ctx context.Context, c *http.Client, url string, headers map[string]string) ([]byte, error) {
 	if c == nil {
 		c = &http.Client{Timeout: timeout}
 	}
@@ -71,7 +79,9 @@ func Get(ctx context.Context, c *http.Client, url, header, value string) ([]byte
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(header, value)
+	for name, value := range headers {
+		req.Header.Set(name, value)
+	}
 	resp, err := cc.Do(req)
 	if err != nil {
 		return nil, requestError(url, err)

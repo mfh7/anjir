@@ -27,6 +27,64 @@ func TestGetSendsOneHeader(t *testing.T) {
 	}
 }
 
+func TestGetHeadersSendsEach(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("Authorization"); got != "Bearer t-test" {
+			t.Errorf("Authorization = %q, want the bearer token", got)
+		}
+		if got := r.Header.Get("ChatGPT-Account-Id"); got != "a-test" {
+			t.Errorf("ChatGPT-Account-Id = %q, want the account id", got)
+		}
+		w.Write([]byte("body"))
+	}))
+	defer srv.Close()
+	got, err := GetHeaders(context.Background(), nil, srv.URL, map[string]string{
+		"Authorization":      "Bearer t-test",
+		"ChatGPT-Account-Id": "a-test",
+	})
+	if err != nil || string(got) != "body" {
+		t.Fatalf("GetHeaders = %q, %v", got, err)
+	}
+}
+
+func TestGetHeadersHidesValues(t *testing.T) {
+	headers := map[string]string{"Authorization": "Bearer t-test", "ChatGPT-Account-Id": "a-test"}
+	check := func(t *testing.T, err error) {
+		t.Helper()
+		for _, value := range []string{"t-test", "a-test"} {
+			if strings.Contains(err.Error(), value) {
+				t.Errorf("error text %q leaks the header value %q", err, value)
+			}
+		}
+	}
+
+	t.Run("redirect", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Location", "http://example.invalid/next")
+			w.WriteHeader(http.StatusFound)
+		}))
+		defer srv.Close()
+		_, err := GetHeaders(context.Background(), nil, srv.URL, headers)
+		var se *StatusError
+		if !errors.As(err, &se) || se.Code != http.StatusFound {
+			t.Fatalf("err = %v, want *StatusError 302", err)
+		}
+		check(t, err)
+	})
+
+	t.Run("closed server", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+		closed := srv.URL
+		srv.Close()
+		_, err := GetHeaders(context.Background(), nil, closed, headers)
+		var ue *url.Error
+		if !errors.As(err, &ue) {
+			t.Fatalf("err = %v (%T), want *url.Error", err, err)
+		}
+		check(t, err)
+	})
+}
+
 func TestGetStatusError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
