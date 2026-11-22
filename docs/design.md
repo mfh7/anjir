@@ -227,16 +227,37 @@ The SessionStart hook `anjir2 event session-start` prints the seat context only 
 that is not done or closed, stopped ones first, at most 50, titles cut to 80 runes; or `OPEN TICKETS: none`) and `Your
 skill: anjir2-<seat>. Continue from the handoff above.` For source `clear` only it then records
 `refresh.<seat>.confirmed`. In any other pane, outside a repository or without a ledger file it prints nothing and creates
-nothing; it always exits 0. `anjir2 install claude --print-hooks` prints the SessionStart hook only (matcher
-`clear|compact|startup|resume`) and writes nothing. `anjir2 install claude` offers the same group after the plugin
-offers (skipped with `--dest` and `--print-hooks`): at a terminal it shows the group and the target `settings.json` and
-asks `[y/N]`; on `y` it appends the group to `hooks.SessionStart`, keeps every other key with an equal JSON value, writes the
-file atomically with its mode kept (a new file gets 0600) and follows a symlink. A file that is not JSON or whose top
+nothing; it always exits 0. `anjir2 install claude --print-hooks` prints three groups and writes nothing: SessionStart
+(matcher `clear|compact|startup|resume`, command `<exe> event session-start`), PreToolUse (matcher `AskUserQuestion`,
+command `<exe> event pre-tool-use`) and UserPromptSubmit (no matcher, command `<exe> event user-prompt`), with the
+executable path shell-quoted. `anjir2 install claude` offers the groups after the plugin offers (skipped with `--dest`
+and `--print-hooks`): at a terminal it shows the groups still missing and the target `settings.json`, prints one
+`it runs ...` line per missing hook and asks one `[y/N]` question that names only those hooks; there is no choice per
+hook. On `y` it appends each missing group to its own list (`hooks.SessionStart`, `hooks.PreToolUse`,
+`hooks.UserPromptSubmit`) in one read and one atomic write, keeps every other key with an equal JSON value, keeps the
+file's mode (a new file gets 0600) and follows a symlink. A file that is not JSON or whose top
 level is null or not an object is refused. On no, an empty answer, EOF, no terminal, `--dry-run` or a failed merge it
 leaves `settings.json` unchanged and prints the snippet to add by hand (when the executable cannot be found, it names
-`--print-hooks` instead); the skills written before the offer stay written. A hook already present is skipped.
-`install.HasSessionStartHook` reads `<claudeHome>/settings.json` read-only and is true only when a SessionStart command
-contains `event session-start`.
+`--print-hooks` instead); the skills written before the offer stay written. A hook already present is left out of the snippet and the
+question; only when all three are present does install print `hook: claude: already in <file>: skipped`. The three
+detectors read `<claudeHome>/settings.json` read-only. `install.HasSessionStartHook` and `install.HasUserPromptHook`
+are true when a command under their event contains `event session-start` or `event user-prompt`; matcher and type
+are ignored. `install.HasPreToolUseGuard` counts a group only when its matcher is absent, empty, `*` or
+`AskUserQuestion` and it holds a hook of type `command` whose command contains `event pre-tool-use`; a regex matcher
+such as `Ask.*` counts as absent.
+
+**The two other hook commands (as built).** `anjir2 event pre-tool-use` reads the PreToolUse hook JSON. Only for the tool
+`AskUserQuestion` and only in the manager seat does it print one decision with `hookEventName` `PreToolUse`,
+`permissionDecision` `deny` and the reason `anjir2: the manager seat does not open a menu for the user. Ask in plain
+text instead: every option with its pro and con, then your recommendation.` Every other session prints nothing, so the
+call goes through; an error goes to stderr and the call goes through as well. It writes nothing, opens the ledger
+read-only and always exits 0. `anjir2 event user-prompt` prints one line, which Claude Code adds to the context of the
+turn, only inside a herdr pane (`HERDR_PANE_ID` set), only for the manager and architect seats and only when
+`.anjir2/project.toml` exists. The manager gets `Answer the user in <user> ([language] user); write to other seats and
+files in <seats> ([language] seats).`, or `Write to other seats and files in <seats> ([language] seats).` when
+`[language] user` is not set; the architect gets `Write in <seats> ([language] seats); quote the user's words
+verbatim.` Every other case prints nothing. Only a broken `project.toml` or an unreadable ledger is an error: it goes to
+stderr and the command still exits 0. It writes nothing.
 
 The context is measured by `internal/ctxmeter` from the session's transcript
 `<claude home>/projects/<cwd with every character outside [A-Za-z0-9] replaced by "-">/<session id>.jsonl`: the last
@@ -318,7 +339,8 @@ the run process; the watchdog tick is not affected by the flag. New settings: `h
 `refresh.<seat>.confirmed` (written by the SessionStart hook), and `refresh.<seat>.blocked-since` and `refresh.<seat>.resumed`
 (kept by anjir2).
 
-**Built:** installation of the SessionStart hook as a y/N offer of `anjir2 install claude` (written only on `y`).
+**Built:** installation of the SessionStart hook, together with the PreToolUse menu guard and the UserPromptSubmit
+language hook, under one y/N offer of `anjir2 install claude` (written only on `y`).
 
 **Not built:** `/compact` (the refresh only ever types `/clear`); a refresh of worker sessions; measuring Pi, Codex or
 other non-Claude sessions; a context window for any model other than `claude-opus-5-5` (the user sets `refresh.window`

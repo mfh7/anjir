@@ -83,9 +83,11 @@ From an open herdr to the first task in a repository, with the manager session a
    follows with `Start each seat session with: CLAUDE_CONFIG_DIR=<dir> claude`; steps 6 and 7 use that
    command. This step runs before `anjir2 init`, so on a new repository the profile is `~/.claude`. If you later set
    `claude.home` for the repository, run `anjir2 install claude` again inside it. Install also offers plugins for
-   claude, pi and codex, and it asks before it installs one. Then `anjir2 install claude` offers to add the
-   SessionStart hook to the profile's `settings.json` (`[y/N]`, default no). The refresh after `/clear` needs that
-   hook: answer `y`, or add the snippet it prints to that file by hand. For Pi seats, `anjir2 install pi` offers
+   claude, pi and codex, and it asks before it installs one. Then `anjir2 install claude` offers three anjir2
+   hooks for the profile's `settings.json`: the seat context after `/clear` (SessionStart), the guard that keeps the
+   manager from opening a question menu (PreToolUse), and the language line (UserPromptSubmit). One `[y/N]` question
+   covers them all, default no. The refresh after `/clear` needs the SessionStart hook: answer `y`, or add the
+   snippet it prints to that file by hand. For Pi seats, `anjir2 install pi` offers
    the delivery receiver (`[y/N]`, default no). `anjir2 say` reaches a Pi seat directly only with that receiver: answer `y`,
    then start or restart the Pi seat session. If install printed a `PI_CODING_AGENT_DIR` warning, start each Pi
    seat with the command at the end of that warning. Install then checks herdr's agent integration and prints one

@@ -101,6 +101,8 @@ anjir2 decision add "<question>" "<answer>" --by user --why "<reason>"  # record
 anjir2 decision ls [--json]  # the recorded decisions, oldest first
 anjir2 event manager-turn    # the old Claude Code Stop hook command; does nothing and exits 0 (see Architect pane)
 anjir2 event session-start   # the Claude Code SessionStart hook command; prints the seat context in a seat pane (see Refresh)
+anjir2 event pre-tool-use    # the Claude Code PreToolUse hook command; denies the pick-list question menu (AskUserQuestion) in the manager seat, prints nothing elsewhere (see Refresh)
+anjir2 event user-prompt     # the Claude Code UserPromptSubmit hook command; prints one language line for the manager or architect seat (see Refresh)
 anjir2 handoff write --seat manager|architect   # store the handoff read from stdin (at most 16 KiB)
 anjir2 handoff show --seat manager|architect    # print the stored handoff
 
@@ -445,12 +447,18 @@ anjir2 install                   # every harness whose config folder exists (cla
 anjir2 install claude pi         # the named harnesses; a missing folder is created
 anjir2 install --dry-run         # print what would be written; write nothing
 anjir2 install --dest DIR        # write DIR/<skill name>/SKILL.md for each skill; no harness, no other file
+anjir2 install claude --print-hooks   # print the three anjir2 Claude Code hooks for this executable; write nothing
 ```
 
 Each skill file is `<skill name>/SKILL.md` inside the folder, so a named harness gets one folder per skill. Every file starts
 with a marker line after the frontmatter; running install again overwrites a file that has the marker. A file at one of
 those paths without the marker is never overwritten: the command fails and names the path, reports the other files as not
 written, and writes nothing. Install never deletes anything. A symlink at the target is refused. Install also offers plugins for claude and pi (humanizer and antislop) and codex (antislop only) through their own installers (for claude, into the profile named on the first line; one yes/no question per plugin, nothing without a yes; `--no-plugins` turns it off).
+After the plugins, `anjir2 install claude` offers three anjir2 hooks for the profile's `settings.json`: SessionStart
+gives the seat context back after a start, `/clear`, compact or resume; PreToolUse stops the manager from opening a
+pick-list question menu; UserPromptSubmit adds a line that tells the manager and architect which language to write
+in. One `[y/N]` question (default no) covers the hooks that are still missing and names only those. The details are
+in [Refresh of the manager and architect sessions](#refresh-of-the-manager-and-architect-sessions).
 
 ## Watchdog and deciders
 
@@ -678,8 +686,14 @@ exited. Worker sessions are not refreshed.
 Refresh is on by default, but it does nothing until the SessionStart hook is in place. To switch it on:
 
 1. Add the SessionStart hook to the `settings.json` of the Claude profile. This hook is what gives the context back
-   after `/clear`. Run `anjir2 install claude` in a terminal: after the skills and the plugin questions it prints the
-   SessionStart group and the path of the target `settings.json`, then asks `[y/N]`. On `y` it adds the group to that
+   after `/clear`. Run `anjir2 install claude` in a terminal. After the skills and the plugin questions it looks for
+   each of its three hooks (SessionStart, the PreToolUse guard of the manager's question menu, and the
+   UserPromptSubmit language line) and prints `hook: <label>: this group is added to <file>:`, the JSON of the hooks
+   still missing, and one `it runs ...` line per missing hook, for example
+   `hook: claude SessionStart: it runs <exe> event session-start on clear, compact, startup and resume`. Then it asks
+   one `[y/N]` question about all of them. The label is `claude <event>` when one hook is missing and `claude hooks`
+   when more are. There is no choice per hook: the same answer adds or leaves out the SessionStart hook, the menu
+   guard and the language hook together. On `y` it adds each missing group to its own event in one write to that
    file and keeps every other setting and hook (key order and spacing may change). The file is replaced in one step
    and keeps its mode; a new file gets mode 0600. A `settings.json` that is a symlink stays a link, and its target is
    written. A file that is not JSON, or whose top level is not a JSON object, is left alone.
@@ -687,12 +701,13 @@ Refresh is on by default, but it does nothing until the SessionStart hook is in 
    Install leaves `settings.json` unchanged and prints the snippet for you to add by hand when you answer no or press
    Enter, when the input is not a terminal, with `--dry-run`, or when it cannot read the file or merge into it. The
    skills are still written in those cases, except with `--dry-run`. When it cannot find its own executable it prints
-   no snippet and points to `--print-hooks`. When the hook is already there it prints
-   `hook: claude SessionStart: already in <file>: skipped`. Until the hook is in place, the refresh warns that it needs
+   no snippet and points to `--print-hooks`. Only when all three hooks are already there does it print
+   `hook: claude: already in <file>: skipped`; when some are there, only the missing ones are shown, asked about and
+   added. Until the hook is in place, the refresh warns that it needs
    it and names the same two ways to add it. To only see the snippet:
 
    ```bash
-   anjir2 install claude --print-hooks   # the SessionStart hook only; writes nothing
+   anjir2 install claude --print-hooks   # the three hook groups (SessionStart, PreToolUse, UserPromptSubmit); writes nothing
    ```
 2. Both seats must run their Claude sessions in the Claude home that anjir2 reads, and the SessionStart hook must be in
    that home's `settings.json`. The default home is `~/.claude`; an inherited `CLAUDE_CONFIG_DIR` is not used.
