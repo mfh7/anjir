@@ -39,6 +39,14 @@ func TestUsageListsRunScopeTestCmdAndClean(t *testing.T) {
 	}
 }
 
+// TestUsageNamesBriefCheck: the usage text has the brief check line, so the
+// command added in init() is listed for a reader of help.
+func TestUsageNamesBriefCheck(t *testing.T) {
+	if want := "  brief check <file>"; !strings.Contains(usage, want) {
+		t.Errorf("usage lacks %q:\n%s", want, usage)
+	}
+}
+
 // TestUsageListsEveryCommand: every key of the full command table, including
 // the commands that other files register in init(), starts a usage line. A
 // command added later without a usage line fails here.

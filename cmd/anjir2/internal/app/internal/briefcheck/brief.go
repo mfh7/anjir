@@ -1,0 +1,127 @@
+// Package briefcheck checks a brief before its launch: the mechanical part of
+// the brief review, run by `anjir2 brief check`. It reads the brief's text and
+// the repository; it runs no command the brief names and writes nothing.
+package briefcheck
+
+import (
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// questionsHeading is the heading of the Brief questions section, as the
+// shipped manager skill writes it.
+const questionsHeading = "## Brief questions"
+
+// maxQuestion is the highest answer number the section may hold.
+const maxQuestion = 10
+
+// answerStart matches the start of an answer: a number of one or two digits,
+// then a space, a dot, a closing paren or a colon.
+var answerStart = regexp.MustCompile(`^(\d{1,2})[ .):]`)
+
+// Check runs the mechanical checks of a brief and returns the report. repo is
+// the checkout the checks that read files use. The lines come in a fixed order:
+// questions, launch, scope, tests, pins, acceptance.
+func Check(repo string, text []byte, parse Parser) (Report, error) {
+	lines := splitLines(text)
+	rep := Report{SHA: sum(text)}
+	rep.Lines = append(rep.Lines, checkQuestions(lines)...)
+	rep.Lines = append(rep.Lines, checkLaunch(lines, parse)...)
+	return rep, nil
+}
+
+// splitLines splits a brief on newlines. Every line is kept whole: a long line
+// is one line, never cut at a length.
+func splitLines(text []byte) []string {
+	return strings.Split(string(text), "\n")
+}
+
+// checkQuestions checks the Brief questions section: ten answers, numbered 1
+// to 10, each with text.
+func checkQuestions(lines []string) []Line {
+	answers, found := questionAnswers(lines)
+	if !found {
+		return []Line{{Tag: tagFail, Text: `questions: no "` + questionsHeading + `" section`}}
+	}
+	var out []Line
+	seen := map[int]bool{}
+	for _, a := range answers {
+		switch {
+		case a.number < 1 || a.number > maxQuestion:
+			out = append(out, Line{Tag: tagFail,
+				Text: fmt.Sprintf("questions: answer %d is outside 1..%d", a.number, maxQuestion)})
+		case seen[a.number]:
+			out = append(out, Line{Tag: tagFail,
+				Text: fmt.Sprintf("questions: answer %d is numbered twice", a.number)})
+		}
+		seen[a.number] = true
+		if strings.TrimSpace(a.text) == "" {
+			out = append(out, Line{Tag: tagFail,
+				Text: fmt.Sprintf("questions: answer %d has no text", a.number)})
+		}
+	}
+	for n := 1; n <= maxQuestion; n++ {
+		if !seen[n] {
+			out = append(out, Line{Tag: tagFail,
+				Text: fmt.Sprintf("questions: answer %d is missing", n)})
+		}
+	}
+	if len(out) == 0 {
+		return []Line{{Tag: tagOK, Text: fmt.Sprintf("questions: %d answers", maxQuestion)}}
+	}
+	return out
+}
+
+// questionAnswer is one answer of the section: its number and its text, with
+// the continuation lines joined by a space.
+type questionAnswer struct {
+	number int
+	text   string
+}
+
+// questionAnswers reads the answers of the Brief questions section. The
+// section runs from its heading to the next heading or the end of the file;
+// a line indented by a space or a tab continues the answer above it. found is
+// false when the section is absent. The heading is the whole line, exactly as
+// the shipped manager skill writes it, so an indented or decorated line is not
+// the section; a CRLF file's trailing \r is the line ending, not the heading.
+func questionAnswers(lines []string) (answers []questionAnswer, found bool) {
+	start := -1
+	for i, line := range lines {
+		if strings.TrimSuffix(line, "\r") == questionsHeading {
+			start = i
+			break
+		}
+	}
+	if start < 0 {
+		return nil, false
+	}
+	var cur *questionAnswer
+	flush := func() {
+		if cur != nil {
+			answers = append(answers, *cur)
+			cur = nil
+		}
+	}
+	for _, line := range lines[start+1:] {
+		if strings.HasPrefix(line, "## ") {
+			break
+		}
+		if m := answerStart.FindStringSubmatch(line); m != nil {
+			flush()
+			n, err := strconv.Atoi(m[1])
+			if err != nil {
+				continue
+			}
+			cur = &questionAnswer{number: n, text: strings.TrimSpace(line[len(m[0]):])}
+			continue
+		}
+		if cur != nil && (strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")) {
+			cur.text = strings.TrimSpace(cur.text + " " + strings.TrimSpace(line))
+		}
+	}
+	flush()
+	return answers, true
+}

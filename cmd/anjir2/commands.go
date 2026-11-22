@@ -189,39 +189,69 @@ func childArgv(name string, fs *flag.FlagSet, pos []string) []string {
 	return argv
 }
 
+// runUsageLine is the run command's usage text.
+const runUsageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--new a/,b.go] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--reviewer-over-cap] [--brief-fixed T-n] [--fix-hold] [--decision D-n] [--quota-ok D-n] [--detach] [--no-board] [--no-watchdog] [--no-notify]`
+
+// overCapNeedsDecision is run's refusal of --reviewer-over-cap without a
+// decision; a brief check reports the same text.
+const overCapNeedsDecision = "run: --reviewer-over-cap needs --decision D-n that names it"
+
+// runArgs is a parsed run command line: the flag set and its values, the
+// positional words, the task, and the three lists the flags name.
+type runArgs struct {
+	fs            *flag.FlagSet
+	f             *runFlags
+	pos           []string
+	task          string
+	scope         []string
+	newPaths      []string
+	requiredTests []string
+}
+
+// parseRunArgs parses a run command line and returns at the first error, in
+// the order cmdRun always used. Once the flags are parsed, fs and f are set
+// even when a later step fails, so a caller can still read what the line said;
+// a flag that does not parse leaves both unset, because nothing is known of the
+// line then.
+func parseRunArgs(args []string, out io.Writer) (runArgs, error) {
+	fs, f := newRunFlagSet()
+	fs.SetOutput(out)
+	pos, err := parseArgs(fs, args)
+	if err != nil {
+		return runArgs{}, err
+	}
+	r := runArgs{fs: fs, f: f, pos: pos}
+	if len(pos) != 1 || strings.TrimSpace(pos[0]) == "" {
+		return r, errors.New(runUsageLine)
+	}
+	r.task = strings.TrimSpace(pos[0])
+	if r.scope, err = flow.ParseScope(*f.scope); err != nil {
+		return r, err
+	}
+	if r.newPaths, err = flow.ParseScope(*f.newPaths); err != nil {
+		return r, err
+	}
+	if r.requiredTests, err = flow.ParseRequiredTests(*f.requireTests); err != nil {
+		return r, err
+	}
+	return r, nil
+}
+
 // cmdRun runs one task and prints its ID. The tier comes from --tier, else
 // from --facts, else one-shot. A handled failure prints the ID too, then the
 // error. With --detach it starts the same command detached and returns as soon
 // as the child has registered its task.
 func cmdRun(ctx context.Context, args []string) error {
-	const usageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--new a/,b.go] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--reviewer-over-cap] [--brief-fixed T-n] [--fix-hold] [--decision D-n] [--quota-ok D-n] [--detach] [--no-board] [--no-watchdog] [--no-notify]`
-	fs, f := newRunFlagSet()
-	fs.SetOutput(os.Stderr)
-	pos, err := parseArgs(fs, args)
+	r, err := parseRunArgs(args, os.Stderr)
 	if err != nil {
 		return err
 	}
-	if len(pos) != 1 || strings.TrimSpace(pos[0]) == "" {
-		return errors.New(usageLine)
-	}
-	task := strings.TrimSpace(pos[0])
-	scope, err := flow.ParseScope(*f.scope)
-	if err != nil {
-		return err
-	}
-	newPaths, err := flow.ParseScope(*f.newPaths)
-	if err != nil {
-		return err
-	}
-	requiredTests, err := flow.ParseRequiredTests(*f.requireTests)
-	if err != nil {
-		return err
-	}
+	f := r.f
 	repo, err := repoRoot()
 	if err != nil {
 		return err
 	}
-	warnings, err := app.CheckScope(repo, task, scope, newPaths)
+	warnings, err := app.CheckScope(repo, r.task, r.scope, r.newPaths)
 	if err != nil {
 		return err
 	}
@@ -233,15 +263,15 @@ func cmdRun(ctx context.Context, args []string) error {
 		return err
 	}
 	if *f.overCap && strings.TrimSpace(*f.decision) == "" {
-		return errors.New("run: --reviewer-over-cap needs --decision D-n that names it")
+		return errors.New(overCapNeedsDecision)
 	}
 	overCapDecision := ""
 	if *f.overCap {
 		overCapDecision = *f.decision
 	}
 	req := flow.Request{
-		Title:           firstLine(task),
-		Prompt:          task,
+		Title:           firstLine(r.task),
+		Prompt:          r.task,
 		Harness:         *f.harness,
 		Model:           *f.model,
 		Effort:          *f.effort,
@@ -253,13 +283,13 @@ func cmdRun(ctx context.Context, args []string) error {
 		ReviewerOverCap: overCapDecision,
 		BriefFixed:      *f.briefFixed,
 		FixHold:         *f.fixHold,
-		Scope:           scope,
+		Scope:           r.scope,
 		TestCmd:         *f.testCmd,
-		RequiredTests:   requiredTests,
+		RequiredTests:   r.requiredTests,
 	}
 	opts := app.Opts{Decision: *f.decision, QuotaOK: *f.quotaOK, NoBoard: *f.noBoard, NoWatchdog: *f.noWatchdog, NoNotify: *f.noNotify, BuiltinQuota: builtinQuota()}
 	if *f.detach {
-		err := runDetach(opts).DetachRun(ctx, repo, childArgv("run", fs, pos), os.Stdout, os.Stderr)
+		err := runDetach(opts).DetachRun(ctx, repo, childArgv("run", r.fs, r.pos), os.Stdout, os.Stderr)
 		var exit *app.ChildExitError
 		if errors.As(err, &exit) {
 			return exitCodeError{code: exit.Code}

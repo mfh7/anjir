@@ -114,6 +114,7 @@ Commands:
   wait --until HH:MM "<reason>"   record that the manager waits on purpose until that time (the watchdog holds its manager nudges until then)
   handoff write --seat manager|architect   store this session's handoff (text on stdin, at most 16 KiB)
   handoff show --seat manager|architect   print the stored handoff
+  brief check <file>         check a brief before its launch: Brief questions, its one anjir2 run line, scope, required tests, pins, diff form; exit 1 on a finding
   event manager-turn|session-start|pre-tool-use|user-prompt   Claude Code hook (stdin JSON); not for hand use
   version                    print the version (also --version)
 `

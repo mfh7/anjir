@@ -1,0 +1,107 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
+)
+
+func init() {
+	commands["brief"] = cmdBrief
+}
+
+const briefUsage = "usage: anjir2 brief check <file>"
+
+// cmdBrief checks a brief file before its launch: the mechanical part of the
+// brief review, on the flags of the brief's own `anjir2 run` line. It writes
+// nothing and runs no command the brief names.
+func cmdBrief(_ context.Context, args []string) error {
+	if len(args) != 2 || args[0] != "check" {
+		fmt.Fprintln(os.Stderr, briefUsage)
+		return exitCodeError{2}
+	}
+	path := args[1]
+	text, err := readBrief(path)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "anjir2: brief check: %v\n", err)
+		return exitCodeError{2}
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		abs = path
+	}
+	if len(text) > app.BriefMaxBytes {
+		return briefResult(app.BriefOverSize(abs), abs)
+	}
+	repo, err := repoRoot()
+	if err != nil {
+		return err
+	}
+	rep, err := app.BriefCheck(repo, text, briefParse)
+	if err != nil {
+		return fmt.Errorf("brief check: %w", err)
+	}
+	return briefResult(rep, abs)
+}
+
+// readBrief reads a brief, one byte past the cap so a larger file is refused
+// instead of cut.
+func readBrief(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, app.BriefMaxBytes+1))
+}
+
+// briefResult prints the report and returns the exit code its findings ask
+// for.
+func briefResult(rep app.BriefReport, path string) error {
+	if err := rep.Print(os.Stdout, path); err != nil {
+		return err
+	}
+	if rep.Findings() > 0 {
+		return exitCodeError{1}
+	}
+	return nil
+}
+
+// briefParse reads the words after "anjir2 run" with run's own parser, then
+// makes the refusals run makes before it launches. Each error is one finding.
+// It also names the task word, so the shell-expansion check knows where the one
+// allowed form may sit; a line with two positional words still has its first
+// one as the task it meant. A flag that does not parse reads no task, so the
+// error is marked: the launch check then leaves the first whole-word cat form
+// to it (D-755).
+func briefParse(words []string) (app.BriefLaunch, []error) {
+	r, err := parseRunArgs(words, io.Discard)
+	var errs []error
+	if err != nil {
+		if r.f == nil {
+			err = app.BriefFlagError{Err: err}
+		}
+		errs = append(errs, err)
+	}
+	l := app.BriefLaunch{Scope: r.scope, New: r.newPaths, RequiredTests: r.requiredTests, Task: r.task}
+	if l.Task == "" && len(r.pos) > 0 {
+		l.Task = strings.TrimSpace(r.pos[0])
+	}
+	if r.f == nil {
+		return l, errs
+	}
+	l.Decision = *r.f.decision
+	if _, _, err := app.ResolveTier(*r.f.tier, *r.f.facts); err != nil {
+		errs = append(errs, err)
+	}
+	if *r.f.overCap && strings.TrimSpace(*r.f.decision) == "" {
+		errs = append(errs, errors.New(overCapNeedsDecision))
+	}
+	return l, errs
+}
