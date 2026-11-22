@@ -64,6 +64,9 @@ type Item struct {
 	Brief Stage
 	// Lanes is the task's lane chain, oldest first (see LaneChain).
 	Lanes []LaneHop
+	// Apply is the text of the task's newest "apply: onto " dispatch line
+	// (internal/flow/apply.go:112); empty when it has none.
+	Apply string
 }
 
 // Line is one event line: its kind and its text.
@@ -265,6 +268,7 @@ func item(t ledger.Task, runs []ledger.Run, events []ledger.Event) Item {
 		Line:    latestLine(events),
 		Stages:  Stages(t.Tier, t.Status, events),
 		Lanes:   LaneChain(events),
+		Apply:   applyLine(events),
 	}
 	it.Brief, _ = BriefStage(t.Status, events)
 	if t.FinishedAt.Valid {
