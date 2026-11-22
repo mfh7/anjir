@@ -35,6 +35,7 @@ func TestReasonVocabulary(t *testing.T) {
 		{"not exist", fmt.Errorf("open: %w", fs.ErrNotExist), "config"},
 		{"permission", fs.ErrPermission, "config"},
 		{"syntax", jerr, "parse"},
+		{"shape", fmt.Errorf("kenari quota window: %w", httpget.ErrShape), "parse"},
 		{"plain", errors.New("token abc123 leaked?"), "error"},
 	}
 	for _, c := range cases {

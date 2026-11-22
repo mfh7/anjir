@@ -38,7 +38,7 @@ func Reason(err error) string {
 		return "no-reader"
 	case errors.Is(err, fs.ErrNotExist), errors.Is(err, fs.ErrPermission):
 		return "config"
-	case errors.As(err, &syn), errors.As(err, &typ):
+	case errors.As(err, &syn), errors.As(err, &typ), errors.Is(err, httpget.ErrShape):
 		return "parse"
 	}
 	return "error"
