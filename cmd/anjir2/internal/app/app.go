@@ -90,6 +90,10 @@ type Opts struct {
 	// GateTimeout overrides the project's gate timeout when positive; tests
 	// use milliseconds.
 	GateTimeout time.Duration
+	// ApplyStarter starts the detached continue of the watchdog's apply
+	// trigger; nil means the real one. Tests inject a fake that records what
+	// would have been started.
+	ApplyStarter ApplyStarter
 }
 
 // App is the operation registry: the only layer cmd and api call. One method
