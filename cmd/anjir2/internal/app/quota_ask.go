@@ -31,12 +31,13 @@ func quotaOKKey(id int64) string {
 }
 
 // beginRun starts the run-scoped quota state: the repository of the run, its
-// one fallback notice and its one --quota-ok answer. A second run on the same
-// App starts from zero.
+// one fallback notice, its one --quota-ok answer and the lanes it warned about.
+// A second run on the same App starts from zero.
 func (a *App) beginRun(repo string) {
 	a.runRepo = repo
 	a.fallbackNotified = false
 	a.quotaOK = 0
+	a.warnedUnreadable = nil
 }
 
 // runQuotaPrefix is the question prefix of a run's quota ask line: the task
@@ -54,12 +55,18 @@ func runQuotaPrefix(title string) string {
 // asks this run's quota question and was not used before (D-391, D-681). It
 // returns the decision id, or 0 when the run carries no answer.
 func (a *App) checkQuotaOK(l *ledger.Ledger, prefix string) (int64, error) {
+	return a.checkQuotaOKAs(l, prefix, "run")
+}
+
+// checkQuotaOKAs is checkQuotaOK for one command: cmd names the command in
+// every refusal, so a refused continue does not read as a refused run.
+func (a *App) checkQuotaOKAs(l *ledger.Ledger, prefix, cmd string) (int64, error) {
 	if strings.TrimSpace(a.opts.QuotaOK) == "" {
 		return 0, nil
 	}
 	id, err := ParseDecisionID(a.opts.QuotaOK)
 	if err != nil {
-		return 0, fmt.Errorf("run: --quota-ok %q is not a decision id (use D-n)", a.opts.QuotaOK)
+		return 0, fmt.Errorf("%s: --quota-ok %q is not a decision id (use D-n)", cmd, a.opts.QuotaOK)
 	}
 	decisions, err := l.Decisions()
 	if err != nil {
@@ -73,18 +80,18 @@ func (a *App) checkQuotaOK(l *ledger.Ledger, prefix string) (int64, error) {
 	}
 	switch {
 	case d == nil:
-		return 0, fmt.Errorf("run: --quota-ok D-%d does not exist", id)
+		return 0, fmt.Errorf("%s: --quota-ok D-%d does not exist", cmd, id)
 	case d.Open:
-		return 0, fmt.Errorf("run: --quota-ok D-%d is not answered yet", id)
+		return 0, fmt.Errorf("%s: --quota-ok D-%d is not answered yet", cmd, id)
 	case d.DecidedBy != "user":
-		return 0, fmt.Errorf("run: --quota-ok D-%d was answered by %s; a run under its quota ask line needs the user's own answer (D-391)", id, d.DecidedBy)
+		return 0, fmt.Errorf("%s: --quota-ok D-%d was answered by %s; a %s under its quota ask line needs the user's own answer (D-391)", cmd, id, d.DecidedBy, cmd)
 	case !strings.HasPrefix(d.Question, prefix):
-		return 0, fmt.Errorf("run: --quota-ok D-%d is not the quota question of this run", id)
+		return 0, fmt.Errorf("%s: --quota-ok D-%d is not the quota question of this %s", cmd, id, cmd)
 	}
 	if v, ok, err := l.Setting(quotaOKKey(id)); err != nil {
 		return 0, err
 	} else if ok {
-		return 0, fmt.Errorf("run: --quota-ok D-%d is already used by %s; every run under its ask line needs the user's own answer", id, v)
+		return 0, fmt.Errorf("%s: --quota-ok D-%d is already used by %s; every %s under its ask line needs the user's own answer", cmd, id, v, cmd)
 	}
 	return id, nil
 }
@@ -92,11 +99,17 @@ func (a *App) checkQuotaOK(l *ledger.Ledger, prefix string) (int64, error) {
 // askUnder sends a pick's *quota.UnderError to the user as one open decision
 // and returns the run's refusal; any other error comes back unchanged.
 func (a *App) askUnder(repo string, l *ledger.Ledger, prefix string, err error) error {
+	return a.askUnderAs(repo, l, prefix, err, "run again")
+}
+
+// askUnderAs is askUnder for one command: again names what the user runs after
+// answering, as "run again" or "continue T-1 again".
+func (a *App) askUnderAs(repo string, l *ledger.Ledger, prefix string, err error, again string) error {
 	var ue *quota.UnderError
 	if !errors.As(err, &ue) {
 		return err
 	}
-	return a.askQuota(repo, l, prefix, err, ue)
+	return a.askQuotaAs(repo, l, prefix, err, ue, again)
 }
 
 // askQuota turns a pick's *quota.UnderError into the user's question: it
@@ -105,6 +118,12 @@ func (a *App) askUnder(repo string, l *ledger.Ledger, prefix string, err error) 
 // all have 0 percent left are never asked about: nobody can run them, so the
 // refusal stands.
 func (a *App) askQuota(repo string, l *ledger.Ledger, prefix string, cause error, ue *quota.UnderError) error {
+	return a.askQuotaAs(repo, l, prefix, cause, ue, "run again")
+}
+
+// askQuotaAs is askQuota for one command: again names what the user runs after
+// answering, so the line does not send a continue to `anjir2 run`.
+func (a *App) askQuotaAs(repo string, l *ledger.Ledger, prefix string, cause error, ue *quota.UnderError, again string) error {
 	if ue.AllEmpty() {
 		return cause
 	}
@@ -112,7 +131,7 @@ func (a *App) askQuota(repo string, l *ledger.Ledger, prefix string, cause error
 	if err != nil {
 		return err
 	}
-	return fmt.Errorf("%w; waiting on D-%d (open: the user decides); after the user's answer run again with --quota-ok D-%d", cause, id, id)
+	return fmt.Errorf("%w; waiting on D-%d (open: the user decides); after the user's answer %s with --quota-ok D-%d", cause, id, again, id)
 }
 
 // openQuotaDecision returns the id of the open decision of this run's prefix,

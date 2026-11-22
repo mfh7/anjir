@@ -11,11 +11,11 @@ import (
 
 // specLane is the lane of the spec seat and the plan seat: the
 // seat.<spec seat>.* settings, each field falling back to the writer's lane.
-// It reads no roster and runs no quota check: the writer's lane already
-// passed the quota check. A model name belongs to the harness that knows it, so
-// a spec harness that differs from the writer's is refused while
-// seat.<spec seat>.model is unset: inheriting another harness's model would
-// launch an agent with a model its harness cannot resolve.
+// It reads no roster; the caller checks its quota (specQuota). A model name
+// belongs to the harness that knows it, so a spec harness that differs from
+// the writer's is refused while seat.<spec seat>.model is unset: inheriting
+// another harness's model would launch an agent with a model its harness
+// cannot resolve.
 func specLane(l *ledger.Ledger, p config.Project, worker flow.Lane) (flow.Lane, error) {
 	specSeat := p.Role(config.RoleSpec)
 	keys := lanekeys.KeysOf(p, specSeat, "")

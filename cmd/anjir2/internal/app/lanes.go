@@ -70,6 +70,9 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 		if err != nil {
 			return req, err
 		}
+		if spec, err = a.specQuota(ctx, p, spec, worker, specSeat); err != nil {
+			return req, err
+		}
 		if err := checkSeatModels(p, specSeat, spec); err != nil {
 			return req, err
 		}

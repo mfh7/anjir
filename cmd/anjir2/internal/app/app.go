@@ -134,6 +134,9 @@ type App struct {
 	// quotaOK is the decision that lets the run in flight go under its ask
 	// line; 0 means none.
 	quotaOK int64
+	// warnedUnreadable holds the lanes the continue in flight already warned
+	// about, so one unreadable quota read prints one warning (D-395 a, D-742).
+	warnedUnreadable map[string]bool
 }
 
 // New returns an App wired per opts.

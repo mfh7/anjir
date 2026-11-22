@@ -211,3 +211,42 @@ func TestContinueDetachChildExitCode(t *testing.T) {
 		t.Errorf("execute printed %q and %q, want nothing more", stdout, stderr)
 	}
 }
+
+// TestCmdContinuePassesQuotaOK: --quota-ok is allowed without a lane flag,
+// reaches the App's answer, and reaches the detached child's argv.
+func TestCmdContinuePassesQuotaOK(t *testing.T) {
+	t.Run("inline", func(t *testing.T) {
+		t.Chdir(initRepo(t))
+		f := &fakeContinue{}
+		withContinueApp(t, func(opts app.Opts) appContinuer { f.opts = opts; return f })
+
+		if err := cmdContinue(context.Background(), []string{"T-1", "--quota-ok", "D-2"}); err != nil {
+			t.Fatalf("cmdContinue: %v", err)
+		}
+		if f.opts.QuotaOK != "D-2" {
+			t.Fatalf("quota-ok = %q, want D-2", f.opts.QuotaOK)
+		}
+		if f.gotLane != (flow.Lane{}) {
+			t.Fatalf("lane = %+v, want none", f.gotLane)
+		}
+	})
+	t.Run("detach", func(t *testing.T) {
+		repo := initRepo(t)
+		t.Chdir(repo)
+		det := withContinueDetach(t)
+		withContinueApp(t, func(app.Opts) appContinuer {
+			t.Error("the detached continue ran the task inline")
+			return &fakeContinue{}
+		})
+
+		if err := cmdContinue(context.Background(), []string{"T-1", "--quota-ok", "D-2", "--detach"}); err != nil {
+			t.Fatalf("cmdContinue: %v", err)
+		}
+		if !slices.Contains(det.argv, "--quota-ok=D-2") {
+			t.Fatalf("child argv = %q, want --quota-ok=D-2", det.argv)
+		}
+		if det.opts.QuotaOK != "D-2" {
+			t.Fatalf("detach quota-ok = %q, want D-2", det.opts.QuotaOK)
+		}
+	})
+}

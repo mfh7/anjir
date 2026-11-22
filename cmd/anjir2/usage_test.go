@@ -87,3 +87,11 @@ func TestUsageListsQuotaOK(t *testing.T) {
 		}
 	}
 }
+
+// TestUsageListsContinueQuotaOK: the continue line names --quota-ok after
+// --decision, so the continue's own answer is listed.
+func TestUsageListsContinueQuotaOK(t *testing.T) {
+	if want := "[--reviewer-effort E] [--decision D-n] [--quota-ok D-n]"; !strings.Contains(usage, want) {
+		t.Errorf("usage lacks %q:\n%s", want, usage)
+	}
+}

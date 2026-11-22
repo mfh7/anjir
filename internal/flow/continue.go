@@ -41,6 +41,10 @@ type ContinueOptions struct {
 	// resolved Reviewer keeps it; "" when the lane is a quota fallback or the
 	// flags named no harness or model.
 	Named string
+	// QuotaCheck is called once before the task is claimed, with the lane the
+	// continue starts and the stage it starts at; nil means no check. A
+	// non-nil error refuses the continue before anything is recorded.
+	QuotaCheck func(ctx context.Context, lane Lane, next ContinueNext) error
 }
 
 // ContinueWith is Continue with the reviewer lane change a stopped task may
@@ -156,6 +160,13 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 		}
 		return line, nil
 	}
+	if opts.QuotaCheck != nil {
+		if lane, ok := startLane(r, plan, opts); ok {
+			if err := opts.QuotaCheck(ctx, lane, plan.Next); err != nil {
+				return id, fmt.Errorf("%s%w", continueRefused, err)
+			}
+		}
+	}
 	// The task is claimed atomically before anything is recorded: two continues
 	// that planned from the same stored pid cannot both run the work.
 	claimed, err := d.Ledger.ClaimClientPID(id, clientPID, d.pid())
@@ -215,6 +226,38 @@ func oldReviewer(r Request) Lane {
 		return r.Reviewer
 	}
 	return r.BriefReviewer
+}
+
+// startLane is the lane a continue starts, for the quota check: the writer's
+// for the writer, gate and review-fix stages, the new or the stored reviewer's
+// for a review, the checkpoint's reviewer for a verification and the brief
+// round's lane for a brief. The land, hand commit and apply cleanup stages
+// start no lane, and neither does a lane with no harness.
+func startLane(r Request, plan ContinuePlan, opts ContinueOptions) (Lane, bool) {
+	var lane Lane
+	switch plan.Next {
+	case NextWriter, NextGate, NextReviewFix:
+		lane = Lane{Harness: r.Harness, Model: r.Model, Effort: r.Effort}
+	case NextReview:
+		lane = r.Reviewer
+		if opts.Reviewer != (Lane{}) {
+			lane = opts.Reviewer
+		}
+	case NextVerify:
+		lane = plan.Reviewer
+	case NextBrief:
+		switch {
+		case opts.Reviewer != (Lane{}):
+			lane = opts.Reviewer
+		case r.BriefReviewer != (Lane{}):
+			lane = r.BriefReviewer
+		default:
+			lane = r.Reviewer
+		}
+	default:
+		return Lane{}, false
+	}
+	return lane, lane.Harness != ""
 }
 
 // rewriteReviewerLane stores the request with the new reviewer lane, its

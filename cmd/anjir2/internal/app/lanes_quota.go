@@ -7,8 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
+	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/quota"
 )
 
@@ -49,6 +51,73 @@ func (a *App) askLine(p config.Project, model string) int {
 	return 0
 }
 
+// continueQuotaPrefix is the prefix of a continue's quota question and of the
+// --quota-ok refusal that names it: the task the continue runs.
+func continueQuotaPrefix(id string) string {
+	return "quota: continue " + id + ":"
+}
+
+// markUnreadable records that the continue already warned about the lane, so
+// its next unreadable read stays quiet. A lane judged before beginRun (a test's
+// App) gets the map here.
+func (a *App) markUnreadable(lane flow.Lane) {
+	if a.warnedUnreadable == nil {
+		a.warnedUnreadable = map[string]bool{}
+	}
+	a.warnedUnreadable[laneName(lane)] = true
+}
+
+// continueQuota is the continue's quota check: it runs once before the claim,
+// with the lane and the stage the continue starts. A lane with no quota left,
+// or one under its ask line without the user's answer, refuses the continue; an
+// unreadable read warns once per lane and takes the lane (D-395 a, D-742).
+func (a *App) continueQuota(repo string, l *ledger.Ledger, p config.Project, id string) func(context.Context, flow.Lane, flow.ContinueNext) error {
+	prefix := continueQuotaPrefix(id)
+	again := "continue " + id + " again"
+	return func(ctx context.Context, lane flow.Lane, next flow.ContinueNext) error {
+		verdict, reading, readErr := quota.Judge(ctx, a.quotaReader(p), config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort})
+		under := quota.Under{Lane: config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort}, Reading: reading}
+		switch verdict {
+		case quota.Unchecked:
+			// Nothing was read: the lane is taken.
+		case quota.Unreadable:
+			if !a.warnedUnreadable[laneName(lane)] {
+				fmt.Fprintf(a.stderr(), "warning: %s: quota unreadable, launching anyway: %v\n", laneName(lane), readErr)
+			}
+			a.markUnreadable(lane)
+		case quota.Readable:
+			under.Line = a.askLine(p, lane.Model)
+			if reading.Percent < under.Line {
+				ue := &quota.UnderError{Lanes: []quota.Under{under}}
+				return a.askQuotaAs(repo, l, prefix, ue, ue, again)
+			}
+		case quota.Empty:
+			return fmt.Errorf("quota: %s has %w; the continue at %s needs it: continue after its reset", laneName(lane), errQuotaEmpty, next)
+		}
+		if a.quotaOK > 0 {
+			_ = l.SetSetting(quotaOKKey(a.quotaOK), id)
+		}
+		return nil
+	}
+}
+
+// specQuota checks the spec lane before the spec phase starts: a lane at or
+// above its ask line is kept, and one under its line or with no quota left
+// falls back in roster order to a lane the spec seat takes (D-405), with the
+// run's one notice. With no lane left the error is the fallback's own, which
+// the run turns into the user's question.
+func (a *App) specQuota(ctx context.Context, p config.Project, spec, worker flow.Lane, specSeat string) (flow.Lane, error) {
+	var candidates []config.Lane
+	for _, lane := range lanekeys.OtherLanes(p.Roster, worker) {
+		if checkSeatModels(p, specSeat, lane) != nil {
+			continue
+		}
+		candidates = append(candidates, lane)
+	}
+	picked, _, err := a.givenLane(ctx, p, spec, candidates)
+	return picked, err
+}
+
 // givenLane checks a lane that a flag, a ledger setting or the seat file named,
 // before the launch. A lane at or above its ask line is kept, and a read that
 // fails warns and keeps the lane, so a broken check never refuses a launch
@@ -65,6 +134,7 @@ func (a *App) givenLane(ctx context.Context, p config.Project, lane flow.Lane, c
 		return lane, false, nil
 	case quota.Unreadable:
 		fmt.Fprintf(a.stderr(), "warning: %s: quota unreadable, launching anyway: %v\n", laneName(lane), readErr)
+		a.markUnreadable(lane)
 		return lane, false, nil
 	case quota.Readable:
 		under.Line = a.askLine(p, lane.Model)

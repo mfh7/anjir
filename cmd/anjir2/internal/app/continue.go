@@ -30,9 +30,25 @@ func (a *App) Continue(ctx context.Context, repo, id string, dryRun bool, lane f
 	}
 	defer l.Close()
 
+	// A continue starts a run of its own, with its own fallback notice and its
+	// own --quota-ok answer; a dry run changes nothing, so it starts none of
+	// them and opens no decision.
+	if !dryRun {
+		a.beginRun(repo)
+	}
+	prefix := continueQuotaPrefix(id)
+	if a.quotaOK, err = a.checkQuotaOKAs(l, prefix, "continue"); err != nil {
+		return err
+	}
 	opts, err := a.continueOptions(ctx, l, p, id, lane)
 	if err != nil {
-		return err
+		if dryRun {
+			return err
+		}
+		return a.askUnderAs(repo, l, prefix, err, "continue "+id+" again")
+	}
+	if !dryRun {
+		opts.QuotaCheck = a.continueQuota(repo, l, p, id)
 	}
 	hc := a.herdrClient(repo)
 	d, err := a.flowDeps(l, repo, p, hc)
