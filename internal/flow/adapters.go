@@ -33,6 +33,9 @@ type Git interface {
 	// ChangedLines counts the added and deleted lines between base and the
 	// HEAD of dir, from git diff --numstat; a binary file counts 0.
 	ChangedLines(dir, base string) (int, error)
+	// ChangedLinesByFile is the changed lines of each file between base and
+	// the HEAD of dir; see gitx.ChangedLinesByFile.
+	ChangedLinesByFile(dir, base string) (map[string]int, error)
 	// ModifiedFiles lists the paths that differ from the merge base of base
 	// and HEAD, so an added, deleted or renamed path is never listed.
 	ModifiedFiles(dir, base string) ([]string, error)
@@ -88,6 +91,9 @@ func (Gitx) ChangedFiles(dir, base string) ([]string, error) {
 	return gitx.ChangedFiles(dir, base)
 }
 func (Gitx) ChangedLines(dir, base string) (int, error) { return gitx.ChangedLines(dir, base) }
+func (Gitx) ChangedLinesByFile(dir, base string) (map[string]int, error) {
+	return gitx.ChangedLinesByFile(dir, base)
+}
 func (Gitx) ModifiedFiles(dir, base string) ([]string, error) {
 	return gitx.ModifiedFiles(dir, base)
 }

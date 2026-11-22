@@ -40,6 +40,11 @@ type fakeGit struct {
 	changedLines      int
 	changedLinesErr   error
 	changedLinesCalls int
+	// linesByFile answers ChangedLinesByFile, the per-file counts of a split
+	// pick; linesByFileErr is its error, linesByFileCalls its call count.
+	linesByFile      map[string]int
+	linesByFileErr   error
+	linesByFileCalls int
 	// onLand runs at the start of Land, so a test can see what the ledger
 	// holds at that moment.
 	onLand func()
@@ -199,6 +204,13 @@ func (g *fakeGit) ChangedFiles(string, string) ([]string, error) {
 func (g *fakeGit) ChangedLines(string, string) (int, error) {
 	g.changedLinesCalls++
 	return g.changedLines, g.changedLinesErr
+}
+
+// ChangedLinesByFile answers the per-file changed-line counts a split pick
+// reads; a nil map is an answer, not a failure.
+func (g *fakeGit) ChangedLinesByFile(string, string) (map[string]int, error) {
+	g.linesByFileCalls++
+	return g.linesByFile, g.linesByFileErr
 }
 
 // ModifiedFiles answers no modified path: a test that needs one wraps fakeGit.

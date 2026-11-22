@@ -2,6 +2,7 @@ package flow
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -70,6 +71,8 @@ func offReason(primary Lane, alts []Lane, off func(model string, now time.Time) 
 // whose provider blocked it less than laneBlockTTL ago is skipped, with one
 // "lane" event for each skip.
 func (t *taskState) pickReviewLane(ctx context.Context, d Deps) error {
+	// A pick starts from a single read; only a split tried below replaces it.
+	t.split = nil
 	caps := t.p.ModelCaps()
 	now := d.clock()
 	off := t.p.ModelOff
@@ -118,7 +121,18 @@ func (t *taskState) pickReviewLane(ctx context.Context, d Deps) error {
 	}
 	lane, line, ok := pickReviewLane(t.req.Reviewer, alts, caps, changed, t.req.ReviewerOverCap, off, now)
 	if !ok {
-		cause := fmt.Errorf("no reviewer lane fits %d changed lines (caps: %s)%s%s", changed, capsText(caps), offReason(t.req.Reviewer, alts, off, now), skippedSuffix(blocked))
+		reason := fmt.Sprintf("no reviewer lane fits %d changed lines (caps: %s)%s%s", changed, capsText(caps), offReason(t.req.Reviewer, alts, off, now), skippedSuffix(blocked))
+		if len(caps) > 0 && t.req.ReviewerOverCap == "" {
+			split, noSplit, err := t.splitPick(ctx, d, changed, caps, off, now, blocks)
+			if err != nil {
+				return err
+			}
+			if split {
+				return nil
+			}
+			reason += "; no split: " + noSplit
+		}
+		cause := errors.New(reason)
 		return t.fail(ctx, d, cause.Error(), outside(cause))
 	}
 	if line != "" {
