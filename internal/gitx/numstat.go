@@ -2,6 +2,7 @@ package gitx
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os/exec"
 	"strconv"
@@ -37,6 +38,59 @@ func ChangedLines(dir, base string) (int, error) {
 		return 0, fmt.Errorf("git diff --numstat %s...HEAD: %w", base, err)
 	}
 	return total, nil
+}
+
+// ChangedLinesByFile counts the changed lines of each file between base and
+// the HEAD of dir, read from the same git diff --numstat that ChangedLines
+// reads, so the counts sum to its total. The diff is taken in its
+// NUL-separated form (-z) with rename detection on, as ChangedLines leaves it:
+// a renamed file counts under its new path and a binary file counts 0.
+func ChangedLinesByFile(dir, base string) (map[string]int, error) {
+	cmd := exec.Command("git", "diff", "--numstat", "-z", base+"...HEAD")
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git diff --numstat -z %s...HEAD: %w", base, err)
+	}
+	return parseNumstatZ(string(out))
+}
+
+// parseNumstatZ reads the output of git diff --numstat -z: one NUL-terminated
+// field per record, and three fields for a rename, whose path field is empty
+// and is followed by the old and the new path. A binary record, both counts
+// "-", counts 0 and is kept, so its file still counts as changed. A record
+// without two counts is skipped, as ChangedLines skips it. Paths are kept raw:
+// -z turns off git's quoting.
+func parseNumstatZ(out string) (map[string]int, error) {
+	files := make(map[string]int)
+	fields := strings.Split(out, "\x00")
+	for i := 0; i < len(fields); i++ {
+		addedS, rest, found := strings.Cut(fields[i], "\t")
+		if !found {
+			continue
+		}
+		deletedS, path, found := strings.Cut(rest, "\t")
+		if !found {
+			continue
+		}
+		lines := 0
+		if addedS != "-" || deletedS != "-" {
+			a, d, ok := numstatCounts(fields[i])
+			if !ok {
+				continue
+			}
+			lines = a + d
+		}
+		if path == "" {
+			if i+2 >= len(fields) || fields[i+1] == "" || fields[i+2] == "" {
+				return nil, errors.New("git diff --numstat -z: truncated rename record")
+			}
+			path = fields[i+2]
+			i += 2
+		}
+		files[path] += lines
+	}
+	return files, nil
 }
 
 // numstatCounts reads the added and deleted counts of one numstat line; a
