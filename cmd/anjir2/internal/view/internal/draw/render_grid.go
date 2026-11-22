@@ -94,23 +94,33 @@ func gridColumns(tasks []board.Item, width int, now time.Time, compact bool) (gr
 	return l, true
 }
 
-// taskItems is the tasks the grid and the by-name rows draw, in order: NEEDS
-// YOU first, then WORKING. An idle board draws its last finished tasks, and
-// says so.
+// taskItems is the tasks the frame's body draws, in order: the tasks of NEEDS
+// YOU, WORKING and READY by their row's rank (■, ✗, ▸, ↻, ◆) and then by id, so
+// the box and the by-name rows show the same order at every width (Q2, Q3). An
+// idle board draws its last finished tasks, and says so.
 func taskItems(s board.Snapshot) (items []board.Item, idle bool) {
-	var needs, working []board.Item
+	var needs, working, ready []board.Item
 	for _, g := range s.Groups {
 		switch g.Name {
 		case board.GroupNeeds:
 			needs = g.Items
 		case board.GroupWorking:
 			working = g.Items
+		case board.GroupReady:
+			ready = g.Items
 		}
 	}
-	if len(needs) == 0 && len(working) == 0 {
+	if len(needs)+len(working)+len(ready) == 0 {
 		return s.FlowLast, true
 	}
-	return slices.Concat(needs, working), false
+	items = slices.Concat(needs, working, ready)
+	slices.SortStableFunc(items, func(a, b board.Item) int {
+		if r := rowRank(a) - rowRank(b); r != 0 {
+			return r
+		}
+		return board.IDCmp(a.ID, b.ID)
+	})
+	return items, false
 }
 
 // taskRows draws the tasks of a frame: the grid when it fits, else one row per

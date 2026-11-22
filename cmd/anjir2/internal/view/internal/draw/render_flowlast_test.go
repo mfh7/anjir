@@ -112,9 +112,10 @@ func TestFlowLastShownAfterTeam(t *testing.T) {
 }
 
 // TestFlowLastFailedStageIsRedWithName: with colours a failed stage's grid cell
-// is bold red and a done stage's cell is green.
+// is bold red and a done stage's cell is green. The frame is 80 columns wide:
+// below the tickets box's boundary the grid keeps its cells (Q1 (e)).
 func TestFlowLastFailedStageIsRedWithName(t *testing.T) {
-	out := RenderView(frameSnapshot(), View{}, 100, 40, frameNow(), true)
+	out := RenderView(frameSnapshot(), View{}, 80, 40, frameNow(), true)
 	if !strings.Contains(out, "\x1b[1;31m  ✗   \x1b[0m") {
 		t.Errorf("no red failed stage cell:\n%q", out)
 	}

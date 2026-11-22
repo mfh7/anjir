@@ -32,15 +32,18 @@ func stripFrame(team []board.Member, width int) string {
 	return line
 }
 
-// joinRows are the "└" rows of a frame with team that name a seat.
+// joinRows are the "now" rows of a frame with team that name a seat, without
+// the box's borders and the row's indent.
 func joinRows(team []board.Member, width int) []string {
 	s := frameSnapshot()
 	s.Team = team
 	var out []string
 	for _, line := range strings.Split(Render(s, width, 40, frameNow(), false), "\n") {
-		if strings.Contains(line, "└ code-writer") {
-			out = append(out, strings.TrimSpace(line))
+		if !strings.Contains(line, "now   code-writer") {
+			continue
 		}
+		cells := []rune(line)
+		out = append(out, strings.TrimSpace(string(cells[2:len(cells)-2])))
 	}
 	return out
 }
@@ -202,26 +205,27 @@ func TestStripSanitized(t *testing.T) {
 	}
 }
 
-// TestActorShowsOnTheJoinRow: the actor name shows on the task's "└" row, not
-// on the strip.
+// TestActorShowsOnTheJoinRow: the actor name shows on the task's "now" row of
+// the box, not on the strip.
 func TestActorShowsOnTheJoinRow(t *testing.T) {
 	rows := joinRows(actorTeam(), 100)
-	want := []string{"└ code-writer ada pi/qwen · test running", "└ code-writer opencode/nemotron · writing"}
+	want := []string{"now   code-writer ada · pi qwen", "now   code-writer · opencode nemotron"}
 	if !slices.Equal(rows, want) {
-		t.Errorf("join rows %q, want %q", rows, want)
+		t.Errorf("now rows %q, want %q", rows, want)
 	}
 	team := actorTeam()
 	for i := range team {
 		team[i].Actor = ""
 	}
 	rows = joinRows(team, 100)
-	if !slices.Equal(rows, []string{"└ code-writer pi/qwen · test running", "└ code-writer opencode/nemotron · writing"}) {
-		t.Errorf("join rows without actors %q", rows)
+	if !slices.Equal(rows, []string{"now   code-writer · pi qwen", "now   code-writer · opencode nemotron"}) {
+		t.Errorf("now rows without actors %q", rows)
 	}
 }
 
 // TestLongActorKeepsTheRowsWhole: a very long actor name keeps every frame row
-// within the frame's width, at 60, 80 and 100 columns.
+// within the frame's width, at 60, 80 and 100 columns. The box rows of a wide
+// frame fill the pane, so they take its last cell.
 func TestLongActorKeepsTheRowsWhole(t *testing.T) {
 	team := actorTeam()
 	team[1].Actor = strings.Repeat("長", 200)
@@ -229,10 +233,15 @@ func TestLongActorKeepsTheRowsWhole(t *testing.T) {
 	s.Team = team
 	for _, width := range []int{60, 80, 100} {
 		for _, line := range strings.Split(Render(s, width, 40, frameNow(), false), "\n") {
-			if strings.Contains(line, "長") {
-				if n := utf8.RuneCountInString(line); n > width-1 {
-					t.Errorf("width %d: row is %d runes: %q", width, n, line)
-				}
+			if !strings.Contains(line, "長") {
+				continue
+			}
+			limit := width - 1
+			if strings.HasPrefix(line, "│") {
+				limit = width
+			}
+			if n := utf8.RuneCountInString(line); n > limit {
+				t.Errorf("width %d: row is %d runes, want at most %d: %q", width, n, limit, line)
 			}
 		}
 	}

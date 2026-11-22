@@ -6,10 +6,10 @@ import (
 )
 
 // TestRenderViewGoldenFrames: the frames of frameSnapshot at three sizes, with
-// the selection on a first, a middle and a last task, plain. The selected row
-// has ">" in its first column; the other task rows have two spaces there. The
-// wide pane draws the grid, the 80-column one with a selection the by-name rows
-// (the grid plus its gutter does not fit), the compact one the by-name rows.
+// the selection on a first, a middle and a last task, plain. The wide pane
+// draws the tickets box and marks the selected task with ">" after its glyph;
+// the 80-column pane keeps today's grid, marked with the two-cell gutter (the
+// grid plus its gutter does not fit), and the compact one the by-name rows.
 func TestRenderViewGoldenFrames(t *testing.T) {
 	// The fixed lines above and below the body, per size. A wide frame has the
 	// blank line under the strip above the body and only the footer below it.
@@ -29,21 +29,26 @@ func TestRenderViewGoldenFrames(t *testing.T) {
 		60: {"landed  T-3 · T-2 · T-1   closed  T-5",
 			"watchdog: running (heartbeat 12s ago)"},
 	}
-	gridRows := func(sel int) []string {
+	boxRows := func(sel int) []string {
+		// A plain frame marks the selected task with ">" after its glyph; the
+		// box keeps its columns and its width.
 		mark := func(i int) string {
 			if i == sel {
-				return "> "
+				return ">"
 			}
-			return "  "
+			return " "
 		}
 		return []string{
-			"  task  title                                    tier      write test review fix verify land   time",
-			mark(0) + "T-4   fix the login                            reviewed    ✓    ✓     ✓     -    ✗     ·    5m09s",
-			"        └ stopped: verify: blocking, the retry never clears the session",
-			mark(1) + "T-6   add the board                            one-shot    ✓    ▸     -     -    -     ·    1m09s",
-			"        └ code-writer pi/qwen · test running",
-			mark(2) + "T-7   tidy the ledger notes and the board do…  reviewed    ▸    ·     ·     -    -     ·    0m29s",
-			"        └ code-writer opencode/nemotron · writing",
+			"╭─ tickets · 3 open ───────────────────────────────────────────────────────────────────────────────╮",
+			"│   task  title                   brief    write    test     review    fix   verify land     total │",
+			"│ ■" + mark(0) + "T-4   fix the login           –        ✓        ✓        ✓         –     ■      ·         5m09 │",
+			"│ ▸" + mark(1) + "T-6   add the board           –        ✓        ▸        –         –     –      ·         1m09 │",
+			"│         now   code-writer · pi qwen                                                              │",
+			"│ ▸" + mark(2) + "T-7   tidy the ledger notes … –        ▸        ·        ·         –     –      ·         0m29 │",
+			"│         now   code-writer · opencode nemotron                                                    │",
+			"│                                                                                                  │",
+			"│ ✓ done  ▸ running  ■ stopped  ✗ failed  ◆ ready  ↻ applying  · next  – not needed  (time per st… │",
+			"╰──────────────────────────────────────────────────────────────────────────────────────────────────╯",
 		}
 	}
 	narrowRows := func(sel int, cut bool) []string {
@@ -90,7 +95,7 @@ func TestRenderViewGoldenFrames(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var body []string
 			if tc.width == 100 {
-				body = gridRows(tc.selIdx)
+				body = boxRows(tc.selIdx)
 			} else {
 				body = narrowRows(tc.selIdx, tc.cut)
 			}

@@ -134,6 +134,13 @@ func headerSnap() board.Snapshot {
 // ansiRE matches the escape sequences paintFrame and the styles write.
 var ansiRE = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
 
+// isBoxRow reports whether a painted line is a row of the tickets box: its
+// border or its content. Such a row fills the pane's width (BL2a G8).
+func isBoxRow(line string) bool {
+	plain := ansiRE.ReplaceAllString(line, "")
+	return strings.HasPrefix(plain, "│") || strings.HasPrefix(plain, "╭─") || strings.HasPrefix(plain, "╰")
+}
+
 // paintedLines is the lines of a painted frame, the home that starts it, the
 // clear that ends it and the erase that precedes every line left out.
 func paintedLines(painted string) []string {
@@ -169,9 +176,9 @@ func TestPaintFrameErasesBeforeEachLine(t *testing.T) {
 }
 
 // TestPaintedFramesLeaveTheLastColumn: in what paintFrame writes, the wide
-// header may fill the pane's last cell and every other line is at most width-1
-// cells, for the board (compact and full) and the detail view, with and
-// without colours.
+// header and the rows of the tickets box may fill the pane's last cell and every
+// other line is at most width-1 cells, for the board (compact and full) and the
+// detail view, with and without colours.
 func TestPaintedFramesLeaveTheLastColumn(t *testing.T) {
 	long := strings.Repeat("x", 300) + "\n" + strings.Repeat("長", 100)
 	for _, width := range []int{40, 60, 80, 100} {
@@ -185,7 +192,7 @@ func TestPaintedFramesLeaveTheLastColumn(t *testing.T) {
 			for name, painted := range frames {
 				for i, line := range paintedLines(painted) {
 					limit := width - 1
-					if i == 0 {
+					if i == 0 || isBoxRow(line) {
 						limit = width
 					}
 					if n := draw.Cells(ansiRE.ReplaceAllString(line, "")); n > limit {
@@ -232,8 +239,8 @@ func TestPaintedRowKeepsItsLastCharacter(t *testing.T) {
 
 // TestEmojiRowsStayWithinTheCellLimit: a row with wide emoji is cut by cells,
 // not runes: no painted line of the board (full, compact) or the detail view is
-// wider than the wide header's pane or, for every other line, width-1 cells,
-// whatever a title or detail line holds.
+// wider than the wide header's pane or a row of the tickets box, or, for every
+// other line, width-1 cells, whatever a title or detail line holds.
 func TestEmojiRowsStayWithinTheCellLimit(t *testing.T) {
 	for _, width := range []int{40, 60, 80, 100} {
 		s := frameSnapshot()
@@ -248,7 +255,7 @@ func TestEmojiRowsStayWithinTheCellLimit(t *testing.T) {
 		for name, painted := range frames {
 			for i, line := range paintedLines(painted) {
 				limit := width - 1
-				if i == 0 {
+				if i == 0 || isBoxRow(line) {
 					limit = width
 				}
 				if n := draw.Cells(ansiRE.ReplaceAllString(line, "")); n > limit {

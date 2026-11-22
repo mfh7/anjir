@@ -11,7 +11,7 @@ import (
 )
 
 // TestOnceShowsActor: anjir2 board --once writes the actor name of a running
-// run on the task's "└" row, with no escape codes.
+// run on the task's "now" row in the tickets box, with no escape codes.
 func TestOnceShowsActor(t *testing.T) {
 	repo := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {
@@ -46,9 +46,9 @@ func TestOnceShowsActor(t *testing.T) {
 	if strings.Contains(out.String(), "\x1b") {
 		t.Errorf("--once output has escape codes: %q", out.String())
 	}
-	want := "└ code-writer ada pi/qwen"
+	want := "now   code-writer ada · pi qwen"
 	if !strings.Contains(out.String(), want) {
-		t.Errorf("--once output lacks the actor join row %q:\n%s", want, out.String())
+		t.Errorf("--once output lacks the actor's now row %q:\n%s", want, out.String())
 	}
 }
 

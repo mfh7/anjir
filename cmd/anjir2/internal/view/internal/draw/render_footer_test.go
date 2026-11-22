@@ -139,7 +139,7 @@ func TestWideFrameHasNoWatchdogLine(t *testing.T) {
 	if idx < 0 {
 		t.Fatalf("no stale marker above the tasks:\n%s", strings.Join(lines, "\n"))
 	}
-	if next := lines[idx+1]; !strings.HasPrefix(next, "task  title") {
-		t.Errorf("marker at %d is not above the first task row (%q):\n%s", idx, next, strings.Join(lines, "\n"))
+	if next := lines[idx+1:]; len(next) < 2 || next[0] != "" || !strings.HasPrefix(next[1], "╭─ tickets") {
+		t.Errorf("marker at %d is not above the tickets box (%q):\n%s", idx, next, strings.Join(lines, "\n"))
 	}
 }

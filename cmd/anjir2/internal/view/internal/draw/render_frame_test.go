@@ -101,25 +101,30 @@ func frameSnapshot() board.Snapshot {
 func frameNow() time.Time { return at(14, 5, 9) }
 
 // frameFull100 is the frame of frameSnapshot at 100 by 40, plain: the wide
-// header, the count strip, the blank line under it, the grid, and the footer.
+// header, the count strip, the blank line under it, the tickets box, and the
+// footer. The box rows fill the pane's width.
 func frameFull100() []string {
 	return []string{
 		"ʕ•ᴥ•ʔ shop                                                                    watchdog ○ off   14:05",
 		" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
 		"",
-		"task  title                                      tier      write test review fix verify land   time",
-		"T-4   fix the login                              reviewed    ✓    ✓     ✓     -    ✗     ·    5m09s",
-		"      └ stopped: verify: blocking, the retry never clears the session",
-		"T-6   add the board                              one-shot    ✓    ▸     -     -    -     ·    1m09s",
-		"      └ code-writer pi/qwen · test running",
-		"T-7   tidy the ledger notes and the board docs…  reviewed    ▸    ·     ·     -    -     ·    0m29s",
-		"      └ code-writer opencode/nemotron · writing",
+		"╭─ tickets · 3 open ───────────────────────────────────────────────────────────────────────────────╮",
+		"│   task  title                   brief    write    test     review    fix   verify land     total │",
+		"│ ■ T-4   fix the login           –        ✓        ✓        ✓         –     ■      ·         5m09 │",
+		"│ ▸ T-6   add the board           –        ✓        ▸        –         –     –      ·         1m09 │",
+		"│         now   code-writer · pi qwen                                                              │",
+		"│ ▸ T-7   tidy the ledger notes … –        ▸        ·        ·         –     –      ·         0m29 │",
+		"│         now   code-writer · opencode nemotron                                                    │",
+		"│                                                                                                  │",
+		"│ ✓ done  ▸ running  ■ stopped  ✗ failed  ◆ ready  ↻ applying  · next  – not needed  (time per st… │",
+		"╰──────────────────────────────────────────────────────────────────────────────────────────────────╯",
 		" ↑↓ select   enter details   esc back   q quit                                         board 100×40",
 	}
 }
 
 // TestRenderFrame100x40: the full frame on a large pane, plain. Every section
-// is in order, with no blank line but the one under the strip.
+// is in order, with no blank line but the one under the strip; the body is the
+// tickets box, which fills the pane's width.
 func TestRenderFrame100x40(t *testing.T) {
 	want := strings.Join(frameFull100(), "\n")
 	if got := Render(frameSnapshot(), 100, 40, frameNow(), false); got != want {
@@ -259,7 +264,7 @@ func TestRenderLongTitleCutToTheRow(t *testing.T) {
 
 // TestRenderSanitizesTeamModel: a control character in a member's model never
 // reaches the terminal; it becomes a space. The model shows on the task's
-// "└" row.
+// "now" row of the box.
 func TestRenderSanitizesTeamModel(t *testing.T) {
 	s := frameSnapshot()
 	s.Team[2].Model = "qwen\x1b[31m\x07x"
@@ -267,8 +272,8 @@ func TestRenderSanitizesTeamModel(t *testing.T) {
 	if strings.Contains(got, "\x1b") || strings.Contains(got, "\x07") {
 		t.Errorf("control character reached the frame: %q", got)
 	}
-	if !strings.Contains(got, "└ code-writer pi/qwen [31m x") {
-		t.Errorf("sanitized model not in the join row:\n%s", got)
+	if !strings.Contains(got, "now   code-writer · pi qwen [31m x") {
+		t.Errorf("sanitized model not in the now row:\n%s", got)
 	}
 }
 

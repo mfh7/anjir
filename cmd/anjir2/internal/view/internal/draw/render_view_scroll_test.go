@@ -65,13 +65,13 @@ func trimLines(frame string) string {
 var sgrRE = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
 // TestRenderViewColorKeepsPlainText: with colors, every frame of the golden set
-// is the plain frame once its styles are removed, the selected task's row is in
-// reverse video from its first column to the width, and no other row is. Only
-// the tasks with a grid or by-name row are selectable: T-4, T-6 and T-7; the
-// finished rows are not.
+// is the plain frame once its styles are removed. A narrow frame marks the
+// selected task with "> " in the gutter and the whole row in reverse video; a
+// wide frame marks it with ">" after the glyph in the plain frame and reverses
+// the content of its box row, between the borders, with colours.
 func TestRenderViewColorKeepsPlainText(t *testing.T) {
 	s := frameSnapshot()
-	for _, size := range [][2]int{{100, 40}, {80, 24}, {60, 14}} {
+	for _, size := range [][2]int{{80, 24}, {60, 14}} {
 		for _, sel := range []string{"T-4", "T-6", "T-7"} {
 			v := View{Selected: sel}
 			plain := RenderView(s, v, size[0], size[1], frameNow(), false)
@@ -99,6 +99,39 @@ func TestRenderViewColorKeepsPlainText(t *testing.T) {
 			}
 		}
 	}
+	// The wide frames at 100 columns: the box keeps its borders and its width,
+	// and the selection changes no other cell.
+	unmarked := Render(s, 100, 40, frameNow(), false)
+	for _, sel := range []string{"T-4", "T-6", "T-7"} {
+		v := View{Selected: sel}
+		plain := RenderView(s, v, 100, 40, frameNow(), false)
+		colored := RenderView(s, v, 100, 40, frameNow(), true)
+		if got := sgrRE.ReplaceAllString(colored, ""); got != unmarked {
+			t.Errorf("100x40 %s: the colours of the selection change the text\n got:\n%s\nwant:\n%s", sel, got, unmarked)
+		}
+		if got := strings.Replace(plain, ">", " ", 1); got != unmarked {
+			t.Errorf("100x40 %s: the plain mark changes another cell\n got:\n%s\nwant:\n%s", sel, got, unmarked)
+		}
+		marked := 0
+		for _, line := range strings.Split(colored, "\n") {
+			if !strings.Contains(line, "\x1b[7m") {
+				continue
+			}
+			marked++
+			if !strings.HasPrefix(line, dim+"│ "+reset) || !strings.HasSuffix(line, dim+" │"+reset) {
+				t.Errorf("100x40 %s: the selected row reverses its border: %q", sel, line)
+			}
+			if n := utf8.RuneCountInString(sgrRE.ReplaceAllString(line, "")); n != 100 {
+				t.Errorf("100x40 %s: reverse row is %d runes, want the pane's 100", sel, n)
+			}
+			if !strings.Contains(sgrRE.ReplaceAllString(line, ""), " "+sel+" ") {
+				t.Errorf("100x40 %s: the reversed row is not the selected task: %q", sel, line)
+			}
+		}
+		if marked != 1 {
+			t.Errorf("100x40 %s: %d reverse rows, want 1", sel, marked)
+		}
+	}
 }
 
 // TestSettleUsesTheGridRows: many working tasks in a pane wide enough for the
@@ -123,7 +156,7 @@ func TestSettleUsesTheGridRows(t *testing.T) {
 	}
 	frame := RenderView(s, v, 100, 17, frameNow(), false)
 	if !slices.ContainsFunc(strings.Split(frame, "\n"), func(l string) bool {
-		return strings.HasPrefix(l, "> T-34 ")
+		return strings.Contains(l, "▸>T-34 ")
 	}) {
 		t.Errorf("the selected row is not in the frame:\n%s", frame)
 	}

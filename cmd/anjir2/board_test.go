@@ -10,8 +10,8 @@ import (
 )
 
 // TestBoardOnceRealLedger: --once prints one frame of a ledger written by the
-// ledger package: the task, its seat and runtime, its latest event, and no
-// escape codes.
+// ledger package: the tickets box with the task, its seat and runtime on the
+// now row, and no escape codes.
 func TestBoardOnceRealLedger(t *testing.T) {
 	repo := t.TempDir()
 	l, err := ledger.Open(filepath.Join(repo, ".anjir2", "ledger.db"))
@@ -46,9 +46,9 @@ func TestBoardOnceRealLedger(t *testing.T) {
 	frame := out.String()
 	for _, want := range []string{
 		"ʕ•ᴥ•ʔ " + filepath.Base(repo),
-		"task  title",
-		"T-1   add the board",
-		"one-shot",
+		"╭─ tickets · 1 open",
+		"▸ T-1   add the board",
+		"now   code-writer · pi qwen",
 		" NEEDS YOU 0 ",
 		"▸ 1 running",
 		" ↑↓ select",

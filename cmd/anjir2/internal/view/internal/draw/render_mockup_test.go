@@ -72,80 +72,82 @@ func taskIDs(s board.Snapshot) []string {
 	return ids
 }
 
-// TestWideFrameDropsDetailRowsFirst: a wide frame too short for its body drops
-// the "└" rows of the lowest task ids first and keeps the header, the strip, the
-// footer and every task row. The wide body is one keep section fitted to the
-// room, so the rule holds at every height, not only in the compact layout.
-func TestWideFrameDropsDetailRowsFirst(t *testing.T) {
-	// (i) A compact frame gives up the "└" rows of T-4, then T-6, then T-7.
-	s := frameSnapshot()
-	joins := []string{"└ stopped: verify", "└ code-writer pi/qwen", "└ code-writer opencode/nemotron"}
-	kept := map[int]map[string]bool{
-		6: {},
-		7: {joins[2]: true},
-		8: {joins[1]: true, joins[2]: true},
-		9: {joins[0]: true, joins[1]: true, joins[2]: true},
+// boxDetailIDs are the ids of the detail rows of a wide body, in drawn order.
+func boxDetailIDs(body []row) []string {
+	var ids []string
+	for _, r := range body {
+		if r.drop == dropJoinRow {
+			ids = append(ids, r.id)
+		}
 	}
-	for h := 3; h <= 9; h++ {
+	return ids
+}
+
+// TestWideFrameDropsDetailRowsFirst: a wide frame too short for its box gives up
+// the detail rows of the lowest task ids first and keeps every task row: a
+// detail row is drawn only when every detail row of a higher task id is drawn.
+func TestWideFrameDropsDetailRowsFirst(t *testing.T) {
+	// (i) frameSnapshot at 100 columns: the box is the top and bottom border,
+	// the header, the three task rows and the two now rows of T-6 and T-7 (T-4
+	// has no detail row: its failed verify never started). The detail rows go
+	// T-6 first, then T-7, and the task rows stay.
+	s := frameSnapshot()
+	both := []string{"now   code-writer · pi qwen", "now   code-writer · opencode nemotron"}
+	for h, want := range map[int][]string{
+		12: both,
+		11: both,
+		10: both[1:],
+		9:  nil,
+	} {
 		lines := strings.Split(Render(s, 100, h, frameNow(), false), "\n")
 		text := strings.Join(lines, "\n")
-		if !strings.HasPrefix(lines[0], "ʕ•ᴥ•ʔ shop") {
-			t.Errorf("height %d: line 0 is not the wide header: %q", h, lines[0])
-		}
-		if lines[1] != " NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions" {
-			t.Errorf("height %d: line 1 is not the count strip: %q", h, lines[1])
-		}
-		if last := lines[len(lines)-1]; !strings.HasPrefix(last, " ↑↓ select") {
-			t.Errorf("height %d: the last line is not the footer: %q", h, last)
-		}
-		if h >= 6 {
-			for _, want := range []string{"T-4 ✗ verify", "T-6 ▸ test", "T-7 ▸ write"} {
-				if !strings.Contains(text, want) {
-					t.Errorf("height %d: task row %q dropped:\n%s", h, want, text)
-				}
+		for _, row := range []string{"■ T-4", "▸ T-6", "▸ T-7"} {
+			if !strings.Contains(text, row) {
+				t.Errorf("height %d: task row %q dropped:\n%s", h, row, text)
 			}
 		}
-		for _, join := range joins {
-			if got := strings.Contains(text, join); got != kept[h][join] {
-				t.Errorf("height %d: %q drawn = %v, want %v:\n%s", h, join, got, kept[h][join], text)
+		for _, detail := range both {
+			if got := strings.Contains(text, detail); got != slices.Contains(want, detail) {
+				t.Errorf("height %d: detail row %q drawn = %v:\n%s", h, detail, got, text)
 			}
+		}
+		if !strings.Contains(text, "╭─ tickets") || !strings.Contains(text, "╰─") {
+			t.Errorf("height %d: the box lost a border:\n%s", h, text)
 		}
 	}
 
-	// (ii) A full frame that does not fit drops "└" rows too: at 100 by 24 only
-	// the four highest task ids keep theirs.
+	// (ii) A full frame that does not fit drops detail rows too: at 100 by 30
+	// the fifteen tasks of queuedSnapshot keep the six now rows of their
+	// highest ids.
 	queued := queuedSnapshot()
-	lines := strings.Split(Render(queued, 100, 24, frameNow(), false), "\n")
-	if len(lines) != 24 {
-		t.Fatalf("100x24: %d lines, want the full height:\n%s", len(lines), strings.Join(lines, "\n"))
+	lines := strings.Split(Render(queued, 100, 30, frameNow(), false), "\n")
+	if len(lines) != 30 {
+		t.Fatalf("100x30: %d lines, want the full height", len(lines))
 	}
-	if lines[2] != "" {
-		t.Errorf("100x24: line 2 is not the blank under the strip: %q", lines[2])
+	var details []string
+	for _, line := range lines {
+		if strings.Contains(line, "now   code-writer · pi qwen") || strings.Contains(line, "now   code-writer · opencode nemotron") {
+			details = append(details, line)
+		}
+	}
+	if len(details) != 6 {
+		t.Errorf("100x30: %d detail rows, want 6 (T-16 to T-21):\n%s", len(details), strings.Join(lines, "\n"))
 	}
 	for _, id := range taskIDs(queued) {
-		if !slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(l, id+" ") }) {
-			t.Errorf("100x24: the task row of %s is missing:\n%s", id, strings.Join(lines, "\n"))
+		if !slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, id+" ") }) {
+			t.Errorf("100x30: the task row of %s is missing:\n%s", id, strings.Join(lines, "\n"))
 		}
 	}
-	if got := countJoinRows(lines); got != 4 {
-		t.Errorf("100x24: %d \"└\" rows, want 4 (T-18 to T-21):\n%s", got, strings.Join(lines, "\n"))
-	}
-	tall := strings.Split(Render(queued, 100, 40, frameNow(), false), "\n")
-	if len(tall) != 35 || countJoinRows(tall) != 15 {
-		t.Errorf("100x40: %d lines and %d \"└\" rows, want 35 and 15:\n%s", len(tall), countJoinRows(tall), strings.Join(tall, "\n"))
-	}
 
-	// (iii) At every height, a "└" row is drawn only with every "└" row of a
-	// higher task id. The body of the frame is what bodyLines builds for the
+	// (iii) At every height, a detail row is drawn only with every detail row of
+	// a higher task id. The body of the frame is what bodyLines builds for the
 	// same room, which is the body RenderView draws.
 	ids := taskIDs(queued)
 	for h := 3; h <= 40; h++ {
 		body := bodyLines(queued, 100, frameNow(), isCompact(h), "", BodyRoom(queued, 100, h))
-		drawn := make(map[string]bool, len(ids))
-		for _, r := range body {
-			if r.drop == dropJoinRow {
-				drawn[r.id] = true
-			}
+		drawn := make(map[string]bool)
+		for _, id := range boxDetailIDs(body) {
+			drawn[id] = true
 		}
 		for _, low := range ids {
 			if !drawn[low] {
@@ -153,22 +155,11 @@ func TestWideFrameDropsDetailRowsFirst(t *testing.T) {
 			}
 			for _, high := range ids {
 				if board.IDCmp(high, low) > 0 && !drawn[high] {
-					t.Errorf("height %d: the \"└\" row of %s is drawn but the one of %s is not", h, low, high)
+					t.Errorf("height %d: the detail row of %s is drawn but the one of %s is not", h, low, high)
 				}
 			}
 		}
 	}
-}
-
-// countJoinRows is the number of "└" rows of a frame.
-func countJoinRows(lines []string) int {
-	n := 0
-	for _, l := range lines {
-		if strings.Contains(l, "└ ") {
-			n++
-		}
-	}
-	return n
 }
 
 // TestWideFrameHasNoOldRows: no wide frame draws the seat strip, the landed

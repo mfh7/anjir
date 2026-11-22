@@ -79,36 +79,52 @@ func TestGridWidthBoundary(t *testing.T) {
 	}
 }
 
-// TestOneShotRowDashes: a one-shot row shows "-" in the review, fix and verify
-// columns: the task has no such stage.
+// TestOneShotRowDashes: a one-shot row shows "–" in the brief, review, fix and
+// verify cells: the task has no such stage.
 func TestOneShotRowDashes(t *testing.T) {
 	lines := strings.Split(Render(oneShotSnapshot(), 100, 40, frameNow(), false), "\n")
-	want := "T-9   a small task                               one-shot    ✓    ▸     -     -    -     ·    5m09s"
+	want := "│ ▸ T-9   a small task            –        ✓        ▸        –         –     –      ·         5m09 │"
 	if !slices.Contains(lines, want) {
 		t.Errorf("one-shot row missing:\n%s", strings.Join(lines, "\n"))
 	}
 }
 
-// TestReviewBlockingCellShowsX: a review that ended blocking shows "✗" in its
-// column, in red with colors.
+// TestReviewBlockingCellShowsX: a review that ended blocking shows "✗" in the
+// review cell of the box, in bold red with colors.
 func TestReviewBlockingCellShowsX(t *testing.T) {
-	lines := strings.Split(Render(blockingSnapshot(), 100, 40, frameNow(), false), "\n")
-	if !slices.ContainsFunc(lines, func(l string) bool {
-		return strings.HasPrefix(l, "T-9") && strings.Contains(l, "✗") && !strings.Contains(l, "verify")
-	}) {
-		t.Errorf("no blocking review cell:\n%s", strings.Join(lines, "\n"))
+	s := blockingSnapshot()
+	tasks := ticketsTasks(s)
+	l, ok := ticketLayout(tasks, 96, frameNow())
+	if !ok {
+		t.Fatalf("ticketLayout says the box does not fit at 100 columns")
 	}
-	colored := Render(blockingSnapshot(), 100, 40, frameNow(), true)
-	if !strings.Contains(colored, red+"  ✗   "+reset) {
-		t.Errorf("blocking cell not red:\n%q", colored)
+	starts, _ := ticketColumnStarts(l)
+	row := ""
+	for _, line := range strings.Split(Render(s, 100, 40, frameNow(), false), "\n") {
+		if strings.Contains(line, " T-9 ") {
+			row = line
+			break
+		}
+	}
+	if row == "" {
+		t.Fatalf("no box row for T-9")
+	}
+	content := string([]rune(row)[2 : len([]rune(row))-2])
+	if got := boxCell(t, content, starts[3], l.stages[3]); got != "✗" {
+		t.Errorf("review cell = %q, want %q", got, "✗")
+	}
+	colored := Render(s, 100, 40, frameNow(), true)
+	if !strings.Contains(colored, ticketRed+"✗") {
+		t.Errorf("blocking cell not bold red:\n%q", colored)
 	}
 }
 
-// TestSpecRowShowsTheSpan: a spec task's six stage columns are one text span of
-// its stages, cut to the span's width.
+// TestSpecRowShowsTheSpan: a spec task's stage columns are one text span of its
+// stages, cut to the span's width.
 func TestSpecRowShowsTheSpan(t *testing.T) {
 	lines := strings.Split(Render(specSnapshot(), 100, 40, frameNow(), false), "\n")
-	if !slices.Contains(lines, "T-9   a spec task                                    spec  plan ✓ · children ▸ (2/3) · land…  5m09s") {
+	want := "│ ▸ T-9   a spec task             plan ✓ · children ▸ (2/3) · land ·                          5m09 │"
+	if !slices.Contains(lines, want) {
 		t.Errorf("spec row without its stage span:\n%s", strings.Join(lines, "\n"))
 	}
 }
@@ -146,35 +162,58 @@ func TestIdleGridIsDimAndSelectable(t *testing.T) {
 	}
 }
 
-// TestNoStagesRow: a task whose stages are unknown (Change 13): all six grid
-// cells are "-", the tier text cut to eight cells or "-" when empty, and the
-// "└" row from it.Run without a stage, or none at all; the by-name row shows
-// "-" for the symbol and the stage.
+// TestNoStagesRow: a task whose stages are unknown (Change 13) draws "–" in
+// every stage cell of the tickets box and no detail row without a run or a team
+// member; below the box boundary the grid keeps its cells, with the tier text
+// cut to eight cells or "-" when empty, and the by-name row shows "-" for the
+// symbol and the stage.
 func TestNoStagesRow(t *testing.T) {
+	const boxRow = "│ ▸ T-9   mystery task            –        –        –        –         –     –      –         5m09 │"
 	for _, tc := range []struct {
 		tier, run string
 		grid      []string
 		byName    []string
 	}{
 		{"exotic", "", []string{
-			"task  title                                        tier    write test review fix verify land   time",
-			"T-9   mystery task                                 exotic    -    -     -     -    -     -    5m09s",
+			"task  title                    tier    write test review fix verify land   time",
+			"T-9   mystery task             exotic    -    -     -     -    -     -    5m09s",
 		}, []string{"T-9 - -  mystery task"}},
 		{"exotic", "code-writer pi / qwen", []string{
-			"T-9   mystery task                                 exotic    -    -     -     -    -     -    5m09s",
+			"T-9   mystery task             exotic    -    -     -     -    -     -    5m09s",
 			"      └ code-writer pi/qwen",
 		}, []string{"T-9 - -  mystery task", "    └ code-writer pi/qwen"}},
 		{"", "", []string{
-			"T-9   mystery task                                   -       -    -     -     -    -     -    5m09s",
+			"T-9   mystery task               -       -    -     -     -    -     -    5m09s",
 		}, []string{"T-9 - -  mystery task"}},
 		{"", "code-writer pi / qwen", []string{
-			"T-9   mystery task                                   -       -    -     -     -    -     -    5m09s",
+			"T-9   mystery task               -       -    -     -     -    -     -    5m09s",
 			"      └ code-writer pi/qwen",
 		}, []string{"T-9 - -  mystery task", "    └ code-writer pi/qwen"}},
 	} {
 		s := noStagesSnapshot(tc.tier)
 		s.Groups[0].Items[0].Run = tc.run
 		lines := strings.Split(Render(s, 100, 40, frameNow(), false), "\n")
+		if !slices.Contains(lines, boxRow) {
+			t.Errorf("tier %q run %q: the box lacks its row %q:\n%s", tc.tier, tc.run, boxRow, strings.Join(lines, "\n"))
+		}
+		details := 0
+		for _, l := range lines {
+			if strings.Contains(l, "now   ") {
+				details++
+			}
+		}
+		want := 0
+		if tc.run != "" {
+			want = 1
+			if !slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, "now   code-writer · pi qwen") }) {
+				t.Errorf("tier %q run %q: the box lacks the run's now row:\n%s", tc.tier, tc.run, strings.Join(lines, "\n"))
+			}
+		}
+		if details != want {
+			t.Errorf("tier %q run %q: %d now rows, want %d:\n%s", tc.tier, tc.run, details, want, strings.Join(lines, "\n"))
+		}
+		// Below the box boundary the grid still draws the tier column.
+		lines = strings.Split(Render(s, 80, 40, frameNow(), false), "\n")
 		for _, want := range tc.grid {
 			if !slices.Contains(lines, want) {
 				t.Errorf("tier %q run %q: grid lacks %q:\n%s", tc.tier, tc.run, want, strings.Join(lines, "\n"))
@@ -252,31 +291,30 @@ func wideTitleSnapshot() board.Snapshot {
 
 // TestWideTitleKeepsTheColumns: titles of emoji and CJK text are cut by
 // cells, not runes, so the stage cells and the time stay in their columns:
-// in the grid at 100 columns, and in the by-name rows at 60.
+// in the tickets box at 100 columns, and in the by-name rows at 60.
 func TestWideTitleKeepsTheColumns(t *testing.T) {
 	lines := strings.Split(Render(wideTitleSnapshot(), 100, 40, frameNow(), false), "\n")
 	for _, id := range []string{"T-1", "T-2"} {
 		line := ""
 		for _, l := range lines {
-			if strings.HasPrefix(l, id+" ") {
+			if strings.Contains(l, " "+id+" ") {
 				line = l
 				break
 			}
 		}
 		if line == "" {
-			t.Fatalf("%s: no grid row:\n%s", id, strings.Join(lines, "\n"))
+			t.Fatalf("%s: no box row:\n%s", id, strings.Join(lines, "\n"))
 		}
-		row := strings.TrimRight(line, " ")
-		if !strings.HasSuffix(row, "5m09s") {
-			t.Errorf("%s: grid row lost the time column: %q", id, row)
+		if !strings.HasSuffix(line, "5m09 │") {
+			t.Errorf("%s: box row lost the total column: %q", id, line)
 		}
-		for _, mark := range []string{"✓", "▸", "·", "-"} {
-			if !strings.Contains(row, mark) {
-				t.Errorf("%s: grid row lost a stage cell %q: %q", id, mark, row)
+		for _, mark := range []string{"✓", "▸", "·", "–"} {
+			if !strings.Contains(line, mark) {
+				t.Errorf("%s: box row lost a stage cell %q: %q", id, mark, line)
 			}
 		}
-		if w := Cells(row); w != 99 {
-			t.Errorf("%s: grid row is %d cells, want 99: %q", id, w, row)
+		if w := Cells(line); w != 100 {
+			t.Errorf("%s: box row is %d cells, want the pane's 100: %q", id, w, line)
 		}
 	}
 	lines = strings.Split(Render(wideTitleSnapshot(), 60, 20, frameNow(), false), "\n")
