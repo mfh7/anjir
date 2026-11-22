@@ -13,7 +13,8 @@ import (
 
 // The odd check of the seat panes (D-563, DEGEN1c1): the observer runs the run
 // panes' detector on the manager and the architect pane and reports what
-// counted in TickResult.SeatOdd. Nothing acts on that report in this part.
+// counted in TickResult.SeatOdd. What the observer then does with a sighting is
+// pinned by TestObserverSeatOddActs (DEGEN1c2).
 
 // oddSeatSettings is a seat settings fake for the odd check: values, and an
 // error for a key. A test changes the values between ticks.
@@ -321,4 +322,133 @@ func TestObserverSeatOddOffWithoutSeatsOrPanes(t *testing.T) {
 	if len(warnings) != 0 {
 		t.Fatalf("warnings = %v, want none", warnings)
 	}
+}
+
+// oddActPanes is the pane client fake of the seat odd action: one screen for the
+// input-line guard, the panes it read and interrupted, and one error for each
+// kind of call.
+type oddActPanes struct {
+	screen       string
+	readErr      error
+	interruptErr error
+	reads        []string
+	interrupted  []string
+}
+
+func (p *oddActPanes) ReadANSI(_ context.Context, pane string, _ int) (string, error) {
+	p.reads = append(p.reads, pane)
+	if p.readErr != nil {
+		return "", p.readErr
+	}
+	return p.screen, nil
+}
+
+func (p *oddActPanes) Interrupt(_ context.Context, pane string) error {
+	if p.interruptErr != nil {
+		return p.interruptErr
+	}
+	p.interrupted = append(p.interrupted, pane)
+	return nil
+}
+
+// tasklessRowLines returns the lines of the taskless rows a recorder holds.
+func tasklessRowLines(r *loopRecorder) []string {
+	var out []string
+	for _, row := range r.rows {
+		if row.task == "" {
+			out = append(out, row.line)
+		}
+	}
+	return out
+}
+
+// seatOddActObserver builds an observer of the seat odd fixture whose seat
+// observer writes to rows, and hands each sighting to panes through the loop's
+// own WithOdd, so the dry-run marker the loop passes is the one under test.
+func seatOddActObserver(f *seatOddFixture, rows *loopRecorder, panes *oddActPanes, dryRun bool) {
+	f.obs.seats = seat.New(seat.Config{
+		Settings: f.settings,
+		Seats:    seat.DefaultSeats("manager", "manager.pane", "architect", "architect.pane"),
+		Rows:     rows,
+	})
+	f.obs.WithOdd(panes, func(string) bool { return true }, dryRun)
+}
+
+// TestObserverSeatOddActs pins the hand-off of DEGEN1c2: each sighting the seat
+// detector reports is noticed once, and for O1 and O2 only it may send an Escape,
+// while O3 on a seat stays a notice (D-623). In dry-run mode the row says so and
+// no key goes (D-629).
+func TestObserverSeatOddActs(t *testing.T) {
+	o1 := strings.Join(oddPunctuationLines(oddTailLines), "\n")
+	working := PaneState{Exists: true, HasAgent: true, Status: "working"}
+	managerRow := "odd-output p-manager O1: degenerate output in the manager pane; interrupted"
+	architectRow := "odd-output p-architect O3: frozen behind a timer in the architect pane; frozen screen: notice only"
+
+	t.Run("O1 is interrupted and O3 is only noticed", func(t *testing.T) {
+		f := newSeatOddFixture(t)
+		panes := &oddActPanes{}
+		rows := &loopRecorder{}
+		seatOddActObserver(f, rows, panes, false)
+		f.panes.states["p-manager"] = working
+		f.panes.states["p-architect"] = working
+		f.panes.tails["p-manager"] = o1
+
+		for i := 1; i <= 13; i++ {
+			// The architect's only change is its timer, which the O3 hash masks.
+			f.panes.tails["p-architect"] = fmt.Sprintf("✻ Thinking… (%ds)", (i-1)*30)
+			res := f.tick(t)
+			switch i {
+			case 3:
+				if len(panes.interrupted) != 1 || panes.interrupted[0] != "p-manager" {
+					t.Fatalf("tick 3: interrupts = %v, want exactly [p-manager]", panes.interrupted)
+				}
+				if got := tasklessRowLines(rows); len(got) != 1 || got[0] != managerRow {
+					t.Fatalf("tick 3: rows = %q, want [%q]", got, managerRow)
+				}
+				want := SeatOddSighting{Seat: "manager", Pane: "p-manager", Kind: oddDegenerate}
+				if len(res.SeatOdd) != 1 || res.SeatOdd[0] != want {
+					t.Fatalf("tick 3: SeatOdd = %v, want [%v]", res.SeatOdd, want)
+				}
+			case 13:
+				want := SeatOddSighting{Seat: "architect", Pane: "p-architect", Kind: oddFrozen}
+				if len(res.SeatOdd) != 1 || res.SeatOdd[0] != want {
+					t.Fatalf("tick 13: SeatOdd = %v, want [%v]", res.SeatOdd, want)
+				}
+			}
+		}
+		// The architect got the notice row and no key, and no screen was read
+		// for it.
+		got := tasklessRowLines(rows)
+		if got[len(got)-1] != architectRow {
+			t.Fatalf("last row = %q, want the architect's %q", got[len(got)-1], architectRow)
+		}
+		if strings.Contains(strings.Join(panes.reads, "|"), "p-architect") {
+			t.Fatalf("reads = %v, want none of the architect pane", panes.reads)
+		}
+		for _, pane := range panes.interrupted {
+			if pane != "p-manager" {
+				t.Fatalf("interrupts = %v, want the manager only", panes.interrupted)
+			}
+		}
+	})
+
+	t.Run("dry-run writes the marked row and sends no key", func(t *testing.T) {
+		f := newSeatOddFixture(t)
+		panes := &oddActPanes{}
+		rows := &loopRecorder{}
+		seatOddActObserver(f, rows, panes, true)
+		f.panes.states["p-manager"] = working
+		f.panes.tails["p-manager"] = o1
+
+		for i := 1; i <= 3; i++ {
+			f.tick(t)
+		}
+		if len(panes.reads) != 0 || len(panes.interrupted) != 0 {
+			t.Fatalf("reads = %v, interrupts = %v; want none in dry-run mode", panes.reads, panes.interrupted)
+		}
+		want := []string{"odd-output p-manager O1: degenerate output in the manager pane; dry-run: not interrupted [dry-run]"}
+		if got := tasklessRowLines(rows); strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Fatalf("rows = %q, want %q", got, want)
+		}
+	})
 }

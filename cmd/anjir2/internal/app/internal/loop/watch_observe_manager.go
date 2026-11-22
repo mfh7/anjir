@@ -48,7 +48,8 @@ func (o *Observer) observeManager(ctx context.Context, now time.Time, warnings *
 // observeManagerDialog reads the dialog of the MANAGER pane (D-98). Nothing is
 // read unless the manager pane is blocked: the screen tail is taken only then,
 // the way a run is observed, and turned into a question with dialog.FromTail and
-// no worktree. The architect pane is never asked for its state or its tail. A
+// no worktree. The manager dialog step never asks the architect pane for its
+// state or its tail; the seat odd check (watch_odd_seat.go) reads both. A
 // state error is a warning and reads as "not blocked"; an unreadable tail is
 // reported to the executor, which fails closed.
 func (o *Observer) observeManagerDialog(ctx context.Context, warnings *[]string) *ManagerDialog {

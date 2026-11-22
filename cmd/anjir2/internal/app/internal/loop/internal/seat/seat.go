@@ -110,6 +110,13 @@ type Seats struct {
 	apiEpisode map[string]string
 	apiTicked  bool
 
+	// The odd-output notice and its guarded Escape (odd_act.go), set by WithOdd:
+	// oddPanes reads the input line and sends the key, oddGuard decides whether
+	// that line is clear, and oddDryMarker ends every odd row in dry-run mode.
+	oddPanes     OddPanes
+	oddGuard     InputGuard
+	oddDryMarker string
+
 	jobs   map[jobKey]*jobMark
 	warned map[string]bool
 }

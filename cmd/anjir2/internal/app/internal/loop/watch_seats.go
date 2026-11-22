@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop/internal/seat"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 	"github.com/mfh7/anjir/v2/internal/deliver"
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/ledger"
@@ -165,4 +166,19 @@ func (o *Observer) WithNotify(cmd string, run seat.NotifyRunner) {
 // seat.ExecNotify.
 func NotifyRun(ctx context.Context, argv []string, env []string) error {
 	return seat.ExecNotify(ctx, argv, env)
+}
+
+// WithOdd turns on the notice of a seat's odd output and the guarded Escape that
+// may follow it (DEGEN1c2); see seat.Seats.WithOdd. panes is the owned client, a
+// nil guard is InputClear, and dryRun passes the watchdog's dry-run marker to the
+// seat observer, so a dry-run watchdog writes its rows marked and sends no key.
+func (o *Observer) WithOdd(panes seat.OddPanes, guard seat.InputGuard, dryRun bool) {
+	if o.seats == nil {
+		o.seats = seat.New(seat.Config{Manager: o.manager})
+	}
+	marker := ""
+	if dryRun {
+		marker = watchdog.DryRunMarker
+	}
+	o.seats.WithOdd(panes, guard, marker)
 }

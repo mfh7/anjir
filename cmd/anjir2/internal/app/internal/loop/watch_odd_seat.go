@@ -1,21 +1,25 @@
 package loop
 
-// The odd check of the seat panes (D-563, D-565, DEGEN1c1). The observer runs
-// the same detector on the manager and the architect pane that it runs on every
-// run pane (odd.go), with the same reads: the pane state every tick, and its
-// tail only while the pane works. What it finds is reported in
-// TickResult.SeatOdd. Nothing acts on that report yet; DEGEN1c2 is the part
-// that notices and interrupts.
+// The odd check of the seat panes (D-563, D-565, DEGEN1c1) and its action
+// (DEGEN1c2). The observer runs the same detector on the manager and the
+// architect pane that it runs on every run pane (odd.go), with the same reads:
+// the pane state every tick, and its tail only while the pane works. What it
+// finds is reported in TickResult.SeatOdd, and each sighting is handed to the
+// seat observer, which notices it and, for O1 and O2, may send an Escape
+// (odd_act.go).
 
 import (
 	"context"
 	"fmt"
 	"time"
+
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop/internal/seat"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 )
 
 // SeatOddSighting is one odd behaviour that counted on one seat pane on this
 // tick: the seat, its pane and the kind (oddDegenerate, oddCycling or
-// oddFrozen). DEGEN1c2 acts on it; nothing reads it yet.
+// oddFrozen). actSeatOdd turns each sighting into one seat.OddNotice.
 type SeatOddSighting struct {
 	Seat string
 	Pane string
@@ -83,4 +87,32 @@ func (o *Observer) observeSeatOdd(ctx context.Context, now time.Time, warnings *
 		}
 	}
 	return out
+}
+
+// actSeatOdd hands each odd sighting of this tick to the seat observer, which
+// runs the notify command, writes the odd row and may send an Escape
+// (DEGEN1c2). The loop builds the row's mark, since the seat package may not
+// import the watchdog package that names it. A sighting with an unknown kind is
+// skipped, so no row exists that a reader could not match, and O3 is marked as
+// the notice-only kind (D-623).
+func (o *Observer) actSeatOdd(ctx context.Context, now time.Time, odd []SeatOddSighting, warnings *[]string) {
+	if len(odd) == 0 {
+		return
+	}
+	notices := make([]seat.OddNotice, 0, len(odd))
+	for _, s := range odd {
+		what, known := oddWhat(s.Kind)
+		if !known {
+			continue
+		}
+		notices = append(notices, seat.OddNotice{
+			Seat:         s.Seat,
+			Pane:         s.Pane,
+			Kind:         s.Kind,
+			What:         what,
+			Mark:         watchdog.EventOdd + " " + s.Pane + " " + s.Kind + ": " + what,
+			MayInterrupt: s.Kind != oddFrozen,
+		})
+	}
+	o.seats.ActOdd(ctx, now, notices, warnings)
 }

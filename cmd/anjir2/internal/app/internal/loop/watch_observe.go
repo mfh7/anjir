@@ -132,7 +132,8 @@ type TickResult struct {
 	// nil when none.
 	Odd []OddSighting
 	// SeatOdd names the seat panes whose odd behaviour counted on this tick
-	// (DEGEN1c1), nil when none. DEGEN1c2 acts on it; nothing reads it yet.
+	// (DEGEN1c1), nil when none. Each sighting is noticed, and for O1 and O2 it
+	// may send an Escape (DEGEN1c2).
 	SeatOdd []SeatOddSighting
 }
 
@@ -160,8 +161,9 @@ type runSeen struct {
 }
 
 // Observer turns the real world (ledger, herdr, report inbox) into a
-// watchdog.Input. It starts no loop; the only effects it has are the seat
-// background-job records and the job notices and escalate of D-16 (package seat).
+// watchdog.Input. It starts no loop; the effects it has are the seat
+// background-job records and the job notices and escalate of D-16, and the seat
+// odd notice and guarded Escape of DEGEN1c2 (package seat).
 // The first sighting of
 // a pane starts that pane's silence clock at the observer's now, so a run seen
 // for the first time needs a full StallAfter of observed silence before it can
@@ -304,8 +306,10 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 	// episode, in every watchdog mode, and nothing when notify_cmd is empty.
 	o.seats.ObserveBlocked(ctx, now, &warnings)
 	// The odd detector on the seat panes (D-563, DEGEN1c1): the same detector
-	// the run panes get, reported for DEGEN1c2 and with no effect of its own.
+	// the run panes get. Each sighting is then noticed and, for O1 and O2, may
+	// send an Escape (DEGEN1c2).
 	seatOdd := o.observeSeatOdd(ctx, now, &warnings)
+	o.actSeatOdd(ctx, now, seatOdd, &warnings)
 	managerDialog := o.observeManagerDialog(ctx, &warnings)
 	openTasks, openOK := o.observeOpenTasks(&warnings)
 	// The all-idle row reads the seat background settings, so it follows ObserveJobs.

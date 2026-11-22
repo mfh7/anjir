@@ -160,6 +160,11 @@ func (a *App) watchdogLoop(l *ledger.Ledger, repo string, p config.Project, opts
 	// The notice of a blocked seat episode (D-75 Q2): the project's notify_cmd, empty
 	// by default, and the real runner. It runs in every mode, like the job notices.
 	observer.WithNotify(p.NotifyCmd, loop.NotifyRun)
+	// The notice of a seat's odd output and, for O1 and O2, the Escape that may
+	// follow it (DEGEN1c2): the owned client reads the input line and sends the
+	// key, a nil guard is the real input-line rule, and opts.DryRun keeps the key
+	// out in dry-run mode.
+	observer.WithOdd(client, nil, opts.DryRun)
 	return &loop.Loop{
 		Observer:   observer,
 		Evaluate:   watchdog.Evaluate,
