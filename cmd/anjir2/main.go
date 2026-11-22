@@ -28,6 +28,8 @@ Commands:
                              cap (needs --decision; the decision must name it)
                              --decision D-n  (required with any harness, model or effort
                              override above; the decision must name each value)
+                             --quota-ok D-n  run although a lane is under its quota ask line, after
+                             the user answered D-n
                              --scope a/,b.md  the paths the task may change, relative to the repo root
                              (a file, or a dir with or without a trailing slash; a change outside them
                              gets one fix round, then the task stops and nothing lands; default: no limit)

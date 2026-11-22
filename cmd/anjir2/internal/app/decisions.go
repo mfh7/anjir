@@ -50,6 +50,14 @@ func (a *App) AddOpenDecision(repo, question, why string) (int64, error) {
 		return 0, err
 	}
 	defer l.Close()
+	return a.openDecisionIn(repo, l, question, why)
+}
+
+// openDecisionIn records an open decision in an already open ledger and sends
+// its two notices: one desktop notification to the user and one line to the
+// architect pane. Both are best effort: no pane, a failed send or a timeout
+// never fails the command.
+func (a *App) openDecisionIn(repo string, l *ledger.Ledger, question, why string) (int64, error) {
 	id, err := l.AddOpenDecision(question, why)
 	if err != nil {
 		return 0, err

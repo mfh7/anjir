@@ -12,6 +12,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/quota"
 )
 
 var errNoBriefLane = errors.New("no reviewer lane for the brief review")
@@ -30,8 +31,11 @@ func (a *App) briefLane(ctx context.Context, l *ledger.Ledger, p config.Project,
 	} else if req.Tier != flow.TierReviewed && req.BriefReviewer == (flow.Lane{}) {
 		lane, actor, err := a.fillLaneFallback(ctx, l, p, flow.Lane{}, seat, "", nil, lanekeys.OtherLanes(p.Roster, worker), func() error { return errNoBriefLane })
 		// A seat lane with no quota left falls back to the roster; with no lane
-		// left the brief round has no reviewer.
-		if errors.Is(err, errQuotaEmpty) {
+		// left the brief round has no reviewer: a lane with 0 percent left, or
+		// one under its ask line with no fallback. The run still starts, and the
+		// flow reports the skip.
+		var under *quota.UnderError
+		if errors.Is(err, errQuotaEmpty) || errors.As(err, &under) {
 			fmt.Fprintf(a.stderr(), "%v; the brief round has no reviewer\n", err)
 		}
 		// No lane on another model is no reviewer for the brief: the run still

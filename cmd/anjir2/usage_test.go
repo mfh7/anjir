@@ -77,3 +77,13 @@ func TestUsageNamesContinueDetach(t *testing.T) {
 		}
 	}
 }
+
+// TestUsageListsQuotaOK: the help text names the run flag that runs a lane
+// under its quota ask line after the user answered.
+func TestUsageListsQuotaOK(t *testing.T) {
+	for _, want := range []string{"--quota-ok D-n", "under its quota ask line"} {
+		if !strings.Contains(usage, want) {
+			t.Errorf("usage lacks %q:\n%s", want, usage)
+		}
+	}
+}

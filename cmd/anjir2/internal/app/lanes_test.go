@@ -79,17 +79,26 @@ func TestRunRosterLaneSkippedByQuota(t *testing.T) {
 	}
 }
 
-func TestRunNoRosterLaneQualifiesRefuses(t *testing.T) {
+// TestRunNoRosterLaneQualifiesAsksUser: when no roster lane is at or above its
+// ask line, the run records one open decision and starts nothing (D-661 U2 a).
+func TestRunNoRosterLaneQualifiesAsksUser(t *testing.T) {
 	var stderr bytes.Buffer
 	quota := quotaScript(t, `echo 5`)
 	a, _, repo := rosterRepo(t, quota, rosterLane("claude", "m1"), &stderr)
 
 	_, err := a.Run(context.Background(), repo, flow.Request{Title: "Roster", Prompt: "work"})
-	if err == nil || !strings.Contains(err.Error(), "no lane at or above its ask line") {
-		t.Fatalf("Run error = %v, want no lane at or above its ask line", err)
+	if err == nil || !strings.Contains(err.Error(), "waiting on D-1") {
+		t.Fatalf("Run error = %v, want the ask step naming D-1", err)
 	}
 	if tasks, err := a.List(repo); err != nil || len(tasks) != 0 {
 		t.Fatalf("tasks = %+v, %v; want none", tasks, err)
+	}
+	ds, err := openLedger(t, repo).Decisions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ds) != 1 || !ds[0].Open || !strings.HasPrefix(ds[0].Question, `quota: run "Roster":`) {
+		t.Fatalf("decisions = %+v, want one open quota question of this run", ds)
 	}
 }
 

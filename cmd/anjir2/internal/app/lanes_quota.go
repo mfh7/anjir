@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/mfh7/anjir/v2/internal/config"
@@ -30,26 +31,46 @@ func (a *App) quotaReader(p config.Project) quota.Reader {
 
 // askBelow is the ask line a pick judges a lane by: the project's quota_ask for
 // the lane's model, which is 10 unless [models."<model>"] sets it (D-391,
-// D-398).
+// D-398). With the user's answer (--quota-ok D-n) no lane asks, so the pick
+// only skips a lane with 0 percent left (D-661 U2 a).
 func (a *App) askBelow(p config.Project) func(model string) int {
+	if a.quotaOK > 0 {
+		return nil
+	}
 	return p.QuotaAsk
 }
 
+// askLine is the ask line of one lane's model: 0 with the user's answer, so no
+// lane is under its line for this run.
+func (a *App) askLine(p config.Project, model string) int {
+	if below := a.askBelow(p); below != nil {
+		return below(model)
+	}
+	return 0
+}
+
 // givenLane checks a lane that a flag, a ledger setting or the seat file named,
-// before the launch. A lane that is readable is kept even under its ask line:
-// the ask step is QCHK2b. A read that fails warns and keeps the lane, so a
-// broken check never refuses a launch (D-395 a). A lane with no quota left
-// falls back to the first candidate that is not the same lane, in roster order
-// (D-391 a, D-405 b); with no candidate left the launch is refused. The bool
+// before the launch. A lane at or above its ask line is kept, and a read that
+// fails warns and keeps the lane, so a broken check never refuses a launch
+// (D-395 a). A lane with no quota left, or one under its ask line, falls back
+// to the first candidate that is not the same lane, in roster order (D-391 a,
+// D-394 i, D-405 b); with no candidate left the launch waits for the user's
+// answer, or is refused when the lane has no quota left at all. The bool
 // reports a fallback lane.
 func (a *App) givenLane(ctx context.Context, p config.Project, lane flow.Lane, candidates []config.Lane) (flow.Lane, bool, error) {
-	verdict, _, readErr := quota.Judge(ctx, a.quotaReader(p), config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort})
+	verdict, reading, readErr := quota.Judge(ctx, a.quotaReader(p), config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort})
+	under := quota.Under{Lane: config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort}, Reading: reading}
 	switch verdict {
-	case quota.Unchecked, quota.Readable:
+	case quota.Unchecked:
 		return lane, false, nil
 	case quota.Unreadable:
 		fmt.Fprintf(a.stderr(), "warning: %s: quota unreadable, launching anyway: %v\n", laneName(lane), readErr)
 		return lane, false, nil
+	case quota.Readable:
+		under.Line = a.askLine(p, lane.Model)
+		if reading.Percent >= under.Line {
+			return lane, false, nil
+		}
 	}
 	rest := make([]config.Lane, 0, len(candidates))
 	for _, c := range candidates {
@@ -60,12 +81,39 @@ func (a *App) givenLane(ctx context.Context, p config.Project, lane flow.Lane, c
 	}
 	rest = a.dropOffLanes(p, rest)
 	if len(rest) == 0 {
-		return lane, false, fmt.Errorf("quota: %s has %w and no roster lane to fall back to", laneName(lane), errQuotaEmpty)
+		// A lane with no quota left keeps QCHK1's refusal: nobody can run it.
+		if verdict == quota.Empty {
+			return lane, false, fmt.Errorf("quota: %s has %w and no roster lane to fall back to", laneName(lane), errQuotaEmpty)
+		}
+		return lane, false, &quota.UnderError{Lanes: []quota.Under{under}}
 	}
 	picked, err := a.pickLane(ctx, p, rest)
 	if err != nil {
+		var ue *quota.UnderError
+		if errors.As(err, &ue) {
+			return lane, false, &quota.UnderError{Lanes: append([]quota.Under{under}, ue.Lanes...)}
+		}
 		return lane, false, err
 	}
-	fmt.Fprintf(a.stderr(), "quota: %s has %v; falling back in roster order to %s\n", laneName(lane), errQuotaEmpty, laneName(picked))
+	if verdict == quota.Empty {
+		a.fallbackNotice(fmt.Sprintf("quota: %s has %v; falling back in roster order to %s", laneName(lane), errQuotaEmpty, laneName(picked)))
+	} else {
+		a.fallbackNotice(fmt.Sprintf("quota: %s has %d percent left, under its ask line %d; falling back in roster order to %s", laneName(lane), reading.Percent, under.Line, laneName(picked)))
+	}
 	return flow.Lane{Harness: picked.Harness, Model: picked.Model, Effort: picked.Effort}, true, nil
+}
+
+// fallbackNotice prints one fallback line and sends the run's one desktop
+// notice to the user, so a replaced lane reaches the user directly (E1 O3 b).
+// A second fallback in the same run only prints: the user saw the first one.
+func (a *App) fallbackNotice(line string) {
+	fmt.Fprintf(a.stderr(), "%s\n", line)
+	if a.fallbackNotified || a.runRepo == "" {
+		return
+	}
+	a.fallbackNotified = true
+	ctx, cancel := context.WithTimeout(context.Background(), openDecisionTimeout)
+	defer cancel()
+	title := fmt.Sprintf("anjir2 %s: a lane fell back", filepath.Base(a.runRepo))
+	_ = decisionUserNotifier(a, a.runRepo).ShowNotification(ctx, title, strings.TrimPrefix(line, "quota: "))
 }

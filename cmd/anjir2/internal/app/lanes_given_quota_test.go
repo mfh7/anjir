@@ -127,13 +127,13 @@ func TestRunFlagWriterAtZeroNoFallbackRefuses(t *testing.T) {
 	}
 }
 
-// TestRunFlagWriterUnderThresholdKept: a given lane above zero is kept whatever
-// the threshold says; the ask line for a low lane is a later part.
-func TestRunFlagWriterUnderThresholdKept(t *testing.T) {
+// TestRunFlagWriterUnderAskLineFallsBack: a given lane above zero but under
+// its ask line falls back to the roster lane at or above its line (D-405 b).
+func TestRunFlagWriterUnderAskLineFallsBack(t *testing.T) {
 	testenv.TempDir(t)
 	var stderr bytes.Buffer
-	_, f, repo := rosterRepo(t, "", rosterLane("claude", "m1"), &stderr)
-	a := quotaApp(t, f, &stderr, newQuotaRead(map[string]int{"claude/m1": 5}, nil))
+	_, f, repo := rosterRepo(t, "", rosterLane("claude", "m1")+rosterLane("pi", "m2"), &stderr)
+	a := quotaApp(t, f, &stderr, newQuotaRead(map[string]int{"claude/m1": 5, "pi/m2": 80}, nil))
 	f.onRun = workerCommitsAndReports(t, a, repo)
 
 	id, err := a.Run(context.Background(), repo, flow.Request{Title: "Low", Prompt: "work", Harness: "claude", Model: "m1"})
@@ -144,11 +144,11 @@ func TestRunFlagWriterUnderThresholdKept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(runs) != 1 || runs[0].Harness != "claude" || runs[0].Model != "m1" {
-		t.Fatalf("runs = %+v, want one run on claude/m1", runs)
+	if len(runs) != 1 || runs[0].Harness != "pi" || runs[0].Model != "m2" {
+		t.Fatalf("runs = %+v, want one run on pi/m2", runs)
 	}
-	if stderr.String() != "" {
-		t.Errorf("stderr = %q, want no quota line", stderr.String())
+	if want := "quota: claude/m1 has 5 percent left, under its ask line 10; falling back in roster order to pi/m2\n"; !strings.Contains(stderr.String(), want) {
+		t.Errorf("stderr = %q, want %q", stderr.String(), want)
 	}
 }
 

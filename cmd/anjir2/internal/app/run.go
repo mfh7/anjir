@@ -30,6 +30,7 @@ var architectFeedInterval = 3 * time.Second
 // table, the report inbox under .anjir2, the running executable). It returns
 // the task ID, also on handled failures, like flow.Run.
 func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, error) {
+	a.beginRun(repo)
 	p, err := config.Load(repo)
 	if err != nil {
 		return "", err
@@ -59,6 +60,13 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 			return "", err
 		}
 		l.SetNewTaskDecision(decision)
+	}
+
+	// The user's own answer to a quota question lets this one run go under its
+	// ask line; a bad answer starts nothing (D-391, D-661 U2 a).
+	prefix := runQuotaPrefix(req.Title)
+	if a.quotaOK, err = a.checkQuotaOK(l, prefix); err != nil {
+		return "", err
 	}
 
 	// Warn when the brief names an identifier the scope defines and files
@@ -93,11 +101,11 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 	}
 	req, err = a.resolveRequest(ctx, l, p, req)
 	if err != nil {
-		return "", err
+		return "", a.askUnder(repo, l, prefix, err)
 	}
 	req, err = a.briefLane(ctx, l, p, req)
 	if err != nil {
-		return "", err
+		return "", a.askUnder(repo, l, prefix, err)
 	}
 	markNamedReviewer(&req, flags, decision)
 	d, err := a.flowDeps(l, repo, p, hc)
@@ -117,7 +125,13 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 		a.runArchitectFeed(feedCtx, architectSender(repo, hc, l), l, feedLog)
 	}()
 
+	if a.quotaOK > 0 {
+		_ = l.SetSetting(quotaOKKey(a.quotaOK), "run")
+	}
 	id, err := flow.Run(ctx, d, repo, p, req)
+	if a.quotaOK > 0 && id != "" {
+		_ = l.SetSetting(quotaOKKey(a.quotaOK), id)
+	}
 
 	// Stop the feed goroutine and wait for it to finish before the final flush.
 	feedCancel()

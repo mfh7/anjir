@@ -82,6 +82,9 @@ type Opts struct {
 	// Decision is the decision (D-n or n) that backs the lane overrides of a
 	// run; not read when SkipOverrideGuard is set.
 	Decision string
+	// QuotaOK is the user's answer (D-n) that lets this run go under a lane's
+	// quota ask line; empty means no answer (D-391, D-661 U2 a).
+	QuotaOK string
 	// Alive reports whether a pid names a live process; nil means the real
 	// kernel check. Tests inject a fake so a dead lock owner is deterministic.
 	Alive watchdogstate.AliveFunc
@@ -116,8 +119,21 @@ type Opts struct {
 // App is the operation registry: the only layer cmd and api call. One method
 // per operation; every method takes the repository it works on and returns
 // plain Go values or errors, never printing.
+//
+// An App also keeps the state of the run in flight: its repository, its one
+// fallback notice and its --quota-ok answer (see beginRun). A process runs one
+// run at a time.
 type App struct {
 	opts Opts
+	// runRepo is the repository of the run in flight, so the fallback notice
+	// reaches the user through its pane client.
+	runRepo string
+	// fallbackNotified marks the run's one fallback notice as sent: a second
+	// replaced lane only prints its line.
+	fallbackNotified bool
+	// quotaOK is the decision that lets the run in flight go under its ask
+	// line; 0 means none.
+	quotaOK int64
 }
 
 // New returns an App wired per opts.

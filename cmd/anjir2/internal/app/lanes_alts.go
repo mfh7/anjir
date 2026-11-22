@@ -30,8 +30,9 @@ func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Proje
 	var alts []flow.Lane
 	seen := []string{laneID(primary)}
 	// add passes the filters and the dedup, then judges the lane unless the
-	// fill read it already: an empty lane is dropped, an unreadable one is kept
-	// with a warning.
+	// fill read it already: an empty lane is dropped, a lane under its ask line
+	// is dropped (it would run later under its line without the user's answer),
+	// and an unreadable one is kept with a warning.
 	add := func(lane flow.Lane, checked bool) {
 		if lanekeys.SameModel(worker, lane) || checkSeatModels(p, reviewerSeat, lane) != nil {
 			return
@@ -44,11 +45,16 @@ func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Proje
 		}
 		seen = append(seen, id)
 		if !checked {
-			verdict, _, readErr := quota.Judge(ctx, a.quotaReader(p), config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort})
+			verdict, reading, readErr := quota.Judge(ctx, a.quotaReader(p), config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort})
 			switch verdict {
 			case quota.Empty:
 				fmt.Fprintf(a.stderr(), "quota: dropped reviewer alternative %s: %v\n", id, errQuotaEmpty)
 				return
+			case quota.Readable:
+				if line := a.askLine(p, lane.Model); reading.Percent < line {
+					fmt.Fprintf(a.stderr(), "quota: dropped reviewer alternative %s: %d percent, under its ask line %d\n", id, reading.Percent, line)
+					return
+				}
 			case quota.Unreadable:
 				fmt.Fprintf(a.stderr(), "warning: %s: quota unreadable, launching anyway: %v\n", id, readErr)
 			}
@@ -56,12 +62,18 @@ func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Proje
 		alts = append(alts, lane)
 	}
 	seatLane, actor, err := a.fillLaneWithActor(ctx, l, p, flow.Lane{}, reviewerSeat, "", nil, func() error { return errNoSeatLane })
-	if err != nil && !errors.Is(err, errNoSeatLane) && !errors.Is(err, errQuotaEmpty) {
-		return nil, err
-	}
-	if errors.Is(err, errQuotaEmpty) {
-		fmt.Fprintf(a.stderr(), "quota: dropped reviewer alternative %s: %v\n", laneID(seatLane), errQuotaEmpty)
-	} else if err == nil {
+	var under *quota.UnderError
+	if err != nil {
+		switch {
+		case errors.Is(err, errNoSeatLane):
+		case errors.Is(err, errQuotaEmpty):
+			fmt.Fprintf(a.stderr(), "quota: dropped reviewer alternative %s: %v\n", laneID(seatLane), errQuotaEmpty)
+		case errors.As(err, &under):
+			fmt.Fprintf(a.stderr(), "quota: dropped reviewer alternative %s: %s\n", underLaneID(under, seatLane), underReason(under.Lanes[0]))
+		default:
+			return nil, err
+		}
+	} else {
 		seatLane.Actor = actor
 		add(seatLane, true)
 	}
