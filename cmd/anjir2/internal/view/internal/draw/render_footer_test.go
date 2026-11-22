@@ -72,8 +72,8 @@ func TestWideFooterColorIsDim(t *testing.T) {
 
 // TestWideFooterFits: a short line drops the key hints whole from the right
 // end, three blanks between the two parts at least, and the tag always ends the
-// line; a frame with no pane names the size alone. A narrow frame keeps the
-// watchdog status line instead.
+// line; a frame with no pane names the size alone. A narrow frame ends with the
+// narrow footer instead.
 func TestWideFooterFits(t *testing.T) {
 	s, v := frameSnapshot(), View{Pane: "w8:p94"}
 	for _, c := range []struct {
@@ -109,15 +109,16 @@ func TestWideFooterFits(t *testing.T) {
 		}
 	}
 
-	// A narrow frame keeps the watchdog line, not the footer.
-	if last := footerLastLine(s, v, 60, 24); last != "watchdog: running (heartbeat 12s ago)" {
-		t.Errorf("narrow frame's last line = %q, want the watchdog line", last)
+	// A narrow frame ends with the narrow footer, not the wide one.
+	if last, want := footerLastLine(s, v, 60, 24), " ↑↓ select  enter details  q quit                     60×24"; last != want {
+		t.Errorf("narrow frame's last line = %q, want %q", last, want)
 	}
 }
 
-// TestWideFrameHasNoWatchdogLine: no wide frame holds the watchdog status line,
-// at any width from 61 to 140 and any height from 3 to 50; the narrow frame
-// keeps it, and a stale watchdog is still marked right above the tasks.
+// TestWideFrameHasNoWatchdogLine: no frame holds the watchdog status line, at
+// any width from 61 to 140 and any height from 3 to 50; the narrow frame's last
+// line is the narrow footer, and a stale watchdog is still marked right above
+// the tasks.
 func TestWideFrameHasNoWatchdogLine(t *testing.T) {
 	s := frameSnapshot()
 	for width := wideWidth; width <= 140; width++ {
@@ -129,12 +130,18 @@ func TestWideFrameHasNoWatchdogLine(t *testing.T) {
 			}
 		}
 	}
-	if lines := strings.Split(Render(s, 60, 24, frameNow(), false), "\n"); lines[len(lines)-1] != s.Watchdog.Line {
-		t.Errorf("narrow frame's last line = %q, want the watchdog line", lines[len(lines)-1])
+	lines := strings.Split(Render(s, 60, 24, frameNow(), false), "\n")
+	if last, want := lines[len(lines)-1], plainText(narrowFooterParts(60, 24)); last != want {
+		t.Errorf("narrow frame's last line = %q, want the narrow footer %q", last, want)
+	}
+	for _, line := range lines {
+		if strings.HasPrefix(line, "watchdog: ") {
+			t.Errorf("the narrow frame draws the status line: %q", line)
+		}
 	}
 
 	s.Watchdog.Stale = true
-	lines := strings.Split(Render(s, 110, 40, frameNow(), false), "\n")
+	lines = strings.Split(Render(s, 110, 40, frameNow(), false), "\n")
 	idx := slices.Index(lines, s.Watchdog.Line)
 	if idx < 0 {
 		t.Fatalf("no stale marker above the tasks:\n%s", strings.Join(lines, "\n"))

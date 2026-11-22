@@ -104,20 +104,20 @@ func TestRenderColorKeepsPlainTextAtSizes(t *testing.T) {
 }
 
 // TestRenderOrphanSnapshotPlain60x14 is the compact frame of the orphan snapshot,
-// for the record of the frame at 60 by 14. Five DONE tasks are newer than every
-// CLOSED task, so the landed line has no closed part.
+// for the record of the frame at 60 by 14: the two header lines, the narrow
+// strip, the by-name rows and the narrow footer.
 func TestRenderOrphanSnapshotPlain60x14(t *testing.T) {
 	want := strings.Join([]string{
-		"ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off",
-		"seats ? mgr  ✗ arch  ● writer ×2  ○ reviewer",
+		"ʕ•ᴥ•ʔ shop                                             14:05",
+		"watchdog ○ off",
+		" NEEDS YOU 1    ▸ 2 running",
 		"T-4 ✗ verify  fix the login                           5m09s",
 		"    └ stopped: verify: blocking, the retry never clears th…",
 		"T-6 ▸ test    add the board                           1m09s",
 		"    └ code-writer pi/qwen · test running",
 		"T-7 ▸ write   tidy the ledger notes and the board d…  0m29s",
 		"    └ code-writer opencode/nemotron · writing",
-		"landed  T-3 · T-13 · T-2 · T-12 · T-1",
-		"watchdog: running (heartbeat 12s ago)",
+		" ↑↓ select  enter details  q quit                     60×14",
 	}, "\n")
 	if got := Render(orphanSnapshot(), 60, 14, frameNow(), false); got != want {
 		t.Errorf("frame 60x14 mismatch\n got:\n%s\nwant:\n%s", got, want)

@@ -188,12 +188,13 @@ func checkWindow(t *testing.T, s board.Snapshot, v View, room int) {
 // TestApplyTopFollowsTheSelection: on a list longer than the room, Top follows
 // the selection down and up, and moves only as far as it must. The body is one
 // row per task (no run, no "└" rows), so a list of 40 has 40 rows in a window
-// of 36.
+// of 35: the footer, the two header lines, the strip and the blank line under
+// the strip.
 func TestApplyTopFollowsTheSelection(t *testing.T) {
 	s := longList(40)
 	room := BodyRoom(s, 60, 40)
-	if room != 36 {
-		t.Fatalf("BodyRoom %d, want 36", room)
+	if room != 35 {
+		t.Fatalf("BodyRoom %d, want 35", room)
 	}
 	last := len(bodyLines(s, 0, time.Time{}, false, "", room)) - bodyWindow(false, room)
 	v := View{}.Place(s, 60, 40)

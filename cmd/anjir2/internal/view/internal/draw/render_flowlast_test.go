@@ -119,8 +119,8 @@ func TestFlowLastFailedStageIsRedWithName(t *testing.T) {
 }
 
 // TestFlowLastFewerThanThreeAndNone: what exists is drawn in the idle grid;
-// none, no grid and, at 60 cells where the frame is narrow, the landed line
-// alone.
+// none, no grid and, at 60 cells where the frame is narrow, no landed line: the
+// line itself is built by landedRow.
 func TestFlowLastFewerThanThreeAndNone(t *testing.T) {
 	s := idleSnapshot()
 	s.FlowLast = s.FlowLast[:1]
@@ -133,9 +133,13 @@ func TestFlowLastFewerThanThreeAndNone(t *testing.T) {
 	if strings.Contains(text, "task  title") || strings.Contains(text, "T-4   fourth") {
 		t.Errorf("grid shown with no tickets:\n%s", text)
 	}
+	// The landed line is built by landedRow; no narrow frame draws it.
+	if got, want := lineText(landedRow(s, LineWidth(60)), LineWidth(60), false), "landed  T-4 · T-2 · T-1   closed  T-3"; got != want {
+		t.Errorf("landed line\n got: %q\nwant: %q", got, want)
+	}
 	narrow := RenderView(s, View{}, 60, 40, frameNow(), false)
-	if !strings.Contains(narrow, "landed  T-4 · T-2 · T-1   closed  T-3") {
-		t.Errorf("the narrow frame's landed line is gone:\n%s", narrow)
+	if strings.Contains(narrow, "landed") {
+		t.Errorf("the narrow frame draws a landed line:\n%s", narrow)
 	}
 }
 
@@ -159,7 +163,7 @@ func TestFlowLastCompactUnchanged(t *testing.T) {
 
 // TestFlowLastSelection: the gutter is on the idle grid's by-name rows, and the
 // keys walk the tasks in drawn order, each ticket once; the landed line's ids
-// are not selectable.
+// are not selectable and no narrow frame draws the landed line.
 func TestFlowLastSelection(t *testing.T) {
 	s := idleSnapshot()
 	want := []string{"T-4", "T-3", "T-2"}
@@ -176,7 +180,7 @@ func TestFlowLastSelection(t *testing.T) {
 			title = append(title, l)
 		}
 	}
-	wantMarks := []string{"  T-4 ✓ land", "> T-3 ✗ test", "  T-2 ✓ land", "landed  T-1"}
+	wantMarks := []string{"  T-4 ✓ land", "> T-3 ✗ test", "  T-2 ✓ land"}
 	if len(title) != len(wantMarks) {
 		t.Fatalf("title rows %q", title)
 	}
@@ -199,26 +203,34 @@ func TestFlowLastSelection(t *testing.T) {
 }
 
 // TestTeamSeatDrawing: the strip draws marks and seat words only; no model, no
-// "model not observed", with or without a model.
+// "model not observed", with or without a model. The strip is read from
+// seatStrip, and no narrow frame draws a seat line.
 func TestTeamSeatDrawing(t *testing.T) {
 	team := []board.Member{
 		{Seat: "manager", Role: board.RoleManager, Agent: "claude", Model: "opus", ModelSource: "observed", State: "idle"},
 		{Seat: "architect", Role: board.RoleArchitect, Agent: "claude", Model: "sonnet", ModelSource: "configured", State: "idle"},
 		{Seat: "code-writer", Role: board.RoleWriter, Agent: "pi", State: "idle"},
 	}
-	s := board.Snapshot{Repo: "/r", Team: team}
-	plain := RenderView(s, View{}, 60, 40, frameNow(), false)
+	strip := stripFrame(team, 60)
 	for _, banned := range []string{"opus", "sonnet", "model not observed"} {
-		if strings.Contains(plain, banned) {
-			t.Errorf("strip shows %q:\n%s", banned, plain)
+		if strings.Contains(strip, banned) {
+			t.Errorf("strip shows %q:\n%s", banned, strip)
 		}
 	}
-	if !strings.Contains(plain, "seats ○ manager  ○ architect  ○ code-writer") {
-		t.Errorf("strip lacks its entries:\n%s", plain)
+	if !strings.Contains(strip, "seats ○ manager  ○ architect  ○ code-writer") {
+		t.Errorf("strip lacks its entries:\n%s", strip)
 	}
 	// A seat with neither a model nor an actor draws the same strip.
-	s.Team = []board.Member{{Seat: "manager", Role: board.RoleManager, Agent: "claude", State: "idle"}}
-	if got := RenderView(s, View{}, 60, 40, frameNow(), false); !strings.Contains(got, "seats ○ manager") || strings.Contains(got, "\x1b") {
-		t.Errorf("plain frame:\n%q", got)
+	one := []board.Member{{Seat: "manager", Role: board.RoleManager, Agent: "claude", State: "idle"}}
+	if got := stripFrame(one, 60); !strings.Contains(got, "seats ○ manager") {
+		t.Errorf("one-seat strip: %q", got)
+	}
+	// No narrow frame draws a seat line, with or without a model.
+	s := board.Snapshot{Repo: "/r"}
+	for _, frameTeam := range [][]board.Member{team, one} {
+		s.Team = frameTeam
+		if got := RenderView(s, View{}, 60, 40, frameNow(), false); strings.Contains(got, "seats") {
+			t.Errorf("the narrow frame draws a seat line:\n%s", got)
+		}
 	}
 }

@@ -204,17 +204,30 @@ func TestWideHeaderStates(t *testing.T) {
 	}
 }
 
-// TestNarrowHeaderUnchanged: at 60 and 40 columns the first line is main's
-// narrow header, byte for byte: the logo, the repository, the version, the
-// branch, the test, the heartbeat and the disk, cut at width-1 cells.
+// TestNarrowHeaderUnchanged: at 60 and 40 columns the first two lines are the
+// narrow header's, byte for byte: the wide left group with the clock on the
+// first line, the test, the watchdog and the disk on the second, and the second
+// line dropping its left items when it is too short.
 func TestNarrowHeaderUnchanged(t *testing.T) {
-	want := map[int]string{
-		60: "ʕ•ᴥ•ʔ AnjiR!  🌿 main ↑2↓1 ✎3  ✔ test  🐕 12s  💾 18G",
-		40: "ʕ•ᴥ•ʔ AnjiR!  🌿 main ↑2↓1 ✎3  🐕 12s",
+	want := map[int][2]string{
+		60: {
+			"ʕ•ᴥ•ʔ anjir  main                                      14:05",
+			"✓ tests pass  watchdog ● on 12s  disk 18 GiB",
+		},
+		40: {
+			"ʕ•ᴥ•ʔ anjir  main                  14:05",
+			"watchdog ● on 12s  disk 18 GiB",
+		},
 	}
 	for width, w := range want {
-		if got := strings.Split(Render(headerSnap(), width, 24, headerNow(), false), "\n")[0]; got != w {
-			t.Errorf("%d cells\n got: %q\nwant: %q", width, got, w)
+		lines := strings.Split(Render(headerSnap(), width, 24, headerNow(), false), "\n")
+		if len(lines) < 2 {
+			t.Fatalf("%d cells: %d lines", width, len(lines))
+		}
+		for i, line := range lines[:2] {
+			if line != w[i] {
+				t.Errorf("%d cells, line %d\n got: %q\nwant: %q", width, i+1, line, w[i])
+			}
 		}
 	}
 }

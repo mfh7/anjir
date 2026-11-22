@@ -18,10 +18,11 @@ func watchdogFrame(w watchdogstate.Watchdog, now func() (board.Snapshot, time.Ti
 	return strings.Split(Render(s, 60, height, at, false), "\n")
 }
 
-// TestRenderWatchdogLineGolden: in a narrow frame the status line sits at the
-// bottom in all five states, and a stale one also stands above the first task
-// row: at 60 right above it, at 80 as the last row of the head section, with the
-// card box one blank row under it (a wide frame draws no status line).
+// TestRenderWatchdogLineGolden: no narrow frame draws the status line: the
+// narrow footer is the bottom line in all five states. A stale status line still
+// stands above the first task row: at 60 right above it, at 80 as the last row
+// of the head section, with the card box one blank row under it (a wide frame
+// draws no status line either).
 func TestRenderWatchdogLineGolden(t *testing.T) {
 	const (
 		running   = "watchdog: running (heartbeat 12s ago)"
@@ -46,10 +47,13 @@ func TestRenderWatchdogLineGolden(t *testing.T) {
 			if len(lines) > 24 {
 				t.Fatalf("frame has %d lines, want at most 24", len(lines))
 			}
-			if lines[len(lines)-1] != tt.w.Line {
-				t.Errorf("bottom line = %q, want %q", lines[len(lines)-1], tt.w.Line)
+			if last, want := lines[len(lines)-1], plainText(narrowFooterParts(60, 24)); last != want {
+				t.Errorf("bottom line = %q, want the narrow footer %q", last, want)
 			}
 			if !tt.w.Stale {
+				if slices.Contains(lines, tt.w.Line) {
+					t.Errorf("the frame draws the status line %q", tt.w.Line)
+				}
 				return
 			}
 			// Stale also stands above the first task row: the card box at 80
@@ -77,16 +81,16 @@ func TestRenderWatchdogLineGolden(t *testing.T) {
 	}
 }
 
-// TestRenderWatchdogLineTakesOneBodyRow: the status line costs exactly one row
-// of the body: the body room with the line is one less than without it.
+// TestRenderWatchdogLineTakesOneBodyRow: the status line costs the body no row:
+// no frame draws it, so the body room with the line is the room without it. The
+// name stays as the pin that no frame loses a row to the status line.
 func TestRenderWatchdogLineTakesOneBodyRow(t *testing.T) {
 	s, _ := fixture()
-	s.Activity = nil // the ledger line is full-layout only; drop it for the count
 	without := BodyRoom(s, 60, 17)
 	s.Watchdog = watchdogstate.Watchdog{Line: "watchdog: not running"}
 	with := BodyRoom(s, 60, 17)
-	if with != without-1 {
-		t.Errorf("BodyRoom with the line %d, without %d; want one row less", with, without)
+	if with != without {
+		t.Errorf("BodyRoom with the line %d, without %d; want the same room", with, without)
 	}
 }
 

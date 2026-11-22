@@ -108,27 +108,32 @@ func TestStripJobGivesUpBeforeTheSeat(t *testing.T) {
 
 // TestStripAPIErrorLabel: the manager's and the architect's entry carries
 // " api error: <label>" in red right after the seat; a worker never does, and
-// an empty label changes nothing.
+// an empty label changes nothing. The strip is read from seatStrip, since no
+// frame draws the seat strip any more.
 func TestStripAPIErrorLabel(t *testing.T) {
-	m := board.Member{Seat: "manager", Role: board.RoleManager, Agent: "claude", State: "idle", APIError: "usage_limit_reached"}
-	s := frameSnapshot()
-	s.Team = []board.Member{m}
-	frame := Render(s, 60, 40, frameNow(), true)
-	if !strings.Contains(frame, red+" api error: usage_limit_reached"+reset) {
-		t.Errorf("label not in red after the seat:\n%q", frame)
+	strip := func(team []board.Member, color bool) string {
+		return fit(seatStrip(team, LineWidth(60)), LineWidth(60), color)
 	}
-	if plain := Render(s, 60, 40, frameNow(), false); !strings.Contains(plain, "seats ○ manager api error: usage_limit_reached") {
-		t.Errorf("plain frame lacks the label: %q", plain)
+	m := board.Member{Seat: "manager", Role: board.RoleManager, Agent: "claude", State: "idle", APIError: "usage_limit_reached"}
+	if got := strip([]board.Member{m}, true); !strings.Contains(got, red+" api error: usage_limit_reached"+reset) {
+		t.Errorf("label not in red after the seat:\n%q", got)
+	}
+	if got := strip([]board.Member{m}, false); !strings.Contains(got, "seats ○ manager api error: usage_limit_reached") {
+		t.Errorf("plain strip lacks the label: %q", got)
 	}
 	arch := board.Member{Seat: "architect", Role: board.RoleArchitect, Agent: "claude", State: "idle", APIError: "503"}
-	s.Team = []board.Member{arch}
-	if frame := Render(s, 60, 40, frameNow(), true); !strings.Contains(frame, " api error: 503") {
-		t.Errorf("architect label missing:\n%q", frame)
+	if got := strip([]board.Member{arch}, true); !strings.Contains(got, " api error: 503") {
+		t.Errorf("architect label missing:\n%q", got)
 	}
 	worker := board.Member{Seat: "code-writer", Role: board.RoleWriter, Agent: "pi", State: "working", APIError: "503"}
-	s.Team = []board.Member{worker}
-	if frame := Render(s, 60, 40, frameNow(), true); strings.Contains(frame, "api error") {
-		t.Errorf("worker shows the label:\n%q", frame)
+	if got := strip([]board.Member{worker}, true); strings.Contains(got, "api error") {
+		t.Errorf("worker shows the label:\n%q", got)
+	}
+	// A narrow frame of the team draws no seat strip.
+	for _, row := range strings.Split(Render(frameSnapshot(), 60, 40, frameNow(), false), "\n") {
+		if strings.HasPrefix(row, "seats") {
+			t.Errorf("the narrow frame draws a seat strip: %q", row)
+		}
 	}
 }
 

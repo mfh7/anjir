@@ -130,8 +130,8 @@ func TestRenderLinesFitWidth(t *testing.T) {
 // TestRenderColorKeepsText: colors add escape codes around the same text; with
 // the codes removed the frame is the plain frame. At 80 cells the card head's
 // glyph and id take the stopped task's bold red, the now row names the seat in
-// the seat colour, and the strip's label is reverse red; at 60 the narrow frame
-// still draws the landed line, so the escalate kind color stays pinned there.
+// the seat colour, and the strip's label is reverse red; the escalate colour of
+// the ledger line is read from ledgerRow, since no frame draws the ledger line.
 func TestRenderColorKeepsText(t *testing.T) {
 	s, now := fixture()
 	plain := Render(s, 80, 20, now, false)
@@ -150,14 +150,12 @@ func TestRenderColorKeepsText(t *testing.T) {
 	if got := regexp.MustCompile(`\x1b\[[0-9;]*m`).ReplaceAllString(narrowColored, ""); got != narrowPlain {
 		t.Errorf("narrow colored text differs from the plain frame\n got: %q\nwant: %q", got, narrowPlain)
 	}
-	// The kind color of the ledger line: the narrow frame still draws it, and
-	// one entry of the escalate kind is enough to pin the color. The fixture's
-	// own escalate entry is the fourth newest, and only two entries fit in 59
-	// cells.
+	// The kind color of the ledger line: no frame draws it, so the line is read
+	// from ledgerRow. One entry of the escalate kind is enough to pin the color.
 	kind := s
 	kind.Activity = []board.Entry{{Time: at(14, 3, 0), Task: "T-4", Kind: "escalate", Line: "x"}}
-	if got := Render(kind, 60, 20, now, true); !strings.Contains(got, "\x1b[1;31m escalate") {
-		t.Error("narrow colored frame has no kind color")
+	if got := lineText(ledgerRow(kind, LineWidth(60), now), LineWidth(60), true); !strings.Contains(got, "\x1b[1;31m escalate") {
+		t.Error("ledger line has no kind color")
 	}
 	if strings.Contains(plain, "\x1b") || strings.Contains(narrowPlain, "\x1b") {
 		t.Error("plain frame contains an escape byte")
@@ -328,14 +326,13 @@ func closedSnapshot() board.Snapshot {
 }
 
 // TestRenderClosedTaskOnTheLandedLine: a closed task is drawn as its id on the
-// landed line, never cut, whatever its title says. The frame is 60 wide: a wide
-// frame draws no landed line.
+// landed line, never cut, whatever its title says. No frame draws the landed
+// line, so it is read from landedRow.
 func TestRenderClosedTaskOnTheLandedLine(t *testing.T) {
 	s := closedSnapshot()
 	s.Groups[0].Items[0].Title = strings.Repeat("x", 200)
-	frame := Render(s, 60, 24, at(14, 5, 9), false)
-	if got := lineWithPrefix(frame, "closed"); got != "closed  T-2" {
-		t.Errorf("landed line\n got: %q\nwant: %q", got, "closed  T-2")
+	if got, want := lineText(landedRow(s, LineWidth(60)), LineWidth(60), false), "closed  T-2"; got != want {
+		t.Errorf("landed line\n got: %q\nwant: %q", got, want)
 	}
 }
 

@@ -104,13 +104,15 @@ var kindSGR = map[string]string{
 // wide enough for its columns draws and a narrower one replaces with the narrow
 // ticket card box. Only an idle wide frame below the box's boundary keeps
 // today's grid or by-name rows. A frame too short for its body drops the detail
-// rows of the lowest task ids first and keeps every task row. A narrow frame of
-// height 17 or more is the full layout: the head rows, the seat strip, a blank
-// line, the tasks as a grid or, when the pane is too narrow for it, one row per
-// task with its current stage by name, each with its "└" row, then the landed
-// line and the ledger line. A narrow frame below that is the compact layout:
-// head rows, the seat strip, the by-name rows with their "└" rows and the
-// landed line, then the watchdog line. No layout draws a group heading or a
+// rows of the lowest task ids first and keeps every task row.
+//
+// A narrow frame (width 60 or less) draws the two-line header, the narrow count
+// strip, a blank line in the full layout, its body and the narrow footer. It
+// draws no seat strip, no landed line, no ledger line and no watchdog line. A
+// narrow frame of height 17 or more is the full layout: the tasks as a grid or,
+// when the pane is too narrow for it, one row per task with its current stage by
+// name, each with its "└" row. A narrow frame below that is the compact layout:
+// the by-name rows with their "└" rows. No layout draws a group heading or a
 // single-letter stage column.
 func Render(s board.Snapshot, width, height int, now time.Time, color bool) string {
 	return RenderView(s, View{}, width, height, now, color)
@@ -121,13 +123,12 @@ func Render(s board.Snapshot, width, height int, now time.Time, color bool) stri
 // the body (the questions and the tasks) fills the rows between them, from
 // v.Top on. A wide frame fits its body to the room with fitSections at every
 // height; a narrow frame fits a compact body with fitCompact. The head rows are
-// the wide header of a wide frame and the one-line header of a narrow one, plus
-// the read error and the empty-board message. The strip is the count strip in a
-// wide frame, which always draws it, and the seat strip in a narrow one, which
-// needs a team. A narrow full frame adds the blank line under the strip, the
-// blank line above the bottom lines, the landed line and the ledger line; a
-// wide full frame adds only the blank line under the strip. The bottom line is
-// the watchdog line in a narrow frame and the key-hint footer in a wide one,
+// the wide header of a wide frame and the two-line header of a narrow one, plus
+// the read error and the empty-board message. The strip is the count strip at
+// every width, in its wide form and in its narrow one. A full frame of either
+// layout adds the blank line under the strip; that blank line and the strip are
+// the only fixed rows a narrow frame draws under its head. The bottom line is
+// the narrow footer in a narrow frame and the key-hint footer in a wide one,
 // which names v.Pane and the frame's size.
 // A pane of wideWidth cells or more draws the wide header and the rows of the
 // tickets box, or of the narrower card box, at the pane's last cell, and every
@@ -161,62 +162,67 @@ func RenderView(s board.Snapshot, v View, width, height int, now time.Time, colo
 	top := keepTop(body, room, sel, v.Top)
 	shown := dropOrphans(body[top:min(top+room, len(body))])
 
-	// The bottom line: the footer of a wide frame, else the watchdog line.
-	bottom := len(statusRows(s.Watchdog))
-	if wide {
-		bottom = 1
-	}
-	limit := max(height-bottom, 0)
+	// The bottom line is one row at every width: the narrow footer in a narrow
+	// frame, the key-hint footer in a wide one.
+	limit := max(height-1, 0)
 	head := headRows(s, width, now)
-	headShown := min(len(head), limit)
-	rows := head[:headShown]
-	left := limit - len(rows)
-	// The fixed rows below the head give up, from the end: the ledger line,
-	// the blank above the bottom lines, the blank under the strip, the landed
-	// line, the strip. They are reserved in the reverse order, the strip
-	// first, so that at every height from three on the header is the first
-	// line and the bottom line the last, and a scarce row goes to the row
-	// that gives up last. A wide frame has only the strip and, in the full
-	// layout, the blank under it: it draws no landed line and no ledger line.
-	take := func(n int) bool {
-		if left < n {
-			return false
+	// The head rows take the top of the frame in this order: header line 1, the
+	// read error, the empty-board message. A narrow frame's header line 2 is
+	// reserved after the strip and gives up before it (Q11 a); the read error
+	// keeps the rank it has in a wide frame.
+	kept := make([]bool, len(head))
+	left := limit
+	for i := range head {
+		if !wide && i == 1 {
+			continue // header line 2
 		}
-		left -= n
-		return true
+		if left < 1 {
+			break
+		}
+		kept[i] = true
+		left--
 	}
-	strip := seatStrip(s.Team, cw)
+	strip := narrowStripParts(s, cw)
 	if wide {
 		strip = countStrip(s, cw)
 	}
-	landed := landedRow(s, cw)
-	useStrip := len(strip) > 0 && take(1)
-	useLanded := !wide && len(landed) > 0 && take(1)
-	useBlank1 := full && take(1)
-	useBlank2 := !wide && full && len(shown) > 0 && take(1)
-	useLedger := !wide && full && take(1)
+	useStrip := len(strip) > 0 && left > 0
+	if useStrip {
+		left--
+	}
+	if !wide && len(head) > 1 && left > 0 {
+		kept[1] = true
+		left--
+	}
+	// The blank line under the strip is the last fixed row to be reserved, so
+	// a short pane gives it up first.
+	useBlank := full && left > 0
 
+	// The rows are drawn in the frame's own order: header line 1, header line
+	// 2, the read error, the empty-board message, the strip, the blank line,
+	// the body, the bottom line.
+	var rows []row
+	headLine := -1
+	for i, r := range head {
+		if !kept[i] {
+			continue
+		}
+		if i == 0 {
+			headLine = len(rows)
+		}
+		rows = append(rows, r)
+	}
 	if useStrip {
 		rows = append(rows, row{parts: strip})
 	}
-	if useBlank1 {
+	if useBlank {
 		rows = append(rows, row{})
 	}
 	rows = append(rows, shown...)
-	if useBlank2 {
-		rows = append(rows, row{})
-	}
-	if useLanded {
-		rows = append(rows, landed...)
-	}
-	if useLedger {
-		rows = append(rows, ledgerRow(s, cw, now)...)
-	}
-	// The bottom line is the last line of the frame.
 	if wide {
 		rows = append(rows, row{parts: footerParts(v, width, height)})
 	} else {
-		rows = append(rows, statusRows(s.Watchdog)...)
+		rows = append(rows, row{parts: narrowFooterParts(width, height)})
 	}
 	out := make([]string, 0, len(rows))
 	for i, r := range rows {
@@ -230,11 +236,11 @@ func RenderView(s board.Snapshot, v View, width, height int, now time.Time, colo
 		} else if r.selected && r.full {
 			parts = markBoxRow(parts)
 		}
-		// The wide header is drawn to the pane's last cell; every other row
-		// keeps one cell short (D-59), but a row of the tickets box fills the
-		// pane too.
+		// The header line is drawn to the pane's last cell at every width;
+		// every other row keeps one cell short (D-59), but a row of the tickets
+		// box fills the pane too.
 		lineWidth := cw
-		if wide && headShown > 0 && i == 0 || r.full {
+		if i == headLine || r.full {
 			lineWidth = width
 		}
 		out = append(out, fit(parts, lineWidth, color))
@@ -255,15 +261,16 @@ func isCompact(height int) bool {
 	return normHeight(height) <= compactHeight
 }
 
-// headRows are the fixed rows at the top of a frame: the header line, the read
-// error, and the empty-ledger message. width is the pane's width: a wide pane
-// gets the wide header, a narrow one the one-line header.
+// headRows are the fixed rows at the top of a frame: the header rows, the read
+// error and the empty-ledger message. width is the pane's width: a wide pane
+// gets the one-line wide header, a narrow one the two-line narrow header.
 func headRows(s board.Snapshot, width int, now time.Time) []row {
-	header := headerParts(s, LineWidth(width), now)
+	var head []row
 	if width >= wideWidth {
-		header = headerPartsWide(s, width, now)
+		head = []row{{parts: headerPartsWide(s, width, now)}}
+	} else {
+		head = narrowHeaderRows(s, width, now)
 	}
-	head := []row{{parts: header}}
 	if s.Err != "" {
 		head = append(head, row{parts: []part{{"error: " + s.Err, red}}})
 	}
@@ -274,46 +281,30 @@ func headRows(s board.Snapshot, width int, now time.Time) []row {
 }
 
 // BodyRoom is the number of rows the body has in a frame of width columns and
-// height rows of s. A wide frame keeps the footer, the head rows, the count
-// strip and, in the full layout, the blank line under the strip. A narrow frame
-// keeps its bottom line (the watchdog line, or nothing without one), its head
-// rows, its seat strip when there is a team, its landed line when something
-// landed, and, in the full layout, the two blank lines and the ledger line. The
-// view scrolls the body within this room.
+// height rows of s: the height less the footer, the head rows, the count strip
+// and, in the full layout, the blank line under the strip, never below 0. The
+// rule is the same at every width, so a narrow frame's room no longer depends on
+// the team, the landed tasks or the watchdog line. The view scrolls the body
+// within this room.
 func BodyRoom(s board.Snapshot, width, height int) int {
 	h := normHeight(height)
-	if width >= wideWidth {
-		n := max(h-1-len(headRows(s, width, time.Time{})), 0) // the footer
-		n = max(n-1, 0)                                       // the count strip
-		if !isCompact(h) {
-			n = max(n-1, 0) // the blank under the strip
-		}
-		return n
-	}
-	bottom := len(statusRows(s.Watchdog))
-	n := max(h-bottom, 0)
-	n = max(n-len(headRows(s, width, time.Time{})), 0)
-	if len(s.Team) > 0 {
-		n = max(n-1, 0)
-	}
-	done, closed := landedIDs(s)
-	if len(done)+len(closed) > 0 {
-		n = max(n-1, 0)
-	}
+	n := max(h-1-len(headRows(s, width, time.Time{})), 0) // the footer
+	n = max(n-1, 0)                                       // the count strip
 	if !isCompact(h) {
-		n = max(n-3, 0)
+		n = max(n-1, 0) // the blank under the strip
 	}
-	return max(n, 0)
+	return n
 }
 
 // bodyLines is the body of a frame as rows: the questions and the tasks. A wide
 // body is a list of keep sections, the tickets box or the narrower card box
 // among them, fitted to room rows with fitSections at every height, dropping
 // the detail rows of the lowest task ids first. A narrow compact body is fitted
-// with fitCompact. The row count of a narrow full body is near
-// width-independent: only the grid header comes and goes, and RenderView
-// settles Top against the rows it actually draws, so the view can place the
-// selection before anything is drawn.
+// with fitCompact; the body between a narrow frame's fixed rows is the
+// questions and the by-name or grid rows with their "└" rows. The row count of
+// a narrow full body is near width-independent: only the grid header comes and
+// goes, and RenderView settles Top against the rows it actually draws, so the
+// view can place the selection before anything is drawn.
 func bodyLines(s board.Snapshot, width int, now time.Time, compact bool, sel string, room int) []row {
 	if width >= wideWidth {
 		return fitSections(frameSections(s, width, now, compact, sel), room)

@@ -1,6 +1,7 @@
 package draw
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -161,35 +162,36 @@ func TestRenderFrame80x24(t *testing.T) {
 	}
 }
 
-// TestRenderFrame60x14: the compact layout: the seat strip in its short-seat
-// form, the tasks with their current stage by name and their "└" rows, the
-// landed line, and the status line last. Nothing is drawn below it.
+// TestRenderFrame60x14: the compact narrow layout: the two-line header, the
+// narrow count strip, the tasks with their current stage by name and their "└"
+// rows, and the narrow footer last. Nothing is drawn below it.
 func TestRenderFrame60x14(t *testing.T) {
 	want := strings.Join([]string{
-		"ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off",
-		"seats ? mgr  ✗ arch  ● writer ×2  ○ reviewer",
+		"ʕ•ᴥ•ʔ shop                                             14:05",
+		"watchdog ○ off",
+		" NEEDS YOU 1    ▸ 2 running",
 		"T-4 ✗ verify  fix the login                           5m09s",
 		"    └ stopped: verify: blocking, the retry never clears th…",
 		"T-6 ▸ test    add the board                           1m09s",
 		"    └ code-writer pi/qwen · test running",
 		"T-7 ▸ write   tidy the ledger notes and the board d…  0m29s",
 		"    └ code-writer opencode/nemotron · writing",
-		"landed  T-3 · T-2 · T-1   closed  T-5",
-		"watchdog: running (heartbeat 12s ago)",
+		" ↑↓ select  enter details  q quit                     60×14",
 	}, "\n")
 	if got := Render(frameSnapshot(), 60, 14, frameNow(), false); got != want {
 		t.Errorf("frame 60x14 mismatch\n got:\n%s\nwant:\n%s", got, want)
 	}
 }
 
-// TestRenderFrame60x40: a narrow pane at full height: no grid, one row per task
-// with its current stage by name, then the landed and ledger lines. The full
-// seat strip is 63 cells, wider than the 59-cell line, so it is the short-seat
-// form.
+// TestRenderFrame60x40: a narrow pane at full height: the two-line header, the
+// narrow count strip, the blank line under it, one row per task with its current
+// stage by name, and the narrow footer. No seat strip, landed line, ledger line
+// or watchdog line.
 func TestRenderFrame60x40(t *testing.T) {
 	want := strings.Join([]string{
-		"ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off",
-		"seats ? mgr  ✗ arch  ● writer ×2  ○ reviewer",
+		"ʕ•ᴥ•ʔ shop                                             14:05",
+		"watchdog ○ off",
+		" NEEDS YOU 1    ▸ 2 running",
 		"",
 		"T-4 ✗ verify  fix the login                           5m09s",
 		"    └ stopped: verify: blocking, the retry never clears th…",
@@ -197,10 +199,7 @@ func TestRenderFrame60x40(t *testing.T) {
 		"    └ code-writer pi/qwen · test running",
 		"T-7 ▸ write   tidy the ledger notes and the board d…  0m29s",
 		"    └ code-writer opencode/nemotron · writing",
-		"",
-		"landed  T-3 · T-2 · T-1   closed  T-5",
-		"ledger  14:04 T-7 dispatch · 14:04 T-6 test",
-		"watchdog: running (heartbeat 12s ago)",
+		" ↑↓ select  enter details  q quit                     60×40",
 	}, "\n")
 	if got := Render(frameSnapshot(), 60, 40, frameNow(), false); got != want {
 		t.Errorf("frame 60x40 mismatch\n got:\n%s\nwant:\n%s", got, want)
@@ -299,22 +298,22 @@ func TestRenderSanitizesTeamModel(t *testing.T) {
 }
 
 // TestRenderErrKeptInCompact: a read error stays at the top of a compact frame,
-// under the header.
+// under the two header lines.
 func TestRenderErrKeptInCompact(t *testing.T) {
 	s := frameSnapshot()
 	s.Err = "database is locked"
 	lines := strings.Split(Render(s, 60, 12, frameNow(), false), "\n")
-	if len(lines) > 12 || lines[1] != "error: database is locked" {
-		t.Errorf("compact frame with an error: %d lines, line 1 = %q", len(lines), lines[1])
+	if len(lines) > 12 || lines[2] != "error: database is locked" {
+		t.Errorf("compact frame with an error: %d lines, line 2 = %q", len(lines), lines[2])
 	}
 }
 
 // TestRenderCompactDropsInOrder: a compact frame that does not fit drops the
-// "└" rows of the oldest tasks first; the landed line and the watchdog line
-// stay. The body has six rows, so height 10 keeps them all.
+// "└" rows of the oldest tasks first; the strip and the narrow footer stay. The
+// body has six rows and the fixed rows take four, so height 10 keeps them all.
 func TestRenderCompactDropsInOrder(t *testing.T) {
 	frame := func(h int) string { return Render(frameSnapshot(), 60, h, frameNow(), false) }
-	if got := frame(10); !strings.Contains(got, "landed  T-3") || !strings.Contains(got, "└ stopped: verify") {
+	if got := frame(10); !strings.Contains(got, "└ stopped: verify") || !strings.Contains(got, "└ code-writer opencode/nemotron") {
 		t.Errorf("height 10 should keep every row:\n%s", got)
 	}
 	if got := frame(9); strings.Contains(got, "└ stopped: verify") || !strings.Contains(got, "└ code-writer pi/qwen") {
@@ -324,9 +323,12 @@ func TestRenderCompactDropsInOrder(t *testing.T) {
 		t.Errorf("height 8: want T-6's join dropped and T-7's kept:\n%s", got)
 	}
 	for _, h := range []int{9, 8, 7} {
-		got := frame(h)
-		if !strings.Contains(got, "landed  T-3 · T-2 · T-1   closed  T-5") || !strings.Contains(got, "watchdog: running") {
-			t.Errorf("height %d lost a bottom line:\n%s", h, got)
+		lines := strings.Split(frame(h), "\n")
+		if !slices.Contains(lines, " NEEDS YOU 1    ▸ 2 running") || !strings.HasPrefix(lines[len(lines)-1], " ↑↓ select  enter details  q quit") {
+			t.Errorf("height %d lost the strip or the narrow footer:\n%s", h, strings.Join(lines, "\n"))
+		}
+		if slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(l, "landed") }) {
+			t.Errorf("height %d draws a landed line:\n%s", h, strings.Join(lines, "\n"))
 		}
 	}
 }
@@ -355,14 +357,22 @@ func TestRenderShortFrameKeepsTheStrip(t *testing.T) {
 	}
 }
 
-// TestRenderCompactKeepsHeaderAndStatus: at every compact height the header is
-// the first line and the status line the last, and the frame is never taller
-// than its height.
+// TestRenderCompactKeepsHeaderAndStatus: at every compact height the first line
+// is the narrow header's first line, 60 cells wide and ending with the clock,
+// and the last line is the narrow footer tagged with the frame's height.
 func TestRenderCompactKeepsHeaderAndStatus(t *testing.T) {
 	for h := 3; h <= compactHeight; h++ {
 		lines := strings.Split(Render(frameSnapshot(), 60, h, frameNow(), false), "\n")
-		if len(lines) > h || !strings.HasPrefix(lines[0], "ʕ•ᴥ•ʔ AnjiR!  📦 shop") || lines[len(lines)-1] != "watchdog: running (heartbeat 12s ago)" {
-			t.Errorf("height %d: %d lines, first %q, last %q", h, len(lines), lines[0], lines[len(lines)-1])
+		last := fmt.Sprintf("60×%d", h)
+		if len(lines) > h || !strings.HasPrefix(lines[0], "ʕ•ᴥ•ʔ shop") || !strings.HasSuffix(lines[0], "14:05") {
+			t.Errorf("height %d: %d lines, first %q", h, len(lines), lines[0])
+			continue
+		}
+		if n := Cells(lines[0]); n != 60 {
+			t.Errorf("height %d: the first line is %d cells, want 60: %q", h, n, lines[0])
+		}
+		if !strings.HasPrefix(lines[len(lines)-1], " ↑↓ select") || !strings.HasSuffix(lines[len(lines)-1], last) {
+			t.Errorf("height %d: the last line is not the narrow footer: %q", h, lines[len(lines)-1])
 		}
 	}
 }

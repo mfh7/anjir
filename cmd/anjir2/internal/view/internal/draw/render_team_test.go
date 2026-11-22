@@ -10,8 +10,8 @@ import (
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
-// TestRenderShowsTeam: a snapshot with a team draws the seat strip; a snapshot
-// without one draws no strip row.
+// TestRenderShowsTeam: no narrow frame draws a seat strip, with or without a
+// team; the strip itself is read from seatStrip, which no frame calls any more.
 func TestRenderShowsTeam(t *testing.T) {
 	repo := t.TempDir()
 	l, err := ledger.Open(filepath.Join(repo, ".anjir2", "ledger.db"))
@@ -47,8 +47,11 @@ func TestRenderShowsTeam(t *testing.T) {
 		{Seat: "code-writer", Role: board.RoleWriter, Agent: "pi", Model: "qwen", State: "working", Task: id},
 	}
 	frame2 := Render(snap, 60, 24, time.Now(), false)
-	if !strings.Contains(frame2, "\nseats ● code-writer\n") {
-		t.Errorf("frame with a team lacks the seat strip:\n%s", frame2)
+	if strings.Contains(frame2, "seats ") {
+		t.Errorf("frame with a team has a seat strip:\n%s", frame2)
+	}
+	if got, want := stripFrame(snap.Team, 60), "seats ● code-writer"; got != want {
+		t.Errorf("strip = %q, want %q", got, want)
 	}
 }
 
@@ -61,15 +64,16 @@ func waitingSnapshot(state string) board.Snapshot {
 }
 
 // TestRenderWaitingBGStrip: the waiting (bg) entry keeps idle's "○" marker and
-// dim color, and no other state word is drawn on the strip.
+// dim color, and no other state word is drawn on the strip. The strip is read
+// from seatStrip, since no frame draws it.
 func TestRenderWaitingBGStrip(t *testing.T) {
-	frame := Render(waitingSnapshot("waiting (bg)"), 60, 24, time.Now(), true)
-	if !strings.Contains(frame, dim+" ○"+reset) {
-		t.Errorf("waiting (bg) marker is not the idle marker in the idle color:\n%q", frame)
+	strip := fit(seatStrip(waitingSnapshot("waiting (bg)").Team, LineWidth(60)), LineWidth(60), true)
+	if !strings.Contains(strip, dim+" ○"+reset) {
+		t.Errorf("waiting (bg) marker is not the idle marker in the idle color:\n%q", strip)
 	}
 	for _, state := range []string{"waiting (bg)", "idle"} {
-		if strings.Contains(frame, state) {
-			t.Errorf("strip shows the state word %q:\n%q", state, frame)
+		if strings.Contains(strip, state) {
+			t.Errorf("strip shows the state word %q:\n%q", state, strip)
 		}
 	}
 	// A wide frame draws the count strip, never a seat line.

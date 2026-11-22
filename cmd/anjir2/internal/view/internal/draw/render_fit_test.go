@@ -28,15 +28,17 @@ func doneGroupSnapshot(n int) board.Snapshot {
 }
 
 // TestLandedLeavesFlowLastOut: the ids the idle grid shows are not in the
-// landed line, and the grid keeps its three selectable rows. The frame is 60
-// wide: a wide frame draws no landed line.
+// landed line, and the grid keeps its three selectable rows. No frame draws the
+// landed line, so it is read from landedRow.
 func TestLandedLeavesFlowLastOut(t *testing.T) {
 	s := doneGroupSnapshot(6)
 	items := s.Groups[2].Items
 	s.FlowLast = []board.Item{items[5], items[4], items[3]} // T-6, T-5, T-4
-	frame := Render(s, 60, 40, frameNow(), false)
-	if got := lineWithPrefix(frame, "landed"); got != "landed  T-3 · T-2 · T-1" {
-		t.Errorf("landed line %q, want the three ids off the idle grid", got)
+	if got, want := lineText(landedRow(s, LineWidth(60)), LineWidth(60), false), "landed  T-3 · T-2 · T-1"; got != want {
+		t.Errorf("landed line %q, want the three ids off the idle grid %q", got, want)
+	}
+	if got := lineWithPrefix(Render(s, 60, 40, frameNow(), false), "landed"); got != "" {
+		t.Errorf("the narrow frame draws a landed line: %q", got)
 	}
 	if want := []string{"T-6", "T-5", "T-4"}; !slices.Equal(selectable(s, false, BodyRoom(s, 60, 17)), want) {
 		t.Errorf("selectable %v, want the idle grid's tasks %v", selectable(s, false, BodyRoom(s, 60, 17)), want)
@@ -46,15 +48,10 @@ func TestLandedLeavesFlowLastOut(t *testing.T) {
 	}
 }
 
-// TestBodyRoom: BodyRoom is the frame less its bottom line and its head rows,
-// the strip, and the rows only the full layout adds; never below 0. A wide frame
-// keeps the footer, the count strip and, in the full layout, the blank line
-// under the strip; it has no team strip, no landed line and no ledger line. A
-// narrow frame keeps its seat strip only with a team, its landed line when
-// something landed, and, in the full layout, the two blanks and the ledger line.
-// The bottom line is the footer in a wide frame and the watchdog line in a
-// narrow one, so the two counts differ only when there is no watchdog line to
-// draw.
+// TestBodyRoom: BodyRoom is the frame less its footer, its head rows, the count
+// strip and, in the full layout, the blank line under the strip; never below 0.
+// The rule is the same at every width: a narrow frame's room does not depend on
+// the team, the landed tasks or the watchdog line.
 func TestBodyRoom(t *testing.T) {
 	fix := frameSnapshot()
 	noWatchdog := fix
@@ -66,37 +63,33 @@ func TestBodyRoom(t *testing.T) {
 	noDone.Groups[2].Items, noDone.Groups[3].Items = nil, nil
 	errFix := fix
 	errFix.Err = "database is locked"
+	empty := fix
+	empty.Empty = true
 	for _, tc := range []struct {
 		name          string
 		s             board.Snapshot
 		width, height int
 		want          int
 	}{
-		// Full height 40: the bottom line 1, the head 1, the strip 1, the
-		// landed line 1, and the two blanks with the ledger line 3.
-		{"narrow full", fix, 60, 40, 40 - 1 - 1 - 1 - 1 - 3},
-		// Full height 40: the footer 1, the head 1, the count strip 1 and the
-		// blank line under it 1.
+		// Full height 40: the footer 1, the two header lines 2, the count strip
+		// 1 and the blank line under it 1.
+		{"narrow full", fix, 60, 40, 40 - 1 - 2 - 1 - 1},
+		{"narrow full without a team", noTeam, 60, 40, 40 - 1 - 2 - 1 - 1},
+		{"narrow full without finished tasks", noDone, 60, 40, 40 - 1 - 2 - 1 - 1},
+		{"narrow full without the watchdog line", noWatchdog, 60, 40, 40 - 1 - 2 - 1 - 1},
+		// Full height 40 at 100 columns: the footer 1, the head 1, the strip 1
+		// and the blank line under it 1.
 		{"wide full", fix, 100, 40, 40 - 1 - 1 - 1 - 1},
-		// Compact height 14: no blanks, no ledger line.
-		{"narrow compact", fix, 60, 14, 14 - 1 - 1 - 1 - 1},
+		{"wide full without a team", noTeam, 100, 40, 40 - 1 - 1 - 1 - 1},
+		{"wide full without finished tasks", noDone, 100, 40, 40 - 1 - 1 - 1 - 1},
+		{"wide full without the watchdog line", noWatchdog, 100, 40, 40 - 1 - 1 - 1 - 1},
 		// Compact height 14: no blank line under the strip.
+		{"narrow compact", fix, 60, 14, 14 - 1 - 2 - 1},
 		{"wide compact", fix, 100, 14, 14 - 1 - 1 - 1},
-		// No watchdog line: a narrow frame has no bottom line then, a wide
-		// one keeps its footer.
-		{"narrow without the watchdog line", noWatchdog, 60, 40, 40 - 0 - 1 - 1 - 1 - 3},
-		{"wide without the watchdog line", noWatchdog, 100, 40, 40 - 1 - 1 - 1 - 1},
-		// No team: a narrow frame loses its strip row, a wide frame keeps
-		// its count strip.
-		{"narrow without a team", noTeam, 60, 40, 40 - 1 - 1 - 0 - 1 - 3},
-		{"wide without a team", noTeam, 100, 40, 40 - 1 - 1 - 1 - 1},
-		// No finished task: a narrow frame loses its landed line, a wide
-		// frame has none to lose.
-		{"narrow without finished tasks", noDone, 60, 40, 40 - 1 - 1 - 1 - 0 - 3},
-		{"wide without finished tasks", noDone, 100, 40, 40 - 1 - 1 - 1 - 1},
-		// A read error adds a head row.
-		{"narrow with an error", errFix, 60, 40, 40 - 1 - 2 - 1 - 1 - 3},
+		// A read error and the empty-board message add a head row.
+		{"narrow with an error", errFix, 60, 40, 40 - 1 - 3 - 1 - 1},
 		{"wide with an error", errFix, 100, 40, 40 - 1 - 2 - 1 - 1},
+		{"narrow empty", empty, 60, 14, 14 - 1 - 3 - 1},
 		// A frame shorter than its fixed rows has no body room.
 		{"narrow height 3", fix, 60, 3, 0},
 		{"wide height 3", fix, 100, 3, 0},
@@ -109,39 +102,23 @@ func TestBodyRoom(t *testing.T) {
 	}
 }
 
-// TestLedgerLineAtEveryFullHeight: at every full height from 17 to 40, at 40
-// and 60 columns, the frame draws the ledger line as the line above the watchdog
-// line; no compact frame has a ledger line, and no wide frame has one at any
-// full height.
+// TestLedgerLineAtEveryFullHeight: no frame at 40, 60, 80 or 100 columns and
+// any height from 1 to 40 draws the ledger line, and the narrow frames end with
+// the narrow footer; the ledger text itself stays pinned by
+// TestLedgerLineNewestFirst.
 func TestLedgerLineAtEveryFullHeight(t *testing.T) {
 	s := frameSnapshot()
-	for _, width := range []int{40, 60} {
-		for h := 17; h <= 40; h++ {
+	for _, width := range []int{40, 60, 80, 100} {
+		for h := 1; h <= 40; h++ {
 			lines := strings.Split(Render(s, width, h, frameNow(), false), "\n")
-			idx := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "ledger") })
-			if idx < 0 {
-				t.Fatalf("%dx%d: no ledger line:\n%s", width, h, strings.Join(lines, "\n"))
+			if i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "ledger") }); i >= 0 {
+				t.Errorf("%dx%d: the frame draws the ledger line at %d: %q", width, h, i, lines[i])
 			}
-			last := len(lines) - 1
-			if lines[last] != s.Watchdog.Line {
-				t.Fatalf("%dx%d: the last line is not the watchdog line: %q", width, h, lines[last])
+			if width >= wideWidth {
+				continue
 			}
-			if idx != last-1 {
-				t.Errorf("%dx%d: ledger at %d, the line above the watchdog line at %d:\n%s", width, h, idx, last-1, strings.Join(lines, "\n"))
-			}
-		}
-	}
-	for h := 1; h <= 16; h++ {
-		if got := Render(s, 80, h, frameNow(), false); strings.Contains(got, "\nledger") || strings.HasPrefix(got, "ledger") {
-			t.Errorf("height %d: compact frame has a ledger line:\n%s", h, got)
-		}
-	}
-	for _, width := range []int{80, 100} {
-		for h := 17; h <= 40; h++ {
-			for _, line := range strings.Split(Render(s, width, h, frameNow(), false), "\n") {
-				if strings.HasPrefix(line, "ledger") {
-					t.Errorf("%dx%d: a wide frame draws the ledger line: %q", width, h, line)
-				}
+			if last, want := lines[len(lines)-1], plainText(narrowFooterParts(width, h)); last != want {
+				t.Errorf("%dx%d: the last line = %q, want the narrow footer %q", width, h, last, want)
 			}
 		}
 	}

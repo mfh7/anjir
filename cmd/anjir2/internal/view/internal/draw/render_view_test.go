@@ -9,10 +9,13 @@ import (
 // the selection on a first, a middle and a last task, plain. The 100-column pane
 // draws the tickets box and the 80-column one the narrow ticket card box, both
 // marking the selected task with ">" after its glyph; the compact 60-column one
-// draws the by-name rows, marked with the two-cell gutter.
+// draws the two-line header, the narrow count strip and the by-name rows, marked
+// with the two-cell gutter, above the narrow footer.
 func TestRenderViewGoldenFrames(t *testing.T) {
 	// The fixed lines above and below the body, per size. A wide frame has the
-	// blank line under the strip above the body and only the footer below it.
+	// blank line under the strip above the body and only the footer below it; a
+	// narrow frame has its two header lines and its strip above the body and the
+	// narrow footer below it.
 	top := map[int][]string{
 		100: {"ʕ•ᴥ•ʔ shop                                                                    watchdog ○ off   14:05",
 			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
@@ -20,14 +23,14 @@ func TestRenderViewGoldenFrames(t *testing.T) {
 		80: {"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
 			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
 			""},
-		60: {"ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off",
-			"seats ? mgr  ✗ arch  ● writer ×2  ○ reviewer"},
+		60: {"ʕ•ᴥ•ʔ shop                                             14:05",
+			"watchdog ○ off",
+			" NEEDS YOU 1    ▸ 2 running"},
 	}
 	bottom := map[int][]string{
 		100: {" ↑↓ select   enter details   esc back   q quit                                         board 100×40"},
 		80:  {" ↑↓ select   enter details   esc back   q quit                      board 80×24"},
-		60: {"landed  T-3 · T-2 · T-1   closed  T-5",
-			"watchdog: running (heartbeat 12s ago)"},
+		60:  {" ↑↓ select  enter details  q quit                     60×14"},
 	}
 	// mark is the plain frame's mark of the selected task: ">" after the row's
 	// glyph, which keeps the box's columns.
