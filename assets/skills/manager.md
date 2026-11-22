@@ -64,10 +64,10 @@ named. Pick the tier with this table:
 | Tier | Use it when | Facts to pass with --facts |
 |---|---|---|
 | one-shot | the default: one session can hold the work and the requirement is clear | none |
-| reviewed | one session, but risky: the work touches several modules, a public interface, data or a migration, security, or the user asks for a review | the true ones of: several-modules, public-interface, data, security, review |
+| reviewed | one session, but risky: the work touches several modules (more than one package), a public interface, data or a migration, security, or the user asks for a review | the true ones of: several-modules, public-interface, data, security, review |
 | spec | a multi-session build | multi-session |
 
-Pass the true facts with `--facts a,b`, for example `--facts security,data`. Give a flag only when it is needed. For a one-shot run pass NO `--tier` and NO `--facts`: anjir2 then records its own default reason. Use `--tier` only when the user named a tier, and `--facts` only for the true facts that raise the tier above one-shot. Never add `--tier one-shot` yourself: it is recorded as "set with --tier". The one
+The fact several-modules is true when the work changes more than one package. Pass the true facts with `--facts a,b`, for example `--facts security,data`. Give a flag only when it is needed. For a one-shot run pass NO `--tier` and NO `--facts`: anjir2 then records its own default reason. Use `--tier` only when the user named a tier, and `--facts` only for the true facts that raise the tier above one-shot. Never add `--tier one-shot` yourself: it is recorded as "set with --tier". The one
 reason is the first true fact in this order: multi-session, security, data, public-interface, several-modules, review.
 With no fact, the reason is: one session holds the work. If anjir2 refuses the spec tier, split the work into one-shot
 or reviewed runs and state the tier of each.
