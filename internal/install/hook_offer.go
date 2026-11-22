@@ -65,7 +65,8 @@ func OfferSessionStartHook(d Dirs, o Options, exe string, exeErr error, in *bufi
 	}
 	fmt.Fprintf(out, "hook: claude SessionStart: this group is added to %s:\n", shown)
 	fmt.Fprint(out, snippet)
-	fmt.Fprintf(out, "Add the anjir2 SessionStart hook to %s? It runs %s event session-start on clear, compact, startup and resume. [y/N] ", shown, ShellPath(exe))
+	fmt.Fprintf(out, "hook: claude SessionStart: it runs %s event session-start on clear, compact, startup and resume\n", ShellPath(exe))
+	fmt.Fprint(out, "Let anjir2 give its manager and architect sessions in Claude Code their handoff, decisions and open tickets back at each start, /clear and compact? Yes: those sessions go on where they stopped. No: after a /clear they start without it; run anjir2 install claude again to add it later. [y/N] ")
 	line, err := in.ReadString('\n')
 	ans := strings.ToLower(strings.TrimSpace(line))
 	switch {

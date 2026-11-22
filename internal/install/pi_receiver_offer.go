@@ -104,9 +104,11 @@ func OfferPiReceiver(d Dirs, o Options, in *bufio.Reader, terminal bool, out io.
 	}
 
 	if replace {
-		fmt.Fprintf(out, "Replace the anjir2 delivery receiver in %s (it differs from this anjir2's)? [y/N] ", shown)
+		fmt.Fprintf(out, "receiver: pi anjir2-delivery: the file in %s differs from this anjir2's\n", shown)
+		fmt.Fprint(out, "Replace the anjir2 message receiver in your Pi profile with this anjir2's version? Yes: the file is replaced. No: the receiver you have now stays as it is. [y/N] ")
 	} else {
-		fmt.Fprintf(out, "Add the anjir2 delivery receiver to %s? Pi loads it in every session; it listens on a private socket under %s so anjir2 say reaches the seat natively. [y/N] ", shown, ShellPath(piSocketDir(d)))
+		fmt.Fprintf(out, "receiver: pi anjir2-delivery: Pi loads it in every session; it listens on a private socket under %s\n", ShellPath(piSocketDir(d)))
+		fmt.Fprint(out, "Let anjir2 messages reach your Pi sessions directly? Yes: a message shows up in the Pi session at once. No: a message is saved as a file and one line pointing to it is typed into the session. [y/N] ")
 	}
 	line, err := in.ReadString('\n')
 	ans := strings.ToLower(strings.TrimSpace(line))

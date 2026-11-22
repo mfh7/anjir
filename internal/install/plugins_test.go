@@ -85,7 +85,8 @@ func TestClaudeYesInstallsBoth(t *testing.T) {
 		}
 	}
 	for _, w := range []string{
-		"Install humanizer for claude (CLAUDE_CONFIG_DIR=/cfg " + hMarket + " && CLAUDE_CONFIG_DIR=/cfg " + hInstall + ")? [y/N] ",
+		"plugin: claude humanizer: install runs: CLAUDE_CONFIG_DIR=/cfg " + hMarket + " && CLAUDE_CONFIG_DIR=/cfg " + hInstall + "\n",
+		"Add humanizer to claude (",
 		"plugin: claude humanizer: installed", "plugin: claude antislop: installed"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("missing %q in %q", w, out)
@@ -168,7 +169,7 @@ func TestFirstCommandFailsStopsPlugin(t *testing.T) {
 	out := offer1(t, Dirs{Home: "h"}, Options{}, []string{"claude"}, f, "y\nn\n", true, "claude")
 	eq(t, f.calls, claudeLs, claudeMkt, hMarket, claudeLs)
 	if !strings.Contains(out, "plugin: claude humanizer: failed at "+hMarket+": exit status 1: boom") ||
-		!strings.Contains(out, "Install antislop for claude") {
+		!strings.Contains(out, "Add antislop to claude (") {
 		t.Errorf("out = %q", out)
 	}
 }
@@ -208,7 +209,7 @@ func TestFiveQuestionsAndOpencodeOmpLines(t *testing.T) {
 	out := offer1(t, Dirs{Home: "h"}, Options{}, []string{"claude", "codex", "pi", "opencode", "omp"}, f, "n\nn\nn\nn\nn\n", true, "claude", "codex", "pi")
 	var q []string
 	for _, l := range strings.Split(out, "\n") {
-		if i := strings.Index(l, "Install "); i >= 0 {
+		if i := strings.Index(l, "Add "); i >= 0 {
 			q = append(q, strings.Fields(l[i:])[1]+" "+strings.Fields(l[i:])[3])
 		}
 	}
@@ -245,7 +246,7 @@ func TestCodexYesInstalls(t *testing.T) {
 			t.Errorf("env = %v", e)
 		}
 	}
-	for _, w := range []string{cHuman, "Install antislop for codex (" + cAdd + " && " + cPlugin + ")? [y/N] ", "plugin: codex antislop: installed"} {
+	for _, w := range []string{cHuman, "plugin: codex antislop: install runs: " + cAdd + " && " + cPlugin + "\n", "Add antislop to codex (", "plugin: codex antislop: installed"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("missing %q in %q", w, out)
 		}
@@ -340,7 +341,8 @@ func TestClaudePrefixSetAndUnset(t *testing.T) {
 	f := &fakeRun{fail: map[string]bool{hMarket: true}}
 	out := offer1(t, Dirs{Home: "h", ClaudeDir: dir}, Options{}, []string{"claude"}, f, "y\nn\n", true, "claude")
 	for _, w := range []string{
-		"Install humanizer for claude (" + pre + hMarket + " && " + pre + hInstall + ")? [y/N] ",
+		"plugin: claude humanizer: install runs: " + pre + hMarket + " && " + pre + hInstall + "\n",
+		"Add humanizer to claude (",
 		"failed at " + pre + hMarket + ":",
 		"to install run: " + pre + aMarket + " && " + pre + aInstall,
 	} {
@@ -447,4 +449,46 @@ func TestPiAnswers(t *testing.T) {
 	if strings.Count(out, "not installed") != 2 {
 		t.Errorf("failing list: out = %q", out)
 	}
+}
+
+// TestPluginOfferDetailLine: the commands a yes runs are printed on their own
+// line before the question, behind the CLAUDE_CONFIG_DIR prefix when a claude
+// target is set. The question itself names no command and no file.
+func TestPluginOfferDetailLine(t *testing.T) {
+	t.Run("claude with a target", func(t *testing.T) {
+		const pre = "CLAUDE_CONFIG_DIR=/cfg "
+		f := &fakeRun{}
+		out := offer1(t, Dirs{Home: "h", ClaudeDir: "/cfg"}, Options{}, []string{"claude"}, f, "n\nn\n", true, "claude")
+		detail := "plugin: claude humanizer: install runs: " + pre + hMarket + " && " + pre + hInstall + "\n"
+		question := "Add humanizer to claude (a check that finds and rewrites text that sounds machine-written)? Yes: agents you run in claude can use it. No: claude works as before, without it. [y/N] "
+		di, qi := strings.Index(out, detail), strings.Index(out, question)
+		if di < 0 {
+			t.Fatalf("output lacks the detail line %q:\n%s", detail, out)
+		}
+		if qi < 0 {
+			t.Fatalf("output lacks the question %q:\n%s", question, out)
+		}
+		if di > qi {
+			t.Errorf("the detail line does not come before the question:\n%s", out)
+		}
+	})
+	t.Run("codex detail line has no prefix", func(t *testing.T) {
+		f := &fakeRun{}
+		out := codex(t, f, Options{}, "n\n", true, "codex")
+		detail := "plugin: codex antislop: install runs: " + cAdd + " && " + cPlugin + "\n"
+		question := "Add antislop to codex (rules that keep agent output free of generic AI habits)? Yes: agents you run in codex can use it. No: codex works as before, without it. [y/N] "
+		di, qi := strings.Index(out, detail), strings.Index(out, question)
+		if di < 0 {
+			t.Fatalf("output lacks the detail line %q:\n%s", detail, out)
+		}
+		if qi < 0 {
+			t.Fatalf("output lacks the question %q:\n%s", question, out)
+		}
+		if di > qi {
+			t.Errorf("the detail line does not come before the question:\n%s", out)
+		}
+		if strings.Contains(out, "CLAUDE_CONFIG_DIR") {
+			t.Errorf("codex printed the claude prefix:\n%s", out)
+		}
+	})
 }

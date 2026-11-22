@@ -151,8 +151,17 @@ func TestPiReceiverOfferSkipsSameAndAsksReplace(t *testing.T) {
 			t.Fatal(err)
 		}
 		out := offerReceiver(t, home, "y\n", true, false)
-		if question := "Replace the anjir2 delivery receiver in " + ShellPath(ext) + " (it differs from this anjir2's)? [y/N] "; !strings.Contains(out, question) {
+		detail := "receiver: pi anjir2-delivery: the file in " + ShellPath(ext) + " differs from this anjir2's\n"
+		question := "Replace the anjir2 message receiver in your Pi profile with this anjir2's version? Yes: the file is replaced. No: the receiver you have now stays as it is. [y/N] "
+		di, qi := strings.Index(out, detail), strings.Index(out, question)
+		if di < 0 {
+			t.Errorf("output lacks the replace detail line %q:\n%s", detail, out)
+		}
+		if qi < 0 {
 			t.Errorf("output lacks the replace question %q:\n%s", question, out)
+		}
+		if di >= 0 && qi >= 0 && di > qi {
+			t.Errorf("the replace detail line does not come before the question:\n%s", out)
 		}
 		if !strings.Contains(out, piFileLine(ext)) {
 			t.Errorf("output lacks the file line:\n%s", out)

@@ -128,9 +128,9 @@ func TestInstallPrintHooksPrintsSessionStart(t *testing.T) {
 	}
 }
 
-// TestInstallHookOfferUsesInstallTarget: the hook question and the file it adds
-// the hook to are the install target <home>/.claude, never the inherited
-// CLAUDE_CONFIG_DIR.
+// TestInstallHookOfferUsesInstallTarget: the group line names the install
+// target <home>/.claude, the question is the plain one, and neither names the
+// inherited CLAUDE_CONFIG_DIR.
 func TestInstallHookOfferUsesInstallTarget(t *testing.T) {
 	home := isolatePlugin(t)
 	bench := filepath.Join(t.TempDir(), "bench")
@@ -148,8 +148,11 @@ func TestInstallHookOfferUsesInstallTarget(t *testing.T) {
 	if ok, err := install.HasSessionStartHook(profile); err != nil || !ok {
 		t.Fatalf("HasSessionStartHook = %v, %v; want the hook in %s", ok, err, settings)
 	}
-	if want := "Add the anjir2 SessionStart hook to " + install.ShellPath(settings) + "?"; !strings.Contains(stdout, want) {
-		t.Errorf("the question does not name %s:\n%s", settings, stdout)
+	if want := "Let anjir2 give its manager and architect sessions"; !strings.Contains(stdout, want) {
+		t.Errorf("the question is not the plain one:\n%s", stdout)
+	}
+	if want := "hook: claude SessionStart: this group is added to " + install.ShellPath(settings) + ":"; !strings.Contains(stdout, want) {
+		t.Errorf("the detail line does not name %s:\n%s", settings, stdout)
 	}
 	if _, err := os.Lstat(bench); err == nil {
 		t.Errorf("the inherited profile %s was written", bench)

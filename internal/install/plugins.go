@@ -93,6 +93,14 @@ var harnessOffers = []struct {
 	}},
 }
 
+// pluginDoes is what an installed plugin gives the user, in the words of its
+// offer. Every plugin of harnessOffers has an entry; TestPluginDoesCoversEveryOffer
+// holds the table to that.
+var pluginDoes = map[string]string{
+	"humanizer": "a check that finds and rewrites text that sounds machine-written",
+	"antislop":  "rules that keep agent output free of generic AI habits",
+}
+
 // noInstaller is the harnesses with a CLI but no installer anjir2 knows.
 var noInstaller = map[string]bool{"opencode": true, "omp": true}
 
@@ -200,7 +208,8 @@ func offerOne(out io.Writer, in *bufio.Reader, p PluginDeps, dryRun bool, env []
 	case !p.Terminal:
 		reason = "not a terminal"
 	default:
-		fmt.Fprintf(out, "Install %s for %s (%s)? [y/N] ", of.plugin, of.harness, of.commands(prefix))
+		fmt.Fprintf(out, "plugin: %s %s: install runs: %s\n", of.harness, of.plugin, of.commands(prefix))
+		fmt.Fprintf(out, "Add %s to %s (%s)? Yes: agents you run in %s can use it. No: %s works as before, without it. [y/N] ", of.plugin, of.harness, pluginDoes[of.plugin], of.harness, of.harness)
 		line, err := in.ReadString('\n')
 		ans := strings.ToLower(strings.TrimSpace(line))
 		switch {

@@ -103,7 +103,7 @@ func TestInstallNoPluginsFlag(t *testing.T) {
 
 // TestPluginOfferUsesInstallTarget: with an inherited CLAUDE_CONFIG_DIR that is
 // not the target, every claude CLI call gets the target as CLAUDE_CONFIG_DIR,
-// the question shows that prefix, and the inherited profile is never named.
+// the detail line shows that prefix, and the inherited profile is never named.
 func TestPluginOfferUsesInstallTarget(t *testing.T) {
 	home := isolatePlugin(t)
 	bench := filepath.Join(t.TempDir(), "bench")
@@ -140,8 +140,8 @@ func TestPluginOfferUsesInstallTarget(t *testing.T) {
 			t.Errorf("call %s env = %q, want the install target", calls[i], env)
 		}
 	}
-	if !strings.Contains(stdout, "Install humanizer for claude (CLAUDE_CONFIG_DIR="+target+" ") {
-		t.Errorf("question does not show the target prefix: %q", stdout)
+	if !strings.Contains(stdout, "plugin: claude humanizer: install runs: CLAUDE_CONFIG_DIR="+target+" ") {
+		t.Errorf("the detail line does not show the target prefix: %q", stdout)
 	}
 	offer := stdout[strings.Index(stdout, "plugin: claude"):]
 	if strings.Contains(offer, "bench") {

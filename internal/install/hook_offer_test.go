@@ -85,7 +85,7 @@ func TestHookOfferYesMergesIntoSettings(t *testing.T) {
 	out := offerHook(t, home, exe, "y\n", true, false)
 
 	snippet := HookSnippet(exe)
-	si, qi := strings.Index(out, snippet), strings.Index(out, "Add the anjir2 SessionStart hook to "+ShellPath(path)+"?")
+	si, qi := strings.Index(out, snippet), strings.Index(out, "Let anjir2 give its manager and architect sessions")
 	if si < 0 {
 		t.Fatalf("output holds no snippet:\n%s", out)
 	}
@@ -332,5 +332,49 @@ func TestHookOfferFollowsSymlink(t *testing.T) {
 	}
 	if ok, err := HasSessionStartHook(profile); err != nil || !ok {
 		t.Errorf("HasSessionStartHook = %v, %v; want true, nil", ok, err)
+	}
+}
+
+// TestHookOfferDetailLine: the line that says which command the hook runs
+// comes after the snippet and before the question. A dry run and a run
+// without a terminal print the snippet alone, as they did before.
+func TestHookOfferDetailLine(t *testing.T) {
+	const exe = "/opt/anjir2/bin/anjir2"
+	detail := "hook: claude SessionStart: it runs " + ShellPath(exe) + " event session-start on clear, compact, startup and resume\n"
+
+	home, _ := hookProfile(t)
+	out := offerHook(t, home, exe, "n\n", true, false)
+	si, di, qi := strings.Index(out, HookSnippet(exe)), strings.Index(out, detail), strings.Index(out, "[y/N] ")
+	if di < 0 {
+		t.Fatalf("output lacks the detail line %q:\n%s", detail, out)
+	}
+	if si < 0 || si > di {
+		t.Errorf("the detail line does not come after the snippet:\n%s", out)
+	}
+	if qi < 0 || di > qi {
+		t.Errorf("the detail line does not come before the question:\n%s", out)
+	}
+	if n := strings.Count(out, detail); n != 1 {
+		t.Errorf("the detail line is printed %d times:\n%s", n, out)
+	}
+
+	for _, tc := range []struct {
+		name     string
+		terminal bool
+		dryRun   bool
+	}{
+		{"dry-run", true, true},
+		{"not a terminal", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, _ := hookProfile(t)
+			out := offerHook(t, home, exe, "y\n", tc.terminal, tc.dryRun)
+			if !strings.Contains(out, HookSnippet(exe)) {
+				t.Errorf("output holds no snippet:\n%s", out)
+			}
+			if strings.Contains(out, detail) || strings.Contains(out, "[y/N] ") {
+				t.Errorf("a run that does not ask printed the detail line or a question:\n%s", out)
+			}
+		})
 	}
 }
