@@ -233,9 +233,10 @@ func TestWideBoxRowsFillThePane(t *testing.T) {
 }
 
 // TestWideFrameBelowBoxKeepsTodayBody: a wide frame whose title column would be
-// under minTitle keeps today's body, unchanged: the grid at 96 columns and the
-// by-name rows at 80, both as main 7df3c20 drew them (Q1 (e)). One cell wider
-// the frame draws the tickets box.
+// under minTitle draws the narrow ticket card box, at 96 columns and at 80 with
+// three-cell ids, and one cell wider it draws the tickets box. The name is the
+// BL3 brief's, kept; from BL3c on the body below the boundary is the card box
+// (D-716), not the grid.
 func TestWideFrameBelowBoxKeepsTodayBody(t *testing.T) {
 	s := frameSnapshot()
 	tasks, _ := taskItems(s)
@@ -254,13 +255,19 @@ func TestWideFrameBelowBoxKeepsTodayBody(t *testing.T) {
 			"ʕ•ᴥ•ʔ shop                                                                watchdog ○ off   14:05",
 			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
 			"",
-			"task  title                                  tier      write test review fix verify land   time",
-			"T-4   fix the login                          reviewed    ✓    ✓     ✓     -    ✗     ·    5m09s",
-			"      └ stopped: verify: blocking, the retry never clears the session",
-			"T-6   add the board                          one-shot    ✓    ▸     -     -    -     ·    1m09s",
-			"      └ code-writer pi/qwen · test running",
-			"T-7   tidy the ledger notes and the board …  reviewed    ▸    ·     ·     -    -     ·    0m29s",
-			"      └ code-writer opencode/nemotron · writing",
+			"╭─ tickets · 3 open ───────────────────────────────────────────────────────────────────────────╮",
+			"│ ■ T-4   verify stopped                                                                  5m09 │",
+			"│   fix the login                                                                              │",
+			"│   write ✓ › test ✓ › review ✓ › verify ■ › land ·                                            │",
+			"│ ▸ T-6   test                                                                            1m09 │",
+			"│   add the board                                                                              │",
+			"│   write ✓ › test ▸ › land ·                                                                  │",
+			"│   now  code-writer · qwen                                                                    │",
+			"│ ▸ T-7   write                                                                           0m29 │",
+			"│   tidy the ledger notes and the board docs for the next release                              │",
+			"│   write ▸ › test · › review · › land ·                                                       │",
+			"│   now  code-writer · nemotron                                                                │",
+			"╰──────────────────────────────────────────────────────────────────────────────────────────────╯",
 			" ↑↓ select   enter details   esc back   q quit                                      board 96×40",
 		}},
 		{80, 24, frameFull80()},
@@ -277,20 +284,26 @@ func TestWideFrameBelowBoxKeepsTodayBody(t *testing.T) {
 	}
 }
 
-// frameFull80 is the frame of frameSnapshot at 80 by 24, as main 7df3c20 drew
-// it: below the box boundary the grid keeps its cells.
+// frameFull80 is the frame of frameSnapshot at 80 by 24: below the box boundary
+// the card box draws the open tasks.
 func frameFull80() []string {
 	return []string{
 		"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
 		" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
 		"",
-		"task  title                  tier      write test review fix verify land   time",
-		"T-4   fix the login          reviewed    ✓    ✓     ✓     -    ✗     ·    5m09s",
-		"      └ stopped: verify: blocking, the retry never clears the session",
-		"T-6   add the board          one-shot    ✓    ▸     -     -    -     ·    1m09s",
-		"      └ code-writer pi/qwen · test running",
-		"T-7   tidy the ledger note…  reviewed    ▸    ·     ·     -    -     ·    0m29s",
-		"      └ code-writer opencode/nemotron · writing",
+		"╭─ tickets · 3 open ───────────────────────────────────────────────────────────╮",
+		"│ ■ T-4   verify stopped                                                  5m09 │",
+		"│   fix the login                                                              │",
+		"│   write ✓ › test ✓ › review ✓ › verify ■ › land ·                            │",
+		"│ ▸ T-6   test                                                            1m09 │",
+		"│   add the board                                                              │",
+		"│   write ✓ › test ▸ › land ·                                                  │",
+		"│   now  code-writer · qwen                                                    │",
+		"│ ▸ T-7   write                                                           0m29 │",
+		"│   tidy the ledger notes and the board docs for the next release              │",
+		"│   write ▸ › test · › review · › land ·                                       │",
+		"│   now  code-writer · nemotron                                                │",
+		"╰──────────────────────────────────────────────────────────────────────────────╯",
 		" ↑↓ select   enter details   esc back   q quit                      board 80×24",
 	}
 }

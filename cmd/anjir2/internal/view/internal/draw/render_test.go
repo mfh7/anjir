@@ -57,19 +57,21 @@ func fixture() (board.Snapshot, time.Time) {
 }
 
 // TestRenderGolden: the whole full frame at 80 by 24: the wide header, the
-// count strip, the blank line under it, the open tasks as a grid (its stages are
-// all "-", the fixture has none), and the footer.
+// count strip, the blank line under it, the open tasks as the narrow ticket
+// card box, and the footer.
 func TestRenderGolden(t *testing.T) {
 	s, now := fixture()
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ x                                                   watchdog ○ off   14:05",
 		" NEEDS YOU 1    ▸ 1 running   ◆ 0 ready   ? 0 open decisions",
 		"",
-		"task  title                  tier      write test review fix verify land   time",
-		"T-4   fix the login          reviewed    -    -     -     -    -     -    3m00s",
-		"      └ stopped: watchdog: waiting for folder trust",
-		"T-5   add the board          one-shot    -    -     -     -    -     -    1m09s",
-		"      └ code-writer pi/qwen",
+		"╭─ tickets · 2 open ───────────────────────────────────────────────────────────╮",
+		"│ ■ T-4   stopped                                                         3m00 │",
+		"│   fix the login                                                              │",
+		"│ ▸ T-5                                                                   1m09 │",
+		"│   add the board                                                              │",
+		"│   now  code-writer · qwen                                                    │",
+		"╰──────────────────────────────────────────────────────────────────────────────╯",
 		" ↑↓ select   enter details   esc back   q quit                      board 80×24",
 	}, "\n")
 	if got := Render(s, 80, 24, now, false); got != want {
@@ -78,9 +80,8 @@ func TestRenderGolden(t *testing.T) {
 }
 
 // TestRenderNeverExceedsHeight: a short terminal keeps only the first lines.
-// The compact layout of this fixture is the wide header, the count strip, the
-// by-name rows with their "└" rows and the footer (seven lines at height 10), so
-// it stops there.
+// At height 10 the frame is the wide header, the count strip, the seven rows of
+// the card box and the footer, and it stops there.
 func TestRenderNeverExceedsHeight(t *testing.T) {
 	s, now := fixture()
 	for h := 1; h <= 25; h++ {
@@ -88,28 +89,28 @@ func TestRenderNeverExceedsHeight(t *testing.T) {
 			t.Errorf("height %d: %d lines", h, n)
 		}
 	}
-	if n := len(strings.Split(Render(s, 80, 10, now, false), "\n")); n != 7 {
-		t.Errorf("height 10: %d lines, want the header, the strip, four by-name rows and the footer", n)
+	if n := len(strings.Split(Render(s, 80, 10, now, false), "\n")); n != 10 {
+		t.Errorf("height 10: %d lines, want the header, the strip, the seven-row card box and the footer", n)
 	}
 }
 
 // TestRenderCutsTitleByRunes: a title of multi-byte runes is cut to the room
-// left, by runes, with the ellipsis at the cut, and the row is exactly the
-// width in runes. At 61 columns the body is the by-name rows: "<id> <symbol>
-// <stage>  <title>  <time>".
+// left, by runes, with the ellipsis at the cut. At 61 columns the body is the
+// card box, and the title is the card's title row: two blanks and the title cut
+// to the box's inner width, so the row is exactly the pane's 61 runes.
 func TestRenderCutsTitleByRunes(t *testing.T) {
 	s, now := fixture()
 	s.Groups[0].Items[0].Title = strings.Repeat("日本語", 20)
-	lines := strings.Split(Render(s, 61, 20, now, false), "\n") // lines are cut to width-1
-	// Room for the title: 60 - 9 ("T-4 - -  ") - 7 ("  3m00s") = 44.
-	want := "T-4 - -  " + strings.Repeat("日本語", 14) + "日…  3m00s"
-	if lines[3] != want {
-		t.Errorf("line = %q\nwant   %q", lines[3], want)
+	lines := strings.Split(Render(s, 61, 20, now, false), "\n")
+	// The inner width is 57, so cardTitleRow cuts the title to 55 cells.
+	want := "│   " + strings.Repeat("日本語", 18) + "… │"
+	if lines[5] != want {
+		t.Errorf("line = %q\nwant   %q", lines[5], want)
 	}
-	if n := utf8.RuneCountInString(lines[3]); n != 60 {
-		t.Errorf("line has %d runes, want 60", n)
+	if n := utf8.RuneCountInString(lines[5]); n != 61 {
+		t.Errorf("line has %d runes, want 61", n)
 	}
-	if !utf8.ValidString(lines[3]) {
+	if !utf8.ValidString(lines[5]) {
 		t.Error("line is not valid UTF-8")
 	}
 }
@@ -127,16 +128,16 @@ func TestRenderLinesFitWidth(t *testing.T) {
 }
 
 // TestRenderColorKeepsText: colors add escape codes around the same text; with
-// the codes removed the frame is the plain frame. At 80 cells the group color
-// comes from the "└ stopped" row and the reverse red from the strip's label; at
-// 60 the narrow frame still draws the landed line, so the escalate kind color
-// stays pinned there.
+// the codes removed the frame is the plain frame. At 80 cells the card head's
+// glyph and id take the stopped task's bold red, the now row names the seat in
+// the seat colour, and the strip's label is reverse red; at 60 the narrow frame
+// still draws the landed line, so the escalate kind color stays pinned there.
 func TestRenderColorKeepsText(t *testing.T) {
 	s, now := fixture()
 	plain := Render(s, 80, 20, now, false)
 	colored := Render(s, 80, 20, now, true)
-	if !strings.Contains(colored, "\x1b[1;35m") || !strings.Contains(colored, "\x1b[1;7;31m") {
-		t.Error("colored frame has no group color or no reverse red strip label")
+	if !strings.Contains(colored, "\x1b[1;31m") || !strings.Contains(colored, "\x1b[35m") || !strings.Contains(colored, "\x1b[1;7;31m") {
+		t.Error("colored frame has no card head colour, no seat colour or no reverse red strip label")
 	}
 	if got := regexp.MustCompile(`\x1b\[[0-9;]*m`).ReplaceAllString(colored, ""); got != plain {
 		t.Errorf("colored text differs from the plain frame\n got: %q\nwant: %q", got, plain)

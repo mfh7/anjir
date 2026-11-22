@@ -1,6 +1,7 @@
 package draw
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -56,12 +57,23 @@ func TestNoWaitsNoRow(t *testing.T) {
 	}
 }
 
+// TestWaitRowIsNotSelectableAndKeptByCompactFit: the wait row belongs to no task,
+// so nothing selects it and the compact fit never gives it up: it is no detail
+// row, so the body keeps it however short the room is. A frame with room for it
+// shows it under the card box of the one task.
 func TestWaitRowIsNotSelectableAndKeptByCompactFit(t *testing.T) {
 	if got := selectable(waitSnapshot(false), false, 40); len(got) != 0 {
 		t.Errorf("selectable = %v", got)
 	}
-	// A tight compact frame drops task reason rows first; the wait row stays.
-	text := strings.Join(frameLines(waitSnapshot(true), View{}, 6, false), "\n")
+	s := waitSnapshot(true)
+	var body []string
+	for _, r := range bodyLines(s, 80, frameNow(), true, "", BodyRoom(s, 80, 6)) {
+		body = append(body, plainText(r.parts))
+	}
+	if !slices.ContainsFunc(body, func(l string) bool { return strings.Contains(l, waitText) }) {
+		t.Errorf("the wait row is not in the body:\n%s", strings.Join(body, "\n"))
+	}
+	text := strings.Join(frameLines(s, View{}, 8, false), "\n")
 	if !strings.Contains(text, waitText) {
 		t.Errorf("wait row dropped:\n%s", text)
 	}

@@ -101,15 +101,16 @@ var kindSGR = map[string]string{
 // count strip, a blank line in the full layout, its body fitted to the room,
 // and the key-hint footer. It draws no landed line and no ledger line. Its body
 // is a list of keep sections; the open tasks are the tickets box, which a pane
-// wide enough for its columns draws and a narrower one replaces with today's
-// grid or by-name rows. A frame too short for its body drops the detail rows of
-// the lowest task ids first and keeps every task row. A narrow frame of height
-// 17 or more is the full layout: the head rows, the seat strip, a blank line,
-// the tasks as a grid or, when the pane is too narrow for it, one row per task
-// with its current stage by name, each with its "└" row, then the landed line
-// and the ledger line. A narrow frame below that is the compact layout: head
-// rows, the seat strip, the by-name rows with their "└" rows and the landed
-// line, then the watchdog line. No layout draws a group heading or a
+// wide enough for its columns draws and a narrower one replaces with the narrow
+// ticket card box. Only an idle wide frame below the box's boundary keeps
+// today's grid or by-name rows. A frame too short for its body drops the detail
+// rows of the lowest task ids first and keeps every task row. A narrow frame of
+// height 17 or more is the full layout: the head rows, the seat strip, a blank
+// line, the tasks as a grid or, when the pane is too narrow for it, one row per
+// task with its current stage by name, each with its "└" row, then the landed
+// line and the ledger line. A narrow frame below that is the compact layout:
+// head rows, the seat strip, the by-name rows with their "└" rows and the
+// landed line, then the watchdog line. No layout draws a group heading or a
 // single-letter stage column.
 func Render(s board.Snapshot, width, height int, now time.Time, color bool) string {
 	return RenderView(s, View{}, width, height, now, color)
@@ -129,13 +130,13 @@ func Render(s board.Snapshot, width, height int, now time.Time, color bool) stri
 // the watchdog line in a narrow frame and the key-hint footer in a wide one,
 // which names v.Pane and the frame's size.
 // A pane of wideWidth cells or more draws the wide header and the rows of the
-// tickets box at the pane's last cell, and every other row one cell short. The
-// selected task is marked per layout: in the box with ">" after its glyph in a
-// plain frame and with reverse video on the content between its borders with
-// colors, else with ">" in the first column or with colors the whole row in
-// reverse video, the other task rows, the grid header and the "└" rows taking
-// the same two-cell gutter, so the columns line up. A selection the frame does
-// not show is not marked.
+// tickets box, or of the narrower card box, at the pane's last cell, and every
+// other row one cell short. The selected task is marked per layout: in either
+// box with ">" after its glyph in a plain frame and with reverse video on the
+// content between its borders with colors, else with ">" in the first column or
+// with colors the whole row in reverse video, the other task rows, the grid
+// header and the "└" rows taking the same two-cell gutter, so the columns line
+// up. A selection the frame does not show is not marked.
 func RenderView(s board.Snapshot, v View, width, height int, now time.Time, color bool) string {
 	if width < 1 {
 		width = 80
@@ -306,12 +307,13 @@ func BodyRoom(s board.Snapshot, width, height int) int {
 }
 
 // bodyLines is the body of a frame as rows: the questions and the tasks. A wide
-// body is a list of keep sections, the tickets box among them, fitted to room
-// rows with fitSections at every height, dropping the detail rows of the lowest
-// task ids first. A narrow compact body is fitted with fitCompact. The row count
-// of a narrow full body is near width-independent: only the grid header comes
-// and goes, and RenderView settles Top against the rows it actually draws, so
-// the view can place the selection before anything is drawn.
+// body is a list of keep sections, the tickets box or the narrower card box
+// among them, fitted to room rows with fitSections at every height, dropping
+// the detail rows of the lowest task ids first. A narrow compact body is fitted
+// with fitCompact. The row count of a narrow full body is near
+// width-independent: only the grid header comes and goes, and RenderView
+// settles Top against the rows it actually draws, so the view can place the
+// selection before anything is drawn.
 func bodyLines(s board.Snapshot, width int, now time.Time, compact bool, sel string, room int) []row {
 	if width >= wideWidth {
 		return fitSections(frameSections(s, width, now, compact, sel), room)
@@ -343,10 +345,13 @@ func frameBody(s board.Snapshot, width int, now time.Time, compact bool, sel str
 // frameSections is the body of a wide frame as keep sections, in the order the
 // frame draws them: the questions with the stale marker, the tickets box, the
 // needs rows. The box spans the pane's width and says itself whether the pane
-// is wide enough for its columns (Q1 (e)); a pane below that draws today's body
-// in one section instead, in the order it drew before. An idle board draws no
-// box (Q4 a), and none of its last finished tasks either, at the widths where
-// the box would stand: the last three tasks are the box's job from BL6.
+// is wide enough for its columns (Q1 (e)); a pane below that draws the narrow
+// ticket card box instead (D-716), which holds every task's card and detail
+// rows and no grid or by-name row. An idle board draws no box (Q4 a), and none
+// of its last finished tasks either, at the widths where the box would stand:
+// it keeps today's body, grid or by-name rows, until BL6 has the idle box.
+// Both boxes give up a detail row before any other row, the lowest task id
+// first, and never a task's own row, its track or a border (n-fit).
 func frameSections(s board.Snapshot, width int, now time.Time, compact bool, sel string) []section {
 	head := questionRows(s)
 	tasks, idle := taskItems(s)
@@ -354,7 +359,8 @@ func frameSections(s board.Snapshot, width int, now time.Time, compact bool, sel
 		head = append(head, staleMarker(s, tasks)...)
 	}
 	// The box is the body's second section, and its nil is the whole decision:
-	// below the boundary the frame keeps today's body.
+	// below the boundary the frame draws the card box, or today's body when the
+	// board is idle.
 	if box := ticketsBox(s, tasks, width, now, compact); box != nil {
 		if idle {
 			return []section{
@@ -369,6 +375,21 @@ func frameSections(s board.Snapshot, width int, now time.Time, compact bool, sel
 		return []section{
 			{rows: head, step: stepKeep},
 			{rows: box, step: stepKeep, gap: true},
+			{rows: needsWaits(s), step: stepKeep, gap: true},
+		}
+	}
+	// A pane too narrow for the box's columns draws the narrow ticket card
+	// instead (D-716), in a compact and a full frame alike. An idle board
+	// keeps today's body until BL6.
+	if !idle {
+		cards := cardsBox(s, tasks, width, now)
+		for i := range cards {
+			cards[i].full = true
+			cards[i].selected = cards[i].title && cards[i].id == sel
+		}
+		return []section{
+			{rows: head, step: stepKeep},
+			{rows: cards, step: stepKeep, gap: true},
 			{rows: needsWaits(s), step: stepKeep, gap: true},
 		}
 	}

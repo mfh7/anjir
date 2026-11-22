@@ -132,20 +132,28 @@ func TestRenderFrame100x40(t *testing.T) {
 	}
 }
 
-// TestRenderFrame80x24: the same board on the usual terminal. The grid still
-// fits without a selection (78 cells of columns plus a 21-cell title).
+// TestRenderFrame80x24: the same board on the usual terminal. The pane is too
+// narrow for the tickets box's columns, so the body is the narrow ticket card
+// box: the wide header, the count strip, the blank line under it, a card per
+// task with its detail rows, and the footer.
 func TestRenderFrame80x24(t *testing.T) {
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
 		" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
 		"",
-		"task  title                  tier      write test review fix verify land   time",
-		"T-4   fix the login          reviewed    ✓    ✓     ✓     -    ✗     ·    5m09s",
-		"      └ stopped: verify: blocking, the retry never clears the session",
-		"T-6   add the board          one-shot    ✓    ▸     -     -    -     ·    1m09s",
-		"      └ code-writer pi/qwen · test running",
-		"T-7   tidy the ledger note…  reviewed    ▸    ·     ·     -    -     ·    0m29s",
-		"      └ code-writer opencode/nemotron · writing",
+		"╭─ tickets · 3 open ───────────────────────────────────────────────────────────╮",
+		"│ ■ T-4   verify stopped                                                  5m09 │",
+		"│   fix the login                                                              │",
+		"│   write ✓ › test ✓ › review ✓ › verify ■ › land ·                            │",
+		"│ ▸ T-6   test                                                            1m09 │",
+		"│   add the board                                                              │",
+		"│   write ✓ › test ▸ › land ·                                                  │",
+		"│   now  code-writer · qwen                                                    │",
+		"│ ▸ T-7   write                                                           0m29 │",
+		"│   tidy the ledger notes and the board docs for the next release              │",
+		"│   write ▸ › test · › review · › land ·                                       │",
+		"│   now  code-writer · nemotron                                                │",
+		"╰──────────────────────────────────────────────────────────────────────────────╯",
 		" ↑↓ select   enter details   esc back   q quit                      board 80×24",
 	}, "\n")
 	if got := Render(frameSnapshot(), 80, 24, frameNow(), false); got != want {
@@ -236,12 +244,14 @@ func TestRenderNarrowByNameRows(t *testing.T) {
 	}
 }
 
-// TestRenderLongTitleCutToTheRow: a title too long for its by-name row is cut
-// with "…" and the row is exactly width-1 runes, with the time at its end.
+// TestRenderLongTitleCutToTheRow: a title too long for its row is cut with "…".
+// At 40 and 60 the row is the by-name row of T-7, exactly width-1 runes, with the
+// time at its end. At 80 it is the card's title row, under T-7's head row, cut to
+// the box's inner width, so the row is exactly the pane's 80 runes.
 func TestRenderLongTitleCutToTheRow(t *testing.T) {
 	s := frameSnapshot()
 	s.Groups[1].Items[1].Title = strings.Repeat("長", 200)
-	for _, width := range []int{40, 60, 80} {
+	for _, width := range []int{40, 60} {
 		lines := strings.Split(Render(s, width, 40, frameNow(), false), "\n")
 		var rows []string
 		for _, line := range lines {
@@ -259,6 +269,17 @@ func TestRenderLongTitleCutToTheRow(t *testing.T) {
 		if !strings.Contains(row, "…") || !strings.HasSuffix(row, "0m29s") {
 			t.Errorf("width %d: T-7 row lacks the cut title or its time: %q", width, row)
 		}
+	}
+	lines := strings.Split(Render(s, 80, 40, frameNow(), false), "\n")
+	head := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "│ ▸ T-7") })
+	if head < 0 || head+1 >= len(lines) {
+		t.Fatalf("no T-7 head row:\n%s", strings.Join(lines, "\n"))
+	}
+	if row := lines[head+1]; utf8.RuneCountInString(row) != 80 || !strings.Contains(row, "…") || !strings.HasSuffix(row, " │") {
+		t.Errorf("T-7 title row is not the cut title in its box: %q", row)
+	}
+	if row := lines[head]; !strings.HasSuffix(row, "0m29 │") {
+		t.Errorf("T-7 head row lacks its total: %q", row)
 	}
 }
 
@@ -312,7 +333,8 @@ func TestRenderCompactDropsInOrder(t *testing.T) {
 
 // TestRenderShortFrameKeepsTheStrip: a frame with room for one fixed row only
 // keeps the strip, which gives up after the body; with room for two the first
-// body row is there too. The wide footer is the last line either way.
+// body row is there too, and that row is the card box's top border. The wide
+// footer is the last line either way.
 func TestRenderShortFrameKeepsTheStrip(t *testing.T) {
 	for h, want := range map[int][]string{
 		3: {
@@ -323,7 +345,7 @@ func TestRenderShortFrameKeepsTheStrip(t *testing.T) {
 		4: {
 			"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
 			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
-			"T-4 ✗ verify  fix the login                                               5m09s",
+			"╭─ tickets · 3 open ───────────────────────────────────────────────────────────╮",
 			" ↑↓ select   enter details   esc back   q quit                       board 80×4",
 		},
 	} {

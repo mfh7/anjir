@@ -68,40 +68,70 @@ var sgrRE = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 // is the plain frame once its styles are removed. A narrow frame marks the
 // selected task with "> " in the gutter and the whole row in reverse video; a
 // wide frame marks it with ">" after the glyph in the plain frame and reverses
-// the content of its box row, between the borders, with colours.
+// the content of its box row, between the borders, with colours. In the
+// 80-column card box the blank after the glyph stays blank, so the coloured
+// frame without its styles is the unselected plain frame.
 func TestRenderViewColorKeepsPlainText(t *testing.T) {
 	s := frameSnapshot()
-	for _, size := range [][2]int{{80, 24}, {60, 14}} {
-		for _, sel := range []string{"T-4", "T-6", "T-7"} {
-			v := View{Selected: sel}
-			plain := RenderView(s, v, size[0], size[1], frameNow(), false)
-			colored := RenderView(s, v, size[0], size[1], frameNow(), true)
-			// The selected row is padded with blanks to the width, so trailing
-			// blanks are not compared.
-			if got := trimLines(sgrRE.ReplaceAllString(colored, "")); got != trimLines(plain) {
-				t.Errorf("%dx%d %s: colored frame without its styles differs from the plain frame", size[0], size[1], sel)
+	for _, sel := range []string{"T-4", "T-6", "T-7"} {
+		v := View{Selected: sel}
+		plain := RenderView(s, v, 60, 14, frameNow(), false)
+		colored := RenderView(s, v, 60, 14, frameNow(), true)
+		// The selected row is padded with blanks to the width, so trailing
+		// blanks are not compared.
+		if got := trimLines(sgrRE.ReplaceAllString(colored, "")); got != trimLines(plain) {
+			t.Errorf("60x14 %s: colored frame without its styles differs from the plain frame", sel)
+		}
+		marked := 0
+		for _, line := range strings.Split(colored, "\n") {
+			if !strings.Contains(line, "\x1b[7m") {
+				continue
 			}
-			marked := 0
-			for _, line := range strings.Split(colored, "\n") {
-				if !strings.Contains(line, "\x1b[7m") {
-					continue
-				}
-				marked++
-				if !strings.HasPrefix(line, "\x1b[7m> ") {
-					t.Errorf("%dx%d %s: reverse row does not start with the marker: %q", size[0], size[1], sel, line)
-				}
-				if n := utf8.RuneCountInString(sgrRE.ReplaceAllString(line, "")); n != size[0]-1 {
-					t.Errorf("%dx%d %s: reverse row is %d runes, want %d", size[0], size[1], sel, n, size[0]-1)
-				}
+			marked++
+			if !strings.HasPrefix(line, "\x1b[7m> ") {
+				t.Errorf("60x14 %s: reverse row does not start with the marker: %q", sel, line)
 			}
-			if marked != 1 {
-				t.Errorf("%dx%d %s: %d reverse rows, want 1", size[0], size[1], sel, marked)
+			if n := utf8.RuneCountInString(sgrRE.ReplaceAllString(line, "")); n != 59 {
+				t.Errorf("60x14 %s: reverse row is %d runes, want 59", sel, n)
 			}
 		}
+		if marked != 1 {
+			t.Errorf("60x14 %s: %d reverse rows, want 1", sel, marked)
+		}
 	}
+	// The 80-column frame draws the card box. Its selected head row reverses only
+	// the content between the borders, and only a plain frame writes the ">"
+	// mark, so the coloured frame is the unselected plain one without its styles.
+	unmarked := Render(s, 80, 24, frameNow(), false)
+	for _, sel := range []string{"T-4", "T-6", "T-7"} {
+		colored := RenderView(s, View{Selected: sel}, 80, 24, frameNow(), true)
+		if got := sgrRE.ReplaceAllString(colored, ""); got != unmarked {
+			t.Errorf("80x24 %s: colored frame without its styles differs from the unselected frame\n got:\n%s\nwant:\n%s", sel, got, unmarked)
+		}
+		marked := 0
+		for _, line := range strings.Split(colored, "\n") {
+			if !strings.Contains(line, reverseSGR) {
+				continue
+			}
+			marked++
+			if !strings.HasPrefix(line, dim+"│ "+reset) || !strings.HasSuffix(line, dim+" │"+reset) {
+				t.Errorf("80x24 %s: the selected row reverses its border: %q", sel, line)
+			}
+			if n := utf8.RuneCountInString(sgrRE.ReplaceAllString(line, "")); n != 80 {
+				t.Errorf("80x24 %s: reverse row is %d runes, want the pane's 80", sel, n)
+			}
+			if plain := sgrRE.ReplaceAllString(line, ""); !strings.Contains(plain, " "+sel+" ") {
+				t.Errorf("80x24 %s: the reversed row is not the selected task: %q", sel, line)
+			}
+		}
+		if marked != 1 {
+			t.Errorf("80x24 %s: %d reverse rows, want 1", sel, marked)
+		}
+	}
+
 	// The wide frames at 100 columns: the box keeps its borders and its width,
 	// and the selection changes no other cell.
-	unmarked := Render(s, 100, 40, frameNow(), false)
+	unmarked = Render(s, 100, 40, frameNow(), false)
 	for _, sel := range []string{"T-4", "T-6", "T-7"} {
 		v := View{Selected: sel}
 		plain := RenderView(s, v, 100, 40, frameNow(), false)

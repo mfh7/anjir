@@ -43,35 +43,28 @@ func frameLines(s board.Snapshot, v View, height int, color bool) []string {
 }
 
 // TestFullFrameKeepsStageRowsOfActiveTickets pins that the full-height, the
-// ordinary and the compact frame draw the open tasks' grid or by-name rows with
-// their "└" rows: the stopped one at its failed verify, the working one at its
-// running test.
+// ordinary and the compact frame draw the open tasks' cards with their word
+// tracks and their detail rows: the stopped one at its failed verify, the working
+// ones at their running stage. No row of a card is a "└" row: a task that waits
+// for you has no detail row at all (Q6 a).
 func TestFullFrameKeepsStageRowsOfActiveTickets(t *testing.T) {
 	s := frameSnapshot()
-	for _, height := range []int{40, 24} {
+	for _, height := range []int{40, 24, 16} {
 		got := strings.Join(frameLines(s, View{}, height, false), "\n")
 		for _, want := range []string{
-			"T-4   fix the login",
-			"      └ stopped: verify: blocking, the retry never clears the session",
-			"T-6   add the board",
-			"      └ code-writer pi/qwen · test running",
-			"T-7   tidy the ledger note",
-			"      └ code-writer opencode/nemotron · writing",
+			"■ T-4   verify stopped",
+			"write ✓ › test ✓ › review ✓ › verify ■ › land ·",
+			"▸ T-6   test",
+			"now  code-writer · qwen",
+			"▸ T-7   write",
+			"now  code-writer · nemotron",
 		} {
 			if !strings.Contains(got, want) {
 				t.Errorf("height %d: frame lacks %q:\n%s", height, want, got)
 			}
 		}
-	}
-	// Compact, with room: the by-name rows and their "└" rows stay.
-	got := strings.Join(frameLines(s, View{}, 16, false), "\n")
-	for _, want := range []string{
-		"T-6 ▸ test    add the board",
-		"    └ code-writer pi/qwen · test running",
-		"    └ stopped: verify: blocking, the retry never clears the session",
-	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("compact frame lacks %q:\n%s", want, got)
+		if strings.Contains(got, "└") {
+			t.Errorf("height %d: a \"└\" row is drawn:\n%s", height, got)
 		}
 	}
 }
@@ -111,16 +104,17 @@ func TestFlowLastShownAfterTeam(t *testing.T) {
 	}
 }
 
-// TestFlowLastFailedStageIsRedWithName: with colours a failed stage's grid cell
-// is bold red and a done stage's cell is green. The frame is 80 columns wide:
-// below the tickets box's boundary the grid keeps its cells (Q1 (e)).
+// TestFlowLastFailedStageIsRedWithName: with colours a failed stage of the word
+// track is bold red with its name, and a done stage's mark is green. The frame is
+// 80 columns wide: below the tickets box's boundary the card box draws the track
+// (D-716).
 func TestFlowLastFailedStageIsRedWithName(t *testing.T) {
 	out := RenderView(frameSnapshot(), View{}, 80, 40, frameNow(), true)
-	if !strings.Contains(out, "\x1b[1;31m  ✗   \x1b[0m") {
-		t.Errorf("no red failed stage cell:\n%q", out)
+	if !strings.Contains(out, "\x1b[1;31mverify ■\x1b[0m") {
+		t.Errorf("no red failed stage in the track:\n%q", out)
 	}
-	if !strings.Contains(out, "\x1b[32m  ✓  \x1b[0m") {
-		t.Errorf("done stage cell not green:\n%q", out)
+	if !strings.Contains(out, "\x1b[32m ✓\x1b[0m") {
+		t.Errorf("done stage mark not green:\n%q", out)
 	}
 }
 

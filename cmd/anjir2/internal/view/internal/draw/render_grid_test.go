@@ -51,15 +51,16 @@ func noStagesSnapshot(tier string) board.Snapshot {
 	}}}}}
 }
 
-// TestGridWidthBoundary: the grid is drawn from the first pane wide enough for
-// its columns and a minTitle title, and the by-name rows below it, with and
-// without a selection.
+// TestGridWidthBoundary: below the tickets box's boundary no wide frame draws the
+// grid or the by-name rows: the card box replaces both, with and without a
+// selection. The grid's own boundary, the first line wide enough for its columns
+// and a minTitle title, is pinned on taskRows directly (Q13 a).
 func TestGridWidthBoundary(t *testing.T) {
 	s := frameSnapshot()
 	tasks, _ := taskItems(s)
 	w := gridWidth(tasks, frameNow()) + 1 // lines are one cell narrower than the pane
 	for _, tc := range []struct {
-		pane     int
+		width    int
 		sel      string
 		wantGrid bool
 	}{
@@ -68,13 +69,31 @@ func TestGridWidthBoundary(t *testing.T) {
 		{w, "T-4", false},
 		{w + 2, "T-4", true},
 	} {
-		lines := strings.Split(RenderView(s, View{Selected: tc.sel}, tc.pane, 40, frameNow(), false), "\n")
-		hasHeader := slices.ContainsFunc(lines, func(l string) bool {
+		var texts []string
+		for _, r := range taskRows(s, tasks, LineWidth(tc.width), frameNow(), false, false, tc.sel) {
+			texts = append(texts, plainText(r.parts))
+		}
+		hasHeader := slices.ContainsFunc(texts, func(l string) bool {
 			return strings.HasPrefix(l, "task  title") || strings.HasPrefix(l, "  task  title")
 		})
-		hasByName := slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(strings.TrimPrefix(l, "> "), "T-4 ✗ verify") })
+		hasByName := slices.ContainsFunc(texts, func(l string) bool {
+			return strings.HasPrefix(strings.TrimPrefix(l, "> "), "T-4 ✗ verify")
+		})
 		if hasHeader != tc.wantGrid || hasByName == tc.wantGrid {
-			t.Errorf("pane %d sel %q: header %t, by-name %t, want grid %t:\n%s", tc.pane, tc.sel, hasHeader, hasByName, tc.wantGrid, strings.Join(lines, "\n"))
+			t.Errorf("width %d sel %q: header %t, by-name %t, want grid %t:\n%s",
+				tc.width, tc.sel, hasHeader, hasByName, tc.wantGrid, strings.Join(texts, "\n"))
+		}
+	}
+	// The frames themselves: the card box, and no grid header and no by-name row.
+	for width := wideWidth; width <= 96; width++ {
+		for _, sel := range []string{"", "T-4"} {
+			frame := RenderView(s, View{Selected: sel}, width, 40, frameNow(), false)
+			if tightHasGridOrByName(frame) {
+				t.Errorf("%d columns sel %q: the frame keeps a grid or by-name row:\n%s", width, sel, frame)
+			}
+			if !tightHasCardBox(frame) {
+				t.Errorf("%d columns sel %q: the frame draws no card box:\n%s", width, sel, frame)
+			}
 		}
 	}
 }
@@ -212,15 +231,39 @@ func TestNoStagesRow(t *testing.T) {
 		if details != want {
 			t.Errorf("tier %q run %q: %d now rows, want %d:\n%s", tc.tier, tc.run, details, want, strings.Join(lines, "\n"))
 		}
-		// Below the box boundary the grid still draws the tier column.
+		// Below the box boundary the frame draws the card box; the grid's own rows
+		// are pinned on taskRows at 80 directly (Q13 a).
 		lines = strings.Split(Render(s, 80, 40, frameNow(), false), "\n")
+		if !slices.ContainsFunc(lines, func(l string) bool {
+			return strings.HasPrefix(l, "│ ▸ T-9") && strings.HasSuffix(l, "5m09 │")
+		}) {
+			t.Errorf("tier %q run %q: no card head row with an empty phrase:\n%s", tc.tier, tc.run, strings.Join(lines, "\n"))
+		}
+		if !slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(l, "│   mystery task") }) {
+			t.Errorf("tier %q run %q: no card title row:\n%s", tc.tier, tc.run, strings.Join(lines, "\n"))
+		}
+		// The card is its head row and its title row only: no track row, and the
+		// now row when the run or a team member names one.
+		first, last := boxRange(t, strings.Join(lines, "\n"))
+		wantRows := 4
+		if tc.run != "" {
+			wantRows = 5
+		}
+		if got := last - first + 1; got != wantRows {
+			t.Errorf("tier %q run %q: the card box has %d rows, want %d:\n%s", tc.tier, tc.run, got, wantRows, strings.Join(lines, "\n"))
+		}
+		tasks, _ := taskItems(s)
+		var texts []string
+		for _, r := range taskRows(s, tasks, LineWidth(80), frameNow(), false, false, "") {
+			texts = append(texts, plainText(r.parts))
+		}
 		for _, want := range tc.grid {
-			if !slices.Contains(lines, want) {
-				t.Errorf("tier %q run %q: grid lacks %q:\n%s", tc.tier, tc.run, want, strings.Join(lines, "\n"))
+			if !slices.Contains(texts, want) {
+				t.Errorf("tier %q run %q: the grid lacks %q:\n%s", tc.tier, tc.run, want, strings.Join(texts, "\n"))
 			}
 		}
-		if tc.run == "" && slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, "└") }) {
-			t.Errorf("tier %q run %q: grid draws a \"└\" row without a run or team member:\n%s", tc.tier, tc.run, strings.Join(lines, "\n"))
+		if tc.run == "" && slices.ContainsFunc(texts, func(l string) bool { return strings.Contains(l, "└") }) {
+			t.Errorf("tier %q run %q: the grid draws a \"└\" row without a run or team member:\n%s", tc.tier, tc.run, strings.Join(texts, "\n"))
 		}
 		lines = strings.Split(Render(s, 60, 20, frameNow(), false), "\n")
 		for _, want := range tc.byName {
