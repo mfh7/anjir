@@ -113,8 +113,8 @@ moved and why.
    - `--require-tests TestA,TestB` when the brief requires tests: name them in the brief and pass them here, so the flow checks that each one exists and passes
    - `--harness`, `--model` and `--effort`: any such flag needs `--decision D-n` whose answer names the value; `anjir2 run` refuses it without one. Otherwise pass none; the settings decide
    - Every brief ends with a section `## Brief questions` that answers the ten questions of the brief review, one line each, from the code (no "expectation lines only" for a behaviour change). Answer 6 lists every scope path and, for a behaviour change, the trace of the changed behaviour up to where it leaves its package: (a) the changed function, method or field, (b) every function that returns or wraps it, up to the exported hook and the place it is wired, (c) the literal text of the old behaviour. Search the project's test files ([files] tests in .anjir2/project.toml, or its defaults) for each of these with a whole-word search, and mark each hit "changes: why" or "unaffected: why". A test file that changes goes in the scope. When the brief estimates its size against a reviewer's line cap, count the test lines too, at the test-to-code ratio of this project's recent landed tickets, so a split is planned before the launch.
-2. Start it IN THE BACKGROUND: with Claude Code, the Bash tool with run_in_background set to true. Never run it in the
-   foreground.
+2. Start it DETACHED, on every harness: `anjir2 run --detach "<task>" [flags]` (and `anjir2 continue --detach T-n` for a continue). It prints the task ID and returns within seconds; the result comes later as the one line described under Results. Never run it in the foreground.
+   A continue that a result line names (`Next: anjir2 continue T-n`) is started the same way: `anjir2 continue --detach T-n`.
 3. Tell the user in one line what was started. The board opens by itself at the top right, and the worker pane stacks
    under it.
 
@@ -184,7 +184,7 @@ When a message from anjir2 says your context is at some percent and asks for a h
 
 ## Commands you may use
 
-- `anjir2 run "<task>" [flags]`, in the background as described above
+- `anjir2 run --detach "<task>" [flags]` and `anjir2 continue --detach T-n`, detached as described above
 - `anjir2 show T-n`, `anjir2 ls`, `anjir2 board`, `anjir2 status`, `anjir2 occupancy`
 - `anjir2 decision ls`, `anjir2 decision add`, `anjir2 decision answer`
 - `anjir2 handoff show`, `anjir2 handoff write --seat manager`, `anjir2 resume`

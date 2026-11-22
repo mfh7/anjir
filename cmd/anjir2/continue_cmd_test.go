@@ -3,11 +3,22 @@ package main
 import (
 	"context"
 	"io"
+	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 	"github.com/mfh7/anjir/v2/internal/flow"
 )
+
+// realPath resolves a path's symlinks, so two spellings of one directory
+// compare equal.
+func realPath(path string) string {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	return path
+}
 
 // withContinueApp replaces the App cmdContinue builds for the rest of the
 // test, so the command runs in process without a herdr.
@@ -64,5 +75,139 @@ func TestCmdContinueDecisionWithoutReviewerFlagIsUsage(t *testing.T) {
 	err := cmdContinue(context.Background(), []string{"T-1", "--decision", "D-7"})
 	if err == nil || err.Error() != usageContinue {
 		t.Fatalf("error = %v, want %q", err, usageContinue)
+	}
+}
+
+// fakeDetachContinue records the start cmdContinue asked for instead of
+// starting a process, and answers with err.
+type fakeDetachContinue struct {
+	repo   string
+	id     string
+	argv   []string
+	opts   app.Opts
+	err    error
+	starts int
+}
+
+func (f *fakeDetachContinue) DetachContinue(_ context.Context, repo, id string, argv []string, _, _ io.Writer) error {
+	f.repo, f.id, f.argv = repo, id, argv
+	f.starts++
+	return f.err
+}
+
+// withContinueDetach replaces the App a detached continue builds, so
+// cmdContinue starts nothing.
+func withContinueDetach(t *testing.T) *fakeDetachContinue {
+	t.Helper()
+	f := &fakeDetachContinue{}
+	saved := continueDetach
+	continueDetach = func(opts app.Opts) detachContinuer { f.opts = opts; return f }
+	t.Cleanup(func() { continueDetach = saved })
+	return f
+}
+
+// TestContinueDetachChildArgv: the detached child is the parsed command line
+// again. The child argv carries every flag the parse set, in Visit order, a --
+// before the task, and no detach flag; parsing it back gives the same task and
+// flag values.
+func TestContinueDetachChildArgv(t *testing.T) {
+	repo := initRepo(t)
+	t.Chdir(repo)
+	det := withContinueDetach(t)
+	withContinueApp(t, func(app.Opts) appContinuer {
+		t.Error("the detached continue ran the task inline")
+		return &fakeContinue{}
+	})
+
+	args := []string{"T-1", "--reviewer-harness", "pi", "--reviewer-model", "m", "--decision", "D-9", "--detach"}
+	if err := cmdContinue(context.Background(), args); err != nil {
+		t.Fatalf("cmdContinue(%q): %v", args, err)
+	}
+	want := []string{"continue", "--decision=D-9", "--reviewer-harness=pi", "--reviewer-model=m", "--", "T-1"}
+	if !slices.Equal(det.argv, want) {
+		t.Fatalf("child argv = %q, want %q", det.argv, want)
+	}
+	if hasDetachFlag(det.argv) {
+		t.Errorf("child argv = %q, want no detach flag", det.argv)
+	}
+	if det.starts != 1 {
+		t.Errorf("detach starts = %d, want 1 (the child must not start another)", det.starts)
+	}
+	if det.id != "T-1" {
+		t.Errorf("detached task = %q, want T-1", det.id)
+	}
+	if got, want := realPath(det.repo), realPath(repo); got != want {
+		t.Errorf("detached repo = %q, want %q", got, want)
+	}
+	if det.opts.Decision != "D-9" {
+		t.Errorf("decision = %q, want D-9", det.opts.Decision)
+	}
+
+	// Parse the child's command line with the continue flags.
+	fs, f := newContinueFlagSet()
+	pos, err := parseArgs(fs, det.argv[1:])
+	if err != nil {
+		t.Fatalf("parse child args: %v", err)
+	}
+	if !slices.Equal(pos, []string{"T-1"}) {
+		t.Errorf("child positionals = %q, want T-1", pos)
+	}
+	if got := (flow.Lane{Harness: *f.harness, Model: *f.model, Effort: *f.effort}); got != (flow.Lane{Harness: "pi", Model: "m"}) {
+		t.Errorf("child lane = %+v, want pi/m", got)
+	}
+	if *f.decision != "D-9" {
+		t.Errorf("child decision = %q, want D-9", *f.decision)
+	}
+	if *f.detach || *f.dryRun {
+		t.Errorf("child detach = %v, dry run = %v; want neither", *f.detach, *f.dryRun)
+	}
+
+	// The child runs the command line inline: the App gets the same task and
+	// lane, and nothing detaches a second time.
+	inline := &fakeContinue{}
+	withContinueApp(t, func(app.Opts) appContinuer { return inline })
+	if err := cmdContinue(context.Background(), det.argv[1:]); err != nil {
+		t.Fatalf("child cmdContinue(%q): %v", det.argv[1:], err)
+	}
+	if inline.gotID != "T-1" || inline.gotDryRun {
+		t.Errorf("child id = %q, dry run = %v; want T-1 and no dry run", inline.gotID, inline.gotDryRun)
+	}
+	if want := (flow.Lane{Harness: "pi", Model: "m"}); inline.gotLane != want {
+		t.Errorf("child lane = %+v, want %+v", inline.gotLane, want)
+	}
+}
+
+// TestContinueDetachWithDryRunIsUsage: a dry run starts nothing, so it cannot
+// detach; the command line is refused before any App is built.
+func TestContinueDetachWithDryRunIsUsage(t *testing.T) {
+	t.Chdir(initRepo(t))
+	det := withContinueDetach(t)
+	withContinueApp(t, func(app.Opts) appContinuer {
+		t.Error("the App was built for a command line that must fail")
+		return &fakeContinue{}
+	})
+	err := cmdContinue(context.Background(), []string{"T-1", "--detach", "--dry-run"})
+	if err == nil || err.Error() != usageContinue {
+		t.Fatalf("error = %v, want %q", err, usageContinue)
+	}
+	if det.starts != 0 {
+		t.Errorf("detach starts = %d, want none", det.starts)
+	}
+}
+
+// TestContinueDetachChildExitCode: a child that stopped before the claim gives
+// its exit code, and execute prints nothing more.
+func TestContinueDetachChildExitCode(t *testing.T) {
+	t.Chdir(initRepo(t))
+	det := withContinueDetach(t)
+	det.err = &app.ChildExitError{Code: 2}
+
+	var code int
+	stdout, stderr := capture(t, func() { code = execute([]string{"continue", "T-1", "--detach"}) })
+	if code != 2 {
+		t.Errorf("execute = %d, want the child's 2", code)
+	}
+	if stdout != "" || stderr != "" {
+		t.Errorf("execute printed %q and %q, want nothing more", stdout, stderr)
 	}
 }

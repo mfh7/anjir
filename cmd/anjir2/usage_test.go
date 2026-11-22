@@ -67,3 +67,13 @@ func TestUsageNamesDetach(t *testing.T) {
 		}
 	}
 }
+
+// TestUsageNamesContinueDetach: the continue line names --detach after
+// --dry-run, and its text says what the flag does.
+func TestUsageNamesContinueDetach(t *testing.T) {
+	for _, want := range []string{"continue T-n [--dry-run] [--detach]", "--detach returns once the task is claimed"} {
+		if !strings.Contains(usage, want) {
+			t.Errorf("usage lacks %q:\n%s", want, usage)
+		}
+	}
+}

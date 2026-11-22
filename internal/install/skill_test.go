@@ -64,7 +64,7 @@ func TestSkillRules(t *testing.T) {
 		rule string
 		want []string
 	}{
-		{"background run", []string{"IN THE BACKGROUND", "run_in_background set to true", "Never run it in the"}},
+		{"background run", []string{"Start it DETACHED, on every harness", "anjir2 run --detach", "anjir2 continue --detach T-n", "Never run it in the foreground"}},
 		{"settings asked once", []string{"ask the user ONCE", "anjir2 get seat.code-writer.harness", "seat.code-reviewer."}},
 		{"init when project.toml is missing", []string{".anjir2/project.toml", "anjir2 init"}},
 		{"no pkill or killall", []string{"no pkill", "no killall"}},
@@ -112,6 +112,16 @@ func TestSkillRules(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestManagerSkillNoBackgroundWording: a run start is detached on every
+// harness, so the skill no longer tells the manager to start one in the
+// background. The wait fallback and the hand landing keep their own
+// background words.
+func TestManagerSkillNoBackgroundWording(t *testing.T) {
+	if skill := skillText(t); strings.Contains(skill, "IN THE BACKGROUND") {
+		t.Error("the skill still tells the manager to start a run IN THE BACKGROUND")
 	}
 }
 

@@ -17,8 +17,9 @@ func init() {
 }
 
 // usageContinue is the one line a bad continue command line returns: one task
-// id, an optional --dry-run, and the reviewer lane change with its decision.
-const usageContinue = "usage: anjir2 continue T-n [--dry-run] [--reviewer-harness H] [--reviewer-model M] [--reviewer-effort E] [--decision D-n]"
+// id, an optional --dry-run or --detach, and the reviewer lane change with its
+// decision.
+const usageContinue = "usage: anjir2 continue T-n [--dry-run] [--detach] [--reviewer-harness H] [--reviewer-model M] [--reviewer-effort E] [--decision D-n]"
 
 // continueApp builds the App cmdContinue runs on; a test replaces it so the
 // command runs in process without a herdr.
@@ -29,17 +30,45 @@ type appContinuer interface {
 	Continue(ctx context.Context, repo, id string, dryRun bool, lane flow.Lane, w io.Writer) error
 }
 
-// cmdContinue runs a stopped task on from its stage boundary: the plan on
-// stdout, or a refusal as the error that becomes exit 1.
-func cmdContinue(ctx context.Context, args []string) error {
+// continueDetach builds the App a detached continue uses. A test replaces it,
+// so the command runs in process without starting a process.
+var continueDetach = func(opts app.Opts) detachContinuer { return app.New(opts) }
+
+// detachContinuer is the one operation a detached continue needs from the App.
+type detachContinuer interface {
+	DetachContinue(ctx context.Context, repo, id string, argv []string, stdout, stderr io.Writer) error
+}
+
+// continueFlags holds the continue command's flag values; newContinueFlagSet
+// wires them.
+type continueFlags struct {
+	dryRun, detach         *bool
+	harness, model, effort *string
+	decision               *string
+}
+
+// newContinueFlagSet defines the continue command's flags once, so a test
+// parses a child command line exactly as cmdContinue parses the parent's.
+func newContinueFlagSet() (*flag.FlagSet, *continueFlags) {
 	fs := flag.NewFlagSet("continue", flag.ContinueOnError)
+	f := &continueFlags{}
+	f.dryRun = fs.Bool("dry-run", false, "print the plan and change nothing")
+	f.detach = fs.Bool("detach", false, "start the continue detached: print the task id once it is claimed and return; the result comes as the done line")
+	f.harness = fs.String("reviewer-harness", "", "the new reviewer harness")
+	f.model = fs.String("reviewer-model", "", "the new reviewer model")
+	f.effort = fs.String("reviewer-effort", "", "the new reviewer effort")
+	f.decision = fs.String("decision", "", "the decision that backs the lane change")
+	return fs, f
+}
+
+// cmdContinue runs a stopped task on from its stage boundary: the plan on
+// stdout, or a refusal as the error that becomes exit 1. With --detach it
+// starts the same command detached and returns as soon as the child has
+// claimed its task.
+func cmdContinue(ctx context.Context, args []string) error {
+	fs, f := newContinueFlagSet()
 	// The flag package's own diagnostics would escape the one-line contract.
 	fs.SetOutput(io.Discard)
-	dryRun := fs.Bool("dry-run", false, "print the plan and change nothing")
-	harness := fs.String("reviewer-harness", "", "the new reviewer harness")
-	model := fs.String("reviewer-model", "", "the new reviewer model")
-	effort := fs.String("reviewer-effort", "", "the new reviewer effort")
-	decision := fs.String("decision", "", "the decision that backs the lane change")
 	pos, err := parseArgs(fs, args)
 	if err != nil {
 		return errors.New(usageContinue)
@@ -47,14 +76,27 @@ func cmdContinue(ctx context.Context, args []string) error {
 	if len(pos) != 1 || strings.TrimSpace(pos[0]) == "" {
 		return errors.New(usageContinue)
 	}
-	lane := flow.Lane{Harness: *harness, Model: *model, Effort: *effort}
-	*decision = strings.TrimSpace(*decision)
-	if lane == (flow.Lane{}) && *decision != "" {
+	if *f.dryRun && *f.detach {
+		// A dry run prints the plan and starts nothing, so it cannot detach.
+		return errors.New(usageContinue)
+	}
+	lane := flow.Lane{Harness: *f.harness, Model: *f.model, Effort: *f.effort}
+	*f.decision = strings.TrimSpace(*f.decision)
+	if lane == (flow.Lane{}) && *f.decision != "" {
 		return errors.New(usageContinue)
 	}
 	repo, err := repoRoot()
 	if err != nil {
 		return err
 	}
-	return continueApp(app.Opts{Decision: *decision, BuiltinQuota: builtinQuota()}).Continue(ctx, repo, strings.TrimSpace(pos[0]), *dryRun, lane, os.Stdout)
+	opts := app.Opts{Decision: *f.decision, BuiltinQuota: builtinQuota()}
+	if *f.detach {
+		err := continueDetach(opts).DetachContinue(ctx, repo, strings.TrimSpace(pos[0]), childArgv("continue", fs, pos), os.Stdout, os.Stderr)
+		var exit *app.ChildExitError
+		if errors.As(err, &exit) {
+			return exitCodeError{code: exit.Code}
+		}
+		return err
+	}
+	return continueApp(opts).Continue(ctx, repo, strings.TrimSpace(pos[0]), *f.dryRun, lane, os.Stdout)
 }

@@ -13,11 +13,12 @@ import (
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
-// This file starts the detached child of `run --detach`: the same command as
-// the one the user typed, started in its own session, with the parent waiting
-// only until the child has registered its task. The child then runs the
-// ordinary flow; the parent never kills it. On Windows detachedAttr is nil,
-// and whether the child outlives its parent there is unverified.
+// This file starts the detached child of `run --detach` and `continue
+// --detach`: the same command as the one the user typed, started in its own
+// session, with the parent waiting only until the child has registered or
+// claimed its task. The child then runs the ordinary flow; the parent never
+// kills it. On Windows detachedAttr is nil, and whether the child outlives its
+// parent there is unverified.
 
 // DetachStarter starts the detached child of a --detach command. The real
 // starter execs the process; tests inject a fake that records the start.
@@ -124,6 +125,30 @@ func (a *App) DetachRun(ctx context.Context, repo string, argv []string, stdout,
 	return a.detachStart(ctx, repo, "run", "runs", argv, stdout, stderr,
 		func(pid int) (string, bool, error) {
 			return findRegisteredTask(l, known, pid)
+		})
+}
+
+// DetachContinue starts argv detached in repo and waits until the child has
+// claimed the task with its pid. It prints the log the child wrote so far,
+// then the task id on stdout and one line on stderr, and returns without
+// waiting for the child. A child that refuses before the claim returns its
+// exit code as a ChildExitError.
+func (a *App) DetachContinue(ctx context.Context, repo, id string, argv []string, stdout, stderr io.Writer) error {
+	l, err := ledgerFor(repo)
+	if err != nil {
+		return err
+	}
+	defer l.Close()
+	return a.detachStart(ctx, repo, "continue", "continues", argv, stdout, stderr,
+		func(pid int) (string, bool, error) {
+			got, ok, err := l.ClientPID(id)
+			if err != nil {
+				return "", false, err
+			}
+			if ok && got == pid {
+				return id, true, nil
+			}
+			return "", false, nil
 		})
 }
 

@@ -397,3 +397,80 @@ func TestExecDetachStarterRefusesInsideATest(t *testing.T) {
 		t.Fatalf("StartDetached in a child = %v, want the refusal", err)
 	}
 }
+
+// TestContinueDetachPrintsTheClaimedID: the child claims the stopped task with
+// its pid; the parent prints that id, the log so far and the continue line.
+func TestContinueDetachPrintsTheClaimedID(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	repo := applyTestRepo(t)
+	child := newFakeChild(4242)
+	l := detachLedger(t, repo)
+	id := detachTask(t, l, 999)
+	l.Close()
+	starter := &fakeDetachStarter{child: child}
+	starter.afterStart = func(spec StartSpec) {
+		appendLog(t, spec.Log, "continuing\n")
+		cl, err := ledgerFor(repo)
+		if err != nil {
+			t.Errorf("ledgerFor: %v", err)
+			return
+		}
+		defer cl.Close()
+		if _, err := cl.ClaimClientPID(id, 999, child.pid); err != nil {
+			t.Errorf("ClaimClientPID: %v", err)
+		}
+	}
+	a := New(Opts{DetachStarter: starter, DetachWait: 2 * time.Second, DetachPoll: 5 * time.Millisecond})
+	argv := []string{"continue", "--decision=D-9", "--", id}
+
+	var stdout, stderr bytes.Buffer
+	if err := a.DetachContinue(context.Background(), repo, id, argv, &stdout, &stderr); err != nil {
+		t.Fatalf("DetachContinue: %v", err)
+	}
+	if got := stdout.String(); got != id+"\n" {
+		t.Errorf("stdout = %q, want %q", got, id+"\n")
+	}
+	for _, text := range []string{
+		"continuing\n",
+		"anjir2: " + id + " continues detached; log " + starter.spec.Log + "\n",
+	} {
+		if !strings.Contains(stderr.String(), text) {
+			t.Errorf("stderr lacks %q:\n%s", text, stderr.String())
+		}
+	}
+	if got := starter.spec.Argv[1:]; !slices.Equal(got, argv) {
+		t.Errorf("child argv = %q, want %q", got, argv)
+	}
+}
+
+// TestContinueDetachRefusal: a child that stops before the claim returns its
+// exit code, with its log on stderr and nothing on stdout.
+func TestContinueDetachRefusal(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	repo := applyTestRepo(t)
+	child := newFakeChild(4242)
+	l := detachLedger(t, repo)
+	id := detachTask(t, l, 999)
+	l.Close()
+	starter := &fakeDetachStarter{child: child}
+	starter.afterStart = func(spec StartSpec) {
+		appendLog(t, spec.Log, "anjir2: continue refused: nothing to continue\n")
+		child.finish(1)
+	}
+	a := New(Opts{DetachStarter: starter, DetachWait: 2 * time.Second, DetachPoll: 5 * time.Millisecond})
+	var stdout, stderr bytes.Buffer
+	err := a.DetachContinue(context.Background(), repo, id, []string{"continue", "--", id}, &stdout, &stderr)
+	var exit *ChildExitError
+	if !errors.As(err, &exit) {
+		t.Fatalf("DetachContinue error = %v, want a ChildExitError", err)
+	}
+	if exit.Code != 1 {
+		t.Errorf("exit code = %d, want 1", exit.Code)
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout = %q, want nothing", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "anjir2: continue refused: nothing to continue") {
+		t.Errorf("stderr = %q, want the child's log", stderr.String())
+	}
+}

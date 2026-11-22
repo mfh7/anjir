@@ -74,9 +74,9 @@ Commands:
   clean [T-n]                close the panes that finished tasks (done or stopped) left open because
                              keep_panes is on; with T-n, only that task's panes
   resume T-n [--no-notify]   pick up a task whose client died while its writer's pane lived
-  continue T-n [--dry-run] [--reviewer-harness H] [--reviewer-model M] [--reviewer-effort E] [--decision D-n]
+  continue T-n [--dry-run] [--detach] [--reviewer-harness H] [--reviewer-model M] [--reviewer-effort E] [--decision D-n]
                              run a stopped task on from its stage boundary after
-                             an outside stop; --dry-run prints the plan
+                             an outside stop; --dry-run prints the plan; --detach returns once the task is claimed
   say --to manager|architect [--from NAME] TEXT...   send a message to the manager or the architect pane (accepted by herdr; not proof of reading; prints the target, not the pane id)
   serve [--port N]           serve the read-only API on 127.0.0.1 (default port 8787,
                              0 picks a free port; the contract is api/openapi.yaml)
