@@ -18,6 +18,17 @@ func init() {
 
 const usageQuota = "usage: anjir2 quota [--machine]"
 
+// builtinQuota is the per-user built-in reader of the real home. A home
+// directory that cannot be read gives no reader, so launches stay unchecked as
+// they were before the built-in reader.
+func builtinQuota() quota.Reader {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	return app.DefaultQuota(home, os.Stderr)
+}
+
 // exitCodeError makes execute return a specific exit code without printing.
 type exitCodeError struct{ code int }
 

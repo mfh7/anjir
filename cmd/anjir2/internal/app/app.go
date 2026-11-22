@@ -92,8 +92,11 @@ type Opts struct {
 	// use milliseconds.
 	GateTimeout time.Duration
 	// Quota reads each lane's quota; nil means the project's quota_cmd
-	// through quota.Checker.
+	// through quota.Checker, else BuiltinQuota.
 	Quota quota.Reader
+	// BuiltinQuota is the per-user built-in reader; it is used when Quota is
+	// nil and the project has no quota_cmd.
+	BuiltinQuota quota.Reader
 	// ApplyStarter starts the detached continue of the watchdog's apply
 	// trigger; nil means the real one. Tests inject a fake that records what
 	// would have been started.

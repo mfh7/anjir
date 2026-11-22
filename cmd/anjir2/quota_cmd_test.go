@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 )
 
 // executeBoth runs one command line and returns the code, stdout and stderr.
@@ -66,9 +69,9 @@ func TestQuotaMachineNoReaders(t *testing.T) {
 func quotaFailed(lane string) string {
 	switch lane {
 	case "kenari":
-		return "lane=kenari account=- window=5h used_pct=- remaining_rp=- resets=- read_at=- source=- state=unknown reason=no-reader"
+		return "lane=kenari account=pi window=5h used_pct=- remaining_rp=- resets=- read_at=- source=- state=unknown reason=no-key"
 	case "zai":
-		return "lane=zai account=- window=5h used=- limit=- resets=- read_at=- source=- state=unknown reason=no-reader"
+		return "lane=zai account=pi window=5h used=- limit=- resets=- read_at=- source=- state=unknown reason=no-key"
 	}
 	return "lane=" + lane + " account=- window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=no-reader"
 }
@@ -76,7 +79,7 @@ func quotaFailed(lane string) string {
 func TestQuotaPlainAndUsage(t *testing.T) {
 	quotaHome(t, "")
 	code, out, _ := executeBoth(t, "quota")
-	if code != 0 || strings.Count(out, "unreadable (no-reader)") != 4 || !strings.HasPrefix(out, "claude -: unreadable") {
+	if code != 0 || strings.Count(out, "unreadable (no-reader)") != 2 || strings.Count(out, "pi: unreadable (no-key)") != 2 || !strings.HasPrefix(out, "claude -: unreadable") {
 		t.Errorf("plain: code %d out %q", code, out)
 	}
 	for _, args := range [][]string{{"quota", "extra"}, {"quota", "--bad"}} {
@@ -93,5 +96,31 @@ func TestQuotaPlainAndUsage(t *testing.T) {
 	code, _, errOut = executeBoth(t, "quota", "--machine")
 	if code != 3 || !strings.Contains(errOut, "warning: ") {
 		t.Errorf("machine warning: code %d stderr %q", code, errOut)
+	}
+}
+
+// TestLaunchCommandsSetBuiltinQuota: run and continue hand the App the per-user
+// built-in reader, so a launch reads its lanes with no project quota_cmd set.
+// The seat open command has no seam; its line is read in review.
+func TestLaunchCommandsSetBuiltinQuota(t *testing.T) {
+	repo := initRepo(t)
+	writeProject(t, repo, "true", t.TempDir())
+	t.Chdir(repo)
+
+	f := withRunApp(t)
+	if err := cmdRun(context.Background(), []string{"work"}); err != nil {
+		t.Fatalf("cmdRun: %v", err)
+	}
+	if f.opts.BuiltinQuota == nil {
+		t.Error("run: BuiltinQuota is nil")
+	}
+
+	c := &fakeContinue{}
+	withContinueApp(t, func(opts app.Opts) appContinuer { c.opts = opts; return c })
+	if err := cmdContinue(context.Background(), []string{"T-1"}); err != nil {
+		t.Fatalf("cmdContinue: %v", err)
+	}
+	if c.opts.BuiltinQuota == nil {
+		t.Error("continue: BuiltinQuota is nil")
 	}
 }

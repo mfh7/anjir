@@ -30,7 +30,7 @@ func cmdSeat(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := app.New(app.Opts{NoWatchdog: req.NoWatchdog}).SeatOpen(ctx, repo, req); err != nil {
+	if err := app.New(app.Opts{NoWatchdog: req.NoWatchdog, BuiltinQuota: builtinQuota()}).SeatOpen(ctx, repo, req); err != nil {
 		return err
 	}
 	fmt.Fprintf(os.Stdout, "anjir2: opened %s on %s\n", req.Seat, req.Task)

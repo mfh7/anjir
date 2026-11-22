@@ -16,15 +16,16 @@ import (
 var errQuotaEmpty = errors.New("0 percent left")
 
 // quotaReader is the reader every lane read goes through: Opts.Quota when it is
-// set, else the project's quota_cmd, else nil when no check is configured.
+// set, else the project's quota_cmd, else the per-user built-in reader, else
+// nil when no check is configured.
 func (a *App) quotaReader(p config.Project) quota.Reader {
 	if a.opts.Quota != nil {
 		return a.opts.Quota
 	}
-	if strings.TrimSpace(p.QuotaCmd) == "" {
-		return nil
+	if strings.TrimSpace(p.QuotaCmd) != "" {
+		return quota.Checker{Cmd: p.QuotaCmd}
 	}
-	return quota.Checker{Cmd: p.QuotaCmd}
+	return a.opts.BuiltinQuota
 }
 
 // givenLane checks a lane that a flag, a ledger setting or the seat file named,

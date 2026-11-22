@@ -56,5 +56,5 @@ func cmdContinue(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	return continueApp(app.Opts{Decision: *decision}).Continue(ctx, repo, strings.TrimSpace(pos[0]), *dryRun, lane, os.Stdout)
+	return continueApp(app.Opts{Decision: *decision, BuiltinQuota: builtinQuota()}).Continue(ctx, repo, strings.TrimSpace(pos[0]), *dryRun, lane, os.Stdout)
 }

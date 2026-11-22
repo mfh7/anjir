@@ -2,11 +2,66 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
+	"sync"
 
+	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/quota"
 )
+
+// errSettingsNoLoad is the read result of a ~/.anjir2/quota.toml that does not
+// decode. It is short on purpose: it is the text of the per-lane warning, so
+// the decode error appears once, in the settings warning.
+var errSettingsNoLoad = errors.New("~/.anjir2/quota.toml does not load")
+
+// DefaultQuota returns the per-user built-in reader of home. Construction reads
+// nothing: the first Read loads ~/.anjir2/quota.toml once, prints its warnings
+// then, and every later Read reuses the result. A file that does not decode is
+// one warning, and every lane is then unreadable with a short error, so a
+// broken per-user file warns and never refuses a launch (D-395 a).
+func DefaultQuota(home string, stderr io.Writer) quota.Reader {
+	return &defaultQuota{home: home, stderr: stderr}
+}
+
+// defaultQuota is the lazily loaded reader DefaultQuota returns.
+type defaultQuota struct {
+	home   string
+	stderr io.Writer
+
+	once   sync.Once
+	reader quota.Reader
+}
+
+// Read loads the settings on the first call, then passes the lane to the
+// reader the settings build. A lane the wrapper cannot read comes back checked
+// with its error, so QCHK1 prints one warning and launches.
+func (d *defaultQuota) Read(ctx context.Context, lane config.Lane) (quota.Reading, bool, error) {
+	d.once.Do(func() {
+		s, warnings, err := quota.LoadSettings(d.home)
+		if err != nil {
+			fmt.Fprintf(d.stderr, "warning: quota: %v; every lane's quota is unreadable\n", err)
+			d.reader = brokenSettings{}
+			return
+		}
+		for _, w := range warnings {
+			fmt.Fprintf(d.stderr, "warning: %s\n", w)
+		}
+		d.reader = quota.NewBuiltin(d.home, s)
+	})
+	return d.reader.Read(ctx, lane)
+}
+
+// brokenSettings is the reader of a per-user file that does not decode: every
+// lane is unreadable, with the short error and no second copy of the decode
+// error.
+type brokenSettings struct{}
+
+func (brokenSettings) Read(context.Context, config.Lane) (quota.Reading, bool, error) {
+	return quota.Reading{}, true, errSettingsNoLoad
+}
 
 // QuotaMachine reads every machine lane through the built-in readers and
 // returns the lines and the warnings about ~/.anjir2/quota.toml. It needs no
@@ -21,5 +76,5 @@ func (a *App) QuotaMachine(ctx context.Context) ([]quota.Line, []string, error) 
 	if err != nil {
 		return nil, warnings, err
 	}
-	return (&quota.Builtin{Settings: s}).Machine(ctx), warnings, nil
+	return quota.NewBuiltin(home, s).Machine(ctx), warnings, nil
 }

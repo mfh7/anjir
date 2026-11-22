@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -48,6 +50,39 @@ func TestReasonVocabulary(t *testing.T) {
 				t.Errorf("reason leaks error text: %q", got)
 			}
 		})
+	}
+}
+
+// TestReasonFileErrorNotNetwork: a credential file that is missing or
+// unreadable is a config problem. The *fs.PathError of such a read wraps a
+// syscall.Errno, which has Timeout and Temporary and so satisfies net.Error, so
+// the file cases in Reason must come before the transport cases.
+func TestReasonFileErrorNotNetwork(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "absent.json")
+	_, err := os.ReadFile(missing)
+	if err == nil {
+		t.Fatal("ReadFile of a missing path succeeded")
+	}
+	if got := Reason(errf(ErrNoKey, err, "zai via pi: read %s: %v", missing, err)); got != "no-key" {
+		t.Errorf("Reason(wrapped missing file) = %q, want no-key", got)
+	}
+	if got := Reason(err); got != "config" {
+		t.Errorf("Reason(missing file) = %q, want config", got)
+	}
+
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a file whose mode denies everyone")
+	}
+	unreadable := filepath.Join(t.TempDir(), "key.txt")
+	if err := os.WriteFile(unreadable, []byte("value"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	_, err = os.ReadFile(unreadable)
+	if err == nil {
+		t.Fatal("ReadFile of an unreadable file succeeded")
+	}
+	if got := Reason(err); got != "config" {
+		t.Errorf("Reason(permission error) = %q, want config", got)
 	}
 }
 

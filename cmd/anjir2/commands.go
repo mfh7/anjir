@@ -255,7 +255,7 @@ func cmdRun(ctx context.Context, args []string) error {
 		TestCmd:         *f.testCmd,
 		RequiredTests:   requiredTests,
 	}
-	opts := app.Opts{Decision: *f.decision, NoBoard: *f.noBoard, NoWatchdog: *f.noWatchdog, NoNotify: *f.noNotify}
+	opts := app.Opts{Decision: *f.decision, NoBoard: *f.noBoard, NoWatchdog: *f.noWatchdog, NoNotify: *f.noNotify, BuiltinQuota: builtinQuota()}
 	if *f.detach {
 		err := runDetach(opts).DetachRun(ctx, repo, childArgv("run", fs, pos), os.Stdout, os.Stderr)
 		var exit *app.ChildExitError
