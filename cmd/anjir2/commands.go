@@ -114,33 +114,87 @@ type appRunner interface {
 	Run(ctx context.Context, repo string, req flow.Request) (string, error)
 }
 
+// runDetach builds the App a detached run uses. A test replaces it, so the
+// command runs in process without starting a process.
+var runDetach = func(opts app.Opts) detachRunner { return app.New(opts) }
+
+// detachRunner is the one operation a detached run needs from the App.
+type detachRunner interface {
+	DetachRun(ctx context.Context, repo string, argv []string, stdout, stderr io.Writer) error
+}
+
+// runFlags holds the run command's flag values; newRunFlagSet wires them.
+type runFlags struct {
+	harness, model, effort *string
+	tier, facts            *string
+	scope, newPaths        *string
+	seat                   *string
+	testCmd, requireTests  *string
+	rHarness, rModel       *string
+	rEffort                *string
+	overCap                *bool
+	briefFixed             *string
+	fixHold                *bool
+	decision               *string
+	noBoard, noWatchdog    *bool
+	noNotify, detach       *bool
+}
+
+// newRunFlagSet defines the run command's flags once, so a test parses a child
+// command line exactly as cmdRun parses the parent's.
+func newRunFlagSet() (*flag.FlagSet, *runFlags) {
+	fs := flag.NewFlagSet("run", flag.ContinueOnError)
+	f := &runFlags{}
+	f.harness = fs.String("harness", "", "writer harness (default: the seat.<writer seat>.harness setting, else the roster)")
+	f.model = fs.String("model", "", "writer model (default: the seat.<writer seat>.model setting, else the roster)")
+	f.effort = fs.String("effort", "", "writer effort (default: the seat.<writer seat>.effort setting, else the roster)")
+	f.tier = fs.String("tier", "", "force the tier: one-shot, reviewed or spec (wins over --facts)")
+	f.facts = fs.String("facts", "", "comma-separated tier facts: multi-session, several-modules, public-interface, data, security, review")
+	f.scope = fs.String("scope", "", "comma-separated paths the task may change, relative to the repo root (a file, or a dir with or without a trailing slash; default: no limit)")
+	f.newPaths = fs.String("new", "", "comma-separated paths the ticket creates, relative to the repo root; a scope entry that does not exist must be listed here")
+	f.seat = fs.String("seat", "", "writer seat: a seat that writes (default: the one seat whose paths cover every --scope entry, else the seat of the writer role in [roles])")
+	f.testCmd = fs.String("test-cmd", "", "test command for this task instead of the project test_cmd (run in the task worktree)")
+	f.requireTests = fs.String("require-tests", "", "comma-separated test names that must exist and pass (needs [required_tests] in .anjir2/project.toml)")
+	f.rHarness = fs.String("reviewer-harness", "", "reviewer harness (reviewed tier; on a one-shot with --decision: the brief round only)")
+	f.rModel = fs.String("reviewer-model", "", "reviewer model (reviewed tier; on a one-shot with --decision: the brief round only)")
+	f.rEffort = fs.String("reviewer-effort", "", "reviewer effort (reviewed tier; on a one-shot with --decision: the brief round only)")
+	f.overCap = fs.Bool("reviewer-over-cap", false, "keep the chosen reviewer lane even over its max_changed_lines cap (needs --decision)")
+	f.briefFixed = fs.String("brief-fixed", "", "the stopped task (T-n) whose blocking brief gaps this brief answers; the brief review is skipped")
+	f.fixHold = fs.Bool("fix-hold", false, "hold the review fix for an architect note, at most 10 minutes")
+	f.decision = fs.String("decision", "", "decision (D-n) that names the harness, model and effort overrides; required when any of them is given")
+	f.noBoard = fs.Bool("no-board", false, "do not open the board pane automatically")
+	f.noWatchdog = fs.Bool("no-watchdog", false, "do not start the watchdog automatically")
+	f.noNotify = fs.Bool("no-notify", false, "do not send result notification to the manager pane")
+	f.detach = fs.Bool("detach", false, "start the run detached: print the task id once it is registered and return; the result comes as the done line")
+	return fs, f
+}
+
+// childArgv is the command line of the detached child: the command name, every
+// flag the parse set except detach, and a -- before each positional, so a
+// positional that reads as a flag stays one. Every run flag is a string or a
+// bool, so its value round-trips.
+func childArgv(name string, fs *flag.FlagSet, pos []string) []string {
+	argv := []string{name}
+	fs.Visit(func(fl *flag.Flag) {
+		if fl.Name == "detach" {
+			return
+		}
+		argv = append(argv, "--"+fl.Name+"="+fl.Value.String())
+	})
+	for _, p := range pos {
+		argv = append(argv, "--", p)
+	}
+	return argv
+}
+
 // cmdRun runs one task and prints its ID. The tier comes from --tier, else
 // from --facts, else one-shot. A handled failure prints the ID too, then the
-// error.
+// error. With --detach it starts the same command detached and returns as soon
+// as the child has registered its task.
 func cmdRun(ctx context.Context, args []string) error {
-	const usageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--new a/,b.go] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--reviewer-over-cap] [--brief-fixed T-n] [--fix-hold] [--decision D-n] [--no-board] [--no-watchdog] [--no-notify]`
-	fs := flag.NewFlagSet("run", flag.ContinueOnError)
+	const usageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--new a/,b.go] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--reviewer-over-cap] [--brief-fixed T-n] [--fix-hold] [--decision D-n] [--detach] [--no-board] [--no-watchdog] [--no-notify]`
+	fs, f := newRunFlagSet()
 	fs.SetOutput(os.Stderr)
-	harness := fs.String("harness", "", "writer harness (default: the seat.<writer seat>.harness setting, else the roster)")
-	model := fs.String("model", "", "writer model (default: the seat.<writer seat>.model setting, else the roster)")
-	effort := fs.String("effort", "", "writer effort (default: the seat.<writer seat>.effort setting, else the roster)")
-	tierFlag := fs.String("tier", "", "force the tier: one-shot, reviewed or spec (wins over --facts)")
-	facts := fs.String("facts", "", "comma-separated tier facts: multi-session, several-modules, public-interface, data, security, review")
-	scopeFlag := fs.String("scope", "", "comma-separated paths the task may change, relative to the repo root (a file, or a dir with or without a trailing slash; default: no limit)")
-	newFlag := fs.String("new", "", "comma-separated paths the ticket creates, relative to the repo root; a scope entry that does not exist must be listed here")
-	seatFlag := fs.String("seat", "", "writer seat: a seat that writes (default: the one seat whose paths cover every --scope entry, else the seat of the writer role in [roles])")
-	testCmd := fs.String("test-cmd", "", "test command for this task instead of the project test_cmd (run in the task worktree)")
-	requireTests := fs.String("require-tests", "", "comma-separated test names that must exist and pass (needs [required_tests] in .anjir2/project.toml)")
-	rHarness := fs.String("reviewer-harness", "", "reviewer harness (reviewed tier; on a one-shot with --decision: the brief round only)")
-	rModel := fs.String("reviewer-model", "", "reviewer model (reviewed tier; on a one-shot with --decision: the brief round only)")
-	rEffort := fs.String("reviewer-effort", "", "reviewer effort (reviewed tier; on a one-shot with --decision: the brief round only)")
-	overCap := fs.Bool("reviewer-over-cap", false, "keep the chosen reviewer lane even over its max_changed_lines cap (needs --decision)")
-	briefFixed := fs.String("brief-fixed", "", "the stopped task (T-n) whose blocking brief gaps this brief answers; the brief review is skipped")
-	fixHold := fs.Bool("fix-hold", false, "hold the review fix for an architect note, at most 10 minutes")
-	decision := fs.String("decision", "", "decision (D-n) that names the harness, model and effort overrides; required when any of them is given")
-	noBoard := fs.Bool("no-board", false, "do not open the board pane automatically")
-	noWatchdog := fs.Bool("no-watchdog", false, "do not start the watchdog automatically")
-	noNotify := fs.Bool("no-notify", false, "do not send result notification to the manager pane")
 	pos, err := parseArgs(fs, args)
 	if err != nil {
 		return err
@@ -149,15 +203,15 @@ func cmdRun(ctx context.Context, args []string) error {
 		return errors.New(usageLine)
 	}
 	task := strings.TrimSpace(pos[0])
-	scope, err := flow.ParseScope(*scopeFlag)
+	scope, err := flow.ParseScope(*f.scope)
 	if err != nil {
 		return err
 	}
-	newPaths, err := flow.ParseScope(*newFlag)
+	newPaths, err := flow.ParseScope(*f.newPaths)
 	if err != nil {
 		return err
 	}
-	requiredTests, err := flow.ParseRequiredTests(*requireTests)
+	requiredTests, err := flow.ParseRequiredTests(*f.requireTests)
 	if err != nil {
 		return err
 	}
@@ -172,36 +226,45 @@ func cmdRun(ctx context.Context, args []string) error {
 	for _, w := range warnings {
 		fmt.Fprintln(os.Stderr, w)
 	}
-	t, reason, err := app.ResolveTier(*tierFlag, *facts)
+	t, reason, err := app.ResolveTier(*f.tier, *f.facts)
 	if err != nil {
 		return err
 	}
-	if *overCap && strings.TrimSpace(*decision) == "" {
+	if *f.overCap && strings.TrimSpace(*f.decision) == "" {
 		return errors.New("run: --reviewer-over-cap needs --decision D-n that names it")
 	}
 	overCapDecision := ""
-	if *overCap {
-		overCapDecision = *decision
+	if *f.overCap {
+		overCapDecision = *f.decision
 	}
 	req := flow.Request{
 		Title:           firstLine(task),
 		Prompt:          task,
-		Harness:         *harness,
-		Model:           *model,
-		Effort:          *effort,
-		Seat:            *seatFlag,
+		Harness:         *f.harness,
+		Model:           *f.model,
+		Effort:          *f.effort,
+		Seat:            *f.seat,
 		Tier:            t,
-		TierForced:      *tierFlag != "",
+		TierForced:      *f.tier != "",
 		TierReason:      reason,
-		Reviewer:        flow.Lane{Harness: *rHarness, Model: *rModel, Effort: *rEffort},
+		Reviewer:        flow.Lane{Harness: *f.rHarness, Model: *f.rModel, Effort: *f.rEffort},
 		ReviewerOverCap: overCapDecision,
-		BriefFixed:      *briefFixed,
-		FixHold:         *fixHold,
+		BriefFixed:      *f.briefFixed,
+		FixHold:         *f.fixHold,
 		Scope:           scope,
-		TestCmd:         *testCmd,
+		TestCmd:         *f.testCmd,
 		RequiredTests:   requiredTests,
 	}
-	id, err := runApp(app.Opts{Decision: *decision, NoBoard: *noBoard, NoWatchdog: *noWatchdog, NoNotify: *noNotify}).Run(ctx, repo, req)
+	opts := app.Opts{Decision: *f.decision, NoBoard: *f.noBoard, NoWatchdog: *f.noWatchdog, NoNotify: *f.noNotify}
+	if *f.detach {
+		err := runDetach(opts).DetachRun(ctx, repo, childArgv("run", fs, pos), os.Stdout, os.Stderr)
+		var exit *app.ChildExitError
+		if errors.As(err, &exit) {
+			return exitCodeError{code: exit.Code}
+		}
+		return err
+	}
+	id, err := runApp(opts).Run(ctx, repo, req)
 	if id != "" {
 		fmt.Println(id)
 	}

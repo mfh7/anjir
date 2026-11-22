@@ -98,6 +98,16 @@ type Opts struct {
 	// trigger; nil means the real one. Tests inject a fake that records what
 	// would have been started.
 	ApplyStarter ApplyStarter
+	// DetachStarter starts the detached child of a --detach command; nil means
+	// the real one. Tests inject a fake that records what would have been
+	// started.
+	DetachStarter DetachStarter
+	// DetachWait bounds how long a --detach command waits for the child's
+	// registration; zero means 30 s. Tests use milliseconds.
+	DetachWait time.Duration
+	// DetachPoll is how often a --detach command reads the ledger while it
+	// waits; zero means 100 ms.
+	DetachPoll time.Duration
 }
 
 // App is the operation registry: the only layer cmd and api call. One method

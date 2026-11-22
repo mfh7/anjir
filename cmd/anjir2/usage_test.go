@@ -57,3 +57,13 @@ func TestUsageListsEveryCommand(t *testing.T) {
 		})
 	}
 }
+
+// TestUsageNamesDetach: the run flags line names --detach before --no-board,
+// and the line under it says what the flag does.
+func TestUsageNamesDetach(t *testing.T) {
+	for _, want := range []string{"--detach  --no-board", "--detach returns once the task is registered"} {
+		if !strings.Contains(usage, want) {
+			t.Errorf("usage lacks %q:\n%s", want, usage)
+		}
+	}
+}

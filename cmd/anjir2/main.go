@@ -36,7 +36,9 @@ Commands:
                              the run's tier is at least the seat's minimum tier
                              --test-cmd "<cmd>"  test command for this task instead of the project's
                              test_cmd (run in the task worktree)
-                             --no-board  --no-watchdog  --no-notify
+                             --detach  --no-board  --no-watchdog  --no-notify
+                             --detach returns once the task is registered (at most 30 s);
+                             the result comes as the done line;
                              (a run starts the board and the watchdog by itself;
                              anjir2 set watchdog off turns the watchdog off)
   seat open T-n --seat <name> --prompt-file <path>
