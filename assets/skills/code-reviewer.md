@@ -39,6 +39,7 @@ When `humanizer` and the antislop skills are available to you, check the diff ag
 ## Your answer
 
 The first line of your reply is the verdict, exactly `VERDICT: <OK, or blocking: reason>`, for example `VERDICT: OK` or `VERDICT: blocking: <reason>`. Do not leave the verdict line out.
+A reply without a line that starts with `VERDICT: OK` or `VERDICT: blocking` is not a verdict: the manager sends it back once.
 
 Then the findings, as a short numbered list, each with `file:line` and what is wrong. A finding is blocking only when the work is wrong against the request; say what you ran that shows it.
 

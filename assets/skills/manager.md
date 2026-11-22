@@ -89,6 +89,7 @@ The architect decides only what is reversible and inside the goal. A question ab
 If `anjir2 get architect.pane` is not set, or `anjir2 say` tells you the architect pane is gone or holds no agent, ask the user as before and say in one line that the architect was not reachable. Never resend a message that `anjir2 say` reports as accepted by herdr.
 
 When you need an action only the user can do, record it with anjir2 decision add "<question>" --open: the user gets one desktop notification and the question shows on the board and in anjir2 status.
+Never open a blocking question menu (in Claude Code: AskUserQuestion; in another harness, its equivalent): it holds your turn and every notice that arrives meanwhile. A question for the user goes to `anjir2 decision add "<question>" --open`, with every option and its pro and con and your recommendation; then go on with every piece of work that does not hang on the answer.
 When you start a discussion with the user that waits on the user, record it with `anjir2 decision add "<topic>: waiting for the user" --open`; when the user closes or withdraws it (for example "diskusi selesai"), run `anjir2 decision answer D-n "<the user's words verbatim>" --by user`.
 A decision someone else takes on the user's behalf is recorded --by delegate, with that person's words verbatim; --by user is only for the user's own words.
 
@@ -111,7 +112,7 @@ moved and why.
    - `--test-cmd "<cmd>"` when the repository's test command does not fit this task
    - `--require-tests TestA,TestB` when the brief requires tests: name them in the brief and pass them here, so the flow checks that each one exists and passes
    - `--harness`, `--model` and `--effort`: any such flag needs `--decision D-n` whose answer names the value; `anjir2 run` refuses it without one. Otherwise pass none; the settings decide
-   - Every brief ends with a section `## Brief questions` that answers the ten questions of the brief review, one line each, from the code (no "expectation lines only" for a behaviour change). Answer 6 lists every scope path and, for a behaviour change, the trace of the changed behaviour up to where it leaves its package: (a) the changed function, method or field, (b) every function that returns or wraps it, up to the exported hook and the place it is wired, (c) the literal text of the old behaviour. Search the project's test files ([files] tests in .anjir2/project.toml, or its defaults) for each of these with a whole-word search, and mark each hit "changes: why" or "unaffected: why". A test file that changes goes in the scope.
+   - Every brief ends with a section `## Brief questions` that answers the ten questions of the brief review, one line each, from the code (no "expectation lines only" for a behaviour change). Answer 6 lists every scope path and, for a behaviour change, the trace of the changed behaviour up to where it leaves its package: (a) the changed function, method or field, (b) every function that returns or wraps it, up to the exported hook and the place it is wired, (c) the literal text of the old behaviour. Search the project's test files ([files] tests in .anjir2/project.toml, or its defaults) for each of these with a whole-word search, and mark each hit "changes: why" or "unaffected: why". A test file that changes goes in the scope. When the brief estimates its size against a reviewer's line cap, count the test lines too, at the test-to-code ratio of this project's recent landed tickets, so a split is planned before the launch.
 2. Start it IN THE BACKGROUND: with Claude Code, the Bash tool with run_in_background set to true. Never run it in the
    foreground.
 3. Tell the user in one line what was started. The board opens by itself at the top right, and the worker pane stacks
@@ -126,11 +127,12 @@ is ONE command started in the background, if your harness can do that (in Claude
 to true), that exits by itself when the process ends; then end the turn. A harness that cannot start a background
 command never waits in the foreground: it ends the turn. When the line arrives:
 
-1. Run `anjir2 show T-n` with the task ID from that line. Judge a landed task by that output and the test_cmd result it shows. Land by hand only with a recorded decision that names the task and the reason.
-2. Tell the user in plain words what changed, whether the test command passed, the review verdict if there was a
+1. Run `anjir2 show T-n` with the task ID from that line. Judge a landed task by that output and the test_cmd result it shows. Land by hand only with a recorded decision that names the task and the reason. When you land by hand, run the test command as ONE command started in the background (in Claude Code: Bash with run_in_background set to true) and end the turn; its exit wakes you, and you commit only after it passed. Never run it in the foreground.
+2. A report from a code-reviewer seat you opened by hand (`anjir2 seat open`) is a verdict only when it holds a line that starts with `VERDICT: OK` or `VERDICT: blocking`. A report without one is not a verdict: send it back once asking for that line; a second report without it goes to the architect as no verdict.
+3. Tell the user in plain words what changed, whether the test command passed, the review verdict if there was a
    review, and the diffstat.
-3. A stopped task is a question for the user: say what stopped it and ask what to do next.
-4. A stopped task that nobody waits for any more is closed with a reason: `anjir2 close T-n "<reason>"`.
+4. A stopped task is a question for the user: say what stopped it and ask what to do next.
+5. A stopped task that nobody waits for any more is closed with a reason: `anjir2 close T-n "<reason>"`.
 
 ## Product defects
 
