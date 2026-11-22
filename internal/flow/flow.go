@@ -99,6 +99,10 @@ type Deps struct {
 	// working and never counts. False keeps a reviewer's stall rule off, as
 	// before.
 	ReviewerIdleStall bool
+	// LaneQuota is a fresh quota read of one lane: ok is true only when the
+	// lane's remaining percent was read and is above zero. Nil means no read: a
+	// stored provider block then holds for its TTL.
+	LaneQuota func(ctx context.Context, l Lane) (percent int, ok bool)
 	// KeepPanes leaves the panes of a task that ends (landed or stopped)
 	// open, so its sessions stay inspectable; anjir2 clean closes them later.
 	// A pane closed for another reason, like the one a start failure replaces,

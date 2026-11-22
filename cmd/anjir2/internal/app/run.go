@@ -263,6 +263,7 @@ func (a *App) flowDeps(l *ledger.Ledger, repo string, p config.Project, hc *herd
 		StallAfter:        stall,
 		WorkerTimeout:     time.Duration(p.WorkerTimeoutMinutes) * time.Minute,
 		KeepPanes:         p.KeepPanes,
+		LaneQuota:         a.laneQuota(p),
 	}, nil
 }
 

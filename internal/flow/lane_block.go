@@ -1,6 +1,7 @@
 package flow
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -20,6 +21,13 @@ type laneBlock struct {
 	label string
 }
 
+// laneClear is a lane whose stored provider block a fresh quota read cleared:
+// the block and the percent that read reported.
+type laneClear struct {
+	block   laneBlock
+	percent int
+}
+
 // lastLaneBlock reads the newest provider block of a harness and model; a test
 // replaces it, as laneCapNotice is replaced.
 var lastLaneBlock = func(l *ledger.Ledger, harness, model string) (time.Time, string, bool, error) {
@@ -32,35 +40,66 @@ var lastLaneBlock = func(l *ledger.Ledger, harness, model string) (time.Time, st
 // the round then runs as it did before the block existed. The lane named by
 // the command line with its decision is never part of the map: its block comes
 // back as the second result instead, so the round can say it starts inside it.
-func (d Deps) laneBlocks(id string, lanes []Lane, named string) (map[string]laneBlock, laneBlock, bool) {
+// A lane inside its TTL whose fresh quota read (Deps.LaneQuota) reports more
+// than 0 percent left comes back in the fourth result instead: the round says
+// the block was cleared and uses the lane as free.
+//
+// A known limit: a provider can refuse while its window reads ok (D-693:
+// chatgpt read 1 percent used while it answered "Subscription Sharing"); then
+// the lane blocks again, a new block is recorded, and the round moves on as
+// after any live block.
+func (d Deps) laneBlocks(ctx context.Context, id string, lanes []Lane, named string) (map[string]laneBlock, laneBlock, bool, []laneClear) {
 	var out map[string]laneBlock
 	var namedBlock laneBlock
+	var cleared []laneClear
 	namedBlocked := false
+	// A lane listed twice, as a stored alternative that is also the primary, is
+	// read once: one quota read and one cleared line per lane.
+	seen := make(map[string]bool, len(lanes))
 	for _, l := range lanes {
+		lid := laneID(l)
+		if seen[lid] {
+			continue
+		}
+		seen[lid] = true
 		at, label, ok, err := lastLaneBlock(d.Ledger, l.Harness, l.Model)
 		if err != nil {
 			laneCapNotice(fmt.Sprintf("anjir2: read the provider blocks of the reviewer lanes of %s: %v; no lane is skipped", id, err))
-			return nil, laneBlock{}, false
+			return nil, laneBlock{}, false, nil
 		}
 		if !ok || d.clock().Sub(at) >= laneBlockTTL {
 			continue
 		}
-		if named != "" && laneID(l) == named {
-			namedBlock, namedBlocked = laneBlock{lane: l, at: at, label: label}, true
+		block := laneBlock{lane: l, at: at, label: label}
+		if d.LaneQuota != nil {
+			if percent, readable := d.LaneQuota(ctx, l); readable {
+				cleared = append(cleared, laneClear{block: block, percent: percent})
+				continue
+			}
+		}
+		if named != "" && lid == named {
+			namedBlock, namedBlocked = block, true
 			continue
 		}
 		if out == nil {
 			out = make(map[string]laneBlock)
 		}
-		out[laneID(l)] = laneBlock{lane: l, at: at, label: label}
+		out[lid] = block
 	}
-	return out, namedBlock, namedBlocked
+	return out, namedBlock, namedBlocked, cleared
 }
 
 // skipLine is the lane event line of a lane a recent provider block skipped.
 func skipLine(kind string, b laneBlock) string {
 	return fmt.Sprintf("lane %s %s skipped: provider blocked at %s (%s)",
 		kind, laneName(b.lane.Harness, b.lane.Model), b.at.UTC().Format(time.RFC3339), b.label)
+}
+
+// clearedLine is the lane event line of a lane whose stored provider block a
+// fresh quota read cleared.
+func clearedLine(kind string, c laneClear) string {
+	return fmt.Sprintf("lane %s %s block of %s cleared: quota reads %d percent left",
+		kind, laneName(c.block.lane.Harness, c.block.lane.Model), c.block.at.UTC().Format(time.RFC3339), c.percent)
 }
 
 // switchLine is the lane event line of a round that moves to the next lane

@@ -21,7 +21,7 @@ func (t *taskState) splitPick(ctx context.Context, d Deps, changed int, caps map
 	}
 	// The primary's block is read here too: fitSplit has to skip it, and the
 	// alternatives' map from the cap pick is not ours to extend.
-	primary, _, _ := d.laneBlocks(t.id, []Lane{t.req.Reviewer}, t.req.ReviewerNamed)
+	primary, _, _, _ := d.laneBlocks(ctx, t.id, []Lane{t.req.Reviewer}, t.req.ReviewerNamed)
 	merged := make(map[string]laneBlock, len(blocks)+len(primary))
 	for id, block := range blocks {
 		merged[id] = block

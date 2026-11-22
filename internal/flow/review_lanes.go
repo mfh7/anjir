@@ -48,7 +48,7 @@ func (d Deps) leaveBlockedLane(ctx context.Context, s reviewStep, rev seat, pb p
 // (D-223).
 func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewStep) (verdict, error), kind string) (verdict, error) {
 	lanes := append([]Lane{s.req.Reviewer}, s.req.ReviewerAlts...)
-	blocks, namedBlock, namedBlocked := d.laneBlocks(s.id, lanes, s.req.ReviewerNamed)
+	blocks, namedBlock, namedBlocked, cleared := d.laneBlocks(ctx, s.id, lanes, s.req.ReviewerNamed)
 	blocked, _ := partitionLanes(lanes, blocks)
 	var tried []Lane
 	label := ""
@@ -58,6 +58,13 @@ func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewSte
 	skip := func(b laneBlock) error { return s.note("lane", skipLine(kind, b)) }
 	fail := func(err error) error {
 		return d.stopReview(ctx, *s, seat{}, err.Error(), err.Error(), err)
+	}
+	// A cleared block is gone: one lane event per cleared lane, before any
+	// skip, switch, named line or run. No other round writes these.
+	for _, c := range cleared {
+		if err := s.note("lane", clearedLine(kind, c)); err != nil {
+			return verdict{}, fail(err)
+		}
 	}
 	// The lane the command line named starts even inside its block; one lane
 	// event says so, once per round.

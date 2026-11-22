@@ -81,7 +81,7 @@ func (t *taskState) pickReviewLane(ctx context.Context, d Deps) error {
 	}
 	// A block of the primary is the review round's business (reviewLanes); the
 	// pick only keeps a blocked alternative out of the alternatives it weighs.
-	blocks, _, _ := d.laneBlocks(t.id, t.req.ReviewerAlts, t.req.ReviewerNamed)
+	blocks, _, _, _ := d.laneBlocks(ctx, t.id, t.req.ReviewerAlts, t.req.ReviewerNamed)
 	blocked, alts := partitionLanes(t.req.ReviewerAlts, blocks)
 	note := t.noter(d)
 	// The pick belongs to the code review, so its skip lines name that round.
