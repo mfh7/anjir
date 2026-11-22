@@ -387,3 +387,44 @@ func TestLoadOldSchemaLedgerWithoutActor(t *testing.T) {
 		t.Error("Load changed the v2 ledger file")
 	}
 }
+
+// TestReadyGroup: a ready task has its own group at index 2, after WORKING and
+// before DONE, in id order. The idle rule stays today's: a ready task alone
+// does not empty FlowLast.
+func TestReadyGroup(t *testing.T) {
+	tasks := []ledger.Task{
+		task("T-3", "ready", ""),
+		task("T-1", "working", ""),
+		task("T-5", "ready", ""),
+		task("T-2", "done", "2026-11-10T11:00:00Z"),
+	}
+	s := Build("/r", tasks, nil, nil)
+	var names []string
+	for _, g := range s.Groups {
+		names = append(names, g.Name)
+	}
+	want := []string{GroupNeeds, GroupWorking, GroupReady, GroupDone, GroupClosed}
+	if !eq(names, want) {
+		t.Errorf("groups %v, want %v", names, want)
+	}
+	if got := ids(s, GroupReady); !eq(got, []string{"T-3", "T-5"}) {
+		t.Errorf("READY ids %v, want [T-3 T-5]", got)
+	}
+	if got := ids(s, GroupWorking); !eq(got, []string{"T-1"}) {
+		t.Errorf("WORKING ids %v, want [T-1]", got)
+	}
+	if got := flowIDs(s); len(got) != 0 {
+		t.Errorf("FlowLast %v with a working task, want none", got)
+	}
+
+	only := Build("/r", []ledger.Task{
+		task("T-2", "done", "2026-11-10T11:00:00Z"),
+		task("T-3", "ready", ""),
+	}, nil, nil)
+	if got := flowIDs(only); !eq(got, []string{"T-2"}) {
+		t.Errorf("FlowLast %v, want [T-2]: a ready task does not make the board idle", got)
+	}
+	if got := ids(only, GroupReady); !eq(got, []string{"T-3"}) {
+		t.Errorf("READY ids %v, want [T-3]", got)
+	}
+}

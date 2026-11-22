@@ -33,8 +33,11 @@ const (
 const (
 	GroupNeeds   = "NEEDS YOU"
 	GroupWorking = "WORKING"
-	GroupDone    = "DONE"
-	GroupClosed  = "CLOSED"
+	// GroupReady holds the tasks that passed verification and wait for a clean
+	// checkout to apply onto. No frame draws this name either.
+	GroupReady  = "READY"
+	GroupDone   = "DONE"
+	GroupClosed = "CLOSED"
 	// GroupFlowLast names the three newest finished tasks of an idle board. No
 	// frame draws this name; the tasks are in Snapshot.FlowLast.
 	GroupFlowLast = "FLOW (last 3)"
@@ -85,9 +88,9 @@ type Snapshot struct {
 	Empty bool
 	// Err is a read error, shown in place of the groups.
 	Err string
-	// Groups holds NEEDS YOU, WORKING, DONE, then CLOSED. No frame draws a
-	// group heading: the first two are the task rows, the last two the landed
-	// line.
+	// Groups holds NEEDS YOU, WORKING, READY, DONE, then CLOSED. No frame draws
+	// a group heading: the first three are the task rows, the last two the
+	// landed line.
 	Groups []Group
 	// FlowLast is the three newest finished tasks (done or closed), newest
 	// first, with their final stages. It is set only when no task is active
@@ -191,7 +194,7 @@ func Build(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, event
 func buildWith(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, events map[string][]ledger.Event, l *ledger.Ledger, opts Options) Snapshot {
 	snap := Snapshot{Repo: repo, Empty: len(tasks) == 0}
 	slices.SortStableFunc(tasks, func(a, b ledger.Task) int { return IDCmp(a.ID, b.ID) })
-	var needs, working, done, closed []Item
+	var needs, working, ready, done, closed []Item
 	for _, t := range tasks {
 		it := item(t, runs[t.ID], events[t.ID])
 		switch t.Status {
@@ -203,6 +206,8 @@ func buildWith(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, e
 				break
 			}
 			working = append(working, it)
+		case "ready":
+			ready = append(ready, it)
 		case "done":
 			done = append(done, it)
 		case "closed":
@@ -212,6 +217,7 @@ func buildWith(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, e
 	snap.Groups = []Group{
 		{Name: GroupNeeds, Items: needs},
 		{Name: GroupWorking, Items: working},
+		{Name: GroupReady, Items: ready},
 		{Name: GroupDone, Items: lastFinished(done, doneLimit)},
 		{Name: GroupClosed, Items: lastFinished(closed, doneLimit)},
 	}

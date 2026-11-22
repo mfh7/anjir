@@ -2,8 +2,10 @@ package board
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
@@ -68,6 +70,12 @@ func classifyEvent(kind, line string) string {
 		if strings.HasPrefix(line, "not run: ") {
 			return "not-run"
 		}
+		if strings.HasPrefix(line, "apply: ") {
+			return "apply"
+		}
+		if strings.HasPrefix(line, "brief-reviewer ") {
+			return "brief-reviewer"
+		}
 	case "report":
 		return "report"
 	case "test":
@@ -93,10 +101,21 @@ func classifyEvent(kind, line string) string {
 		if strings.HasPrefix(line, "verify: VERDICT: blocking") {
 			return "verify-blocking"
 		}
+		if strings.HasPrefix(line, "brief: ") {
+			return "brief-verdict"
+		}
 	case "merge":
 		if strings.HasPrefix(line, "landed ") {
 			return "merge"
 		}
+		if strings.HasPrefix(line, "ready: ") {
+			return "ready"
+		}
+		if strings.HasPrefix(line, "applied ") {
+			return "applied"
+		}
+	case "lane":
+		return "lane"
 	case "escalate":
 		return "escalate"
 	case "close":
@@ -778,5 +797,349 @@ func TestClosedWithEscalate(t *testing.T) {
 	}
 	if stages[2].Name != "land" || stages[2].State != StateWaiting {
 		t.Errorf("land: expected waiting, got %v", stages[2])
+	}
+}
+
+// realLine is the fixture line of that kind whose text starts with prefix, so
+// a test reads the same rows the canary checks.
+func realLine(t *testing.T, kind, prefix string) string {
+	t.Helper()
+	for _, ev := range loadFixture(t) {
+		if ev.Kind == kind && strings.HasPrefix(ev.Line, prefix) {
+			return ev.Line
+		}
+	}
+	t.Fatalf("no %s line with prefix %q in testdata/events_real.tsv", kind, prefix)
+	return ""
+}
+
+// stageNamed is the stage of that name, or the zero stage when the list has
+// none.
+func stageNamed(stages []Stage, name string) Stage {
+	for _, s := range stages {
+		if s.Name == name {
+			return s
+		}
+	}
+	return Stage{}
+}
+
+// addEvent is events with one more event, numbered after them.
+func addEvent(events []ledger.Event, kind, line string) []ledger.Event {
+	out := slices.Clone(events)
+	return append(out, ledger.Event{ID: int64(len(out) + 1), Kind: kind, Line: line})
+}
+
+// readyEvents is a one-shot task that reached ready: verified, and waiting for
+// a clean checkout.
+func readyEvents(t *testing.T) []ledger.Event {
+	t.Helper()
+	return []ledger.Event{
+		{ID: 1, Kind: "tier", Line: realLine(t, "tier", "default: ")},
+		{ID: 2, Kind: "dispatch", Line: realLine(t, "dispatch", "worker ")},
+		{ID: 3, Kind: "report", Line: realLine(t, "report", "")},
+		{ID: 4, Kind: "test", Line: realLine(t, "test", "pass: ")},
+		{ID: 5, Kind: "merge", Line: realLine(t, "merge", "ready: ")},
+	}
+}
+
+// TestStagesReadyLandNote: a ready task's land stage waits with the note
+// "ready", which is what the board draws; the note comes from the status only.
+func TestStagesReadyLandNote(t *testing.T) {
+	reviewed := addEvent(addEvent(readyEvents(t), "dispatch", realLine(t, "dispatch", "reviewer ")),
+		"verdict", realLine(t, "verdict", "VERDICT: OK"))
+	for _, tc := range []struct {
+		name, tier, status              string
+		events                          []ledger.Event
+		wantWrite, wantTest, wantReview StageState
+		wantReviewNote, wantLandNote    string
+	}{
+		{"one-shot ready", "one-shot", "ready", readyEvents(t), StateDone, StateDone, "", "", NoteReady},
+		{"reviewed ready", "reviewed", "ready", reviewed, StateDone, StateDone, StateDone, "ok", NoteReady},
+		{"working has no ready note", "one-shot", "working", readyEvents(t), StateDone, StateDone, "", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stages := Stages(tc.tier, tc.status, tc.events)
+			for _, want := range []struct {
+				name  string
+				state StageState
+			}{{"write", tc.wantWrite}, {"test", tc.wantTest}} {
+				if got := stageNamed(stages, want.name); got.State != want.state {
+					t.Errorf("%s stage %+v, want state %q", want.name, got, want.state)
+				}
+			}
+			if tc.wantReview != "" {
+				if got := stageNamed(stages, "review"); got.State != tc.wantReview || got.Note != tc.wantReviewNote {
+					t.Errorf("review stage %+v, want state %q note %q", got, tc.wantReview, tc.wantReviewNote)
+				}
+			}
+			land := stageNamed(stages, "land")
+			if land.State != StateWaiting || land.Note != tc.wantLandNote {
+				t.Errorf("land stage %+v, want waiting with note %q", land, tc.wantLandNote)
+			}
+			if cur, ok := CurrentStage(stages); !ok || cur.Name != "land" {
+				t.Errorf("current stage %+v/%t, want land", cur, ok)
+			}
+		})
+	}
+
+	// An apply line that gave the land a time leaves none behind when the task
+	// goes back to ready: the land waits again.
+	applying := addEvent(readyEvents(t), "dispatch", realLine(t, "dispatch", "apply: onto "))
+	applying[len(applying)-1].Time = "2026-11-21T11:00:00Z"
+	land := stageNamed(Stages("one-shot", "ready", applying), "land")
+	if land.State != StateWaiting || land.Note != NoteReady || !land.Start.IsZero() || !land.End.IsZero() {
+		t.Errorf("ready after an apply: land %+v, want waiting with note %q and no time", land, NoteReady)
+	}
+}
+
+// TestStagesApplyRunsTheLand: the "apply: onto " line starts the land stage, so
+// a running apply shows it active and a stopped one failed; the other apply
+// lines change nothing, and a done task has every stage done.
+func TestStagesApplyRunsTheLand(t *testing.T) {
+	ready := readyEvents(t)
+	applying := addEvent(ready, "dispatch", realLine(t, "dispatch", "apply: onto "))
+	for _, tc := range []struct {
+		name, status string
+		events       []ledger.Event
+		wantState    StageState
+		wantNote     string
+		wantAllDone  bool
+	}{
+		{
+			"apply runs", "working", applying, StateActive, "", false,
+		},
+		{
+			"stopped apply fails the land", "stopped",
+			addEvent(applying, "escalate", realLine(t, "escalate", "apply refused: ")), StateFailed, "", false,
+		},
+		{
+			"moved main goes back to ready", "ready",
+			addEvent(ready, "dispatch", realLine(t, "dispatch", "apply: main moved")), StateWaiting, NoteReady, false,
+		},
+		{
+			"applied and done", "done",
+			addEvent(addEvent(applying, "dispatch", realLine(t, "dispatch", "apply: writing onto ")),
+				"merge", realLine(t, "merge", "applied ")), StateDone, "", true,
+		},
+		{
+			"writing onto does not start the land", "working",
+			addEvent(ready, "dispatch", realLine(t, "dispatch", "apply: writing onto ")), StateWaiting, "", false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stages := Stages("one-shot", tc.status, tc.events)
+			land := stageNamed(stages, "land")
+			if land.State != tc.wantState || land.Note != tc.wantNote {
+				t.Errorf("land stage %+v, want state %q note %q", land, tc.wantState, tc.wantNote)
+			}
+			if !tc.wantAllDone {
+				return
+			}
+			for _, st := range stages {
+				if st.State != StateDone {
+					t.Errorf("stage %+v, want done", st)
+				}
+			}
+		})
+	}
+}
+
+// stageTimeBase is 10:00 on the day of the stage-time tests; every time in
+// them is that base plus some seconds.
+var stageTimeBase = time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
+
+// secs is the stage-time base plus n seconds.
+func secs(n int) time.Time { return stageTimeBase.Add(time.Duration(n) * time.Second) }
+
+// timed is one event of a stage-time test: the fixture line of that kind and
+// prefix, at secs(sec).
+type timed struct {
+	kind, prefix string
+	sec          int
+}
+
+// timeline numbers the steps from 1 and stamps their times.
+func timeline(t *testing.T, steps ...timed) []ledger.Event {
+	t.Helper()
+	out := make([]ledger.Event, 0, len(steps))
+	for i, s := range steps {
+		out = append(out, ledger.Event{
+			ID:   int64(i + 1),
+			Kind: s.kind,
+			Line: realLine(t, s.kind, s.prefix),
+			Time: secs(s.sec).Format(time.RFC3339),
+		})
+	}
+	return out
+}
+
+// withoutTimes is events with the same ledger time text on every event.
+func withoutTimes(events []ledger.Event, text string) []ledger.Event {
+	out := slices.Clone(events)
+	for i := range out {
+		out[i].Time = text
+	}
+	return out
+}
+
+// zeroTimes is stages with every Start and End zeroed.
+func zeroTimes(stages []Stage) []Stage {
+	out := slices.Clone(stages)
+	for i := range out {
+		out[i].Start, out[i].End = time.Time{}, time.Time{}
+	}
+	return out
+}
+
+// checkSpan checks the Start and End of one stage.
+func checkSpan(t *testing.T, stages []Stage, name string, start, end time.Time) {
+	t.Helper()
+	s := stageNamed(stages, name)
+	if !s.Start.Equal(start) || !s.End.Equal(end) {
+		t.Errorf("%s stage starts %v ends %v, want starts %v ends %v", name, s.Start, s.End, start, end)
+	}
+}
+
+// TestStageTimesOneShot: a one-shot task's write, test and land get the times
+// of the events that changed them.
+func TestStageTimesOneShot(t *testing.T) {
+	events := timeline(t,
+		timed{"dispatch", "worker ", 0},
+		timed{"report", "", 912},
+		timed{"test", "pass: ", 1032},
+		timed{"merge", "landed ", 1080},
+	)
+	stages := Stages("one-shot", "done", events)
+	checkSpan(t, stages, "write", secs(0), secs(912))
+	checkSpan(t, stages, "test", secs(912), secs(1032))
+	checkSpan(t, stages, "land", time.Time{}, secs(1080))
+}
+
+// TestStageTimesReviewedFixVerify: review, fix and verify carry the times of
+// their own events, and the test stage restarts on the report that follows a
+// fix, so it never spans the review.
+func TestStageTimesReviewedFixVerify(t *testing.T) {
+	t.Run("one round", func(t *testing.T) {
+		events := timeline(t,
+			timed{"dispatch", "worker ", 0},
+			timed{"report", "", 600},
+			timed{"test", "pass: ", 720},
+			timed{"dispatch", "reviewer ", 1200},
+			timed{"verdict", "VERDICT: blocking", 2100},
+			timed{"dispatch", "fix: re-prompted the worker with the review findings", 2160},
+			timed{"report", "", 3000},
+			timed{"test", "pass: ", 3120},
+			timed{"dispatch", "verification reviewer ", 3180},
+			// The fixture has no verify OK row; a blocking verify ends the stage
+			// through the same call.
+			timed{"verdict", "verify: VERDICT: blocking", 3600},
+		)
+		stages := Stages("reviewed", "working", events)
+		checkSpan(t, stages, "review", secs(1200), secs(2100))
+		checkSpan(t, stages, "fix", secs(2160), secs(3000))
+		checkSpan(t, stages, "test", secs(3000), secs(3120))
+		checkSpan(t, stages, "verify", secs(3180), secs(3600))
+	})
+
+	t.Run("second fix dispatch keeps the first start", func(t *testing.T) {
+		events := timeline(t,
+			timed{"dispatch", "worker ", 0},
+			timed{"report", "", 600},
+			timed{"test", "fail: ", 720},
+			timed{"dispatch", "fix: re-prompted the worker with the failing test output", 2160},
+			timed{"dispatch", "fix: re-prompted the worker with the failing test output", 2400},
+			timed{"report", "", 3000},
+		)
+		stages := Stages("one-shot", "working", events)
+		checkSpan(t, stages, "fix", secs(2160), secs(3000))
+	})
+
+	t.Run("fix after review runs again", func(t *testing.T) {
+		events := timeline(t,
+			timed{"dispatch", "worker ", 0},
+			timed{"report", "", 600},
+			timed{"test", "fail: ", 720},
+			timed{"dispatch", "fix: re-prompted the worker with the failing test output", 900},
+			timed{"report", "", 1200},
+			timed{"test", "pass: ", 1260},
+			timed{"dispatch", "reviewer ", 1320},
+			timed{"verdict", "VERDICT: blocking", 1500},
+			timed{"dispatch", "fix: re-prompted the worker with the review findings", 1560},
+		)
+		stages := Stages("reviewed", "working", events)
+		checkSpan(t, stages, "fix", secs(1560), time.Time{})
+	})
+}
+
+// TestStageTimesRunningAndStopped: a running stage has a start and no end, and
+// the events after the last real escalate of a stopped task give no time.
+func TestStageTimesRunningAndStopped(t *testing.T) {
+	t.Run("running review", func(t *testing.T) {
+		events := timeline(t,
+			timed{"dispatch", "worker ", 0},
+			timed{"report", "", 600},
+			timed{"test", "pass: ", 720},
+			timed{"dispatch", "reviewer ", 1200},
+		)
+		stages := Stages("reviewed", "working", events)
+		checkSpan(t, stages, "review", secs(1200), time.Time{})
+	})
+
+	t.Run("running apply", func(t *testing.T) {
+		events := timeline(t,
+			timed{"dispatch", "worker ", 0},
+			timed{"report", "", 600},
+			timed{"test", "pass: ", 720},
+			timed{"merge", "ready: ", 800},
+			timed{"dispatch", "apply: onto ", 3600},
+		)
+		stages := Stages("one-shot", "working", events)
+		checkSpan(t, stages, "land", secs(3600), time.Time{})
+	})
+
+	t.Run("stopped skips the events after its escalate", func(t *testing.T) {
+		events := timeline(t,
+			timed{"dispatch", "worker ", 0},
+			timed{"report", "", 600},
+			timed{"test", "fail: ", 720},
+			timed{"escalate", "test failed twice", 900},
+			timed{"test", "pass: ", 1200},
+			timed{"dispatch", "resume: ", 1260},
+		)
+		stages := Stages("one-shot", "stopped", events)
+		checkSpan(t, stages, "write", secs(0), secs(600))
+		checkSpan(t, stages, "test", secs(600), secs(720))
+	})
+}
+
+// TestStageTimesNoEventTime: an event without a usable time gives no time, and
+// it changes no state or note.
+func TestStageTimesNoEventTime(t *testing.T) {
+	timedList := timeline(t,
+		timed{"dispatch", "worker ", 0},
+		timed{"report", "", 600},
+		timed{"test", "fail: ", 720},
+		timed{"dispatch", "fix: re-prompted the worker with the failing test output", 900},
+		timed{"report", "", 1200},
+		timed{"test", "pass: ", 1260},
+		timed{"dispatch", "reviewer ", 1320},
+		timed{"verdict", "VERDICT: OK", 1500},
+		timed{"merge", "landed ", 1560},
+	)
+	want := Stages("reviewed", "working", timedList)
+	if !slices.ContainsFunc(want, func(s Stage) bool { return !s.Start.IsZero() }) {
+		t.Fatal("the timed list gave no start time")
+	}
+	for _, text := range []string{"", "not a time"} {
+		got := Stages("reviewed", "working", withoutTimes(timedList, text))
+		if !slices.Equal(got, zeroTimes(want)) {
+			t.Errorf("time %q: stages %+v, want %+v", text, got, zeroTimes(want))
+		}
+		for _, s := range got {
+			if !s.Start.IsZero() || !s.End.IsZero() {
+				t.Errorf("time %q: stage %+v has a time", text, s)
+			}
+		}
 	}
 }

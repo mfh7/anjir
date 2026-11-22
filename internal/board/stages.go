@@ -3,6 +3,7 @@ package board
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
@@ -17,11 +18,19 @@ const (
 	StateWaiting StageState = "waiting"
 )
 
+// NoteReady is the land stage's note of a task that waits as ready to apply:
+// its change passed verification and waits for a clean checkout.
+const NoteReady = "ready"
+
 // Stage represents a stage in the ticket workflow.
 type Stage struct {
 	Name  string
 	State StageState
 	Note  string
+	// Start and End are the event times of the last run of this stage, zero
+	// when the ledger gives none. A running stage has Start and no End; the
+	// drawer computes the running time, the board stores no now.
+	Start, End time.Time
 }
 
 // isRealEscalate reports whether an escalate event is real (not a dry-run).
@@ -87,6 +96,7 @@ func Stages(tier, status string, events []ledger.Event) []Stage {
 		if stopAtEscalate && escalateIndex >= 0 && i > escalateIndex {
 			continue
 		}
+		at := parseTime(ev.Time)
 
 		switch ev.Kind {
 		case "dispatch":
@@ -94,11 +104,20 @@ func Stages(tier, status string, events []ledger.Event) []Stage {
 			if strings.HasPrefix(ev.Line, "worker ") || strings.HasPrefix(ev.Line, "resume: ") {
 				if !writeDone {
 					setStageState(stages, "write", StateActive)
+					startStage(stages, "write", at)
 				}
 			}
 			// Review stage
 			if strings.HasPrefix(ev.Line, "reviewer ") {
 				setStageState(stages, "review", StateActive)
+				startStage(stages, "review", at)
+			}
+			// Land stage: an apply onto the main checkout is running. The
+			// "apply: writing onto " line and the lines that send a task back to
+			// ready do not start it.
+			if strings.HasPrefix(ev.Line, "apply: onto ") {
+				setStageState(stages, "land", StateActive)
+				startStage(stages, "land", at)
 			}
 			// Fix after test
 			if strings.HasPrefix(ev.Line, "fix: re-prompted the worker with the failing test output") {
@@ -109,6 +128,7 @@ func Stages(tier, status string, events []ledger.Event) []Stage {
 				} else {
 					setStageState(stages, "fix", StateActive)
 				}
+				startStage(stages, "fix", at)
 			}
 			// Fix after review
 			if strings.HasPrefix(ev.Line, "fix: re-prompted the worker with the review findings") {
@@ -119,6 +139,7 @@ func Stages(tier, status string, events []ledger.Event) []Stage {
 				} else {
 					setStageState(stages, "fix", StateActive)
 				}
+				startStage(stages, "fix", at)
 			}
 			// Verify stage
 			if strings.HasPrefix(ev.Line, "verification reviewer ") {
@@ -132,6 +153,7 @@ func Stages(tier, status string, events []ledger.Event) []Stage {
 				} else {
 					setStageState(stages, "verify", StateActive)
 				}
+				startStage(stages, "verify", at)
 			}
 			// Plan stage (spec tier)
 			if strings.HasPrefix(ev.Line, "plan: ") {
@@ -149,19 +171,26 @@ func Stages(tier, status string, events []ledger.Event) []Stage {
 			}
 
 		case "report":
-			// Write done (first report after worker dispatch)
+			// Write done (first report after worker dispatch), and the test
+			// starts on it.
 			if !writeDone {
 				writeDone = true
 				setStageState(stages, "write", StateDone)
+				endStage(stages, "write", at)
+				startStage(stages, "test", at)
 			}
-			// Fix done (after fix dispatch)
+			// Fix done (after fix dispatch), and the test runs again on it.
 			if fixTestActive && !fixTestDone {
 				fixTestDone = true
 				setStageState(stages, "fix", StateDone)
+				endStage(stages, "fix", at)
+				startStage(stages, "test", at)
 			}
 			if fixReviewActive && !fixReviewDone {
 				fixReviewDone = true
 				setStageState(stages, "fix", StateDone)
+				endStage(stages, "fix", at)
+				startStage(stages, "test", at)
 			}
 			// Children done (spec tier)
 			if strings.HasPrefix(ev.Line, "child ") && strings.HasSuffix(ev.Line, " done") {
@@ -182,8 +211,10 @@ func Stages(tier, status string, events []ledger.Event) []Stage {
 			testDecided = true
 			if strings.HasPrefix(ev.Line, "pass:") {
 				setStageState(stages, "test", StateDone)
+				endStage(stages, "test", at)
 			} else if strings.HasPrefix(ev.Line, "fail:") || strings.HasPrefix(ev.Line, "scope: fail:") {
 				setStageState(stages, "test", StateFailed)
+				endStage(stages, "test", at)
 			}
 
 		case "verdict":
@@ -191,20 +222,30 @@ func Stages(tier, status string, events []ledger.Event) []Stage {
 			if strings.HasPrefix(ev.Line, "VERDICT: OK") {
 				setStageState(stages, "review", StateDone)
 				setStageNote(stages, "review", "ok")
+				endStage(stages, "review", at)
 			} else if strings.HasPrefix(ev.Line, "VERDICT: blocking") {
 				setStageState(stages, "review", StateDone)
 				setStageNote(stages, "review", "blocking")
+				endStage(stages, "review", at)
 			}
 			// Verify done
 			if strings.HasPrefix(ev.Line, "verify: VERDICT: OK") {
 				setStageState(stages, "verify", StateDone)
+				endStage(stages, "verify", at)
 			} else if strings.HasPrefix(ev.Line, "verify: VERDICT: blocking") {
 				setStageState(stages, "verify", StateFailed)
+				endStage(stages, "verify", at)
 			}
 
 		case "merge":
 			if strings.HasPrefix(ev.Line, "landed ") {
 				setStageState(stages, "land", StateDone)
+				endStage(stages, "land", at)
+			}
+			// An applied task's land ends here too; its state comes from the
+			// status, as before.
+			if strings.HasPrefix(ev.Line, "applied ") {
+				endStage(stages, "land", at)
 			}
 		}
 	}
@@ -213,6 +254,19 @@ func Stages(tier, status string, events []ledger.Event) []Stage {
 	if status == "done" {
 		for j := range stages {
 			stages[j].State = StateDone
+		}
+	}
+
+	// Handle status ready: the land stage waits for a clean checkout, whatever
+	// an earlier apply line gave it, and holds no time.
+	if status == "ready" {
+		setStageState(stages, "land", StateWaiting)
+		setStageNote(stages, "land", NoteReady)
+		for j := range stages {
+			if stages[j].Name == "land" {
+				stages[j].Start, stages[j].End = time.Time{}, time.Time{}
+				break
+			}
 		}
 	}
 
@@ -288,6 +342,32 @@ func hasStage(stages []Stage, name string) bool {
 		}
 	}
 	return false
+}
+
+// startStage starts a stage at at. A stage that already runs keeps its first
+// start; one that had ended runs again from at, so a cell shows the last run
+// of the stage and never a span over the stages between.
+func startStage(stages []Stage, name string, at time.Time) {
+	for j := range stages {
+		if stages[j].Name != name {
+			continue
+		}
+		if stages[j].Start.IsZero() || !stages[j].End.IsZero() {
+			stages[j].Start = at
+		}
+		stages[j].End = time.Time{}
+		return
+	}
+}
+
+// endStage ends a stage at at.
+func endStage(stages []Stage, name string, at time.Time) {
+	for j := range stages {
+		if stages[j].Name == name {
+			stages[j].End = at
+			return
+		}
+	}
 }
 
 func setStageState(stages []Stage, name string, state StageState) {

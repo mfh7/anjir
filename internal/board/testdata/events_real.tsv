@@ -33,3 +33,20 @@ close	superseded by T-5
 close	stopped at verification: nested frame validation; continued as the next task
 watchdog	stalled 10m0s: interrupted the agent and asked it to continue (rule)
 watchdog	relaunch w8:pC2 needs the flow: handed to the user [run:4] [dry-run]
+merge	ready: verified 6a8e7f30684f89f64fffb49f673cc58923652800, waits for a clean checkout
+dispatch	apply: onto main at 1b55754
+dispatch	apply: writing onto main at 1b55754
+merge	applied T-1 onto main at 1b55754: 2 files, not committed
+verdict	brief: skipped, no reviewer on another model
+dispatch	brief-reviewer pi/kenari/glm-5-3 pane w8:p1BA
+verdict	brief: blocking: G7 and acceptance grep 3 contradict each other; fix one side before launch.
+verdict	brief: OK
+verdict	brief: gaps of T-568 answered
+lane	lane review pi/kenari/glm-5-3 -> pi/openai/gpt-6.1-sol: 816 changed lines over cap 600
+lane	lane review pi/zai/glm-5.3 -> pi/openai/gpt-6.1-sol: provider blocked (1308)
+lane	lane review pi/openai/gpt-6.1-sol -> pi/kenari/glm-5-3: provider blocked ("The ChatGPT user has reached their Subscription Sharing usage limit. Ask the use")
+lane	lane brief pi/zai/glm-5.3 -> pi/openai/gpt-6.1-sol: provider blocked (1308)
+dispatch	apply: main moved during the test; T-567 stays ready
+escalate	apply refused: git apply found conflicts in internal/flow/continue.go; nothing was written
+lane	lane review other/glm -> sol/sol-model: not during Mon-Fri 13:00-17:00 +00:00
+lane	lane review other/glm kept over cap 300 (512 lines) by D-9
