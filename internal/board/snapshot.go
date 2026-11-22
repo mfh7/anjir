@@ -59,6 +59,11 @@ type Item struct {
 	Line Line
 	// Stages holds the stage list for this task (write, test, review, land, ...).
 	Stages []Stage
+	// Brief is the task's brief round; its Name is empty when the task had none.
+	// It is no stage of Stages, so no grid column holds it today.
+	Brief Stage
+	// Lanes is the task's lane chain, oldest first (see LaneChain).
+	Lanes []LaneHop
 }
 
 // Line is one event line: its kind and its text.
@@ -255,7 +260,9 @@ func item(t ledger.Task, runs []ledger.Run, events []ledger.Event) Item {
 		Created: parseTime(t.CreatedAt),
 		Line:    latestLine(events),
 		Stages:  Stages(t.Tier, t.Status, events),
+		Lanes:   LaneChain(events),
 	}
+	it.Brief, _ = BriefStage(t.Status, events)
 	if t.FinishedAt.Valid {
 		it.Finished = parseTime(t.FinishedAt.String)
 	}
