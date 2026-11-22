@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -105,74 +104,6 @@ func TestSplitArgv(t *testing.T) {
 	}
 	if _, err := SplitArgv(`"unterminated`); err == nil {
 		t.Error("want error on unterminated quote")
-	}
-}
-
-func TestPickFirstQualifyingLane(t *testing.T) {
-	lanes := []config.Lane{
-		{Harness: "a", Model: "m1"},
-		{Harness: "b", Model: "m2"},
-		{Harness: "c", Model: "m3"},
-	}
-	calls := 0
-	c := Checker{Cmd: "q", Threshold: 20, Run: func(ctx context.Context, argv []string, env []string) (string, error) {
-		calls++
-		return fmt.Sprintf("%d%%\n", 18+calls), nil // 19, 20, 21 in lane order
-	}}
-	got, skipped, err := c.Pick(context.Background(), lanes)
-	if err != nil {
-		t.Fatalf("got error %v", err)
-	}
-	wantSkip := []string{"a/m1: 19 percent under 20"}
-	if strings.Join(skipped, "|") != strings.Join(wantSkip, "|") {
-		t.Fatalf("skipped %q, want %q", skipped, wantSkip)
-	}
-	if got.Model != "m2" {
-		t.Fatalf("picked %s, want m2", got.Model)
-	}
-}
-
-func TestPickSkipReasonsAndError(t *testing.T) {
-	lanes := []config.Lane{
-		{Harness: "a", Model: "m1"},
-		{Harness: "b", Model: "m2"},
-	}
-	c := Checker{Cmd: "q", Threshold: 20, Run: fakeRun("12\n")}
-	_, skipped, err := c.Pick(context.Background(), lanes)
-	if err == nil {
-		t.Fatal("want error when no lane qualifies")
-	}
-	want := []string{"a/m1: 12 percent under 20", "b/m2: 12 percent under 20"}
-	if strings.Join(skipped, "|") != strings.Join(want, "|") {
-		t.Fatalf("skipped %q, want %q", skipped, want)
-	}
-	if !strings.Contains(err.Error(), "a/m1: 12 percent under 20") {
-		t.Fatalf("error %v misses skip reasons", err)
-	}
-}
-
-func TestPickAtThresholdQualifies(t *testing.T) {
-	c := Checker{Cmd: "q", Threshold: 20, Run: fakeRun("20\n")}
-	got, _, err := c.Pick(context.Background(), []config.Lane{{Harness: "a", Model: "m"}})
-	if err != nil || got.Model != "m" {
-		t.Fatalf("got %v %v", got, err)
-	}
-}
-
-func TestPickEmptyCmdReturnsFirstLane(t *testing.T) {
-	c := Checker{Threshold: 99}
-	got, _, err := c.Pick(context.Background(), []config.Lane{{Harness: "a", Model: "m1"}, {Harness: "b", Model: "m2"}})
-	if err != nil || got.Model != "m1" {
-		t.Fatalf("got %v %v", got, err)
-	}
-}
-
-func TestPickQuotaErrorPropagates(t *testing.T) {
-	c := Checker{Cmd: "q", Threshold: 20, Run: func(ctx context.Context, argv []string, env []string) (string, error) {
-		return "", errors.New("boom")
-	}}
-	if _, _, err := c.Pick(context.Background(), []config.Lane{{Harness: "a", Model: "m"}}); err == nil {
-		t.Fatal("want error from Percent, got nil")
 	}
 }
 

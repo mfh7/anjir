@@ -101,36 +101,6 @@ func (c Checker) runCmd(ctx context.Context, lane config.Lane) (stdout, argv0 st
 	return stdout, argv[0], true, nil
 }
 
-// Pick returns the first lane whose remaining quota is at or above Threshold,
-// plus a skip reason for every lane it passed over. When no lane qualifies it
-// returns an error listing the skip reasons. With an empty Cmd every lane is
-// assumed fine and the first lane is returned.
-func (c Checker) Pick(ctx context.Context, lanes []config.Lane) (config.Lane, []string, error) {
-	if strings.TrimSpace(c.Cmd) == "" {
-		if len(lanes) == 0 {
-			return config.Lane{}, nil, errors.New("quota: no lanes")
-		}
-		return lanes[0], nil, nil
-	}
-	skipped := make([]string, 0, len(lanes))
-	for _, lane := range lanes {
-		pct, checked, err := c.Percent(ctx, lane)
-		if err != nil {
-			return config.Lane{}, nil, err
-		}
-		if !checked || pct >= c.Threshold {
-			return lane, skipped, nil
-		}
-		skipped = append(skipped, skipReason(lane, pct, c.Threshold))
-	}
-	return config.Lane{}, skipped, fmt.Errorf("quota: no lane at or above %d percent: %s", c.Threshold, strings.Join(skipped, "; "))
-}
-
-// skipReason explains why a lane was skipped.
-func skipReason(lane config.Lane, pct, threshold int) string {
-	return fmt.Sprintf("%s/%s: %d percent under %d", lane.Harness, lane.Model, pct, threshold)
-}
-
 // parseReading parses the percent line and the first later `reset <RFC3339>` line.
 // Other lines are ignored; a malformed reset line is an error.
 func parseReading(stdout string) (Reading, error) {

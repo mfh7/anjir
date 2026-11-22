@@ -19,6 +19,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/inputline"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/quota"
 	"github.com/mfh7/anjir/v2/internal/seathold"
 	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
@@ -90,6 +91,9 @@ type Opts struct {
 	// GateTimeout overrides the project's gate timeout when positive; tests
 	// use milliseconds.
 	GateTimeout time.Duration
+	// Quota reads each lane's quota; nil means the project's quota_cmd
+	// through quota.Checker.
+	Quota quota.Reader
 	// ApplyStarter starts the detached continue of the watchdog's apply
 	// trigger; nil means the real one. Tests inject a fake that records what
 	// would have been started.

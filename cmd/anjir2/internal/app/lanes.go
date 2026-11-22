@@ -374,12 +374,15 @@ func (a *App) dropOffLanes(p config.Project, candidates []config.Lane) []config.
 }
 
 // pickLane returns the first candidate that passes the project's quota check.
-// Each lane the check skips is reported on stderr as "skipped lane: ...".
+// Each lane the check skips is reported on stderr as "skipped lane: ...", and a
+// lane whose quota cannot be read is reported as a warning and taken.
 func (a *App) pickLane(ctx context.Context, p config.Project, lanes []config.Lane) (config.Lane, error) {
-	checker := quota.Checker{Cmd: p.QuotaCmd, Threshold: p.QuotaThreshold}
-	lane, skipped, err := checker.Pick(ctx, lanes)
+	lane, skipped, warnings, err := quota.PickLane(ctx, a.quotaReader(p), lanes, p.QuotaThreshold)
 	for _, s := range skipped {
 		fmt.Fprintf(a.stderr(), "skipped lane: %s\n", s)
+	}
+	for _, w := range warnings {
+		fmt.Fprintf(a.stderr(), "warning: %s\n", w)
 	}
 	return lane, err
 }
