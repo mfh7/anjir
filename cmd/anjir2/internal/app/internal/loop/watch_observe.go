@@ -74,11 +74,14 @@ const (
 // stopped task, the cut close line of a closed one, "" for a done one.
 type FinishedTask struct{ ID, Status, Reason string }
 
-// FinishedTasks is the newest finished task (zero when none) and the tasks
-// that are stopped now, newest first.
+// FinishedTasks is the newest finished task (zero when none), the tasks that
+// are stopped now, newest first, and the tasks that wait ready to apply.
 type FinishedTasks struct {
 	Newest  FinishedTask
 	Stopped []FinishedTask
+	// Ready is the id of each task with status "ready", lowest task number
+	// first, at most maxStoppedListed.
+	Ready []string
 }
 
 // TaskSource counts the tasks that are still open, names the newest task that
@@ -330,6 +333,7 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 			NewestStatus:     fin.Newest.Status,
 			NewestReason:     fin.Newest.Reason,
 			Stopped:          stoppedTasks(fin.Stopped),
+			Ready:            fin.Ready,
 			NudgedAfter:      nudgedAfter,
 			IdlePeriod:       idlePeriod,
 			IdleStart:        idleStart,

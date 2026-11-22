@@ -379,3 +379,17 @@ func TestAllIdleOnFinishedReadErrorKeepsGenericText(t *testing.T) {
 	e.ticks(t, 4)
 	e.wantNudges(t, 1)
 }
+
+// TestAllIdleNudgeNamesTheReadyTasks: a task that waits ready to apply makes
+// the all-idle nudge say no ticket is running and name it.
+func TestAllIdleNudgeNamesTheReadyTasks(t *testing.T) {
+	e := newIdleEnv(t)
+	e.f.tasks.ready = []string{"T-7"}
+	e.tick(t)
+	e.wantNudges(t, 0)
+	e.tick(t)
+	e.wantNudges(t, 1)
+	if want := "m1: nobody is working and no ticket is running; ready to apply on a clean main checkout: T-7; check whether"; !strings.HasPrefix(e.prompter.typed[0], want) {
+		t.Errorf("typed %q, want prefix %q", e.prompter.typed[0], want)
+	}
+}

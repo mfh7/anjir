@@ -120,3 +120,43 @@ func TestWaitUntilRecordsMark(t *testing.T) {
 		t.Errorf("blank text: err %v", err)
 	}
 }
+
+// TestWaitAcceptsAReadyTask: a ready task waits for its apply and is not
+// finished, so the manager may record a wait for it; a done task is refused.
+func TestWaitAcceptsAReadyTask(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	repo := t.TempDir()
+	l, err := ledgerFor(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if _, err := l.NewTask("t", "one-shot", "b"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := l.SetStatus("T-1", "ready"); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.SetStatus("T-2", "done"); err != nil {
+		t.Fatal(err)
+	}
+	l.Close()
+
+	a := New(Opts{})
+	line, err := a.Wait(repo, "T-1", " apply it ")
+	if err != nil || !strings.HasPrefix(line, "recorded: waiting for T-1 at ") || !strings.HasSuffix(line, ": apply it") {
+		t.Fatalf("line %q err %v", line, err)
+	}
+	withLedger(t, repo, func(l *ledger.Ledger) {
+		v, ok, _ := l.Setting(board.WaitKey("manager"))
+		task, _, text, parsed := board.ParseWait(v)
+		if !ok || !parsed || task != "T-1" || text != "apply it" {
+			t.Errorf("stored %q", v)
+		}
+	})
+	if _, err := a.Wait(repo, "T-2", "x"); err == nil || !strings.Contains(err.Error(), "not open") {
+		t.Errorf("done task: err %v, want not open", err)
+	}
+}

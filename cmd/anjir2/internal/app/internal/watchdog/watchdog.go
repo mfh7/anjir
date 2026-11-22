@@ -87,6 +87,9 @@ type Input struct {
 	// Stopped lists the tasks stopped now, newest first, at most three; the
 	// all-idle nudge names them.
 	Stopped []StoppedTask
+	// Ready lists the tasks that wait ready to apply, lowest number first, at
+	// most three; the idle nudges name them.
+	Ready []string
 	// NudgedAfter is the finished task id the manager was last nudged after
 	// (the ledger setting manager.nudged-after); empty when unset.
 	NudgedAfter string

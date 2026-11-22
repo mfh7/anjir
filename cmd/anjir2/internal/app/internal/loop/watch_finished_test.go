@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -370,5 +371,40 @@ func TestWaitUntilHoldsFinishedNudge(t *testing.T) {
 	want := "what next? (T-1 finished; no ticket is open; if you wait for the user, say so in one line and keep waiting)"
 	if len(prompter.prompts) != 1 || prompter.prompts[0].text != want {
 		t.Fatalf("prompts = %+v, want the finished nudge %q", prompter.prompts, want)
+	}
+}
+
+// TestLedgerTasksReady: the ready tasks are listed lowest number first, at most
+// three, and a ledger whose only unfinished work waits ready still reports
+// them; OpenTasks does not count them.
+func TestLedgerTasksReady(t *testing.T) {
+	l, err := ledger.Open(filepath.Join(t.TempDir(), "l.db"))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer l.Close()
+	tasks := ledgerTasks{l: l}
+
+	finNewTask(t, l, "ready")   // T-1
+	finNewTask(t, l, "working") // T-2
+	finNewTask(t, l, "ready")   // T-3
+	finNewTask(t, l, "ready")   // T-4
+	finNewTask(t, l, "ready")   // T-5
+
+	got, err := tasks.Finished()
+	if err != nil {
+		t.Fatalf("Finished: %v", err)
+	}
+	if want := []string{"T-1", "T-3", "T-4"}; !slices.Equal(got.Ready, want) {
+		t.Errorf("Ready = %v, want %v", got.Ready, want)
+	}
+	if got.Newest.ID != "" {
+		t.Errorf("Newest = %+v, want zero (no finished task)", got.Newest)
+	}
+	if len(got.Stopped) != 0 {
+		t.Errorf("Stopped = %+v, want none", got.Stopped)
+	}
+	if n, err := tasks.OpenTasks(); err != nil || n != 1 {
+		t.Errorf("OpenTasks = %d, %v; want 1", n, err)
 	}
 }

@@ -69,6 +69,7 @@ type fakeTasks struct {
 	status  string
 	reason  string
 	stopped []loop.FinishedTask
+	ready   []string
 	nudged  string
 	newErr  error
 	nudgErr error
@@ -76,7 +77,7 @@ type fakeTasks struct {
 
 func (f *fakeTasks) OpenTasks() (int, error) { return f.n, f.err }
 func (f *fakeTasks) Finished() (loop.FinishedTasks, error) {
-	return loop.FinishedTasks{Newest: loop.FinishedTask{ID: f.newest, Status: f.status, Reason: f.reason}, Stopped: f.stopped}, f.newErr
+	return loop.FinishedTasks{Newest: loop.FinishedTask{ID: f.newest, Status: f.status, Reason: f.reason}, Stopped: f.stopped, Ready: f.ready}, f.newErr
 }
 func (f *fakeTasks) NudgedAfter() (string, error) { return f.nudged, f.nudgErr }
 

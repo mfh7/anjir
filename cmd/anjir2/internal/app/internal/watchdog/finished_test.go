@@ -322,3 +322,55 @@ func TestFinishedTextStoppedSkipsItself(t *testing.T) {
 		t.Errorf("still-stopped list = %q, want only T-3", tail)
 	}
 }
+
+// TestFinishedTextNamesReady: the row (f) text names the tasks that wait ready
+// to apply, and never says no ticket is open while one does.
+func TestFinishedTextNamesReady(t *testing.T) {
+	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name   string
+		mutate func(in *Input)
+		want   string
+	}{
+		{
+			name:   "a ready task",
+			mutate: func(in *Input) { in.Ready = []string{"T-7"} },
+			want:   "what next? (T-5 finished; no ticket is running; ready to apply on a clean main checkout: T-7; if you wait for the user, say so in one line and keep waiting)",
+		},
+		{
+			name: "a ready task and a stopped one",
+			mutate: func(in *Input) {
+				in.Ready = []string{"T-7"}
+				in.Stopped = []StoppedTask{{ID: "T-4", Reason: "quota"}}
+			},
+			want: "what next? (T-5 finished; no ticket is running; ready to apply on a clean main checkout: T-7; still stopped: T-4 (quota); if you wait for the user, say so in one line and keep waiting)",
+		},
+		{
+			name: "a stopped newest task, other open tickets and a ready task",
+			mutate: func(in *Input) {
+				in.NewestStatus, in.NewestReason = "stopped", "x"
+				in.OpenTasks = 2
+				in.Ready = []string{"T-7"}
+			},
+			want: "what next? (T-5 stopped: x; 2 other ticket(s) open; ready to apply on a clean main checkout: T-7; close, continue or relaunch it; if you wait for the user, say so in one line and keep waiting)",
+		},
+		{
+			name:   "no ready task keeps today's text",
+			mutate: func(in *Input) {},
+			want:   "what next? (T-5 finished; no ticket is open; if you wait for the user, say so in one line and keep waiting)",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := finishedFixture(now)
+			tt.mutate(&in)
+			got := finishedText(in)
+			if got != tt.want {
+				t.Fatalf("finishedText = %q, want %q", got, tt.want)
+			}
+			if len(in.Ready) > 0 && strings.Contains(got, "no ticket is open") {
+				t.Errorf("text = %q, must not say no ticket is open with a ready task", got)
+			}
+		})
+	}
+}

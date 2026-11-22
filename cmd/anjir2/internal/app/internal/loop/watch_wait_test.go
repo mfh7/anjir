@@ -228,3 +228,18 @@ func TestUnreasonedNudgeRetriedAfterRefusedSend(t *testing.T) {
 		t.Fatalf("typed %q, want the one no-recorded-reason nudge after the refused sends", p.typed)
 	}
 }
+
+// TestRecordedWaitHoldsForAReadyTask: a wait on a task that waits ready to
+// apply holds the manager nudge, like a wait on an open task.
+func TestRecordedWaitHoldsForAReadyTask(t *testing.T) {
+	e, w := newWaitEnv(t)
+	w.tasks["T-3"] = "ready"
+	e.tick(t)
+	e.record("T-3", e.f.clock.now, "apply")
+	e.ticks(t, 4)
+	e.wantNudges(t, 0)
+	got := e.set.vals[watchdogstate.ManagerWaitKey]
+	if !strings.HasPrefix(got, "waiting: T-3 (recorded ") {
+		t.Errorf("manager-wait = %q", got)
+	}
+}

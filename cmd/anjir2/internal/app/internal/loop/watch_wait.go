@@ -163,8 +163,8 @@ func (a *allIdle) background(status string, now time.Time, warnings *[]string) (
 }
 
 // recordedWait returns the manager line for the wait the manager recorded, ""
-// when there is none that counts. It counts while its task is open and its time
-// is at or after the start of the manager's latest turn.
+// when there is none that counts. It counts while its task is open or ready to
+// apply and its time is at or after the start of the manager's latest turn.
 func (a *allIdle) recordedWait(warnings *[]string) (string, bool) {
 	value, _, err := a.settings.Setting(board.WaitKey(a.managerSeat))
 	if err != nil {
@@ -196,7 +196,7 @@ func (a *allIdle) recordedWait(warnings *[]string) (string, bool) {
 		}
 		return "", true
 	}
-	if !board.OpenTaskStatus(t.Status) {
+	if !board.OpenTaskStatus(t.Status) && t.Status != "ready" {
 		return "", true
 	}
 	return board.WaitLine(task, at, text), true

@@ -14,8 +14,8 @@ import (
 
 // Wait records that the manager seat waits for task, with what it does when
 // the task ends (D-196). It writes seat.<manager seat>.wait; the watchdog reads
-// it. It refuses a blank text and a task that is not open, and returns the one
-// line that confirms the record.
+// it. It refuses a blank text and a task that is not open or ready, and returns
+// the one line that confirms the record.
 func (a *App) Wait(repo, task, text string) (string, error) {
 	text = strings.Join(strings.Fields(text), " ")
 	if text == "" {
@@ -33,7 +33,9 @@ func (a *App) Wait(repo, task, text string) (string, error) {
 		}
 		return "", err
 	}
-	if !board.OpenTaskStatus(t.Status) {
+	// A ready task waits for its apply, so it is not finished: the manager may
+	// wait for it like an open one.
+	if !board.OpenTaskStatus(t.Status) && t.Status != "ready" {
 		return "", fmt.Errorf("wait: %s is %s, not open", task, t.Status)
 	}
 	seat := settingsProject(repo).Role(config.RoleManager)

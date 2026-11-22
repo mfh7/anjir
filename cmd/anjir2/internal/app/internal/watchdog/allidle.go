@@ -6,7 +6,11 @@ import (
 )
 
 // IdleNudgeText is the nudge the all-idle row types into the manager pane.
-const IdleNudgeText = "nobody is working and no ticket is open; check whether an architect answer has not reached you (read the architect pane with herdr pane read, or ask with anjir2 say --to architect), then continue; if you wait for the user, say so in one line and keep waiting"
+const IdleNudgeText = "nobody is working and no ticket is open; " + idleNudgeTail
+
+// idleNudgeTail is the rest of the all-idle nudge, shared by every text that
+// can take its place while a task waits ready to apply.
+const idleNudgeTail = "check whether an architect answer has not reached you (read the architect pane with herdr pane read, or ask with anjir2 say --to architect), then continue; if you wait for the user, say so in one line and keep waiting"
 
 // evaluateNoTicketManager is row (f) with no open task. The old per-finished-task
 // nudge goes first. When it fires in a period that is due, it carries the period,
@@ -33,7 +37,7 @@ func evaluateAllIdle(in Input) Action {
 	}
 	action := Action{
 		Kind:       "nudge",
-		Text:       idleText(in.Stopped),
+		Text:       idleText(in.Stopped, in.Ready),
 		Reason:     "everything is idle with no open task",
 		IdlePeriod: in.IdlePeriod,
 	}
@@ -60,16 +64,52 @@ func stoppedList(stopped []StoppedTask) string {
 	return strings.Join(parts, ", ")
 }
 
-// idleText is IdleNudgeText, plus the tasks that are still stopped.
-func idleText(stopped []StoppedTask) string {
-	if len(stopped) == 0 {
-		return IdleNudgeText
+// readyPart names the tasks that wait ready to apply, "" when none does. The
+// sentence ends with "; " so a nudge can carry on with its tail.
+func readyPart(ready []string) string {
+	if len(ready) == 0 {
+		return ""
 	}
-	return IdleNudgeText + "; still stopped: " + stoppedList(stopped)
+	return "ready to apply on a clean main checkout: " + strings.Join(ready, ", ") + "; "
+}
+
+// idleText is IdleNudgeText, or the same nudge with no ticket running while a
+// task waits ready to apply, plus the tasks that are still stopped.
+func idleText(stopped []StoppedTask, ready []string) string {
+	text := IdleNudgeText
+	if len(ready) > 0 {
+		text = "nobody is working and no ticket is running; " + readyPart(ready) + idleNudgeTail
+	}
+	if len(stopped) == 0 {
+		return text
+	}
+	return text + "; still stopped: " + stoppedList(stopped)
+}
+
+// finishedState is the state part of the row (f) text: the other open tickets
+// or the absence of a running one, the tasks that wait ready to apply, and
+// every other task still stopped.
+func finishedState(in Input, others []StoppedTask) string {
+	var state string
+	switch {
+	case in.OpenTasks > 0:
+		state = fmt.Sprintf("%d other ticket(s) open; ", in.OpenTasks) + readyPart(in.Ready)
+	case len(in.Ready) > 0:
+		state = "no ticket is running; " + readyPart(in.Ready)
+	case len(others) > 0:
+		state = "no ticket is running; "
+	default:
+		state = "no ticket is open; "
+	}
+	if len(others) > 0 {
+		state += "still stopped: " + stoppedList(others) + "; "
+	}
+	return state
 }
 
 // finishedText is the row (f) text; a stopped task is named as a stop with its
-// reason, and every other task still stopped is named after it.
+// reason, and every other task still stopped is named after it. The tasks that
+// wait ready to apply are named too.
 func finishedText(in Input) string {
 	const wait = "if you wait for the user, say so in one line and keep waiting)"
 	var others []StoppedTask
@@ -78,15 +118,7 @@ func finishedText(in Input) string {
 			others = append(others, s)
 		}
 	}
-	state := "no ticket is open; "
-	if in.OpenTasks > 0 {
-		state = fmt.Sprintf("%d other ticket(s) open; ", in.OpenTasks)
-		if len(others) > 0 {
-			state = fmt.Sprintf("%d other ticket(s) open; still stopped: ", in.OpenTasks) + stoppedList(others) + "; "
-		}
-	} else if len(others) > 0 {
-		state = "no ticket is running; still stopped: " + stoppedList(others) + "; "
-	}
+	state := finishedState(in, others)
 	if in.NewestStatus != "stopped" {
 		return "what next? (" + in.NewestFinished + " finished; " + state + wait
 	}

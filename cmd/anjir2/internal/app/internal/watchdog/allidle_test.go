@@ -1,6 +1,7 @@
 package watchdog
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -69,5 +70,40 @@ func TestAllIdleNamesStillStopped(t *testing.T) {
 	want := IdleNudgeText + "; still stopped: T-9 (stalled twice), T-7"
 	if got := Evaluate(in); len(got) != 1 || got[0].Text != want {
 		t.Fatalf("two stopped: %+v, want text %q", got, want)
+	}
+}
+
+// TestAllIdleNamesReady: the all-idle nudge names the tasks that wait ready to
+// apply and says no ticket is running instead of no ticket is open.
+func TestAllIdleNamesReady(t *testing.T) {
+	start := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	in := Input{Now: start.Add(time.Minute), ManagerIdle: true, IdlePeriod: start, Ready: []string{"T-7", "T-9"}}
+	want := "nobody is working and no ticket is running; ready to apply on a clean main checkout: T-7, T-9; " + idleNudgeTail
+
+	got := Evaluate(in)
+	if len(got) != 1 || got[0].Text != want || got[0].Reason != "everything is idle with no open task" {
+		t.Fatalf("ready only: %+v, want one nudge with text %q", got, want)
+	}
+	if strings.Contains(got[0].Text, "no ticket is open") {
+		t.Errorf("text = %q, must not say no ticket is open", got[0].Text)
+	}
+
+	in.Stopped = []StoppedTask{{ID: "T-4", Reason: "quota"}}
+	want += "; still stopped: T-4 (quota)"
+	got = Evaluate(in)
+	if len(got) != 1 || got[0].Text != want {
+		t.Fatalf("ready and stopped: %+v, want one nudge with text %q", got, want)
+	}
+	if strings.Contains(got[0].Text, "no ticket is open") {
+		t.Errorf("text = %q, must not say no ticket is open", got[0].Text)
+	}
+}
+
+// TestIdleNudgeTextUnchanged pins the all-idle nudge byte for byte: splitting
+// the tail out of it must not move a single byte.
+func TestIdleNudgeTextUnchanged(t *testing.T) {
+	const want = "nobody is working and no ticket is open; check whether an architect answer has not reached you (read the architect pane with herdr pane read, or ask with anjir2 say --to architect), then continue; if you wait for the user, say so in one line and keep waiting"
+	if IdleNudgeText != want {
+		t.Fatalf("IdleNudgeText = %q, want %q", IdleNudgeText, want)
 	}
 }

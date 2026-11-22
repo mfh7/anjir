@@ -146,17 +146,18 @@ func (s ledgerTasks) OpenTasks() (int, error) {
 	return n, nil
 }
 
-// Finished returns the newest finished task (done, closed or stopped) and the
-// tasks that are stopped now, newest first, at most maxStoppedListed. Newest is
-// the latest finished_at; a parsable time ranks above a missing or unparseable
-// one, and ties fall to the higher T-<n>, compared as a number. A task id
-// without a number is skipped.
+// Finished returns the newest finished task (done, closed or stopped), the
+// tasks that are stopped now, newest first, at most maxStoppedListed, and the
+// tasks that wait ready to apply, lowest task number first, at most
+// maxStoppedListed. Newest is the latest finished_at; a parsable time ranks
+// above a missing or unparseable one, and ties fall to the higher T-<n>,
+// compared as a number. A task id without a number is skipped.
 func (s ledgerTasks) Finished() (FinishedTasks, error) {
 	tasks, err := s.l.Tasks()
 	if err != nil {
 		return FinishedTasks{}, err
 	}
-	var finished, stopped []ledger.Task
+	var finished, stopped, ready []ledger.Task
 	for _, t := range tasks {
 		if _, ok := taskNumber(t.ID); !ok {
 			continue
@@ -167,9 +168,24 @@ func (s ledgerTasks) Finished() (FinishedTasks, error) {
 		case "stopped":
 			finished = append(finished, t)
 			stopped = append(stopped, t)
+		case "ready":
+			ready = append(ready, t)
 		}
 	}
 	var out FinishedTasks
+	// The ready list is set before the early return below: a ledger whose only
+	// unfinished work waits ready still reports it.
+	sort.SliceStable(ready, func(i, j int) bool {
+		a, _ := taskNumber(ready[i].ID)
+		b, _ := taskNumber(ready[j].ID)
+		return a < b
+	})
+	if len(ready) > maxStoppedListed {
+		ready = ready[:maxStoppedListed]
+	}
+	for _, t := range ready {
+		out.Ready = append(out.Ready, t.ID)
+	}
 	if len(finished) == 0 {
 		return out, nil
 	}
