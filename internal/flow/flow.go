@@ -147,6 +147,13 @@ type Request struct {
 	// ReviewerOverCap names the decision that keeps the primary reviewer lane
 	// whatever its cap (--reviewer-over-cap); empty means no waiver.
 	ReviewerOverCap string
+	// ReviewerNamed is the harness/model of the reviewer lane the command line
+	// named with its decision (--reviewer-harness/--reviewer-model on run or
+	// continue, when the resolved lane keeps them: no quota fallback); a stored
+	// provider block never skips that lane. Empty means none.
+	ReviewerNamed string
+	// ReviewerNamedBy is the decision (D-n) that named ReviewerNamed.
+	ReviewerNamedBy string
 	// BriefReviewer is the lane of the brief review; empty means no reviewer on another model.
 	BriefReviewer Lane
 	// BriefFixed names the stopped task whose brief gaps this run answers.

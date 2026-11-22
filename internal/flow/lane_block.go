@@ -29,16 +29,24 @@ var lastLaneBlock = func(l *ledger.Ledger, harness, model string) (time.Time, st
 // laneBlocks returns the lanes of the given set whose provider blocked them
 // less than laneBlockTTL ago, keyed by lane id. A lane blocked at exactly the
 // TTL is tried again. A ledger read error skips no lane and prints one notice:
-// the round then runs as it did before the block existed.
-func (d Deps) laneBlocks(id string, lanes []Lane) map[string]laneBlock {
+// the round then runs as it did before the block existed. The lane named by
+// the command line with its decision is never part of the map: its block comes
+// back as the second result instead, so the round can say it starts inside it.
+func (d Deps) laneBlocks(id string, lanes []Lane, named string) (map[string]laneBlock, laneBlock, bool) {
 	var out map[string]laneBlock
+	var namedBlock laneBlock
+	namedBlocked := false
 	for _, l := range lanes {
 		at, label, ok, err := lastLaneBlock(d.Ledger, l.Harness, l.Model)
 		if err != nil {
 			laneCapNotice(fmt.Sprintf("anjir2: read the provider blocks of the reviewer lanes of %s: %v; no lane is skipped", id, err))
-			return nil
+			return nil, laneBlock{}, false
 		}
 		if !ok || d.clock().Sub(at) >= laneBlockTTL {
+			continue
+		}
+		if named != "" && laneID(l) == named {
+			namedBlock, namedBlocked = laneBlock{lane: l, at: at, label: label}, true
 			continue
 		}
 		if out == nil {
@@ -46,7 +54,7 @@ func (d Deps) laneBlocks(id string, lanes []Lane) map[string]laneBlock {
 		}
 		out[laneID(l)] = laneBlock{lane: l, at: at, label: label}
 	}
-	return out
+	return out, namedBlock, namedBlocked
 }
 
 // skipLine is the lane event line of a lane a recent provider block skipped.
@@ -60,6 +68,35 @@ func skipLine(kind string, b laneBlock) string {
 func switchLine(kind string, from, to Lane, label string) string {
 	return fmt.Sprintf("lane %s %s -> %s: provider blocked (%s)",
 		kind, laneName(from.Harness, from.Model), laneName(to.Harness, to.Model), label)
+}
+
+// namedLine is the lane event line of a lane the command line named with its
+// decision, started inside its own provider block.
+func namedLine(kind string, b laneBlock, by string) string {
+	return fmt.Sprintf("lane %s %s started inside the provider block of %s (%s): named by %s",
+		kind, laneName(b.lane.Harness, b.lane.Model), b.at.UTC().Format(time.RFC3339), b.label, by)
+}
+
+// noLaneStartedPrefix opens the stop line of a round in which no reviewer lane
+// started; the count of used continues leaves such a continue out.
+const noLaneStartedPrefix = "no reviewer lane started: "
+
+// noLaneStartedReason is the stop line of a round in which no reviewer lane
+// started: one "skipped by" part per blocked lane, in request order, and the
+// alternatives the cap or a window left unpicked.
+func noLaneStartedReason(primary Lane, alts []Lane, blocks map[string]laneBlock) string {
+	blocked, free := partitionLanes(append([]Lane{primary}, alts...), blocks)
+	parts := make([]string, len(blocked))
+	for i, l := range blocked {
+		b := blocks[laneID(l)]
+		parts[i] = fmt.Sprintf("%s skipped by the provider block of %s (%s)",
+			laneName(l.Harness, l.Model), b.at.UTC().Format(time.RFC3339), b.label)
+	}
+	reason := noLaneStartedPrefix + strings.Join(parts, ", ")
+	if len(free) > 0 {
+		reason += "; not picked: " + laneNames(free) + " (changed-line cap or not_during)"
+	}
+	return reason + "; worktree kept"
 }
 
 // partitionLanes splits the given lanes, in order, into the ones a recent

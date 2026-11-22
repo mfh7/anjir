@@ -43,7 +43,7 @@ func (d Deps) leaveBlockedLane(ctx context.Context, s reviewStep, rev seat, pb p
 // (D-223).
 func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewStep) (verdict, error), kind string) (verdict, error) {
 	lanes := append([]Lane{s.req.Reviewer}, s.req.ReviewerAlts...)
-	blocks := d.laneBlocks(s.id, lanes)
+	blocks, namedBlock, namedBlocked := d.laneBlocks(s.id, lanes, s.req.ReviewerNamed)
 	blocked, _ := partitionLanes(lanes, blocks)
 	var tried []Lane
 	label := ""
@@ -53,6 +53,16 @@ func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewSte
 	skip := func(b laneBlock) error { return s.note("lane", skipLine(kind, b)) }
 	fail := func(err error) error {
 		return d.stopReview(ctx, *s, seat{}, err.Error(), err.Error(), err)
+	}
+	// The lane the command line named starts even inside its block; one lane
+	// event says so, once per round.
+	namedNoted := false
+	noteNamed := func() error {
+		if namedNoted || !namedBlocked || laneID(s.req.Reviewer) != s.req.ReviewerNamed {
+			return nil
+		}
+		namedNoted = true
+		return s.note("lane", namedLine(kind, namedBlock, s.req.ReviewerNamedBy))
 	}
 
 	// A primary whose provider blocked it less than laneBlockTTL ago never
@@ -64,7 +74,7 @@ func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewSte
 		label = b.label
 		next, ok := d.nextReviewLane(*s, exclude())
 		if !ok {
-			return verdict{}, d.stopNoLaneLeft(ctx, *s, label, tried, blocked)
+			return verdict{}, d.stopNoLaneLeft(ctx, *s, label, tried, blocked, blocks)
 		}
 		from := laneIndexOf(s.req.ReviewerAlts, s.req.Reviewer)
 		if err := noteSkipsBetween(s.req.ReviewerAlts, from, laneIndexOf(s.req.ReviewerAlts, next), blocks, skip); err != nil {
@@ -78,6 +88,9 @@ func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewSte
 
 	tried = append(tried, s.req.Reviewer)
 	for {
+		if err := noteNamed(); err != nil {
+			return verdict{}, fail(err)
+		}
 		v, err := run(*s)
 		var out laneOut
 		if !errors.As(err, &out) {
@@ -92,7 +105,7 @@ func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewSte
 			return verdict{}, d.stopReview(ctx, *s, seat{}, reason, reason, reportCause(out.err))
 		}
 		if !ok {
-			return verdict{}, d.stopNoLaneLeft(ctx, *s, label, tried, blocked)
+			return verdict{}, d.stopNoLaneLeft(ctx, *s, label, tried, blocked, blocks)
 		}
 		from := laneIndexOf(s.req.ReviewerAlts, s.req.Reviewer)
 		if err := noteSkipsBetween(s.req.ReviewerAlts, from, laneIndexOf(s.req.ReviewerAlts, next), blocks, skip); err != nil {
@@ -106,16 +119,16 @@ func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewSte
 	}
 }
 
-// stopNoLaneLeft stops a review round with no lane left: today's text, plus the
-// lanes a recent provider block skipped when there were any.
-func (d Deps) stopNoLaneLeft(ctx context.Context, s reviewStep, label string, tried, skipped []Lane) error {
-	triedText := "none"
+// stopNoLaneLeft stops a review round with no lane left. A round in which no
+// lane started says which block skipped each lane and does not spend one of
+// the task's continues; a round in which a lane ran keeps today's text.
+func (d Deps) stopNoLaneLeft(ctx context.Context, s reviewStep, label string, tried, skipped []Lane, blocks map[string]laneBlock) error {
+	reason := noLaneStartedReason(s.req.Reviewer, s.req.ReviewerAlts, blocks)
 	if len(tried) > 0 {
-		triedText = laneNames(tried)
-	}
-	reason := fmt.Sprintf("provider error: %s; no reviewer lane left (tried: %s); worktree kept", label, triedText)
-	if len(skipped) > 0 {
-		reason += "; skipped: " + laneNames(skipped)
+		reason = fmt.Sprintf("provider error: %s; no reviewer lane left (tried: %s); worktree kept", label, laneNames(tried))
+		if len(skipped) > 0 {
+			reason += "; skipped: " + laneNames(skipped)
+		}
 	}
 	return d.stopReview(ctx, s, seat{}, reason, reason, outside(errors.New(reason)))
 }

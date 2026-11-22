@@ -100,7 +100,7 @@ func (a *App) continueOptions(ctx context.Context, l *ledger.Ledger, p config.Pr
 	if err != nil {
 		return flow.ContinueOptions{}, err
 	}
-	return flow.ContinueOptions{Reviewer: resolved, ReviewerAlts: alts, Decision: fmt.Sprintf("D-%d", decision)}, nil
+	return flow.ContinueOptions{Reviewer: resolved, ReviewerAlts: alts, Decision: fmt.Sprintf("D-%d", decision), Named: namedLane(lane, resolved)}, nil
 }
 
 // storedRequest reads the request a run stored for a task.

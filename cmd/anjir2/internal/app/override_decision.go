@@ -110,6 +110,41 @@ func namesOverCap(answer string) bool {
 	return containsToken(answer, "reviewer-over-cap") || containsToken(answer, "over cap")
 }
 
+// namedLane is the id of the lane a command line named with its reviewer
+// flags, when the resolved lane keeps them. A quota fallback lane is not
+// named, and neither is an effort-only flag: it names no provider.
+func namedLane(flags, resolved flow.Lane) string {
+	if flags.Harness == "" && flags.Model == "" {
+		return ""
+	}
+	if flags.Harness != "" && flags.Harness != resolved.Harness {
+		return ""
+	}
+	if flags.Model != "" && flags.Model != resolved.Model {
+		return ""
+	}
+	return laneID(resolved)
+}
+
+// markNamedReviewer records the reviewer lane a run's command line named with
+// its decision, when the resolved request kept the flags' harness and model.
+// The brief lane is named when no reviewer lane is set, as a one-shot run with
+// --decision has.
+func markNamedReviewer(req *flow.Request, flags flow.Lane, decision int64) {
+	if decision <= 0 {
+		return
+	}
+	id := namedLane(flags, req.BriefReviewer)
+	if req.Reviewer != (flow.Lane{}) {
+		id = namedLane(flags, req.Reviewer)
+	}
+	if id == "" {
+		return
+	}
+	req.ReviewerNamed = id
+	req.ReviewerNamedBy = fmt.Sprintf("D-%d", decision)
+}
+
 // containsToken reports whether text contains value, ignoring case, as a whole
 // token: the character before and after the match is not a letter or a digit
 // (or the match is at the edge of text). Characters like '-', '.' and '/' in

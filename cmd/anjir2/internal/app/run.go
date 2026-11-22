@@ -51,8 +51,10 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 
 	// Lane overrides need a recorded decision. req still holds exactly what
 	// the command line gave: settings fill the empty lanes later.
+	flags := req.Reviewer
+	var decision int64
 	if !a.opts.SkipOverrideGuard {
-		decision, err := checkOverrideDecision(l, req, a.opts.Decision)
+		decision, err = checkOverrideDecision(l, req, a.opts.Decision)
 		if err != nil {
 			return "", err
 		}
@@ -97,6 +99,7 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 	if err != nil {
 		return "", err
 	}
+	markNamedReviewer(&req, flags, decision)
 	d, err := a.flowDeps(l, repo, p, hc)
 	if err != nil {
 		return "", err

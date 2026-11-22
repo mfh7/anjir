@@ -349,3 +349,82 @@ func TestCheckOverrideDecisionDelegate(t *testing.T) {
 		t.Fatalf("checkOverrideDecision = %d, %v; want %d, nil", got, err, id)
 	}
 }
+
+// TestNamedLane: a lane is named only when the resolved lane keeps the flags'
+// harness and model, so a quota fallback lane is never named; an effort-only
+// flag names no provider at all.
+func TestNamedLane(t *testing.T) {
+	tests := []struct {
+		name            string
+		flags, resolved flow.Lane
+		want            string
+	}{
+		{"both kept", flow.Lane{Harness: "pi", Model: "m-x"}, flow.Lane{Harness: "pi", Model: "m-x"}, "pi/m-x"},
+		{"model only, another harness", flow.Lane{Model: "m-x"}, flow.Lane{Harness: "codex", Model: "m-x"}, "codex/m-x"},
+		{"model changed by the fallback", flow.Lane{Model: "m-x"}, flow.Lane{Harness: "pi", Model: "m-y"}, ""},
+		{"harness changed by the fallback", flow.Lane{Harness: "pi"}, flow.Lane{Harness: "codex", Model: "m-x"}, ""},
+		{"effort only", flow.Lane{Effort: "high"}, flow.Lane{Harness: "pi", Model: "m-x", Effort: "high"}, ""},
+		{"no flags", flow.Lane{}, flow.Lane{Harness: "pi", Model: "m-x"}, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := namedLane(tc.flags, tc.resolved); got != tc.want {
+				t.Fatalf("namedLane = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestMarkNamedReviewer: the request records the name and its decision only
+// when the resolved lane keeps the flags, and the brief lane is the one a
+// one-shot run names.
+func TestMarkNamedReviewer(t *testing.T) {
+	tests := []struct {
+		name     string
+		req      flow.Request
+		flags    flow.Lane
+		decision int64
+		wantName string
+		wantBy   string
+	}{
+		{
+			"reviewed keeps its lane",
+			flow.Request{Reviewer: flow.Lane{Harness: "pi", Model: "m-x"}},
+			flow.Lane{Harness: "pi", Model: "m-x"}, 3, "pi/m-x", "D-3",
+		},
+		{
+			"one-shot names the brief lane",
+			flow.Request{BriefReviewer: flow.Lane{Harness: "pi", Model: "m-x"}},
+			flow.Lane{Harness: "pi", Model: "m-x"}, 3, "pi/m-x", "D-3",
+		},
+		{
+			"a fallback leaves the stored name alone",
+			flow.Request{Reviewer: flow.Lane{Harness: "pi", Model: "m-y"}, ReviewerNamed: "pi/m-old", ReviewerNamedBy: "D-1"},
+			flow.Lane{Model: "m-x"}, 3, "pi/m-old", "D-1",
+		},
+		{
+			"effort only names nothing",
+			flow.Request{Reviewer: flow.Lane{Harness: "pi", Model: "m-x"}, ReviewerNamed: "pi/m-old", ReviewerNamedBy: "D-1"},
+			flow.Lane{Effort: "high"}, 3, "pi/m-old", "D-1",
+		},
+		{
+			"no flags names nothing",
+			flow.Request{Reviewer: flow.Lane{Harness: "pi", Model: "m-x"}},
+			flow.Lane{}, 3, "", "",
+		},
+		{
+			"no decision names nothing",
+			flow.Request{Reviewer: flow.Lane{Harness: "pi", Model: "m-x"}},
+			flow.Lane{Harness: "pi", Model: "m-x"}, 0, "", "",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			req := tc.req
+			markNamedReviewer(&req, tc.flags, tc.decision)
+			if req.ReviewerNamed != tc.wantName || req.ReviewerNamedBy != tc.wantBy {
+				t.Fatalf("named = %q by %q, want %q by %q", req.ReviewerNamed, req.ReviewerNamedBy, tc.wantName, tc.wantBy)
+			}
+		})
+	}
+}

@@ -326,14 +326,16 @@ func TestLaneSkipNothingLeft(t *testing.T) {
 	t.Run("every lane blocked before the round", func(t *testing.T) {
 		bl := &blockLanes{}
 		e := blockEnv(t, bl)
-		seedLaneBlock(t, e, laneA, "usage_limit_reached")
-		seedLaneBlock(t, e, laneB, "usage_limit_reached")
+		atA, _ := seedLaneBlock(t, e, laneA, "usage_limit_reached")
+		atB, _ := seedLaneBlock(t, e, laneB, "usage_limit_reached")
 
 		id, err := Run(context.Background(), e.deps, e.repo, e.project, blockReq(laneB))
 		if err == nil {
 			t.Fatal("Run succeeded; want a stop with no lane left")
 		}
-		want := "provider error: usage_limit_reached; no reviewer lane left (tried: none); worktree kept; skipped: alpha/m-a, beta/m-b"
+		want := "no reviewer lane started: alpha/m-a skipped by the provider block of " + blockAt(atA) +
+			" (usage_limit_reached), beta/m-b skipped by the provider block of " + blockAt(atB) +
+			" (usage_limit_reached); worktree kept"
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("err = %v, want %q", err, want)
 		}
