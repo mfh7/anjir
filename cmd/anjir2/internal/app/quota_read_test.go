@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/quota"
@@ -123,5 +124,39 @@ func TestDefaultQuotaNoReaderWarns(t *testing.T) {
 	_, checked, err = r.Read(context.Background(), config.Lane{Harness: "pi", Model: "zai/glm-5.3"})
 	if !checked || !errors.Is(err, quota.ErrNoKey) {
 		t.Errorf("pi/zai/glm-5.3: checked %v, err %v; want checked and ErrNoKey", checked, err)
+	}
+}
+
+// TestDefaultQuotaStaleWarning: a launch reads a stale rollout reading as it
+// is, and the reader prints the one warning that names it.
+func TestDefaultQuotaStaleWarning(t *testing.T) {
+	home := t.TempDir()
+	auth := filepath.Join(home, ".codex", "auth.json")
+	if err := os.MkdirAll(filepath.Dir(auth), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(auth, []byte(`{"tokens":{"access_token":"c-test"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	readAt := time.Date(2026, 11, 22, 4, 0, 0, 0, time.UTC)
+
+	var stderr bytes.Buffer
+	b := builtinFor(home, quota.Settings{}, &stderr)
+	b.Now = func() time.Time { return readAt }
+	b.Fetchers = map[string]quota.Fetcher{"openai": func(context.Context, quota.Credential) ([]quota.Line, error) {
+		return []quota.Line{
+			{Lane: "chatgpt", Window: "5h", UsedPct: 40, HasUsedPct: true, ReadAt: readAt, Resets: readAt.Add(time.Hour), Source: "rollout"},
+		}, nil
+	}}
+
+	for _, model := range []string{"gpt-6.1-sol", "gpt-6.1-luna"} {
+		r, checked, err := b.Read(context.Background(), config.Lane{Harness: "codex", Model: model})
+		if err != nil || !checked || r.Percent != 60 {
+			t.Fatalf("%s: %+v checked %v err %v, want the stale reading", model, r, checked, err)
+		}
+	}
+	want := "warning: quota: openai via codex: stale reading from the codex rollout of 2026-11-22T04:00:00Z, used as is\n"
+	if stderr.String() != want {
+		t.Fatalf("stderr = %q, want one %q", stderr.String(), want)
 	}
 }

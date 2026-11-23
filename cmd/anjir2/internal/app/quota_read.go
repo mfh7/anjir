@@ -49,9 +49,19 @@ func (d *defaultQuota) Read(ctx context.Context, lane config.Lane) (quota.Readin
 		for _, w := range warnings {
 			fmt.Fprintf(d.stderr, "warning: %s\n", w)
 		}
-		d.reader = quota.NewBuiltin(d.home, s)
+		d.reader = builtinFor(d.home, s, d.stderr)
 	})
 	return d.reader.Read(ctx, lane)
+}
+
+// builtinFor returns the built-in reader of home, printing its stale note on
+// stderr: a stale rollout reading counts, and the warning names it.
+func builtinFor(home string, s quota.Settings, stderr io.Writer) *quota.Builtin {
+	b := quota.NewBuiltin(home, s)
+	b.StaleNote = func(note string) {
+		fmt.Fprintf(stderr, "warning: %s\n", note)
+	}
+	return b
 }
 
 // brokenSettings is the reader of a per-user file that does not decode: every

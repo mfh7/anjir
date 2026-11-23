@@ -3,6 +3,7 @@ package quota
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -116,4 +117,61 @@ func TestBuiltinMachineLines(t *testing.T) {
 	if ExitCode(lines) != 3 {
 		t.Errorf("exit code = %d", ExitCode(lines))
 	}
+}
+
+// TestBuiltinStaleNoteOnce: a rollout reading is stale, it counts, and the one
+// note names it once per (provider, account); an api reading is not stale and a
+// nil StaleNote reads on.
+func TestBuiltinStaleNoteOnce(t *testing.T) {
+	ctx := context.Background()
+	home := t.TempDir()
+	tok := writeFixture(t, filepath.Join(home, "tok.json"), `{"openai":{"access":"c-test"}}`)
+	s := Settings{Credentials: map[string]map[string]CredentialSource{
+		"openai": {"codex": {File: tok, Token: "openai.access"}},
+	}}
+
+	reading := func(source string) Fetcher {
+		return func(_ context.Context, c Credential) ([]Line, error) {
+			return []Line{
+				{Lane: "chatgpt", Account: c.Account, Window: "5h", UsedPct: 40, HasUsedPct: true, ReadAt: testNow, Resets: testNow.Add(time.Hour), Source: source},
+				{Lane: "chatgpt", Account: c.Account, Window: "1wk", UsedPct: 70.5, HasUsedPct: true, ReadAt: testNow, Resets: testNow.Add(time.Hour), Source: source},
+			}, nil
+		}
+	}
+	newBuiltin := func(source string, notes *[]string) *Builtin {
+		return &Builtin{
+			Settings: s,
+			Fetchers: map[string]Fetcher{"openai": reading(source)},
+			Now:      func() time.Time { return testNow },
+			StaleNote: func(note string) {
+				*notes = append(*notes, note)
+			},
+		}
+	}
+	read := func(b *Builtin) {
+		t.Helper()
+		for _, m := range []string{"gpt-6.1-sol", "gpt-6.1-luna"} {
+			r, checked, err := b.Read(ctx, config.Lane{Harness: "codex", Model: m})
+			if err != nil || !checked || r.Percent != 30 {
+				t.Fatalf("%s: %+v checked %v err %v, want 30 percent", m, r, checked, err)
+			}
+		}
+	}
+
+	var notes []string
+	read(newBuiltin("rollout", &notes))
+	want := "quota: openai via codex: stale reading from the codex rollout of 2026-11-22T04:00:00Z, used as is"
+	if len(notes) != 1 || notes[0] != want {
+		t.Fatalf("notes = %q, want one %q", notes, want)
+	}
+
+	notes = nil
+	read(newBuiltin("api", &notes))
+	if len(notes) != 0 {
+		t.Fatalf("notes = %q, want none for an api reading", notes)
+	}
+
+	quiet := newBuiltin("rollout", &notes)
+	quiet.StaleNote = nil
+	read(quiet)
 }

@@ -2,7 +2,9 @@ package quota
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"sort"
 	"strings"
@@ -30,9 +32,13 @@ type Builtin struct {
 	Now func() time.Time
 	// Run is passed to the override Checker; nil means os/exec.
 	Run func(ctx context.Context, argv, env []string) (string, error)
+	// StaleNote is called with the note of a stale reading, at most once per
+	// (provider, account); nil prints nothing.
+	StaleNote func(string)
 
-	mu   sync.Mutex
-	memo map[string]fetched
+	mu    sync.Mutex
+	memo  map[string]fetched
+	noted map[string]bool
 }
 
 // fetched is the memoised result of one (provider, account) fetch.
@@ -47,6 +53,14 @@ var machineProviders = map[string]string{
 	"chatgpt": "openai",
 	"kenari":  "kenari",
 	"zai":     "zai",
+}
+
+// loginFirst names, per provider and lane harness, the harness whose built-in
+// login is tried before the lane's own: pi's openai entry and the Codex CLI's
+// login are taken to be one ChatGPT account (D-780). A quota.toml table still
+// wins whole.
+var loginFirst = map[string]map[string]string{
+	"openai": {"pi": "codex"},
 }
 
 func (b *Builtin) getenv(k string) string {
@@ -64,9 +78,10 @@ func (b *Builtin) now() time.Time {
 }
 
 // fetch reads one credential through the provider's Fetcher, at most once per
-// Builtin value.
-func (b *Builtin) fetch(ctx context.Context, f Fetcher, c Credential) ([]Line, error) {
-	key := c.Provider + "\x00" + c.Account
+// Builtin value and source: a quota.toml table and the built-in login of the
+// same harness share an account name, and must not share a request.
+func (b *Builtin) fetch(ctx context.Context, f Fetcher, c Credential, source string) ([]Line, error) {
+	key := c.Provider + "\x00" + c.Account + "\x00" + source
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if r, ok := b.memo[key]; ok {
@@ -90,6 +105,88 @@ func judge(lines []Line, now time.Time) []Line {
 	return out
 }
 
+// viaText names the login a lane read with: its own harness, or the harness
+// whose login it borrowed.
+func viaText(provider, harness, borrowed string) string {
+	if borrowed == "" {
+		return fmt.Sprintf("%s via %s", provider, harness)
+	}
+	return fmt.Sprintf("%s via %s, read with the %s login", provider, harness, borrowed)
+}
+
+// accountName is the account a lane's rows carry: the harness itself, or the
+// harness and the borrowed login when the login came from another one.
+func accountName(harness, borrowed string) string {
+	if borrowed == "" {
+		return harness
+	}
+	return fmt.Sprintf("%s:%s-login", harness, borrowed)
+}
+
+// staleNoteText is the note of a stale reading: it counts, and the one warning
+// names it.
+func staleNoteText(provider, harness, borrowed string, readAt time.Time) string {
+	return fmt.Sprintf("quota: %s: stale reading from the codex rollout of %s, used as is",
+		viaText(provider, harness, borrowed), machineTime(readAt))
+}
+
+// noteOnce calls StaleNote at most once per (provider, account), so a stale
+// reading names itself one time however many lanes read it.
+func (b *Builtin) noteOnce(provider, account, note string) {
+	if b.StaleNote == nil {
+		return
+	}
+	key := provider + "\x00" + account
+	b.mu.Lock()
+	if b.noted[key] {
+		b.mu.Unlock()
+		return
+	}
+	if b.noted == nil {
+		b.noted = map[string]bool{}
+	}
+	b.noted[key] = true
+	b.mu.Unlock()
+	// Outside the lock: the note writes to stderr, and the reader's mutex
+	// also guards the fetch memo.
+	b.StaleNote(note)
+}
+
+// laneCreds is one lane's resolved credentials and where they came from.
+type laneCreds struct {
+	creds    []Credential
+	borrowed string // the harness whose login was taken, "" for the lane's own
+	table    bool   // the credentials came from a quota.toml table
+}
+
+// source names the origin of the credentials for the fetch memo.
+func (l laneCreds) source() string {
+	if l.table {
+		return "toml"
+	}
+	return "builtin"
+}
+
+// laneLookup resolves the credentials of one lane. A quota.toml table for the
+// pair wins whole. Else loginFirst's harness is tried first when there is one:
+// only a missing file there falls through to the lane's own login, and any
+// other error of it is the lane's, so the lane's own login is not tried.
+func (b *Builtin) laneLookup(provider, harness string) (laneCreds, error) {
+	_, table := b.Settings.Credentials[provider][harness]
+	first, ok := loginFirst[provider][harness]
+	if ok && !table {
+		creds, err := Settings{}.Lookup(provider, first, b.Sources, b.getenv, b.now())
+		switch {
+		case err == nil:
+			return laneCreds{creds: creds, borrowed: first}, nil
+		case !errors.Is(err, fs.ErrNotExist):
+			return laneCreds{borrowed: first}, fmt.Errorf("%s: %w", viaText(provider, harness, first), err)
+		}
+	}
+	creds, err := b.Settings.Lookup(provider, harness, b.Sources, b.getenv, b.now())
+	return laneCreds{creds: creds, table: table}, err
+}
+
 // Read returns the quota left of the lane. A configured override command wins
 // for every lane. checked is true whenever the lane could not be read for a
 // reason the caller should show.
@@ -105,15 +202,19 @@ func (b *Builtin) Read(ctx context.Context, lane config.Lane) (Reading, bool, er
 	if f == nil {
 		return Reading{}, true, errf(ErrNoReader, nil, "%s: no built-in quota reader yet", provider)
 	}
-	creds, err := b.Settings.Lookup(provider, lane.Harness, b.Sources, b.getenv, b.now())
+	lc, err := b.laneLookup(provider, lane.Harness)
 	if err != nil {
 		return Reading{}, true, err
 	}
-	lines, err := b.fetch(ctx, f, creds[0])
+	lines, err := b.fetch(ctx, f, lc.creds[0], lc.source())
 	if err != nil {
-		return Reading{}, true, fmt.Errorf("%s via %s: %w", provider, lane.Harness, err)
+		return Reading{}, true, fmt.Errorf("%s: %w", viaText(provider, lane.Harness, lc.borrowed), err)
 	}
-	r, _, err := Left(judge(lines, b.now()))
+	judged := judge(lines, b.now())
+	r, stale, err := Left(judged)
+	if err == nil && stale {
+		b.noteOnce(provider, lc.creds[0].Account, staleNoteText(provider, lane.Harness, lc.borrowed, judged[0].ReadAt))
+	}
 	return r, true, err
 }
 
@@ -143,16 +244,23 @@ func (b *Builtin) Machine(ctx context.Context) []Line {
 			continue
 		}
 		for _, h := range harnesses {
-			creds, err := b.Settings.Lookup(provider, h, b.Sources, b.getenv, b.now())
+			lc, err := b.laneLookup(provider, h)
 			if err != nil {
-				add(false, FailedLine(lane, h, Reason(err)))
+				add(false, FailedLine(lane, accountName(h, lc.borrowed), Reason(err)))
 				continue
 			}
-			for _, c := range creds {
-				lines, err := b.fetch(ctx, f, c)
+			for _, c := range lc.creds {
+				account := c.Account
+				if lc.borrowed != "" {
+					account = accountName(h, lc.borrowed)
+				}
+				lines, err := b.fetch(ctx, f, c, lc.source())
 				if err != nil {
-					add(false, FailedLine(lane, c.Account, Reason(err)))
+					add(false, FailedLine(lane, account, Reason(err)))
 					continue
+				}
+				if lc.borrowed != "" {
+					lines = borrowLines(lines, account)
 				}
 				add(true, lines...)
 			}
@@ -163,6 +271,17 @@ func (b *Builtin) Machine(ctx context.Context) []Line {
 		if isRead[i] {
 			out[i].State = MachineState(out[i].Source, out[i].Resets, now)
 		}
+	}
+	return out
+}
+
+// borrowLines returns copies of lines under the account of a borrowed read, so
+// the memoised lines of the login stay as they are.
+func borrowLines(lines []Line, account string) []Line {
+	out := make([]Line, len(lines))
+	for i, l := range lines {
+		l.Account = account
+		out[i] = l
 	}
 	return out
 }
