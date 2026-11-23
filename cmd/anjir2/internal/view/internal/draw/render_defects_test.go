@@ -109,7 +109,7 @@ func TestRenderColorKeepsPlainTextAtSizes(t *testing.T) {
 // rows TestRenderFrame60x14 draws, and the narrow footer.
 func TestRenderOrphanSnapshotPlain60x14(t *testing.T) {
 	want := strings.Join([]string{
-		"ʕ•ᴥ•ʔ shop                                             14:05",
+		"ʕ•ᴥ•ʔ AnjiR! shop                                      14:05",
 		"watchdog ○ off",
 		" NEEDS YOU 1    ▸ 2 running",
 		// The narrow needs-you box of T-4, six rows, with no blank under it: the

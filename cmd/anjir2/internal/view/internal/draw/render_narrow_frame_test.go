@@ -186,7 +186,8 @@ func TestNarrowBodyRoom(t *testing.T) {
 
 // TestNarrowTicketsFrameMatchesMockup: the narrow frames of the D-628 mockup, at
 // the size each footer names. The two header lines, the count strip and the
-// footer are the skeleton goldens of the BL3 brief; the body is the card box of
+// footer are the skeleton goldens of the BL3 brief, the first header line with
+// the logo's "AnjiR! " after the bear (D-846, D-57); the body is the card box of
 // the Main frame's two tasks and of the Busy frame's six, byte for byte.
 func TestNarrowTicketsFrameMatchesMockup(t *testing.T) {
 	main := mainTicketsSnap()
@@ -206,7 +207,7 @@ func TestNarrowTicketsFrameMatchesMockup(t *testing.T) {
 		{
 			"Narrow", main, wideNow(), 60, 44,
 			[]string{
-				"ʕ•ᴥ•ʔ anjir2  main 96ad306                             05:41",
+				"ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306                      05:41",
 				"✓ tests pass  watchdog ● on 7s  disk 32 GiB",
 			},
 			" NEEDS YOU 1    ▸ 1 running   ✓ 7 today",
@@ -216,7 +217,7 @@ func TestNarrowTicketsFrameMatchesMockup(t *testing.T) {
 		{
 			"BusyNarrow", busy, busyNow(), 60, 74,
 			[]string{
-				"ʕ•ᴥ•ʔ anjir2  main 9075d2b                             04:10",
+				"ʕ•ᴥ•ʔ AnjiR! anjir2  main 9075d2b                      04:10",
 				"✓ tests pass  watchdog ● on 4s  disk 32 GiB",
 			},
 			" NEEDS YOU 3    ▸ 2 running   ↻ 1 applying   ◆ 1 ready",
@@ -367,7 +368,7 @@ func TestNarrowIdleKeepsTodayBody(t *testing.T) {
 		want   []string
 	}{
 		{40, []string{
-			"ʕ•ᴥ•ʔ shop                                             14:05",
+			"ʕ•ᴥ•ʔ AnjiR! shop                                      14:05",
 			"watchdog ○ off",
 			" NOTHING OPEN ",
 			"",
@@ -377,7 +378,7 @@ func TestNarrowIdleKeepsTodayBody(t *testing.T) {
 			" ↑↓ select  enter details  q quit                     60×40",
 		}},
 		{14, []string{
-			"ʕ•ᴥ•ʔ shop                                             14:05",
+			"ʕ•ᴥ•ʔ AnjiR! shop                                      14:05",
 			"watchdog ○ off",
 			" NOTHING OPEN ",
 			"T-4 ✓ land  fourth                                   10m00s",

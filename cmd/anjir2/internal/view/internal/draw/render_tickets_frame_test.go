@@ -204,7 +204,7 @@ func TestWideIdleHasNoTicketsBox(t *testing.T) {
 			t.Fatalf("width %d: the idle frame draws a tickets box:\n%s", width, frame)
 		}
 		lines := strings.Split(frame, "\n")
-		if !strings.HasPrefix(lines[0], "ʕ•ᴥ•ʔ shop") || !strings.HasPrefix(lines[len(lines)-1], " ↑↓ select") {
+		if !strings.HasPrefix(lines[0], "ʕ•ᴥ•ʔ AnjiR! shop") || !strings.HasPrefix(lines[len(lines)-1], " ↑↓ select") {
 			t.Fatalf("width %d: the idle frame lost its header or its footer:\n%s", width, frame)
 		}
 	}
@@ -267,7 +267,7 @@ func TestWideFrameBelowBoxKeepsTodayBody(t *testing.T) {
 		want   []string
 	}{
 		{96, 40, []string{
-			"ʕ•ᴥ•ʔ shop                                                                watchdog ○ off   14:05",
+			"ʕ•ᴥ•ʔ AnjiR! shop                                                         watchdog ○ off   14:05",
 			// The strip carries the zero odd-output count of BL4d2.
 			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 			"",
@@ -311,7 +311,7 @@ func TestWideFrameBelowBoxKeepsTodayBody(t *testing.T) {
 // carries the zero odd-output count of BL4d2.
 func frameFull80() []string {
 	return []string{
-		"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
+		"ʕ•ᴥ•ʔ AnjiR! shop                                         watchdog ○ off   14:05",
 		" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 		"",
 		// The needs-you box of T-4 and the blank under it.

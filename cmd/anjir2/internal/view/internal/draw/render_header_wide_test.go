@@ -19,6 +19,10 @@ import (
 //	output','',r[1]).rstrip())); print(repr(r[-1].rstrip()))"; done
 //
 // The header rows of its output, without the BL7b "in sync"/"clean" items.
+//
+// The header rows are the mockup's with "AnjiR! " after the bear and 7 blanks
+// fewer in the padding: the mockup drew the bear and the repository without the
+// letters, and D-846/D-57 put the coloured logo back in the first row.
 
 // wideZone is the mockup's clock zone.
 func wideZone() *time.Location { return time.FixedZone("WIB", 7*3600) }
@@ -49,7 +53,8 @@ func wideHeader(s board.Snapshot, width, height int, now time.Time) string {
 }
 
 // TestWideHeaderMatchesMockup: the first line of the Main, Idle and Busy frames
-// is the mockup's header without its BL7b items, at 110 cells.
+// is the mockup's header without its BL7b items and with the logo's "AnjiR! "
+// after the bear (D-846, D-57), at 110 cells.
 func TestWideHeaderMatchesMockup(t *testing.T) {
 	mainNow := wideNow()
 	idleNow := time.Date(2026, 11, 22, 4, 30, 0, 0, wideZone())
@@ -63,15 +68,15 @@ func TestWideHeaderMatchesMockup(t *testing.T) {
 	}{
 		{
 			"main", wideSnapAt("96ad306", 7*time.Second, mainNow), 110, 37, mainNow,
-			"ʕ•ᴥ•ʔ anjir2  main 96ad306                          tests ✓ pass   watchdog ● on 7s   disk 32 GiB free   05:41",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306                   tests ✓ pass   watchdog ● on 7s   disk 32 GiB free   05:41",
 		},
 		{
 			"idle", wideSnapAt("96ad306", 9*time.Second, idleNow), 110, 26, idleNow,
-			"ʕ•ᴥ•ʔ anjir2  main 96ad306                          tests ✓ pass   watchdog ● on 9s   disk 32 GiB free   04:30",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306                   tests ✓ pass   watchdog ● on 9s   disk 32 GiB free   04:30",
 		},
 		{
 			"busy", wideSnapAt("9075d2b", 4*time.Second, busyNow), 110, 52, busyNow,
-			"ʕ•ᴥ•ʔ anjir2  main 9075d2b                          tests ✓ pass   watchdog ● on 4s   disk 32 GiB free   04:10",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  main 9075d2b                   tests ✓ pass   watchdog ● on 4s   disk 32 GiB free   04:10",
 		},
 	}
 	for _, c := range cases {
@@ -82,17 +87,25 @@ func TestWideHeaderMatchesMockup(t *testing.T) {
 }
 
 // TestWideHeaderColorExact: the Main header with colours, part by part: the bear
-// yellow bold, the repository bold, the branch bold magenta, the sha dim, the
-// test and the fresh heartbeat green, the disk plain and the clock dim; the
-// styles leave the plain text unchanged.
+// yellow bold, then a blank and the six letters of "AnjiR!" each in its own
+// colour, the repository bold, the branch bold magenta, the sha dim, the test
+// and the fresh heartbeat green, the disk plain and the clock dim; the styles
+// leave the plain text unchanged.
 func TestWideHeaderColorExact(t *testing.T) {
 	now := wideNow()
 	s := wideSnapAt("96ad306", 7*time.Second, now)
 	want := "\x1b[1;33mʕ•ᴥ•ʔ\x1b[0m" +
+		" " +
+		"\x1b[1;38;2;243;139;168mA\x1b[0m" +
+		"\x1b[1;38;2;250;179;135mn\x1b[0m" +
+		"\x1b[1;38;2;249;226;175mj\x1b[0m" +
+		"\x1b[1;38;2;166;227;161mi\x1b[0m" +
+		"\x1b[1;38;2;137;220;235mR\x1b[0m" +
+		"\x1b[1;38;2;203;166;247m!\x1b[0m" +
 		"\x1b[1m anjir2\x1b[0m" +
 		"\x1b[1;35m  main\x1b[0m" +
 		"\x1b[2m 96ad306\x1b[0m" +
-		strings.Repeat(" ", 26) +
+		strings.Repeat(" ", 19) +
 		"\x1b[2mtests \x1b[0m\x1b[32m✓ pass\x1b[0m" +
 		"   " +
 		"\x1b[2mwatchdog \x1b[0m\x1b[32m● on\x1b[0m\x1b[2m 7s\x1b[0m" +
@@ -120,8 +133,8 @@ func TestWideHeaderDropsFromTheLeftOfItsRightGroup(t *testing.T) {
 		width int
 		want  string
 	}{
-		{80, "ʕ•ᴥ•ʔ anjir2  main 96ad306           watchdog ● on 7s   disk 32 GiB free   05:41"},
-		{61, "ʕ•ᴥ•ʔ anjir2  main 96ad306           disk 32 GiB free   05:41"},
+		{80, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306    watchdog ● on 7s   disk 32 GiB free   05:41"},
+		{61, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306    disk 32 GiB free   05:41"},
 	} {
 		if got := wideHeader(s, c.width, 24, now); got != c.want {
 			t.Errorf("%d cells\n got: %q\nwant: %q", c.width, got, c.want)
@@ -140,7 +153,7 @@ func TestWideHeaderDropsFromTheLeftOfItsRightGroup(t *testing.T) {
 	// first, then is cut with "…"; the clock stays.
 	long := wideSnapAt("96ad306", 7*time.Second, now)
 	long.Repo = "/x/" + strings.Repeat("r", 100)
-	want := "ʕ•ᴥ•ʔ " + strings.Repeat("r", 46) + "…" + "   05:41"
+	want := "ʕ•ᴥ•ʔ AnjiR! " + strings.Repeat("r", 39) + "…" + "   05:41"
 	if got := wideHeader(long, 61, 24, now); got != want {
 		t.Errorf("61 cells, long left group\n got: %q\nwant: %q", got, want)
 	}
@@ -211,11 +224,11 @@ func TestWideHeaderStates(t *testing.T) {
 func TestNarrowHeaderUnchanged(t *testing.T) {
 	want := map[int][2]string{
 		60: {
-			"ʕ•ᴥ•ʔ anjir  main                                      14:05",
+			"ʕ•ᴥ•ʔ AnjiR! anjir  main                               14:05",
 			"✓ tests pass  watchdog ● on 12s  disk 18 GiB",
 		},
 		40: {
-			"ʕ•ᴥ•ʔ anjir  main                  14:05",
+			"ʕ•ᴥ•ʔ AnjiR! anjir  main           14:05",
 			"watchdog ● on 12s  disk 18 GiB",
 		},
 	}

@@ -107,7 +107,7 @@ func frameNow() time.Time { return at(14, 5, 9) }
 // box, and the footer. The box rows fill the pane's width.
 func frameFull100() []string {
 	return []string{
-		"ʕ•ᴥ•ʔ shop                                                                    watchdog ○ off   14:05",
+		"ʕ•ᴥ•ʔ AnjiR! shop                                                             watchdog ○ off   14:05",
 		" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 		"",
 		// The needs-you box of T-4, four rows, and the blank under it.
@@ -147,7 +147,7 @@ func TestRenderFrame100x40(t *testing.T) {
 // T-4, one blank, a card per task with its detail rows, and the footer.
 func TestRenderFrame80x24(t *testing.T) {
 	want := strings.Join([]string{
-		"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
+		"ʕ•ᴥ•ʔ AnjiR! shop                                         watchdog ○ off   14:05",
 		" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 		"",
 		// The needs-you box of T-4 and the blank under it.
@@ -183,7 +183,7 @@ func TestRenderFrame80x24(t *testing.T) {
 // drawn below the footer.
 func TestRenderFrame60x14(t *testing.T) {
 	want := strings.Join([]string{
-		"ʕ•ᴥ•ʔ shop                                             14:05",
+		"ʕ•ᴥ•ʔ AnjiR! shop                                      14:05",
 		"watchdog ○ off",
 		" NEEDS YOU 1    ▸ 2 running",
 		// The narrow needs-you box of T-4, six rows, with no blank under it: the
@@ -211,7 +211,7 @@ func TestRenderFrame60x14(t *testing.T) {
 // strip, landed line, ledger line or watchdog line.
 func TestRenderFrame60x40(t *testing.T) {
 	want := strings.Join([]string{
-		"ʕ•ᴥ•ʔ shop                                             14:05",
+		"ʕ•ᴥ•ʔ AnjiR! shop                                      14:05",
 		"watchdog ○ off",
 		" NEEDS YOU 1    ▸ 2 running",
 		"",
@@ -382,12 +382,12 @@ func TestRenderCompactDropsInOrder(t *testing.T) {
 func TestRenderShortFrameKeepsTheStrip(t *testing.T) {
 	for h, want := range map[int][]string{
 		3: {
-			"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
+			"ʕ•ᴥ•ʔ AnjiR! shop                                         watchdog ○ off   14:05",
 			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 			" ↑↓ select   enter details   esc back   q quit                       board 80×3",
 		},
 		4: {
-			"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
+			"ʕ•ᴥ•ʔ AnjiR! shop                                         watchdog ○ off   14:05",
 			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 			"╭─ ! needs you ─ 1 stop ───────────────────────────────────────────────────────╮",
 			" ↑↓ select   enter details   esc back   q quit                       board 80×4",
@@ -406,7 +406,7 @@ func TestRenderCompactKeepsHeaderAndStatus(t *testing.T) {
 	for h := 3; h <= compactHeight; h++ {
 		lines := strings.Split(Render(frameSnapshot(), 60, h, frameNow(), false), "\n")
 		last := fmt.Sprintf("60×%d", h)
-		if len(lines) > h || !strings.HasPrefix(lines[0], "ʕ•ᴥ•ʔ shop") || !strings.HasSuffix(lines[0], "14:05") {
+		if len(lines) > h || !strings.HasPrefix(lines[0], "ʕ•ᴥ•ʔ AnjiR! shop") || !strings.HasSuffix(lines[0], "14:05") {
 			t.Errorf("height %d: %d lines, first %q", h, len(lines), lines[0])
 			continue
 		}

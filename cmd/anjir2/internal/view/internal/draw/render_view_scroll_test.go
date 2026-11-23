@@ -35,7 +35,7 @@ func TestRenderViewGoldenScrolledList(t *testing.T) {
 	}
 	got := RenderView(s, v, 60, 14, frameNow(), false)
 	want := strings.Join([]string{
-		"ʕ•ᴥ•ʔ shop                                             14:05",
+		"ʕ•ᴥ•ʔ AnjiR! shop                                      14:05",
 		"watchdog ○ off",
 		" NEEDS YOU 1    ▸ 10 running",
 		"│ ▸ T-25  write                                            │",

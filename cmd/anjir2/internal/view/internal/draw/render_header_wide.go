@@ -24,13 +24,15 @@ const (
 // group, and between the left group and the right one.
 const wideGap = 3
 
-// headerPartsWide is the first row of a wide frame: the mascot, the repository,
-// the branch and the sha on the left; the test, the watchdog, the free disk and
-// the clock on the right, three blanks apart, the clock ending at the pane's
-// last cell. A short line drops the right group's items whole from its left
-// end, the test first, then the watchdog, then the disk, never the clock; when
-// the left group, the gap and the clock still do not fit, the left group is cut
-// with "…". The parts are at most width cells, so the line never wraps.
+// headerPartsWide is the first row of a wide frame: the mascot and the logo,
+// then the repository, the branch and the sha on the left; the test, the
+// watchdog, the free disk and the clock on the right, three blanks apart, the
+// clock ending at the pane's last cell. A short line drops the right group's
+// items whole from its left end, the test first, then the watchdog, then the
+// disk, never the clock; when the left group, the gap and the clock still do
+// not fit, the left group is cut with "…", which takes the sha, the branch and
+// the repository before the logo. The parts are at most width cells, so the
+// line never wraps.
 func headerPartsWide(s board.Snapshot, width int, now time.Time) []part {
 	left := wideLeftParts(s)
 	items := wideRightItems(s, now)
@@ -62,11 +64,14 @@ func headerPartsWide(s board.Snapshot, width int, now time.Time) []part {
 	return parts
 }
 
-// wideLeftParts is the left group of the wide header: the bear, then the
-// repository, the branch and the sha, each after its own separator. A piece
-// that is empty leaves its separator out too.
+// wideLeftParts is the left group of the wide header: the bear, a blank and the
+// six letters of "AnjiR!", then the repository, the branch and the sha, each
+// after its own separator. A piece that is empty leaves its separator out too.
 func wideLeftParts(s board.Snapshot) []part {
-	parts := []part{{strings.TrimSuffix(mascot, " "), sgrWideBear}}
+	parts := []part{{strings.TrimSuffix(mascot, " "), sgrWideBear}, {" ", ""}}
+	for _, l := range logoLetters {
+		parts = append(parts, part{l.ch, l.sgr})
+	}
 	if s.Repo != "" {
 		parts = append(parts, part{" " + sanitize(filepath.Base(s.Repo)), bold})
 	}

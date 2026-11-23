@@ -20,12 +20,16 @@ import (
 //
 // Its first output line is the header, its second the strip, the odd-output
 // count included, and its third the footer without its trailing blank. The
-// blank third row of the frame is the mockup's L3.
+// blank third row of the frame is the mockup's L3. The header row is the
+// mockup's with "AnjiR! " after the bear and 7 blanks fewer in the padding:
+// the mockup drew the bear and the repository without the letters, and
+// D-846/D-57 put the coloured logo back in the first row.
 
 // TestWideFrameMockupRows: the Main frame's first three rows and its last row
 // equal the mockup's, at 110 by 37 and with the pane in the footer's tag. The
-// header, the strip and the footer are the golden command's Main lines; the
-// blank row under the strip is the mockup's L3.
+// header, the strip and the footer are the golden command's Main lines, the
+// header with the logo's "AnjiR! " after the bear (D-846, D-57); the blank row
+// under the strip is the mockup's L3.
 func TestWideFrameMockupRows(t *testing.T) {
 	lines := strings.Split(RenderView(mainStripSnap(), View{Pane: "w8:p94"}, 110, 37, wideNow(), false), "\n")
 	if len(lines) < 4 {
@@ -35,7 +39,7 @@ func TestWideFrameMockupRows(t *testing.T) {
 		row  int
 		want string
 	}{
-		{0, "ʕ•ᴥ•ʔ anjir2  main 96ad306                          tests ✓ pass   watchdog ● on 7s   disk 32 GiB free   05:41"},
+		{0, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306                   tests ✓ pass   watchdog ● on 7s   disk 32 GiB free   05:41"},
 		{1, " NEEDS YOU 1    ▸ 1 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output   ✓ 7 landed today"},
 		{2, ""},
 		{len(lines) - 1, " ↑↓ select   enter details   esc back   q quit                                          board w8:p94 · 110×37"},

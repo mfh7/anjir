@@ -18,6 +18,8 @@ import (
 // Its lines are the header's first line without the BL7b items, re-padded to
 // the last cell, then the second header line, the strip and the footer. The
 // narrow frame is 60 cells wide; the frames tag themselves 60×44 and 60×74.
+// The header's first line carries "AnjiR! " after the bear, which the mockup
+// left out and D-846/D-57 put back, so its padding is 7 blanks shorter.
 
 // narrowGolden is one mockup frame as the narrow rows draw it.
 type narrowGolden struct {
@@ -37,7 +39,7 @@ func narrowGoldens() []narrowGolden {
 			name: "narrow", snap: wideSnapAt("96ad306", 7*time.Second, wideNow()),
 			now: wideNow(), width: 60, height: 44,
 			header: [2]string{
-				"ʕ•ᴥ•ʔ anjir2  main 96ad306                             05:41",
+				"ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306                      05:41",
 				"✓ tests pass  watchdog ● on 7s  disk 32 GiB",
 			},
 			strip:  " NEEDS YOU 1    ▸ 1 running   ✓ 7 today",
@@ -47,7 +49,7 @@ func narrowGoldens() []narrowGolden {
 			name: "busy", snap: wideSnapAt("9075d2b", 4*time.Second, busyNow()),
 			now: busyNow(), width: 60, height: 74,
 			header: [2]string{
-				"ʕ•ᴥ•ʔ anjir2  main 9075d2b                             04:10",
+				"ʕ•ᴥ•ʔ AnjiR! anjir2  main 9075d2b                      04:10",
 				"✓ tests pass  watchdog ● on 4s  disk 32 GiB",
 			},
 			strip:  " NEEDS YOU 3    ▸ 2 running   ↻ 1 applying   ◆ 1 ready",
@@ -57,7 +59,8 @@ func narrowGoldens() []narrowGolden {
 }
 
 // TestNarrowHeaderMatchesMockup: the two header lines of the Narrow and Busy
-// frames are the mockup's, byte for byte.
+// frames are the mockup's, byte for byte, with the logo's "AnjiR! " after the
+// bear on the first one (D-846, D-57).
 func TestNarrowHeaderMatchesMockup(t *testing.T) {
 	for _, g := range narrowGoldens() {
 		t.Run(g.name, func(t *testing.T) {
@@ -89,7 +92,7 @@ func plainRow(r row) string { return plainText(r.parts) }
 func TestNarrowHeaderShortLines(t *testing.T) {
 	now := wideNow()
 	s := wideSnapAt("96ad306", 7*time.Second, now)
-	// The left group is 26 cells, the clock 5, so the gap and the clock need 34
+	// The left group is 33 cells, the clock 5, so the gap and the clock need 41
 	// cells before the left group is cut; the full second line is 43 cells.
 	steps := []struct {
 		to   int
@@ -109,7 +112,7 @@ func TestNarrowHeaderShortLines(t *testing.T) {
 		if !strings.Contains(line1, "05:41") {
 			t.Errorf("width %d: line 1 lost the clock: %q", width, line1)
 		}
-		if wantCut := width < 34; strings.Contains(line1, "…") != wantCut {
+		if wantCut := width < 41; strings.Contains(line1, "…") != wantCut {
 			t.Errorf("width %d: line 1 cut is %v, want %v: %q", width, !wantCut, wantCut, line1)
 		}
 		line2 := plainRow(rows[1])
@@ -136,10 +139,17 @@ func TestNarrowHeaderColorExact(t *testing.T) {
 	s := wideSnapAt("96ad306", 7*time.Second, now)
 	rows := narrowHeaderRows(s, 60, now)
 	want1 := "\x1b[1;33mʕ•ᴥ•ʔ\x1b[0m" +
+		" " +
+		"\x1b[1;38;2;243;139;168mA\x1b[0m" +
+		"\x1b[1;38;2;250;179;135mn\x1b[0m" +
+		"\x1b[1;38;2;249;226;175mj\x1b[0m" +
+		"\x1b[1;38;2;166;227;161mi\x1b[0m" +
+		"\x1b[1;38;2;137;220;235mR\x1b[0m" +
+		"\x1b[1;38;2;203;166;247m!\x1b[0m" +
 		"\x1b[1m anjir2\x1b[0m" +
 		"\x1b[1;35m  main\x1b[0m" +
 		"\x1b[2m 96ad306\x1b[0m" +
-		strings.Repeat(" ", 29) +
+		strings.Repeat(" ", 22) +
 		"\x1b[2m05:41\x1b[0m"
 	if got := fit(rows[0].parts, 60, true); got != want1 {
 		t.Errorf("coloured header line 1\n got: %q\nwant: %q", got, want1)

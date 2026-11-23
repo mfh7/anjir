@@ -93,7 +93,7 @@ func TestTightFrameDrawsCards(t *testing.T) {
 	for _, size := range [][2]int{{96, 40}, {80, 24}} {
 		width, height := size[0], size[1]
 		lines := tightFrame(s, View{}, width, height, now, false)
-		if !strings.HasPrefix(lines[0], "ʕ•ᴥ•ʔ shop") || !strings.HasPrefix(lines[1], " NEEDS YOU 1") || lines[2] != "" {
+		if !strings.HasPrefix(lines[0], "ʕ•ᴥ•ʔ AnjiR! shop") || !strings.HasPrefix(lines[1], " NEEDS YOU 1") || lines[2] != "" {
 			t.Fatalf("%dx%d: the fixed rows above the body changed:\n%s", width, height, strings.Join(lines, "\n"))
 		}
 		needs := tightCardRows(needsBox(s, width, now))
@@ -293,7 +293,7 @@ func TestTightIdleKeepsTodayBody(t *testing.T) {
 		want   []string
 	}{
 		{40, []string{
-			"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
+			"ʕ•ᴥ•ʔ AnjiR! shop                                         watchdog ○ off   14:05",
 			" NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 			"",
 			"task  title                 tier      write test review fix verify land    time",
@@ -303,7 +303,7 @@ func TestTightIdleKeepsTodayBody(t *testing.T) {
 			" ↑↓ select   enter details   esc back   q quit                      board 80×40",
 		}},
 		{14, []string{
-			"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
+			"ʕ•ᴥ•ʔ AnjiR! shop                                         watchdog ○ off   14:05",
 			" NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 			"T-4 ✓ land  fourth                                                       10m00s",
 			"T-3 ✗ test  third                                                        10m00s",

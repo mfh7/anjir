@@ -159,7 +159,7 @@ func TestFlowLastCompactUnchanged(t *testing.T) {
 	}
 	// The rest of the frame is the new output, literally: the wide header, the
 	// strip and the wide footer, and nothing else.
-	if want := "ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05\n" + noStripLine + "\n ↑↓ select   enter details   esc back   q quit                      board 80×14"; without != want {
+	if want := "ʕ•ᴥ•ʔ AnjiR! shop                                         watchdog ○ off   14:05\n" + noStripLine + "\n ↑↓ select   enter details   esc back   q quit                      board 80×14"; without != want {
 		t.Errorf("compact frame without FlowLast\n got: %q\nwant: %q", without, want)
 	}
 }
