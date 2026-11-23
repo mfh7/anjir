@@ -97,7 +97,3 @@ if command -v gitleaks >/dev/null; then gitleaks git --log-opts="origin/main..HE
 '''
 timeout_minutes = 30
 required = false
-
-# D-813: the user's order (USR-2541/2542, typed in the manager pane 2026-11-23) for BL4b2, BL4e, QPORT3a; remove after the three
-[models."kenari/deepseek-v4-1-flash"]
-quota_ask = 1
