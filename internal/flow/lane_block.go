@@ -121,9 +121,10 @@ func namedLine(kind string, b laneBlock, by string) string {
 const noLaneStartedPrefix = "no reviewer lane started: "
 
 // noLaneStartedReason is the stop line of a round in which no reviewer lane
-// started: one "skipped by" part per blocked lane, in request order, and the
-// alternatives the cap or a window left unpicked.
-func noLaneStartedReason(primary Lane, alts []Lane, blocks map[string]laneBlock) string {
+// started: one "skipped by" part per blocked lane, in request order, the
+// alternatives the cap or a window left unpicked, and the reason no split
+// helped when the round weighed one.
+func noLaneStartedReason(primary Lane, alts []Lane, blocks map[string]laneBlock, noSplit string) string {
 	blocked, free := partitionLanes(append([]Lane{primary}, alts...), blocks)
 	parts := make([]string, len(blocked))
 	for i, l := range blocked {
@@ -135,7 +136,7 @@ func noLaneStartedReason(primary Lane, alts []Lane, blocks map[string]laneBlock)
 	if len(free) > 0 {
 		reason += "; not picked: " + laneNames(free) + " (changed-line cap or not_during)"
 	}
-	return reason + "; worktree kept"
+	return reason + noSplitPart(noSplit) + "; worktree kept"
 }
 
 // partitionLanes splits the given lanes, in order, into the ones a recent

@@ -43,8 +43,7 @@ func (t *taskState) splitPick(ctx context.Context, d Deps, changed int, caps map
 	if err := noteSkipsBetween(t.req.ReviewerAlts, -1, laneIndexOf(t.req.ReviewerAlts, lane), blocks, skip); err != nil {
 		return false, "", err
 	}
-	line := fmt.Sprintf("lane review %s split: %d changed lines over cap %d; A %d lines in %d files, B %d lines in %d files",
-		laneName(lane.Harness, lane.Model), changed, caps[lane.Model], a.lines, len(a.paths), b.lines, len(b.paths))
+	line := splitLine(lane, changed, caps[lane.Model], a, b)
 	if err := note("lane", line); err != nil {
 		return false, "", err
 	}

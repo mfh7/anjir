@@ -46,6 +46,13 @@ func planSplit(files map[string]int, testGlobs []string) (a, b splitPart, noSpli
 	return a, b, ""
 }
 
+// splitLine is the lane event line of a split review: the lane, the whole
+// changed count that is over the lane's cap, and the two parts.
+func splitLine(lane Lane, changed, laneCap int, a, b splitPart) string {
+	return fmt.Sprintf("lane review %s split: %d changed lines over cap %d; A %d lines in %d files, B %d lines in %d files",
+		laneName(lane.Harness, lane.Model), changed, laneCap, a.lines, len(a.paths), b.lines, len(b.paths))
+}
+
 // fitSplit picks the reviewer lane of a split review: the first lane, primary
 // then alternatives, that is not in a not_during window, not provider-blocked,
 // and whose cap covers the larger part. A cap of 0 covers any part. noSplit

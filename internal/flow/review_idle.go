@@ -34,11 +34,12 @@ func idleSwitchLine(kind string, from, to Lane, after time.Duration) string {
 }
 
 // stopIdleNoLaneLeft stops a review round whose reviewer stayed idle twice on
-// every lane it tried. The reason names each tried lane and the lanes a recent
-// provider block skipped; the stop itself is an outside cause, like the
-// odd-output stop: a reviewer that goes quiet is not the change's fault.
-func (d Deps) stopIdleNoLaneLeft(ctx context.Context, s reviewStep, after time.Duration, tried, skipped []Lane) error {
-	reason := fmt.Sprintf("stalled: reviewer idle for %s after the interrupt; no reviewer lane left (tried: %s); worktree kept", after, laneNames(tried))
+// every lane it tried. The reason names each tried lane, the reason no split
+// helped when the round weighed one, and the lanes a recent provider block
+// skipped; the stop itself is an outside cause, like the odd-output stop: a
+// reviewer that goes quiet is not the change's fault.
+func (d Deps) stopIdleNoLaneLeft(ctx context.Context, s reviewStep, after time.Duration, tried, skipped []Lane, noSplit string) error {
+	reason := fmt.Sprintf("stalled: reviewer idle for %s after the interrupt%s; no reviewer lane left (tried: %s); worktree kept", after, noSplitPart(noSplit), laneNames(tried))
 	reason += skippedSuffix(skipped)
 	return d.stopReview(ctx, s, seat{}, reason, reason, outside(errors.New(reason)))
 }

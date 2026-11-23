@@ -85,8 +85,13 @@ func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewSte
 		}
 		label = b.label
 		next, ok := d.nextReviewLane(*s, exclude())
+		var split *reviewSplit
+		var splitText, noSplit string
 		if !ok {
-			return verdict{}, d.stopNoLaneLeft(ctx, *s, label, tried, blocked, blocks)
+			next, split, splitText, noSplit, ok = d.switchSplit(*s, exclude())
+		}
+		if !ok {
+			return verdict{}, d.stopNoLaneLeft(ctx, *s, label, tried, blocked, blocks, noSplit)
 		}
 		from := laneIndexOf(s.req.ReviewerAlts, s.req.Reviewer)
 		if err := noteSkipsBetween(s.req.ReviewerAlts, from, laneIndexOf(s.req.ReviewerAlts, next), blocks, skip); err != nil {
@@ -95,7 +100,15 @@ func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewSte
 		if err := s.note("lane", switchLine(kind, s.req.Reviewer, next, b.label)); err != nil {
 			return verdict{}, fail(err)
 		}
+		if splitText != "" {
+			if err := s.note("lane", splitText); err != nil {
+				return verdict{}, fail(err)
+			}
+		}
 		s.req.Reviewer, s.req.ReviewerActor = next, next.Actor
+		if split != nil {
+			s.split = split
+		}
 	}
 
 	tried = append(tried, s.req.Reviewer)
@@ -116,11 +129,16 @@ func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewSte
 			reason := reportFailure(ctx, d.workerTimeout(), out.err)
 			return verdict{}, d.stopReview(ctx, *s, seat{}, reason, reason, reportCause(out.err))
 		}
+		var split *reviewSplit
+		var splitText, noSplit string
+		if !ok {
+			next, split, splitText, noSplit, ok = d.switchSplit(*s, exclude())
+		}
 		if !ok {
 			if out.idle > 0 {
-				return verdict{}, d.stopIdleNoLaneLeft(ctx, *s, out.idle, tried, blocked)
+				return verdict{}, d.stopIdleNoLaneLeft(ctx, *s, out.idle, tried, blocked, noSplit)
 			}
-			return verdict{}, d.stopNoLaneLeft(ctx, *s, label, tried, blocked, blocks)
+			return verdict{}, d.stopNoLaneLeft(ctx, *s, label, tried, blocked, blocks, noSplit)
 		}
 		from := laneIndexOf(s.req.ReviewerAlts, s.req.Reviewer)
 		if err := noteSkipsBetween(s.req.ReviewerAlts, from, laneIndexOf(s.req.ReviewerAlts, next), blocks, skip); err != nil {
@@ -133,18 +151,27 @@ func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewSte
 		if err := s.note("lane", line); err != nil {
 			return verdict{}, fail(err)
 		}
+		if splitText != "" {
+			if err := s.note("lane", splitText); err != nil {
+				return verdict{}, fail(err)
+			}
+		}
 		s.req.Reviewer, s.req.ReviewerActor = next, next.Actor
+		if split != nil {
+			s.split = split
+		}
 		tried = append(tried, next)
 	}
 }
 
 // stopNoLaneLeft stops a review round with no lane left. A round in which no
 // lane started says which block skipped each lane and does not spend one of
-// the task's continues; a round in which a lane ran keeps today's text.
-func (d Deps) stopNoLaneLeft(ctx context.Context, s reviewStep, label string, tried, skipped []Lane, blocks map[string]laneBlock) error {
-	reason := noLaneStartedReason(s.req.Reviewer, s.req.ReviewerAlts, blocks)
+// the task's continues; a round in which a lane ran keeps today's text. noSplit
+// names why no split helped, when the round weighed one.
+func (d Deps) stopNoLaneLeft(ctx context.Context, s reviewStep, label string, tried, skipped []Lane, blocks map[string]laneBlock, noSplit string) error {
+	reason := noLaneStartedReason(s.req.Reviewer, s.req.ReviewerAlts, blocks, noSplit)
 	if len(tried) > 0 {
-		reason = fmt.Sprintf("provider error: %s; no reviewer lane left (tried: %s); worktree kept", label, laneNames(tried))
+		reason = fmt.Sprintf("provider error: %s%s; no reviewer lane left (tried: %s); worktree kept", label, noSplitPart(noSplit), laneNames(tried))
 		if len(skipped) > 0 {
 			reason += "; skipped: " + laneNames(skipped)
 		}
@@ -156,16 +183,7 @@ func (d Deps) stopNoLaneLeft(ctx context.Context, s reviewStep, label string, tr
 // not_during window and whose model cap covers the changed lines. A split
 // review asks for a lane that covers the larger part, so it reads no count.
 func (d Deps) nextReviewLane(s reviewStep, tried []Lane) (Lane, bool) {
-	var rest []Lane
-	for _, alt := range s.req.ReviewerAlts {
-		seen := false
-		for _, t := range tried {
-			seen = seen || laneID(t) == laneID(alt)
-		}
-		if !seen {
-			rest = append(rest, alt)
-		}
-	}
+	rest := untriedLanes(s.req.ReviewerAlts, tried)
 	if len(rest) == 0 {
 		return Lane{}, false
 	}

@@ -259,7 +259,8 @@ func TestNoLaneStartedNamesNotPicked(t *testing.T) {
 		t.Fatal("Run succeeded; want a stop with no lane started")
 	}
 	want := "no reviewer lane started: alpha/m-a skipped by the provider block of " + blockAt(at) +
-		" (usage_limit_reached); not picked: beta/m-b (changed-line cap or not_during); worktree kept"
+		" (usage_limit_reached); not picked: beta/m-b (changed-line cap or not_during); " +
+		"no split: no changed file matches the test globs; worktree kept"
 	if !strings.Contains(err.Error(), want) {
 		t.Fatalf("err = %v, want %q", err, want)
 	}
