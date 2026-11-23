@@ -164,11 +164,15 @@ func TestRunQuotaOKLaunchesUnderLine(t *testing.T) {
 // answered quota question of this run refuses the launch, one text each.
 func TestRunQuotaOKRefusals(t *testing.T) {
 	question := askQuestion("Ask")
-	add := func(t *testing.T, repo, question, by string) {
+	addAnswer := func(t *testing.T, repo, question, answer, by string) {
 		t.Helper()
-		if _, err := openLedger(t, repo).AddDecision(question, "yes", by, ""); err != nil {
+		if _, err := openLedger(t, repo).AddDecision(question, answer, by, ""); err != nil {
 			t.Fatal(err)
 		}
+	}
+	add := func(t *testing.T, repo, question, by string) {
+		t.Helper()
+		addAnswer(t, repo, question, "yes", by)
 	}
 	cases := []struct {
 		name  string
@@ -223,6 +227,22 @@ func TestRunQuotaOKRefusals(t *testing.T) {
 			want: "run: --quota-ok D-1 is not the quota question of this run",
 		},
 		{
+			name: "answered no",
+			setup: func(t *testing.T, repo string) string {
+				addAnswer(t, repo, question, "no", "user")
+				return "D-1"
+			},
+			want: `run: --quota-ok D-1 is not a yes: "no"; the run starts only on the user's yes (D-391)`,
+		},
+		{
+			name: "answered tidak",
+			setup: func(t *testing.T, repo string) string {
+				addAnswer(t, repo, question, "tidak", "user")
+				return "D-1"
+			},
+			want: `run: --quota-ok D-1 is not a yes: "tidak"; the run starts only on the user's yes (D-391)`,
+		},
+		{
 			name: "already used",
 			setup: func(t *testing.T, repo string) string {
 				add(t, repo, question, "user")
@@ -248,6 +268,31 @@ func TestRunQuotaOKRefusals(t *testing.T) {
 			}
 			if tasks, err := a.List(repo); err != nil || len(tasks) != 0 {
 				t.Fatalf("tasks = %+v, %v; want none", tasks, err)
+			}
+		})
+	}
+}
+
+// TestRunQuotaOKYesForms: an answer whose first word is a yes launches the
+// lane under its line, and the answer is marked used with the task it started.
+func TestRunQuotaOKYesForms(t *testing.T) {
+	for _, answer := range []string{"ya, lanjut", "Yes."} {
+		t.Run(answer, func(t *testing.T) {
+			testenv.TempDir(t)
+			var stderr bytes.Buffer
+			_, f, repo := rosterRepo(t, "", rosterLane("claude", "m1"), &stderr)
+			a := askApp(t, f, &stderr, newQuotaRead(map[string]int{"claude/m1": 5}, nil), "D-1")
+			f.onRun = workerCommitsAndReports(t, a, repo)
+			if _, err := a.AddDecision(repo, askQuestion("Ask"), answer, "user", ""); err != nil {
+				t.Fatalf("AddDecision: %v", err)
+			}
+
+			id, err := a.Run(context.Background(), repo, flow.Request{Title: "Ask", Prompt: "work", Harness: "claude", Model: "m1"})
+			if err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			if v, ok := settingOfRepo(t, repo, "quota-ok.D-1"); !ok || v != id {
+				t.Errorf("quota-ok.D-1 = %q, %v; want %q", v, ok, id)
 			}
 		})
 	}

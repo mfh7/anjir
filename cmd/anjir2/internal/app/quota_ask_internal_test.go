@@ -164,3 +164,21 @@ func TestRunFallbackNotifiesUserOnce(t *testing.T) {
 		t.Fatalf("notifications = %d, want none without a fallback", len(u.calls))
 	}
 }
+
+// TestQuotaYes: quotaYes takes the yes words as an answer's first word, after
+// lower-casing and trimming punctuation, and nothing else.
+func TestQuotaYes(t *testing.T) {
+	for _, answer := range []string{
+		"yes", "y", "ya", "iya", "ok", "oke", "boleh", "lanjut", "setuju",
+		"Yes.", "ya, lanjut", "OK!", `"iya" translation (added): yes`,
+	} {
+		if !quotaYes(answer) {
+			t.Errorf("quotaYes(%q) = false, want true", answer)
+		}
+	}
+	for _, answer := range []string{"no", "tidak", "nanti dulu", "yesterday", "gas", "", " "} {
+		if quotaYes(answer) {
+			t.Errorf("quotaYes(%q) = true, want false", answer)
+		}
+	}
+}

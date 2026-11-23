@@ -232,6 +232,34 @@ func TestContinueQuotaOKContinues(t *testing.T) {
 	}
 }
 
+// TestContinueQuotaOKYesForms: an answer whose first word is a yes lets the
+// continue run the lane at 5 percent, and the answer is marked used with the
+// task.
+func TestContinueQuotaOKYesForms(t *testing.T) {
+	for _, answer := range []string{"ya, lanjut", "Yes."} {
+		t.Run(answer, func(t *testing.T) {
+			testenv.TempDir(t)
+			var stderr bytes.Buffer
+			repo, id := quotaSeed(t, flow.TierOneShot)
+			a, _ := quotaContinueOn(t, repo, "", "D-1", newQuotaRead(map[string]int{"pi/test/model": 5}, nil), &stderr)
+			if _, err := a.AddDecision(repo, quotaContinueQuestion, answer, "user", ""); err != nil {
+				t.Fatalf("AddDecision: %v", err)
+			}
+
+			var out bytes.Buffer
+			if err := a.Continue(context.Background(), repo, id, false, flow.Lane{}, &out); err != nil {
+				t.Fatalf("Continue: %v", err)
+			}
+			if want := "continue T-1: gate after the written checkpoint (1 of 3)\n"; out.String() != want {
+				t.Fatalf("printed %q, want %q", out.String(), want)
+			}
+			if v, ok := settingOfRepo(t, repo, "quota-ok.D-1"); !ok || v != "T-1" {
+				t.Errorf("quota-ok.D-1 = %q, %v; want %q", v, ok, "T-1")
+			}
+		})
+	}
+}
+
 // TestContinueQuotaOKRefusals: a --quota-ok answer that is not the user's own
 // answered question of this continue refuses it, one text each.
 func TestContinueQuotaOKRefusals(t *testing.T) {
@@ -262,6 +290,24 @@ func TestContinueQuotaOKRefusals(t *testing.T) {
 				}
 			},
 			want: "continue: --quota-ok D-1 was answered by delegate; a continue under its quota ask line needs the user's own answer (D-391)",
+		},
+		{
+			name: "answered no",
+			setup: func(t *testing.T, repo string) {
+				if _, err := openLedger(t, repo).AddDecision(quotaContinueQuestion, "no", "user", ""); err != nil {
+					t.Fatal(err)
+				}
+			},
+			want: `continue: --quota-ok D-1 is not a yes: "no"; the continue starts only on the user's yes (D-391)`,
+		},
+		{
+			name: "answered tidak",
+			setup: func(t *testing.T, repo string) {
+				if _, err := openLedger(t, repo).AddDecision(quotaContinueQuestion, "tidak", "user", ""); err != nil {
+					t.Fatal(err)
+				}
+			},
+			want: `continue: --quota-ok D-1 is not a yes: "tidak"; the continue starts only on the user's yes (D-391)`,
 		},
 		{
 			name: "already used",

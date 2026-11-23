@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
@@ -52,10 +53,28 @@ func runQuotaPrefix(title string) string {
 
 // checkQuotaOK reads Opts.QuotaOK, the user's own answer that lets this run go
 // under a lane's ask line: it must be an answered decision of the user that
-// asks this run's quota question and was not used before (D-391, D-681). It
-// returns the decision id, or 0 when the run carries no answer.
+// asks this run's quota question, starts with a yes (D-391) and was not used
+// before (D-391, D-681). It returns the decision id, or 0 when the run carries
+// no answer.
 func (a *App) checkQuotaOK(l *ledger.Ledger, prefix string) (int64, error) {
 	return a.checkQuotaOKAs(l, prefix, "run")
+}
+
+// quotaYesWords are the first words of an answer that lets a run or a continue
+// go under its ask line: the user's yes, after lower-casing and trimming
+// punctuation (D-391).
+var quotaYesWords = map[string]bool{
+	"yes": true, "y": true, "ya": true, "iya": true, "ok": true,
+	"oke": true, "boleh": true, "lanjut": true, "setuju": true,
+}
+
+// quotaYes reports whether answer's first word is one of quotaYesWords.
+func quotaYes(answer string) bool {
+	fields := strings.Fields(answer)
+	if len(fields) == 0 {
+		return false
+	}
+	return quotaYesWords[strings.ToLower(strings.TrimFunc(fields[0], unicode.IsPunct))]
 }
 
 // checkQuotaOKAs is checkQuotaOK for one command: cmd names the command in
@@ -87,6 +106,8 @@ func (a *App) checkQuotaOKAs(l *ledger.Ledger, prefix, cmd string) (int64, error
 		return 0, fmt.Errorf("%s: --quota-ok D-%d was answered by %s; a %s under its quota ask line needs the user's own answer (D-391)", cmd, id, d.DecidedBy, cmd)
 	case !strings.HasPrefix(d.Question, prefix):
 		return 0, fmt.Errorf("%s: --quota-ok D-%d is not the quota question of this %s", cmd, id, cmd)
+	case !quotaYes(d.Answer):
+		return 0, fmt.Errorf("%s: --quota-ok D-%d is not a yes: %q; the %s starts only on the user's yes (D-391)", cmd, id, d.Answer, cmd)
 	}
 	if v, ok, err := l.Setting(quotaOKKey(id)); err != nil {
 		return 0, err
