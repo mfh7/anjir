@@ -57,13 +57,14 @@ func fixture() (board.Snapshot, time.Time) {
 }
 
 // TestRenderGolden: the whole full frame at 80 by 24: the wide header, the
-// count strip, the blank line under it, the needs-you box of the stopped T-4,
-// one blank, the open tasks as the narrow ticket card box, and the footer.
+// count strip with the zero odd-output count of BL4d2, the blank line under it,
+// the needs-you box of the stopped T-4, one blank, the open tasks as the narrow
+// ticket card box, and the footer.
 func TestRenderGolden(t *testing.T) {
 	s, now := fixture()
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ x                                                   watchdog ○ off   14:05",
-		" NEEDS YOU 1    ▸ 1 running   ◆ 0 ready   ? 0 open decisions",
+		" NEEDS YOU 1    ▸ 1 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 		"",
 		// The needs-you box of T-4, four rows, and the blank under it.
 		"╭─ ! needs you ─ 1 stop ───────────────────────────────────────────────────────╮",
@@ -172,13 +173,14 @@ func TestRenderColorKeepsText(t *testing.T) {
 }
 
 // TestRenderEmptyLedger: no tasks shows the message under the header, then the
-// strip and the blank line under it, with no ledger line in a wide frame.
+// strip with the zero odd-output count of BL4d2 and the blank line under it,
+// with no ledger line in a wide frame.
 func TestRenderEmptyLedger(t *testing.T) {
 	s := board.Snapshot{Repo: "/r/x", Empty: true}
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ x                                                   watchdog ○ off   14:05",
 		"no anjir2 tasks yet in /r/x",
-		" NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions",
+		" NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 		"",
 		" ↑↓ select   enter details   esc back   q quit                      board 80×24",
 	}, "\n")

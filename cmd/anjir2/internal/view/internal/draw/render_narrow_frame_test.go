@@ -396,7 +396,9 @@ func TestNarrowIdleKeepsTodayBody(t *testing.T) {
 // TestNarrowCardsFitDropsDetailRowsFirst: a narrow frame too short for its cards
 // gives up the detail rows of the lowest task ids first and never a border, a
 // head, a title or a track row (n-fit), and its needs-you box of T-566 and T-565
-// stays whole above them. The order is the fit order: T-562's land row, then
+// and its heads-up box of the ready T-567 stay whole above them. The gaps go
+// before any detail row, the one above the card box first and then the one above
+// the heads-up box. The detail order is the fit order: T-562's land row, then
 // T-567's ready row, T-569's now row and T-570's now row. The frame is never
 // taller than its height.
 func TestNarrowCardsFitDropsDetailRowsFirst(t *testing.T) {
@@ -404,13 +406,10 @@ func TestNarrowCardsFitDropsDetailRowsFirst(t *testing.T) {
 	tasks, _ := taskItems(s)
 	box := cardsBox(s, tasks, 60, now)
 	var details []int // the box's detail rows, in the order the fit gives them up
-	keepRows := 0     // the box's rows that are not detail rows
 	for i, r := range box {
 		if r.drop == dropJoinRow {
 			details = append(details, i)
-			continue
 		}
-		keepRows++
 	}
 	if len(details) != 4 {
 		t.Fatalf("the busy board's card box has %d detail rows, want 4", len(details))
@@ -426,20 +425,49 @@ func TestNarrowCardsFitDropsDetailRowsFirst(t *testing.T) {
 		}
 	}
 	needs := plainBox(needsBox(s, 60, now))
+	// The ready task T-567 draws the heads-up box between the needs box and
+	// the card box (BL4d2).
+	heads := plainBox(headsUpBox(s, 60))
+	if len(heads) == 0 {
+		t.Fatalf("the busy board draws no heads-up box")
+	}
 	for height := 12; height <= 40; height++ {
 		room := BodyRoom(s, 60, height)
 		body := bodyLines(s, 60, now, isCompact(height), "", room)
-		// What fits keeps the most details: the highest ids stay. The room left
-		// for the card box is the whole room less the needs box's rows.
-		drop := max(len(details)-max(room-len(needs)-keepRows, 0), 0)
+		// The fit gives up the gaps from the bottom up before any detail row:
+		// the gap above the card box first, then the gap above the heads-up
+		// box. What fits then keeps the most details: the highest ids stay.
+		gapCards, gapHeads, drop := true, true, 0
+		for {
+			total := len(needs) + len(heads) + len(box) - drop
+			if gapHeads {
+				total++
+			}
+			if gapCards {
+				total++
+			}
+			if total <= room || (!gapCards && !gapHeads && drop == len(details)) {
+				break
+			}
+			switch {
+			case gapCards:
+				gapCards = false
+			case gapHeads:
+				gapHeads = false
+			default:
+				drop++
+			}
+		}
 		dropped := make(map[int]bool, drop)
 		for _, at := range details[:drop] {
 			dropped[at] = true
 		}
 		want := slices.Clone(needs)
-		// The gap between the needs box and the card box goes before any detail
-		// row, so it is drawn only while the whole body fits.
-		if len(needs)+1+len(box) <= room {
+		if gapHeads {
+			want = append(want, "")
+		}
+		want = append(want, heads...)
+		if gapCards {
 			want = append(want, "")
 		}
 		for i, r := range box {

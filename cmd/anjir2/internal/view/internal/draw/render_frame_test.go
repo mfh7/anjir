@@ -102,13 +102,13 @@ func frameSnapshot() board.Snapshot {
 func frameNow() time.Time { return at(14, 5, 9) }
 
 // frameFull100 is the frame of frameSnapshot at 100 by 40, plain: the wide
-// header, the count strip, the blank line under it, the needs-you box of the
-// stopped T-4, one blank, the tickets box, and the footer. The box rows fill the
-// pane's width.
+// header, the count strip (the zero odd-output count of BL4d2 in it), the blank
+// line under it, the needs-you box of the stopped T-4, one blank, the tickets
+// box, and the footer. The box rows fill the pane's width.
 func frameFull100() []string {
 	return []string{
 		"ʕ•ᴥ•ʔ shop                                                                    watchdog ○ off   14:05",
-		" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
+		" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 		"",
 		// The needs-you box of T-4, four rows, and the blank under it.
 		"╭─ ! needs you ─ 1 stop ───────────────────────────────────────────────────────────────────────────╮",
@@ -142,13 +142,13 @@ func TestRenderFrame100x40(t *testing.T) {
 
 // TestRenderFrame80x24: the same board on the usual terminal. The pane is too
 // narrow for the tickets box's columns, so the body is the narrow ticket card
-// box under the needs-you box: the wide header, the count strip, the blank line
-// under it, the needs box of T-4, one blank, a card per task with its detail
-// rows, and the footer.
+// box under the needs-you box: the wide header, the count strip (the zero
+// odd-output count of BL4d2 in it), the blank line under it, the needs box of
+// T-4, one blank, a card per task with its detail rows, and the footer.
 func TestRenderFrame80x24(t *testing.T) {
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
-		" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
+		" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 		"",
 		// The needs-you box of T-4 and the blank under it.
 		"╭─ ! needs you ─ 1 stop ───────────────────────────────────────────────────────╮",
@@ -377,17 +377,18 @@ func TestRenderCompactDropsInOrder(t *testing.T) {
 // TestRenderShortFrameKeepsTheStrip: a frame with room for one fixed row only
 // keeps the strip, which gives up after the body; with room for two the first
 // body row is there too, and that row is the needs-you box's top border, which
-// now stands above the card box. The wide footer is the last line either way.
+// now stands above the card box. The strip carries the zero odd-output count of
+// BL4d2. The wide footer is the last line either way.
 func TestRenderShortFrameKeepsTheStrip(t *testing.T) {
 	for h, want := range map[int][]string{
 		3: {
 			"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
-			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
+			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 			" ↑↓ select   enter details   esc back   q quit                       board 80×3",
 		},
 		4: {
 			"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
-			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
+			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 			"╭─ ! needs you ─ 1 stop ───────────────────────────────────────────────────────╮",
 			" ↑↓ select   enter details   esc back   q quit                       board 80×4",
 		},

@@ -12,12 +12,12 @@ import (
 // through the extractor command of the BL2a brief (run 2026-11-22):
 //
 //	cd ~/work/anjir2-bootstrap/mockup-D628/project && for f in Main Idle Busy; do
-//	python3 -I ../rows.py $f.dc.html | python3 -I -c "import sys,re; r=[l.rstrip('\n')[4:-1]
+//	python3 -I ../rows.py $f.dc.html | python3 -I -c "import sys; r=[l.rstrip('\n')[4:-1]
 //	for l in sys.stdin]; a,_,b=r[0].partition(' · in sync* · clean*'); b=b.lstrip(' ');
-//	print(repr(a+' '*(len(r[0])-len(a)-len(b))+b)); print(repr(re.sub(r'   ◎ \d+ odd
-//	output','',r[1]).rstrip())); print(repr(r[-1].rstrip()))"; done
+//	print(repr(a+' '*(len(r[0])-len(a)-len(b))+b)); print(repr(r[1].rstrip()));
+//	print(repr(r[-1].rstrip()))"; done
 //
-// Its second line is the strip of each frame, without the BL4 odd-output count.
+// Its second line is the strip of each frame, the odd-output count included.
 
 // mainStripSnap is the mockup's Main frame: one stopped task, one working task,
 // and seven tasks landed today.
@@ -47,7 +47,8 @@ func idleStripSnap() board.Snapshot {
 }
 
 // busyStripSnap is the mockup's Busy frame: two stopped tasks, two running, one
-// applying, one ready and one open decision.
+// applying, one ready, one open decision, and the two odd marks the strip counts:
+// T-570's odd and the manager's seat odd row.
 func busyStripSnap() board.Snapshot {
 	now := time.Date(2026, 11, 22, 4, 10, 0, 0, wideZone())
 	s := wideSnapAt("9075d2b", 4*time.Second, now)
@@ -58,7 +59,8 @@ func busyStripSnap() board.Snapshot {
 		}},
 		{Name: board.GroupWorking, Items: []board.Item{
 			{ID: "T-569", Title: "run one", Tier: "one-shot", Status: "working", Stages: []board.Stage{{Name: "land", State: board.StateWaiting}}},
-			{ID: "T-570", Title: "run two", Tier: "one-shot", Status: "working", Stages: []board.Stage{{Name: "land", State: board.StateWaiting}}},
+			{ID: "T-570", Title: "run two", Tier: "one-shot", Status: "working", Stages: []board.Stage{{Name: "land", State: board.StateWaiting}},
+				Odd: board.OddMark{Pane: "w8:p1AC", Kind: "O2", What: "cycling screen", Interrupted: true}},
 			{ID: "T-562", Title: "apply one", Tier: "one-shot", Status: "working", Stages: []board.Stage{{Name: "land", State: board.StateActive}}},
 		}},
 		{Name: board.GroupReady, Items: []board.Item{
@@ -66,6 +68,9 @@ func busyStripSnap() board.Snapshot {
 		}},
 	}
 	s.Questions = []string{"D-614 pick the board font"}
+	s.SeatOdd = []board.SeatOdd{
+		{Seat: "manager", Pane: "w8:p1", Kind: "O3", What: "frozen behind a timer", Outcome: "frozen screen: notice only"},
+	}
 	return s
 }
 
@@ -75,7 +80,7 @@ func stripLine(s board.Snapshot, n, width, height int, now time.Time) string {
 }
 
 // TestWideStripMatchesMockup: the second line of the Main, Idle and Busy frames
-// is the mockup's strip without its odd-output count.
+// is the mockup's strip, the odd-output count included.
 func TestWideStripMatchesMockup(t *testing.T) {
 	cases := []struct {
 		name          string
@@ -85,11 +90,11 @@ func TestWideStripMatchesMockup(t *testing.T) {
 		want          string
 	}{
 		{"main", mainStripSnap(), 110, 37, wideNow(),
-			" NEEDS YOU 1    ▸ 1 running   ◆ 0 ready   ? 0 open decisions   ✓ 7 landed today"},
+			" NEEDS YOU 1    ▸ 1 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output   ✓ 7 landed today"},
 		{"idle", idleStripSnap(), 110, 26, time.Date(2026, 11, 22, 4, 30, 0, 0, wideZone()),
-			" NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions   ✓ 7 landed today"},
+			" NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output   ✓ 7 landed today"},
 		{"busy", busyStripSnap(), 110, 52, time.Date(2026, 11, 22, 4, 10, 0, 0, wideZone()),
-			" NEEDS YOU 3    ▸ 2 running   ↻ 1 applying   ◆ 1 ready   ? 1 open decision"},
+			" NEEDS YOU 3    ▸ 2 running   ↻ 1 applying   ◆ 1 ready   ? 1 open decision   ◎ 2 odd output"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -103,7 +108,7 @@ func TestWideStripMatchesMockup(t *testing.T) {
 // TestWideStripCounts: the label and every count of the strip, one case each.
 func TestWideStripCounts(t *testing.T) {
 	const (
-		noStrip = " NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions"
+		noStrip = " NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output"
 	)
 	withNeeds := board.Snapshot{Repo: "/r/x"}
 	withNeeds.Groups = []board.Group{{Name: board.GroupNeeds, Items: []board.Item{
@@ -140,17 +145,17 @@ func TestWideStripCounts(t *testing.T) {
 		want string
 	}{
 		{"stopped, api-blocked and two decisions", withNeeds, 1,
-			" NEEDS YOU 4    ▸ 0 running   ◆ 0 ready   ? 2 open decisions"},
+			" NEEDS YOU 4    ▸ 0 running   ◆ 0 ready   ? 2 open decisions   ◎ 0 odd output"},
 		{"running and applying", applying, 1,
-			" NEEDS YOU 0    ▸ 1 running   ↻ 1 applying   ◆ 0 ready   ? 0 open decisions"},
+			" NEEDS YOU 0    ▸ 1 running   ↻ 1 applying   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output"},
 		{"one decision", decision, 1,
-			" NEEDS YOU 1    ▸ 0 running   ◆ 0 ready   ? 1 open decision"},
+			" NEEDS YOU 1    ▸ 0 running   ◆ 0 ready   ? 1 open decision   ◎ 0 odd output"},
 		{"nothing waits, one running", working, 1,
-			" NEEDS YOU 0    ▸ 1 running   ◆ 0 ready   ? 0 open decisions"},
+			" NEEDS YOU 0    ▸ 1 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output"},
 		{"nothing waits, one ready", ready, 1,
-			" NEEDS YOU 0    ▸ 0 running   ◆ 1 ready   ? 0 open decisions"},
+			" NEEDS YOU 0    ▸ 0 running   ◆ 1 ready   ? 0 open decisions   ◎ 0 odd output"},
 		{"one seat wait", waitSnapshot(false), 1,
-			" NEEDS YOU 1    ▸ 0 running   ◆ 0 ready   ? 0 open decisions"},
+			" NEEDS YOU 1    ▸ 0 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output"},
 		{"nothing open", board.Snapshot{Repo: "/r/x"}, 1, noStrip},
 		{"nothing open, three landed", landed, 1,
 			noStrip + "   ✓ 3 landed today"},
@@ -178,6 +183,7 @@ func TestWideStripColorExact(t *testing.T) {
 		"   " + "\x1b[1;36m▸ 1 running\x1b[0m" +
 		"   " + "\x1b[2m◆ 0 ready\x1b[0m" +
 		"   " + "\x1b[2m? 0 open decisions\x1b[0m" +
+		"   " + "\x1b[2m◎ 0 odd output\x1b[0m" +
 		"   " + "\x1b[32m✓ 7 landed today\x1b[0m"
 	if main != wantMain {
 		t.Errorf("Main strip\n got: %q\nwant: %q", main, wantMain)
@@ -194,6 +200,7 @@ func TestWideStripColorExact(t *testing.T) {
 		"\x1b[1;36m↻ 1 applying\x1b[0m",
 		"\x1b[1;33m◆ 1 ready\x1b[0m",
 		"\x1b[1;31m? 1 open decision\x1b[0m",
+		"\x1b[1;33m◎ 2 odd output\x1b[0m",
 	} {
 		if !strings.Contains(busy, want) {
 			t.Errorf("Busy strip lacks %q: %q", want, busy)
@@ -246,23 +253,26 @@ func TestWideStripFits(t *testing.T) {
 		{
 			name: "main", s: mainStripSnap(), height: 37, label: " NEEDS YOU 1 ",
 			steps: []stripStep{
-				{79, " NEEDS YOU 1    ▸ 1 running   ◆ 0 ready   ? 0 open decisions"},
-				{109, " NEEDS YOU 1    ▸ 1 running   ◆ 0 ready   ? 0 open decisions   ✓ 7 landed today"},
+				{77, " NEEDS YOU 1    ▸ 1 running   ◆ 0 ready   ? 0 open decisions"},
+				{96, " NEEDS YOU 1    ▸ 1 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output"},
+				{110, " NEEDS YOU 1    ▸ 1 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output   ✓ 7 landed today"},
 			},
 		},
 		{
 			name: "idle", s: idleStripSnap(), height: 26, label: " NOTHING OPEN ",
 			steps: []stripStep{
 				{61, " NOTHING OPEN    ▸ 0 running   ◆ 0 ready"},
-				{80, " NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions"},
-				{109, " NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions   ✓ 7 landed today"},
+				{78, " NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions"},
+				{97, " NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output"},
+				{110, " NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output   ✓ 7 landed today"},
 			},
 		},
 		{
 			name: "busy", s: busyStripSnap(), height: 52, label: " NEEDS YOU 3 ",
 			steps: []stripStep{
 				{74, " NEEDS YOU 3    ▸ 2 running   ↻ 1 applying   ◆ 1 ready"},
-				{109, " NEEDS YOU 3    ▸ 2 running   ↻ 1 applying   ◆ 1 ready   ? 1 open decision"},
+				{91, " NEEDS YOU 3    ▸ 2 running   ↻ 1 applying   ◆ 1 ready   ? 1 open decision"},
+				{110, " NEEDS YOU 3    ▸ 2 running   ↻ 1 applying   ◆ 1 ready   ? 1 open decision   ◎ 2 odd output"},
 			},
 		},
 	}

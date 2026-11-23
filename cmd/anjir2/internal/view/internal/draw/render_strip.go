@@ -20,9 +20,9 @@ const (
 )
 
 // countStrip is the strip of a wide frame as parts, cut to width cells: the
-// label and the counts of running, applying, ready, open-decision and landed
-// tasks. The label counts the NEEDS YOU items, the seat waits and the open
-// decisions. A working task whose "land" stage is active is applying, every
+// label and the counts of running, applying, ready, open-decision, odd-output
+// and landed tasks. The label counts the NEEDS YOU items, the seat waits and the
+// open decisions. A working task whose "land" stage is active is applying, every
 // other working task is running.
 func countStrip(s board.Snapshot, width int) []part {
 	return countStripParts(s, "landed today", width, func(c stripCount) bool {
@@ -41,10 +41,12 @@ type stripCount struct {
 }
 
 // stripCounts are the count strip's counts in screen order: running, applying,
-// ready, open decisions and landed tasks. A working task whose "land" stage is
-// active is applying, every other working task is running. landed is how the
-// landed count names itself after its number: "landed today" in a wide strip,
-// "today" in a narrow one.
+// ready, open decisions, odd output and landed tasks. A working task whose
+// "land" stage is active is applying, every other working task is running. odd
+// is the number of ◎ rows the heads-up box draws, counted by the same rule as
+// headsUpBox: the open tasks with an odd mark plus the seat odd rows. landed is
+// how the landed count names itself after its number: "landed today" in a wide
+// strip, "today" in a narrow one.
 func stripCounts(s board.Snapshot, landed string) []stripCount {
 	working := groupItems(s, board.GroupWorking)
 	ready := groupItems(s, board.GroupReady)
@@ -56,13 +58,30 @@ func stripCounts(s board.Snapshot, landed string) []stripCount {
 		}
 		running++
 	}
+	odd := oddCount(s)
 	return []stripCount{
 		{running, part{fmt.Sprintf("▸ %d running", running), countSGR(running, stripRun)}, false},
 		{applying, part{fmt.Sprintf("↻ %d applying", applying), stripRun}, true},
 		{len(ready), part{fmt.Sprintf("◆ %d ready", len(ready)), countSGR(len(ready), stripReady)}, false},
 		{len(s.Questions), part{decisionItem(len(s.Questions)), countSGR(len(s.Questions), stripDecide)}, false},
+		{odd, part{fmt.Sprintf("◎ %d odd output", odd), countSGR(odd, ticketYellow)}, false},
 		{s.LandedToday, part{fmt.Sprintf("✓ %d %s", s.LandedToday, landed), green}, true},
 	}
+}
+
+// oddCount is the number of ◎ rows the heads-up box draws: the open tasks with
+// an odd mark, plus the seat odd rows. An idle board draws no task odd row, as
+// headsUpBox skips them there, so the count and the box always agree.
+func oddCount(s board.Snapshot) int {
+	n := len(s.SeatOdd)
+	if tasks, idle := taskItems(s); !idle {
+		for _, it := range tasks {
+			if it.Odd.Kind != "" {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 // stripLabel is the strip's label: " NEEDS YOU <n> " in reverse red while n

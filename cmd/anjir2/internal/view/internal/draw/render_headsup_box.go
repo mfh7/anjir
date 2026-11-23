@@ -10,8 +10,9 @@ import (
 // The heads-up box is the approved frame's yellow box: what needs watching while
 // nothing needs the user. It lists the odd marks the loop watchdog saw in run
 // panes and in seat panes, and the ready tasks with what each waits for.
-// RenderView draws no heads-up box until BL4d2, so every row here is a pure
-// function of the snapshot and the width.
+// RenderView draws it in every frame right under the needs-you box and above the
+// tickets box or the ticket card box, so every row here is a pure function of the
+// snapshot and the width.
 //
 // A row keeps the mark's own words from the ledger, never a summary. The forms
 // are the mockup's (D-628 Busy and BusyNarrow, BL4 "Mockup rows"); BL4b2 and BL4e

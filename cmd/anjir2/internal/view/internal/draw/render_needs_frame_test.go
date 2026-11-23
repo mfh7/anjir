@@ -16,7 +16,9 @@ import (
 
 // TestNeedsFrameMatchesMockup: the frame's needs-you rows are the mockup's box,
 // byte for byte: the Main and Busy boards at 110 and 60 columns, the box right
-// under the fixed rows, then one blank, then the tickets or card box.
+// under the fixed rows, then one blank, then the tickets box or the card box.
+// The Busy board's ready task T-567 draws the heads-up box (BL4d2) right there,
+// so its two cases see that box next; Main has nothing to watch.
 func TestNeedsFrameMatchesMockup(t *testing.T) {
 	mainBase := strings.Split(RenderView(mainTicketsSnap(), View{}, 110, 37, wideNow(), false), "\n")
 	cases := []struct {
@@ -31,8 +33,8 @@ func TestNeedsFrameMatchesMockup(t *testing.T) {
 	}{
 		{"main 110x37", needsMainSnap(), wideNow(), 110, 37, 3, mainNeedsGolden, "╭─ tickets"},
 		{"main 60x44", needsMainSnap(), wideNow(), 60, 44, 4, narrowNeedsGolden, "╭─ tickets"},
-		{"busy 110x52", needsBusySnap(), busyNow(), 110, 52, 3, busyNeedsGolden, "╭─ tickets"},
-		{"busy 60x74", needsBusySnap(), busyNow(), 60, 74, 4, busyNarrowNeedsGolden, "╭─ tickets"},
+		{"busy 110x52", needsBusySnap(), busyNow(), 110, 52, 3, busyNeedsGolden, "╭─ heads-up"},
+		{"busy 60x74", needsBusySnap(), busyNow(), 60, 74, 4, busyNarrowNeedsGolden, "╭─ heads-up"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -284,8 +284,8 @@ func TestTightCardsSelection(t *testing.T) {
 // TestTightIdleKeepsTodayBody: an idle board below the box's boundary keeps
 // today's body byte for byte (Q2 b): the dim grid in the full layout and the
 // by-name rows in the compact one, and no card box at any tight size. The
-// goldens are main aaa40ef's output, where no render path of an idle tight frame
-// changed.
+// goldens are main aaa40ef's body, and their strip gains the zero odd-output
+// count of BL4d2.
 func TestTightIdleKeepsTodayBody(t *testing.T) {
 	s := idleSnapshot()
 	for _, tc := range []struct {
@@ -294,7 +294,7 @@ func TestTightIdleKeepsTodayBody(t *testing.T) {
 	}{
 		{40, []string{
 			"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
-			" NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions",
+			" NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 			"",
 			"task  title                 tier      write test review fix verify land    time",
 			"T-4   fourth                one-shot    ✓    ✓     -     -    -     ✓    10m00s",
@@ -304,7 +304,7 @@ func TestTightIdleKeepsTodayBody(t *testing.T) {
 		}},
 		{14, []string{
 			"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
-			" NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions",
+			" NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 			"T-4 ✓ land  fourth                                                       10m00s",
 			"T-3 ✗ test  third                                                        10m00s",
 			"T-2 ✓ land  second                                                       10m00s",
@@ -330,21 +330,20 @@ func TestTightIdleKeepsTodayBody(t *testing.T) {
 // TestTightCardsFitDropsDetailRowsFirst: a tight frame too short for its cards
 // gives up the detail rows of the lowest task ids first and never a border, a
 // head, a title or a track row (n-fit), and its needs-you box of T-566 and T-565
-// stays whole above them. The order is the fit order: T-562's land row, then
-// T-567's ready row, T-569's now row and T-570's now row. The frame is never
-// taller than its height.
+// and its heads-up box of the ready T-567 (the wide form, three rows) stay whole
+// above them. The gaps go before any detail row, the one above the card box
+// first and then the one above the heads-up box. The detail order is the fit
+// order: T-562's land row, then T-567's ready row, T-569's now row and T-570's
+// now row. The frame is never taller than its height.
 func TestTightCardsFitDropsDetailRowsFirst(t *testing.T) {
 	s, now := busyCardSnap(), busyNow()
 	tasks, _ := taskItems(s)
 	box := cardsBox(s, tasks, 80, now)
 	var details []int // the box's detail rows, in the order the fit gives them up
-	keepRows := 0     // the box's rows that are not detail rows
 	for i, r := range box {
 		if r.drop == dropJoinRow {
 			details = append(details, i)
-			continue
 		}
-		keepRows++
 	}
 	if len(details) != 4 {
 		t.Fatalf("the busy board's card box has %d detail rows, want 4", len(details))
@@ -360,20 +359,49 @@ func TestTightCardsFitDropsDetailRowsFirst(t *testing.T) {
 		}
 	}
 	needs := plainBox(needsBox(s, 80, now))
+	// The ready task T-567 draws the heads-up box between the needs box and
+	// the card box (BL4d2).
+	heads := plainBox(headsUpBox(s, 80))
+	if len(heads) == 0 {
+		t.Fatalf("the busy board draws no heads-up box")
+	}
 	for height := 12; height <= 40; height++ {
 		room := BodyRoom(s, 80, height)
 		body := bodyLines(s, 80, now, isCompact(height), "", room)
-		// What fits keeps the most details: the highest ids stay. The room left
-		// for the card box is the whole room less the needs box's rows.
-		drop := max(len(details)-max(room-len(needs)-keepRows, 0), 0)
+		// The fit gives up the gaps from the bottom up before any detail row:
+		// the gap above the card box first, then the gap above the heads-up
+		// box. What fits then keeps the most details: the highest ids stay.
+		gapCards, gapHeads, drop := true, true, 0
+		for {
+			total := len(needs) + len(heads) + len(box) - drop
+			if gapHeads {
+				total++
+			}
+			if gapCards {
+				total++
+			}
+			if total <= room || (!gapCards && !gapHeads && drop == len(details)) {
+				break
+			}
+			switch {
+			case gapCards:
+				gapCards = false
+			case gapHeads:
+				gapHeads = false
+			default:
+				drop++
+			}
+		}
 		dropped := make(map[int]bool, drop)
 		for _, at := range details[:drop] {
 			dropped[at] = true
 		}
 		want := slices.Clone(needs)
-		// The gap between the needs box and the card box goes before any detail
-		// row, so it is drawn only while the whole body fits.
-		if len(needs)+1+len(box) <= room {
+		if gapHeads {
+			want = append(want, "")
+		}
+		want = append(want, heads...)
+		if gapCards {
 			want = append(want, "")
 		}
 		for i, r := range box {

@@ -18,13 +18,14 @@ func TestRenderViewGoldenFrames(t *testing.T) {
 	// The fixed lines above and below the body, per size. A wide frame has the
 	// blank line under the strip above the body and only the footer below it; a
 	// narrow frame has its two header lines and its strip above the body and the
-	// narrow footer below it.
+	// narrow footer below it. The wide strips carry the zero odd-output count of
+	// BL4d2 after the open-decision count.
 	top := map[int][]string{
 		100: {"ʕ•ᴥ•ʔ shop                                                                    watchdog ○ off   14:05",
-			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
+			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 			""},
 		80: {"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
-			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
+			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 			""},
 		60: {"ʕ•ᴥ•ʔ shop                                             14:05",
 			"watchdog ○ off",

@@ -35,8 +35,9 @@ func idleSnapshot() board.Snapshot {
 }
 
 // noStripLine is the count strip of an idle board: nothing open and nothing
-// landed today.
-const noStripLine = " NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions"
+// landed today, and with no odd mark to show the dim zero count of odd output
+// (BL4d2).
+const noStripLine = " NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output"
 
 func frameLines(s board.Snapshot, v View, height int, color bool) []string {
 	return strings.Split(RenderView(s, v, 80, height, frameNow(), color), "\n")

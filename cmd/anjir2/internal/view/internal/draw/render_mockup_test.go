@@ -13,13 +13,13 @@ import (
 // extractor command of the BL2a brief (run 2026-11-22):
 //
 //	cd ~/work/anjir2-bootstrap/mockup-D628/project && for f in Main Idle Busy; do
-//	python3 -I ../rows.py $f.dc.html | python3 -I -c "import sys,re; r=[l.rstrip('\n')[4:-1]
+//	python3 -I ../rows.py $f.dc.html | python3 -I -c "import sys; r=[l.rstrip('\n')[4:-1]
 //	for l in sys.stdin]; a,_,b=r[0].partition(' · in sync* · clean*'); b=b.lstrip(' ');
-//	print(repr(a+' '*(len(r[0])-len(a)-len(b))+b)); print(repr(re.sub(r'   ◎ \d+ odd
-//	output','',r[1]).rstrip())); print(repr(r[-1].rstrip()))"; done
+//	print(repr(a+' '*(len(r[0])-len(a)-len(b))+b)); print(repr(r[1].rstrip()));
+//	print(repr(r[-1].rstrip()))"; done
 //
-// Its first output line is the header, its second the strip without the BL4
-// odd-output count, and its third the footer without its trailing blank. The
+// Its first output line is the header, its second the strip, the odd-output
+// count included, and its third the footer without its trailing blank. The
 // blank third row of the frame is the mockup's L3.
 
 // TestWideFrameMockupRows: the Main frame's first three rows and its last row
@@ -36,7 +36,7 @@ func TestWideFrameMockupRows(t *testing.T) {
 		want string
 	}{
 		{0, "ʕ•ᴥ•ʔ anjir2  main 96ad306                          tests ✓ pass   watchdog ● on 7s   disk 32 GiB free   05:41"},
-		{1, " NEEDS YOU 1    ▸ 1 running   ◆ 0 ready   ? 0 open decisions   ✓ 7 landed today"},
+		{1, " NEEDS YOU 1    ▸ 1 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output   ✓ 7 landed today"},
 		{2, ""},
 		{len(lines) - 1, " ↑↓ select   enter details   esc back   q quit                                          board w8:p94 · 110×37"},
 	} {
