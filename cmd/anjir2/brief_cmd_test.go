@@ -63,7 +63,7 @@ func cleanBriefText(t *testing.T) string {
 	if err := os.WriteFile(task, []byte("do it\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return briefQuestions + "```\n" +
+	return briefQuestions + "## Pins\n\n- \"package a\"\n\n```\n" +
 		`anjir2 run "$(cat ` + task + `)" --scope a.go --decision D-749` + "\n```\n"
 }
 
@@ -91,6 +91,7 @@ func TestBriefCheckCleanExitsZero(t *testing.T) {
 	for _, want := range []string{
 		"brief: " + path + " sha256 ",
 		"ok    questions: 10 answers",
+		`ok    pins: "package a" is in no test file`,
 		"brief check: no findings, no warnings",
 	} {
 		if !strings.Contains(out, want) {
@@ -114,6 +115,8 @@ func TestBriefCheckFindingExitsOne(t *testing.T) {
 		"FAIL  launch: no anjir2 run line",
 		"skip  scope: no launch flags",
 		"skip  tests: no launch flags",
+		"skip  pins: no launch flags",
+		"skip  acceptance: no launch flags",
 		"brief check: 1 finding, no warnings",
 	} {
 		if !strings.Contains(out, want) {
@@ -396,7 +399,7 @@ func TestBriefCheckScopeLinesMatchRun(t *testing.T) {
 	}
 	var warns, stderr []string
 	for _, line := range strings.Split(out, "\n") {
-		if w, ok := strings.CutPrefix(line, "warn  "); ok {
+		if w, ok := strings.CutPrefix(line, "warn  "); ok && strings.HasPrefix(w, "scope: ") {
 			warns = append(warns, w)
 		}
 	}

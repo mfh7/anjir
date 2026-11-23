@@ -8,6 +8,7 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/briefcheck"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/flagcheck"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/scopecheck"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/textcheck"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/gitx"
@@ -33,9 +34,11 @@ const BriefMaxBytes = briefcheck.MaxBytes
 // briefcheck package reads the brief's text: the Brief questions and the one
 // anjir2 run line. When that line's flags parsed, the checks that read the
 // repository run here, in the report's order: every flag value named elsewhere
-// in the brief, run's own scope findings and warnings, and the required tests
-// against the project's test files. A line that leaves no flags parsed skips
-// the scope and tests checks with one skip line each, and reads nothing of the
+// in the brief, run's own scope findings and warnings, the required tests
+// against the project's test files, the quoted texts of the Pins sections
+// against the test files, and the acceptance diff form against the base branch.
+// A line that leaves no flags parsed skips the scope, tests, pins and
+// acceptance checks with one skip line each, and reads nothing of the
 // repository.
 //
 // repo is the checkout those checks read; parse is run's own parser, so the
@@ -46,7 +49,9 @@ func BriefCheck(repo string, text []byte, parse func(args []string) (BriefLaunch
 	if !ok {
 		rep.Lines = append(rep.Lines,
 			briefcheck.Line{Tag: briefcheck.TagSkip, Text: "scope: no launch flags"},
-			briefcheck.Line{Tag: briefcheck.TagSkip, Text: "tests: no launch flags"})
+			briefcheck.Line{Tag: briefcheck.TagSkip, Text: "tests: no launch flags"},
+			briefcheck.Line{Tag: briefcheck.TagSkip, Text: "pins: no launch flags"},
+			briefcheck.Line{Tag: briefcheck.TagSkip, Text: "acceptance: no launch flags"})
 		return rep, nil
 	}
 	rep.Lines = append(rep.Lines, flagcheck.Named(text, l)...)
@@ -60,6 +65,8 @@ func BriefCheck(repo string, text []byte, parse func(args []string) (BriefLaunch
 		return rep, err
 	}
 	rep.Lines = append(rep.Lines, briefTests(repo, l, p)...)
+	rep.Lines = append(rep.Lines, textcheck.Pins(text, l, briefPinRepo(repo, p))...)
+	rep.Lines = append(rep.Lines, briefDiffForm(repo, text, l, p)...)
 	return rep, nil
 }
 
@@ -110,6 +117,31 @@ func briefTests(repo string, l BriefLaunch, p config.Project) []briefcheck.Line 
 			return err == nil && info.IsDir()
 		},
 	})...)
+}
+
+// briefPinRepo is the repository the pins check reads: the two searches over
+// the project's file kinds, and the test-file rule.
+func briefPinRepo(repo string, p config.Project) textcheck.Repo {
+	return textcheck.Repo{
+		Grep:      func(name string) ([]string, error) { return gitx.Grep(repo, name, p) },
+		GrepFixed: func(text string) ([]string, error) { return gitx.GrepFixed(repo, text, p) },
+		IsTest:    p.IsTest,
+	}
+}
+
+// briefDiffForm checks the brief's acceptance diff spans against the base
+// branch: the project's base_branch, else the branch the checkout has now. A
+// checkout with no branch is one finding, and the spans are not read.
+func briefDiffForm(repo string, text []byte, l BriefLaunch, p config.Project) []briefcheck.Line {
+	branch := p.BaseBranch
+	if branch == "" {
+		current, err := gitx.CurrentBranch(repo)
+		if err != nil {
+			return []briefcheck.Line{{Tag: briefcheck.TagFail, Text: "acceptance: no base branch: " + err.Error()}}
+		}
+		branch = current
+	}
+	return textcheck.DiffForm(text, l.Line, branch)
 }
 
 // BriefOverSize is the report of a brief over BriefMaxBytes: the file is not

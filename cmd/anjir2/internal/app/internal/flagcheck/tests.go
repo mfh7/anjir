@@ -49,7 +49,7 @@ func testLine(name string, l briefcheck.Launch, r Repo) []briefcheck.Line {
 		}
 	}
 	for _, f := range tests {
-		if scopeHolds(l.Scope, f) {
+		if ScopeHolds(l.Scope, f) {
 			text := fmt.Sprintf("tests: %s in %s", name, f)
 			if rest := len(tests) - 1; rest > 0 {
 				text += fmt.Sprintf(", +%d", rest)
@@ -114,10 +114,10 @@ func candidateList(c []string) string {
 	return strings.Join(c[:maxTestCandidates], ", ") + fmt.Sprintf(", +%d", len(c)-maxTestCandidates)
 }
 
-// scopeHolds reports whether file equals a scope entry or sits under a
+// ScopeHolds reports whether file equals a scope entry or sits under a
 // directory entry at a "/" boundary: the rule scopecheck and the flow use. An
 // empty scope holds every path, as run's own guard reads it.
-func scopeHolds(scope []string, file string) bool {
+func ScopeHolds(scope []string, file string) bool {
 	if len(scope) == 0 {
 		return true
 	}

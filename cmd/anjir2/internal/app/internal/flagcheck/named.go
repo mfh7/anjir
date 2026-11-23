@@ -12,15 +12,15 @@ import (
 // what the brief never explains. A path is named by its full value or by its
 // base name at a path boundary; a test name as a whole word.
 func Named(text []byte, l briefcheck.Launch) []briefcheck.Line {
-	body := withoutLine(text, l.Line)
+	body := WithoutLine(text, l.Line)
 	var out []briefcheck.Line
 	for _, p := range l.Scope {
-		if !namedPath(body, p) {
+		if !NamedPath(body, p) {
 			out = append(out, namedMiss("--scope", p))
 		}
 	}
 	for _, p := range l.New {
-		if !namedPath(body, p) {
+		if !NamedPath(body, p) {
 			out = append(out, namedMiss("--new", p))
 		}
 	}
@@ -38,9 +38,9 @@ func namedMiss(flag, value string) briefcheck.Line {
 		" is not named elsewhere in the brief"}
 }
 
-// withoutLine returns text without line n, 1-based, which is the launch line; a
+// WithoutLine returns text without line n, 1-based, which is the launch line; a
 // line number outside the text leaves it whole.
-func withoutLine(text []byte, n int) string {
+func WithoutLine(text []byte, n int) string {
 	lines := strings.Split(string(text), "\n")
 	if n >= 1 && n <= len(lines) {
 		lines = append(lines[:n-1], lines[n:]...)
@@ -48,10 +48,10 @@ func withoutLine(text []byte, n int) string {
 	return strings.Join(lines, "\n")
 }
 
-// namedPath reports whether p is named in body: as it stands, or by its base
+// NamedPath reports whether p is named in body: as it stands, or by its base
 // name standing at a path boundary. A base name counts because a brief often
 // names the file, not the directory above it.
-func namedPath(body, p string) bool {
+func NamedPath(body, p string) bool {
 	if strings.Contains(body, p) {
 		return true
 	}
