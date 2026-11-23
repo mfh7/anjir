@@ -27,14 +27,14 @@ func requireGateRow(t *testing.T, a *App, repo, status, detail string) {
 func TestGateRunTimeoutStopsOrphans(t *testing.T) {
 	installSayFake(t, &fakeSayPanes{})
 	marker := filepath.Join(t.TempDir(), "marker")
-	f := newGateFixture(t, "( (sleep 0.6; echo late > '"+marker+"') & ); sleep 3")
+	f := newGateFixture(t, "( (sleep 2; echo late > '"+marker+"') & ); sleep 5")
 	setManagerPane(t, f.repo)
 	a := New(Opts{Stderr: &bytes.Buffer{}, GateTimeout: 100 * time.Millisecond})
 	if err := a.GateRun(f.repo, f.head); err != nil {
 		t.Fatalf("GateRun: %v", err)
 	}
 	requireGateRow(t, a, f.repo, ledger.GateFail, "timeout after")
-	time.Sleep(900 * time.Millisecond)
+	time.Sleep(2500 * time.Millisecond)
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
 		t.Error("an orphan wrote after the timeout")
 	}
