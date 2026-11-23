@@ -88,6 +88,37 @@ func (a *App) AnswerDecision(repo string, id int64, answer, by string) error {
 	return l.AnswerDecision(id, answer, by)
 }
 
+// MarkQuotaYes records that the user's answer to decision id is a yes, so
+// `anjir2 run --quota-ok D-<id>` and `anjir2 continue --quota-ok D-<id>` let one
+// run go under its ask line whatever the answer's first word (D-391). Only an
+// answered decision of the user can be marked; a second mark changes nothing.
+func (a *App) MarkQuotaYes(repo string, id int64) error {
+	l, err := ledgerFor(repo)
+	if err != nil {
+		return err
+	}
+	defer l.Close()
+	decisions, err := l.Decisions()
+	if err != nil {
+		return err
+	}
+	var d *ledger.Decision
+	for i := range decisions {
+		if decisions[i].ID == id {
+			d = &decisions[i]
+		}
+	}
+	switch {
+	case d == nil:
+		return fmt.Errorf("D-%d does not exist", id)
+	case d.Open:
+		return fmt.Errorf("D-%d is not answered yet", id)
+	case d.DecidedBy != "user":
+		return fmt.Errorf("D-%d was answered by %s; --quota-yes marks only the user's own answer", id, d.DecidedBy)
+	}
+	return l.SetSetting(quotaYesKey(id), "user")
+}
+
 // Decisions returns the repository's recorded decisions, oldest first. It reads
 // the ledger read-only and never creates one: with no ledger file there are no
 // decisions and the list is empty.

@@ -24,7 +24,7 @@ func init() {
 // line returns; usageDecision is the one for a missing or unknown subcommand.
 const (
 	usageDecisionAdd    = `usage: anjir2 decision add "<question>" "<answer>" --by user|architect|delegate [--why "..."]  or  anjir2 decision add "<question>" --open [--why "..."]`
-	usageDecisionAnswer = `usage: anjir2 decision answer D-n "<answer>" --by user|architect|delegate`
+	usageDecisionAnswer = `usage: anjir2 decision answer D-n "<answer>" --by user|architect|delegate [--quota-yes]  or  anjir2 decision answer D-n --by user --quota-yes`
 	usageDecisionLs     = "usage: anjir2 decision ls [--open] [--json]"
 	usageDecision       = usageDecisionAdd + "\n" + usageDecisionAnswer + "\n" + usageDecisionLs
 )
@@ -38,13 +38,16 @@ type decisionDeps struct {
 	// addOpen records a question with no answer; answer fills it.
 	addOpen func(repo, question, why string) (int64, error)
 	answer  func(repo string, id int64, answer, by string) error
-	list    func(repo string) ([]ledger.Decision, error)
+	// markQuotaYes marks an answered decision of the user as a yes for
+	// --quota-ok.
+	markQuotaYes func(repo string, id int64) error
+	list         func(repo string) ([]ledger.Decision, error)
 }
 
 // cmdDecision runs `anjir2 decision add|answer|ls`.
 func cmdDecision(_ context.Context, args []string) error {
 	a := app.New(app.Opts{})
-	return runDecision(args, os.Stdout, decisionDeps{repo: repoRoot, add: a.AddDecision, addOpen: a.AddOpenDecision, answer: a.AnswerDecision, list: a.Decisions})
+	return runDecision(args, os.Stdout, decisionDeps{repo: repoRoot, add: a.AddDecision, addOpen: a.AddOpenDecision, answer: a.AnswerDecision, markQuotaYes: a.MarkQuotaYes, list: a.Decisions})
 }
 
 // runDecision dispatches on the subcommand. The repository is found only after
@@ -111,18 +114,30 @@ func runDecisionAdd(args []string, stdout io.Writer, d decisionDeps) error {
 	return nil
 }
 
-// runDecisionAnswer fills the answer of an open decision: D-n and the answer
-// are the two positionals; --by is required.
+// runDecisionAnswer fills the answer of an open decision, or marks an answered
+// one as the user's yes for --quota-ok. D-n and the answer are the two
+// positionals and --by is required; --quota-yes with --by user stores the
+// answer and marks it, and with D-n alone it marks an answer already stored.
 func runDecisionAnswer(args []string, stdout io.Writer, d decisionDeps) error {
 	fs := flag.NewFlagSet("decision answer", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	by := fs.String("by", "", "who answered: user, architect or delegate (required)")
+	mark := fs.Bool("quota-yes", false, "mark the user's answer as a yes for --quota-ok")
 	pos, err := parseArgs(fs, args)
-	if err != nil || len(pos) != 2 || !setFlag(fs, "by") {
+	if err != nil || !setFlag(fs, "by") {
+		return errors.New(usageDecisionAnswer)
+	}
+	switch {
+	case len(pos) == 2:
+	case len(pos) == 1 && *mark:
+	default:
 		return errors.New(usageDecisionAnswer)
 	}
 	if !validDeciderFlag(*by) {
 		return fmt.Errorf("--by must be user, architect or delegate, got %q", *by)
+	}
+	if *mark && *by != "user" {
+		return errors.New("--quota-yes needs --by user")
 	}
 	num, ok := strings.CutPrefix(pos[0], "D-")
 	id, err := strconv.ParseInt(num, 10, 64)
@@ -133,10 +148,18 @@ func runDecisionAnswer(args []string, stdout io.Writer, d decisionDeps) error {
 	if err != nil {
 		return err
 	}
-	if err := d.answer(repo, id, pos[1], *by); err != nil {
-		return err
+	if len(pos) == 2 {
+		if err := d.answer(repo, id, pos[1], *by); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "answered decision D-%d\n", id)
 	}
-	fmt.Fprintf(stdout, "answered decision D-%d\n", id)
+	if *mark {
+		if err := d.markQuotaYes(repo, id); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "marked decision D-%d as the user's yes for --quota-ok\n", id)
+	}
 	return nil
 }
 

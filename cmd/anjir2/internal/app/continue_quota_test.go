@@ -298,7 +298,7 @@ func TestContinueQuotaOKRefusals(t *testing.T) {
 					t.Fatal(err)
 				}
 			},
-			want: `continue: --quota-ok D-1 is not a yes: "no"; the continue starts only on the user's yes (D-391)`,
+			want: `continue: --quota-ok D-1 is not a yes: "no"; the continue starts only on the user's yes (D-391); if the user's words are a yes, mark them with anjir2 decision answer D-1 --by user --quota-yes`,
 		},
 		{
 			name: "answered tidak",
@@ -307,7 +307,7 @@ func TestContinueQuotaOKRefusals(t *testing.T) {
 					t.Fatal(err)
 				}
 			},
-			want: `continue: --quota-ok D-1 is not a yes: "tidak"; the continue starts only on the user's yes (D-391)`,
+			want: `continue: --quota-ok D-1 is not a yes: "tidak"; the continue starts only on the user's yes (D-391); if the user's words are a yes, mark them with anjir2 decision answer D-1 --by user --quota-yes`,
 		},
 		{
 			name: "already used",
@@ -585,4 +585,64 @@ func TestSpecLaneNoFallbackAsks(t *testing.T) {
 			t.Errorf("question = %q, want %q", ds[0].Question, want)
 		}
 	}
+}
+
+// TestContinueQuotaOKMarkedAnswer: a decision of the user whose words are not a
+// yes continues the lane under its line when it carries the user's yes mark;
+// without the mark the same words are refused, and a marked decision still
+// cannot be used twice.
+func TestContinueQuotaOKMarkedAnswer(t *testing.T) {
+	// seed records D-1 as the continue's question answered by by, with the
+	// user's yes mark when mark is true.
+	seed := func(t *testing.T, answer, by string, mark bool) (*app.App, string, string) {
+		t.Helper()
+		testenv.TempDir(t)
+		var stderr bytes.Buffer
+		repo, id := quotaSeed(t, flow.TierOneShot)
+		a, _ := quotaContinueOn(t, repo, "", "D-1", newQuotaRead(map[string]int{"pi/test/model": 5}, nil), &stderr)
+		if _, err := a.AddDecision(repo, quotaContinueQuestion, answer, by, ""); err != nil {
+			t.Fatalf("AddDecision: %v", err)
+		}
+		if mark {
+			if err := openLedger(t, repo).SetSetting("quota-yes.D-1", "user"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return a, repo, id
+	}
+
+	t.Run("B with the mark", func(t *testing.T) {
+		a, repo, id := seed(t, "B", "user", true)
+		var out bytes.Buffer
+		if err := a.Continue(context.Background(), repo, id, false, flow.Lane{}, &out); err != nil {
+			t.Fatalf("Continue: %v", err)
+		}
+		if want := "continue T-1: gate after the written checkpoint (1 of 3)\n"; out.String() != want {
+			t.Fatalf("printed %q, want %q", out.String(), want)
+		}
+		if v, ok := settingOfRepo(t, repo, "quota-ok.D-1"); !ok || v != "T-1" {
+			t.Errorf("quota-ok.D-1 = %q, %v; want %q", v, ok, "T-1")
+		}
+	})
+
+	t.Run("B without the mark", func(t *testing.T) {
+		a, repo, id := seed(t, "B", "user", false)
+		err := a.Continue(context.Background(), repo, id, false, flow.Lane{}, io.Discard)
+		want := `continue: --quota-ok D-1 is not a yes: "B"; the continue starts only on the user's yes (D-391); if the user's words are a yes, mark them with anjir2 decision answer D-1 --by user --quota-yes`
+		if err == nil || err.Error() != want {
+			t.Fatalf("Continue error = %v, want %q", err, want)
+		}
+	})
+
+	t.Run("marked but already used", func(t *testing.T) {
+		a, repo, id := seed(t, "B", "user", true)
+		if err := openLedger(t, repo).SetSetting("quota-ok.D-1", "T-7"); err != nil {
+			t.Fatal(err)
+		}
+		err := a.Continue(context.Background(), repo, id, false, flow.Lane{}, io.Discard)
+		want := "continue: --quota-ok D-1 is already used by T-7; every continue under its ask line needs the user's own answer"
+		if err == nil || err.Error() != want {
+			t.Fatalf("Continue error = %v, want %q", err, want)
+		}
+	})
 }

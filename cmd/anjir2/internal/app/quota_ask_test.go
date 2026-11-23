@@ -232,7 +232,7 @@ func TestRunQuotaOKRefusals(t *testing.T) {
 				addAnswer(t, repo, question, "no", "user")
 				return "D-1"
 			},
-			want: `run: --quota-ok D-1 is not a yes: "no"; the run starts only on the user's yes (D-391)`,
+			want: `run: --quota-ok D-1 is not a yes: "no"; the run starts only on the user's yes (D-391); if the user's words are a yes, mark them with anjir2 decision answer D-1 --by user --quota-yes`,
 		},
 		{
 			name: "answered tidak",
@@ -240,7 +240,7 @@ func TestRunQuotaOKRefusals(t *testing.T) {
 				addAnswer(t, repo, question, "tidak", "user")
 				return "D-1"
 			},
-			want: `run: --quota-ok D-1 is not a yes: "tidak"; the run starts only on the user's yes (D-391)`,
+			want: `run: --quota-ok D-1 is not a yes: "tidak"; the run starts only on the user's yes (D-391); if the user's words are a yes, mark them with anjir2 decision answer D-1 --by user --quota-yes`,
 		},
 		{
 			name: "already used",
@@ -328,4 +328,84 @@ func TestRunQuotaOKPickTakesFirstAboveZero(t *testing.T) {
 	if v, ok := settingOfRepo(t, repo, "quota-ok.D-1"); !ok || v != id {
 		t.Errorf("quota-ok.D-1 = %q, %v; want %q", v, ok, id)
 	}
+}
+
+// TestRunQuotaOKMarkedAnswer: a decision of the user whose words are not a yes
+// still launches the lane under its line when it carries the user's yes mark;
+// without the mark the same words are refused, and the mark does not pass the
+// other refusals of the gate.
+func TestRunQuotaOKMarkedAnswer(t *testing.T) {
+	const sentence = "itu kuota segitu untuk deepseek masih sangat banyak"
+
+	// seed records D-1 as question answered by by, with the user's yes mark when
+	// mark is not empty.
+	seed := func(t *testing.T, question, answer, by, mark string) (*app.App, string) {
+		t.Helper()
+		testenv.TempDir(t)
+		var stderr bytes.Buffer
+		_, f, repo := rosterRepo(t, "", rosterLane("claude", "m1"), &stderr)
+		a := askApp(t, f, &stderr, newQuotaRead(map[string]int{"claude/m1": 5}, nil), "D-1")
+		f.onRun = workerCommitsAndReports(t, a, repo)
+		if _, err := openLedger(t, repo).AddDecision(question, answer, by, ""); err != nil {
+			t.Fatalf("AddDecision: %v", err)
+		}
+		if mark != "" {
+			if err := openLedger(t, repo).SetSetting("quota-yes.D-1", mark); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return a, repo
+	}
+
+	// launched runs the seeded run and, on success, checks the used mark.
+	launched := func(t *testing.T, question, answer, by, mark string) error {
+		t.Helper()
+		a, repo := seed(t, question, answer, by, mark)
+		id, err := a.Run(context.Background(), repo, flow.Request{Title: "Ask", Prompt: "work", Harness: "claude", Model: "m1"})
+		if err != nil {
+			return err
+		}
+		if v, ok := settingOfRepo(t, repo, "quota-ok.D-1"); !ok || v != id {
+			t.Errorf("quota-ok.D-1 = %q, %v; want %q", v, ok, id)
+		}
+		return nil
+	}
+
+	for _, answer := range []string{"B", sentence} {
+		t.Run(answer+" with the mark", func(t *testing.T) {
+			if err := launched(t, askQuestion("Ask"), answer, "user", "user"); err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+		})
+		t.Run(answer+" without the mark", func(t *testing.T) {
+			want := `run: --quota-ok D-1 is not a yes: "` + answer + `"; the run starts only on the user's yes (D-391); if the user's words are a yes, mark them with anjir2 decision answer D-1 --by user --quota-yes`
+			if err := launched(t, askQuestion("Ask"), answer, "user", ""); err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("Run error = %v, want %q", err, want)
+			}
+		})
+	}
+
+	t.Run("marked but already used", func(t *testing.T) {
+		a, repo := seed(t, askQuestion("Ask"), "B", "user", "user")
+		if err := openLedger(t, repo).SetSetting("quota-ok.D-1", "T-7"); err != nil {
+			t.Fatal(err)
+		}
+		_, err := a.Run(context.Background(), repo, flow.Request{Title: "Ask", Prompt: "work", Harness: "claude", Model: "m1"})
+		want := "run: --quota-ok D-1 is already used by T-7; every run under its ask line needs the user's own answer"
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("Run error = %v, want %q", err, want)
+		}
+	})
+	t.Run("marked but the question of another run", func(t *testing.T) {
+		want := "run: --quota-ok D-1 is not the quota question of this run"
+		if err := launched(t, askQuestion("Other"), "B", "user", "user"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("Run error = %v, want %q", err, want)
+		}
+	})
+	t.Run("marked but answered by delegate", func(t *testing.T) {
+		want := "run: --quota-ok D-1 was answered by delegate; a run under its quota ask line needs the user's own answer (D-391)"
+		if err := launched(t, askQuestion("Ask"), "yes", "delegate", "user"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("Run error = %v, want %q", err, want)
+		}
+	})
 }

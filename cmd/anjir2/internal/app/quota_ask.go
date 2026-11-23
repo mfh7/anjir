@@ -31,6 +31,13 @@ func quotaOKKey(id int64) string {
 	return fmt.Sprintf("quota-ok.D-%d", id)
 }
 
+// quotaYesKey is the ledger setting of the user's yes mark: the recorder writes
+// it when the user's own words are a yes, so the gate reads that answer as a
+// yes whatever its first word (D-391).
+func quotaYesKey(id int64) string {
+	return fmt.Sprintf("quota-yes.D-%d", id)
+}
+
 // beginRun starts the run-scoped quota state: the repository of the run, its
 // one fallback notice, its one --quota-ok answer and the lanes it warned about.
 // A second run on the same App starts from zero.
@@ -53,9 +60,9 @@ func runQuotaPrefix(title string) string {
 
 // checkQuotaOK reads Opts.QuotaOK, the user's own answer that lets this run go
 // under a lane's ask line: it must be an answered decision of the user that
-// asks this run's quota question, starts with a yes (D-391) and was not used
-// before (D-391, D-681). It returns the decision id, or 0 when the run carries
-// no answer.
+// asks this run's quota question, starts with a yes or carries the user's yes
+// mark (D-391), and was not used before (D-391, D-681). It returns the decision
+// id, or 0 when the run carries no answer.
 func (a *App) checkQuotaOK(l *ledger.Ledger, prefix string) (int64, error) {
 	return a.checkQuotaOKAs(l, prefix, "run")
 }
@@ -107,8 +114,15 @@ func (a *App) checkQuotaOKAs(l *ledger.Ledger, prefix, cmd string) (int64, error
 		return 0, fmt.Errorf("%s: --quota-ok D-%d was answered by %s; a %s under its quota ask line needs the user's own answer (D-391)", cmd, id, d.DecidedBy, cmd)
 	case !strings.HasPrefix(d.Question, prefix):
 		return 0, fmt.Errorf("%s: --quota-ok D-%d is not the quota question of this %s", cmd, id, cmd)
-	case !quotaYes(d.Answer):
-		return 0, fmt.Errorf("%s: --quota-ok D-%d is not a yes: %q; the %s starts only on the user's yes (D-391)", cmd, id, d.Answer, cmd)
+	}
+	if !quotaYes(d.Answer) {
+		_, marked, err := l.Setting(quotaYesKey(id))
+		if err != nil {
+			return 0, err
+		}
+		if !marked {
+			return 0, fmt.Errorf("%s: --quota-ok D-%d is not a yes: %q; the %s starts only on the user's yes (D-391); if the user's words are a yes, mark them with anjir2 decision answer D-%d --by user --quota-yes", cmd, id, d.Answer, cmd, id)
+		}
 	}
 	if v, ok, err := l.Setting(quotaOKKey(id)); err != nil {
 		return 0, err
