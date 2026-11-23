@@ -23,8 +23,9 @@ const (
 )
 
 // cardDetailRows is the detail rows under a task's card, in the card's order:
-// now, lane, land, ready. Each row drops as a detail row and carries the task's
-// id, so the fit gives up the lowest task's rows first.
+// now, the mark under a drawn now row, lane, land, ready. Each row drops as a
+// detail row and carries the task's id, so the fit gives up the lowest task's
+// rows first.
 func cardDetailRows(s board.Snapshot, it board.Item, inner int) []row {
 	if waitsForYou(it) {
 		return nil
@@ -55,8 +56,25 @@ func cardDetailRows(s board.Snapshot, it board.Item, inner int) []row {
 			drop:  dropJoinRow,
 			id:    it.ID,
 		})
+		if b.label == "now" && it.Odd.Kind != "" {
+			rows = append(rows, cardOddMarkRow(it, inner))
+		}
 	}
 	return rows
+}
+
+// cardOddMarkRow is the card's mark row: the 2-blank indent and the 5-cell label
+// column left empty, then the same mark the wide box draws (BusyNarrow L46).
+func cardOddMarkRow(it board.Item, inner int) row {
+	content := []part{
+		{strings.Repeat(" ", 2+cardLabelCells), ""},
+		{oddMarkText(it), yellow},
+	}
+	return row{
+		parts: boxRow(content, inner+4, dim).parts,
+		drop:  dropJoinRow,
+		id:    it.ID,
+	}
 }
 
 // cardNowRow is the "now" row of a working task that is not applying: the seat

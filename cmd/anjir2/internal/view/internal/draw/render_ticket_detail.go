@@ -37,7 +37,7 @@ func detailRows(s board.Snapshot, it board.Item, indent, inner int) []row {
 		{"now", func() ([]part, bool) { return ticketNowRow(s, it) }},
 		{"last", func() ([]part, bool) { return ticketLastRow(it) }},
 		{"lane", func() ([]part, bool) { return ticketLaneRow(it) }},
-		{"land", func() ([]part, bool) { return ticketLandRow(it) }},
+		{"land", func() ([]part, bool) { return ticketLandRow(s, it) }},
 		{"ready", func() ([]part, bool) { return ticketReadyRow(it) }},
 	}
 	var rows []row
@@ -61,7 +61,7 @@ func detailRows(s board.Snapshot, it board.Item, indent, inner int) []row {
 
 // ticketNowRow is the "now" row of a working task that is not applying: the
 // seat that works on it, from the team member that carries the task, else from
-// the task's own run.
+// the task's own run. A task the watchdog marked ends the row with the mark.
 func ticketNowRow(s board.Snapshot, it board.Item) ([]part, bool) {
 	if landActive(it) || !inGroup(s, board.GroupWorking, it.ID) {
 		return nil, false
@@ -71,14 +71,39 @@ func ticketNowRow(s board.Snapshot, it board.Item) ([]part, bool) {
 			continue
 		}
 		if parts, ok := ticketMemberWho(m); ok {
-			return parts, true
+			return withOddMark(parts, it), true
 		}
 	}
 	seat, harness, model, ok := runFields(sanitize(it.Run))
 	if !ok {
 		return nil, false
 	}
-	return []part{{seat, ticketSeat}, {" · " + harness + " " + model, ""}}, true
+	return withOddMark([]part{{seat, ticketSeat}, {" · " + harness + " " + model, ""}}, it), true
+}
+
+// withOddMark ends a "now" row with the task's odd mark, when the watchdog saw
+// one: the separator is dim and the mark yellow (Busy L34).
+func withOddMark(parts []part, it board.Item) []part {
+	if it.Odd.Kind == "" {
+		return parts
+	}
+	return append(parts, part{" · ", dim}, part{oddMarkText(it), yellow})
+}
+
+// oddMarkText is the mark the wide "now" row and the card draw: "◎ <kind>",
+// then the first word of the mark's text, then ", interrupted once" when the
+// flow's guard wrote its note, so T-570 reads "◎ O2 cycling, interrupted once"
+// (Busy L34).
+func oddMarkText(it board.Item) string {
+	mark := "◎ " + sanitize(it.Odd.Kind)
+	if what := sanitize(it.Odd.What); what != "" {
+		word, _, _ := strings.Cut(what, " ")
+		mark += " " + word
+	}
+	if it.Odd.Interrupted {
+		mark += ", interrupted once"
+	}
+	return mark
 }
 
 // ticketMemberWho is a team member in the "now" row's form:
@@ -255,14 +280,19 @@ func ticketCapWhy(why string) (string, bool) {
 
 // ticketLandRow is the "land" row: the apply's own dispatch line, and for a
 // refused apply the reason the flow wrote. Without an apply line there is no
-// row: the board does not guess the head an apply would write onto.
-func ticketLandRow(it board.Item) ([]part, bool) {
+// row: the board does not guess the head an apply would write onto. An apply
+// that holds the repo's lock says so; a refusal holds no lock (Busy L36).
+func ticketLandRow(s board.Snapshot, it board.Item) ([]part, bool) {
 	apply := sanitize(it.Apply)
 	if apply == "" {
 		return nil, false
 	}
 	if landActive(it) {
-		return []part{{apply, dim}}, true
+		parts := []part{{apply, dim}}
+		if s.ApplyLock != "" && s.ApplyLock == it.ID {
+			parts = append(parts, part{" · apply lock held", dim})
+		}
+		return parts, true
 	}
 	if !landFailed(it) {
 		return nil, false
