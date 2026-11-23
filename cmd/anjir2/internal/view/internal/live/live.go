@@ -14,6 +14,7 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/view/internal/term"
 
 	"github.com/mfh7/anjir/v2/internal/board"
+	"github.com/mfh7/anjir/v2/internal/config"
 )
 
 // DetailFunc is the detail function of the board; it is draw.DetailFunc, kept
@@ -198,11 +199,22 @@ func (l *liveLoop) show() {
 	io.WriteString(l.out, paintView(l.snap, l.v, w, h, l.now(), l.color))
 }
 
+// ModelsOf returns the project's [models] tables of repo, read once per load
+// like the board's stall bound. A config that cannot be read gives nil (no cap,
+// no window); unknown-key warnings are dropped, as stallFor drops them.
+func ModelsOf(repo string) map[string]config.ModelOverride {
+	p, _, err := config.LoadForRead(repo)
+	if err != nil {
+		return nil
+	}
+	return p.Models
+}
+
 // loadFrame reads the ledger of repo with the probe and the header cache (nil:
 // no git and disk fields). A read error is the snapshot's Err, shown in the
 // frame.
 func loadFrame(repo string, probe board.PaneProbe, header *board.HeaderCache) board.Snapshot {
-	snap, err := board.LoadWith(repo, board.Options{Probe: probe, Header: header})
+	snap, err := board.LoadWith(repo, board.Options{Probe: probe, Header: header, Models: ModelsOf(repo)})
 	if err != nil {
 		snap.Err = err.Error()
 	}

@@ -127,6 +127,10 @@ type Snapshot struct {
 	// Providers is the state of every model with a run started today or a run
 	// still running, sorted by model (see providersOf).
 	Providers []Provider
+	// OffHours holds one entry per model of Options.Models with a non-empty
+	// not_during, sorted by model, whether or not the model ran today. Empty
+	// when no model has a window.
+	OffHours []OffHours
 	// LandedToday is the number of tasks that landed since local midnight, from
 	// the merge events whose line starts "landed ".
 	LandedToday int
@@ -153,6 +157,9 @@ type Options struct {
 	// Header reads git and disk for the header line, at most every few seconds
 	// (see HeaderCache). Nil means no git and no disk fields.
 	Header *HeaderCache
+	// Models is the project's [models] tables, for the providers' caps and
+	// their not_during windows. Nil means no cap and no window.
+	Models map[string]config.ModelOverride
 }
 
 // Load reads the repository's ledger read-only and builds the snapshot. A
@@ -263,6 +270,8 @@ func buildWith(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, e
 	}
 	snap.LandedToday = landedToday(events, now)
 	snap.Providers = providersOf(runs, events, now)
+	capProviders(snap.Providers, opts.Models)
+	snap.OffHours = offHoursOf(opts.Models)
 
 	// Build the team from the ledger (always), plus the probe for the manager and architect states
 	if l != nil {

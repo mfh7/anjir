@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
@@ -15,10 +16,13 @@ import (
 const apiErrorPrefix = "api error: "
 
 // Provider is one model's state on the board's providers box: whether a
-// provider error blocks it, since when, which tasks run it now, and when it
-// last started and last ended.
+// provider error blocks it, since when, which tasks run it now, when it last
+// started and last ended, and the changed-line cap its table sets.
 type Provider struct {
 	Model string
+	// Cap is max_changed_lines of the model's [models] table; 0 means no cap,
+	// either no table at all or a table without the key.
+	Cap int
 	// Blocked is true while a block of the model is at or after the end of the
 	// model's newest done run (or while it has a block and no done run).
 	Blocked bool
@@ -33,6 +37,14 @@ type Provider struct {
 	// LastStart is the newest start of a run of the model; LastUsed the newest
 	// end of a run that ended, zero when none ended.
 	LastStart, LastUsed time.Time
+}
+
+// OffHours is one model's not_during windows from the project config, as the
+// config writes them. The board reads them from Options.Models, never from the
+// config itself.
+type OffHours struct {
+	Model   string
+	Windows []string
 }
 
 // providersOf derives one Provider per model that a run started today or a
@@ -87,8 +99,9 @@ func providerOf(model string, runs map[string][]ledger.Run, blocks []block) Prov
 			if r.Status == "running" && !slices.Contains(p.InUse, r.Task) {
 				p.InUse = append(p.InUse, r.Task)
 			}
-			if r.Status == "done" && r.ID > newestDoneID {
-				// Run ids grow with the start, so the highest id is the newest run.
+			if r.Status == "done" && (newestDoneID == 0 || parseTime(r.EndedAt.String).After(newestDoneEnd)) {
+				// The newest done run is the one that ended last; newestDoneID only
+				// marks that one exists.
 				newestDoneID, newestDoneEnd = r.ID, parseTime(r.EndedAt.String)
 			}
 		}
@@ -113,6 +126,32 @@ func providerOf(model string, runs map[string][]ledger.Run, blocks []block) Prov
 		p.Label = counted[len(counted)-1].line
 	}
 	return p
+}
+
+// capProviders sets each provider's cap from its [models] table; a model with
+// no table gets 0.
+func capProviders(providers []Provider, models map[string]config.ModelOverride) {
+	for i := range providers {
+		providers[i].Cap = models[providers[i].Model].MaxChangedLines
+	}
+}
+
+// offHoursOf lists every [models] table that has a not_during, sorted by model
+// and with the windows as written. It reads no clock and no run, so a model
+// that never ran today still has its row.
+func offHoursOf(models map[string]config.ModelOverride) []OffHours {
+	var out []OffHours
+	for model, m := range models {
+		if len(m.NotDuring) == 0 {
+			continue
+		}
+		out = append(out, OffHours{Model: model, Windows: slices.Clone(m.NotDuring)})
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	slices.SortFunc(out, func(a, b OffHours) int { return cmp.Compare(a.Model, b.Model) })
+	return out
 }
 
 // block is one api-block event of a model: when it happened, its event id and

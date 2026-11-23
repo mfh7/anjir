@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/view/internal/draw"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/view/internal/live"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/view/internal/term"
 
 	"github.com/mfh7/anjir/v2/internal/board"
@@ -29,7 +30,7 @@ func Once(repo string, out io.Writer, width, height int) error {
 // pane states for the seat strip; nil means no herdr. The frame's footer names
 // HERDR_PANE_ID, the pane the board runs in, as the live view's does.
 func OnceWith(repo string, out io.Writer, width, height int, probe board.PaneProbe) error {
-	snap, err := board.LoadWith(repo, board.Options{Probe: probe, Header: board.NewHeaderCache(board.GitDisk{})})
+	snap, err := board.LoadWith(repo, board.Options{Probe: probe, Header: board.NewHeaderCache(board.GitDisk{}), Models: live.ModelsOf(repo)})
 	if err != nil {
 		snap.Err = err.Error()
 	}

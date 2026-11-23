@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
@@ -161,7 +162,9 @@ func TestBlockModelOfEvent(t *testing.T) {
 // T-572, and both zai/glm-5.3 and openai/gpt-6.1-sol stay blocked: no done run
 // of sol is newer than its blocks, and zai's newest done run (1245) ended
 // before its first block. The tie rule: two blocks of one model in the same
-// second name the higher event id in the label, whatever the map order.
+// second name the higher event id in the label, whatever the map order. The
+// last case: the newest done run of a model is the one that ended last,
+// whatever its id.
 func TestProvidersAtTheMainFrame(t *testing.T) {
 	runs, events := mainLedger()
 	at := func(s string) time.Time {
@@ -221,6 +224,23 @@ func TestProvidersAtTheMainFrame(t *testing.T) {
 		}}
 		checkProviders(t, providersOf(tieRuns, tieEvents, mainNow), tie)
 	}
+
+	// The newest done run is the one that ended last, not the one with the
+	// highest id: run 10 (ends 22:10:00Z) ends after run 11 (ends 22:02:00Z),
+	// so its end cuts the 22:05:00Z block of the stopped run 12.
+	cutRuns := map[string][]ledger.Run{
+		"T-1": {provRun(10, "T-1", "code-writer", "pi", "zai/glm-5.3", "done", "2026-11-21T22:00:00Z", "2026-11-21T22:10:00Z", "")},
+		"T-2": {provRun(11, "T-2", "code-reviewer", "pi", "zai/glm-5.3", "done", "2026-11-21T22:01:00Z", "2026-11-21T22:02:00Z", "")},
+		"T-3": {provRun(12, "T-3", "code-reviewer", "pi", "zai/glm-5.3", "stopped", "2026-11-21T22:04:00Z", "2026-11-21T22:06:00Z", "provider blocked: 1308")},
+	}
+	cutEvents := map[string][]ledger.Event{
+		"T-3": {provEvent(7003, "T-3", "2026-11-21T22:05:00Z", "1308")},
+	}
+	checkProviders(t, providersOf(cutRuns, cutEvents, mainNow), []Provider{{
+		Model:     "zai/glm-5.3",
+		LastStart: at("2026-11-21T22:04:00Z"),
+		LastUsed:  at("2026-11-21T22:10:00Z"),
+	}})
 }
 
 // TestProvidersOkAfterADoneRun: a done run of the model after its block clears
@@ -295,5 +315,109 @@ func TestBuildCarriesProviders(t *testing.T) {
 	tasks := []ledger.Task{task("T-571", "working", ""), task("T-572", "working", "")}
 	if got := buildWith("/r", tasks, real, events, nil, Options{Now: mainNow}); len(got.Providers) != 4 {
 		t.Errorf("buildWith at the Main moment: %d providers, want 4", len(got.Providers))
+	}
+}
+
+// checkCaps compares each provider's cap with want, by model.
+func checkCaps(t *testing.T, got []Provider, want map[string]int) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("providers = %+v, want %d of them", got, len(want))
+	}
+	for _, p := range got {
+		wantCap, ok := want[p.Model]
+		if !ok {
+			t.Errorf("provider %s: not in want", p.Model)
+			continue
+		}
+		if p.Cap != wantCap {
+			t.Errorf("%s: Cap = %d, want %d", p.Model, p.Cap, wantCap)
+		}
+	}
+}
+
+// TestProviderCapFromOptions: Options.Models sets each provider's cap from its
+// [models] table, on the LoadWith path and the Build path alike. A model with
+// no table, or a table without max_changed_lines, has no cap.
+func TestProviderCapFromOptions(t *testing.T) {
+	runs, events := mainLedger()
+	models := map[string]config.ModelOverride{
+		"zai/glm-5.3":        {MaxChangedLines: 600},
+		"kenari/glm-5-3":     {MaxChangedLines: 600},
+		"openai/gpt-6.1-sol": {NotDuring: []string{"Mon-Fri 13:00-17:00 +07:00"}},
+	}
+	capped := map[string]int{
+		"kenari/deepseek-v4-1-flash": 0,
+		"kenari/glm-5-3":             600,
+		"openai/gpt-6.1-sol":         0,
+		"zai/glm-5.3":                600,
+	}
+	checkCaps(t, buildWith("/r", nil, runs, events, nil, Options{Now: mainNow, Models: models}).Providers, capped)
+
+	uncapped := map[string]int{
+		"kenari/deepseek-v4-1-flash": 0,
+		"kenari/glm-5-3":             0,
+		"openai/gpt-6.1-sol":         0,
+		"zai/glm-5.3":                0,
+	}
+	checkCaps(t, buildWith("/r", nil, runs, events, nil, Options{Now: mainNow}).Providers, uncapped)
+
+	// Build takes no options, so its providers carry no cap even when the
+	// project sets one.
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	today := map[string][]ledger.Run{"T-1": {
+		provRun(1, "T-1", "code-writer", "pi", "zai/glm-5.3", "running", now, "", ""),
+	}}
+	s := Build("/r", []ledger.Task{task("T-1", "working", "")}, today, nil)
+	checkCaps(t, s.Providers, map[string]int{"zai/glm-5.3": 0})
+}
+
+// checkOffHours compares the off-hours rows with want, model by model and
+// window by window.
+func checkOffHours(t *testing.T, got, want []OffHours) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("off hours = %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if got[i].Model != want[i].Model || !eq(got[i].Windows, want[i].Windows) {
+			t.Errorf("off hours[%d] = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+// TestOffHoursFromOptions: Snapshot.OffHours carries one row per [models] table
+// with a not_during, sorted by model, with the windows as written, whether or
+// not the model ran today. A table without not_during gives no row, and nil
+// Models gives none.
+func TestOffHoursFromOptions(t *testing.T) {
+	const zaiWindow = "Mon-Fri 13:00-17:00 +07:00"
+	models := map[string]config.ModelOverride{
+		"zai/glm-5.3":       {MaxChangedLines: 600, NotDuring: []string{zaiWindow}},
+		"zai/glm-5.3-flash": {NotDuring: []string{zaiWindow}},
+		"kenari/glm-5-3":    {MaxChangedLines: 600},
+		"a/b":               {NotDuring: []string{"Sat 00:00-23:59 +00:00", "Sun 00:00-23:59 +00:00"}},
+	}
+	want := []OffHours{
+		{Model: "a/b", Windows: []string{"Sat 00:00-23:59 +00:00", "Sun 00:00-23:59 +00:00"}},
+		{Model: "zai/glm-5.3", Windows: []string{zaiWindow}},
+		{Model: "zai/glm-5.3-flash", Windows: []string{zaiWindow}},
+	}
+	runs, events := mainLedger()
+	checkOffHours(t, buildWith("/r", nil, runs, events, nil, Options{Now: mainNow, Models: models}).OffHours, want)
+	// No run used these models: the windows are still carried.
+	checkOffHours(t, buildWith("/r", nil, nil, nil, nil, Options{Now: mainNow, Models: models}).OffHours, want)
+	checkOffHours(t, buildWith("/r", nil, runs, events, nil, Options{Now: mainNow}).OffHours, nil)
+
+	// A board with no ledger returns before buildWith, so it has no rows and no
+	// error.
+	s, err := LoadWith(t.TempDir(), Options{Models: map[string]config.ModelOverride{
+		"zai/glm-5.3": {MaxChangedLines: 600, NotDuring: []string{zaiWindow}},
+	}})
+	if err != nil {
+		t.Fatalf("LoadWith: %v", err)
+	}
+	if s.OffHours != nil {
+		t.Errorf("LoadWith without a ledger: off hours = %+v, want nil", s.OffHours)
 	}
 }
