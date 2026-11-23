@@ -53,6 +53,43 @@ func (a *App) AddOpenDecision(repo, question, why string) (int64, error) {
 	return a.openDecisionIn(repo, l, question, why)
 }
 
+// decisionTaskKey is the ledger setting that links an open decision to the
+// stopped task that waits for it: decision.task.D-<id> = T-<n>.
+func decisionTaskKey(id int64) string {
+	return fmt.Sprintf("decision.task.D-%d", id)
+}
+
+// AddOpenDecisionForTask records a question with no answer yet and links it to
+// the stopped task that waits for it. The task must exist in the ledger and be
+// stopped; a refused task records no decision and sends no notice. The link is
+// written after the decision and its notices; a failed write leaves the
+// decision open and unlinked, and the error says so.
+func (a *App) AddOpenDecisionForTask(repo, question, why, task string) (int64, error) {
+	l, err := ledgerFor(repo)
+	if err != nil {
+		return 0, err
+	}
+	defer l.Close()
+	t, err := l.Task(task)
+	if err != nil {
+		if errors.Is(err, ledger.ErrTaskNotFound) {
+			return 0, fmt.Errorf("--task %s: unknown task", task)
+		}
+		return 0, err
+	}
+	if t.Status != "stopped" {
+		return 0, fmt.Errorf("--task %s: the task is %s, not stopped", task, t.Status)
+	}
+	id, err := a.openDecisionIn(repo, l, question, why)
+	if err != nil {
+		return 0, err
+	}
+	if err := l.SetSetting(decisionTaskKey(id), task); err != nil {
+		return 0, fmt.Errorf("D-%d is recorded but not linked to %s: %w", id, task, err)
+	}
+	return id, nil
+}
+
 // openDecisionIn records an open decision in an already open ledger and sends
 // its two notices: one desktop notification to the user and one line to the
 // architect pane. Both are best effort: no pane, a failed send or a timeout

@@ -96,7 +96,7 @@ Commands:
   occupancy [--json]         per seat and model: what the ledger shows each model has done, and its advisory evidence ceiling
   quota [--machine]          per provider and credential source: the quota read from the provider; --machine prints anjir v1's capacity.sh lines and exits 3 when a line is not ok
   decision add "<question>" "<answer>" --by user|architect|delegate [--why "..."]   record a project decision
-  decision add "<question>" --open [--why "..."]   record a question with no answer yet
+  decision add "<question>" --open [--why "..."] [--task T-n]   record a question with no answer yet; --task names the stopped task that waits for it
   decision answer D-n "<answer>" --by user|architect|delegate [--quota-yes]   answer an open decision; --quota-yes marks the user's answer as a yes for --quota-ok
   decision ls [--open] [--json]   list the recorded decisions, oldest first (open ones show OPEN)
   rule add|change|lock|retire|ls|record   the user's rules in ~/.anjir2/rules.toml and their history

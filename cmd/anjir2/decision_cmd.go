@@ -23,7 +23,7 @@ func init() {
 // usageDecisionAdd and usageDecisionLs are the lines a bad decision command
 // line returns; usageDecision is the one for a missing or unknown subcommand.
 const (
-	usageDecisionAdd    = `usage: anjir2 decision add "<question>" "<answer>" --by user|architect|delegate [--why "..."]  or  anjir2 decision add "<question>" --open [--why "..."]`
+	usageDecisionAdd    = `usage: anjir2 decision add "<question>" "<answer>" --by user|architect|delegate [--why "..."]  or  anjir2 decision add "<question>" --open [--why "..."] [--task T-n]`
 	usageDecisionAnswer = `usage: anjir2 decision answer D-n "<answer>" --by user|architect|delegate [--quota-yes]  or  anjir2 decision answer D-n --by user --quota-yes`
 	usageDecisionLs     = "usage: anjir2 decision ls [--open] [--json]"
 	usageDecision       = usageDecisionAdd + "\n" + usageDecisionAnswer + "\n" + usageDecisionLs
@@ -37,7 +37,9 @@ type decisionDeps struct {
 	add  func(repo, question, answer, by, why string) (int64, error)
 	// addOpen records a question with no answer; answer fills it.
 	addOpen func(repo, question, why string) (int64, error)
-	answer  func(repo string, id int64, answer, by string) error
+	// addOpenTask records an open question that the stopped task waits for.
+	addOpenTask func(repo, question, why, task string) (int64, error)
+	answer      func(repo string, id int64, answer, by string) error
 	// markQuotaYes marks an answered decision of the user as a yes for
 	// --quota-ok.
 	markQuotaYes func(repo string, id int64) error
@@ -47,7 +49,7 @@ type decisionDeps struct {
 // cmdDecision runs `anjir2 decision add|answer|ls`.
 func cmdDecision(_ context.Context, args []string) error {
 	a := app.New(app.Opts{})
-	return runDecision(args, os.Stdout, decisionDeps{repo: repoRoot, add: a.AddDecision, addOpen: a.AddOpenDecision, answer: a.AnswerDecision, markQuotaYes: a.MarkQuotaYes, list: a.Decisions})
+	return runDecision(args, os.Stdout, decisionDeps{repo: repoRoot, add: a.AddDecision, addOpen: a.AddOpenDecision, addOpenTask: a.AddOpenDecisionForTask, answer: a.AnswerDecision, markQuotaYes: a.MarkQuotaYes, list: a.Decisions})
 }
 
 // runDecision dispatches on the subcommand. The repository is found only after
@@ -70,24 +72,40 @@ func runDecision(args []string, stdout io.Writer, d decisionDeps) error {
 // runDecisionAdd records one decision. It takes exactly two positionals, the
 // question and the answer; --by is required; the flags may come before or
 // after them. With --open it takes exactly one positional, the question, and
-// no --by: the question waits for an answer.
+// no --by: the question waits for an answer. With --task as well, the open
+// question is linked to the stopped task that waits for it.
 func runDecisionAdd(args []string, stdout io.Writer, d decisionDeps) error {
 	fs := flag.NewFlagSet("decision add", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	by := fs.String("by", "", "who decided: user, architect or delegate (required)")
 	why := fs.String("why", "", "the reason (optional)")
 	open := fs.Bool("open", false, "record a question with no answer yet")
+	task := fs.String("task", "", "the stopped task (T-n) that waits for the open question")
 	pos, err := parseArgs(fs, args)
 	if err != nil {
 		return errors.New(usageDecisionAdd)
+	}
+	if setFlag(fs, "task") && !*open {
+		return errors.New("--task needs --open")
 	}
 	if *open {
 		if len(pos) != 1 || setFlag(fs, "by") {
 			return errors.New(usageDecisionAdd)
 		}
+		if setFlag(fs, "task") && !validTaskID(*task) {
+			return fmt.Errorf("%q is not a task id like T-3", *task)
+		}
 		repo, err := d.repo()
 		if err != nil {
 			return err
+		}
+		if setFlag(fs, "task") {
+			id, err := d.addOpenTask(repo, pos[0], *why, *task)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(stdout, "recorded open decision D-%d\n%s waits for D-%d\n", id, *task, id)
+			return nil
 		}
 		id, err := d.addOpen(repo, pos[0], *why)
 		if err != nil {
@@ -172,6 +190,13 @@ func setFlag(fs *flag.FlagSet, name string) bool {
 		}
 	})
 	return set
+}
+
+// validTaskID reports whether s is a task id like T-3.
+func validTaskID(s string) bool {
+	num, ok := strings.CutPrefix(s, "T-")
+	id, err := strconv.ParseInt(num, 10, 64)
+	return ok && err == nil && id >= 1
 }
 
 // validDeciderFlag reports whether by is a decider the ledger accepts.
