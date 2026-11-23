@@ -35,10 +35,10 @@ type defaultQuota struct {
 	reader quota.Reader
 }
 
-// Read loads the settings on the first call, then passes the lane to the
-// reader the settings build. A lane the wrapper cannot read comes back checked
-// with its error, so QCHK1 prints one warning and launches.
-func (d *defaultQuota) Read(ctx context.Context, lane config.Lane) (quota.Reading, bool, error) {
+// loadReader loads ~/.anjir2/quota.toml once, on the first read, prints its
+// warnings then, and builds the reader the settings name. Later reads reuse the
+// result.
+func (d *defaultQuota) loadReader() {
 	d.once.Do(func() {
 		s, warnings, err := quota.LoadSettings(d.home)
 		if err != nil {
@@ -51,6 +51,25 @@ func (d *defaultQuota) Read(ctx context.Context, lane config.Lane) (quota.Readin
 		}
 		d.reader = builtinFor(d.home, s, d.stderr)
 	})
+}
+
+// Read loads the settings on the first call, then passes the lane to the
+// reader the settings build. A lane the wrapper cannot read comes back checked
+// with its error, so QCHK1 prints one warning and launches.
+func (d *defaultQuota) Read(ctx context.Context, lane config.Lane) (quota.Reading, bool, error) {
+	d.loadReader()
+	return d.reader.Read(ctx, lane)
+}
+
+// ReadHome reads a lane with the Claude home its pane runs with when the reader
+// the settings build knows how, and reads the lane as Read does otherwise: a
+// home means nothing to a broken settings file or to a reader without the
+// method.
+func (d *defaultQuota) ReadHome(ctx context.Context, lane config.Lane, claudeHome string) (quota.Reading, bool, error) {
+	d.loadReader()
+	if hr, ok := d.reader.(quota.HomeReader); ok {
+		return hr.ReadHome(ctx, lane, claudeHome)
+	}
 	return d.reader.Read(ctx, lane)
 }
 

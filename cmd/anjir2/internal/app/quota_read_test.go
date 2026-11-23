@@ -164,3 +164,34 @@ func TestDefaultQuotaStaleWarning(t *testing.T) {
 		t.Fatalf("stderr = %q, want one %q", stderr.String(), want)
 	}
 }
+
+// TestDefaultQuotaReadHome: the per-user reader reads a claude lane with the
+// Claude home its pane runs with, and a home with no profile comes back checked
+// with the path in its text, so the launch warns once and goes on. A per-user
+// file that does not decode keeps its short error.
+func TestDefaultQuotaReadHome(t *testing.T) {
+	home := t.TempDir()
+	hr, ok := DefaultQuota(home, &bytes.Buffer{}).(quota.HomeReader)
+	if !ok {
+		t.Fatalf("DefaultQuota's reader has no ReadHome, want a quota.HomeReader")
+	}
+	writer := filepath.Join(home, "profiles", "w")
+	_, checked, err := hr.ReadHome(context.Background(), config.Lane{Harness: "claude", Model: "sonnet"}, writer)
+	if !checked || !errors.Is(err, quota.ErrNoKey) {
+		t.Fatalf("checked %v err %v, want checked and ErrNoKey", checked, err)
+	}
+	if want := "anthropic via claude: no Claude profile at " + writer; err.Error() != want {
+		t.Fatalf("err = %q, want %q", err, want)
+	}
+
+	broken := t.TempDir()
+	quotaToml(t, broken, "cmd = [\n")
+	hr, ok = DefaultQuota(broken, &bytes.Buffer{}).(quota.HomeReader)
+	if !ok {
+		t.Fatalf("a broken settings file took the method away, want a quota.HomeReader")
+	}
+	_, checked, err = hr.ReadHome(context.Background(), config.Lane{Harness: "claude", Model: "sonnet"}, filepath.Join(broken, "profiles", "w"))
+	if !checked || err == nil || err.Error() != "~/.anjir2/quota.toml does not load" {
+		t.Fatalf("checked %v err %v, want checked and the short settings error", checked, err)
+	}
+}

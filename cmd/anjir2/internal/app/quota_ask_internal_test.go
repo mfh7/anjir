@@ -137,10 +137,10 @@ func TestRunFallbackNotifiesUserOnce(t *testing.T) {
 	a.beginRun(repo)
 	p := config.Project{}
 
-	if _, _, err := a.givenLane(context.Background(), p, flow.Lane{Harness: "claude", Model: "m1"}, []config.Lane{{Harness: "codex", Model: "m3"}}); err != nil {
+	if _, _, err := a.givenLane(context.Background(), p, flow.Lane{Harness: "claude", Model: "m1"}, []config.Lane{{Harness: "codex", Model: "m3"}}, ""); err != nil {
 		t.Fatalf("writer fallback: %v", err)
 	}
-	if _, _, err := a.givenLane(context.Background(), p, flow.Lane{Harness: "pi", Model: "m2"}, []config.Lane{{Harness: "claude", Model: "m4"}}); err != nil {
+	if _, _, err := a.givenLane(context.Background(), p, flow.Lane{Harness: "pi", Model: "m2"}, []config.Lane{{Harness: "claude", Model: "m4"}}, ""); err != nil {
 		t.Fatalf("reviewer fallback: %v", err)
 	}
 	if len(u.calls) != 1 {
@@ -157,7 +157,7 @@ func TestRunFallbackNotifiesUserOnce(t *testing.T) {
 	// A lane at or above its line is no fallback: the run tells nobody.
 	u.calls = nil
 	a.beginRun(repo)
-	if _, _, err := a.givenLane(context.Background(), p, flow.Lane{Harness: "claude", Model: "m4"}, nil); err != nil {
+	if _, _, err := a.givenLane(context.Background(), p, flow.Lane{Harness: "claude", Model: "m4"}, nil, ""); err != nil {
 		t.Fatalf("kept lane: %v", err)
 	}
 	if len(u.calls) != 0 {

@@ -29,7 +29,7 @@ func (a *App) briefLane(ctx context.Context, l *ledger.Ledger, p config.Project,
 		req.BriefReviewer = req.Reviewer
 		req.BriefReviewer.Actor = req.ReviewerActor
 	} else if req.Tier != flow.TierReviewed && req.BriefReviewer == (flow.Lane{}) {
-		lane, actor, err := a.fillLaneFallback(ctx, l, p, flow.Lane{}, seat, "", nil, lanekeys.OtherLanes(p.Roster, worker), func() error { return errNoBriefLane })
+		lane, actor, err := a.fillLaneFallback(ctx, l, p, flow.Lane{}, seat, "", nil, lanekeys.OtherLanes(p.Roster, worker), "", func() error { return errNoBriefLane })
 		// A seat lane with no quota left falls back to the roster; with no lane
 		// left the brief round has no reviewer: a lane with 0 percent left, or
 		// one under its ask line with no fallback. The run still starts, and the

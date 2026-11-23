@@ -31,6 +31,31 @@ func (a *App) quotaReader(p config.Project) quota.Reader {
 	return a.opts.BuiltinQuota
 }
 
+// homeReader binds one Claude home to the reader that can read a lane with it:
+// every Read asks the reader's ReadHome for that home.
+type homeReader struct {
+	r    quota.HomeReader
+	home string
+}
+
+func (h homeReader) Read(ctx context.Context, lane config.Lane) (quota.Reading, bool, error) {
+	return h.r.ReadHome(ctx, lane, h.home)
+}
+
+// laneReader is the reader one lane read goes through: quotaReader, wrapped in
+// homeReader when the reader can take the Claude home the lane's pane runs
+// with. A reader without the method, and a lane with no home, read as today.
+func (a *App) laneReader(p config.Project, claudeHome string) quota.Reader {
+	r := a.quotaReader(p)
+	if claudeHome == "" {
+		return r
+	}
+	if hr, ok := r.(quota.HomeReader); ok {
+		return homeReader{r: hr, home: claudeHome}
+	}
+	return r
+}
+
 // askBelow is the ask line a pick judges a lane by: the project's quota_ask for
 // the lane's model, which is 10 unless [models."<model>"] sets it (D-391,
 // D-398). With the user's answer (--quota-ok D-n) no lane asks, so the pick
@@ -114,7 +139,7 @@ func (a *App) specQuota(ctx context.Context, p config.Project, spec, worker flow
 		}
 		candidates = append(candidates, lane)
 	}
-	picked, _, err := a.givenLane(ctx, p, spec, candidates)
+	picked, _, err := a.givenLane(ctx, p, spec, candidates, "")
 	return picked, err
 }
 
@@ -125,9 +150,10 @@ func (a *App) specQuota(ctx context.Context, p config.Project, spec, worker flow
 // to the first candidate that is not the same lane, in roster order (D-391 a,
 // D-394 i, D-405 b); with no candidate left the launch waits for the user's
 // answer, or is refused when the lane has no quota left at all. The bool
-// reports a fallback lane.
-func (a *App) givenLane(ctx context.Context, p config.Project, lane flow.Lane, candidates []config.Lane) (flow.Lane, bool, error) {
-	verdict, reading, readErr := quota.Judge(ctx, a.quotaReader(p), config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort})
+// reports a fallback lane. claudeHome is the Claude home the lane's pane runs
+// with, "" for a lane with none.
+func (a *App) givenLane(ctx context.Context, p config.Project, lane flow.Lane, candidates []config.Lane, claudeHome string) (flow.Lane, bool, error) {
+	verdict, reading, readErr := quota.Judge(ctx, a.laneReader(p, claudeHome), config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort})
 	under := quota.Under{Lane: config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort}, Reading: reading}
 	switch verdict {
 	case quota.Unchecked:
@@ -157,7 +183,7 @@ func (a *App) givenLane(ctx context.Context, p config.Project, lane flow.Lane, c
 		}
 		return lane, false, &quota.UnderError{Lanes: []quota.Under{under}}
 	}
-	picked, err := a.pickLane(ctx, p, rest)
+	picked, err := a.pickLane(ctx, p, rest, claudeHome)
 	if err != nil {
 		var ue *quota.UnderError
 		if errors.As(err, &ue) {

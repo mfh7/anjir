@@ -220,7 +220,7 @@ func TestActorGivenHarnessZeroFallsBack(t *testing.T) {
 		}
 	}
 
-	got, actor, err := e.a.fillLaneFallback(context.Background(), e.l, e.p, flow.Lane{}, "code-writer", "", nil, e.p.Roster, nil)
+	got, actor, err := e.a.fillLaneFallback(context.Background(), e.l, e.p, flow.Lane{}, "code-writer", "", nil, e.p.Roster, "", nil)
 	if err != nil {
 		t.Fatalf("fillLaneFallback: %v", err)
 	}
