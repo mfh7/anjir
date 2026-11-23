@@ -11,6 +11,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/quota/internal/claude"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/httpget"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/kenari"
+	"github.com/mfh7/anjir/v2/internal/quota/internal/liveness"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/zai"
 )
 
@@ -114,10 +115,26 @@ func openAILines(windows []chatgpt.Window, account string, readAt time.Time, sou
 // AnthropicFetcher reads the Anthropic usage endpoint with a claude lane's
 // login: the credential's own token when quota.toml gives one, else the login
 // of the profile in its config dir, read from the Keychain item or the
-// credentials file. defaultDir is the profile claude runs by default, the one
-// with the plain Keychain item. A nil client means httpget's client with a 15
-// second timeout.
+// credentials file. It does not ask the profile endpoint first. defaultDir is
+// the profile claude runs by default, the one with the plain Keychain item. A
+// nil client means httpget's client with a 15 second timeout.
 func AnthropicFetcher(client *http.Client, url, defaultDir string, kc claude.Keychain) Fetcher {
+	return anthropicFetcher(client, url, defaultDir, kc, nil)
+}
+
+// AnthropicGatedFetcher reads as AnthropicFetcher, and first asks the profile
+// endpoint through the gate: one profile GET per profile per 6 hours (v1's
+// default_fetchers, quota_lib.py:960-985), the answer kept in the gate's
+// liveness file. Only a credential with a config dir is gated; a token from a
+// quota.toml table reads without the gate.
+func AnthropicGatedFetcher(client *http.Client, url, defaultDir string, kc claude.Keychain, gate ClaudeGate) Fetcher {
+	return anthropicFetcher(client, url, defaultDir, kc, &gate)
+}
+
+// anthropicFetcher is AnthropicFetcher's body, with the gate's verdict read
+// between the login and the usage: a not usable account stops before the
+// usage GET.
+func anthropicFetcher(client *http.Client, url, defaultDir string, kc claude.Keychain, gate *ClaudeGate) Fetcher {
 	return func(ctx context.Context, c Credential) ([]Line, error) {
 		token := c.Token
 		if token == "" {
@@ -133,6 +150,9 @@ func AnthropicFetcher(client *http.Client, url, defaultDir string, kc claude.Key
 				return nil, err
 			}
 			token = login
+		}
+		if err := gate.check(ctx, c, token); err != nil {
+			return nil, err
 		}
 		windows, err := claude.Read(ctx, client, url, token)
 		if err != nil {
@@ -159,13 +179,14 @@ func AnthropicFetcher(client *http.Client, url, defaultDir string, kc claude.Key
 // DefaultFetchers returns one live fetcher per provider that has a reader. The
 // openai one reads the rollouts of home's Codex CLI on the codex lane's
 // fallback path; the anthropic one reads the login of the default Claude
-// profile under home.
+// profile under home, after the gate asks that profile's plan.
 func DefaultFetchers(home string) map[string]Fetcher {
 	return map[string]Fetcher{
-		"anthropic": AnthropicFetcher(nil, claude.URL, filepath.Join(home, ".claude"), claude.SystemKeychain),
-		"kenari":    KenariFetcher(nil, kenari.URL),
-		"openai":    OpenAIFetcher(nil, chatgpt.URL, filepath.Join(home, ".codex", "sessions")),
-		"zai":       ZaiFetcher(nil, zai.URL),
+		"anthropic": AnthropicGatedFetcher(nil, claude.URL, filepath.Join(home, ".claude"), claude.SystemKeychain,
+			ClaudeGate{URL: claude.ProfileURL, Path: liveness.Path(home)}),
+		"kenari": KenariFetcher(nil, kenari.URL),
+		"openai": OpenAIFetcher(nil, chatgpt.URL, filepath.Join(home, ".codex", "sessions")),
+		"zai":    ZaiFetcher(nil, zai.URL),
 	}
 }
 

@@ -32,8 +32,9 @@ type Builtin struct {
 	Now func() time.Time
 	// Run is passed to the override Checker; nil means os/exec.
 	Run func(ctx context.Context, argv, env []string) (string, error)
-	// StaleNote is called with the note of a stale reading, at most once per
-	// (provider, account); nil prints nothing.
+	// StaleNote is called with a note the read wants the user to see, at most
+	// once per (provider, account): a stale rollout reading, or a claude
+	// account the profile gate found not usable; nil prints nothing.
 	StaleNote func(string)
 
 	mu    sync.Mutex
@@ -208,6 +209,9 @@ func (b *Builtin) Read(ctx context.Context, lane config.Lane) (Reading, bool, er
 	}
 	lines, err := b.fetch(ctx, f, lc.creds[0], lc.source())
 	if err != nil {
+		if r, handled, nerr := b.notUsable(err, provider, lane.Harness, lc.borrowed); handled {
+			return r, true, nerr
+		}
 		return Reading{}, true, fmt.Errorf("%s: %w", viaText(provider, lane.Harness, lc.borrowed), err)
 	}
 	judged := judge(lines, b.now())
@@ -256,6 +260,12 @@ func (b *Builtin) Machine(ctx context.Context) []Line {
 				}
 				lines, err := b.fetch(ctx, f, c, lc.source())
 				if err != nil {
+					// A not usable account prints no machine line at all
+					// (v1 LANE-PRUNE, quota_lib.py:976-977); every other error
+					// names itself.
+					if errors.Is(err, ErrNotUsable) {
+						continue
+					}
 					add(false, FailedLine(lane, account, Reason(err)))
 					continue
 				}
