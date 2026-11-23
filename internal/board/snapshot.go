@@ -124,6 +124,9 @@ type Snapshot struct {
 	// idle seats). Empty when no herdr probe is available.
 	Team   []Member
 	Header Header // the data of the header line (see header.go)
+	// Providers is the state of every model with a run started today or a run
+	// still running, sorted by model (see providersOf).
+	Providers []Provider
 	// LandedToday is the number of tasks that landed since local midnight, from
 	// the merge events whose line starts "landed ".
 	LandedToday int
@@ -259,6 +262,7 @@ func buildWith(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, e
 		now = time.Now()
 	}
 	snap.LandedToday = landedToday(events, now)
+	snap.Providers = providersOf(runs, events, now)
 
 	// Build the team from the ledger (always), plus the probe for the manager and architect states
 	if l != nil {
