@@ -132,6 +132,13 @@ type Snapshot struct {
 	// Asked is when each question in Questions was asked, index for index;
 	// empty when there is no open decision.
 	Asked []time.Time
+	// SeatOdd is the newest real odd-output row of each seat pane within
+	// seatOddShowFor, the manager first, then the architect, then any other
+	// seat by name (see loadSeatOdd).
+	SeatOdd []SeatOdd
+	// ApplyLock is the owner of the repo's apply lock while its claim holds,
+	// "" when the lock is free (see applyLockOwner).
+	ApplyLock string
 }
 
 // Options configures how LoadWith reads the ledger.
@@ -255,9 +262,12 @@ func buildWith(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, e
 
 	// Build the team from the ledger (always), plus the probe for the manager and architect states
 	if l != nil {
+		roles := rolesOf(teamProject(repo))
 		snap.Team = buildTeamSection(repo, l, tasks, runs, opts.Probe, now)
 		snap.Questions, snap.Asked = loadQuestions(l)
-		if waits := seatWaits(l, rolesOf(teamProject(repo))); len(waits) > 0 {
+		snap.SeatOdd = loadSeatOdd(l, roles, now)
+		snap.ApplyLock = loadApplyLock(l, now)
+		if waits := seatWaits(l, roles); len(waits) > 0 {
 			snap.Groups[0].Waits = waits
 			snap.Empty = false
 		}
