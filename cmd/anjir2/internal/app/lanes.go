@@ -70,7 +70,7 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 		if err != nil {
 			return req, err
 		}
-		if spec, err = a.specQuota(ctx, p, spec, worker, specSeat); err != nil {
+		if spec, err = a.specQuota(ctx, l, p, spec, worker, specSeat); err != nil {
 			return req, err
 		}
 		if err := checkSeatModels(p, specSeat, spec); err != nil {
@@ -243,7 +243,7 @@ func (a *App) fillLane(ctx context.Context, l *ledger.Ledger, p config.Project, 
 	lane.Effort = lanekeys.FirstSet(lane.Effort, s.Lane.Effort)
 	if lane.Harness != "" {
 		lane.Effort = rosterEffort(p.Roster, lane)
-		picked, fellBack, err := a.givenLane(ctx, p, lane, fallback, claudeHome)
+		picked, fellBack, err := a.givenLane(ctx, l, p, lane, fallback, claudeHome)
 		if err != nil {
 			return lane, err
 		}
@@ -256,7 +256,7 @@ func (a *App) fillLane(ctx context.Context, l *ledger.Ledger, p config.Project, 
 	if len(candidates) == 0 {
 		return lane, none()
 	}
-	picked, err := a.pickLane(ctx, p, candidates, claudeHome)
+	picked, err := a.pickLane(ctx, l, p, candidates, claudeHome)
 	if err != nil {
 		return lane, err
 	}
@@ -348,7 +348,7 @@ func (a *App) fillLaneFallback(ctx context.Context, l *ledger.Ledger, p config.P
 			// an override from a flag or a seat setting wins over the actor's.
 			actorLanes[i] = config.Lane{Harness: w, Model: lanekeys.FirstSet(lane.Model, actorModel), Effort: e}
 		}
-		picked, err := a.pickLane(ctx, p, actorLanes, claudeHome)
+		picked, err := a.pickLane(ctx, l, p, actorLanes, claudeHome)
 		if err != nil {
 			return lane, "", fmt.Errorf("actor %q: %w", actor.Name, err)
 		}
@@ -384,7 +384,7 @@ func (a *App) fillLaneFallback(ctx context.Context, l *ledger.Ledger, p config.P
 	}
 	final := flow.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort}
 	if given || givenBySeat {
-		picked, fellBack, err := a.givenLane(ctx, p, final, fallback, claudeHome)
+		picked, fellBack, err := a.givenLane(ctx, l, p, final, fallback, claudeHome)
 		if err != nil {
 			return final, "", err
 		}
@@ -413,9 +413,11 @@ func (a *App) dropOffLanes(p config.Project, candidates []config.Lane) []config.
 // pickLane returns the first candidate that is at or above its ask line. Each
 // lane the check skips is reported on stderr as "skipped lane: ...", and a lane
 // whose quota cannot be read is reported as a warning and taken. claudeHome is
-// the Claude home the lane's pane runs with, "" for a lane with none.
-func (a *App) pickLane(ctx context.Context, p config.Project, lanes []config.Lane, claudeHome string) (config.Lane, error) {
-	lane, skipped, warnings, err := quota.PickLane(ctx, a.laneReader(p, claudeHome), lanes, a.askBelow(p))
+// the Claude home the lane's pane runs with, "" for a lane with none, and l is
+// the ledger the read stores a reset time in (see launchReader): a nil l stores
+// nothing.
+func (a *App) pickLane(ctx context.Context, l *ledger.Ledger, p config.Project, lanes []config.Lane, claudeHome string) (config.Lane, error) {
+	lane, skipped, warnings, err := quota.PickLane(ctx, a.launchReader(l, p, claudeHome), lanes, a.askBelow(p))
 	for _, s := range skipped {
 		fmt.Fprintf(a.stderr(), "skipped lane: %s\n", s)
 	}

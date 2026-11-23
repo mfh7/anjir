@@ -130,8 +130,9 @@ func (a *App) continueQuota(repo string, l *ledger.Ledger, p config.Project, id 
 // above its ask line is kept, and one under its line or with no quota left
 // falls back in roster order to a lane the spec seat takes (D-405), with the
 // run's one notice. With no lane left the error is the fallback's own, which
-// the run turns into the user's question.
-func (a *App) specQuota(ctx context.Context, p config.Project, spec, worker flow.Lane, specSeat string) (flow.Lane, error) {
+// the run turns into the user's question. l is the ledger the lane read stores
+// a reset time in.
+func (a *App) specQuota(ctx context.Context, l *ledger.Ledger, p config.Project, spec, worker flow.Lane, specSeat string) (flow.Lane, error) {
 	var candidates []config.Lane
 	for _, lane := range lanekeys.OtherLanes(p.Roster, worker) {
 		if checkSeatModels(p, specSeat, lane) != nil {
@@ -139,7 +140,7 @@ func (a *App) specQuota(ctx context.Context, p config.Project, spec, worker flow
 		}
 		candidates = append(candidates, lane)
 	}
-	picked, _, err := a.givenLane(ctx, p, spec, candidates, "")
+	picked, _, err := a.givenLane(ctx, l, p, spec, candidates, "")
 	return picked, err
 }
 
@@ -151,9 +152,10 @@ func (a *App) specQuota(ctx context.Context, p config.Project, spec, worker flow
 // D-394 i, D-405 b); with no candidate left the launch waits for the user's
 // answer, or is refused when the lane has no quota left at all. The bool
 // reports a fallback lane. claudeHome is the Claude home the lane's pane runs
-// with, "" for a lane with none.
-func (a *App) givenLane(ctx context.Context, p config.Project, lane flow.Lane, candidates []config.Lane, claudeHome string) (flow.Lane, bool, error) {
-	verdict, reading, readErr := quota.Judge(ctx, a.laneReader(p, claudeHome), config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort})
+// with, "" for a lane with none, and l is the ledger the read stores a reset
+// time in (see launchReader): a nil l stores nothing.
+func (a *App) givenLane(ctx context.Context, l *ledger.Ledger, p config.Project, lane flow.Lane, candidates []config.Lane, claudeHome string) (flow.Lane, bool, error) {
+	verdict, reading, readErr := quota.Judge(ctx, a.launchReader(l, p, claudeHome), config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort})
 	under := quota.Under{Lane: config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort}, Reading: reading}
 	switch verdict {
 	case quota.Unchecked:
@@ -183,7 +185,7 @@ func (a *App) givenLane(ctx context.Context, p config.Project, lane flow.Lane, c
 		}
 		return lane, false, &quota.UnderError{Lanes: []quota.Under{under}}
 	}
-	picked, err := a.pickLane(ctx, p, rest, claudeHome)
+	picked, err := a.pickLane(ctx, l, p, rest, claudeHome)
 	if err != nil {
 		var ue *quota.UnderError
 		if errors.As(err, &ue) {
