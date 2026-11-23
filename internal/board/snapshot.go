@@ -67,6 +67,9 @@ type Item struct {
 	// Apply is the text of the task's newest "apply: onto " dispatch line
 	// (internal/flow/apply.go:112); empty when it has none.
 	Apply string
+	// Stop is why the task waits for the user; the zero Stop for every task
+	// that does not (see stopOf).
+	Stop Stop
 }
 
 // Line is one event line: its kind and its text.
@@ -269,6 +272,7 @@ func item(t ledger.Task, runs []ledger.Run, events []ledger.Event) Item {
 		Stages:  Stages(t.Tier, t.Status, events),
 		Lanes:   LaneChain(events),
 		Apply:   applyLine(events),
+		Stop:    stopOf(t.Status, runs, events),
 	}
 	it.Brief, _ = BriefStage(t.Status, events)
 	if t.FinishedAt.Valid {
