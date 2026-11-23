@@ -8,8 +8,9 @@ import (
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
-// The ledger lines below are real rows, copied as they are; a comment names the
-// rows only where a test shortens a task's history.
+// The ledger lines below are real rows, copied as they are, except for two
+// worktree paths cut to /r/T-571 and /r/T-566; a comment names the rows only
+// where a test shortens a task's history.
 
 // TestStopFromStopEvent: an `anjir2 stop --outside` writes a stop line before it
 // signals, and that line is the WHY; the cause and the tip come along. The
@@ -19,7 +20,7 @@ func TestStopFromStopEvent(t *testing.T) {
 		{ID: 6165, Task: "T-571", Time: "2026-11-21T22:24:53Z", Kind: "checkpoint", Line: `{"stage":"tested","sha":"9e9c7cbc3b05804370832f7626f1a09ae2bed365","harness":"pi","model":"kenari/deepseek-v4-1-flash","fix_used":false}`},
 		{ID: 6186, Task: "T-571", Time: "2026-11-21T22:39:00Z", Kind: "stop", Line: "stop (outside): SIGTERM to client pid 80902: user USR-2498: no board UI change from words only; mockup first, execute only after the user approves the mockup"},
 		{ID: 6187, Task: "T-571", Time: "2026-11-21T22:39:00Z", Kind: "cause", Line: "outside"},
-		{ID: 6188, Task: "T-571", Time: "2026-11-21T22:39:00Z", Kind: "escalate", Line: "cancelled while waiting for the worker report; worktree kept at /Users/farhan/.anjir2/worktrees/anjir2-9f73bfda/T-571"},
+		{ID: 6188, Task: "T-571", Time: "2026-11-21T22:39:00Z", Kind: "escalate", Line: "cancelled while waiting for the worker report; worktree kept at /r/T-571"},
 	}
 	want := Stop{
 		Why:          "user USR-2498: no board UI change from words only; mockup first, execute only after the user approves the mockup",
@@ -41,7 +42,7 @@ func TestStopFromStopEvent(t *testing.T) {
 // event is T-566's row 6092.
 func TestStopFromEscalate(t *testing.T) {
 	events := []ledger.Event{
-		{ID: 6092, Task: "T-566", Time: "2026-11-21T19:41:33Z", Kind: "escalate", Line: `provider error: "The ChatGPT user has reached their Subscription Sharing usage limit. Ask the use"; no reviewer lane left (tried: pi/openai/gpt-6.1-sol); worktree kept; worktree kept at /Users/farhan/.anjir2/worktrees/anjir2-9f73bfda/T-566`},
+		{ID: 6092, Task: "T-566", Time: "2026-11-21T19:41:33Z", Kind: "escalate", Line: `provider error: "The ChatGPT user has reached their Subscription Sharing usage limit. Ask the use"; no reviewer lane left (tried: pi/openai/gpt-6.1-sol); worktree kept; worktree kept at /r/T-566`},
 	}
 	want := Stop{
 		Why:          `provider error: "The ChatGPT user has reached their Subscription Sharing usage limit. Ask the use"; no reviewer lane left`,
