@@ -170,13 +170,18 @@ func TestRunFallbackNotifiesUserOnce(t *testing.T) {
 func TestQuotaYes(t *testing.T) {
 	for _, answer := range []string{
 		"yes", "y", "ya", "iya", "ok", "oke", "boleh", "lanjut", "setuju",
+		"lanjutkan", "silakan",
 		"Yes.", "ya, lanjut", "OK!", `"iya" translation (added): yes`,
+		"Silakan.", "lanjutkan, gas",
 	} {
 		if !quotaYes(answer) {
 			t.Errorf("quotaYes(%q) = false, want true", answer)
 		}
 	}
-	for _, answer := range []string{"no", "tidak", "nanti dulu", "yesterday", "gas", "", " "} {
+	for _, answer := range []string{
+		"no", "tidak", "nanti dulu", "yesterday", "gas", "", " ",
+		"jalan", "mulai", "jalan dulu nanti",
+	} {
 		if quotaYes(answer) {
 			t.Errorf("quotaYes(%q) = true, want false", answer)
 		}

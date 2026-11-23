@@ -66,6 +66,7 @@ func (a *App) checkQuotaOK(l *ledger.Ledger, prefix string) (int64, error) {
 var quotaYesWords = map[string]bool{
 	"yes": true, "y": true, "ya": true, "iya": true, "ok": true,
 	"oke": true, "boleh": true, "lanjut": true, "setuju": true,
+	"lanjutkan": true, "silakan": true,
 }
 
 // quotaYes reports whether answer's first word is one of quotaYesWords.
