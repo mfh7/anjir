@@ -70,6 +70,10 @@ type Item struct {
 	// Stop is why the task waits for the user; the zero Stop for every task
 	// that does not (see stopOf).
 	Stop Stop
+	// Odd is the newest odd behaviour the watchdog saw in the pane of the
+	// task's running run; the zero OddMark for every task without one (see
+	// oddMarkOf).
+	Odd OddMark
 }
 
 // Line is one event line: its kind and its text.
@@ -125,6 +129,9 @@ type Snapshot struct {
 	LandedToday int
 	// Questions are the open decisions, one line each (see QuestionLines).
 	Questions []string
+	// Asked is when each question in Questions was asked, index for index;
+	// empty when there is no open decision.
+	Asked []time.Time
 }
 
 // Options configures how LoadWith reads the ledger.
@@ -249,7 +256,7 @@ func buildWith(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, e
 	// Build the team from the ledger (always), plus the probe for the manager and architect states
 	if l != nil {
 		snap.Team = buildTeamSection(repo, l, tasks, runs, opts.Probe, now)
-		snap.Questions = loadQuestions(l)
+		snap.Questions, snap.Asked = loadQuestions(l)
 		if waits := seatWaits(l, rolesOf(teamProject(repo))); len(waits) > 0 {
 			snap.Groups[0].Waits = waits
 			snap.Empty = false
@@ -273,6 +280,7 @@ func item(t ledger.Task, runs []ledger.Run, events []ledger.Event) Item {
 		Lanes:   LaneChain(events),
 		Apply:   applyLine(events),
 		Stop:    stopOf(t.Status, runs, events),
+		Odd:     oddMarkOf(t.Status, runs, events),
 	}
 	it.Brief, _ = BriefStage(t.Status, events)
 	if t.FinishedAt.Valid {

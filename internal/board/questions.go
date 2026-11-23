@@ -3,6 +3,7 @@ package board
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
@@ -20,11 +21,24 @@ func QuestionLines(decisions []ledger.Decision) []string {
 	return lines
 }
 
-// loadQuestions reads the open questions from l; a read error shows none.
-func loadQuestions(l *ledger.Ledger) []string {
+// questionTimes is when each open decision was asked, in the order of
+// QuestionLines.
+func questionTimes(decisions []ledger.Decision) []time.Time {
+	var times []time.Time
+	for _, d := range decisions {
+		if d.Open {
+			times = append(times, d.Time)
+		}
+	}
+	return times
+}
+
+// loadQuestions reads the open questions and their times from l; a read error
+// shows none. One read serves both, so a question and its time line up.
+func loadQuestions(l *ledger.Ledger) ([]string, []time.Time) {
 	ds, err := l.Decisions()
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	return QuestionLines(ds)
+	return QuestionLines(ds), questionTimes(ds)
 }

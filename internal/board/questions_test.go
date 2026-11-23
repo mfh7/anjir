@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
@@ -23,5 +24,59 @@ func TestQuestionLinesOnlyOpenOnOneLine(t *testing.T) {
 	}
 	if got := QuestionLines(nil); len(got) != 0 {
 		t.Errorf("got %q for none", got)
+	}
+}
+
+// TestQuestionTimes: Asked holds one time per question, index for index, and
+// skips the answered decision between them.
+func TestQuestionTimes(t *testing.T) {
+	ds := []ledger.Decision{
+		{ID: 1, Time: time.Date(2026, time.November, 21, 19, 0, 0, 0, time.UTC), Question: "a", Open: true},
+		{ID: 2, Time: time.Date(2026, time.November, 21, 19, 5, 0, 0, time.UTC), Question: "done", Answer: "x"},
+		{ID: 3, Time: time.Date(2026, time.November, 21, 19, 10, 0, 0, time.UTC), Question: "b\nc", Open: true},
+	}
+	want := []time.Time{ds[0].Time, ds[2].Time}
+	if got := questionTimes(ds); !reflect.DeepEqual(got, want) {
+		t.Errorf("questionTimes = %v, want %v", got, want)
+	}
+	if got := questionTimes(nil); len(got) != 0 {
+		t.Errorf("questionTimes(nil) = %v, want none", got)
+	}
+
+	// A real ledger read: the questions and their times line up one for one.
+	repo := t.TempDir()
+	l, err := ledger.Open(filepath.Join(repo, ".anjir2", "ledger.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	answered, err := l.AddOpenDecision("answered?", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.AnswerDecision(answered, "yes", "user"); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{"first?", "second?"} {
+		if _, err := l.AddOpenDecision(q, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lines, asked := loadQuestions(l)
+	if len(lines) != 2 || len(asked) != len(lines) {
+		t.Fatalf("loadQuestions = %q, %v; want two questions and two times", lines, asked)
+	}
+	ds, err = l.Decisions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var openTimes []time.Time
+	for _, d := range ds {
+		if d.Open {
+			openTimes = append(openTimes, d.Time)
+		}
+	}
+	if !reflect.DeepEqual(asked, openTimes) {
+		t.Errorf("Asked = %v, want %v", asked, openTimes)
 	}
 }
