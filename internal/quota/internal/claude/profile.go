@@ -1,0 +1,140 @@
+package claude
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+
+	"github.com/mfh7/anjir/v2/internal/quota/internal/httpget"
+)
+
+// ProfileURL is the Anthropic profile endpoint (v1 CLAUDE_PROFILE_URL, "from the
+// CLI binary; undocumented"). The plan behind a login lives here, not in the
+// usage endpoint.
+const ProfileURL = "https://api.anthropic.com/api/oauth/profile"
+
+// noVerdict is the one text of every "this body answers nothing" case, so a
+// caller can tell a shape failure from a JSON syntax error.
+const noVerdict = "claude profile has no verdict"
+
+// Standing is whether the profile of a login may start work, and the reason it
+// may not. A usable standing carries no reason.
+type Standing struct {
+	Usable bool
+	Reason string
+}
+
+// ReadProfile fetches the profile and classifies it. It sends the token as the
+// one Bearer header v1 sends and never refreshes it: a 401 or a 429 is the
+// *httpget.StatusError it is, and no error quotes the token or the body.
+func ReadProfile(ctx context.Context, c *http.Client, url, token string) (Standing, error) {
+	body, err := httpget.Get(ctx, c, url, "Authorization", "Bearer "+token)
+	if err != nil {
+		return Standing{}, err
+	}
+	return ClassifyProfile(body)
+}
+
+// ClassifyProfile applies v1's R1 rule (classify_claude_profile,
+// quota_lib.py:372-391): a cancel without Max or Pro is not usable, and every
+// field the rule reads has to be there with its type. Anything else is no
+// answer, never a guess.
+func ClassifyProfile(body []byte) (Standing, error) {
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(body, &top); err != nil {
+		if isSyntaxError(err) {
+			return Standing{}, err
+		}
+		return Standing{}, shapeError(noVerdict)
+	}
+	if top == nil {
+		return Standing{}, shapeError(noVerdict)
+	}
+	org, ok := profileObject(top["organization"])
+	if !ok {
+		return Standing{}, shapeError(noVerdict)
+	}
+	account, ok := profileObject(top["account"])
+	if !ok {
+		return Standing{}, shapeError(noVerdict)
+	}
+	status, ok := profileString(org, "subscription_status")
+	if !ok {
+		return Standing{}, shapeError(noVerdict)
+	}
+	hasMax, ok := profileBool(account, "has_claude_max")
+	if !ok {
+		return Standing{}, shapeError(noVerdict)
+	}
+	hasPro, ok := profileBool(account, "has_claude_pro")
+	if !ok {
+		return Standing{}, shapeError(noVerdict)
+	}
+	if status != "active" && !hasMax && !hasPro {
+		reason := "subscription_status=" + safeReason(status)
+		if billing, ok := profileString(org, "billing_type"); ok {
+			reason += " billing_type=" + safeReason(billing)
+		}
+		return Standing{Usable: false, Reason: reason}, nil
+	}
+	return Standing{Usable: true}, nil
+}
+
+// profileObject reads one value as an object. A missing key and a JSON null both
+// fail, as v1's isinstance check does.
+func profileObject(raw json.RawMessage) (map[string]json.RawMessage, bool) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
+		return nil, false
+	}
+	return fields, true
+}
+
+// profileString reads one value as a JSON string. A null, a number and a bool
+// fail.
+func profileString(fields map[string]json.RawMessage, name string) (string, bool) {
+	raw, ok := fields[name]
+	if !ok {
+		return "", false
+	}
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return "", false
+	}
+	s, ok := v.(string)
+	return s, ok
+}
+
+// profileBool reads one value as a JSON bool. A null is not a bool.
+func profileBool(fields map[string]json.RawMessage, name string) (bool, bool) {
+	raw, ok := fields[name]
+	if !ok {
+		return false, false
+	}
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return false, false
+	}
+	b, ok := v.(bool)
+	return b, ok
+}
+
+// safeReason narrows a value the server wrote before it goes into a reason,
+// which ends up on a terminal line: 1 to 64 bytes of [A-Za-z0-9_.-], or the
+// word "other". v1 writes the text raw; the narrowing only ever replaces
+// server text that could carry an escape sequence.
+func safeReason(s string) string {
+	if len(s) == 0 || len(s) > 64 {
+		return "other"
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c >= '0' && c <= '9':
+		case c == '_', c == '.', c == '-':
+		default:
+			return "other"
+		}
+	}
+	return s
+}
