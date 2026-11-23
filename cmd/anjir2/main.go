@@ -69,6 +69,9 @@ Commands:
   close T-n [--cause brief|scope|design|writer|outside] "<reason>"
                              close a stopped or open task with a reason; --cause
                              records the cause of a stopped task
+  close T-n --landed <sha> "<reason>"
+                             mark an open, stopped or ready task done whose work you landed by hand; <sha>
+                             must be on the base branch (local refs, no fetch)
   stop T-n [--outside] "<reason>"
                              stop a running task: SIGTERM to its client, which records it stopped;
                              --outside: the stop is not the work's fault (cause outside), so
