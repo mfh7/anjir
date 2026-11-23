@@ -4,11 +4,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
-// scopeCheckRepo writes a temp repository with the given files and a
-// project.toml that holds test_cmd and the given extra text.
+// scopeCheckRepo writes a temp repository with the given files, committed, and
+// a project.toml that holds test_cmd and the given extra text.
 func scopeCheckRepo(t *testing.T, files map[string]string, extra string) string {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
@@ -23,7 +24,24 @@ func scopeCheckRepo(t *testing.T, files map[string]string, extra string) string 
 			t.Fatal(err)
 		}
 	}
+	scopeGit(t, dir, "init", "-b", "main")
+	scopeGit(t, dir, "config", "user.name", "Test")
+	scopeGit(t, dir, "config", "user.email", "test@example.com")
+	scopeGit(t, dir, "add", "-A")
+	scopeGit(t, dir, "commit", "-m", "base")
 	return dir
+}
+
+// scopeWrite writes a repository-relative file without adding it to git.
+func scopeWrite(t *testing.T, repo, name, content string) {
+	t.Helper()
+	p := filepath.Join(repo, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // scopeRule is one [[scope.require]] entry with the given paths.
@@ -72,6 +90,100 @@ func TestCheckScopeRefusesMissingEntry(t *testing.T) {
 	want := "scope: internal/app/missing.go does not exist; list it in --new if the ticket creates it"
 	if err.Error() != want {
 		t.Errorf("error = %q, want %q", err, want)
+	}
+}
+
+// TestCheckScopeRefusesUntrackedEntry: a path that sits in the checkout but
+// that git does not track is refused, because the task's worktree will not hold
+// it.
+func TestCheckScopeRefusesUntrackedEntry(t *testing.T) {
+	repo := scopeCheckRepo(t, map[string]string{"internal/app/app.go": "package app\n"}, "")
+	scopeWrite(t, repo, "internal/app/notes.md", "notes\n")
+	_, err := CheckScope(repo, "add internal/app/notes.md", []string{"internal/app/notes.md"}, nil)
+	if err == nil {
+		t.Fatal("CheckScope accepted an untracked scope entry")
+	}
+	want := "scope: internal/app/notes.md is not tracked by git, so the task's worktree will not hold it; commit it or drop it from --scope"
+	if err.Error() != want {
+		t.Errorf("error = %q, want %q", err, want)
+	}
+}
+
+// TestCheckScopeRefusesIgnoredEntry is the T-646 case: a file the checkout
+// holds and .git/info/exclude hides was in --scope, the run accepted it, and
+// the task's worktree did not hold it.
+func TestCheckScopeRefusesIgnoredEntry(t *testing.T) {
+	repo := scopeCheckRepo(t, map[string]string{"internal/app/app.go": "package app\n"}, "")
+	scopeWrite(t, repo, "docs/plan.md", "plan\n")
+	exclude := filepath.Join(repo, ".git", "info", "exclude")
+	if err := os.WriteFile(exclude, []byte("docs/plan.md\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := scopeGit(t, repo, "check-ignore", "docs/plan.md"); got != "docs/plan.md" {
+		t.Fatalf("git check-ignore = %q, want docs/plan.md", got)
+	}
+	scope := []string{"docs/plan.md", "internal/missing.go"}
+	want := []string{
+		"scope: docs/plan.md is not tracked by git, so the task's worktree will not hold it; commit it or drop it from --scope",
+		"scope: internal/missing.go does not exist; list it in --new if the ticket creates it",
+	}
+	errs, _, err := Findings(repo, "add docs/plan.md", scope, nil)
+	if err != nil {
+		t.Fatalf("Findings: %v", err)
+	}
+	if !slices.Equal(errs, want) {
+		t.Errorf("errs = %q, want %q", errs, want)
+	}
+	if _, err := CheckScope(repo, "add docs/plan.md", scope, nil); err == nil || err.Error() != want[0] {
+		t.Errorf("CheckScope error = %v, want %q", err, want[0])
+	}
+}
+
+// TestCheckScopeDirectoryEntryTracked: a directory entry counts as tracked when
+// one tracked file sits under it, so an untracked neighbour does not refuse the
+// run.
+func TestCheckScopeDirectoryEntryTracked(t *testing.T) {
+	repo := scopeCheckRepo(t, map[string]string{"internal/app/app.go": "package app\n"}, "")
+	scopeWrite(t, repo, "internal/app/notes.md", "notes\n")
+	if _, err := CheckScope(repo, "change internal/app", []string{"internal/app"}, nil); err != nil {
+		t.Errorf("CheckScope on a directory with a tracked file: %v", err)
+	}
+	scopeWrite(t, repo, "internal/scratch/one.go", "package scratch\n")
+	scopeWrite(t, repo, "internal/scratch/two.go", "package scratch\n")
+	_, err := CheckScope(repo, "change internal/scratch", []string{"internal/scratch"}, nil)
+	if err == nil {
+		t.Fatal("CheckScope accepted a directory that holds only untracked files")
+	}
+	want := "scope: internal/scratch is not tracked by git, so the task's worktree will not hold it; commit it or drop it from --scope"
+	if err.Error() != want {
+		t.Errorf("error = %q, want %q", err, want)
+	}
+}
+
+// TestCheckScopeUntrackedInNewAccepted: an entry under --new still passes
+// untracked, as it always did.
+func TestCheckScopeUntrackedInNewAccepted(t *testing.T) {
+	repo := scopeCheckRepo(t, map[string]string{"internal/app/app.go": "package app\n"}, "")
+	scopeWrite(t, repo, "internal/foo/foo.go", "package foo\n")
+	if _, err := CheckScope(repo, "create internal/foo/foo.go", []string{"internal/foo/foo.go"}, []string{"internal/foo/foo.go"}); err != nil {
+		t.Errorf("CheckScope: %v", err)
+	}
+}
+
+// TestCheckScopeGitFailure: a checkout git cannot read is a finding of its own,
+// so the run stops with the cause named instead of guessing.
+func TestCheckScopeGitFailure(t *testing.T) {
+	repo := scopeCheckRepo(t, map[string]string{"internal/app/app.go": "package app\n"}, "")
+	if err := os.RemoveAll(filepath.Join(repo, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	_, err := CheckScope(repo, "change internal/app/app.go", []string{"internal/app/app.go"}, nil)
+	if err == nil {
+		t.Fatal("CheckScope accepted a checkout git cannot read")
+	}
+	want := "scope: check whether internal/app/app.go is tracked: "
+	if !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("error = %q, want the prefix %q", err, want)
 	}
 }
 

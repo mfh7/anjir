@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/gitx"
 )
 
 // scopeMaxWarningLines caps the named-path warnings; the tail becomes a count.
@@ -21,9 +22,9 @@ const scopeMaxWarningLines = 20
 var scopeLineSuffix = regexp.MustCompile(`:\d+(?:[-:]\d+)?$`)
 
 // CheckScope checks a task's --scope against the repository before a flow
-// starts: a missing entry needs --new, a project rule may need another path.
-// It returns the first finding, so a run stops where it always did; Findings
-// lists them all.
+// starts: an entry must be tracked, a missing entry needs --new, a project rule
+// may need another path. It returns the first finding, so a run stops where it
+// always did; Findings lists them all.
 func CheckScope(repo, task string, scope, newPaths []string) (warnings []string, err error) {
 	errs, warnings, err := Findings(repo, task, scope, newPaths)
 	switch {
@@ -36,16 +37,26 @@ func CheckScope(repo, task string, scope, newPaths []string) (warnings []string,
 }
 
 // Findings runs CheckScope's checks without stopping at the first one, so a
-// brief check can list them all: every missing entry, every --new outside
-// --scope, then every project [[scope.require]] miss, in run's order and with
-// run's texts. err is the project config load. The named-path warnings come
-// only when no finding stopped the run, as CheckScope always printed them.
+// brief check can list them all: every entry that is missing or that git does
+// not track, every --new outside --scope, then every project [[scope.require]]
+// miss, in run's order and with run's texts. err is the project config load.
+// The named-path warnings come only when no finding stopped the run, as
+// CheckScope always printed them.
 func Findings(repo, task string, scope, newPaths []string) (errs, warnings []string, err error) {
 	if len(scope) == 0 {
 		return nil, nil, nil
 	}
 	for _, e := range scope {
-		if !scopePathExists(repo, e) && !scopeUnder(newPaths, e) {
+		if scopeUnder(newPaths, e) {
+			continue
+		}
+		tracked, trackErr := gitx.Tracked(repo, e)
+		switch {
+		case trackErr != nil:
+			errs = append(errs, fmt.Sprintf("scope: check whether %s is tracked: %v", e, trackErr))
+		case !tracked && scopePathExists(repo, e):
+			errs = append(errs, fmt.Sprintf("scope: %s is not tracked by git, so the task's worktree will not hold it; commit it or drop it from --scope", e))
+		case !tracked:
 			errs = append(errs, fmt.Sprintf("scope: %s does not exist; list it in --new if the ticket creates it", e))
 		}
 	}

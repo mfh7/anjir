@@ -416,6 +416,36 @@ func TestBriefCheckScopeLinesMatchRun(t *testing.T) {
 	}
 }
 
+// TestBriefCheckUntrackedScopeMatchesRun: an ignored file in --scope is one
+// FAIL line of the brief check, and run refuses it with the same text.
+func TestBriefCheckUntrackedScopeMatchesRun(t *testing.T) {
+	repo := briefRepo(t)
+	p := filepath.Join(repo, "docs", "plan.md")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("plan\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".git", "info", "exclude"), []byte("docs/plan.md\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	text := briefQuestions + "The task reads docs/plan.md.\n" +
+		`anjir2 run "do it" --scope docs/plan.md` + "\n"
+	path := writeBrief(t, text)
+	code, out, errOut := executeBoth(t, "brief", "check", path)
+	if code != 1 {
+		t.Fatalf("exit code = %d, want 1\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
+	}
+	want := "scope: docs/plan.md is not tracked by git, so the task's worktree will not hold it; commit it or drop it from --scope"
+	if !strings.Contains(out, "FAIL  "+want) {
+		t.Errorf("stdout lacks %q:\n%s", "FAIL  "+want, out)
+	}
+	if got := runErrText(t, want, "--scope", "docs/plan.md"); got != want {
+		t.Errorf("run error = %q, want %q", got, want)
+	}
+}
+
 // runErrText is the error cmdRun returns for the given words.
 func runErrText(t *testing.T, words ...string) string {
 	t.Helper()

@@ -78,6 +78,7 @@ func TestBriefCheckScopeWarnsOnly(t *testing.T) {
 	writeProject(t, repo, "true", t.TempDir())
 	writeRepoFile(t, repo, "internal/app/app.go", "package app\n")
 	writeRepoFile(t, repo, "internal/other/other.go", "package other\n")
+	commitAll(t, repo, "scope files")
 	text := scopeBrief("internal/app and internal/other/other.go", "--scope internal/app")
 	rep, err := app.BriefCheck(repo, text, launchReturning(app.BriefLaunch{
 		Scope: []string{"internal/app"},
@@ -91,6 +92,29 @@ func TestBriefCheckScopeWarnsOnly(t *testing.T) {
 	}
 	if rep.Findings() != 0 {
 		t.Errorf("Report.Findings() = %d, want none", rep.Findings())
+	}
+}
+
+// TestBriefCheckScopeUntracked: a scope entry git does not track is one FAIL
+// line with run's refusal text, so the brief and the launch agree.
+func TestBriefCheckScopeUntracked(t *testing.T) {
+	repo := initRepo(t)
+	writeProject(t, repo, "true", t.TempDir())
+	writeRepoFile(t, repo, "internal/app/notes.md", "notes\n")
+	text := scopeBrief("internal/app/notes.md", "--scope internal/app/notes.md")
+	rep, err := app.BriefCheck(repo, text, launchReturning(app.BriefLaunch{
+		Scope: []string{"internal/app/notes.md"},
+	}))
+	if err != nil {
+		t.Fatalf("BriefCheck: %v", err)
+	}
+	want := "scope: internal/app/notes.md is not tracked by git, so the task's worktree will not hold it; commit it or drop it from --scope"
+	got := lineTexts(rep, "FAIL")
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("findings = %q, want [%q]", got, want)
+	}
+	if rep.Findings() != 1 {
+		t.Errorf("Report.Findings() = %d, want 1", rep.Findings())
 	}
 }
 
