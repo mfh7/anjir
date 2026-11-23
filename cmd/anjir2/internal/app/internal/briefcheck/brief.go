@@ -78,6 +78,23 @@ func checkQuestions(lines []string) []Line {
 	return out
 }
 
+// isQuestionsHeading reports whether line is the heading of the Brief
+// questions section: the whole line, with a trailing \r dropped.
+func isQuestionsHeading(line string) bool {
+	return strings.TrimSuffix(line, "\r") == questionsHeading
+}
+
+// IsBrief reports whether text is a brief: some line of it is the Brief
+// questions heading, tested exactly as questionAnswers tests it.
+func IsBrief(text string) bool {
+	for _, line := range strings.Split(text, "\n") {
+		if isQuestionsHeading(line) {
+			return true
+		}
+	}
+	return false
+}
+
 // questionAnswer is one answer of the section: its number and its text, with
 // the continuation lines joined by a space.
 type questionAnswer struct {
@@ -94,7 +111,7 @@ type questionAnswer struct {
 func questionAnswers(lines []string) (answers []questionAnswer, found bool) {
 	start := -1
 	for i, line := range lines {
-		if strings.TrimSuffix(line, "\r") == questionsHeading {
+		if isQuestionsHeading(line) {
 			start = i
 			break
 		}

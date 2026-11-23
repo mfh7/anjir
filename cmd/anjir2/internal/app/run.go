@@ -24,11 +24,12 @@ var architectFeedInterval = 3 * time.Second
 
 // Run drives one task through its tier. It loads the project config, fills
 // the worker lane (and for the reviewed tier the reviewer lane) from the
-// request, the ledger settings and the roster, refuses a dirty repository
-// before anything is recorded, and hands everything to flow.Run with the real
-// wiring (gitx for git, herdr over the CLI for panes, the loaded harness
-// table, the report inbox under .anjir2, the running executable). It returns
-// the task ID, also on handled failures, like flow.Run.
+// request, the ledger settings and the roster, refuses a brief that no
+// architect OK names and a dirty repository before anything is recorded, and
+// hands everything to flow.Run with the real wiring (gitx for git, herdr over
+// the CLI for panes, the loaded harness table, the report inbox under .anjir2,
+// the running executable). It returns the task ID, also on handled failures,
+// like flow.Run.
 func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, error) {
 	a.beginRun(repo)
 	p, err := config.Load(repo)
@@ -60,6 +61,14 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 			return "", err
 		}
 		l.SetNewTaskDecision(decision)
+	}
+
+	// A brief needs the architect's OK naming its sha256 before anything is
+	// recorded; a plain task is never checked, and a repository without an
+	// architect pane is never refused. This guard is not the lane guard, so
+	// the override refusal above still comes first.
+	if err := a.checkBriefOK(l, req.Prompt); err != nil {
+		return "", err
 	}
 
 	// The user's own answer to a quota question lets this one run go under its

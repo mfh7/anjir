@@ -20,6 +20,31 @@ const questionsSection = `## Brief questions
 10 Acceptance: ten
 `
 
+// TestIsBrief: the heading is the whole line, with a trailing \r dropped;
+// an indented or decorated line, or a line that merely mentions the words, is
+// not a brief.
+func TestIsBrief(t *testing.T) {
+	tests := []struct {
+		name string
+		text string
+		want bool
+	}{
+		{"heading line", "# a brief\n\n" + questionsSection, true},
+		{"heading with \\r", "# a brief\r\n\r\n" + questionsHeading + "\r\n\r\n1 Goal: one\r\n", true},
+		{"indented heading", "  " + questionsHeading + "\n\n1 Goal: one\n", false},
+		{"decorated heading", questionsHeading + ":\n\n1 Goal: one\n", false},
+		{"words inside a line", "ask about the " + questionsHeading + " section\n", false},
+		{"empty", "", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := IsBrief(tc.text); got != tc.want {
+				t.Errorf("IsBrief(%q) = %v, want %v", tc.text, got, tc.want)
+			}
+		})
+	}
+}
+
 // TestBriefQuestionsTenAnswers: a section with answers 1 to 10 gives one ok
 // line and no finding.
 func TestBriefQuestionsTenAnswers(t *testing.T) {
