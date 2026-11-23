@@ -63,6 +63,24 @@ func TestPiSourcesShape(t *testing.T) {
 	}
 }
 
+// TestClaudeSourcesShape: the built-in claude source is the default Claude
+// Code profile and nothing else.
+func TestClaudeSourcesShape(t *testing.T) {
+	home := "/h"
+	got := ClaudeSources(home)
+	if len(got) != 1 || len(got["anthropic"]) != 1 {
+		t.Fatalf("got %v, want anthropic.claude only", got)
+	}
+	src, ok := got["anthropic"]["claude"]
+	if !ok {
+		t.Fatalf("anthropic: no claude source: %v", got["anthropic"])
+	}
+	want := CredentialSource{ConfigDirs: []string{filepath.Join(home, ".claude")}}
+	if !sameSource(src, want) {
+		t.Fatalf("anthropic.claude = %+v, want %+v", src, want)
+	}
+}
+
 func TestCodexSourcesShape(t *testing.T) {
 	home := "/h"
 	got := CodexSources(home)
@@ -86,8 +104,12 @@ func TestCodexSourcesShape(t *testing.T) {
 	}
 
 	all := DefaultSources(home)
-	if len(all) != 3 {
-		t.Fatalf("got %d providers, want kenari, zai and openai only: %v", len(all), all)
+	if len(all) != 4 {
+		t.Fatalf("got %d providers, want kenari, zai, openai and anthropic only: %v", len(all), all)
+	}
+	wantClaude := CredentialSource{ConfigDirs: []string{filepath.Join(home, ".claude")}}
+	if claudeSrc, ok := all["anthropic"]["claude"]; !ok || !sameSource(claudeSrc, wantClaude) {
+		t.Fatalf("default anthropic = %v, want the default Claude Code profile", all["anthropic"])
 	}
 	for _, provider := range []string{"kenari", "zai"} {
 		wantPi := CredentialSource{File: filepath.Join(home, ".pi", "agent", "models.json"), Token: "providers." + provider + ".apiKey", PiKey: true}
@@ -105,9 +127,10 @@ func TestCodexSourcesShape(t *testing.T) {
 		for harness := range harnesses {
 			switch {
 			case provider == "openai" && (harness == "codex" || harness == "pi"):
+			case provider == "anthropic" && harness == "claude":
 			case (provider == "kenari" || provider == "zai") && harness == "pi":
 			default:
-				t.Fatalf("default sources carry %s.%s, want openai.codex, openai.pi, kenari.pi and zai.pi", provider, harness)
+				t.Fatalf("default sources carry %s.%s, want openai.codex, openai.pi, kenari.pi, zai.pi and anthropic.claude", provider, harness)
 			}
 		}
 	}

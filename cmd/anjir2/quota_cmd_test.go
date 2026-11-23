@@ -67,9 +67,12 @@ func TestQuotaMachineNoReaders(t *testing.T) {
 }
 
 // quotaFailed is the failed machine line of one lane in a home with no login
-// at all. openai has two built-in logins, so it gets one row each.
+// at all. openai has two built-in logins, so it gets one row each; the claude
+// lane reads the default Claude Code profile, so its row names that account.
 func quotaFailed(lane string) string {
 	switch lane {
+	case "claude":
+		return "lane=claude account=claude:a window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=no-key"
 	case "kenari":
 		return "lane=kenari account=pi window=5h used_pct=- remaining_rp=- resets=- read_at=- source=- state=unknown reason=no-key"
 	case "zai":
@@ -84,12 +87,13 @@ func quotaFailed(lane string) string {
 func TestQuotaPlainAndUsage(t *testing.T) {
 	quotaHome(t, "")
 	code, out, _ := executeBoth(t, "quota")
-	// claude has no reader yet; the two openai logins, kenari's and zai's are
-	// missing from this home, so pi's rows are the three no-key ones.
-	if code != 0 || strings.Count(out, "unreadable (no-reader)") != 1 ||
+	// The claude lane has a reader now but no login in this home, and the two
+	// openai logins, kenari's and zai's are missing too, so pi's rows are the
+	// three no-key ones.
+	if code != 0 || strings.Count(out, "unreadable (no-reader)") != 0 ||
 		strings.Count(out, "pi: unreadable (no-key)") != 3 ||
 		strings.Count(out, "chatgpt codex: unreadable (no-key)") != 1 ||
-		!strings.HasPrefix(out, "claude -: unreadable") {
+		!strings.HasPrefix(out, "claude claude:a: unreadable (no-key)") {
 		t.Errorf("plain: code %d out %q", code, out)
 	}
 	for _, args := range [][]string{{"quota", "extra"}, {"quota", "--bad"}} {

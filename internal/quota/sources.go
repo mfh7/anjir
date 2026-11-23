@@ -27,16 +27,28 @@ func CodexSources(home string) Builtins {
 	}
 }
 
-// DefaultSources returns every built-in source: pi's and the Codex CLI's,
-// merged per provider and harness.
+// ClaudeSources returns the built-in credential source of a claude lane: the
+// default Claude Code profile, which is the one with the plain Keychain item. A
+// machine with more profiles names them in quota.toml config_dirs, which
+// replaces this source whole.
+func ClaudeSources(home string) Builtins {
+	return Builtins{
+		"anthropic": {"claude": {ConfigDirs: []string{filepath.Join(home, ".claude")}}},
+	}
+}
+
+// DefaultSources returns every built-in source: pi's, the Codex CLI's and the
+// default Claude Code profile's, merged per provider and harness.
 func DefaultSources(home string) Builtins {
 	out := PiSources(home)
-	for provider, harnesses := range CodexSources(home) {
-		if out[provider] == nil {
-			out[provider] = map[string]CredentialSource{}
-		}
-		for harness, src := range harnesses {
-			out[provider][harness] = src
+	for _, extra := range []Builtins{CodexSources(home), ClaudeSources(home)} {
+		for provider, harnesses := range extra {
+			if out[provider] == nil {
+				out[provider] = map[string]CredentialSource{}
+			}
+			for harness, src := range harnesses {
+				out[provider][harness] = src
+			}
 		}
 	}
 	return out

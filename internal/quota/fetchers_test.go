@@ -3,6 +3,7 @@ package quota
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/quota/internal/claude"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/httpget"
 )
 
@@ -24,6 +26,7 @@ type quotaServer struct {
 	mu    sync.Mutex
 	calls int
 	auth  string
+	auths []string
 }
 
 func newQuotaServer(t *testing.T, body string) *quotaServer {
@@ -33,6 +36,7 @@ func newQuotaServer(t *testing.T, body string) *quotaServer {
 		s.mu.Lock()
 		s.calls++
 		s.auth = r.Header.Get("Authorization")
+		s.auths = append(s.auths, s.auth)
 		s.mu.Unlock()
 		io.WriteString(w, body)
 	}))
@@ -44,6 +48,13 @@ func (s *quotaServer) seen() (int, string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.calls, s.auth
+}
+
+// tokens returns the Authorization header of every call, oldest first.
+func (s *quotaServer) tokens() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.auths...)
 }
 
 // kenariBody is the shape kenari.id answers with, in fake values: a month and a
@@ -359,6 +370,174 @@ func TestOpenAIFetcherRolloutCodexOnly(t *testing.T) {
 	}
 }
 
+// claudeBody is the shape api.anthropic.com/api/oauth/usage answers with, in
+// fake values. The week window is written first, so a parse in body order fails
+// the 5h-first check.
+const claudeBody = `{"seven_day":{"utilization":35.5,"resets_at":"2026-12-03T10:00:00Z"},"five_hour":{"utilization":9.0,"resets_at":"2026-12-01T00:00:00.581253+00:00"},"seven_day_opus":null,"extra_usage":{"is_enabled":false}}`
+
+// claudeKeychain is a fake claude.Keychain that answers every read with one
+// error, and records the items it was asked for.
+type claudeKeychain struct {
+	err   error
+	mu    sync.Mutex
+	asked []string
+}
+
+func (k *claudeKeychain) read(_ context.Context, service string) ([]byte, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.asked = append(k.asked, service)
+	return nil, k.err
+}
+
+// services returns the Keychain items the fake was asked for.
+func (k *claudeKeychain) services() []string {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return append([]string(nil), k.asked...)
+}
+
+// newClaudeKeychain is a fake Keychain that holds nothing: the login of these
+// tests lives in the credentials file.
+func newClaudeKeychain() *claudeKeychain {
+	return &claudeKeychain{err: errors.New("keychain unavailable in a test")}
+}
+
+// writeClaudeLogin writes dir/.credentials.json with one Claude Code OAuth token
+// that expires at expires, in fake values, and returns its path. The fetcher
+// reads a login against time.Now(), so a caller that wants a valid one passes a
+// real clock offset, not testNow.
+func writeClaudeLogin(t *testing.T, dir, token string, expires time.Time) string {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	doc := fmt.Sprintf(`{"claudeAiOauth":{"accessToken":%q,"refreshToken":"r-test","expiresAt":%d,"scopes":["user:inference"],"subscriptionType":"max"}}`,
+		token, expires.UnixMilli())
+	return writeFixture(t, filepath.Join(dir, ".credentials.json"), doc)
+}
+
+func TestAnthropicFetcherLines(t *testing.T) {
+	ctx := context.Background()
+	home := t.TempDir()
+	dir := filepath.Join(home, ".claude")
+	writeClaudeLogin(t, dir, "f-test", time.Now().Add(time.Hour))
+	srv := newQuotaServer(t, claudeBody)
+	kc := newClaudeKeychain()
+	fetch := AnthropicFetcher(srv.srv.Client(), srv.srv.URL, dir, kc.read)
+
+	lines, err := fetch(ctx, Credential{Provider: "anthropic", Harness: "claude", Account: "claude:a", ConfigDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lines) != 2 || lines[0].Window != "5h" || lines[1].Window != "1wk" {
+		t.Fatalf("windows = %v, want 5h and 1wk", lines)
+	}
+	five := lines[0]
+	if five.Lane != "claude" || five.Account != "claude:a" || five.Source != "api" || !five.HasUsedPct || five.UsedPct != 9 {
+		t.Fatalf("line = %+v, want lane claude, account claude:a, source api, used_pct 9", five)
+	}
+	if five.ReadAt.IsZero() {
+		t.Fatal("ReadAt is zero, want the time of the read")
+	}
+	if calls, auth := srv.seen(); calls != 1 || auth != "Bearer f-test" {
+		t.Fatalf("server saw %d calls with Authorization %q, want one with the profile's login", calls, auth)
+	}
+	if asked := kc.services(); len(asked) != 1 || asked[0] != "Claude Code-credentials" {
+		t.Fatalf("keychain asked for %v, want the plain Claude Code item", asked)
+	}
+
+	line := judge(lines, testNow)[0]
+	line.ReadAt = testNow
+	want := "lane=claude account=claude:a window=5h used_pct=9.0 resets=2026-12-01T00:00:00Z read_at=2026-11-22T04:00:00Z source=api state=ok"
+	if got := line.String(); got != want {
+		t.Fatalf("String() = %q, want %q", got, want)
+	}
+
+	// A profile that is not the default one has the suffixed Keychain item.
+	other := filepath.Join(home, ".claude-b")
+	writeClaudeLogin(t, other, "b-test", time.Now().Add(time.Hour))
+	if _, err := fetch(ctx, Credential{Provider: "anthropic", Harness: "claude", Account: "claude:b", ConfigDir: other}); err != nil {
+		t.Fatal(err)
+	}
+	asked := kc.services()
+	if len(asked) != 2 || asked[1] != claude.Service(other, false) || asked[1] == "Claude Code-credentials" {
+		t.Fatalf("keychain asked for %v, want the suffixed item of %s", asked, other)
+	}
+	if calls, auth := srv.seen(); calls != 2 || auth != "Bearer b-test" {
+		t.Fatalf("server saw %d calls with Authorization %q, want the second profile's login", calls, auth)
+	}
+
+	// A credential that carries its own token reads no login at all.
+	own := newClaudeKeychain()
+	fetch = AnthropicFetcher(srv.srv.Client(), srv.srv.URL, dir, own.read)
+	if _, err := fetch(ctx, Credential{Provider: "anthropic", Harness: "claude", Account: "claude:a", Token: "t-test"}); err != nil {
+		t.Fatal(err)
+	}
+	if asked := own.services(); len(asked) != 0 {
+		t.Fatalf("keychain asked for %v, want no read for a credential with its own token", asked)
+	}
+	if calls, auth := srv.seen(); calls != 3 || auth != "Bearer t-test" {
+		t.Fatalf("server saw %d calls with Authorization %q, want the credential's own token", calls, auth)
+	}
+}
+
+func TestAnthropicFetcherLoginErrors(t *testing.T) {
+	ctx := context.Background()
+	home := t.TempDir()
+	srv := newQuotaServer(t, claudeBody)
+	kc := newClaudeKeychain()
+	dir := filepath.Join(home, ".claude")
+	fetch := AnthropicFetcher(srv.srv.Client(), srv.srv.URL, dir, kc.read)
+	var texts []string
+
+	// No profile at all: no Keychain read and no request.
+	_, err := fetch(ctx, Credential{Provider: "anthropic", Harness: "claude", Account: "claude:a", ConfigDir: dir})
+	if !errors.Is(err, ErrNoKey) || Reason(err) != "no-key" {
+		t.Fatalf("no profile: %v, want ErrNoKey", err)
+	}
+	if asked := kc.services(); len(asked) != 0 {
+		t.Fatalf("keychain asked for %v, want no read without a profile dir", asked)
+	}
+	texts = append(texts, err.Error())
+
+	// An expired login keeps its own reason.
+	expired := filepath.Join(home, ".claude-expired")
+	writeClaudeLogin(t, expired, "f-test", time.Now().Add(-time.Hour))
+	_, err = fetch(ctx, Credential{Provider: "anthropic", Harness: "claude", Account: "claude:a", ConfigDir: expired})
+	if !errors.Is(err, ErrLoginExpired) || Reason(err) != "login-expired" {
+		t.Fatalf("expired login: %v, want ErrLoginExpired", err)
+	}
+	texts = append(texts, err.Error())
+	if calls, _ := srv.seen(); calls != 0 {
+		t.Fatalf("server saw %d calls, want none before a token is read", calls)
+	}
+
+	// A 401 and a body of the wrong shape keep their own reasons too.
+	denied := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	t.Cleanup(denied.Close)
+	_, err = AnthropicFetcher(denied.Client(), denied.URL, "", kc.read)(ctx, Credential{Provider: "anthropic", Harness: "claude", Account: "claude:a", Token: "t-test"})
+	if Reason(err) != "HTTP 401" {
+		t.Fatalf("401: %v, want the HTTP 401 reason", err)
+	}
+	texts = append(texts, err.Error())
+
+	shape := newQuotaServer(t, "[]")
+	_, err = AnthropicFetcher(shape.srv.Client(), shape.srv.URL, "", kc.read)(ctx, Credential{Provider: "anthropic", Harness: "claude", Account: "claude:a", Token: "t-test"})
+	if Reason(err) != "parse" {
+		t.Fatalf("body of the wrong shape: %v, want the parse reason", err)
+	}
+	texts = append(texts, err.Error())
+
+	for _, text := range texts {
+		if !noSecret(text, "f-test", "t-test") {
+			t.Fatalf("text %q holds a login value", text)
+		}
+	}
+}
+
 func TestNewBuiltinReadsOpenAILanes(t *testing.T) {
 	home := openAIHome(t)
 	srv := newOpenAIServer(t, http.StatusOK, openAIBody)
@@ -407,11 +586,94 @@ func TestNewBuiltinReadsOpenAILanes(t *testing.T) {
 	if got := borrowed.String(); got != want {
 		t.Fatalf("String() = %q, want %q", got, want)
 	}
+}
 
-	// The default fetchers cover the three providers that have a reader.
+func TestNewBuiltinReadsClaudeLane(t *testing.T) {
+	ctx := context.Background()
+	home := t.TempDir()
+	dir := filepath.Join(home, ".claude")
+	writeClaudeLogin(t, dir, "f-test", time.Now().Add(time.Hour))
+	srv := newQuotaServer(t, claudeBody)
+	kc := newClaudeKeychain()
+	builtin := func(s Settings) *Builtin {
+		b := NewBuiltin(home, s)
+		b.Now = func() time.Time { return testNow }
+		b.Fetchers["anthropic"] = AnthropicFetcher(srv.srv.Client(), srv.srv.URL, dir, kc.read)
+		return b
+	}
+
+	// The claude lane reads the default profile once, and the memo keeps it at
+	// one request.
+	b := builtin(Settings{})
+	r, checked, err := b.Read(ctx, config.Lane{Harness: "claude", Model: "sonnet"})
+	if err != nil || !checked || r.Percent != 65 {
+		t.Fatalf("%+v checked %v err %v, want 65 percent", r, checked, err)
+	}
+	if _, checked, err := b.Read(ctx, config.Lane{Harness: "claude", Model: "opus"}); err != nil || !checked {
+		t.Fatalf("second read: checked %v err %v, want the memoised reading", checked, err)
+	}
+	if calls, auth := srv.seen(); calls != 1 || auth != "Bearer f-test" {
+		t.Fatalf("server saw %d calls with Authorization %q, want one with the profile's login", calls, auth)
+	}
+
+	// The machine rows: the two windows of the default profile, then the lanes
+	// this home has no login for.
+	var got []string
+	for _, l := range builtin(Settings{}).Machine(ctx) {
+		got = append(got, fmt.Sprintf("%s/%s/%s/%s", l.Lane, l.Account, l.Window, l.Reason))
+	}
+	wantRows := []string{
+		"claude/claude:a/5h/",
+		"claude/claude:a/1wk/",
+		"chatgpt/codex/5h/no-key",
+		"chatgpt/pi/5h/no-key",
+		"kenari/pi/5h/no-key",
+		"zai/pi/5h/no-key",
+	}
+	if strings.Join(got, " ") != strings.Join(wantRows, " ") {
+		t.Fatalf("machine rows = %q, want %q", got, wantRows)
+	}
+
+	// Two profiles named in quota.toml each read their own login.
+	other := filepath.Join(home, ".claude-b")
+	writeClaudeLogin(t, other, "b-test", time.Now().Add(time.Hour))
+	s := Settings{Credentials: map[string]map[string]CredentialSource{
+		"anthropic": {"claude": {ConfigDirs: []string{dir, other}}},
+	}}
+	kc = newClaudeKeychain()
+	two := builtin(s)
+	before := len(srv.tokens())
+	var accounts []string
+	for _, l := range two.Machine(ctx) {
+		if l.Lane == "claude" && l.Window == "5h" {
+			accounts = append(accounts, l.Account)
+		}
+	}
+	if len(accounts) != 2 || accounts[0] != "claude:a" || accounts[1] != "claude:b" {
+		t.Fatalf("accounts = %v, want claude:a then claude:b", accounts)
+	}
+	if tokens := srv.tokens()[before:]; len(tokens) != 2 || tokens[0] != "Bearer f-test" || tokens[1] != "Bearer b-test" {
+		t.Fatalf("server saw %v, want each profile's own login", tokens)
+	}
+	asked := kc.services()
+	if len(asked) != 2 || asked[0] != "Claude Code-credentials" || asked[1] != claude.Service(other, false) {
+		t.Fatalf("keychain asked for %v, want the plain item and the suffixed one of %s", asked, other)
+	}
+
+	// A lane read takes the first profile, and the memo keeps it at two calls.
+	r, checked, err = two.Read(ctx, config.Lane{Harness: "claude", Model: "sonnet"})
+	if err != nil || !checked || r.Percent != 65 {
+		t.Fatalf("%+v checked %v err %v, want 65 percent from claude:a", r, checked, err)
+	}
+	if tokens := srv.tokens(); len(tokens) != before+2 {
+		t.Fatalf("server saw %v, want no third request", tokens[before:])
+	}
+
+	// The default fetchers cover the four providers that have a reader.
 	fetchers := DefaultFetchers(home)
-	if len(fetchers) != 3 || fetchers["kenari"] == nil || fetchers["openai"] == nil || fetchers["zai"] == nil {
-		t.Fatalf("fetchers = %v, want kenari, openai and zai", fetchers)
+	if len(fetchers) != 4 || fetchers["anthropic"] == nil || fetchers["kenari"] == nil ||
+		fetchers["openai"] == nil || fetchers["zai"] == nil {
+		t.Fatalf("fetchers = %v, want anthropic, kenari, openai and zai", fetchers)
 	}
 }
 

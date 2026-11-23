@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/quota/internal/chatgpt"
+	"github.com/mfh7/anjir/v2/internal/quota/internal/claude"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/httpget"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/kenari"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/zai"
@@ -110,19 +111,67 @@ func openAILines(windows []chatgpt.Window, account string, readAt time.Time, sou
 	return lines
 }
 
-// DefaultFetchers returns one live fetcher per provider that has a reader. The
-// openai one reads the rollouts of home's Codex CLI on the codex lane's
-// fallback path.
-func DefaultFetchers(home string) map[string]Fetcher {
-	return map[string]Fetcher{
-		"kenari": KenariFetcher(nil, kenari.URL),
-		"openai": OpenAIFetcher(nil, chatgpt.URL, filepath.Join(home, ".codex", "sessions")),
-		"zai":    ZaiFetcher(nil, zai.URL),
+// AnthropicFetcher reads the Anthropic usage endpoint with a claude lane's
+// login: the credential's own token when quota.toml gives one, else the login
+// of the profile in its config dir, read from the Keychain item or the
+// credentials file. defaultDir is the profile claude runs by default, the one
+// with the plain Keychain item. A nil client means httpget's client with a 15
+// second timeout.
+func AnthropicFetcher(client *http.Client, url, defaultDir string, kc claude.Keychain) Fetcher {
+	return func(ctx context.Context, c Credential) ([]Line, error) {
+		token := c.Token
+		if token == "" {
+			isDefault := filepath.Clean(c.ConfigDir) == filepath.Clean(defaultDir)
+			login, err := claude.Login(ctx, c.ConfigDir, isDefault, kc, time.Now())
+			if err != nil {
+				switch {
+				case errors.Is(err, claude.ErrExpired):
+					return nil, errf(ErrLoginExpired, err, "%v", err)
+				case errors.Is(err, claude.ErrNoProfile), errors.Is(err, claude.ErrNoLogin):
+					return nil, errf(ErrNoKey, err, "%v", err)
+				}
+				return nil, err
+			}
+			token = login
+		}
+		windows, err := claude.Read(ctx, client, url, token)
+		if err != nil {
+			return nil, err
+		}
+		readAt := time.Now()
+		lines := make([]Line, 0, len(windows))
+		for _, w := range windows {
+			lines = append(lines, Line{
+				Lane:       "claude",
+				Account:    c.Account,
+				Window:     w.Name,
+				UsedPct:    w.UsedPct,
+				HasUsedPct: true,
+				Resets:     w.Resets,
+				ReadAt:     readAt,
+				Source:     "api",
+			})
+		}
+		return lines, nil
 	}
 }
 
-// NewBuiltin returns the built-in reader of one user home: pi's and the Codex
-// CLI's logins as the credential sources, and the live fetchers.
+// DefaultFetchers returns one live fetcher per provider that has a reader. The
+// openai one reads the rollouts of home's Codex CLI on the codex lane's
+// fallback path; the anthropic one reads the login of the default Claude
+// profile under home.
+func DefaultFetchers(home string) map[string]Fetcher {
+	return map[string]Fetcher{
+		"anthropic": AnthropicFetcher(nil, claude.URL, filepath.Join(home, ".claude"), claude.SystemKeychain),
+		"kenari":    KenariFetcher(nil, kenari.URL),
+		"openai":    OpenAIFetcher(nil, chatgpt.URL, filepath.Join(home, ".codex", "sessions")),
+		"zai":       ZaiFetcher(nil, zai.URL),
+	}
+}
+
+// NewBuiltin returns the built-in reader of one user home: pi's login, the
+// Codex CLI's login and the default Claude Code profile as the credential
+// sources, and the live fetchers.
 func NewBuiltin(home string, s Settings) *Builtin {
 	return &Builtin{Settings: s, Sources: DefaultSources(home), Fetchers: DefaultFetchers(home)}
 }

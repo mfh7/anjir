@@ -111,15 +111,19 @@ func TestDefaultQuotaWarningsOnce(t *testing.T) {
 	}
 }
 
-// TestDefaultQuotaNoReaderWarns: a lane with no reader yet and a lane whose
-// provider has no key both come back checked with their error, so QCHK1 warns
-// once and launches (E1, D-395 a).
+// TestDefaultQuotaNoReaderWarns: an unreadable lane comes back checked with its
+// error, so QCHK1 warns once and launches (E1, D-395 a). The claude lane has a
+// reader but no profile in this home; the zai lane has no key.
 func TestDefaultQuotaNoReaderWarns(t *testing.T) {
 	home := t.TempDir()
 	r := DefaultQuota(home, &bytes.Buffer{})
 	_, checked, err := r.Read(context.Background(), config.Lane{Harness: "claude", Model: "sonnet"})
-	if !checked || !errors.Is(err, quota.ErrNoReader) {
-		t.Errorf("claude/sonnet: checked %v, err %v; want checked and ErrNoReader", checked, err)
+	if !checked || !errors.Is(err, quota.ErrNoKey) {
+		t.Errorf("claude/sonnet: checked %v, err %v; want checked and ErrNoKey", checked, err)
+	}
+	want := "anthropic via claude: no Claude profile at " + filepath.Join(home, ".claude")
+	if err == nil || err.Error() != want {
+		t.Errorf("claude/sonnet: err = %v, want %q", err, want)
 	}
 	_, checked, err = r.Read(context.Background(), config.Lane{Harness: "pi", Model: "zai/glm-5.3"})
 	if !checked || !errors.Is(err, quota.ErrNoKey) {
