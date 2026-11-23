@@ -14,11 +14,12 @@ import (
 )
 
 // TestRenderViewGoldenScrolledList: a compact list of eleven tasks in 60 by 14,
-// with the last task selected through Apply. The body is the narrow ticket card
-// box, taller than the room: the fit gives up the card detail rows it can and
-// the view scrolls to the selection, so the body is the box's last ten rows, the
-// bottom border under them. The two header lines, the strip and the narrow footer
-// stay.
+// with the last task selected through Apply. The body is the narrow needs-you box
+// of T-4 (six rows) over the narrow ticket card box, taller than the room: the
+// fit gives up the card detail rows it can and the view scrolls to the selection,
+// so the body is the box's last ten rows, the bottom border under them. The needs
+// rows alone make End settle at Top 31. The two header lines, the strip and the
+// narrow footer stay.
 func TestRenderViewGoldenScrolledList(t *testing.T) {
 	s := frameSnapshot()
 	for i := 20; i < 28; i++ {
@@ -29,8 +30,8 @@ func TestRenderViewGoldenScrolledList(t *testing.T) {
 		})
 	}
 	v, _ := View{}.Place(s, 60, 14).Apply(term.KeyEnd, s, BodyRoom(s, 60, 14))
-	if v.Selected != "T-27" || v.Top != 25 {
-		t.Fatalf("End: selected %q, Top %d; want T-27 and 25", v.Selected, v.Top)
+	if v.Selected != "T-27" || v.Top != 31 {
+		t.Fatalf("End: selected %q, Top %d; want T-27 and 31", v.Selected, v.Top)
 	}
 	got := RenderView(s, v, 60, 14, frameNow(), false)
 	want := strings.Join([]string{
@@ -68,12 +69,16 @@ func TestRenderViewColorKeepsPlainText(t *testing.T) {
 	// The 60-column frame draws the card box. Its selected head row reverses only
 	// the content between the borders, and only a plain frame writes the ">"
 	// mark, so the coloured frame is the unselected plain one without its styles.
-	// The room cuts the box by one row and that border goes with the selection, so
-	// the unselected frame is drawn at the selection's Top.
+	// The body is the needs-you box of T-4 (six rows) over the card box, and the
+	// room shows ten rows: the selection scrolls the body to its own Top, 0 for
+	// T-4, 3 for T-6 and 7 for T-7, so the unselected frame is drawn at that Top.
 	for _, sel := range []string{"T-4", "T-6", "T-7"} {
 		top := 0
-		if sel == "T-7" {
-			top = 1
+		switch sel {
+		case "T-6":
+			top = 3
+		case "T-7":
+			top = 7
 		}
 		unmarked := RenderView(s, View{Top: top}, 60, 14, frameNow(), false)
 		colored := RenderView(s, View{Selected: sel, Top: top}, 60, 14, frameNow(), true)

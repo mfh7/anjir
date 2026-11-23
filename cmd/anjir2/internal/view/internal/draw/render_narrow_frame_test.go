@@ -287,11 +287,18 @@ func TestNarrowCardsSelection(t *testing.T) {
 			{"T-6", "▸>T-6"},
 			{"T-7", "▸>T-7"},
 		} {
-			// At 60x14 the room cuts the box by one row and that border goes with
-			// the selection, so the unselected frame is drawn at the selection's Top.
+			// At 60x14 the body is the needs-you box of T-4 (six rows) over the
+			// card box, and the room shows ten rows: the selection scrolls the
+			// body to its own Top, 0 for T-4, 3 for T-6 and 7 for T-7, so the
+			// unselected frame is drawn at that Top.
 			top := 0
-			if height == 14 && tc.sel == "T-7" {
-				top = 1
+			if height == 14 {
+				switch tc.sel {
+				case "T-6":
+					top = 3
+				case "T-7":
+					top = 7
+				}
 			}
 			unmarked := RenderView(s, View{Top: top}, 60, height, frameNow(), false)
 			plain := RenderView(s, View{Selected: tc.sel, Top: top}, 60, height, frameNow(), false)
@@ -388,9 +395,10 @@ func TestNarrowIdleKeepsTodayBody(t *testing.T) {
 
 // TestNarrowCardsFitDropsDetailRowsFirst: a narrow frame too short for its cards
 // gives up the detail rows of the lowest task ids first and never a border, a
-// head, a title or a track row (n-fit). The order is the fit order: T-562's land
-// row, then T-567's ready row, T-569's now row and T-570's now row. The frame is
-// never taller than its height.
+// head, a title or a track row (n-fit), and its needs-you box of T-566 and T-565
+// stays whole above them. The order is the fit order: T-562's land row, then
+// T-567's ready row, T-569's now row and T-570's now row. The frame is never
+// taller than its height.
 func TestNarrowCardsFitDropsDetailRowsFirst(t *testing.T) {
 	s, now := busyCardSnap(), busyNow()
 	tasks, _ := taskItems(s)
@@ -417,16 +425,23 @@ func TestNarrowCardsFitDropsDetailRowsFirst(t *testing.T) {
 			t.Fatalf("detail row %d belongs to %q, want %q", i, got, wantIDs[i])
 		}
 	}
+	needs := plainBox(needsBox(s, 60, now))
 	for height := 12; height <= 40; height++ {
 		room := BodyRoom(s, 60, height)
 		body := bodyLines(s, 60, now, isCompact(height), "", room)
-		// What fits keeps the most details: the highest ids stay.
-		drop := max(len(details)-max(room-keepRows, 0), 0)
+		// What fits keeps the most details: the highest ids stay. The room left
+		// for the card box is the whole room less the needs box's rows.
+		drop := max(len(details)-max(room-len(needs)-keepRows, 0), 0)
 		dropped := make(map[int]bool, drop)
 		for _, at := range details[:drop] {
 			dropped[at] = true
 		}
-		var want []string
+		want := slices.Clone(needs)
+		// The gap between the needs box and the card box goes before any detail
+		// row, so it is drawn only while the whole body fits.
+		if len(needs)+1+len(box) <= room {
+			want = append(want, "")
+		}
 		for i, r := range box {
 			if !dropped[i] {
 				want = append(want, plainText(r.parts))
@@ -437,7 +452,7 @@ func TestNarrowCardsFitDropsDetailRowsFirst(t *testing.T) {
 			got = append(got, plainText(r.parts))
 		}
 		if !slices.Equal(got, want) {
-			t.Errorf("height %d (room %d): the body is not the box less %d detail rows\n got:\n%s\nwant:\n%s",
+			t.Errorf("height %d (room %d): the body is not the needs box over the card box less %d detail rows\n got:\n%s\nwant:\n%s",
 				height, room, drop, strings.Join(got, "\n"), strings.Join(want, "\n"))
 		}
 		if n := len(narrowFrameLines(s, 60, height, now)); n > height {

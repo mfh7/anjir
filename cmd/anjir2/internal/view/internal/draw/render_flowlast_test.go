@@ -42,14 +42,16 @@ func frameLines(s board.Snapshot, v View, height int, color bool) []string {
 	return strings.Split(RenderView(s, v, 80, height, frameNow(), color), "\n")
 }
 
-// TestFullFrameKeepsStageRowsOfActiveTickets pins that the full-height, the
-// ordinary and the compact frame draw the open tasks' cards with their word
-// tracks and their detail rows: the stopped one at its failed verify, the working
-// ones at their running stage. No row of a card is a "└" row: a task that waits
-// for you has no detail row at all (Q6 a).
+// TestFullFrameKeepsStageRowsOfActiveTickets pins that the open tasks' cards
+// keep their word tracks and their detail rows at every height whose room holds
+// them: the stopped one at its failed verify, the working ones at their running
+// stage. 40 and 24 are the full-height frame and the ordinary one; the needs-you
+// box of T-4 takes four body rows at 80, so 21 is the shortest whose room still
+// holds both "now" rows. No row of a card is a "└" row: a task that waits for
+// you has no detail row at all (Q6 a).
 func TestFullFrameKeepsStageRowsOfActiveTickets(t *testing.T) {
 	s := frameSnapshot()
-	for _, height := range []int{40, 24, 16} {
+	for _, height := range []int{40, 24, 21} {
 		got := strings.Join(frameLines(s, View{}, height, false), "\n")
 		for _, want := range []string{
 			"■ T-4   verify stopped",

@@ -6,12 +6,14 @@ import (
 )
 
 // TestRenderViewGoldenFrames: the frames of frameSnapshot at three sizes, with
-// the selection on a first, a middle and a last task, plain. The 100-column pane
-// draws the tickets box and the 80-column one the narrow ticket card box, both
-// marking the selected task with ">" after its glyph; the compact 60-column one
-// draws the two-line header, the narrow count strip and the narrow ticket card
-// box with the same mark, and its room cuts it by one row: the bottom border, or
-// the top one while the last task is selected.
+// the selection on a first, a middle and a last task, plain. Every pane draws the
+// needs-you box of T-4 first, one blank under it. The 100-column pane draws the
+// tickets box and the 80-column one the narrow ticket card box, both marking the
+// selected task with ">" after its glyph; the compact 60-column one draws the
+// two-line header, the narrow count strip, the narrow needs box and the narrow
+// ticket card box with the same mark, and its room shows the body from the
+// selection's Top: the card box gives up the room's rows above its bottom border,
+// and Top moves down by the needs box's six rows.
 func TestRenderViewGoldenFrames(t *testing.T) {
 	// The fixed lines above and below the body, per size. A wide frame has the
 	// blank line under the strip above the body and only the footer below it; a
@@ -32,6 +34,11 @@ func TestRenderViewGoldenFrames(t *testing.T) {
 		100: {" ↑↓ select   enter details   esc back   q quit                                         board 100×40"},
 		80:  {" ↑↓ select   enter details   esc back   q quit                      board 80×24"},
 		60:  {" ↑↓ select  enter details  q quit                     60×14"},
+	}
+	// needsRows is the needs-you box of the stopped T-4, four rows at 100 and 80
+	// columns and six at 60, right under the fixed rows above the body.
+	needsRows := func(width int) []string {
+		return plainBox(needsBox(frameSnapshot(), width, frameNow()))
 	}
 	// mark is the plain frame's mark of the selected task: ">" after the row's
 	// glyph, which keeps the box's columns.
@@ -106,20 +113,30 @@ func TestRenderViewGoldenFrames(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var body []string
 			switch tc.width {
-			case 100:
-				body = boxRows(tc.selIdx)
-			case 80:
-				body = cardRows(tc.selIdx)
-			default:
-				// The room holds one row less than the box, and the bottom border
-				// gives way before the last task's rows: the frame starts one row
-				// lower while T-7 is selected and ends with the border otherwise.
-				body = narrowRows(tc.selIdx)
-				if tc.selIdx == 2 {
-					body = body[1:]
+			case 100, 80:
+				var box []string
+				if tc.width == 100 {
+					box = boxRows(tc.selIdx)
 				} else {
-					body = body[:len(body)-1]
+					box = cardRows(tc.selIdx)
 				}
+				body = needsRows(tc.width)
+				body = append(body, "")
+				body = append(body, box...)
+			default:
+				// The needs box's six rows over the card box are longer than the
+				// ten-row room, and the card box's bottom border gives way first:
+				// the body is shown from Top, 0 for T-4, 3 for T-6 and 7 for T-7.
+				full := needsRows(tc.width)
+				full = append(full, narrowRows(tc.selIdx)...)
+				top := 0
+				switch tc.selIdx {
+				case 1:
+					top = 3
+				case 2:
+					top = 7
+				}
+				body = full[top : top+BodyRoom(frameSnapshot(), tc.width, tc.height)]
 			}
 			var want []string
 			want = append(want, top[tc.width]...)

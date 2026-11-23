@@ -33,9 +33,12 @@ func boxRange(t *testing.T, frame string) (first, last int) {
 
 // TestWideTicketsFrameMatchesMockup: at 110 columns the frames of the mockup's
 // two boards draw its tickets box byte for byte: the 10 rows of Main and the 17
-// of Busy, each 110 cells wide, right under the blank line the wide layout puts
-// under the count strip (the needs-you box of BL4 is not built yet) and right
-// above the footer.
+// of Busy, each 110 cells wide. The needs-you box of the stopped tasks stands
+// between the blank line the wide layout puts under the count strip and the
+// tickets box, one blank row under it: Main's T-571, whose Stop is zero in this
+// fixture and so draws no why and no cause, and Busy's T-566 and T-565. The
+// mockup's full needs box is the golden of TestNeedsFrameMatchesMockup, and its
+// heads-up box is BL4d2's.
 func TestWideTicketsFrameMatchesMockup(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -56,9 +59,13 @@ func TestWideTicketsFrameMatchesMockup(t *testing.T) {
 				t.Errorf("box rows differ\n got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(c.rows, "\n"))
 			}
 			// The header, the count strip and the blank line under it come
-			// first, so the box opens the body.
-			if first != 3 || lines[2] != "" {
-				t.Errorf("the box does not follow the blank line under the strip: line %d", first)
+			// first, then the needs-you box, a blank row, and the tickets box.
+			needs := len(needsBox(c.snap, 110, c.now))
+			if first != 3+needs+1 || lines[2] != "" {
+				t.Errorf("the box does not follow the needs box and its blank: line %d, needs box of %d rows", first, needs)
+			}
+			if !strings.HasPrefix(lines[3], "╭─ ! needs you") || lines[3+needs] != "" {
+				t.Errorf("the needs box does not follow the blank line under the strip: %q, %q", lines[3], lines[3+needs])
 			}
 			if last != len(lines)-2 || !strings.HasPrefix(lines[len(lines)-1], " ↑↓ select") {
 				t.Errorf("the footer does not follow the box: line %d of %d", last, len(lines))
@@ -234,9 +241,10 @@ func TestWideBoxRowsFillThePane(t *testing.T) {
 
 // TestWideFrameBelowBoxKeepsTodayBody: a wide frame whose title column would be
 // under minTitle draws the narrow ticket card box, at 96 columns and at 80 with
-// three-cell ids, and one cell wider it draws the tickets box. The name is the
-// BL3 brief's, kept; from BL3c on the body below the boundary is the card box
-// (D-716), not the grid.
+// three-cell ids, and one cell wider it draws the tickets box. The needs-you box
+// of T-4 stands above the card box at both widths. The name is the BL3 brief's,
+// kept; from BL3c on the body below the boundary is the card box (D-716), not the
+// grid.
 func TestWideFrameBelowBoxKeepsTodayBody(t *testing.T) {
 	s := frameSnapshot()
 	tasks, _ := taskItems(s)
@@ -254,6 +262,12 @@ func TestWideFrameBelowBoxKeepsTodayBody(t *testing.T) {
 		{96, 40, []string{
 			"ʕ•ᴥ•ʔ shop                                                                watchdog ○ off   14:05",
 			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
+			"",
+			// The needs-you box of T-4 and the blank under it.
+			"╭─ ! needs you ─ 1 stop ───────────────────────────────────────────────────────────────────────╮",
+			"│ ■ T-4  fix the login                                                stopped at verify · 5m09 │",
+			"│   next  anjir2 continue T-4  picks it up at verify      anjir2 close T-4  ends it            │",
+			"╰──────────────────────────────────────────────────────────────────────────────────────────────╯",
 			"",
 			"╭─ tickets · 3 open ───────────────────────────────────────────────────────────────────────────╮",
 			"│ ■ T-4   verify stopped                                                                  5m09 │",
@@ -285,11 +299,17 @@ func TestWideFrameBelowBoxKeepsTodayBody(t *testing.T) {
 }
 
 // frameFull80 is the frame of frameSnapshot at 80 by 24: below the box boundary
-// the card box draws the open tasks.
+// the needs-you box of T-4 and the card box draw the open tasks.
 func frameFull80() []string {
 	return []string{
 		"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
 		" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
+		"",
+		// The needs-you box of T-4 and the blank under it.
+		"╭─ ! needs you ─ 1 stop ───────────────────────────────────────────────────────╮",
+		"│ ■ T-4  fix the login                                stopped at verify · 5m09 │",
+		"│   next  anjir2 continue T-4  picks it up at verify      anjir2 close T-4  e… │",
+		"╰──────────────────────────────────────────────────────────────────────────────╯",
 		"",
 		"╭─ tickets · 3 open ───────────────────────────────────────────────────────────╮",
 		"│ ■ T-4   verify stopped                                                  5m09 │",

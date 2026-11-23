@@ -118,7 +118,7 @@ func TestWideFooterFits(t *testing.T) {
 // TestWideFrameHasNoWatchdogLine: no frame holds the watchdog status line, at
 // any width from 61 to 140 and any height from 3 to 50; the narrow frame's last
 // line is the narrow footer, and a stale watchdog is still marked right above
-// the tasks.
+// the needs-you box, which stands above the tickets box.
 func TestWideFrameHasNoWatchdogLine(t *testing.T) {
 	s := frameSnapshot()
 	for width := wideWidth; width <= 140; width++ {
@@ -146,7 +146,9 @@ func TestWideFrameHasNoWatchdogLine(t *testing.T) {
 	if idx < 0 {
 		t.Fatalf("no stale marker above the tasks:\n%s", strings.Join(lines, "\n"))
 	}
-	if next := lines[idx+1:]; len(next) < 2 || next[0] != "" || !strings.HasPrefix(next[1], "╭─ tickets") {
-		t.Errorf("marker at %d is not above the tickets box (%q):\n%s", idx, next, strings.Join(lines, "\n"))
+	// The needs-you box of T-4 stands between the marker and the tickets box
+	// now: a blank row, the needs box, a blank row, then the box.
+	if next := lines[idx+1:]; len(next) < 2 || next[0] != "" || !strings.HasPrefix(next[1], "╭─ ! needs you") {
+		t.Errorf("marker at %d is not above the needs box (%q):\n%s", idx, next, strings.Join(lines, "\n"))
 	}
 }

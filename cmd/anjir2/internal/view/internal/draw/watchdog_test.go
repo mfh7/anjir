@@ -56,8 +56,9 @@ func TestRenderWatchdogLineGolden(t *testing.T) {
 				}
 				return
 			}
-			// Stale also stands above the first task row: the card box, at 60 and at
-			// 80 columns, one blank row under the marker.
+			// Stale also stands above the first task row, which the needs-you box of
+			// T-4 now holds at 60 and at 80 columns: one blank row under the marker,
+			// then the needs box, and the card box below it.
 			for _, width := range []int{80, 60} {
 				s, now := fixture()
 				s.Watchdog = tt.w
@@ -66,8 +67,8 @@ func TestRenderWatchdogLineGolden(t *testing.T) {
 				if idx < 0 || idx == len(lines)-1 {
 					t.Fatalf("width %d: stale frame has no marker above the tasks:\n%s", width, strings.Join(lines, "\n"))
 				}
-				if next := lines[idx+1]; next != "" || idx+2 >= len(lines) || !strings.HasPrefix(lines[idx+2], "╭─ tickets") {
-					t.Errorf("width %d: marker at %d is not above the card box (%q):\n%s", width, idx, next, strings.Join(lines, "\n"))
+				if next := lines[idx+1]; next != "" || idx+2 >= len(lines) || !strings.HasPrefix(lines[idx+2], "╭─ ! needs you") {
+					t.Errorf("width %d: marker at %d is not above the needs box (%q):\n%s", width, idx, next, strings.Join(lines, "\n"))
 				}
 			}
 		})

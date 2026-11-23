@@ -86,18 +86,21 @@ func boxDetailIDs(body []row) []string {
 // TestWideFrameDropsDetailRowsFirst: a wide frame too short for its box gives up
 // the detail rows of the lowest task ids first and keeps every task row: a
 // detail row is drawn only when every detail row of a higher task id is drawn.
+// The needs-you box of T-4 takes four body rows above the box, so the heights
+// below are the ones whose room still reaches the rows they pin.
 func TestWideFrameDropsDetailRowsFirst(t *testing.T) {
-	// (i) frameSnapshot at 100 columns: the box is the top and bottom border,
-	// the header, the three task rows and the two now rows of T-6 and T-7 (T-4
-	// has no detail row: its failed verify never started). The detail rows go
-	// T-6 first, then T-7, and the task rows stay.
+	// (i) frameSnapshot at 100 columns: the needs box of T-4 stands above the
+	// box, and the box is the top and bottom border, the header, the three task
+	// rows and the two now rows of T-6 and T-7 (T-4 has no detail row: its
+	// failed verify never started). The detail rows go T-6 first, then T-7, and
+	// the task rows stay.
 	s := frameSnapshot()
 	both := []string{"now   code-writer · pi qwen", "now   code-writer · opencode nemotron"}
 	for h, want := range map[int][]string{
-		12: both,
-		11: both,
-		10: both[1:],
-		9:  nil,
+		15: both,
+		16: both,
+		14: both[1:],
+		13: nil,
 	} {
 		lines := strings.Split(Render(s, 100, h, frameNow(), false), "\n")
 		text := strings.Join(lines, "\n")
@@ -117,8 +120,8 @@ func TestWideFrameDropsDetailRowsFirst(t *testing.T) {
 	}
 
 	// (ii) A full frame that does not fit drops detail rows too: at 100 by 30
-	// the fifteen tasks of queuedSnapshot keep the six now rows of their
-	// highest ids.
+	// the fifteen tasks of queuedSnapshot keep the two now rows of their highest
+	// ids, because the needs box of T-4 and the taller box take the rest.
 	queued := queuedSnapshot()
 	lines := strings.Split(Render(queued, 100, 30, frameNow(), false), "\n")
 	if len(lines) != 30 {
@@ -130,8 +133,8 @@ func TestWideFrameDropsDetailRowsFirst(t *testing.T) {
 			details = append(details, line)
 		}
 	}
-	if len(details) != 6 {
-		t.Errorf("100x30: %d detail rows, want 6 (T-16 to T-21):\n%s", len(details), strings.Join(lines, "\n"))
+	if len(details) != 2 {
+		t.Errorf("100x30: %d detail rows, want 2 (T-20 and T-21):\n%s", len(details), strings.Join(lines, "\n"))
 	}
 	for _, id := range taskIDs(queued) {
 		if !slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, id+" ") }) {

@@ -57,13 +57,19 @@ func fixture() (board.Snapshot, time.Time) {
 }
 
 // TestRenderGolden: the whole full frame at 80 by 24: the wide header, the
-// count strip, the blank line under it, the open tasks as the narrow ticket
-// card box, and the footer.
+// count strip, the blank line under it, the needs-you box of the stopped T-4,
+// one blank, the open tasks as the narrow ticket card box, and the footer.
 func TestRenderGolden(t *testing.T) {
 	s, now := fixture()
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ x                                                   watchdog ○ off   14:05",
 		" NEEDS YOU 1    ▸ 1 running   ◆ 0 ready   ? 0 open decisions",
+		"",
+		// The needs-you box of T-4, four rows, and the blank under it.
+		"╭─ ! needs you ─ 1 stop ───────────────────────────────────────────────────────╮",
+		"│ ■ T-4  fix the login                                          stopped · 3m00 │",
+		"│   next  anjir2 continue T-4  picks it up      anjir2 close T-4  ends it      │",
+		"╰──────────────────────────────────────────────────────────────────────────────╯",
 		"",
 		"╭─ tickets · 2 open ───────────────────────────────────────────────────────────╮",
 		"│ ■ T-4   stopped                                                         3m00 │",
@@ -96,21 +102,23 @@ func TestRenderNeverExceedsHeight(t *testing.T) {
 
 // TestRenderCutsTitleByRunes: a title of multi-byte runes is cut to the room
 // left, by runes, with the ellipsis at the cut. At 61 columns the body is the
-// card box, and the title is the card's title row: two blanks and the title cut
-// to the box's inner width, so the row is exactly the pane's 61 runes.
+// card box under the needs-you box, and the title is the card's title row: two
+// blanks and the title cut to the box's inner width, so the row is exactly the
+// pane's 61 runes. The needs box's four rows and the blank under it push the
+// card's title row to line 10; the needs head row cuts the same title too.
 func TestRenderCutsTitleByRunes(t *testing.T) {
 	s, now := fixture()
 	s.Groups[0].Items[0].Title = strings.Repeat("日本語", 20)
 	lines := strings.Split(Render(s, 61, 20, now, false), "\n")
 	// The inner width is 57, so cardTitleRow cuts the title to 55 cells.
 	want := "│   " + strings.Repeat("日本語", 18) + "… │"
-	if lines[5] != want {
-		t.Errorf("line = %q\nwant   %q", lines[5], want)
+	if lines[10] != want {
+		t.Errorf("line = %q\nwant   %q", lines[10], want)
 	}
-	if n := utf8.RuneCountInString(lines[5]); n != 61 {
+	if n := utf8.RuneCountInString(lines[10]); n != 61 {
 		t.Errorf("line has %d runes, want 61", n)
 	}
-	if !utf8.ValidString(lines[5]) {
+	if !utf8.ValidString(lines[10]) {
 		t.Error("line is not valid UTF-8")
 	}
 }

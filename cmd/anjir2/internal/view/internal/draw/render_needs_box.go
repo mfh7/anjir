@@ -13,8 +13,9 @@ import (
 // item per open decision, with its question and answer command, and one per task
 // that waits for the user, with why it stopped and the command that moves it on.
 // These are the wide forms; the narrow ones live in render_needs_narrow.go, and
-// RenderView draws neither until BL4d1, so every row here is a pure function of
-// the snapshot, the width and the clock.
+// RenderView draws this box right after the hold line and the stale marker and
+// above the tickets or card box, so every row here is a pure function of the
+// snapshot, the width and the clock.
 //
 // The forms are the mockup's (D-628 Main and Busy, BL4 "Mockup rows"). The stop's
 // source picks one of two shapes for the same status: a stop `anjir2 stop` wrote

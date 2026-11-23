@@ -102,12 +102,19 @@ func frameSnapshot() board.Snapshot {
 func frameNow() time.Time { return at(14, 5, 9) }
 
 // frameFull100 is the frame of frameSnapshot at 100 by 40, plain: the wide
-// header, the count strip, the blank line under it, the tickets box, and the
-// footer. The box rows fill the pane's width.
+// header, the count strip, the blank line under it, the needs-you box of the
+// stopped T-4, one blank, the tickets box, and the footer. The box rows fill the
+// pane's width.
 func frameFull100() []string {
 	return []string{
 		"ʕ•ᴥ•ʔ shop                                                                    watchdog ○ off   14:05",
 		" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
+		"",
+		// The needs-you box of T-4, four rows, and the blank under it.
+		"╭─ ! needs you ─ 1 stop ───────────────────────────────────────────────────────────────────────────╮",
+		"│ ■ T-4  fix the login                                                    stopped at verify · 5m09 │",
+		"│   next  anjir2 continue T-4  picks it up at verify      anjir2 close T-4  ends it                │",
+		"╰──────────────────────────────────────────────────────────────────────────────────────────────────╯",
 		"",
 		"╭─ tickets · 3 open ───────────────────────────────────────────────────────────────────────────────╮",
 		"│   task  title                   brief    write    test     review    fix   verify land     total │",
@@ -135,12 +142,19 @@ func TestRenderFrame100x40(t *testing.T) {
 
 // TestRenderFrame80x24: the same board on the usual terminal. The pane is too
 // narrow for the tickets box's columns, so the body is the narrow ticket card
-// box: the wide header, the count strip, the blank line under it, a card per
-// task with its detail rows, and the footer.
+// box under the needs-you box: the wide header, the count strip, the blank line
+// under it, the needs box of T-4, one blank, a card per task with its detail
+// rows, and the footer.
 func TestRenderFrame80x24(t *testing.T) {
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
 		" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
+		"",
+		// The needs-you box of T-4 and the blank under it.
+		"╭─ ! needs you ─ 1 stop ───────────────────────────────────────────────────────╮",
+		"│ ■ T-4  fix the login                                stopped at verify · 5m09 │",
+		"│   next  anjir2 continue T-4  picks it up at verify      anjir2 close T-4  e… │",
+		"╰──────────────────────────────────────────────────────────────────────────────╯",
 		"",
 		"╭─ tickets · 3 open ───────────────────────────────────────────────────────────╮",
 		"│ ■ T-4   verify stopped                                                  5m09 │",
@@ -163,24 +177,27 @@ func TestRenderFrame80x24(t *testing.T) {
 }
 
 // TestRenderFrame60x14: the compact narrow layout: the two-line header, the
-// narrow count strip, the narrow ticket card box with its rows from the top, and
-// the narrow footer last. The fit drops the two "now" rows and the room still
-// cuts the box before its bottom border. Nothing is drawn below the footer.
+// narrow count strip, the narrow needs-you box of T-4 with its gap given up by
+// the fit, the narrow ticket card box with its rows from the top, and the narrow
+// footer last. The room still cuts the box before its bottom border. Nothing is
+// drawn below the footer.
 func TestRenderFrame60x14(t *testing.T) {
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ shop                                             14:05",
 		"watchdog ○ off",
 		" NEEDS YOU 1    ▸ 2 running",
+		// The narrow needs-you box of T-4, six rows, with no blank under it: the
+		// fit gives the gap up first.
+		"╭─ ! needs you ─ 1 stop ───────────────────────────────────╮",
+		"│ ■ T-4                                  stopped at verify │",
+		"│   fix the login · 5m09                                   │",
+		"│   next  anjir2 continue T-4  at verify                   │",
+		"│         anjir2 close T-4     ends it                     │",
+		"╰──────────────────────────────────────────────────────────╯",
 		"╭─ tickets · 3 open ───────────────────────────────────────╮",
 		"│ ■ T-4   verify stopped                              5m09 │",
 		"│   fix the login                                          │",
 		"│   write ✓ › test ✓ › review ✓ › verify ■ › land ·        │",
-		"│ ▸ T-6   test                                        1m09 │",
-		"│   add the board                                          │",
-		"│   write ✓ › test ▸ › land ·                              │",
-		"│ ▸ T-7   write                                       0m29 │",
-		"│   tidy the ledger notes and the board docs for the next… │",
-		"│   write ▸ › test · › review · › land ·                   │",
 		" ↑↓ select  enter details  q quit                     60×14",
 	}, "\n")
 	if got := Render(frameSnapshot(), 60, 14, frameNow(), false); got != want {
@@ -189,14 +206,22 @@ func TestRenderFrame60x14(t *testing.T) {
 }
 
 // TestRenderFrame60x40: a narrow pane at full height: the two-line header, the
-// narrow count strip, the blank line under it, the whole narrow ticket card box,
-// and the narrow footer. No seat strip, landed line, ledger line or watchdog
-// line.
+// narrow count strip, the blank line under it, the narrow needs-you box of T-4,
+// one blank, the whole narrow ticket card box, and the narrow footer. No seat
+// strip, landed line, ledger line or watchdog line.
 func TestRenderFrame60x40(t *testing.T) {
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ shop                                             14:05",
 		"watchdog ○ off",
 		" NEEDS YOU 1    ▸ 2 running",
+		"",
+		// The narrow needs-you box of T-4 and the blank under it.
+		"╭─ ! needs you ─ 1 stop ───────────────────────────────────╮",
+		"│ ■ T-4                                  stopped at verify │",
+		"│   fix the login · 5m09                                   │",
+		"│   next  anjir2 continue T-4  at verify                   │",
+		"│         anjir2 close T-4     ends it                     │",
+		"╰──────────────────────────────────────────────────────────╯",
 		"",
 		"╭─ tickets · 3 open ───────────────────────────────────────╮",
 		"│ ■ T-4   verify stopped                              5m09 │",
@@ -307,26 +332,35 @@ func TestRenderErrKeptInCompact(t *testing.T) {
 
 // TestRenderCompactDropsInOrder: a compact narrow frame that does not fit gives
 // up the card detail rows of the lowest task ids first. A stopped task has none
-// (Q6 a), so T-6's and T-7's "now" rows go. The strip, the narrow footer and
-// T-4's head row stay, and the box keeps its rows from the top until the room
-// cuts it.
+// (Q6 a), so T-6's and T-7's "now" rows go. The needs-you box of T-4 takes the
+// top six body rows at every height, so the heights below are the ones whose
+// room still reaches the rows they pin. The strip, the narrow footer and T-4's
+// head row stay, and the box keeps its rows from the top until the room cuts it.
 func TestRenderCompactDropsInOrder(t *testing.T) {
 	frame := func(h int) string { return Render(frameSnapshot(), 60, h, frameNow(), false) }
-	if got := frame(18); !strings.Contains(got, "now  code-writer · qwen") || !strings.Contains(got, "now  code-writer · nemotron") {
-		t.Errorf("height 18 should keep both now rows:\n%s", got)
+	if got := frame(24); !strings.Contains(got, "now  code-writer · qwen") || !strings.Contains(got, "now  code-writer · nemotron") {
+		t.Errorf("height 24 should keep both now rows:\n%s", got)
 	}
-	if got := frame(16); strings.Contains(got, "now  code-writer · qwen") || !strings.Contains(got, "now  code-writer · nemotron") {
-		t.Errorf("height 16: want T-6's now row dropped and T-7's kept:\n%s", got)
+	if got := frame(23); strings.Contains(got, "now  code-writer · qwen") || !strings.Contains(got, "now  code-writer · nemotron") {
+		t.Errorf("height 23: want T-6's now row dropped and T-7's kept:\n%s", got)
 	}
-	if got := frame(15); strings.Contains(got, "now  code-writer · qwen") || strings.Contains(got, "now  code-writer · nemotron") {
-		t.Errorf("height 15: want both now rows dropped:\n%s", got)
+	if got := frame(22); strings.Contains(got, "now  code-writer · qwen") || strings.Contains(got, "now  code-writer · nemotron") {
+		t.Errorf("height 22: want both now rows dropped:\n%s", got)
 	} else if lines := strings.Split(got, "\n"); !strings.HasPrefix(lines[len(lines)-2], "╰") {
-		t.Errorf("height 15: want the box bottom above the footer:\n%s", got)
+		t.Errorf("height 22: want the box bottom above the footer:\n%s", got)
 	}
-	if got := frame(14); strings.Contains(got, "╰") {
-		t.Errorf("height 14: want the room to cut the box before its bottom:\n%s", got)
+	// The needs box's own bottom stays; the card box's is the one the room cuts.
+	bottoms := 0
+	for _, l := range strings.Split(frame(21), "\n") {
+		if strings.HasPrefix(l, "╰") {
+			bottoms++
+		}
 	}
-	for _, h := range []int{14, 13, 12, 10, 8, 7} {
+	if bottoms != 1 {
+		t.Errorf("height 21: %d box bottoms, want only the needs box's: the room cuts the card box before its bottom\n%s",
+			bottoms, frame(21))
+	}
+	for _, h := range []int{16, 15, 14, 13, 12} {
 		lines := strings.Split(frame(h), "\n")
 		if !slices.Contains(lines, " NEEDS YOU 1    ▸ 2 running") || !strings.HasPrefix(lines[len(lines)-1], " ↑↓ select  enter details  q quit") {
 			t.Errorf("height %d lost the strip or the narrow footer:\n%s", h, strings.Join(lines, "\n"))
@@ -342,8 +376,8 @@ func TestRenderCompactDropsInOrder(t *testing.T) {
 
 // TestRenderShortFrameKeepsTheStrip: a frame with room for one fixed row only
 // keeps the strip, which gives up after the body; with room for two the first
-// body row is there too, and that row is the card box's top border. The wide
-// footer is the last line either way.
+// body row is there too, and that row is the needs-you box's top border, which
+// now stands above the card box. The wide footer is the last line either way.
 func TestRenderShortFrameKeepsTheStrip(t *testing.T) {
 	for h, want := range map[int][]string{
 		3: {
@@ -354,7 +388,7 @@ func TestRenderShortFrameKeepsTheStrip(t *testing.T) {
 		4: {
 			"ʕ•ᴥ•ʔ shop                                                watchdog ○ off   14:05",
 			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions",
-			"╭─ tickets · 3 open ───────────────────────────────────────────────────────────╮",
+			"╭─ ! needs you ─ 1 stop ───────────────────────────────────────────────────────╮",
 			" ↑↓ select   enter details   esc back   q quit                       board 80×4",
 		},
 	} {

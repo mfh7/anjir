@@ -35,9 +35,12 @@ func TestWaitRowOnlyContentOfNeedsYou(t *testing.T) {
 }
 
 func TestWaitRowAfterTasksInBothViews(t *testing.T) {
-	for _, height := range []int{40, 8} {
+	// The stopped T-4's needs-you box draws the first "T-4" now, so the row the
+	// wait row follows is the tickets box's top, and the heights are the ones
+	// whose room reaches the wait row under the needs box and the cards.
+	for _, height := range []int{40, 14} {
 		text := strings.Join(frameLines(waitSnapshot(true), View{}, height, false), "\n")
-		i, j := strings.Index(text, "T-4"), strings.Index(text, waitText)
+		i, j := strings.Index(text, "╭─ tickets"), strings.Index(text, waitText)
 		if i < 0 || j < i || strings.Contains(text, "NEEDS YOU (") {
 			t.Errorf("height %d: wrong frame:\n%s", height, text)
 		}
@@ -73,7 +76,9 @@ func TestWaitRowIsNotSelectableAndKeptByCompactFit(t *testing.T) {
 	if !slices.ContainsFunc(body, func(l string) bool { return strings.Contains(l, waitText) }) {
 		t.Errorf("the wait row is not in the body:\n%s", strings.Join(body, "\n"))
 	}
-	text := strings.Join(frameLines(s, View{}, 8, false), "\n")
+	// The needs box of T-4 and the card box take ten body rows, so height 14 is
+	// the compact frame whose room reaches the wait row.
+	text := strings.Join(frameLines(s, View{}, 14, false), "\n")
 	if !strings.Contains(text, waitText) {
 		t.Errorf("wait row dropped:\n%s", text)
 	}
