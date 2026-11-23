@@ -1,0 +1,394 @@
+package draw
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/board"
+)
+
+// The needs-you box is the approved frame's red box above the tickets box: one
+// item per open decision, with its question and answer command, and one per task
+// that waits for the user, with why it stopped and the command that moves it on.
+// These are the wide forms; BL4b2 adds the narrow ones, and RenderView draws
+// neither until BL4d1, so every row here is a pure function of the snapshot, the
+// width and the clock.
+//
+// The forms are the mockup's (D-628 Main and Busy, BL4 "Mockup rows"). The stop's
+// source picks one of two shapes for the same status: a stop `anjir2 stop` wrote
+// shows its clock and a cause row, a stop the flow wrote puts the cause in the
+// head. A value the board does not know is left out, never faked.
+
+// needsWhyMax is the most rows a why block takes.
+const needsWhyMax = 3
+
+// needsGutter is the blank column the wrapped text of an item is indented to.
+const needsGutter = "        "
+
+// needsForm is the shape a needs item's task takes.
+type needsForm int
+
+const (
+	// needsFormFlow is a stop the flow wrote: the cause sits in the head.
+	needsFormFlow needsForm = iota
+	// needsFormUser is a stop `anjir2 stop` wrote: the cause gets a row.
+	needsFormUser
+	// needsFormAPI is a task the flow stopped on an API error: it resumes when
+	// the provider answers, so no command is drawn.
+	needsFormAPI
+	// needsFormApply is a refused or broken apply.
+	needsFormApply
+)
+
+// needsBox draws the needs-you box of a frame of width cells: a red box with one
+// item per open decision and one per task of NEEDS YOU, a blank row between two
+// items, and nil when nothing waits for the user. now sets the decisions' ages
+// and the tasks' totals. A box narrower than wideWidth draws the same wide forms,
+// cut by the box.
+func needsBox(s board.Snapshot, width int, now time.Time) []row {
+	tasks := needsTasks(s)
+	if len(s.Questions) == 0 && len(tasks) == 0 {
+		return nil
+	}
+	idcol := needsIDColumn(s, tasks)
+	title := []part{
+		{"! needs you", ticketRed},
+		{" ─ " + needsCounts(len(s.Questions), len(tasks)), red},
+	}
+
+	items := make([][]row, 0, len(s.Questions)+len(tasks))
+	for i, line := range s.Questions {
+		var asked time.Time
+		if i < len(s.Asked) {
+			asked = s.Asked[i]
+		}
+		items = append(items, needsDecisionRows(line, asked, width, idcol, now))
+	}
+	for _, it := range tasks {
+		items = append(items, needsTaskRows(it, width, idcol, now))
+	}
+
+	rows := []row{boxTop(title, width, red)}
+	for i, item := range items {
+		if i > 0 {
+			rows = append(rows, boxRow(nil, width, red))
+		}
+		rows = append(rows, item...)
+	}
+	return append(rows, boxBottom(width, red))
+}
+
+// needsTasks is the tasks of NEEDS YOU in the box's order: by their row's rank
+// and then by id, the order taskItems gives the frame's tasks.
+func needsTasks(s board.Snapshot) []board.Item {
+	var tasks []board.Item
+	for _, g := range s.Groups {
+		if g.Name == board.GroupNeeds {
+			tasks = append(tasks, g.Items...)
+		}
+	}
+	slices.SortStableFunc(tasks, func(a, b board.Item) int {
+		if r := rowRank(a) - rowRank(b); r != 0 {
+			return r
+		}
+		return board.IDCmp(a.ID, b.ID)
+	})
+	return tasks
+}
+
+// needsCounts is the title's count part: the non-zero counts, decisions first.
+func needsCounts(decisions, stops int) string {
+	var counts []string
+	if decisions > 0 {
+		counts = append(counts, needsCountWord(decisions, "decision", "decisions"))
+	}
+	if stops > 0 {
+		counts = append(counts, needsCountWord(stops, "stop", "stops"))
+	}
+	return strings.Join(counts, " · ")
+}
+
+// needsCountWord is "1 stop" for one and "2 stops" for any other count.
+func needsCountWord(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
+// needsIDColumn is the width of the box's id column: the glyph, a blank, the
+// longest item id and two blanks, so every title starts at the same cell.
+func needsIDColumn(s board.Snapshot, tasks []board.Item) int {
+	n := 0
+	for _, line := range s.Questions {
+		n = max(n, Cells(needsDecisionID(line)))
+	}
+	for _, it := range tasks {
+		n = max(n, Cells(sanitize(it.ID)))
+	}
+	return n + 4
+}
+
+// needsDecisionID is a decision line's id: its first word, "D-614" for
+// `D-614 <question>`.
+func needsDecisionID(line string) string {
+	id, _, _ := strings.Cut(sanitize(line), " ")
+	return id
+}
+
+// needsHead is the head row of an item: the glyph and the id in the id column,
+// the title, and the right group at the inner end of the box. The title is cut
+// with "…" so two blanks stay before the right group.
+func needsHead(glyph, sgr, id, title, titleSGR string, right []part, width, idcol int) []part {
+	inner := max(width-4, 0)
+	head := []part{{glyph + " " + sanitize(id), sgr}}
+	if pad := idcol - Cells(glyph+" "+sanitize(id)); pad > 0 {
+		head = append(head, part{strings.Repeat(" ", pad), ""})
+	}
+	room := max(inner-idcol-partsWidth(right)-2, 0)
+	title = cutCellsEll(sanitize(title), room)
+	head = append(head, part{title, titleSGR})
+	if pad := room - Cells(title); pad > 0 {
+		head = append(head, part{strings.Repeat(" ", pad), ""})
+	}
+	head = append(head, part{"  ", ""})
+	return append(head, right...)
+}
+
+// needsDecisionRows is one open decision: its head, the question under it and
+// the exact answer command.
+func needsDecisionRows(line string, asked time.Time, width, idcol int, now time.Time) []row {
+	id := needsDecisionID(line)
+	question := strings.TrimSpace(strings.TrimPrefix(sanitize(line), id))
+	var right []part
+	if age := needsAge(asked, now); age != "" {
+		right = []part{{age, dim}}
+	}
+	rows := []row{boxRow(needsHead("?", ticketRed, id, "decision waits for you", bold, right, width, idcol), width, red)}
+	for _, chunk := range wrapGreedy(question, needsTextRoom(width)) {
+		rows = append(rows, boxRow([]part{{needsGutter, ""}, {chunk, ""}}, width, red))
+	}
+	return append(rows, boxRow([]part{
+		{"  answer ", dim},
+		{`anjir2 decision answer ` + id + ` "<answer>" --by user`, ticketCyan},
+	}, width, red))
+}
+
+// needsAge is how long ago a decision was asked: minutes under an hour, hours
+// under two days, days from there. Empty when the board does not know the time.
+func needsAge(asked, now time.Time) string {
+	if asked.IsZero() {
+		return ""
+	}
+	d := max(now.Sub(asked), 0)
+	switch {
+	case d < time.Hour:
+		return fmt.Sprintf("%dm ago", int(d/time.Minute))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d/time.Hour))
+	}
+	return fmt.Sprintf("%dd ago", int(d/(24*time.Hour)))
+}
+
+// needsTaskRows is one task that waits for the user: its head, why it waits, its
+// cause when the form has a cause row, and the command that moves it on.
+func needsTaskRows(it board.Item, width, idcol int, now time.Time) []row {
+	glyph, sgr := rowGlyph(it)
+	stage := needsStage(it)
+	right, form := needsTaskForm(it, stage, now)
+	rows := []row{boxRow(needsHead(glyph, sgr, it.ID, it.Title, bold, right, width, idcol), width, red)}
+	rows = append(rows, needsWhyRows(it.Stop.Why, width)...)
+	switch form {
+	case needsFormUser:
+		rows = append(rows, needsCauseRow(it.Stop, width), needsNextRow(it, stage, width))
+	case needsFormFlow:
+		rows = append(rows, needsNextRow(it, stage, width))
+	case needsFormApply:
+		rows = append(rows, needsApplyNextRow(it, width))
+	}
+	return rows
+}
+
+// needsStage is the name of the stage the task stopped at, "" when the flow left
+// no failed stage.
+func needsStage(it board.Item) string {
+	if st, ok := failedStage(it); ok {
+		return sanitize(st.Name)
+	}
+	return ""
+}
+
+// needsTaskForm is the task's form and the right group of its head row: the first
+// rule that holds decides it. The total is left out when the ledger gives no
+// creation time, the stage when no stage failed, the cause when the flow
+// recorded none.
+func needsTaskForm(it board.Item, stage string, now time.Time) ([]part, needsForm) {
+	total := totalCell(it, now)
+	cause := sanitize(it.Stop.Cause)
+	switch {
+	case landFailed(it):
+		right := []part{{"apply stopped", ticketRed}}
+		if strings.HasPrefix(sanitize(it.Stop.Why), "apply refused: ") {
+			right = append(right, part{" · main checkout untouched", dim})
+		}
+		return right, needsFormApply
+	case it.Stop.From == "stop":
+		right := []part{{needsStopText("stopped", stopClock(it.Stop, now), stage), ticketRed}}
+		if total != "" {
+			right = append(right, part{" · after " + total, dim})
+		}
+		return right, needsFormUser
+	case it.Stop.From == "api-block":
+		right := []part{{needsStopText("api error", "", stage), ticketRed}}
+		if total != "" {
+			right = append(right, part{" · " + total, dim})
+		}
+		return right, needsFormAPI
+	}
+	right := []part{{needsStopText("stopped", "", stage), ticketRed}}
+	detail := ""
+	if cause != "" {
+		detail = " · cause " + cause
+	}
+	if total != "" {
+		detail += " · " + total
+	}
+	if detail != "" {
+		right = append(right, part{detail, dim})
+	}
+	return right, needsFormFlow
+}
+
+// stopClock is the time a stop happened, in now's zone: "05:39". Empty when the
+// ledger does not know it.
+func stopClock(st board.Stop, now time.Time) string {
+	if st.At.IsZero() {
+		return ""
+	}
+	return st.At.In(now.Location()).Format("15:04")
+}
+
+// needsStopText is the red phrase of a head row: its words, the stop's clock when
+// it has one and the stage the task stopped at.
+func needsStopText(words, clock, stage string) string {
+	text := words
+	if clock != "" {
+		text += " " + clock
+	}
+	if stage != "" {
+		text += " at " + stage
+	}
+	return text
+}
+
+// needsWhyRows is the why block: the label and the reason, wrapped at the box's
+// text column, at most needsWhyMax rows. The last row takes everything left, cut
+// by cells with "…".
+func needsWhyRows(why string, width int) []row {
+	why = strings.TrimSpace(sanitize(why))
+	if why == "" {
+		return nil
+	}
+	room := needsTextRoom(width)
+	lines := wrapGreedy(why, room)
+	if len(lines) > needsWhyMax {
+		lines = append(lines[:needsWhyMax-1], cutCellsEll(strings.Join(lines[needsWhyMax-1:], " "), room))
+	}
+	rows := make([]row, 0, len(lines))
+	for i, line := range lines {
+		label := part{needsGutter, ""}
+		if i == 0 {
+			label = part{"  why   ", dim}
+		}
+		rows = append(rows, boxRow([]part{label, {line, ""}}, width, red))
+	}
+	return rows
+}
+
+// needsCauseRow is the cause row of the user form: the cause the flow recorded,
+// the gloss of a stop from outside the flow, the kept worktree and the checkpoint
+// the next continue picks up.
+func needsCauseRow(st board.Stop, width int) row {
+	cause := sanitize(st.Cause)
+	if cause == "" || cause == "unset" {
+		cause = "not set"
+	}
+	parts := []part{{"  cause ", dim}, {cause, yellow}}
+	if cause == "outside" {
+		parts = append(parts, part{" (stopped from outside the flow)", ""})
+	}
+	if st.WorktreeKept {
+		parts = append(parts, part{" · worktree kept", dim})
+	}
+	if tip := cutCells(sanitize(st.Tip), 7); tip != "" {
+		text := " · tip " + tip
+		if stage := sanitize(st.TipStage); stage != "" {
+			text += " " + stage
+		}
+		parts = append(parts, part{text + " ✓", dim})
+	}
+	return boxRow(parts, width, red)
+}
+
+// needsNextRow is the next row of a stop: the command that continues the task and
+// the one that closes it.
+func needsNextRow(it board.Item, stage string, width int) row {
+	id := sanitize(it.ID)
+	pick := "  picks it up"
+	if stage != "" {
+		pick += " at " + stage
+	}
+	return boxRow([]part{
+		{"  next  ", dim},
+		{"anjir2 continue " + id, ticketCyan},
+		{pick, ""},
+		{"      ", ""},
+		{"anjir2 close " + id, ticketCyan},
+		{"  ends it", ""},
+	}, width, red)
+}
+
+// needsApplyNextRow is the next row of a refused or broken apply: the command that
+// shows the task, and what to do with it.
+func needsApplyNextRow(it board.Item, width int) row {
+	then := "  read why it stopped, then continue or close"
+	if strings.Contains(sanitize(it.Stop.Why), "found conflicts") {
+		then = "  read the conflict, then continue or close"
+	}
+	return boxRow([]part{
+		{"  next  ", dim},
+		{"anjir2 show " + sanitize(it.ID), ticketCyan},
+		{then, ""},
+	}, width, red)
+}
+
+// needsTextRoom is the width a wrapped text has in a box of width cells.
+func needsTextRoom(width int) int {
+	return max(width-4-Cells(needsGutter), 1)
+}
+
+// wrapGreedy breaks text into lines of at most room cells at its spaces, as many
+// words on a line as fit. A word wider than room gets a line of its own, so only
+// the caller's cut ever shortens it.
+func wrapGreedy(text string, room int) []string {
+	room = max(room, 1)
+	var lines []string
+	var line string
+	for _, word := range strings.Fields(text) {
+		switch {
+		case line == "":
+			line = word
+		case Cells(line)+1+Cells(word) <= room:
+			line += " " + word
+		default:
+			lines = append(lines, line)
+			line = word
+		}
+	}
+	if line != "" {
+		lines = append(lines, line)
+	}
+	return lines
+}
