@@ -12,9 +12,9 @@ import (
 // The needs-you box is the approved frame's red box above the tickets box: one
 // item per open decision, with its question and answer command, and one per task
 // that waits for the user, with why it stopped and the command that moves it on.
-// These are the wide forms; BL4b2 adds the narrow ones, and RenderView draws
-// neither until BL4d1, so every row here is a pure function of the snapshot, the
-// width and the clock.
+// These are the wide forms; the narrow ones live in render_needs_narrow.go, and
+// RenderView draws neither until BL4d1, so every row here is a pure function of
+// the snapshot, the width and the clock.
 //
 // The forms are the mockup's (D-628 Main and Busy, BL4 "Mockup rows"). The stop's
 // source picks one of two shapes for the same status: a stop `anjir2 stop` wrote
@@ -45,8 +45,8 @@ const (
 // needsBox draws the needs-you box of a frame of width cells: a red box with one
 // item per open decision and one per task of NEEDS YOU, a blank row between two
 // items, and nil when nothing waits for the user. now sets the decisions' ages
-// and the tasks' totals. A box narrower than wideWidth draws the same wide forms,
-// cut by the box.
+// and the tasks' totals. A box narrower than wideWidth draws the narrow forms of
+// render_needs_narrow.go.
 func needsBox(s board.Snapshot, width int, now time.Time) []row {
 	tasks := needsTasks(s)
 	if len(s.Questions) == 0 && len(tasks) == 0 {
@@ -59,15 +59,24 @@ func needsBox(s board.Snapshot, width int, now time.Time) []row {
 	}
 
 	items := make([][]row, 0, len(s.Questions)+len(tasks))
+	narrow := width < wideWidth
 	for i, line := range s.Questions {
 		var asked time.Time
 		if i < len(s.Asked) {
 			asked = s.Asked[i]
 		}
-		items = append(items, needsDecisionRows(line, asked, width, idcol, now))
+		if narrow {
+			items = append(items, narrowNeedsDecisionRows(line, asked, width, now))
+		} else {
+			items = append(items, needsDecisionRows(line, asked, width, idcol, now))
+		}
 	}
 	for _, it := range tasks {
-		items = append(items, needsTaskRows(it, width, idcol, now))
+		if narrow {
+			items = append(items, narrowNeedsTaskRows(it, width, now))
+		} else {
+			items = append(items, needsTaskRows(it, width, idcol, now))
+		}
 	}
 
 	rows := []row{boxTop(title, width, red)}
