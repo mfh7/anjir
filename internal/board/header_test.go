@@ -3,18 +3,28 @@ package board
 import (
 	"database/sql"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
-// fakeReader is a HeaderReader that counts its reads and can fail them.
+// fakeReader is a HeaderReader that counts its reads and can fail them. The
+// checkout read and the base sync fail on their own, so a test can break one
+// and keep the other.
 type fakeReader struct {
-	describes, branches, aheads, dirties, frees int
-	failGit, failDisk                           bool
-	detached                                    bool
-	noTag                                       bool
+	describes, branches, aheads, dirties, frees, syncs int
+	failGit, failDisk, failDirty, failSync             bool
+	detached                                           bool
+	noTag                                              bool
+	// syncUnknown reports the base sync as unknown without an error.
+	syncUnknown bool
+	// syncRemote and syncBase are the arguments of the last BaseSync call.
+	syncRemote, syncBase string
+	syncAhead            int
+	syncBehind           int
 }
 
 func (f *fakeReader) Describe(string) (string, string, error) {
@@ -46,10 +56,22 @@ func (f *fakeReader) AheadBehind(string) (int, int, bool, error) {
 
 func (f *fakeReader) Dirty(string) (int, error) {
 	f.dirties++
-	if f.failGit {
+	if f.failGit || f.failDirty {
 		return 0, errors.New("status failed")
 	}
 	return 4, nil
+}
+
+func (f *fakeReader) BaseSync(_ string, remote, base string) (int, int, bool, error) {
+	f.syncs++
+	f.syncRemote, f.syncBase = remote, base
+	if f.failSync {
+		return 0, 0, false, errors.New("rev-list failed")
+	}
+	if f.syncUnknown {
+		return 0, 0, false, nil
+	}
+	return f.syncAhead, f.syncBehind, true, nil
 }
 
 func (f *fakeReader) Free(string) (uint64, error) {
@@ -69,20 +91,20 @@ func TestHeaderCacheReadsGitEveryFiveSeconds(t *testing.T) {
 	c := NewHeaderCache(f)
 	for i := range 5 { // five frames, one second apart
 		h := c.get("/r", t0.Add(time.Duration(i)*time.Second))
-		if h.Branch != "main" || h.Dirty != 4 || !h.HasDisk {
+		if h.Branch != "main" || h.Dirty != 4 || !h.HasDirty || !h.HasBaseSync || !h.HasDisk {
 			t.Fatalf("frame %d: header %+v", i, h)
 		}
 	}
-	if f.describes != 1 || f.dirties != 1 || f.aheads != 1 || f.branches != 1 {
-		t.Fatalf("5 frames in 4 s: git read %d/%d/%d/%d times, want once", f.describes, f.branches, f.aheads, f.dirties)
+	if f.describes != 1 || f.dirties != 1 || f.aheads != 1 || f.branches != 1 || f.syncs != 1 {
+		t.Fatalf("5 frames in 4 s: git read %d/%d/%d/%d/%d times, want once", f.describes, f.branches, f.aheads, f.dirties, f.syncs)
 	}
 	c.get("/r", t0.Add(5*time.Second))
-	if f.describes != 2 || f.dirties != 2 {
-		t.Fatalf("after 5 s: describes %d, dirties %d, want 2", f.describes, f.dirties)
+	if f.describes != 2 || f.dirties != 2 || f.syncs != 2 {
+		t.Fatalf("after 5 s: describes %d, dirties %d, syncs %d, want 2", f.describes, f.dirties, f.syncs)
 	}
 	c.get("/r", t0.Add(9*time.Second))
-	if f.describes != 2 {
-		t.Fatalf("4 s after the second read: describes %d, want 2", f.describes)
+	if f.describes != 2 || f.syncs != 2 {
+		t.Fatalf("4 s after the second read: describes %d, syncs %d, want 2", f.describes, f.syncs)
 	}
 	if f.frees != 1 {
 		t.Fatalf("disk read %d times in 9 s, want 1", f.frees)
@@ -108,7 +130,7 @@ func TestHeaderCacheFailuresDropOnlyTheirField(t *testing.T) {
 	f := &fakeReader{failGit: true}
 	c := NewHeaderCache(f)
 	h := c.get("/r", t0)
-	if h.Version != "" || h.Branch != "" || h.HasUpstream || h.Dirty != 0 || !h.HasDisk || h.DiskFree != 18<<30 {
+	if h.Version != "" || h.Branch != "" || h.HasUpstream || h.Dirty != 0 || h.HasDirty || h.HasBaseSync || !h.HasDisk || h.DiskFree != 18<<30 {
 		t.Errorf("git failure: %+v", h)
 	}
 	c.get("/r", t0.Add(time.Second))
@@ -147,6 +169,114 @@ func TestHeaderCacheDetachedHeadShowsTheSha(t *testing.T) {
 	if h.Branch != "abc1234" {
 		t.Errorf("detached branch = %q, want the short sha", h.Branch)
 	}
+}
+
+// projectToml writes a project.toml into repo.
+func projectToml(t *testing.T, repo, body string) {
+	t.Helper()
+	dir := filepath.Join(repo, ".anjir2")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "project.toml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestHeaderCacheBaseSync: the base sync compares the configured base branch
+// with its remote-tracking ref at the same five-second tick as the other git
+// reads. The branch and remote come from the project when it sets them, else
+// from the raw branch and "origin"; a detached HEAD with no configured base has
+// nothing to compare and makes no call. An unknown result, a failed read and a
+// failed checkout read each leave only their own facts unknown.
+func TestHeaderCacheBaseSync(t *testing.T) {
+	t.Run("missing config uses origin and the branch", func(t *testing.T) {
+		f := &fakeReader{syncAhead: 2, syncBehind: 1}
+		h := NewHeaderCache(f).get(t.TempDir(), t0)
+		if f.syncs != 1 || f.syncRemote != "origin" || f.syncBase != "main" {
+			t.Fatalf("BaseSync calls = %d, (%q, %q); want once with (origin, main)", f.syncs, f.syncRemote, f.syncBase)
+		}
+		if !h.HasBaseSync || h.BaseAhead != 2 || h.BaseBehind != 1 {
+			t.Errorf("sync facts = %+v, want known 2 ahead, 1 behind", h)
+		}
+	})
+	t.Run("configured base and remote", func(t *testing.T) {
+		repo := t.TempDir()
+		projectToml(t, repo, "test_cmd = \"true\"\nbase_branch = \"trunk\"\nremote = \"up\"\n")
+		f := &fakeReader{}
+		NewHeaderCache(f).get(repo, t0)
+		if f.syncs != 1 || f.syncRemote != "up" || f.syncBase != "trunk" {
+			t.Fatalf("BaseSync calls = %d, (%q, %q); want once with (up, trunk)", f.syncs, f.syncRemote, f.syncBase)
+		}
+	})
+	t.Run("detached without a configured base makes no call", func(t *testing.T) {
+		f := &fakeReader{detached: true}
+		h := NewHeaderCache(f).get(t.TempDir(), t0)
+		if f.syncs != 0 || h.HasBaseSync {
+			t.Errorf("detached, no base: %d calls, header %+v; want none and unknown", f.syncs, h)
+		}
+	})
+	t.Run("detached with a configured base still compares", func(t *testing.T) {
+		repo := t.TempDir()
+		projectToml(t, repo, "test_cmd = \"true\"\nbase_branch = \"trunk\"\n")
+		f := &fakeReader{detached: true}
+		NewHeaderCache(f).get(repo, t0)
+		if f.syncs != 1 || f.syncRemote != "origin" || f.syncBase != "trunk" {
+			t.Fatalf("BaseSync calls = %d, (%q, %q); want once with (origin, trunk)", f.syncs, f.syncRemote, f.syncBase)
+		}
+	})
+	t.Run("config error falls back to the raw branch and origin", func(t *testing.T) {
+		repo := t.TempDir()
+		projectToml(t, repo, "not = [valid toml\n")
+		f := &fakeReader{}
+		NewHeaderCache(f).get(repo, t0)
+		if f.syncs != 1 || f.syncRemote != "origin" || f.syncBase != "main" {
+			t.Fatalf("BaseSync calls = %d, (%q, %q); want once with (origin, main)", f.syncs, f.syncRemote, f.syncBase)
+		}
+	})
+	t.Run("unknown result leaves the facts unknown", func(t *testing.T) {
+		f := &fakeReader{syncUnknown: true}
+		h := NewHeaderCache(f).get(t.TempDir(), t0)
+		if !h.HasDirty || h.HasBaseSync || h.BaseAhead != 0 || h.BaseBehind != 0 {
+			t.Errorf("unknown sync: %+v, want the checkout kept and no sync", h)
+		}
+	})
+	t.Run("a failure at the next tick clears a stale success", func(t *testing.T) {
+		f := &fakeReader{}
+		c := NewHeaderCache(f)
+		repo := t.TempDir()
+		if h := c.get(repo, t0); !h.HasBaseSync || !h.HasDirty {
+			t.Fatalf("first tick: %+v, want both known", h)
+		}
+		f.failSync = true
+		h := c.get(repo, t0.Add(gitEvery))
+		if h.HasBaseSync || h.BaseAhead != 0 || h.BaseBehind != 0 || f.syncs != 2 {
+			t.Errorf("second tick: %d calls, header %+v; want the stale sync gone", f.syncs, h)
+		}
+		if !h.HasDirty || h.Dirty != 4 {
+			t.Errorf("second tick lost the checkout: %+v", h)
+		}
+	})
+	t.Run("a failed checkout read never says clean", func(t *testing.T) {
+		f := &fakeReader{failDirty: true}
+		h := NewHeaderCache(f).get(t.TempDir(), t0)
+		if h.HasDirty || h.Dirty != 0 {
+			t.Errorf("failed checkout: %+v, want unknown, not clean", h)
+		}
+		if !h.HasBaseSync {
+			t.Errorf("a failed checkout read dropped the sync: %+v", h)
+		}
+	})
+	t.Run("a failed sync read keeps the checkout", func(t *testing.T) {
+		f := &fakeReader{failSync: true}
+		h := NewHeaderCache(f).get(t.TempDir(), t0)
+		if h.HasBaseSync {
+			t.Errorf("failed sync: %+v, want unknown", h)
+		}
+		if !h.HasDirty || h.Dirty != 4 {
+			t.Errorf("a failed sync read dropped the checkout: %+v", h)
+		}
+	})
 }
 
 // TestHeaderCacheNewRepoReadsAgain: a cache serves one repository; another

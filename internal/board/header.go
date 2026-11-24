@@ -40,8 +40,16 @@ type Header struct {
 	// then counted as of the last fetch.
 	HasUpstream   bool
 	Ahead, Behind int
-	// Dirty is the number of changed files.
-	Dirty int
+	// Dirty is the number of changed files. HasDirty is true when the last
+	// checkout read succeeded, so an unknown state is never shown as clean; the
+	// two are set and cleared together.
+	Dirty    int
+	HasDirty bool
+	// HasBaseSync is true when BaseAhead and BaseBehind are known: the commits
+	// between the configured local base branch and its remote-tracking ref, as
+	// of the last fetch. The zero pair is "in sync"; unknown is not.
+	HasBaseSync           bool
+	BaseAhead, BaseBehind int
 	// Test is TestPass or TestFail from the last landed task, "" when no task
 	// has landed.
 	Test string
@@ -59,6 +67,7 @@ type HeaderReader interface {
 	Branch(repo string) (string, error)
 	AheadBehind(repo string) (ahead, behind int, hasUpstream bool, err error)
 	Dirty(repo string) (int, error)
+	BaseSync(repo, remote, base string) (ahead, behind int, ok bool, err error)
 	Free(repo string) (uint64, error)
 }
 
@@ -81,6 +90,11 @@ func (GitDisk) AheadBehind(repo string) (int, int, bool, error) { return gitx.Ah
 func (GitDisk) Dirty(repo string) (int, error) {
 	files, err := gitx.DirtyFiles(repo)
 	return len(files), err
+}
+
+// BaseSync is gitx.BaseSync.
+func (GitDisk) BaseSync(repo, remote, base string) (int, int, bool, error) {
+	return gitx.BaseSync(repo, remote, base)
 }
 
 // Free is the free space of the filesystem of repo.
@@ -132,7 +146,10 @@ func (c *HeaderCache) get(repo string, now time.Time) Header {
 }
 
 // readGit reads the git fields one by one; a failed read leaves only its own
-// field empty.
+// field empty. The base sync and the checkout state follow the same rule: each
+// success sets its facts, each failure leaves them unknown. The configured base
+// branch and remote are read here, inside the same tick, so the sync costs no
+// extra tick and no frame adds a git call.
 func (c *HeaderCache) readGit(repo string) Header {
 	var h Header
 	version, sha, derr := c.r.Describe(repo)
@@ -140,7 +157,11 @@ func (c *HeaderCache) readGit(repo string) Header {
 		h.Version = version
 		h.Sha = sha
 	}
+	// The raw branch name is what a detached HEAD lacks; h.Branch then falls
+	// back to the sha for display, but a comparison needs the name itself.
+	rawBranch := ""
 	if b, err := c.r.Branch(repo); err == nil && b != "" {
+		rawBranch = b
 		h.Branch = b
 	} else if derr == nil {
 		h.Branch = sha
@@ -149,7 +170,21 @@ func (c *HeaderCache) readGit(repo string) Header {
 		h.HasUpstream, h.Ahead, h.Behind = true, a, b
 	}
 	if n, err := c.r.Dirty(repo); err == nil {
-		h.Dirty = n
+		h.Dirty, h.HasDirty = n, true
+	}
+	base, remote := rawBranch, "origin"
+	if p, _, err := config.LoadForRead(repo); err == nil {
+		if p.BaseBranch != "" {
+			base = p.BaseBranch
+		}
+		remote = p.Remote
+	}
+	// A detached HEAD with no configured base has no local base to compare, so
+	// it makes no call; a configured base is compared even when detached.
+	if base != "" && remote != "" {
+		if a, b, ok, err := c.r.BaseSync(repo, remote, base); err == nil && ok {
+			h.HasBaseSync, h.BaseAhead, h.BaseBehind = true, a, b
+		}
 	}
 	return h
 }

@@ -18,7 +18,11 @@ import (
 //	print(repr(a+' '*(len(r[0])-len(a)-len(b))+b)); print(repr(re.sub(r'   ◎ \d+ odd
 //	output','',r[1]).rstrip())); print(repr(r[-1].rstrip()))"; done
 //
-// The header rows of its output, without the BL7b "in sync"/"clean" items.
+// The header rows of its output were the mockup's without the BL7b "in sync"
+// and "clean" items: the extractor cut them out at their annotation stars. BL7b
+// restored both marks as read-only facts, so the goldens below carry them again,
+// re-padded to the pane's last cell; the annotation stars themselves do not
+// return, and the logo and the other rows are unchanged.
 //
 // The header rows are the mockup's with "AnjiR! " after the bear and 7 blanks
 // fewer in the padding: the mockup drew the bear and the repository without the
@@ -53,8 +57,8 @@ func wideHeader(s board.Snapshot, width, height int, now time.Time) string {
 }
 
 // TestWideHeaderMatchesMockup: the first line of the Main, Idle and Busy frames
-// is the mockup's header without its BL7b items and with the logo's "AnjiR! "
-// after the bear (D-846, D-57), at 110 cells.
+// is the mockup's header with its restored "in sync" and "clean" marks and the
+// logo's "AnjiR! " after the bear (D-846, D-57), at 110 cells.
 func TestWideHeaderMatchesMockup(t *testing.T) {
 	mainNow := wideNow()
 	idleNow := time.Date(2026, 11, 22, 4, 30, 0, 0, wideZone())
@@ -67,16 +71,16 @@ func TestWideHeaderMatchesMockup(t *testing.T) {
 		want          string
 	}{
 		{
-			"main", wideSnapAt("96ad306", 7*time.Second, mainNow), 110, 37, mainNow,
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306                   tests ✓ pass   watchdog ● on 7s   disk 32 GiB free   05:41",
+			"main", withSync(wideSnapAt("96ad306", 7*time.Second, mainNow)), 110, 37, mainNow,
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306 · in sync · clean tests ✓ pass   watchdog ● on 7s   disk 32 GiB free   05:41",
 		},
 		{
-			"idle", wideSnapAt("96ad306", 9*time.Second, idleNow), 110, 26, idleNow,
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306                   tests ✓ pass   watchdog ● on 9s   disk 32 GiB free   04:30",
+			"idle", withSync(wideSnapAt("96ad306", 9*time.Second, idleNow)), 110, 26, idleNow,
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306 · in sync · clean tests ✓ pass   watchdog ● on 9s   disk 32 GiB free   04:30",
 		},
 		{
-			"busy", wideSnapAt("9075d2b", 4*time.Second, busyNow), 110, 52, busyNow,
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  main 9075d2b                   tests ✓ pass   watchdog ● on 4s   disk 32 GiB free   04:10",
+			"busy", withSync(wideSnapAt("9075d2b", 4*time.Second, busyNow)), 110, 52, busyNow,
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  main 9075d2b · in sync · clean tests ✓ pass   watchdog ● on 4s   disk 32 GiB free   04:10",
 		},
 	}
 	for _, c := range cases {

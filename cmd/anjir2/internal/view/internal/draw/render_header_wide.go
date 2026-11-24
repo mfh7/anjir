@@ -21,35 +21,46 @@ const (
 )
 
 // wideGap is the number of blanks between two items of the wide header's right
-// group, and between the left group and the right one.
+// group.
 const wideGap = 3
 
+// wideJoin is the least number of blanks the wide header's keep-loop counts
+// between the left group and the right one. It is not the gap the line draws: a
+// line that has to cut its left group keeps wideGap before the clock.
+const wideJoin = 1
+
 // headerPartsWide is the first row of a wide frame: the mascot and the logo,
-// then the repository, the branch and the sha on the left; the test, the
-// watchdog, the free disk and the clock on the right, three blanks apart, the
-// clock ending at the pane's last cell. A short line drops the right group's
-// items whole from its left end, the test first, then the watchdog, then the
-// disk, never the clock; when the left group, the gap and the clock still do
-// not fit, the left group is cut with "…", which takes the sha, the branch and
-// the repository before the logo. The parts are at most width cells, so the
-// line never wraps.
+// then the repository, the branch, the sha and the state facts on the left; the
+// test, the watchdog, the free disk and the clock on the right, three blanks
+// apart, the clock ending at the pane's last cell. A short line drops the right
+// group's items whole from its left end, the test first, then the watchdog, then
+// the disk, never the clock. When the clock alone still does not fit beside the
+// left group with three blanks between them, the left group gives up its state
+// facts and then is cut with "…", which takes the sha, the branch and the
+// repository before the logo. The parts are at most width cells, so the line
+// never wraps.
 func headerPartsWide(s board.Snapshot, width int, now time.Time) []part {
 	left := wideLeftParts(s)
+	for _, item := range wideStateItems(s.Header) {
+		left = append(left, item...)
+	}
 	items := wideRightItems(s, now)
 	leftWidth := partsWidth(left)
 	// Keep the clock, and take the items before it from the right while the
 	// line still fits: each item added only makes the line longer, so the
 	// first keep that fits is the widest one.
 	keep := len(items)
-	for keep > 1 && leftWidth+wideGap+groupWidth(items[len(items)-keep:]) > width {
+	for keep > 1 && leftWidth+wideJoin+groupWidth(items[len(items)-keep:]) > width {
 		keep--
 	}
 	right := items[len(items)-keep:]
 	rightWidth := groupWidth(right)
-	// Even the clock alone does not fit beside the whole left group: cut the
-	// left group, with "…" at the cut.
-	if leftWidth+wideGap+rightWidth > width {
-		left = cutPartsEll(left, max(width-wideGap-rightWidth, 0))
+	// Even the clock alone does not fit beside the whole left group within the
+	// right group's own gap: fit the left group, which drops the state facts and
+	// then cuts it with "…". The clock keeps that gap, never a tighter one; a
+	// wider right group keeps the one-blank join the keep-loop counted.
+	if keep == 1 && leftWidth+wideGap+rightWidth > width {
+		left = wideLeftFit(s, max(width-wideGap-rightWidth, 0))
 		leftWidth = partsWidth(left)
 	}
 	parts := make([]part, 0, len(left)+len(right)+2)
@@ -62,6 +73,53 @@ func headerPartsWide(s board.Snapshot, width int, now time.Time) []part {
 		parts = append(parts, item...)
 	}
 	return parts
+}
+
+// wideStateItems is the state facts of the wide header's left group in screen
+// order: the base sync, then the checkout state. Each item carries its own
+// leading separator and is dim; an unknown fact adds nothing, so a failed read
+// never turns into "in sync" or "clean".
+func wideStateItems(h board.Header) [][]part {
+	items := make([][]part, 0, 2)
+	if h.HasBaseSync {
+		text := " · in sync"
+		switch {
+		case h.BaseAhead > 0 && h.BaseBehind > 0:
+			text = fmt.Sprintf(" · ahead %d · behind %d", h.BaseAhead, h.BaseBehind)
+		case h.BaseAhead > 0:
+			text = fmt.Sprintf(" · ahead %d", h.BaseAhead)
+		case h.BaseBehind > 0:
+			text = fmt.Sprintf(" · behind %d", h.BaseBehind)
+		}
+		items = append(items, []part{{text, dim}})
+	}
+	if h.HasDirty {
+		text := " · clean"
+		if h.Dirty > 0 {
+			text = fmt.Sprintf(" · dirty %d", h.Dirty)
+		}
+		items = append(items, []part{{text, dim}})
+	}
+	return items
+}
+
+// wideLeftFit is the left group of the wide header fitted to room cells: the
+// whole group with its state facts first, then without the base sync, then
+// without the checkout state, then the original group cut with "…".
+func wideLeftFit(s board.Snapshot, room int) []part {
+	base := wideLeftParts(s)
+	states := wideStateItems(s.Header)
+	for drop := 0; drop <= len(states); drop++ {
+		parts := make([]part, 0, len(base)+2)
+		parts = append(parts, base...)
+		for _, item := range states[drop:] {
+			parts = append(parts, item...)
+		}
+		if partsWidth(parts) <= room {
+			return parts
+		}
+	}
+	return cutPartsEll(base, room)
 }
 
 // wideLeftParts is the left group of the wide header: the bear, a blank and the

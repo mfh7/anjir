@@ -15,11 +15,14 @@ import (
 //
 //	cd ~/work/anjir2-bootstrap/mockup-D628/project && for f in Narrow BusyNarrow; do python3 -I ../rows.py $f.dc.html | python3 -I -c "import sys,re; r=[l.rstrip('\n')[4:-1] for l in sys.stdin]; a,b=re.sub(r' · in sync\*| · clean\*','',r[0]).rsplit(' ',1); a=a.rstrip(' '); print(repr(a+' '*(len(r[0])-len(a)-len(b))+b)); [print(repr(x.rstrip())) for x in (r[1],r[2],r[-1])]"; done
 //
-// Its lines are the header's first line without the BL7b items, re-padded to
-// the last cell, then the second header line, the strip and the footer. The
-// narrow frame is 60 cells wide; the frames tag themselves 60×44 and 60×74.
-// The header's first line carries "AnjiR! " after the bear, which the mockup
-// left out and D-846/D-57 put back, so its padding is 7 blanks shorter.
+// Its lines were the header's first line without the BL7b items, re-padded to
+// the last cell, then the second header line, the strip and the footer. BL7b
+// restored the "in sync" and "clean" marks as read-only facts, so the goldens
+// below carry them again, re-padded; the BusyNarrow frame knows its checkout
+// state but not its sync. The narrow frame is 60 cells wide; the frames tag
+// themselves 60×44 and 60×74. The header's first line carries "AnjiR! " after
+// the bear, which the mockup left out and D-846/D-57 put back, so its padding is
+// 7 blanks shorter.
 
 // narrowGolden is one mockup frame as the narrow rows draw it.
 type narrowGolden struct {
@@ -36,20 +39,20 @@ type narrowGolden struct {
 func narrowGoldens() []narrowGolden {
 	return []narrowGolden{
 		{
-			name: "narrow", snap: wideSnapAt("96ad306", 7*time.Second, wideNow()),
+			name: "narrow", snap: withSync(wideSnapAt("96ad306", 7*time.Second, wideNow())),
 			now: wideNow(), width: 60, height: 44,
 			header: [2]string{
-				"ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306                      05:41",
+				"ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306 · in sync · clean    05:41",
 				"✓ tests pass  watchdog ● on 7s  disk 32 GiB",
 			},
 			strip:  " NEEDS YOU 1    ▸ 1 running   ✓ 7 today",
 			footer: " ↑↓ select  enter details  q quit                     60×44",
 		},
 		{
-			name: "busy", snap: wideSnapAt("9075d2b", 4*time.Second, busyNow()),
+			name: "busy", snap: withClean(wideSnapAt("9075d2b", 4*time.Second, busyNow())),
 			now: busyNow(), width: 60, height: 74,
 			header: [2]string{
-				"ʕ•ᴥ•ʔ AnjiR! anjir2  main 9075d2b                      04:10",
+				"ʕ•ᴥ•ʔ AnjiR! anjir2  main 9075d2b · clean              04:10",
 				"✓ tests pass  watchdog ● on 4s  disk 32 GiB",
 			},
 			strip:  " NEEDS YOU 3    ▸ 2 running   ↻ 1 applying   ◆ 1 ready",
@@ -59,8 +62,8 @@ func narrowGoldens() []narrowGolden {
 }
 
 // TestNarrowHeaderMatchesMockup: the two header lines of the Narrow and Busy
-// frames are the mockup's, byte for byte, with the logo's "AnjiR! " after the
-// bear on the first one (D-846, D-57).
+// frames are the mockup's, byte for byte, with its restored state marks and the
+// logo's "AnjiR! " after the bear on the first one (D-846, D-57).
 func TestNarrowHeaderMatchesMockup(t *testing.T) {
 	for _, g := range narrowGoldens() {
 		t.Run(g.name, func(t *testing.T) {

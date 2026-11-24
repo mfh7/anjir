@@ -27,16 +27,14 @@ func narrowHeaderRows(s board.Snapshot, width int, now time.Time) []row {
 }
 
 // narrowHeaderLine1 is the first header line of a narrow frame: the wide left
-// group, three blanks and the clock, ending at the pane's last cell. A line too
-// short for the left group, the gap and the clock cuts the left group with "…",
-// as the wide header does.
+// group with its state facts, three blanks and the clock, ending at the pane's
+// last cell. A line too short for the whole left group, the gap and the clock
+// gives up the state facts and then cuts the left group with "…", as the wide
+// header does.
 func narrowHeaderLine1(s board.Snapshot, width int, now time.Time) []part {
-	left := wideLeftParts(s)
 	clock := []part{{clockText(now), dim}}
 	rightWidth := partsWidth(clock)
-	if partsWidth(left)+wideGap+rightWidth > width {
-		left = cutPartsEll(left, max(width-wideGap-rightWidth, 0))
-	}
+	left := wideLeftFit(s, max(width-wideGap-rightWidth, 0))
 	leftWidth := partsWidth(left)
 	parts := append(left, part{strings.Repeat(" ", max(width-leftWidth-rightWidth, 0)), ""})
 	return append(parts, clock...)
