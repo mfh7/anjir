@@ -82,7 +82,7 @@ anjir2 run "add the settings page" --scope frontend/
 # The code writer comes from the flags, else the seat.code-writer.* settings (or the
 # old worker.* keys), else the project's [seats.code-writer] override, else the first
 # roster lane in .anjir2/project.toml that passes its quota check (skipped lanes are
-# printed as "skipped lane: ..."). A reviewed run takes the code-reviewer lane the same
+# printed as "skipped lane: ..."; see Quota below). A reviewed run takes the code-reviewer lane the same
 # way (seat.code-reviewer.*, reviewer.*, [seats.code-reviewer]), else the first roster
 # lane that differs from the writer. A run in a dirty repository is refused, and the
 # error names the dirty files (in squash mode; apply mode starts on a dirty checkout,
@@ -201,9 +201,110 @@ workstations = ["pi", "codex"]
 [seats.code-reviewer]
 actor = "Sule"
 ```
-At run time, the first workstation that passes the quota check is used. The actor is recorded only when the final
+At run time, the first workstation that passes the quota check is used (see Quota below). The actor is recorded only when the final
 model matches the actor's model (flags or settings can override). `anjir2 show` prints the actor in parentheses:
 `- code-reviewer (Sule) pi / openai/gpt-6.1-sol: 45s (done)`.
+
+## Quota
+
+For a launch, the project's `quota_cmd` takes precedence; otherwise anjir2 uses
+built-in readers and the user's `~/.anjir2/quota.toml`. A top-level `cmd` in that
+file overrides built-in lane reads. Either command can be anjir v1's `capacity.sh`.
+A missing user file is normal. Malformed TOML warns at launch and makes lane
+reads unreadable; unknown keys warn. An unreadable lane ordinarily stays selected
+with a warning.
+
+The provider is the model prefix before `/`; without a prefix, `claude` means
+Anthropic and `codex` means OpenAI. Other unprefixed combinations have no provider.
+A provider and harness without a built-in credential source need a per-pair table.
+
+| Provider and harness | Built-in credential source |
+| --- | --- |
+| Kenari or z.ai on pi | `~/.pi/agent/models.json`, under `providers.kenari.apiKey` or `providers.zai.apiKey` |
+| OpenAI on codex | `~/.codex/auth.json` login and account ID |
+| OpenAI on pi | Codex login first; pi's `~/.pi/agent/auth.json` OAuth login only if the Codex login file is missing |
+| Anthropic on claude | The `~/.claude` profile |
+
+For pi's OpenAI lane, anjir2 assumes the Codex login is the same ChatGPT account;
+it does not verify that assumption. Other Codex login errors do not fall through to
+pi. A warning or error can say `read with the codex login`, and machine rows name
+that account `pi:codex-login`. On a failed ChatGPT usage request, Codex credentials,
+including borrowed ones, can use the newest Codex rollout as a stale reading. It
+counts for launch with a warning naming its time; it is not fresh API data. A stale
+machine row causes exit 3. Use a per-pair override for a different account.
+
+Pi's Kenari and z.ai keys can be literals or whole `$NAME`/`${NAME}` environment
+references; `$$` and `$!` escape the leading character. A leading `!` command is
+refused, not executed. Pi's `auth.json` is not read for these two providers.
+
+### Claude profiles
+
+The profile directory must exist. On macOS anjir2 reads its Keychain item first,
+then `<profile>/.credentials.json` if the Keychain read does not supply a token.
+The default item is `Claude Code-credentials`; another absolute profile path uses
+a suffixed Keychain item: that name, a hyphen and the first eight SHA-256 hex digits
+of the absolute path. An expired Keychain token does not fall through to the file.
+`/usr/bin/security` has a 5-second timeout; macOS may show an access dialog before
+the read falls through. Off macOS only the file supplies the token. The existing
+no-login warning still says `no Claude login in the Keychain item <item> or <profile>/.credentials.json`.
+
+A writer seat's `claude-home`, falling back to the code-writer seat setting, sets
+`CLAUDE_CONFIG_DIR` for a Claude writer and selects the profile for its quota read,
+including a login stored only in its suffixed Keychain item. Reviewer, brief and
+spec reads, `continue`, and `anjir2 quota` do not bind that writer home. To read it
+first for those unbound reads and list it in quota output, configure both the
+selected home and the default profile below. This is separate from the repository's
+`claude.home` install setting; an inherited `CLAUDE_CONFIG_DIR` is not a quota source.
+
+```toml
+# ~/.anjir2/quota.toml
+[credential.anthropic.claude]
+config_dirs = ["~/selected-claude-home", "~/.claude"]
+
+[credential.kenari.opencode]
+env = "KENARI_API_KEY"
+```
+
+Each `credential.<provider>.<harness>` table replaces that pair's source whole.
+Choose exactly one source: `file` with a dotted JSON `token` path and optional
+`expires` path, `key_file`, `env`, or Anthropic-only `config_dirs`. A leading
+`~/` expands to the user's home. Anthropic and OpenAI refuse `key_file` and `env`:
+an API key has no plan quota.
+
+The default Claude reader checks the profile after acquiring a login and before
+reading usage. Only credentials with a `ConfigDir` are checked; token-only credentials
+and an empty gate path bypass the check. A definite inactive subscription without
+Max or Pro is unusable; missing or wrongly typed required fields give no verdict.
+The separate `~/.anjir2/lane-liveness.json` cache keeps definite verdicts for
+6 hours; exactly 6 hours is stale. If a refresh fails or gives no verdict, an
+existing valid entry is reused at any age, including an unusable verdict. With no
+entry, usage proceeds. A cache write failure is ignored. An unusable profile reads
+as 0 percent for a lane, with a warning, and only that credential's machine rows
+are omitted. Login and profile/usage reads never refresh or write the login; the
+liveness verdict cache is a separate write. The Claude endpoints are undocumented.
+
+A lane with 0 percent left is never selected, even with consent. Below the model's
+`quota_ask` line (default 10 percent), anjir2 tries other roster candidates in
+order, including when a lane was named explicitly. If none qualifies, it asks when
+quota remains and refuses when all are empty. Use `--quota-ok D-n` only with an
+explicitly recorded user yes, and `--quota-yes` when answering a decision if needed;
+existing identity and consumption checks apply. The old `quota_threshold` is refused.
+
+### Inspect quota
+
+```sh
+anjir2 quota
+anjir2 quota --machine
+```
+
+These commands need no repository. They read built-ins and per-user credential
+tables, not either command override. Plain output gives usage, reset and state or
+an unreadable reason. Machine output uses `capacity.sh`-compatible `key=value` rows,
+in order `claude`, `chatgpt`, `kenari`, `zai`, one per window or failed credential;
+Kenari includes `remaining_rp` and z.ai includes `used` and `limit`. Reasons are
+quoted when needed. Machine mode exits 3 if any emitted row is not `ok`; plain mode
+does not use that rule. Malformed user TOML is a command error. See
+[Quota in the design](docs/design.md#8-quota-u8) for sources and details.
 
 ## Spec tier
 

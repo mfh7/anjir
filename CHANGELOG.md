@@ -38,6 +38,15 @@
 - `anjir2 stop T-n --outside "<reason>"` stops a task for a reason that is not the work's fault, with cause outside, so `anjir2 continue` can pick it up; a stall stop after a provider error is also recorded as outside.
 - not in it: a Homebrew tap (no tap repository exists yet); a Linux or VPS run with herdr (not tested in production).
 
+## Unreleased (2026-11-24): built-in quota readers
+- Launches use built-in quota readers by default when no project `quota_cmd` is set; a per-user `cmd` can override lane reads.
+- Kenari and z.ai use pi's configured keys, ChatGPT uses Codex or pi OAuth, and Claude uses its profile login. A failed ChatGPT read with Codex credentials can use a stale rollout for launch.
+- `~/.anjir2/quota.toml` supplies per-user provider and harness credential overrides, replacing each pair's built-in source.
+- A Claude writer's `claude-home` selects its quota profile; unbound reads can list that home and the default with `config_dirs`.
+- The Claude profile check caches definite verdicts for 6 hours and can retain a stale unusable verdict on refresh failure. An unusable profile reads as 0 percent and its machine rows are omitted; the separate cache does not write the login.
+- `anjir2 quota` and `anjir2 quota --machine` show built-in and per-user credential readings without a repository.
+- Model `quota_ask` defaults to 10 percent; below it, fallback precedes an explicit user yes through `--quota-ok D-n` and, when needed, `--quota-yes`. Zero quota cannot be overridden. The old `quota_threshold` is refused.
+
 ## Unreleased (2026-11-21): board look
 - the seat strip under the header is `seats` and one `<marker> <seat>` entry per member: `●` working, `○` idle or waiting on a background job, `✓` done, `✗` gone or no agent, `!` blocked, `?` any other state; members with the same seat, state, API error and job fold into `<seat> ×<n>`; a manager or architect with an open API error gets `api error: <label>`, and one waiting on a background job `(bg: <job>)`; a narrow strip drops the jobs, then uses `mgr`, `arch`, `writer` and `reviewer`, then the markers alone, then whole entries from the end with `…`;
 - the tasks form a grid with the columns task, title, tier (`one-shot`, `reviewed` or `spec`), write, test, review, fix, verify, land and time; a stage cell is `✓` done, `▸` active, `✗` failed or a blocking review, `·` waiting, `-` where the tier has no such stage; a spec task's stage columns hold one text of its stages;
