@@ -29,6 +29,7 @@ func TestProcessInfo(t *testing.T) {
 			reply: processInfoCapture,
 			want: ProcessInfo{
 				ShellPID: 33581,
+				PaneID:   "w8:p1",
 				Foreground: []ForegroundProc{
 					{PID: 2099, Name: "caffeinate", Argv0: "caffeinate", Cmdline: "caffeinate -i -t 300", Cwd: "/repo"},
 					{PID: 34720, Name: "2.1.319", Argv0: "claude", Cmdline: "claude --model sonnet", Cwd: "/repo"},
@@ -39,6 +40,14 @@ func TestProcessInfo(t *testing.T) {
 			name:  "no foreground processes",
 			pane:  "w8:p1",
 			reply: `{"result":{"process_info":{"foreground_processes":[],"pane_id":"w8:p1","shell_pid":500}}}`,
+			want:  ProcessInfo{ShellPID: 500, PaneID: "w8:p1"},
+		},
+		{
+			// A reply without the field keeps the zero value, so an older herdr
+			// cannot authorize a native send by accident.
+			name:  "missing pane id is zero",
+			pane:  "w8:p1",
+			reply: `{"result":{"process_info":{"foreground_processes":[],"shell_pid":500}}}`,
 			want:  ProcessInfo{ShellPID: 500},
 		},
 		{

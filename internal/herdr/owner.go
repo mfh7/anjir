@@ -203,6 +203,11 @@ func (o *Owned) Prompt(ctx context.Context, pane, text string) error {
 // A failed enqueue is returned. A blocked pane that is no seat is an error as
 // before. Send never takes the seat route: the fallback pointer line of a
 // delivery is typed, never sent natively a second time.
+//
+// A seat pane herdr reports as pi is queued instead of typed once the ownership,
+// hold, pending and optional native route have let it through: a Pi session
+// takes no typed line, and its fallback is a queued pointer. A herdr read that
+// fails there refuses the message without typing.
 func (o *Owned) Send(ctx context.Context, pane, text string) (Result, error) {
 	return o.send(ctx, pane, text, false)
 }
@@ -242,6 +247,16 @@ func (o *Owned) send(ctx context.Context, pane, text string, route bool) (Result
 		if route && o.seatRoute != nil && o.seatRoute(ctx, pane, text) {
 			return Sent, nil
 		}
+		// A Pi seat takes no typed line. The metadata read goes before the
+		// guard: a Pi pane is queued whatever the screen shows, and a read that
+		// fails refuses the message instead of typing into an unknown pane.
+		pi, err := o.piSeat(ctx, pane)
+		if err != nil {
+			return Sent, err
+		}
+		if pi {
+			return o.enqueue(pane, seat, text)
+		}
 		if o.inputClear != nil && !o.inputClear(ctx, pane) {
 			if _, err := o.enqueue(pane, seat, text); err != nil {
 				return Sent, err
@@ -276,6 +291,42 @@ func (o *Owned) enqueue(pane, seat, text string) (Result, error) {
 		return Sent, fmt.Errorf("pane queue: %w", err)
 	}
 	return Queued, nil
+}
+
+// QueueMessage enqueues text for a seat pane without typing it. It is the
+// pointer line of a delivery to a Pi seat, whose native path types nothing.
+//
+// The ownership check runs first. The pane must be a configured seat and the
+// client must have a queue: a worker, a pane no setting names and a client
+// without a queue are errors, because nothing was delivered. The text is
+// enqueued exactly once, and a failed enqueue is returned. QueueMessage never
+// calls Prompt, Send, the seat route or the input guard.
+func (o *Owned) QueueMessage(ctx context.Context, pane, text string) error {
+	if err := o.guard(ctx, pane); err != nil {
+		return err
+	}
+	if o.queue == nil || o.seatOf == nil {
+		return fmt.Errorf("pane queue: no queue is configured")
+	}
+	seat := o.seatOf(pane)
+	if seat == "" {
+		return fmt.Errorf("pane queue: pane %s is not a configured seat", pane)
+	}
+	if err := o.queue.Enqueue(pane, seat, text); err != nil {
+		return fmt.Errorf("pane queue: %w", err)
+	}
+	return nil
+}
+
+// piSeat reports whether herdr positively identifies pane as a pi seat. A read
+// that fails is an error, so a caller can refuse instead of typing into an
+// unknown pane.
+func (o *Owned) piSeat(ctx context.Context, pane string) (bool, error) {
+	ps, err := o.Client.PaneSession(ctx, pane)
+	if err != nil {
+		return false, fmt.Errorf("pane session: %w", err)
+	}
+	return ps.Exists && ps.Agent == "pi", nil
 }
 
 // Notify sends one line of text to the agent in the pane, under the same

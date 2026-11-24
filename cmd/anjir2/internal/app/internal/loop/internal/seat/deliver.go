@@ -170,6 +170,15 @@ func (o *Seats) deliverOne(ctx context.Context, now time.Time, s Seat, warnings 
 	if o.nativeOne(ctx, now, s, pane, first, ps, warnings) {
 		return
 	}
+	// A Pi seat takes no typed line: when the native route did not take the
+	// message (no native support or claim store, a failed proof, no endpoint, a
+	// foreign pane or a safe pre-send failure), the row keeps its place and the
+	// tick is spent instead of reading the screen and typing. An uncertain
+	// attempt already returned above and keeps blocking the head. Only a known
+	// non-Pi pane keeps the guarded typed fallback.
+	if ps.Exists && ps.Agent == "pi" {
+		return
+	}
 	screen, err := o.queuePanes.ReadANSI(ctx, pane, guardLines)
 	if err != nil {
 		o.warnOnce(warnings, fmt.Sprintf("seat %s pane %s input line: %v", s.Name, pane, err))

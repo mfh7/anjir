@@ -13,9 +13,12 @@ import (
 // into the owned herdr client, so a task result or a watchdog nudge reaches the
 // manager or the architect without a line typed into the pane.
 //
-// The route runs after the client's ownership check and after the hold, queue
-// and input-line rules let a line through, so it never bypasses them. It is
-// called for a seat pane only, never for a worker.
+// The route runs after the client's ownership check and after the hold and
+// queue rules let a line through, and before the input-line guard: a native
+// send types nothing, so a draft or a screen the guard cannot read is no reason
+// to hold it. It is called for a seat pane only, never for a worker. When it
+// declines, the client's own metadata read queues a Pi line instead of typing
+// it.
 func (a *App) seatRoute(panes deliver.Panes) herdr.SeatRoute {
 	return func(ctx context.Context, pane, text string) bool {
 		sent, err := deliver.PiNative(ctx, panes, pane, text)

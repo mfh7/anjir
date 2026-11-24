@@ -86,9 +86,9 @@ func TestPiNativeDefaultDirNoEnv(t *testing.T) {
 	makePrivateDir(t, filepath.Join(home, ".anjir2"))
 	makePrivateDir(t, dir)
 	file := filepath.Join(home, "session.jsonl")
-	recv := newPiAckServer(t, dir, "p1", file)
+	recv := newPiAckServer(t, dir, piTestTerminal, file)
 
-	fp := &fakePanes{session: piSession(file)}
+	fp := &piPanes{fakePanes: &fakePanes{session: piSession(file)}}
 	sent, err := PiNative(context.Background(), fp, "p1", "hello")
 	if !sent || err != nil {
 		t.Fatalf("PiNative = %v, %v; want true, nil", sent, err)
@@ -238,12 +238,12 @@ func TestPiNativeEnvStillWins(t *testing.T) {
 	envDir := piDir(t)
 	t.Setenv(PiDirEnv, envDir)
 	file := filepath.Join(envDir, "session.jsonl")
-	recv := newPiAckServer(t, envDir, "p1", file)
+	recv := newPiAckServer(t, envDir, piTestTerminal, file)
 	if got, err := PiSocketDir(); err != nil || got != envDir {
 		t.Fatalf("PiSocketDir = %q, %v; want the environment's %q", got, err, envDir)
 	}
 
-	fp := &fakePanes{session: piSession(file)}
+	fp := &piPanes{fakePanes: &fakePanes{session: piSession(file)}}
 	sent, err := PiNative(context.Background(), fp, "p1", "hello")
 	if !sent || err != nil {
 		t.Fatalf("PiNative = %v, %v; want true, nil", sent, err)

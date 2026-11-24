@@ -2,8 +2,45 @@ package herdr
 
 import (
 	"context"
+	"errors"
+	"reflect"
 	"testing"
 )
+
+// TestPaneSessionTerminalBinding: pane get carries the canonical pane and the
+// terminal id next to the session binding, an absent field stays empty, and the
+// read issues no second herdr command.
+func TestPaneSessionTerminalBinding(t *testing.T) {
+	reply := `{"result":{"pane":{"agent":"pi","agent_session":{"agent":"pi","kind":"path","source":"herdr:pi","value":"/Users/x/.pi/sessions/s.jsonl"},"agent_status":"idle","cwd":"/Users/x/proj","pane_id":"w8:pEX","terminal_id":"term_66011ee2cf8391f4"}}}`
+	r := &paneStateRunner{out: reply}
+	got, err := New(r).PaneSession(context.Background(), "wC:p1")
+	if err != nil {
+		t.Fatalf("PaneSession: %v", err)
+	}
+	if got.CanonicalPane != "w8:pEX" || got.TerminalID != "term_66011ee2cf8391f4" {
+		t.Fatalf("PaneSession = %+v, want the canonical pane and terminal", got)
+	}
+	if got.SessionPath != "/Users/x/.pi/sessions/s.jsonl" || got.Agent != "pi" {
+		t.Fatalf("PaneSession = %+v, want the unchanged path and agent", got)
+	}
+	if !reflect.DeepEqual(r.args, []string{"pane", "get", "wC:p1"}) {
+		t.Fatalf("args = %v, want the one pane get and no process command", r.args)
+	}
+
+	// A reply without the terminal id leaves the pair unknown, and an unknown
+	// pane has none either.
+	r = &paneStateRunner{out: `{"result":{"pane":{"agent":"pi","agent_session":{"agent":"pi","kind":"path","source":"herdr:pi","value":"/Users/x/s.jsonl"},"cwd":"/Users/x/proj","pane_id":"w8:pEX"}}}`}
+	got, err = New(r).PaneSession(context.Background(), "w8:pEX")
+	if err != nil {
+		t.Fatalf("PaneSession: %v", err)
+	}
+	if got.CanonicalPane != "" || got.TerminalID != "" {
+		t.Fatalf("PaneSession = %+v, want the pair unknown without a terminal id", got)
+	}
+	if got, err := New(&paneStateRunner{err: errors.New("herdr: pane_not_found")}).PaneSession(context.Background(), "gone"); err != nil || got.Exists || got.CanonicalPane != "" || got.TerminalID != "" {
+		t.Fatalf("unknown pane = %+v, %v; want the zero value", got, err)
+	}
+}
 
 // TestPaneSessionPiPath: only the Pi shape fills SessionPath; a Claude path
 // stays empty and a Pi path never reads as a session id.

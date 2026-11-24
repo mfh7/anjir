@@ -17,12 +17,9 @@ var clock = time.Now
 // viaInbox is the fallback: the whole message goes to a file of the seat's
 // inbox and one line in the pane names the file.
 func viaInbox(ctx context.Context, p Panes, t Target, from, text, why string) (Result, error) {
-	if t.InboxDir == "" {
-		return Result{}, fmt.Errorf("deliver: no inbox folder for the %s seat (%s)", t.Seat, why)
-	}
-	path, err := writeInbox(t.InboxDir, t.Seat, text)
+	path, err := storeInbox(t, why, text)
 	if err != nil {
-		return Result{}, fmt.Errorf("deliver: %w", err)
+		return Result{}, err
 	}
 	res, err := p.Send(ctx, t.Pane, pointerLine(from, path))
 	if err != nil {
@@ -32,6 +29,44 @@ func viaInbox(ctx context.Context, p Panes, t Target, from, text, why string) (R
 		return Result{}, fmt.Errorf("deliver: the message is in %s but the pointer line was not sent: %w", path, err)
 	}
 	return Result{Path: path, Queued: res == herdr.Queued || res == herdr.QueuedTyping || res == herdr.QueuedHold, Held: res == herdr.QueuedHold, Typing: res == herdr.QueuedTyping, Why: why}, nil
+}
+
+// queueMessenger is the optional queue-only capability of a client. *herdr.Owned
+// answers it with QueueMessage, which types nothing.
+type queueMessenger interface {
+	QueueMessage(ctx context.Context, pane, text string) error
+}
+
+// viaInboxQueueOnly is the fallback of a positively identified Pi seat: the
+// whole message goes to a file of the seat's inbox, and the pointer line is
+// queued, never typed. A client that cannot queue, or a failed enqueue, is an
+// error that names the stored file, so the message is not lost silently and no
+// typed line ever reaches the Pi screen.
+func viaInboxQueueOnly(ctx context.Context, p Panes, t Target, from, text, why string) (Result, error) {
+	path, err := storeInbox(t, why, text)
+	if err != nil {
+		return Result{}, err
+	}
+	q, ok := p.(queueMessenger)
+	if !ok {
+		return Result{}, fmt.Errorf("deliver: the message is in %s but this client cannot queue its pointer line (%s)", path, why)
+	}
+	if err := q.QueueMessage(ctx, t.Pane, pointerLine(from, path)); err != nil {
+		return Result{}, fmt.Errorf("deliver: the message is in %s but the pointer line was not queued: %w", path, err)
+	}
+	return Result{Path: path, Queued: true, Why: why}, nil
+}
+
+// storeInbox writes the whole message to the seat's inbox and returns its path.
+func storeInbox(t Target, why, text string) (string, error) {
+	if t.InboxDir == "" {
+		return "", fmt.Errorf("deliver: no inbox folder for the %s seat (%s)", t.Seat, why)
+	}
+	path, err := writeInbox(t.InboxDir, t.Seat, text)
+	if err != nil {
+		return "", fmt.Errorf("deliver: %w", err)
+	}
+	return path, nil
 }
 
 // pointerLine is the one line typed into the pane.

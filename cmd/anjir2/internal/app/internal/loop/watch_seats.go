@@ -55,8 +55,10 @@ func (o *Observer) WithQueueObsolete(f func(text string) bool) {
 }
 
 // QueueNative adapts the owned client to the seat drain's native route: the same
-// Pi binding and send as the seat route of T-460, with the delivery id the drain
-// reserved. scope is the repository root, which the delivery id is derived from.
+// verified Pi binding and send as the seat route of T-460, with the delivery id
+// the drain reserved. scope is the repository root, which the delivery id is
+// derived from. The reservation is pure; NativeSend proves the supplied snapshot
+// again before it dials.
 func QueueNative(panes deliver.Panes, scope string) seat.QueueNative {
 	return nativeQueue{panes: panes, scope: scope}
 }
@@ -77,7 +79,7 @@ func (n nativeQueue) NativeTarget(pane string, row int64, ps herdr.PaneSession) 
 }
 
 func (n nativeQueue) NativeSend(ctx context.Context, pane, text, deliveryID string, ps herdr.PaneSession) seat.NativeOutcome {
-	target, why := deliver.PiQueueBindingFor(ps, pane)
+	target, why := deliver.ResolvePiTarget(ctx, n.panes, ps, pane)
 	if why != "" {
 		return seat.NativeNotSent
 	}

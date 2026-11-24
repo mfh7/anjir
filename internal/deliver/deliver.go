@@ -85,9 +85,11 @@ var seatPattern = regexp.MustCompile(`^[a-z0-9_-]+$`)
 // socket to take the whole line. A recorded Claude binding that is missing or
 // no longer fits the pane is replaced at send time by the socket derived from
 // the pane's claude process (see deriveClaudeSocket); the ledger is not written.
-// When the pane is a Pi session, it needs every
-// check of piBindingFor to pass, no message of the seat to be waiting in the
-// queue, and the Pi receiver to ack the frame. Any other case, or a socket that
+// When the pane is a Pi session, it needs every check of the verified binding
+// (piBindingFor plus ResolvePiTarget), no message of the seat to be waiting in
+// the queue, and the Pi receiver to ack the frame. A Pi refusal, including a
+// failed identity proof, keeps the message in the inbox and queues its pointer
+// line: a Pi screen is never typed into. Any other case, or a socket that
 // failed before a byte was written, falls back to the inbox file plus one
 // pointer line. At most one native transport is tried: a pane is either a
 // Claude session or a Pi session, and a Pi pane never dials a recorded Claude
@@ -133,13 +135,18 @@ func Deliver(ctx context.Context, p Panes, t Target, from, text string) (Result,
 		}
 		why = "the socket failed: " + err.Error()
 	}
-	if !t.Hold {
-		b, piWhy, cause := piBindingFor(ps, psErr, t.Pane)
+	// A positively identified Pi pane is the one harness whose refusal is a
+	// queue-only decision: its native path types nothing, and the fallback must
+	// not type into a Pi screen either. A herdr read that failed, an unknown
+	// pane and every other agent keep the old typed fallback.
+	pi := psErr == nil && ps.Exists && ps.Agent == "pi"
+	if !t.Hold && pi {
+		target, piWhy, cause := resolvePiTarget(ctx, p, ps, t.Pane)
 		if piWhy == "" {
 			piWhy = pendingBlocker(p, t.Pane)
 		}
 		if piWhy == "" {
-			err := sendPiNative(ctx, b, text)
+			err := sendPiNative(ctx, target.b, text)
 			if err == nil {
 				return Result{Native: true}, nil
 			}
@@ -148,7 +155,7 @@ func Deliver(ctx context.Context, p Panes, t Target, from, text string) (Result,
 				return Result{}, err
 			}
 			why = "the Pi socket failed: " + err.Error()
-		} else if psErr == nil && ps.Agent == "pi" {
+		} else {
 			// The pane is a Pi session: its own refusal is the useful reason,
 			// not the "not claude" one of the Claude binding. A directory or
 			// endpoint that is not there names the receiver that creates both,
@@ -162,7 +169,13 @@ func Deliver(ctx context.Context, p Panes, t Target, from, text string) (Result,
 			why = piWhy
 		}
 	}
-	res, err := viaInbox(ctx, p, t, from, text, why)
+	var res Result
+	var err error
+	if pi && why != "" {
+		res, err = viaInboxQueueOnly(ctx, p, t, from, text, why)
+	} else {
+		res, err = viaInbox(ctx, p, t, from, text, why)
+	}
 	if err != nil {
 		return Result{}, err
 	}
@@ -182,11 +195,20 @@ func sendBound(ctx context.Context, t Target) (context.Context, context.CancelFu
 }
 
 // heldViaInbox takes the held path of a snapshot older than MaxSend: the whole
-// message in the inbox file and a pointer line that waits in the queue.
+// message in the inbox file and a pointer line that waits in the queue. A Pi
+// seat's pointer line is queued without typing, like every other Pi fallback.
 func heldViaInbox(ctx context.Context, p Panes, t Target, from, text string) (Result, error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), seathold.MaxSend)
 	defer cancel()
-	res, err := viaInbox(ctx, p, t, from, text, "the hold read is older than the send bound")
+	why := "the hold read is older than the send bound"
+	ps, psErr := p.PaneSession(ctx, t.Pane)
+	var res Result
+	var err error
+	if psErr == nil && ps.Exists && ps.Agent == "pi" {
+		res, err = viaInboxQueueOnly(ctx, p, t, from, text, why)
+	} else {
+		res, err = viaInbox(ctx, p, t, from, text, why)
+	}
 	if err != nil {
 		return Result{}, err
 	}

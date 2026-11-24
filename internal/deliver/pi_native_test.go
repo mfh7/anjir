@@ -27,16 +27,21 @@ func piDir(t *testing.T) string {
 	return dir
 }
 
-// piSession is a Pi pane session with a session file.
+// piTestTerminal is the opaque terminal id the Pi fixtures bind to. The real
+// value is evidence only, never a product constant.
+const piTestTerminal = "term_test_0001"
+
+// piSession is a Pi pane session with a session file and the verified terminal
+// and canonical pane pair the native proof needs.
 func piSession(file string) herdr.PaneSession {
-	return herdr.PaneSession{Exists: true, Agent: "pi", SessionPath: file}
+	return herdr.PaneSession{Exists: true, Agent: "pi", SessionPath: file, CanonicalPane: "p1", TerminalID: piTestTerminal}
 }
 
-// piListener listens on the endpoint of pane and file, owner-only like the
+// piListener listens on the endpoint of terminal and file, owner-only like the
 // receiver.
-func piListener(t *testing.T, dir, pane, file string) string {
+func piListener(t *testing.T, dir, terminal, file string) string {
 	t.Helper()
-	path, err := piEndpoint(dir, pane, file)
+	path, err := piEndpoint(dir, terminal, file)
 	if err != nil {
 		t.Fatalf("piEndpoint: %v", err)
 	}
@@ -97,14 +102,25 @@ func (s *piCloseServer) next() string {
 }
 
 // TestPiEndpointMatchesReceiver pins the endpoint name to the receiver's
-// formula with a golden hash.
+// native-v2 formula with a golden hash, and pins that the public pane string
+// never enters it.
 func TestPiEndpointMatchesReceiver(t *testing.T) {
-	got, err := piEndpoint("/tmp/anjir2-pi", "w8:pM", "/tmp/anjir2-pi/session.jsonl")
+	const terminal = "term_66011ee2cf8391f4"
+	const session = "/tmp/anjir2-pi/session.jsonl"
+	got, err := piEndpoint("/tmp/anjir2-pi", terminal, session)
 	if err != nil {
 		t.Fatalf("piEndpoint: %v", err)
 	}
-	if want := "/tmp/anjir2-pi/p-3a55fd64a2321ea2.sock"; got != want {
+	if want := "/tmp/anjir2-pi/p-f74c3106470acd90.sock"; got != want {
 		t.Fatalf("piEndpoint = %q, want %q", got, want)
+	}
+	// The public, alias and canonical pane strings are not part of the hash:
+	// only the terminal and the session are.
+	if again, err := piEndpoint("/tmp/anjir2-pi", terminal, session); err != nil || again != got {
+		t.Fatalf("piEndpoint = %q, %v; want the same endpoint for the same binding", again, err)
+	}
+	if other, err := piEndpoint("/tmp/anjir2-pi", "term_other", session); err != nil || other == got {
+		t.Fatalf("piEndpoint = %q, %v; want a second terminal to reach a second endpoint", other, err)
 	}
 	// The session file is cleaned before it is hashed, as the receiver's
 	// resolve() does, so two spellings of one path reach one endpoint.
@@ -117,7 +133,7 @@ func TestPiEndpointMatchesReceiver(t *testing.T) {
 	}
 	// A path over the unix limit is refused, because the receiver would not
 	// have listened there.
-	if _, err := piEndpoint("/tmp/"+strings.Repeat("d", 90), "w8:pM", "/tmp/s.jsonl"); err == nil {
+	if _, err := piEndpoint("/tmp/"+strings.Repeat("d", 90), terminal, "/tmp/s.jsonl"); err == nil {
 		t.Error("an endpoint over the unix path limit must be refused")
 	}
 }
@@ -128,7 +144,7 @@ func TestPiBindingRefusals(t *testing.T) {
 	env(t)
 	dir := piDir(t)
 	file := filepath.Join(dir, "session.jsonl")
-	good := piListener(t, dir, "w8:pM", file)
+	good := piListener(t, dir, piTestTerminal, file)
 
 	open := filepath.Join(piDir(t), "open")
 	if err := os.Mkdir(open, 0o755); err != nil {
@@ -195,7 +211,7 @@ func TestPiBindingRefusals(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv(PiDirEnv, tt.dir)
 			if tt.setup != nil {
-				endpoint, err := piEndpoint(tt.dir, tt.pane, tt.session.SessionPath)
+				endpoint, err := piEndpoint(tt.dir, tt.session.TerminalID, tt.session.SessionPath)
 				if err != nil {
 					t.Fatalf("piEndpoint: %v", err)
 				}
@@ -221,7 +237,7 @@ func TestPiNativeSharedRoutine(t *testing.T) {
 	env(t)
 	dir := piDir(t)
 	file := filepath.Join(dir, "session.jsonl")
-	fp := &fakePanes{session: piSession(file)}
+	fp := &piPanes{fakePanes: &fakePanes{session: piSession(file)}}
 
 	t.Run("default directory missing", func(t *testing.T) {
 		t.Setenv(PiDirEnv, "")
@@ -232,7 +248,7 @@ func TestPiNativeSharedRoutine(t *testing.T) {
 	})
 	t.Run("acked", func(t *testing.T) {
 		t.Setenv(PiDirEnv, dir)
-		recv := newPiAckServer(t, dir, "p1", file)
+		recv := newPiAckServer(t, dir, piTestTerminal, file)
 		sent, err := PiNative(context.Background(), fp, "p1", "hello")
 		if !sent || err != nil {
 			t.Fatalf("PiNative = %v, %v; want true, nil", sent, err)
@@ -250,7 +266,7 @@ func TestPiNativeSharedRoutine(t *testing.T) {
 	})
 	t.Run("unconfirmed", func(t *testing.T) {
 		t.Setenv(PiDirEnv, dir)
-		path, err := piEndpoint(dir, "p1", file)
+		path, err := piEndpoint(dir, piTestTerminal, file)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -270,9 +286,9 @@ func TestPiNativeDeliverSendsExactFrame(t *testing.T) {
 	file := filepath.Join(dir, "session.jsonl")
 	t.Setenv(PiDirEnv, dir)
 
-	recv := newPiAckServer(t, dir, "p1", file)
+	recv := newPiAckServer(t, dir, piTestTerminal, file)
 
-	fp := &fakePanes{session: piSession(file)}
+	fp := &piPanes{fakePanes: &fakePanes{session: piSession(file)}}
 	tgt := target(t, "")
 	res, err := Deliver(context.Background(), fp, tgt, "pm", anjirText)
 	if err != nil || !res.Native || res.Path != "" || res.Why != "" {
@@ -306,14 +322,14 @@ func TestPiNativeDeliverUnconfirmed(t *testing.T) {
 	env(t)
 	dir := piDir(t)
 	file := filepath.Join(dir, "session.jsonl")
-	path, err := piEndpoint(dir, "p1", file)
+	path, err := piEndpoint(dir, piTestTerminal, file)
 	if err != nil {
 		t.Fatal(err)
 	}
 	recv := newPiCloseServer(t, path)
 	t.Setenv(PiDirEnv, dir)
 
-	fp := &fakePanes{session: piSession(file)}
+	fp := &piPanes{fakePanes: &fakePanes{session: piSession(file)}}
 	tgt := target(t, "")
 	_, err = Deliver(context.Background(), fp, tgt, "", "hello")
 	if !errors.Is(err, context.DeadlineExceeded) {
@@ -331,14 +347,15 @@ func TestPiNativeDeliverUnconfirmed(t *testing.T) {
 }
 
 // TestPiNativeDeliverFallsBackWhenNotSent: no receiver is a refusal before any
-// byte, so the message goes to the inbox with one pointer line.
+// byte, so the message goes to the inbox with one pointer line that is queued,
+// never typed.
 func TestPiNativeDeliverFallsBackWhenNotSent(t *testing.T) {
 	env(t)
 	dir := piDir(t)
 	file := filepath.Join(dir, "session.jsonl")
 	t.Setenv(PiDirEnv, dir)
 
-	fp := &fakePanes{session: piSession(file)}
+	fp := &piPanes{fakePanes: &fakePanes{session: piSession(file)}}
 	tgt := target(t, "")
 	res, err := Deliver(context.Background(), fp, tgt, "", "the whole message")
 	if err != nil {
@@ -347,8 +364,11 @@ func TestPiNativeDeliverFallsBackWhenNotSent(t *testing.T) {
 	if res.Native || res.Path == "" || !strings.Contains(res.Why, "Pi endpoint") {
 		t.Fatalf("result = %+v, want the inbox file with the Pi reason", res)
 	}
-	if len(fp.sent) != 1 || fp.sent[0] != "anjir2: message, read "+res.Path {
-		t.Errorf("sent %v, want the one pointer line", fp.sent)
+	if len(fp.sent) != 0 {
+		t.Errorf("typed %v into a Pi pane, want nothing", fp.sent)
+	}
+	if len(fp.queued) != 1 || fp.queued[0] != "anjir2: message, read "+res.Path {
+		t.Errorf("queued %v, want the one pointer line", fp.queued)
 	}
 }
 
@@ -358,11 +378,11 @@ func TestPiNativeNeverDialsAStaleClaudeSocket(t *testing.T) {
 	env(t)
 	dir := piDir(t)
 	file := filepath.Join(dir, "session.jsonl")
-	recv := newPiAckServer(t, dir, "p1", file)
+	recv := newPiAckServer(t, dir, piTestTerminal, file)
 	t.Setenv(PiDirEnv, dir)
 
 	claude := newSocketServer(t)
-	fp := &fakePanes{session: piSession(file)}
+	fp := &piPanes{fakePanes: &fakePanes{session: piSession(file)}}
 	tgt := target(t, claude.path)
 	res, err := Deliver(context.Background(), fp, tgt, "", "hello")
 	if err != nil || !res.Native {
@@ -382,16 +402,16 @@ func TestPiNativeDeliverRespectsTheQueue(t *testing.T) {
 	env(t)
 	dir := piDir(t)
 	file := filepath.Join(dir, "session.jsonl")
-	recv := newPiAckServer(t, dir, "p1", file)
+	recv := newPiAckServer(t, dir, piTestTerminal, file)
 	t.Setenv(PiDirEnv, dir)
 
 	for _, tt := range []struct {
 		name    string
-		fp      *fakePanes
+		fp      *piPanes
 		wantWhy string
 	}{
-		{"one message waiting", &fakePanes{session: piSession(file), pending: 1, result: herdr.Queued}, "the seat has 1 message queued"},
-		{"queue unreadable", &fakePanes{session: piSession(file), pendingErr: errors.New("ledger locked"), result: herdr.Queued}, "could not be read"},
+		{"one message waiting", &piPanes{fakePanes: &fakePanes{session: piSession(file), pending: 1, result: herdr.Queued}}, "the seat has 1 message queued"},
+		{"queue unreadable", &piPanes{fakePanes: &fakePanes{session: piSession(file), pendingErr: errors.New("ledger locked"), result: herdr.Queued}}, "could not be read"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			res, err := Deliver(context.Background(), tt.fp, target(t, ""), "", "the newer message")
@@ -401,8 +421,11 @@ func TestPiNativeDeliverRespectsTheQueue(t *testing.T) {
 			if res.Native || res.Path == "" || !strings.Contains(res.Why, tt.wantWhy) {
 				t.Fatalf("result = %+v, want the inbox path and %q", res, tt.wantWhy)
 			}
-			if len(tt.fp.sent) != 1 || tt.fp.sent[0] != "anjir2: message, read "+res.Path {
-				t.Errorf("sent %v, want the one pointer line", tt.fp.sent)
+			if len(tt.fp.sent) != 0 {
+				t.Errorf("typed %v into a Pi pane, want nothing", tt.fp.sent)
+			}
+			if len(tt.fp.queued) != 1 || tt.fp.queued[0] != "anjir2: message, read "+res.Path {
+				t.Errorf("queued %v, want the one pointer line", tt.fp.queued)
 			}
 			if !res.Queued {
 				t.Error("the pointer line must queue behind the waiting message")
@@ -414,7 +437,7 @@ func TestPiNativeDeliverRespectsTheQueue(t *testing.T) {
 	}
 
 	// The empty queue sends natively, so the check blocks only a real one.
-	fp := &fakePanes{session: piSession(file)}
+	fp := &piPanes{fakePanes: &fakePanes{session: piSession(file)}}
 	res, err := Deliver(context.Background(), fp, target(t, ""), "", "hello")
 	if err != nil || !res.Native {
 		t.Fatalf("empty queue: Deliver = %+v, %v; want native", res, err)
@@ -430,10 +453,10 @@ func TestPiNativeDeliverHeldSeatNeverSends(t *testing.T) {
 	env(t)
 	dir := piDir(t)
 	file := filepath.Join(dir, "session.jsonl")
-	recv := newPiAckServer(t, dir, "p1", file)
+	recv := newPiAckServer(t, dir, piTestTerminal, file)
 	t.Setenv(PiDirEnv, dir)
 
-	fp := &fakePanes{session: piSession(file)}
+	fp := &piPanes{fakePanes: &fakePanes{session: piSession(file)}}
 	tgt := target(t, "")
 	tgt.Hold = true
 	tgt.HoldAt = time.Now()
@@ -447,8 +470,11 @@ func TestPiNativeDeliverHeldSeatNeverSends(t *testing.T) {
 	if got := recv.next(); got != "" {
 		t.Errorf("the held seat received %q, want nothing", got)
 	}
-	if len(fp.sent) != 1 {
-		t.Errorf("sent %v, want the one pointer line", fp.sent)
+	if len(fp.sent) != 0 {
+		t.Errorf("typed %v into a held Pi pane, want nothing", fp.sent)
+	}
+	if len(fp.queued) != 1 {
+		t.Errorf("queued %v, want the one pointer line", fp.queued)
 	}
 }
 
@@ -478,12 +504,18 @@ type piAckServer struct {
 	ln       *net.UnixListener
 }
 
-func newPiAckServer(t *testing.T, dir, pane, file string) *piAckServer {
+func newPiAckServer(t *testing.T, dir, terminal, file string) *piAckServer {
 	t.Helper()
-	path, err := piEndpoint(dir, pane, file)
+	path, err := piEndpoint(dir, terminal, file)
 	if err != nil {
 		t.Fatalf("piEndpoint: %v", err)
 	}
+	return newPiAckServerAt(t, path)
+}
+
+// newPiAckServerAt listens on a path the caller pinned itself.
+func newPiAckServerAt(t *testing.T, path string) *piAckServer {
+	t.Helper()
 	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 	if err != nil {
 		t.Skipf("unix sockets are not available: %v", err)
@@ -527,6 +559,16 @@ func (s *piAckServer) next() string {
 	}
 }
 
+// none reports whether no frame arrives soon.
+func (s *piAckServer) none() bool {
+	select {
+	case <-s.requests:
+		return false
+	case <-time.After(200 * time.Millisecond):
+		return true
+	}
+}
+
 // TestPiQueueDeliveryIDIsStableAndScoped: the id of a queued row is the same for
 // the same queue, row and session, and different for any other.
 func TestPiQueueDeliveryIDIsStableAndScoped(t *testing.T) {
@@ -555,7 +597,7 @@ func TestPiQueueTargetSendsTheReservedID(t *testing.T) {
 	dir := piDir(t)
 	file := filepath.Join(dir, "session.jsonl")
 	t.Setenv(PiDirEnv, dir)
-	recv := newPiAckServer(t, dir, "p1", file)
+	recv := newPiAckServer(t, dir, piTestTerminal, file)
 
 	target, why := PiQueueBindingFor(piSession(file), "p1")
 	if why != "" || target.SessionFile != file {

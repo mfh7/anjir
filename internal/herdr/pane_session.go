@@ -27,6 +27,14 @@ type PaneSession struct {
 	ShellCwd    string
 	Agent       string
 	Status      string
+	// CanonicalPane is the pane id herdr itself reports for the pane, set
+	// together with TerminalID. It is the canonical spelling of an alias or a
+	// moved public id, and is empty when herdr does not report the pair.
+	CanonicalPane string
+	// TerminalID is the opaque terminal id herdr binds to the pane. It is the
+	// stable terminal identity a native Pi send is verified against, and is
+	// empty when herdr does not report one.
+	TerminalID string
 }
 
 // PaneSession reads the pane's agent session with `pane get`, a read-only call.
@@ -56,6 +64,13 @@ func (c *Client) PaneSession(ctx context.Context, pane string) (PaneSession, err
 		Cwd:      p.Cwd,
 		ShellCwd: p.Cwd,
 		Status:   p.AgentStatus,
+	}
+	// The canonical pane and the terminal id are one metadata pair: an older
+	// herdr that reports no terminal id leaves both unknown, and the native
+	// proof requires both.
+	if p.TerminalID != "" {
+		ps.CanonicalPane = p.PaneID
+		ps.TerminalID = p.TerminalID
 	}
 	if p.ForegroundCwd != "" {
 		ps.Cwd = p.ForegroundCwd

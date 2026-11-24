@@ -25,6 +25,7 @@ type paneGetReply struct {
 	Result struct {
 		Pane struct {
 			PaneID        string  `json:"pane_id"`
+			TerminalID    string  `json:"terminal_id"`
 			AgentStatus   string  `json:"agent_status"`
 			Focused       bool    `json:"focused"`
 			Agent         *string `json:"agent"`

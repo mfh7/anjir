@@ -13,6 +13,10 @@ import (
 type ProcessInfo struct {
 	ShellPID   int
 	Foreground []ForegroundProc
+	// PaneID is the canonical pane id herdr reports with the process list. It
+	// resolves an alias or a moved public id to the pane the processes belong
+	// to, and is empty when herdr does not report it.
+	PaneID string
 }
 
 // ForegroundProc is one process of the pane's foreground process group.
@@ -26,7 +30,8 @@ type ForegroundProc struct {
 type processInfoReply struct {
 	Result struct {
 		ProcessInfo struct {
-			ShellPID   int `json:"shell_pid"`
+			ShellPID   int    `json:"shell_pid"`
+			PaneID     string `json:"pane_id"`
 			Foreground []struct {
 				PID     int    `json:"pid"`
 				Name    string `json:"name"`
@@ -58,7 +63,7 @@ func (c *Client) ProcessInfo(ctx context.Context, pane string) (ProcessInfo, err
 		return ProcessInfo{}, fmt.Errorf("pane process-info %s: cannot parse herdr reply: %v", pane, err)
 	}
 	pi := got.Result.ProcessInfo
-	info := ProcessInfo{ShellPID: pi.ShellPID}
+	info := ProcessInfo{ShellPID: pi.ShellPID, PaneID: pi.PaneID}
 	for _, f := range pi.Foreground {
 		info.Foreground = append(info.Foreground, ForegroundProc{
 			PID:     f.PID,

@@ -25,9 +25,17 @@ import {
   encodeAck,
   endpointFor,
   parseRequest,
+  type MetadataCommand,
   type ReceiverOptions,
 } from "./anjir2-delivery.ts";
 import anjir2Delivery from "./anjir2-delivery.ts";
+
+/** The pid the fake process list reports as this process. */
+const SELF_PID = 96107;
+/** The opaque terminal id the fake herdr reports. Evidence only. */
+const TERMINAL = "term_66011ee2cf8391f4";
+/** One metadata reply over the receiver's 256 KiB cap. */
+const OVERSIZE_REPLY = "x".repeat(256 * 1024 + 1);
 
 type Sent = { message: any; options: any };
 
@@ -95,13 +103,76 @@ interface Harness {
   pane: string;
   pi: FakePi;
   receiver: DeliveryReceiver;
+  meta: Meta;
+  env: Record<string, string | undefined>;
   endpoint: string;
   cleanup(): Promise<void>;
 }
 
-type HarnessOptions = Omit<ReceiverOptions, "env"> & {
+type HarnessOptions = Omit<ReceiverOptions, "env" | "metadataCommand" | "selfPid"> & {
   env?: (dir: string, pane: string) => Record<string, string | undefined>;
+  canonical?: string;
+  terminal?: string;
 };
+
+/** The state one fake metadata command answers from, mutable between proofs. */
+interface Meta {
+  pane: string;
+  canonical: string;
+  terminal: string;
+  sessionFile: string;
+  agent: string;
+  procs: Array<{ pid: number; name: string; argv0: string }>;
+  mode: "ok" | "reject" | "hang" | "malformed" | "oversize";
+  delayMs: number;
+  /** Every command the proof issued, in order. */
+  calls: string[][];
+}
+
+/** A deterministic fake of the read-only herdr commands of the proof. */
+function fakeMetadata(meta: Meta): MetadataCommand {
+  return async (args: string[]) => {
+    meta.calls.push(args);
+    if (meta.delayMs > 0) await delay(meta.delayMs);
+    if (meta.mode === "reject") throw new Error("herdr: socket closed");
+    if (meta.mode === "hang") return new Promise<string>(() => {});
+    if (meta.mode === "malformed") return "not json";
+    if (meta.mode === "oversize") return OVERSIZE_REPLY;
+    if (args[0] === "pane" && args[1] === "get") {
+      return JSON.stringify({
+        result: {
+          pane: {
+            pane_id: meta.canonical,
+            terminal_id: meta.terminal,
+            agent: meta.agent,
+            agent_session: { agent: "pi", kind: "path", source: "herdr:pi", value: meta.sessionFile },
+          },
+        },
+      });
+    }
+    if (args[0] === "pane" && args[1] === "process-info") {
+      return JSON.stringify({
+        result: { process_info: { pane_id: meta.canonical, shell_pid: 1, foreground_processes: meta.procs } },
+      });
+    }
+    throw new Error("unexpected metadata command");
+  };
+}
+
+/** The default proof state of one test session. */
+function metaFor(sessionFile: string, pane: string): Meta {
+  return {
+    pane,
+    canonical: pane,
+    terminal: TERMINAL,
+    sessionFile,
+    agent: "pi",
+    procs: [{ pid: SELF_PID, name: "node", argv0: "pi" }],
+    mode: "ok",
+    delayMs: 0,
+    calls: [],
+  };
+}
 
 function harness(options: HarnessOptions = {}): Harness {
   const dir = tempDir();
@@ -110,14 +181,32 @@ function harness(options: HarnessOptions = {}): Harness {
   const pane = "w8:pEX";
   const pi = new FakePi();
   const env = options.env ? options.env(dir, pane) : { ANJIR2_PI_SOCKET_DIR: dir, HERDR_PANE_ID: pane };
-  const receiver = new DeliveryReceiver(pi, { ...options, env });
+  const meta: Meta = {
+    pane,
+    canonical: options.canonical ?? pane,
+    terminal: options.terminal ?? TERMINAL,
+    sessionFile,
+    agent: "pi",
+    procs: [{ pid: SELF_PID, name: "node", argv0: "pi" }],
+    mode: "ok",
+    delayMs: 0,
+    calls: [],
+  };
+  const receiver = new DeliveryReceiver(pi, {
+    ...options,
+    env,
+    metadataCommand: fakeMetadata(meta),
+    selfPid: SELF_PID,
+  });
   return {
     dir,
     sessionFile,
     pane,
     pi,
     receiver,
-    endpoint: endpointFor(dir, pane, sessionFile),
+    meta,
+    env,
+    endpoint: endpointFor(dir, meta.terminal, sessionFile),
     cleanup: async () => {
       await receiver.stop();
       rmSync(dir, { recursive: true, force: true });
@@ -206,11 +295,11 @@ function ackFor(id: string): string {
 }
 
 test("the endpoint is deterministic and pinned for the Go side", () => {
-  const a = endpointFor("/tmp/s", "w8:pEX", "/home/u/.pi/sessions/abc.jsonl");
-  assert.equal(a, "/tmp/s/p-160b91f6b9d26b34.sock");
-  assert.equal(a, endpointFor("/tmp/s", "w8:pEX", "/home/u/.pi/sessions/abc.jsonl"));
-  assert.notEqual(a, endpointFor("/tmp/s", "w8:pEX", "/home/u/.pi/sessions/def.jsonl"));
-  assert.notEqual(a, endpointFor("/tmp/s", "w8:pEY", "/home/u/.pi/sessions/abc.jsonl"));
+  const a = endpointFor("/tmp/s", TERMINAL, "/home/u/.pi/sessions/abc.jsonl");
+  assert.equal(a, "/tmp/s/p-d93a1deae6e6814b.sock");
+  assert.equal(a, endpointFor("/tmp/s", TERMINAL, "/home/u/.pi/sessions/abc.jsonl"));
+  assert.notEqual(a, endpointFor("/tmp/s", TERMINAL, "/home/u/.pi/sessions/def.jsonl"));
+  assert.notEqual(a, endpointFor("/tmp/s", "term-other", "/home/u/.pi/sessions/abc.jsonl"));
 });
 
 test("the wire limits and the ack frame match the Go sender", () => {
@@ -317,14 +406,15 @@ test("default dir when the env is unset", async () => {
   mkdirSync(home, { mode: 0o700 });
   const socketDir = join(home, ".anjir2", "pi");
   const pi = new FakePi();
-  const receiver = new DeliveryReceiver(pi, { env: { HERDR_PANE_ID: pane } });
+  const meta = metaFor(sessionFile, pane);
+  const receiver = new DeliveryReceiver(pi, { env: { HERDR_PANE_ID: pane }, metadataCommand: fakeMetadata(meta), selfPid: SELF_PID });
   try {
     await withHome(home, async () => {
       await receiver.start(ctxFor(sessionFile));
     });
     assert.equal(statSync(join(home, ".anjir2")).mode & 0o777, 0o700);
     assert.equal(statSync(socketDir).mode & 0o777, 0o700);
-    const endpoint = endpointFor(socketDir, pane, sessionFile);
+    const endpoint = endpointFor(socketDir, TERMINAL, sessionFile);
     assert.equal(receiver.path, endpoint);
     assert.equal(existsSync(endpoint), true);
     const socket = await open(endpoint);
@@ -345,13 +435,14 @@ test("unsafe existing default dir: no listen and no chmod", async () => {
   mkdirSync(socketDir, { recursive: true, mode: 0o755 });
   chmodSync(socketDir, 0o755);
   const pi = new FakePi();
-  const receiver = new DeliveryReceiver(pi, { env: { HERDR_PANE_ID: pane } });
+  const meta = metaFor(sessionFile, pane);
+  const receiver = new DeliveryReceiver(pi, { env: { HERDR_PANE_ID: pane }, metadataCommand: fakeMetadata(meta), selfPid: SELF_PID });
   try {
     await withHome(home, async () => {
       await receiver.start(ctxFor(sessionFile));
     });
     assert.equal(receiver.path, "");
-    assert.equal(existsSync(endpointFor(socketDir, pane, sessionFile)), false);
+    assert.equal(existsSync(endpointFor(socketDir, TERMINAL, sessionFile)), false);
     assert.equal(statSync(socketDir).mode & 0o777, 0o755);
   } finally {
     await receiver.stop();
@@ -384,7 +475,8 @@ test("no HERDR_PANE_ID: no dir created", async () => {
   const home = join(root, "home");
   mkdirSync(home, { mode: 0o700 });
   const pi = new FakePi();
-  const receiver = new DeliveryReceiver(pi, { env: {} });
+  const meta = metaFor(sessionFile, "w8:pEX");
+  const receiver = new DeliveryReceiver(pi, { env: {}, metadataCommand: fakeMetadata(meta), selfPid: SELF_PID });
   try {
     await withHome(home, async () => {
       await receiver.start(ctxFor(sessionFile));
@@ -702,6 +794,7 @@ test("a switch closes the old endpoint and opens the new one", async () => {
     writeFileSync(other, "");
     await h.receiver.start(ctxFor(h.sessionFile));
     const first = h.receiver.path;
+    h.meta.sessionFile = other;
     await h.receiver.start(ctxFor(other));
     assert.equal(existsSync(first), false);
     assert.equal(existsSync(h.receiver.path), true);
@@ -787,14 +880,15 @@ test("the extension entry wires session_start, message_start and session_shutdow
   const sessionFile = join(dir, "session.jsonl");
   writeFileSync(sessionFile, "");
   const pane = "w8:pEX";
-  const endpoint = endpointFor(dir, pane, sessionFile);
+  const endpoint = endpointFor(dir, TERMINAL, sessionFile);
   const pi = new FakePi();
+  const meta = metaFor(sessionFile, pane);
   const savedDir = process.env.ANJIR2_PI_SOCKET_DIR;
   const savedPane = process.env.HERDR_PANE_ID;
   process.env.ANJIR2_PI_SOCKET_DIR = dir;
   process.env.HERDR_PANE_ID = pane;
   try {
-    anjir2Delivery(pi as never);
+    anjir2Delivery(pi as never, { metadataCommand: fakeMetadata(meta), selfPid: SELF_PID });
     await pi.emit("session_start", { type: "session_start", reason: "startup" }, ctxFor(sessionFile));
     assert.equal(existsSync(endpoint), true);
     const socket = await open(endpoint);
@@ -811,5 +905,278 @@ test("the extension entry wires session_start, message_start and session_shutdow
     if (savedPane === undefined) delete process.env.HERDR_PANE_ID;
     else process.env.HERDR_PANE_ID = savedPane;
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an alias and a moved pane id keep one receiver", async () => {
+  const h = harness({ canonical: "w8:pEX" });
+  try {
+    // The selected pane is an alias; herdr answers the canonical pane. The
+    // endpoint binds the terminal and the session, so it is the same path.
+    h.env.HERDR_PANE_ID = "wC:p1";
+    await h.receiver.start(ctxFor(h.sessionFile));
+    const first = h.receiver.path;
+    assert.equal(first, endpointFor(h.dir, TERMINAL, h.sessionFile));
+    assert.equal(existsSync(first), true);
+
+    // The canonical pane moves under the same public id; the terminal and the
+    // session do not. The running listener takes the move without a restart:
+    // the injection proof reads the moved pane and finds this process there.
+    h.meta.canonical = "w8:pM";
+    const socket = await open(first);
+    const reader = ackReader(socket);
+    socket.write(frame("m1", "text"));
+    assert.equal(await reader.next(150), "");
+    assert.equal(h.pi.sent.length, 1);
+    assert.equal(h.receiver.path, first);
+    const proof = h.meta.calls.filter((args) => args[0] === "pane" && args[1] === "process-info").at(-1);
+    assert.deepEqual(proof, ["pane", "process-info", "--pane", "w8:pM"]);
+    await h.pi.emit("message_start", { type: "message_start", message: { role: "custom", ...h.pi.sent[0].message } });
+    assert.equal(await reader.next(), ackFor("m1"));
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("two terminals sharing one session listen and inject apart", async () => {
+  const h = harness({ terminal: "term_a" });
+  const piB = new FakePi();
+  const metaB: Meta = { ...h.meta, terminal: "term_b", calls: [] };
+  const receiverB = new DeliveryReceiver(piB, {
+    env: { ANJIR2_PI_SOCKET_DIR: h.dir, HERDR_PANE_ID: h.pane },
+    metadataCommand: fakeMetadata(metaB),
+    selfPid: SELF_PID,
+  });
+  try {
+    await h.receiver.start(ctxFor(h.sessionFile));
+    await receiverB.start(ctxFor(h.sessionFile));
+    const pathA = h.receiver.path;
+    const pathB = receiverB.path;
+    assert.notEqual(pathA, pathB);
+
+    const a = await open(pathA);
+    const ra = ackReader(a);
+    a.write(frame("t1", "for A"));
+    assert.equal(await ra.next(150), "");
+    assert.equal(h.pi.sent.length, 1);
+    assert.equal(piB.sent.length, 0);
+    await h.pi.emit("message_start", { type: "message_start", message: { role: "custom", ...h.pi.sent[0].message } });
+    assert.equal(await ra.next(), ackFor("t1"));
+
+    const b = await open(pathB);
+    const rb = ackReader(b);
+    b.write(frame("t2", "for B"));
+    await delay(50);
+    assert.equal(piB.sent.length, 1);
+    await piB.emit("message_start", { type: "message_start", message: { role: "custom", ...piB.sent[0].message } });
+    assert.equal(await rb.next(), ackFor("t2"));
+    assert.equal(h.pi.sent.length, 1);
+  } finally {
+    await receiverB.stop();
+    await h.cleanup();
+  }
+});
+
+test("ambiguous or foreign processes refuse startup and injection", async () => {
+  // Two foreground pi processes at startup.
+  const two = harness();
+  two.meta.procs = [
+    { pid: SELF_PID, name: "node", argv0: "pi" },
+    { pid: SELF_PID + 1, name: "pi", argv0: "pi" },
+  ];
+  try {
+    await two.receiver.start(ctxFor(two.sessionFile));
+    assert.equal(two.receiver.path, "");
+    assert.equal(existsSync(two.endpoint), false);
+  } finally {
+    await two.cleanup();
+  }
+
+  // One pi process, but not this process.
+  const foreign = harness();
+  foreign.meta.procs = [{ pid: SELF_PID + 1, name: "node", argv0: "pi" }];
+  try {
+    await foreign.receiver.start(ctxFor(foreign.sessionFile));
+    assert.equal(foreign.receiver.path, "");
+  } finally {
+    await foreign.cleanup();
+  }
+
+  // The process list changes after startup: the new injection is refused.
+  const changed = harness();
+  try {
+    await changed.receiver.start(ctxFor(changed.sessionFile));
+    assert.notEqual(changed.receiver.path, "");
+    changed.meta.procs = [{ pid: SELF_PID + 1, name: "node", argv0: "pi" }];
+    const socket = await open(changed.endpoint);
+    const reader = ackReader(socket);
+    socket.write(frame("x1", "text"));
+    assert.equal(await reader.next(500), "");
+    assert.equal(reader.closed, true);
+    assert.equal(changed.pi.sent.length, 0);
+  } finally {
+    await changed.cleanup();
+  }
+});
+
+test("a session, terminal or process change after startup refuses new injections", async () => {
+  const cases: Array<{ name: string; change: (h: Harness) => void }> = [
+    {
+      name: "session",
+      change: (h) => {
+        h.meta.sessionFile = join(h.dir, "other.jsonl");
+      },
+    },
+    { name: "terminal", change: (h) => (h.meta.terminal = "term_other") },
+    { name: "agent", change: (h) => (h.meta.agent = "claude") },
+    { name: "process", change: (h) => (h.meta.procs = [{ pid: SELF_PID + 1, name: "node", argv0: "pi" }]) },
+  ];
+  for (const c of cases) {
+    const h = harness();
+    try {
+      await h.receiver.start(ctxFor(h.sessionFile));
+      assert.notEqual(h.receiver.path, "", c.name);
+      c.change(h);
+      const socket = await open(h.endpoint);
+      const reader = ackReader(socket);
+      socket.write(frame(`c-${c.name}`, "text"));
+      assert.equal(await reader.next(500), "", c.name);
+      assert.equal(reader.closed, true, c.name);
+      assert.equal(h.pi.sent.length, 0, c.name);
+    } finally {
+      await h.cleanup();
+    }
+  }
+});
+
+test("metadata timeout, malformed, oversize and unknown replies fail closed", async () => {
+  const cases: Array<{ name: string; setup: (h: Harness) => void }> = [
+    { name: "timeout", setup: (h) => (h.meta.mode = "hang") },
+    { name: "malformed", setup: (h) => (h.meta.mode = "malformed") },
+    { name: "oversize", setup: (h) => (h.meta.mode = "oversize") },
+    { name: "unknown result", setup: (h) => (h.meta.canonical = "") },
+    { name: "rejected command", setup: (h) => (h.meta.mode = "reject") },
+  ];
+  for (const c of cases) {
+    const h = harness({ metadataBudgetMs: 40 });
+    try {
+      c.setup(h);
+      await h.receiver.start(ctxFor(h.sessionFile));
+      assert.equal(h.receiver.path, "", c.name);
+      assert.equal(existsSync(h.endpoint), false, c.name);
+    } finally {
+      await h.cleanup();
+    }
+  }
+
+  // A good startup, then a broken proof: the injection is refused, no ack.
+  const h = harness({ metadataBudgetMs: 40 });
+  try {
+    await h.receiver.start(ctxFor(h.sessionFile));
+    assert.notEqual(h.receiver.path, "");
+    h.meta.mode = "hang";
+    const socket = await open(h.endpoint);
+    const reader = ackReader(socket);
+    socket.write(frame("m2", "text"));
+    assert.equal(await reader.next(500), "");
+    assert.equal(reader.closed, true);
+    assert.equal(h.pi.sent.length, 0);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("a shutdown during start is not reopened by the pending start", async () => {
+  // The shutdown lands before the pending start resumes, so the start must not
+  // claim the later generation and listen after it.
+  const h = harness({ metadataBudgetMs: 500 });
+  try {
+    const starting = h.receiver.start(ctxFor(h.sessionFile));
+    await h.receiver.stop();
+    await starting;
+    assert.equal(h.receiver.path, "");
+    assert.equal(existsSync(h.endpoint), false);
+
+    // The refusal is not a wedge: a later start still listens.
+    await h.receiver.start(ctxFor(h.sessionFile));
+    assert.equal(h.receiver.path, h.endpoint);
+    assert.equal(existsSync(h.endpoint), true);
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("a delayed proof cannot listen or inject after stop", async () => {
+  // A start whose proof is still running when stop lands never listens.
+  const h = harness({ metadataBudgetMs: 500 });
+  try {
+    h.meta.delayMs = 100;
+    const starting = h.receiver.start(ctxFor(h.sessionFile));
+    await delay(20);
+    await h.receiver.stop();
+    await starting;
+    assert.equal(h.receiver.path, "");
+    assert.equal(existsSync(h.endpoint), false);
+  } finally {
+    await h.cleanup();
+  }
+
+  // An injection whose proof is still running when stop lands never sends.
+  const h2 = harness();
+  try {
+    await h2.receiver.start(ctxFor(h2.sessionFile));
+    assert.notEqual(h2.receiver.path, "");
+    h2.meta.delayMs = 100;
+    const socket = await open(h2.endpoint);
+    const reader = ackReader(socket);
+    socket.write(frame("s1", "text"));
+    await delay(20);
+    await h2.receiver.stop();
+    await delay(500);
+    assert.equal(h2.pi.sent.length, 0);
+    assert.equal(reader.closed, true);
+  } finally {
+    await h2.cleanup();
+  }
+});
+
+test("concurrent duplicates during the proof inject exactly once", async () => {
+  const h = harness();
+  try {
+    await h.receiver.start(ctxFor(h.sessionFile));
+    h.meta.delayMs = 40;
+    const a = await open(h.endpoint);
+    const b = await open(h.endpoint);
+    const ra = ackReader(a);
+    const rb = ackReader(b);
+    a.write(frame("dup", "once"));
+    b.write(frame("dup", "once"));
+    await delay(300);
+    assert.equal(h.pi.sent.length, 1);
+    await h.pi.emit("message_start", { type: "message_start", message: { role: "custom", ...h.pi.sent[0].message } });
+    assert.equal(await ra.next(), ackFor("dup"));
+    assert.equal(await rb.next(), ackFor("dup"));
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test("the receiver's Pi surface carries no editor method", async () => {
+  const h = harness();
+  try {
+    // The receiver injects a message; it never types into an editor.
+    for (const name of ["sendKeys", "type", "insert", "setEditorText", "readEditor", "prompt"]) {
+      assert.equal(typeof (h.pi as unknown as Record<string, unknown>)[name], "undefined", name);
+    }
+    await h.receiver.start(ctxFor(h.sessionFile));
+    const socket = await open(h.endpoint);
+    const reader = ackReader(socket);
+    socket.write(frame("p1", "text"));
+    assert.equal(await reader.next(150), "");
+    assert.equal(h.pi.sent.length, 1);
+    await h.pi.emit("message_start", { type: "message_start", message: { role: "custom", ...h.pi.sent[0].message } });
+    assert.equal(await reader.next(), ackFor("p1"));
+  } finally {
+    await h.cleanup();
   }
 });

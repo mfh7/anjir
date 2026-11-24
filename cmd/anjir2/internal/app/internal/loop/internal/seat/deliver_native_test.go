@@ -242,9 +242,11 @@ func TestQueueNativeUncertainKeepsHead(t *testing.T) {
 }
 
 // TestQueueNativeNotSentFallsBack: a send that reached nothing releases the
-// record and the guarded typed path delivers, as before.
+// record and the guarded typed path delivers, as before. The fixture is a known
+// non-Pi pane; the Pi counterpart is in TestQueuePiRefusalNeverReadsEditor.
 func TestQueueNativeNotSentFallsBack(t *testing.T) {
 	f := newNativeFixture()
+	f.panes.sessions["p-manager"] = herdr.PaneSession{Exists: true, Agent: "claude", Status: "idle"}
 	f.route.outcome = NativeNotSent
 	f.queue.add("p-manager", 1, "first")
 	f.tick()
@@ -263,9 +265,11 @@ func TestQueueNativeNotSentFallsBack(t *testing.T) {
 }
 
 // TestQueueNativeNoTargetFallsBack: a pane with no usable target never sends
-// natively and keeps the guarded path.
+// natively and keeps the guarded path. The fixture is a known non-Pi pane; the
+// Pi counterpart is in TestQueuePiRefusalNeverReadsEditor.
 func TestQueueNativeNoTargetFallsBack(t *testing.T) {
 	f := newNativeFixture()
+	f.panes.sessions["p-manager"] = herdr.PaneSession{Exists: true, Agent: "claude", Status: "idle"}
 	f.route.why = "the pane holds agent \"claude\", not pi"
 	f.queue.add("p-manager", 1, "first")
 	f.tick()
@@ -431,4 +435,72 @@ func TestQueueNativeAckMemoryDoesNotSurviveRestart(t *testing.T) {
 	if c, ok := f.queue.claims[1]; !ok || c.Sent {
 		t.Errorf("record = %+v, %v; want the unconfirmed attempt kept", c, ok)
 	}
+}
+
+// plainQueue is a PaneQueue without the durable native record, as a queue the
+// drain cannot recover an attempt from.
+type plainQueue struct{ inner *nativeQueue }
+
+func (q plainQueue) PendingPaneMessages(pane string) ([]QueuedMessage, error) {
+	return q.inner.PendingPaneMessages(pane)
+}
+
+func (q plainQueue) MarkPaneMessageDelivered(id int64, now time.Time) error {
+	return q.inner.MarkPaneMessageDelivered(id, now)
+}
+
+// TestQueuePiRefusalNeverReadsEditor: when the native route declines a message
+// for a Pi pane, the tick is spent without reading the screen, typing or marking
+// the head. A known non-Pi pane keeps the guarded fallback.
+func TestQueuePiRefusalNeverReadsEditor(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(f *nativeFixture)
+	}{
+		{"no native target", func(f *nativeFixture) { f.route.why = "herdr reports no terminal id for the pane" }},
+		{"ownership refusal", func(f *nativeFixture) {
+			f.route.ownsErr = errors.New("pane owner: pane p-manager is in /other, not in repo /repo")
+		}},
+		{"safe pre-send failure", func(f *nativeFixture) { f.route.outcome = NativeNotSent }},
+		{"absent native route", func(f *nativeFixture) { f.obs.WithQueueNative(nil) }},
+		{"no claim store", func(f *nativeFixture) {
+			f.obs.WithQueue(plainQueue{f.queue}, f.qp, func(string) bool { return true })
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newNativeFixture()
+			tc.setup(f)
+			f.queue.add("p-manager", 1, "first")
+			f.queue.add("p-manager", 2, "second")
+			f.tick()
+			if f.qp.reads != 0 {
+				t.Errorf("ReadANSI calls = %d, want none for a Pi pane", f.qp.reads)
+			}
+			if len(f.qp.delivered) != 0 || f.qp.attempts != 0 {
+				t.Errorf("typed %+v, want nothing", f.qp.delivered)
+			}
+			if len(f.queue.marks) != 0 {
+				t.Errorf("marks = %v, want none: the head is not delivered", f.queue.marks)
+			}
+			msgs, err := f.queue.PendingPaneMessages("p-manager")
+			if err != nil || len(msgs) != 2 || msgs[0].ID != 1 {
+				t.Fatalf("queue = %+v, %v; want both rows with the head kept", msgs, err)
+			}
+		})
+	}
+
+	t.Run("known non-Pi pane keeps the guarded fallback", func(t *testing.T) {
+		f := newNativeFixture()
+		f.panes.sessions["p-manager"] = herdr.PaneSession{Exists: true, Agent: "claude", Status: "idle"}
+		f.route.why = "the pane holds agent \"claude\", not pi"
+		f.queue.add("p-manager", 1, "first")
+		f.tick()
+		if f.qp.reads != 1 {
+			t.Errorf("ReadANSI calls = %d, want one guarded read", f.qp.reads)
+		}
+		if len(f.qp.delivered) != 1 || f.qp.delivered[0].text != "first" {
+			t.Errorf("typed %+v, want the guarded fallback", f.qp.delivered)
+		}
+	})
 }

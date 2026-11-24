@@ -34,6 +34,8 @@ type fakePanes struct {
 	pending    int
 	pendingErr error
 	sent       []string
+	queued     []string
+	queueErr   error
 	ownCalls   int
 	deadline   time.Time
 }
@@ -52,6 +54,16 @@ func (f *fakePanes) Pending(string) (int, error) {
 func (f *fakePanes) Send(_ context.Context, _, text string) (herdr.Result, error) {
 	f.sent = append(f.sent, text)
 	return f.result, f.sendErr
+}
+
+// QueueMessage is the queue-only capability of a Pi fallback: it records the
+// pointer line without typing anything.
+func (f *fakePanes) QueueMessage(_ context.Context, _, text string) error {
+	if f.queueErr != nil {
+		return f.queueErr
+	}
+	f.queued = append(f.queued, text)
+	return nil
 }
 
 func claudeSession(id string) herdr.PaneSession {

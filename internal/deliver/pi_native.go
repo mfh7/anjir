@@ -29,6 +29,7 @@ const piEndpointMaxBytes = 100
 type piBinding struct {
 	Endpoint    string
 	Pane        string
+	TerminalID  string
 	SessionFile string
 }
 
@@ -103,7 +104,8 @@ func PiQueueBindingFor(ps herdr.PaneSession, pane string) (PiQueueTarget, string
 }
 
 // Send delivers text with the caller's reserved delivery id: one frame, one
-// ack, no fresh id. A nil error means the receiver acked it. An error for which
+// ack, no fresh id. A production caller passes ResolvePiTarget first; this
+// method only sends to the endpoint of the snapshot the target was built from. A nil error means the receiver acked it. An error for which
 // PiMayHaveArrived is true means the frame may have reached the receiver: the
 // caller must not type, resend or fall back. Any other error means nothing
 // reached the receiver.
@@ -135,19 +137,25 @@ func PiQueueDeliveryID(scope string, row int64, sessionFile string) string {
 // the seat notifier) and the seat route of the owned herdr client (task
 // results and watchdog nudges). It reports true when the receiver acked the
 // delivery, so the caller must type nothing and send nothing else. false with
-// a nil error means the pane is not a Pi target, or the socket refused before
-// a byte: the caller's own path applies. An error means the attempt may have
-// reached the receiver: the caller must not type, resend or fall back.
+// a nil error means the pane is not a Pi target, or the verified binding
+// refused before a byte: the caller's own path applies. An error means the
+// attempt may have reached the receiver: the caller must not type, resend or
+// fall back.
 //
 // The caller has already checked that pane belongs to the repository and has no
-// message waiting in the seat queue.
+// message waiting in the seat queue. Every production send passes
+// ResolvePiTarget first, so a public pane id, an alias or an unproven process
+// never authorizes a dial.
 func PiNative(ctx context.Context, p Panes, pane, text string) (bool, error) {
 	ps, psErr := p.PaneSession(ctx, pane)
-	b, why, _ := piBindingFor(ps, psErr, pane)
+	if psErr != nil || !ps.Exists || ps.Agent != "pi" {
+		return false, nil
+	}
+	target, why := ResolvePiTarget(ctx, p, ps, pane)
 	if why != "" {
 		return false, nil
 	}
-	err := sendPiNative(ctx, b, text)
+	err := sendPiNative(ctx, target.b, text)
 	if err == nil {
 		return true, nil
 	}
@@ -161,8 +169,10 @@ func PiNative(ctx context.Context, p Panes, pane, text string) (bool, error) {
 // piBindingFor returns the Pi native binding of pane, the reason there is
 // none, and the cause of that reason. Every unknown or unprovable value blocks:
 // an unreadable home, an unsafe socket directory, a pane that is not a Pi
-// session, a session file that is not an absolute path, an endpoint over the
-// unix path limit, and an endpoint that is not a private socket of this user.
+// session, a session file that is not an absolute path, a terminal id herdr
+// does not report, an endpoint over the unix path limit, and an endpoint that
+// is not a private socket of this user. It issues no herdr command: it is the
+// pure endpoint and directory check of a snapshot the caller already holds.
 func piBindingFor(ps herdr.PaneSession, psErr error, pane string) (piBinding, string, piRefusalCause) {
 	if pane == "" {
 		return piBinding{}, "the pane is empty", piBindingOther
@@ -188,14 +198,17 @@ func piBindingFor(ps herdr.PaneSession, psErr error, pane string) (piBinding, st
 	if err != nil {
 		return piBinding{}, err.Error(), piBindingOther
 	}
-	endpoint, err := piEndpoint(dir, pane, file)
+	if err := checkPiTerminal(ps.TerminalID); err != nil {
+		return piBinding{}, err.Error(), piBindingOther
+	}
+	endpoint, err := piEndpoint(dir, ps.TerminalID, file)
 	if err != nil {
 		return piBinding{}, err.Error(), piBindingOther
 	}
 	if err := checkPiEndpoint(endpoint); err != nil {
 		return piBinding{}, err.Error(), piBindingCause(err)
 	}
-	return piBinding{Endpoint: endpoint, Pane: pane, SessionFile: file}, "", piBindingUsable
+	return piBinding{Endpoint: endpoint, Pane: pane, TerminalID: ps.TerminalID, SessionFile: file}, "", piBindingUsable
 }
 
 // normalizeSessionFile is the receiver's resolve(): the path must be absolute,
@@ -209,10 +222,13 @@ func normalizeSessionFile(path string) (string, error) {
 }
 
 // piEndpoint is the receiver's endpointFor: p- plus the first 16 hex characters
-// of sha256("anjir2-pi-v1\n" + pane + "\n" + sessionFile), in dir. A path over
-// the unix limit is refused, because the receiver would not have listened there.
-func piEndpoint(dir, pane, sessionFile string) (string, error) {
-	sum := sha256.Sum256([]byte("anjir2-pi-v1\n" + pane + "\n" + sessionFile))
+// of sha256("anjir2-pi-native-v2\n" + terminalID + "\n" + sessionFile), in dir.
+// The terminal and the session are the verified binding; a public or canonical
+// pane string never enters the hash, so aliases and a moved pane id reach one
+// endpoint and two terminals sharing a session reach two. A path over the unix
+// limit is refused, because the receiver would not have listened there.
+func piEndpoint(dir, terminalID, sessionFile string) (string, error) {
+	sum := sha256.Sum256([]byte("anjir2-pi-native-v2\n" + terminalID + "\n" + sessionFile))
 	path := filepath.Join(dir, "p-"+hex.EncodeToString(sum[:])[:16]+".sock")
 	if len(path) > piEndpointMaxBytes {
 		return "", fmt.Errorf("the Pi endpoint %s is over the %d-byte unix path limit", path, piEndpointMaxBytes)
