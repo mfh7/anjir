@@ -162,6 +162,36 @@ func withoutWindows(data []byte) []byte {
 	return []byte(strings.Join(out, "\n"))
 }
 
+func TestDocWriterTerraAllowedPreservesDefaults(t *testing.T) {
+	p, _ := repoProject(t)
+	writer, ok := p.Seat("doc-writer")
+	if !ok {
+		t.Fatal("doc-writer seat missing")
+	}
+	if writer.Lane.Harness != "claude" || writer.Lane.Model != "opus" {
+		t.Errorf("doc-writer default = %s/%s, want claude/opus", writer.Lane.Harness, writer.Lane.Model)
+	}
+	if want := []string{"opus", "zai/glm-5.3", "openai/gpt-6.1-terra"}; !slices.Equal(writer.Models, want) {
+		t.Errorf("doc-writer models = %v, want %v", writer.Models, want)
+	}
+	reviewer, ok := p.Seat("doc-reviewer")
+	if !ok {
+		t.Fatal("doc-reviewer seat missing")
+	}
+	if reviewer.Lane.Harness != "pi" || reviewer.Lane.Model != "openai/gpt-6.1-sol" {
+		t.Errorf("doc-reviewer default = %s/%s, want pi/openai/gpt-6.1-sol", reviewer.Lane.Harness, reviewer.Lane.Model)
+	}
+	if want := []string{"openai/gpt-6.1-sol", "zai/glm-5.3"}; !slices.Equal(reviewer.Models, want) {
+		t.Errorf("doc-reviewer models = %v, want %v", reviewer.Models, want)
+	}
+	if err := checkSeatModels(p, "doc-writer", flow.Lane{Harness: "pi", Model: "openai/gpt-6.1-terra"}); err != nil {
+		t.Errorf("exact Terra refused: %v", err)
+	}
+	if err := checkSeatModels(p, "doc-writer", flow.Lane{Harness: "pi", Model: "openai/terra"}); err == nil {
+		t.Error("openai/terra alias accepted, want refusal")
+	}
+}
+
 func TestWriterFallbackStaysFirstRosterLane(t *testing.T) {
 	p, repo := repoProject(t)
 	e := newSpecResolveEnv(t)

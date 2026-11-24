@@ -58,7 +58,7 @@ max_changed_lines = 600
 [seats.doc-writer]
 harness = "claude"
 model = "opus"
-models = ["opus", "zai/glm-5.3"]
+models = ["opus", "zai/glm-5.3", "openai/gpt-6.1-terra"]
 
 # Lane of the doc-reviewer seat: the same as the code-reviewer lane, so its model differs
 # from the doc-writer's (opus). GLM 5.3 added as the Sol replacement, zai first outside peak hours (D-653).
