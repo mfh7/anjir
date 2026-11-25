@@ -34,32 +34,39 @@ const wideJoin = 1
 // test, the watchdog, the free disk and the clock on the right, three blanks
 // apart, the clock ending at the pane's last cell. A short line drops the right
 // group's items whole from its left end, the test first, then the watchdog, then
-// the disk, never the clock. When the clock alone still does not fit beside the
-// left group with three blanks between them, the left group gives up its state
-// facts and then is cut with "…", which takes the sha, the branch and the
-// repository before the logo. The parts are at most width cells, so the line
-// never wraps.
+// the disk, never the clock. While the watchdog is off the red marker and the
+// clock stay: the test goes first, then the disk. When nothing fits beside the
+// left group with a one-blank join, the left group gives up its state facts and
+// then is cut with "…", which takes the sha, the branch and the repository
+// before the logo. The parts are at most width cells, so the line never wraps.
 func headerPartsWide(s board.Snapshot, width int, now time.Time) []part {
 	left := wideLeftParts(s)
 	for _, item := range wideStateItems(s.Header) {
 		left = append(left, item...)
 	}
-	items := wideRightItems(s, now)
 	leftWidth := partsWidth(left)
-	// Keep the clock, and take the items before it from the right while the
-	// line still fits: each item added only makes the line longer, so the
-	// first keep that fits is the widest one.
-	keep := len(items)
-	for keep > 1 && leftWidth+wideJoin+groupWidth(items[len(items)-keep:]) > width {
-		keep--
+	items := wideRightItems(s, now)
+	groups := headerSuffixes(items)
+	if !s.WatchdogState.LockHeld {
+		groups = wideOffGroups(items, headerWatchdogIndex(s.Header))
 	}
-	right := items[len(items)-keep:]
+	// Take the widest candidate that fits: each wider one only makes the line
+	// longer, so the first that fits is the widest.
+	right := groups[len(groups)-1]
+	fitted := false
+	for _, group := range groups {
+		if leftWidth+wideJoin+groupWidth(group) <= width {
+			right = group
+			fitted = true
+			break
+		}
+	}
 	rightWidth := groupWidth(right)
-	// Even the clock alone does not fit beside the whole left group within the
-	// right group's own gap: fit the left group, which drops the state facts and
-	// then cuts it with "…". The clock keeps that gap, never a tighter one; a
-	// wider right group keeps the one-blank join the keep-loop counted.
-	if keep == 1 && leftWidth+wideGap+rightWidth > width {
+	// Nothing fits beside the whole left group, or a running watchdog leaves the
+	// clock alone less than the right group's own gap: fit the left group, which
+	// drops the state facts and then cuts it with "…". The clock keeps that gap,
+	// never a tighter one; a wider right group keeps the one-blank join.
+	if !fitted || (len(right) == 1 && leftWidth+wideGap+rightWidth > width) {
 		left = wideLeftFit(s, max(width-wideGap-rightWidth, 0))
 		leftWidth = partsWidth(left)
 	}
@@ -140,6 +147,36 @@ func wideLeftParts(s board.Snapshot) []part {
 		parts = append(parts, part{" " + sanitize(s.Header.Sha), dim})
 	}
 	return parts
+}
+
+// headerSuffixes is items' suffixes, widest first, each keeping screen order.
+func headerSuffixes(items [][]part) [][][]part {
+	groups := make([][][]part, 0, len(items))
+	for keep := len(items); keep > 0; keep-- {
+		groups = append(groups, items[len(items)-keep:])
+	}
+	return groups
+}
+
+// wideOffGroups is the wide header's right group while the watchdog is off, as
+// candidate lists widest first: all items, then without the test, then the
+// marker and the clock alone. The test goes before the disk, and the red marker
+// and the clock are never dropped.
+func wideOffGroups(items [][]part, watchdog int) [][][]part {
+	groups := [][][]part{items}
+	if watchdog > 0 {
+		groups = append(groups, items[watchdog:])
+	}
+	return append(groups, [][]part{items[watchdog], items[len(items)-1]})
+}
+
+// headerWatchdogIndex is the watchdog's position among the header's right
+// items: after the test when a task has landed.
+func headerWatchdogIndex(h board.Header) int {
+	if h.Test == board.TestPass || h.Test == board.TestFail {
+		return 1
+	}
+	return 0
 }
 
 // wideRightItems is the right group of the wide header in screen order: the

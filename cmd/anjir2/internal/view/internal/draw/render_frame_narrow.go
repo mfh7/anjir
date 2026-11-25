@@ -43,25 +43,42 @@ func narrowHeaderLine1(s board.Snapshot, width int, now time.Time) []part {
 // narrowHeaderLine2 is the second header line of a narrow frame: the last test,
 // the watchdog and the disk, two blanks apart. A line too short drops whole
 // items from the left end, the test first, then the watchdog, then the disk.
-// The line keeps one cell short of the pane, like every narrow row but the
-// first.
+// While the watchdog is off the red marker stays and the drop is the test first,
+// then the disk. The line keeps one cell short of the pane, like every narrow
+// row but the first.
 func narrowHeaderLine2(s board.Snapshot, width int, now time.Time) []part {
 	var items [][]part
 	if item := narrowTestItem(s.Header.Test); item != nil {
 		items = append(items, item)
 	}
+	watchdog := len(items)
 	items = append(items, wideWatchdogItem(s.WatchdogState, now))
 	if item := narrowDiskItem(s.Header); item != nil {
 		items = append(items, item)
 	}
 	limit := LineWidth(width)
-	for keep := len(items); keep > 0; keep-- {
-		parts := joinItems(items[len(items)-keep:], narrowGap)
+	groups := headerSuffixes(items)
+	if !s.WatchdogState.LockHeld {
+		groups = narrowOffGroups(items, watchdog)
+	}
+	for _, group := range groups {
+		parts := joinItems(group, narrowGap)
 		if partsWidth(parts) <= limit {
 			return parts
 		}
 	}
 	return nil
+}
+
+// narrowOffGroups is the second header line's item candidates while the
+// watchdog is off, widest first: all items, then without the test, then the
+// marker alone. The test goes before the disk, and the red marker stays.
+func narrowOffGroups(items [][]part, watchdog int) [][][]part {
+	groups := [][][]part{items}
+	if watchdog > 0 {
+		groups = append(groups, items[watchdog:])
+	}
+	return append(groups, items[watchdog:watchdog+1])
 }
 
 // narrowTestItem is "✓ tests pass" or "✗ tests fail" in one colour, or nil when
