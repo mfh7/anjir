@@ -217,7 +217,7 @@ func TestReviewerAltsRosterAfterWriterLane(t *testing.T) {
 	e.p = p
 	e.req.Harness, e.req.Model = "pi", "deepseek/deepseek-v4"
 	e.req.Reviewer = solRev
-	want := []string{"pi/zai/glm-5.3", "pi/kenari/gemini-3-8-flash"}
+	want := []string{"pi/zai/glm-5.3"}
 	if got := altNames(altsOf(t, e)); !slices.Equal(got, want) {
 		t.Fatalf("alts = %v, want %v (flash dropped by the allow list)", got, want)
 	}
