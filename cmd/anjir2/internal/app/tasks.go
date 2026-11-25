@@ -249,7 +249,7 @@ const seatLabelTimeout = 10 * time.Second
 // seat.<name>.<field>, must name a built-in seat and a field a seat takes, and
 // an actor it sets must be an actor the project defines. The watchdog setting
 // must be one of on, dry-run or off. Other keys are stored as they are. A
-// non-empty architect.pane gets the seat label "<repo base> architect" when
+// non-empty architect.pane gets the seat label "architect" when
 // the pane belongs to the repository; the store stands and one line on stderr
 // says why when it does not.
 func (a *App) Set(repo, key, value string) error {
@@ -297,7 +297,7 @@ func (a *App) Set(repo, key, value string) error {
 		fmt.Fprintf(a.stderr(), "anjir2: architect pane not labelled: %v\n", err)
 		return nil
 	}
-	if err := hc.Rename(ctx, value, filepath.Base(repo)+" architect"); err != nil {
+	if err := hc.Rename(ctx, value, "architect"); err != nil {
 		fmt.Fprintf(a.stderr(), "anjir2: architect pane not labelled: %v\n", err)
 	}
 	// The architect belongs under the manager. Without a stored manager pane

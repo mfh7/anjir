@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strconv"
 	"time"
 
@@ -166,7 +165,7 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 // seat readers find the manager. The pane is stored only when it belongs to
 // the repository (hc.Owns, the same check every send passes); otherwise the
 // setting stays as it was and one line on stderr says why. A failed store is
-// an error. A stored pane gets the seat label "<repo base> manager"; the label
+// an error. A stored pane gets the seat label "manager"; the label
 // is cosmetic, so a failed rename is one line on stderr and nothing more.
 func (a *App) rememberManagerPane(ctx context.Context, hc *herdr.Owned, l *ledger.Ledger, repo, pane string) error {
 	if err := hc.Owns(ctx, pane); err != nil {
@@ -176,7 +175,7 @@ func (a *App) rememberManagerPane(ctx context.Context, hc *herdr.Owned, l *ledge
 	if err := l.SetSetting(managerPaneKey, pane); err != nil {
 		return fmt.Errorf("store manager pane: %w", err)
 	}
-	if err := hc.Rename(ctx, pane, filepath.Base(repo)+" manager"); err != nil {
+	if err := hc.Rename(ctx, pane, "manager"); err != nil {
 		fmt.Fprintf(a.stderr(), "anjir2: manager pane not labelled: %v\n", err)
 	}
 	return nil

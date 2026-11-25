@@ -66,7 +66,7 @@ func seatLabelApp(t *testing.T, f *seatLabelRunner) (*App, *bytes.Buffer) {
 }
 
 // TestRunLabelsManagerPane: a manager pane that belongs to the repository is
-// stored and labelled "<repo base> manager" with one rename call.
+// stored and labelled "manager", without the repository base, with one rename call.
 func TestRunLabelsManagerPane(t *testing.T) {
 	repo := notifyRepo(t)
 	f := &seatLabelRunner{cwd: repo}
@@ -83,9 +83,12 @@ func TestRunLabelsManagerPane(t *testing.T) {
 	if got, _, err := l.Setting(managerPaneKey); err != nil || got != "m1" {
 		t.Fatalf("manager.pane = %q, %v; want m1 stored", got, err)
 	}
-	want := [2]string{"m1", filepath.Base(repo) + " manager"}
+	want := [2]string{"m1", "manager"}
 	if got := f.renames(); len(got) != 1 || got[0] != want {
 		t.Fatalf("pane rename calls = %v, want exactly %v", got, want)
+	}
+	if strings.Contains(f.renames()[0][1], filepath.Base(repo)) {
+		t.Fatalf("pane label %q contains the repository base %q", f.renames()[0][1], filepath.Base(repo))
 	}
 	if lines := seatLabelLines(stderr.String()); len(lines) != 0 {
 		t.Fatalf("stderr = %q, want nothing", stderr.String())
@@ -107,9 +110,12 @@ func TestSetArchitectPaneLabels(t *testing.T) {
 		if v, ok, err := a.Get(repo, architectPaneKey); err != nil || !ok || v != "w1:p2" {
 			t.Fatalf("Get = %q, %v, %v; want w1:p2 stored", v, ok, err)
 		}
-		want := [2]string{"w1:p2", filepath.Base(repo) + " architect"}
+		want := [2]string{"w1:p2", "architect"}
 		if got := f.renames(); len(got) != 1 || got[0] != want {
 			t.Fatalf("pane rename calls = %v, want exactly %v", got, want)
+		}
+		if strings.Contains(f.renames()[0][1], filepath.Base(repo)) {
+			t.Fatalf("pane label %q contains the repository base %q", f.renames()[0][1], filepath.Base(repo))
 		}
 		if lines := seatLabelLines(stderr.String()); len(lines) != 0 {
 			t.Fatalf("stderr = %q, want nothing", stderr.String())
