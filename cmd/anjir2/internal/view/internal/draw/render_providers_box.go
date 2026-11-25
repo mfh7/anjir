@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/mfh7/anjir/v2/internal/board"
 )
@@ -49,16 +50,25 @@ func providerGlyph(pr providerRow) part {
 }
 
 // providersBox is the providers box at width cells: its border rows, one row
-// per model or fold, and the bottom border. titled adds " · quota and errors"
-// to the title. It is nil when the board knows no model, or when the width
-// leaves no cell for a model row. It reads no OffHours: the not_during rows
-// belong to another box (Q8).
-func providersBox(s board.Snapshot, width int, titled bool, now time.Time) []row {
-	if len(s.Providers) == 0 || width < providersMinBox {
+// per model or fold, then, in the wide form, the not_during rows, and the
+// bottom border. titled adds " · quota and errors" to the title. The wide form
+// reads s.OffHours and the narrow one does not, because the approved narrow
+// frames have no such row (Q8 b). It is nil when the box has neither a model
+// row nor an off row that fits, or when the width leaves no cell for a content
+// row.
+func providersBox(s board.Snapshot, width int, titled, wide bool, now time.Time) []row {
+	if width < providersMinBox {
 		return nil
 	}
 	models := providerRows(s.Providers, now)
 	inner := width - 4
+	var off []string
+	if wide {
+		off = offRowTexts(s.OffHours, inner, now)
+	}
+	if len(models) == 0 && len(off) == 0 {
+		return nil
+	}
 
 	// The aligned form gives every state the same column, one cell past the
 	// longest name. A single row that would not fit there makes the whole box
@@ -101,8 +111,110 @@ func providersBox(s board.Snapshot, width int, titled bool, now time.Time) []row
 		out = append(out, boxRow([]part{glyph, {pr.name, ""}}, width, dim))
 		out = append(out, boxRow(append([]part{{"    ", dim}}, pr.state...), width, dim))
 	}
+	for _, text := range off {
+		out = append(out, boxRow([]part{{text, dim}}, width, dim))
+	}
 	out = append(out, boxBottom(width, dim))
 	return out
+}
+
+// offGroup is one not_during row before layout: the provider it belongs to, the
+// windows its models share, and the models themselves.
+type offGroup struct {
+	provider string
+	windows  []string
+	models   []string
+}
+
+// name is what the group's row shows: the provider with "/*" for a group of
+// two or more models, and the model itself for a group of one.
+func (g offGroup) name() string {
+	if len(g.models) > 1 {
+		return sanitize(g.provider) + "/*"
+	}
+	return sanitize(g.models[0])
+}
+
+// offRowTexts is the wide box's not_during rows, by name. A row wider than
+// inner cells is left out rather than cut: a cut window list would name hours a
+// reader cannot see. That is how Busy's 42-cell box drops its row.
+func offRowTexts(entries []board.OffHours, inner int, now time.Time) []string {
+	var out []string
+	for _, g := range offGroups(entries) {
+		text := "  " + g.name() + " off " + strings.Join(zoneWords(g.windows, now), ", ") + " (not_during)"
+		if Cells(text) > inner {
+			continue
+		}
+		out = append(out, text)
+	}
+	return out
+}
+
+// offGroups folds the off-hours entries into groups: one group holds the
+// entries of one provider that share exactly one window list, in the same
+// order. An entry with no window names no row, and a model with no "/" is its
+// own provider. The groups come by name.
+func offGroups(entries []board.OffHours) []offGroup {
+	groups := make([]offGroup, 0, len(entries))
+	for _, e := range entries {
+		if len(e.Windows) == 0 {
+			continue
+		}
+		provider, _, hasProvider := strings.Cut(e.Model, "/")
+		if !hasProvider {
+			provider = e.Model
+		}
+		at := -1
+		for i, g := range groups {
+			if g.provider == provider && slices.Equal(g.windows, e.Windows) {
+				at = i
+				break
+			}
+		}
+		if at < 0 {
+			groups = append(groups, offGroup{provider: provider, windows: e.Windows, models: []string{e.Model}})
+			continue
+		}
+		groups[at].models = append(groups[at].models, e.Model)
+	}
+	slices.SortFunc(groups, func(a, b offGroup) int { return strings.Compare(a.name(), b.name()) })
+	return groups
+}
+
+// zoneWords is a group's windows, sanitized, each with its offset field
+// replaced by the clock's zone name where the two agree.
+func zoneWords(windows []string, now time.Time) []string {
+	out := make([]string, len(windows))
+	for i, w := range windows {
+		out[i] = zoneWord(sanitize(w), now)
+	}
+	return out
+}
+
+// zoneWord replaces the last blank-separated field of a window with the clock's
+// zone name when that field is the clock's offset and the name holds a letter:
+// "+07:00" at a WIB clock reads "WIB". A zone name with no letter ("+07") says
+// nothing a reader can use, so the stored offset stays. The rest of the window,
+// its blanks included, is kept as written: the config parser reads the fields
+// with strings.Fields, so a trailing blank or a doubled one is valid.
+func zoneWord(window string, now time.Time) string {
+	zone, _ := now.Zone()
+	if !strings.ContainsFunc(zone, unicode.IsLetter) {
+		return window
+	}
+	runes := []rune(window)
+	end := len(runes)
+	for end > 0 && unicode.IsSpace(runes[end-1]) {
+		end--
+	}
+	start := end
+	for start > 0 && !unicode.IsSpace(runes[start-1]) {
+		start--
+	}
+	if string(runes[start:end]) != now.Format("-07:00") {
+		return window
+	}
+	return string(runes[:start]) + zone + string(runes[end:])
 }
 
 // providerRows is the box's model rows in frame order: every blocked model by
