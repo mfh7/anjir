@@ -3,7 +3,10 @@ package app
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
+	"sort"
+	"strings"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/briefcheck"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/flagcheck"
@@ -67,6 +70,8 @@ func BriefCheck(repo string, text []byte, parse func(args []string) (BriefLaunch
 	rep.Lines = append(rep.Lines, briefTests(repo, l, p)...)
 	rep.Lines = append(rep.Lines, textcheck.Pins(text, l, briefPinRepo(repo, p))...)
 	rep.Lines = append(rep.Lines, briefDiffForm(repo, text, l, p)...)
+	rep.Lines = append(rep.Lines, briefcheck.SizeLine(text, p.TicketLineCap()))
+	rep.Lines = append(rep.Lines, briefPackages(repo, l.Scope, p)...)
 	return rep, nil
 }
 
@@ -97,6 +102,102 @@ func briefScope(repo string, text []byte, l BriefLaunch, p config.Project) ([]br
 			"scope: %d paths, %d new", len(l.Scope), len(l.New))}}, nil
 	}
 	return out, nil
+}
+
+// The bounds of the package warning: how many scope directories one check
+// counts, and how many warnings it prints before one summary line.
+const (
+	maxPackageDirs  = 64
+	maxPackageWarns = 20
+)
+
+// briefPackages warns about each directory the launch line's scope names that
+// already holds more source lines at HEAD than the package limit. It is a
+// signal, not a gate (D-1031 P7 a): the count comes from the committed tree
+// through the same git grep the diffstat's package lines use, so no file is
+// opened on disk, a FIFO or a symlink is just a blob, and a git failure is one
+// warning line and never a finding.
+func briefPackages(repo string, scope []string, p config.Project) []briefcheck.Line {
+	limit := p.PackageLineCap()
+	if limit == 0 {
+		return nil
+	}
+	dirs := briefScopeDirs(repo, scope)
+	if len(dirs) == 0 {
+		return nil
+	}
+	counts, err := gitx.PackageLinesAt(repo, "HEAD", dirs, p)
+	if err != nil {
+		return []briefcheck.Line{{Tag: briefcheck.TagWarn, Text: "size: package lines unavailable: " + err.Error()}}
+	}
+	type packageOver struct {
+		dir   string
+		lines int
+	}
+	var over []packageOver
+	for _, dir := range dirs {
+		lines := 0
+		for name, count := range counts {
+			if path.Dir(name) != dir || p.SizeExcluded(name) {
+				continue
+			}
+			lines += count
+		}
+		if lines > limit {
+			over = append(over, packageOver{dir: dir, lines: lines})
+		}
+	}
+	var out []briefcheck.Line
+	for i, o := range over {
+		if i == maxPackageWarns {
+			out = append(out, briefcheck.Line{Tag: briefcheck.TagWarn, Text: fmt.Sprintf(
+				"size: ... and %d more packages over the limit", len(over)-maxPackageWarns)})
+			break
+		}
+		out = append(out, briefcheck.Line{Tag: briefcheck.TagWarn, Text: fmt.Sprintf(
+			"size: package %s holds %d source lines, over the package limit %d (a signal, not a gate)",
+			o.dir, o.lines, limit)})
+	}
+	return out
+}
+
+// briefScopeDirs is one directory per scope entry: an entry with a trailing
+// "/", or one that is a directory, is that directory, and any other entry is
+// its parent. They are deduplicated, sorted and cut at maxPackageDirs.
+func briefScopeDirs(repo string, scope []string) []string {
+	seen := make(map[string]bool)
+	var dirs []string
+	add := func(dir string) {
+		if dir == "" || seen[dir] {
+			return
+		}
+		seen[dir] = true
+		dirs = append(dirs, dir)
+	}
+	for _, entry := range scope {
+		entry = strings.TrimSpace(entry)
+		switch {
+		case entry == "":
+		case strings.HasSuffix(entry, "/"):
+			add(strings.TrimSuffix(entry, "/"))
+		case isRepoDir(repo, entry):
+			add(entry)
+		default:
+			add(path.Dir(entry))
+		}
+	}
+	sort.Strings(dirs)
+	if len(dirs) > maxPackageDirs {
+		dirs = dirs[:maxPackageDirs]
+	}
+	return dirs
+}
+
+// isRepoDir reports whether rel is a directory of the checkout. It is the only
+// read of the working tree the package warning makes.
+func isRepoDir(repo, rel string) bool {
+	info, err := os.Stat(filepath.Join(repo, filepath.FromSlash(rel)))
+	return err == nil && info.IsDir()
 }
 
 // briefTests checks the required tests: the project's [required_tests] section,

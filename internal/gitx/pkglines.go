@@ -87,6 +87,14 @@ func PackageLineCounts(repo, base, branch string, kinds FileKinds) ([]PackageLin
 	return pkgs, nil
 }
 
+// PackageLinesAt counts the source lines that are not tests of the files
+// directly in dirs at rev, one map entry per file. It is grepCounts for the
+// callers outside this package: a brief has no diff yet, so the warning about
+// a package's size counts the committed tree at HEAD.
+func PackageLinesAt(repo, rev string, dirs []string, kinds FileKinds) (map[string]int, error) {
+	return grepCounts(repo, rev, dirs, kinds)
+}
+
 // MergeBase is the commit both sides of the diff start from.
 func MergeBase(repo, base, branch string) (string, error) {
 	cmd := exec.Command("git", "merge-base", base, branch)

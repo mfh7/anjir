@@ -26,6 +26,10 @@ const briefQuestions = `## Brief questions
 9 Risks: nine
 10 Acceptance: ten
 
+## Size
+
+Estimate: 10 changed lines (code 4, tests 6).
+
 `
 
 // briefRepo makes a repository for a brief check and chdirs into it. a.go is

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/architect"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/briefcheck"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/scopecheck"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
@@ -68,6 +69,14 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 	// the override refusal above still comes first.
 	if err := a.checkBriefOK(l, req.Prompt); err != nil {
 		return "", err
+	}
+
+	// A brief over the project's ticket cap is refused here too, before
+	// anything is recorded; a plain task is never checked (D-1031 P3 a).
+	if briefcheck.IsBrief(req.Prompt) {
+		if line := briefcheck.SizeLine([]byte(req.Prompt), p.TicketLineCap()); line.Tag == briefcheck.TagFail {
+			return "", errors.New("run: " + line.Text)
+		}
 	}
 
 	// The user's own answer to a quota question lets this one run go under its

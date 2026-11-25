@@ -15,8 +15,10 @@ import (
 )
 
 // briefTask is a brief as run's task holds it: the file's text with its final
-// newline trimmed, which is what `anjir2 run "$(cat <file>)"` passes.
-const briefTask = "THIS TICKET BUILDS ONLY X\n\n## Brief questions\n\n1 Goal: x"
+// newline trimmed, which is what `anjir2 run "$(cat <file>)"` passes. Its size
+// section estimates under the default ticket cap, so the size check lets it
+// launch.
+const briefTask = "THIS TICKET BUILDS ONLY X\n\n## Brief questions\n\n1 Goal: x\n\n## Size\n\nEstimate: 10 changed lines (code 4, tests 6)."
 
 // briefSetup makes a clean temporary repository with an App wired like a run:
 // a fake herdr, the worker lane stored, the architect pane stored when pane is

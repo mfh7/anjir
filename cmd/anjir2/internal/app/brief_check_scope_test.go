@@ -12,13 +12,19 @@ import (
 // scopeBrief is a brief whose answer 6 names the given text and whose launch
 // line carries the given flags. The launch line itself names the flags' values,
 // so a check that reads the brief's text finds them. Its Pins section quotes no
-// text, so the pins check is a skip line and adds no warning.
+// text, so the pins check is a skip line and adds no warning. Its size section
+// holds an estimate under the default ticket cap, so the size check is an ok
+// line.
 func scopeBrief(named, flags string) []byte {
 	answers := "## Brief questions\n\n" +
 		"1 Goal: one\n2 Order: two\n3 Errors: three\n4 Change: four\n5 Tests: five\n" +
 		"6 Scope: " + named + "\n7 Pins: seven\n8 Size: eight\n9 Risks: nine\n10 Acceptance: ten\n"
-	return []byte(answers + "\n## Pins\n\nnone quoted\n\nanjir2 run \"do it\" " + flags + "\n")
+	return []byte(answers + sizeSection + "\n## Pins\n\nnone quoted\n\nanjir2 run \"do it\" " + flags + "\n")
 }
+
+// sizeSection is a size section whose estimate sits under the default ticket
+// cap, so a check of it is an ok line.
+const sizeSection = "\n## Size\n\nEstimate: 10 changed lines (code 4, tests 6).\n"
 
 // launchReturning is a parser that hands back the given launch and no error.
 func launchReturning(l app.BriefLaunch) func([]string) (app.BriefLaunch, []error) {

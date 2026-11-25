@@ -26,6 +26,10 @@ const pinQuestions = `## Brief questions
 9 Risks: nine
 10 Acceptance: ten
 
+## Size
+
+Estimate: 10 changed lines (code 4, tests 6).
+
 `
 
 // pinBrief builds a brief with the given Pins and Acceptance bullets and the
