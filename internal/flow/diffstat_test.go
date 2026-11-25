@@ -98,6 +98,7 @@ func TestDiffstatErrorStillLands(t *testing.T) {
 // diffstat and then the package line block.
 func TestRecordDiffstatAppendsPackageLines(t *testing.T) {
 	e := newEnv(t)
+	e.project.Size.MaxPackageLines = 400
 	e.git.stat = fakeStat
 	e.git.pkgs = []gitx.PackageLines{{Dir: "internal/app", Before: 5720, After: 5760}}
 	e.herdr.onRun = e.workerReports("did the thing")
@@ -145,6 +146,7 @@ func TestPackageLinesErrorStillLands(t *testing.T) {
 // package line block after the diffstat.
 func TestReviewDiffstatShowsPackageLines(t *testing.T) {
 	e := newEnv(t)
+	e.project.Size.MaxPackageLines = 400
 	withOther(&e)
 	e.git.stat = fakeStat
 	e.git.pkgs = []gitx.PackageLines{{Dir: "internal/app", Before: 5720, After: 5760}}
@@ -166,6 +168,31 @@ func TestReviewDiffstatShowsPackageLines(t *testing.T) {
 	prompt := reviewerArgv[len(reviewerArgv)-1]
 	if !strings.Contains(prompt, report.PackageLinesBlock(e.git.pkgs)) {
 		t.Fatalf("reviewer prompt lacks the package block:\n%s", prompt)
+	}
+}
+
+// TestDiffstatUsesProjectPackageLimit: the stored block marks packages at the
+// project's own package limit, not at the default signal.
+func TestDiffstatUsesProjectPackageLimit(t *testing.T) {
+	e := newEnv(t)
+	e.project.Size.MaxPackageLines = 250
+	e.git.stat = fakeStat
+	e.git.pkgs = []gitx.PackageLines{{Dir: "internal/big", Before: 200, After: 300}}
+	e.herdr.onRun = e.workerReports("did the thing")
+
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	task, err := e.led.Task(id)
+	if err != nil {
+		t.Fatalf("Task: %v", err)
+	}
+	if !strings.Contains(task.Diffstat, "* = over ~250, ask whether it holds more than one job") {
+		t.Errorf("stored diffstat lacks the ~250 header:\n%s", task.Diffstat)
+	}
+	if !strings.Contains(task.Diffstat, "  internal/big 200 -> 300 *\n") {
+		t.Errorf("stored diffstat does not mark the package over 250:\n%s", task.Diffstat)
 	}
 }
 

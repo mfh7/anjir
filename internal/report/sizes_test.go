@@ -67,6 +67,72 @@ func TestPackageLinesBlockGrownFilesOver400(t *testing.T) {
 	}
 }
 
+// TestPackageLinesBlockAtLimit: a custom limit moves the mark, the header and
+// the grown-file part to that limit.
+func TestPackageLinesBlockAtLimit(t *testing.T) {
+	pkgs := []gitx.PackageLines{
+		{Dir: "internal/big", Before: 280, After: 300},
+		{Dir: "internal/small", Before: 190, After: 200,
+			Files: []gitx.FileLines{
+				{Path: "internal/small/grown.go", Before: 240, After: 260},
+				{Path: "internal/small/shrunk.go", Before: 260, After: 250},
+			}},
+	}
+	block := PackageLinesBlockAt(pkgs, 250)
+	for _, want := range []string{
+		"Package lines (source files per directory, tests excluded, before -> after; * = over ~250, ask whether it holds more than one job):\n",
+		"  internal/big 280 -> 300 *\n",
+		"  internal/small 190 -> 200\n",
+		"Files over ~250 that grew:\n  internal/small/grown.go 240 -> 260\n",
+	} {
+		if !strings.Contains(block, want) {
+			t.Errorf("block lacks %q:\n%s", want, block)
+		}
+	}
+	if strings.Contains(block, "shrunk.go") {
+		t.Errorf("block lists the shrunk file:\n%s", block)
+	}
+}
+
+// TestPackageLinesBlockAtOff: limit 0 draws the rows only, with no mark, no
+// header hint and no grown-file part.
+func TestPackageLinesBlockAtOff(t *testing.T) {
+	pkgs := []gitx.PackageLines{{
+		Dir: "internal/big", Before: 500, After: 900,
+		Files: []gitx.FileLines{{Path: "internal/big/grown.go", Before: 600, After: 800}},
+	}}
+	block := PackageLinesBlockAt(pkgs, 0)
+	want := "Package lines (source files per directory, tests excluded, before -> after):\n  internal/big 500 -> 900\n"
+	if block != want {
+		t.Errorf("block = %q, want %q", block, want)
+	}
+	if strings.Contains(block, " *") || strings.Contains(block, "Files over") {
+		t.Errorf("block marks or lists grown files with the limit off:\n%s", block)
+	}
+	if got := PackageLinesBlockAt(nil, 0); got != "" {
+		t.Errorf("PackageLinesBlockAt(nil, 0) = %q, want empty", got)
+	}
+}
+
+// TestPackageLinesBlockDefaultUnchanged: PackageLinesBlock is the block at the
+// default signal, and its text still names ~400.
+func TestPackageLinesBlockDefaultUnchanged(t *testing.T) {
+	pkgs := []gitx.PackageLines{{
+		Dir: "internal/app", Before: 390, After: 410,
+		Files: []gitx.FileLines{{Path: "internal/app/a.go", Before: 390, After: 410}},
+	}}
+	got, want := PackageLinesBlock(pkgs), PackageLinesBlockAt(pkgs, 400)
+	if got != want {
+		t.Errorf("PackageLinesBlock = %q, want %q", got, want)
+	}
+	if !strings.Contains(got, "* = over ~400, ask whether it holds more than one job") {
+		t.Errorf("default block lacks the ~400 header: %q", got)
+	}
+	if !strings.Contains(got, "Files over ~400 that grew:") {
+		t.Errorf("default block lacks the ~400 grown part: %q", got)
+	}
+}
+
 // TestPackageLinesBlockCap: 35 packages give 30 rows and one "... and 5 more".
 func TestPackageLinesBlockCap(t *testing.T) {
 	var pkgs []gitx.PackageLines

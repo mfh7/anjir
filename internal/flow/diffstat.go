@@ -35,7 +35,11 @@ func (d Deps) packageLines(repo, base, branch string, kinds gitx.FileKinds) stri
 	if err != nil {
 		return "\nPackage lines: unavailable (" + err.Error() + ")"
 	}
-	block := report.PackageLinesBlock(pkgs)
+	limit := report.DefaultPackageLineSignal
+	if c, ok := kinds.(interface{ PackageLineCap() int }); ok {
+		limit = c.PackageLineCap()
+	}
+	block := report.PackageLinesBlockAt(pkgs, limit)
 	if block == "" {
 		return ""
 	}

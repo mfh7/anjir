@@ -175,7 +175,7 @@ func diffstat(repo, base string, p config.Project, t ledger.Task) string {
 	if err != nil {
 		return out + "\nPackage lines: unavailable (" + err.Error() + ")"
 	}
-	if block := report.PackageLinesBlock(pkgs); block != "" {
+	if block := report.PackageLinesBlockAt(pkgs, p.PackageLineCap()); block != "" {
 		return out + "\n" + block
 	}
 	return out
