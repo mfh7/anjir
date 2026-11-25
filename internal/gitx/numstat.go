@@ -2,12 +2,19 @@ package gitx
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"os/exec"
 	"strconv"
 	"strings"
+	"time"
 )
+
+// numstatTimeout bounds one ChangedLinesByFile read: a fixed internal safety
+// bound like syncTimeout, not a size limit and not a [size] setting. A git
+// that hangs past it is an error, which the flow turns into an outside stop.
+var numstatTimeout = 2 * time.Minute
 
 // ChangedLines counts the changed lines between base and the HEAD of dir,
 // from git diff --numstat: added plus deleted per file. A binary file (its
@@ -46,10 +53,16 @@ func ChangedLines(dir, base string) (int, error) {
 // NUL-separated form (-z) with rename detection on, as ChangedLines leaves it:
 // a renamed file counts under its new path and a binary file counts 0.
 func ChangedLinesByFile(dir, base string) (map[string]int, error) {
-	cmd := exec.Command("git", "diff", "--numstat", "-z", base+"...HEAD")
+	ctx, cancel := context.WithTimeout(context.Background(), numstatTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", "diff", "--numstat", "-z", base+"...HEAD")
 	cmd.Dir = dir
+	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()
 	if err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, fmt.Errorf("git diff --numstat -z %s...HEAD: timed out after %s", base, numstatTimeout)
+		}
 		return nil, fmt.Errorf("git diff --numstat -z %s...HEAD: %w", base, err)
 	}
 	return parseNumstatZ(string(out))

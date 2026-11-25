@@ -423,6 +423,13 @@ func (t *taskState) continueFrom(ctx context.Context, d Deps, plan ContinuePlan,
 			return err
 		}
 	case NextLand:
+		// A one-shot's "tested" checkpoint was never counted: the lands after a
+		// review ("reviewed" and "verified") were counted before that review.
+		if plan.Stage == "tested" {
+			if err := t.sizeCheck(ctx, d); err != nil {
+				return err
+			}
+		}
 	case NextApplyCleanup:
 		return t.finishApplied(ctx, d)
 	case NextBrief, NextWriter:
@@ -468,6 +475,9 @@ func briefVerdictRecorded(events []ledger.Event) bool {
 // review after a hand writer or a used fix round stops the task.
 func (t *taskState) continueStages(ctx context.Context, d Deps, plan ContinuePlan, findings string) error {
 	if err := t.gateAtContinue(ctx, d, plan); err != nil {
+		return err
+	}
+	if err := t.sizeCheck(ctx, d); err != nil {
 		return err
 	}
 	if t.req.tier() != TierReviewed {

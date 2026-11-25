@@ -1,0 +1,244 @@
+package flow
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+)
+
+// sizeOneShot is a one-shot request whose run lands the work: the counting
+// tests take a one-shot unless the reviewed tier is the point, so the review's
+// lane pick never reads a count of its own.
+func sizeOneShot() Request {
+	return Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"}
+}
+
+// overCapFiles is a per-file count of 15 changed lines, over the cap of 10 the
+// counting tests set.
+func overCapFiles() map[string]int { return map[string]int{"a.go": 8, "a_test.go": 7} }
+
+// TestSizeOverCapStopsBeforeReview: a reviewed run over the ticket cap stops
+// after the gate, before a reviewer is launched or anything lands.
+func TestSizeOverCapStopsBeforeReview(t *testing.T) {
+	e := newEnv(t)
+	withOther(&e)
+	e.project.Size.MaxChangedLines = 10
+	e.git.linesByFile = overCapFiles()
+	e.herdr.onRun = routeRuns(e, e.workerReports("did it"), okVerdict)
+
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, reviewedReq())
+	if err == nil || !strings.Contains(err.Error(), "size: ") {
+		t.Fatalf("Run error = %v, want the size stop", err)
+	}
+	wantStatus(t, e.led, id, "stopped")
+	wantEvents(t, e.led, id, "tier", "dispatch", "report", "test", "escalate")
+	esc := eventLines(t, e.led, id, "escalate")
+	if len(esc) != 1 || !strings.HasPrefix(esc[0], "size: 15 changed lines (code and tests) over the ticket cap 10") {
+		t.Fatalf("escalate = %q, want the size stop", esc)
+	}
+	if !strings.Contains(esc[0], "worktree kept at") {
+		t.Fatalf("escalate does not keep the worktree: %q", esc[0])
+	}
+	wantCause(t, e.led, id, causeUnset)
+	if e.herdr.runs != 1 || e.herdr.panes != 1 {
+		t.Fatalf("runs = %d, panes = %d; want the worker only", e.herdr.runs, e.herdr.panes)
+	}
+	if len(e.git.landed) != 0 {
+		t.Fatalf("landed = %v, want nothing landed", e.git.landed)
+	}
+}
+
+// TestSizeOverCapStopsOneShotBeforeLand: a one-shot run over the cap stops
+// before its land.
+func TestSizeOverCapStopsOneShotBeforeLand(t *testing.T) {
+	e := newEnv(t)
+	e.project.Size.MaxChangedLines = 10
+	e.git.linesByFile = overCapFiles()
+	e.herdr.onRun = e.workerReports("did it")
+
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, sizeOneShot())
+	if err == nil || !strings.Contains(err.Error(), "size: ") {
+		t.Fatalf("Run error = %v, want the size stop", err)
+	}
+	wantStatus(t, e.led, id, "stopped")
+	esc := eventLines(t, e.led, id, "escalate")
+	if len(esc) != 1 || !strings.HasPrefix(esc[0], "size: 15 changed lines (code and tests) over the ticket cap 10") {
+		t.Fatalf("escalate = %q, want the size stop", esc)
+	}
+	if len(e.git.landed) != 0 {
+		t.Fatalf("landed = %v, want nothing landed", e.git.landed)
+	}
+}
+
+// TestSizeAtCapAndOffProceed: a count equal to the cap lands, and a cap of 0
+// is off and reads no count at all.
+func TestSizeAtCapAndOffProceed(t *testing.T) {
+	t.Run("at cap", func(t *testing.T) {
+		e := newEnv(t)
+		e.project.Size.MaxChangedLines = 10
+		e.git.linesByFile = map[string]int{"a.go": 6, "a_test.go": 4}
+		e.herdr.onRun = e.workerReports("did it")
+
+		id, err := Run(context.Background(), e.deps, e.repo, e.project, sizeOneShot())
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		wantStatus(t, e.led, id, "done")
+		if len(e.git.landed) != 1 {
+			t.Fatalf("landed = %v, want one landing", e.git.landed)
+		}
+	})
+	t.Run("off", func(t *testing.T) {
+		e := newEnv(t) // the project's Size is zero: the cap is off
+		e.git.linesByFile = map[string]int{"a.go": 100}
+		e.herdr.onRun = e.workerReports("did it")
+
+		id, err := Run(context.Background(), e.deps, e.repo, e.project, sizeOneShot())
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		wantStatus(t, e.led, id, "done")
+		if e.git.linesByFileCalls != 0 {
+			t.Fatalf("count calls = %d, want none with the cap off", e.git.linesByFileCalls)
+		}
+		if len(e.git.landed) != 1 {
+			t.Fatalf("landed = %v, want one landing", e.git.landed)
+		}
+	})
+}
+
+// TestSizeExcludeGlobs: a file under an exclude glob is left out of the count,
+// so the same run lands.
+func TestSizeExcludeGlobs(t *testing.T) {
+	e := newEnv(t)
+	e.project.Size.MaxChangedLines = 10
+	e.project.Size.Exclude = []string{"gen/**"}
+	e.git.linesByFile = map[string]int{"gen/x.go": 50, "a.go": 5}
+	e.herdr.onRun = e.workerReports("did it")
+
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, sizeOneShot())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	wantStatus(t, e.led, id, "done")
+	if len(e.git.landed) != 1 {
+		t.Fatalf("landed = %v, want one landing", e.git.landed)
+	}
+}
+
+// TestSizeCountErrorStopsOutside: a failed count stops the task outside, so a
+// continue would retry it.
+func TestSizeCountErrorStopsOutside(t *testing.T) {
+	e := newEnv(t)
+	e.project.Size.MaxChangedLines = 10
+	e.git.linesByFileErr = errors.New("git diff --numstat -z main...HEAD: exit status 128")
+	e.herdr.onRun = e.workerReports("did it")
+
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, sizeOneShot())
+	if err == nil || !strings.Contains(err.Error(), "changed-line count failed") {
+		t.Fatalf("Run error = %v, want the count failure", err)
+	}
+	wantStatus(t, e.led, id, "stopped")
+	wantCause(t, e.led, id, causeOutside)
+	esc := eventLines(t, e.led, id, "escalate")
+	if len(esc) != 1 || !strings.HasPrefix(esc[0], "size: the ticket's changed-line count failed") {
+		t.Fatalf("escalate = %q, want the count failure", esc)
+	}
+	if len(e.git.landed) != 0 {
+		t.Fatalf("landed = %v, want nothing landed", e.git.landed)
+	}
+}
+
+// TestSizeCheckedAtContinue: a reviewed task continued from its "tested"
+// checkpoint is counted before the reviewer is launched.
+func TestSizeCheckedAtContinue(t *testing.T) {
+	e := newEnv(t)
+	withOther(&e)
+	e.project.Size.MaxChangedLines = 10
+	e.git.linesByFile = overCapFiles()
+	id, _ := seedStopped(t, e, reviewedReq())
+	addCheckpoint(t, e, id, checkpoint{Stage: "written", SHA: "sha-1", Harness: "fake"})
+	addCheckpoint(t, e, id, checkpoint{Stage: "tested", SHA: "sha-1", Harness: "fake"})
+	e.herdr.onRun = routeRuns(e, e.workerReports("did it"), okVerdict)
+
+	if _, err := Continue(context.Background(), e.deps, e.repo, e.project, id, false); err == nil || !strings.Contains(err.Error(), "size: ") {
+		t.Fatalf("Continue error = %v, want the size stop", err)
+	}
+	wantStatus(t, e.led, id, "stopped")
+	esc := eventLines(t, e.led, id, "escalate")
+	if len(esc) != 1 || !strings.HasPrefix(esc[0], "size: 15 changed lines (code and tests) over the ticket cap 10") {
+		t.Fatalf("escalate = %q, want the size stop", esc)
+	}
+	if e.herdr.runs != 0 || e.herdr.panes != 0 {
+		t.Fatalf("runs = %d, panes = %d; the reviewer must not launch", e.herdr.runs, e.herdr.panes)
+	}
+	if len(e.git.landed) != 0 {
+		t.Fatalf("landed = %v, want nothing landed", e.git.landed)
+	}
+}
+
+// TestSizeCheckedAtOneShotContinue: a one-shot continued from its "tested"
+// checkpoint is counted on the way to the land, and a continue from a
+// post-review checkpoint is not counted again.
+func TestSizeCheckedAtOneShotContinue(t *testing.T) {
+	t.Run("over cap", func(t *testing.T) {
+		e := newEnv(t)
+		e.project.Size.MaxChangedLines = 10
+		e.git.linesByFile = overCapFiles()
+		id, _ := seedStopped(t, e, sizeOneShot())
+		addCheckpoint(t, e, id, checkpoint{Stage: "written", SHA: "sha-1", Harness: "fake"})
+		addCheckpoint(t, e, id, checkpoint{Stage: "tested", SHA: "sha-1", Harness: "fake"})
+
+		if _, err := Continue(context.Background(), e.deps, e.repo, e.project, id, false); err == nil || !strings.Contains(err.Error(), "size: ") {
+			t.Fatalf("Continue error = %v, want the size stop", err)
+		}
+		wantStatus(t, e.led, id, "stopped")
+		esc := eventLines(t, e.led, id, "escalate")
+		if len(esc) != 1 || !strings.HasPrefix(esc[0], "size: 15 changed lines (code and tests) over the ticket cap 10") {
+			t.Fatalf("escalate = %q, want the size stop", esc)
+		}
+		if len(e.git.landed) != 0 {
+			t.Fatalf("landed = %v, want nothing landed", e.git.landed)
+		}
+	})
+	t.Run("under cap", func(t *testing.T) {
+		e := newEnv(t)
+		e.project.Size.MaxChangedLines = 10
+		e.git.linesByFile = map[string]int{"a.go": 4}
+		id, _ := seedStopped(t, e, sizeOneShot())
+		addCheckpoint(t, e, id, checkpoint{Stage: "written", SHA: "sha-1", Harness: "fake"})
+		addCheckpoint(t, e, id, checkpoint{Stage: "tested", SHA: "sha-1", Harness: "fake"})
+
+		if _, err := Continue(context.Background(), e.deps, e.repo, e.project, id, false); err != nil {
+			t.Fatalf("Continue: %v", err)
+		}
+		wantStatus(t, e.led, id, "done")
+		if len(e.git.landed) != 1 {
+			t.Fatalf("landed = %v, want one landing", e.git.landed)
+		}
+	})
+	t.Run("after the review", func(t *testing.T) {
+		e := newEnv(t)
+		withOther(&e)
+		e.project.Size.MaxChangedLines = 10
+		e.git.linesByFile = overCapFiles()
+		id, _ := seedStopped(t, e, reviewedReq())
+		addCheckpoint(t, e, id, checkpoint{Stage: "written", SHA: "sha-1", Harness: "fake"})
+		addCheckpoint(t, e, id, checkpoint{Stage: "tested", SHA: "sha-1", Harness: "fake"})
+		addCheckpoint(t, e, id, checkpoint{Stage: "reviewed", SHA: "sha-1", Harness: "other", Model: "rev-model"})
+		addCheckpoint(t, e, id, checkpoint{Stage: "fixed", SHA: "sha-1", Harness: "fake", FixUsed: true})
+		addCheckpoint(t, e, id, checkpoint{Stage: "verified", SHA: "sha-1", Harness: "other", Model: "rev-model"})
+
+		if _, err := Continue(context.Background(), e.deps, e.repo, e.project, id, false); err != nil {
+			t.Fatalf("Continue: %v", err)
+		}
+		wantStatus(t, e.led, id, "done")
+		if e.git.linesByFileCalls != 0 {
+			t.Fatalf("count calls = %d, want none after a review", e.git.linesByFileCalls)
+		}
+		if len(e.git.landed) != 1 {
+			t.Fatalf("landed = %v, want one landing", e.git.landed)
+		}
+	})
+}

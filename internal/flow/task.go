@@ -61,6 +61,9 @@ func (t *taskState) finish(ctx context.Context, d Deps) (string, error) {
 	if err := t.gateStage(ctx, d); err != nil {
 		return t.id, err
 	}
+	if err := t.sizeCheck(ctx, d); err != nil {
+		return t.id, err
+	}
 	if t.req.tier() == TierReviewed {
 		if err := t.reviewStage(ctx, d); err != nil {
 			return t.id, err
