@@ -122,6 +122,10 @@ type Project struct {
 	// Land is the [land] table: how a verified task reaches the repository.
 	// Load sets mode to squash when the key is absent.
 	Land Land `toml:"land"`
+	// Size is the [size] table: the line limits of a ticket and a package, and
+	// the exclude globs neither limit looks at. Load sets 600 and 400 when the
+	// keys are absent.
+	Size Size `toml:"size"`
 }
 
 // Load reads <repoRoot>/.anjir2/project.toml and returns the Project configuration.
@@ -263,6 +267,9 @@ func load(repoRoot string, uk *unknownKeys) (Project, error) {
 		return p, err
 	}
 	if err := checkLand(&p, md, configPath, uk); err != nil {
+		return p, err
+	}
+	if err := checkSize(&p, md, configPath, uk); err != nil {
 		return p, err
 	}
 
