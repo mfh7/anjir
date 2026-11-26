@@ -114,3 +114,85 @@ func TestLastAPIErrorSinceUnknownStartSkipped(t *testing.T) {
 		t.Fatalf("unknown starts = %+v, %v, %v; want none", e, ok, err)
 	}
 }
+
+// The T-721 case: Claude Code opens every transcript with a mode line that has
+// no timestamp, and the reviewer's error sat behind it.
+func TestLastAPIErrorSinceClaudeModeFirstLine(t *testing.T) {
+	home, claudeDir := t.TempDir(), t.TempDir()
+	loc := Locator{Home: home, ClaudeDir: claudeDir}
+	cwd := "/work/claude"
+	dir := claudeSessionDir(loc, cwd)
+	since := time.Date(2026, 11, 15, 14, 6, 0, 0, time.UTC)
+	const modeLine = `{"type":"mode","mode":"normal","sessionId":"0610969d-2572-4999-9a2c-c7903c8b83dd"}`
+	const permLine = `{"type":"permission-mode","permissionMode":"default"}`
+	writeLines(t, filepath.Join(dir, "writer.jsonl"),
+		modeLine,
+		permLine,
+		`{"type":"user","uuid":"u-writer","timestamp":"2026-11-15T13:53:23Z","message":{"content":"write it"}}`,
+		line429,
+	)
+	if e, ok, err := loc.LastAPIErrorSince("claude", cwd, since); e != (APIError{}) || ok || err != nil {
+		t.Fatalf("writer session = %+v, %v, %v; want none", e, ok, err)
+	}
+	writeLines(t, filepath.Join(dir, "reviewer.jsonl"),
+		modeLine,
+		permLine,
+		`{"type":"user","uuid":"u-reviewer","timestamp":"2026-11-15T14:06:47Z","message":{"content":"review it"}}`,
+		`{"type":"assistant","isApiErrorMessage":true,"apiErrorStatus":403,"error":"oauth_org_not_allowed","timestamp":"2026-11-15T14:06:48.000Z","uuid":"u-403","message":{"content":[{"type":"text","text":"Claude Code can't use your Claude subscription, usually because a payment is past due"}]}}`,
+	)
+	e, ok, err := loc.LastAPIErrorSince("claude", cwd, since)
+	if err != nil || !ok {
+		t.Fatalf("reviewer session = %+v, %v, %v; want the 403 record", e, ok, err)
+	}
+	if e.ID != "u-403" || e.Status != 403 || e.ErrorKind != "oauth_org_not_allowed" {
+		t.Fatalf("record = %+v, want the reviewer's 403", e)
+	}
+}
+
+// TestSessionStartClaudeHead pins the start rule of a claude file against every
+// head shape that gives a start and every one that leaves it unknown.
+func TestSessionStartClaudeHead(t *testing.T) {
+	const modeLine = `{"type":"mode","mode":"normal","sessionId":"0610969d"}`
+	const ts = "2026-11-15T14:06:47Z"
+	start := time.Date(2026, 11, 15, 14, 6, 47, 0, time.UTC)
+	user := func(timestamp string) string {
+		return `{"type":"user","uuid":"u1","timestamp":"` + timestamp + `","message":{"content":"hi"}}`
+	}
+	long := `{"type":"user","timestamp":"` + ts + `","pad":"` + strings.Repeat("x", apiStartBytes) + `"}`
+	cases := []struct {
+		name    string
+		harness string
+		lines   []string
+		want    time.Time
+		wantOK  bool
+	}{
+		{"mode then timestamp", "claude", []string{modeLine, user(ts)}, start, true},
+		{"first record timestamped", "claude", []string{user(ts)}, start, true},
+		{"only untimestamped lines", "claude", []string{modeLine, `{"type":"permission-mode","permissionMode":"default"}`}, time.Time{}, false},
+		{"broken line before the timestamp", "claude", []string{`{"type":"mode",`, user(ts)}, time.Time{}, false},
+		{"unparsable first timestamp", "claude", []string{modeLine, user("not-a-time"), user(ts)}, time.Time{}, false},
+		{"last line cut by the bound", "claude", []string{modeLine, long}, time.Time{}, false},
+		{"first line longer than the bound", "claude", []string{long}, time.Time{}, false},
+		{"empty file", "claude", nil, time.Time{}, false},
+		{"pi: mode-like line 1", "pi", []string{modeLine, piSessionHeader(ts)}, time.Time{}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "s.jsonl")
+			if len(c.lines) == 0 {
+				if err := os.WriteFile(path, nil, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				writeLines(t, path, c.lines...)
+			}
+			got, ok, err := sessionStart(path, c.harness)
+			if err != nil {
+				t.Fatalf("sessionStart = %v, %v, %v", got, ok, err)
+			}
+			if ok != c.wantOK || !got.Equal(c.want) {
+				t.Fatalf("sessionStart = %v, %v; want %v, %v", got, ok, c.want, c.wantOK)
+			}
+		})
+	}
+}
