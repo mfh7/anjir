@@ -103,7 +103,8 @@ var kindSGR = map[string]string{
 // is a list of keep sections: the needs-you box of everything that waits for the
 // user, the heads-up box of everything to watch, then the open tasks as the
 // tickets box, which a pane wide enough for its columns draws and a narrower one
-// replaces with the narrow ticket card box. Only an idle wide frame below the
+// replaces with the narrow ticket card box, then the seats box and the providers
+// box as one pair at the pane's last cell. Only an idle wide frame below the
 // box's boundary keeps today's grid or by-name rows, with the needs-you box and
 // the heads-up box above them. A frame too short for its body gives up the gaps
 // first and then drops the detail rows of the lowest task ids; no needs row and
@@ -124,9 +125,10 @@ func Render(s board.Snapshot, width, height int, now time.Time, color bool) stri
 // RenderView draws one frame of the board as the view v shows it, with the same
 // size rules as Render. The head rows, the strip and the bottom line are fixed;
 // the body fills the rows between them, from v.Top on: the needs-you box, then
-// the heads-up box, then the tasks, then the seat waits. A wide frame fits its
-// body to the room with fitSections at every height, and so does a non-idle
-// narrow frame; only an idle narrow frame fits its body with fitCompact. The head
+// the heads-up box, then the tasks, then the seat waits, then the seats box and
+// the providers box. A wide frame fits its body to the room with fitSections at
+// every height, and so does a non-idle narrow frame; only an idle narrow frame
+// fits its body with fitCompact. The head
 // rows are the wide header of a wide frame and the two-line header of a narrow
 // one, plus the read error and the empty-board message. The strip is the count strip at every width, in
 // its wide form and in its narrow one. A full frame of either layout adds the
@@ -352,7 +354,26 @@ func frameBody(s board.Snapshot, width int, now time.Time, compact bool, sel str
 	return body
 }
 
-// frameSections is the body of every non-idle frame and of an idle wide one, as
+// frameSections is the body of every wide frame: the sections of bodySections,
+// then the seats box and the providers box that sideSections lays out. Every
+// side row is marked full, as the needs-you, heads-up and tickets box rows are,
+// because boxPair and the stacked box lay a row out to exactly the pane's width
+// (render_box.go) and the cut would take its last cell otherwise. A narrow frame
+// draws no side section until BL5e2, so its body is bodySections' own.
+func frameSections(s board.Snapshot, width int, now time.Time, compact bool, sel string) []section {
+	secs := bodySections(s, width, now, compact, sel)
+	if width >= wideWidth {
+		for _, sec := range sideSections(s, width, now) {
+			for i := range sec.rows {
+				sec.rows[i].full = true
+			}
+			secs = append(secs, sec)
+		}
+	}
+	return secs
+}
+
+// bodySections is the body of every non-idle frame and of an idle wide one, as
 // keep sections, in the order the frame draws them: the hold line and the stale
 // marker, the needs-you box, the heads-up box, the tickets box, the seat waits.
 // The box spans the pane's width and says itself whether the pane is wide enough
@@ -367,7 +388,7 @@ func frameBody(s board.Snapshot, width int, now time.Time, compact bool, sel str
 // own row, its track or a border (n-fit); no needs row and no heads-up row is a
 // detail row, so the fit never drops one and gives up the gap above and below
 // them first.
-func frameSections(s board.Snapshot, width int, now time.Time, compact bool, sel string) []section {
+func bodySections(s board.Snapshot, width int, now time.Time, compact bool, sel string) []section {
 	head := idleHeldRows(s)
 	tasks, idle := taskItems(s)
 	if len(tasks) > 0 && !compact {

@@ -33,7 +33,8 @@ func boxRange(t *testing.T, frame string) (first, last int) {
 
 // TestWideTicketsFrameMatchesMockup: at 110 columns the frames of the mockup's
 // two boards draw its tickets box byte for byte: the 10 rows of Main and the 17
-// of Busy, each 110 cells wide. The needs-you box of the stopped tasks stands
+// of Busy, each 110 cells wide, with the seats and providers pair under the box
+// and one blank row between them. The needs-you box of the stopped tasks stands
 // between the blank line the wide layout puts under the count strip and the
 // tickets box, one blank row under it: Main's T-571, whose Stop is zero in this
 // fixture and so draws no why and no cause, and Busy's T-566 and T-565. Busy's
@@ -74,8 +75,22 @@ func TestWideTicketsFrameMatchesMockup(t *testing.T) {
 			if !strings.HasPrefix(lines[3], "╭─ ! needs you") || lines[3+needs] != "" {
 				t.Errorf("the needs box does not follow the blank line under the strip: %q, %q", lines[3], lines[3+needs])
 			}
-			if last != len(lines)-2 || !strings.HasPrefix(lines[len(lines)-1], " ↑↓ select") {
-				t.Errorf("the footer does not follow the box: line %d of %d", last, len(lines))
+			// The footer follows the side rows after one blank, or the box
+			// itself when the fit gave the side section up.
+			sideRows := 0
+			for _, sec := range sideSections(c.snap, 110, c.now) {
+				sideRows += len(sec.rows)
+			}
+			footer := last + 1
+			if sideRows > 0 {
+				footer = last + 2 + sideRows
+				if lines[last+1] != "" {
+					t.Errorf("line %d under the box is not the blank above the side rows: %q", last+1, lines[last+1])
+				}
+			}
+			if footer != len(lines)-1 || !strings.HasPrefix(lines[footer], " ↑↓ select") {
+				t.Errorf("the footer does not follow the box and its %d side rows: line %d of %d",
+					sideRows, footer, len(lines))
 			}
 			for _, row := range c.rows {
 				if n := Cells(row); n != 110 {
@@ -221,27 +236,44 @@ func TestWideIdleHasNoTicketsBox(t *testing.T) {
 }
 
 // TestWideBoxRowsFillThePane: a row of the tickets box fills the pane's last
-// cell, and every other row but the wide header keeps one cell short (D-59).
+// cell, the rows of a side box after it are at most the pane's width and a pair
+// row is exactly that, every other box row fills the pane too, and every row but
+// the wide header keeps one cell short (D-59).
 func TestWideBoxRowsFillThePane(t *testing.T) {
 	s := mainTicketsSnap() // the box boundary of its 5-cell ids is 98
 	for _, size := range [][2]int{{98, 40}, {100, 40}, {110, 37}, {140, 50}, {200, 24}} {
 		frame := RenderView(s, View{Pane: "w8:p94"}, size[0], size[1], wideNow(), false)
-		box := 0
-		for i, line := range strings.Split(frame, "\n") {
+		lines := strings.Split(frame, "\n")
+		first, last := boxRange(t, frame)
+		// The side rows: everything between the tickets box and the footer,
+		// after the blank row above them. A lone box keeps its own width; a pair
+		// row spans the pane.
+		sideStart := last + 1
+		if sideStart < len(lines)-1 && lines[sideStart] == "" {
+			sideStart++
+		}
+		for i, line := range lines {
 			n := Cells(line)
 			boxRow := strings.HasPrefix(line, "│") || strings.HasPrefix(line, "╭") || strings.HasPrefix(line, "╰")
 			switch {
-			case boxRow:
-				box++
+			case i >= first && i <= last:
 				if n != size[0] {
-					t.Errorf("%dx%d: box row is %d cells, want %d: %q", size[0], size[1], n, size[0], line)
+					t.Errorf("%dx%d: tickets box row %d is %d cells, want %d: %q", size[0], size[1], i, n, size[0], line)
+				}
+			case i >= sideStart && i < len(lines)-1:
+				if n > size[0] {
+					t.Errorf("%dx%d: side row %d is %d cells, want at most %d: %q", size[0], size[1], i, n, size[0], line)
+				}
+				if strings.Contains(line, "╮  ╭") && n != size[0] {
+					t.Errorf("%dx%d: pair row %d is %d cells, want %d: %q", size[0], size[1], i, n, size[0], line)
+				}
+			case boxRow:
+				if n != size[0] {
+					t.Errorf("%dx%d: box row %d is %d cells, want %d: %q", size[0], size[1], i, n, size[0], line)
 				}
 			case i > 0 && n > size[0]-1:
 				t.Errorf("%dx%d: row %d is %d cells, want at most %d: %q", size[0], size[1], i, n, size[0]-1, line)
 			}
-		}
-		if box == 0 {
-			t.Errorf("%dx%d: no tickets box:\n%s", size[0], size[1], frame)
 		}
 	}
 }
@@ -249,9 +281,11 @@ func TestWideBoxRowsFillThePane(t *testing.T) {
 // TestWideFrameBelowBoxKeepsTodayBody: a wide frame whose title column would be
 // under minTitle draws the narrow ticket card box, at 96 columns and at 80 with
 // three-cell ids, and one cell wider it draws the tickets box. The needs-you box
-// of T-4 stands above the card box at both widths. The strips of the goldens
-// carry the zero odd-output count of BL4d2. The name is the BL3 brief's, kept;
-// from BL3c on the body below the boundary is the card box (D-716), not the grid.
+// of T-4 stands above the card box at both widths; the 96x40 frame ends the body
+// with the seats box after one blank, and at 80x24 the fit gives the gaps and the
+// seats box up to keep the cards. The strips of the goldens carry the zero
+// odd-output count of BL4d2. The name is the BL3 brief's, kept; from BL3c on the
+// body below the boundary is the card box (D-716), not the grid.
 func TestWideFrameBelowBoxKeepsTodayBody(t *testing.T) {
 	s := frameSnapshot()
 	tasks, _ := taskItems(s)
@@ -290,6 +324,15 @@ func TestWideFrameBelowBoxKeepsTodayBody(t *testing.T) {
 			"│   write ▸ › test · › review · › land ·                                                       │",
 			"│   now  code-writer · nemotron                                                                │",
 			"╰──────────────────────────────────────────────────────────────────────────────────────────────╯",
+			"",
+			// The seats box the wide body ends with, at its own width.
+			"╭─ seats ────────────────────────────────────────╮",
+			"│ ? manager        claude              unknown   │",
+			"│ ✗ architect      claude              gone      │",
+			"│ ● code-writer    pi qwen             T-6 test  │",
+			"│ ● code-writer    opencode nemotron   T-7 write │",
+			"│ ○ code-reviewer  claude sonnet       idle      │",
+			"╰────────────────────────────────────────────────╯",
 			" ↑↓ select   enter details   esc back   q quit                                      board 96×40",
 		}},
 		{80, 24, frameFull80()},
@@ -314,12 +357,12 @@ func frameFull80() []string {
 		"ʕ•ᴥ•ʔ AnjiR! shop                                         watchdog ○ off   14:05",
 		" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 		"",
-		// The needs-you box of T-4 and the blank under it.
+		// The needs-you box of T-4, with no blank under it: the fit gives the
+		// gaps and the seats box up to keep the cards.
 		"╭─ ! needs you ─ 1 stop ───────────────────────────────────────────────────────╮",
 		"│ ■ T-4  fix the login                                stopped at verify · 5m09 │",
 		"│   next  anjir2 continue T-4  picks it up at verify      anjir2 close T-4  e… │",
 		"╰──────────────────────────────────────────────────────────────────────────────╯",
-		"",
 		"╭─ tickets · 3 open ───────────────────────────────────────────────────────────╮",
 		"│ ■ T-4   verify stopped                                                  5m09 │",
 		"│   fix the login                                                              │",

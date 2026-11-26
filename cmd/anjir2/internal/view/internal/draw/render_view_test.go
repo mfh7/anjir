@@ -6,10 +6,12 @@ import (
 )
 
 // TestRenderViewGoldenFrames: the frames of frameSnapshot at three sizes, with
-// the selection on a first, a middle and a last task, plain. Every pane draws the
-// needs-you box of T-4 first, one blank under it. The 100-column pane draws the
-// tickets box and the 80-column one the narrow ticket card box, both marking the
-// selected task with ">" after its glyph; the compact 60-column one draws the
+// the selection on a first, a middle and a last task, plain. The 100-column pane
+// draws the needs-you box of T-4, one blank, the tickets box, one blank and the
+// seats box at its own width, and marks the selected task with ">" after its
+// glyph; the 80-column one draws the needs box on the narrow ticket card box,
+// because the fit gives up the gaps and then the seats box to keep the cards, and
+// marks the selected task the same way; the compact 60-column one draws the
 // two-line header, the narrow count strip, the narrow needs box and the narrow
 // ticket card box with the same mark, and its room shows the body from the
 // selection's Top: the card box gives up the room's rows above its bottom border,
@@ -95,6 +97,12 @@ func TestRenderViewGoldenFrames(t *testing.T) {
 			"╰──────────────────────────────────────────────────────────╯",
 		}
 	}
+	// seatRows is the seats box the 100-column frame ends with: the team's five
+	// rows at the box's own width, 50 cells, because half of the pane is one cell
+	// narrower and the title stays short.
+	seatRows := func() []string {
+		return plainBox(seatsBox(frameSnapshot(), 50, false, true))
+	}
 	for _, tc := range []struct {
 		name          string
 		width, height int
@@ -114,16 +122,17 @@ func TestRenderViewGoldenFrames(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var body []string
 			switch tc.width {
-			case 100, 80:
-				var box []string
-				if tc.width == 100 {
-					box = boxRows(tc.selIdx)
-				} else {
-					box = cardRows(tc.selIdx)
-				}
+			case 100:
 				body = needsRows(tc.width)
 				body = append(body, "")
-				body = append(body, box...)
+				body = append(body, boxRows(tc.selIdx)...)
+				body = append(body, "")
+				body = append(body, seatRows()...)
+			case 80:
+				// The fit gives both gaps and the seats box up at this height,
+				// so the needs box sits right on the card box.
+				body = needsRows(tc.width)
+				body = append(body, cardRows(tc.selIdx)...)
 			default:
 				// The needs box's six rows over the card box are longer than the
 				// ten-row room, and the card box's bottom border gives way first:

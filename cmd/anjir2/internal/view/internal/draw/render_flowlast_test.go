@@ -147,8 +147,8 @@ func TestFlowLastFewerThanThreeAndNone(t *testing.T) {
 }
 
 // TestFlowLastCompactUnchanged: the compact frame lists the finished tasks by
-// name when FlowLast is set and drops them with it; the strip and the wide
-// footer stay.
+// name when FlowLast is set and drops them with it; the strip, the seats box and
+// the wide footer stay.
 func TestFlowLastCompactUnchanged(t *testing.T) {
 	s := idleSnapshot()
 	with := RenderView(s, View{}, 80, 14, frameNow(), false)
@@ -158,8 +158,15 @@ func TestFlowLastCompactUnchanged(t *testing.T) {
 		t.Errorf("compact frames:\nwith:\n%s\nwithout:\n%s", with, without)
 	}
 	// The rest of the frame is the new output, literally: the wide header, the
-	// strip and the wide footer, and nothing else.
-	if want := "ʕ•ᴥ•ʔ AnjiR! shop                                         watchdog ○ off   14:05\n" + noStripLine + "\n ↑↓ select   enter details   esc back   q quit                      board 80×14"; without != want {
+	// strip, the seats box at its own width and the wide footer, and nothing
+	// else. With no by-name row above it the seats box is the body's first
+	// section, so no blank row stands above it.
+	if want := "ʕ•ᴥ•ʔ AnjiR! shop                                         watchdog ○ off   14:05\n" +
+		noStripLine + "\n" +
+		"╭─ seats ───────────────────────────────────╮\n" +
+		"│ ○ code-writer    pi qwen             idle │\n" +
+		"╰───────────────────────────────────────────╯\n" +
+		" ↑↓ select   enter details   esc back   q quit                      board 80×14"; without != want {
 		t.Errorf("compact frame without FlowLast\n got: %q\nwant: %q", without, want)
 	}
 }

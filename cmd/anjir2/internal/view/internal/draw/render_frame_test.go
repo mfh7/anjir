@@ -104,7 +104,8 @@ func frameNow() time.Time { return at(14, 5, 9) }
 // frameFull100 is the frame of frameSnapshot at 100 by 40, plain: the wide
 // header, the count strip (the zero odd-output count of BL4d2 in it), the blank
 // line under it, the needs-you box of the stopped T-4, one blank, the tickets
-// box, and the footer. The box rows fill the pane's width.
+// box, one blank, the seats box at its own width, and the footer. The box rows
+// fill the pane's width.
 func frameFull100() []string {
 	return []string{
 		"ʕ•ᴥ•ʔ AnjiR! shop                                                             watchdog ○ off   14:05",
@@ -126,6 +127,16 @@ func frameFull100() []string {
 		"│                                                                                                  │",
 		"│ ✓ done  ▸ running  ■ stopped  ✗ failed  ◆ ready  ↻ applying  · next  – not needed  (time per st… │",
 		"╰──────────────────────────────────────────────────────────────────────────────────────────────────╯",
+		"",
+		// The seats box the wide body ends with: one row per member, the box at
+		// its own width, half of the pane being one cell narrower.
+		"╭─ seats ────────────────────────────────────────╮",
+		"│ ? manager        claude              unknown   │",
+		"│ ✗ architect      claude              gone      │",
+		"│ ● code-writer    pi qwen             T-6 test  │",
+		"│ ● code-writer    opencode nemotron   T-7 write │",
+		"│ ○ code-reviewer  claude sonnet       idle      │",
+		"╰────────────────────────────────────────────────╯",
 		" ↑↓ select   enter details   esc back   q quit                                         board 100×40",
 	}
 }
@@ -144,18 +155,20 @@ func TestRenderFrame100x40(t *testing.T) {
 // narrow for the tickets box's columns, so the body is the narrow ticket card
 // box under the needs-you box: the wide header, the count strip (the zero
 // odd-output count of BL4d2 in it), the blank line under it, the needs box of
-// T-4, one blank, a card per task with its detail rows, and the footer.
+// T-4, then a card per task with its detail rows, and the footer. The body is
+// longer than the room, so the fit gives up both gaps and then the seats box,
+// and the needs box sits right on the card box.
 func TestRenderFrame80x24(t *testing.T) {
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ AnjiR! shop                                         watchdog ○ off   14:05",
 		" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 		"",
-		// The needs-you box of T-4 and the blank under it.
+		// The needs-you box of T-4, with no blank under it: the fit gives the
+		// gaps up before the cards.
 		"╭─ ! needs you ─ 1 stop ───────────────────────────────────────────────────────╮",
 		"│ ■ T-4  fix the login                                stopped at verify · 5m09 │",
 		"│   next  anjir2 continue T-4  picks it up at verify      anjir2 close T-4  e… │",
 		"╰──────────────────────────────────────────────────────────────────────────────╯",
-		"",
 		"╭─ tickets · 3 open ───────────────────────────────────────────────────────────╮",
 		"│ ■ T-4   verify stopped                                                  5m09 │",
 		"│   fix the login                                                              │",

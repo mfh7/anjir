@@ -86,33 +86,61 @@ func tightHasGridOrByName(frame string) bool {
 // TestTightFrameDrawsCards: a non-idle wide frame below the tickets box's
 // boundary draws the needs-you box of T-4, one blank, then the card box of every
 // open task, and the frame's other rows are unchanged: the wide header, the count
-// strip, the blank line under it, then the body, then the footer.
+// strip, the blank line under it, then the body, then the footer. The body ends
+// with the seats box after one blank where the room holds it; the shorter frame
+// gives both gaps and the seats box up to keep the cards.
 func TestTightFrameDrawsCards(t *testing.T) {
 	s, now := frameSnapshot(), frameNow()
 	tasks, _ := taskItems(s)
-	for _, size := range [][2]int{{96, 40}, {80, 24}} {
-		width, height := size[0], size[1]
+	for _, tc := range []struct {
+		width, height int
+		// side and gaps say what the fit keeps: 96x40 holds the blank between
+		// the two boxes and the seats box above the footer, and 80x24 gives the
+		// gaps up first and then the seats box, to keep the cards.
+		side, gaps bool
+	}{{96, 40, true, true}, {80, 24, false, false}} {
+		width, height := tc.width, tc.height
 		lines := tightFrame(s, View{}, width, height, now, false)
 		if !strings.HasPrefix(lines[0], "ʕ•ᴥ•ʔ AnjiR! shop") || !strings.HasPrefix(lines[1], " NEEDS YOU 1") || lines[2] != "" {
 			t.Fatalf("%dx%d: the fixed rows above the body changed:\n%s", width, height, strings.Join(lines, "\n"))
 		}
 		needs := tightCardRows(needsBox(s, width, now))
 		want := tightCardRows(cardsBox(s, tasks, width, now))
-		// The needs box, the blank under it and the card box: 22 lines at 96x40.
-		if len(lines) != len(needs)+1+len(want)+4 {
-			t.Fatalf("%dx%d: %d lines, want %d: the header, the strip, the blank, the needs box's %d rows, a blank, %d box rows and the footer",
-				width, height, len(lines), len(needs)+1+len(want)+4, len(needs), len(want))
+		var side []string
+		if tc.side {
+			side = append(side, "")
+			for _, sec := range sideSections(s, width, now) {
+				side = append(side, tightCardRows(sec.rows)...)
+			}
+		}
+		gap := 0
+		if tc.gaps {
+			gap = 1
+		}
+		// The needs box, the blank under it, the card box and the side rows:
+		// 30 lines at 96x40 and 21 at 80x24.
+		if len(lines) != len(needs)+gap+len(want)+len(side)+4 {
+			t.Fatalf("%dx%d: %d lines, want %d: the header, the strip, the blank, the needs box's %d rows, %d gap rows, %d box rows, %d side rows and the footer",
+				width, height, len(lines), len(needs)+gap+len(want)+len(side)+4, len(needs), gap, len(want), len(side))
 		}
 		if got := lines[3 : 3+len(needs)]; !slices.Equal(got, needs) {
 			t.Errorf("%dx%d: the body does not open with the needs box\n got:\n%s\nwant:\n%s",
 				width, height, strings.Join(got, "\n"), strings.Join(needs, "\n"))
 		}
-		if got := lines[3+len(needs)]; got != "" {
-			t.Errorf("%dx%d: line %d is not the blank under the needs box: %q", width, height, 3+len(needs), got)
+		if tc.gaps {
+			if got := lines[3+len(needs)]; got != "" {
+				t.Errorf("%dx%d: line %d is not the blank under the needs box: %q", width, height, 3+len(needs), got)
+			}
 		}
-		if got := lines[4+len(needs) : 4+len(needs)+len(want)]; !slices.Equal(got, want) {
+		cardAt := 3 + len(needs) + gap
+		if got := lines[cardAt : cardAt+len(want)]; !slices.Equal(got, want) {
 			t.Errorf("%dx%d: the body is not the card box\n got:\n%s\nwant:\n%s",
 				width, height, strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+		end := cardAt + len(want)
+		if got := lines[end : end+len(side)]; !slices.Equal(got, side) {
+			t.Errorf("%dx%d: the body does not end with the seats box after one blank\n got:\n%s\nwant:\n%s",
+				width, height, strings.Join(got, "\n"), strings.Join(side, "\n"))
 		}
 		for _, row := range want {
 			if n := Cells(row); n != width {
@@ -283,9 +311,9 @@ func TestTightCardsSelection(t *testing.T) {
 
 // TestTightIdleKeepsTodayBody: an idle board below the box's boundary keeps
 // today's body byte for byte (Q2 b): the dim grid in the full layout and the
-// by-name rows in the compact one, and no card box at any tight size. The
-// goldens are main aaa40ef's body, and their strip gains the zero odd-output
-// count of BL4d2.
+// by-name rows in the compact one, and no card box at any tight size. The seats
+// box follows the body after one blank, at its own width. The goldens are main
+// aaa40ef's body, and their strip gains the zero odd-output count of BL4d2.
 func TestTightIdleKeepsTodayBody(t *testing.T) {
 	s := idleSnapshot()
 	for _, tc := range []struct {
@@ -300,6 +328,10 @@ func TestTightIdleKeepsTodayBody(t *testing.T) {
 			"T-4   fourth                one-shot    ✓    ✓     -     -    -     ✓    10m00s",
 			"T-3   third                 one-shot    ✓    ✗     -     -    -     ·    10m00s",
 			"T-2   second                one-shot    ✓    ✓     -     -    -     ✓    10m00s",
+			"",
+			"╭─ seats ───────────────────────────────────╮",
+			"│ ○ code-writer    pi qwen             idle │",
+			"╰───────────────────────────────────────────╯",
 			" ↑↓ select   enter details   esc back   q quit                      board 80×40",
 		}},
 		{14, []string{
@@ -308,6 +340,10 @@ func TestTightIdleKeepsTodayBody(t *testing.T) {
 			"T-4 ✓ land  fourth                                                       10m00s",
 			"T-3 ✗ test  third                                                        10m00s",
 			"T-2 ✓ land  second                                                       10m00s",
+			"",
+			"╭─ seats ───────────────────────────────────╮",
+			"│ ○ code-writer    pi qwen             idle │",
+			"╰───────────────────────────────────────────╯",
 			" ↑↓ select   enter details   esc back   q quit                      board 80×14",
 		}},
 	} {
@@ -331,10 +367,13 @@ func TestTightIdleKeepsTodayBody(t *testing.T) {
 // gives up the detail rows of the lowest task ids first and never a border, a
 // head, a title or a track row (n-fit), and its needs-you box of T-566 and T-565
 // and its heads-up box of the ready T-567 (the wide form, three rows) stay whole
-// above them. The gaps go before any detail row, the one above the card box
-// first and then the one above the heads-up box. The detail order is the fit
-// order: T-562's land row, then T-567's ready row, T-569's now row and T-570's
-// now row. The frame is never taller than its height.
+// above them. The gaps go before any other row, the one above the seats box
+// first, then the one above the card box, then the one above the heads-up box;
+// the seats box itself goes after the gaps and before any detail row. No height
+// below 41 has the room for the seats box and its blank, so the frame shows none
+// of its rows there. The detail order is the fit order: T-562's land row, then
+// T-567's ready row, T-569's now row and T-570's now row. The frame is never
+// taller than its height.
 func TestTightCardsFitDropsDetailRowsFirst(t *testing.T) {
 	s, now := busyCardSnap(), busyNow()
 	tasks, _ := taskItems(s)
@@ -365,29 +404,44 @@ func TestTightCardsFitDropsDetailRowsFirst(t *testing.T) {
 	if len(heads) == 0 {
 		t.Fatalf("the busy board draws no heads-up box")
 	}
+	// The seats box the wide body ends with, after one blank.
+	var side []string
+	for _, sec := range sideSections(s, 80, now) {
+		side = append(side, plainBox(sec.rows)...)
+	}
+	if len(side) == 0 {
+		t.Fatalf("the busy board draws no seats box at 80 columns")
+	}
 	for height := 12; height <= 40; height++ {
 		room := BodyRoom(s, 80, height)
 		body := bodyLines(s, 80, now, isCompact(height), "", room)
-		// The fit gives up the gaps from the bottom up before any detail row:
-		// the gap above the card box first, then the gap above the heads-up
-		// box. What fits then keeps the most details: the highest ids stay.
-		gapCards, gapHeads, drop := true, true, 0
+		// The fit gives up the gaps from the bottom up before any other row,
+		// then the seats box, and only then a detail row. What fits keeps the
+		// most details: the highest ids stay.
+		gapSide, gapCards, gapHeads, sideRows, drop := true, true, true, len(side), 0
 		for {
-			total := len(needs) + len(heads) + len(box) - drop
+			total := len(needs) + len(heads) + len(box) - drop + sideRows
 			if gapHeads {
 				total++
 			}
 			if gapCards {
 				total++
 			}
-			if total <= room || (!gapCards && !gapHeads && drop == len(details)) {
+			if gapSide {
+				total++
+			}
+			if total <= room || (!gapSide && !gapCards && !gapHeads && sideRows == 0 && drop == len(details)) {
 				break
 			}
 			switch {
+			case gapSide:
+				gapSide = false
 			case gapCards:
 				gapCards = false
 			case gapHeads:
 				gapHeads = false
+			case sideRows > 0:
+				sideRows = 0
 			default:
 				drop++
 			}
@@ -408,6 +462,12 @@ func TestTightCardsFitDropsDetailRowsFirst(t *testing.T) {
 			if !dropped[i] {
 				want = append(want, plainText(r.parts))
 			}
+		}
+		if sideRows > 0 {
+			if gapSide {
+				want = append(want, "")
+			}
+			want = append(want, side[:sideRows]...)
 		}
 		got := make([]string, 0, len(body))
 		for _, r := range body {
