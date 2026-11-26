@@ -27,6 +27,10 @@ var errNoSeatLane = errors.New("no reviewer seat lane")
 // the Anthropic lanes go last, the rest keeping their order (D-208 Q1). The
 // brief round reads the list too.
 func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Project, worker, primary flow.Lane, reviewerSeat string) ([]flow.Lane, error) {
+	home, err := reviewerClaudeHome(l, reviewerSeat)
+	if err != nil {
+		return nil, err
+	}
 	var alts []flow.Lane
 	seen := []string{laneID(primary)}
 	// add passes the filters and the dedup, then judges the lane unless the
@@ -45,7 +49,7 @@ func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Proje
 		}
 		seen = append(seen, id)
 		if !checked {
-			verdict, reading, readErr := quota.Judge(ctx, a.quotaReader(p), config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort})
+			verdict, reading, readErr := quota.Judge(ctx, a.laneReader(p, home), config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort})
 			switch verdict {
 			case quota.Empty:
 				fmt.Fprintf(a.stderr(), "quota: dropped reviewer alternative %s: %v\n", id, errQuotaEmpty)
@@ -61,7 +65,7 @@ func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Proje
 		}
 		alts = append(alts, lane)
 	}
-	seatLane, actor, err := a.fillLaneWithActor(ctx, l, p, flow.Lane{}, reviewerSeat, "", nil, func() error { return errNoSeatLane })
+	seatLane, actor, err := a.fillLaneFallback(ctx, l, p, flow.Lane{}, reviewerSeat, "", nil, nil, home, func() error { return errNoSeatLane })
 	var under *quota.UnderError
 	if err != nil {
 		switch {

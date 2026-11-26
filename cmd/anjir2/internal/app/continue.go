@@ -99,9 +99,13 @@ func (a *App) continueOptions(ctx context.Context, l *ledger.Ledger, p config.Pr
 	if err != nil {
 		return flow.ContinueOptions{}, err
 	}
-	reviewerSeat := stored.ReviewerSeat
+	reviewerSeat := storedReviewerSeat(p, stored)
+	home, err := reviewerClaudeHome(l, reviewerSeat)
+	if err != nil {
+		return flow.ContinueOptions{}, err
+	}
 	worker := flow.Lane{Harness: stored.Harness, Model: stored.Model, Effort: stored.Effort}
-	resolved, actor, err := a.fillLaneFallback(ctx, l, p, lane, reviewerSeat, "", nil, lanekeys.OtherLanes(p.Roster, worker), "", func() error {
+	resolved, actor, err := a.fillLaneFallback(ctx, l, p, lane, reviewerSeat, "", nil, lanekeys.OtherLanes(p.Roster, worker), home, func() error {
 		return fmt.Errorf("reviewed tier needs a reviewer: set %q (the old key reviewer.harness still works), pass --reviewer-harness, or add a roster lane that differs from %s",
 			"anjir2 set seat."+reviewerSeat+".harness <name>", laneName(worker))
 	})

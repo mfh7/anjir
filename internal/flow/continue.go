@@ -175,8 +175,9 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 			}
 		}
 	}
-	// The claim compares and writes the pid and the status in one statement, so
-	// a second continue that read the same pair loses it.
+	// The claim compares and writes the pid and the status in one statement, so a
+	// second continue that read the same pair loses it, and one that reads the
+	// new live pid is refused by the plan.
 	claimed, err := d.Ledger.ClaimTask(id, clientPID, d.pid(), task.Status)
 	if err != nil {
 		return id, fmt.Errorf("%sclaim the task: %w", continueRefused, err)

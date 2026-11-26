@@ -3,6 +3,7 @@ package app
 import (
 	"time"
 
+	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/usage"
@@ -12,10 +13,8 @@ import (
 func reviewerHomeKey(seat string) string { return "seat." + seat + ".claude-home" }
 
 // reviewerClaudeHome reads the Claude profile folder of the named reviewer seat
-// from seat.<seat>.claude-home. There is no fallback to the writer's home: a
-// reviewer's account is its own, and an unset or empty key keeps the pane's own
-// environment, as reviewerLocator reads the same key. A ledger read error is
-// returned, so the round stops outside before a pane opens in the wrong profile.
+// from seat.<seat>.claude-home, with no fallback to the writer's home; an unset
+// key keeps the pane's own environment. A read error is returned.
 func reviewerClaudeHome(l *ledger.Ledger, seat string) (string, error) {
 	if l == nil {
 		return "", nil
@@ -25,6 +24,21 @@ func reviewerClaudeHome(l *ledger.Ledger, seat string) (string, error) {
 		return "", err
 	}
 	return value, nil
+}
+
+// storedReviewerSeat is the reviewer seat of a stored request: the one it
+// records, else the reviewer the flow resolves for its writer seat, which is
+// the seat named by r.Seat or the writer role.
+func storedReviewerSeat(p config.Project, r flow.Request) string {
+	if r.ReviewerSeat != "" {
+		return r.ReviewerSeat
+	}
+	writer := r.Seat
+	if writer == "" {
+		writer = p.Role(config.RoleWriter)
+	}
+	s, _ := p.Seat(writer)
+	return p.ReviewerName(s)
 }
 
 // reviewerClaudeHomeFunc is flow's reviewer home source: it reads the setting on

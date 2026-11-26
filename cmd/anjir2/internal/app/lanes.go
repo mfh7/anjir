@@ -90,7 +90,11 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 		if a.opts.Decision == "" {
 			return req, fmt.Errorf("reviewer flags need the reviewed or spec tier: pass --tier reviewed, --tier spec, or --facts with a reviewed fact; on a one-shot, --decision D-n makes them the brief round's lane only")
 		}
-		brief, briefActor, err := a.fillLaneFallback(ctx, l, p, req.Reviewer, reviewerSeat, "", nil, lanekeys.OtherLanes(p.Roster, worker), "", func() error {
+		rhome, err := reviewerClaudeHome(l, reviewerSeat)
+		if err != nil {
+			return req, err
+		}
+		brief, briefActor, err := a.fillLaneFallback(ctx, l, p, req.Reviewer, reviewerSeat, "", nil, lanekeys.OtherLanes(p.Roster, worker), rhome, func() error {
 			return fmt.Errorf("reviewed tier needs a reviewer: set %q (the old key reviewer.harness still works), pass --reviewer-harness, or add a roster lane that differs from %s",
 				"anjir2 set seat."+reviewerSeat+".harness <name>", laneName(worker))
 		})
@@ -111,8 +115,12 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 		req.Reviewer = flow.Lane{}
 		return req, nil
 	}
+	rhome, err := reviewerClaudeHome(l, reviewerSeat)
+	if err != nil {
+		return req, err
+	}
 	candidates := lanekeys.OtherLanes(p.Roster, worker)
-	reviewer, reviewerActor, err := a.fillLaneFallback(ctx, l, p, req.Reviewer, reviewerSeat, "", candidates, candidates, "", func() error {
+	reviewer, reviewerActor, err := a.fillLaneFallback(ctx, l, p, req.Reviewer, reviewerSeat, "", candidates, candidates, rhome, func() error {
 		return fmt.Errorf("reviewed tier needs a reviewer: set %q (the old key reviewer.harness still works), pass --reviewer-harness, or add a roster lane that differs from %s",
 			"anjir2 set seat."+reviewerSeat+".harness <name>", laneName(worker))
 	})

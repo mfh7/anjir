@@ -95,12 +95,22 @@ func (a *App) markUnreadable(lane flow.Lane) {
 // continueQuota is the continue's quota check: it runs once before the claim,
 // with the lane and the stage the continue starts. A lane with no quota left,
 // or one under its ask line without the user's answer, refuses the continue; an
-// unreadable read warns once per lane and takes the lane (D-395 a, D-742).
+// unreadable read warns once per lane and takes the lane (D-395 a, D-742). The
+// read uses the Claude home the stage's pane launches with: the stored writer's
+// for a writer stage, the reviewer seat's setting for a reviewer stage.
 func (a *App) continueQuota(repo string, l *ledger.Ledger, p config.Project, id string) func(context.Context, flow.Lane, flow.ContinueNext) error {
 	prefix := continueQuotaPrefix(id)
 	again := "continue " + id + " again"
+	stored, storedErr := storedRequest(l, id)
 	return func(ctx context.Context, lane flow.Lane, next flow.ContinueNext) error {
-		verdict, reading, readErr := quota.Judge(ctx, a.quotaReader(p), config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort})
+		if storedErr != nil {
+			return storedErr
+		}
+		home, err := continueStageHome(l, p, stored, next)
+		if err != nil {
+			return err
+		}
+		verdict, reading, readErr := quota.Judge(ctx, a.laneReader(p, home), config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort})
 		under := quota.Under{Lane: config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort}, Reading: reading}
 		switch verdict {
 		case quota.Unchecked:
@@ -124,6 +134,20 @@ func (a *App) continueQuota(repo string, l *ledger.Ledger, p config.Project, id 
 		}
 		return nil
 	}
+}
+
+// continueStageHome is the Claude home the lane a continue starts runs with,
+// read as the flow launches it. A writer stage launches the stored writer home,
+// the value startWriter sets, so a setting changed since the run never reaches
+// it. A reviewer stage reads the reviewer seat's setting, as the launch does.
+func continueStageHome(l *ledger.Ledger, p config.Project, stored flow.Request, next flow.ContinueNext) (string, error) {
+	switch next {
+	case flow.NextWriter, flow.NextGate, flow.NextReviewFix:
+		return stored.WriterClaudeHome, nil
+	case flow.NextReview, flow.NextVerify, flow.NextBrief:
+		return reviewerClaudeHome(l, storedReviewerSeat(p, stored))
+	}
+	return "", nil
 }
 
 // specQuota checks the spec lane before the spec phase starts: a lane at or
