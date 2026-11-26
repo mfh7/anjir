@@ -159,6 +159,9 @@ type Request struct {
 	// ReviewerOverCap names the decision that keeps the primary reviewer lane
 	// whatever its cap (--reviewer-over-cap); empty means no waiver.
 	ReviewerOverCap string
+	// SizeOK is the decision that lets this ticket's diff go over the [size]
+	// ticket cap; empty means none.
+	SizeOK string
 	// ReviewerNamed is the harness/model of the reviewer lane the command line
 	// named with its decision (--reviewer-harness/--reviewer-model on run or
 	// continue, when the resolved lane keeps them: no quota fallback); a stored

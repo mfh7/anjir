@@ -96,6 +96,25 @@ func TestUsageListsQuotaOK(t *testing.T) {
 	}
 }
 
+// TestUsageListsSizeOK: the help text names the run flag that lets a ticket go
+// over the [size] ticket cap after the user or a delegate answered, and its
+// line follows the --quota-ok line.
+func TestUsageListsSizeOK(t *testing.T) {
+	for _, want := range []string{"--size-ok D-n", "over the [size] ticket cap"} {
+		if !strings.Contains(usage, want) {
+			t.Errorf("usage lacks %q:\n%s", want, usage)
+		}
+	}
+	quota := strings.Index(usage, "--quota-ok D-n")
+	size := strings.Index(usage, "--size-ok D-n")
+	if quota < 0 || size < 0 {
+		t.Fatalf("usage: --quota-ok at %d, --size-ok at %d; want both", quota, size)
+	}
+	if size < quota {
+		t.Errorf("usage names --size-ok at %d before --quota-ok at %d", size, quota)
+	}
+}
+
 // TestUsageListsContinueQuotaOK: the continue line names --quota-ok after
 // --decision, so the continue's own answer is listed.
 func TestUsageListsContinueQuotaOK(t *testing.T) {

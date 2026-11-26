@@ -85,6 +85,10 @@ type Opts struct {
 	// QuotaOK is the user's answer (D-n) that lets this run go under a lane's
 	// quota ask line; empty means no answer (D-391, D-661 U2 a).
 	QuotaOK string
+	// SizeOK is the answer (D-n) of the user or of a delegate that lets this
+	// ticket go over the [size] ticket cap; empty means no answer (D-1031
+	// P5 a).
+	SizeOK string
 	// Alive reports whether a pid names a live process; nil means the real
 	// kernel check. Tests inject a fake so a dead lock owner is deterministic.
 	Alive watchdogstate.AliveFunc
@@ -134,6 +138,9 @@ type App struct {
 	// quotaOK is the decision that lets the run in flight go under its ask
 	// line; 0 means none.
 	quotaOK int64
+	// sizeOK is the decision that lets the run in flight go over the ticket
+	// cap; 0 means none.
+	sizeOK int64
 	// warnedUnreadable holds the lanes the continue in flight already warned
 	// about, so one unreadable quota read prints one warning (D-395 a, D-742).
 	warnedUnreadable map[string]bool

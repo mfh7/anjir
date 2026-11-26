@@ -91,6 +91,12 @@ func TestRunDetachChildArgv(t *testing.T) {
 			wantTask: "work",
 		},
 		{
+			name:     "a size answer",
+			args:     []string{"work", "--detach", "--size-ok", "D-7"},
+			wantArgv: []string{"run", "--size-ok=D-7", "--", "work"},
+			wantTask: "work",
+		},
+		{
 			name:     "a string flag given twice",
 			args:     []string{"work", "--test-cmd", "a", "--test-cmd", "b", "--detach"},
 			wantArgv: []string{"run", "--test-cmd=b", "--", "work"},

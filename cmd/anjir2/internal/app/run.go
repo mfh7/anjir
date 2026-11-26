@@ -71,10 +71,21 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 		return "", err
 	}
 
+	// The user's or a delegate's answer lets this ticket's diff go over the
+	// [size] ticket cap; a bad answer starts nothing (D-1031 P5 a).
+	if a.sizeOK, err = a.checkSizeOK(l, runSizePrefix(req.Title), "run"); err != nil {
+		return "", err
+	}
+
 	// A brief over the project's ticket cap is refused here too, before
-	// anything is recorded; a plain task is never checked (D-1031 P3 a).
+	// anything is recorded; a plain task is never checked (D-1031 P3 a). The
+	// answer above lets an estimate over the cap through; a brief with no size
+	// section stays a refusal.
 	if briefcheck.IsBrief(req.Prompt) {
-		if line := briefcheck.SizeLine([]byte(req.Prompt), p.TicketLineCap()); line.Tag == briefcheck.TagFail {
+		text := []byte(req.Prompt)
+		line := briefcheck.SizeLine(text, p.TicketLineCap())
+		_, hasSize := briefcheck.SizeEstimate(text)
+		if line.Tag == briefcheck.TagFail && (a.sizeOK == 0 || !hasSize) {
 			return "", errors.New("run: " + line.Text)
 		}
 	}
@@ -145,9 +156,16 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 	if a.quotaOK > 0 {
 		_ = l.SetSetting(quotaOKKey(a.quotaOK), "run")
 	}
+	if a.sizeOK > 0 {
+		req.SizeOK = fmt.Sprintf("D-%d", a.sizeOK)
+		_ = l.SetSetting(sizeOKKey(a.sizeOK), "run")
+	}
 	id, err := flow.Run(ctx, d, repo, p, req)
 	if a.quotaOK > 0 && id != "" {
 		_ = l.SetSetting(quotaOKKey(a.quotaOK), id)
+	}
+	if a.sizeOK > 0 && id != "" {
+		_ = l.SetSetting(sizeOKKey(a.sizeOK), id)
 	}
 
 	// Stop the feed goroutine and wait for it to finish before the final flush.

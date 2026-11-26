@@ -137,6 +137,7 @@ type runFlags struct {
 	fixHold                *bool
 	decision               *string
 	quotaOK                *string
+	sizeOK                 *string
 	noBoard, noWatchdog    *bool
 	noNotify, detach       *bool
 }
@@ -164,6 +165,7 @@ func newRunFlagSet() (*flag.FlagSet, *runFlags) {
 	f.fixHold = fs.Bool("fix-hold", false, "hold the review fix for an architect note, at most 10 minutes")
 	f.decision = fs.String("decision", "", "decision (D-n) that names the harness, model and effort overrides; required when any of them is given")
 	f.quotaOK = fs.String("quota-ok", "", "the user's answer (D-n) to the quota question of this run: it runs although a lane is under its quota ask line")
+	f.sizeOK = fs.String("size-ok", "", "the user's or a delegate's answer (D-n) that lets this ticket go over the [size] ticket cap; its question starts size: run \"<task title>\":")
 	f.noBoard = fs.Bool("no-board", false, "do not open the board pane automatically")
 	f.noWatchdog = fs.Bool("no-watchdog", false, "do not start the watchdog automatically")
 	f.noNotify = fs.Bool("no-notify", false, "do not send result notification to the manager pane")
@@ -190,7 +192,7 @@ func childArgv(name string, fs *flag.FlagSet, pos []string) []string {
 }
 
 // runUsageLine is the run command's usage text.
-const runUsageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--new a/,b.go] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--reviewer-over-cap] [--brief-fixed T-n] [--fix-hold] [--decision D-n] [--quota-ok D-n] [--detach] [--no-board] [--no-watchdog] [--no-notify]`
+const runUsageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--new a/,b.go] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--reviewer-over-cap] [--brief-fixed T-n] [--fix-hold] [--decision D-n] [--quota-ok D-n] [--size-ok D-n] [--detach] [--no-board] [--no-watchdog] [--no-notify]`
 
 // overCapNeedsDecision is run's refusal of --reviewer-over-cap without a
 // decision; a brief check reports the same text.
@@ -287,7 +289,7 @@ func cmdRun(ctx context.Context, args []string) error {
 		TestCmd:         *f.testCmd,
 		RequiredTests:   r.requiredTests,
 	}
-	opts := app.Opts{Decision: *f.decision, QuotaOK: *f.quotaOK, NoBoard: *f.noBoard, NoWatchdog: *f.noWatchdog, NoNotify: *f.noNotify, BuiltinQuota: builtinQuota()}
+	opts := app.Opts{Decision: *f.decision, QuotaOK: *f.quotaOK, SizeOK: *f.sizeOK, NoBoard: *f.noBoard, NoWatchdog: *f.noWatchdog, NoNotify: *f.noNotify, BuiltinQuota: builtinQuota()}
 	if *f.detach {
 		err := runDetach(opts).DetachRun(ctx, repo, childArgv("run", r.fs, r.pos), os.Stdout, os.Stderr)
 		var exit *app.ChildExitError

@@ -242,3 +242,37 @@ func TestSizeCheckedAtOneShotContinue(t *testing.T) {
 		}
 	})
 }
+
+// TestSizeOverCapKeptByDecision: a request that carries the decision letting
+// the ticket go over its cap goes on to its review and lands, and one dispatch
+// line records which decision kept the change. The same count without the
+// decision stops the task, as TestSizeOverCapStopsBeforeReview pins.
+func TestSizeOverCapKeptByDecision(t *testing.T) {
+	e := newEnv(t)
+	withOther(&e)
+	e.project.Size.MaxChangedLines = 10
+	e.git.linesByFile = overCapFiles()
+	e.herdr.onRun = routeRuns(e, e.workerReports("did it"), okVerdict)
+	req := reviewedReq()
+	req.SizeOK = "D-7"
+
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, req)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	wantStatus(t, e.led, id, "done")
+	if len(e.git.landed) != 1 {
+		t.Fatalf("landed = %v, want one landing", e.git.landed)
+	}
+	const kept = "size: 15 changed lines (code and tests) over the ticket cap 10, kept by D-7"
+	lines := eventLines(t, e.led, id, "dispatch")
+	found := 0
+	for _, line := range lines {
+		if line == kept {
+			found++
+		}
+	}
+	if found != 1 {
+		t.Fatalf("dispatch lines = %q, want the kept line once", lines)
+	}
+}

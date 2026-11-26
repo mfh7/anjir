@@ -39,12 +39,13 @@ func quotaYesKey(id int64) string {
 }
 
 // beginRun starts the run-scoped quota state: the repository of the run, its
-// one fallback notice, its one --quota-ok answer and the lanes it warned about.
-// A second run on the same App starts from zero.
+// one fallback notice, its one --quota-ok answer, its one --size-ok answer and
+// the lanes it warned about. A second run on the same App starts from zero.
 func (a *App) beginRun(repo string) {
 	a.runRepo = repo
 	a.fallbackNotified = false
 	a.quotaOK = 0
+	a.sizeOK = 0
 	a.warnedUnreadable = nil
 }
 
