@@ -257,3 +257,31 @@ func TestValidateRefuses(t *testing.T) {
 		})
 	}
 }
+
+// TestValidateCmdProvider: a command provider takes lane and cmd only, and a
+// user file can add one.
+func TestValidateCmdProvider(t *testing.T) {
+	if err := Validate(Provider{Name: "acme", Lane: "acme", Cmd: "/bin/quota-acme"}); err != nil {
+		t.Fatalf("lane and cmd: %v", err)
+	}
+	top := ""
+	for _, tc := range []struct {
+		name string
+		p    Provider
+		want string
+	}{
+		{"blank cmd", Provider{Lane: "acme", Cmd: "  "}, "cmd is blank"},
+		{"cmd with url", Provider{Lane: "acme", Cmd: "/bin/q", URL: "https://x.example/u"}, "cmd: a command provider takes lane and cmd only"},
+		{"cmd with keys", Provider{Lane: "acme", Cmd: "/bin/q", Keys: &top}, "cmd: a command provider takes lane and cmd only"},
+		{"cmd with empty headers", Provider{Lane: "acme", Cmd: "/bin/q", Headers: map[string]string{}}, "cmd: a command provider takes lane and cmd only"},
+		{"cmd with a bad lane", Provider{Lane: "A", Cmd: "/bin/q"}, `lane "A"`},
+	} {
+		if err := Validate(tc.p); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err %v, want %q", tc.name, err, tc.want)
+		}
+	}
+	got, warnings, err := Load(writeQuota(t, "[provider.acme]\nlane = \"acme\"\ncmd = \"/bin/quota-acme\"\n"))
+	if err != nil || warnings != nil || got["acme"].Cmd != "/bin/quota-acme" || got["acme"].URL != "" {
+		t.Fatalf("Load: %+v %v %v", got["acme"], warnings, err)
+	}
+}

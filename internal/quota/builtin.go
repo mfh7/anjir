@@ -195,6 +195,14 @@ func (b *Builtin) Read(ctx context.Context, lane config.Lane) (Reading, bool, er
 	if f == nil {
 		return Reading{}, true, errf(ErrNoReader, nil, "%s: no built-in quota reader yet", provider)
 	}
+	if b.isCmd(provider) {
+		lines, err := b.fetch(ctx, f, cmdCredential(provider), "cmd")
+		if err != nil {
+			return Reading{}, true, err
+		}
+		r, _, err := Left(judge(lines, b.now()))
+		return r, true, err
+	}
 	lc, err := b.laneLookup(provider, lane.Harness)
 	if err != nil {
 		return Reading{}, true, err
@@ -232,6 +240,15 @@ func (b *Builtin) Machine(ctx context.Context) []Line {
 		f := b.Fetchers[provider]
 		if f == nil {
 			add(false, FailedLine(lane, "", "no-reader"))
+			continue
+		}
+		if b.isCmd(provider) {
+			lines, err := b.fetch(ctx, f, cmdCredential(provider), "cmd")
+			if err != nil {
+				add(false, FailedLine(lane, "cmd", Reason(err)))
+				continue
+			}
+			add(true, lines...)
 			continue
 		}
 		harnesses := b.harnesses(provider)
@@ -277,6 +294,25 @@ func (b *Builtin) Machine(ctx context.Context) []Line {
 	return out
 }
 
+// providers is b.Providers, or the embedded table when it is nil.
+func (b *Builtin) providers() map[string]provtable.Provider {
+	if b.Providers != nil {
+		return b.Providers
+	}
+	ps, _ := provtable.Defaults()
+	return ps
+}
+
+// isCmd reports a command provider (D-1341): it needs no credential.
+func (b *Builtin) isCmd(provider string) bool {
+	return b.providers()[provider].Cmd != ""
+}
+
+// cmdCredential is the one credential of a command provider.
+func cmdCredential(provider string) Credential {
+	return Credential{Provider: provider, Account: "cmd"}
+}
+
 // laneProvider is one machine lane and the provider behind it.
 type laneProvider struct{ lane, provider string }
 
@@ -285,12 +321,8 @@ type laneProvider struct{ lane, provider string }
 // no provider holds has the provider "", so it still prints its no-reader
 // line.
 func (b *Builtin) machineLanes() []laneProvider {
-	ps := b.Providers
-	if ps == nil {
-		ps, _ = provtable.Defaults()
-	}
 	byLane := map[string]string{}
-	for name, p := range ps {
+	for name, p := range b.providers() {
 		byLane[p.Lane] = name
 	}
 	out := make([]laneProvider, 0, len(MachineLanes)+len(byLane))

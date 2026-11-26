@@ -208,14 +208,24 @@ func DefaultFetchers(home string) map[string]Fetcher {
 // table that does not load still names its error on their lanes.
 func tableFetchers(home string, tables map[string]provtable.Provider, err error) map[string]Fetcher {
 	out := map[string]Fetcher{}
-	for name := range tables {
+	for name, p := range tables {
+		if p.Cmd != "" {
+			out[name] = cmdFetcher(p, nil)
+			continue
+		}
 		out[name] = builtinTableFetcher(tables, err, name)
 	}
-	out["anthropic"] = claudeLogin(builtinTableFetcher(tables, err, "anthropic"), filepath.Join(home, ".claude"),
-		claude.SystemKeychain, &ClaudeGate{URL: claude.ProfileURL, Path: liveness.Path(home)})
-	out["kenari"] = builtinTableFetcher(tables, err, "kenari")
-	out["openai"] = codexRollout(builtinTableFetcher(tables, err, "openai"), filepath.Join(home, ".codex", "sessions"))
-	out["zai"] = builtinTableFetcher(tables, err, "zai")
+	// A built-in name a command table replaced keeps its command fetcher.
+	builtin := func(name string, f Fetcher) {
+		if tables[name].Cmd == "" {
+			out[name] = f
+		}
+	}
+	builtin("anthropic", claudeLogin(builtinTableFetcher(tables, err, "anthropic"), filepath.Join(home, ".claude"),
+		claude.SystemKeychain, &ClaudeGate{URL: claude.ProfileURL, Path: liveness.Path(home)}))
+	builtin("kenari", builtinTableFetcher(tables, err, "kenari"))
+	builtin("openai", codexRollout(builtinTableFetcher(tables, err, "openai"), filepath.Join(home, ".codex", "sessions")))
+	builtin("zai", builtinTableFetcher(tables, err, "zai"))
 	return out
 }
 

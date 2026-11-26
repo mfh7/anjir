@@ -13,6 +13,7 @@ import (
 	"maps"
 	"net/url"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -62,6 +63,10 @@ type Provider struct {
 	// Resets is the reset time's path; ResetsFormat: unix_s, unix_ms or rfc3339.
 	Resets       string `toml:"resets"`
 	ResetsFormat string `toml:"resets_format"`
+
+	// Cmd is a command that prints the windows itself (D-1341); a table with
+	// cmd takes lane and cmd only.
+	Cmd string `toml:"cmd"`
 }
 
 // embedded is the shape of providers.toml.
@@ -177,6 +182,15 @@ var (
 func Validate(p Provider) error {
 	if !laneRe.MatchString(p.Lane) {
 		return fmt.Errorf("lane %q: want lower-case letters, digits and -", p.Lane)
+	}
+	if p.Cmd != "" {
+		if strings.TrimSpace(p.Cmd) == "" {
+			return errors.New("cmd is blank")
+		}
+		if !reflect.DeepEqual(p, Provider{Name: p.Name, Lane: p.Lane, Cmd: p.Cmd}) {
+			return errors.New("cmd: a command provider takes lane and cmd only")
+		}
+		return nil
 	}
 	if err := checkURL(p.URL); err != nil {
 		return err

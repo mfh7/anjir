@@ -3,8 +3,11 @@ package quota
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -181,5 +184,36 @@ func TestBuiltinReadHomeSameAsRead(t *testing.T) {
 	}
 	if got := srv2.tokens(); len(got) != 0 {
 		t.Fatalf("server saw %v, want no call", got)
+	}
+}
+
+// TestBuiltinReadHomeCmdProvider: a command provider of anthropic is read as
+// Read reads it, never with the home's login: ReadHome, Read and Machine share
+// one run, and the claude lines carry account cmd.
+func TestBuiltinReadHomeCmdProvider(t *testing.T) {
+	ctx := context.Background()
+	home := t.TempDir()
+	writer := filepath.Join(home, "profiles", "w")
+	count := filepath.Join(home, "count")
+	writeQuotaFile(t, home, fmt.Sprintf("[provider.anthropic]\nlane = \"claude\"\ncmd = %q\n", countingScript(t, home, count)))
+	b := NewBuiltin(home, loadSettingsFor(t, home))
+	lane := config.Lane{Harness: "claude", Model: "sonnet"}
+
+	got, checked, err := b.ReadHome(ctx, lane, writer)
+	want, wantChecked, wantErr := b.Read(ctx, lane)
+	if err != nil || !checked || got.Percent != 75 || got != want || checked != wantChecked || errorText(err) != errorText(wantErr) {
+		t.Fatalf("ReadHome = %+v checked %v err %v, want 75 left as Read's %+v %v %v", got, checked, err, want, wantChecked, wantErr)
+	}
+	var claude []string
+	for _, l := range b.Machine(ctx) {
+		if l.Lane == "claude" {
+			claude = append(claude, fmt.Sprintf("%s %s %s", l.Account, l.Window, l.Source))
+		}
+	}
+	if w := []string{"cmd anthropic-claude cmd"}; !slices.Equal(claude, w) {
+		t.Errorf("claude lines = %q, want %q", claude, w)
+	}
+	if data, err := os.ReadFile(count); err != nil || strings.Count(string(data), "x") != 1 {
+		t.Errorf("command runs = %q (%v), want one for ReadHome, Read and Machine", data, err)
 	}
 }

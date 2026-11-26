@@ -1,0 +1,122 @@
+package quota
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/quota/internal/provtable"
+)
+
+// cmdWindowRe keeps a command's window name safe inside a machine line.
+var cmdWindowRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+// cmdFetcher is the Fetcher of a command provider (D-1341). It runs p.Cmd
+// without a shell, with ANJIR_QUOTA_PROVIDER and ANJIR_QUOTA_LANE set, and
+// reads one window per output line; run nil means os/exec with the quota
+// command's timeout.
+func cmdFetcher(p provtable.Provider, run func(ctx context.Context, argv, env []string) (string, error)) Fetcher {
+	if run == nil {
+		run = runExec
+	}
+	return func(ctx context.Context, c Credential) ([]Line, error) {
+		argv, err := SplitArgv(p.Cmd)
+		if err == nil && len(argv) == 0 {
+			err = errors.New("no command")
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: cmd %q: %w", p.Name, p.Cmd, err)
+		}
+		out, err := run(ctx, argv, []string{"ANJIR_QUOTA_PROVIDER=" + p.Name, "ANJIR_QUOTA_LANE=" + p.Lane})
+		if err != nil {
+			return nil, fmt.Errorf("%s: %s: %w", p.Name, argv[0], err)
+		}
+		lines, err := parseCmdLines(out)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %s: %w", p.Name, argv[0], err)
+		}
+		readAt := time.Now()
+		for i := range lines {
+			lines[i].Lane, lines[i].Account, lines[i].ReadAt, lines[i].Source = p.Lane, c.Account, readAt, "cmd"
+		}
+		return lines, nil
+	}
+}
+
+// parseCmdLines reads a command's output: one window per non-blank line.
+func parseCmdLines(out string) ([]Line, error) {
+	var lines []Line
+	for i, text := range strings.Split(out, "\n") {
+		fields := strings.Fields(text)
+		if len(fields) == 0 {
+			continue
+		}
+		l, err := parseCmdLine(fields)
+		if err != nil {
+			return nil, fmt.Errorf("line %d: %w", i+1, err)
+		}
+		lines = append(lines, l)
+	}
+	if len(lines) == 0 {
+		return nil, errors.New("no window line")
+	}
+	return lines, nil
+}
+
+// parseCmdLine reads "window=<name>" with "used_pct=<0-100>" or "used=<n>
+// limit=<n>", and an optional "resets=<RFC 3339>" or "resets=-".
+func parseCmdLine(fields []string) (Line, error) {
+	vals := map[string]string{}
+	for _, f := range fields {
+		k, v, ok := strings.Cut(f, "=")
+		if !ok || v == "" {
+			return Line{}, fmt.Errorf("%q: want key=value", f)
+		}
+		switch k {
+		case "window", "used_pct", "used", "limit", "resets":
+		default:
+			return Line{}, fmt.Errorf("unknown key %q: want window, used_pct, used, limit or resets", k)
+		}
+		if _, dup := vals[k]; dup {
+			return Line{}, fmt.Errorf("key %q twice", k)
+		}
+		vals[k] = v
+	}
+	l := Line{Window: vals["window"]}
+	if !cmdWindowRe.MatchString(l.Window) {
+		return Line{}, fmt.Errorf("window %q: want letters, digits, '.', '_' and '-'", l.Window)
+	}
+	pct, hasPct := vals["used_pct"]
+	used, hasUsed := vals["used"]
+	limit, hasLimit := vals["limit"]
+	switch {
+	case hasPct && !hasUsed && !hasLimit:
+		v, err := strconv.ParseFloat(pct, 64)
+		if err != nil || math.IsNaN(v) || v < 0 || v > 100 {
+			return Line{}, fmt.Errorf("used_pct %q: want a number from 0 to 100", pct)
+		}
+		l.UsedPct, l.HasUsedPct = v, true
+	case !hasPct && hasUsed && hasLimit:
+		u, err1 := strconv.ParseInt(used, 10, 64)
+		n, err2 := strconv.ParseInt(limit, 10, 64)
+		if err1 != nil || err2 != nil || u < 0 || n <= 0 {
+			return Line{}, fmt.Errorf("used %q limit %q: want whole numbers, limit above 0", used, limit)
+		}
+		l.Used, l.Limit, l.HasUsed = u, n, true
+	default:
+		return Line{}, errors.New("want used_pct, or used with limit")
+	}
+	if r, ok := vals["resets"]; ok && r != "-" {
+		t, err := time.Parse(time.RFC3339, r)
+		if u := t.UTC(); err != nil || u.Year() < 1 || u.Year() > 9999 {
+			return Line{}, fmt.Errorf("resets %q: want an RFC 3339 time or -", r)
+		}
+		l.Resets = time.Unix(t.Unix(), 0).UTC()
+	}
+	return l, nil
+}

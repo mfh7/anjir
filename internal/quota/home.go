@@ -24,12 +24,13 @@ type HomeReader interface {
 // ReadHome reads the quota of a claude lane with the Claude home its pane runs
 // with: the credential whose config dir is that home when quota.toml names one,
 // else the home itself. A lane ReadHome cannot bind a home to, an empty
-// claudeHome included, reads exactly as Read does. The login is read, never
+// claudeHome included, and a command provider of anthropic, which reads no
+// login, read exactly as Read does. The login is read, never
 // refreshed or written, and the Keychain item is AnthropicFetcher's choice for
 // the dir: the plain one under <home>/.claude, the suffixed one elsewhere.
 func (b *Builtin) ReadHome(ctx context.Context, lane config.Lane, claudeHome string) (Reading, bool, error) {
 	if claudeHome == "" || lane.Harness != "claude" || Provider(lane) != "anthropic" ||
-		strings.TrimSpace(b.Settings.Cmd) != "" || b.Fetchers["anthropic"] == nil {
+		strings.TrimSpace(b.Settings.Cmd) != "" || b.Fetchers["anthropic"] == nil || b.isCmd("anthropic") {
 		return b.Read(ctx, lane)
 	}
 	lc, err := b.laneLookup("anthropic", "claude")
