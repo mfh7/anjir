@@ -110,7 +110,7 @@ func (f *archHerdr) Run(_ context.Context, args ...string) (string, error) {
 		f.mu.Lock()
 		onRun := f.onRun
 		cwd := f.cwd
-		cmd := args[3]
+		cmd := ExpandPromptFiles(args[3])
 		f.mu.Unlock()
 		if onRun != nil {
 			onRun(cwd, cmd)

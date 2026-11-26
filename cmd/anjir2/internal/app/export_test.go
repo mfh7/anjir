@@ -1,5 +1,27 @@
 package app
 
+import (
+	"os"
+	"regexp"
+)
+
+// promptFileWord matches the word herdr.RunCommand writes for an argument it
+// moved to a prompt file: "$(cat '<path>')". Temp paths hold no single quote.
+var promptFileWord = regexp.MustCompile(`"\$\(cat '([^']+)'\)"`)
+
+// ExpandPromptFiles returns cmd with the text of every prompt file it reads
+// back appended, so a fake worker finds the report instruction however long
+// the temp directory path makes the command line. A file it cannot read adds
+// nothing.
+func ExpandPromptFiles(cmd string) string {
+	for _, m := range promptFileWord.FindAllStringSubmatch(cmd, -1) {
+		if b, err := os.ReadFile(m[1]); err == nil {
+			cmd += "\n" + string(b)
+		}
+	}
+	return cmd
+}
+
 // SetFreeBytes replaces the free-space reader of the disk guard for a test of
 // package app_test, and returns the function that restores the reader.
 func SetFreeBytes(f func(path string) (uint64, error)) (restore func()) {

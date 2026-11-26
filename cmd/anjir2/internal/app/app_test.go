@@ -158,7 +158,7 @@ func (f *fakeHerdr) Run(_ context.Context, args ...string) (string, error) {
 	case len(args) >= 3 && args[0] == "pane" && args[1] == "layout":
 		return `{"result":{"layout":{"panes":[{"pane_id":"p1","rect":{"x":0,"y":0,"width":100,"height":100}}]}}}`, nil
 	case len(args) >= 4 && args[0] == "pane" && args[1] == "run":
-		f.runCmd = args[3]
+		f.runCmd = app.ExpandPromptFiles(args[3])
 		if f.onRun != nil {
 			f.onRun(f.cwd, f.runCmd)
 		}
