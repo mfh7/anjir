@@ -17,12 +17,13 @@ import (
 //
 // Its lines were the header's first line without the BL7b items, re-padded to
 // the last cell, then the second header line, the strip and the footer. BL7b
-// restored the "in sync" and "clean" marks as read-only facts, so the goldens
-// below carry them again, re-padded; the BusyNarrow frame knows its checkout
-// state but not its sync. The narrow frame is 60 cells wide; the frames tag
-// themselves 60×44 and 60×74. The header's first line carries "AnjiR! " after
-// the bear, which the mockup left out and D-846/D-57 put back, so its padding is
-// 7 blanks shorter.
+// restored the "in sync" and "clean" marks as read-only facts, and D-1195
+// replaced them again with the icon form: the branch, the state facts, the test,
+// the watchdog and the disk. The BusyNarrow frame knows its checkout state but
+// not its sync, so its first line has no state fact at all. The narrow frame is
+// 60 cells wide; the frames tag themselves 60×44 and 60×74. The header's first
+// line carries "AnjiR! " after the bear, which the mockup left out and
+// D-846/D-57 put back, so its padding is 7 blanks shorter.
 
 // narrowGolden is one mockup frame as the narrow rows draw it.
 type narrowGolden struct {
@@ -42,8 +43,8 @@ func narrowGoldens() []narrowGolden {
 			name: "narrow", snap: withSync(wideSnapAt("96ad306", 7*time.Second, wideNow())),
 			now: wideNow(), width: 60, height: 44,
 			header: [2]string{
-				"ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306 · in sync · clean    05:41",
-				"✓ tests pass  watchdog ● on 7s  disk 32 GiB",
+				"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                   05:41",
+				"✓ test  🐕 7s  💾 32G",
 			},
 			strip:  " NEEDS YOU 1    ▸ 1 running   ✓ 7 today",
 			footer: " ↑↓ select  enter details  q quit                     60×44",
@@ -52,8 +53,8 @@ func narrowGoldens() []narrowGolden {
 			name: "busy", snap: withClean(wideSnapAt("9075d2b", 4*time.Second, busyNow())),
 			now: busyNow(), width: 60, height: 74,
 			header: [2]string{
-				"ʕ•ᴥ•ʔ AnjiR! anjir2  main 9075d2b · clean              04:10",
-				"✓ tests pass  watchdog ● on 4s  disk 32 GiB",
+				"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 9075d2b                   04:10",
+				"✓ test  🐕 4s  💾 32G",
 			},
 			strip:  " NEEDS YOU 3    ▸ 2 running   ↻ 1 applying   ◆ 1 ready",
 			footer: " ↑↓ select  enter details  q quit                     60×74",
@@ -62,8 +63,9 @@ func narrowGoldens() []narrowGolden {
 }
 
 // TestNarrowHeaderMatchesMockup: the two header lines of the Narrow and Busy
-// frames are the mockup's, byte for byte, with its restored state marks and the
-// logo's "AnjiR! " after the bear on the first one (D-846, D-57).
+// frames are the mockup's with the logo's "AnjiR! " after the bear on the first
+// one (D-846, D-57). header row: icon form, D-1195 replaces the D-628 mockup's
+// words.
 func TestNarrowHeaderMatchesMockup(t *testing.T) {
 	for _, g := range narrowGoldens() {
 		t.Run(g.name, func(t *testing.T) {
@@ -91,20 +93,22 @@ func plainRow(r row) string { return plainText(r.parts) }
 
 // TestNarrowHeaderShortLines: a short line cuts the left group with "…" and
 // keeps the clock on the first line; the second line drops whole items from its
-// left end, the test first, then the watchdog, then the disk.
+// left end, the test first, then the disk; the watchdog stays.
 func TestNarrowHeaderShortLines(t *testing.T) {
 	now := wideNow()
 	s := wideSnapAt("96ad306", 7*time.Second, now)
-	// The left group is 33 cells, the clock 5, so the gap and the clock need 41
-	// cells before the left group is cut; the full second line is 43 cells.
+	beat := partsWidth(wideWatchdogItem(s.WatchdogState, now))
+	// The left group is 36 cells and the clock 5, so the three-blank gap and the
+	// clock need 44 cells before the left group is cut; the full second line is
+	// 21 cells.
 	steps := []struct {
 		to   int
 		want string
 	}{
-		{11, ""},
-		{29, "disk 32 GiB"},
-		{43, "watchdog ● on 7s  disk 32 GiB"},
-		{60, "✓ tests pass  watchdog ● on 7s  disk 32 GiB"},
+		{5, ""},
+		{13, "🐕 7s"},
+		{21, "🐕 7s  💾 32G"},
+		{60, "✓ test  🐕 7s  💾 32G"},
 	}
 	for width := 10; width <= 60; width++ {
 		rows := narrowHeaderRows(s, width, now)
@@ -115,12 +119,15 @@ func TestNarrowHeaderShortLines(t *testing.T) {
 		if !strings.Contains(line1, "05:41") {
 			t.Errorf("width %d: line 1 lost the clock: %q", width, line1)
 		}
-		if wantCut := width < 41; strings.Contains(line1, "…") != wantCut {
+		if wantCut := width < 44; strings.Contains(line1, "…") != wantCut {
 			t.Errorf("width %d: line 1 cut is %v, want %v: %q", width, !wantCut, wantCut, line1)
 		}
 		line2 := plainRow(rows[1])
 		if n := Cells(line2); n > width-1 {
 			t.Errorf("width %d: line 2 is %d cells: %q", width, n, line2)
+		}
+		if LineWidth(width) >= beat && !strings.Contains(line2, "🐕 ") {
+			t.Errorf("width %d: line 2 lost the watchdog: %q", width, line2)
 		}
 		var want string
 		for _, st := range steps {
@@ -150,18 +157,18 @@ func TestNarrowHeaderColorExact(t *testing.T) {
 		"\x1b[1;38;2;137;220;235mR\x1b[0m" +
 		"\x1b[1;38;2;203;166;247m!\x1b[0m" +
 		"\x1b[1m anjir2\x1b[0m" +
-		"\x1b[1;35m  main\x1b[0m" +
+		"\x1b[1;35m  🌿 main\x1b[0m" +
 		"\x1b[2m 96ad306\x1b[0m" +
-		strings.Repeat(" ", 22) +
+		strings.Repeat(" ", 19) +
 		"\x1b[2m05:41\x1b[0m"
 	if got := fit(rows[0].parts, 60, true); got != want1 {
 		t.Errorf("coloured header line 1\n got: %q\nwant: %q", got, want1)
 	}
-	want2 := "\x1b[32m✓ tests pass\x1b[0m" +
+	want2 := "\x1b[32m✓ test\x1b[0m" +
 		"  " +
-		"\x1b[2mwatchdog \x1b[0m\x1b[32m● on\x1b[0m\x1b[2m 7s\x1b[0m" +
+		"\x1b[32m🐕 7s\x1b[0m" +
 		"  " +
-		"\x1b[2mdisk \x1b[0m32 GiB"
+		"💾 32G"
 	if got := fit(rows[1].parts, 59, true); got != want2 {
 		t.Errorf("coloured header line 2\n got: %q\nwant: %q", got, want2)
 	}
@@ -173,9 +180,9 @@ func TestNarrowHeaderColorExact(t *testing.T) {
 	}
 }
 
-// TestNarrowHeaderStates: a failed test reads "✗ tests fail", no landed task
-// leaves the test item out, a stopped watchdog reads "○ off", a small disk
-// shows MiB and goes red under the floor, and an unknown disk leaves the item
+// TestNarrowHeaderStates: a failed test reads "✗ test", no landed task leaves
+// the test item out, a stopped watchdog reads "🐕 off", a small disk shows
+// "💾 512M" and goes red under the floor, and an unknown disk leaves the item
 // out.
 func TestNarrowHeaderStates(t *testing.T) {
 	now := wideNow()
@@ -183,32 +190,32 @@ func TestNarrowHeaderStates(t *testing.T) {
 
 	s := wideSnapAt("96ad306", 7*time.Second, now)
 	s.Header.Test = board.TestFail
-	if got := line2(s); !strings.HasPrefix(got, "✗ tests fail  ") {
+	if got := line2(s); !strings.HasPrefix(got, "✗ test  ") {
 		t.Errorf("failed test: %q", got)
 	}
 
 	s = wideSnapAt("96ad306", 7*time.Second, now)
 	s.Header.Test = ""
-	if got := line2(s); !strings.HasPrefix(got, "watchdog ") {
+	if got := line2(s); !strings.HasPrefix(got, "🐕 ") {
 		t.Errorf("no landed task still shows a test: %q", got)
 	}
 
 	s = wideSnapAt("96ad306", 7*time.Second, now)
 	s.WatchdogState = watchdogstate.WatchdogState{}
-	if got := line2(s); !strings.Contains(got, "watchdog ○ off") {
+	if got := line2(s); !strings.Contains(got, "🐕 off") {
 		t.Errorf("stopped watchdog: %q", got)
 	}
 
 	s = wideSnapAt("96ad306", 7*time.Second, now)
 	s.Header.DiskFree = 512 << 20
 	s.Header.MinFreeDiskGB = 5
-	if got := line2(s); !strings.Contains(got, "disk 512 MiB") {
+	if got := line2(s); !strings.Contains(got, "💾 512M") {
 		t.Errorf("small disk: %q", got)
 	}
 
 	s = wideSnapAt("96ad306", 7*time.Second, now)
 	s.Header.HasDisk = false
-	if got := line2(s); strings.Contains(got, "disk") {
+	if got := line2(s); strings.Contains(got, "disk") || strings.Contains(got, "💾") {
 		t.Errorf("unknown disk still shown: %q", got)
 	}
 }

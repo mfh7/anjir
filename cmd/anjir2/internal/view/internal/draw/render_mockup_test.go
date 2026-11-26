@@ -22,7 +22,7 @@ import (
 // count included, and its third the footer without its trailing blank. The
 // header line was the mockup's without the BL7b "in sync" and "clean" items,
 // which the extractor cut out at their annotation stars; BL7b restored them as
-// read-only facts, so row zero below carries them again, re-padded. The blank
+// read-only facts, and D-1195 replaced them again with the icon form. The blank
 // third row of the frame is the mockup's L3. The header row is the mockup's with
 // "AnjiR! " after the bear and 7 blanks fewer in the padding: the mockup drew
 // the bear and the repository without the letters, and D-846/D-57 put the
@@ -31,9 +31,9 @@ import (
 // TestWideFrameMockupRows: the Main frame's first three rows and its last row
 // equal the mockup's, at 110 by 37 and with the pane in the footer's tag. The
 // header, the strip and the footer are the golden command's Main lines, the
-// header with its restored "in sync" and "clean" marks and the logo's "AnjiR! "
-// after the bear (D-846, D-57); the blank row under the strip is the mockup's
-// L3.
+// header with the logo's "AnjiR! " after the bear (D-846, D-57); the blank row
+// under the strip is the mockup's L3. header row: icon form, D-1195 replaces the
+// D-628 mockup's words.
 func TestWideFrameMockupRows(t *testing.T) {
 	lines := strings.Split(RenderView(withSync(mainStripSnap()), View{Pane: "w8:p94"}, 110, 37, wideNow(), false), "\n")
 	if len(lines) < 4 {
@@ -43,7 +43,7 @@ func TestWideFrameMockupRows(t *testing.T) {
 		row  int
 		want string
 	}{
-		{0, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306 · in sync · clean tests ✓ pass   watchdog ● on 7s   disk 32 GiB free   05:41"},
+		{0, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                           ✓ test   🐕 7s   💾 32G   05:41"},
 		{1, " NEEDS YOU 1    ▸ 1 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output   ✓ 7 landed today"},
 		{2, ""},
 		{len(lines) - 1, " ↑↓ select   enter details   esc back   q quit                                          board w8:p94 · 110×37"},

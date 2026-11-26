@@ -33,12 +33,11 @@ const wideJoin = 1
 // then the repository, the branch, the sha and the state facts on the left; the
 // test, the watchdog, the free disk and the clock on the right, three blanks
 // apart, the clock ending at the pane's last cell. A short line drops the right
-// group's items whole from its left end, the test first, then the watchdog, then
-// the disk, never the clock. While the watchdog is off the red marker and the
-// clock stay: the test goes first, then the disk. When nothing fits beside the
-// left group with a one-blank join, the left group gives up its state facts and
-// then is cut with "…", which takes the sha, the branch and the repository
-// before the logo. The parts are at most width cells, so the line never wraps.
+// group's items whole from its left end, the test first, then the disk, never the
+// watchdog and never the clock. When nothing fits beside the left group with a
+// one-blank join, the left group gives up its state facts and then is cut with
+// "…", which takes the sha, the branch and the repository before the logo. The
+// parts are at most width cells, so the line never wraps.
 func headerPartsWide(s board.Snapshot, width int, now time.Time) []part {
 	left := wideLeftParts(s)
 	for _, item := range wideStateItems(s.Header) {
@@ -46,10 +45,7 @@ func headerPartsWide(s board.Snapshot, width int, now time.Time) []part {
 	}
 	leftWidth := partsWidth(left)
 	items := wideRightItems(s, now)
-	groups := headerSuffixes(items)
-	if !s.WatchdogState.LockHeld {
-		groups = wideOffGroups(items, headerWatchdogIndex(s.Header))
-	}
+	groups := wideOffGroups(items, headerWatchdogIndex(s.Header))
 	// Take the widest candidate that fits: each wider one only makes the line
 	// longer, so the first that fits is the widest.
 	right := groups[len(groups)-1]
@@ -62,10 +58,10 @@ func headerPartsWide(s board.Snapshot, width int, now time.Time) []part {
 		}
 	}
 	rightWidth := groupWidth(right)
-	// Nothing fits beside the whole left group, or a running watchdog leaves the
-	// clock alone less than the right group's own gap: fit the left group, which
-	// drops the state facts and then cuts it with "…". The clock keeps that gap,
-	// never a tighter one; a wider right group keeps the one-blank join.
+	// Nothing fits beside the whole left group, or the right group is the clock
+	// alone and joins it closer than its own gap: fit the left group, which drops
+	// the state facts and then cuts it with "…". The clock keeps that gap, never
+	// a tighter one; a wider right group keeps the one-blank join.
 	if !fitted || (len(right) == 1 && leftWidth+wideGap+rightWidth > width) {
 		left = wideLeftFit(s, max(width-wideGap-rightWidth, 0))
 		leftWidth = partsWidth(left)
@@ -83,29 +79,24 @@ func headerPartsWide(s board.Snapshot, width int, now time.Time) []part {
 }
 
 // wideStateItems is the state facts of the wide header's left group in screen
-// order: the base sync, then the checkout state. Each item carries its own
-// leading separator and is dim; an unknown fact adds nothing, so a failed read
-// never turns into "in sync" or "clean".
+// order: the base sync, then the checkout state. The base sync is " ↑a", " ↓b"
+// or " ↑a↓b", the checkout is " ✎n", and each is one dim part with its own
+// leading blank. A branch in sync, a clean checkout or an unknown fact adds
+// nothing, so a failed read never turns into a state.
 func wideStateItems(h board.Header) [][]part {
 	items := make([][]part, 0, 2)
-	if h.HasBaseSync {
-		text := " · in sync"
-		switch {
-		case h.BaseAhead > 0 && h.BaseBehind > 0:
-			text = fmt.Sprintf(" · ahead %d · behind %d", h.BaseAhead, h.BaseBehind)
-		case h.BaseAhead > 0:
-			text = fmt.Sprintf(" · ahead %d", h.BaseAhead)
-		case h.BaseBehind > 0:
-			text = fmt.Sprintf(" · behind %d", h.BaseBehind)
+	if h.HasBaseSync && (h.BaseAhead > 0 || h.BaseBehind > 0) {
+		text := " "
+		if h.BaseAhead > 0 {
+			text += fmt.Sprintf("↑%d", h.BaseAhead)
+		}
+		if h.BaseBehind > 0 {
+			text += fmt.Sprintf("↓%d", h.BaseBehind)
 		}
 		items = append(items, []part{{text, dim}})
 	}
-	if h.HasDirty {
-		text := " · clean"
-		if h.Dirty > 0 {
-			text = fmt.Sprintf(" · dirty %d", h.Dirty)
-		}
-		items = append(items, []part{{text, dim}})
+	if h.HasDirty && h.Dirty > 0 {
+		items = append(items, []part{{fmt.Sprintf(" ✎%d", h.Dirty), dim}})
 	}
 	return items
 }
@@ -141,7 +132,7 @@ func wideLeftParts(s board.Snapshot) []part {
 		parts = append(parts, part{" " + sanitize(filepath.Base(s.Repo)), bold})
 	}
 	if s.Header.Branch != "" {
-		parts = append(parts, part{"  " + sanitize(s.Header.Branch), sgrWideBranch})
+		parts = append(parts, part{"  🌿 " + sanitize(s.Header.Branch), sgrWideBranch})
 	}
 	if s.Header.Sha != "" {
 		parts = append(parts, part{" " + sanitize(s.Header.Sha), dim})
@@ -158,9 +149,9 @@ func headerSuffixes(items [][]part) [][][]part {
 	return groups
 }
 
-// wideOffGroups is the wide header's right group while the watchdog is off, as
+// wideOffGroups is the wide header's right group in both watchdog states, as
 // candidate lists widest first: all items, then without the test, then the
-// marker and the clock alone. The test goes before the disk, and the red marker
+// watchdog and the clock alone. The test goes before the disk, and the watchdog
 // and the clock are never dropped.
 func wideOffGroups(items [][]part, watchdog int) [][][]part {
 	groups := [][][]part{items}
@@ -197,56 +188,33 @@ func wideRightItems(s board.Snapshot, now time.Time) [][]part {
 // clockText is the header's clock: the local hour and minute.
 func clockText(now time.Time) string { return now.Format("15:04") }
 
-// wideTestItem is "tests ✓ pass" or "tests ✗ fail", or nil when no task has
+// wideTestItem is "✓ test" or "✗ test" in one colour, or nil when no task has
 // landed.
 func wideTestItem(result string) []part {
 	switch result {
 	case board.TestPass:
-		return []part{{"tests ", dim}, {"✓ pass", green}}
+		return []part{{"✓ test", green}}
 	case board.TestFail:
-		return []part{{"tests ", dim}, {"✗ fail", red}}
+		return []part{{"✗ test", red}}
 	}
 	return nil
 }
 
-// wideWatchdogItem is "watchdog ○ off" when no watchdog runs, else
-// "watchdog ● on <age>"; the mark is green, yellow or red by the heartbeat's
-// level.
+// wideWatchdogItem is the header's watchdog field, one part: "🐕 <age>" in
+// green, yellow or red by the heartbeat's level, "🐕 --" in yellow before the
+// first beat, "🐕 off" in red when no watchdog runs.
 func wideWatchdogItem(w watchdogstate.WatchdogState, now time.Time) []part {
-	text, level := w.HeartbeatAge(now)
-	if text == "off" {
-		return []part{{"watchdog ", dim}, {"○ off", red}}
-	}
-	sgr := green
-	switch level {
-	case watchdogstate.HeartYellow:
-		sgr = yellow
-	case watchdogstate.HeartRed:
-		sgr = red
-	}
-	return []part{{"watchdog ", dim}, {"● on", sgr}, {" " + text, dim}}
+	return []part{heartField(w, now)}
 }
 
-// wideDiskItem is "disk <free> free": red below the project's floor, yellow
-// below twice the floor, plain above; nil when the free space is unknown.
+// wideDiskItem is the header's disk field, one part: "💾 <n>G", or "💾 <n>M"
+// under 1 GiB, red below the project's floor, yellow below twice the floor,
+// plain above; nil when the free space is unknown.
 func wideDiskItem(h board.Header) []part {
 	if !h.HasDisk {
 		return nil
 	}
-	const gib = 1 << 30
-	floor := uint64(max(h.MinFreeDiskGB, 0)) * gib
-	sgr := ""
-	switch {
-	case h.DiskFree < floor:
-		sgr = red
-	case h.DiskFree < 2*floor:
-		sgr = yellow
-	}
-	text := fmt.Sprintf("%d GiB free", h.DiskFree/gib)
-	if h.DiskFree < gib {
-		text = fmt.Sprintf("%d MiB free", h.DiskFree>>20)
-	}
-	return []part{{"disk ", dim}, {text, sgr}}
+	return []part{diskField(h)}
 }
 
 // groupWidth is the width of items in cells, the gaps between them included.

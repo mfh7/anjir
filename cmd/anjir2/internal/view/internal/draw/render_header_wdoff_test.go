@@ -8,9 +8,10 @@ import (
 	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
-// The watchdog-off goldens: while the red marker reads "off" the header keeps it
-// and the clock, and drops the test before the disk. A running watchdog keeps
-// today's drop order, which the goldens of render_header_wide_test.go pin.
+// The watchdog-off goldens: while the watchdog item reads "🐕 off" the header
+// keeps it and the clock, and drops the test before the disk. Both watchdog
+// states share that one drop order; render_header_wide_test.go pins the running
+// watchdog.
 
 // watchdogOffSnap is the mockup's board at wideNow with a passing test, 32 GiB
 // free, the base in sync, a clean checkout and no watchdog running.
@@ -32,24 +33,24 @@ func TestWideHeaderKeepsWatchdogOff(t *testing.T) {
 		width int
 		want  string
 	}{
-		{110, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 970329b · in sync · clean   tests ✓ pass   watchdog ○ off   disk 32 GiB free   05:41"},
-		{100, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 970329b · in sync · clean        watchdog ○ off   disk 32 GiB free   05:41"},
-		{80, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 970329b · in sync · clean       watchdog ○ off   05:41"},
-		{76, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 970329b · in sync · clean   watchdog ○ off   05:41"},
-		{75, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 970329b · in sync · clean  watchdog ○ off   05:41"},
-		{72, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 970329b · clean         watchdog ○ off   05:41"},
-		{64, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 970329b         watchdog ○ off   05:41"},
-		{61, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 970329b      watchdog ○ off   05:41"},
+		{110, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b                                          ✓ test   🐕 off   💾 32G   05:41"},
+		{100, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b                                ✓ test   🐕 off   💾 32G   05:41"},
+		{80, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b            ✓ test   🐕 off   💾 32G   05:41"},
+		{76, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b        ✓ test   🐕 off   💾 32G   05:41"},
+		{75, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b       ✓ test   🐕 off   💾 32G   05:41"},
+		{72, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b    ✓ test   🐕 off   💾 32G   05:41"},
+		{64, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b     🐕 off   💾 32G   05:41"},
+		{61, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b  🐕 off   💾 32G   05:41"},
 	} {
 		if got := wideHeader(s, c.width, 24, now); got != c.want {
 			t.Errorf("%d cells\n got: %q\nwant: %q", c.width, got, c.want)
 		}
 	}
-	// A left group wider than the line is fitted beside the marker and the
+	// A left group wider than the line is fitted beside the watchdog and the
 	// clock, then cut with "…".
 	long := s
 	long.Repo = "/x/" + strings.Repeat("r", 100)
-	want := "ʕ•ᴥ•ʔ AnjiR! " + strings.Repeat("r", 22) + "…   watchdog ○ off   05:41"
+	want := "ʕ•ᴥ•ʔ AnjiR! " + strings.Repeat("r", 30) + "…   🐕 off   05:41"
 	if got := wideHeader(long, 61, 24, now); got != want {
 		t.Errorf("61 cells, long left group\n got: %q\nwant: %q", got, want)
 	}
@@ -58,8 +59,8 @@ func TestWideHeaderKeepsWatchdogOff(t *testing.T) {
 		if n := Cells(line); n > width {
 			t.Errorf("width %d: %d cells: %q", width, n, line)
 		}
-		if !strings.Contains(line, "watchdog ○ off") {
-			t.Errorf("width %d: the marker is missing: %q", width, line)
+		if !strings.Contains(line, "🐕 off") {
+			t.Errorf("width %d: the watchdog is missing: %q", width, line)
 		}
 		if !strings.Contains(line, "05:41") {
 			t.Errorf("width %d: the clock is missing: %q", width, line)
@@ -68,8 +69,8 @@ func TestWideHeaderKeepsWatchdogOff(t *testing.T) {
 }
 
 // TestNarrowHeaderKeepsWatchdogOff: the narrow second line keeps the stopped
-// watchdog and drops the test before the disk; when the marker alone does not
-// fit the line is empty.
+// watchdog and drops the test before the disk; when only the watchdog item fits,
+// it stands alone, and when not even that fits the line is empty.
 func TestNarrowHeaderKeepsWatchdogOff(t *testing.T) {
 	now := wideNow()
 	s := watchdogOffSnap()
@@ -84,21 +85,22 @@ func TestNarrowHeaderKeepsWatchdogOff(t *testing.T) {
 		width int
 		want  string
 	}{
-		{59, "✓ tests pass  watchdog ○ off  disk 32 GiB"},
-		{40, "watchdog ○ off  disk 32 GiB"},
-		{28, "watchdog ○ off  disk 32 GiB"},
-		{25, "watchdog ○ off"},
-		{15, "watchdog ○ off"},
-		{14, ""},
+		{59, "✓ test  🐕 off  💾 32G"},
+		{40, "✓ test  🐕 off  💾 32G"},
+		{28, "✓ test  🐕 off  💾 32G"},
+		{25, "✓ test  🐕 off  💾 32G"},
+		{15, "🐕 off  💾 32G"},
+		{14, "🐕 off"},
+		{6, ""},
 	} {
 		if got := line2(c.width); got != c.want {
 			t.Errorf("%d cells\n got: %q\nwant: %q", c.width, got, c.want)
 		}
 	}
-	for width := 15; width <= 60; width++ {
+	for width := 7; width <= 60; width++ {
 		line := line2(width)
-		if !strings.Contains(line, "watchdog ○ off") {
-			t.Errorf("width %d: the marker is missing: %q", width, line)
+		if !strings.Contains(line, "🐕 off") {
+			t.Errorf("width %d: the watchdog is missing: %q", width, line)
 		}
 		if n := Cells(line); n > LineWidth(width) {
 			t.Errorf("width %d: %d cells: %q", width, n, line)

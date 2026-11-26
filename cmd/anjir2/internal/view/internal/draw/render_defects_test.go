@@ -110,7 +110,7 @@ func TestRenderColorKeepsPlainTextAtSizes(t *testing.T) {
 func TestRenderOrphanSnapshotPlain60x14(t *testing.T) {
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ AnjiR! shop                                      14:05",
-		"watchdog ○ off",
+		"🐕 off",
 		" NEEDS YOU 1    ▸ 2 running",
 		// The narrow needs-you box of T-4, six rows, with no blank under it: the
 		// fit gives the gap up first.

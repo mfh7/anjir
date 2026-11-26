@@ -20,9 +20,10 @@ import (
 //
 // The header rows of its output were the mockup's without the BL7b "in sync"
 // and "clean" items: the extractor cut them out at their annotation stars. BL7b
-// restored both marks as read-only facts, so the goldens below carry them again,
-// re-padded to the pane's last cell; the annotation stars themselves do not
-// return, and the logo and the other rows are unchanged.
+// restored both marks as read-only facts, and D-1195 replaced them again with
+// the icon form the user chose: "🌿" for the branch, arrows for the base sync,
+// "✎" for the checkout state, "✓ test", "🐕" and "💾". The annotation stars
+// themselves do not return, and the logo and the other rows are unchanged.
 //
 // The header rows are the mockup's with "AnjiR! " after the bear and 7 blanks
 // fewer in the padding: the mockup drew the bear and the repository without the
@@ -37,7 +38,7 @@ func wideNow() time.Time {
 }
 
 // wideSnapAt is the mockup's board at now: repository anjir2, branch main, the
-// given sha, a passing test, 32 GiB free and a heartbeat age old.
+// given sha, a passing test, 32 GiB of free disk and a heartbeat age old.
 func wideSnapAt(sha string, age time.Duration, now time.Time) board.Snapshot {
 	return board.Snapshot{
 		Repo: "/x/anjir2",
@@ -57,8 +58,8 @@ func wideHeader(s board.Snapshot, width, height int, now time.Time) string {
 }
 
 // TestWideHeaderMatchesMockup: the first line of the Main, Idle and Busy frames
-// is the mockup's header with its restored "in sync" and "clean" marks and the
-// logo's "AnjiR! " after the bear (D-846, D-57), at 110 cells.
+// is the mockup's header with the logo's "AnjiR! " after the bear (D-846, D-57),
+// at 110 cells. header row: icon form, D-1195 replaces the D-628 mockup's words.
 func TestWideHeaderMatchesMockup(t *testing.T) {
 	mainNow := wideNow()
 	idleNow := time.Date(2026, 11, 22, 4, 30, 0, 0, wideZone())
@@ -72,15 +73,15 @@ func TestWideHeaderMatchesMockup(t *testing.T) {
 	}{
 		{
 			"main", withSync(wideSnapAt("96ad306", 7*time.Second, mainNow)), 110, 37, mainNow,
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306 · in sync · clean tests ✓ pass   watchdog ● on 7s   disk 32 GiB free   05:41",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                           ✓ test   🐕 7s   💾 32G   05:41",
 		},
 		{
 			"idle", withSync(wideSnapAt("96ad306", 9*time.Second, idleNow)), 110, 26, idleNow,
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306 · in sync · clean tests ✓ pass   watchdog ● on 9s   disk 32 GiB free   04:30",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                           ✓ test   🐕 9s   💾 32G   04:30",
 		},
 		{
 			"busy", withSync(wideSnapAt("9075d2b", 4*time.Second, busyNow)), 110, 52, busyNow,
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  main 9075d2b · in sync · clean tests ✓ pass   watchdog ● on 4s   disk 32 GiB free   04:10",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 9075d2b                                           ✓ test   🐕 4s   💾 32G   04:10",
 		},
 	}
 	for _, c := range cases {
@@ -107,14 +108,14 @@ func TestWideHeaderColorExact(t *testing.T) {
 		"\x1b[1;38;2;137;220;235mR\x1b[0m" +
 		"\x1b[1;38;2;203;166;247m!\x1b[0m" +
 		"\x1b[1m anjir2\x1b[0m" +
-		"\x1b[1;35m  main\x1b[0m" +
+		"\x1b[1;35m  🌿 main\x1b[0m" +
 		"\x1b[2m 96ad306\x1b[0m" +
-		strings.Repeat(" ", 19) +
-		"\x1b[2mtests \x1b[0m\x1b[32m✓ pass\x1b[0m" +
+		strings.Repeat(" ", 43) +
+		"\x1b[32m✓ test\x1b[0m" +
 		"   " +
-		"\x1b[2mwatchdog \x1b[0m\x1b[32m● on\x1b[0m\x1b[2m 7s\x1b[0m" +
+		"\x1b[32m🐕 7s\x1b[0m" +
 		"   " +
-		"\x1b[2mdisk \x1b[0m32 GiB free" +
+		"💾 32G" +
 		"   " +
 		"\x1b[2m05:41\x1b[0m"
 	got := strings.Split(Render(s, 110, 37, now, true), "\n")[0]
@@ -127,9 +128,9 @@ func TestWideHeaderColorExact(t *testing.T) {
 }
 
 // TestWideHeaderDropsFromTheLeftOfItsRightGroup: a short line drops the right
-// group's items whole from its left end, the test first and then the watchdog;
-// the disk and the clock stay. The clock is in every wide header from 61 to 200
-// cells, and no line is wider than the pane.
+// group's items whole from its left end, the test first and then the disk; the
+// watchdog and the clock stay. The watchdog is in every wide header from 61 to
+// 200 cells wherever its item fits, and no line is wider than the pane.
 func TestWideHeaderDropsFromTheLeftOfItsRightGroup(t *testing.T) {
 	now := wideNow()
 	s := wideSnapAt("96ad306", 7*time.Second, now)
@@ -137,8 +138,8 @@ func TestWideHeaderDropsFromTheLeftOfItsRightGroup(t *testing.T) {
 		width int
 		want  string
 	}{
-		{80, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306    watchdog ● on 7s   disk 32 GiB free   05:41"},
-		{61, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306    disk 32 GiB free   05:41"},
+		{80, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306             ✓ test   🐕 7s   💾 32G   05:41"},
+		{61, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306   🐕 7s   💾 32G   05:41"},
 	} {
 		if got := wideHeader(s, c.width, 24, now); got != c.want {
 			t.Errorf("%d cells\n got: %q\nwant: %q", c.width, got, c.want)
@@ -152,20 +153,23 @@ func TestWideHeaderDropsFromTheLeftOfItsRightGroup(t *testing.T) {
 		if !strings.Contains(line, "05:41") {
 			t.Errorf("width %d: the clock is missing: %q", width, line)
 		}
+		if !strings.Contains(line, "🐕 ") {
+			t.Errorf("width %d: the watchdog is missing: %q", width, line)
+		}
 	}
 	// A left group wider than the line still drops the right group's items
-	// first, then is cut with "…"; the clock stays.
+	// first, then is cut with "…"; the watchdog and the clock stay.
 	long := wideSnapAt("96ad306", 7*time.Second, now)
 	long.Repo = "/x/" + strings.Repeat("r", 100)
-	want := "ʕ•ᴥ•ʔ AnjiR! " + strings.Repeat("r", 39) + "…" + "   05:41"
+	want := "ʕ•ᴥ•ʔ AnjiR! " + strings.Repeat("r", 31) + "…   🐕 7s   05:41"
 	if got := wideHeader(long, 61, 24, now); got != want {
 		t.Errorf("61 cells, long left group\n got: %q\nwant: %q", got, want)
 	}
 }
 
-// TestWideHeaderStates: a failed test reads "✗ fail", no landed task leaves the
-// tests item out, a stopped watchdog reads "○ off", one that has not beaten yet
-// "● on --", a stale heartbeat is red, a small disk shows MiB and goes red
+// TestWideHeaderStates: a failed test reads "✗ test", no landed task leaves the
+// test item out, a stopped watchdog reads "🐕 off", one that has not beaten yet
+// "🐕 --", a stale heartbeat is red, a small disk shows "💾 512M" and goes red
 // under the floor, and an unknown disk leaves the item out.
 func TestWideHeaderStates(t *testing.T) {
 	now := wideNow()
@@ -176,47 +180,50 @@ func TestWideHeaderStates(t *testing.T) {
 
 	s := wideSnapAt("96ad306", 7*time.Second, now)
 	s.Header.Test = board.TestFail
-	if got := plain(s); !strings.Contains(got, "tests ✗ fail") {
+	if got := plain(s); !strings.Contains(got, "✗ test") {
 		t.Errorf("failed test: %q", got)
+	}
+	if got := colored(s); !strings.Contains(got, red+"✗ test"+reset) {
+		t.Errorf("failed test is not red: %q", got)
 	}
 
 	s = wideSnapAt("96ad306", 7*time.Second, now)
 	s.Header.Test = ""
-	if got := plain(s); strings.Contains(got, "tests") || strings.Contains(got, "✓") || strings.Contains(got, "✗") {
+	if got := plain(s); strings.Contains(got, "test") || strings.Contains(got, "✓") || strings.Contains(got, "✗") {
 		t.Errorf("no landed task still shows a test: %q", got)
 	}
 
 	s = wideSnapAt("96ad306", 7*time.Second, now)
 	s.WatchdogState = watchdogstate.WatchdogState{}
-	if got := plain(s); !strings.Contains(got, "watchdog ○ off") {
+	if got := plain(s); !strings.Contains(got, "🐕 off") {
 		t.Errorf("stopped watchdog: %q", got)
 	}
 
 	s = wideSnapAt("96ad306", 7*time.Second, now)
 	s.WatchdogState = watchdogstate.WatchdogState{LockHeld: true}
-	if got := plain(s); !strings.Contains(got, "watchdog ● on --") {
+	if got := plain(s); !strings.Contains(got, "🐕 --") {
 		t.Errorf("no beat yet: %q", got)
 	}
 
 	s = wideSnapAt("96ad306", 11*time.Minute, now)
 	s.WatchdogState.Stale = true
-	if got := colored(s); !strings.Contains(got, red+"● on"+reset) {
+	if got := colored(s); !strings.Contains(got, red+"🐕 11m"+reset) {
 		t.Errorf("stale heartbeat is not red: %q", got)
 	}
 
 	s = wideSnapAt("96ad306", 7*time.Second, now)
 	s.Header.DiskFree = 512 << 20
 	s.Header.MinFreeDiskGB = 5
-	if got := plain(s); !strings.Contains(got, "disk 512 MiB free") {
+	if got := plain(s); !strings.Contains(got, "💾 512M") {
 		t.Errorf("small disk: %q", got)
 	}
-	if got := colored(s); !strings.Contains(got, red+"512 MiB free"+reset) {
+	if got := colored(s); !strings.Contains(got, red+"💾 512M"+reset) {
 		t.Errorf("small disk is not red under the floor: %q", got)
 	}
 
 	s = wideSnapAt("96ad306", 7*time.Second, now)
 	s.Header.HasDisk = false
-	if got := plain(s); strings.Contains(got, "disk") {
+	if got := plain(s); strings.Contains(got, "disk") || strings.Contains(got, "💾") {
 		t.Errorf("unknown disk still shown: %q", got)
 	}
 }
@@ -228,12 +235,12 @@ func TestWideHeaderStates(t *testing.T) {
 func TestNarrowHeaderUnchanged(t *testing.T) {
 	want := map[int][2]string{
 		60: {
-			"ʕ•ᴥ•ʔ AnjiR! anjir  main                               14:05",
-			"✓ tests pass  watchdog ● on 12s  disk 18 GiB",
+			"ʕ•ᴥ•ʔ AnjiR! anjir  🌿 main                            14:05",
+			"✓ test  🐕 12s  💾 18G",
 		},
 		40: {
-			"ʕ•ᴥ•ʔ AnjiR! anjir  main           14:05",
-			"watchdog ● on 12s  disk 18 GiB",
+			"ʕ•ᴥ•ʔ AnjiR! anjir  🌿 main        14:05",
+			"✓ test  🐕 12s  💾 18G",
 		},
 	}
 	for width, w := range want {

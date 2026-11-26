@@ -31,9 +31,10 @@ func mainSyncSnap(now time.Time) board.Snapshot {
 }
 
 // TestWideHeaderSyncAndClean: at 110 cells the state facts follow the sha, dim
-// and in this order: the base sync then the checkout state. An unknown fact adds
-// nothing, so an unknown checkout never reads "clean", and a frame with both
-// facts unknown is the row the board drew before BL7b, byte for byte.
+// and in this order: the base sync then the checkout state. The base sync reads
+// " ↑a", " ↓b" or " ↑a↓b" and the checkout " ✎n"; a branch in sync, a clean
+// checkout or an unknown fact shows nothing, so those four frames are the row
+// with no fact at all, byte for byte.
 func TestWideHeaderSyncAndClean(t *testing.T) {
 	now := wideNow()
 	ahead := mainSyncSnap(now)
@@ -53,35 +54,35 @@ func TestWideHeaderSyncAndClean(t *testing.T) {
 	}{
 		{
 			"in sync and clean", mainSyncSnap(now),
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306 · in sync · clean tests ✓ pass   watchdog ● on 7s   disk 32 GiB free   05:41",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                           ✓ test   🐕 7s   💾 32G   05:41",
 		},
 		{
 			"ahead", ahead,
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306 · ahead 2 · clean tests ✓ pass   watchdog ● on 7s   disk 32 GiB free   05:41",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306 ↑2                                        ✓ test   🐕 7s   💾 32G   05:41",
 		},
 		{
 			"behind", behind,
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306 · behind 3 · clean               watchdog ● on 7s   disk 32 GiB free   05:41",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306 ↓3                                        ✓ test   🐕 7s   💾 32G   05:41",
 		},
 		{
 			"diverged", diverged,
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306 · ahead 1 · behind 2 · clean     watchdog ● on 7s   disk 32 GiB free   05:41",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306 ↑1↓2                                      ✓ test   🐕 7s   💾 32G   05:41",
 		},
 		{
 			"dirty", dirty,
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306 · in sync · dirty 4              watchdog ● on 7s   disk 32 GiB free   05:41",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306 ✎4                                        ✓ test   🐕 7s   💾 32G   05:41",
 		},
 		{
 			"clean only", withClean(wideSnapAt("96ad306", 7*time.Second, now)),
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306 · clean           tests ✓ pass   watchdog ● on 7s   disk 32 GiB free   05:41",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                           ✓ test   🐕 7s   💾 32G   05:41",
 		},
 		{
 			"sync only", syncOnly,
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306 · in sync         tests ✓ pass   watchdog ● on 7s   disk 32 GiB free   05:41",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                           ✓ test   🐕 7s   💾 32G   05:41",
 		},
 		{
 			"both unknown", wideSnapAt("96ad306", 7*time.Second, now),
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306                   tests ✓ pass   watchdog ● on 7s   disk 32 GiB free   05:41",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                           ✓ test   🐕 7s   💾 32G   05:41",
 		},
 	}
 	for _, c := range cases {
@@ -92,10 +93,10 @@ func TestWideHeaderSyncAndClean(t *testing.T) {
 }
 
 // TestWideHeaderSyncDrops: a line too short drops the right group's items first,
-// the test before the watchdog, and keeps the state facts whole; the widths
-// below still hold every right item the line can carry, and no line is wider
-// than the pane. A left group too wide for the pane drops the whole sync, then
-// the whole checkout state, and only then is cut with "…".
+// the test before the disk, and keeps the state facts whole; the widths below
+// still hold every right item the line can carry, and no line is wider than the
+// pane. A left group too wide for the pane drops the whole sync, then the whole
+// checkout state, and only then is cut with "…".
 func TestWideHeaderSyncDrops(t *testing.T) {
 	now := wideNow()
 	s := mainSyncSnap(now)
@@ -107,10 +108,10 @@ func TestWideHeaderSyncDrops(t *testing.T) {
 		width int
 		want  string
 	}{
-		{110, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306 · in sync · clean tests ✓ pass   watchdog ● on 7s   disk 32 GiB free   05:41"},
-		{109, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306 · in sync · clean               watchdog ● on 7s   disk 32 GiB free   05:41"},
-		{80, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306 · in sync · clean     disk 32 GiB free   05:41"},
-		{61, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306 · in sync · clean     05:41"},
+		{110, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                           ✓ test   🐕 7s   💾 32G   05:41"},
+		{109, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                          ✓ test   🐕 7s   💾 32G   05:41"},
+		{80, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306             ✓ test   🐕 7s   💾 32G   05:41"},
+		{61, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306   🐕 7s   💾 32G   05:41"},
 	} {
 		if got := wideHeader(s, c.width, 24, now); got != c.want {
 			t.Errorf("%d cells\n got: %q\nwant: %q", c.width, got, c.want)
@@ -131,7 +132,7 @@ func TestWideHeaderSyncDrops(t *testing.T) {
 	// the "…" cut, so the cut is the same as with no facts at all.
 	long := mainSyncSnap(now)
 	long.Repo = "/x/" + strings.Repeat("r", 100)
-	want := "ʕ•ᴥ•ʔ AnjiR! " + strings.Repeat("r", 39) + "…" + "   05:41"
+	want := "ʕ•ᴥ•ʔ AnjiR! " + strings.Repeat("r", 31) + "…   🐕 7s   05:41"
 	if got := wideHeader(long, 61, 24, now); got != want {
 		t.Errorf("61 cells, long left group\n got: %q\nwant: %q", got, want)
 	}
@@ -142,9 +143,9 @@ func TestWideHeaderSyncDrops(t *testing.T) {
 		width int
 		want  string
 	}{
-		{62, "ʕ•ᴥ•ʔ AnjiR! rrrrrrrrrr  main 96ad306 · clean            05:41"},
-		{63, "ʕ•ᴥ•ʔ AnjiR! rrrrrrrrrr  main 96ad306 · in sync · clean   05:41"},
-		{64, "ʕ•ᴥ•ʔ AnjiR! rrrrrrrrrr  main 96ad306 · in sync · clean    05:41"},
+		{62, "ʕ•ᴥ•ʔ AnjiR! rrrrrrrrrr  🌿 main 96ad306         🐕 7s   05:41"},
+		{63, "ʕ•ᴥ•ʔ AnjiR! rrrrrrrrrr  🌿 main 96ad306 🐕 7s   💾 32G   05:41"},
+		{64, "ʕ•ᴥ•ʔ AnjiR! rrrrrrrrrr  🌿 main 96ad306  🐕 7s   💾 32G   05:41"},
 	} {
 		if got := wideHeader(boundary, c.width, 24, now); got != c.want {
 			t.Errorf("boundary %d cells\n got: %q\nwant: %q", c.width, got, c.want)
@@ -164,11 +165,11 @@ func TestNarrowHeaderSyncDrops(t *testing.T) {
 		width int
 		want  string
 	}{
-		{60, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306 · in sync · clean    05:41"},
-		{59, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306 · in sync · clean   05:41"},
-		{55, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306 · clean         05:41"},
-		{45, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306       05:41"},
-		{40, "ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad3…   05:41"},
+		{60, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                   05:41"},
+		{59, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                  05:41"},
+		{55, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306              05:41"},
+		{45, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306    05:41"},
+		{40, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96…   05:41"},
 	} {
 		if got := plainRow(narrowHeaderRows(s, c.width, now)[0]); got != c.want {
 			t.Errorf("%d cells\n got: %q\nwant: %q", c.width, got, c.want)
@@ -189,24 +190,48 @@ func TestNarrowHeaderSyncDrops(t *testing.T) {
 			t.Errorf("width %d: the clock is missing: %q", width, line)
 		}
 	}
+	// The state facts read the same on the narrow first line: " ↑a", " ↓b",
+	// " ↑a↓b" and " ✎n", one dim part each.
+	ahead := mainSyncSnap(now)
+	ahead.Header.BaseAhead = 2
+	behind := mainSyncSnap(now)
+	behind.Header.BaseBehind = 3
+	diverged := mainSyncSnap(now)
+	diverged.Header.BaseAhead, diverged.Header.BaseBehind = 1, 2
+	dirty := mainSyncSnap(now)
+	dirty.Header.Dirty = 4
+	for _, c := range []struct {
+		name string
+		s    board.Snapshot
+		want string
+	}{
+		{"ahead", ahead, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306 ↑2                05:41"},
+		{"behind", behind, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306 ↓3                05:41"},
+		{"diverged", diverged, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306 ↑1↓2              05:41"},
+		{"dirty", dirty, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306 ✎4                05:41"},
+	} {
+		if got := plainRow(narrowHeaderRows(c.s, 60, now)[0]); got != c.want {
+			t.Errorf("%s\n got: %q\nwant: %q", c.name, got, c.want)
+		}
+	}
 	// Unknown facts add nothing.
 	plain := wideSnapAt("96ad306", 7*time.Second, now)
 	if got, want := plainRow(narrowHeaderRows(plain, 60, now)[0]),
-		"ʕ•ᴥ•ʔ AnjiR! anjir2  main 96ad306                      05:41"; got != want {
+		"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                   05:41"; got != want {
 		t.Errorf("both unknown\n got: %q\nwant: %q", got, want)
 	}
 	// BusyNarrow: the checkout state is known, the base sync is not.
 	busy := withClean(wideSnapAt("9075d2b", 4*time.Second, busyNow()))
 	if got, want := plainRow(narrowHeaderRows(busy, 60, busyNow())[0]),
-		"ʕ•ᴥ•ʔ AnjiR! anjir2  main 9075d2b · clean              04:10"; got != want {
+		"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 9075d2b                   04:10"; got != want {
 		t.Errorf("busy narrow\n got: %q\nwant: %q", got, want)
 	}
 }
 
 // TestHeaderSyncColorExact: the state facts are one dim part each, right after
-// the sha's dim part and one blank before the test item, and the row's plain
-// text equals the plain row. The bear, the logo letters, the test and the
-// watchdog keep their styles.
+// the sha's dim part, the test and the watchdog one green part each and the disk
+// one plain part, and the row's plain text equals the plain row. The bear, the
+// logo letters and the branch keep their styles.
 func TestHeaderSyncColorExact(t *testing.T) {
 	now := wideNow()
 	s := mainSyncSnap(now)
@@ -219,16 +244,14 @@ func TestHeaderSyncColorExact(t *testing.T) {
 		"\x1b[1;38;2;137;220;235mR\x1b[0m" +
 		"\x1b[1;38;2;203;166;247m!\x1b[0m" +
 		"\x1b[1m anjir2\x1b[0m" +
-		"\x1b[1;35m  main\x1b[0m" +
+		"\x1b[1;35m  🌿 main\x1b[0m" +
 		"\x1b[2m 96ad306\x1b[0m" +
-		"\x1b[2m · in sync\x1b[0m" +
-		"\x1b[2m · clean\x1b[0m" +
-		" " +
-		"\x1b[2mtests \x1b[0m\x1b[32m✓ pass\x1b[0m" +
+		strings.Repeat(" ", 43) +
+		"\x1b[32m✓ test\x1b[0m" +
 		"   " +
-		"\x1b[2mwatchdog \x1b[0m\x1b[32m● on\x1b[0m\x1b[2m 7s\x1b[0m" +
+		"\x1b[32m🐕 7s\x1b[0m" +
 		"   " +
-		"\x1b[2mdisk \x1b[0m32 GiB free" +
+		"💾 32G" +
 		"   " +
 		"\x1b[2m05:41\x1b[0m"
 	got := strings.Split(Render(s, 110, 37, now, true), "\n")[0]

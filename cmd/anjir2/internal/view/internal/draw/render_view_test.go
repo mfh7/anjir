@@ -23,14 +23,14 @@ func TestRenderViewGoldenFrames(t *testing.T) {
 	// narrow footer below it. The wide strips carry the zero odd-output count of
 	// BL4d2 after the open-decision count.
 	top := map[int][]string{
-		100: {"ʕ•ᴥ•ʔ AnjiR! shop                                                             watchdog ○ off   14:05",
+		100: {"ʕ•ᴥ•ʔ AnjiR! shop                                                                     🐕 off   14:05",
 			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 			""},
-		80: {"ʕ•ᴥ•ʔ AnjiR! shop                                         watchdog ○ off   14:05",
+		80: {"ʕ•ᴥ•ʔ AnjiR! shop                                                 🐕 off   14:05",
 			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 			""},
 		60: {"ʕ•ᴥ•ʔ AnjiR! shop                                      14:05",
-			"watchdog ○ off",
+			"🐕 off",
 			" NEEDS YOU 1    ▸ 2 running"},
 	}
 	bottom := map[int][]string{
