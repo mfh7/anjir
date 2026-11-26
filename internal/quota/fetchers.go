@@ -12,6 +12,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/quota/internal/httpget"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/kenari"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/liveness"
+	"github.com/mfh7/anjir/v2/internal/quota/internal/provtable"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/zai"
 )
 
@@ -177,16 +178,18 @@ func anthropicFetcher(client *http.Client, url, defaultDir string, kc claude.Key
 }
 
 // DefaultFetchers returns one live fetcher per provider that has a reader. The
-// openai one reads the rollouts of home's Codex CLI on the codex lane's
-// fallback path; the anthropic one reads the login of the default Claude
-// profile under home, after the gate asks that profile's plan.
+// kenari and zai ones read the embedded provider table with the generic
+// engine; the openai one reads the rollouts of home's Codex CLI on the codex
+// lane's fallback path; the anthropic one reads the login of the default
+// Claude profile under home, after the gate asks that profile's plan.
 func DefaultFetchers(home string) map[string]Fetcher {
+	tables, err := provtable.Defaults()
 	return map[string]Fetcher{
 		"anthropic": AnthropicGatedFetcher(nil, claude.URL, filepath.Join(home, ".claude"), claude.SystemKeychain,
 			ClaudeGate{URL: claude.ProfileURL, Path: liveness.Path(home)}),
-		"kenari": KenariFetcher(nil, kenari.URL),
+		"kenari": builtinTableFetcher(tables, err, "kenari"),
 		"openai": OpenAIFetcher(nil, chatgpt.URL, filepath.Join(home, ".codex", "sessions")),
-		"zai":    ZaiFetcher(nil, zai.URL),
+		"zai":    builtinTableFetcher(tables, err, "zai"),
 	}
 }
 
