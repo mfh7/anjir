@@ -36,11 +36,12 @@ func withScratch(argv []string, dir string) []string {
 // writerClaudeConfigEnv is the variable that points a claude agent at its profile.
 const writerClaudeConfigEnv = "CLAUDE_CONFIG_DIR"
 
-// withWriterScratch is withScratch for the code writer: when the writer's
-// harness is claude and claudeHome is not empty, the command also sets
-// CLAUDE_CONFIG_DIR to claudeHome. The value is one argument of env, never part
-// of a shell string, so a path with spaces stays whole. Any other harness, or an
-// empty claudeHome, gives exactly what withScratch gives.
+// withWriterScratch is withScratch for a seat with a Claude profile: when the
+// pane's harness is claude and claudeHome is not empty, the command also sets
+// CLAUDE_CONFIG_DIR to claudeHome. It serves every Claude pane of such a seat,
+// the writer's and the reviewer's alike. The value is one argument of env, never
+// part of a shell string, so a path with spaces stays whole. Any other harness,
+// or an empty claudeHome, gives exactly what withScratch gives.
 func withWriterScratch(argv []string, dir, harnessName, claudeHome string) []string {
 	out := withScratch(argv, dir)
 	if harnessName != "claude" || claudeHome == "" {

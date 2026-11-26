@@ -77,8 +77,19 @@ type Deps struct {
 	// leave the guard as it is.
 	APIError func(harness, dir string) (APIRecord, bool, error)
 	// ReviewerAPIError reads the newest provider error record of the reviewer's
-	// own session, the one that started at or after since; nil turns it off.
+	// own session, the one that started at or after since; nil turns it off. It
+	// searches the round's own environment, the writer's session files included.
 	ReviewerAPIError func(harness, dir string, since time.Time) (APIRecord, bool, error)
+	// ReviewerClaudeHome is the Claude profile folder of a reviewer seat, read
+	// at each reviewer launch so a setting changed between a run and its
+	// continue reaches the next round. An empty value, and a nil func, start the
+	// pane in its own environment. The home is searched first by
+	// ReviewerAPIErrorIn.
+	ReviewerClaudeHome func(seat string) (string, error)
+	// ReviewerAPIErrorIn is ReviewerAPIError for a reviewer started with a seat
+	// Claude profile: home is the CLAUDE_CONFIG_DIR of that round, which the read
+	// searches first. Nil falls back to ReviewerAPIError.
+	ReviewerAPIErrorIn func(home, harness, dir string, since time.Time) (APIRecord, bool, error)
 	// OddOutput reads the newest odd-output mark the loop watchdog wrote for the
 	// pane under the task (DEGEN1); the guard acts on a mark newer than the first
 	// one its wait read. Nil turns the odd check off.

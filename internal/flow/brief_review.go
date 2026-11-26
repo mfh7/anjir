@@ -58,6 +58,9 @@ func briefReview(ctx context.Context, d Deps, t *taskState) error {
 		runs:   t.runs,
 		off:    t.p.ModelOff,
 	}
+	// The brief round reviews for the run's reviewer seat, so its Claude pane
+	// runs with that seat's profile; the seat below is the ledger role only.
+	s.homeSeat = d.reviewerSeat(t.req)
 	s.req.Reviewer = t.req.BriefReviewer
 	s.req.ReviewerSeat = briefSeat
 	s.req.ReviewerActor = t.req.BriefReviewer.Actor

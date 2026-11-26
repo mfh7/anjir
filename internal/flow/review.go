@@ -91,7 +91,14 @@ type reviewStep struct {
 	dir    string
 	base   string
 	branch string
-	req    Request
+	// req is the request as the round reads it: the brief round overwrites the
+	// reviewer lane and seat with its own.
+	req Request
+	// homeSeat is the seat whose Claude profile the round's reviewer pane runs
+	// with. Empty means the seat that reviews the request (d.reviewerSeat); the
+	// brief round names the run's reviewer seat here, then overwrites
+	// req.ReviewerSeat with briefSeat.
+	homeSeat string
 	// workerPane is the writer's pane: the fix round prompts it. The writer's
 	// run is already closed, so the review only needs the pane.
 	workerPane string
@@ -261,7 +268,13 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 	if err != nil {
 		return stop(fmt.Sprintf("create scratch dir: %v", err), outside(err))
 	}
-	argv = withScratch(argv, scratchDir)
+	home, seat, err := d.reviewerHome(s)
+	if err != nil {
+		return stop(fmt.Sprintf("read the claude home of %s: %v", seat, err), outside(err))
+	}
+	// A reviewer seat with a Claude profile starts like the writer, so the
+	// provider-error read below searches that profile first.
+	argv = withWriterScratch(argv, scratchDir, lane.Harness, home)
 	pane, err := d.Herdr.NewPane(ctx, s.dir)
 	if err != nil {
 		return stop(fmt.Sprintf("open reviewer pane: %v", err), outside(err))
@@ -298,7 +311,7 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 
 	// The reviewer's own activity and provider errors, never the writer's: the
 	// API check reads only a session file that started with this round.
-	text, err := d.waitReport(ctx, watched{id: s.id, pane: pane, harness: lane.Harness, dir: s.dir, seat: d.roles().Reviewer, note: s.note, activity: d.ReviewerActivity, apiError: d.reviewerAPIError(since), paneIdle: d.ReviewerIdleStall && d.ReviewerActivity == nil})
+	text, err := d.waitReport(ctx, watched{id: s.id, pane: pane, harness: lane.Harness, dir: s.dir, seat: d.roles().Reviewer, note: s.note, activity: d.ReviewerActivity, apiError: d.reviewerAPIError(since, home), paneIdle: d.ReviewerIdleStall && d.ReviewerActivity == nil})
 	if err != nil {
 		var pb providerBlock
 		if round.fallback && errors.As(err, &pb) {
@@ -347,14 +360,37 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 }
 
 // reviewerAPIError is the reviewer wait's API error source, bound to the round's
-// start; nil when Deps has no reviewer source.
-func (d Deps) reviewerAPIError(since time.Time) func(harness, dir string) (APIRecord, bool, error) {
-	if d.ReviewerAPIError == nil {
+// start and to the Claude profile its pane runs with; nil when Deps has no
+// reviewer source at all. ReviewerAPIErrorIn wins when it is set; a Deps that
+// sets only ReviewerAPIError reads as it did without seat homes.
+func (d Deps) reviewerAPIError(since time.Time, home string) func(harness, dir string) (APIRecord, bool, error) {
+	if d.ReviewerAPIError == nil && d.ReviewerAPIErrorIn == nil {
 		return nil
 	}
 	return func(harness, dir string) (APIRecord, bool, error) {
+		if d.ReviewerAPIErrorIn != nil {
+			return d.ReviewerAPIErrorIn(home, harness, dir, since)
+		}
 		return d.ReviewerAPIError(harness, dir, since)
 	}
+}
+
+// reviewerHome is the Claude profile of the round's reviewer seat, and the seat
+// it read, which the caller names in a read error. A nil ReviewerClaudeHome and
+// an empty home both leave the pane in its own environment.
+func (d Deps) reviewerHome(s reviewStep) (string, string, error) {
+	if d.ReviewerClaudeHome == nil {
+		return "", "", nil
+	}
+	seat := s.homeSeat
+	if seat == "" {
+		seat = d.reviewerSeat(s.req)
+	}
+	home, err := d.ReviewerClaudeHome(seat)
+	if err != nil {
+		return "", seat, err
+	}
+	return home, seat, nil
 }
 
 // changedAfterReport is the stop reason when the worktree is not clean after

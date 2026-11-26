@@ -301,18 +301,22 @@ func (a *App) flowDeps(l *ledger.Ledger, repo string, p config.Project, hc *herd
 			defer cancel()
 			return decisionNotifier(a, repo, l).Notify(ctx, pane, line)
 		},
-		Harnesses:         table,
-		ReportDir:         inbox,
-		Exe:               exe,
-		Activity:          usageLocator(l, p).LastActivity,
-		APIError:          apiErrorSource(usageLocator(l, p)),
-		OddOutput:         oddOutputSource(l),
-		ReviewerAPIError:  apiErrorSinceSource(reviewerLocator(l, p)),
-		ReviewerIdleStall: true,
-		StallAfter:        stall,
-		WorkerTimeout:     time.Duration(p.WorkerTimeoutMinutes) * time.Minute,
-		KeepPanes:         p.KeepPanes,
-		LaneQuota:         a.laneQuota(p),
+		Harnesses:        table,
+		ReportDir:        inbox,
+		Exe:              exe,
+		Activity:         usageLocator(l, p).LastActivity,
+		APIError:         apiErrorSource(usageLocator(l, p)),
+		OddOutput:        oddOutputSource(l),
+		ReviewerAPIError: apiErrorSinceSource(reviewerLocator(l, p)),
+		// The reviewer's Claude profile: read per launch, and the home the round's
+		// provider-error read searches first.
+		ReviewerClaudeHome: reviewerClaudeHomeFunc(l),
+		ReviewerAPIErrorIn: reviewerAPIErrorInFunc(),
+		ReviewerIdleStall:  true,
+		StallAfter:         stall,
+		WorkerTimeout:      time.Duration(p.WorkerTimeoutMinutes) * time.Minute,
+		KeepPanes:          p.KeepPanes,
+		LaneQuota:          a.laneQuota(p),
 	}, nil
 }
 

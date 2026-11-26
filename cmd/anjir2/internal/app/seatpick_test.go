@@ -201,8 +201,9 @@ func TestSeatOfAnotherReviewer(t *testing.T) {
 }
 
 // TestSetKeysOfWriterSeats: the settings keys of a write seat, the tier model
-// key included, are accepted for a built-in and for a project seat, and are
-// refused for a seat that does not write or does not exist.
+// key included, are accepted for a built-in and for a project seat; a
+// claude-home is accepted for a seat that writes or reviews; both are refused
+// for a seat that neither writes nor reviews, and for one that does not exist.
 func TestSetKeysOfWriterSeats(t *testing.T) {
 	isolateHome(t)
 	repo := t.TempDir()
@@ -214,7 +215,7 @@ func TestSetKeysOfWriterSeats(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := New(Opts{})
-	for _, key := range []string{"seat.doc-writer.model.reviewed", "seat.test-writer.model", "seat.test-writer.model.spec", "seat.test-writer.claude-home", "seat.doc-writer.harness"} {
+	for _, key := range []string{"seat.doc-writer.model.reviewed", "seat.test-writer.model", "seat.test-writer.model.spec", "seat.test-writer.claude-home", "seat.doc-writer.harness", "seat.code-reviewer.claude-home", "seat.doc-reviewer.claude-home"} {
 		value := "m"
 		if strings.HasSuffix(key, "claude-home") {
 			value = filepath.Join(repo, "home")
@@ -223,7 +224,7 @@ func TestSetKeysOfWriterSeats(t *testing.T) {
 			t.Errorf("Set %s: %v", key, err)
 		}
 	}
-	for _, key := range []string{"seat.code-reviewer.model.spec", "seat.architect.model.spec", "seat.nobody.model", "seat.nobody.model.spec", "seat.code-reviewer.claude-home"} {
+	for _, key := range []string{"seat.code-reviewer.model.spec", "seat.architect.model.spec", "seat.nobody.model", "seat.nobody.model.spec", "seat.architect.claude-home", "seat.manager.claude-home"} {
 		if err := a.Set(repo, key, "x"); err == nil {
 			t.Errorf("Set %s: no error", key)
 		}

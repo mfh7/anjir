@@ -347,8 +347,8 @@ func checkSeatSetting(repo, key, value string) error {
 	if !slices.Contains(seatSettingFields, field) {
 		return fmt.Errorf("unknown field %q for seat %q in settings key %q: a seat takes %s", field, name, key, strings.Join(seatSettingFields, ", "))
 	}
-	if field == "claude-home" && !settingsProject(repo).IsWriterSeat(name) {
-		return fmt.Errorf("settings key %q: only a seat that writes has a claude-home, such as seat.%s.claude-home", key, settingsProject(repo).Role(config.RoleWriter))
+	if field == "claude-home" && !seatWritesOrReviews(settingsProject(repo), name) {
+		return fmt.Errorf("settings key %q: only a seat that writes or reviews has a claude-home, such as seat.%s.claude-home or seat.%s.claude-home", key, settingsProject(repo).Role(config.RoleWriter), settingsProject(repo).Role(config.RoleReviewer))
 	}
 	if field != "actor" || value == "" {
 		return nil
@@ -361,6 +361,14 @@ func checkSeatSetting(repo, key, value string) error {
 		return fmt.Errorf("seat %q references unknown actor %q: the project defines %s", name, value, actorList(p))
 	}
 	return nil
+}
+
+// seatWritesOrReviews reports whether the named seat runs an agent as a writer
+// or a reviewer. Those are the seats whose panes the flow starts with
+// CLAUDE_CONFIG_DIR set, so only they take a claude-home.
+func seatWritesOrReviews(p config.Project, name string) bool {
+	s, ok := p.Seat(name)
+	return ok && (s.Does == config.DoesWrite || s.Does == config.DoesReview)
 }
 
 // checkTierModelKey accepts seat.<writer seat>.model.<tier> with a tier a run
