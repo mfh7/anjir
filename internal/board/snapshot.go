@@ -14,6 +14,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/quota"
 	"github.com/mfh7/anjir/v2/internal/seatbg"
 	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
@@ -127,6 +128,9 @@ type Snapshot struct {
 	// Providers is the state of every model with a run started today or a run
 	// still running, sorted by model (see providersOf).
 	Providers []Provider
+	// Usage is the quota lines of the last finished read of Options.Usage,
+	// read only while Providers is not empty; nil when none finished.
+	Usage []quota.Line
 	// OffHours holds one entry per model of Options.Models with a non-empty
 	// not_during, sorted by model, whether or not the model ran today. Empty
 	// when no model has a window.
@@ -160,6 +164,9 @@ type Options struct {
 	// Models is the project's [models] tables, for the providers' caps and
 	// their not_during windows. Nil means no cap and no window.
 	Models map[string]config.ModelOverride
+	// Usage reads the quota usage for the providers box (see UsageCache). Nil
+	// means no usage.
+	Usage *UsageCache
 }
 
 // Load reads the repository's ledger read-only and builds the snapshot. A
@@ -271,6 +278,9 @@ func buildWith(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, e
 	snap.LandedToday = landedToday(events, now)
 	snap.Providers = providersOf(runs, events, now)
 	capProviders(snap.Providers, opts.Models)
+	if opts.Usage != nil && len(snap.Providers) > 0 {
+		snap.Usage = opts.Usage.get(now)
+	}
 	snap.OffHours = offHoursOf(opts.Models)
 
 	// Build the team from the ledger (always), plus the probe for the manager and architect states

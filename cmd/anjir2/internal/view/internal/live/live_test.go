@@ -13,7 +13,7 @@ import (
 // empty board's five lines end with the wide footer, and its header carries the
 // watchdog item.
 func TestPaintFramesTheRedraw(t *testing.T) {
-	p := paintView(loadFrame(t.TempDir(), nil, nil), draw.View{}, 80, 24, time.Date(2026, 11, 10, 14, 5, 9, 0, time.UTC), false)
+	p := paintView(loadFrame(t.TempDir(), nil, nil, nil), draw.View{}, 80, 24, time.Date(2026, 11, 10, 14, 5, 9, 0, time.UTC), false)
 	if !strings.HasPrefix(p, "\x1b[H") || !strings.HasSuffix(p, "\x1b[J") {
 		t.Errorf("redraw not framed by home and clear: %q", p)
 	}

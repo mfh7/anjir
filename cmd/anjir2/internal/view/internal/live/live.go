@@ -78,8 +78,10 @@ func RunLive(repo string, probe board.PaneProbe, detail DetailFunc, updated func
 	// The loop goroutine owns the loop: keys, ticks and resizes all run here.
 	// One cache for the whole run: it keeps git and the disk off most reloads.
 	header := board.NewHeaderCache(board.GitDisk{})
+	// The quota usage is read in the background, so no frame waits for it.
+	usage := board.NewUsageCache(board.HomeUsage{}, false)
 	l := &liveLoop{
-		read:    func() board.Snapshot { return loadFrame(repo, probe, header) },
+		read:    func() board.Snapshot { return loadFrame(repo, probe, header, usage) },
 		detail:  detail,
 		color:   term.ColorOn(os.LookupEnv),
 		size:    func() (int, int) { return term.Size(os.Stdout) },
@@ -210,11 +212,11 @@ func ModelsOf(repo string) map[string]config.ModelOverride {
 	return p.Models
 }
 
-// loadFrame reads the ledger of repo with the probe and the header cache (nil:
-// no git and disk fields). A read error is the snapshot's Err, shown in the
-// frame.
-func loadFrame(repo string, probe board.PaneProbe, header *board.HeaderCache) board.Snapshot {
-	snap, err := board.LoadWith(repo, board.Options{Probe: probe, Header: header, Models: ModelsOf(repo)})
+// loadFrame reads the ledger of repo with the probe, the header cache (nil: no
+// git and disk fields) and the usage cache (nil: no quota usage). A read error
+// is the snapshot's Err, shown in the frame.
+func loadFrame(repo string, probe board.PaneProbe, header *board.HeaderCache, usage *board.UsageCache) board.Snapshot {
+	snap, err := board.LoadWith(repo, board.Options{Probe: probe, Header: header, Usage: usage, Models: ModelsOf(repo)})
 	if err != nil {
 		snap.Err = err.Error()
 	}

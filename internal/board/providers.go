@@ -8,6 +8,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/quota"
 )
 
 // apiErrorPrefix opens the line of an api-block event, the way
@@ -20,6 +21,10 @@ const apiErrorPrefix = "api error: "
 // started and last ended, and the changed-line cap its table sets.
 type Provider struct {
 	Model string
+	// Lane is the quota lane of the model's newest run, the name anjir2 quota
+	// prints ("claude", "chatgpt", "kenari", "zai"); the model's provider part,
+	// or the model itself, when the run maps to no lane.
+	Lane string
 	// Cap is max_changed_lines of the model's [models] table; 0 means no cap,
 	// either no table at all or a table without the key.
 	Cap int
@@ -88,8 +93,9 @@ func providerOf(model string, runs map[string][]ledger.Run, blocks []block) Prov
 			if r.Model != model {
 				continue
 			}
-			if start := parseTime(r.StartedAt); start.After(p.LastStart) {
+			if start := parseTime(r.StartedAt); p.Lane == "" || start.After(p.LastStart) {
 				p.LastStart = start
+				p.Lane = laneOf(r.Harness, model)
 			}
 			if r.EndedAt.Valid {
 				if end := parseTime(r.EndedAt.String); end.After(p.LastUsed) {
@@ -218,4 +224,16 @@ func blockModel(runs []ledger.Run, e ledger.Event) (string, bool) {
 		return "", false
 	}
 	return pick.Model, true
+}
+
+// laneOf is the quota lane name of a run of model under harness: the lane
+// anjir2 quota prints, else the model's provider part, else the model.
+func laneOf(harness, model string) string {
+	if lane := quota.MachineLane(quota.Provider(config.Lane{Harness: harness, Model: model})); lane != "" {
+		return lane
+	}
+	if provider, _, ok := strings.Cut(model, "/"); ok {
+		return provider
+	}
+	return model
 }

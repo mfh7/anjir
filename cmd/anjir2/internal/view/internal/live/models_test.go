@@ -70,7 +70,7 @@ func TestLoadFrameCarriesModels(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	snap := loadFrame(repo, nil, nil)
+	snap := loadFrame(repo, nil, nil, nil)
 	if snap.Err != "" {
 		t.Fatalf("loadFrame: %s", snap.Err)
 	}
