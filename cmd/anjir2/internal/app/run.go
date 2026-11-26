@@ -304,14 +304,14 @@ func (a *App) flowDeps(l *ledger.Ledger, repo string, p config.Project, hc *herd
 		Harnesses:        table,
 		ReportDir:        inbox,
 		Exe:              exe,
-		Activity:         usageLocator(l, p).LastActivity,
-		APIError:         apiErrorSource(usageLocator(l, p)),
+		Activity:         activitySource(usageLocator(l, p), harnessKind(table)),
+		APIError:         apiErrorSource(usageLocator(l, p), harnessKind(table)),
 		OddOutput:        oddOutputSource(l),
-		ReviewerAPIError: apiErrorSinceSource(reviewerLocator(l, p)),
+		ReviewerAPIError: apiErrorSinceSource(reviewerLocator(l, p), harnessKind(table)),
 		// The reviewer's Claude profile: read per launch, and the home the round's
 		// provider-error read searches first.
 		ReviewerClaudeHome: reviewerClaudeHomeFunc(l),
-		ReviewerAPIErrorIn: reviewerAPIErrorInFunc(),
+		ReviewerAPIErrorIn: reviewerAPIErrorInFunc(harnessKind(table)),
 		ReviewerIdleStall:  true,
 		StallAfter:         stall,
 		WorkerTimeout:      time.Duration(p.WorkerTimeoutMinutes) * time.Minute,

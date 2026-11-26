@@ -244,6 +244,8 @@ func TestLoadRejectsBadOverrides(t *testing.T) {
 		{"new harness without cmd", "[newone]\nprompt_args = [\"{prompt}\"]\n", "cmd is empty"},
 		{"new harness without prompt", "[newone]\ncmd = \"x\"\n", "prompt_args has no {prompt}"},
 		{"malformed toml", "[claude\n", "parse"},
+		{"unknown kind", "[pi-b]\ncmd = \"x\"\nprompt_args = [\"{prompt}\"]\nkind = \"nope\"\n",
+			`harness "pi-b": kind "nope" is not a built-in harness (built-in: claude, codex, omp, opencode, pi)`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -255,5 +257,46 @@ func TestLoadRejectsBadOverrides(t *testing.T) {
 				t.Errorf("error = %v, want it to contain %q", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+// TestLoadHarnessKind: a built-in harness is its own kind, an override keeps
+// it, a new table takes the kind it names, and a new table without kind has
+// none, so KindOf gives its own name.
+func TestLoadHarnessKind(t *testing.T) {
+	table, err := harness.Load(writeOverride(t, `
+[pi]
+cmd = "/opt/pi"
+
+[pi-b]
+cmd = "/opt/pi-b"
+prompt_args = ["--", "{prompt}"]
+kind = "pi"
+
+[mycli]
+cmd = "mycli"
+prompt_args = ["{prompt}"]
+`))
+	if err != nil {
+		t.Fatalf("Load error: %v", err)
+	}
+	for _, name := range []string{"claude", "codex", "omp", "opencode", "pi"} {
+		if got := table[name].Kind; got != name {
+			t.Errorf("%s.Kind = %q, want %q", name, got, name)
+		}
+	}
+	if got := table["pi-b"].Kind; got != "pi" {
+		t.Errorf("pi-b.Kind = %q, want pi", got)
+	}
+	if got := table["mycli"].Kind; got != "" {
+		t.Errorf("mycli.Kind = %q, want empty", got)
+	}
+	for _, tc := range []struct{ name, want string }{{"pi-b", "pi"}, {"pi", "pi"}, {"mycli", "mycli"}, {"absent", "absent"}} {
+		if got := harness.KindOf(table, tc.name); got != tc.want {
+			t.Errorf("KindOf(%q) = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	if got := harness.KindOf(nil, "pi-b"); got != "pi-b" {
+		t.Errorf("KindOf(nil, pi-b) = %q, want pi-b", got)
 	}
 }

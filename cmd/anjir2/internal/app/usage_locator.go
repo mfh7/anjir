@@ -6,6 +6,7 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
+	"github.com/mfh7/anjir/v2/internal/harness"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/usage"
 )
@@ -39,12 +40,28 @@ func reviewerLocator(l *ledger.Ledger, p config.Project) usage.Locator {
 	return usage.Locator{WriterHome: value}
 }
 
+// harnessKind maps a harness name to the kind the usage readers know
+// (harness.KindOf over table): [pi-b] with kind = "pi" is read as pi. A nil
+// table maps every name to itself.
+func harnessKind(table map[string]harness.Harness) func(string) string {
+	return func(name string) string { return harness.KindOf(table, name) }
+}
+
+// activitySource is the flow's source of a writer's last session activity: the
+// locator's reader, called with the harness kind.
+func activitySource(loc usage.Locator, kind func(string) string) func(harnessName, dir string) (time.Time, error) {
+	return func(harnessName, dir string) (time.Time, error) {
+		return loc.LastActivity(kind(harnessName), dir)
+	}
+}
+
 // apiErrorSource is the flow's source of a writer's newest provider error: the
-// locator's reader, with its record turned into the flow's. A harness the reader
-// does not support gets its "not supported" error, which the guard ignores.
-func apiErrorSource(loc usage.Locator) func(harness, dir string) (flow.APIRecord, bool, error) {
-	return func(harness, dir string) (flow.APIRecord, bool, error) {
-		e, ok, err := loc.LastAPIError(harness, dir)
+// locator's reader, called with the harness kind, with its record turned into
+// the flow's. A harness the reader does not support gets its "not supported"
+// error, which the guard ignores.
+func apiErrorSource(loc usage.Locator, kind func(string) string) func(harnessName, dir string) (flow.APIRecord, bool, error) {
+	return func(harnessName, dir string) (flow.APIRecord, bool, error) {
+		e, ok, err := loc.LastAPIError(kind(harnessName), dir)
 		if err != nil || !ok {
 			return flow.APIRecord{}, false, err
 		}
@@ -54,9 +71,9 @@ func apiErrorSource(loc usage.Locator) func(harness, dir string) (flow.APIRecord
 
 // apiErrorSinceSource is apiErrorSource for a session that started at or after
 // since: the reviewer's own session, never the writer's or an earlier round's.
-func apiErrorSinceSource(loc usage.Locator) func(harness, dir string, since time.Time) (flow.APIRecord, bool, error) {
-	return func(harness, dir string, since time.Time) (flow.APIRecord, bool, error) {
-		e, ok, err := loc.LastAPIErrorSince(harness, dir, since)
+func apiErrorSinceSource(loc usage.Locator, kind func(string) string) func(harnessName, dir string, since time.Time) (flow.APIRecord, bool, error) {
+	return func(harnessName, dir string, since time.Time) (flow.APIRecord, bool, error) {
+		e, ok, err := loc.LastAPIErrorSince(kind(harnessName), dir, since)
 		if err != nil || !ok {
 			return flow.APIRecord{}, false, err
 		}

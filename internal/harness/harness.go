@@ -29,6 +29,17 @@ type Harness struct {
 	SuggestedModels []string
 	// VersionArgs are the args that print the harness version, for example ["--version"]. May be empty.
 	VersionArgs []string
+	// Kind is the built-in harness whose session files this one writes: a built-in harness is its own kind,
+	// and a table such as [pi-b] with kind = "pi" is read as pi. Empty for a new harness without kind.
+	Kind string
+}
+
+// KindOf returns the kind of the harness named name in table: its Kind when set, else name itself.
+func KindOf(table map[string]Harness, name string) string {
+	if k := table[name].Kind; k != "" {
+		return k
+	}
+	return name
 }
 
 // Opts are the values for one launch. Model and Effort may be empty, in which case their args are omitted.
@@ -50,6 +61,7 @@ type file struct {
 
 	SuggestedModels *[]string `toml:"suggested_models"`
 	VersionArgs     *[]string `toml:"version_args"`
+	Kind            *string   `toml:"kind"`
 }
 
 const (
@@ -68,7 +80,7 @@ func Load(overridePath string) (map[string]Harness, error) {
 	}
 	table := make(map[string]Harness, len(defaults))
 	for name, f := range defaults {
-		table[name] = apply(Harness{Name: name}, f)
+		table[name] = apply(Harness{Name: name, Kind: name}, f)
 	}
 
 	if overridePath != "" {
@@ -96,6 +108,12 @@ func Load(overridePath string) (map[string]Harness, error) {
 	for _, name := range slices.Sorted(maps.Keys(table)) {
 		if err := validate(table[name]); err != nil {
 			return nil, fmt.Errorf("harness %q: %w", name, err)
+		}
+		if k := table[name].Kind; k != "" {
+			if _, ok := defaults[k]; !ok {
+				return nil, fmt.Errorf("harness %q: kind %q is not a built-in harness (built-in: %s)",
+					name, k, strings.Join(slices.Sorted(maps.Keys(defaults)), ", "))
+			}
 		}
 	}
 	return table, nil
@@ -177,6 +195,9 @@ func apply(h Harness, f file) Harness {
 	}
 	if f.VersionArgs != nil {
 		h.VersionArgs = *f.VersionArgs
+	}
+	if f.Kind != nil {
+		h.Kind = *f.Kind
 	}
 	return h
 }

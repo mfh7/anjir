@@ -58,7 +58,10 @@ func (a *App) Show(repo, taskID string, w io.Writer) error {
 			return err
 		}
 	}
-	tokens := runTokens(usageLocator(l, p), taskWorktreeDir(l, p, t.ID), t, runs, time.Now())
+	// A harness table that cannot be read leaves every name its own kind; it
+	// never fails Show.
+	table, _ := a.harnessTable()
+	tokens := runTokens(usageLocator(l, p), harnessKind(table), taskWorktreeDir(l, p, t.ID), t, runs, time.Now())
 	if err := report.Summary(w, t, runs, events, tokens, taskDiffstat(repo, base, p, t), watchdog.DecisionLines(events)); err != nil {
 		return err
 	}
@@ -82,8 +85,9 @@ func taskWorktreeDir(l *ledger.Ledger, p config.Project, id string) string {
 // files, for the task's worktree. Runs are measured together, so a call counts
 // for one run only, and each run counts only the calls by its own model. A run
 // whose usage cannot be read carries the reason in its Err; nothing here fails
-// the summary.
-func runTokens(loc usage.Locator, dir string, t ledger.Task, runs []ledger.Run, now time.Time) []report.RunTokens {
+// the summary. kind maps a run's harness to the kind whose session files it
+// writes, so a [pi-b] run with kind = "pi" is measured as pi.
+func runTokens(loc usage.Locator, kind func(string) string, dir string, t ledger.Task, runs []ledger.Run, now time.Time) []report.RunTokens {
 	out := make([]report.RunTokens, len(runs))
 	var spans []usage.Span
 	var at []int // at[k] is the index in runs of spans[k]
@@ -93,6 +97,7 @@ func runTokens(loc usage.Locator, dir string, t ledger.Task, runs []ledger.Run, 
 			out[i].Err = err.Error()
 			continue
 		}
+		s.Harness = kind(s.Harness)
 		spans = append(spans, s)
 		at = append(at, i)
 	}

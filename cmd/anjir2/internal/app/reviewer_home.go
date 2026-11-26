@@ -50,13 +50,13 @@ func reviewerClaudeHomeFunc(l *ledger.Ledger) func(seat string) (string, error) 
 
 // reviewerAPIErrorInFunc is flow's reviewer provider-error source for a round
 // with a seat profile: the locator is built per call, so that round's own home
-// is searched first.
-func reviewerAPIErrorInFunc() func(home, harness, dir string, since time.Time) (flow.APIRecord, bool, error) {
+// is searched first; kind maps the harness name as apiErrorSinceSource does.
+func reviewerAPIErrorInFunc(kind func(string) string) func(home, harness, dir string, since time.Time) (flow.APIRecord, bool, error) {
 	return func(home, harness, dir string, since time.Time) (flow.APIRecord, bool, error) {
 		var loc usage.Locator
 		if home != "" {
 			loc = usage.Locator{WriterHome: home}
 		}
-		return apiErrorSinceSource(loc)(harness, dir, since)
+		return apiErrorSinceSource(loc, kind)(harness, dir, since)
 	}
 }
