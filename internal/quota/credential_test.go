@@ -428,7 +428,7 @@ func TestLookupPiKeyForms(t *testing.T) {
 				}
 				return ""
 			}
-			creds, err := (Settings{}).Lookup("kenari", "pi", PiSources(home), getenv, fixedNow())
+			creds, err := (Settings{}).Lookup("kenari", "pi", DefaultSources(home), getenv, fixedNow())
 			if tc.wantErr != "" {
 				if !errors.Is(err, ErrNoKey) {
 					t.Fatalf("got %v, want ErrNoKey", err)
@@ -474,7 +474,7 @@ func TestLookupPiKeyNotInQuotaToml(t *testing.T) {
 	writeFixture(t, filepath.Join(home, "tok.json"), `{"kenari":{"apiKey":"from-table"}}`)
 	writeQuotaFile(t, home, "[credential.kenari.pi]\nfile = \"~/tok.json\"\ntoken = \"kenari.apiKey\"\n")
 	getenv := func(string) string { return "v1" }
-	creds, err := loadSettingsFor(t, home).Lookup("kenari", "pi", PiSources(home), getenv, fixedNow())
+	creds, err := loadSettingsFor(t, home).Lookup("kenari", "pi", DefaultSources(home), getenv, fixedNow())
 	if err != nil {
 		t.Fatal(err)
 	}

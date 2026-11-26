@@ -3,6 +3,7 @@ package quota
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -26,112 +27,42 @@ func sameSource(got, want CredentialSource) bool {
 		strings.Join(got.ConfigDirs, "\x00") == strings.Join(want.ConfigDirs, "\x00")
 }
 
-func TestPiSourcesShape(t *testing.T) {
+// TestDefaultSourcesShape: the built-in sources are the source rows of the
+// embedded table, each path expanded against home, and pi's openai entry tries
+// the Codex CLI's login first.
+func TestDefaultSourcesShape(t *testing.T) {
 	home := "/h"
-	got := PiSources(home)
-	if len(got) != 3 {
-		t.Fatalf("got %d providers, want kenari, zai and openai only: %v", len(got), got)
-	}
 	models := filepath.Join(home, ".pi", "agent", "models.json")
-	for _, provider := range []string{"kenari", "zai"} {
-		if len(got[provider]) != 1 {
-			t.Fatalf("%s: got %v, want pi only", provider, got[provider])
-		}
-		want := CredentialSource{File: models, Token: "providers." + provider + ".apiKey", PiKey: true}
-		if src, ok := got[provider]["pi"]; !ok || !sameSource(src, want) {
-			t.Fatalf("%s.pi = %+v, want %+v", provider, src, want)
-		}
+	want := Builtins{
+		"kenari": {"pi": {File: models, Token: "providers.kenari.apiKey", PiKey: true}},
+		"zai":    {"pi": {File: models, Token: "providers.zai.apiKey", PiKey: true}},
+		"openai": {
+			"pi":    {File: filepath.Join(home, ".pi", "agent", "auth.json"), Token: "openai.access", Expires: "openai.expires", TypeAt: "openai.type", TryFirst: "codex"},
+			"codex": {File: filepath.Join(home, ".codex", "auth.json"), Token: "tokens.access_token", AccountIDAt: "tokens.account_id"},
+		},
+		"anthropic": {"claude": {ConfigDirs: []string{filepath.Join(home, ".claude")}}},
 	}
-	if len(got["openai"]) != 1 {
-		t.Fatalf("openai: got %v, want pi only", got["openai"])
-	}
-	src, ok := got["openai"]["pi"]
-	if !ok {
-		t.Fatalf("openai: no pi source: %v", got["openai"])
-	}
-	want := CredentialSource{
-		File:    filepath.Join(home, ".pi", "agent", "auth.json"),
-		Token:   "openai.access",
-		Expires: "openai.expires",
-		TypeAt:  "openai.type",
-	}
-	if !sameSource(src, want) {
-		t.Fatalf("openai.pi = %+v, want %+v", src, want)
-	}
-	if src.PiKey || src.AccountIDAt != "" {
-		t.Fatalf("openai.pi = %+v, want no PiKey and no account id path", src)
+	if got := DefaultSources(home); !reflect.DeepEqual(got, want) {
+		t.Fatalf("DefaultSources = %+v\nwant %+v", got, want)
 	}
 }
 
-// TestClaudeSourcesShape: the built-in claude source is the default Claude
-// Code profile and nothing else.
-func TestClaudeSourcesShape(t *testing.T) {
-	home := "/h"
-	got := ClaudeSources(home)
-	if len(got) != 1 || len(got["anthropic"]) != 1 {
-		t.Fatalf("got %v, want anthropic.claude only", got)
+// TestLaneLookupTryFirstFromSource: the harness a lane tries first is the
+// TryFirst of the pair's built-in source, for any provider, and a source
+// without it reads the lane's own login.
+func TestLaneLookupTryFirstFromSource(t *testing.T) {
+	env := map[string]string{"KENARI_PI": "own", "KENARI_X": "first"}
+	b := &Builtin{
+		Sources: Builtins{"kenari": {"pi": {Env: "KENARI_PI", TryFirst: "x"}, "x": {Env: "KENARI_X"}}},
+		Getenv:  func(k string) string { return env[k] },
+		Now:     fixedNow,
 	}
-	src, ok := got["anthropic"]["claude"]
-	if !ok {
-		t.Fatalf("anthropic: no claude source: %v", got["anthropic"])
+	lc, err := b.laneLookup("kenari", "pi")
+	if err != nil || lc.borrowed != "x" || len(lc.creds) != 1 || lc.creds[0].Token != "first" {
+		t.Fatalf("kenari pi = %+v, %v; want the x login first", lc, err)
 	}
-	want := CredentialSource{ConfigDirs: []string{filepath.Join(home, ".claude")}}
-	if !sameSource(src, want) {
-		t.Fatalf("anthropic.claude = %+v, want %+v", src, want)
-	}
-}
-
-func TestCodexSourcesShape(t *testing.T) {
-	home := "/h"
-	got := CodexSources(home)
-	if len(got) != 1 || len(got["openai"]) != 1 {
-		t.Fatalf("got %v, want openai.codex only", got)
-	}
-	src, ok := got["openai"]["codex"]
-	if !ok {
-		t.Fatalf("openai: no codex source: %v", got["openai"])
-	}
-	want := CredentialSource{
-		File:        filepath.Join(home, ".codex", "auth.json"),
-		Token:       "tokens.access_token",
-		AccountIDAt: "tokens.account_id",
-	}
-	if !sameSource(src, want) {
-		t.Fatalf("openai.codex = %+v, want %+v", src, want)
-	}
-	if src.Expires != "" || src.TypeAt != "" {
-		t.Fatalf("openai.codex = %+v, want no expiry and no type path", src)
-	}
-
-	all := DefaultSources(home)
-	if len(all) != 4 {
-		t.Fatalf("got %d providers, want kenari, zai, openai and anthropic only: %v", len(all), all)
-	}
-	wantClaude := CredentialSource{ConfigDirs: []string{filepath.Join(home, ".claude")}}
-	if claudeSrc, ok := all["anthropic"]["claude"]; !ok || !sameSource(claudeSrc, wantClaude) {
-		t.Fatalf("default anthropic = %v, want the default Claude Code profile", all["anthropic"])
-	}
-	for _, provider := range []string{"kenari", "zai"} {
-		wantPi := CredentialSource{File: filepath.Join(home, ".pi", "agent", "models.json"), Token: "providers." + provider + ".apiKey", PiKey: true}
-		if len(all[provider]) != 1 || !sameSource(all[provider]["pi"], wantPi) {
-			t.Fatalf("default %s = %v, want the pi source", provider, all[provider])
-		}
-	}
-	if len(all["openai"]) != 2 || !sameSource(all["openai"]["codex"], want) {
-		t.Fatalf("default openai = %v, want codex and pi", all["openai"])
-	}
-	if pi, ok := all["openai"]["pi"]; !ok || pi.Token != "openai.access" {
-		t.Fatalf("default openai = %v, want the pi source too", all["openai"])
-	}
-	for provider, harnesses := range all {
-		for harness := range harnesses {
-			switch {
-			case provider == "openai" && (harness == "codex" || harness == "pi"):
-			case provider == "anthropic" && harness == "claude":
-			case (provider == "kenari" || provider == "zai") && harness == "pi":
-			default:
-				t.Fatalf("default sources carry %s.%s, want openai.codex, openai.pi, kenari.pi, zai.pi and anthropic.claude", provider, harness)
-			}
-		}
+	lc, err = b.laneLookup("kenari", "x")
+	if err != nil || lc.borrowed != "" || len(lc.creds) != 1 || lc.creds[0].Token != "first" {
+		t.Fatalf("kenari x = %+v, %v; want x's own login, no try_first in its source", lc, err)
 	}
 }

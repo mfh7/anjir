@@ -36,6 +36,11 @@ type CredentialSource struct {
 	// the usage request sends it as ChatGPT-Account-Id. It goes with file and
 	// token only.
 	AccountIDAt string `toml:"account_id"`
+	// TryFirst names the harness of the same provider whose built-in source a
+	// lane tries before its own: a missing file there falls through to the
+	// lane's own source. It comes from a built-in source only, never from
+	// quota.toml, whose table for the pair wins whole.
+	TryFirst string `toml:"-"`
 }
 
 // Settings is the per-user quota file: the quota command override and the

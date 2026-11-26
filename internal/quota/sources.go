@@ -1,53 +1,26 @@
 package quota
 
-import "path/filepath"
+import "github.com/mfh7/anjir/v2/internal/quota/internal/provtable"
 
-// PiSources returns the built-in credential sources of a pi lane: for kenari
-// and zai the key pi itself uses for it, read from pi's models.json and
-// resolved as pi resolves it, and for openai the login pi stores in auth.json.
-// pi would take a stored auth.json credential before models.json for the other
-// two; that source is not read yet.
-func PiSources(home string) Builtins {
-	models := filepath.Join(home, ".pi", "agent", "models.json")
-	auth := filepath.Join(home, ".pi", "agent", "auth.json")
-	return Builtins{
-		"kenari": {"pi": {File: models, Token: "providers.kenari.apiKey", PiKey: true}},
-		"zai":    {"pi": {File: models, Token: "providers.zai.apiKey", PiKey: true}},
-		"openai": {"pi": {File: auth, Token: "openai.access", Expires: "openai.expires", TypeAt: "openai.type"}},
-	}
-}
-
-// CodexSources returns the built-in credential source of a codex lane: the
-// Codex CLI's own login. That file carries no expiry, so a stale token shows
-// up as a failed request, not as an expired login here.
-func CodexSources(home string) Builtins {
-	auth := filepath.Join(home, ".codex", "auth.json")
-	return Builtins{
-		"openai": {"codex": {File: auth, Token: "tokens.access_token", AccountIDAt: "tokens.account_id"}},
-	}
-}
-
-// ClaudeSources returns the built-in credential source of a claude lane: the
-// default Claude Code profile, which is the one with the plain Keychain item. A
-// machine with more profiles names them in quota.toml config_dirs, which
-// replaces this source whole.
-func ClaudeSources(home string) Builtins {
-	return Builtins{
-		"anthropic": {"claude": {ConfigDirs: []string{filepath.Join(home, ".claude")}}},
-	}
-}
-
-// DefaultSources returns every built-in source: pi's, the Codex CLI's and the
-// default Claude Code profile's, merged per provider and harness.
+// DefaultSources returns every built-in credential source, the
+// [source.<provider>.<harness>] rows of the embedded providers.toml, with a
+// leading "~/" of each path expanded against home: pi's models.json and
+// auth.json, the Codex CLI's login and the default Claude Code profile. The
+// table is compiled in and its tests load it, so a table that does not load
+// is a build defect and panics, as template.Must does.
 func DefaultSources(home string) Builtins {
-	out := PiSources(home)
-	for _, extra := range []Builtins{CodexSources(home), ClaudeSources(home)} {
-		for provider, harnesses := range extra {
-			if out[provider] == nil {
-				out[provider] = map[string]CredentialSource{}
-			}
-			for harness, src := range harnesses {
-				out[provider][harness] = src
+	rows, err := provtable.Sources(home)
+	if err != nil {
+		panic("quota: built-in credential sources: " + err.Error())
+	}
+	out := Builtins{}
+	for provider, harnesses := range rows {
+		out[provider] = map[string]CredentialSource{}
+		for harness, r := range harnesses {
+			out[provider][harness] = CredentialSource{
+				File: r.File, Token: r.Token, Expires: r.Expires, KeyFile: r.KeyFile, Env: r.Env,
+				ConfigDirs: r.ConfigDirs, PiKey: r.PiKey, TypeAt: r.TypeAt, AccountIDAt: r.AccountIDAt,
+				TryFirst: r.TryFirst,
 			}
 		}
 	}

@@ -56,14 +56,6 @@ var machineProviders = map[string]string{
 	"zai":     "zai",
 }
 
-// loginFirst names, per provider and lane harness, the harness whose built-in
-// login is tried before the lane's own: pi's openai entry and the Codex CLI's
-// login are taken to be one ChatGPT account (D-780). A quota.toml table still
-// wins whole.
-var loginFirst = map[string]map[string]string{
-	"openai": {"pi": "codex"},
-}
-
 func (b *Builtin) getenv(k string) string {
 	if b.Getenv != nil {
 		return b.Getenv(k)
@@ -169,13 +161,15 @@ func (l laneCreds) source() string {
 }
 
 // laneLookup resolves the credentials of one lane. A quota.toml table for the
-// pair wins whole. Else loginFirst's harness is tried first when there is one:
-// only a missing file there falls through to the lane's own login, and any
-// other error of it is the lane's, so the lane's own login is not tried.
+// pair wins whole. Else the TryFirst harness of the pair's built-in source is
+// tried first when it names one (pi's openai entry and the Codex CLI's login
+// are taken to be one ChatGPT account, D-780): only a missing file there falls
+// through to the lane's own login, and any other error of it is the lane's, so
+// the lane's own login is not tried.
 func (b *Builtin) laneLookup(provider, harness string) (laneCreds, error) {
 	_, table := b.Settings.Credentials[provider][harness]
-	first, ok := loginFirst[provider][harness]
-	if ok && !table {
+	first := b.Sources[provider][harness].TryFirst
+	if first != "" && !table {
 		creds, err := Settings{}.Lookup(provider, first, b.Sources, b.getenv, b.now())
 		switch {
 		case err == nil:
