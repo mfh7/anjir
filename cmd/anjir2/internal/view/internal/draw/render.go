@@ -114,10 +114,14 @@ var kindSGR = map[string]string{
 // strip, a blank line in the full layout, its body and the narrow footer. It
 // draws no seat strip, no landed line, no ledger line and no watchdog line. A
 // non-idle narrow frame draws its open tasks as the narrow ticket card box,
-// fitted to the room like a wide frame's body. Only an idle narrow frame keeps
-// the by-name or grid rows with their "└" rows: the last finished tasks, one
-// row per task with its current stage by name, fitted with fitCompact. No
-// layout draws a group heading or a single-letter stage column.
+// fitted to the room like a wide frame's body, and under them the seats box and
+// the providers box stacked, one blank row above the seats box; a short frame
+// gives up the providers box before the seats box, and both before any detail
+// row. Only an idle narrow frame keeps the by-name or grid rows with their "└"
+// rows: the last finished tasks, one row per task with its current stage by
+// name, fitted with fitCompact. It draws neither the seats box nor the
+// providers box. No layout draws a group heading or a single-letter stage
+// column.
 func Render(s board.Snapshot, width, height int, now time.Time, color bool) string {
 	return RenderView(s, View{}, width, height, now, color)
 }
@@ -354,21 +358,22 @@ func frameBody(s board.Snapshot, width int, now time.Time, compact bool, sel str
 	return body
 }
 
-// frameSections is the body of every wide frame: the sections of bodySections,
-// then the seats box and the providers box that sideSections lays out. Every
-// side row is marked full, as the needs-you, heads-up and tickets box rows are,
-// because boxPair and the stacked box lay a row out to exactly the pane's width
-// (render_box.go) and the cut would take its last cell otherwise. A narrow frame
-// draws no side section until BL5e2, so its body is bodySections' own.
+// frameSections is the body of every wide frame and of every non-idle narrow
+// one: the sections of bodySections, then the seats box and the providers box
+// that sideSections lays out. Every side row is marked full, as the needs-you,
+// heads-up and tickets box rows are, because boxPair and the stacked box lay a
+// row out to exactly the pane's width (render_box.go) and the cut would take its
+// last cell otherwise. A narrow frame gets the two boxes stacked from
+// sideSections. An idle narrow frame never comes here, because bodyLines draws
+// its body with frameBody, so it draws neither box until BL6 builds the idle
+// body (Q15).
 func frameSections(s board.Snapshot, width int, now time.Time, compact bool, sel string) []section {
 	secs := bodySections(s, width, now, compact, sel)
-	if width >= wideWidth {
-		for _, sec := range sideSections(s, width, now) {
-			for i := range sec.rows {
-				sec.rows[i].full = true
-			}
-			secs = append(secs, sec)
+	for _, sec := range sideSections(s, width, now) {
+		for i := range sec.rows {
+			sec.rows[i].full = true
 		}
+		secs = append(secs, sec)
 	}
 	return secs
 }

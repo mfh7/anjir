@@ -11,7 +11,8 @@ import (
 )
 
 // TestRenderShowsTeam: no narrow frame draws a seat strip, with or without a
-// team; the strip itself is read from seatStrip, which no frame calls any more.
+// team; a frame with a team draws the seats box instead (BL5e2). The strip
+// itself is read from seatStrip, which no frame calls any more.
 func TestRenderShowsTeam(t *testing.T) {
 	repo := t.TempDir()
 	l, err := ledger.Open(filepath.Join(repo, ".anjir2", "ledger.db"))
@@ -39,20 +40,34 @@ func TestRenderShowsTeam(t *testing.T) {
 	}
 	snap.Team = nil
 	frame1 := Render(snap, 60, 24, time.Now(), false)
-	if strings.Contains(frame1, "seats ") {
-		t.Errorf("frame without a team has a seat strip:\n%s", frame1)
+	if hasStripLine(frame1) || strings.Contains(frame1, "╭─ seats") {
+		t.Errorf("frame without a team has a seat strip or a seats box:\n%s", frame1)
 	}
 
 	snap.Team = []board.Member{
 		{Seat: "code-writer", Role: board.RoleWriter, Agent: "pi", Model: "qwen", State: "working", Task: id},
 	}
 	frame2 := Render(snap, 60, 24, time.Now(), false)
-	if strings.Contains(frame2, "seats ") {
+	if hasStripLine(frame2) {
 		t.Errorf("frame with a team has a seat strip:\n%s", frame2)
+	}
+	if !strings.Contains(frame2, "╭─ seats") || !strings.Contains(frame2, "│ ● code-writer qwen") {
+		t.Errorf("frame with a team draws no seats box with its writer:\n%s", frame2)
 	}
 	if got, want := stripFrame(snap.Team, 60), "seats ● code-writer"; got != want {
 		t.Errorf("strip = %q, want %q", got, want)
 	}
+}
+
+// hasStripLine reports whether a frame has a line that starts with the seat
+// strip's word, as seatStrip draws it.
+func hasStripLine(frame string) bool {
+	for _, line := range strings.Split(frame, "\n") {
+		if strings.HasPrefix(line, "seats ") {
+			return true
+		}
+	}
+	return false
 }
 
 // waitingSnapshot is a snapshot whose team is one manager in the waiting (bg)

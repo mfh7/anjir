@@ -183,13 +183,132 @@ func TestSidesFrameFitOrder(t *testing.T) {
 	}
 }
 
-// TestSidesWideOnly: a narrow frame draws neither the seats box nor the
-// providers box, whatever their data; only a wide frame draws the pair.
-func TestSidesWideOnly(t *testing.T) {
-	frame := RenderView(sidesMainSnap(), View{}, 60, 44, wideNow(), false)
+// TestNarrowSidesFrameMatchesMockup: a non-idle narrow frame draws the seats
+// box and, right under it, the providers box, at the pane's 60 cells, one
+// blank row above the seats box and the footer right below the providers box
+// (BL5e2). The goldens are the boxes' own narrow ones.
+func TestNarrowSidesFrameMatchesMockup(t *testing.T) {
+	cases := []struct {
+		name      string
+		snap      board.Snapshot
+		now       time.Time
+		height    int
+		seats     []string
+		providers []string
+	}{
+		{"Main", sidesMainSnap(), wideNow(), 44, narrowSeatsGolden, narrowProvidersGolden},
+		{"Busy", sidesBusySnap(), busyNow(), 74, busyNarrowSeatsGolden, busyNarrowProvidersGolden},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			frame := RenderView(tc.snap, View{}, 60, tc.height, tc.now, false)
+			lines := strings.Split(frame, "\n")
+			stack := slices.Concat(tc.seats, tc.providers)
+			first := slices.Index(lines, stack[0])
+			if first < 0 || first+len(stack) > len(lines) {
+				t.Fatalf("the frame draws no seats box:\n%s", frame)
+			}
+			if got := lines[first : first+len(stack)]; !slices.Equal(got, stack) {
+				t.Errorf("the seats and providers rows differ\n got:\n%s\nwant:\n%s",
+					strings.Join(got, "\n"), strings.Join(stack, "\n"))
+			}
+			for i, row := range stack {
+				if n := Cells(row); n != 60 {
+					t.Errorf("box row %d is %d cells, want 60: %q", i, n, row)
+				}
+			}
+			if first == 0 || lines[first-1] != "" {
+				t.Errorf("line %d above the seats box is not a blank row: %q", first-1, lines[first-1])
+			}
+			if last := first + len(stack); last != len(lines)-1 {
+				t.Errorf("the footer does not follow the providers box: it ends at line %d of %d", last, len(lines))
+			}
+		})
+	}
+}
+
+// TestNarrowSidesFitOrder: the stacked boxes are a narrow body's last two
+// sections, so the fit gives up the body gaps first, then the providers box
+// whole, then the seats box whole, and only then a detail row of the card box.
+// The needs box, the card box's other rows and the footer stay at every height
+// down to the pane's floor of 23 rows.
+func TestNarrowSidesFitOrder(t *testing.T) {
+	s, now := sidesMainSnap(), wideNow()
+	tasks, _ := taskItems(s)
+	needs := plainBox(needsBox(s, 60, now))
+	var cards, details []string
+	for _, r := range cardsBox(s, tasks, 60, now) {
+		if r.drop == dropJoinRow {
+			details = append(details, plainText(r.parts))
+		} else {
+			cards = append(cards, plainText(r.parts))
+		}
+	}
+	if len(details) == 0 {
+		t.Fatalf("the Main board's card box has no detail row")
+	}
+	for height := 40; height >= 23; height-- {
+		lines := strings.Split(RenderView(s, View{}, 60, height, now, false), "\n")
+		if len(lines) > height {
+			t.Errorf("height %d: %d lines", height, len(lines))
+		}
+		if last := lines[len(lines)-1]; !strings.HasSuffix(last, fmt.Sprintf("60×%d", height)) {
+			t.Errorf("height %d: the last line is not the footer: %q", height, last)
+		}
+		for _, row := range slices.Concat(needs, cards) {
+			if !slices.Contains(lines, row) {
+				t.Errorf("height %d: the needs box or the card box lost a row: %q", height, row)
+			}
+		}
+		// The two titles say whether a box is drawn: each box is kept or
+		// dropped whole.
+		hasSeats := slices.Contains(lines, narrowSeatsGolden[0])
+		hasProviders := slices.Contains(lines, narrowProvidersGolden[0])
+		detailRows := 0
+		for _, row := range details {
+			if slices.Contains(lines, row) {
+				detailRows++
+			}
+		}
+		// The body gaps are the blank rows under the fixed blank at line 3.
+		gaps := 0
+		for _, line := range lines[4 : len(lines)-1] {
+			if line == "" {
+				gaps++
+			}
+		}
+		if hasProviders && !hasSeats {
+			t.Errorf("height %d: the providers box without the seats box", height)
+		}
+		if !hasProviders && gaps != 0 {
+			t.Errorf("height %d: the providers box is gone, %d body gaps left", height, gaps)
+		}
+		if detailRows < len(details) && (hasSeats || hasProviders) {
+			t.Errorf("height %d: %d of %d detail rows with a side box left", height, detailRows, len(details))
+		}
+		want := map[int][2]bool{40: {true, true}, 38: {true, true}, 37: {true, false}, 31: {true, false}, 30: {false, false}}
+		if w, ok := want[height]; ok && (hasSeats != w[0] || hasProviders != w[1]) {
+			t.Errorf("height %d: seats %v, providers %v, want %v, %v", height, hasSeats, hasProviders, w[0], w[1])
+		}
+		if height == 25 && detailRows != len(details) {
+			t.Errorf("height 25: %d of %d detail rows, want all", detailRows, len(details))
+		}
+	}
+}
+
+// TestIdleNarrowHasNoSides: an idle narrow frame draws neither the seats box
+// nor the providers box until BL6 builds the idle body (Q15), though the same
+// board draws both in a wide frame.
+func TestIdleNarrowHasNoSides(t *testing.T) {
+	s, now := sidesIdleSnap(), providersIdleNow()
+	wide := RenderView(s, View{}, 110, 26, now, false)
+	narrow := RenderView(s, View{}, 60, 44, now, false)
 	for _, title := range []string{"╭─ seats", "╭─ providers"} {
-		if strings.Contains(frame, title) {
-			t.Errorf("the narrow frame draws a %q box:\n%s", title, frame)
+		if !strings.Contains(wide, title) {
+			t.Fatalf("the wide idle frame draws no %q box:\n%s", title, wide)
+		}
+		if strings.Contains(narrow, title) {
+			t.Errorf("the narrow idle frame draws a %q box:\n%s", title, narrow)
 		}
 	}
 }

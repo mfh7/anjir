@@ -249,6 +249,16 @@ func TestRenderFrame60x40(t *testing.T) {
 		"│   write ▸ › test · › review · › land ·                   │",
 		"│   now  code-writer · nemotron                            │",
 		"╰──────────────────────────────────────────────────────────╯",
+		"",
+		// The seats box under a blank (BL5e2). The board has no provider, so
+		// no providers box follows it.
+		"╭─ seats ──────────────────────────────────────────────────╮",
+		"│ ? manager       claude              unknown              │",
+		"│ ✗ architect     claude              gone                 │",
+		"│ ● code-writer   qwen                T-6                  │",
+		"│ ● code-writer   nemotron            T-7                  │",
+		"│ ○ code-reviewer sonnet              idle                 │",
+		"╰──────────────────────────────────────────────────────────╯",
 		" ↑↓ select  enter details  q quit                     60×40",
 	}, "\n")
 	if got := Render(frameSnapshot(), 60, 40, frameNow(), false); got != want {
