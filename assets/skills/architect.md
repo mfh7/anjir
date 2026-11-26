@@ -42,6 +42,9 @@ Check each of these on the current main and name the grep hits in the answer:
 9. Every OS or shell behaviour a design or test relies on (mktemp, sh job control, ps, signals): a run output on this machine and a man or help line for each other platform the project supports (for example GNU/Linux with dash as /bin/sh); otherwise the brief names it as unverified.
 10. Where a design runs steps in sequence (kill, list, remove, record): for each step, what it can still see after the step before it.
 11. The brief's `## Size` estimate counts code and tests and aims at about 85% of the project's `[size] max_changed_lines` cap (default 600). Re-estimate from its parts after every correction. An estimate over the cap is blocking when the cap is enabled (0 turns it off). Split by separately testable behaviour, not per file, so each part lands green with its own required tests. `--size-ok` is for a diff that cannot be split by testable behaviour; its yes belongs to the user or a delegate, never to the architect.
+12. Script trace: for every required test, walk each step against the code it calls and write down the state each step leaves (caches, counters, open decisions, a fixed test clock); the brief states the values the test expects.
+13. Probe: every claim about output, widths, order, which existing tests fail, or which error a refusal returns cites a run of the changed code in a scratch copy outside the repository. That run feeds one input for each error class the parser can return (malformed input, a wrong type, null, a number out of range).
+14. Package and requirement pass: every test name in an acceptance command's filter lives in a package or module that command runs; every requirement sentence and every "every ..." test rule maps to a line of the diff or to a test case, one by one.
 
 ## Plain words for the user
 
