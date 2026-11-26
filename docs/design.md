@@ -819,6 +819,14 @@ notice. `--quota-ok D-n` requires an explicitly recorded user yes, with `--quota
 needed; identity and consumption checks still apply. Consent neither refreshes logins nor permits zero quota or reuse
 of consumed consent. The retired `quota_threshold` key is refused.
 
+Before every reviewer round of a running task (the brief round, the review, each split review and the verification),
+the flow checks that round's reviewer lane against the same ask line, using a fresh quota read and the reviewer
+seat's home. At or above the line, unreadable (with one warning per lane) or unchecked, the round starts. Below the
+line without the user's yes, no reviewer pane starts: the task stops and records one open question beginning
+`quota: continue T-<n>: the <stage> round:`. A later check reuses that open question. After the user's own yes,
+`anjir2 continue T-<n> --quota-ok D-<n>` resumes the round. A run started with `--quota-ok` has an ask line of 0 for
+its rounds, so only 0 percent stops them. At 0 percent the round stops with `continue after its reset` and asks nothing.
+
 ### Sources and overrides
 
 The built-in sources are pi's `~/.pi/agent/models.json` keys `providers.kenari.apiKey` and
@@ -840,7 +848,12 @@ Use an override when the accounts differ; equality is not verified.
 A per-user credential table replaces the built-in source for its pair whole. Exactly one source kind is allowed:
 `file` with a dotted JSON `token` path and optional `expires` path, `key_file`, `env`, or Anthropic-only
 `config_dirs`. Leading `~/` expands to the user's home. Anthropic and OpenAI refuse `key_file` and `env` because API
-keys have no plan quota. For example:
+keys have no plan quota.
+
+With `file` and `token` only, a table may also name `account_id`, the dotted JSON path of the ChatGPT account id,
+which the usage request sends in the `ChatGPT-Account-Id` header. The optional `type` key names the dotted JSON
+path of the credential type: a value of `oauth` is accepted, `api_key` is refused as an API key, and any other value
+is refused. Omitting either key leaves it unset; a missing JSON path also leaves its value unset. For example:
 
 ```toml
 [credential.anthropic.claude]
@@ -848,6 +861,15 @@ config_dirs = ["~/selected-claude-home", "~/.claude"]
 
 [credential.kenari.opencode]
 env = "KENARI_API_KEY"
+```
+
+For a second ChatGPT account, read the Codex login from its own `CODEX_HOME`:
+
+```toml
+[credential.openai.pi]
+file = "~/.codex-b/auth.json"
+token = "tokens.access_token"
+account_id = "tokens.account_id"
 ```
 
 ### Claude login, home and profile gate
@@ -861,9 +883,13 @@ but the existing no-login warning still reads `no Claude login in the Keychain i
 
 A writer seat's `claude-home`, falling back to the code-writer seat setting, sets `CLAUDE_CONFIG_DIR` for a Claude
 writer and binds its quota read to that home. The reader matches a configured profile or constructs a credential for
-the home, including a login held only in its suffixed Keychain item. Reviewer, brief and spec reads, the `continue`
-quota check and the quota command do not bind this home. The `config_dirs` example puts the selected home first for
-unbound reads and lists it in quota output while retaining the default profile. This is not the repository's
+the home, including a login held only in its suffixed Keychain item. A reviewer seat can set its own Claude profile
+with `seat.<seat>.claude-home`, with no fallback to the writer's home; when unset, the pane keeps its own environment.
+Quota reads for the brief round, review, each split review, verification and their roster alternatives use the
+reviewer seat's home. For a stored task, this is its recorded reviewer seat, or the reviewer of its writer seat if
+none is recorded. A `continue` quota check uses the stored writer's home for a writer stage and the reviewer seat's
+home for a reviewer stage; spec reads and `anjir2 quota` bind no seat home. The `config_dirs` example puts the selected
+home first for unbound reads and lists it in quota output while retaining the default profile. This is not the repository's
 `claude.home` install setting, and inherited `CLAUDE_CONFIG_DIR` is not itself a quota credential source.
 
 The default Anthropic fetcher obtains the token, then checks the profile before the usage GET. Only credentials with
@@ -892,7 +918,8 @@ Code map: `internal/quota/settings.go`, `credential.go`, `sources.go` and `provi
 `rules.go` and `percent.go` judge lanes; `builtin.go`, `machine.go`, `home.go`, `fetchers.go` and `liveness.go` read
 and gate them. `internal/quota/internal/{kenari,zai,chatgpt,claude}` holds provider readers;
 `internal/quota/internal/httpget` is the HTTP helper and `internal/quota/internal/liveness` holds the verdict cache.
-`cmd/anjir2/internal/app/lanes.go`, `lanes_quota.go` and `quota_read.go` wire launch and command reads;
+`cmd/anjir2/internal/app/lanes.go`, `lanes_quota.go`, `quota_read.go`, `stage_quota.go` and `reviewer_home.go` wire
+launch, reviewer-round, continue and command reads;
 `cmd/anjir2/quota_cmd.go` wires the CLI.
 
 ## 9. Any project from day 0 (U9)
