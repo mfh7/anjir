@@ -136,13 +136,11 @@ func TestLandedBoxGapWithoutSides(t *testing.T) {
 	}
 }
 
-// TestIdleFrameHasNoLandedBox: an idle frame draws no landed box at either
-// width until BL6d and BL6e build the idle body.
-func TestIdleFrameHasNoLandedBox(t *testing.T) {
+// TestIdleNarrowHasNoLandedBox: an idle narrow frame draws no landed box until
+// BL6e builds its body; the idle wide frame draws it (TestIdleFrameMatchesMockup).
+func TestIdleNarrowHasNoLandedBox(t *testing.T) {
 	s := withLandings(sidesIdleSnap(), landedMainSnap())
-	for _, width := range []int{110, 60} {
-		if frame := RenderView(s, View{}, width, 60, providersIdleNow(), false); strings.Contains(frame, "╭─ landed") {
-			t.Errorf("the idle frame at %d columns draws a landed box:\n%s", width, frame)
-		}
+	if frame := RenderView(s, View{}, 60, 60, providersIdleNow(), false); strings.Contains(frame, "╭─ landed") {
+		t.Errorf("the idle narrow frame draws a landed box:\n%s", frame)
 	}
 }

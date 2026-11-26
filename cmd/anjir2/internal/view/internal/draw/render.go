@@ -105,12 +105,13 @@ var kindSGR = map[string]string{
 // tickets box, which a pane wide enough for its columns draws and a narrower one
 // replaces with the narrow ticket card box, then the seats box and the providers
 // box as one pair at the pane's last cell, then, under a blank row, the landed
-// box of the newest landings when the board is not idle. Only an idle wide
-// frame below the box's boundary keeps today's grid or by-name rows, with the
-// needs-you box and the heads-up box above them. A frame too short for its body gives up the gaps
-// first, then the landed rows from the bottom, then the providers box and the
-// seats box, and then the detail rows of the lowest task ids; no needs row and
-// no heads-up row is a detail row, so none is dropped.
+// box of the newest landings. An idle wide frame with nothing to ask and nothing
+// to watch draws the now box where the tickets box would stand. Only an idle
+// wide frame below the box's boundary keeps today's grid or by-name rows, with
+// the needs-you box and the heads-up box above them. A frame too short for its
+// body gives up the gaps first, then the landed rows from the bottom, then the
+// providers box and the seats box, and then the detail rows of the lowest task
+// ids; no needs row and no heads-up row is a detail row, so none is dropped.
 //
 // A narrow frame (width 60 or less) draws the two-line header, the narrow count
 // strip, a blank line in the full layout, its body and the narrow footer. It
@@ -119,10 +120,11 @@ var kindSGR = map[string]string{
 // fitted to the room like a wide frame's body, and under them the seats box and
 // the providers box stacked, one blank row above the seats box, and right under
 // them the landed box; a short frame gives up the landed rows first, then the
-// providers box, then the seats box, and all of them before any detail row. Only an idle narrow frame keeps the by-name or grid rows with their "└"
-// rows: the last finished tasks, one row per task with its current stage by
-// name, fitted with fitCompact. It draws neither the seats box nor the
-// providers box. No layout draws a group heading or a single-letter stage
+// providers box, then the seats box, and all of them before any detail row.
+// Only an idle narrow frame keeps the by-name or grid rows with their "└" rows:
+// the last finished tasks, one row per task with its current stage by name,
+// fitted with fitCompact. It draws neither the seats box, the providers box nor
+// the landed box. No layout draws a group heading or a single-letter stage
 // column.
 func Render(s board.Snapshot, width, height int, now time.Time, color bool) string {
 	return RenderView(s, View{}, width, height, now, color)
@@ -132,17 +134,16 @@ func Render(s board.Snapshot, width, height int, now time.Time, color bool) stri
 // size rules as Render. The head rows, the strip and the bottom line are fixed;
 // the body fills the rows between them, from v.Top on: the needs-you box, then
 // the heads-up box, then the tasks, then the seat waits, then the seats box and
-// the providers box, then the landed box of a board that is not idle. A wide
-// frame fits its body to the room with fitSections at
-// every height, and so does a non-idle narrow frame; only an idle narrow frame
-// fits its body with fitCompact. The head
-// rows are the wide header of a wide frame and the two-line header of a narrow
-// one, plus the read error and the empty-board message. The strip is the count strip at every width, in
-// its wide form and in its narrow one. A full frame of either layout adds the
-// blank line under the strip; that blank line and the strip are the only fixed
-// rows a narrow frame draws under its head. The bottom line is the narrow footer
-// in a narrow frame and the key-hint footer in a wide one, which names v.Pane and
-// the frame's size.
+// the providers box, then the landed box. A wide frame fits its body to the
+// room with fitSections at every height, and so does a non-idle narrow frame;
+// only an idle narrow frame fits its body with fitCompact. The head rows are the
+// wide header of a wide frame and the two-line header of a narrow one, plus the
+// read error and the empty-board message. The strip is the count strip at every
+// width, in its wide form and in its narrow one. A full frame of either layout
+// adds the blank line under the strip; that blank line and the strip are the
+// only fixed rows a narrow frame draws under its head. The bottom line is the
+// narrow footer in a narrow frame and the key-hint footer in a wide one, which
+// names v.Pane and the frame's size.
 // A pane of wideWidth cells or more draws the wide header and the rows of the
 // tickets box, or of the narrower card box, at the pane's last cell, and every
 // other row one cell short. The selected task is marked per layout: in either
@@ -367,13 +368,12 @@ func frameBody(s board.Snapshot, width int, now time.Time, compact bool, sel str
 // heads-up and tickets box rows are, because boxPair and the stacked box lay a
 // row out to exactly the pane's width (render_box.go) and the cut would take its
 // last cell otherwise. A narrow frame gets the two boxes stacked from
-// sideSections. A board that is not idle then gets the landed box as the last
-// section (stepLanded), so the fit gives up its rows first: under a blank row
-// in a wide frame or when no side box stands above it, right under the
-// providers box in a narrow one, as the approved frames draw it. An idle frame
-// draws no landed box until BL6d and BL6e build the idle body. An idle narrow
-// frame never comes here, because bodyLines draws its body with frameBody, so it
-// draws neither side box either (Q15).
+// sideSections. The landed box is the last section (stepLanded), so the fit
+// gives up its rows first: under a blank row in a wide frame or when no side box
+// stands above it, right under the providers box in a narrow one, as the
+// approved frames draw it. An idle narrow frame never comes here, because
+// bodyLines draws its body with frameBody, so it draws none of the three boxes
+// until BL6e builds its body (Q15).
 func frameSections(s board.Snapshot, width int, now time.Time, compact bool, sel string) []section {
 	secs := bodySections(s, width, now, compact, sel)
 	sides := sideSections(s, width, now)
@@ -383,13 +383,11 @@ func frameSections(s board.Snapshot, width int, now time.Time, compact bool, sel
 		}
 		secs = append(secs, sec)
 	}
-	if _, idle := taskItems(s); !idle {
-		if box := landedBox(s, width, now); box != nil {
-			for i := range box {
-				box[i].full = true
-			}
-			secs = append(secs, section{rows: box, step: stepLanded, gap: width >= wideWidth || len(sides) == 0})
+	if box := landedBox(s, width, now); box != nil {
+		for i := range box {
+			box[i].full = true
 		}
+		secs = append(secs, section{rows: box, step: stepLanded, gap: width >= wideWidth || len(sides) == 0})
 	}
 	return secs
 }
@@ -401,14 +399,15 @@ func frameSections(s board.Snapshot, width int, now time.Time, compact bool, sel
 // for its columns (Q1 (e)); a pane below that draws the narrow ticket card box
 // instead (D-716), which holds every task's card and detail rows and no grid or
 // by-name row. An idle board draws no ticket box (Q4 a), and none of its last
-// finished tasks either, at the widths where the box would stand: it keeps
-// today's body, grid or by-name rows, until BL6 has the idle box. The needs-you
-// box and the heads-up box come before that choice at every width, so an idle
-// board's open decisions and seat odd rows are drawn too. Both boxes give up a
-// detail row before any other row, the lowest task id first, and never a task's
-// own row, its track or a border (n-fit); no needs row and no heads-up row is a
-// detail row, so the fit never drops one and gives up the gap above and below
-// them first.
+// finished tasks either, at the widths where the box would stand: there it
+// draws the now box when no needs row, no heads-up row and no seat wait is
+// drawn, and those rows otherwise. Below that width it keeps today's grid or
+// by-name rows. The needs-you box and the heads-up box come before that choice
+// at every width, so an idle board's open decisions and seat odd rows are drawn
+// too. Both boxes give up a detail row before any other row, the lowest task id
+// first, and never a task's own row, its track or a border (n-fit); no needs
+// row and no heads-up row is a detail row, so the fit never drops one and gives
+// up the gap above and below them first.
 func bodySections(s board.Snapshot, width int, now time.Time, compact bool, sel string) []section {
 	head := idleHeldRows(s)
 	tasks, idle := taskItems(s)
@@ -440,6 +439,13 @@ func bodySections(s board.Snapshot, width int, now time.Time, compact bool, sel 
 	if box := ticketsBox(s, tasks, width, now, compact); box != nil {
 		if idle {
 			secs := []section{{rows: head, step: stepKeep}}
+			if len(needs) == 0 && len(heads) == 0 && len(needsWaits(s)) == 0 {
+				quiet := nowBox(s, width, now)
+				for i := range quiet {
+					quiet[i].full = true
+				}
+				return append(secs, section{rows: quiet, step: stepKeep, gap: true})
+			}
 			secs = append(secs, needsSec...)
 			secs = append(secs, headsSec...)
 			return append(secs, section{rows: needsWaits(s), step: stepKeep, gap: true})
@@ -456,7 +462,7 @@ func bodySections(s board.Snapshot, width int, now time.Time, compact bool, sel 
 	}
 	// A pane too narrow for the box's columns draws the narrow ticket card
 	// instead (D-716), in a compact and a full frame alike. An idle board
-	// keeps today's body until BL6.
+	// keeps today's body.
 	if !idle {
 		cards := cardsBox(s, tasks, width, now)
 		for i := range cards {

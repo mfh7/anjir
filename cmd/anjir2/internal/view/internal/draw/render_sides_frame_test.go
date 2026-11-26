@@ -24,7 +24,7 @@ func sidesPairRows(seats, providers []string) []string {
 // TestSidesFrameMatchesMockup: a wide frame draws the seats box and the
 // providers box as one pair above the footer, at the pane's last cell, one blank
 // row above it. Main and Busy draw the board's tickets box above that blank; the
-// idle frame has no tickets box and its pair follows the blank under the strip.
+// idle frame has no tickets box, and its pair follows the now box.
 // The goldens are the boxes' own, with the Off providers rows for the two boards
 // that carry off hours.
 func TestSidesFrameMatchesMockup(t *testing.T) {
@@ -66,8 +66,8 @@ func TestSidesFrameMatchesMockup(t *testing.T) {
 				t.Errorf("the footer does not follow the pair: it ends at line %d of %d", last, len(lines))
 			}
 			if !tc.box {
-				if first != 3 || lines[2] != "" {
-					t.Errorf("the idle pair starts at line %d, want line 3 under the blank line", first)
+				if lines[2] != "" || !slices.Equal(lines[3:first-1], nowQuietGolden) {
+					t.Errorf("the idle pair does not follow the now box under the blank line:\n%s", frame)
 				}
 				if strings.Contains(frame, "╭─ tickets") {
 					t.Errorf("the idle frame draws a tickets box:\n%s", frame)
