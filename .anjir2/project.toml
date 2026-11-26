@@ -70,6 +70,11 @@ seats = "manager, architect, code-reviewer"
 words = "A new anjir2 command needs its usage line in cmd/anjir2/main.go and its key in the command table of cmd/anjir2/commands.go, both pinned by TestUsageListsEveryCommand (cmd/anjir2/usage_test.go); a brief that adds a command keeps both files in its scope."
 source = "D-302 (the user's \"ya, FILES1\": this repository's line moves into its own project rules)"
 
+[rules.risk-to-architect]
+seats = "manager, architect"
+words = "Launches: the manager launches or relaunches a task only from the architect's launch packet (msgs/<name>-launch-packet.md) and runs its lines verbatim; a line anjir2 refuses is not repaired and goes back to the architect as a stop. Stops: every stopped task goes to the architect first, and the manager acts only on the architect's one route. User boundary: before the manager records an answer that carries a condition or an interpretation, or acts on a request that may need the user's OK (install, global config, cost, a change to a user decision), it asks the architect, who answers 'manager may act' or 'goes to the user: <question>'. The manager records the user's words verbatim and passes the architect's question to the user unchanged. The architect writes the quota and --size-ok question texts but never answers them; the yes stays with the user or pm."
+source = "D-1184 (the user's \"ok. yang termasuk resiko pindahkan ke architect bebannya\"), D-1185 (the architect's split), D-1186 (the user's \"b\": a project rule)"
+
 # Product defects of anjir2 found in this repository go to the architect (D-310).
 [defects]
 report = "architect"
