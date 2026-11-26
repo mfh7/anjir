@@ -250,7 +250,11 @@ no-login warning still says `no Claude login in the Keychain item <item> or <pro
 
 A writer seat's `claude-home`, falling back to the code-writer seat setting, sets
 `CLAUDE_CONFIG_DIR` for a Claude writer and selects the profile for its quota read,
-including a login stored only in its suffixed Keychain item. Reviewer, brief and
+including a login stored only in its suffixed Keychain item. A reviewer seat can also
+use `anjir2 set seat.<reviewer seat>.claude-home <absolute path>` to set
+`CLAUDE_CONFIG_DIR` for its Claude brief, review and verification panes and search that
+profile first for provider errors (no writer-home fallback; unset keeps the pane's own
+environment), though reviewer quota reads do not use it yet. Reviewer, brief and
 spec reads, `continue`, and `anjir2 quota` do not bind that writer home. To read it
 first for those unbound reads and list it in quota output, configure both the
 selected home and the default profile below. This is separate from the repository's

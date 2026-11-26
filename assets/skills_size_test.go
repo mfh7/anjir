@@ -7,6 +7,7 @@ func TestManagerSkillSizeRule(t *testing.T) {
 		"## Size",
 		"Estimate: N changed lines",
 		"max_changed_lines",
+		"answered its question",
 	)
 }
 
@@ -15,5 +16,6 @@ func TestArchitectSkillSizeRule(t *testing.T) {
 		"## Size",
 		"testable behaviour",
 		"85%",
+		"never to the architect",
 	)
 }

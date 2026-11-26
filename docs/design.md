@@ -462,11 +462,13 @@ project test decides. Then the verification: the same reviewer lane, in a new pa
 
 ### Ticket size (D-1028)
 
-The project's `.anjir2/project.toml` has a `[size]` table (`internal/config/size.go`).
+The project's `.anjir2/project.toml` can have a `[size]` table (`internal/config/size.go`).
 `max_changed_lines` caps one ticket's diff, code and tests, at 600 changed lines by default.
-`max_package_lines` is the package's non-test source-line signal, default 400.
+`max_package_lines` is a package's non-test source-line signal, default 400.
 `exclude` lists path globs left out of the ticket count; its default is empty. A limit of 0 turns
-that limit off, a negative value is refused, and unknown keys warn as in the other tables.
+that limit off, and a negative value is refused. An unknown key is refused by `Load`,
+used by run, brief check and writing commands; only `LoadForRead`, used by read-only
+commands, turns it into a warning (`internal/config/config.go`).
 
 The ticket count is added plus deleted lines from `git diff --numstat`, between the ticket's
 base and its HEAD (`internal/gitx/numstat.go`). Git's rename detection applies: a renamed
@@ -488,6 +490,23 @@ for a one-shot, before landing), the flow counts the real diff (`internal/flow/s
 The stop leaves the cause unset and keeps the worktree for the split. A one-shot continued
 from its `tested` checkpoint is counted too. The flow does not count again after a review
 verdict. A failed or timed-out count is an outside stop; continuing retries the count.
+
+For a diff that cannot be split by testable behaviour, `anjir2 run --size-ok D-n`
+lets a brief's estimate exceed the cap and keeps the over-cap diff after the writer;
+a brief without `## Size` is still refused. The decision must exist, be answered by
+the user or a delegate, begin its answer with a yes word, and not have been used before
+(the setting `size-ok.D-n` records its use). Its question must start with
+`size: run "<title>":`, where `<title>` is the task title's first line cut to 80 runes.
+To keep a task stopped by its size, use `anjir2 continue T-n --size-ok D-n` with a
+decision whose question starts `size: continue T-n:` and whose answer meets the same
+checks. The flag is also accepted after an outside stop or a crash, but refused after
+any other stop; other continue checks still apply. The decision is stored with the
+task, so a later continue of that task keeps the over-cap diff without a new answer.
+A continue marks the answer used only once it is stored. When the size check keeps an
+over-cap diff, its dispatch line ends `, kept by D-n`. The answer checks are in
+`cmd/anjir2/internal/app/size_ok.go`, the launch check in
+`cmd/anjir2/internal/app/run.go`, and the continue rules and storage in
+`internal/flow/continue_plan.go` and `internal/flow/continue.go`.
 
 Package size is a signal, not a gate. The stored diffstat marks a package over
 `max_package_lines` with `*` (`internal/report/sizes.go`). Brief check warns when a
@@ -1026,7 +1045,7 @@ Read-only building blocks of the seat observer (D-16; O3 uses them for the seat 
 - `herdr.Client.ProcessInfo`: the shell pid and the foreground processes of a pane; a read, so not owner-checked.
 
 Rules that keep it from becoming anjir v1's monolith:
-- One package, one job; a package over the project's `[size] max_package_lines` (default 400) lines or with a second job is split before merge.
+- One package, one job; a package over the project's `[size] max_package_lines` source lines (default 400) or with a second job is split before merge.
 - API first, as in anjir v1's foundation decision (2026-09-25): every action is an operation in `app/`; the CLI calls it
   in-process (works without the server), `anjir serve` exposes the same operations over HTTP for a UI, phone, or another
   agent. The entry package `cmd/anjir2` parses flags and calls app; the operations live in `cmd/anjir2/internal/app` and
