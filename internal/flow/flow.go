@@ -115,6 +115,9 @@ type Deps struct {
 	// lane's remaining percent was read and is above zero. Nil means no read: a
 	// stored provider block then holds for its TTL.
 	LaneQuota func(ctx context.Context, l Lane) (percent int, ok bool)
+	// StageQuota judges a reviewer round's lane before the round starts; an
+	// error stops the task outside, before any pane or run. Nil means no check.
+	StageQuota func(ctx context.Context, id, stage string, lane Lane) error
 	// KeepPanes leaves the panes of a task that ends (landed or stopped)
 	// open, so its sessions stay inspectable; anjir2 clean closes them later.
 	// A pane closed for another reason, like the one a start failure replaces,

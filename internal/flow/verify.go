@@ -15,7 +15,7 @@ import (
 func (d Deps) verifyFix(ctx context.Context, s reviewStep, findings string) error {
 	prompt := verifyPromptWithRules(s.req.ReviewerProfile, s.req.ReviewerTextRule, s.req.ReviewerUserRules, s.req.Prompt, d.agentPrompt(s.id, s.dir), s.base, s.req.Scope, d.reviewDiffstat(s.dir, s.base, s.kinds), findings)
 	prompt = outsideTestsPrompt(prompt, d.outsideTests(s.dir, s.base, s.req.Scope, s.req.Reserved, s.testGlobs))
-	v, err := d.reviewer(ctx, s, reviewRound{prompt: prompt, label: "verification reviewer", verdictPrefix: "verify: "})
+	v, err := d.reviewer(ctx, s, reviewRound{prompt: prompt, label: "verification reviewer", stage: "verification", verdictPrefix: "verify: "})
 	if err != nil {
 		return err
 	}

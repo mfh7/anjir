@@ -36,6 +36,7 @@ func (d Deps) splitReview(ctx context.Context, s reviewStep, prompt string) (ver
 	va, err := d.reviewer(ctx, s, reviewRound{
 		prompt:        prompt + splitPartBlock("A", s.split.a),
 		label:         "reviewer part A",
+		stage:         "review",
 		verdictPrefix: "A: ",
 		verdictKind:   "review-part",
 		fallback:      true,
@@ -46,6 +47,7 @@ func (d Deps) splitReview(ctx context.Context, s reviewStep, prompt string) (ver
 	vb, err := d.reviewer(ctx, s, reviewRound{
 		prompt:        prompt + splitPartBlock("B", s.split.b),
 		label:         "reviewer part B",
+		stage:         "review",
 		verdictPrefix: "B: ",
 		verdictKind:   "review-part",
 		fallback:      true,

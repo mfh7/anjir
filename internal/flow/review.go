@@ -134,10 +134,12 @@ type verdict struct {
 }
 
 // reviewRound is one reviewer launch: its prompt, the label of its dispatch
-// event, and the prefix of its verdict event ("verify: " for the verification).
+// event, the stage the round judges for StageQuota, and the prefix of its
+// verdict event ("verify: " for the verification).
 type reviewRound struct {
 	prompt        string
 	label         string
+	stage         string
 	verdictPrefix string
 	// verdictKind is the event kind of the round's VERDICT line; "" means
 	// "verdict", as every round but a split part writes it.
@@ -189,7 +191,7 @@ func (d Deps) review(ctx context.Context, s reviewStep) (verdict, error) {
 	if s.split != nil {
 		return d.splitReview(ctx, s, prompt)
 	}
-	return d.reviewer(ctx, s, reviewRound{prompt: prompt, label: "reviewer", fallback: true})
+	return d.reviewer(ctx, s, reviewRound{prompt: prompt, label: "reviewer", stage: "review", fallback: true})
 }
 
 // maxReviewTestPaths bounds the paths the review prompt lists; the rest are
@@ -249,6 +251,11 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 	var rev seat
 	stop := func(reason string, cause error) (verdict, error) {
 		return verdict{}, d.stopReview(ctx, s, rev, reason, runReasonOf(reason, cause), cause)
+	}
+	if d.StageQuota != nil {
+		if err := d.StageQuota(ctx, s.id, round.stage, s.req.Reviewer); err != nil {
+			return stop(noLaneStartedPrefix+"quota: "+err.Error(), outside(err))
+		}
 	}
 	if err := d.Ledger.SetStatus(s.id, "review"); err != nil {
 		return stop(fmt.Sprintf("set status review: %v", err), outside(err))
