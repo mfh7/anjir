@@ -1,5 +1,7 @@
 test_cmd = 'test -z "$(gofmt -l .)" && go vet ./... && go test ./...'
 worker_timeout_minutes = 60
+# Free disk floor in GiB for the worktrees dir and TMPDIR (the user's D-1197: "naikkan min_free_disk_gb jai 20gb")
+min_free_disk_gb = 20
 
 [required_tests]
 cmd  = "go test ./... -count=1 -v -run '^({names})$'"
