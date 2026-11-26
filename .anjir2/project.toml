@@ -98,3 +98,11 @@ if command -v gitleaks >/dev/null; then gitleaks git --log-opts="origin/main..HE
 '''
 timeout_minutes = 30
 required = false
+
+# Sol runs until its quota is used up, with no per-run question (the user's
+# standing yes, verbatim: D-1027 account A, D-1072 and D-1241 account B, D-1242,
+# D-1243 "JANGAN TANYA PER TIKET! sudah saya authorized untuk pakai sampai
+# habis!"). quota_ask 1 asks only under 1 percent, and a lane at 0 percent is
+# skipped anyway, so no Sol lane asks.
+[models."openai/gpt-6.1-sol"]
+quota_ask = 1
