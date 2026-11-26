@@ -171,7 +171,7 @@ func TestDocWriterTerraAllowedPreservesDefaults(t *testing.T) {
 	if writer.Lane.Harness != "claude" || writer.Lane.Model != "opus" {
 		t.Errorf("doc-writer default = %s/%s, want claude/opus", writer.Lane.Harness, writer.Lane.Model)
 	}
-	if want := []string{"opus", "zai/glm-5.3", "openai/gpt-6.1-terra"}; !slices.Equal(writer.Models, want) {
+	if want := []string{"opus", "zai/glm-5.3", "openai/gpt-6.1-terra", "openai/gpt-6.1-sol"}; !slices.Equal(writer.Models, want) {
 		t.Errorf("doc-writer models = %v, want %v", writer.Models, want)
 	}
 	reviewer, ok := p.Seat("doc-reviewer")
@@ -181,7 +181,7 @@ func TestDocWriterTerraAllowedPreservesDefaults(t *testing.T) {
 	if reviewer.Lane.Harness != "pi" || reviewer.Lane.Model != "openai/gpt-6.1-sol" {
 		t.Errorf("doc-reviewer default = %s/%s, want pi/openai/gpt-6.1-sol", reviewer.Lane.Harness, reviewer.Lane.Model)
 	}
-	if want := []string{"openai/gpt-6.1-sol", "zai/glm-5.3"}; !slices.Equal(reviewer.Models, want) {
+	if want := []string{"openai/gpt-6.1-sol", "zai/glm-5.3", "opus"}; !slices.Equal(reviewer.Models, want) {
 		t.Errorf("doc-reviewer models = %v, want %v", reviewer.Models, want)
 	}
 	if err := checkSeatModels(p, "doc-writer", flow.Lane{Harness: "pi", Model: "openai/gpt-6.1-terra"}); err != nil {
@@ -189,6 +189,13 @@ func TestDocWriterTerraAllowedPreservesDefaults(t *testing.T) {
 	}
 	if err := checkSeatModels(p, "doc-writer", flow.Lane{Harness: "pi", Model: "openai/terra"}); err == nil {
 		t.Error("openai/terra alias accepted, want refusal")
+	}
+	// The D-1073 pair: docs written on Sol and reviewed on Opus (D-418 keeps code review off Opus).
+	if err := checkSeatModels(p, "doc-writer", flow.Lane{Harness: "pi", Model: "openai/gpt-6.1-sol"}); err != nil {
+		t.Errorf("doc-writer Sol refused: %v", err)
+	}
+	if err := checkSeatModels(p, "doc-reviewer", flow.Lane{Harness: "claude", Model: "opus"}); err != nil {
+		t.Errorf("doc-reviewer Opus refused: %v", err)
 	}
 }
 

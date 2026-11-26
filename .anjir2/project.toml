@@ -25,7 +25,7 @@ harness = "pi"
 model = "zai/glm-5.3"
 effort = "medium"
 
-# Inside the zai window (D-357) a roster pick skips zai/glm-5.3 and takes the next lane (D-418, D-424);
+# Inside the zai window (D-357) a roster pick skips zai/glm-5.3; no roster lane follows it since GEMOUT, so a launch names its reviewer (D-418, D-424, D-1061);
 # kenari/glm-5-3 is out of the roster by the user's order D-814 ("ga ada glm jalan di kenari")
 # Models that may review code (D-355, D-418: no Opus; D-426): every other code-reviewer model is refused
 # kenari/glm-5-3 left out of both reviewer lists by the user's order (2026-11-23): "ga ada glm jalan di kenari"
@@ -50,14 +50,16 @@ max_changed_lines = 600
 [seats.doc-writer]
 harness = "claude"
 model = "opus"
-models = ["opus", "zai/glm-5.3", "openai/gpt-6.1-terra"]
+# Sol joins the doc-writer list: the docs are written on Sol (D-1073)
+models = ["opus", "zai/glm-5.3", "openai/gpt-6.1-terra", "openai/gpt-6.1-sol"]
 
 # Lane of the doc-reviewer seat: the same as the code-reviewer lane, so its model differs
 # from the doc-writer's (opus). GLM 5.3 added as the Sol replacement, zai first outside peak hours (D-653).
 [seats.doc-reviewer]
 harness = "pi"
 model = "openai/gpt-6.1-sol"
-models = ["openai/gpt-6.1-sol", "zai/glm-5.3"]
+# Opus joins the doc-reviewer list only; the docs are reviewed on Opus (D-1073)
+models = ["openai/gpt-6.1-sol", "zai/glm-5.3", "opus"]
 
 # The user's language (LANG1, D-370); the seats keep the default English (U-11)
 [language]
