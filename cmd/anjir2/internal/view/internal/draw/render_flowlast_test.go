@@ -173,9 +173,10 @@ func TestFlowLastCompactUnchanged(t *testing.T) {
 
 // TestFlowLastSelection: the gutter is on the idle grid's by-name rows, and the
 // keys walk the tasks in drawn order, each ticket once; the landed line's ids
-// are not selectable and no narrow frame draws the landed line.
+// are not selectable and no narrow frame draws the landed line. The board has a
+// seat wait, so its narrow frame keeps the by-name rows instead of the now box.
 func TestFlowLastSelection(t *testing.T) {
-	s := idleSnapshot()
+	s := waitingIdle(idleSnapshot())
 	want := []string{"T-4", "T-3", "T-2"}
 	if !slices.Equal(selectable(s, false, 40), want) {
 		t.Errorf("selectable %v, want %v", selectable(s, false, 40), want)
@@ -235,11 +236,12 @@ func TestTeamSeatDrawing(t *testing.T) {
 	if got := stripFrame(one, 60); !strings.Contains(got, "seats ○ manager") {
 		t.Errorf("one-seat strip: %q", got)
 	}
-	// No narrow frame draws a seat line, with or without a model.
+	// No narrow frame draws a seat line, with or without a model; an idle one
+	// draws the seats box instead.
 	s := board.Snapshot{Repo: "/r"}
 	for _, frameTeam := range [][]board.Member{team, one} {
 		s.Team = frameTeam
-		if got := RenderView(s, View{}, 60, 40, frameNow(), false); strings.Contains(got, "seats") {
+		if got := RenderView(s, View{}, 60, 40, frameNow(), false); strings.Contains(got, "seats ○") {
 			t.Errorf("the narrow frame draws a seat line:\n%s", got)
 		}
 	}

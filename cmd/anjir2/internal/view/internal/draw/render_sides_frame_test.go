@@ -296,11 +296,11 @@ func TestNarrowSidesFitOrder(t *testing.T) {
 	}
 }
 
-// TestIdleNarrowHasNoSides: an idle narrow frame draws neither the seats box
-// nor the providers box until BL6 builds the idle body (Q15), though the same
-// board draws both in a wide frame.
+// TestIdleNarrowHasNoSides: an idle narrow frame that is not quiet keeps
+// today's body and draws neither the seats box nor the providers box, though
+// the same board draws both in a wide frame.
 func TestIdleNarrowHasNoSides(t *testing.T) {
-	s, now := sidesIdleSnap(), providersIdleNow()
+	s, now := waitingIdle(sidesIdleSnap()), providersIdleNow()
 	wide := RenderView(s, View{}, 110, 26, now, false)
 	narrow := RenderView(s, View{}, 60, 44, now, false)
 	for _, title := range []string{"╭─ seats", "╭─ providers"} {
