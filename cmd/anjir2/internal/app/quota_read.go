@@ -53,6 +53,24 @@ func (d *defaultQuota) loadReader() {
 	})
 }
 
+// fresh returns a reader with the settings already loaded and an empty fetch
+// memo, so a read sees the provider's value now, not the one the launch read.
+// A broken settings file and a caller's own reader come back as they are.
+func (d *defaultQuota) fresh() quota.Reader {
+	d.loadReader()
+	b, ok := d.reader.(*quota.Builtin)
+	if !ok {
+		return d.reader
+	}
+	f := builtinFor(d.home, b.Settings, d.stderr)
+	f.Sources = b.Sources
+	f.Fetchers = b.Fetchers
+	f.Getenv = b.Getenv
+	f.Now = b.Now
+	f.Run = b.Run
+	return f
+}
+
 // Read loads the settings on the first call, then passes the lane to the
 // reader the settings build. A lane the wrapper cannot read comes back checked
 // with its error, so QCHK1 prints one warning and launches.
