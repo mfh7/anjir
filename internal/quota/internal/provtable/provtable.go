@@ -64,17 +64,30 @@ type Provider struct {
 	ResetsFormat string `toml:"resets_format"`
 }
 
-// Defaults returns the built-in providers of the embedded providers.toml.
-func Defaults() (map[string]Provider, error) {
-	var t struct {
-		Provider map[string]Provider `toml:"provider"`
-	}
+// embedded is the shape of providers.toml.
+type embedded struct {
+	Provider map[string]Provider          `toml:"provider"`
+	Source   map[string]map[string]Source `toml:"source"`
+}
+
+// decodeEmbedded reads providers.toml; an unknown key is an error.
+func decodeEmbedded() (embedded, error) {
+	var t embedded
 	md, err := toml.Decode(defaultsTOML, &t)
 	if err != nil {
-		return nil, fmt.Errorf("parse embedded providers.toml: %w", err)
+		return embedded{}, fmt.Errorf("parse embedded providers.toml: %w", err)
 	}
 	if keys := md.Undecoded(); len(keys) > 0 {
-		return nil, fmt.Errorf("parse embedded providers.toml: unknown key %s", keys[0])
+		return embedded{}, fmt.Errorf("parse embedded providers.toml: unknown key %s", keys[0])
+	}
+	return t, nil
+}
+
+// Defaults returns the built-in providers of the embedded providers.toml.
+func Defaults() (map[string]Provider, error) {
+	t, err := decodeEmbedded()
+	if err != nil {
+		return nil, err
 	}
 	out := make(map[string]Provider, len(t.Provider))
 	for _, name := range slices.Sorted(maps.Keys(t.Provider)) {

@@ -27,10 +27,10 @@ type CredentialSource struct {
 	// from the environment, or a leading !command. It comes from a built-in
 	// source only, never from quota.toml, so the file cannot turn it on.
 	PiKey bool `toml:"-"`
-	// TypeAt is the dotted path of the credential type in the file. A source
-	// that names it takes only "oauth": an "api_key" is ErrAPIKey, and any
-	// other kind or a non-string value is refused. It goes with file and
-	// token only.
+	// TypeAt is the dotted path of the credential type in the file. When the
+	// path holds a value, only "oauth" is taken: an "api_key" is ErrAPIKey, and
+	// any other kind or a non-string value is refused; a file without the path
+	// is taken. It goes with file and token only.
 	TypeAt string `toml:"type"`
 	// AccountIDAt is the dotted path of the ChatGPT account id in the file;
 	// the usage request sends it as ChatGPT-Account-Id. It goes with file and

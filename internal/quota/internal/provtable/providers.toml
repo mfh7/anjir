@@ -45,3 +45,31 @@ used = "currentValue"
 limit = "usage"
 resets = "nextResetTime"
 resets_format = "unix_ms"
+
+# Built-in credential sources, [source.<provider>.<harness>]: used when
+# quota.toml has no [credential.<provider>.<harness>] table for the pair.
+
+[source.kenari.pi]
+file = "~/.pi/agent/models.json"
+token = "providers.kenari.apiKey"
+pi_key = true
+
+[source.zai.pi]
+file = "~/.pi/agent/models.json"
+token = "providers.zai.apiKey"
+pi_key = true
+
+[source.openai.pi]
+file = "~/.pi/agent/auth.json"
+token = "openai.access"
+expires = "openai.expires"
+type = "openai.type"
+try_first = "codex"
+
+[source.openai.codex]
+file = "~/.codex/auth.json"
+token = "tokens.access_token"
+account_id = "tokens.account_id"
+
+[source.anthropic.claude]
+config_dirs = ["~/.claude"]
