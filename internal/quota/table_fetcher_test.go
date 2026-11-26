@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mfh7/anjir/v2/internal/quota/internal/provtable"
 )
@@ -38,6 +40,43 @@ var tableBodies = map[string][]string{
 		`[]`,
 		`null`,
 		`{"plan":`,
+		`nonsense`,
+	},
+	"openai": {
+		openAIBody,
+		`{"rate_limit":{"primary_window":{"used_percent":40,"reset_at":1796083200}}}`,
+		`{"rate_limit":{"secondary_window":{"used_percent":70.5}}}`,
+		`{"rate_limit":{"primary_window":{"used_percent":0,"reset_at":null}}}`,
+		`{"rate_limit":{"primary_window":{"used_percent":1,"reset_at":"soon"}}}`,
+		`{"rate_limit":{"primary_window":{"used_percent":1,"reset_at":true}}}`,
+		`{"rate_limit":{"primary_window":{"used_percent":1,"reset_at":1.5}}}`,
+		`{"rate_limit":{"primary_window":{"used_percent":1,"reset_at":0}}}`,
+		`{"rate_limit":{"primary_window":{"used_percent":1,"reset_at":-1}}}`,
+		`{"rate_limit":{"primary_window":{"used_percent":1,"reset_at":1e20}}}`,
+		`{"rate_limit":{"primary_window":{"used_percent":1,"reset_at":-1e20}}}`,
+		`{"rate_limit":{"primary_window":{"reset_at":1}}}`,
+		`{"rate_limit":{"primary_window":{"used_percent":null}}}`,
+		`{"rate_limit":{"primary_window":{"used_percent":"40"}}}`,
+		`{"rate_limit":{"primary_window":{"used_percent":true}}}`,
+		`{"rate_limit":{"primary_window":{"used_percent":[1]}}}`,
+		`{"rate_limit":{"primary_window":{"used_percent":1e400}}}`,
+		`{"rate_limit":{"primary_window":{"used_percent":-5}}}`,
+		`{"rate_limit":{"primary_window":{"used_percent":150}}}`,
+		`{"rate_limit":{"primary_window":5}}`,
+		`{"rate_limit":{"primary_window":null}}`,
+		`{"rate_limit":{"primary_window":[]}}`,
+		`{"rate_limit":{"primary_window":{}}}`,
+		`{"rate_limit":{"other_window":{"used_percent":1}}}`,
+		`{"rate_limit":{}}`,
+		`{"rate_limit":[]}`,
+		`{"rate_limit":null}`,
+		`{"rate_limit":5}`,
+		`{}`,
+		`[]`,
+		`null`,
+		`5`,
+		``,
+		`{"rate_limit":`,
 		`nonsense`,
 	},
 	"zai": {
@@ -88,6 +127,7 @@ func TestTableFetcherMatchesOldFetchers(t *testing.T) {
 	}
 	old := map[string]func(url string) Fetcher{
 		"kenari": func(url string) Fetcher { return KenariFetcher(nil, url) },
+		"openai": func(url string) Fetcher { return OpenAIFetcher(nil, url, "") },
 		"zai":    func(url string) Fetcher { return ZaiFetcher(nil, url) },
 	}
 	for name, bodies := range tableBodies {
@@ -148,16 +188,26 @@ func TestTableFetcherKnownDifferences(t *testing.T) {
 }
 
 // recordTransport answers every request with the body of its host and records
-// the URL and the Authorization header of each request.
+// the URL, the Authorization header and any ChatGPT-Account-Id header of each
+// request. A status of 0 is 200.
 type recordTransport struct {
 	bodies map[string]string
+	status int
 	seen   []string
 }
 
 func (rt *recordTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	rt.seen = append(rt.seen, r.URL.String()+" "+r.Header.Get("Authorization"))
+	seen := r.URL.String() + " " + r.Header.Get("Authorization")
+	if acct := r.Header.Get("ChatGPT-Account-Id"); acct != "" {
+		seen += " " + acct
+	}
+	rt.seen = append(rt.seen, seen)
+	status := rt.status
+	if status == 0 {
+		status = http.StatusOK
+	}
 	return &http.Response{
-		StatusCode: http.StatusOK,
+		StatusCode: status,
 		Body:       io.NopCloser(strings.NewReader(rt.bodies[r.URL.Host])),
 		Header:     http.Header{},
 		Request:    r,
@@ -212,5 +262,55 @@ func TestBuiltinTableFetcherErrors(t *testing.T) {
 	_, err := builtinTableFetcher(map[string]provtable.Provider{}, nil, "zai")(context.Background(), Credential{})
 	if err == nil || err.Error() != `no built-in provider "zai"` {
 		t.Errorf(`missing provider: err = %v, want no built-in provider "zai"`, err)
+	}
+}
+
+// TestDefaultOpenAIReadsTheTable: the default openai fetcher sends the table's
+// URL and both headers, and parses with the engine (its error text names openai).
+func TestDefaultOpenAIReadsTheTable(t *testing.T) {
+	rt := &recordTransport{bodies: map[string]string{"chatgpt.com": openAIBody}}
+	saved := http.DefaultTransport
+	http.DefaultTransport = rt
+	t.Cleanup(func() { http.DefaultTransport = saved })
+	lines, err := DefaultFetchers(t.TempDir())["openai"](context.Background(),
+		Credential{Harness: "codex", Account: "codex", Token: "o-key", AccountID: "acct-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, l := range lines {
+		got = append(got, fmt.Sprintf("%s %s %g %s", l.Lane, l.Window, l.UsedPct, l.Source))
+	}
+	want := []string{"chatgpt 5h 40 api", "chatgpt 1wk 70.5 api"}
+	seen := []string{"https://chatgpt.com/backend-api/wham/usage Bearer o-key acct-1"}
+	if !slices.Equal(got, want) || !slices.Equal(rt.seen, seen) {
+		t.Errorf("lines %q, requests %q; want %q and %q", got, rt.seen, want, seen)
+	}
+	rt.bodies["chatgpt.com"] = `{"rate_limit":{"primary_window":{}}}`
+	_, err = DefaultFetchers(t.TempDir())["openai"](context.Background(), Credential{Harness: "pi", Token: "o-key"})
+	if want := "openai used_percent is missing: response is not the expected shape"; err == nil || err.Error() != want {
+		t.Errorf("window without used_percent: err %v, want %q", err, want)
+	}
+}
+
+// TestDefaultOpenAIRolloutFallback: when the table read fails, a codex lane
+// reads the newest rollout under home's .codex/sessions as a stale reading; a
+// pi lane keeps the API error.
+func TestDefaultOpenAIRolloutFallback(t *testing.T) {
+	rt := &recordTransport{bodies: map[string]string{}, status: http.StatusUnauthorized}
+	saved := http.DefaultTransport
+	http.DefaultTransport = rt
+	t.Cleanup(func() { http.DefaultTransport = saved })
+	home := t.TempDir()
+	mod := writeRollout(t, filepath.Join(home, ".codex", "sessions"), "rollout-1.jsonl", rolloutLine,
+		time.Date(2026, 11, 22, 3, 30, 0, 0, time.UTC))
+	fetch := DefaultFetchers(home)["openai"]
+	lines, err := fetch(context.Background(), Credential{Harness: "codex", Account: "codex", Token: "c-key"})
+	if err != nil || len(lines) != 2 || lines[0].Source != "rollout" || !lines[0].ReadAt.Equal(mod) {
+		t.Fatalf("codex lane: lines %+v, err %v; want two rollout lines read at %v", lines, err, mod)
+	}
+	_, err = fetch(context.Background(), Credential{Harness: "pi", Account: "pi", Token: "p-key"})
+	if err == nil || Reason(err) != "HTTP 401" {
+		t.Errorf("pi lane: err %v, want the HTTP 401", err)
 	}
 }

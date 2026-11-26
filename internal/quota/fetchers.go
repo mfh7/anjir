@@ -72,26 +72,36 @@ func ZaiFetcher(client *http.Client, url string) Fetcher {
 }
 
 // OpenAIFetcher reads the ChatGPT usage endpoint with the credential's token and
-// account id. A codex lane whose GET fails falls back to the Codex CLI's newest
-// rollout, the CLI's own record, as a stale reading; no other harness reads it.
-// A nil client means httpget's client with a 15 second timeout.
+// account id, with the Codex rollout fallback of codexRollout. A nil client
+// means httpget's client with a 15 second timeout.
 func OpenAIFetcher(client *http.Client, url, sessions string) Fetcher {
-	return func(ctx context.Context, c Credential) ([]Line, error) {
+	return codexRollout(func(ctx context.Context, c Credential) ([]Line, error) {
 		windows, err := chatgpt.Read(ctx, client, url, c.Token, c.AccountID)
 		if err != nil {
-			if c.Harness != "codex" || sessions == "" {
-				return nil, err
-			}
-			windows, readAt, rolloutErr := chatgpt.ReadRollout(sessions)
-			if rolloutErr != nil {
-				if errors.Is(rolloutErr, httpget.ErrShape) {
-					return nil, rolloutErr
-				}
-				return nil, err
-			}
-			return openAILines(windows, c.Account, readAt, "rollout"), nil
+			return nil, err
 		}
 		return openAILines(windows, c.Account, time.Now(), "api"), nil
+	}, sessions)
+}
+
+// codexRollout wraps the openai reader api: a codex lane whose read fails falls
+// back to the Codex CLI's newest rollout under sessions, the CLI's own record,
+// as a stale reading; no other harness reads it. A rollout of the wrong shape
+// is the error; no rollout at all leaves api's error.
+func codexRollout(api Fetcher, sessions string) Fetcher {
+	return func(ctx context.Context, c Credential) ([]Line, error) {
+		lines, err := api(ctx, c)
+		if err == nil || c.Harness != "codex" || sessions == "" {
+			return lines, err
+		}
+		windows, readAt, rolloutErr := chatgpt.ReadRollout(sessions)
+		if rolloutErr != nil {
+			if errors.Is(rolloutErr, httpget.ErrShape) {
+				return nil, rolloutErr
+			}
+			return nil, err
+		}
+		return openAILines(windows, c.Account, readAt, "rollout"), nil
 	}
 }
 
@@ -178,9 +188,9 @@ func anthropicFetcher(client *http.Client, url, defaultDir string, kc claude.Key
 }
 
 // DefaultFetchers returns one live fetcher per provider that has a reader. The
-// kenari and zai ones read the embedded provider table with the generic
-// engine; the openai one reads the rollouts of home's Codex CLI on the codex
-// lane's fallback path; the anthropic one reads the login of the default
+// kenari, openai and zai ones read the embedded provider table with the
+// generic engine; the openai one falls back to the rollouts of home's Codex
+// CLI on a codex lane (codexRollout); the anthropic one reads the login of the default
 // Claude profile under home, after the gate asks that profile's plan.
 func DefaultFetchers(home string) map[string]Fetcher {
 	tables, err := provtable.Defaults()
@@ -188,7 +198,7 @@ func DefaultFetchers(home string) map[string]Fetcher {
 		"anthropic": AnthropicGatedFetcher(nil, claude.URL, filepath.Join(home, ".claude"), claude.SystemKeychain,
 			ClaudeGate{URL: claude.ProfileURL, Path: liveness.Path(home)}),
 		"kenari": builtinTableFetcher(tables, err, "kenari"),
-		"openai": OpenAIFetcher(nil, chatgpt.URL, filepath.Join(home, ".codex", "sessions")),
+		"openai": codexRollout(builtinTableFetcher(tables, err, "openai"), filepath.Join(home, ".codex", "sessions")),
 		"zai":    builtinTableFetcher(tables, err, "zai"),
 	}
 }
