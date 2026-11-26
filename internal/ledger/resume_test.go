@@ -348,3 +348,83 @@ func TestClaimClientPID(t *testing.T) {
 		t.Fatal("claim of an empty id: want an error")
 	}
 }
+
+// TestClaimTask: the pid and the status are compared and written together, so
+// a stale pid or status loses and a NULL pid is claimed from 0.
+func TestClaimTask(t *testing.T) {
+	l, err := Open(filepath.Join(t.TempDir(), "l.db"))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { l.Close() })
+	id, err := l.NewTask("claim", "one-shot", "")
+	if err != nil {
+		t.Fatalf("NewTask: %v", err)
+	}
+	if err := l.SetClientPID(id, 100); err != nil {
+		t.Fatalf("SetClientPID: %v", err)
+	}
+	if err := l.SetStatus(id, "stopped"); err != nil {
+		t.Fatalf("SetStatus: %v", err)
+	}
+
+	won, err := l.ClaimTask(id, 100, 200, "stopped")
+	if err != nil || !won {
+		t.Fatalf("first claim = %v, %v; want true", won, err)
+	}
+	task, err := l.Task(id)
+	if err != nil {
+		t.Fatalf("Task: %v", err)
+	}
+	if task.Status != "working" {
+		t.Fatalf("status after the claim = %q, want working", task.Status)
+	}
+	if task.FinishedAt.Valid {
+		t.Fatalf("finished_at = %q after the claim, want unset", task.FinishedAt.String)
+	}
+	if pid, _, _ := l.ClientPID(id); pid != 200 {
+		t.Fatalf("ClientPID = %d, want the winner's 200", pid)
+	}
+
+	won, err = l.ClaimTask(id, 100, 300, "stopped")
+	if err != nil || won {
+		t.Fatalf("stale claim = %v, %v; want false and no error", won, err)
+	}
+	won, err = l.ClaimTask(id, 100, 300, "working")
+	if err != nil || won {
+		t.Fatalf("claim on the old pid = %v, %v; want false and no error", won, err)
+	}
+	won, err = l.ClaimTask(id, 200, 300, "stopped")
+	if err != nil || won {
+		t.Fatalf("claim on the old status = %v, %v; want false and no error", won, err)
+	}
+
+	// A task that never recorded a pid is claimed from 0, which matches NULL.
+	bare, err := l.NewTask("bare", "one-shot", "")
+	if err != nil {
+		t.Fatalf("NewTask: %v", err)
+	}
+	if err := l.SetStatus(bare, "stopped"); err != nil {
+		t.Fatalf("SetStatus: %v", err)
+	}
+	won, err = l.ClaimTask(bare, 0, 400, "stopped")
+	if err != nil || !won {
+		t.Fatalf("claim of a NULL pid = %v, %v; want true", won, err)
+	}
+	if pid, ok, _ := l.ClientPID(bare); !ok || pid != 400 {
+		t.Fatalf("ClientPID = %d, %v; want 400", pid, ok)
+	}
+
+	if _, err := l.ClaimTask("T-404", 100, 200, "stopped"); err == nil {
+		t.Fatal("claim of an unknown task: want an error")
+	}
+	if _, err := l.ClaimTask(id, 200, 0, "stopped"); err == nil {
+		t.Fatal("claim to a non-positive pid: want an error")
+	}
+	if _, err := l.ClaimTask("", 200, 300, "stopped"); err == nil {
+		t.Fatal("claim of an empty id: want an error")
+	}
+	if _, err := l.ClaimTask(id, 200, 300, ""); err == nil {
+		t.Fatal("claim with an empty status: want an error")
+	}
+}

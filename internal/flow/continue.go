@@ -175,9 +175,9 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 			}
 		}
 	}
-	// The task is claimed atomically before anything is recorded: two continues
-	// that planned from the same stored pid cannot both run the work.
-	claimed, err := d.Ledger.ClaimClientPID(id, clientPID, d.pid())
+	// The claim compares and writes the pid and the status in one statement, so
+	// a second continue that read the same pair loses it.
+	claimed, err := d.Ledger.ClaimTask(id, clientPID, d.pid(), task.Status)
 	if err != nil {
 		return id, fmt.Errorf("%sclaim the task: %w", continueRefused, err)
 	}
@@ -277,11 +277,8 @@ func startLane(r Request, plan ContinuePlan, opts ContinueOptions) (Lane, bool) 
 	return lane, lane.Harness != ""
 }
 
-// rewriteRequest stores the request with the continue's changes: the size
-// answer of the user's or a delegate's yes (D4), and the new reviewer lane
-// with its alternatives and the name the continue line gave it when the
-// continue carries a lane change. Both go into one decoded copy, so a write
-// never starts from the text before the earlier change.
+// rewriteRequest stores the continue's size answer and lane change in one
+// decoded copy of the stored request, so neither write starts from stale text.
 func (d Deps) rewriteRequest(id, encoded, worktree string, opts ContinueOptions) error {
 	var stored Request
 	if err := json.Unmarshal([]byte(encoded), &stored); err != nil {

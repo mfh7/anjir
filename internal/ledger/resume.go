@@ -162,3 +162,42 @@ func (l *Ledger) ClaimClientPID(id string, from, to int) (bool, error) {
 	}
 	return true, nil
 }
+
+// ClaimTask claims the task for pid to and sets it working in one statement,
+// only while the stored pid is from and the stored status still matches.
+func (l *Ledger) ClaimTask(id string, from, to int, status string) (bool, error) {
+	if id == "" {
+		return false, errors.New("claim task: id is empty")
+	}
+	if to <= 0 {
+		return false, fmt.Errorf("claim task: pid %d is not positive", to)
+	}
+	if status == "" {
+		return false, errors.New("claim task: status is empty")
+	}
+	if l.noResume {
+		return false, errors.New("claim task: the ledger has no client_pid column")
+	}
+	query := "UPDATE tasks SET client_pid = ?, status = 'working', finished_at = NULL WHERE id = ? AND client_pid = ? AND status = ?"
+	args := []any{to, id, from, status}
+	if from <= 0 {
+		query = "UPDATE tasks SET client_pid = ?, status = 'working', finished_at = NULL WHERE id = ? AND client_pid IS NULL AND status = ?"
+		args = []any{to, id, status}
+	}
+	res, err := l.db.Exec(query, args...)
+	if err != nil {
+		return false, fmt.Errorf("claim task: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("claim task: %w", err)
+	}
+	if n == 0 {
+		// The pid or the status moved, or the task does not exist.
+		if err := l.taskExists("claim task", id); err != nil {
+			return false, err
+		}
+		return false, nil
+	}
+	return true, nil
+}
