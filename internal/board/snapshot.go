@@ -138,6 +138,13 @@ type Snapshot struct {
 	// LandedToday is the number of tasks that landed since local midnight, from
 	// the merge events whose line starts "landed ".
 	LandedToday int
+	// Landed is the newest landings, newest first, at most landedLimit (see
+	// landingsOf).
+	Landed []Landing
+	// Relaunched is the relaunch of each task of Landed that answered the
+	// blocking brief gaps of a closed task, in Landed's order; read only with
+	// a ledger (see relaunchesOf).
+	Relaunched []Relaunch
 	// Questions are the open decisions, one line each (see QuestionLines).
 	Questions []string
 	// Asked is when each question in Questions was asked, index for index;
@@ -276,6 +283,7 @@ func buildWith(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, e
 		now = time.Now()
 	}
 	snap.LandedToday = landedToday(events, now)
+	snap.Landed = landingsOf(tasks, events)
 	snap.Providers = providersOf(runs, events, now)
 	capProviders(snap.Providers, opts.Models)
 	if opts.Usage != nil && len(snap.Providers) > 0 {
@@ -290,6 +298,7 @@ func buildWith(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, e
 		snap.Questions, snap.Asked = loadQuestions(l)
 		snap.SeatOdd = loadSeatOdd(l, roles, now)
 		snap.ApplyLock = loadApplyLock(l, now)
+		snap.Relaunched = relaunchesOf(l, tasks, snap.Landed)
 		if waits := seatWaits(l, roles); len(waits) > 0 {
 			snap.Groups[0].Waits = waits
 			snap.Empty = false
