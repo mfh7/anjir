@@ -17,6 +17,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/claude"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/httpget"
+	"github.com/mfh7/anjir/v2/internal/quota/internal/provtable"
 )
 
 // quotaServer answers every request with one fixture body and records the calls
@@ -116,10 +117,22 @@ func TestKenariFetcherLines(t *testing.T) {
 	}
 }
 
-func TestZaiFetcherLines(t *testing.T) {
+// tableAt is the built-in table reader of provider name, reading url.
+func tableAt(t *testing.T, name, url string) Fetcher {
+	t.Helper()
+	ps, err := provtable.Defaults()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := ps[name]
+	p.URL = url
+	return TableFetcher(nil, p)
+}
+
+func TestZaiTableLines(t *testing.T) {
 	ctx := context.Background()
 	srv := newQuotaServer(t, zaiBody)
-	lines, err := ZaiFetcher(srv.srv.Client(), srv.srv.URL)(ctx, Credential{Provider: "zai", Harness: "pi", Account: "pi", Token: "z-test"})
+	lines, err := tableAt(t, "zai", srv.srv.URL)(ctx, Credential{Provider: "zai", Harness: "pi", Account: "pi", Token: "z-test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +173,7 @@ func TestNewBuiltinReadsPiLane(t *testing.T) {
 		return ""
 	}
 	b.Now = func() time.Time { return testNow }
-	b.Fetchers = map[string]Fetcher{"zai": ZaiFetcher(srv.srv.Client(), srv.srv.URL)}
+	b.Fetchers = map[string]Fetcher{"zai": tableAt(t, "zai", srv.srv.URL)}
 
 	ctx := context.Background()
 	r, checked, err := b.Read(ctx, config.Lane{Harness: "pi", Model: "zai/glm-5.3"})
@@ -186,7 +199,7 @@ func TestNewBuiltinNoCrossHarness(t *testing.T) {
 	b := NewBuiltin(home, Settings{})
 	b.Getenv = func(string) string { return "z-test" }
 	b.Now = func() time.Time { return testNow }
-	b.Fetchers = map[string]Fetcher{"zai": ZaiFetcher(srv.srv.Client(), srv.srv.URL)}
+	b.Fetchers = map[string]Fetcher{"zai": tableAt(t, "zai", srv.srv.URL)}
 
 	_, checked, err := b.Read(context.Background(), config.Lane{Harness: "opencode", Model: "zai/glm-5.3"})
 	if !checked || !errors.Is(err, ErrNoKey) {

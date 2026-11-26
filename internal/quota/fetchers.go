@@ -13,7 +13,6 @@ import (
 	"github.com/mfh7/anjir/v2/internal/quota/internal/kenari"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/liveness"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/provtable"
-	"github.com/mfh7/anjir/v2/internal/quota/internal/zai"
 )
 
 // KenariFetcher reads the kenari quota endpoint with the credential's key. A
@@ -38,33 +37,6 @@ func KenariFetcher(client *http.Client, url string) Fetcher {
 				Resets:       w.Resets,
 				ReadAt:       readAt,
 				Source:       "api",
-			})
-		}
-		return lines, nil
-	}
-}
-
-// ZaiFetcher reads the z.ai quota endpoint with the credential's key. A nil
-// client means httpget's client with a 15 second timeout.
-func ZaiFetcher(client *http.Client, url string) Fetcher {
-	return func(ctx context.Context, c Credential) ([]Line, error) {
-		windows, err := zai.Read(ctx, client, url, c.Token)
-		if err != nil {
-			return nil, err
-		}
-		readAt := time.Now()
-		lines := make([]Line, 0, len(windows))
-		for _, w := range windows {
-			lines = append(lines, Line{
-				Lane:    "zai",
-				Account: c.Account,
-				Window:  w.Name,
-				Used:    w.Used,
-				Limit:   w.Limit,
-				HasUsed: true,
-				Resets:  w.Resets,
-				ReadAt:  readAt,
-				Source:  "api",
 			})
 		}
 		return lines, nil

@@ -12,7 +12,6 @@ import (
 	"github.com/mfh7/anjir/v2/internal/quota/internal/chatgpt"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/claude"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/kenari"
-	"github.com/mfh7/anjir/v2/internal/quota/internal/zai"
 )
 
 func TestDefaultsMatchTodaysFetchers(t *testing.T) {
@@ -27,7 +26,7 @@ func TestDefaultsMatchTodaysFetchers(t *testing.T) {
 		"anthropic": {"claude", claude.URL, map[string]string{"Authorization": "Bearer {token}"}},
 		"openai":    {"chatgpt", chatgpt.URL, map[string]string{"Authorization": "Bearer {token}", "ChatGPT-Account-Id": "{account_id}"}},
 		"kenari":    {"kenari", kenari.URL, map[string]string{"authorization": "Bearer {token}"}},
-		"zai":       {"zai", zai.URL, map[string]string{"Authorization": "{token}"}},
+		"zai":       {"zai", "https://api.z.ai/api/monitor/usage/quota/limit", map[string]string{"Authorization": "{token}"}},
 	}
 	if len(ps) != len(want) {
 		t.Fatalf("providers = %v, want %d", slices.Sorted(maps.Keys(ps)), len(want))

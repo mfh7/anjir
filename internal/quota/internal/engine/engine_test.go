@@ -16,7 +16,6 @@ import (
 	"github.com/mfh7/anjir/v2/internal/quota/internal/httpget"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/kenari"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/provtable"
-	"github.com/mfh7/anjir/v2/internal/quota/internal/zai"
 )
 
 func provider(t *testing.T, name string) provtable.Provider {
@@ -37,25 +36,21 @@ func sec(ts time.Time) time.Time {
 }
 
 // TestParseMatchesTodaysParsers feeds one literal body per built-in provider
-// to the engine and to today's parser of that provider, and wants the same
-// windows.
+// to the engine and wants the windows today's parser of that provider reads;
+// zai's are literals, the windows its removed parser read.
 func TestParseMatchesTodaysParsers(t *testing.T) {
 	zaiBody := `{"data":{"limits":[{"unit":3,"number":5,"currentValue":120,"usage":2000,"nextResetTime":1764150000000},{"unit":6,"number":1,"currentValue":10004.7,"usage":10000},{"unit":9,"number":2,"currentValue":1,"usage":2,"nextResetTime":"x"}]}}`
 	kenariBody := `{"plan":{"windows":{"week":{"used_rp":10,"remaining_rp":90,"resets_at":"2026-12-02T18:03:17Z"},"month":{"used_rp":5.9,"remaining_rp":0,"resets_at":null},"day":{"used_rp":1,"remaining_rp":3}}}}`
 	openaiBody := `{"rate_limit":{"primary_window":{"used_percent":12.5,"reset_at":1764180000},"secondary_window":{"used_percent":0,"reset_at":null}}}`
 	claudeBody := `{"five_hour":{"utilization":18,"resets_at":"2026-11-26T13:49:59.123+07:00"},"seven_day":{"utilization":39.5,"resets_at":null}}`
 
-	var want []Window
-	zw, err := zai.Parse([]byte(zaiBody))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, w := range zw {
-		want = append(want, Window{Name: w.Name, Used: w.Used, Limit: w.Limit, HasUsed: true, Resets: sec(w.Resets)})
-	}
-	check(t, "zai", zaiBody, want)
+	check(t, "zai", zaiBody, []Window{
+		{Name: "5h", Used: 120, Limit: 2000, HasUsed: true, Resets: time.UnixMilli(1764150000000).UTC()},
+		{Name: "1wk", Used: 10004, Limit: 10000, HasUsed: true},
+		{Name: "u9x2", Used: 1, Limit: 2, HasUsed: true},
+	})
 
-	want = nil
+	var want []Window
 	kw, err := kenari.Parse([]byte(kenariBody))
 	if err != nil {
 		t.Fatal(err)
