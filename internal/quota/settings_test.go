@@ -109,7 +109,7 @@ tokn = "x"
 	}
 	want := []string{
 		`path: unknown key "foo" at the top level: it takes cmd and [credential.<provider>.<harness>]`,
-		`path: unknown key "tokn" in [credential.openai.pi]: it takes file, token, expires, key_file, env or config_dirs`,
+		`path: unknown key "tokn" in [credential.openai.pi]: it takes file, token, expires, type, account_id, key_file, env or config_dirs`,
 	}
 	for i := range want {
 		want[i] = strings.Replace(want[i], "path:", path+":", 1)

@@ -14,7 +14,8 @@ import (
 
 // CredentialSource is one [credential.<provider>.<harness>] table: where the
 // credential of that pair comes from. Exactly one kind of value is used:
-// file with token, key_file, env, or config_dirs.
+// file with token, which may also name type and account_id, key_file, env, or
+// config_dirs.
 type CredentialSource struct {
 	File       string   `toml:"file"`
 	Token      string   `toml:"token"`
@@ -26,13 +27,15 @@ type CredentialSource struct {
 	// from the environment, or a leading !command. It comes from a built-in
 	// source only, never from quota.toml, so the file cannot turn it on.
 	PiKey bool `toml:"-"`
-	// TypeAt is the dotted path of pi's auth.json credential type. Only
-	// "oauth" carries a plan quota, so a source that names it refuses any
-	// other kind. Built-in sources only, like PiKey.
-	TypeAt string `toml:"-"`
-	// AccountIDAt is the dotted path of the ChatGPT account id the usage
-	// request names. Built-in sources only, like PiKey.
-	AccountIDAt string `toml:"-"`
+	// TypeAt is the dotted path of the credential type in the file. A source
+	// that names it takes only "oauth": an "api_key" is ErrAPIKey, and any
+	// other kind or a non-string value is refused. It goes with file and
+	// token only.
+	TypeAt string `toml:"type"`
+	// AccountIDAt is the dotted path of the ChatGPT account id in the file;
+	// the usage request sends it as ChatGPT-Account-Id. It goes with file and
+	// token only.
+	AccountIDAt string `toml:"account_id"`
 }
 
 // Settings is the per-user quota file: the quota command override and the
@@ -77,7 +80,7 @@ func LoadSettings(home string) (Settings, []string, error) {
 // in.
 func unknownKeyWarning(path string, k toml.Key) string {
 	if len(k) >= 4 && k[0] == "credential" {
-		return fmt.Sprintf("%s: unknown key %q in [credential.%s.%s]: it takes file, token, expires, key_file, env or config_dirs", path, k[len(k)-1], k[1], k[2])
+		return fmt.Sprintf("%s: unknown key %q in [credential.%s.%s]: it takes file, token, expires, type, account_id, key_file, env or config_dirs", path, k[len(k)-1], k[1], k[2])
 	}
 	return fmt.Sprintf("%s: unknown key %q at the top level: it takes cmd and [credential.<provider>.<harness>]", path, k[len(k)-1])
 }

@@ -704,12 +704,36 @@ func TestLookupOpenAINoCrossHarness(t *testing.T) {
 	}
 }
 
-func TestLookupSourceFieldsNotInQuotaToml(t *testing.T) {
-	// type_at and account_id_at are built-in-only fields: a user's keys of
-	// those names warn and cannot set them.
+func TestLookupSourceFieldsFromQuotaToml(t *testing.T) {
 	home := t.TempDir()
-	path := writeQuotaFile(t, home, "[credential.openai.codex]\nfile = \"~/tok.json\"\ntoken = \"tokens.access_token\"\ntype_at = \"tokens.type\"\naccount_id_at = \"tokens.account_id\"\n")
+	writeQuotaFile(t, home, "[credential.openai.pi]\nfile = \"~/b.json\"\ntoken = \"tokens.access_token\"\naccount_id = \"tokens.account_id\"\n")
+	writeFixture(t, filepath.Join(home, "b.json"), `{"tokens":{"access_token":"b-test","account_id":" acct-b "}}`)
+	// Both built-in logins hold another token: the table reads neither.
+	writePiAuth(t, home, piAuthDoc)
+	writeCodexAuth(t, home, codexAuthDoc)
+
 	s, warnings, err := LoadSettings(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(warnings) != 0 {
+		t.Fatalf("warnings = %v, want none", warnings)
+	}
+	creds, err := s.Lookup("openai", "pi", DefaultSources(home), nil, fixedNow())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(creds) != 1 || creds[0].Token != "b-test" || creds[0].AccountID != "acct-b" || creds[0].Account != "pi" {
+		t.Fatalf("got %+v, want the table's token with the trimmed account id on account pi", creds)
+	}
+	if !noSecret(creds[0].Token+creds[0].AccountID, "p-test", "c-test", "acct-test") {
+		t.Fatalf("got the built-in login instead of the table: %+v", creds)
+	}
+
+	// The old key names are unknown keys, and still read no account id.
+	home = t.TempDir()
+	path := writeQuotaFile(t, home, "[credential.openai.codex]\nfile = \"~/tok.json\"\ntoken = \"tokens.access_token\"\ntype_at = \"tokens.type\"\naccount_id_at = \"tokens.account_id\"\n")
+	s, warnings, err = LoadSettings(home)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -727,15 +751,91 @@ func TestLookupSourceFieldsNotInQuotaToml(t *testing.T) {
 		}
 	}
 
-	// The user's table still wins whole over the built-in codex source, and
-	// with no way to name the account id it reads none.
 	writeFixture(t, filepath.Join(home, "tok.json"), `{"tokens":{"access_token":"from-table","account_id":"acct-test"}}`)
 	writeCodexAuth(t, home, `{"tokens":{"access_token":"from-codex","account_id":"acct-test"}}`)
-	creds, err := s.Lookup("openai", "codex", DefaultSources(home), nil, fixedNow())
+	creds, err = s.Lookup("openai", "codex", DefaultSources(home), nil, fixedNow())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(creds) != 1 || creds[0].Token != "from-table" || creds[0].AccountID != "" {
 		t.Fatalf("got %+v, want the table's token and no account id", creds)
+	}
+}
+
+func TestLookupTableTypePath(t *testing.T) {
+	const secret, kind = "b-test", "bearer"
+	cases := []struct {
+		name     string
+		doc      string
+		wantErr  error
+		wantText string // the exact text, with FILE for b.json's path
+	}{
+		{name: "oauth", doc: `{"openai":{"type":"oauth","access":"` + secret + `"}}`},
+		{name: "no type", doc: `{"openai":{"access":"` + secret + `"}}`},
+		{
+			name:     "an api key",
+			doc:      `{"openai":{"type":"api_key","access":"` + secret + `"}}`,
+			wantErr:  ErrAPIKey,
+			wantText: "openai via pi: api key, no plan quota",
+		},
+		{
+			name:     "another kind",
+			doc:      `{"openai":{"type":"` + kind + `","access":"` + secret + `"}}`,
+			wantErr:  ErrNoKey,
+			wantText: "openai via pi: openai.type in FILE is not oauth",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			file := writeFixture(t, filepath.Join(home, "b.json"), tc.doc)
+			writeQuotaFile(t, home, "[credential.openai.pi]\nfile = \"~/b.json\"\ntoken = \"openai.access\"\ntype = \"openai.type\"\n")
+			s := loadSettingsFor(t, home)
+			creds, err := s.Lookup("openai", "pi", DefaultSources(home), nil, fixedNow())
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) {
+					t.Fatalf("got %v, want %v", err, tc.wantErr)
+				}
+				if got, want := err.Error(), strings.ReplaceAll(tc.wantText, "FILE", file); got != want {
+					t.Fatalf("got %q, want %q", got, want)
+				}
+				if !noSecret(err.Error(), secret, kind) {
+					t.Fatalf("the error text holds a value: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(creds) != 1 || creds[0].Token != secret || creds[0].AccountID != "" || creds[0].Account != "pi" {
+				t.Fatalf("got %+v, want token %q on account pi", creds, secret)
+			}
+		})
+	}
+}
+
+func TestLookupTableFieldsNeedFile(t *testing.T) {
+	const want = "openai via pi: [credential.openai.pi] takes type and account_id only with file and token"
+	cases := []struct{ name, table string }{
+		{"account_id with env", "env = \"B_KEY\"\naccount_id = \"tokens.account_id\"\n"},
+		{"type with key_file", "key_file = \"~/b.key\"\ntype = \"openai.type\"\n"},
+		{"account_id without token", "file = \"~/b.json\"\naccount_id = \"tokens.account_id\"\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			writeQuotaFile(t, home, "[credential.openai.pi]\n"+tc.table)
+			s := loadSettingsFor(t, home)
+			creds, err := s.Lookup("openai", "pi", DefaultSources(home), nil, fixedNow())
+			if !errors.Is(err, ErrNoKey) {
+				t.Fatalf("got %v (%+v), want ErrNoKey", err, creds)
+			}
+			if err.Error() != want {
+				t.Fatalf("got %q, want %q", err.Error(), want)
+			}
+			if !noSecret(err.Error(), "b-test", "acct-b", "B_KEY") {
+				t.Fatalf("the error text holds a value: %v", err)
+			}
+		})
 	}
 }

@@ -87,6 +87,10 @@ func (src CredentialSource) resolve(provider, harness string, getenv func(string
 	keySet := src.KeyFile != ""
 	envSet := src.Env != ""
 	dirsSet := len(src.ConfigDirs) > 0
+	// type and account_id shape a file read; any other kind refuses them.
+	if (src.TypeAt != "" || src.AccountIDAt != "") && !(fileSet && tokenSet && !keySet && !envSet && !dirsSet) {
+		return nil, errf(ErrNoKey, nil, "%s via %s: [credential.%s.%s] takes type and account_id only with file and token", provider, harness, provider, harness)
+	}
 	switch {
 	case fileSet && tokenSet && !keySet && !envSet && !dirsSet:
 		return src.fromFile(provider, harness, getenv, now)

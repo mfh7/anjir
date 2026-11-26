@@ -945,3 +945,70 @@ func TestNewBuiltinCodexTableIsolation(t *testing.T) {
 		t.Fatalf("machine: server saw %v, want the table's token then the Codex login", got)
 	}
 }
+
+// TestNewBuiltinPiTableAccountID: a [credential.openai.pi] table that names its
+// own file, token path and account-id path reads account B's quota, not the
+// built-in Codex login of account A.
+func TestNewBuiltinPiTableAccountID(t *testing.T) {
+	ctx := context.Background()
+	home := openAIHome(t)
+	writeFixture(t, filepath.Join(home, "b.json"), `{"tokens":{"access_token":"b-test","account_id":"acct-b"}}`)
+	writeQuotaFile(t, home, "[credential.openai.pi]\nfile = \"~/b.json\"\ntoken = \"tokens.access_token\"\naccount_id = \"tokens.account_id\"\n")
+	s := loadSettingsFor(t, home)
+	srv := newOpenAIServer(t, http.StatusOK, openAIBody)
+	builtin := func() *Builtin {
+		b := NewBuiltin(home, s)
+		b.Now = func() time.Time { return testNow }
+		b.Fetchers = map[string]Fetcher{"openai": OpenAIFetcher(srv.srv.Client(), srv.srv.URL, "")}
+		return b
+	}
+
+	// The pi lane reads through the table: the table's token and account id,
+	// and account A's Codex login is never sent for pi.
+	b := builtin()
+	if _, checked, err := b.Read(ctx, config.Lane{Harness: "pi", Model: "openai/gpt-6.1-sol"}); err != nil || !checked {
+		t.Fatalf("checked %v err %v", checked, err)
+	}
+	calls := srv.seen()
+	if len(calls) != 1 {
+		t.Fatalf("server saw %d calls, want one", len(calls))
+	}
+	if c := calls[0]; c.auth != "Bearer b-test" || len(c.acct) != 1 || c.acct[0] != "acct-b" {
+		t.Fatalf("server saw %+v, want Bearer b-test with account acct-b", c)
+	}
+
+	// A fresh reader shows the table's pi account on the machine rows, and the
+	// call that carries the table's account id carries the table's token.
+	srv.calls = nil
+	b = builtin()
+	var five []Line
+	for _, l := range b.Machine(ctx) {
+		if l.Lane == "chatgpt" && l.Window == "5h" {
+			five = append(five, l)
+		}
+	}
+	seenPi := false
+	for _, l := range five {
+		switch l.Account {
+		case "pi":
+			seenPi = true
+		case "pi:codex-login":
+			t.Fatalf("rows = %+v, want the table's own pi account, not the borrowed login", five)
+		}
+	}
+	if !seenPi {
+		t.Fatalf("rows = %+v, want a chatgpt 5h row on account pi", five)
+	}
+	found := false
+	for _, c := range srv.seen() {
+		if len(c.acct) == 1 && c.acct[0] == "acct-b" {
+			found = true
+			if c.auth != "Bearer b-test" {
+				t.Fatalf("server saw %+v, want the table's token with the table's account id", c)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("server saw %+v, want one call with account acct-b", srv.seen())
+	}
+}
