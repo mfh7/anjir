@@ -40,12 +40,21 @@ func (a *App) Continue(ctx context.Context, repo, id string, dryRun bool, lane f
 	if a.quotaOK, err = a.checkQuotaOKAs(l, prefix, "continue"); err != nil {
 		return err
 	}
+	// The answer that lets a task stopped by its size go on reads the ledger
+	// only: a dry run checks it too and marks nothing.
+	sizeID, err := a.checkSizeOK(l, continueSizePrefix(id), "continue")
+	if err != nil {
+		return err
+	}
 	opts, err := a.continueOptions(ctx, l, p, id, lane)
 	if err != nil {
 		if dryRun {
 			return err
 		}
 		return a.askUnderAs(repo, l, prefix, err, "continue "+id+" again")
+	}
+	if sizeID > 0 {
+		opts.SizeOK = fmt.Sprintf("D-%d", sizeID)
 	}
 	if !dryRun {
 		opts.QuotaCheck = a.continueQuota(repo, l, p, id)
@@ -58,12 +67,14 @@ func (a *App) Continue(ctx context.Context, repo, id string, dryRun bool, lane f
 	line, err := flow.ContinueWith(ctx, d, repo, p, id, dryRun, opts)
 	if !dryRun {
 		// Notify only for a continue this process claimed: every refusal returns
-		// before the claim, and a lost claim leaves the winner's pid stored.
+		// before the claim, and a lost claim leaves the winner's pid stored. The
+		// size answer is marked used on the same test.
 		pid := os.Getpid()
 		if d.PID != nil {
 			pid = d.PID()
 		}
 		if stored, ok, perr := l.ClientPID(id); perr == nil && ok && stored == pid {
+			a.markSizeOK(l, id, sizeID)
 			a.notifyResultIn(ctx, hc, l, repo, id)
 		}
 	}

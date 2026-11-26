@@ -38,8 +38,11 @@ type Deps struct {
 	// landApply marks an apply-mode run: the checkout may start dirty, the guard
 	// watches the task's own paths, and the task goes ready at the land stage.
 	landApply bool
-	Git       Git
-	Herdr     Herdr
+	// storeRequest rewrites a task's stored request; nil means
+	// d.Ledger.SetTaskRequest. A test replaces it to fail a store.
+	storeRequest func(id, requestJSON, worktree string) error
+	Git          Git
+	Herdr        Herdr
 	// ArchitectNotify sends one line to the architect seat; nil means the project
 	// has no architect seat.
 	ArchitectNotify func(ctx context.Context, line string) error

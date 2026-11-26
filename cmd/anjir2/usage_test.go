@@ -122,3 +122,13 @@ func TestUsageListsContinueQuotaOK(t *testing.T) {
 		t.Errorf("usage lacks %q:\n%s", want, usage)
 	}
 }
+
+// TestUsageListsContinueSizeOK: the continue line names --size-ok after
+// --quota-ok, and its text says what the flag continues.
+func TestUsageListsContinueSizeOK(t *testing.T) {
+	for _, want := range []string{"[--quota-ok D-n] [--size-ok D-n]", "continues a task stopped by its size"} {
+		if !strings.Contains(usage, want) {
+			t.Errorf("usage lacks %q:\n%s", want, usage)
+		}
+	}
+}

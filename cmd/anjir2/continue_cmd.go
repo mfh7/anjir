@@ -18,8 +18,8 @@ func init() {
 
 // usageContinue is the one line a bad continue command line returns: one task
 // id, an optional --dry-run or --detach, the reviewer lane change with its
-// decision, and the user's own answer to a quota question.
-const usageContinue = "usage: anjir2 continue T-n [--dry-run] [--detach] [--reviewer-harness H] [--reviewer-model M] [--reviewer-effort E] [--decision D-n] [--quota-ok D-n]"
+// decision, and the user's own answers to a quota and a size question.
+const usageContinue = "usage: anjir2 continue T-n [--dry-run] [--detach] [--reviewer-harness H] [--reviewer-model M] [--reviewer-effort E] [--decision D-n] [--quota-ok D-n] [--size-ok D-n]"
 
 // continueApp builds the App cmdContinue runs on; a test replaces it so the
 // command runs in process without a herdr.
@@ -46,6 +46,7 @@ type continueFlags struct {
 	harness, model, effort *string
 	decision               *string
 	quotaOK                *string
+	sizeOK                 *string
 }
 
 // newContinueFlagSet defines the continue command's flags once, so a test
@@ -60,6 +61,7 @@ func newContinueFlagSet() (*flag.FlagSet, *continueFlags) {
 	f.effort = fs.String("reviewer-effort", "", "the new reviewer effort")
 	f.decision = fs.String("decision", "", "the decision that backs the lane change")
 	f.quotaOK = fs.String("quota-ok", "", "the user's answer (D-n) to the quota question of this continue: it continues although the lane is under its quota ask line")
+	f.sizeOK = fs.String("size-ok", "", "the user's or a delegate's answer (D-n) that lets a task stopped by its size go on; its question starts size: continue T-n:")
 	return fs, f
 }
 
@@ -91,7 +93,7 @@ func cmdContinue(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	opts := app.Opts{Decision: *f.decision, QuotaOK: strings.TrimSpace(*f.quotaOK), BuiltinQuota: builtinQuota()}
+	opts := app.Opts{Decision: *f.decision, QuotaOK: strings.TrimSpace(*f.quotaOK), SizeOK: strings.TrimSpace(*f.sizeOK), BuiltinQuota: builtinQuota()}
 	if *f.detach {
 		err := continueDetach(opts).DetachContinue(ctx, repo, strings.TrimSpace(pos[0]), childArgv("continue", fs, pos), os.Stdout, os.Stderr)
 		var exit *app.ChildExitError

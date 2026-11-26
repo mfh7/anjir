@@ -48,6 +48,10 @@ const continueLimit = 3
 // wherever it is read.
 const continueRefused = "continue refused: "
 
+// sizeOKStopRefusal refuses a size answer on a continue whose last stop was
+// neither a size stop nor an outside one: nothing asked that question.
+const sizeOKStopRefusal = "--size-ok continues only a size stop or an outside stop; the last stop of this task was neither"
+
 // ContinueInput is everything PlanContinue reads. It holds no reader and no
 // writer: every fact is a field a test fills.
 type ContinueInput struct {
@@ -79,6 +83,9 @@ type ContinueInput struct {
 	// ReviewerOverride is true when the continue carries a reviewer lane
 	// change; the plan allows one only before the first review verdict.
 	ReviewerOverride bool
+	// SizeOK is true when the continue carries the decision that lets a task
+	// stopped by its size go on.
+	SizeOK bool
 	// TipOnBase is true when the branch holds no commit outside the base.
 	TipOnBase bool
 	// ForkUnknown is true when the merge base of the branch and the base
@@ -142,6 +149,12 @@ func PlanContinue(in ContinueInput) ContinuePlan {
 	default:
 		return refuse("task status %q is not stopped", in.Task.Status)
 	}
+	// A size answer is admitted only on a size stop or an outside one.
+	if in.SizeOK && !crash {
+		if cause, ok := lastCause(in.Events); !ok || (cause != causeOutside && !sizeStopped(in.Events)) {
+			return refuse(sizeOKStopRefusal)
+		}
+	}
 	if plan, applies := planApplyContinue(in, crash); applies {
 		return withReviewerOverride(in, plan)
 	}
@@ -154,8 +167,8 @@ func PlanContinue(in ContinueInput) ContinuePlan {
 		if !ok {
 			return refuse("the last stop recorded no cause; continue only follows an outside stop")
 		}
-		if cause != causeOutside {
-			return refuse("the last stop was not an outside cause (cause: %s)", cause)
+		if reason := stopRefusal(cause, in); reason != "" {
+			return refuse("%s", reason)
 		}
 	}
 	if in.Request.tier() == TierSpec {
@@ -208,6 +221,37 @@ func PlanContinue(in ContinueInput) ContinuePlan {
 	plan := planFromCheckpoint(in, cp)
 	plan.AfterCrash = crash
 	return withReviewerOverride(in, plan)
+}
+
+// stopRefusal is the refusal of a stop that does not continue, "" for one that
+// does: an outside stop always passes, and a size stop passes on a recorded
+// yes, the continue's own or one a crashed client already stored.
+func stopRefusal(cause string, in ContinueInput) string {
+	if cause == causeOutside {
+		return ""
+	}
+	if cause == causeUnset && sizeStopped(in.Events) {
+		if in.SizeOK || in.Request.SizeOK != "" {
+			return ""
+		}
+		return fmt.Sprintf("the last stop was a size stop; continue it only with --size-ok D-n, the user's or a delegate's yes to the question size: continue %s:", in.Task.ID)
+	}
+	return fmt.Sprintf("the last stop was not an outside cause (cause: %s)", cause)
+}
+
+// sizeStopped reports whether the newest stop of a task is its size check: the
+// newest cause is unset and the newest escalate line opens a size stop.
+func sizeStopped(events []ledger.Event) bool {
+	cause, ok := lastCause(events)
+	if !ok || cause != causeUnset {
+		return false
+	}
+	for i := len(events) - 1; i >= 0; i-- {
+		if events[i].Kind == "escalate" {
+			return strings.HasPrefix(events[i].Line, sizePrefix)
+		}
+	}
+	return false
 }
 
 // withReviewerOverride applies the reviewer lane rule to a valid plan: a lane

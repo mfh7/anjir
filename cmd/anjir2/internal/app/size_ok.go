@@ -23,12 +23,15 @@ func runSizePrefix(title string) string {
 	return `size: run "` + line + `":`
 }
 
-// checkSizeOK reads Opts.SizeOK, the answer that lets this ticket's diff go
-// over the project's [size] ticket cap (D-1031 P5 a): it must be an answered
-// decision of the user or of a delegate that asks this run's size question,
-// starts with a yes, and was not used before. The ledger records no delegation
-// (D-978), so a delegate's answer is taken as it is written. It returns the
-// decision id, or 0 when the run carries no answer.
+// continueSizePrefix is the question prefix of a continue's size ask: the
+// decision that lets the task stopped by its size go on.
+func continueSizePrefix(id string) string {
+	return "size: continue " + id + ":"
+}
+
+// checkSizeOK checks Opts.SizeOK against prefix and returns the decision id, or
+// 0 when the command carries none; the ledger records no delegation (D-978), so
+// a delegate's answer is taken as written.
 func (a *App) checkSizeOK(l *ledger.Ledger, prefix, cmd string) (int64, error) {
 	if strings.TrimSpace(a.opts.SizeOK) == "" {
 		return 0, nil
@@ -65,4 +68,18 @@ func (a *App) checkSizeOK(l *ledger.Ledger, prefix, cmd string) (int64, error) {
 		return 0, fmt.Errorf("%s: --size-ok D-%d is already used by %s; every ticket over the cap needs its own answer", cmd, id, v)
 	}
 	return id, nil
+}
+
+// markSizeOK marks the size answer used by id, once the continue stored it in
+// the task's request: an answer refused before the claim, or one whose store
+// failed, stays free for the retry.
+func (a *App) markSizeOK(l *ledger.Ledger, id string, sizeID int64) {
+	if sizeID == 0 {
+		return
+	}
+	stored, err := storedRequest(l, id)
+	if err != nil || stored.SizeOK != fmt.Sprintf("D-%d", sizeID) {
+		return
+	}
+	_ = l.SetSetting(sizeOKKey(sizeID), id)
 }

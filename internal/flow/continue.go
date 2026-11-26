@@ -45,6 +45,10 @@ type ContinueOptions struct {
 	// continue starts and the stage it starts at; nil means no check. A
 	// non-nil error refuses the continue before anything is recorded.
 	QuotaCheck func(ctx context.Context, lane Lane, next ContinueNext) error
+	// SizeOK is the decision ("D-n") that lets a task stopped by its size go
+	// on; empty means none. It is stored in the task's request, so a continue
+	// after it keeps the ticket too.
+	SizeOK string
 }
 
 // ContinueWith is Continue with the reviewer lane change a stopped task may
@@ -84,7 +88,11 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 		r.Seat = d.writerSeat(r)
 	}
 	// A ready task goes to the apply stage, which runs before the events, the
-	// runs and the worktree state are read: its refusals change nothing.
+	// runs and the worktree state are read: its refusals change nothing. A size
+	// answer has nothing to ask there, and nothing may be claimed for it.
+	if task.Status == "ready" && opts.SizeOK != "" {
+		return id, errors.New(continueRefused + sizeOKStopRefusal)
+	}
 	if task.Status == "ready" {
 		return d.applyReady(ctx, repo, p, task, r, worktree, clientPID, dryRun, opts)
 	}
@@ -137,7 +145,7 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 		Tip: tip, Continues: used, ClientDead: clientDead,
 		MainDirty:        mainDirty,
 		ReviewerOverride: opts.Reviewer != (Lane{}), TipOnBase: tipOnBase,
-		ForkUnknown: forkUnknown,
+		ForkUnknown: forkUnknown, SizeOK: opts.SizeOK != "",
 	})
 	if plan.ApplyCrash && !dryRun {
 		t := &taskState{id: id, repo: repo, base: base, branch: task.Branch, dir: worktree, req: r, p: p, runs: newRunBook(d.Ledger)}
@@ -186,6 +194,9 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 	if opts.Reviewer != (Lane{}) {
 		applyReviewerLane(&r, opts.Reviewer, opts.ReviewerAlts, opts.Named, opts.Decision)
 	}
+	if opts.SizeOK != "" {
+		r.SizeOK = opts.SizeOK
+	}
 	t := &taskState{id: id, repo: repo, base: base, branch: task.Branch, dir: worktree, req: r, p: p, runs: newRunBook(d.Ledger)}
 	note := t.noter(d)
 	if opts.Reviewer != (Lane{}) {
@@ -193,8 +204,14 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 		if err := note("dispatch", laneLine); err != nil {
 			return id, t.fail(ctx, d, err.Error(), err)
 		}
-		if err := d.rewriteReviewerLane(id, encoded, worktree, opts.Reviewer, opts.ReviewerAlts, opts.Named, opts.Decision); err != nil {
-			return id, t.fail(ctx, d, fmt.Sprintf("store the reviewer lane: %v", err), outside(err))
+	}
+	if opts.SizeOK != "" || opts.Reviewer != (Lane{}) {
+		if err := d.rewriteRequest(id, encoded, worktree, opts); err != nil {
+			reason := "store the reviewer lane"
+			if opts.SizeOK != "" {
+				reason = "store the size answer"
+			}
+			return id, t.fail(ctx, d, fmt.Sprintf("%s: %v", reason, err), outside(err))
 		}
 	}
 	dispatch := fmt.Sprintf("continue: at %s after an outside stop (%d of %d)", plan.Next, used+1, continueLimit)
@@ -260,20 +277,36 @@ func startLane(r Request, plan ContinuePlan, opts ContinueOptions) (Lane, bool) 
 	return lane, lane.Harness != ""
 }
 
-// rewriteReviewerLane stores the request with the new reviewer lane, its
-// alternatives and the name the continue line gave it, as a run would set them
-// for the request's tier.
-func (d Deps) rewriteReviewerLane(id, encoded, worktree string, lane Lane, alts []Lane, named, decision string) error {
+// rewriteRequest stores the request with the continue's changes: the size
+// answer of the user's or a delegate's yes (D4), and the new reviewer lane
+// with its alternatives and the name the continue line gave it when the
+// continue carries a lane change. Both go into one decoded copy, so a write
+// never starts from the text before the earlier change.
+func (d Deps) rewriteRequest(id, encoded, worktree string, opts ContinueOptions) error {
 	var stored Request
 	if err := json.Unmarshal([]byte(encoded), &stored); err != nil {
 		return err
 	}
-	applyReviewerLane(&stored, lane, alts, named, decision)
+	if opts.SizeOK != "" {
+		stored.SizeOK = opts.SizeOK
+	}
+	if opts.Reviewer != (Lane{}) {
+		applyReviewerLane(&stored, opts.Reviewer, opts.ReviewerAlts, opts.Named, opts.Decision)
+	}
 	out, err := encodeRequest(stored)
 	if err != nil {
 		return err
 	}
-	return d.Ledger.SetTaskRequest(id, out, worktree)
+	return d.storeTaskRequest()(id, out, worktree)
+}
+
+// storeTaskRequest writes a task's stored request: the fake or override d
+// carries, else the ledger.
+func (d Deps) storeTaskRequest() func(id, requestJSON, worktree string) error {
+	if d.storeRequest != nil {
+		return d.storeRequest
+	}
+	return d.Ledger.SetTaskRequest
 }
 
 // applyReviewerLane sets the reviewer lane on a request as a run would: the
