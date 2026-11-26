@@ -143,8 +143,22 @@ func (a *App) runGateCommand(p config.Project, log *os.File, dir, scratchDir str
 	if scratchDir != "" {
 		cmd.Env = append(os.Environ(), "TMPDIR="+scratchDir)
 	}
-	if err := cmd.Start(); err != nil {
+	timedOut, err := runTree(cmd, timeout)
+	switch {
+	case timedOut:
+		return ledger.GateFail, fmt.Sprintf("timeout after %s", timeout)
+	case err != nil:
 		return ledger.GateFail, err.Error()
+	}
+	return ledger.GatePass, ""
+}
+
+// runTree starts cmd and waits for it under timeout. On timeout it stops the
+// whole process tree, waits up to 5 seconds more for it to end, and reports
+// timedOut with no error. Otherwise err is the start or the exit error.
+func runTree(cmd *exec.Cmd, timeout time.Duration) (timedOut bool, err error) {
+	if err := cmd.Start(); err != nil {
+		return false, err
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
@@ -152,17 +166,14 @@ func (a *App) runGateCommand(p config.Project, log *os.File, dir, scratchDir str
 	defer timer.Stop()
 	select {
 	case err := <-done:
-		if err != nil {
-			return ledger.GateFail, err.Error()
-		}
-		return ledger.GatePass, ""
+		return false, err
 	case <-timer.C:
 		killGateTree(cmd.Process.Pid)
 		select {
 		case <-done:
 		case <-time.After(5 * time.Second):
 		}
-		return ledger.GateFail, fmt.Sprintf("timeout after %s", timeout)
+		return true, nil
 	}
 }
 

@@ -41,10 +41,12 @@ const BriefMaxBytes = briefcheck.MaxBytes
 // in the brief, run's own scope findings and warnings, the required tests
 // against the project's test files, the quoted texts of the Pins sections
 // against the test files, the acceptance diff form against the base branch, and
-// the quoted go test commands against the packages that declare their tests.
+// the quoted go test commands against the packages that declare their tests,
+// and last the brief's diff block, applied to the base branch and tested with
+// the project's test_cmd (briefApply).
 // A line that leaves no flags parsed skips the scope, tests, pins and
-// acceptance checks with one skip line each, and reads nothing of the
-// repository.
+// acceptance checks with one skip line each, reads nothing of the repository
+// and applies no diff block.
 //
 // repo is the checkout those checks read; parse is run's own parser, so the
 // launch line is read exactly as `anjir2 run` reads it. The error return is the
@@ -78,6 +80,7 @@ func BriefCheck(repo string, text []byte, parse func(args []string) (BriefLaunch
 	})...)
 	rep.Lines = append(rep.Lines, briefcheck.SizeLine(text, p.TicketLineCap()))
 	rep.Lines = append(rep.Lines, briefPackages(repo, l.Scope, p)...)
+	rep.Lines = append(rep.Lines, briefApply(repo, text, p)...)
 	return rep, nil
 }
 
@@ -240,15 +243,20 @@ func briefPinRepo(repo string, p config.Project) textcheck.Repo {
 // branch: the project's base_branch, else the branch the checkout has now. A
 // checkout with no branch is one finding, and the spans are not read.
 func briefDiffForm(repo string, text []byte, l BriefLaunch, p config.Project) []briefcheck.Line {
-	branch := p.BaseBranch
-	if branch == "" {
-		current, err := gitx.CurrentBranch(repo)
-		if err != nil {
-			return []briefcheck.Line{{Tag: briefcheck.TagFail, Text: "acceptance: no base branch: " + err.Error()}}
-		}
-		branch = current
+	branch, err := briefBase(repo, p)
+	if err != nil {
+		return []briefcheck.Line{{Tag: briefcheck.TagFail, Text: "acceptance: no base branch: " + err.Error()}}
 	}
 	return textcheck.DiffForm(text, l.Line, branch)
+}
+
+// briefBase is the branch a brief is checked against: the project's
+// base_branch, else the branch the checkout has now.
+func briefBase(repo string, p config.Project) (string, error) {
+	if p.BaseBranch != "" {
+		return p.BaseBranch, nil
+	}
+	return gitx.CurrentBranch(repo)
 }
 
 // BriefOverSize is the report of a brief over BriefMaxBytes: the file is not

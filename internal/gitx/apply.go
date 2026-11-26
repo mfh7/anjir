@@ -184,3 +184,14 @@ func WorkTreeTree(repo string) (string, error) {
 	}
 	return strings.TrimSpace(string(out)), nil
 }
+
+// ApplyPatch applies the patch file at patch to the working tree of dir with
+// git apply, which changes nothing when any part of the patch does not apply.
+// Under test dir must be inside the temp directory.
+func ApplyPatch(dir, patch string) error {
+	if err := guardWrites(dir); err != nil {
+		return err
+	}
+	_, err := run(dir, "apply", patch)
+	return err
+}
