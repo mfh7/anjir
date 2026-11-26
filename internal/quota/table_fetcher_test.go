@@ -42,6 +42,44 @@ var tableBodies = map[string][]string{
 		`{"plan":`,
 		`nonsense`,
 	},
+	"anthropic": {
+		claudeBody,
+		`{"five_hour":{"utilization":9,"resets_at":"2026-12-01T00:00:00Z"}}`,
+		`{"seven_day":{"utilization":35.5}}`,
+		`{"five_hour":{"utilization":0,"resets_at":null}}`,
+		`{"five_hour":{"utilization":1,"resets_at":""}}`,
+		`{"five_hour":{"utilization":1,"resets_at":0}}`,
+		`{"five_hour":{"utilization":1,"resets_at":0.0e5}}`,
+		`{"five_hour":{"utilization":1,"resets_at":false}}`,
+		`{"five_hour":{"utilization":1,"resets_at":true}}`,
+		`{"five_hour":{"utilization":1,"resets_at":5}}`,
+		`{"five_hour":{"utilization":1,"resets_at":"soon"}}`,
+		`{"five_hour":{"utilization":1,"resets_at":"2026-12-01T00:00:00.581253+07:00"}}`,
+		`{"five_hour":{"utilization":1,"resets_at":"0000-12-31T23:00:00-02:00"}}`,
+		`{"five_hour":{"utilization":1,"resets_at":"9999-12-31T23:00:00-02:00"}}`,
+		`{"five_hour":{"utilization":1,"resets_at":[1]}}`,
+		`{"five_hour":{"utilization":1,"resets_at":{}}}`,
+		`{"five_hour":{"resets_at":"2026-12-01T00:00:00Z"}}`,
+		`{"five_hour":{"utilization":null}}`,
+		`{"five_hour":{"utilization":"9"}}`,
+		`{"five_hour":{"utilization":true}}`,
+		`{"five_hour":{"utilization":[9]}}`,
+		`{"five_hour":{"utilization":1e400}}`,
+		`{"five_hour":{"utilization":-5}}`,
+		`{"five_hour":{"utilization":150}}`,
+		`{"five_hour":5}`,
+		`{"five_hour":null}`,
+		`{"five_hour":[]}`,
+		`{"five_hour":{}}`,
+		`{"seven_day_opus":{"utilization":1}}`,
+		`{}`,
+		`[]`,
+		`null`,
+		`5`,
+		``,
+		`{"five_hour":`,
+		`nonsense`,
+	},
 	"openai": {
 		openAIBody,
 		`{"rate_limit":{"primary_window":{"used_percent":40,"reset_at":1796083200}}}`,
@@ -126,9 +164,10 @@ func TestTableFetcherMatchesOldFetchers(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := map[string]func(url string) Fetcher{
-		"kenari": func(url string) Fetcher { return KenariFetcher(nil, url) },
-		"openai": func(url string) Fetcher { return OpenAIFetcher(nil, url, "") },
-		"zai":    func(url string) Fetcher { return ZaiFetcher(nil, url) },
+		"kenari":    func(url string) Fetcher { return KenariFetcher(nil, url) },
+		"anthropic": func(url string) Fetcher { return claudeAPI(nil, url) },
+		"openai":    func(url string) Fetcher { return OpenAIFetcher(nil, url, "") },
+		"zai":       func(url string) Fetcher { return ZaiFetcher(nil, url) },
 	}
 	for name, bodies := range tableBodies {
 		for _, body := range bodies {
@@ -175,6 +214,10 @@ func TestTableFetcherKnownDifferences(t *testing.T) {
 		{"zai", `{"data":{"limits":[{"unit":5,"number":[1, 2],"usage":1,"currentValue":0}]}}`, "u5x[1,2]"},
 		{"zai", `{"data":{"limits":[{"unit":5,"number":{"a": 1},"usage":1,"currentValue":0}]}}`, `u5x{"a":1}`},
 		{"zai", `{"data":{"limits":[{"unit":"a\u00e9","number":2,"usage":1,"currentValue":0}]}}`, `u"aé"x2`},
+		// A reset number that underflows to zero is no reset time, as v1 reads
+		// it; today's anthropic parser refuses it (D-1332).
+		{"anthropic", `{"five_hour":{"utilization":1,"resets_at":1e-999}}`, "5h"},
+		{"anthropic", `{"five_hour":{"utilization":1,"resets_at":-1e-999}}`, "5h"},
 	}
 	for _, c := range cases {
 		srv := newQuotaServer(t, c.body)
@@ -187,9 +230,9 @@ func TestTableFetcherKnownDifferences(t *testing.T) {
 	}
 }
 
-// recordTransport answers every request with the body of its host and records
-// the URL, the Authorization header and any ChatGPT-Account-Id header of each
-// request. A status of 0 is 200.
+// recordTransport answers every request with the body of its host and path,
+// else of its host, and records the URL, the Authorization header and any
+// ChatGPT-Account-Id header of each request. A status of 0 is 200.
 type recordTransport struct {
 	bodies map[string]string
 	status int
@@ -208,7 +251,7 @@ func (rt *recordTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	return &http.Response{
 		StatusCode: status,
-		Body:       io.NopCloser(strings.NewReader(rt.bodies[r.URL.Host])),
+		Body:       io.NopCloser(strings.NewReader(rt.body(r))),
 		Header:     http.Header{},
 		Request:    r,
 	}, nil
@@ -265,6 +308,14 @@ func TestBuiltinTableFetcherErrors(t *testing.T) {
 	}
 }
 
+// body is the answer to r: by host and path, else by host.
+func (rt *recordTransport) body(r *http.Request) string {
+	if b, ok := rt.bodies[r.URL.Host+r.URL.Path]; ok {
+		return b
+	}
+	return rt.bodies[r.URL.Host]
+}
+
 // TestDefaultOpenAIReadsTheTable: the default openai fetcher sends the table's
 // URL and both headers, and parses with the engine (its error text names openai).
 func TestDefaultOpenAIReadsTheTable(t *testing.T) {
@@ -312,5 +363,68 @@ func TestDefaultOpenAIRolloutFallback(t *testing.T) {
 	_, err = fetch(context.Background(), Credential{Harness: "pi", Account: "pi", Token: "p-key"})
 	if err == nil || Reason(err) != "HTTP 401" {
 		t.Errorf("pi lane: err %v, want the HTTP 401", err)
+	}
+}
+
+// TestDefaultAnthropicReadsTheTable: a token credential (no config dir, so no
+// login and no gate) reads the table's URL and header with the engine (its
+// error text names anthropic).
+func TestDefaultAnthropicReadsTheTable(t *testing.T) {
+	rt := &recordTransport{bodies: map[string]string{"api.anthropic.com": claudeBody}}
+	saved := http.DefaultTransport
+	http.DefaultTransport = rt
+	t.Cleanup(func() { http.DefaultTransport = saved })
+	fetch := DefaultFetchers(t.TempDir())["anthropic"]
+	lines, err := fetch(context.Background(), Credential{Harness: "claude", Account: "claude", Token: "a-key"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, l := range lines {
+		got = append(got, fmt.Sprintf("%s %s %g %s", l.Lane, l.Window, l.UsedPct, l.Source))
+	}
+	want := []string{"claude 5h 9 api", "claude 1wk 35.5 api"}
+	seen := []string{"https://api.anthropic.com/api/oauth/usage Bearer a-key"}
+	if !slices.Equal(got, want) || !slices.Equal(rt.seen, seen) {
+		t.Errorf("lines %q, requests %q; want %q and %q", got, rt.seen, want, seen)
+	}
+	rt.bodies["api.anthropic.com"] = `{"five_hour":{}}`
+	_, err = fetch(context.Background(), Credential{Harness: "claude", Token: "a-key"})
+	if want := "anthropic utilization is missing: response is not the expected shape"; err == nil || err.Error() != want {
+		t.Errorf("window without utilization: err %v, want %q", err, want)
+	}
+}
+
+// TestDefaultAnthropicLogsInThroughGate: a profile credential reads its login
+// from the config dir (the Keychain refuses under test), asks the profile
+// endpoint through the gate, then reads the usage with the same login; a
+// config dir that does not exist is no-key and sends nothing.
+func TestDefaultAnthropicLogsInThroughGate(t *testing.T) {
+	rt := &recordTransport{bodies: map[string]string{
+		"api.anthropic.com/api/oauth/profile": activeProfileBody,
+		"api.anthropic.com/api/oauth/usage":   claudeBody,
+	}}
+	saved := http.DefaultTransport
+	http.DefaultTransport = rt
+	t.Cleanup(func() { http.DefaultTransport = saved })
+	home := t.TempDir()
+	dir := filepath.Join(home, ".claude")
+	writeClaudeLogin(t, dir, "f-test", time.Now().Add(time.Hour))
+	fetch := DefaultFetchers(home)["anthropic"]
+	lines, err := fetch(context.Background(), Credential{Harness: "claude", Account: "claude", ConfigDir: dir})
+	if err != nil || len(lines) != 2 {
+		t.Fatalf("lines %+v, err %v; want the two windows of claudeBody", lines, err)
+	}
+	seen := []string{
+		"https://api.anthropic.com/api/oauth/profile Bearer f-test",
+		"https://api.anthropic.com/api/oauth/usage Bearer f-test",
+	}
+	if !slices.Equal(rt.seen, seen) {
+		t.Errorf("requests %q, want %q", rt.seen, seen)
+	}
+	rt.seen = nil
+	_, err = fetch(context.Background(), Credential{Harness: "claude", ConfigDir: filepath.Join(home, "none")})
+	if !errors.Is(err, ErrNoKey) || len(rt.seen) != 0 {
+		t.Errorf("missing config dir: err %v, requests %q; want no-key and none", err, rt.seen)
 	}
 }

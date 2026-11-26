@@ -140,6 +140,8 @@ func TestParseRefuses(t *testing.T) {
 		{"anthropic", `{"five_hour":{"utilization":1,"resets_at":5}}`, "anthropic resets_at is not a timestamp"},
 		{"anthropic", `{"five_hour":{"utilization":1,"resets_at":true}}`, "anthropic resets_at is not a timestamp"},
 		{"openai", `{"rate_limit":{"primary_window":{"used_percent":1,"reset_at":1e300}}}`, "openai reset_at is not representable"},
+		{"anthropic", `{"five_hour":{"utilization":1,"resets_at":"9999-12-31T23:00:00-02:00"}}`, "anthropic resets_at is not representable"},
+		{"kenari", `{"plan":{"windows":{"week":{"used_rp":1,"remaining_rp":1,"resets_at":"9999-12-31T23:00:00-02:00"}}}}`, "kenari resets_at is not representable"},
 	} {
 		_, err := Parse(provider(t, tc.provider), []byte(tc.body))
 		if !errors.Is(err, httpget.ErrShape) || !strings.Contains(err.Error(), tc.want) {
@@ -198,5 +200,15 @@ func TestReadFillsHeaders(t *testing.T) {
 	}
 	if _, ok := seen[1]["Chatgpt-Account-Id"]; ok {
 		t.Errorf("an empty account id still sent the header: %v", seen[1])
+	}
+}
+
+// TestParseResetsRFC3339InUTCSeconds: an RFC 3339 reset time is read as UTC
+// whole seconds, as the anthropic and kenari parsers read it.
+func TestParseResetsRFC3339InUTCSeconds(t *testing.T) {
+	got, err := Parse(provider(t, "anthropic"), []byte(`{"five_hour":{"utilization":1,"resets_at":"2026-11-26T13:49:59.987+07:00"}}`))
+	want := time.Date(2026, 11, 26, 6, 49, 59, 0, time.UTC)
+	if err != nil || len(got) != 1 || got[0].Resets != want {
+		t.Errorf("windows %+v, err %v; want one window resetting at %v exactly", got, err, want)
 	}
 }

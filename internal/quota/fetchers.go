@@ -130,7 +130,7 @@ func openAILines(windows []chatgpt.Window, account string, readAt time.Time, sou
 // the profile claude runs by default, the one with the plain Keychain item. A
 // nil client means httpget's client with a 15 second timeout.
 func AnthropicFetcher(client *http.Client, url, defaultDir string, kc claude.Keychain) Fetcher {
-	return anthropicFetcher(client, url, defaultDir, kc, nil)
+	return claudeLogin(claudeAPI(client, url), defaultDir, kc, nil)
 }
 
 // AnthropicGatedFetcher reads as AnthropicFetcher, and first asks the profile
@@ -139,33 +139,14 @@ func AnthropicFetcher(client *http.Client, url, defaultDir string, kc claude.Key
 // liveness file. Only a credential with a config dir is gated; a token from a
 // quota.toml table reads without the gate.
 func AnthropicGatedFetcher(client *http.Client, url, defaultDir string, kc claude.Keychain, gate ClaudeGate) Fetcher {
-	return anthropicFetcher(client, url, defaultDir, kc, &gate)
+	return claudeLogin(claudeAPI(client, url), defaultDir, kc, &gate)
 }
 
-// anthropicFetcher is AnthropicFetcher's body, with the gate's verdict read
-// between the login and the usage: a not usable account stops before the
-// usage GET.
-func anthropicFetcher(client *http.Client, url, defaultDir string, kc claude.Keychain, gate *ClaudeGate) Fetcher {
+// claudeAPI reads the Anthropic usage endpoint at url with the credential's
+// token, with the claude package's own parser.
+func claudeAPI(client *http.Client, url string) Fetcher {
 	return func(ctx context.Context, c Credential) ([]Line, error) {
-		token := c.Token
-		if token == "" {
-			isDefault := filepath.Clean(c.ConfigDir) == filepath.Clean(defaultDir)
-			login, err := claude.Login(ctx, c.ConfigDir, isDefault, kc, time.Now())
-			if err != nil {
-				switch {
-				case errors.Is(err, claude.ErrExpired):
-					return nil, errf(ErrLoginExpired, err, "%v", err)
-				case errors.Is(err, claude.ErrNoProfile), errors.Is(err, claude.ErrNoLogin):
-					return nil, errf(ErrNoKey, err, "%v", err)
-				}
-				return nil, err
-			}
-			token = login
-		}
-		if err := gate.check(ctx, c, token); err != nil {
-			return nil, err
-		}
-		windows, err := claude.Read(ctx, client, url, token)
+		windows, err := claude.Read(ctx, client, url, c.Token)
 		if err != nil {
 			return nil, err
 		}
@@ -187,6 +168,31 @@ func anthropicFetcher(client *http.Client, url, defaultDir string, kc claude.Key
 	}
 }
 
+// claudeLogin wraps api: a credential without a token takes the login of its
+// profile, and a non-nil gate stops a not usable account before api's GET.
+func claudeLogin(api Fetcher, defaultDir string, kc claude.Keychain, gate *ClaudeGate) Fetcher {
+	return func(ctx context.Context, c Credential) ([]Line, error) {
+		if c.Token == "" {
+			isDefault := filepath.Clean(c.ConfigDir) == filepath.Clean(defaultDir)
+			login, err := claude.Login(ctx, c.ConfigDir, isDefault, kc, time.Now())
+			if err != nil {
+				switch {
+				case errors.Is(err, claude.ErrExpired):
+					return nil, errf(ErrLoginExpired, err, "%v", err)
+				case errors.Is(err, claude.ErrNoProfile), errors.Is(err, claude.ErrNoLogin):
+					return nil, errf(ErrNoKey, err, "%v", err)
+				}
+				return nil, err
+			}
+			c.Token = login
+		}
+		if err := gate.check(ctx, c, c.Token); err != nil {
+			return nil, err
+		}
+		return api(ctx, c)
+	}
+}
+
 // DefaultFetchers returns one live fetcher per provider that has a reader. The
 // kenari, openai and zai ones read the embedded provider table with the
 // generic engine; the openai one falls back to the rollouts of home's Codex
@@ -195,8 +201,8 @@ func anthropicFetcher(client *http.Client, url, defaultDir string, kc claude.Key
 func DefaultFetchers(home string) map[string]Fetcher {
 	tables, err := provtable.Defaults()
 	return map[string]Fetcher{
-		"anthropic": AnthropicGatedFetcher(nil, claude.URL, filepath.Join(home, ".claude"), claude.SystemKeychain,
-			ClaudeGate{URL: claude.ProfileURL, Path: liveness.Path(home)}),
+		"anthropic": claudeLogin(builtinTableFetcher(tables, err, "anthropic"), filepath.Join(home, ".claude"),
+			claude.SystemKeychain, &ClaudeGate{URL: claude.ProfileURL, Path: liveness.Path(home)}),
 		"kenari": builtinTableFetcher(tables, err, "kenari"),
 		"openai": codexRollout(builtinTableFetcher(tables, err, "openai"), filepath.Join(home, ".codex", "sessions")),
 		"zai":    builtinTableFetcher(tables, err, "zai"),

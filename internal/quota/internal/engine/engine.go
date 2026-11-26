@@ -199,7 +199,10 @@ func resetTime(p provtable.Provider, raw any) (time.Time, error) {
 			return time.Time{}, nil
 		}
 		if t, err := time.Parse(time.RFC3339Nano, x); err == nil {
-			return t, nil
+			if u := t.UTC(); u.Year() < 1 || u.Year() > 9999 {
+				return time.Time{}, shapeError("%s %s is not representable", p.Name, p.Resets)
+			}
+			return time.Unix(t.Unix(), 0).UTC(), nil
 		}
 	case float64:
 		if x == 0 {
