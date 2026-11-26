@@ -10,6 +10,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/briefcheck"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/flagcheck"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/runcheck"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/scopecheck"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/textcheck"
 	"github.com/mfh7/anjir/v2/internal/config"
@@ -39,7 +40,8 @@ const BriefMaxBytes = briefcheck.MaxBytes
 // repository run here, in the report's order: every flag value named elsewhere
 // in the brief, run's own scope findings and warnings, the required tests
 // against the project's test files, the quoted texts of the Pins sections
-// against the test files, and the acceptance diff form against the base branch.
+// against the test files, the acceptance diff form against the base branch, and
+// the quoted go test commands against the packages that declare their tests.
 // A line that leaves no flags parsed skips the scope, tests, pins and
 // acceptance checks with one skip line each, and reads nothing of the
 // repository.
@@ -70,6 +72,10 @@ func BriefCheck(repo string, text []byte, parse func(args []string) (BriefLaunch
 	rep.Lines = append(rep.Lines, briefTests(repo, l, p)...)
 	rep.Lines = append(rep.Lines, textcheck.Pins(text, l, briefPinRepo(repo, p))...)
 	rep.Lines = append(rep.Lines, briefDiffForm(repo, text, l, p)...)
+	rep.Lines = append(rep.Lines, runcheck.Runs(text, l, runcheck.Repo{
+		GrepFixed: func(text string) ([]string, error) { return gitx.GrepFixed(repo, text, p) },
+		IsTest:    p.IsTest,
+	})...)
 	rep.Lines = append(rep.Lines, briefcheck.SizeLine(text, p.TicketLineCap()))
 	rep.Lines = append(rep.Lines, briefPackages(repo, l.Scope, p)...)
 	return rep, nil

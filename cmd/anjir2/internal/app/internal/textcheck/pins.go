@@ -191,6 +191,16 @@ func blocks(text []byte, launchLine int) []block {
 	return append(out, cur)
 }
 
+// Spans returns the backtick spans of the brief outside fences and the launch
+// line, block by block, as the diff form check reads them.
+func Spans(text []byte, launchLine int) []string {
+	var out []string
+	for _, b := range blocks(text, launchLine) {
+		out = append(out, spansOf(b.read, false)...)
+	}
+	return out
+}
+
 // spansOf reads the quoted spans of a joined block, left to right: a backtick
 // opens a span that ends at the next backtick, and outside a backtick span a
 // double quote opens one that ends at the next double quote when doubleQuotes

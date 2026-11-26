@@ -14,8 +14,8 @@ import (
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
-// initRepo creates a real git repo with one commit on main, so a test works on
-// a repository like any other.
+// initRepo creates a real git repo on branch main with no commit yet, so a test
+// works on a repository like any other.
 func initRepo(t *testing.T) string {
 	t.Helper()
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
