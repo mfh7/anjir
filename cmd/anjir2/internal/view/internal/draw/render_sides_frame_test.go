@@ -11,11 +11,12 @@ import (
 )
 
 // sidesPairRows is the seats row, two blanks and the providers row, as
-// TestSidePairMatchesMockup pairs them at 110 cells.
+// TestSidePairMatchesMockup pairs them at 110 cells, the shorter box padded
+// with blank rows.
 func sidesPairRows(seats, providers []string) []string {
-	out := make([]string, len(seats))
-	for i := range seats {
-		out[i] = seats[i] + "  " + providers[i]
+	out := make([]string, max(len(seats), len(providers)))
+	for i := range out {
+		out[i] = goldenRowOrBlank(seats, i) + "  " + goldenRowOrBlank(providers, i)
 	}
 	return out
 }
@@ -94,8 +95,11 @@ func TestSidesFrameMatchesMockup(t *testing.T) {
 // the needs box, the tickets box's title rows and the footer are present at
 // every height.
 func TestSidesFrameFitOrder(t *testing.T) {
-	s, now := sidesMainSnap(), wideNow()
-	pair := sidesPairRows(mainSeatsGolden, mainProvidersOffGolden)
+	// The Main board with a providers box as tall as its seats box
+	// (sidesEvenSnap): the heights below are the mockup frame's, whose two
+	// halves are six rows each.
+	s, now := sidesEvenSnap(), wideNow()
+	pair := sidesPairRows(mainSeatsGolden, plainBox(providersBox(s, 54, true, true, now)))
 	tasks, _ := taskItems(s)
 	needs := plainBox(needsBox(s, 110, now))
 	boxRows := ticketsBox(s, tasks, 110, now, false)

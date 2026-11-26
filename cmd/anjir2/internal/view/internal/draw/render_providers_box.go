@@ -3,16 +3,18 @@ package draw
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
 	"github.com/mfh7/anjir/v2/internal/board"
+	"github.com/mfh7/anjir/v2/internal/quota"
 )
 
 // providersMinBox is the narrowest width providersBox draws. boxRow always
 // draws its two border pieces and the blank after each, four cells together
-// (render_box.go), so a narrower box has no room for a model row.
+// (render_box.go), so a narrower box has no room for a provider row.
 const providersMinBox = 4
 
 // providerOK is the frame's bold #6fd49a, the colour of an ok row's glyph.
@@ -30,18 +32,18 @@ func when(t, now time.Time) string {
 	return local.Format("01-02 15:04")
 }
 
-// providerRow is one model row of the providers box: a blocked model, a capped
-// model, or the fold of one provider's other models. The glyph says which of
-// the two states it is in, the name is the model or "<provider>/*", and state
-// is the text that follows the name column.
+// providerRow is one provider row of the providers box: one quota lane and
+// the models of the day that ran under it (D-1219). The glyph says whether a
+// model of the lane is blocked, the name is the lane, and state is the text
+// that follows the name column.
 type providerRow struct {
 	blocked bool
 	name    string
 	state   []part
 }
 
-// providerGlyph is a model row's mark: a red ✗ for a blocked model and a bold
-// green ✓ for an ok one.
+// providerGlyph is a provider row's mark: a red ✗ when a model of the lane is
+// blocked and a bold green ✓ otherwise.
 func providerGlyph(pr providerRow) part {
 	if pr.blocked {
 		return part{"✗ ", ticketRed}
@@ -50,17 +52,17 @@ func providerGlyph(pr providerRow) part {
 }
 
 // providersBox is the providers box at width cells: its border rows, one row
-// per model or fold, then, in the wide form, the not_during rows, and the
+// per quota lane, then, in the wide form, the not_during rows, and the
 // bottom border. titled adds " · quota and errors" to the title. The wide form
 // reads s.OffHours and the narrow one does not, because the approved narrow
-// frames have no such row (Q8 b). It is nil when the box has neither a model
+// frames have no such row (Q8 b). It is nil when the box has neither a provider
 // row nor an off row that fits, or when the width leaves no cell for a content
 // row.
 func providersBox(s board.Snapshot, width int, titled, wide bool, now time.Time) []row {
 	if width < providersMinBox {
 		return nil
 	}
-	models := providerRows(s.Providers, now)
+	models := providerRows(s.Providers, s.Usage, now)
 	inner := width - 4
 	var off []string
 	if wide {
@@ -217,35 +219,33 @@ func zoneWord(window string, now time.Time) string {
 	return string(runes[:start]) + zone + string(runes[end:])
 }
 
-// providerRows is the box's model rows in frame order: every blocked model by
-// name, then the ok rows, newest start first and by name on a tie.
-func providerRows(ps []board.Provider, now time.Time) []providerRow {
-	blocked := make([]board.Provider, 0, len(ps))
-	ok := make([]board.Provider, 0, len(ps))
-	for _, p := range ps {
-		if p.Blocked {
-			blocked = append(blocked, p)
-			continue
+// providerRows is the box's rows in frame order, one per quota lane (Q5,
+// D-1219): every lane with a blocked model by name, then the others, newest
+// start first and by name on a tie.
+func providerRows(ps []board.Provider, usage []quota.Line, now time.Time) []providerRow {
+	groups := laneGroups(ps)
+	slices.SortFunc(groups, func(a, b providerGroup) int {
+		if ab, bb := a.blocked(), b.blocked(); ab != bb {
+			if ab {
+				return -1
+			}
+			return 1
 		}
-		ok = append(ok, p)
-	}
-	slices.SortFunc(blocked, func(a, b board.Provider) int { return strings.Compare(a.Model, b.Model) })
-
-	out := make([]providerRow, 0, len(ps))
-	for _, p := range blocked {
-		out = append(out, providerRow{
-			blocked: true,
-			name:    sanitize(p.Model),
-			state:   blockedProviderState(p, now),
-		})
-	}
-	for _, g := range okProviderGroups(ok) {
-		out = append(out, providerRow{name: g.name, state: okProviderState(g, now)})
+		if !a.blocked() {
+			if c := newestStart(b.models).Compare(newestStart(a.models)); c != 0 {
+				return c
+			}
+		}
+		return strings.Compare(a.name, b.name)
+	})
+	out := make([]providerRow, 0, len(groups))
+	for _, g := range groups {
+		out = append(out, providerRow{blocked: g.blocked(), name: g.name, state: laneState(g, usage, now)})
 	}
 	return out
 }
 
-// blockedProviderState is a blocked row's state: when the block started, and
+// blockedProviderState is a blocked model's state: when the block started, and
 // the provider's own label when it is short enough to read (Q6).
 func blockedProviderState(p board.Provider, now time.Time) []part {
 	state := []part{{"blocked since " + when(p.Since, now), red}}
@@ -256,59 +256,127 @@ func blockedProviderState(p board.Provider, now time.Time) []part {
 	return state
 }
 
-// providerGroup is one ok row before layout: a capped model or a model with no
-// provider part keeps its own name, and the provider's other models fold into
-// one row named "<provider>/*".
+// providerGroup is one row before layout: a quota lane and the models of the
+// day that ran under it.
 type providerGroup struct {
 	name   string
 	models []board.Provider
 }
 
-// okProviderGroups folds the ok models into rows, each provider's models into
-// one, and orders the rows by the newest start of their models, newest first,
-// then by name.
-func okProviderGroups(ps []board.Provider) []providerGroup {
-	slices.SortFunc(ps, func(a, b board.Provider) int { return strings.Compare(a.Model, b.Model) })
-	groups := make([]providerGroup, 0, len(ps))
-	folded := make(map[string]int)
-	for _, p := range ps {
-		provider, _, hasProvider := strings.Cut(p.Model, "/")
-		if p.Cap > 0 || !hasProvider {
-			groups = append(groups, providerGroup{name: sanitize(p.Model), models: []board.Provider{p}})
-			continue
+// blocked reports whether a model of the group is blocked.
+func (g providerGroup) blocked() bool {
+	return slices.ContainsFunc(g.models, func(p board.Provider) bool { return p.Blocked })
+}
+
+// laneGroups folds the models into one group per lane, models by name.
+func laneGroups(ps []board.Provider) []providerGroup {
+	sorted := slices.Clone(ps)
+	slices.SortFunc(sorted, func(a, b board.Provider) int { return strings.Compare(a.Model, b.Model) })
+	var groups []providerGroup
+	at := make(map[string]int)
+	for _, p := range sorted {
+		lane := sanitize(p.Lane)
+		if lane == "" {
+			lane = sanitize(p.Model)
 		}
-		i, seen := folded[provider]
+		i, seen := at[lane]
 		if !seen {
 			i = len(groups)
-			folded[provider] = i
-			groups = append(groups, providerGroup{name: sanitize(provider) + "/*"})
+			at[lane] = i
+			groups = append(groups, providerGroup{name: lane})
 		}
 		groups[i].models = append(groups[i].models, p)
 	}
-	slices.SortFunc(groups, func(a, b providerGroup) int {
-		if c := newestStart(b.models).Compare(newestStart(a.models)); c != 0 {
-			return c
-		}
-		return strings.Compare(a.name, b.name)
-	})
 	return groups
 }
 
-// okProviderState is an ok row's state: the word, then at most one detail, the
-// first that holds (Q5).
-func okProviderState(g providerGroup, now time.Time) []part {
-	ids := inUseIDs(g.models)
-	used := newestUsed(g.models)
-	state := []part{{"ok", green}}
-	switch {
-	case len(ids) > 0 && len(g.models) == 1 && g.models[0].Cap > 0:
-		state = append(state, part{fmt.Sprintf(" · cap %d lines", g.models[0].Cap), dim})
-	case len(ids) > 0:
+// laneState is a row's state: when the lane's first block started (with the
+// label only when one model is blocked), first so that a cut row never hides a
+// block, then the lane's usage, then the tasks that run the lane now and, when
+// one capped model runs, its cap.
+func laneState(g providerGroup, usage []quota.Line, now time.Time) []part {
+	var state []part
+	if b, n := firstBlock(g.models); n > 0 {
+		if n > 1 {
+			b.Label = ""
+		}
+		state = append(blockedProviderState(b, now), part{" · ", dim})
+	}
+	state = append(state, usageParts(g.name, usage)...)
+	if ids := inUseIDs(g.models); len(ids) > 0 {
 		state = append(state, part{" · in use by " + strings.Join(ids, ", "), dim})
-	case !used.IsZero():
-		state = append(state, part{" · last used " + when(used, now), dim})
+		var capped []board.Provider
+		for _, p := range g.models {
+			if len(p.InUse) > 0 && p.Cap > 0 {
+				capped = append(capped, p)
+			}
+		}
+		if len(capped) == 1 {
+			state = append(state, part{fmt.Sprintf(" · cap %d lines", capped[0].Cap), dim})
+		}
 	}
 	return state
+}
+
+// firstBlock is the blocked model of models whose block started first, and the
+// number of blocked models.
+func firstBlock(models []board.Provider) (board.Provider, int) {
+	var first board.Provider
+	n := 0
+	for _, p := range models {
+		if !p.Blocked {
+			continue
+		}
+		if n == 0 || p.Since.Before(first.Since) {
+			first = p
+		}
+		n++
+	}
+	return first, n
+}
+
+// usageParts is the usage of lane from the lines anjir2 quota prints: "27% 5h"
+// (whole percent, rounded down, so only a full window reads 100%) or
+// "10004/10000 1wk" per window, and "unreadable (<reason>)" for a line that
+// could not be read. The account goes before its windows only when the
+// lane has more than one. A lane with no line reads "usage not read".
+func usageParts(lane string, usage []quota.Line) []part {
+	var lines []quota.Line
+	accounts := make(map[string]bool)
+	for _, l := range usage {
+		if sanitize(l.Lane) == lane {
+			lines = append(lines, l)
+			accounts[l.Account] = true
+		}
+	}
+	if len(lines) == 0 {
+		return []part{{"usage not read", dim}}
+	}
+	var out []part
+	prev := ""
+	for i, l := range lines {
+		text := ""
+		if i > 0 {
+			text = " · "
+		}
+		if len(accounts) > 1 && (i == 0 || l.Account != prev) {
+			text += sanitize(l.Account) + " "
+		}
+		prev = l.Account
+		switch {
+		case l.Reason != "":
+			out = append(out, part{text, ""}, part{"unreadable (" + sanitize(l.Reason) + ")", yellow})
+			continue
+		case l.HasUsedPct:
+			text += strconv.Itoa(int(l.UsedPct)) + "%"
+		case l.HasUsed:
+			text += fmt.Sprintf("%d/%d", l.Used, l.Limit)
+		default:
+			text += "-"
+		}
+		out = append(out, part{text + " " + sanitize(l.Window), ""})
+	}
+	return out
 }
 
 // newestStart is the latest start among models.
@@ -317,17 +385,6 @@ func newestStart(models []board.Provider) time.Time {
 	for _, p := range models {
 		if p.LastStart.After(newest) {
 			newest = p.LastStart
-		}
-	}
-	return newest
-}
-
-// newestUsed is the latest end among the models that ended a run.
-func newestUsed(models []board.Provider) time.Time {
-	var newest time.Time
-	for _, p := range models {
-		if p.LastUsed.After(newest) {
-			newest = p.LastUsed
 		}
 	}
 	return newest

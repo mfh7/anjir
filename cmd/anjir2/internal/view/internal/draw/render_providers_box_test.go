@@ -7,11 +7,15 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/board"
+	"github.com/mfh7/anjir/v2/internal/quota"
 )
 
-// The providers box goldens come from the D-628 mockup's Main, Busy, Idle,
-// Narrow and BusyNarrow frames, through the BL5 brief's extractor command (run
-// 2026-11-23; re-run 2026-11-26 byte for byte the same):
+// The providers box goldens are the board's own output since D-1219 (PROVQ1b):
+// one row per quota lane with its usage (providersUsage), in place of the
+// D-628 mockup's model rows. The frames, widths and borders are still the
+// mockup's. The model rows came from the Main, Busy, Idle, Narrow and
+// BusyNarrow frames through the BL5 brief's extractor command (run 2026-11-23;
+// re-run 2026-11-26 byte for byte the same):
 //
 //	cd ~/work/anjir2-bootstrap/mockup-D628/project && python3 -I -c "
 //	import subprocess
@@ -53,16 +57,19 @@ import (
 var (
 	mainProvidersGolden = []string{
 		`╭─ providers · quota and errors ─────────────────────╮`,
-		`│ ✗ openai/gpt-6.1-sol blocked since 11-21 21:22     │`,
-		`│ ✗ zai/glm-5.3        blocked since 05:17 · 1308    │`,
-		`│ ✓ kenari/*           ok · in use by T-572          │`,
+		`│ ✗ chatgpt                                          │`,
+		`│     blocked since 11-21 21:22 · codex 0% 5h · 100… │`,
+		`│ ✗ zai                                              │`,
+		`│     blocked since 05:17 · 1308 · 0/2000 5h · 1000… │`,
+		`│ ✓ kenari 1% 1mo · 4% 1wk · in use by T-572         │`,
 		`╰────────────────────────────────────────────────────╯`,
 	}
 	idleProvidersGolden = []string{
 		`╭─ providers · quota and errors ─────────────────────╮`,
-		`│ ✗ openai/gpt-6.1-sol blocked since 11-21 21:22     │`,
-		`│ ✓ zai/glm-5.3        ok · last used 04:18          │`,
-		`│ ✓ kenari/*           ok · last used 04:12          │`,
+		`│ ✗ chatgpt                                          │`,
+		`│     blocked since 11-21 21:22 · codex 0% 5h · 100… │`,
+		`│ ✓ zai 0/2000 5h · 10004/10000 1wk                  │`,
+		`│ ✓ kenari 1% 1mo · 4% 1wk                           │`,
 		`╰────────────────────────────────────────────────────╯`,
 	}
 	// mainProvidersOffGolden is the Main box with its off row, the one the
@@ -70,9 +77,11 @@ var (
 	// column, so it keeps its two blanks whatever the names above it.
 	mainProvidersOffGolden = []string{
 		`╭─ providers · quota and errors ─────────────────────╮`,
-		`│ ✗ openai/gpt-6.1-sol blocked since 11-21 21:22     │`,
-		`│ ✗ zai/glm-5.3        blocked since 05:17 · 1308    │`,
-		`│ ✓ kenari/*           ok · in use by T-572          │`,
+		`│ ✗ chatgpt                                          │`,
+		`│     blocked since 11-21 21:22 · codex 0% 5h · 100… │`,
+		`│ ✗ zai                                              │`,
+		`│     blocked since 05:17 · 1308 · 0/2000 5h · 1000… │`,
+		`│ ✓ kenari 1% 1mo · 4% 1wk · in use by T-572         │`,
 		`│   zai/* off Mon-Fri 13:00-17:00 WIB (not_during)   │`,
 		`╰────────────────────────────────────────────────────╯`,
 	}
@@ -80,32 +89,39 @@ var (
 	// list belongs to the board, not to the frame's clock.
 	idleProvidersOffGolden = []string{
 		`╭─ providers · quota and errors ─────────────────────╮`,
-		`│ ✗ openai/gpt-6.1-sol blocked since 11-21 21:22     │`,
-		`│ ✓ zai/glm-5.3        ok · last used 04:18          │`,
-		`│ ✓ kenari/*           ok · last used 04:12          │`,
+		`│ ✗ chatgpt                                          │`,
+		`│     blocked since 11-21 21:22 · codex 0% 5h · 100… │`,
+		`│ ✓ zai 0/2000 5h · 10004/10000 1wk                  │`,
+		`│ ✓ kenari 1% 1mo · 4% 1wk                           │`,
 		`│   zai/* off Mon-Fri 13:00-17:00 WIB (not_during)   │`,
 		`╰────────────────────────────────────────────────────╯`,
 	}
 	busyProvidersGolden = []string{
 		`╭─ providers ────────────────────────────╮`,
-		`│ ✗ openai/gpt-6.1-sol                   │`,
-		`│     blocked since 11-21 21:22          │`,
-		`│ ✓ zai/glm-5.3 ok · cap 600 lines       │`,
-		`│ ✓ kenari/* ok · in use by T-570        │`,
+		`│ ✗ chatgpt                              │`,
+		`│     blocked since 11-21 21:22 · codex… │`,
+		`│ ✓ zai                                  │`,
+		`│     0/2000 5h · 10004/10000 1wk · in … │`,
+		`│ ✓ kenari                               │`,
+		`│     1% 1mo · 4% 1wk · in use by T-570  │`,
 		`╰────────────────────────────────────────╯`,
 	}
 	narrowProvidersGolden = []string{
 		`╭─ providers ──────────────────────────────────────────────╮`,
-		`│ ✗ openai/gpt-6.1-sol blocked since 11-21 21:22           │`,
-		`│ ✗ zai/glm-5.3        blocked since 05:17 · 1308          │`,
-		`│ ✓ kenari/*           ok · in use by T-572                │`,
+		`│ ✗ chatgpt                                                │`,
+		`│     blocked since 11-21 21:22 · codex 0% 5h · 100% 1wk … │`,
+		`│ ✗ zai                                                    │`,
+		`│     blocked since 05:17 · 1308 · 0/2000 5h · 10004/1000… │`,
+		`│ ✓ kenari 1% 1mo · 4% 1wk · in use by T-572               │`,
 		`╰──────────────────────────────────────────────────────────╯`,
 	}
 	busyNarrowProvidersGolden = []string{
 		`╭─ providers ──────────────────────────────────────────────╮`,
-		`│ ✗ openai/gpt-6.1-sol blocked since 11-21 21:22           │`,
-		`│ ✓ zai/glm-5.3        ok · cap 600 lines                  │`,
-		`│ ✓ kenari/*           ok · in use by T-570                │`,
+		`│ ✗ chatgpt                                                │`,
+		`│     blocked since 11-21 21:22 · codex 0% 5h · 100% 1wk … │`,
+		`│ ✓ zai                                                    │`,
+		`│     0/2000 5h · 10004/10000 1wk · in use by T-569 · cap… │`,
+		`│ ✓ kenari 1% 1mo · 4% 1wk · in use by T-570               │`,
 		`╰──────────────────────────────────────────────────────────╯`,
 	}
 )
@@ -124,6 +140,21 @@ func providersIdleNow() time.Time {
 	return providersTime(22, 4, 30)
 }
 
+// providersUsage is the quota lines of the frames, in the forms anjir2 quota
+// reads (2026-11-26): kenari in percent, zai in used/limit, and chatgpt with
+// two accounts, one of them unreadable.
+func providersUsage() []quota.Line {
+	return []quota.Line{
+		{Lane: "chatgpt", Account: "codex", Window: "5h", UsedPct: 0, HasUsedPct: true},
+		{Lane: "chatgpt", Account: "codex", Window: "1wk", UsedPct: 100, HasUsedPct: true},
+		{Lane: "chatgpt", Account: "pi", Reason: "HTTP 401"},
+		{Lane: "kenari", Account: "pi", Window: "1mo", UsedPct: 1.1, HasUsedPct: true},
+		{Lane: "kenari", Account: "pi", Window: "1wk", UsedPct: 4.6, HasUsedPct: true},
+		{Lane: "zai", Account: "pi", Window: "5h", Used: 0, Limit: 2000, HasUsed: true},
+		{Lane: "zai", Account: "pi", Window: "1wk", Used: 10004, Limit: 10000, HasUsed: true},
+	}
+}
+
 // providersMainSnap is the Main frame's providers at wideNow. Its times are the
 // real ledger ones behind the mockup: sol's block is event 5977
 // (2026-11-21T14:22:37Z, the first api-block of sol after its newest done run),
@@ -132,25 +163,30 @@ func providersIdleNow() time.Time {
 // its run at 05:30.
 func providersMainSnap() board.Snapshot {
 	return board.Snapshot{
+		Usage: providersUsage(),
 		Providers: []board.Provider{
 			{
 				Model:     "kenari/deepseek-v4-1-flash",
+				Lane:      "kenari",
 				LastStart: providersTime(22, 5, 20),
 				LastUsed:  providersTime(22, 5, 30),
 			},
 			{
 				Model:     "kenari/glm-5-3",
+				Lane:      "kenari",
 				InUse:     []string{"T-572"},
 				LastStart: time.Date(2026, 11, 21, 22, 34, 15, 0, time.UTC),
 			},
 			{
 				Model:   "openai/gpt-6.1-sol",
+				Lane:    "chatgpt",
 				Blocked: true,
 				Since:   time.Date(2026, 11, 21, 14, 22, 37, 0, time.UTC),
 				Label:   providersMailLabel,
 			},
 			{
 				Model:   "zai/glm-5.3",
+				Lane:    "zai",
 				Cap:     600,
 				Blocked: true,
 				Since:   time.Date(2026, 11, 21, 22, 17, 59, 0, time.UTC),
@@ -165,20 +201,24 @@ func providersMainSnap() board.Snapshot {
 // T-570.
 func providersBusySnap() board.Snapshot {
 	return board.Snapshot{
+		Usage: providersUsage(),
 		Providers: []board.Provider{
 			{
 				Model:     "kenari/deepseek-v4-1-flash",
+				Lane:      "kenari",
 				InUse:     []string{"T-570"},
 				LastStart: providersTime(22, 4, 0),
 			},
 			{
 				Model:   "openai/gpt-6.1-sol",
+				Lane:    "chatgpt",
 				Blocked: true,
 				Since:   time.Date(2026, 11, 21, 14, 22, 37, 0, time.UTC),
 				Label:   providersMailLabel,
 			},
 			{
 				Model:     "zai/glm-5.3",
+				Lane:      "zai",
 				Cap:       600,
 				InUse:     []string{"T-569"},
 				LastStart: providersTime(22, 4, 5),
@@ -192,20 +232,24 @@ func providersBusySnap() board.Snapshot {
 // and ended at 04:12.
 func providersIdleSnap() board.Snapshot {
 	return board.Snapshot{
+		Usage: providersUsage(),
 		Providers: []board.Provider{
 			{
 				Model:     "kenari/deepseek-v4-1-flash",
+				Lane:      "kenari",
 				LastStart: providersTime(22, 4, 5),
 				LastUsed:  providersTime(22, 4, 12),
 			},
 			{
 				Model:   "openai/gpt-6.1-sol",
+				Lane:    "chatgpt",
 				Blocked: true,
 				Since:   time.Date(2026, 11, 21, 14, 22, 37, 0, time.UTC),
 				Label:   providersMailLabel,
 			},
 			{
 				Model:     "zai/glm-5.3",
+				Lane:      "zai",
 				Cap:       600,
 				LastStart: providersTime(22, 4, 13),
 				LastUsed:  providersTime(22, 4, 18),
@@ -234,8 +278,8 @@ func providersWideNameSnap() board.Snapshot {
 	}
 }
 
-// TestProvidersBoxMatchesMockup: every frame's box is the mockup's, byte for
-// byte, row count included. The wide frames carry the off row of the board's
+// TestProvidersBoxMatchesMockup: every frame's box is the golden, byte for
+// byte, row count included: the mockup's frame with D-1219's lane rows. The wide frames carry the off row of the board's
 // off hours, and the narrow ones never do.
 func TestProvidersBoxMatchesMockup(t *testing.T) {
 	offMain := providersMainSnap()
@@ -269,9 +313,11 @@ func TestProvidersBoxMatchesMockup(t *testing.T) {
 	}
 }
 
-// TestProviderRowText: the state text of every row form. A blocked row names
-// its block time and carries the provider's label only when it is short; an ok
-// row shows at most one detail, the first that holds.
+// TestProviderRowText: the state text of every row form (D-1219). A blocked
+// row names its block time and carries the provider's label only when it is
+// short; then comes the lane's usage, here none read; then the tasks that run
+// the lane and the cap of its one running capped model. "ok" and "last used"
+// are gone.
 func TestProviderRowText(t *testing.T) {
 	now := wideNow()
 	cases := []struct {
@@ -282,75 +328,75 @@ func TestProviderRowText(t *testing.T) {
 		{
 			"blocked with a short label",
 			[]board.Provider{{Model: "zai/glm-5.3", Blocked: true, Since: providersTime(22, 5, 17), Label: "1308"}},
-			"blocked since 05:17 · 1308",
+			"blocked since 05:17 · 1308 · usage not read",
 		},
 		{
 			"blocked with a long label",
 			[]board.Provider{{Model: "zai/glm-5.3", Blocked: true, Since: providersTime(22, 5, 17), Label: providersMailLabel}},
-			"blocked since 05:17",
+			"blocked since 05:17 · usage not read",
 		},
 		{
 			"blocked with a label holding a blank",
 			[]board.Provider{{Model: "zai/glm-5.3", Blocked: true, Since: providersTime(22, 5, 17), Label: "1308 4"}},
-			"blocked since 05:17",
+			"blocked since 05:17 · usage not read",
 		},
 		{
 			"blocked with a nine-cell label",
 			[]board.Provider{{Model: "zai/glm-5.3", Blocked: true, Since: providersTime(22, 5, 17), Label: "123456789"}},
-			"blocked since 05:17",
+			"blocked since 05:17 · usage not read",
 		},
 		{
 			"blocked since today",
 			[]board.Provider{{Model: "zai/glm-5.3", Blocked: true, Since: providersTime(22, 5, 17)}},
-			"blocked since 05:17",
+			"blocked since 05:17 · usage not read",
 		},
 		{
 			"blocked since another day",
 			[]board.Provider{{Model: "zai/glm-5.3", Blocked: true, Since: providersTime(21, 21, 22)}},
-			"blocked since 11-21 21:22",
+			"blocked since 11-21 21:22 · usage not read",
 		},
 		{
 			"running capped model",
 			[]board.Provider{{Model: "zai/glm-5.3", Cap: 600, InUse: []string{"T-569"}, LastStart: providersTime(22, 4, 5)}},
-			"ok · cap 600 lines",
+			"usage not read · in use by T-569 · cap 600 lines",
 		},
 		{
 			"idle capped model",
 			[]board.Provider{{Model: "zai/glm-5.3", Cap: 600, LastStart: providersTime(22, 4, 13), LastUsed: providersTime(22, 4, 18)}},
-			"ok · last used 04:18",
+			"usage not read",
 		},
 		{
 			"in use by one task",
 			[]board.Provider{{Model: "zai/glm-5.3", InUse: []string{"T-572"}, LastStart: providersTime(22, 5, 20)}},
-			"ok · in use by T-572",
+			"usage not read · in use by T-572",
 		},
 		{
-			"in use by two tasks of a fold",
+			"in use by two tasks of one lane",
 			[]board.Provider{
-				{Model: "kenari/glm-5-3", InUse: []string{"T-10"}, LastStart: providersTime(22, 5, 20)},
-				{Model: "kenari/deepseek-v4-1-flash", InUse: []string{"T-9"}, LastStart: providersTime(22, 4, 5)},
+				{Model: "kenari/glm-5-3", Lane: "kenari", InUse: []string{"T-10"}, LastStart: providersTime(22, 5, 20)},
+				{Model: "kenari/deepseek-v4-1-flash", Lane: "kenari", InUse: []string{"T-9"}, LastStart: providersTime(22, 4, 5)},
 			},
-			"ok · in use by T-9, T-10",
+			"usage not read · in use by T-9, T-10",
 		},
 		{
 			"last used today",
 			[]board.Provider{{Model: "kenari/deepseek-v4-1-flash", LastStart: providersTime(22, 5, 20), LastUsed: providersTime(22, 5, 30)}},
-			"ok · last used 05:30",
+			"usage not read",
 		},
 		{
 			"last used yesterday",
 			[]board.Provider{{Model: "kenari/deepseek-v4-1-flash", LastStart: providersTime(21, 22, 30), LastUsed: providersTime(21, 23, 50)}},
-			"ok · last used 11-21 23:50",
+			"usage not read",
 		},
 		{
 			"never ended",
 			[]board.Provider{{Model: "kenari/deepseek-v4-1-flash", LastStart: providersTime(22, 5, 20)}},
-			"ok",
+			"usage not read",
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			rows := providerRows(tc.ps, now)
+			rows := providerRows(tc.ps, nil, now)
 			if len(rows) != 1 {
 				t.Fatalf("the rows are %d, want one", len(rows))
 			}
@@ -361,9 +407,47 @@ func TestProviderRowText(t *testing.T) {
 	}
 }
 
-// TestProvidersFoldAndOrder: a model with a cap or no provider part keeps its
-// own row, a provider's other models fold into "<provider>/*", and the rows go
-// blocked first, then by newest start, then by name.
+// TestProviderUsageText: a lane's usage in the forms anjir2 quota reads:
+// whole percent rounded down, used/limit, the account only when the lane has
+// two, an unreadable account, and two blocked models with no label.
+func TestProviderUsageText(t *testing.T) {
+	cases := []struct {
+		name  string
+		ps    []board.Provider
+		usage []quota.Line
+		want  string
+	}{
+		{"percent", []board.Provider{{Model: "kenari/glm-5-3", Lane: "kenari"}}, providersUsage(), "1% 1mo · 4% 1wk"},
+		{"used of limit", []board.Provider{{Model: "zai/glm-5.3", Lane: "zai"}}, providersUsage(), "0/2000 5h · 10004/10000 1wk"},
+		{"two accounts, one unreadable", []board.Provider{{Model: "openai/gpt-6.1-sol", Lane: "chatgpt"}}, providersUsage(), "codex 0% 5h · 100% 1wk · pi unreadable (HTTP 401)"},
+		{"rounded down", []board.Provider{{Model: "opus", Lane: "claude"}}, []quota.Line{{Lane: "claude", Account: "a", Window: "5h", UsedPct: 99.9, HasUsedPct: true}}, "99% 5h"},
+		{
+			"two blocked models: the first block, no label",
+			[]board.Provider{
+				{Model: "kenari/glm-5-3", Lane: "kenari", Blocked: true, Since: providersTime(22, 5, 17), Label: "1308"},
+				{Model: "kenari/deepseek-v4-1-flash", Lane: "kenari", Blocked: true, Since: providersTime(22, 4, 2), Label: "1309"},
+			},
+			providersUsage(),
+			"blocked since 04:02 · 1% 1mo · 4% 1wk",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rows := providerRows(tc.ps, tc.usage, wideNow())
+			if len(rows) != 1 {
+				t.Fatalf("the rows are %d, want one", len(rows))
+			}
+			if got := plainText(rows[0].state); got != tc.want {
+				t.Errorf("state is %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestProvidersFoldAndOrder: every model folds into the row of its quota lane,
+// a capped or blocked model included, so "opus" reads "claude" (D-1219); a
+// provider with no lane falls back to its model name; the rows go blocked
+// first, then by newest start, then by name.
 func TestProvidersFoldAndOrder(t *testing.T) {
 	cases := []struct {
 		name string
@@ -371,56 +455,62 @@ func TestProvidersFoldAndOrder(t *testing.T) {
 		want []string
 	}{
 		{
-			"a provider's models fold into one row",
+			"a lane's models fold into one row",
 			[]board.Provider{
-				{Model: "kenari/glm-5-3", LastStart: providersTime(22, 5, 20)},
-				{Model: "kenari/deepseek-v4-1-flash", LastStart: providersTime(22, 4, 5)},
+				{Model: "kenari/glm-5-3", Lane: "kenari", LastStart: providersTime(22, 5, 20)},
+				{Model: "kenari/deepseek-v4-1-flash", Lane: "kenari", LastStart: providersTime(22, 4, 5)},
 			},
-			[]string{"kenari/*"},
+			[]string{"kenari"},
 		},
 		{
-			"a model with no provider part keeps its name",
+			"a model of the claude harness reads claude",
+			[]board.Provider{{Model: "opus", Lane: "claude", LastStart: providersTime(22, 5, 20)}},
+			[]string{"claude"},
+		},
+		{
+			"no lane: the model's own name",
 			[]board.Provider{{Model: "gpt-6.1-sol", LastStart: providersTime(22, 5, 20)}},
 			[]string{"gpt-6.1-sol"},
 		},
 		{
-			"a blocked model never folds and comes first",
+			"a blocked lane comes first, and its models still fold",
 			[]board.Provider{
-				{Model: "kenari/glm-5-3", LastStart: providersTime(22, 5, 20)},
-				{Model: "zai/glm-5.3", Blocked: true, Since: providersTime(22, 5, 17)},
-				{Model: "kenari/deepseek-v4-1-flash", LastStart: providersTime(22, 4, 5)},
+				{Model: "kenari/glm-5-3", Lane: "kenari", LastStart: providersTime(22, 5, 20)},
+				{Model: "zai/glm-5.3", Lane: "zai", Blocked: true, Since: providersTime(22, 5, 17)},
+				{Model: "zai/glm-5.3-flash", Lane: "zai", LastStart: providersTime(22, 5, 30)},
+				{Model: "kenari/deepseek-v4-1-flash", Lane: "kenari", LastStart: providersTime(22, 4, 5)},
 			},
-			[]string{"zai/glm-5.3", "kenari/*"},
+			[]string{"zai", "kenari"},
 		},
 		{
 			"a newer start comes first",
 			[]board.Provider{
-				{Model: "zai/glm-5.3", Cap: 600, LastStart: providersTime(22, 4, 5)},
-				{Model: "kenari/deepseek-v4-1-flash", LastStart: providersTime(22, 4, 12)},
+				{Model: "zai/glm-5.3", Lane: "zai", Cap: 600, LastStart: providersTime(22, 4, 5)},
+				{Model: "kenari/deepseek-v4-1-flash", Lane: "kenari", LastStart: providersTime(22, 4, 12)},
 			},
-			[]string{"kenari/*", "zai/glm-5.3"},
+			[]string{"kenari", "zai"},
 		},
 		{
 			"an equal start goes by name",
 			[]board.Provider{
-				{Model: "zai/glm-5.3", Cap: 600, LastStart: providersTime(22, 4, 5)},
-				{Model: "openai/gpt-6.1-sol", Cap: 600, LastStart: providersTime(22, 4, 5)},
-				{Model: "kenari/deepseek-v4-1-flash", LastStart: providersTime(22, 4, 5)},
+				{Model: "zai/glm-5.3", Lane: "zai", Cap: 600, LastStart: providersTime(22, 4, 5)},
+				{Model: "openai/gpt-6.1-sol", Lane: "chatgpt", Cap: 600, LastStart: providersTime(22, 4, 5)},
+				{Model: "kenari/deepseek-v4-1-flash", Lane: "kenari", LastStart: providersTime(22, 4, 5)},
 			},
-			[]string{"kenari/*", "openai/gpt-6.1-sol", "zai/glm-5.3"},
+			[]string{"chatgpt", "kenari", "zai"},
 		},
 		{
-			"a capped model keeps its own row",
+			"a capped model folds into its lane",
 			[]board.Provider{
-				{Model: "kenari/glm-5-3", LastStart: providersTime(22, 4, 5)},
-				{Model: "kenari/deepseek-v4-1-flash", Cap: 600, LastStart: providersTime(22, 5, 20)},
+				{Model: "kenari/glm-5-3", Lane: "kenari", LastStart: providersTime(22, 4, 5)},
+				{Model: "kenari/deepseek-v4-1-flash", Lane: "kenari", Cap: 600, LastStart: providersTime(22, 5, 20)},
 			},
-			[]string{"kenari/deepseek-v4-1-flash", "kenari/*"},
+			[]string{"kenari"},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			rows := providerRows(tc.ps, wideNow())
+			rows := providerRows(tc.ps, nil, wideNow())
 			got := make([]string, len(rows))
 			for i, r := range rows {
 				got[i] = r.name
@@ -432,22 +522,22 @@ func TestProvidersFoldAndOrder(t *testing.T) {
 	}
 }
 
-// TestProvidersAlignOrWrap: the wide box aligns its states in one column, Busy's
-// 42-cell box moves a row's state under four dim blanks, and a continuation too
-// long for its own row is cut with "…".
+// TestProvidersAlignOrWrap: a box wide enough for every row aligns its states
+// in one column, Busy's 42-cell box moves a row's state under four dim blanks,
+// and a continuation too long for its own row is cut with "…".
 func TestProvidersAlignOrWrap(t *testing.T) {
-	main := plainBox(providersBox(providersMainSnap(), 54, true, true, wideNow()))
-	if len(main) != len(mainProvidersGolden) {
-		t.Fatalf("the Main box has %d rows, want %d", len(main), len(mainProvidersGolden))
+	wide := plainBox(providersBox(providersIdleSnap(), 100, true, true, providersIdleNow()))
+	if len(wide) != 5 {
+		t.Fatalf("the 100-cell Idle box has %d rows, want 5:\n%s", len(wide), strings.Join(wide, "\n"))
 	}
 	// The state column of the aligned form: the glyph, its blank, the longest
-	// name (18 cells) and the blank after it.
+	// lane name ("chatgpt", 7 cells) and the blank after it.
 	for i, want := range []string{
-		"│ ✗ openai/gpt-6.1-sol blocked",
-		"│ ✗ zai/glm-5.3        blocked",
-		"│ ✓ kenari/*           ok",
+		"│ ✗ chatgpt blocked since 11-21 21:22",
+		"│ ✓ zai     0/2000 5h",
+		"│ ✓ kenari  1% 1mo",
 	} {
-		if row := main[i+1]; !strings.HasPrefix(row, want) {
+		if row := wide[i+1]; !strings.HasPrefix(row, want) {
 			t.Errorf("row %d is %q, want the aligned prefix %q", i+1, row, want)
 		}
 	}
@@ -457,7 +547,7 @@ func TestProvidersAlignOrWrap(t *testing.T) {
 	if len(lines) != len(busyProvidersGolden) {
 		t.Fatalf("the Busy box has %d rows, want %d", len(lines), len(busyProvidersGolden))
 	}
-	if !strings.HasPrefix(lines[1], "│ ✗ openai/gpt-6.1-sol") {
+	if lines[1] != "│ ✗ chatgpt                              │" {
 		t.Errorf("Busy's first model row is %q, want the glyph and the name alone", lines[1])
 	}
 	if want := busyProvidersGolden[2]; lines[2] != want {
@@ -725,11 +815,14 @@ func wantProviderPart(t *testing.T, rows []row, text, sgr string) {
 }
 
 // TestProvidersBoxColor: every border piece is dim, the title, the glyphs and
-// the state words carry the frame's styles, and no row's text depends on them.
+// the state words carry the frame's styles (the usage plain, an unreadable
+// account yellow), and no row's text depends on them.
 func TestProvidersBoxColor(t *testing.T) {
 	main := providersBox(providersMainSnap(), 54, true, true, wideNow())
 	busy := providersBox(providersBusySnap(), 42, false, true, busyNow())
 	offBox := providersBox(sidesMainSnap(), 54, true, true, wideNow())
+	// The Idle box at 100 cells keeps chatgpt's unreadable account in view.
+	wideIdle := providersBox(providersIdleSnap(), 100, true, true, providersIdleNow())
 	if got := plainBox(main); !slices.Equal(got, mainProvidersGolden) {
 		t.Errorf("the plain Main box differs from the golden:\n%s", strings.Join(got, "\n"))
 	}
@@ -760,12 +853,14 @@ func TestProvidersBoxColor(t *testing.T) {
 	wantProviderPart(t, main, "✓ ", providerOK)
 	wantProviderPart(t, main, "blocked since 11-21 21:22", red)
 	wantProviderPart(t, main, " · 1308", dim)
-	wantProviderPart(t, main, "ok", green)
+	wantProviderPart(t, main, "1% 1mo", "")
+	wantProviderPart(t, main, " · 4% 1wk", "")
 	wantProviderPart(t, main, " · in use by T-572", dim)
+	wantProviderPart(t, wideIdle, "unreadable (HTTP 401)", yellow)
 	wantProviderPart(t, busy, "    ", dim)
 	wantProviderPart(t, offBox, "  zai/* off Mon-Fri 13:00-17:00 WIB (not_during)", dim)
 
-	for _, name := range []string{"openai/gpt-6.1-sol", "zai/glm-5.3", "kenari/*"} {
+	for _, name := range []string{"chatgpt", "zai", "kenari"} {
 		p, ok := providerName(main, name)
 		if !ok {
 			t.Fatalf("no part holds the name %q", name)

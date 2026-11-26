@@ -21,10 +21,26 @@ func sideOffHours() []board.OffHours {
 }
 
 // sidesMainSnap is the Main frame's board with both boxes' data: the seats
-// team, the providers and the off hours.
+// team, the providers with their usage, and the off hours.
 func sidesMainSnap() board.Snapshot {
 	s := seatsMainSnap()
 	s.Providers = providersMainSnap().Providers
+	s.Usage = providersUsage()
+	s.OffHours = sideOffHours()
+	return s
+}
+
+// sidesEvenSnap is the Main frame's seats beside a providers box of the same
+// six rows: three one-line lanes, no usage read yet, and the off row. The fit
+// tests need two halves of one height; the Main providers box is taller since
+// its blocked lanes wrap (D-1219).
+func sidesEvenSnap() board.Snapshot {
+	s := seatsMainSnap()
+	s.Providers = []board.Provider{
+		{Model: "kenari/glm-5-3", Lane: "kenari", InUse: []string{"T-572"}, LastStart: providersTime(22, 5, 20)},
+		{Model: "zai/glm-5.3", Lane: "zai", LastStart: providersTime(22, 5, 10)},
+		{Model: "openai/gpt-6.1-sol", Lane: "chatgpt", LastStart: providersTime(22, 5, 0)},
+	}
 	s.OffHours = sideOffHours()
 	return s
 }
@@ -33,6 +49,7 @@ func sidesMainSnap() board.Snapshot {
 func sidesBusySnap() board.Snapshot {
 	s := seatsBusySnap()
 	s.Providers = providersBusySnap().Providers
+	s.Usage = providersUsage()
 	s.OffHours = sideOffHours()
 	return s
 }
@@ -41,13 +58,23 @@ func sidesBusySnap() board.Snapshot {
 func sidesIdleSnap() board.Snapshot {
 	s := seatsIdleSnap()
 	s.Providers = providersIdleSnap().Providers
+	s.Usage = providersUsage()
 	s.OffHours = sideOffHours()
 	return s
 }
 
+// goldenRowOrBlank is golden's row i, or a blank row of its width below its
+// last row.
+func goldenRowOrBlank(golden []string, i int) string {
+	if i < len(golden) {
+		return golden[i]
+	}
+	return strings.Repeat(" ", Cells(golden[0]))
+}
+
 // TestSidePairMatchesMockup: at the wide frame's 110 cells the two boxes are one
 // pair section, and every plain row is the seats row, two blanks and the
-// providers row, byte for byte. At 60 they stack in the narrow form, so no off
+// providers row, byte for byte, the shorter box padded with blank rows. At 60 they stack in the narrow form, so no off
 // row and no wide model cell appears.
 func TestSidePairMatchesMockup(t *testing.T) {
 	pairs := []struct {
@@ -71,13 +98,12 @@ func TestSidePairMatchesMockup(t *testing.T) {
 				t.Errorf("the pair is step %d with gap %v, want stepSeats and a gap",
 					secs[0].step, secs[0].gap)
 			}
-			if len(tc.seats) != len(tc.providers) {
-				t.Fatalf("the goldens are %d and %d rows, want the same height",
-					len(tc.seats), len(tc.providers))
-			}
-			want := make([]string, len(tc.seats))
-			for i := range tc.seats {
-				want[i] = tc.seats[i] + "  " + tc.providers[i]
+			// The shorter box is padded with blank rows of its own width: the
+			// providers box is the taller one since its rows carry the usage
+			// (D-1219).
+			want := make([]string, max(len(tc.seats), len(tc.providers)))
+			for i := range want {
+				want[i] = goldenRowOrBlank(tc.seats, i) + "  " + goldenRowOrBlank(tc.providers, i)
 			}
 			if got := rowTexts(secs[0].rows); !slices.Equal(got, want) {
 				t.Errorf("the pair rows differ\n got:\n%s\nwant:\n%s",
@@ -213,7 +239,7 @@ func TestSidePairSplit(t *testing.T) {
 // TestSideOneBoxAlone: a board with one of the two boxes draws that box alone at
 // the pair's width, in its own fit step; a board with neither draws no section.
 func TestSideOneBoxAlone(t *testing.T) {
-	noTeam := board.Snapshot{Providers: providersMainSnap().Providers}
+	noTeam := board.Snapshot{Providers: providersMainSnap().Providers, Usage: providersUsage()}
 	noProviders := seatsMainSnap()
 
 	t.Run("no team at 110", func(t *testing.T) {
@@ -300,9 +326,9 @@ func TestSideSectionsFitOrder(t *testing.T) {
 	})
 
 	t.Run("the whole fit", func(t *testing.T) {
-		// A keep box of five rows, two of them detail rows, above the Main
-		// pair: the frame needs K + gap + 6 rows, and both halves of the pair
-		// are six rows tall, so the seats box goes as soon as the providers
+		// A keep box of five rows, two of them detail rows, above a pair whose
+		// halves are both six rows tall (sidesEvenSnap): the frame needs K +
+		// gap + 6 rows, so the seats box goes as soon as the providers
 		// half frees nothing.
 		const k = 5
 		keep := func() section {
@@ -315,7 +341,7 @@ func TestSideSectionsFitOrder(t *testing.T) {
 			}}
 		}
 		sections := func() []section {
-			pair := sideSections(sidesMainSnap(), 110, wideNow())
+			pair := sideSections(sidesEvenSnap(), 110, wideNow())
 			return []section{keep(), pair[0]}
 		}
 		height := k + 1 + 6
