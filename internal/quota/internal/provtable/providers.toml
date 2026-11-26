@@ -1,0 +1,47 @@
+[provider.anthropic]
+lane = "claude"
+url = "https://api.anthropic.com/api/oauth/usage"
+headers = { Authorization = "Bearer {token}" }
+window = [
+  { path = "five_hour", name = "5h" },
+  { path = "seven_day", name = "1wk" },
+]
+used_pct = "utilization"
+resets = "resets_at"
+resets_format = "rfc3339"
+
+[provider.openai]
+lane = "chatgpt"
+url = "https://chatgpt.com/backend-api/wham/usage"
+headers = { Authorization = "Bearer {token}", ChatGPT-Account-Id = "{account_id}" }
+window = [
+  { path = "rate_limit.primary_window", name = "5h" },
+  { path = "rate_limit.secondary_window", name = "1wk" },
+]
+used_pct = "used_percent"
+resets = "reset_at"
+resets_format = "unix_s"
+
+[provider.kenari]
+lane = "kenari"
+url = "https://kenari.id/v1/account/quota"
+headers = { authorization = "Bearer {token}" }
+keys = "plan.windows"
+names = { month = "1mo", week = "1wk" }
+used = "used_rp"
+remaining = "remaining_rp"
+resets = "resets_at"
+resets_format = "rfc3339"
+
+[provider.zai]
+lane = "zai"
+url = "https://api.z.ai/api/monitor/usage/quota/limit"
+headers = { Authorization = "{token}" }
+list = "data.limits"
+name = "unit"
+names = { "3" = "5h", "6" = "1wk" }
+name_other = "u{unit}x{number}"
+used = "currentValue"
+limit = "usage"
+resets = "nextResetTime"
+resets_format = "unix_ms"

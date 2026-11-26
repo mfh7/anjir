@@ -1,0 +1,289 @@
+// Package provtable holds the quota providers as data: where each usage
+// endpoint is, which headers carry the credential, and where the windows sit in
+// the JSON body. The embedded providers.toml holds the built-in providers; a
+// [provider.<name>] table in the per-user quota.toml adds a provider or replaces
+// one whole. Nothing here makes a request.
+package provtable
+
+import (
+	_ "embed"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"net/url"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+)
+
+//go:embed providers.toml
+var defaultsTOML string
+
+// Window is one window at a fixed path in the body, with its name.
+type Window struct {
+	Path string `toml:"path"`
+	Name string `toml:"name"`
+}
+
+// Provider is one usage endpoint and the map of its body. The windows come in
+// exactly one of three forms: List (a path to an array, each item a window),
+// Keys (a path to an object, each member a window, in key order) or Window
+// (fixed paths). Paths are dotted; "" in List or Keys is the top of the body.
+type Provider struct {
+	Name string `toml:"-"`
+	// Lane is the machine line's lane name.
+	Lane string `toml:"lane"`
+	// URL is an https URL with no placeholder in it.
+	URL string `toml:"url"`
+	// Headers are request headers; a value may hold {token} and {account_id}.
+	Headers map[string]string `toml:"headers"`
+
+	List   *string  `toml:"list"`
+	Keys   *string  `toml:"keys"`
+	Window []Window `toml:"window"`
+	// NameAt is the path of the window name inside a List item.
+	NameAt string `toml:"name"`
+	// Names maps a raw name (a List item's name or a Keys member's key) to the
+	// machine window name; an unmapped Keys name is kept as it is.
+	Names map[string]string `toml:"names"`
+	// NameOther names an unmapped List window; each {path} comes from the item.
+	NameOther string `toml:"name_other"`
+
+	// The measure is UsedPct, or Used with Limit, or Used with Remaining.
+	UsedPct   string `toml:"used_pct"`
+	Used      string `toml:"used"`
+	Limit     string `toml:"limit"`
+	Remaining string `toml:"remaining"`
+
+	// Resets is the reset time's path; ResetsFormat: unix_s, unix_ms or rfc3339.
+	Resets       string `toml:"resets"`
+	ResetsFormat string `toml:"resets_format"`
+}
+
+// Defaults returns the built-in providers of the embedded providers.toml.
+func Defaults() (map[string]Provider, error) {
+	var t struct {
+		Provider map[string]Provider `toml:"provider"`
+	}
+	md, err := toml.Decode(defaultsTOML, &t)
+	if err != nil {
+		return nil, fmt.Errorf("parse embedded providers.toml: %w", err)
+	}
+	if keys := md.Undecoded(); len(keys) > 0 {
+		return nil, fmt.Errorf("parse embedded providers.toml: unknown key %s", keys[0])
+	}
+	out := make(map[string]Provider, len(t.Provider))
+	for _, name := range slices.Sorted(maps.Keys(t.Provider)) {
+		p := t.Provider[name]
+		p.Name = name
+		if err := check(out, p); err != nil {
+			return nil, fmt.Errorf("embedded provider %q: %w", name, err)
+		}
+		out[name] = p
+	}
+	return out, nil
+}
+
+// Load returns the built-in providers with the [provider.<name>] tables of the
+// per-user quota file at path merged over them, each replacing the built-in
+// table of its name whole. A bad user table is left out with a warning, so a
+// broken per-user file never blocks a launch; only a syntax error is an error.
+func Load(path string) (map[string]Provider, []string, error) {
+	out, err := Defaults()
+	if err != nil {
+		return nil, nil, err
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return out, nil, nil
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", path, err)
+	}
+	var file struct {
+		Provider toml.Primitive `toml:"provider"`
+	}
+	md, err := toml.Decode(string(data), &file)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if !md.IsDefined("provider") {
+		return out, nil, nil
+	}
+	var tables map[string]toml.Primitive
+	typ := md.Type("provider")
+	if err := md.PrimitiveDecode(file.Provider, &tables); err != nil || (typ != "" && typ != "Hash") {
+		return out, []string{fmt.Sprintf("%s: [provider] left out: want a table, not %s", path, typ)}, nil
+	}
+	var warnings []string
+	kept := map[string]bool{}
+	for _, name := range slices.Sorted(maps.Keys(tables)) {
+		p := Provider{Name: name}
+		err := md.PrimitiveDecode(tables[name], &p)
+		if err == nil {
+			err = check(out, p)
+		}
+		if err != nil {
+			warnings = append(warnings, fmt.Sprintf("%s: [provider.%s] left out: %v", path, name, err))
+			continue
+		}
+		out[name] = p
+		kept[name] = true
+	}
+	for _, k := range md.Undecoded() {
+		if len(k) >= 3 && k[0] == "provider" && kept[k[1]] {
+			warnings = append(warnings, fmt.Sprintf("%s: unknown key %q in [provider.%s]", path, k[len(k)-1], k[1]))
+		}
+	}
+	return out, warnings, nil
+}
+
+var (
+	// laneRe and windowRe keep a name safe inside a machine line.
+	laneRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+	windowRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+	// headerRe is an RFC 7230 token.
+	headerRe = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
+	// placeRe finds the {name} placeholders of a template.
+	placeRe = regexp.MustCompile(`\{([^{}]*)\}`)
+)
+
+// Validate checks one provider table. A token never goes into the URL: the URL
+// takes no placeholder at all, and {token} is allowed in header values only.
+func Validate(p Provider) error {
+	if !laneRe.MatchString(p.Lane) {
+		return fmt.Errorf("lane %q: want lower-case letters, digits and -", p.Lane)
+	}
+	if err := checkURL(p.URL); err != nil {
+		return err
+	}
+	for _, name := range slices.Sorted(maps.Keys(p.Headers)) {
+		if err := checkHeader(name, p.Headers[name]); err != nil {
+			return err
+		}
+	}
+	if err := checkWindows(p); err != nil {
+		return err
+	}
+	if err := checkMeasure(p); err != nil {
+		return err
+	}
+	switch {
+	case p.Resets == "" && p.ResetsFormat != "":
+		return errors.New("resets_format without resets")
+	case p.Resets != "" && !slices.Contains([]string{"unix_s", "unix_ms", "rfc3339"}, p.ResetsFormat):
+		return fmt.Errorf("resets_format %q: want unix_s, unix_ms or rfc3339", p.ResetsFormat)
+	case p.Resets != "":
+		return checkPath("resets", p.Resets, false)
+	}
+	return nil
+}
+
+func checkURL(raw string) error {
+	if strings.ContainsAny(raw, "{}") {
+		return fmt.Errorf("url %q: no placeholder may go in the url", raw)
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
+		return fmt.Errorf("url %q: want an https url with a host and no user", raw)
+	}
+	return nil
+}
+
+func checkHeader(name, value string) error {
+	if !headerRe.MatchString(name) {
+		return fmt.Errorf("header name %q is not an HTTP token", name)
+	}
+	if strings.ContainsAny(value, "\r\n\x00") {
+		return fmt.Errorf("header %s: a value may not hold a line break or NUL", name)
+	}
+	for _, m := range placeRe.FindAllStringSubmatch(value, -1) {
+		if m[1] != "token" && m[1] != "account_id" {
+			return fmt.Errorf("header %s: unknown placeholder {%s}: it takes {token} and {account_id}", name, m[1])
+		}
+	}
+	if strings.Count(value, "{") != strings.Count(value, "}") || strings.Count(value, "{") != len(placeRe.FindAllString(value, -1)) {
+		return fmt.Errorf("header %s: unbalanced braces", name)
+	}
+	return nil
+}
+
+func checkWindows(p Provider) error {
+	set := []bool{p.List != nil, p.Keys != nil, len(p.Window) > 0}
+	if len(slices.DeleteFunc(set, func(b bool) bool { return !b })) != 1 {
+		return errors.New("want exactly one of list, keys and window")
+	}
+	for _, raw := range slices.Sorted(maps.Keys(p.Names)) {
+		if !windowRe.MatchString(p.Names[raw]) {
+			return fmt.Errorf("names: window name %q: want letters, digits, ., _ and -", p.Names[raw])
+		}
+	}
+	switch {
+	case p.List != nil:
+		if err := checkPath("name", p.NameAt, false); err != nil {
+			return err
+		}
+		for _, m := range placeRe.FindAllStringSubmatch(p.NameOther, -1) {
+			if err := checkPath("name_other", m[1], false); err != nil {
+				return err
+			}
+		}
+		return checkPath("list", *p.List, true)
+	case p.NameAt != "" || p.NameOther != "":
+		return errors.New("name and name_other go with list only")
+	case p.Keys != nil:
+		return checkPath("keys", *p.Keys, true)
+	case len(p.Names) > 0:
+		return errors.New("names goes with list or keys only")
+	}
+	seen := map[string]bool{}
+	for _, w := range p.Window {
+		if err := checkPath("window path", w.Path, false); err != nil {
+			return err
+		}
+		if !windowRe.MatchString(w.Name) || seen[w.Name] {
+			return fmt.Errorf("window name %q: want a unique name of letters, digits, ., _ and -", w.Name)
+		}
+		seen[w.Name] = true
+	}
+	return nil
+}
+
+func checkMeasure(p Provider) error {
+	switch {
+	case p.UsedPct != "" && p.Used == "" && p.Limit == "" && p.Remaining == "":
+		return checkPath("used_pct", p.UsedPct, false)
+	case p.UsedPct == "" && p.Used != "" && (p.Limit == "") != (p.Remaining == ""):
+		if err := checkPath("used", p.Used, false); err != nil {
+			return err
+		}
+		return checkPath("limit or remaining", p.Limit+p.Remaining, false)
+	}
+	return errors.New("want used_pct, or used with limit, or used with remaining")
+}
+
+// checkPath refuses an empty step, and an empty path unless top allows "" (the
+// top of the body).
+func checkPath(key, path string, top bool) error {
+	if (path == "" && !top) || (path != "" && slices.Contains(strings.Split(path, "."), "")) {
+		return fmt.Errorf("%s %q: want a dotted path with no empty step", key, path)
+	}
+	return nil
+}
+
+// check validates p and refuses a lane that another provider in ps has.
+func check(ps map[string]Provider, p Provider) error {
+	if err := Validate(p); err != nil {
+		return err
+	}
+	for _, other := range slices.Sorted(maps.Keys(ps)) {
+		if other != p.Name && ps[other].Lane == p.Lane {
+			return fmt.Errorf("lane %q is taken by provider %q", p.Lane, other)
+		}
+	}
+	return nil
+}
