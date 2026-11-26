@@ -132,3 +132,11 @@ func TestUsageListsContinueSizeOK(t *testing.T) {
 		}
 	}
 }
+
+// TestUsageListsQueueRetire: the help text names the queue retire line.
+func TestUsageListsQueueRetire(t *testing.T) {
+	want := "queue retire --ids A-B --reason TEXT --decision D-n [--dry-run]"
+	if !strings.Contains(usage, want) {
+		t.Errorf("usage lacks %q:\n%s", want, usage)
+	}
+}

@@ -86,7 +86,7 @@ func TestRetirePaneMessages(t *testing.T) {
 	if err := l.MarkPaneMessageDelivered(ids[1], at); err != nil {
 		t.Fatalf("mark row 2 delivered: %v", err)
 	}
-	if _, err := l.RetirePaneMessages(ids[3], ids[3], "first reason", "D-1", at, false); err != nil {
+	if _, _, err := l.RetirePaneMessages(ids[3], ids[3], "first reason", "D-1", at, false); err != nil {
 		t.Fatalf("first retire of row 4: %v", err)
 	}
 	first, ok := retiredRecord(t, l, ids[3])
@@ -95,9 +95,12 @@ func TestRetirePaneMessages(t *testing.T) {
 	}
 	before := paneQueueRows(t, l)
 
-	rows, err := l.RetirePaneMessages(ids[0], ids[4], "stale after restart", "D-955", at.Add(time.Hour), false)
+	rows, n, err := l.RetirePaneMessages(ids[0], ids[4], "stale after restart", "D-955", at.Add(time.Hour), false)
 	if err != nil {
 		t.Fatalf("RetirePaneMessages: %v", err)
+	}
+	if n != 3 {
+		t.Errorf("count = %d, want 3 (rows 1, 3 and 5)", n)
 	}
 	wantStates := []string{"retired", "delivered", "retired", "retired", "retired"}
 	if len(rows) != len(wantStates) {
@@ -131,7 +134,7 @@ func TestRetirePaneMessages(t *testing.T) {
 	}
 
 	// A range without rows lists nothing and writes nothing.
-	empty, err := l.RetirePaneMessages(ids[4]+100, ids[4]+200, "stale", "D-955", at, false)
+	empty, _, err := l.RetirePaneMessages(ids[4]+100, ids[4]+200, "stale", "D-955", at, false)
 	if err != nil || len(empty) != 0 {
 		t.Fatalf("retire of a range without rows = %+v, %v; want an empty list", empty, err)
 	}
@@ -144,7 +147,7 @@ func TestRetirePaneMessages(t *testing.T) {
 // watchdog never delivers it.
 func TestRetiredRowsAreNotPending(t *testing.T) {
 	l, ids := retireLedger(t, 3)
-	if _, err := l.RetirePaneMessages(ids[0], ids[1], "stale", "D-955", time.Now(), false); err != nil {
+	if _, _, err := l.RetirePaneMessages(ids[0], ids[1], "stale", "D-955", time.Now(), false); err != nil {
 		t.Fatalf("retire: %v", err)
 	}
 	msgs, err := l.PendingPaneMessages("p")
@@ -164,7 +167,7 @@ func TestRetiredRowsAreNotPending(t *testing.T) {
 func TestRetirePaneMessagesDryRunWritesNothing(t *testing.T) {
 	l, ids := retireLedger(t, 2)
 	before := paneQueueRows(t, l)
-	rows, err := l.RetirePaneMessages(ids[0], ids[1], "stale", "D-955", time.Now(), true)
+	rows, _, err := l.RetirePaneMessages(ids[0], ids[1], "stale", "D-955", time.Now(), true)
 	if err != nil {
 		t.Fatalf("dry run: %v", err)
 	}
@@ -207,7 +210,7 @@ func TestRetirePaneMessagesRefusals(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			rows, err := l.RetirePaneMessages(tc.from, tc.to, tc.reason, tc.decision, now, false)
+			rows, _, err := l.RetirePaneMessages(tc.from, tc.to, tc.reason, tc.decision, now, false)
 			if err == nil {
 				t.Fatalf("retire %d-%d %q %q = %+v, want an error", tc.from, tc.to, tc.reason, tc.decision, rows)
 			}
@@ -229,7 +232,7 @@ func TestRetirePaneMessagesDeliveredWins(t *testing.T) {
 	l, ids := retireLedger(t, 1)
 	id := ids[0]
 	now := time.Date(2026, 12, 2, 8, 0, 0, 0, time.UTC)
-	if _, err := l.RetirePaneMessages(id, id, "stale", "D-955", now, false); err != nil {
+	if _, _, err := l.RetirePaneMessages(id, id, "stale", "D-955", now, false); err != nil {
 		t.Fatalf("retire: %v", err)
 	}
 	first, ok := retiredRecord(t, l, id)
@@ -240,7 +243,7 @@ func TestRetirePaneMessagesDeliveredWins(t *testing.T) {
 		t.Fatalf("mark delivered after a retire: %v", err)
 	}
 
-	rows, err := l.RetirePaneMessages(id, id, "second", "D-2", now.Add(time.Hour), true)
+	rows, _, err := l.RetirePaneMessages(id, id, "second", "D-2", now.Add(time.Hour), true)
 	if err != nil {
 		t.Fatalf("dry run over the delivered row: %v", err)
 	}
@@ -253,10 +256,37 @@ func TestRetirePaneMessagesDeliveredWins(t *testing.T) {
 	if n, err := l.PendingPaneCount("p"); err != nil || n != 0 {
 		t.Fatalf("PendingPaneCount = %d, %v; want 0", n, err)
 	}
-	if _, err := l.RetirePaneMessages(id, id, "second", "D-2", now.Add(time.Hour), false); err != nil {
+	if _, _, err := l.RetirePaneMessages(id, id, "second", "D-2", now.Add(time.Hour), false); err != nil {
 		t.Fatalf("second retire: %v", err)
 	}
 	if got, _ := retiredRecord(t, l, id); got != first {
 		t.Errorf("record = %+v, want the first one %+v", got, first)
+	}
+}
+
+// TestRetirePaneMessagesCountsInserts: the count is the records the call
+// inserted, so a second retire of the same row counts 0.
+func TestRetirePaneMessagesCountsInserts(t *testing.T) {
+	l, ids := retireLedger(t, 1)
+	id := ids[0]
+	now := time.Date(2026, 12, 2, 8, 0, 0, 0, time.UTC)
+	_, n, err := l.RetirePaneMessages(id, id, "stale", "D-955", now, false)
+	if err != nil || n != 1 {
+		t.Fatalf("first retire count = %d, %v; want 1", n, err)
+	}
+	first, ok := retiredRecord(t, l, id)
+	if !ok {
+		t.Fatal("no retirement record after the first retire")
+	}
+	_, n, err = l.RetirePaneMessages(id, id, "again", "D-2", now.Add(time.Hour), false)
+	if err != nil || n != 0 {
+		t.Fatalf("repeat retire count = %d, %v; want 0", n, err)
+	}
+	if got, _ := retiredRecord(t, l, id); got != first {
+		t.Errorf("record = %+v, want the first one %+v", got, first)
+	}
+	rows, n, err := l.RetirePaneMessages(id, id, "again", "D-2", now.Add(time.Hour), true)
+	if err != nil || n != 0 || len(rows) != 1 || rows[0].State != "retired" {
+		t.Fatalf("dry run after the retires = %+v, count %d, %v; want one row \"retired\" and count 0", rows, n, err)
 	}
 }

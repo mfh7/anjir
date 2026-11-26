@@ -148,57 +148,50 @@ func (l *Ledger) PendingPaneCount(pane string) (int, error) {
 }
 
 // RetirePaneMessages retires the queued messages with from <= id <= to: each
-// one keeps its row and stops being pending, so the watchdog never delivers it.
-// It returns every row of the range, oldest first, with its state. A delivered
-// row is "delivered", a row with a retirement record is "retired", and a row
-// that is neither is "pending".
-//
-// Without dryRun a pending row gets a settings record with the time, the reason
-// and the decision, and reads "retired" from then on. A record that is already
-// there is never overwritten, and nothing in pane_queue changes. A dry run
-// lists the rows and writes nothing. An empty reason or decision, or a range
-// that does not start at 1 or above, is an error.
-func (l *Ledger) RetirePaneMessages(from, to int64, reason, decision string, now time.Time, dryRun bool) ([]PaneRow, error) {
+// keeps its row but stops being pending, so the watchdog never delivers it. A
+// delivered row stays "delivered" whatever its record says. Without dryRun it
+// writes a settings record (time, reason, decision) per pending row, never
+// overwriting one; the count is the records this call inserted.
+func (l *Ledger) RetirePaneMessages(from, to int64, reason, decision string, now time.Time, dryRun bool) ([]PaneRow, int, error) {
 	if from < 1 {
-		return nil, fmt.Errorf("retire pane messages: from %d is below 1", from)
+		return nil, 0, fmt.Errorf("retire pane messages: from %d is below 1", from)
 	}
 	if to < from {
-		return nil, fmt.Errorf("retire pane messages: to %d is below from %d", to, from)
+		return nil, 0, fmt.Errorf("retire pane messages: to %d is below from %d", to, from)
 	}
 	if reason == "" {
-		return nil, errors.New("retire pane messages: empty reason")
+		return nil, 0, errors.New("retire pane messages: empty reason")
 	}
 	if decision == "" {
-		return nil, errors.New("retire pane messages: empty decision")
+		return nil, 0, errors.New("retire pane messages: empty decision")
 	}
 	var out []PaneRow
+	var n int
 	err := retryBusy(func() error {
 		var err error
-		out, err = l.retirePaneRange(from, to, reason, decision, now, dryRun)
+		out, n, err = l.retirePaneRange(from, to, reason, decision, now, dryRun)
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return out, nil
+	return out, n, nil
 }
 
-// retirePaneRange reads the rows of one range and, unless dryRun, writes the
-// retirement record of each pending one, all in one transaction: either every
-// record is written or none is.
-func (l *Ledger) retirePaneRange(from, to int64, reason, decision string, now time.Time, dryRun bool) ([]PaneRow, error) {
+// retirePaneRange reads one range and, unless dryRun, writes its records in one transaction.
+func (l *Ledger) retirePaneRange(from, to int64, reason, decision string, now time.Time, dryRun bool) ([]PaneRow, int, error) {
 	tx, err := l.db.Begin()
 	if err != nil {
-		return nil, fmt.Errorf("retire pane messages: begin: %w", err)
+		return nil, 0, fmt.Errorf("retire pane messages: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
 	out, err := paneRowsInRange(tx, from, to)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if dryRun {
-		return out, nil
+		return out, 0, nil
 	}
 	value, err := json.Marshal(paneRetiredRecord{
 		At:       now.UTC().Format(time.RFC3339Nano),
@@ -206,30 +199,35 @@ func (l *Ledger) retirePaneRange(from, to int64, reason, decision string, now ti
 		Decision: decision,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("retire pane messages: %w", err)
+		return nil, 0, fmt.Errorf("retire pane messages: %w", err)
 	}
+	inserted := 0
 	for i := range out {
 		if out[i].State != paneStatePending {
 			continue
 		}
 		// DO NOTHING keeps a record that is already there: the first
 		// retirement of a row stands.
-		if _, err := tx.Exec(
+		res, err := tx.Exec(
 			`INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING`,
-			paneRetiredKey(out[i].ID), string(value)); err != nil {
-			return nil, fmt.Errorf("retire pane message %d: %w", out[i].ID, err)
+			paneRetiredKey(out[i].ID), string(value))
+		if err != nil {
+			return nil, 0, fmt.Errorf("retire pane message %d: %w", out[i].ID, err)
 		}
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return nil, 0, fmt.Errorf("retire pane message %d: %w", out[i].ID, err)
+		}
+		inserted += int(affected)
 		out[i].State = paneStateRetired
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("retire pane messages: commit: %w", err)
+		return nil, 0, fmt.Errorf("retire pane messages: commit: %w", err)
 	}
-	return out, nil
+	return out, inserted, nil
 }
 
-// paneRowsInRange returns the rows of pane_queue with from <= id <= to, oldest
-// first, each with its state. Delivered wins over retired: a delivered row is
-// "delivered" with or without a retirement record.
+// paneRowsInRange returns the rows of from..to with their state, oldest first.
 func paneRowsInRange(tx *sql.Tx, from, to int64) ([]PaneRow, error) {
 	rows, err := tx.Query(
 		`SELECT q.id, q.pane, q.seat, q.text, q.queued_at,

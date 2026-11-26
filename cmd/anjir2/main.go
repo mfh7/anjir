@@ -54,6 +54,10 @@ Commands:
   show T-n                   print a task's summary
   board [--repo DIR] [--once]  the task board: live (q quits), or one frame with --once
   ls                         list tasks
+  queue retire --ids A-B --reason TEXT --decision D-n [--dry-run]
+                             retire stale queued pane messages without sending them: each row keeps
+                             its text and gains the reason and the decision, and is never delivered;
+                             a real run is refused while a watchdog runs
   report T-n "<text>"        file a worker report (the worker agent runs this)
   note T-n <file|->|--none|--hold [--from <seat>]
                              file a note for the task's review-fix round (at most 16 KiB;
