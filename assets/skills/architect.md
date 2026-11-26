@@ -45,6 +45,7 @@ Check each of these on the current main and name the grep hits in the answer:
 12. Script trace: for every required test, walk each step against the code it calls and write down the state each step leaves (caches, counters, open decisions, a fixed test clock); the brief states the values the test expects.
 13. Probe: every claim about output, widths, order, which existing tests fail, or which error a refusal returns cites a run of the changed code in a scratch copy outside the repository. That run feeds one input for each error class the parser can return (malformed input, a wrong type, null, a number out of range).
 14. Package and requirement pass: every test name in an acceptance command's filter lives in a package or module that command runs; every requirement sentence and every "every ..." test rule maps to a line of the diff or to a test case, one by one.
+15. Exact diff: a brief that carries an exact diff block names its own absolute path and gives the writer and every reviewer the two commands that extract the block from that file and apply it; a copy retyped by hand loses tab indentation and stops at the format check. Before the OK, `anjir2 brief check` on the brief shows its `apply:` line as ok (the block applies to the current base branch and the project's test command passes with it); when brief check prints no apply line, apply the block to a fresh export of the base branch and run the test command by hand.
 
 ## Plain words for the user
 

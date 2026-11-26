@@ -109,6 +109,8 @@ func TestArchitectSkillHasDesignChecklist(t *testing.T) {
 		"one input for each error class",
 		"14. Package and requirement pass",
 		"every requirement sentence and every \"every ...\" test rule maps to",
+		"15. Exact diff: a brief that carries an exact diff block names its own absolute path",
+		"shows its `apply:` line as ok",
 	)
 }
 
