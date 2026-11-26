@@ -41,6 +41,7 @@ Check each of these on the current main and name the grep hits in the answer:
 8. Every claim the brief makes about behaviour or a consequence, in a code or a document brief: a file:line you opened that shows it; a claim without one is blocking.
 9. Every OS or shell behaviour a design or test relies on (mktemp, sh job control, ps, signals): a run output on this machine and a man or help line for each other platform the project supports (for example GNU/Linux with dash as /bin/sh); otherwise the brief names it as unverified.
 10. Where a design runs steps in sequence (kill, list, remove, record): for each step, what it can still see after the step before it.
+11. The brief's `## Size` estimate counts code and tests and aims at about 85% of the project's `[size] max_changed_lines` cap (default 600). Re-estimate from its parts after every correction. An estimate over the cap is blocking when the cap is enabled (0 turns it off). Split by separately testable behaviour, not per file, so each part lands green with its own required tests.
 
 ## Plain words for the user
 

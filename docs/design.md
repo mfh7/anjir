@@ -460,6 +460,48 @@ Only in the reviewed tier, one round, read-only reviewer, findings as a short li
 (`OK` or `blocking: <reason>`), like herdr-workflows' `expect:` final-line verdict. One fix by the worker, then the
 project test decides. Then the verification: the same reviewer lane, in a new pane, checks once that each blocking finding is really fixed by running the project, and that the fix broke nothing else. Its verdict is recorded as a verdict event with the prefix `verify: `. OK lands the task; blocking stops it (escalate names the verification reason, nothing lands, the worktree is kept). No fix and no further review follow the verification. A first review that is OK has no verification.
 
+### Ticket size (D-1028)
+
+The project's `.anjir2/project.toml` has a `[size]` table (`internal/config/size.go`).
+`max_changed_lines` caps one ticket's diff, code and tests, at 600 changed lines by default.
+`max_package_lines` is the package's non-test source-line signal, default 400.
+`exclude` lists path globs left out of the ticket count; its default is empty. A limit of 0 turns
+that limit off, a negative value is refused, and unknown keys warn as in the other tables.
+
+The ticket count is added plus deleted lines from `git diff --numstat`, between the ticket's
+base and its HEAD (`internal/gitx/numstat.go`). Git's rename detection applies: a renamed
+file counts its changed lines under the new path. Binary files count 0, as do paths matching
+`exclude`. The git read has a two-minute bound; a partial or failed read is never a count.
+
+Before launch, every brief (task text containing the heading `## Brief questions`) carries
+`## Size`, with its first non-blank line starting `Estimate: N changed lines`. With the
+ticket cap enabled, `anjir2 brief check` reports FAIL for a missing or malformed estimate
+or one over the cap, and `anjir2 run` refuses such a brief before anything is recorded.
+A plain task is not checked at launch. The parser is
+`cmd/anjir2/internal/app/internal/briefcheck/size.go`; the checks are wired in
+`cmd/anjir2/internal/app/brief_check.go` and `cmd/anjir2/internal/app/run.go`.
+
+After the writer, once the test and scope gate passes and before the first review (or,
+for a one-shot, before landing), the flow counts the real diff (`internal/flow/size.go`,
+`internal/flow/task.go`, `internal/flow/continue.go`). Over the cap, it stops with
+`size: N changed lines (code and tests) over the ticket cap M; split the ticket by testable behaviour`.
+The stop leaves the cause unset and keeps the worktree for the split. A one-shot continued
+from its `tested` checkpoint is counted too. The flow does not count again after a review
+verdict. A failed or timed-out count is an outside stop; continuing retries the count.
+
+Package size is a signal, not a gate. The stored diffstat marks a package over
+`max_package_lines` with `*` (`internal/report/sizes.go`). Brief check warns when a
+`--scope` directory already holds more source lines at HEAD than the limit; it never
+reports FAIL for that package count. Use the signal to ask whether the package has more
+than one job.
+
+The ticket cap is judged before the per-model reviewer cap,
+`[models."<model>"] max_changed_lines` (`internal/config/models.go`). For a diff that
+passes the ticket cap, reviewer caps still choose among reviewer lanes (harness and model
+combinations). With no excluded changed lines, a ticket cap no higher than the available
+reviewer lane caps avoids a size-driven split review. Ticket exclusions do not reduce the
+reviewer lane's count (`internal/flow/lanecap.go`).
+
 ## 7. Watchdog and human gate (U7, U10)
 
 One long-running process, not a model session (the SUP request of 2026-11-04). It subscribes to herdr's event
@@ -984,7 +1026,7 @@ Read-only building blocks of the seat observer (D-16; O3 uses them for the seat 
 - `herdr.Client.ProcessInfo`: the shell pid and the foreground processes of a pane; a read, so not owner-checked.
 
 Rules that keep it from becoming anjir v1's monolith:
-- One package, one job; a package over about 400 lines or with a second job is split before merge.
+- One package, one job; a package over the project's `[size] max_package_lines` (default 400) lines or with a second job is split before merge.
 - API first, as in anjir v1's foundation decision (2026-09-25): every action is an operation in `app/`; the CLI calls it
   in-process (works without the server), `anjir serve` exposes the same operations over HTTP for a UI, phone, or another
   agent. The entry package `cmd/anjir2` parses flags and calls app; the operations live in `cmd/anjir2/internal/app` and
@@ -1002,7 +1044,9 @@ Rules that keep it from becoming anjir v1's monolith:
   `internal/depcheck/depcheck_test.go`.
 - Sizes (non-test Go lines per package, `wc -l`, 2026-11-21): `flow` 6,925, `app` 6,413, `loop` 3,962, `herdr` 2,230,
   `draw` 1,748, `board` 1,509, `refresher` 946, `watchdog` 922, `handseat` 437, `architect` 424, `term` 325, `view` 266.
-  `app`, `flow` and `loop` are still well over 400 lines, and their split is parked (D-457, D-554).
+  `app`, `flow` and `loop` are still well over 400 lines. Their previously parked splits (D-457, D-554)
+  are now scheduled (D-1028, D-1030): the architect makes a read-only analysis of package boundaries,
+  and the user approves a cut list before any split ticket runs.
 - Every outside system sits behind one small interface (`herdr`, `decide`, `quota`, `harness`), so herdr's protocol
   changes, a new harness, or a new decider touch one package.
 - Tests live next to each package; `flow` and `watchdog` are tested with fakes of those interfaces, without herdr.
