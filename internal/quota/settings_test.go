@@ -108,7 +108,7 @@ tokn = "x"
 		t.Errorf("cmd = %q, want the file's value despite the warnings", s.Cmd)
 	}
 	want := []string{
-		`path: unknown key "foo" at the top level: it takes cmd and [credential.<provider>.<harness>]`,
+		`path: unknown key "foo" at the top level: it takes cmd, [credential.<provider>.<harness>] and [provider.<name>]`,
 		`path: unknown key "tokn" in [credential.openai.pi]: it takes file, token, expires, type, account_id, key_file, env or config_dirs`,
 	}
 	for i := range want {

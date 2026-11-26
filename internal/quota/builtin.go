@@ -5,13 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/quota/internal/provtable"
 )
 
 // Fetcher reads the quota windows of one credential. It fills Lane, Account,
@@ -26,6 +29,9 @@ type Builtin struct {
 	Settings Settings
 	Sources  Builtins
 	Fetchers map[string]Fetcher
+	// Providers is the provider table the machine lanes come from; nil means
+	// the embedded one.
+	Providers map[string]provtable.Provider
 	// Getenv reads an environment variable; nil means os.Getenv.
 	Getenv func(string) string
 	// Now is the clock; nil means time.Now.
@@ -46,14 +52,6 @@ type Builtin struct {
 type fetched struct {
 	lines []Line
 	err   error
-}
-
-// machineProviders lists the provider behind each machine lane.
-var machineProviders = map[string]string{
-	"claude":  "anthropic",
-	"chatgpt": "openai",
-	"kenari":  "kenari",
-	"zai":     "zai",
 }
 
 func (b *Builtin) getenv(k string) string {
@@ -229,8 +227,8 @@ func (b *Builtin) Machine(ctx context.Context) []Line {
 			isRead = append(isRead, read)
 		}
 	}
-	for _, lane := range MachineLanes {
-		provider := machineProviders[lane]
+	for _, lp := range b.machineLanes() {
+		lane, provider := lp.lane, lp.provider
 		f := b.Fetchers[provider]
 		if f == nil {
 			add(false, FailedLine(lane, "", "no-reader"))
@@ -275,6 +273,33 @@ func (b *Builtin) Machine(ctx context.Context) []Line {
 		if isRead[i] {
 			out[i].State = MachineState(out[i].Source, out[i].Resets, now)
 		}
+	}
+	return out
+}
+
+// laneProvider is one machine lane and the provider behind it.
+type laneProvider struct{ lane, provider string }
+
+// machineLanes returns the machine lanes in order: v1's four at their
+// positions, then the lanes of added providers sorted by name (D3). A v1 lane
+// no provider holds has the provider "", so it still prints its no-reader
+// line.
+func (b *Builtin) machineLanes() []laneProvider {
+	ps := b.Providers
+	if ps == nil {
+		ps, _ = provtable.Defaults()
+	}
+	byLane := map[string]string{}
+	for name, p := range ps {
+		byLane[p.Lane] = name
+	}
+	out := make([]laneProvider, 0, len(MachineLanes)+len(byLane))
+	for _, lane := range MachineLanes {
+		out = append(out, laneProvider{lane, byLane[lane]})
+		delete(byLane, lane)
+	}
+	for _, lane := range slices.Sorted(maps.Keys(byLane)) {
+		out = append(out, laneProvider{lane, byLane[lane]})
 	}
 	return out
 }

@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/mfh7/anjir/v2/internal/quota/internal/provtable"
 )
 
 // CredentialSource is one [credential.<provider>.<harness>] table: where the
@@ -48,6 +50,9 @@ type CredentialSource struct {
 type Settings struct {
 	Cmd         string                                 `toml:"cmd"`
 	Credentials map[string]map[string]CredentialSource `toml:"credential"`
+	// Providers is the embedded provider table with the file's
+	// [provider.<name>] tables merged over it; nil when there is no file.
+	Providers map[string]provtable.Provider `toml:"-"`
 }
 
 // SettingsPath returns the per-user quota file under home.
@@ -72,9 +77,16 @@ func LoadSettings(home string) (Settings, []string, error) {
 	if err != nil {
 		return Settings{}, nil, fmt.Errorf("%s: %w", path, err)
 	}
-	var warnings []string
+	providers, warnings, err := provtable.Load(path)
+	if err != nil {
+		return Settings{}, nil, err
+	}
+	s.Providers = providers
 	for _, k := range md.Undecoded() {
-		warnings = append(warnings, unknownKeyWarning(path, k))
+		// provtable.Load reads and warns about [provider] itself.
+		if k[0] != "provider" {
+			warnings = append(warnings, unknownKeyWarning(path, k))
+		}
 	}
 	sort.Strings(warnings)
 	s.expandHome(home)
@@ -87,7 +99,7 @@ func unknownKeyWarning(path string, k toml.Key) string {
 	if len(k) >= 4 && k[0] == "credential" {
 		return fmt.Sprintf("%s: unknown key %q in [credential.%s.%s]: it takes file, token, expires, type, account_id, key_file, env or config_dirs", path, k[len(k)-1], k[1], k[2])
 	}
-	return fmt.Sprintf("%s: unknown key %q at the top level: it takes cmd and [credential.<provider>.<harness>]", path, k[len(k)-1])
+	return fmt.Sprintf("%s: unknown key %q at the top level: it takes cmd, [credential.<provider>.<harness>] and [provider.<name>]", path, k[len(k)-1])
 }
 
 // expandHome expands a leading "~/" against home; every other path is kept.

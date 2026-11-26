@@ -103,13 +103,15 @@ func Defaults() (map[string]Provider, error) {
 
 // Load returns the built-in providers with the [provider.<name>] tables of the
 // per-user quota file at path merged over them, each replacing the built-in
-// table of its name whole. A bad user table is left out with a warning, so a
+// table of its name whole; a table that replaces a built-in one keeps its lane.
+// A bad user table is left out with a warning, so a
 // broken per-user file never blocks a launch; only a syntax error is an error.
 func Load(path string) (map[string]Provider, []string, error) {
 	out, err := Defaults()
 	if err != nil {
 		return nil, nil, err
 	}
+	defaults := maps.Clone(out)
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return out, nil, nil
@@ -139,6 +141,11 @@ func Load(path string) (map[string]Provider, []string, error) {
 		err := md.PrimitiveDecode(tables[name], &p)
 		if err == nil {
 			err = check(out, p)
+		}
+		if builtin, ok := defaults[name]; err == nil && ok && p.Lane != builtin.Lane {
+			// v1's lanes keep their positions only while a replaced built-in
+			// keeps its lane.
+			err = fmt.Errorf("lane %q: the built-in provider %s keeps its lane %q", p.Lane, name, builtin.Lane)
 		}
 		if err != nil {
 			warnings = append(warnings, fmt.Sprintf("%s: [provider.%s] left out: %v", path, name, err))

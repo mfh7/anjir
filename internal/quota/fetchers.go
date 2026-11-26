@@ -193,25 +193,39 @@ func claudeLogin(api Fetcher, defaultDir string, kc claude.Keychain, gate *Claud
 	}
 }
 
-// DefaultFetchers returns one live fetcher per provider that has a reader. The
-// kenari, openai and zai ones read the embedded provider table with the
-// generic engine; the openai one falls back to the rollouts of home's Codex
-// CLI on a codex lane (codexRollout); the anthropic one reads the login of the default
-// Claude profile under home, after the gate asks that profile's plan.
+// DefaultFetchers returns one live fetcher per provider of the embedded
+// provider table (tableFetchers).
 func DefaultFetchers(home string) map[string]Fetcher {
 	tables, err := provtable.Defaults()
-	return map[string]Fetcher{
-		"anthropic": claudeLogin(builtinTableFetcher(tables, err, "anthropic"), filepath.Join(home, ".claude"),
-			claude.SystemKeychain, &ClaudeGate{URL: claude.ProfileURL, Path: liveness.Path(home)}),
-		"kenari": builtinTableFetcher(tables, err, "kenari"),
-		"openai": codexRollout(builtinTableFetcher(tables, err, "openai"), filepath.Join(home, ".codex", "sessions")),
-		"zai":    builtinTableFetcher(tables, err, "zai"),
+	return tableFetchers(home, tables, err)
+}
+
+// tableFetchers returns one live fetcher per provider of tables, each read
+// with the generic engine. The openai one falls back to the rollouts of home's
+// Codex CLI on a codex lane (codexRollout); the anthropic one reads the login
+// of the default Claude profile under home, after the gate asks that profile's
+// plan. The four built-in names get a fetcher even when tables lack them, so a
+// table that does not load still names its error on their lanes.
+func tableFetchers(home string, tables map[string]provtable.Provider, err error) map[string]Fetcher {
+	out := map[string]Fetcher{}
+	for name := range tables {
+		out[name] = builtinTableFetcher(tables, err, name)
 	}
+	out["anthropic"] = claudeLogin(builtinTableFetcher(tables, err, "anthropic"), filepath.Join(home, ".claude"),
+		claude.SystemKeychain, &ClaudeGate{URL: claude.ProfileURL, Path: liveness.Path(home)})
+	out["kenari"] = builtinTableFetcher(tables, err, "kenari")
+	out["openai"] = codexRollout(builtinTableFetcher(tables, err, "openai"), filepath.Join(home, ".codex", "sessions"))
+	out["zai"] = builtinTableFetcher(tables, err, "zai")
+	return out
 }
 
 // NewBuiltin returns the built-in reader of one user home: pi's login, the
 // Codex CLI's login and the default Claude Code profile as the credential
-// sources, and the live fetchers.
+// sources, and a live fetcher per provider of s.Providers, the embedded table
+// when s has none.
 func NewBuiltin(home string, s Settings) *Builtin {
-	return &Builtin{Settings: s, Sources: DefaultSources(home), Fetchers: DefaultFetchers(home)}
+	if s.Providers == nil {
+		return &Builtin{Settings: s, Sources: DefaultSources(home), Fetchers: DefaultFetchers(home)}
+	}
+	return &Builtin{Settings: s, Sources: DefaultSources(home), Fetchers: tableFetchers(home, s.Providers, nil), Providers: s.Providers}
 }
