@@ -161,7 +161,7 @@ func TestFlowLastCompactUnchanged(t *testing.T) {
 	// strip, the seats box at its own width and the wide footer, and nothing
 	// else. With no by-name row above it the seats box is the body's first
 	// section, so no blank row stands above it.
-	if want := "ʕ•ᴥ•ʔ AnjiR! shop                                                 🐕 off   14:05\n" +
+	if want := "ʕ•ᴥ•ʔ AnjiR! shop                                                   🐕 ●   14:05\n" +
 		noStripLine + "\n" +
 		"╭─ seats ───────────────────────────────────╮\n" +
 		"│ ○ code-writer    pi qwen             idle │\n" +

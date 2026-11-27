@@ -23,7 +23,7 @@ func TestPaintFramesTheRedraw(t *testing.T) {
 	if !strings.Contains(p, "board 80×24") {
 		t.Errorf("empty repository frame lacks its footer: %q", p)
 	}
-	if !strings.Contains(p, "🐕 off") {
+	if !strings.Contains(p, "🐕 ●") {
 		t.Errorf("empty repository frame lacks the header's watchdog item: %q", p)
 	}
 	if !strings.Contains(p, "no anjir2 tasks yet") {

@@ -48,14 +48,14 @@ func headerLine(s board.Snapshot, width int, color bool) string {
 	return fit(headerParts(s, line, headerNow()), line, color)
 }
 
-const fullPlain = "ʕ•ᴥ•ʔ AnjiR!  📦 anjir  🏷️ v0.3.0+4  🌿 main ↑2↓1 ✎3  ✔ test  🐕 12s  💾 18G"
+const fullPlain = "ʕ•ᴥ•ʔ AnjiR!  📦 anjir  🏷️ v0.3.0+4  🌿 main ↑2↓1 ✎3  ✔ test  🐕 ●  💾 18G"
 
 // TestHeaderColorExact: at 80 columns with colours the line is the logo with
 // one SGR per letter, then the fields; the passing test and the fresh heartbeat
 // are green, and a disk well above the floor is plain.
 func TestHeaderColorExact(t *testing.T) {
 	want := logoSGR + "  📦 anjir  🏷️ v0.3.0+4  🌿 main ↑2↓1 ✎3  " +
-		"\x1b[32m✔ test\x1b[0m  \x1b[32m🐕 12s\x1b[0m  💾 18G"
+		"\x1b[32m✔ test\x1b[0m  \x1b[32m🐕 ●\x1b[0m  💾 18G"
 	if got := headerLine(headerSnap(), 80, true); got != want {
 		t.Errorf("header\n got: %q\nwant: %q", got, want)
 	}
@@ -136,14 +136,14 @@ func TestHeaderHeartbeatThresholds(t *testing.T) {
 		text string
 		sgr  string
 	}{
-		{"fresh", run(12*time.Second, false), "🐕 12s", green},
-		{"two intervals exactly", run(60*time.Second, false), "🐕 1m", green},
-		{"yellow", run(61*time.Second, false), "🐕 1m", yellow},
-		{"stale", run(11*time.Minute, true), "🐕 11m", red},
-		{"not running", watchdogstate.WatchdogState{}, "🐕 off", red},
-		{"stale heartbeat without lock", watchdogstate.WatchdogState{HasHeartbeat: true, Stale: true, Last: now.Add(-time.Hour)}, "🐕 off", red},
-		{"no tick yet", watchdogstate.WatchdogState{LockHeld: true}, "🐕 --", yellow},
-		{"own interval", watchdogstate.WatchdogState{LockHeld: true, HasHeartbeat: true, Last: now.Add(-25 * time.Second), Interval: 10 * time.Second}, "🐕 25s", yellow},
+		{"fresh", run(12*time.Second, false), "🐕 ●", green},
+		{"two intervals exactly", run(60*time.Second, false), "🐕 ●", green},
+		{"yellow", run(61*time.Second, false), "🐕 ●", yellow},
+		{"stale", run(11*time.Minute, true), "🐕 ●", red},
+		{"not running", watchdogstate.WatchdogState{}, "🐕 ●", red},
+		{"stale heartbeat without lock", watchdogstate.WatchdogState{HasHeartbeat: true, Stale: true, Last: now.Add(-time.Hour)}, "🐕 ●", red},
+		{"no tick yet", watchdogstate.WatchdogState{LockHeld: true}, "🐕 ●", yellow},
+		{"own interval", watchdogstate.WatchdogState{LockHeld: true, HasHeartbeat: true, Last: now.Add(-25 * time.Second), Interval: 10 * time.Second}, "🐕 ●", yellow},
 	}
 	for _, c := range cases {
 		if got := heartField(c.w, now); got.text != c.text || got.sgr != c.sgr {
@@ -188,7 +188,7 @@ func TestHeaderDiskThresholds(t *testing.T) {
 func TestHeaderMissingFieldsAreLeftOut(t *testing.T) {
 	s := board.Snapshot{Repo: "/r/anjir"}
 	got := headerLine(s, 80, false)
-	if want := "ʕ•ᴥ•ʔ AnjiR!  📦 anjir  · test  🐕 off"; got != want {
+	if want := "ʕ•ᴥ•ʔ AnjiR!  📦 anjir  · test  🐕 ●"; got != want {
 		t.Errorf("header\n got: %q\nwant: %q", got, want)
 	}
 	if strings.Contains(strings.ToLower(got), "error") {
@@ -229,7 +229,7 @@ func TestHeaderDropsFromTheRight(t *testing.T) {
 	const logo = "ʕ•ᴥ•ʔ AnjiR!"
 	text := map[string]string{
 		"repo": "  📦 anjir", "version": "  🏷️ v0.3.0+4", "branch": "  🌿 main ↑2↓1 ✎3",
-		"test": "  ✔ test", "heart": "  🐕 12s", "disk": "  💾 18G",
+		"test": "  ✔ test", "heart": "  🐕 ●", "disk": "  💾 18G",
 	}
 	screen := []string{"repo", "version", "branch", "test", "heart", "disk"}
 	keep := []string{"branch", "heart", "test", "disk", "repo", "version"}
@@ -303,11 +303,11 @@ func TestHeaderDropsFromTheRight(t *testing.T) {
 	}
 }
 
-// TestHeaderDropPriorityAt62: with typical values (version v0.0.4+12, branch
-// main ↑1↓0 ✎2) the header at 62 cells shows the logo, the branch, the test,
+// TestHeaderDropPriorityAt60: with typical values (version v0.0.4+12, branch
+// main ↑1↓0 ✎2) the header at 60 cells shows the logo, the branch, the test,
 // the heartbeat and the disk, in their usual order; the version is the first to
 // go, and the repository goes next.
-func TestHeaderDropPriorityAt62(t *testing.T) {
+func TestHeaderDropPriorityAt60(t *testing.T) {
 	s := headerSnap()
 	s.Header.Version = "v0.0.4+12"
 	s.Header.Ahead, s.Header.Behind, s.Header.Dirty = 1, 0, 2
@@ -318,25 +318,25 @@ func TestHeaderDropPriorityAt62(t *testing.T) {
 		}
 		return b.String()
 	}
-	want62 := "ʕ•ᴥ•ʔ AnjiR!  🌿 main ↑1↓0 ✎2  ✔ test  🐕 12s  💾 18G"
-	if got := plain(62); got != want62 {
-		t.Errorf("62 cells: %q, want %q", got, want62)
+	want60 := "ʕ•ᴥ•ʔ AnjiR!  🌿 main ↑1↓0 ✎2  ✔ test  🐕 ●  💾 18G"
+	if got := plain(60); got != want60 {
+		t.Errorf("60 cells: %q, want %q", got, want60)
 	}
-	if got := headerLine(s, 63, false); got != want62 {
-		t.Errorf("pane 63: %q, want %q", got, want62)
+	if got := headerLine(s, 61, false); got != want60 {
+		t.Errorf("pane 61: %q, want %q", got, want60)
 	}
 	// The repository returns before the version does.
-	if got := plain(63); got != "ʕ•ᴥ•ʔ AnjiR!  📦 anjir  🌿 main ↑1↓0 ✎2  ✔ test  🐕 12s  💾 18G" {
-		t.Errorf("63 cells: %q", got)
+	if got := plain(61); got != "ʕ•ᴥ•ʔ AnjiR!  📦 anjir  🌿 main ↑1↓0 ✎2  ✔ test  🐕 ●  💾 18G" {
+		t.Errorf("61 cells: %q", got)
 	}
 	// Shrinking: disk, test, heartbeat, branch leave in this order.
 	steps := []struct {
 		width int
 		want  string
 	}{
-		{52, "ʕ•ᴥ•ʔ AnjiR!  🌿 main ↑1↓0 ✎2  ✔ test  🐕 12s"},
-		{44, "ʕ•ᴥ•ʔ AnjiR!  🌿 main ↑1↓0 ✎2  🐕 12s"},
-		{36, "ʕ•ᴥ•ʔ AnjiR!  🌿 main ↑1↓0 ✎2"},
+		{50, "ʕ•ᴥ•ʔ AnjiR!  🌿 main ↑1↓0 ✎2  ✔ test  🐕 ●"},
+		{42, "ʕ•ᴥ•ʔ AnjiR!  🌿 main ↑1↓0 ✎2  🐕 ●"},
+		{34, "ʕ•ᴥ•ʔ AnjiR!  🌿 main ↑1↓0 ✎2"},
 		{28, "ʕ•ᴥ•ʔ AnjiR!"},
 		{8, "ʕ•ᴥ•ʔ An"},
 	}
@@ -356,7 +356,7 @@ func TestHeaderFitsAt60(t *testing.T) {
 			LockHeld: true, HasHeartbeat: true, Last: headerNow().Add(-3 * time.Second),
 		},
 	}
-	want := "ʕ•ᴥ•ʔ AnjiR!  📦 x  🏷️ v1  🌿 main  ✔ test  🐕 3s  💾 9G"
+	want := "ʕ•ᴥ•ʔ AnjiR!  📦 x  🏷️ v1  🌿 main  ✔ test  🐕 ●  💾 9G"
 	if got := headerLine(s, 60, false); got != want {
 		t.Errorf("header at 60\n got: %q\nwant: %q", got, want)
 	}

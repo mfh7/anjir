@@ -8,7 +8,7 @@ import (
 	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
-// The watchdog-off goldens: while the watchdog item reads "🐕 off" the header
+// The watchdog-off goldens: while the watchdog is off (a red "🐕 ●") the header
 // keeps it and the clock, and drops the test before the disk. Both watchdog
 // states share that one drop order; render_header_wide_test.go pins the running
 // watchdog.
@@ -33,14 +33,14 @@ func TestWideHeaderKeepsWatchdogOff(t *testing.T) {
 		width int
 		want  string
 	}{
-		{110, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b                                          ✓ test   🐕 off   💾 32G   05:41"},
-		{100, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b                                ✓ test   🐕 off   💾 32G   05:41"},
-		{80, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b            ✓ test   🐕 off   💾 32G   05:41"},
-		{76, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b        ✓ test   🐕 off   💾 32G   05:41"},
-		{75, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b       ✓ test   🐕 off   💾 32G   05:41"},
-		{72, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b    ✓ test   🐕 off   💾 32G   05:41"},
-		{64, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b     🐕 off   💾 32G   05:41"},
-		{61, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b  🐕 off   💾 32G   05:41"},
+		{110, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b                                            ✓ test   🐕 ●   💾 32G   05:41"},
+		{100, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b                                  ✓ test   🐕 ●   💾 32G   05:41"},
+		{80, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b              ✓ test   🐕 ●   💾 32G   05:41"},
+		{76, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b          ✓ test   🐕 ●   💾 32G   05:41"},
+		{75, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b         ✓ test   🐕 ●   💾 32G   05:41"},
+		{72, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b      ✓ test   🐕 ●   💾 32G   05:41"},
+		{64, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b       🐕 ●   💾 32G   05:41"},
+		{61, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 970329b    🐕 ●   💾 32G   05:41"},
 	} {
 		if got := wideHeader(s, c.width, 24, now); got != c.want {
 			t.Errorf("%d cells\n got: %q\nwant: %q", c.width, got, c.want)
@@ -50,7 +50,7 @@ func TestWideHeaderKeepsWatchdogOff(t *testing.T) {
 	// clock, then cut with "…".
 	long := s
 	long.Repo = "/x/" + strings.Repeat("r", 100)
-	want := "ʕ•ᴥ•ʔ AnjiR! " + strings.Repeat("r", 30) + "…   🐕 off   05:41"
+	want := "ʕ•ᴥ•ʔ AnjiR! " + strings.Repeat("r", 32) + "…   🐕 ●   05:41"
 	if got := wideHeader(long, 61, 24, now); got != want {
 		t.Errorf("61 cells, long left group\n got: %q\nwant: %q", got, want)
 	}
@@ -59,7 +59,7 @@ func TestWideHeaderKeepsWatchdogOff(t *testing.T) {
 		if n := Cells(line); n > width {
 			t.Errorf("width %d: %d cells: %q", width, n, line)
 		}
-		if !strings.Contains(line, "🐕 off") {
+		if !strings.Contains(line, "🐕 ●") {
 			t.Errorf("width %d: the watchdog is missing: %q", width, line)
 		}
 		if !strings.Contains(line, "05:41") {
@@ -85,13 +85,13 @@ func TestNarrowHeaderKeepsWatchdogOff(t *testing.T) {
 		width int
 		want  string
 	}{
-		{59, "✓ test  🐕 off  💾 32G"},
-		{40, "✓ test  🐕 off  💾 32G"},
-		{28, "✓ test  🐕 off  💾 32G"},
-		{25, "✓ test  🐕 off  💾 32G"},
-		{15, "🐕 off  💾 32G"},
-		{14, "🐕 off"},
-		{6, ""},
+		{59, "✓ test  🐕 ●  💾 32G"},
+		{40, "✓ test  🐕 ●  💾 32G"},
+		{28, "✓ test  🐕 ●  💾 32G"},
+		{25, "✓ test  🐕 ●  💾 32G"},
+		{13, "🐕 ●  💾 32G"},
+		{12, "🐕 ●"},
+		{4, ""},
 	} {
 		if got := line2(c.width); got != c.want {
 			t.Errorf("%d cells\n got: %q\nwant: %q", c.width, got, c.want)
@@ -99,7 +99,7 @@ func TestNarrowHeaderKeepsWatchdogOff(t *testing.T) {
 	}
 	for width := 7; width <= 60; width++ {
 		line := line2(width)
-		if !strings.Contains(line, "🐕 off") {
+		if !strings.Contains(line, "🐕 ●") {
 			t.Errorf("width %d: the watchdog is missing: %q", width, line)
 		}
 		if n := Cells(line); n > LineWidth(width) {

@@ -44,6 +44,10 @@ type View struct {
 	// fromHistory is whether the open detail was opened from the history, so
 	// going back returns there.
 	fromHistory bool
+	// Blink is the off phase of the watchdog's blinking dot: the live loop
+	// flips it every 500 ms while the watchdog is on time, and the frame then
+	// draws "○" for the green "●". --once leaves it false.
+	Blink bool
 }
 
 // Place sets the layout of v for a frame of width columns and height rows of s,

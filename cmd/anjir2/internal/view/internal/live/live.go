@@ -15,6 +15,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/board"
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
 // DetailFunc is the detail function of the board; it is draw.DetailFunc, kept
@@ -74,6 +75,10 @@ func RunLive(repo string, probe board.PaneProbe, detail DetailFunc, updated func
 
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
+	// The watchdog's green dot blinks: every 500 ms the frame is drawn again
+	// from the snapshot it has, with no read (blink).
+	blink := time.NewTicker(blinkPeriod)
+	defer blink.Stop()
 
 	// The loop goroutine owns the loop: keys, ticks and resizes all run here.
 	// One cache for the whole run: it keeps git and the disk off most reloads.
@@ -98,6 +103,8 @@ func RunLive(repo string, probe board.PaneProbe, detail DetailFunc, updated func
 			if err := l.tick(); err != nil {
 				return err
 			}
+		case <-blink.C:
+			l.blink()
 		case <-resize:
 			l.reload()
 			l.show()
@@ -165,6 +172,21 @@ func (l *liveLoop) tick() error {
 	}
 	l.show()
 	return nil
+}
+
+// blinkPeriod is one phase of the watchdog's blinking dot.
+const blinkPeriod = 500 * time.Millisecond
+
+// blink flips the dot of an on-time watchdog and draws the frame again from the
+// snapshot it has; it reads nothing. A watchdog that is late, stale or stopped
+// has a steady dot: the phase goes back to on and nothing is drawn.
+func (l *liveLoop) blink() {
+	if _, level := l.snap.WatchdogState.HeartbeatAge(l.now()); level != watchdogstate.HeartGreen {
+		l.v.Blink = false
+		return
+	}
+	l.v.Blink = !l.v.Blink
+	l.show()
 }
 
 // key applies one key and redraws. It reports whether the key quits. Enter

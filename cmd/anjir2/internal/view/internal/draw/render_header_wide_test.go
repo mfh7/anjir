@@ -73,15 +73,15 @@ func TestWideHeaderMatchesMockup(t *testing.T) {
 	}{
 		{
 			"main", withSync(wideSnapAt("96ad306", 7*time.Second, mainNow)), 110, 37, mainNow,
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                           ✓ test   🐕 7s   💾 32G   05:41",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                            ✓ test   🐕 ●   💾 32G   05:41",
 		},
 		{
 			"idle", withSync(wideSnapAt("96ad306", 9*time.Second, idleNow)), 110, 26, idleNow,
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                           ✓ test   🐕 9s   💾 32G   04:30",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                            ✓ test   🐕 ●   💾 32G   04:30",
 		},
 		{
 			"busy", withSync(wideSnapAt("9075d2b", 4*time.Second, busyNow)), 110, 52, busyNow,
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 9075d2b                                           ✓ test   🐕 4s   💾 32G   04:10",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 9075d2b                                            ✓ test   🐕 ●   💾 32G   04:10",
 		},
 	}
 	for _, c := range cases {
@@ -110,10 +110,10 @@ func TestWideHeaderColorExact(t *testing.T) {
 		"\x1b[1m anjir2\x1b[0m" +
 		"\x1b[1;35m  🌿 main\x1b[0m" +
 		"\x1b[2m 96ad306\x1b[0m" +
-		strings.Repeat(" ", 43) +
+		strings.Repeat(" ", 44) +
 		"\x1b[32m✓ test\x1b[0m" +
 		"   " +
-		"\x1b[32m🐕 7s\x1b[0m" +
+		"\x1b[32m🐕 ●\x1b[0m" +
 		"   " +
 		"💾 32G" +
 		"   " +
@@ -138,8 +138,8 @@ func TestWideHeaderDropsFromTheLeftOfItsRightGroup(t *testing.T) {
 		width int
 		want  string
 	}{
-		{80, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306             ✓ test   🐕 7s   💾 32G   05:41"},
-		{61, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306   🐕 7s   💾 32G   05:41"},
+		{80, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306              ✓ test   🐕 ●   💾 32G   05:41"},
+		{61, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306    🐕 ●   💾 32G   05:41"},
 	} {
 		if got := wideHeader(s, c.width, 24, now); got != c.want {
 			t.Errorf("%d cells\n got: %q\nwant: %q", c.width, got, c.want)
@@ -161,15 +161,15 @@ func TestWideHeaderDropsFromTheLeftOfItsRightGroup(t *testing.T) {
 	// first, then is cut with "…"; the watchdog and the clock stay.
 	long := wideSnapAt("96ad306", 7*time.Second, now)
 	long.Repo = "/x/" + strings.Repeat("r", 100)
-	want := "ʕ•ᴥ•ʔ AnjiR! " + strings.Repeat("r", 31) + "…   🐕 7s   05:41"
+	want := "ʕ•ᴥ•ʔ AnjiR! " + strings.Repeat("r", 32) + "…   🐕 ●   05:41"
 	if got := wideHeader(long, 61, 24, now); got != want {
 		t.Errorf("61 cells, long left group\n got: %q\nwant: %q", got, want)
 	}
 }
 
 // TestWideHeaderStates: a failed test reads "✗ test", no landed task leaves the
-// test item out, a stopped watchdog reads "🐕 off", one that has not beaten yet
-// "🐕 --", a stale heartbeat is red, a small disk shows "💾 512M" and goes red
+// test item out, a stopped watchdog is a red dot "🐕 ●", one that has not
+// beaten yet a yellow dot, a stale heartbeat a red dot, a small disk shows "💾 512M" and goes red
 // under the floor, and an unknown disk leaves the item out.
 func TestWideHeaderStates(t *testing.T) {
 	now := wideNow()
@@ -195,19 +195,19 @@ func TestWideHeaderStates(t *testing.T) {
 
 	s = wideSnapAt("96ad306", 7*time.Second, now)
 	s.WatchdogState = watchdogstate.WatchdogState{}
-	if got := plain(s); !strings.Contains(got, "🐕 off") {
-		t.Errorf("stopped watchdog: %q", got)
+	if got := colored(s); !strings.Contains(got, red+"🐕 ●"+reset) {
+		t.Errorf("stopped watchdog is not a red dot: %q", got)
 	}
 
 	s = wideSnapAt("96ad306", 7*time.Second, now)
 	s.WatchdogState = watchdogstate.WatchdogState{LockHeld: true}
-	if got := plain(s); !strings.Contains(got, "🐕 --") {
-		t.Errorf("no beat yet: %q", got)
+	if got := colored(s); !strings.Contains(got, yellow+"🐕 ●"+reset) {
+		t.Errorf("no beat yet is not a yellow dot: %q", got)
 	}
 
 	s = wideSnapAt("96ad306", 11*time.Minute, now)
 	s.WatchdogState.Stale = true
-	if got := colored(s); !strings.Contains(got, red+"🐕 11m"+reset) {
+	if got := colored(s); !strings.Contains(got, red+"🐕 ●"+reset) {
 		t.Errorf("stale heartbeat is not red: %q", got)
 	}
 
@@ -236,11 +236,11 @@ func TestNarrowHeaderUnchanged(t *testing.T) {
 	want := map[int][2]string{
 		60: {
 			"ʕ•ᴥ•ʔ AnjiR! anjir  🌿 main                            14:05",
-			"✓ test  🐕 12s  💾 18G",
+			"✓ test  🐕 ●  💾 18G",
 		},
 		40: {
 			"ʕ•ᴥ•ʔ AnjiR! anjir  🌿 main        14:05",
-			"✓ test  🐕 12s  💾 18G",
+			"✓ test  🐕 ●  💾 18G",
 		},
 	}
 	for width, w := range want {

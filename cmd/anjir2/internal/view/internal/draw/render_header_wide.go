@@ -200,9 +200,8 @@ func wideTestItem(result string) []part {
 	return nil
 }
 
-// wideWatchdogItem is the header's watchdog field, one part: "🐕 <age>" in
-// green, yellow or red by the heartbeat's level, "🐕 --" in yellow before the
-// first beat, "🐕 off" in red when no watchdog runs.
+// wideWatchdogItem is the header's watchdog field, one part: the dot of
+// heartField.
 func wideWatchdogItem(w watchdogstate.WatchdogState, now time.Time) []part {
 	return []part{heartField(w, now)}
 }

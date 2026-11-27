@@ -63,7 +63,7 @@ func fixture() (board.Snapshot, time.Time) {
 func TestRenderGolden(t *testing.T) {
 	s, now := fixture()
 	want := strings.Join([]string{
-		"ʕ•ᴥ•ʔ AnjiR! x                                                    🐕 off   14:05",
+		"ʕ•ᴥ•ʔ AnjiR! x                                                      🐕 ●   14:05",
 		" NEEDS YOU 1    ▸ 1 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 		"",
 		// The needs-you box of T-4, four rows, and the blank under it.
@@ -178,7 +178,7 @@ func TestRenderColorKeepsText(t *testing.T) {
 func TestRenderEmptyLedger(t *testing.T) {
 	s := board.Snapshot{Repo: "/r/x", Empty: true}
 	want := strings.Join([]string{
-		"ʕ•ᴥ•ʔ AnjiR! x                                                    🐕 off   14:05",
+		"ʕ•ᴥ•ʔ AnjiR! x                                                      🐕 ●   14:05",
 		"no anjir2 tasks yet in /r/x",
 		" NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 		"",

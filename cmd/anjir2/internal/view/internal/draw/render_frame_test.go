@@ -108,7 +108,7 @@ func frameNow() time.Time { return at(14, 5, 9) }
 // fill the pane's width.
 func frameFull100() []string {
 	return []string{
-		"ʕ•ᴥ•ʔ AnjiR! shop                                                                     🐕 off   14:05",
+		"ʕ•ᴥ•ʔ AnjiR! shop                                                                       🐕 ●   14:05",
 		" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 		"",
 		// The needs-you box of T-4, four rows, and the blank under it.
@@ -160,7 +160,7 @@ func TestRenderFrame100x40(t *testing.T) {
 // and the needs box sits right on the card box.
 func TestRenderFrame80x24(t *testing.T) {
 	want := strings.Join([]string{
-		"ʕ•ᴥ•ʔ AnjiR! shop                                                 🐕 off   14:05",
+		"ʕ•ᴥ•ʔ AnjiR! shop                                                   🐕 ●   14:05",
 		" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 		"",
 		// The needs-you box of T-4, with no blank under it: the fit gives the
@@ -197,7 +197,7 @@ func TestRenderFrame80x24(t *testing.T) {
 func TestRenderFrame60x14(t *testing.T) {
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ AnjiR! shop                                      14:05",
-		"🐕 off",
+		"🐕 ●",
 		" NEEDS YOU 1    ▸ 2 running",
 		// The narrow needs-you box of T-4, six rows, with no blank under it: the
 		// fit gives the gap up first.
@@ -225,7 +225,7 @@ func TestRenderFrame60x14(t *testing.T) {
 func TestRenderFrame60x40(t *testing.T) {
 	want := strings.Join([]string{
 		"ʕ•ᴥ•ʔ AnjiR! shop                                      14:05",
-		"🐕 off",
+		"🐕 ●",
 		" NEEDS YOU 1    ▸ 2 running",
 		"",
 		// The narrow needs-you box of T-4 and the blank under it.
@@ -405,12 +405,12 @@ func TestRenderCompactDropsInOrder(t *testing.T) {
 func TestRenderShortFrameKeepsTheStrip(t *testing.T) {
 	for h, want := range map[int][]string{
 		3: {
-			"ʕ•ᴥ•ʔ AnjiR! shop                                                 🐕 off   14:05",
+			"ʕ•ᴥ•ʔ AnjiR! shop                                                   🐕 ●   14:05",
 			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 			" ↑↓ select   enter details   h history   esc back   q quit           board 80×3",
 		},
 		4: {
-			"ʕ•ᴥ•ʔ AnjiR! shop                                                 🐕 off   14:05",
+			"ʕ•ᴥ•ʔ AnjiR! shop                                                   🐕 ●   14:05",
 			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 			"╭─ ! needs you ─ 1 stop ───────────────────────────────────────────────────────╮",
 			" ↑↓ select   enter details   h history   esc back   q quit           board 80×4",

@@ -183,6 +183,9 @@ func RenderView(s board.Snapshot, v View, width, height int, now time.Time, colo
 	// frame, the key-hint footer in a wide one.
 	limit := max(height-1, 0)
 	head := headRows(s, width, now)
+	if v.Blink {
+		blinkHeart(head)
+	}
 	// The head rows take the top of the frame in this order: header line 1, the
 	// read error, the empty-board message. A narrow frame's header line 2 is
 	// reserved after the strip and gives up before it (Q11 a); the read error

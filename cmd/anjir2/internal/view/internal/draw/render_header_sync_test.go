@@ -54,35 +54,35 @@ func TestWideHeaderSyncAndClean(t *testing.T) {
 	}{
 		{
 			"in sync and clean", mainSyncSnap(now),
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                           ✓ test   🐕 7s   💾 32G   05:41",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                            ✓ test   🐕 ●   💾 32G   05:41",
 		},
 		{
 			"ahead", ahead,
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306 ↑2                                        ✓ test   🐕 7s   💾 32G   05:41",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306 ↑2                                         ✓ test   🐕 ●   💾 32G   05:41",
 		},
 		{
 			"behind", behind,
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306 ↓3                                        ✓ test   🐕 7s   💾 32G   05:41",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306 ↓3                                         ✓ test   🐕 ●   💾 32G   05:41",
 		},
 		{
 			"diverged", diverged,
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306 ↑1↓2                                      ✓ test   🐕 7s   💾 32G   05:41",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306 ↑1↓2                                       ✓ test   🐕 ●   💾 32G   05:41",
 		},
 		{
 			"dirty", dirty,
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306 ✎4                                        ✓ test   🐕 7s   💾 32G   05:41",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306 ✎4                                         ✓ test   🐕 ●   💾 32G   05:41",
 		},
 		{
 			"clean only", withClean(wideSnapAt("96ad306", 7*time.Second, now)),
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                           ✓ test   🐕 7s   💾 32G   05:41",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                            ✓ test   🐕 ●   💾 32G   05:41",
 		},
 		{
 			"sync only", syncOnly,
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                           ✓ test   🐕 7s   💾 32G   05:41",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                            ✓ test   🐕 ●   💾 32G   05:41",
 		},
 		{
 			"both unknown", wideSnapAt("96ad306", 7*time.Second, now),
-			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                           ✓ test   🐕 7s   💾 32G   05:41",
+			"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                            ✓ test   🐕 ●   💾 32G   05:41",
 		},
 	}
 	for _, c := range cases {
@@ -108,10 +108,10 @@ func TestWideHeaderSyncDrops(t *testing.T) {
 		width int
 		want  string
 	}{
-		{110, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                           ✓ test   🐕 7s   💾 32G   05:41"},
-		{109, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                          ✓ test   🐕 7s   💾 32G   05:41"},
-		{80, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306             ✓ test   🐕 7s   💾 32G   05:41"},
-		{61, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306   🐕 7s   💾 32G   05:41"},
+		{110, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                            ✓ test   🐕 ●   💾 32G   05:41"},
+		{109, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                           ✓ test   🐕 ●   💾 32G   05:41"},
+		{80, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306              ✓ test   🐕 ●   💾 32G   05:41"},
+		{61, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306    🐕 ●   💾 32G   05:41"},
 	} {
 		if got := wideHeader(s, c.width, 24, now); got != c.want {
 			t.Errorf("%d cells\n got: %q\nwant: %q", c.width, got, c.want)
@@ -132,7 +132,7 @@ func TestWideHeaderSyncDrops(t *testing.T) {
 	// the "…" cut, so the cut is the same as with no facts at all.
 	long := mainSyncSnap(now)
 	long.Repo = "/x/" + strings.Repeat("r", 100)
-	want := "ʕ•ᴥ•ʔ AnjiR! " + strings.Repeat("r", 31) + "…   🐕 7s   05:41"
+	want := "ʕ•ᴥ•ʔ AnjiR! " + strings.Repeat("r", 32) + "…   🐕 ●   05:41"
 	if got := wideHeader(long, 61, 24, now); got != want {
 		t.Errorf("61 cells, long left group\n got: %q\nwant: %q", got, want)
 	}
@@ -143,9 +143,9 @@ func TestWideHeaderSyncDrops(t *testing.T) {
 		width int
 		want  string
 	}{
-		{62, "ʕ•ᴥ•ʔ AnjiR! rrrrrrrrrr  🌿 main 96ad306         🐕 7s   05:41"},
-		{63, "ʕ•ᴥ•ʔ AnjiR! rrrrrrrrrr  🌿 main 96ad306 🐕 7s   💾 32G   05:41"},
-		{64, "ʕ•ᴥ•ʔ AnjiR! rrrrrrrrrr  🌿 main 96ad306  🐕 7s   💾 32G   05:41"},
+		{61, "ʕ•ᴥ•ʔ AnjiR! rrrrrrrrrr  🌿 main 96ad306         🐕 ●   05:41"},
+		{62, "ʕ•ᴥ•ʔ AnjiR! rrrrrrrrrr  🌿 main 96ad306 🐕 ●   💾 32G   05:41"},
+		{63, "ʕ•ᴥ•ʔ AnjiR! rrrrrrrrrr  🌿 main 96ad306  🐕 ●   💾 32G   05:41"},
 	} {
 		if got := wideHeader(boundary, c.width, 24, now); got != c.want {
 			t.Errorf("boundary %d cells\n got: %q\nwant: %q", c.width, got, c.want)
@@ -246,10 +246,10 @@ func TestHeaderSyncColorExact(t *testing.T) {
 		"\x1b[1m anjir2\x1b[0m" +
 		"\x1b[1;35m  🌿 main\x1b[0m" +
 		"\x1b[2m 96ad306\x1b[0m" +
-		strings.Repeat(" ", 43) +
+		strings.Repeat(" ", 44) +
 		"\x1b[32m✓ test\x1b[0m" +
 		"   " +
-		"\x1b[32m🐕 7s\x1b[0m" +
+		"\x1b[32m🐕 ●\x1b[0m" +
 		"   " +
 		"💾 32G" +
 		"   " +

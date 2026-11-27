@@ -321,7 +321,7 @@ func TestTightIdleKeepsTodayBody(t *testing.T) {
 		want   []string
 	}{
 		{40, []string{
-			"ʕ•ᴥ•ʔ AnjiR! shop                                                 🐕 off   14:05",
+			"ʕ•ᴥ•ʔ AnjiR! shop                                                   🐕 ●   14:05",
 			" NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 			"",
 			"task  title                 tier      write test review fix verify land    time",
@@ -335,7 +335,7 @@ func TestTightIdleKeepsTodayBody(t *testing.T) {
 			" ↑↓ select   enter details   h history   esc back   q quit          board 80×40",
 		}},
 		{14, []string{
-			"ʕ•ᴥ•ʔ AnjiR! shop                                                 🐕 off   14:05",
+			"ʕ•ᴥ•ʔ AnjiR! shop                                                   🐕 ●   14:05",
 			" NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 			"T-4 ✓ land  fourth                                                       10m00s",
 			"T-3 ✗ test  third                                                        10m00s",

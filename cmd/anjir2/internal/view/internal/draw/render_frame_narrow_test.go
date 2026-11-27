@@ -44,7 +44,7 @@ func narrowGoldens() []narrowGolden {
 			now: wideNow(), width: 60, height: 44,
 			header: [2]string{
 				"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                   05:41",
-				"✓ test  🐕 7s  💾 32G",
+				"✓ test  🐕 ●  💾 32G",
 			},
 			strip:  " NEEDS YOU 1    ▸ 1 running   ✓ 7 today",
 			footer: " ↑↓ select  enter details  h history  q quit          60×44",
@@ -54,7 +54,7 @@ func narrowGoldens() []narrowGolden {
 			now: busyNow(), width: 60, height: 74,
 			header: [2]string{
 				"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 9075d2b                   04:10",
-				"✓ test  🐕 4s  💾 32G",
+				"✓ test  🐕 ●  💾 32G",
 			},
 			strip:  " NEEDS YOU 3    ▸ 2 running   ↻ 1 applying   ◆ 1 ready",
 			footer: " ↑↓ select  enter details  h history  q quit          60×74",
@@ -106,9 +106,9 @@ func TestNarrowHeaderShortLines(t *testing.T) {
 		want string
 	}{
 		{5, ""},
-		{13, "🐕 7s"},
-		{21, "🐕 7s  💾 32G"},
-		{60, "✓ test  🐕 7s  💾 32G"},
+		{12, "🐕 ●"},
+		{20, "🐕 ●  💾 32G"},
+		{60, "✓ test  🐕 ●  💾 32G"},
 	}
 	for width := 10; width <= 60; width++ {
 		rows := narrowHeaderRows(s, width, now)
@@ -166,7 +166,7 @@ func TestNarrowHeaderColorExact(t *testing.T) {
 	}
 	want2 := "\x1b[32m✓ test\x1b[0m" +
 		"  " +
-		"\x1b[32m🐕 7s\x1b[0m" +
+		"\x1b[32m🐕 ●\x1b[0m" +
 		"  " +
 		"💾 32G"
 	if got := fit(rows[1].parts, 59, true); got != want2 {
@@ -181,7 +181,7 @@ func TestNarrowHeaderColorExact(t *testing.T) {
 }
 
 // TestNarrowHeaderStates: a failed test reads "✗ test", no landed task leaves
-// the test item out, a stopped watchdog reads "🐕 off", a small disk shows
+// the test item out, a stopped watchdog is a red dot "🐕 ●", a small disk shows
 // "💾 512M" and goes red under the floor, and an unknown disk leaves the item
 // out.
 func TestNarrowHeaderStates(t *testing.T) {
@@ -202,8 +202,8 @@ func TestNarrowHeaderStates(t *testing.T) {
 
 	s = wideSnapAt("96ad306", 7*time.Second, now)
 	s.WatchdogState = watchdogstate.WatchdogState{}
-	if got := line2(s); !strings.Contains(got, "🐕 off") {
-		t.Errorf("stopped watchdog: %q", got)
+	if got := fit(narrowHeaderRows(s, 60, now)[1].parts, 60, true); !strings.Contains(got, red+"🐕 ●"+reset) {
+		t.Errorf("stopped watchdog is not a red dot: %q", got)
 	}
 
 	s = wideSnapAt("96ad306", 7*time.Second, now)

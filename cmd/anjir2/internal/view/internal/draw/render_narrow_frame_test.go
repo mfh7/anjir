@@ -209,7 +209,7 @@ func TestNarrowTicketsFrameMatchesMockup(t *testing.T) {
 			"Narrow", main, wideNow(), 60, 44,
 			[]string{
 				"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                   05:41",
-				"✓ test  🐕 7s  💾 32G",
+				"✓ test  🐕 ●  💾 32G",
 			},
 			" NEEDS YOU 1    ▸ 1 running   ✓ 7 today",
 			mainCardsGolden,
@@ -219,7 +219,7 @@ func TestNarrowTicketsFrameMatchesMockup(t *testing.T) {
 			"BusyNarrow", busy, busyNow(), 60, 74,
 			[]string{
 				"ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 9075d2b                   04:10",
-				"✓ test  🐕 4s  💾 32G",
+				"✓ test  🐕 ●  💾 32G",
 			},
 			" NEEDS YOU 3    ▸ 2 running   ↻ 1 applying   ◆ 1 ready",
 			busyCardsGolden,
@@ -371,7 +371,7 @@ func TestNarrowIdleKeepsTodayBody(t *testing.T) {
 	}{
 		{40, []string{
 			"ʕ•ᴥ•ʔ AnjiR! shop                                      14:05",
-			"🐕 off",
+			"🐕 ●",
 			" NEEDS YOU 1 ",
 			"",
 			"T-4 ✓ land  fourth                                   10m00s",
@@ -382,7 +382,7 @@ func TestNarrowIdleKeepsTodayBody(t *testing.T) {
 		}},
 		{14, []string{
 			"ʕ•ᴥ•ʔ AnjiR! shop                                      14:05",
-			"🐕 off",
+			"🐕 ●",
 			" NEEDS YOU 1 ",
 			"T-4 ✓ land  fourth                                   10m00s",
 			"T-3 ✗ test  third                                    10m00s",

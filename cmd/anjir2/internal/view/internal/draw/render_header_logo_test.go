@@ -47,7 +47,7 @@ func TestWideHeaderLogo(t *testing.T) {
 	// A left group wider than the line is cut with "…" after the logo.
 	long := wideSnapAt("96ad306", 7*time.Second, now)
 	long.Repo = "/x/" + strings.Repeat("r", 100)
-	want := "ʕ•ᴥ•ʔ AnjiR! " + strings.Repeat("r", 31) + "…   🐕 7s   05:41"
+	want := "ʕ•ᴥ•ʔ AnjiR! " + strings.Repeat("r", 32) + "…   🐕 ●   05:41"
 	if got := wideHeader(long, 61, 24, now); got != want {
 		t.Errorf("61 cells, long left group\n got: %q\nwant: %q", got, want)
 	}

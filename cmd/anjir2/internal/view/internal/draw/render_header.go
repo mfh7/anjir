@@ -159,9 +159,11 @@ func testField(result string) part {
 	return part{"· test", dim}
 }
 
-// heartField is "🐕 <age>" coloured by the heartbeat's level.
+// heartField is the watchdog's dot, "🐕 ●", coloured by the heartbeat's level:
+// green on time, yellow late or before the first beat, red stale or with no
+// watchdog. The age itself is for anjir2 status, not the header.
 func heartField(w watchdogstate.WatchdogState, now time.Time) part {
-	text, level := w.HeartbeatAge(now)
+	_, level := w.HeartbeatAge(now)
 	sgr := green
 	switch level {
 	case watchdogstate.HeartYellow:
@@ -169,7 +171,26 @@ func heartField(w watchdogstate.WatchdogState, now time.Time) part {
 	case watchdogstate.HeartRed:
 		sgr = red
 	}
-	return part{"🐕 " + text, sgr}
+	return part{heartOn, sgr}
+}
+
+// heartOn and heartOff are the two phases of the watchdog's dot; only an
+// on-time watchdog shows heartOff, every other blink phase (View.Blink).
+const (
+	heartOn  = "🐕 ●"
+	heartOff = "🐕 ○"
+)
+
+// blinkHeart draws the off phase of a green watchdog dot in head: the dot of a
+// late, stale or stopped watchdog stays as it is.
+func blinkHeart(head []row) {
+	for i := range head {
+		for j, p := range head[i].parts {
+			if p.text == heartOn && p.sgr == green {
+				head[i].parts[j].text = heartOff
+			}
+		}
+	}
 }
 
 // diskField is "💾 <free>": red below the project's floor, yellow below twice
