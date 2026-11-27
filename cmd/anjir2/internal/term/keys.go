@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Key is one key the terminal sends.
@@ -27,7 +29,18 @@ const (
 	KeyQuit
 	// KeyH is the key h.
 	KeyH
+	// KeyRune is a typed character; Input.Rune holds it. ReadInput reports it,
+	// ReadKeys never does.
+	KeyRune
+	// KeyBackspace is Backspace (byte 0x7f or 0x08).
+	KeyBackspace
 )
+
+// Input is one key or one typed character: Rune is set when Key is KeyRune.
+type Input struct {
+	Key  Key
+	Rune rune
+}
 
 // EscWait is how long to wait for the next byte after seeing Esc,
 // to decide whether it is a lone Esc or the start of an escape sequence.
@@ -38,13 +51,41 @@ const csiMax = 32
 
 // ReadKeys reads the keys of r on the returned channel and closes it when r
 // ends. A lone Esc (no byte within wait, or the end of r) is KeyEsc; a
-// sequence that is not one of these keys is dropped, and reading goes on.
+// sequence that is not one of these keys is dropped, and reading goes on. Of
+// the typed characters only q and h are keys (KeyQ, KeyH); the others and
+// Backspace are dropped.
 func ReadKeys(r io.Reader, wait time.Duration) <-chan Key {
 	out := make(chan Key)
 	go func() {
 		defer close(out)
-		kr := &keyReader{in: byteChan(r), wait: wait}
-		kr.run(out)
+		// The parser sends each key itself, so it waits for the reader of out
+		// before it reads the next byte, as it always has.
+		kr := &keyReader{in: byteChan(r), wait: wait, emit: func(in Input) {
+			switch {
+			case in.Key == KeyRune && in.Rune == 'q':
+				out <- KeyQ
+			case in.Key == KeyRune && in.Rune == 'h':
+				out <- KeyH
+			case in.Key != KeyRune && in.Key != KeyBackspace:
+				out <- in.Key
+			}
+		}}
+		kr.run()
+	}()
+	return out
+}
+
+// ReadInput reads the keys and typed characters of r on the returned channel
+// and closes it when r ends, for a field the user types into. Keys are read as
+// ReadKeys reads them; a printable character, UTF-8 included, is KeyRune with
+// its Rune, so q and h are characters here; Backspace is KeyBackspace. A byte
+// sequence that is not valid UTF-8, and any other control byte, is dropped.
+func ReadInput(r io.Reader, wait time.Duration) <-chan Input {
+	out := make(chan Input)
+	go func() {
+		defer close(out)
+		kr := &keyReader{in: byteChan(r), wait: wait, emit: func(in Input) { out <- in }}
+		kr.run()
 	}()
 	return out
 }
@@ -69,12 +110,13 @@ func byteChan(r io.Reader) <-chan byte {
 	return ch
 }
 
-// keyReader turns bytes into keys. back holds bytes given back to be read
-// again before the next byte of in.
+// keyReader turns bytes into keys and characters and hands each to emit.
+// back holds bytes given back to be read again before the next byte of in.
 type keyReader struct {
 	in   <-chan byte
 	wait time.Duration
 	back []byte
+	emit func(Input)
 }
 
 // read returns the next byte. With timeout it waits at most wait; a false
@@ -97,50 +139,79 @@ func (kr *keyReader) read(timeout bool) (byte, bool) {
 	}
 }
 
-// run reads keys until the input ends.
-func (kr *keyReader) run(out chan<- Key) {
+// run reads keys and characters until the input ends.
+func (kr *keyReader) run() {
 	for {
 		b, ok := kr.read(false)
 		if !ok {
 			return
 		}
-		switch b {
-		case 'q':
-			out <- KeyQ
-		case 'h':
-			out <- KeyH
-		case 0x03:
-			out <- KeyQuit
-		case '\r', '\n':
-			out <- KeyEnter
-		case 0x1b:
-			kr.escape(out)
+		switch {
+		case b == 0x03:
+			kr.emit(Input{Key: KeyQuit})
+		case b == '\r' || b == '\n':
+			kr.emit(Input{Key: KeyEnter})
+		case b == 0x1b:
+			kr.escape()
+		case b == 0x7f || b == 0x08:
+			kr.emit(Input{Key: KeyBackspace})
+		case b >= 0x20 && b < 0x7f:
+			kr.emit(Input{Key: KeyRune, Rune: rune(b)})
+		case b >= 0x80:
+			if r, ok := kr.utf8(b); ok {
+				kr.emit(Input{Key: KeyRune, Rune: r})
+			}
 		}
 	}
+}
+
+// utf8 reads the rest of a UTF-8 character that starts with first and returns
+// it when it is valid and printable. The bytes of the character come within
+// wait of each other; a byte that cannot continue it is read again.
+func (kr *keyReader) utf8(first byte) (rune, bool) {
+	buf := []byte{first}
+	for len(buf) < utf8.UTFMax && !utf8.FullRune(buf) {
+		b, ok := kr.read(true)
+		if !ok {
+			return 0, false
+		}
+		if b&0xc0 != 0x80 {
+			kr.back = append(kr.back, b)
+			return 0, false
+		}
+		buf = append(buf, b)
+	}
+	r, n := utf8.DecodeRune(buf)
+	// RuneError of width 1 is invalid input; U+FFFD itself, three bytes, is a
+	// character.
+	if (r == utf8.RuneError && n == 1) || n != len(buf) || !unicode.IsPrint(r) {
+		return 0, false
+	}
+	return r, true
 }
 
 // escape reads what follows an Esc: nothing (a lone Esc), another Esc (the
 // first is a lone Esc), a CSI or SS3 sequence, or an Alt+key pair, which is
 // dropped.
-func (kr *keyReader) escape(out chan<- Key) {
+func (kr *keyReader) escape() {
 	b, ok := kr.read(true)
 	switch {
 	case !ok:
-		out <- KeyEsc
+		kr.emit(Input{Key: KeyEsc})
 	case b == 0x1b:
-		out <- KeyEsc
+		kr.emit(Input{Key: KeyEsc})
 		kr.back = append(kr.back, b)
 	case b == '[':
-		kr.csi(out)
+		kr.csi()
 	case b == 'O':
-		kr.ss3(out)
+		kr.ss3()
 	}
 }
 
 // csi reads the rest of a CSI sequence after "Esc [" and sends its key. The
 // sequence is at most csiMax bytes; a control byte ends it early and is read
 // again as a key, so Ctrl-C after a broken sequence is still KeyQuit.
-func (kr *keyReader) csi(out chan<- Key) {
+func (kr *keyReader) csi() {
 	var params []byte
 	for n := 2; n < csiMax; n++ {
 		b, ok := kr.read(true)
@@ -149,7 +220,7 @@ func (kr *keyReader) csi(out chan<- Key) {
 		}
 		if b >= 0x40 && b <= 0x7e {
 			if key, ok := csiKey(params, b); ok {
-				out <- key
+				kr.emit(Input{Key: key})
 			}
 			return
 		}
@@ -194,19 +265,19 @@ func csiKey(params []byte, final byte) (Key, bool) {
 }
 
 // ss3 reads the byte of an SS3 sequence after "Esc O" and sends its key.
-func (kr *keyReader) ss3(out chan<- Key) {
+func (kr *keyReader) ss3() {
 	b, ok := kr.read(true)
 	if !ok {
 		return
 	}
 	switch b {
 	case 'A':
-		out <- KeyUp
+		kr.emit(Input{Key: KeyUp})
 	case 'B':
-		out <- KeyDown
+		kr.emit(Input{Key: KeyDown})
 	case 'H':
-		out <- KeyHome
+		kr.emit(Input{Key: KeyHome})
 	case 'F':
-		out <- KeyEnd
+		kr.emit(Input{Key: KeyEnd})
 	}
 }
