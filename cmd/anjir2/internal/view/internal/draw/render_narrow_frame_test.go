@@ -213,7 +213,7 @@ func TestNarrowTicketsFrameMatchesMockup(t *testing.T) {
 			},
 			" NEEDS YOU 1    ▸ 1 running   ✓ 7 today",
 			mainCardsGolden,
-			" ↑↓ select  enter details  q quit                     60×44",
+			" ↑↓ select  enter details  h history  q quit          60×44",
 		},
 		{
 			"BusyNarrow", busy, busyNow(), 60, 74,
@@ -223,7 +223,7 @@ func TestNarrowTicketsFrameMatchesMockup(t *testing.T) {
 			},
 			" NEEDS YOU 3    ▸ 2 running   ↻ 1 applying   ◆ 1 ready",
 			busyCardsGolden,
-			" ↑↓ select  enter details  q quit                     60×74",
+			" ↑↓ select  enter details  h history  q quit          60×74",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -378,7 +378,7 @@ func TestNarrowIdleKeepsTodayBody(t *testing.T) {
 			"T-3 ✗ test  third                                    10m00s",
 			"T-2 ✓ land  second                                   10m00s",
 			"    escalate manager waits for the user (dialog open)",
-			" ↑↓ select  enter details  q quit                     60×40",
+			" ↑↓ select  enter details  h history  q quit          60×40",
 		}},
 		{14, []string{
 			"ʕ•ᴥ•ʔ AnjiR! shop                                      14:05",
@@ -388,7 +388,7 @@ func TestNarrowIdleKeepsTodayBody(t *testing.T) {
 			"T-3 ✗ test  third                                    10m00s",
 			"T-2 ✓ land  second                                   10m00s",
 			"    escalate manager waits for the user (dialog open)",
-			" ↑↓ select  enter details  q quit                     60×14",
+			" ↑↓ select  enter details  h history  q quit          60×14",
 		}},
 	} {
 		if got := narrowFrameLines(s, 60, tc.height, frameNow()); !slices.Equal(got, tc.want) {

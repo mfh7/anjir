@@ -79,7 +79,7 @@ func TestRenderGolden(t *testing.T) {
 		"│   add the board                                                              │",
 		"│   now  code-writer · qwen                                                    │",
 		"╰──────────────────────────────────────────────────────────────────────────────╯",
-		" ↑↓ select   enter details   esc back   q quit                      board 80×24",
+		" ↑↓ select   enter details   h history   esc back   q quit          board 80×24",
 	}, "\n")
 	if got := Render(s, 80, 24, now, false); got != want {
 		t.Errorf("frame mismatch\n got:\n%s\nwant:\n%s", got, want)
@@ -182,7 +182,7 @@ func TestRenderEmptyLedger(t *testing.T) {
 		"no anjir2 tasks yet in /r/x",
 		" NOTHING OPEN    ▸ 0 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 		"",
-		" ↑↓ select   enter details   esc back   q quit                      board 80×24",
+		" ↑↓ select   enter details   h history   esc back   q quit          board 80×24",
 	}, "\n")
 	if got := Render(s, 80, 24, at(14, 5, 9), false); got != want {
 		t.Errorf("empty frame\n got:\n%s\nwant:\n%s", got, want)

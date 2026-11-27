@@ -137,7 +137,7 @@ func frameFull100() []string {
 		"│ ● code-writer    opencode nemotron   T-7 write │",
 		"│ ○ code-reviewer  claude sonnet       idle      │",
 		"╰────────────────────────────────────────────────╯",
-		" ↑↓ select   enter details   esc back   q quit                                         board 100×40",
+		" ↑↓ select   enter details   h history   esc back   q quit                             board 100×40",
 	}
 }
 
@@ -182,7 +182,7 @@ func TestRenderFrame80x24(t *testing.T) {
 		"│   write ▸ › test · › review · › land ·                                       │",
 		"│   now  code-writer · nemotron                                                │",
 		"╰──────────────────────────────────────────────────────────────────────────────╯",
-		" ↑↓ select   enter details   esc back   q quit                      board 80×24",
+		" ↑↓ select   enter details   h history   esc back   q quit          board 80×24",
 	}, "\n")
 	if got := Render(frameSnapshot(), 80, 24, frameNow(), false); got != want {
 		t.Errorf("frame 80x24 mismatch\n got:\n%s\nwant:\n%s", got, want)
@@ -211,7 +211,7 @@ func TestRenderFrame60x14(t *testing.T) {
 		"│ ■ T-4   verify stopped                              5m09 │",
 		"│   fix the login                                          │",
 		"│   write ✓ › test ✓ › review ✓ › verify ■ › land ·        │",
-		" ↑↓ select  enter details  q quit                     60×14",
+		" ↑↓ select  enter details  h history  q quit          60×14",
 	}, "\n")
 	if got := Render(frameSnapshot(), 60, 14, frameNow(), false); got != want {
 		t.Errorf("frame 60x14 mismatch\n got:\n%s\nwant:\n%s", got, want)
@@ -259,7 +259,7 @@ func TestRenderFrame60x40(t *testing.T) {
 		"│ ● code-writer   nemotron            T-7                  │",
 		"│ ○ code-reviewer sonnet              idle                 │",
 		"╰──────────────────────────────────────────────────────────╯",
-		" ↑↓ select  enter details  q quit                     60×40",
+		" ↑↓ select  enter details  h history  q quit          60×40",
 	}, "\n")
 	if got := Render(frameSnapshot(), 60, 40, frameNow(), false); got != want {
 		t.Errorf("frame 60x40 mismatch\n got:\n%s\nwant:\n%s", got, want)
@@ -385,7 +385,7 @@ func TestRenderCompactDropsInOrder(t *testing.T) {
 	}
 	for _, h := range []int{16, 15, 14, 13, 12} {
 		lines := strings.Split(frame(h), "\n")
-		if !slices.Contains(lines, " NEEDS YOU 1    ▸ 2 running") || !strings.HasPrefix(lines[len(lines)-1], " ↑↓ select  enter details  q quit") {
+		if !slices.Contains(lines, " NEEDS YOU 1    ▸ 2 running") || !strings.HasPrefix(lines[len(lines)-1], " ↑↓ select  enter details  h history  q quit") {
 			t.Errorf("height %d lost the strip or the narrow footer:\n%s", h, strings.Join(lines, "\n"))
 		}
 		if !slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(l, "│ ■ T-4") }) {
@@ -407,13 +407,13 @@ func TestRenderShortFrameKeepsTheStrip(t *testing.T) {
 		3: {
 			"ʕ•ᴥ•ʔ AnjiR! shop                                                 🐕 off   14:05",
 			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
-			" ↑↓ select   enter details   esc back   q quit                       board 80×3",
+			" ↑↓ select   enter details   h history   esc back   q quit           board 80×3",
 		},
 		4: {
 			"ʕ•ᴥ•ʔ AnjiR! shop                                                 🐕 off   14:05",
 			" NEEDS YOU 1    ▸ 2 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output",
 			"╭─ ! needs you ─ 1 stop ───────────────────────────────────────────────────────╮",
-			" ↑↓ select   enter details   esc back   q quit                       board 80×4",
+			" ↑↓ select   enter details   h history   esc back   q quit           board 80×4",
 		},
 	} {
 		if got := strings.Split(Render(frameSnapshot(), 80, h, frameNow(), false), "\n"); !slices.Equal(got, want) {

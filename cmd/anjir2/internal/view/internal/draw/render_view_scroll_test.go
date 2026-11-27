@@ -48,7 +48,7 @@ func TestRenderViewGoldenScrolledList(t *testing.T) {
 		"│   queued task                                            │",
 		"│   write ▸                                                │",
 		"╰──────────────────────────────────────────────────────────╯",
-		" ↑↓ select  enter details  q quit                     60×14",
+		" ↑↓ select  enter details  h history  q quit          60×14",
 	}, "\n")
 	if got != want {
 		t.Errorf("scrolled frame mismatch\n got:\n%s\nwant:\n%s", got, want)

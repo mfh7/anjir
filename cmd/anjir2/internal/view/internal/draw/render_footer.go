@@ -10,8 +10,8 @@ import (
 const footerGap = 3
 
 // footerKeyItems are the key hints of the wide footer, in the mockup's order:
-// the list's keys and the way back.
-var footerKeyItems = []string{"↑↓ select", "enter details", "esc back", "q quit"}
+// the list's keys, the landed history and the way back.
+var footerKeyItems = []string{"↑↓ select", "enter details", "h history", "esc back", "q quit"}
 
 // footerParts is the last row of a wide frame, in dim: the key hints on the
 // left, then the board's tag ending at the frame's last drawn cell. A line too

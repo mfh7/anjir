@@ -333,7 +333,7 @@ func TestWideFrameBelowBoxKeepsTodayBody(t *testing.T) {
 			"│ ● code-writer    opencode nemotron   T-7 write │",
 			"│ ○ code-reviewer  claude sonnet       idle      │",
 			"╰────────────────────────────────────────────────╯",
-			" ↑↓ select   enter details   esc back   q quit                                      board 96×40",
+			" ↑↓ select   enter details   h history   esc back   q quit                          board 96×40",
 		}},
 		{80, 24, frameFull80()},
 	} {
@@ -376,6 +376,6 @@ func frameFull80() []string {
 		"│   write ▸ › test · › review · › land ·                                       │",
 		"│   now  code-writer · nemotron                                                │",
 		"╰──────────────────────────────────────────────────────────────────────────────╯",
-		" ↑↓ select   enter details   esc back   q quit                      board 80×24",
+		" ↑↓ select   enter details   h history   esc back   q quit          board 80×24",
 	}
 }

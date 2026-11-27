@@ -11,22 +11,24 @@ import (
 // The landed box lists the newest landings of Snapshot.Landed and, under them,
 // the tasks that did not land because their brief had blocking gaps, each with
 // the task relaunched in its place (Snapshot.Relaunched). A hand landing reads
-// "by hand" (narrow "hand") with no review text, and every relaunch reads
+// "by hand" in the wide review column (narrow "hand"), and every relaunch reads
 // "(brief gaps)", because the ledger holds no gap count.
 
 // landedSHASgr is the colour of a landing's commit.
 const landedSHASgr = "\x1b[35m"
 
 const (
-	// landedReviewRoom is the cells of a wide row's review text: "review ok · "
-	// and a model of 14 cells. A longer model is cut with "…".
-	landedReviewRoom = 26
-	// landedWideFixed is the cells of a wide row other than its task id and its
-	// title: the time, the commit, the took column, the kind column, the
-	// review room, and the five gaps of two cells between them.
-	landedWideFixed = 5 + 7 + 5 + 9 + landedReviewRoom + 5*2
+	// landedReviewMin and landedReviewMax bound a wide box's review column
+	// (historyReview): as wide as the widest review text of its rows, at least
+	// "one-shot", and a text over landedReviewMax cells is cut with "…".
+	landedReviewMin = 8
+	landedReviewMax = 22
+	// landedWideFixed is the cells of a wide row other than its task id, its
+	// title and its review column: the time, the commit, the took column and
+	// the five gaps of two cells between them.
+	landedWideFixed = 5 + 7 + 5 + 5*2
 	// landedNarrowFixed is the same for a narrow row: the time, the commit, the
-	// kind column and four gaps of one cell.
+	// hand column and four gaps of one cell.
 	landedNarrowFixed = 5 + 7 + 5 + 4
 	// landedMinTitle is the narrowest title the wide form keeps; a box with
 	// less room draws the narrow form.
@@ -52,17 +54,21 @@ func landedBox(s board.Snapshot, width int, now time.Time) []row {
 	for _, l := range s.Landed {
 		idW = max(idW, Cells(l.Task))
 	}
-	wide := inner-landedWideFixed-idW >= landedMinTitle
+	reviewW := landedReviewMin
+	for _, l := range s.Landed {
+		reviewW = max(reviewW, min(Cells(historyReview(l)), landedReviewMax))
+	}
+	wide := inner-landedWideFixed-reviewW-idW >= landedMinTitle
 	titleW := inner - landedNarrowFixed - idW
 	if wide {
-		titleW = inner - landedWideFixed - idW
+		titleW = inner - landedWideFixed - reviewW - idW
 	}
 	if titleW < 1 {
 		return nil
 	}
 	rows := []row{boxTop(landedTitle(s.LandedToday, wide), width, dim)}
 	for _, l := range s.Landed {
-		rows = append(rows, boxRow(landedParts(l, idW, titleW, wide, now), width, dim))
+		rows = append(rows, boxRow(landedParts(l, idW, titleW, reviewW, wide, now), width, dim))
 	}
 	if len(s.Relaunched) > 0 {
 		rows = append(rows, boxRow(relaunchParts(s.Relaunched, wide), width, dim))
@@ -70,9 +76,9 @@ func landedBox(s board.Snapshot, width int, now time.Time) []row {
 	return append(rows, boxBottom(width, dim))
 }
 
-// landedTitle is the box's title: "landed · N today, newest first" in the wide
-// form and "landed · N today" in the narrow one; with nothing landed today,
-// "landed · newest first" and "landed".
+// landedTitle is the box's title: "landed · N today, newest first · h history"
+// in the wide form and "landed · N today" in the narrow one; with nothing
+// landed today, "landed · newest first · h history" and "landed".
 func landedTitle(today int, wide bool) []part {
 	title := []part{{"landed", bold}}
 	var note []string
@@ -85,13 +91,17 @@ func landedTitle(today int, wide bool) []part {
 	if len(note) > 0 {
 		title = append(title, part{" · " + strings.Join(note, ", "), dim})
 	}
+	if wide {
+		title = append(title, part{" · h history", dim})
+	}
 	return title
 }
 
-// landedParts is one landing's row content: time, task, commit, title, and in
-// the wide form the time the task took, then "flow" or "by hand" ("hand"
-// narrow), then the review text (wide only).
-func landedParts(l board.Landing, idW, titleW int, wide bool, now time.Time) []part {
+// landedParts is one landing's row content: time, task, commit, title, then in
+// the wide form the time the task took and the review column of reviewW
+// cells, in the narrow form "hand" for a hand landing; a flow landing, the
+// normal case, has no marker.
+func landedParts(l board.Landing, idW, titleW, reviewW int, wide bool, now time.Time) []part {
 	gap := " "
 	if wide {
 		gap = "  "
@@ -105,19 +115,18 @@ func landedParts(l board.Landing, idW, titleW int, wide bool, now time.Time) []p
 	if wide {
 		parts = append(parts, part{padCells(landedTook(l.Took), 5) + gap, dim})
 	}
-	kind, kindSgr := "flow", green
-	if l.ByHand {
-		kind, kindSgr = "hand", yellow
-		if wide {
-			kind = "by hand"
-		}
-	}
 	if !wide {
-		return append(parts, part{padCells(kind, 5), kindSgr})
+		if l.ByHand {
+			parts = append(parts, part{"hand ", yellow})
+		}
+		return parts
 	}
-	parts = append(parts, part{padCells(kind, 9), kindSgr})
-	if review := landedReview(l); review != "" {
-		parts = append(parts, part{review, dim})
+	review, sgr := historyReview(l), dim
+	if l.ByHand {
+		sgr = yellow
+	}
+	if review != "" {
+		parts = append(parts, part{cutCellsEll(review, reviewW), sgr})
 	}
 	return parts
 }
@@ -135,9 +144,9 @@ func landedWhen(at, now time.Time) string {
 	return at.Format("01-02")
 }
 
-// landedReview is a wide row's review text: nothing for a hand landing,
-// "one-shot" for a one-shot task, "review ok · <model>" or "review ok" when
-// the newest code-review verdict was OK, else nothing.
+// landedReview is the now box's review text of a landing: nothing for a hand
+// landing, "one-shot" for a one-shot task, "review ok · <model>" or "review
+// ok" when the newest code-review verdict was OK, else nothing.
 func landedReview(l board.Landing) string {
 	switch {
 	case l.ByHand:

@@ -34,9 +34,9 @@ func TestRenderViewGoldenFrames(t *testing.T) {
 			" NEEDS YOU 1    ▸ 2 running"},
 	}
 	bottom := map[int][]string{
-		100: {" ↑↓ select   enter details   esc back   q quit                                         board 100×40"},
-		80:  {" ↑↓ select   enter details   esc back   q quit                      board 80×24"},
-		60:  {" ↑↓ select  enter details  q quit                     60×14"},
+		100: {" ↑↓ select   enter details   h history   esc back   q quit                             board 100×40"},
+		80:  {" ↑↓ select   enter details   h history   esc back   q quit          board 80×24"},
+		60:  {" ↑↓ select  enter details  h history  q quit          60×14"},
 	}
 	// needsRows is the needs-you box of the stopped T-4, four rows at 100 and 80
 	// columns and six at 60, right under the fixed rows above the body.

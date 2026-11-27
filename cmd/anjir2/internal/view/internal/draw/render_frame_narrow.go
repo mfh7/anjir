@@ -97,9 +97,9 @@ func narrowStripParts(s board.Snapshot, width int) []part {
 	return countStripParts(s, "today", width, func(c stripCount) bool { return c.n > 0 })
 }
 
-// narrowFooterItems are the key hints of the narrow footer: the list's keys and
-// the way out, without the wide "esc back".
-var narrowFooterItems = []string{"↑↓ select", "enter details", "q quit"}
+// narrowFooterItems are the key hints of the narrow footer: the list's keys,
+// the landed history and the way out, without the wide "esc back".
+var narrowFooterItems = []string{"↑↓ select", "enter details", "h history", "q quit"}
 
 // narrowFooterParts is the last row of a narrow frame, in dim: the key hints on
 // the left, then the frame's size ending at LineWidth(width). A line too short

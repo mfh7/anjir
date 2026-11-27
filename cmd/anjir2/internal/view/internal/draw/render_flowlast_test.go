@@ -166,7 +166,7 @@ func TestFlowLastCompactUnchanged(t *testing.T) {
 		"╭─ seats ───────────────────────────────────╮\n" +
 		"│ ○ code-writer    pi qwen             idle │\n" +
 		"╰───────────────────────────────────────────╯\n" +
-		" ↑↓ select   enter details   esc back   q quit                      board 80×14"; without != want {
+		" ↑↓ select   enter details   h history   esc back   q quit          board 80×14"; without != want {
 		t.Errorf("compact frame without FlowLast\n got: %q\nwant: %q", without, want)
 	}
 }

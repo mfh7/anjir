@@ -46,7 +46,7 @@ func TestWideFrameMockupRows(t *testing.T) {
 		{0, "ʕ•ᴥ•ʔ AnjiR! anjir2  🌿 main 96ad306                                           ✓ test   🐕 7s   💾 32G   05:41"},
 		{1, " NEEDS YOU 1    ▸ 1 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output   ✓ 7 landed today"},
 		{2, ""},
-		{len(lines) - 1, " ↑↓ select   enter details   esc back   q quit                                          board w8:p94 · 110×37"},
+		{len(lines) - 1, " ↑↓ select   enter details   h history   esc back   q quit                              board w8:p94 · 110×37"},
 	} {
 		if lines[tc.row] != tc.want {
 			t.Errorf("row %d\n got: %q\nwant: %q", tc.row, lines[tc.row], tc.want)

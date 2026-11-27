@@ -166,7 +166,7 @@ func TestIdleFrameFitKeepsNowBox(t *testing.T) {
 	if first < 0 || first+len(nowIdleGolden) > len(lines) || !slices.Equal(lines[first:first+len(nowIdleGolden)], nowIdleGolden) {
 		t.Fatalf("the short frame lost a now box row:\n%s", frame)
 	}
-	if n := strings.Count(frame, "review ok · zai/glm-5.3"); n != 2 {
+	if n := strings.Count(frame, "  ok glm-5.3"); n != 2 {
 		t.Errorf("the short frame keeps %d landed flow rows, want the top 2:\n%s", n, frame)
 	}
 	if strings.Contains(frame, "02:44  T-565") {

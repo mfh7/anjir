@@ -35,9 +35,9 @@ func TestWideFooterMatchesMockup(t *testing.T) {
 		height int
 		want   string
 	}{
-		{37, " ↑↓ select   enter details   esc back   q quit                                          board w8:p94 · 110×37"},
-		{26, " ↑↓ select   enter details   esc back   q quit                                          board w8:p94 · 110×26"},
-		{52, " ↑↓ select   enter details   esc back   q quit                                          board w8:p94 · 110×52"},
+		{37, " ↑↓ select   enter details   h history   esc back   q quit                              board w8:p94 · 110×37"},
+		{26, " ↑↓ select   enter details   h history   esc back   q quit                              board w8:p94 · 110×26"},
+		{52, " ↑↓ select   enter details   h history   esc back   q quit                              board w8:p94 · 110×52"},
 	} {
 		got := footerLastLine(s, v, 110, c.height)
 		if got != c.want {
@@ -80,8 +80,8 @@ func TestWideFooterFits(t *testing.T) {
 		width, height int
 		want          string
 	}{
-		{80, 24, " ↑↓ select   enter details   esc back   q quit             board w8:p94 · 80×24"},
-		{61, 20, " ↑↓ select   enter details   esc back   board w8:p94 · 61×20"},
+		{80, 24, " ↑↓ select   enter details   h history   esc back          board w8:p94 · 80×24"},
+		{61, 20, " ↑↓ select   enter details              board w8:p94 · 61×20"},
 	} {
 		got := footerLastLine(s, v, c.width, c.height)
 		if got != c.want {
@@ -94,7 +94,7 @@ func TestWideFooterFits(t *testing.T) {
 
 	// No pane: the tag names the size alone.
 	got := footerLastLine(s, View{}, 110, 37)
-	if want := " ↑↓ select   enter details   esc back   q quit                                                   board 110×37"; got != want {
+	if want := " ↑↓ select   enter details   h history   esc back   q quit                                       board 110×37"; got != want {
 		t.Errorf("footer without a pane\n got: %q\nwant: %q", got, want)
 	}
 
@@ -110,7 +110,7 @@ func TestWideFooterFits(t *testing.T) {
 	}
 
 	// A narrow frame ends with the narrow footer, not the wide one.
-	if last, want := footerLastLine(s, v, 60, 24), " ↑↓ select  enter details  q quit                     60×24"; last != want {
+	if last, want := footerLastLine(s, v, 60, 24), " ↑↓ select  enter details  h history  q quit          60×24"; last != want {
 		t.Errorf("narrow frame's last line = %q, want %q", last, want)
 	}
 }

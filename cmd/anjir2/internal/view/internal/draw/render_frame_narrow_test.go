@@ -47,7 +47,7 @@ func narrowGoldens() []narrowGolden {
 				"✓ test  🐕 7s  💾 32G",
 			},
 			strip:  " NEEDS YOU 1    ▸ 1 running   ✓ 7 today",
-			footer: " ↑↓ select  enter details  q quit                     60×44",
+			footer: " ↑↓ select  enter details  h history  q quit          60×44",
 		},
 		{
 			name: "busy", snap: withClean(wideSnapAt("9075d2b", 4*time.Second, busyNow())),
@@ -57,7 +57,7 @@ func narrowGoldens() []narrowGolden {
 				"✓ test  🐕 4s  💾 32G",
 			},
 			strip:  " NEEDS YOU 3    ▸ 2 running   ↻ 1 applying   ◆ 1 ready",
-			footer: " ↑↓ select  enter details  q quit                     60×74",
+			footer: " ↑↓ select  enter details  h history  q quit          60×74",
 		},
 	}
 }

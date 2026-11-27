@@ -332,7 +332,7 @@ func TestTightIdleKeepsTodayBody(t *testing.T) {
 			"╭─ seats ───────────────────────────────────╮",
 			"│ ○ code-writer    pi qwen             idle │",
 			"╰───────────────────────────────────────────╯",
-			" ↑↓ select   enter details   esc back   q quit                      board 80×40",
+			" ↑↓ select   enter details   h history   esc back   q quit          board 80×40",
 		}},
 		{14, []string{
 			"ʕ•ᴥ•ʔ AnjiR! shop                                                 🐕 off   14:05",
@@ -344,7 +344,7 @@ func TestTightIdleKeepsTodayBody(t *testing.T) {
 			"╭─ seats ───────────────────────────────────╮",
 			"│ ○ code-writer    pi qwen             idle │",
 			"╰───────────────────────────────────────────╯",
-			" ↑↓ select   enter details   esc back   q quit                      board 80×14",
+			" ↑↓ select   enter details   h history   esc back   q quit          board 80×14",
 		}},
 	} {
 		if got := tightFrame(s, View{}, 80, tc.height, frameNow(), false); !slices.Equal(got, tc.want) {

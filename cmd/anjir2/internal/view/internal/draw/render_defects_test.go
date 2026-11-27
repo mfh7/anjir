@@ -124,7 +124,7 @@ func TestRenderOrphanSnapshotPlain60x14(t *testing.T) {
 		"│ ■ T-4   verify stopped                              5m09 │",
 		"│   fix the login                                          │",
 		"│   write ✓ › test ✓ › review ✓ › verify ■ › land ·        │",
-		" ↑↓ select  enter details  q quit                     60×14",
+		" ↑↓ select  enter details  h history  q quit          60×14",
 	}, "\n")
 	if got := Render(orphanSnapshot(), 60, 14, frameNow(), false); got != want {
 		t.Errorf("frame 60x14 mismatch\n got:\n%s\nwant:\n%s", got, want)
