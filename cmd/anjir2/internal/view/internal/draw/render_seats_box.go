@@ -10,6 +10,10 @@ import (
 // pieces take 4 cells, so a box narrower than that has no content row.
 const seatsMinWidth = 4
 
+// seatsModelMin is the narrowest model column a seats box narrower than its
+// natural width cuts to: eleven cells of the model cell and one blank.
+const seatsModelMin = 12
+
 // seatCyan is the colour of a member's task in the seats box: #6ccaf0 as plain
 // cyan, not bold; the box's ticketCyan is bold and is not used here.
 const seatCyan = "\x1b[36m"
@@ -21,8 +25,25 @@ func seatsBox(s board.Snapshot, width int, titled, wide bool) []row {
 	if len(s.Team) == 0 || width < seatsMinWidth {
 		return nil
 	}
-
 	S, M := seatsColumns(s, wide)
+	return seatsBoxRows(s, width, titled, wide, S, M)
+}
+
+// seatsBoxGiving is the wide seats box at a width under its natural one,
+// reached only when sideSections gives the cells to the providers box: the
+// model column alone shrinks, down to seatsModelMin, so seat names and states
+// stay whole.
+func seatsBoxGiving(s board.Snapshot, width int, titled bool) []row {
+	if len(s.Team) == 0 || width < seatsMinWidth {
+		return nil
+	}
+	S, M := seatsColumns(s, true)
+	M = max(M-max(0, seatsWidth(s)-width), seatsModelMin)
+	return seatsBoxRows(s, width, titled, true, S, M)
+}
+
+// seatsBoxRows draws the seats box with the given seat and model columns.
+func seatsBoxRows(s board.Snapshot, width int, titled, wide bool, S, M int) []row {
 
 	title := []part{{"seats", bold}}
 	if titled {
@@ -60,6 +81,17 @@ func seatsWidth(s board.Snapshot) int {
 		}
 	}
 	return 4 + maxW
+}
+
+// seatsFloor is the narrowest width the wide seats box takes with every row
+// whole but its model cell: its natural width less what the model column can
+// give down to seatsModelMin. It is 0 when the team is empty.
+func seatsFloor(s board.Snapshot) int {
+	if len(s.Team) == 0 {
+		return 0
+	}
+	_, M := seatsColumns(s, true)
+	return seatsWidth(s) - max(0, M-seatsModelMin)
 }
 
 // seatsColumns measures the seat and model columns for the given form. The
@@ -160,6 +192,9 @@ func seatsMemberParts(s board.Snapshot, m board.Member, S, M int, wide bool) []p
 	var modelCell string
 	if wide {
 		modelCell = wideModelCell(m)
+		if Cells(modelCell) > M-1 {
+			modelCell = cutCellsEll(modelCell, M-1)
+		}
 	} else {
 		modelCell = narrowModelCell(m)
 	}

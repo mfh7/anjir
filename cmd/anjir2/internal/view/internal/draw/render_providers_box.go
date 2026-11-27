@@ -143,14 +143,7 @@ func providersBox(s board.Snapshot, width int, titled, wide bool, now time.Time)
 // cells past the widest lane or account label. A state that does not fit at
 // that column moves to the next row under four blanks.
 func accountBoxRows(models []providerRow, width int) []row {
-	column := 0
-	for _, pr := range models {
-		column = max(column, 2+Cells(pr.name))
-		for _, a := range pr.accounts {
-			column = max(column, 4+Cells(a.name))
-		}
-	}
-	column += 3
+	column := accountColumn(models)
 	var out []row
 	for _, pr := range models {
 		out = append(out, labelRows([]part{providerGlyph(pr), {pr.name, ""}}, pr.state, column, width)...)
@@ -159,6 +152,40 @@ func accountBoxRows(models []providerRow, width int) []row {
 		}
 	}
 	return out
+}
+
+// accountColumn is the state column of a box with account rows: three cells
+// past the widest lane label (glyph and name) or account label (four blanks
+// and name).
+func accountColumn(models []providerRow) int {
+	column := 0
+	for _, pr := range models {
+		column = max(column, 2+Cells(pr.name))
+		for _, a := range pr.accounts {
+			column = max(column, 4+Cells(a.name))
+		}
+	}
+	return column + 3
+}
+
+// accountsNeed is the width at which every account row of the box keeps its
+// usage on its own line at the box's state column: four border cells and the
+// widest account row, at least providersMinWidth. It is 0 when no lane has
+// account rows. Lane rows are not counted: a blocked lane's text and a running
+// lane's in-use text may wrap, as the approved frames show (D-1219).
+func accountsNeed(s board.Snapshot, now time.Time) int {
+	models := providerRows(s.Providers, s.Usage, now)
+	column := accountColumn(models)
+	need := 0
+	for _, pr := range models {
+		for _, a := range pr.accounts {
+			need = max(need, 4+column+partsWidth(a.state))
+		}
+	}
+	if need == 0 {
+		return 0
+	}
+	return max(need, providersMinWidth)
 }
 
 // labelRows is label with state at column on one row, or the label alone when
