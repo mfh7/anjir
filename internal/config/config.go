@@ -178,8 +178,8 @@ func load(repoRoot string, uk *unknownKeys) (Project, error) {
 	}
 
 	// Validate test_cmd is not empty
-	if p.TestCmd == "" {
-		return p, fmt.Errorf("test_cmd is required and cannot be empty")
+	if strings.TrimSpace(p.TestCmd) == "" {
+		return p, fmt.Errorf("test_cmd is required and cannot be empty: set test_cmd in %s", configPath)
 	}
 
 	// Apply the seat language: the built-in default when absent, 1 to 40
@@ -395,6 +395,12 @@ func Init(repoRoot string, ask func(prompt string) (string, error)) (Project, er
 		testCmd, err = ask("Enter test command (e.g., 'go test ./...', 'npm test', 'pytest'): ")
 		if err != nil {
 			return Project{}, fmt.Errorf("failed to get test command: %w", err)
+		}
+		// An empty answer would write a config that Load refuses, and init
+		// never asks again once the file exists, so nothing is written.
+		testCmd = strings.TrimSpace(testCmd)
+		if testCmd == "" {
+			return Project{}, fmt.Errorf("no test command given; nothing written: run anjir2 init again and enter the command that runs this repository's tests")
 		}
 	}
 
