@@ -14,7 +14,6 @@ import (
 	"github.com/mfh7/anjir/v2/internal/quota/internal/chatgpt"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/claude"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/httpget"
-	"github.com/mfh7/anjir/v2/internal/quota/internal/kenari"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/provtable"
 )
 
@@ -37,7 +36,7 @@ func sec(ts time.Time) time.Time {
 
 // TestParseMatchesTodaysParsers feeds one literal body per built-in provider
 // to the engine and wants the windows today's parser of that provider reads;
-// zai's are literals, the windows its removed parser read.
+// kenari's and zai's are literals, the windows their removed parsers read.
 func TestParseMatchesTodaysParsers(t *testing.T) {
 	zaiBody := `{"data":{"limits":[{"unit":3,"number":5,"currentValue":120,"usage":2000,"nextResetTime":1764150000000},{"unit":6,"number":1,"currentValue":10004.7,"usage":10000},{"unit":9,"number":2,"currentValue":1,"usage":2,"nextResetTime":"x"}]}}`
 	kenariBody := `{"plan":{"windows":{"week":{"used_rp":10,"remaining_rp":90,"resets_at":"2026-12-02T18:03:17Z"},"month":{"used_rp":5.9,"remaining_rp":0,"resets_at":null},"day":{"used_rp":1,"remaining_rp":3}}}}`
@@ -49,18 +48,13 @@ func TestParseMatchesTodaysParsers(t *testing.T) {
 		{Name: "1wk", Used: 10004, Limit: 10000, HasUsed: true},
 		{Name: "u9x2", Used: 1, Limit: 2, HasUsed: true},
 	})
+	check(t, "kenari", kenariBody, []Window{
+		{Name: "day", UsedPct: 25, HasUsedPct: true, Remaining: 3, HasRemaining: true},
+		{Name: "1mo", UsedPct: 100, HasUsedPct: true, HasRemaining: true},
+		{Name: "1wk", UsedPct: 10, HasUsedPct: true, Remaining: 90, HasRemaining: true, Resets: time.Date(2026, 12, 2, 18, 3, 17, 0, time.UTC)},
+	})
 
 	var want []Window
-	kw, err := kenari.Parse([]byte(kenariBody))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, w := range kw {
-		want = append(want, Window{Name: w.Name, UsedPct: w.UsedPct, HasUsedPct: true, Remaining: w.RemainingRp, HasRemaining: true, Resets: sec(w.Resets)})
-	}
-	check(t, "kenari", kenariBody, want)
-
-	want = nil
 	ow, err := chatgpt.Parse([]byte(openaiBody))
 	if err != nil {
 		t.Fatal(err)

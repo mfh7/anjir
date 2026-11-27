@@ -71,10 +71,10 @@ const zaiBody = `{"data":{"limits":[
 	{"type":"tokens","unit":6,"number":1,"usage":100,"currentValue":10,"remaining":90,"percentage":10,"nextResetTime":1796083200000}],
 	"level":"test"}}`
 
-func TestKenariFetcherLines(t *testing.T) {
+func TestKenariTableLines(t *testing.T) {
 	ctx := context.Background()
 	srv := newQuotaServer(t, kenariBody)
-	lines, err := KenariFetcher(srv.srv.Client(), srv.srv.URL)(ctx, Credential{Provider: "kenari", Harness: "pi", Account: "pi", Token: "k-test"})
+	lines, err := tableAt(t, "kenari", srv.srv.URL)(ctx, Credential{Provider: "kenari", Harness: "pi", Account: "pi", Token: "k-test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestKenariFetcherLines(t *testing.T) {
 
 	// 57 of 100 used leaves 43, not 44: the percent is multiplied first.
 	srv = newQuotaServer(t, `{"plan":{"windows":{"week":{"used_rp":57,"remaining_rp":43}}}}`)
-	lines, err = KenariFetcher(srv.srv.Client(), srv.srv.URL)(ctx, Credential{Account: "pi", Token: "k-test"})
+	lines, err = tableAt(t, "kenari", srv.srv.URL)(ctx, Credential{Account: "pi", Token: "k-test"})
 	if err != nil {
 		t.Fatal(err)
 	}

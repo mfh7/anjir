@@ -10,38 +10,9 @@ import (
 	"github.com/mfh7/anjir/v2/internal/quota/internal/chatgpt"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/claude"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/httpget"
-	"github.com/mfh7/anjir/v2/internal/quota/internal/kenari"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/liveness"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/provtable"
 )
-
-// KenariFetcher reads the kenari quota endpoint with the credential's key. A
-// nil client means httpget's client with a 15 second timeout.
-func KenariFetcher(client *http.Client, url string) Fetcher {
-	return func(ctx context.Context, c Credential) ([]Line, error) {
-		windows, err := kenari.Read(ctx, client, url, c.Token)
-		if err != nil {
-			return nil, err
-		}
-		readAt := time.Now()
-		lines := make([]Line, 0, len(windows))
-		for _, w := range windows {
-			lines = append(lines, Line{
-				Lane:         "kenari",
-				Account:      c.Account,
-				Window:       w.Name,
-				UsedPct:      w.UsedPct,
-				HasUsedPct:   true,
-				RemainingRp:  w.RemainingRp,
-				HasRemaining: true,
-				Resets:       w.Resets,
-				ReadAt:       readAt,
-				Source:       "api",
-			})
-		}
-		return lines, nil
-	}
-}
 
 // OpenAIFetcher reads the ChatGPT usage endpoint with the credential's token and
 // account id, with the Codex rollout fallback of codexRollout. A nil client

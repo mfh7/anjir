@@ -11,7 +11,6 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/quota/internal/chatgpt"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/claude"
-	"github.com/mfh7/anjir/v2/internal/quota/internal/kenari"
 )
 
 func TestDefaultsMatchTodaysFetchers(t *testing.T) {
@@ -25,7 +24,7 @@ func TestDefaultsMatchTodaysFetchers(t *testing.T) {
 	}{
 		"anthropic": {"claude", claude.URL, map[string]string{"Authorization": "Bearer {token}"}},
 		"openai":    {"chatgpt", chatgpt.URL, map[string]string{"Authorization": "Bearer {token}", "ChatGPT-Account-Id": "{account_id}"}},
-		"kenari":    {"kenari", kenari.URL, map[string]string{"authorization": "Bearer {token}"}},
+		"kenari":    {"kenari", "https://kenari.id/v1/account/quota", map[string]string{"authorization": "Bearer {token}"}},
 		"zai":       {"zai", "https://api.z.ai/api/monitor/usage/quota/limit", map[string]string{"Authorization": "{token}"}},
 	}
 	if len(ps) != len(want) {
@@ -103,7 +102,7 @@ used_pct = "p"
 	if z.URL != "https://z.example/q" || z.List != nil || z.Names != nil || z.Headers != nil || z.Used != "" || z.Resets != "" {
 		t.Errorf("zai = %+v, want the user table whole, nothing kept from the built-in one", z)
 	}
-	if len(got) != 5 || got["kenari"].URL != kenari.URL {
+	if len(got) != 5 || got["kenari"].URL != "https://kenari.id/v1/account/quota" {
 		t.Errorf("providers = %v", slices.Sorted(maps.Keys(got)))
 	}
 }

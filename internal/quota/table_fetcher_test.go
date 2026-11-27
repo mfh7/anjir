@@ -18,30 +18,6 @@ import (
 // tableBodies are the bodies the parity test feeds both readers of a provider:
 // the fixtures of fetchers_test.go and one body per shape and error class.
 var tableBodies = map[string][]string{
-	"kenari": {
-		kenariBody,
-		`{"plan":{"windows":{"week":{"used_rp":57,"remaining_rp":43}}}}`,
-		`{"plan":{"windows":{"week":{"used_rp":57.9,"remaining_rp":43.2,"resets_at":null}}}}`,
-		`{"plan":{"windows":{"week":{"used_rp":1,"remaining_rp":2,"resets_at":""}}}}`,
-		`{"plan":{"windows":{"other":{"used_rp":1,"remaining_rp":2}}}}`,
-		`{"plan":{"windows":{"week":{"used_rp":0,"remaining_rp":0}}}}`,
-		`{"plan":{"windows":{"week":{"remaining_rp":2}}}}`,
-		`{"plan":{"windows":{"week":{"used_rp":null,"remaining_rp":2}}}}`,
-		`{"plan":{"windows":{"week":{"used_rp":"1","remaining_rp":2}}}}`,
-		`{"plan":{"windows":{"week":{"used_rp":true,"remaining_rp":2}}}}`,
-		`{"plan":{"windows":{"week":{"used_rp":1,"remaining_rp":2,"resets_at":"soon"}}}}`,
-		`{"plan":{"windows":{"week":{"used_rp":1,"remaining_rp":2,"resets_at":5}}}}`,
-		`{"plan":{"windows":{"week":{"used_rp":1,"remaining_rp":2,"resets_at":true}}}}`,
-		`{"plan":{"windows":{"week":[1]}}}`,
-		`{"plan":{"windows":{}}}`,
-		`{"plan":{"windows":[]}}`,
-		`{"plan":[]}`,
-		`{}`,
-		`[]`,
-		`null`,
-		`{"plan":`,
-		`nonsense`,
-	},
 	"anthropic": {
 		claudeBody,
 		`{"five_hour":{"utilization":9,"resets_at":"2026-12-01T00:00:00Z"}}`,
@@ -128,7 +104,6 @@ func TestTableFetcherMatchesOldFetchers(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := map[string]func(url string) Fetcher{
-		"kenari":    func(url string) Fetcher { return KenariFetcher(nil, url) },
 		"anthropic": func(url string) Fetcher { return claudeAPI(nil, url) },
 		"openai":    func(url string) Fetcher { return OpenAIFetcher(nil, url, "") },
 	}
