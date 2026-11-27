@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/term"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/view/internal/draw"
-	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/view/internal/term"
 
 	"github.com/mfh7/anjir/v2/internal/board"
 )

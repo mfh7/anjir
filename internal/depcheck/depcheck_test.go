@@ -44,9 +44,9 @@ var dependencyLevels = map[string]int{
 	"internal/config":             1,
 	// rules is the user layer of rules: the file and its history; it fits neither
 	// config (per repo) nor ledger (storage only), so it sits at level 1.
-	"internal/rules":                         1,
-	"internal/ctxmeter":                      1,
-	"cmd/anjir2/internal/view/internal/term": 1,
+	"internal/rules":           1,
+	"internal/ctxmeter":        1,
+	"cmd/anjir2/internal/term": 1,
 	// disk reads the free space of a path (syscall.Statfs) and imports nothing
 	// of ours; the disk guard of anjir2 run and the watchdog uses it.
 	"internal/disk": 1,
