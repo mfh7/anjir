@@ -25,14 +25,15 @@ var answerStart = regexp.MustCompile(`^(\d{1,2})[ .):]`)
 // launch the brief's one `anjir2 run` line names, and ok: ok is true only when
 // that line was read whole and its flags parsed, so the checks that read the
 // repository have a line to work with. Those checks run in the app layer, after
-// this one. The lines come in a fixed order: questions, launch, scope, tests,
-// pins, acceptance.
+// this one. The lines come in a fixed order: questions, launch, tmp, scope,
+// tests, pins, acceptance.
 func Check(text []byte, parse Parser) (Report, Launch, bool) {
 	lines := splitLines(text)
 	rep := Report{SHA: sum(text)}
 	rep.Lines = append(rep.Lines, checkQuestions(lines)...)
 	read, l, ok := readLaunch(lines, parse)
 	rep.Lines = append(rep.Lines, read...)
+	rep.Lines = append(rep.Lines, TmpLines(lines)...)
 	return rep, l, ok
 }
 

@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -96,6 +97,7 @@ func TestBriefCheckCleanExitsZero(t *testing.T) {
 		"brief: " + path + " sha256 ",
 		"ok    questions: 10 answers",
 		`ok    pins: "package a" is in no test file`,
+		"ok    tmp: no line names a shared temp path",
 		"brief check: no findings, no warnings",
 	} {
 		if !strings.Contains(out, want) {
@@ -538,6 +540,26 @@ func TestBriefCheckSeatScope(t *testing.T) {
 		}
 		if code != tc.code || !slices.Equal(fails, tc.fails) {
 			t.Errorf("%s: exit %d, FAIL lines %q; want exit %d, %q\nstdout:\n%s\nstderr:\n%s", tc.flags, code, fails, tc.code, tc.fails, out, errOut)
+		}
+	}
+}
+
+// TestBriefCheckSharedTmp: a brief with a line that names /tmp fails with the
+// tmp line and exit code 1; the clean brief's run line, whose task file may sit
+// under /tmp on Linux, is no finding.
+func TestBriefCheckSharedTmp(t *testing.T) {
+	briefRepo(t)
+	text := cleanBriefText(t) + "\n    git apply /tmp/x.diff\n"
+	n := strings.Count(text, "\n")
+	path := writeBrief(t, text)
+	code, out, _ := executeBoth(t, "brief", "check", path)
+	if code != 1 {
+		t.Fatalf("exit code = %d, want 1\nstdout:\n%s", code, out)
+	}
+	want := "FAIL  tmp: line " + strconv.Itoa(n) + ` names the shared path /tmp/x.diff; a brief names it in words or uses "$TMPDIR", the task's scratch folder`
+	for _, w := range []string{want, "brief check: 1 finding, no warnings"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("stdout lacks %q:\n%s", w, out)
 		}
 	}
 }
