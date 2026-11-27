@@ -314,13 +314,15 @@ type retiredKeyError struct{ msg string }
 
 func (e *retiredKeyError) Error() string { return e.msg }
 
-// DetectTestCmd detects the appropriate test command for a repository.
-// It returns:
+// DetectTestCmd detects the test command of a repository by its marker files,
+// in this order:
 //   - "go test ./..." if go.mod exists
-//   - "npm test" if package.json has scripts.test
+//   - for package.json (detectNode): its test script, or its typecheck, lint
+//     and build scripts chained, through the package manager of its lock file
 //   - "cargo test" if Cargo.toml exists
-//   - "pytest" if pyproject.toml, pytest.ini, or tests/ with *.py exists
 //   - "make test" if Makefile has a test: target
+//   - "pytest" if pyproject.toml, pytest.ini, or tests/ with *.py exists
+//   - Maven, Gradle, .NET, Composer, Rake, Swift, Deno (detectMore)
 //   - "" if no test command can be detected
 func DetectTestCmd(repoRoot string) string {
 	// Check for go.mod
@@ -328,13 +330,8 @@ func DetectTestCmd(repoRoot string) string {
 		return "go test ./..."
 	}
 
-	// Check for package.json with scripts.test
-	packageJSONPath := filepath.Join(repoRoot, "package.json")
-	if _, err := os.Stat(packageJSONPath); err == nil {
-		data, err := os.ReadFile(packageJSONPath)
-		if err == nil && hasNpmTestScript(string(data)) {
-			return "npm test"
-		}
+	if cmd := detectNode(repoRoot); cmd != "" {
+		return cmd
 	}
 
 	// Check for Cargo.toml
@@ -361,7 +358,7 @@ func DetectTestCmd(repoRoot string) string {
 		return "pytest"
 	}
 
-	return ""
+	return detectMore(repoRoot)
 }
 
 // testCmdPrompt is init's question for the test command.
@@ -490,14 +487,4 @@ func hasPythonTests(repoRoot string) bool {
 
 	pyFiles, err := filepath.Glob(filepath.Join(testsDir, "*.py"))
 	return err == nil && len(pyFiles) > 0
-}
-
-// hasNpmTestScript checks if package.json has a test script.
-func hasNpmTestScript(content string) bool {
-	// Simple check: look for "scripts" section with "test" key
-	if !strings.Contains(content, "scripts") {
-		return false
-	}
-	// Look for "test" key in scripts
-	return strings.Contains(content, `"test"`) || strings.Contains(content, `'test'`)
 }
