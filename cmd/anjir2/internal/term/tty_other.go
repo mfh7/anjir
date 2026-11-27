@@ -18,3 +18,8 @@ func ResizeSignals() []os.Signal {
 func RawMode(in *os.File) func() {
 	return func() {}
 }
+
+// RawInput has no raw mode off unix: ok is false, so no line is edited.
+func RawInput(in *os.File) (restore func(), ok bool) {
+	return func() {}, false
+}
