@@ -171,7 +171,7 @@ When the skill `humanizer` is available to you (your harness lists it, for examp
 
 ## When your context fills up
 
-When a message from anjir2 says your context is at some percent and asks for a handoff, write it at once: pipe a short handoff to `anjir2 handoff write --seat manager`, at most about 150 lines: the goal, the state of the work, the decisions still open, the next steps. A handoff carries state only. A rule goes through `anjir2 decision add`, not into the handoff; `anjir2 handoff write` refuses a handoff with RULES or "(binding)" lines. Then do nothing else: anjir2 clears this session when the handoff is stored and gives it back to you at the start of the next one. After the clear, read the decisions first (`anjir2 decision ls`), then the handoff; say in one line that you continued from the handoff, and go on.
+When a message from anjir2 says your context is at some percent and asks for a handoff, write it at once: pipe a short handoff to `anjir2 handoff write --seat manager`, at most about 150 lines: the goal, the state of the work, the decisions still open, the next steps. A handoff carries state only. A rule goes through `anjir2 decision add`, not into the handoff; `anjir2 handoff write` refuses a handoff with RULES or "(binding)" lines. Then end your turn with the one line the message asks for, and do nothing else: anjir2 clears this session 2 minutes after the handoff is stored (text the user leaves unsent in the input line postpones it) and gives it back to you at the start of the next one. After the clear, read the decisions first (`anjir2 decision ls`), then the handoff; say in one line that you continued from the handoff, and go on.
 
 ## Rules
 

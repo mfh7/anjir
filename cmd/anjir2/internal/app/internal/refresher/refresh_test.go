@@ -341,7 +341,7 @@ func ts(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
 
 // TestRefreshWrapTextExact pins the wrap request text, with the numbers filled in.
 func TestRefreshWrapTextExact(t *testing.T) {
-	want := "anjir2: your context is at 30%. Write your handoff now: pipe it to `anjir2 handoff write --seat manager` (the goal, the state of the work, the decisions still open, the next steps; at most about 150 lines), then do nothing else. anjir2 will clear this session when the handoff is stored."
+	want := "anjir2: your context is at 30%. Write your handoff now: pipe it to `anjir2 handoff write --seat manager` (the goal, the state of the work, the decisions still open, the next steps; at most about 150 lines). Then end your turn with one line in this session, in the language you write in it: anjir2 clears this session in about 2 minutes, and text typed into this input line and left unsent keeps it. Do nothing else. anjir2 clears this session 2 minutes after the handoff is stored."
 	if got := wrapText("manager", 30); got != want {
 		t.Fatalf("wrap text\n got %q\nwant %q", got, want)
 	}
@@ -735,7 +735,7 @@ func TestRefreshStuckThenHandoffClears(t *testing.T) {
 	if !seathold.HeldFrom(g.l.settings, "manager", g.now()) {
 		t.Fatal("the late handoff did not establish a hold")
 	}
-	g.after(seathold.WrapGrace)
+	g.after(clearIdleFor) // the /clear waits clearIdleFor after the handoff
 	g.must(g.tick())
 	g.requireSent("m1", wrapText("manager", 30), "/clear")
 	g.requireState("manager", "cleared")
@@ -757,7 +757,7 @@ func TestRefreshEarlyHandoffWaitsGrace(t *testing.T) {
 	g.after(seathold.WrapGrace - 3*time.Second)
 	g.must(g.tick())
 	g.requireSent("m1")
-	g.after(time.Second)
+	g.after(clearIdleFor)
 	g.must(g.tick())
 	g.requireSent("m1", "/clear")
 	g.requireState("manager", "cleared")
@@ -843,7 +843,7 @@ func TestRefreshGuardDraftBlocksWrapRequest(t *testing.T) {
 	g.after(10 * time.Minute)
 	g.must(g.tick())
 	if len(g.p.notes) != 1 || g.p.notes[0].title != "anjir2: manager input line is busy" ||
-		g.p.notes[0].body != "anjir2 wants to refresh the manager session but its input line holds text; clear the line or finish the message" {
+		g.p.notes[0].body != "anjir2 waits to refresh the manager session while its input line holds text; empty the line to let it go on, or send the text as a request" {
 		t.Fatalf("notes = %+v", g.p.notes)
 	}
 	g.after(time.Minute)
@@ -861,8 +861,9 @@ func TestRefreshGuardDraftBlocksWrapRequest(t *testing.T) {
 }
 
 // TestRefreshGuardDraftBlocksClear: a draft that appears after the handoff
-// blocks /clear. The state stays wrap-requested, the busy notice comes once,
-// and /clear is still not sent.
+// postpones /clear (D-1477). The state stays wrap-requested, the seat stays
+// held past HoldMax, the busy notice comes once, and /clear comes clearIdleFor
+// after the line is empty.
 func TestRefreshGuardDraftBlocksClear(t *testing.T) {
 	g := newRefreshRig(t)
 	wrapAt := g.startWrap()
@@ -885,9 +886,58 @@ func TestRefreshGuardDraftBlocksClear(t *testing.T) {
 	if len(g.p.notes) != 1 || len(g.sentTo("m1")) != 1 {
 		t.Fatalf("notes %v texts %q, want one notification and no /clear", g.p.notes, g.sentTo("m1"))
 	}
+	g.after(clearIdleFor)
+	g.must(g.tick())
+	if got := g.get(seathold.HoldUntilKey("manager")); got != ts(g.now().Add(seathold.HoldRenew)) {
+		t.Fatalf("hold-until = %q, want %q", got, ts(g.now().Add(seathold.HoldRenew)))
+	}
+	if g.now().Sub(wrapAt) < seathold.HoldMax {
+		t.Fatalf("test clock %v after the wrap, want past HoldMax", g.now().Sub(wrapAt))
+	}
+	if held, err := seathold.Held(g.l, "manager", g.now()); err != nil || !held {
+		t.Fatalf("Held = %v, %v past HoldMax with a postponed /clear, want true", held, err)
+	}
 	g.p.screens["m1"] = "❯"
+	g.after(clearIdleFor)
+	g.must(g.tick())
+	g.after(clearIdleFor - time.Second)
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 30))
+	g.after(time.Second)
 	g.must(g.tick())
 	g.requireSent("m1", wrapText("manager", 30), "/clear")
+}
+
+// TestRefreshClearWaitsFromHandoff: idle time before the handoff does not
+// count; /clear goes out clearIdleFor after the stored handoff.
+func TestRefreshClearWaitsFromHandoff(t *testing.T) {
+	g := newRefreshRig(t)
+	g.startWrap()
+	g.after(3 * time.Minute)
+	g.must(g.tick())
+	g.setHandoff("manager", g.now())
+	g.after(clearIdleFor - time.Second)
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 30))
+	g.after(time.Second)
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 30), "/clear")
+}
+
+// TestRefreshClearReadErrorKeepsNoHold: an input line that cannot be read
+// stops the /clear but does not renew the hold.
+func TestRefreshClearReadErrorKeepsNoHold(t *testing.T) {
+	g := newRefreshRig(t)
+	g.startWrap()
+	g.after(time.Second)
+	g.setHandoff("manager", g.now())
+	g.p.readErr = errors.New("pane gone")
+	g.after(clearIdleFor)
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 30))
+	if got := g.get(seathold.HoldUntilKey("manager")); got != "" {
+		t.Fatalf("hold-until = %q after a read error, want none", got)
+	}
 }
 
 // TestRefreshDimSuggestionIsTyped: a dim placeholder does not block either text.

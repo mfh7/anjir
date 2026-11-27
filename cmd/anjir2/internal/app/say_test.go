@@ -709,7 +709,7 @@ func TestM2Window(t *testing.T) {
 	}
 
 	// The /clear goes out directly, with the pointer line still queued.
-	clock.now = clock.now.Add(10 * time.Second) // clearIdleFor
+	clock.now = clock.now.Add(2 * time.Minute) // clearIdleFor
 	if err := ref.Tick(ctx); err != nil {
 		t.Fatal(err)
 	}

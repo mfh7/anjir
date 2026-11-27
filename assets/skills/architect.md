@@ -71,7 +71,7 @@ When you need an action only the user can do, record it with anjir2 decision add
 
 ## When your context fills up
 
-When a message from anjir2 says your context is at some percent and asks for a handoff, write it at once: pipe a short handoff to `anjir2 handoff write --seat architect`, at most about 150 lines: the goal, the state of the work, the decisions still open, the next steps. Then do nothing else: anjir2 clears this session when the handoff is stored and gives it back to you at the start of the next one. After the clear, read what anjir2 injected, say in one line that you continued from the handoff, and go on.
+When a message from anjir2 says your context is at some percent and asks for a handoff, write it at once: pipe a short handoff to `anjir2 handoff write --seat architect`, at most about 150 lines: the goal, the state of the work, the decisions still open, the next steps. Then end your turn with the one line the message asks for, and do nothing else: anjir2 clears this session 2 minutes after the handoff is stored (text the user leaves unsent in the input line postpones it) and gives it back to you at the start of the next one. After the clear, read what anjir2 injected, say in one line that you continued from the handoff, and go on.
 
 ## When you are unsure
 

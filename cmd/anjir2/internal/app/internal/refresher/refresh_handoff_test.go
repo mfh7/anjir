@@ -90,6 +90,7 @@ func TestRefreshStaleHandoffRewraps(t *testing.T) {
 
 			g.after(time.Second)
 			g.setHandoff("manager", g.now())
+			g.after(clearIdleFor)
 			g.must(g.tick())
 			g.requireSent("m1", wrapText("manager", 30), wrapText("manager", 30), "/clear")
 			g.requireState("manager", "cleared")

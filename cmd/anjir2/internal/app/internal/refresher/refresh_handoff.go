@@ -22,7 +22,7 @@ func (r *Refresher) clearAfterHandoff(ctx context.Context, s refreshSeat, cfg re
 		return nil
 	}
 	at, ok, err := r.handoffTime(s.name)
-	if err != nil || !ok {
+	if err != nil || !ok || now.Sub(at) < clearIdleFor {
 		return err
 	}
 	prompt, ok, err := r.lastPromptOf(s.name, cfg, ps)

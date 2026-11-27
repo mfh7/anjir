@@ -188,7 +188,7 @@ func TestRefreshContinueDraftBlocks(t *testing.T) {
 	}
 	g.after(blockedNoticeAfter)
 	g.must(g.tick())
-	if len(g.p.notes) != 1 || !strings.Contains(g.p.notes[0].body, "wants to refresh the manager session") {
+	if len(g.p.notes) != 1 || !strings.Contains(g.p.notes[0].body, "waits to refresh the manager session") {
 		t.Fatalf("notes = %+v, want one busy-line notification", g.p.notes)
 	}
 	if n := g.continueCount(); n != 0 {

@@ -102,7 +102,7 @@ func TestSkillRules(t *testing.T) {
 		{"handoff on request", []string{
 			"## When your context fills up",
 			"anjir2 handoff write --seat manager",
-			"anjir2 clears this session when the handoff is stored",
+			"anjir2 clears this session 2 minutes after the handoff is stored",
 		}},
 	} {
 		t.Run(tc.rule, func(t *testing.T) {
@@ -436,7 +436,7 @@ func TestArchitectSkillRules(t *testing.T) {
 		{"handoff on request", []string{
 			"## When your context fills up",
 			"anjir2 handoff write --seat architect",
-			"anjir2 clears this session when the handoff is stored",
+			"anjir2 clears this session 2 minutes after the handoff is stored",
 		}},
 		{"read before answer", []string{"Read before you answer", "anjir2 ls", "anjir2 show T-n", "anjir2 get", "anjir2 board --once"}},
 	} {

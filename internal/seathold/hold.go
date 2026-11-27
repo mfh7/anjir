@@ -13,6 +13,9 @@ const (
 	MaxSend = 15 * time.Second
 	// WrapGrace delays the wrap text after the state write, past MaxSend.
 	WrapGrace = 20 * time.Second
+	// HoldRenew is how far the refresher moves HoldUntilKey each time it finds
+	// a postponed /clear; the hold lapses this long after the refresher stops.
+	HoldRenew = 5 * time.Minute
 )
 
 // The refresh state values that hold a seat.
@@ -36,14 +39,20 @@ func SinceKey(seat string) string { return "refresh." + seat + ".since" }
 // line was sent for.
 func ResumedKey(seat string) string { return "refresh." + seat + ".resumed" }
 
+// HoldUntilKey is the ledger setting that keeps a wrap-requested seat held
+// past HoldMax while the user postpones its /clear by leaving text unsent in
+// its input line (D-1477); the refresher renews it, by HoldRenew.
+func HoldUntilKey(seat string) string { return "refresh." + seat + ".hold-until" }
+
 // Keys returns the ledger settings of a seat's refresh state: the state, its
-// time and the /clear time the continue line was sent for.
+// time, the /clear time the continue line was sent for and the postponed hold.
 func Keys(seat string) []string {
-	return []string{StateKey(seat), SinceKey(seat), ResumedKey(seat)}
+	return []string{StateKey(seat), SinceKey(seat), ResumedKey(seat), HoldUntilKey(seat)}
 }
 
 // Held reports whether messages to seat wait: from the wrap request until the
-// continue line, bounded by HoldMax after the state's since.
+// continue line, bounded by HoldMax after the state's since; a wrap-requested
+// seat whose /clear the user postpones stays held until HoldUntilKey.
 func Held(s Settings, seat string, now time.Time) (bool, error) {
 	values := map[string]string{}
 	for _, k := range Keys(seat) {
@@ -67,7 +76,8 @@ func HeldFrom(values map[string]string, seat string, now time.Time) bool {
 		return false
 	}
 	if now.Sub(since) >= HoldMax {
-		return false
+		until, err := time.Parse(time.RFC3339Nano, values[HoldUntilKey(seat)])
+		return err == nil && now.Before(until) && values[StateKey(seat)] == StateWrapRequested
 	}
 	switch values[StateKey(seat)] {
 	case StateWrapRequested:

@@ -70,6 +70,30 @@ func TestHeldStates(t *testing.T) {
 			values: map[string]string{StateKey("manager"): StateWrapRequested, SinceKey("manager"): stamp(testNow.Add(-HoldMax))},
 			want:   false,
 		},
+		{
+			name: "postponed clear past HoldMax",
+			values: map[string]string{StateKey("manager"): StateWrapRequested, SinceKey("manager"): stamp(testNow.Add(-HoldMax)),
+				HoldUntilKey("manager"): stamp(testNow.Add(time.Second))},
+			want: true,
+		},
+		{
+			name: "postponed hold lapsed",
+			values: map[string]string{StateKey("manager"): StateWrapRequested, SinceKey("manager"): stamp(testNow.Add(-HoldMax)),
+				HoldUntilKey("manager"): stamp(testNow)},
+			want: false,
+		},
+		{
+			name: "postponed hold of a cleared seat",
+			values: map[string]string{StateKey("manager"): StateCleared, SinceKey("manager"): stamp(testNow.Add(-HoldMax)),
+				HoldUntilKey("manager"): stamp(testNow.Add(time.Minute))},
+			want: false,
+		},
+		{
+			name: "garbage hold-until",
+			values: map[string]string{StateKey("manager"): StateWrapRequested, SinceKey("manager"): stamp(testNow.Add(-HoldMax)),
+				HoldUntilKey("manager"): "soon"},
+			want: false,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

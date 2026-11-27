@@ -20,7 +20,7 @@ const (
 	maxGatePct         = 90
 	refreshCooldown    = 30 * time.Minute // after a /clear, no new wrap request for this long
 	refreshIdleFor     = 30 * time.Second // idle before a wrap request is sent
-	clearIdleFor       = 10 * time.Second // idle before /clear is sent
+	clearIdleFor       = 2 * time.Minute  // idle after the handoff before /clear is sent (D-1476)
 	handoffWait        = 10 * time.Minute // wait for the handoff after a wrap request
 	confirmWait        = time.Minute      // wait for the SessionStart hook after /clear
 	blockedNoticeAfter = 10 * time.Minute // busy input line before the user is told
@@ -107,6 +107,7 @@ type Refresher struct {
 	warned          map[string]bool      // seat + text -> warning already returned
 	noticed         map[string]time.Time // seat -> since of the confirmation notice sent
 	blockedNotified map[string]bool      // seat -> the busy-line notification was sent
+	postponed       map[string]bool      // pane -> its /clear was postponed by input-line text
 }
 
 // New builds a Refresher. defaultHome is the Claude home used when the
@@ -125,6 +126,7 @@ func New(l Ledger, p Panes, clock Clock, measure Measurer, lastPrompt PromptRead
 		warned:          map[string]bool{},
 		noticed:         map[string]time.Time{},
 		blockedNotified: map[string]bool{},
+		postponed:       map[string]bool{},
 	}
 }
 
@@ -372,8 +374,26 @@ func (r *Refresher) clearSession(ctx context.Context, s refreshSeat, idleFor tim
 	if idleFor < clearIdleFor {
 		return nil
 	}
-	if !r.inputClear(ctx, s.pane) {
+	screen, err := r.panes.ReadANSI(ctx, s.pane, 20)
+	if err != nil {
 		return r.blocked(ctx, s.name, now)
+	}
+	if !inputline.Clear(screen) {
+		// Text left in the input line postpones the /clear (D-1477) and keeps
+		// the seat held.
+		r.idleSince[s.pane] = now
+		r.postponed[s.pane] = true
+		until := now.Add(seathold.HoldRenew).UTC().Format(time.RFC3339Nano)
+		if err := r.ledger.SetSetting(seathold.HoldUntilKey(s.name), until); err != nil {
+			return fmt.Errorf("refresh %s seat: store hold: %w", s.name, err)
+		}
+		return r.blocked(ctx, s.name, now)
+	}
+	if r.postponed[s.pane] {
+		// The line was emptied: the whole wait runs again from this check.
+		delete(r.postponed, s.pane)
+		r.idleSince[s.pane] = now
+		return nil
 	}
 	if err := r.clearBlocked(s.name); err != nil {
 		return err
@@ -472,7 +492,7 @@ func (r *Refresher) blocked(ctx context.Context, seat string, now time.Time) err
 		return nil
 	}
 	title := fmt.Sprintf("anjir2: %s input line is busy", seat)
-	body := fmt.Sprintf("anjir2 wants to refresh the %s session but its input line holds text; clear the line or finish the message", seat)
+	body := fmt.Sprintf("anjir2 waits to refresh the %s session while its input line holds text; empty the line to let it go on, or send the text as a request", seat)
 	if err := r.panes.ShowNotification(ctx, title, body); err != nil {
 		return fmt.Errorf("refresh %s seat: notification: %w", seat, err)
 	}
@@ -513,5 +533,5 @@ func (r *Refresher) measureSeat(seat string, ps herdr.PaneSession, cfg refreshCo
 
 // wrapText is the wrap request, with the percent of the context filled in.
 func wrapText(seat string, pct int) string {
-	return fmt.Sprintf("anjir2: your context is at %d%%. Write your handoff now: pipe it to `anjir2 handoff write --seat %s` (the goal, the state of the work, the decisions still open, the next steps; at most about 150 lines), then do nothing else. anjir2 will clear this session when the handoff is stored.", pct, seat)
+	return fmt.Sprintf("anjir2: your context is at %d%%. Write your handoff now: pipe it to `anjir2 handoff write --seat %s` (the goal, the state of the work, the decisions still open, the next steps; at most about 150 lines). Then end your turn with one line in this session, in the language you write in it: anjir2 clears this session in about 2 minutes, and text typed into this input line and left unsent keeps it. Do nothing else. anjir2 clears this session 2 minutes after the handoff is stored.", pct, seat)
 }
