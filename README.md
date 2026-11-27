@@ -173,7 +173,16 @@ one), and `base_branch`
 (default: the branch checked out when the task starts). Optional: `keep_panes` (default false) leaves the panes of
 a finished task (landed or stopped) open, so its worker and reviewer sessions stay inspectable; the run then prints
 `anjir2: panes of T-n kept open; close them with: anjir2 clean`. Harness commands live in `internal/harness` and can
-be overridden in `~/.config/anjir2/harnesses.toml`.
+be overridden in `~/.config/anjir2/harnesses.toml`. A table can set `kind` to a built-in harness name so anjir2 reads
+its session files in that harness's format for the writer's last activity and provider errors; an unknown kind is an
+error that lists the built-in names, and without `kind` a harness is its own kind. For example:
+
+```toml
+[pi-b]
+cmd = "pi"
+prompt_args = ["--", "{prompt}"]
+kind = "pi"
+```
 
 Seats: a run is filled by a seat. Eight are built: `manager`, `architect`, `code-writer` (writes the change), `code-reviewer`
 (reviews it, and verifies the fix), `spec-writer` and `plan-writer` (the spec tier; they share the spec-writer lane in M3),
@@ -254,9 +263,11 @@ including a login stored only in its suffixed Keychain item. A reviewer seat can
 use `anjir2 set seat.<reviewer seat>.claude-home <absolute path>` to set
 `CLAUDE_CONFIG_DIR` for its Claude brief, review and verification panes and search that
 profile first for provider errors (no writer-home fallback; unset keeps the pane's own
-environment), though reviewer quota reads do not use it yet. Reviewer, brief and
-spec reads, `continue`, and `anjir2 quota` do not bind that writer home. To read it
-first for those unbound reads and list it in quota output, configure both the
+environment). Quota reads for a reviewer's brief round, review and verification use
+that reviewer seat's home. A `continue` reads the home of the stage it starts:
+the stored writer home for a writer stage, or the reviewer seat's home for a
+reviewer stage. Spec reads and `anjir2 quota` bind no seat home. To read a selected
+home first for those unbound reads and list it in quota output, configure both the
 selected home and the default profile below. This is separate from the repository's
 `claude.home` install setting; an inherited `CLAUDE_CONFIG_DIR` is not a quota source.
 
@@ -294,6 +305,85 @@ quota remains and refuses when all are empty. Use `--quota-ok D-n` only with an
 explicitly recorded user yes, and `--quota-yes` when answering a decision if needed;
 existing identity and consumption checks apply. The old `quota_threshold` is refused.
 
+### Quota providers
+
+anjir2 reads plan quota from usage endpoints described by provider tables. The
+built-in tables are `anthropic` (lane `claude`), `openai` (lane `chatgpt`),
+`kenari` (lane `kenari`) and `zai` (lane `zai`). They and the built-in credential
+sources listed above live in `internal/quota/internal/provtable/providers.toml`.
+A lane is the name used in quota output. A model uses quota from the provider
+named by its prefix before `/`, so `acme/model-x` uses `acme` quota. Without a
+prefix, the `claude` harness uses `anthropic` quota and `codex` uses `openai` quota.
+
+A `[provider.<name>]` table in `~/.anjir2/quota.toml` adds a provider or replaces
+the built-in table of that name whole. A replacement must keep the built-in lane;
+a table naming another lane is left out. Lane names start with a lower-case letter
+or digit and contain only lower-case letters, digits and `-`. Two providers cannot
+share a lane. Machine output puts `claude`, `chatgpt`, `kenari`, `zai` first, then
+the added lanes sorted by name.
+
+An HTTP provider table takes these keys:
+
+- `lane` and `url`: the URL must use HTTPS, have a host, contain no username or
+  password, and have no placeholders.
+- `headers`: request headers whose values can contain `{token}` and `{account_id}`.
+  No other text in braces is allowed.
+- Exactly one window form: `window`, a list of `{ path, name }` entries at fixed
+  dotted paths; `list`, a path to an array with one window per item; or `keys`, a
+  path to an object with one window per member. Paths are dotted, and `list = ""`
+  or `keys = ""` reads the top of the response body. With `list`, `name` is the
+  path to the item's name, optional `names` maps raw names, and `name_other` names
+  an unmapped item using `{path}` placeholders read from that item. With `keys`,
+  optional `names` maps member names; unmapped names stay unchanged.
+- Exactly one measure: `used_pct`, or `used` with `limit`, or `used` with
+  `remaining`. These paths are relative to each window.
+- Optional `resets`, the reset time's path, with `resets_format` set to `unix_s`,
+  `unix_ms` or `rfc3339`.
+
+An HTTP provider reads its token from `[credential.<provider>.<harness>]`, using
+`file` with `token`, `key_file` or `env` as described above. Only `anthropic` and
+`openai` refuse `key_file` and `env`, because their API keys have no plan quota.
+Without a credential table or built-in source, the provider's machine row fails
+with `no-key`.
+
+A command provider takes only `lane` and `cmd` and needs no credential. anjir2
+runs it without a shell, with a 10-second timeout and `ANJIR_QUOTA_PROVIDER` and
+`ANJIR_QUOTA_LANE` set. It prints one window per non-blank line: `window=<name>`
+with `used_pct=<0-100>`, or with `used=<n> limit=<n>` (non-negative whole usage,
+whole limit above zero). A line can also have `resets=<RFC 3339 time>` or
+`resets=-`. Window names start with a letter or digit and contain only letters,
+digits, `.`, `_` and `-`. An unknown key or a key given twice is an error naming
+the line; output with no window line is also an error. Machine rows use account
+`cmd`, and a failed command produces one failed row for its lane.
+
+A provider table with an error is left out with a warning naming the file and
+table. An unknown key in a kept table produces a warning. Among provider-table
+content errors, only a TOML syntax error fails the load.
+
+This example adds an HTTP provider with an environment credential for pi and a
+command provider. The endpoint and command path are placeholders to replace with
+your own. `cmd` is split on whitespace with simple double quotes for grouping,
+without escaped quotes; `~` and `$NAME` are not expanded, so the example uses an
+absolute command path.
+
+```toml
+[provider.acme]
+lane = "acme"
+url = "https://api.acme.example/v1/usage"
+headers = { Authorization = "Bearer {token}" }
+window = [{ path = "limits.daily", name = "1d" }]
+used_pct = "percent_used"
+resets = "reset_at"
+resets_format = "rfc3339"
+
+[credential.acme.pi]
+env = "ACME_API_KEY"
+
+[provider.local]
+lane = "local"
+cmd = "/usr/local/bin/local-quota"
+```
+
 ### Inspect quota
 
 ```sh
@@ -301,10 +391,12 @@ anjir2 quota
 anjir2 quota --machine
 ```
 
-These commands need no repository. They read built-ins and per-user credential
-tables, not either command override. Plain output gives usage, reset and state or
-an unreadable reason. Machine output uses `capacity.sh`-compatible `key=value` rows,
-in order `claude`, `chatgpt`, `kenari`, `zai`, one per window or failed credential;
+These commands need no repository. They read built-ins, per-user credential
+tables and `[provider.<name>]` tables, including command providers. They use neither
+the top-level `cmd` in `~/.anjir2/quota.toml` nor the project's `quota_cmd`. Plain
+output gives usage, reset and state or an unreadable reason. Machine output uses
+`capacity.sh`-compatible `key=value` rows, in order `claude`, `chatgpt`, `kenari`,
+`zai`, then added lanes sorted by name, one per window or failed credential;
 Kenari includes `remaining_rp` and z.ai includes `used` and `limit`. Reasons are
 quoted when needed. Machine mode exits 3 if any emitted row is not `ok`; plain mode
 does not use that rule. Malformed user TOML is a command error. See
@@ -637,89 +729,115 @@ model = "imajev"
 
 ## Board
 
-`anjir2 board` shows the tasks of the repository in a terminal, read from the ledger, and redraws every second. This is
-an 80x24 pane with one stopped task and two running ones:
+`anjir2 board` shows the tasks of the repository in a terminal, read from the ledger, and redraws every second.
+Frames are wide at 61 columns or more and narrow at 60 or fewer. The full layout is for panes above 16 rows;
+compact is for 16 or fewer. These examples use neutral repository and task names, with the shape of a 120-column
+wide frame and a 60-column narrow frame.
 
-```
-ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off
-seats ? manager  ✗ architect  ● code-writer ×2  ○ code-reviewer
+```text
+ʕ•ᴥ•ʔ AnjiR! shop  🌿 main a1b2c3d                                                       ✓ test   🐕 9s   💾 44G   08:22
+ NEEDS YOU 0    ▸ 1 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output   ✓ 2 landed today
 
-task  title                  tier      write test review fix verify land   time
-T-4   fix the login          reviewed    ✓    ✓     ✓     -    ✗     ·    5m09s
-      └ stopped: verify: blocking, the retry never clears the session
-T-6   add the board          one-shot    ✓    ▸     -     -    -     ·    1m09s
-      └ code-writer pi/qwen · test running
-T-7   tidy the ledger note…  reviewed    ▸    ·     ·     -    -     ·    0m29s
-      └ code-writer opencode/nemotron · writing
+╭─ tickets · 1 open ───────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   task   title                                      brief    write    test     review    fix   verify land     total │
+│ ▸ T-3    document quota providers                   ✓ 1m07   ▸ 0m48   ·        ·         –     –      ·         1m58 │
+│          now   doc-writer · pi openai/gpt-6.1-sol                                                                    │
+│                                                                                                                      │
+│ ✓ done  ▸ running  ■ stopped  ✗ failed  ◆ ready  ↻ applying  · next  – not needed  (time per stage)                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
-landed  T-3 · T-2 · T-1   closed  T-5
-ledger  14:04 T-7 dispatch · 14:04 T-6 test · 14:04 T-6 dispatch
-watchdog: running (heartbeat 12s ago)
-```
+╭─ seats · who works ─────────────────────────────────────╮  ╭─ providers · quota and errors ──────────────────────────╮
+│ ● doc-writer    pi openai/gpt-6.1-sol T-3 write         │  │ ✓ chatgpt            in use by T-3                      │
+│ ○ code-reviewer claude opus          idle               │  │     codex            48% 5h · 17% 1wk                   │
+╰─────────────────────────────────────────────────────────╯  │     pi:codex-login   48% 5h · 17% 1wk                   │
+                                                             │ ✓ claude             9% 5h · 49% 1wk                    │
+                                                             │ ✓ kenari             1% 1mo · 7% 1wk                    │
+                                                             │   zai/* off Mon-Fri 13:00-17:00 WIB (not_during)        │
+                                                             ╰─────────────────────────────────────────────────────────╯
 
-The lines, top to bottom:
-
-- The header names the repository and a few facts about it, such as the branch. Under it come `error: <message>` when
-  the ledger cannot be read and `no anjir2 tasks yet in <repo>` when it holds no task.
-- The seat strip: `seats`, then one entry per seat, `<marker> <seat>`. The marker is the state: `●` working (green),
-  `○` idle or waiting on a background job (dim), `✓` done (green), `✗` gone or no agent (red), `!` blocked (yellow),
-  and `?` for any other state, unknown included (yellow). A manager or architect waits on a background job when herdr
-  reports it `idle` or `done` while the watchdog saw a background job of its seat in the last 60 seconds; it keeps the
-  `○` marker and, when the strip has room, names the job, `(bg: <job>)`, cut to 40 cells. A manager or architect with
-  an open Claude API error gets `api error: <label>` in red after its seat. Members with the same seat, state, API
-  error and job fold into one entry, `code-writer ×2`. The strip shows the manager and
-  the architect when `manager.pane` and `architect.pane` are set (their states come from a read-only herdr pane probe),
-  one entry per running run, and the writer and reviewer seats as idle when nothing runs in them. A strip too wide for
-  the pane first drops the jobs, then uses the short words `mgr`, `arch`, `writer` and `reviewer` (any other seat
-  keeps its name, cut to six letters), then shows the markers alone, and last drops whole entries from the end and
-  ends with `…`. A seat word is never cut.
-- "Questions waiting for the user": a heading and one line per open question. A line also says when the watchdog
-  holds its all-idle nudge, and why, and while a task is open a line may give the manager's wait reason.
-- When the watchdog is stale and a task waits for you, the watchdog line is also drawn in red right above the first
-  task row, because nobody watches those tasks then (full layout only).
-- The tasks: stopped tasks and tasks blocked on a Claude API error first, then open, working and review tasks. On a
-  wide enough pane they form a grid: id, title (cut with `…`), tier (`one-shot`, `reviewed` or `spec`), one column
-  for each of the six stages write, test, review, fix, verify and land, and the elapsed time. A stage cell is `✓`
-  done, `▸` active, `✗` failed (a review that ended blocking too), `·` waiting, or `-` where the task has no such
-  stage, as a one-shot task has no review, fix or verify. A spec task's stage columns hold one text of its own stages.
-  When the pane is too narrow for the grid's columns plus a 20-cell title, and in every compact frame, each task is
-  one row with its current stage by name instead, `<id> <symbol> <stage>  <title>  <time>`. The current stage is the
-  active one, else the failed one, else the next waiting one, else the last one; a task without stages shows `-`.
-- Under each task a `└` row says where it stands. A stopped task shows `└ stopped: <reason>` and a task blocked on
-  the API `└ api-block: <line>`, both in magenta. Any other task shows the seat, its actor name when one is known, the
-  agent and model, and what the stage is doing: `writing`, `<stage> running`, `<stage> failed` or
-  `waits for <stage>`. The actor name is the run's stored actor, else the name of the only `[[actors]]` entry in
-  `.anjir2/project.toml` with that model (an exact match, for example `claude-opus-5-5`).
-- Rows for a seat that waits for you, when it belongs to no task.
-- The landed line: `landed` and the ids of up to five done tasks, newest first, then `closed` and the ids of up to
-  five closed tasks when one of them is among the five newest finished tasks, done and closed together. It shows
-  whole ids as fit and is left out when it holds none.
-- The ledger line (full layout only): the newest events of all tasks, each `<HH:MM> <task> <kind>`, as many whole
-  entries as fit, or `ledger  no events yet`. `anjir2 show T-n` has the text of each event.
-- The watchdog line, always last.
-
-When no task is stopped, open, working or in review, the board is idle: the task rows show the three newest finished
-tasks, dimmed and without `└` rows, and the landed line leaves those three out.
-
-Two layouts, chosen by the pane height: full above 16 rows, and compact at 16 or fewer. Compact has no blank lines, no
-ledger line and no grid; when its tasks do not fit, the `└` rows of the lowest task ids go first, then the list
-scrolls. This is the same board in a 60x14 pane:
-
-```
-ʕ•ᴥ•ʔ AnjiR!  📦 shop  · test  🐕 off
-seats ? mgr  ✗ arch  ● writer ×2  ○ reviewer
-T-4 ✗ verify  fix the login                           5m09s
-    └ stopped: verify: blocking, the retry never clears th…
-T-6 ▸ test    add the board                           1m09s
-    └ code-writer pi/qwen · test running
-T-7 ▸ write   tidy the ledger notes and the board d…  0m29s
-    └ code-writer opencode/nemotron · writing
-landed  T-3 · T-2 · T-1   closed  T-5
-watchdog: running (heartbeat 12s ago)
+╭─ landed · 2 today, newest first · h history ─────────────────────────────────────────────────────────────────────────╮
+│ 08:11  T-2    a1b2c3d  explain account usage                                                   12m46  ok gpt-6.1-sol │
+│ 07:35  T-1    d4e5f6a  add a version flag                                                      15m42  one-shot       │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ select   enter details   h history   esc back   q quit                                         board w1:p2 · 120×40
 ```
 
-A frame too short for its fixed lines gives them up in this order: the ledger line, the blank line above the bottom
-lines, the blank line under the strip, the landed line, the strip. The header stays first and the watchdog line last.
+```text
+ʕ•ᴥ•ʔ AnjiR! shop  🌿 main a1b2c3d                     08:22
+✓ test  🐕 9s  💾 44G
+ NEEDS YOU 0    ▸ 1 running   ✓ 2 today
+
+╭─ tickets · 1 open ───────────────────────────────────────╮
+│ ▸ T-3    write 0m48                                 1m58 │
+│   document quota providers                               │
+│   brief ✓ › write ▸ › test · › review · › land ·         │
+│   now  doc-writer · openai/gpt-6.1-sol                   │
+╰──────────────────────────────────────────────────────────╯
+
+╭─ seats ──────────────────────────────────────────────────╮
+│ ● doc-writer    openai/gpt-6.1-sol  T-3                  │
+│ ○ code-reviewer opus               idle                  │
+╰──────────────────────────────────────────────────────────╯
+╭─ providers ──────────────────────────────────────────────╮
+│ ✓ chatgpt            in use by T-3                       │
+│     codex            48% 5h · 17% 1wk                    │
+│     pi:codex-login   48% 5h · 17% 1wk                    │
+│ ✓ claude             9% 5h · 49% 1wk                     │
+│ ✓ kenari             1% 1mo · 7% 1wk                     │
+╰──────────────────────────────────────────────────────────╯
+╭─ landed · 2 today ───────────────────────────────────────╮
+│ 08:11 T-2   a1b2c3d explain account usage                │
+│ 07:35 T-1   d4e5f6a add a version flag                   │
+╰──────────────────────────────────────────────────────────╯
+ ↑↓ select  enter details  h history  q quit          60×34
+```
+
+A wide frame draws a one-line header, the count strip, a blank line in the full layout, the body and the key-hint
+footer. A narrow frame uses a two-line header and narrow forms of the strip and footer. Neither frame draws a seat
+strip, a landed line, a ledger line or a watchdog line.
+
+The header has the mascot and logo, repository, branch, commit SHA and repository state on the left. Test status,
+the watchdog (`🐕` and heartbeat age), free disk and clock are on the right. A short line drops test status, then
+disk, keeping the watchdog and clock. The narrow header puts the left group and clock on line one, and test,
+watchdog and disk on line two. A read error or empty-ledger message appears under the header when needed.
+
+The count strip starts with ` NEEDS YOU <n> ` in reverse red when rows wait for you, ` NEEDS YOU 0 ` dim while tasks
+run or wait to land, or ` NOTHING OPEN ` in reverse green otherwise. It then counts running tasks, applying tasks
+(when any), ready tasks, open decisions, odd output and landings today. Whole counts drop from the right when space
+runs out. The narrow strip leaves out zero counts and calls the landed count `today`.
+
+The body contains these boxes when they have something to show:
+
+- `needs you`: each open decision with its question and answer command, and each task waiting for you with its stop
+  reason and the command to move it on. A task stopped on a provider API error resumes when the provider answers,
+  so it shows no command.
+- `heads-up`: odd output the watchdog saw in run and seat panes, and ready tasks with what each waits for.
+- `tickets`: open tasks, one row each with stage columns `brief`, `write`, `test`, `review`, `fix`, `verify`, `land`
+  and total time. Detail rows under each task are `now`, `last`, `lane`, `land` and `ready`, each only when it has
+  something to say. A pane too narrow for the columns uses a ticket card box instead.
+- `now`: on an idle board with nothing to ask and nothing to watch, this replaces the tickets box. It shows the quiet
+  line, the newest landing and where to start the next task. The wide form puts the landing's title on its own rows
+  beneath it; the narrow form wraps the text.
+- `seats`: one row per team member, with glyph, seat, model and state.
+- `providers`: one row per quota lane, with a glyph showing whether a model is blocked and usage such as
+  `27% 5h · 9% 1wk`, `10004/10000 1wk`, `unreadable (<reason>)` or `usage not read`. A lane with two or more accounts
+  puts the lane on its own row, with any block or in-use text, then each account on a row indented four cells in the
+  order `anjir2 quota` prints them. Such a box aligns all states in one column; a state that does not fit moves to
+  a row under four blanks. The wide form also lists off-hours rows such as `zai/* off ... (not_during)`.
+- `landed`: the newest landings, newest first, at most five, with time, task, commit and title. The wide form adds
+  time taken and a review column: `ok <model>` without the provider prefix, `one-shot`, or `by hand` in yellow.
+  The review column fits its widest text within 8 to 22 cells and cuts longer text with `…`. The narrow form marks
+  a hand landing `hand`. A row below lists tasks that did not land because their brief had gaps, each with the task
+  relaunched in its place. The wide title is `landed · N today, newest first · h history`; with no landing today it
+  omits `N today`.
+
+The wide frame puts seats and providers side by side; the narrow frame stacks them. A frame too short for its body
+gives up blank gaps, then landed rows from the bottom, then the providers box, then the seats box, then detail rows
+of the lowest task ids. Needs-you and heads-up rows are never dropped by this fitting rule; the body scrolls when
+it still cannot fit. An idle wide frame too short for the boxes, and a narrow idle frame with something waiting,
+keep rows of the last finished tasks with their stage by name instead. Compact layout omits the blank line under
+the strip and uses the same body-fitting order.
+
 The board pane is kept at 23 rows or more when its column has room (every other pane keeps at least 5), so it shows the
 full layout; in a shorter pane or tab, `anjir2 board` falls back to the compact layout.
 
@@ -727,20 +845,27 @@ The board opens by itself at the top right when you run a task, unless you run `
 `--no-board`. The manager pane gets one line per finished task with the result, unless you pass `--no-notify`. Open it
 by hand in a second pane or tab: `anjir2 board` in the repository, or `anjir2 board --repo DIR` from anywhere.
 
-**Keys.** Up and Down move the selection one ticket and stop at the ends; PageUp and PageDown move it by the body rows
-minus one (at least one ticket); Home and End select the first and the last ticket. The selected ticket's row starts
-with `>` (with colors the whole row is in reverse video) and keeps its place across refreshes; when that ticket is gone,
-the first one is selected. Only the task rows can be selected: the ids on the landed line and the fixed lines cannot.
-Enter opens the detail of the selected ticket: the text `anjir2 show T-n` prints, reloaded every second. In the detail,
-Up, Down, PageUp, PageDown, Home and End scroll, and Esc, `q` or Enter go back to the list with the selection kept; a
-loader error shows as `error: <message>`. Esc, `q` and Ctrl-C quit the list, and Ctrl-C quits from the detail too. The
-mouse is not read: the wheel scrolls only where the terminal sends arrow keys, and other keys and escape sequences are
-ignored.
+### Board keys
+
+In the task list, Up and Down move the selection one task and stop at the ends. PageUp and PageDown move by the body
+rows minus one (at least one task); Home and End select the first and last. Enter opens the selected task's detail,
+`h` opens landed history, and `q` or Ctrl-C quits. Esc does nothing in the list.
+
+History is a box of every landing, newest first, titled `landed history · N landings, newest first`. Each row shows
+time, task, commit, time taken, review and title; `▶` marks the selected row. Up, Down, PageUp, PageDown, Home and End
+move the selection. Enter opens that task's detail; going back returns to the same history row. Esc closes history,
+and `q` or Ctrl-C quits the board.
+
+Detail shows the text `anjir2 show T-n` prints, reloaded every second. Up, Down, PageUp, PageDown, Home and End scroll.
+Esc, `q` and Enter go back to the list or history with its selection kept; Ctrl-C quits the board.
+
+The wide footer reads `↑↓ select   enter details   h history   esc back   q quit`, followed at the right by
+`board <pane> · <width>×<height>` (without a pane, `board <width>×<height>`). A short line drops whole hints from the
+right and keeps the tag. The narrow footer reads `↑↓ select  enter details  h history  q quit` and the frame size,
+with the same hint-dropping rule. The watchdog is in the header; the footer is the last line.
 
 `anjir2 board --once` prints one frame without colors and exits, for scripts. `NO_COLOR` turns colors
-off. The board only reads the ledger and never changes it. Its last line is the watchdog status: `watchdog: running
-(heartbeat 12s ago)`, `watchdog: stale (heartbeat 14m ago) - runs are not watched` or `watchdog: not running`, with
-`(dry-run)` when the running watchdog is a dry-run one.
+off. The board only reads the ledger and never changes it.
 
 ## Architect pane
 
