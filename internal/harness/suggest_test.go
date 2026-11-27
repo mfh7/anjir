@@ -11,13 +11,14 @@ import (
 )
 
 // TestEmbeddedSuggestions pins the aliases each harness's own --help text shows (read on 2026-11-14):
-// claude --help, --model: "'fable', 'opus', or 'sonnet'"; pi --help, examples "--model sonnet:high" and
-// "--models sonnet:high,haiku:low". codex and opencode show none; omp is not installed.
+// claude --help, --model: "'fable', 'opus', or 'sonnet'", listed in init's preference order, the costliest
+// last; pi --help, examples "--model sonnet:high" and "--models sonnet:high,haiku:low". codex and opencode show
+// none; omp is not installed.
 func TestEmbeddedSuggestions(t *testing.T) {
 	isolateHome(t)
 	table := defaults(t)
 	want := map[string][]string{
-		"claude":   {"fable", "opus", "sonnet"},
+		"claude":   {"sonnet", "opus", "fable"},
 		"codex":    {},
 		"opencode": {},
 		"pi":       {"sonnet", "haiku"},

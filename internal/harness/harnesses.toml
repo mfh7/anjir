@@ -17,7 +17,9 @@ effort_args = ["--effort", "{effort}"]
 prompt_args = ["{prompt}"]
 version_args = ["--version"]
 # Aliases from `claude --help`, the --model text: "an alias for the latest model (e.g. 'fable', 'opus', or 'sonnet')".
-suggested_models = ["fable", "opus", "sonnet"]
+# The order is init's preference: the writer gets the first, the reviewer the first other model, so the
+# costliest alias comes last.
+suggested_models = ["sonnet", "opus", "fable"]
 # claude has no command that lists its models, and `claude models` starts a session with "models" as the
 # prompt, so claude gets no list_models_args: its list is suggested_models.
 
