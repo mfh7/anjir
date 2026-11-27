@@ -236,11 +236,20 @@ A provider and harness without a built-in credential source need a per-pair tabl
 
 For pi's OpenAI lane, anjir2 assumes the Codex login is the same ChatGPT account;
 it does not verify that assumption. Other Codex login errors do not fall through to
-pi. A warning or error can say `read with the codex login`, and machine rows name
-that account `pi:codex-login`. On a failed ChatGPT usage request, Codex credentials,
-including borrowed ones, can use the newest Codex rollout as a stale reading. It
-counts for launch with a warning naming its time; it is not fresh API data. A stale
-machine row causes exit 3. Use a per-pair override for a different account.
+pi. A warning or error for a pi run can say `read with the codex login`.
+
+For machine output without named accounts, anjir2 reads a provider's harnesses
+in name order, with `codex` before `pi`. It uses each login's account ID, or its
+token if it has no account ID, to skip duplicate accounts in the lane. If codex
+and pi reach the same account, only `codex` gets rows. If they reach different
+accounts, pi's borrowed login gets its own rows as `pi:codex-login`. For example, `[credential.openai.codex]` can point codex at a different login
+while pi borrows the built-in Codex login. If anjir2 cannot read the borrowed
+login, `pi:codex-login` gets its own failed row alongside the `codex` output.
+
+On a failed ChatGPT usage request, Codex credentials, including borrowed ones,
+can use the newest Codex rollout as a stale reading. It counts for launch with a
+warning naming its time; it is not fresh API data. A stale machine row causes
+exit 3. To give pi its own quota login, set `[credential.openai.pi]`.
 
 Pi's Kenari and z.ai keys can be literals or whole `$NAME`/`${NAME}` environment
 references; `$$` and `$!` escape the leading character. A leading `!` command is
@@ -305,10 +314,46 @@ quota remains and refuses when all are empty. Use `--quota-ok D-n` only with an
 explicitly recorded user yes, and `--quota-yes` when answering a decision if needed;
 existing identity and consumption checks apply. The old `quota_threshold` is refused.
 
+### Subscription accounts
+
+To show subscriptions by name, add `[account.<provider>.<name>]` tables to
+`~/.anjir2/quota.toml`. An account is one login; a second subscription needs its
+own login file (for Codex, use a second Codex home logged in to that subscription).
+
+```toml
+# ~/.anjir2/quota.toml
+[account.openai.A]
+file = "~/.codex/auth.json"
+token = "tokens.access_token"
+account_id = "tokens.account_id"
+
+[account.openai.B]
+file = "~/.codex-b/auth.json"
+token = "tokens.access_token"
+account_id = "tokens.account_id"
+```
+
+An account table takes the same keys as a credential table: `file`, `token`,
+`expires`, `type`, `account_id`, `key_file`, `env` and `config_dirs`. A leading
+`~/` in a path expands to your home directory. An unknown key produces a warning
+that names its table. anjir2 skips a table with more than one `config_dirs` entry
+and warns about that table. It also skips all accounts for an unknown provider or
+a command provider, with one warning per provider for that omission.
+
+For a provider with account tables, `anjir2 quota --machine` shows one set of
+rows per account in name order, labeled `account=<name>`. The board uses the
+same account readings in that order for the providers it shows. Each account uses
+its own login, and neither view shows rows for that provider's harness logins.
+A missing, expired or refused login leaves one failed row in machine output with
+`state=unknown` and a `reason=...` field. The board shows the failed account as
+`unreadable (<reason>)`. A named account never falls back to a Codex rollout,
+whatever its name. Account tables only affect quota display. The quota check
+before a run still uses the credential source for that run's harness.
+
 ### Quota providers
 
 anjir2 reads plan quota from usage endpoints described by provider tables. The
-built-in tables are `anthropic` (lane `claude`), `openai` (lane `chatgpt`),
+built-in tables are `anthropic` (lane `claude`), `openai` (lane `openai`),
 `kenari` (lane `kenari`) and `zai` (lane `zai`). They and the built-in credential
 sources listed above live in `internal/quota/internal/provtable/providers.toml`.
 A lane is the name used in quota output. A model uses quota from the provider
@@ -319,8 +364,11 @@ A `[provider.<name>]` table in `~/.anjir2/quota.toml` adds a provider or replace
 the built-in table of that name whole. A replacement must keep the built-in lane;
 a table naming another lane is left out. Lane names start with a lower-case letter
 or digit and contain only lower-case letters, digits and `-`. Two providers cannot
-share a lane. Machine output puts `claude`, `chatgpt`, `kenari`, `zai` first, then
+share a lane. Machine output puts `claude`, `openai`, `kenari`, `zai` first, then
 the added lanes sorted by name.
+
+If `[provider.openai]` says `lane = "chatgpt"`, anjir2 reads it as lane `openai`
+and warns you to write `lane = "openai"`.
 
 An HTTP provider table takes these keys:
 
@@ -395,7 +443,7 @@ These commands need no repository. They read built-ins, per-user credential
 tables and `[provider.<name>]` tables, including command providers. They use neither
 the top-level `cmd` in `~/.anjir2/quota.toml` nor the project's `quota_cmd`. Plain
 output gives usage, reset and state or an unreadable reason. Machine output uses
-`capacity.sh`-compatible `key=value` rows, in order `claude`, `chatgpt`, `kenari`,
+`capacity.sh`-compatible `key=value` rows, in order `claude`, `openai`, `kenari`,
 `zai`, then added lanes sorted by name, one per window or failed credential;
 Kenari includes `remaining_rp` and z.ai includes `used` and `limit`. Reasons are
 quoted when needed. Machine mode exits 3 if any emitted row is not `ok`; plain mode
@@ -735,7 +783,7 @@ compact is for 16 or fewer. These examples use neutral repository and task names
 wide frame and a 60-column narrow frame.
 
 ```text
-ʕ•ᴥ•ʔ AnjiR! shop  🌿 main a1b2c3d                                                       ✓ test   🐕 9s   💾 44G   08:22
+ʕ•ᴥ•ʔ AnjiR! shop  🌿 main a1b2c3d                                                        ✓ test   🐕 ●   💾 44G   08:22
  NEEDS YOU 0    ▸ 1 running   ◆ 0 ready   ? 0 open decisions   ◎ 0 odd output   ✓ 2 landed today
 
 ╭─ tickets · 1 open ───────────────────────────────────────────────────────────────────────────────────────────────────╮
@@ -747,11 +795,11 @@ wide frame and a 60-column narrow frame.
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 ╭─ seats · who works ─────────────────────────────────────╮  ╭─ providers · quota and errors ──────────────────────────╮
-│ ● doc-writer    pi openai/gpt-6.1-sol T-3 write         │  │ ✓ chatgpt            in use by T-3                      │
-│ ○ code-reviewer claude opus          idle               │  │     codex            48% 5h · 17% 1wk                   │
-╰─────────────────────────────────────────────────────────╯  │     pi:codex-login   48% 5h · 17% 1wk                   │
-                                                             │ ✓ claude             9% 5h · 49% 1wk                    │
-                                                             │ ✓ kenari             1% 1mo · 7% 1wk                    │
+│ ● doc-writer    pi openai/gpt-6.1-sol T-3 write         │  │ ✓ openai   in use by T-3                                │
+│ ○ code-reviewer claude opus          idle               │  │     A      48% 5h · 17% 1wk                             │
+╰─────────────────────────────────────────────────────────╯  │     B      0% 5h · 100% 1wk                             │
+                                                             │ ✓ claude   9% 5h · 49% 1wk                              │
+                                                             │ ✓ kenari   1% 1mo · 7% 1wk                              │
                                                              │   zai/* off Mon-Fri 13:00-17:00 WIB (not_during)        │
                                                              ╰─────────────────────────────────────────────────────────╯
 
@@ -764,7 +812,7 @@ wide frame and a 60-column narrow frame.
 
 ```text
 ʕ•ᴥ•ʔ AnjiR! shop  🌿 main a1b2c3d                     08:22
-✓ test  🐕 9s  💾 44G
+✓ test  🐕 ●  💾 44G
  NEEDS YOU 0    ▸ 1 running   ✓ 2 today
 
 ╭─ tickets · 1 open ───────────────────────────────────────╮
@@ -779,11 +827,11 @@ wide frame and a 60-column narrow frame.
 │ ○ code-reviewer opus               idle                  │
 ╰──────────────────────────────────────────────────────────╯
 ╭─ providers ──────────────────────────────────────────────╮
-│ ✓ chatgpt            in use by T-3                       │
-│     codex            48% 5h · 17% 1wk                    │
-│     pi:codex-login   48% 5h · 17% 1wk                    │
-│ ✓ claude             9% 5h · 49% 1wk                     │
-│ ✓ kenari             1% 1mo · 7% 1wk                     │
+│ ✓ openai   in use by T-3                                 │
+│     A      48% 5h · 17% 1wk                              │
+│     B      0% 5h · 100% 1wk                              │
+│ ✓ claude   9% 5h · 49% 1wk                               │
+│ ✓ kenari   1% 1mo · 7% 1wk                               │
 ╰──────────────────────────────────────────────────────────╯
 ╭─ landed · 2 today ───────────────────────────────────────╮
 │ 08:11 T-2   a1b2c3d explain account usage                │
@@ -797,9 +845,16 @@ footer. A narrow frame uses a two-line header and narrow forms of the strip and 
 strip, a landed line, a ledger line or a watchdog line.
 
 The header has the mascot and logo, repository, branch, commit SHA and repository state on the left. Test status,
-the watchdog (`🐕` and heartbeat age), free disk and clock are on the right. A short line drops test status, then
-disk, keeping the watchdog and clock. The narrow header puts the left group and clock on line one, and test,
-watchdog and disk on line two. A read error or empty-ledger message appears under the header when needed.
+the watchdog (`🐕 ●`), free disk and clock are on the right. A short line drops test status, then disk, keeping
+the watchdog and clock. The narrow header puts the left group and clock on line one, and test, watchdog and disk
+on line two. A read error or empty-ledger message appears under the header when needed.
+
+The watchdog dot is green when the heartbeat is on time. It is yellow before the first tick or when the last
+heartbeat is more than two tick intervals old, and red when the heartbeat is stale or no watchdog is running.
+Only the green dot blinks, switching between `●` and `○` every half second. `anjir2 board --once` draws it solid.
+`anjir2 status` shows the heartbeat age in the watchdog line, for example `watchdog: running (heartbeat 12s ago)`,
+`watchdog: stale (heartbeat 2h00m ago) - runs are not watched` or `watchdog: not running` if there is no running
+watchdog or stale heartbeat to report.
 
 The count strip starts with ` NEEDS YOU <n> ` in reverse red when rows wait for you, ` NEEDS YOU 0 ` dim while tasks
 run or wait to land, or ` NOTHING OPEN ` in reverse green otherwise. It then counts running tasks, applying tasks
