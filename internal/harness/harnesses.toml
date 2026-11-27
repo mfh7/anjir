@@ -18,6 +18,8 @@ prompt_args = ["{prompt}"]
 version_args = ["--version"]
 # Aliases from `claude --help`, the --model text: "an alias for the latest model (e.g. 'fable', 'opus', or 'sonnet')".
 suggested_models = ["fable", "opus", "sonnet"]
+# claude has no command that lists its models, and `claude models` starts a session with "models" as the
+# prompt, so claude gets no list_models_args: its list is suggested_models.
 
 [codex]
 # "model_reasoning_effort" is the config key from the harness; the -c key=value form is verified, the key name is not.
@@ -29,6 +31,9 @@ prompt_args = ["{prompt}"]
 version_args = ["--version"]
 # `codex --help` shows `-m, --model <MODEL>` and no alias, so the list is empty.
 suggested_models = []
+# `codex debug models` prints the model catalog as JSON (2026-11-27); `codex models` needs a terminal.
+list_models_args = ["debug", "models"]
+list_models_format = "codex-json"
 
 [omp]
 # Unverified: taken from rig's harness table; omp is not installed on this machine, so these flags are unchecked.
@@ -50,6 +55,9 @@ prompt_args = ["--", "{prompt}"]
 version_args = ["--version"]
 # Aliases from `pi --help`: the example `pi --model sonnet:high` and the example `pi --models sonnet:high,haiku:low`.
 suggested_models = ["sonnet", "haiku"]
+# `pi --list-models` prints a table: provider, model, context, max-out, thinking, images (2026-11-27).
+list_models_args = ["--list-models"]
+list_models_format = "pi-table"
 
 [opencode]
 # opencode's interactive form has no model flag in this version (`opencode --help`); the TUI is used
@@ -63,3 +71,6 @@ prompt_args = ["--prompt", "{prompt}"]
 version_args = ["--version"]
 # `opencode --help` shows `--version` and no model alias, so the list is empty.
 suggested_models = []
+# `opencode models` prints one provider/model per line (2026-11-27).
+list_models_args = ["models"]
+list_models_format = "lines"

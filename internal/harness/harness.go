@@ -29,6 +29,10 @@ type Harness struct {
 	SuggestedModels []string
 	// VersionArgs are the args that print the harness version, for example ["--version"]. May be empty.
 	VersionArgs []string
+	// ListModelsArgs are the args that print the harness's models, and ListModelsFormat names the parser of
+	// that output (see ParseModels). Both empty for a harness that cannot list its models.
+	ListModelsArgs   []string
+	ListModelsFormat string
 	// Kind is the built-in harness whose session files this one writes: a built-in harness is its own kind,
 	// and a table such as [pi-b] with kind = "pi" is read as pi. Empty for a new harness without kind.
 	Kind string
@@ -62,6 +66,9 @@ type file struct {
 	SuggestedModels *[]string `toml:"suggested_models"`
 	VersionArgs     *[]string `toml:"version_args"`
 	Kind            *string   `toml:"kind"`
+
+	ListModelsArgs   *[]string `toml:"list_models_args"`
+	ListModelsFormat *string   `toml:"list_models_format"`
 }
 
 const (
@@ -96,6 +103,11 @@ func Load(overridePath string) (map[string]Harness, error) {
 				return nil, err
 			}
 			for name, f := range overrides {
+				// Checked on the file, not the merged table: a table that sets one key would
+				// otherwise take the other from the default and pass.
+				if (f.ListModelsArgs == nil) != (f.ListModelsFormat == nil) {
+					return nil, fmt.Errorf("harness %q: list_models_args and list_models_format go together", name)
+				}
 				h, ok := table[name]
 				if !ok {
 					h = Harness{Name: name}
@@ -199,6 +211,12 @@ func apply(h Harness, f file) Harness {
 	if f.Kind != nil {
 		h.Kind = *f.Kind
 	}
+	if f.ListModelsArgs != nil {
+		h.ListModelsArgs = *f.ListModelsArgs
+	}
+	if f.ListModelsFormat != nil {
+		h.ListModelsFormat = *f.ListModelsFormat
+	}
 	return h
 }
 
@@ -231,6 +249,15 @@ func validate(h Harness) error {
 	}
 	if slices.Contains(h.VersionArgs, "") {
 		return errors.New("version_args: empty argument")
+	}
+	if slices.Contains(h.ListModelsArgs, "") {
+		return errors.New("list_models_args: empty argument")
+	}
+	if (len(h.ListModelsArgs) == 0) != (h.ListModelsFormat == "") {
+		return errors.New("list_models_args and list_models_format go together")
+	}
+	if h.ListModelsFormat != "" && !slices.Contains(modelFormats, h.ListModelsFormat) {
+		return fmt.Errorf("list_models_format %q is not one of %s", h.ListModelsFormat, strings.Join(modelFormats, ", "))
 	}
 	if !slices.ContainsFunc(h.PromptArgs, func(t string) bool { return strings.Contains(t, "{prompt}") }) {
 		return errors.New("prompt_args has no {prompt}")

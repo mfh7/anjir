@@ -456,8 +456,13 @@ func cmdReport(_ context.Context, args []string) error {
 // the first 2000 characters anyway.
 const maxReportStdin = 64 << 10
 
-// cmdSet stores a settings key.
-func cmdSet(_ context.Context, args []string) error {
+// setRun starts a harness's model list command for the model check of set.
+// Tests replace it, so set starts no process.
+var setRun = app.RunModelList
+
+// cmdSet stores a settings key. A seat model key then gets the model check:
+// one warning on stderr when the seat's harness does not list the name.
+func cmdSet(ctx context.Context, args []string) error {
 	if len(args) != 2 {
 		return errors.New("usage: anjir2 set <key> <value>")
 	}
@@ -465,7 +470,14 @@ func cmdSet(_ context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	return app.New(app.Opts{}).Set(repo, args[0], args[1])
+	ap := app.New(app.Opts{})
+	if err := ap.Set(repo, args[0], args[1]); err != nil {
+		return err
+	}
+	if w := ap.ModelWarning(ctx, repo, args[0], args[1], setRun); w != "" {
+		fmt.Fprintf(os.Stderr, "anjir2: %s\n", w)
+	}
+	return nil
 }
 
 // cmdGet prints a settings key's value; an unset key is an error.
