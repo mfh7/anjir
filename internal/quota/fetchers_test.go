@@ -575,7 +575,8 @@ func TestNewBuiltinReadsOpenAILanes(t *testing.T) {
 		t.Fatalf("server saw %+v, want the codex login", calls)
 	}
 
-	// The machine rows name the login each lane read with.
+	// The pi lane borrows the Codex login, so both reach one account: the
+	// machine rows show it once, under the first harness (sameAccount).
 	m := openAIBuiltin(home, srv, "")
 	var rows []Line
 	for _, l := range m.Machine(ctx) {
@@ -583,20 +584,17 @@ func TestNewBuiltinReadsOpenAILanes(t *testing.T) {
 			rows = append(rows, l)
 		}
 	}
-	if len(rows) != 2 || rows[0].Account != "codex" || rows[1].Account != "pi:codex-login" {
-		t.Fatalf("rows = %+v, want codex then pi:codex-login", rows)
-	}
-	if rows[0].UsedPct != 40 || rows[1].UsedPct != 40 {
-		t.Fatalf("rows = %+v, want the same 5h reading on both", rows)
+	if len(rows) != 1 || rows[0].Account != "codex" || rows[0].UsedPct != 40 {
+		t.Fatalf("rows = %+v, want one codex row at 40 percent", rows)
 	}
 	if got := len(srv.seen()); got != 2 {
 		t.Fatalf("server saw %d calls, want the second Builtin's one", got)
 	}
 
-	borrowed := rows[1]
-	borrowed.ReadAt = testNow
-	want := "lane=openai account=pi:codex-login window=5h used_pct=40.0 resets=2026-12-01T00:00:00Z read_at=2026-11-22T04:00:00Z source=api state=ok"
-	if got := borrowed.String(); got != want {
+	row := rows[0]
+	row.ReadAt = testNow
+	want := "lane=openai account=codex window=5h used_pct=40.0 resets=2026-12-01T00:00:00Z read_at=2026-11-22T04:00:00Z source=api state=ok"
+	if got := row.String(); got != want {
 		t.Fatalf("String() = %q, want %q", got, want)
 	}
 }
@@ -724,19 +722,17 @@ func TestNewBuiltinPiLaneCodexLogin401(t *testing.T) {
 		t.Fatalf("server saw %d calls, want no GET after a 401", len(calls))
 	}
 
-	var failed *Line
+	// The machine rows show the one account once: the codex row with the 401,
+	// and no row for pi's borrowed copy of the same login.
+	var failed []Line
 	for _, l := range b.Machine(ctx) {
-		if l.Lane == "openai" && l.Account == "pi:codex-login" && l.Window == "5h" {
-			row := l
-			failed = &row
+		if l.Lane == "openai" {
+			failed = append(failed, l)
 		}
 	}
-	if failed == nil {
-		t.Fatal("no openai row on account pi:codex-login")
-	}
-	want := `lane=openai account=pi:codex-login window=5h used_pct=- resets=- read_at=- source=- state=unknown reason="HTTP 401"`
-	if got := failed.String(); got != want {
-		t.Fatalf("String() = %q, want %q", got, want)
+	want := `lane=openai account=codex window=5h used_pct=- resets=- read_at=- source=- state=unknown reason="HTTP 401"`
+	if len(failed) != 1 || failed[0].String() != want {
+		t.Fatalf("rows = %+v, want only %q", failed, want)
 	}
 
 	// A stale reading through the Codex login names itself once.
@@ -758,7 +754,7 @@ func TestNewBuiltinPiLaneCodexLogin401(t *testing.T) {
 		t.Fatalf("note = %q, want %q", notes[0], wantNote)
 	}
 
-	texts = append(append(texts, notes...), failed.String())
+	texts = append(append(texts, notes...), failed[0].String())
 	for _, text := range texts {
 		if !noSecret(text, "p-test", "c-test", "acct-test") {
 			t.Fatalf("text %q holds a login value", text)

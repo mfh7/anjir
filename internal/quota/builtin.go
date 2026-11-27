@@ -224,8 +224,12 @@ func (b *Builtin) Read(ctx context.Context, lane config.Lane) (Reading, bool, er
 
 // Machine reads every machine lane and returns v1's lines: one per window of
 // each credential, or one failed line per lane or credential that could not
-// be read. The override command is not used; it is per lane. Every read line
-// is judged once, against one clock reading taken after the last fetch.
+// be read. A provider with [account] tables prints one set per named account
+// instead of per harness (accountLines). Without them, a harness whose login
+// reaches an account already read for the lane prints nothing, so one account
+// is one set of rows (sameAccount). The override command is not used; it is
+// per lane. Every read line is judged once, against one clock reading taken
+// after the last fetch.
 func (b *Builtin) Machine(ctx context.Context) []Line {
 	var out []Line
 	var isRead []bool
@@ -251,11 +255,18 @@ func (b *Builtin) Machine(ctx context.Context) []Line {
 			add(true, lines...)
 			continue
 		}
+		if accounts := b.Settings.Accounts[provider]; len(accounts) > 0 {
+			for _, al := range b.accountLines(ctx, f, lane, provider, accounts) {
+				add(al.read, al.lines...)
+			}
+			continue
+		}
 		harnesses := b.harnesses(provider)
 		if len(harnesses) == 0 {
 			add(false, FailedLine(lane, "", "no-key"))
 			continue
 		}
+		seen := map[string]bool{}
 		for _, h := range harnesses {
 			lc, err := b.laneLookup(provider, h)
 			if err != nil {
@@ -263,6 +274,12 @@ func (b *Builtin) Machine(ctx context.Context) []Line {
 				continue
 			}
 			for _, c := range lc.creds {
+				if key := sameAccount(c); key != "" {
+					if seen[key] {
+						continue
+					}
+					seen[key] = true
+				}
 				account := c.Account
 				if lc.borrowed != "" {
 					account = accountName(h, lc.borrowed)
@@ -290,6 +307,56 @@ func (b *Builtin) Machine(ctx context.Context) []Line {
 		if isRead[i] {
 			out[i].State = MachineState(out[i].Source, out[i].Resets, now)
 		}
+	}
+	return out
+}
+
+// sameAccount is what makes two credentials one account for the fold of
+// Machine: the account id the login names, else the token itself; "" when the
+// credential has neither (a login read later from a config dir), which never
+// folds.
+func sameAccount(c Credential) string {
+	if c.AccountID != "" {
+		return "id\x00" + c.AccountID
+	}
+	if c.Token != "" {
+		return "token\x00" + c.Token
+	}
+	return ""
+}
+
+// accountRead is the machine lines of one named account and whether they were
+// read (a failed line is not judged).
+type accountRead struct {
+	lines []Line
+	read  bool
+}
+
+// accountLines reads a provider's named accounts, sorted by name, each under
+// its name: its windows, or one failed line naming why it could not be read.
+func (b *Builtin) accountLines(ctx context.Context, f Fetcher, lane, provider string, accounts map[string]CredentialSource) []accountRead {
+	var out []accountRead
+	for _, name := range slices.Sorted(maps.Keys(accounts)) {
+		creds, err := accounts[name].resolve(provider, name, b.getenv, b.now())
+		if err == nil && len(creds) == 0 {
+			err = errf(ErrNoKey, nil, "%s account %s: no login", provider, name)
+		}
+		if err != nil {
+			out = append(out, accountRead{[]Line{FailedLine(lane, name, Reason(err))}, false})
+			continue
+		}
+		// A named account is no harness: an empty Harness keeps the
+		// harness-only codex rollout off its reading. Its Account is the
+		// table's name, so two accounts never share one memo entry.
+		c := creds[0]
+		c.Harness = ""
+		c.Account = name
+		lines, err := b.fetch(ctx, f, c, "account")
+		if err != nil {
+			out = append(out, accountRead{[]Line{FailedLine(lane, name, Reason(err))}, false})
+			continue
+		}
+		out = append(out, accountRead{borrowLines(lines, name), true})
 	}
 	return out
 }

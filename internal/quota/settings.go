@@ -45,11 +45,16 @@ type CredentialSource struct {
 	TryFirst string `toml:"-"`
 }
 
-// Settings is the per-user quota file: the quota command override and the
-// credential sources per provider and harness.
+// Settings is the per-user quota file: the quota command override, the
+// credential sources per provider and harness, and the named accounts per
+// provider.
 type Settings struct {
 	Cmd         string                                 `toml:"cmd"`
 	Credentials map[string]map[string]CredentialSource `toml:"credential"`
+	// Accounts is the [account.<provider>.<name>] tables: the logins of a
+	// provider's subscriptions under the user's own names. A provider with
+	// account tables prints one set of machine rows per account (D-1383).
+	Accounts map[string]map[string]CredentialSource `toml:"account"`
 	// Providers is the embedded provider table with the file's
 	// [provider.<name>] tables merged over it; nil when there is no file.
 	Providers map[string]provtable.Provider `toml:"-"`
@@ -82,6 +87,7 @@ func LoadSettings(home string) (Settings, []string, error) {
 		return Settings{}, nil, err
 	}
 	s.Providers = providers
+	warnings = append(warnings, s.dropUnknownAccounts(path)...)
 	for _, k := range md.Undecoded() {
 		// provtable.Load reads and warns about [provider] itself.
 		if k[0] != "provider" {
@@ -96,10 +102,39 @@ func LoadSettings(home string) (Settings, []string, error) {
 // unknownKeyWarning names one key the file does not take and the table it sits
 // in.
 func unknownKeyWarning(path string, k toml.Key) string {
-	if len(k) >= 4 && k[0] == "credential" {
-		return fmt.Sprintf("%s: unknown key %q in [credential.%s.%s]: it takes file, token, expires, type, account_id, key_file, env or config_dirs", path, k[len(k)-1], k[1], k[2])
+	if len(k) >= 4 && (k[0] == "credential" || k[0] == "account") {
+		return fmt.Sprintf("%s: unknown key %q in [%s.%s.%s]: it takes file, token, expires, type, account_id, key_file, env or config_dirs", path, k[len(k)-1], k[0], k[1], k[2])
 	}
-	return fmt.Sprintf("%s: unknown key %q at the top level: it takes cmd, [credential.<provider>.<harness>] and [provider.<name>]", path, k[len(k)-1])
+	return fmt.Sprintf("%s: unknown key %q at the top level: it takes cmd, [credential.<provider>.<harness>], [account.<provider>.<name>] and [provider.<name>]", path, k[len(k)-1])
+}
+
+// dropUnknownAccounts removes the account tables of a provider the provider
+// table does not hold, or of a command provider, which reads no login, and
+// each table with more than one config dir, since an account is one login;
+// each one is a warning.
+func (s *Settings) dropUnknownAccounts(path string) []string {
+	var warnings []string
+	for provider, accounts := range s.Accounts {
+		for name, src := range accounts {
+			if len(src.ConfigDirs) > 1 {
+				warnings = append(warnings, fmt.Sprintf("%s: [account.%s.%s] left out: an account is one login, config_dirs names %d", path, provider, name, len(src.ConfigDirs)))
+				delete(accounts, name)
+			}
+		}
+	}
+	for provider := range s.Accounts {
+		p, ok := s.Providers[provider]
+		switch {
+		case !ok:
+			warnings = append(warnings, fmt.Sprintf("%s: [account.%s.*] left out: no provider %q", path, provider, provider))
+		case p.Cmd != "":
+			warnings = append(warnings, fmt.Sprintf("%s: [account.%s.*] left out: provider %q reads its quota from a command, not a login", path, provider, provider))
+		default:
+			continue
+		}
+		delete(s.Accounts, provider)
+	}
+	return warnings
 }
 
 // expandHome expands a leading "~/" against home; every other path is kept.
@@ -110,17 +145,19 @@ func expandHome(p, home string) string {
 	return p
 }
 
-// expandHome rewrites the path values of every source against home.
+// expandHome rewrites the path values of every source and account against
+// home.
 func (s *Settings) expandHome(home string) {
-	for provider, harnesses := range s.Credentials {
-		for harness, src := range harnesses {
-			src.File = expandHome(src.File, home)
-			src.KeyFile = expandHome(src.KeyFile, home)
-			for i, dir := range src.ConfigDirs {
-				src.ConfigDirs[i] = expandHome(dir, home)
+	for _, tables := range []map[string]map[string]CredentialSource{s.Credentials, s.Accounts} {
+		for _, sources := range tables {
+			for name, src := range sources {
+				src.File = expandHome(src.File, home)
+				src.KeyFile = expandHome(src.KeyFile, home)
+				for i, dir := range src.ConfigDirs {
+					src.ConfigDirs[i] = expandHome(dir, home)
+				}
+				sources[name] = src
 			}
-			harnesses[harness] = src
 		}
-		s.Credentials[provider] = harnesses
 	}
 }

@@ -961,3 +961,66 @@ func TestProvidersBoxColor(t *testing.T) {
 		}
 	}
 }
+
+// TestProvidersBoxSubscriptionsMatchMockup: one openai account is the lane row
+// alone; named subscriptions A and B are a row each; an account that could not
+// be read keeps its row with its reason.
+func TestProvidersBoxSubscriptionsMatchMockup(t *testing.T) {
+	now := providersIdleNow()
+	providers := []board.Provider{
+		{Model: "openai/gpt-6.1-sol", Lane: "openai", LastStart: now.Add(-time.Hour)},
+		{Model: "kenari/deepseek-v4-1-flash", Lane: "kenari", LastStart: now.Add(-2 * time.Hour)},
+	}
+	kenari := []quota.Line{
+		{Lane: "kenari", Account: "pi", Window: "1mo", UsedPct: 1, HasUsedPct: true},
+		{Lane: "kenari", Account: "pi", Window: "1wk", UsedPct: 7, HasUsedPct: true},
+	}
+	cases := []struct {
+		name  string
+		usage []quota.Line
+		want  []string
+	}{
+		{"one account", []quota.Line{
+			{Lane: "openai", Account: "codex", Window: "5h", UsedPct: 54, HasUsedPct: true},
+			{Lane: "openai", Account: "codex", Window: "1wk", UsedPct: 18, HasUsedPct: true},
+		}, []string{
+			`╭─ providers · quota and errors ──────────────────────────╮`,
+			`│ ✓ openai 54% 5h · 18% 1wk                               │`,
+			`│ ✓ kenari 1% 1mo · 7% 1wk                                │`,
+			`╰─────────────────────────────────────────────────────────╯`,
+		}},
+		{"subscriptions A and B", []quota.Line{
+			{Lane: "openai", Account: "A", Window: "5h", UsedPct: 54, HasUsedPct: true},
+			{Lane: "openai", Account: "A", Window: "1wk", UsedPct: 18, HasUsedPct: true},
+			{Lane: "openai", Account: "B", Window: "5h", UsedPct: 3, HasUsedPct: true},
+			{Lane: "openai", Account: "B", Window: "1wk", UsedPct: 2, HasUsedPct: true},
+		}, []string{
+			`╭─ providers · quota and errors ──────────────────────────╮`,
+			`│ ✓ openai                                                │`,
+			`│     A      54% 5h · 18% 1wk                             │`,
+			`│     B      3% 5h · 2% 1wk                               │`,
+			`│ ✓ kenari   1% 1mo · 7% 1wk                              │`,
+			`╰─────────────────────────────────────────────────────────╯`,
+		}},
+		{"B unreadable", []quota.Line{
+			{Lane: "openai", Account: "A", Window: "5h", UsedPct: 54, HasUsedPct: true},
+			{Lane: "openai", Account: "A", Window: "1wk", UsedPct: 18, HasUsedPct: true},
+			{Lane: "openai", Account: "B", Window: "5h", State: "unknown", Reason: "login-expired"},
+		}, []string{
+			`╭─ providers · quota and errors ──────────────────────────╮`,
+			`│ ✓ openai                                                │`,
+			`│     A      54% 5h · 18% 1wk                             │`,
+			`│     B      unreadable (login-expired)                   │`,
+			`│ ✓ kenari   1% 1mo · 7% 1wk                              │`,
+			`╰─────────────────────────────────────────────────────────╯`,
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := board.Snapshot{Providers: providers, Usage: append(slices.Clone(c.usage), kenari...)}
+			if got := plainBox(providersBox(s, 59, true, true, now)); !slices.Equal(got, c.want) {
+				t.Errorf("the box differs\n got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(c.want, "\n"))
+			}
+		})
+	}
+}
