@@ -12,6 +12,11 @@ import (
 	"time"
 )
 
+// hangWait is how long a RulesNotice call may take before the test calls it a
+// hang. A blocked FIFO open never returns, so a wide bound loses no strength,
+// and a call slowed by a loaded machine (a brief check on 2026-11-27 waited over 1s) still passes.
+const hangWait = 10 * time.Second
+
 // goroutineDump logs every goroutine's stack so a flake shows where it sat.
 func goroutineDump(t *testing.T) {
 	t.Helper()
@@ -43,22 +48,22 @@ func TestRulesNoticeFIFO(t *testing.T) {
 		if !strings.Contains(line, "anjir2 rule ls") {
 			t.Fatalf("RulesNotice = %q, want the one line naming anjir2 rule ls", line)
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(hangWait):
 		goroutineDump(t)
 		t.Fatal("RulesNotice blocked on a FIFO")
 	}
 }
 
 // noticeWithin waits for one RulesNotice result and fails the test when it does
-// not arrive within one second.
+// not arrive within hangWait.
 func noticeWithin(t *testing.T, done <-chan string) string {
 	t.Helper()
 	select {
 	case line := <-done:
 		return line
-	case <-time.After(time.Second):
+	case <-time.After(hangWait):
 		goroutineDump(t)
-		t.Fatal("RulesNotice did not return within 1s")
+		t.Fatalf("RulesNotice did not return within %v", hangWait)
 		return ""
 	}
 }
