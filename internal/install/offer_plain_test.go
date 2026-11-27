@@ -16,7 +16,8 @@ type offerQuestion struct {
 	clearOK  bool // the hook question may name /clear; no other question may
 }
 
-// questionOf returns the text of the line that ends in the "[y/N] " prompt.
+// questionOf returns the question that ends in the "[y/N] " prompt: a laid-out
+// offer from its "anjir2 can " title line, else the one line of the prompt.
 func questionOf(t *testing.T, out string) string {
 	t.Helper()
 	const prompt = "[y/N] "
@@ -24,7 +25,13 @@ func questionOf(t *testing.T, out string) string {
 	if i < 0 {
 		t.Fatalf("no question in:\n%s", out)
 	}
-	return out[strings.LastIndex(out[:i], "\n")+1 : i+len(prompt)]
+	start := strings.LastIndex(out[:i], "\n") + 1
+	if j := strings.LastIndex(out[:i], "\nanjir2 can "); j >= 0 {
+		start = j + 1
+	} else if strings.HasPrefix(out, "anjir2 can ") {
+		start = 0
+	}
+	return out[start : i+len(prompt)]
 }
 
 // offerQuestions drives every install question through its own fake, with a
@@ -127,5 +134,20 @@ func TestPluginDoesCoversEveryOffer(t *testing.T) {
 				t.Errorf("%s %s: no pluginDoes entry", h.harness, of.plugin)
 			}
 		}
+	}
+}
+
+// TestPiReceiverQuestionLaidOut: the receiver offer reads as a title, one
+// numbered item with its Yes and No lines, a blank line and the question.
+func TestPiReceiverQuestionLaidOut(t *testing.T) {
+	home := t.TempDir()
+	got := questionOf(t, offerReceiver(t, home, "n\n", true, false))
+	want := "anjir2 can set up direct delivery to your Pi sessions:\n\n" +
+		"  1. Direct delivery\n" +
+		"     Yes: a message shows up in the Pi session at once.\n" +
+		"     No:  a message is saved as a file and one line pointing to it is typed into the session.\n" +
+		"\nSet it up? [y/N] "
+	if got != want {
+		t.Errorf("receiver question = %q, want %q", got, want)
 	}
 }

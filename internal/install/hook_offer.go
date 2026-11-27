@@ -139,38 +139,61 @@ func addedLabel(ss, pg, up bool) string {
 	return "claude"
 }
 
-// hookQuestion is the one question of the hook step, in everyday words: yes and
-// no both say what they change for the user, and the question names only the
-// hooks that are missing. The parts are joined in the order SessionStart,
-// PreToolUse, UserPromptSubmit, so one, two and three missing hooks each read
-// as one sentence.
+// hookQuestion is the one question of the hook step, in everyday words: a
+// title, then one numbered item per missing hook with its own Yes and No line,
+// in the order SessionStart, PreToolUse, UserPromptSubmit, then how to add the
+// hooks later and the question itself.
 func hookQuestion(ss, pg, up bool) string {
-	var ask, yes, no []string
+	var items []offerItem
 	if !ss {
-		ask = append(ask, "give its manager and architect sessions in Claude Code their handoff, decisions and open tickets back at each start, /clear and compact")
-		yes = append(yes, "those sessions go on where they stopped")
-		no = append(no, "after a /clear they start without it")
+		items = append(items, offerItem{
+			name: "Session restore",
+			yes:  "the manager and architect sessions get their handoff, decisions and open tickets back at each start, /clear and compact.",
+			no:   "after a /clear they start without them.",
+		})
 	}
 	if !pg {
-		ask = append(ask, "have its manager ask you questions in plain text instead of a pick-list menu")
-		yes = append(yes, "the manager writes every option with its pros and cons")
-		no = append(no, "the manager may still show menus")
+		items = append(items, offerItem{
+			name: "Plain-text questions",
+			yes:  "the manager asks you in plain text and writes every option with its pros and cons.",
+			no:   "the manager may still show pick-list menus.",
+		})
 	}
 	if !up {
-		ask = append(ask, "remind its manager and architect at every message you send which language to write in")
-		yes = append(yes, "they keep to that language in every line you see")
-		no = append(no, "a long session may slip into another language")
+		items = append(items, offerItem{
+			name: "Language reminder",
+			yes:  "at every message you send, the manager and architect are reminded which language to write in.",
+			no:   "a long session may slip into another language.",
+		})
 	}
-	return "Let anjir2 " + joinParts(ask) + "? Yes: " + joinParts(yes) + ". No: " + joinParts(no) + "; run anjir2 install claude again to add it later. [y/N] "
+	title, it, ask := "anjir2 can add this hook to Claude Code:", "it", "Add this hook? [y/N] "
+	if len(items) > 1 {
+		title = fmt.Sprintf("anjir2 can add these %d hooks to Claude Code:", len(items))
+		it, ask = "them", "Add these hooks? [y/N] "
+	}
+	return offerText(title, items, "To add "+it+" later: anjir2 install claude", ask)
 }
 
-// joinParts joins the parts of a question: one part alone, two with ", and",
-// three or more with commas and "and" before the last.
-func joinParts(parts []string) string {
-	if len(parts) < 2 {
-		return strings.Join(parts, "")
+// offerItem is one numbered item of an offer: its name and what yes and no
+// each change for the user.
+type offerItem struct {
+	name, yes, no string
+}
+
+// offerText lays out an offer: the title, a blank line, each item numbered
+// with its Yes and No lines, a blank line, then the optional later line and
+// the question on the last line, which takes the answer.
+func offerText(title string, items []offerItem, later, ask string) string {
+	var b strings.Builder
+	b.WriteString(title + "\n\n")
+	for i, it := range items {
+		fmt.Fprintf(&b, "  %d. %s\n     Yes: %s\n     No:  %s\n", i+1, it.name, it.yes, it.no)
 	}
-	return strings.Join(parts[:len(parts)-1], ", ") + ", and " + parts[len(parts)-1]
+	b.WriteString("\n")
+	if later != "" {
+		b.WriteString(later + "\n")
+	}
+	return b.String() + ask
 }
 
 // mergeHooks appends the groups of exe that the file does not have yet to the

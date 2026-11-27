@@ -172,7 +172,7 @@ func TestInstallHookOfferUsesInstallTarget(t *testing.T) {
 	if ok, err := install.HasSessionStartHook(profile); err != nil || !ok {
 		t.Fatalf("HasSessionStartHook = %v, %v; want the hook in %s", ok, err, settings)
 	}
-	if want := "Let anjir2 give its manager and architect sessions"; !strings.Contains(stdout, want) {
+	if want := "anjir2 can add these 3 hooks to Claude Code:\n\n  1. Session restore\n"; !strings.Contains(stdout, want) {
 		t.Errorf("the question is not the plain one:\n%s", stdout)
 	}
 	if want := "hook: claude hooks: this group is added to " + install.ShellPath(settings) + ":"; !strings.Contains(stdout, want) {

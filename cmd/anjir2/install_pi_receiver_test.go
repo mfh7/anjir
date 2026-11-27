@@ -48,7 +48,7 @@ func TestInstallPiReceiverOffer(t *testing.T) {
 			t.Errorf("receiver bytes differ from the embedded one (%d vs %d bytes)", len(got), len(assets.PiReceiver))
 		}
 		profile := "Pi profile: " + install.ShellPath(filepath.Join(home, ".pi", "agent")) + " (default)"
-		pi, q := strings.Index(stdout, profile), strings.Index(stdout, "Let anjir2 messages reach your Pi sessions directly?")
+		pi, q := strings.Index(stdout, profile), strings.Index(stdout, "anjir2 can set up direct delivery to your Pi sessions:\n\n  1. Direct delivery\n")
 		if pi < 0 || q < 0 {
 			t.Fatalf("stdout lacks the profile line (%d) or the question (%d):\n%s", pi, q, stdout)
 		}

@@ -84,7 +84,7 @@ func TestHookOfferYesMergesIntoSettings(t *testing.T) {
 	out := offerHook(t, home, exe, "y\n", true, false)
 
 	snippet := HookSnippet(exe)
-	si, qi := strings.Index(out, snippet), strings.Index(out, "Let anjir2 give its manager and architect sessions")
+	si, qi := strings.Index(out, snippet), strings.Index(out, "anjir2 can add these 3 hooks to Claude Code:")
 	if si < 0 {
 		t.Fatalf("output holds no snippet:\n%s", out)
 	}
@@ -339,7 +339,7 @@ func TestHookOfferSessionStartPresentOffersGuard(t *testing.T) {
 			t.Errorf("output names a group that is already there (%q):\n%s", detail, out)
 		}
 	}
-	if want := "Let anjir2 have its manager ask you questions in plain text"; !strings.Contains(out, want) {
+	if want := "anjir2 can add this hook to Claude Code:\n\n  1. Plain-text questions\n"; !strings.Contains(out, want) {
 		t.Errorf("output lacks the guard-only question %q:\n%s", want, out)
 	}
 	if !strings.Contains(out, "hook: claude PreToolUse: added to "+ShellPath(path)+"\n") {
@@ -549,7 +549,7 @@ func TestHookOfferUpgradeAddsOnlyUserPrompt(t *testing.T) {
 	if !strings.Contains(out, detail) {
 		t.Errorf("output lacks the detail line %q:\n%s", detail, out)
 	}
-	if want := "Let anjir2 remind its manager and architect"; !strings.Contains(out, want) {
+	if want := "anjir2 can add this hook to Claude Code:\n\n  1. Language reminder\n"; !strings.Contains(out, want) {
 		t.Errorf("output lacks the UserPromptSubmit-only question %q:\n%s", want, out)
 	}
 	if want := "hook: claude UserPromptSubmit: added to " + ShellPath(path) + "\n"; !strings.HasSuffix(out, want) {
@@ -589,19 +589,28 @@ func TestHookOfferUpgradeAddsOnlyUserPrompt(t *testing.T) {
 	}
 }
 
-// TestHookQuestionComposesMissingParts: the one question is composed from the
-// parts of the hooks that are missing, and one or two missing hooks keep the
-// text an earlier install printed byte for byte.
+// TestHookQuestionComposesMissingParts: the question lists the missing hooks
+// only, numbered in the order session restore, plain-text questions, language
+// reminder, each with its Yes and No line, and says "this hook" and "it" for
+// one and "these N hooks" and "them" for more.
 func TestHookQuestionComposesMissingParts(t *testing.T) {
+	const (
+		restore  = "     Yes: the manager and architect sessions get their handoff, decisions and open tickets back at each start, /clear and compact.\n     No:  after a /clear they start without them.\n"
+		plain    = "     Yes: the manager asks you in plain text and writes every option with its pros and cons.\n     No:  the manager may still show pick-list menus.\n"
+		language = "     Yes: at every message you send, the manager and architect are reminded which language to write in.\n     No:  a long session may slip into another language.\n"
+		them     = "\nTo add them later: anjir2 install claude\nAdd these hooks? [y/N] "
+		it       = "\nTo add it later: anjir2 install claude\nAdd this hook? [y/N] "
+	)
 	for _, tc := range []struct {
 		name       string
 		ss, pg, up bool
 		want       string
 	}{
-		{"all three", false, false, false, "Let anjir2 give its manager and architect sessions in Claude Code their handoff, decisions and open tickets back at each start, /clear and compact, have its manager ask you questions in plain text instead of a pick-list menu, and remind its manager and architect at every message you send which language to write in? Yes: those sessions go on where they stopped, the manager writes every option with its pros and cons, and they keep to that language in every line you see. No: after a /clear they start without it, the manager may still show menus, and a long session may slip into another language; run anjir2 install claude again to add it later. [y/N] "},
-		{"SessionStart and PreToolUse", false, false, true, "Let anjir2 give its manager and architect sessions in Claude Code their handoff, decisions and open tickets back at each start, /clear and compact, and have its manager ask you questions in plain text instead of a pick-list menu? Yes: those sessions go on where they stopped, and the manager writes every option with its pros and cons. No: after a /clear they start without it, and the manager may still show menus; run anjir2 install claude again to add it later. [y/N] "},
-		{"SessionStart only", false, true, true, "Let anjir2 give its manager and architect sessions in Claude Code their handoff, decisions and open tickets back at each start, /clear and compact? Yes: those sessions go on where they stopped. No: after a /clear they start without it; run anjir2 install claude again to add it later. [y/N] "},
-		{"PreToolUse only", true, false, true, "Let anjir2 have its manager ask you questions in plain text instead of a pick-list menu? Yes: the manager writes every option with its pros and cons. No: the manager may still show menus; run anjir2 install claude again to add it later. [y/N] "},
+		{"all three", false, false, false, "anjir2 can add these 3 hooks to Claude Code:\n\n  1. Session restore\n" + restore + "  2. Plain-text questions\n" + plain + "  3. Language reminder\n" + language + them},
+		{"SessionStart and PreToolUse", false, false, true, "anjir2 can add these 2 hooks to Claude Code:\n\n  1. Session restore\n" + restore + "  2. Plain-text questions\n" + plain + them},
+		{"SessionStart only", false, true, true, "anjir2 can add this hook to Claude Code:\n\n  1. Session restore\n" + restore + it},
+		{"PreToolUse only", true, false, true, "anjir2 can add this hook to Claude Code:\n\n  1. Plain-text questions\n" + plain + it},
+		{"UserPromptSubmit only", true, true, false, "anjir2 can add this hook to Claude Code:\n\n  1. Language reminder\n" + language + it},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := hookQuestion(tc.ss, tc.pg, tc.up); got != tc.want {
