@@ -48,9 +48,15 @@ type Landing struct {
 // and the task whose --brief-fixed answered them.
 type Relaunch struct{ From, To string }
 
-// landingsOf is the newest landedLimit landings, newest first; on the same
-// time the higher task id comes first.
+// landingsOf is the newest landedLimit landings of allLandings.
 func landingsOf(tasks []ledger.Task, events map[string][]ledger.Event) []Landing {
+	out := allLandings(tasks, events)
+	return out[:min(len(out), landedLimit)]
+}
+
+// allLandings is every landing, newest first; on the same time the higher task
+// id comes first.
+func allLandings(tasks []ledger.Task, events map[string][]ledger.Event) []Landing {
 	var out []Landing
 	for _, t := range tasks {
 		for _, ev := range events[t.ID] {
@@ -81,7 +87,7 @@ func landingsOf(tasks []ledger.Task, events map[string][]ledger.Event) []Landing
 		}
 		return IDCmp(b.Task, a.Task)
 	})
-	return out[:min(len(out), landedLimit)]
+	return out
 }
 
 // landedSHA is the commit a landed line names after " as ", cut to 7

@@ -25,6 +25,8 @@ const (
 	KeyQ
 	// KeyQuit is Ctrl-C (byte 0x03).
 	KeyQuit
+	// KeyH is the key h.
+	KeyH
 )
 
 // EscWait is how long to wait for the next byte after seeing Esc,
@@ -105,6 +107,8 @@ func (kr *keyReader) run(out chan<- Key) {
 		switch b {
 		case 'q':
 			out <- KeyQ
+		case 'h':
+			out <- KeyH
 		case 0x03:
 			out <- KeyQuit
 		case '\r', '\n':

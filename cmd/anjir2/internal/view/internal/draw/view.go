@@ -38,6 +38,12 @@ type View struct {
 	// width of the frame. The live loop keeps it current; the text itself is
 	// not in the view.
 	detailLines int
+	// HistSel is the index of the selected landing in the history view, and
+	// HistTop the index of the first landing it shows.
+	HistSel, HistTop int
+	// fromHistory is whether the open detail was opened from the history, so
+	// going back returns there.
+	fromHistory bool
 }
 
 // Place sets the layout of v for a frame of width columns and height rows of s,
@@ -54,16 +60,24 @@ func (v View) Place(s board.Snapshot, width, height int) View {
 // selection by one task and stop at the ends; PageUp and PageDown move by
 // bodyRows-1 tasks, at least one; Home and End select the first and the last.
 // Enter opens the detail of the selected task when a DetailFunc is set (see
-// the detail view in detail.go); q and Ctrl-C quit, and Esc does nothing in the
-// list. In the detail view bodyRows is the text room of the frame (DetailRoom),
+// the detail view in detail.go); h opens the history (history.go); q and
+// Ctrl-C quit, and Esc does nothing in the list. In the history bodyRows is its
+// room (HistoryRoom). In the detail view bodyRows is the text room of the frame (DetailRoom),
 // and the keys scroll or go back (see applyDetail). A list result is settled for
 // s: see settle.
 func (v View) Apply(k term.Key, s board.Snapshot, bodyRows int) (View, bool) {
 	if v.Mode == ModeDetail {
 		return v.applyDetail(k, bodyRows)
 	}
+	if v.Mode == ModeHistory {
+		return v.applyHistory(k, s, bodyRows)
+	}
 	if k == term.KeyQuit || k == term.KeyQ {
 		return v, true
+	}
+	if k == term.KeyH {
+		v.Mode, v.HistSel, v.HistTop = ModeHistory, 0, 0
+		return v, false
 	}
 	ids := selectable(s, v.compact, bodyRows)
 	if len(ids) > 0 {

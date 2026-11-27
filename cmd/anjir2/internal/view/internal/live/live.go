@@ -168,12 +168,15 @@ func (l *liveLoop) tick() error {
 }
 
 // key applies one key and redraws. It reports whether the key quits. Enter
-// that opens a detail loads its text once, here.
+// that opens a detail, from the list or the history, loads its text once, here.
 func (l *liveLoop) key(k term.Key) bool {
 	w, h := l.size()
 	room := draw.BodyRoom(l.snap, w, h)
-	if l.v.Mode == draw.ModeDetail {
+	switch l.v.Mode {
+	case draw.ModeDetail:
 		room = draw.DetailRoom(h)
+	case draw.ModeHistory:
+		room = draw.HistoryRoom(h)
 	}
 	was := l.v.Mode
 	next, quit := l.v.Place(l.snap, w, h).Apply(k, l.snap, room)
@@ -181,21 +184,26 @@ func (l *liveLoop) key(k term.Key) bool {
 	if quit {
 		return true
 	}
-	if was == draw.ModeList && l.v.Mode == draw.ModeDetail {
+	if was != draw.ModeDetail && l.v.Mode == draw.ModeDetail {
 		l.load()
 	}
 	l.show()
 	return false
 }
 
-// show draws the frame: the board, or the detail of the open task. The detail
-// line count is set for the frame's width, and DetailTop is kept within it.
+// show draws the frame: the board, the history, or the detail of the open
+// task. The detail line count is set for the frame's width, and DetailTop is
+// kept within it.
 func (l *liveLoop) show() {
 	w, h := l.size()
 	l.v = l.v.Place(l.snap, w, h)
 	if l.v.Mode == draw.ModeDetail {
 		l.v = l.v.WithText(len(draw.WrapDetail(l.text, draw.LineWidth(w))), draw.DetailRoom(h))
 		io.WriteString(l.out, paintFrame(draw.RenderDetail(l.v.Open, l.text, l.v.DetailTop, w, h, l.color)))
+		return
+	}
+	if l.v.Mode == draw.ModeHistory {
+		io.WriteString(l.out, paintFrame(draw.RenderHistory(l.snap, l.v, w, h, l.now(), l.color)))
 		return
 	}
 	io.WriteString(l.out, paintView(l.snap, l.v, w, h, l.now(), l.color))

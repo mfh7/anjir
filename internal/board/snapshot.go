@@ -141,6 +141,9 @@ type Snapshot struct {
 	// Landed is the newest landings, newest first, at most landedLimit (see
 	// landingsOf).
 	Landed []Landing
+	// History is every landing, newest first (see allLandings); Landed is its
+	// head. The board's history view lists it.
+	History []Landing
 	// Relaunched is the relaunch of each task of Landed that answered the
 	// blocking brief gaps of a closed task, in Landed's order; read only with
 	// a ledger (see relaunchesOf).
@@ -283,7 +286,8 @@ func buildWith(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, e
 		now = time.Now()
 	}
 	snap.LandedToday = landedToday(events, now)
-	snap.Landed = landingsOf(tasks, events)
+	snap.History = allLandings(tasks, events)
+	snap.Landed = snap.History[:min(len(snap.History), landedLimit)]
 	snap.Providers = providersOf(runs, events, now)
 	capProviders(snap.Providers, opts.Models)
 	if opts.Usage != nil && len(snap.Providers) > 0 {

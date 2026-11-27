@@ -37,6 +37,7 @@ func TestKeyMappings(t *testing.T) {
 		want []Key
 	}{
 		{"q", []Key{KeyQ}},
+		{"h", []Key{KeyH}},
 		{"\x03", []Key{KeyQuit}},
 		{"\r", []Key{KeyEnter}},
 		{"\n", []Key{KeyEnter}},

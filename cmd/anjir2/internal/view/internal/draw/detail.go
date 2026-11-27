@@ -17,6 +17,8 @@ const (
 	ModeList Mode = iota
 	// ModeDetail is the detail of the open task.
 	ModeDetail
+	// ModeHistory is the list of every landing (history.go).
+	ModeHistory
 )
 
 // detailChrome is the rows a detail frame keeps for its header and its status
@@ -38,9 +40,14 @@ func (v View) openDetail(id string) View {
 	return v
 }
 
-// back switches v to the list. The selection and Top of the list are kept.
+// back switches v to the list, or to the history when the detail was opened
+// from it. The selection and Top of the list and of the history are kept.
 func (v View) back() View {
 	v.Mode = ModeList
+	if v.fromHistory {
+		v.Mode = ModeHistory
+	}
+	v.fromHistory = false
 	v.Open = ""
 	v.DetailTop = 0
 	v.detailLines = 0
@@ -59,7 +66,7 @@ func (v View) WithText(lines, room int) View {
 // applyDetail changes v by one key in the detail view and reports whether the
 // key quits. room is the text room (DetailRoom). Up and Down scroll one line;
 // PageUp and PageDown scroll room-1 lines, at least one; Home and End go to the
-// top and to the last full page. Esc, q and Enter go back to the list; Ctrl-C
+// top and to the last full page. Esc, q and Enter go back (back); Ctrl-C
 // quits. The list state of v is not changed here, so it is kept as it was.
 func (v View) applyDetail(k term.Key, room int) (View, bool) {
 	page := max(room-1, 1)
