@@ -81,6 +81,8 @@ func TestStatusLiteral(t *testing.T) {
 		"\n" +
 		"Occupancy: no runs yet\n" +
 		"\n" +
+		"watchdog: not running\n" +
+		"\n" +
 		"Questions waiting for the user\n" +
 		"D-3 Which port for serve?\n"
 	if got != want {

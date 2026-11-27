@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
 	"github.com/mfh7/anjir/v2/internal/config"
@@ -97,6 +98,8 @@ func (a *App) Status(repo, seat string, stdout io.Writer) error {
 	b.WriteString(seatsSection(settings, p))
 	b.WriteString("\n")
 	b.WriteString(occupancySection(rows))
+	b.WriteString("\n")
+	b.WriteString(a.watchdogSection(l, p, time.Now()))
 	b.WriteString("\n")
 	b.WriteString(questionsSection(decisions))
 	b.WriteString(idleHeldSection(l))
