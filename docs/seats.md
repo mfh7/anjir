@@ -30,14 +30,16 @@ Then init proposes a lane for each seat that is not set yet:
 - The reviewer: the first suggested model, in order, that runs a different model from the writer's. A found harness
   with no suggested model comes last, with an empty model.
 
-The suggested models come from `internal/harness/harnesses.toml`, the default table. Today claude suggests `fable`,
-`opus` and `sonnet`, and pi suggests `sonnet` and `haiku`. The other harnesses suggest none. You can change the table
-in `~/.config/anjir2/harnesses.toml`. That file sets only the keys you write; the rest of the default stays.
+The suggested models come from `internal/harness/harnesses.toml`, the default table. In order, `claude` suggests
+`sonnet`, `opus` and `fable`, and `pi` suggests `sonnet` and `haiku`. The other harnesses suggest none. With the
+default table, if `anjir2 init` finds `claude` and both seats are unset, it proposes `claude/sonnet` for the writer
+and `claude/opus` for the reviewer. You can change the table in `~/.config/anjir2/harnesses.toml`. That file sets
+only the keys you write; the rest of the default stays.
 
 Each unset seat gets one question:
 
 ```
-Set the code-writer to claude/fable (anjir2 set seat.code-writer.harness claude && anjir2 set seat.code-writer.model fable)? [y/N]
+Set the code-writer to claude/sonnet (anjir2 set seat.code-writer.harness claude && anjir2 set seat.code-writer.model sonnet)? [y/N]
 ```
 
 Answer `y` or `yes` to write both settings. Any other answer writes nothing and prints the commands to run later
@@ -59,6 +61,19 @@ anjir2 set seat.code-reviewer.harness pi
 anjir2 set seat.code-reviewer.model <model>
 ```
 
+`anjir2 set` checks the value of `seat.<seat>.harness` and the older keys `worker.harness` and `reviewer.harness`
+against the default harness table plus `~/.config/anjir2/harnesses.toml`. Names defined only in that file count
+too. If the file is missing, only the defaults apply. If `set` cannot parse the file, it refuses the change and
+prints the settings key followed by the parse error. An empty value clears the setting without checking the
+table. For an unknown name, `set` stores nothing and lists all harness names in alphabetical order. Put a provider
+such as `kenari` or `openai` in the model key and choose a harness that can reach it. For example, run
+`anjir2 set seat.code-writer.harness pi` and `anjir2 set seat.code-writer.model kenari/deepseek-v4-1-flash`.
+With the default table, setting the harness to `kenari` gives this error:
+
+```
+unknown harness "kenari" in settings key "seat.code-writer.harness": the harnesses are claude, codex, omp, opencode, pi; a model provider goes in the model key, not the harness
+```
+
 ## Independence is decided by the model
 
 The reviewer must run on a different model than the writer. A seat name, an actor name or a harness name does not
@@ -76,13 +91,13 @@ anjir2 compares the two lanes this way:
 When a reviewed or spec run has a reviewer on the writer's model, the run is refused before it starts:
 
 ```
-reviewed needs a reviewer on a different model than the writer (claude/fable): set seat.code-reviewer.model (and seat.code-writer.model if it is empty), or add a roster lane with another model
+reviewed needs a reviewer on a different model than the writer (claude/sonnet): set seat.code-reviewer.model (and seat.code-writer.model if it is empty), or add a roster lane with another model
 ```
 
 The word in front is `spec` for a spec run. When there is no reviewer at all, the run is refused with:
 
 ```
-reviewed tier needs a reviewer: set "anjir2 set seat.code-reviewer.harness <name>" (the old key reviewer.harness still works), pass --reviewer-harness, or add a roster lane that differs from claude/fable
+reviewed tier needs a reviewer: set "anjir2 set seat.code-reviewer.harness <name>" (the old key reviewer.harness still works), pass --reviewer-harness, or add a roster lane that differs from claude/sonnet
 ```
 
 To fix either refusal, do one of these:
@@ -100,7 +115,7 @@ anjir2 does not fall back to self-review.
 `anjir2 init` says so before any run when it finds no second model:
 
 ```
-reviewed needs a second model: only claude/fable is available; one-shot runs work, a reviewed run is refused
+reviewed needs a second model: only claude/sonnet is available; one-shot runs work, a reviewed run is refused
 ```
 
 ## Many providers through one harness
