@@ -97,13 +97,16 @@ func (o *Seats) trackJobs(ctx context.Context, now time.Time, w seatWait, all []
 			continue
 		}
 		m.command = j.Command
+		// Growth over the last tick's CPU is progress. A child that exits takes
+		// its CPU out of the subtree; the lower total is kept, so growth after it
+		// counts.
 		if cpu > m.cpu {
-			m.cpu = cpu
 			m.lastProgress = now
 			if m.noticed {
 				m.progressSinceNotice = true
 			}
 		}
+		m.cpu = cpu
 		o.askAboutJob(ctx, now, key, m, w.pane, warnings)
 	}
 	for key := range o.jobs {
@@ -111,6 +114,21 @@ func (o *Seats) trackJobs(ctx context.Context, now time.Time, w seatWait, all []
 			delete(o.jobs, key)
 		}
 	}
+}
+
+// progressing returns the jobs of seat whose mark shows progress within
+// jobNoticeAfter; a job with no mark yet counts. A job past that has its notice
+// due or sent, and the seat no longer waits for it.
+func (o *Seats) progressing(seat string, now time.Time, jobs []proc.Proc) []proc.Proc {
+	var out []proc.Proc
+	for _, j := range jobs {
+		m, ok := o.jobs[o.markKey(seat, j.PID, now.Add(-j.Elapsed))]
+		if ok && now.Sub(m.lastProgress) >= jobNoticeAfter {
+			continue
+		}
+		out = append(out, j)
+	}
+	return out
 }
 
 // askAboutJob sends the one notice of a job that has made no progress for

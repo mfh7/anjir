@@ -3,6 +3,7 @@ package seat
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -120,8 +121,10 @@ func (o *Seats) ObserveJobs(ctx context.Context, now time.Time, warnings *[]stri
 		if o.isManager(w.seat) {
 			managerJobs = len(jobs)
 		}
-		o.recordBackground(w.seat, now, jobs, warnings)
+		// The marks come first: the seat waits only for the jobs that made
+		// progress within jobNoticeAfter.
 		o.trackJobs(ctx, now, w, all, jobs, warnings)
+		o.recordBackground(w.seat, now, o.progressing(w.seat, now, jobs), warnings)
 	}
 	return managerJobs
 }
@@ -177,20 +180,52 @@ func isClaude(f herdr.ForegroundProc) bool {
 	return len(words) > 0 && filepath.Base(words[0]) == claudeCommand
 }
 
-// jobsOf returns the background jobs below the claude process: its descendants
-// whose command carries the shell-snapshots marker, in pid order. A zero pid has
-// none.
+// selfPID is the pid of this process, the watchdog that reads the jobs. A test
+// sets it.
+var selfPID = os.Getpid()
+
+// jobsOf returns the background jobs below the claude process, in pid order: its
+// descendants whose command carries the shell-snapshots marker. A marker shell
+// whose parent is a marker shell is a fork of the same command, not another job.
+// A job that runs anjir2's own watchdog or board (ownDaemon) is not a job: the
+// seat does not wait for it. A zero pid has none.
 func jobsOf(all []proc.Proc, claude int) []proc.Proc {
 	if claude == 0 {
 		return nil
 	}
+	byPID := make(map[int]proc.Proc, len(all))
+	for _, p := range all {
+		byPID[p.PID] = p
+	}
 	var jobs []proc.Proc
 	for _, d := range proc.Descendants(all, claude) {
-		if strings.Contains(d.Command, shellSnapshotsMarker) {
-			jobs = append(jobs, d)
+		if !isJobShell(d) || isJobShell(byPID[d.PPID]) || ownDaemon(all, d) {
+			continue
 		}
+		jobs = append(jobs, d)
 	}
 	return jobs
+}
+
+// isJobShell reports whether p is a shell of Claude's Bash tool.
+func isJobShell(p proc.Proc) bool {
+	return strings.Contains(p.Command, shellSnapshotsMarker)
+}
+
+// ownDaemon reports whether job or a process below it is this watchdog (selfPID)
+// or an anjir2 watchdog or board: the first word of its command has the base name
+// anjir2 and the second is watchdog or board.
+func ownDaemon(all []proc.Proc, job proc.Proc) bool {
+	for _, p := range append([]proc.Proc{job}, proc.Descendants(all, job.PID)...) {
+		if p.PID == selfPID {
+			return true
+		}
+		words := strings.Fields(p.Command)
+		if len(words) >= 2 && filepath.Base(words[0]) == "anjir2" && (words[1] == "watchdog" || words[1] == "board") {
+			return true
+		}
+	}
+	return false
 }
 
 // warnOnce adds msg to this tick's warnings the first time this process reports
