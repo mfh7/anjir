@@ -63,6 +63,9 @@ func cmdInit(ctx context.Context, args []string) error {
 		}
 		return strings.TrimSpace(line), nil
 	}
+	if err := initEditTestCmd(repo, in, os.Stderr, initTerminal()); err != nil {
+		return err
+	}
 	ap := app.New(app.Opts{})
 	p, err := ap.Init(repo, ask)
 	if err != nil {

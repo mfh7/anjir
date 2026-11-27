@@ -1,0 +1,72 @@
+package main
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/term"
+	"github.com/mfh7/anjir/v2/internal/config"
+)
+
+// initRawInput puts the terminal in the mode EditLine reads; a test replaces it.
+var initRawInput = func() (func(), bool) { return term.RawInput(os.Stdin) }
+
+// initEditTestCmd offers the test_cmd of an existing project.toml on an
+// editable line when stdin is a terminal with raw input; otherwise it reads
+// nothing and leaves the file to Init.
+func initEditTestCmd(repo string, in *bufio.Reader, out io.Writer, terminal bool) error {
+	if !terminal {
+		return nil
+	}
+	if _, err := os.Stat(filepath.Join(repo, config.StateDir, "project.toml")); err != nil {
+		return nil
+	}
+	restore, ok := initRawInput()
+	if !ok {
+		return nil
+	}
+	defer restore()
+	width, _ := term.Size(os.Stdin)
+	return editTestCmd(repo, in, out, width)
+}
+
+// editTestCmd shows the current test_cmd on an editable line of width columns
+// and stores a changed value with config.SetTestCmd. Esc, Ctrl-C or the end of input keep
+// the file as it is. A blank line is offered again, at most three times in
+// all, as init asks for a new test command; after the third nothing is written.
+func editTestCmd(repo string, in *bufio.Reader, out io.Writer, width int) error {
+	cur, err := config.CurrentTestCmd(repo)
+	if err != nil {
+		return err
+	}
+	if strings.ContainsAny(cur, "\r\n") {
+		path := filepath.Join(repo, config.StateDir, "project.toml")
+		return fmt.Errorf("cannot rewrite test_cmd in %s, nothing written: the value spans several lines; edit the file by hand", path)
+	}
+	prompt, value := "test_cmd: ", cur
+	for range 3 {
+		line, ok := term.EditLine(in, out, prompt, value, width)
+		if !ok {
+			return nil
+		}
+		line = strings.TrimSpace(line)
+		switch line {
+		case "":
+			prompt, value = "A test command is needed. test_cmd: ", ""
+		case strings.TrimSpace(cur):
+			return nil
+		default:
+			if err := config.SetTestCmd(repo, line); err != nil {
+				return err
+			}
+			fmt.Fprintf(out, "test_cmd saved: %s\n", line)
+			return nil
+		}
+	}
+	return errors.New("no test command given; nothing written: run anjir2 init again and enter the command that runs this repository's tests")
+}
