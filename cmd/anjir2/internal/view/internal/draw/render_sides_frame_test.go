@@ -286,7 +286,7 @@ func TestNarrowSidesFitOrder(t *testing.T) {
 		if detailRows < len(details) && (hasSeats || hasProviders) {
 			t.Errorf("height %d: %d of %d detail rows with a side box left", height, detailRows, len(details))
 		}
-		want := map[int][2]bool{40: {true, true}, 38: {true, true}, 37: {true, false}, 31: {true, false}, 30: {false, false}}
+		want := map[int][2]bool{40: {true, true}, 39: {true, true}, 38: {true, false}, 31: {true, false}, 30: {false, false}}
 		if w, ok := want[height]; ok && (hasSeats != w[0] || hasProviders != w[1]) {
 			t.Errorf("height %d: seats %v, providers %v, want %v, %v", height, hasSeats, hasProviders, w[0], w[1])
 		}

@@ -35,11 +35,20 @@ func when(t, now time.Time) string {
 // providerRow is one provider row of the providers box: one quota lane and
 // the models of the day that ran under it (D-1219). The glyph says whether a
 // model of the lane is blocked, the name is the lane, and state is the text
-// that follows the name column.
+// that follows the name column. A lane whose usage names two or more accounts
+// has one account row each, and its state keeps only the block and in-use
+// text.
 type providerRow struct {
-	blocked bool
-	name    string
-	state   []part
+	blocked  bool
+	name     string
+	state    []part
+	accounts []accountRow
+}
+
+// accountRow is one account of a lane: its name and its usage windows.
+type accountRow struct {
+	name  string
+	state []part
 }
 
 // providerGlyph is a provider row's mark: a red ✗ when a model of the lane is
@@ -71,6 +80,18 @@ func providersBox(s board.Snapshot, width int, titled, wide bool, now time.Time)
 	if len(models) == 0 && len(off) == 0 {
 		return nil
 	}
+	title := []part{{"providers", bold}}
+	if titled {
+		title = append(title, part{" · quota and errors", dim})
+	}
+	if slices.ContainsFunc(models, func(pr providerRow) bool { return len(pr.accounts) > 0 }) {
+		out := []row{boxTop(title, width, dim)}
+		out = append(out, accountBoxRows(models, width)...)
+		for _, text := range off {
+			out = append(out, boxRow([]part{{text, dim}}, width, dim))
+		}
+		return append(out, boxBottom(width, dim))
+	}
 
 	// The aligned form gives every state the same column, one cell past the
 	// longest name. A single row that would not fit there makes the whole box
@@ -87,10 +108,6 @@ func providersBox(s board.Snapshot, width int, titled, wide bool, now time.Time)
 		}
 	}
 
-	title := []part{{"providers", bold}}
-	if titled {
-		title = append(title, part{" · quota and errors", dim})
-	}
 	out := make([]row, 0, len(models)+2)
 	out = append(out, boxTop(title, width, dim))
 	for _, pr := range models {
@@ -118,6 +135,44 @@ func providersBox(s board.Snapshot, width int, titled, wide bool, now time.Time)
 	}
 	out = append(out, boxBottom(width, dim))
 	return out
+}
+
+// accountBoxRows is the provider rows of a box where a lane has account rows
+// (BOARDCUT A): each account on its own row under its lane, indented four
+// cells, and every state, the lanes' and the accounts', in one column three
+// cells past the widest lane or account label. A state that does not fit at
+// that column moves to the next row under four blanks.
+func accountBoxRows(models []providerRow, width int) []row {
+	column := 0
+	for _, pr := range models {
+		column = max(column, 2+Cells(pr.name))
+		for _, a := range pr.accounts {
+			column = max(column, 4+Cells(a.name))
+		}
+	}
+	column += 3
+	var out []row
+	for _, pr := range models {
+		out = append(out, labelRows([]part{providerGlyph(pr), {pr.name, ""}}, pr.state, column, width)...)
+		for _, a := range pr.accounts {
+			out = append(out, labelRows([]part{{"    " + a.name, ""}}, a.state, column, width)...)
+		}
+	}
+	return out
+}
+
+// labelRows is label with state at column on one row, or the label alone when
+// state is empty. A state that does not fit at column takes the next row
+// under four dim blanks.
+func labelRows(label, state []part, column, width int) []row {
+	if len(state) == 0 {
+		return []row{boxRow(label, width, dim)}
+	}
+	if column+partsWidth(state) <= width-4 {
+		content := append(slices.Clone(label), part{strings.Repeat(" ", column-partsWidth(label)), ""})
+		return []row{boxRow(append(content, state...), width, dim)}
+	}
+	return []row{boxRow(label, width, dim), boxRow(append([]part{{"    ", dim}}, state...), width, dim)}
 }
 
 // offGroup is one not_during row before layout: the provider it belongs to, the
@@ -240,7 +295,13 @@ func providerRows(ps []board.Provider, usage []quota.Line, now time.Time) []prov
 	})
 	out := make([]providerRow, 0, len(groups))
 	for _, g := range groups {
-		out = append(out, providerRow{blocked: g.blocked(), name: g.name, state: laneState(g, usage, now)})
+		pr := providerRow{blocked: g.blocked(), name: g.name, accounts: accountRows(g.name, usage)}
+		if len(pr.accounts) > 0 {
+			pr.state = laneHead(g, now)
+		} else {
+			pr.state = laneState(g, usage, now)
+		}
+		out = append(out, pr)
 	}
 	return out
 }
@@ -303,19 +364,69 @@ func laneState(g providerGroup, usage []quota.Line, now time.Time) []part {
 		state = append(blockedProviderState(b, now), part{" · ", dim})
 	}
 	state = append(state, usageParts(g.name, usage)...)
-	if ids := inUseIDs(g.models); len(ids) > 0 {
-		state = append(state, part{" · in use by " + strings.Join(ids, ", "), dim})
-		var capped []board.Provider
-		for _, p := range g.models {
-			if len(p.InUse) > 0 && p.Cap > 0 {
-				capped = append(capped, p)
-			}
+	return append(state, inUseParts(g.models)...)
+}
+
+// laneHead is the state of a lane with account rows: the block and in-use
+// text of laneState, without the usage the account rows carry.
+func laneHead(g providerGroup, now time.Time) []part {
+	var head []part
+	if b, n := firstBlock(g.models); n > 0 {
+		if n > 1 {
+			b.Label = ""
 		}
-		if len(capped) == 1 {
-			state = append(state, part{fmt.Sprintf(" · cap %d lines", capped[0].Cap), dim})
+		head = blockedProviderState(b, now)
+	}
+	use := inUseParts(g.models)
+	if len(head) == 0 && len(use) > 0 {
+		use[0].text = strings.TrimPrefix(use[0].text, " · ")
+	}
+	return append(head, use...)
+}
+
+// inUseParts is " · in use by <ids>" for the tasks that run models and, when
+// one capped model runs, " · cap <n> lines"; nothing when none runs.
+func inUseParts(models []board.Provider) []part {
+	ids := inUseIDs(models)
+	if len(ids) == 0 {
+		return nil
+	}
+	out := []part{{" · in use by " + strings.Join(ids, ", "), dim}}
+	var capped []board.Provider
+	for _, p := range models {
+		if len(p.InUse) > 0 && p.Cap > 0 {
+			capped = append(capped, p)
 		}
 	}
-	return state
+	if len(capped) == 1 {
+		out = append(out, part{fmt.Sprintf(" · cap %d lines", capped[0].Cap), dim})
+	}
+	return out
+}
+
+// accountRows is the account rows of lane, in the order anjir2 quota prints
+// the accounts, each with its own windows; nil when the lane's lines name
+// fewer than two accounts.
+func accountRows(lane string, usage []quota.Line) []accountRow {
+	var names []string
+	lines := make(map[string][]quota.Line)
+	for _, l := range usage {
+		if sanitize(l.Lane) != lane {
+			continue
+		}
+		if _, seen := lines[l.Account]; !seen {
+			names = append(names, l.Account)
+		}
+		lines[l.Account] = append(lines[l.Account], l)
+	}
+	if len(names) < 2 {
+		return nil
+	}
+	out := make([]accountRow, 0, len(names))
+	for _, n := range names {
+		out = append(out, accountRow{name: sanitize(n), state: usageParts(lane, lines[n])})
+	}
+	return out
 }
 
 // firstBlock is the blocked model of models whose block started first, and the
@@ -338,31 +449,24 @@ func firstBlock(models []board.Provider) (board.Provider, int) {
 // usageParts is the usage of lane from the lines anjir2 quota prints: "27% 5h"
 // (whole percent, rounded down, so only a full window reads 100%) or
 // "10004/10000 1wk" per window, and "unreadable (<reason>)" for a line that
-// could not be read. The account goes before its windows only when the
-// lane has more than one. A lane with no line reads "usage not read".
+// could not be read. A lane with two or more accounts reads one account at a
+// time (accountRows). A lane with no line reads "usage not read".
 func usageParts(lane string, usage []quota.Line) []part {
 	var lines []quota.Line
-	accounts := make(map[string]bool)
 	for _, l := range usage {
 		if sanitize(l.Lane) == lane {
 			lines = append(lines, l)
-			accounts[l.Account] = true
 		}
 	}
 	if len(lines) == 0 {
 		return []part{{"usage not read", dim}}
 	}
 	var out []part
-	prev := ""
 	for i, l := range lines {
 		text := ""
 		if i > 0 {
 			text = " · "
 		}
-		if len(accounts) > 1 && (i == 0 || l.Account != prev) {
-			text += sanitize(l.Account) + " "
-		}
-		prev = l.Account
 		switch {
 		case l.Reason != "":
 			out = append(out, part{text, ""}, part{"unreadable (" + sanitize(l.Reason) + ")", yellow})

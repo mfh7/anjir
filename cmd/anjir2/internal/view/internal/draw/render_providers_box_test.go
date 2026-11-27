@@ -57,19 +57,21 @@ import (
 var (
 	mainProvidersGolden = []string{
 		`╭─ providers · quota and errors ─────────────────────╮`,
-		`│ ✗ chatgpt                                          │`,
-		`│     blocked since 11-21 21:22 · codex 0% 5h · 100… │`,
+		`│ ✗ chatgpt   blocked since 11-21 21:22              │`,
+		`│     codex   0% 5h · 100% 1wk                       │`,
+		`│     pi      unreadable (HTTP 401)                  │`,
 		`│ ✗ zai                                              │`,
 		`│     blocked since 05:17 · 1308 · 0/2000 5h · 1000… │`,
-		`│ ✓ kenari 1% 1mo · 4% 1wk · in use by T-572         │`,
+		`│ ✓ kenari    1% 1mo · 4% 1wk · in use by T-572      │`,
 		`╰────────────────────────────────────────────────────╯`,
 	}
 	idleProvidersGolden = []string{
 		`╭─ providers · quota and errors ─────────────────────╮`,
-		`│ ✗ chatgpt                                          │`,
-		`│     blocked since 11-21 21:22 · codex 0% 5h · 100… │`,
-		`│ ✓ zai 0/2000 5h · 10004/10000 1wk                  │`,
-		`│ ✓ kenari 1% 1mo · 4% 1wk                           │`,
+		`│ ✗ chatgpt   blocked since 11-21 21:22              │`,
+		`│     codex   0% 5h · 100% 1wk                       │`,
+		`│     pi      unreadable (HTTP 401)                  │`,
+		`│ ✓ zai       0/2000 5h · 10004/10000 1wk            │`,
+		`│ ✓ kenari    1% 1mo · 4% 1wk                        │`,
 		`╰────────────────────────────────────────────────────╯`,
 	}
 	// mainProvidersOffGolden is the Main box with its off row, the one the
@@ -77,11 +79,12 @@ var (
 	// column, so it keeps its two blanks whatever the names above it.
 	mainProvidersOffGolden = []string{
 		`╭─ providers · quota and errors ─────────────────────╮`,
-		`│ ✗ chatgpt                                          │`,
-		`│     blocked since 11-21 21:22 · codex 0% 5h · 100… │`,
+		`│ ✗ chatgpt   blocked since 11-21 21:22              │`,
+		`│     codex   0% 5h · 100% 1wk                       │`,
+		`│     pi      unreadable (HTTP 401)                  │`,
 		`│ ✗ zai                                              │`,
 		`│     blocked since 05:17 · 1308 · 0/2000 5h · 1000… │`,
-		`│ ✓ kenari 1% 1mo · 4% 1wk · in use by T-572         │`,
+		`│ ✓ kenari    1% 1mo · 4% 1wk · in use by T-572      │`,
 		`│   zai/* off Mon-Fri 13:00-17:00 WIB (not_during)   │`,
 		`╰────────────────────────────────────────────────────╯`,
 	}
@@ -89,17 +92,19 @@ var (
 	// list belongs to the board, not to the frame's clock.
 	idleProvidersOffGolden = []string{
 		`╭─ providers · quota and errors ─────────────────────╮`,
-		`│ ✗ chatgpt                                          │`,
-		`│     blocked since 11-21 21:22 · codex 0% 5h · 100… │`,
-		`│ ✓ zai 0/2000 5h · 10004/10000 1wk                  │`,
-		`│ ✓ kenari 1% 1mo · 4% 1wk                           │`,
+		`│ ✗ chatgpt   blocked since 11-21 21:22              │`,
+		`│     codex   0% 5h · 100% 1wk                       │`,
+		`│     pi      unreadable (HTTP 401)                  │`,
+		`│ ✓ zai       0/2000 5h · 10004/10000 1wk            │`,
+		`│ ✓ kenari    1% 1mo · 4% 1wk                        │`,
 		`│   zai/* off Mon-Fri 13:00-17:00 WIB (not_during)   │`,
 		`╰────────────────────────────────────────────────────╯`,
 	}
 	busyProvidersGolden = []string{
 		`╭─ providers ────────────────────────────╮`,
-		`│ ✗ chatgpt                              │`,
-		`│     blocked since 11-21 21:22 · codex… │`,
+		`│ ✗ chatgpt   blocked since 11-21 21:22  │`,
+		`│     codex   0% 5h · 100% 1wk           │`,
+		`│     pi      unreadable (HTTP 401)      │`,
 		`│ ✓ zai                                  │`,
 		`│     0/2000 5h · 10004/10000 1wk · in … │`,
 		`│ ✓ kenari                               │`,
@@ -108,20 +113,22 @@ var (
 	}
 	narrowProvidersGolden = []string{
 		`╭─ providers ──────────────────────────────────────────────╮`,
-		`│ ✗ chatgpt                                                │`,
-		`│     blocked since 11-21 21:22 · codex 0% 5h · 100% 1wk … │`,
+		`│ ✗ chatgpt   blocked since 11-21 21:22                    │`,
+		`│     codex   0% 5h · 100% 1wk                             │`,
+		`│     pi      unreadable (HTTP 401)                        │`,
 		`│ ✗ zai                                                    │`,
 		`│     blocked since 05:17 · 1308 · 0/2000 5h · 10004/1000… │`,
-		`│ ✓ kenari 1% 1mo · 4% 1wk · in use by T-572               │`,
+		`│ ✓ kenari    1% 1mo · 4% 1wk · in use by T-572            │`,
 		`╰──────────────────────────────────────────────────────────╯`,
 	}
 	busyNarrowProvidersGolden = []string{
 		`╭─ providers ──────────────────────────────────────────────╮`,
-		`│ ✗ chatgpt                                                │`,
-		`│     blocked since 11-21 21:22 · codex 0% 5h · 100% 1wk … │`,
+		`│ ✗ chatgpt   blocked since 11-21 21:22                    │`,
+		`│     codex   0% 5h · 100% 1wk                             │`,
+		`│     pi      unreadable (HTTP 401)                        │`,
 		`│ ✓ zai                                                    │`,
 		`│     0/2000 5h · 10004/10000 1wk · in use by T-569 · cap… │`,
-		`│ ✓ kenari 1% 1mo · 4% 1wk · in use by T-570               │`,
+		`│ ✓ kenari    1% 1mo · 4% 1wk · in use by T-570            │`,
 		`╰──────────────────────────────────────────────────────────╯`,
 	}
 )
@@ -408,8 +415,8 @@ func TestProviderRowText(t *testing.T) {
 }
 
 // TestProviderUsageText: a lane's usage in the forms anjir2 quota reads:
-// whole percent rounded down, used/limit, the account only when the lane has
-// two, an unreadable account, and two blocked models with no label.
+// whole percent rounded down, used/limit, and two blocked models with no
+// label. A lane with two accounts is TestProviderAccountRows'.
 func TestProviderUsageText(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -419,7 +426,6 @@ func TestProviderUsageText(t *testing.T) {
 	}{
 		{"percent", []board.Provider{{Model: "kenari/glm-5-3", Lane: "kenari"}}, providersUsage(), "1% 1mo · 4% 1wk"},
 		{"used of limit", []board.Provider{{Model: "zai/glm-5.3", Lane: "zai"}}, providersUsage(), "0/2000 5h · 10004/10000 1wk"},
-		{"two accounts, one unreadable", []board.Provider{{Model: "openai/gpt-6.1-sol", Lane: "chatgpt"}}, providersUsage(), "codex 0% 5h · 100% 1wk · pi unreadable (HTTP 401)"},
 		{"rounded down", []board.Provider{{Model: "opus", Lane: "claude"}}, []quota.Line{{Lane: "claude", Account: "a", Window: "5h", UsedPct: 99.9, HasUsedPct: true}}, "99% 5h"},
 		{
 			"two blocked models: the first block, no label",
@@ -441,6 +447,83 @@ func TestProviderUsageText(t *testing.T) {
 				t.Errorf("state is %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestProviderAccountRows: a lane whose usage names two accounts gets one
+// account row each, in quota order with its own windows, an unreadable one
+// included, and the lane's own state keeps only its block and in-use text
+// (BOARDCUT A); a lane of one account has no account rows.
+func TestProviderAccountRows(t *testing.T) {
+	sol := board.Provider{Model: "openai/gpt-6.1-sol", Lane: "chatgpt"}
+	blocked := sol
+	blocked.Blocked, blocked.Since, blocked.Label = true, providersTime(22, 4, 2), "1308"
+	running := sol
+	running.InUse, running.Cap = []string{"T-9"}, 600
+	cases := []struct {
+		name string
+		p    board.Provider
+		head string
+	}{
+		{"usage only", sol, ""},
+		{"blocked", blocked, "blocked since 04:02 · 1308"},
+		{"in use", running, "in use by T-9 · cap 600 lines"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rows := providerRows([]board.Provider{tc.p}, providersUsage(), wideNow())
+			if len(rows) != 1 {
+				t.Fatalf("the rows are %d, want one", len(rows))
+			}
+			if got := plainText(rows[0].state); got != tc.head {
+				t.Errorf("the lane state is %q, want %q", got, tc.head)
+			}
+			var got []string
+			for _, a := range rows[0].accounts {
+				got = append(got, a.name+": "+plainText(a.state))
+			}
+			if want := []string{"codex: 0% 5h · 100% 1wk", "pi: unreadable (HTTP 401)"}; !slices.Equal(got, want) {
+				t.Errorf("the account rows are %q, want %q", got, want)
+			}
+		})
+	}
+	if rows := providerRows([]board.Provider{{Model: "kenari/glm-5-3", Lane: "kenari"}}, providersUsage(), wideNow()); len(rows) != 1 || rows[0].accounts != nil {
+		t.Errorf("a one-account lane has account rows: %+v", rows)
+	}
+}
+
+// TestProvidersBoxAccountsMatchMockup: the approved BOARDCUT mockup's
+// Proposal A box, byte for byte, from the board of main 528780a: chatgpt with
+// its two accounts on their own rows and kenari, every percent in one column
+// three cells past the widest label, and the off row as before.
+func TestProvidersBoxAccountsMatchMockup(t *testing.T) {
+	now := providersIdleNow()
+	s := board.Snapshot{
+		Providers: []board.Provider{
+			{Model: "openai/gpt-6.1-sol", Lane: "chatgpt", LastStart: now.Add(-time.Hour)},
+			{Model: "kenari/deepseek-v4-1-flash", Lane: "kenari", LastStart: now.Add(-2 * time.Hour)},
+		},
+		Usage: []quota.Line{
+			{Lane: "chatgpt", Account: "codex", Window: "5h", UsedPct: 27, HasUsedPct: true},
+			{Lane: "chatgpt", Account: "codex", Window: "1wk", UsedPct: 9, HasUsedPct: true},
+			{Lane: "chatgpt", Account: "pi:codex-login", Window: "5h", UsedPct: 27, HasUsedPct: true},
+			{Lane: "chatgpt", Account: "pi:codex-login", Window: "1wk", UsedPct: 9, HasUsedPct: true},
+			{Lane: "kenari", Account: "pi", Window: "1mo", UsedPct: 1.7, HasUsedPct: true},
+			{Lane: "kenari", Account: "pi", Window: "1wk", UsedPct: 6.7, HasUsedPct: true},
+		},
+		OffHours: sideOffHours(),
+	}
+	want := []string{
+		`╭─ providers · quota and errors ──────────────────────────╮`,
+		`│ ✓ chatgpt                                               │`,
+		`│     codex            27% 5h · 9% 1wk                    │`,
+		`│     pi:codex-login   27% 5h · 9% 1wk                    │`,
+		`│ ✓ kenari             1% 1mo · 6% 1wk                    │`,
+		`│   zai/* off Mon-Fri 13:00-17:00 WIB (not_during)        │`,
+		`╰─────────────────────────────────────────────────────────╯`,
+	}
+	if got := plainBox(providersBox(s, 59, true, true, now)); !slices.Equal(got, want) {
+		t.Errorf("the box differs\n got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
 
@@ -522,11 +605,19 @@ func TestProvidersFoldAndOrder(t *testing.T) {
 	}
 }
 
-// TestProvidersAlignOrWrap: a box wide enough for every row aligns its states
-// in one column, Busy's 42-cell box moves a row's state under four dim blanks,
-// and a continuation too long for its own row is cut with "…".
+// oneAccount is s without the chatgpt lane's second account, so every lane
+// reads one account and the box keeps its one-row-per-lane form.
+func oneAccount(s board.Snapshot) board.Snapshot {
+	s.Usage = slices.DeleteFunc(slices.Clone(s.Usage), func(l quota.Line) bool { return l.Lane == "chatgpt" && l.Account == "pi" })
+	return s
+}
+
+// TestProvidersAlignOrWrap: with one account per lane, a box wide enough for
+// every row aligns its states in one column, Busy's 42-cell box moves a row's
+// state under four dim blanks, and a continuation too long for its own row is
+// cut with "…".
 func TestProvidersAlignOrWrap(t *testing.T) {
-	wide := plainBox(providersBox(providersIdleSnap(), 100, true, true, providersIdleNow()))
+	wide := plainBox(providersBox(oneAccount(providersIdleSnap()), 100, true, true, providersIdleNow()))
 	if len(wide) != 5 {
 		t.Fatalf("the 100-cell Idle box has %d rows, want 5:\n%s", len(wide), strings.Join(wide, "\n"))
 	}
@@ -542,22 +633,22 @@ func TestProvidersAlignOrWrap(t *testing.T) {
 		}
 	}
 
-	busy := providersBox(providersBusySnap(), 42, false, true, busyNow())
+	busy := providersBox(oneAccount(providersBusySnap()), 42, false, true, busyNow())
 	lines := plainBox(busy)
-	if len(lines) != len(busyProvidersGolden) {
-		t.Fatalf("the Busy box has %d rows, want %d", len(lines), len(busyProvidersGolden))
+	if len(lines) != 8 {
+		t.Fatalf("the Busy box has %d rows, want 8", len(lines))
 	}
 	if lines[1] != "│ ✗ chatgpt                              │" {
 		t.Errorf("Busy's first model row is %q, want the glyph and the name alone", lines[1])
 	}
-	if want := busyProvidersGolden[2]; lines[2] != want {
+	if want := "│     blocked since 11-21 21:22 · 0% 5h… │"; lines[2] != want {
 		t.Errorf("Busy's continuation is %q, want %q", lines[2], want)
 	}
 	if cont := busy[2].parts; len(cont) < 2 || cont[1] != (part{"    ", dim}) {
 		t.Errorf("the continuation opens with %q, want four dim blanks", cont)
 	}
 
-	cut := plainBox(providersBox(providersBusySnap(), 30, false, true, busyNow()))
+	cut := plainBox(providersBox(oneAccount(providersBusySnap()), 30, false, true, busyNow()))
 	if want := "│     blocked since 11-21 2… │"; cut[2] != want {
 		t.Errorf("the 30-cell continuation is %q, want %q", cut[2], want)
 	}

@@ -51,16 +51,17 @@ func TestNowBoxMatchesBoardcutMockup(t *testing.T) {
 // TestIdleFrameMatchesMockup: an idle wide frame with nothing to ask draws,
 // under the blank row below the strip, the now box, the seats and providers
 // pair and the landed box, each under a blank row, as the approved Idle frame
-// at 110 by 26 does, one row taller for the landing's title row (BOARDCUT B).
+// at 110 by 26 does, one row taller for the landing's title row (BOARDCUT B)
+// and one more since chatgpt's two accounts take a row each (BOARDCUT A).
 func TestIdleFrameMatchesMockup(t *testing.T) {
 	s := withLandings(sidesIdleSnap(), landedMainSnap())
-	lines := strings.Split(RenderView(s, View{}, 110, 27, providersIdleNow(), false), "\n")
+	lines := strings.Split(RenderView(s, View{}, 110, 28, providersIdleNow(), false), "\n")
 	want := slices.Concat([]string{""}, nowIdleGolden, []string{""},
 		sidesPairRows(idleSeatsGolden, idleProvidersOffGolden), []string{""}, landedMainGolden)
-	if len(lines) != 27 {
-		t.Fatalf("the frame is %d lines, want 27:\n%s", len(lines), strings.Join(lines, "\n"))
+	if len(lines) != 28 {
+		t.Fatalf("the frame is %d lines, want 28:\n%s", len(lines), strings.Join(lines, "\n"))
 	}
-	if got := lines[2:26]; !slices.Equal(got, want) {
+	if got := lines[2:27]; !slices.Equal(got, want) {
 		t.Errorf("the idle body differs\n got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
@@ -159,7 +160,7 @@ func TestNowBoxOnlyWhenQuiet(t *testing.T) {
 // landed rows from the bottom, and keeps every row of the now box.
 func TestIdleFrameFitKeepsNowBox(t *testing.T) {
 	s := withLandings(sidesIdleSnap(), landedMainSnap())
-	frame := RenderView(s, View{}, 110, 21, providersIdleNow(), false)
+	frame := RenderView(s, View{}, 110, 22, providersIdleNow(), false)
 	lines := strings.Split(frame, "\n")
 	first := slices.Index(lines, nowIdleGolden[0])
 	if first < 0 || first+len(nowIdleGolden) > len(lines) || !slices.Equal(lines[first:first+len(nowIdleGolden)], nowIdleGolden) {
@@ -196,10 +197,11 @@ var (
 		`│ ○ code-writer   –                   idle                 │`,
 		`╰──────────────────────────────────────────────────────────╯`,
 		`╭─ providers ──────────────────────────────────────────────╮`,
-		`│ ✗ chatgpt                                                │`,
-		`│     blocked since 11-21 21:22 · codex 0% 5h · 100% 1wk … │`,
-		`│ ✓ zai 0/2000 5h · 10004/10000 1wk                        │`,
-		`│ ✓ kenari 1% 1mo · 4% 1wk                                 │`,
+		`│ ✗ chatgpt   blocked since 11-21 21:22                    │`,
+		`│     codex   0% 5h · 100% 1wk                             │`,
+		`│     pi      unreadable (HTTP 401)                        │`,
+		`│ ✓ zai       0/2000 5h · 10004/10000 1wk                  │`,
+		`│ ✓ kenari    1% 1mo · 4% 1wk                              │`,
 		`╰──────────────────────────────────────────────────────────╯`,
 	}
 )
@@ -216,12 +218,12 @@ func waitingIdle(s board.Snapshot) board.Snapshot {
 // seats box, the providers box and the landed box, as the approved frame does.
 func TestIdleNarrowFrameMatchesMockup(t *testing.T) {
 	s := withLandings(sidesIdleSnap(), landedMainSnap())
-	lines := strings.Split(RenderView(s, View{}, 60, 34, providersIdleNow(), false), "\n")
+	lines := strings.Split(RenderView(s, View{}, 60, 35, providersIdleNow(), false), "\n")
 	want := slices.Concat([]string{""}, nowNarrowGolden, []string{""}, idleNarrowSidesGolden, landedNarrowGolden)
-	if len(lines) != 34 {
-		t.Fatalf("the frame is %d lines, want 34:\n%s", len(lines), strings.Join(lines, "\n"))
+	if len(lines) != 35 {
+		t.Fatalf("the frame is %d lines, want 35:\n%s", len(lines), strings.Join(lines, "\n"))
 	}
-	if got := lines[3:33]; !slices.Equal(got, want) {
+	if got := lines[3:34]; !slices.Equal(got, want) {
 		t.Errorf("the idle narrow body differs\n got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
@@ -270,7 +272,7 @@ func TestIdleNarrowFitKeepsNowBox(t *testing.T) {
 	}{
 		{34, true, true, true},
 		{30, true, true, true},
-		{25, false, true, true},
+		{26, false, true, true},
 		{19, false, false, true},
 		{13, false, false, false},
 	} {
