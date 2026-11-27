@@ -10,72 +10,118 @@ import (
 )
 
 // nowIdleGolden is the approved Idle frame's now box at 110 columns (D-628),
-// byte for byte; nowQuietGolden is the same box on a board with no landing.
+// with the landing's title on its own row as the BOARDCUT mockup draws it
+// (Proposal B), byte for byte; nowQuietGolden is the same box on a board with
+// no landing.
 var (
 	nowIdleGolden = []string{
 		`╭─ now ──────────────────────────────────────────────────────────────────────────────────────────────────────╮`,
 		`│ ✓ All quiet. No ticket runs, none is stopped, no decision waits for you.                                   │`,
-		`│   last landing 10m ago: T-570 96ad306 DEGEN1b2 "odd run-pane action" · flow · review ok zai/glm-5.3        │`,
+		`│   last landing 10m ago: T-570 96ad306                                                                      │`,
+		`│     DEGEN1b2 "odd run-pane action"                                                                         │`,
 		`│   start the next one from the manager pane; this board updates every second                                │`,
 		`╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯`,
 	}
-	nowQuietGolden = []string{nowIdleGolden[0], nowIdleGolden[1], nowIdleGolden[3], nowIdleGolden[4]}
+	nowQuietGolden = []string{nowIdleGolden[0], nowIdleGolden[1], nowIdleGolden[4], nowIdleGolden[5]}
 )
+
+// nowBoardcutGolden is the now box of Proposal B of the approved BOARDCUT
+// mockup (msgs/BOARDCUT-mockup-architect.md) at 120 columns, byte for byte.
+var nowBoardcutGolden = []string{
+	`╭─ now ────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮`,
+	`│ ✓ All quiet. No ticket runs, none is stopped, no decision waits for you.                                             │`,
+	`│   last landing 2h ago: T-785 528780a                                                                                 │`,
+	`│     # QDATA8: a harness table takes kind, and the usage and provider-error readers follow the kind, not the name     │`,
+	`│   start the next one from the manager pane; this board updates every second                                          │`,
+	`╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯`,
+}
+
+// TestNowBoxMatchesBoardcutMockup: the newest landing of the mockup's board
+// draws the mockup's now box: the task and its commit on one row, the whole
+// title under it.
+func TestNowBoxMatchesBoardcutMockup(t *testing.T) {
+	now := providersIdleNow()
+	l := landedFlow("T-785", "528780a", "# QDATA8: a harness table takes kind, and the usage and provider-error readers follow the kind, not the name", now.Add(-2*time.Hour), 18*time.Minute)
+	l.Reviewer = "openai/gpt-6.1-sol"
+	if got := plainBox(nowBox(board.Snapshot{Landed: []board.Landing{l}}, 120, now)); !slices.Equal(got, nowBoardcutGolden) {
+		t.Errorf("the now box differs\n got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(nowBoardcutGolden, "\n"))
+	}
+}
 
 // TestIdleFrameMatchesMockup: an idle wide frame with nothing to ask draws,
 // under the blank row below the strip, the now box, the seats and providers
 // pair and the landed box, each under a blank row, as the approved Idle frame
-// at 110 by 26 does.
+// at 110 by 26 does, one row taller for the landing's title row (BOARDCUT B).
 func TestIdleFrameMatchesMockup(t *testing.T) {
 	s := withLandings(sidesIdleSnap(), landedMainSnap())
-	lines := strings.Split(RenderView(s, View{}, 110, 26, providersIdleNow(), false), "\n")
+	lines := strings.Split(RenderView(s, View{}, 110, 27, providersIdleNow(), false), "\n")
 	want := slices.Concat([]string{""}, nowIdleGolden, []string{""},
 		sidesPairRows(idleSeatsGolden, idleProvidersOffGolden), []string{""}, landedMainGolden)
-	if len(lines) != 26 {
-		t.Fatalf("the frame is %d lines, want 26:\n%s", len(lines), strings.Join(lines, "\n"))
+	if len(lines) != 27 {
+		t.Fatalf("the frame is %d lines, want 27:\n%s", len(lines), strings.Join(lines, "\n"))
 	}
-	if got := lines[2:25]; !slices.Equal(got, want) {
+	if got := lines[2:26]; !slices.Equal(got, want) {
 		t.Errorf("the idle body differs\n got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
 
-// TestNowBoxRows: the landing line names the newest landing with its age, its
-// kind and the landed box's review text with no dot after "review ok"; a board
-// with no landing draws no landing line, and a landing of unknown time no age.
+// TestNowBoxRows: a wide box names the newest landing with its age, its task
+// and its commit on one row and the title under it, wrapped at blanks onto at
+// most two rows, the second cut with "…"; a board with no landing draws no
+// landing rows, and a landing of unknown time no age. A narrow box keeps the
+// one wrapped line with the kind and the landed box's review text, with no dot
+// after "review ok".
 func TestNowBoxRows(t *testing.T) {
 	now := providersIdleNow()
 	at := now.Add(-3 * time.Hour)
+	long := strings.Repeat("word ", 50)
 	one := landedFlow("T-9", "abc1234", "one", at, time.Minute)
 	one.Tier = "one-shot"
 	bare := landedFlow("T-9", "abc1234", "bare", at, time.Minute)
 	bare.Reviewer = ""
 	cases := []struct {
-		name string
-		l    []board.Landing
-		want string
+		name  string
+		l     []board.Landing
+		width int
+		want  []string
 	}{
-		{"hand", []board.Landing{landedHand("T-9", "abc1234", "hand", at, time.Minute)},
-			"  last landing 3h ago: T-9 abc1234 hand · by hand"},
-		{"one-shot", []board.Landing{one}, "  last landing 3h ago: T-9 abc1234 one · flow · one-shot"},
-		{"no model", []board.Landing{bare}, "  last landing 3h ago: T-9 abc1234 bare · flow · review ok"},
-		{"no time", []board.Landing{landedFlow("T-9", "abc1234", "t", time.Time{}, 0)},
-			"  last landing: T-9 abc1234 t · flow · review ok zai/glm-5.3"},
-		{"none", nil, ""},
+		{"short", []board.Landing{landedHand("T-9", "abc1234", "hand", at, time.Minute)}, 110,
+			[]string{"  last landing 3h ago: T-9 abc1234", "    hand"}},
+		{"no time", []board.Landing{landedFlow("T-9", "abc1234", "t", time.Time{}, 0)}, 110,
+			[]string{"  last landing: T-9 abc1234", "    t"}},
+		{"no title", []board.Landing{landedFlow("T-9", "abc1234", "", at, 0)}, 110,
+			[]string{"  last landing 3h ago: T-9 abc1234"}},
+		{"two rows", []board.Landing{landedFlow("T-9", "abc1234", strings.Repeat("word ", 30), at, 0)}, 110,
+			[]string{"  last landing 3h ago: T-9 abc1234", "    " + strings.TrimSpace(strings.Repeat("word ", 20)), "    " + strings.TrimSpace(strings.Repeat("word ", 10))}},
+		{"cut", []board.Landing{landedFlow("T-9", "abc1234", long, at, 0)}, 110,
+			[]string{"  last landing 3h ago: T-9 abc1234", "    " + strings.TrimSpace(strings.Repeat("word ", 20)), "    " + strings.Repeat("word ", 20) + "w…"}},
+		{"narrow hand", []board.Landing{landedHand("T-9", "abc1234", "hand", at, time.Minute)}, 60,
+			[]string{"  last landing 3h ago: T-9 abc1234 hand · by hand"}},
+		{"narrow one-shot", []board.Landing{one}, 60, []string{"  last landing 3h ago: T-9 abc1234 one · flow · one-shot"}},
+		{"narrow no model", []board.Landing{bare}, 60, []string{"  last landing 3h ago: T-9 abc1234 bare · flow · review", "  ok"}},
+		{"narrow no time", []board.Landing{landedFlow("T-9", "abc1234", "t", time.Time{}, 0)}, 60,
+			[]string{"  last landing: T-9 abc1234 t · flow · review ok", "  zai/glm-5.3"}},
+		{"none", nil, 110, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := plainBox(nowBox(board.Snapshot{Landed: tc.l}, 110, now))
-			if tc.want == "" {
+			got := plainBox(nowBox(board.Snapshot{Landed: tc.l}, tc.width, now))
+			if tc.want == nil {
 				if !slices.Equal(got, nowQuietGolden) {
 					t.Errorf("the box differs\n got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(nowQuietGolden, "\n"))
 				}
 				return
 			}
-			if len(got) != 5 {
-				t.Fatalf("the box is %d rows, want 5:\n%s", len(got), strings.Join(got, "\n"))
+			quiet := 2
+			if tc.width < wideWidth {
+				quiet = 3
 			}
-			if want := "│ " + padCells(tc.want, 106) + " │"; got[2] != want {
-				t.Errorf("landing line\n got: %q\nwant: %q", got[2], want)
+			var want []string
+			for _, w := range tc.want {
+				want = append(want, "│ "+padCells(w, tc.width-4)+" │")
+			}
+			if len(got) < quiet+len(want) || !slices.Equal(got[quiet:quiet+len(want)], want) || !strings.Contains(got[quiet+len(want)], "start the next one") {
+				t.Errorf("landing rows differ\n got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 			}
 		})
 	}
@@ -113,7 +159,7 @@ func TestNowBoxOnlyWhenQuiet(t *testing.T) {
 // landed rows from the bottom, and keeps every row of the now box.
 func TestIdleFrameFitKeepsNowBox(t *testing.T) {
 	s := withLandings(sidesIdleSnap(), landedMainSnap())
-	frame := RenderView(s, View{}, 110, 20, providersIdleNow(), false)
+	frame := RenderView(s, View{}, 110, 21, providersIdleNow(), false)
 	lines := strings.Split(frame, "\n")
 	first := slices.Index(lines, nowIdleGolden[0])
 	if first < 0 || first+len(nowIdleGolden) > len(lines) || !slices.Equal(lines[first:first+len(nowIdleGolden)], nowIdleGolden) {

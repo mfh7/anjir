@@ -19,27 +19,26 @@ var nowStart = []string{"start the next one from the manager pane; this", "board
 // watch: the quiet line, the newest landing when one is known, and where the
 // next ticket starts. Its first line says that nothing waits, so the caller
 // draws it only on a board with no open task, no needs row, no heads-up row
-// and no seat wait. A wide box draws each line on one row; a narrow one wraps
-// them (nowWrap).
+// and no seat wait. A wide box draws each line on one row, except the landing,
+// whose title goes on its own rows under it (nowLandingRows); a narrow one
+// wraps them (nowWrap).
 func nowBox(s board.Snapshot, width int, now time.Time) []row {
 	quiet := []part{{"All quiet.", bold}, {" No ticket runs, none is stopped, no decision waits for you.", ""}}
-	var landing []part
-	if len(s.Landed) > 0 {
-		landing = nowLanding(s.Landed[0], now)
-	}
 	rows := []row{boxTop([]part{{"now", nowBoldGreen}}, width, green)}
 	if width >= wideWidth {
 		rows = append(rows, boxRow(slices.Concat([]part{{"✓ ", nowBoldGreen}}, quiet), width, green))
-		if landing != nil {
-			rows = append(rows, boxRow(slices.Concat([]part{{"  ", ""}}, landing), width, green))
+		if len(s.Landed) > 0 {
+			for _, l := range nowLandingRows(s.Landed[0], width-4, now) {
+				rows = append(rows, boxRow(l, width, green))
+			}
 		}
 		rows = append(rows, boxRow([]part{{"  " + strings.Join(nowStart, " "), dim}}, width, green))
 		return append(rows, boxBottom(width, green))
 	}
 	inner := width - 4
 	lines := nowWrap(part{"✓ ", nowBoldGreen}, quiet, inner)
-	if landing != nil {
-		lines = append(lines, nowWrap(part{"  ", ""}, landing, inner)...)
+	if len(s.Landed) > 0 {
+		lines = append(lines, nowWrap(part{"  ", ""}, nowLanding(s.Landed[0], now), inner)...)
 	}
 	for _, piece := range nowStart {
 		lines = append(lines, nowWrap(part{"  ", ""}, []part{{piece, dim}}, inner)...)
@@ -95,9 +94,10 @@ func nowWords(parts []part) []part {
 	return words
 }
 
-// nowLanding is the now box's landing line: "last landing <age> ago: ", the
-// task, its commit, its title, then " · flow" or " · by hand" and the landed
-// box's review text with no dot after "review ok", as the Idle frame draws it.
+// nowLanding is a narrow now box's landing line: "last landing <age> ago: ",
+// the task, its commit, its title, then " · flow" or " · by hand" and the
+// landed box's review text with no dot after "review ok", as the approved
+// 60-column frame draws it (D-1253).
 // A landing with no known time reads "last landing: ".
 func nowLanding(l board.Landing, now time.Time) []part {
 	head := "last landing: "
@@ -119,4 +119,39 @@ func nowLanding(l board.Landing, now time.Time) []part {
 		{" " + sanitize(l.Title), ""},
 		{tail, dim},
 	}
+}
+
+// nowTitleRows is how many rows the title of a wide box's landing may take;
+// boxRow cuts the last one with "…".
+const nowTitleRows = 2
+
+// nowLandingRows is a wide box's landing, as the approved mockup draws it
+// (msgs/BOARDCUT-mockup-architect.md, Proposal B): "last landing <age> ago: ",
+// the task and its commit on one row, then the title under it, indented four
+// blanks and wrapped at blanks onto at most nowTitleRows rows of inner cells;
+// the words left over join the last row, which boxRow cuts with "…". The
+// landed box below names the kind and the review, so this form leaves them
+// out. A landing with no known time reads "last landing: ".
+func nowLandingRows(l board.Landing, inner int, now time.Time) [][]part {
+	head := "last landing: "
+	if age := needsAge(l.At, now); age != "" {
+		head = "last landing " + age + ": "
+	}
+	rows := [][]part{{{"  " + head, dim}, {sanitize(l.Task), bold}, {" " + sanitize(l.SHA), landedSHASgr}}}
+	var lines []string
+	for _, w := range strings.Fields(sanitize(l.Title)) {
+		last := len(lines) - 1
+		switch {
+		case last < 0:
+			lines = append(lines, w)
+		case last < nowTitleRows-1 && 4+Cells(lines[last])+1+Cells(w) > inner:
+			lines = append(lines, w)
+		default:
+			lines[last] += " " + w
+		}
+	}
+	for _, line := range lines {
+		rows = append(rows, []part{{"    " + line, ""}})
+	}
+	return rows
 }
