@@ -152,11 +152,11 @@ func New(opts Opts) *App {
 }
 
 // Init prepares a repository for anjir2: it writes .anjir2/project.toml when
-// missing (detecting test_cmd, asking once through ask when detection fails,
-// never overwriting an existing config), and adds the ledger, the report
-// inbox and (while it is untracked) the project config to the repository's
-// shared exclude file. The .gitignore is never touched. Both steps are
-// idempotent.
+// missing (detecting test_cmd, asking through ask when detection fails and
+// again after a blank answer, never overwriting an existing config), and adds
+// the ledger, the report inbox and (while it is untracked) the project config
+// to the repository's shared exclude file. The .gitignore is never touched.
+// Both steps are idempotent.
 //
 // A repository that has no other change is clean after that, so a run can
 // start without a commit. When other changes are present Init prints the

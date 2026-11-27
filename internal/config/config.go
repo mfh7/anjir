@@ -364,9 +364,17 @@ func DetectTestCmd(repoRoot string) string {
 	return ""
 }
 
+// testCmdPrompt is init's question for the test command.
+const testCmdPrompt = "Enter test command (e.g., 'go test ./...', 'npm test', 'pytest'): "
+
+// maxTestCmdAsks is how many times init asks for the test command before it
+// gives up on blank answers.
+const maxTestCmdAsks = 3
+
 // Init writes .anjir2/project.toml if it doesn't exist (never overwrites existing config).
-// It uses DetectTestCmd to find the test command, and asks once via the ask function
-// when the detected test command is empty.
+// It uses DetectTestCmd to find the test command, and asks via the ask function
+// when the detected test command is empty, again after a blank answer (at most
+// maxTestCmdAsks times).
 // Returns the existing Project if the file already exists, or the newly created one.
 func Init(repoRoot string, ask func(prompt string) (string, error)) (Project, error) {
 	configPath := filepath.Join(repoRoot, StateDir, "project.toml")
@@ -391,14 +399,19 @@ func Init(repoRoot string, ask func(prompt string) (string, error)) (Project, er
 		if ask == nil {
 			return Project{}, fmt.Errorf("no test command detected and no ask function provided")
 		}
-		var err error
-		testCmd, err = ask("Enter test command (e.g., 'go test ./...', 'npm test', 'pytest'): ")
-		if err != nil {
-			return Project{}, fmt.Errorf("failed to get test command: %w", err)
+		// Load refuses a blank test_cmd and init never asks again once the file
+		// exists, so a blank answer is asked again instead of written.
+		prompt := testCmdPrompt
+		for range maxTestCmdAsks {
+			answer, err := ask(prompt)
+			if err != nil {
+				return Project{}, fmt.Errorf("failed to get test command: %w", err)
+			}
+			if testCmd = strings.TrimSpace(answer); testCmd != "" {
+				break
+			}
+			prompt = "A test command is needed. " + testCmdPrompt
 		}
-		// An empty answer would write a config that Load refuses, and init
-		// never asks again once the file exists, so nothing is written.
-		testCmd = strings.TrimSpace(testCmd)
 		if testCmd == "" {
 			return Project{}, fmt.Errorf("no test command given; nothing written: run anjir2 init again and enter the command that runs this repository's tests")
 		}
@@ -409,8 +422,12 @@ func Init(repoRoot string, ask func(prompt string) (string, error)) (Project, er
 		TestCmd: testCmd,
 	}
 
-	// Write the config file
-	f, err := os.Create(configPath)
+	// Write the config file. O_EXCL keeps a file another init wrote while this
+	// one was asking: it is never truncated.
+	f, err := os.OpenFile(configPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+	if errors.Is(err, os.ErrExist) {
+		return Project{}, fmt.Errorf("%s was written while init was asking, perhaps by another anjir2 init; it is kept and this run wrote nothing", configPath)
+	}
 	if err != nil {
 		return Project{}, fmt.Errorf("failed to create config file: %w", err)
 	}
