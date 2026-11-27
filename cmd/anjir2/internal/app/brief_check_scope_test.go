@@ -165,3 +165,39 @@ func TestBriefCheckRequiredSectionMissing(t *testing.T) {
 		t.Errorf("report lacks the required-section finding:\n%#v", rep.Lines)
 	}
 }
+
+// TestBriefCheckSeatScopeFinding: a scope entry that belongs to another write seat is
+// a finding with run's own refusal text, so a brief that anjir2 run would
+// refuse fails its brief check; the same path under --seat of its own seat is
+// no finding.
+func TestBriefCheckSeatScopeFinding(t *testing.T) {
+	repo := initRepo(t)
+	writeProject(t, repo, "true", t.TempDir())
+	writeRepoFile(t, repo, "internal/app/app.go", "package app\n")
+	writeRepoFile(t, repo, "README.md", "# readme\n")
+	commitAll(t, repo, "scope files")
+
+	text := scopeBrief("internal/app/app.go and README.md", "--scope internal/app/app.go,README.md")
+	rep, err := app.BriefCheck(repo, text, launchReturning(app.BriefLaunch{
+		Scope: []string{"internal/app/app.go", "README.md"},
+	}))
+	if err != nil {
+		t.Fatalf("BriefCheck: %v", err)
+	}
+	want := "scope: README.md belongs to the doc-writer seat; this run is in the code-writer seat. Drop it from --scope and give that change to a ticket of the doc-writer seat (--seat doc-writer)"
+	if got := lineTexts(rep, "FAIL"); len(got) != 1 || got[0] != want {
+		t.Errorf("findings = %q, want [%q]", got, want)
+	}
+
+	text = scopeBrief("README.md", "--seat doc-writer --scope README.md")
+	rep, err = app.BriefCheck(repo, text, launchReturning(app.BriefLaunch{
+		Seat:  "doc-writer",
+		Scope: []string{"README.md"},
+	}))
+	if err != nil {
+		t.Fatalf("BriefCheck: %v", err)
+	}
+	if got := lineTexts(rep, "FAIL"); len(got) != 0 {
+		t.Errorf("doc-writer brief findings = %q, want none", got)
+	}
+}

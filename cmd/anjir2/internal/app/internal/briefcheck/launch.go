@@ -17,6 +17,12 @@ type Launch struct {
 	New           []string
 	RequiredTests []string
 	Decision      string
+	// Seat is the --seat value, empty when the line names none.
+	Seat string
+	// Tier is the tier run resolves from --tier and --facts; TierForced is
+	// true when the line names --tier.
+	Tier       string
+	TierForced bool
 	// Task is the task argument run's parser reads. The one shell form the
 	// check allows, "$(cat <path>)", passes only as this word, and only once.
 	Task string

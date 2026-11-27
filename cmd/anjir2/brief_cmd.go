@@ -97,9 +97,12 @@ func briefParse(words []string) (app.BriefLaunch, []error) {
 		return l, errs
 	}
 	l.Decision = *r.f.decision
-	if _, _, err := app.ResolveTier(*r.f.tier, *r.f.facts); err != nil {
+	l.Seat = *r.f.seat
+	tier, _, err := app.ResolveTier(*r.f.tier, *r.f.facts)
+	if err != nil {
 		errs = append(errs, err)
 	}
+	l.Tier, l.TierForced = tier, *r.f.tier != ""
 	if *r.f.overCap && strings.TrimSpace(*r.f.decision) == "" {
 		errs = append(errs, errors.New(overCapNeedsDecision))
 	}

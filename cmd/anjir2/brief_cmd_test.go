@@ -502,3 +502,42 @@ func TestBriefCheckLongLineNotTruncated(t *testing.T) {
 		t.Errorf("stdout lacks %q:\n%s", want, out)
 	}
 }
+
+// TestBriefCheckSeatScope: run's seat refusals of the launch line are the
+// brief check's FAIL lines, whole and in run's text (pinned for run in
+// internal/app/seat_scope_test.go and seatpick_test.go), with exit code 1; the
+// line's --seat and --tier reach the check.
+func TestBriefCheckSeatScope(t *testing.T) {
+	repo := briefRepo(t)
+	if err := os.WriteFile(filepath.Join(repo, "README.md"), []byte("# readme\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "add", "-A")
+	git(t, repo, "commit", "-m", "readme")
+	owned := "scope: README.md belongs to the doc-writer seat; this run is in the code-writer seat. Drop it from --scope and give that change to a ticket of the doc-writer seat (--seat doc-writer)"
+	for _, tc := range []struct {
+		flags string
+		code  int
+		fails []string
+	}{
+		{"--scope a.go,README.md", 1, []string{owned}},
+		{"--seat code-writer --scope README.md", 1, []string{owned}},
+		{"--tier one-shot --seat doc-writer --scope README.md", 1, []string{`--tier one-shot is below the minimum tier reviewed of seat "doc-writer": use --tier reviewed or higher`}},
+		{"--seat nosuch --scope a.go", 1, []string{`unknown seat "nosuch": the seats are manager, code-writer, code-reviewer, spec-writer, plan-writer, architect, doc-writer, doc-reviewer`}},
+		{"--seat code-reviewer --scope a.go", 1, []string{`seat "code-reviewer" does "review": --seat takes a seat with does = "write"`}},
+		{"--scope README.md", 0, nil},
+		{"--tier reviewed --seat doc-writer --scope README.md", 0, nil},
+	} {
+		text := briefQuestions + "The task changes a.go and README.md.\n" + `anjir2 run "do it" ` + tc.flags + "\n"
+		code, out, errOut := executeBoth(t, "brief", "check", writeBrief(t, text))
+		var fails []string
+		for _, line := range strings.Split(out, "\n") {
+			if f, ok := strings.CutPrefix(line, "FAIL  "); ok {
+				fails = append(fails, f)
+			}
+		}
+		if code != tc.code || !slices.Equal(fails, tc.fails) {
+			t.Errorf("%s: exit %d, FAIL lines %q; want exit %d, %q\nstdout:\n%s\nstderr:\n%s", tc.flags, code, fails, tc.code, tc.fails, out, errOut)
+		}
+	}
+}

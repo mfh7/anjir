@@ -103,6 +103,9 @@ func briefScope(repo string, text []byte, l BriefLaunch, p config.Project) ([]br
 	if err != nil {
 		return out, err
 	}
+	for _, e := range briefSeatScope(l, p) {
+		out = append(out, briefcheck.Line{Tag: briefcheck.TagFail, Text: e})
+	}
 	for _, w := range scopecheck.Warnings(repo, string(text), l.Scope, p) {
 		out = append(out, briefcheck.Line{Tag: briefcheck.TagWarn, Text: w})
 	}
@@ -111,6 +114,19 @@ func briefScope(repo string, text []byte, l BriefLaunch, p config.Project) ([]br
 			"scope: %d paths, %d new", len(l.Scope), len(l.New))}}, nil
 	}
 	return out, nil
+}
+
+// briefSeatScope returns run's seat refusals of the launch line
+// (resolveRequest: pickWriterSeat, then checkScopeReserved), one per line.
+func briefSeatScope(l BriefLaunch, p config.Project) []string {
+	writer, _, err := pickWriterSeat(p, flow.Request{Seat: l.Seat, Scope: l.Scope, Tier: l.Tier, TierForced: l.TierForced})
+	if err == nil {
+		err = checkScopeReserved(l.Scope, writer.Name, reservedPaths(p, writer.Name))
+	}
+	if err == nil {
+		return nil
+	}
+	return strings.Split(err.Error(), "\n")
 }
 
 // The bounds of the package warning: how many scope directories one check
