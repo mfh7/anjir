@@ -1,7 +1,6 @@
-package loop
-
-// The odd detector reads the tail the observer already holds for one run pane
-// and finds three odd behaviours (D-563, D-565):
+// Package odd is the odd detector of the loop watchdog. It reads the tail the
+// observer already holds for one run pane and finds three odd behaviours
+// (D-563, D-565):
 //
 //	O1 degenerate output: a screen of almost no characters, or one line repeated.
 //	O2 cycling screen: two screens that come back in turn.
@@ -12,16 +11,18 @@ package loop
 // run and reports the kind that counted on this tick. DEGEN1b's mark and the
 // flow guard are the readers of that report. The thresholds live here as
 // constants, one place, each with the source that set it.
+package odd
 
 import (
+	"hash/fnv"
 	"strings"
 	"time"
 )
 
 const (
-	// oddTailLines is how many non-blank tail lines O1 reads: the last 20 of
+	// TailLines is how many non-blank tail lines O1 reads: the last 20 of
 	// the tail the observer already holds (design, "Which odd behaviours" O1).
-	oddTailLines = 20
+	TailLines = 20
 	// oddMaxChars is how many distinct non-space runes those 20 lines may hold
 	// together for O1 rule (a) (design).
 	oddMaxChars = 2
@@ -58,11 +59,11 @@ const (
 	// closer than this is not a new tick for the detector.
 	oddMinSpacing = 25 * time.Second
 
-	// oddDegenerate, oddCycling and oddFrozen are the kinds as the design names
+	// Degenerate, Cycling and Frozen are the kinds as the design names
 	// them and as DEGEN1b's mark writes them.
-	oddDegenerate = "O1"
-	oddCycling    = "O2"
-	oddFrozen     = "O3"
+	Degenerate = "O1"
+	Cycling    = "O2"
+	Frozen     = "O3"
 )
 
 // oddSpinnerGlyphs are the spinner runes a TUI redraws while it works
@@ -71,22 +72,10 @@ const (
 // screen.
 const oddSpinnerGlyphs = "✻✽✶✳✢·●○◐◓◑◒"
 
-// OddSighting is one odd behaviour the observer found on one tick: the run and
-// the pane it was seen in and the kind (oddDegenerate, oddCycling or
-// oddFrozen). Loop.tick hands the sightings of a tick to the executor's odd-mark
-// step (watch_odd.go), which writes the odd-output mark for the flow guard to
-// read later.
-type OddSighting struct {
-	RunID int64
-	Task  string
-	Pane  string
-	Kind  string
-}
-
-// oddState is the detector's memory of one run. It lives in memory only, like
+// State is the detector's memory of one run. It lives in memory only, like
 // the observer's seen map: a restarted watchdog starts every run's memory
 // empty.
-type oddState struct {
+type State struct {
 	// holds counts the consecutive ticks each kind has held, in the order O1,
 	// O2, O3.
 	holds [3]int
@@ -103,7 +92,7 @@ type oddState struct {
 	lastTick time.Time
 }
 
-// observe takes one tick for the run and returns the kind that counted on it
+// Observe takes one tick for the run and returns the kind that counted on it
 // ("" for none). It reads only the pane status, the tail and whether the tail
 // read succeeded, so it makes no source call. A tick that is not a readable
 // working tick resets the memory (proposal: a broken streak is not
@@ -111,7 +100,7 @@ type oddState struct {
 // leaves it unchanged. On the tick a hold count reaches oddHoldTicks the first
 // kind of O1, O2, O3 counts, and the whole memory resets, so the next count of
 // the run needs a fresh build-up.
-func (s *oddState) observe(now time.Time, status, tail string, readable bool) string {
+func (s *State) Observe(now time.Time, status, tail string, readable bool) string {
 	if status != "working" || !readable {
 		s.reset()
 		return ""
@@ -149,7 +138,7 @@ func (s *oddState) observe(now time.Time, status, tail string, readable bool) st
 			s.holds[i] = 0
 		}
 	}
-	kinds := [3]string{oddDegenerate, oddCycling, oddFrozen}
+	kinds := [3]string{Degenerate, Cycling, Frozen}
 	for i, kind := range kinds {
 		if s.holds[i] >= oddHoldTicks {
 			s.reset()
@@ -162,7 +151,7 @@ func (s *oddState) observe(now time.Time, status, tail string, readable bool) st
 // reset clears the run's odd memory: no hold counts, an empty O2 window, no O3
 // clock. lastTick stays, so a wake tick right after a reset is still not a new
 // tick for the detector.
-func (s *oddState) reset() {
+func (s *State) reset() {
 	s.holds = [3]int{}
 	s.window = s.window[:0]
 	s.frozen = 0
@@ -173,7 +162,7 @@ func (s *oddState) reset() {
 // cycling reports whether the O2 window holds exactly oddCycleValues distinct
 // screens and the value changes between neighbours at least oddCycleChanges
 // times.
-func (s *oddState) cycling() bool {
+func (s *State) cycling() bool {
 	if len(s.window) < oddCycleTicks {
 		return false
 	}
@@ -189,17 +178,17 @@ func (s *oddState) cycling() bool {
 }
 
 // degenerate reports whether the raw tail is O1: a screen of at most
-// oddMaxChars distinct non-space runes over oddTailLines lines (rule a), or one
+// oddMaxChars distinct non-space runes over TailLines lines (rule a), or one
 // line repeated oddRepeatLines times among them (rule b). Only the last
-// oddTailLines non-blank lines count; a line of nothing but spaces and
+// TailLines non-blank lines count; a line of nothing but spaces and
 // box-drawing runes is blank, because a TUI's empty panel borders are not
 // repeated lines.
 func degenerate(tail string) bool {
 	lines := oddNonBlankLines(tail)
-	if len(lines) > oddTailLines {
-		lines = lines[len(lines)-oddTailLines:]
+	if len(lines) > TailLines {
+		lines = lines[len(lines)-TailLines:]
 	}
-	if len(lines) == oddTailLines {
+	if len(lines) == TailLines {
 		chars := make(map[rune]bool, oddMaxChars)
 		for _, line := range lines {
 			for _, r := range line {
@@ -290,4 +279,11 @@ func oddSpinnerRune(r rune) bool {
 		return true
 	}
 	return strings.ContainsRune(oddSpinnerGlyphs, r)
+}
+
+// hashTail hashes a normalised tail, so an unchanged screen is cheap to compare.
+func hashTail(tail string) uint64 {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(tail))
+	return h.Sum64()
 }

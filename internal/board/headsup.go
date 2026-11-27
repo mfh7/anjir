@@ -34,7 +34,7 @@ type SeatOdd struct {
 // packages, so the text is copied here; each constant names its writer.
 const (
 	// seatOddIn and seatOddPaneSeparator split the row seat/odd_act.go:75 writes
-	// after the mark of loop/watch_odd_seat.go:113:
+	// after the mark of loop/watch_odd_seat.go:114:
 	// "odd-output <pane> <kind>: <what> in the <seat> pane; <outcome>".
 	seatOddIn            = " in the "
 	seatOddPaneSeparator = " pane; "

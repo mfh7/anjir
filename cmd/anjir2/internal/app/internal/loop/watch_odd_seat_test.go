@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop/internal/odd"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop/internal/seat"
 )
 
@@ -122,7 +123,7 @@ func (f *seatOddFixture) tick(t *testing.T) TickResult {
 func TestObserverSeatOddFindsO1(t *testing.T) {
 	f := newSeatOddFixture(t)
 	f.panes.states["p-manager"] = PaneState{Exists: true, HasAgent: true, Status: "working"}
-	f.panes.tails["p-manager"] = strings.Join(oddPunctuationLines(oddTailLines), "\n")
+	f.panes.tails["p-manager"] = strings.Join(oddPunctuationLines(odd.TailLines), "\n")
 
 	for i := 1; i <= 3; i++ {
 		res := f.tick(t)
@@ -135,7 +136,7 @@ func TestObserverSeatOddFindsO1(t *testing.T) {
 			}
 			continue
 		}
-		want := SeatOddSighting{Seat: "manager", Pane: "p-manager", Kind: oddDegenerate}
+		want := SeatOddSighting{Seat: "manager", Pane: "p-manager", Kind: odd.Degenerate}
 		if len(res.SeatOdd) != 1 || res.SeatOdd[0] != want {
 			t.Fatalf("tick 3: SeatOdd = %v, want [%v]", res.SeatOdd, want)
 		}
@@ -173,7 +174,7 @@ func TestObserverSeatOddReadsTailOnlyWhenWorking(t *testing.T) {
 // TestObserverSeatOddResets pins the memory: a non-working or unreadable tick
 // resets it, a new pane starts a fresh one, and a State error is a warning.
 func TestObserverSeatOddResets(t *testing.T) {
-	o1 := strings.Join(oddPunctuationLines(oddTailLines), "\n")
+	o1 := strings.Join(oddPunctuationLines(odd.TailLines), "\n")
 	working := PaneState{Exists: true, HasAgent: true, Status: "working"}
 
 	t.Run("idle tick resets the holds", func(t *testing.T) {
@@ -190,7 +191,7 @@ func TestObserverSeatOddResets(t *testing.T) {
 				}
 				continue
 			}
-			want := SeatOddSighting{Seat: "manager", Pane: "p-manager", Kind: oddDegenerate}
+			want := SeatOddSighting{Seat: "manager", Pane: "p-manager", Kind: odd.Degenerate}
 			if len(res.SeatOdd) != 1 || res.SeatOdd[0] != want {
 				t.Fatalf("tick %d: SeatOdd = %v, want [%v]", i+1, res.SeatOdd, want)
 			}
@@ -217,7 +218,7 @@ func TestObserverSeatOddResets(t *testing.T) {
 				}
 				continue
 			}
-			want := SeatOddSighting{Seat: "manager", Pane: "p-manager2", Kind: oddDegenerate}
+			want := SeatOddSighting{Seat: "manager", Pane: "p-manager2", Kind: odd.Degenerate}
 			if len(res.SeatOdd) != 1 || res.SeatOdd[0] != want {
 				t.Fatalf("tick 3 in the new pane: SeatOdd = %v, want [%v]", res.SeatOdd, want)
 			}
@@ -257,7 +258,7 @@ func TestObserverSeatOddResets(t *testing.T) {
 				}
 				continue
 			}
-			want := SeatOddSighting{Seat: "manager", Pane: "p-manager", Kind: oddDegenerate}
+			want := SeatOddSighting{Seat: "manager", Pane: "p-manager", Kind: odd.Degenerate}
 			if len(res.SeatOdd) != 1 || res.SeatOdd[0] != want {
 				t.Fatalf("tick 3 after the error: SeatOdd = %v, want [%v]", res.SeatOdd, want)
 			}
@@ -280,7 +281,7 @@ func TestObserverSeatOddFrozenArchitect(t *testing.T) {
 			}
 			continue
 		}
-		want := SeatOddSighting{Seat: "architect", Pane: "p-architect", Kind: oddFrozen}
+		want := SeatOddSighting{Seat: "architect", Pane: "p-architect", Kind: odd.Frozen}
 		if len(res.SeatOdd) != 1 || res.SeatOdd[0] != want {
 			t.Fatalf("at %ds: SeatOdd = %v, want [%v]", elapsed, res.SeatOdd, want)
 		}
@@ -379,7 +380,7 @@ func seatOddActObserver(f *seatOddFixture, rows *loopRecorder, panes *oddActPane
 // while O3 on a seat stays a notice (D-623). In dry-run mode the row says so and
 // no key goes (D-629).
 func TestObserverSeatOddActs(t *testing.T) {
-	o1 := strings.Join(oddPunctuationLines(oddTailLines), "\n")
+	o1 := strings.Join(oddPunctuationLines(odd.TailLines), "\n")
 	working := PaneState{Exists: true, HasAgent: true, Status: "working"}
 	managerRow := "odd-output p-manager O1: degenerate output in the manager pane; interrupted"
 	architectRow := "odd-output p-architect O3: frozen behind a timer in the architect pane; frozen screen: notice only"
@@ -405,12 +406,12 @@ func TestObserverSeatOddActs(t *testing.T) {
 				if got := tasklessRowLines(rows); len(got) != 1 || got[0] != managerRow {
 					t.Fatalf("tick 3: rows = %q, want [%q]", got, managerRow)
 				}
-				want := SeatOddSighting{Seat: "manager", Pane: "p-manager", Kind: oddDegenerate}
+				want := SeatOddSighting{Seat: "manager", Pane: "p-manager", Kind: odd.Degenerate}
 				if len(res.SeatOdd) != 1 || res.SeatOdd[0] != want {
 					t.Fatalf("tick 3: SeatOdd = %v, want [%v]", res.SeatOdd, want)
 				}
 			case 13:
-				want := SeatOddSighting{Seat: "architect", Pane: "p-architect", Kind: oddFrozen}
+				want := SeatOddSighting{Seat: "architect", Pane: "p-architect", Kind: odd.Frozen}
 				if len(res.SeatOdd) != 1 || res.SeatOdd[0] != want {
 					t.Fatalf("tick 13: SeatOdd = %v, want [%v]", res.SeatOdd, want)
 				}
@@ -452,3 +453,24 @@ func TestObserverSeatOddActs(t *testing.T) {
 		}
 	})
 }
+
+// oddPunctuationLines returns n distinct lines over the two runes "!" and "?",
+// each line a different length so no line repeats: an O1 screen by rule (a).
+func oddPunctuationLines(n int) []string {
+	lines := make([]string, n)
+	for i := range lines {
+		var b strings.Builder
+		for j := 0; j <= i; j++ {
+			if j%2 == 0 {
+				b.WriteByte('!')
+			} else {
+				b.WriteByte('?')
+			}
+		}
+		lines[i] = b.String()
+	}
+	return lines
+}
+
+// oddT0 is the fixed time base of the seat odd tests.
+var oddT0 = time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC)

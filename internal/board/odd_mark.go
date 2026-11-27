@@ -31,7 +31,7 @@ type OddMark struct {
 // Line forms an odd mark reads. The board imports neither the loop nor the
 // flow, so the prefix is copied here; each constant names its writer.
 const (
-	// oddOutputPrefix starts the mark loop/watch_odd.go:56 writes:
+	// oddOutputPrefix starts the mark loop/watch_odd.go:57 writes:
 	// "odd-output <pane> <kind>: <what>".
 	oddOutputPrefix = "odd-output "
 	// runMarkerOpen opens the run marker withMarkers appends, " [run:<id>]"
@@ -43,7 +43,7 @@ const (
 )
 
 // oddKind reports whether kind is one the loop writes: O1, O2 or O3
-// (loop/watch_odd.go:24-34). A mark with any other kind is no mark.
+// (loop/watch_odd.go:25-35). A mark with any other kind is no mark.
 func oddKind(kind string) bool {
 	switch kind {
 	case "O1", "O2", "O3":

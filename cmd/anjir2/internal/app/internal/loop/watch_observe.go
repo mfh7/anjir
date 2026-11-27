@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop/internal/dialog"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop/internal/odd"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop/internal/seat"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 	"github.com/mfh7/anjir/v2/internal/decide"
@@ -140,6 +141,18 @@ type TickResult struct {
 	SeatOdd []SeatOddSighting
 }
 
+// OddSighting is one odd behaviour the observer found on one tick: the run and
+// the pane it was seen in and the kind (odd.Degenerate, odd.Cycling or
+// odd.Frozen). Loop.tick hands the sightings of a tick to the executor's
+// odd-mark step (ApplyOdd, watch_odd.go), which writes the odd-output mark for
+// the flow guard to read later.
+type OddSighting struct {
+	RunID int64
+	Task  string
+	Pane  string
+	Kind  string
+}
+
 // ManagerDialog is what the observer saw in a blocked manager pane (D-98).
 // Question is the dialog read from the screen tail; ReadErr is set instead when
 // the tail could not be read, and the executor then fails closed.
@@ -159,8 +172,8 @@ type runSeen struct {
 	tailKnown  bool
 	status     string
 	lastOutput time.Time
-	// odd is the detector's memory of this run (odd.go, D-563).
-	odd oddState
+	// odd is the detector's memory of this run (package odd, D-563).
+	odd odd.State
 }
 
 // Observer turns the real world (ledger, herdr, report inbox) into a
@@ -460,7 +473,7 @@ func (o *Observer) observeRun(ctx context.Context, info RunInfo, all []RunInfo, 
 
 	// The odd detector reads the tail this tick already holds, so it adds no
 	// read. A tick that is not a readable working one resets its memory.
-	odd := seen.odd.observe(now, status, tail, tailErr == nil)
+	odd := seen.odd.Observe(now, status, tail, tailErr == nil)
 
 	run.HasAgent = ps.HasAgent
 	run.Status = status

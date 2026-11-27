@@ -1,4 +1,4 @@
-package loop
+package odd
 
 import (
 	"fmt"
@@ -11,13 +11,13 @@ import (
 // a whole number of steps after it.
 var oddT0 = time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC)
 
-// oddRun feeds working, readable ticks with the given tails to a fresh oddState
+// oddRun feeds working, readable ticks with the given tails to a fresh State
 // and returns the kind it reported on each of them.
 func oddRun(tails []string, step time.Duration) []string {
-	var s oddState
+	var s State
 	out := make([]string, len(tails))
 	for i, tail := range tails {
-		out[i] = s.observe(oddT0.Add(time.Duration(i)*step), "working", tail, true)
+		out[i] = s.Observe(oddT0.Add(time.Duration(i)*step), "working", tail, true)
 	}
 	return out
 }
@@ -59,17 +59,17 @@ func oddRepeated(line string, n int) []string {
 	return lines
 }
 
-// TestOddDegenerateTailLines pins oddTailLines and reads rule (a) with fewer,
+// TestOddDegenerateTailLines pins TailLines and reads rule (a) with fewer,
 // exactly and more than 20 non-blank lines.
 func TestOddDegenerateTailLines(t *testing.T) {
-	if oddTailLines != 20 {
-		t.Fatalf("oddTailLines = %d, want 20 (design)", oddTailLines)
+	if TailLines != 20 {
+		t.Fatalf("TailLines = %d, want 20 (design)", TailLines)
 	}
-	few := oddPunctuationLines(oddTailLines - 1)
+	few := oddPunctuationLines(TailLines - 1)
 	if degenerate(strings.Join(few, "\n")) {
 		t.Fatalf("degenerate(%d lines) = true, want false", len(few))
 	}
-	exact := oddPunctuationLines(oddTailLines)
+	exact := oddPunctuationLines(TailLines)
 	if !degenerate(strings.Join(exact, "\n")) {
 		t.Fatalf("degenerate(%d lines) = false, want true", len(exact))
 	}
@@ -88,12 +88,12 @@ func TestOddDegenerateMaxChars(t *testing.T) {
 	if oddMaxChars != 2 {
 		t.Fatalf("oddMaxChars = %d, want 2 (design)", oddMaxChars)
 	}
-	lines := oddPunctuationLines(oddTailLines)
+	lines := oddPunctuationLines(TailLines)
 	if !degenerate(strings.Join(lines, "\n")) {
 		t.Fatalf("degenerate(20 lines over %d runes) = false, want true", oddMaxChars)
 	}
 	// One line with a third rune takes the screen out of rule (a).
-	lines[oddTailLines-1] += "x"
+	lines[TailLines-1] += "x"
 	if degenerate(strings.Join(lines, "\n")) {
 		t.Fatalf("degenerate(20 lines over %d runes) = true, want false", oddMaxChars+1)
 	}
@@ -161,8 +161,8 @@ func TestOddCycleTicks(t *testing.T) {
 			t.Fatalf("tick %d = %q, want no count", i+1, got[i])
 		}
 	}
-	if got[5] != oddCycling {
-		t.Fatalf("tick 6 = %q, want %q", got[5], oddCycling)
+	if got[5] != Cycling {
+		t.Fatalf("tick 6 = %q, want %q", got[5], Cycling)
 	}
 }
 
@@ -178,8 +178,8 @@ func TestOddCycleValues(t *testing.T) {
 		cycle = append(cycle, names[i%3])
 	}
 	for i, kind := range oddRun(cycle, 30*time.Second) {
-		if kind == oddCycling {
-			t.Fatalf("tick %d = %q with three screens, want no %q", i+1, kind, oddCycling)
+		if kind == Cycling {
+			t.Fatalf("tick %d = %q with three screens, want no %q", i+1, kind, Cycling)
 		}
 	}
 	var same []string
@@ -228,8 +228,8 @@ func TestOddCycleChanges(t *testing.T) {
 			t.Fatalf("tick %d = %q, want no count", i+1, got[i])
 		}
 	}
-	if got[5] != oddCycling {
-		t.Fatalf("tick 6 = %q, want %q", got[5], oddCycling)
+	if got[5] != Cycling {
+		t.Fatalf("tick 6 = %q, want %q", got[5], Cycling)
 	}
 
 	// A,B,B,A,A,B,B,A,...: the windows BBAA and AABB hold one change, so the
@@ -253,22 +253,22 @@ func TestOddFrozenFor(t *testing.T) {
 	if oddFrozenFor != 5*time.Minute {
 		t.Fatalf("oddFrozenFor = %v, want 5m (D-565)", oddFrozenFor)
 	}
-	var s oddState
+	var s State
 	for elapsed := 0; elapsed <= 360; elapsed += 30 {
 		tail := fmt.Sprintf("working (%ds)", elapsed)
-		kind := s.observe(oddT0.Add(time.Duration(elapsed)*time.Second), "working", tail, true)
+		kind := s.Observe(oddT0.Add(time.Duration(elapsed)*time.Second), "working", tail, true)
 		want := ""
 		if elapsed >= 360 {
-			want = oddFrozen
+			want = Frozen
 		}
 		if kind != want {
 			t.Fatalf("at %ds = %q, want %q", elapsed, kind, want)
 		}
 	}
 	// A run whose working ticks span 4m59s never reaches the bound.
-	var short oddState
+	var short State
 	for _, elapsed := range []int{0, 150, 299} {
-		kind := short.observe(oddT0.Add(time.Duration(elapsed)*time.Second), "working", "working (9s)", true)
+		kind := short.Observe(oddT0.Add(time.Duration(elapsed)*time.Second), "working", "working (9s)", true)
 		if kind != "" {
 			t.Fatalf("at %ds of a 4m59s run = %q, want no count", elapsed, kind)
 		}
@@ -282,28 +282,28 @@ func TestOddMinSpacing(t *testing.T) {
 	if oddMinSpacing != 25*time.Second {
 		t.Fatalf("oddMinSpacing = %v, want 25s (proposal inside the design, architect BLOCKING 2)", oddMinSpacing)
 	}
-	o1 := strings.Join(oddPunctuationLines(oddTailLines), "\n")
+	o1 := strings.Join(oddPunctuationLines(TailLines), "\n")
 
 	// Ticks every 5 s: the detector takes the ones at 0, 25 and 50 s.
-	var s oddState
+	var s State
 	var counted []string
 	for elapsed := 0; elapsed <= 60; elapsed += 5 {
-		kind := s.observe(oddT0.Add(time.Duration(elapsed)*time.Second), "working", o1, true)
+		kind := s.Observe(oddT0.Add(time.Duration(elapsed)*time.Second), "working", o1, true)
 		if kind != "" {
 			counted = append(counted, fmt.Sprintf("%ds: %s", elapsed, kind))
 		}
 	}
-	if len(counted) != 1 || counted[0] != "50s: "+oddDegenerate {
-		t.Fatalf("counts at 5 s spacing = %v, want [50s: %s]", counted, oddDegenerate)
+	if len(counted) != 1 || counted[0] != "50s: "+Degenerate {
+		t.Fatalf("counts at 5 s spacing = %v, want [50s: %s]", counted, Degenerate)
 	}
 
 	// The same tail on ticks at 0, 30 and 60 s counts on the third tick.
-	var spaced oddState
+	var spaced State
 	for i, elapsed := range []int{0, 30, 60} {
-		kind := spaced.observe(oddT0.Add(time.Duration(elapsed)*time.Second), "working", o1, true)
+		kind := spaced.Observe(oddT0.Add(time.Duration(elapsed)*time.Second), "working", o1, true)
 		want := ""
 		if elapsed == 60 {
-			want = oddDegenerate
+			want = Degenerate
 		}
 		if kind != want {
 			t.Fatalf("tick %d at %ds = %q, want %q", i+1, elapsed, kind, want)
@@ -312,17 +312,17 @@ func TestOddMinSpacing(t *testing.T) {
 
 	// One idle tick 5 s after a working tick resets at once, though the spacing
 	// would have skipped a working tick there.
-	var reset oddState
-	if kind := reset.observe(oddT0, "working", o1, true); kind != "" {
+	var reset State
+	if kind := reset.Observe(oddT0, "working", o1, true); kind != "" {
 		t.Fatalf("first tick = %q, want no count", kind)
 	}
-	if kind := reset.observe(oddT0.Add(5*time.Second), "idle", o1, true); kind != "" {
+	if kind := reset.Observe(oddT0.Add(5*time.Second), "idle", o1, true); kind != "" {
 		t.Fatalf("idle tick = %q, want no count", kind)
 	}
-	if kind := reset.observe(oddT0.Add(35*time.Second), "working", o1, true); kind != "" {
+	if kind := reset.Observe(oddT0.Add(35*time.Second), "working", o1, true); kind != "" {
 		t.Fatalf("working tick after the reset = %q, want no count", kind)
 	}
-	if kind := reset.observe(oddT0.Add(65*time.Second), "working", o1, true); kind != "" {
+	if kind := reset.Observe(oddT0.Add(65*time.Second), "working", o1, true); kind != "" {
 		t.Fatalf("second working tick after the reset = %q, want no count", kind)
 	}
 }
@@ -332,12 +332,12 @@ func TestOddHoldTicks(t *testing.T) {
 	if oddHoldTicks != 3 {
 		t.Fatalf("oddHoldTicks = %d, want 3 (design and D-565)", oddHoldTicks)
 	}
-	o1 := strings.Join(oddPunctuationLines(oddTailLines), "\n")
+	o1 := strings.Join(oddPunctuationLines(TailLines), "\n")
 	tails := []string{o1, o1, "a calm screen here", o1, o1, o1}
 	for i, kind := range oddRun(tails, 30*time.Second) {
 		want := ""
 		if i == 5 {
-			want = oddDegenerate
+			want = Degenerate
 		}
 		if kind != want {
 			t.Fatalf("tick %d = %q, want %q", i+1, kind, want)
@@ -348,7 +348,7 @@ func TestOddHoldTicks(t *testing.T) {
 // TestOddNotWorkingResets checks that a tick that is not a readable working one
 // clears the hold counts and the O3 clock, at once.
 func TestOddNotWorkingResets(t *testing.T) {
-	o1 := strings.Join(oddPunctuationLines(oddTailLines), "\n")
+	o1 := strings.Join(oddPunctuationLines(TailLines), "\n")
 	breaks := []struct {
 		name     string
 		status   string
@@ -360,10 +360,10 @@ func TestOddNotWorkingResets(t *testing.T) {
 		{"unreadable", "working", false},
 	}
 	for _, br := range breaks {
-		var s oddState
+		var s State
 		var counted []string
 		feed := func(step int, status string, readable bool) {
-			kind := s.observe(oddT0.Add(time.Duration(step)*30*time.Second), status, o1, readable)
+			kind := s.Observe(oddT0.Add(time.Duration(step)*30*time.Second), status, o1, readable)
 			if kind != "" {
 				counted = append(counted, kind)
 			}
@@ -380,14 +380,14 @@ func TestOddNotWorkingResets(t *testing.T) {
 
 	// The O3 clock restarts after the reset: a frozen screen with one idle tick
 	// at 3m00s counts first at 9m30s.
-	var s oddState
+	var s State
 	var counted []int
 	for elapsed := 0; elapsed <= 600; elapsed += 30 {
 		status := "working"
 		if elapsed == 180 {
 			status = "idle"
 		}
-		kind := s.observe(oddT0.Add(time.Duration(elapsed)*time.Second), status, "same frozen screen", true)
+		kind := s.Observe(oddT0.Add(time.Duration(elapsed)*time.Second), status, "same frozen screen", true)
 		if kind != "" {
 			counted = append(counted, elapsed)
 		}
@@ -400,12 +400,12 @@ func TestOddNotWorkingResets(t *testing.T) {
 // TestOddResetsAfterSighting checks that a count clears the memory, so the next
 // count needs a fresh build-up and O3 never counts on an O1 screen.
 func TestOddResetsAfterSighting(t *testing.T) {
-	o1 := strings.Join(oddPunctuationLines(oddTailLines), "\n")
+	o1 := strings.Join(oddPunctuationLines(TailLines), "\n")
 	got := oddRun(oddRepeated(o1, 6), 30*time.Second)
 	for i, kind := range got {
 		want := ""
 		if i == 2 || i == 5 {
-			want = oddDegenerate
+			want = Degenerate
 		}
 		if kind != want {
 			t.Fatalf("tick %d = %q, want %q", i+1, kind, want)
@@ -414,8 +414,8 @@ func TestOddResetsAfterSighting(t *testing.T) {
 	// The same static screen for 8 minutes: each O1 count restarts the O3 clock,
 	// so O3 never counts on it.
 	for i, kind := range oddRun(oddRepeated(o1, 17), 30*time.Second) {
-		if kind == oddFrozen {
-			t.Fatalf("tick %d = %q on an O1 screen, want no %q", i+1, kind, oddFrozen)
+		if kind == Frozen {
+			t.Fatalf("tick %d = %q on an O1 screen, want no %q", i+1, kind, Frozen)
 		}
 	}
 }

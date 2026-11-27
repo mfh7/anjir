@@ -2,7 +2,7 @@ package loop
 
 // The odd check of the seat panes (D-563, D-565, DEGEN1c1) and its action
 // (DEGEN1c2). The observer runs the same detector on the manager and the
-// architect pane that it runs on every run pane (odd.go), with the same reads:
+// architect pane that it runs on every run pane (package odd), with the same reads:
 // the pane state every tick, and its tail only while the pane works. What it
 // finds is reported in TickResult.SeatOdd, and each sighting is handed to the
 // seat observer, which notices it and, for O1 and O2, may send an Escape
@@ -13,13 +13,14 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop/internal/odd"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop/internal/seat"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 )
 
 // SeatOddSighting is one odd behaviour that counted on one seat pane on this
-// tick: the seat, its pane and the kind (oddDegenerate, oddCycling or
-// oddFrozen). actSeatOdd turns each sighting into one seat.OddNotice.
+// tick: the seat, its pane and the kind (odd.Degenerate, odd.Cycling or
+// odd.Frozen). actSeatOdd turns each sighting into one seat.OddNotice.
 type SeatOddSighting struct {
 	Seat string
 	Pane string
@@ -31,7 +32,7 @@ type SeatOddSighting struct {
 // pane is a new screen. It lives in memory only, like the run memory.
 type seatOddMemory struct {
 	pane string
-	odd  oddState
+	odd  odd.State
 }
 
 // observeSeatOdd runs the odd detector on every seat pane whose setting is set
@@ -76,7 +77,7 @@ func (o *Observer) observeSeatOdd(ctx context.Context, now time.Time, warnings *
 			mem = &seatOddMemory{pane: sp.Pane}
 			o.seatOdd[sp.Seat] = mem
 		}
-		if kind := mem.odd.observe(now, status, tail, tailErr == nil); kind != "" {
+		if kind := mem.odd.Observe(now, status, tail, tailErr == nil); kind != "" {
 			out = append(out, SeatOddSighting{Seat: sp.Seat, Pane: sp.Pane, Kind: kind})
 		}
 	}
@@ -95,12 +96,12 @@ func (o *Observer) observeSeatOdd(ctx context.Context, now time.Time, warnings *
 // import the watchdog package that names it. A sighting with an unknown kind is
 // skipped, so no row exists that a reader could not match, and O3 is marked as
 // the notice-only kind (D-623).
-func (o *Observer) actSeatOdd(ctx context.Context, now time.Time, odd []SeatOddSighting, warnings *[]string) {
-	if len(odd) == 0 {
+func (o *Observer) actSeatOdd(ctx context.Context, now time.Time, sightings []SeatOddSighting, warnings *[]string) {
+	if len(sightings) == 0 {
 		return
 	}
-	notices := make([]seat.OddNotice, 0, len(odd))
-	for _, s := range odd {
+	notices := make([]seat.OddNotice, 0, len(sightings))
+	for _, s := range sightings {
 		what, known := oddWhat(s.Kind)
 		if !known {
 			continue
@@ -111,7 +112,7 @@ func (o *Observer) actSeatOdd(ctx context.Context, now time.Time, odd []SeatOddS
 			Kind:         s.Kind,
 			What:         what,
 			Mark:         watchdog.EventOdd + " " + s.Pane + " " + s.Kind + ": " + what,
-			MayInterrupt: s.Kind != oddFrozen,
+			MayInterrupt: s.Kind != odd.Frozen,
 		})
 	}
 	o.seats.ActOdd(ctx, now, notices, warnings)

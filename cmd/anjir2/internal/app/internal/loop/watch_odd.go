@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop/internal/odd"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
@@ -23,11 +24,11 @@ import (
 // oddWhat is the text a mark carries for a kind, as the design names it.
 func oddWhat(kind string) (string, bool) {
 	switch kind {
-	case oddDegenerate:
+	case odd.Degenerate:
 		return "degenerate output", true
-	case oddCycling:
+	case odd.Cycling:
 		return "cycling screen", true
-	case oddFrozen:
+	case odd.Frozen:
 		return "frozen behind a timer", true
 	}
 	return "", false
