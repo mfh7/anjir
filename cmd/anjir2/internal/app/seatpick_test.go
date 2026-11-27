@@ -220,6 +220,9 @@ func TestSetKeysOfWriterSeats(t *testing.T) {
 		if strings.HasSuffix(key, "claude-home") {
 			value = filepath.Join(repo, "home")
 		}
+		if strings.HasSuffix(key, ".harness") {
+			value = "pi"
+		}
 		if err := a.Set(repo, key, value); err != nil {
 			t.Errorf("Set %s: %v", key, err)
 		}

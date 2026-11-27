@@ -271,6 +271,9 @@ func (a *App) Set(repo, key, value string) error {
 			return err
 		}
 	}
+	if err := a.checkHarnessValue(key, value); err != nil {
+		return err
+	}
 	if key == watchdogSettingKey {
 		switch value {
 		case watchdog.ModeOn, watchdog.ModeDryRun, watchdog.ModeOff:
