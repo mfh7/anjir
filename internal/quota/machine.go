@@ -36,8 +36,9 @@ type Line struct {
 }
 
 // MachineLanes is v1's fixed lane order (quota_lib.py:872), so positional
-// readers keep working.
-var MachineLanes = []string{"claude", "chatgpt", "kenari", "zai"}
+// readers keep working; v1's "chatgpt" lane is named "openai", the provider's
+// own name.
+var MachineLanes = []string{"claude", "openai", "kenari", "zai"}
 
 // String renders the line in v1's machine form. A value whose Has flag is
 // false, an empty Account or Source, and a zero time print `-`; the reason

@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mfh7/anjir/v2/internal/quota/internal/chatgpt"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/claude"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/httpget"
+	"github.com/mfh7/anjir/v2/internal/quota/internal/openai"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/provtable"
 )
 
@@ -55,7 +55,7 @@ func TestParseMatchesTodaysParsers(t *testing.T) {
 	})
 
 	var want []Window
-	ow, err := chatgpt.Parse([]byte(openaiBody))
+	ow, err := openai.Parse([]byte(openaiBody))
 	if err != nil {
 		t.Fatal(err)
 	}

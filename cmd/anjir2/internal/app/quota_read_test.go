@@ -149,7 +149,7 @@ func TestDefaultQuotaStaleWarning(t *testing.T) {
 	b.Now = func() time.Time { return readAt }
 	b.Fetchers = map[string]quota.Fetcher{"openai": func(context.Context, quota.Credential) ([]quota.Line, error) {
 		return []quota.Line{
-			{Lane: "chatgpt", Window: "5h", UsedPct: 40, HasUsedPct: true, ReadAt: readAt, Resets: readAt.Add(time.Hour), Source: "rollout"},
+			{Lane: "openai", Window: "5h", UsedPct: 40, HasUsedPct: true, ReadAt: readAt, Resets: readAt.Add(time.Hour), Source: "rollout"},
 		}, nil
 	}}
 

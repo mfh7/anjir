@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mfh7/anjir/v2/internal/quota/internal/chatgpt"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/claude"
+	"github.com/mfh7/anjir/v2/internal/quota/internal/openai"
 )
 
 func TestDefaultsMatchTodaysFetchers(t *testing.T) {
@@ -23,7 +23,7 @@ func TestDefaultsMatchTodaysFetchers(t *testing.T) {
 		headers   map[string]string
 	}{
 		"anthropic": {"claude", claude.URL, map[string]string{"Authorization": "Bearer {token}"}},
-		"openai":    {"chatgpt", chatgpt.URL, map[string]string{"Authorization": "Bearer {token}", "ChatGPT-Account-Id": "{account_id}"}},
+		"openai":    {"openai", openai.URL, map[string]string{"Authorization": "Bearer {token}", "ChatGPT-Account-Id": "{account_id}"}},
 		"kenari":    {"kenari", "https://kenari.id/v1/account/quota", map[string]string{"authorization": "Bearer {token}"}},
 		"zai":       {"zai", "https://api.z.ai/api/monitor/usage/quota/limit", map[string]string{"Authorization": "{token}"}},
 	}
@@ -281,5 +281,38 @@ func TestValidateCmdProvider(t *testing.T) {
 	got, warnings, err := Load(writeQuota(t, "[provider.acme]\nlane = \"acme\"\ncmd = \"/bin/quota-acme\"\n"))
 	if err != nil || warnings != nil || got["acme"].Cmd != "/bin/quota-acme" || got["acme"].URL != "" {
 		t.Fatalf("Load: %+v %v %v", got["acme"], warnings, err)
+	}
+}
+
+// TestLoadReadsOldOpenAILane: a user [provider.openai] table written while the
+// lane was named chatgpt is kept, read as lane openai, with one warning that
+// names the new lane; any other table naming chatgpt is a lane of its own.
+func TestLoadReadsOldOpenAILane(t *testing.T) {
+	path := writeQuota(t, `[provider.openai]
+lane = "chatgpt"
+url = "https://o.example/usage"
+window = [{ path = "w", name = "5h" }]
+used_pct = "p"
+`)
+	got, warnings, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if o := got["openai"]; o.Lane != "openai" || o.URL != "https://o.example/usage" {
+		t.Errorf("openai = %+v, want the user table with lane openai", o)
+	}
+	want := []string{path + `: [provider.openai] lane "chatgpt" is read as "openai"; write lane = "openai"`}
+	if !reflect.DeepEqual(warnings, want) {
+		t.Errorf("warnings = %q, want %q", warnings, want)
+	}
+	path = writeQuota(t, `[provider.acme]
+lane = "chatgpt"
+url = "https://acme.example/usage"
+window = [{ path = "w", name = "5h" }]
+used_pct = "p"
+`)
+	got, warnings, err = Load(path)
+	if err != nil || warnings != nil || got["acme"].Lane != "chatgpt" {
+		t.Errorf("acme: lane %q, warnings %q, err %v; want lane chatgpt, no warning", got["acme"].Lane, warnings, err)
 	}
 }

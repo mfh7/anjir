@@ -270,7 +270,7 @@ func TestDefaultOpenAIReadsTheTable(t *testing.T) {
 	for _, l := range lines {
 		got = append(got, fmt.Sprintf("%s %s %g %s", l.Lane, l.Window, l.UsedPct, l.Source))
 	}
-	want := []string{"chatgpt 5h 40 api", "chatgpt 1wk 70.5 api"}
+	want := []string{"openai 5h 40 api", "openai 1wk 70.5 api"}
 	seen := []string{"https://chatgpt.com/backend-api/wham/usage Bearer o-key acct-1"}
 	if !slices.Equal(got, want) || !slices.Equal(rt.seen, seen) {
 		t.Errorf("lines %q, requests %q; want %q and %q", got, rt.seen, want, seen)

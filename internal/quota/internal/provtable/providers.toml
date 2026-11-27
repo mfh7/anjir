@@ -11,7 +11,7 @@ resets = "resets_at"
 resets_format = "rfc3339"
 
 [provider.openai]
-lane = "chatgpt"
+lane = "openai"
 url = "https://chatgpt.com/backend-api/wham/usage"
 headers = { Authorization = "Bearer {token}", ChatGPT-Account-Id = "{account_id}" }
 window = [

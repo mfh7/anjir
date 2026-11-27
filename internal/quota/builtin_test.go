@@ -133,8 +133,8 @@ func TestBuiltinStaleNoteOnce(t *testing.T) {
 	reading := func(source string) Fetcher {
 		return func(_ context.Context, c Credential) ([]Line, error) {
 			return []Line{
-				{Lane: "chatgpt", Account: c.Account, Window: "5h", UsedPct: 40, HasUsedPct: true, ReadAt: testNow, Resets: testNow.Add(time.Hour), Source: source},
-				{Lane: "chatgpt", Account: c.Account, Window: "1wk", UsedPct: 70.5, HasUsedPct: true, ReadAt: testNow, Resets: testNow.Add(time.Hour), Source: source},
+				{Lane: "openai", Account: c.Account, Window: "5h", UsedPct: 40, HasUsedPct: true, ReadAt: testNow, Resets: testNow.Add(time.Hour), Source: source},
+				{Lane: "openai", Account: c.Account, Window: "1wk", UsedPct: 70.5, HasUsedPct: true, ReadAt: testNow, Resets: testNow.Add(time.Hour), Source: source},
 			}, nil
 		}
 	}

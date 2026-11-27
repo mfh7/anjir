@@ -144,6 +144,12 @@ func Load(path string) (map[string]Provider, []string, error) {
 	for _, name := range slices.Sorted(maps.Keys(tables)) {
 		p := Provider{Name: name}
 		err := md.PrimitiveDecode(tables[name], &p)
+		if err == nil && name == "openai" && p.Lane == oldOpenAILane {
+			// The openai lane was named chatgpt; a table written then keeps
+			// working, with a warning that names the new lane.
+			p.Lane = defaults[name].Lane
+			warnings = append(warnings, fmt.Sprintf("%s: [provider.openai] lane %q is read as %q; write lane = %q", path, oldOpenAILane, p.Lane, p.Lane))
+		}
 		if err == nil {
 			err = check(out, p)
 		}
@@ -166,6 +172,9 @@ func Load(path string) (map[string]Provider, []string, error) {
 	}
 	return out, warnings, nil
 }
+
+// oldOpenAILane is the openai provider's former lane name.
+const oldOpenAILane = "chatgpt"
 
 var (
 	// laneRe and windowRe keep a name safe inside a machine line.

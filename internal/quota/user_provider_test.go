@@ -78,7 +78,7 @@ func TestNewBuiltinReadsUserProvider(t *testing.T) {
 			acme = append(acme, fmt.Sprintf("%s %s %g %s", l.Account, l.Window, l.UsedPct, l.Source))
 		}
 	}
-	if want := []string{"claude", "chatgpt", "kenari", "zai", "acme"}; !slices.Equal(lanes, want) {
+	if want := []string{"claude", "openai", "kenari", "zai", "acme"}; !slices.Equal(lanes, want) {
 		t.Errorf("lanes = %v, want %v", lanes, want)
 	}
 	if want := []string{"pi 5h 12 api"}; !slices.Equal(acme, want) {

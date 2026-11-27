@@ -45,7 +45,7 @@ var lastLaneBlock = func(l *ledger.Ledger, harness, model string) (time.Time, st
 // the block was cleared and uses the lane as free.
 //
 // A known limit: a provider can refuse while its window reads ok (D-693:
-// chatgpt read 1 percent used while it answered "Subscription Sharing"); then
+// openai read 1 percent used while it answered "Subscription Sharing"); then
 // the lane blocks again, a new block is recorded, and the round moves on as
 // after any live block.
 func (d Deps) laneBlocks(ctx context.Context, id string, lanes []Lane, named string) (map[string]laneBlock, laneBlock, bool, []laneClear) {

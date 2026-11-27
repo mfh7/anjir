@@ -27,10 +27,10 @@ func TestLineStringV1Forms(t *testing.T) {
 		},
 		{
 			// quota_lib.py:904 _chatgpt_lines with a rollout reading
-			name: "chatgpt rollout",
-			line: Line{Lane: "chatgpt", Account: "-", Window: "1wk", UsedPct: 12.5, HasUsedPct: true,
+			name: "openai rollout",
+			line: Line{Lane: "openai", Account: "-", Window: "1wk", UsedPct: 12.5, HasUsedPct: true,
 				ReadAt: readAt, Source: "rollout", State: "stale"},
-			want: "lane=chatgpt account=- window=1wk used_pct=12.5 resets=- read_at=2026-11-22T04:00:00Z source=rollout state=stale",
+			want: "lane=openai account=- window=1wk used_pct=12.5 resets=- read_at=2026-11-22T04:00:00Z source=rollout state=stale",
 		},
 		{
 			// quota_lib.py:914 _kenari_lines
@@ -48,10 +48,10 @@ func TestLineStringV1Forms(t *testing.T) {
 		},
 		{
 			// M1 multi-harness extension: v1 hardcodes account=- on chatgpt.
-			name: "chatgpt with account",
-			line: Line{Lane: "chatgpt", Account: "pi", Window: "5h", UsedPct: 80, HasUsedPct: true,
+			name: "openai with account",
+			line: Line{Lane: "openai", Account: "pi", Window: "5h", UsedPct: 80, HasUsedPct: true,
 				Resets: resets, ReadAt: readAt, Source: "api", State: "ok"},
-			want: "lane=chatgpt account=pi window=5h used_pct=80.0 resets=2026-11-22T05:00:00Z read_at=2026-11-22T04:00:00Z source=api state=ok",
+			want: "lane=openai account=pi window=5h used_pct=80.0 resets=2026-11-22T05:00:00Z read_at=2026-11-22T04:00:00Z source=api state=ok",
 		},
 		{
 			// M1 multi-harness extension: v1 hardcodes account=- on kenari.
@@ -123,9 +123,9 @@ func TestFailedLineV1Forms(t *testing.T) {
 			want: "lane=claude account=- window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=no-reader",
 		},
 		{
-			name: "chatgpt",
-			lane: "chatgpt",
-			want: "lane=chatgpt account=- window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=no-reader",
+			name: "openai",
+			lane: "openai",
+			want: "lane=openai account=- window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=no-reader",
 		},
 		{
 			name: "kenari",

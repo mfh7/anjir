@@ -21,13 +21,13 @@ func Provider(lane config.Lane) string {
 	return ""
 }
 
-// MachineLane maps a provider to v1's lane name, "" when it has none.
+// MachineLane maps a provider to its quota lane name, "" when it has none.
 func MachineLane(provider string) string {
 	switch provider {
 	case "anthropic":
 		return "claude"
 	case "openai":
-		return "chatgpt"
+		return "openai"
 	case "kenari":
 		return "kenari"
 	case "zai":

@@ -58,7 +58,7 @@ func TestQuotaMachineNoReaders(t *testing.T) {
 	quotaHome(t, "")
 	code, out, errOut := executeBoth(t, "quota", "--machine")
 	want := ""
-	for _, l := range []string{"claude", "chatgpt", "kenari", "zai"} {
+	for _, l := range []string{"claude", "openai", "kenari", "zai"} {
 		want += quotaFailed(l) + "\n"
 	}
 	if code != 3 || out != want || errOut != "" {
@@ -77,9 +77,9 @@ func quotaFailed(lane string) string {
 		return "lane=kenari account=pi window=5h used_pct=- remaining_rp=- resets=- read_at=- source=- state=unknown reason=no-key"
 	case "zai":
 		return "lane=zai account=pi window=5h used=- limit=- resets=- read_at=- source=- state=unknown reason=no-key"
-	case "chatgpt":
-		return "lane=chatgpt account=codex window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=no-key\n" +
-			"lane=chatgpt account=pi window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=no-key"
+	case "openai":
+		return "lane=openai account=codex window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=no-key\n" +
+			"lane=openai account=pi window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=no-key"
 	}
 	return "lane=" + lane + " account=- window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=no-reader"
 }
@@ -92,7 +92,7 @@ func TestQuotaPlainAndUsage(t *testing.T) {
 	// three no-key ones.
 	if code != 0 || strings.Count(out, "unreadable (no-reader)") != 0 ||
 		strings.Count(out, "pi: unreadable (no-key)") != 3 ||
-		strings.Count(out, "chatgpt codex: unreadable (no-key)") != 1 ||
+		strings.Count(out, "openai codex: unreadable (no-key)") != 1 ||
 		!strings.HasPrefix(out, "claude claude:a: unreadable (no-key)") {
 		t.Errorf("plain: code %d out %q", code, out)
 	}

@@ -1,4 +1,4 @@
-package chatgpt
+package openai
 
 import (
 	"os"

@@ -312,8 +312,8 @@ func TestOpenAIFetcherLines(t *testing.T) {
 		t.Fatalf("windows = %v, want 5h and 1wk", lines)
 	}
 	five := lines[0]
-	if five.Lane != "chatgpt" || five.Account != "pi" || five.Source != "api" || !five.HasUsedPct || five.UsedPct != 40 {
-		t.Fatalf("line = %+v, want lane chatgpt, account pi, source api, used_pct 40", five)
+	if five.Lane != "openai" || five.Account != "pi" || five.Source != "api" || !five.HasUsedPct || five.UsedPct != 40 {
+		t.Fatalf("line = %+v, want lane openai, account pi, source api, used_pct 40", five)
 	}
 	if five.ReadAt.IsZero() {
 		t.Fatal("ReadAt is zero, want the time of the read")
@@ -321,7 +321,7 @@ func TestOpenAIFetcherLines(t *testing.T) {
 
 	line := judge(lines, testNow)[0]
 	line.ReadAt = testNow
-	want := "lane=chatgpt account=pi window=5h used_pct=40.0 resets=2026-12-01T00:00:00Z read_at=2026-11-22T04:00:00Z source=api state=ok"
+	want := "lane=openai account=pi window=5h used_pct=40.0 resets=2026-12-01T00:00:00Z read_at=2026-11-22T04:00:00Z source=api state=ok"
 	if got := line.String(); got != want {
 		t.Fatalf("String() = %q, want %q", got, want)
 	}
@@ -579,7 +579,7 @@ func TestNewBuiltinReadsOpenAILanes(t *testing.T) {
 	m := openAIBuiltin(home, srv, "")
 	var rows []Line
 	for _, l := range m.Machine(ctx) {
-		if l.Lane == "chatgpt" && l.Window == "5h" {
+		if l.Lane == "openai" && l.Window == "5h" {
 			rows = append(rows, l)
 		}
 	}
@@ -595,7 +595,7 @@ func TestNewBuiltinReadsOpenAILanes(t *testing.T) {
 
 	borrowed := rows[1]
 	borrowed.ReadAt = testNow
-	want := "lane=chatgpt account=pi:codex-login window=5h used_pct=40.0 resets=2026-12-01T00:00:00Z read_at=2026-11-22T04:00:00Z source=api state=ok"
+	want := "lane=openai account=pi:codex-login window=5h used_pct=40.0 resets=2026-12-01T00:00:00Z read_at=2026-11-22T04:00:00Z source=api state=ok"
 	if got := borrowed.String(); got != want {
 		t.Fatalf("String() = %q, want %q", got, want)
 	}
@@ -638,8 +638,8 @@ func TestNewBuiltinReadsClaudeLane(t *testing.T) {
 	wantRows := []string{
 		"claude/claude:a/5h/",
 		"claude/claude:a/1wk/",
-		"chatgpt/codex/5h/no-key",
-		"chatgpt/pi/5h/no-key",
+		"openai/codex/5h/no-key",
+		"openai/pi/5h/no-key",
 		"kenari/pi/5h/no-key",
 		"zai/pi/5h/no-key",
 	}
@@ -726,15 +726,15 @@ func TestNewBuiltinPiLaneCodexLogin401(t *testing.T) {
 
 	var failed *Line
 	for _, l := range b.Machine(ctx) {
-		if l.Lane == "chatgpt" && l.Account == "pi:codex-login" && l.Window == "5h" {
+		if l.Lane == "openai" && l.Account == "pi:codex-login" && l.Window == "5h" {
 			row := l
 			failed = &row
 		}
 	}
 	if failed == nil {
-		t.Fatal("no chatgpt row on account pi:codex-login")
+		t.Fatal("no openai row on account pi:codex-login")
 	}
-	want := `lane=chatgpt account=pi:codex-login window=5h used_pct=- resets=- read_at=- source=- state=unknown reason="HTTP 401"`
+	want := `lane=openai account=pi:codex-login window=5h used_pct=- resets=- read_at=- source=- state=unknown reason="HTTP 401"`
 	if got := failed.String(); got != want {
 		t.Fatalf("String() = %q, want %q", got, want)
 	}
@@ -820,7 +820,7 @@ func TestNewBuiltinPiLaneOwnEntry(t *testing.T) {
 	m.Fetchers = map[string]Fetcher{"openai": OpenAIFetcher(own.srv.Client(), own.srv.URL, "")}
 	var piRow *Line
 	for _, l := range m.Machine(ctx) {
-		if l.Lane == "chatgpt" && l.Account == "pi" && l.Window == "5h" {
+		if l.Lane == "openai" && l.Account == "pi" && l.Window == "5h" {
 			row := l
 			piRow = &row
 		}
@@ -881,7 +881,7 @@ func TestNewBuiltinPiLaneCodexLoginBroken(t *testing.T) {
 
 	var row *Line
 	for _, l := range b.Machine(ctx) {
-		if l.Lane == "chatgpt" && l.Account == "pi:codex-login" && l.Window == "5h" {
+		if l.Lane == "openai" && l.Account == "pi:codex-login" && l.Window == "5h" {
 			failed := l
 			row = &failed
 		}
@@ -947,7 +947,7 @@ func TestNewBuiltinCodexTableIsolation(t *testing.T) {
 	m := builtin()
 	var rows []Line
 	for _, l := range m.Machine(ctx) {
-		if l.Lane == "chatgpt" && l.Window == "5h" {
+		if l.Lane == "openai" && l.Window == "5h" {
 			rows = append(rows, l)
 		}
 	}
@@ -996,7 +996,7 @@ func TestNewBuiltinPiTableAccountID(t *testing.T) {
 	b = builtin()
 	var five []Line
 	for _, l := range b.Machine(ctx) {
-		if l.Lane == "chatgpt" && l.Window == "5h" {
+		if l.Lane == "openai" && l.Window == "5h" {
 			five = append(five, l)
 		}
 	}
@@ -1010,7 +1010,7 @@ func TestNewBuiltinPiTableAccountID(t *testing.T) {
 		}
 	}
 	if !seenPi {
-		t.Fatalf("rows = %+v, want a chatgpt 5h row on account pi", five)
+		t.Fatalf("rows = %+v, want a openai 5h row on account pi", five)
 	}
 	found := false
 	for _, c := range srv.seen() {

@@ -34,7 +34,7 @@ func TestProviderMap(t *testing.T) {
 		lane     string
 	}{
 		{"anthropic", "claude"},
-		{"openai", "chatgpt"},
+		{"openai", "openai"},
 		{"kenari", "kenari"},
 		{"zai", "zai"},
 		{"deepseek", ""},

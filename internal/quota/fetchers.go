@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/mfh7/anjir/v2/internal/quota/internal/chatgpt"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/claude"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/httpget"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/liveness"
+	"github.com/mfh7/anjir/v2/internal/quota/internal/openai"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/provtable"
 )
 
@@ -19,7 +19,7 @@ import (
 // means httpget's client with a 15 second timeout.
 func OpenAIFetcher(client *http.Client, url, sessions string) Fetcher {
 	return codexRollout(func(ctx context.Context, c Credential) ([]Line, error) {
-		windows, err := chatgpt.Read(ctx, client, url, c.Token, c.AccountID)
+		windows, err := openai.Read(ctx, client, url, c.Token, c.AccountID)
 		if err != nil {
 			return nil, err
 		}
@@ -37,7 +37,7 @@ func codexRollout(api Fetcher, sessions string) Fetcher {
 		if err == nil || c.Harness != "codex" || sessions == "" {
 			return lines, err
 		}
-		windows, readAt, rolloutErr := chatgpt.ReadRollout(sessions)
+		windows, readAt, rolloutErr := openai.ReadRollout(sessions)
 		if rolloutErr != nil {
 			if errors.Is(rolloutErr, httpget.ErrShape) {
 				return nil, rolloutErr
@@ -48,12 +48,12 @@ func codexRollout(api Fetcher, sessions string) Fetcher {
 	}
 }
 
-// openAILines turns the windows of one read into lines of the chatgpt lane.
-func openAILines(windows []chatgpt.Window, account string, readAt time.Time, source string) []Line {
+// openAILines turns the windows of one read into lines of the openai lane.
+func openAILines(windows []openai.Window, account string, readAt time.Time, source string) []Line {
 	lines := make([]Line, 0, len(windows))
 	for _, w := range windows {
 		lines = append(lines, Line{
-			Lane:       "chatgpt",
+			Lane:       "openai",
 			Account:    account,
 			Window:     w.Name,
 			UsedPct:    w.UsedPct,

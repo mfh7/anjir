@@ -22,7 +22,7 @@ const apiErrorPrefix = "api error: "
 type Provider struct {
 	Model string
 	// Lane is the quota lane of the model's newest run, the name anjir2 quota
-	// prints ("claude", "chatgpt", "kenari", "zai"); the model's provider part,
+	// prints ("claude", "openai", "kenari", "zai"); the model's provider part,
 	// or the model itself, when the run maps to no lane.
 	Lane string
 	// Cap is max_changed_lines of the model's [models] table; 0 means no cap,

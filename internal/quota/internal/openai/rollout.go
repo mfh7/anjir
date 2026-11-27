@@ -1,4 +1,4 @@
-package chatgpt
+package openai
 
 import (
 	"bufio"
@@ -202,7 +202,7 @@ func rolloutMinutes(raw json.RawMessage, def int) (int, bool) {
 	}
 }
 
-// rolloutUsedPercent is the required measurement of a rollout window. chatgpt.go's
+// rolloutUsedPercent is the required measurement of a rollout window. openai.go's
 // usedPercent carries the codex usage wording; this one carries v1's rollout one.
 func rolloutUsedPercent(raw json.RawMessage) (float64, error) {
 	if len(raw) == 0 {

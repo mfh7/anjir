@@ -357,8 +357,8 @@ func TestBuiltinMachineSkipsNotUsable(t *testing.T) {
 		return out
 	}
 	noKey := []string{
-		"chatgpt/codex/5h/no-key",
-		"chatgpt/pi/5h/no-key",
+		"openai/codex/5h/no-key",
+		"openai/pi/5h/no-key",
 		"kenari/pi/5h/no-key",
 		"zai/pi/5h/no-key",
 	}

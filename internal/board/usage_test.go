@@ -104,7 +104,7 @@ func TestBuildReadsUsageOnlyWithProviders(t *testing.T) {
 
 // TestProviderLaneFromNewestRun: a provider's Lane is the quota lane anjir2
 // quota prints for its newest run: the claude harness gives "claude", an
-// openai model "chatgpt", kenari and zai their own; a model with no lane keeps
+// openai model "openai", kenari and zai their own; a model with no lane keeps
 // its provider part, or itself when it has none; the newest run decides.
 func TestProviderLaneFromNewestRun(t *testing.T) {
 	at := func(h int) string { return time.Date(2026, 11, 21, 23, h, 0, 0, time.UTC).Format(time.RFC3339Nano) }
@@ -119,7 +119,7 @@ func TestProviderLaneFromNewestRun(t *testing.T) {
 		provRun(8, "T-1", "code-writer", "claude", "gpt-x", "done", at(15), at(16), ""),
 	}}
 	want := map[string]string{
-		"opus": "claude", "openai/gpt-6.1-sol": "chatgpt", "kenari/deepseek-v4-1-flash": "kenari",
+		"opus": "claude", "openai/gpt-6.1-sol": "openai", "kenari/deepseek-v4-1-flash": "kenari",
 		"zai/glm-5.3": "zai", "other/model": "other", "plain": "plain", "gpt-x": "claude",
 	}
 	got := providersOf(runs, nil, mainNow)

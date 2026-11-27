@@ -95,7 +95,7 @@ func TestNewBuiltinReadsCmdProvider(t *testing.T) {
 			acme = append(acme, fmt.Sprintf("%s %s %g %s %s", l.Account, l.Window, l.UsedPct, l.Source, l.State))
 		}
 	}
-	if want := []string{"claude", "chatgpt", "kenari", "zai", "acme"}; !slices.Equal(lanes, want) {
+	if want := []string{"claude", "openai", "kenari", "zai", "acme"}; !slices.Equal(lanes, want) {
 		t.Errorf("lanes = %v, want %v", lanes, want)
 	}
 	if want := []string{"cmd acme-acme 25 cmd ok"}; !slices.Equal(acme, want) {

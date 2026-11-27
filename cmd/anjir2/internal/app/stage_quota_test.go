@@ -191,7 +191,7 @@ func TestStageQuotaReadsFresh(t *testing.T) {
 	b.Fetchers = map[string]quota.Fetcher{"openai": func(context.Context, quota.Credential) ([]quota.Line, error) {
 		fetches++
 		return []quota.Line{
-			{Lane: "chatgpt", Window: "5h", UsedPct: float64(used), HasUsedPct: true, ReadAt: readAt, Resets: readAt.Add(time.Hour), Source: "api"},
+			{Lane: "openai", Window: "5h", UsedPct: float64(used), HasUsedPct: true, ReadAt: readAt, Resets: readAt.Add(time.Hour), Source: "api"},
 		}, nil
 	}}
 	d := &defaultQuota{home: home, stderr: &stderr}

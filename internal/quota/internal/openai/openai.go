@@ -1,6 +1,6 @@
-// Package chatgpt reads the ChatGPT (openai) plan quota the way v1 does: a pure
+// Package openai reads the ChatGPT (openai) plan quota the way v1 does: a pure
 // GET of the usage endpoint, 0 tokens.
-package chatgpt
+package openai
 
 import (
 	"context"
