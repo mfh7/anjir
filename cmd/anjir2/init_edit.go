@@ -68,5 +68,52 @@ func editTestCmd(repo string, in *bufio.Reader, out io.Writer, width int) error 
 			return nil
 		}
 	}
-	return errors.New("no test command given; nothing written: run anjir2 init again and enter the command that runs this repository's tests")
+	return errNoTestCmd
+}
+
+// errNoTestCmd ends an edit of the test command after three blank lines.
+var errNoTestCmd = errors.New("no test command given; nothing written: run anjir2 init again and enter the command that runs this repository's tests")
+
+// initPickTestCmd offers the detected test command of a new project.toml on
+// an editable line when stdin is a terminal with raw input, and returns the
+// command to write. It returns "" (init detects and asks as before) in a
+// pipe, without raw input, when project.toml exists, or when nothing is
+// detected.
+func initPickTestCmd(repo string, in *bufio.Reader, out io.Writer, terminal bool) (string, error) {
+	if !terminal {
+		return "", nil
+	}
+	if _, err := os.Stat(filepath.Join(repo, config.StateDir, "project.toml")); err == nil {
+		return "", nil
+	}
+	detected := config.DetectTestCmd(repo)
+	if detected == "" {
+		return "", nil
+	}
+	restore, ok := initRawInput()
+	if !ok {
+		return "", nil
+	}
+	defer restore()
+	width, _ := term.Size(os.Stdin)
+	return pickTestCmd(detected, in, out, width)
+}
+
+// pickTestCmd shows the detected test command on an editable line of width
+// columns and returns the line. Esc, Ctrl-C or the end of input return the
+// detected command. A blank line is offered again, at most three times in
+// all; after the third it fails and nothing is written.
+func pickTestCmd(detected string, in *bufio.Reader, out io.Writer, width int) (string, error) {
+	prompt, value := "test_cmd: ", detected
+	for range 3 {
+		line, ok := term.EditLine(in, out, prompt, value, width)
+		if !ok {
+			return detected, nil
+		}
+		if line = strings.TrimSpace(line); line != "" {
+			return line, nil
+		}
+		prompt, value = "A test command is needed. test_cmd: ", ""
+	}
+	return "", errNoTestCmd
 }

@@ -66,8 +66,12 @@ func cmdInit(ctx context.Context, args []string) error {
 	if err := initEditTestCmd(repo, in, os.Stderr, initTerminal()); err != nil {
 		return err
 	}
+	testCmd, err := initPickTestCmd(repo, in, os.Stderr, initTerminal())
+	if err != nil {
+		return err
+	}
 	ap := app.New(app.Opts{})
-	p, err := ap.Init(repo, ask)
+	p, err := ap.InitWith(repo, testCmd, ask)
 	if err != nil {
 		return err
 	}

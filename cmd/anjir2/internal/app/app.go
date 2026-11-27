@@ -162,6 +162,12 @@ func New(opts Opts) *App {
 // start without a commit. When other changes are present Init prints the
 // commit hint to stderr.
 func (a *App) Init(repo string, ask func(string) (string, error)) (config.Project, error) {
+	return a.InitWith(repo, "", ask)
+}
+
+// InitWith is Init with a test command the caller chose (config.InitWith): a
+// non-blank testCmd is written in place of the detected one.
+func (a *App) InitWith(repo, testCmd string, ask func(string) (string, error)) (config.Project, error) {
 	if err := guardRepo(repo); err != nil {
 		return config.Project{}, err
 	}
@@ -173,7 +179,7 @@ func (a *App) Init(repo string, ask func(string) (string, error)) (config.Projec
 			return config.Project{}, err
 		}
 	}
-	p, err := config.Init(repo, ask)
+	p, err := config.InitWith(repo, testCmd, ask)
 	if err != nil {
 		return config.Project{}, err
 	}

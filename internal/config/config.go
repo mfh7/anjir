@@ -374,10 +374,21 @@ const maxTestCmdAsks = 3
 // maxTestCmdAsks times).
 // Returns the existing Project if the file already exists, or the newly created one.
 func Init(repoRoot string, ask func(prompt string) (string, error)) (Project, error) {
+	return InitWith(repoRoot, "", ask)
+}
+
+// InitWith is Init with a test command the caller chose: a non-blank testCmd
+// is written in place of the detected one. An existing file is kept: a blank
+// testCmd returns it as Init does; a non-blank one, chosen for a new file,
+// fails with errWrittenWhileAsking, so the choice is never dropped silently.
+func InitWith(repoRoot, testCmd string, ask func(prompt string) (string, error)) (Project, error) {
 	configPath := filepath.Join(repoRoot, StateDir, "project.toml")
 
 	// Check if file already exists
 	if _, err := os.Stat(configPath); err == nil {
+		if strings.TrimSpace(testCmd) != "" {
+			return Project{}, errWrittenWhileAsking(configPath)
+		}
 		// File exists, return existing config
 		return Load(repoRoot)
 	}
@@ -388,8 +399,9 @@ func Init(repoRoot string, ask func(prompt string) (string, error)) (Project, er
 		return Project{}, fmt.Errorf("failed to create %s directory: %w", StateDir, err)
 	}
 
-	// Detect test command
-	testCmd := DetectTestCmd(repoRoot)
+	if testCmd = strings.TrimSpace(testCmd); testCmd == "" {
+		testCmd = DetectTestCmd(repoRoot)
+	}
 
 	// If no test command detected, ask the user
 	if testCmd == "" {
@@ -423,7 +435,7 @@ func Init(repoRoot string, ask func(prompt string) (string, error)) (Project, er
 	// one was asking: it is never truncated.
 	f, err := os.OpenFile(configPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
 	if errors.Is(err, os.ErrExist) {
-		return Project{}, fmt.Errorf("%s was written while init was asking, perhaps by another anjir2 init; it is kept and this run wrote nothing", configPath)
+		return Project{}, errWrittenWhileAsking(configPath)
 	}
 	if err != nil {
 		return Project{}, fmt.Errorf("failed to create config file: %w", err)
@@ -444,6 +456,12 @@ func Init(repoRoot string, ask func(prompt string) (string, error)) (Project, er
 	}
 
 	return p, nil
+}
+
+// errWrittenWhileAsking reports a project.toml that appeared while init was
+// asking for its test command; the file is kept and nothing is written.
+func errWrittenWhileAsking(path string) error {
+	return fmt.Errorf("%s was written while init was asking, perhaps by another anjir2 init; it is kept and this run wrote nothing", path)
 }
 
 // expandTilde expands ~ to the user's home directory.
