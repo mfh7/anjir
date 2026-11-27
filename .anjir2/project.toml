@@ -32,7 +32,7 @@ effort = "medium"
 # Models that may review code (D-355, D-418: no Opus; D-426): every other code-reviewer model is refused
 # kenari/glm-5-3 left out of both reviewer lists by the user's order (2026-11-23): "ga ada glm jalan di kenari"
 [seats.code-reviewer]
-models = ["openai/gpt-6.1-sol", "zai/glm-5.3"]
+models = ["openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "zai/glm-5.3"]
 
 # Every zai/ model in the roster gets this not_during line (D-373).
 [models."zai/glm-5.3-flash"]
@@ -52,16 +52,16 @@ max_changed_lines = 600
 [seats.doc-writer]
 harness = "claude"
 model = "opus"
-# Sol joins the doc-writer list: the docs are written on Sol (D-1073)
-models = ["opus", "zai/glm-5.3", "openai/gpt-6.1-terra", "openai/gpt-6.1-sol"]
+# Sol joins the doc-writer list: the docs are written on Sol (D-1073); gpt-6.2-sol first (D-1394)
+models = ["openai/gpt-6.2-sol", "opus", "zai/glm-5.3", "openai/gpt-6.1-terra", "openai/gpt-6.1-sol"]
 
 # Lane of the doc-reviewer seat: the same as the code-reviewer lane, so its model differs
 # from the doc-writer's (opus). GLM 5.3 added as the Sol replacement, zai first outside peak hours (D-653).
 [seats.doc-reviewer]
 harness = "pi"
-model = "openai/gpt-6.1-sol"
+model = "openai/gpt-6.2-sol"
 # Opus joins the doc-reviewer list only; the docs are reviewed on Opus (D-1073)
-models = ["openai/gpt-6.1-sol", "zai/glm-5.3", "opus"]
+models = ["openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "zai/glm-5.3", "opus"]
 
 # The user's language (LANG1, D-370); the seats keep the default English (U-11)
 [language]
@@ -105,4 +105,8 @@ required = false
 # habis!"). quota_ask 1 asks only under 1 percent, and a lane at 0 percent is
 # skipped anyway, so no Sol lane asks.
 [models."openai/gpt-6.1-sol"]
+quota_ask = 1
+
+# The same standing yes covers the next Sol generation: same subscription, same quota (D-1394, D-1243).
+[models."openai/gpt-6.2-sol"]
 quota_ask = 1
