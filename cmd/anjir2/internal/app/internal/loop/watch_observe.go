@@ -321,6 +321,9 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 	// The notice of a seat whose pane is blocked on a dialog (D-75 Q2): once per
 	// episode, in every watchdog mode, and nothing when notify_cmd is empty.
 	o.seats.ObserveBlocked(ctx, now, &warnings)
+	// The wake of a manager wait-until mark whose time has come: one line per
+	// mark, in every watchdog mode, like the job notices.
+	o.seats.ObserveWake(ctx, now, &warnings)
 	// The odd detector on the seat panes (D-563, DEGEN1c1): the same detector
 	// the run panes get. Each sighting is then noticed and, for O1 and O2, may
 	// send an Escape (DEGEN1c2).

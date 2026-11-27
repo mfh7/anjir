@@ -122,7 +122,7 @@ moved and why.
 
 ## Results
 
-After a launch, end the turn. End every turn that waits on a ticket with `anjir2 wait T-n "<next step>"`; a turn that announces work does that work in the same turn (D-180). When a task ends, anjir2 sends one line to this pane: a line that starts with
+After a launch, end the turn. End every turn that waits on a ticket with `anjir2 wait T-n "<next step>"`; a turn that announces work does that work in the same turn (D-180). A turn whose next step waits on a time or on an outside event (another system, a quota reset, a long job) ends with `anjir2 wait --until HH:MM "<step>"`; at that time anjir2 types one line naming the step into this pane. When a task ends, anjir2 sends one line to this pane: a line that starts with
 "anjir2: T-n" (a done line or a stopped line). That line wakes the manager. Do not poll: waiting or polling in the foreground
 is forbidden, with no sleep loop, no repeated status call, and no waiting on a file. The only fallback, when a wait is unavoidable,
 is ONE command started in the background, if your harness can do that (in Claude Code: Bash with run_in_background set
