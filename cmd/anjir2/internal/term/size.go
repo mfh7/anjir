@@ -11,6 +11,14 @@ func Size(f *os.File) (width, height int) {
 	return sizeFrom(f, os.LookupEnv)
 }
 
+// IsTerminal reports whether f is a terminal: the kernel answers its size
+// query (isatty). A character device that is no terminal, such as /dev/null,
+// and a pipe are not; off unix nothing is.
+func IsTerminal(f *os.File) bool {
+	_, _, ok := winsize(f.Fd())
+	return ok
+}
+
 // sizeFrom is Size with the environment passed in, so the fallbacks are tested.
 func sizeFrom(f *os.File, env func(string) (string, bool)) (int, int) {
 	if w, h, ok := winsize(f.Fd()); ok && w > 0 && h > 0 {

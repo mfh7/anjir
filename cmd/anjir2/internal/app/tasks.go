@@ -259,6 +259,40 @@ const seatLabelTimeout = 10 * time.Second
 // the pane belongs to the repository; the store stands and one line on stderr
 // says why when it does not.
 func (a *App) Set(repo, key, value string) error {
+	if err := a.checkSet(repo, key, value); err != nil {
+		return err
+	}
+	l, err := ledgerFor(repo)
+	if err != nil {
+		return err
+	}
+	defer l.Close()
+	if err := l.SetSetting(key, value); err != nil {
+		return err
+	}
+	if key != architectPaneKey || value == "" {
+		return nil
+	}
+	// Set has no context, so the label and the stack get their own short one.
+	ctx, cancel := context.WithTimeout(context.Background(), seatLabelTimeout)
+	defer cancel()
+	hc := a.herdrClient(repo)
+	if err := hc.Owns(ctx, value); err != nil {
+		fmt.Fprintf(a.stderr(), "anjir2: architect pane not labelled: %v\n", err)
+		return nil
+	}
+	if err := hc.Rename(ctx, value, "architect"); err != nil {
+		fmt.Fprintf(a.stderr(), "anjir2: architect pane not labelled: %v\n", err)
+	}
+	// The architect belongs under the manager. Without a stored manager pane
+	// there is nowhere to put it: the first anjir2 run stacks it.
+	a.stackArchitectPane(ctx, hc, l, value)
+	return nil
+}
+
+// checkSet is every check Set makes before it stores key: the key, the seat,
+// the harness, the watchdog mode and the architect pane.
+func (a *App) checkSet(repo, key, value string) error {
 	if key == "" {
 		return errors.New("settings key is empty")
 	}
@@ -290,31 +324,6 @@ func (a *App) Set(repo, key, value string) error {
 			return fmt.Errorf("architect.pane value %q contains whitespace; pane ids have no whitespace", value)
 		}
 	}
-	l, err := ledgerFor(repo)
-	if err != nil {
-		return err
-	}
-	defer l.Close()
-	if err := l.SetSetting(key, value); err != nil {
-		return err
-	}
-	if key != architectPaneKey || value == "" {
-		return nil
-	}
-	// Set has no context, so the label and the stack get their own short one.
-	ctx, cancel := context.WithTimeout(context.Background(), seatLabelTimeout)
-	defer cancel()
-	hc := a.herdrClient(repo)
-	if err := hc.Owns(ctx, value); err != nil {
-		fmt.Fprintf(a.stderr(), "anjir2: architect pane not labelled: %v\n", err)
-		return nil
-	}
-	if err := hc.Rename(ctx, value, "architect"); err != nil {
-		fmt.Fprintf(a.stderr(), "anjir2: architect pane not labelled: %v\n", err)
-	}
-	// The architect belongs under the manager. Without a stored manager pane
-	// there is nowhere to put it: the first anjir2 run stacks it.
-	a.stackArchitectPane(ctx, hc, l, value)
 	return nil
 }
 

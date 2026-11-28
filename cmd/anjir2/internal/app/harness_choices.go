@@ -44,7 +44,17 @@ func (a *App) HarnessChoices(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	found := setup.DetectHarnesses(ctx, table, look, run)
+	return a.HarnessChoicesOf(setup.DetectHarnesses(ctx, table, look, run))
+}
+
+// HarnessChoicesOf is HarnessChoices for harnesses the caller has already
+// found, such as init's DetectInstalled result, so no version command runs
+// again: found first in its order, then the rest of the table by name.
+func (a *App) HarnessChoicesOf(found []FoundHarness) ([]HarnessChoice, error) {
+	table, err := a.harnessTable()
+	if err != nil {
+		return nil, err
+	}
 	choices := make([]HarnessChoice, 0, len(table))
 	for _, h := range found {
 		choices = append(choices, HarnessChoice{Name: h.Name, Found: true, Version: h.Version})

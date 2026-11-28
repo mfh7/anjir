@@ -32,13 +32,7 @@ func setPickHarness(ctx context.Context, key string) error {
 	if len(choices) == 0 {
 		return fmt.Errorf("anjir2 knows no harness\n%s", setUsage)
 	}
-	items := make([]pick.Item, len(choices))
-	for i, c := range choices {
-		items[i] = pick.Item{Name: c.Name, Note: "not found"}
-		if c.Found {
-			items[i].Note = "found " + c.Version
-		}
-	}
+	items := harnessItems(choices)
 	if !setTerminal() {
 		printHarnesses(os.Stdout, items)
 		return errors.New(setUsage)
@@ -53,21 +47,41 @@ func setPickHarness(ctx context.Context, key string) error {
 		return errors.New(setUsage)
 	}
 	defer restore()
+	width, height := setSize()
+	l := harnessList(seat, items, width)
+	picked, ok, err := pick.Run(untilDone(ctx, setInput()), os.Stdout, &l, width, height)
+	if err != nil {
+		return err
+	}
+	return commitPick(ctx, ap, repo, key, picked, ok, pickGuard{key: key, value: value, set: set})
+}
+
+// harnessItems are the harness choices as pick rows, each noting whether it
+// was found and its version.
+func harnessItems(choices []app.HarnessChoice) []pick.Item {
+	items := make([]pick.Item, len(choices))
+	for i, c := range choices {
+		items[i] = pick.Item{Name: c.Name, Note: "not found"}
+		if c.Found {
+			items[i].Note = "found " + c.Version
+		}
+	}
+	return items
+}
+
+// harnessList is the harness pick list of set and init for seat (frame (a)):
+// no filter, and a head line too long for width keeps only the seat.
+func harnessList(seat string, items []pick.Item, width int) pick.List {
 	l := pick.List{
 		Title:    fmt.Sprintf("%s seat: pick a harness", capitalize(seat)),
 		Note:     "↑↓ move, Enter pick, Esc skip",
 		NoFilter: true,
 		Items:    items,
 	}
-	width, height := setSize()
 	if strings.HasSuffix(l.Lines(width, 1)[0], "…") {
 		l.Title, l.Note = fmt.Sprintf("%s: harness", capitalize(seat)), ""
 	}
-	picked, ok, err := pick.Run(untilDone(ctx, setInput()), os.Stdout, &l, width, height)
-	if err != nil {
-		return err
-	}
-	return commitPick(ctx, ap, repo, key, picked, ok, pickGuard{key: key, value: value, set: set})
+	return l
 }
 
 // printHarnesses writes the numbered list of the harnesses anjir2 knows, each

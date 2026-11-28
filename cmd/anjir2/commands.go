@@ -104,8 +104,10 @@ func cmdInit(ctx context.Context, args []string) error {
 	return initHarnesses(ctx, ap, repo, in, os.Stdout, initLookPath, initRun, initTerminal())
 }
 
-// initHarnesses prints which harnesses are installed and offers lanes from
-// them for the unset seats. It starts no process of its own: look and run are
+// initHarnesses prints which harnesses are installed and offers lanes for the
+// unset seats: on a terminal through the harness and model pick lists
+// (initPickSeats), else, or when raw input cannot start, as the yes/no
+// question (OfferSeats). It starts no process of its own: look and run are
 // the seams.
 func initHarnesses(ctx context.Context, ap *app.App, repo string, in *bufio.Reader, out io.Writer,
 	look func(string) (string, error),
@@ -123,6 +125,11 @@ func initHarnesses(ctx context.Context, ap *app.App, repo string, in *bufio.Read
 		names = append(names, h.Name+" "+h.Version)
 	}
 	fmt.Fprintf(out, "harnesses found: %s\n", strings.Join(names, ", "))
+	if terminal && setTerminal() {
+		if picked, err := initPickSeats(ctx, ap, repo, found, out); picked || err != nil {
+			return err
+		}
+	}
 	return ap.OfferSeats(repo, found, in, out, terminal)
 }
 

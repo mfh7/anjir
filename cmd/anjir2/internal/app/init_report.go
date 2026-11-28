@@ -3,7 +3,9 @@ package app
 import (
 	"path/filepath"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/setup"
+	"github.com/mfh7/anjir/v2/internal/flow"
 )
 
 // UnsetKey is one seat setting that no key of its fallback chain sets, with
@@ -28,6 +30,14 @@ func ReportInit(repo string) InitReport {
 func reportSeats(repo string) InitReport {
 	return setup.ReportSeats(repo, reportLedgerFile(repo))
 }
+
+// InitSeats is reportSeats for init's pick lists: the seats, which of them are
+// unset and the writer's lane, read again after the earlier init steps.
+func InitSeats(repo string) InitReport { return reportSeats(repo) }
+
+// SameModel reports whether the reviewer lane runs the writer's model
+// (lanekeys.SameModel), so init refuses that pick for the reviewer seat.
+func SameModel(writer, reviewer flow.Lane) bool { return lanekeys.SameModel(writer, reviewer) }
 
 // reportLedgerFile is the ledger file the report reads read-only, or "" when
 // the repository is refused: the report then reads no ledger.

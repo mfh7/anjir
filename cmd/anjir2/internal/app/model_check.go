@@ -179,7 +179,16 @@ func (a *App) ModelChoices(ctx context.Context, repo, key string,
 	if err != nil || !ok || name == "" {
 		return c, err
 	}
-	c.Harness = name
+	return a.ModelChoicesFor(ctx, name, run)
+}
+
+// ModelChoicesFor is ModelChoices for a harness name the caller already has,
+// such as the one init's harness list just picked: the harness's own list, else
+// its suggested names; a harness the table lacks has no models. It writes
+// nothing.
+func (a *App) ModelChoicesFor(ctx context.Context, name string,
+	run func(context.Context, string, ...string) (string, error)) (ModelChoices, error) {
+	c := ModelChoices{Harness: name}
 	table, err := a.harnessTable()
 	if err != nil {
 		return c, err

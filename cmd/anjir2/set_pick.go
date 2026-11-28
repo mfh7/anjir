@@ -18,17 +18,11 @@ import (
 // the key reader and the terminal size. Tests replace them, so no test needs a
 // terminal.
 var (
-	setTerminal = func() bool { return isCharDevice(os.Stdin) && isCharDevice(os.Stdout) }
+	setTerminal = func() bool { return term.IsTerminal(os.Stdin) && term.IsTerminal(os.Stdout) }
 	setRawInput = func() (func(), bool) { return term.RawInput(os.Stdin) }
 	setInput    = func() <-chan term.Input { return term.ReadInput(os.Stdin, term.EscWait) }
 	setSize     = func() (int, int) { return term.Size(os.Stdin) }
 )
-
-// isCharDevice reports whether f is a terminal.
-func isCharDevice(f *os.File) bool {
-	fi, err := f.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0
-}
 
 // setPick sets a seat model key given with no value: on a terminal the user
 // picks the model from the list of the seat's harness (or its suggested names
@@ -60,41 +54,54 @@ func setPick(ctx context.Context, key string) error {
 	if len(c.Models) == 0 {
 		return fmt.Errorf("%s lists no models and anjir2 suggests none for it\n%s", c.Harness, setUsage)
 	}
-	items := make([]pick.Item, len(c.Models))
-	for i, m := range c.Models {
-		items[i] = pick.Item{Name: m.Name, Note: m.Context}
-	}
 	if !setTerminal() {
-		printModels(os.Stdout, c.Harness, items)
+		printModels(os.Stdout, c.Harness, modelItems(c))
 		return errors.New(setUsage)
 	}
 	restore, ok := setRawInput()
 	if !ok {
-		printModels(os.Stdout, c.Harness, items)
+		printModels(os.Stdout, c.Harness, modelItems(c))
 		return errors.New(setUsage)
 	}
 	defer restore()
+	width, height := setSize()
+	l := modelList(seat, c, "the seat's harness", width)
+	picked, ok, err := pick.Run(untilDone(ctx, setInput()), os.Stdout, &l, width, height)
+	if err != nil {
+		return err
+	}
+	return commitPick(ctx, ap, repo, key, picked, ok, pickGuard{key: "seat." + seat + ".harness", value: c.Harness, set: true})
+}
+
+// modelItems are c's models as pick rows: the name and its context size.
+func modelItems(c app.ModelChoices) []pick.Item {
+	items := make([]pick.Item, len(c.Models))
+	for i, m := range c.Models {
+		items[i] = pick.Item{Name: m.Name, Note: m.Context}
+	}
+	return items
+}
+
+// modelList is the model pick list of set and init for seat: the counts, note
+// in the head line's parentheses, a typed name allowed. A harness that cannot
+// list its models shows anjir2's suggestions (frame (d)); a head line too long
+// for width keeps only its count (frame (f)).
+func modelList(seat string, c app.ModelChoices, note string, width int) pick.List {
 	l := pick.List{
 		Title:  fmt.Sprintf("%s seat: pick a model for %s", capitalize(seat), c.Harness),
 		Counts: true,
-		Note:   "the seat's harness",
-		Items:  items,
+		Note:   note,
+		Items:  modelItems(c),
 		Typed:  true,
 	}
 	if !c.Listed {
 		l.Note = c.Harness + " cannot list its models; anjir2's suggestions"
 		l.Hint = "type another name to use it as typed"
 	}
-	width, height := setSize()
 	if strings.HasSuffix(l.Lines(width, 1)[0], "…") {
-		// Mockup frame (f): a head line too long for the width keeps its count.
 		l.Title, l.Note = fmt.Sprintf("%s: model for %s", capitalize(seat), c.Harness), ""
 	}
-	picked, ok, err := pick.Run(untilDone(ctx, setInput()), os.Stdout, &l, width, height)
-	if err != nil {
-		return err
-	}
-	return commitPick(ctx, ap, repo, key, picked, ok, pickGuard{key: "seat." + seat + ".harness", value: c.Harness, set: true})
+	return l
 }
 
 // pickGuard is a setting as it was before a pick list opened: its key, its
