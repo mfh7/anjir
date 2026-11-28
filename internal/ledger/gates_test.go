@@ -96,10 +96,11 @@ func TestGatesMigrationFromCurrent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A ledger at the version before the gate step has no gates table.
-	if _, err := raw.Exec(`DROP TABLE gates; PRAGMA user_version=` + strconv.Itoa(len(steps)-1)); err != nil {
+	// A ledger at v11, the version before the gate step (v12), has no gates
+	// table; the steps after it run too.
+	if _, err := raw.Exec(`DROP TABLE gates; PRAGMA user_version=` + strconv.Itoa(stepGates-1)); err != nil {
 		raw.Close()
-		t.Fatalf("make a v%d ledger: %v", len(steps)-1, err)
+		t.Fatalf("make a v%d ledger: %v", stepGates-1, err)
 	}
 	if err := raw.Close(); err != nil {
 		t.Fatal(err)

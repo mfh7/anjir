@@ -139,7 +139,15 @@ var steps = []string{
 	 ended_at TEXT,
 	 detail TEXT
 	)`,
+	// v13: indexes for the per-task reads. Events and Runs select by task once
+	// per task on every board frame; without an index each one scans the whole
+	// table (BOARDCPU: about 1 s a frame on a ledger of 846 tasks).
+	`CREATE INDEX IF NOT EXISTS events_task ON events(task, id);
+	 CREATE INDEX IF NOT EXISTS runs_task ON runs(task, id)`,
 }
+
+// stepGates is the version that adds the gates table.
+const stepGates = 12
 
 // stepRunOrigin is the version that adds runs.origin. It is applied by
 // ensureRunOrigin, which adds the column only when it is missing.
