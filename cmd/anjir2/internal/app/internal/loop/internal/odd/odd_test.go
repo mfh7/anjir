@@ -441,3 +441,24 @@ func TestOddNormalizeTail(t *testing.T) {
 		t.Fatalf("normalizeTail(\"12:05:59\") = %q, want %q", got, "#:#:#")
 	}
 }
+
+// TestOddBlinkingToolBullet: the bullet Claude Code blinks in front of a
+// running tool (U+23FA, then one space) is one screen, so a pane that runs a
+// long tool is never O2. The tails are the two blink states of the probe's
+// pane, digits differing as the elapsed time grows.
+func TestOddBlinkingToolBullet(t *testing.T) {
+	on := "\u23fa Running 1 shell command \u00b7 2m 3s\u2026\n  \u23bf  $ go test ./... (2m 3s)\n"
+	off := "  Running 1 shell command \u00b7 2m 33s\u2026\n  \u23bf  $ go test ./... (2m 33s)\n"
+	if got, want := normalizeTail(on), normalizeTail(off); got != want {
+		t.Fatalf("normalizeTail(on) = %q, normalizeTail(off) = %q, want the same", got, want)
+	}
+	tails := []string{on, off, on, off, on, off, on, off}
+	for i, kind := range oddRun(tails, 30*time.Second) {
+		if kind != "" {
+			t.Fatalf("tick %d: kind %q, want none for a blinking tool bullet", i, kind)
+		}
+	}
+	if normalizeTail("\u23fa a") == normalizeTail("* a") {
+		t.Fatal("the blinking bullet normalises like a spinner glyph, want a space")
+	}
+}

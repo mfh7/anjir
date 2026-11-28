@@ -240,8 +240,9 @@ func oddBlankLine(line string) bool {
 
 // normalizeTail prepares a tail for the O2 and O3 hashes: each line loses its
 // trailing spaces, tabs and "\r", each maximal run of ASCII digits becomes one
-// "#" (so "9s" and "10s" are the same text) and each spinner glyph becomes
-// "*". The lines are joined again with "\n". O1 reads the raw tail instead.
+// "#" (so "9s" and "10s" are the same text), each spinner glyph becomes "*"
+// and the blinking tool bullet becomes a space. The lines are joined again
+// with "\n". O1 reads the raw tail instead.
 func normalizeTail(tail string) string {
 	lines := strings.Split(tail, "\n")
 	for i, line := range lines {
@@ -265,6 +266,9 @@ func normalizeLine(line string) string {
 		case oddSpinnerRune(r):
 			b.WriteByte('*')
 			digits = false
+		case r == oddBlinkGlyph:
+			b.WriteByte(' ')
+			digits = false
 		default:
 			b.WriteRune(r)
 			digits = false
@@ -272,6 +276,11 @@ func normalizeLine(line string) string {
 	}
 	return b.String()
 }
+
+// oddBlinkGlyph is the bullet a TUI blinks in front of a running tool (Claude
+// Code's U+23FA, drawn and then replaced by one space, probe 2026-11-28). It
+// becomes a space, so its two blink states are one screen for O2 and O3.
+const oddBlinkGlyph = '⏺'
 
 // oddSpinnerRune reports whether r is one of the spinner glyphs.
 func oddSpinnerRune(r rune) bool {
