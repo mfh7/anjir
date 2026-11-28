@@ -316,9 +316,22 @@ func needsSeatWaits(s board.Snapshot) []board.Line {
 
 // needsWaitRows is one seat that waits for the user on a dialog: the "!" glyph
 // and the snapshot's text, wrapped at the box's inner width under a two-cell
-// indent. Every width draws this one form.
+// indent. A word wider than that room, such as a long pane id in a narrow box,
+// is broken across rows, never cut. Every width draws this one form.
 func needsWaitRows(l board.Line, width int) []row {
-	lines := wrapGreedy(sanitize(l.Text), max(width-6, 1))
+	room := max(width-6, 1)
+	var lines []string
+	for _, line := range wrapGreedy(sanitize(l.Text), room) {
+		for Cells(line) > room {
+			head := cutCells(line, room)
+			if head == "" {
+				break // a rune wider than the room: boxRow cuts it
+			}
+			lines = append(lines, head)
+			line = strings.TrimPrefix(line, head)
+		}
+		lines = append(lines, line)
+	}
 	rows := make([]row, 0, len(lines))
 	for i, line := range lines {
 		lead := part{"  ", ""}

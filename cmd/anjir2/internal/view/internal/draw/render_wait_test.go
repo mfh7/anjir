@@ -72,6 +72,27 @@ func TestNeedsWaitRows(t *testing.T) {
 	if rows := needsWaitRows(l, 60); rows[0].parts[1].text != "! " || rows[0].parts[1].sgr != ticketRed {
 		t.Errorf("first row lead %+v, want the red \"! \"", rows[0].parts[1])
 	}
+	// A word wider than the room, the pane id in a 16-cell box (room 10), is
+	// broken across rows whole, never cut with "…".
+	got = nil
+	for _, r := range needsWaitRows(board.Line{Kind: "escalate", Text: "manager: dialog in pane w8:pSOMEWHERE"}, 16) {
+		got = append(got, plainText(r.parts))
+	}
+	want = []string{
+		"│ ! manager:   │",
+		"│   dialog in  │",
+		"│   pane       │",
+		"│   w8:pSOMEWH │",
+		"│   ERE        │",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("rows at 16\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// A two-cell rune in a one-cell room (width 7) ends the breaking instead of
+	// looping; boxRow cuts that row.
+	if rows := needsWaitRows(board.Line{Text: "🐕🐕"}, 7); len(rows) != 1 {
+		t.Errorf("two-cell runes in a one-cell room: %d rows, want 1", len(rows))
+	}
 }
 
 // TestNeedsCountsDialogs: the title counts decisions, then stops, then dialogs,

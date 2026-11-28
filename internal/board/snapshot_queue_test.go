@@ -92,6 +92,14 @@ func TestSeatWaitOnlyWhileBlocked(t *testing.T) {
 		t.Errorf("both blocked: waits %+v, want %+v", got, want)
 	}
 
+	// The age is the oldest queue time, not the first id: a row enqueued later
+	// with an older time (another process, clock skew) sets it.
+	l.EnqueuePaneMessage("p-a", "architect", "late", now.Add(-30*time.Minute))
+	want = []Line{{Kind: "escalate", Text: "architect waits for the user: a dialog is open in pane p-a; answer it there · 3 queued messages, oldest 30m"}}
+	if got := waitsOf(load(seatProbe("idle", "blocked"))); !slices.Equal(got, want) {
+		t.Errorf("out-of-order queue: waits %+v, want %+v", got, want)
+	}
+
 	// Delivered messages leave the queue part; the dialog row stays.
 	msgs, _ := l.PendingPaneMessages("p-a")
 	for _, m := range msgs {

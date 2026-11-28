@@ -571,7 +571,8 @@ func buildTeamSection(repo string, l *ledger.Ledger, tasks []ledger.Task, runs m
 // answer, the rule of the watchdog's seat notice. A queued message alone adds no
 // row, because the watchdog delivers it to a busy seat when its turn ends. The
 // row names the pane and, while messages wait for it, their count and the age of
-// the oldest. Only reads: a seat whose pane is unknown adds nothing, and a failed
+// the oldest by queue time, not by id, since two processes may enqueue out of
+// order. Only reads: a seat whose pane is unknown adds nothing, and a failed
 // queue read leaves the queue part out.
 func seatWaits(l *ledger.Ledger, team []Member, now time.Time) []Line {
 	var waits []Line
@@ -581,7 +582,13 @@ func seatWaits(l *ledger.Ledger, team []Member, now time.Time) []Line {
 		}
 		text := m.Seat + " waits for the user: a dialog is open in pane " + m.Pane + "; answer it there"
 		if msgs, err := l.PendingPaneMessages(m.Pane); err == nil && len(msgs) > 0 {
-			text += " · " + queuedText(len(msgs), now.Sub(msgs[0].QueuedAt))
+			oldest := msgs[0].QueuedAt
+			for _, msg := range msgs[1:] {
+				if msg.QueuedAt.Before(oldest) {
+					oldest = msg.QueuedAt
+				}
+			}
+			text += " · " + queuedText(len(msgs), now.Sub(oldest))
 		}
 		waits = append(waits, Line{Kind: "escalate", Text: text})
 	}
