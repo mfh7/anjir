@@ -80,7 +80,11 @@ func TestInitPickTestCmdOffer(t *testing.T) {
 			initRawInput = func() (func(), bool) { return func() { restored = true }, tc.raw }
 			in := bufio.NewReader(strings.NewReader("\rrest\n"))
 			var out strings.Builder
-			got, err := initPickTestCmd(repo, in, &out, tc.terminal)
+			detected := ""
+			if tc.goMod {
+				detected = "go test ./..."
+			}
+			got, err := initPickTestCmd(repo, detected, in, &out, tc.terminal)
 			if err != nil {
 				t.Fatal(err)
 			}

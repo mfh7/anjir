@@ -80,19 +80,18 @@ const placeholderPrompt = "Replace the <...> placeholders. test_cmd: "
 // errNoTestCmd ends an edit of the test command after three blank lines.
 var errNoTestCmd = errors.New("no test command given; nothing written: run anjir2 init again and enter the command that runs this repository's tests")
 
-// initPickTestCmd offers the detected test command of a new project.toml on
-// an editable line when stdin is a terminal with raw input, and returns the
-// command to write. It returns "" (init detects and asks as before) in a
-// pipe, without raw input, when project.toml exists, or when nothing is
-// detected.
-func initPickTestCmd(repo string, in *bufio.Reader, out io.Writer, terminal bool) (string, error) {
+// initPickTestCmd offers detected, the test command of a new project.toml
+// (a user rule's or the built-in detection's, initDetect), on an editable
+// line when stdin is a terminal with raw input, and returns the command to
+// write. It returns "" (init detects and asks as before) in a pipe, without
+// raw input, when project.toml exists, or when nothing is detected.
+func initPickTestCmd(repo, detected string, in *bufio.Reader, out io.Writer, terminal bool) (string, error) {
 	if !terminal {
 		return "", nil
 	}
 	if _, err := os.Stat(filepath.Join(repo, config.StateDir, "project.toml")); err == nil {
 		return "", nil
 	}
-	detected := config.DetectTestCmd(repo)
 	if detected == "" {
 		return "", nil
 	}

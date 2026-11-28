@@ -47,10 +47,17 @@ var (
 
 // cmdInit prepares the current repository for anjir2.
 func cmdInit(ctx context.Context, args []string) error {
-	if len(args) != 0 {
-		return errors.New("usage: anjir2 init")
+	switch {
+	case len(args) == 1 && args[0] == "--test-rules":
+		return initTestRules(os.Stdout)
+	case len(args) != 0:
+		return errors.New(usageInit)
 	}
 	repo, err := repoRoot()
+	if err != nil {
+		return err
+	}
+	detected, ruled, err := initDetect(repo)
 	if err != nil {
 		return err
 	}
@@ -66,9 +73,14 @@ func cmdInit(ctx context.Context, args []string) error {
 	if err := initEditTestCmd(repo, in, os.Stderr, initTerminal()); err != nil {
 		return err
 	}
-	testCmd, err := initPickTestCmd(repo, in, os.Stderr, initTerminal())
+	testCmd, err := initPickTestCmd(repo, detected, in, os.Stderr, initTerminal())
 	if err != nil {
 		return err
+	}
+	if testCmd == "" && !initHasConfig(repo) {
+		// A new file and no line drawn: a matched rule still wins over the
+		// built-in detection, and InitWith asks when it holds a placeholder.
+		testCmd = ruled
 	}
 	ap := app.New(app.Opts{})
 	p, err := ap.InitWith(repo, testCmd, ask)

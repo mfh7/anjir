@@ -18,7 +18,9 @@ var version = "0.0.0-dev"
 const usage = `Usage: anjir2 <command> [args]
 
 Commands:
-  init                       write .anjir2/project.toml and ignore the ledger and inbox
+  init [--test-rules]        write .anjir2/project.toml and ignore the ledger and inbox
+                             --test-rules: write ~/.anjir2/testcmd.toml, your own
+                             test-command rules, once, and print an example
   run "<task>" [flags]       run one task (one-shot by default, reviewed, or a
                              multi-session spec build)
                              flags: --tier one-shot|reviewed|spec  --facts a,b
