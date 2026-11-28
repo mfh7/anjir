@@ -119,6 +119,8 @@ moved and why.
    A continue that a result line names (`Next: anjir2 continue T-n`) is started the same way: `anjir2 continue --detach T-n`.
 3. Tell the user in one line what was started. The board opens by itself at the top right, and the worker pane stacks
    under it.
+4. A run the user no longer wants, or one you launched wrong (the wrong brief, scope or lane), is stopped with
+   `anjir2 stop T-n "<reason>"`; it is then a stopped task (see Results).
 
 ## Results
 
@@ -196,6 +198,7 @@ When a message from anjir2 says your context is at some percent and asks for a h
 - `anjir2 say --to architect --from manager "<text>"` (ask the architect)
 - `anjir2 get architect.pane` (is there an architect)
 - `anjir2 init` (first time in a repository), `anjir2 clean`, `anjir2 close T-n "<reason>"`
+- `anjir2 stop T-n "<reason>"` (stop a running task the user no longer wants or that was launched wrong)
 - `anjir2 watchdog stop [--repo DIR]` (the only way to stop a watchdog)
 - `anjir2 report` is for the agents in the panes, not for you.
 

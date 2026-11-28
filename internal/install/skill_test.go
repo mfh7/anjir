@@ -73,6 +73,10 @@ func TestSkillRules(t *testing.T) {
 			"A stopped task that nobody waits for any more is closed with a reason",
 			"anjir2 close T-n \"<reason>\"",
 		}},
+		{"a wrong or unwanted run is stopped", []string{
+			"A run the user no longer wants, or one you launched wrong",
+			"`anjir2 stop T-n \"<reason>\"`",
+		}},
 		{"tier and one reason stated before every run", []string{
 			"BEFORE every anjir2 run", "exactly ONE reason", "in ONE line", "Tier: reviewed, because it changes a public interface.", "veto",
 		}},
