@@ -16,17 +16,26 @@ const nowBoldGreen = "\x1b[1;32m"
 var nowStart = []string{"start the next one from the manager pane; this", "board updates every second"}
 
 // nowBox is the now box of an idle frame with nothing to ask and nothing to
-// watch: the quiet line, the newest landing when one is known, and where the
-// next ticket starts. Its first line says that nothing waits, so the caller
+// watch: the quiet line, one line per busy seat (nowBusy), the newest landing
+// when one is known, and where the next ticket starts. While a seat is busy the
+// quiet line reads "● Seats at work." instead of "✓ All quiet." (D-1668). Its first line says that nothing waits, so the caller
 // draws it only on a board with no open task, no needs row, no heads-up row
 // and no seat wait. A wide box draws each line on one row, except the landing,
 // whose title goes on its own rows under it (nowLandingRows); a narrow one
 // wraps them (nowWrap).
 func nowBox(s board.Snapshot, width int, now time.Time) []row {
 	quiet := []part{{"All quiet.", bold}, {" No ticket runs, none is stopped, no decision waits for you.", ""}}
+	mark := part{"✓ ", nowBoldGreen}
+	busy := nowBusy(s.Team, now)
+	if len(busy) > 0 {
+		mark, quiet[0].text = part{"● ", nowBoldGreen}, "Seats at work."
+	}
 	rows := []row{boxTop([]part{{"now", nowBoldGreen}}, width, green)}
 	if width >= wideWidth {
-		rows = append(rows, boxRow(slices.Concat([]part{{"✓ ", nowBoldGreen}}, quiet), width, green))
+		rows = append(rows, boxRow(slices.Concat([]part{mark}, quiet), width, green))
+		for _, b := range busy {
+			rows = append(rows, boxRow(slices.Concat([]part{{"  ", ""}}, b), width, green))
+		}
 		if len(s.Landed) > 0 {
 			for _, l := range nowLandingRows(s.Landed[0], width-4, now) {
 				rows = append(rows, boxRow(l, width, green))
@@ -36,7 +45,10 @@ func nowBox(s board.Snapshot, width int, now time.Time) []row {
 		return append(rows, boxBottom(width, green))
 	}
 	inner := width - 4
-	lines := nowWrap(part{"✓ ", nowBoldGreen}, quiet, inner)
+	lines := nowWrap(mark, quiet, inner)
+	for _, b := range busy {
+		lines = append(lines, nowWrap(part{"  ", ""}, b, inner)...)
+	}
 	if len(s.Landed) > 0 {
 		lines = append(lines, nowWrap(part{"  ", ""}, nowLanding(s.Landed[0], now), inner)...)
 	}
@@ -47,6 +59,39 @@ func nowBox(s board.Snapshot, width int, now time.Time) []row {
 		rows = append(rows, boxRow(l, width, green))
 	}
 	return append(rows, boxBottom(width, green))
+}
+
+// nowBusy is one line for each busy manager or architect of team, in team
+// order (requirement 2 of BOARDBUSY). A manager that is only working is the
+// user's own conversation and makes no line (D-1684). Only an activity has a
+// start time, so no other line names a duration.
+func nowBusy(team []board.Member, now time.Time) [][]part {
+	var out [][]part
+	for _, m := range team {
+		if m.Role != board.RoleManager && m.Role != board.RoleArchitect {
+			continue
+		}
+		seat := part{sanitize(m.Seat), bold}
+		switch state := memberState(m); {
+		case m.Activity != "":
+			// The colon stays in the part before the activity: the narrow wrap
+			// also splits words at part borders.
+			head := " running:"
+			if age := strings.TrimSuffix(needsAge(m.ActivitySince, now), " ago"); age != "" {
+				head = " running " + age + ":"
+			}
+			out = append(out, []part{seat, {head, ""}, {" " + sanitize(m.Activity), ""}})
+		case state == "working" && m.Role == board.RoleArchitect:
+			out = append(out, []part{seat, {" working", ""}})
+		case state == "waiting (bg)":
+			text := " waits on a background job"
+			if m.Background != "" {
+				text += ": " + sanitize(m.Background)
+			}
+			out = append(out, []part{seat, {text, ""}})
+		}
+	}
+	return out
 }
 
 // nowWrap lays the words of parts out in rows of at most inner cells: the first

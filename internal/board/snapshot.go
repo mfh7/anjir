@@ -510,7 +510,7 @@ func buildTeamSection(repo string, l *ledger.Ledger, tasks []ledger.Task, runs m
 	roles := rolesOf(p)
 
 	settings := make(map[string]string)
-	keys := []string{"manager.pane", "architect.pane"}
+	keys := []string{"manager.pane", "architect.pane", ActivityKey("manager"), ActivityKey("architect")}
 	for _, seat := range []string{roles.Manager, roles.Architect} {
 		keys = append(keys, "seat."+seat+".observed-model", "seat."+seat+".model", seatbg.Key(seat), seatbg.WhatKey(seat), "seat."+seat+".api-error")
 	}

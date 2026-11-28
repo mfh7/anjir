@@ -40,7 +40,12 @@ type Member struct {
 	// Background is what a waiting (bg) seat waits for (seat.<seat>.background-what);
 	// empty when the state is another one or the watchdog stored nothing.
 	Background string
-	Task       string // the task id, empty when not working
+	// Activity is what a manager or architect records it does outside a ticket
+	// (ActivityKey), and ActivitySince when it started; empty and zero when
+	// nothing is recorded or the value is malformed.
+	Activity      string
+	ActivitySince time.Time
+	Task          string // the task id, empty when not working
 	// APIError is the label of the seat's open API error episode (D-83): set
 	// only for a manager or architect while its seat.<seat>.api-error setting is
 	// non-empty; empty otherwise.
@@ -61,6 +66,7 @@ const waitingBG = "waiting (bg)"
 //   - architect.pane, seat.<seat>.observed-model, seat.<seat>.model, seat.<seat>.background,
 //     seat.<seat>.background-what
 //   - seat.<seat>.api-error for the manager and architect seats
+//   - manager.activity and architect.activity (ActivityKey)
 //   - seat.<seat>.harness, seat.<seat>.model for the writer and reviewer seats
 //
 // roles names the seat of each role; the caller reads it from the project.
@@ -87,6 +93,7 @@ func buildTeam(settings map[string]string, runningRuns []runInfo, probeResults m
 			Background:  backgroundWhat(settings, roles.Manager, state),
 			APIError:    settings["seat."+roles.Manager+".api-error"],
 		})
+		withActivity(&team[len(team)-1], settings[ActivityKey("manager")])
 	}
 
 	// Architect row: only when architect.pane is set
@@ -105,6 +112,7 @@ func buildTeam(settings map[string]string, runningRuns []runInfo, probeResults m
 			Background:  backgroundWhat(settings, roles.Architect, state),
 			APIError:    settings["seat."+roles.Architect+".api-error"],
 		})
+		withActivity(&team[len(team)-1], settings[ActivityKey("architect")])
 	}
 
 	// Running runs: one row per run, ordered by run id
@@ -225,6 +233,14 @@ func backgroundWhat(settings map[string]string, seat, state string) string {
 		return ""
 	}
 	return settings[seatbg.WhatKey(seat)]
+}
+
+// withActivity sets m's Activity and ActivitySince from a value of ActivityKey;
+// an empty or malformed value leaves both empty.
+func withActivity(m *Member, value string) {
+	if since, text, ok := ParseActivity(value); ok {
+		m.Activity, m.ActivitySince = text, since
+	}
 }
 
 // probeState returns the state string for a pane from probe results.

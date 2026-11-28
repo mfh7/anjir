@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 )
@@ -18,9 +19,14 @@ func init() {
 
 const briefUsage = "usage: anjir2 brief check <file>"
 
+// markActivity records what the check checks for the board while it runs; a
+// test replaces it.
+var markActivity = app.MarkActivity
+
 // cmdBrief checks a brief file before its launch: the mechanical part of the
-// brief review, on the flags of the brief's own `anjir2 run` line. It writes
-// nothing and runs no command the brief names.
+// brief review, on the flags of the brief's own `anjir2 run` line. It runs no
+// command the brief names, and it writes only the activity mark of the seat
+// that runs it (markActivity), emptied again when the check ends.
 func cmdBrief(_ context.Context, args []string) error {
 	if len(args) != 2 || args[0] != "check" {
 		fmt.Fprintln(os.Stderr, briefUsage)
@@ -43,6 +49,7 @@ func cmdBrief(_ context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	defer markActivity(repo, "brief check "+filepath.Base(abs), time.Now())()
 	rep, err := app.BriefCheck(repo, text, briefParse)
 	if err != nil {
 		return fmt.Errorf("brief check: %w", err)
