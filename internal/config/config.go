@@ -132,7 +132,8 @@ type Project struct {
 }
 
 // Load reads <repoRoot>/.anjir2/project.toml and returns the Project configuration.
-// It returns an error if the file is missing or if test_cmd is empty.
+// It returns an error if the file is missing or if test_cmd is empty; a blank
+// test_cmd (errBlankTestCmd) is reported only when every other check passes.
 // WorktreesDir defaults to DefaultWorktreesDir(home, repoRoot), that is
 // ~/.anjir2/worktrees/<basename of repoRoot>-<8 hex digits of the resolved root path>.
 // An explicit worktrees_dir is used as written, with ~ expanded.
@@ -180,10 +181,9 @@ func load(repoRoot string, uk *unknownKeys) (Project, error) {
 		return p, fmt.Errorf("failed to parse %s: %w", configPath, err)
 	}
 
-	// Validate test_cmd is not empty
-	if strings.TrimSpace(p.TestCmd) == "" {
-		return p, fmt.Errorf("test_cmd is required and cannot be empty: set test_cmd in %s", configPath)
-	}
+	// A blank test_cmd is reported after every other check (errBlankTestCmd),
+	// so init asks for it only in a file that otherwise loads.
+	blankTestCmd := strings.TrimSpace(p.TestCmd) == ""
 
 	// Apply the seat language: the built-in default when absent, 1 to 40
 	// letters, spaces and hyphens otherwise.
@@ -301,6 +301,11 @@ func load(repoRoot string, uk *unknownKeys) (Project, error) {
 		return p, err
 	}
 
+	// Before the retired key, which LoadForRead turns into a warning.
+	if blankTestCmd {
+		return p, fmt.Errorf("%w: set test_cmd in %s", errBlankTestCmd, configPath)
+	}
+
 	if md.IsDefined("quota_threshold") {
 		return p, &retiredKeyError{msg: retiredQuotaThreshold(configPath)}
 	}
@@ -385,8 +390,9 @@ func Init(repoRoot string, ask func(prompt string) (string, error)) (Project, er
 
 // InitWith is Init with a test command the caller chose: a non-blank testCmd
 // is written in place of the detected one. An existing file is kept: a blank
-// testCmd returns it as Init does; a non-blank one, chosen for a new file,
-// fails with errWrittenWhileAsking, so the choice is never dropped silently.
+// testCmd returns it as Init does (loadOrAsk); a non-blank one, chosen for a
+// new file, fails with errWrittenWhileAsking, so the choice is never dropped
+// silently.
 func InitWith(repoRoot, testCmd string, ask func(prompt string) (string, error)) (Project, error) {
 	configPath := filepath.Join(repoRoot, StateDir, "project.toml")
 
@@ -395,14 +401,7 @@ func InitWith(repoRoot, testCmd string, ask func(prompt string) (string, error))
 		if strings.TrimSpace(testCmd) != "" {
 			return Project{}, errWrittenWhileAsking(configPath)
 		}
-		// File exists, return existing config
-		return Load(repoRoot)
-	}
-
-	// Create the state directory if it doesn't exist
-	anjirDir := filepath.Join(repoRoot, StateDir)
-	if err := os.MkdirAll(anjirDir, 0755); err != nil {
-		return Project{}, fmt.Errorf("failed to create %s directory: %w", StateDir, err)
+		return loadOrAsk(repoRoot, configPath, ask)
 	}
 
 	if testCmd = strings.TrimSpace(testCmd); testCmd == "" {
@@ -418,29 +417,17 @@ func InitWith(repoRoot, testCmd string, ask func(prompt string) (string, error))
 
 	// If no test command detected, ask the user
 	if testCmd == "" {
-		if ask == nil {
-			return Project{}, fmt.Errorf("no test command detected and no ask function provided")
+		var err error
+		if testCmd, err = askTestCmd(ask, prompt, configPath); err != nil {
+			return Project{}, err
 		}
-		// Load refuses a blank test_cmd and init never asks again once the file
-		// exists, so a blank answer is asked again instead of written.
-		for range maxTestCmdAsks {
-			answer, err := ask(prompt)
-			if err != nil {
-				return Project{}, fmt.Errorf("failed to get test command: %w", err)
-			}
-			testCmd = strings.TrimSpace(answer)
-			if testCmd != "" && !HasPlaceholder(testCmd) {
-				break
-			}
-			if testCmd != "" {
-				prompt, testCmd = "Replace the <...> placeholders. "+testCmdPrompt, ""
-				continue
-			}
-			prompt = "A test command is needed. " + testCmdPrompt
-		}
-		if testCmd == "" {
-			return Project{}, fmt.Errorf("no test command given; nothing written: run anjir2 init again and enter the command that runs this repository's tests")
-		}
+	}
+
+	// Create the state directory only now, so an init that ends while asking
+	// leaves no empty directory behind.
+	anjirDir := filepath.Join(repoRoot, StateDir)
+	if err := os.MkdirAll(anjirDir, 0755); err != nil {
+		return Project{}, fmt.Errorf("failed to create %s directory: %w", StateDir, err)
 	}
 
 	// Create Project with defaults

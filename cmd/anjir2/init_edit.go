@@ -37,7 +37,8 @@ func initEditTestCmd(repo string, in *bufio.Reader, out io.Writer, terminal bool
 
 // editTestCmd shows the current test_cmd on an editable line of width columns
 // and stores a changed value with config.SetTestCmd. Esc, Ctrl-C or the end of input keep
-// the file as it is. A blank line, or one that still holds a <...> placeholder
+// the file as it is; on a blank test_cmd, which Load refuses, they cancel init
+// (config.InitCancelled) instead of going on to that refusal. A blank line, or one that still holds a <...> placeholder
 // (config.HasPlaceholder), is offered again, at most three times in all, as
 // init asks for a new test command; after the third nothing is written.
 func editTestCmd(repo string, in *bufio.Reader, out io.Writer, width int) error {
@@ -45,14 +46,17 @@ func editTestCmd(repo string, in *bufio.Reader, out io.Writer, width int) error 
 	if err != nil {
 		return err
 	}
+	path := filepath.Join(repo, config.StateDir, "project.toml")
 	if strings.ContainsAny(cur, "\r\n") {
-		path := filepath.Join(repo, config.StateDir, "project.toml")
 		return fmt.Errorf("cannot rewrite test_cmd in %s, nothing written: the value spans several lines; edit the file by hand", path)
 	}
 	prompt, value := "test_cmd: ", cur
 	for range 3 {
 		line, ok := term.EditLine(in, out, prompt, value, width)
 		if !ok {
+			if strings.TrimSpace(cur) == "" {
+				return config.InitCancelled(path)
+			}
 			return nil
 		}
 		line = strings.TrimSpace(line)
