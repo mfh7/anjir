@@ -337,15 +337,22 @@ func TestPiSocketDeadline(t *testing.T) {
 		srv := newPiServer(t)
 		srv.ackFor = func(piRequest) (string, bool) { return "", true }
 
+		// The caller's deadline covers the dial too, so it gets a budget a busy
+		// machine's dial cannot use up; piTimeout is far longer, so only the
+		// caller's deadline can end the send inside the bound below.
+		old := piTimeout
+		piTimeout = time.Minute
+		t.Cleanup(func() { piTimeout = old })
+
 		start := time.Now()
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		err := sendPiSocket(ctx, srv.path, "t-1", "hello")
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("error = %v, want one that wraps DeadlineExceeded", err)
 		}
 		unconfirmed(t, err)
-		if d := time.Since(start); d > 3*time.Second {
+		if d := time.Since(start); d > 20*time.Second {
 			t.Errorf("the send took %v, want the caller's earlier deadline", d)
 		}
 	})
@@ -355,20 +362,21 @@ func TestPiSocketDeadline(t *testing.T) {
 		srv := newPiServer(t)
 		srv.ackFor = func(piRequest) (string, bool) { return "", true }
 		ctx, cancel := context.WithCancel(context.Background())
-		dialed := make(chan struct{})
+		// The bound runs from the cancel, not from the start: the dial and the
+		// fake's read before it are not the case under test.
+		cancelled := make(chan time.Time, 1)
 		go func() {
 			<-srv.taken
+			cancelled <- time.Now()
 			cancel()
-			close(dialed)
 		}()
-		start := time.Now()
 		err := sendPiSocket(ctx, srv.path, "t-1", "hello")
 		if err == nil {
 			t.Fatal("want an error")
 		}
-		<-dialed
-		if d := time.Since(start); d > time.Second {
-			t.Errorf("the send took %v over a cancelled context", d)
+		at := <-cancelled
+		if d := time.Since(at); d > 3*time.Second {
+			t.Errorf("the send took %v after the cancel, want it ended well before piTimeout (%v)", d, piTimeout)
 		}
 	})
 }
