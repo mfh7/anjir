@@ -32,7 +32,13 @@ func TestLoad(t *testing.T) {
 		t.Errorf("Load = %v, %v; want %v", rules, err, want)
 	}
 	for _, tc := range []struct{ name, body, want string }{
-		{"unknown key", "[[rule]]\nmarker = \"a\"\ntest_cmd = \"b\"\ncmd = \"c\"\n", `: unknown key "rule.cmd"; a rule has only marker and test_cmd`},
+		{"unknown key", "[[rule]]\nmarker = \"a\"\ntest_cmd = \"b\"\n[[rule]]\nmarker = \"a\"\ntest_cmd = \"b\"\ncmd = \"c\"\n", `: rule 2: unknown key "cmd"; a rule has only marker and test_cmd; fix it or remove the rule`},
+		{"upper-case key", "[[rule]]\nMARKER = \"go.mod\"\ntest_cmd = \"echo example\"\n", `: rule 1: unknown key "MARKER"; a rule has only marker and test_cmd; fix it or remove the rule`},
+		{"mixed-case key", "[[rule]]\nmarker = \"a\"\nTest_Cmd = \"b\"\n", `: rule 1: unknown key "Test_Cmd"; a rule has only marker and test_cmd; fix it or remove the rule`},
+		{"sub-table", "[[rule]]\nmarker = \"a\"\ntest_cmd = \"b\"\n[rule.sub]\nx = 1\n", `: rule 1: unknown key "sub"; a rule has only marker and test_cmd; fix it or remove the rule`},
+		{"upper-case table", "[[Rule]]\nmarker = \"a\"\ntest_cmd = \"b\"\n", `: unknown key "Rule"; the file holds only [[rule]] tables; fix it or remove it`},
+		{"top-level key", "top = 1\n[[rule]]\nmarker = \"a\"\ntest_cmd = \"b\"\n", `: unknown key "top"; the file holds only [[rule]] tables; fix it or remove it`},
+		{"single table", "[rule]\nmarker = \"a\"\ntest_cmd = \"b\"\n", " does not parse: "},
 		{"blank marker", "[[rule]]\nmarker = \" \"\ntest_cmd = \"b\"\n", ": rule 1: marker is blank; fix it or remove the rule"},
 		{"blank test_cmd", "[[rule]]\nmarker = \"a\"\ntest_cmd = \"b\"\n[[rule]]\nmarker = \"a\"\n", ": rule 2: test_cmd is blank; fix it or remove the rule"},
 		{"absolute", "[[rule]]\nmarker = \"/etc/x\"\ntest_cmd = \"b\"\n", `: rule 1: marker "/etc/x" is absolute; name a path relative to the repository root; fix it or remove the rule`},

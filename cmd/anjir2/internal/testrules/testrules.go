@@ -45,8 +45,8 @@ func Load(path string) ([]Rule, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s does not parse: %v; fix it or remove it", path, err)
 	}
-	if keys := md.Undecoded(); len(keys) > 0 {
-		return nil, fmt.Errorf("%s: unknown key %q; a rule has only marker and test_cmd", path, keys[0].String())
+	if err := exactKeys(path, md); err != nil {
+		return nil, err
 	}
 	rules := make([]Rule, 0, len(f.Rule))
 	for i, r := range f.Rule {
@@ -60,6 +60,26 @@ func Load(path string) ([]Rule, error) {
 		rules = append(rules, Rule{Marker: marker, TestCmd: cmd})
 	}
 	return rules, nil
+}
+
+// exactKeys refuses every key that is not spelled exactly rule, marker or
+// test_cmd. The struct decode matches keys without regard to case, so MARKER or
+// [[Rule]] would pass md.Undecoded; this check reads the keys as the file writes
+// them. A key inside a rule names the rule's number.
+func exactKeys(path string, md toml.MetaData) error {
+	rule := 0
+	for _, key := range md.Keys() {
+		switch {
+		case len(key) == 1 && key[0] == "rule":
+			rule++
+		case len(key) == 2 && key[0] == "rule" && (key[1] == "marker" || key[1] == "test_cmd"):
+		case len(key) >= 2 && key[0] == "rule":
+			return fmt.Errorf("%s: rule %d: unknown key %q; a rule has only marker and test_cmd; fix it or remove the rule", path, rule, key[1])
+		default:
+			return fmt.Errorf("%s: unknown key %q; the file holds only [[rule]] tables; fix it or remove it", path, key.String())
+		}
+	}
+	return nil
 }
 
 // badMarker says what is wrong with a marker, or "" when it is a path
