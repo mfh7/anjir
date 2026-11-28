@@ -77,6 +77,12 @@ seats = "manager, architect"
 words = "Launches: the manager launches or relaunches a task only from the architect's launch packet (msgs/<name>-launch-packet.md) and runs its lines verbatim; a line anjir2 refuses is not repaired and goes back to the architect as a stop. Stops: every stopped task goes to the architect first, and the manager acts only on the architect's one route. User boundary: before the manager records an answer that carries a condition or an interpretation, or acts on a request that may need the user's OK (install, global config, cost, a change to a user decision), it asks the architect, who answers 'manager may act' or 'goes to the user: <question>'. The manager records the user's words verbatim and passes the architect's question to the user unchanged. The architect writes the quota and --size-ok question texts but never answers them; the yes stays with the user or pm."
 source = "D-1184 (the user's \"ok. yang termasuk resiko pindahkan ke architect bebannya\"), D-1185 (the architect's split), D-1186 (the user's \"b\": a project rule)"
 
+[rules.openai-context-handoff]
+seats = "manager, architect, pm"
+words = '''PM relay: "Instruksi pengguna untuk dicatat dan diterapkan: context window model OpenAI hanya 272k. Saat penggunaan mencapai 70%-75%, segera handoff dan refresh. Berlaku untuk manager, architect, dan PM." Follow-up PM relay: "Instruksi lanjutan pengguna: aturan batas context OpenAI 272k dan handoff+refresh segera pada 70%-75% harus tetap berlaku setelah restart. Tolong simpan secara persisten melalui mekanisme aturan pengguna yang berlaku (tanpa mengubah ambang/makna), lalu konfirmasi tersimpan. Pengiriman instruksi sebelumnya timeout, jadi mohon cek apakah sudah diterima sebelum membuat rekaman agar tidak duplikat."'''
+text = "OpenAI model context windows are 272000 tokens: hand off and refresh at 70-75% usage."
+source = "D-883; scope moved to this repository by D-1594"
+
 # Product defects of anjir2 found in this repository go to the architect (D-310).
 [defects]
 report = "architect"
