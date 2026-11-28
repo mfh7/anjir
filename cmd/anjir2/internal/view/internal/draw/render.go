@@ -366,7 +366,6 @@ func frameBody(s board.Snapshot, width int, now time.Time, compact bool, sel str
 	if len(tasks) > 0 {
 		body = append(body, taskRows(s, tasks, width, now, compact, idle, sel)...)
 	}
-	body = append(body, needsWaits(s)...)
 	return body
 }
 
@@ -456,8 +455,7 @@ func bodySections(s board.Snapshot, width int, now time.Time, compact bool, sel 
 		if idle {
 			secs := []section{{rows: head, step: stepKeep}}
 			secs = append(secs, needsSec...)
-			secs = append(secs, headsSec...)
-			return append(secs, section{rows: needsWaits(s), step: stepKeep, gap: true})
+			return append(secs, headsSec...)
 		}
 		for i := range box {
 			box[i].full = true
@@ -466,8 +464,7 @@ func bodySections(s board.Snapshot, width int, now time.Time, compact bool, sel 
 		secs := []section{{rows: head, step: stepKeep}}
 		secs = append(secs, needsSec...)
 		secs = append(secs, headsSec...)
-		secs = append(secs, section{rows: box, step: stepKeep, gap: true})
-		return append(secs, section{rows: needsWaits(s), step: stepKeep, gap: true})
+		return append(secs, section{rows: box, step: stepKeep, gap: true})
 	}
 	// A pane too narrow for the box's columns draws the narrow ticket card
 	// instead (D-716), in a compact and a full frame alike. An idle board
@@ -481,14 +478,12 @@ func bodySections(s board.Snapshot, width int, now time.Time, compact bool, sel 
 		secs := []section{{rows: head, step: stepKeep}}
 		secs = append(secs, needsSec...)
 		secs = append(secs, headsSec...)
-		secs = append(secs, section{rows: cards, step: stepKeep, gap: true})
-		return append(secs, section{rows: needsWaits(s), step: stepKeep, gap: true})
+		return append(secs, section{rows: cards, step: stepKeep, gap: true})
 	}
 	var rest []row
 	if len(tasks) > 0 {
 		rest = append(rest, taskRows(s, tasks, LineWidth(width), now, compact, idle, sel)...)
 	}
-	rest = append(rest, needsWaits(s)...)
 	// Without a needs item or a heads-up row an idle board keeps its one
 	// section, so the blank either box brings never appears on a frame with
 	// nothing to ask and nothing to watch.
@@ -507,7 +502,7 @@ func bodySections(s board.Snapshot, width int, now time.Time, compact bool, sel 
 // the box keeps today's rows.
 func quietIdle(s board.Snapshot, width int, now time.Time) bool {
 	tasks, idle := taskItems(s)
-	if !idle || len(needsBox(s, width, now)) > 0 || len(headsUpBox(s, width)) > 0 || len(needsWaits(s)) > 0 {
+	if !idle || len(needsBox(s, width, now)) > 0 || len(headsUpBox(s, width)) > 0 {
 		return false
 	}
 	return width < wideWidth || ticketsBox(s, tasks, width, now, false) != nil
@@ -521,21 +516,6 @@ func staleMarker(s board.Snapshot, tasks []board.Item) []row {
 		return nil
 	}
 	return []row{{parts: []part{{s.Watchdog.Line, red}}}}
-}
-
-// needsWaits are the NEEDS YOU rows that belong to no task, such as a seat
-// that waits for the user.
-func needsWaits(s board.Snapshot) []row {
-	var rows []row
-	for _, g := range s.Groups {
-		if g.Name != board.GroupNeeds {
-			continue
-		}
-		for _, l := range g.Waits {
-			rows = append(rows, waitRow(l))
-		}
-	}
-	return rows
 }
 
 // withoutIDs is items without those whose id is in drop.

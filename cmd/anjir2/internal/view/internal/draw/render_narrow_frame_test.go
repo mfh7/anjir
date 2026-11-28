@@ -359,10 +359,9 @@ func TestNarrowCardsSelection(t *testing.T) {
 }
 
 // TestNarrowIdleKeepsTodayBody: an idle narrow frame that is not quiet (here a
-// seat wait) keeps today's body byte for byte (Q2 b): the dim by-name rows of the
-// last finished tasks and the wait row, and no card box. The goldens are main
-// b09051c's output with the wait row, where the narrow body of an idle frame is
-// frameBody plus fitCompact, unchanged by BL3e2.
+// seat wait) keeps today's body (Q2 b): the needs-you box with the wait, then the
+// dim by-name rows of the last finished tasks, and no card box. The narrow body
+// of an idle frame is frameBody plus fitCompact, unchanged by BL3e2.
 func TestNarrowIdleKeepsTodayBody(t *testing.T) {
 	s := waitingIdle(idleSnapshot())
 	for _, tc := range []struct {
@@ -374,20 +373,24 @@ func TestNarrowIdleKeepsTodayBody(t *testing.T) {
 			"🐕 ●",
 			" NEEDS YOU 1 ",
 			"",
+			"╭─ ! needs you ─ 1 dialog ─────────────────────────────────╮",
+			"│ ! manager waits for the user (dialog open)               │",
+			"╰──────────────────────────────────────────────────────────╯",
 			"T-4 ✓ land  fourth                                   10m00s",
 			"T-3 ✗ test  third                                    10m00s",
 			"T-2 ✓ land  second                                   10m00s",
-			"    escalate manager waits for the user (dialog open)",
 			" ↑↓ select  enter details  h history  q quit          60×40",
 		}},
 		{14, []string{
 			"ʕ•ᴥ•ʔ AnjiR! shop                                      14:05",
 			"🐕 ●",
 			" NEEDS YOU 1 ",
+			"╭─ ! needs you ─ 1 dialog ─────────────────────────────────╮",
+			"│ ! manager waits for the user (dialog open)               │",
+			"╰──────────────────────────────────────────────────────────╯",
 			"T-4 ✓ land  fourth                                   10m00s",
 			"T-3 ✗ test  third                                    10m00s",
 			"T-2 ✓ land  second                                   10m00s",
-			"    escalate manager waits for the user (dialog open)",
 			" ↑↓ select  enter details  h history  q quit          60×14",
 		}},
 	} {

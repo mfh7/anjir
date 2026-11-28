@@ -39,9 +39,3 @@ func stageSGR(st board.StageState) string {
 	}
 	return dim
 }
-
-// waitRow is a row of a group that belongs to no task, such as a seat that waits
-// for the user: drawn like a reason row, but never dropped from the compact view.
-func waitRow(l board.Line) row {
-	return row{parts: []part{{"    ", ""}, {l.Kind + " ", kindSGR[l.Kind]}, {sanitize(l.Text), ""}}}
-}

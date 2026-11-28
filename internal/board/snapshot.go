@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -85,7 +86,7 @@ type Group struct {
 	Name  string
 	Items []Item
 	// Waits are rows of the group that belong to no task: in NEEDS YOU, a seat
-	// whose queued messages wait for the user (see seatWaits).
+	// whose pane holds a dialog that waits for the user (see seatWaits).
 	Waits []Line
 }
 
@@ -303,7 +304,7 @@ func buildWith(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, e
 		snap.SeatOdd = loadSeatOdd(l, roles, now)
 		snap.ApplyLock = loadApplyLock(l, now)
 		snap.Relaunched = relaunchesOf(l, tasks, snap.Landed)
-		if waits := seatWaits(l, roles); len(waits) > 0 {
+		if waits := seatWaits(l, snap.Team, now); len(waits) > 0 {
 			snap.Groups[0].Waits = waits
 			snap.Empty = false
 		}
@@ -565,21 +566,39 @@ func buildTeamSection(repo string, l *ledger.Ledger, tasks []ledger.Task, runs m
 	return buildTeam(settings, runningRuns, probeResults, teamActors(p), roles, now)
 }
 
-// seatWaits is one NEEDS YOU row for each seat (manager, then architect) that
-// has a queued message waiting: the seat's pane could not take it because its
-// agent waits on a dialog. The row stays until the queue of the seat is empty.
-// Only reads: a ledger from before the queue, an unset pane or a failed read
-// adds nothing.
-func seatWaits(l *ledger.Ledger, roles Roles) []Line {
+// seatWaits is one NEEDS YOU row for each seat (manager, then architect) whose
+// pane herdr reports blocked: its agent waits on a dialog that only the user can
+// answer, the rule of the watchdog's seat notice. A queued message alone adds no
+// row, because the watchdog delivers it to a busy seat when its turn ends. The
+// row names the pane and, while messages wait for it, their count and the age of
+// the oldest. Only reads: a seat whose pane is unknown adds nothing, and a failed
+// queue read leaves the queue part out.
+func seatWaits(l *ledger.Ledger, team []Member, now time.Time) []Line {
 	var waits []Line
-	for _, s := range []struct{ name, key string }{{roles.Manager, "manager.pane"}, {roles.Architect, "architect.pane"}} {
-		pane, ok, err := l.Setting(s.key)
-		if err != nil || !ok || pane == "" {
+	for _, m := range team {
+		if (m.Role != RoleManager && m.Role != RoleArchitect) || m.State != "blocked" || m.Pane == "" {
 			continue
 		}
-		if n, err := l.PendingPaneCount(pane); err == nil && n > 0 {
-			waits = append(waits, Line{Kind: "escalate", Text: s.name + " waits for the user (dialog open)"})
+		text := m.Seat + " waits for the user: a dialog is open in pane " + m.Pane + "; answer it there"
+		if msgs, err := l.PendingPaneMessages(m.Pane); err == nil && len(msgs) > 0 {
+			text += " · " + queuedText(len(msgs), now.Sub(msgs[0].QueuedAt))
 		}
+		waits = append(waits, Line{Kind: "escalate", Text: text})
 	}
 	return waits
+}
+
+// queuedText is the queue part of a seat wait: "1 queued message, oldest 3m"
+// with the age in whole minutes under an hour and in whole hours from there.
+func queuedText(n int, age time.Duration) string {
+	word := "messages"
+	if n == 1 {
+		word = "message"
+	}
+	age = max(age, 0)
+	oldest := fmt.Sprintf("%dm", int(age/time.Minute))
+	if age >= time.Hour {
+		oldest = fmt.Sprintf("%dh", int(age/time.Hour))
+	}
+	return fmt.Sprintf("%d queued %s, oldest %s", n, word, oldest)
 }

@@ -1,8 +1,10 @@
 package board
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -25,50 +27,99 @@ func queueRepo(t *testing.T) (string, *ledger.Ledger) {
 
 func waitsOf(s Snapshot) []Line { return s.Groups[0].Waits }
 
-func TestLoadPendingMessageAddsNeedsYouRow(t *testing.T) {
+// seatProbe is a probe whose manager pane p-m and architect pane p-a have an
+// agent with the given herdr status; an empty status leaves the pane unprobed.
+func seatProbe(manager, architect string) *fakePaneProbe {
+	f := &fakePaneProbe{states: map[string]PaneStatus{}, errs: map[string]error{}}
+	for pane, status := range map[string]string{"p-m": manager, "p-a": architect} {
+		if status == "" {
+			f.errs[pane] = errors.New("not probed")
+			continue
+		}
+		f.states[pane] = PaneStatus{Exists: true, HasAgent: true, Status: status}
+	}
+	return f
+}
+
+// TestSeatWaitOnlyWhileBlocked: a seat is a NEEDS YOU row only while herdr
+// reports its pane blocked; a queued message of a busy, idle, unprobed or gone
+// pane adds nothing. The row names the pane and, while messages wait, their
+// count and the age of the oldest; the manager comes first.
+func TestSeatWaitOnlyWhileBlocked(t *testing.T) {
 	repo, l := queueRepo(t)
 	now := time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
-	l.EnqueuePaneMessage("p-a", "architect", "hello", now)
-	s, err := Load(repo)
-	if err != nil {
-		t.Fatal(err)
+	load := func(probe PaneProbe) Snapshot {
+		t.Helper()
+		s, err := LoadWith(repo, Options{Probe: probe, Now: now})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
 	}
-	want := []Line{{Kind: "escalate", Text: "architect waits for the user (dialog open)"}}
-	if got := waitsOf(s); len(got) != 1 || got[0] != want[0] {
-		t.Fatalf("waits = %+v, want %+v", got, want)
+	l.EnqueuePaneMessage("p-a", "architect", "hello", now.Add(-5*time.Minute))
+	for _, tc := range []struct {
+		name  string
+		probe PaneProbe
+	}{
+		{"no probe", nil},
+		{"working", seatProbe("working", "working")},
+		{"idle", seatProbe("idle", "idle")},
+		{"unprobed", seatProbe("", "")},
+		{"gone", &fakePaneProbe{states: map[string]PaneStatus{"p-a": {}}}},
+	} {
+		if s := load(tc.probe); len(waitsOf(s)) != 0 || !s.Empty {
+			t.Errorf("%s: waits %+v, Empty %v; want none, true", tc.name, waitsOf(s), s.Empty)
+		}
+	}
+
+	s := load(seatProbe("working", "blocked"))
+	want := []Line{{Kind: "escalate", Text: "architect waits for the user: a dialog is open in pane p-a; answer it there · 1 queued message, oldest 5m"}}
+	if got := waitsOf(s); !slices.Equal(got, want) {
+		t.Errorf("blocked architect: waits %+v, want %+v", got, want)
 	}
 	if s.Empty {
 		t.Error("Empty is true with a waiting seat")
 	}
-	// Both seats: the manager first.
-	l.EnqueuePaneMessage("p-m", "manager", "hi", now)
-	s, _ = Load(repo)
-	if got := waitsOf(s); len(got) != 2 || got[0].Text != "manager waits for the user (dialog open)" || got[1].Text != "architect waits for the user (dialog open)" {
-		t.Errorf("waits = %+v", got)
+
+	// Both seats blocked: the manager first; the manager has no queued
+	// message, so its row has no queue part.
+	l.EnqueuePaneMessage("p-a", "architect", "again", now.Add(-2*time.Minute))
+	want = []Line{
+		{Kind: "escalate", Text: "manager waits for the user: a dialog is open in pane p-m; answer it there"},
+		{Kind: "escalate", Text: "architect waits for the user: a dialog is open in pane p-a; answer it there · 2 queued messages, oldest 5m"},
+	}
+	if got := waitsOf(load(seatProbe("blocked", "blocked"))); !slices.Equal(got, want) {
+		t.Errorf("both blocked: waits %+v, want %+v", got, want)
+	}
+
+	// Delivered messages leave the queue part; the dialog row stays.
+	msgs, _ := l.PendingPaneMessages("p-a")
+	for _, m := range msgs {
+		l.MarkPaneMessageDelivered(m.ID, now)
+	}
+	want = []Line{{Kind: "escalate", Text: "architect waits for the user: a dialog is open in pane p-a; answer it there"}}
+	if got := waitsOf(load(seatProbe("idle", "blocked"))); !slices.Equal(got, want) {
+		t.Errorf("delivered queue: waits %+v, want %+v", got, want)
 	}
 }
 
-func TestLoadNoPendingMessageAddsNothing(t *testing.T) {
-	repo, l := queueRepo(t)
-	now := time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
-	s, err := Load(repo)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(waitsOf(s)) != 0 || !s.Empty {
-		t.Errorf("empty queue: waits %+v, Empty %v", waitsOf(s), s.Empty)
-	}
-	l.EnqueuePaneMessage("p-m", "manager", "hi", now)
-	msgs, _ := l.PendingPaneMessages("p-m")
-	l.MarkPaneMessageDelivered(msgs[0].ID, now)
-	s, _ = Load(repo)
-	if len(waitsOf(s)) != 0 {
-		t.Errorf("delivered queue still shows a row: %+v", waitsOf(s))
-	}
-	// A pending message of a pane that is no seat shows nothing.
-	l.EnqueuePaneMessage("p-other", "manager", "x", now)
-	if s, _ = Load(repo); len(waitsOf(s)) != 0 {
-		t.Errorf("foreign pane shows a row: %+v", waitsOf(s))
+// TestQueuedText: whole minutes under an hour, whole hours from there, a
+// future time as 0m, and the singular for one message.
+func TestQueuedText(t *testing.T) {
+	for _, tc := range []struct {
+		n    int
+		age  time.Duration
+		want string
+	}{
+		{1, 0, "1 queued message, oldest 0m"},
+		{1, -time.Minute, "1 queued message, oldest 0m"},
+		{2, 59*time.Minute + 59*time.Second, "2 queued messages, oldest 59m"},
+		{3, time.Hour, "3 queued messages, oldest 1h"},
+		{1, 50 * time.Hour, "1 queued message, oldest 50h"},
+	} {
+		if got := queuedText(tc.n, tc.age); got != tc.want {
+			t.Errorf("queuedText(%d, %v) = %q, want %q", tc.n, tc.age, got, tc.want)
+		}
 	}
 }
 
@@ -79,8 +130,8 @@ func TestLoadPendingDoesNotWrite(t *testing.T) {
 	l.EnqueuePaneMessage("p-m", "manager", "hi", time.Now())
 	path := filepath.Join(repo, ".anjir2", "ledger.db")
 	before, _ := os.ReadFile(path)
-	if _, err := Load(repo); err != nil {
-		t.Fatal(err)
+	if s, err := LoadWith(repo, Options{Probe: seatProbe("blocked", "")}); err != nil || len(waitsOf(s)) != 1 {
+		t.Fatalf("waits %+v, err %v; want the manager's row", waitsOf(s), err)
 	}
 	if after, _ := os.ReadFile(path); string(before) != string(after) {
 		t.Error("Load changed the ledger file")

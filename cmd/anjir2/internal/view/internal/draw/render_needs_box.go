@@ -50,16 +50,17 @@ const (
 // render_needs_narrow.go.
 func needsBox(s board.Snapshot, width int, now time.Time) []row {
 	tasks := needsTasks(s)
-	if len(s.Questions) == 0 && len(tasks) == 0 {
+	waits := needsSeatWaits(s)
+	if len(s.Questions) == 0 && len(tasks) == 0 && len(waits) == 0 {
 		return nil
 	}
 	idcol := needsIDColumn(s, tasks)
 	title := []part{
 		{"! needs you", ticketRed},
-		{" ─ " + needsCounts(len(s.Questions), len(tasks)), red},
+		{" ─ " + needsCounts(len(s.Questions), len(tasks), len(waits)), red},
 	}
 
-	items := make([][]row, 0, len(s.Questions)+len(tasks))
+	items := make([][]row, 0, len(s.Questions)+len(tasks)+len(waits))
 	narrow := width < wideWidth
 	for i, line := range s.Questions {
 		var asked time.Time
@@ -78,6 +79,9 @@ func needsBox(s board.Snapshot, width int, now time.Time) []row {
 		} else {
 			items = append(items, needsTaskRows(it, width, idcol, now))
 		}
+	}
+	for _, l := range waits {
+		items = append(items, needsWaitRows(l, width))
 	}
 
 	rows := []row{boxTop(title, width, red)}
@@ -108,14 +112,18 @@ func needsTasks(s board.Snapshot) []board.Item {
 	return tasks
 }
 
-// needsCounts is the title's count part: the non-zero counts, decisions first.
-func needsCounts(decisions, stops int) string {
+// needsCounts is the title's count part: the non-zero counts, decisions first,
+// then stops, then the seats whose dialog waits.
+func needsCounts(decisions, stops, dialogs int) string {
 	var counts []string
 	if decisions > 0 {
 		counts = append(counts, needsCountWord(decisions, "decision", "decisions"))
 	}
 	if stops > 0 {
 		counts = append(counts, needsCountWord(stops, "stop", "stops"))
+	}
+	if dialogs > 0 {
+		counts = append(counts, needsCountWord(dialogs, "dialog", "dialogs"))
 	}
 	return strings.Join(counts, " · ")
 }
@@ -291,6 +299,35 @@ func needsStopText(words, clock, stage string) string {
 		text += " at " + stage
 	}
 	return text
+}
+
+// needsSeatWaits is the seat waits of every NEEDS YOU group, the rows the
+// strip's needsCount counts: each a seat whose pane holds a dialog (board
+// seatWaits).
+func needsSeatWaits(s board.Snapshot) []board.Line {
+	var waits []board.Line
+	for _, g := range s.Groups {
+		if g.Name == board.GroupNeeds {
+			waits = append(waits, g.Waits...)
+		}
+	}
+	return waits
+}
+
+// needsWaitRows is one seat that waits for the user on a dialog: the "!" glyph
+// and the snapshot's text, wrapped at the box's inner width under a two-cell
+// indent. Every width draws this one form.
+func needsWaitRows(l board.Line, width int) []row {
+	lines := wrapGreedy(sanitize(l.Text), max(width-6, 1))
+	rows := make([]row, 0, len(lines))
+	for i, line := range lines {
+		lead := part{"  ", ""}
+		if i == 0 {
+			lead = part{"! ", ticketRed}
+		}
+		rows = append(rows, boxRow([]part{lead, {line, ""}}, width, red))
+	}
+	return rows
 }
 
 // needsWhyRows is the why block: the label and the reason, wrapped at the box's
