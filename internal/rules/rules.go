@@ -130,12 +130,15 @@ func (s *Seats) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// Rule is one user rule. Words is the user's text, kept byte for byte.
-// Project is set only by Merge, never read from a file.
+// Rule is one user rule. Words is the user's text, kept byte for byte, as the
+// record; Text is the rule in neutral words of the seat language, the only form
+// the seats read when it is set. Project is set only by Merge, never read from
+// a file.
 type Rule struct {
 	ID          string `toml:"-" json:"id"`
 	Seats       Seats  `toml:"seats" json:"seats"`
 	Words       string `toml:"words" json:"words"`
+	Text        string `toml:"text,omitempty" json:"text,omitempty"`
 	Translation string `toml:"translation,omitempty" json:"translation,omitempty"`
 	Locked      bool   `toml:"locked" json:"locked"`
 	Source      string `toml:"source,omitempty" json:"source,omitempty"`
@@ -249,6 +252,7 @@ func equalRule(a, b Rule) bool {
 	return a.Seats.All == b.Seats.All &&
 		slices.Equal(a.Seats.Names, b.Seats.Names) &&
 		a.Words == b.Words &&
+		a.Text == b.Text &&
 		a.Translation == b.Translation &&
 		a.Locked == b.Locked &&
 		a.Source == b.Source

@@ -71,4 +71,4 @@ Never kill processes by name or pattern: no pkill, no killall, no pgrep -f and n
 
 The seat language of this repository is `[language] seats` in `.anjir2/project.toml`, default English; every run prompt and the /clear line name it.
 
-Write in the seat language in every message and file. Quote the user's words verbatim. Text the user reads reaches the user through the manager.
+Write in the seat language in every message and file. The ledger keeps the user's words verbatim; in briefs, prompts and messages to other seats, give a user decision in the seat language and name its decision id. Text the user reads reaches the user through the manager.

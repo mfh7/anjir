@@ -18,8 +18,8 @@ func init() {
 }
 
 const (
-	usageRuleAdd    = `usage: anjir2 rule add <id> --words "<text>" | --words-file <path> [--seats all|a,b] [--translation "<text>"] [--locked] [--source "<text>"]`
-	usageRuleChange = `usage: anjir2 rule change <id> [--words "<text>" | --words-file <path>] [--seats all|a,b] [--translation "<text>"] [--source "<text>"]`
+	usageRuleAdd    = `usage: anjir2 rule add <id> --words "<text>" | --words-file <path> [--seats all|a,b] [--text "<text>"] [--translation "<text>"] [--locked] [--source "<text>"]`
+	usageRuleChange = `usage: anjir2 rule change <id> [--words "<text>" | --words-file <path>] [--seats all|a,b] [--text "<text>"] [--translation "<text>"] [--source "<text>"]`
 	usageRuleLock   = `usage: anjir2 rule lock <id> [--off]`
 	usageRuleRetire = `usage: anjir2 rule retire <id>`
 	usageRuleLs     = `usage: anjir2 rule ls [--json]`
@@ -91,6 +91,7 @@ func runRuleAdd(args []string, stdout io.Writer, newStore storeFunc) error {
 	words := fs.String("words", "", "the user's words, verbatim")
 	wordsFile := fs.String("words-file", "", "a file holding the user's words, verbatim")
 	seats := fs.String("seats", "all", "all, or comma-separated seat names")
+	ruleText := fs.String("text", "", "the rule in neutral words of the seat language, the form the seats read")
 	translation := fs.String("translation", "", "an optional translation")
 	locked := fs.Bool("locked", false, "lock the rule")
 	source := fs.String("source", "", "where the rule comes from, such as a repo and decision id")
@@ -118,7 +119,7 @@ func runRuleAdd(args []string, stdout io.Writer, newStore storeFunc) error {
 		return err
 	}
 	row, err := store.Add(rules.Rule{
-		ID: id, Seats: seatList, Words: text, Translation: *translation,
+		ID: id, Seats: seatList, Words: text, Text: *ruleText, Translation: *translation,
 		Locked: *locked, Source: *source,
 	})
 	if err != nil {
@@ -135,6 +136,7 @@ func runRuleChange(args []string, stdout io.Writer, newStore storeFunc) error {
 	words := fs.String("words", "", "the user's words, verbatim")
 	wordsFile := fs.String("words-file", "", "a file holding the user's words, verbatim")
 	seats := fs.String("seats", "", "all, or comma-separated seat names")
+	ruleText := fs.String("text", "", "the rule in neutral words of the seat language, the form the seats read")
 	translation := fs.String("translation", "", "an optional translation")
 	source := fs.String("source", "", "where the rule comes from")
 	pos, err := parseArgs(fs, args)
@@ -154,6 +156,9 @@ func runRuleChange(args []string, stdout io.Writer, newStore storeFunc) error {
 		}
 		patch.Words = &text
 	}
+	if set["text"] {
+		patch.Text = ruleText
+	}
 	if set["seats"] {
 		seatList, err := rules.ParseSeats(*seats)
 		if err != nil {
@@ -167,8 +172,8 @@ func runRuleChange(args []string, stdout io.Writer, newStore storeFunc) error {
 	if set["source"] {
 		patch.Source = source
 	}
-	if patch.Words == nil && patch.Seats == nil && patch.Translation == nil && patch.Source == nil {
-		return errors.New("change needs at least one of --words, --words-file, --seats, --translation, --source")
+	if patch.Words == nil && patch.Text == nil && patch.Seats == nil && patch.Translation == nil && patch.Source == nil {
+		return errors.New("change needs at least one of --words, --words-file, --text, --seats, --translation, --source")
 	}
 	store, err := newStore()
 	if err != nil {
@@ -231,6 +236,7 @@ type ruleView struct {
 	ID          string      `json:"id"`
 	Seats       rules.Seats `json:"seats"`
 	Words       string      `json:"words"`
+	Text        string      `json:"text,omitempty"`
 	Translation string      `json:"translation,omitempty"`
 	Locked      bool        `json:"locked"`
 	Source      string      `json:"source,omitempty"`
@@ -265,7 +271,7 @@ func runRuleLs(args []string, stdout io.Writer, newStore storeFunc) error {
 		doc := ruleList{Rules: make([]ruleView, 0, len(list)), Differences: make([]string, 0, len(diffs))}
 		for _, item := range list {
 			doc.Rules = append(doc.Rules, ruleView{
-				ID: item.Rule.ID, Seats: item.Rule.Seats, Words: item.Rule.Words,
+				ID: item.Rule.ID, Seats: item.Rule.Seats, Words: item.Rule.Words, Text: item.Rule.Text,
 				Translation: item.Rule.Translation, Locked: item.Rule.Locked,
 				Source: item.Rule.Source, History: historyLabel(item.Row),
 			})
@@ -288,6 +294,9 @@ func runRuleLs(args []string, stdout io.Writer, newStore storeFunc) error {
 		fmt.Fprintf(stdout, "rule %s  %s  seats=%s  locked=%t  source=%s\n",
 			r.ID, historyLabel(item.Row), r.Seats.String(), r.Locked, r.Source)
 		fmt.Fprintf(stdout, "words:\n%s\n", r.Words)
+		if r.Text != "" {
+			fmt.Fprintf(stdout, "text:\n%s\n", r.Text)
+		}
 		if r.Translation != "" {
 			fmt.Fprintf(stdout, "translation (added):\n%s\n", r.Translation)
 		}

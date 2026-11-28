@@ -42,7 +42,7 @@ words = "project words"
 	if !strings.Contains(out, "rules: project overrides user rule same\n") {
 		t.Fatalf("session start has no override note:\n%s", out)
 	}
-	if !strings.Contains(out, "words: project words\n") || strings.Contains(out, "words: user words\n") {
+	if !strings.Contains(out, "rule: project words\n") || strings.Contains(out, "rule: user words\n") {
 		t.Fatalf("session start does not show the project rule:\n%s", out)
 	}
 	if !strings.Contains(out, "USER RULES (~/.anjir2/rules.toml + .anjir2/project.toml)\n") {
@@ -74,7 +74,7 @@ words = "project words"
 	if !strings.Contains(out, "rules: project rule same ignored: the user rule is locked\n") {
 		t.Fatalf("session start has no locked-rule warning:\n%s", out)
 	}
-	if !strings.Contains(out, "words: user words\n") || strings.Contains(out, "words: project words\n") {
+	if !strings.Contains(out, "rule: user words\n") || strings.Contains(out, "rule: project words\n") {
 		t.Fatalf("session start does not keep the locked user rule:\n%s", out)
 	}
 }
@@ -91,8 +91,26 @@ func TestFlowPromptGetsProjectRule(t *testing.T) {
 		t.Fatalf("resolveRequest: %v", err)
 	}
 	for name, block := range map[string]string{"writer": got.WriterUserRules, "reviewer": got.ReviewerUserRules} {
-		if !strings.Contains(block, "P repo-rule\n") || !strings.Contains(block, "words: repo words\n") {
+		if !strings.Contains(block, "P repo-rule\n") || !strings.Contains(block, "rule: repo words\n") {
 			t.Fatalf("%s prompt has no project rule:\n%s", name, block)
+		}
+	}
+}
+
+// TestFlowPromptProjectRuleText: a project rule with a text gives the seats the
+// text, never its words (D-1592).
+func TestFlowPromptProjectRuleText(t *testing.T) {
+	e := newSpecResolveEnv(t)
+	e.p.Rules = map[string]config.ProjectRule{
+		"repo-rule": {Seats: "all", Words: "kata-kata user", Text: "neutral repo text", Translation: "user words"},
+	}
+	got, err := e.resolve(t)
+	if err != nil {
+		t.Fatalf("resolveRequest: %v", err)
+	}
+	for name, block := range map[string]string{"writer": got.WriterUserRules, "reviewer": got.ReviewerUserRules} {
+		if block != "P repo-rule\nrule: neutral repo text\n" {
+			t.Fatalf("%s prompt rules = %q, want only the project rule's text", name, block)
 		}
 	}
 }
@@ -125,7 +143,7 @@ words = "project words"
 	if !strings.Contains(out, "rules: project rule same ignored: the user rule is locked\n") {
 		t.Fatalf("session start has no locked-rule warning:\n%s", out)
 	}
-	if strings.Contains(out, "words: project words\n") || strings.Contains(out, "words: user words\n") {
+	if strings.Contains(out, "rule: project words\n") || strings.Contains(out, "rule: user words\n") {
 		t.Fatalf("session start delivers a rule of the locked id:\n%s", out)
 	}
 }
@@ -151,7 +169,7 @@ words = "repo words"
 	if err != nil {
 		t.Fatalf("session start: %v", err)
 	}
-	if !strings.Contains(out, "P repo-rule\n") || !strings.Contains(out, "words: repo words\n") {
+	if !strings.Contains(out, "P repo-rule\n") || !strings.Contains(out, "rule: repo words\n") {
 		t.Fatalf("session start does not deliver the project rule:\n%s", out)
 	}
 	if !strings.Contains(out, "rules: user rules unreadable; locked user rules cannot be checked against project rules\n") {
@@ -183,7 +201,7 @@ words = "repo words"
 	if !strings.Contains(out, "does not parse") {
 		t.Fatalf("session start does not name the broken file:\n%s", out)
 	}
-	if !strings.Contains(out, "P repo-rule\n") || !strings.Contains(out, "words: repo words\n") {
+	if !strings.Contains(out, "P repo-rule\n") || !strings.Contains(out, "rule: repo words\n") {
 		t.Fatalf("session start does not deliver the project rule:\n%s", out)
 	}
 }

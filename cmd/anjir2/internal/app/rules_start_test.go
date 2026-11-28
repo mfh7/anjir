@@ -127,7 +127,7 @@ func TestSessionStartRulesSectionFullWordsBeforeDecisions(t *testing.T) {
 	if !strings.Contains(out, "USER RULES (~/.anjir2/rules.toml)\n") {
 		t.Fatalf("session start has no USER RULES section:\n%s", out)
 	}
-	if !strings.Contains(out, "words: "+words+"\n") {
+	if !strings.Contains(out, "rule: "+words+"\n") {
 		t.Fatalf("session start does not hold the rule words byte for byte:\n%s", out)
 	}
 	rulesIdx := strings.Index(out, "USER RULES")

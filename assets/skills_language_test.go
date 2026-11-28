@@ -32,7 +32,7 @@ func TestSkillsHaveLanguageSection(t *testing.T) {
 	for _, seat := range []string{"architect", "code-writer", "code-reviewer", "doc-writer", "doc-reviewer"} {
 		assertHasPhrases(t, seat,
 			"Write in the seat language in every message and file",
-			"Quote the user's words verbatim",
+			"The ledger keeps the user's words verbatim; in briefs, prompts and messages to other seats, give a user decision in the seat language and name its decision id.",
 			"through the manager",
 		)
 	}

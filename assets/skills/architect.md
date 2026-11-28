@@ -81,4 +81,4 @@ If a choice is irreversible, costs money, is public, or you cannot tell whether 
 
 The seat language of this repository is `[language] seats` in `.anjir2/project.toml`, default English; every run prompt and the /clear line name it.
 
-Write in the seat language in every message and file, and in every line the user can see, the status lines between tool calls and the handoff's first line included. Quote the user's words verbatim. Text the user reads reaches the user through the manager.
+Write in the seat language in every message and file, and in every line the user can see, the status lines between tool calls and the handoff's first line included. The ledger keeps the user's words verbatim; in briefs, prompts and messages to other seats, give a user decision in the seat language and name its decision id. Text the user reads reaches the user through the manager.

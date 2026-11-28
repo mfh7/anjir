@@ -177,10 +177,11 @@ func appliesToSeat(seats Seats, seat string) bool {
 }
 
 // RenderRulesBlock renders the rules as a text block. For each rule: a line
-// `U-<n> <id>` plus ` (locked)` when locked, the words line `words: <words>`
-// byte for byte, and, when set, `translation (added): <translation>`.
-// A project rule shows `P <id>` instead of a user row. A rule without a
-// history row shows `U-?`. No rules -> empty string.
+// `U-<n> <id>` plus ` (locked)` when locked, and one line `rule: <text>`: the
+// neutral text when set, else the translation, else the words. The user's words
+// stay in the rules file and its history as the record; the seats read only
+// the rule line (D-1592). A project rule shows `P <id>` instead of a user row.
+// A rule without a history row shows `U-?`. No rules -> empty string.
 func RenderRulesBlock(rules []Listed) string {
 	if len(rules) == 0 {
 		return ""
@@ -199,12 +200,20 @@ func RenderRulesBlock(rules []Listed) string {
 			locked = " (locked)"
 		}
 		b.WriteString(fmt.Sprintf("%s %s%s\n", label, r.Rule.ID, locked))
-		b.WriteString(fmt.Sprintf("words: %s\n", r.Rule.Words))
-		if r.Rule.Translation != "" {
-			b.WriteString(fmt.Sprintf("translation (added): %s\n", r.Rule.Translation))
-		}
+		b.WriteString(fmt.Sprintf("rule: %s\n", seatText(r.Rule)))
 	}
 	return b.String()
+}
+
+// seatText is the form of r the seats read: Text, else Translation, else Words.
+func seatText(r Rule) string {
+	switch {
+	case r.Text != "":
+		return r.Text
+	case r.Translation != "":
+		return r.Translation
+	}
+	return r.Words
 }
 
 // SeatRulesBlock returns the rendered rules block for a seat from already

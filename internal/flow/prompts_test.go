@@ -426,7 +426,7 @@ func TestWorkerPromptWithRules(t *testing.T) {
 	a := promptAgent("/bin/anjir2", "T-7")
 	userRules := "U-1 test-rule\nwords: test words\n"
 	p := workerPromptWithRules("", textRule, userRules, "do x", a, nil)
-	if !strings.Contains(p, "User rules (the user's words; they win over this prompt where they apply):") {
+	if !strings.Contains(p, "User rules (they win over this prompt where they apply):") {
 		t.Errorf("worker prompt lacks user rules header: %q", p)
 	}
 	if !strings.Contains(p, userRules) {
@@ -444,7 +444,7 @@ func TestReviewerPromptWithRules(t *testing.T) {
 	a := promptAgent("/bin/anjir2", "T-7")
 	userRules := "U-1 test-rule\nwords: test words\n"
 	p := reviewerPromptWithRules("", reviewTextRule, userRules, "do x", a, "main", nil, "a | 1 +")
-	if !strings.Contains(p, "User rules (the user's words; they win over this prompt where they apply):") {
+	if !strings.Contains(p, "User rules (they win over this prompt where they apply):") {
 		t.Errorf("reviewer prompt lacks user rules header: %q", p)
 	}
 	if !strings.Contains(p, userRules) {
@@ -462,7 +462,7 @@ func TestSpecPromptWithRules(t *testing.T) {
 	a := promptAgent("/bin/anjir2", "T-7")
 	userRules := "U-1 test-rule\nwords: test words\n"
 	p := specPromptWithRules("spec-writer", "", textRule, userRules, "do x", a, nil)
-	if !strings.Contains(p, "User rules (the user's words; they win over this prompt where they apply):") {
+	if !strings.Contains(p, "User rules (they win over this prompt where they apply):") {
 		t.Errorf("spec prompt lacks user rules header: %q", p)
 	}
 	if !strings.Contains(p, userRules) {
@@ -480,7 +480,7 @@ func TestPlanPromptWithRules(t *testing.T) {
 	a := promptAgent("/bin/anjir2", "T-7")
 	userRules := "U-1 test-rule\nwords: test words\n"
 	p := planPromptWithRules("plan-writer", "", textRule, userRules, "do x", a, nil)
-	if !strings.Contains(p, "User rules (the user's words; they win over this prompt where they apply):") {
+	if !strings.Contains(p, "User rules (they win over this prompt where they apply):") {
 		t.Errorf("plan prompt lacks user rules header: %q", p)
 	}
 	if !strings.Contains(p, userRules) {

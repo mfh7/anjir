@@ -193,12 +193,18 @@ func TestSeatRulesEmptyBlock(t *testing.T) {
 	}
 }
 
-// TestRenderRulesBlock: the block format is correct.
+// TestRenderRulesBlock: each rule shows one rule line, the neutral text when
+// set, else the translation, else the words; never the words next to a text or
+// a translation (D-1592).
 func TestRenderRulesBlock(t *testing.T) {
 	s := newTestStore(t)
 	mustAdd(t, s, "rule1", "first rule words")
 	mustAdd(t, s, "rule2", "second rule words")
+	mustAdd(t, s, "rule3", "kata-kata user")
 	if _, err := s.Change("rule2", Patch{Translation: ptr("translation text")}); err != nil {
+		t.Fatalf("Change: %v", err)
+	}
+	if _, err := s.Change("rule3", Patch{Text: ptr("neutral text"), Translation: ptr("words of the user")}); err != nil {
 		t.Fatalf("Change: %v", err)
 	}
 	if _, err := s.SetLocked("rule1", true); err != nil {
@@ -217,24 +223,12 @@ func TestRenderRulesBlock(t *testing.T) {
 	rules := SeatRules(fileRules, entries, "manager")
 	block := RenderRulesBlock(rules)
 
-	// Check format
-	lines := strings.Split(strings.TrimSpace(block), "\n")
-	if len(lines) < 4 {
-		t.Fatalf("block has %d lines, want at least 4", len(lines))
-	}
-
-	// Check for U-n format and locked
-	if !strings.Contains(block, "U-") {
-		t.Error("block missing U-n")
-	}
-	if !strings.Contains(block, "(locked)") {
-		t.Error("block missing (locked)")
-	}
-	if !strings.Contains(block, "words:") {
-		t.Error("block missing words:")
-	}
-	if !strings.Contains(block, "translation (added):") {
-		t.Error("block missing translation (added):")
+	// Each label is the rule's latest history row: three adds, two changes, the lock.
+	want := "U-6 rule1 (locked)\nrule: first rule words\n" +
+		"U-4 rule2\nrule: translation text\n" +
+		"U-5 rule3\nrule: neutral text\n"
+	if block != want {
+		t.Errorf("block =\n%s\nwant\n%s", block, want)
 	}
 }
 

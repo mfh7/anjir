@@ -27,7 +27,7 @@ func TestRepoRuleRiskToArchitect(t *testing.T) {
 		if len(notes) != 0 {
 			t.Errorf("%s: notes = %q, want none", seat, notes)
 		}
-		if !strings.Contains(block, "risk-to-architect\n") || !strings.Contains(block, "words: "+pr.Words+"\n") {
+		if !strings.Contains(block, "risk-to-architect\n") || !strings.Contains(block, "rule: "+pr.Words+"\n") {
 			t.Errorf("%s block lacks the rule byte for byte:\n%s", seat, block)
 		}
 	}

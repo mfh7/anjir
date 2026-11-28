@@ -128,7 +128,7 @@ func projectRules(p config.Project) (map[string]rules.Rule, []string) {
 			notes = append(notes, fmt.Sprintf("project rule %s skipped: %v", id, err))
 			continue
 		}
-		out[id] = rules.Rule{ID: id, Seats: seats, Words: pr.Words, Translation: pr.Translation, Source: pr.Source}
+		out[id] = rules.Rule{ID: id, Seats: seats, Words: pr.Words, Text: pr.Text, Translation: pr.Translation, Source: pr.Source}
 	}
 	return out, notes
 }

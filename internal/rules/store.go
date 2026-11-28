@@ -144,6 +144,7 @@ func (s *Store) Add(rule Rule) (int64, error) {
 // it is.
 type Patch struct {
 	Words       *string
+	Text        *string
 	Seats       *Seats
 	Translation *string
 	Source      *string
@@ -159,6 +160,9 @@ func (s *Store) Change(id string, patch Patch) (int64, error) {
 		old := rule
 		if patch.Words != nil {
 			rule.Words = *patch.Words
+		}
+		if patch.Text != nil {
+			rule.Text = *patch.Text
 		}
 		if patch.Seats != nil {
 			rule.Seats = *patch.Seats

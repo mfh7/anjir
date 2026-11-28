@@ -149,6 +149,48 @@ func TestRuleChangeLockRetire(t *testing.T) {
 	}
 }
 
+// TestRuleText: --text on add and change stores the neutral text next to the
+// words, which stay byte for byte; ls and ls --json show both.
+func TestRuleText(t *testing.T) {
+	s, newStore := ruleFixture(t)
+	if _, err := runRuleWith(t, newStore, "add", "a", "--words", "kata user", "--text", "first text"); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+	out, err := runRuleWith(t, newStore, "change", "a", "--text", "second text")
+	if err != nil || out != "U-2 rule change a\n" {
+		t.Fatalf("change = %q, %v", out, err)
+	}
+	fileRules, err := rules.LoadFile(s.File)
+	if err != nil {
+		t.Fatalf("LoadFile: %v", err)
+	}
+	if r := fileRules["a"]; r.Words != "kata user" || r.Text != "second text" {
+		t.Fatalf("stored rule = %+v, want the words kept and the second text", r)
+	}
+	out, err = runRuleWith(t, newStore, "ls")
+	if err != nil || !strings.Contains(out, "words:\nkata user\ntext:\nsecond text\n") {
+		t.Fatalf("ls = %q, %v; want the words, then the text", out, err)
+	}
+	out, err = runRuleWith(t, newStore, "ls", "--json")
+	if err != nil {
+		t.Fatalf("ls --json: %v", err)
+	}
+	var doc struct {
+		Rules []struct {
+			Words string `json:"words"`
+			Text  string `json:"text"`
+		} `json:"rules"`
+	}
+	if err := json.Unmarshal([]byte(out), &doc); err != nil || len(doc.Rules) != 1 ||
+		doc.Rules[0].Words != "kata user" || doc.Rules[0].Text != "second text" {
+		t.Fatalf("ls --json = %+v, %v", doc, err)
+	}
+	if _, err := runRuleWith(t, newStore, "change", "a", "--text", "second text"); err == nil ||
+		err.Error() != "rule a change changes nothing" {
+		t.Fatalf("same text change = %v, want the changes-nothing refusal", err)
+	}
+}
+
 // TestRuleRefusals: a bad command line or a refused change writes nothing.
 func TestRuleRefusals(t *testing.T) {
 	s, newStore := ruleFixture(t)

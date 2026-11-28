@@ -108,7 +108,7 @@ func briefPromptWithRules(profile, textRule, userRules, brief string, a agentPro
 	if userRules == "" {
 		return prompt
 	}
-	return prompt + "\n\nUser rules (the user's words; they win over this prompt where they apply):\n" + userRules
+	return prompt + "\n\nUser rules (they win over this prompt where they apply):\n" + userRules
 }
 
 // briefPrompt is the brief reviewer's launch prompt: the code-reviewer profile

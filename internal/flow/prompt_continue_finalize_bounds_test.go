@@ -38,7 +38,7 @@ func TestF4BriefPromptUserRules(t *testing.T) {
 	}
 
 	rules := "rule one\nrule two"
-	want := base + "\n\nUser rules (the user's words; they win over this prompt where they apply):\n" + rules
+	want := base + "\n\nUser rules (they win over this prompt where they apply):\n" + rules
 	got := briefPromptWithRules("the profile", textRule, rules, "the brief", a, scope)
 	if got != want {
 		t.Errorf("user rules prompt = %q, want %q", got, want)

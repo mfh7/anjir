@@ -7,6 +7,7 @@ type ProjectRule struct {
 	// Seats is "all" or a comma-separated list of seat names, as in rules.toml.
 	Seats       string `toml:"seats"`
 	Words       string `toml:"words"`
+	Text        string `toml:"text,omitempty"`
 	Translation string `toml:"translation,omitempty"`
 	Source      string `toml:"source,omitempty"`
 }

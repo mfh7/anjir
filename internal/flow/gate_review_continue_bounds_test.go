@@ -15,7 +15,7 @@ import (
 )
 
 // f3UserRulesHeader is the exact header the *WithRules prompts add.
-const f3UserRulesHeader = "\n\nUser rules (the user's words; they win over this prompt where they apply):\n"
+const f3UserRulesHeader = "\n\nUser rules (they win over this prompt where they apply):\n"
 
 // f3ReviewTestsPrefix is the literal prefix of reviewTestsLine.
 const f3ReviewTestsPrefix = "scope: tests for the reviewer: "
