@@ -62,10 +62,12 @@ func (a *App) PreToolUseDecision(ctx context.Context, repo string, stdin io.Read
 	if in.ToolName != "AskUserQuestion" && !edit {
 		return nil
 	}
-	if in.SessionID == "" && os.Getenv("HERDR_PANE_ID") == "" {
+	// Every seat runs in a herdr pane: without one no session is a seat, and a
+	// plain session pays no herdr call per tool call.
+	if os.Getenv("HERDR_PANE_ID") == "" {
 		return nil
 	}
-	resolve := func() string { return a.sessionPane(ctx, repo, in.SessionID) }
+	resolve := func() string { return a.hookPane(ctx, repo, in.SessionID) }
 	if edit {
 		return managerEditDecision(ctx, repo, target, resolve, stdout)
 	}

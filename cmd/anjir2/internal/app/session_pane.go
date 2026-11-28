@@ -56,3 +56,28 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 		return true
 	}
 }
+
+// hookPaneTimeout bounds the one herdr call of a per-call hook; a pane list
+// answers in tens of milliseconds. On a hung herdr the call can take this plus
+// the herdr runner's WaitDelay (2 s, internal/herdr/runner.go) before it ends.
+const hookPaneTimeout = 500 * time.Millisecond
+
+// hookPane is the pane of the session a per-call hook (pre-tool-use,
+// user-prompt) runs in. With HERDR_PANE_ID empty it is "" and herdr is not
+// called; otherwise herdr is asked once, with no retry: one pane carrying
+// sessionID is the answer, anything else falls back to HERDR_PANE_ID.
+func (a *App) hookPane(ctx context.Context, repo, sessionID string) string {
+	env := os.Getenv("HERDR_PANE_ID")
+	if env == "" {
+		return ""
+	}
+	if sessionID != "" {
+		callCtx, cancel := context.WithTimeout(ctx, hookPaneTimeout)
+		defer cancel()
+		panes, err := a.herdrClient(repo).PanesWithSession(callCtx, sessionID)
+		if err == nil && len(panes) == 1 {
+			return panes[0]
+		}
+	}
+	return env
+}

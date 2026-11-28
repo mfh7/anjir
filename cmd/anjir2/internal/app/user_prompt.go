@@ -56,7 +56,7 @@ func (a *App) UserPromptContext(ctx context.Context, repo string, stdin io.Reade
 	if os.Getenv("HERDR_PANE_ID") == "" {
 		return nil
 	}
-	seat, err := preToolUseSeat(repo, func() string { return a.sessionPane(ctx, repo, in.SessionID) })
+	seat, err := preToolUseSeat(repo, func() string { return a.hookPane(ctx, repo, in.SessionID) })
 	if err != nil || seat == "" {
 		return err
 	}
