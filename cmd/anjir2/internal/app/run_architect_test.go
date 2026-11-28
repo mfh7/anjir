@@ -193,8 +193,15 @@ func archRunTask(t *testing.T, o Opts, pane, cursor string, f *archHerdr, extra 
 		t.Fatalf("Set architect.pane: %v", err)
 	}
 	if cursor != "" {
-		if err := a.Set(repo, architect.CursorKey, cursor); err != nil {
-			t.Fatalf("Set architect.cursor: %v", err)
+		// The cursor is the feed's own state, which anjir2 set refuses.
+		l, err := ledgerFor(repo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = l.SetSetting(architect.CursorKey, cursor)
+		l.Close()
+		if err != nil {
+			t.Fatalf("store architect.cursor: %v", err)
 		}
 	}
 	// Count every task, so the run's own ticket gets its summary.

@@ -76,6 +76,19 @@ func HandoffAtKey(seat string) string { return "handoff." + seat + ".at" }
 // windowKey is the ledger setting that holds a seat's context window in tokens.
 func windowKey(seat string) string { return "refresh." + seat + ".window" }
 
+// windowSeats are the seats that have their own refresh.<seat>.window.
+var windowSeats = []string{"manager", "architect"}
+
+// SettingKeys are the refresher's keys that a user sets with anjir2 set: the
+// switch, the gate, the window and each seat's window.
+func SettingKeys() []string {
+	keys := []string{refreshSwitchKey, refreshGateKey, refreshWindowKey}
+	for _, seat := range windowSeats {
+		keys = append(keys, windowKey(seat))
+	}
+	return keys
+}
+
 // readConfig reads the refresher's settings from the ledger. An unset or
 // invalid value takes its default; only a ledger error is returned.
 //
@@ -120,7 +133,7 @@ func (r *Refresher) readConfig() (refreshConfig, error) {
 			cfg.window = w
 		}
 	}
-	for _, seat := range []string{"manager", "architect"} {
+	for _, seat := range windowSeats {
 		raw, ok, err := r.ledger.Setting(windowKey(seat))
 		if err != nil {
 			return cfg, err

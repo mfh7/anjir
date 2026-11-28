@@ -1,6 +1,8 @@
 package ledger
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -125,4 +127,40 @@ func (l *Ledger) RenewClaim(key, owner string, ttl time.Duration) (bool, error) 
 		return false, fmt.Errorf("renew claim rows affected: %w", err)
 	}
 	return rows > 0, nil
+}
+
+// DeleteUnclaimed removes a setting unless it holds a live claim: a value of
+// Claim's form "<unix expiry>:<owner>" whose expiry is still ahead. The test
+// is Claim's own and sits in the delete statement, so a claim taken after a
+// caller's read is never removed. It reports whether a row was removed, and,
+// when none was, whether the key is set and the expiry its value names.
+func (l *Ledger) DeleteUnclaimed(key string) (deleted, found bool, expiry int64, err error) {
+	if key == "" {
+		return false, false, 0, fmt.Errorf("delete setting: key is empty")
+	}
+	result, err := l.db.Exec(
+		`DELETE FROM settings WHERE key = ?
+		 AND CAST(substr(value, 1, instr(value, ':') - 1) AS INTEGER) <= ?`,
+		key, time.Now().Unix(),
+	)
+	if err != nil {
+		return false, false, 0, fmt.Errorf("delete setting: %w", err)
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return false, false, 0, fmt.Errorf("delete setting rows affected: %w", err)
+	}
+	if rows > 0 {
+		return true, true, 0, nil
+	}
+	err = l.db.QueryRow(
+		"SELECT CAST(substr(value, 1, instr(value, ':') - 1) AS INTEGER) FROM settings WHERE key = ?", key,
+	).Scan(&expiry)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, false, 0, nil
+	}
+	if err != nil {
+		return false, false, 0, fmt.Errorf("read claim: %w", err)
+	}
+	return false, true, expiry, nil
 }

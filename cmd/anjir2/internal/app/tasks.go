@@ -253,13 +253,17 @@ const seatLabelTimeout = 10 * time.Second
 // Set stores a settings key in the repository's ledger. A seat key,
 // seat.<name>.<field>, must name a built-in seat and a field a seat takes, and
 // an actor it sets must be an actor the project defines. The watchdog setting
-// must be one of on, dry-run or off. Other keys are stored as they are. A
+// must be one of on, dry-run or off. A key outside seat.* must be one of
+// SettingKeys; every other key is refused (checkSettingKey). A
 // non-empty architect.pane gets the seat label "architect" when
 // the pane belongs to the repository; the store stands and one line on stderr
 // says why when it does not.
 func (a *App) Set(repo, key, value string) error {
 	if key == "" {
 		return errors.New("settings key is empty")
+	}
+	if err := checkSettingKey(repo, key); err != nil {
+		return err
 	}
 	if strings.HasPrefix(key, "seat.") {
 		// settingsProject reads leniently; a write refuses under an unknown key.

@@ -27,6 +27,7 @@ var commands = map[string]func(context.Context, []string) error{
 	"report": cmdReport,
 	"set":    cmdSet,
 	"get":    cmdGet,
+	"unset":  cmdUnset,
 	"clean":  cmdClean,
 	"queue":  cmdQueue,
 	"board":  cmdBoard,
@@ -533,6 +534,18 @@ func cmdGet(_ context.Context, args []string) error {
 	}
 	fmt.Println(v)
 	return nil
+}
+
+// cmdUnset removes a stored setting; a key that is not set is an error.
+func cmdUnset(_ context.Context, args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: anjir2 unset <key>")
+	}
+	repo, err := repoRoot()
+	if err != nil {
+		return err
+	}
+	return app.New(app.Opts{}).Unset(repo, args[0])
 }
 
 // cmdClean closes the panes of finished tasks (done or stopped) that are
