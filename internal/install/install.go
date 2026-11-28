@@ -109,13 +109,15 @@ const (
 
 // Step is what install did, or with a dry run would do, for one file. Path is
 // the SKILL.md file and Skill its skill name; Harness is empty for --dest. Note
-// says why a file was skipped.
+// says why a file was skipped. Refused marks the one step of a harness found by
+// its folder that was skipped because a file of it was refused.
 type Step struct {
 	Harness string
 	Skill   string
 	Path    string
 	Status  string
 	Note    string
+	Refused bool
 }
 
 // Options selects which harnesses install writes and whether it writes at all.
@@ -144,10 +146,12 @@ type plan struct {
 }
 
 // Install writes the skills as o says. Every target is checked first: an
-// unknown name, a foreign file, or a symlink at a target stops the whole run
-// before anything is written, and every planned file is still reported. A
-// named harness gets its folder created; an unnamed one without a config
-// folder is skipped. Nothing is ever deleted.
+// unknown name, a foreign file, or a symlink at a target of a named harness or
+// of --dest stops the whole run before anything is written, and every planned
+// file is still reported. With no harness named, a harness found by its folder
+// that holds a refused file is skipped alone (skipRefused) and the others are
+// written. A named harness gets its folder created; an unnamed one without a
+// config folder is skipped. Nothing is ever deleted.
 func Install(d Dirs, o Options) ([]Step, error) {
 	skills, err := builtSkills(o.RepoRoot)
 	if err != nil {
@@ -174,6 +178,12 @@ func Install(d Dirs, o Options) ([]Step, error) {
 			errs = append(errs, err)
 		}
 	}
+	if len(errs) > 0 && len(o.Names) == 0 && o.Dest == "" {
+		var dropped []Step
+		plans, dropped = skipRefused(plans, refused)
+		skipped = append(skipped, dropped...)
+		errs = nil
+	}
 	if len(errs) > 0 {
 		steps := skipped
 		for i, p := range plans {
@@ -199,6 +209,38 @@ func Install(d Dirs, o Options) ([]Step, error) {
 		steps = append(steps, s)
 	}
 	return steps, nil
+}
+
+// skipRefused drops every plan of a harness that has a refused file. It returns
+// the plans kept and one skipped step per dropped harness, in install order,
+// naming the first refusal (quoted, so a path with a newline stays on one line)
+// and the count of refused files. Nothing is written through the dropped
+// harness's paths; a file there that is a link to a file another harness
+// writes still changes with that write.
+func skipRefused(plans []plan, refused map[int]error) ([]plan, []Step) {
+	bad := map[string][]error{}
+	var order []string
+	for i, p := range plans {
+		if err, ok := refused[i]; ok {
+			if bad[p.harness] == nil {
+				order = append(order, p.harness)
+			}
+			bad[p.harness] = append(bad[p.harness], err)
+		}
+	}
+	var kept []plan
+	for _, p := range plans {
+		if bad[p.harness] == nil {
+			kept = append(kept, p)
+		}
+	}
+	var steps []Step
+	for _, h := range order {
+		errs := bad[h]
+		steps = append(steps, Step{Harness: h, Status: Skipped, Refused: true,
+			Note: fmt.Sprintf("%q; nothing written through %s's paths (%d of its files refused); name %s to see each one", errs[0].Error(), h, len(errs), h)})
+	}
+	return kept, steps
 }
 
 // planTargets turns the options into the files to write and the harnesses

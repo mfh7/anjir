@@ -26,7 +26,8 @@ var installPluginDeps = install.RealPluginDeps
 
 // cmdInstall writes the three skills into the skill folder of each named
 // harness, or of every harness whose config folder exists. It does not need a
-// repository.
+// repository. A harness found by its folder whose files are refused is skipped
+// alone: the others are written and the offers still run.
 func cmdInstall(_ context.Context, args []string) error {
 	fs := flag.NewFlagSet("install", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
@@ -92,12 +93,13 @@ func cmdInstall(_ context.Context, args []string) error {
 		}
 	}
 	steps, err := install.Install(d, opts)
-	written := 0
+	written, refused := 0, false
 	for _, s := range steps {
 		fmt.Println(formatStep(s))
 		if s.Status != install.Skipped {
 			written++
 		}
+		refused = refused || s.Refused
 	}
 	if err != nil {
 		return err
@@ -114,7 +116,7 @@ func cmdInstall(_ context.Context, args []string) error {
 	install.OfferBypassNote(d, opts, os.Stdout)
 	install.OfferPiReceiver(d, opts, in, deps.Terminal, os.Stdout)
 	install.OfferHerdrIntegration(d, opts, deps, os.Stdout)
-	if written == 0 && len(names) == 0 && *dest == "" {
+	if written == 0 && !refused && len(names) == 0 && *dest == "" {
 		fmt.Fprintln(os.Stderr, "anjir2: no harness folder found; name one, for example: anjir2 install claude")
 	}
 	return nil
