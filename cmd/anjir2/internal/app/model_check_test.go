@@ -92,7 +92,9 @@ func TestRunModelList(t *testing.T) {
 	if d := time.Since(start); d > 10*time.Second {
 		t.Errorf("RunModelList returned after %v; want the deadline plus the 2 s pipe wait", d)
 	}
-	out, err := app.RunModelList(t.Context(), "sh", "-c", "head -c 2000000 /dev/zero")
+	// Whole lines of two bytes fill the cap exactly, so none is cut
+	// (TestWholeLines covers a cut last line).
+	out, err := app.RunModelList(t.Context(), "sh", "-c", "yes a | head -c 2000000")
 	if err != nil || len(out) != 1<<20 {
 		t.Errorf("RunModelList = %d bytes, %v; want 1048576 bytes and no error", len(out), err)
 	}

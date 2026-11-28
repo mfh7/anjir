@@ -51,11 +51,22 @@ func RunModelList(ctx context.Context, name string, args ...string) (string, err
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	if err := cmd.Run(); err != nil {
 		if msg := strings.TrimSpace(string(errOut)); msg != "" {
-			return string(out), fmt.Errorf("%s: %w: %s", name, err, msg)
+			return wholeLines(out), fmt.Errorf("%s: %w: %s", name, err, msg)
 		}
-		return string(out), fmt.Errorf("%s: %w", name, err)
+		return wholeLines(out), fmt.Errorf("%s: %w", name, err)
 	}
-	return string(out), nil
+	return wholeLines(out), nil
+}
+
+// wholeLines is out with a last line that the size cap cut dropped: when out
+// filled maxListOutput and does not end in a newline, the text after its last
+// newline is part of a name and is never offered.
+func wholeLines(out []byte) string {
+	s := string(out)
+	if len(out) < maxListOutput || strings.HasSuffix(s, "\n") {
+		return s
+	}
+	return s[:strings.LastIndex(s, "\n")+1]
 }
 
 // capped keeps the first maxListOutput bytes written to it and drops the rest,
@@ -79,11 +90,11 @@ func (c *capped) Write(p []byte) (int, error) {
 // stored either way. run starts the list command; it is the caller's seam.
 func (a *App) ModelWarning(ctx context.Context, repo, key, value string,
 	run func(context.Context, string, ...string) (string, error)) string {
-	parts := strings.Split(key, ".")
-	if value == "" || len(parts) < 3 || len(parts) > 4 || parts[0] != "seat" || parts[2] != "model" {
+	seat, ok := ModelKeySeat(key)
+	if value == "" || !ok {
 		return ""
 	}
-	name, ok, err := a.Get(repo, "seat."+parts[1]+".harness")
+	name, ok, err := a.Get(repo, "seat."+seat+".harness")
 	if err != nil || !ok || name == "" {
 		return ""
 	}
@@ -95,13 +106,7 @@ func (a *App) ModelWarning(ctx context.Context, repo, key, value string,
 	if !ok || len(h.ListModelsArgs) == 0 {
 		return ""
 	}
-	ctx, cancel := context.WithTimeout(ctx, modelListTimeout)
-	defer cancel()
-	out, err := run(ctx, h.Cmd, h.ListModelsArgs...)
-	var models []harness.Model
-	if err == nil {
-		models, err = harness.ParseModels(h.ListModelsFormat, out)
-	}
+	models, err := listModels(ctx, h, run)
 	if err != nil {
 		return fmt.Sprintf("could not read %s's model list (%s); %s is stored as typed",
 			singleLine(name), singleLine(listError(err)), singleLine(value))
@@ -115,6 +120,86 @@ func (a *App) ModelWarning(ctx context.Context, repo, key, value string,
 	}
 	return fmt.Sprintf("%s is not in %s's model list; stored as typed (closest: %s)",
 		singleLine(value), singleLine(name), strings.Join(closest, ", "))
+}
+
+// ModelKeySeat returns the seat of a seat model key, seat.<seat>.model or
+// seat.<seat>.model.<tier> with a writer tier, and false for every other key,
+// an empty seat or an unknown tier among them.
+func ModelKeySeat(key string) (string, bool) {
+	parts := strings.Split(key, ".")
+	if len(parts) < 3 || len(parts) > 4 || parts[0] != "seat" || parts[1] == "" || parts[2] != "model" {
+		return "", false
+	}
+	if len(parts) == 4 && !slices.Contains(writerTiers, parts[3]) {
+		return "", false
+	}
+	return parts[1], true
+}
+
+// listModels runs h's model list command under modelListTimeout and parses
+// its output.
+func listModels(ctx context.Context, h harness.Harness,
+	run func(context.Context, string, ...string) (string, error)) ([]harness.Model, error) {
+	ctx, cancel := context.WithTimeout(ctx, modelListTimeout)
+	defer cancel()
+	out, err := run(ctx, h.Cmd, h.ListModelsArgs...)
+	if err != nil {
+		return nil, err
+	}
+	return harness.ParseModels(h.ListModelsFormat, out)
+}
+
+// ModelChoices is what `anjir2 set` offers for a seat model key given with no
+// value.
+type ModelChoices struct {
+	// Harness is the seat's harness setting, "" when the seat has none.
+	Harness string
+	// Models are the names to pick from: the harness's own list (Listed), or
+	// else its suggested names from the harness table.
+	Models []harness.Model
+	Listed bool
+	// ListError is the one-line reason the list command failed, "" when it
+	// did not fail or did not run; the suggested names then stand in.
+	ListError string
+}
+
+// ModelChoices reads the models for a seat model key (ModelKeySeat): the list
+// of the seat's harness when it can list them, else its suggested names. A
+// seat with no harness setting returns an empty Harness, and a harness the
+// table lacks returns no models. run starts the list command; it is the
+// caller's seam. It writes nothing.
+func (a *App) ModelChoices(ctx context.Context, repo, key string,
+	run func(context.Context, string, ...string) (string, error)) (ModelChoices, error) {
+	var c ModelChoices
+	seat, ok := ModelKeySeat(key)
+	if !ok {
+		return c, fmt.Errorf("%s is not a seat model key", key)
+	}
+	name, ok, err := a.Get(repo, "seat."+seat+".harness")
+	if err != nil || !ok || name == "" {
+		return c, err
+	}
+	c.Harness = name
+	table, err := a.harnessTable()
+	if err != nil {
+		return c, err
+	}
+	h, ok := table[name]
+	if !ok {
+		return c, nil
+	}
+	if len(h.ListModelsArgs) > 0 {
+		models, err := listModels(ctx, h, run)
+		if err == nil {
+			c.Models, c.Listed = models, true
+			return c, nil
+		}
+		c.ListError = singleLine(listError(err))
+	}
+	for _, m := range h.SuggestedModels {
+		c.Models = append(c.Models, harness.Model{Name: m})
+	}
+	return c, nil
 }
 
 // singleLine turns every control character of s, a newline or a tab among them,

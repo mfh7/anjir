@@ -479,21 +479,33 @@ const maxReportStdin = 64 << 10
 // Tests replace it, so set starts no process.
 var setRun = app.RunModelList
 
+const setUsage = "usage: anjir2 set <key> <value>"
+
 // cmdSet stores a settings key. A seat model key then gets the model check:
-// one warning on stderr when the seat's harness does not list the name.
+// one warning on stderr when the seat's harness does not list the name. A seat
+// model key with no value picks the value from a list (setPick).
 func cmdSet(ctx context.Context, args []string) error {
+	if len(args) == 1 {
+		if _, ok := app.ModelKeySeat(args[0]); ok {
+			return setPick(ctx, args[0])
+		}
+	}
 	if len(args) != 2 {
-		return errors.New("usage: anjir2 set <key> <value>")
+		return errors.New(setUsage)
 	}
 	repo, err := repoRoot()
 	if err != nil {
 		return err
 	}
-	ap := app.New(app.Opts{})
-	if err := ap.Set(repo, args[0], args[1]); err != nil {
+	return storeSetting(ctx, app.New(app.Opts{}), repo, args[0], args[1])
+}
+
+// storeSetting stores key and prints the model check's warning, if any.
+func storeSetting(ctx context.Context, ap *app.App, repo, key, value string) error {
+	if err := ap.Set(repo, key, value); err != nil {
 		return err
 	}
-	if w := ap.ModelWarning(ctx, repo, args[0], args[1], setRun); w != "" {
+	if w := ap.ModelWarning(ctx, repo, key, value, setRun); w != "" {
 		fmt.Fprintf(os.Stderr, "anjir2: %s\n", w)
 	}
 	return nil
