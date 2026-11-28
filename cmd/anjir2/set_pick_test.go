@@ -147,7 +147,7 @@ func TestSetPickFallbacks(t *testing.T) {
 // error, and the usage text names the pick.
 func TestSetPickOtherKeyNoValue(t *testing.T) {
 	setPickRepo(t, "pi", piList, nil, true)
-	for _, key := range []string{"watchdog", "seat.code-reviewer.harness", "seat.code-reviewer.model.a.b", "seat..model", "seat.code-writer.model.bogus"} {
+	for _, key := range []string{"watchdog", "seat.code-reviewer.harness.x", "seat.code-reviewer.model.a.b", "seat..model", "seat.code-writer.model.bogus"} {
 		if code, out, errOut := executeBoth(t, "set", key); code != 1 || out != "" || errOut != "anjir2: usage: anjir2 set <key> <value>\n" {
 			t.Errorf("set %s = %d, %q, %q; want the usage error", key, code, out, errOut)
 		}

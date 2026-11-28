@@ -94,16 +94,51 @@ func setPick(ctx context.Context, key string) error {
 	if err != nil {
 		return err
 	}
-	if !ok {
+	return commitPick(ctx, ap, repo, key, picked, ok, pickGuard{key: "seat." + seat + ".harness", value: c.Harness, set: true})
+}
+
+// pickGuard is a setting as it was before a pick list opened: its key, its
+// value and whether it was set at all.
+type pickGuard struct {
+	key, value string
+	set        bool
+}
+
+// shown is a guard value for a message: unset, "" for an empty value, else the
+// value itself.
+func shown(value string, set bool) string {
+	switch {
+	case !set:
+		return "unset"
+	case value == "":
+		return `""`
+	}
+	return value
+}
+
+// commitPick ends a pick list, the model pick's and the harness pick's alike.
+// Nothing picked (Esc, the end of the input) or a command context that has
+// ended by now stores nothing: it prints "<key>: nothing changed" and returns
+// ctx's error. A guard setting whose value or presence changed while the list
+// was open stores nothing and says so. Otherwise it stores picked as
+// `set <key> <value>` does. ctx is checked after the guard is read, as the
+// last step before the store: a cancel after that check no longer stops the
+// one upsert that follows.
+func commitPick(ctx context.Context, ap *app.App, repo, key, picked string, ok bool, g pickGuard) error {
+	var now pickGuard
+	if ok {
+		value, set, err := app.PeekSetting(repo, g.key)
+		if err != nil {
+			return err
+		}
+		now = pickGuard{key: g.key, value: value, set: set}
+	}
+	if !ok || ctx.Err() != nil {
 		fmt.Printf("%s: nothing changed\n", key)
 		return ctx.Err()
 	}
-	now, _, err := ap.Get(repo, "seat."+seat+".harness")
-	if err != nil {
-		return err
-	}
-	if now != c.Harness {
-		return fmt.Errorf("seat.%s.harness changed from %s to %s while picking; nothing changed", seat, c.Harness, now)
+	if now != g {
+		return fmt.Errorf("%s changed from %s to %s while picking; nothing changed", g.key, shown(g.value, g.set), shown(now.value, now.set))
 	}
 	if err := storeSetting(ctx, ap, repo, key, picked); err != nil {
 		return err

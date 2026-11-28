@@ -71,7 +71,8 @@ Commands:
                              seat.<writer seat>.model.<one-shot|reviewed|spec> sets the writer model for one tier,
                              or seat.<spec seat>.harness for the spec tier; the old worker.* and reviewer.* keys still work)
                              a seat model key with no value picks the model from the list of the seat's harness
-                             (on a terminal; otherwise it prints that list numbered)
+                             (on a terminal; otherwise it prints that list numbered); a seat harness key with
+                             no value picks the harness from those anjir2 knows, the installed ones first
                              seat.<writer seat>.claude-home or seat.<reviewer seat>.claude-home <absolute path>
                              is the Claude profile folder that a claude pane of that seat runs with
                              CLAUDE_CONFIG_DIR (empty = the pane's own environment);
