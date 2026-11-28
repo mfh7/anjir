@@ -31,8 +31,9 @@ func continueSizePrefix(id string) string {
 
 // checkSizeOK checks Opts.SizeOK against prefix and returns the decision id, or
 // 0 when the command carries none; the ledger records no delegation (D-978), so
-// a delegate's answer is taken as written.
-func (a *App) checkSizeOK(l *ledger.Ledger, prefix, cmd string) (int64, error) {
+// a delegate's answer is taken as written. byArchitect is the project's [size]
+// architect_ok: when set, the architect's answer passes too.
+func (a *App) checkSizeOK(l *ledger.Ledger, prefix, cmd string, byArchitect bool) (int64, error) {
 	if strings.TrimSpace(a.opts.SizeOK) == "" {
 		return 0, nil
 	}
@@ -55,7 +56,7 @@ func (a *App) checkSizeOK(l *ledger.Ledger, prefix, cmd string) (int64, error) {
 		return 0, fmt.Errorf("%s: --size-ok D-%d does not exist", cmd, id)
 	case d.Open:
 		return 0, fmt.Errorf("%s: --size-ok D-%d is not answered yet", cmd, id)
-	case d.DecidedBy != "user" && d.DecidedBy != "delegate":
+	case d.DecidedBy != "user" && d.DecidedBy != "delegate" && !(byArchitect && d.DecidedBy == "architect"):
 		return 0, fmt.Errorf("%s: --size-ok D-%d was answered by %s; going over the ticket cap needs the user's or a delegate's answer", cmd, id, d.DecidedBy)
 	case !strings.HasPrefix(d.Question, prefix):
 		return 0, fmt.Errorf("%s: --size-ok D-%d is not the size question of this %s", cmd, id, cmd)

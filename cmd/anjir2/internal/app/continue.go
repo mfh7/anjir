@@ -42,7 +42,7 @@ func (a *App) Continue(ctx context.Context, repo, id string, dryRun bool, lane f
 	}
 	// The answer that lets a task stopped by its size go on reads the ledger
 	// only: a dry run checks it too and marks nothing.
-	sizeID, err := a.checkSizeOK(l, continueSizePrefix(id), "continue")
+	sizeID, err := a.checkSizeOK(l, continueSizePrefix(id), "continue", p.SizeOKByArchitect())
 	if err != nil {
 		return err
 	}

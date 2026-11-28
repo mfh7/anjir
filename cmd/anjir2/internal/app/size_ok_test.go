@@ -119,7 +119,7 @@ func TestCheckSizeOK(t *testing.T) {
 			}
 			defer l.Close()
 			a := New(Opts{SizeOK: tc.setup(t, l)})
-			id, err := a.checkSizeOK(l, runSizePrefix(title), "run")
+			id, err := a.checkSizeOK(l, runSizePrefix(title), "run", false)
 			if tc.wantErr != "" {
 				if err == nil || err.Error() != tc.wantErr {
 					t.Fatalf("checkSizeOK = %d, %v; want the refusal %q", id, err, tc.wantErr)

@@ -13,12 +13,16 @@ const (
 	DefaultMaxPackageLines = 400
 )
 
-// Size is the [size] table: the line limits of a ticket and a package, and the
-// paths that neither limit looks at.
+// Size is the [size] table: the line limits of a ticket and a package, the
+// paths that neither limit looks at, and whether the architect's answer lets a
+// ticket go over the cap.
 type Size struct {
 	MaxChangedLines int      `toml:"max_changed_lines"`
 	MaxPackageLines int      `toml:"max_package_lines"`
 	Exclude         []string `toml:"exclude"`
+	// ArchitectOK lets a --size-ok answer recorded by the architect pass, next
+	// to the user's and a delegate's. Off unless the project sets it.
+	ArchitectOK bool `toml:"architect_ok"`
 }
 
 // checkSize refuses an unknown key in [size], applies the two default caps and
@@ -26,7 +30,7 @@ type Size struct {
 func checkSize(p *Project, md toml.MetaData, path string, uk *unknownKeys) error {
 	for _, k := range md.Undecoded() {
 		if len(k) >= 2 && k[0] == "size" {
-			if err := uk.note(fmt.Sprintf("unknown key %q in [size] in %s: it takes max_changed_lines, max_package_lines or exclude", k[len(k)-1], path)); err != nil {
+			if err := uk.note(fmt.Sprintf("unknown key %q in [size] in %s: it takes max_changed_lines, max_package_lines, exclude or architect_ok", k[len(k)-1], path)); err != nil {
 				return err
 			}
 		}
@@ -61,6 +65,10 @@ func (p Project) TicketLineCap() int { return p.Size.MaxChangedLines }
 
 // PackageLineCap returns the line cap of one package. 0 means off.
 func (p Project) PackageLineCap() int { return p.Size.MaxPackageLines }
+
+// SizeOKByArchitect reports whether the project lets the architect's answer to
+// a size question carry a ticket over the cap ([size] architect_ok).
+func (p Project) SizeOKByArchitect() bool { return p.Size.ArchitectOK }
 
 // SizeExcluded reports whether path matches a [size] exclude glob. An empty or
 // nil list matches nothing.

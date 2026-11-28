@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -139,6 +140,53 @@ func TestContinueSizeOKRefusals(t *testing.T) {
 			}
 			if v, ok := settingOfRepo(t, repo, "size-ok.D-1"); v != tc.marked || ok != (tc.marked != "") {
 				t.Fatalf("size-ok.D-1 = %q, %v; want %q", v, ok, tc.marked)
+			}
+		})
+	}
+}
+
+// TestContinueSizeOKByArchitect: a continue reads [size] architect_ok from the
+// project: with it the architect's yes to the size question continues the task
+// stopped by its size (a dry run, which checks the answer and marks nothing);
+// without it the same answer is refused.
+func TestContinueSizeOKByArchitect(t *testing.T) {
+	for _, allowed := range []bool{true, false} {
+		name := "refused without the setting"
+		if allowed {
+			name = "admitted with the setting"
+		}
+		t.Run(name, func(t *testing.T) {
+			testenv.TempDir(t)
+			repo, id := quotaSeed(t, flow.TierOneShot)
+			addSizeStop(t, repo, id)
+			if allowed {
+				path := filepath.Join(repo, ".anjir2", "project.toml")
+				body, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, append(body, []byte("[size]\narchitect_ok = true\n")...), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			a := sizeContinueOn(t, repo, "D-1")
+			if _, err := a.AddDecision(repo, sizeStopQuestion, "OK. keep it whole", "architect", ""); err != nil {
+				t.Fatalf("AddDecision: %v", err)
+			}
+			var out bytes.Buffer
+			err := a.Continue(context.Background(), repo, id, true, flow.Lane{}, &out)
+			if allowed {
+				if err != nil {
+					t.Fatalf("Continue: %v", err)
+				}
+				if !strings.Contains(out.String(), "land after the tested checkpoint") {
+					t.Fatalf("printed %q, want the land plan", out.String())
+				}
+			} else if err == nil || !strings.Contains(err.Error(), "--size-ok D-1 was answered by architect") {
+				t.Fatalf("Continue error = %v, want the architect refusal", err)
+			}
+			if v, ok := settingOfRepo(t, repo, "size-ok.D-1"); ok {
+				t.Fatalf("size-ok.D-1 = %q after a dry run, want unset", v)
 			}
 		})
 	}

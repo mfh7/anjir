@@ -74,9 +74,10 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 		return "", err
 	}
 
-	// The user's or a delegate's answer lets this ticket's diff go over the
-	// [size] ticket cap; a bad answer starts nothing (D-1031 P5 a).
-	if a.sizeOK, err = a.checkSizeOK(l, runSizePrefix(req.Title), "run"); err != nil {
+	// The user's or a delegate's answer, or the architect's where the project
+	// allows it, lets this ticket's diff go over the [size] ticket cap; a bad
+	// answer starts nothing (D-1031 P5 a).
+	if a.sizeOK, err = a.checkSizeOK(l, runSizePrefix(req.Title), "run", p.SizeOKByArchitect()); err != nil {
 		return "", err
 	}
 
