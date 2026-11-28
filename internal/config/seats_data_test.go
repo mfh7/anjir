@@ -44,8 +44,8 @@ func TestBuiltinSeatsLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	names := config.SeatNames()
-	if len(names) != len(oldSeats)+2 || names[len(names)-2] != "doc-writer" || names[len(names)-1] != "doc-reviewer" {
-		t.Fatalf("SeatNames() = %v, want the six old seats, doc-writer and doc-reviewer", names)
+	if len(names) != len(oldSeats)+3 || names[len(names)-3] != "doc-writer" || names[len(names)-2] != "doc-reviewer" || names[len(names)-1] != "brief-reviewer" {
+		t.Fatalf("SeatNames() = %v, want the six old seats, doc-writer, doc-reviewer and brief-reviewer", names)
 	}
 	if _, ok := p.Seat(oldManagerSeat); ok {
 		t.Error(oldManagerSeat + " is a seat; it was renamed to manager")

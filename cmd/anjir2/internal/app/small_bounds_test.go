@@ -126,30 +126,24 @@ func TestBriefClaimHeldExpiry(t *testing.T) {
 	}
 }
 
-// TestBriefLaneReviewerSeat: an empty reviewer seat uses the project's
-// reviewer seat, and a named one is kept.
+// TestBriefLaneReviewerSeat: the brief round takes the brief-reviewer seat's
+// lane whichever seat reviews the run.
 func TestBriefLaneReviewerSeat(t *testing.T) {
 	e := newBriefLaneEnv(t)
 	e.p.Seats = map[string]config.SeatOverride{
-		"code-reviewer": {Harness: "claude", Model: "m1"},
-		"doc-reviewer":  {Harness: "codex", Model: "m3"},
+		"brief-reviewer": {Harness: "omp", Model: "m4"},
+		"code-reviewer":  {Harness: "claude", Model: "m1"},
+		"doc-reviewer":   {Harness: "codex", Model: "m3"},
 	}
-	req := flow.Request{Title: "One", Prompt: "work", Harness: "pi", Model: "m2"}
-	got, err := e.a.briefLane(context.Background(), e.l, e.p, req)
-	if err != nil {
-		t.Fatalf("briefLane with an empty reviewer seat: %v", err)
-	}
-	if want := (flow.Lane{Harness: "claude", Model: "m1"}); got.BriefReviewer != want {
-		t.Fatalf("BriefReviewer = %+v, want the reviewer seat's %+v", got.BriefReviewer, want)
-	}
-
-	req.ReviewerSeat = "doc-reviewer"
-	got, err = e.a.briefLane(context.Background(), e.l, e.p, req)
-	if err != nil {
-		t.Fatalf("briefLane with a named reviewer seat: %v", err)
-	}
-	if want := (flow.Lane{Harness: "codex", Model: "m3"}); got.BriefReviewer != want {
-		t.Fatalf("BriefReviewer = %+v, want the named seat's %+v", got.BriefReviewer, want)
+	for _, seat := range []string{"", "doc-reviewer"} {
+		req := flow.Request{Title: "One", Prompt: "work", Harness: "pi", Model: "m2", ReviewerSeat: seat}
+		got, err := e.a.briefLane(context.Background(), e.l, e.p, req)
+		if err != nil {
+			t.Fatalf("briefLane with reviewer seat %q: %v", seat, err)
+		}
+		if want := (flow.Lane{Harness: "omp", Model: "m4"}); got.BriefReviewer != want {
+			t.Fatalf("reviewer seat %q: BriefReviewer = %+v, want the brief-reviewer seat's %+v", seat, got.BriefReviewer, want)
+		}
 	}
 }
 
@@ -252,7 +246,8 @@ func TestStoppedCausesForReadsLedger(t *testing.T) {
 }
 
 // TestContinueSameModelErrorNamesWriterSeat: the same-model refusal names the
-// stored writer seat, else the project's writer seat.
+// stored writer seat, else the project's writer seat, on the reviewed tier
+// where the flags name the reviewer.
 func TestContinueSameModelErrorNamesWriterSeat(t *testing.T) {
 	l := boardTestLedger(t)
 	if _, err := l.AddDecision("continue the reviewer", "reviewer pi m2", "user", ""); err != nil {
@@ -263,13 +258,13 @@ func TestContinueSameModelErrorNamesWriterSeat(t *testing.T) {
 		{"doc-writer", "doc-writer"},
 	} {
 		t.Run("stored seat "+c.stored, func(t *testing.T) {
-			id, err := l.NewTask("Continue", flow.TierOneShot, "t/continue")
+			id, err := l.NewTask("Continue", flow.TierReviewed, "t/continue")
 			if err != nil {
 				t.Fatal(err)
 			}
 			encoded, err := json.Marshal(flow.Request{
 				Title: "Continue", Prompt: "work", Harness: "pi", Model: "m2",
-				Tier: flow.TierOneShot, ReviewerSeat: "code-reviewer", Seat: c.stored,
+				Tier: flow.TierReviewed, ReviewerSeat: "code-reviewer", Seat: c.stored,
 			})
 			if err != nil {
 				t.Fatal(err)

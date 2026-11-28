@@ -172,7 +172,7 @@ func TestRunFlagWriterUnreadableWarns(t *testing.T) {
 	if len(runs) != 1 || runs[0].Harness != "claude" || runs[0].Model != "m1" {
 		t.Fatalf("runs = %+v, want one run on claude/m1", runs)
 	}
-	if want := "warning: claude/m1: quota unreadable, launching anyway: boom\n"; stderr.String() != want {
+	if want := "warning: claude/m1: quota unreadable, launching anyway: boom\n" + noBriefLane; stderr.String() != want {
 		t.Errorf("stderr = %q, want %q", stderr.String(), want)
 	}
 }

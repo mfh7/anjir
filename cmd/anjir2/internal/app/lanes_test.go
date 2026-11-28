@@ -16,6 +16,10 @@ import (
 	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
+// noBriefLane is the line a run prints when no harness of the brief-reviewer
+// seat's built-in order is installed and the seat has no lane of its own.
+const noBriefLane = "seat \"brief-reviewer\" has no lane of its own and no available lane in its built-in order (pi/openai/gpt-6.2-sol: harness pi is not installed; claude/opus: harness claude is not installed; pi/zai/glm-5.3: harness pi is not installed): ask the user which lane it gets, then set it with \"anjir2 set seat.brief-reviewer.harness <name>\"; the brief round has no reviewer\n"
+
 // rosterLane is one [[roster]] table of the project config.
 func rosterLane(harness, model string) string {
 	return fmt.Sprintf("\n[[roster]]\nharness = %q\nmodel = %q\n", harness, model)
@@ -67,7 +71,7 @@ func TestRunRosterLaneSkippedByQuota(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if want := "skipped lane: claude/m1: 5 percent, under its ask line 10\n"; stderr.String() != want {
+	if want := "skipped lane: claude/m1: 5 percent, under its ask line 10\n" + noBriefLane; stderr.String() != want {
 		t.Errorf("stderr = %q, want %q", stderr.String(), want)
 	}
 	runs, err := openLedger(t, repo).Runs(id)
@@ -133,8 +137,8 @@ func TestRunReviewerFromRosterDiffersFromWorker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(runs) != 3 || runs[0].Role != "brief-reviewer" || runs[1].Role != "code-writer" || runs[2].Role != "code-reviewer" || runs[2].Harness != "claude" || runs[2].Model != "m1" {
-		t.Fatalf("runs = %+v, want the brief reviewer, the writer and the reviewer on claude/m1", runs)
+	if len(runs) != 2 || runs[0].Role != "code-writer" || runs[1].Role != "code-reviewer" || runs[1].Harness != "claude" || runs[1].Model != "m1" {
+		t.Fatalf("runs = %+v, want the writer and the reviewer on claude/m1, and no brief round (the brief-reviewer seat has no lane here)", runs)
 	}
 	events, err := openLedger(t, repo).Events(id)
 	if err != nil {
@@ -234,8 +238,8 @@ func TestRunRosterLaneSuppliesEffortAndDiffersByModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(runs) != 3 || runs[0].Model != "m3" || runs[1].Model != "m2" || runs[2].Model != "m3" {
-		t.Fatalf("runs = %+v, want the brief on m3, then the writer m2 and the reviewer m3", runs)
+	if len(runs) != 2 || runs[0].Model != "m2" || runs[1].Model != "m3" {
+		t.Fatalf("runs = %+v, want the writer m2 and the reviewer m3, and no brief round (no brief-reviewer lane here)", runs)
 	}
 }
 
@@ -339,10 +343,10 @@ func TestRunReviewerActorSettingWinsOverFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(runs) != 3 || runs[0].Role != "brief-reviewer" {
-		t.Fatalf("runs = %+v, want the brief reviewer, the worker and the reviewer", runs)
+	if len(runs) != 2 || runs[0].Role != "code-writer" {
+		t.Fatalf("runs = %+v, want the worker and the reviewer, and no brief round (no brief-reviewer lane here)", runs)
 	}
-	rev := runs[2]
+	rev := runs[1]
 	if rev.Role != "code-reviewer" || rev.Harness != "codex" || rev.Model != "rev-sule" {
 		t.Errorf("reviewer lane = %s/%s, want codex/rev-sule (the setting actor's lane)", rev.Harness, rev.Model)
 	}
@@ -811,7 +815,7 @@ func TestRosterPickSkipsModelOff(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if want := "skipped lane: claude/m1: not during " + win + "\n"; stderr.String() != want {
+	if want := "skipped lane: claude/m1: not during " + win + "\n" + noBriefLane; stderr.String() != want {
 		t.Errorf("stderr = %q, want %q", stderr.String(), want)
 	}
 	runs, err := openLedger(t, repo).Runs(id)

@@ -164,7 +164,8 @@ func TestContinueLandsATestedTask(t *testing.T) {
 }
 
 // TestAppContinueReviewerOverrideNeedsDecision: a reviewer lane change needs a
-// decision that names it and a model other than the writer's.
+// decision that names it and a model other than the writer's; on this one-shot
+// task the flags name the brief lane, refused with the brief reviewer's text.
 func TestAppContinueReviewerOverrideNeedsDecision(t *testing.T) {
 	repo, id, _, _, _ := continueSetup(t)
 	ctx := context.Background()
@@ -188,8 +189,8 @@ func TestAppContinueReviewerOverrideNeedsDecision(t *testing.T) {
 		t.Fatalf("AddDecision: %v", err)
 	}
 	err = app.New(app.Opts{Decision: "D-2"}).Continue(ctx, repo, id, true, flow.Lane{Harness: "pi", Model: "test/model"}, io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "needs a reviewer on a different model than the writer") {
-		t.Fatalf("error = %v, want the writer's model refused", err)
+	if want := "the brief reviewer must run a different model than the writer (pi/test/model)"; err == nil || err.Error() != want {
+		t.Fatalf("error = %v, want %q", err, want)
 	}
 }
 
@@ -303,8 +304,8 @@ max_changed_lines = 10
 	if err := json.Unmarshal([]byte(storedEncoded), &req); err != nil {
 		t.Fatal(err)
 	}
-	if req.Reviewer != override || req.BriefReviewer != override {
-		t.Fatalf("stored reviewer = %+v, brief = %+v; want %+v", req.Reviewer, req.BriefReviewer, override)
+	if req.Reviewer != override || req.BriefReviewer != (flow.Lane{}) {
+		t.Fatalf("stored reviewer = %+v, brief = %+v; want %+v and the stored brief lane (none), never the reviewer's", req.Reviewer, req.BriefReviewer, override)
 	}
 	wantAlts := []flow.Lane{{Harness: "omp", Model: "alt-model"}}
 	if len(req.ReviewerAlts) != 1 || req.ReviewerAlts[0] != wantAlts[0] {

@@ -312,11 +312,18 @@ func hasBranch(t *testing.T, repo, branch string) bool {
 	return git(t, repo, "branch", "--list", branch) != ""
 }
 
+// noHarness finds no harness command: it disables the built-in lane order's
+// harness discovery, so an e2e run's brief round has no lane unless the test
+// sets the brief-reviewer seat's lane, whatever the machine has installed.
+func noHarness(string) (string, error) { return "", exec.ErrNotFound }
+
 // newApp returns an app wired to the fake herdr, with the harness table kept
-// at its defaults: the override path does not exist.
+// at its defaults: the override path does not exist, and no harness of a
+// built-in lane order is found.
 func newApp(t *testing.T, f *fakeHerdr) *app.App {
 	t.Helper()
 	return app.New(app.Opts{
+		LookPath:          noHarness,
 		SkipOverrideGuard: true,
 		Herdr:             f,
 		HerdrBin:          "/nonexistent/anjir2-tests-must-not-run-herdr",
@@ -471,6 +478,12 @@ func TestRunReviewedLandsWithVerdict(t *testing.T) {
 	bin := buildBinary(t)
 	repo := newFixture(t, "grep -qx done feature.txt")
 	f := &fakeHerdr{t: t, repo: repo, bin: bin, launch: "done", fix: "done", review: "looks right\nVERDICT: OK"}
+	// The brief round takes the brief-reviewer seat's lane, not the run's reviewer.
+	for _, kv := range [][2]string{{"seat.brief-reviewer.harness", "pi"}, {"seat.brief-reviewer.model", "brief-model"}} {
+		if err := app.New(app.Opts{}).Set(repo, kv[0], kv[1]); err != nil {
+			t.Fatalf("Set %s: %v", kv[0], err)
+		}
+	}
 
 	id, err := newApp(t, f).Run(context.Background(), repo, flow.Request{
 		Title:      "add feature.txt",
@@ -499,8 +512,8 @@ func TestRunReviewedLandsWithVerdict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(runs) != 3 || runs[0].Role != "brief-reviewer" || runs[1].Role != "code-writer" || runs[2].Role != "code-reviewer" || runs[2].Harness != "pi" || runs[2].Model != "review-model" {
-		t.Errorf("runs = %+v, want the brief reviewer, the worker and then the reviewer on pi/review-model", runs)
+	if len(runs) != 3 || runs[0].Role != "brief-reviewer" || runs[0].Model != "brief-model" || runs[1].Role != "code-writer" || runs[2].Role != "code-reviewer" || runs[2].Harness != "pi" || runs[2].Model != "review-model" {
+		t.Errorf("runs = %+v, want the brief reviewer on pi/brief-model, the worker and then the reviewer on pi/review-model", runs)
 	}
 	events, err := l.Events(id)
 	if err != nil {

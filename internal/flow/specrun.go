@@ -169,6 +169,7 @@ func childRequest(parentID string, parent Request, p config.Project, spec string
 		ReviewerAlts:      parent.ReviewerAlts,
 		ReviewerOverCap:   parent.ReviewerOverCap,
 		BriefReviewer:     parent.BriefReviewer,
+		BriefAlts:         parent.BriefAlts,
 		WriterProfile:     parent.WriterProfile,
 		ReviewerProfile:   parent.ReviewerProfile,
 		WriterTextRule:    parent.WriterTextRule,

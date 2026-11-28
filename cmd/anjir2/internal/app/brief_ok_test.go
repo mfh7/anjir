@@ -14,6 +14,10 @@ import (
 	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
+// noBriefLane is the line a run prints when no harness of the brief-reviewer
+// seat's built-in order is installed and the seat has no lane of its own.
+const noBriefLane = "seat \"brief-reviewer\" has no lane of its own and no available lane in its built-in order (pi/openai/gpt-6.2-sol: harness pi is not installed; claude/opus: harness claude is not installed; pi/zai/glm-5.3: harness pi is not installed): ask the user which lane it gets, then set it with \"anjir2 set seat.brief-reviewer.harness <name>\"; the brief round has no reviewer\n"
+
 // briefTask is a brief as run's task holds it: the file's text with its final
 // newline trimmed, which is what `anjir2 run "$(cat <file>)"` passes. Its size
 // section estimates under the default ticket cap, so the size check lets it
@@ -224,7 +228,7 @@ func TestRunBriefPatchNeedsNewOK(t *testing.T) {
 		if err != nil || id == "" {
 			t.Fatalf("Run of an OK brief = %q, %v; want a task id", id, err)
 		}
-		if got, want := stderr.String(), briefPassLine(briefTask, 1); got != want {
+		if got, want := stderr.String(), briefPassLine(briefTask, 1)+noBriefLane; got != want {
 			t.Errorf("stderr = %q, want %q", got, want)
 		}
 	})
@@ -254,7 +258,7 @@ func TestRunBriefPatchNeedsNewOK(t *testing.T) {
 		if err != nil || id == "" {
 			t.Fatalf("Run of a patched brief with a new OK = %q, %v; want a task id", id, err)
 		}
-		if got, want := stderr.String(), briefPassLine(patched, 2); got != want {
+		if got, want := stderr.String(), briefPassLine(patched, 2)+noBriefLane; got != want {
 			t.Errorf("stderr = %q, want %q", got, want)
 		}
 	})
@@ -279,7 +283,7 @@ func TestRunBriefOKPasses(t *testing.T) {
 			if id == "" {
 				t.Fatal("Run returned no task id")
 			}
-			if got, want := stderr.String(), briefPassLine(briefTask, 1); got != want {
+			if got, want := stderr.String(), briefPassLine(briefTask, 1)+noBriefLane; got != want {
 				t.Errorf("stderr = %q, want %q", got, want)
 			}
 		})
@@ -324,7 +328,7 @@ func TestRunBriefOKIgnoresLaneDecision(t *testing.T) {
 	if id == "" {
 		t.Fatal("Run returned no task id")
 	}
-	if got, want := stderr.String(), briefPassLine(briefTask, okID); got != want {
+	if got, want := stderr.String(), briefPassLine(briefTask, okID)+noBriefLane; got != want {
 		t.Errorf("stderr = %q, want %q", got, want)
 	}
 	l, err = ledgerFor(repo)
@@ -372,8 +376,8 @@ func TestRunBriefNoArchitectPane(t *testing.T) {
 			if !*ran {
 				t.Error("run started no worker")
 			}
-			if strings.Contains(stderr.String(), "brief") {
-				t.Errorf("stderr mentions a brief: %q", stderr.String())
+			if got := stderr.String(); got != noBriefLane {
+				t.Errorf("stderr = %q, want only the brief-reviewer seat's line %q", got, noBriefLane)
 			}
 		})
 	}
@@ -393,7 +397,7 @@ func TestRunPlainTaskWithArchitectPane(t *testing.T) {
 	if !*ran {
 		t.Error("run started no worker")
 	}
-	if strings.Contains(stderr.String(), "brief") {
-		t.Errorf("stderr mentions a brief: %q", stderr.String())
+	if got := stderr.String(); got != noBriefLane {
+		t.Errorf("stderr = %q, want only the brief-reviewer seat's line %q", got, noBriefLane)
 	}
 }

@@ -15,47 +15,24 @@ import (
 	"github.com/mfh7/anjir/v2/internal/quota"
 )
 
-var errNoBriefLane = errors.New("no reviewer lane for the brief review")
+// briefReviewerSeat is the built-in seat that chooses the brief round's lane.
+const briefReviewerSeat = "brief-reviewer"
 
-// briefLane fills the brief review lane before checking --brief-fixed: the
-// reviewer's lane for reviewed and spec runs, else the code-reviewer seat's.
+// briefLane fills the brief review lane before checking --brief-fixed: a lane
+// the request already holds (a one-shot run's --reviewer-* flags with
+// --decision), else the brief-reviewer seat's (briefSeatLane) on every tier,
+// independent of the run's reviewer.
 func (a *App) briefLane(ctx context.Context, l *ledger.Ledger, p config.Project, req flow.Request) (flow.Request, error) {
 	seat := req.ReviewerSeat
 	if seat == "" {
 		seat = p.Role(config.RoleReviewer)
 	}
 	worker := flow.Lane{Harness: req.Harness, Model: req.Model, Effort: req.Effort}
-	if req.Reviewer != (flow.Lane{}) {
-		req.BriefReviewer = req.Reviewer
-		req.BriefReviewer.Actor = req.ReviewerActor
-	} else if req.Tier != flow.TierReviewed && req.BriefReviewer == (flow.Lane{}) {
-		home, homeErr := reviewerClaudeHome(l, seat)
-		if homeErr != nil {
-			return req, homeErr
-		}
-		lane, actor, err := a.fillLaneFallback(ctx, l, p, flow.Lane{}, seat, "", nil, lanekeys.OtherLanes(p.Roster, worker), home, func() error { return errNoBriefLane })
-		// A seat lane with no quota left falls back to the roster; with no lane
-		// left the brief round has no reviewer: a lane with 0 percent left, or
-		// one under its ask line with no fallback. The run still starts, and the
-		// flow reports the skip.
-		var under *quota.UnderError
-		if errors.Is(err, errQuotaEmpty) || errors.As(err, &under) {
-			fmt.Fprintf(a.stderr(), "%v; the brief round has no reviewer\n", err)
-		}
-		// No lane on another model is no reviewer for the brief: the run still
-		// starts, and the flow reports the skip.
-		if err == nil && lane.Harness != "" && !lanekeys.SameModel(worker, lane) {
-			lane.Actor = actor
-			req.BriefReviewer = lane
-		}
+	lane, alts, err := a.briefSeatLane(ctx, l, p, worker, seat, req.BriefReviewer)
+	if err != nil {
+		return req, err
 	}
-	if req.Tier != flow.TierReviewed && req.Tier != flow.TierSpec && req.BriefReviewer != (flow.Lane{}) && len(req.ReviewerAlts) == 0 {
-		alts, err := a.reviewerAlts(ctx, l, p, worker, req.BriefReviewer, seat)
-		if err != nil {
-			return req, err
-		}
-		req.ReviewerAlts = alts
-	}
+	req.BriefReviewer, req.BriefAlts = lane, alts
 	if req.BriefFixed != "" {
 		return req, checkBriefFixed(l, req.BriefFixed, req.Prompt)
 	}
@@ -128,4 +105,70 @@ func briefClaimHeld(l *ledger.Ledger, id string) (bool, error) {
 		return false, fmt.Errorf("--brief-fixed %s: unreadable claim %q", id, v)
 	}
 	return time.Now().Unix() < at, nil
+}
+
+// briefSeatLane is the brief-reviewer seat's lane and its alternatives. A
+// lane the request already holds (given: a one-shot run's flags) is kept.
+// Otherwise the seat's own lane (its seat.brief-reviewer.* settings or its
+// project table) comes first, else the first entry of its built-in order whose
+// harness is installed, whose model is not the writer's and not inside a
+// not_during window, and whose quota check passes (seatCandidates), judged on
+// the lane that launches. The alternatives, for a brief round whose provider
+// blocks it, are the rest of that order, never the run reviewer's lanes. A
+// claude lane's quota is read in the Claude home of the run's reviewer seat,
+// whose profile the brief pane runs with. With no lane left (the seat's
+// refusal, no quota, or the writer's model) the brief round has no reviewer:
+// the reason goes to stderr, the run still starts and the flow records the
+// skip. Any other error (a ledger read, an unknown actor) is returned.
+func (a *App) briefSeatLane(ctx context.Context, l *ledger.Ledger, p config.Project, worker flow.Lane, reviewerSeat string, given flow.Lane) (flow.Lane, []flow.Lane, error) {
+	bseat, ok := p.Seat(briefReviewerSeat)
+	if !ok {
+		return given, nil, nil
+	}
+	home, err := reviewerClaudeHome(l, reviewerSeat)
+	if err != nil {
+		return given, nil, err
+	}
+	bl, err := a.seatCandidates(ctx, l, p, bseat, p.Role(config.RoleReviewer), "", flow.Lane{}, nil, &worker, time.Now(), home)
+	lane, actor := given, given.Actor
+	if err == nil && given == (flow.Lane{}) {
+		lane, actor, err = a.fillFrom(true, func() (flow.Lane, string, error) {
+			return a.fillLaneFallback(ctx, l, p, bl.preset, bseat.Name, "", bl.lanes, bl.lanes, home, bl.none)
+		})
+		if err == nil && (lane.Harness == "" || lanekeys.SameModel(worker, lane)) {
+			err = &seatRefusal{fmt.Sprintf("seat %q has no lane on a model other than the writer's (%s)", bseat.Name, laneName(worker))}
+		}
+	}
+	if err != nil && !noLaneLeft(err) {
+		return given, nil, err
+	}
+	if err != nil {
+		if given != (flow.Lane{}) {
+			return given, nil, nil
+		}
+		fmt.Fprintf(a.stderr(), "%v; the brief round has no reviewer\n", err)
+		return flow.Lane{}, nil, nil
+	}
+	lane.Actor = actor
+	return lane, briefAlts(bl.lanes, lane), nil
+}
+
+// briefAlts are the brief round's alternatives: the seat's filtered order
+// entries, in order, without the lane's model.
+func briefAlts(order []config.Lane, lane flow.Lane) []flow.Lane {
+	var alts []flow.Lane
+	for _, c := range order {
+		if alt := (flow.Lane{Harness: c.Harness, Model: c.Model, Effort: c.Effort}); !lanekeys.SameModel(lane, alt) {
+			alts = append(alts, alt)
+		}
+	}
+	return alts
+}
+
+// noLaneLeft reports whether err means the brief seat has no lane: its own
+// refusal, no quota, or a lane under its ask line. Anything else is an error.
+func noLaneLeft(err error) bool {
+	var refusal *seatRefusal
+	var under *quota.UnderError
+	return errors.As(err, &refusal) || errors.Is(err, errQuotaEmpty) || errors.As(err, &under)
 }

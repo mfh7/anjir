@@ -64,6 +64,13 @@ func briefReview(ctx context.Context, d Deps, t *taskState) error {
 	s.req.Reviewer = t.req.BriefReviewer
 	s.req.ReviewerSeat = briefSeat
 	s.req.ReviewerActor = t.req.BriefReviewer.Actor
+	// The brief round retries on the brief seat's alternatives only; the lane
+	// the command line named is the brief lane only when the run has no
+	// reviewer (markNamedReviewer).
+	s.req.ReviewerAlts = t.req.BriefAlts
+	if t.req.Reviewer != (Lane{}) {
+		s.req.ReviewerNamed, s.req.ReviewerNamedBy = "", ""
+	}
 	prompt := briefPromptWithRules(s.req.ReviewerProfile, s.req.ReviewerTextRule, s.req.ReviewerUserRules, s.req.Prompt, d.agentPrompt(t.id, t.dir), s.req.Scope)
 	v, err := d.reviewLanes(ctx, &s, func(s reviewStep) (verdict, error) {
 		return d.reviewer(ctx, s, reviewRound{prompt: prompt, label: briefSeat, stage: "brief", fallback: true})

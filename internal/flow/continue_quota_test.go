@@ -117,12 +117,23 @@ func quotaBriefStop(t *testing.T, e env) string {
 	return id
 }
 
-// quotaStoredBriefReviewerStop is quotaBriefStop with no stored brief lane and
-// a stored reviewer lane, so the brief starts on the reviewer.
-func quotaStoredBriefReviewerStop(t *testing.T, e env) string {
-	t.Helper()
+// TestStartLaneBriefNeverOnReviewer: a brief with no stored brief lane starts
+// no lane, even when the request holds a reviewer lane.
+func TestStartLaneBriefNeverOnReviewer(t *testing.T) {
 	r := briefReq()
 	r.BriefReviewer = Lane{}
+	r.Reviewer = Lane{Harness: "other", Model: "rev-model"}
+	if lane, ok := startLane(r, ContinuePlan{Next: NextBrief}, ContinueOptions{}); ok {
+		t.Fatalf("startLane = %+v, want no lane, never the reviewer's", lane)
+	}
+}
+
+// quotaReviewedBriefStop is quotaBriefStop on the reviewed tier: the reviewer
+// flags of a continue name the reviewer, not the brief lane.
+func quotaReviewedBriefStop(t *testing.T, e env) string {
+	t.Helper()
+	r := briefReq()
+	r.Tier = TierReviewed
 	r.Reviewer = Lane{Harness: "other", Model: "rev-model"}
 	id, _ := seedStopped(t, e, r)
 	addDoneBriefRun(t, e, id)
@@ -160,8 +171,8 @@ func TestContinueQuotaCheckGetsStartLane(t *testing.T) {
 		{name: "review on the flags' lane", seed: quotaTestedReviewed, opts: ContinueOptions{Reviewer: laneOverride}, want: laneOverride, next: NextReview},
 		{name: "verify", seed: quotaFixedReviewed, want: checkpointReviewer, next: NextVerify},
 		{name: "brief", seed: quotaBriefStop, want: Lane{Harness: "other", Model: "model-b"}, next: NextBrief},
-		{name: "brief on the stored reviewer", seed: quotaStoredBriefReviewerStop, want: Lane{Harness: "other", Model: "rev-model"}, next: NextBrief},
 		{name: "brief on the flags' lane", seed: quotaBriefStop, opts: ContinueOptions{Reviewer: laneOverride}, want: laneOverride, next: NextBrief},
+		{name: "reviewed brief keeps its lane over the flags", seed: quotaReviewedBriefStop, opts: ContinueOptions{Reviewer: laneOverride}, want: Lane{Harness: "other", Model: "model-b"}, next: NextBrief},
 		{name: "land", seed: quotaTestedOneShot, next: NextLand},
 		{name: "no harness", seed: quotaNoLaneStop, next: NextGate},
 	}

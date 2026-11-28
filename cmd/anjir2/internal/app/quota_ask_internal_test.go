@@ -108,7 +108,7 @@ func TestBriefLaneUnderAskLineNoReviewer(t *testing.T) {
 	var stderr bytes.Buffer
 	q := newQuotaTable(map[string]int{"claude/m1": 5}, nil)
 	e.a = New(Opts{Stderr: &stderr, Quota: q})
-	e.p.Seats = map[string]config.SeatOverride{"code-reviewer": {Harness: "claude", Model: "m1"}}
+	e.p.Seats = map[string]config.SeatOverride{"brief-reviewer": {Harness: "claude", Model: "m1"}}
 	req := flow.Request{Title: "One", Prompt: "work", Harness: "pi", Model: "m2", ReviewerSeat: "code-reviewer"}
 
 	got, err := e.a.briefLane(context.Background(), e.l, e.p, req)

@@ -400,7 +400,7 @@ func TestLaneSkipBriefRound(t *testing.T) {
 	at, _ := seedLaneBlock(t, e, laneA, "usage_limit_reached")
 	r := briefReq()
 	r.BriefReviewer = laneA
-	r.ReviewerAlts = []Lane{laneB}
+	r.BriefAlts = []Lane{laneB}
 
 	id, err := Run(context.Background(), e.deps, e.repo, e.project, r)
 	if err != nil {

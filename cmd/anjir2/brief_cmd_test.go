@@ -525,7 +525,7 @@ func TestBriefCheckSeatScope(t *testing.T) {
 		{"--scope a.go,README.md", 1, []string{owned}},
 		{"--seat code-writer --scope README.md", 1, []string{owned}},
 		{"--tier one-shot --seat doc-writer --scope README.md", 1, []string{`--tier one-shot is below the minimum tier reviewed of seat "doc-writer": use --tier reviewed or higher`}},
-		{"--seat nosuch --scope a.go", 1, []string{`unknown seat "nosuch": the seats are manager, code-writer, code-reviewer, spec-writer, plan-writer, architect, doc-writer, doc-reviewer`}},
+		{"--seat nosuch --scope a.go", 1, []string{`unknown seat "nosuch": the seats are manager, code-writer, code-reviewer, spec-writer, plan-writer, architect, doc-writer, doc-reviewer, brief-reviewer`}},
 		{"--seat code-reviewer --scope a.go", 1, []string{`seat "code-reviewer" does "review": --seat takes a seat with does = "write"`}},
 		{"--scope README.md", 0, nil},
 		{"--tier reviewed --seat doc-writer --scope README.md", 0, nil},

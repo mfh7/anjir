@@ -62,13 +62,13 @@ func TestReviewerLaneQuotaReadsSeatHome(t *testing.T) {
 	}
 }
 
-// TestBriefLaneQuotaReadsSeatHome: the brief round's fallback lane is read with
-// the reviewer seat's Claude home.
+// TestBriefLaneQuotaReadsSeatHome: the brief-reviewer seat's lane is read with
+// the run's reviewer seat's Claude home.
 func TestBriefLaneQuotaReadsSeatHome(t *testing.T) {
 	e := newBriefLaneEnv(t)
 	fake := &homeTable{quotaTable: newQuotaTable(map[string]int{"claude/m1": 80}, nil)}
 	e.a = New(Opts{Stderr: io.Discard, Quota: fake})
-	e.p.Seats = map[string]config.SeatOverride{"code-reviewer": {Harness: "claude", Model: "m1"}}
+	e.p.Seats = map[string]config.SeatOverride{"brief-reviewer": {Harness: "claude", Model: "m1"}}
 	if err := e.l.SetSetting("seat.code-reviewer.claude-home", "/profiles/r"); err != nil {
 		t.Fatalf("SetSetting: %v", err)
 	}

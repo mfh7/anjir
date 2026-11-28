@@ -35,12 +35,12 @@ func newBriefLaneEnv(t *testing.T) *briefLaneEnv {
 	}
 }
 
-// TestBriefLaneOneShotGetsReviewer: a one-shot run takes the code-reviewer
-// seat's own lane when it runs another model, and none when it does not.
+// TestBriefLaneOneShotGetsReviewer: a run takes the brief-reviewer seat's own
+// lane when it runs another model, and none when it does not.
 func TestBriefLaneOneShotGetsReviewer(t *testing.T) {
 	e := newBriefLaneEnv(t)
 	e.p.Seats = map[string]config.SeatOverride{
-		"code-reviewer": {Harness: "claude", Model: "m1"},
+		"brief-reviewer": {Harness: "claude", Model: "m1"},
 	}
 	req := flow.Request{Title: "One", Prompt: "work", Harness: "pi", Model: "m2", ReviewerSeat: "code-reviewer"}
 	got, err := e.a.briefLane(context.Background(), e.l, e.p, req)
@@ -52,7 +52,7 @@ func TestBriefLaneOneShotGetsReviewer(t *testing.T) {
 	}
 
 	// A reviewer seat on the writer's own model is no reviewer for the brief.
-	e.p.Seats["code-reviewer"] = config.SeatOverride{Harness: "pi", Model: "m2"}
+	e.p.Seats["brief-reviewer"] = config.SeatOverride{Harness: "pi", Model: "m2"}
 	got, err = e.a.briefLane(context.Background(), e.l, e.p, req)
 	if err != nil {
 		t.Fatalf("briefLane with the writer's model: %v", err)
@@ -61,19 +61,21 @@ func TestBriefLaneOneShotGetsReviewer(t *testing.T) {
 		t.Fatalf("BriefReviewer = %+v, want none on the writer's model", got.BriefReviewer)
 	}
 
-	// A reviewed run keeps its reviewer lane for the brief.
-	reviewed := flow.Request{Title: "Reviewed", Prompt: "work", Harness: "pi", Model: "m2", Tier: flow.TierReviewed, Reviewer: flow.Lane{Harness: "claude", Model: "m1"}, ReviewerSeat: "code-reviewer"}
+	// A reviewed run takes the brief-reviewer seat's lane, not its reviewer's.
+	e.p.Seats["brief-reviewer"] = config.SeatOverride{Harness: "claude", Model: "m1"}
+	reviewed := flow.Request{Title: "Reviewed", Prompt: "work", Harness: "pi", Model: "m2", Tier: flow.TierReviewed, Reviewer: flow.Lane{Harness: "codex", Model: "m9"}, ReviewerSeat: "code-reviewer"}
 	got, err = e.a.briefLane(context.Background(), e.l, e.p, reviewed)
 	if err != nil {
 		t.Fatalf("briefLane for the reviewed tier: %v", err)
 	}
 	if got.BriefReviewer.Harness != "claude" || got.BriefReviewer.Model != "m1" {
-		t.Fatalf("reviewed BriefReviewer = %+v, want the reviewer lane", got.BriefReviewer)
+		t.Fatalf("reviewed BriefReviewer = %+v, want the brief-reviewer seat's lane", got.BriefReviewer)
 	}
 }
 
-// TestBriefLaneFixedSpecKeepsChildLane: a fixed spec parent still hands its
-// reviewer lane to the children, which are reviewed on their own.
+// TestBriefLaneFixedSpecKeepsChildLane: a fixed spec parent keeps its reviewer
+// lane for the children, and its brief lane, which the children inherit
+// (specrun.go), is the brief-reviewer seat's, not the reviewer's.
 func TestBriefLaneFixedSpecKeepsChildLane(t *testing.T) {
 	e := newBriefLaneEnv(t)
 	blocked, err := e.l.NewTask("Brief", flow.TierSpec, "")
@@ -91,12 +93,16 @@ func TestBriefLaneFixedSpecKeepsChildLane(t *testing.T) {
 		Tier: flow.TierSpec, Reviewer: flow.Lane{Harness: "claude", Model: "m1"},
 		ReviewerSeat: "code-reviewer", BriefFixed: blocked,
 	}
+	e.p.Seats = map[string]config.SeatOverride{"brief-reviewer": {Harness: "codex", Model: "m3"}}
 	got, err := e.a.briefLane(context.Background(), e.l, e.p, req)
 	if err != nil {
 		t.Fatalf("briefLane: %v", err)
 	}
-	if got.BriefReviewer.Harness != "claude" || got.BriefReviewer.Model != "m1" {
-		t.Fatalf("BriefReviewer = %+v, want the reviewer lane for the children", got.BriefReviewer)
+	if want := (flow.Lane{Harness: "codex", Model: "m3"}); got.BriefReviewer != want {
+		t.Fatalf("BriefReviewer = %+v, want the brief-reviewer seat's %+v", got.BriefReviewer, want)
+	}
+	if want := (flow.Lane{Harness: "claude", Model: "m1"}); got.Reviewer != want {
+		t.Fatalf("Reviewer = %+v, want the reviewer lane %+v kept for the children", got.Reviewer, want)
 	}
 }
 
@@ -287,9 +293,10 @@ func TestBriefLaneKeepsDecidedLane(t *testing.T) {
 }
 
 // TestReviewedTierReviewerFlagsUnchanged: a reviewed run still takes the flags
-// as its reviewer lane, and the brief uses that same lane.
+// as its reviewer lane; the brief takes the brief-reviewer seat's lane.
 func TestReviewedTierReviewerFlagsUnchanged(t *testing.T) {
 	e := decidedEnv(t, "D-1")
+	e.p.Seats = map[string]config.SeatOverride{"brief-reviewer": {Harness: "codex", Model: "m3"}}
 	req := flow.Request{
 		Title: "Reviewed", Prompt: "work", Harness: "pi", Model: "m2",
 		Tier: flow.TierReviewed, Reviewer: flow.Lane{Harness: "claude", Model: "m1"},
@@ -305,7 +312,7 @@ func TestReviewedTierReviewerFlagsUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatalf("briefLane: %v", err)
 	}
-	if want := (flow.Lane{Harness: "claude", Model: "m1"}); got.BriefReviewer != want {
+	if want := (flow.Lane{Harness: "codex", Model: "m3"}); got.BriefReviewer != want {
 		t.Fatalf("BriefReviewer = %+v, want %+v", got.BriefReviewer, want)
 	}
 }

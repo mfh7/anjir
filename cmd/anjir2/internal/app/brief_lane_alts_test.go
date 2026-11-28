@@ -45,7 +45,7 @@ model = "alt-a"
 harness = "pi"
 model = "alt-b"
 
-[seats.code-reviewer]
+[seats.brief-reviewer]
 harness = "codex"
 model = "rev"
 `, filepath.Join(t.TempDir(), "wt"))
@@ -61,7 +61,8 @@ model = "rev"
 	commitAll(t, repo, "config")
 	f := &fakeHerdr{t: t, repo: repo}
 	a := app.New(app.Opts{Herdr: f, HerdrBin: noRealHerdr, Decision: decision, SkipOverrideGuard: true,
-		NoBoard: true, NoWatchdog: true, NoNotify: true, Stderr: io.Discard})
+		NoBoard: true, NoWatchdog: true, NoNotify: true, Stderr: io.Discard,
+		LookPath: func(string) (string, error) { return "/bin/true", nil }})
 	return a, f, repo
 }
 
@@ -100,19 +101,19 @@ func briefStored(t *testing.T, repo, id string) flow.Request {
 	return r
 }
 
-// TestOneShotBriefLaneGetsAlternatives: a one-shot gets alternatives for its
-// brief lane, from the reviewer seat or from the reviewer flags, in roster
-// order, without the writer's model and without the brief lane itself.
+// TestOneShotBriefLaneGetsAlternatives: a one-shot's brief lane, from the
+// brief-reviewer seat or from the reviewer flags, gets the rest of that seat's
+// built-in order as its brief alternatives, never the roster.
 func TestOneShotBriefLaneGetsAlternatives(t *testing.T) {
 	brief := flow.Lane{Harness: "codex", Model: "rev"}
-	wantAlts := []flow.Lane{{Harness: "omp", Model: "alt-a"}, {Harness: "pi", Model: "alt-b"}}
+	wantAlts := []flow.Lane{{Harness: "pi", Model: "openai/gpt-6.2-sol"}, {Harness: "claude", Model: "opus"}, {Harness: "pi", Model: "zai/glm-5.3"}}
 	cases := []struct {
 		name     string
 		decision string
 		req      flow.Request
 	}{
 		{
-			name: "reviewer seat",
+			name: "brief-reviewer seat",
 			req:  flow.Request{Title: "One", Prompt: "work", Harness: "pi", Model: "m2"},
 		},
 		{
@@ -138,15 +139,16 @@ func TestOneShotBriefLaneGetsAlternatives(t *testing.T) {
 			if stored.Reviewer != (flow.Lane{}) {
 				t.Fatalf("Reviewer = %+v, want none on a one-shot", stored.Reviewer)
 			}
-			if !slices.Equal(stored.ReviewerAlts, wantAlts) {
-				t.Fatalf("ReviewerAlts = %+v, want %+v", stored.ReviewerAlts, wantAlts)
+			if !slices.Equal(stored.BriefAlts, wantAlts) || len(stored.ReviewerAlts) != 0 {
+				t.Fatalf("BriefAlts = %+v, ReviewerAlts = %+v; want %+v and none", stored.BriefAlts, stored.ReviewerAlts, wantAlts)
 			}
 		})
 	}
 }
 
 // TestContinueOverrideRebuildsBriefAlts: a continue that changes a one-shot
-// brief lane rebuilds the stored alternatives for the new lane.
+// brief lane stores the brief-reviewer seat's order without the new lane's
+// model as BriefAlts, and leaves the stored ReviewerAlts as they were.
 func TestContinueOverrideRebuildsBriefAlts(t *testing.T) {
 	a, f, repo := briefAltsRepo(t, "")
 	worktree := filepath.Join(t.TempDir(), "wt", "T-1")
@@ -190,17 +192,22 @@ func TestContinueOverrideRebuildsBriefAlts(t *testing.T) {
 	f.onRun = briefAndWorker(t, a, repo, briefOK)
 	override := flow.Lane{Harness: "omp", Model: "alt-a"}
 	cont := app.New(app.Opts{Herdr: f, HerdrBin: noRealHerdr, Decision: "D-1", SkipOverrideGuard: true,
-		NoBoard: true, NoWatchdog: true, NoNotify: true, Stderr: io.Discard})
+		NoBoard: true, NoWatchdog: true, NoNotify: true, Stderr: io.Discard,
+		LookPath: func(cmd string) (string, error) { return "/bin/" + cmd, nil }})
 	if err := cont.Continue(context.Background(), repo, id, false, override, io.Discard); err != nil {
 		t.Fatalf("Continue: %v", err)
 	}
 
 	got := briefStored(t, repo, id)
-	wantAlts := []flow.Lane{{Harness: "codex", Model: "rev"}, {Harness: "pi", Model: "alt-b"}}
+	wantBrief := []flow.Lane{{Harness: "pi", Model: "openai/gpt-6.2-sol"}, {Harness: "claude", Model: "opus"}, {Harness: "pi", Model: "zai/glm-5.3"}}
+	wantReviewer := []flow.Lane{{Harness: "omp", Model: "alt-a"}, {Harness: "pi", Model: "alt-b"}}
 	if got.BriefReviewer != override || got.Reviewer != (flow.Lane{}) {
 		t.Fatalf("stored reviewer = %+v, brief = %+v; want the brief lane %+v only", got.Reviewer, got.BriefReviewer, override)
 	}
-	if !slices.Equal(got.ReviewerAlts, wantAlts) {
-		t.Fatalf("ReviewerAlts = %+v, want %+v", got.ReviewerAlts, wantAlts)
+	if !slices.Equal(got.BriefAlts, wantBrief) {
+		t.Fatalf("BriefAlts = %+v, want the brief-reviewer seat's order %+v", got.BriefAlts, wantBrief)
+	}
+	if !slices.Equal(got.ReviewerAlts, wantReviewer) {
+		t.Fatalf("ReviewerAlts = %+v, want the stored %+v unchanged", got.ReviewerAlts, wantReviewer)
 	}
 }

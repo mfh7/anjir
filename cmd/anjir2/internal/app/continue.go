@@ -86,7 +86,12 @@ func (a *App) Continue(ctx context.Context, repo, id string, dryRun bool, lane f
 }
 
 // continueOptions resolves the reviewer lane change of a continue, and refuses
-// one that no decision backs or that runs the writer's model.
+// one that no decision backs or that runs the writer's model. On a tier other
+// than reviewed the flags name the brief round's lane (flow.applyReviewerLane):
+// that lane is filled and model-checked against the brief-reviewer seat, falls
+// back in that seat's order, and its alternatives are that seat's order as
+// briefSeatLane builds them. The decision check and the Claude home stay the
+// run's reviewer seat's, as for a run's one-shot flags (checkRunSeats).
 func (a *App) continueOptions(ctx context.Context, l *ledger.Ledger, p config.Project, id string, lane flow.Lane) (flow.ContinueOptions, error) {
 	if lane == (flow.Lane{}) {
 		return flow.ContinueOptions{}, nil
@@ -108,14 +113,27 @@ func (a *App) continueOptions(ctx context.Context, l *ledger.Ledger, p config.Pr
 		return flow.ContinueOptions{}, err
 	}
 	worker := flow.Lane{Harness: stored.Harness, Model: stored.Model, Effort: stored.Effort}
-	resolved, actor, err := a.fillLaneFallback(ctx, l, p, lane, reviewerSeat, "", nil, lanekeys.OtherLanes(p.Roster, worker), home, func() error {
+	laneSeat, fallback := reviewerSeat, lanekeys.OtherLanes(p.Roster, worker)
+	bseat, brief := p.Seat(briefReviewerSeat)
+	brief = brief && lanekeys.FirstSet(stored.Tier, flow.TierOneShot) != flow.TierReviewed
+	if brief {
+		bl, err := a.seatCandidates(ctx, l, p, bseat, p.Role(config.RoleReviewer), "", flow.Lane{}, nil, &worker, time.Now(), home)
+		if err != nil && !noLaneLeft(err) {
+			return flow.ContinueOptions{}, err
+		}
+		laneSeat, fallback = bseat.Name, bl.lanes
+	}
+	resolved, actor, err := a.fillLaneFallback(ctx, l, p, lane, laneSeat, "", nil, fallback, home, func() error {
 		return fmt.Errorf("reviewed tier needs a reviewer: set %q (the old key reviewer.harness still works), pass --reviewer-harness, or add a roster lane that differs from %s",
-			"anjir2 set seat."+reviewerSeat+".harness <name>", laneName(worker))
+			"anjir2 set seat."+laneSeat+".harness <name>", laneName(worker))
 	})
 	if err != nil {
 		return flow.ContinueOptions{}, err
 	}
 	if lanekeys.SameModel(worker, resolved) {
+		if brief {
+			return flow.ContinueOptions{}, fmt.Errorf("the brief reviewer must run a different model than the writer (%s)", laneName(worker))
+		}
 		writerSeat := stored.Seat
 		if writerSeat == "" {
 			writerSeat = p.Role(config.RoleWriter)
@@ -123,15 +141,17 @@ func (a *App) continueOptions(ctx context.Context, l *ledger.Ledger, p config.Pr
 		return flow.ContinueOptions{}, fmt.Errorf("%s needs a reviewer on a different model than the writer (%s): set seat.%s.model (and seat.%s.model if it is empty), or add a roster lane with another model",
 			lanekeys.FirstSet(stored.Tier, flow.TierOneShot), laneName(worker), reviewerSeat, writerSeat)
 	}
-	if err := checkSeatModels(p, reviewerSeat, resolved); err != nil {
+	if err := checkSeatModels(p, laneSeat, resolved); err != nil {
 		return flow.ContinueOptions{}, err
 	}
 	if err := checkModelTime(p, resolved, time.Now()); err != nil {
 		return flow.ContinueOptions{}, err
 	}
 	resolved.Actor = actor
-	alts, err := a.reviewerAlts(ctx, l, p, worker, resolved, reviewerSeat)
-	if err != nil {
+	var alts []flow.Lane
+	if brief {
+		alts = briefAlts(fallback, resolved)
+	} else if alts, err = a.reviewerAlts(ctx, l, p, worker, resolved, reviewerSeat); err != nil {
 		return flow.ContinueOptions{}, err
 	}
 	return flow.ContinueOptions{Reviewer: resolved, ReviewerAlts: alts, Decision: fmt.Sprintf("D-%d", decision), Named: namedLane(lane, resolved)}, nil

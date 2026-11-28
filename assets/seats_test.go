@@ -36,7 +36,7 @@ func TestBuiltinSeatsFile(t *testing.T) {
 			}
 		}
 	}
-	want := []string{"manager", "code-writer", "code-reviewer", "spec-writer", "plan-writer", "architect", "doc-writer", "doc-reviewer"}
+	want := []string{"manager", "code-writer", "code-reviewer", "spec-writer", "plan-writer", "architect", "doc-writer", "doc-reviewer", "brief-reviewer"}
 	if !slices.Equal(names, want) {
 		t.Errorf("seats = %v, want %v", names, want)
 	}

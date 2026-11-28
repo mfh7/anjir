@@ -101,7 +101,7 @@ func TestBriefLaneZeroQuotaNoReviewer(t *testing.T) {
 	var stderr bytes.Buffer
 	q := newQuotaTable(map[string]int{"claude/m1": 0}, nil)
 	e.a = New(Opts{Stderr: &stderr, Quota: q})
-	e.p.Seats = map[string]config.SeatOverride{"code-reviewer": {Harness: "claude", Model: "m1"}}
+	e.p.Seats = map[string]config.SeatOverride{"brief-reviewer": {Harness: "claude", Model: "m1"}}
 	req := flow.Request{Title: "One", Prompt: "work", Harness: "pi", Model: "m2", ReviewerSeat: "code-reviewer"}
 
 	got, err := e.a.briefLane(context.Background(), e.l, e.p, req)
@@ -111,41 +111,42 @@ func TestBriefLaneZeroQuotaNoReviewer(t *testing.T) {
 	if got.BriefReviewer != (flow.Lane{}) {
 		t.Fatalf("BriefReviewer = %+v, want none", got.BriefReviewer)
 	}
-	if want := "quota: claude/m1 has 0 percent left and no roster lane to fall back to; the brief round has no reviewer\n"; stderr.String() != want {
+	if want := "quota: claude/m1 has 0 percent left and no built-in lane to fall back to; the brief round has no reviewer\n"; stderr.String() != want {
 		t.Errorf("stderr = %q, want %q", stderr.String(), want)
 	}
 
-	// A roster lane on another model takes the fallback.
+	// An installed entry of the seat's built-in order takes the fallback.
 	stderr.Reset()
-	q.percent["codex/m3"] = 80
-	e.p.Roster = []config.Lane{{Harness: "codex", Model: "m3"}}
+	q.percent["pi/openai/gpt-6.2-sol"] = 80
+	e.a = New(Opts{Stderr: &stderr, Quota: q, LookPath: func(string) (string, error) { return "/bin/true", nil }})
 	got, err = e.a.briefLane(context.Background(), e.l, e.p, req)
 	if err != nil {
 		t.Fatalf("briefLane with a fallback: %v", err)
 	}
-	if want := (flow.Lane{Harness: "codex", Model: "m3"}); got.BriefReviewer != want {
-		t.Fatalf("BriefReviewer = %+v, want %+v", got.BriefReviewer, want)
+	if got.BriefReviewer.Harness != "pi" || got.BriefReviewer.Model != "openai/gpt-6.2-sol" {
+		t.Fatalf("BriefReviewer = %+v, want the first built-in entry pi/openai/gpt-6.2-sol", got.BriefReviewer)
 	}
-	if want := "quota: claude/m1 has 0 percent left; falling back in roster order to codex/m3\n"; !strings.Contains(stderr.String(), want) {
-		t.Errorf("stderr = %q, want %q", stderr.String(), want)
+	if want := "quota: claude/m1 has 0 percent left; falling back"; !strings.Contains(stderr.String(), want) {
+		t.Errorf("stderr = %q, want it to contain %q", stderr.String(), want)
 	}
 }
 
-// continueZeroEnv is a stored one-shot task whose writer is pi/m2, enough for a
-// continue that changes the reviewer lane.
+// continueZeroEnv is a stored reviewed task whose writer is pi/m2, enough for a
+// continue that changes the reviewer lane (on a one-shot the flags name the
+// brief lane, which falls back in the brief-reviewer seat's order).
 func continueZeroEnv(t *testing.T) (string, *ledger.Ledger) {
 	t.Helper()
 	l := boardTestLedger(t)
 	if _, err := l.AddDecision("continue the reviewer", "reviewer pi m3", "user", ""); err != nil {
 		t.Fatal(err)
 	}
-	id, err := l.NewTask("Continue", flow.TierOneShot, "t/continue")
+	id, err := l.NewTask("Continue", flow.TierReviewed, "t/continue")
 	if err != nil {
 		t.Fatal(err)
 	}
 	encoded, err := json.Marshal(flow.Request{
 		Title: "Continue", Prompt: "work", Harness: "pi", Model: "m2",
-		Tier: flow.TierOneShot, ReviewerSeat: "code-reviewer", Seat: "code-writer",
+		Tier: flow.TierReviewed, ReviewerSeat: "code-reviewer", Seat: "code-writer",
 	})
 	if err != nil {
 		t.Fatal(err)

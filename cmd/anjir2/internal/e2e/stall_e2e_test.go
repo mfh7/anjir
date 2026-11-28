@@ -22,6 +22,7 @@ func stallApp(t *testing.T, f *fakeHerdr) *app.App {
 	f.claudeDir = t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", f.claudeDir)
 	return app.New(app.Opts{
+		LookPath:          noHarness,
 		SkipOverrideGuard: true,
 		Herdr:             f,
 		HerdrBin:          "/nonexistent/anjir2-tests-must-not-run-herdr",

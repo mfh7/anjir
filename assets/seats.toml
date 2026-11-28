@@ -20,6 +20,9 @@
 # window, whose quota check passes and, for a reviewer, whose model differs from the writer's.
 # A seat with only a model or only a harness of its own keeps it and takes the first such
 # entry with that model or harness. The writer and reviewer roles keep the project roster.
+# brief-reviewer sets no does: it only chooses the lane of every run's brief round, on every
+# tier and independent of the run's reviewer (never the writer's model); the round's prompt
+# stays the run's reviewer seat's. With no lane left the brief round has no reviewer.
 #
 # [language] seats is the language every seat writes in. A project may override it
 # in .anjir2/project.toml; the value is 1 to 40 letters, spaces and hyphens.
@@ -109,3 +112,13 @@ lanes = [
   { harness = "pi", model = "zai/glm-5.3" },
 ]
 text_rule = "audit the document diff with the skills antislop and antislop-copywriting in mode after, and with humanizer. Use antislop after for this session. This is the session's explicit mode choice: do not ask which antislop mode to use, do not wait and do not announce the mode; the VERDICT line stays first. Put the audit findings in your review report as a numbered list, each with its rule R-XX and a one-line reason. Write NO file under anti-slop/ and no other file: the antislop after mode normally writes anti-slop/audit-NNN-YYYY-MM-DD.md, and you must not change the worktree. Do not install, download or ask for a skill. If a skill is not available to you, or the writer's report says one was not available, or a pass was not done, the verdict is BLOCKING and the VERDICT line says so."
+
+[seats.brief-reviewer]
+position = "Brief Reviewer"
+duties = "reviews a brief once, read-only, before the writer starts: gaps, failure modes and every claim against the code; is not the writer"
+profile = "The brief round's prompt is the reviewer seat's of the run; this seat only chooses the lane of that round. Whether a reviewer is independent of the author is decided by the model, never by a seat or actor name."
+lanes = [
+  { harness = "pi", model = "openai/gpt-6.2-sol" },
+  { harness = "claude", model = "opus" },
+  { harness = "pi", model = "zai/glm-5.3" },
+]

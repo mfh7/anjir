@@ -129,7 +129,7 @@ func TestBriefRoundIdleMovesToNextLane(t *testing.T) {
 	e := idleLanesEnv(t, bl)
 	r := briefReq()
 	r.BriefReviewer = laneA
-	r.ReviewerAlts = []Lane{laneB}
+	r.BriefAlts = []Lane{laneB}
 
 	id, err := Run(context.Background(), e.deps, e.repo, e.project, r)
 	if err != nil {

@@ -64,8 +64,8 @@ func TestContinueReviewerOverrideRewritesStoredLane(t *testing.T) {
 	wantStatus(t, e.led, id, "done")
 
 	stored, _ := storedReq(t, e.led, id)
-	if stored.Reviewer != laneOverride || stored.BriefReviewer != laneOverride {
-		t.Fatalf("stored reviewer = %+v, brief reviewer = %+v; want %+v in both", stored.Reviewer, stored.BriefReviewer, laneOverride)
+	if stored.Reviewer != laneOverride || stored.BriefReviewer != (Lane{}) {
+		t.Fatalf("stored reviewer = %+v, brief reviewer = %+v; want %+v and the stored brief lane (none), never the reviewer's", stored.Reviewer, stored.BriefReviewer, laneOverride)
 	}
 	if stored.ReviewerActor != "" {
 		t.Fatalf("stored reviewer actor = %q, want the lane's empty actor", stored.ReviewerActor)

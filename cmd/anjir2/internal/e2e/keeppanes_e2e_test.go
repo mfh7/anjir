@@ -28,6 +28,7 @@ func TestKeepPanesThenClean(t *testing.T) {
 	f := &fakeHerdr{t: t, repo: repo, bin: bin, launch: "done", fix: "done"}
 	var stderr bytes.Buffer
 	a := app.New(app.Opts{
+		LookPath:          noHarness,
 		SkipOverrideGuard: true,
 		Herdr:             f,
 		HerdrBin:          "/nonexistent/anjir2-tests-must-not-run-herdr",

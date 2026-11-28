@@ -70,8 +70,8 @@ func seatEdge(s string, before bool) bool {
 
 // checkRunSeats applies checkOverrideSeat to a run's command line: the writer
 // flags to the writer seat the run picks, the reviewer flags to that seat's
-// reviewer (on a one-shot run they name the brief round's lane, whose seat is
-// the same reviewer). req is the request as the command line built it. A seat
+// reviewer (on a one-shot run they name the brief round's lane, and are still
+// checked against that reviewer seat, not the brief-reviewer seat). req is the request as the command line built it. A seat
 // pick that fails is left to resolveRequest, which refuses it with its own
 // error.
 func checkRunSeats(l *ledger.Ledger, p config.Project, req flow.Request, id int64) error {

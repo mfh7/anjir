@@ -35,6 +35,10 @@ func ownFields(l *ledger.Ledger, p config.Project, seat config.Seat, tier string
 	return own, name != "" || seat.Lane.Actor != "", nil
 }
 
+// lookPath finds a harness command when Opts.LookPath is nil; the package's
+// tests replace it, so no test depends on the harnesses of the machine.
+var lookPath = exec.LookPath
+
 // harnessMissing is why harness cannot run here, or "" when its command is
 // on the PATH.
 func (a *App) harnessMissing(name string) string {
@@ -48,13 +52,19 @@ func (a *App) harnessMissing(name string) string {
 	}
 	look := a.opts.LookPath
 	if look == nil {
-		look = exec.LookPath
+		look = lookPath
 	}
 	if _, err := look(h.Cmd); err != nil {
 		return "harness " + name + " is not installed"
 	}
 	return ""
 }
+
+// seatRefusal is a seat with no lane it can launch: the seat's own refusal,
+// not a read error.
+type seatRefusal struct{ msg string }
+
+func (e *seatRefusal) Error() string { return e.msg }
 
 // seatLanes is what a seat's lane is filled from: the candidates and fallback
 // list, a lane picked ahead for a seat that has only a harness of its own,
@@ -109,8 +119,8 @@ func (a *App) seatCandidates(ctx context.Context, l *ledger.Ledger, p config.Pro
 	}
 	refuse := func(what string, lanes []string) func() error {
 		return func() error {
-			return fmt.Errorf("seat %q has %s and no available lane in its built-in order (%s): ask the user which lane it gets, then set it with %q",
-				seat.Name, what, strings.Join(lanes, "; "), "anjir2 set seat."+seat.Name+".harness <name>")
+			return &seatRefusal{fmt.Sprintf("seat %q has %s and no available lane in its built-in order (%s): ask the user which lane it gets, then set it with %q",
+				seat.Name, what, strings.Join(lanes, "; "), "anjir2 set seat."+seat.Name+".harness <name>")}
 		}
 	}
 	if actor || (own.Harness != "" && own.Model != "") {

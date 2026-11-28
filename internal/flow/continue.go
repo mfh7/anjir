@@ -33,7 +33,9 @@ type ContinueOptions struct {
 	// Reviewer is the new reviewer lane; the zero value means no change.
 	Reviewer Lane
 	// ReviewerAlts are the alternatives rebuilt for the new lane, in the same
-	// order and with the same rules a run builds them; empty means none.
+	// order and with the same rules a run builds them; empty means none. On a
+	// tier other than reviewed they are the brief round's and are stored as
+	// BriefAlts (applyReviewerLane).
 	ReviewerAlts []Lane
 	// Decision is the decision that backs the change, as "D-n".
 	Decision string
@@ -249,7 +251,8 @@ func oldReviewer(r Request) Lane {
 // startLane is the lane a continue starts, for the quota check: the writer's
 // for the writer, gate and review-fix stages, the new or the stored reviewer's
 // for a review, the checkpoint's reviewer for a verification and the brief
-// round's lane for a brief. The land, hand commit and apply cleanup stages
+// round's lane for a brief: the flags' lane on a tier where they name it
+// (applyReviewerLane), else the stored brief lane, never the run's reviewer. The land, hand commit and apply cleanup stages
 // start no lane, and neither does a lane with no harness.
 func startLane(r Request, plan ContinuePlan, opts ContinueOptions) (Lane, bool) {
 	var lane Lane
@@ -264,13 +267,9 @@ func startLane(r Request, plan ContinuePlan, opts ContinueOptions) (Lane, bool) 
 	case NextVerify:
 		lane = plan.Reviewer
 	case NextBrief:
-		switch {
-		case opts.Reviewer != (Lane{}):
+		lane = r.BriefReviewer
+		if opts.Reviewer != (Lane{}) && r.tier() != TierReviewed {
 			lane = opts.Reviewer
-		case r.BriefReviewer != (Lane{}):
-			lane = r.BriefReviewer
-		default:
-			lane = r.Reviewer
 		}
 	default:
 		return Lane{}, false
@@ -308,19 +307,20 @@ func (d Deps) storeTaskRequest() func(id, requestJSON, worktree string) error {
 }
 
 // applyReviewerLane sets the reviewer lane on a request as a run would: the
-// reviewed tier keeps it and its alternatives as the reviewer's, every other
-// tier sets the brief lane and leaves the alternatives as stored. The lane the
+// reviewed tier keeps it and its alternatives as the reviewer's and leaves the
+// brief lane, which the brief-reviewer seat chose, as stored; every other tier
+// sets the brief lane and its alternatives (BriefAlts) and leaves the
+// reviewer's alternatives as stored. The lane the
 // continue line named replaces the stored name; a fallback lane clears it.
 func applyReviewerLane(r *Request, lane Lane, alts []Lane, named, decision string) {
 	if r.tier() == TierReviewed {
 		r.Reviewer = lane
 		r.ReviewerActor = lane.Actor
-		r.BriefReviewer = lane
 		r.ReviewerAlts = alts
 	} else {
 		r.BriefReviewer = lane
 		r.Reviewer = Lane{}
-		r.ReviewerAlts = alts
+		r.BriefAlts = alts
 	}
 	if named == "" {
 		r.ReviewerNamed, r.ReviewerNamedBy = "", ""
