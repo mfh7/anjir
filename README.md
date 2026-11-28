@@ -59,8 +59,21 @@ anjir2 init
 # a run with any of those flags also needs --decision D-n, a recorded decision that names each value
 anjir2 set seat.code-writer.harness claude
 anjir2 set seat.code-writer.model <model>
+# On a terminal, anjir2 set seat.code-writer.model with no value opens the model pick list.
 anjir2 set seat.code-writer.effort <effort>
+```
 
+In the pick list, use the arrow keys to move, type to filter, and press Enter to save your choice or Esc to leave
+it unchanged. To use a name that is missing from the list, type it and select `use "<name>" as typed`.
+anjir2 gives the harness's model list command 30 seconds. If the harness cannot list its models, anjir2 shows
+its suggestions instead, labeled `<harness> cannot list its models; anjir2's suggestions`.
+
+Without a terminal, `anjir2 set seat.<seat>.model` prints a numbered list and the usage line without saving anything.
+If the seat has no harness set or there are no names to offer, the command returns a usage error. Cancelling while
+picking or changing the seat's harness setting while the list is open leaves the model unchanged. If a hard kill
+leaves the terminal in raw mode, run `stty sane`.
+
+```bash
 # Run one task: a worker in a herdr pane, the project's test_cmd, then a squash
 # landing on the base branch. Prints the task ID (T-n). The tier is one-shot unless
 # --facts names a reviewed fact (security, data, public-interface, several-modules,
@@ -99,9 +112,15 @@ anjir2 occupancy [--json]  # per seat and model: what the ledger shows each mode
 anjir2 say --to architect --from manager "<text>"  # send to the manager or architect pane; accepted by herdr, not proof of reading
 anjir2 decision add "<question>" "<answer>" --by user --why "<reason>"  # record a project decision (--by user|architect|delegate)
 anjir2 decision ls [--json]  # the recorded decisions, oldest first
+anjir2 rule add <id> --words "<text>" | --words-file <path> [--seats all|a,b] [--text "<text>"] [--translation "<text>"] [--locked] [--source "<text>"]  # add a user rule
+anjir2 rule change <id> [--words "<text>" | --words-file <path>] [--seats all|a,b] [--text "<text>"] [--translation "<text>"] [--source "<text>"]  # replace at least one field
+anjir2 rule lock <id> [--off]  # block project overrides, or allow them again
+anjir2 rule retire <id>       # remove the rule from the file and keep its history
+anjir2 rule ls [--json]       # list rules and differences from history without writing
+anjir2 rule record            # after a hand edit, write one history entry per difference
 anjir2 event manager-turn    # the old Claude Code Stop hook command; does nothing and exits 0 (see Architect pane)
 anjir2 event session-start   # the Claude Code SessionStart hook command; prints the seat context in a seat pane (see Refresh)
-anjir2 event pre-tool-use    # the Claude Code PreToolUse hook command; denies the pick-list question menu (AskUserQuestion) in the manager seat, prints nothing elsewhere (see Refresh)
+anjir2 event pre-tool-use    # blocks the manager's question menu while work runs and edits inside the repo or its worktrees at any time; prints nothing outside a herdr pane (see Refresh)
 anjir2 event user-prompt     # the Claude Code UserPromptSubmit hook command; prints one language line for the manager or architect seat (see Refresh)
 anjir2 handoff write --seat manager|architect   # store the handoff read from stdin (at most 16 KiB)
 anjir2 handoff show --seat manager|architect    # print the stored handoff
@@ -696,14 +715,63 @@ anjir2 install claude --print-hooks   # print the three anjir2 Claude Code hooks
 ```
 
 Each skill file is `<skill name>/SKILL.md` inside the folder, so a named harness gets one folder per skill. Every file starts
-with a marker line after the frontmatter; running install again overwrites a file that has the marker. A file at one of
-those paths without the marker is never overwritten: the command fails and names the path, reports the other files as not
-written, and writes nothing. Install never deletes anything. A symlink at the target is refused. Install also offers plugins for claude and pi (humanizer and antislop) and codex (antislop only) through their own installers (for claude, into the profile named on the first line; one yes/no question per plugin, nothing without a yes; `--no-plugins` turns it off).
-After the plugins, `anjir2 install claude` offers three anjir2 hooks for the profile's `settings.json`: SessionStart
-gives the seat context back after a start, `/clear`, compact or resume; PreToolUse stops the manager from opening a
-pick-list question menu; UserPromptSubmit adds a line that tells the manager and architect which language to write
-in. One `[y/N]` question (default no) covers the hooks that are still missing and names only those. The details are
-in [Refresh of the manager and architect sessions](#refresh-of-the-manager-and-architect-sessions).
+with a marker line after the frontmatter. Install can overwrite a file with the marker. It refuses files without the
+marker and symlinks at the target, and it never deletes anything. If you name a harness or use `--dest`, a refusal
+stops the whole run before any write, and install reports every planned file.
+
+If you run `anjir2 install` without naming a harness, it skips only the harnesses whose folders have refused targets.
+It writes skills for the others and continues to the plugin and hook offers. The skip message is
+`skipped <harness>: "<first refusal>"; nothing written through <harness>'s paths (<n> of its files refused); name <harness> to see each one`.
+If a file in a skipped harness links to a file another harness writes, the linked content still changes. Install does
+not prevent two installs from running at once. If one skips a harness or stops, run install again after both finish.
+
+Install also offers humanizer and antislop for Claude and Pi, and antislop for Codex, through their own installers.
+For Claude, it uses the profile named on the first output line. Each plugin needs a yes; `--no-plugins` skips the offers.
+After the plugins, `anjir2 install claude` offers three hooks for the profile's `settings.json`: SessionStart restores
+seat context, PreToolUse guards the manager's question menu and repository edits, and UserPromptSubmit reminds the
+manager and architect which language to write in. One `[y/N]` question covers the hooks that need to be added or
+updated. See [Refresh of the manager and architect sessions](#refresh-of-the-manager-and-architect-sessions).
+
+## User rules
+
+Keep rules you want agents to follow across repositories in `~/.anjir2/rules.toml`, with one `[rules.<id>]` table per
+rule. Use 1 to 40 lowercase letters, digits or hyphens for each ID. A missing file means no user rules; a file that
+cannot be parsed is a load error. Rule history is in `~/.anjir2/user.db`. Use the `anjir2 rule` commands under
+[Usage](#usage) to manage rules or record changes made by hand.
+
+`words` keeps your original wording. Only the selected seats get the rule. They read the first nonempty field in
+this order: `text`, `translation`, `words`. In `rules.toml`, `seats` takes the string `"all"` or a TOML list of seat
+names. A comma-separated string fails with `seats "manager,architect": want "all" or a list of names`. On the command
+line, use `--seats all` or `--seats a,b`.
+
+```toml
+[rules.reply-language]
+seats = ["manager", "architect"]
+words = "Answer me in Indonesian."
+text = "Answer the user in Indonesian."
+
+[rules.no-force-push]
+seats = "all"
+words = "Never force push."
+```
+
+A repository can add `[rules.<id>]` tables to `.anjir2/project.toml` with `seats`, `words`, `text`, `translation` and
+`source`, but no `locked` key. Here `seats` takes one string, either `"all"` or comma-separated names. A TOML list
+prevents the project file from loading. anjir2 skips a rule with an invalid ID or seat string and prints a note.
+A project rule replaces a user rule with the same ID unless the user rule is locked, in which case anjir2 ignores
+the project rule.
+
+```toml
+[rules.usage-pin]
+seats = "manager, architect"
+words = "A new command needs its usage line in main.go."
+source = "the team's decision"
+```
+
+The manager and architect get their matching rules in the `USER RULES` section at session start. Run prompts show
+matching rules under `User rules (they win over this prompt where they apply):`. The built-in skills include the
+matching user rules at install time. If those skills are older than the user rules file, the session context says
+`rules: the installed seat skills are older than ~/.anjir2/rules.toml; run anjir2 install`.
 
 ## Watchdog and deciders
 
@@ -870,9 +938,15 @@ The body contains these boxes when they have something to show:
 - `tickets`: open tasks, one row each with stage columns `brief`, `write`, `test`, `review`, `fix`, `verify`, `land`
   and total time. Detail rows under each task are `now`, `last`, `lane`, `land` and `ready`, each only when it has
   something to say. A pane too narrow for the columns uses a ticket card box instead.
-- `now`: on an idle board with nothing to ask and nothing to watch, this replaces the tickets box. It shows the quiet
-  line, the newest landing and where to start the next task. The wide form puts the landing's title on its own rows
-  beneath it; the narrow form wraps the text.
+- `now`: on an idle board with nothing to ask and nothing to watch, this replaces the tickets box. It shows the most
+  recently landed task, if any, and where to start the next one. When it has a busy manager or architect to list,
+  the box starts with `Seats at work.` instead of `All quiet.` and lists one line per busy seat. A recorded activity
+  reads `<seat> running <age>: <activity>`. For example, `anjir2 brief check` in a manager or architect pane records
+  `brief check <file name>` while it runs. If the check is force-killed, its line can remain until that seat's next
+  brief check. The box shows `architect working` for a working architect pane, or `<seat> waits on a background job`
+  for a seat waiting on a job, with `: <job>` if the job is known. The manager pane is where you talk to anjir2, so
+  its working state alone does not add a line. The wide form puts the landed task's title on its own rows; the
+  narrow form wraps the text.
 - `seats`: one row per team member, with glyph, seat, model and state.
 - `providers`: one row per quota lane, with a glyph showing whether a model is blocked and usage such as
   `27% 5h · 9% 1wk`, `10004/10000 1wk`, `unreadable (<reason>)` or `usage not read`. A lane with two or more accounts
@@ -888,10 +962,11 @@ The body contains these boxes when they have something to show:
 
 The wide frame puts seats and providers side by side; the narrow frame stacks them. A frame too short for its body
 gives up blank gaps, then landed rows from the bottom, then the providers box, then the seats box, then detail rows
-of the lowest task ids. Needs-you and heads-up rows are never dropped by this fitting rule; the body scrolls when
-it still cannot fit. An idle wide frame too short for the boxes, and a narrow idle frame with something waiting,
-keep rows of the last finished tasks with their stage by name instead. Compact layout omits the blank line under
-the strip and uses the same body-fitting order.
+of the lowest task ids. The board keeps the `needs you` and `heads-up` rows and scrolls if the body still cannot fit.
+When you open the board in a short pane, the body starts at the top, with `needs you` as the first box if present.
+The board follows the selected task after you use a key to move the selection. An idle wide frame too short for
+the boxes, and a narrow idle frame with something waiting, keep rows of the last finished tasks with their stage
+by name instead. Compact layout omits the blank line under the strip and uses the same body-fitting order.
 
 The board pane is kept at 23 rows or more when its column has room (every other pane keeps at least 5), so it shows the
 full layout; in a shorter pane or tab, `anjir2 board` falls back to the compact layout.
@@ -972,24 +1047,35 @@ Refresh is on by default, but it does nothing until the SessionStart hook is in 
 
 1. Add the SessionStart hook to the `settings.json` of the Claude profile. This hook is what gives the context back
    after `/clear`. Run `anjir2 install claude` in a terminal. After the skills and the plugin questions it looks for
-   each of its three hooks (SessionStart, the PreToolUse guard of the manager's question menu, and the
-   UserPromptSubmit language line) and prints `hook: <label>: this group is added to <file>:`, the JSON of the hooks
-   still missing, and one `it runs ...` line per missing hook, for example
-   `hook: claude SessionStart: it runs <exe> event session-start on clear, compact, startup and resume`. Then it asks
-   one `[y/N]` question about all of them. The label is `claude <event>` when one hook is missing and `claude hooks`
-   when more are. There is no choice per hook: the same answer adds or leaves out the SessionStart hook, the menu
-   guard and the language hook together. On `y` it adds each missing group to its own event in one write to that
-   file and keeps every other setting and hook (key order and spacing may change). The file is replaced in one step
-   and keeps its mode; a new file gets mode 0600. A `settings.json` that is a symlink stays a link, and its target is
-   written. A file that is not JSON, or whose top level is not a JSON object, is left alone.
+   its three hooks: SessionStart, the PreToolUse guard for the manager's question menu and file edits, and the
+   UserPromptSubmit language reminder. For hooks it needs to add or update, it prints
+   `hook: <label>: this group is added to <file>:`, the JSON, and one `it runs ...` line per hook, for example
+   `hook: claude SessionStart: it runs <exe> event session-start on clear, compact, startup and resume`. One `[y/N]`
+   answer covers them all. The label is `claude <event>` for one hook or `claude hooks` for several. On `y`, install
+   adds the missing groups and widens an existing anjir2 group whose matcher is exactly `AskUserQuestion` in place
+   to `AskUserQuestion|Edit|Write|MultiEdit|NotebookEdit`. It replaces the file in one write, keeps its permissions
+   (0600 if it creates the file), and preserves other settings and hooks. Key order and spacing may change. If
+   `settings.json` is a symlink, install writes to its target and keeps the link. If the file is not a JSON object,
+   install leaves it alone.
+
+   The guard blocks Claude Code's question menu (`AskUserQuestion`) only for the manager and only while a task is
+   open, working or in review, or the manager has a wait set for a future time. The hook tells the manager to record
+   the question with `anjir2 decision add "<question>" --open`. At any time, the guard blocks the manager's `Edit`,
+   `Write`, `MultiEdit` and `NotebookEdit` calls on files inside the repository or any of its Git worktrees. It says
+   `anjir2: the manager seat writes no code; start the change with anjir2 run "<task>"`. Edits elsewhere, calls from
+   other seats and errors in the check do not trigger a denial.
+
+   With `HERDR_PANE_ID` unset or empty, `anjir2 event pre-tool-use` and `anjir2 event user-prompt` print nothing and
+   return before any Git call. In a herdr pane, when a hook looks up the session's pane, it asks herdr once without
+   retrying. The call is bounded at 500 ms, about 2.5 s on a hung herdr because the runner can wait another 2 s for
+   the output pipes.
 
    Install leaves `settings.json` unchanged and prints the snippet for you to add by hand when you answer no or press
    Enter, when the input is not a terminal, with `--dry-run`, or when it cannot read the file or merge into it. The
-   skills are still written in those cases, except with `--dry-run`. When it cannot find its own executable it prints
-   no snippet and points to `--print-hooks`. Only when all three hooks are already there does it print
-   `hook: claude: already in <file>: skipped`; when some are there, only the missing ones are shown, asked about and
-   added. Until the hook is in place, the refresh warns that it needs
-   it and names the same two ways to add it. To only see the snippet:
+   hook step does not undo any skill writes. If install cannot find its own executable, it points to `--print-hooks`
+   without printing the snippet. If all three hooks are in place, install prints
+   `hook: claude: already in <file>: skipped`. Without SessionStart, the refresh warns and names the same two ways
+   to add it. To only see the snippet:
 
    ```bash
    anjir2 install claude --print-hooks   # the three hook groups (SessionStart, PreToolUse, UserPromptSubmit); writes nothing

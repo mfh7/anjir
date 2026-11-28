@@ -38,6 +38,13 @@
 - `anjir2 stop T-n --outside "<reason>"` stops a task for a reason that is not the work's fault, with cause outside, so `anjir2 continue` can pick it up; a stall stop after a provider error is also recorded as outside.
 - not in it: a Homebrew tap (no tap repository exists yet); a Linux or VPS run with herdr (not tested in production).
 
+## Unreleased (2026-11-28): user rules, manager edit guard, install skip, model pick list, board names the seats at work
+- `anjir2 rule` manages rules in `~/.anjir2/rules.toml` and keeps their history in `~/.anjir2/user.db`. A repository can override a rule by ID unless you lock it. Agents get the rules for their seats.
+- The Claude Code guard blocks the manager's question menu while work runs or a timed wait is active. It blocks the manager's file-editing tools inside the repository and its Git worktrees even when idle. Both per-call hooks return before running Git outside herdr.
+- `anjir2 install` without a harness name skips skill writes for a harness with a refused target and carries on with the rest. If you name a harness or use `--dest`, a refusal stops the run before it writes anything.
+- `anjir2 set seat.<seat>.model` without a value opens a model pick list in a terminal. You can filter the list or enter a name of your own. Without a terminal the command prints the choices and usage without saving anything.
+- The board's `now` box lists what the manager or architect is doing when there is activity to show. In a short pane, the board opens with `needs you` as the first box when something requires your attention.
+
 ## Unreleased (2026-11-24): built-in quota readers
 - Launches use built-in quota readers by default when no project `quota_cmd` is set; a per-user `cmd` can override lane reads.
 - Kenari and z.ai use pi's configured keys, ChatGPT uses Codex or pi OAuth, and Claude uses its profile login. A failed ChatGPT read with Codex credentials can use a stale rollout for launch.
