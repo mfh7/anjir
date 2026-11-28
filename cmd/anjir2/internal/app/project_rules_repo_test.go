@@ -47,9 +47,12 @@ func TestRepoRuleRiskToArchitect(t *testing.T) {
 	}
 }
 
-// TestRepoModelsUseQuotaToTheEnd: every model this repository can launch asks
-// only under 1 percent (D-1711): the roster, each seat's lane, models list and
-// built-in lane order, and the lanes that only launch packets name.
+// TestRepoModelsUseQuotaToTheEnd: every model this repository can launch never
+// asks (D-1711, quota_ask 0): the roster, each seat's lane, models list and
+// built-in lane order, the lanes that only launch packets name, and a model with
+// no table of its own through the top-level quota_ask. Each of the nine
+// [models.*] tables also carries its own quota_ask = 0, so a dropped line fails
+// even though the model would fall back to the top-level 0.
 func TestRepoModelsUseQuotaToTheEnd(t *testing.T) {
 	rulesHome(t)
 	p, _ := repoProject(t)
@@ -82,9 +85,32 @@ func TestRepoModelsUseQuotaToTheEnd(t *testing.T) {
 			t.Errorf("model %s not found in the roster or any seat", want)
 		}
 	}
-	for m := range models {
-		if got := p.QuotaAsk(m); got != 1 {
-			t.Errorf("QuotaAsk(%s) = %d, want 1 (D-1711)", m, got)
+	tables := []string{"zai/glm-5.3-flash", "zai/glm-5.3", "kenari/glm-5-3", "opus", "openai/gpt-6.1-terra", "kenari/deepseek-v4-1-flash", "kenari/muse-spark-1-3-contributor", "openai/gpt-6.1-sol", "openai/gpt-6.2-sol"}
+	if len(p.Models) != len(tables) {
+		t.Errorf("project has %d [models.*] tables, want %d", len(p.Models), len(tables))
+	}
+	for _, m := range tables {
+		switch ask := p.Models[m].QuotaAsk; {
+		case ask == nil:
+			t.Errorf("[models.%q] has no quota_ask line, want its own explicit 0 (D-1711)", m)
+		case *ask != 0:
+			t.Errorf("[models.%q] quota_ask = %d, want its own explicit 0 (D-1711)", m, *ask)
 		}
+	}
+	models["no-table/model"] = true
+	for m := range models {
+		if got := p.QuotaAsk(m); got != 0 {
+			t.Errorf("QuotaAsk(%s) = %d, want 0 (D-1711)", m, got)
+		}
+	}
+}
+
+// TestRepoSizeByArchitect: this repository lets the architect's --size-ok
+// answer carry a ticket over the cap (D-1711, [size] architect_ok).
+func TestRepoSizeByArchitect(t *testing.T) {
+	rulesHome(t)
+	p, _ := repoProject(t)
+	if !p.SizeOKByArchitect() {
+		t.Error("SizeOKByArchitect() = false, want true ([size] architect_ok, D-1711)")
 	}
 }
