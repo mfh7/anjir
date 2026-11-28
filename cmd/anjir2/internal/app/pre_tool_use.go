@@ -5,11 +5,17 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/board"
+	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
 // preToolUseDenyReason is the reason the model gets back when the manager seat
-// tries to open a pick-list menu: the rule, and what to do instead.
-const preToolUseDenyReason = "anjir2: the manager seat does not open a menu for the user. Ask in plain text instead: every option with its pro and con, then your recommendation."
+// tries to open a pick-list menu while work runs: the rule, and the open
+// decision, whose desktop notification reaches the user outside the chat.
+const preToolUseDenyReason = `anjir2: the manager seat does not open a menu for the user while a task runs or a wait mark holds. Record the question with anjir2 decision add "<question>" --open instead, so the user gets a desktop notification: every option with its pro and con, then your recommendation.`
 
 // preToolUseInput is the part of the Claude Code PreToolUse hook JSON this
 // command reads.
@@ -30,8 +36,9 @@ type preToolUseOutput struct {
 
 // PreToolUseDecision answers the Claude Code PreToolUse hook of the manager's
 // menu (the command `anjir2 event pre-tool-use`, hook JSON on stdin). It denies
-// the pick-list question tool for the manager seat only, in one write to
-// stdout, and fails open: every other session, and every error, prints nothing.
+// the pick-list question tool for the manager seat only, and only while
+// something runs (managerBusy), in one write to stdout. It fails open: every
+// other session, an idle repository, and every error print nothing.
 //
 // It writes nothing, and it never creates a ledger: the read-only ledger it
 // opens is closed before the return. Errors are returned for the command line,
@@ -54,8 +61,8 @@ func (a *App) PreToolUseDecision(ctx context.Context, repo string, stdin io.Read
 	if in.SessionID == "" && os.Getenv("HERDR_PANE_ID") == "" {
 		return nil
 	}
-	seat, err := preToolUseSeat(repo, func() string { return a.sessionPane(ctx, repo, in.SessionID) })
-	if err != nil || seat != "manager" {
+	busy, err := preToolUseBusy(repo, time.Now(), func() string { return a.sessionPane(ctx, repo, in.SessionID) })
+	if err != nil || !busy {
 		return err
 	}
 	decision, err := denyJSON()
@@ -64,6 +71,53 @@ func (a *App) PreToolUseDecision(ctx context.Context, repo string, stdin io.Read
 	}
 	_, err = io.WriteString(stdout, decision)
 	return err
+}
+
+// preToolUseBusy opens the existing ledger read-only and reports whether the
+// pane resolve names is the manager seat while something runs (managerBusy). A
+// missing ledger is no seat and no error, so nothing is created and resolve is
+// not called.
+func preToolUseBusy(repo string, now time.Time, resolve func() string) (bool, error) {
+	l, err := openTurnLedger(repo)
+	if err != nil {
+		return false, err
+	}
+	if l == nil {
+		return false, nil
+	}
+	defer l.Close()
+	seat, err := seatOfPane(l, resolve())
+	if err != nil || seat != "manager" {
+		return false, err
+	}
+	return managerBusy(l, settingsProject(repo).Role(config.RoleManager), now)
+}
+
+// managerBusy reports whether something runs: a task that is open, working or
+// in review (the watchdog's OpenTasks), or a manager wait-until mark whose time
+// is still ahead (the watchdog's observeWaitUntil). The all-idle row's other
+// holds, an open decision and a focused manager pane, are not work that runs. seat is the manager seat's name; an empty one has no
+// mark. A stopped, ready, done or closed task is not running.
+func managerBusy(l *ledger.Ledger, seat string, now time.Time) (bool, error) {
+	tasks, err := l.Tasks()
+	if err != nil {
+		return false, err
+	}
+	for _, t := range tasks {
+		switch t.Status {
+		case "open", "working", "review":
+			return true, nil
+		}
+	}
+	if seat == "" {
+		return false, nil
+	}
+	value, _, err := l.Setting(board.WaitUntilKey(seat))
+	if err != nil {
+		return false, err
+	}
+	until, _, ok := board.ParseWaitUntil(value)
+	return ok && now.Before(until), nil
 }
 
 // preToolUseSeat opens the existing ledger read-only and returns the seat of

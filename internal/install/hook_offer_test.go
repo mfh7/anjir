@@ -339,7 +339,7 @@ func TestHookOfferSessionStartPresentOffersGuard(t *testing.T) {
 			t.Errorf("output names a group that is already there (%q):\n%s", detail, out)
 		}
 	}
-	if want := "anjir2 can add this hook to Claude Code:\n\n  1. Plain-text questions\n"; !strings.Contains(out, want) {
+	if want := "anjir2 can add this hook to Claude Code:\n\n  1. Questions while work runs\n"; !strings.Contains(out, want) {
 		t.Errorf("output lacks the guard-only question %q:\n%s", want, out)
 	}
 	if !strings.Contains(out, "hook: claude PreToolUse: added to "+ShellPath(path)+"\n") {
@@ -596,7 +596,7 @@ func TestHookOfferUpgradeAddsOnlyUserPrompt(t *testing.T) {
 func TestHookQuestionComposesMissingParts(t *testing.T) {
 	const (
 		restore  = "     Yes: the manager and architect sessions get their handoff, decisions and open tickets back at each start, /clear and compact.\n     No:  after a /clear they start without them.\n"
-		plain    = "     Yes: the manager asks you in plain text and writes every option with its pros and cons.\n     No:  the manager may still show pick-list menus.\n"
+		plain    = "     Yes: while a task runs, the manager records its question as an open decision, which notifies you and shows on the board; when nothing runs, it may show a pick-list menu.\n     No:  the manager may show pick-list menus while work runs, and they hold its turn.\n"
 		language = "     Yes: at every message you send, the manager and architect are reminded which language to write in.\n     No:  a long session may slip into another language.\n"
 		them     = "\nTo add them later: anjir2 install claude\nAdd these hooks? [y/N] "
 		it       = "\nTo add it later: anjir2 install claude\nAdd this hook? [y/N] "
@@ -606,10 +606,10 @@ func TestHookQuestionComposesMissingParts(t *testing.T) {
 		ss, pg, up bool
 		want       string
 	}{
-		{"all three", false, false, false, "anjir2 can add these 3 hooks to Claude Code:\n\n  1. Session restore\n" + restore + "  2. Plain-text questions\n" + plain + "  3. Language reminder\n" + language + them},
-		{"SessionStart and PreToolUse", false, false, true, "anjir2 can add these 2 hooks to Claude Code:\n\n  1. Session restore\n" + restore + "  2. Plain-text questions\n" + plain + them},
+		{"all three", false, false, false, "anjir2 can add these 3 hooks to Claude Code:\n\n  1. Session restore\n" + restore + "  2. Questions while work runs\n" + plain + "  3. Language reminder\n" + language + them},
+		{"SessionStart and PreToolUse", false, false, true, "anjir2 can add these 2 hooks to Claude Code:\n\n  1. Session restore\n" + restore + "  2. Questions while work runs\n" + plain + them},
 		{"SessionStart only", false, true, true, "anjir2 can add this hook to Claude Code:\n\n  1. Session restore\n" + restore + it},
-		{"PreToolUse only", true, false, true, "anjir2 can add this hook to Claude Code:\n\n  1. Plain-text questions\n" + plain + it},
+		{"PreToolUse only", true, false, true, "anjir2 can add this hook to Claude Code:\n\n  1. Questions while work runs\n" + plain + it},
 		{"UserPromptSubmit only", true, true, false, "anjir2 can add this hook to Claude Code:\n\n  1. Language reminder\n" + language + it},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

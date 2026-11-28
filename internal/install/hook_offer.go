@@ -154,9 +154,9 @@ func hookQuestion(ss, pg, up bool) string {
 	}
 	if !pg {
 		items = append(items, offerItem{
-			name: "Plain-text questions",
-			yes:  "the manager asks you in plain text and writes every option with its pros and cons.",
-			no:   "the manager may still show pick-list menus.",
+			name: "Questions while work runs",
+			yes:  "while a task runs, the manager records its question as an open decision, which notifies you and shows on the board; when nothing runs, it may show a pick-list menu.",
+			no:   "the manager may show pick-list menus while work runs, and they hold its turn.",
 		})
 	}
 	if !up {

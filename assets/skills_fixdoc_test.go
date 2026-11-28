@@ -5,16 +5,19 @@ import (
 	"testing"
 )
 
-// TestManagerSkillForbidsBlockingMenu: no blocking question menu, and the rule
+// TestManagerSkillForbidsBlockingMenu: no blocking question menu while a task
+// runs or a wait mark holds, the menu allowed when nothing runs, and the rule
 // sits after the sentence that sends a user question to an open decision.
 func TestManagerSkillForbidsBlockingMenu(t *testing.T) {
 	assertHasPhrases(t, "manager",
-		"Never open a blocking question menu (in Claude Code: AskUserQuestion; in another harness, its equivalent)",
+		"While a task runs or a wait mark holds, never open a blocking question menu (in Claude Code: AskUserQuestion; in another harness, its equivalent)",
+		"and anjir2 refuses it then",
 		"with every option and its pro and con and your recommendation",
+		"When nothing runs, the menu is allowed.",
 	)
 	text := skillText(t, "manager")
 	question := strings.Index(text, userQuestionSentence)
-	rule := strings.Index(text, "Never open a blocking question menu")
+	rule := strings.Index(text, "While a task runs or a wait mark holds, never open a blocking question menu")
 	if question < 0 || rule < 0 {
 		t.Fatalf("manager skill lacks a sentence: question at %d, rule at %d", question, rule)
 	}
