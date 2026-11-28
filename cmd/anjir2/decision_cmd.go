@@ -44,12 +44,15 @@ type decisionDeps struct {
 	// --quota-ok.
 	markQuotaYes func(repo string, id int64) error
 	list         func(repo string) ([]ledger.Decision, error)
+	// architectPane names the repository's architect pane, or "" when the
+	// repository has no architect seat.
+	architectPane func(repo string) string
 }
 
 // cmdDecision runs `anjir2 decision add|answer|ls`.
 func cmdDecision(_ context.Context, args []string) error {
 	a := app.New(app.Opts{})
-	return runDecision(args, os.Stdout, decisionDeps{repo: repoRoot, add: a.AddDecision, addOpen: a.AddOpenDecision, addOpenTask: a.AddOpenDecisionForTask, answer: a.AnswerDecision, markQuotaYes: a.MarkQuotaYes, list: a.Decisions})
+	return runDecision(args, os.Stdout, decisionDeps{repo: repoRoot, add: a.AddDecision, addOpen: a.AddOpenDecision, addOpenTask: a.AddOpenDecisionForTask, answer: a.AnswerDecision, markQuotaYes: a.MarkQuotaYes, list: a.Decisions, architectPane: app.ArchitectPane})
 }
 
 // runDecision dispatches on the subcommand. The repository is found only after
@@ -124,6 +127,9 @@ func runDecisionAdd(args []string, stdout io.Writer, d decisionDeps) error {
 	if err != nil {
 		return err
 	}
+	if err := checkArchitectSeat(d, repo, *by); err != nil {
+		return err
+	}
 	id, err := d.add(repo, pos[0], pos[1], *by, *why)
 	if err != nil {
 		return err
@@ -166,6 +172,9 @@ func runDecisionAnswer(args []string, stdout io.Writer, d decisionDeps) error {
 	if err != nil {
 		return err
 	}
+	if err := checkArchitectSeat(d, repo, *by); err != nil {
+		return err
+	}
 	if len(pos) == 2 {
 		if err := d.answer(repo, id, pos[1], *by); err != nil {
 			return err
@@ -197,6 +206,16 @@ func validTaskID(s string) bool {
 	num, ok := strings.CutPrefix(s, "T-")
 	id, err := strconv.ParseInt(num, 10, 64)
 	return ok && err == nil && id >= 1
+}
+
+// checkArchitectSeat refuses --by architect in a repository whose ledger names
+// no architect pane: without an architect seat, an answer recorded by
+// architect is someone else's words under the architect's name.
+func checkArchitectSeat(d decisionDeps, repo, by string) error {
+	if by != "architect" || strings.TrimSpace(d.architectPane(repo)) != "" {
+		return nil
+	}
+	return errors.New("--by architect: this repository has no architect seat (architect.pane is not set); record the user's words --by user, another person's --by delegate, or set the architect pane first: anjir2 set architect.pane <pane id>")
 }
 
 // validDeciderFlag reports whether by is a decider the ledger accepts.

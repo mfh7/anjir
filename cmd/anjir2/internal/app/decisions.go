@@ -40,6 +40,13 @@ func (a *App) AddDecision(repo, question, answer, by, why string) (int64, error)
 	return l.AddDecision(question, answer, by, why)
 }
 
+// ArchitectPane returns the architect pane the repository's ledger names, or ""
+// when it names none: a missing setting, a missing ledger and a read error all
+// mean no architect seat. The read leaves the ledger untouched.
+func ArchitectPane(repo string) string {
+	return rememberedArchitectPane(repo)
+}
+
 // AddOpenDecision records a question with no answer yet and returns its id.
 // It then sends one desktop notification to the user and one line to the
 // architect pane, both best effort: no pane, a failed send

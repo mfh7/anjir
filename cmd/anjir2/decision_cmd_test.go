@@ -24,6 +24,9 @@ func realDecisionDeps(dir string) decisionDeps {
 		addOpen: a.AddOpenDecision,
 		answer:  a.AnswerDecision,
 		list:    a.Decisions,
+		// The temp repository has an architect seat; a test without one
+		// replaces this.
+		architectPane: func(string) string { return "w1:p1" },
 	}
 }
 
@@ -41,7 +44,8 @@ func (f *fakeDecision) deps() decisionDeps {
 			f.calls = append(f.calls, strings.Join([]string{repo, question, answer, by, why}, "|"))
 			return f.id, f.err
 		},
-		list: func(string) ([]ledger.Decision, error) { return nil, nil },
+		list:          func(string) ([]ledger.Decision, error) { return nil, nil },
+		architectPane: func(string) string { return "w1:p1" },
 	}
 }
 
@@ -261,5 +265,35 @@ func TestDecisionAddByDelegate(t *testing.T) {
 	}
 	if want := []string{"/fake/repo|Q|A|delegate|"}; strings.Join(fake.calls, ";") != strings.Join(want, ";") {
 		t.Errorf("add calls = %v, want %v", fake.calls, want)
+	}
+}
+
+// TestDecisionByArchitectNeedsArchitectSeat: in a repository whose ledger names
+// no architect pane, add and answer refuse --by architect with the whole
+// message and write nothing; --by user still records.
+func TestDecisionByArchitectNeedsArchitectSeat(t *testing.T) {
+	dir := t.TempDir()
+	d := realDecisionDeps(dir)
+	d.architectPane = func(string) string { return "" }
+	want := "--by architect: this repository has no architect seat (architect.pane is not set); record the user's words --by user, another person's --by delegate, or set the architect pane first: anjir2 set architect.pane <pane id>"
+
+	if _, err := runDecisionWith(t, d, "add", "Q", "A", "--by", "architect"); err == nil || err.Error() != want {
+		t.Fatalf("add --by architect error = %v, want %q", err, want)
+	}
+	if out, err := runDecisionWith(t, d, "add", "Open?", "--open"); err != nil || out != "recorded open decision D-1\n" {
+		t.Fatalf("add --open = %q, %v", out, err)
+	}
+	if _, err := runDecisionWith(t, d, "answer", "D-1", "yes", "--by", "architect"); err == nil || err.Error() != want {
+		t.Fatalf("answer --by architect error = %v, want %q", err, want)
+	}
+	ds, err := d.list(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ds) != 1 || !ds[0].Open {
+		t.Fatalf("decisions after the refusals = %+v, want only the open D-1", ds)
+	}
+	if out, err := runDecisionWith(t, d, "answer", "D-1", "ya", "--by", "user"); err != nil || out != "answered decision D-1\n" {
+		t.Fatalf("answer --by user = %q, %v", out, err)
 	}
 }
