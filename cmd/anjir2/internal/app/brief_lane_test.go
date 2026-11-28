@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"path/filepath"
 	"strings"
@@ -160,6 +161,38 @@ func TestBriefFixedRefusesUnknownOrAnswered(t *testing.T) {
 	}
 	if _, err := e.a.briefLane(ctx, e.l, e.p, flow.Request{BriefFixed: claimed}); err == nil || !strings.Contains(err.Error(), "already answered") {
 		t.Fatalf("claimed task error = %v, want an already-answered refusal", err)
+	}
+}
+
+// TestBriefFixedRefusesUnchangedBrief: --brief-fixed refuses a brief that is
+// the same text the stopped task ran, and accepts a changed one.
+func TestBriefFixedRefusesUnchangedBrief(t *testing.T) {
+	e := newBriefLaneEnv(t)
+	ctx := context.Background()
+	id, err := e.l.NewTask("Brief", flow.TierOneShot, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := json.Marshal(flow.Request{Title: "Brief", Prompt: "the old brief"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.l.SetTaskRequest(id, string(stored), t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.l.SetStatus(id, "stopped"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.l.AddEvent(id, "verdict", "brief: blocking: no timeout named"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.a.briefLane(ctx, e.l, e.p, flow.Request{Prompt: "the old brief", BriefFixed: id})
+	want := "--brief-fixed " + id + ": the brief is the same text " + id + " ran; patch the brief before the relaunch"
+	if err == nil || err.Error() != want {
+		t.Fatalf("unchanged brief error = %v, want %q", err, want)
+	}
+	if _, err := e.a.briefLane(ctx, e.l, e.p, flow.Request{Prompt: "the patched brief", BriefFixed: id}); err != nil {
+		t.Fatalf("briefLane with a patched brief: %v", err)
 	}
 }
 

@@ -57,14 +57,16 @@ func (a *App) briefLane(ctx context.Context, l *ledger.Ledger, p config.Project,
 		req.ReviewerAlts = alts
 	}
 	if req.BriefFixed != "" {
-		return req, checkBriefFixed(l, req.BriefFixed)
+		return req, checkBriefFixed(l, req.BriefFixed, req.Prompt)
 	}
 	return req, nil
 }
 
 // checkBriefFixed refuses a --brief-fixed whose task is not stopped with a
-// blocking brief verdict, or whose gaps an earlier run answered or claimed.
-func checkBriefFixed(l *ledger.Ledger, id string) error {
+// blocking brief verdict, whose gaps an earlier run answered or claimed, or
+// whose stored brief is the same text as prompt: a relaunch whose patch did not
+// apply would run the brief the review blocked, with the review skipped.
+func checkBriefFixed(l *ledger.Ledger, id, prompt string) error {
 	task, err := l.Task(id)
 	if err != nil {
 		return fmt.Errorf("--brief-fixed %s: %w", id, err)
@@ -85,6 +87,19 @@ func checkBriefFixed(l *ledger.Ledger, id string) error {
 	}
 	if !blocked {
 		return fmt.Errorf("--brief-fixed %s: the task has no \"brief: blocking\" verdict", id)
+	}
+	// A task without a stored request (started before schema v4) has no brief
+	// to compare.
+	if _, _, ok, err := l.TaskRequest(id); err != nil {
+		return err
+	} else if ok {
+		stored, err := storedRequest(l, id)
+		if err != nil {
+			return err
+		}
+		if stored.Prompt == prompt {
+			return fmt.Errorf("--brief-fixed %s: the brief is the same text %s ran; patch the brief before the relaunch", id, id)
+		}
 	}
 	if held, err := briefClaimHeld(l, id); err != nil {
 		return err
