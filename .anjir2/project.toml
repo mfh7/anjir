@@ -37,15 +37,32 @@ models = ["openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "zai/glm-5.3"]
 # Every zai/ model in the roster gets this not_during line (D-373).
 [models."zai/glm-5.3-flash"]
 not_during = ["Mon-Fri 13:00-17:00 +07:00"]
+quota_ask = 1
 
 # Changed-line cap of the GLM review lane (D-336, which set 600)
 [models."zai/glm-5.3"]
 max_changed_lines = 600
 not_during = ["Mon-Fri 13:00-17:00 +07:00"]
+quota_ask = 1
 
 # The GLM cap also on the kenari provider (D-336, D-426 U2)
 [models."kenari/glm-5-3"]
 max_changed_lines = 600
+quota_ask = 1
+
+# Every model this repository launches uses its quota until it runs out (D-1711:
+# "quota silahkan pakai sampai habis"); quota_ask 1 asks only under 1 percent.
+[models."opus"]
+quota_ask = 1
+
+[models."openai/gpt-6.1-terra"]
+quota_ask = 1
+
+[models."kenari/deepseek-v4-1-flash"]
+quota_ask = 1
+
+[models."kenari/muse-spark-1-3-contributor"]
+quota_ask = 1
 
 # Lane of the doc-writer seat. The built-in seat has no lane, because a built-in
 # lane would force a harness on every user.
@@ -74,8 +91,8 @@ source = "D-302 (the user's \"ya, FILES1\": this repository's line moves into it
 
 [rules.risk-to-architect]
 seats = "manager, architect"
-words = "Launches: the manager launches or relaunches a task only from the architect's launch packet (msgs/<name>-launch-packet.md) and runs its lines verbatim; a line anjir2 refuses is not repaired and goes back to the architect as a stop. Stops: every stopped task goes to the architect first, and the manager acts only on the architect's one route. User boundary: before the manager records an answer that carries a condition or an interpretation, or acts on a request that may need the user's OK (install, global config, cost, a change to a user decision), it asks the architect, who answers 'manager may act' or 'goes to the user: <question>'. The manager records the user's words verbatim and passes the architect's question to the user unchanged. The architect writes the quota and --size-ok question texts but never answers them; the yes stays with the user or pm."
-source = "D-1184 (the user's \"ok. yang termasuk resiko pindahkan ke architect bebannya\"), D-1185 (the architect's split), D-1186 (the user's \"b\": a project rule)"
+words = "Launches: the manager launches or relaunches a task only from the architect's launch packet (msgs/<name>-launch-packet.md) and runs its lines verbatim; a line anjir2 refuses is not repaired and goes back to the architect as a stop. Stops: every stopped task goes to the architect first, and the manager acts only on the architect's one route. User boundary: before the manager records an answer that carries a condition or an interpretation, or acts on a request that may need the user's OK (install, global config, cost, a change to a user decision), it asks the architect, who answers 'manager may act' or 'goes to the user: <question>'. The manager records the user's words verbatim and passes the architect's question to the user unchanged. Quota is used until it runs out, with no question to the user (D-1711); ticket size and --size-ok are decided by the architect and the manager (D-1711)."
+source = "D-1184 (the user's \"ok. yang termasuk resiko pindahkan ke architect bebannya\"), D-1185 (the architect's split), D-1186 (the user's \"b\": a project rule); D-1711 (the user's \"ukuran tiket anda dan arcgitect yg putuskan\": quota and size)"
 
 [rules.openai-context-handoff]
 seats = "manager, architect, pm"

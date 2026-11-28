@@ -17,10 +17,18 @@ func TestRepoRuleRiskToArchitect(t *testing.T) {
 	if !ok {
 		t.Fatal("project.toml has no [rules.risk-to-architect]")
 	}
-	for _, want := range []string{"launch packet", "not repaired", "every stopped task goes to the architect", "verbatim", "never answers them"} {
+	for _, want := range []string{"launch packet", "not repaired", "every stopped task goes to the architect", "verbatim"} {
 		if !strings.Contains(pr.Words, want) {
 			t.Errorf("rule words lack %q", want)
 		}
+	}
+	const last = " Quota is used until it runs out, with no question to the user (D-1711); ticket size and --size-ok are decided by the architect and the manager (D-1711)."
+	if !strings.HasSuffix(pr.Words, last) {
+		t.Errorf("rule words do not end with %q:\n%s", last, pr.Words)
+	}
+	const source = `D-1184 (the user's "ok. yang termasuk resiko pindahkan ke architect bebannya"), D-1185 (the architect's split), D-1186 (the user's "b": a project rule); D-1711 (the user's "ukuran tiket anda dan arcgitect yg putuskan": quota and size)`
+	if pr.Source != source {
+		t.Errorf("rule source = %q, want %q", pr.Source, source)
 	}
 	for _, seat := range []string{"manager", "architect"} {
 		block, notes := seatblock.SeatRulesBlock(p, seat)
@@ -35,6 +43,48 @@ func TestRepoRuleRiskToArchitect(t *testing.T) {
 		block, _ := seatblock.SeatRulesBlock(p, seat)
 		if strings.Contains(block, "risk-to-architect") {
 			t.Errorf("%s block holds risk-to-architect:\n%s", seat, block)
+		}
+	}
+}
+
+// TestRepoModelsUseQuotaToTheEnd: every model this repository can launch asks
+// only under 1 percent (D-1711): the roster, each seat's lane, models list and
+// built-in lane order, and the lanes that only launch packets name.
+func TestRepoModelsUseQuotaToTheEnd(t *testing.T) {
+	rulesHome(t)
+	p, _ := repoProject(t)
+	models := map[string]bool{
+		// Named only by launch packets or a [models] table, not by a lane list.
+		"kenari/deepseek-v4-1-flash":        true,
+		"kenari/muse-spark-1-3-contributor": true,
+		"kenari/glm-5-3":                    true,
+	}
+	for _, lane := range p.Roster {
+		models[lane.Model] = true
+	}
+	for _, name := range p.SeatNames() {
+		seat, ok := p.Seat(name)
+		if !ok {
+			t.Fatalf("seat %s listed but not found", name)
+		}
+		if seat.Lane.Model != "" {
+			models[seat.Lane.Model] = true
+		}
+		for _, m := range seat.Models {
+			models[m] = true
+		}
+		for _, lane := range seat.Order {
+			models[lane.Model] = true
+		}
+	}
+	for _, want := range []string{"zai/glm-5.3-flash", "zai/glm-5.3", "opus", "openai/gpt-6.1-terra", "openai/gpt-6.2-sol", "openai/gpt-6.1-sol"} {
+		if !models[want] {
+			t.Errorf("model %s not found in the roster or any seat", want)
+		}
+	}
+	for m := range models {
+		if got := p.QuotaAsk(m); got != 1 {
+			t.Errorf("QuotaAsk(%s) = %d, want 1 (D-1711)", m, got)
 		}
 	}
 }
