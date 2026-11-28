@@ -6,7 +6,7 @@ import (
 )
 
 // AddEvent adds an event to a task.
-// The kind must be one of: tier, required, dispatch, report, test, verdict, review-part, watchdog, escalate, merge, close, api-block, api-clear, lane, checkpoint, cause, stop.
+// The kind must be one of: tier, required, dispatch, report, test, verdict, review-part, watchdog, escalate, merge, close, api-block, api-clear, lane, checkpoint, cause, stop, route.
 // The line is truncated to 1000 runes.
 func (l *Ledger) AddEvent(task, kind, line string) error {
 	validKinds := map[string]bool{
@@ -36,6 +36,8 @@ func (l *Ledger) AddEvent(task, kind, line string) error {
 		"cause":      true,
 		// stop records a user stop of a running task before its client is signalled.
 		"stop": true,
+		// route links an answered decision to the stopped task it routes.
+		"route": true,
 	}
 
 	if !validKinds[kind] {

@@ -104,7 +104,6 @@ func TestDecisionAddOpenTask(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"answered form", []string{"add", "Q?", "A?", "--by", "user", "--task", stopped}, "--task needs --open"},
 		{"not a task id", []string{"add", "Q?", "--open", "--task", "1"}, `"1" is not a task id like T-3`},
 		{"empty task id", []string{"add", "Q?", "--open", "--task", ""}, `"" is not a task id like T-3`},
 		{"unknown task", []string{"add", "Q?", "--open", "--task", "T-9"}, "--task T-9: unknown task"},

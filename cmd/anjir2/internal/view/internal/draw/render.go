@@ -511,9 +511,10 @@ func quietIdle(s board.Snapshot, width int, now time.Time) bool {
 
 // staleMarker is the stale watchdog line drawn right above the first task row,
 // when a task waits for the user: nobody watches the tasks that wait for the
-// user then. It is the first row of the body after any question rows.
+// user then. A routed stop waits for the manager and draws no marker. It is
+// the first row of the body after any question rows.
 func staleMarker(s board.Snapshot, tasks []board.Item) []row {
-	if !s.Watchdog.Stale || !slices.ContainsFunc(tasks, waitsForYou) {
+	if !s.Watchdog.Stale || !slices.ContainsFunc(tasks, func(it board.Item) bool { return waitsForYou(it) && !routedStop(it) }) {
 		return nil
 	}
 	return []row{{parts: []part{{s.Watchdog.Line, red}}}}

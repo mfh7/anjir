@@ -23,7 +23,7 @@ func init() {
 // usageDecisionAdd and usageDecisionLs are the lines a bad decision command
 // line returns; usageDecision is the one for a missing or unknown subcommand.
 const (
-	usageDecisionAdd    = `usage: anjir2 decision add "<question>" "<answer>" --by user|architect|delegate [--why "..."]  or  anjir2 decision add "<question>" --open [--why "..."] [--task T-n]`
+	usageDecisionAdd    = `usage: anjir2 decision add "<question>" "<answer>" --by user|architect|delegate [--why "..."] [--task T-n]  or  anjir2 decision add "<question>" --open [--why "..."] [--task T-n]`
 	usageDecisionAnswer = `usage: anjir2 decision answer D-n "<answer>" --by user|architect|delegate [--quota-yes]  or  anjir2 decision answer D-n --by user --quota-yes`
 	usageDecisionLs     = "usage: anjir2 decision ls [--open] [--json]"
 	usageDecision       = usageDecisionAdd + "\n" + usageDecisionAnswer + "\n" + usageDecisionLs
@@ -39,7 +39,9 @@ type decisionDeps struct {
 	addOpen func(repo, question, why string) (int64, error)
 	// addOpenTask records an open question that the stopped task waits for.
 	addOpenTask func(repo, question, why, task string) (int64, error)
-	answer      func(repo string, id int64, answer, by string) error
+	// addTask records an answered decision that routes the stopped task.
+	addTask func(repo, question, answer, by, why, task string) (int64, error)
+	answer  func(repo string, id int64, answer, by string) error
 	// markQuotaYes marks an answered decision of the user as a yes for
 	// --quota-ok.
 	markQuotaYes func(repo string, id int64) error
@@ -52,7 +54,7 @@ type decisionDeps struct {
 // cmdDecision runs `anjir2 decision add|answer|ls`.
 func cmdDecision(_ context.Context, args []string) error {
 	a := app.New(app.Opts{})
-	return runDecision(args, os.Stdout, decisionDeps{repo: repoRoot, add: a.AddDecision, addOpen: a.AddOpenDecision, addOpenTask: a.AddOpenDecisionForTask, answer: a.AnswerDecision, markQuotaYes: a.MarkQuotaYes, list: a.Decisions, architectPane: app.ArchitectPane})
+	return runDecision(args, os.Stdout, decisionDeps{repo: repoRoot, add: a.AddDecision, addOpen: a.AddOpenDecision, addOpenTask: a.AddOpenDecisionForTask, addTask: a.AddDecisionForTask, answer: a.AnswerDecision, markQuotaYes: a.MarkQuotaYes, list: a.Decisions, architectPane: app.ArchitectPane})
 }
 
 // runDecision dispatches on the subcommand. The repository is found only after
@@ -76,20 +78,18 @@ func runDecision(args []string, stdout io.Writer, d decisionDeps) error {
 // question and the answer; --by is required; the flags may come before or
 // after them. With --open it takes exactly one positional, the question, and
 // no --by: the question waits for an answer. With --task as well, the open
-// question is linked to the stopped task that waits for it.
+// question is linked to the stopped task that waits for it; on an answered
+// decision --task records the decision as the route of that stopped task.
 func runDecisionAdd(args []string, stdout io.Writer, d decisionDeps) error {
 	fs := flag.NewFlagSet("decision add", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	by := fs.String("by", "", "who decided: user, architect or delegate (required)")
 	why := fs.String("why", "", "the reason (optional)")
 	open := fs.Bool("open", false, "record a question with no answer yet")
-	task := fs.String("task", "", "the stopped task (T-n) that waits for the open question")
+	task := fs.String("task", "", "the stopped task (T-n) the decision is for")
 	pos, err := parseArgs(fs, args)
 	if err != nil {
 		return errors.New(usageDecisionAdd)
-	}
-	if setFlag(fs, "task") && !*open {
-		return errors.New("--task needs --open")
 	}
 	if *open {
 		if len(pos) != 1 || setFlag(fs, "by") {
@@ -123,12 +123,23 @@ func runDecisionAdd(args []string, stdout io.Writer, d decisionDeps) error {
 	if !validDeciderFlag(*by) {
 		return fmt.Errorf("--by must be user, architect or delegate, got %q", *by)
 	}
+	if setFlag(fs, "task") && !validTaskID(*task) {
+		return fmt.Errorf("%q is not a task id like T-3", *task)
+	}
 	repo, err := d.repo()
 	if err != nil {
 		return err
 	}
 	if err := checkArchitectSeat(d, repo, *by); err != nil {
 		return err
+	}
+	if setFlag(fs, "task") {
+		id, err := d.addTask(repo, pos[0], pos[1], *by, *why, *task)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "recorded decision D-%d\n%s routed by D-%d\n", id, *task, id)
+		return nil
 	}
 	id, err := d.add(repo, pos[0], pos[1], *by, *why)
 	if err != nil {

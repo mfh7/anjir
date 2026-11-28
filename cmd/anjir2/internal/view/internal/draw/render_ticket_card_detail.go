@@ -27,6 +27,11 @@ const (
 // detail row and carries the task's id, so the fit gives up the lowest task's
 // rows first.
 func cardDetailRows(s board.Snapshot, it board.Item, inner int) []row {
+	if routedStop(it) {
+		// A routed stop shows its route under "next", as the wide row's "stopped, routed".
+		content := []part{{"  ", ""}, {padCells("next", cardLabelCells), dim}, {sanitize(it.Route), ""}}
+		return []row{{parts: boxRow(content, inner+4, dim).parts, drop: dropJoinRow, id: it.ID}}
+	}
 	if waitsForYou(it) {
 		return nil
 	}

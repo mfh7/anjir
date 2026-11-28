@@ -42,16 +42,19 @@ type stripCount struct {
 
 // stripCounts are the count strip's counts in screen order: running, applying,
 // ready, open decisions, odd output and landed tasks. A working task whose
-// "land" stage is active is applying, every other working task is running. odd
-// is the number of ◎ rows the heads-up box draws, counted by the same rule as
-// headsUpBox: the open tasks with an odd mark plus the seat odd rows. landed is
-// how the landed count names itself after its number: "landed today" in a wide
-// strip, "today" in a narrow one.
+// "land" stage is active is applying, a routed stop is neither, and every other
+// working task is running. odd is the number of ◎ rows the heads-up box draws,
+// counted by the same rule as headsUpBox: the open tasks with an odd mark plus
+// the seat odd rows. landed is how the landed count names itself after its
+// number: "landed today" in a wide strip, "today" in a narrow one.
 func stripCounts(s board.Snapshot, landed string) []stripCount {
 	working := groupItems(s, board.GroupWorking)
 	ready := groupItems(s, board.GroupReady)
 	running, applying := 0, 0
 	for _, it := range working {
+		if routedStop(it) {
+			continue
+		}
 		if landActive(it) {
 			applying++
 			continue

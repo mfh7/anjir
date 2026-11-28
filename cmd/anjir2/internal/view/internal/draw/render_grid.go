@@ -299,6 +299,10 @@ func joinRow(s board.Snapshot, it board.Item, indent, width int, idle bool) (row
 		return row{}, false
 	}
 	text := joinIndent(indent) + "└ "
+	if routedStop(it) {
+		// A routed stop waits for the manager, not the user: no NEEDS YOU colour.
+		return row{parts: []part{{cutCellsEll(text+"stopped, routed "+sanitize(it.Route), width), ""}}, drop: dropJoinRow, id: it.ID}, true
+	}
 	if waitsForYou(it) {
 		label := "stopped: "
 		if it.Line.Kind == "api-block" {
@@ -321,6 +325,12 @@ func joinRow(s board.Snapshot, it board.Item, indent, width int, idle bool) (row
 // API call of its run is blocked.
 func waitsForYou(it board.Item) bool {
 	return it.Status == "stopped" || it.Line.Kind == "api-block"
+}
+
+// routedStop reports whether a stopped task has a route: the board put it in
+// WORKING, and it waits for the manager, not the user.
+func routedStop(it board.Item) bool {
+	return it.Status == "stopped" && it.Route != ""
 }
 
 // joinWho is the "<seat>[ <actor>] <agent>/<model>" of a task's "└" row: from

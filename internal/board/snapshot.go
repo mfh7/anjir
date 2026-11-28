@@ -72,6 +72,11 @@ type Item struct {
 	// Stop is why the task waits for the user; the zero Stop for every task
 	// that does not (see stopOf).
 	Stop Stop
+	// Route is the line of a stopped task's route event ("D-<id>: <answer>")
+	// when that event is the task's newest: the stop has a route and waits for
+	// the manager, not the user, so it is in WORKING. Empty for every other
+	// task.
+	Route string
 	// Odd is the newest odd behaviour the watchdog saw in the pane of the
 	// task's running run; the zero OddMark for every task without one (see
 	// oddMarkOf).
@@ -255,6 +260,10 @@ func buildWith(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, e
 		it := item(t, runs[t.ID], events[t.ID])
 		switch t.Status {
 		case "stopped":
+			if it.Route != "" {
+				working = append(working, it)
+				break
+			}
 			needs = append(needs, it)
 		case "open", "working", "review":
 			if it.Line.Kind == kindAPIBlock {
@@ -340,6 +349,7 @@ func item(t ledger.Task, runs []ledger.Run, events []ledger.Event) Item {
 		}
 	case "stopped":
 		it.Line = withCause(waitLine(runs, events), events)
+		it.Route = routeOf(events)
 	case "closed":
 		it.Line = closeLine(events)
 	}
@@ -368,6 +378,20 @@ func latestLine(events []ledger.Event) Line {
 	}
 	e := events[len(events)-1]
 	return Line{Kind: e.Kind, Text: e.Line}
+}
+
+// kindRoute is the event an answered decision with --task records on the
+// stopped task it routes.
+const kindRoute = "route"
+
+// routeOf is the line of the task's newest event when that event is a route,
+// else "": any event after the route, a new stop among them, puts the stop
+// back in NEEDS YOU.
+func routeOf(events []ledger.Event) string {
+	if len(events) == 0 || events[len(events)-1].Kind != kindRoute {
+		return ""
+	}
+	return events[len(events)-1].Line
 }
 
 // Event kinds of a stretch where the agent waits on a Claude API error.

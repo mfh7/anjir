@@ -34,6 +34,7 @@ func detailRows(s board.Snapshot, it board.Item, indent, inner int) []row {
 		label string
 		row   func() ([]part, bool)
 	}{
+		{"next", func() ([]part, bool) { return ticketRouteRow(it) }},
 		{"now", func() ([]part, bool) { return ticketNowRow(s, it) }},
 		{"last", func() ([]part, bool) { return ticketLastRow(it) }},
 		{"lane", func() ([]part, bool) { return ticketLaneRow(it) }},
@@ -59,11 +60,20 @@ func detailRows(s board.Snapshot, it board.Item, indent, inner int) []row {
 	return rows
 }
 
+// ticketRouteRow is the "next" row of a routed stop: its route, as the
+// task rows' "stopped, routed" join row.
+func ticketRouteRow(it board.Item) ([]part, bool) {
+	if !routedStop(it) {
+		return nil, false
+	}
+	return []part{{"stopped, routed " + sanitize(it.Route), ""}}, true
+}
+
 // ticketNowRow is the "now" row of a working task that is not applying: the
 // seat that works on it, from the team member that carries the task, else from
 // the task's own run. A task the watchdog marked ends the row with the mark.
 func ticketNowRow(s board.Snapshot, it board.Item) ([]part, bool) {
-	if landActive(it) || !inGroup(s, board.GroupWorking, it.ID) {
+	if landActive(it) || it.Status == "stopped" || !inGroup(s, board.GroupWorking, it.ID) {
 		return nil, false
 	}
 	for _, m := range s.Team {
