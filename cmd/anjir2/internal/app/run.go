@@ -60,6 +60,9 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 		if err != nil {
 			return "", err
 		}
+		if err := checkRunSeats(l, p, req, decision); err != nil {
+			return "", err
+		}
 		l.SetNewTaskDecision(decision)
 	}
 

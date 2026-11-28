@@ -89,8 +89,15 @@ func (a *App) SeatOpen(ctx context.Context, repo string, req SeatOpenRequest) er
 		Harnesses: table,
 		Exe:       exe,
 		CheckDecision: func(given []handseat.Override, decision string) error {
-			_, err := checkOverrideDecision(l, overrideRequest(given), decision)
-			return err
+			id, err := checkOverrideDecision(l, overrideRequest(given), decision)
+			if err != nil {
+				return err
+			}
+			role := config.RoleReviewer
+			if seat.Does == config.DoesWrite {
+				role = config.RoleWriter
+			}
+			return checkOverrideSeat(l, p, id, seat.Name, role)
 		},
 		SameModel: func(writer, reviewer config.Lane) bool { return lanekeys.SameModel(writer, reviewer) },
 		Stderr:    a.stderr(),

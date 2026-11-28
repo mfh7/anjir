@@ -100,6 +100,9 @@ func (a *App) continueOptions(ctx context.Context, l *ledger.Ledger, p config.Pr
 		return flow.ContinueOptions{}, err
 	}
 	reviewerSeat := storedReviewerSeat(p, stored)
+	if err := checkOverrideSeat(l, p, decision, reviewerSeat, config.RoleReviewer); err != nil {
+		return flow.ContinueOptions{}, err
+	}
 	home, err := reviewerClaudeHome(l, reviewerSeat)
 	if err != nil {
 		return flow.ContinueOptions{}, err

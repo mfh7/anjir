@@ -178,7 +178,7 @@ func TestContinueReviewerSeatFallback(t *testing.T) {
 	fake := &homeTable{quotaTable: newQuotaTable(map[string]int{"pi/rev": 80}, nil)}
 	a := New(Opts{Stderr: io.Discard, Quota: fake, Decision: "D-1"})
 	p := config.Project{}
-	if _, err := l.AddDecision("continue the reviewer", "review on pi rev", "user", ""); err != nil {
+	if _, err := l.AddDecision("continue the reviewer", "doc-reviewer: review on pi rev", "user", ""); err != nil {
 		t.Fatalf("AddDecision: %v", err)
 	}
 	if err := l.SetSetting("seat.doc-reviewer.claude-home", "/profiles/d"); err != nil {
