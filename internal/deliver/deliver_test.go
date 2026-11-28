@@ -286,8 +286,10 @@ func TestDeadAndRefusingSocketsFallBack(t *testing.T) {
 // message may have arrived.
 func TestPartialSocketWriteIsUnconfirmedAndNeverFallsBack(t *testing.T) {
 	env(t)
+	// nativeTimeout bounds the dial too: a budget a busy machine's dial can use
+	// up writes nothing and correctly falls back, so it stays well above a dial.
 	old := nativeTimeout
-	nativeTimeout = 300 * time.Millisecond
+	nativeTimeout = 2 * time.Second
 	t.Cleanup(func() { nativeTimeout = old })
 
 	dir, err := os.MkdirTemp("/tmp", "dl")

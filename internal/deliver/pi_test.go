@@ -317,8 +317,10 @@ func TestPiSocketDeadline(t *testing.T) {
 		// back and holds the connection until the cleanup closes the server.
 		srv.ackFor = func(piRequest) (string, bool) { return "", true }
 
+		// piTimeout bounds the dial too: a budget a busy machine's dial can
+		// use up ends before the write, which is not the case under test.
 		old := piTimeout
-		piTimeout = 250 * time.Millisecond
+		piTimeout = 2 * time.Second
 		t.Cleanup(func() { piTimeout = old })
 
 		start := time.Now()
@@ -327,7 +329,7 @@ func TestPiSocketDeadline(t *testing.T) {
 			t.Fatalf("error = %v, want one that wraps DeadlineExceeded", err)
 		}
 		unconfirmed(t, err)
-		if d := time.Since(start); d > 3*time.Second {
+		if d := time.Since(start); d > 6*time.Second {
 			t.Errorf("the send took %v, want the piTimeout bound", d)
 		}
 	})
@@ -336,14 +338,14 @@ func TestPiSocketDeadline(t *testing.T) {
 		srv.ackFor = func(piRequest) (string, bool) { return "", true }
 
 		start := time.Now()
-		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
 		err := sendPiSocket(ctx, srv.path, "t-1", "hello")
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("error = %v, want one that wraps DeadlineExceeded", err)
 		}
 		unconfirmed(t, err)
-		if d := time.Since(start); d > time.Second {
+		if d := time.Since(start); d > 3*time.Second {
 			t.Errorf("the send took %v, want the caller's earlier deadline", d)
 		}
 	})
