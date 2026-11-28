@@ -165,7 +165,8 @@ func RenderView(s board.Snapshot, v View, width, height int, now time.Time, colo
 	wide := width >= wideWidth
 	room := BodyRoom(s, width, height)
 	sel := v.Selected
-	if !slices.Contains(selectable(s, compact, room), sel) {
+	ids := selectable(s, compact, room)
+	if !slices.Contains(ids, sel) {
 		sel = ""
 	}
 	// Layout is decided on the pane's width; every line is cut one cell
@@ -176,7 +177,7 @@ func RenderView(s board.Snapshot, v View, width, height int, now time.Time, colo
 	// The frame settles Top against the rows it actually draws, at its own
 	// width, so the selected task is in view whatever layout Place settled
 	// against.
-	top := keepTop(body, room, sel, v.Top)
+	top := keepTop(body, room, follow(ids, sel, v.moved), v.Top)
 	shown := dropOrphans(body[top:min(top+room, len(body))])
 
 	// The bottom line is one row at every width: the narrow footer in a narrow

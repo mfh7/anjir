@@ -44,6 +44,10 @@ type View struct {
 	// fromHistory is whether the open detail was opened from the history, so
 	// going back returns there.
 	fromHistory bool
+	// moved is whether a key moved the selection since it was last picked by
+	// default: until then the first task does not pull Top, so a short frame
+	// shows its body from the top, the needs-you box first.
+	moved bool
 	// Blink is the off phase of the watchdog's blinking dot: the live loop
 	// flips it every 500 ms while the watchdog is on time, and the frame then
 	// draws "○" for the green "●". --once leaves it false.
@@ -103,6 +107,10 @@ func (v View) Apply(k term.Key, s board.Snapshot, bodyRows int) (View, bool) {
 		case term.KeyEnd:
 			cur = len(ids) - 1
 		}
+		switch k {
+		case term.KeyUp, term.KeyDown, term.KeyPageUp, term.KeyPageDown, term.KeyHome, term.KeyEnd:
+			v.moved = true
+		}
 		v.Selected = ids[cur]
 		if k == term.KeyEnter && v.CanDetail {
 			v = v.openDetail(ids[cur])
@@ -121,7 +129,9 @@ func (v View) Apply(k term.Key, s board.Snapshot, bodyRows int) (View, bool) {
 func (v View) settle(s board.Snapshot, width, room int) View {
 	ids := selectable(s, v.compact, room)
 	if !slices.Contains(ids, v.Selected) {
-		v.Selected = ""
+		// A selection that left the board ends the user's moves: the view is
+		// fresh again, from the top.
+		v.Selected, v.moved, v.Top = "", false, 0
 		if len(ids) > 0 {
 			v.Selected = ids[0]
 		}
@@ -130,8 +140,18 @@ func (v View) settle(s board.Snapshot, width, room int) View {
 	// frame draws, the grid header included. RenderView settles Top again
 	// against the body it draws, which is the same body.
 	body := bodyLines(s, width, time.Time{}, v.compact, "", room)
-	v.Top = keepTop(body, room, v.Selected, v.Top)
+	v.Top = keepTop(body, room, follow(ids, v.Selected, v.moved), v.Top)
 	return v
+}
+
+// follow is the task whose rows Top keeps in view: the selection, except the
+// first task while no key has moved the selection (moved false), which follows
+// nothing so the frame keeps Top where it is, at the top of a fresh view.
+func follow(ids []string, sel string, moved bool) string {
+	if !moved && len(ids) > 0 && sel == ids[0] {
+		return ""
+	}
+	return sel
 }
 
 // keepTop moves top as little as it can so the rows of the selected task sel
