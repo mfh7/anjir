@@ -163,6 +163,11 @@ func execute(args []string) int {
 		fmt.Fprintf(os.Stderr, "anjir2: unknown command %q\n\n%s", name, usage)
 		return 1
 	}
+	// A per-call hook outside a herdr pane returns before the layout check:
+	// it is no seat, prints nothing and lists no worktree (hookOutsidePane).
+	if hookOutsidePane(name, rest) {
+		return 0
+	}
 	// Every command refuses a repository that still keeps its state in the
 	// old folder; this is the one place, so no command can forget it.
 	if err := checkLayout(); err != nil {

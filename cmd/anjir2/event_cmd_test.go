@@ -220,6 +220,7 @@ func TestEventSessionStartNoRepositoryPrintsNothing(t *testing.T) {
 // called once with the repository.
 func TestEventPreToolUsePrintsWhatTheAppWrites(t *testing.T) {
 	repo := initRepo(t)
+	t.Setenv("HERDR_PANE_ID", "w1:pSEAT") // initRepo empties it; a seat runs in a pane
 	t.Chdir(repo)
 	fake := &fakeEventApp{preOut: "{\"hookSpecificOutput\":{\"permissionDecision\":\"deny\"}}\n"}
 	useFakeEventApp(t, fake)
@@ -249,6 +250,7 @@ func TestEventPreToolUsePrintsWhatTheAppWrites(t *testing.T) {
 // its own failure.
 func TestEventPreToolUseAppErrorExitsZero(t *testing.T) {
 	repo := initRepo(t)
+	t.Setenv("HERDR_PANE_ID", "w1:pSEAT") // initRepo empties it; a seat runs in a pane
 	t.Chdir(repo)
 	fake := &fakeEventApp{preErr: errors.New("ledger is a directory")}
 	useFakeEventApp(t, fake)
@@ -272,6 +274,7 @@ func TestEventPreToolUseAppErrorExitsZero(t *testing.T) {
 // called once with the repository.
 func TestEventUserPromptPrintsWhatTheAppWrites(t *testing.T) {
 	repo := initRepo(t)
+	t.Setenv("HERDR_PANE_ID", "w1:pSEAT") // initRepo empties it; a seat runs in a pane
 	t.Chdir(repo)
 	fake := &fakeEventApp{upOut: "Write in English ([language] seats); quote the user's words verbatim.\n"}
 	useFakeEventApp(t, fake)
@@ -301,6 +304,7 @@ func TestEventUserPromptPrintsWhatTheAppWrites(t *testing.T) {
 // prompt.
 func TestEventUserPromptAppErrorExitsZero(t *testing.T) {
 	repo := initRepo(t)
+	t.Setenv("HERDR_PANE_ID", "w1:pSEAT") // initRepo empties it; a seat runs in a pane
 	t.Chdir(repo)
 	fake := &fakeEventApp{upErr: errors.New("ledger is a directory")}
 	useFakeEventApp(t, fake)

@@ -52,6 +52,22 @@ func cmdEvent(ctx context.Context, args []string) error {
 	return errors.New(usageEvent)
 }
 
+// hookOutsidePane reports whether the command line is a per-call hook (event
+// pre-tool-use or event user-prompt) run outside a herdr pane. Every seat runs
+// in a herdr pane, so such a session is no seat and the hook prints nothing;
+// it returns before checkLayout and repoRoot, which each run git worktree
+// list, a cost on every tool call and every message in a repository with many
+// worktrees.
+func hookOutsidePane(name string, rest []string) bool {
+	if name != "event" || len(rest) != 1 {
+		return false
+	}
+	if rest[0] != "pre-tool-use" && rest[0] != "user-prompt" {
+		return false
+	}
+	return os.Getenv("HERDR_PANE_ID") == ""
+}
+
 // eventManagerTurn is the old Claude Code Stop hook command. It forwards
 // nothing now (the architect gets questions and one summary per ticket), but it
 // still exists and exits 0 in every case, so a Stop hook installed earlier does
