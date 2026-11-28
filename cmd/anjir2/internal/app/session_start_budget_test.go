@@ -201,7 +201,7 @@ func TestSessionStartRoomIsTheLimitMinusTheFixedParts(t *testing.T) {
 	at := time.Date(2026, 11, 12, 0, 0, 0, 0, time.UTC)
 	header := "anjir2 context refresh for the manager seat (startup)\n\n"
 	userLine := fmt.Sprintf("Answer the user in %s ([language] user in .anjir2/project.toml).\n\n", lang)
-	skill := "Your skill: anjir2-manager. Continue from the handoff above.\n"
+	skill := "Your skill: anjir2-manager. Continue from the handoff above.\n" + "Your duties: coordination, state, routing, closing work; writes no work artifacts. Every code change goes through anjir2 run; never edit code in this repository or its worktrees yourself.\n"
 	base := len(seatblock.HandoffSection("", at, true))
 	fixed := len(header) + len(userLine) + len(seatblock.WinLine) + 1 + 1 + 1 + len(skill)
 	textLen := seatblock.BlockLimit - fixed - 2*budget - base

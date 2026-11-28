@@ -99,10 +99,11 @@ func TestAllIdleNamesReady(t *testing.T) {
 	}
 }
 
-// TestIdleNudgeTextUnchanged pins the all-idle nudge byte for byte: splitting
-// the tail out of it must not move a single byte.
+// TestIdleNudgeTextUnchanged pins the all-idle nudge byte for byte, with the
+// line that sends new code work to a ticket: splitting the tail out of it must
+// not move a single byte.
 func TestIdleNudgeTextUnchanged(t *testing.T) {
-	const want = "nobody is working and no ticket is open; check whether an architect answer has not reached you (read the architect pane with herdr pane read, or ask with anjir2 say --to architect), then continue; if you wait for the user, say so in one line and keep waiting"
+	const want = "nobody is working and no ticket is open; new code work starts with anjir2 run; check whether an architect answer has not reached you (read the architect pane with herdr pane read, or ask with anjir2 say --to architect), then continue; if you wait for the user, say so in one line and keep waiting"
 	if IdleNudgeText != want {
 		t.Fatalf("IdleNudgeText = %q, want %q", IdleNudgeText, want)
 	}

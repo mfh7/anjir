@@ -13,6 +13,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/refresher"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/seatblock"
+	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
@@ -155,7 +156,8 @@ func TestSessionStartManagerLiteral(t *testing.T) {
 		"T-5  working  busy\n" +
 		"T-6  review  in review\n" +
 		"\n" +
-		"Your skill: anjir2-manager. Continue from the handoff above.\n"
+		"Your skill: anjir2-manager. Continue from the handoff above.\n" +
+		"Your duties: coordination, state, routing, closing work; writes no work artifacts. Every code change goes through anjir2 run; never edit code in this repository or its worktrees yourself.\n"
 	if out != want {
 		t.Fatalf("output mismatch\n--- got ---\n%s\n--- want ---\n%s", out, want)
 	}
@@ -185,7 +187,8 @@ func TestSessionStartArchitectLiteral(t *testing.T) {
 		"T-5  working  busy\n" +
 		"T-6  review  in review\n" +
 		"\n" +
-		"Your skill: anjir2-architect. Continue from the handoff above.\n"
+		"Your skill: anjir2-architect. Continue from the handoff above.\n" +
+		"Your duties: checks design notes and specs against the goal, reads the diff of every ticket, decides reversible choices, sends irreversible ones to the user; writes no work artifacts.\n"
 	if out != want {
 		t.Fatalf("output mismatch\n--- got ---\n%s\n--- want ---\n%s", out, want)
 	}
@@ -250,7 +253,8 @@ func TestSessionStartNoneForms(t *testing.T) {
 		"\n" +
 		"OPEN TICKETS: none\n" +
 		"\n" +
-		"Your skill: anjir2-manager. Continue from the handoff above.\n"
+		"Your skill: anjir2-manager. Continue from the handoff above.\n" +
+		"Your duties: coordination, state, routing, closing work; writes no work artifacts. Every code change goes through anjir2 run; never edit code in this repository or its worktrees yourself.\n"
 	if out != want {
 		t.Fatalf("output mismatch\n--- got ---\n%s\n--- want ---\n%s", out, want)
 	}
@@ -515,7 +519,7 @@ func TestSessionStartBlockSize(t *testing.T) {
 	if !strings.HasPrefix(out, "anjir2 context refresh for the manager seat (startup)\n\nDECISIONS\n") {
 		t.Errorf("header or DECISIONS is not first:\n%.200s", out)
 	}
-	if !strings.HasSuffix(out, "Your skill: anjir2-manager. Continue from the handoff above.\n") {
+	if !strings.HasSuffix(out, "Your skill: anjir2-manager. Continue from the handoff above.\n"+"Your duties: coordination, state, routing, closing work; writes no work artifacts. Every code change goes through anjir2 run; never edit code in this repository or its worktrees yourself.\n") {
 		t.Errorf("skill line is not last:\n%s", out[len(out)-200:])
 	}
 	assertDecisionsFirst(t, out)
@@ -580,6 +584,29 @@ func TestSessionStartSkillFollowsTheRoles(t *testing.T) {
 		}
 		if !strings.Contains(out, "Your skill: "+want+".") {
 			t.Errorf("pane %s: output lacks skill %s:\n%s", pane, want, out)
+		}
+	}
+}
+
+// TestSeatDutyLine: the duty line carries the duties of the seat that fills the
+// role, the project's own words when its seat table sets them, and for the
+// manager the rule that keeps code changes in tickets; a role with no seat and
+// no rule gives no line.
+func TestSeatDutyLine(t *testing.T) {
+	own := config.Project{Seats: map[string]config.SeatOverride{"manager": {Duties: "plan the work"}}}
+	for _, tc := range []struct {
+		name string
+		proj config.Project
+		seat string
+		want string
+	}{
+		{"built-in manager", config.Project{}, "manager", "Your duties: coordination, state, routing, closing work; writes no work artifacts. Every code change goes through anjir2 run; never edit code in this repository or its worktrees yourself.\n"},
+		{"project's manager duties", own, "manager", "Your duties: plan the work. Every code change goes through anjir2 run; never edit code in this repository or its worktrees yourself.\n"},
+		{"built-in architect", config.Project{}, "architect", "Your duties: checks design notes and specs against the goal, reads the diff of every ticket, decides reversible choices, sends irreversible ones to the user; writes no work artifacts.\n"},
+		{"no such role", config.Project{}, "nobody", ""},
+	} {
+		if got := seatDutyLine(tc.proj, tc.seat); got != tc.want {
+			t.Errorf("%s: seatDutyLine = %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }

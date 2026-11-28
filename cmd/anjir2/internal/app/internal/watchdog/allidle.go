@@ -5,8 +5,10 @@ import (
 	"strings"
 )
 
-// IdleNudgeText is the nudge the all-idle row types into the manager pane.
-const IdleNudgeText = "nobody is working and no ticket is open; " + idleNudgeTail
+// IdleNudgeText is the nudge the all-idle row types into the manager pane. It
+// says that new code work starts with a ticket, so an idle state never reads as
+// leave to do the work by hand (GitHub issue #2).
+const IdleNudgeText = "nobody is working and no ticket is open; new code work starts with anjir2 run; " + idleNudgeTail
 
 // idleNudgeTail is the rest of the all-idle nudge, shared by every text that
 // can take its place while a task waits ready to apply.

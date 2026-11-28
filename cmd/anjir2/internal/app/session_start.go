@@ -12,6 +12,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/refresher"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/seatblock"
+	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/deliver"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
@@ -180,14 +181,14 @@ func (a *App) seatContextBlock(repo, seat, source string, tasks []ledger.Task, d
 	header := fmt.Sprintf("anjir2 context refresh for the %s seat (%s)\n\n", seat, source)
 	handoffText := seatblock.HandoffSection(handoff, at, hasHandoff)
 	proj := settingsProject(repo)
-	skill := fmt.Sprintf("Your skill: anjir2-%s. Continue from the handoff above.\n", proj.Role(seat))
+	skill := fmt.Sprintf("Your skill: anjir2-%s. Continue from the handoff above.\n", proj.Role(seat)) + seatDutyLine(proj, seat)
 	userLine := ""
 	if seat == "manager" && proj.Language.User != "" {
 		userLine = fmt.Sprintf("Answer the user in %s ([language] user in .anjir2/project.toml).\n\n", proj.Language.User)
 	}
 	// The fixed parts: header, the user language line, the win line with its
 	// blank line, the handoff with its blank line, the blank line after the
-	// tickets, and the skill line.
+	// tickets, and the skill line with the duty line.
 	room := seatblock.BlockLimit - len(header) - len(userLine) - len(seatblock.WinLine) - 1 -
 		len(handoffText) - 1 - 1 - len(skill)
 
@@ -205,6 +206,30 @@ func (a *App) seatContextBlock(repo, seat, source string, tasks []ledger.Task, d
 	b.WriteString("\n")
 	b.WriteString(skill)
 	return b.String(), nil
+}
+
+// managerDutyRule is what the manager's duty line adds to the seat's duties: a
+// refresh after a compaction or a /clear carries no skill body, so the rule
+// that keeps code changes in tickets must be in the block itself (GitHub issue
+// #2).
+const managerDutyRule = "Every code change goes through anjir2 run; never edit code in this repository or its worktrees yourself."
+
+// seatDutyLine is the duty line under the skill line: "Your duties: " and the
+// duties of the seat that fills the role (the project's seat table or the
+// built-in seat), and for the manager managerDutyRule. It is empty for a seat
+// with no duties other than the manager.
+func seatDutyLine(proj config.Project, seat string) string {
+	var parts []string
+	if s, ok := proj.RoleSeat(seat); ok && strings.TrimSpace(s.Duties) != "" {
+		parts = append(parts, "Your duties: "+strings.TrimSpace(s.Duties)+".")
+	}
+	if seat == "manager" {
+		parts = append(parts, managerDutyRule)
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.Join(parts, " ") + "\n"
 }
 
 // sessionStartSeatAndTickets opens the existing ledger read-only and returns the

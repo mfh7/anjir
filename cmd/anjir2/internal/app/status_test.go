@@ -73,6 +73,7 @@ func TestStatusLiteral(t *testing.T) {
 		"T-6  review  in review\n" +
 		"\n" +
 		"Your skill: anjir2-manager. Continue from the handoff above.\n" +
+		"Your duties: coordination, state, routing, closing work; writes no work artifacts. Every code change goes through anjir2 run; never edit code in this repository or its worktrees yourself.\n" +
 		"\n" +
 		"Seats\n" +
 		"manager  configured: cfg-manager  observed: obs-manager\n" +
