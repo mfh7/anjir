@@ -8,7 +8,8 @@ import (
 )
 
 // defaultQuotaAsk is the percent left under which a run of a model is the
-// user's decision, when the model's table sets no quota_ask (D-391).
+// user's decision, when neither the model's table nor the project sets
+// quota_ask (D-391).
 const defaultQuotaAsk = 10
 
 // ModelOverride is one [models."<id>"] table: the context window, the
@@ -19,7 +20,7 @@ type ModelOverride struct {
 	MaxChangedLines int      `toml:"max_changed_lines"`
 	NotDuring       []string `toml:"not_during"`
 	// QuotaAsk is the ask line of this model. A pointer, because absent means
-	// the default 10 and an explicit 0 is refused.
+	// the project's line and an explicit 0 means never ask.
 	QuotaAsk *int `toml:"quota_ask"`
 }
 
@@ -49,8 +50,8 @@ func checkModels(p Project, md toml.MetaData, path string, uk *unknownKeys) erro
 		if !windowSet && !capSet && !notDuringSet && !askSet && !withUnknown[id] {
 			return fmt.Errorf("[models.%q] in %s: it takes window, max_changed_lines, not_during or quota_ask", id, path)
 		}
-		if m.QuotaAsk != nil && (*m.QuotaAsk < 1 || *m.QuotaAsk > 100) {
-			return fmt.Errorf("[models.%q] in %s: quota_ask must be 1 to 100, got %d", id, path, *m.QuotaAsk)
+		if m.QuotaAsk != nil && (*m.QuotaAsk < 0 || *m.QuotaAsk > 100) {
+			return fmt.Errorf("[models.%q] in %s: quota_ask must be 0 (never ask) to 100, got %d", id, path, *m.QuotaAsk)
 		}
 		if windowSet && m.Window <= 0 {
 			return fmt.Errorf("[models.%q] in %s: window must be a positive number of tokens, got %d", id, path, m.Window)
@@ -69,13 +70,25 @@ func checkModels(p Project, md toml.MetaData, path string, uk *unknownKeys) erro
 
 // QuotaAsk returns the ask line of a model: the percent left under which a run
 // of the model is the user's decision (D-391). It is the model's quota_ask when
-// set, else 10. The key is the model string a lane carries, so two providers of
-// one model each have their own line (D-398).
+// set, else the project's top-level quota_ask, else 10. 0 means never ask: a
+// lane is only skipped at 0 percent left. The key is the model string a lane
+// carries, so two providers of one model each have their own line (D-398).
 func (p Project) QuotaAsk(model string) int {
 	if m, ok := p.Models[model]; ok && m.QuotaAsk != nil {
 		return *m.QuotaAsk
 	}
+	if p.QuotaAskAll != nil {
+		return *p.QuotaAskAll
+	}
 	return defaultQuotaAsk
+}
+
+// checkQuotaAskAll holds the top-level line to the range of a model's line.
+func checkQuotaAskAll(p Project, path string) error {
+	if p.QuotaAskAll != nil && (*p.QuotaAskAll < 0 || *p.QuotaAskAll > 100) {
+		return fmt.Errorf("quota_ask in %s must be 0 (never ask) to 100, got %d", path, *p.QuotaAskAll)
+	}
+	return nil
 }
 
 // ModelWindows returns the project's window per model id, for ctxmeter. A

@@ -44,18 +44,20 @@ func TestQuotaAskDefaultAndSet(t *testing.T) {
 	}
 }
 
-// TestQuotaAskRefused: 0, a negative line and a line above 100 are config
-// errors, and the text names the table and the value.
+// TestQuotaAskRefused: a negative line and a line above 100 are config errors,
+// and the text names the table and the value.
 func TestQuotaAskRefused(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
-	for _, value := range []int{0, -1, 101} {
-		_, err := loadStall(t, fmt.Sprintf("\n[models.\"zai/glm-5.3\"]\nquota_ask = %d\n", value))
+	for _, value := range []int{-1, 101} {
+		dir := writeQuotaRepo(t, fmt.Sprintf("test_cmd = \"true\"\n\n[models.\"zai/glm-5.3\"]\nquota_ask = %d\n", value))
+		path := filepath.Join(dir, ".anjir2", "project.toml")
+		_, err := config.Load(dir)
 		if err == nil {
 			t.Errorf("quota_ask = %d: Load accepted it", value)
 			continue
 		}
-		for _, want := range []string{`[models."zai/glm-5.3"]`, "quota_ask must be 1 to 100", fmt.Sprintf("got %d", value)} {
+		for _, want := range []string{`[models."zai/glm-5.3"] in ` + path + ": quota_ask must be 0 (never ask) to 100", fmt.Sprintf("got %d", value)} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("quota_ask = %d: error %q lacks %q", value, err, want)
 			}

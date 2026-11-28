@@ -60,6 +60,9 @@ type Project struct {
 	// sets "origin" when the key is absent.
 	Remote   string `toml:"remote,omitempty"`
 	QuotaCmd string `toml:"quota_cmd"`
+	// QuotaAskAll is the top-level quota_ask: the ask line of every model whose
+	// [models."<model>"] table sets none. nil means 10; 0 means never ask.
+	QuotaAskAll *int `toml:"quota_ask"`
 	// NotifyCmd is the command run once per blocked episode of a seat pane, with
 	// the message as its last argument (D-75 Q2). Empty, the default, runs nothing.
 	NotifyCmd string `toml:"notify_cmd"`
@@ -273,6 +276,9 @@ func load(repoRoot string, uk *unknownKeys) (Project, error) {
 		return p, err
 	}
 
+	if err := checkQuotaAskAll(p, configPath); err != nil {
+		return p, err
+	}
 	if err := checkModels(p, md, configPath, uk); err != nil {
 		return p, err
 	}
