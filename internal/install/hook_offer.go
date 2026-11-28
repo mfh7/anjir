@@ -90,7 +90,7 @@ func OfferSessionStartHook(d Dirs, o Options, exe string, exeErr error, in *bufi
 		fmt.Fprintf(out, "hook: claude SessionStart: it runs %s event session-start on clear, compact, startup and resume\n", ShellPath(exe))
 	}
 	if !pg {
-		fmt.Fprintf(out, "hook: claude PreToolUse: it runs %s event pre-tool-use before a pick-list question tool call\n", ShellPath(exe))
+		fmt.Fprintf(out, "hook: claude PreToolUse: it runs %s event pre-tool-use before a pick-list question tool call and before each Edit, Write, MultiEdit or NotebookEdit call; an older anjir2 group with the matcher AskUserQuestion is widened in place\n", ShellPath(exe))
 	}
 	if !up {
 		fmt.Fprintf(out, "hook: claude UserPromptSubmit: it runs %s event user-prompt before each message you send\n", ShellPath(exe))
@@ -154,9 +154,9 @@ func hookQuestion(ss, pg, up bool) string {
 	}
 	if !pg {
 		items = append(items, offerItem{
-			name: "Questions while work runs",
-			yes:  "while a task runs, the manager records its question as an open decision, which notifies you and shows on the board; when nothing runs, it may show a pick-list menu.",
-			no:   "the manager may show pick-list menus while work runs, and they hold its turn.",
+			name: "Manager guard",
+			yes:  "while a task runs, the manager records its question as an open decision, which notifies you and shows on the board; when nothing runs, it may show a pick-list menu. The manager's Edit and Write calls into this repository or its worktrees are refused, so code changes go through anjir2 run.",
+			no:   "the manager may show pick-list menus while work runs, and they hold its turn; it can also edit code by hand.",
 		})
 	}
 	if !up {
@@ -210,7 +210,7 @@ func mergeHooks(path, exe string, ss, pg, up bool) error {
 		}
 	}
 	if !pg {
-		data, err = addHookGroup(data, "PreToolUse", preToolUseGroup(exe))
+		data, err = widenOrAddGuard(data, exe)
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
@@ -222,6 +222,57 @@ func mergeHooks(path, exe string, ss, pg, up bool) error {
 		}
 	}
 	return writeSettingsFile(target, data, mode)
+}
+
+// widenOrAddGuard returns doc with this tool's PreToolUse guard brought up to
+// date: the first group whose matcher is exactly oldPreToolUseMatcher and that
+// holds a command hook running "event pre-tool-use" gets preToolUseMatcher, its
+// other keys and hooks unchanged; with no such group, the guard group is
+// appended as addHookGroup does.
+func widenOrAddGuard(doc []byte, exe string) ([]byte, error) {
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(doc, &top); err != nil || top == nil {
+		return addHookGroup(doc, "PreToolUse", preToolUseGroup(exe))
+	}
+	var hooks map[string]json.RawMessage
+	var groups []map[string]json.RawMessage
+	if json.Unmarshal(top["hooks"], &hooks) != nil || json.Unmarshal(hooks["PreToolUse"], &groups) != nil {
+		return addHookGroup(doc, "PreToolUse", preToolUseGroup(exe))
+	}
+	for _, g := range groups {
+		var cmds []struct {
+			Type    json.RawMessage `json:"type"`
+			Command string          `json:"command"`
+		}
+		if !isJSONString(g["matcher"], oldPreToolUseMatcher) || json.Unmarshal(g["hooks"], &cmds) != nil {
+			continue
+		}
+		for _, c := range cmds {
+			if !isJSONString(c.Type, "command") || !strings.Contains(c.Command, preToolUseCommandText) {
+				continue
+			}
+			matcher, err := encodeJSON(preToolUseMatcher)
+			if err != nil {
+				return nil, err
+			}
+			g["matcher"] = matcher
+			if hooks["PreToolUse"], err = encodeJSON(groups); err != nil {
+				return nil, err
+			}
+			if top["hooks"], err = encodeJSON(hooks); err != nil {
+				return nil, err
+			}
+			var buf bytes.Buffer
+			enc := json.NewEncoder(&buf)
+			enc.SetEscapeHTML(false)
+			enc.SetIndent("", "  ")
+			if err := enc.Encode(top); err != nil {
+				return nil, err
+			}
+			return buf.Bytes(), nil
+		}
+	}
+	return addHookGroup(doc, "PreToolUse", preToolUseGroup(exe))
 }
 
 // readSettings resolves path and returns the file to write, its mode and its

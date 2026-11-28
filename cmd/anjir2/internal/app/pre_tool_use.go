@@ -20,8 +20,9 @@ const preToolUseDenyReason = `anjir2: the manager seat does not open a menu for 
 // preToolUseInput is the part of the Claude Code PreToolUse hook JSON this
 // command reads.
 type preToolUseInput struct {
-	SessionID string `json:"session_id"`
-	ToolName  string `json:"tool_name"`
+	SessionID string          `json:"session_id"`
+	ToolName  string          `json:"tool_name"`
+	ToolInput json.RawMessage `json:"tool_input"`
 }
 
 // preToolUseOutput is the hook output that denies one tool call. Claude Code
@@ -34,11 +35,13 @@ type preToolUseOutput struct {
 	} `json:"hookSpecificOutput"`
 }
 
-// PreToolUseDecision answers the Claude Code PreToolUse hook of the manager's
-// menu (the command `anjir2 event pre-tool-use`, hook JSON on stdin). It denies
-// the pick-list question tool for the manager seat only, and only while
-// something runs (managerBusy), in one write to stdout. It fails open: every
-// other session, an idle repository, and every error print nothing.
+// PreToolUseDecision answers the Claude Code PreToolUse hook of the manager seat
+// (the command `anjir2 event pre-tool-use`, hook JSON on stdin). It denies the
+// pick-list question tool for the manager seat only, and only while something
+// runs (managerBusy), and it denies the manager's file edits into the
+// repository or its worktrees at any time (managerEditDecision), in one write
+// to stdout. It fails open: every other session, an idle repository, and every
+// error print nothing.
 //
 // It writes nothing, and it never creates a ledger: the read-only ledger it
 // opens is closed before the return. Errors are returned for the command line,
@@ -55,17 +58,22 @@ func (a *App) PreToolUseDecision(ctx context.Context, repo string, stdin io.Read
 	if json.Unmarshal(data, &in) != nil {
 		return nil
 	}
-	if in.ToolName != "AskUserQuestion" {
+	target, edit := editTarget(in)
+	if in.ToolName != "AskUserQuestion" && !edit {
 		return nil
 	}
 	if in.SessionID == "" && os.Getenv("HERDR_PANE_ID") == "" {
 		return nil
 	}
-	busy, err := preToolUseBusy(repo, time.Now(), func() string { return a.sessionPane(ctx, repo, in.SessionID) })
+	resolve := func() string { return a.sessionPane(ctx, repo, in.SessionID) }
+	if edit {
+		return managerEditDecision(ctx, repo, target, resolve, stdout)
+	}
+	busy, err := preToolUseBusy(repo, time.Now(), resolve)
 	if err != nil || !busy {
 		return err
 	}
-	decision, err := denyJSON()
+	decision, err := denyJSON(preToolUseDenyReason)
 	if err != nil {
 		return err
 	}
@@ -135,12 +143,13 @@ func preToolUseSeat(repo string, resolve func() string) (string, error) {
 	return seatOfPane(l, resolve())
 }
 
-// denyJSON is the one-line hook output that denies the call, with a newline.
-func denyJSON() (string, error) {
+// denyJSON is the one-line hook output that denies the call with reason, with a
+// newline.
+func denyJSON(reason string) (string, error) {
 	var out preToolUseOutput
 	out.HookSpecificOutput.HookEventName = "PreToolUse"
 	out.HookSpecificOutput.PermissionDecision = "deny"
-	out.HookSpecificOutput.PermissionDecisionReason = preToolUseDenyReason
+	out.HookSpecificOutput.PermissionDecisionReason = reason
 	data, err := json.Marshal(out)
 	if err != nil {
 		return "", err

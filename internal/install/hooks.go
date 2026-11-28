@@ -14,10 +14,14 @@ import (
 // gets the context too.
 const sessionStartMatcher = "clear|compact|startup|resume"
 
-// preToolUseMatcher is the PreToolUse matcher: the exact name of the pick-list
-// question tool of Claude Code, so the guard runs when a menu would open and not
-// once per tool call. A matcher of letters only is an exact tool name.
-const preToolUseMatcher = "AskUserQuestion"
+// preToolUseMatcher is the PreToolUse matcher: the pick-list question tool of
+// Claude Code and its four file-editing tools, so the guard runs when a menu
+// would open or a file would be written, and not for every other tool call.
+const preToolUseMatcher = "AskUserQuestion|Edit|Write|MultiEdit|NotebookEdit"
+
+// oldPreToolUseMatcher is the matcher earlier versions installed, the question
+// tool alone: install counts it as out of date and widens it in place.
+const oldPreToolUseMatcher = "AskUserQuestion"
 
 // hookCommand is one command a harness hook runs.
 type hookCommand struct {
@@ -208,11 +212,11 @@ func hasEventCommand(claudeHome, event, text string) (bool, error) {
 }
 
 // HasPreToolUseGuard reports whether the Claude home has a PreToolUse guard of
-// this tool: a group under hooks.PreToolUse whose matcher is
-// "AskUserQuestion", "*" or empty, and that holds a command hook running this
-// tool's pre-tool-use command. A matcher that is not a string, or a regex such
-// as "Ask.*", counts as absent, because the guard does not run for every menu
-// then. The offer adds this tool's group beside it, and the same deny twice
+// this tool: a group under hooks.PreToolUse whose matcher is preToolUseMatcher,
+// "*" or empty, and that holds a command hook running this tool's pre-tool-use
+// command. A matcher that is not a string, a regex such as "Ask.*", and the old
+// matcher "AskUserQuestion" count as absent, because the guard does not run for
+// every menu and every file edit then. The offer adds this tool's group beside it, and the same deny twice
 // does no harm. A missing file, a missing key and an empty home are handled as
 // in HasSessionStartHook.
 func HasPreToolUseGuard(claudeHome string) (bool, error) {
@@ -265,8 +269,8 @@ func HasPreToolUseGuard(claudeHome string) (bool, error) {
 }
 
 // preToolUseMatcherMatches reports whether a raw matcher selects every call of
-// the pick-list question tool: an absent matcher, an empty one, "*" or the
-// exact tool name. Any other matcher, a JSON null, and a value that is not a
+// the pick-list question tool and the file-editing tools: an absent matcher, an
+// empty one, "*" or exactly preToolUseMatcher. Any other matcher, a JSON null, and a value that is not a
 // string, does not.
 func preToolUseMatcherMatches(raw json.RawMessage) bool {
 	if len(raw) == 0 {

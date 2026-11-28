@@ -223,7 +223,7 @@ func TestHookSnippetHasBothGroups(t *testing.T) {
 		command string
 	}{
 		{"SessionStart", "clear|compact|startup|resume", "'/path with space/anjir2' event session-start"},
-		{"PreToolUse", "AskUserQuestion", "'/path with space/anjir2' event pre-tool-use"},
+		{"PreToolUse", "AskUserQuestion|Edit|Write|MultiEdit|NotebookEdit", "'/path with space/anjir2' event pre-tool-use"},
 		// UserPromptSubmit takes no matcher, so the key is absent.
 		{"UserPromptSubmit", nil, "'/path with space/anjir2' event user-prompt"},
 	} {
@@ -492,7 +492,8 @@ func TestHasPreToolUseGuard(t *testing.T) {
 		name, settings string
 		want           bool
 	}{
-		{"command present", `{"hooks":{"PreToolUse":[{"matcher":"AskUserQuestion","hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, true},
+		{"command present", `{"hooks":{"PreToolUse":[{"matcher":"AskUserQuestion|Edit|Write|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, true},
+		{"old matcher", `{"hooks":{"PreToolUse":[{"matcher":"AskUserQuestion","hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, false},
 		{"command in a later group", `{"hooks":{"PreToolUse":[{"matcher":"AskUserQuestion","hooks":[{"type":"command","command":"herdr x"}]},{"matcher":"Bash","hooks":[{"type":"command","command":"'/x' event pre-tool-use"}]}]}}`, false},
 		{"empty matcher", `{"hooks":{"PreToolUse":[{"matcher":"","hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, true},
 		{"star matcher", `{"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, true},
@@ -529,11 +530,11 @@ func TestHasPreToolUseGuardIgnoresOtherMatcher(t *testing.T) {
 		{"regex matcher", `{"hooks":{"PreToolUse":[{"matcher":"Ask.*","hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, false},
 		{"numeric matcher", `{"hooks":{"PreToolUse":[{"matcher":7,"hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, false},
 		{"null matcher", `{"hooks":{"PreToolUse":[{"matcher":null,"hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, false},
-		{"null matcher, guard group too", `{"hooks":{"PreToolUse":[{"matcher":null,"hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]},{"matcher":"AskUserQuestion","hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, true},
+		{"null matcher, guard group too", `{"hooks":{"PreToolUse":[{"matcher":null,"hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]},{"matcher":"AskUserQuestion|Edit|Write|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, true},
 		{"type is not command", `{"hooks":{"PreToolUse":[{"matcher":"AskUserQuestion","hooks":[{"type":"prompt","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, false},
 		{"numeric type", `{"hooks":{"PreToolUse":[{"matcher":"AskUserQuestion","hooks":[{"type":7,"command":"'/x/anjir2' event pre-tool-use"}]}]}}`, false},
 		{"null type", `{"hooks":{"PreToolUse":[{"matcher":"AskUserQuestion","hooks":[{"type":null,"command":"'/x/anjir2' event pre-tool-use"}]}]}}`, false},
-		{"the same group as a command", `{"hooks":{"PreToolUse":[{"matcher":"AskUserQuestion","hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, true},
+		{"the same group as a command", `{"hooks":{"PreToolUse":[{"matcher":"AskUserQuestion|Edit|Write|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'/x/anjir2' event pre-tool-use"}]}]}}`, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := writeSettings(t, tc.settings)

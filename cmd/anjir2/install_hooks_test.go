@@ -134,8 +134,8 @@ func TestInstallPrintHooksPrintsSessionStart(t *testing.T) {
 	if len(guard) != 1 || len(guard[0].Hooks) != 1 {
 		t.Fatalf("PreToolUse hooks = %+v, want one group with one command", guard)
 	}
-	if guard[0].Matcher != "AskUserQuestion" {
-		t.Errorf("PreToolUse matcher = %q, want AskUserQuestion", guard[0].Matcher)
+	if want := "AskUserQuestion|Edit|Write|MultiEdit|NotebookEdit"; guard[0].Matcher != want {
+		t.Errorf("PreToolUse matcher = %q, want %q", guard[0].Matcher, want)
 	}
 	if want := "'" + exe + "' event pre-tool-use"; guard[0].Hooks[0].Command != want {
 		t.Errorf("PreToolUse command = %q, want %q", guard[0].Hooks[0].Command, want)
