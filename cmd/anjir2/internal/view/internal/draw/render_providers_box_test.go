@@ -998,7 +998,7 @@ func TestProvidersBoxSubscriptionsMatchMockup(t *testing.T) {
 			`╭─ providers · quota and errors ──────────────────────────╮`,
 			`│ ✓ openai                                                │`,
 			`│     A      54% 5h · 18% 1wk                             │`,
-			`│     B      3% 5h · 2% 1wk                               │`,
+			`│     B       3% 5h ·  2% 1wk                             │`,
 			`│ ✓ kenari   1% 1mo · 7% 1wk                              │`,
 			`╰─────────────────────────────────────────────────────────╯`,
 		}},

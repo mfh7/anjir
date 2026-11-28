@@ -42,20 +42,21 @@ func pasteSnap() board.Snapshot {
 
 // TestAccountRowsKeepTheirLineBesideLongSeats: in the reported frame the old
 // split left the providers box 30 cells and moved account B's usage to its
-// own row. The providers box now takes the 31 cells its account rows need,
-// the seats box gives one cell of its model column, and every other row is
+// own row. The providers box now takes the 32 cells its account rows need
+// with their percents in columns (D-1583), the seats box gives two cells of
+// its model column, and every other row is
 // whole. Lane rows wrap by the same rule at the wider box, so a lane head that
 // wrapped at 30 cells (openai in use by T-1000) now keeps its line.
 func TestAccountRowsKeepTheirLineBesideLongSeats(t *testing.T) {
 	want := []string{
-		"╭─ seats ────────────────────────────────────────────────╮  ╭─ providers ─────────────────╮",
-		"│ ○ manager       claude sonnet-5-5            idle      │  │ ✓ kenari                    │",
-		"│ ○ architect     claude opus-5-5              idle      │  │     2% 1mo · 8% 1wk · in u… │",
-		"│ ● code-writer   pi kenari/deepseek-v4-1-fla… T-827 fix │  │ ✓ openai                    │",
-		"│ ○ code-reviewer pi openai/gpt-6.1-sol        idle      │  │     A      0% 5h · 32% 1wk  │",
-		"╰────────────────────────────────────────────────────────╯  │     B      0% 5h · 100% 1wk │",
-		"                                                            │ ✓ claude   25% 5h · 58% 1wk │",
-		"                                                            ╰─────────────────────────────╯",
+		"╭─ seats ───────────────────────────────────────────────╮  ╭─ providers ──────────────────╮",
+		"│ ○ manager       claude sonnet-5-5           idle      │  │ ✓ kenari                     │",
+		"│ ○ architect     claude opus-5-5             idle      │  │     2% 1mo · 8% 1wk · in us… │",
+		"│ ● code-writer   pi kenari/deepseek-v4-1-fl… T-827 fix │  │ ✓ openai                     │",
+		"│ ○ code-reviewer pi openai/gpt-6.1-sol       idle      │  │     A       0% 5h ·  32% 1wk │",
+		"╰───────────────────────────────────────────────────────╯  │     B       0% 5h · 100% 1wk │",
+		"                                                           │ ✓ claude   25% 5h ·  58% 1wk │",
+		"                                                           ╰──────────────────────────────╯",
 	}
 	secs := sideSections(pasteSnap(), 91, wideNow())
 	if len(secs) != 1 {
@@ -71,7 +72,7 @@ func TestAccountRowsKeepTheirLineBesideLongSeats(t *testing.T) {
 
 	s := pasteSnap()
 	s.Providers[1].InUse = []string{"T-1000"}
-	want[3] = "│ ● code-writer   pi kenari/deepseek-v4-1-fla… T-827 fix │  │ ✓ openai   in use by T-1000 │"
+	want[3] = "│ ● code-writer   pi kenari/deepseek-v4-1-fl… T-827 fix │  │ ✓ openai   in use by T-1000  │"
 	secs = sideSections(s, 91, wideNow())
 	if len(secs) != 1 {
 		t.Fatalf("with openai in use the frame has %d sections, want one pair", len(secs))
@@ -175,7 +176,7 @@ func TestSplitKeptWhenSeatsCannotGive(t *testing.T) {
 		}
 		right := strings.TrimSpace(string([]rune(line)[natural+2:]))
 		b = b || right == "│     B                      │"
-		usage = usage || right == "│     0% 5h · 100% 1wk       │"
+		usage = usage || right == "│      0% 5h · 100% 1wk      │"
 	}
 	if !b || !usage {
 		t.Errorf("account B is not split over two rows at 30 cells (label %v, usage %v)", b, usage)

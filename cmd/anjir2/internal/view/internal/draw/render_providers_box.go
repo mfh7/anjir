@@ -320,13 +320,14 @@ func providerRows(ps []board.Provider, usage []quota.Line, now time.Time) []prov
 		}
 		return strings.Compare(a.name, b.name)
 	})
+	widths := percentWidths(groups, usage)
 	out := make([]providerRow, 0, len(groups))
 	for _, g := range groups {
-		pr := providerRow{blocked: g.blocked(), name: g.name, accounts: accountRows(g.name, usage)}
+		pr := providerRow{blocked: g.blocked(), name: g.name, accounts: accountRows(g.name, usage, widths)}
 		if len(pr.accounts) > 0 {
 			pr.state = laneHead(g, now)
 		} else {
-			pr.state = laneState(g, usage, now)
+			pr.state = laneState(g, usage, widths, now)
 		}
 		out = append(out, pr)
 	}
@@ -382,15 +383,16 @@ func laneGroups(ps []board.Provider) []providerGroup {
 // label only when one model is blocked), first so that a cut row never hides a
 // block, then the lane's usage, then the tasks that run the lane now and, when
 // one capped model runs, its cap.
-func laneState(g providerGroup, usage []quota.Line, now time.Time) []part {
+func laneState(g providerGroup, usage []quota.Line, widths map[string]int, now time.Time) []part {
 	var state []part
 	if b, n := firstBlock(g.models); n > 0 {
+		widths = nil
 		if n > 1 {
 			b.Label = ""
 		}
 		state = append(blockedProviderState(b, now), part{" · ", dim})
 	}
-	state = append(state, usageParts(g.name, usage)...)
+	state = append(state, usageParts(laneLines(g.name, usage), widths)...)
 	return append(state, inUseParts(g.models)...)
 }
 
@@ -434,24 +436,34 @@ func inUseParts(models []board.Provider) []part {
 // accountRows is the account rows of lane, in the order anjir2 quota prints
 // the accounts, each with its own windows; nil when the lane's lines name
 // fewer than two accounts.
-func accountRows(lane string, usage []quota.Line) []accountRow {
-	var names []string
-	lines := make(map[string][]quota.Line)
+func accountRows(lane string, usage []quota.Line, widths map[string]int) []accountRow {
+	accounts := accountLines(lane, usage)
+	if len(accounts) < 2 {
+		return nil
+	}
+	out := make([]accountRow, 0, len(accounts))
+	for _, lines := range accounts {
+		out = append(out, accountRow{name: sanitize(lines[0].Account), state: usageParts(lines, widths)})
+	}
+	return out
+}
+
+// accountLines is the quota lines of lane split by account, in the order anjir2
+// quota prints the accounts.
+func accountLines(lane string, usage []quota.Line) [][]quota.Line {
+	var out [][]quota.Line
+	at := make(map[string]int)
 	for _, l := range usage {
 		if sanitize(l.Lane) != lane {
 			continue
 		}
-		if _, seen := lines[l.Account]; !seen {
-			names = append(names, l.Account)
+		i, seen := at[l.Account]
+		if !seen {
+			i = len(out)
+			at[l.Account] = i
+			out = append(out, nil)
 		}
-		lines[l.Account] = append(lines[l.Account], l)
-	}
-	if len(names) < 2 {
-		return nil
-	}
-	out := make([]accountRow, 0, len(names))
-	for _, n := range names {
-		out = append(out, accountRow{name: sanitize(n), state: usageParts(lane, lines[n])})
+		out[i] = append(out[i], l)
 	}
 	return out
 }
@@ -473,21 +485,28 @@ func firstBlock(models []board.Provider) (board.Provider, int) {
 	return first, n
 }
 
-// usageParts is the usage of lane from the lines anjir2 quota prints: "27% 5h"
-// (whole percent, rounded down, so only a full window reads 100%) or
-// "10004/10000 1wk" per window, and "unreadable (<reason>)" for a line that
-// could not be read. A lane with two or more accounts reads one account at a
-// time (accountRows). A lane with no line reads "usage not read".
-func usageParts(lane string, usage []quota.Line) []part {
+// laneLines is the quota lines of lane, in the order anjir2 quota prints them.
+func laneLines(lane string, usage []quota.Line) []quota.Line {
 	var lines []quota.Line
 	for _, l := range usage {
 		if sanitize(l.Lane) == lane {
 			lines = append(lines, l)
 		}
 	}
+	return lines
+}
+
+// usageParts is one row's usage from the lines anjir2 quota prints: "27% 5h"
+// (whole percent, rounded down, so only a full window reads 100%) or
+// "10004/10000 1wk" per window, and "unreadable (<reason>)" for a line that
+// could not be read. A percent with a column (percentColumns) is padded on the
+// left to that column's width in widths. A row with no line reads "usage not
+// read".
+func usageParts(lines []quota.Line, widths map[string]int) []part {
 	if len(lines) == 0 {
 		return []part{{"usage not read", dim}}
 	}
+	columns := percentColumns(lines)
 	var out []part
 	for i, l := range lines {
 		text := ""
@@ -499,7 +518,8 @@ func usageParts(lane string, usage []quota.Line) []part {
 			out = append(out, part{text, ""}, part{"unreadable (" + sanitize(l.Reason) + ")", yellow})
 			continue
 		case l.HasUsedPct:
-			text += strconv.Itoa(int(l.UsedPct)) + "%"
+			pct := strconv.Itoa(int(l.UsedPct)) + "%"
+			text += strings.Repeat(" ", max(0, widths[columns[i]]-Cells(pct))) + pct
 		case l.HasUsed:
 			text += fmt.Sprintf("%d/%d", l.Used, l.Limit)
 		default:
@@ -508,6 +528,54 @@ func usageParts(lane string, usage []quota.Line) []part {
 		out = append(out, part{text + " " + sanitize(l.Window), ""})
 	}
 	return out
+}
+
+// percentColumns is, for each window of one row, the column its percent lines
+// up in, or "" when it has none. A column is the row's windows in order and the
+// window's position, so two rows share it only when they list the same windows
+// in the same order. Only the leading run of readable percents has columns: a
+// count, a dash or an unreadable text before a window has its own width, so
+// that window's start cell depends on it.
+func percentColumns(lines []quota.Line) []string {
+	windows := make([]string, len(lines))
+	for j, l := range lines {
+		windows[j] = sanitize(l.Window)
+	}
+	signature := strings.Join(windows, "\x00")
+	columns := make([]string, len(lines))
+	for i, l := range lines {
+		if l.Reason != "" || !l.HasUsedPct {
+			break
+		}
+		columns[i] = signature + "\x00" + strconv.Itoa(i)
+	}
+	return columns
+}
+
+// percentWidths is, per column (percentColumns), the widest percent in display
+// cells among the rows whose usage starts the state: each account's lines for a
+// lane with account rows, else the lane's lines unless the lane is blocked (its
+// block text comes first, laneState). Those rows start their state at one cell
+// in the aligned and account forms, so a column's percents line up there.
+func percentWidths(groups []providerGroup, usage []quota.Line) map[string]int {
+	widths := make(map[string]int)
+	for _, g := range groups {
+		rows := accountLines(g.name, usage)
+		if len(rows) < 2 {
+			if _, n := firstBlock(g.models); n > 0 {
+				continue
+			}
+			rows = [][]quota.Line{laneLines(g.name, usage)}
+		}
+		for _, lines := range rows {
+			for i, column := range percentColumns(lines) {
+				if column != "" {
+					widths[column] = max(widths[column], Cells(strconv.Itoa(int(lines[i].UsedPct))+"%"))
+				}
+			}
+		}
+	}
+	return widths
 }
 
 // newestStart is the latest start among models.
