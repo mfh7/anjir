@@ -10,8 +10,11 @@ func gateProcAttr() *syscall.SysProcAttr {
 	return &syscall.SysProcAttr{Setpgid: true}
 }
 
-// killGateGroup sends SIGKILL to the process group led by pid. The error is
-// ignored: a group that is already gone needs no signal.
-func killGateGroup(pid int) {
-	_ = syscall.Kill(-pid, syscall.SIGKILL)
+// realGateSignals sends the signals of killGateTree. Every error is ignored: a
+// process or group that is already gone needs no signal.
+var realGateSignals = gateSignals{
+	stopGroup: func(pid int) { _ = syscall.Kill(-pid, syscall.SIGSTOP) },
+	killGroup: func(pid int) { _ = syscall.Kill(-pid, syscall.SIGKILL) },
+	stop:      func(pid int) { _ = syscall.Kill(pid, syscall.SIGSTOP) },
+	kill:      func(pid int) { _ = syscall.Kill(pid, syscall.SIGKILL) },
 }

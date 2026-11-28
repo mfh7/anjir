@@ -177,23 +177,55 @@ func runTree(cmd *exec.Cmd, timeout time.Duration) (timedOut bool, err error) {
 	}
 }
 
-// killGateTree lists the descendants first, then kills the process group, then
-// each listed pid, so a child in its own group is not missed.
+// gateFreezeRounds bounds the stop-and-list rounds of killGateTree.
+const gateFreezeRounds = 5
+
+// gateSignals are the signals killGateTree sends; a test records them.
+type gateSignals struct {
+	stopGroup, killGroup func(pid int) // to the process group pid leads
+	stop, kill           func(pid int) // to one process
+}
+
+// killGateTree stops the gate command's tree at its timeout, then kills it.
 func killGateTree(pid int) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	all, err := proc.List(ctx, proc.ExecRunner)
-	var desc []proc.Proc
-	if err == nil {
-		desc = proc.Descendants(all, pid)
-	}
-	killGateGroup(pid)
-	for i := len(desc) - 1; i >= 0; i-- {
-		if p, err := os.FindProcess(desc[i].PID); err == nil {
-			_ = p.Kill()
+	freezeAndKill(ctx, pid, func(ctx context.Context) ([]proc.Proc, error) { return proc.List(ctx, proc.ExecRunner) }, realGateSignals)
+}
+
+// freezeAndKill first freezes the tree of pid with SIGSTOP: pid, its process
+// group, then each descendant a listing shows, round after round until a
+// listing shows no new one (at most gateFreezeRounds). A stopped process can
+// neither fork nor exit, so a child forked while the group stop landed, or one
+// that left the group, still hangs under a live parent and the next listing
+// finds it. Then it kills the group, each descendant it stopped, deepest
+// first, and pid. A listing that fails ends the freeze; the kills still run.
+func freezeAndKill(ctx context.Context, pid int, list func(context.Context) ([]proc.Proc, error), sig gateSignals) {
+	sig.stop(pid)
+	seen := map[int]bool{}
+	var stopped []int
+	for range gateFreezeRounds {
+		sig.stopGroup(pid)
+		all, err := list(ctx)
+		if err != nil {
+			break
+		}
+		fresh := false
+		for _, p := range proc.Descendants(all, pid) {
+			if !seen[p.PID] {
+				seen[p.PID] = true
+				stopped = append(stopped, p.PID)
+				sig.stop(p.PID)
+				fresh = true
+			}
+		}
+		if !fresh {
+			break
 		}
 	}
-	if p, err := os.FindProcess(pid); err == nil {
-		_ = p.Kill()
+	sig.killGroup(pid)
+	for i := len(stopped) - 1; i >= 0; i-- {
+		sig.kill(stopped[i])
 	}
+	sig.kill(pid)
 }
