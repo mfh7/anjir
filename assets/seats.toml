@@ -8,12 +8,18 @@
 #
 # A seat is data: position, duties, profile and the optional keys
 # does, paths, tier, reviewer, harness, model, effort, actor, skill (a file in
-# assets/skills), text_rule and models. text_rule replaces the default text rule in
+# assets/skills), text_rule, models and lanes. text_rule replaces the default text rule in
 # the prompts of the seat's runs. models lists the models that may fill the seat; no
 # built-in seat sets it. The profile holds only what the duties do not say: a run's prompt opens
 # with "You are <position> on this team. Your duties: <duties>." and then the profile.
 # A [seats.<name>] table of .anjir2/project.toml changes the keys it sets or defines a new
-# seat. A lane (harness, model) is never built in: it is the user's choice.
+# seat. lanes is a seat's built-in lane order, set only here: a seat that fills neither the
+# writer nor the reviewer role and has no lane of its own (no harness, model or actor in its
+# project table or its seat.<name>.* settings) takes the first entry whose harness is
+# installed, whose model is in the seat's models (when set) and not inside a not_during
+# window, whose quota check passes and, for a reviewer, whose model differs from the writer's.
+# A seat with only a model or only a harness of its own keeps it and takes the first such
+# entry with that model or harness. The writer and reviewer roles keep the project roster.
 #
 # [language] seats is the language every seat writes in. A project may override it
 # in .anjir2/project.toml; the value is 1 to 40 letters, spaces and hyphens.
@@ -84,6 +90,11 @@ paths = ["README.md", "docs/**", "CHANGELOG.md", "SECURITY.md"]
 tier = "reviewed"
 reviewer = "doc-reviewer"
 skill = "doc-writer.md"
+lanes = [
+  { harness = "pi", model = "openai/gpt-6.2-sol" },
+  { harness = "claude", model = "opus" },
+  { harness = "pi", model = "zai/glm-5.3" },
+]
 text_rule = "when the skills humanizer and antislop-copywriting are available to you, use humanizer and antislop-copywriting on all the prose you write; do not install, download or ask for a skill; they never change the task, the scope or the tests, and the project's own style rules win. Use antislop during for this session. This is the session's explicit mode choice: do not ask which antislop mode to use and do not wait. If a skill is not available, say so in your report."
 
 [seats.doc-reviewer]
@@ -92,4 +103,9 @@ duties = "independent review of documents: a humanizer pass, readability for a n
 profile = "You read the documents as a person new to the project would, and check each claim against the code. Whether a reviewer is independent of the author is decided by the model, never by a seat or actor name."
 does = "review"
 skill = "doc-reviewer.md"
+lanes = [
+  { harness = "claude", model = "opus" },
+  { harness = "pi", model = "openai/gpt-6.2-sol" },
+  { harness = "pi", model = "zai/glm-5.3" },
+]
 text_rule = "audit the document diff with the skills antislop and antislop-copywriting in mode after, and with humanizer. Use antislop after for this session. This is the session's explicit mode choice: do not ask which antislop mode to use, do not wait and do not announce the mode; the VERDICT line stays first. Put the audit findings in your review report as a numbered list, each with its rule R-XX and a one-line reason. Write NO file under anti-slop/ and no other file: the antislop after mode normally writes anti-slop/audit-NNN-YYYY-MM-DD.md, and you must not change the worktree. Do not install, download or ask for a skill. If a skill is not available to you, or the writer's report says one was not available, or a pass was not done, the verdict is BLOCKING and the VERDICT line says so."

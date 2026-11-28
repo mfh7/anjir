@@ -205,7 +205,7 @@ func (a *App) givenLane(ctx context.Context, l *ledger.Ledger, p config.Project,
 	if len(rest) == 0 {
 		// A lane with no quota left keeps QCHK1's refusal: nobody can run it.
 		if verdict == quota.Empty {
-			return lane, false, fmt.Errorf("quota: %s has %w and no roster lane to fall back to", laneName(lane), errQuotaEmpty)
+			return lane, false, fmt.Errorf("quota: %s has %w and no %s lane to fall back to", laneName(lane), errQuotaEmpty, a.fallbackList())
 		}
 		return lane, false, &quota.UnderError{Lanes: []quota.Under{under}}
 	}
@@ -218,9 +218,9 @@ func (a *App) givenLane(ctx context.Context, l *ledger.Ledger, p config.Project,
 		return lane, false, err
 	}
 	if verdict == quota.Empty {
-		a.fallbackNotice(fmt.Sprintf("quota: %s has %v; falling back in roster order to %s", laneName(lane), errQuotaEmpty, laneName(picked)))
+		a.fallbackNotice(fmt.Sprintf("quota: %s has %v; falling back in %s order to %s", laneName(lane), errQuotaEmpty, a.fallbackList(), laneName(picked)))
 	} else {
-		a.fallbackNotice(fmt.Sprintf("quota: %s has %d percent left, under its ask line %d; falling back in roster order to %s", laneName(lane), reading.Percent, under.Line, laneName(picked)))
+		a.fallbackNotice(fmt.Sprintf("quota: %s has %d percent left, under its ask line %d; falling back in %s order to %s", laneName(lane), reading.Percent, under.Line, a.fallbackList(), laneName(picked)))
 	}
 	return flow.Lane{Harness: picked.Harness, Model: picked.Model, Effort: picked.Effort}, true, nil
 }

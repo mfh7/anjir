@@ -59,6 +59,16 @@ type BuiltinSeat struct {
 	TextRule string `toml:"text_rule"`
 	// Models are the models that may fill the seat; empty means any.
 	Models []string `toml:"models"`
+	// Lanes is the seat's built-in lane order: a seat with no lane of its own
+	// takes the first entry that is available.
+	Lanes []BuiltinLane `toml:"lanes"`
+}
+
+// BuiltinLane is one entry of BuiltinSeat.Lanes.
+type BuiltinLane struct {
+	Harness string `toml:"harness"`
+	Model   string `toml:"model"`
+	Effort  string `toml:"effort"`
 }
 
 var (
@@ -215,6 +225,7 @@ func BuiltinData() (Data, error) {
 	for i, s := range builtin.Seats {
 		s.Paths = append([]string(nil), s.Paths...)
 		s.Models = append([]string(nil), s.Models...)
+		s.Lanes = append([]BuiltinLane(nil), s.Lanes...)
 		d.Seats[i] = s
 	}
 	d.Defaults.Models = append([]string(nil), builtin.Defaults.Models...)

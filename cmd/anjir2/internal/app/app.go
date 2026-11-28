@@ -118,6 +118,9 @@ type Opts struct {
 	// DetachPoll is how often a --detach command reads the ledger while it
 	// waits; zero means 100 ms.
 	DetachPoll time.Duration
+	// LookPath finds a harness command on the PATH for a seat's built-in lane
+	// order; nil means exec.LookPath.
+	LookPath func(string) (string, error)
 }
 
 // App is the operation registry: the only layer cmd and api call. One method
@@ -144,6 +147,9 @@ type App struct {
 	// warnedUnreadable holds the lanes the continue in flight already warned
 	// about, so one unreadable quota read prints one warning (D-395 a, D-742).
 	warnedUnreadable map[string]bool
+	// fallbackFrom names the list a quota fallback takes its lane from, when
+	// it is not the roster (fillFrom).
+	fallbackFrom string
 }
 
 // New returns an App wired per opts.

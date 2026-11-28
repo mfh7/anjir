@@ -54,6 +54,10 @@ type Seat struct {
 	// Models are the models that may fill the seat's lane; empty means any.
 	Models []string
 	Lane   Lane
+	// Order is the built-in lane order of the seat (assets/seats.toml lanes):
+	// a seat that fills neither the writer nor the reviewer role and has no
+	// lane of its own takes the first available entry.
+	Order []Lane
 }
 
 // SeatOverride is one [seats.<name>] table of .anjir2/project.toml. For a

@@ -50,7 +50,20 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 	// Load user rules for all seats
 	req.WriterUserRules = seatUserRulesBlock(p, writer.Name)
 	req.ReviewerUserRules = seatUserRulesBlock(p, reviewerSeat)
-	worker, workerActor, err := a.fillLaneFallback(ctx, l, p, flow.Lane{Harness: req.Harness, Model: req.Model, Effort: req.Effort}, writer.Name, lanekeys.FirstSet(req.Tier, flow.TierOneShot), p.Roster, p.Roster, home, func() error { return noWorkerHarness(writer.Name) })
+	tier := lanekeys.FirstSet(req.Tier, flow.TierOneShot)
+	given := flow.Lane{Harness: req.Harness, Model: req.Model, Effort: req.Effort}
+	wl, err := a.seatCandidates(ctx, l, p, writer, p.Role(config.RoleWriter), tier, given, p.Roster, nil, now, home)
+	if err != nil {
+		return req, err
+	}
+	noWriter := func() error { return noWorkerHarness(writer.Name) }
+	if wl.none != nil {
+		noWriter = wl.none
+		given = withPreset(given, wl.preset)
+	}
+	worker, workerActor, err := a.fillFrom(writer.Name != p.Role(config.RoleWriter), func() (flow.Lane, string, error) {
+		return a.fillLaneFallback(ctx, l, p, given, writer.Name, tier, wl.lanes, wl.lanes, home, noWriter)
+	})
 	if err != nil {
 		return req, err
 	}
@@ -119,10 +132,22 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 	if err != nil {
 		return req, err
 	}
-	candidates := lanekeys.OtherLanes(p.Roster, worker)
-	reviewer, reviewerActor, err := a.fillLaneFallback(ctx, l, p, req.Reviewer, reviewerSeat, "", candidates, candidates, rhome, func() error {
+	rseat, _ := p.Seat(reviewerSeat)
+	rl, err := a.seatCandidates(ctx, l, p, rseat, p.Role(config.RoleReviewer), "", req.Reviewer, lanekeys.OtherLanes(p.Roster, worker), &worker, now, rhome)
+	if err != nil {
+		return req, err
+	}
+	rgiven := req.Reviewer
+	noReviewer := func() error {
 		return fmt.Errorf("reviewed tier needs a reviewer: set %q (the old key reviewer.harness still works), pass --reviewer-harness, or add a roster lane that differs from %s",
 			"anjir2 set seat."+reviewerSeat+".harness <name>", laneName(worker))
+	}
+	if rl.none != nil {
+		noReviewer = rl.none
+		rgiven = withPreset(rgiven, rl.preset)
+	}
+	reviewer, reviewerActor, err := a.fillFrom(reviewerSeat != p.Role(config.RoleReviewer), func() (flow.Lane, string, error) {
+		return a.fillLaneFallback(ctx, l, p, rgiven, reviewerSeat, "", rl.lanes, rl.lanes, rhome, noReviewer)
 	})
 	if err != nil {
 		return req, err

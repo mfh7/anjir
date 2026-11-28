@@ -15,6 +15,10 @@ func embeddedSeats() []Seat {
 	}
 	seats := make([]Seat, 0, len(all))
 	for _, b := range all {
+		var order []Lane
+		for _, o := range b.Lanes {
+			order = append(order, Lane{Harness: o.Harness, Model: o.Model, Effort: o.Effort})
+		}
 		seats = append(seats, Seat{
 			Name:         b.Name,
 			Position:     b.Position,
@@ -29,6 +33,7 @@ func embeddedSeats() []Seat {
 			TextRule:     b.TextRule,
 			Models:       b.Models,
 			Lane:         Lane{Harness: b.Harness, Model: b.Model, Effort: b.Effort, Actor: b.Actor},
+			Order:        order,
 		})
 	}
 	return seats
