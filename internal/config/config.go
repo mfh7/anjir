@@ -402,6 +402,13 @@ func InitWith(repoRoot, testCmd string, ask func(prompt string) (string, error))
 	if testCmd = strings.TrimSpace(testCmd); testCmd == "" {
 		testCmd = DetectTestCmd(repoRoot)
 	}
+	// A template is never written: init asks for the command instead and
+	// names the template in its question.
+	prompt := testCmdPrompt
+	if HasPlaceholder(testCmd) {
+		prompt = fmt.Sprintf("Template: %s; replace its <...> placeholders. %s", testCmd, testCmdPrompt)
+		testCmd = ""
+	}
 
 	// If no test command detected, ask the user
 	if testCmd == "" {
@@ -410,14 +417,18 @@ func InitWith(repoRoot, testCmd string, ask func(prompt string) (string, error))
 		}
 		// Load refuses a blank test_cmd and init never asks again once the file
 		// exists, so a blank answer is asked again instead of written.
-		prompt := testCmdPrompt
 		for range maxTestCmdAsks {
 			answer, err := ask(prompt)
 			if err != nil {
 				return Project{}, fmt.Errorf("failed to get test command: %w", err)
 			}
-			if testCmd = strings.TrimSpace(answer); testCmd != "" {
+			testCmd = strings.TrimSpace(answer)
+			if testCmd != "" && !HasPlaceholder(testCmd) {
 				break
+			}
+			if testCmd != "" {
+				prompt, testCmd = "Replace the <...> placeholders. "+testCmdPrompt, ""
+				continue
 			}
 			prompt = "A test command is needed. " + testCmdPrompt
 		}

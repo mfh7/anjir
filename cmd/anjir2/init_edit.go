@@ -37,8 +37,9 @@ func initEditTestCmd(repo string, in *bufio.Reader, out io.Writer, terminal bool
 
 // editTestCmd shows the current test_cmd on an editable line of width columns
 // and stores a changed value with config.SetTestCmd. Esc, Ctrl-C or the end of input keep
-// the file as it is. A blank line is offered again, at most three times in
-// all, as init asks for a new test command; after the third nothing is written.
+// the file as it is. A blank line, or one that still holds a <...> placeholder
+// (config.HasPlaceholder), is offered again, at most three times in all, as
+// init asks for a new test command; after the third nothing is written.
 func editTestCmd(repo string, in *bufio.Reader, out io.Writer, width int) error {
 	cur, err := config.CurrentTestCmd(repo)
 	if err != nil {
@@ -55,10 +56,12 @@ func editTestCmd(repo string, in *bufio.Reader, out io.Writer, width int) error 
 			return nil
 		}
 		line = strings.TrimSpace(line)
-		switch line {
-		case "":
+		switch {
+		case line == "":
 			prompt, value = "A test command is needed. test_cmd: ", ""
-		case strings.TrimSpace(cur):
+		case config.HasPlaceholder(line):
+			prompt, value = placeholderPrompt, line
+		case line == strings.TrimSpace(cur):
 			return nil
 		default:
 			if err := config.SetTestCmd(repo, line); err != nil {
@@ -70,6 +73,9 @@ func editTestCmd(repo string, in *bufio.Reader, out io.Writer, width int) error 
 	}
 	return errNoTestCmd
 }
+
+// placeholderPrompt offers again a line that still holds a <...> placeholder.
+const placeholderPrompt = "Replace the <...> placeholders. test_cmd: "
 
 // errNoTestCmd ends an edit of the test command after three blank lines.
 var errNoTestCmd = errors.New("no test command given; nothing written: run anjir2 init again and enter the command that runs this repository's tests")
@@ -101,19 +107,27 @@ func initPickTestCmd(repo string, in *bufio.Reader, out io.Writer, terminal bool
 
 // pickTestCmd shows the detected test command on an editable line of width
 // columns and returns the line. Esc, Ctrl-C or the end of input return the
-// detected command. A blank line is offered again, at most three times in
+// detected command, or fail when it holds a <...> placeholder. A blank line,
+// or one with a placeholder left, is offered again, at most three times in
 // all; after the third it fails and nothing is written.
 func pickTestCmd(detected string, in *bufio.Reader, out io.Writer, width int) (string, error) {
 	prompt, value := "test_cmd: ", detected
 	for range 3 {
 		line, ok := term.EditLine(in, out, prompt, value, width)
 		if !ok {
+			if config.HasPlaceholder(detected) {
+				return "", errNoTestCmd
+			}
 			return detected, nil
 		}
-		if line = strings.TrimSpace(line); line != "" {
+		switch line = strings.TrimSpace(line); {
+		case line == "":
+			prompt, value = "A test command is needed. test_cmd: ", ""
+		case config.HasPlaceholder(line):
+			prompt, value = placeholderPrompt, line
+		default:
 			return line, nil
 		}
-		prompt, value = "A test command is needed. test_cmd: ", ""
 	}
 	return "", errNoTestCmd
 }

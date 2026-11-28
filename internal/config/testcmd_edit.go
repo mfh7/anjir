@@ -13,6 +13,14 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
+// placeholder matches a <NAME> slot of a test command template, such as <OBJ>
+// or <client>; a shell redirection (< in.txt, <./x) is not one.
+var placeholder = regexp.MustCompile(`<[A-Za-z_][A-Za-z0-9_]*>`)
+
+// HasPlaceholder reports whether cmd still holds a <NAME> slot. Init never
+// writes such a command as test_cmd.
+func HasPlaceholder(cmd string) bool { return placeholder.MatchString(cmd) }
+
 // testCmdLine matches the start of a top-level test_cmd line.
 var testCmdLine = regexp.MustCompile(`^[ \t]*test_cmd[ \t]*=`)
 
