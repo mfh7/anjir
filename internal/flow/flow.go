@@ -192,6 +192,9 @@ type Request struct {
 	BriefAlts []Lane
 	// BriefFixed names the stopped task whose brief gaps this run answers.
 	BriefFixed string
+	// BriefOnly ends the task after its brief round: no writer starts, and a
+	// round that does not block closes the task (run --brief-only).
+	BriefOnly bool
 	// FixHold holds this ticket's review fix for an architect note (run --fix-hold).
 	FixHold bool
 	// SpecLane is the lane of the spec phase's two agents, the spec-writer and
@@ -387,6 +390,9 @@ func (t *taskState) fromBrief(ctx context.Context, d Deps, scratchDir string, sk
 		if err := briefReview(ctx, d, t); err != nil {
 			return err
 		}
+	}
+	if t.req.BriefOnly {
+		return t.endBriefOnly(ctx, d)
 	}
 	// The spec tier runs its phase in this worktree and then its children, each
 	// as a task of its own; it never launches a worker of the parent task.

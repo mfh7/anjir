@@ -69,9 +69,12 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 	// A brief needs the architect's OK naming its sha256 before anything is
 	// recorded; a plain task is never checked, and a repository without an
 	// architect pane is never refused. This guard is not the lane guard, so
-	// the override refusal above still comes first.
-	if err := a.checkBriefOK(l, req.Prompt); err != nil {
-		return "", err
+	// the override refusal above still comes first. A brief-only run writes
+	// no code: it is the review before that OK (brief check --review).
+	if !req.BriefOnly {
+		if err := a.checkBriefOK(l, req.Prompt); err != nil {
+			return "", err
+		}
 	}
 
 	// The user's or a delegate's answer, or the architect's where the project
@@ -109,7 +112,9 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 
 	hc := a.herdrClient(repo)
 	// Remember the manager pane, so the watchdog observer can read its state.
-	if pane := os.Getenv("HERDR_PANE_ID"); pane != "" {
+	// A brief-only run may start from another seat's pane (brief check
+	// --review), so it leaves the stored manager pane as it is.
+	if pane := os.Getenv("HERDR_PANE_ID"); pane != "" && !req.BriefOnly {
 		if err := a.rememberManagerPane(ctx, hc, l, repo, pane); err != nil {
 			return "", err
 		}

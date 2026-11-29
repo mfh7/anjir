@@ -162,6 +162,7 @@ type runFlags struct {
 	rEffort                *string
 	overCap                *bool
 	briefFixed             *string
+	briefOnly              *bool
 	fixHold                *bool
 	decision               *string
 	quotaOK                *string
@@ -190,6 +191,7 @@ func newRunFlagSet() (*flag.FlagSet, *runFlags) {
 	f.rEffort = fs.String("reviewer-effort", "", "reviewer effort (reviewed tier; on a one-shot with --decision: the brief round only)")
 	f.overCap = fs.Bool("reviewer-over-cap", false, "keep the chosen reviewer lane even over its max_changed_lines cap (needs --decision)")
 	f.briefFixed = fs.String("brief-fixed", "", "the stopped task (T-n) whose blocking brief gaps this brief answers; the brief review is skipped")
+	f.briefOnly = fs.Bool("brief-only", false, "run only the brief round: no writer starts; a round that does not block closes the task, a blocking one stops it for a --brief-fixed launch")
 	f.fixHold = fs.Bool("fix-hold", false, "hold the review fix for an architect note, at most 10 minutes")
 	f.decision = fs.String("decision", "", "decision (D-n) that names the harness, model and effort overrides; required when any of them is given")
 	f.quotaOK = fs.String("quota-ok", "", "the user's answer (D-n) to the quota question of this run: it runs although a lane is under its quota ask line")
@@ -220,11 +222,15 @@ func childArgv(name string, fs *flag.FlagSet, pos []string) []string {
 }
 
 // runUsageLine is the run command's usage text.
-const runUsageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--new a/,b.go] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--reviewer-over-cap] [--brief-fixed T-n] [--fix-hold] [--decision D-n] [--quota-ok D-n] [--size-ok D-n] [--detach] [--no-board] [--no-watchdog] [--no-notify]`
+const runUsageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--new a/,b.go] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--reviewer-over-cap] [--brief-fixed T-n] [--brief-only] [--fix-hold] [--decision D-n] [--quota-ok D-n] [--size-ok D-n] [--detach] [--no-board] [--no-watchdog] [--no-notify]`
 
 // overCapNeedsDecision is run's refusal of --reviewer-over-cap without a
 // decision; a brief check reports the same text.
 const overCapNeedsDecision = "run: --reviewer-over-cap needs --decision D-n that names it"
+
+// briefOnlyWithFixed is run's refusal of --brief-only with --brief-fixed: the
+// answered brief skips the one round --brief-only runs.
+const briefOnlyWithFixed = "run: --brief-only and --brief-fixed do not go together: --brief-fixed skips the brief round"
 
 // runArgs is a parsed run command line: the flag set and its values, the
 // positional words, the task, and the three lists the flags name.
@@ -295,6 +301,9 @@ func cmdRun(ctx context.Context, args []string) error {
 	if *f.overCap && strings.TrimSpace(*f.decision) == "" {
 		return errors.New(overCapNeedsDecision)
 	}
+	if *f.briefOnly && strings.TrimSpace(*f.briefFixed) != "" {
+		return errors.New(briefOnlyWithFixed)
+	}
 	overCapDecision := ""
 	if *f.overCap {
 		overCapDecision = *f.decision
@@ -312,6 +321,7 @@ func cmdRun(ctx context.Context, args []string) error {
 		Reviewer:        flow.Lane{Harness: *f.rHarness, Model: *f.rModel, Effort: *f.rEffort},
 		ReviewerOverCap: overCapDecision,
 		BriefFixed:      *f.briefFixed,
+		BriefOnly:       *f.briefOnly,
 		FixHold:         *f.fixHold,
 		Scope:           r.scope,
 		TestCmd:         *f.testCmd,

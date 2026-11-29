@@ -42,6 +42,8 @@ Commands:
                              the run's tier is at least the seat's minimum tier
                              --test-cmd "<cmd>"  test command for this task instead of the project's
                              test_cmd (run in the task worktree)
+                             --brief-only  run only the brief round, with no writer: a round that does not
+                             block closes the task; a blocking one stops it for a --brief-fixed T-n launch
                              --detach  --no-board  --no-watchdog  --no-notify
                              --detach returns once the task is registered (at most 30 s);
                              the result comes as the done line;
