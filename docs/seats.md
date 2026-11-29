@@ -15,16 +15,27 @@ A seat is a job in an anjir2 run. Each seat has a position, duties and a profile
 - `doc-writer`: writes documents for a reader who is new to the project, and runs the humanizer skill over them.
 - `doc-reviewer`: reviews documents for a new reader and checks every claim against the code. It is never the
   documents' author.
+- `brief-reviewer`: supplies the harness and model for the brief round, a read-only review of the task text before
+  the writer starts. It writes nothing. The prompt comes from the run's reviewer seat.
 
-For the commands, see the README.
+For the commands, see the [README](../README.md#usage).
 
 ## Pick a harness and a model
 
-Run `anjir2 init` once in each repository. It looks for the five harnesses on your PATH (`claude`, `codex`,
-`opencode`, `pi`, `omp`) and prints the version of each one it finds, in one line that starts `harnesses found:`.
-If it finds none, it says so and writes only the project config.
+Run `anjir2 init` once in each repository. It looks for known harnesses on your PATH and prints the version of each
+one it finds on the `harnesses found:` line. If it finds none, it sets up the project without choosing seat settings.
 
-Then init proposes a lane for each seat that is not set yet:
+In a terminal, init opens the same harness and model pick lists as `anjir2 set` for each seat with no harness set,
+writer first. If init cannot tell what the writer runs, it tells you to set the reviewer by hand. Esc skips the seat
+you are picking for and prints
+`seat.<seat>: nothing changed (later: anjir2 set seat.<seat>.harness, then anjir2 set seat.<seat>.model)`.
+If you pick both values, init saves them together, and only if neither setting changed while the lists were open.
+It refuses a reviewer pick on the writer's model with `the reviewer must run a different model than the writer (<writer>)`.
+
+If the harness has no model to offer, init can save the harness on its own and prints
+`no suggested model for <harness>: set seat.<seat>.model yourself`.
+
+If the lists cannot open in a terminal, init proposes a lane for each unset seat and asks for a yes or no:
 
 - The writer: the first harness found that has a suggested model, with its first one; if none has one, the first harness found, with an empty model.
 - The reviewer: the first suggested model, in order, that runs a different model from the writer's. A found harness
@@ -42,14 +53,13 @@ Each unset seat gets one question:
 Set the code-writer to claude/sonnet (anjir2 set seat.code-writer.harness claude && anjir2 set seat.code-writer.model sonnet)? [y/N]
 ```
 
-Answer `y` or `yes` to write both settings. Any other answer writes nothing and prints the commands to run later
-(`to do it later: anjir2 set ...`). Without a terminal, init also writes nothing and only prints them.
+Answer `y` or `yes` to save the proposal. Any other answer leaves the seat unchanged and prints
+`to do it later: anjir2 set ...`. Without a terminal, init prints the proposals and commands without waiting for an
+answer or saving seat settings.
 
-If a harness has no suggested model, init says so, and you set the model yourself:
-
-```
-no suggested model for pi: set seat.code-writer.model yourself
-```
+If init asks you to supply a missing test command, entering Esc or an arrow key cancels init without writing anything.
+The error starts with `init cancelled; nothing written:`. If input ends before you supply the command (for example,
+with `/dev/null`), init writes nothing and shows how to pass it: `echo 'go test ./...' | anjir2 init`.
 
 To set the seats by hand:
 
@@ -61,7 +71,12 @@ anjir2 set seat.code-reviewer.harness pi
 anjir2 set seat.code-reviewer.model <model>
 ```
 
-`anjir2 set` checks the value of `seat.<seat>.harness` and the older keys `worker.harness` and `reviewer.harness`
+Omit the value in `anjir2 set seat.<seat>.harness` to pick from all known harnesses, with installed ones first and
+with their versions. You cannot type a harness name into the list: anjir2 needs a command for that harness in its
+table. Esc or cancellation saves nothing. Without a terminal or if raw input cannot start, the command prints the
+list and usage, exits with an error and saves nothing. If no harness is known, it returns an error.
+
+`anjir2 set` checks the value of `seat.<seat>.harness` and the keys `worker.harness` and `reviewer.harness`
 against the default harness table plus `~/.config/anjir2/harnesses.toml`. Names defined only in that file count
 too. If the file is missing, only the defaults apply. If `set` cannot parse the file, it refuses the change and
 prints the settings key followed by the parse error. An empty value clears the setting without checking the
@@ -73,6 +88,30 @@ With the default table, setting the harness to `kenari` gives this error:
 ```
 unknown harness "kenari" in settings key "seat.code-writer.harness": the harnesses are claude, codex, omp, opencode, pi; a model provider goes in the model key, not the harness
 ```
+
+The project's writer and reviewer roles use the roster for their defaults. For other seats, anjir2 looks for a
+harness, model or named actor in `seat.<name>.*` settings or the seat's table in `.anjir2/project.toml`. Without one,
+it takes the first available lane in the seat's built-in order. The harness must be installed. The model must be
+allowed by the seat's `models` list if set, outside any `not_during` window, and different from the writer's for a
+review. The lane must pass the quota check. If the seat sets only a harness or only a model, anjir2 keeps that value
+and looks for the first available match. If no entry qualifies for the writer or the change reviewer, anjir2
+refuses the run and reports why it skipped the entries. These `lanes` orders are set only in the built-in table:
+
+- `doc-writer`: `pi openai/gpt-6.2-sol`, `claude opus`, then `pi zai/glm-5.3`.
+- `doc-reviewer`: `claude opus`, `pi openai/gpt-6.2-sol`, then `pi zai/glm-5.3`.
+- `brief-reviewer`: `pi openai/gpt-6.2-sol`, `claude opus`, then `pi zai/glm-5.3`.
+
+The brief round picks from `brief-reviewer` independently of the run's reviewer. It checks the seat's own lane first
+(`seat.brief-reviewer.*` settings or `[seats.brief-reviewer]`), then its built-in order. If a provider blocks the round,
+retries use only the remaining choices from that order. If no lane qualifies at launch, anjir2 prints
+`brief review skipped: no reviewer on a model other than the writer's` and records
+`brief: skipped, no reviewer on another model`. On a one-shot run, `--reviewer-harness` and `--reviewer-model`
+with `--decision D-n` set the brief round's lane instead.
+
+For seats outside the project's writer and reviewer roles, a `--harness`, `--model` or `--effort` override (including
+its reviewer counterpart) needs `--decision D-n` with an answer that names the seat. A name such as `doc-writer-2`
+does not count for `doc-writer`. If the answer does not name the seat, the error reads
+`run: decision D-n does not name seat <seat>; a lane for <seat> needs a decision about that seat, not about <role seat>`.
 
 ## Independence is decided by the model
 

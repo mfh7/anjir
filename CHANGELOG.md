@@ -38,6 +38,20 @@
 - `anjir2 stop T-n --outside "<reason>"` stops a task for a reason that is not the work's fault, with cause outside, so `anjir2 continue` can pick it up; a stall stop after a provider error is also recorded as outside.
 - not in it: a Homebrew tap (no tap repository exists yet); a Linux or VPS run with herdr (not tested in production).
 
+## Unreleased (2026-11-29)
+
+- Each tier starts with a read-only brief round. `brief-reviewer` supplies its lane. A blocking verdict stops the task before the writer starts; `--brief-fixed` launches the corrected brief without repeating the round.
+- `doc-writer` and `doc-reviewer` use separate built-in lane orders when they have no lane of their own. The project's writer and reviewer roles use the roster.
+- Lane flags for seats outside the project's writer and reviewer roles require a decision that names the seat as well as the flag values.
+- `anjir2 set seat.<seat>.harness` without a value opens a pick list of known harnesses, with installed ones and their versions first.
+- `anjir2 init` offers harness and model pick lists for unset writer and reviewer seats in a terminal. Esc skips the seat. When init asks for a missing test command, Esc cancels init before anything is written.
+- `anjir2 set` refuses unknown keys. `anjir2 unset` removes stored settings, including keys that `set` refuses, except locks and live claims.
+- `anjir2 set roster` lets you reorder, add or drop `[[roster]]` entries from a terminal. Esc leaves the file unchanged.
+- `anjir2 decision add --task T-n` can record how to proceed with a stopped task. The board lists it with the running tasks while the route is its latest event.
+- A model's `quota_ask` takes precedence over the top-level setting. Both accept `0` to skip the low-quota question.
+- The `[size]` table sets task and package line limits. Pass a decision with a yes answer to `--size-ok` to let one task exceed the task limit.
+- `anjir2 brief check --review` checks a brief file, then runs `--brief-only` if the checks pass. That run records the result without starting a writer.
+
 ## Unreleased (2026-11-28): user rules, manager edit guard, install skip, model pick list, board names the seats at work
 - `anjir2 rule` manages rules in `~/.anjir2/rules.toml` and keeps their history in `~/.anjir2/user.db`. A repository can override a rule by ID unless you lock it. Agents get the rules for their seats.
 - The Claude Code guard blocks the manager's question menu while work runs or a timed wait is active. It blocks the manager's file-editing tools inside the repository and its Git worktrees even when idle. Both per-call hooks return before running Git outside herdr.

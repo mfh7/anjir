@@ -17,7 +17,7 @@ This takes about five minutes, in a git repository with a clean working tree.
 
 1. Install anjir2. Build it with the command under Build, or install a release (see Install). Put the `anjir2` binary on your PATH.
 2. Open herdr and start a pane inside the repository.
-3. Run `anjir2 init`. It writes `.anjir2/project.toml`, and it asks for the test command if it cannot find one. It also looks for the harnesses on your PATH and proposes a writer and a reviewer from the ones it finds, with a yes or no question for each seat. Commit `.anjir2/project.toml`. To choose a harness and a model for each seat, read [docs/seats.md](docs/seats.md).
+3. Run `anjir2 init`. It writes `.anjir2/project.toml` and asks for the test command if it cannot find one. In a terminal, choose a harness and model for each unset writer or reviewer seat, or answer a yes/no question if the pick lists cannot open. Without a terminal, init prints the proposals and `anjir2 set` commands without asking you to choose or saving seat settings. Commit `.anjir2/project.toml`. See [docs/seats.md](docs/seats.md) for setup details.
 4. Run one task: `anjir2 run "add a --version flag to the CLI"`. The command prints the task id, for example `T-1`. The board opens by itself unless you turned it off.
 5. Follow the task. `anjir2 board` shows every task, and `anjir2 show T-1` prints one task's summary. When the test command passes, the task lands on the base branch as one squash commit.
 6. Tidy up. `anjir2 close T-1 "<reason>"` closes a stopped task with a reason. `anjir2 clean` closes the panes of finished tasks that were kept open.
@@ -58,12 +58,14 @@ anjir2 init
 # Set the default lane of a seat once, or pass --harness, --model and --effort per run;
 # a run with any of those flags also needs --decision D-n, a recorded decision that names each value
 anjir2 set seat.code-writer.harness claude
+# In a terminal, anjir2 set seat.<seat>.harness with no value opens a harness pick list.
 anjir2 set seat.code-writer.model <model>
 # On a terminal, anjir2 set seat.code-writer.model with no value opens the model pick list.
 anjir2 set seat.code-writer.effort <effort>
+# With no value, anjir2 set roster lets you choose the order of the project's roster in a terminal.
 ```
 
-In the pick list, use the arrow keys to move, type to filter, and press Enter to save your choice or Esc to leave
+In the model pick list, use the arrow keys to move, type to filter, and press Enter to save your choice or Esc to leave
 it unchanged. To use a name that is missing from the list, type it and select `use "<name>" as typed`.
 anjir2 gives the harness's model list command 30 seconds. If the harness cannot list its models, anjir2 shows
 its suggestions instead, labeled `<harness> cannot list its models; anjir2's suggestions`.
@@ -72,6 +74,25 @@ Without a terminal, `anjir2 set seat.<seat>.model` prints a numbered list and th
 If the seat has no harness set or there are no names to offer, the command returns a usage error. Cancelling while
 picking or changing the seat's harness setting while the list is open leaves the model unchanged. If a hard kill
 leaves the terminal in raw mode, run `stty sane`.
+
+`anjir2 set` refuses keys it does not recognize and points you to `.anjir2/project.toml` for project settings.
+Apart from seat settings and the `roster` picker, it accepts `watchdog`, `board`, `architect.pane`, `claude.home`,
+`worker.*` and `reviewer.*` (`harness`, `model`, `effort`), and `refresh`, `refresh.gate`, `refresh.window`,
+`refresh.manager.window` and `refresh.architect.window`.
+`anjir2 unset` removes a stored setting even if `set` does not accept the key. It refuses a key that is not set,
+the apply lock, any key ending in `.lock`, or a live claim held by a running anjir2.
+
+Run `anjir2 set roster` to order the `[[roster]]` blocks in `.anjir2/project.toml`. For each place, choose a lane,
+shown as `<place>. <harness> <model>` with a shortened effort note if set. The list can also show a named actor
+or an `(empty lane)`. Choose `another lane: pick a harness and a model` to open those two lists. An added block
+sets only the harness and, if picked, the model. Choose `done` to save the order. anjir2 drops unpicked blocks
+and the comments directly above them. It keeps the text of each selected block and the lines outside the roster,
+with spacing adjustments around the blocks.
+
+Esc on any list, end of input or cancellation leaves the file unchanged. The picker refuses inline `roster = [...]`
+and does not save if `.anjir2/project.toml` changed while you were picking. Without a terminal or if raw input cannot
+start, it prints the numbered roster, exits 1 without saving, and says
+`set roster picks the roster order on a terminal; without one, edit [[roster]] in .anjir2/project.toml`.
 
 ```bash
 # Run one task: a worker in a herdr pane, the project's test_cmd, then a squash
@@ -88,6 +109,12 @@ leaves the terminal in raw mode, run `stty sane`.
 # launch, and the error names the seat to use with --seat.
 # --test-cmd "<cmd>" replaces the project test_cmd for this task, for example a frontend
 # task checked by its build while the project test_cmd runs the backend tests.
+# On every tier, run tries one read-only review of the task text before writing: the brief round.
+# A blocking verdict stops the task with cause brief before any writer starts.
+# Fix the text and launch it with --brief-fixed T-n to skip that round on the next run.
+# The flag requires a stopped task with a blocking brief verdict and changed text.
+# Only one run can claim or answer that blocked brief.
+# --brief-only runs the brief round without starting a writer; it cannot be used with --brief-fixed.
 anjir2 run "add a --version flag to the CLI" --harness claude --model <model> --effort high --decision D-n
 anjir2 run "rotate the signing key" --facts security --reviewer-harness pi --reviewer-model <model> --decision D-n
 anjir2 run "add the settings page" --scope frontend/
@@ -108,10 +135,13 @@ anjir2 run "add the settings page" --scope frontend/
 anjir2 ls          # every task with its status
 anjir2 show T-1    # a task's summary: tier, runs, events, and the diffstat
 anjir2 get seat.code-writer.harness
+anjir2 unset <key>  # remove a stored setting, including a key that set does not accept
 anjir2 occupancy [--json]  # per seat and model: what the ledger shows each model has done, and its advisory evidence ceiling
 anjir2 say --to architect --from manager "<text>"  # send to the manager or architect pane; accepted by herdr, not proof of reading
-anjir2 decision add "<question>" "<answer>" --by user --why "<reason>"  # record a project decision (--by user|architect|delegate)
+anjir2 decision add "<question>" "<answer>" --by user --why "<reason>" [--task T-n]  # record a decision (--by user|architect|delegate); --task records how to proceed with a stopped task
+anjir2 decision add "<question>" --open [--task T-n]  # ask a question; --task links the stopped task waiting for the answer
 anjir2 decision ls [--json]  # the recorded decisions, oldest first
+anjir2 brief check [--review] <file>  # check a brief before launch; --review also asks a model to review it if the checks pass
 anjir2 rule add <id> --words "<text>" | --words-file <path> [--seats all|a,b] [--text "<text>"] [--translation "<text>"] [--locked] [--source "<text>"]  # add a user rule
 anjir2 rule change <id> [--words "<text>" | --words-file <path>] [--seats all|a,b] [--text "<text>"] [--translation "<text>"] [--source "<text>"]  # replace at least one field
 anjir2 rule lock <id> [--off]  # block project overrides, or allow them again
@@ -184,6 +214,18 @@ anjir2 report T-1 "done: <short summary>"
 anjir2 version     # also --version
 ```
 
+`anjir2 brief check <file>` checks the `## Brief questions` answers, the single `anjir2 run` line, scope, required
+tests, pins (text the brief expects to find in tests), and the diff form. A finding gives exit 1. If the check
+finds nothing, `--review` runs the brief's launch line with `--brief-only` and adds one `review:` line to the report.
+The launch line must pass `$(cat <absolute path of the checked file>)` as its task. If the line sets a harness,
+model or effort through flags, it must also carry its own `--decision D-n`. Otherwise the report says
+`review: not run: <reason>`. Ctrl-C during the review exits 1 without printing the report.
+
+A brief-only run that does not block closes its task with `brief only: the brief round did not block; no writer started`.
+For a successful review, the check prints `review: OK (T-n, closed; the launch still runs its own brief round)`.
+A blocking brief review leaves a stopped task. The check reports a finding and names `--brief-fixed T-n` to use
+after you fix the brief.
+
 Config keys: `test_cmd` (required), `worktrees_dir` (default `~/.anjir2/worktrees/<base>-<h>`, where `<base>` is the name
 of the repository folder with symlinks resolved and `<h>` the first 8 hex digits of the sha256 of that path, so two
 repositories never share a folder; an explicit value is used with `~` expanded; there is no migration: a repository that
@@ -203,19 +245,19 @@ prompt_args = ["--", "{prompt}"]
 kind = "pi"
 ```
 
-Seats: a run is filled by a seat. Eight are built: `manager`, `architect`, `code-writer` (writes the change), `code-reviewer`
-(reviews it, and verifies the fix), `spec-writer` and `plan-writer` (the spec tier; they share the spec-writer lane in M3),
-`doc-writer` (writes README.md, docs/**, CHANGELOG.md and SECURITY.md, at least in the reviewed tier) and `doc-reviewer`
-(reviews the doc-writer's change). Each seat
-has a position, duties and a profile that opens its prompts; the profile text is built in. A project can override a
-seat in `.anjir2/project.toml`: `[seats.code-writer]` takes `position`, `duties`, `profile`, `does`, `paths`, `tier`,
-`reviewer`, `skill`, `text_rule`, `models`, `harness`, `model`, `effort` and `actor`, and changes only the keys it sets.
-An unknown key is an error. A table whose name is not a built-in seat defines a new seat, and it must set `position`,
-`duties` and `does`. `anjir2 run` records the seat of each run, and
-`anjir2 show` prints it before the harness and model. Ledgers made before seats keep their old role names (`worker`,
-`reviewer`).
+A seat is a job in an anjir2 run. Nine are built in: `manager`, `architect`, `code-writer` (writes the change),
+`code-reviewer` (reviews it and verifies the fix), `spec-writer` and `plan-writer` (share a lane in the spec tier),
+`doc-writer` (writes README.md, docs/**, CHANGELOG.md and SECURITY.md, at least in the reviewed tier), `doc-reviewer`
+(reviews the doc-writer's change) and `brief-reviewer` (supplies the lane for the read-only review of the task text).
+Each seat has a position, duties and a profile that opens its prompts. In `.anjir2/project.toml`, a table like
+`[seats.code-writer]` can override `position`, `duties`, `profile`, `does`, `paths`, `tier`, `reviewer`, `skill`,
+`text_rule`, `models`, `harness`, `model`, `effort` and `actor`. An unknown key is an error. A table for a seat you
+define must set `position`, `duties` and `does`. `anjir2 run` records the seat, and `anjir2 show` prints it before the
+harness and model.
 
-Which harness and model for which seat: docs/seats.md
+A seat outside the project's writer and reviewer roles uses its built-in lane order when it has no lane of its own.
+For those seats, lane flags need a `--decision D-n` whose answer names the seat as well as the flag values. See
+[docs/seats.md](docs/seats.md) for the orders, selection rules and how the brief round chooses its model.
 
 **Actors**: An actor is a character bound to one model (Opick = Opus, Sule = Sol, Tora = Terra, Sonny = Sonnet).
 Workstations (harnesses) are an actor's attribute, chosen at run time by quota. Define actors in `.anjir2/project.toml`:
@@ -232,6 +274,18 @@ actor = "Sule"
 At run time, the first workstation that passes the quota check is used (see Quota below). The actor is recorded only when the final
 model matches the actor's model (flags or settings can override). `anjir2 show` prints the actor in parentheses:
 `- code-reviewer (Sule) pi / openai/gpt-6.1-sol: 45s (done)`.
+
+### Ticket size
+
+In `.anjir2/project.toml`, `[size] max_changed_lines` caps the changed lines in one task (default 600).
+`max_package_lines` sets the package source line limit (default 400). `brief check` warns about packages over it.
+Set either limit to `0` to turn it off. `exclude` lists path patterns that neither limit counts.
+
+If a brief's estimate exceeds the task limit, `anjir2 run` refuses it before recording the task. To let one task
+exceed that limit, pass `--size-ok D-n` with an unused decision whose answer is yes, from the user or a delegate.
+With `architect_ok = true` under `[size]`, the architect can also give that answer. The question must start with
+`size: run "<first line of the task, at most 80 characters>":` or, for `continue`, `size: continue T-n:`.
+An unanswered or used decision is an error.
 
 ## Quota
 
@@ -326,8 +380,10 @@ as 0 percent for a lane, with a warning, and only that credential's machine rows
 are omitted. Login and profile/usage reads never refresh or write the login; the
 liveness verdict cache is a separate write. The Claude endpoints are undocumented.
 
-A lane with 0 percent left is never selected, even with consent. Below the model's
-`quota_ask` line (default 10 percent), anjir2 tries other roster candidates in
+A lane with 0 percent left is never selected, even with consent. The threshold comes from `quota_ask` in
+`[models."<model>"]`, then from the top-level `quota_ask` in `.anjir2/project.toml`, or from the default of 10 percent
+if neither is set. Both settings accept 0 to 100. Set `quota_ask = 0` to never ask about low quota and skip the lane
+on quota grounds only at 0 percent left. Below the threshold, anjir2 tries other roster candidates in
 order, including when a lane was named explicitly. If none qualifies, it asks when
 quota remains and refuses when all are empty. Use `--quota-ok D-n` only with an
 explicitly recorded user yes, and `--quota-yes` when answering a decision if needed;
@@ -933,7 +989,10 @@ The body contains these boxes when they have something to show:
 
 - `needs you`: each open decision with its question and answer command, and each task waiting for you with its stop
   reason and the command to move it on. A task stopped on a provider API error resumes when the provider answers,
-  so it shows no command.
+  so it shows no command. An answered decision with `--task T-n` adds a `route` event, `D-<id>: <answer>` on one line.
+  The board lists that stop with the running tasks while the route is its latest event. Any later event puts it
+  back in `needs you` if it is still stopped. An unknown task or one that is not stopped records no decision.
+  If the decision is saved but the route event cannot be written, the error says the decision is not linked.
 - `heads-up`: odd output the watchdog saw in run and seat panes, and ready tasks with what each waits for.
 - `tickets`: open tasks, one row each with stage columns `brief`, `write`, `test`, `review`, `fix`, `verify`, `land`
   and total time. Detail rows under each task are `now`, `last`, `lane`, `land` and `ready`, each only when it has
@@ -1070,12 +1129,14 @@ Refresh is on by default, but it does nothing until the SessionStart hook is in 
    retrying. The call is bounded at 500 ms, about 2.5 s on a hung herdr because the runner can wait another 2 s for
    the output pipes.
 
-   Install leaves `settings.json` unchanged and prints the snippet for you to add by hand when you answer no or press
-   Enter, when the input is not a terminal, with `--dry-run`, or when it cannot read the file or merge into it. The
-   hook step does not undo any skill writes. If install cannot find its own executable, it points to `--print-hooks`
-   without printing the snippet. If all three hooks are in place, install prints
-   `hook: claude: already in <file>: skipped`. Without SessionStart, the refresh warns and names the same two ways
-   to add it. To only see the snippet:
+   If some of the three hooks are in place, install shows, asks about and adds only the missing ones. When exactly
+   one is missing, the label names that event. With `--dry-run`, install writes no skills and no hooks; it prints
+   the snippet for any missing hooks. If you answer no or press Enter, the input is not a terminal, or install
+   cannot read or merge `settings.json`, install still writes the skills. It leaves `settings.json` unchanged and
+   prints the snippet to add by hand.
+   If install cannot find its executable, it points to `--print-hooks` without printing the snippet. If all three
+   hooks are in place, install prints `hook: claude: already in <file>: skipped`. Without SessionStart, the refresh
+   warns and names the same two ways to add it. To see only the snippet:
 
    ```bash
    anjir2 install claude --print-hooks   # the three hook groups (SessionStart, PreToolUse, UserPromptSubmit); writes nothing
