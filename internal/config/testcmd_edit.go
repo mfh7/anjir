@@ -83,25 +83,7 @@ func SetTestCmd(repoRoot, cmd string) error {
 	if err := sameExceptTestCmd(string(old), updated, cmd); err != nil {
 		return fmt.Errorf("cannot rewrite test_cmd in %s, nothing written: %w; edit the file by hand", path, err)
 	}
-	info, err := os.Stat(path)
-	if err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".project.toml-*")
-	if err != nil {
-		return err
-	}
-	_, werr := tmp.WriteString(updated)
-	cerr := tmp.Close()
-	if err := errors.Join(werr, cerr, os.Chmod(tmp.Name(), info.Mode().Perm())); err != nil {
-		os.Remove(tmp.Name())
-		return err
-	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		os.Remove(tmp.Name())
-		return err
-	}
-	return nil
+	return replaceFile(path, updated)
 }
 
 // sameExceptTestCmd reports an error unless updated decodes to old with
