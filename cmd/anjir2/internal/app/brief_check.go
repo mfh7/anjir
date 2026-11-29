@@ -13,6 +13,7 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/runcheck"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/scopecheck"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/textcheck"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/unlisted"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/gitx"
@@ -42,8 +43,10 @@ const BriefMaxBytes = briefcheck.MaxBytes
 // against the project's test files, the quoted texts of the Pins sections
 // against the test files, the acceptance diff form against the base branch, and
 // the quoted go test commands against the packages that declare their tests,
-// and last the brief's diff block, applied to the base branch and tested with
-// the project's test_cmd (briefApply).
+// the size estimate and the scope's package sizes, the uses of the names the
+// diff block declares in files neither the diff nor the brief names
+// (briefUnlisted, warnings only), and last the brief's diff block, applied to
+// the base branch and tested with the project's test_cmd (briefApply).
 // A line that leaves no flags parsed skips the scope, tests, pins and
 // acceptance checks with one skip line each, reads nothing of the repository
 // and applies no diff block.
@@ -80,6 +83,7 @@ func BriefCheck(repo string, text []byte, parse func(args []string) (BriefLaunch
 	})...)
 	rep.Lines = append(rep.Lines, briefcheck.SizeLine(text, p.TicketLineCap()))
 	rep.Lines = append(rep.Lines, briefPackages(repo, l.Scope, p)...)
+	rep.Lines = append(rep.Lines, briefUnlisted(repo, text, p)...)
 	rep.Lines = append(rep.Lines, briefApply(repo, text, p)...)
 	return rep, nil
 }
@@ -114,6 +118,19 @@ func briefScope(repo string, text []byte, l BriefLaunch, p config.Project) ([]br
 			"scope: %d paths, %d new", len(l.Scope), len(l.New))}}, nil
 	}
 	return out, nil
+}
+
+// briefUnlisted warns about tracked files that use a name a source file of the
+// diff block declares and that neither the diff nor the brief names (D-1786);
+// test files give no names, and a brief with no diff block gives no lines.
+func briefUnlisted(repo string, text []byte, p config.Project) []briefcheck.Line {
+	diff, ok := briefcheck.DiffBlock(text)
+	if !ok {
+		return nil
+	}
+	return unlisted.Lines(diff, string(text), p.IsSourceNotTest, func(name string) ([]string, error) {
+		return gitx.Grep(repo, name, p)
+	})
 }
 
 // briefSeatScope returns run's seat refusals of the launch line
