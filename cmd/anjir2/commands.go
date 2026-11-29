@@ -229,7 +229,8 @@ const runUsageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec]
 const overCapNeedsDecision = "run: --reviewer-over-cap needs --decision D-n that names it"
 
 // briefOnlyWithFixed is run's refusal of --brief-only with --brief-fixed: the
-// answered brief skips the one round --brief-only runs.
+// answered brief skips the one round --brief-only runs. A brief check reports
+// the same text.
 const briefOnlyWithFixed = "run: --brief-only and --brief-fixed do not go together: --brief-fixed skips the brief round"
 
 // runArgs is a parsed run command line: the flag set and its values, the
@@ -278,31 +279,41 @@ func parseRunArgs(args []string, out io.Writer) (runArgs, error) {
 // error. With --detach it starts the same command detached and returns as soon
 // as the child has registered its task.
 func cmdRun(ctx context.Context, args []string) error {
+	id, err := startRun(ctx, args)
+	if id != "" {
+		fmt.Println(id)
+	}
+	return err
+}
+
+// startRun is cmdRun without the ID line: it returns the task ID, also on a
+// handled failure, and "" for a detached start, which prints its own.
+func startRun(ctx context.Context, args []string) (string, error) {
 	r, err := parseRunArgs(args, os.Stderr)
 	if err != nil {
-		return err
+		return "", err
 	}
 	f := r.f
 	repo, err := repoRoot()
 	if err != nil {
-		return err
+		return "", err
 	}
 	warnings, err := app.CheckScope(repo, r.task, r.scope, r.newPaths)
 	if err != nil {
-		return err
+		return "", err
 	}
 	for _, w := range warnings {
 		fmt.Fprintln(os.Stderr, w)
 	}
 	t, reason, err := app.ResolveTier(*f.tier, *f.facts)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if *f.overCap && strings.TrimSpace(*f.decision) == "" {
-		return errors.New(overCapNeedsDecision)
+		return "", errors.New(overCapNeedsDecision)
 	}
 	if *f.briefOnly && strings.TrimSpace(*f.briefFixed) != "" {
-		return errors.New(briefOnlyWithFixed)
+		return "", errors.New(briefOnlyWithFixed)
 	}
 	overCapDecision := ""
 	if *f.overCap {
@@ -332,15 +343,11 @@ func cmdRun(ctx context.Context, args []string) error {
 		err := runDetach(opts).DetachRun(ctx, repo, childArgv("run", r.fs, r.pos), os.Stdout, os.Stderr)
 		var exit *app.ChildExitError
 		if errors.As(err, &exit) {
-			return exitCodeError{code: exit.Code}
+			return "", exitCodeError{code: exit.Code}
 		}
-		return err
+		return "", err
 	}
-	id, err := runApp(opts).Run(ctx, repo, req)
-	if id != "" {
-		fmt.Println(id)
-	}
-	return err
+	return runApp(opts).Run(ctx, repo, req)
 }
 
 // cmdShow prints a task's summary.

@@ -42,7 +42,7 @@ func TestUsageListsRunScopeTestCmdAndClean(t *testing.T) {
 // TestUsageNamesBriefCheck: the usage text has the brief check line, so the
 // command added in init() is listed for a reader of help.
 func TestUsageNamesBriefCheck(t *testing.T) {
-	if want := "  brief check <file>"; !strings.Contains(usage, want) {
+	if want := "  brief check [--review] <file>"; !strings.Contains(usage, want) {
 		t.Errorf("usage lacks %q:\n%s", want, usage)
 	}
 }

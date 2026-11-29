@@ -17,7 +17,7 @@ func init() {
 	commands["brief"] = cmdBrief
 }
 
-const briefUsage = "usage: anjir2 brief check <file>"
+const briefUsage = "usage: anjir2 brief check [--review] <file>"
 
 // markActivity records what the check checks for the board while it runs; a
 // test replaces it.
@@ -26,8 +26,14 @@ var markActivity = app.MarkActivity
 // cmdBrief checks a brief file before its launch: the mechanical part of the
 // brief review, on the flags of the brief's own `anjir2 run` line. It runs no
 // command the brief names, and it writes only the activity mark of the seat
-// that runs it (markActivity), emptied again when the check ends.
-func cmdBrief(_ context.Context, args []string) error {
+// that runs it (markActivity), emptied again when the check ends. With
+// --review it then runs the launch line as a brief-only task
+// (briefReviewLine): the one model run, task and worktree the check makes.
+func cmdBrief(ctx context.Context, args []string) error {
+	review := len(args) == 3 && args[1] == "--review"
+	if review {
+		args = []string{args[0], args[2]}
+	}
 	if len(args) != 2 || args[0] != "check" {
 		fmt.Fprintln(os.Stderr, briefUsage)
 		return exitCodeError{2}
@@ -50,9 +56,22 @@ func cmdBrief(_ context.Context, args []string) error {
 		return err
 	}
 	defer markActivity(repo, "brief check "+filepath.Base(abs), time.Now())()
-	rep, err := app.BriefCheck(repo, text, briefParse)
+	var words []string
+	rep, err := app.BriefCheck(repo, text, func(w []string) (app.BriefLaunch, []error) {
+		words = w
+		return briefParse(w)
+	})
 	if err != nil {
 		return fmt.Errorf("brief check: %w", err)
+	}
+	if review {
+		line := briefReviewLine(ctx, words, abs, text, rep.Findings())
+		// A cancelled review prints no report: its line would describe a
+		// round the user stopped.
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("brief check: review cancelled: %w", err)
+		}
+		rep.Lines = append(rep.Lines, line)
 	}
 	return briefResult(rep, abs)
 }
@@ -112,6 +131,9 @@ func briefParse(words []string) (app.BriefLaunch, []error) {
 	l.Tier, l.TierForced = tier, *r.f.tier != ""
 	if *r.f.overCap && strings.TrimSpace(*r.f.decision) == "" {
 		errs = append(errs, errors.New(overCapNeedsDecision))
+	}
+	if *r.f.briefOnly && strings.TrimSpace(*r.f.briefFixed) != "" {
+		errs = append(errs, errors.New(briefOnlyWithFixed))
 	}
 	return l, errs
 }
