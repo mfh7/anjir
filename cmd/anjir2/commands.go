@@ -509,7 +509,8 @@ const setUsage = "usage: anjir2 set <key> <value>"
 // cmdSet stores a settings key. A seat model key then gets the model check:
 // one warning on stderr when the seat's harness does not list the name. A seat
 // model key with no value picks the value from a list (setPick), and so does a
-// seat harness key (setPickHarness).
+// seat harness key (setPickHarness); roster with no value picks the roster
+// order (setPickRoster).
 func cmdSet(ctx context.Context, args []string) error {
 	if len(args) == 1 {
 		if _, ok := app.ModelKeySeat(args[0]); ok {
@@ -517,6 +518,9 @@ func cmdSet(ctx context.Context, args []string) error {
 		}
 		if _, ok := app.HarnessKeySeat(args[0]); ok {
 			return setPickHarness(ctx, args[0])
+		}
+		if args[0] == "roster" {
+			return setPickRoster(ctx)
 		}
 	}
 	if len(args) != 2 {

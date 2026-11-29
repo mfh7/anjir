@@ -76,6 +76,8 @@ Commands:
                              a seat model key with no value picks the model from the list of the seat's harness
                              (on a terminal; otherwise it prints that list numbered); a seat harness key with
                              no value picks the harness from those anjir2 knows, the installed ones first
+                             set roster with no value picks the order of the [[roster]] lanes in
+                             .anjir2/project.toml on a terminal. A new lane comes from the same two lists
                              seat.<writer seat>.claude-home or seat.<reviewer seat>.claude-home <absolute path>
                              is the Claude profile folder that a claude pane of that seat runs with
                              CLAUDE_CONFIG_DIR (empty = the pane's own environment);
