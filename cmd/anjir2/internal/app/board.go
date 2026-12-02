@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -28,7 +29,8 @@ const (
 
 // ensureBoard opens the board pane before the flow starts, unless the user
 // turned it off, the process is not inside herdr, or the flag --no-board was
-// given. A board that is already open is left alone. The claim makes two runs
+// given. A board that is already open is left alone, also one started by hand
+// that the ledger does not remember (boardOpen). The claim makes two runs
 // starting together open one board: the winner opens it, the loser skips. A
 // failure to open the board never fails the run.
 func (a *App) ensureBoard(ctx context.Context, c *herdr.Owned, l *ledger.Ledger, repo, exe string) {
@@ -39,7 +41,7 @@ func (a *App) ensureBoard(ctx context.Context, c *herdr.Owned, l *ledger.Ledger,
 	if value, ok, err := l.Setting(boardSettingKey); err == nil && ok && value == "off" {
 		return
 	}
-	if pane, ok := a.boardOpen(ctx, c, l); ok {
+	if pane, ok := a.boardOpen(ctx, c, l, manager); ok {
 		a.adoptBoard(c, pane)
 		return
 	}
@@ -48,7 +50,7 @@ func (a *App) ensureBoard(ctx context.Context, c *herdr.Owned, l *ledger.Ledger,
 		return
 	}
 	defer func() { _, _ = l.ReleaseClaim(boardClaimKey, manager) }()
-	if pane, ok := a.boardOpen(ctx, c, l); ok {
+	if pane, ok := a.boardOpen(ctx, c, l, manager); ok {
 		a.adoptBoard(c, pane)
 		return
 	}
@@ -61,7 +63,12 @@ func (a *App) ensureBoard(ctx context.Context, c *herdr.Owned, l *ledger.Ledger,
 			fmt.Fprintf(a.stderr(), "anjir2: board pane: %v\n", serr)
 		}
 	}
-	if err != nil {
+	var other *herdr.OtherRepoError
+	switch {
+	case errors.As(err, &other):
+		fmt.Fprintf(a.stderr(), "anjir2: board: pane %s belongs to %s, so no board opens for %s; start anjir2 board in a pane of this workspace whose directory is in %s and the next run adopts it\n",
+			other.Pane, other.Got, other.Want, other.Want)
+	case err != nil:
 		fmt.Fprintf(a.stderr(), "anjir2: board pane: %v\n", err)
 	}
 }
@@ -91,14 +98,20 @@ func rememberedBoardPane(repo string) string {
 }
 
 // boardOpen returns the remembered board pane when it still exists and is
-// running the board command.
-func (a *App) boardOpen(ctx context.Context, c *herdr.Owned, l *ledger.Ledger) (string, bool) {
+// running the board command. Otherwise it looks in the manager's workspace for
+// a pane of this repository that runs the board, such as one started by hand
+// (herdr.Owned.FindBoardPane), and remembers that one as the board pane.
+func (a *App) boardOpen(ctx context.Context, c *herdr.Owned, l *ledger.Ledger, manager string) (string, bool) {
 	pane, ok, err := l.Setting(boardPaneKey)
-	if err != nil || !ok || pane == "" {
+	if err == nil && ok && pane != "" && c.BoardPaneOpen(ctx, pane) {
+		return pane, true
+	}
+	found, ok := c.FindBoardPane(ctx, manager)
+	if !ok {
 		return "", false
 	}
-	if !c.BoardPaneOpen(ctx, pane) {
-		return "", false
+	if serr := l.SetSetting(boardPaneKey, found); serr != nil {
+		fmt.Fprintf(a.stderr(), "anjir2: board pane: %v\n", serr)
 	}
-	return pane, true
+	return found, true
 }

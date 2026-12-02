@@ -143,9 +143,22 @@ func (o *Owned) Owns(ctx context.Context, pane string) error {
 		return fmt.Errorf("pane owner: compare %s with %s: %w", got, want, err)
 	}
 	if !same {
-		return fmt.Errorf("pane owner: pane %s is in %s, not in repo %s", pane, got, want)
+		return &OtherRepoError{Pane: pane, Got: got, Want: want}
 	}
 	return nil
+}
+
+// OtherRepoError is the owner check's refusal of a pane whose directory
+// resolves to another repository than the one the client serves. Its text is
+// the refusal line the check has always returned.
+type OtherRepoError struct {
+	Pane string // the refused pane
+	Got  string // the main worktree of the pane's directory
+	Want string // the main worktree of the client's repository
+}
+
+func (e *OtherRepoError) Error() string {
+	return fmt.Sprintf("pane owner: pane %s is in %s, not in repo %s", e.Pane, e.Got, e.Want)
 }
 
 // sameDir reports whether a and b name the same directory once symbolic links
