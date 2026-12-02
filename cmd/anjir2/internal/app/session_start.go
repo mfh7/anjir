@@ -71,7 +71,8 @@ func sessionStartSource(stdin io.Reader) (source, sessionID string, err error) {
 // socket of the session is recorded or cleared (see recordSeatSocket); when the
 // source is clear, the time is also recorded in the setting
 // refresh.<seat>.confirmed. Both open the existing ledger for writing; the hook
-// never creates one.
+// never creates one. When herdr bound the pane to the hook's session id, the
+// pane then gets its seat label (see labelSeatPane).
 // Errors are returned: the command line prints them and exits 0.
 func (a *App) SessionStartContext(ctx context.Context, repo string, stdin io.Reader, stdout io.Writer) error {
 	if repo == "" {
@@ -81,7 +82,12 @@ func (a *App) SessionStartContext(ctx context.Context, repo string, stdin io.Rea
 	if sessionID == "" && os.Getenv("HERDR_PANE_ID") == "" {
 		return nil
 	}
-	seat, tasks, err := sessionStartSeatAndTickets(repo, func() string { return a.sessionPane(ctx, repo, sessionID) })
+	var pane string
+	var bound bool
+	seat, tasks, err := sessionStartSeatAndTickets(repo, func() string {
+		pane, bound = a.sessionPaneBound(ctx, repo, sessionID)
+		return pane
+	})
 	if err != nil || seat == "" {
 		return err
 	}
@@ -90,7 +96,21 @@ func (a *App) SessionStartContext(ctx context.Context, repo string, stdin io.Rea
 	if stdinErr != nil {
 		return errors.Join(stdinErr, sockErr)
 	}
-	return errors.Join(a.printSeatContext(repo, seat, source, tasks, stdout), sockErr)
+	printErr := a.printSeatContext(repo, seat, source, tasks, stdout)
+	if bound {
+		a.labelSeatPane(ctx, repo, seat, pane)
+	}
+	return errors.Join(printErr, sockErr)
+}
+
+// labelSeatPane gives a seat pane its seat label, "manager" or "architect"
+// (GitHub issue #5). It runs only for a pane herdr bound to this hook's
+// session id, after the block and the /clear time are written, under
+// hookPaneTimeout; a failure is silent and changes nothing the hook returns.
+func (a *App) labelSeatPane(ctx context.Context, repo, seat, pane string) {
+	ctx, cancel := context.WithTimeout(ctx, hookPaneTimeout)
+	defer cancel()
+	_ = a.herdrClient(repo).Rename(ctx, pane, seat)
 }
 
 // printSeatContext writes the seat block in one call and, for a /clear, records

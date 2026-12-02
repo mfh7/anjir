@@ -25,6 +25,14 @@ var sessionPaneRetry = 200 * time.Millisecond
 // HERDR_PANE_ID. A herdr failure is silent: the hooks never print errors into
 // the session.
 func (a *App) sessionPane(ctx context.Context, repo, sessionID string) string {
+	pane, _ := a.sessionPaneBound(ctx, repo, sessionID)
+	return pane
+}
+
+// sessionPaneBound is sessionPane that also reports whether herdr named the
+// pane as the one carrying sessionID (true), or the answer is the
+// HERDR_PANE_ID fallback (false).
+func (a *App) sessionPaneBound(ctx context.Context, repo, sessionID string) (string, bool) {
 	if sessionID != "" {
 		callCtx, cancel := context.WithTimeout(ctx, sessionPaneTimeout)
 		defer cancel()
@@ -35,14 +43,14 @@ func (a *App) sessionPane(ctx context.Context, repo, sessionID string) string {
 				break
 			}
 			if len(panes) == 1 {
-				return panes[0]
+				return panes[0], true
 			}
 			if !sleepCtx(callCtx, sessionPaneRetry) {
 				break
 			}
 		}
 	}
-	return os.Getenv("HERDR_PANE_ID")
+	return os.Getenv("HERDR_PANE_ID"), false
 }
 
 // sleepCtx waits for d and reports whether it did; false means ctx ended first.
