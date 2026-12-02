@@ -298,3 +298,51 @@ func TestSayCmdPrintsFallbackReason(t *testing.T) {
 		})
 	}
 }
+
+// TestSayQueuedPrintsWhyNotNative: every queued line but the held one is
+// followed by the refused-native reason when there is one (GitHub #7), and a Pi
+// seat whose native route refused the message gets its own line with the inbox
+// file instead of "waiting for the user".
+func TestSayQueuedPrintsWhyNotNative(t *testing.T) {
+	inTempRepo(t)
+	path := "/r/.anjir2/inbox/architect/x-1.md"
+	why := "no Pi receiver socket answers for the pane"
+	for _, tt := range []struct {
+		name string
+		res  deliver.Result
+		want string
+	}{
+		{
+			"waiting for the user",
+			deliver.Result{Path: path, Queued: true, Why: why},
+			"queued: architect is waiting for the user; delivered when the pane is free\nwhy not native: " + why + "\n",
+		},
+		{
+			"typing",
+			deliver.Result{Path: path, Queued: true, Typing: true, Why: why},
+			"queued: architect is typing; delivered when the input line is clear\nwhy not native: " + why + "\n",
+		},
+		{
+			"pi queue only",
+			deliver.Result{Path: path, Queued: true, QueueOnly: true, Why: why},
+			"queued: architect is a Pi pane that takes no typed line; the message is in inbox file " + path + " and is delivered when its native route works\nwhy not native: " + why + "\n",
+		},
+		{
+			"held",
+			deliver.Result{Path: path, Queued: true, Held: true, QueueOnly: true, Why: why},
+			"queued: architect is being refreshed (/clear); delivered after its continue line\n",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := &recordSay{res: tt.res}
+			var out bytes.Buffer
+			if err := runSay(context.Background(), []string{"--to", "architect", "hello"}, strings.NewReader(""), &out, fake.say); err != nil {
+				t.Fatalf("runSay: %v", err)
+			}
+			if out.String() != tt.want {
+				t.Errorf("stdout = %q, want %q", out.String(), tt.want)
+			}
+			checkOneArchitectSend(t, fake)
+		})
+	}
+}

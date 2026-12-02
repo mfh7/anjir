@@ -86,23 +86,25 @@ func runSay(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		fmt.Fprintf(stdout, "queued: %s is being refreshed (/clear); delivered after its continue line\n", *to)
 		return nil
 	}
-	if res.Typing {
-		fmt.Fprintf(stdout, "queued: %s is typing; delivered when the input line is clear\n", *to)
-		return nil
-	}
-	if res.Queued {
-		fmt.Fprintf(stdout, "queued: %s is waiting for the user; delivered when the pane is free\n", *to)
-		return nil
-	}
 	// The pane id is not printed: it would need a second ledger read after the
 	// send. The line names the target only.
-	if res.Native {
+	switch {
+	case res.Native:
 		fmt.Fprintf(stdout, "sent to %s (native)\n", *to)
-	} else {
+		return nil
+	case res.Typing:
+		fmt.Fprintf(stdout, "queued: %s is typing; delivered when the input line is clear\n", *to)
+	case res.QueueOnly:
+		fmt.Fprintf(stdout, "queued: %s is a Pi pane that takes no typed line; the message is in inbox file %s and is delivered when its native route works\n", *to, res.Path)
+	case res.Queued:
+		fmt.Fprintf(stdout, "queued: %s is waiting for the user; delivered when the pane is free\n", *to)
+	default:
 		fmt.Fprintf(stdout, "sent to %s (inbox file %s)\n", *to, res.Path)
-		if res.Why != "" {
-			fmt.Fprintf(stdout, "why not native: %s\n", res.Why)
-		}
+	}
+	// Every path that did not go native names why, queued or not, so the
+	// sender can tell a busy seat from a route that will not come back alone.
+	if res.Why != "" {
+		fmt.Fprintf(stdout, "why not native: %s\n", res.Why)
 	}
 	return nil
 }

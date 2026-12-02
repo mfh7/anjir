@@ -54,7 +54,7 @@ func viaInboxQueueOnly(ctx context.Context, p Panes, t Target, from, text, why s
 	if err := q.QueueMessage(ctx, t.Pane, pointerLine(from, path)); err != nil {
 		return Result{}, fmt.Errorf("deliver: the message is in %s but the pointer line was not queued: %w", path, err)
 	}
-	return Result{Path: path, Queued: true, Why: why}, nil
+	return Result{Path: path, Queued: true, QueueOnly: true, Why: why}, nil
 }
 
 // storeInbox writes the whole message to the seat's inbox and returns its path.

@@ -66,6 +66,10 @@ type Result struct {
 	// Typing is true when the pointer line was queued because the input line
 	// of the pane holds text the user typed.
 	Typing bool
+	// QueueOnly is true when the seat is a Pi pane whose native route refused
+	// the message: the pointer line waits in the queue untyped, and the queue
+	// delivers it only through the Pi socket, so Why names what must change.
+	QueueOnly bool
 	// Held is true when the seat is being refreshed and the message waits for
 	// its continue line.
 	Held bool
