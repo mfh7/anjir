@@ -27,7 +27,7 @@ func TestPromptsWithoutSeatRuleAreUnchanged(t *testing.T) {
 	isolateHome(t)
 	a := promptAgent("/bin/anjir2", "T-7")
 	wantWorker := seatSpec("PROFILE", fmt.Sprintf("%s\n\n%s\n\n%s\n\n%s\n\nwhen done, %s\n\ndo not push; do not merge",
-		worktreeRule(a.dir), scratchRule, "do x", oldWriterRule, reportHow(a.exe, a.id, "<short summary>")))
+		worktreeRule(a.dir), taskRules(a), "do x", oldWriterRule, reportHow(a.exe, a.id, "<short summary>")))
 	if got := workerPrompt("PROFILE", textRule, "do x", a, nil); got != wantWorker {
 		t.Errorf("worker prompt changed:\n%s\nwant\n%s", got, wantWorker)
 	}

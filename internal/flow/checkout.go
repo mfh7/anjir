@@ -42,9 +42,21 @@ func (e checkoutMoved) Error() string {
 	return fmt.Sprintf("%s; nothing landed, the work is safe in the worktree %s", e.reason(), e.dir)
 }
 
-// reason is the escalate line of a run stopped by e: the first dirty files.
+// strayStateHint follows the escalate line when a named file sits under
+// .anjir2/ and is not its tracked project.toml. It names a possible cause only:
+// a path cannot show who wrote the file.
+const strayStateHint = " (a possible cause, not a certainty: an agent may have opened a path in the main checkout's .anjir2/ by hand; check what made the file before removing it)"
+
+// reason is the escalate line of a run stopped by e: the first dirty files,
+// and the stray-state hint when one of them sits under .anjir2/.
 func (e checkoutMoved) reason() string {
-	return fmt.Sprintf("the main checkout changed during the run: %s", strings.Join(e.files, ", "))
+	line := fmt.Sprintf("the main checkout changed during the run: %s", strings.Join(e.files, ", "))
+	for _, f := range e.files {
+		if strings.HasPrefix(f, ".anjir2/") && f != ".anjir2/project.toml" {
+			return line + strayStateHint
+		}
+	}
+	return line
 }
 
 // stopReason is the reason a run stopped with err: the checkout guard's line

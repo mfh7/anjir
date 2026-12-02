@@ -139,7 +139,7 @@ a question whose answer would change the code, the tests or the scope is blockin
 
 %s
 
-%s`, readOnlyRule(a.dir), brief, briefScopeRule(scope), briefAsk+"\n\n"+questions, textRule, scratchRule, reviewerReport(a.exe, a.id)))
+%s`, readOnlyRule(a.dir), brief, briefScopeRule(scope), briefAsk+"\n\n"+questions, textRule, taskRules(a), reviewerReport(a.exe, a.id)))
 }
 
 // briefScopeRule names the task's scope: question 6 asks whether every path is

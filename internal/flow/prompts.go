@@ -121,13 +121,24 @@ func reviewSite(dir string) string {
 // carries the sentence.
 const scratchRule = "your TMPDIR is this task's scratch folder: keep temporary copies there and do not delete anything there (no rm of your copies): anjir2 removes it when the task ends."
 
+// stateRule points a flow-launched agent at anjir2 for its task's state. A
+// writer that opened a guessed database under the main checkout's .anjir2/
+// created a file there, and the landing guard stopped its own ticket.
+func stateRule(exe, id string) string {
+	return fmt.Sprintf("to read this task's state, use anjir2 commands, such as %s show %s. the one exception to reading files elsewhere: never open, create or change a file in the repository's main checkout (the first directory git worktree list prints), above all under its .anjir2/ folder. a file opened there by hand can be created, and a new file in the main checkout stops the landing.", shellQuote(exe), id)
+}
+
+func taskRules(a agentPrompt) string {
+	return scratchRule + "\n\n" + stateRule(a.exe, a.id)
+}
+
 // workerPrompt is the prompt the worker is launched with: the code-writer
 // profile, the worktree rule, the scratch rule, the user's request, the
 // reporting instruction and the guard rails. The worker pastes the report line
 // into a shell, so the executable path is POSIX-quoted.
 func workerPrompt(profile, textRule, userPrompt string, a agentPrompt, scope []string) string {
 	return seatSpec(profile, fmt.Sprintf("%s\n\n%s\n\n%s%s\n\n%s%s\n\nwhen done, %s\n\ndo not push; do not merge",
-		worktreeRule(a.dir), scratchRule, userPrompt, writerScopeRule(scope), textRule, repoRulesParagraph(a.repoRules, repoRuleWriter), reportHow(a.exe, a.id, "<short summary>")))
+		worktreeRule(a.dir), taskRules(a), userPrompt, writerScopeRule(scope), textRule, repoRulesParagraph(a.repoRules, repoRuleWriter), reportHow(a.exe, a.id, "<short summary>")))
 }
 
 // writerScopeRule is the scope sentence of a writer prompt: the paths a writer
@@ -147,7 +158,7 @@ func HandWriterRules(exe, id, dir string, scope []string) string {
 		rule = "\n\nno scope recorded for this task."
 	}
 	return fmt.Sprintf("%s\n\n%s%s\n\n%s\n\ndo not commit; do not push; do not merge",
-		worktreeRule(dir), scratchRule, rule, reportHow(exe, id, "<short summary>"))
+		worktreeRule(dir), scratchRule+"\n\n"+stateRule(exe, id), rule, reportHow(exe, id, "<short summary>"))
 }
 
 // specPrompt is the spec-writer's launch prompt: the seat profile, the
@@ -170,7 +181,7 @@ write the spec as one markdown file at %s, and change nothing else in this workt
 when done, %s
 
 do not push; do not merge`,
-		worktreeRule(a.dir), scratchRule, userPrompt, seat, specPromptPath, planDir, specScopeRule(scope), textRule, reportHow(a.exe, a.id, "<short summary>")))
+		worktreeRule(a.dir), taskRules(a), userPrompt, seat, specPromptPath, planDir, specScopeRule(scope), textRule, reportHow(a.exe, a.id, "<short summary>")))
 }
 
 // planPrompt is the plan-writer's launch prompt: the seat profile, the
@@ -198,7 +209,7 @@ at most 12 tickets, each small enough for one session. tier is one-shot unless t
 when done, %s
 
 do not push; do not merge`,
-		worktreeRule(a.dir), scratchRule, userPrompt, seat, specPromptPath, planPromptPath, planDir, plan.Format, specScopeRule(scope), textRule, reportHow(a.exe, a.id, "<short summary>")))
+		worktreeRule(a.dir), taskRules(a), userPrompt, seat, specPromptPath, planPromptPath, planDir, plan.Format, specScopeRule(scope), textRule, reportHow(a.exe, a.id, "<short summary>")))
 }
 
 // specScopeRule is the scope sentence of the spec phase's prompts: the request
@@ -268,7 +279,7 @@ func baseMovedRule(base string) string {
 // The executable path is POSIX-quoted.
 func reviewerPrompt(profile, textRule, request string, a agentPrompt, base string, scope []string, stat string) string {
 	return seatSpec(profile, fmt.Sprintf("%s\n\n%s review the diff of this worktree branch against %s (git diff %s...HEAD) for bugs against the request above.\n%s\n\n%s\n\ndiffstat against %s:\n%s\n\n%s\n\n%s\n\n%s%s\n\n%s\n\n%s",
-		request, readOnlyRule(a.dir), base, base, reviewSite(a.dir), scopeRule(scope), base, stat, baseMovedRule(base), runInCopy, textRule, repoRulesParagraph(a.repoRules, repoRuleReviewer), scratchRule, reviewerReport(a.exe, a.id)))
+		request, readOnlyRule(a.dir), base, base, reviewSite(a.dir), scopeRule(scope), base, stat, baseMovedRule(base), runInCopy, textRule, repoRulesParagraph(a.repoRules, repoRuleReviewer), taskRules(a), reviewerReport(a.exe, a.id)))
 }
 
 // verifyPrompt is the verification round's launch prompt: the code-reviewer
@@ -304,7 +315,7 @@ diffstat against %s:
 %s
 
 %s`,
-		request, readOnlyRule(a.dir), reviewSite(a.dir), tail(findings, maxTailRunes), scopeRule(scope), runInCopy, textRule, repoRulesParagraph(a.repoRules, repoRuleReviewer), scratchRule, base, stat, baseMovedRule(base), reviewerReport(a.exe, a.id)))
+		request, readOnlyRule(a.dir), reviewSite(a.dir), tail(findings, maxTailRunes), scopeRule(scope), runInCopy, textRule, repoRulesParagraph(a.repoRules, repoRuleReviewer), taskRules(a), base, stat, baseMovedRule(base), reviewerReport(a.exe, a.id)))
 }
 
 // readOnlyRule is the opening of every reviewer prompt: the role, the rules

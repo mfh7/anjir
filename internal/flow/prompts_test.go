@@ -180,7 +180,7 @@ func TestSeatProfileOpensEveryAgentPrompt(t *testing.T) {
 	const reviewer = "REVIEWER-PROFILE"
 	a := promptAgent("/bin/anjir2", "T-7")
 	w := workerPrompt(writer, textRule, "do x", a, nil)
-	if !strings.HasPrefix(w, writer+"\n\n"+worktreeRule(a.dir)+"\n\n"+scratchRule+"\n\ndo x") {
+	if !strings.HasPrefix(w, writer+"\n\n"+worktreeRule(a.dir)+"\n\n"+taskRules(a)+"\n\ndo x") {
 		t.Errorf("worker prompt does not open with the writer profile and the worktree rule before the request: %q", w[:min(len(w), 120)])
 	}
 	r := reviewerPrompt(reviewer, reviewTextRule, "do x", a, "main", nil, "a | 1 +")
@@ -191,7 +191,7 @@ func TestSeatProfileOpensEveryAgentPrompt(t *testing.T) {
 	if !strings.HasPrefix(v, reviewer+"\n\ndo x\n\n"+readOnlyRule(a.dir)) {
 		t.Errorf("verification prompt does not open with the reviewer profile before the read-only rule: %q", v[:min(len(v), 60)])
 	}
-	if got := workerPrompt("", textRule, "do x", a, nil); !strings.HasPrefix(got, worktreeRule(a.dir)+"\n\n"+scratchRule+"\n\ndo x") {
+	if got := workerPrompt("", textRule, "do x", a, nil); !strings.HasPrefix(got, worktreeRule(a.dir)+"\n\n"+taskRules(a)+"\n\ndo x") {
 		t.Errorf("worker prompt without a profile does not open with the worktree rule and the request: %q", got[:min(len(got), 60)])
 	}
 }
@@ -235,7 +235,7 @@ func TestWriterPromptsNameTheirWorktree(t *testing.T) {
 			t.Errorf("%s prompt carries the reviewer's site rule: %q", name, p)
 		}
 	}
-	if p := workerPrompt("", textRule, "do x", a, nil); !strings.HasPrefix(p, wantWorktreeRule+"\n\n"+scratchRule+"\n\ndo x") {
+	if p := workerPrompt("", textRule, "do x", a, nil); !strings.HasPrefix(p, wantWorktreeRule+"\n\n"+taskRules(a)+"\n\ndo x") {
 		t.Errorf("the launch prompt does not open with the worktree rule: %q", p[:min(len(p), 80)])
 	}
 }
