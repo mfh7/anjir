@@ -922,6 +922,72 @@ and gate them. `internal/quota/internal/{kenari,zai,chatgpt,claude}` holds provi
 launch, reviewer-round, continue and command reads;
 `cmd/anjir2/quota_cmd.go` wires the CLI.
 
+### Dashboard: standalone TUI on the single engine (draft 2026-11-26)
+
+Status: approved (D-1880 the draft, D-1900 the mockup); the amendments below win where they differ. The
+user decisions below are the user's own words from the 2026-11-26 session;
+the manager records them as decisions before the build starts. Board integration (a quota strip inside the
+board pane, a pane below the board) is out of scope here: it goes through the anjir2 manager as a separate
+ticket after the standalone dashboard lands. Mockup: `docs/mockups/quota-dashboard.html` (standalone only).
+
+Goal: `aiquota` (anjir v1's `scripts/quota` TUI) and `anjir2 quota` read through one engine,
+`internal/quota`, so only one reader is maintained. The v1 Python engine
+(`scripts/quota_lib.py`, `scripts/capacity.sh`, `tests/test_quota*.py`, `tests/test_capacity.py`) retires;
+anjir v1's preflight switches `CAPACITY_SCRIPT` to `anjir2 quota --machine`, whose lines are byte-compatible,
+and `~/.local/bin/aiquota` becomes `exec anjir2 dashboard "$@"`.
+
+User decisions (2026-11-26):
+
+1. One engine: `internal/quota` (Go) is the only quota reader. The dashboard is a thin client: render +
+   keyboard only.
+2. Multi-account per provider, generic: `config_dirs` opens from Anthropic-only to per-(provider,harness);
+   defaults are `~/.claude` (account `a`), `~/.claude-b` (account `b`), and the pi / pi-b profiles.
+   Machine rows keep `account=a|b|<name>` so old preflight parsing still works.
+3. No Atria lane in the engine. No SSH, no subprocess reader in Go.
+4. No paid paths. The engine reads free endpoints plus the Codex rollout fallback only. The dashboard never
+   spends a token: an API outage renders `waiting…`/`stale`, never a harness probe or a Responses probe.
+   (This drops v1's `tiered_fetch`, `SEEN`/`RATE_AT`/`PROBE_AT`, and the `c`/`x` forced-check keys.)
+5. The command is `anjir2 dashboard`. Flags: `--compact` forces the under-80 rendering on a wide screen;
+   `--full` forces bar 30 (rows may clip right, never wrap).
+6. Every mode shows every window: 5h plus 1wk (1mo for kenari). There is no hide-windows toggle.
+7. Responsive rendering is continuous, inherited 1:1 from v1's `render()` (`bar_width_global` +
+   `fit_extra`), not stepped modes: `bar = min(30, term_w - label_max - 32)` with floor 8 (v1: 10,
+   two columns of air before the narrow corrections bite). Bars stay aligned, extras clip with `…`.
+   Narrow corrections only: under 80 columns percent prints whole, `updated HH:MM:SS` prints `HH:MM`,
+   the status word drops (colour only), account labels shorten (`kenari-pi-b` to `knr-pi-b`); under 60
+   columns the bar drops and each account renders one line (`5h 34% · 1wk 61%`), resets hidden, `~` marks stale.
+
+Engine deltas (small, no architecture change): `QuotaMachine(sections)` with v1's `CAPACITY_SECTIONS`
+name validation (unknown name errors as v1's exit 2); generic multi-account credentials with the `a`/`b`
+defaults above. Fallback chain, reason vocabulary, liveness gate, `MachineState` precedence and the 0/3 exit
+rule are unchanged.
+
+Acceptance: `anjir2 quota --machine` diffs empty against `capacity.sh --machine` on shared fixtures;
+`anjir2 dashboard` runs side by side with `aiquota` for one week with no token spend attributable to it;
+board integration is a separate manager ticket.
+
+Amendments (user decisions after the draft, in English; the user's words in quotes):
+
+- D-1879 ("pertahankan"): decision 3 reads "No Atria lane and no SSH. The dashboard never runs a harness or a paid
+  probe. A user's command reader (D-1341) stays allowed."
+- D-1880 ("1 setuju. mock up dulu"): the draft is approved with decision 3 as D-1879 words it; the multi-account part
+  of decision 2 was already built and is no new work.
+- D-1895 ("1"): decision 7's bar rule. Text stays whole; the bar takes the columns left after every other field of
+  the widest row, floor 8; text clips with `…` only when the bar is at its floor.
+- D-1897 ("1"): the bar keeps its cap of 30 cells. With D-1895: `bar = max(8, min(30, term_w - other_max))`.
+- D-1900 ("1 setuju"): the mockup `docs/mockups/quota-dashboard.html` is approved.
+- D-1904 ("P1 1, P2 1, P3 2"): `q` and Ctrl-C quit; `r` reads at once, at most once a minute; the dashboard reads
+  every 5 minutes; kenari's "monthly allowance" leaves its bar row for the legend line
+  `1mo: kenari monthly allowance` (placement D-1905).
+- D-1914 ("1"): `--full` wins under 60 columns too: bars of 30 cells, long rows cut at the right edge.
+
+Code map: `cmd/anjir2/dashboard_cmd.go` wires the CLI (`--compact` and `--full` together are a usage error);
+`cmd/anjir2/internal/dashboard` runs the live loop and reads every lane through `internal/board`'s `HomeUsage`, the
+same built-in read as `anjir2 quota --machine` with `CAPACITY_SECTIONS` unset;
+`cmd/anjir2/internal/dashboard/internal/layout` draws one frame; `internal/quota/sections.go` parses
+`CAPACITY_SECTIONS` for `anjir2 quota`. Not built: the board strip (a later ticket) and a restart of the dashboard on
+a new binary.
+
 ## 9. Any project from day 0 (U9)
 
 `.anjir2/project.toml` with one required key, `test_cmd`; optional `worktrees_dir` (default

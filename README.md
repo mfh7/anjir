@@ -525,6 +525,40 @@ quoted when needed. Machine mode exits 3 if any emitted row is not `ok`; plain m
 does not use that rule. Malformed user TOML is a command error. See
 [Quota in the design](docs/design.md#8-quota-u8) for sources and details.
 
+`CAPACITY_SECTIONS` picks the lanes as anjir v1's `capacity.sh` does: a comma list of v1
+section names gives those lanes in that order, in plain and machine output. The names are
+`claude`, `codex` and `chatgpt` (both the `openai` lane), `kenari` and `zai`; blanks around a
+name and empty names are skipped, and a repeated name repeats its lane. Unset, every lane is
+read. A value that leaves no name prints `capacity: CAPACITY_SECTIONS selects no section`, and
+an unknown name prints `capacity: unknown section: <name>`; both exit 2.
+
+```sh
+CAPACITY_SECTIONS=claude,kenari anjir2 quota --machine
+```
+
+### Dashboard
+
+```sh
+anjir2 dashboard
+anjir2 dashboard --compact
+anjir2 dashboard --full
+```
+
+`anjir2 dashboard` shows the quota of every lane live in the terminal: the lines
+`anjir2 quota --machine` reads with `CAPACITY_SECTIONS` unset, as one bar per window. It reads at
+start and then every 5 minutes, and redraws every second and when the terminal is resized.
+Keys: `q` or Ctrl-C quits; `r` reads at once, at most once a minute. A row's status is `ok`,
+`stale` or `waiting…`. When every read of an account fails, the account keeps its last reading,
+marked `stale`; an account with no reading yet, or whose reset time has passed, shows `waiting…`.
+
+The layout follows the terminal width. At 80 columns and more, bars take the columns the
+widest row leaves, from 8 to 30 cells, and text stays whole. Under 80 columns percents print
+whole, the header time drops its seconds, the status shows by colour only, `kenari` labels
+shorten to `knr` and reset times drop `resets` and `UTC`. Under 60 columns each account takes
+one line with no bar and no reset time, and `~` marks a stale account. `--compact` draws the
+under-80 form on a wider screen; `--full` draws bars of 30 cells at every width, cutting long rows
+at the right edge. The two flags together are a usage error.
+
 ## Spec tier
 
 Use the spec tier for a multi-session build: work too large for one session, or a requirement that needs a spec and an
