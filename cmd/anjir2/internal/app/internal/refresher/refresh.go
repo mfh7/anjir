@@ -102,6 +102,8 @@ type Refresher struct {
 	hook        HookCheck
 	defaultHome string
 	seats       Seats
+	notifier    Notifier // tells a seat it is not measured; nil tells nothing
+	claim       Claimer  // stores a once-key only when absent; nil tells nothing
 
 	idleSince       map[string]time.Time // pane -> first tick of its unbroken idle run
 	warned          map[string]bool      // seat + text -> warning already returned
@@ -193,6 +195,9 @@ func (r *Refresher) tickSeat(ctx context.Context, s, peer refreshSeat, cfg refre
 	}
 	if !ps.Exists || !herdr.WaitsForInput(ps.Status) || ps.Agent != "claude" || ps.SessionID == "" {
 		delete(r.idleSince, s.pane)
+		if ps.Exists && herdr.WaitsForInput(ps.Status) && ps.Agent != "" && ps.Agent != "claude" {
+			return r.unmeasured(ctx, s, ps)
+		}
 		return nil
 	}
 	now := r.clock.Now()

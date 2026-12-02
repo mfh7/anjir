@@ -167,3 +167,40 @@ func TestNotifierHeldQueues(t *testing.T) {
 		t.Fatalf("Deliver = %+v, %v; want Held true", res, err)
 	}
 }
+
+// The refresher's notifier delivers to the seat each call names: one inbox
+// file under that seat and one pointer line in its pane.
+func TestRefreshNotifierGoesThroughDeliver(t *testing.T) {
+	repo, l := feedFixture(t)
+	fake := &fakeSayPanes{}
+	n := seatNotifiers{repo: repo, panes: fake, settings: l}
+	if err := n.Notify(context.Background(), "manager", "mgr-pane", "not measured"); err != nil {
+		t.Fatal(err)
+	}
+	path := onePointer(t, fake, "mgr-pane", "anjir2: message, read ")
+	if got := readFile(t, path); got != "not measured\n" {
+		t.Errorf("file = %q", got)
+	}
+	inbox, err := inboxDir(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := filepath.Dir(path), filepath.Join(inbox, "manager"); got != want {
+		t.Errorf("inbox folder = %s, want %s", got, want)
+	}
+}
+
+// The refresher's claimer stores a setting only when it is absent.
+func TestRefreshClaimIsInsertIfAbsent(t *testing.T) {
+	_, l := feedFixture(t)
+	claim := settingClaimer(l)
+	for i, want := range []bool{true, false} {
+		won, err := claim("refresh.unmeasured.k", fmt.Sprintf("v%d", i))
+		if err != nil || won != want {
+			t.Fatalf("claim %d = %v, %v, want %v", i, won, err, want)
+		}
+	}
+	if v, ok, err := l.Setting("refresh.unmeasured.k"); err != nil || !ok || v != "v0" {
+		t.Fatalf("setting = %q, %v, %v, want the first value", v, ok, err)
+	}
+}

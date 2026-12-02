@@ -37,6 +37,19 @@ func (n seatNotifier) Notify(ctx context.Context, pane, text string) error {
 	return err
 }
 
+// seatNotifiers sends to whichever seat each call names, through the same
+// seatNotifier path. It is the refresher's notifier.
+type seatNotifiers struct {
+	repo     string
+	panes    deliver.Panes
+	settings deliver.Settings
+}
+
+// Notify takes the seat from each call, so one value serves both seats.
+func (n seatNotifiers) Notify(ctx context.Context, seat, pane, text string) error {
+	return seatNotifier{repo: n.repo, seat: seat, panes: n.panes, settings: n.settings}.Notify(ctx, pane, text)
+}
+
 // architectSender is the sender of the architect pane: messages go through
 // deliver. settings is the ledger the socket settings are read from.
 func architectSender(repo string, panes deliver.Panes, settings deliver.Settings) architect.Notifier {

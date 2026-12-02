@@ -182,7 +182,7 @@ func (a *App) watchdogLoop(l *ledger.Ledger, repo string, p config.Project, opts
 		Recorder:   l,
 		Manager:    manager,
 		Architect:  a.architectWatcher(l, client, repo, manager),
-		Refresh:    a.refresher(l, client, p),
+		Refresh:    a.refresher(l, client, p, repo),
 		SeatLive:   seatLiveness{ledger: l, checker: client},
 	}
 	if p.Land.Mode == config.LandApply {
@@ -247,10 +247,22 @@ func (a *App) architectWatcher(l *ledger.Ledger, client *herdr.Owned, repo, mana
 
 // refresher builds the context refresher for the watchdog loop. The Claude home
 // is <home>/.claude; an inherited CLAUDE_CONFIG_DIR is not used, and the
-// claude.home setting overrides it at each tick.
-func (a *App) refresher(l *ledger.Ledger, client *herdr.Owned, p config.Project) *refresher.Refresher {
+// claude.home setting overrides it at each tick. A seat the refresher cannot
+// measure is told so through deliver, like any other seat message.
+func (a *App) refresher(l *ledger.Ledger, client *herdr.Owned, p config.Project, repo string) *refresher.Refresher {
 	seats := refresher.Seats{Manager: managerPaneKey, Architect: architectPaneKey, Language: p.Language.Seats, User: p.Language.User}
-	return refresher.New(l, client, loop.SystemClock{}, projectMeasurer(p), ctxmeter.LastUserPrompt, install.HasSessionStartHook, defaultClaudeHome(), seats)
+	r := refresher.New(l, client, loop.SystemClock{}, projectMeasurer(p), ctxmeter.LastUserPrompt, install.HasSessionStartHook, defaultClaudeHome(), seats)
+	return r.WithNotifier(seatNotifiers{repo: repo, panes: client, settings: l}, settingClaimer(l))
+}
+
+// settingClaimer stores a ledger setting only when it is absent, in one write
+// transaction (SetSettingsIfUnchanged takes the write lock before it reads),
+// and reports whether this call stored it. It has no expiry.
+func settingClaimer(l *ledger.Ledger) refresher.Claimer {
+	return func(key, value string) (bool, error) {
+		_, ok, err := l.SetSettingsIfUnchanged([]ledger.SettingState{{Key: key}}, map[string]string{key: value})
+		return ok, err
+	}
 }
 
 // projectMeasurer measures a transcript with the project's [models."<id>"]
