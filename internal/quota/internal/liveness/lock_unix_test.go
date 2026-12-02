@@ -17,6 +17,11 @@ import (
 // keys: every Put opens its own lock descriptor, which flock serializes the way
 // it serializes two processes.
 func TestLivenessPutConcurrent(t *testing.T) {
+	// This test is about lost updates, not Put's give-up bound: on a loaded
+	// machine one of sixteen writers can wait past the 2 s product bound.
+	oldWait := lockWait
+	lockWait = time.Minute
+	t.Cleanup(func() { lockWait = oldWait })
 	path := filepath.Join(t.TempDir(), "lane-liveness.json")
 	const writers = 16
 	want := make([]Entry, writers)

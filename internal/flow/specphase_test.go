@@ -404,8 +404,10 @@ func TestSpecPhaseStallGuardAppliesToBothAgents(t *testing.T) {
 			clk := &fakeClock{now: time.Now()}
 			f.e.deps.Now = clk.Now
 			f.e.deps.StallAfter = 20 * time.Millisecond
-			// A broken guard must fail fast as a timeout, not hang the suite.
-			f.e.deps.WorkerTimeout = 2 * time.Second
+			// A broken guard must fail as a timeout, not hang the suite. The
+			// worker timeout is a real-time deadline, while the stall needs
+			// about 20 real guard ticks.
+			f.e.deps.WorkerTimeout = 30 * time.Second
 			var activity atomic.Int64
 			f.e.deps.Activity = func(string, string) (time.Time, error) {
 				activity.Add(1)

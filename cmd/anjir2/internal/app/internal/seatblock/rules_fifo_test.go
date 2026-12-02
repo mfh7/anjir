@@ -13,9 +13,9 @@ import (
 )
 
 // hangWait is how long a RulesNotice call may take before the test calls it a
-// hang. A blocked FIFO open never returns, so a wide bound loses no strength,
-// and a call slowed by a loaded machine (a brief check on 2026-11-27 waited over 1s) still passes.
-const hangWait = 10 * time.Second
+// hang; the wait ends as soon as the call returns. A blocked FIFO open never
+// returns, so a wide bound loses no strength.
+const hangWait = 2 * time.Minute
 
 // goroutineDump logs every goroutine's stack so a flake shows where it sat.
 func goroutineDump(t *testing.T) {

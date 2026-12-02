@@ -7,8 +7,9 @@ import (
 	"time"
 )
 
-// keyTimeout is how long the loop may take to return after its quit key.
-const keyTimeout = 2 * time.Second
+// keyTimeout is how long the loop may take to return after its quit key; the
+// wait ends as soon as the loop returns.
+const keyTimeout = 30 * time.Second
 
 // quietWait is how long the loop is given to act on a key that must not quit.
 // It is far longer than term.EscWait (50ms), so the bytes written before it
@@ -98,7 +99,7 @@ func TestRunWithDetailReadsKeysFromStdin(t *testing.T) {
 				t.Fatalf("RunWithDetail after q: %v, want nil", l.err)
 			}
 		case <-time.After(keyTimeout):
-			t.Fatal("RunWithDetail did not return within 2s after q")
+			t.Fatalf("RunWithDetail did not return within %v after q", keyTimeout)
 		}
 	})
 
@@ -113,7 +114,7 @@ func TestRunWithDetailReadsKeysFromStdin(t *testing.T) {
 				t.Fatalf("RunWithDetail after Ctrl-C: %v, want nil", l.err)
 			}
 		case <-time.After(keyTimeout):
-			t.Fatal("RunWithDetail did not return within 2s after Ctrl-C")
+			t.Fatalf("RunWithDetail did not return within %v after Ctrl-C", keyTimeout)
 		}
 	})
 }

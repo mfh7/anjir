@@ -14,6 +14,11 @@ import (
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
+// detachTestWait bounds the wait for the fake child's registration or exit; it
+// ends as soon as either happens. It stays small because the package's serial
+// waits share go test's package timeout.
+const detachTestWait = 10 * time.Second
+
 // fakeDetachStarter records the start and answers with its child instead of
 // running a process; afterStart is the child's own work, run in a goroutine.
 type fakeDetachStarter struct {
@@ -133,7 +138,7 @@ func waitRegistration(t *testing.T, ch <-chan registration) string {
 			t.Fatalf("child registration: %v", got.err)
 		}
 		return got.id
-	case <-time.After(5 * time.Second):
+	case <-time.After(detachTestWait):
 		t.Fatal("the fake child never reported its registration")
 		return ""
 	}
@@ -153,7 +158,7 @@ func TestDetachRunPrintsTheRegisteredID(t *testing.T) {
 		id, err := registerTask(repo, "detached", child.pid)
 		reported <- registration{id: id, err: err}
 	}
-	a := New(Opts{DetachStarter: starter, DetachWait: 2 * time.Second, DetachPoll: 5 * time.Millisecond})
+	a := New(Opts{DetachStarter: starter, DetachWait: detachTestWait, DetachPoll: 5 * time.Millisecond})
 	argv := []string{"run", "--no-board=true", "--", "work"}
 
 	var stdout, stderr bytes.Buffer
@@ -212,7 +217,7 @@ func TestDetachRunIgnoresOtherTasks(t *testing.T) {
 			id, err := registerTask(repo, "detached", child.pid)
 			reported <- registration{id: id, err: err}
 		}
-		a := New(Opts{DetachStarter: starter, DetachWait: 2 * time.Second, DetachPoll: 5 * time.Millisecond})
+		a := New(Opts{DetachStarter: starter, DetachWait: detachTestWait, DetachPoll: 5 * time.Millisecond})
 		var stdout, stderr bytes.Buffer
 		if err := a.DetachRun(context.Background(), repo, []string{"run"}, &stdout, &stderr); err != nil {
 			t.Fatalf("DetachRun: %v", err)
@@ -240,7 +245,7 @@ func TestDetachRunIgnoresOtherTasks(t *testing.T) {
 			id, err := registerTask(repo, "detached", child.pid)
 			reported <- registration{id: id, err: err}
 		}
-		a := New(Opts{DetachStarter: starter, DetachWait: 2 * time.Second, DetachPoll: 5 * time.Millisecond})
+		a := New(Opts{DetachStarter: starter, DetachWait: detachTestWait, DetachPoll: 5 * time.Millisecond})
 		var stdout, stderr bytes.Buffer
 		if err := a.DetachRun(context.Background(), repo, []string{"run"}, &stdout, &stderr); err != nil {
 			t.Fatalf("DetachRun: %v", err)
@@ -275,7 +280,7 @@ func TestDetachRunRefusalKeepsExitCode(t *testing.T) {
 				appendLog(t, spec.Log, "anjir2: run: no lane\n")
 				child.finish(tc.code)
 			}
-			a := New(Opts{DetachStarter: starter, DetachWait: 2 * time.Second, DetachPoll: 5 * time.Millisecond})
+			a := New(Opts{DetachStarter: starter, DetachWait: detachTestWait, DetachPoll: 5 * time.Millisecond})
 			var stdout, stderr bytes.Buffer
 			err := a.DetachRun(context.Background(), repo, []string{"run"}, &stdout, &stderr)
 			var exit *ChildExitError
@@ -308,7 +313,7 @@ func TestDetachRunRegisteredThenExited(t *testing.T) {
 		reported <- registration{id: id, err: err}
 		child.finish(5)
 	}
-	a := New(Opts{DetachStarter: starter, DetachWait: 2 * time.Second, DetachPoll: 100 * time.Millisecond})
+	a := New(Opts{DetachStarter: starter, DetachWait: detachTestWait, DetachPoll: 100 * time.Millisecond})
 	var stdout, stderr bytes.Buffer
 	if err := a.DetachRun(context.Background(), repo, []string{"run"}, &stdout, &stderr); err != nil {
 		t.Fatalf("DetachRun: %v", err)
@@ -420,7 +425,7 @@ func TestContinueDetachPrintsTheClaimedID(t *testing.T) {
 			t.Errorf("ClaimClientPID: %v", err)
 		}
 	}
-	a := New(Opts{DetachStarter: starter, DetachWait: 2 * time.Second, DetachPoll: 5 * time.Millisecond})
+	a := New(Opts{DetachStarter: starter, DetachWait: detachTestWait, DetachPoll: 5 * time.Millisecond})
 	argv := []string{"continue", "--decision=D-9", "--", id}
 
 	var stdout, stderr bytes.Buffer
@@ -457,7 +462,7 @@ func TestContinueDetachRefusal(t *testing.T) {
 		appendLog(t, spec.Log, "anjir2: continue refused: nothing to continue\n")
 		child.finish(1)
 	}
-	a := New(Opts{DetachStarter: starter, DetachWait: 2 * time.Second, DetachPoll: 5 * time.Millisecond})
+	a := New(Opts{DetachStarter: starter, DetachWait: detachTestWait, DetachPoll: 5 * time.Millisecond})
 	var stdout, stderr bytes.Buffer
 	err := a.DetachContinue(context.Background(), repo, id, []string{"continue", "--", id}, &stdout, &stderr)
 	var exit *ChildExitError

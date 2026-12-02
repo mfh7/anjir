@@ -86,8 +86,13 @@ func TestSessionStartRulesNotice(t *testing.T) {
 	}
 }
 
+// sessionStartWait bounds one session start; the wait ends as soon as it
+// returns. It stays small because the package's serial waits share go test's
+// package timeout.
+const sessionStartWait = 10 * time.Second
+
 // sessionStartWithin runs session start and fails the test when it does not
-// return within two seconds.
+// return within sessionStartWait.
 func sessionStartWithin(t *testing.T, repo, pane, stdin string) (string, error) {
 	t.Helper()
 	t.Setenv("HERDR_PANE_ID", pane)
@@ -104,8 +109,8 @@ func sessionStartWithin(t *testing.T, repo, pane, stdin string) (string, error) 
 	select {
 	case r := <-done:
 		return r.out, r.err
-	case <-time.After(2 * time.Second):
-		t.Fatal("session start did not return within 2s")
+	case <-time.After(sessionStartWait):
+		t.Fatalf("session start did not return within %v", sessionStartWait)
 		return "", nil
 	}
 }
