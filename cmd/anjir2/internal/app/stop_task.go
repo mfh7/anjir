@@ -44,7 +44,8 @@ type TaskStopOpts struct {
 // event with the reason, sends SIGTERM once, and waits a bounded time for the
 // task to leave open, working or review. It never sends any other signal. With
 // Outside the stop event starts with flow.StopOutsidePrefix, so the flow records
-// the stop as an outside cause.
+// the stop as an outside cause. A stopped task signals nothing; its running
+// hand runs, if any, end as stopped (endStoppedHandRuns).
 func (a *App) StopTask(ctx context.Context, repo, id, reason string, o TaskStopOpts) error {
 	if strings.TrimSpace(reason) == "" {
 		return errors.New("stop: reason is empty")
@@ -63,7 +64,9 @@ func (a *App) StopTask(ctx context.Context, repo, id, reason string, o TaskStopO
 		return fmt.Errorf("stop: %w", err)
 	}
 	switch task.Status {
-	case "done", "stopped", "closed":
+	case "stopped":
+		return endStoppedHandRuns(l, id, o.Out)
+	case "done", "closed":
 		fmt.Fprintf(o.Out, "anjir2: %s is %s: nothing to stop\n", id, task.Status)
 		return nil
 	case "open", "working", "review":
@@ -217,5 +220,28 @@ func checkStopProc(procs []proc.Proc, pid int, ref, now time.Time) error {
 	if started := now.Add(-p.Elapsed); started.After(ref.Add(proccheck.StartTolerance)) {
 		return refuse(fmt.Sprintf("it started after the task's client was recorded (a reused pid); its command line is %q", proccheck.Cut(p.Command, proccheck.CommandCut)))
 	}
+	return nil
+}
+
+// endStoppedHandRuns ends the running hand runs of a stopped task: a hand run
+// whose seat died stays running and blocks continue (GitHub #10).
+func endStoppedHandRuns(l *ledger.Ledger, id string, out io.Writer) error {
+	panes, err := l.EndHandRuns(id, "", "stopped")
+	if err != nil {
+		return fmt.Errorf("stop: %w", err)
+	}
+	if len(panes) == 0 {
+		fmt.Fprintf(out, "anjir2: %s is stopped: nothing to stop\n", id)
+		return nil
+	}
+	names := make([]string, len(panes))
+	for i, p := range panes {
+		names[i] = p
+		if p == "" {
+			names[i] = "none"
+		}
+	}
+	fmt.Fprintf(out, "anjir2: %s is stopped: ended %d hand run(s) as stopped (panes: %s); the task stays stopped\n",
+		id, len(panes), strings.Join(names, ", "))
 	return nil
 }
