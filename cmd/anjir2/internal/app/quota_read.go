@@ -110,11 +110,11 @@ func (brokenSettings) Read(context.Context, config.Lane) (quota.Reading, bool, e
 	return quota.Reading{}, true, errSettingsNoLoad
 }
 
-// QuotaMachine reads every machine lane through the built-in readers and
-// returns the lines and the warnings about ~/.anjir2/quota.toml. It needs no
-// repository. It fails only for the home directory or a quota.toml that does
-// not decode.
-func (a *App) QuotaMachine(ctx context.Context) ([]quota.Line, []string, error) {
+// QuotaMachine reads the machine lanes of sections (nil: every lane, see
+// quota.ParseSections) through the built-in readers and returns the lines and
+// the warnings about ~/.anjir2/quota.toml. It needs no repository. It fails
+// only for the home directory or a quota.toml that does not decode.
+func (a *App) QuotaMachine(ctx context.Context, sections []string) ([]quota.Line, []string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil, nil, fmt.Errorf("quota: home directory: %w", err)
@@ -123,5 +123,5 @@ func (a *App) QuotaMachine(ctx context.Context) ([]quota.Line, []string, error) 
 	if err != nil {
 		return nil, warnings, err
 	}
-	return quota.NewBuiltin(home, s).Machine(ctx), warnings, nil
+	return quota.NewBuiltin(home, s).MachineSections(ctx, sections), warnings, nil
 }

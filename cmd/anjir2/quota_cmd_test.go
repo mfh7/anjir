@@ -41,6 +41,8 @@ func quotaHome(t *testing.T, toml string) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	t.Setenv("CAPACITY_SECTIONS", "")
+	os.Unsetenv("CAPACITY_SECTIONS")
 	t.Chdir(t.TempDir())
 	if toml == "" {
 		return
@@ -82,6 +84,94 @@ func quotaFailed(lane string) string {
 			"lane=openai account=pi window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=no-key"
 	}
 	return "lane=" + lane + " account=- window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=no-reader"
+}
+
+// sentinelHome is quotaHome with a command provider acme whose command adds
+// one x to a count file on every run, so a test can tell whether anything
+// was read.
+func sentinelHome(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	count := filepath.Join(dir, "count")
+	script := filepath.Join(dir, "acme.sh")
+	body := "#!/bin/sh\nprintf x >> '" + count + "'\necho 'window=5h used_pct=25'\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	quotaHome(t, "[provider.acme]\nlane = \"acme\"\ncmd = \""+script+"\"\n")
+	return count
+}
+
+// reads is the number of times the sentinel command ran.
+func reads(t *testing.T, count string) int {
+	t.Helper()
+	data, err := os.ReadFile(count)
+	if os.IsNotExist(err) {
+		return 0
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Count(string(data), "x")
+}
+
+// TestQuotaSections: CAPACITY_SECTIONS picks the lanes and their order, with
+// v1's names (codex is the openai lane), in both output forms; a repeated name
+// prints its lane again; lanes it does not name are not read.
+func TestQuotaSections(t *testing.T) {
+	count := sentinelHome(t)
+	t.Setenv("CAPACITY_SECTIONS", " zai, claude ,zai")
+	code, out, errOut := executeBoth(t, "quota", "--machine")
+	want := quotaFailed("zai") + "\n" + quotaFailed("claude") + "\n" + quotaFailed("zai") + "\n"
+	if code != 3 || out != want || errOut != "" {
+		t.Errorf("zai,claude,zai: code %d\nstdout %q\nwant   %q\nstderr %q", code, out, want, errOut)
+	}
+	if n := reads(t, count); n != 0 {
+		t.Errorf("acme read %d times, want 0: its lane is not selected", n)
+	}
+	t.Setenv("CAPACITY_SECTIONS", "codex")
+	code, out, errOut = executeBoth(t, "quota", "--machine")
+	if want := quotaFailed("openai") + "\n"; code != 3 || out != want || errOut != "" {
+		t.Errorf("codex: code %d\nstdout %q\nwant   %q\nstderr %q", code, out, want, errOut)
+	}
+	t.Setenv("CAPACITY_SECTIONS", "kenari")
+	code, out, _ = executeBoth(t, "quota")
+	if want := "kenari pi: unreadable (no-key)\n"; code != 0 || out != want {
+		t.Errorf("plain kenari: code %d stdout %q, want %q", code, out, want)
+	}
+}
+
+// TestQuotaSectionsRefused: a value that selects no lane, or names a section v1
+// does not know, exits 2 with v1's line on stderr and reads nothing. The same
+// home read without CAPACITY_SECTIONS runs the sentinel once, so the counter
+// would see a read.
+func TestQuotaSectionsRefused(t *testing.T) {
+	count := sentinelHome(t)
+	for _, tc := range []struct {
+		value string
+		args  []string
+		want  string
+	}{
+		{" , ", []string{"quota", "--machine"}, "capacity: CAPACITY_SECTIONS selects no section\n"},
+		{"", []string{"quota", "--machine"}, "capacity: CAPACITY_SECTIONS selects no section\n"},
+		{"\x1c", []string{"quota", "--machine"}, "capacity: CAPACITY_SECTIONS selects no section\n"},
+		{"claude,foo", []string{"quota", "--machine"}, "capacity: unknown section: foo\n"},
+		{"openai", []string{"quota"}, "capacity: unknown section: openai\n"},
+	} {
+		t.Setenv("CAPACITY_SECTIONS", tc.value)
+		code, out, errOut := executeBoth(t, tc.args...)
+		if code != 2 || out != "" || errOut != tc.want {
+			t.Errorf("%q %v: code %d stdout %q stderr %q, want 2, \"\", %q", tc.value, tc.args, code, out, errOut, tc.want)
+		}
+	}
+	if n := reads(t, count); n != 0 {
+		t.Errorf("refused values read acme %d times, want 0", n)
+	}
+	os.Unsetenv("CAPACITY_SECTIONS")
+	executeBoth(t, "quota", "--machine")
+	if n := reads(t, count); n != 1 {
+		t.Errorf("unset: acme read %d times, want 1", n)
+	}
 }
 
 func TestQuotaPlainAndUsage(t *testing.T) {

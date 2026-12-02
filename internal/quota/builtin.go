@@ -231,6 +231,11 @@ func (b *Builtin) Read(ctx context.Context, lane config.Lane) (Reading, bool, er
 // per lane. Every read line is judged once, against one clock reading taken
 // after the last fetch.
 func (b *Builtin) Machine(ctx context.Context) []Line {
+	return b.machine(ctx, b.machineLanes())
+}
+
+// machine reads lanes in their order, as Machine describes.
+func (b *Builtin) machine(ctx context.Context, lanes []laneProvider) []Line {
 	var out []Line
 	var isRead []bool
 	add := func(read bool, ls ...Line) {
@@ -239,7 +244,7 @@ func (b *Builtin) Machine(ctx context.Context) []Line {
 			isRead = append(isRead, read)
 		}
 	}
-	for _, lp := range b.machineLanes() {
+	for _, lp := range lanes {
 		lane, provider := lp.lane, lp.provider
 		f := b.Fetchers[provider]
 		if f == nil {

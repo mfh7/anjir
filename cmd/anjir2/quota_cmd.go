@@ -36,6 +36,7 @@ func (e exitCodeError) Error() string { return fmt.Sprintf("exit code %d", e.cod
 
 // cmdQuota prints one line per provider reading. With --machine the lines are
 // anjir v1's capacity.sh lines and the exit code is 3 when a line is not ok.
+// CAPACITY_SECTIONS selects lanes as in v1; a bad value exits 2 with v1's line.
 func cmdQuota(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("quota", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
@@ -44,7 +45,12 @@ func cmdQuota(ctx context.Context, args []string) error {
 	if err != nil || len(pos) != 0 {
 		return errors.New(usageQuota)
 	}
-	lines, warnings, err := app.New(app.Opts{}).QuotaMachine(ctx)
+	sections, err := quota.ParseSections(os.LookupEnv("CAPACITY_SECTIONS"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return exitCodeError{2}
+	}
+	lines, warnings, err := app.New(app.Opts{}).QuotaMachine(ctx, sections)
 	for _, w := range warnings {
 		fmt.Fprintf(os.Stderr, "warning: %s\n", w)
 	}
