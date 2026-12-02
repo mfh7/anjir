@@ -140,12 +140,17 @@ func TestLandMovedBaseTestsMergeRedStops(t *testing.T) {
 	if _, err := os.Stat(e.git.worktrees[0]); err != nil {
 		t.Fatalf("task worktree is gone: %v", err)
 	}
-	lines := eventLines(t, e.led, id, "test")
-	if !containsLine(lines, "land: tests fail on the merge with main sha-1: true") {
-		t.Fatalf("test events = %v, want the red merge line", lines)
+	logs, err := filepath.Glob(filepath.Join(e.reportDir, id, "gate-*.log"))
+	if err != nil || len(logs) != 1 {
+		t.Fatalf("failed merge-test output was not saved once: %v, %v", logs, err)
 	}
-	if logs, err := os.ReadDir(filepath.Join(e.reportDir, id)); err != nil || len(logs) == 0 {
-		t.Fatalf("failed merge-test output was not saved: %v, %v", logs, err)
+	lines := eventLines(t, e.led, id, "test")
+	want := "land: tests fail on the merge with main sha-1: true; output: " + logs[0]
+	if len([]rune(want)) > maxGateLine {
+		want = "land: tests fail on the merge with main sha-1: true; output: " + filepath.Join("inbox", id, filepath.Base(logs[0]))
+	}
+	if !containsLine(lines, want) {
+		t.Fatalf("test events = %v, want %q", lines, want)
 	}
 }
 

@@ -341,6 +341,11 @@ func TestPushRefusesPushURLOutsideTemp(t *testing.T) {
 	}
 }
 
+// pushHookBound is how long the first push may take to reach its pre-push
+// hook: a wall-clock deadline, so a slow loop on a loaded machine does not
+// shorten it the way a fixed count of polls did.
+const pushHookBound = 30 * time.Second
+
 // TestPushConcurrentApprovalPushesOnce: while the first push is paused in a
 // pre-push hook, a second push with the same approval is refused and its hook
 // never runs.
@@ -357,13 +362,16 @@ func TestPushConcurrentApprovalPushesOnce(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() { _, err := a.Push(f.repo, id); done <- err }()
-	for i := 0; ; i++ {
+	// The bound only has to outlast a slow git push on a busy machine; a
+	// passing run leaves the loop as soon as the hook starts.
+	deadline := time.Now().Add(pushHookBound)
+	for {
 		if _, err := os.Stat(started); err == nil {
 			break
 		}
-		if i > 400 {
+		if time.Now().After(deadline) {
 			goroutineDump(t)
-			t.Fatal("the first push never reached its hook")
+			t.Fatalf("the first push never reached its hook within %s", pushHookBound)
 		}
 		time.Sleep(25 * time.Millisecond)
 	}

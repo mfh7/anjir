@@ -156,9 +156,9 @@ func (t *taskState) landMerge(ctx context.Context, d Deps, note func(kind, line 
 		return "", err
 	}
 	if g.testErr != nil {
-		_, _ = writeGateLog(d.ReportDir, t.id, g.out)
-		line := fmt.Sprintf("land: tests fail on the merge with %s %s: %s", t.base, shortSHA(baseHead), g.cmd)
-		if err := note("test", cutLine(line, maxGateLine)); err != nil {
+		saved, saveErr := writeGateLog(d.ReportDir, t.id, g.out)
+		line := landFailLine(t.base, shortSHA(baseHead), g.cmd, g.out, saved, d.ReportDir, saveErr)
+		if err := note("test", line); err != nil {
 			return "", t.fail(ctx, d, err.Error(), err)
 		}
 		return "", t.fail(ctx, d, fmt.Sprintf("tests fail on the merge with %s at %s", t.base, shortSHA(baseHead)), outside(g.testErr))

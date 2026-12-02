@@ -25,8 +25,10 @@ func goroutineDump(t *testing.T) {
 
 // loadBound is how long one LoadFile call may take. A call that opens a FIFO
 // without O_NONBLOCK waits for a writer, so it never returns on its own; the
-// bound only has to outlast a slow call on a busy machine.
-const loadBound = 10 * time.Second
+// bound only has to outlast a slow call on a busy machine. Four tests use it,
+// so a hang in each costs at most 4 minutes, under half of go test's 10 minute
+// package timeout.
+const loadBound = 60 * time.Second
 
 // shortDir makes a temp directory with a short path: a FIFO path is limited to
 // about 100 bytes, and the default temp directory can be longer than that.
