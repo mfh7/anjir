@@ -20,6 +20,12 @@ import (
 const (
 	// stopLockTTLFactor mirrors the watchdog lock's TTL: three stall bounds.
 	stopLockTTLFactor = 3
+	// stopPoll is how often the stop looks at the lock and the process list.
+	stopPoll = 200 * time.Millisecond
+	// stopTimeout is the soft bound of the wait after the signal: the watchdog
+	// releases its lock only when its current tick ends, and a tick on a busy
+	// machine has run past 10 s (D-1738).
+	stopTimeout = 60 * time.Second
 )
 
 // StopOpts is the injectable part of WatchdogStop. Zero fields mean the real
@@ -36,7 +42,8 @@ type StopOpts struct {
 	// Stall is the watchdog's stall bound, which the lock's TTL derives from;
 	// zero means the project's stall_after_minutes.
 	Stall time.Duration
-	// Poll and Timeout bound the wait after the signal; zero means 200ms and 10s.
+	// Poll and Timeout bound the wait after the signal; zero means stopPoll
+	// and stopTimeout.
 	Poll, Timeout time.Duration
 }
 
@@ -122,13 +129,7 @@ func (a *App) WatchdogStop(ctx context.Context, repo string, o StopOpts) error {
 		return fmt.Errorf("watchdog: signal pid %d: %w", pid, err)
 	}
 
-	poll, timeout := o.Poll, o.Timeout
-	if poll <= 0 {
-		poll = 200 * time.Millisecond
-	}
-	if timeout <= 0 {
-		timeout = 10 * time.Second
-	}
+	poll, timeout := o.waits()
 	deadline := time.Now().Add(timeout)
 	for {
 		select {
@@ -145,9 +146,22 @@ func (a *App) WatchdogStop(ctx context.Context, repo string, o StopOpts) error {
 			break
 		}
 		if !time.Now().Before(deadline) {
-			return fmt.Errorf("watchdog: sent SIGINT to pid %d but it is still running after %s", pid, timeout)
+			return fmt.Errorf("watchdog: sent SIGINT to pid %d but it is still running after %s; it releases its lock when its current tick ends: run anjir2 watchdog stop again, and start a new watchdog only after it prints %q or %q", pid, timeout, "stopped pid", "not running (no lock)")
 		}
 	}
 	fmt.Fprintf(o.Out, "watchdog: stopped pid %d\n", pid)
 	return nil
+}
+
+// waits returns the poll interval and the bound of the wait after the signal:
+// the options' values, or stopPoll and stopTimeout for a zero one.
+func (o StopOpts) waits() (poll, timeout time.Duration) {
+	poll, timeout = o.Poll, o.Timeout
+	if poll <= 0 {
+		poll = stopPoll
+	}
+	if timeout <= 0 {
+		timeout = stopTimeout
+	}
+	return poll, timeout
 }

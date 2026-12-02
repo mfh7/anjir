@@ -211,6 +211,10 @@ func TestWatchdogStopTimeout(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "sent SIGINT to pid 1234 but it is still running after") {
 		t.Fatalf("error = %v", err)
 	}
+	const cure = `; it releases its lock when its current tick ends: run anjir2 watchdog stop again, and start a new watchdog only after it prints "stopped pid" or "not running (no lock)"`
+	if !strings.HasSuffix(err.Error(), cure) {
+		t.Errorf("error = %q, want it to end with the next step %q", err, cure)
+	}
 	if len(e.signals) != 1 {
 		t.Errorf("signals = %v", e.signals)
 	}
@@ -324,4 +328,57 @@ func TestWatchdogStopCancelledWait(t *testing.T) {
 	if e.out.Len() != 0 {
 		t.Errorf("out = %q, want nothing", e.out.String())
 	}
+}
+
+// TestWatchdogStopWaitDefaults: a zero poll and timeout mean 200ms and 60s; a
+// set value is kept.
+func TestWatchdogStopWaitDefaults(t *testing.T) {
+	poll, timeout := StopOpts{}.waits()
+	if poll != 200*time.Millisecond || timeout != 60*time.Second {
+		t.Errorf("zero options wait %s, %s; want 200ms, 1m0s", poll, timeout)
+	}
+	poll, timeout = StopOpts{Poll: time.Millisecond, Timeout: 3 * time.Second}.waits()
+	if poll != time.Millisecond || timeout != 3*time.Second {
+		t.Errorf("set options wait %s, %s; want 1ms, 3s", poll, timeout)
+	}
+}
+
+// TestWatchdogStopRetryAfterTimeout: the two outcomes the timeout error names
+// are what a retry prints. A watchdog that released its lock after the first
+// stop gave up leaves "not running (no lock)" and no second signal; one still
+// listed that releases during the retry's wait leaves "stopped pid".
+func TestWatchdogStopRetryAfterTimeout(t *testing.T) {
+	t.Run("released between the two stops", func(t *testing.T) {
+		e := newStopEnv(t, true)
+		if err := e.stop(t); err == nil || !strings.Contains(err.Error(), `"not running (no lock)"`) {
+			t.Fatalf("first stop error = %v, want the timeout naming the retry outcomes", err)
+		}
+		if _, err := e.ledger.ReleaseClaim(loop.LockKey, "1234:tok"); err != nil {
+			t.Fatal(err)
+		}
+		e.out.Reset()
+		if err := e.stop(t); err != nil {
+			t.Fatalf("retry: %v", err)
+		}
+		if got := e.out.String(); got != "watchdog: not running (no lock)\n" {
+			t.Errorf("retry out = %q, want the no-lock line", got)
+		}
+		if len(e.signals) != 1 {
+			t.Errorf("signals = %v, want only the first stop's", e.signals)
+		}
+	})
+	t.Run("released during the retry", func(t *testing.T) {
+		e := newStopEnv(t, true)
+		if err := e.stop(t); err == nil || !strings.Contains(err.Error(), `"stopped pid"`) {
+			t.Fatalf("first stop error = %v, want the timeout naming the retry outcomes", err)
+		}
+		e.out.Reset()
+		e.releaseAfter = e.lists + 2
+		if err := e.stop(t); err != nil {
+			t.Fatalf("retry: %v", err)
+		}
+		if got := e.out.String(); got != "watchdog: stopped pid 1234\n" {
+			t.Errorf("retry out = %q, want the stopped line", got)
+		}
+	})
 }
