@@ -93,6 +93,9 @@ var dependencyLevels = map[string]int{
 	// refresher keeps the manager and architect sessions under their context
 	// limit (wrap request, /clear, continue prompt); it imports level 1 only.
 	"cmd/anjir2/internal/app/internal/refresher": 3,
+	// dashboard is anjir2 dashboard: the live loop and, under it, the pure
+	// layout of a frame; it reads internal/quota (2) and term (1).
+	"cmd/anjir2/internal/dashboard": 3,
 	// testenv is the test-only helper that builds the environment of a child
 	// process; production code never imports it.
 	"internal/testenv": 0,
