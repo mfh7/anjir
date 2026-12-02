@@ -23,6 +23,11 @@ const briefReviewerSeat = "brief-reviewer"
 // --decision), else the brief-reviewer seat's (briefSeatLane) on every tier,
 // independent of the run's reviewer.
 func (a *App) briefLane(ctx context.Context, l *ledger.Ledger, p config.Project, req flow.Request) (flow.Request, error) {
+	if req.BriefFixed == "" {
+		if err := checkBriefRepeat(l, req.Title); err != nil {
+			return req, err
+		}
+	}
 	seat := req.ReviewerSeat
 	if seat == "" {
 		seat = p.Role(config.RoleReviewer)
@@ -91,6 +96,61 @@ func checkBriefFixed(l *ledger.Ledger, id, prompt string) error {
 		return fmt.Errorf("--brief-fixed %s: its brief gaps were already answered", id)
 	}
 	return nil
+}
+
+// checkBriefRepeat refuses a run without --brief-fixed whose title is the title
+// of a stopped task whose blocking brief verdict no run has answered: the brief
+// round is one review and one fix (GitHub issue #6), so the same ticket gets a
+// new brief round only after that task is answered with --brief-fixed or
+// closed. An empty title matches nothing.
+func checkBriefRepeat(l *ledger.Ledger, title string) error {
+	if title == "" {
+		return nil
+	}
+	tasks, err := l.Tasks()
+	if err != nil {
+		return err
+	}
+	for _, task := range tasks {
+		if task.Title != title || task.Status != "stopped" {
+			continue
+		}
+		open, err := briefGapsOpen(l, task.ID)
+		if err != nil {
+			return err
+		}
+		if open {
+			return fmt.Errorf("run: %s has the same title and stopped on a blocking brief review that no run answered; fix the brief once and launch it with --brief-fixed %s, or close %s before a new brief round", task.ID, task.ID, task.ID)
+		}
+	}
+	return nil
+}
+
+// briefGapsOpen reports whether task id has a blocking brief verdict that no
+// --brief-fixed run claimed or answered.
+func briefGapsOpen(l *ledger.Ledger, id string) (bool, error) {
+	events, err := l.Events(id)
+	if err != nil {
+		return false, err
+	}
+	blocked := false
+	for _, ev := range events {
+		if ev.Kind == "verdict" && strings.HasPrefix(ev.Line, "brief: blocking") {
+			blocked = true
+			break
+		}
+	}
+	if !blocked {
+		return false, nil
+	}
+	if held, err := briefClaimHeld(l, id); err != nil || held {
+		return false, err
+	}
+	answered, err := l.EventLines("verdict", "brief: gaps of "+id+" answered")
+	if err != nil {
+		return false, err
+	}
+	return len(answered) == 0, nil
 }
 
 // briefClaimHeld reports whether a run holds the single-use claim of id.
