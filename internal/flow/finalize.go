@@ -64,7 +64,7 @@ func (d Deps) finalize(ctx context.Context, repo, id string, runs *runBook, dir,
 
 // reportFailure names why a report wait failed, for the escalate line and
 // the returned error: a cancelled parent, a worker timeout, or a report
-// storage problem.
+// storage problem. The timeout line names the project key that sets it.
 func reportFailure(ctx context.Context, timeout time.Duration, err error) string {
 	var se stallError
 	switch {
@@ -73,7 +73,7 @@ func reportFailure(ctx context.Context, timeout time.Duration, err error) string
 	case errors.As(err, &se):
 		return se.Error()
 	case errors.Is(err, context.DeadlineExceeded):
-		return fmt.Sprintf("worker timeout after %s", timeout)
+		return fmt.Sprintf("worker timeout after %s (set worker_timeout_minutes in .anjir2/project.toml, 1 to 240)", timeout)
 	default:
 		return fmt.Sprintf("waiting for the worker report failed: %v", err)
 	}
