@@ -880,6 +880,14 @@ and one escalate when the episode has lasted as long as `stall_after_minutes`. `
 first. Once an episode has started, a path counts as low until its free space is at least the floor plus 1 GiB, so an
 escalate can show 5.4 GiB free against a floor of 5.
 
+**Worker timeout:** `worker_timeout_minutes = 30` (default, range 1 to 240) in `.anjir2/project.toml`. It bounds each
+wait for an agent's report: the writer's report and each fix report, each reviewer report and a spec phase's report.
+The same bound applies to the test command when a task lands and when `anjir2 brief check` applies a brief's diff
+block. When a report wait runs out, the task stops with cause outside and keeps its worktree, so `anjir2 continue T-n`
+can pick it up again (not for a spec-tier task); its pane closes unless `keep_panes = true`. `anjir2 run`,
+`anjir2 continue` and `anjir2 resume` read the value when they start, so a changed value does not reach a task that is
+already running. There is no per-user default: set the key in each repository that needs a different bound.
+
 **Odd output:** The watchdog also looks at what a working pane shows, on run panes and on the manager and architect
 panes, and knows three kinds. `O1` degenerate output: the last 20 non-blank lines hold at most 2 distinct characters,
 or one line occurs 10 times among them. `O2` cycling screen: two screens alternate within a 4-tick window (about 2

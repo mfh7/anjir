@@ -741,6 +741,13 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
   episode has lasted the stall bound: an escalate row on each running task, and one line to the manager that asks for
   the user. The marks live in ledger settings (`disk.low-since`, `disk.low-noticed`, `disk.low-escalate-rows`,
   `disk.low-escalate-notice`), so a restarted watchdog neither repeats the notice nor escalates twice.
+- Worker timeout: `worker_timeout_minutes` in `.anjir2/project.toml` (default 30; 1 to 240; `internal/config`), handed
+  to the flow as `Deps.WorkerTimeout` by `flowDeps` (`cmd/anjir2/internal/app/run.go`) for run, continue and resume, so
+  the value is read when one of them starts. It bounds every report wait (`waitReport`, `internal/flow/guard.go`), the
+  test command of the land merge (`internal/flow/land_merge.go`; the land lock expires 5 minutes after that bound) and
+  the test run of `anjir2 brief check`'s apply step (`cmd/anjir2/internal/app/brief_apply.go`). An expired report wait
+  stops the task with cause outside (`reportCause`, `internal/flow/cause.go`) and keeps the worktree, so
+  `anjir2 continue` picks it up (not for a spec-tier task). No per-user default exists.
 - Known limits (2026-11-13):
   - the nudge count (`ManagerNudges`) is still counted from `ManagerIdleSince`, not from the new anchor: a dead flow
     whose manager was nudged earlier in the same idle episode escalates at twice the stall bound from `LastRunLive`,
