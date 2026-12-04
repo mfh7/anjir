@@ -17,9 +17,10 @@ var briefReviewRun = startRun
 
 // briefReviewDrop are the run flags the review run leaves out: detach, because
 // the check waits for the verdict; the single-use answers the real launch still
-// needs (brief-fixed, quota-ok, size-ok); and the flags the review sets itself.
+// needs (brief-fixed, quota-ok, size-ok) and its link to the task it replaces
+// (supersedes); and the flags the review sets itself.
 var briefReviewDrop = map[string]bool{
-	"detach": true, "brief-fixed": true, "quota-ok": true, "size-ok": true,
+	"detach": true, "brief-fixed": true, "supersedes": true, "quota-ok": true, "size-ok": true,
 	"brief-only": true, "no-board": true, "no-watchdog": true, "no-notify": true,
 }
 

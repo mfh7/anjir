@@ -21,7 +21,8 @@ const briefReviewerSeat = "brief-reviewer"
 // briefLane fills the brief review lane before checking --brief-fixed: a lane
 // the request already holds (a one-shot run's --reviewer-* flags with
 // --decision), else the brief-reviewer seat's (briefSeatLane) on every tier,
-// independent of the run's reviewer.
+// independent of the run's reviewer. Last it fills and checks the link to the
+// stopped task the run replaces (supersedesLink).
 func (a *App) briefLane(ctx context.Context, l *ledger.Ledger, p config.Project, req flow.Request) (flow.Request, error) {
 	if req.BriefFixed == "" {
 		if err := checkBriefRepeat(l, req.Title); err != nil {
@@ -39,7 +40,29 @@ func (a *App) briefLane(ctx context.Context, l *ledger.Ledger, p config.Project,
 	}
 	req.BriefReviewer, req.BriefAlts = lane, alts
 	if req.BriefFixed != "" {
-		return req, checkBriefFixed(l, req.BriefFixed, req.Prompt)
+		if err := checkBriefFixed(l, req.BriefFixed, req.Prompt); err != nil {
+			return req, err
+		}
+	}
+	return supersedesLink(l, req)
+}
+
+// supersedesLink fills the link from a run to the stopped task it replaces:
+// --supersedes T-n, else the --brief-fixed task. It refuses a task that does
+// not exist or is not stopped.
+func supersedesLink(l *ledger.Ledger, req flow.Request) (flow.Request, error) {
+	if req.Supersedes == "" {
+		req.Supersedes = req.BriefFixed
+	}
+	if req.Supersedes == "" {
+		return req, nil
+	}
+	task, err := l.Task(req.Supersedes)
+	if err != nil {
+		return req, fmt.Errorf("--supersedes %s: %w", req.Supersedes, err)
+	}
+	if task.Status != "stopped" {
+		return req, fmt.Errorf("--supersedes %s: the task is %s, not stopped", req.Supersedes, task.Status)
 	}
 	return req, nil
 }

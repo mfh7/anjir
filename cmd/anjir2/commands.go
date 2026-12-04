@@ -162,6 +162,7 @@ type runFlags struct {
 	rEffort                *string
 	overCap                *bool
 	briefFixed             *string
+	supersedes             *string
 	briefOnly              *bool
 	fixHold                *bool
 	decision               *string
@@ -191,6 +192,7 @@ func newRunFlagSet() (*flag.FlagSet, *runFlags) {
 	f.rEffort = fs.String("reviewer-effort", "", "reviewer effort (reviewed tier; on a one-shot with --decision: the brief round only)")
 	f.overCap = fs.Bool("reviewer-over-cap", false, "keep the chosen reviewer lane even over its max_changed_lines cap (needs --decision)")
 	f.briefFixed = fs.String("brief-fixed", "", "the stopped task (T-n) whose blocking brief gaps this brief answers; the brief review is skipped")
+	f.supersedes = fs.String("supersedes", "", "the stopped task (T-n) this run replaces; --brief-fixed T-n sets the same link")
 	f.briefOnly = fs.Bool("brief-only", false, "run only the brief round: no writer starts; a round that does not block closes the task, a blocking one stops it for a --brief-fixed launch")
 	f.fixHold = fs.Bool("fix-hold", false, "hold the review fix for an architect note, at most 10 minutes")
 	f.decision = fs.String("decision", "", "decision (D-n) that names the harness, model and effort overrides; required when any of them is given")
@@ -222,7 +224,7 @@ func childArgv(name string, fs *flag.FlagSet, pos []string) []string {
 }
 
 // runUsageLine is the run command's usage text.
-const runUsageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--new a/,b.go] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--reviewer-over-cap] [--brief-fixed T-n] [--brief-only] [--fix-hold] [--decision D-n] [--quota-ok D-n] [--size-ok D-n] [--detach] [--no-board] [--no-watchdog] [--no-notify]`
+const runUsageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--new a/,b.go] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--reviewer-over-cap] [--brief-fixed T-n] [--supersedes T-n] [--brief-only] [--fix-hold] [--decision D-n] [--quota-ok D-n] [--size-ok D-n] [--detach] [--no-board] [--no-watchdog] [--no-notify]`
 
 // overCapNeedsDecision is run's refusal of --reviewer-over-cap without a
 // decision; a brief check reports the same text.
@@ -232,6 +234,18 @@ const overCapNeedsDecision = "run: --reviewer-over-cap needs --decision D-n that
 // answered brief skips the one round --brief-only runs. A brief check reports
 // the same text.
 const briefOnlyWithFixed = "run: --brief-only and --brief-fixed do not go together: --brief-fixed skips the brief round"
+
+// supersedesWithFixed is run's refusal of --supersedes and --brief-fixed that
+// name different tasks: a run replaces one stopped task. A brief check reports
+// the same text.
+const supersedesWithFixed = "run: --supersedes and --brief-fixed name different tasks: a run replaces one stopped task"
+
+// supersedesOther reports whether --supersedes and --brief-fixed are both given
+// and name different tasks.
+func supersedesOther(f *runFlags) bool {
+	s, b := strings.TrimSpace(*f.supersedes), strings.TrimSpace(*f.briefFixed)
+	return s != "" && b != "" && s != b
+}
 
 // runArgs is a parsed run command line: the flag set and its values, the
 // positional words, the task, and the three lists the flags name.
@@ -315,6 +329,9 @@ func startRun(ctx context.Context, args []string) (string, error) {
 	if *f.briefOnly && strings.TrimSpace(*f.briefFixed) != "" {
 		return "", errors.New(briefOnlyWithFixed)
 	}
+	if supersedesOther(f) {
+		return "", errors.New(supersedesWithFixed)
+	}
 	overCapDecision := ""
 	if *f.overCap {
 		overCapDecision = *f.decision
@@ -332,6 +349,7 @@ func startRun(ctx context.Context, args []string) (string, error) {
 		Reviewer:        flow.Lane{Harness: *f.rHarness, Model: *f.rModel, Effort: *f.rEffort},
 		ReviewerOverCap: overCapDecision,
 		BriefFixed:      *f.briefFixed,
+		Supersedes:      strings.TrimSpace(*f.supersedes),
 		BriefOnly:       *f.briefOnly,
 		FixHold:         *f.fixHold,
 		Scope:           r.scope,

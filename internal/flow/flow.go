@@ -192,6 +192,10 @@ type Request struct {
 	BriefAlts []Lane
 	// BriefFixed names the stopped task whose brief gaps this run answers.
 	BriefFixed string
+	// Supersedes names the stopped task this run replaces (run --supersedes,
+	// or the --brief-fixed task). The run records it as its supersedes event.
+	// Empty means none.
+	Supersedes string
 	// BriefOnly ends the task after its brief round: no writer starts, and a
 	// round that does not block closes the task (run --brief-only).
 	BriefOnly bool

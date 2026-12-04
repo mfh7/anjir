@@ -135,5 +135,8 @@ func briefParse(words []string) (app.BriefLaunch, []error) {
 	if *r.f.briefOnly && strings.TrimSpace(*r.f.briefFixed) != "" {
 		errs = append(errs, errors.New(briefOnlyWithFixed))
 	}
+	if supersedesOther(r.f) {
+		errs = append(errs, errors.New(supersedesWithFixed))
+	}
 	return l, errs
 }

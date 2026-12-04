@@ -81,6 +81,14 @@ func Summary(w io.Writer, t ledger.Task, runs []ledger.Run, events []ledger.Even
 			break
 		}
 	}
+	for _, event := range events {
+		if event.Kind == "supersedes" {
+			if _, err := fmt.Fprintf(w, "Supersedes: %s\n", event.Line); err != nil {
+				return err
+			}
+			break
+		}
+	}
 	if t.Decision != 0 {
 		if _, err := fmt.Fprintf(w, "Decision: D-%d\n", t.Decision); err != nil {
 			return err

@@ -82,15 +82,21 @@ func requiredLine(names []string) string {
 	return "required tests: " + strings.Join(names, ", ")
 }
 
-// noteStart records the tier line, then the required names when given.
+// noteStart records the tier line, then the required names when given, then
+// the stopped task the run replaces when given.
 func noteStart(note func(kind, line string) error, r Request) error {
 	if err := note("tier", r.tierLine()); err != nil {
 		return err
 	}
-	if len(r.RequiredTests) == 0 {
+	if len(r.RequiredTests) > 0 {
+		if err := note("required", requiredLine(r.RequiredTests)); err != nil {
+			return err
+		}
+	}
+	if r.Supersedes == "" {
 		return nil
 	}
-	return note("required", requiredLine(r.RequiredTests))
+	return note("supersedes", r.Supersedes)
 }
 
 // validateRulesAndRequired checks the text rules and the required tests.
