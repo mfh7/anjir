@@ -21,8 +21,9 @@
 # A seat with only a model or only a harness of its own keeps it and takes the first such
 # entry with that model or harness. The writer and reviewer roles keep the project roster.
 # brief-reviewer sets no does: it only chooses the lane of every run's brief round, on every
-# tier and independent of the run's reviewer (never the writer's model); the round's prompt
-# stays the run's reviewer seat's. With no lane left the brief round has no reviewer.
+# tier and independent of the run's reviewer (never the brief author's model: the setting
+# seat.architect.model when set, else the writer's); the round's prompt stays the run's
+# reviewer seat's. With no lane left the brief round has no reviewer.
 #
 # [language] seats is the language every seat writes in. A project may override it
 # in .anjir2/project.toml; the value is 1 to 40 letters, spaces and hyphens.

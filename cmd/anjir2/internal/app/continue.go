@@ -89,8 +89,9 @@ func (a *App) Continue(ctx context.Context, repo, id string, dryRun bool, lane f
 }
 
 // continueOptions resolves the reviewer lane change of a continue, and refuses
-// one that no decision backs or that runs the writer's model. On a tier other
-// than reviewed the flags name the brief round's lane (flow.applyReviewerLane):
+// one that no decision backs or that runs the writer's model, or for the brief
+// round the brief author's (briefSkip). On a tier other than reviewed the flags
+// name the brief round's lane (flow.applyReviewerLane):
 // that lane is filled and model-checked against the brief-reviewer seat, falls
 // back in that seat's order, and its alternatives are that seat's order as
 // briefSeatLane builds them. The decision check and the Claude home stay the
@@ -117,10 +118,14 @@ func (a *App) continueOptions(ctx context.Context, l *ledger.Ledger, p config.Pr
 	}
 	worker := flow.Lane{Harness: stored.Harness, Model: stored.Model, Effort: stored.Effort}
 	laneSeat, fallback := reviewerSeat, lanekeys.OtherLanes(p.Roster, worker)
+	skip := skippedLane{lane: worker}
 	bseat, brief := p.Seat(briefReviewerSeat)
 	brief = brief && lanekeys.FirstSet(stored.Tier, flow.TierOneShot) != flow.TierReviewed
 	if brief {
-		bl, err := a.seatCandidates(ctx, l, p, bseat, p.Role(config.RoleReviewer), "", flow.Lane{}, nil, &worker, time.Now(), home)
+		if skip, err = briefSkip(l, worker); err != nil {
+			return flow.ContinueOptions{}, err
+		}
+		bl, err := a.seatCandidates(ctx, l, p, bseat, p.Role(config.RoleReviewer), "", flow.Lane{}, nil, &skip.lane, time.Now(), home)
 		if err != nil && !noLaneLeft(err) {
 			return flow.ContinueOptions{}, err
 		}
@@ -133,9 +138,9 @@ func (a *App) continueOptions(ctx context.Context, l *ledger.Ledger, p config.Pr
 	if err != nil {
 		return flow.ContinueOptions{}, err
 	}
-	if lanekeys.SameModel(worker, resolved) {
+	if lanekeys.SameModel(skip.lane, resolved) {
 		if brief {
-			return flow.ContinueOptions{}, fmt.Errorf("the brief reviewer must run a different model than the writer (%s)", laneName(worker))
+			return flow.ContinueOptions{}, fmt.Errorf("the brief reviewer must run a different model than %s (%s)", skip.who, skip.label)
 		}
 		writerSeat := stored.Seat
 		if writerSeat == "" {

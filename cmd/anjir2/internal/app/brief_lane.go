@@ -194,13 +194,13 @@ func briefClaimHeld(l *ledger.Ledger, id string) (bool, error) {
 // lane the request already holds (given: a one-shot run's flags) is kept.
 // Otherwise the seat's own lane (its seat.brief-reviewer.* settings or its
 // project table) comes first, else the first entry of its built-in order whose
-// harness is installed, whose model is not the writer's and not inside a
+// harness is installed, whose model is not the one briefSkip names and not inside a
 // not_during window, and whose quota check passes (seatCandidates), judged on
 // the lane that launches. The alternatives, for a brief round whose provider
 // blocks it, are the rest of that order, never the run reviewer's lanes. A
 // claude lane's quota is read in the Claude home of the run's reviewer seat,
 // whose profile the brief pane runs with. With no lane left (the seat's
-// refusal, no quota, or the writer's model) the brief round has no reviewer:
+// refusal, no quota, or only that model left) the brief round has no reviewer:
 // the reason goes to stderr, the run still starts and the flow records the
 // skip. Any other error (a ledger read, an unknown actor) is returned.
 func (a *App) briefSeatLane(ctx context.Context, l *ledger.Ledger, p config.Project, worker flow.Lane, reviewerSeat string, given flow.Lane) (flow.Lane, []flow.Lane, error) {
@@ -212,14 +212,18 @@ func (a *App) briefSeatLane(ctx context.Context, l *ledger.Ledger, p config.Proj
 	if err != nil {
 		return given, nil, err
 	}
-	bl, err := a.seatCandidates(ctx, l, p, bseat, p.Role(config.RoleReviewer), "", flow.Lane{}, nil, &worker, time.Now(), home)
+	skip, err := briefSkip(l, worker)
+	if err != nil {
+		return given, nil, err
+	}
+	bl, err := a.seatCandidates(ctx, l, p, bseat, p.Role(config.RoleReviewer), "", flow.Lane{}, nil, &skip.lane, time.Now(), home)
 	lane, actor := given, given.Actor
 	if err == nil && given == (flow.Lane{}) {
 		lane, actor, err = a.fillFrom(true, func() (flow.Lane, string, error) {
 			return a.fillLaneFallback(ctx, l, p, bl.preset, bseat.Name, "", bl.lanes, bl.lanes, home, bl.none)
 		})
-		if err == nil && (lane.Harness == "" || lanekeys.SameModel(worker, lane)) {
-			err = &seatRefusal{fmt.Sprintf("seat %q has no lane on a model other than the writer's (%s)", bseat.Name, laneName(worker))}
+		if err == nil && (lane.Harness == "" || lanekeys.SameModel(skip.lane, lane)) {
+			err = &seatRefusal{fmt.Sprintf("seat %q has no lane on a model other than %s's (%s)", bseat.Name, skip.who, skip.label)}
 		}
 	}
 	if err != nil && !noLaneLeft(err) {
@@ -234,6 +238,31 @@ func (a *App) briefSeatLane(ctx context.Context, l *ledger.Ledger, p config.Proj
 	}
 	lane.Actor = actor
 	return lane, briefAlts(bl.lanes, lane), nil
+}
+
+// briefAuthorKey is the setting that names the model of the briefs' author,
+// the architect seat (D-1971).
+const briefAuthorKey = "seat.architect.model"
+
+// skippedLane is the model the brief round never runs on, with the words that
+// name it in a refusal.
+type skippedLane struct {
+	lane  flow.Lane
+	who   string
+	label string
+}
+
+// briefSkip is the model the brief round skips: the brief author's, the
+// setting seat.architect.model when it is set, else the writer's lane.
+func briefSkip(l *ledger.Ledger, worker flow.Lane) (skippedLane, error) {
+	m, ok, err := l.Setting(briefAuthorKey)
+	if err != nil {
+		return skippedLane{}, err
+	}
+	if m = strings.TrimSpace(m); ok && m != "" {
+		return skippedLane{lane: flow.Lane{Model: m}, who: "the brief author", label: m + ", " + briefAuthorKey}, nil
+	}
+	return skippedLane{lane: worker, who: "the writer", label: laneName(worker)}, nil
 }
 
 // briefAlts are the brief round's alternatives: the seat's filtered order

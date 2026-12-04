@@ -107,15 +107,19 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 		if err != nil {
 			return req, err
 		}
-		brief, briefActor, err := a.fillLaneFallback(ctx, l, p, req.Reviewer, reviewerSeat, "", nil, lanekeys.OtherLanes(p.Roster, worker), rhome, func() error {
+		skip, err := briefSkip(l, worker)
+		if err != nil {
+			return req, err
+		}
+		brief, briefActor, err := a.fillLaneFallback(ctx, l, p, req.Reviewer, reviewerSeat, "", nil, lanekeys.OtherLanes(p.Roster, skip.lane), rhome, func() error {
 			return fmt.Errorf("reviewed tier needs a reviewer: set %q (the old key reviewer.harness still works), pass --reviewer-harness, or add a roster lane that differs from %s",
 				"anjir2 set seat."+reviewerSeat+".harness <name>", laneName(worker))
 		})
 		if err != nil {
 			return req, err
 		}
-		if lanekeys.SameModel(worker, brief) {
-			return req, fmt.Errorf("the brief reviewer must run a different model than the writer (%s)", laneName(worker))
+		if lanekeys.SameModel(skip.lane, brief) {
+			return req, fmt.Errorf("the brief reviewer must run a different model than %s (%s)", skip.who, skip.label)
 		}
 		if err := checkSeatModels(p, reviewerSeat, brief); err != nil {
 			return req, err
