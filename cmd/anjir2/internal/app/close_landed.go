@@ -85,6 +85,7 @@ func (a *App) CloseLanded(repo, taskID, rev, reason string) (string, error) {
 	if err := l.SetStatus(taskID, "done"); err != nil {
 		return "", err
 	}
+	a.closeHandPanes(l, repo, taskID)
 	if err := a.closeScratch(repo, taskID); err != nil {
 		return "", err
 	}

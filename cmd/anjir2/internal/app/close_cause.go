@@ -37,6 +37,7 @@ func (a *App) CloseWithCause(repo, taskID, cause, reason string) error {
 	if err := l.CloseStoppedWithCause(taskID, cause, reason); err != nil {
 		return err
 	}
+	a.closeHandPanes(l, repo, taskID)
 	return a.closeScratch(repo, taskID)
 }
 

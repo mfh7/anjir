@@ -81,6 +81,9 @@ func (a *App) Continue(ctx context.Context, repo, id string, dryRun bool, lane f
 	if err != nil {
 		return err
 	}
+	if !dryRun {
+		a.closeLandedHandPanes(l, repo, id)
+	}
 	fmt.Fprintln(w, line)
 	return nil
 }

@@ -201,7 +201,7 @@ func (a *App) endHandRuns(l *ledger.Ledger, repo, task string) (int, error) {
 		if pane == "" {
 			continue
 		}
-		if err := hc.ClosePane(context.Background(), pane); err != nil {
+		if err := closeHandPane(hc, pane); err != nil {
 			fmt.Fprintf(a.stderr(), "anjir2: warning: close pane %s (hand run of %s): %v\n", pane, task, err)
 		}
 	}
@@ -293,11 +293,13 @@ func (a *App) closeTask(repo, taskID, reason string) error {
 		return err
 	}
 	if done {
+		a.closeHandPanes(l, repo, taskID)
 		return nil
 	}
 	if err := l.CloseTask(taskID, reason); err != nil {
 		return err
 	}
+	a.closeHandPanes(l, repo, taskID)
 	return a.closeScratch(repo, taskID)
 }
 

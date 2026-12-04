@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"regexp"
+	"time"
 )
 
 // promptFileWord matches the word herdr.RunCommand writes for an argument it
@@ -20,6 +21,14 @@ func ExpandPromptFiles(cmd string) string {
 		}
 	}
 	return cmd
+}
+
+// SetHandPaneCloseTimeout replaces the bound of one hand-pane close for a test
+// of package app_test, and returns the function that restores it.
+func SetHandPaneCloseTimeout(d time.Duration) (restore func()) {
+	old := handPaneCloseTimeout
+	handPaneCloseTimeout = d
+	return func() { handPaneCloseTimeout = old }
 }
 
 // SetFreeBytes replaces the free-space reader of the disk guard for a test of
