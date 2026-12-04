@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/briefcheck"
+	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
@@ -30,16 +31,16 @@ func BriefReviewLine(repo, id string, runErr error) BriefLine {
 	if id == "" {
 		return briefcheck.Line{Tag: briefcheck.TagWarn, Text: "review: not run: " + errLine(runErr)}
 	}
-	verdict, status, err := briefVerdict(repo, id)
+	verdict, status, pass, err := briefVerdict(repo, id)
 	if err != nil {
 		return briefcheck.Line{Tag: briefcheck.TagWarn, Text: fmt.Sprintf("review: %s: %s", id, errLine(err))}
 	}
 	reason := strings.TrimPrefix(verdict, "brief: ")
 	switch {
 	case verdict == "brief: OK" && status == "closed" && runErr == nil:
-		return briefcheck.Line{Tag: briefcheck.TagOK, Text: fmt.Sprintf("review: OK (%s, closed; the launch still runs its own brief round)", id)}
+		return briefcheck.Line{Tag: briefcheck.TagOK, Text: fmt.Sprintf("review: OK (%s, closed; %s)", id, pass)}
 	case verdict == "brief: OK" && status == "closed":
-		return briefcheck.Line{Tag: briefcheck.TagOK, Text: fmt.Sprintf("review: OK (%s, closed: %s; the launch still runs its own brief round)", id, errLine(runErr))}
+		return briefcheck.Line{Tag: briefcheck.TagOK, Text: fmt.Sprintf("review: OK (%s, closed: %s; %s)", id, errLine(runErr), pass)}
 	case verdict == "brief: OK":
 		return briefcheck.Line{Tag: briefcheck.TagWarn, Text: fmt.Sprintf("review: OK, but %s is %s, not closed (%s); %s", id, status, errLine(runErr), closeHint(id, status))}
 	case strings.HasPrefix(verdict, "brief: blocking") && status == "stopped":
@@ -71,20 +72,21 @@ func errLine(err error) string {
 }
 
 // briefVerdict is the newest brief verdict line of task id, or "" when it has
-// none, and the task's status.
-func briefVerdict(repo, id string) (string, string, error) {
+// none, the task's status, and what a launch of the same brief does: skip its
+// brief round when the pass of id is stored, else run it.
+func briefVerdict(repo, id string) (string, string, string, error) {
 	l, err := ledger.OpenReadOnly(filepath.Join(repo, ledgerPath))
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	defer l.Close()
 	task, err := l.Task(id)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	events, err := l.Events(id)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	verdict := ""
 	for _, ev := range events {
@@ -92,5 +94,11 @@ func briefVerdict(repo, id string) (string, string, error) {
 			verdict = ev.Line
 		}
 	}
-	return verdict, task.Status, nil
+	pass := "a launch of the same brief skips its own brief round"
+	if stored, err := flow.BriefPassStored(l, id); err != nil {
+		pass = "the pass is not stored: " + errLine(err) + "; the launch runs its own brief round"
+	} else if !stored {
+		pass = "the pass is not stored; the launch runs its own brief round"
+	}
+	return verdict, task.Status, pass, nil
 }

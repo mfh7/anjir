@@ -2,6 +2,9 @@ package flow
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -9,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/assets"
+	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
 // briefSeat is no seat of the project, so a resume never reads the brief round
@@ -29,6 +33,35 @@ const briefFixedTTL = 100 * 365 * 24 * time.Hour
 // single-use.
 func BriefFixedKey(id string) string { return "brief-fixed:" + id }
 
+// BriefPassedKey is the setting that names the brief-only task whose brief
+// round passed this prompt and scope, the two inputs the round reviews: a
+// launch with the same both skips its own round. Each field is written as
+// <byte length>:<bytes>, prompt first, so no two inputs share a key.
+func BriefPassedKey(prompt string, scope []string) string {
+	h := sha256.New()
+	fmt.Fprintf(h, "%d:%s", len(prompt), prompt)
+	for _, s := range scope {
+		fmt.Fprintf(h, "%d:%s", len(s), s)
+	}
+	return "brief-passed:" + hex.EncodeToString(h.Sum(nil))
+}
+
+// BriefPassStored reports whether the pass of brief-only task id is stored:
+// the key of its stored request names id. A task without a stored request has
+// no pass.
+func BriefPassStored(l *ledger.Ledger, id string) (bool, error) {
+	raw, _, ok, err := l.TaskRequest(id)
+	if err != nil || !ok {
+		return false, err
+	}
+	var r Request
+	if err := json.Unmarshal([]byte(raw), &r); err != nil {
+		return false, fmt.Errorf("decode the request of %s: %w", id, err)
+	}
+	got, ok, err := l.Setting(BriefPassedKey(r.Prompt, r.Scope))
+	return ok && got == id, err
+}
+
 // briefNotice prints the brief review's one notice line; a test replaces it.
 var briefNotice = func(line string) { fmt.Fprintln(os.Stderr, line) }
 
@@ -46,6 +79,13 @@ func briefReview(ctx context.Context, d Deps, t *taskState) error {
 		}
 		briefNotice(briefSkipNotice)
 		return note("verdict", "brief: skipped, no reviewer on another model")
+	}
+	if !t.req.BriefOnly {
+		// A failed read is no pass: the round runs as it would without one.
+		if id, ok, err := d.Ledger.Setting(BriefPassedKey(t.req.Prompt, t.req.Scope)); err == nil && ok && id != "" {
+			briefNotice("brief review skipped: the same brief passed the brief round of " + id)
+			return note("verdict", "brief: skipped, passed in "+id)
+		}
 	}
 	s := reviewStep{
 		id:     t.id,

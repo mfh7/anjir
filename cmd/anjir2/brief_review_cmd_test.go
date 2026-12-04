@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
@@ -54,8 +56,15 @@ func TestBriefReviewArgs(t *testing.T) {
 
 // fakeReview replaces the review run: it records the args, writes the given
 // verdict and status for a new task in the repository's ledger and returns its
-// ID, or returns runErr with no task when verdict is "-".
+// ID, or returns runErr with no task when verdict is "-". It stores no pass.
 func fakeReview(t *testing.T, repo, verdict, status string, runErr error) *[]string {
+	t.Helper()
+	return fakeReviewPass(t, repo, verdict, status, runErr, false)
+}
+
+// fakeReviewPass is fakeReview that, with store, also stores the task's
+// request and its pass, as a passing brief-only round does.
+func fakeReviewPass(t *testing.T, repo, verdict, status string, runErr error, store bool) *[]string {
 	t.Helper()
 	var got []string
 	old := briefReviewRun
@@ -84,6 +93,19 @@ func fakeReview(t *testing.T, repo, verdict, status string, runErr error) *[]str
 				t.Fatal(err)
 			}
 		}
+		if store {
+			r := flow.Request{Prompt: args[len(args)-1], Scope: []string{"a.go"}}
+			raw, err := json.Marshal(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := l.SetTaskRequest(id, string(raw), ""); err != nil {
+				t.Fatal(err)
+			}
+			if err := l.SetSetting(flow.BriefPassedKey(r.Prompt, r.Scope), id); err != nil {
+				t.Fatal(err)
+			}
+		}
 		return id, runErr
 	}
 	return &got
@@ -97,9 +119,9 @@ func TestBriefCheckReview(t *testing.T) {
 		code                  int
 		want                  string
 	}{
-		{"ok", "brief: OK", "closed", nil, 0, "ok    review: OK (T-1, closed; the launch still runs its own brief round)"},
+		{"ok", "brief: OK", "closed", nil, 0, "ok    review: OK (T-1, closed; the pass is not stored; the launch runs its own brief round)"},
 		{"ok closed, tree left", "brief: OK", "closed", errors.New("task T-1 closed, worktree /w not removed: busy"), 0,
-			"ok    review: OK (T-1, closed: task T-1 closed, worktree /w not removed: busy; the launch still runs its own brief round)"},
+			"ok    review: OK (T-1, closed: task T-1 closed, worktree /w not removed: busy; the pass is not stored; the launch runs its own brief round)"},
 		{"ok not closed", "brief: OK", "stopped", errors.New("record the brief-only close: busy"), 0,
 			`warn  review: OK, but T-1 is stopped, not closed (record the brief-only close: busy); close it with anjir2 close T-1 "<reason>"`},
 		{"blocking", "brief: blocking: no cancel path", "stopped", errors.New("brief gaps"), 1,
@@ -126,6 +148,45 @@ func TestBriefCheckReview(t *testing.T) {
 			}
 			if a := *args; len(a) < 2 || a[len(a)-1] != text || !slices.Contains(a, "--brief-only") {
 				t.Errorf("review args = %q, want --brief-only and the brief's text as the task", a)
+			}
+		})
+	}
+}
+
+// TestBriefCheckReviewPassStored: the OK line says a launch skips its brief
+// round only when the pass row names the task; a pass whose save failed leaves
+// the stored request without that row.
+func TestBriefCheckReviewPassStored(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		lost bool
+		want string
+	}{
+		{"stored", false, "ok    review: OK (T-1, closed; a launch of the same brief skips its own brief round)\n"},
+		{"save failed", true, "ok    review: OK (T-1, closed; the pass is not stored; the launch runs its own brief round)\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := briefRepo(t)
+			path, _ := selfBrief(t, "")
+			fakeReviewPass(t, repo, "brief: OK", "closed", nil, true)
+			if tc.lost {
+				run := briefReviewRun
+				briefReviewRun = func(ctx context.Context, args []string) (string, error) {
+					id, err := run(ctx, args)
+					l, lerr := ledger.Open(filepath.Join(repo, ".anjir2", "ledger.db"))
+					if lerr != nil {
+						t.Fatal(lerr)
+					}
+					defer l.Close()
+					if lerr := l.SetSetting(flow.BriefPassedKey(args[len(args)-1], []string{"a.go"}), ""); lerr != nil {
+						t.Fatal(lerr)
+					}
+					return id, err
+				}
+			}
+			code, out, errOut := executeBoth(t, "brief", "check", "--review", path)
+			if code != 0 || !strings.Contains(out, tc.want) {
+				t.Fatalf("exit %d, stdout lacks %q:\n%s\nstderr:\n%s", code, tc.want, out, errOut)
 			}
 		})
 	}
