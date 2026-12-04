@@ -86,6 +86,7 @@ func (a *App) CloseLanded(repo, taskID, rev, reason string) (string, error) {
 		return "", err
 	}
 	a.closeHandPanes(l, repo, taskID)
+	a.closeSuperseded(l, repo, taskID)
 	if err := a.closeScratch(repo, taskID); err != nil {
 		return "", err
 	}

@@ -49,6 +49,7 @@ func (a *App) Resume(ctx context.Context, repo, id string) (string, error) {
 	if finishedByThisResume(l, id, before, beforeErr) {
 		a.notifyResultIn(ctx, hc, l, repo, id)
 		a.closeLandedHandPanes(l, repo, id)
+		a.closeSuperseded(l, repo, id)
 	}
 	return id, err
 }
