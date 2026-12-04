@@ -17,6 +17,14 @@ const questionsHeading = "## Brief questions"
 // maxQuestion is the highest answer number the section may hold.
 const maxQuestion = 10
 
+// gapsHeading is the heading of the Gap checks section, as the shipped
+// architect skill names it (its item 16).
+const gapsHeading = "## Gap checks"
+
+// maxGap is the number of gap patterns the section answers: contract,
+// boundaries, reach, ripple and pins.
+const maxGap = 5
+
 // answerStart matches the start of an answer: a number of one or two digits,
 // then a space, a dot, a closing paren or a colon.
 var answerStart = regexp.MustCompile(`^(\d{1,2})[ .):]`)
@@ -25,12 +33,13 @@ var answerStart = regexp.MustCompile(`^(\d{1,2})[ .):]`)
 // launch the brief's one `anjir2 run` line names, and ok: ok is true only when
 // that line was read whole and its flags parsed, so the checks that read the
 // repository have a line to work with. Those checks run in the app layer, after
-// this one. The lines come in a fixed order: questions, launch, tmp, scope,
-// tests, pins, acceptance.
+// this one. The lines come in a fixed order: questions, gaps, launch, tmp,
+// scope, tests, pins, acceptance.
 func Check(text []byte, parse Parser) (Report, Launch, bool) {
 	lines := splitLines(text)
 	rep := Report{SHA: sum(text)}
 	rep.Lines = append(rep.Lines, checkQuestions(lines)...)
+	rep.Lines = append(rep.Lines, checkGaps(lines)...)
 	read, l, ok := readLaunch(lines, parse)
 	rep.Lines = append(rep.Lines, read...)
 	rep.Lines = append(rep.Lines, TmpLines(lines)...)
@@ -46,35 +55,47 @@ func splitLines(text []byte) []string {
 // checkQuestions checks the Brief questions section: ten answers, numbered 1
 // to 10, each with text.
 func checkQuestions(lines []string) []Line {
-	answers, found := questionAnswers(lines)
+	return checkSection(lines, questionsHeading, maxQuestion, "questions")
+}
+
+// checkGaps checks the Gap checks section: five answers, numbered 1 to 5, each
+// with text, counted as checkQuestions counts the Brief questions.
+func checkGaps(lines []string) []Line {
+	return checkSection(lines, gapsHeading, maxGap, "gaps")
+}
+
+// checkSection checks one numbered section: answers 1 to max, each once and
+// with text. Every line starts with key.
+func checkSection(lines []string, heading string, max int, key string) []Line {
+	answers, found := sectionAnswers(lines, heading)
 	if !found {
-		return []Line{{Tag: tagFail, Text: `questions: no "` + questionsHeading + `" section`}}
+		return []Line{{Tag: tagFail, Text: key + `: no "` + heading + `" section`}}
 	}
 	var out []Line
 	seen := map[int]bool{}
 	for _, a := range answers {
 		switch {
-		case a.number < 1 || a.number > maxQuestion:
+		case a.number < 1 || a.number > max:
 			out = append(out, Line{Tag: tagFail,
-				Text: fmt.Sprintf("questions: answer %d is outside 1..%d", a.number, maxQuestion)})
+				Text: fmt.Sprintf("%s: answer %d is outside 1..%d", key, a.number, max)})
 		case seen[a.number]:
 			out = append(out, Line{Tag: tagFail,
-				Text: fmt.Sprintf("questions: answer %d is numbered twice", a.number)})
+				Text: fmt.Sprintf("%s: answer %d is numbered twice", key, a.number)})
 		}
 		seen[a.number] = true
 		if strings.TrimSpace(a.text) == "" {
 			out = append(out, Line{Tag: tagFail,
-				Text: fmt.Sprintf("questions: answer %d has no text", a.number)})
+				Text: fmt.Sprintf("%s: answer %d has no text", key, a.number)})
 		}
 	}
-	for n := 1; n <= maxQuestion; n++ {
+	for n := 1; n <= max; n++ {
 		if !seen[n] {
 			out = append(out, Line{Tag: tagFail,
-				Text: fmt.Sprintf("questions: answer %d is missing", n)})
+				Text: fmt.Sprintf("%s: answer %d is missing", key, n)})
 		}
 	}
 	if len(out) == 0 {
-		return []Line{{Tag: tagOK, Text: fmt.Sprintf("questions: %d answers", maxQuestion)}}
+		return []Line{{Tag: tagOK, Text: fmt.Sprintf("%s: %d answers", key, max)}}
 	}
 	return out
 }
@@ -103,16 +124,21 @@ type questionAnswer struct {
 	text   string
 }
 
-// questionAnswers reads the answers of the Brief questions section. The
+// questionAnswers reads the answers of the Brief questions section.
+func questionAnswers(lines []string) ([]questionAnswer, bool) {
+	return sectionAnswers(lines, questionsHeading)
+}
+
+// sectionAnswers reads the answers of the numbered section under heading. The
 // section runs from its heading to the next heading or the end of the file;
 // a line indented by a space or a tab continues the answer above it. found is
 // false when the section is absent. The heading is the whole line, exactly as
-// the shipped manager skill writes it, so an indented or decorated line is not
+// the shipped skills write it, so an indented or decorated line is not
 // the section; a CRLF file's trailing \r is the line ending, not the heading.
-func questionAnswers(lines []string) (answers []questionAnswer, found bool) {
+func sectionAnswers(lines []string, heading string) (answers []questionAnswer, found bool) {
 	start := -1
 	for i, line := range lines {
-		if isQuestionsHeading(line) {
+		if strings.TrimSuffix(line, "\r") == heading {
 			start = i
 			break
 		}

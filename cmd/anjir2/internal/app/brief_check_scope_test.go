@@ -16,11 +16,15 @@ import (
 // holds an estimate under the default ticket cap, so the size check is an ok
 // line.
 func scopeBrief(named, flags string) []byte {
-	answers := "## Brief questions\n\n" +
+	answers := gapsSection + "## Brief questions\n\n" +
 		"1 Goal: one\n2 Order: two\n3 Errors: three\n4 Change: four\n5 Tests: five\n" +
 		"6 Scope: " + named + "\n7 Pins: seven\n8 Size: eight\n9 Risks: nine\n10 Acceptance: ten\n"
 	return []byte(answers + sizeSection + "\n## Pins\n\nnone quoted\n\nanjir2 run \"do it\" " + flags + "\n")
 }
+
+// gapsSection is a Gap checks section with its five answers, so the gaps check
+// is an ok line.
+const gapsSection = "## Gap checks\n\n1 Contract: one\n2 Boundaries: two\n3 Reach: three\n4 Ripple: four\n5 Pins: five\n\n"
 
 // sizeSection is a size section whose estimate sits under the default ticket
 // cap, so a check of it is an ok line.

@@ -12,9 +12,21 @@ import (
 	"testing"
 )
 
-// briefQuestions is a Brief questions section with ten answers. Answer 6 names
-// the launch line's --scope path, as the launch cross-check asks.
-const briefQuestions = `## Brief questions
+// gapChecks is a Gap checks section with its five answers.
+const gapChecks = `## Gap checks
+
+1 Contract: one
+2 Boundaries: two
+3 Reach: three
+4 Ripple: four
+5 Pins: five
+
+`
+
+// briefQuestions is gapChecks and a Brief questions section with ten answers.
+// Answer 6 names the launch line's --scope path, as the launch cross-check
+// asks.
+const briefQuestions = gapChecks + `## Brief questions
 
 1 Goal: one
 2 Order: two
@@ -96,6 +108,7 @@ func TestBriefCheckCleanExitsZero(t *testing.T) {
 	for _, want := range []string{
 		"brief: " + path + " sha256 ",
 		"ok    questions: 10 answers",
+		"ok    gaps: 5 answers",
 		`ok    pins: "package a" is in no test file`,
 		"ok    tmp: no line names a shared temp path",
 		"brief check: no findings, no warnings",
@@ -106,6 +119,31 @@ func TestBriefCheckCleanExitsZero(t *testing.T) {
 	}
 	if errOut != "" {
 		t.Errorf("stderr = %q, want empty", errOut)
+	}
+}
+
+// TestBriefCheckGapsMissing: a brief that passes every other check but has no
+// Gap checks section, or one answer short, exits 1 with one gaps line.
+func TestBriefCheckGapsMissing(t *testing.T) {
+	for _, tc := range []struct {
+		name, from, to, want string
+	}{
+		{"no section", gapChecks, "", `FAIL  gaps: no "## Gap checks" section`},
+		{"answer missing", "4 Ripple: four\n", "", "FAIL  gaps: answer 4 is missing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			briefRepo(t)
+			path := writeBrief(t, strings.Replace(cleanBriefText(t), tc.from, tc.to, 1))
+			code, out, errOut := executeBoth(t, "brief", "check", path)
+			if code != 1 {
+				t.Fatalf("exit code = %d, want 1\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
+			}
+			for _, want := range []string{tc.want, "ok    questions: 10 answers", "brief check: 1 finding, no warnings"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("stdout lacks %q:\n%s", want, out)
+				}
+			}
+		})
 	}
 }
 
