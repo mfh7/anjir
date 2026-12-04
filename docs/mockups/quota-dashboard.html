@@ -65,9 +65,12 @@
     }
     .selected .frame { border-color: var(--selected); }
     .selected figcaption { color: var(--text); font-weight: bold; }
-    .claude { color: #d7bbf2; }
-    .openai { color: #a5c8ff; }
-    .kenari { color: #87dddf; }
+    .claude { color: #e8866e; }
+    .openai { color: #4cc79f; }
+    .kenari { color: #f2776f; }
+    .glm { color: #6f9dff; }
+    .empty { color: #56627a; }
+    .head { font-weight: bold; }
     .command { color: #d7dee8; }
     .ok { color: #a4e3b3; }
     .stale { color: var(--selected); }
@@ -96,70 +99,125 @@
       </div>
       <p><span class="ok">Green: ok.</span> <span class="stale">Amber: stale (last known reading).</span>
         <span class="waiting">Gray: waiting… (no reading).</span> Below 60 columns, <code>~</code> also marks stale.</p>
+      <p>Provider colors, as in v1's <code>aiquota</code>: <span class="claude">Claude orange</span>, <span class="openai">OpenAI green</span>,
+        <span class="kenari">Kenari red</span>, <span class="glm">GLM blue</span>. Bars and percentages take the provider color; empty cells are faint.</p>
 
       <figure class="selected" id="frame-120">
-        <figcaption id="cap-120">120 columns: the widest row (kenari 1mo) takes 70 columns apart from its bar, leaving 120 − 70 = 50; the cap holds the bar at 30 cells.</figcaption>
-        <pre class="frame" tabindex="0" aria-labelledby="cap-120" style="--columns:120">anjir2 dashboard  <span class="muted">updated 14:08:26 · quota used</span>
+        <figcaption id="cap-120">120 columns: the widest rows (Kenari's rupiah, GLM's 10009/10000) take 37 columns apart from the bar, leaving 120 − 37 = 83; the cap holds the bar at 30 cells.</figcaption>
+        <pre class="frame" tabindex="0" aria-labelledby="cap-120" style="--columns:120">anjir2 dashboard <span class="muted">· quota used</span>
 
-<span class="claude">claude-a</span>     5h   34.2%  <span class="claude">[██████████░░░░░░░░░░░░░░░░░░░░]</span>  api      <span class="ok">ok</span>        resets 16:00 UTC
-             1wk  61.4%  <span class="claude">[██████████████████░░░░░░░░░░░░]</span>                     resets Mon 09:00 UTC
-<span class="claude">claude-b</span>     5h       -  <span class="claude">[░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]</span>  api      <span class="waiting">waiting…</span>
-             1wk      -  <span class="claude">[░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]</span>
-<span class="openai">openai</span>       5h   43.2%  <span class="openai">[█████████████░░░░░░░░░░░░░░░░░]</span>  rollout  <span class="stale">stale</span>     resets 17:00 UTC
-             1wk  70.1%  <span class="openai">[█████████████████████░░░░░░░░░]</span>                     resets Fri 10:00 UTC
-<span class="kenari">kenari-pi-b</span>  5h   19.6%  <span class="kenari">[██████░░░░░░░░░░░░░░░░░░░░░░░░]</span>  api      <span class="ok">ok</span>        resets 15:00 UTC
-             1mo  47.1%  <span class="kenari">[██████████████░░░░░░░░░░░░░░░░]</span>                     resets Dec 1 00:00 UTC
-<span class="command">sample</span>       5h   25.0%  <span class="command">[████████░░░░░░░░░░░░░░░░░░░░░░]</span>  cmd      <span class="ok">ok</span>        resets 16:00 UTC
-             1wk  50.0%  <span class="command">[███████████████░░░░░░░░░░░░░░░]</span>
+<span class="claude head">Claude a - Team 1 (Max 5x)</span>  <span class="muted">updated 14:08:26</span>  <span class="ok">ok</span>
+  5h  [<span class="claude">██</span><span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="claude">  8.0%</span>   3h48m  api
+  1wk [<span class="claude">█████████</span><span class="empty">░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="claude"> 30.0%</span>    4d9h  api
+
+<span class="claude head">Claude b</span>  <span class="waiting">waiting…</span>
+  5h  [<span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]       -       -  api
+  1wk [<span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]       -       -  api
+
+<span class="openai head">OpenAI A - Plus</span>  <span class="muted">updated 14:08:26</span>  <span class="ok">ok</span>
+  5h  [<span class="openai">█████</span><span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="openai"> 17.0%</span>   3h50m  api
+  1wk [<span class="openai">█</span><span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="openai">  3.0%</span>   5d18h  api
+
+<span class="openai head">OpenAI B - Plus (example)</span>  <span class="muted">updated 14:08:26</span>  <span class="stale">stale</span>
+  5h  [<span class="openai">██</span><span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="openai">  6.0%</span>   4h41m  rollout
+  1wk [<span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="openai">  1.0%</span>   6d22h  rollout
+
+<span class="kenari head">Kenari pi - Studio</span>  <span class="muted">updated 14:08:26</span>  <span class="ok">ok</span>
+  1mo [<span class="kenari">██</span><span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="kenari">  7.6%</span>   21d4h  Rp1,108,213
+  1wk [<span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="kenari">  1.2%</span>    5d4h  Rp296,277
+
+<span class="glm head">GLM pi - Lite</span>  <span class="muted">updated 14:08:26</span>  <span class="ok">ok</span>
+  5h  [<span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="glm">  0.0%</span>       -  0/2000
+  1wk [<span class="glm">██████████████████████████████</span>]  <span class="glm">100.0%</span>  13h26m  10009/10000
+
+<span class="command head">sample</span>  <span class="muted">updated 14:08:26</span>  <span class="ok">ok</span>
+  5h  [<span class="command">████████</span><span class="empty">░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="command"> 25.0%</span>   1h52m  cmd
+  1wk [<span class="command">███████████████</span><span class="empty">░░░░░░░░░░░░░░░</span>]  <span class="command"> 50.0%</span>       -  cmd
 
 <span class="muted">1mo: kenari monthly allowance</span>
 <span class="muted">q quit · r read now</span></pre>
       </figure>
       <figure id="frame-100">
-        <figcaption id="cap-100">100 columns: the widest row (kenari 1mo) takes 70 columns apart from its bar, leaving 100 − 70 = 30 cells for the bar.</figcaption>
-        <pre class="frame" tabindex="0" aria-labelledby="cap-100" style="--columns:100">anjir2 dashboard  <span class="muted">updated 14:08:26 · quota used</span>
+        <figcaption id="cap-100">100 columns: the widest rows (Kenari's rupiah, GLM's 10009/10000) take 37 columns apart from the bar, leaving 100 − 37 = 63; the cap holds the bar at 30 cells.</figcaption>
+        <pre class="frame" tabindex="0" aria-labelledby="cap-100" style="--columns:100">anjir2 dashboard <span class="muted">· quota used</span>
 
-<span class="claude">claude-a</span>     5h   34.2%  <span class="claude">[██████████░░░░░░░░░░░░░░░░░░░░]</span>  api      <span class="ok">ok</span>        resets 16:00 UTC
-             1wk  61.4%  <span class="claude">[██████████████████░░░░░░░░░░░░]</span>                     resets Mon 09:00 UTC
-<span class="claude">claude-b</span>     5h       -  <span class="claude">[░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]</span>  api      <span class="waiting">waiting…</span>
-             1wk      -  <span class="claude">[░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]</span>
-<span class="openai">openai</span>       5h   43.2%  <span class="openai">[█████████████░░░░░░░░░░░░░░░░░]</span>  rollout  <span class="stale">stale</span>     resets 17:00 UTC
-             1wk  70.1%  <span class="openai">[█████████████████████░░░░░░░░░]</span>                     resets Fri 10:00 UTC
-<span class="kenari">kenari-pi-b</span>  5h   19.6%  <span class="kenari">[██████░░░░░░░░░░░░░░░░░░░░░░░░]</span>  api      <span class="ok">ok</span>        resets 15:00 UTC
-             1mo  47.1%  <span class="kenari">[██████████████░░░░░░░░░░░░░░░░]</span>                     resets Dec 1 00:00 UTC
-<span class="command">sample</span>       5h   25.0%  <span class="command">[████████░░░░░░░░░░░░░░░░░░░░░░]</span>  cmd      <span class="ok">ok</span>        resets 16:00 UTC
-             1wk  50.0%  <span class="command">[███████████████░░░░░░░░░░░░░░░]</span>
+<span class="claude head">Claude a - Team 1 (Max 5x)</span>  <span class="muted">updated 14:08:26</span>  <span class="ok">ok</span>
+  5h  [<span class="claude">██</span><span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="claude">  8.0%</span>   3h48m  api
+  1wk [<span class="claude">█████████</span><span class="empty">░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="claude"> 30.0%</span>    4d9h  api
+
+<span class="claude head">Claude b</span>  <span class="waiting">waiting…</span>
+  5h  [<span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]       -       -  api
+  1wk [<span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]       -       -  api
+
+<span class="openai head">OpenAI A - Plus</span>  <span class="muted">updated 14:08:26</span>  <span class="ok">ok</span>
+  5h  [<span class="openai">█████</span><span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="openai"> 17.0%</span>   3h50m  api
+  1wk [<span class="openai">█</span><span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="openai">  3.0%</span>   5d18h  api
+
+<span class="openai head">OpenAI B - Plus (example)</span>  <span class="muted">updated 14:08:26</span>  <span class="stale">stale</span>
+  5h  [<span class="openai">██</span><span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="openai">  6.0%</span>   4h41m  rollout
+  1wk [<span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="openai">  1.0%</span>   6d22h  rollout
+
+<span class="kenari head">Kenari pi - Studio</span>  <span class="muted">updated 14:08:26</span>  <span class="ok">ok</span>
+  1mo [<span class="kenari">██</span><span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="kenari">  7.6%</span>   21d4h  Rp1,108,213
+  1wk [<span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="kenari">  1.2%</span>    5d4h  Rp296,277
+
+<span class="glm head">GLM pi - Lite</span>  <span class="muted">updated 14:08:26</span>  <span class="ok">ok</span>
+  5h  [<span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="glm">  0.0%</span>       -  0/2000
+  1wk [<span class="glm">██████████████████████████████</span>]  <span class="glm">100.0%</span>  13h26m  10009/10000
+
+<span class="command head">sample</span>  <span class="muted">updated 14:08:26</span>  <span class="ok">ok</span>
+  5h  [<span class="command">████████</span><span class="empty">░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="command"> 25.0%</span>   1h52m  cmd
+  1wk [<span class="command">███████████████</span><span class="empty">░░░░░░░░░░░░░░░</span>]  <span class="command"> 50.0%</span>       -  cmd
 
 <span class="muted">1mo: kenari monthly allowance</span>
 <span class="muted">q quit · r read now</span></pre>
       </figure>
       <figure id="frame-64">
-        <figcaption id="cap-64">64 columns: the widest row (kenari 1mo) takes 45 columns apart from its bar, leaving 64 − 45 = 19 cells for the bar.</figcaption>
-        <pre class="frame" tabindex="0" aria-labelledby="cap-64" style="--columns:64">anjir2 dashboard  <span class="muted">updated 14:08 · quota used</span>
+        <figcaption id="cap-64">64 columns: under 80, percentages are whole and Kenari shortens to Knr; the widest rows take 35 columns apart from the bar, leaving 64 − 35 = 29 cells for the bar.</figcaption>
+        <pre class="frame" tabindex="0" aria-labelledby="cap-64" style="--columns:64">anjir2 dashboard <span class="muted">· quota used</span>
 
-<span class="claude">claude-a</span>  5h   34%  <span class="claude">[██████░░░░░░░░░░░░░]</span>  api     <span class="ok" role="img" aria-label="ok">●</span> 16:00
-          1wk  61%  <span class="claude">[████████████░░░░░░░]</span>            Mon 09:00
-<span class="claude">claude-b</span>  5h     -  <span class="claude">[░░░░░░░░░░░░░░░░░░░]</span>  api     <span class="waiting" role="img" aria-label="waiting">●</span>
-          1wk    -  <span class="claude">[░░░░░░░░░░░░░░░░░░░]</span>
-<span class="openai">openai</span>    5h   43%  <span class="openai">[████████░░░░░░░░░░░]</span>  rollout <span class="stale" role="img" aria-label="stale">●</span> 17:00
-          1wk  70%  <span class="openai">[█████████████░░░░░░]</span>            Fri 10:00
-<span class="kenari">knr-pi-b</span>  5h   20%  <span class="kenari">[████░░░░░░░░░░░░░░░]</span>  api     <span class="ok" role="img" aria-label="ok">●</span> 15:00
-          1mo  47%  <span class="kenari">[█████████░░░░░░░░░░]</span>            Dec 1 00:00
-<span class="command">sample</span>    5h   25%  <span class="command">[█████░░░░░░░░░░░░░░]</span>  cmd     <span class="ok" role="img" aria-label="ok">●</span> 16:00
-          1wk  50%  <span class="command">[██████████░░░░░░░░░]</span>
+<span class="claude head">Claude a - Team 1 (Max 5x)</span>  <span class="muted">updated 14:08</span>  <span class="ok" role="img" aria-label="ok">●</span>
+  5h  [<span class="claude">██</span><span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="claude">  8%</span>   3h48m  api
+  1wk [<span class="claude">█████████</span><span class="empty">░░░░░░░░░░░░░░░░░░░░</span>]  <span class="claude"> 30%</span>    4d9h  api
+
+<span class="claude head">Claude b</span>  <span class="waiting" role="img" aria-label="waiting">●</span>
+  5h  [<span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]     -       -  api
+  1wk [<span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]     -       -  api
+
+<span class="openai head">OpenAI A - Plus</span>  <span class="muted">updated 14:08</span>  <span class="ok" role="img" aria-label="ok">●</span>
+  5h  [<span class="openai">█████</span><span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="openai"> 17%</span>   3h50m  api
+  1wk [<span class="openai">█</span><span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="openai">  3%</span>   5d18h  api
+
+<span class="openai head">OpenAI B - Plus (example)</span>  <span class="muted">updated 14:08</span>  <span class="stale" role="img" aria-label="stale">●</span>
+  5h  [<span class="openai">██</span><span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="openai">  6%</span>   4h41m  rollout
+  1wk [<span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="openai">  1%</span>   6d22h  rollout
+
+<span class="kenari head">Knr pi - Studio</span>  <span class="muted">updated 14:08</span>  <span class="ok" role="img" aria-label="ok">●</span>
+  1mo [<span class="kenari">██</span><span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="kenari">  8%</span>   21d4h  Rp1,108,213
+  1wk [<span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="kenari">  1%</span>    5d4h  Rp296,277
+
+<span class="glm head">GLM pi - Lite</span>  <span class="muted">updated 14:08</span>  <span class="ok" role="img" aria-label="ok">●</span>
+  5h  [<span class="empty">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="glm">  0%</span>       -  0/2000
+  1wk [<span class="glm">█████████████████████████████</span>]  <span class="glm">100%</span>  13h26m  10009/10000
+
+<span class="command head">sample</span>  <span class="muted">updated 14:08</span>  <span class="ok" role="img" aria-label="ok">●</span>
+  5h  [<span class="command">███████</span><span class="empty">░░░░░░░░░░░░░░░░░░░░░░</span>]  <span class="command"> 25%</span>   1h52m  cmd
+  1wk [<span class="command">███████████████</span><span class="empty">░░░░░░░░░░░░░░</span>]  <span class="command"> 50%</span>       -  cmd
 
 <span class="muted">1mo: kenari monthly allowance</span>
 <span class="muted">q quit · r read now</span></pre>
       </figure>
       <figure id="frame-56">
-        <figcaption id="cap-56">56 columns: below 60, each account fits on one line without a bar.</figcaption>
+        <figcaption id="cap-56">56 columns: below 60, each account fits on one line without a bar and without its provider header.</figcaption>
         <pre class="frame" tabindex="0" aria-labelledby="cap-56" style="--columns:56">anjir2 dashboard  <span class="muted">updated 14:08 · quota used</span>
 
-<span class="claude">claude-a</span>  <span class="ok" role="img" aria-label="ok">●</span>  5h 34% · 1wk 61%  api
-<span class="claude">claude-b</span>  <span class="waiting" role="img" aria-label="waiting">●</span>  5h  -  · 1wk  -   api
-<span class="openai">openai</span>   <span class="stale" role="img" aria-label="stale">~●</span>  5h 43% · 1wk 70%  rollout
-<span class="kenari">knr-pi-b</span>  <span class="ok" role="img" aria-label="ok">●</span>  5h 20% · 1mo 47%  api
-<span class="command">sample</span>    <span class="ok" role="img" aria-label="ok">●</span>  5h 25% · 1wk 50%  cmd
+<span class="claude">Claude a</span>  <span class="ok" role="img" aria-label="ok">●</span>  5h    8% · 1wk  30%  api
+<span class="claude">Claude b</span>  <span class="waiting" role="img" aria-label="waiting">●</span>  5h     - · 1wk    -  api
+<span class="openai">OpenAI A</span>  <span class="ok" role="img" aria-label="ok">●</span>  5h   17% · 1wk   3%  api
+<span class="openai">OpenAI B</span>  <span class="stale" role="img" aria-label="stale">~●</span> 5h    6% · 1wk   1%  rollout
+<span class="kenari">Knr pi</span>    <span class="ok" role="img" aria-label="ok">●</span>  1mo   8% · 1wk   1%  api
+<span class="glm">GLM pi</span>    <span class="ok" role="img" aria-label="ok">●</span>  5h    0% · 1wk 100%  api
+<span class="command">sample</span>    <span class="ok" role="img" aria-label="ok">●</span>  5h   25% · 1wk  50%  cmd
 
 <span class="muted">1mo: kenari monthly allowance</span>
 <span class="muted">q quit · r read now</span></pre>
@@ -169,14 +227,20 @@
     <section class="notes" aria-labelledby="behavior">
       <h2 id="behavior">Dashboard behavior</h2>
       <p><code>internal/quota</code> is the only quota reader. The dashboard draws the readings and handles keys.
-        Multiple accounts per provider are already supported; <code>claude-a</code> and <code>claude-b</code> show two logins.</p>
+        Multiple accounts per provider are already supported; <code>Claude a</code> and <code>Claude b</code> show two logins, <code>OpenAI A</code> and <code>OpenAI B</code> two more.</p>
+      <p>Each account has a header in its provider color: provider, account, plan name, the time of its last reading and its status.
+        The plan names need no extra request: OpenAI's plan type and GLM's level come in the usage answers the engine already reads,
+        Kenari's plan is the fixed label Studio, and Claude's plan can come from the profile the engine already reads for its login check.
+        <code>OpenAI B</code>'s plan here is an example.</p>
+      <p>Resets count down (<code>3h48m</code>, <code>4d9h</code>); <code>-</code> means no reset time. Kenari's rows end with the remaining rupiah
+        of the window, GLM's with its used and limit counts, the others with the source (<code>api</code>, <code>rollout</code> or <code>cmd</code>).</p>
       <p>No Atria lane and no SSH. The dashboard never runs a harness or a paid probe. A user's command reader stays allowed.</p>
       <p>Built-in readers use free endpoints and the Codex rollout fallback. If an API is down, the display shows
         <code>waiting…</code> or <code>stale</code> instead of spending tokens on a probe.</p>
       <p><code>--compact</code> uses the under-80 layout on a wide terminal. <code>--full</code> forces a 30-cell bar;
         rows can clip at the right edge and never wrap.</p>
       <p>Keys: <code>q</code> or Ctrl-C quits. <code>r</code> reads at once, at most once a minute. Without a key, the dashboard reads every 5 minutes.</p>
-      <p>Every layout shows both windows: 5h and 1wk, or 5h and 1mo for kenari. There is no key to hide a window.</p>
+      <p>Every layout shows both windows: 5h and 1wk, or 1mo and 1wk for Kenari. There is no key to hide a window.</p>
       <table aria-label="Rules for terminal widths">
         <thead><tr><th scope="col">Width</th><th scope="col">Display rule</th></tr></thead>
         <tbody>
@@ -184,7 +248,7 @@
             All bars use the columns that row leaves, with a minimum of 8 cells, so they stay aligned. If a row still does not fit at that minimum, clip its text with <code>…</code>.
             The bar is at most 30 cells, and on a wider terminal the extra columns stay empty.</td></tr>
           <tr><th scope="row">Under 80</th><td>Use whole percentages, <code>updated HH:MM</code>, status color only, and shorter account labels.</td></tr>
-          <tr><th scope="row">Under 60</th><td>Drop the bar and reset times. Put both windows on one line per account and mark stale with <code>~</code>.</td></tr>
+          <tr><th scope="row">Under 60</th><td>Drop the bar, the reset times and the provider headers. Put both windows on one line per account and mark stale with <code>~</code>.</td></tr>
         </tbody>
       </table>
     </section>
