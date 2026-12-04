@@ -201,3 +201,26 @@ func TestParseResetsRFC3339InUTCSeconds(t *testing.T) {
 		t.Errorf("windows %+v, err %v; want one window resetting at %v exactly", got, err, want)
 	}
 }
+
+// TestParsePlan: the string at the table's plan path goes on every window of
+// the body; a missing value, a number or a table without plan gives "".
+func TestParsePlan(t *testing.T) {
+	p := provider(t, "openai")
+	body := `{"plan_type":"plus","rate_limit":{"primary_window":{"used_percent":17},"secondary_window":{"used_percent":3}}}`
+	ws, err := Parse(p, []byte(body))
+	if err != nil || len(ws) != 2 || ws[0].Plan != "plus" || ws[1].Plan != "plus" {
+		t.Fatalf("Parse = %+v, %v; want plan plus on both windows", ws, err)
+	}
+	for _, b := range []string{
+		`{"rate_limit":{"primary_window":{"used_percent":17}}}`,
+		`{"plan_type":5,"rate_limit":{"primary_window":{"used_percent":17}}}`,
+	} {
+		if ws, err := Parse(p, []byte(b)); err != nil || ws[0].Plan != "" {
+			t.Errorf("Parse(%s) = %+v, %v; want no plan", b, ws, err)
+		}
+	}
+	p.Plan = ""
+	if ws, err := Parse(p, []byte(body)); err != nil || ws[0].Plan != "" {
+		t.Errorf("no plan path: Parse = %+v, %v; want no plan", ws, err)
+	}
+}

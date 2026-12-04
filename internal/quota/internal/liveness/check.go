@@ -2,13 +2,18 @@ package liveness
 
 import "time"
 
+// maxPlan is the longest plan, in bytes, an entry stores; a longer one is
+// stored as "", so a server's text cannot push the file past maxFile.
+const maxPlan = 64
+
 // TTL is how long a cached answer stands before the profile is asked again
 // (v1 LIVENESS_TTL, quota_lib.py:364).
 const TTL = 6 * time.Hour
 
-// Ask fetches a fresh answer for one key. ok false means no definite answer: a
-// failed request, an unreadable login or a body that says nothing.
-type Ask func() (usable bool, reason string, ok bool)
+// Ask fetches a fresh answer for one key, with the profile's plan name. ok
+// false means no definite answer: a failed request, an unreadable login or a
+// body that says nothing.
+type Ask func() (usable bool, reason, plan string, ok bool)
 
 // Check returns the liveness entry of key, v1's claude_liveness
 // (quota_lib.py:445-463) without its fresh flag: it asks only when the cached
@@ -24,14 +29,17 @@ func Check(path, key string, now time.Time, ask Ask) Entry {
 	if valid && now.Sub(cached.CheckedAt) < TTL {
 		return cached
 	}
-	usable, reason, ok := ask()
+	usable, reason, plan, ok := ask()
+	if len(plan) > maxPlan {
+		plan = ""
+	}
 	if !ok {
 		if valid {
 			return cached
 		}
 		return Entry{Usable: true}
 	}
-	e := Entry{Usable: usable, Reason: reason, CheckedAt: now.Truncate(time.Second).UTC()}
+	e := Entry{Usable: usable, Reason: reason, CheckedAt: now.Truncate(time.Second).UTC(), Plan: plan}
 	_ = Put(path, key, e)
 	return e
 }

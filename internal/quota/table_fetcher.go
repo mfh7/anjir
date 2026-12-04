@@ -4,7 +4,10 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/mfh7/anjir/v2/internal/quota/internal/engine"
 	"github.com/mfh7/anjir/v2/internal/quota/internal/provtable"
@@ -37,6 +40,7 @@ func TableFetcher(client *http.Client, p provtable.Provider) Fetcher {
 				Resets:       w.Resets,
 				ReadAt:       readAt,
 				Source:       "api",
+				Plan:         PlanName(w.Plan),
 			})
 		}
 		return lines, nil
@@ -56,4 +60,29 @@ func builtinTableFetcher(tables map[string]provtable.Provider, err error, name s
 		return func(context.Context, Credential) ([]Line, error) { return nil, err }
 	}
 	return TableFetcher(nil, p)
+}
+
+const maxPlan = 40
+
+// PlanName turns a raw plan value into its display name the way v1's titled
+// does (quota_lib.py:389): underscores become spaces and each word starts
+// upper-case, so "max_5x" is "Max 5x". A value with a rune that is not
+// printable, or longer than maxPlan runes after that, is "": server text never
+// reaches a terminal with an escape sequence in it.
+func PlanName(raw string) string {
+	words := strings.Fields(strings.ReplaceAll(raw, "_", " "))
+	for i, w := range words {
+		r, n := utf8.DecodeRuneInString(w)
+		words[i] = string(unicode.ToUpper(r)) + w[n:]
+	}
+	name := strings.Join(words, " ")
+	if utf8.RuneCountInString(name) > maxPlan {
+		return ""
+	}
+	for _, r := range name {
+		if !unicode.IsPrint(r) {
+			return ""
+		}
+	}
+	return name
 }

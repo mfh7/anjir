@@ -55,12 +55,12 @@ func TestProfileClassify(t *testing.T) {
 		{
 			"canceled with max",
 			`{"organization":{"subscription_status":"canceled"},"account":{"has_claude_max":true,"has_claude_pro":false}}`,
-			Standing{Usable: true},
+			Standing{Usable: true, Plan: "Max"},
 		},
 		{
 			"canceled with pro",
 			`{"organization":{"subscription_status":"canceled"},"account":{"has_claude_max":false,"has_claude_pro":true}}`,
-			Standing{Usable: true},
+			Standing{Usable: true, Plan: "Pro"},
 		},
 		{
 			"canceled with billing",
@@ -194,5 +194,33 @@ func TestProfileReadErrors(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "p-test") {
 		t.Errorf("err = %q leaks the token", err)
+	}
+}
+
+// TestProfilePlan pins v1's claude_plan_from_profile order (quota_lib.py:309-324)
+// before titling: the tier without default_ and claude_, then Max, then Pro,
+// then the organization type without claude_; a not usable profile carries
+// its plan too.
+func TestProfilePlan(t *testing.T) {
+	for _, tc := range []struct {
+		name, org, account, want string
+	}{
+		{"tier", `"rate_limit_tier":"default_claude_max_5x"`, `false,"has_claude_pro":false`, "max_5x"},
+		{"tier without prefixes", `"rate_limit_tier":"team_1"`, `false,"has_claude_pro":false`, "team_1"},
+		{"generic tier, max", `"rate_limit_tier":"default_claude_ai"`, `true,"has_claude_pro":false`, "Max"},
+		{"no tier, pro", `"billing_type":"x"`, `false,"has_claude_pro":true`, "Pro"},
+		{"numeric tier, organization type", `"rate_limit_tier":5,"organization_type":"claude_team"`, `false,"has_claude_pro":false`, "team"},
+		{"nothing", `"organization_type":null`, `false,"has_claude_pro":false`, ""},
+	} {
+		body := `{"organization":{"subscription_status":"active",` + tc.org + `},"account":{"has_claude_max":` + tc.account + `}}`
+		got, err := ClassifyProfile([]byte(body))
+		if err != nil || !got.Usable || got.Plan != tc.want {
+			t.Errorf("%s: Standing = %+v, %v; want usable with plan %q", tc.name, got, err, tc.want)
+		}
+	}
+	got, err := ClassifyProfile([]byte(`{"organization":{"subscription_status":"canceled","organization_type":"claude_team"},` +
+		`"account":{"has_claude_max":false,"has_claude_pro":false}}`))
+	if err != nil || got.Usable || got.Plan != "team" {
+		t.Errorf("not usable: Standing = %+v, %v; want plan %q", got, err, "team")
 	}
 }

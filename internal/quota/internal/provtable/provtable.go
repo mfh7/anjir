@@ -64,6 +64,10 @@ type Provider struct {
 	Resets       string `toml:"resets"`
 	ResetsFormat string `toml:"resets_format"`
 
+	// Plan is the path of the plan name in the body, read once per body; ""
+	// reads no plan.
+	Plan string `toml:"plan"`
+
 	// Cmd is a command that prints the windows itself (D-1341); a table with
 	// cmd takes lane and cmd only.
 	Cmd string `toml:"cmd"`
@@ -214,6 +218,11 @@ func Validate(p Provider) error {
 	}
 	if err := checkMeasure(p); err != nil {
 		return err
+	}
+	if p.Plan != "" {
+		if err := checkPath("plan", p.Plan, false); err != nil {
+			return err
+		}
 	}
 	switch {
 	case p.Resets == "" && p.ResetsFormat != "":

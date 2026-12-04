@@ -36,6 +36,10 @@ type Window struct {
 	HasRemaining bool
 
 	Resets time.Time
+
+	// Plan is the string at the table's plan path, the same in every window
+	// of one body; "" when the table has none or the value is not a string.
+	Plan string
 }
 
 // Read fetches the endpoint of p and parses the body. {token} and
@@ -101,12 +105,17 @@ func Parse(p provtable.Provider, body []byte) ([]Window, error) {
 	if len(items) == 0 {
 		return nil, shapeError("no %s usage windows in response", p.Name)
 	}
+	var plan string
+	if p.Plan != "" {
+		plan, _ = at(top, p.Plan).(string)
+	}
 	out := make([]Window, 0, len(items))
 	for _, it := range items {
 		w, err := window(p, it.name, it.fields)
 		if err != nil {
 			return nil, err
 		}
+		w.Plan = plan
 		out = append(out, w)
 	}
 	return out, nil

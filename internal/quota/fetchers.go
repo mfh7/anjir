@@ -112,7 +112,8 @@ func claudeAPI(client *http.Client, url string) Fetcher {
 }
 
 // claudeLogin wraps api: a credential without a token takes the login of its
-// profile, and a non-nil gate stops a not usable account before api's GET.
+// profile, and a non-nil gate stops a not usable account before api's GET. The
+// plan name of the gate's profile answer goes on every line api returns.
 func claudeLogin(api Fetcher, defaultDir string, kc claude.Keychain, gate *ClaudeGate) Fetcher {
 	return func(ctx context.Context, c Credential) ([]Line, error) {
 		if c.Token == "" {
@@ -129,10 +130,17 @@ func claudeLogin(api Fetcher, defaultDir string, kc claude.Keychain, gate *Claud
 			}
 			c.Token = login
 		}
-		if err := gate.check(ctx, c, c.Token); err != nil {
+		plan, err := gate.check(ctx, c, c.Token)
+		if err != nil {
 			return nil, err
 		}
-		return api(ctx, c)
+		lines, err := api(ctx, c)
+		if name := PlanName(plan); name != "" {
+			for i := range lines {
+				lines[i].Plan = name
+			}
+		}
+		return lines, err
 	}
 }
 

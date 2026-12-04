@@ -43,11 +43,12 @@ func Path(home string) string {
 }
 
 // Entry is one cached answer: whether the profile behind a key is usable, the
-// reason the reader gave, and when it was read.
+// reason the reader gave, when it was read, and the profile's plan name.
 type Entry struct {
 	Usable    bool
 	Reason    string
 	CheckedAt time.Time
+	Plan      string
 }
 
 // diskEntry is the on-disk form of one entry, in v1's key order
@@ -56,6 +57,7 @@ type diskEntry struct {
 	Usable    bool   `json:"usable"`
 	Reason    string `json:"reason"`
 	CheckedAt int64  `json:"checked_at"`
+	Plan      string `json:"plan,omitempty"`
 }
 
 // Load returns the valid entries of the liveness file at path. It never returns
@@ -121,6 +123,9 @@ func parseEntry(raw json.RawMessage) (Entry, bool) {
 		return Entry{}, false
 	}
 	e.CheckedAt = time.Unix(int64(secs), 0).UTC()
+	// plan is optional: an entry written before it, or with a plan that is not
+	// a string, is still valid and has no plan.
+	e.Plan, _ = field(fields, "plan").(string)
 	return e, true
 }
 
@@ -160,7 +165,7 @@ func Put(path, key string, e Entry) error {
 	if !ok {
 		obj = map[string]json.RawMessage{}
 	}
-	value, err := json.Marshal(diskEntry{Usable: e.Usable, Reason: e.Reason, CheckedAt: e.CheckedAt.Unix()})
+	value, err := json.Marshal(diskEntry{Usable: e.Usable, Reason: e.Reason, CheckedAt: e.CheckedAt.Unix(), Plan: e.Plan})
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}

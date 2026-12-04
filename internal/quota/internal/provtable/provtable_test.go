@@ -48,8 +48,11 @@ func TestDefaultsMatchTodaysFetchers(t *testing.T) {
 	if !reflect.DeepEqual(o.Window, []Window{{"rate_limit.primary_window", "5h"}, {"rate_limit.secondary_window", "1wk"}}) || o.UsedPct != "used_percent" || o.Resets != "reset_at" || o.ResetsFormat != "unix_s" {
 		t.Errorf("openai map = %+v", o)
 	}
+	if o.Plan != "plan_type" || k.Plan != "plan.name" || z.Plan != "data.level" {
+		t.Errorf("plan paths = %q %q %q, want plan_type, plan.name and data.level", o.Plan, k.Plan, z.Plan)
+	}
 	a := ps["anthropic"]
-	if !reflect.DeepEqual(a.Window, []Window{{"five_hour", "5h"}, {"seven_day", "1wk"}}) || a.UsedPct != "utilization" || a.Resets != "resets_at" || a.ResetsFormat != "rfc3339" {
+	if !reflect.DeepEqual(a.Window, []Window{{"five_hour", "5h"}, {"seven_day", "1wk"}}) || a.UsedPct != "utilization" || a.Resets != "resets_at" || a.ResetsFormat != "rfc3339" || a.Plan != "" {
 		t.Errorf("anthropic map = %+v", a)
 	}
 }
@@ -244,6 +247,7 @@ func TestValidateRefuses(t *testing.T) {
 		{"resets without format", func(p *Provider) { p.Resets = "r" }, `resets_format ""`},
 		{"unknown format", func(p *Provider) { p.Resets = "r"; p.ResetsFormat = "unix_ns" }, `resets_format "unix_ns"`},
 		{"format without resets", func(p *Provider) { p.ResetsFormat = "unix_s" }, "resets_format without resets"},
+		{"empty plan step", func(p *Provider) { p.Plan = "plan..name" }, `plan "plan..name"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := ok
@@ -273,6 +277,7 @@ func TestValidateCmdProvider(t *testing.T) {
 		{"cmd with keys", Provider{Lane: "acme", Cmd: "/bin/q", Keys: &top}, "cmd: a command provider takes lane and cmd only"},
 		{"cmd with empty headers", Provider{Lane: "acme", Cmd: "/bin/q", Headers: map[string]string{}}, "cmd: a command provider takes lane and cmd only"},
 		{"cmd with a bad lane", Provider{Lane: "A", Cmd: "/bin/q"}, `lane "A"`},
+		{"cmd with plan", Provider{Lane: "acme", Cmd: "/bin/q", Plan: "p"}, "cmd: a command provider takes lane and cmd only"},
 	} {
 		if err := Validate(tc.p); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err %v, want %q", tc.name, err, tc.want)
@@ -281,6 +286,11 @@ func TestValidateCmdProvider(t *testing.T) {
 	got, warnings, err := Load(writeQuota(t, "[provider.acme]\nlane = \"acme\"\ncmd = \"/bin/quota-acme\"\n"))
 	if err != nil || warnings != nil || got["acme"].Cmd != "/bin/quota-acme" || got["acme"].URL != "" {
 		t.Fatalf("Load: %+v %v %v", got["acme"], warnings, err)
+	}
+	// plan = "" is the zero value: a command table with it is kept and reads no plan.
+	got, warnings, err = Load(writeQuota(t, "[provider.acme]\nlane = \"acme\"\ncmd = \"/bin/quota-acme\"\nplan = \"\"\n"))
+	if err != nil || warnings != nil || got["acme"].Cmd != "/bin/quota-acme" || got["acme"].Plan != "" {
+		t.Fatalf("Load with plan = \"\": %+v %v %v", got["acme"], warnings, err)
 	}
 }
 

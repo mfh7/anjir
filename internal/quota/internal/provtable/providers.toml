@@ -21,6 +21,7 @@ window = [
 used_pct = "used_percent"
 resets = "reset_at"
 resets_format = "unix_s"
+plan = "plan_type"
 
 [provider.kenari]
 lane = "kenari"
@@ -32,6 +33,7 @@ used = "used_rp"
 remaining = "remaining_rp"
 resets = "resets_at"
 resets_format = "rfc3339"
+plan = "plan.name"
 
 [provider.zai]
 lane = "zai"
@@ -45,6 +47,7 @@ used = "currentValue"
 limit = "usage"
 resets = "nextResetTime"
 resets_format = "unix_ms"
+plan = "data.level"
 
 # Built-in credential sources, [source.<provider>.<harness>]: used when
 # quota.toml has no [credential.<provider>.<harness>] table for the pair.

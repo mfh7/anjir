@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/mfh7/anjir/v2/internal/quota/internal/httpget"
 )
@@ -17,11 +18,12 @@ const ProfileURL = "https://api.anthropic.com/api/oauth/profile"
 // caller can tell a shape failure from a JSON syntax error.
 const noVerdict = "claude profile has no verdict"
 
-// Standing is whether the profile of a login may start work, and the reason it
-// may not. A usable standing carries no reason.
+// Standing is whether the profile of a login may start work, the reason it
+// may not, and its raw plan name (plan). A usable standing carries no reason.
 type Standing struct {
 	Usable bool
 	Reason string
+	Plan   string
 }
 
 // ReadProfile fetches the profile and classifies it. It sends the token as the
@@ -75,9 +77,29 @@ func ClassifyProfile(body []byte) (Standing, error) {
 		if billing, ok := profileString(org, "billing_type"); ok {
 			reason += " billing_type=" + safeReason(billing)
 		}
-		return Standing{Usable: false, Reason: reason}, nil
+		return Standing{Usable: false, Reason: reason, Plan: plan(org, hasMax, hasPro)}, nil
 	}
-	return Standing{Usable: true}, nil
+	return Standing{Usable: true, Plan: plan(org, hasMax, hasPro)}, nil
+}
+
+// plan is v1's claude_plan_from_profile (quota_lib.py:309-324) before its
+// titling: the rate-limit tier without its default_ and claude_ prefixes,
+// unless it is empty or the generic "ai"; else Max or Pro from the account
+// flags; else the organization type without its claude_ prefix. A field that
+// is missing or not a string counts as empty.
+func plan(org map[string]json.RawMessage, hasMax, hasPro bool) string {
+	tier, _ := profileString(org, "rate_limit_tier")
+	tier = strings.TrimPrefix(strings.TrimPrefix(tier, "default_"), "claude_")
+	switch {
+	case tier != "" && tier != "ai":
+		return tier
+	case hasMax:
+		return "Max"
+	case hasPro:
+		return "Pro"
+	}
+	kind, _ := profileString(org, "organization_type")
+	return strings.TrimPrefix(kind, "claude_")
 }
 
 // profileObject reads one value as an object. A missing key and a JSON null both

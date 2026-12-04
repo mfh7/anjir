@@ -33,6 +33,10 @@ type Line struct {
 	Source string
 	State  string
 	Reason string
+
+	// Plan is the account's plan name for display, "" when unknown. The
+	// machine form does not print it.
+	Plan string
 }
 
 // MachineLanes is v1's fixed lane order (quota_lib.py:872), so positional

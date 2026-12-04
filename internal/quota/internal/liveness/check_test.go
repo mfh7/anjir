@@ -1,8 +1,10 @@
 package liveness
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -11,13 +13,14 @@ import (
 type askCounter struct {
 	usable bool
 	reason string
+	plan   string
 	ok     bool
 	calls  int
 }
 
-func (a *askCounter) ask() (bool, string, bool) {
+func (a *askCounter) ask() (bool, string, string, bool) {
 	a.calls++
-	return a.usable, a.reason, a.ok
+	return a.usable, a.reason, a.plan, a.ok
 }
 
 // checkPath is a liveness file path in a fresh temp dir.
@@ -140,5 +143,57 @@ func TestLivenessCheckWriteFails(t *testing.T) {
 	}
 	if got := Load(path); len(got) != 0 {
 		t.Errorf("Load = %+v, want empty", got)
+	}
+}
+
+// TestLivenessPlan: an asked plan is cached with the verdict and comes back from
+// the cache; an entry without a plan, or with a plan that is not a string, is
+// valid and has none, and an empty plan writes no plan key.
+func TestLivenessPlan(t *testing.T) {
+	path := checkPath(t)
+	ask := &askCounter{usable: true, plan: "max_5x", ok: true}
+	if got := Check(path, "claude:a", testNow, ask.ask); got.Plan != "max_5x" {
+		t.Fatalf("Check = %+v, want plan max_5x", got)
+	}
+	ask = &askCounter{usable: true, plan: "other", ok: true}
+	if got := Check(path, "claude:a", testNow.Add(time.Hour), ask.ask); got.Plan != "max_5x" || ask.calls != 0 {
+		t.Fatalf("cached Check = %+v after %d asks, want plan max_5x and no ask", got, ask.calls)
+	}
+	data, err := os.ReadFile(path)
+	want := fmt.Sprintf(`{"claude:a":{"usable":true,"reason":"","checked_at":%d,"plan":"max_5x"}}`, testNow.Unix())
+	if err != nil || string(data) != want {
+		t.Fatalf("file = %s, %v; want %s", data, err, want)
+	}
+
+	// A plan over maxPlan bytes is stored as "", and the other verdicts stay.
+	ask = &askCounter{usable: true, plan: strings.Repeat("<", maxPlan+1), ok: true}
+	if got := Check(path, "claude:b", testNow, ask.ask); got.Plan != "" || !got.Usable {
+		t.Fatalf("oversized Check = %+v, want usable with no plan", got)
+	}
+	ask = &askCounter{usable: true, plan: strings.Repeat("p", maxPlan), ok: true}
+	if got := Check(path, "claude:c", testNow, ask.ask); got.Plan != strings.Repeat("p", maxPlan) {
+		t.Fatalf("Check at maxPlan = %+v, want the plan kept", got)
+	}
+	all := Load(path)
+	if len(all) != 3 || all["claude:a"].Plan != "max_5x" || all["claude:b"].Plan != "" || !all["claude:b"].Usable {
+		t.Fatalf("Load = %+v, want three entries, b with no plan", all)
+	}
+
+	writeFile(t, path, `{"old":{"usable":true,"reason":"","checked_at":1},`+
+		`"num":{"usable":true,"reason":"","checked_at":1,"plan":5}}`)
+	got := Load(path)
+	if e, ok := got["old"]; !ok || e.Plan != "" {
+		t.Errorf("old = %+v ok %v, want valid with no plan", e, ok)
+	}
+	if e, ok := got["num"]; !ok || e.Plan != "" {
+		t.Errorf("num = %+v ok %v, want valid with no plan", e, ok)
+	}
+
+	path = checkPath(t)
+	if err := Put(path, "z", Entry{Usable: true, CheckedAt: testNow}); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(path); strings.Contains(string(data), "plan") {
+		t.Errorf("file = %s, want no plan key for an empty plan", data)
 	}
 }
