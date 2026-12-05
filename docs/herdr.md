@@ -1,28 +1,25 @@
 # herdr for anjir2
 
-herdr is a terminal workspace manager for AI coding agents. anjir2 runs each agent (the writer and the reviewer) in
-its own herdr pane, opens the board in one more, and reads the state of each pane to know whether the agent is
-working, waiting or gone. Everything on this page was checked with herdr 0.9.5.
-
-The page covers how to install herdr, start it and attach to it, how to start anjir2 in a new repository, what keeps
-running when a client or the server stops, how to use herdr over SSH, the daily operations on workspaces, tabs and
-panes (including the panes anjir2 owns), and troubleshooting.
+herdr is a terminal workspace manager for AI coding agents. anjir2 starts each agent of a task in its own herdr
+pane and reads the state of each pane to know whether the agent is working, waiting or gone; the board can run in
+one more pane. Everything on this page was checked with herdr 0.9.5.
 
 ## Why anjir2 runs inside herdr
 
 herdr gives each of its panes the environment variable `HERDR_PANE_ID`. When you run `anjir2 run` in a herdr pane,
 anjir2 takes that pane as the manager pane:
 
-- it remembers the pane, so the watchdog can read its state;
+- it stores the pane, so the watchdog can read its state;
 - it opens the agent panes in a column to the right of it;
-- it opens the board, starts the watchdog and feeds the architect pane, if you set one;
+- it opens the board unless one is already open, starts the watchdog and sends ticket summaries to the architect
+  pane, if you set one;
 - when the task ends, it writes one line with the result into the pane.
 
-If `HERDR_PANE_ID` is empty, because you started `anjir2 run` in a plain terminal, the run is not refused, but it
-skips all of the above: no board, no watchdog, no architect feed and no result line. It still asks herdr for a pane
-for the agent, and herdr splits whichever pane has focus or opens a new tab. If herdr can do neither, for example
-because no herdr server is running, the run fails with an error that contains `pane split and tab create both
-failed`. Start anjir2 from a pane inside herdr, as step 2 of the Quick start in the README says.
+If `HERDR_PANE_ID` is empty, because you started `anjir2 run` in a plain terminal, anjir2 still runs the task but
+does none of the above: no board, no watchdog, no architect summaries and no result line. It still asks herdr for a
+pane for the agent, and herdr splits the pane that has focus or opens a new tab. If herdr can do neither, for
+example because no herdr server is running, the run fails with an error that contains `pane split and tab create
+both failed`. Start anjir2 from a pane inside herdr, as step 2 of the Quick start in the README says.
 
 ## Install and check the version
 
@@ -67,57 +64,71 @@ Once herdr is open, follow [Start anjir2 in a new repository](#start-anjir2-in-a
 
 ## Start anjir2 in a new repository
 
-From an open herdr to the first task in a repository, with the manager session and the optional architect pane:
+These steps take you from an open herdr to the first task in a repository, with the manager session and an
+optional architect pane.
 
 1. Open herdr ([Start and attach](#start-and-attach)).
-2. Create a workspace for the repository: `prefix+shift+n`, or `herdr workspace create --cwd <repo path>`; the
-   Workspaces table under [Daily operations](#daily-operations) holds the details.
-3. In the workspace's pane, `cd` into the repository. The working tree must be clean: a run in a dirty repository
-   is refused.
-4. Once per machine, install the skills: `anjir2 install` writes them into every harness whose config folder
-   exists, `anjir2 install <harness>` into one. The two used below are the manager and architect skills:
+2. Create a workspace for the repository: `prefix+shift+n`, or `herdr workspace create --cwd <repo path>`. The
+   Workspaces table under [Daily operations](#daily-operations) has the details.
+3. In the workspace's pane, `cd` into the repository. The working tree must be clean: anjir2 refuses a run in a
+   repository with uncommitted changes.
+4. Once per machine, install the skills. `anjir2 install` writes them into every harness whose config folder
+   exists, and `anjir2 install <harness>` into one. The two skills used below are the manager and the architect:
    `/anjir2-manager` and `/anjir2-architect` in Claude Code, `/skill:anjir2-manager` and `/skill:anjir2-architect`
-   in Pi. For Claude Code seats, run `anjir2 install claude`: a bare `anjir2 install` skips Claude
-   when its profile folder does not exist yet. The first output line names the Claude profile the skills go to,
-   `Claude profile: <dir> (<source>)`. When a bare `claude` in this shell would use another profile, one more line
-   follows with `Start each seat session with: CLAUDE_CONFIG_DIR=<dir> claude`; steps 6 and 7 use that
-   command. This step runs before `anjir2 init`, so on a new repository the profile is `~/.claude`. If you later set
-   `claude.home` for the repository, run `anjir2 install claude` again inside it. Install also offers plugins for
-   claude, pi and codex, and it asks before it installs one. Then `anjir2 install claude` offers three anjir2
-   hooks for the profile's `settings.json`: the seat context after `/clear` (SessionStart), the guard that keeps the
-   manager from opening a question menu (PreToolUse), and the language line (UserPromptSubmit). One `[y/N]` question
-   covers them all, default no. The refresh after `/clear` needs the SessionStart hook: answer `y`, or add the
-   snippet it prints to that file by hand. For Pi seats, `anjir2 install pi` offers
-   the delivery receiver (`[y/N]`, default no). `anjir2 say` reaches a Pi seat directly only with that receiver: answer `y`,
-   then start or restart the Pi seat session. If install printed a `PI_CODING_AGENT_DIR` warning, start each Pi
-   seat with the command at the end of that warning. Install then checks herdr's agent integration and prints one
-   line for each of claude and pi it set up. When a line reads `herdr integration: <h> is not installed in
-   <profile>; anjir2 say reaches a <h> seat directly only with it. Run: <prefix>herdr integration install <h>, then
-   restart the <h> seat sessions.`, run that command as printed, profile prefix included, then start or restart
-   those seat sessions. Without the integration, `anjir2 say` cannot reach the seat directly and falls back to the
-   inbox: it writes the message to a file and types a pointer line into the pane. For Claude seats, install may
-   also print `note: anjir2 starts Claude workers with --dangerously-skip-permissions. Claude asks once per profile to accept that mode, and a worker pane waits on
-   that question. Accept it before your first run: <prefix>claude --dangerously-skip-permissions, answer 'Yes, I
-   accept', then /exit.` Do that once per profile before the first run; otherwise the first worker pane waits on
-   that question.
-5. Once per repository, run `anjir2 init`. It writes `.anjir2/project.toml`, asks for the test command when it
-   cannot find one, proposes a writer and a reviewer from the harnesses on your PATH, with a yes or no question
-   for each seat, and adds the ledger, the report inbox and the gate folder to the repository's own exclude file,
-   `<git common dir>/info/exclude`; `.gitignore` is left alone. While git does not track `.anjir2/project.toml`, init adds
-   that file to the exclude file too, so nothing must be committed before the first run. If you choose to track
-   `.anjir2/project.toml`, commit it before you ask for work: in the default squash mode a run needs a clean
-   repository (apply mode starts on a dirty one; see [Land modes](../README.md#land-modes) in the README). For the seat choice, see the
+   in Pi.
+   - **Claude profile.** For Claude Code seats, run `anjir2 install claude`; a bare `anjir2 install` skips Claude
+     when its profile folder does not exist yet. The first output line names the profile the skills go to,
+     `Claude profile: <dir> (<source>)`. When a bare `claude` in this shell would use another profile, a second line
+     ends with `Start each seat session with: CLAUDE_CONFIG_DIR=<dir> claude`; steps 6 and 7 use that command. This
+     step runs before `anjir2 init`, so on a new repository the profile is `~/.claude`. If you later set
+     `claude.home` for the repository, run `anjir2 install claude` again inside it.
+   - **Plugins and hooks.** Install offers plugins for claude, pi and codex, and asks before it installs one. Then
+     `anjir2 install claude` offers three anjir2 hooks for the profile's `settings.json`: the seat context after
+     `/clear` (SessionStart), the guard that keeps the manager from opening a question menu (PreToolUse), and the
+     language line (UserPromptSubmit). One `[y/N]` question covers all three, and the default is no. The refresh
+     after `/clear` needs the SessionStart hook: answer `y`, or add the snippet install prints to that file yourself.
+   - **Pi receiver.** For Pi seats, `anjir2 install pi` offers the message receiver (`[y/N]`, default no).
+     `anjir2 say` reaches a Pi seat directly only with that receiver: answer `y`, then start or restart the Pi seat
+     session. If install printed a `PI_CODING_AGENT_DIR` warning, start each Pi seat with the command at the end of
+     that warning.
+   - **herdr integration.** Install checks herdr's agent integration for claude and pi when it installs for them.
+     It prints `herdr integration: not checked (<reason>)` when herdr is not on the PATH or its status fails, and
+     nothing for a harness herdr does not report, or with `--dest`. When a line reads `herdr integration: <h> is
+     not installed in <profile>; anjir2 say reaches a <h> seat directly only with it. Run: <prefix>herdr
+     integration install <h>, then restart the <h> seat sessions.`, run that command as printed, profile prefix
+     included, then start or restart those seat sessions. Without the integration, `anjir2 say` cannot reach the
+     seat directly. It writes the message to a file in the inbox instead and types a line pointing to it into the
+     pane; in a pane herdr reports as Pi, it queues that line through herdr and never types it.
+   - **Claude permission mode.** For Claude seats, install may also print `note: anjir2 starts Claude workers with
+     --dangerously-skip-permissions. Claude asks once per profile to accept that mode, and a worker pane waits on
+     that question. Accept it before your first run: <prefix>claude --dangerously-skip-permissions, answer 'Yes, I
+     accept', then /exit.` Do that once per profile before the first run; otherwise the first worker pane waits on
+     that question.
+5. Once per repository, run `anjir2 init`. It writes `.anjir2/project.toml` and asks for the test command when it
+   cannot find one. In a terminal, it opens a pick list of harness and model for each writer or reviewer seat that
+   has no setting yet, and asks a yes or no question for a seat when the pick list cannot open. Without a terminal,
+   it prints its proposals and the `anjir2 set` commands and saves no seat setting. The reviewer pick list opens
+   only when init can tell the writer's harness, and the model list only when init has a model to offer; otherwise
+   init prints the setting to make with `anjir2 set`. With no harness on the PATH, init says so and stops after it
+   writes the project config. init adds the ledger, the report inbox and the gate folder to the repository's own
+   exclude file, `<git common dir>/info/exclude`, and leaves `.gitignore` alone. While git does not track `.anjir2/project.toml`, init adds that file to the exclude file too,
+   so nothing has to be committed before the first run. If you choose to track `.anjir2/project.toml`, commit it
+   before you ask for work: in the default squash mode a run needs a clean repository (apply mode starts on a dirty
+   one; see [Land modes](../README.md#land-modes) in the README). For the seat choice, see the
    [Quick start](../README.md#quick-start) in the README and [seats.md](seats.md).
 6. In that pane, start the agent CLI and type the manager skill command: `/anjir2-manager` in Claude Code,
    `/skill:anjir2-manager` in Pi. Pi's skill command is `/skill:<name>`; without it, Pi's model picks skills on its
-   own and may load a different one than the pane needs (Pi's own `docs/skills.md`). For Claude Code, start it with
-   the command that install printed after `Start each seat session with:`, that is `CLAUDE_CONFIG_DIR=<dir> claude`; a warning line
-   ends with a note in parentheses on keeping the shell's profile, which is not part of the command. Plain `claude`
-   is right only when install printed the `Claude profile:` line and no `Start each seat session with:` line. If it
-   printed no `Claude profile:` line, run `anjir2 install claude` first. For Pi, use the
-   `PI_CODING_AGENT_DIR=<dir> pi` command when install printed one, else plain `pi`. Ask for the work in plain words. The
-   manager runs `anjir2 run "<task>"` in that pane, which becomes the manager pane, and the board
-   and the watchdog start by themselves ([Why anjir2 runs inside herdr](#why-anjir2-runs-inside-herdr)).
+   own and may load a different one than the pane needs (Pi's own `docs/skills.md`).
+   - For Claude Code, start it with the command install printed after `Start each seat session with:`, that is
+     `CLAUDE_CONFIG_DIR=<dir> claude`. When that line is a warning, it ends with a note in parentheses on keeping the
+     shell's profile; the note is not part of the command. Plain `claude` is right only when install printed the
+     `Claude profile:` line and no `Start each seat session with:` line. If it printed no `Claude profile:` line,
+     run `anjir2 install claude` first.
+   - For Pi, use the `PI_CODING_AGENT_DIR=<dir> pi` command when install printed one, else plain `pi`.
+
+   Ask for the work in plain words. The manager runs `anjir2 run "<task>"` in that pane, which becomes the manager
+   pane, and the board and the watchdog start by themselves
+   ([Why anjir2 runs inside herdr](#why-anjir2-runs-inside-herdr)).
 7. Optional, an architect pane: open a second pane, for example with a split in the same workspace (`prefix+v`).
    Start the agent CLI there the same way as in step 6 and type `/anjir2-architect` in Claude Code or
    `/skill:anjir2-architect` in Pi. Read that pane's id with `echo $HERDR_PANE_ID` inside it, or with
@@ -133,16 +144,16 @@ From an open herdr to the first task in a repository, with the manager session a
    - when `anjir2 run` starts inside herdr and stores the pane it runs in as the manager pane;
    - right after the split that opens the worker column. This move prints nothing when it fails.
 
-   anjir2 pulls the architect pane in from another tab or another workspace too. herdr gives a pane that comes from
+   anjir2 also pulls the architect pane in from another tab or another workspace. herdr gives a pane that comes from
    another workspace a new id; anjir2 stores that id as `architect.pane` and prints `anjir2: architect pane is now
    <id>` on stderr.
 
    When a move cannot be made, anjir2 prints `anjir2: architect pane not stacked: <reason>` on stderr and goes on.
    It refuses when the architect pane is the manager pane, and when either pane's working directory is not in this
-   repository (when it is the architect pane, `anjir2 set` prints `anjir2: architect pane not labelled: <reason>`
-   instead and moves nothing). herdr 0.9.5 does not move a pane inside its own tab, so when both panes share a tab,
-   anjir2 first moves the architect pane out to a tab of its own. If the move back then fails, the reason may end
-   with `; it is in tab <tab id>`; anjir2 adds that part only when herdr can still tell it the pane's tab.
+   repository (for the architect pane, `anjir2 set` prints `anjir2: architect pane not labelled: <reason>` instead
+   and moves nothing). herdr 0.9.5 does not move a pane inside its own tab, so when both panes share a tab, anjir2
+   first moves the architect pane out to a tab of its own. If the move back then fails, the reason may end with
+   `; it is in tab <tab id>`; anjir2 adds that part only when herdr can still tell it the pane's tab.
 
 You talk to the manager pane. The panes anjir2 opens for a task are its own while the task runs
 ([Panes anjir2 owns](#panes-anjir2-owns)).
@@ -193,6 +204,7 @@ herdr --remote <ssh-target> --session <name>
 check with `herdr status` on each.
 
 herdr adds SSH keepalive options (an interval of 15 seconds and a count of 4) unless your own SSH config sets them.
+`manage_ssh_config = false` in the `[remote]` table stops herdr from adding its own options.
 
 To move from a local client to a remote one, attach from the new machine first and check that you see your panes.
 Only then close the old client; the panes keep running when it closes.
@@ -205,7 +217,8 @@ herdr can also keep a list of saved machines: `herdr machine add`, `herdr machin
 ## Do not start herdr inside herdr
 
 By default herdr refuses to start inside one of its own panes, with the message "nested herdr is disabled by default".
-Run `herdr` from a plain terminal, not from a herdr pane.
+Run `herdr` from a plain terminal, not from a herdr pane. (`allow_nested = true` in the `[experimental]` table lifts
+the refusal; anjir2 does not need it.)
 
 ## Daily operations
 
@@ -283,15 +296,17 @@ By default the new-tab key asks for a name first (`prompt_new_tab_name` in `[ui]
 | Rename the pane                   | `prefix+shift+p`                  | `herdr pane rename <pane-id> <label>`      |
 | Close the pane                    | `prefix+x`                        | `herdr pane close <pane-id>`               |
 | Swap with a neighbour             |                                   | `herdr pane swap --pane <pane-id> --direction left` |
-| Move to another tab or workspace  |                                   | `herdr pane move <pane-id> --tab <tab-id>` |
+| Move to another tab               |                                   | `herdr pane move <pane-id> --tab <tab-id> --split right` |
 | Edit the scrollback               | `prefix+e`                        |                                            |
 | Detach the client                 | `prefix+q`                        |                                            |
 
 `herdr pane split <pane-id> --direction right` (or `down`) splits a pane by command; `--cwd PATH` sets the new
 pane's directory, and `--no-focus` keeps focus where it is. The directions of `focus`, `resize` and `swap` are
 `left`, `right`, `up` and `down`. `pane zoom` takes `--on` or `--off` in place of `--toggle`, and
-`pane rename <pane-id> --clear` removes a label. `pane move` can also take `--new-tab`, `--workspace <workspace-id>`
-or `--new-workspace`. A pane moved into another workspace gets a new pane id.
+`pane rename <pane-id> --clear` removes a label. `pane move` into an existing tab needs `--split right` or
+`--split down`, and `--target-pane <pane-id>` picks the pane it splits. `pane move <pane-id> --new-tab` moves the
+pane to a new tab, in another workspace with `--workspace <workspace-id>`, and `pane move <pane-id>
+--new-workspace` to a new workspace. A pane moved into another workspace gets a new pane id.
 
 `prefix+r` opens resize mode. To resize without that mode, bind `resize_pane_left`, `resize_pane_down`,
 `resize_pane_up` and `resize_pane_right` in `[keys]` (the default config suggests `ctrl+shift+alt+left` and so on);
@@ -303,8 +318,12 @@ Closing the last pane in herdr's interface asks for confirmation; `herdr pane cl
 
 ### Panes anjir2 owns
 
-`anjir2 run` opens a pane for the writer, one for the reviewer when the task has a review (the reviewed and spec
-tiers) and one for the board, and follows each of them by its pane id. Treat these panes as anjir2's while the task runs.
+`anjir2 run` opens a pane for each agent of the task and follows each pane by its id: one for the brief reviewer
+when the brief round runs, one for the writer, and one for the reviewer when the task has a review (the reviewed
+and spec tiers). The brief reviewer reads the task before any work starts; that round and its pane are skipped for
+a launch with `--brief-fixed`, for a brief that already passed the round, and when no reviewer on another model is
+available. Inside herdr, anjir2 also opens a pane for the board, unless a board is already open (anjir2 then uses
+that one) or the board is turned off. Treat these panes as anjir2's while the task runs.
 
 - If you close a writer or reviewer pane while its task runs, `anjir2 resume` refuses that task: see
   [The writer's pane is gone](#the-writers-pane-is-gone).
@@ -314,12 +333,13 @@ tiers) and one for the board, and follows each of them by its pane id. Treat the
   the pane id and never reads the label.
 - The pane where you ran `anjir2 run` is the manager pane: the session in it is where you talk to anjir2's manager,
   and anjir2 writes the task's result line there.
-- anjir2 also labels the two panes you open yourself, when they are in the repository (their working directory is
-  in the same repository): the manager pane gets `<repo folder name> manager` when `anjir2 run` stores it as
-  `manager.pane`, and the architect pane gets `<repo folder name> architect` when `anjir2 set architect.pane <pane
-  id>` stores it. A pane in another repository and an empty value get no label. If the rename fails, anjir2 prints
-  one line, `anjir2: manager pane not labelled: <error>` or `anjir2: architect pane not labelled: <error>`, and goes
-  on. Renaming these panes also changes only what you see.
+- anjir2 also labels the two panes you open yourself: the manager pane gets the label `manager` when `anjir2 run`
+  stores it as `manager.pane`, and the architect pane gets `architect` when `anjir2 set architect.pane <pane id>`
+  stores it. Both must have their working directory in this repository. A manager pane outside it is not stored:
+  `anjir2 run` prints `anjir2: manager.pane not stored: <reason>` and goes on. An architect pane outside it, or an
+  empty value, gets no label. If a rename fails, anjir2 prints one line, `anjir2: manager pane not labelled:
+  <error>` or `anjir2: architect pane not labelled: <error>`, and goes on. Renaming these panes also changes only
+  what you see.
 
 ## Troubleshooting
 
@@ -331,7 +351,7 @@ from anywhere.
 
 ### `anjir2 run` started outside herdr
 
-You get no board, no watchdog and no result line, and the agent pane opens next to whichever pane has focus. If no
+You get no board, no watchdog and no result line, and the agent pane opens next to the pane that has focus. If no
 herdr server runs, the run fails with `pane split and tab create both failed`. Start `herdr`, open a pane in the
 repository and run the task again.
 
