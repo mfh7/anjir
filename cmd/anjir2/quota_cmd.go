@@ -70,14 +70,15 @@ func cmdQuota(ctx context.Context, args []string) error {
 	return nil
 }
 
-// plainQuotaLine is the short human form of one line.
+// plainQuotaLine is the short human form of one line. A line without an
+// account (an API key, D-1998) names the lane alone.
 func plainQuotaLine(l quota.Line) string {
-	account := l.Account
-	if account == "" {
-		account = "-"
+	name := l.Lane
+	if l.Account != "" {
+		name += " " + l.Account
 	}
 	if l.Reason != "" {
-		return fmt.Sprintf("%s %s: unreadable (%s)", l.Lane, account, quota.ReasonToken(l.Reason))
+		return fmt.Sprintf("%s: unreadable (%s)", name, quota.ReasonToken(l.Reason))
 	}
 	used := "-"
 	switch {
@@ -90,5 +91,5 @@ func plainQuotaLine(l quota.Line) string {
 	if !l.Resets.IsZero() {
 		resets = l.Resets.UTC().Format("2006-01-02T15:04:05Z")
 	}
-	return fmt.Sprintf("%s %s: %s used in %s, resets %s (%s)", l.Lane, account, used, l.Window, resets, l.State)
+	return fmt.Sprintf("%s: %s used in %s, resets %s (%s)", name, used, l.Window, resets, l.State)
 }

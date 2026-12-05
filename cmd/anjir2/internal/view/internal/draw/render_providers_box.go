@@ -443,7 +443,12 @@ func accountRows(lane string, usage []quota.Line, widths map[string]int) []accou
 	}
 	out := make([]accountRow, 0, len(accounts))
 	for _, lines := range accounts {
-		out = append(out, accountRow{name: sanitize(lines[0].Account), state: usageParts(lines, widths)})
+		name := sanitize(lines[0].Account)
+		if name == "" {
+			// An API key has no account (D-1998): its row names the lane.
+			name = lane
+		}
+		out = append(out, accountRow{name: name, state: usageParts(lines, widths)})
 	}
 	return out
 }

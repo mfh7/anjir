@@ -71,14 +71,15 @@ func TestQuotaMachineNoReaders(t *testing.T) {
 // quotaFailed is the failed machine line of one lane in a home with no login
 // at all. openai has two built-in logins, so it gets one row each; the claude
 // lane reads the default Claude Code profile, so its row names that account.
+// kenari and zai read an API key, which has no account (D-1998).
 func quotaFailed(lane string) string {
 	switch lane {
 	case "claude":
 		return "lane=claude account=claude:a window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=no-key"
 	case "kenari":
-		return "lane=kenari account=pi window=5h used_pct=- remaining_rp=- resets=- read_at=- source=- state=unknown reason=no-key"
+		return "lane=kenari account=- window=5h used_pct=- remaining_rp=- resets=- read_at=- source=- state=unknown reason=no-key"
 	case "zai":
-		return "lane=zai account=pi window=5h used=- limit=- resets=- read_at=- source=- state=unknown reason=no-key"
+		return "lane=zai account=- window=5h used=- limit=- resets=- read_at=- source=- state=unknown reason=no-key"
 	case "openai":
 		return "lane=openai account=codex window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=no-key\n" +
 			"lane=openai account=pi window=5h used_pct=- resets=- read_at=- source=- state=unknown reason=no-key"
@@ -136,7 +137,7 @@ func TestQuotaSections(t *testing.T) {
 	}
 	t.Setenv("CAPACITY_SECTIONS", "kenari")
 	code, out, _ = executeBoth(t, "quota")
-	if want := "kenari pi: unreadable (no-key)\n"; code != 0 || out != want {
+	if want := "kenari: unreadable (no-key)\n"; code != 0 || out != want {
 		t.Errorf("plain kenari: code %d stdout %q, want %q", code, out, want)
 	}
 }
@@ -178,10 +179,13 @@ func TestQuotaPlainAndUsage(t *testing.T) {
 	quotaHome(t, "")
 	code, out, _ := executeBoth(t, "quota")
 	// The claude lane has a reader now but no login in this home, and the two
-	// openai logins, kenari's and zai's are missing too, so pi's rows are the
-	// three no-key ones.
+	// openai logins, kenari's and zai's are missing too. kenari's and zai's
+	// keys have no account (D-1998), so their rows name the lane alone.
 	if code != 0 || strings.Count(out, "unreadable (no-reader)") != 0 ||
-		strings.Count(out, "pi: unreadable (no-key)") != 3 ||
+		strings.Count(out, "openai pi: unreadable (no-key)") != 1 ||
+		strings.Count(out, "\nkenari: unreadable (no-key)\n") != 1 ||
+		strings.Count(out, "\nzai: unreadable (no-key)\n") != 1 ||
+		strings.Contains(out, "kenari pi") || strings.Contains(out, "zai pi") ||
 		strings.Count(out, "openai codex: unreadable (no-key)") != 1 ||
 		!strings.HasPrefix(out, "claude claude:a: unreadable (no-key)") {
 		t.Errorf("plain: code %d out %q", code, out)

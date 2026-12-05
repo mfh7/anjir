@@ -294,6 +294,12 @@ func (src CredentialSource) fromEnv(provider, harness string, getenv func(string
 	return []Credential{{Provider: provider, Harness: harness, Account: harness, Token: token}}, nil
 }
 
+// isKey reports whether src yields an API key rather than a login: a pi
+// models.json apiKey, a key file or an environment variable.
+func (src CredentialSource) isKey() bool {
+	return src.PiKey || src.KeyFile != "" || src.Env != ""
+}
+
 // fromConfigDirs makes one credential per config dir, named after its position:
 // "<harness>:a", "<harness>:b", and so on.
 func (src CredentialSource) fromConfigDirs(provider, harness string) []Credential {

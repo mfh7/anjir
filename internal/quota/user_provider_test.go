@@ -81,7 +81,7 @@ func TestNewBuiltinReadsUserProvider(t *testing.T) {
 	if want := []string{"claude", "openai", "kenari", "zai", "acme"}; !slices.Equal(lanes, want) {
 		t.Errorf("lanes = %v, want %v", lanes, want)
 	}
-	if want := []string{"pi 5h 12 api"}; !slices.Equal(acme, want) {
+	if want := []string{" 5h 12 api"}; !slices.Equal(acme, want) {
 		t.Errorf("acme lines = %q, want %q", acme, want)
 	}
 	// One request for both reads (the fetch memo); X-Key is not recorded.

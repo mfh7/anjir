@@ -111,7 +111,7 @@ func TestBuiltinMachineLines(t *testing.T) {
 	if lines[2].Account != "opencode" || lines[2].Reason != "no-key" {
 		t.Errorf("failed lookup line: %+v", lines[2])
 	}
-	if lines[3].Account != "pi" || lines[3].State != "ok" || lines[4].State != "expired" {
+	if lines[3].Account != "" || lines[3].State != "ok" || lines[4].State != "expired" {
 		t.Errorf("states: %+v %+v", lines[3], lines[4])
 	}
 	if ExitCode(lines) != 3 {

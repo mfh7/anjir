@@ -271,11 +271,22 @@ func (b *Builtin) machine(ctx context.Context, lanes []laneProvider) []Line {
 			add(false, FailedLine(lane, "", "no-key"))
 			continue
 		}
+		lcs := make([]laneCreds, len(harnesses))
+		errs := make([]error, len(harnesses))
+		for i, h := range harnesses {
+			lcs[i], errs[i] = b.laneLookup(provider, h)
+		}
+		oneKey := b.oneKey(provider, harnesses, lcs, errs)
 		seen := map[string]bool{}
-		for _, h := range harnesses {
-			lc, err := b.laneLookup(provider, h)
+		for i, h := range harnesses {
+			lc, err := lcs[i], errs[i]
+			keyRow := oneKey && lc.borrowed == "" && b.isKeySource(provider, h)
 			if err != nil {
-				add(false, FailedLine(lane, accountName(h, lc.borrowed), Reason(err)))
+				account := accountName(h, lc.borrowed)
+				if keyRow {
+					account = ""
+				}
+				add(false, FailedLine(lane, account, Reason(err)))
 				continue
 			}
 			for _, c := range lc.creds {
@@ -286,8 +297,11 @@ func (b *Builtin) machine(ctx context.Context, lanes []laneProvider) []Line {
 					seen[key] = true
 				}
 				account := c.Account
-				if lc.borrowed != "" {
+				switch {
+				case lc.borrowed != "":
 					account = accountName(h, lc.borrowed)
+				case keyRow:
+					account = ""
 				}
 				lines, err := b.fetch(ctx, f, c, lc.source())
 				if err != nil {
@@ -300,7 +314,7 @@ func (b *Builtin) machine(ctx context.Context, lanes []laneProvider) []Line {
 					add(false, FailedLine(lane, account, Reason(err)))
 					continue
 				}
-				if lc.borrowed != "" {
+				if account != c.Account {
 					lines = borrowLines(lines, account)
 				}
 				add(true, lines...)
@@ -314,6 +328,38 @@ func (b *Builtin) machine(ctx context.Context, lanes []laneProvider) []Line {
 		}
 	}
 	return out
+}
+
+// isKeySource reports whether the pair's source, the quota.toml table else
+// the built-in one, yields an API key.
+func (b *Builtin) isKeySource(provider, harness string) bool {
+	src, ok := b.Settings.Credentials[provider][harness]
+	if !ok {
+		src = b.Sources[provider][harness]
+	}
+	return src.isKey()
+}
+
+// oneKey reports whether the provider's API-key pairs come to at most one key:
+// a key's quota belongs to the key, not to the harness whose file holds it, so
+// its rows then carry no account and name the lane alone (D-1998). Distinct
+// keys, or a key beside a key pair that failed, keep their harness accounts so
+// every view tells them apart. A failed pair counts as a key of its own.
+func (b *Builtin) oneKey(provider string, harnesses []string, lcs []laneCreds, errs []error) bool {
+	keys := map[string]bool{}
+	for i, h := range harnesses {
+		if lcs[i].borrowed != "" || !b.isKeySource(provider, h) {
+			continue
+		}
+		if errs[i] != nil {
+			keys["harness\x00"+h] = true
+			continue
+		}
+		for _, c := range lcs[i].creds {
+			keys["token\x00"+c.Token] = true
+		}
+	}
+	return len(keys) <= 1
 }
 
 // sameAccount is what makes two credentials one account for the fold of
@@ -408,8 +454,8 @@ func (b *Builtin) machineLanes() []laneProvider {
 	return out
 }
 
-// borrowLines returns copies of lines under the account of a borrowed read, so
-// the memoised lines of the login stay as they are.
+// borrowLines returns copies of lines under the account of a borrowed read or
+// of a lone key (none), so the memoised lines of the login stay as they are.
 func borrowLines(lines []Line, account string) []Line {
 	out := make([]Line, len(lines))
 	for i, l := range lines {

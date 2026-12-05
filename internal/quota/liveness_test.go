@@ -359,8 +359,8 @@ func TestBuiltinMachineSkipsNotUsable(t *testing.T) {
 	noKey := []string{
 		"openai/codex/5h/no-key",
 		"openai/pi/5h/no-key",
-		"kenari/pi/5h/no-key",
-		"zai/pi/5h/no-key",
+		"kenari//5h/no-key",
+		"zai//5h/no-key",
 	}
 
 	// a is canceled, b is active: only b's two windows are printed.
