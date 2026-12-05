@@ -1,26 +1,88 @@
-# ʕ•ᴥ•ʔ AnjiR!
+<p align="center">
+  <img src="docs/logo.svg" width="572" height="192" alt="AnjiR! logo: the word AnjiR! in pastel block letters, a small mascot, and the line Autonomous Nerd Justifying Independent Reasoning">
+</p>
 
-Anjir 2 is an orchestrator that runs coding agents (Claude Code, pi, opencode, codex, omp) in herdr panes for any git repository.
+<details>
+<summary>The logo as plain text</summary>
 
-**Status:** v2.0.0 is the first public release. v1 (the Python version) lives on the `v1` branch, and its full history is in a private archive. The release notes are in CHANGELOG.md.
+```text
+ █████╗                ██╗ ██╗ ██████╗  ██╗
+██╔══██╗               ╚═╝ ╚═╝ ██╔══██╗ ██║
+███████║ ██████╗       ██╗ ██╗ ██████╔╝ ██║     ∩＿∩
+██╔══██║ ██╔══██╗      ██║ ██║ ██╔══██╗ ╚═╝    ( ･ω･) ♡
+██║  ██║ ██║  ██║ ██   ██║ ██║ ██║  ██║ ██╗    /　 づ
+╚═╝  ╚═╝ ╚═╝  ╚═╝ ╚█████╔╝ ╚═╝ ╚═╝  ╚═╝ ╚═╝
+                   ╚════╝
+Autonomous Nerd Justifying Independent Reasoning
+```
+
+</details>
+
+# anjir2
+
+anjir2 runs coding agents (Claude Code, pi, opencode, codex, omp) in herdr panes, for any git repository.
+
+You give it a task in plain words. anjir2 makes a git worktree and branch for the task, starts an agent in a herdr
+pane to do the work, and runs your project's test command. A task that needs more care also gets a review by an agent
+on a different model. When the tests pass and the review, if any, agrees, the task lands on your base branch as one
+squash commit, or waits uncommitted for you in apply mode ([Land modes](docs/usage.md#land-modes)); a failed review or
+landing stops the task instead. A watchdog looks after
+the panes, a board shows every task, and a ledger in the repository's `.anjir2/` folder records what happened.
+
+**Status:** v2.0.0 is the first public release. v1 (the Python version) lives on the `v1` branch, and its full history is in a private archive. The release notes are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Prerequisites
 
 - herdr: anjir2 starts each agent in a herdr pane, so run anjir2 inside herdr; see [docs/herdr.md](docs/herdr.md).
 - At least one harness on your PATH: `claude`, `pi`, `codex`, `opencode` or `omp`.
 - git: anjir2 works in git repositories and lands each task as one commit.
-- Go 1.27 or later, only if you build from source (see Install).
+- Go 1.27 or later, only if you build from source (see [Install](#install)).
+
+## Install
+
+### From a release
+
+Each release on the GitHub releases page of `mfh7/anjir` has archives for darwin and linux, on amd64 and arm64. From a
+clone of this repository, the install script picks the right one:
+
+```bash
+scripts/install.sh --version X.Y.Z [--dir DIR] [--dry-run]
+```
+
+It detects your OS and CPU, downloads the archive and `checksums.txt`, checks the SHA256 checksum, and installs
+`anjir2` to `DIR` (default `~/.local/bin`). It needs no `sudo` and does not edit your shell profile. `--dry-run`
+prints the plan and downloads nothing. The variables `ANJIR2_BASE_URL`, `ANJIR2_OS` and `ANJIR2_ARCH` override the
+download address and the detection.
+
+### From source
+
+```bash
+go build -o anjir2 ./cmd/anjir2
+go test ./...
+```
+
+A plain build reports the version `0.0.0-dev` in `anjir2 version`. To stamp a version, add
+`-ldflags "-X main.version=X.Y.Z"`. `scripts/cross-build.sh OUTDIR [VERSION]` builds all four targets.
 
 ## Quick start
 
-This takes about five minutes, in a git repository with a clean working tree.
+You need a git repository with a clean working tree.
 
-1. Install anjir2. Build it with the command under Build, or install a release (see Install). Put the `anjir2` binary on your PATH.
+1. Install anjir2 (see [Install](#install)) and put the `anjir2` binary on your PATH.
 2. Open herdr and start a pane inside the repository.
-3. Run `anjir2 init`. It writes `.anjir2/project.toml` and asks for the test command if it cannot find one. In a terminal, choose a harness and model for each unset writer or reviewer seat, or answer a yes/no question if the pick lists cannot open. Without a terminal, init prints the proposals and `anjir2 set` commands without asking you to choose or saving seat settings. If git does not track `.anjir2/project.toml` yet, init keeps it out of `git status` through the repository's exclude file, so you need not commit it. Committing it to share the settings is your choice (see [Usage](docs/usage.md#usage)). See [docs/seats.md](docs/seats.md) for setup details.
+3. Run `anjir2 init` and answer its questions: the test command if it cannot find one, then a harness and a model for the writer and reviewer seats. It writes `.anjir2/project.toml`. What init asks, and what it does without a terminal, is in [docs/seats.md](docs/seats.md); how it keeps its files out of `git status` is in [Usage](docs/usage.md#usage).
 4. Run one task: `anjir2 run "add a --version flag to the CLI"`. The command prints the task id, for example `T-1`. The board opens by itself unless you turned it off.
-5. Follow the task. `anjir2 board` shows every task, and `anjir2 show T-1` prints one task's summary. When the test command passes, the task lands on the base branch as one squash commit.
+5. Follow the task. `anjir2 board` shows every task, and `anjir2 show T-1` prints one task's summary. When the test command passes and the review, if any, agrees, the task lands on the base branch as one squash commit (in apply mode it waits uncommitted). A task that stops shows the reason in `anjir2 show`.
 6. Tidy up. `anjir2 close T-1 "<reason>"` closes a stopped task with a reason. `anjir2 clean` closes the panes of finished tasks that were kept open.
+
+## Documentation
+
+- [docs/usage.md](docs/usage.md): the command reference: [Usage](docs/usage.md#usage), [Quota](docs/usage.md#quota), [Spec tier](docs/usage.md#spec-tier), [Land modes](docs/usage.md#land-modes), [Install the skills](docs/usage.md#install-the-skills), [User rules](docs/usage.md#user-rules), [Watchdog and deciders](docs/usage.md#watchdog-and-deciders), [Board](docs/usage.md#board), [Architect pane](docs/usage.md#architect-pane) and [Read-only API](docs/usage.md#read-only-api).
+- [docs/seats.md](docs/seats.md): seats, harnesses and models, and how init sets them up.
+- [docs/herdr.md](docs/herdr.md): running anjir2 inside herdr.
+- [docs/design.md](docs/design.md): the design and the reasons behind it.
+- [CHANGELOG.md](CHANGELOG.md): release notes.
+- [SECURITY.md](SECURITY.md): how to report a vulnerability, how anjir2 uses the login tokens of the agent tools, and what its local API exposes.
 
 ## Limits
 
@@ -29,57 +91,6 @@ This takes about five minutes, in a git repository with a clean working tree.
 - anjir2 works on one machine. Each repository keeps its ledger in its own `.anjir2/` folder.
 - There is no automatic model routing. You choose the harness and the model of each seat (see "Not built" in docs/design.md).
 - The watchdog starts by itself and acts only in anjir2's own panes. To turn it off, run `anjir2 set watchdog off`. To have it record its decisions instead of acting on run panes, run `anjir2 set watchdog dry-run`. Dry-run still refreshes the manager and architect sessions, which types `/clear` into their panes, and still sends the architect a summary of each ended ticket: on the session socket when it can, otherwise as a file in the seat's inbox and, outside pi, one typed line that names the file.
-
-## Build
-
-```bash
-go build -o anjir2 -ldflags="-X main.version=1.0.0" ./cmd/anjir2
-```
-
-## Test
-
-```bash
-go test ./...
-```
-
-## Install
-
-anjir2 can be installed from a GitHub release or built from source.
-
-### From a release
-
-```bash
-scripts/install.sh --version X.Y.Z [--dir DIR] [--dry-run]
-```
-
-The install script detects your OS and CPU, downloads the archive and `checksums.txt` from the GitHub release of
-`mfh7/anjir`, verifies the SHA256 checksum, and installs to `DIR` (default `~/.local/bin`). No `sudo`, no profile edits.
-
-**Supported targets:** darwin and linux, amd64 and arm64.
-
-**Environment overrides:** `ANJIR2_BASE_URL`, `ANJIR2_OS`, `ANJIR2_ARCH`.
-
-**Private repositories:** A release needs `ANJIR2_BASE_URL` set or a manual download; the script has no authentication.
-
-### From source
-
-```bash
-go build -o anjir2 ./cmd/anjir2
-```
-
-Requires Go 1.27 or later (see `go.mod`).
-
-### Cross-build all targets
-
-```bash
-scripts/cross-build.sh OUTDIR [VERSION]
-```
-
-Builds all four targets (darwin/amd64, darwin/arm64, linux/amd64, linux/arm64) without goreleaser.
-
-## Reference
-
-The command reference is in [docs/usage.md](docs/usage.md): [Usage](docs/usage.md#usage), [Quota](docs/usage.md#quota), [Spec tier](docs/usage.md#spec-tier), [Land modes](docs/usage.md#land-modes), [Install the skills](docs/usage.md#install-the-skills), [User rules](docs/usage.md#user-rules), [Watchdog and deciders](docs/usage.md#watchdog-and-deciders), [Board](docs/usage.md#board), [Architect pane](docs/usage.md#architect-pane) and [Read-only API](docs/usage.md#read-only-api).
 
 ## Acknowledgements
 
