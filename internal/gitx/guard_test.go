@@ -156,8 +156,15 @@ func TestReadFunctionsWorkOutsideTemp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("getwd: %v", err)
 	}
+	// On a detached HEAD, as in CI on a tag, CurrentBranch fails by design: only
+	// git's own symbolic-ref error is accepted there, never the guard's or another.
 	branch, err := CurrentBranch(wd)
-	if err != nil || branch == "" {
+	switch {
+	case err != nil && strings.Contains(err.Error(), "refusing to write"):
+		t.Fatalf("CurrentBranch was refused by the guard: %v", err)
+	case err != nil && strings.Contains(err.Error(), "is not a symbolic ref") && detachedHead(t, wd):
+		t.Logf("HEAD is detached, CurrentBranch fails as expected: %v", err)
+	case err != nil || branch == "":
 		t.Fatalf("CurrentBranch = %q, %v", branch, err)
 	}
 	if _, err := Clean(wd); err != nil {
@@ -172,6 +179,16 @@ func TestReadFunctionsWorkOutsideTemp(t *testing.T) {
 	if _, err := ChangedFiles(wd, "HEAD"); err != nil {
 		t.Fatalf("ChangedFiles: %v", err)
 	}
+}
+
+// detachedHead reports whether HEAD in repo names no branch.
+func detachedHead(t *testing.T, repo string) bool {
+	t.Helper()
+	ref, err := run(repo, "rev-parse", "--abbrev-ref", "HEAD")
+	if err != nil {
+		t.Fatalf("rev-parse --abbrev-ref HEAD: %v", err)
+	}
+	return ref == "HEAD"
 }
 
 // The worktree directory is guarded on its own: a temp repository with a
