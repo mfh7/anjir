@@ -439,7 +439,10 @@ One SQLite file per project, four tables, nothing else:
 - `events`: id, task, time, kind, one line of at most 200 characters. Kinds: `tier` (with its reason), `dispatch`,
   `report` (worker's short report), `test` (pass or fail and the command), `verdict`, `watchdog` (what it saw, what it
   did, and who decided: rule, Jev with probability, or user), `escalate`, `merge`, `close`.
-  close = a task that stopped is closed with a reason by the user or the manager.
+  close = a task that stopped is closed with a reason by the user or the manager. anjir2 closes a task itself in two
+  cases: a brief-only run whose round does not block closes its own task (`internal/flow/brief_only.go`), and a
+  landing walks its supersedes chain back and closes each stopped task with the cause `superseded`, up to the first
+  task that is not stopped or a read error (`cmd/anjir2/internal/app/supersede_close.go`).
 - `settings`: key, value.
 Not recorded: prompts, transcripts, screen dumps, diffs (git has them). Readable with one `anjir show T-n`.
 
@@ -759,7 +762,8 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
   - a fresh session started by hand does not see the flow prompts; the code-writer and code-reviewer skills
     (`assets/skills`) carry the scratch rule, while the spec-writer and plan-writer have no skill;
   - `anjir2 close T-n "<reason>"` is the only command that sets `closed` (open or stopped tasks only). A task landed
-    by hand is closed that way; the ledger keeps the reason text only, cut to 200 runes, and no commit link.
+    by hand is closed that way; the ledger keeps the reason text only, cut to 200 runes, and no commit link. (Later:
+    a passing brief-only run closes its own task, and a landing closes the stopped tasks it supersedes, see §4.)
 
 ### Later changes (2026-11-22)
 
@@ -961,8 +965,15 @@ User decisions (2026-11-26):
    `fit_extra`), not stepped modes: `bar = min(30, term_w - label_max - 32)` with floor 8 (v1: 10,
    two columns of air before the narrow corrections bite). Bars stay aligned, extras clip with `…`.
    Narrow corrections only: under 80 columns percent prints whole, `updated HH:MM:SS` prints `HH:MM`,
-   the status word drops (colour only), account labels shorten (`kenari-pi-b` to `knr-pi-b`); under 60
+   the status word drops (colour only), account labels keep their names (D-2017; at first `kenari-pi-b`
+   shortened to `knr-pi-b`); under 60
    columns the bar drops and each account renders one line (`5h 34% · 1wk 61%`), resets hidden, `~` marks stale.
+
+Since the approved mockup (D-1979, `docs/mockups/quota-dashboard.html`) the frame from 60 columns is a block per
+account: a header (display name, account, ` - ` plan, `updated` time, status) and one row per window (bar, percent,
+countdown to the reset, then rupiah, counts or the source). The narrow corrections show the status as a coloured `●`
+and keep every name whole (Kenari stays `Kenari`, D-2017); under 60 columns the line form drops the headers. Code:
+`cmd/anjir2/internal/dashboard/internal/layout/layout.go`.
 
 Engine deltas (small, no architecture change): `QuotaMachine(sections)` with v1's `CAPACITY_SECTIONS`
 name validation (unknown name errors as v1's exit 2); generic multi-account credentials with the `a`/`b`

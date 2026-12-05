@@ -102,10 +102,13 @@ refuses the run and reports why it skipped the entries. These `lanes` orders are
 - `brief-reviewer`: `pi openai/gpt-6.2-sol`, `claude opus`, then `pi zai/glm-5.3`.
 
 The brief round picks from `brief-reviewer` independently of the run's reviewer. It checks the seat's own lane first
-(`seat.brief-reviewer.*` settings or `[seats.brief-reviewer]`), then its built-in order. If a provider blocks the round,
+(`seat.brief-reviewer.*` settings or `[seats.brief-reviewer]`), then its built-in order. It never runs on the brief
+author's model: the setting `seat.architect.model` when it is set, else the writer's model. If a provider blocks the round,
 retries use only the remaining choices from that order. If no lane qualifies at launch, anjir2 prints
 `brief review skipped: no reviewer on a model other than the writer's` and records
-`brief: skipped, no reviewer on another model`. On a one-shot run, `--reviewer-harness` and `--reviewer-model`
+`brief: skipped, no reviewer on another model`. The line before it names the model skipped, for example
+`seat "brief-reviewer" has no lane on a model other than the brief author's (<model>, seat.architect.model); the brief
+round has no reviewer`; the `brief review skipped` line says `the writer's` in both cases. On a one-shot run, `--reviewer-harness` and `--reviewer-model`
 with `--decision D-n` set the brief round's lane instead.
 
 For seats outside the project's writer and reviewer roles, a `--harness`, `--model` or `--effort` override (including

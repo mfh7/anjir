@@ -114,6 +114,12 @@ start, it prints the numbered roster, exits 1 without saving, and says
 # Fix the text and launch it with --brief-fixed T-n to skip that round on the next run.
 # The flag requires a stopped task with a blocking brief verdict and changed text.
 # Only one run can claim or answer that blocked brief.
+# --supersedes T-n records the stopped task this run replaces (anjir2 show prints Supersedes: T-n);
+# --brief-fixed T-n records the same link. When the run lands, anjir2 walks that chain back and closes
+# each stopped task with the cause superseded, up to the first task that is not stopped or a read error.
+# anjir2 run refuses the two flags when they name different tasks.
+# The brief round runs on a model other than the brief author's, the setting seat.architect.model
+# (anjir2 set seat.architect.model <model>); unset, it avoids the writer's model.
 # --brief-only runs the brief round without starting a writer; it cannot be used with --brief-fixed.
 anjir2 run "add a --version flag to the CLI" --harness claude --model <model> --effort high --decision D-n
 anjir2 run "rotate the signing key" --facts security --reviewer-harness pi --reviewer-model <model> --decision D-n
@@ -214,15 +220,19 @@ anjir2 report T-1 "done: <short summary>"
 anjir2 version     # also --version
 ```
 
-`anjir2 brief check <file>` checks the `## Brief questions` answers, the single `anjir2 run` line, scope, required
-tests, pins (text the brief expects to find in tests), and the diff form. A finding gives exit 1. If the check
+`anjir2 brief check <file>` checks the `## Brief questions` answers, the `## Gap checks` answers (five, numbered 1 to
+5, each with text), the single `anjir2 run` line, scope, required tests, pins (text the brief expects to find in
+tests), and the diff form. A finding gives exit 1. If the check
 finds nothing, `--review` runs the brief's launch line with `--brief-only` and adds one `review:` line to the report.
 The launch line must pass `$(cat <absolute path of the checked file>)` as its task. If the line sets a harness,
 model or effort through flags, it must also carry its own `--decision D-n`. Otherwise the report says
 `review: not run: <reason>`. Ctrl-C during the review exits 1 without printing the report.
 
 A brief-only run that does not block closes its task with `brief only: the brief round did not block; no writer started`.
-For a successful review, the check prints `review: OK (T-n, closed; the launch still runs its own brief round)`.
+For a successful review, the check prints `review: OK (T-n, closed; a launch of the same brief skips its own brief round)`.
+A later launch with the same task text and scope that would run a brief round (no `--brief-fixed`, a reviewer lane
+found) prints `brief review skipped: the same brief passed the brief round of T-n` and starts the writer without it. If the pass could not be recorded, the line ends
+`the pass is not stored; the launch runs its own brief round` instead.
 A blocking brief review leaves a stopped task. The check reports a finding and names `--brief-fixed T-n` to use
 after you fix the brief.
 
@@ -318,6 +328,12 @@ and pi reach the same account, only `codex` gets rows. If they reach different
 accounts, pi's borrowed login gets its own rows as `pi:codex-login`. For example, `[credential.openai.codex]` can point codex at a different login
 while pi borrows the built-in Codex login. If anjir2 cannot read the borrowed
 login, `pi:codex-login` gets its own failed row alongside the `codex` output.
+
+Quota belongs to an API key, not to the harness whose file holds it: a source with `pi_key`, `key_file` or `env`,
+such as Kenari's and z.ai's keys in pi's `models.json`. When a provider's key sources come to one key, its rows
+carry no account: `account=-` in machine output, the lane alone (`kenari`, `zai`) in `anjir2 quota` and the board,
+and the display name alone (`Kenari`, `GLM`) on the dashboard. Two different keys keep the harness as the account (`kenari opencode`, `kenari pi`), so each
+key keeps its own rows.
 
 On a failed ChatGPT usage request, Codex credentials, including borrowed ones,
 can use the newest Codex rollout as a stale reading. It counts for launch with a
@@ -462,6 +478,19 @@ An HTTP provider table takes these keys:
   `remaining`. These paths are relative to each window.
 - Optional `resets`, the reset time's path, with `resets_format` set to `unix_s`,
   `unix_ms` or `rfc3339`.
+- Optional `plan`, the dotted path of the plan name in the response body. The built-in
+  tables read openai `plan_type`, kenari `plan.name` and zai `data.level`. Only a JSON
+  string counts, shown with underscores as spaces and each word capitalised (`max_5x`
+  shows as `Max 5x`). After that, a character that is not printable or more than 40
+  characters shows no plan, as does any other value; a plan never fails the read. The dashboard shows the plan after the account.
+- Optional `color`, the provider's dashboard colour as `#rrggbb`. The built-in tables set
+  anthropic `#e8866e`, openai `#4cc79f`, kenari `#f2776f` and zai `#6f9dff`. The dashboard
+  draws the header's name and plan (bold), the filled bar cells and the percent in the
+  nearest of the terminal's 256 colours; empty cells are faint. Under 60 columns only the
+  name takes the colour; a row cut at the right edge gets no provider colour on its name,
+  while its `●`, if it fits, keeps the status colour. A provider without `color` is drawn
+  plain. Any other value, `""` included, gives a warning naming the file and provider and
+  draws that provider plain; its quota still reads.
 
 An HTTP provider reads its token from `[credential.<provider>.<harness>]`, using
 `file` with `token`, `key_file` or `env` as described above. Only `anthropic` and
@@ -469,7 +498,7 @@ An HTTP provider reads its token from `[credential.<provider>.<harness>]`, using
 Without a credential table or built-in source, the provider's machine row fails
 with `no-key`.
 
-A command provider takes only `lane` and `cmd` and needs no credential. anjir2
+A command provider takes only `lane`, `cmd` and the optional `color`, and needs no credential. anjir2
 runs it without a shell, with a 10-second timeout and `ANJIR_QUOTA_PROVIDER` and
 `ANJIR_QUOTA_LANE` set. It prints one window per non-blank line: `window=<name>`
 with `used_pct=<0-100>`, or with `used=<n> limit=<n>` (non-negative whole usage,
@@ -551,11 +580,15 @@ Keys: `q` or Ctrl-C quits; `r` reads at once, at most once a minute. A row's sta
 `stale` or `waiting…`. When every read of an account fails, the account keeps its last reading,
 marked `stale`; an account with no reading yet, or whose reset time has passed, shows `waiting…`.
 
-The layout follows the terminal width. At 80 columns and more, bars take the columns the
-widest row leaves, from 8 to 30 cells, and text stays whole. Under 80 columns percents print
-whole, the header time drops its seconds, the status shows by colour only, `kenari` labels
-shorten to `knr` and reset times drop `resets` and `UTC`. Under 60 columns each account takes
-one line with no bar and no reset time, and `~` marks a stale account. `--compact` draws the
+From 60 columns each account is a block: a header line with the provider's name (`Claude`, `OpenAI`, `Kenari`,
+`GLM`, or the lane of an added provider), the account, ` - ` and the plan when one is known, `updated` with the time
+of its reading, and its status; then one row per window with the bar, the used percent, the time left to the reset
+(`3h48m`, `4d9h`, `-` without a reset time) and the row end: Kenari's remaining rupiah, GLM's used and limit counts,
+or the source (`api`, `rollout`, `cmd`). At 80 columns and more, bars take the columns the widest row leaves, from
+8 to 30 cells, and text stays whole. Under 80 columns percents print whole, the header time drops its seconds, the
+status shows as a coloured `●`; names are not shortened. Under 60 columns each account takes one line with no
+header, bar or reset time: its name, the `●` (`~●` when stale), each window's percent and the source; the title
+carries the read time. `--compact` draws the
 under-80 form on a wider screen; `--full` draws bars of 30 cells at every width, cutting long rows
 at the right edge. The two flags together are a usage error.
 
