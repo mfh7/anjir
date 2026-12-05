@@ -114,7 +114,7 @@ optional architect pane.
    exclude file, `<git common dir>/info/exclude`, and leaves `.gitignore` alone. While git does not track `.anjir2/project.toml`, init adds that file to the exclude file too,
    so nothing has to be committed before the first run. If you choose to track `.anjir2/project.toml`, commit it
    before you ask for work: in the default squash mode a run needs a clean repository (apply mode starts on a dirty
-   one; see [Land modes](../README.md#land-modes) in the README). For the seat choice, see the
+   one; see [Land modes](usage.md#land-modes) in the usage reference). For the seat choice, see the
    [Quick start](../README.md#quick-start) in the README and [seats.md](seats.md).
 6. In that pane, start the agent CLI and type the manager skill command: `/anjir2-manager` in Claude Code,
    `/skill:anjir2-manager` in Pi. Pi's skill command is `/skill:<name>`; without it, Pi's model picks skills on its

@@ -5,7 +5,7 @@ the manager and architect seats yourself, each in its own session. Every seat ha
 and it runs on a lane: one harness (`claude`, `pi`, `codex`, `opencode` or `omp`), one model, and an optional effort
 level.
 
-The commands are in the [README](../README.md#usage).
+The commands are in the [usage reference](usage.md#usage).
 
 ## The seats
 

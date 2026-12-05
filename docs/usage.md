@@ -28,10 +28,14 @@ anjir2 set seat.code-writer.effort <effort>
 In the model pick list, use the arrow keys to move, type to filter, and press Enter to save your choice or Esc to leave
 it unchanged. To use a name that is missing from the list, type it and select `use "<name>" as typed`.
 anjir2 gives the harness's model list command 30 seconds. If the harness cannot list its models, anjir2 shows
-its suggestions instead, labeled `<harness> cannot list its models; anjir2's suggestions`.
+its suggestions instead, labeled `<harness> cannot list its models; anjir2's suggestions`. When the listing fails,
+it shows the same suggestions and prints `could not read <harness>'s model list (<reason>); showing anjir2's suggested
+names`.
 
 Without a terminal, `anjir2 set seat.<seat>.model` prints a numbered list and the usage line without saving anything.
-If the seat has no harness set or there are no names to offer, the command returns a usage error. Cancelling while
+With no harness set for the seat, it fails with `set seat.<seat>.harness first: the model list comes from the seat's
+harness`. With no names to offer, it fails with `<harness> lists no models and anjir2 suggests none for it`. Both
+errors add the usage line. Cancelling while
 picking or changing the seat's harness setting while the list is open leaves the model unchanged. If a hard kill
 leaves the terminal in raw mode, run `stty sane`.
 
@@ -97,6 +101,12 @@ anjir2 run "add the settings page" --scope frontend/
 # landing, that the main checkout is still clean (a dirty answer is retried briefly, for
 # another run landing at the same moment): if it stays changed, the task stops, nothing
 # lands, and the work stays in the worktree.
+# Three more run flags:
+# --quota-ok D-n runs although a lane is under its quota ask line, after the user answered D-n (see Quota).
+# --reviewer-over-cap keeps the reviewer lane even when the diff is over that lane's max_changed_lines cap;
+# it needs --decision D-n, and the decision must name it.
+# --fix-hold makes the review fix wait up to 10 minutes for a note (anjir2 note); it goes on as soon as one arrives,
+# and without one it goes on with the review findings alone.
 
 anjir2 ls          # every task with its status
 anjir2 show T-1    # a task's summary: tier, runs, events, and the diffstat
@@ -120,13 +130,41 @@ anjir2 event pre-tool-use    # blocks the manager's question menu while work run
 anjir2 event user-prompt     # the Claude Code UserPromptSubmit hook command; prints one language line for the manager or architect seat (see Refresh)
 anjir2 handoff write --seat manager|architect   # store the handoff read from stdin (at most 16 KiB)
 anjir2 handoff show --seat manager|architect    # print the stored handoff
+anjir2 init --test-rules     # write ~/.anjir2/testcmd.toml, your own test-command rules, once, and print an example
+anjir2 decision answer D-n "<answer>" --by user|architect|delegate [--quota-yes]  # answer an open decision;
+                    # --quota-yes marks the user's answer as a yes for --quota-ok
+anjir2 status [--seat manager|architect]  # one seat's view: handoff, decisions, open tickets, seats, occupancy,
+                    # open questions (default manager)
+anjir2 gate [--again]        # start a gate run of the base branch tip in the background and return at once;
+                    # --again reruns a gate that passed
+anjir2 gate ls [--json]      # the recorded gate runs, newest last
+anjir2 push [--approval D-n]  # push the base branch to the remote, fast-forward only; --approval records the
+                    # user's decision that names the head sha, used once
+anjir2 push ls [--json]      # the recorded pushes, oldest first
+anjir2 note T-1 <file|-> [--from <seat>]  # file a note for the task's review-fix round (at most 16 KiB)
+anjir2 note T-1 --none [--from <seat>]  # say that there is no note; takes no file
+anjir2 note T-1 --hold [--from <seat>]  # hold the fix for a note, as run --fix-hold does; takes no file and
+                    # applies only if the review fix has not started
+anjir2 queue retire --ids A-B --reason "<text>" --decision D-n [--dry-run]  # retire stale queued pane messages
+                    # without sending them; each row keeps its text, gains the reason and the decision, and is never
+                    # delivered; a real run is refused while a watchdog runs
+anjir2 seat open T-1 --seat <name> --prompt-file <path>  # open a reviewing seat by hand on a stopped or done task,
+                    # or the task's own writing seat on a stopped task, as a tracked run the watchdog watches;
+                    # a prompt file over 64 KiB is refused
+anjir2 wait --until HH:MM "<reason>"  # the manager waits on purpose until the next local HH:MM: the watchdog
+                    # holds its manager nudges until then. At the first tick after it while the manager pane waits
+                    # for input, it delivers one reminder with the reason, cut to 300 runes. A blank reason is refused
 
 anjir2 clean        # close the panes of finished tasks (done, stopped or closed) that keep_panes left open;
                     # ignores panes that are already gone, rebalances once, prints the count
 anjir2 clean T-1    # the same, limited to one task; never touches open, working, review or ready tasks
 anjir2 close T-1 "<reason>"  # close a stopped, open or ready task with a reason; a closed ready task keeps
-                    # its worktree and branch, and removing them is your step
-anjir2 continue T-1 [--dry-run]  # on a ready task: apply its change to the main checkout (see Land modes)
+                    # its worktree and branch, and removing them is your step. --cause brief|scope|design|writer|outside
+                    # records the cause of a stopped task
+anjir2 close T-1 --landed <sha> "<reason>"  # mark an open, stopped or ready task done whose work you landed by
+                    # hand; <sha> must be on the base branch (local refs, no fetch)
+anjir2 continue T-1 [--dry-run]  # run a stopped task on from its stage boundary after an outside stop; on a
+                    # ready task, apply its change to the main checkout (see Land modes)
 anjir2 wait T-1 "<what I do when it ends>"  # record that the manager waits for an open or ready task
 anjir2 stop T-1 [--outside] "<reason>"  # stop an open, working or review task: SIGTERM to its recorded
                     # client. --outside records cause outside (not the work's fault), so anjir2 continue
@@ -158,6 +196,10 @@ anjir2 watchdog [--repo DIR] [--once] [--interval 30s] [--idle-exit 15m] [--dry-
                     # 0 means never) makes it exit 0 once there has been no running run, no open task, no ready
                     # task waiting for the apply trigger and no live manager or architect pane for that long, so a
                     # watchdog never outlives the last task or the seat sessions it serves.
+anjir2 watchdog stop [--repo DIR]  # stop the repository's watchdog through its ledger lock: SIGINT to the
+                    # lock's pid, never by process name. It waits up to 60 seconds for the watchdog to let go of
+                    # its lock, which happens when its current tick ends. After a timeout, run it again, and start
+                    # a new watchdog only after it prints "stopped pid" or "not running (no lock)"
 
 # The watchdog starts by itself: anjir2 run starts one detached watchdog when it runs inside herdr, so runs
 # are watched without a second command. anjir2 set watchdog off (or --no-watchdog on the run) turns that off,
@@ -573,7 +615,7 @@ committed there; both files are copied into the task's inbox folder, `.anjir2/in
 and branch are removed. Both agents use one lane: the `seat.spec-writer.harness`, `.model` and `.effort` settings
 (each falling back to the code-writer lane). A different harness must name its own model, because a model name belongs
 to the harness that knows it: `seat.spec-writer.harness` without `seat.spec-writer.model` is refused before anything
-starts. The plan-writer has no lane of its own in M3, so `seat.plan-writer.harness`, `.model` and `.effort` are
+starts. The plan-writer has no lane of its own, so `seat.plan-writer.harness`, `.model` and `.effort` are
 refused (`seat.plan-writer.actor` is accepted, like any seat's actor). The code-writer and code-reviewer lanes are
 unchanged, and the children run on them.
 
@@ -588,7 +630,7 @@ lands on the base branch before the next starts. A ticket is one-shot or reviewe
 the code-reviewer lane, so the reviewer lane is resolved before the build starts and the run is refused up front when
 no reviewer can be found. A child that stops stops the build, and the remaining tickets are not started. The project's
 test command always runs for every ticket, and a ticket's `test_cmd` is only an additional check after it. The spec
-tier itself cannot be resumed in M3 (its children can, like any other task). The result names the ticket count, and
+tier itself cannot be resumed (its children can, like any other task). The result names the ticket count, and
 `anjir2 ls` lists the children with their `[<parent>/<ticket>]` titles.
 
 ## Land modes
@@ -828,7 +870,10 @@ matching user rules at install time. If those skills are older than the user rul
 
 The watchdog (`anjir2 watchdog`) is a long-running process that watches running agents and applies a rules table. Configuration and usage are documented in [docs/design.md §7.1](design.md#71-as-built-in-m3).
 
-**Wiring gap (2026-11-11):** the rules table supports all of its rows, but the production loop does not fill `RosterLeft`, `UserQuestions` and `Rules` yet. So a run that stalls after its resume escalates immediately (no switch-model step), and a recorded rule never answers a user question, because no source of user questions exists yet. Escalating immediately is the conservative behaviour. Known gap; not planned for M3 (ticket T-63 cancelled 2026-11-11); revisit when a user-question source exists.
+**Known gap:** the rules table has rows for switching the model of a stalled run and for answering a user question
+with a recorded rule, but the watchdog loop does not fill their inputs (`RosterLeft`, `UserQuestions` and `Rules`). So
+a run that stalls after its resume escalates at once, with no switch-model step, and a recorded rule never answers a
+user question, because nothing supplies user questions yet.
 
 **Mode:** Set with `anjir2 set watchdog off|dry-run|on` (default `on`), or pass `--no-watchdog` on `anjir2 run`. The setting is stored in the ledger, not in `.anjir2/project.toml`. A running watchdog keeps its mode until it exits; a changed setting applies only to newly started watchdogs. Automatic startup (when `on`) starts a detached watchdog in herdr runs; `--no-watchdog` or `off` disables it.
 
@@ -1181,7 +1226,9 @@ What you see:
 - Then `/clear`. The hook prints the handoff, the decisions and the open tickets into the session, and the session
   continues from the handoff.
 - After the hook confirms the clear, one continue prompt: `anjir2: this session was cleared and your handoff was loaded;
-  say in one line that you continued from it, then go on with the next step.` It is typed once per `/clear`, only when
+  say in one line, <language>, that you continued from it, then go on with the next step.` `<language>` is `in ` and
+  the project's `[language] seats` value for the architect, or its `[language] user` value for the manager; when that
+  value is empty, it reads `in the user's language named in your handoff`. It is typed once per `/clear`, only when
   the pane waits for input (idle or done) and its input line is free. The 30 minute cooldown does not hold it back. A
   failed send is tried again on the next tick. Without the hook's confirmation nothing is typed.
 - If the hook has not confirmed the clear 60 seconds later: one notice in the other seat's pane (only when that pane
@@ -1214,5 +1261,6 @@ curl http://127.0.0.1:8787/v1/tasks/T-1
 
 The first answers the API's health and version, the second the newest 200 tasks newest first, the third one task with all
 its runs and its last 200 events. Ctrl-C or SIGTERM stops it cleanly. The contract, with every schema and every error
-response, is `api/openapi.yaml`. The API is read-only, loopback only and has no authentication in M3: anyone with a local
-account that can reach 127.0.0.1:8787 can read the task list.
+response, is `api/openapi.yaml`. The API is read-only, listens on loopback only and has no authentication. Anyone with a
+local account that can reach the port can read every task it returns: the title, tier, status and branch, each run's
+harness, model and pane, and the event lines. It refuses a request whose Host header is not a loopback name.
