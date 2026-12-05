@@ -14,13 +14,14 @@ type askCounter struct {
 	usable bool
 	reason string
 	plan   string
+	org    string
 	ok     bool
 	calls  int
 }
 
-func (a *askCounter) ask() (bool, string, string, bool) {
+func (a *askCounter) ask() (bool, string, string, string, bool) {
 	a.calls++
-	return a.usable, a.reason, a.plan, a.ok
+	return a.usable, a.reason, a.plan, a.org, a.ok
 }
 
 // checkPath is a liveness file path in a fresh temp dir.
@@ -195,5 +196,39 @@ func TestLivenessPlan(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(path); strings.Contains(string(data), "plan") {
 		t.Errorf("file = %s, want no plan key for an empty plan", data)
+	}
+}
+
+// TestLivenessOrg: an asked organization name is cached after the plan and
+// comes back from the cache; one over maxPlan bytes is stored as ""; an entry
+// without org, or with an org that is not a string, is valid and has none.
+func TestLivenessOrg(t *testing.T) {
+	path := checkPath(t)
+	ask := &askCounter{usable: true, plan: "max_5x", org: "Team 1", ok: true}
+	if got := Check(path, "claude:a", testNow, ask.ask); got.Org != "Team 1" || got.Plan != "max_5x" {
+		t.Fatalf("Check = %+v, want org Team 1 and plan max_5x", got)
+	}
+	ask = &askCounter{usable: true, org: "Other", ok: true}
+	if got := Check(path, "claude:a", testNow.Add(time.Hour), ask.ask); got.Org != "Team 1" || ask.calls != 0 {
+		t.Fatalf("cached Check = %+v after %d asks, want org Team 1 and no ask", got, ask.calls)
+	}
+	data, err := os.ReadFile(path)
+	want := fmt.Sprintf(`{"claude:a":{"usable":true,"reason":"","checked_at":%d,"plan":"max_5x","org":"Team 1"}}`, testNow.Unix())
+	if err != nil || string(data) != want {
+		t.Fatalf("file = %s, %v; want %s", data, err, want)
+	}
+	ask = &askCounter{usable: true, org: strings.Repeat("<", maxPlan+1), ok: true}
+	if got := Check(path, "claude:b", testNow, ask.ask); got.Org != "" || !got.Usable {
+		t.Fatalf("oversized Check = %+v, want usable with no org", got)
+	}
+	writeFile(t, path, `{"old":{"usable":true,"reason":"","checked_at":1},`+
+		`"num":{"usable":true,"reason":"","checked_at":1,"org":5}}`)
+	for key, e := range Load(path) {
+		if e.Org != "" {
+			t.Errorf("%s = %+v, want no org", key, e)
+		}
+	}
+	if n := len(Load(path)); n != 2 {
+		t.Errorf("Load kept %d entries, want 2", n)
 	}
 }

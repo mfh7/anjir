@@ -113,7 +113,8 @@ func claudeAPI(client *http.Client, url string) Fetcher {
 
 // claudeLogin wraps api: a credential without a token takes the login of its
 // profile, and a non-nil gate stops a not usable account before api's GET. The
-// plan name of the gate's profile answer goes on every line api returns.
+// plan and organization names of the gate's profile answer go on every line
+// api returns, and ride on its error (shownError) for the failed line.
 func claudeLogin(api Fetcher, defaultDir string, kc claude.Keychain, gate *ClaudeGate) Fetcher {
 	return func(ctx context.Context, c Credential) ([]Line, error) {
 		if c.Token == "" {
@@ -130,19 +131,34 @@ func claudeLogin(api Fetcher, defaultDir string, kc claude.Keychain, gate *Claud
 			}
 			c.Token = login
 		}
-		plan, err := gate.check(ctx, c, c.Token)
+		plan, org, err := gate.check(ctx, c, c.Token)
 		if err != nil {
 			return nil, err
 		}
+		plan, org = PlanName(plan), OrgName(org)
 		lines, err := api(ctx, c)
-		if name := PlanName(plan); name != "" {
-			for i := range lines {
-				lines[i].Plan = name
+		if err != nil && (plan != "" || org != "") {
+			return lines, &shownError{err: err, plan: plan, name: org}
+		}
+		for i := range lines {
+			if plan != "" {
+				lines[i].Plan = plan
 			}
+			lines[i].Name = org
 		}
 		return lines, err
 	}
 }
+
+// shownError is a read error of an account whose plan and display name are
+// known, so its failed line can still show them (failedLine).
+type shownError struct {
+	err        error
+	plan, name string
+}
+
+func (e *shownError) Error() string { return e.err.Error() }
+func (e *shownError) Unwrap() error { return e.err }
 
 // DefaultFetchers returns one live fetcher per provider of the embedded
 // provider table (tableFetchers).

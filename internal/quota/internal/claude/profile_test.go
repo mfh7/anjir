@@ -224,3 +224,22 @@ func TestProfilePlan(t *testing.T) {
 		t.Errorf("not usable: Standing = %+v, %v; want plan %q", got, err, "team")
 	}
 }
+
+// TestProfileOrg: the organization's name is read with the verdict, also for a
+// not usable standing; a missing name or one that is not a string is "".
+func TestProfileOrg(t *testing.T) {
+	for body, want := range map[string]string{
+		`{"organization":{"subscription_status":"active","name":"Team 1"},"account":{"has_claude_max":false,"has_claude_pro":false}}`: "Team 1",
+		`{"organization":{"subscription_status":"active"},"account":{"has_claude_max":false,"has_claude_pro":false}}`:                 "",
+		`{"organization":{"subscription_status":"active","name":7},"account":{"has_claude_max":false,"has_claude_pro":false}}`:        "",
+	} {
+		if got, err := ClassifyProfile([]byte(body)); err != nil || !got.Usable || got.Org != want {
+			t.Errorf("ClassifyProfile(%s) = %+v, %v; want usable, Org %q", body, got, err, want)
+		}
+	}
+	got, err := ClassifyProfile([]byte(`{"organization":{"subscription_status":"canceled","name":"Old"},` +
+		`"account":{"has_claude_max":false,"has_claude_pro":false}}`))
+	if err != nil || got.Usable || got.Org != "Old" {
+		t.Errorf("canceled = %+v, %v; want not usable, Org Old", got, err)
+	}
+}

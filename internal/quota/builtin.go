@@ -311,7 +311,7 @@ func (b *Builtin) machine(ctx context.Context, lanes []laneProvider) []Line {
 					if errors.Is(err, ErrNotUsable) {
 						continue
 					}
-					add(false, FailedLine(lane, account, Reason(err)))
+					add(false, failedLine(lane, account, err))
 					continue
 				}
 				if account != c.Account {
@@ -410,7 +410,7 @@ func (b *Builtin) accountLines(ctx context.Context, f Fetcher, lane, provider st
 		c.Account = name
 		lines, err := b.fetch(ctx, f, c, "account")
 		if err != nil {
-			out = append(out, accountRead{[]Line{FailedLine(lane, name, Reason(err))}, false})
+			out = append(out, accountRead{[]Line{failedLine(lane, name, err)}, false})
 			continue
 		}
 		out = append(out, accountRead{borrowLines(lines, name), true})
@@ -487,4 +487,15 @@ func (b *Builtin) harnesses(provider string) []string {
 	}
 	sort.Strings(hs)
 	return hs
+}
+
+// failedLine is FailedLine for err, with the plan and display name a
+// shownError carries.
+func failedLine(lane, account string, err error) Line {
+	l := FailedLine(lane, account, Reason(err))
+	var se *shownError
+	if errors.As(err, &se) {
+		l.Plan, l.Name = se.plan, se.name
+	}
+	return l
 }

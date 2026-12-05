@@ -47,25 +47,25 @@ type ClaudeGate struct {
 // check returns a *NotUsableError when the profile behind token is not usable,
 // and nil for a usable one or when there is nothing to gate: a gate without a
 // path, or a token credential without a config dir, which is not a login the
-// gate can key on. With a usable profile it also returns the plan name the
-// cached or fresh answer holds, "" when it holds none.
-func (g *ClaudeGate) check(ctx context.Context, c Credential, token string) (string, error) {
+// gate can key on. With a usable profile it also returns the plan and
+// organization names the cached or fresh answer holds, "" when it holds none.
+func (g *ClaudeGate) check(ctx context.Context, c Credential, token string) (plan, org string, err error) {
 	if g == nil || g.Path == "" || c.ConfigDir == "" {
-		return "", nil
+		return "", "", nil
 	}
 	now := time.Now()
 	if g.Now != nil {
 		now = g.Now()
 	}
-	ask := func() (bool, string, string, bool) {
+	ask := func() (bool, string, string, string, bool) {
 		s, err := claude.ReadProfile(ctx, g.Client, g.URL, token)
-		return s.Usable, s.Reason, s.Plan, err == nil
+		return s.Usable, s.Reason, s.Plan, s.Org, err == nil
 	}
 	e := liveness.Check(g.Path, "claude:"+filepath.Clean(c.ConfigDir), now, ask)
 	if !e.Usable {
-		return "", &NotUsableError{Account: c.Account, Reason: e.Reason, CheckedAt: e.CheckedAt}
+		return "", "", &NotUsableError{Account: c.Account, Reason: e.Reason, CheckedAt: e.CheckedAt}
 	}
-	return e.Plan, nil
+	return e.Plan, e.Org, nil
 }
 
 // notUsable handles the gate's verdict for Read and ReadHome: it writes the one

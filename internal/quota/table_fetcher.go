@@ -86,3 +86,19 @@ func PlanName(raw string) string {
 	}
 	return name
 }
+
+// OrgName is the display form of an organization name: its words joined by
+// single spaces, "" when that is longer than maxPlan runes or holds a rune
+// that is not printable, as PlanName refuses one.
+func OrgName(raw string) string {
+	name := strings.Join(strings.Fields(raw), " ")
+	if utf8.RuneCountInString(name) > maxPlan {
+		return ""
+	}
+	for _, r := range name {
+		if !unicode.IsPrint(r) {
+			return ""
+		}
+	}
+	return name
+}

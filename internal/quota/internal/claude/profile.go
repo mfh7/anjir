@@ -19,11 +19,13 @@ const ProfileURL = "https://api.anthropic.com/api/oauth/profile"
 const noVerdict = "claude profile has no verdict"
 
 // Standing is whether the profile of a login may start work, the reason it
-// may not, and its raw plan name (plan). A usable standing carries no reason.
+// may not, its raw plan name (plan) and its organization's name, "" when the
+// profile has none. A usable standing carries no reason.
 type Standing struct {
 	Usable bool
 	Reason string
 	Plan   string
+	Org    string
 }
 
 // ReadProfile fetches the profile and classifies it. It sends the token as the
@@ -77,9 +79,16 @@ func ClassifyProfile(body []byte) (Standing, error) {
 		if billing, ok := profileString(org, "billing_type"); ok {
 			reason += " billing_type=" + safeReason(billing)
 		}
-		return Standing{Usable: false, Reason: reason, Plan: plan(org, hasMax, hasPro)}, nil
+		return Standing{Usable: false, Reason: reason, Plan: plan(org, hasMax, hasPro), Org: orgName(org)}, nil
 	}
-	return Standing{Usable: true, Plan: plan(org, hasMax, hasPro)}, nil
+	return Standing{Usable: true, Plan: plan(org, hasMax, hasPro), Org: orgName(org)}, nil
+}
+
+// orgName is organization.name, the name Claude Code shows as the login's
+// organization; missing or not a string is "".
+func orgName(org map[string]json.RawMessage) string {
+	name, _ := profileString(org, "name")
+	return name
 }
 
 // plan is v1's claude_plan_from_profile (quota_lib.py:309-324) before its

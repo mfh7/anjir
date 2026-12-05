@@ -178,6 +178,8 @@ func (l *loop) got(res result) {
 // failed (state unknown) keeps its last lines that had a reading, marked
 // stale, as v1 kept them (scripts/quota:396-397). A read with no lines at all
 // keeps every last line that way. Lines that were expired or failed stay so.
+// A kept line takes the display name and plan of the account's new failed
+// line when that has them, so the header keeps the newest names.
 func carry(last, next []quota.Line) []quota.Line {
 	if len(next) == 0 {
 		return staled(last)
@@ -206,6 +208,14 @@ func carry(last, next []quota.Line) []quota.Line {
 		}
 		if !kept[k] {
 			kept[k] = true
+			for i := range old {
+				if l.Name != "" {
+					old[i].Name = l.Name
+				}
+				if l.Plan != "" {
+					old[i].Plan = l.Plan
+				}
+			}
 			out = append(out, old...)
 		}
 	}
