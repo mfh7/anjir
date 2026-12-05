@@ -8,7 +8,7 @@ git repository. Read the design in `docs/design.md` before your first ticket.
 - anjir 2 works in any repository. No code path may check for this repository's name or paths. This repository is
   configured only through its own `.anjir2/project.toml`, the same way as any other.
 - Write Go, and use the standard library first. A third-party module needs a reason in the ticket (allowed so far:
-  `modernc.org/sqlite`). Ship one static binary per OS and CPU.
+  `modernc.org/sqlite` and `github.com/BurntSushi/toml`). Ship one static binary per OS and CPU.
 - Package layout and dependency direction follow `docs/design.md` §11. Each package has one job. Split a package
   when it grows past about 400 lines. Lower packages never import higher ones.
 - Follow the Google Go Style Guide (`https://google.github.io/styleguide/go/`). `gofmt` and `go vet` must pass.
