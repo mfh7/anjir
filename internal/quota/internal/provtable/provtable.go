@@ -68,9 +68,27 @@ type Provider struct {
 	// reads no plan.
 	Plan string `toml:"plan"`
 
+	// Color is the provider's display colour, "#rrggbb"; "" has none.
+	Color Color `toml:"color"`
+
 	// Cmd is a command that prints the windows itself (D-1341); a table with
-	// cmd takes lane and cmd only.
+	// cmd takes lane, cmd and color only.
 	Cmd string `toml:"cmd"`
+}
+
+// Color is a display colour, "#rrggbb". It decodes from any TOML value, so a
+// wrong one is a warning in Load, not a table left out.
+type Color string
+
+// UnmarshalTOML keeps a string as it is and writes any other value with %v,
+// which no colour matches.
+func (c *Color) UnmarshalTOML(v any) error {
+	s, ok := v.(string)
+	if !ok {
+		s = fmt.Sprint(v)
+	}
+	*c = Color(s)
+	return nil
 }
 
 // embedded is the shape of providers.toml.
@@ -148,6 +166,12 @@ func Load(path string) (map[string]Provider, []string, error) {
 	for _, name := range slices.Sorted(maps.Keys(tables)) {
 		p := Provider{Name: name}
 		err := md.PrimitiveDecode(tables[name], &p)
+		if err == nil && md.IsDefined("provider", name, "color") && !colorRe.MatchString(string(p.Color)) {
+			// A wrong colour, "" included, only loses the colour; the
+			// quota still reads.
+			warnings = append(warnings, fmt.Sprintf("%s: [provider.%s] color %q left out: want #rrggbb", path, name, p.Color))
+			p.Color = ""
+		}
 		if err == nil && name == "openai" && p.Lane == oldOpenAILane {
 			// The openai lane was named chatgpt; a table written then keeps
 			// working, with a warning that names the new lane.
@@ -188,6 +212,7 @@ var (
 	headerRe = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
 	// placeRe finds the {name} placeholders of a template.
 	placeRe = regexp.MustCompile(`\{([^{}]*)\}`)
+	colorRe = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
 )
 
 // Validate checks one provider table. A token never goes into the URL: the URL
@@ -196,12 +221,15 @@ func Validate(p Provider) error {
 	if !laneRe.MatchString(p.Lane) {
 		return fmt.Errorf("lane %q: want lower-case letters, digits and -", p.Lane)
 	}
+	if p.Color != "" && !colorRe.MatchString(string(p.Color)) {
+		return fmt.Errorf("color %q: want #rrggbb", p.Color)
+	}
 	if p.Cmd != "" {
 		if strings.TrimSpace(p.Cmd) == "" {
 			return errors.New("cmd is blank")
 		}
-		if !reflect.DeepEqual(p, Provider{Name: p.Name, Lane: p.Lane, Cmd: p.Cmd}) {
-			return errors.New("cmd: a command provider takes lane and cmd only")
+		if !reflect.DeepEqual(p, Provider{Name: p.Name, Lane: p.Lane, Cmd: p.Cmd, Color: p.Color}) {
+			return errors.New("cmd: a command provider takes lane, cmd and color only")
 		}
 		return nil
 	}

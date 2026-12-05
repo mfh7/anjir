@@ -260,7 +260,7 @@ func TestValidateRefuses(t *testing.T) {
 	}
 }
 
-// TestValidateCmdProvider: a command provider takes lane and cmd only, and a
+// TestValidateCmdProvider: a command provider takes lane, cmd and color only, and a
 // user file can add one.
 func TestValidateCmdProvider(t *testing.T) {
 	if err := Validate(Provider{Name: "acme", Lane: "acme", Cmd: "/bin/quota-acme"}); err != nil {
@@ -273,11 +273,11 @@ func TestValidateCmdProvider(t *testing.T) {
 		want string
 	}{
 		{"blank cmd", Provider{Lane: "acme", Cmd: "  "}, "cmd is blank"},
-		{"cmd with url", Provider{Lane: "acme", Cmd: "/bin/q", URL: "https://x.example/u"}, "cmd: a command provider takes lane and cmd only"},
-		{"cmd with keys", Provider{Lane: "acme", Cmd: "/bin/q", Keys: &top}, "cmd: a command provider takes lane and cmd only"},
-		{"cmd with empty headers", Provider{Lane: "acme", Cmd: "/bin/q", Headers: map[string]string{}}, "cmd: a command provider takes lane and cmd only"},
+		{"cmd with url", Provider{Lane: "acme", Cmd: "/bin/q", URL: "https://x.example/u"}, "cmd: a command provider takes lane, cmd and color only"},
+		{"cmd with keys", Provider{Lane: "acme", Cmd: "/bin/q", Keys: &top}, "cmd: a command provider takes lane, cmd and color only"},
+		{"cmd with empty headers", Provider{Lane: "acme", Cmd: "/bin/q", Headers: map[string]string{}}, "cmd: a command provider takes lane, cmd and color only"},
 		{"cmd with a bad lane", Provider{Lane: "A", Cmd: "/bin/q"}, `lane "A"`},
-		{"cmd with plan", Provider{Lane: "acme", Cmd: "/bin/q", Plan: "p"}, "cmd: a command provider takes lane and cmd only"},
+		{"cmd with plan", Provider{Lane: "acme", Cmd: "/bin/q", Plan: "p"}, "cmd: a command provider takes lane, cmd and color only"},
 	} {
 		if err := Validate(tc.p); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err %v, want %q", tc.name, err, tc.want)

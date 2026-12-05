@@ -39,11 +39,13 @@ const (
 
 const gap = "  "
 
-// ANSI colours of the status words and the muted lines.
+// ANSI colours of the status words and the muted lines; bold starts a
+// coloured account header.
 const (
 	green  = "\x1b[32m"
 	yellow = "\x1b[33m"
 	dim    = "\x1b[2m"
+	bold   = "\x1b[1m"
 	reset  = "\x1b[0m"
 )
 
@@ -67,6 +69,7 @@ type row struct {
 	used, of                     float64 // the bar fills used/of; of 0 is an empty bar
 	first                        bool
 	source                       string // the line form's source column
+	colour                       string // the provider's ANSI colour; "" draws plain
 }
 
 // Frame returns the frame text, lines joined by "\n", with no trailing newline.
@@ -97,23 +100,29 @@ func Frame(in Input) string {
 	if in.Full {
 		bar = barCap
 	}
-	var body []string
-	heads := map[int]row{} // body index of each account header
+	// painted is body with its colour codes, line for line.
+	var body, painted []string
 	for i, r := range rows {
 		if r.first {
 			if i > 0 {
-				body = append(body, "")
+				body, painted = append(body, ""), append(painted, "")
 			}
-			heads[len(body)] = r
-			body = append(body, header(r))
+			body, painted = append(body, header(r)), append(painted, colourHeader(r))
 		}
+		full := fill(r.used, r.of, bar)
 		body = append(body, before(r)+cells(r.used, r.of, bar)+after(r))
+		pct := lpad(r.pct, pctW)
+		if r.pct != "-" {
+			pct = paint(r.colour, pct)
+		}
+		painted = append(painted, before(r)+paint(r.colour, strings.Repeat("█", full))+
+			paint(dim, strings.Repeat("░", bar-full))+"]"+gap+pct+gap+lpad(r.left, leftW)+gap+r.end)
 	}
 	out := frameLines(in, narrow, false, body)
 	if in.Color {
-		for i, r := range heads {
-			if out[i+2] == header(r) { // a clipped header stays plain
-				out[i+2] = colourHeader(r)
+		for k := range body {
+			if out[k+2] == body[k] { // a clipped line stays plain
+				out[k+2] = painted[k]
 			}
 		}
 		colour(out, nil, nil) // the muted lines
@@ -134,11 +143,28 @@ func header(r row) string {
 	return h + gap + r.status
 }
 
-// colourHeader is the header with its status in the status colour; the text
+// colourHeader is the header with its name and plan bold in the provider's
+// colour, when it has one, and its status in the status colour; the text
 // without the codes is header(r).
 func colourHeader(r row) string {
 	h := header(r)
-	return h[:len(h)-len(r.status)] + statusCodes[r.state] + r.status + reset
+	name := r.label
+	if r.plan != "" {
+		name += " - " + r.plan
+	}
+	rest := h[len(name) : len(h)-len(r.status)]
+	if r.colour != "" {
+		name = bold + r.colour + name + reset
+	}
+	return name + rest + statusCodes[r.state] + r.status + reset
+}
+
+// paint wraps s in code; an empty code or s stays as it is.
+func paint(code, s string) string {
+	if code == "" || s == "" {
+		return s
+	}
+	return code + s + reset
 }
 
 // lineFrame is the form under 60 columns: one line per account, no bar and no
@@ -197,12 +223,21 @@ func lineFrame(in Input, rows []row) string {
 	}
 	out := frameLines(in, true, true, body)
 	if in.Color {
+		whole := make([]bool, len(body)) // not clipped: the line may take the provider colour
+		for k := range body {
+			whole[k] = out[k+2] == body[k]
+		}
 		firsts := make([]row, len(accts))
 		for k, a := range accts {
 			firsts[k] = a.first
 			firsts[k].status = marks[k]
 		}
 		colour(out, firsts, func(k int) int { return labelW + 3 - width(marks[k]) })
+		for k, f := range firsts {
+			if f.colour != "" && whole[k] {
+				out[k+2] = paint(f.colour, f.label) + out[k+2][len(f.label):]
+			}
+		}
 	}
 	return strings.Join(out, "\n")
 }
@@ -243,7 +278,7 @@ func rowsOf(lines []quota.Line, now time.Time, narrow bool) []row {
 		if source == "" {
 			source = "-"
 		}
-		r := row{window: l.Window, pct: "-", left: "-", end: source, source: source, first: first}
+		r := row{window: l.Window, pct: "-", left: "-", end: source, source: source, first: first, colour: code256(l.Color)}
 		if first {
 			r.label, r.plan, r.status = label(l), l.Plan, statusOf(l.State, live)
 			r.state = r.status
@@ -370,21 +405,66 @@ func rupiah(n int64) string {
 	return "Rp" + sign + s
 }
 
-// cells draws a bar of n cells, filled by round half up of used/of × n. The
-// share is held to 0..1 before any conversion: nothing used, a negative or NaN
-// value and no limit give an empty bar, used at or over the limit a full one.
-// used×n/of keeps a tie such as 58% of 25 cells (14.5) exact.
+// cells draws a bar of n cells, fill of them filled.
 func cells(used, of float64, n int) string {
-	full := 0
-	switch {
-	case !(of > 0) || !(used > 0):
-	case used >= of:
-		full = n
-	default:
-		full = min(n, int(math.Floor(used*float64(n)/of+0.5)))
-	}
+	full := fill(used, of, n)
 	return strings.Repeat("█", full) + strings.Repeat("░", n-full)
 }
+
+// fill is the number of filled cells of a bar of n: round half up of
+// used/of × n. The share is held to 0..1 before any conversion: nothing used,
+// a negative or NaN value and no limit give 0, used at or over the limit n.
+// used×n/of keeps a tie such as 58% of 25 cells (14.5) exact.
+func fill(used, of float64, n int) int {
+	switch {
+	case !(of > 0) || !(used > 0):
+		return 0
+	case used >= of:
+		return n
+	}
+	return min(n, int(math.Floor(used*float64(n)/of+0.5)))
+}
+
+// cubeLevels are the six channel levels of the 256-colour cube (codes 16 to
+// 231); codes 232 to 255 are greys 8, 18, ... 238.
+var cubeLevels = [6]int{0, 95, 135, 175, 215, 255}
+
+// code256 is the ANSI code of the 256-colour palette entry nearest to a
+// "#rrggbb" colour, by squared distance over the cube and the greys; any
+// other text, "" included, has no code.
+func code256(hex string) string {
+	if len(hex) != 7 || hex[0] != '#' {
+		return ""
+	}
+	v, err := strconv.ParseUint(hex[1:], 16, 32)
+	if err != nil {
+		return ""
+	}
+	rgb := [3]int{int(v >> 16 & 0xff), int(v >> 8 & 0xff), int(v & 0xff)}
+	code, dist := 16, 0
+	for i, c := range rgb {
+		k := 0
+		for j, l := range cubeLevels {
+			if abs(l-c) < abs(cubeLevels[k]-c) {
+				k = j
+			}
+		}
+		code += k * []int{36, 6, 1}[i]
+		dist += (cubeLevels[k] - c) * (cubeLevels[k] - c)
+	}
+	for g := range 24 {
+		level, d := 8+10*g, 0
+		for _, c := range rgb {
+			d += (level - c) * (level - c)
+		}
+		if d < dist {
+			code, dist = 232+g, d
+		}
+	}
+	return "\x1b[38;5;" + strconv.Itoa(code) + "m"
+}
+
+func abs(n int) int { return max(n, -n) }
 
 // clip cuts a line longer than w to w columns, the last one "…". A width of
 // 0 or less is no limit.

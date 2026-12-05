@@ -37,6 +37,9 @@ type Line struct {
 	// Plan is the account's plan name for display, "" when unknown. The
 	// machine form does not print it.
 	Plan string
+	// Color is the display colour of the line's provider, "#rrggbb", ""
+	// when it has none. The machine form does not print it.
+	Color string
 }
 
 // MachineLanes is v1's fixed lane order (quota_lib.py:872), so positional

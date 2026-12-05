@@ -322,10 +322,16 @@ func (b *Builtin) machine(ctx context.Context, lanes []laneProvider) []Line {
 		}
 	}
 	now := b.now()
+	ps := b.providers()
+	colors := map[string]string{}
+	for _, lp := range lanes {
+		colors[lp.lane] = string(ps[lp.provider].Color)
+	}
 	for i := range out {
 		if isRead[i] {
 			out[i].State = MachineState(out[i].Source, out[i].Resets, now)
 		}
+		out[i].Color = colors[out[i].Lane]
 	}
 	return out
 }

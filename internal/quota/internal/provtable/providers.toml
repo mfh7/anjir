@@ -9,6 +9,7 @@ window = [
 used_pct = "utilization"
 resets = "resets_at"
 resets_format = "rfc3339"
+color = "#e8866e"
 
 [provider.openai]
 lane = "openai"
@@ -22,6 +23,7 @@ used_pct = "used_percent"
 resets = "reset_at"
 resets_format = "unix_s"
 plan = "plan_type"
+color = "#4cc79f"
 
 [provider.kenari]
 lane = "kenari"
@@ -34,6 +36,7 @@ remaining = "remaining_rp"
 resets = "resets_at"
 resets_format = "rfc3339"
 plan = "plan.name"
+color = "#f2776f"
 
 [provider.zai]
 lane = "zai"
@@ -48,6 +51,7 @@ limit = "usage"
 resets = "nextResetTime"
 resets_format = "unix_ms"
 plan = "data.level"
+color = "#6f9dff"
 
 # Built-in credential sources, [source.<provider>.<harness>]: used when
 # quota.toml has no [credential.<provider>.<harness>] table for the pair.
