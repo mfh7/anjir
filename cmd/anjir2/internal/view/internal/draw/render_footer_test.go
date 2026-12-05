@@ -11,7 +11,7 @@ import (
 // The footer goldens come from the D-628 mockup's Main, Idle and Busy frames,
 // through the extractor command of the BL2a brief (run 2026-11-22):
 //
-//	cd ~/work/anjir2-bootstrap/mockup-D628/project && for f in Main Idle Busy; do
+//	cd <D-628 mockup project dir> && for f in Main Idle Busy; do
 //	python3 -I ../rows.py $f.dc.html | python3 -I -c "import sys,re; r=[l.rstrip('\n')[4:-1]
 //	for l in sys.stdin]; a,_,b=r[0].partition(' · in sync* · clean*'); b=b.lstrip(' ');
 //	print(repr(a+' '*(len(r[0])-len(a)-len(b))+b)); print(repr(re.sub(r'   ◎ \d+ odd

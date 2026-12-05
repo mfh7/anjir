@@ -13,7 +13,7 @@ import (
 // The tickets box goldens come from the D-628 mockup's Main and Busy frames,
 // through the extractor command of the BL2b brief (run 2026-11-22):
 //
-//	cd ~/work/anjir2-bootstrap/mockup-D628/project && for f in Main:12:21 Busy:25:41; do n=${f%%:*}; r=${f#*:}; python3 -I ../rows.py $n.dc.html | sed -n "${r%%:*},${r#*:}p" | python3 -I -c "import sys,re; D=[(r' · median run on this lane \d+m\d+',''),(r' · \+\d+ (−\d+ )?lines',''),(r' · ◎ O2 cycling, interrupted once',''),(r' · tests run on the merge',''),(r' · apply lock held',''),(r' out of quota',' blocked'),(r'(?<!/)gpt-6\.1-sol','openai/gpt-6.1-sol'),(r'✓ by hand ','✓         ')]; [print(repr(('│ '+(lambda c:[c:=re.sub(p,s,c) for p,s in D][-1])(r[2:-2]).rstrip().ljust(len(r)-4)+' │') if r.startswith('│ ') else r)) for r in (l.rstrip('\n')[4:-1] for l in sys.stdin)]"; done
+//	cd <D-628 mockup project dir> && for f in Main:12:21 Busy:25:41; do n=${f%%:*}; r=${f#*:}; python3 -I ../rows.py $n.dc.html | sed -n "${r%%:*},${r#*:}p" | python3 -I -c "import sys,re; D=[(r' · median run on this lane \d+m\d+',''),(r' · \+\d+ (−\d+ )?lines',''),(r' · ◎ O2 cycling, interrupted once',''),(r' · tests run on the merge',''),(r' · apply lock held',''),(r' out of quota',' blocked'),(r'(?<!/)gpt-6\.1-sol','openai/gpt-6.1-sol'),(r'✓ by hand ','✓         ')]; [print(repr(('│ '+(lambda c:[c:=re.sub(p,s,c) for p,s in D][-1])(r[2:-2]).rstrip().ljust(len(r)-4)+' │') if r.startswith('│ ') else r)) for r in (l.rstrip('\n')[4:-1] for l in sys.stdin)]"; done
 //
 // Its output is the 27 rows below, each exactly 110 cells: the 10 rows of
 // Main's box and the 17 of Busy's. The derivations in the command are the

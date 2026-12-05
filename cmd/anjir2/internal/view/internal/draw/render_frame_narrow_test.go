@@ -13,7 +13,7 @@ import (
 // The narrow goldens come from the D-628 mockup's Narrow and BusyNarrow frames,
 // through the extractor command of the BL3d brief (run 2026-11-23):
 //
-//	cd ~/work/anjir2-bootstrap/mockup-D628/project && for f in Narrow BusyNarrow; do python3 -I ../rows.py $f.dc.html | python3 -I -c "import sys,re; r=[l.rstrip('\n')[4:-1] for l in sys.stdin]; a,b=re.sub(r' · in sync\*| · clean\*','',r[0]).rsplit(' ',1); a=a.rstrip(' '); print(repr(a+' '*(len(r[0])-len(a)-len(b))+b)); [print(repr(x.rstrip())) for x in (r[1],r[2],r[-1])]"; done
+//	cd <D-628 mockup project dir> && for f in Narrow BusyNarrow; do python3 -I ../rows.py $f.dc.html | python3 -I -c "import sys,re; r=[l.rstrip('\n')[4:-1] for l in sys.stdin]; a,b=re.sub(r' · in sync\*| · clean\*','',r[0]).rsplit(' ',1); a=a.rstrip(' '); print(repr(a+' '*(len(r[0])-len(a)-len(b))+b)); [print(repr(x.rstrip())) for x in (r[1],r[2],r[-1])]"; done
 //
 // Its lines were the header's first line without the BL7b items, re-padded to
 // the last cell, then the second header line, the strip and the footer. BL7b

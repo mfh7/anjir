@@ -12,7 +12,7 @@ import (
 // The seats box goldens come from the D-628 mockup's frames, through the
 // extractor command of the BL5 brief (run 2026-11-26):
 //
-//	cd ~/work/anjir2-bootstrap/mockup-D628/project && python3 -I -c "
+//	cd <D-628 mockup project dir> && python3 -I -c "
 //	import subprocess
 //	R=lambda f:[l[4:-1] for l in subprocess.run(['python3','-I','../rows.py',f+'.dc.html'],capture_output=True,text=True).stdout.splitlines()]
 //	top=lambda t,w:'╭─ '+t+' '+'─'*(w-5-len(t))+'╮'

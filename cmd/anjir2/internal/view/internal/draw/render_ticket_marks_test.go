@@ -12,7 +12,7 @@ import (
 // The marks of the tickets box and the card come from the D-628 mockup's Busy
 // and BusyNarrow frames, through one command (run 2026-11-23):
 //
-//	cd ~/work/anjir2-bootstrap/mockup-D628/project && python3 -I -c "
+//	cd <D-628 mockup project dir> && python3 -I -c "
 //	import subprocess
 //	R=lambda f:[l[4:-1] for l in subprocess.run(['python3','-I','../rows.py',f+'.dc.html'],capture_output=True,text=True).stdout.splitlines()]
 //	B,BN=R('Busy'),R('BusyNarrow')

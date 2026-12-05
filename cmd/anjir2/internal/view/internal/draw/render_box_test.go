@@ -11,7 +11,7 @@ import (
 
 // Main.dc.html, 110 wide:
 //
-//	cd ~/work/anjir2-bootstrap/mockup-D628/project && python3 -I ../rows.py Main.dc.html | sed -n '4p;10p;12p;23p;25p;28p;30p'
+//	cd <D-628 mockup project dir> && python3 -I ../rows.py Main.dc.html | sed -n '4p;10p;12p;23p;25p;28p;30p'
 const (
 	mainNeedsTop = "╭─ ! needs you ─ 1 stop · 0 decisions · 0 odd output ────────────────────────────────────────────────────────╮"
 	mainBoxFoot  = "╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯"
@@ -24,14 +24,14 @@ const (
 
 // Idle.dc.html, 110 wide:
 //
-//	cd ~/work/anjir2-bootstrap/mockup-D628/project && python3 -I ../rows.py Idle.dc.html | sed -n '4p'
+//	cd <D-628 mockup project dir> && python3 -I ../rows.py Idle.dc.html | sed -n '4p'
 const (
 	idleNowTop = "╭─ now ──────────────────────────────────────────────────────────────────────────────────────────────────────╮"
 )
 
 // Busy.dc.html, 110 wide:
 //
-//	cd ~/work/anjir2-bootstrap/mockup-D628/project && python3 -I ../rows.py Busy.dc.html | sed -n '19p;43p'
+//	cd <D-628 mockup project dir> && python3 -I ../rows.py Busy.dc.html | sed -n '19p;43p'
 const (
 	busyHeadsUpTop = "╭─ heads-up ─ nothing to do yet, watch ──────────────────────────────────────────────────────────────────────╮"
 	busyPairTop    = "╭─ seats ────────────────────────────────────────────────────────────╮  ╭─ providers ────────────────────────╮"
@@ -39,7 +39,7 @@ const (
 
 // Narrow.dc.html, 60 wide:
 //
-//	cd ~/work/anjir2-bootstrap/mockup-D628/project && python3 -I ../rows.py Narrow.dc.html | sed -n '5p;14p;16p;29p;30p;35p'
+//	cd <D-628 mockup project dir> && python3 -I ../rows.py Narrow.dc.html | sed -n '5p;14p;16p;29p;30p;35p'
 const (
 	narrowNeedsTop   = "╭─ ! needs you ─ 1 stop ───────────────────────────────────╮"
 	narrowNeedsFoot  = "╰──────────────────────────────────────────────────────────╯"
