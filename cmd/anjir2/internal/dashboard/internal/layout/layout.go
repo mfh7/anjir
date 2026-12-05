@@ -1,12 +1,15 @@
 // Package layout draws one frame of anjir2 dashboard from quota lines: a pure
-// function of the lines, the terminal width and the read time. It does no I/O
-// and reads no clock. It has three forms: wide (80 columns and more), narrow
-// (under 80, or Compact) and one line per account (under 60).
+// function of the lines, the terminal width and the clocks it is given. It
+// does no I/O and reads no clock. From 60 columns each account is a block, a
+// header line and one row per window (the approved mockup, D-1979); under 80,
+// or Compact, the block takes the narrow corrections; under 60 each account
+// takes one line.
 package layout
 
 import (
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -55,12 +58,15 @@ type Input struct {
 	Full    bool // a bar of 30 cells in every form; rows may clip right (decision 5)
 }
 
-// row is one window of one account, ready to draw.
+// row is one window of one account, ready to draw. The first row of an
+// account carries its header fields: label, plan, updated and status.
 type row struct {
-	label, window, pct, source, status, resets string
-	state                                      string  // ok, stale or waiting: the colour key
-	used, of                                   float64 // the bar fills used/of; of 0 is an empty bar
-	first                                      bool
+	label, plan, updated, status string
+	window, pct, left, end       string  // left is the countdown to the reset
+	state                        string  // ok, stale or waiting: the colour key
+	used, of                     float64 // the bar fills used/of; of 0 is an empty bar
+	first                        bool
+	source                       string // the line form's source column
 }
 
 // Frame returns the frame text, lines joined by "\n", with no trailing newline.
@@ -71,53 +77,68 @@ func Frame(in Input) string {
 	if in.Width < lineBelow && !in.Full {
 		return lineFrame(in, rows)
 	}
-	sep := gap // between source, status and reset text
-	if narrow {
-		sep = " "
-	}
-	var labelW, windowW, pctW, sourceW, statusW int
+	var windowW, pctW, leftW int
 	for _, r := range rows {
-		labelW = max(labelW, width(r.label))
 		windowW = max(windowW, width(r.window))
 		pctW = max(pctW, width(r.pct))
-		sourceW = max(sourceW, width(r.source))
-		statusW = max(statusW, width(r.status))
+		leftW = max(leftW, width(r.left))
 	}
 	pad := func(s string, w int) string { return s + strings.Repeat(" ", w-width(s)) }
-	before := func(r row) string {
-		return pad(r.label, labelW) + gap + pad(r.window, windowW) + gap +
-			strings.Repeat(" ", pctW-width(r.pct)) + r.pct + gap
-	}
+	lpad := func(s string, w int) string { return strings.Repeat(" ", w-width(s)) + s }
+	before := func(r row) string { return gap + pad(r.window, windowW) + " [" }
 	after := func(r row) string {
-		s := ""
-		if r.first {
-			s = pad(r.source, sourceW) + sep + pad(r.status, statusW) + sep
-		} else if r.resets != "" {
-			s = strings.Repeat(" ", sourceW+statusW+2*width(sep))
-		}
-		if s == "" && r.resets == "" {
-			return ""
-		}
-		return gap + strings.TrimRight(s+r.resets, " ")
+		return "]" + gap + lpad(r.pct, pctW) + gap + lpad(r.left, leftW) + gap + r.end
 	}
 	otherMax := 0
 	for _, r := range rows {
-		otherMax = max(otherMax, width(before(r))+2+width(after(r)))
+		otherMax = max(otherMax, width(before(r))+width(after(r)))
 	}
 	bar := max(barFloor, min(barCap, in.Width-otherMax))
 	if in.Full {
 		bar = barCap
 	}
-	body := make([]string, 0, len(rows))
-	for _, r := range rows {
-		body = append(body, before(r)+"["+cells(r.used, r.of, bar)+"]"+after(r))
+	var body []string
+	heads := map[int]row{} // body index of each account header
+	for i, r := range rows {
+		if r.first {
+			if i > 0 {
+				body = append(body, "")
+			}
+			heads[len(body)] = r
+			body = append(body, header(r))
+		}
+		body = append(body, before(r)+cells(r.used, r.of, bar)+after(r))
 	}
-	out := frameLines(in, narrow, body)
+	out := frameLines(in, narrow, false, body)
 	if in.Color {
-		// The status column starts after the bar, a gap, the source column and sep.
-		colour(out, rows, func(int) int { return width(before(rows[0])) + bar + 2 + width(gap) + sourceW + width(sep) })
+		for i, r := range heads {
+			if out[i+2] == header(r) { // a clipped header stays plain
+				out[i+2] = colourHeader(r)
+			}
+		}
+		colour(out, nil, nil) // the muted lines
 	}
 	return strings.Join(out, "\n")
+}
+
+// header is an account's first line: its label, " - " and the plan when one
+// is known, the time of its reading when it has one, and its status.
+func header(r row) string {
+	h := r.label
+	if r.plan != "" {
+		h += " - " + r.plan
+	}
+	if r.updated != "" {
+		h += gap + r.updated
+	}
+	return h + gap + r.status
+}
+
+// colourHeader is the header with its status in the status colour; the text
+// without the codes is header(r).
+func colourHeader(r row) string {
+	h := header(r)
+	return h[:len(h)-len(r.status)] + statusCodes[r.state] + r.status + reset
 }
 
 // lineFrame is the form under 60 columns: one line per account, no bar and no
@@ -129,8 +150,7 @@ func lineFrame(in Input, rows []row) string {
 	}
 	var accts []account
 	var labelW, partsW int
-	pctW := 3 // at least a two-digit percent, so a dash keeps its blank % cell
-	hasPct, hasCount := false, false
+	pctW := 3         // at least a two-digit percent, so a dash keeps its blank % cell
 	var windowW []int // the widest window name at each position
 	for _, r := range rows {
 		if r.first {
@@ -144,15 +164,10 @@ func lineFrame(in Input, rows []row) string {
 		windowW[len(a.parts)] = max(windowW[len(a.parts)], width(r.window))
 		a.parts = append(a.parts, "")
 		pctW = max(pctW, width(r.pct))
-		hasPct = hasPct || strings.HasSuffix(r.pct, "%")
-		hasCount = hasCount || strings.Contains(r.pct, "/")
 	}
-	// A dash stands under the last digit: before the % cell when any reading
-	// is a percent (or none is a count), at the end when every reading counts.
+	// A dash stands under the last digit, before the % cell: every reading is
+	// a percent, a count's too (amount).
 	dash := strings.Repeat(" ", pctW-2) + "- "
-	if hasCount && !hasPct {
-		dash = strings.Repeat(" ", pctW-1) + "-"
-	}
 	marks := make([]string, len(accts))
 	body := make([]string, 0, len(accts))
 	i := 0
@@ -180,7 +195,7 @@ func lineFrame(in Input, rows []row) string {
 			parts + strings.Repeat(" ", partsW-width(parts)) + gap + a.first.source
 		body = append(body, line)
 	}
-	out := frameLines(in, true, body)
+	out := frameLines(in, true, true, body)
 	if in.Color {
 		firsts := make([]row, len(accts))
 		for k, a := range accts {
@@ -192,17 +207,18 @@ func lineFrame(in Input, rows []row) string {
 	return strings.Join(out, "\n")
 }
 
-// frameLines puts the header, the body rows, the legend and the footer
-// together, each line clipped to the width.
-func frameLines(in Input, narrow bool, body []string) []string {
-	stamp := "loading…"
-	if !in.Updated.IsZero() {
-		stamp = "updated " + in.Updated.Format("15:04:05")
-		if narrow {
-			stamp = "updated " + in.Updated.Format("15:04")
-		}
+// frameLines puts the title, the body lines, the legend and the footer
+// together, each line clipped to the width. The title names the read time
+// only in the line form (stamped): the blocks carry it in each header.
+func frameLines(in Input, narrow, stamped bool, body []string) []string {
+	title := "anjir2 dashboard · quota used"
+	switch {
+	case in.Updated.IsZero():
+		title = "anjir2 dashboard  loading… · quota used"
+	case stamped && narrow:
+		title = "anjir2 dashboard  updated " + in.Updated.Format("15:04") + " · quota used"
 	}
-	out := []string{clip("anjir2 dashboard  "+stamp+" · quota used", in.Width), ""}
+	out := []string{clip(title, in.Width), ""}
 	for _, b := range body {
 		out = append(out, clip(b, in.Width))
 	}
@@ -214,7 +230,7 @@ func frameLines(in Input, narrow bool, body []string) []string {
 }
 
 // rowsOf turns lines into rows: the lines of one account are adjacent in the
-// engine's order; the account's first row carries the label, source and status.
+// engine's order; the account's first row carries the header fields.
 func rowsOf(lines []quota.Line, now time.Time, narrow bool) []row {
 	rows := make([]row, 0, len(lines))
 	for i, l := range lines {
@@ -223,27 +239,39 @@ func rowsOf(lines []quota.Line, now time.Time, narrow bool) []row {
 		if !l.Resets.IsZero() && !l.Resets.After(now) {
 			live = false
 		}
-		r := row{window: l.Window, pct: "-", first: first}
+		source := l.Source
+		if source == "" {
+			source = "-"
+		}
+		r := row{window: l.Window, pct: "-", left: "-", end: source, source: source, first: first}
 		if first {
-			r.label, r.source, r.status = label(l), l.Source, statusOf(l.State, live)
+			r.label, r.plan, r.status = label(l), l.Plan, statusOf(l.State, live)
 			r.state = r.status
 			if r.state == "waiting…" {
 				r.state = "waiting"
 			}
+			if live && !l.ReadAt.IsZero() {
+				r.updated = "updated " + l.ReadAt.In(now.Location()).Format("15:04:05")
+				if narrow {
+					r.updated = "updated " + l.ReadAt.In(now.Location()).Format("15:04")
+				}
+			}
 			if narrow {
 				r.label, r.status = shortLabel(l), "●" // status by colour only
-			}
-			if r.source == "" {
-				r.source = "-"
 			}
 		}
 		if live {
 			r.pct, r.used, r.of = amount(l, narrow)
+		}
+		if r.pct != "-" { // a usable reading: a count with no limit has none
 			if !l.Resets.IsZero() {
-				r.resets = "resets " + resetText(l.Window, l.Resets) + " UTC"
-				if narrow {
-					r.resets = resetText(l.Window, l.Resets)
-				}
+				r.left = countdown(l.Resets.Sub(now))
+			}
+			switch {
+			case l.HasRemaining:
+				r.end = rupiah(l.RemainingRp)
+			case l.HasUsed && l.Limit > 0:
+				r.end = fmt.Sprintf("%d/%d", l.Used, l.Limit)
 			}
 		}
 		rows = append(rows, r)
@@ -251,28 +279,36 @@ func rowsOf(lines []quota.Line, now time.Time, narrow bool) []row {
 	return rows
 }
 
-// label names an account: the lane, then the account with a leading
-// "<lane>:" dropped and ":" written "-"; a command provider's "cmd" account and
-// an empty one show the lane alone.
+// names are the display names of the built-in lanes (the mockup's provider
+// headers); another lane shows its own name.
+var names = map[string]string{"claude": "Claude", "openai": "OpenAI", "kenari": "Kenari", "zai": "GLM"}
+
+// label names an account: the lane's display name, then a space and the
+// account with a leading "<lane>:" dropped and ":" written "-"; a command
+// provider's "cmd" account and an empty one show the name alone.
 func label(l quota.Line) string {
-	a := strings.TrimPrefix(l.Account, l.Lane+":")
-	if a == "" || a == "cmd" {
-		return l.Lane
-	}
-	return l.Lane + "-" + strings.ReplaceAll(a, ":", "-")
+	return labelWith(l, names)
 }
 
-// shortLanes are the shorter lane names of the narrow forms (decision 7:
-// kenari-pi-b becomes knr-pi-b); other lanes keep their names.
-var shortLanes = map[string]string{"kenari": "knr"}
-
-// shortLabel matches the line's lane exactly, so a lane such as kenari-extra
-// keeps its name; the account part of the label stays.
-func shortLabel(l quota.Line) string {
-	if s, ok := shortLanes[l.Lane]; ok {
-		return s + strings.TrimPrefix(label(l), l.Lane)
+func labelWith(l quota.Line, names map[string]string) string {
+	name, ok := names[l.Lane]
+	if !ok {
+		name = l.Lane
 	}
-	return label(l)
+	a := strings.TrimPrefix(l.Account, l.Lane+":")
+	if a == "" || a == "cmd" {
+		return name
+	}
+	return name + " " + strings.ReplaceAll(a, ":", "-")
+}
+
+// shortNames are the display names of the narrow forms (decision 7: Kenari
+// becomes Knr); a lane is matched exactly, so kenari-extra keeps its name.
+var shortNames = map[string]string{"claude": "Claude", "openai": "OpenAI", "kenari": "Knr", "zai": "GLM"}
+
+// shortLabel names an account in the narrow forms.
+func shortLabel(l quota.Line) string {
+	return labelWith(l, shortNames)
 }
 
 // statusOf is the status word: ok, stale, or waiting… for a line with no
@@ -287,32 +323,51 @@ func statusOf(state string, live bool) string {
 	return "ok"
 }
 
-// amount is the used text of a live line and the share of its bar, used of
-// of: a percent with one decimal of 100 (whole, rounded half up, in the narrow
-// forms), or used/limit where the provider counts (zai).
+// amount is the used percent of a live line and the share of its bar, used
+// of of: one decimal (whole, rounded half up, in the narrow forms). A provider
+// that counts (zai) shows used/limit as a percent held to 100; its counts go
+// to the row end.
 func amount(l quota.Line, narrow bool) (string, float64, float64) {
+	var p, used, of float64
 	switch {
-	case l.HasUsedPct && narrow:
-		return fmt.Sprintf("%.0f%%", math.Floor(l.UsedPct+0.5)), l.UsedPct, 100
 	case l.HasUsedPct:
-		return fmt.Sprintf("%.1f%%", l.UsedPct), l.UsedPct, 100
+		p, used, of = l.UsedPct, l.UsedPct, 100
 	case l.HasUsed && l.Limit > 0:
-		return fmt.Sprintf("%d/%d", l.Used, l.Limit), float64(l.Used), float64(l.Limit)
+		used, of = float64(l.Used), float64(l.Limit)
+		p = min(100, used*100/of)
+	default:
+		return "-", 0, 0
 	}
-	return "-", 0, 0
+	if narrow {
+		return fmt.Sprintf("%.0f%%", math.Floor(p+0.5)), used, of
+	}
+	return fmt.Sprintf("%.1f%%", p), used, of
 }
 
-// resetText is the reset time in UTC: the clock for 5h, the weekday and clock
-// for 1wk, the date and clock for any other window.
-func resetText(window string, t time.Time) string {
-	t = t.UTC()
-	switch window {
-	case "5h":
-		return t.Format("15:04")
-	case "1wk":
-		return t.Format("Mon 15:04")
+// countdown is the time left to a reset, cut to the minute: days and hours
+// from one day, hours and two-digit minutes from one hour, else minutes.
+func countdown(d time.Duration) string {
+	m := int64(d / time.Minute)
+	switch {
+	case m >= 24*60:
+		return fmt.Sprintf("%dd%dh", m/(24*60), m%(24*60)/60)
+	case m >= 60:
+		return fmt.Sprintf("%dh%02dm", m/60, m%60)
 	}
-	return t.Format("Jan 2 15:04")
+	return fmt.Sprintf("%dm", m)
+}
+
+// rupiah is an amount of rupiah with thousands commas: Rp1,108,213.
+func rupiah(n int64) string {
+	sign, u := "", uint64(n)
+	if n < 0 {
+		sign, u = "-", uint64(-(n+1))+1 // math.MinInt64 has no positive
+	}
+	s := strconv.FormatUint(u, 10)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return "Rp" + sign + s
 }
 
 // cells draws a bar of n cells, filled by round half up of used/of × n. The
@@ -351,11 +406,13 @@ func hasKenariMonth(lines []quota.Line) bool {
 	return false
 }
 
+// statusCodes are the ANSI colours of the status words and marks.
+var statusCodes = map[string]string{"ok": green, "stale": yellow, "waiting": dim}
+
 // colour wraps the status of each account's first row (it starts at column
 // col(i) of body row i) and the muted lines in ANSI codes; the text without the
 // codes is the frame without colour. A clipped status stays plain.
 func colour(out []string, rows []row, col func(int) int) {
-	codes := map[string]string{"ok": green, "stale": yellow, "waiting": dim}
 	for i, r := range rows {
 		line := []rune(out[i+2])
 		c := col(i)
@@ -363,7 +420,7 @@ func colour(out []string, rows []row, col func(int) int) {
 		if !r.first || end > len(line) || string(line[c:end]) != r.status {
 			continue
 		}
-		out[i+2] = string(line[:c]) + codes[r.state] + r.status + reset + string(line[end:])
+		out[i+2] = string(line[:c]) + statusCodes[r.state] + r.status + reset + string(line[end:])
 	}
 	for i := len(out) - 2; i < len(out); i++ {
 		if out[i] != "" {

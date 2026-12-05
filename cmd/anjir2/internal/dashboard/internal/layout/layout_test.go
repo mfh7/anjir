@@ -21,38 +21,87 @@ func pct(lane, account, window string, p float64, resets time.Time, source, stat
 		Resets: resets, ReadAt: now, Source: source, State: state}
 }
 
-// mockupLines are the example rows of docs/mockups/quota-dashboard.html: two
-// Claude logins (b's windows are over), the OpenAI rollout fallback, kenari's
-// monthly window and a user's command provider.
-func mockupLines() []quota.Line {
-	return []quota.Line{
-		pct("claude", "claude:a", "5h", 34.2, at(25, 16), "api", "ok"),
-		pct("claude", "claude:a", "1wk", 61.4, at(30, 9), "api", "ok"),
-		pct("claude", "claude:b", "5h", 12, at(25, 12), "api", "ok"),
-		pct("claude", "claude:b", "1wk", 40, at(25, 13), "api", "ok"),
-		pct("openai", "", "5h", 43.2, at(25, 17), "rollout", "stale"),
-		pct("openai", "", "1wk", 70.1, at(27, 10), "rollout", "stale"),
-		pct("kenari", "pi:b", "5h", 19.6, at(25, 15), "api", "ok"),
-		pct("kenari", "pi:b", "1mo", 47.1, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), "api", "ok"),
-		pct("sample", "cmd", "5h", 25, at(25, 16), "cmd", "ok"),
-		pct("sample", "cmd", "1wk", 50, time.Time{}, "cmd", "ok"),
-	}
+// in is now plus h hours and m minutes: a reset time of the examples.
+func in(h, m int) time.Time {
+	return now.Add(time.Duration(h)*time.Hour + time.Duration(m)*time.Minute)
 }
 
-// mockupFrame is frame (b) of the approved mockup (MOCKUP3, D-1908), tags
-// stripped; at 120 columns the rows are the same, the bar held at 30 by the cap.
-const mockupFrame = `anjir2 dashboard  updated 14:08:26 · quota used
+// planned returns lines with every Plan set to plan.
+func planned(plan string, lines ...quota.Line) []quota.Line {
+	for i := range lines {
+		lines[i].Plan = plan
+	}
+	return lines
+}
 
-claude-a     5h   34.2%  [██████████░░░░░░░░░░░░░░░░░░░░]  api      ok        resets 16:00 UTC
-             1wk  61.4%  [██████████████████░░░░░░░░░░░░]                     resets Mon 09:00 UTC
-claude-b     5h       -  [░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]  api      waiting…
-             1wk      -  [░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]
-openai       5h   43.2%  [█████████████░░░░░░░░░░░░░░░░░]  rollout  stale     resets 17:00 UTC
-             1wk  70.1%  [█████████████████████░░░░░░░░░]                     resets Fri 10:00 UTC
-kenari-pi-b  5h   19.6%  [██████░░░░░░░░░░░░░░░░░░░░░░░░]  api      ok        resets 15:00 UTC
-             1mo  47.1%  [██████████████░░░░░░░░░░░░░░░░]                     resets Dec 1 00:00 UTC
-sample       5h   25.0%  [████████░░░░░░░░░░░░░░░░░░░░░░]  cmd      ok        resets 16:00 UTC
-             1wk  50.0%  [███████████████░░░░░░░░░░░░░░░]
+// rp is a kenari line (one key, no account: D-1998) with the remaining
+// rupiah of its window.
+func rp(window string, p float64, left int64, resets time.Time) quota.Line {
+	l := pct("kenari", "", window, p, resets, "api", "ok")
+	l.RemainingRp, l.HasRemaining = left, true
+	return l
+}
+
+// mockupLines are the example rows of docs/mockups/quota-dashboard.html
+// (MOCKUP4, approved D-1979): two Claude logins (b's windows are over), two
+// OpenAI accounts (B on the rollout fallback), kenari with its rupiah, zai's
+// counts and a user's command provider.
+func mockupLines() []quota.Line {
+	var lines []quota.Line
+	lines = append(lines, planned("Max 5x",
+		pct("claude", "claude:a", "5h", 8, in(3, 48), "api", "ok"),
+		pct("claude", "claude:a", "1wk", 30, in(105, 0), "api", "ok"))...)
+	lines = append(lines,
+		pct("claude", "claude:b", "5h", 12, at(25, 12), "api", "ok"),
+		pct("claude", "claude:b", "1wk", 40, at(25, 13), "api", "ok"))
+	lines = append(lines, planned("Plus",
+		pct("openai", "A", "5h", 17, in(3, 50), "api", "ok"),
+		pct("openai", "A", "1wk", 3, in(138, 0), "api", "ok"),
+		pct("openai", "B", "5h", 6, in(4, 41), "rollout", "stale"),
+		pct("openai", "B", "1wk", 1, in(166, 0), "rollout", "stale"))...)
+	lines = append(lines, planned("Studio",
+		rp("1mo", 7.6, 1108213, in(508, 0)),
+		rp("1wk", 1.2, 296277, in(124, 0)))...)
+	lines = append(lines, planned("Lite",
+		quota.Line{Lane: "zai", Window: "5h", Used: 0, Limit: 2000, HasUsed: true, ReadAt: now, Source: "api", State: "ok"},
+		quota.Line{Lane: "zai", Window: "1wk", Used: 10009, Limit: 10000, HasUsed: true, Resets: in(13, 26), ReadAt: now, Source: "api", State: "ok"})...)
+	return append(lines,
+		pct("sample", "cmd", "5h", 25, in(1, 52), "cmd", "ok"),
+		pct("sample", "cmd", "1wk", 50, time.Time{}, "cmd", "ok"))
+}
+
+// mockupFrame is the 120 and 100 column frame of the approved mockup, tags
+// stripped; the cap holds the bar at 30. Kenari and GLM name no harness
+// (D-1998); the plan texts are the plan names the engine reads.
+const mockupFrame = `anjir2 dashboard · quota used
+
+Claude a - Max 5x  updated 14:08:26  ok
+  5h  [██░░░░░░░░░░░░░░░░░░░░░░░░░░░░]    8.0%   3h48m  api
+  1wk [█████████░░░░░░░░░░░░░░░░░░░░░]   30.0%    4d9h  api
+
+Claude b  waiting…
+  5h  [░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]       -       -  api
+  1wk [░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]       -       -  api
+
+OpenAI A - Plus  updated 14:08:26  ok
+  5h  [█████░░░░░░░░░░░░░░░░░░░░░░░░░]   17.0%   3h50m  api
+  1wk [█░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]    3.0%   5d18h  api
+
+OpenAI B - Plus  updated 14:08:26  stale
+  5h  [██░░░░░░░░░░░░░░░░░░░░░░░░░░░░]    6.0%   4h41m  rollout
+  1wk [░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]    1.0%   6d22h  rollout
+
+Kenari - Studio  updated 14:08:26  ok
+  1mo [██░░░░░░░░░░░░░░░░░░░░░░░░░░░░]    7.6%   21d4h  Rp1,108,213
+  1wk [░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]    1.2%    5d4h  Rp296,277
+
+GLM - Lite  updated 14:08:26  ok
+  5h  [░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]    0.0%       -  0/2000
+  1wk [██████████████████████████████]  100.0%  13h26m  10009/10000
+
+sample  updated 14:08:26  ok
+  5h  [████████░░░░░░░░░░░░░░░░░░░░░░]   25.0%   1h52m  cmd
+  1wk [███████████████░░░░░░░░░░░░░░░]   50.0%       -  cmd
 
 1mo: kenari monthly allowance
 q quit · r read now`
@@ -75,9 +124,10 @@ func bars(frame string) []int {
 	return n
 }
 
-// The widest mockup row is 70 columns apart from its bar (kenari 1mo).
+// The widest mockup rows are 37 columns apart from their bar in the wide
+// form and 35 in the narrow one (whole percents); headers never set the bar.
 func TestLayoutWideBarWidth(t *testing.T) {
-	for _, c := range []struct{ width, bar int }{{120, 30}, {100, 30}, {95, 25}, {90, 20}, {80, 10}} {
+	for _, c := range []struct{ width, bar int }{{120, 30}, {80, 30}, {64, 29}, {62, 27}, {60, 25}} {
 		got := Frame(Input{Lines: mockupLines(), Width: c.width, Updated: now, Now: now})
 		for _, b := range bars(got) {
 			if b != c.bar {
@@ -92,42 +142,53 @@ func TestLayoutWideBarWidth(t *testing.T) {
 	}
 }
 
-// At the floor a row that still does not fit ends in "…" at the frame width.
-// A 24-rune label makes the widest row 85 columns apart from its bar, so the
-// wide form at 80 columns is at the floor.
+// At the floor a row that still does not fit ends in "…" at the frame width:
+// a 40-rune source puts its row 66 columns apart from the bar.
 func TestLayoutWideFloorClips(t *testing.T) {
-	lines := append(mockupLines(), pct("claude", "claude:work-login-for-ci", "5h", 10, at(25, 18), "api", "ok"))
-	got := Frame(Input{Lines: lines, Width: 80, Updated: now, Now: now})
+	lines := append(mockupLines(), pct("claude", "claude:c", "5h", 10, in(1, 0), "a-source-name-of-forty-runes-for-a-check", "ok"))
+	got := Frame(Input{Lines: lines, Width: 64, Updated: now, Now: now})
 	for _, b := range bars(got) {
 		if b != 8 {
 			t.Fatalf("bar %d, want the floor 8\n%s", b, got)
 		}
 	}
-	want := "                          1mo  47.1%  [████░░░░]                     resets Dec…"
+	want := "  5h  [█░░░░░░░]   10%   1h00m  a-source-name-of-forty-runes-fo…"
 	if !strings.Contains(got, want+"\n") {
-		t.Errorf("frame lacks the clipped kenari 1mo row %q:\n%s", want, got)
+		t.Errorf("frame lacks the clipped row %q:\n%s", want, got)
 	}
 	for _, line := range strings.Split(got, "\n") {
-		if utf8.RuneCountInString(line) > 80 {
-			t.Errorf("line %q is wider than 80", line)
+		if utf8.RuneCountInString(line) > 64 {
+			t.Errorf("line %q is wider than 64", line)
 		}
 	}
 }
 
+// Row values: a failed account waits, an expired window waits, a count over
+// its limit shows 100%, a count with no limit shows no countdown and no
+// counts, a missing source shows "-", and the countdown cuts to the minute
+// in its three forms.
 func TestLayoutWideRows(t *testing.T) {
 	lines := []quota.Line{
 		quota.FailedLine("claude", "claude:a", "no-key"),
-		{Lane: "zai", Account: "pi", Window: "5h", Used: 120, Limit: 1000, HasUsed: true,
-			Resets: at(25, 18), Source: "api", State: "ok"},
-		pct("openai", "codex", "5h", 10, at(25, 18), "api", "expired"),
+		{Lane: "zai", Window: "5h", Used: 1200, Limit: 1000, HasUsed: true,
+			Resets: in(50, 5), Source: "api", State: "ok"},
+		{Lane: "zai", Window: "1wk", Used: 120, Limit: 1000, HasUsed: true,
+			Resets: in(3, 5), Source: "api", State: "ok"},
+		pct("openai", "A", "5h", 10, at(25, 14), "api", "ok"),
+		pct("openai", "codex", "5h", 10, in(0, 45), "", "ok"),
+		{Lane: "zai", Account: "x", Window: "5h", Used: 5, HasUsed: true, Resets: in(1, 0), Source: "api", State: "ok"},
 	}
 	got := Frame(Input{Lines: lines, Width: 100, Now: now})
 	for _, want := range []string{
 		"anjir2 dashboard  loading… · quota used\n",
-		"claude-a      5h         -  [",
-		"]  -    waiting…\n",
-		"zai-pi        5h  120/1000  [████░░░░",
-		"openai-codex",
+		"\nClaude a  waiting…\n  5h  [",
+		"]       -      -  -\n",
+		"\nGLM  ok\n",
+		"]  100.0%   2d2h  1200/1000\n",
+		"]   12.0%  3h05m  120/1000\n",
+		"\nOpenAI A  waiting…\n",
+		"]   10.0%    45m  -\n",
+		"\nGLM x  ok\n  5h  [░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]       -      -  api",
 		"q quit · r read now",
 	} {
 		if !strings.Contains(got, want) {
@@ -139,6 +200,41 @@ func TestLayoutWideRows(t *testing.T) {
 	}
 }
 
+// The header names the plan only when one is known, and the time of the
+// account's own reading in the frame clock's zone; a waiting account shows
+// no time, a stale one the time of its last reading.
+func TestLayoutWideHeader(t *testing.T) {
+	wib := time.FixedZone("WIB", 7*3600)
+	old := pct("openai", "B", "5h", 6, in(4, 41), "rollout", "stale")
+	old.ReadAt = now.Add(-30 * time.Minute)
+	lines := []quota.Line{
+		pct("openai", "A", "5h", 17, in(3, 50), "api", "ok"),
+		old,
+		pct("claude", "claude:b", "5h", 12, at(25, 12), "api", "ok"),
+	}
+	lines[2].Plan = "Pro"
+	got := Frame(Input{Lines: lines, Width: 100, Updated: now, Now: now.In(wib)})
+	for _, want := range []string{
+		"\nOpenAI A  updated 21:08:26  ok\n",
+		"\nOpenAI B  updated 20:38:26  stale\n",
+		"\nClaude b - Pro  waiting…\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("frame lacks %q:\n%s", want, got)
+		}
+	}
+}
+
+// rupiah groups thousands and keeps a sign, the smallest int64 included.
+func TestLayoutRupiah(t *testing.T) {
+	for n, want := range map[int64]string{0: "Rp0", 999: "Rp999", 1000: "Rp1,000", 1108213: "Rp1,108,213",
+		-5000: "Rp-5,000", math.MinInt64: "Rp-9,223,372,036,854,775,808"} {
+		if got := rupiah(n); got != want {
+			t.Errorf("rupiah(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
+
 func TestLayoutWideColour(t *testing.T) {
 	in := Input{Lines: mockupLines(), Width: 100, Updated: now, Now: now, Color: true}
 	got := Frame(in)
@@ -146,10 +242,16 @@ func TestLayoutWideColour(t *testing.T) {
 	if plain != mockupFrame {
 		t.Errorf("colour frame without its codes differs from the plain frame:\n%s", plain)
 	}
-	for _, want := range []string{"\x1b[32mok\x1b[0m", "\x1b[33mstale\x1b[0m", "\x1b[2mwaiting…\x1b[0m", "\x1b[2mq quit · r read now\x1b[0m"} {
+	for _, want := range []string{"14:08:26  \x1b[32mok\x1b[0m\n", "\x1b[33mstale\x1b[0m\n", "Claude b  \x1b[2mwaiting…\x1b[0m\n",
+		"\x1b[2m1mo: kenari monthly allowance\x1b[0m", "\x1b[2mq quit · r read now\x1b[0m"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("colour frame lacks %q", want)
 		}
+	}
+	// A clipped header keeps its text plain.
+	clipped := Frame(Input{Lines: mockupLines(), Width: 30, Updated: now, Now: now, Color: true, Full: true})
+	if !strings.Contains(clipped, "\nClaude a - Max 5x  updated 14…\n") {
+		t.Errorf("clipped header not plain:\n%q", clipped)
 	}
 }
 
@@ -185,8 +287,8 @@ func TestLayoutWideBarShare(t *testing.T) {
 func TestLayoutWideRuneLabel(t *testing.T) {
 	lines := append(mockupLines(), pct("openai", "東京", "5h", 12, at(25, 18), "api", "ok"))
 	got := Frame(Input{Lines: lines, Width: 80, Updated: now, Now: now})
-	if !strings.Contains(got, "openai-東京") {
-		t.Fatalf("frame lacks the label openai-東京:\n%s", got)
+	if !strings.Contains(got, "\nOpenAI 東京  updated 14:08:26  ok\n") {
+		t.Fatalf("frame lacks the label OpenAI 東京:\n%s", got)
 	}
 	for _, b := range bars(got) {
 		if b < 8 {
@@ -195,31 +297,50 @@ func TestLayoutWideRuneLabel(t *testing.T) {
 	}
 }
 
-// narrowFrame and lineFrame are frames (c) and (d) of the approved mockup
-// (MOCKUP3, D-1908) at 64 and 56 columns, tags stripped.
-const narrowFrame = `anjir2 dashboard  updated 14:08 · quota used
+// narrowFrame and lineFrameText are the 64 and 56 column frames of the
+// approved mockup, tags stripped, with the labels of mockupFrame.
+const narrowFrame = `anjir2 dashboard · quota used
 
-claude-a  5h   34%  [██████░░░░░░░░░░░░░]  api     ● 16:00
-          1wk  61%  [████████████░░░░░░░]            Mon 09:00
-claude-b  5h     -  [░░░░░░░░░░░░░░░░░░░]  api     ●
-          1wk    -  [░░░░░░░░░░░░░░░░░░░]
-openai    5h   43%  [████████░░░░░░░░░░░]  rollout ● 17:00
-          1wk  70%  [█████████████░░░░░░]            Fri 10:00
-knr-pi-b  5h   20%  [████░░░░░░░░░░░░░░░]  api     ● 15:00
-          1mo  47%  [█████████░░░░░░░░░░]            Dec 1 00:00
-sample    5h   25%  [█████░░░░░░░░░░░░░░]  cmd     ● 16:00
-          1wk  50%  [██████████░░░░░░░░░]
+Claude a - Max 5x  updated 14:08  ●
+  5h  [██░░░░░░░░░░░░░░░░░░░░░░░░░░░]    8%   3h48m  api
+  1wk [█████████░░░░░░░░░░░░░░░░░░░░]   30%    4d9h  api
+
+Claude b  ●
+  5h  [░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]     -       -  api
+  1wk [░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]     -       -  api
+
+OpenAI A - Plus  updated 14:08  ●
+  5h  [█████░░░░░░░░░░░░░░░░░░░░░░░░]   17%   3h50m  api
+  1wk [█░░░░░░░░░░░░░░░░░░░░░░░░░░░░]    3%   5d18h  api
+
+OpenAI B - Plus  updated 14:08  ●
+  5h  [██░░░░░░░░░░░░░░░░░░░░░░░░░░░]    6%   4h41m  rollout
+  1wk [░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]    1%   6d22h  rollout
+
+Knr - Studio  updated 14:08  ●
+  1mo [██░░░░░░░░░░░░░░░░░░░░░░░░░░░]    8%   21d4h  Rp1,108,213
+  1wk [░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]    1%    5d4h  Rp296,277
+
+GLM - Lite  updated 14:08  ●
+  5h  [░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]    0%       -  0/2000
+  1wk [█████████████████████████████]  100%  13h26m  10009/10000
+
+sample  updated 14:08  ●
+  5h  [███████░░░░░░░░░░░░░░░░░░░░░░]   25%   1h52m  cmd
+  1wk [███████████████░░░░░░░░░░░░░░]   50%       -  cmd
 
 1mo: kenari monthly allowance
 q quit · r read now`
 
 const lineFrameText = `anjir2 dashboard  updated 14:08 · quota used
 
-claude-a  ●  5h 34% · 1wk 61%  api
-claude-b  ●  5h  -  · 1wk  -   api
-openai   ~●  5h 43% · 1wk 70%  rollout
-knr-pi-b  ●  5h 20% · 1mo 47%  api
-sample    ●  5h 25% · 1wk 50%  cmd
+Claude a  ●  5h    8% · 1wk  30%  api
+Claude b  ●  5h    -  · 1wk   -   api
+OpenAI A  ●  5h   17% · 1wk   3%  api
+OpenAI B ~●  5h    6% · 1wk   1%  rollout
+Knr       ●  1mo   8% · 1wk   1%  api
+GLM       ●  5h    0% · 1wk 100%  api
+sample    ●  5h   25% · 1wk  50%  cmd
 
 1mo: kenari monthly allowance
 q quit · r read now`
@@ -236,37 +357,11 @@ func TestLayoutNarrowMockupFrames(t *testing.T) {
 	}
 }
 
-// Under 80 the bar keeps the rule of the wide form: the widest row is 45
-// columns apart from its bar (kenari 1mo), the text stays whole.
-func TestLayoutNarrowBarWidth(t *testing.T) {
-	for _, c := range []struct{ width, bar int }{{79, 30}, {75, 30}, {70, 25}, {64, 19}, {60, 15}} {
-		got := Frame(Input{Lines: mockupLines(), Width: c.width, Updated: now, Now: now})
-		for _, b := range bars(got) {
-			if b != c.bar {
-				t.Fatalf("width %d: bar %d, want %d (all bars aligned)\n%s", c.width, b, c.bar, got)
-			}
-		}
-		for _, line := range strings.Split(got, "\n") {
-			if utf8.RuneCountInString(line) > c.width || strings.Contains(line, "…") {
-				t.Errorf("width %d: line %q runs over or is clipped", c.width, line)
-			}
-		}
-		for _, want := range []string{"knr-pi-b  5h   20%", "updated 14:08 ·", "Dec 1 00:00\n", "  api     ● 16:00\n"} {
-			if !strings.Contains(got, want) {
-				t.Errorf("width %d: frame lacks %q:\n%s", c.width, want, got)
-			}
-		}
-		if strings.Contains(got, "resets") || strings.Contains(got, "UTC") || strings.Contains(got, "ok") {
-			t.Errorf("width %d: a narrow frame shows a wide word:\n%s", c.width, got)
-		}
-	}
-}
-
 // Compact draws the narrow form on a wide terminal; Full draws a bar of 30
 // in every form and clips a row that does not fit, never wraps it.
 func TestLayoutNarrowCompactFull(t *testing.T) {
 	compact := Frame(Input{Lines: mockupLines(), Width: 120, Updated: now, Now: now, Compact: true})
-	if b := bars(compact); len(b) != 10 || b[0] != 30 || !strings.Contains(compact, "knr-pi-b  5h   20%  [") {
+	if b := bars(compact); len(b) != 14 || b[0] != 30 || !strings.Contains(compact, "\nKnr - Studio  updated 14:08  ●\n") {
 		t.Errorf("compact at 120 is not the narrow form with bar 30:\n%s", compact)
 	}
 	for _, c := range []struct {
@@ -275,8 +370,8 @@ func TestLayoutNarrowCompactFull(t *testing.T) {
 	}{{56, false}, {70, false}, {100, false}, {120, true}} {
 		got := Frame(Input{Lines: mockupLines(), Width: c.width, Updated: now, Now: now, Full: true, Compact: c.compact})
 		b := bars(got)
-		if len(b) != 10 {
-			t.Fatalf("width %d full: %d bars, want 10\n%s", c.width, len(b), got)
+		if len(b) != 14 {
+			t.Fatalf("width %d full: %d bars, want 14\n%s", c.width, len(b), got)
 		}
 		for _, line := range strings.Split(got, "\n") {
 			if n := utf8.RuneCountInString(line); n > c.width {
@@ -290,7 +385,7 @@ func TestLayoutNarrowCompactFull(t *testing.T) {
 		}
 	}
 	got := Frame(Input{Lines: mockupLines(), Width: 56, Updated: now, Now: now, Full: true})
-	if want := "claude-a  5h   34%  [██████████░░░░░░░░░░░░░░░░░░░░]  a…"; !strings.Contains(got, want+"\n") {
+	if want := "  1wk [██████████████████████████████]  100%  13h26m  1…"; !strings.Contains(got, want+"\n") {
 		t.Errorf("full at 56 lacks the clipped row %q:\n%s", want, got)
 	}
 }
@@ -318,8 +413,8 @@ func TestLayoutNarrowColour(t *testing.T) {
 		want  string
 		codes []string
 	}{
-		{64, narrowFrame, []string{"\x1b[32m●\x1b[0m 16:00", "\x1b[33m●\x1b[0m 17:00", "\x1b[2m●\x1b[0m\n"}},
-		{56, lineFrameText, []string{"claude-a  \x1b[32m●\x1b[0m", "openai   \x1b[33m~●\x1b[0m", "claude-b  \x1b[2m●\x1b[0m"}},
+		{64, narrowFrame, []string{"Claude a - Max 5x  updated 14:08  \x1b[32m●\x1b[0m\n", "OpenAI B - Plus  updated 14:08  \x1b[33m●\x1b[0m\n", "Claude b  \x1b[2m●\x1b[0m\n"}},
+		{56, lineFrameText, []string{"Claude a  \x1b[32m●\x1b[0m", "OpenAI B \x1b[33m~●\x1b[0m", "Claude b  \x1b[2m●\x1b[0m"}},
 	} {
 		got := Frame(Input{Lines: mockupLines(), Width: c.width, Updated: now, Now: now, Color: true})
 		if plain := strip.ReplaceAllString(got, ""); plain != c.want {
@@ -343,8 +438,8 @@ func TestLayoutLineAlign(t *testing.T) {
 	}
 	got := Frame(Input{Lines: lines, Width: 56, Updated: now, Now: now})
 	for _, want := range []string{
-		"claude-a  ●  5h  34% · 1wk 61%  api\n",
-		"knr-pi-b  ●  1mo 47%            api\n",
+		"Claude a  ●  5h  34% · 1wk 61%  api\n",
+		"Knr pi-b  ●  1mo 47%            api\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("frame lacks %q:\n%s", want, got)
@@ -370,14 +465,13 @@ func TestLayoutEmptyFrame(t *testing.T) {
 			t.Errorf("width %d: colour changes the text:\n%q\n%q", w, got, plain)
 		}
 	}
-	if got, want := Frame(Input{Width: 64, Updated: now, Now: now}), "anjir2 dashboard  updated 14:08 · quota used\n\n\nq quit · r read now"; got != want {
+	if got, want := Frame(Input{Width: 64, Updated: now, Now: now}), "anjir2 dashboard · quota used\n\n\nq quit · r read now"; got != want {
 		t.Errorf("empty frame at 64 = %q, want %q", got, want)
 	}
 }
 
-// Under 60 a missing value stands under the last digit: before the % cell
-// when any reading is a percent or none is a count, at the end when every
-// reading counts.
+// Under 60 a missing value stands under the last digit, before the % cell;
+// a count shows as its percent (amount).
 func TestLayoutLineDash(t *testing.T) {
 	waiting := []quota.Line{
 		pct("claude", "claude:a", "5h", 30, at(25, 12), "api", "ok"),
@@ -390,12 +484,12 @@ func TestLayoutLineDash(t *testing.T) {
 		lines []quota.Line
 		rows  []string
 	}{
-		{"all waiting", waiting, []string{"claude-a  ●  5h  -  · 1wk  -   api"}},
-		{"count only", counts, []string{"zai-pi  ●  5h 120/1000 · 1wk        -  api"}},
+		{"all waiting", waiting, []string{"Claude a  ●  5h  -  · 1wk  -   api"}},
+		{"count only", counts, []string{"GLM pi  ●  5h 12% · 1wk  -   api"}},
 		{"mixed", mixed, []string{
-			"claude-a  ●  5h       -                  api",
-			"claude-b  ●  5h      34%                 api",
-			"zai-pi    ●  5h 120/1000 · 1wk       -   api",
+			"Claude a  ●  5h  -             api",
+			"Claude b  ●  5h 34%            api",
+			"GLM pi    ●  5h 12% · 1wk  -   api",
 		}},
 	} {
 		got := Frame(Input{Lines: c.lines, Width: 56, Updated: now, Now: now})
@@ -436,14 +530,14 @@ func TestLayoutClipWidth(t *testing.T) {
 }
 
 // The short name matches the line's lane exactly: lane kenari-extra keeps
-// its name, lane kenari becomes knr; the account part stays.
+// its name, lane kenari becomes Knr; the account part stays.
 func TestLayoutNarrowLaneExact(t *testing.T) {
 	lines := []quota.Line{
 		pct("kenari-extra", "pi:b", "5h", 10, at(25, 18), "api", "ok"),
 		pct("kenari", "pi:b", "5h", 10, at(25, 18), "api", "ok"),
 	}
 	got := Frame(Input{Lines: lines, Width: 64, Updated: now, Now: now})
-	for _, want := range []string{"\nkenari-extra-pi-b  5h  10%  [", "\nknr-pi-b           5h  10%  ["} {
+	for _, want := range []string{"\nkenari-extra pi-b  updated 14:08  ●\n", "\nKnr pi-b  updated 14:08  ●\n"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("frame lacks %q:\n%s", want, got)
 		}

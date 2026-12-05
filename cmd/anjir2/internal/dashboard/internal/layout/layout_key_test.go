@@ -16,12 +16,12 @@ func TestLayoutKeyAccountLabel(t *testing.T) {
 			Resets: at(25, 18), Source: "api", State: "ok"},
 	}
 	got := Frame(Input{Lines: lines, Width: 100, Now: now})
-	for _, want := range []string{"\nkenari  1mo", "\nzai     5h"} {
+	for _, want := range []string{"\nKenari  updated 14:08:26  ok\n", "\nGLM  ok\n"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("frame lacks %q:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, "-pi") {
+	if strings.Contains(got, " pi") {
 		t.Errorf("frame names the pi harness:\n%s", got)
 	}
 }
