@@ -55,13 +55,13 @@ func TestLayoutProviderColour(t *testing.T) {
 			"\nsample  updated 14:08:26  \x1b[32mok\x1b[0m\n  5h  [████████" + empty(22) + "]   25.0%   1h52m  cmd\n",
 		}},
 		{64, narrowFrame, []string{
-			"\n\x1b[1m\x1b[38;5;209mKnr - Studio\x1b[0m  updated 14:08  \x1b[32m●\x1b[0m\n",
+			"\n\x1b[1m\x1b[38;5;209mKenari - Studio\x1b[0m  updated 14:08  \x1b[32m●\x1b[0m\n",
 			"\n  5h  [" + empty(29) + "]  \x1b[38;5;75m  0%\x1b[0m       -  0/2000\n",
 		}},
 		{56, lineFrameText, []string{
 			"\n\x1b[38;5;173mClaude a\x1b[0m  \x1b[32m●\x1b[0m  5h    8% · 1wk  30%  api\n",
 			"\n\x1b[38;5;79mOpenAI B\x1b[0m \x1b[33m~●\x1b[0m  5h    6%",
-			"\n\x1b[38;5;209mKnr\x1b[0m       \x1b[32m●\x1b[0m  1mo",
+			"\n\x1b[38;5;209mKenari\x1b[0m    \x1b[32m●\x1b[0m  1mo",
 			"\nsample    \x1b[32m●\x1b[0m  5h   25%",
 		}},
 	} {

@@ -292,7 +292,7 @@ func rowsOf(lines []quota.Line, now time.Time, narrow bool) []row {
 				}
 			}
 			if narrow {
-				r.label, r.status = shortLabel(l), "●" // status by colour only
+				r.status = "●" // status by colour only
 			}
 		}
 		if live {
@@ -322,10 +322,6 @@ var names = map[string]string{"claude": "Claude", "openai": "OpenAI", "kenari": 
 // account with a leading "<lane>:" dropped and ":" written "-"; a command
 // provider's "cmd" account and an empty one show the name alone.
 func label(l quota.Line) string {
-	return labelWith(l, names)
-}
-
-func labelWith(l quota.Line, names map[string]string) string {
 	name, ok := names[l.Lane]
 	if !ok {
 		name = l.Lane
@@ -335,15 +331,6 @@ func labelWith(l quota.Line, names map[string]string) string {
 		return name
 	}
 	return name + " " + strings.ReplaceAll(a, ":", "-")
-}
-
-// shortNames are the display names of the narrow forms (decision 7: Kenari
-// becomes Knr); a lane is matched exactly, so kenari-extra keeps its name.
-var shortNames = map[string]string{"claude": "Claude", "openai": "OpenAI", "kenari": "Knr", "zai": "GLM"}
-
-// shortLabel names an account in the narrow forms.
-func shortLabel(l quota.Line) string {
-	return labelWith(l, shortNames)
 }
 
 // statusOf is the status word: ok, stale, or waiting… for a line with no

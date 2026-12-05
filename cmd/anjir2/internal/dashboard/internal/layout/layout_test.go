@@ -317,7 +317,7 @@ OpenAI B - Plus  updated 14:08  ●
   5h  [██░░░░░░░░░░░░░░░░░░░░░░░░░░░]    6%   4h41m  rollout
   1wk [░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]    1%   6d22h  rollout
 
-Knr - Studio  updated 14:08  ●
+Kenari - Studio  updated 14:08  ●
   1mo [██░░░░░░░░░░░░░░░░░░░░░░░░░░░]    8%   21d4h  Rp1,108,213
   1wk [░░░░░░░░░░░░░░░░░░░░░░░░░░░░░]    1%    5d4h  Rp296,277
 
@@ -338,7 +338,7 @@ Claude a  ●  5h    8% · 1wk  30%  api
 Claude b  ●  5h    -  · 1wk   -   api
 OpenAI A  ●  5h   17% · 1wk   3%  api
 OpenAI B ~●  5h    6% · 1wk   1%  rollout
-Knr       ●  1mo   8% · 1wk   1%  api
+Kenari    ●  1mo   8% · 1wk   1%  api
 GLM       ●  5h    0% · 1wk 100%  api
 sample    ●  5h   25% · 1wk  50%  cmd
 
@@ -349,7 +349,7 @@ func TestLayoutNarrowMockupFrames(t *testing.T) {
 	for _, c := range []struct {
 		width int
 		want  string
-	}{{64, narrowFrame}, {56, lineFrameText}} {
+	}{{64, narrowFrame}, {59, lineFrameText}, {56, lineFrameText}} {
 		got := Frame(Input{Lines: mockupLines(), Width: c.width, Updated: now, Now: now})
 		if got != c.want {
 			t.Errorf("width %d:\n%s\nwant:\n%s", c.width, got, c.want)
@@ -361,7 +361,7 @@ func TestLayoutNarrowMockupFrames(t *testing.T) {
 // in every form and clips a row that does not fit, never wraps it.
 func TestLayoutNarrowCompactFull(t *testing.T) {
 	compact := Frame(Input{Lines: mockupLines(), Width: 120, Updated: now, Now: now, Compact: true})
-	if b := bars(compact); len(b) != 14 || b[0] != 30 || !strings.Contains(compact, "\nKnr - Studio  updated 14:08  ●\n") {
+	if b := bars(compact); len(b) != 14 || b[0] != 30 || !strings.Contains(compact, "\nKenari - Studio  updated 14:08  ●\n") {
 		t.Errorf("compact at 120 is not the narrow form with bar 30:\n%s", compact)
 	}
 	for _, c := range []struct {
@@ -438,8 +438,8 @@ func TestLayoutLineAlign(t *testing.T) {
 	}
 	got := Frame(Input{Lines: lines, Width: 56, Updated: now, Now: now})
 	for _, want := range []string{
-		"Claude a  ●  5h  34% · 1wk 61%  api\n",
-		"Knr pi-b  ●  1mo 47%            api\n",
+		"Claude a     ●  5h  34% · 1wk 61%  api\n",
+		"Kenari pi-b  ●  1mo 47%            api\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("frame lacks %q:\n%s", want, got)
@@ -529,15 +529,15 @@ func TestLayoutClipWidth(t *testing.T) {
 	}
 }
 
-// The short name matches the line's lane exactly: lane kenari-extra keeps
-// its name, lane kenari becomes Knr; the account part stays.
+// The narrow forms name an account as the wide form does: lane kenari is
+// Kenari, another lane keeps its own name; the account part stays.
 func TestLayoutNarrowLaneExact(t *testing.T) {
 	lines := []quota.Line{
 		pct("kenari-extra", "pi:b", "5h", 10, at(25, 18), "api", "ok"),
 		pct("kenari", "pi:b", "5h", 10, at(25, 18), "api", "ok"),
 	}
 	got := Frame(Input{Lines: lines, Width: 64, Updated: now, Now: now})
-	for _, want := range []string{"\nkenari-extra pi-b  updated 14:08  ●\n", "\nKnr pi-b  updated 14:08  ●\n"} {
+	for _, want := range []string{"\nkenari-extra pi-b  updated 14:08  ●\n", "\nKenari pi-b  updated 14:08  ●\n"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("frame lacks %q:\n%s", want, got)
 		}
