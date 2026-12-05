@@ -11,7 +11,8 @@ shows it, and give VERDICT: blocking with the first gap.
 5. An oversized input: a long line, a large file, many entries?
 6. Is every path of the scope real, and does the scope cover what the brief asks?
    A new path needs its creation listed, and a file the brief changes needs to be
-   in the scope.
+   in the scope. A task without a scope may change any path: this question does
+   not apply to it.
 7. Does a new value (an event kind, a status, a config key) or a new command need
    its validator's or pin test's file in the scope? A new command needs its usage or
    help text and the test that pins that text in the scope.

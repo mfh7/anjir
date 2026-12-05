@@ -14,13 +14,41 @@ import (
 // TestF4BriefScopeRule pins both outcomes of the scope rule line: no scope, and
 // a scope whose paths are named.
 func TestF4BriefScopeRule(t *testing.T) {
-	if got, want := briefScopeRule(nil), "this task has no path scope."; got != want {
+	if got, want := briefScopeRule(nil), "this task has no path scope: it may change any path. question 6 does not apply and is not a gap; answer it with \"no scope: not applicable\"."; got != want {
 		t.Errorf("briefScopeRule(nil) = %q, want %q", got, want)
 	}
 	scope := []string{"a/b.go"}
 	want := fmt.Sprintf("the scope of this task is: %s. question 6 asks whether every path exists and whether the scope covers the brief.", scopeText(scope))
 	if got := briefScopeRule(scope); got != want {
 		t.Errorf("briefScopeRule(%v) = %q, want %q", scope, got, want)
+	}
+}
+
+// TestNoScopeBriefPrompt: a task launched without --scope gets a brief prompt
+// that tells the reviewer question 6 does not apply, both in the scope line and
+// in question 6 itself; a scoped prompt keeps its scope line and does not get
+// the no-scope line.
+func TestNoScopeBriefPrompt(t *testing.T) {
+	isolateHome(t)
+	a := promptAgent("/usr/local/bin/anjir2", "T-7")
+	noScope := briefPrompt("the profile", textRule, "the brief", a, nil, assets.BriefQuestions())
+	for _, want := range []string{
+		"this task has no path scope: it may change any path. question 6 does not apply and is not a gap; answer it with \"no scope: not applicable\".",
+		"A task without a scope may change any path: this question does\n   not apply to it.",
+	} {
+		if !strings.Contains(noScope, want) {
+			t.Errorf("no-scope brief prompt lacks %q:\n%s", want, noScope)
+		}
+	}
+
+	scope := []string{"a/b.go"}
+	scoped := briefPrompt("the profile", textRule, "the brief", a, scope, assets.BriefQuestions())
+	scopeLine := fmt.Sprintf("the scope of this task is: %s. question 6 asks whether every path exists and whether the scope covers the brief.", scopeText(scope))
+	if !strings.Contains(scoped, scopeLine) {
+		t.Errorf("scoped brief prompt lacks its scope line %q", scopeLine)
+	}
+	if strings.Contains(scoped, "this task has no path scope") {
+		t.Errorf("scoped brief prompt holds the no-scope line:\n%s", scoped)
 	}
 }
 

@@ -182,11 +182,16 @@ a question whose answer would change the code, the tests or the scope is blockin
 %s`, readOnlyRule(a.dir), brief, briefScopeRule(scope), briefAsk+"\n\n"+questions, textRule, taskRules(a), reviewerReport(a.exe, a.id)))
 }
 
+// noScopeBriefRule is the scope line of a brief review for a task launched
+// without --scope.
+const noScopeBriefRule = "this task has no path scope: it may change any path. question 6 does not apply and is not a gap; answer it with \"no scope: not applicable\"."
+
 // briefScopeRule names the task's scope: question 6 asks whether every path is
-// real and whether the scope covers the brief.
+// real and whether the scope covers the brief. A task without a scope may
+// change any path, so question 6 has nothing to check and is not a gap.
 func briefScopeRule(scope []string) string {
 	if len(scope) == 0 {
-		return "this task has no path scope."
+		return noScopeBriefRule
 	}
 	return fmt.Sprintf("the scope of this task is: %s. question 6 asks whether every path exists and whether the scope covers the brief.", scopeText(scope))
 }
