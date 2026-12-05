@@ -1,6 +1,7 @@
 # Seats and models
 
-A seat is a job in an anjir2 run. Each seat has a position, duties and a profile. It runs on a lane: one harness
+A seat is one job in anjir2. A run starts the seats its task needs; you start the manager and architect seats by
+hand, each in its own session. Each seat has a position, duties and a profile. It runs on a lane: one harness
 (`claude`, `pi`, `codex`, `opencode` or `omp`), a model, and optionally an effort level.
 
 ## The seats

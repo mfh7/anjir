@@ -28,7 +28,7 @@ This takes about five minutes, in a git repository with a clean working tree.
 - There is no Homebrew tap. Install from a release archive or build from source.
 - anjir2 works on one machine. Each repository keeps its ledger in its own `.anjir2/` folder.
 - There is no automatic model routing. You choose the harness and the model of each seat (see "Not built" in docs/design.md).
-- The watchdog starts by itself and acts only in anjir2's own panes. To turn it off, run `anjir2 set watchdog off`. To have it write its decisions without touching a pane, run `anjir2 set watchdog dry-run`.
+- The watchdog starts by itself and acts only in anjir2's own panes. To turn it off, run `anjir2 set watchdog off`. To have it record its decisions instead of acting on run panes, run `anjir2 set watchdog dry-run`. Dry-run still refreshes the manager and architect sessions, which types `/clear` into their panes, and still sends the architect a summary of each ended ticket: on the session socket when it can, otherwise as a file in the seat's inbox and, outside pi, one typed line that names the file.
 
 ## Build
 
@@ -188,8 +188,9 @@ anjir2 watchdog [--repo DIR] [--once] [--interval 30s] [--idle-exit 15m] [--dry-
                     # flow's live stall guard uses; there is no flag for it. A run's worktree is its task's
                     # directory under the project's worktrees_dir, so the folder-trust rule answers only that
                     # path. --once runs one tick and exits, and a
-                    # failed tick exits 1 with the error text. --dry-run writes the ledger rows without touching a
-                    # pane, so every row it writes ends with the internal marker [dry-run]. Rules only by default:
+                    # failed tick exits 1 with the error text. --dry-run writes the ledger rows instead of acting
+                    # on run panes, so every row it writes ends with the internal marker [dry-run]; the manager and
+                    # architect refresh and the architect's ticket summaries still run. Rules only by default:
                     # a [[deciders]] entry in .anjir2/project.toml adds a model decider. And the note: dry-run rows
                     # and manager-nudge-failed rows count toward the action caps, which is safe and fails closed
                     # (the watchdog acts less, never twice). The end summary lists every decision the watchdog made
@@ -200,10 +201,11 @@ anjir2 watchdog [--repo DIR] [--once] [--interval 30s] [--idle-exit 15m] [--dry-
 
 # The watchdog starts by itself: anjir2 run starts one detached watchdog when it runs inside herdr, so runs
 # are watched without a second command. anjir2 set watchdog off (or --no-watchdog on the run) turns that off,
-# and anjir2 set watchdog dry-run starts it in dry-run mode, which writes its decisions without touching a
-# pane. The detached process logs to ~/.anjir2/logs/watchdog-<repository hash>.log, outside the repository,
-# and exits 0 after --idle-exit with no running run, no open task, no ready task waiting for the apply
-# trigger and no live manager or architect pane.
+# and anjir2 set watchdog dry-run starts it in dry-run mode, which writes its decisions instead of acting on
+# run panes; the manager and architect refresh and the architect's ticket summaries still run. The detached
+# process logs to ~/.anjir2/logs/watchdog-<repository hash>.log, outside the repository, and exits 0 after
+# --idle-exit with no running run, no open task, no ready task waiting for the apply trigger and no live
+# manager or architect pane.
 
 # Run by the worker agent, not by you: files its report for the task.
 anjir2 report T-1 "done: <short summary>"
@@ -255,7 +257,8 @@ prompt_args = ["--", "{prompt}"]
 kind = "pi"
 ```
 
-A seat is a job in an anjir2 run. Nine are built in: `manager`, `architect`, `code-writer` (writes the change),
+A seat is one job in anjir2. You start the `manager` and `architect` seats by hand; a run starts the others its
+task needs. Nine are built in: `manager`, `architect`, `code-writer` (writes the change),
 `code-reviewer` (reviews it and verifies the fix), `spec-writer` and `plan-writer` (share a lane in the spec tier),
 `doc-writer` (writes README.md, docs/**, CHANGELOG.md and SECURITY.md, at least in the reviewed tier), `doc-reviewer`
 (reviews the doc-writer's change) and `brief-reviewer` (supplies the lane for the read-only review of the task text).

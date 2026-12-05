@@ -5,11 +5,11 @@
 AnjiR! orchestrates coding agents (Claude Code, pi, opencode, codex, omp) in herdr panes for any git repository.
 
 ### How work runs
-- A seat is one job in a run: manager, architect, code-writer, code-reviewer, doc-writer, doc-reviewer, brief-reviewer, spec-writer or plan-writer. Each seat runs on a lane, which is a harness (Claude Code, pi, opencode, codex or omp), a model and, optionally, an effort level. An actor is a named character bound to one model; a seat can name an actor instead of a lane. A code writer or reviewer with no lane from a flag, a setting or its seat table takes the first lane of the project's roster that passes its quota check; a reviewer's lane must also differ from the writer's.
+- A seat is one job in anjir2. Every run starts with a brief round on the brief-reviewer's lane. A one-shot run then starts a code or doc writer and no reviewer; a reviewed run adds a reviewer for one review, one fix and one verification. A spec run starts the spec-writer and the plan-writer and runs each ticket of the plan as a task of its own, with its own writer. You start the manager and architect seats by hand, each in its own session. Each seat runs on a lane, which is a harness (Claude Code, pi, opencode, codex or omp), a model and, optionally, an effort level. An actor is a named character bound to one model; a seat can name an actor instead of a lane. A code writer or reviewer with no lane from a flag, a setting or its seat table takes the first lane of the project's roster that passes its quota check; a reviewer's lane must also differ from the writer's.
 - A doc seat with no lane of its own takes the first lane of its built-in order whose harness is installed and whose quota check passes; a doc reviewer also needs a model that differs from the writer's. When no lane is left, the run is refused and the error gives each lane's reason.
 - A task runs in one of three tiers: one-shot; reviewed, with one read-only review, one fix and one verification of that fix; or spec, a multi-session build of up to 12 tickets.
 - Each ticket gets its own worktree and branch and lands as one squash commit on the base branch, with the ticket id in its message. The project's test command must pass before a ticket lands.
-- apply mode: `[land] mode = "apply"` in `.anjir2/project.toml` (default `"squash"`) leaves each verified task uncommitted for the repository's own tool to commit and push. A task that passed its last check ends `ready`; `anjir2 continue <id>` writes it into a clean main checkout with `git apply`, not committed, and the watchdog applies the oldest ready task when the checkout is clean.
+- With `[land] mode = "apply"` in `.anjir2/project.toml` (the default is `"squash"`), anjir2 leaves each verified task uncommitted for the repository's own tool to commit and push. A task that passed its last check ends `ready`; `anjir2 continue <id>` writes it into a clean main checkout with `git apply`, without committing it, and the watchdog applies the oldest ready task when the checkout is clean.
 - A reviewed or spec run is refused when its reviewer runs the same model as its writer. The refusal names the settings to change.
 - Lane flags (`--harness`, `--model`, `--effort` and the reviewer ones) need `--decision D-n`, a recorded decision that names each value and, for a seat outside the project's writer and reviewer roles, the seat.
 - `--scope` limits the paths a task may change. A scope entry inside another write seat's paths is refused at launch, and the error names the seat to use.
@@ -21,7 +21,7 @@ AnjiR! orchestrates coding agents (Claude Code, pi, opencode, codex, omp) in her
 
 ### Brief round
 - Each tier starts with a read-only brief round on the lane of the `brief-reviewer` seat. It never uses the brief author's model (`seat.architect.model`), or the writer's model when that setting is unset. A blocking verdict stops the task before the writer starts; `--brief-fixed T-n` launches the corrected brief without repeating the round.
-- `anjir2 brief check <file>` checks a brief before launch, including its ten Brief questions and its `## Gap checks` section of five answers, whether its diff block applies to the base branch with the test command passing, and the tracked files that use a name the diff declares (as warnings). `--review` then runs the brief's own launch line as a brief-only round and prints its verdict.
+- `anjir2 brief check <file>` checks a brief before launch, including its ten Brief questions and its `## Gap checks` section of five answers, and whether its diff block applies to the base branch with the test command passing. It also warns about tracked files that use a name the diff defines when neither the diff nor the brief mentions them. `--review` then runs the brief's own launch line as a brief-only round and prints its verdict.
 - `anjir2 run --brief-only` runs only the brief round, with no writer. A launch whose brief text and scope already passed a brief-only round skips its own round.
 - A run without `--brief-fixed` is refused while a stopped task with the same title has a blocking brief verdict that no run answered.
 - `anjir2 run --supersedes T-n` (and `--brief-fixed T-n`) records the stopped task the run replaces; `anjir2 show` prints it. When the run lands, anjir2 walks that chain back and closes each stopped task until it meets one that is not stopped.
@@ -42,7 +42,7 @@ AnjiR! orchestrates coding agents (Claude Code, pi, opencode, codex, omp) in her
 ### Seeing the work
 - `anjir2 board`: a seat strip, the open tasks as a grid of the stages write, test, review, fix, verify and land, a `needs you` box, a providers box with the quota of each provider, and a landed line. A run adopts a board pane of its repository that was started by hand.
 - `anjir2 dashboard [--compact | --full]`: a terminal view of the quota of every account. Each account has a header with its name, plan, time of reading and status, and one row per window with a bar, percent, reset countdown and source. Provider colours paint the name, the bars and the percents. A Claude login is named by its organization once the profile has been read. Narrow terminals get a narrow form, and under 60 columns one line per account; `--full` keeps the bars at every width. It reads at start and every 5 minutes; `r` reads at once, at most once a minute.
-- `anjir2 show`, `anjir2 ls`, `anjir2 status`, `anjir2 occupancy` and `anjir2 serve` (a read-only JSON API on 127.0.0.1, port 8787 by default).
+- `anjir2 ls` lists the tasks and `anjir2 show T-n` prints one task's summary. `anjir2 status` gives one seat's view of its handoff, decisions, open tickets, seats and open questions. `anjir2 occupancy` shows, per seat and model, what the ledger says each model has done. `anjir2 serve` serves a read-only JSON API on 127.0.0.1, port 8787 by default.
 
 ### Watchdog and guards
 - The watchdog starts with a run and works from a rules table, with optional model deciders that may act only on reversible questions. It types only into panes of the same repository (the pane owner check). `anjir2 set watchdog off` turns it off. With `anjir2 set watchdog dry-run` it records its decisions instead of acting on run panes, but the manager and architect refresh and the architect's ticket summaries still type into their panes. `anjir2 watchdog stop` waits about 60 seconds for it to release its lock.
@@ -58,8 +58,8 @@ AnjiR! orchestrates coding agents (Claude Code, pi, opencode, codex, omp) in her
 - anjir2 labels the manager and architect panes.
 
 ### Names and credit
-- names: AnjiR! branding; binary `anjir2`; state folder `.anjir2/`; module path `github.com/mfh7/anjir/v2`; repository `mfh7/anjir`.
-- credit: anjir2 was bootstrapped with rig (https://github.com/zanuartri/herdr-rig, by Zanuar Tri Romadon, MIT License) and took ideas from it, such as the harness table as data, one worktree and branch per ticket, squash landing and the first board layout; anjir2 is a new build and contains no rig code.
+- AnjiR! is the product name. Its binary is `anjir2`, its state folder `.anjir2/`, its module path `github.com/mfh7/anjir/v2` and its repository `mfh7/anjir`.
+- anjir2 was bootstrapped with rig (https://github.com/zanuartri/herdr-rig, by Zanuar Tri Romadon, MIT License) and took ideas from it, such as the harness table as data, one worktree and branch per ticket, squash landing and the first board layout; anjir2 is a new build and contains no rig code.
 
 ### Not in it
 - A Homebrew tap (no tap repository exists yet).
