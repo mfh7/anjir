@@ -213,6 +213,9 @@ func quotaQuestion(prefix string, lanes []quota.Under) string {
 // quotaLaneLine is one lane of a quota question: its reading, its ask line and
 // the reset of its window when the reader reported one.
 func quotaLaneLine(u quota.Under) string {
+	if u.Status != 0 {
+		return fmt.Sprintf("%s/%s %s", u.Lane.Harness, u.Lane.Model, quota.RefusedText(u.Status))
+	}
 	line := fmt.Sprintf("%s/%s %d percent left", u.Lane.Harness, u.Lane.Model, u.Reading.Percent)
 	if u.Reading.Percent > 0 {
 		line += fmt.Sprintf(" (ask line %d)", u.Line)
@@ -226,6 +229,9 @@ func quotaLaneLine(u quota.Under) string {
 // underReason is one lane's reason from a pick that passed it over, in the
 // pick's own words: the part after "<lane>: " on a skip line.
 func underReason(u quota.Under) string {
+	if u.Status != 0 {
+		return quota.RefusedText(u.Status)
+	}
 	if u.Reading.Percent == 0 {
 		return "0 percent left"
 	}

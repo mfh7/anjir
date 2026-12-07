@@ -94,8 +94,9 @@ func (a *App) markUnreadable(lane flow.Lane) {
 
 // continueQuota is the continue's quota check: it runs once before the claim,
 // with the lane and the stage the continue starts. A lane with no quota left,
-// or one under its ask line without the user's answer, refuses the continue; an
-// unreadable read warns once per lane and takes the lane (D-395 a, D-742). The
+// one whose own login was refused, or one under its ask line without the user's
+// answer, refuses the continue; an unreadable read warns once per lane and takes
+// the lane (D-395 a, D-742). The
 // read uses the Claude home the stage's pane launches with: the stored writer's
 // for a writer stage, the reviewer seat's setting for a reviewer stage.
 func (a *App) continueQuota(repo string, l *ledger.Ledger, p config.Project, id string) func(context.Context, flow.Lane, flow.ContinueNext) error {
@@ -128,6 +129,8 @@ func (a *App) continueQuota(repo string, l *ledger.Ledger, p config.Project, id 
 			}
 		case quota.Empty:
 			return fmt.Errorf("quota: %s has %w; the continue at %s needs it: continue after its reset", laneName(lane), errQuotaEmpty, next)
+		case quota.Refused:
+			return fmt.Errorf("quota: %s: %s; the continue at %s needs it: log in, then continue again", laneName(lane), quota.RefusedText(quota.RefusedStatus(readErr)), next)
 		}
 		if a.quotaOK > 0 {
 			_ = l.SetSetting(quotaOKKey(a.quotaOK), id)
@@ -171,7 +174,8 @@ func (a *App) specQuota(ctx context.Context, l *ledger.Ledger, p config.Project,
 // givenLane checks a lane that a flag, a ledger setting or the seat file named,
 // before the launch. A lane at or above its ask line is kept, and a read that
 // fails warns and keeps the lane, so a broken check never refuses a launch
-// (D-395 a). A lane with no quota left, or one under its ask line, falls back
+// (D-395 a). A lane with no quota left, one whose own login was refused
+// (D-2147 b1), or one under its ask line, falls back
 // to the first candidate that is not the same lane, in roster order (D-391 a,
 // D-394 i, D-405 b); with no candidate left the launch waits for the user's
 // answer, or is refused when the lane has no quota left at all. The bool
@@ -180,7 +184,7 @@ func (a *App) specQuota(ctx context.Context, l *ledger.Ledger, p config.Project,
 // time in (see launchReader): a nil l stores nothing.
 func (a *App) givenLane(ctx context.Context, l *ledger.Ledger, p config.Project, lane flow.Lane, candidates []config.Lane, claudeHome string) (flow.Lane, bool, error) {
 	verdict, reading, readErr := quota.Judge(ctx, a.launchReader(l, p, claudeHome), config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort})
-	under := quota.Under{Lane: config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort}, Reading: reading}
+	under := quota.Under{Lane: config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort}, Reading: reading, Status: quota.RefusedStatus(readErr)}
 	switch verdict {
 	case quota.Unchecked:
 		return lane, false, nil
@@ -219,6 +223,8 @@ func (a *App) givenLane(ctx context.Context, l *ledger.Ledger, p config.Project,
 	}
 	if verdict == quota.Empty {
 		a.fallbackNotice(fmt.Sprintf("quota: %s has %v; falling back in %s order to %s", laneName(lane), errQuotaEmpty, a.fallbackList(), laneName(picked)))
+	} else if verdict == quota.Refused {
+		a.fallbackNotice(fmt.Sprintf("quota: %s: %s; falling back in %s order to %s", laneName(lane), quota.RefusedText(under.Status), a.fallbackList(), laneName(picked)))
 	} else {
 		a.fallbackNotice(fmt.Sprintf("quota: %s has %d percent left, under its ask line %d; falling back in %s order to %s", laneName(lane), reading.Percent, under.Line, a.fallbackList(), laneName(picked)))
 	}

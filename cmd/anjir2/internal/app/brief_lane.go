@@ -237,7 +237,7 @@ func (a *App) briefSeatLane(ctx context.Context, l *ledger.Ledger, p config.Proj
 		return flow.Lane{}, nil, nil
 	}
 	lane.Actor = actor
-	return lane, briefAlts(bl.lanes, lane), nil
+	return lane, a.briefAlts(ctx, p, bl.lanes, lane, home), nil
 }
 
 // briefAuthorKey is the setting that names the model of the briefs' author,
@@ -266,13 +266,22 @@ func briefSkip(l *ledger.Ledger, worker flow.Lane) (skippedLane, error) {
 }
 
 // briefAlts are the brief round's alternatives: the seat's filtered order
-// entries, in order, without the lane's model.
-func briefAlts(order []config.Lane, lane flow.Lane) []flow.Lane {
+// entries, in order, without the lane's model. An entry whose own login was
+// refused (quota.Refused, read with home) is dropped with one line, so the
+// round never moves to it.
+func (a *App) briefAlts(ctx context.Context, p config.Project, order []config.Lane, lane flow.Lane, home string) []flow.Lane {
 	var alts []flow.Lane
 	for _, c := range order {
-		if alt := (flow.Lane{Harness: c.Harness, Model: c.Model, Effort: c.Effort}); !lanekeys.SameModel(lane, alt) {
-			alts = append(alts, alt)
+		alt := flow.Lane{Harness: c.Harness, Model: c.Model, Effort: c.Effort}
+		if lanekeys.SameModel(lane, alt) {
+			continue
 		}
+		verdict, _, readErr := quota.Judge(ctx, a.laneReader(p, home), config.Lane{Harness: c.Harness, Model: c.Model, Effort: c.Effort})
+		if verdict == quota.Refused {
+			fmt.Fprintf(a.stderr(), "quota: dropped reviewer alternative %s: %s\n", laneID(alt), quota.RefusedText(quota.RefusedStatus(readErr)))
+			continue
+		}
+		alts = append(alts, alt)
 	}
 	return alts
 }

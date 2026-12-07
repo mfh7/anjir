@@ -56,6 +56,8 @@ func (a *App) stageQuota(repo string, l *ledger.Ledger, p config.Project) func(c
 			cause := fmt.Errorf("the %s round's lane %s has %d percent left, under its ask line %d", stage, laneName(lane), reading.Percent, line)
 			ue := &quota.UnderError{Lanes: []quota.Under{{Lane: judged, Reading: reading, Line: line}}}
 			return a.askQuotaAs(repo, l, continueQuotaPrefix(id)+" the "+stage+" round:", cause, ue, "continue "+id+" again")
+		case quota.Refused:
+			return fmt.Errorf("the %s round's lane %s: %s; log in, then continue again", stage, laneName(lane), quota.RefusedText(quota.RefusedStatus(readErr)))
 		}
 		return fmt.Errorf("the %s round's lane %s has %w; continue after its reset", stage, laneName(lane), errQuotaEmpty)
 	}

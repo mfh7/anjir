@@ -448,8 +448,9 @@ func (a *App) dropOffLanes(p config.Project, candidates []config.Lane) []config.
 }
 
 // pickLane returns the first candidate that is at or above its ask line. Each
-// lane the check skips is reported on stderr as "skipped lane: ...", and a lane
-// whose quota cannot be read is reported as a warning and taken. claudeHome is
+// lane the check skips, one whose own login was refused included, is reported
+// on stderr as "skipped lane: ...", and a lane whose quota cannot be read is
+// reported as a warning and taken. claudeHome is
 // the Claude home the lane's pane runs with, "" for a lane with none, and l is
 // the ledger the read stores a reset time in (see launchReader): a nil l stores
 // nothing.

@@ -164,7 +164,7 @@ func (a *App) continueOptions(ctx context.Context, l *ledger.Ledger, p config.Pr
 	resolved.Actor = actor
 	var alts []flow.Lane
 	if brief {
-		alts = briefAlts(fallback, resolved)
+		alts = a.briefAlts(ctx, p, fallback, resolved, home)
 	} else if alts, err = a.reviewerAlts(ctx, l, p, worker, resolved, reviewerSeat); err != nil {
 		return flow.ContinueOptions{}, err
 	}

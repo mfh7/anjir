@@ -22,8 +22,9 @@ var errNoSeatLane = errors.New("no reviewer seat lane")
 // reviewer seat's own configured lane first (resolved by the same resolver a
 // run uses), then the roster lanes. Lanes on the writer's model, lanes the
 // seat's models refuse, lanes equal to the primary by harness and model, and
-// duplicates are dropped. A lane with no quota left is dropped with one line,
-// and a lane whose read fails is kept with a warning. For an Anthropic writer
+// duplicates are dropped. A lane with no quota left, or whose own login was
+// refused, is dropped with one line, and a lane whose read fails is kept with a
+// warning. For an Anthropic writer
 // the Anthropic lanes go last, the rest keeping their order (D-208 Q1). The
 // brief round reads the list too.
 func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Project, worker, primary flow.Lane, reviewerSeat string) ([]flow.Lane, error) {
@@ -53,6 +54,9 @@ func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Proje
 			switch verdict {
 			case quota.Empty:
 				fmt.Fprintf(a.stderr(), "quota: dropped reviewer alternative %s: %v\n", id, errQuotaEmpty)
+				return
+			case quota.Refused:
+				fmt.Fprintf(a.stderr(), "quota: dropped reviewer alternative %s: %s\n", id, quota.RefusedText(quota.RefusedStatus(readErr)))
 				return
 			case quota.Readable:
 				if line := a.askLine(p, lane.Model); reading.Percent < line {

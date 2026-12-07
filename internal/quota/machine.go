@@ -46,6 +46,11 @@ type Line struct {
 	// Display is the provider's display name from its table, "" when it
 	// sets none. The machine form does not print it.
 	Display string
+
+	// apiErr is the error of the API read that a Codex rollout reading
+	// replaced (codexRollout), nil otherwise. The machine form does not
+	// print it; Read takes a refused own login back from it.
+	apiErr error
 }
 
 // MachineLanes is v1's fixed lane order (quota_lib.py:872), so positional

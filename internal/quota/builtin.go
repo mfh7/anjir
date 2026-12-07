@@ -148,6 +148,10 @@ type laneCreds struct {
 	creds    []Credential
 	borrowed string // the harness whose login was taken, "" for the lane's own
 	table    bool   // the credentials came from a quota.toml table
+	// first is set when the pair's built-in source names try_first: its own
+	// entry is then another client's login of the provider (pi's openai
+	// entry), never the harness's own (D-2147 b1).
+	first bool
 }
 
 // source names the origin of the credentials for the fetch memo.
@@ -177,12 +181,13 @@ func (b *Builtin) laneLookup(provider, harness string) (laneCreds, error) {
 		}
 	}
 	creds, err := b.Settings.Lookup(provider, harness, b.Sources, b.getenv, b.now())
-	return laneCreds{creds: creds, table: table}, err
+	return laneCreds{creds: creds, table: table, first: first != ""}, err
 }
 
 // Read returns the quota left of the lane. A configured override command wins
 // for every lane. checked is true whenever the lane could not be read for a
-// reason the caller should show.
+// reason the caller should show. An HTTP 401 or 403 of the lane's own login is
+// a *LoginRefusedError.
 func (b *Builtin) Read(ctx context.Context, lane config.Lane) (Reading, bool, error) {
 	if strings.TrimSpace(b.Settings.Cmd) != "" {
 		return Checker{Cmd: b.Settings.Cmd, Run: b.Run}.Read(ctx, lane)
@@ -208,11 +213,16 @@ func (b *Builtin) Read(ctx context.Context, lane config.Lane) (Reading, bool, er
 		return Reading{}, true, err
 	}
 	lines, err := b.fetch(ctx, f, lc.creds[0], lc.source())
+	if err == nil && len(lines) > 0 && RefusedStatus(lc.refused(lines[0].apiErr)) != 0 {
+		// A rollout reading does not hide a refused own login from a gate;
+		// Machine still shows the reading.
+		err = lines[0].apiErr
+	}
 	if err != nil {
 		if r, handled, nerr := b.notUsable(err, provider, lane.Harness, lc.borrowed); handled {
 			return r, true, nerr
 		}
-		return Reading{}, true, fmt.Errorf("%s: %w", viaText(provider, lane.Harness, lc.borrowed), err)
+		return Reading{}, true, lc.refused(fmt.Errorf("%s: %w", viaText(provider, lane.Harness, lc.borrowed), err))
 	}
 	judged := judge(lines, b.now())
 	r, stale, err := Left(judged)

@@ -29,12 +29,15 @@ const (
 	Empty
 	// Unreadable means the read failed.
 	Unreadable
+	// Refused means the provider refused the lane's own login, HTTP 401 or
+	// 403 (a *LoginRefusedError): the lane is skipped like one with no quota.
+	Refused
 )
 
 // Judge reads one lane and says what the reading means. A nil reader, or one
 // with no check configured, gives Unchecked and reads nothing. A failed read
-// gives Unreadable and its error. The Reading comes back for Readable and
-// Empty.
+// gives Unreadable and its error, or Refused for a *LoginRefusedError. The
+// Reading comes back for Readable and Empty.
 func Judge(ctx context.Context, r Reader, lane config.Lane) (Verdict, Reading, error) {
 	if r == nil {
 		return Unchecked, Reading{}, nil
@@ -42,6 +45,9 @@ func Judge(ctx context.Context, r Reader, lane config.Lane) (Verdict, Reading, e
 	reading, checked, err := r.Read(ctx, lane)
 	if !checked {
 		return Unchecked, Reading{}, nil
+	}
+	if RefusedStatus(err) != 0 {
+		return Refused, Reading{}, err
 	}
 	if err != nil {
 		return Unreadable, Reading{}, err
@@ -54,15 +60,20 @@ func Judge(ctx context.Context, r Reader, lane config.Lane) (Verdict, Reading, e
 
 // Under is one lane a pick passed over because it is under its ask line, with
 // the reading that said so. Line is the ask line the lane was judged by, 0 for
-// a lane with no quota left, which is skipped at any line.
+// a lane with no quota left, which is skipped at any line. Status is the HTTP
+// status of a lane whose own login was refused, 0 otherwise.
 type Under struct {
 	Lane    config.Lane
 	Reading Reading
 	Line    int
+	Status  int
 }
 
 // text is the skip reason of this lane, the same line a pick prints.
 func (u Under) text() string {
+	if u.Status != 0 {
+		return fmt.Sprintf("%s/%s: %s", u.Lane.Harness, u.Lane.Model, RefusedText(u.Status))
+	}
 	if u.Reading.Percent == 0 {
 		return fmt.Sprintf("%s/%s: 0 percent left", u.Lane.Harness, u.Lane.Model)
 	}
@@ -81,8 +92,8 @@ func (e *UnderError) Error() string {
 	return "quota: no lane at or above its ask line: " + strings.Join(texts, "; ")
 }
 
-// AllEmpty reports that every lane it names has 0 percent left, so no lane can
-// run even with the user's answer.
+// AllEmpty reports that every lane it names has 0 percent left or a refused
+// own login, so no lane can run even with the user's answer.
 func (e *UnderError) AllEmpty() bool {
 	if len(e.Lanes) == 0 {
 		return false
@@ -99,7 +110,7 @@ func (e *UnderError) AllEmpty() bool {
 // reason for every lane it passed over and a warning for every lane whose quota
 // could not be read. A lane with no reading is taken; a lane whose read fails is
 // taken with a warning, so a broken check never refuses a launch. A lane with 0
-// percent left is never taken. askBelow gives the ask line of a model; nil means
+// percent left, or whose own login was refused (Refused), is never taken. askBelow gives the ask line of a model; nil means
 // 0 for every model, so nothing asks. With no reader every lane is assumed fine
 // and the first lane is returned. When no lane is taken the error is an
 // *UnderError naming every lane that was passed over.
@@ -121,8 +132,8 @@ func PickLane(ctx context.Context, r Reader, lanes []config.Lane, askBelow func(
 			warnings = append(warnings, fmt.Sprintf("%s/%s: quota unreadable, launching anyway: %v", lane.Harness, lane.Model, readErr))
 			return lane, skipped, warnings, nil
 		}
-		if verdict == Empty {
-			u := Under{Lane: lane, Reading: reading}
+		if verdict == Empty || verdict == Refused {
+			u := Under{Lane: lane, Reading: reading, Status: RefusedStatus(readErr)}
 			skipped = append(skipped, u.text())
 			under = append(under, u)
 			continue

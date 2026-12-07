@@ -30,7 +30,8 @@ func OpenAIFetcher(client *http.Client, url, sessions string) Fetcher {
 // codexRollout wraps the openai reader api: a codex lane whose read fails falls
 // back to the Codex CLI's newest rollout under sessions, the CLI's own record,
 // as a stale reading; no other harness reads it. A rollout of the wrong shape
-// is the error; no rollout at all leaves api's error.
+// is the error; no rollout at all leaves api's error. Each rollout line keeps
+// api's error, so a quota gate can still see a refused own login (Read).
 func codexRollout(api Fetcher, sessions string) Fetcher {
 	return func(ctx context.Context, c Credential) ([]Line, error) {
 		lines, err := api(ctx, c)
@@ -44,7 +45,11 @@ func codexRollout(api Fetcher, sessions string) Fetcher {
 			}
 			return nil, err
 		}
-		return openAILines(windows, c.Account, readAt, "rollout"), nil
+		lines = openAILines(windows, c.Account, readAt, "rollout")
+		for i := range lines {
+			lines[i].apiErr = err
+		}
+		return lines, nil
 	}
 }
 

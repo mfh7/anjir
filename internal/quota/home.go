@@ -38,12 +38,15 @@ func (b *Builtin) ReadHome(ctx context.Context, lane config.Lane, claudeHome str
 		return Reading{}, true, err
 	}
 	c, source := lc.homeCredential(claudeHome)
+	// The home's own profile is the harness's own login, whatever table the
+	// pair has; the table's credential is not.
+	lc.table = source != homeSource && lc.table
 	lines, err := b.fetch(ctx, b.Fetchers["anthropic"], c, source)
 	if err != nil {
 		if r, handled, nerr := b.notUsable(err, "anthropic", "claude", ""); handled {
 			return r, true, nerr
 		}
-		return Reading{}, true, fmt.Errorf("%s: %w", viaText("anthropic", "claude", ""), err)
+		return Reading{}, true, lc.refused(fmt.Errorf("%s: %w", viaText("anthropic", "claude", ""), err))
 	}
 	r, _, err := Left(judge(lines, b.now()))
 	return r, true, err
