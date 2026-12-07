@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/logo.svg" width="572" height="192" alt="AnjiR! logo: the word AnjiR! in pastel block letters, a small mascot, and the line Autonomous Nerd Justifying Independent Reasoning">
+  <img src="docs/logo.svg" width="572" alt="AnjiR! logo: the word AnjiR! in pastel block letters, a small mascot, and the line Autonomous Nerd Justifying Independent Reasoning">
 </p>
 
 <details>
@@ -66,7 +66,9 @@ A plain build reports the version `0.0.0-dev` in `anjir2 version`. To stamp a ve
 
 ## Quick start
 
-You need a git repository with a clean working tree.
+You need a git repository with a clean working tree, and a git `user.name` and `user.email` set for it (globally or
+with `git config --local`): anjir2 commits each task that lands, and without them the task stops at landing after
+the work is done.
 
 1. Install anjir2 (see [Install](#install)) and put the `anjir2` binary on your PATH.
 2. Open herdr and start a pane inside the repository.
@@ -86,7 +88,9 @@ You need a git repository with a clean working tree.
 
 ## Limits
 
-- The Linux run with herdr is not tested in production yet.
+- On Linux, anjir2 has run one test task inside herdr 0.9.5, on arm64. It is not tested in production yet.
+- anjir2 runs the program named `herdr` from your PATH. herdr-core (`hc`), herdr's separate server-only program, is
+  not enough on its own.
 - There is no Homebrew tap. Install from a release archive or build from source.
 - anjir2 works on one machine. Each repository keeps its ledger in its own `.anjir2/` folder.
 - There is no automatic model routing. You choose the harness and the model of each seat (see "Not built" in docs/design.md).

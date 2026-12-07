@@ -19,7 +19,11 @@ If `HERDR_PANE_ID` is empty, because you started `anjir2 run` in a plain termina
 does none of the above: no board, no watchdog, no architect summaries and no result line. It still asks herdr for a
 pane for the agent, and herdr splits the pane that has focus or opens a new tab. If herdr can do neither, for
 example because no herdr server is running, the run fails with an error that contains `pane split and tab create
-both failed`. Start anjir2 from a pane inside herdr, as step 2 of the Quick start in the README says.
+both failed`. A server with no workspace fails the same way. That happens when you start `herdr server` without a
+client, for example over SSH: no pane has focus and there is no tab to add. Attach a client (`herdr`, or
+`herdr --remote <ssh-target>` from another machine), or create a workspace with
+`herdr workspace create --cwd <repo> --focus`. Start anjir2 from a pane inside herdr, as step 2 of the Quick start in
+the README says.
 
 ## Install and check the version
 

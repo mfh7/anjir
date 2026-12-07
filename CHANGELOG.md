@@ -1,6 +1,6 @@
 # Changelog
 
-## v2.0.0: first public release (date set when tagged)
+## v2.0.0: first public release (2026-12-07)
 
 AnjiR! orchestrates coding agents (Claude Code, pi, opencode, codex, omp) in herdr panes for any git repository.
 

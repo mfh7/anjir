@@ -185,7 +185,9 @@ anjir2 watchdog [--repo DIR] [--once] [--interval 30s] [--idle-exit 15m] [--dry-
                     # and exits 1). It reads the project's stall_after_minutes (default 10), the same value the
                     # flow's live stall guard uses; there is no flag for it. A run's worktree is its task's
                     # directory under the project's worktrees_dir, so the folder-trust rule answers only that
-                    # path. --once runs one tick and exits, and a
+                    # path. A fresh Claude profile asks once per repository to trust the whole repository and
+                    # names the main checkout, not the worktree: the watchdog leaves that question to you (see
+                    # Install the skills). --once runs one tick and exits, and a
                     # failed tick exits 1 with the error text. --dry-run writes the ledger rows instead of acting
                     # on run panes, so every row it writes ends with the internal marker [dry-run]; the manager and
                     # architect refresh and the architect's ticket summaries still run. Rules only by default:
@@ -786,7 +788,13 @@ containing it), install prints `note: anjir2 starts Claude workers with --danger
 once per profile to accept that mode, and a worker pane waits on that question. Accept it before your first run:
 <prefix>claude --dangerously-skip-permissions, answer 'Yes, I accept', then /exit.` Run that command once before
 your first run; `<prefix>` is the `CLAUDE_CONFIG_DIR=<dir> ` of the profile, or empty when a bare `claude` already
-uses it. When the key is there, install prints nothing. When the file cannot be read or is not a JSON object, it
+uses it. When the key is there, install prints nothing. A fresh Claude profile asks one more question, once per
+repository: `Trust the whole repository: <main checkout>`. The watchdog answers a trust question only when it names
+the task's own worktree, so this one waits for you. Answer both questions before the first run: in the repository,
+run `<prefix>claude --dangerously-skip-permissions` once, answer yes to the trust question and then `Yes, I accept`,
+then `/exit`. Unanswered, they hold the first Claude pane until the worker timeout (`worker_timeout_minutes`, 30
+minutes by default) stops the task.
+When the file cannot be read or is not a JSON object, it
 prints `note: Claude bypass-mode acceptance not checked (<file>: <error>)`. The second check is herdr's agent
 integration, which lets `anjir2 say` find the session in a Claude or Pi pane. Install runs `herdr integration
 status` and prints one line for each of claude and pi it set up: `herdr integration: <h> ok` when the integration is
