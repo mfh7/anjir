@@ -334,6 +334,9 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 	// The all-idle row reads the seat background settings, so it follows ObserveJobs.
 	idleStart, idlePeriod := o.observeAllIdle(ctx, now, idleFacts{runs: runs, openTasks: openTasks, openOK: openOK}, &warnings)
 	fin, nudgedAfter := o.observeFinished(openOK, &warnings)
+	unreasoned := o.observeWait(now, idleFacts{openTasks: openTasks, openOK: openOK}, &warnings)
+	decisionOpen := o.observeDecisionOpen(&warnings)
+	waitMarked := o.observeWaitUntil(now, &warnings)
 
 	return TickResult{
 		Input: watchdog.Input{
@@ -353,10 +356,11 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 			NudgedAfter:      nudgedAfter,
 			IdlePeriod:       idlePeriod,
 			IdleStart:        idleStart,
-			UnreasonedIdle:   o.observeWait(now, idleFacts{openTasks: openTasks, openOK: openOK}, &warnings),
+			UnreasonedIdle:   unreasoned,
 			// ManagerBackground: a background job this tick (D-14, D-16); a failed read counts as none.
 			ManagerBackground: managerJobs > 0,
-			DecisionOpen:      o.observeDecisionOpen(&warnings) || o.observeWaitUntil(now, &warnings),
+			DecisionOpen:      decisionOpen || waitMarked,
+			WaitMarked:        waitMarked,
 		},
 		Warnings:      warnings,
 		ManagerDialog: managerDialog,

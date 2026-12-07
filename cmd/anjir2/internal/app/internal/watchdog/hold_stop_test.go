@@ -1,32 +1,72 @@
 package watchdog
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
 
-// TestStopNudgeHeldByOpenDecision: an open decision holds the stop nudge with
-// open tasks and with none.
-func TestStopNudgeHeldByOpenDecision(t *testing.T) {
+// TestFinishedNudgeWhileDecisionOpen: an open decision does not hold the
+// nudge after a finished task, stopped with open tasks, or stopped, done or
+// closed with none (GitHub issue #18). It fires once, with the text it has with
+// no decision; the fixture's stop reasons hold no D-id, so a "D-" in the text
+// would be a decision the nudge added. A task already nudged after gets
+// nothing, and the open-task "what next?" stays held.
+func TestFinishedNudgeWhileDecisionOpen(t *testing.T) {
 	now := time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC)
-
-	withTasks := stopOpenFixture(now)
-	withTasks.ManagerIdleSince = now.Add(-70 * time.Second)
-	withTasks.DecisionOpen = true
-	for _, action := range Evaluate(withTasks) {
-		if action.FinishedID != "" {
-			t.Errorf("with open tasks: action = %+v, want no finished nudge", action)
-		}
+	cases := []struct {
+		name   string
+		status string
+		open   int
+	}{
+		{"stopped with open tasks", "stopped", 2},
+		{"stopped with no open task", "stopped", 0},
+		{"done with no open task", "done", 0},
+		{"closed with no open task", "closed", 0},
 	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			in := stopOpenFixture(now)
+			in.ManagerIdleSince = now.Add(-70 * time.Second)
+			in.OpenTasks = c.open
+			in.NewestStatus = c.status
+			closed := Evaluate(in)
+			in.DecisionOpen = true
+			got := Evaluate(in)
+			if len(got) != 1 || got[0].Kind != "nudge" || got[0].FinishedID != "T-5" {
+				t.Fatalf("actions = %+v, want one nudge for T-5", got)
+			}
+			if len(closed) != 1 || got[0].Text != closed[0].Text {
+				t.Errorf("Text = %q, want the text with no decision %+v", got[0].Text, closed)
+			}
+			if !strings.Contains(got[0].Text, "T-5") || strings.Contains(got[0].Text, "D-") {
+				t.Errorf("Text = %q, want T-5 named and no decision", got[0].Text)
+			}
 
-	noTasks := stopOpenFixture(now)
-	noTasks.ManagerIdleSince = now.Add(-70 * time.Second)
-	noTasks.OpenTasks = 0
-	noTasks.Runs = nil
-	noTasks.DecisionOpen = true
-	for _, action := range Evaluate(noTasks) {
-		if action.FinishedID != "" {
-			t.Errorf("with no open task: action = %+v, want no finished nudge", action)
+			in.NudgedAfter = "T-5"
+			in.ManagerIdleSince = now.Add(-25 * time.Minute)
+			if got := Evaluate(in); len(got) != 0 {
+				t.Errorf("after the nudge: actions = %+v, want none", got)
+			}
+		})
+	}
+}
+
+// TestFinishedNudgeHeldByWaitMark: a wait-until mark, which the observer also
+// folds into DecisionOpen, still holds the nudge after a finished task with
+// open tasks and with none.
+func TestFinishedNudgeHeldByWaitMark(t *testing.T) {
+	now := time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC)
+	for _, open := range []int{2, 0} {
+		in := stopOpenFixture(now)
+		in.ManagerIdleSince = now.Add(-70 * time.Second)
+		in.OpenTasks = open
+		in.DecisionOpen = true
+		in.WaitMarked = true
+		for _, action := range Evaluate(in) {
+			if action.FinishedID != "" {
+				t.Errorf("open tasks %d: action = %+v, want no finished nudge", open, action)
+			}
 		}
 	}
 }
@@ -45,25 +85,6 @@ func TestStopNudgeAfterDecisionCloses(t *testing.T) {
 	}
 	if got[0].FinishedID != "T-5" {
 		t.Errorf("FinishedID = %q, want T-5", got[0].FinishedID)
-	}
-}
-
-// TestLandedNudgeHeldByOpenDecision: an open decision also holds the nudge
-// after a landed task with no open task.
-func TestLandedNudgeHeldByOpenDecision(t *testing.T) {
-	now := time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC)
-	in := stopOpenFixture(now)
-	in.ManagerIdleSince = now.Add(-70 * time.Second)
-	in.OpenTasks = 0
-	in.Runs = nil
-	in.NewestStatus = "done"
-	in.NewestReason = ""
-	in.DecisionOpen = true
-
-	for _, action := range Evaluate(in) {
-		if action.FinishedID != "" {
-			t.Errorf("action = %+v, want no finished nudge", action)
-		}
 	}
 }
 

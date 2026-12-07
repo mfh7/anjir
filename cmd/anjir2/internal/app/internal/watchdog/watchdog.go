@@ -109,8 +109,13 @@ type Input struct {
 	ManagerBackground bool
 	// DecisionOpen reports that a decision waits for the user or that the
 	// manager recorded a wait until a later time (anjir2 wait --until); it holds
-	// every manager nudge.
-	DecisionOpen  bool
+	// every manager nudge except the one per finished task, which only
+	// WaitMarked holds (GitHub issue #18).
+	DecisionOpen bool
+	// WaitMarked reports that the manager recorded a wait until a later time
+	// (anjir2 wait --until), with or without an open decision; it holds the
+	// once-per-finished-task nudge of row (f).
+	WaitMarked    bool
 	RosterLeft    func(task string) bool
 	UserQuestions []UserQuestion
 	Rules         []Rule

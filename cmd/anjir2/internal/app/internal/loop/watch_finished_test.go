@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -333,7 +334,7 @@ func TestFinishedNudgeDryRunWritesOneRow(t *testing.T) {
 }
 
 // TestWaitUntilHoldsFinishedNudge: a future manager wait-until mark holds the
-// finished-task nudge through DecisionOpen; a past mark lets it through.
+// finished-task nudge through WaitMarked; a past mark lets it through.
 func TestWaitUntilHoldsFinishedNudge(t *testing.T) {
 	f := newFinFixture(t)
 	finNewTask(t, f.l, "done") // T-1
@@ -372,6 +373,77 @@ func TestWaitUntilHoldsFinishedNudge(t *testing.T) {
 	if len(prompter.prompts) != 1 || prompter.prompts[0].text != want {
 		t.Fatalf("prompts = %+v, want the finished nudge %q", prompter.prompts, want)
 	}
+}
+
+// TestLiveFinishedNudgeWhileDecisionOpen: with a user decision open, the live path
+// still types one nudge per finished task, names the task and adds no decision,
+// and stores manager.nudged-after; later ticks for the same task type nothing
+// (GitHub issue #18).
+func TestLiveFinishedNudgeWhileDecisionOpen(t *testing.T) {
+	f := newFinFixture(t)
+	finNewTask(t, f.l, "done") // T-1
+	f.obs.WithAllIdle(f.l, "architect.pane", "manager", "architect")
+	if _, err := f.l.AddOpenDecision("quota question", "the user answers later"); err != nil {
+		t.Fatal(err)
+	}
+	prompter := &fakePrompter{}
+	exec := &Executor{Prompter: prompter, Sender: &fakeSender{}, Notify: &fakeNotifier{}, Recorder: f.l, Settings: f.l, Manager: "mgr"}
+
+	finLoop(t, f.obs, exec)
+	for _, m := range []time.Duration{11, 20, 40} {
+		f.clock.now = f.start.Add(m * time.Minute)
+		if in := finLoop(t, f.obs, exec); !in.DecisionOpen || in.WaitMarked {
+			t.Fatalf("DecisionOpen = %v, WaitMarked = %v; want true, false", in.DecisionOpen, in.WaitMarked)
+		}
+	}
+	want := "what next? (T-1 finished; no ticket is open; if you wait for the user, say so in one line and keep waiting)"
+	if len(prompter.prompts) != 1 || prompter.prompts[0].text != want {
+		t.Fatalf("prompts = %+v, want the one finished nudge %q", prompter.prompts, want)
+	}
+	if got, _, _ := f.l.Setting(managerNudgedAfterKey); got != "T-1" {
+		t.Errorf("%s = %q, want T-1", managerNudgedAfterKey, got)
+	}
+
+	finNewTask(t, f.l, "stopped") // T-2
+	f.clock.now = f.start.Add(45 * time.Minute)
+	finLoop(t, f.obs, exec)
+	if len(prompter.prompts) != 2 || !strings.HasPrefix(prompter.prompts[1].text, "what next? (T-2 stopped") {
+		t.Fatalf("after a newer stop: prompts = %+v, want a second nudge naming T-2", prompter.prompts)
+	}
+}
+
+// TestObserverWaitMarked: a future wait-until mark sets WaitMarked and still
+// counts in DecisionOpen, which holds the other manager nudges; an open decision
+// alone sets DecisionOpen only, and a past mark sets neither.
+func TestObserverWaitMarked(t *testing.T) {
+	f := newFinFixture(t)
+	f.obs.WithAllIdle(f.l, "architect.pane", "manager", "architect")
+	mark := func(at time.Time) {
+		if err := f.l.SetSetting("seat.manager.wait-until", strconv.FormatInt(at.Unix(), 10)+"|waiting for the provider reset"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(step string, decision, marked bool) {
+		t.Helper()
+		res, err := f.obs.Tick(context.Background())
+		if err != nil {
+			t.Fatalf("%s: Tick: %v", step, err)
+		}
+		if res.Input.DecisionOpen != decision || res.Input.WaitMarked != marked {
+			t.Errorf("%s: DecisionOpen = %v, WaitMarked = %v; want %v, %v", step, res.Input.DecisionOpen, res.Input.WaitMarked, decision, marked)
+		}
+	}
+
+	mark(f.start.Add(time.Hour))
+	check("future mark", true, true)
+	mark(f.start.Add(-time.Hour))
+	check("past mark", false, false)
+	if _, err := f.l.AddOpenDecision("quota question", "the user answers later"); err != nil {
+		t.Fatal(err)
+	}
+	check("open decision, past mark", true, false)
+	mark(f.start.Add(time.Hour))
+	check("open decision, future mark", true, true)
 }
 
 // TestLedgerTasksReady: the ready tasks are listed lowest number first, at most

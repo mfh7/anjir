@@ -66,9 +66,10 @@ const managerFinishedWait = 60 * time.Second
 // the idle manager once per finished task: NewestFinished must be set and differ
 // from NudgedAfter, and the idle episode must have lasted managerFinishedWait,
 // or the full stall bound when ManagerBackground is set (D-14). The idle-episode
-// count (ManagerNudges) does not gate it. It never escalates.
+// count (ManagerNudges) does not gate it. It never escalates. Only a wait-until
+// mark holds it, an open decision does not (D-2174).
 func evaluateFinishedManager(in Input) Action {
-	if in.DecisionOpen {
+	if in.WaitMarked {
 		return Action{Kind: "none"}
 	}
 	if in.NewestFinished == "" || in.NewestFinished == in.NudgedAfter {
