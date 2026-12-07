@@ -365,11 +365,30 @@ func (o *Owned) Interrupt(ctx context.Context, pane string) error {
 	return o.Client.Interrupt(ctx, pane)
 }
 
-// NewBoardPane opens the board pane. Both the pane it splits from and the new
-// pane must belong to the repository, so no board is split or typed in another
-// repository's pane.
+// NewBoardPane opens the board pane. The new pane must belong to the
+// repository, so no board is typed into another repository's pane. The pane it
+// splits from must belong to the repository too, or be the topmost pane of the
+// worker column and run the board of another repository (boardFrom).
 func (o *Owned) NewBoardPane(ctx context.Context, argv []string, minRows int) (string, error) {
-	return o.Client.newBoardPane(ctx, argv, minRows, o.guard)
+	return o.Client.newBoardPane(ctx, argv, minRows, o.boardFrom, o.guard)
+}
+
+// boardFrom is the gate on the pane a board is split from. A pane of the
+// repository passes with "". A pane of another repository passes only when it
+// is the topmost pane of the worker column and runs a board (a split types
+// nothing into it, a board holds no agent); it returns the repository, the
+// directory of the new pane, which then passes the strict check. Every other
+// pane is refused as guard refuses it.
+func (o *Owned) boardFrom(ctx context.Context, pane string, column bool) (string, error) {
+	err := o.Owns(ctx, pane)
+	var other *OtherRepoError
+	if column && errors.As(err, &other) && o.Client.BoardPaneOpen(ctx, pane) {
+		return o.repo, nil
+	}
+	if err != nil {
+		o.warnOnce(pane, err)
+	}
+	return "", err
 }
 
 // RunCommand starts argv in the pane when the pane belongs to the repository.

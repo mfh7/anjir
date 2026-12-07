@@ -97,7 +97,8 @@ func TestNewBoardPaneSplitsTopWorkerDown(t *testing.T) {
 	if !equalArgs(f.calls[4], wantGet) {
 		t.Fatalf("call before the move = %v, want %v", f.calls[4], wantGet)
 	}
-	assertVerbs(t, f.calls, "layout", "split", "rename", "run", "get", "move", "layout", "layout")
+	// The rebalance asks whether w8:pW, under the board, runs a board.
+	assertVerbs(t, f.calls, "layout", "split", "rename", "run", "get", "move", "layout", "process-info", "layout")
 }
 
 // TestNewBoardPaneUnreadableTabID checks that a pane get that fails or carries
@@ -284,6 +285,13 @@ func gateSecondRefuses(calls *int) func(context.Context, string) error {
 	}
 }
 
+// fromGate is gate as the split-from gate: it keeps the split's directory.
+func fromGate(gate func(context.Context, string) error) func(context.Context, string, bool) (string, error) {
+	return func(ctx context.Context, pane string, _ bool) (string, error) {
+		return "", gate(ctx, pane)
+	}
+}
+
 // boardLayoutOneWorker is the layout reply of a column with one worker pane.
 const boardLayoutOneWorker = `{"result":{"layout":{"panes":[{"pane_id":"w8:pA","rect":{"x":0,"y":0,"width":60,"height":30}}]}}}`
 
@@ -310,7 +318,8 @@ func TestNewBoardPaneClosesTheNewPaneWhenItsGateRefuses(t *testing.T) {
 	)
 	c.WorkerColumn = "w8:pA"
 	calls := 0
-	id, err := c.newBoardPane(context.Background(), []string{"/bin/anjir2", "board"}, 20, gateSecondRefuses(&calls))
+	gate := gateSecondRefuses(&calls)
+	id, err := c.newBoardPane(context.Background(), []string{"/bin/anjir2", "board"}, 20, fromGate(gate), gate)
 	if !errors.Is(err, errBoardGate) {
 		t.Fatalf("err = %v, want the gate's error", err)
 	}
@@ -343,7 +352,8 @@ func TestNewBoardPaneAddsACloseFailureToTheGateError(t *testing.T) {
 	)
 	c.WorkerColumn = "w8:pA"
 	calls := 0
-	id, err := c.newBoardPane(context.Background(), []string{"/bin/anjir2", "board"}, 20, gateSecondRefuses(&calls))
+	gate := gateSecondRefuses(&calls)
+	id, err := c.newBoardPane(context.Background(), []string{"/bin/anjir2", "board"}, 20, fromGate(gate), gate)
 	if !errors.Is(err, errBoardGate) {
 		t.Fatalf("err = %v, want the gate's error", err)
 	}
@@ -365,7 +375,7 @@ func TestNewBoardPaneFirstGateRefusalClosesNothing(t *testing.T) {
 		calls++
 		return errBoardGate
 	}
-	id, err := c.newBoardPane(context.Background(), []string{"/bin/anjir2", "board"}, 20, refuseFirst)
+	id, err := c.newBoardPane(context.Background(), []string{"/bin/anjir2", "board"}, 20, fromGate(refuseFirst), refuseFirst)
 	if !errors.Is(err, errBoardGate) || id != "" {
 		t.Fatalf("id = %q, err = %v, want the gate error and no id", id, err)
 	}
@@ -395,7 +405,8 @@ func TestNewBoardPaneTakesMinRows(t *testing.T) {
 	if c.TopPane != "w8:pG" || c.TopPaneMinRows != 23 {
 		t.Errorf("TopPane = %q/%d, want w8:pG/23", c.TopPane, c.TopPaneMinRows)
 	}
-	// The rebalance settles on this layout, and the manager width needs no
+	// The rebalance asks once whether the pane under the board runs a board
+	// (it does not), settles on this layout, and the manager width needs no
 	// correction: two layout reads, no resize.
-	assertVerbs(t, f.calls, "layout", "split", "rename", "run", "layout", "layout")
+	assertVerbs(t, f.calls, "layout", "split", "rename", "run", "layout", "process-info", "layout")
 }

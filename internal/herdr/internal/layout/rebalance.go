@@ -26,6 +26,10 @@ type Config struct {
 	// TopPaneMinRows is the least height of TopPane when it is the first pane
 	// of its column; zero means no floor.
 	TopPaneMinRows int
+	// RunsBoard reports whether a pane runs a board; nil means none does. A
+	// board next to TopPane at the top of the column keeps the same floor
+	// (floorCount).
+	RunsBoard func(ctx context.Context, pane string) bool
 	// MinManagerCols is the minimum width of the manager (anchor) column.
 	MinManagerCols int
 }
@@ -41,6 +45,7 @@ func Rebalance(ctx context.Context, r Runner, cfg Config, anyPane string) error 
 	}
 	unchanged := 0
 	amount, lastDir := 0.03, "" // herdr ignores tiny amounts, so start coarse and halve on every reversal
+	floored := -1               // the floored panes at the top of the column, counted once
 	for step := 0; step < 120; step++ {
 		layout, err := Read(ctx, r, anyPane)
 		if err != nil {
@@ -57,12 +62,11 @@ func Rebalance(ctx context.Context, r Runner, cfg Config, anyPane string) error 
 		for i, p := range column {
 			heights[i] = p.Rect.Height
 		}
-		floor := 0
-		if cfg.TopPane != "" && column[0].ID == cfg.TopPane {
-			floor = cfg.TopPaneMinRows
+		if floored < 0 {
+			floored = floorCount(ctx, cfg, column)
 		}
-		targets, topMin := paneTargets(heights, floor)
-		if heightsSettled(heights, targets, topMin) {
+		targets, topMin := paneTargets(heights, cfg.TopPaneMinRows, floored)
+		if heightsSettled(heights, targets, topMin, floored) {
 			return nil
 		}
 		// targetAt is the target height of the column down to each boundary.
@@ -122,6 +126,30 @@ func Rebalance(ctx context.Context, r Runner, cfg Config, anyPane string) error 
 		}
 	}
 	return nil
+}
+
+// floorCount returns how many panes at the top of column keep the floor: one
+// when TopPane opens the column, two when a pane that runs a board sits right
+// above or below TopPane at the top (the boards of two repositories, #9), and
+// zero otherwise. Two floored panes in a column of two get the equal share, so
+// every process splits a column of the two boards alike.
+func floorCount(ctx context.Context, cfg Config, column []Pane) int {
+	if cfg.TopPane == "" || cfg.TopPaneMinRows <= 0 || len(column) < 2 {
+		return 0
+	}
+	top, other := cfg.TopPane == column[0].ID, column[0].ID
+	if top {
+		other = column[1].ID
+	} else if cfg.TopPane != column[1].ID {
+		return 0
+	}
+	if cfg.RunsBoard != nil && cfg.RunsBoard(ctx, other) {
+		return 2
+	}
+	if top {
+		return 1
+	}
+	return 0
 }
 
 // Pane is one pane of a herdr layout as the client reads it.

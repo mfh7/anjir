@@ -24,26 +24,37 @@ const boardCommandWord = " board"
 // returned with the pane id after the board is set up, so the pane is still
 // usable and the caller treats the error as a warning.
 func (c *Client) NewBoardPane(ctx context.Context, argv []string, minRows int) (string, error) {
-	return c.newBoardPane(ctx, argv, minRows, nil)
+	return c.newBoardPane(ctx, argv, minRows, nil, nil)
 }
 
-// newBoardPane is NewBoardPane with an optional gate: when gate is set it runs
-// on the pane the board is split from, before anything is split, and on the new
-// pane, before the board command is typed into it. A gate error stops the step;
-// when the gate refuses the new pane, that pane is closed and no id is returned.
-// Owned passes its owner check, so the board is never split or typed into a
-// pane of another repository.
-func (c *Client) newBoardPane(ctx context.Context, argv []string, minRows int, gate func(ctx context.Context, pane string) error) (string, error) {
+// newBoardPane is NewBoardPane with optional gates. from runs on the pane the
+// board is split from (column: it is the top pane of the worker column), before
+// anything is split; it returns "" or, for another repository's board, the
+// directory the new pane opens in, under that board, where it stays. gate runs
+// on the new pane before the board command is typed into it; when it refuses,
+// that pane is closed and no id is returned. A gate error stops the step.
+// Owned passes its owner checks, so the board is never typed into a pane of
+// another repository.
+func (c *Client) newBoardPane(ctx context.Context, argv []string, minRows int, from func(ctx context.Context, pane string, column bool) (string, error), gate func(ctx context.Context, pane string) error) (string, error) {
 	if c.WorkerColumn == "" {
 		return "", fmt.Errorf("board pane: no worker column")
 	}
 	target, direction := c.boardSplitTarget(ctx)
-	if gate != nil {
-		if err := gate(ctx, target); err != nil {
+	cwd := ""
+	if from != nil {
+		var err error
+		if cwd, err = from(ctx, target, direction == "down"); err != nil {
 			return "", err
 		}
 	}
-	args := []string{"pane", "split", "--pane", target, "--direction", direction, "--ratio", "0.5", "--no-focus"}
+	args := []string{"pane", "split", "--pane", target, "--direction", direction, "--ratio", "0.5"}
+	if cwd != "" {
+		if err := c.roomForSecondBoard(ctx, target, minRows); err != nil {
+			return "", err
+		}
+		args = append(args, "--cwd", cwd)
+	}
+	args = append(args, "--no-focus")
 	out, err := c.r.Run(ctx, args...)
 	if err != nil {
 		return "", fmt.Errorf("board pane split: %w", err)
@@ -72,7 +83,7 @@ func (c *Client) newBoardPane(ctx context.Context, argv []string, minRows int, g
 	if err := c.RunCommand(ctx, id, argv); err != nil {
 		return id, fmt.Errorf("board pane run: %w", err)
 	}
-	if direction == "down" {
+	if direction == "down" && cwd == "" {
 		// The board was split below the topmost worker pane; move that pane
 		// below the board so the board ends up on top. herdr's pane move needs
 		// the tab the pane lives in, which only pane get reports.
@@ -95,6 +106,41 @@ func (c *Client) newBoardPane(ctx context.Context, argv []string, minRows int, g
 	}
 	c.stackColumnIfColumnOpened(ctx, target, direction)
 	return id, labelErr
+}
+
+// roomForSecondBoard refuses a second board under the board in pane top when
+// the worker column cannot keep both boards at minRows rows and every other
+// pane at layout.MinOtherRows after the split, or when a pane under top already
+// runs a board. An unreadable layout or process-info refuses too (fail closed).
+// Nothing is split then, so the board already there keeps its height.
+func (c *Client) roomForSecondBoard(ctx context.Context, top string, minRows int) error {
+	l, err := c.readLayout(ctx, top)
+	if err != nil {
+		return fmt.Errorf("second board: %v", err)
+	}
+	column, err := l.Column(top)
+	if err != nil {
+		return fmt.Errorf("second board: %v", err)
+	}
+	if len(column) > 1 {
+		board, err := c.boardRunning(ctx, column[1].ID)
+		if err != nil {
+			return fmt.Errorf("second board: cannot tell whether pane %s under the board in pane %s runs a board, so none opens: %v", column[1].ID, top, err)
+		}
+		if board {
+			return fmt.Errorf("second board: pane %s under the board in pane %s already runs a board, so no third board opens", column[1].ID, top)
+		}
+	}
+	rows := 0
+	for _, p := range column {
+		rows += p.Rect.Height
+	}
+	need := 2*minRows + layout.MinOtherRows*(len(column)-1)
+	if rows < need {
+		return fmt.Errorf("second board: the worker column has %d rows and two boards need %d (%d each, %d for each other pane), so none opens under the board in pane %s; make the tab taller and run again",
+			rows, need, minRows, layout.MinOtherRows, top)
+	}
+	return nil
 }
 
 // paneTabID reads the tab a pane lives in, which pane move requires. A pane
@@ -166,11 +212,32 @@ func (c *Client) BoardPaneOpen(ctx context.Context, pane string) bool {
 	if err := json.Unmarshal([]byte(out), &got); err != nil || got.Result.Pane.PaneID == "" {
 		return false
 	}
-	out, err = c.r.Run(ctx, "pane", "process-info", "--pane", pane)
+	return c.runsBoard(ctx, pane)
+}
+
+// runsBoard is boardRunning with a herdr error or an odd reply read as no.
+func (c *Client) runsBoard(ctx context.Context, pane string) bool {
+	board, err := c.boardRunning(ctx, pane)
+	return err == nil && board
+}
+
+// boardRunning reports whether one of the pane's foreground processes runs a
+// command line containing " board". A failed call and a reply without
+// process_info are errors.
+func (c *Client) boardRunning(ctx context.Context, pane string) (bool, error) {
+	out, err := c.r.Run(ctx, "pane", "process-info", "--pane", pane)
 	if err != nil {
-		return false
+		return false, err
 	}
-	return processInfoHasWord(out, boardCommandWord)
+	var reply struct {
+		Result struct {
+			ProcessInfo *json.RawMessage `json:"process_info"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(out), &reply); err != nil || reply.Result.ProcessInfo == nil {
+		return false, fmt.Errorf("pane process-info %s: no process_info in the herdr reply", pane)
+	}
+	return processInfoHasWord(out, boardCommandWord), nil
 }
 
 // processInfoHasWord reports whether a foreground process's command line

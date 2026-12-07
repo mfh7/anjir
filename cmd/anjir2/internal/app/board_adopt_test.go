@@ -73,7 +73,9 @@ func TestEnsureBoardNamesTheOtherRepo(t *testing.T) {
 	f := &adoptFake{
 		boardFake: boardFake{repo: repo, paneExists: true, layout: boardLayoutWithWorkerColumn},
 		cwd:       map[string]string{"w8:pW": other},
-		board:     map[string]bool{"w8:pW": true},
+		// w8:pW runs no board: a board of another repo is split under instead
+		// (board_second_test.go).
+		board: map[string]bool{},
 	}
 	l := boardTestLedger(t)
 	var stderr bytes.Buffer

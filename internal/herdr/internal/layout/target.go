@@ -5,14 +5,14 @@ package layout
 const MinOtherRows = 5
 
 // paneTargets returns the height target of each pane of one column, top pane
-// first, rounded to the nearest row, and the least height the first pane must
-// keep (zero when no floor applies). topFloor is a least height for the first
-// pane: when the equal share is smaller, the first pane's target becomes
-// min(topFloor, total-MinOtherRows*(n-1)), so every other pane keeps at least
-// MinOtherRows rows, and the rest of the column is shared equally. A zero
-// floor, a single pane and a column too short for the floor all give the equal
-// share.
-func paneTargets(heights []int, topFloor int) (targets []int, topMin int) {
+// first, rounded to the nearest row, and the least height each of the first
+// floored panes must keep (zero when no floor applies). topFloor is a least
+// height for each of them: when the equal share is smaller, their target
+// becomes min(topFloor, (total-MinOtherRows*(n-floored))/floored), so every
+// other pane keeps at least MinOtherRows rows, and the rest of the column is
+// shared equally. A zero floor, a column of floored panes only and a column too
+// short for the floor all give the equal share.
+func paneTargets(heights []int, topFloor, floored int) (targets []int, topMin int) {
 	n := len(heights)
 	if n == 0 {
 		return nil, 0
@@ -21,19 +21,22 @@ func paneTargets(heights []int, topFloor int) (targets []int, topMin int) {
 	for _, h := range heights {
 		total += h
 	}
-	if topFloor > 0 && n > 1 {
-		floor := min(topFloor, total-MinOtherRows*(n-1))
+	if topFloor > 0 && floored > 0 && n > floored {
+		floor := min(topFloor, (total-MinOtherRows*(n-floored))/floored)
 		if floor > total/n {
 			topMin = floor
 		}
 	}
 	targets = make([]int, n)
 	if topMin > 0 {
-		targets[0] = topMin
-		rest, m := total-topMin, n-1
-		prev := topMin
-		for i := 1; i < n; i++ {
-			cum := topMin + (rest*i+m/2)/m
+		for i := 0; i < floored; i++ {
+			targets[i] = topMin
+		}
+		top := topMin * floored
+		rest, m := total-top, n-floored
+		prev := top
+		for i := floored; i < n; i++ {
+			cum := top + (rest*(i-floored+1)+m/2)/m
 			targets[i], prev = cum-prev, cum
 		}
 		return targets, topMin
@@ -50,17 +53,19 @@ func paneTargets(heights []int, topFloor int) (targets []int, topMin int) {
 // one-row tolerance is rounding: targets within one row of each other are an
 // equal share, and an equal column keeps every pair of panes within one row, as
 // Rebalance always did. A column with a floor keeps two hard minima that the
-// tolerance never crosses: the first pane keeps topMin rows and every other
-// pane keeps MinOtherRows rows.
-func heightsSettled(heights, targets []int, topMin int) bool {
+// tolerance never crosses: each of the first floored panes keeps topMin rows
+// and every other pane keeps MinOtherRows rows.
+func heightsSettled(heights, targets []int, topMin, floored int) bool {
 	if len(heights) == 0 || len(targets) == 0 {
 		return true
 	}
 	if topMin > 0 {
-		if heights[0] < topMin {
-			return false
+		for _, h := range heights[:floored] {
+			if h < topMin {
+				return false
+			}
 		}
-		for _, h := range heights[1:] {
+		for _, h := range heights[floored:] {
 			if h < MinOtherRows {
 				return false
 			}

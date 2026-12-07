@@ -14,6 +14,7 @@ func (c *Client) layoutConfig() layout.Config {
 		TopPane:        c.TopPane,
 		TopPaneMinRows: c.TopPaneMinRows,
 		MinManagerCols: c.MinManagerCols,
+		RunsBoard:      c.runsBoard,
 	}
 }
 
