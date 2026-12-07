@@ -76,7 +76,9 @@ start, it prints the numbered roster, exits 1 without saving, and says
 # On every tier, run tries one read-only review of the task text before writing: the brief round.
 # A blocking verdict stops the task with cause brief before any writer starts.
 # Fix the text and launch it with --brief-fixed T-n to skip that round on the next run.
-# The flag requires a stopped task with a blocking brief verdict and changed text.
+# The flag requires a stopped task with a blocking brief verdict and changed text. A brief identical to the one
+# T-n ran is refused, and the error gives its size, for example "(1 line, 326 bytes)". A size of 1 line shows that
+# T-n ran a single line: pass the whole patched brief from its file, for example "$(cat msgs/fix.md)".
 # Only one run can claim or answer that blocked brief.
 # --supersedes T-n records the stopped task this run replaces (anjir2 show prints Supersedes: T-n);
 # --brief-fixed T-n records the same link. When the run lands, anjir2 walks that chain back and closes
@@ -311,7 +313,8 @@ built-in readers and the user's `~/.anjir2/quota.toml`. A top-level `cmd` in tha
 file overrides built-in lane reads. Either command can be anjir v1's `capacity.sh`.
 A missing user file is normal. Malformed TOML warns at launch and makes lane
 reads unreadable; unknown keys warn. An unreadable lane ordinarily stays selected
-with a warning.
+with a warning. A lane whose own login the provider refuses is skipped instead, as
+described after the paragraph on the `quota_ask` threshold below.
 
 The provider is the model prefix before `/`; without a prefix, `claude` means
 Anthropic and `codex` means OpenAI. Other unprefixed combinations have no provider.
@@ -345,7 +348,13 @@ key keeps its own rows.
 On a failed ChatGPT usage request, Codex credentials, including borrowed ones,
 can use the newest Codex rollout as a stale reading. It counts for launch with a
 warning naming its time; it is not fresh API data. A stale machine row causes
-exit 3. To give pi its own quota login, set `[credential.openai.pi]`.
+exit 3. To give pi its own quota login, set `[credential.openai.pi]`. The codex
+lane's own login is the exception in the quota checks of `run`, `continue` and
+`resume`: when its usage request gets HTTP 401 or 403, the lane is treated as a
+refused login (see below), even if a readable rollout exists. `anjir2 quota`,
+`anjir2 quota --machine` and the dashboard still show the rollout reading for it.
+A rollout that is malformed is an unreadable read instead: the lane is kept with a
+warning, and those views show no rollout reading.
 
 Pi's Kenari and z.ai keys can be literals or whole `$NAME`/`${NAME}` environment
 references; `$$` and `$!` escape the leading character. A leading `!` command is
@@ -411,6 +420,29 @@ order, including when a lane was named explicitly. If none qualifies, it asks wh
 quota remains and refuses when all are empty. Use `--quota-ok D-n` only with an
 explicitly recorded user yes, and `--quota-yes` when answering a decision if needed;
 existing identity and consumption checks apply. The old `quota_threshold` is refused.
+
+A lane whose own login the provider refuses is treated like a lane with 0 percent left. This happens when the usage
+request gets HTTP 401 or 403 with the harness's own login from its built-in source: the Claude profile (for a pane
+with a Claude home, that home's own profile), the Codex login in `~/.codex/auth.json`, or pi's own Kenari or z.ai key
+in `~/.pi/agent/models.json`. Such a lane is never taken, even with the user's yes, and when every lane passed over
+is refused or at 0 percent, anjir2 refuses without asking. The lines name the lane and the status:
+
+- a roster pick prints `skipped lane: <harness>/<model>: not logged in (HTTP <status>)` and tries the next lane;
+- a lane named by a flag, a setting or the seat falls back to another lane that passes the check and prints
+  `quota: <lane>: not logged in (HTTP <status>); falling back in <list> order to <lane>`; when no other lane
+  passes, no such line is printed and the launch stops as for the lanes a pick passes over, above;
+- a reviewer or brief round alternative is dropped with
+  `quota: dropped reviewer alternative <lane>: not logged in (HTTP <status>)`, and the next alternative is checked;
+- `anjir2 continue` stops with
+  `quota: <lane>: not logged in (HTTP <status>); the continue at <stage> needs it: log in, then continue again`;
+- a reviewer round of `run`, `continue` or `resume` stops with
+  `the <stage> round's lane <lane>: not logged in (HTTP <status>); log in, then continue again`.
+
+These logins are never treated as refused: a login that pi's OpenAI lane borrows from Codex, pi's own OpenAI login,
+and a credential from a `[credential.<provider>.<harness>]` table (also one whose `config_dirs` names the pane's
+Claude home). These failures are never treated as a refused login either: a network error, an HTTP 5xx answer and an
+expired login. A read that fails for one of these reasons warns and keeps the lane, as above. A `quota_cmd`, the
+top-level `cmd` and a command provider read no login, so they never skip a lane this way.
 
 ### Subscription accounts
 
