@@ -293,9 +293,17 @@ func rowsOf(lines []quota.Line, now time.Time, narrow bool) []row {
 			}
 			if narrow {
 				r.status = "●" // status by colour only
+				cut := l
+				cutProvider, cutName := false, false
+				if utf8.RuneCountInString(l.Display) > narrowName {
+					cut.Display = string([]rune(l.Display)[:narrowName-1]) + "…"
+					cutProvider = true
+				}
 				if utf8.RuneCountInString(l.Name) > narrowName {
-					cut := l
 					cut.Name = string([]rune(l.Name)[:narrowName-1]) + "…"
+					cutName = true
+				}
+				if cutProvider || cutName {
 					r.label = label(cut)
 				}
 			}
@@ -325,10 +333,12 @@ func rowsOf(lines []quota.Line, now time.Time, narrow bool) []row {
 const narrowName = 16
 
 // names are the display names of the built-in lanes (the mockup's provider
-// headers); another lane shows its own name.
+// headers); a provider table's display name comes first, and another lane
+// shows its own name.
 var names = map[string]string{"claude": "Claude", "openai": "OpenAI", "kenari": "Kenari", "zai": "GLM"}
 
-// label names an account: the lane's display name, then a space and the
+// label names an account: the provider's display name (its table's display,
+// else names, else the lane), then a space and the
 // line's display name when it has one, else the account with a leading
 // "<lane>:" dropped and ":" written "-"; a command provider's "cmd" account
 // and an empty one show the name alone.
@@ -336,6 +346,9 @@ func label(l quota.Line) string {
 	name, ok := names[l.Lane]
 	if !ok {
 		name = l.Lane
+	}
+	if l.Display != "" {
+		name = l.Display
 	}
 	if l.Name != "" {
 		return name + " " + l.Name

@@ -15,7 +15,7 @@ func TestColor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]Color{"anthropic": "#e8866e", "openai": "#4cc79f", "kenari": "#f2776f", "zai": "#6f9dff"} {
+	for name, want := range map[string]Color{"anthropic": "#d97757", "openai": "#4cc79f", "kenari": "#ffcd00", "zai": "#6f9dff"} {
 		if ps[name].Color != want {
 			t.Errorf("built-in %s colour = %q, want %q", name, ps[name].Color, want)
 		}

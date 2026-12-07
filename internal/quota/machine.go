@@ -43,6 +43,9 @@ type Line struct {
 	// Name is the account's display name, a Claude login's organization,
 	// "" when unknown. The machine form does not print it.
 	Name string
+	// Display is the provider's display name from its table, "" when it
+	// sets none. The machine form does not print it.
+	Display string
 }
 
 // MachineLanes is v1's fixed lane order (quota_lib.py:872), so positional

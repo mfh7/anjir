@@ -17,6 +17,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/BurntSushi/toml"
 )
@@ -70,9 +72,12 @@ type Provider struct {
 
 	// Color is the provider's display colour, "#rrggbb"; "" has none.
 	Color Color `toml:"color"`
+	// Display is the provider's name on the dashboard, such as "Qwen"; ""
+	// shows the built-in name or the lane.
+	Display Display `toml:"display"`
 
 	// Cmd is a command that prints the windows itself (D-1341); a table with
-	// cmd takes lane, cmd and color only.
+	// cmd takes lane, cmd, color and display only.
 	Cmd string `toml:"cmd"`
 }
 
@@ -88,6 +93,51 @@ func (c *Color) UnmarshalTOML(v any) error {
 		s = fmt.Sprint(v)
 	}
 	*c = Color(s)
+	return nil
+}
+
+// Display is a provider's display name. It decodes from any TOML value, so a
+// wrong one is a warning in Load, not a table left out.
+type Display string
+
+// UnmarshalTOML keeps a string as it is and writes any other value with %v.
+func (d *Display) UnmarshalTOML(v any) error {
+	s, ok := v.(string)
+	if !ok {
+		s = fmt.Sprint(v)
+	}
+	*d = Display(s)
+	return nil
+}
+
+// maxDisplay is the most runes a display name may have, as for a plan name.
+const maxDisplay = 40
+
+// displayOK reports whether d is 1 to maxDisplay printable runes, not all
+// spaces: a name from a config file never puts an escape sequence on screen.
+func displayOK(d Display) bool {
+	s := string(d)
+	if strings.TrimSpace(s) == "" || utf8.RuneCountInString(s) > maxDisplay {
+		return false
+	}
+	for _, r := range s {
+		if !unicode.IsPrint(r) {
+			return false
+		}
+	}
+	return true
+}
+
+// displayKey returns the display key of the user table name as the file
+// spells it, nil when the table has none. The decode of a table folds the case
+// of a key into its field, DISPLAY into Display, so a lookup of one spelling
+// would skip the display rule and Validate would leave the whole table out.
+func displayKey(md toml.MetaData, name string) toml.Key {
+	for _, k := range md.Keys() {
+		if len(k) == 3 && strings.EqualFold(k[0], "provider") && k[1] == name && strings.EqualFold(k[2], "display") {
+			return k
+		}
+	}
 	return nil
 }
 
@@ -172,6 +222,12 @@ func Load(path string) (map[string]Provider, []string, error) {
 			warnings = append(warnings, fmt.Sprintf("%s: [provider.%s] color %q left out: want #rrggbb", path, name, p.Color))
 			p.Color = ""
 		}
+		if key := displayKey(md, name); err == nil && key != nil && (md.Type(key...) != "String" || !displayOK(p.Display)) {
+			// A wrong display name, a number or "" included, only loses the
+			// name; the quota still reads.
+			warnings = append(warnings, fmt.Sprintf("%s: [provider.%s] display %q left out: want 1 to %d printable characters", path, name, p.Display, maxDisplay))
+			p.Display = ""
+		}
 		if err == nil && name == "openai" && p.Lane == oldOpenAILane {
 			// The openai lane was named chatgpt; a table written then keeps
 			// working, with a warning that names the new lane.
@@ -224,12 +280,15 @@ func Validate(p Provider) error {
 	if p.Color != "" && !colorRe.MatchString(string(p.Color)) {
 		return fmt.Errorf("color %q: want #rrggbb", p.Color)
 	}
+	if p.Display != "" && !displayOK(p.Display) {
+		return fmt.Errorf("display %q: want 1 to %d printable characters", p.Display, maxDisplay)
+	}
 	if p.Cmd != "" {
 		if strings.TrimSpace(p.Cmd) == "" {
 			return errors.New("cmd is blank")
 		}
-		if !reflect.DeepEqual(p, Provider{Name: p.Name, Lane: p.Lane, Cmd: p.Cmd, Color: p.Color}) {
-			return errors.New("cmd: a command provider takes lane, cmd and color only")
+		if !reflect.DeepEqual(p, Provider{Name: p.Name, Lane: p.Lane, Cmd: p.Cmd, Color: p.Color, Display: p.Display}) {
+			return errors.New("cmd: a command provider takes lane, cmd, color and display only")
 		}
 		return nil
 	}

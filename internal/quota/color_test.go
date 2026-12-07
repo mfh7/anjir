@@ -35,7 +35,7 @@ func TestMachineColor(t *testing.T) {
 			t.Errorf("machine line with colour = %q, want %q", l.String(), plain.String())
 		}
 	}
-	want := map[string]string{"claude": "#e8866e", "openai": "#4cc79f", "kenari": "#f2776f", "zai": "#6f9dff", "acme": "#123456", "bad": ""}
+	want := map[string]string{"claude": "#d97757", "openai": "#4cc79f", "kenari": "#ffcd00", "zai": "#6f9dff", "acme": "#123456", "bad": ""}
 	if !maps.Equal(got, want) {
 		t.Errorf("colours by lane = %v, want %v", got, want)
 	}

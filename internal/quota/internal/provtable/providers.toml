@@ -9,7 +9,7 @@ window = [
 used_pct = "utilization"
 resets = "resets_at"
 resets_format = "rfc3339"
-color = "#e8866e"
+color = "#d97757"
 
 [provider.openai]
 lane = "openai"
@@ -36,7 +36,7 @@ remaining = "remaining_rp"
 resets = "resets_at"
 resets_format = "rfc3339"
 plan = "plan.name"
-color = "#f2776f"
+color = "#ffcd00"
 
 [provider.zai]
 lane = "zai"

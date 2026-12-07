@@ -8,8 +8,9 @@ import (
 	"github.com/mfh7/anjir/v2/internal/quota"
 )
 
-// colouredMockup is mockupLines with the built-in providers' colours
-// (providers.toml, D-1996); the command provider has none.
+// colouredMockup is mockupLines with the approved mockup's provider colours
+// (D-1996; providers.toml has since taken claude and kenari from their
+// logos, D-2100); the command provider has none.
 func colouredMockup() []quota.Line {
 	colours := map[string]string{"claude": "#e8866e", "openai": "#4cc79f", "kenari": "#f2776f", "zai": "#6f9dff"}
 	lines := mockupLines()
