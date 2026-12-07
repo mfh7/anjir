@@ -193,7 +193,7 @@ func TestBriefFixedRefusesUnchangedBrief(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = e.a.briefLane(ctx, e.l, e.p, flow.Request{Prompt: "the old brief", BriefFixed: id})
-	want := "--brief-fixed " + id + ": the brief is the same text " + id + " ran; patch the brief before the relaunch"
+	want := "--brief-fixed " + id + ": the brief is the same text " + id + " ran (1 line, 13 bytes); patch the brief before the relaunch"
 	if err == nil || err.Error() != want {
 		t.Fatalf("unchanged brief error = %v, want %q", err, want)
 	}

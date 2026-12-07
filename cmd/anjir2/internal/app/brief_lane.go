@@ -102,8 +102,10 @@ func checkBriefFixed(l *ledger.Ledger, id, prompt string) error {
 		if err != nil {
 			return err
 		}
+		// The size shows a run that got only its title line as one line
+		// (GitHub issue #21).
 		if stored.Prompt == prompt {
-			return fmt.Errorf("--brief-fixed %s: the brief is the same text %s ran; patch the brief before the relaunch", id, id)
+			return fmt.Errorf("--brief-fixed %s: the brief is the same text %s ran (%s); patch the brief before the relaunch", id, id, textSize(prompt))
 		}
 	}
 	if held, err := briefClaimHeld(l, id); err != nil {
@@ -119,6 +121,16 @@ func checkBriefFixed(l *ledger.Ledger, id, prompt string) error {
 		return fmt.Errorf("--brief-fixed %s: its brief gaps were already answered", id)
 	}
 	return nil
+}
+
+// textSize is the size of a text in lines and bytes, as "1 line, 326 bytes".
+func textSize(s string) string {
+	n := strings.Count(strings.TrimSuffix(s, "\n"), "\n") + 1
+	unit := "lines"
+	if n == 1 {
+		unit = "line"
+	}
+	return fmt.Sprintf("%d %s, %d bytes", n, unit, len(s))
 }
 
 // checkBriefRepeat refuses a run without --brief-fixed whose title is the title
