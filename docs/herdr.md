@@ -316,6 +316,23 @@ pane to a new tab, in another workspace with `--workspace <workspace-id>`, and `
 `resize_pane_up` and `resize_pane_right` in `[keys]` (the default config suggests `ctrl+shift+alt+left` and so on);
 they have no default.
 
+`--amount` is a step, not a target ratio: from an even split, `--amount 0.1` gives 60:40, and a second `0.1` gives
+70:30. A large amount can move the border less than its value, so read the result with `herdr pane layout` afterwards.
+The direction is the way the border moves, whichever of the two panes you name: `right` widens the left pane and
+`left` widens the right one; `down` and `up` do the same for panes above each other. A direction with no border to
+move changes nothing. Name the pane with `--pane <pane-id>`, or use `--current` in a command typed inside the pane.
+`herdr pane layout --pane <pane-id>` prints the layout as JSON: each pane's size in columns and rows, and each split's
+`ratio`, the share of its left or upper side.
+
+For example, to give the manager pane 60% of the width and the board on its right 40%, starting from an even split:
+
+```bash
+herdr pane resize --pane <manager-pane-id> --direction right --amount 0.1
+```
+
+`herdr pane split <pane-id> --direction right --ratio 0.6` sets the share when you split: the pane you split keeps
+60%.
+
 Closing the last pane in herdr's interface asks for confirmation; `herdr pane close` does not ask. Detaching
 (`prefix+q`) leaves the server and every pane running, as described in
 [What keeps running, and what stops](#what-keeps-running-and-what-stops).
