@@ -24,6 +24,11 @@ func (a *App) Continue(ctx context.Context, repo, id string, dryRun bool, lane f
 	if err := checkFreeDisk(p); err != nil {
 		return err
 	}
+	if !dryRun {
+		if err := checkGitIdentity(repo); err != nil {
+			return err
+		}
+	}
 	l, err := ledgerFor(repo)
 	if err != nil {
 		return err

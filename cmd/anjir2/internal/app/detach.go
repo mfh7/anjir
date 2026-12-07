@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
@@ -113,6 +114,13 @@ type detachRegistration func(pid int) (string, bool, error)
 // waiting for the child. A child that stops before registering returns its
 // exit code as a ChildExitError.
 func (a *App) DetachRun(ctx context.Context, repo string, argv []string, stdout, stderr io.Writer) error {
+	// The identity refusal comes here, before the ledger opens and before any
+	// child starts; a brief-only run (childArgv's "--brief-only=true") commits nothing.
+	if !slices.Contains(argv, "--brief-only=true") {
+		if err := checkGitIdentity(repo); err != nil {
+			return err
+		}
+	}
 	l, err := ledgerFor(repo)
 	if err != nil {
 		return err
@@ -134,6 +142,10 @@ func (a *App) DetachRun(ctx context.Context, repo string, argv []string, stdout,
 // waiting for the child. A child that refuses before the claim returns its
 // exit code as a ChildExitError.
 func (a *App) DetachContinue(ctx context.Context, repo, id string, argv []string, stdout, stderr io.Writer) error {
+	// continue refuses --dry-run with --detach, so a detached continue always commits.
+	if err := checkGitIdentity(repo); err != nil {
+		return err
+	}
 	l, err := ledgerFor(repo)
 	if err != nil {
 		return err
