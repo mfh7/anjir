@@ -67,8 +67,11 @@ A plain build reports the version `0.0.0-dev` in `anjir2 version`. To stamp a ve
 ## Quick start
 
 You need a git repository with a clean working tree, and a git `user.name` and `user.email` set for it (globally or
-with `git config --local`): anjir2 commits each task that lands, and without them the task stops at landing after
-the work is done.
+with `git config --local`): anjir2 needs them to commit a task's work. When git cannot name the author and committer
+of a commit, `anjir2 run`, `anjir2 continue` and `anjir2 resume` refuse at once, before any agent starts. If git
+reports the identity as missing, the error names the two `git config` commands that set it; any other git failure is
+shown as git or the system reports it. `anjir2 run --brief-only` and `anjir2 continue --dry-run` commit nothing, so
+they are not refused.
 
 1. Install anjir2 (see [Install](#install)) and put the `anjir2` binary on your PATH.
 2. Open herdr and start a pane inside the repository.

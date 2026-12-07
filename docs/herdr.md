@@ -13,7 +13,9 @@ anjir2 takes that pane as the manager pane:
 - it opens the agent panes in a column to the right of it;
 - it opens the board unless one is already open, starts the watchdog and sends ticket summaries to the architect
   pane, if you set one;
-- when the task ends, it writes one line with the result into the pane.
+- when the task ends, it sends one line with the result to the pane: to the agent in it, or, when the pane is a
+  plain shell with no agent, as a line printed on that terminal (see
+  [Usage](usage.md#land-modes) for when each happens).
 
 If `HERDR_PANE_ID` is empty, because you started `anjir2 run` in a plain terminal, anjir2 still runs the task but
 does none of the above: no board, no watchdog, no architect summaries and no result line. It still asks herdr for a

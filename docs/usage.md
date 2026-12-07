@@ -491,13 +491,21 @@ An HTTP provider table takes these keys:
   shows as `Max 5x`). After that, a character that is not printable or more than 40
   characters shows no plan, as does any other value; a plan never fails the read. The dashboard shows the plan after the account.
 - Optional `color`, the provider's dashboard colour as `#rrggbb`. The built-in tables set
-  anthropic `#e8866e`, openai `#4cc79f`, kenari `#f2776f` and zai `#6f9dff`. The dashboard
+  anthropic `#d97757`, openai `#4cc79f`, kenari `#ffcd00` and zai `#6f9dff`. The anthropic and
+  kenari colours are the main colour of each provider's logo. The openai and zai logos are
+  black and white, so openai and zai keep colours that show on dark and light terminals. The dashboard
   draws the header's name and plan (bold), the filled bar cells and the percent in the
   nearest of the terminal's 256 colours; empty cells are faint. Under 60 columns only the
   name takes the colour; a row cut at the right edge gets no provider colour on its name,
   while its `●`, if it fits, keeps the status colour. A provider without `color` is drawn
   plain. Any other value, `""` included, gives a warning naming the file and provider and
   draws that provider plain; its quota still reads.
+- Optional `display`, the provider's name on the dashboard, for example `display = "Qwen"`.
+  The dashboard shows it in place of the built-in name (`Claude`, `OpenAI`, `Kenari`,
+  `GLM`) or, for an added provider, in place of the lane. It must be a string of 1 to 40
+  printable characters, not only spaces. Any other value, `""` included, gives one warning
+  naming the file and provider, and the dashboard shows the built-in name or the lane
+  instead; the table is kept and its quota still reads. Machine output does not show the name.
 
 An HTTP provider reads its token from `[credential.<provider>.<harness>]`, using
 `file` with `token`, `key_file` or `env` as described above. Only `anthropic` and
@@ -505,7 +513,7 @@ An HTTP provider reads its token from `[credential.<provider>.<harness>]`, using
 Without a credential table or built-in source, the provider's machine row fails
 with `no-key`.
 
-A command provider takes only `lane`, `cmd` and the optional `color`, and needs no credential. anjir2
+A command provider takes only `lane`, `cmd` and the optional `color` and `display`, and needs no credential. anjir2
 runs it without a shell, with a 10-second timeout and `ANJIR_QUOTA_PROVIDER` and
 `ANJIR_QUOTA_LANE` set. It prints one window per non-blank line: `window=<name>`
 with `used_pct=<0-100>`, or with `used=<n> limit=<n>` (non-negative whole usage,
@@ -710,6 +718,15 @@ The result line of `anjir2 run` and `anjir2 continue` is typed only into a pane 
 repository. For a pane elsewhere nothing is typed or queued, and the process prints once
 `anjir2: pane owner: pane <pane> is in <dir>, not in repo <repo>; nothing is typed into it` on its stderr: the run's
 terminal, or the apply log for the watchdog's continue. The result stays in `anjir2 show <id>`.
+
+A plain shell in the manager pane has no agent to take the line. So when `anjir2 run`, `anjir2 continue` or
+`anjir2 resume` runs in the foreground with its output on a terminal, it first asks herdr what runs in its pane,
+with a 2-second timeout. If herdr reports the pane with no agent in it, the command prints the result line on its
+own terminal and types or queues nothing; the pane owner rule above applies only to typing into a pane. In every
+other case the line is typed or queued to the pane as described above, under the pane owner rule: an agent such as
+Claude or pi runs there, herdr does not answer before the timeout or cannot read the pane, or the output goes to a
+pipe or a log file, as for `--detach` and the watchdog's continue. With `--no-notify` (on `run` and `resume`), or
+when the manager pane is the board, no result line is sent or printed.
 
 **Known limit.** The clean check (`git status`) and the tree comparison both honour `.gitignore` and `info/exclude`,
 so ignored files in the main checkout never make it dirty and are not compared. When the task's change holds a path
