@@ -5,7 +5,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -235,6 +237,208 @@ func TestNotifyResultSurvivesACancelledRunContext(t *testing.T) {
 	}
 	if !strings.HasPrefix(f.prompts[0][1], "anjir2: "+id+" stopped: ") {
 		t.Errorf("prompt text = %q, want the stopped line", f.prompts[0][1])
+	}
+}
+
+// managerPaneLedger opens the ledger of repo and names pane as its manager
+// pane, so the client's seat queue applies to pane and a queued row for it
+// shows in that ledger.
+func managerPaneLedger(t *testing.T, repo, pane string) *ledger.Ledger {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	l, err := ledger.Open(filepath.Join(repo, ledgerPath))
+	if err != nil {
+		t.Fatalf("open ledger: %v", err)
+	}
+	t.Cleanup(func() { l.Close() })
+	if err := l.SetSetting(managerPaneKey, pane); err != nil {
+		t.Fatal(err)
+	}
+	return l
+}
+
+// TestNotifyResultPrintsForAShellPane checks that with ResultOut set, herdr
+// reporting no agent in the run's own pane and that pane being manager.pane,
+// the whole result line is printed with one newline, no prompt is sent and no
+// queued row is left for the pane.
+func TestNotifyResultPrintsForAShellPane(t *testing.T) {
+	t.Setenv("HERDR_PANE_ID", "w8:pA")
+	var out bytes.Buffer
+	a, f, l, id := notifyFixture(t, "done", Opts{ResultOut: &out})
+	repoLedger := managerPaneLedger(t, f.repo, "w8:pA")
+	a.notifyResult(context.Background(), a.herdrClient(f.repo), l, id)
+
+	task, err := l.Task(id)
+	if err != nil {
+		t.Fatalf("Task: %v", err)
+	}
+	if len(f.prompts) != 0 {
+		t.Fatalf("prompts = %v, want none for a shell pane", f.prompts)
+	}
+	if got, want := out.String(), notification(task, nil)+"\n"; got != want {
+		t.Fatalf("printed %q, want the done line and one newline: %q", got, want)
+	}
+	if n, err := repoLedger.PendingPaneCount("w8:pA"); err != nil || n != 0 {
+		t.Fatalf("queued rows for w8:pA = %d, %v; want none for a shell pane", n, err)
+	}
+}
+
+// TestNotifyResultWithoutResultOutPromptsAShellPane checks that a nil ResultOut
+// keeps today's path exactly: herdr reporting no agent in the pane changes
+// nothing, so the line still goes out as an agent prompt, as it always has.
+func TestNotifyResultWithoutResultOutPromptsAShellPane(t *testing.T) {
+	t.Setenv("HERDR_PANE_ID", "w8:pA")
+	a, f, l, id := notifyFixture(t, "done", Opts{})
+	task, err := l.Task(id)
+	if err != nil {
+		t.Fatalf("Task: %v", err)
+	}
+	a.notifyResult(context.Background(), a.herdrClient(f.repo), l, id)
+
+	if want := notification(task, nil); len(f.prompts) != 1 || f.prompts[0] != [2]string{"w8:pA", want} {
+		t.Fatalf("prompts = %v, want one prompt to w8:pA with %q: without ResultOut a shell pane keeps the agent prompt", f.prompts, want)
+	}
+}
+
+// TestNotifyResultPromptsAnAgentPane checks that an agent pane (Claude here)
+// gets the prompt, the exact result line, even with ResultOut set, and that
+// nothing is printed.
+func TestNotifyResultPromptsAnAgentPane(t *testing.T) {
+	t.Setenv("HERDR_PANE_ID", "w8:pA")
+	var out bytes.Buffer
+	a, f, l, id := notifyFixture(t, "done", Opts{ResultOut: &out})
+	f.agent = "claude"
+	a.notifyResult(context.Background(), a.herdrClient(f.repo), l, id)
+
+	task, err := l.Task(id)
+	if err != nil {
+		t.Fatalf("Task: %v", err)
+	}
+	if want := notification(task, nil); len(f.prompts) != 1 || f.prompts[0] != [2]string{"w8:pA", want} {
+		t.Fatalf("prompts = %v, want one prompt to w8:pA with %q", f.prompts, want)
+	}
+	if out.Len() != 0 {
+		t.Fatalf("printed %q, want nothing for an agent pane", out.String())
+	}
+}
+
+// TestNotifyResultKeepsTheExistingPathWhenThePaneCannotBeRead checks that a
+// failing pane read proves nothing, so nothing is printed and the send goes
+// the existing way: the owner check refuses a pane it cannot read, so there is
+// no prompt and one pane owner line on stderr, the same as without ResultOut.
+func TestNotifyResultKeepsTheExistingPathWhenThePaneCannotBeRead(t *testing.T) {
+	t.Setenv("HERDR_PANE_ID", "w8:pA")
+	var out, stderr bytes.Buffer
+	a, f, l, id := notifyFixture(t, "done", Opts{ResultOut: &out, Stderr: &stderr})
+	f.paneGetErr = errors.New("herdr: server not running")
+	a.notifyResult(context.Background(), a.herdrClient(f.repo), l, id)
+
+	if out.Len() != 0 {
+		t.Fatalf("printed %q, want nothing when the pane read fails", out.String())
+	}
+	if len(f.prompts) != 0 {
+		t.Fatalf("prompts = %v, want none: the owner check refuses an unreadable pane", f.prompts)
+	}
+	if !strings.Contains(stderr.String(), "pane owner") {
+		t.Fatalf("stderr = %q, want the pane owner refusal of the existing path", stderr.String())
+	}
+}
+
+// noGitInTheOwnerCheck makes the owner check treat every directory as its own
+// main worktree for the rest of the test. The notification spends its budget on
+// two git processes otherwise, and a loaded machine can eat all of it between
+// the probe and the prompt, which is no failure of the probe.
+func noGitInTheOwnerCheck(t *testing.T) {
+	t.Helper()
+	saved := mainWorktree
+	mainWorktree = func(dir string) (string, error) { return dir, nil }
+	t.Cleanup(func() { mainWorktree = saved })
+}
+
+// TestNotifyResultProbeHasItsOwnBudget checks that a pane get that hangs makes
+// the probe give up within its short budget: nothing is printed, and the
+// prompt still runs under a live context. The fake refuses an agent prompt
+// whose context has ended, so a recorded prompt proves a live one.
+//
+// A loaded machine freezes a test process now and then, longer than the 10 s
+// notification budget (one attempt in forty here took 15 s). A freeze between
+// the probe and the prompt leaves the probe's own verdict right and the prompt
+// refused; that is the machine, not the code under test, so the scenario runs a
+// second time then. Every other verdict is final.
+func TestNotifyResultProbeHasItsOwnBudget(t *testing.T) {
+	t.Setenv("HERDR_PANE_ID", "w8:pA")
+	noGitInTheOwnerCheck(t)
+	for attempt := 1; attempt <= 2; attempt++ {
+		var out bytes.Buffer
+		a, f, l, id := notifyFixture(t, "done", Opts{ResultOut: &out})
+		f.paneGetStall = 1
+		a.notifyResult(context.Background(), a.herdrClient(f.repo), l, id)
+
+		if f.paneGetWait > 0 && f.paneGetWait <= notifyProbeTimeout && out.Len() == 0 &&
+			len(f.prompts) == 1 && f.prompts[0][0] == "w8:pA" {
+			return
+		}
+		if attempt == 2 {
+			t.Fatalf("the stalled pane get saw a budget of %v, want more than 0 and at most the probe budget %v; printed %q, prompts %v: want nothing printed and one prompt to w8:pA under a live context", f.paneGetWait, notifyProbeTimeout, out.String(), f.prompts)
+		}
+	}
+}
+
+// TestNotifyResultPrintsAnOutsideStop checks that the line printed for a
+// shell pane after an outside stop is exactly what outsideStopText gives for
+// the task: the stop line with its next step. No prompt is sent.
+func TestNotifyResultPrintsAnOutsideStop(t *testing.T) {
+	repo, id, _, l, f, _ := continueNotifySetup(t, "true", "tested", false)
+	t.Setenv("HERDR_PANE_ID", "w8:pM")
+	var out bytes.Buffer
+	a := New(Opts{Herdr: f, ResultOut: &out})
+	a.notifyResultIn(context.Background(), a.herdrClient(repo), l, repo, id)
+
+	task, err := l.Task(id)
+	if err != nil {
+		t.Fatalf("Task: %v", err)
+	}
+	events, err := l.Events(id)
+	if err != nil {
+		t.Fatalf("Events: %v", err)
+	}
+	want := a.outsideStopText(context.Background(), l, repo, id, notification(task, events)) + "\n"
+	if got := out.String(); got != want {
+		t.Fatalf("printed %q, want the outside stop line %q", got, want)
+	}
+	if len(f.prompts) != 0 {
+		t.Fatalf("prompts = %v, want none for a shell pane", f.prompts)
+	}
+}
+
+// TestNotifyResultBoardPaneStaysSilentWithResultOut checks that the board
+// pane gets nothing, printed or prompted, with ResultOut set.
+func TestNotifyResultBoardPaneStaysSilentWithResultOut(t *testing.T) {
+	t.Setenv("HERDR_PANE_ID", "w8:pB")
+	var out bytes.Buffer
+	a, f, l, id := notifyFixture(t, "done", Opts{ResultOut: &out})
+	if err := l.SetSetting(boardPaneKey, "w8:pB"); err != nil {
+		t.Fatal(err)
+	}
+	a.notifyResult(context.Background(), a.herdrClient(f.repo), l, id)
+
+	if len(f.calls) != 0 || out.Len() != 0 {
+		t.Fatalf("calls = %v, printed %q, want nothing for the board pane", f.calls, out.String())
+	}
+}
+
+// TestNotifyResultNoNotifyPrintsNothing checks that --no-notify silences the
+// printed line too.
+func TestNotifyResultNoNotifyPrintsNothing(t *testing.T) {
+	t.Setenv("HERDR_PANE_ID", "w8:pA")
+	var out bytes.Buffer
+	a, f, l, id := notifyFixture(t, "done", Opts{ResultOut: &out, NoNotify: true})
+	a.notifyResult(context.Background(), a.herdrClient(f.repo), l, id)
+
+	if len(f.calls) != 0 || out.Len() != 0 {
+		t.Fatalf("calls = %v, printed %q, want nothing with --no-notify", f.calls, out.String())
 	}
 }
 

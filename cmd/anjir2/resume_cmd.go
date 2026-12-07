@@ -53,7 +53,7 @@ func cmdResume(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	landed, err := resumeApp(app.Opts{NoNotify: *noNotify}).Resume(ctx, repo, id)
+	landed, err := resumeApp(app.Opts{NoNotify: *noNotify, ResultOut: resultOut()}).Resume(ctx, repo, id)
 	if err != nil {
 		return err
 	}

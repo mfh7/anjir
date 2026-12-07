@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/ledger"
@@ -39,8 +40,12 @@ type boardFake struct {
 	paneExists   bool
 	boardRunning bool
 	promptErr    error
-	prompts      [][2]string // pane, text
-	repo         string      // the cwd pane get reports: a pane of this repository
+	prompts      [][2]string   // pane, text
+	repo         string        // the cwd pane get reports: a pane of this repository
+	agent        string        // the agent pane get reports; empty reports none, as for a shell
+	paneGetErr   error         // when set, pane get fails with it
+	paneGetStall int           // the first pane get calls that wait for their context to end
+	paneGetWait  time.Duration // the budget the first stalled pane get saw; zero when none stalled
 }
 
 func (f *boardFake) Run(ctx context.Context, args ...string) (string, error) {
@@ -65,10 +70,25 @@ func (f *boardFake) Run(ctx context.Context, args ...string) (string, error) {
 	case hasPrefix(args, "pane", "move"):
 		return "", f.moveErr
 	case hasPrefix(args, "pane", "get"):
+		if f.paneGetStall > 0 {
+			f.paneGetStall--
+			if deadline, ok := ctx.Deadline(); ok {
+				f.paneGetWait = time.Until(deadline)
+			}
+			<-ctx.Done()
+			return "", ctx.Err()
+		}
+		if f.paneGetErr != nil {
+			return "", f.paneGetErr
+		}
 		if !f.paneExists {
 			return "", errors.New("pane not found")
 		}
-		return `{"result":{"pane":{"pane_id":"` + args[2] + `","tab_id":"` + f.tabID + `","cwd":"` + f.repo + `"}}}`, nil
+		agent := ""
+		if f.agent != "" {
+			agent = `,"agent":"` + f.agent + `"`
+		}
+		return `{"result":{"pane":{"pane_id":"` + args[2] + `","tab_id":"` + f.tabID + `","cwd":"` + f.repo + `"` + agent + `}}}`, nil
 	case hasPrefix(args, "pane", "process-info"):
 		if f.boardRunning {
 			return `{"result":{"process_info":{"foreground_processes":[{"cmdline":"/x/anjir2 board --repo /r"}]}}}`, nil

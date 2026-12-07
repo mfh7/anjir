@@ -23,12 +23,17 @@ const (
 	// notifyTimeout bounds the result message even when the run context was
 	// cancelled by a signal; the manager still has to hear about a stop.
 	notifyTimeout = 10 * time.Second
+	// notifyProbeTimeout is the budget of the pane probe that decides between
+	// a printed line and an agent prompt: short, so a herdr that hangs on
+	// pane get leaves the notification most of its own budget.
+	notifyProbeTimeout = 2 * time.Second
 )
 
 // notifyResult sends the one-line result of a finished task to the manager
 // pane, unless --no-notify was given, the process is not inside herdr, the
-// task did not land, go ready or stop, or the pane is the board itself. A
-// notify error is ignored: a plain shell has no agent to prompt.
+// task did not land, go ready or stop, or the pane is the board itself. When
+// Opts.ResultOut is set and a short pane probe finds no agent in the pane, the
+// line is printed there instead of prompted. A notify error is ignored.
 func (a *App) notifyResult(ctx context.Context, c *herdr.Owned, l *ledger.Ledger, id string) {
 	a.notifyResultIn(ctx, c, l, "", id)
 }
@@ -62,9 +67,31 @@ func (a *App) notifyResultIn(ctx context.Context, c *herdr.Owned, l *ledger.Ledg
 	// that is exactly when a stopped task must still reach the manager. A
 	// notification context detached from the run keeps its values but not its
 	// cancellation, and the timeout bounds the herdr call.
+	//
+	// The pane probe runs first, under its own short budget: a probe that
+	// fails or ends in time proves nothing about the pane, and the prompt
+	// follows under the full notification budget.
+	if a.opts.ResultOut != nil {
+		pctx, pcancel := context.WithTimeout(context.WithoutCancel(ctx), notifyProbeTimeout)
+		shell := noAgentIn(pctx, c, manager)
+		pcancel()
+		if shell {
+			fmt.Fprintln(a.opts.ResultOut, text)
+			return
+		}
+	}
 	nctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), notifyTimeout)
 	defer cancel()
 	_ = c.Notify(nctx, manager, text)
+}
+
+// noAgentIn reports whether herdr knows pane and reports no agent in it, as for
+// a plain shell, where an agent prompt fails (agent_not_found) and a queued
+// line is never delivered. A read that fails or ends in time, or an unknown
+// pane, is false, so the caller keeps the agent prompt.
+func noAgentIn(ctx context.Context, c *herdr.Owned, pane string) bool {
+	ps, err := c.PaneSession(ctx, pane)
+	return err == nil && ps.Exists && ps.Agent == ""
 }
 
 // outsideStopText replaces the decision tail of an outside stop with its next

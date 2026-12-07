@@ -72,6 +72,11 @@ type Opts struct {
 	// the started child takes over; zero means the claim TTL. Tests shorten
 	// it, so a fake that never writes a heartbeat cannot slow them down.
 	Handoff time.Duration
+	// ResultOut is where a run, continue or resume that holds its pane's
+	// terminal prints the one-line result when herdr reports no agent in that
+	// pane, so a plain shell sees it; nil keeps the agent prompt, as for a
+	// detached child whose output goes to its log.
+	ResultOut io.Writer
 	// NoNotify skips the one-line result sent to the manager pane.
 	NoNotify bool
 	// SkipOverrideGuard turns off the refusal of harness, model and effort

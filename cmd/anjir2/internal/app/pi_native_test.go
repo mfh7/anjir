@@ -2,6 +2,7 @@ package app
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -598,6 +599,32 @@ func TestPiNativeHeldSeatQueues(t *testing.T) {
 		t.Error("a held seat received a native frame")
 	}
 	f.assertNoEditor(t)
+}
+
+// TestPiNativeResultIgnoresResultOut checks that a Pi seat pane is an agent
+// pane: with ResultOut set the result line still goes to the Pi session and
+// nothing is printed. It takes the environment skip of newPiFixture (unix
+// sockets), as the other Pi tests do.
+func TestPiNativeResultIgnoresResultOut(t *testing.T) {
+	f := newPiFixture(t)
+	var out bytes.Buffer
+	a := New(Opts{Herdr: f.runner, Stderr: f.stderr, ResultOut: &out})
+	id, err := f.ledger.NewTask("Fix the parse bug", "reviewed", "b")
+	if err != nil {
+		t.Fatalf("NewTask: %v", err)
+	}
+	if err := f.ledger.SetStatus(id, "done"); err != nil {
+		t.Fatalf("SetStatus: %v", err)
+	}
+	a.notifyResultIn(context.Background(), a.herdrClient(f.repo), f.ledger, f.repo, id)
+
+	done := f.receiver.next(t)
+	if !strings.HasPrefix(done.Text, "anjir2: "+id+" done (reviewed, ") {
+		t.Errorf("result frame = %q, want the done line", done.Text)
+	}
+	if out.Len() != 0 {
+		t.Errorf("printed %q, want nothing for a Pi pane", out.String())
+	}
 }
 
 // TestPiNativeRoutingWithoutClaudePrompt: a Pi screen has no Claude prompt

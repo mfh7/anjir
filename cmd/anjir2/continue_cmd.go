@@ -93,7 +93,7 @@ func cmdContinue(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	opts := app.Opts{Decision: *f.decision, QuotaOK: strings.TrimSpace(*f.quotaOK), SizeOK: strings.TrimSpace(*f.sizeOK), BuiltinQuota: builtinQuota()}
+	opts := app.Opts{Decision: *f.decision, QuotaOK: strings.TrimSpace(*f.quotaOK), SizeOK: strings.TrimSpace(*f.sizeOK), BuiltinQuota: builtinQuota(), ResultOut: resultOut()}
 	if *f.detach {
 		err := continueDetach(opts).DetachContinue(ctx, repo, strings.TrimSpace(pos[0]), childArgv("continue", fs, pos), os.Stdout, os.Stderr)
 		var exit *app.ChildExitError

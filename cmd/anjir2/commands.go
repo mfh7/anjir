@@ -13,6 +13,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/term"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/proc"
 )
@@ -131,6 +132,16 @@ func initHarnesses(ctx context.Context, ap *app.App, repo string, in *bufio.Read
 		}
 	}
 	return ap.OfferSeats(repo, found, in, out, terminal)
+}
+
+// resultOut is where a foreground run, continue or resume prints its result
+// line for a pane with no agent: stdout when it is a terminal, else nil (a
+// detached child writes to its log, a pipe has no reader in the pane).
+var resultOut = func() io.Writer {
+	if term.IsTerminal(os.Stdout) {
+		return os.Stdout
+	}
+	return nil
 }
 
 // runApp builds the App cmdRun runs on. A test replaces it, so the command can
@@ -356,7 +367,7 @@ func startRun(ctx context.Context, args []string) (string, error) {
 		TestCmd:         *f.testCmd,
 		RequiredTests:   r.requiredTests,
 	}
-	opts := app.Opts{Decision: *f.decision, QuotaOK: *f.quotaOK, SizeOK: *f.sizeOK, NoBoard: *f.noBoard, NoWatchdog: *f.noWatchdog, NoNotify: *f.noNotify, BuiltinQuota: builtinQuota()}
+	opts := app.Opts{Decision: *f.decision, QuotaOK: *f.quotaOK, SizeOK: *f.sizeOK, NoBoard: *f.noBoard, NoWatchdog: *f.noWatchdog, NoNotify: *f.noNotify, BuiltinQuota: builtinQuota(), ResultOut: resultOut()}
 	if *f.detach {
 		err := runDetach(opts).DetachRun(ctx, repo, childArgv("run", r.fs, r.pos), os.Stdout, os.Stderr)
 		var exit *app.ChildExitError
