@@ -62,7 +62,7 @@ func TestSeatRouteFalseKeepsTheTypedPath(t *testing.T) {
 // TestSeatRouteAfterTheHoldRule: a held seat queues before the route runs.
 func TestSeatRouteAfterTheHoldRule(t *testing.T) {
 	o, br, q, calls := routeFixture(t)
-	o.SetHold(func(seat string) bool { return seat == "manager" })
+	o.SetHold(func(_ context.Context, seat, _ string) bool { return seat == "manager" })
 	if err := o.Prompt(context.Background(), "mgr", "hello"); err != nil {
 		t.Fatalf("Prompt: %v", err)
 	}

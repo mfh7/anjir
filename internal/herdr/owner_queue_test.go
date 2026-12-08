@@ -267,7 +267,7 @@ func TestSendAndPromptUnchangedByDeliver(t *testing.T) {
 func TestOwnedSendQueuesWhileHeld(t *testing.T) {
 	o, br, q := queueFixture(t, true)
 	br.blocked = false
-	o.SetHold(func(seat string) bool { return seat == "manager" })
+	o.SetHold(func(_ context.Context, seat, _ string) bool { return seat == "manager" })
 	res, err := o.Send(context.Background(), "mgr", "hello")
 	if err != nil || res != QueuedHold {
 		t.Fatalf("Send = %v, %v; want QueuedHold", res, err)

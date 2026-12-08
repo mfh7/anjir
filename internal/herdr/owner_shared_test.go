@@ -5,7 +5,24 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/seathold"
 )
+
+// boundRunner is the runner r that records how long the ctx of an agent
+// prompt has left; a ctx without a deadline records nothing.
+type boundRunner struct {
+	*ownerRunner
+	left *time.Duration
+}
+
+func (r boundRunner) Run(ctx context.Context, args ...string) (string, error) {
+	if d, ok := ctx.Deadline(); ok && len(args) > 1 && args[0] == "agent" {
+		*r.left = time.Until(d)
+	}
+	return r.ownerRunner.Run(ctx, args...)
+}
 
 // sharedSeatFixture: an Owned whose manager pane "mgr" is in another
 // repository; its shared-seat check answers tag and ok and counts its calls.
@@ -17,12 +34,12 @@ func sharedSeatFixture(t *testing.T, tag string, ok bool) (*Owned, *ownerRunner,
 	q := &fakeQueue{}
 	o.SetQueue(q, func(pane string) string { return map[string]string{"mgr": "manager"}[pane] })
 	asked := 0
-	o.SetShared(func(_ context.Context, pane string, refused *OtherRepoError) (string, bool) {
+	o.SetShared(func(_ context.Context, pane string, refused *OtherRepoError) (string, string, bool) {
 		if pane != "mgr" || refused.Got != f.cwd || refused.Want != o.repo {
 			t.Errorf("check asked about %s with %+v", pane, refused)
 		}
 		asked++
-		return tag, ok
+		return tag, "manager", ok
 	})
 	return o, f, q, &asked, warnings
 }
@@ -125,5 +142,61 @@ func TestAdmitSharedSeatRefusals(t *testing.T) {
 	f.getErr, f.cwd = nil, o.repo
 	if tag, err := o.Admit(ctx, "mgr"); err != nil || tag != "" || *asked != 0 {
 		t.Errorf("own pane: Admit = %q, %v, asked %d; want no tag and no question", tag, err, *asked)
+	}
+}
+
+// TestSharedSeatHoldAndHint: a shared seat waits while its own repository
+// refreshes it: Send queues the tagged line (QueuedHold) and Deliver refuses a
+// tagged row, with nothing typed, then types it once the hold ends; both keep
+// the seat the admission found though b's seat setting is gone. A refused
+// message to a pane of another repository warns once with the hint; a key gets
+// no hint, and after a key's warning the hinted line is not printed.
+func TestSharedSeatHoldAndHint(t *testing.T) {
+	ctx := context.Background()
+	o, f, q, _, _ := sharedSeatFixture(t, "[b] ", true)
+	o.SetQueue(q, func(string) string { return "" }) // b's seat setting cleared after the admission
+	held := true
+	var reads []string
+	o.SetHold(func(_ context.Context, seat, home string) bool {
+		reads = append(reads, seat+"@"+home)
+		return held && home == f.cwd
+	})
+	if res, err := o.Send(ctx, "mgr", "hi"); err != nil || res != QueuedHold {
+		t.Fatalf("Send while the home holds = %v, %v; want QueuedHold", res, err)
+	}
+	if err := o.Deliver(ctx, "mgr", "[b] row"); err == nil || len(f.typed()) != 0 {
+		t.Fatalf("Deliver while the home holds = %v, typed %v; want refused, nothing typed", err, f.typed())
+	}
+	if len(q.msgs) != 1 || q.msgs[0] != (queuedMsg{"mgr", "manager", "[b] hi"}) {
+		t.Errorf("queued %+v, want the tagged line for the admitted seat", q.msgs)
+	}
+	if want := []string{"manager@", "manager@" + f.cwd, "manager@" + f.cwd}; !slices.Equal(reads, want) {
+		t.Errorf("hold reads %q, want %q", reads, want)
+	}
+	held = false
+	var left time.Duration
+	o.Client = New(boundRunner{f, &left})
+	if err := o.Deliver(ctx, "mgr", "[b] row"); err != nil || !slices.Equal(prompted(f), []string{"[b] row"}) {
+		t.Errorf("Deliver after the hold = %v, typed %q; want the row typed", err, prompted(f))
+	}
+	if left <= 0 || left > seathold.MaxSend {
+		t.Errorf("the typed row had %v left, want at most seathold.MaxSend", left)
+	}
+
+	o, f, _, _, warnings := sharedSeatFixture(t, "", false)
+	o.SetSharedHint(func(_ context.Context, refused *OtherRepoError) string { return " (" + refused.Got + " hint)" })
+	want := o.Owns(ctx, "mgr")
+	if err := errors.Join(o.Prompt(ctx, "mgr", "hi"), o.Prompt(ctx, "mgr", "again")); err == nil {
+		t.Fatal("Prompt to a refused pane: want an error")
+	}
+	if w := []string{want.Error() + " (" + f.cwd + " hint); nothing is typed into it"}; !slices.Equal(*warnings, w) {
+		t.Errorf("warned %q, want %q", *warnings, w)
+	}
+	o, _, _, _, warnings = sharedSeatFixture(t, "", false)
+	o.SetSharedHint(func(context.Context, *OtherRepoError) string { return " (hint)" })
+	err := o.SendKeys(ctx, "mgr", "enter")
+	_ = o.Prompt(ctx, "mgr", "hi") // the key took the (pane, repo) slot: no hinted line
+	if err == nil || !slices.Equal(*warnings, []string{err.Error() + "; nothing is typed into it"}) {
+		t.Errorf("SendKeys then Prompt = %v, warned %q; want only the key's refusal, without the hint", err, *warnings)
 	}
 }

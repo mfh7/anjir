@@ -100,6 +100,7 @@ func (f *fakeRefreshLedger) ReplaceSettings(set map[string]string, del []string)
 
 // fakeRefreshPanes records every herdr effect and answers from maps.
 type fakeRefreshPanes struct {
+	owns       map[string]error // pane -> the owner check's refusal; none owns it
 	sessions   map[string]herdr.PaneSession
 	sessionErr map[string]error
 	screens    map[string]string // pane -> ANSI screen; default is an empty prompt
@@ -110,6 +111,10 @@ type fakeRefreshPanes struct {
 	sent       []refreshSent
 	queued     []refreshSent
 	notes      []refreshNote
+}
+
+func (f *fakeRefreshPanes) Owns(_ context.Context, pane string) error {
+	return f.owns[pane]
 }
 
 func (f *fakeRefreshPanes) PaneSession(_ context.Context, pane string) (herdr.PaneSession, error) {
@@ -375,6 +380,91 @@ func TestRefreshFullPath(t *testing.T) {
 	g.requireSent("m1", wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language, ""))
 	if len(g.sentTo("a1")) != 0 {
 		t.Fatalf("architect got text %q, want none (10 percent)", g.sentTo("a1"))
+	}
+}
+
+// TestRefreshSkipsSeatOfAnotherRepository: a seat pane in another repository,
+// such as a manager pane that repository shares with this one, is not read,
+// typed into or given a state by this refresher, and the other seat still
+// refreshes. An owner check that fails for another reason does not skip.
+func TestRefreshSkipsSeatOfAnotherRepository(t *testing.T) {
+	g := newRefreshRig(t)
+	g.p.owns = map[string]error{"m1": &herdr.OtherRepoError{Pane: "m1", Got: "/a", Want: "/repo"}}
+	g.pct["sess-a"] = 30
+	g.must(g.tick())
+	g.after(refreshIdleFor)
+	g.must(g.tick())
+	g.grace()
+	for _, pane := range g.p.calls {
+		if pane == "m1" {
+			t.Fatal("the shared manager pane was read")
+		}
+	}
+	if len(g.sentTo("m1")) != 0 || g.get("refresh.manager.state") != "" {
+		t.Fatalf("manager got %q, state %q; want nothing", g.sentTo("m1"), g.get("refresh.manager.state"))
+	}
+	g.requireSent("a1", wrapText("architect", 30))
+
+	g = newRefreshRig(t)
+	g.p.owns = map[string]error{"m1": errors.New("pane owner: pane m1 reports no cwd")}
+	g.startWrap()
+}
+
+// TestRefreshForeignSeatIsNoPeer: a seat pane in another repository is no
+// notice target for the other seat either: the handoff-missing and the
+// not-confirmed notices of the running seat still reach the user, and the
+// foreign pane is neither read nor typed into, in both seat orders.
+func TestRefreshForeignSeatIsNoPeer(t *testing.T) {
+	foreign := func(pane string) error {
+		return &herdr.OtherRepoError{Pane: pane, Got: "/a", Want: "/repo"}
+	}
+	cases := []struct {
+		name, seat, peer, sess string
+		stuck                  bool
+	}{
+		{"manager stuck, foreign architect", "manager", "a1", "sess-m", true},
+		{"architect stuck, foreign manager", "architect", "m1", "sess-a", true},
+		{"manager not confirmed, foreign architect", "manager", "a1", "sess-m", false},
+		{"architect not confirmed, foreign manager", "architect", "m1", "sess-a", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			g := newRefreshRig(t)
+			g.p.owns = map[string]error{c.peer: foreign(c.peer)}
+			g.pct[c.sess] = 30
+			// Drive the running seat through its wrap request and text.
+			g.must(g.tick())
+			g.after(refreshIdleFor)
+			g.must(g.tick())
+			g.after(seathold.WrapGrace)
+			g.must(g.tick())
+			title := "anjir2: " + c.seat + " handoff missing"
+			if c.stuck {
+				g.after(handoffWait)
+				g.must(g.tick())
+			} else {
+				// A /clear that the SessionStart hook does not confirm.
+				g.after(time.Second)
+				g.setHandoff(c.seat, g.now())
+				g.after(clearIdleFor)
+				g.must(g.tick())
+				g.requireState(c.seat, "cleared")
+				g.after(confirmWait + time.Second)
+				g.must(g.tick())
+				title = "anjir2: " + c.seat + " refresh not confirmed"
+			}
+			for _, pane := range g.p.calls {
+				if pane == c.peer {
+					t.Errorf("the foreign pane %s was read", c.peer)
+				}
+			}
+			if got := g.sentTo(c.peer); len(got) != 0 {
+				t.Errorf("the foreign pane %s got %q, want nothing", c.peer, got)
+			}
+			if len(g.p.notes) != 1 || g.p.notes[0].title != title {
+				t.Errorf("notifications = %+v, want one %q", g.p.notes, title)
+			}
+		})
 	}
 }
 

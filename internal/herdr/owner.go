@@ -27,7 +27,7 @@ type Owned struct {
 	warn    func(msg string)
 	queue   PaneQueue
 	seatOf  func(pane string) string
-	hold    func(seat string) bool
+	hold    func(ctx context.Context, seat, home string) bool
 	// inputClear reports whether the input line of a pane is free to type
 	// into; nil means no check.
 	inputClear func(ctx context.Context, pane string) bool
@@ -37,17 +37,28 @@ type Owned struct {
 	// shared admits a message to a seat pane of another repository; nil
 	// admits none.
 	shared SharedSeat
+	// hint is added to the warning of a refused message to a pane of another
+	// repository; nil adds nothing.
+	hint func(ctx context.Context, refused *OtherRepoError) string
 }
 
 // SharedSeat reports whether a message may go to pane although Owns refused it
-// as another repository's (refused names both main worktrees), and the tag put
-// before every admitted message. It must not type into the pane.
-type SharedSeat func(ctx context.Context, pane string, refused *OtherRepoError) (tag string, ok bool)
+// as another repository's (refused names both main worktrees), the tag put
+// before every admitted message and the seat ("manager" or "architect") it
+// admitted the pane as. It must not type into the pane.
+type SharedSeat func(ctx context.Context, pane string, refused *OtherRepoError) (tag, seat string, ok bool)
 
 // SetShared gives o the shared-seat check. Without it, Admit is Owns and every
 // refusal stays as before.
 func (o *Owned) SetShared(shared SharedSeat) {
 	o.shared = shared
+}
+
+// SetSharedHint gives o the text added to the one warning of a refused message
+// to a pane of another repository, such as how to share the pane; an empty
+// text adds nothing. Keys, Escape and commands get no hint.
+func (o *Owned) SetSharedHint(hint func(ctx context.Context, refused *OtherRepoError) string) {
+	o.hint = hint
 }
 
 // PaneQueue stores the messages a seat pane could not take. Pending reports
@@ -97,8 +108,11 @@ func (o *Owned) SetInputGuard(clear func(ctx context.Context, pane string) bool)
 }
 
 // SetHold gives o the check that a seat is being refreshed: a true check queues
-// a line to that seat with nothing typed (QueuedHold). A nil check never holds.
-func (o *Owned) SetHold(held func(seat string) bool) {
+// a line to that seat with nothing typed (QueuedHold). home is "" for this
+// repository's own hold, or the main worktree of the repository that shares
+// the seat pane, whose hold a shared seat also obeys; ctx is the send's. A nil
+// check never holds.
+func (o *Owned) SetHold(held func(ctx context.Context, seat, home string) bool) {
 	o.hold = held
 }
 
@@ -197,34 +211,61 @@ func sameDir(a, b string) (bool, error) {
 // SetShared's check, when that check takes it; every other refusal is Owns's
 // error, unchanged. Admit does not warn.
 func (o *Owned) Admit(ctx context.Context, pane string) (string, error) {
-	tag, shared, err := o.admission(ctx, pane)
-	if shared {
+	tag, _, home, err := o.admission(ctx, pane)
+	if home != "" {
 		return tag, nil
 	}
 	return "", err
 }
 
 // admission runs Owns and, when it refuses a pane as another repository's,
-// the shared-seat check. err is Owns's error; shared is true when the check
-// admitted the refused pane with a non-empty tag.
-func (o *Owned) admission(ctx context.Context, pane string) (tag string, shared bool, err error) {
+// the shared-seat check. err is Owns's error; home is the main worktree of the
+// pane's repository when the check admitted the refused pane with a non-empty
+// tag and a seat, else "", and seat is the seat it was admitted as. The caller
+// keeps that seat: it never asks seatOf again for a shared pane.
+func (o *Owned) admission(ctx context.Context, pane string) (tag, seat, home string, err error) {
 	err = o.Owns(ctx, pane)
 	var other *OtherRepoError
 	if err == nil || o.shared == nil || !errors.As(err, &other) {
-		return "", false, err
+		return "", "", "", err
 	}
 	// An empty tag admits nothing: Deliver tells a shared row by its tag.
-	tag, shared = o.shared(ctx, pane, other)
-	return tag, shared && tag != "", err
+	tag, seat, shared := o.shared(ctx, pane, other)
+	if !shared || tag == "" || seat == "" {
+		return "", "", "", err
+	}
+	return tag, seat, other.Got, err
 }
 
-// admitMessage is Admit that warns of a refusal once per (pane, repo), as guard.
-func (o *Owned) admitMessage(ctx context.Context, pane string) (string, error) {
-	tag, err := o.Admit(ctx, pane)
-	if err != nil {
-		o.warnOnce(pane, err)
+// admitMessage is Admit that warns of a refusal once per (pane, repo), as
+// guard, with the hint. For a shared seat it returns the admitted seat and its
+// home; for an own pane, the seat seatOf names (or "" without a queue).
+func (o *Owned) admitMessage(ctx context.Context, pane string) (tag, seat, home string, err error) {
+	tag, seat, home, err = o.admission(ctx, pane)
+	if home != "" {
+		return tag, seat, home, nil
 	}
-	return tag, err
+	if err != nil {
+		o.warnRefusal(ctx, pane, err)
+		return "", "", "", err
+	}
+	if o.queue != nil && o.seatOf != nil {
+		seat = o.seatOf(pane)
+	}
+	return "", seat, "", nil
+}
+
+// warnRefusal is warnOnce for a refused message: a refusal of a pane of
+// another repository gets the hint. It shares warnOnce's one slot per (pane,
+// repo): after a key, Escape or command refusal of that pane was warned, the
+// hinted line is not printed.
+func (o *Owned) warnRefusal(ctx context.Context, pane string, err error) {
+	var other *OtherRepoError
+	if o.hint == nil || !errors.As(err, &other) {
+		o.warnOnce(pane, err)
+		return
+	}
+	o.warnText(pane, func() string { return err.Error() + o.hint(ctx, other) })
 }
 
 // guard runs the owner check for a send and reports a refusal once per
@@ -240,13 +281,18 @@ func (o *Owned) guard(ctx context.Context, pane string) error {
 // warnOnce passes one line for a refused pane to warn, the first time this
 // process refuses that (pane, repo).
 func (o *Owned) warnOnce(pane string, err error) {
+	o.warnText(pane, err.Error)
+}
+
+// warnText is warnOnce with the refusal's text built only when it is warned.
+func (o *Owned) warnText(pane string, text func() string) {
 	if o.warn == nil {
 		return
 	}
 	if _, dup := ownerWarned.LoadOrStore(pane+"\x00"+o.repo, true); dup {
 		return
 	}
-	o.warn(fmt.Sprintf("%v; nothing is typed into it", err))
+	o.warn(text() + "; nothing is typed into it")
 }
 
 // Prompt is Send that returns only the error: a queued message is nil. A seat
@@ -281,18 +327,18 @@ func (o *Owned) Send(ctx context.Context, pane, text string) (Result, error) {
 // Prompt and Notify edges. A pane admitted as a shared seat gets its tag before
 // the text, so a queued row carries it too.
 func (o *Owned) send(ctx context.Context, pane, text string, route bool) (Result, error) {
-	tag, err := o.admitMessage(ctx, pane)
+	tag, seat, home, err := o.admitMessage(ctx, pane)
 	if err != nil {
 		return Sent, err
 	}
 	text = tag + text
-	seat := ""
-	if o.queue != nil && o.seatOf != nil {
-		seat = o.seatOf(pane)
+	if o.queue == nil {
+		seat = ""
 	}
 	if seat != "" {
 		if o.hold != nil {
-			if o.hold(seat) {
+			// A shared seat also waits while its own repository refreshes it.
+			if o.hold(ctx, seat, "") || (home != "" && o.hold(ctx, seat, home)) {
 				if _, err := o.enqueue(pane, seat, text); err != nil {
 					return Sent, err
 				}
@@ -352,12 +398,21 @@ func (o *Owned) send(ctx context.Context, pane, text string, route bool) (Result
 // A shared seat pane takes only a text that already starts with its tag: a
 // row an admitted send or QueueMessage queued. Deliver adds no tag, and every
 // other text (the refresher's wrap request, /clear and continue line) is
-// refused with Owns's error.
+// refused with Owns's error. While the pane's own repository refreshes that
+// seat, the row is refused and waits; the typed rest has seathold.MaxSend.
 func (o *Owned) Deliver(ctx context.Context, pane, text string) error {
-	tag, shared, err := o.admission(ctx, pane)
-	if err != nil && !(shared && strings.HasPrefix(text, tag)) {
-		o.warnOnce(pane, err)
+	tag, seat, home, err := o.admission(ctx, pane)
+	if err != nil && !(home != "" && strings.HasPrefix(text, tag)) {
+		o.warnRefusal(ctx, pane, err)
 		return err
+	}
+	if home != "" && o.hold != nil {
+		if o.hold(ctx, seat, home) {
+			return fmt.Errorf("pane %s: %s refreshes its %s seat; the line waits", pane, home, seat)
+		}
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, seathold.MaxSend)
+		defer cancel()
 	}
 	return o.Client.Prompt(ctx, pane, text)
 }
@@ -378,14 +433,13 @@ func (o *Owned) enqueue(pane, seat, text string) (Result, error) {
 // enqueued exactly once, and a failed enqueue is returned. QueueMessage never
 // calls Prompt, Send, the seat route or the input guard.
 func (o *Owned) QueueMessage(ctx context.Context, pane, text string) error {
-	tag, err := o.admitMessage(ctx, pane)
+	tag, seat, _, err := o.admitMessage(ctx, pane)
 	if err != nil {
 		return err
 	}
 	if o.queue == nil || o.seatOf == nil {
 		return fmt.Errorf("pane queue: no queue is configured")
 	}
-	seat := o.seatOf(pane)
 	if seat == "" {
 		return fmt.Errorf("pane queue: pane %s is not a configured seat", pane)
 	}

@@ -20,7 +20,6 @@ import (
 	"github.com/mfh7/anjir/v2/internal/inputline"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/quota"
-	"github.com/mfh7/anjir/v2/internal/seathold"
 	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
 
@@ -506,15 +505,8 @@ func (a *App) queuedClient(c *herdr.Client, repo string) *herdr.Owned {
 	// A seat pane another repository shares with this one takes its messages,
 	// tagged; keys, Escape and commands stay with the pane's own repository.
 	o.SetShared(sharedSeat(repo))
-	o.SetHold(func(seat string) bool {
-		l, err := openTurnLedger(repo)
-		if err != nil || l == nil {
-			return false
-		}
-		defer l.Close()
-		held, err := seathold.Held(l, seat, time.Now())
-		return err == nil && held
-	})
+	o.SetSharedHint(servesHint)
+	o.SetHold(seatHold(repo))
 	return o
 }
 

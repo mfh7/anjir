@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/mfh7/anjir/v2/internal/herdr"
+	"github.com/mfh7/anjir/v2/internal/seathold"
 )
 
 // servesKey is the local setting of a repository whose seat panes also serve
@@ -60,25 +62,20 @@ func servesValue(value string) (string, error) {
 // The tag is "[<base of B>] ". A missing or unreadable ledger or setting and a
 // done ctx refuse (fail closed). The reads leave both ledgers untouched.
 func sharedSeat(repo string) herdr.SharedSeat {
-	return func(ctx context.Context, pane string, refused *herdr.OtherRepoError) (string, bool) {
+	return func(ctx context.Context, pane string, refused *herdr.OtherRepoError) (string, string, bool) {
 		b, ok := sharedSettings(ctx, repo, managerPaneKey, architectPaneKey)
 		if !ok || (b[managerPaneKey] == pane) == (b[architectPaneKey] == pane) {
-			return "", false
+			return "", "", false
 		}
-		key := managerPaneKey
+		key, seat := managerPaneKey, "manager"
 		if b[architectPaneKey] == pane {
-			key = architectPaneKey
+			key, seat = architectPaneKey, "architect"
 		}
 		h, ok := sharedSettings(ctx, refused.Got, key, servesKey)
-		if !ok || h[key] != pane {
-			return "", false
+		if !ok || h[key] != pane || !servesLists(h[servesKey], refused.Want) {
+			return "", "", false
 		}
-		for _, e := range strings.Split(h[servesKey], ",") {
-			if e != "" && sameResolved(e, refused.Want) {
-				return sharedTag(refused.Want), true
-			}
-		}
-		return "", false
+		return sharedTag(refused.Want), seat, true
 	}
 }
 
@@ -86,6 +83,84 @@ func sharedSeat(repo string) herdr.SharedSeat {
 // whose main worktree is main: "[<base of main>] ".
 func sharedTag(main string) string {
 	return "[" + filepath.Base(main) + "] "
+}
+
+// servesLists reports whether an entry of a serves value resolves to repo; an
+// entry that no longer resolves is skipped.
+func servesLists(serves, repo string) bool {
+	for _, e := range strings.Split(serves, ",") {
+		if e != "" && sameResolved(e, repo) {
+			return true
+		}
+	}
+	return false
+}
+
+// servesHint is the text added to a refusal of a pane of another repository H
+// when H's serves lists no entry that resolves to B, the repository that sends
+// (H without a ledger lists none): " (<H> does not list <B> in serves)". It is
+// empty when H lists B, so the refusal has another cause, and when H's ledger
+// cannot be read or ctx is done.
+func servesHint(ctx context.Context, refused *herdr.OtherRepoError) string {
+	if ctx.Err() != nil {
+		return ""
+	}
+	l, err := openTurnLedger(refused.Got)
+	if err != nil {
+		return ""
+	}
+	serves := ""
+	if l != nil {
+		defer l.Close()
+		if serves, _, err = l.Setting(servesKey); err != nil || ctx.Err() != nil {
+			return ""
+		}
+	}
+	if servesLists(serves, refused.Want) {
+		return ""
+	}
+	return fmt.Sprintf(" (%s does not list %s in serves)", refused.Got, refused.Want)
+}
+
+// seatHold is the hold check of repo's client. An empty home is repo's own
+// refresh hold: a hold that cannot be read is not held. A non-empty home is the
+// repository of a shared seat: a done ctx, a missing or unreadable ledger and a
+// malformed hold (homeHeld) count as held, so the line waits.
+func seatHold(repo string) func(ctx context.Context, seat, home string) bool {
+	return func(ctx context.Context, seat, home string) bool {
+		if home == "" {
+			l, err := openTurnLedger(repo)
+			if err != nil || l == nil {
+				return false
+			}
+			defer l.Close()
+			held, err := seathold.Held(l, seat, time.Now())
+			return err == nil && held
+		}
+		v, ok := sharedSettings(ctx, home, seathold.Keys(seat)...)
+		return !ok || homeHeld(v, seat, time.Now())
+	}
+}
+
+// homeHeld is seathold.HeldFrom for the repository of a shared seat, where a
+// malformed hold counts as held: a state none of the refresher's, a
+// wrap-requested or cleared state without a since, or a since that does not
+// parse.
+func homeHeld(v map[string]string, seat string, now time.Time) bool {
+	state, since := v[seathold.StateKey(seat)], v[seathold.SinceKey(seat)]
+	switch state {
+	case "", "normal", "stuck":
+	case seathold.StateWrapRequested, seathold.StateCleared:
+		if since == "" {
+			return true
+		}
+	default:
+		return true
+	}
+	if _, err := time.Parse(time.RFC3339Nano, since); since != "" && err != nil {
+		return true
+	}
+	return seathold.HeldFrom(v, seat, now)
 }
 
 // sharedSettings reads keys from repo's ledger in one query (ledger.Settings, one

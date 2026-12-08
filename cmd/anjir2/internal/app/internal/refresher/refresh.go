@@ -65,6 +65,9 @@ type Ledger interface {
 
 // Panes is what the refresher needs from herdr.
 type Panes interface {
+	// Owns is the strict owner check of a pane (herdr.Owned.Owns); it types
+	// nothing.
+	Owns(ctx context.Context, pane string) error
 	PaneSession(ctx context.Context, pane string) (herdr.PaneSession, error)
 	ReadANSI(ctx context.Context, pane string, lines int) (string, error)
 	Prompt(ctx context.Context, pane, text string) error
@@ -139,8 +142,12 @@ type refreshSeat struct {
 }
 
 // Tick runs one refresh pass for the manager and architect seats. A seat whose
-// pane is unset is skipped. Both seats run even when one fails; the errors are
-// joined and returned. Each returned error is a warning to the watchdog.
+// pane is unset is skipped, and so is a seat whose pane is in another
+// repository, such as a seat that repository shares with this one: only the
+// pane's own repository refreshes it, with no line here, and the other seat's
+// notice goes to the user without a line to that pane. Both seats run even
+// when one fails; the errors are joined and returned. Each returned error is a
+// warning to the watchdog.
 func (r *Refresher) Tick(ctx context.Context) error {
 	cfg, err := r.readConfig()
 	if err != nil {
@@ -163,11 +170,31 @@ func (r *Refresher) Tick(ctx context.Context) error {
 		return err
 	}
 	seats := []refreshSeat{{name: "manager", pane: mgr}, {name: "architect", pane: arch}}
+	foreign := make([]bool, len(seats))
 	for i, s := range seats {
 		if s.pane == "" {
 			continue
 		}
-		if err := r.tickSeat(ctx, s, seats[1-i], cfg); err != nil {
+		var other *herdr.OtherRepoError
+		if errors.As(r.panes.Owns(ctx, s.pane), &other) {
+			foreign[i] = true
+		}
+	}
+	for i, s := range seats {
+		if s.pane == "" {
+			continue
+		}
+		if foreign[i] {
+			delete(r.idleSince, s.pane)
+			continue
+		}
+		peer := seats[1-i]
+		if foreign[1-i] {
+			// A notice still reaches the user; the foreign pane is neither
+			// read nor typed into by this repository.
+			peer = refreshSeat{name: peer.name}
+		}
+		if err := r.tickSeat(ctx, s, peer, cfg); err != nil {
 			errs = append(errs, err)
 		}
 	}
