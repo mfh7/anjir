@@ -200,3 +200,29 @@ func TestSharedSeatHoldAndHint(t *testing.T) {
 		t.Errorf("SendKeys then Prompt = %v, warned %q; want only the key's refusal, without the hint", err, *warnings)
 	}
 }
+
+// TestOwnedSharedHome: SharedHome names the pane's repository only for a pane
+// the shared-seat check admits with a tag; an own pane, another owner error,
+// an Owned without the check and a pane the check refuses get none.
+func TestOwnedSharedHome(t *testing.T) {
+	ctx := context.Background()
+	o, f, _, _, _ := sharedSeatFixture(t, "[b] ", true)
+	refused := o.Owns(ctx, "mgr")
+	for _, c := range []struct {
+		err  error
+		want string
+	}{{refused, f.cwd}, {nil, ""}, {errors.New("pane owner: pane mgr reports no cwd"), ""}} {
+		if got := o.SharedHome(ctx, "mgr", c.err); got != c.want {
+			t.Errorf("SharedHome(%v) = %q, want %q", c.err, got, c.want)
+		}
+	}
+	if got := (&Owned{}).SharedHome(ctx, "mgr", refused); got != "" {
+		t.Errorf("SharedHome without a shared-seat check = %q, want none", got)
+	}
+	for _, ok := range []bool{true, false} {
+		o, _, _, _, _ = sharedSeatFixture(t, map[bool]string{true: "", false: "[b] "}[ok], ok)
+		if got := o.SharedHome(ctx, "mgr", o.Owns(ctx, "mgr")); got != "" {
+			t.Errorf("SharedHome of a pane the check does not admit (ok %v) = %q, want none", ok, got)
+		}
+	}
+}

@@ -77,7 +77,7 @@ func TestRunLabelsManagerPane(t *testing.T) {
 	}
 	t.Cleanup(func() { l.Close() })
 
-	if err := a.rememberManagerPane(context.Background(), a.herdrClient(repo), l, repo, "m1"); err != nil {
+	if _, err := a.rememberManagerPane(context.Background(), a.herdrClient(repo), l, repo, "m1"); err != nil {
 		t.Fatalf("rememberManagerPane: %v", err)
 	}
 	if got, _, err := l.Setting(managerPaneKey); err != nil || got != "m1" {
@@ -189,7 +189,7 @@ func TestSeatLabelRenameFailureWarns(t *testing.T) {
 		}
 		t.Cleanup(func() { l.Close() })
 
-		if err := a.rememberManagerPane(context.Background(), a.herdrClient(repo), l, repo, "m1"); err != nil {
+		if _, err := a.rememberManagerPane(context.Background(), a.herdrClient(repo), l, repo, "m1"); err != nil {
 			t.Fatalf("rememberManagerPane: %v", err)
 		}
 		if got, _, err := l.Setting(managerPaneKey); err != nil || got != "m1" {

@@ -61,6 +61,21 @@ func (o *Owned) SetSharedHint(hint func(ctx context.Context, refused *OtherRepoE
 	o.hint = hint
 }
 
+// SharedHome reports the repository that shares pane with this one as a seat:
+// the main worktree of the pane's directory when err is Owns's refusal of pane
+// as another repository's and SetShared's check admits it, else "". It types
+// nothing.
+func (o *Owned) SharedHome(ctx context.Context, pane string, err error) string {
+	var other *OtherRepoError
+	if o.shared == nil || !errors.As(err, &other) {
+		return ""
+	}
+	if tag, _, ok := o.shared(ctx, pane, other); !ok || tag == "" {
+		return ""
+	}
+	return other.Got
+}
+
 // PaneQueue stores the messages a seat pane could not take. Pending reports
 // how many messages of the pane wait.
 type PaneQueue interface {

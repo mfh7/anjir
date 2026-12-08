@@ -122,13 +122,8 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 	// A brief-only run may start from another seat's pane (brief check
 	// --review), so it leaves the stored manager pane as it is.
 	if pane := os.Getenv("HERDR_PANE_ID"); pane != "" && !req.BriefOnly {
-		if err := a.rememberManagerPane(ctx, hc, l, repo, pane); err != nil {
+		if err := a.adoptManagerPane(ctx, hc, l, repo, pane); err != nil {
 			return "", err
-		}
-		// The pane that was just stored is the architect's anchor; the stack
-		// runs before the board opens, so the board never splits it.
-		if hc.StackPane != "" {
-			a.stackBelow(ctx, hc, pane, hc.StackPane)
 		}
 	}
 
@@ -207,24 +202,48 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 	return id, err
 }
 
+// adoptManagerPane stores pane as manager.pane and stacks the architect under
+// it, before the board opens, so the board never splits it. A refused store
+// prints its one line and stacks nothing; an architect pane that is the stored
+// pane itself has nothing to stack.
+func (a *App) adoptManagerPane(ctx context.Context, hc *herdr.Owned, l *ledger.Ledger, repo, pane string) error {
+	stored, err := a.rememberManagerPane(ctx, hc, l, repo, pane)
+	if err == nil && stored && hc.StackPane != "" && hc.StackPane != pane {
+		a.stackBelow(ctx, hc, pane, hc.StackPane)
+	}
+	return err
+}
+
 // rememberManagerPane stores pane as manager.pane, so the watchdog and the
 // seat readers find the manager. The pane is stored only when it belongs to
-// the repository (hc.Owns, the same check every send passes); otherwise the
-// setting stays as it was and one line on stderr says why. A failed store is
-// an error. A stored pane gets the seat label "manager"; the label
-// is cosmetic, so a failed rename is one line on stderr and nothing more.
-func (a *App) rememberManagerPane(ctx context.Context, hc *herdr.Owned, l *ledger.Ledger, repo, pane string) error {
-	if err := hc.Owns(ctx, pane); err != nil {
+// the repository (hc.Owns, the same check every send passes) or its own
+// repository shares it as its manager (servedSeat); otherwise the setting
+// stays as it was and one line on stderr says why; a ctx done before the store
+// stores nothing. stored reports the store; a failed store is an error. A
+// stored own pane gets the seat label "manager"; the label is cosmetic, so a
+// failed rename is one line on stderr and nothing more.
+func (a *App) rememberManagerPane(ctx context.Context, hc *herdr.Owned, l *ledger.Ledger, repo, pane string) (stored bool, err error) {
+	err = hc.Owns(ctx, pane)
+	var other *herdr.OtherRepoError
+	shared := errors.As(err, &other) && servedSeat(ctx, other, managerPaneKey, pane)
+	if err != nil && !shared {
+		fmt.Fprintf(a.stderr(), "anjir2: manager.pane not stored: %v%s\n", err, refusalHint(ctx, err))
+		return false, nil
+	}
+	if err := ctx.Err(); err != nil {
 		fmt.Fprintf(a.stderr(), "anjir2: manager.pane not stored: %v\n", err)
-		return nil
+		return false, nil
 	}
 	if err := l.SetSetting(managerPaneKey, pane); err != nil {
-		return fmt.Errorf("store manager pane: %w", err)
+		return false, fmt.Errorf("store manager pane: %w", err)
+	}
+	if shared {
+		return true, nil
 	}
 	if err := hc.Rename(ctx, pane, "manager"); err != nil {
 		fmt.Fprintf(a.stderr(), "anjir2: manager pane not labelled: %v\n", err)
 	}
-	return nil
+	return true, nil
 }
 
 // stackBelow moves architect under manager, so the architect sits under the
@@ -232,7 +251,8 @@ func (a *App) rememberManagerPane(ctx context.Context, hc *herdr.Owned, l *ledge
 // column to themselves. Both panes must belong to the repository first, so a
 // stack never moves a pane of another repository. The stack has its own bound:
 // the caller goes on whatever happens. A failure is one stderr line and
-// nothing more; no pane is closed and nothing is retried.
+// nothing more; no pane is closed and nothing is retried. A shared seat pane is
+// skipped with no line.
 func (a *App) stackBelow(ctx context.Context, hc *herdr.Owned, manager, architect string) {
 	if manager == "" || architect == "" {
 		return
@@ -241,7 +261,9 @@ func (a *App) stackBelow(ctx context.Context, hc *herdr.Owned, manager, architec
 	defer cancel()
 	for _, pane := range []string{manager, architect} {
 		if err := hc.Owns(sctx, pane); err != nil {
-			fmt.Fprintf(a.stderr(), "anjir2: architect pane not stacked: %v\n", err)
+			if hc.SharedHome(sctx, pane, err) == "" {
+				fmt.Fprintf(a.stderr(), "anjir2: architect pane not stacked: %v\n", err)
+			}
 			return
 		}
 	}

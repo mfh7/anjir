@@ -63,7 +63,7 @@ func TestRememberManagerPaneStoresOnlyAnOwnPane(t *testing.T) {
 			var stderr bytes.Buffer
 			a := New(Opts{Herdr: storeRunner{cwd: c.cwd, notFound: c.notFound, t: t}, Stderr: &stderr})
 
-			if err := a.rememberManagerPane(ctx, a.herdrClient(repo), l, repo, "new-pane"); err != nil {
+			if _, err := a.rememberManagerPane(ctx, a.herdrClient(repo), l, repo, "new-pane"); err != nil {
 				t.Fatalf("rememberManagerPane: %v", err)
 			}
 			got, _, err := l.Setting(managerPaneKey)

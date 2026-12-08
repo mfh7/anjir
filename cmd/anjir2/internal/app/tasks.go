@@ -255,10 +255,11 @@ const seatLabelTimeout = 10 * time.Second
 // an actor it sets must be an actor the project defines. The watchdog setting
 // must be one of on, dry-run or off. A key outside seat.* must be one of
 // SettingKeys; every other key is refused (checkSettingKey). A
-// non-empty architect.pane gets the seat label "architect" when
-// the pane belongs to the repository; the store stands and one line on stderr
-// says why when it does not. serves is stored with each entry resolved to its
-// main worktree.
+// non-empty architect.pane or manager.pane gets the seat label "architect" or
+// "manager" when the pane belongs to the repository; the store stands and one
+// line on stderr says why when it does not, except for a seat pane another
+// repository shares with this one, which keeps its own label with no line.
+// serves is stored with each entry resolved to its main worktree.
 func (a *App) Set(repo, key, value string) error {
 	if err := a.checkSet(repo, key, value); err != nil {
 		return err
@@ -278,7 +279,8 @@ func (a *App) Set(repo, key, value string) error {
 	if err := l.SetSetting(key, value); err != nil {
 		return err
 	}
-	if key != architectPaneKey || value == "" {
+	label := map[string]string{architectPaneKey: "architect", managerPaneKey: "manager"}[key]
+	if label == "" || value == "" {
 		return nil
 	}
 	// Set has no context, so the label and the stack get their own short one.
@@ -286,15 +288,19 @@ func (a *App) Set(repo, key, value string) error {
 	defer cancel()
 	hc := a.herdrClient(repo)
 	if err := hc.Owns(ctx, value); err != nil {
-		fmt.Fprintf(a.stderr(), "anjir2: architect pane not labelled: %v\n", err)
+		if hc.SharedHome(ctx, value, err) == "" {
+			fmt.Fprintf(a.stderr(), "anjir2: %s pane not labelled: %v%s\n", label, err, refusalHint(ctx, err))
+		}
 		return nil
 	}
-	if err := hc.Rename(ctx, value, "architect"); err != nil {
-		fmt.Fprintf(a.stderr(), "anjir2: architect pane not labelled: %v\n", err)
+	if err := hc.Rename(ctx, value, label); err != nil {
+		fmt.Fprintf(a.stderr(), "anjir2: %s pane not labelled: %v\n", label, err)
 	}
 	// The architect belongs under the manager. Without a stored manager pane
 	// there is nowhere to put it: the first anjir2 run stacks it.
-	a.stackArchitectPane(ctx, hc, l, value)
+	if key == architectPaneKey {
+		a.stackArchitectPane(ctx, hc, l, value)
+	}
 	return nil
 }
 
@@ -327,9 +333,9 @@ func (a *App) checkSet(repo, key, value string) error {
 			return watchdog.InvalidModeError(value)
 		}
 	}
-	if key == architectPaneKey {
+	if key == architectPaneKey || key == managerPaneKey {
 		if value != "" && strings.IndexFunc(value, unicode.IsSpace) >= 0 {
-			return fmt.Errorf("architect.pane value %q contains whitespace; pane ids have no whitespace", value)
+			return fmt.Errorf("%s value %q contains whitespace; pane ids have no whitespace", key, value)
 		}
 	}
 	return nil

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -71,8 +72,7 @@ func sharedSeat(repo string) herdr.SharedSeat {
 		if b[architectPaneKey] == pane {
 			key, seat = architectPaneKey, "architect"
 		}
-		h, ok := sharedSettings(ctx, refused.Got, key, servesKey)
-		if !ok || h[key] != pane || !servesLists(h[servesKey], refused.Want) {
+		if !servedSeat(ctx, refused, key, pane) {
 			return "", "", false
 		}
 		return sharedTag(refused.Want), seat, true
@@ -83,6 +83,14 @@ func sharedSeat(repo string) herdr.SharedSeat {
 // whose main worktree is main: "[<base of main>] ".
 func sharedTag(main string) string {
 	return "[" + filepath.Base(main) + "] "
+}
+
+// servedSeat is rules 2 and 3 of sharedSeat for the seat setting key: H, the
+// repository of the refused pane, names pane as that seat, and an entry of H's
+// serves resolves to B, the repository that sends; both read in one snapshot.
+func servedSeat(ctx context.Context, refused *herdr.OtherRepoError, key, pane string) bool {
+	h, ok := sharedSettings(ctx, refused.Got, key, servesKey)
+	return ok && h[key] == pane && servesLists(h[servesKey], refused.Want)
 }
 
 // servesLists reports whether an entry of a serves value resolves to repo; an
@@ -120,6 +128,16 @@ func servesHint(ctx context.Context, refused *herdr.OtherRepoError) string {
 		return ""
 	}
 	return fmt.Sprintf(" (%s does not list %s in serves)", refused.Got, refused.Want)
+}
+
+// refusalHint is servesHint for err when it is the owner check's refusal of a
+// pane of another repository, else "".
+func refusalHint(ctx context.Context, err error) string {
+	var other *herdr.OtherRepoError
+	if !errors.As(err, &other) {
+		return ""
+	}
+	return servesHint(ctx, other)
 }
 
 // seatHold is the hold check of repo's client. An empty home is repo's own

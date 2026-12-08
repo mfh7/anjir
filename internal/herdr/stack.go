@@ -155,7 +155,9 @@ func (c *Client) stackColumn(ctx context.Context) {
 	}
 	sctx, cancel := context.WithTimeout(ctx, c.StackBound())
 	defer cancel()
-	if err := c.StackCheck(sctx, c.StackPane); err != nil {
+	// Neither the moved pane nor the anchor may be another repository's, such
+	// as a manager pane that repository shares with this one.
+	if c.StackCheck(sctx, c.WorkerColumn) != nil || c.StackCheck(sctx, c.StackPane) != nil {
 		return
 	}
 	moved := c.StackPane

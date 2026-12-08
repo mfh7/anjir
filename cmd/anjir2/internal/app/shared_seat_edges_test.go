@@ -15,6 +15,111 @@ import (
 	"github.com/mfh7/anjir/v2/internal/seathold"
 )
 
+// TestRunStoresSharedManagerPane: run stores and stacks only what a shares,
+// prints at most one line, and stores nothing once its ctx is done.
+func TestRunStoresSharedManagerPane(t *testing.T) {
+	shared := func(b string) map[string]string { return map[string]string{managerPaneKey: "mgr", servesKey: b} }
+	adopt := func(t *testing.T, ctx context.Context, arch string, aSet func(string) map[string]string) (string, string, []string) {
+		app, r, a, b := sharedFixture(t, map[string]string{managerPaneKey: "old", architectPaneKey: arch})
+		turnSettings(t, a, aSet(b))
+		l, err := ledgerFor(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer l.Close()
+		hc := app.herdrClient(b)
+		hc.StackPane = arch
+		if err := app.adoptManagerPane(ctx, hc, l, b, "mgr"); err != nil {
+			t.Fatal(err)
+		}
+		got, _, _ := l.Setting(managerPaneKey)
+		line := strings.NewReplacer(a, "A", b, "B").Replace(app.opts.Stderr.(*bytes.Buffer).String())
+		return got, line, r.typed
+	}
+	refused := "anjir2: manager.pane not stored: pane owner: pane mgr is in A, not in repo B"
+	for _, c := range []struct {
+		name, arch string
+		aSet       func(string) map[string]string
+		stored     string
+		line       string
+	}{
+		{"shared", "arch", shared, "mgr", ""},
+		{"architect is the stored pane", "mgr", shared, "mgr", ""},
+		{"unlisted", "arch", func(string) map[string]string { return map[string]string{managerPaneKey: "mgr"} }, "old",
+			refused + " (A does not list B in serves)\n"},
+		{"other seat", "arch", func(b string) map[string]string { return map[string]string{architectPaneKey: "mgr", servesKey: b} }, "old",
+			refused + "\n"},
+	} {
+		if got, line, typed := adopt(t, context.Background(), c.arch, c.aSet); got != c.stored || line != c.line || len(typed) != 0 {
+			t.Errorf("%s: manager.pane %q, stderr %q, herdr %q; want %q, %q and no label or stack", c.name, got, line, typed, c.stored, c.line)
+		}
+	}
+	// Count the ctx checks of a store, then end the ctx at the last one, the
+	// check right before the store.
+	probe := &doneFrom{Context: context.Background()}
+	adopt(t, probe, "", shared)
+	done := &doneFrom{Context: context.Background(), from: probe.calls}
+	if got, line, _ := adopt(t, done, "", shared); got != "old" || line != "anjir2: manager.pane not stored: context canceled\n" {
+		t.Errorf("a ctx done before the store: manager.pane %q, stderr %q; want the old value and one line", got, line)
+	}
+}
+
+// doneFrom is a ctx whose Err is context.Canceled from its from-th call on (0:
+// never); calls counts the calls.
+type doneFrom struct {
+	context.Context
+	calls, from int
+}
+
+func (c *doneFrom) Err() error {
+	c.calls++
+	if c.from > 0 && c.calls >= c.from {
+		return context.Canceled
+	}
+	return nil
+}
+
+// TestSetSeatPaneShared: manager.pane is settable; a seat pane a shares with b
+// is stored with no label, no stack and no line, an own pane gets its label,
+// a pane a does not name as that seat prints today's line, a pane of an a that
+// does not list b gets the hint, and whitespace is refused.
+func TestSetSeatPaneShared(t *testing.T) {
+	app, r, a, b := sharedFixture(t, nil)
+	turnSettings(t, a, map[string]string{managerPaneKey: "mgr", architectPaneKey: "arch", servesKey: b})
+	for key, pane := range map[string]string{managerPaneKey: "mgr", architectPaneKey: "arch"} {
+		if err := app.Set(b, key, pane); err != nil {
+			t.Fatalf("Set %s: %v", key, err)
+		}
+		if got, _, _ := app.Get(b, key); got != pane {
+			t.Errorf("%s = %q, want %q", key, got, pane)
+		}
+	}
+	stderr := app.opts.Stderr.(*bytes.Buffer)
+	if stderr.Len() != 0 || len(r.typed) != 0 {
+		t.Fatalf("shared seats: stderr %q, herdr %q; want nothing", stderr, r.typed)
+	}
+	if err := app.Set(b, architectPaneKey, "lone"); err != nil {
+		t.Fatal(err)
+	}
+	turnSettings(t, a, map[string]string{servesKey: ""})
+	if err := app.Set(b, managerPaneKey, "mgr"); err != nil {
+		t.Fatal(err)
+	}
+	refused := "anjir2: %s pane not labelled: pane owner: pane %s is in " + a + ", not in repo " + b + "%s\n"
+	want := fmt.Sprintf(refused, "architect", "lone", "") + fmt.Sprintf(refused, "manager", "mgr", " ("+a+" does not list "+b+" in serves)")
+	if stderr.String() != want {
+		t.Errorf("stderr %q, want %q", stderr, want)
+	}
+	r.dir = b
+	before := stderr.String()
+	if err := app.Set(b, managerPaneKey, "own"); err != nil || !slices.Equal(r.typed, []string{"pane rename own manager"}) || stderr.String() != before {
+		t.Errorf("Set of an own manager pane = %v, herdr %q, stderr %q; want the label only", err, r.typed, stderr)
+	}
+	if err := app.Set(b, managerPaneKey, "m 1"); err == nil || err.Error() != `manager.pane value "m 1" contains whitespace; pane ids have no whitespace` {
+		t.Errorf("Set with whitespace = %v", err)
+	}
+}
+
 // TestSharedSeatRefusalHint: b's refused message to a pane of a, which lists
 // no serves, warns once with the hint naming serves; once a lists b, a refusal
 // with another cause (a pane a does not name as that seat) gets no hint.

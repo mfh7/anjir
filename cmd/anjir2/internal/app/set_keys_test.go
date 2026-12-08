@@ -10,7 +10,7 @@ import (
 )
 
 // wantSetKeys are the keys outside seat.* that anjir2 set takes.
-const wantSetKeys = "watchdog, board, architect.pane, claude.home, serves, worker.harness, worker.model, worker.effort, reviewer.harness, reviewer.model, reviewer.effort, refresh, refresh.gate, refresh.window, refresh.manager.window, refresh.architect.window"
+const wantSetKeys = "watchdog, board, architect.pane, manager.pane, claude.home, serves, worker.harness, worker.model, worker.effort, reviewer.harness, reviewer.model, reviewer.effort, refresh, refresh.gate, refresh.window, refresh.manager.window, refresh.architect.window"
 
 // storeRaw writes a setting straight to the ledger, as an older anjir2 or
 // anjir2's own state does, without the set check.
@@ -73,7 +73,7 @@ func TestUnsetRefusesLiveClaims(t *testing.T) {
 // with the list of keys set takes, and nothing is stored.
 func TestSetRefusesUnknownKey(t *testing.T) {
 	a, repo := setRepo(t)
-	for _, key := range []string{"min_free_disk_gb", "manager.pane", "refresh.coder.window", "worker.actor"} {
+	for _, key := range []string{"min_free_disk_gb", "board.pane", "refresh.coder.window", "worker.actor"} {
 		err := a.Set(repo, key, "10")
 		want := `unknown settings key "` + key + `": anjir2 set takes seat.<name>.<field> and ` + wantSetKeys + `; a key of .anjir2/project.toml goes in that file`
 		if err == nil || err.Error() != want {
@@ -89,7 +89,7 @@ func TestSetRefusesUnknownKey(t *testing.T) {
 func TestSetAcceptsEveryKnownKey(t *testing.T) {
 	a, repo := setRepo(t)
 	for key, value := range map[string]string{
-		"watchdog": "off", "board": "off", "architect.pane": "", "claude.home": "/tmp/h", "serves": "",
+		"watchdog": "off", "board": "off", "architect.pane": "", "manager.pane": "", "claude.home": "/tmp/h", "serves": "",
 		"worker.harness": "pi", "worker.model": "m", "worker.effort": "high",
 		"reviewer.harness": "pi", "reviewer.model": "m", "reviewer.effort": "high",
 		"refresh": "off", "refresh.gate": "30", "refresh.window": "1000",

@@ -232,7 +232,8 @@ func columnStackRunner() *stackRunner {
 
 // TestColumnOpenRestacks pins the stack after the split that opens the worker
 // column, for both callers, and its skip cases: a column that was already open,
-// a check that refuses, and no check at all leave the pane alone. A move that
+// a check that refuses the moved pane or the anchor (such as a manager pane
+// another repository shares), and no check at all leave the pane alone. A move that
 // returns a new id is kept on the client and told to StackMoved once.
 func TestColumnOpenRestacks(t *testing.T) {
 	t.Run("new pane", func(t *testing.T) {
@@ -290,6 +291,25 @@ func TestColumnOpenRestacks(t *testing.T) {
 		c.StackPane = "arch"
 		c.StackCheck = func(context.Context, string) error { return errors.New("another repository") }
 		if _, err := c.NewPane(context.Background(), "/tmp/w3"); err != nil {
+			t.Fatalf("NewPane: %v", err)
+		}
+		if moves := f.moveCalls(); len(moves) != 0 {
+			t.Fatalf("pane move calls = %v, want none", moves)
+		}
+	})
+
+	t.Run("anchor of another repository", func(t *testing.T) {
+		f := columnStackRunner()
+		c := New(f)
+		c.WorkerColumn = "manager"
+		c.StackPane = "arch"
+		c.StackCheck = func(_ context.Context, pane string) error {
+			if pane == "manager" {
+				return errors.New("another repository")
+			}
+			return nil
+		}
+		if _, err := c.NewPane(context.Background(), "/tmp/w3b"); err != nil {
 			t.Fatalf("NewPane: %v", err)
 		}
 		if moves := f.moveCalls(); len(moves) != 0 {

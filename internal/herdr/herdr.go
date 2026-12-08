@@ -45,8 +45,9 @@ type Client struct {
 	// stack it there, so the workers and the board keep the column to
 	// themselves. Empty means no stacking.
 	StackPane string
-	// StackCheck reports whether StackPane may be moved. A nil check, or one
-	// that refuses, leaves the pane where it is.
+	// StackCheck reports whether a pane may be moved or anchor a move; a
+	// column stack asks it of WorkerColumn and StackPane. A nil check, or one
+	// that refuses either pane, leaves the pane where it is.
 	StackCheck func(ctx context.Context, pane string) error
 	// StackMoved is called after a column stack gave StackPane a new id, with
 	// the id that was moved and the id it has now; the client has already set
