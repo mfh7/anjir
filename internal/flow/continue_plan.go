@@ -236,6 +236,9 @@ func stopRefusal(cause string, in ContinueInput) string {
 		}
 		return fmt.Sprintf("the last stop was a size stop; continue it only with --size-ok D-n, the user's or a delegate's yes to the question size: continue %s:", in.Task.ID)
 	}
+	if cause == causeUnset && VerificationStopped(in.Events) {
+		return "the last stop was a blocking verification; " + VerificationNext(in.Task.ID)
+	}
 	return fmt.Sprintf("the last stop was not an outside cause (cause: %s)", cause)
 }
 
