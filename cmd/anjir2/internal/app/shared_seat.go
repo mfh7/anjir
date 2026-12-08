@@ -75,11 +75,17 @@ func sharedSeat(repo string) herdr.SharedSeat {
 		}
 		for _, e := range strings.Split(h[servesKey], ",") {
 			if e != "" && sameResolved(e, refused.Want) {
-				return "[" + filepath.Base(refused.Want) + "] ", true
+				return sharedTag(refused.Want), true
 			}
 		}
 		return "", false
 	}
+}
+
+// sharedTag is the tag a shared seat puts before a message of the repository
+// whose main worktree is main: "[<base of main>] ".
+func sharedTag(main string) string {
+	return "[" + filepath.Base(main) + "] "
 }
 
 // sharedSettings reads keys from repo's ledger in one query (ledger.Settings, one

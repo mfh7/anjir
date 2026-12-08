@@ -9,10 +9,16 @@ import (
 // staleStopNotice answers whether a queued seat text is the stop notice of a
 // task that is no longer stopped, so the queue drain drops it instead of typing
 // it minutes late (D-566). An unknown id, a read error or any other text is not
-// stale: it is delivered as before.
-func staleStopNotice(l *ledger.Ledger) func(text string) bool {
+// stale: it is delivered as before. repo is the repository whose queue the
+// drain reads, the one whose shared seat wrote the tag; its tag is read once,
+// and a repository that does not resolve reads untagged notices only.
+func staleStopNotice(l *ledger.Ledger, repo string) func(text string) bool {
+	tag := ""
+	if main, err := mainWorktree(repo); err == nil {
+		tag = sharedTag(main)
+	}
 	return func(text string) bool {
-		id, ok := stopNoticeTask(text)
+		id, ok := stopNoticeTask(text, tag)
 		if !ok {
 			return false
 		}
@@ -25,28 +31,12 @@ func staleStopNotice(l *ledger.Ledger) func(text string) bool {
 }
 
 // stopNoticeTask reads the task id of a stop notice, which starts
-// "anjir2: <id> stopped: " (notification in notify.go), after the
-// "[<repository>] " tag of a shared seat (sharedSeat). Only that prefix is
-// read: the rest of an outside stop is rewritten with its next step
-// (outsideStopText), so the tail is no key.
-//
-// The tag names the sending repository by a directory base, and a base may
-// hold "] ", so the notice behind the tag decides where the tag ends. The
-// drain has the sending repository's ledger but not its path.
-func stopNoticeTask(text string) (string, bool) {
-	if !strings.HasPrefix(text, "[") {
-		return parseStopNotice(text)
-	}
-	for rest := text[1:]; ; {
-		i := strings.Index(rest, "] ")
-		if i < 0 {
-			return "", false
-		}
-		rest = rest[i+len("] "):]
-		if id, ok := parseStopNotice(rest); ok {
-			return id, true
-		}
-	}
+// "anjir2: <id> stopped: " (notification in notify.go), alone or after tag, the
+// exact tag of this repository's shared seat (sharedTag); an empty tag reads
+// untagged notices only. Only that prefix is read: the rest of an outside stop
+// is rewritten with its next step (outsideStopText), so the tail is no key.
+func stopNoticeTask(text, tag string) (string, bool) {
+	return parseStopNotice(strings.TrimPrefix(text, tag))
 }
 
 // parseStopNotice reads "anjir2: <id> stopped: " at the start of text.
