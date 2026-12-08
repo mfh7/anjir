@@ -25,10 +25,32 @@ func staleStopNotice(l *ledger.Ledger) func(text string) bool {
 }
 
 // stopNoticeTask reads the task id of a stop notice, which starts
-// "anjir2: <id> stopped: " (notification in notify.go). Only that prefix is
+// "anjir2: <id> stopped: " (notification in notify.go), after the
+// "[<repository>] " tag of a shared seat (sharedSeat). Only that prefix is
 // read: the rest of an outside stop is rewritten with its next step
 // (outsideStopText), so the tail is no key.
+//
+// The tag names the sending repository by a directory base, and a base may
+// hold "] ", so the notice behind the tag decides where the tag ends. The
+// drain has the sending repository's ledger but not its path.
 func stopNoticeTask(text string) (string, bool) {
+	if !strings.HasPrefix(text, "[") {
+		return parseStopNotice(text)
+	}
+	for rest := text[1:]; ; {
+		i := strings.Index(rest, "] ")
+		if i < 0 {
+			return "", false
+		}
+		rest = rest[i+len("] "):]
+		if id, ok := parseStopNotice(rest); ok {
+			return id, true
+		}
+	}
+}
+
+// parseStopNotice reads "anjir2: <id> stopped: " at the start of text.
+func parseStopNotice(text string) (string, bool) {
 	rest, ok := strings.CutPrefix(text, "anjir2: ")
 	if !ok {
 		return "", false

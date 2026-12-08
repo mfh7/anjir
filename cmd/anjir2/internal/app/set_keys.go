@@ -18,11 +18,12 @@ const applyLockSettingKey = "apply"
 
 // SettingKeys are the keys outside seat.* that anjir2 set takes, each from the
 // constant its reader uses: the watchdog mode, the board switch, the
-// architect pane, the Claude home, the legacy worker.* and reviewer.* lane
-// keys (lanekeys.KeysOf) and the refresher's keys. Every other key in the
+// architect pane, the Claude home, the repositories the seat panes serve, the
+// legacy worker.* and reviewer.* lane keys (lanekeys.KeysOf) and the
+// refresher's keys. Every other key in the
 // settings table is state that anjir2 writes by itself.
 func SettingKeys(p config.Project) []string {
-	keys := []string{watchdogSettingKey, boardSettingKey, architectPaneKey, claudeHomeKey}
+	keys := []string{watchdogSettingKey, boardSettingKey, architectPaneKey, claudeHomeKey, servesKey}
 	for _, seat := range []string{p.Role(config.RoleWriter), p.Role(config.RoleReviewer)} {
 		k := lanekeys.KeysOf(p, seat, "")
 		for _, key := range slices.Concat(k.Harness, k.Model, k.Effort, k.Actor) {

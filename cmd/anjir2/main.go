@@ -84,7 +84,7 @@ Commands:
                              is the Claude profile folder that a claude pane of that seat runs with
                              CLAUDE_CONFIG_DIR (empty = the pane's own environment);
                              only a seat that writes or reviews has it; the other keys are watchdog,
-                             board, architect.pane, claude.home, the six old keys above, refresh,
+                             board, architect.pane, claude.home, serves, the six old keys above, refresh,
                              refresh.gate, refresh.window, refresh.manager.window and refresh.architect.window;
                              any other key is refused (a project.toml key goes in that file)
   get <key>                  print a setting

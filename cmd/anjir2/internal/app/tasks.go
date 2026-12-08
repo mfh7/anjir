@@ -257,10 +257,18 @@ const seatLabelTimeout = 10 * time.Second
 // SettingKeys; every other key is refused (checkSettingKey). A
 // non-empty architect.pane gets the seat label "architect" when
 // the pane belongs to the repository; the store stands and one line on stderr
-// says why when it does not.
+// says why when it does not. serves is stored with each entry resolved to its
+// main worktree.
 func (a *App) Set(repo, key, value string) error {
 	if err := a.checkSet(repo, key, value); err != nil {
 		return err
+	}
+	if key == servesKey {
+		v, err := servesValue(value)
+		if err != nil {
+			return err
+		}
+		value = v
 	}
 	l, err := ledgerFor(repo)
 	if err != nil {

@@ -503,6 +503,9 @@ func (a *App) queuedClient(c *herdr.Client, repo string) *herdr.Owned {
 	o.SetQueue(q, q.seatOf)
 	o.SetInputGuard(paneInputClear(c))
 	o.SetSeatRoute(a.seatRoute(o))
+	// A seat pane another repository shares with this one takes its messages,
+	// tagged; keys, Escape and commands stay with the pane's own repository.
+	o.SetShared(sharedSeat(repo))
 	o.SetHold(func(seat string) bool {
 		l, err := openTurnLedger(repo)
 		if err != nil || l == nil {

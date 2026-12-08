@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/mfh7/anjir/v2/internal/seathold"
@@ -16,7 +17,9 @@ import (
 // Owns: the pane must belong to the repository, or nothing is typed and the
 // call returns the error. Reads (Read, ReadANSI, PaneState, PaneSession) are
 // not checked. NewBoardPane is gated too: the pane it splits from and the new
-// pane are checked before anything is split or typed.
+// pane are checked before anything is split or typed. The message methods
+// (Prompt, Notify, Send, Deliver, QueueMessage) call Admit instead, which also
+// admits a seat pane another repository shares (SetShared).
 type Owned struct {
 	*Client
 	repo    string
@@ -31,6 +34,20 @@ type Owned struct {
 	// seatRoute tries the native delivery of a seat pane; nil means every
 	// message is typed.
 	seatRoute SeatRoute
+	// shared admits a message to a seat pane of another repository; nil
+	// admits none.
+	shared SharedSeat
+}
+
+// SharedSeat reports whether a message may go to pane although Owns refused it
+// as another repository's (refused names both main worktrees), and the tag put
+// before every admitted message. It must not type into the pane.
+type SharedSeat func(ctx context.Context, pane string, refused *OtherRepoError) (tag string, ok bool)
+
+// SetShared gives o the shared-seat check. Without it, Admit is Owns and every
+// refusal stays as before.
+func (o *Owned) SetShared(shared SharedSeat) {
+	o.shared = shared
 }
 
 // PaneQueue stores the messages a seat pane could not take. Pending reports
@@ -175,6 +192,41 @@ func sameDir(a, b string) (bool, error) {
 	return filepath.Clean(ra) == filepath.Clean(rb), nil
 }
 
+// Admit is the owner check of a message: an own pane is admitted with no tag;
+// a pane Owns refuses as another repository's is admitted, with the tag of
+// SetShared's check, when that check takes it; every other refusal is Owns's
+// error, unchanged. Admit does not warn.
+func (o *Owned) Admit(ctx context.Context, pane string) (string, error) {
+	tag, shared, err := o.admission(ctx, pane)
+	if shared {
+		return tag, nil
+	}
+	return "", err
+}
+
+// admission runs Owns and, when it refuses a pane as another repository's,
+// the shared-seat check. err is Owns's error; shared is true when the check
+// admitted the refused pane with a non-empty tag.
+func (o *Owned) admission(ctx context.Context, pane string) (tag string, shared bool, err error) {
+	err = o.Owns(ctx, pane)
+	var other *OtherRepoError
+	if err == nil || o.shared == nil || !errors.As(err, &other) {
+		return "", false, err
+	}
+	// An empty tag admits nothing: Deliver tells a shared row by its tag.
+	tag, shared = o.shared(ctx, pane, other)
+	return tag, shared && tag != "", err
+}
+
+// admitMessage is Admit that warns of a refusal once per (pane, repo), as guard.
+func (o *Owned) admitMessage(ctx context.Context, pane string) (string, error) {
+	tag, err := o.Admit(ctx, pane)
+	if err != nil {
+		o.warnOnce(pane, err)
+	}
+	return tag, err
+}
+
 // guard runs the owner check for a send and reports a refusal once per
 // (pane, repo). It returns the check's error; a nil error lets the send go on.
 func (o *Owned) guard(ctx context.Context, pane string) error {
@@ -226,11 +278,14 @@ func (o *Owned) Send(ctx context.Context, pane, text string) (Result, error) {
 }
 
 // send is Send with the seat route optional: route is true only for the direct
-// Prompt and Notify edges.
+// Prompt and Notify edges. A pane admitted as a shared seat gets its tag before
+// the text, so a queued row carries it too.
 func (o *Owned) send(ctx context.Context, pane, text string, route bool) (Result, error) {
-	if err := o.guard(ctx, pane); err != nil {
+	tag, err := o.admitMessage(ctx, pane)
+	if err != nil {
 		return Sent, err
 	}
+	text = tag + text
 	seat := ""
 	if o.queue != nil && o.seatOf != nil {
 		seat = o.seatOf(pane)
@@ -257,7 +312,8 @@ func (o *Owned) send(ctx context.Context, pane, text string, route bool) (Result
 		// The route goes before the input-line guard: a native send types
 		// nothing, so a draft or a screen without the Claude prompt marker is
 		// no reason to hold it. The guard still decides the typed fallback.
-		if route && o.seatRoute != nil && o.seatRoute(ctx, pane, text) {
+		// A shared seat never takes the native route: its Pi path stays strict.
+		if route && tag == "" && o.seatRoute != nil && o.seatRoute(ctx, pane, text) {
 			return Sent, nil
 		}
 		// A Pi seat takes no typed line. The metadata read goes before the
@@ -277,7 +333,7 @@ func (o *Owned) send(ctx context.Context, pane, text string, route bool) (Result
 			return QueuedTyping, nil
 		}
 	}
-	err := o.Client.Prompt(ctx, pane, text)
+	err = o.Client.Prompt(ctx, pane, text)
 	if err == nil {
 		return Sent, nil
 	}
@@ -292,8 +348,15 @@ func (o *Owned) send(ctx context.Context, pane, text string, route bool) (Result
 // prompt DIRECTLY, never the queue, so a pane with pending messages is not
 // queued again. A pane whose agent is blocked returns an error that satisfies
 // errors.Is(err, ErrAgentBlocked) and nothing else happens.
+//
+// A shared seat pane takes only a text that already starts with its tag: a
+// row an admitted send or QueueMessage queued. Deliver adds no tag, and every
+// other text (the refresher's wrap request, /clear and continue line) is
+// refused with Owns's error.
 func (o *Owned) Deliver(ctx context.Context, pane, text string) error {
-	if err := o.guard(ctx, pane); err != nil {
+	tag, shared, err := o.admission(ctx, pane)
+	if err != nil && !(shared && strings.HasPrefix(text, tag)) {
+		o.warnOnce(pane, err)
 		return err
 	}
 	return o.Client.Prompt(ctx, pane, text)
@@ -309,13 +372,14 @@ func (o *Owned) enqueue(pane, seat, text string) (Result, error) {
 // QueueMessage enqueues text for a seat pane without typing it. It is the
 // pointer line of a delivery to a Pi seat, whose native path types nothing.
 //
-// The ownership check runs first. The pane must be a configured seat and the
+// Admit runs first; a shared seat's tag goes first. The pane must be a configured seat and the
 // client must have a queue: a worker, a pane no setting names and a client
 // without a queue are errors, because nothing was delivered. The text is
 // enqueued exactly once, and a failed enqueue is returned. QueueMessage never
 // calls Prompt, Send, the seat route or the input guard.
 func (o *Owned) QueueMessage(ctx context.Context, pane, text string) error {
-	if err := o.guard(ctx, pane); err != nil {
+	tag, err := o.admitMessage(ctx, pane)
+	if err != nil {
 		return err
 	}
 	if o.queue == nil || o.seatOf == nil {
@@ -325,7 +389,7 @@ func (o *Owned) QueueMessage(ctx context.Context, pane, text string) error {
 	if seat == "" {
 		return fmt.Errorf("pane queue: pane %s is not a configured seat", pane)
 	}
-	if err := o.queue.Enqueue(pane, seat, text); err != nil {
+	if err := o.queue.Enqueue(pane, seat, tag+text); err != nil {
 		return fmt.Errorf("pane queue: %w", err)
 	}
 	return nil
