@@ -419,7 +419,12 @@ for `board --once`.
 The automatic board pane opens at the top of the worker column with a floor of 23 rows when the column has room
 (`boardMinRows`, `cmd/anjir2/internal/app/board.go`), so the full layout is the usual one. A board in a shorter
 pane or tab, for example one started by hand with `anjir2 board` in a small terminal, falls back to the compact layout
-at 16 rows or fewer.
+at 16 rows or fewer. When the topmost pane of the worker column runs the board of another repository, as when a
+second repository runs from the manager pane of the first, the run splits its own board below that board with
+`--cwd` set to its repository (`newBoardPane`, `internal/herdr/board.go`). Both boards keep the floor
+(`floorCount`, `internal/herdr/internal/layout/rebalance.go`), so the split needs twice the floor plus 5 rows for
+each other pane of the column; with less room, or with a board already under that board, nothing is split
+(`roomForSecondBoard`). Each board names its repository in its header.
 
 **Not built:** any action from the board (it only reads); quota figures; the Occupancy table on the board; mouse clicks
 and mouse-wheel parsing; a web UI; themes.
@@ -717,10 +722,25 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
   field of `herdr pane get`, the directory of the agent process, falling back to `cwd` when that is empty; the raw
   shell value stays readable as `ShellCwd`, and `herdr.Client.PaneSession` reads both. The owner check and the
   transcript readers use the same field, `PaneSession.Cwd`. A pane that fails the check gets nothing typed and an
-  error, and one warning per pane and repo per process. `NewBoardPane` checks the pane it splits from and the new pane;
+  error, and one warning per pane and repo per process; the one exception is a message to a shared seat pane (next
+  bullet). `NewBoardPane` checks the pane it splits from and the new pane;
+  the pane it splits from may also be another repository's board at the top of the worker column (`boardFrom`);
   when the check refuses the new pane, that pane is closed and no id is returned (`internal/herdr/board.go`).
-  `anjir2 run` stores `manager.pane` only when its own pane passes. Reads (`Read`, `PaneState`, `PaneSession`,
+  `anjir2 run` stores `manager.pane` only when its own pane passes, or when the pane's repository shares it as its
+  manager (`servedSeat`), which stores it with no label. Reads (`Read`, `PaneState`, `PaneSession`,
   `ProcessInfo`) are not checked.
+- Shared seat panes (D-2178): a repository A whose local setting `serves` lists repository B lets B's messages, and
+  only messages, reach A's manager or architect pane. The message methods (Prompt, Notify, Send, the queue drain's
+  Deliver and QueueMessage) admit a pane Owns refuses as another repository's (`Owned.Admit`) only when exactly one
+  of B's `manager.pane` and `architect.pane` names it, an entry of A's `serves` resolves to B and A names the same
+  pane as the same seat (`sharedSeat`, `cmd/anjir2/internal/app/shared_seat.go`, read at send time). Each admitted
+  message starts with `[<base of B>] `. A line to a seat that A is refreshing queues in B, and the drain types only
+  rows that carry the tag. Owns stays strict for keys (SendKeys), Escape (Interrupt), commands (RunCommand),
+  labels, the stack, a board split from a pane that runs no board and the board's new pane; B's refresher skips a
+  seat pane of another repository; `deliver.Deliver`, the native queue drain and the seat route stay strict, so
+  `say`, the architect feed and a pi seat do not take B's messages. When A's `serves` is read and lists no B, the
+  refused-message warning gets ` (<A> does not list <B> in serves)` before `; nothing is typed into it`, and run's
+  not-stored line and set's label line end with it; a failed read of A adds nothing.
 - Scratch folders (D-17, T-166, T-169): the flow creates `<os temp dir>/anjir2-<repo key>/T-n` for each task (the repo
   key is `config.RepoKey`, the key of the default worktrees dir) and starts the writer, the reviewer, the spec-writer
   and the plan-writer with `TMPDIR` set to it, and each launch prompt says so too (`scratchRule` in the worker,
@@ -801,10 +821,12 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
   `manager.pane` as `HERDR_PANE_ID` when set and its output appended to `~/.anjir2/logs/apply-<hash>/<id>.log`; the
   continue keeps its own lock and clean checks. A start that got no new event is not repeated for 5 minutes. Dry run
   writes `would apply <id> [dry-run]` once per ready line and starts nothing. The continue's result line passes the
-  pane owner check (`internal/herdr/owner.go`): a manager pane whose cwd is in another main worktree gets nothing, and
-  the refusal line `anjir2: pane owner: pane <pane> is in <dir>, not in repo <repo>; nothing is typed into it` lands
-  in the apply log. A waiting ready task keeps the watchdog from its idle exit
-  (`cmd/anjir2/internal/app/internal/loop/watch_loop.go`).
+  pane owner check (`internal/herdr/owner.go`): a manager pane whose cwd is in another main worktree gets nothing,
+  unless that repository shares it as a seat pane (shared seat panes, above), and the refusal line
+  `anjir2: pane owner: pane <pane> is in <dir>, not in repo <repo>; nothing is typed into it` lands in the apply log.
+  That warning gets the serves hint before `; nothing is typed into it` only when the hint's read of the other
+  repository succeeds and finds this repository missing from its `serves`.
+  A waiting ready task keeps the watchdog from its idle exit (`cmd/anjir2/internal/app/internal/loop/watch_loop.go`).
 - Ready nudges (`cmd/anjir2/internal/app/internal/watchdog/allidle.go`): with a ready task, the all-idle nudge reads
   `nobody is working and no ticket is running; ready to apply on a clean main checkout: <ids>; ...` and row (f) reads
   `no ticket is running; ready to apply on a clean main checkout: <ids>; ...` or `<n> other ticket(s) open; ready to
@@ -1143,12 +1165,13 @@ and sizes drift.
 Pane labels (architect decision D-12, L1): task panes are labelled `<task id> <seat>`, for example `T-160 code-writer`
 (the reviewer, spec-writer and plan-writer panes alike), and the board pane `board`. The label is set with `herdr pane
 rename` right after the pane is created; a failed rename is one warning and never fails a launch. The seat panes get
-a label when anjir2 stores them and the pane belongs to the repository (`herdr.Owned.Owns`): `anjir2 run` labels the
-manager pane `<repo base> manager` after it stores `manager.pane`, and `anjir2 set architect.pane <id>` labels the
-architect pane `<repo base> architect`. A pane of another repository and an empty value get no label (the
-architect setting is still stored, the manager setting is not); a failed rename is one stderr line, `anjir2: manager
-pane not labelled: <err>` or `anjir2: architect pane not labelled: <err>`, and changes nothing else. No code reads a
-label.
+a label when anjir2 stores them and the pane belongs to the repository (`herdr.Owned.Owns`): `anjir2 run` and
+`anjir2 set manager.pane <id>` label the manager pane `manager` after they store `manager.pane`, and
+`anjir2 set architect.pane <id>` labels the architect pane `architect`. A pane of another repository and an empty
+value get no label (the architect setting is still stored; `anjir2 run` stores the manager setting only when that
+repository shares the pane as its manager); a failed rename is one stderr line,
+`anjir2: manager pane not labelled: <err>` or `anjir2: architect pane not labelled: <err>`, and changes nothing else.
+No code reads a label.
 
 Read-only building blocks of the seat observer (D-16; O3 uses them for the seat background jobs, section 7.1):
 - `internal/proc`: the processes of the machine (one `ps` call, the process tree, a subtree's CPU time); it never

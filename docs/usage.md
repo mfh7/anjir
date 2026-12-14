@@ -40,9 +40,10 @@ picking or changing the seat's harness setting while the list is open leaves the
 leaves the terminal in raw mode, run `stty sane`.
 
 `anjir2 set` refuses keys it does not recognize and points you to `.anjir2/project.toml` for project settings.
-Apart from seat settings and the `roster` picker, it accepts `watchdog`, `board`, `architect.pane`, `claude.home`,
-`worker.*` and `reviewer.*` (`harness`, `model`, `effort`), and `refresh`, `refresh.gate`, `refresh.window`,
-`refresh.manager.window` and `refresh.architect.window`.
+Apart from seat settings and the `roster` picker, it accepts `watchdog`, `board`, `architect.pane`, `manager.pane`,
+`claude.home`, `serves`, `worker.*` and `reviewer.*` (`harness`, `model`, `effort`), and `refresh`, `refresh.gate`,
+`refresh.window`, `refresh.manager.window` and `refresh.architect.window`. `manager.pane` and `serves` are described in
+[One manager for two repositories](#one-manager-for-two-repositories).
 `anjir2 unset` removes a stored setting even if `set` does not accept the key. It refuses a key that is not set,
 the apply lock, any key ending in `.lock`, or a live claim held by a running anjir2.
 
@@ -747,7 +748,9 @@ SHA-256 of the repository's absolute path. When the ledger knows the manager pan
 its `HERDR_PANE_ID`, so its result line goes there; a continue that stops before it claims the task sends none.
 
 The result line of `anjir2 run` and `anjir2 continue` is typed only into a pane whose directory belongs to the same
-repository. For a pane elsewhere nothing is typed or queued, and the process prints once
+repository, or into a seat pane that the pane's own repository shares (see
+[One manager for two repositories](#one-manager-for-two-repositories)). For any other pane nothing is typed or
+queued, and the process prints once
 `anjir2: pane owner: pane <pane> is in <dir>, not in repo <repo>; nothing is typed into it` on its stderr: the run's
 terminal, or the apply log for the watchdog's continue. The result stays in `anjir2 show <id>`.
 
@@ -1198,6 +1201,55 @@ the question, 2000 for the answer, 1000 for the why. A read-only open does not m
 shows it no decisions; the next write open migrates it.
 
 The manager skill asks the architect first. A `blocking: <reason>` answer binds it until you say otherwise.
+
+### One manager for two repositories
+
+The manager pane of one repository can also take the messages of a second repository. In this section, A is the
+repository the manager pane runs in, and B is the second repository. Every anjir2 command acts on the repository of
+its working directory, so B's commands run from A's manager pane with B as the working directory, for example
+`cd /path/to/B && anjir2 run "<task>"`. To set it up:
+
+1. Run `anjir2 init` in each repository that does not have its anjir2 setup yet.
+2. In A, run `anjir2 set serves /path/to/B`. The value takes absolute paths, comma separated, at most 16; an empty
+   value clears it. anjir2 stores each entry as the main checkout of its repository and refuses a relative path or
+   a path outside a git repository. A's `manager.pane` must name the manager pane: A's own `anjir2 run` from that
+   pane stores it.
+3. In B, run `anjir2 set manager.pane <pane id>` with the id of A's manager pane (`echo $HERDR_PANE_ID` in that
+   pane prints it), or let B's first `anjir2 run` from that pane store it. That run stores the pane only when step 2
+   is done.
+4. Give B an architect pane of its own: in B, run `anjir2 set architect.pane <pane id>` for a pane whose directory
+   is in B. Most messages to an architect still refuse a pane in A (see below).
+
+B sends a message to a pane in A only when all three of these conditions hold at the moment it sends:
+
+- B's `manager.pane` or B's `architect.pane` names the pane, but not both;
+- A's `serves` lists B;
+- A's setting for the same seat, `manager.pane` or `architect.pane`, names the same pane.
+
+A message that passes starts with `[<B base>] `, where `<B base>` is the folder name of B's main checkout, so the
+agent can tell B's tasks from A's. This covers the text B types into the pane or queues for it: the result line of
+B's tasks, B's watchdog nudges and notices, and the queued lines that B's watchdog types in later. While A refreshes
+that seat, B's lines wait in B's queue. They also wait when B cannot read A's refresh state.
+
+Everything else stays with A, the pane's own repository. Keys, Escape and commands from B are refused for the pane.
+B never labels it and never moves a pane under it, and B's refresh never touches it: no handoff request, no `/clear`
+and no continue line. `anjir2 say`, the architect's event feed and ticket summaries, and the notice of an open
+decision use a separate delivery path, which still refuses a pane in A. A shared pane that runs pi gets none of B's
+messages yet; they stay in B's queue. `anjir2 status` shows the seats' models, not their panes, so it does not say
+that a pane is shared.
+
+When B is refused a pane in A and A's `serves` does not list B, anjir2 adds `(<A> does not list <B> in serves)`, with
+the main checkout path of each repository, to the line that says so: to the `anjir2: pane owner: ...` warning of a
+refused message, before `; nothing is typed into it`; to `anjir2: manager.pane not stored: <reason>` from
+`anjir2 run`; and to `anjir2: <seat> pane not labelled: <reason>` from `anjir2 set`.
+
+B's board opens on its own as well, when the board is on for B: B's run is inside herdr, without `--no-board`, and B
+has no `anjir2 set board off`. When the worker column already has A's board at the top, B's run opens its board
+directly below it, in B's directory, and later runs of B use it. Each board names its repository in its header
+(`📦 <base>`). Both boards keep at least 23 rows, so the column needs 46 rows plus 5 for each other pane in it. In a
+shorter column no second board opens: the run prints a line that starts with `anjir2: board pane: second board:`,
+names the rows the column has and needs, and ends with `make the tab taller and run again`. No board opens under
+A's board either when the pane right below it already runs a board.
 
 ### Refresh of the manager and architect sessions
 

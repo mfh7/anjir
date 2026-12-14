@@ -157,8 +157,10 @@ optional architect pane.
    When a move cannot be made, anjir2 prints `anjir2: architect pane not stacked: <reason>` on stderr and goes on.
    It refuses when the architect pane is the manager pane, and when either pane's working directory is not in this
    repository (for the architect pane, `anjir2 set` prints `anjir2: architect pane not labelled: <reason>` instead
-   and moves nothing). herdr 0.9.5 does not move a pane inside its own tab, so when both panes share a tab, anjir2
-   first moves the architect pane out to a tab of its own. If the move back then fails, the reason may end with
+   and moves nothing). A pane that another repository shares with this one is skipped with no line: that repository
+   places it ([One manager for two repositories](usage.md#one-manager-for-two-repositories)). herdr 0.9.5 does not
+   move a pane inside its own tab, so when both panes share a tab, anjir2 first moves the architect pane out to a tab
+   of its own. If the move back then fails, the reason may end with
    `; it is in tab <tab id>`; anjir2 adds that part only when herdr can still tell it the pane's tab.
 
 You talk to the manager pane. The panes anjir2 opens for a task are its own while the task runs
@@ -357,12 +359,14 @@ that one) or the board is turned off. Treat these panes as anjir2's while the ta
 - The pane where you ran `anjir2 run` is the manager pane: the session in it is where you talk to anjir2's manager,
   and anjir2 writes the task's result line there.
 - anjir2 also labels the two panes you open yourself: the manager pane gets the label `manager` when `anjir2 run`
-  stores it as `manager.pane`, and the architect pane gets `architect` when `anjir2 set architect.pane <pane id>`
-  stores it. Both must have their working directory in this repository. A manager pane outside it is not stored:
-  `anjir2 run` prints `anjir2: manager.pane not stored: <reason>` and goes on. An architect pane outside it, or an
-  empty value, gets no label. If a rename fails, anjir2 prints one line, `anjir2: manager pane not labelled:
-  <error>` or `anjir2: architect pane not labelled: <error>`, and goes on. Renaming these panes also changes only
-  what you see.
+  or `anjir2 set manager.pane <pane id>` stores it as `manager.pane`, and the architect pane gets `architect` when
+  `anjir2 set architect.pane <pane id>` stores it. Both must have their working directory in this repository. A
+  manager pane outside it is not stored by `anjir2 run`, which prints `anjir2: manager.pane not stored: <reason>` and
+  goes on, unless the pane's own repository shares it as its manager pane
+  ([One manager for two repositories](usage.md#one-manager-for-two-repositories)); a shared pane is stored with no
+  label. A pane outside the repository that `anjir2 set` stores, or an empty value, gets no label. If a rename
+  fails, anjir2 prints one line, `anjir2: manager pane not labelled: <error>` or
+  `anjir2: architect pane not labelled: <error>`, and goes on. Renaming these panes also changes only what you see.
 
 ## Troubleshooting
 
@@ -371,6 +375,12 @@ that one) or the board is turned off. Treat these panes as anjir2's while the ta
 The board opens by itself only when `anjir2 run` runs inside a herdr pane, and not after `anjir2 set board off` or
 with `--no-board`. To open it by hand, run `anjir2 board` in a pane in the repository, or `anjir2 board --repo DIR`
 from anywhere.
+
+When the worker column already has another repository's board at the top, the board of this repository, when it is
+on, opens below that one only if the column has room for two boards of 23 rows each and 5 rows for each other pane.
+Otherwise the run prints a line that starts with `anjir2: board pane: second board:` and names the rows the column
+has and needs. Make the tab taller and run again. No board opens under that board when the pane right below it
+already runs a board.
 
 ### `anjir2 run` started outside herdr
 
