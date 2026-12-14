@@ -263,8 +263,9 @@ stderr and the command still exits 0. It writes nothing.
 The context is measured by `internal/ctxmeter` from the session's transcript
 `<claude home>/projects/<cwd with every character outside [A-Za-z0-9] replaced by "-">/<session id>.jsonl`: the last
 assistant record that is not a sidechain, not an API error and whose model does not start with `<` counts its input,
-cache-creation and cache-read tokens; a partial last line is ignored. The window comes from a table that holds only
-`claude-opus-5-5` (1,000,000 tokens), or from the `refresh.window` override. `herdr.Client.PaneSession` (read-only
+cache-creation and cache-read tokens; a partial last line is ignored. The window comes from the seat's
+`refresh.<seat>.window` or `refresh.window` override, else from the project's `[models."<model>"] window`, else from
+the table in `assets/models.toml` (`ctxmeter.WindowWith`). `herdr.Client.PaneSession` (read-only
 `pane get`) gives the session id and cwd of a pane.
 
 The refresher runs in the watchdog tick, in every mode including dry-run, after the architect watcher; an error becomes a
@@ -318,17 +319,45 @@ Settings, read at each tick: `refresh` (`on` or `off`; default on; any other val
 in place of the table's); `refresh.manager.window` and `refresh.architect.window` (tokens; a seat's own window, in place
 of `refresh.window` for that seat; a value that is not a positive integer is ignored, so the global one applies).
 
-Without the SessionStart hook in the Claude home the refresher sends nothing and warns once per process when a seat
-reaches the gate. A seat whose model window is not known, with neither its own `refresh.<seat>.window` nor
-`refresh.window`, gets nothing and one warning (`set refresh.<seat>.window <tokens>`). A seat with no transcript yet is
-skipped quietly. The manager is a Sonnet session whose window is not in the table, so its refresh stays inert until the
-user sets `refresh.manager.window` or `refresh.window`.
+Without the SessionStart hook in the Claude home the refresher sends no wrap request and warns once per process when a
+seat reaches the gate; the unmeasured notices below do not need the hook. A seat with no transcript yet is skipped
+quietly.
 
-Limits: the idle clock and the once-only flags (warnings, the not-confirmed notice, the busy-line notification) live in
-memory, so a restarted watchdog starts counting again and may repeat one of them. The continue prompt is the exception:
-its once-only mark is the ledger setting `refresh.<seat>.resumed`, so a restart does not send it again for the same
-`/clear`. Dry-run only stops the rules table from acting on agents; the refresh acts in dry-run too. `/clear` is typed as
-a prompt, so Claude Code queues it when the session is busy; that is why the refresh requires a pane that waits for input.
+A seat whose model has no known window (no override, no project entry, not in the table) is unmeasured: it gets no wrap
+request, and the refresher makes that visible (`windowUnknown`,
+`cmd/anjir2/internal/app/internal/refresher/refresh_window_unknown.go`). Each time it checks such a seat for a wrap
+request (in the normal state, or in the cleared state after its 30 minute cooldown), it stores the model in
+`refresh.<seat>.unmeasured`, cut to 100 characters, or `(none)` when the transcript names no model. It sends the user a
+desktop notification, `anjir2: <seat> refresh is unmeasured`, and gives that herdr call a 5 second deadline; when the
+deadline passes, the herdr runner kills the call and can wait up to 2 seconds more for its output. Once the pane has
+waited for input for 30 seconds and the input-line guard passes, the same conditions as for the wrap request, it types
+one line into the pane: `anjir2: refresh cannot measure this session: the context window of model "<model>" is not
+known, so no handoff request will come. Run anjir2 set refresh.<seat>.window <tokens>, or add [models."<model>"] window
+= <tokens> to .anjir2/project.toml.` With no model it says `model (none)`. A model id longer than 100 characters is cut
+to 100, and the line then ends after `refresh.<seat>.window <tokens>`, without the `[models...]` part.
+
+The notification and the line each have a mark in the ledger: `refresh.<seat>.unmeasured-note` and
+`refresh.<seat>.unmeasured-line`. A mark holds the session and model of its last send that succeeded. While the mark
+matches the seat's current session and model, that send is skipped. A failed send writes no mark, so it is tried again
+at the next check. A notification that runs past its deadline is a failed send; the pane line still goes out when its
+own conditions hold. A new session or another unknown model sends both again. A mark keeps only the last pair, so a
+switch from model A to model B and back to A sends again for A. A crash between a send and its mark repeats that send
+once. The watchdog warning about the model is separate: it comes once per model, and its mark, a `window.warned.` ledger
+setting, survives a restart.
+
+`anjir2 status` ends the seat's line in its Seats block with `refresh: unmeasured (model <model>: window unknown; anjir2
+set refresh.<seat>.window <tokens>)`; the board shows a heads-up row with the same words, and its seats box ends the
+seat's row with `refresh: unmeasured`. Any other result of that check (a known window, no usage yet, a read error)
+deletes `refresh.<seat>.unmeasured`, and so does switching the refresh off. A seat that is not checked, for example
+while its pane is busy, keeps the setting until then.
+
+Limits: the idle clock and the other once-only flags (warnings, the not-confirmed notice, the busy-line notification)
+live in memory, so a restarted watchdog starts counting again and may repeat one of them. The exceptions keep their
+marks in the ledger: the continue prompt (`refresh.<seat>.resumed`), so a restart does not send it again for the same
+`/clear`; the unknown-window warning, so a restart does not repeat it for the same model; and the unmeasured
+notification and line, so a restart does not send them again for the same session and model. Dry-run only stops the
+rules table from acting on agents; the refresh acts in dry-run too. `/clear` is typed as a prompt, so Claude Code queues
+it when the session is busy; that is why the refresh requires a pane that waits for input.
 
 **As built.** Settings: `architect.pane` (the pane id; a value with whitespace is refused, an empty value clears it),
 `architect.cursor` (last event id fed) and `architect.down` (pane id while the pane is down, empty when it recovered).
@@ -337,16 +366,17 @@ pane gives the manager pane one notice and the user one herdr notification per o
 the run process; the watchdog tick is not affected by the flag. New settings: `handoff.<seat>` and `handoff.<seat>.at`
 (written by `anjir2 handoff write`), `refresh` (on or off), `refresh.gate`, `refresh.window`, `refresh.manager.window`,
 `refresh.architect.window` and `claude.home` (set by the user), and `refresh.<seat>.state`, `refresh.<seat>.since`,
-`refresh.<seat>.confirmed` (written by the SessionStart hook), and `refresh.<seat>.blocked-since` and `refresh.<seat>.resumed`
-(kept by anjir2).
+`refresh.<seat>.confirmed` (written by the SessionStart hook), and `refresh.<seat>.blocked-since`,
+`refresh.<seat>.resumed`, `refresh.<seat>.unmeasured`, `refresh.<seat>.unmeasured-note` and
+`refresh.<seat>.unmeasured-line` (kept by anjir2).
 
 **Built:** installation of the SessionStart hook, together with the PreToolUse menu guard and the UserPromptSubmit
 language hook, under one y/N offer of `anjir2 install claude` (written only on `y`).
 
 **Not built:** `/compact` (the refresh only ever types `/clear`); a refresh of worker sessions; measuring Pi, Codex or
-other non-Claude sessions; a context window for any model other than `claude-opus-5-5` (the user sets `refresh.window`
-or a seat's `refresh.<seat>.window` instead); headless calls; a fuller "second brain"; any merge, commit, push, install
-or rebuild by the architect.
+other non-Claude sessions; a context window for a model that is in neither the table nor the project's
+`[models."<model>"]` tables (the user sets `refresh.window` or a seat's `refresh.<seat>.window` instead); headless
+calls; a fuller "second brain"; any merge, commit, push, install or rebuild by the architect.
 
 ## 2.3 Board (as built)
 
