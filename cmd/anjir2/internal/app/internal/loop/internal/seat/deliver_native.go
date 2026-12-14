@@ -3,6 +3,7 @@ package seat
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/herdr"
@@ -72,8 +73,9 @@ const (
 // a seat pane. The app passes an adapter over the deliver package
 // (loop.QueueNative); a test passes a fake.
 type QueueNative interface {
-	// Owns reports an error unless the pane belongs to the repository.
-	Owns(ctx context.Context, pane string) error
+	// Admit reports an error unless the pane belongs to the repository or is
+	// a seat pane another repository shares with it (herdr.Owned.Admit).
+	Admit(ctx context.Context, pane string) (herdr.Admission, error)
 	// NativeTarget resolves the Pi target of the message row in pane, whose
 	// session the caller already read. It returns the session file the delivery
 	// id is scoped to and the stable delivery id of the row, or the reason the
@@ -97,7 +99,12 @@ func (o *Seats) WithQueueNative(native QueueNative) {
 // when an earlier attempt is unconfirmed, or when the attempt could not be
 // recorded. false means nothing reached the receiver and the guarded typed path
 // applies.
-func (o *Seats) nativeOne(ctx context.Context, now time.Time, s Seat, pane string, first QueuedMessage, ps herdr.PaneSession, warnings *[]string) bool {
+//
+// a and admitErr are the admission of pane (sharedRow): a refused pane takes the
+// guarded path, which refuses it with the same check; a shared seat that its own
+// repository refreshes spends the tick and the row waits. The row of a shared
+// seat already carries its tag and is sent as it is.
+func (o *Seats) nativeOne(ctx context.Context, now time.Time, s Seat, pane string, first QueuedMessage, ps herdr.PaneSession, a herdr.Admission, admitErr error, warnings *[]string) bool {
 	if o.queueNative == nil {
 		return false
 	}
@@ -116,10 +123,13 @@ func (o *Seats) nativeOne(ctx context.Context, now time.Time, s Seat, pane strin
 	if found {
 		return o.nativeRecorded(now, s, first, claim, claims, warnings)
 	}
-	if err := o.queueNative.Owns(ctx, pane); err != nil {
+	if admitErr != nil {
 		// The typed path refuses the same pane with the same check, so the
 		// refusal keeps one code path and one warning.
 		return false
+	}
+	if a.Held {
+		return true
 	}
 	session, deliveryID, why := o.queueNative.NativeTarget(pane, first.ID, ps)
 	if why != "" {
@@ -221,4 +231,37 @@ func (o *Seats) nativeRecorded(now time.Time, s Seat, first QueuedMessage, claim
 	}
 	o.warnOnce(warnings, fmt.Sprintf("seat %s queued message %d: the native delivery to session %s is unconfirmed (delivery %s); it is not resent, and the queue waits behind it", s.Name, first.ID, claim.Session, claim.DeliveryID))
 	return true
+}
+
+// sharedRow admits pane for the native route. done is true when the seat's
+// tick is used up with nothing typed or sent: a pane shared as another seat
+// than s (B's settings changed since the drain read them) leaves the row
+// waiting; an untagged row of a shared seat pane, queued while the pane was not
+// shared (a reused pane id), is marked delivered, any native record of it
+// dropped in the same step, and then warned once by name. Without the native
+// route nothing is admitted here and the typed path keeps its own check.
+func (o *Seats) sharedRow(ctx context.Context, now time.Time, s Seat, pane string, first QueuedMessage, warnings *[]string) (a herdr.Admission, admitErr error, done bool) {
+	if o.queueNative == nil {
+		return herdr.Admission{}, nil, false
+	}
+	a, admitErr = o.queueNative.Admit(ctx, pane)
+	if admitErr != nil || a.Home == "" {
+		return a, admitErr, false
+	}
+	if a.Seat != s.Name {
+		return a, admitErr, true
+	}
+	if strings.HasPrefix(first.Text, a.Tag) {
+		return a, admitErr, false
+	}
+	mark := o.queue.MarkPaneMessageDelivered
+	if claims, ok := o.queue.(PaneQueueNative); ok {
+		mark = claims.MarkPaneMessageNativeDelivered
+	}
+	if err := mark(first.ID, now); err != nil {
+		o.warnOnce(warnings, fmt.Sprintf("seat %s queued message %d: %v", s.Name, first.ID, err))
+		return a, admitErr, true
+	}
+	o.warnOnce(warnings, fmt.Sprintf("seat %s queued message %d: pane %s is a seat of %s now and the row has no tag %q; dropped, not typed", s.Name, first.ID, pane, a.Home, a.Tag))
+	return a, admitErr, true
 }

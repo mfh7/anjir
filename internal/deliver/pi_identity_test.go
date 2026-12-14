@@ -313,7 +313,9 @@ type plainPanes struct {
 	sent    []string
 }
 
-func (p *plainPanes) Owns(context.Context, string) error { return nil }
+func (p *plainPanes) Admit(context.Context, string) (herdr.Admission, error) {
+	return herdr.Admission{}, nil
+}
 
 func (p *plainPanes) PaneSession(context.Context, string) (herdr.PaneSession, error) {
 	return p.session, nil

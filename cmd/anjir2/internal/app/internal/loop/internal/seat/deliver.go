@@ -167,7 +167,11 @@ func (o *Seats) deliverOne(ctx context.Context, now time.Time, s Seat, warnings 
 	// The native route goes before the input-line guard: a native send types
 	// nothing, so a Pi screen without the Claude prompt marker is no reason to
 	// hold the message. A pre-send failure falls through to the guarded path.
-	if o.nativeOne(ctx, now, s, pane, first, ps, warnings) {
+	a, admitErr, done := o.sharedRow(ctx, now, s, pane, first, warnings)
+	if done {
+		return
+	}
+	if o.nativeOne(ctx, now, s, pane, first, ps, a, admitErr, warnings) {
 		return
 	}
 	// A Pi seat takes no typed line: when the native route did not take the

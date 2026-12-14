@@ -47,7 +47,9 @@ type sayNotify struct {
 	text string
 }
 
-func (f *fakeSayPanes) Owns(context.Context, string) error { return f.ownsErr }
+func (f *fakeSayPanes) Admit(context.Context, string) (herdr.Admission, error) {
+	return herdr.Admission{}, f.ownsErr
+}
 
 func (f *fakeSayPanes) PaneSession(context.Context, string) (herdr.PaneSession, error) {
 	return f.session, nil

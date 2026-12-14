@@ -112,13 +112,19 @@ func (q *nativeQueue) ReleasePaneMessageNative(id int64) error {
 
 // nativeRoute is a QueueNative fake: one fixed outcome, and the sends it saw.
 type nativeRoute struct {
-	ownsErr error
-	why     string
-	outcome NativeOutcome
-	sends   []string
+	ownsErr   error
+	admission herdr.Admission
+	why       string
+	outcome   NativeOutcome
+	sends     []string
 }
 
-func (n *nativeRoute) Owns(context.Context, string) error { return n.ownsErr }
+func (n *nativeRoute) Admit(context.Context, string) (herdr.Admission, error) {
+	if n.ownsErr != nil {
+		return herdr.Admission{}, n.ownsErr
+	}
+	return n.admission, nil
+}
 
 func (n *nativeRoute) NativeTarget(_ string, row int64, _ herdr.PaneSession) (string, string, string) {
 	if n.why != "" {
@@ -503,4 +509,70 @@ func TestQueuePiRefusalNeverReadsEditor(t *testing.T) {
 			t.Errorf("typed %+v, want the guarded fallback", f.qp.delivered)
 		}
 	})
+}
+
+// TestQueueNativeSharedSeat: a tagged row of a shared seat pane is sent as
+// queued; a held seat or a pane shared as another seat leaves the row waiting;
+// an untagged row is marked, its native record dropped, warned once and never
+// sent; a refused admission still takes the guarded typed path of a non-Pi pane.
+func TestQueueNativeSharedSeat(t *testing.T) {
+	shared := herdr.Admission{Tag: "[b] ", Seat: "manager", Home: "/a"}
+	// fixture queues text as row 1 of an agent pane ("" keeps pi) admitted as a.
+	fixture := func(agent string, a herdr.Admission, text string) *nativeFixture {
+		f := newNativeFixture()
+		if agent != "" {
+			f.panes.sessions["p-manager"] = herdr.PaneSession{Exists: true, Agent: agent, Status: "idle"}
+		}
+		f.route.admission = a
+		f.queue.add("p-manager", 1, text)
+		return f
+	}
+	f := fixture("", shared, "[b] first")
+	f.tick()
+	if got := strings.Join(f.route.sends, ","); got != "[b] first" || fmt.Sprint(f.queue.marks) != "[1]" {
+		t.Fatalf("native sends %q, marks %v; want the tagged row sent as it is and marked", got, f.queue.marks)
+	}
+
+	held, other := shared, shared
+	held.Held, other.Seat = true, "architect"
+	for _, c := range []struct {
+		name, agent string
+		a           herdr.Admission
+	}{{"held", "", held}, {"other seat", "claude", other}} {
+		f = fixture(c.agent, c.a, "[b] first")
+		f.tick()
+		if len(f.route.sends) != 0 || len(f.queue.claims) != 0 || len(f.queue.marks) != 0 || len(f.qp.delivered) != 0 {
+			t.Fatalf("%s: sends %v, claims %v, marks %v, typed %v; want the row waiting", c.name, f.route.sends, f.queue.claims, f.queue.marks, f.qp.delivered)
+		}
+	}
+
+	for _, agent := range []string{"pi", "claude"} {
+		f = fixture(agent, shared, "anjir2: untagged")
+		f.queue.add("p-manager", 2, "[b] second")
+		f.tick()
+		if fmt.Sprint(f.queue.marks) != "[1]" || len(f.route.sends) != 0 || len(f.qp.delivered) != 0 {
+			t.Fatalf("%s untagged: marks %v, sends %v, typed %v; want the row dropped, nothing sent", agent, f.queue.marks, f.route.sends, f.qp.delivered)
+		}
+		if want := `seat manager queued message 1: pane p-manager is a seat of /a now and the row has no tag "[b] "; dropped, not typed`; len(f.warnings) != 1 || f.warnings[0] != want {
+			t.Errorf("%s untagged: warnings %q, want %q", agent, f.warnings, want)
+		}
+		f.tick()
+		if fmt.Sprint(f.queue.marks) != "[1 2]" || strings.Join(f.route.sends, ",") != "[b] second" {
+			t.Errorf("%s: marks %v, sends %v; want the tagged row next", agent, f.queue.marks, f.route.sends)
+		}
+	}
+
+	f = fixture("", shared, "anjir2: untagged")
+	f.queue.claims[1] = NativeClaim{Session: "old.jsonl", DeliveryID: "id-1"}
+	f.tick()
+	if _, kept := f.queue.claims[1]; kept || fmt.Sprint(f.queue.marks) != "[1]" || len(f.route.sends) != 0 {
+		t.Fatalf("untagged with a record: claims %v, marks %v, sends %v; want the row marked and its record dropped", f.queue.claims, f.queue.marks, f.route.sends)
+	}
+
+	f = fixture("claude", herdr.Admission{}, "first")
+	f.route.ownsErr = errors.New("pane owner: refused")
+	f.tick()
+	if len(f.route.sends) != 0 || len(f.qp.delivered) != 1 || len(f.queue.claims) != 0 {
+		t.Errorf("refused: sends %v, typed %v, claims %v; want the guarded typed path only", f.route.sends, f.qp.delivered, f.queue.claims)
+	}
 }

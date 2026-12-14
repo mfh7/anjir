@@ -21,8 +21,9 @@ import (
 // that also answers ProcessInfo lets Deliver derive a Claude socket at send
 // time; see processLister.
 type Panes interface {
-	// Owns reports an error unless the pane belongs to the repository.
-	Owns(ctx context.Context, pane string) error
+	// Admit reports an error unless the pane belongs to the repository or is
+	// a seat pane another repository shares with it (herdr.Owned.Admit).
+	Admit(ctx context.Context, pane string) (herdr.Admission, error)
 	// PaneSession reads the agent and the session binding of the pane: the
 	// session id of a Claude session, the session file of a Pi session.
 	PaneSession(ctx context.Context, pane string) (herdr.PaneSession, error)
@@ -84,8 +85,12 @@ var seatPattern = regexp.MustCompile(`^[a-z0-9_-]+$`)
 // Deliver sends text to the seat t names. from only shapes the pointer line of
 // the fallback; the text already carries any "from: " prefix.
 //
-// The pane must belong to the repository, checked before anything else. The
-// native path needs every binding check of nativeBlocker to pass and the Claude
+// The pane must belong to the repository, or be a seat pane another repository
+// shares as the seat t names, checked before anything else on every path, the
+// expired one included. A shared seat that its own repository refreshes takes
+// the held path with its pointer line queued, never typed; its native text gets
+// the tag, and the pointer line gets it from Send or QueueMessage. The native
+// path needs every binding check of nativeBlocker to pass and the Claude
 // socket to take the whole line. A recorded Claude binding that is missing or
 // no longer fits the pane is replaced at send time by the socket derived from
 // the pane's claude process (see deriveClaudeSocket); the ledger is not written.
@@ -119,17 +124,28 @@ func Deliver(ctx context.Context, p Panes, t Target, from, text string) (Result,
 
 	ctx, cancel := sendBound(ctx, t)
 	defer cancel()
+	// An expired snapshot still admits first, under heldViaInbox's own budget:
+	// a fresh MaxSend that the caller's cancel does not end, so the admission and
+	// the held path that follows share one bound and cannot hang.
 	if !t.HoldAt.IsZero() && ctx.Err() == context.DeadlineExceeded {
-		return heldViaInbox(ctx, p, t, from, text)
+		hctx, hcancel := context.WithTimeout(context.WithoutCancel(ctx), seathold.MaxSend)
+		defer hcancel()
+		a, err := admit(hctx, p, t)
+		if err != nil {
+			return Result{}, err
+		}
+		return heldViaInbox(hctx, p, t, a, from, text)
 	}
-	if err := p.Owns(ctx, t.Pane); err != nil {
-		return Result{}, fmt.Errorf("deliver: %w", err)
+	a, err := admit(ctx, p, t)
+	if err != nil {
+		return Result{}, err
 	}
+	t.Hold = t.Hold || a.Held
 
 	ps, psErr := p.PaneSession(ctx, t.Pane)
 	socket, why := claudeSocketFor(ctx, p, ps, psErr, t)
 	if why == "" {
-		err := sendSocket(ctx, socket, text)
+		err := sendSocket(ctx, socket, a.Tag+text)
 		if err == nil {
 			return Result{Native: true}, nil
 		}
@@ -150,7 +166,7 @@ func Deliver(ctx context.Context, p Panes, t Target, from, text string) (Result,
 			piWhy = pendingBlocker(p, t.Pane)
 		}
 		if piWhy == "" {
-			err := sendPiNative(ctx, target.b, text)
+			err := sendPiNative(ctx, target.b, a.Tag+text)
 			if err == nil {
 				return Result{Native: true}, nil
 			}
@@ -173,13 +189,9 @@ func Deliver(ctx context.Context, p Panes, t Target, from, text string) (Result,
 			why = piWhy
 		}
 	}
-	var res Result
-	var err error
-	if pi && why != "" {
-		res, err = viaInboxQueueOnly(ctx, p, t, from, text, why)
-	} else {
-		res, err = viaInbox(ctx, p, t, from, text, why)
-	}
+	// A held shared seat queues its pointer: Send would read A's hold again,
+	// and a hold that ended in between would let it type.
+	res, err := fallback(ctx, p, t, from, text, why, pi || (t.Hold && a.Home != ""), pi)
 	if err != nil {
 		return Result{}, err
 	}
@@ -187,6 +199,32 @@ func Deliver(ctx context.Context, p Panes, t Target, from, text string) (Result,
 		res.Held = true
 	}
 	return res, nil
+}
+
+// admit is the admission of Deliver: Admit, and for a shared seat pane the
+// check that it was admitted as the seat t names. Every refusal is an error
+// before anything is written.
+func admit(ctx context.Context, p Panes, t Target) (herdr.Admission, error) {
+	a, err := p.Admit(ctx, t.Pane)
+	if err != nil {
+		return herdr.Admission{}, fmt.Errorf("deliver: %w", err)
+	}
+	if a.Home != "" && a.Seat != t.Seat {
+		return herdr.Admission{}, fmt.Errorf("deliver: pane %s is shared as the %s seat, not the %s seat", t.Pane, a.Seat, t.Seat)
+	}
+	return a, nil
+}
+
+// fallback writes the inbox file and hands over its pointer line: queued
+// untyped when queueOnly, else through Send. QueueOnly in the result stays the
+// Pi refusal it names.
+func fallback(ctx context.Context, p Panes, t Target, from, text, why string, queueOnly, pi bool) (Result, error) {
+	if !queueOnly {
+		return viaInbox(ctx, p, t, from, text, why)
+	}
+	res, err := viaInboxQueueOnly(ctx, p, t, from, text, why)
+	res.QueueOnly = res.QueueOnly && pi
+	return res, err
 }
 
 // sendBound bounds a send by MaxSend from the hold read. A Target built without
@@ -198,21 +236,15 @@ func sendBound(ctx context.Context, t Target) (context.Context, context.CancelFu
 	return context.WithDeadline(ctx, t.HoldAt.Add(seathold.MaxSend))
 }
 
-// heldViaInbox takes the held path of a snapshot older than MaxSend: the whole
-// message in the inbox file and a pointer line that waits in the queue. A Pi
-// seat's pointer line is queued without typing, like every other Pi fallback.
-func heldViaInbox(ctx context.Context, p Panes, t Target, from, text string) (Result, error) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), seathold.MaxSend)
-	defer cancel()
+// heldViaInbox takes the held path of a snapshot older than MaxSend, after the
+// admission a: the whole message in the inbox file and a pointer line that
+// waits in the queue. A Pi seat's and a shared seat's pointer line is queued
+// without typing. ctx is the caller's fresh budget.
+func heldViaInbox(ctx context.Context, p Panes, t Target, a herdr.Admission, from, text string) (Result, error) {
 	why := "the hold read is older than the send bound"
 	ps, psErr := p.PaneSession(ctx, t.Pane)
-	var res Result
-	var err error
-	if psErr == nil && ps.Exists && ps.Agent == "pi" {
-		res, err = viaInboxQueueOnly(ctx, p, t, from, text, why)
-	} else {
-		res, err = viaInbox(ctx, p, t, from, text, why)
-	}
+	pi := psErr == nil && ps.Exists && ps.Agent == "pi"
+	res, err := fallback(ctx, p, t, from, text, why, pi || a.Home != "", pi)
 	if err != nil {
 		return Result{}, err
 	}

@@ -51,7 +51,10 @@ var sayPaneClient = func(a *App, repo string) sayPanes { return a.herdrClient(re
 //     nothing was sent".
 //   - The message is ONE message, however long: deliver.Deliver sends it through
 //     the seat's own socket when that is provably the seat's, otherwise as a
-//     file in the seat's inbox with one pointer line in the pane.
+//     file in the seat's inbox with one pointer line in the pane. A seat pane
+//     another repository shares with this one takes it with the tag of the
+//     shared seat; a refused pane of another repository adds
+//     " (<it> does not list <this one> in serves)" when it does not list it.
 //   - Delivery is confirmed only when the pane was alive before the send, the
 //     send was accepted, and the pane is still alive after it. If it is gone
 //     after the send, the error says the message was accepted, so the caller
@@ -97,7 +100,7 @@ func (a *App) Say(ctx context.Context, repo, to, from, text string) (deliver.Res
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 			return deliver.Result{}, fmt.Errorf("send to %s failed: %w; the message may have arrived, do not resend", to, err)
 		}
-		return deliver.Result{}, fmt.Errorf("send to %s failed: %w; nothing was sent", to, err)
+		return deliver.Result{}, fmt.Errorf("send to %s failed: %w%s; nothing was sent", to, err, refusalHint(ctx, err))
 	}
 	if res.Queued {
 		return res, nil

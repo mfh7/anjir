@@ -221,16 +221,27 @@ func sameDir(a, b string) (bool, error) {
 	return filepath.Clean(ra) == filepath.Clean(rb), nil
 }
 
-// Admit is the owner check of a message: an own pane is admitted with no tag;
-// a pane Owns refuses as another repository's is admitted, with the tag of
-// SetShared's check, when that check takes it; every other refusal is Owns's
-// error, unchanged. Admit does not warn.
-func (o *Owned) Admit(ctx context.Context, pane string) (string, error) {
-	tag, _, home, err := o.admission(ctx, pane)
-	if home != "" {
-		return tag, nil
+// Admission is what Admit found for a message to one pane. An own pane is the
+// zero Admission. A shared seat pane carries the tag put before every message,
+// the seat it was admitted as, the main worktree of its own repository (Home)
+// and whether that repository refreshes the seat now (Held).
+type Admission struct {
+	Tag, Seat, Home string
+	Held            bool
+}
+
+// Admit is the owner check of a message: an own pane is admitted as the zero
+// Admission; a pane Owns refuses as another repository's is admitted, with the
+// tag and seat of SetShared's check, when that check takes it, and Held is the
+// hold check of its own repository under ctx; every other refusal is Owns's
+// error, unchanged. Admit types nothing and does not warn.
+func (o *Owned) Admit(ctx context.Context, pane string) (Admission, error) {
+	tag, seat, home, err := o.admission(ctx, pane)
+	if home == "" {
+		return Admission{}, err
 	}
-	return "", err
+	held := o.hold != nil && o.hold(ctx, seat, home)
+	return Admission{Tag: tag, Seat: seat, Home: home, Held: held}, nil
 }
 
 // admission runs Owns and, when it refuses a pane as another repository's,
@@ -373,8 +384,7 @@ func (o *Owned) send(ctx context.Context, pane, text string, route bool) (Result
 		// The route goes before the input-line guard: a native send types
 		// nothing, so a draft or a screen without the Claude prompt marker is
 		// no reason to hold it. The guard still decides the typed fallback.
-		// A shared seat never takes the native route: its Pi path stays strict.
-		if route && tag == "" && o.seatRoute != nil && o.seatRoute(ctx, pane, text) {
+		if route && o.seatRoute != nil && o.seatRoute(ctx, pane, text) {
 			return Sent, nil
 		}
 		// A Pi seat takes no typed line. The metadata read goes before the

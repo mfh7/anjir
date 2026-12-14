@@ -68,7 +68,9 @@ type nativeQueue struct {
 	scope string
 }
 
-func (n nativeQueue) Owns(ctx context.Context, pane string) error { return n.panes.Owns(ctx, pane) }
+func (n nativeQueue) Admit(ctx context.Context, pane string) (herdr.Admission, error) {
+	return n.panes.Admit(ctx, pane)
+}
 
 func (n nativeQueue) NativeTarget(pane string, row int64, ps herdr.PaneSession) (string, string, string) {
 	target, why := deliver.PiQueueBindingFor(ps, pane)

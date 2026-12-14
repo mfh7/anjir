@@ -38,12 +38,18 @@ type fakePanes struct {
 	queueErr   error
 	ownCalls   int
 	deadline   time.Time
+	// admission is what Admit reports when ownsErr is nil: zero for an own
+	// pane, a tag, seat and home for a shared seat pane.
+	admission herdr.Admission
 }
 
-func (f *fakePanes) Owns(ctx context.Context, _ string) error {
+func (f *fakePanes) Admit(ctx context.Context, _ string) (herdr.Admission, error) {
 	f.ownCalls++
 	f.deadline, _ = ctx.Deadline()
-	return f.ownsErr
+	if f.ownsErr != nil {
+		return herdr.Admission{}, f.ownsErr
+	}
+	return f.admission, nil
 }
 func (f *fakePanes) PaneSession(context.Context, string) (herdr.PaneSession, error) {
 	return f.session, nil

@@ -56,7 +56,8 @@ func sharedFixture(t *testing.T, bSet map[string]string) (*App, *sharedRunner, s
 }
 
 // TestSharedSeatAdmitsMessagesTagged: serves holds an entry that no longer
-// resolves before b, and say stays on the strict deliver path.
+// resolves before b; say reaches the shared architect through deliver, its
+// pointer line tagged once and its inbox file in b, untagged.
 func TestSharedSeatAdmitsMessagesTagged(t *testing.T) {
 	ctx := context.Background()
 	app, r, a, b := sharedFixture(t, map[string]string{managerPaneKey: "mgr", architectPaneKey: "arch"})
@@ -72,10 +73,15 @@ func TestSharedSeatAdmitsMessagesTagged(t *testing.T) {
 	if err := hc.Notify(ctx, "arch", "hello"); err != nil {
 		t.Fatalf("Notify: %v", err)
 	}
-	if _, err := app.Say(ctx, b, "architect", "", "hello"); err == nil {
-		t.Error("Say to a shared seat: want the strict deliver refusal")
+	res, err := app.Say(ctx, b, "architect", "", "hello")
+	if err != nil || res.Path == "" || !strings.HasPrefix(res.Path, filepath.Join(b, inboxPath)) {
+		t.Fatalf("Say to a shared seat = %+v, %v; want the inbox file of b", res, err)
 	}
-	want := []string{"agent prompt mgr " + tag + "what next?", "agent prompt mgr " + tag + "queued", "agent prompt arch " + tag + "hello"}
+	if data, err := os.ReadFile(res.Path); err != nil || string(data) != "hello\n" {
+		t.Errorf("inbox file = %q, %v; want the untagged text", data, err)
+	}
+	want := []string{"agent prompt mgr " + tag + "what next?", "agent prompt mgr " + tag + "queued", "agent prompt arch " + tag + "hello",
+		"agent prompt arch " + tag + "anjir2: message, read " + res.Path}
 	if !slices.Equal(r.typed, want) {
 		t.Fatalf("typed %q, want %q", r.typed, want)
 	}
@@ -210,5 +216,21 @@ func TestSetServes(t *testing.T) {
 	}
 	if err := a.Set(repo, servesKey, ""); err != nil {
 		t.Fatalf("Set serves empty: %v", err)
+	}
+}
+
+// TestSaySharedSeatHint: say to a pane of a that does not list b is refused
+// with Owns's text and the serves hint, and nothing is typed or written.
+func TestSaySharedSeatHint(t *testing.T) {
+	ctx := context.Background()
+	app, r, a, b := sharedFixture(t, map[string]string{architectPaneKey: "arch"})
+	turnSettings(t, a, map[string]string{architectPaneKey: "arch"})
+	owner := (&herdr.OtherRepoError{Pane: "arch", Got: a, Want: b}).Error()
+	want := "send to architect failed: deliver: " + owner + " (" + a + " does not list " + b + " in serves); nothing was sent"
+	if _, err := app.Say(ctx, b, "architect", "", "hello"); err == nil || err.Error() != want {
+		t.Fatalf("Say = %v, want %s", err, want)
+	}
+	if _, err := os.Stat(filepath.Join(b, inboxPath)); len(r.typed) != 0 || err == nil {
+		t.Errorf("typed %q, inbox %v; want nothing typed and no inbox", r.typed, err)
 	}
 }

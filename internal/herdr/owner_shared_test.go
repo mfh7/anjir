@@ -56,18 +56,19 @@ func prompted(f *ownerRunner) []string {
 }
 
 // TestAdmitSharedSeatTagsMessages: a pane the shared-seat check admits takes
-// every message with the tag first: typed by Prompt and Notify, never through
-// the native seat route, queued by QueueMessage and by Send behind a pending
+// every message with the tag first: typed by Prompt and Notify once the native
+// seat route declines it, queued by QueueMessage and by Send behind a pending
 // row; Deliver types a tagged row as it is.
 func TestAdmitSharedSeatTagsMessages(t *testing.T) {
 	ctx := context.Background()
 	o, f, q, _, warnings := sharedSeatFixture(t, "[b] ", true)
-	o.SetSeatRoute(func(context.Context, string, string) bool {
-		t.Error("a shared seat took the native route")
-		return true
+	var routed []string
+	o.SetSeatRoute(func(_ context.Context, _, text string) bool {
+		routed = append(routed, text)
+		return false
 	})
-	if tag, err := o.Admit(ctx, "mgr"); err != nil || tag != "[b] " {
-		t.Fatalf("Admit = %q, %v; want the tag", tag, err)
+	if a, err := o.Admit(ctx, "mgr"); err != nil || a != (Admission{Tag: "[b] ", Seat: "manager", Home: f.cwd}) {
+		t.Fatalf("Admit = %+v, %v; want the tag, the seat and the home", a, err)
 	}
 	if err := errors.Join(o.Prompt(ctx, "mgr", "what next?"), o.Notify(ctx, "mgr", "T-1 done"),
 		o.QueueMessage(ctx, "mgr", "pointer")); err != nil {
@@ -81,6 +82,9 @@ func TestAdmitSharedSeatTagsMessages(t *testing.T) {
 	}
 	if got, want := prompted(f), []string{"[b] what next?", "[b] T-1 done", "[b] pointer"}; !slices.Equal(got, want) {
 		t.Errorf("typed %q, want %q", got, want)
+	}
+	if want := []string{"[b] what next?", "[b] T-1 done"}; !slices.Equal(routed, want) {
+		t.Errorf("the seat route got %q, want %q", routed, want)
 	}
 	if len(q.msgs) != 2 || q.msgs[0].text != "[b] pointer" || q.msgs[1].text != "[b] behind" {
 		t.Errorf("queued %+v, want the two tagged rows", q.msgs)
@@ -123,11 +127,11 @@ func TestAdmitSharedSeatRefusals(t *testing.T) {
 		if len(*warnings) != 1 {
 			t.Errorf("check %q %v: the refused Send warned %q, want one line", c.tag, c.ok, *warnings)
 		}
-		tag, admitErr := o.Admit(ctx, "mgr")
+		a, admitErr := o.Admit(ctx, "mgr")
 		for _, err := range []error{admitErr, sendErr, o.Prompt(ctx, "mgr", "hi"),
 			o.Deliver(ctx, "mgr", c.tag+"hi"), o.QueueMessage(ctx, "mgr", "hi")} {
-			if err == nil || err.Error() != want.Error() || tag != "" {
-				t.Errorf("check %q %v: %q, %v; want %v", c.tag, c.ok, tag, err, want)
+			if err == nil || err.Error() != want.Error() || a != (Admission{}) {
+				t.Errorf("check %q %v: %+v, %v; want %v", c.tag, c.ok, a, err, want)
 			}
 		}
 		if w := []string{want.Error() + "; nothing is typed into it"}; len(f.typed()) != 0 || len(q.msgs) != 0 || !slices.Equal(*warnings, w) {
@@ -140,8 +144,9 @@ func TestAdmitSharedSeatRefusals(t *testing.T) {
 		t.Errorf("unreadable cwd: Prompt = %v, asked %d; want an error and no question", err, *asked)
 	}
 	f.getErr, f.cwd = nil, o.repo
-	if tag, err := o.Admit(ctx, "mgr"); err != nil || tag != "" || *asked != 0 {
-		t.Errorf("own pane: Admit = %q, %v, asked %d; want no tag and no question", tag, err, *asked)
+	o.SetHold(func(context.Context, string, string) bool { return true })
+	if a, err := o.Admit(ctx, "mgr"); err != nil || a != (Admission{}) || *asked != 0 {
+		t.Errorf("own pane: Admit = %+v, %v, asked %d; want the zero Admission and no question", a, err, *asked)
 	}
 }
 
@@ -224,5 +229,38 @@ func TestOwnedSharedHome(t *testing.T) {
 		if got := o.SharedHome(ctx, "mgr", o.Owns(ctx, "mgr")); got != "" {
 			t.Errorf("SharedHome of a pane the check does not admit (ok %v) = %q, want none", ok, got)
 		}
+	}
+}
+
+// TestSharedSeatRoute: a shared Pi seat takes the native route tagged once;
+// while its home holds the seat, Admit reports Held and lines queue tagged.
+func TestSharedSeatRoute(t *testing.T) {
+	ctx := context.Background()
+	o, f, q, _, _ := sharedSeatFixture(t, "[b] ", true)
+	held := false
+	o.SetHold(func(_ context.Context, _, home string) bool { return held && home == f.cwd })
+	var routed []string
+	o.SetSeatRoute(func(_ context.Context, _, text string) bool {
+		routed = append(routed, text)
+		return true
+	})
+	if err := o.Prompt(ctx, "mgr", "what next?"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(routed, []string{"[b] what next?"}) || len(f.typed()) != 0 || len(q.msgs) != 0 {
+		t.Fatalf("routed %q, typed %v, queued %+v; want the tagged line on the route only", routed, f.typed(), q.msgs)
+	}
+	held = true
+	if a, err := o.Admit(ctx, "mgr"); err != nil || !a.Held {
+		t.Errorf("Admit while the home holds = %+v, %v; want Held", a, err)
+	}
+	if res, err := o.Send(ctx, "mgr", "later"); err != nil || res != QueuedHold {
+		t.Fatalf("Send while the home holds = %v, %v; want QueuedHold", res, err)
+	}
+	if err := o.Prompt(ctx, "mgr", "late"); err != nil {
+		t.Fatal(err)
+	}
+	if len(routed) != 1 || len(f.typed()) != 0 || len(q.msgs) != 2 || q.msgs[1].text != "[b] late" {
+		t.Errorf("routed %q, typed %v, queued %+v; want no route call and the tagged lines queued", routed, f.typed(), q.msgs)
 	}
 }
