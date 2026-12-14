@@ -43,7 +43,7 @@ Rule for anjir 2, three tiers, default one-shot:
 | Tier | When | Steps |
 |---|---|---|
 | one-shot (default) | one session can hold it; requirement clear | implement, run `test_cmd`, commit. No spec, no plan, no reviewer |
-| reviewed | one session, but risky: touches several modules, public interface, data or migration, security, or the user asks | one-shot steps, then one read-only review by a different model; a blocking review gets one fix by the code-writer and one verification of that fix by the same code-reviewer lane, in a new pane; a blocking verification stops the task; no further round |
+| reviewed | one session, but risky: touches several modules, public interface, data or migration, security, or the user asks | one-shot steps, then one read-only review by a different model; a blocking review gets one fix by the code-writer and one verification of that fix by the same code-reviewer lane, in a new pane; a blocking verification stops the task; no further round, except one more fix and one more verification, once per task, after the user or a delegate answers yes to `fix: continue T-n:` (section 6) |
 | spec | multi-session build | short spec for the model, tickets with blocking edges, each ticket runs as one-shot or reviewed; no user approval |
 
 The ticket plan format: a spec tier plan is one `tickets.toml` file of 1 to 12 `[[ticket]]` tables. Each ticket has a local
@@ -85,7 +85,8 @@ maps to an acceptance check), and it never waits for the user.
 Who decides the tier: the project-manager seat applies the table and states the tier and the one reason in one line before
 dispatch (like igor/crew-skill's `ROUTE:` line); the user can veto. Optional: Jev Choice as a second opinion (§7).
 No fix loop: a failed test after one fix attempt stops the task and escalates. In the reviewed tier a blocking review
-finding gets one fix and one verification of that fix (section 6); a blocking verification stops the task. Nothing loops
+finding gets one fix and one verification of that fix (section 6); a blocking verification stops the task, and only
+the user's or a delegate's recorded yes gives it one more fix round, once per task (section 6). Nothing loops
 (anjir v1 R3.1: 16 fixes and 8 review rounds).
 
 ## 2. Seats and roster (U2)
@@ -466,7 +467,7 @@ watchdog decisions. Tokens per run from the session files (the benchmark's `toke
 
 Only in the reviewed tier, one round, read-only reviewer, findings as a short list ending with a verdict line
 (`OK` or `blocking: <reason>`), like herdr-workflows' `expect:` final-line verdict. One fix by the worker, then the
-project test decides. Then the verification: the same reviewer lane, in a new pane, checks once that each blocking finding is really fixed by running the project, and that the fix broke nothing else. Its verdict is recorded as a verdict event with the prefix `verify: `. OK lands the task; blocking stops it (escalate names the verification reason, nothing lands, the worktree is kept). No fix and no further review follow the verification. A first review that is OK has no verification.
+project test decides. Then the verification: the same reviewer lane, in a new pane, checks once that each blocking finding is really fixed by running the project, and that the fix broke nothing else. Its verdict is recorded as a verdict event with the prefix `verify: `. OK lands the task; blocking stops it (escalate names the verification reason, nothing lands, the worktree is kept). No fix follows the verification on its own. After this stop, the user can close the task, relaunch it with `anjir2 run --supersedes T-n`, or, once per task and while the task has one of its three continues left, run `anjir2 continue T-n --fix-ok D-n` with a decision whose question starts `fix: continue T-n:` and that the user or a delegate answered yes. That continue records the dispatch `continue: at review fix after a blocking verification by D-n (k of 3)` and gives the findings of the blocking verification's report to a new writer session on the kept worktree. The project test runs on its work: a failing test stops the task, and a passing one leads to one more verification by the same reviewer lane. A second blocking verification stops the task for good: a later continue is refused with `the last stop was a blocking verification; its one fix round after a blocking verification is spent, so it goes to the user: close it with anjir2 close T-n "<reason>", or relaunch it with anjir2 run --supersedes T-n`, unless one of the command's earlier checks refuses it first. A first review that is OK has no verification.
 
 ### Ticket size (D-1028)
 

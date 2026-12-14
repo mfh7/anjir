@@ -168,6 +168,8 @@ anjir2 close T-1 --landed <sha> "<reason>"  # mark an open, stopped or ready tas
                     # hand; <sha> must be on the base branch (local refs, no fetch)
 anjir2 continue T-1 [--dry-run]  # run a stopped task on from its stage boundary after an outside stop; on a
                     # ready task, apply its change to the main checkout (see Land modes)
+anjir2 continue T-1 --fix-ok D-n  # after a stop by a blocking verification, one more fix round and one more
+                    # verification, once per task, on the user's or a delegate's yes (see below)
 anjir2 wait T-1 "<what I do when it ends>"  # record that the manager waits for an open or ready task
 anjir2 stop T-1 [--outside] "<reason>"  # stop an open, working or review task: SIGTERM to its recorded
                     # client. --outside records cause outside (not the work's fault), so anjir2 continue
@@ -244,6 +246,32 @@ found) prints `brief review skipped: the same brief passed the brief round of T-
 `the pass is not stored; the launch runs its own brief round` instead.
 A blocking brief review leaves a stopped task. The check reports a finding and names `--brief-fixed T-n` to use
 after you fix the brief.
+
+A blocking verification also leaves a stopped task, and no fix follows it on its own. Until its one fix round has run,
+a plain `anjir2 continue T-n` or `anjir2 run --brief-fixed T-n` of that task is refused, and the refusal names the
+step left:
+`continue it once with anjir2 continue T-n --fix-ok D-n, the user's or a delegate's yes to the question fix: continue T-n: (one fix round on the kept worktree, then one verification)`.
+`--fix-ok D-n` takes a decision whose question starts `fix: continue T-n:` and that the user or a delegate answered
+yes; `D-n` or a bare number both work. The checks run in this order, before the continue starts and also on
+`--dry-run`:
+
+- A ready task is refused before the decision is read, with
+  `continue refused: --fix-ok continues only a stop by a blocking verification; the last stop of this task was not one`.
+- After the round ran and a second blocking verification stopped the task, the decision is not read either: the
+  continue is refused with a refusal that ends
+  `its one fix round after a blocking verification is spent, so it goes to the user: close it with anjir2 close T-n "<reason>", or relaunch it with anjir2 run --supersedes T-n`.
+- Otherwise the decision is checked: an unknown, unanswered or malformed id, an answer from anyone but the user or a
+  delegate, another question or an answer other than yes is refused with its own `continue: --fix-ok` error.
+- A valid yes on a task whose last stop is not a blocking verification is then refused with the same text as a ready
+  task.
+
+The other checks of `anjir2 continue` keep their own refusal text, for example a wrong `--size-ok`, checked before
+`--fix-ok`, or the limit of three continues (`continue is limited to 3; this task already used 3`), checked after
+these. When every check passes, the
+continue records `continue: at review fix after a blocking verification by D-n (k of 3)`, which counts as one of the
+three continues, and gives the findings of the blocking verification's report to a new writer session on the kept
+worktree. The project test runs on its work: a failing test stops the task, and a passing one leads to one more
+verification by the same reviewer lane.
 
 Config keys: `test_cmd` (required), `worktrees_dir` (default `~/.anjir2/worktrees/<base>-<h>`, where `<base>` is the name
 of the repository folder with symlinks resolved and `<h>` the first 8 hex digits of the sha256 of that path, so two

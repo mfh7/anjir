@@ -25,10 +25,14 @@ git repository. Read the design in `docs/design.md` before your first ticket.
 - Before each ticket, the manager states its tier and one reason for it. The tiers are:
   - one-shot, the default;
   - reviewed: one read-only review by a different model, one fix, and one check of that fix by the same reviewer,
-    with no further round;
+    with no further round, except that after a blocking check a yes from the user or a delegate to
+    `fix: continue T-n:` gives the task one more fix and one more check, once per task
+    (`anjir2 continue T-n --fix-ok D-n`);
   - spec: a build over several sessions.
 - There are no fix loops. The ticket stops and goes to the user when a test still fails after one fix, when a
-  blocking review finding is still open after one fix, or when the check of that fix gives a blocking verdict.
+  blocking review finding is still open after one fix, or when the check of that fix gives a blocking verdict. The
+  only exception is that one extra round after a blocking check, and only on the recorded yes of the user or a
+  delegate; nothing else repeats.
 - A ticket is done when its acceptance command passes, not when an agent reports that it is done.
 - Each ticket gets one worktree and one branch outside the repository, and lands as one squash commit on `main` that
   names the ticket id.
