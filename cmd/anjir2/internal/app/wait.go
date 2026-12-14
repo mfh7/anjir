@@ -15,7 +15,8 @@ import (
 // Wait records that the manager seat waits for task, with what it does when
 // the task ends (D-196). It writes seat.<manager seat>.wait; the watchdog reads
 // it. It refuses a blank text and a task that is not open or ready, and returns
-// the one line that confirms the record.
+// the one line that confirms the record, plus the unread line when no watchdog
+// runs for repo (unreadNote).
 func (a *App) Wait(repo, task, text string) (string, error) {
 	text = strings.Join(strings.Fields(text), " ")
 	if text == "" {
@@ -46,7 +47,22 @@ func (a *App) Wait(repo, task, text string) (string, error) {
 	if err := l.SetSetting(board.WaitKey(seat), board.WaitValue(task, now, text)); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("recorded: waiting for %s at %s: %s", task, now.Local().Format("15:04"), text), nil
+	return fmt.Sprintf("recorded: waiting for %s at %s: %s", task, now.Local().Format("15:04"), text) + a.unreadNote(l), nil
+}
+
+// waitUnread is the line a wait adds when no watchdog runs for the repository:
+// only the watchdog wakes the manager on a mark, so nothing does without one.
+const waitUnread = "watchdog: not running, so nothing wakes you on this mark; start it with anjir2 watchdog"
+
+// unreadNote returns a newline and waitUnread when no live watchdog holds the
+// lock of l's repository, and "" when one does. A failed read counts as no
+// watchdog (ReadWatchdogAlive leaves the lock unheld): a needless line costs one
+// line, a missing one leaves the manager waiting with nobody to wake it.
+func (a *App) unreadNote(l *ledger.Ledger) string {
+	if a.readWatchdog(l, 0).Running() {
+		return ""
+	}
+	return "\n" + waitUnread
 }
 
 // nextClock returns the next occurrence of the local wall time hhmm after now.
@@ -77,7 +93,8 @@ func twoDigits(s string) bool {
 // WaitUntil records that the manager seat waits on purpose until hhmm, with the
 // reason in text. It writes seat.<manager seat>.wait-until, which the watchdog
 // reads to hold its manager nudges. It refuses a blank text and a project with
-// no manager seat, and reads no task.
+// no manager seat, and reads no task. Its output is one line, plus the unread
+// line when no watchdog runs for repo (unreadNote).
 func (a *App) WaitUntil(repo, hhmm, text string) (string, error) {
 	text = strings.Join(strings.Fields(text), " ")
 	if text == "" {
@@ -99,5 +116,5 @@ func (a *App) WaitUntil(repo, hhmm, text string) (string, error) {
 	if err := l.SetSetting(board.WaitUntilKey(seat), board.WaitUntilValue(until, text)); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("recorded: waiting until %s: %s", until.Local().Format("15:04"), text), nil
+	return fmt.Sprintf("recorded: waiting until %s: %s", until.Local().Format("15:04"), text) + a.unreadNote(l), nil
 }

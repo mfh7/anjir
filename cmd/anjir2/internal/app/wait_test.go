@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -29,8 +30,9 @@ func TestWaitRecordsOpenTaskOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.Close()
+	waitLiveWatchdog(t, repo)
 
-	a := New(Opts{})
+	a := New(Opts{Alive: ownerAlive})
 	line, err := a.Wait(repo, "T-1", "  review\nit ")
 	if err != nil || !strings.HasPrefix(line, "recorded: waiting for T-1 at ") || !strings.HasSuffix(line, ": review it") {
 		t.Fatalf("line %q err %v", line, err)
@@ -103,8 +105,9 @@ func TestWaitUntilRecordsMark(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.Close()
+	waitLiveWatchdog(t, repo)
 
-	a := New(Opts{})
+	a := New(Opts{Alive: ownerAlive})
 	line, err := a.WaitUntil(repo, "14:00", "  waiting\nfor reset ")
 	if err != nil || !strings.HasPrefix(line, "recorded: waiting until ") || !strings.HasSuffix(line, ": waiting for reset") {
 		t.Fatalf("line %q err %v", line, err)
@@ -143,8 +146,9 @@ func TestWaitAcceptsAReadyTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.Close()
+	waitLiveWatchdog(t, repo)
 
-	a := New(Opts{})
+	a := New(Opts{Alive: ownerAlive})
 	line, err := a.Wait(repo, "T-1", " apply it ")
 	if err != nil || !strings.HasPrefix(line, "recorded: waiting for T-1 at ") || !strings.HasSuffix(line, ": apply it") {
 		t.Fatalf("line %q err %v", line, err)
@@ -158,5 +162,102 @@ func TestWaitAcceptsAReadyTask(t *testing.T) {
 	})
 	if _, err := a.Wait(repo, "T-2", "x"); err == nil || !strings.Contains(err.Error(), "not open") {
 		t.Errorf("done task: err %v, want not open", err)
+	}
+}
+
+// waitLiveWatchdog stores a lock claim of ownerLivePID that lapses in an hour
+// in repo's ledger, so a wait whose App has Alive: ownerAlive sees a live
+// watchdog.
+func waitLiveWatchdog(t *testing.T, repo string) {
+	t.Helper()
+	withLedger(t, repo, func(l *ledger.Ledger) {
+		if err := l.SetSetting("watchdog.lock", lockValue(time.Now().Add(time.Hour), ownerLivePID)); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// TestWaitWarnsWhenNoWatchdogRuns: both wait forms record their mark as before
+// and add the one unread line when no live watchdog holds the lock (no claim, a
+// lapsed claim, the claim of a dead pid, a claim whose pid does not parse, a
+// failed read); with a live watchdog the output is the one recorded line. The
+// expected recorded line is built from the stored mark, not from the output.
+func TestWaitWarnsWhenNoWatchdogRuns(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	const unread = "\nwatchdog: not running, so nothing wakes you on this mark; start it with anjir2 watchdog"
+	for _, c := range []struct {
+		name string
+		lock string
+		warn bool
+	}{
+		{"no claim", "", true},
+		{"lapsed claim", lockValue(time.Now().Add(-time.Hour), ownerLivePID), true},
+		{"claim of a dead pid", lockValue(time.Now().Add(time.Hour), ownerLivePID+1), true},
+		{"claim whose pid does not parse", strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10) + ":not-a-pid:token", true},
+		{"live claim", lockValue(time.Now().Add(time.Hour), ownerLivePID), false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			repo := t.TempDir()
+			l, err := ledgerFor(repo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := l.NewTask("t", "one-shot", "b"); err != nil {
+				t.Fatal(err)
+			}
+			if c.lock != "" {
+				if err := l.SetSetting("watchdog.lock", c.lock); err != nil {
+					t.Fatal(err)
+				}
+			}
+			l.Close()
+
+			a := New(Opts{Alive: ownerAlive})
+			task, err := a.Wait(repo, "T-1", "review it")
+			if err != nil {
+				t.Fatal(err)
+			}
+			until, err := a.WaitUntil(repo, "14:00", "reset")
+			if err != nil {
+				t.Fatal(err)
+			}
+			tail := ""
+			if c.warn {
+				tail = unread
+			}
+			withLedger(t, repo, func(l *ledger.Ledger) {
+				v, _, _ := l.Setting(board.WaitKey("manager"))
+				id, at, text, ok := board.ParseWait(v)
+				if !ok || id != "T-1" || text != "review it" {
+					t.Fatalf("wait mark %q", v)
+				}
+				if want := "recorded: waiting for T-1 at " + at.Local().Format("15:04") + ": review it" + tail; task != want {
+					t.Errorf("wait output %q, want %q", task, want)
+				}
+				v, _, _ = l.Setting(board.WaitUntilKey("manager"))
+				at, text, ok = board.ParseWaitUntil(v)
+				if !ok || text != "reset" {
+					t.Fatalf("wait-until mark %q", v)
+				}
+				if want := "recorded: waiting until " + at.Local().Format("15:04") + ": reset" + tail; until != want {
+					t.Errorf("wait-until output %q, want %q", until, want)
+				}
+			})
+		})
+	}
+
+	// A read that fails counts as no watchdog.
+	repo := t.TempDir()
+	l, err := ledgerFor(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.SetSetting("watchdog.lock", lockValue(time.Now().Add(time.Hour), ownerLivePID)); err != nil {
+		t.Fatal(err)
+	}
+	l.Close()
+	if got := New(Opts{Alive: ownerAlive}).unreadNote(l); got != unread {
+		t.Errorf("failed read: %q, want %q", got, unread)
 	}
 }
