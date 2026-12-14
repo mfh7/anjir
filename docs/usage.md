@@ -1245,8 +1245,8 @@ its working directory, so B's commands run from A's manager pane with B as the w
 3. In B, run `anjir2 set manager.pane <pane id>` with the id of A's manager pane (`echo $HERDR_PANE_ID` in that
    pane prints it), or let B's first `anjir2 run` from that pane store it. That run stores the pane only when step 2
    is done.
-4. Give B an architect pane of its own: in B, run `anjir2 set architect.pane <pane id>` for a pane whose directory
-   is in B. Most messages to an architect still refuse a pane in A (see below).
+4. Give B an architect pane: in B, run `anjir2 set architect.pane <pane id>`, either for a pane whose directory is
+   in B or for A's architect pane, which then takes B's messages under the same conditions (below).
 
 B sends a message to a pane in A only when all three of these conditions hold at the moment it sends:
 
@@ -1255,21 +1255,25 @@ B sends a message to a pane in A only when all three of these conditions hold at
 - A's setting for the same seat, `manager.pane` or `architect.pane`, names the same pane.
 
 A message that passes starts with `[<B base>] `, where `<B base>` is the folder name of B's main checkout, so the
-agent can tell B's tasks from A's. This covers the text B types into the pane or queues for it: the result line of
-B's tasks, B's watchdog nudges and notices, and the queued lines that B's watchdog types in later. While A refreshes
-that seat, B's lines wait in B's queue. They also wait when B cannot read A's refresh state.
+agent can tell B's tasks from A's. This covers every message B sends to the pane, whether it runs claude or pi: the
+result line of B's tasks, B's watchdog nudges and notices, the queued lines that B's watchdog delivers later,
+`anjir2 say`, the architect's event feed and ticket summaries, and the notice of an open decision. When a message
+goes through the inbox, its file stays in B without the tag and the line that points to the file carries it. While A
+refreshes that seat, B's lines wait in B's queue. They also wait when B cannot read A's refresh state. A queued line
+without the tag, for a pane that is now A's shared seat for the same seat (a reused pane id, for example), is marked
+delivered by B's watchdog without being sent, with one warning,
+`seat <seat> queued message <n>: pane <pane> is a seat of <A> now and the row has no tag "<tag>"; dropped, not typed`.
 
 Everything else stays with A, the pane's own repository. Keys, Escape and commands from B are refused for the pane.
 B never labels it and never moves a pane under it, and B's refresh never touches it: no handoff request, no `/clear`
-and no continue line. `anjir2 say`, the architect's event feed and ticket summaries, and the notice of an open
-decision use a separate delivery path, which still refuses a pane in A. A shared pane that runs pi gets none of B's
-messages yet; they stay in B's queue. `anjir2 status` shows the seats' models, not their panes, so it does not say
-that a pane is shared.
+and no continue line. `anjir2 status` shows the seats' models, not their panes, so it does not say that a pane is
+shared.
 
 When B is refused a pane in A and A's `serves` does not list B, anjir2 adds `(<A> does not list <B> in serves)`, with
 the main checkout path of each repository, to the line that says so: to the `anjir2: pane owner: ...` warning of a
 refused message, before `; nothing is typed into it`; to `anjir2: manager.pane not stored: <reason>` from
-`anjir2 run`; and to `anjir2: <seat> pane not labelled: <reason>` from `anjir2 set`.
+`anjir2 run`; to `anjir2: <seat> pane not labelled: <reason>` from `anjir2 set`; and to
+`anjir2: send to <seat> failed: deliver: pane owner: ...` from `anjir2 say`, before `; nothing was sent`.
 
 B's board opens on its own as well, when the board is on for B: B's run is inside herdr, without `--no-board`, and B
 has no `anjir2 set board off`. When the worker column already has A's board at the top, B's run opens its board

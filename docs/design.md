@@ -731,17 +731,27 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
   manager (`servedSeat`), which stores it with no label. Reads (`Read`, `PaneState`, `PaneSession`,
   `ProcessInfo`) are not checked.
 - Shared seat panes (D-2178): a repository A whose local setting `serves` lists repository B lets B's messages, and
-  only messages, reach A's manager or architect pane. The message methods (Prompt, Notify, Send, the queue drain's
-  Deliver and QueueMessage) admit a pane Owns refuses as another repository's (`Owned.Admit`) only when exactly one
-  of B's `manager.pane` and `architect.pane` names it, an entry of A's `serves` resolves to B and A names the same
-  pane as the same seat (`sharedSeat`, `cmd/anjir2/internal/app/shared_seat.go`, read at send time). Each admitted
-  message starts with `[<base of B>] `. A line to a seat that A is refreshing queues in B, and the drain types only
-  rows that carry the tag. Owns stays strict for keys (SendKeys), Escape (Interrupt), commands (RunCommand),
-  labels, the stack, a board split from a pane that runs no board and the board's new pane; B's refresher skips a
-  seat pane of another repository; `deliver.Deliver`, the native queue drain and the seat route stay strict, so
-  `say`, the architect feed and a pi seat do not take B's messages. When A's `serves` is read and lists no B, the
-  refused-message warning gets ` (<A> does not list <B> in serves)` before `; nothing is typed into it`, and run's
-  not-stored line and set's label line end with it; a failed read of A adds nothing.
+  only messages, reach A's manager or architect pane. Every message path admits a pane Owns refuses as another
+  repository's only when exactly one of B's `manager.pane` and `architect.pane` names it, an entry of A's `serves`
+  resolves to B and A names the same pane as the same seat: the same shared-seat check (`admission` in `herdr.Owned`,
+  with `sharedSeat`, `cmd/anjir2/internal/app/shared_seat.go`, read at send time; `Owned.Admit` exposes it with the
+  tag, the seat, A's main worktree and A's hold). Prompt, Notify, Send, QueueMessage and the typed drain's Deliver of
+  `herdr.Owned` run that check themselves, and the seat route of a Pi seat gets the line after it; `deliver.Deliver`
+  (`say`, the architect feed and summaries, the open-decision notice) and the native queue drain call `Owned.Admit`,
+  and `deliver.Deliver` also refuses a pane admitted as the other seat. Each admitted message starts with
+  `[<base of B>] ` exactly once: the native text (Claude socket or Pi frame) gets it in `deliver.Deliver`, the line
+  that points to the inbox file gets it in Send or QueueMessage, and a queued row at its enqueue; the inbox file
+  stays in B, untagged. A line to a seat that A is refreshing, or whose refresh state B cannot read, waits in B; a
+  held `deliver.Deliver` writes the inbox file and queues the line that points to it, without typing it. The typed
+  drain types only rows that carry the tag. In the native drain a tagged row keeps its tag on whichever path sends
+  it, native or typed; the row waits when the pane is now shared as the other seat; and a queued row without the
+  tag, for a pane that is now A's shared seat of that seat, is marked delivered, its native record dropped, with one
+  warning that names it, and is never typed. Owns stays strict for keys (SendKeys), Escape (Interrupt), commands
+  (RunCommand), labels, the stack, a board split from a pane that runs no board and the board's new pane; B's
+  refresher skips a seat pane of another repository. When A's `serves` is read and lists no B, the refused-message
+  warning gets ` (<A> does not list <B> in serves)` before `; nothing is typed into it`, say's refusal gets it
+  before `; nothing was sent`, and run's not-stored line and set's label line end with it; a failed read of A adds
+  nothing.
 - Scratch folders (D-17, T-166, T-169): the flow creates `<os temp dir>/anjir2-<repo key>/T-n` for each task (the repo
   key is `config.RepoKey`, the key of the default worktrees dir) and starts the writer, the reviewer, the spec-writer
   and the plan-writer with `TMPDIR` set to it, and each launch prompt says so too (`scratchRule` in the worker,
