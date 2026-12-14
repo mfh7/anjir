@@ -1,0 +1,229 @@
+// Package reap stops the processes a stopped task leaves running: the process
+// tree of its pane and the orphans whose command line names the task's scratch
+// folder or worktree. It is the one package that signals them; proc, which it
+// reads, stays read-only. It imports proc and the standard library only.
+package reap
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/proc"
+)
+
+// Sig is one of the two signals Stop sends.
+type Sig int
+
+const (
+	// Term asks a process to end, so its own cleanup runs.
+	Term Sig = iota + 1
+	// Kill ends a process that is still there after the grace time.
+	Kill
+)
+
+// Ops are the seams of Stop: the process list, the signal and the clock.
+type Ops struct {
+	List   func(ctx context.Context) ([]proc.Proc, error)
+	Signal func(pid int, s Sig) error
+	Sleep  func(ctx context.Context, d time.Duration) error
+	// Now is the clock of the grace deadline; nil means time.Now.
+	Now func() time.Time
+	// Grace is how long Stop waits after Term; zero means 5 s. Poll is how
+	// often it reads the list meanwhile; zero means 100 ms.
+	Grace, Poll time.Duration
+}
+
+// Report names the processes Stop signalled: Stopped got Term, Killed got
+// Kill after the grace time.
+type Report struct {
+	Stopped, Killed []int
+}
+
+// Line is the task event of r, empty when nothing was signalled.
+func (r Report) Line() string {
+	if len(r.Stopped) == 0 && len(r.Killed) == 0 {
+		return ""
+	}
+	noun := "processes"
+	if len(r.Stopped) == 1 {
+		noun = "process"
+	}
+	line := fmt.Sprintf("reap: stopped %d %s (pids %s)", len(r.Stopped), noun, strings.Trim(fmt.Sprint(r.Stopped), "[]"))
+	if len(r.Killed) > 0 {
+		line += fmt.Sprintf(" (killed: pids %s)", strings.Trim(fmt.Sprint(r.Killed), "[]"))
+	}
+	return line
+}
+
+// Plan returns the processes to stop, in pid order: each root, every process
+// whose parent is init (ppid 1) and whose command line names one of marks as a
+// whole path, and every process below one of those. It never returns pid 1 or
+// lower, self, or an ancestor of self, and the walk down a tree stops at each
+// of them: the tree of init or of an ancestor of self holds unrelated
+// processes.
+func Plan(all []proc.Proc, roots []int, marks []string, self int) []proc.Proc {
+	byPID := make(map[int]proc.Proc, len(all))
+	children := make(map[int][]int, len(all))
+	for _, p := range all {
+		byPID[p.PID] = p
+		children[p.PPID] = append(children[p.PPID], p.PID)
+	}
+	skip := map[int]bool{}
+	for pid := self; pid > 1 && !skip[pid]; {
+		skip[pid] = true
+		p, ok := byPID[pid]
+		if !ok {
+			break
+		}
+		pid = p.PPID
+	}
+	queue := append([]int(nil), roots...)
+	for _, p := range all {
+		if p.PPID == 1 && namesAny(p.Command, marks) {
+			queue = append(queue, p.PID)
+		}
+	}
+	picked := map[int]proc.Proc{}
+	for len(queue) > 0 {
+		pid := queue[0]
+		queue = queue[1:]
+		p, ok := byPID[pid]
+		if _, seen := picked[pid]; !ok || seen || pid <= 1 || skip[pid] {
+			continue
+		}
+		picked[pid] = p
+		queue = append(queue, children[pid]...)
+	}
+	out := make([]proc.Proc, 0, len(picked))
+	for _, p := range picked {
+		out = append(out, p)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].PID < out[j].PID })
+	return out
+}
+
+// namesAny reports whether command names one of marks as a whole path: the
+// mark starts the command line or follows a space, =, ', " or :, and it ends
+// the command line or is followed by / or a space. A mark that is not an
+// absolute path below the root matches nothing.
+func namesAny(command string, marks []string) bool {
+	for _, m := range marks {
+		m = strings.TrimRight(m, "/")
+		if !filepath.IsAbs(m) {
+			continue
+		}
+		for off := 0; off < len(command); {
+			i := strings.Index(command[off:], m)
+			if i < 0 {
+				break
+			}
+			i += off
+			end := i + len(m)
+			left := i == 0 || strings.IndexByte(" ='\":", command[i-1]) >= 0
+			right := end == len(command) || command[end] == '/' || command[end] == ' '
+			if left && right {
+				return true
+			}
+			off = i + 1
+		}
+	}
+	return false
+}
+
+// Stop sends Term to each target that is still the same process, polls while
+// any of them stays until the grace deadline, then sends Kill to each that is
+// still the same process. Each target is checked in a fresh list right before
+// its own signal, so a pid reused after an earlier signal of the batch is never
+// signalled. A pid whose command line changed is reused and is skipped. A
+// failed list or signal is in the returned error; a failed list or sleep
+// signals nothing more.
+func Stop(ctx context.Context, targets []proc.Proc, o Ops) (Report, error) {
+	var r Report
+	if len(targets) == 0 {
+		return r, nil
+	}
+	grace, poll := o.Grace, o.Poll
+	if grace <= 0 {
+		grace = 5 * time.Second
+	}
+	if poll <= 0 {
+		poll = 100 * time.Millisecond
+	}
+	var errs []error
+	var termed []proc.Proc
+	for _, p := range targets {
+		live, err := same(ctx, o, []proc.Proc{p})
+		if err != nil {
+			return r, errors.Join(append(errs, err)...)
+		}
+		if len(live) == 0 {
+			continue
+		}
+		if err := o.Signal(p.PID, Term); err != nil {
+			errs = append(errs, fmt.Errorf("signal %d: %w", p.PID, err))
+			continue
+		}
+		r.Stopped = append(r.Stopped, p.PID)
+		termed = append(termed, p)
+	}
+	left := termed
+	now := o.Now
+	if now == nil {
+		now = time.Now
+	}
+	deadline := now().Add(grace)
+	for len(left) > 0 {
+		rest := deadline.Sub(now())
+		if rest <= 0 {
+			break
+		}
+		if err := o.Sleep(ctx, min(poll, rest)); err != nil {
+			return r, errors.Join(append(errs, err)...)
+		}
+		live, err := same(ctx, o, left)
+		if err != nil {
+			return r, errors.Join(append(errs, err)...)
+		}
+		left = live
+	}
+	for _, p := range left {
+		live, err := same(ctx, o, []proc.Proc{p})
+		if err != nil {
+			return r, errors.Join(append(errs, err)...)
+		}
+		if len(live) == 0 {
+			continue
+		}
+		if err := o.Signal(p.PID, Kill); err != nil {
+			errs = append(errs, fmt.Errorf("kill %d: %w", p.PID, err))
+			continue
+		}
+		r.Killed = append(r.Killed, p.PID)
+	}
+	return r, errors.Join(errs...)
+}
+
+// same returns the targets that one fresh list shows with the same pid and
+// command line.
+func same(ctx context.Context, o Ops, targets []proc.Proc) ([]proc.Proc, error) {
+	all, err := o.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list processes: %w", err)
+	}
+	now := make(map[int]string, len(all))
+	for _, p := range all {
+		now[p.PID] = p.Command
+	}
+	var out []proc.Proc
+	for _, p := range targets {
+		if cmd, ok := now[p.PID]; ok && cmd == p.Command {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
