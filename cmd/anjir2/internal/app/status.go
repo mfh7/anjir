@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/refresher"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
@@ -18,6 +19,10 @@ import (
 func statusSeats(p config.Project) []string {
 	return []string{p.Role(config.RoleManager), p.Role(config.RoleArchitect)}
 }
+
+// statusRoles are the roles of statusSeats, in its order. The refresher names
+// its seats by role, so its unmeasured key takes the role, not the seat name.
+var statusRoles = []string{config.RoleManager, config.RoleArchitect}
 
 // writerTiers are the per-tier model overrides of the writer seat the Seats
 // section shows after its configured model.
@@ -52,8 +57,8 @@ func (a *App) Status(repo, seat string, stdout io.Writer) error {
 		if causes, err = stoppedCauses(l, tasks); err != nil {
 			return err
 		}
-		for _, name := range statusSeats(p) {
-			for _, key := range []string{"seat." + name + ".model", "seat." + name + ".observed-model"} {
+		for i, name := range statusSeats(p) {
+			for _, key := range []string{"seat." + name + ".model", "seat." + name + ".observed-model", refresher.WindowUnknownKey(statusRoles[i])} {
 				v, ok, err := l.Setting(key)
 				if err != nil {
 					return err
@@ -109,14 +114,19 @@ func (a *App) Status(repo, seat string, stdout io.Writer) error {
 }
 
 // seatsSection is the Seats block: per seat the configured model and the model
-// the watchdog observed.
+// the watchdog observed, then the refresher's unmeasured line when it stored
+// one for the seat's role.
 func seatsSection(settings map[string]string, p config.Project) string {
 	var b strings.Builder
 	b.WriteString("Seats\n")
-	for _, seat := range statusSeats(p) {
-		fmt.Fprintf(&b, "%s  configured: %s  observed: %s\n", seat,
+	for i, seat := range statusSeats(p) {
+		fmt.Fprintf(&b, "%s  configured: %s  observed: %s", seat,
 			lanekeys.FirstSet(settings["seat."+seat+".model"], "not set"),
 			lanekeys.FirstSet(settings["seat."+seat+".observed-model"], "not observed"))
+		if m, ok := settings[refresher.WindowUnknownKey(statusRoles[i])]; ok {
+			b.WriteString("  " + refresher.WindowUnknownLine(statusRoles[i], flatLine(m)))
+		}
+		b.WriteString("\n")
 	}
 	writer := p.Role(config.RoleWriter)
 	fmt.Fprintf(&b, "%s  model: %s", writer, lanekeys.FirstSet(settings["seat."+writer+".model"], "-"))

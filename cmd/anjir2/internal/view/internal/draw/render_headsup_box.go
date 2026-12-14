@@ -23,8 +23,9 @@ import (
 const headsUpGutter = "        "
 
 // headsUpBox draws the heads-up box of a frame of width cells: a yellow box with
-// one row per odd task, one per seat odd and one per ready task, and nil when
-// there is nothing to watch. A width below wideWidth draws the narrow forms.
+// one row per odd task, one per seat odd, one per unmeasured seat and one per
+// ready task, and nil when there is nothing to watch. A width below wideWidth
+// draws the narrow forms.
 func headsUpBox(s board.Snapshot, width int) []row {
 	var items [][]row
 	if tasks, idle := taskItems(s); !idle {
@@ -36,6 +37,11 @@ func headsUpBox(s board.Snapshot, width int) []row {
 	}
 	for _, so := range s.SeatOdd {
 		items = append(items, []row{headsUpSeatRow(so, width)})
+	}
+	for _, m := range s.Team {
+		if m.Unmeasured != "" {
+			items = append(items, []row{headsUpUnmeasuredRow(m, width)})
+		}
 	}
 	for _, it := range headsUpReady(s) {
 		items = append(items, headsUpReadyRows(it, s, width))
@@ -149,6 +155,16 @@ func headsUpSeatRow(so board.SeatOdd, width int) row {
 		parts = append(parts, part{" · " + outcome, dim})
 	}
 	return boxRow(parts, width, yellow)
+}
+
+// headsUpUnmeasuredRow is one manager or architect whose session refresh cannot
+// measure: the model and the setting that fixes it, in the words of anjir2
+// status (refresher.WindowUnknownLine).
+func headsUpUnmeasuredRow(m board.Member, width int) row {
+	return boxRow([]part{
+		{"◎ " + sanitize(m.Seat), ticketYellow},
+		{"  refresh: unmeasured (model " + sanitize(m.Unmeasured) + ": window unknown; anjir2 set refresh." + sanitize(m.Role) + ".window <tokens>)", yellow},
+	}, width, yellow)
 }
 
 // headsUpOutcome is what the watchdog did about a seat odd, in the row's own

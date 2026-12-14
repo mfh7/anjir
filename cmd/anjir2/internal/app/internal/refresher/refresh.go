@@ -113,6 +113,7 @@ type Refresher struct {
 	noticed         map[string]time.Time // seat -> since of the confirmation notice sent
 	blockedNotified map[string]bool      // seat -> the busy-line notification was sent
 	postponed       map[string]bool      // pane -> its /clear was postponed by input-line text
+	noteBound       time.Duration        // bound of one unmeasured notification (windowNoteBound)
 }
 
 // New builds a Refresher. defaultHome is the Claude home used when the
@@ -127,6 +128,7 @@ func New(l Ledger, p Panes, clock Clock, measure Measurer, lastPrompt PromptRead
 		hook:            hook,
 		defaultHome:     defaultHome,
 		seats:           seats,
+		noteBound:       windowNoteBound,
 		idleSince:       map[string]time.Time{},
 		warned:          map[string]bool{},
 		noticed:         map[string]time.Time{},
@@ -159,6 +161,9 @@ func (r *Refresher) Tick(ctx context.Context) error {
 	}
 	if !cfg.on {
 		clear(r.idleSince)
+		for _, seat := range windowSeats {
+			errs = append(errs, r.clearWindowUnknown(seat))
+		}
 		return errors.Join(errs...)
 	}
 	mgr, _, err := r.ledger.Setting(r.seats.Manager)
@@ -258,9 +263,16 @@ func (r *Refresher) tickSeat(ctx context.Context, s, peer refreshSeat, cfg refre
 
 // normal sends the wrap request when the context is at or above the gate, the
 // pane has been idle long enough, the SessionStart hook is installed, and the
-// guard passes.
+// guard passes. A model with no known window makes the seat unmeasured; any
+// other measurement clears that state.
 func (r *Refresher) normal(ctx context.Context, s refreshSeat, cfg refreshConfig, ps herdr.PaneSession, idleFor time.Duration, now time.Time) error {
-	res, ok, err := r.measureSeat(s.name, ps, cfg)
+	res, ok, unknown, err := r.measureSeat(s.name, ps, cfg)
+	if unknown {
+		return errors.Join(err, r.windowUnknown(ctx, s, ps.SessionID, res.Model, idleFor))
+	}
+	if cerr := r.clearWindowUnknown(s.name); cerr != nil {
+		return errors.Join(err, cerr)
+	}
 	if err != nil || !ok {
 		return err
 	}
@@ -333,7 +345,7 @@ func (r *Refresher) afterWrapText(ctx context.Context, s refreshSeat, st seatSta
 	if err := r.clearBlocked(s.name); err != nil {
 		return err
 	}
-	res, ok, err := r.measureSeat(s.name, ps, cfg)
+	res, ok, _, err := r.measureSeat(s.name, ps, cfg)
 	if err != nil || !ok {
 		return err
 	}
@@ -366,7 +378,7 @@ func (r *Refresher) stuck(ctx context.Context, s refreshSeat, cfg refreshConfig,
 	if newer {
 		return r.rehold(s.name, now)
 	}
-	res, ok, err := r.measureSeat(s.name, ps, cfg)
+	res, ok, _, err := r.measureSeat(s.name, ps, cfg)
 	if err != nil || !ok {
 		return err
 	}
@@ -543,23 +555,25 @@ func (r *Refresher) inputClear(ctx context.Context, pane string) bool {
 }
 
 // measureSeat measures the seat's session. ok is false when there is nothing to
-// measure (no transcript, no usage) and no warning is due; the error is a
-// warning, returned once per seat and text.
-func (r *Refresher) measureSeat(seat string, ps herdr.PaneSession, cfg refreshConfig) (ctxmeter.Result, bool, error) {
+// measure (no transcript, no usage) and no warning is due; unknown is true, with
+// ok false and the model in res, when the model's window is not known; the
+// error is a warning, returned once per seat and text (once per model for an
+// unknown window).
+func (r *Refresher) measureSeat(seat string, ps herdr.PaneSession, cfg refreshConfig) (res ctxmeter.Result, ok, unknown bool, err error) {
 	path, err := ctxmeter.TranscriptPath(cfg.home, ps.Cwd, ps.SessionID)
 	if err != nil {
-		return ctxmeter.Result{}, false, r.warnOnce(seat, fmt.Sprintf("refresh: the %s seat context cannot be measured: %v", seat, err))
+		return ctxmeter.Result{}, false, false, r.warnOnce(seat, fmt.Sprintf("refresh: the %s seat context cannot be measured: %v", seat, err))
 	}
-	res, err := r.measure(path, cfg.windowFor(seat))
+	res, err = r.measure(path, cfg.windowFor(seat))
 	switch {
 	case err == nil:
-		return res, true, nil
+		return res, true, false, nil
 	case errors.Is(err, ctxmeter.ErrNoTranscript), errors.Is(err, ctxmeter.ErrNoUsage):
-		return res, false, nil
+		return res, false, false, nil
 	case errors.Is(err, ctxmeter.ErrUnknownWindow):
-		return res, false, r.warnUnknownWindow(seat, res.Model)
+		return res, false, true, r.warnUnknownWindow(seat, res.Model)
 	default:
-		return res, false, r.warnOnce(seat, fmt.Sprintf("refresh: the %s seat context cannot be measured: %v", seat, err))
+		return res, false, false, r.warnOnce(seat, fmt.Sprintf("refresh: the %s seat context cannot be measured: %v", seat, err))
 	}
 }
 

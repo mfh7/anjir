@@ -50,7 +50,17 @@ type Member struct {
 	// only for a manager or architect while its seat.<seat>.api-error setting is
 	// non-empty; empty otherwise.
 	APIError string
+	// Unmeasured is the model of a manager or architect whose session refresh
+	// cannot measure, because the model's context window is not known
+	// (refreshUnmeasuredKey); empty otherwise.
+	Unmeasured string
 }
+
+// refreshUnmeasuredKey is the ledger setting the refresher stores the model of
+// an unmeasured manager or architect in (refresher.WindowUnknownKey; the board
+// imports none of the writer's packages, so the key is copied here). role is
+// RoleManager or RoleArchitect.
+func refreshUnmeasuredKey(role string) string { return "refresh." + role + ".unmeasured" }
 
 // waitingBG is the state of a manager or architect that waits for input while a
 // background job of the seat runs.
@@ -66,6 +76,7 @@ const waitingBG = "waiting (bg)"
 //   - architect.pane, seat.<seat>.observed-model, seat.<seat>.model, seat.<seat>.background,
 //     seat.<seat>.background-what
 //   - seat.<seat>.api-error for the manager and architect seats
+//   - refresh.manager.unmeasured and refresh.architect.unmeasured (refreshUnmeasuredKey)
 //   - manager.activity and architect.activity (ActivityKey)
 //   - seat.<seat>.harness, seat.<seat>.model for the writer and reviewer seats
 //
@@ -92,6 +103,7 @@ func buildTeam(settings map[string]string, runningRuns []runInfo, probeResults m
 			State:       state,
 			Background:  backgroundWhat(settings, roles.Manager, state),
 			APIError:    settings["seat."+roles.Manager+".api-error"],
+			Unmeasured:  settings[refreshUnmeasuredKey(RoleManager)],
 		})
 		withActivity(&team[len(team)-1], settings[ActivityKey("manager")])
 	}
@@ -111,6 +123,7 @@ func buildTeam(settings map[string]string, runningRuns []runInfo, probeResults m
 			State:       state,
 			Background:  backgroundWhat(settings, roles.Architect, state),
 			APIError:    settings["seat."+roles.Architect+".api-error"],
+			Unmeasured:  settings[refreshUnmeasuredKey(RoleArchitect)],
 		})
 		withActivity(&team[len(team)-1], settings[ActivityKey("architect")])
 	}

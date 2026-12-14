@@ -254,6 +254,9 @@ func seatsStateParts(s board.Snapshot, m board.Member, wide bool) []part {
 			parts = append(parts, part{ms, markSgr})
 		}
 	}
+	if m.Unmeasured != "" {
+		parts = append(parts, part{" refresh: unmeasured", yellow})
+	}
 
 	return parts
 }

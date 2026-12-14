@@ -57,7 +57,7 @@ func (r *Refresher) rewrap(ctx context.Context, s refreshSeat, cfg refreshConfig
 	if idleFor < refreshIdleFor {
 		return nil
 	}
-	res, ok, err := r.measureSeat(s.name, ps, cfg)
+	res, ok, _, err := r.measureSeat(s.name, ps, cfg)
 	if err != nil || !ok {
 		return err
 	}

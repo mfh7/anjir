@@ -106,6 +106,8 @@ type fakeRefreshPanes struct {
 	screens    map[string]string // pane -> ANSI screen; default is an empty prompt
 	readErr    error
 	sendErr    error    // when set, Prompt fails and records nothing
+	noteBlock  bool     // when set, ShowNotification waits for its ctx (at most a second) and fails
+	noteTries  int      // ShowNotification calls
 	pending    int      // queued lines: Prompt queues while it is above zero
 	calls      []string // panes asked for PaneSession
 	sent       []refreshSent
@@ -156,7 +158,16 @@ func (f *fakeRefreshPanes) Deliver(_ context.Context, pane, text string) error {
 	return nil
 }
 
-func (f *fakeRefreshPanes) ShowNotification(_ context.Context, title, body string) error {
+func (f *fakeRefreshPanes) ShowNotification(ctx context.Context, title, body string) error {
+	f.noteTries++
+	if f.noteBlock {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+			return errors.New("the notification hung with no bound")
+		}
+	}
 	f.notes = append(f.notes, refreshNote{title: title, body: body})
 	return nil
 }
@@ -607,8 +618,8 @@ func TestRefreshHookErrorIsWarned(t *testing.T) {
 }
 
 // TestRefreshUnknownWindowOneWarning: an unknown model window gives one
-// warning per model across five ticks, whatever the seat; refresh.window makes
-// the refresh work.
+// watchdog warning per model across five ticks, whatever the seat, and one
+// unmeasured line per seat session; refresh.window makes the refresh work.
 func TestRefreshUnknownWindowOneWarning(t *testing.T) {
 	g := newRefreshRig(t)
 	g.unknownWindow = true
@@ -626,13 +637,12 @@ func TestRefreshUnknownWindowOneWarning(t *testing.T) {
 	if warnings != 1 {
 		t.Fatalf("warnings: %d; want one for the model across five ticks", warnings)
 	}
-	if len(g.p.sent) != 0 {
-		t.Fatalf("sent %v with an unknown window, want nothing", g.p.sent)
-	}
+	g.requireSent("m1", windowUnknownText("manager", "claude-mystery"))
+	g.requireSent("a1", windowUnknownText("architect", "claude-mystery"))
 	g.set(refreshWindowKey, "1000000")
 	g.must(g.tick())
 	g.grace()
-	g.requireSent("m1", wrapText("manager", 30))
+	g.requireSent("m1", windowUnknownText("manager", "claude-mystery"), wrapText("manager", 30))
 }
 
 // TestRefreshInvalidGateFallsBackTo25 covers the gate values that are not valid.
