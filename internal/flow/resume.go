@@ -128,6 +128,16 @@ func Resume(ctx context.Context, d Deps, repo string, p config.Project, id strin
 	if plan.Stage != StageWriter {
 		return id, d.refuseResume(id, plan.Reason)
 	}
+	// A resume runs the writer's whole stage chain, review included, so it
+	// would give the fix round after a blocking verification a second review
+	// and fix (D-577). That writer is refused.
+	events, err := d.Ledger.Events(id)
+	if err != nil {
+		return id, d.refuseResume(id, fmt.Sprintf("the events of %s cannot be read: %v", id, err))
+	}
+	if verifyFixAt(events) > 0 {
+		return id, d.refuseResume(id, "the running writer is the fix round after a blocking verification, which resume cannot pick up; "+verifyFixSpent(id))
+	}
 
 	base := p.BaseBranch
 	if base == "" {
@@ -194,6 +204,13 @@ func (d Deps) refuseResume(id, reason string) error {
 		}
 	}
 	return errors.New(line)
+}
+
+// refusalDiagnostic reports whether an escalate line only reports a refusal,
+// not a stop: refuseResume writes it and changes neither the status nor the
+// stop pair before it.
+func refusalDiagnostic(line string) bool {
+	return strings.HasPrefix(line, resumeRefused)
 }
 
 // maxEventRunes is the longest event line the ledger keeps: AddEvent stores the

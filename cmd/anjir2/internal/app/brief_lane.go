@@ -91,7 +91,7 @@ func checkBriefFixed(l *ledger.Ledger, id, prompt string) error {
 		}
 	}
 	if !blocked && flow.VerificationStopped(events) {
-		return fmt.Errorf("--brief-fixed %s: the task stopped at its verification, not at a brief review; %s", id, flow.VerificationNext(id))
+		return fmt.Errorf("--brief-fixed %s: the task stopped at its verification, not at a brief review; %s", id, flow.VerificationNext(id, events))
 	}
 	if !blocked {
 		return fmt.Errorf("--brief-fixed %s: the task has no \"brief: blocking\" verdict", id)

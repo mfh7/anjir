@@ -11,7 +11,8 @@ import (
 
 // TestBriefFixedNamesVerificationStop: --brief-fixed of a task whose newest
 // stop is a blocking verification, in either verdict form parseVerdict
-// accepts, names that stop and the --fix-ok step; a later stop without its
+// accepts, names that stop and the --fix-ok step, and once the fix round is
+// spent, the user's close or relaunch; a later stop without its
 // escalate, a newer gate stop or an outside cause, before or after that
 // escalate, keeps the missing "brief: blocking" refusal byte for byte, and a
 // task with a blocking brief verdict gets no verification text.
@@ -53,6 +54,13 @@ func TestBriefFixedNamesVerificationStop(t *testing.T) {
 		}
 		if !tc.named {
 			continue
+		}
+		if err := e.l.AddEvent(id, "dispatch", "continue: at review fix after a blocking verification by D-7 (1 of 3)"); err != nil {
+			t.Fatal(err)
+		}
+		spent := fmt.Sprintf(`--brief-fixed %s: the task stopped at its verification, not at a brief review; its one fix round after a blocking verification is spent, so it goes to the user: close it with anjir2 close %s "<reason>", or relaunch it with anjir2 run --supersedes %s`, id, id, id)
+		if _, err := e.a.briefLane(ctx, e.l, e.p, flow.Request{BriefFixed: id}); err == nil || err.Error() != spent {
+			t.Fatalf("%s: briefLane error after the fix round = %v, want %q", tc.name, err, spent)
 		}
 		if err := e.l.AddEvent(id, "verdict", "brief: blocking: the brief misses a case"); err != nil {
 			t.Fatal(err)

@@ -86,6 +86,9 @@ type ContinueInput struct {
 	// SizeOK is true when the continue carries the decision that lets a task
 	// stopped by its size go on.
 	SizeOK bool
+	// FixOK is true when the continue carries the decision that lets a task
+	// stopped by a blocking verification take one fix round.
+	FixOK bool
 	// TipOnBase is true when the branch holds no commit outside the base.
 	TipOnBase bool
 	// ForkUnknown is true when the merge base of the branch and the base
@@ -113,6 +116,9 @@ type ContinuePlan struct {
 	// ReviewFixUsed is true when a writer run started at or after a blocking
 	// verdict, so the review's one fix round is spent.
 	ReviewFixUsed bool
+	// VerifyFix marks the fix round after a blocking verification, which
+	// --fix-ok backs.
+	VerifyFix bool
 	// HandWriter marks a plan that follows a hand writer: it skips the cause
 	// and clean checks and names the hand writer in the continue line.
 	HandWriter bool
@@ -154,6 +160,17 @@ func PlanContinue(in ContinueInput) ContinuePlan {
 		if cause, ok := lastCause(in.Events); !ok || (cause != causeOutside && !sizeStopped(in.Events)) {
 			return refuse(sizeOKStopRefusal)
 		}
+	}
+	// A blocking verification stays the newest stop through a crash and through
+	// its fix round, which writes no cause before its own stop. So a spent
+	// round, and a crashed continue without a fix answer, are refused here,
+	// before the apply and hand-writer plans; a fix answer needs that stop.
+	stopped := VerificationStopped(in.Events)
+	if VerificationFixSpent(in.Events) || (stopped && crash && !in.FixOK) {
+		return refuse("the last stop was a blocking verification; %s", VerificationNext(in.Task.ID, in.Events))
+	}
+	if in.FixOK && !stopped {
+		return refuse(fixOKStopRefusal)
 	}
 	if plan, applies := planApplyContinue(in, crash); applies {
 		return withReviewerOverride(in, plan)
@@ -202,6 +219,9 @@ func PlanContinue(in ContinueInput) ContinuePlan {
 	if reason != "" {
 		return refuse("%s", reason)
 	}
+	if _, reviewed := reviewedCheckpoint(in.Events); in.FixOK && (!ok || cp.Stage != "fixed" || !reviewed) {
+		return refuse("the blocking verification left no \"fixed\" checkpoint after a review; continue cannot start its fix round")
+	}
 	if !ok {
 		if briefRoundOnly(in.Runs) {
 			plan := ContinuePlan{Next: NextBrief}
@@ -237,7 +257,10 @@ func stopRefusal(cause string, in ContinueInput) string {
 		return fmt.Sprintf("the last stop was a size stop; continue it only with --size-ok D-n, the user's or a delegate's yes to the question size: continue %s:", in.Task.ID)
 	}
 	if cause == causeUnset && VerificationStopped(in.Events) {
-		return "the last stop was a blocking verification; " + VerificationNext(in.Task.ID)
+		if in.FixOK {
+			return "" // PlanContinue refused a spent round
+		}
+		return "the last stop was a blocking verification; " + VerificationNext(in.Task.ID, in.Events)
 	}
 	return fmt.Sprintf("the last stop was not an outside cause (cause: %s)", cause)
 }
@@ -394,6 +417,14 @@ func planFromCheckpoint(in ContinueInput, cp checkpoint) ContinuePlan {
 				return with(ContinuePlan{Next: NextReview, Stage: cp.Stage})
 			}
 			return with(ContinuePlan{Next: NextGate, Stage: cp.Stage})
+		}
+		if in.FixOK {
+			return with(ContinuePlan{Next: NextReviewFix, Stage: cp.Stage, Reviewer: laneOf(reviewed), VerifyFix: true})
+		}
+		// The fix round after a blocking verification ends in a newer "fixed"
+		// checkpoint; an older one means the stop came inside that round.
+		if at := verifyFixAt(in.Events); at > 0 && cp.ReportID < at {
+			return refuse("stopped inside the fix stage; continue cannot pick that up yet")
 		}
 		return with(ContinuePlan{Next: NextVerify, Stage: cp.Stage, Reviewer: laneOf(reviewed)})
 	case "verified":

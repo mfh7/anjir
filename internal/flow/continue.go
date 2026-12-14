@@ -51,6 +51,9 @@ type ContinueOptions struct {
 	// on; empty means none. It is stored in the task's request, so a continue
 	// after it keeps the ticket too.
 	SizeOK string
+	// FixOK is the decision ("D-n") that lets a task stopped by a blocking
+	// verification take one fix round; empty means none.
+	FixOK string
 }
 
 // ContinueWith is Continue with the reviewer lane change a stopped task may
@@ -147,7 +150,7 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 		Tip: tip, Continues: used, ClientDead: clientDead,
 		MainDirty:        mainDirty,
 		ReviewerOverride: opts.Reviewer != (Lane{}), TipOnBase: tipOnBase,
-		ForkUnknown: forkUnknown, SizeOK: opts.SizeOK != "",
+		ForkUnknown: forkUnknown, SizeOK: opts.SizeOK != "", FixOK: opts.FixOK != "",
 	})
 	if plan.ApplyCrash && !dryRun {
 		t := &taskState{id: id, repo: repo, base: base, branch: task.Branch, dir: worktree, req: r, p: p, runs: newRunBook(d.Ledger)}
@@ -226,6 +229,9 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 		if plan.HandWriter {
 			dispatch = fmt.Sprintf("continue: continued after a hand writer, after a client crash (pid %d) (%d of %d)", clientPID, used+1, continueLimit)
 		}
+	}
+	if plan.VerifyFix {
+		dispatch = fmt.Sprintf("%s by %s (%d of %d)", verifyFixDispatch, opts.FixOK, used+1, continueLimit)
 	}
 	if err := note("dispatch", dispatch); err != nil {
 		return id, t.fail(ctx, d, err.Error(), err)
@@ -362,6 +368,9 @@ func (d Deps) continueFindings(id string, plan ContinuePlan) (string, error) {
 		return "", nil
 	}
 	reports := report.ReviewerReports(d.ReportDir, id)
+	if plan.VerifyFix {
+		return d.judgedFindings(id, reports)
+	}
 	if len(reports) == 0 {
 		return "", errors.New(continueRefused + "no reviewer report is filed; continue cannot read the findings")
 	}
@@ -382,6 +391,35 @@ func (d Deps) continueFindings(id string, plan ContinuePlan) (string, error) {
 	return findings, nil
 }
 
+// judgedFindings returns the consumed (.read) report whose VERDICT line the
+// stopping verification's "verify: " verdict holds, or refuses when it is gone.
+func (d Deps) judgedFindings(id string, reports []report.ReviewerReport) (string, error) {
+	events, err := d.Ledger.Events(id)
+	if err != nil {
+		return "", fmt.Errorf("%sthe events of %s cannot be read: %w", continueRefused, id, err)
+	}
+	judged := ""
+	for i := len(events) - 1; i >= 0 && judged == ""; i-- {
+		if events[i].Kind == "verdict" {
+			judged = events[i].Line
+		}
+	}
+	for _, r := range reports {
+		if !strings.HasSuffix(r.Path, ".read") {
+			continue
+		}
+		body, err := os.ReadFile(r.Path)
+		if err != nil {
+			return "", fmt.Errorf("%sread the findings of %s: %w", continueRefused, id, err)
+		}
+		if v, ok := parseVerdict(string(body)); ok && "verify: "+v.line == judged {
+			return string(body), nil
+		}
+		break
+	}
+	return "", errors.New(continueRefused + "the report the blocking verification judged is missing; continue cannot read its findings")
+}
+
 // continueCount counts the continues a task already used: the dispatch events
 // whose text starts with "continue:".
 func continueCount(events []ledger.Event) int {
@@ -397,6 +435,9 @@ func continueCount(events []ledger.Event) int {
 // continueLine is the one line a continue prints: the stage it starts at, the
 // checkpoint it follows, and which continue of the limit this is.
 func continueLine(id string, plan ContinuePlan, n, pid int) string {
+	if plan.VerifyFix {
+		return fmt.Sprintf("continue %s: review fix after a blocking verification (%d of %d)", id, n, continueLimit)
+	}
 	if plan.AfterCrash {
 		if plan.HandWriter {
 			return fmt.Sprintf("continue %s: continued after a hand writer, after a client crash (pid %d) (%d of %d)", id, pid, n, continueLimit)
