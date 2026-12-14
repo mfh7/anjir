@@ -93,6 +93,10 @@ type Opts struct {
 	// ticket go over the [size] ticket cap; empty means no answer (D-1031
 	// P5 a).
 	SizeOK string
+	// FixOK is the answer (D-n) of the user or of a delegate that lets a
+	// task stopped by a blocking verification take one fix round; empty means
+	// no answer.
+	FixOK string
 	// Alive reports whether a pid names a live process; nil means the real
 	// kernel check. Tests inject a fake so a dead lock owner is deterministic.
 	Alive watchdogstate.AliveFunc

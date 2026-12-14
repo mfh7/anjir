@@ -51,6 +51,10 @@ func (a *App) Continue(ctx context.Context, repo, id string, dryRun bool, lane f
 	if err != nil {
 		return err
 	}
+	fixOK, err := a.checkFixOK(l, id)
+	if err != nil {
+		return err
+	}
 	opts, err := a.continueOptions(ctx, l, p, id, lane)
 	if err != nil {
 		if dryRun {
@@ -61,6 +65,7 @@ func (a *App) Continue(ctx context.Context, repo, id string, dryRun bool, lane f
 	if sizeID > 0 {
 		opts.SizeOK = fmt.Sprintf("D-%d", sizeID)
 	}
+	opts.FixOK = fixOK
 	if !dryRun {
 		opts.QuotaCheck = a.continueQuota(repo, l, p, id)
 	}
