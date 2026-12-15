@@ -284,6 +284,7 @@ type Result struct {
 	Window  int
 	Model   string
 	Percent float64
+	Source  string // "override", "project", "table"; empty before this field existed
 }
 
 // Measure reads the transcript at path and returns how full its context is.

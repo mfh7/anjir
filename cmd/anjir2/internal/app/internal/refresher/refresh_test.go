@@ -3,6 +3,7 @@ package refresher
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -231,7 +232,8 @@ func (g *refreshRig) lastPrompt(path string) (time.Time, error) {
 // promptAt records that the session of the manager seat got a user prompt at t.
 func (g *refreshRig) promptAt(sess string, t time.Time) { g.prompts[sess] = t }
 
-// measure answers from pct by session id, as ctxmeter.Measure would.
+// measure answers from pct by session id, as ctxmeter.Measure would; the source
+// is the override when a window was passed, else the models table.
 func (g *refreshRig) measure(path string, window int) (ctxmeter.Result, error) {
 	g.paths = append(g.paths, path)
 	id := strings.TrimSuffix(filepath.Base(path), ".jsonl")
@@ -239,17 +241,17 @@ func (g *refreshRig) measure(path string, window int) (ctxmeter.Result, error) {
 		return ctxmeter.Result{Model: "claude-opus-5-5"}, err
 	}
 	if g.unknownWindow && window <= 0 {
-		return ctxmeter.Result{Model: "claude-mystery"}, ctxmeter.ErrUnknownWindow
+		return ctxmeter.Result{Used: int(g.pct[id] * 10000), Model: "claude-mystery"}, ctxmeter.ErrUnknownWindow
 	}
 	pct, ok := g.pct[id]
 	if !ok {
 		return ctxmeter.Result{}, ctxmeter.ErrNoTranscript
 	}
-	w := window
+	w, source := window, "override"
 	if w <= 0 {
-		w = 1000000
+		w, source = 1000000, "table"
 	}
-	return ctxmeter.Result{Used: int(pct * 10000), Window: w, Model: "claude-opus-5-5", Percent: pct}, nil
+	return ctxmeter.Result{Used: int(pct * 10000), Window: w, Model: "claude-opus-5-5", Percent: pct, Source: source}, nil
 }
 
 func (g *refreshRig) hook(home string) (bool, error) {
@@ -325,7 +327,7 @@ func (g *refreshRig) startWrap() time.Time {
 	g.must(g.tick())
 	wrapAt := g.now()
 	g.grace()
-	g.requireSent("m1", wrapText("manager", 30))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"))
 	return wrapAt
 }
 
@@ -347,7 +349,7 @@ func (g *refreshRig) runToClear() time.Time {
 	g.setHandoff("manager", g.now())
 	g.after(clearIdleFor)
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30), "/clear")
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear")
 	g.requireState("manager", "cleared")
 	return g.now()
 }
@@ -355,11 +357,30 @@ func (g *refreshRig) runToClear() time.Time {
 // ts formats a time the way the ledger stores it.
 func ts(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
 
-// TestRefreshWrapTextExact pins the wrap request text, with the numbers filled in.
+// TestRefreshWrapTextExact pins the wrap request text, with the percent, the
+// window and the source filled in: one case per source of the window.
 func TestRefreshWrapTextExact(t *testing.T) {
-	want := "anjir2: your context is at 30%. Write your handoff now: pipe it to `anjir2 handoff write --seat manager` (the goal, the state of the work, the decisions still open, the next steps; at most about 150 lines). Then end your turn with one line in this session, in the language you write in it: anjir2 clears this session in about 2 minutes, and text typed into this input line and left unsent keeps it. Do nothing else. anjir2 clears this session 2 minutes after the handoff is stored."
-	if got := wrapText("manager", 30); got != want {
-		t.Fatalf("wrap text\n got %q\nwant %q", got, want)
+	const tail = " Write your handoff now: pipe it to `anjir2 handoff write --seat manager` (the goal, the state of the work, the decisions still open, the next steps; at most about 150 lines). Then end your turn with one line in this session, in the language you write in it: anjir2 clears this session in about 2 minutes, and text typed into this input line and left unsent keeps it. Do nothing else. anjir2 clears this session 2 minutes after the handoff is stored."
+	for _, c := range []struct {
+		name         string
+		pct          int
+		window       int
+		source, want string
+	}{
+		{"default", 30, 1000000, "default", "anjir2: your context is at 30% of the 1M manager window (default)."},
+		{"seat key 128k", 55, 128000, "refresh.manager.window", "anjir2: your context is at 55% of the 128k manager window (refresh.manager.window)."},
+		{"global setting", 30, 200000, "refresh.window", "anjir2: your context is at 30% of the 200k manager window (refresh.window)."},
+		{"project entry", 30, 100000, `[models."gpt-x"] window in project.toml`, `anjir2: your context is at 30% of the 100k manager window ([models."gpt-x"] window in project.toml).`},
+		{"models table", 30, 1000000, "the models table", "anjir2: your context is at 30% of the 1M manager window (the models table)."},
+		{"plain number window", 30, 123456, "refresh.window", "anjir2: your context is at 30% of the 123456 manager window (refresh.window)."},
+		{"long project model id", 30, 100000, projectSource(strings.Repeat("g", 60)), `anjir2: your context is at 30% of the 100k manager window ([models."` + strings.Repeat("g", 40) + `..."] window in project.toml).`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			want := c.want + tail
+			if got := wrapText("manager", c.pct, c.window, c.source); got != want {
+				t.Fatalf("wrap text\n got %q\nwant %q", got, want)
+			}
+		})
 	}
 }
 
@@ -376,7 +397,7 @@ func TestRefreshFullPath(t *testing.T) {
 	g.setHandoff("manager", g.now())
 	g.after(clearIdleFor)
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30), "/clear")
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear")
 	g.requireState("manager", "cleared")
 	clearAt := g.now()
 	if got := g.get("refresh.manager.since"); got != ts(clearAt) {
@@ -388,7 +409,7 @@ func TestRefreshFullPath(t *testing.T) {
 	if len(g.p.notes) != 0 {
 		t.Fatalf("notifications = %v, want none after a confirmed /clear", g.p.notes)
 	}
-	g.requireSent("m1", wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language, ""))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.Language, ""))
 	if len(g.sentTo("a1")) != 0 {
 		t.Fatalf("architect got text %q, want none (10 percent)", g.sentTo("a1"))
 	}
@@ -414,7 +435,7 @@ func TestRefreshSkipsSeatOfAnotherRepository(t *testing.T) {
 	if len(g.sentTo("m1")) != 0 || g.get("refresh.manager.state") != "" {
 		t.Fatalf("manager got %q, state %q; want nothing", g.sentTo("m1"), g.get("refresh.manager.state"))
 	}
-	g.requireSent("a1", wrapText("architect", 30))
+	g.requireSent("a1", wrapText("architect", 30, 1000000, "the models table"))
 
 	g = newRefreshRig(t)
 	g.p.owns = map[string]error{"m1": errors.New("pane owner: pane m1 reports no cwd")}
@@ -483,7 +504,7 @@ func TestRefreshForeignSeatIsNoPeer(t *testing.T) {
 // leaves no state.
 func TestRefreshBelowGateNothing(t *testing.T) {
 	g := newRefreshRig(t)
-	g.pct["sess-m"] = 20
+	g.pct["sess-m"] = 19
 	for i := 0; i < 40; i++ {
 		g.must(g.tick())
 		g.after(time.Minute)
@@ -496,11 +517,11 @@ func TestRefreshBelowGateNothing(t *testing.T) {
 	}
 }
 
-// TestRefreshGateAndIdleTime: at the gate (25 percent exactly) an idle pane
+// TestRefreshGateAndIdleTime: at the gate (20 percent exactly) an idle pane
 // is refreshed after 30 s of idle, not 29 s.
 func TestRefreshGateAndIdleTime(t *testing.T) {
 	g := newRefreshRig(t)
-	g.pct["sess-m"] = 25
+	g.pct["sess-m"] = 20
 	g.must(g.tick())
 	g.after(29 * time.Second)
 	g.must(g.tick())
@@ -510,7 +531,7 @@ func TestRefreshGateAndIdleTime(t *testing.T) {
 	g.after(time.Second)
 	g.must(g.tick())
 	g.grace()
-	g.requireSent("m1", wrapText("manager", 25))
+	g.requireSent("m1", wrapText("manager", 20, 1000000, "the models table"))
 }
 
 // TestRefreshPaneNotIdleNothing: a pane that is not an idle claude session
@@ -576,7 +597,7 @@ func TestRefreshIdleClockRestarts(t *testing.T) {
 	g.after(7 * time.Second)
 	g.must(g.tick())
 	g.grace()
-	g.requireSent("m1", wrapText("manager", 30))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"))
 }
 
 // TestRefreshHookMissingOneWarning: without the SessionStart hook nothing is
@@ -617,46 +638,50 @@ func TestRefreshHookErrorIsWarned(t *testing.T) {
 	}
 }
 
-// TestRefreshUnknownWindowOneWarning: an unknown model window gives one
-// watchdog warning per model across five ticks, whatever the seat, and one
-// unmeasured line per seat session; refresh.window makes the refresh work.
+// TestRefreshUnknownWindowOneWarning: a model whose window is in no table and
+// no setting is measured at the 1M default: no watchdog warning, no unmeasured
+// state, no notification, and the seat wraps at its gate naming the default;
+// setting refresh.window changes the source the wrap text names.
 func TestRefreshUnknownWindowOneWarning(t *testing.T) {
 	g := newRefreshRig(t)
 	g.unknownWindow = true
-	warnings := 0
+	g.pct["sess-m"] = 10
 	for i := 0; i < 5; i++ {
-		if err := g.tick(); err != nil {
-			warnings++
-			msg := err.Error()
-			if !strings.Contains(msg, "set refresh.manager.window <tokens> (or refresh.window for both seats)") || !strings.Contains(msg, "claude-mystery") {
-				t.Fatalf("warning = %v", msg)
-			}
-		}
+		g.must(g.tick())
 		g.after(time.Minute)
 	}
-	if warnings != 1 {
-		t.Fatalf("warnings: %d; want one for the model across five ticks", warnings)
+	g.requireUnmeasured("")
+	if len(g.p.sent) != 0 || len(g.p.notes) != 0 {
+		t.Fatalf("sent %v notes %v, want nothing below the gate", g.p.sent, g.p.notes)
 	}
-	g.requireSent("m1", windowUnknownText("manager", "claude-mystery"))
-	g.requireSent("a1", windowUnknownText("architect", "claude-mystery"))
-	g.set(refreshWindowKey, "1000000")
+	g.pct["sess-m"] = 30
 	g.must(g.tick())
 	g.grace()
-	g.requireSent("m1", windowUnknownText("manager", "claude-mystery"), wrapText("manager", 30))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "default"))
+	g.requireUnmeasured("")
+
+	g2 := newRefreshRig(t)
+	g2.unknownWindow = true
+	g2.set(refreshWindowKey, "1000000")
+	g2.must(g2.tick())
+	g2.after(refreshIdleFor)
+	g2.must(g2.tick())
+	g2.grace()
+	g2.requireSent("m1", wrapText("manager", 30, 1000000, "refresh.window"))
 }
 
-// TestRefreshInvalidGateFallsBackTo25 covers the gate values that are not valid.
-func TestRefreshInvalidGateFallsBackTo25(t *testing.T) {
+// TestRefreshInvalidGateFallsBackTo20 covers the gate values that are not valid.
+func TestRefreshInvalidGateFallsBackTo20(t *testing.T) {
 	cases := []struct {
 		gate string
 		pct  float64
 		want bool
 	}{
-		{"95", 26, true},
-		{"abc", 26, true},
-		{"4", 26, true},
-		{"", 26, true},
-		{"90", 26, false}, // valid: the gate is 90
+		{"95", 21, true},
+		{"abc", 21, true},
+		{"4", 21, true},
+		{"", 21, true},
+		{"90", 21, false}, // valid: the gate is 90
 		{"5", 6, true},    // valid: the gate is 5
 	}
 	for _, tc := range cases {
@@ -724,7 +749,7 @@ func TestRefreshCooldown(t *testing.T) {
 	g.after(time.Minute)
 	g.must(g.tick())
 	g.grace()
-	g.requireSent("m1", wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language, ""), wrapText("manager", 50))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.Language, ""), wrapText("manager", 50, 1000000, "the models table"))
 }
 
 // TestRefreshNoHandoffStuck: no handoff within 10 minutes gives one notice to
@@ -747,7 +772,7 @@ func TestRefreshNoHandoffStuck(t *testing.T) {
 		t.Fatalf("notes = %+v", g.p.notes)
 	}
 	g.requireState("manager", "stuck")
-	g.requireSent("m1", wrapText("manager", 30))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"))
 	for i := 0; i < 5; i++ {
 		g.after(time.Minute)
 		g.must(g.tick())
@@ -831,13 +856,13 @@ func TestRefreshStuckThenHandoffClears(t *testing.T) {
 	g.after(2 * time.Minute)
 	g.must(g.tick())
 	g.requireState("manager", "wrap-requested")
-	g.requireSent("m1", wrapText("manager", 30))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"))
 	if !seathold.HeldFrom(g.l.settings, "manager", g.now()) {
 		t.Fatal("the late handoff did not establish a hold")
 	}
 	g.after(clearIdleFor) // the /clear waits clearIdleFor after the handoff
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30), "/clear")
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear")
 	g.requireState("manager", "cleared")
 }
 
@@ -954,7 +979,7 @@ func TestRefreshGuardDraftBlocksWrapRequest(t *testing.T) {
 	g.p.screens["m1"] = "❯"
 	g.must(g.tick())
 	g.grace()
-	g.requireSent("m1", wrapText("manager", 30))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"))
 	if got := g.get("refresh.manager.blocked-since"); got != "" {
 		t.Fatalf("blocked-since = %q after the line was freed, want cleared", got)
 	}
@@ -1002,10 +1027,10 @@ func TestRefreshGuardDraftBlocksClear(t *testing.T) {
 	g.must(g.tick())
 	g.after(clearIdleFor - time.Second)
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"))
 	g.after(time.Second)
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30), "/clear")
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear")
 }
 
 // TestRefreshClearWaitsFromHandoff: idle time before the handoff does not
@@ -1018,10 +1043,10 @@ func TestRefreshClearWaitsFromHandoff(t *testing.T) {
 	g.setHandoff("manager", g.now())
 	g.after(clearIdleFor - time.Second)
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"))
 	g.after(time.Second)
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30), "/clear")
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear")
 }
 
 // TestRefreshClearReadErrorKeepsNoHold: an input line that cannot be read
@@ -1034,7 +1059,7 @@ func TestRefreshClearReadErrorKeepsNoHold(t *testing.T) {
 	g.p.readErr = errors.New("pane gone")
 	g.after(clearIdleFor)
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"))
 	if got := g.get(seathold.HoldUntilKey("manager")); got != "" {
 		t.Fatalf("hold-until = %q after a read error, want none", got)
 	}
@@ -1049,7 +1074,7 @@ func TestRefreshDimSuggestionIsTyped(t *testing.T) {
 	g.setHandoff("manager", g.now())
 	g.after(clearIdleFor)
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30), "/clear")
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear")
 }
 
 // TestRefreshGuardReadErrorIsBusy: an input line that cannot be read counts as
@@ -1073,14 +1098,14 @@ func TestRefreshSeatsAreIndependent(t *testing.T) {
 	g.after(refreshIdleFor)
 	g.must(g.tick())
 	g.grace()
-	g.requireSent("m1", wrapText("manager", 30))
-	g.requireSent("a1", wrapText("architect", 30))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"))
+	g.requireSent("a1", wrapText("architect", 30, 1000000, "the models table"))
 	g.after(time.Second)
 	g.setHandoff("manager", g.now())
 	g.after(clearIdleFor)
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30), "/clear")
-	g.requireSent("a1", wrapText("architect", 30))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear")
+	g.requireSent("a1", wrapText("architect", 30, 1000000, "the models table"))
 	g.requireState("manager", "cleared")
 	g.requireState("architect", "wrap-requested")
 }
@@ -1094,7 +1119,7 @@ func TestRefreshSeatWithoutPaneSkipped(t *testing.T) {
 	g.after(refreshIdleFor)
 	g.must(g.tick())
 	g.grace()
-	g.requireSent("m1", wrapText("manager", 30))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"))
 	for _, pane := range g.p.calls {
 		if pane == "a1" || pane == "" {
 			t.Fatalf("herdr was asked about pane %q", pane)
@@ -1116,7 +1141,7 @@ func TestRefreshHerdrErrorOtherSeatRuns(t *testing.T) {
 	}
 	g.after(seathold.WrapGrace)
 	_ = g.tick()
-	g.requireSent("a1", wrapText("architect", 30))
+	g.requireSent("a1", wrapText("architect", 30, 1000000, "the models table"))
 	if len(g.sentTo("m1")) != 0 {
 		t.Fatalf("texts to m1 during a herdr error: %q", g.sentTo("m1"))
 	}
@@ -1173,7 +1198,8 @@ func windowsSeen(g *refreshRig) map[string]int {
 }
 
 // TestRefreshSeatWindowWins: refresh.<seat>.window replaces refresh.window for
-// its seat; the other seat keeps the global window.
+// its seat; the other seat keeps the global window; the wrap text names the
+// seat key as its source.
 func TestRefreshSeatWindowWins(t *testing.T) {
 	g := newRefreshRig(t)
 	g.set(refreshWindowKey, "1000000")
@@ -1183,6 +1209,10 @@ func TestRefreshSeatWindowWins(t *testing.T) {
 	if got["sess-m"] != 200000 || got["sess-a"] != 1000000 {
 		t.Fatalf("windows = %v, want manager 200000 and architect 1000000", got)
 	}
+	g.after(refreshIdleFor)
+	g.must(g.tick())
+	g.grace()
+	g.requireSent("m1", wrapText("manager", 30, 200000, "refresh.manager.window"))
 }
 
 // TestRefreshGlobalWindowBothSeats: refresh.window alone gives both seats the window.
@@ -1232,6 +1262,52 @@ func TestRefreshNoWindowSetIsTable(t *testing.T) {
 	g.must(g.tick())
 	if got["sess-m"] != 0 || got["sess-a"] != 0 {
 		t.Fatalf("windows = %v, want 0 for both seats", got)
+	}
+}
+
+// TestRefreshUnlistedModelDefaultWindow: a manager or architect seat on a
+// model that is in no table, with no window setting, is measured by the real
+// ctxmeter at the 1M default: 300000 used tokens are 30 percent, so the seat
+// wraps at its gate and the typed text names the 1M window and the default
+// source; no unmeasured state, notification or warning appears.
+func TestRefreshUnlistedModelDefaultWindow(t *testing.T) {
+	for _, seat := range []struct {
+		name, pane, sess string
+	}{
+		{"manager", "m1", "sess-m"},
+		{"architect", "a1", "sess-a"},
+	} {
+		t.Run(seat.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+			g := newRefreshRig(t)
+			home := t.TempDir()
+			g.set(claudeHomeKey, home)
+			path, err := ctxmeter.TranscriptPath(home, "/repo", seat.sess)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			rec := `{"type":"assistant","message":{"model":"glm-5-3-flash","usage":{"input_tokens":300000}}}` + "\n"
+			if err := os.WriteFile(path, []byte(rec), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			g.r = New(g.l, g.p, g.clock, ctxmeter.Measure, g.lastPrompt, g.hook, "/default", testSeats)
+			// The seat under test has this transcript; the other seat has none.
+			g.must(g.tick())
+			g.after(refreshIdleFor)
+			g.must(g.tick())
+			g.grace()
+			g.requireSent(seat.pane, wrapText(seat.name, 30, 1000000, "default"))
+			if _, ok := g.l.settings[WindowUnknownKey(seat.name)]; ok {
+				t.Fatalf("%s unmeasured state stored: %v", seat.name, g.l.settings)
+			}
+			if len(g.p.notes) != 0 {
+				t.Fatalf("notes = %+v, want none", g.p.notes)
+			}
+		})
 	}
 }
 
@@ -1308,7 +1384,7 @@ func TestRefresherTypesDirect(t *testing.T) {
 			direct[s.text] = s.direct
 		}
 	}
-	for _, text := range []string{wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language, "")} {
+	for _, text := range []string{wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.Language, "")} {
 		if !direct[text] {
 			t.Errorf("%q was not typed through Deliver (direct)", text)
 		}
@@ -1357,10 +1433,10 @@ func TestWrapGraceOrder(t *testing.T) {
 	}
 	g.after(time.Second)
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"))
 	g.after(time.Second)
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"))
 }
 
 // TestSetStateIsOneWrite: a state change is one ReplaceSettings call carrying
@@ -1417,5 +1493,5 @@ func TestSetStateIsOneWrite(t *testing.T) {
 	}
 	g2.after(time.Second)
 	g2.must(g2.tick())
-	g2.requireSent("m1", wrapText("manager", 30))
+	g2.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"))
 }

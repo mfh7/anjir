@@ -57,7 +57,7 @@ func TestMeasureWithProjectWindow(t *testing.T) {
 		t.Fatalf("err = %v, want ErrUnknownWindow", err)
 	}
 	got, err := MeasureWith(path, 0, map[string]int{"claude-test-9": 120})
-	if err != nil || got.Window != 120 || got.Percent != 50 {
-		t.Fatalf("MeasureWith = %+v, %v; want Window 120, Percent 50", got, err)
+	if err != nil || got.Window != 120 || got.Source != "project" || got.Percent != 50 {
+		t.Fatalf("MeasureWith = %+v, %v; want Window 120, Source project, Percent 50", got, err)
 	}
 }

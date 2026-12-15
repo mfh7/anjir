@@ -1,7 +1,10 @@
 # Context window per model, in tokens. One [models."<id>"] table per model.
 # A project overrides a value in .anjir2/project.toml; a seat on a model not
 # listed here is not measured until its window is set: anjir2 tells the user
-# and the seat once per session, and status shows it as unmeasured.
+# and the seat once per session, and status shows it as unmeasured. A manager
+# or architect seat on a claude pane is the exception: with no setting and no
+# row it is measured at a 1M window, and the wrap text names that source
+# default.
 
 # source: Anthropic Claude API model table, cached 2026-11-03 (Models API field max_input_tokens); the model maximum, a harness may run less, override in project.toml
 [models."claude-opus-5-5"]
@@ -30,3 +33,7 @@ window = 1000000
 # source: Anthropic Claude API model table, cached 2026-11-03 (Models API field max_input_tokens); the model maximum, a harness may run less, override in project.toml
 [models."claude-haiku-4-5"]
 window = 200000
+
+# source: z.ai GLM-5.3; its real 1M context window (D-2279; the 400K Claude Code auto-compact window applies only to Anthropic models on Claude Code >= 2.1.336, never to GLM, D-2295)
+[models."glm-5-3"]
+window = 1000000

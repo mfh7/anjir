@@ -71,12 +71,12 @@ func TestRefreshContinueAfterConfirmed(t *testing.T) {
 	clearAt := g.runToClear()
 	g.confirmAt(clearAt.Add(3 * time.Second))
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language, ""))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.Language, ""))
 	if got := g.get("refresh.manager.resumed"); got != ts(clearAt) {
 		t.Fatalf("resumed = %q, want %q", got, ts(clearAt))
 	}
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language, ""))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.Language, ""))
 }
 
 // TestRefreshContinueOncePerRefresher: a second tick and a new refresher on the
@@ -196,7 +196,7 @@ func TestRefreshContinueDraftBlocks(t *testing.T) {
 	}
 	g.p.screens["m1"] = "❯"
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language, ""))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.Language, ""))
 }
 
 // TestRefreshContinuePromptErrorRetries: a failed send stores nothing and the
@@ -214,7 +214,7 @@ func TestRefreshContinuePromptErrorRetries(t *testing.T) {
 	}
 	g.p.sendErr = nil
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language, ""))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.Language, ""))
 	if got := g.get("refresh.manager.resumed"); got != ts(clearAt) {
 		t.Fatalf("resumed = %q, want %q", got, ts(clearAt))
 	}
@@ -279,7 +279,7 @@ func TestRefreshContinueSecondClear(t *testing.T) {
 	}
 	g.confirmAt(clear2.Add(2 * time.Second))
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30), "/clear", continueTextFor("manager", testSeats.Language, ""), wrapText("manager", 50), "/clear", continueTextFor("manager", testSeats.Language, ""))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.Language, ""), wrapText("manager", 50, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.Language, ""))
 	if got := g.get("refresh.manager.resumed"); got != ts(clear2) {
 		t.Fatalf("resumed = %q, want %q", got, ts(clear2))
 	}

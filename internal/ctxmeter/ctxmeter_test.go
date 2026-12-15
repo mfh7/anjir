@@ -337,7 +337,7 @@ func TestMeasureKnownWindow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Measure: %v", err)
 	}
-	if got.Used != okUsed || got.Model != okModel || got.Window != 1000000 {
+	if got.Used != okUsed || got.Model != okModel || got.Window != 1000000 || got.Source != "table" {
 		t.Fatalf("Measure = %+v", got)
 	}
 	if math.Abs(got.Percent-60.0105) > floatTolPct {
@@ -350,8 +350,8 @@ func TestMeasureOverride(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Measure: %v", err)
 	}
-	if got.Window != 200000 || math.Abs(got.Percent-300.0525) > floatTolPct {
-		t.Fatalf("Measure = %+v, want Window 200000 and Percent 300.0525", got)
+	if got.Window != 200000 || got.Source != "override" || math.Abs(got.Percent-300.0525) > floatTolPct {
+		t.Fatalf("Measure = %+v, want Window 200000, Source override and Percent 300.0525", got)
 	}
 }
 

@@ -50,7 +50,7 @@ func TestRefreshPromptBeforeHandoffClears(t *testing.T) {
 			g.promptAt("sess-m", tc.at(handoffAt))
 			g.after(clearIdleFor)
 			g.must(g.tick())
-			g.requireSent("m1", wrapText("manager", 30), "/clear")
+			g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear")
 			g.requireState("manager", "cleared")
 		})
 	}
@@ -82,7 +82,7 @@ func TestRefreshStaleHandoffRewraps(t *testing.T) {
 			g.must(g.tick())
 			rewrapAt := g.now()
 			g.grace()
-			g.requireSent("m1", wrapText("manager", 30), wrapText("manager", 30))
+			g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), wrapText("manager", 30, 1000000, "the models table"))
 			g.requireState("manager", "wrap-requested")
 			if got := g.get("refresh.manager.since"); got != ts(rewrapAt) {
 				t.Fatalf("since after the new wrap request = %q, want %q", got, ts(rewrapAt))
@@ -92,7 +92,7 @@ func TestRefreshStaleHandoffRewraps(t *testing.T) {
 			g.setHandoff("manager", g.now())
 			g.after(clearIdleFor)
 			g.must(g.tick())
-			g.requireSent("m1", wrapText("manager", 30), wrapText("manager", 30), "/clear")
+			g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), wrapText("manager", 30, 1000000, "the models table"), "/clear")
 			g.requireState("manager", "cleared")
 		})
 	}
@@ -113,7 +113,7 @@ func TestRefreshStaleHandoffNeedsNewHandoffAfterRewrap(t *testing.T) {
 		g.after(time.Minute)
 		g.must(g.tick())
 	}
-	g.requireSent("m1", wrapText("manager", 30), wrapText("manager", 30))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), wrapText("manager", 30, 1000000, "the models table"))
 	g.requireState("manager", "wrap-requested")
 }
 
@@ -140,7 +140,7 @@ func TestRefreshStaleHandoffNothingTypedWhenBusy(t *testing.T) {
 			busy(g)
 			g.after(clearIdleFor)
 			g.must(g.tick())
-			g.requireSent("m1", wrapText("manager", 30))
+			g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"))
 			g.requireState("manager", "wrap-requested")
 			if got := g.get("refresh.manager.since"); got != ts(wrapAt) {
 				t.Fatalf("since changed to %q, want %q", got, ts(wrapAt))
@@ -172,7 +172,7 @@ func TestRefreshTranscriptErrorWarnsOnce(t *testing.T) {
 	if warnings[0].Error() != want {
 		t.Fatalf("warning = %q, want %q", warnings[0].Error(), want)
 	}
-	g.requireSent("m1", wrapText("manager", 30))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"))
 	g.requireState("manager", "wrap-requested")
 }
 
@@ -197,7 +197,7 @@ func TestRefreshUnreadableTranscriptPathWarns(t *testing.T) {
 	if warnings != 1 {
 		t.Fatalf("warnings = %d, want one", warnings)
 	}
-	g.requireSent("m1", wrapText("manager", 30))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"))
 }
 
 // TestRefreshStuckStaleHandoffRewraps: a stuck seat with a handoff that a
@@ -218,7 +218,7 @@ func TestRefreshStuckStaleHandoffRewraps(t *testing.T) {
 	g.after(seathold.WrapGrace)
 	g.must(g.tick())
 	g.grace()
-	g.requireSent("m1", wrapText("manager", 30), wrapText("manager", 30))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), wrapText("manager", 30, 1000000, "the models table"))
 	g.requireState("manager", "wrap-requested")
 }
 
@@ -239,7 +239,7 @@ func TestRefreshStuckPromptBeforeHandoffClears(t *testing.T) {
 	g.requireState("manager", "wrap-requested")
 	g.after(seathold.WrapGrace)
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30), "/clear")
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear")
 	g.requireState("manager", "cleared")
 }
 

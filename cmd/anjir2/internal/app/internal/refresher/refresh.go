@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strconv"
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/ctxmeter"
@@ -15,7 +16,7 @@ import (
 
 // Refresh timing and gate bounds.
 const (
-	defaultGatePct     = 25
+	defaultGatePct     = 20
 	minGatePct         = 5
 	maxGatePct         = 90
 	refreshCooldown    = 30 * time.Minute // after a /clear, no new wrap request for this long
@@ -263,8 +264,8 @@ func (r *Refresher) tickSeat(ctx context.Context, s, peer refreshSeat, cfg refre
 
 // normal sends the wrap request when the context is at or above the gate, the
 // pane has been idle long enough, the SessionStart hook is installed, and the
-// guard passes. A model with no known window makes the seat unmeasured; any
-// other measurement clears that state.
+// guard passes. A model with no known window is measured at the 1M default; any
+// measurement clears a stored unmeasured state.
 func (r *Refresher) normal(ctx context.Context, s refreshSeat, cfg refreshConfig, ps herdr.PaneSession, idleFor time.Duration, now time.Time) error {
 	res, ok, unknown, err := r.measureSeat(s.name, ps, cfg)
 	if unknown {
@@ -350,7 +351,7 @@ func (r *Refresher) afterWrapText(ctx context.Context, s refreshSeat, st seatSta
 		return err
 	}
 	pct := int(math.Floor(res.Percent))
-	if err := r.panes.Deliver(ctx, s.pane, wrapText(s.name, pct)); err != nil {
+	if err := r.panes.Deliver(ctx, s.pane, wrapText(s.name, pct, res.Window, res.Source)); err != nil {
 		return fmt.Errorf("refresh %s seat: wrap request: %w", s.name, err)
 	}
 	if err := r.ledger.SetSetting(wrapTypedKey(s.name), since); err != nil {
@@ -555,10 +556,10 @@ func (r *Refresher) inputClear(ctx context.Context, pane string) bool {
 }
 
 // measureSeat measures the seat's session. ok is false when there is nothing to
-// measure (no transcript, no usage) and no warning is due; unknown is true, with
-// ok false and the model in res, when the model's window is not known; the
-// error is a warning, returned once per seat and text (once per model for an
-// unknown window).
+// measure (no transcript, no usage) and no warning is due. A model whose window
+// is not known is measured at the 1M default window and its source is default,
+// so unknown is always false: the notice it feeds stays for a later cleanup.
+// The error is a warning, returned once per seat and text.
 func (r *Refresher) measureSeat(seat string, ps herdr.PaneSession, cfg refreshConfig) (res ctxmeter.Result, ok, unknown bool, err error) {
 	path, err := ctxmeter.TranscriptPath(cfg.home, ps.Cwd, ps.SessionID)
 	if err != nil {
@@ -567,17 +568,70 @@ func (r *Refresher) measureSeat(seat string, ps herdr.PaneSession, cfg refreshCo
 	res, err = r.measure(path, cfg.windowFor(seat))
 	switch {
 	case err == nil:
+		res.Source = windowSource(seat, cfg, res)
 		return res, true, false, nil
 	case errors.Is(err, ctxmeter.ErrNoTranscript), errors.Is(err, ctxmeter.ErrNoUsage):
 		return res, false, false, nil
 	case errors.Is(err, ctxmeter.ErrUnknownWindow):
-		return res, false, true, r.warnUnknownWindow(seat, res.Model)
+		// The one read already carries Used and Model; the manager and
+		// architect seats fall back to the 1M product default.
+		res.Window = defaultSeatWindow
+		res.Percent = ctxmeter.Percent(res.Used, defaultSeatWindow)
+		res.Source = "default"
+		return res, true, false, nil
 	default:
 		return res, false, false, r.warnOnce(seat, fmt.Sprintf("refresh: the %s seat context cannot be measured: %v", seat, err))
 	}
 }
 
-// wrapText is the wrap request, with the percent of the context filled in.
-func wrapText(seat string, pct int) string {
-	return fmt.Sprintf("anjir2: your context is at %d%%. Write your handoff now: pipe it to `anjir2 handoff write --seat %s` (the goal, the state of the work, the decisions still open, the next steps; at most about 150 lines). Then end your turn with one line in this session, in the language you write in it: anjir2 clears this session in about 2 minutes, and text typed into this input line and left unsent keeps it. Do nothing else. anjir2 clears this session 2 minutes after the handoff is stored.", pct, seat)
+// maxSourceModelRunes caps the model id the wrap text's project source shows.
+const maxSourceModelRunes = 40
+
+// windowSource is the display text for where a measurement's window came from.
+func windowSource(seat string, cfg refreshConfig, res ctxmeter.Result) string {
+	switch res.Source {
+	case "override":
+		if _, ok := cfg.seat[seat]; ok {
+			return windowKey(seat)
+		}
+		return refreshWindowKey
+	case "project":
+		return projectSource(res.Model)
+	default:
+		return "the models table"
+	}
+}
+
+// projectSource names the project.toml entry a window came from: the model id
+// quoted, cut to maxSourceModelRunes runes with "..." when it is longer.
+func projectSource(model string) string {
+	return fmt.Sprintf("[models.%q] window in project.toml", cutModelID(model))
+}
+
+// cutModelID cuts a model id to maxSourceModelRunes runes, with "..." when cut.
+func cutModelID(model string) string {
+	r := []rune(model)
+	if len(r) <= maxSourceModelRunes {
+		return model
+	}
+	return string(r[:maxSourceModelRunes]) + "..."
+}
+
+// wrapText is the wrap request, with the percent of the context, the window it
+// is measured against and where that window came from.
+func wrapText(seat string, pct int, window int, source string) string {
+	return fmt.Sprintf("anjir2: your context is at %d%% of the %s %s window (%s). Write your handoff now: pipe it to `anjir2 handoff write --seat %s` (the goal, the state of the work, the decisions still open, the next steps; at most about 150 lines). Then end your turn with one line in this session, in the language you write in it: anjir2 clears this session in about 2 minutes, and text typed into this input line and left unsent keeps it. Do nothing else. anjir2 clears this session 2 minutes after the handoff is stored.", pct, windowToken(window), seat, source, seat)
+}
+
+// windowToken is a context window as the wrap text shows it: 1M, 128k, or the
+// plain number of tokens.
+func windowToken(w int) string {
+	switch {
+	case w >= 1000000 && w%1000000 == 0:
+		return fmt.Sprintf("%dM", w/1000000)
+	case w >= 1000 && w%1000 == 0:
+		return fmt.Sprintf("%dk", w/1000)
+	default:
+		return strconv.Itoa(w)
+	}
 }

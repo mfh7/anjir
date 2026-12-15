@@ -78,5 +78,5 @@ func TestRefreshSeatWithProjectModelWindow(t *testing.T) {
 	g.after(refreshIdleFor + time.Second)
 	g.must(g.tick())
 	g.grace()
-	g.requireSent("m1", wrapText("manager", 50))
+	g.requireSent("m1", wrapText("manager", 50, 100000, `[models."gpt-x"] window in project.toml`))
 }

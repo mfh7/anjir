@@ -653,7 +653,7 @@ func TestM2Window(t *testing.T) {
 		if strings.Contains(path, "sess-mgr-pane") {
 			pct = 30
 		}
-		return ctxmeter.Result{Percent: pct, Model: "claude-opus-5-5"}, nil
+		return ctxmeter.Result{Percent: pct, Window: 1000000, Model: "claude-opus-5-5", Source: "table"}, nil
 	}
 	lastPrompt := func(string) (time.Time, error) { return time.Time{}, nil }
 	hook := func(string) (bool, error) { return true, nil }

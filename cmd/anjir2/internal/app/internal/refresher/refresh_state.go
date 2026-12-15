@@ -33,9 +33,16 @@ type refreshConfig struct {
 	badSwitch string
 }
 
+// defaultSeatWindow is the context window the manager and architect seats are
+// measured with when no window setting, no project entry and no models table
+// row give one (D-2279).
+const defaultSeatWindow = 1000000
+
 // windowFor is the context window, in tokens, to measure a seat with: the
 // seat's own window when it is set and valid, else refresh.window when valid,
-// else 0 (the ctxmeter table).
+// else 0 (the ctxmeter table). A 0 here is not the 1M default: measureSeat
+// applies defaultSeatWindow only when the measurer answers ErrUnknownWindow,
+// so a table row or a project window still wins.
 func (c refreshConfig) windowFor(seat string) int {
 	if w, ok := c.seat[seat]; ok {
 		return w
@@ -93,7 +100,7 @@ func SettingKeys() []string {
 // invalid value takes its default; only a ledger error is returned.
 //
 // refresh is on when unset or "on", off for "off", and off with a warning for
-// any other value. refresh.gate outside 5 to 90, or not a number, is 25.
+// any other value. refresh.gate outside 5 to 90, or not a number, is 20.
 // refresh.window is a positive integer, or 0 (the ctxmeter table).
 // refresh.manager.window and refresh.architect.window are positive integers
 // that replace refresh.window for their seat; a value that is not a positive
