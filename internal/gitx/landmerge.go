@@ -93,3 +93,80 @@ func branchExists(repo, branch string) (bool, error) {
 func TreeOf(repo, rev string) (string, error) {
 	return run(repo, "rev-parse", "--verify", rev+"^{tree}")
 }
+
+// ErrAlreadyMerged is returned when the merged sha is already an ancestor of
+// the base, as a retry after the merge commit was landed leaves it.
+var ErrAlreadyMerged = errors.New("already merged")
+
+// LandMergeCommit records merged as merged into base with one merge commit: it
+// builds a commit from tree with first and merged as parents, then moves base
+// onto it with a fast-forward. The caller holds the land lock and passes the
+// tree it has verified or tested on the current base.
+//
+// Refused, with one line each: a base that is not clean and checked out
+// (landReady), a merged sha already an ancestor of base (a retry after the move,
+// ErrAlreadyMerged), and a base head that is no longer first. A crash before
+// the fast-forward leaves an unreferenced commit and no ref move.
+func LandMergeCommit(repo, base, message, tree, first, merged string) (string, error) {
+	if err := guardWrites(repo); err != nil {
+		return "", err
+	}
+	if err := checkObjectID("land tree", tree); err != nil {
+		return "", err
+	}
+	if err := checkObjectID("land first", first); err != nil {
+		return "", err
+	}
+	if err := checkObjectID("land merged", merged); err != nil {
+		return "", err
+	}
+	if err := landReady(repo, base); err != nil {
+		return "", err
+	}
+	baseHead, err := runMerge(repo, "rev-parse", "--verify", base+"^{commit}")
+	if err != nil {
+		return "", err
+	}
+	// The ancestor check is the explicit stop of a second run of the same
+	// upstream: the first run's merge commit made merged an ancestor of base.
+	_, err = runMerge(repo, "merge-base", "--is-ancestor", merged, base)
+	if err == nil {
+		return "", fmt.Errorf("land: %s is already merged into %s: %w", merged, base, ErrAlreadyMerged)
+	}
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+		return "", fmt.Errorf("land: check whether %s is already merged into %s: %w", merged, base, err)
+	}
+	if baseHead != first {
+		return "", fmt.Errorf("land: base %q moved to %s, not the first parent %s", base, baseHead, first)
+	}
+	newCommit, err := runMergeInput(repo, message+"\n", "commit-tree", tree, "-p", first, "-p", merged)
+	if err != nil {
+		return "", fmt.Errorf("land: build the merge commit: %w", err)
+	}
+	if !objectID(newCommit) {
+		return "", fmt.Errorf("land: commit-tree printed %q, not a commit id", newCommit)
+	}
+	for _, check := range []struct {
+		name string
+		rev  string
+		want string
+	}{
+		{"first parent", newCommit + "^1", first},
+		{"second parent", newCommit + "^2", merged},
+		{"tree", newCommit + "^{tree}", tree},
+	} {
+		got, err := runMerge(repo, "rev-parse", check.rev)
+		if err != nil {
+			return "", fmt.Errorf("land: re-read the new commit's %s: %w", check.name, err)
+		}
+		if got != check.want {
+			return "", fmt.Errorf("land: the new commit's %s is %s, want %s", check.name, got, check.want)
+		}
+	}
+	landCheck(landBeforeCommit)
+	if _, err := runMerge(repo, "merge", "--ff-only", newCommit); err != nil {
+		return "", fmt.Errorf("land: move %q onto the merge commit: %w", base, err)
+	}
+	return newCommit, nil
+}
