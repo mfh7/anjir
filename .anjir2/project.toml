@@ -61,7 +61,7 @@ quota_ask = 0
 [models."openai/gpt-6.1-terra"]
 quota_ask = 0
 
-[models."kenari/deepseek-v4-1-flash"]
+[models."kenari/deepseek-v4-1-flash-1017"]
 quota_ask = 0
 
 [models."kenari/muse-spark-1-3-contributor"]

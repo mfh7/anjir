@@ -58,7 +58,7 @@ func TestRepoModelsUseQuotaToTheEnd(t *testing.T) {
 	p, _ := repoProject(t)
 	models := map[string]bool{
 		// Named only by launch packets or a [models] table, not by a lane list.
-		"kenari/deepseek-v4-1-flash":        true,
+		"kenari/deepseek-v4-1-flash-1017":   true,
 		"kenari/muse-spark-1-3-contributor": true,
 		"kenari/glm-5-3":                    true,
 	}
@@ -85,7 +85,7 @@ func TestRepoModelsUseQuotaToTheEnd(t *testing.T) {
 			t.Errorf("model %s not found in the roster or any seat", want)
 		}
 	}
-	tables := []string{"zai/glm-5.3-flash", "zai/glm-5.3", "kenari/glm-5-3", "opus", "openai/gpt-6.1-terra", "kenari/deepseek-v4-1-flash", "kenari/muse-spark-1-3-contributor", "openai/gpt-6.1-sol", "openai/gpt-6.2-sol"}
+	tables := []string{"zai/glm-5.3-flash", "zai/glm-5.3", "kenari/glm-5-3", "opus", "openai/gpt-6.1-terra", "kenari/deepseek-v4-1-flash-1017", "kenari/muse-spark-1-3-contributor", "openai/gpt-6.1-sol", "openai/gpt-6.2-sol"}
 	if len(p.Models) != len(tables) {
 		t.Errorf("project has %d [models.*] tables, want %d", len(p.Models), len(tables))
 	}
