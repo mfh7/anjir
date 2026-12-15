@@ -112,9 +112,42 @@ type writerStart struct {
 	exit *startExit
 }
 
+// mergeState verifies the git state a writer start of a merge task needs: the
+// worktree holds the requested merge, either open on that sha or already
+// committed. A stored sha is not enough, because a crash before or after the
+// replay leaves the same ledger and a different worktree. A merge that was
+// never replayed is named as such, never replayed here; every other read
+// failure is a stop as well.
+func (d Deps) mergeState(dir string, m mergeIdentity) error {
+	head, present, err := d.Git.MergeHead(dir)
+	if err != nil {
+		return fmt.Errorf("read MERGE_HEAD of %s: %w", dir, err)
+	}
+	if present {
+		if head != m.sha {
+			return fmt.Errorf("merge: MERGE_HEAD of %s holds %q, not the requested merge %s; the worktree is not the merge this task recorded", dir, head, m.sha)
+		}
+		return nil
+	}
+	if _, err := d.Git.ResolutionPaths(dir, m.base, m.sha); err != nil {
+		if noMergeFound(err) {
+			return fmt.Errorf("merge %s was never replayed; start a fresh run", m.sha)
+		}
+		return fmt.Errorf("read the merge of %s in %s: %w", m.sha, dir, err)
+	}
+	return nil
+}
+
 // startWriter starts a writer session in the task's worktree: pane, agent,
-// dispatch line, run and start confirmation. An early failure finalizes.
+// dispatch line, run and start confirmation. An early failure finalizes. A
+// merge task's worktree state is read before every start, so a later writer
+// start after a stopped one or in a fix session is checked the same way.
 func (t *taskState) startWriter(ctx context.Context, d Deps, s workerSession) (writerStart, error) {
+	if t.req.MergeSHA != "" {
+		if err := d.mergeState(t.dir, t.req.mergeIdentity()); err != nil {
+			return writerStart{}, t.fail(ctx, d, err.Error(), outside(err))
+		}
+	}
 	argv, err := harness.Build(d.Harnesses[t.req.Harness], harness.Opts{Model: t.req.Model, Effort: t.req.Effort, Prompt: s.prompt})
 	if err != nil {
 		return writerStart{}, t.fail(ctx, d, err.Error(), err)

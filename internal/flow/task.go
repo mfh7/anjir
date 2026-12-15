@@ -97,7 +97,7 @@ func (t *taskState) writerReport(ctx context.Context, d Deps) error {
 		return t.fail(ctx, d, fmt.Sprintf("read the report id: %v", err), outside(err))
 	}
 
-	if err := d.commitWork(t.dir, t.id); err != nil {
+	if err := d.commitWork(t.dir, t.id, t.req.mergeIdentity()); err != nil {
 		return t.fail(ctx, d, err.Error(), outside(err))
 	}
 	if err := d.writeCheckpoint(t.id, t.dir, t.branch, checkpoint{Stage: "written", ReportID: reportID, Harness: t.req.Harness, Model: t.req.Model, Effort: t.req.Effort}); err != nil {
@@ -115,7 +115,7 @@ func (t *taskState) writerReport(ctx context.Context, d Deps) error {
 // and writes the "tested" checkpoint.
 func (t *taskState) gateStage(ctx context.Context, d Deps) error {
 	note := t.noter(d)
-	w := work{id: t.id, repo: t.repo, dir: t.dir, base: t.base, branch: t.branch, pane: t.pane, harness: t.req.Harness, model: t.req.Model, effort: t.req.Effort, actor: t.req.WriterActor, seat: d.writerSeat(t.req), testCmd: t.p.TestCmd, extraTestCmd: t.req.ExtraTestCmd, required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}, scope: t.req.Scope, reserved: t.req.Reserved, testGlobs: t.p.TestFileGlobs(), note: note, runs: t.runs, writerUserRules: t.req.WriterUserRules, tier: t.req.tier()}
+	w := work{id: t.id, repo: t.repo, dir: t.dir, base: t.base, branch: t.branch, pane: t.pane, harness: t.req.Harness, model: t.req.Model, effort: t.req.Effort, actor: t.req.WriterActor, seat: d.writerSeat(t.req), testCmd: t.p.TestCmd, extraTestCmd: t.req.ExtraTestCmd, required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}, scope: t.req.Scope, reserved: t.req.Reserved, testGlobs: t.p.TestFileGlobs(), note: note, runs: t.runs, writerUserRules: t.req.WriterUserRules, tier: t.req.tier(), merge: t.req.mergeIdentity()}
 	if _, err := d.gateWork(ctx, w); err != nil {
 		return t.fail(ctx, d, stopReason(err), err)
 	}

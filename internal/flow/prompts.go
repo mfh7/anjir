@@ -141,6 +141,33 @@ func workerPrompt(profile, textRule, userPrompt string, a agentPrompt, scope []s
 		worktreeRule(a.dir), taskRules(a), userPrompt, writerScopeRule(scope), textRule, repoRulesParagraph(a.repoRules, repoRuleWriter), reportHow(a.exe, a.id, "<short summary>")))
 }
 
+// mergeNoteText is the paragraph a merge task's writer prompt carries. It
+// names the two shas and the unmerged paths git holds now, and it says which
+// case the worktree is in: a merge git left open with MERGE_HEAD, which the
+// writer resolves and concludes with one git commit, or a clean --no-ff merge
+// git already committed, which asks nothing of the writer. Both cases narrow
+// the prompt's guard lines to no NEW merge, a rebase or a push; the clean case
+// names no commit step at all.
+func mergeNoteText(mergeSHA, mergeBase, testCmd, head string, present bool, paths []string) string {
+	if !present {
+		return fmt.Sprintf("merge note: this worktree already holds the merge of %s onto %s: git made the --no-ff merge commit, so MERGE_HEAD is not set, nothing needs resolving and nothing is left to conclude. %s", mergeSHA, mergeBase, mergeNarrowClosed)
+	}
+	if len(paths) == 0 {
+		return fmt.Sprintf("merge note: this worktree holds a merge of %s onto %s that git left open, so MERGE_HEAD is set (it holds %s). nothing is unmerged right now: run the project's test command (%s) and conclude this already-started merge with git commit in this worktree. %s", mergeSHA, mergeBase, head, testCmd, mergeNarrowOpen)
+	}
+	return fmt.Sprintf("merge note: this worktree holds a merge of %s onto %s that git left open, so MERGE_HEAD is set. the unmerged paths, %d of them: %s. resolve every conflict, run the project's test command (%s), leave no unmerged paths, and conclude this already-started merge with git commit in this worktree. %s", mergeSHA, mergeBase, len(paths), UnmergedPathsText(paths), testCmd, mergeNarrowOpen)
+}
+
+// mergeNarrowOpen narrows a merge prompt's guard lines for an open merge: the
+// one git write it allows is the commit that concludes the merge git started.
+// Only the writer of that merge reads it, so the ordinary rule stays as it is
+// for every other writer.
+const mergeNarrowOpen = "for this merge the guard lines that forbid a merge, a rebase, a push and the repository's own commit steps narrow to: start no NEW merge, rebase or push, and git commit in this worktree concludes only the merge that is already open."
+
+// mergeNarrowClosed is mergeNarrowOpen's clean-merge form: git already made
+// the merge commit, so nothing is left to conclude and no commit is allowed.
+const mergeNarrowClosed = "for this merge the guard lines that forbid a merge, a rebase, a push and the repository's own commit steps narrow to: start no NEW merge, rebase or push."
+
 // writerScopeRule is the scope sentence of a writer prompt: the paths a writer
 // may change, or nothing when the task has no scope.
 func writerScopeRule(scope []string) string {

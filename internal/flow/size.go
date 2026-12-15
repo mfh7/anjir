@@ -12,13 +12,15 @@ const sizePrefix = "size: "
 // project's [size] exclude globs, and stops the task when the count is over
 // the cap. A cap of 0 is off and reads nothing. A request that carries the
 // decision letting the ticket go over the cap is not stopped, and one dispatch
-// line records the decision.
+// line records the decision. A merge task counts the paths its merge resolves;
+// the library's own count is <P1>..HEAD, so an upstream hunk inside a selected
+// file counts too. Every other task counts every path the branch changed.
 func (t *taskState) sizeCheck(ctx context.Context, d Deps) error {
 	limit := t.p.TicketLineCap()
 	if limit == 0 {
 		return nil
 	}
-	files, err := d.Git.ChangedLinesByFile(t.dir, t.base)
+	files, err := d.measuredLinesByFile(t.dir, t.base, t.req.mergeIdentity())
 	if err != nil {
 		return t.fail(ctx, d, sizePrefix+"the ticket's changed-line count failed: "+err.Error(), outside(err))
 	}
@@ -42,4 +44,14 @@ func (t *taskState) sizeCheck(ctx context.Context, d Deps) error {
 		return t.fail(ctx, d, fmt.Sprintf("%s%d changed lines (code and tests) over the ticket cap %d; split the ticket by testable behaviour", sizePrefix, total, limit), nil)
 	}
 	return nil
+}
+
+// measuredLinesByFile counts the changed lines of each path the size check
+// judges: the resolution set of a merge task, every changed path otherwise. A
+// missing merge and any read failure are errors, never an empty count.
+func (d Deps) measuredLinesByFile(dir, base string, m mergeIdentity) (map[string]int, error) {
+	if m.sha != "" {
+		return d.Git.ResolutionLinesByFile(dir, m.base, m.sha)
+	}
+	return d.Git.ChangedLinesByFile(dir, base)
 }

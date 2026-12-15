@@ -68,7 +68,7 @@ func TestVerifyNamesOnlyTheCommandThatFailed(t *testing.T) {
 				}
 				return "ok", nil
 			}}
-			g, err := d.verify(context.Background(), t.TempDir(), "main", mainCmd, tc.extra, requiredCheck{}, nil, nil)
+			g, err := d.verify(context.Background(), t.TempDir(), "main", mainCmd, tc.extra, requiredCheck{}, nil, nil, mergeIdentity{})
 			if err != nil {
 				t.Fatalf("verify: %v", err)
 			}

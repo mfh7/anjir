@@ -65,8 +65,14 @@ func (d Deps) pollInterval() time.Duration {
 }
 
 // land runs the whole land under the land lock of the base: the diffstat, the
-// checkout guard, the merge test and the landed-tree check.
+// checkout guard, the merge test and the landed-tree check. A merge task stops
+// before the lock: its landing is not built yet, so no ref moves and the
+// worktree stays for a later part.
 func (t *taskState) land(ctx context.Context, d Deps, note func(kind, line string) error) error {
+	if t.req.MergeSHA != "" {
+		err := errors.New("merge landing is not built yet; worktree kept")
+		return t.fail(ctx, d, err.Error(), outside(err))
+	}
 	release, err := d.acquireLandLock(ctx, t.base, t.id, d.landLockTTL())
 	if err != nil {
 		return t.fail(ctx, d, stopReason(err), err)

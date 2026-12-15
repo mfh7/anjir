@@ -2,6 +2,7 @@ package flow
 
 import (
 	"context"
+	"errors"
 	"os/exec"
 	"time"
 
@@ -57,6 +58,22 @@ type Git interface {
 	// WorkTreeTree is the tree of the working tree, untracked files
 	// included; the index stays as it is.
 	WorkTreeTree(repo string) (string, error)
+	// MergeInto merges the commit rev into dir without a commit: a conflict
+	// is nil with MERGE_HEAD and the unmerged paths left for the writer, and
+	// an already-merged rev is an error.
+	MergeInto(dir, rev string) error
+	// MergeHead reads MERGE_HEAD of dir: the sha it holds, whether one is
+	// there (a false sha with true means several lines or an unreadable one),
+	// and a read error.
+	MergeHead(dir string) (sha string, present bool, err error)
+	// UnmergedPaths lists the paths git left unmerged in dir, raw and in
+	// git's order; the list is never capped.
+	UnmergedPaths(dir string) ([]string, error)
+	// ResolutionPaths lists the paths a merge resolves: the combined-diff
+	// conflict paths plus every path a fix commit after the merge changed.
+	ResolutionPaths(dir, base, merged string) ([]string, error)
+	// ResolutionLinesByFile is the changed lines of each resolution path.
+	ResolutionLinesByFile(dir, base, merged string) (map[string]int, error)
 }
 
 // Gitx adapts the gitx package functions to Git; every method forwards to
@@ -117,6 +134,26 @@ func (Gitx) ApplyTree(repo, from, tree string) ([]string, error) {
 	return gitx.ApplyTree(repo, from, tree)
 }
 func (Gitx) WorkTreeTree(repo string) (string, error) { return gitx.WorkTreeTree(repo) }
+func (Gitx) MergeInto(dir, rev string) error          { return gitx.MergeInto(dir, rev) }
+func (Gitx) MergeHead(dir string) (string, bool, error) {
+	return gitx.MergeHead(dir)
+}
+func (Gitx) UnmergedPaths(dir string) ([]string, error) { return gitx.UnmergedPaths(dir) }
+func (Gitx) ResolutionPaths(dir, base, merged string) ([]string, error) {
+	return gitx.ResolutionPaths(dir, base, merged)
+}
+func (Gitx) ResolutionLinesByFile(dir, base, merged string) (map[string]int, error) {
+	return gitx.ResolutionLinesByFile(dir, base, merged)
+}
+
+// UnmergedPathsText renders unmerged paths for a prompt: at most 20 paths, then
+// "and N more". It caps the display only; the list it reads is never capped.
+func UnmergedPathsText(paths []string) string { return gitx.UnmergedPathsText(paths) }
+
+// noMergeFound reports whether err is the merge library's "no merge of that
+// commit in base..HEAD": a merge task whose worktree was never merged, which
+// is a state to name, not an empty answer.
+func noMergeFound(err error) bool { return errors.Is(err, gitx.ErrNoMergeFound) }
 
 // Herdr is the pane surface Run needs; *herdr.Client satisfies it. flow
 // waits on agent states once, right after the launch, to confirm the agent

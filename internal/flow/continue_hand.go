@@ -198,6 +198,11 @@ func (t *taskState) handWriterCommit(ctx context.Context, d Deps) error {
 		return t.fail(ctx, d, fmt.Sprintf("read the branch tip: %v", err), outside(err))
 	}
 	if tip == base {
+		// A merge task's commit must not conclude an open merge on the writer's
+		// behalf, as every other commit the flow makes.
+		if err := d.mergeConcluded(t.dir, t.req.mergeIdentity()); err != nil {
+			return t.fail(ctx, d, err.Error(), err)
+		}
 		if _, err := d.Git.CommitAll(t.dir, "anjir2: hand writer changes ("+t.id+")"); err != nil {
 			return t.fail(ctx, d, fmt.Sprintf("commit hand writer changes: %v", err), outside(err))
 		}

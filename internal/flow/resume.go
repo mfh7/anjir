@@ -16,13 +16,13 @@ import (
 // recordRequest stores what a resume needs before the agent is launched: the
 // request as JSON, the worktree path, and the pid of the client process. A
 // Request holds no secret (no key, no token), so its JSON goes into the ledger
-// as it is.
+// as it is. It goes through storeTaskRequest, so a test can fail the store.
 func (d Deps) recordRequest(id, worktree string, r Request) error {
 	encoded, err := encodeRequest(r)
 	if err != nil {
 		return err
 	}
-	if err := d.Ledger.SetTaskRequest(id, encoded, worktree); err != nil {
+	if err := d.storeTaskRequest()(id, encoded, worktree); err != nil {
 		return err
 	}
 	return d.Ledger.SetClientPID(id, d.pid())
@@ -86,6 +86,12 @@ func Resume(ctx context.Context, d Deps, repo string, p config.Project, id strin
 	var r Request
 	if err := json.Unmarshal([]byte(encoded), &r); err != nil {
 		return id, d.refuseResume(id, fmt.Sprintf("the stored request of %s is unreadable: %v", id, err))
+	}
+	// A merge request cannot be resumed in apply mode: apply commits nothing in
+	// the worktree, so its merge has nothing to conclude or land. The check runs
+	// before the plan, the claim and any pane.
+	if d.landApply && r.MergeSHA != "" {
+		return id, d.refuseResume(id, "a stored merge request cannot be resumed in apply mode; run the merge in squash mode")
 	}
 	// The spec tier cannot be resumed in M3: its children are tasks of their
 	// own, and the parent has no writer stage to pick up. A child task is an

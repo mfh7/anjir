@@ -76,7 +76,7 @@ func TestRequiredTestsGatePasses(t *testing.T) {
 		return "--- PASS: TestA (0.00s)\n--- PASS: TestB (0.00s)\n", nil
 	}}
 	rc := requiredCheck{cmd: requiredCmd, pass: requiredPass, names: []string{"TestA", "TestB"}}
-	g, err := d.verify(context.Background(), t.TempDir(), "main", mainCmd, "", rc, nil, nil)
+	g, err := d.verify(context.Background(), t.TempDir(), "main", mainCmd, "", rc, nil, nil, mergeIdentity{})
 	if err != nil {
 		t.Fatalf("verify: %v", err)
 	}
@@ -93,7 +93,7 @@ func TestRequiredTestsGatePasses(t *testing.T) {
 func TestRequiredTestsGateMissingName(t *testing.T) {
 	d := Deps{Git: &fakeGit{}, TestRunner: requiredResult("true", "--- PASS: TestA (0.00s)\n", nil)}
 	rc := requiredCheck{cmd: requiredCmd, pass: requiredPass, names: []string{"TestA", "TestB"}}
-	g, err := d.verify(context.Background(), t.TempDir(), "main", "true", "", rc, nil, nil)
+	g, err := d.verify(context.Background(), t.TempDir(), "main", "true", "", rc, nil, nil, mergeIdentity{})
 	if err != nil {
 		t.Fatalf("verify: %v", err)
 	}
@@ -111,7 +111,7 @@ func TestRequiredTestsGateSkipLine(t *testing.T) {
 	out := "--- PASS: TestY (0.00s)\n--- SKIP: TestX (0.00s)\n"
 	d := Deps{Git: &fakeGit{}, TestRunner: requiredResult("true", out, nil)}
 	rc := requiredCheck{cmd: requiredCmd, pass: requiredPass, names: []string{"TestX", "TestY"}}
-	g, err := d.verify(context.Background(), t.TempDir(), "main", "true", "", rc, nil, nil)
+	g, err := d.verify(context.Background(), t.TempDir(), "main", "true", "", rc, nil, nil, mergeIdentity{})
 	if err != nil {
 		t.Fatalf("verify: %v", err)
 	}
@@ -133,7 +133,7 @@ func TestRequiredTestsGateCommandFails(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			d := Deps{Git: &fakeGit{}, TestRunner: requiredResult("true", tc.out, boom)}
 			rc := requiredCheck{cmd: requiredCmd, pass: requiredPass, names: []string{"TestA", "TestB"}}
-			g, err := d.verify(context.Background(), t.TempDir(), "main", "true", "", rc, nil, nil)
+			g, err := d.verify(context.Background(), t.TempDir(), "main", "true", "", rc, nil, nil, mergeIdentity{})
 			if err != nil {
 				t.Fatalf("verify: %v", err)
 			}

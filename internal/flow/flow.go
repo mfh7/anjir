@@ -267,6 +267,24 @@ type Request struct {
 	ExtraTestCmd string
 	// RequiredTests are the test names the ticket requires; each must pass.
 	RequiredTests []string
+	// MergeSHA is the full hex object id of the commit this task merges into
+	// its own worktree; empty means an ordinary request. Part 1 has no CLI
+	// flag for it, so only a direct flow caller sets it.
+	MergeSHA string
+	// MergeBase is the worktree HEAD right after the worktree was added, and
+	// the base of the merge's resolution set. The flow fills it; a caller that
+	// sets it is refused.
+	MergeBase string
+}
+
+// mergeIdentity is the merge a task carries: the commit it merges and the
+// worktree HEAD that merge started from. The zero value is an ordinary task.
+type mergeIdentity struct{ sha, base string }
+
+// mergeIdentity returns the request's merge; the zero value for an ordinary
+// request.
+func (r Request) mergeIdentity() mergeIdentity {
+	return mergeIdentity{sha: r.MergeSHA, base: r.MergeBase}
 }
 
 // Run drives one task through its tier: create the task, open a worktree on a
@@ -299,6 +317,9 @@ func Run(ctx context.Context, d Deps, repo string, p config.Project, r Request) 
 // Run and the spec tier's child dispatch both call it, so a child is refused
 // before its task row exists.
 func (d Deps) prepare(p config.Project, r Request) (config.Project, error) {
+	if err := d.validateMerge(p, r); err != nil {
+		return p, err
+	}
 	if strings.TrimSpace(r.TestCmd) != "" {
 		p.TestCmd = strings.TrimSpace(r.TestCmd)
 	}
@@ -309,6 +330,50 @@ func (d Deps) prepare(p config.Project, r Request) (config.Project, error) {
 		return p, fmt.Errorf("flow: unknown harness %q", r.Harness)
 	}
 	return p, nil
+}
+
+// validateMerge refuses a merge request the flow cannot run. The caller never
+// supplies MergeBase: the flow reads the worktree HEAD and refuses a stored
+// value, so no caller can name a base the merge did not start from. Part 1
+// runs a merge only on a plain one-shot request, outside apply mode and
+// outside the brief-only end, because those tiers have no writer to resolve
+// the merge in the worktree.
+func (d Deps) validateMerge(p config.Project, r Request) error {
+	if r.MergeBase != "" {
+		return errors.New("flow: merge base is filled by the flow from the worktree HEAD, not by the caller; leave MergeBase empty")
+	}
+	if r.MergeSHA == "" {
+		return nil
+	}
+	if !fullHexID(r.MergeSHA) {
+		return fmt.Errorf("flow: merge sha %q is not a full hex object id (40 or 64 lowercase hex digits)", r.MergeSHA)
+	}
+	if tier := r.tier(); tier != TierOneShot {
+		return fmt.Errorf("flow: merge runs on the one-shot tier only, not %q", tier)
+	}
+	if r.BriefOnly {
+		return errors.New("flow: merge cannot end with the brief round only: it has no writer to resolve the merge")
+	}
+	if p.Land.Mode == config.LandApply {
+		return errors.New("flow: merge cannot run in apply mode, which commits nothing in the worktree")
+	}
+	return nil
+}
+
+// fullHexID reports whether sha is one full hex object id: 40 or 64 lowercase
+// ASCII hex digits. An empty string, a short sha, a ref name, an
+// option-shaped string and hex digits above 'f' all fail here, before git
+// reads the argument.
+func fullHexID(sha string) bool {
+	if len(sha) != 40 && len(sha) != 64 {
+		return false
+	}
+	for _, c := range sha {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // runTask drives a task whose row already exists: the ordinary path of Run,
@@ -373,9 +438,26 @@ func runTask(ctx context.Context, d Deps, repo string, p config.Project, r Reque
 	}
 	// The request, the worktree and the client pid are stored before the agent
 	// starts: a client that dies while the panes live leaves a resume what it
-	// needs to pick the task up.
+	// needs to pick the task up. A merge request reads the worktree HEAD first,
+	// so the stored request names the commit the merge started from.
+	if r.MergeSHA != "" {
+		head, err := d.Git.Head(wtDir, branch)
+		if err != nil {
+			return id, t.fail(ctx, d, fmt.Sprintf("read the worktree head for merge %s: %v", r.MergeSHA, err), outside(err))
+		}
+		r.MergeBase, t.req.MergeBase = head, head
+	}
 	if err := d.recordRequest(id, wtDir, r); err != nil {
 		return id, t.fail(ctx, d, fmt.Sprintf("store request: %v", err), outside(err))
+	}
+	// The merge is replayed once, after the request is stored: a crash on
+	// either side of this line leaves the ledger the two shas the recovery
+	// reads. A conflict is git's nil answer and goes on to the writer; an
+	// already-merged commit and any other failure stop the task outside.
+	if r.MergeSHA != "" {
+		if err := d.Git.MergeInto(wtDir, r.MergeSHA); err != nil {
+			return id, t.fail(ctx, d, fmt.Sprintf("merge %s: %v", r.MergeSHA, err), outside(err))
+		}
 	}
 	// The task's scratch folder is the TMPDIR of every agent it starts. It is
 	// created before the first agent, and the flow removes it when the task ends.
@@ -411,6 +493,16 @@ func (t *taskState) fromBrief(ctx context.Context, d Deps, scratchDir string, sk
 	prompt := t.req.Prompt
 	if note != "" {
 		prompt += "\n\n" + note
+	}
+	// Every newly started writer of a merge task reads what the worktree holds
+	// now: a conflict to resolve and conclude, or a merge git already
+	// committed.
+	if t.req.MergeSHA != "" {
+		mergeNote, err := t.mergeNote(d)
+		if err != nil {
+			return t.fail(ctx, d, err.Error(), outside(err))
+		}
+		prompt += "\n\n" + mergeNote
 	}
 	w, err := t.startWriter(ctx, d, workerSession{prompt: workerPromptWithRules(t.req.WriterProfile, t.req.WriterTextRule, t.req.WriterUserRules, prompt, d.agentPrompt(t.id, t.dir), t.req.Scope), scratchDir: scratchDir, label: "worker"})
 	if err != nil {
@@ -484,12 +576,56 @@ func (d Deps) discardReports(ctx context.Context, id, seat string) {
 	}
 }
 
+// mergeNote is the paragraph a merge task's writer prompt carries: the two
+// shas of the merge, the unmerged paths git holds right now, and what
+// concludes the merge. A failed read is an error, never a clean answer.
+func (t *taskState) mergeNote(d Deps) (string, error) {
+	head, present, err := d.Git.MergeHead(t.dir)
+	if err != nil {
+		return "", fmt.Errorf("read MERGE_HEAD of %s: %w", t.dir, err)
+	}
+	paths, err := d.Git.UnmergedPaths(t.dir)
+	if err != nil {
+		return "", fmt.Errorf("read the unmerged paths of %s: %w", t.dir, err)
+	}
+	return mergeNoteText(t.req.MergeSHA, t.req.MergeBase, t.p.TestCmd, head, present, paths), nil
+}
+
 // commitWork commits whatever the worker left in the worktree, so landing never
 // depends on the worker remembering to commit. A worker that already committed
-// leaves nothing to do.
-func (d Deps) commitWork(dir, id string) error {
+// leaves nothing to do. A merge task is refused while its merge is still open:
+// a git commit -a would conclude that merge on the writer's behalf.
+func (d Deps) commitWork(dir, id string, m mergeIdentity) error {
+	if err := d.mergeConcluded(dir, m); err != nil {
+		return err
+	}
 	if _, err := d.Git.CommitAll(dir, "anjir2: worker changes ("+id+")"); err != nil {
 		return fmt.Errorf("commit worker changes: %w", err)
+	}
+	return nil
+}
+
+// mergeConcluded refuses to commit a merge task whose merge is still open. A
+// held MERGE_HEAD or an unmerged path means the writer has not concluded the
+// merge, and either read failure is a stop as well: an unknown state is never
+// read as concluded. An ordinary task passes at once.
+func (d Deps) mergeConcluded(dir string, m mergeIdentity) error {
+	if m.sha == "" {
+		return nil
+	}
+	head, present, err := d.Git.MergeHead(dir)
+	if err != nil {
+		return outside(fmt.Errorf("read MERGE_HEAD of %s: %w", dir, err))
+	}
+	if present {
+		return outside(fmt.Errorf("merge %s is still open: MERGE_HEAD holds %q; the writer concludes it with git commit in the worktree", m.sha, head))
+	}
+	paths, err := d.Git.UnmergedPaths(dir)
+	if err != nil {
+		return outside(fmt.Errorf("read the unmerged paths of %s: %w", dir, err))
+	}
+	if len(paths) > 0 {
+		return outside(fmt.Errorf("merge %s is still open: unmerged paths %s", m.sha, UnmergedPathsText(paths)))
 	}
 	return nil
 }

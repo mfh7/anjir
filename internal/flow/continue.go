@@ -85,6 +85,12 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 			return id, fmt.Errorf("%sthe stored request of %s is unreadable: %w", continueRefused, id, err)
 		}
 	}
+	// A merge request cannot be continued in apply mode: apply commits nothing
+	// in the worktree, so the merge could neither be concluded nor landed. The
+	// check runs before any claim or worktree read, and a dry run refuses too.
+	if d.landApply && r.MergeSHA != "" {
+		return id, errors.New(continueRefused + "a merge request cannot be continued in apply mode; run the merge in squash mode")
+	}
 	if strings.TrimSpace(r.TestCmd) != "" {
 		p.TestCmd = strings.TrimSpace(r.TestCmd)
 	}
@@ -645,7 +651,7 @@ func (t *taskState) continueVerify(ctx context.Context, d Deps, lane Lane, findi
 func (t *taskState) gateAtContinue(ctx context.Context, d Deps, plan ContinuePlan) error {
 	note := t.noter(d)
 	required := requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}
-	g, err := d.verify(ctx, t.dir, t.base, t.p.TestCmd, t.req.ExtraTestCmd, required, t.req.Scope, t.req.Reserved)
+	g, err := d.verify(ctx, t.dir, t.base, t.p.TestCmd, t.req.ExtraTestCmd, required, t.req.Scope, t.req.Reserved, t.req.mergeIdentity())
 	if err != nil {
 		return t.fail(ctx, d, stopReason(err), outside(err))
 	}

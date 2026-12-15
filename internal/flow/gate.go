@@ -78,22 +78,46 @@ type work struct {
 	// tier is the request's tier: the reviewed tier hands the existing test
 	// files outside the scope to the reviewer.
 	tier string
+	// merge is the merge this task replays, the zero value for an ordinary
+	// task: a merge task's scope is its resolution set, never every path the
+	// branch changed.
+	merge mergeIdentity
 }
 
 // verify runs the test command in dir, then the extra check when there is one
-// and the main command passed, and checks the files the branch changes against
-// base with scope. The extra check runs only after the main one passed: it can
+// and the main command passed, and checks the changed paths against base with
+// scope. A merge task is judged by its resolution set, which leaves the base's
+// own paths out. The extra check runs only after the main one passed: it can
 // add to the gate, never replace, skip or shorten the main command. A failing
 // test or an out-of-scope path is a gate result; only a git failure is an
 // error.
-func (d Deps) verify(ctx context.Context, dir, base, testCmd, extraCmd string, rc requiredCheck, scope []string, reserved []Reserved) (gate, error) {
+func (d Deps) verify(ctx context.Context, dir, base, testCmd, extraCmd string, rc requiredCheck, scope []string, reserved []Reserved, m mergeIdentity) (gate, error) {
 	g := d.testsAt(ctx, dir, testCmd, extraCmd, rc)
-	changed, err := d.Git.ChangedFiles(dir, base)
+	changed, err := d.scopedPaths(dir, base, m)
 	if err != nil {
-		return gate{}, fmt.Errorf("list changed files: %w", err)
+		return gate{}, err
 	}
 	g.off, g.held, g.owners = offLimits(scope, reserved, changed)
 	return g, nil
+}
+
+// scopedPaths is the path set the scope gate judges: the merge's resolution
+// paths on a merge task, every path the branch changed otherwise. A missing
+// merge and any read failure are errors, never an empty set: an empty set
+// would pass every scope.
+func (d Deps) scopedPaths(dir, base string, m mergeIdentity) ([]string, error) {
+	if m.sha != "" {
+		paths, err := d.Git.ResolutionPaths(dir, m.base, m.sha)
+		if err != nil {
+			return nil, fmt.Errorf("list resolution paths: %w", err)
+		}
+		return paths, nil
+	}
+	changed, err := d.Git.ChangedFiles(dir, base)
+	if err != nil {
+		return nil, fmt.Errorf("list changed files: %w", err)
+	}
+	return changed, nil
 }
 
 // testsAt runs the test command, then the extra check, then the required
@@ -259,7 +283,7 @@ func scopeErr(when string, g gate) error {
 // passes; otherwise the error is the cause the task stops with. Nothing loops
 // after the fix round.
 func (d Deps) gateWork(ctx context.Context, w work) (bool, error) {
-	g, err := d.verify(ctx, w.dir, w.base, w.testCmd, w.extraTestCmd, w.required, w.scope, w.reserved)
+	g, err := d.verify(ctx, w.dir, w.base, w.testCmd, w.extraTestCmd, w.required, w.scope, w.reserved, w.merge)
 	if err != nil {
 		return false, outside(err)
 	}
@@ -274,7 +298,7 @@ func (d Deps) gateWork(ctx context.Context, w work) (bool, error) {
 	if err != nil {
 		return fixed, d.refreshOnStop(w.id, err)
 	}
-	g, err = d.verify(ctx, w.dir, w.base, w.testCmd, w.extraTestCmd, w.required, w.scope, w.reserved)
+	g, err = d.verify(ctx, w.dir, w.base, w.testCmd, w.extraTestCmd, w.required, w.scope, w.reserved, w.merge)
 	if err != nil {
 		return true, d.refreshOnStop(w.id, outside(err))
 	}
@@ -361,7 +385,7 @@ func (d Deps) fixOnce(ctx context.Context, w work, g gate) (bool, int64, error) 
 	if err := d.guardCheckout(ctx, w.id, w.repo, w.dir); err != nil {
 		return true, 0, outside(err)
 	}
-	if err := d.commitWork(w.dir, w.id); err != nil {
+	if err := d.commitWork(w.dir, w.id, w.merge); err != nil {
 		return true, 0, outside(err)
 	}
 	return true, reportID, nil

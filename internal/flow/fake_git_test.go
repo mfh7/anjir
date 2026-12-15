@@ -103,6 +103,85 @@ type fakeGit struct {
 	// every TreeOf revision.
 	treeFn    func(rev string) (string, error)
 	treeCalls []string
+	// headAnswer answers Head when headFn is nil; headErr is its error.
+	headAnswer string
+	headErr    error
+	// mergeHeadFn answers MergeHead; nil means no MERGE_HEAD. mergeHeadCalls
+	// counts the calls.
+	mergeHeadFn    func() (string, bool, error)
+	mergeHeadCalls int
+	// unmergedFn answers UnmergedPaths; nil means no unmerged path.
+	// unmergedCalls counts the calls.
+	unmergedFn    func() ([]string, error)
+	unmergedCalls int
+	// mergeIntoFn answers MergeInto; mergeIntos holds the rev of each call, in
+	// order.
+	mergeIntoFn func(rev string) error
+	mergeIntos  []string
+	// resolutionFn answers ResolutionPaths, resolutionLinesFn
+	// ResolutionLinesByFile; nil answers empty. resolutionArgs and
+	// resolutionLinesArgs record the (base, merged) pair of each call.
+	resolutionFn        func(base, merged string) ([]string, error)
+	resolutionArgs      [][2]string
+	resolutionLinesFn   func(base, merged string) (map[string]int, error)
+	resolutionLinesArgs [][2]string
+	// order names every git call in the order it was made; onCall runs at the
+	// start of each one, so a test can read the ledger mid-run.
+	order  []string
+	onCall func(name string)
+}
+
+// call records one git call and runs the order hook.
+func (g *fakeGit) call(name string) {
+	g.order = append(g.order, name)
+	if g.onCall != nil {
+		g.onCall(name)
+	}
+}
+
+func (g *fakeGit) MergeInto(_, rev string) error {
+	g.call("mergeInto")
+	g.mergeIntos = append(g.mergeIntos, rev)
+	if g.mergeIntoFn != nil {
+		return g.mergeIntoFn(rev)
+	}
+	return nil
+}
+
+func (g *fakeGit) MergeHead(string) (string, bool, error) {
+	g.call("mergeHead")
+	g.mergeHeadCalls++
+	if g.mergeHeadFn != nil {
+		return g.mergeHeadFn()
+	}
+	return "", false, nil
+}
+
+func (g *fakeGit) UnmergedPaths(string) ([]string, error) {
+	g.call("unmergedPaths")
+	g.unmergedCalls++
+	if g.unmergedFn != nil {
+		return g.unmergedFn()
+	}
+	return nil, nil
+}
+
+func (g *fakeGit) ResolutionPaths(_, base, merged string) ([]string, error) {
+	g.call("resolutionPaths")
+	g.resolutionArgs = append(g.resolutionArgs, [2]string{base, merged})
+	if g.resolutionFn != nil {
+		return g.resolutionFn(base, merged)
+	}
+	return nil, nil
+}
+
+func (g *fakeGit) ResolutionLinesByFile(_, base, merged string) (map[string]int, error) {
+	g.call("resolutionLines")
+	g.resolutionLinesArgs = append(g.resolutionLinesArgs, [2]string{base, merged})
+	if g.resolutionLinesFn != nil {
+		return g.resolutionLinesFn(base, merged)
+	}
+	return nil, nil
 }
 
 func (g *fakeGit) CurrentBranch(string) (string, error) {
@@ -113,9 +192,17 @@ func (g *fakeGit) CurrentBranch(string) (string, error) {
 }
 
 func (g *fakeGit) Head(_, _ string) (string, error) {
+	g.call("head")
 	g.headCalls++
+	if g.headErr != nil {
+		return "", g.headErr
+	}
 	if g.headFn != nil {
 		g.lastHead = g.headFn(g.headCalls)
+		return g.lastHead, nil
+	}
+	if g.headAnswer != "" {
+		g.lastHead = g.headAnswer
 		return g.lastHead, nil
 	}
 	g.lastHead = "sha-1"
@@ -156,6 +243,7 @@ func (g *fakeGit) DirtyPaths(dir string) ([]string, error) {
 }
 
 func (g *fakeGit) AddWorktree(_ string, dir, _, _ string) error {
+	g.call("addWorktree")
 	g.worktrees = append(g.worktrees, dir)
 	return os.MkdirAll(dir, 0o755) // real enough for the shell test runner
 }
@@ -176,6 +264,7 @@ func (g *fakeGit) Land(_, branch, base, message string) error {
 }
 
 func (g *fakeGit) LandVerified(_, branch, base, message, _ string) error {
+	g.call("land")
 	if g.onLand != nil {
 		g.onLand()
 	}
@@ -190,6 +279,7 @@ func (g *fakeGit) LandVerified(_, branch, base, message, _ string) error {
 }
 
 func (g *fakeGit) ChangedFiles(string, string) ([]string, error) {
+	g.call("changedFiles")
 	g.changes++
 	if g.changedErr != nil {
 		return nil, g.changedErr
@@ -209,6 +299,7 @@ func (g *fakeGit) ChangedLines(string, string) (int, error) {
 // ChangedLinesByFile answers the per-file changed-line counts a split pick
 // reads; a nil map is an answer, not a failure.
 func (g *fakeGit) ChangedLinesByFile(string, string) (map[string]int, error) {
+	g.call("changedLinesByFile")
 	g.linesByFileCalls++
 	return g.linesByFile, g.linesByFileErr
 }
@@ -293,6 +384,7 @@ func (g *fakeGit) WorkTreeTree(repo string) (string, error) {
 }
 
 func (g *fakeGit) CommitAll(string, string) (bool, error) {
+	g.call("commitAll")
 	g.commits++
 	return g.commitErr == nil, g.commitErr
 }

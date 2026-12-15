@@ -59,10 +59,10 @@ func (d Deps) fixDone(ctx context.Context, s reviewStep, testCmd string, reportI
 	if err := d.guardCheckout(ctx, s.id, s.repo, s.dir); err != nil {
 		return outside(err)
 	}
-	if err := d.commitWork(s.dir, s.id); err != nil {
+	if err := d.commitWork(s.dir, s.id, s.req.mergeIdentity()); err != nil {
 		return outside(err)
 	}
-	g, err := d.verify(ctx, s.dir, s.base, testCmd, s.req.ExtraTestCmd, s.required, s.req.Scope, s.req.Reserved)
+	g, err := d.verify(ctx, s.dir, s.base, testCmd, s.req.ExtraTestCmd, s.required, s.req.Scope, s.req.Reserved, s.req.mergeIdentity())
 	if err != nil {
 		return outside(err)
 	}
