@@ -1,6 +1,11 @@
 package flow
 
 import (
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+
 	"github.com/mfh7/anjir/v2/internal/gitx"
 	"github.com/mfh7/anjir/v2/internal/report"
 )
@@ -13,6 +18,44 @@ func (d Deps) recordDiffstat(id, repo, base, branch string, kinds gitx.FileKinds
 		return nil
 	}
 	return d.Ledger.SetDiffstat(id, stat+d.packageLines(repo, base, branch, kinds))
+}
+
+// recordResolutionDiffstat stores the changed lines of each path a merge
+// resolves, then the total; it reads no whole-branch stat and adds no package
+// line block. A git read failure records nothing; a ledger failure is returned.
+func (d Deps) recordResolutionDiffstat(id, dir, base, merged string) error {
+	lines, err := d.Git.ResolutionLinesByFile(dir, base, merged)
+	if err != nil {
+		return nil
+	}
+	return d.Ledger.SetDiffstat(id, resolutionDiffstat(lines))
+}
+
+// resolutionDiffstat renders the resolution counts sorted by path, one line per
+// path and a total, so two lands of the same merge print the same text.
+func resolutionDiffstat(lines map[string]int) string {
+	paths := make([]string, 0, len(lines))
+	total := 0
+	for path, n := range lines {
+		paths = append(paths, path)
+		total += n
+	}
+	sort.Strings(paths)
+	printed := make([]string, 0, len(paths)+1)
+	for _, path := range paths {
+		printed = append(printed, fmt.Sprintf(" %s | %d", diffstatPath(path), lines[path]))
+	}
+	printed = append(printed, fmt.Sprintf(" %d paths, %d lines", len(paths), total))
+	return strings.Join(printed, "\n") + "\n"
+}
+
+// diffstatPath writes path as it is when quoting would only add quotes around
+// the same bytes, and quoted otherwise, so a control byte stays on one line.
+func diffstatPath(path string) string {
+	if strconv.Quote(path) == "\""+path+"\"" {
+		return path
+	}
+	return strconv.Quote(path)
 }
 
 // reviewDiffstat is the diffstat of the worktree's branch against base, as the

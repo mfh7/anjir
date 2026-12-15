@@ -22,9 +22,6 @@ const (
 	mergeBase1 = "2222222222222222222222222222222222222222"
 )
 
-// mergeLandStop is the part-1 stop of a merge that reached the land stage.
-const mergeLandStop = "merge landing is not built yet; worktree kept"
-
 // mergeRequest is a one-shot request that asks flow to merge mergeSHA1 into its
 // worktree. MergeBase stays empty: the flow fills it from the worktree HEAD.
 func mergeRequest() Request {
@@ -215,12 +212,13 @@ func TestMergeReplayOrderAndOutcomes(t *testing.T) {
 	t.Run("a conflict is stored, replayed once and goes to the writer", func(t *testing.T) {
 		e := mergeEnv(t)
 		e.git.mergeIntoFn = mergeConflict(e.git)
+		mergeLands(&e)
 		e.herdr.onRun = mergeConcludedThenReports(e, "resolved")
 		stored := storedAtMerge(t, e)
 
 		id, err := Run(context.Background(), e.deps, e.repo, e.project, mergeRequest())
-		if err == nil || !strings.Contains(err.Error(), mergeLandStop) {
-			t.Fatalf("Run error = %v, want the merge land stop after the writer", err)
+		if err != nil {
+			t.Fatalf("Run error = %v, want the merge to land after the writer", err)
 		}
 		if *stored != mustJSON(t, storedMergeRequest()) {
 			t.Fatalf("stored request at the merge = %q, want both shas", *stored)
@@ -232,18 +230,25 @@ func TestMergeReplayOrderAndOutcomes(t *testing.T) {
 		if e.herdr.panes != 1 {
 			t.Fatalf("panes = %d, want the one writer", e.herdr.panes)
 		}
-		if len(e.git.landed) != 0 || e.git.diffstats != 0 {
-			t.Fatalf("landed = %v after %d diffstats, want no merge land", e.git.landed, e.git.diffstats)
+		// The land is one merge commit, never a squash: the ordinary landing
+		// stays empty for a merge.
+		if len(e.git.landed) != 0 {
+			t.Fatalf("ordinary landings = %v, want the merge commit only", e.git.landed)
 		}
-		wantStatus(t, e.led, id, "stopped")
+		commits := e.git.mergeSeams().commits
+		if len(commits) != 1 || commits[0].first != mergeBase1 || commits[0].merged != mergeSHA1 {
+			t.Fatalf("merge commits = %v, want one with first %s and second %s", commits, mergeBase1, mergeSHA1)
+		}
+		wantStatus(t, e.led, id, "done")
 	})
 
 	t.Run("a clean merge goes to the writer with the resolution set", func(t *testing.T) {
 		e := mergeEnv(t)
+		mergeLands(&e)
 		e.herdr.onRun = e.workerReports("done")
 
-		if _, err := Run(context.Background(), e.deps, e.repo, e.project, mergeRequest()); err == nil || !strings.Contains(err.Error(), mergeLandStop) {
-			t.Fatalf("Run error = %v, want the merge land stop", err)
+		if _, err := Run(context.Background(), e.deps, e.repo, e.project, mergeRequest()); err != nil {
+			t.Fatalf("Run error = %v, want the merge to land", err)
 		}
 		if e.herdr.panes != 1 || len(e.git.mergeIntos) != 1 {
 			t.Fatalf("panes %d, merges %v; want one writer after one merge", e.herdr.panes, e.git.mergeIntos)
@@ -522,6 +527,7 @@ func TestMergePromptAndConclude(t *testing.T) {
 	conflictPrompt := func(t *testing.T) (env, string) {
 		t.Helper()
 		e := mergeEnv(t)
+		mergeLands(&e)
 		paths := make([]string, 25)
 		for i := range paths {
 			paths[i] = fmt.Sprintf("f%02d.go", i)
@@ -532,8 +538,8 @@ func TestMergePromptAndConclude(t *testing.T) {
 			return nil
 		}
 		e.herdr.onRun = mergeConcludedThenReports(e, "resolved")
-		if _, err := Run(ctx, e.deps, e.repo, e.project, mergeRequest()); err == nil || !strings.Contains(err.Error(), mergeLandStop) {
-			t.Fatalf("Run error = %v, want the merge land stop after the writer", err)
+		if _, err := Run(ctx, e.deps, e.repo, e.project, mergeRequest()); err != nil {
+			t.Fatalf("Run error = %v, want the merge to land after the writer", err)
 		}
 		if len(e.herdr.argvs) == 0 {
 			t.Fatal("no writer was launched")
@@ -563,9 +569,10 @@ func TestMergePromptAndConclude(t *testing.T) {
 
 	t.Run("the clean-merge prompt asks for nothing and names no commit", func(t *testing.T) {
 		e := mergeEnv(t)
+		mergeLands(&e)
 		e.herdr.onRun = e.workerReports("done")
-		if _, err := Run(ctx, e.deps, e.repo, e.project, mergeRequest()); err == nil || !strings.Contains(err.Error(), mergeLandStop) {
-			t.Fatalf("Run error = %v, want the merge land stop", err)
+		if _, err := Run(ctx, e.deps, e.repo, e.project, mergeRequest()); err != nil {
+			t.Fatalf("Run error = %v, want the merge to land", err)
 		}
 		prompt := e.herdr.argvs[0][len(e.herdr.argvs[0])-1]
 		for _, part := range []string{mergeSHA1, mergeBase1, "nothing needs resolving", "start no NEW merge, rebase or push", "do not push; do not merge"} {
@@ -583,6 +590,7 @@ func TestMergePromptAndConclude(t *testing.T) {
 
 	t.Run("a continued writer reads the current conflict state and both notes", func(t *testing.T) {
 		e := mergeEnv(t)
+		mergeLands(&e)
 		id, dir := seedStopped(t, e, storedMergeRequest())
 		e.git.mergeHeadFn = func() (string, bool, error) { return mergeSHA1, true, nil }
 		e.git.unmergedFn = func() ([]string, error) { return []string{"a.go"}, nil }
@@ -591,8 +599,8 @@ func TestMergePromptAndConclude(t *testing.T) {
 		seedWriterStopRuns(t, e, id)
 		e.git.dirty = map[string]bool{dir: true}
 		e.herdr.onRun = mergeConcludedThenReports(e, "resolved")
-		if _, err := Continue(ctx, e.deps, e.repo, e.project, id, false); err == nil || !strings.Contains(err.Error(), mergeLandStop) {
-			t.Fatalf("Continue error = %v, want the merge land stop after the writer", err)
+		if _, err := Continue(ctx, e.deps, e.repo, e.project, id, false); err != nil {
+			t.Fatalf("Continue error = %v, want the merge to land after the writer", err)
 		}
 		prompt := e.herdr.argvs[0][len(e.herdr.argvs[0])-1]
 		for _, part := range []string{"an earlier writer run", "merge note:", "a.go", mergeSHA1} {
@@ -901,25 +909,42 @@ func TestMergeSizeResolution(t *testing.T) {
 	})
 }
 
-// TestMergeLandNotBuilt: a merge task stops at the land before the lock, the
-// diffstat or any ref move, and keeps its worktree for part 2.
-func TestMergeLandNotBuilt(t *testing.T) {
+// TestMergeLandBuilt: a merge task runs to its end and lands one merge commit
+// on the base: the resolution diffstat is stored, the merge event names the
+// landed sha and the worktree goes.
+func TestMergeLandBuilt(t *testing.T) {
 	e := mergeEnv(t)
-	st := mergeTaskState(t, e, storedMergeRequest())
-	err := st.land(context.Background(), e.deps, st.noter(e.deps))
-	if err == nil || !strings.Contains(err.Error(), mergeLandStop) {
-		t.Fatalf("land error = %v, want the merge land refusal", err)
+	mergeLands(&e)
+	e.git.resolutionLinesFn = func(string, string) (map[string]int, error) {
+		return map[string]int{"a.go": 3}, nil
 	}
-	if e.git.diffstats != 0 || len(e.git.landed) != 0 || len(e.git.landAdds) != 0 || e.git.commits != 0 {
-		t.Fatalf("diffstats %d, landed %v, land worktrees %v, commits %d; want no land work", e.git.diffstats, e.git.landed, e.git.landAdds, e.git.commits)
+	e.herdr.onRun = e.workerReports("did it")
+
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, mergeRequest())
+	if err != nil {
+		t.Fatalf("Run error = %v, want the merge to land", err)
 	}
-	if _, ok, err := e.led.Setting("land.main"); err != nil || ok {
-		t.Fatalf("land lock = %v, %v; want it never taken", ok, err)
+	wantStatus(t, e.led, id, "done")
+	if commits := e.git.mergeSeams().commits; len(commits) != 1 || commits[0].merged != mergeSHA1 {
+		t.Fatalf("merge commits = %v, want the one merge of %s", commits, mergeSHA1)
 	}
-	if _, err := os.Stat(st.dir); err != nil {
-		t.Fatalf("worktree: %v, want it kept", err)
+	if len(e.git.landed) != 0 {
+		t.Fatalf("ordinary landings = %v, want none for a merge", e.git.landed)
 	}
-	wantStatus(t, e.led, st.id, "stopped")
+	if len(e.git.removed) != 1 || e.git.removed[0] != filepath.Join(e.project.WorktreesDir, id) {
+		t.Fatalf("removed worktrees = %v, want the landed task worktree once", e.git.removed)
+	}
+	lines := eventLines(t, e.led, id, "merge")
+	if len(lines) != 1 || !strings.Contains(lines[0], "as sha-merge-commit; verified "+mergeBase1) {
+		t.Fatalf("merge events = %v, want the landed merge line", lines)
+	}
+	task, err := e.led.Task(id)
+	if err != nil || task.Diffstat != " a.go | 3\n 1 paths, 3 lines\n" {
+		t.Fatalf("stored diffstat = %q, %v; want the resolution diffstat", task.Diffstat, err)
+	}
+	if e.git.diffstats != 0 || len(e.git.pkgKinds) != 0 {
+		t.Fatalf("diffstats %d, package-line reads %d; want no whole-branch stat for a merge", e.git.diffstats, len(e.git.pkgKinds))
+	}
 }
 
 // TestNormalFlowStillSquashes: an ordinary request still reads ChangedFiles and

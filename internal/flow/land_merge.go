@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/gitx"
 )
 
 // landLockGrace is how long a land lock outlives a crashed holder beyond the
@@ -65,21 +67,21 @@ func (d Deps) pollInterval() time.Duration {
 }
 
 // land runs the whole land under the land lock of the base: the diffstat, the
-// checkout guard, the merge test and the landed-tree check. A merge task stops
-// before the lock: its landing is not built yet, so no ref moves and the
-// worktree stays for a later part.
+// checkout guard, the proof, the merge test and the landed-tree check. A merge
+// lands one merge commit on the base; an ordinary task a squash commit.
 func (t *taskState) land(ctx context.Context, d Deps, note func(kind, line string) error) error {
-	if t.req.MergeSHA != "" {
-		err := errors.New("merge landing is not built yet; worktree kept")
-		return t.fail(ctx, d, err.Error(), outside(err))
-	}
 	release, err := d.acquireLandLock(ctx, t.base, t.id, d.landLockTTL())
 	if err != nil {
 		return t.fail(ctx, d, stopReason(err), err)
 	}
 	defer release()
 
-	if err := d.recordDiffstat(t.id, t.repo, t.base, t.branch, t.p); err != nil {
+	merge := t.req.MergeSHA != ""
+	if merge {
+		// A crashed land leaves its land worktree behind; remove it before any
+		// proof read, so the moved-base test starts clean.
+		removeLandWorktree(d, t.repo, t.dir+".land", landBranch(t.id), note)
+	} else if err := d.recordDiffstat(t.id, t.repo, t.base, t.branch, t.p); err != nil {
 		return t.fail(ctx, d, fmt.Sprintf("record diffstat: %v", err), outside(err))
 	}
 	if err := d.guardCheckout(ctx, t.id, t.repo, t.dir); err != nil {
@@ -107,36 +109,46 @@ func (t *taskState) land(ctx context.Context, d Deps, note func(kind, line strin
 			return t.fail(ctx, d, err.Error(), outside(err))
 		}
 	}
-	baseHead, err := d.Git.Head(t.repo, t.base)
-	if err != nil {
-		return t.fail(ctx, d, fmt.Sprintf("read the base head: %v", err), outside(err))
-	}
-	fork, err := d.Git.MergeBase(t.repo, t.base, verifiedSHA)
-	if err != nil {
-		return t.fail(ctx, d, fmt.Sprintf("read the merge base: %v", err), outside(err))
-	}
-
 	message := fmt.Sprintf("%s (%s)", t.req.Title, t.id)
-	testedTree := ""
-	if baseHead == fork {
-		var landErr error
-		if emptyVerified {
-			landErr = d.Git.Land(t.repo, t.branch, t.base, message)
-		} else {
-			landErr = d.Git.LandVerified(t.repo, t.branch, t.base, message, verifiedSHA)
-		}
-		if landErr != nil {
-			return t.fail(ctx, d, fmt.Sprintf("land failed: %v", landErr), landCause(landErr))
-		}
-	} else {
-		testedTree, err = t.landMerge(ctx, d, note, message, verifiedSHA, baseHead)
+	testedTree, landedSHA := "", ""
+	if merge {
+		testedTree, landedSHA, err = t.landVerifiedMerge(ctx, d, note, message, verifiedSHA)
 		if err != nil {
 			return err
+		}
+	} else {
+		baseHead, err := d.Git.Head(t.repo, t.base)
+		if err != nil {
+			return t.fail(ctx, d, fmt.Sprintf("read the base head: %v", err), outside(err))
+		}
+		fork, err := d.Git.MergeBase(t.repo, t.base, verifiedSHA)
+		if err != nil {
+			return t.fail(ctx, d, fmt.Sprintf("read the merge base: %v", err), outside(err))
+		}
+		if baseHead == fork {
+			var landErr error
+			if emptyVerified {
+				landErr = d.Git.Land(t.repo, t.branch, t.base, message)
+			} else {
+				landErr = d.Git.LandVerified(t.repo, t.branch, t.base, message, verifiedSHA)
+			}
+			if landErr != nil {
+				return t.fail(ctx, d, fmt.Sprintf("land failed: %v", landErr), landCause(landErr))
+			}
+		} else {
+			testedTree, err = t.landMerge(ctx, d, note, message, verifiedSHA, baseHead)
+			if err != nil {
+				return err
+			}
 		}
 	}
 	mainSHA, err := d.Git.Head(t.repo, t.base)
 	if err != nil {
 		return t.fail(ctx, d, fmt.Sprintf("read the landed sha: %v", err), outside(err))
+	}
+	if landedSHA != "" && mainSHA != landedSHA {
+		err := fmt.Errorf("the base moved to %s after the merge commit %s; worktree kept", mainSHA, landedSHA)
+		return t.fail(ctx, d, err.Error(), outside(err))
 	}
 	if testedTree != "" {
 		landedTree, err := d.Git.TreeOf(t.repo, mainSHA)
@@ -151,6 +163,90 @@ func (t *taskState) land(ctx context.Context, d Deps, note func(kind, line strin
 		return t.fail(ctx, d, err.Error(), err)
 	}
 	return nil
+}
+
+// landVerifiedMerge proves the verified tip of a merge task holds the requested
+// merge, stores its resolution diffstat and lands one merge commit on the base.
+// It returns that commit's tree and sha; every refusal stops outside.
+func (t *taskState) landVerifiedMerge(ctx context.Context, d Deps, note func(kind, line string) error, message, verifiedSHA string) (testedTree, landedSHA string, err error) {
+	head, _, err := d.Git.CheckoutHead(t.dir)
+	if err != nil {
+		return "", "", t.fail(ctx, d, fmt.Sprintf("read the worktree head: %v", err), outside(err))
+	}
+	if head != verifiedSHA {
+		err := fmt.Errorf("land refused: the worktree head %s differs from the verified sha %s", head, verifiedSHA)
+		return "", "", t.fail(ctx, d, err.Error(), outside(err))
+	}
+	// HasMerge reads base..HEAD of the directory, so it runs only once that HEAD
+	// is known to be the verified tip.
+	holds, err := d.Git.HasMerge(t.dir, t.req.MergeBase, t.req.MergeSHA)
+	if err != nil {
+		return "", "", t.fail(ctx, d, fmt.Sprintf("read the merge of %s: %v", t.req.MergeSHA, err), outside(err))
+	}
+	if !holds {
+		err := fmt.Errorf("the verified tip holds no merge of %s; worktree kept", t.req.MergeSHA)
+		return "", "", t.fail(ctx, d, err.Error(), outside(err))
+	}
+	if err := d.recordResolutionDiffstat(t.id, t.dir, t.req.MergeBase, t.req.MergeSHA); err != nil {
+		return "", "", t.fail(ctx, d, fmt.Sprintf("record diffstat: %v", err), outside(err))
+	}
+	baseHead, err := d.Git.Head(t.repo, t.base)
+	if err != nil {
+		return "", "", t.fail(ctx, d, fmt.Sprintf("read the base head: %v", err), outside(err))
+	}
+	merged, err := d.Git.IsAncestor(t.repo, t.req.MergeSHA, t.base)
+	if err != nil {
+		return "", "", t.fail(ctx, d, fmt.Sprintf("read whether %s is already merged into %s: %v", t.req.MergeSHA, t.base, err), outside(err))
+	}
+	if merged {
+		err := fmt.Errorf("land refused: %s is already merged into %s; worktree kept", t.req.MergeSHA, t.base)
+		return "", "", t.fail(ctx, d, err.Error(), outside(err))
+	}
+	if baseHead == t.req.MergeBase {
+		testedTree, err = d.Git.TreeOf(t.repo, verifiedSHA)
+		if err != nil {
+			return "", "", t.fail(ctx, d, fmt.Sprintf("read the verified tree: %v", err), outside(err))
+		}
+	} else {
+		testedTree, err = t.testMovedMerge(ctx, d, note, verifiedSHA, baseHead)
+		if err != nil {
+			return "", "", err
+		}
+	}
+	// One commit on both base states: LandMergeCommit re-reads the base and
+	// refuses a head that is no longer first, so no second re-read is needed.
+	landedSHA, landErr := d.Git.LandMergeCommit(t.repo, t.base, message, testedTree, baseHead, t.req.MergeSHA)
+	if landErr != nil {
+		reason := fmt.Sprintf("land failed: %v", landErr)
+		if errors.Is(landErr, gitx.ErrAlreadyMerged) {
+			reason = fmt.Sprintf("land refused: %s is already merged into %s; worktree kept", t.req.MergeSHA, t.base)
+		}
+		return "", "", t.fail(ctx, d, reason, landCause(landErr))
+	}
+	return testedTree, landedSHA, nil
+}
+
+// testMovedMerge tests the verified tip on the moved base in the land worktree
+// and returns the tested tree. A red test stops outside with the ordinary land
+// note; a squash conflict keeps its own classification.
+func (t *taskState) testMovedMerge(ctx context.Context, d Deps, note func(kind, line string) error, verifiedSHA, baseHead string) (string, error) {
+	tree, g, cleanup, err := t.mergeTestAt(ctx, d, note, verifiedSHA, baseHead)
+	defer cleanup()
+	if err != nil {
+		return "", err
+	}
+	if g.testErr != nil {
+		saved, saveErr := writeGateLog(d.ReportDir, t.id, g.out)
+		line := landFailLine(t.base, shortSHA(baseHead), g.cmd, g.out, saved, d.ReportDir, saveErr)
+		if err := note("test", line); err != nil {
+			return "", t.fail(ctx, d, err.Error(), err)
+		}
+		return "", t.fail(ctx, d, fmt.Sprintf("tests fail on the merge with %s at %s", t.base, shortSHA(baseHead)), outside(g.testErr))
+	}
+	if err := note("test", fmt.Sprintf("land: %s moved to %s; the tests passed on the merge", t.base, shortSHA(baseHead))); err != nil {
+		return "", t.fail(ctx, d, err.Error(), err)
+	}
+	return tree, nil
 }
 
 // landMerge tests the verified commit on the base with mergeTestAt, lands it

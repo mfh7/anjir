@@ -74,6 +74,16 @@ type Git interface {
 	ResolutionPaths(dir, base, merged string) ([]string, error)
 	// ResolutionLinesByFile is the changed lines of each resolution path.
 	ResolutionLinesByFile(dir, base, merged string) (map[string]int, error)
+	// HasMerge reports whether base..HEAD of dir holds a merge commit whose
+	// second parent is merged; an ordinary branch has none.
+	HasMerge(dir, base, merged string) (bool, error)
+	// IsAncestor reports whether commit is an ancestor of the base branch,
+	// the branch itself included.
+	IsAncestor(repo, commit, branch string) (bool, error)
+	// LandMergeCommit records merged into base as one merge commit with first
+	// and merged as parents and tree as its tree, moved onto the base by a
+	// fast-forward; it returns the new commit's sha.
+	LandMergeCommit(repo, base, message, tree, first, merged string) (string, error)
 }
 
 // Gitx adapts the gitx package functions to Git; every method forwards to
@@ -144,6 +154,15 @@ func (Gitx) ResolutionPaths(dir, base, merged string) ([]string, error) {
 }
 func (Gitx) ResolutionLinesByFile(dir, base, merged string) (map[string]int, error) {
 	return gitx.ResolutionLinesByFile(dir, base, merged)
+}
+func (Gitx) HasMerge(dir, base, merged string) (bool, error) {
+	return gitx.HasMerge(dir, base, merged)
+}
+func (Gitx) IsAncestor(repo, commit, branch string) (bool, error) {
+	return gitx.IsAncestor(repo, commit, branch)
+}
+func (Gitx) LandMergeCommit(repo, base, message, tree, first, merged string) (string, error) {
+	return gitx.LandMergeCommit(repo, base, message, tree, first, merged)
 }
 
 // UnmergedPathsText renders unmerged paths for a prompt: at most 20 paths, then
