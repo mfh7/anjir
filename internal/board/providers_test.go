@@ -7,6 +7,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/quota"
 )
 
 // The runs and events below are real rows of the ledger at 2026-11-21 22:0xZ
@@ -80,6 +81,48 @@ func mainLedger() (map[string][]ledger.Run, map[string][]ledger.Event) {
 		},
 	}
 	return runs, events
+}
+
+// blockAt is the moment of the shared blocked-ledger fixture's block.
+var blockAt = time.Date(2026, 11, 21, 22, 20, 5, 0, time.UTC)
+
+// blockedLedger is one model of today, zai/glm-5.3 under the pi harness (the
+// machine lane "zai"), whose stopped run hit an api block at blockAt. No run of
+// the model ends done, so the block counts until a lane reading retires it.
+func blockedLedger() (map[string][]ledger.Run, map[string][]ledger.Event) {
+	runs := map[string][]ledger.Run{"T-1": {
+		provRun(1, "T-1", "code-writer", "pi", "zai/glm-5.3", "stopped", "2026-11-21T22:20:00Z", "2026-11-21T22:20:30Z", "provider blocked: 1308"),
+	}}
+	events := map[string][]ledger.Event{"T-1": {provEvent(1, "T-1", "2026-11-21T22:20:05Z", "1308")}}
+	return runs, events
+}
+
+// blockedWant is the provider the shared blocked ledger gives while its block
+// still counts.
+func blockedWant() Provider {
+	return Provider{
+		Model:     "zai/glm-5.3",
+		Blocked:   true,
+		Since:     blockAt,
+		Label:     "1308",
+		LastStart: time.Date(2026, 11, 21, 22, 20, 0, 0, time.UTC),
+		LastUsed:  time.Date(2026, 11, 21, 22, 20, 30, 0, time.UTC),
+	}
+}
+
+// clearedWant is blockedWant once its block no longer counts.
+func clearedWant() Provider {
+	p := blockedWant()
+	p.Blocked, p.Since, p.Label = false, time.Time{}, ""
+	return p
+}
+
+// okRead is one ok quota line of lane, read at.
+func okRead(lane string, readAt time.Time) quota.Line {
+	return quota.Line{
+		Lane: lane, Account: "a", Window: "5h", UsedPct: 10, HasUsedPct: true,
+		Source: "api", State: "ok", ReadAt: readAt,
+	}
 }
 
 // findEvent is the event with the given id, from one task's events.
@@ -203,7 +246,7 @@ func TestProvidersAtTheMainFrame(t *testing.T) {
 			LastUsed:  at("2026-11-21T22:33:38.206339000Z"),
 		},
 	}
-	checkProviders(t, providersOf(runs, events, mainNow), want)
+	checkProviders(t, providersOf(runs, events, nil, mainNow), want)
 
 	tieRuns := map[string][]ledger.Run{
 		"T-1": {provRun(1, "T-1", "code-writer", "pi", "zai/glm-5.3", "stopped", "2026-11-21T22:20:00Z", "2026-11-21T22:20:30Z", "provider blocked: 1308")},
@@ -222,7 +265,7 @@ func TestProvidersAtTheMainFrame(t *testing.T) {
 			LastStart: at("2026-11-21T22:20:01Z"),
 			LastUsed:  at("2026-11-21T22:20:40Z"),
 		}}
-		checkProviders(t, providersOf(tieRuns, tieEvents, mainNow), tie)
+		checkProviders(t, providersOf(tieRuns, tieEvents, nil, mainNow), tie)
 	}
 
 	// The newest done run is the one that ended last, not the one with the
@@ -236,7 +279,7 @@ func TestProvidersAtTheMainFrame(t *testing.T) {
 	cutEvents := map[string][]ledger.Event{
 		"T-3": {provEvent(7003, "T-3", "2026-11-21T22:05:00Z", "1308")},
 	}
-	checkProviders(t, providersOf(cutRuns, cutEvents, mainNow), []Provider{{
+	checkProviders(t, providersOf(cutRuns, cutEvents, nil, mainNow), []Provider{{
 		Model:     "zai/glm-5.3",
 		LastStart: at("2026-11-21T22:04:00Z"),
 		LastUsed:  at("2026-11-21T22:10:00Z"),
@@ -256,7 +299,7 @@ func TestProvidersOkAfterADoneRun(t *testing.T) {
 		LastStart: time.Date(2026, 11, 21, 22, 21, 0, 0, time.UTC),
 		LastUsed:  time.Date(2026, 11, 21, 22, 30, 0, 0, time.UTC),
 	}}
-	checkProviders(t, providersOf(runs, events, mainNow), want)
+	checkProviders(t, providersOf(runs, events, nil, mainNow), want)
 }
 
 // TestProvidersRunningRunKeepsTheBlock: a running run after the block does not
@@ -276,7 +319,106 @@ func TestProvidersRunningRunKeepsTheBlock(t *testing.T) {
 		LastStart: time.Date(2026, 11, 21, 22, 21, 0, 0, time.UTC),
 		LastUsed:  time.Date(2026, 11, 21, 22, 20, 30, 0, time.UTC),
 	}}
-	checkProviders(t, providersOf(runs, events, mainNow), want)
+	checkProviders(t, providersOf(runs, events, nil, mainNow), want)
+}
+
+// TestBlockAfterNewestDoneRunStaysWithoutOkReading: a block at or after the end
+// of the model's newest done run keeps the provider blocked when the board
+// passes no usage line, and when the lane's ok reading is older than the block.
+func TestBlockAfterNewestDoneRunStaysWithoutOkReading(t *testing.T) {
+	runs, events := blockedLedger()
+	checkProviders(t, providersOf(runs, events, nil, mainNow), []Provider{blockedWant()})
+	older := []quota.Line{okRead("zai", blockAt.Add(-time.Minute))}
+	checkProviders(t, providersOf(runs, events, older, mainNow), []Provider{blockedWant()})
+}
+
+// TestOkReadingNewerThanBlockClearsIt: an ok reading of the model's lane that
+// is strictly newer than the block retires it; a reading of another lane, or
+// one older than the block, does not; a block that sits after the reading still
+// counts.
+func TestOkReadingNewerThanBlockClearsIt(t *testing.T) {
+	runs, events := blockedLedger()
+	newer := []quota.Line{okRead("zai", blockAt.Add(time.Minute))}
+	checkProviders(t, providersOf(runs, events, newer, mainNow), []Provider{clearedWant()})
+
+	checkProviders(t, providersOf(runs, events, []quota.Line{okRead("claude", blockAt.Add(time.Minute))}, mainNow), []Provider{blockedWant()})
+	checkProviders(t, providersOf(runs, events, []quota.Line{okRead("zai", blockAt.Add(-time.Minute))}, mainNow), []Provider{blockedWant()})
+
+	// The 22:20:05 block sits before the reading and no longer counts; the
+	// 22:40:05 block sits after it, so the provider stays blocked, Since is that
+	// later block and Label is its text.
+	laterRuns := map[string][]ledger.Run{"T-1": {
+		provRun(1, "T-1", "code-writer", "pi", "zai/glm-5.3", "stopped", "2026-11-21T22:20:00Z", "2026-11-21T22:20:30Z", "provider blocked: 1308"),
+		provRun(2, "T-1", "code-writer", "pi", "zai/glm-5.3", "stopped", "2026-11-21T22:40:00Z", "2026-11-21T22:40:30Z", "provider blocked: 1302"),
+	}}
+	laterEvents := map[string][]ledger.Event{"T-1": {
+		provEvent(1, "T-1", "2026-11-21T22:20:05Z", "1308"),
+		provEvent(2, "T-1", "2026-11-21T22:40:05Z", "1302"),
+	}}
+	want := blockedWant()
+	want.Since = time.Date(2026, 11, 21, 22, 40, 5, 0, time.UTC)
+	want.Label = "1302"
+	want.LastStart = time.Date(2026, 11, 21, 22, 40, 0, 0, time.UTC)
+	want.LastUsed = time.Date(2026, 11, 21, 22, 40, 30, 0, time.UTC)
+	checkProviders(t, providersOf(laterRuns, laterEvents, newer, mainNow), []Provider{want})
+}
+
+// TestFailedReadingNewerThanBlockKeepsIt: a failed reading of the lane, however
+// new, keeps the block; so does a line that is not ok and an ok line with no
+// ReadAt.
+func TestFailedReadingNewerThanBlockKeepsIt(t *testing.T) {
+	runs, events := blockedLedger()
+	failed := quota.FailedLine("zai", "a", "http 402")
+	failed.ReadAt = blockAt.Add(time.Minute)
+	checkProviders(t, providersOf(runs, events, []quota.Line{failed}, mainNow), []Provider{blockedWant()})
+
+	// FailedLine itself carries no ReadAt, so it is never newer than a block.
+	checkProviders(t, providersOf(runs, events, []quota.Line{quota.FailedLine("zai", "a", "http 402")}, mainNow), []Provider{blockedWant()})
+
+	stale := okRead("zai", blockAt.Add(time.Minute))
+	stale.State = "stale"
+	checkProviders(t, providersOf(runs, events, []quota.Line{stale}, mainNow), []Provider{blockedWant()})
+
+	timeless := okRead("zai", time.Time{})
+	checkProviders(t, providersOf(runs, events, []quota.Line{timeless}, mainNow), []Provider{blockedWant()})
+}
+
+// TestFallbackLaneOkReadingDoesNotClear: pi with the model claude/foo maps to
+// no machine lane, so laneOf falls back to the provider part "claude". A
+// healthy real-Claude ok reading carries that name and must not retire the
+// block: the block fields prove the recovery never ran.
+func TestFallbackLaneOkReadingDoesNotClear(t *testing.T) {
+	runs := map[string][]ledger.Run{"T-1": {
+		provRun(1, "T-1", "code-writer", "pi", "claude/foo", "stopped", "2026-11-21T22:20:00Z", "2026-11-21T22:20:30Z", "provider blocked: 1308"),
+	}}
+	events := map[string][]ledger.Event{"T-1": {provEvent(1, "T-1", "2026-11-21T22:20:05Z", "1308")}}
+	want := blockedWant()
+	want.Model = "claude/foo"
+	got := providersOf(runs, events, []quota.Line{okRead("claude", blockAt.Add(time.Minute))}, mainNow)
+	if len(got) != 1 || got[0].Lane != "claude" {
+		t.Fatalf("providers = %+v, want one with lane %q", got, "claude")
+	}
+	checkProviders(t, got, []Provider{want})
+}
+
+// TestProviderLaneTieBreaksByRunID: two runs of one unprefixed model that start
+// in the same instant name the lane of the run with the lower id, whatever the
+// map order. Model gpt-x is lane "openai" under codex and "claude" under
+// claude, so the lower id (the codex run) names "openai" either way.
+func TestProviderLaneTieBreaksByRunID(t *testing.T) {
+	const start, end = "2026-11-21T22:20:00Z", "2026-11-21T22:30:00Z"
+	codex := provRun(1, "T-1", "code-writer", "codex", "gpt-x", "done", start, end, "")
+	claude := provRun(2, "T-2", "code-writer", "claude", "gpt-x", "done", start, end, "")
+	orders := []map[string][]ledger.Run{
+		{"T-1": {codex}, "T-2": {claude}},
+		{"T-2": {claude}, "T-1": {codex}},
+	}
+	for i, runs := range orders {
+		got := providersOf(runs, nil, nil, mainNow)
+		if len(got) != 1 || got[0].Lane != "openai" {
+			t.Errorf("map order %d: providers = %+v, want one with lane %q", i, got, "openai")
+		}
+	}
 }
 
 // TestProvidersTodayOnly: a model whose runs all started before local midnight
@@ -292,7 +434,7 @@ func TestProvidersTodayOnly(t *testing.T) {
 		InUse:     []string{"T-2"},
 		LastStart: time.Date(2026, 11, 21, 16, 30, 0, 0, time.UTC),
 	}}
-	checkProviders(t, providersOf(runs, nil, mainNow), want)
+	checkProviders(t, providersOf(runs, nil, nil, mainNow), want)
 }
 
 // TestBuildCarriesProviders: Build sets the providers, and a board without a

@@ -102,6 +102,33 @@ func TestBuildReadsUsageOnlyWithProviders(t *testing.T) {
 	}
 }
 
+// TestBuildClearsRecoveredProviderFromUsage: the snapshot retires a block from
+// the same lines the providers box shows. A cache whose lines hold one ok
+// reading of the blocked model's lane, newer than the block, clears the
+// provider; the same ledger with a cache that returns no lines keeps it; a
+// board without a provider reads nothing and carries no lines.
+func TestBuildClearsRecoveredProviderFromUsage(t *testing.T) {
+	runs, events := blockedLedger()
+	tasks := []ledger.Task{task("T-1", "working", "")}
+	f := newFakeUsage(false)
+	f.lines = []quota.Line{okRead("zai", blockAt.Add(time.Minute))}
+	s := buildWith("/r", tasks, runs, events, nil, Options{Now: mainNow, Usage: NewUsageCache(f, true)})
+	checkProviders(t, s.Providers, []Provider{clearedWant()})
+	if len(s.Usage) != 1 || s.Usage[0].Lane != "zai" || len(f.reads) != 1 {
+		t.Errorf("usage = %+v after %d reads, want the reader's zai line after 1", s.Usage, len(f.reads))
+	}
+
+	none := &fakeUsage{reads: make(chan struct{}, 16)}
+	kept := buildWith("/r", tasks, runs, events, nil, Options{Now: mainNow, Usage: NewUsageCache(none, true)})
+	checkProviders(t, kept.Providers, []Provider{blockedWant()})
+
+	emptyReader := &fakeUsage{reads: make(chan struct{}, 16)}
+	empty := buildWith("/r", nil, nil, nil, nil, Options{Now: mainNow, Usage: NewUsageCache(emptyReader, true)})
+	if empty.Usage != nil || len(emptyReader.reads) != 0 {
+		t.Fatalf("no provider: Usage = %+v after %d reads, want none and no read", empty.Usage, len(emptyReader.reads))
+	}
+}
+
 // TestProviderLaneFromNewestRun: a provider's Lane is the quota lane anjir2
 // quota prints for its newest run: the claude harness gives "claude", an
 // openai model "openai", kenari and zai their own; a model with no lane keeps
@@ -122,7 +149,7 @@ func TestProviderLaneFromNewestRun(t *testing.T) {
 		"opus": "claude", "openai/gpt-6.1-sol": "openai", "kenari/deepseek-v4-1-flash": "kenari",
 		"zai/glm-5.3": "zai", "other/model": "other", "plain": "plain", "gpt-x": "claude",
 	}
-	got := providersOf(runs, nil, mainNow)
+	got := providersOf(runs, nil, nil, mainNow)
 	if len(got) != len(want) {
 		t.Fatalf("providers = %+v, want %d", got, len(want))
 	}

@@ -29,13 +29,17 @@ type Provider struct {
 	// either no table at all or a table without the key.
 	Cap int
 	// Blocked is true while a block of the model is at or after the end of the
-	// model's newest done run (or while it has a block and no done run).
+	// model's newest done run (or while it has a block and no done run). A block
+	// also stops counting once a stored quota reading of the model's machine
+	// lane that is newer than the block is ok; a fallback lane name never
+	// retires a block.
 	Blocked bool
-	// Since is the time of the first block that still counts; zero when the
-	// model is not blocked.
+	// Since is the time of the first block that still counts, after the
+	// done-run rule and the ok-reading recovery; zero when the model is not
+	// blocked.
 	Since time.Time
-	// Label is the text of the newest such block without apiErrorPrefix; empty
-	// when the model is not blocked.
+	// Label is the text of the newest block that still counts, without
+	// apiErrorPrefix; empty when the model is not blocked.
 	Label string
 	// InUse holds the tasks that run the model now, in id order.
 	InUse []string
@@ -52,10 +56,9 @@ type OffHours struct {
 	Windows []string
 }
 
-// providersOf derives one Provider per model that a run started today or a
-// running run uses, sorted by model. It is pure: the board reads no config and
-// no clock here.
-func providersOf(runs map[string][]ledger.Run, events map[string][]ledger.Event, now time.Time) []Provider {
+// usedModels is the set of models that a run of today or a running run uses,
+// from the runs of every task: a model the board has a provider for.
+func usedModels(runs map[string][]ledger.Run, now time.Time) map[string]bool {
 	y, m, d := now.Date()
 	midnight := time.Date(y, m, d, 0, 0, 0, 0, now.Location())
 
@@ -70,32 +73,55 @@ func providersOf(runs map[string][]ledger.Run, events map[string][]ledger.Event,
 			}
 		}
 	}
+	return used
+}
+
+// hasUsedModels reports whether the board has a provider, so the usage read is
+// worth its seconds: a run of today or a running run names a model.
+func hasUsedModels(runs map[string][]ledger.Run, now time.Time) bool {
+	return len(usedModels(runs, now)) > 0
+}
+
+// providersOf derives one Provider per model that a run started today or a
+// running run uses, sorted by model. usage holds the quota lines the board
+// already read for the providers box: an ok reading of a model's machine lane
+// that is newer than a block retires that block. It is pure: the board reads
+// no config and no clock here.
+func providersOf(runs map[string][]ledger.Run, events map[string][]ledger.Event, usage []quota.Line, now time.Time) []Provider {
+	used := usedModels(runs, now)
 	if len(used) == 0 {
 		return nil
 	}
 	blocks := blocksByModel(runs, events)
 	out := make([]Provider, 0, len(used))
 	for model := range used {
-		out = append(out, providerOf(model, runs, blocks[model]))
+		out = append(out, providerOf(model, runs, blocks[model], usage))
 	}
 	slices.SortFunc(out, func(a, b Provider) int { return cmp.Compare(a.Model, b.Model) })
 	return out
 }
 
-// providerOf is the state of one model, from the runs of every task and the
-// model's blocks.
-func providerOf(model string, runs map[string][]ledger.Run, blocks []block) Provider {
+// providerOf is the state of one model, from the runs of every task, the
+// model's blocks and the quota lines of the board.
+func providerOf(model string, runs map[string][]ledger.Run, blocks []block, usage []quota.Line) Provider {
 	p := Provider{Model: model}
 	var newestDoneID int64
 	var newestDoneEnd time.Time
+	// laneID is the id of the run that named the lane, so two runs that start
+	// in the same instant name it by the lower id whatever the map order; lane
+	// is that run's machine lane, "" when it maps to none.
+	var laneID int64
+	var lane string
 	for _, taskRuns := range runs {
 		for _, r := range taskRuns {
 			if r.Model != model {
 				continue
 			}
-			if start := parseTime(r.StartedAt); p.Lane == "" || start.After(p.LastStart) {
+			if start := parseTime(r.StartedAt); p.Lane == "" || start.After(p.LastStart) || (start.Equal(p.LastStart) && r.ID < laneID) {
 				p.LastStart = start
 				p.Lane = laneOf(r.Harness, model)
+				laneID = r.ID
+				lane = machineLane(r.Harness, model)
 			}
 			if r.EndedAt.Valid {
 				if end := parseTime(r.EndedAt.String); end.After(p.LastUsed) {
@@ -114,9 +140,17 @@ func providerOf(model string, runs map[string][]ledger.Run, blocks []block) Prov
 	}
 	slices.SortFunc(p.InUse, IDCmp)
 
+	// recovered is the newest ok reading of the lane when the lane-selecting
+	// run mapped to a machine lane, zero otherwise: a block before it stops
+	// counting. A fallback lane name can equal a machine lane's name, so the
+	// eligibility comes from the run's own mapping, never from the name.
+	var recovered time.Time
+	if lane != "" {
+		recovered = newestOkRead(p.Lane, usage)
+	}
 	counted := make([]block, 0, len(blocks))
 	for _, b := range blocks {
-		if newestDoneID == 0 || !b.at.Before(newestDoneEnd) {
+		if (newestDoneID == 0 || !b.at.Before(newestDoneEnd)) && !recovered.After(b.at) {
 			counted = append(counted, b)
 		}
 	}
@@ -226,10 +260,32 @@ func blockModel(runs []ledger.Run, e ledger.Event) (string, bool) {
 	return pick.Model, true
 }
 
+// newestOkRead is the newest ReadAt of an ok line of lane, zero when the lane
+// has none. A line that is not ok never counts, whatever its time, and a line
+// with no ReadAt is never newer than a block.
+func newestOkRead(lane string, usage []quota.Line) time.Time {
+	var newest time.Time
+	for _, l := range usage {
+		if l.Lane != lane || l.State != "ok" || l.ReadAt.IsZero() {
+			continue
+		}
+		if l.ReadAt.After(newest) {
+			newest = l.ReadAt
+		}
+	}
+	return newest
+}
+
+// machineLane is the quota lane anjir2 quota prints for a run of model under
+// harness, "" when the run maps to none.
+func machineLane(harness, model string) string {
+	return quota.MachineLane(quota.Provider(config.Lane{Harness: harness, Model: model}))
+}
+
 // laneOf is the quota lane name of a run of model under harness: the lane
 // anjir2 quota prints, else the model's provider part, else the model.
 func laneOf(harness, model string) string {
-	if lane := quota.MachineLane(quota.Provider(config.Lane{Harness: harness, Model: model})); lane != "" {
+	if lane := machineLane(harness, model); lane != "" {
 		return lane
 	}
 	if provider, _, ok := strings.Cut(model, "/"); ok {
