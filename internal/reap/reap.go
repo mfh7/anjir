@@ -227,3 +227,66 @@ func same(ctx context.Context, o Ops, targets []proc.Proc) ([]proc.Proc, error) 
 	}
 	return out, nil
 }
+
+// Reaper plans and stops the processes of one pane and its marks. PanePID
+// returns the pane's root process (0 when herdr does not know the pane); nil
+// plans no pane tree. Self is anjir2's own pid, never planned.
+type Reaper struct {
+	PanePID func(ctx context.Context, pane string) (int, error)
+	Ops     Ops
+	Self    int
+}
+
+// PaneBound bounds the pane pid read inside a Plan, so a hung herdr call
+// leaves the process list the rest of the caller's bound; a timed-out pane
+// read is one warning, and the marks still reap. It is a var so the timeout
+// test sets it and waits a fraction of a second, not a real 5 s.
+var PaneBound = 5 * time.Second
+
+// Plan lists the processes once and returns Plan's targets for the pane's
+// root and marks. The pane read runs on its own short bound (PaneBound): when
+// it fails or times out, the marks are still planned and the failure is
+// returned with them; a failed list plans nothing.
+func (rp *Reaper) Plan(ctx context.Context, pane string, marks []string) ([]proc.Proc, error) {
+	var roots []int
+	var paneErr error
+	if pane != "" && rp.PanePID != nil {
+		pctx, cancel := context.WithTimeout(ctx, PaneBound)
+		pid, err := rp.PanePID(pctx, pane)
+		cancel()
+		if err != nil {
+			paneErr = fmt.Errorf("pane %s: %w", pane, err)
+		} else if pid > 0 {
+			roots = append(roots, pid)
+		}
+	}
+	all, err := rp.Ops.List(ctx)
+	if err != nil {
+		return nil, errors.Join(paneErr, fmt.Errorf("list processes: %w", err))
+	}
+	return Plan(all, roots, marks, rp.Self), paneErr
+}
+
+// Stop runs Stop with the reaper's Ops.
+func (rp *Reaper) Stop(ctx context.Context, targets []proc.Proc) (Report, error) {
+	return Stop(ctx, targets, rp.Ops)
+}
+
+// Real returns the Ops of the machine: one ps call per list, the platform's
+// signal (signal_unix.go) and a sleep that a done ctx ends.
+func Real() Ops {
+	return Ops{
+		List:   func(ctx context.Context) ([]proc.Proc, error) { return proc.List(ctx, proc.ExecRunner) },
+		Signal: signal,
+		Sleep: func(ctx context.Context, d time.Duration) error {
+			t := time.NewTimer(d)
+			defer t.Stop()
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-t.C:
+				return nil
+			}
+		},
+	}
+}

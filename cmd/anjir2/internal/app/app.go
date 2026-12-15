@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/gitx"
 	"github.com/mfh7/anjir/v2/internal/harness"
 	"github.com/mfh7/anjir/v2/internal/herdr"
@@ -129,6 +130,9 @@ type Opts struct {
 	// LookPath finds a harness command on the PATH for a seat's built-in lane
 	// order; nil means exec.LookPath.
 	LookPath func(string) (string, error)
+	// Reap stops the processes a stopped or closed task leaves running; nil
+	// means the real one, or none with a fake Herdr, so no test signals.
+	Reap flow.Reaper
 }
 
 // App is the operation registry: the only layer cmd and api call. One method

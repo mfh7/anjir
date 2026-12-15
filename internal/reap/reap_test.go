@@ -280,3 +280,80 @@ func TestStopRechecksEachSignal(t *testing.T) {
 		t.Errorf("Line = %q, want %q", r.Line(), want)
 	}
 }
+
+// TestReaperPlansPaneAndMarks: the reaper roots the plan at the pane's pid and
+// skips itself, a failed pane read still plans the marks and reports the
+// failure, and a failed list plans nothing.
+func TestReaperPlansPaneAndMarks(t *testing.T) {
+	f := &fakeOps{table: map[int]string{2: "anjir2 /s/T-1", 40: "zsh", 50: "bash /s/T-1/x"}}
+	o := f.ops()
+	list := o.List
+	o.List = func(ctx context.Context) ([]proc.Proc, error) {
+		ps, err := list(ctx)
+		return append(ps, proc.Proc{PID: 41, PPID: 40, Command: "claude"}), err
+	}
+	pane := func(_ context.Context, p string) (int, error) {
+		if p == "gone" {
+			return 0, errors.New("herdr down")
+		}
+		return 40, nil
+	}
+	rp := &Reaper{PanePID: pane, Ops: o, Self: 2}
+	got, err := rp.Plan(context.Background(), "w1:p1", []string{"/s/T-1"})
+	if err != nil || !reflect.DeepEqual(pidsOf(got), []int{40, 41, 50}) {
+		t.Fatalf("Plan = %v, %v; want [40 41 50]", pidsOf(got), err)
+	}
+	got, err = rp.Plan(context.Background(), "gone", []string{"/s/T-1"})
+	if err == nil || !strings.Contains(err.Error(), "pane gone: herdr down") || !reflect.DeepEqual(pidsOf(got), []int{50}) {
+		t.Fatalf("Plan of a gone pane = %v, %v; want [50] and the pane error", pidsOf(got), err)
+	}
+	f.listErr = errors.New("ps broke")
+	got, err = rp.Plan(context.Background(), "w1:p1", []string{"/s/T-1"})
+	if err == nil || !strings.Contains(err.Error(), "list processes: ps broke") || len(got) != 0 {
+		t.Errorf("Plan with a failed list = %v, %v; want nothing and the list error", pidsOf(got), err)
+	}
+}
+
+// TestReaperPaneReadTimesOutButMarksReap: the pane read runs on its own short
+// bound (PaneBound, not the caller's), and the bound is injectable for the
+// test: a PanePID fake that measures the deadline it got proves the bound,
+// and one that hangs past it proves the plan is only a warning, the orphan
+// marks are still planned and the list keeps the caller's whole bound. The
+// short bound keeps the wait a fraction of a second, not a real 5 s one.
+func TestReaperPaneReadTimesOutButMarksReap(t *testing.T) {
+	paneBound := 20 * time.Millisecond
+	old := PaneBound
+	PaneBound = paneBound
+	t.Cleanup(func() { PaneBound = old })
+	f := &fakeOps{table: map[int]string{2: "anjir2", 50: "bash /s/T-1/x"}}
+	var bound time.Duration
+	rp := &Reaper{
+		PanePID: func(ctx context.Context, _ string) (int, error) {
+			if d, ok := ctx.Deadline(); ok {
+				bound = time.Until(d)
+			}
+			<-ctx.Done()
+			return 0, ctx.Err()
+		},
+		Ops:  f.ops(),
+		Self: 2,
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*paneBound)
+	defer cancel()
+	if _, err := rp.Plan(ctx, "w1:p1", []string{"/s/T-1"}); err == nil {
+		t.Fatal("Plan: want the pane timeout")
+	}
+	if bound > paneBound {
+		t.Errorf("pane read bound = %v, want at most %v: the pane read must not take the caller's bound", bound, paneBound)
+	}
+	if f.lists != 1 {
+		t.Fatalf("lists = %d, want 1: the pane read must not use up the caller's bound", f.lists)
+	}
+	got, err := rp.Plan(ctx, "w1:p1", []string{"/s/T-1"})
+	if err == nil || !strings.Contains(err.Error(), "pane w1:p1: context deadline exceeded") {
+		t.Fatalf("Plan = %v, %v; want the pane timeout as a warning", pidsOf(got), err)
+	}
+	if !reflect.DeepEqual(pidsOf(got), []int{50}) {
+		t.Errorf("Plan = %v, %v; want the orphan mark [50]", pidsOf(got), err)
+	}
+}

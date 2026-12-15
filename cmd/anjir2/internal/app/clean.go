@@ -47,6 +47,7 @@ func (a *App) Clean(ctx context.Context, repo, taskID string) (int, error) {
 
 	closing := map[string]bool{}
 	kept := map[string]bool{}
+	owner := map[string]string{} // pane -> task, for the reap of its tree
 	var panes []string
 	var finished []string
 	for _, t := range tasks {
@@ -70,12 +71,16 @@ func (a *App) Clean(ctx context.Context, repo, taskID string) (int, error) {
 			if r.Pane != "" && !closing[r.Pane] && !kept[r.Pane] {
 				closing[r.Pane] = true
 				panes = append(panes, r.Pane)
+				owner[r.Pane] = t.ID
 			}
 		}
 		if !handRunning && (t.Status == "done" || t.Status == "closed") {
 			finished = append(finished, t.ID)
 		}
 	}
+	// Every done or closed task's orphans are reaped, folder or not: after a
+	// crash the marks pass still works without a folder.
+	a.reapOrphans(l, repo, finished)
 	a.removeFinishedScratch(repo, finished)
 	if len(panes) == 0 {
 		return 0, nil
@@ -83,11 +88,16 @@ func (a *App) Clean(ctx context.Context, repo, taskID string) (int, error) {
 
 	c := a.herdrClient(repo)
 	keep := a.remainingPane(ctx, panes, closing)
+	// Each pane's tree is read before the close and signalled after it.
+	rp := a.reaper(c)
+	plans := a.planPanes(ctx, rp, panes, owner)
 	closed := 0
+	var closedPanes []string
 	var errs []error
 	for _, pn := range panes {
 		if err := c.ClosePane(ctx, pn); err == nil {
 			closed++
+			closedPanes = append(closedPanes, pn)
 		} else if !isPaneNotFound(err) {
 			errs = append(errs, err)
 		}
@@ -95,6 +105,7 @@ func (a *App) Clean(ctx context.Context, repo, taskID string) (int, error) {
 	if keep != "" {
 		_ = c.Rebalance(ctx, keep) // a failed rebalance must not fail the clean
 	}
+	a.stopPlans(rp, closedPanes, owner, plans)
 	return closed, errors.Join(errs...)
 }
 

@@ -38,7 +38,7 @@ func (a *App) CloseWithCause(repo, taskID, cause, reason string) error {
 		return err
 	}
 	a.closeHandPanes(l, repo, taskID)
-	return a.closeScratch(repo, taskID)
+	return a.closeScratch(l, repo, taskID)
 }
 
 // validCloseCause reports whether cause is one of the five cause words.
@@ -51,9 +51,10 @@ func validCloseCause(cause string) bool {
 	return false
 }
 
-// closeScratch removes a closed task's leftover scratch folder; a failure is a
-// warning and never fails the close.
-func (a *App) closeScratch(repo, taskID string) error {
+// closeScratch stops a closed task's orphans (reapOrphans) and removes its
+// leftover scratch folder; a failure is a warning and never fails the close.
+func (a *App) closeScratch(l *ledger.Ledger, repo, taskID string) error {
+	a.reapOrphans(l, repo, []string{taskID})
 	if err := scratch.Remove(repo, taskID); err != nil {
 		fmt.Fprintf(a.stderr(), "anjir2: warning: scratch dir of %s not removed: %v\n", taskID, err)
 	}

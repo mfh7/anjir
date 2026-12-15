@@ -123,6 +123,9 @@ type Deps struct {
 	// A pane closed for another reason, like the one a start failure replaces,
 	// still closes. Default false: every pane closes as before.
 	KeepPanes bool
+	// Reap stops the processes a stopped task leaves running when its pane
+	// closes (reap.go); nil reaps nothing.
+	Reap Reaper
 	// StallAfter is how long an agent may show no activity during a wait for
 	// its report before the guard interrupts it; zero means 10 minutes.
 	StallAfter time.Duration

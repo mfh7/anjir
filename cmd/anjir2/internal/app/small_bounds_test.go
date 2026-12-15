@@ -178,8 +178,8 @@ func TestCloseScratchSilentOnSuccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stderr bytes.Buffer
-	a := New(Opts{Stderr: &stderr})
-	if err := a.closeScratch(repo, id); err != nil {
+	a := New(Opts{Stderr: &stderr, Herdr: failRunner{t}}) // no reaper, so no ledger read
+	if err := a.closeScratch(nil, repo, id); err != nil {
 		t.Fatalf("closeScratch: %v", err)
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {

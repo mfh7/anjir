@@ -300,7 +300,7 @@ func (a *App) closeTask(repo, taskID, reason string) error {
 		return err
 	}
 	a.closeHandPanes(l, repo, taskID)
-	return a.closeScratch(repo, taskID)
+	return a.closeScratch(l, repo, taskID)
 }
 
 // endReportedHandRun ends the newest running hand run the report answers as

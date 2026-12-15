@@ -53,9 +53,21 @@ func (d Deps) finalize(ctx context.Context, repo, id string, runs *runBook, dir,
 		errs = append(errs, outside(fmt.Errorf("set status stopped: %w", err)))
 	}
 	if pane != "" && !d.KeepPanes { // KeepPanes leaves the pane for anjir2 clean
-		if err := d.Herdr.ClosePane(ctx, pane); err != nil {
+		// The targets are read before the close and signalled after it, so the
+		// agent's own exit runs first; the reap is an outside warning.
+		marks, warn := ReapMarks(repo, id, dir)
+		errs = append(errs, outside(warn))
+		targets, err := PlanReap(ctx, d.Reap, pane, marks)
+		errs = append(errs, outside(err))
+		// The close runs on its own short bound: a hung herdr close must not
+		// starve the stop; its timeout is one warning and the stop still runs.
+		closeBound, _ := closeReapBound()
+		closeCtx, cancel := context.WithTimeout(ctx, closeBound)
+		defer cancel()
+		if err := d.Herdr.ClosePane(closeCtx, pane); err != nil {
 			errs = append(errs, outside(fmt.Errorf("close pane: %w", err)))
 		}
+		errs = append(errs, outside(StopReap(ctx, d.Reap, targets)))
 	}
 	// The scratch folder stays: it is the agents' TMPDIR and holds what a
 	// continue needs. Done and close remove it.
