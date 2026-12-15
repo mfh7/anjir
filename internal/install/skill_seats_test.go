@@ -12,7 +12,7 @@ import (
 // anjir2-<seat>, the manager included, and the doc seats are in the list.
 func TestSkillNamesFollowTheSeats(t *testing.T) {
 	isolateHome(t)
-	want := []string{"anjir2-manager", "anjir2-code-writer", "anjir2-code-reviewer", "anjir2-architect", "anjir2-doc-writer", "anjir2-doc-reviewer"}
+	want := []string{"anjir2-manager", "anjir2-code-writer", "anjir2-code-reviewer", "anjir2-architect", "anjir2-doc-writer", "anjir2-doc-reviewer", "anjir2-brief-writer"}
 	if got := SkillNames(); !slices.Equal(got, want) {
 		t.Errorf("SkillNames() = %v, want %v", got, want)
 	}

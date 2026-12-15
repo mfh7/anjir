@@ -44,8 +44,8 @@ func TestBuiltinSeatsLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	names := config.SeatNames()
-	if len(names) != len(oldSeats)+3 || names[len(names)-3] != "doc-writer" || names[len(names)-2] != "doc-reviewer" || names[len(names)-1] != "brief-reviewer" {
-		t.Fatalf("SeatNames() = %v, want the six old seats, doc-writer, doc-reviewer and brief-reviewer", names)
+	if len(names) != len(oldSeats)+4 || names[len(names)-4] != "doc-writer" || names[len(names)-3] != "doc-reviewer" || names[len(names)-2] != "brief-reviewer" || names[len(names)-1] != "brief-writer" {
+		t.Fatalf("SeatNames() = %v, want the six old seats, doc-writer, doc-reviewer, brief-reviewer and brief-writer", names)
 	}
 	if _, ok := p.Seat(oldManagerSeat); ok {
 		t.Error(oldManagerSeat + " is a seat; it was renamed to manager")
@@ -64,6 +64,33 @@ func TestBuiltinSeatsLoad(t *testing.T) {
 		if s.Lane != (config.Lane{}) {
 			t.Errorf("Seat(%q) has a built-in lane %+v; a lane is the user's choice", w.name, s.Lane)
 		}
+	}
+}
+
+// TestBriefWriterLaneFromProject: the brief-writer has no built-in lane; a
+// project gives it a harness, a model and the models its lane may use.
+func TestBriefWriterLaneFromProject(t *testing.T) {
+	isolateHome(t)
+	p, err := loadSeats(t, "\n[seats.brief-writer]\nharness = \"pi\"\nmodel = \"openai/gpt-6.2-sol\"\nmodels = [\"openai/gpt-6.2-sol\", \"opus\"]\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, ok := p.Seat("brief-writer")
+	if !ok {
+		t.Fatal("Seat(brief-writer) is missing")
+	}
+	if want := (config.Lane{Harness: "pi", Model: "openai/gpt-6.2-sol"}); s.Lane != want {
+		t.Errorf("brief-writer lane = %+v, want %+v", s.Lane, want)
+	}
+	if !slices.Equal(s.Models, []string{"openai/gpt-6.2-sol", "opus"}) {
+		t.Errorf("brief-writer models = %v", s.Models)
+	}
+	base, err := loadSeats(t, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := base.Seat("brief-writer"); b.Lane != (config.Lane{}) || len(b.Models) != 0 {
+		t.Errorf("built-in brief-writer has a lane or models: %+v", b)
 	}
 }
 

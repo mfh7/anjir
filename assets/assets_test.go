@@ -18,8 +18,8 @@ func TestSkillRefusesNamesWithoutASkill(t *testing.T) {
 // TestSkillFilesAreWellFormed: each embedded file starts with its frontmatter
 // name, holds no tab character and ends with one newline.
 func TestSkillFilesAreWellFormed(t *testing.T) {
-	if len(Seats()) != 6 {
-		t.Errorf("Seats() = %v, want six seats", Seats())
+	if len(Seats()) != 7 {
+		t.Errorf("Seats() = %v, want seven seats", Seats())
 	}
 	for _, seat := range Seats() {
 		text, err := Skill(seat)

@@ -36,12 +36,43 @@ func TestBuiltinSeatsFile(t *testing.T) {
 			}
 		}
 	}
-	want := []string{"manager", "code-writer", "code-reviewer", "spec-writer", "plan-writer", "architect", "doc-writer", "doc-reviewer", "brief-reviewer"}
+	want := []string{"manager", "code-writer", "code-reviewer", "spec-writer", "plan-writer", "architect", "doc-writer", "doc-reviewer", "brief-reviewer", "brief-writer"}
 	if !slices.Equal(names, want) {
 		t.Errorf("seats = %v, want %v", names, want)
 	}
-	if got := Seats(); !slices.Equal(got, []string{"manager", "code-writer", "code-reviewer", "architect", "doc-writer", "doc-reviewer"}) {
+	if got := Seats(); !slices.Equal(got, []string{"manager", "code-writer", "code-reviewer", "architect", "doc-writer", "doc-reviewer", "brief-writer"}) {
 		t.Errorf("Seats() = %v", got)
+	}
+}
+
+// TestBriefWriterSeat: the seat parses with does = write and its embedded
+// skill, and it has no built-in lane: the brief model is the user's choice.
+func TestBriefWriterSeat(t *testing.T) {
+	isolateHome(t)
+	all, err := BuiltinSeats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(all, func(s BuiltinSeat) bool { return s.Name == "brief-writer" })
+	if i < 0 {
+		t.Fatal("the brief-writer seat is not built in")
+	}
+	s := all[i]
+	if s.Position != "Brief Writer" || s.Duties == "" {
+		t.Errorf("brief-writer = %+v, want a position and duties", s)
+	}
+	if s.Does != "write" || s.Skill != "brief-writer.md" {
+		t.Errorf("brief-writer does = %q, skill = %q", s.Does, s.Skill)
+	}
+	if s.Harness != "" || s.Model != "" || s.Effort != "" || s.Actor != "" || len(s.Lanes) != 0 || len(s.Models) != 0 {
+		t.Errorf("brief-writer has a built-in lane or models: %+v", s)
+	}
+	text, err := Skill("brief-writer")
+	if err != nil {
+		t.Fatalf("Skill(brief-writer): %v", err)
+	}
+	if !strings.Contains(text, "name: anjir2-brief-writer") {
+		t.Errorf("brief-writer skill looks wrong: %.60q", text)
 	}
 }
 

@@ -123,3 +123,10 @@ lanes = [
   { harness = "claude", model = "opus" },
   { harness = "pi", model = "zai/glm-5.3" },
 ]
+
+[seats.brief-writer]
+position = "Brief Writer"
+duties = "writes a brief or one fix round of a brief from the input and the fix list it is given; commits nothing"
+profile = "You write only the draft path your prompt names, and you change nothing in the task worktree. You report once through `anjir2 report T-n -`, and nothing else."
+does = "write"
+skill = "brief-writer.md"
