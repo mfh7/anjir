@@ -310,7 +310,8 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 	}
 	o.seats.ObserveModels(ctx, &warnings)
 	// The API error of a seat that waits for input (D-83): the label, one event and
-	// the notice per episode, in every watchdog mode. Nothing is typed into a seat.
+	// the notice per episode, in every watchdog mode. A transient error also gets
+	// one continue line and one desktop notification (D-2289); dry-run types nothing.
 	o.seats.ObserveAPIErrors(ctx, now, &warnings)
 	// The seat jobs are read every tick: the process list is one ps call shared
 	// by both seats, and it is made only when a seat waits for input (D-16).

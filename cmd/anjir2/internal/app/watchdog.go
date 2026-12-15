@@ -168,6 +168,12 @@ func (a *App) watchdogLoop(l *ledger.Ledger, repo string, p config.Project, opts
 	// key, a nil guard is the real input-line rule, and opts.DryRun keeps the key
 	// out in dry-run mode.
 	observer.WithOdd(client, nil, opts.DryRun)
+	// The nudge of a transient seat API error and its one desktop notification
+	// (D-2289): the owned client reads the input line, types the line and shows
+	// the notification, a nil guard is the real input-line rule, the observer's
+	// stall bound delays the notification, and opts.DryRun types nothing and
+	// writes one marked row instead.
+	observer.WithAPIErrorNudge(client, nil, opts.DryRun)
 	lp := &loop.Loop{
 		Observer:   observer,
 		Evaluate:   watchdog.Evaluate,

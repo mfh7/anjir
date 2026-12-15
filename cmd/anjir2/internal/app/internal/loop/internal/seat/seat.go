@@ -8,6 +8,7 @@ package seat
 
 import (
 	"context"
+	"time"
 
 	"github.com/mfh7/anjir/v2/internal/herdr"
 )
@@ -110,6 +111,18 @@ type Seats struct {
 	apiEpisode map[string]string
 	apiTicked  bool
 
+	// The nudge of a transient API error and its one desktop notification
+	// (apierror.go), set by WithAPIErrorNudge: apiPanes reads the input line,
+	// types the line and shows the notification, apiGuard decides whether the
+	// line is free, apiDryMarker is the watchdog's dry-run marker, apiStall is
+	// the notification delay of a transient record, and apiNudge holds the
+	// newest record's marks per seat name.
+	apiPanes     APIErrorNudgePanes
+	apiGuard     InputGuard
+	apiDryMarker string
+	apiStall     time.Duration
+	apiNudge     map[string]*apiNudgeMark
+
 	// The odd-output notice and its guarded Escape (odd_act.go), set by WithOdd:
 	// oddPanes reads the input line and sends the key, oddGuard decides whether
 	// that line is clear, and oddDryMarker ends every odd row in dry-run mode.
@@ -134,6 +147,58 @@ func New(cfg Config) *Seats {
 		warned:      map[string]bool{},
 		blocked:     map[string]bool{},
 		apiEpisode:  map[string]string{},
+		apiNudge:    map[string]*apiNudgeMark{},
 		nativeAcked: map[string]nativeAck{},
 	}
+}
+
+// APIErrorNudgePanes is what the API error nudge reads and sends: the screen of
+// the input-line guard, the direct delivery of the line, and the one desktop
+// notification. *herdr.Owned satisfies it; Deliver passes the owner check of
+// D-11 and never goes through the queue.
+type APIErrorNudgePanes interface {
+	ReadANSI(ctx context.Context, pane string, lines int) (string, error)
+	Deliver(ctx context.Context, pane, text string) error
+	ShowNotification(ctx context.Context, title, body string) error
+}
+
+// apiNudgeMark is what the observer remembers about the newest API error record
+// of one seat. A new record replaces it, so the memory holds at most one mark
+// per seat and never grows with the number of records. record names the seat,
+// pane, session and record, so a new session or pane starts afresh; firstSeen
+// is the tick the record was first current; attempts counts Deliver calls, at
+// most apiNudgeAttempts; ended ends the nudge path of a record; typed and
+// notified mark a successful line and a successful notification; dryRunRow is
+// the dry-run row already written for this record in its mode.
+type apiNudgeMark struct {
+	record    string
+	firstSeen time.Time
+	attempts  int
+	typed     bool
+	ended     bool
+	notified  bool
+	dryRunRow string
+}
+
+// WithAPIErrorNudge turns on the nudge of a transient API error and the one
+// desktop notification of a record (D-2289); see apierror.go. panes reads the
+// input line, types the line directly and shows the notification; a nil guard
+// is InputClear; a nonempty dryRunMarker is the watchdog's dry-run marker, so
+// the nudge types nothing and writes one marked row instead; stall is the
+// notification delay of a transient record, ten minutes when <= 0. A nil panes
+// leaves the nudge off and the D-83 notice as it was.
+func (o *Seats) WithAPIErrorNudge(panes APIErrorNudgePanes, guard InputGuard, dryRunMarker string, stall time.Duration) {
+	if guard == nil {
+		guard = InputClear
+	}
+	if stall <= 0 {
+		stall = apiNudgeStall
+	}
+	if o.apiNudge == nil {
+		o.apiNudge = map[string]*apiNudgeMark{}
+	}
+	o.apiPanes = panes
+	o.apiGuard = guard
+	o.apiDryMarker = dryRunMarker
+	o.apiStall = stall
 }

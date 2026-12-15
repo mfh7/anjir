@@ -186,3 +186,19 @@ func (o *Observer) WithOdd(panes seat.OddPanes, guard seat.InputGuard, dryRun bo
 	}
 	o.seats.WithOdd(panes, guard, marker)
 }
+
+// WithAPIErrorNudge turns on the nudge of a transient seat API error and the one
+// desktop notification of a record (D-2289); see seat.Seats.WithAPIErrorNudge.
+// panes is the owned client, a nil guard is InputClear, and dryRun passes the
+// watchdog's dry-run marker, so the nudge types nothing and writes one marked
+// row instead. The notification delay is this observer's stall bound.
+func (o *Observer) WithAPIErrorNudge(panes seat.APIErrorNudgePanes, guard seat.InputGuard, dryRun bool) {
+	if o.seats == nil {
+		o.seats = seat.New(seat.Config{Manager: o.manager})
+	}
+	marker := ""
+	if dryRun {
+		marker = watchdog.DryRunMarker
+	}
+	o.seats.WithAPIErrorNudge(panes, guard, marker, o.stallAfter)
+}
