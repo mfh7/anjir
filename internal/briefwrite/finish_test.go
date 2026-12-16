@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -139,6 +140,7 @@ func TestRunReportRouteWorkerOnly(t *testing.T) {
 		req, in := w.newRequest("note\n")
 
 		res, err := Run(context.Background(), w.deps, w.repo, testLane, testSeat, "", req, in)
+		wantsErr(t, err, "task T-1 stopped: "+timeoutText("20ms"))
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("Run error = %v, want context.DeadlineExceeded", err)
 		}
@@ -182,17 +184,19 @@ func TestRunReportRouteWorkerOnly(t *testing.T) {
 			t.Fatalf("Run: %v", err)
 		}
 		w.wantsClosedCall(res, req.Out)
+		w.wantsBoundedClose()
 	})
 }
 
-// TestRunDraftRefusalKeepsOutput checks that a missing draft and an unchanged
-// fix-mode draft come back with Draft's own text, leaving the output as it was,
-// with no close event and the task not closed.
+// TestRunDraftRefusalKeepsOutput checks that each failed draft stops the task
+// with Draft's own text, the cause outside only for the over-cap draft, the
+// output as it was, no close event, and the run still done.
 func TestRunDraftRefusalKeepsOutput(t *testing.T) {
 	tests := []struct {
 		name      string
 		setup     func(*world) (Request, Inputs)
 		want      func(*world) string
+		cause     string
 		outAbsent bool
 		outWant   string
 	}{
@@ -206,6 +210,31 @@ func TestRunDraftRefusalKeepsOutput(t *testing.T) {
 				return "brief write: the brief-writer reported but wrote no draft at " +
 					filepath.Join(scratch.Dir(w.repo, "T-1"), "brief.md")
 			},
+			cause:     "unset",
+			outAbsent: true,
+		},
+		{
+			name: "empty draft",
+			setup: func(w *world) (Request, Inputs) {
+				w.herdr.agent = w.agent([]byte(" \n"), "")
+				return w.newRequest("note\n")
+			},
+			want: func(*world) string {
+				return "brief write: the draft is empty"
+			},
+			cause:     "unset",
+			outAbsent: true,
+		},
+		{
+			name: "over-cap draft",
+			setup: func(w *world) (Request, Inputs) {
+				w.herdr.agent = w.agent([]byte(strings.Repeat("a", MaxBytes+1)), "")
+				return w.newRequest("note\n")
+			},
+			want: func(*world) string {
+				return "brief write: the draft is over 128 KiB (131072 bytes)"
+			},
+			cause:     "outside",
 			outAbsent: true,
 		},
 		{
@@ -218,6 +247,7 @@ func TestRunDraftRefusalKeepsOutput(t *testing.T) {
 			want: func(*world) string {
 				return "brief write: the fixed brief is unchanged from its input brief (same sha256)"
 			},
+			cause:   "unset",
 			outWant: "old brief\n",
 		},
 	}
@@ -227,7 +257,7 @@ func TestRunDraftRefusalKeepsOutput(t *testing.T) {
 			req, in := tc.setup(w)
 
 			res, err := Run(context.Background(), w.deps, w.repo, testLane, testSeat, "", req, in)
-			wantsErr(t, err, tc.want(w))
+			wantsErr(t, err, "task T-1 stopped: "+tc.want(w))
 			if res != (Result{ID: "T-1"}) {
 				t.Fatalf("Result = %+v, want only ID T-1", res)
 			}
@@ -244,13 +274,8 @@ func TestRunDraftRefusalKeepsOutput(t *testing.T) {
 			if got := w.event("T-1", "close"); got != "" {
 				t.Errorf("close event = %q, want none", got)
 			}
-			task, err := w.deps.Ledger.Task("T-1")
-			if err != nil {
-				t.Fatalf("Task(T-1): %v", err)
-			}
-			if task.Status == "closed" {
-				t.Errorf("task status = %q, want not closed", task.Status)
-			}
+			w.wantsStopped(tc.want(w), tc.cause)
+			w.wantsRun("done", "")
 		})
 	}
 }

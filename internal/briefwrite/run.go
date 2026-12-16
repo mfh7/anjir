@@ -60,8 +60,9 @@ type Result struct {
 // the scratch folder, the pane, the run row and the dispatch, then waits for
 // the seat's report and, on one, checks the draft, moves it to the output,
 // closes the task and removes its pane, worktree, branch and scratch folder.
-// The lock is held until Run returns. The stops come later. Run records no OK,
-// opens no decision and launches no run.
+// The lock is held until Run returns. Every failure from the report wait on
+// stops the task (see stop); a failure before it returns with the task as it
+// is. Run records no OK, opens no decision and launches no run.
 func Run(ctx context.Context, d Deps, repo string, lane Lane, seat PromptSeat, rules string, req Request, in Inputs) (res Result, err error) {
 	held, err := lock.Take(req.Out)
 	if err != nil {
@@ -210,23 +211,25 @@ func dispatch(ctx context.Context, d Deps, repo, id string, lane Lane, seat Prom
 // the status, then the cleanup, with Run's deferred Release last. A worker
 // report present when the wait reads wins, even after the deadline. The output
 // changes only at Move, and a cleanup error is joined with the Result kept.
+// Every other failure stops the task, after the move with the full Result.
 func finish(ctx context.Context, d Deps, repo, id string, req Request, in Inputs, sr seatRun) (Result, error) {
 	timeout := d.WorkerTimeout
 	if timeout <= 0 {
 		timeout = DefaultWorkerTimeout
 	}
-	waitCtx, cancel := context.WithTimeout(ctx, timeout)
+	waitCtx, cancel := context.WithTimeoutCause(ctx, timeout, errWorkerTimeout)
 	defer cancel()
 	rep, err := report.Wait(waitCtx, d.ReportDir, id, "", d.Poll)
 	if err != nil {
-		return Result{ID: id}, err
+		return Result{ID: id}, stop(ctx, d, id, sr, waitFailure(waitCtx, timeout, err))
 	}
 	// The run is over once its report is read, as the flow ends a writer run.
 	if err := d.Ledger.EndRun(sr.run, "done", ""); err != nil {
-		return Result{ID: id}, err
+		return Result{ID: id}, stop(ctx, d, id, sr, err)
 	}
+	sr.run = 0 // a later stop leaves the run done
 	if err := d.Ledger.AddEvent(id, "report", rep); err != nil {
-		return Result{ID: id}, err
+		return Result{ID: id}, stop(ctx, d, id, sr, err)
 	}
 	inputSHA := ""
 	if req.Mode == ModeFix {
@@ -236,21 +239,21 @@ func finish(ctx context.Context, d Deps, repo, id string, req Request, in Inputs
 	}
 	draft, err := Draft(sr.draft, req.Mode == ModeFix, inputSHA)
 	if err != nil {
-		return Result{ID: id}, err
+		return Result{ID: id}, stop(ctx, d, id, sr, err)
 	}
 	if err := outfile.Move(draft, req.Out); err != nil {
-		return Result{ID: id}, err
+		return Result{ID: id}, stop(ctx, d, id, sr, err)
 	}
 	res := Result{ID: id, Out: req.Out, SHA: sum(draft), Bytes: len(draft)}
 	if err := d.Ledger.AddEvent(id, "close", req.Out); err != nil {
-		return res, err
+		return res, stop(ctx, d, id, sr, err)
 	}
 	if err := d.Ledger.SetStatus(id, "closed"); err != nil {
-		return res, err
+		return res, stop(ctx, d, id, sr, err)
 	}
 	var paneErr, worktreeErr, scratchErr error
 	if !d.KeepPanes {
-		paneErr = d.Herdr.ClosePane(ctx, sr.pane)
+		paneErr = closePane(ctx, d, sr.pane)
 	}
 	worktreeErr = d.Git.RemoveWorktree(repo, sr.wtDir, sr.branch)
 	scratchErr = scratch.Remove(repo, id)

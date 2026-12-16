@@ -10,6 +10,10 @@ import (
 	"io/fs"
 )
 
+// errDraftOverCap refuses a draft over MaxBytes. A stop gives it the cause
+// outside (spec R2.5), so it is a value the stop can match.
+var errDraftOverCap = errors.New("brief write: the draft is over 128 KiB (131072 bytes)")
+
 // Draft reads the draft the brief-writer seat wrote and refuses one that is not
 // a brief. It reads path as the caller gave it and keeps no state: it creates,
 // removes and locks nothing.
@@ -78,7 +82,7 @@ func readDraftBytes(path string) ([]byte, error) {
 		return nil, fmt.Errorf("brief write: read the draft %s: %v", path, err)
 	}
 	if len(data) > MaxBytes {
-		return nil, errors.New("brief write: the draft is over 128 KiB (131072 bytes)")
+		return nil, errDraftOverCap
 	}
 	return data, nil
 }

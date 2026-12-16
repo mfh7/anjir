@@ -47,7 +47,8 @@ const testDraft = "# Drafted brief\n"
 // pane: NewPane returns "p1" after it records the cwd. NewPane, RunCommand and
 // ClosePane each call a callback when one is set, so a test reads the world at
 // the moment the pane starts, its command runs and it closes. RunCommand then
-// runs agent, the stand-in for the seat's agent.
+// runs agent, the stand-in for the seat's agent. ClosePane records its
+// context's error and the time left before its deadline.
 type fakeHerdr struct {
 	renameErr error
 	closeErr  error
@@ -58,6 +59,10 @@ type fakeHerdr struct {
 	cwd       string
 	argv      []string
 	closed    []string
+	// What the last ClosePane saw: its context's error and the time left
+	// before its deadline (0 for none).
+	closeCtxErr error
+	closeLeft   time.Duration
 }
 
 func (f *fakeHerdr) NewPane(_ context.Context, cwd string) (string, error) {
@@ -81,8 +86,12 @@ func (f *fakeHerdr) RunCommand(_ context.Context, _ string, argv []string) error
 	return nil
 }
 
-func (f *fakeHerdr) ClosePane(_ context.Context, pane string) error {
+func (f *fakeHerdr) ClosePane(ctx context.Context, pane string) error {
 	f.closed = append(f.closed, pane)
+	f.closeCtxErr, f.closeLeft = ctx.Err(), 0
+	if dl, ok := ctx.Deadline(); ok {
+		f.closeLeft = time.Until(dl)
+	}
 	if f.onClose != nil {
 		f.onClose()
 	}
