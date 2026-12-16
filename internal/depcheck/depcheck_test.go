@@ -63,6 +63,9 @@ var dependencyLevels = map[string]int{
 	// reap stops the processes a stopped task leaves running; it imports proc
 	// (level 1), so it sits at level 2, below flow and app, which call it.
 	"internal/reap": 2,
+	// briefwrite runs one brief-writing call; it imports config, ledger, gitx,
+	// harness, herdr, report and scratch, so it sits at level 3.
+	"internal/briefwrite": 3,
 	// inputline reads the input line of a Claude Code screen and decides whether
 	// text may be typed into a pane; it is the one copy of that safety rule. It
 	// imports the standard library only, so it sits at level 1.
