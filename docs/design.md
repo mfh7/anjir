@@ -1294,6 +1294,35 @@ docs/release.md). The table above stays as the original plan.
 - In apply mode (`[land] mode = "apply"`, D-564) a task ends `ready` instead of landing, and `anjir2 continue <id>` or
   the watchdog's apply trigger writes it uncommitted into the working tree of the main checkout. The repository's own
   tool commits and pushes; `anjir2 push` refuses in that mode.
+- A merge ticket (`anjir2 run --merge <rev>`, one-shot tier and squash mode only) resolves `<rev>` to a full sha at
+  launch, runs `git merge --no-ff <sha>` in the task worktree and leaves the conflicts to the writer, who concludes the
+  merge with `git commit`; the flow never commits an open merge. The refusals before anything is recorded live in
+  `cmd/anjir2/commands.go` and the gate in `cmd/anjir2/internal/app/run.go`. A main checkout that is mid-merge on the
+  same sha (`--merge MERGE_HEAD`) is adopted instead of refused for its dirt: the gate refuses an octopus or unreadable
+  MERGE_HEAD, a merge on another commit and an entry that cannot be carried (an unstaged edit, an untracked file, a
+  rename, copy or type change). `internal/flow/adopt.go` then takes the adopt lock (not the land lock), reads the main
+  checkout again, copies every merge path into the worktree, re-checks the main checkout against the carry and runs
+  `git merge --abort` there. The re-check compares the bytes, size, permission bits and kind of every carried path
+  (`gitx.SameFiles` in `internal/gitx/adopt_check.go`), then reads the merge state again for a changed list or a new
+  refused entry. It narrows the window for a hand edit but does not close it: a byte edit after a path's own compare
+  and an index-only edit that keeps a conflicted path conflicted with the same bytes are not caught. A stop before the
+  abort wrote nothing in the main checkout; a continue or resume without the recorded abort line is refused.
+  Scope and size judge only the resolution (`internal/gitx/resolution.go`): the paths of `git diff-tree --cc` plus the
+  paths of the net diff from the merge commit to the tip, counted against the first parent. Landing (`internal/flow/land_merge.go`)
+  first proves that the verified tip holds a merge whose second parent is the sha and that the sha is not already on
+  the base. With `[land] merge_style = "merge"`, the default, the ticket lands as one merge commit built with
+  `git commit-tree` and fast-forwarded (`internal/gitx/landmerge.go`). With `merge_style = "squash"`
+  (`internal/flow/land_merge_squash.go`) it lands as the squash commit plus one record commit,
+  `record merge of <short sha> (T-n)`, whose parents are the squash commit and the sha and whose tree is the squash
+  tree. The base head is then the record commit and its first parent the squash commit, so first parents show both,
+  each naming the ticket. When the base already holds the tested tree (a crash between the two commits, or a merge
+  that changes no file), only the record commit is made. For both styles, a base that moved after the verify gets the
+  verified tip retested on it in a land worktree, and the commits carry the tree tested there. Other work sees a
+  mid-merge main checkout only through `git status` paths (`cmd/anjir2/internal/app/dirty.go`,
+  `internal/flow/checkout.go`); neither check reads MERGE_HEAD. While conflicted or staged paths are listed, a new
+  squash-mode run without `--merge` is refused as dirty, and a running squash-mode task whose checkout check reads
+  dirty on all of up to 5 reads, 400 ms apart, stops with cause outside, its work kept in the worktree for a continue.
+  An apply-mode run guards only its own paths. The adopt lock is not the land lock, so no land waits for an adopt.
 - Per milestone: SemVer tag (`v0.0.x` for M0-M3, `v0.1.0` at M4) and a CHANGELOG entry, as in anjir v1's rule; pull
   requests optional (anjir v1's PR-per-slice rule is not carried over unless the user says so).
 - anjir 2 itself needs only local git; GitHub is used for push, CI and releases.

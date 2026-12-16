@@ -1,6 +1,6 @@
 # Usage reference
 
-This page is the command reference of anjir2: running tasks, quota, the spec tier, land modes, the skills, user rules, the watchdog, the board, the architect pane and the read-only API; the README covers install and the first run.
+This page is the command reference of anjir2: running tasks, quota, the spec tier, land modes, merge tickets, the skills, user rules, the watchdog, the board, the architect pane and the read-only API; the README covers install and the first run.
 
 ## Usage
 
@@ -88,6 +88,8 @@ start, it prints the numbered roster, exits 1 without saving, and says
 # The brief round runs on a model other than the brief author's, the setting seat.architect.model
 # (anjir2 set seat.architect.model <model>); unset, it avoids the writer's model.
 # --brief-only runs the brief round without starting a writer; it cannot be used with --brief-fixed.
+# --merge <rev> merges a branch, a tag or a full sha into the task's worktree, on the one-shot tier only,
+# and the writer resolves the conflicts there. See Merge tickets for the rest.
 anjir2 run "add a --version flag to the CLI" --harness claude --model <model> --effort high --decision D-n
 anjir2 run "rotate the signing key" --facts security --reviewer-harness pi --reviewer-model <model> --decision D-n
 anjir2 run "add the settings page" --scope frontend/
@@ -714,8 +716,16 @@ mode = "apply"
 ```
 
 `squash` is the default, used when `[land]` or its `mode` is absent: a task lands on the base branch as one squash
-commit, as described above. `[land]` takes no other key, and any value other than `"squash"` or `"apply"` stops the
-config load with `[land] mode in <path> must be "squash" or "apply", got "<value>"`.
+commit, as described above. Any `mode` value other than `"squash"` or `"apply"` stops the config load with
+`[land] mode in <path> must be "squash" or "apply", got "<value>"`.
+
+`merge_style` only affects merge tickets (see [Merge tickets](#merge-tickets)). `"merge"` is the default, used when the
+key is absent, and `"squash"` is the other value. Any other value stops the config load with
+`[land] merge_style in <path> must be "merge" or "squash", got "<value>"`.
+
+`[land]` takes `mode` and `merge_style`, and another key is refused with
+`unknown key "<key>" in [land] in <path>: it takes mode and merge_style`. A run's config load adds
+`; an anjir2 older than this project.toml does not know the key: update anjir2`.
 
 In apply mode anjir2 never commits a task. A verified task waits as ready, and its change is later written into the
 working tree of the main checkout, uncommitted; you, or the repository's own tooling, commit and push it. Apply mode
@@ -796,6 +806,172 @@ so ignored files in the main checkout never make it dirty and are not compared. 
 that the main checkout's ignore rules match, such as a force-added file or a file under a rule the change itself adds,
 `git apply` writes the file but the comparison leaves it out. The trees then differ, and the task stops with the
 mismatch line of step 5, its files left in place.
+
+## Merge tickets
+
+`anjir2 run --merge <rev> "<task>"` merges `<rev>` (a branch, a tag or a full sha) into the task's worktree, and the
+writer resolves the conflicts there. A refusal on the command line is printed on stderr behind `anjir2: `, and a task
+stop is recorded as the stop line followed by `; worktree kept at <dir>`; the texts below leave both parts out.
+
+### Start a merge ticket
+
+The run resolves the revision to the full sha of a commit once, at launch, and works on that sha from then on;
+`--detach` hands the resolved sha to the detached run. A revision that names no commit is refused with
+`run: --merge "<rev>" names no commit`. These refusals also come before anything is recorded:
+
+- `--merge` with nothing after it fails flag parsing before any anjir2 check, with Go's flag text
+  `flag needs an argument: -merge`.
+- An empty or blank value (`--merge=` or `--merge "  "`):
+  `run: --merge needs a revision: name a branch, a tag or a full sha`.
+- A revision that starts with `-`:
+  `run: --merge "<rev>" begins with "-", which git reads as an option, not a revision`.
+- With `--brief-only`: `run: --merge and --brief-only do not go together: the merge has no writer to resolve`.
+- A tier other than one-shot, from `--tier` or `--facts`: `run: --merge runs on the one-shot tier only, not "<tier>"`.
+- Apply mode (`[land] mode = "apply"`): `run: merge cannot run in apply mode, which commits nothing in the worktree`.
+  A stored merge task is refused the same way by `continue`
+  (`continue refused: a merge request cannot be continued in apply mode; run the merge in squash mode`) and by
+  `resume` (`resume refused: a stored merge request cannot be resumed in apply mode; run the merge in squash mode`).
+
+A merge ticket therefore runs in squash mode only, and the main checkout must be clean, as for every squash-mode run,
+unless it is in the middle of that same merge (see [Adopt a merge in progress](#adopt-a-merge-in-progress)). The run
+adds the worktree, stores the request with the commit the merge starts from, and runs `git merge --no-ff <sha>` in the
+worktree. A conflict is the expected case and goes to the writer. A merge without conflicts is committed by git, and
+the task goes on. A failed merge stops the task with `merge <sha>: <git error>`. For a sha that is already merged,
+that is `merge <sha>: merge: <sha> is already merged into HEAD`.
+
+The writer's prompt names both shas and the unmerged paths git holds. It tells the writer to resolve every conflict,
+run the project's test command, leave no unmerged path and conclude the merge with `git commit` in the worktree. When
+git already made the merge commit, the prompt says that nothing is left to conclude. anjir2 never commits an open merge
+for the writer: a worktree that still holds MERGE_HEAD or an unmerged path stops the task with
+`merge <sha> is still open: MERGE_HEAD holds "<sha>"; the writer concludes it with git commit in the worktree` or
+`merge <sha> is still open: unmerged paths <paths>`.
+
+### Landing, scope and size
+
+Before it lands, anjir2 checks that the verified tip holds a merge commit whose second parent is the merged sha; if
+not, the task stops with `the verified tip holds no merge of <sha>; worktree kept`. A sha that is already on the base
+is refused with `land refused: <sha> is already merged into <base>; worktree kept`.
+
+`merge_style` in `[land]` takes `"merge"` (the default when the key is absent) or `"squash"`; any other value stops the
+config load with `[land] merge_style in <path> must be "merge" or "squash", got "<value>"`. The two styles land like
+this:
+
+- `"merge"`: the ticket lands as one merge commit with the message `<title> (T-n)`. Its parents are the base head and
+  the merged sha, and its tree is the verified tree. anjir2 builds it with `git commit-tree` and moves the base onto it
+  with a fast-forward in the clean main checkout, under the land lock.
+- `"squash"`: the ticket lands as its usual squash commit (`<title> (T-n)`). anjir2 then adds one record commit with
+  the same tree, whose parents are that squash commit and the merged sha, with the message
+  `record merge of <short sha> (T-n)`, where the short sha is the first 7 characters. The base head is then the record
+  commit and its first parent is the squash commit, so following first parents the base history shows the squash
+  commit and then the record commit, both naming the ticket. Two checks guard the record commit. The squash commit's
+  tree must equal the tested tree, or the task stops with `the landed tree differs from the tested merge`. The merged
+  sha must not already be an ancestor of the base, and the base head must still be the squash commit. When the base
+  already holds the tested tree (after a crash between the two commits, or for a merge that changes no file), anjir2
+  makes no squash commit, only the record commit, with the base head as its first parent. This style suits a
+  repository that wants each ticket's whole change in one squash commit on the base.
+
+When the base moved after the verify, anjir2 first tests the verified tip on the new base in a separate land worktree.
+A red test stops the task with `tests fail on the merge with <base> at <short sha>`. Otherwise the landed commits carry
+the tree tested on the new base, not the verified tip's tree, and with `"merge"` the merge commit's first parent is the
+new base.
+
+Scope and size count only the resolution, not every path the merge brings in. The scope gate judges the paths of the
+merge's combined diff (`git diff-tree --cc`: the conflicted paths, without a path taken whole from one side) plus every
+path that differs between the merge commit and the worktree's tip (`git diff <merge>..HEAD`, so a path changed and
+then changed back does not count). The size check counts the changed lines of those paths only. The count is taken
+against the merge's first parent, so a selected file's count also holds the upstream's hunks in that file that did not
+conflict. The land step tries to store the same per-path counts, then `<n> paths, <m> lines`; a failed read of them
+does not stop the landing. `anjir2 show` prints the stored counts when the task has them. Otherwise it tries the live
+diffstat of the task's branch against the base, and prints `unavailable (...)` when there is no branch to read.
+
+### Adopt a merge in progress
+
+When a `git merge` stopped on conflicts in the main checkout, run `anjir2 run --merge MERGE_HEAD "<task>"`, or
+`--merge` with the same sha. `MERGE_HEAD` resolves to the sha of the merge in progress, and the run adopts that merge
+instead of refusing the dirty checkout. Only this adopt check can skip the dirty check; nothing else on the command
+line can. The check only reads, before anything is recorded, and refuses in this order:
+
+- a MERGE_HEAD with several commits (an octopus merge) or an unreadable line:
+  `repo <repo> holds a MERGE_HEAD run cannot adopt (several commits, as an octopus merge leaves, or an unreadable
+  line): run git merge --abort there, then run anjir2 run --merge <sha> "<task>" from a clean checkout`;
+- a merge in progress on another commit: `repo <repo> is mid-merge on <head>, not on the --merge commit <sha>: run
+  anjir2 run --merge MERGE_HEAD "<task>" to adopt that merge, or run git merge --abort there and rerun`;
+- an entry the run cannot carry:
+  `repo <repo> is mid-merge with changes run cannot carry: <entries>; stage or revert each of them, then rerun
+  anjir2 run --merge <sha> "<task>"`. Each entry shows its two `git status` columns and the
+  path. Conflicted paths and staged paths whose file equals the index are carried. An unstaged edit (for example
+  `MM`), an untracked file (`??`) and any rename, copy or type change are refused, because `git merge --abort` refuses
+  or loses an unstaged edit.
+
+After the worktree merge described in [Start a merge ticket](#start-a-merge-ticket), the run goes through these steps:
+
+1. It takes a lock for the main checkout, so one adopt runs at a time. It does not wait for a held lock.
+2. It reads again that the main checkout still holds that MERGE_HEAD and still stands on the base at the commit the
+   worktree started from.
+3. It reads the merge state again and stops on new entries it cannot carry, with the refusal above inside the adopt
+   stop: `adopt merge <sha>: repo <repo> is mid-merge with changes run cannot carry: <entries>;
+   stage or revert each of them, then rerun anjir2 run --merge <sha> "<task>"; this run wrote nothing in the main
+   checkout <repo>`.
+4. It copies the main checkout's current content of every merge path over the worktree's file, so a partial
+   resolution already typed in the main checkout is kept, and conflicted paths stay conflicted for the writer.
+5. It records `adopt: carried from <repo>: <n> unmerged, <m> changed: <paths>`.
+6. It checks the main checkout again against what it carried (see the next part).
+7. It runs `git merge --abort` in the main checkout, checks that the abort left no MERGE_HEAD and no change, and
+   records `adopt: aborted the merge in <repo>; the main checkout is clean`.
+
+From there the task is an ordinary merge ticket. Every adopt stop starts with `adopt merge <sha>: `. A stop before the
+abort reads `adopt merge <sha>: <cause>; this run wrote nothing in the main checkout <repo>`, and you can rerun the same
+line. A stop at or after the abort reads `adopt merge <sha>: <cause>; the worktree <dir> holds the merge and the carried
+paths; rerun anjir2 run --merge <sha> "<task>" from a clean checkout`. A `continue` of an adopted task whose abort line
+is missing is refused, because the main checkout may still be mid-merge: `continue refused: merge <sha> was adopted
+from the main checkout, but the ledger records no abort of that merge there, so the main checkout may still be
+mid-merge; check it, then rerun anjir2 run --merge <sha> "<task>"`. A `resume` is refused with the same text:
+`resume refused: merge <sha> was adopted from the main checkout, but the ledger records no abort of that merge there,
+so the main checkout may still be mid-merge; check it, then rerun anjir2 run --merge <sha> "<task>"`.
+
+Right before the abort, the run checks the main checkout against what it carried. It first compares every carried path
+(the conflicted and the staged paths) between the main checkout and the worktree, then reads the merge state of the
+main checkout again, then checks for a cancel, a lost adopt lock and the deadline. These edits stop the run, each
+before the abort:
+
+- a carried path whose entry in the main checkout no longer matches the worktree's copy: other bytes, another size,
+  other permission bits, a symbolic link with another target, another kind of entry (a directory, a file replaced by a
+  link), or a path present on one side only;
+- a new entry the carry refuses: an unstaged edit, an untracked file, or a rename, copy or type change;
+- a path that entered or left the conflicted list or the staged list, for example a conflicted path resolved with
+  `git add`, or a newly staged path. A path the worktree's merge touched but the main checkout did not list needs no
+  byte compare: an edit of it in the main checkout shows up as staged or unstaged in the merge state read.
+
+The stop reads `adopt merge <sha>: the main checkout <repo> changed since the carry: <paths>; this run wrote nothing in
+the main checkout <repo>`. After the merge state read, refused entries come first as status columns and path (for
+example ` M extra.txt`), then the other paths sorted, each once. A failed compare or read stops with `adopt merge <sha>:
+compare the carried paths with <repo> before the abort: <error>; this run wrote nothing in the main checkout <repo>` or
+`adopt merge <sha>: read the merge state of <repo> before the abort: <error>; this run wrote nothing in the main
+checkout <repo>`. Clear the change and rerun the same line.
+
+Two kinds of hand edit still get through. The first is a byte edit of a carried path made after that path's own compare
+and before `git merge --abort`. Every path compared after it, and the merge state read, give such an edit more time to
+land unseen; a change of the lists or an unstaged entry is caught only up to the merge state read. The second is an
+edit of the index alone that keeps a conflicted path conflicted with the same file content: neither the carry nor this
+check sees it. Do not edit the main checkout while an adopt runs.
+
+### Other work while the main checkout is mid-merge
+
+Other tasks see a main checkout that is mid-merge only through `git status`: the dirty check and the checkout check
+below read the paths it lists and never read MERGE_HEAD. A merge stopped on conflicts lists its conflicted and staged
+paths, and the checkout is dirty for other tasks only while `git status` lists at least one path. A merge whose paths
+were all resolved back to the content of HEAD lists none, so the checkout reads clean while the merge is still open.
+
+In squash mode, the default, a new `anjir2 run` without `--merge` on a dirty checkout is refused by the dirty check:
+`repo <repo> is not clean: <paths>; commit or stash these changes before the first run; run needs a clean repository`. A
+running squash-mode task checks the main checkout after each writer report, after a fix and right before it lands. The
+check reads the checkout up to 5 times, 400 ms apart, and counts it as changed only when every read is dirty, so a
+checkout that an adopt cleans with its abort between two reads lets the task go on. When all five reads are dirty, the
+task stops with `the main checkout changed during the run: <paths>`, nothing lands, and the work stays in the task's
+worktree. The cause of that stop is outside, so `anjir2 continue` can run the task on once the main checkout is clean.
+The adopt's lock is not the land lock, so a land of another task does not wait for an adopt, and its checkout check
+works as above. In apply mode a run starts on the checkout as it is, dirty or not, and its check watches only the paths
+of its own change.
 
 ## Install the skills
 
