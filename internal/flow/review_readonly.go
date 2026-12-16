@@ -102,3 +102,23 @@ func changedReason(files []string) string {
 	}
 	return "the worktree changed after the report (" + strings.Join(named, ", ") + more + ")" + changedRest
 }
+
+// noteKind is the event kind of the round's VERDICT line: its own kind, or
+// "verdict" when it names none.
+func (r reviewRound) noteKind() string {
+	if r.verdictKind == "" {
+		return "verdict"
+	}
+	return r.verdictKind
+}
+
+// keepBriefBlock records a blocking brief verdict on the read-only stop of a
+// brief round, so --brief-fixed can answer the task. An OK verdict is not
+// recorded because the round must run again, and every other round records
+// nothing there.
+func keepBriefBlock(s reviewStep, round reviewRound, v verdict) error {
+	if round.stage != "brief" || v.ok {
+		return nil
+	}
+	return s.note(round.noteKind(), round.verdictPrefix+v.line)
+}

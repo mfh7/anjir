@@ -344,13 +344,12 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 	// The reviewer is read-only by prompt only, so check it. Whatever it left in
 	// the worktree would be committed by the fix round and landed.
 	if reason, cause := d.checkReadOnly(s.dir, start); cause != nil {
+		if err := keepBriefBlock(s, round, v); err != nil {
+			cause = errors.Join(cause, err)
+		}
 		return stop(reason, cause)
 	}
-	kind := round.verdictKind
-	if kind == "" {
-		kind = "verdict"
-	}
-	if err := s.note(kind, round.verdictPrefix+v.line); err != nil {
+	if err := s.note(round.noteKind(), round.verdictPrefix+v.line); err != nil {
 		return stop(err.Error(), err)
 	}
 	// The verdict answers the reviewer's run: it ends here, when the flow has
