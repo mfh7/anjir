@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/seatblock"
+	"github.com/mfh7/anjir/v2/internal/config"
 )
 
 // TestRepoRuleRiskToArchitect: this repository's project rule risk-to-architect
@@ -112,5 +113,18 @@ func TestRepoSizeByArchitect(t *testing.T) {
 	p, _ := repoProject(t)
 	if !p.SizeOKByArchitect() {
 		t.Error("SizeOKByArchitect() = false, want true ([size] architect_ok, D-1711)")
+	}
+}
+
+// TestRepoMergeStyleSquash: this repository lands a merge ticket as its usual
+// squash commit plus one record commit (CLAUDE.md squash rule, D-2374).
+func TestRepoMergeStyleSquash(t *testing.T) {
+	rulesHome(t)
+	p, _ := repoProject(t)
+	if p.Land.MergeStyle != config.MergeStyleSquash {
+		t.Errorf("Land.MergeStyle = %q, want %q (D-2374)", p.Land.MergeStyle, config.MergeStyleSquash)
+	}
+	if p.Land.Mode != config.LandSquash {
+		t.Errorf("Land.Mode = %q, want %q", p.Land.Mode, config.LandSquash)
 	}
 }

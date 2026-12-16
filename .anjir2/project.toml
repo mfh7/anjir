@@ -140,3 +140,8 @@ quota_ask = 0
 # anda dan arcgitect yg putuskan"): --size-ok takes the architect's answer too.
 [size]
 architect_ok = true
+
+# A merge ticket lands as this repository's usual squash commit plus one record
+# commit of the merge (CLAUDE.md: each ticket lands as one squash commit; D-2374).
+[land]
+merge_style = "squash"
