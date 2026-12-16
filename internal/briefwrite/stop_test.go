@@ -3,6 +3,7 @@ package briefwrite
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -194,4 +195,176 @@ func TestRunCancelStops(t *testing.T) {
 	w.wantsAbsent(req.Out)
 	w.wantsAbsent(req.Out + lockSuffix)
 	w.wantsBoundedClose()
+}
+
+// TestRunDispatchFailureStops checks failures between the task row and the
+// wait: each stops the task with the failure's own text, the cause outside for
+// a git, scratch-folder or herdr failure, unset for a harness refusal, and
+// "cancelled" with cause unset for a cancelled herdr call. Each names the
+// worktree only once it exists and closes a pane only once one started. No run
+// row exists, because each fails before StartRun.
+func TestRunDispatchFailureStops(t *testing.T) {
+	tests := []struct {
+		name   string
+		setup  func(*world)
+		lane   Lane
+		prefix string // the start of the reason
+		cause  string
+		wt     bool // the worktree exists and the escalate line names it
+		pane   bool // a pane started and must close
+	}{
+		{
+			name:   "detached head",
+			setup:  func(w *world) { runGit(w.t, w.repo, "checkout", "-q", "--detach") },
+			lane:   testLane,
+			prefix: "git symbolic-ref --short HEAD: ",
+			cause:  "outside",
+		},
+		{
+			name:   "base branch missing",
+			setup:  func(w *world) { w.deps.BaseBranch = "no-such-branch" },
+			lane:   testLane,
+			prefix: "git worktree add -b t/T-1-brief-write ",
+			cause:  "outside",
+		},
+		{
+			name: "scratch folder blocked",
+			setup: func(w *world) {
+				// A file where the scratch root goes makes scratch.Create fail.
+				if err := os.WriteFile(scratch.Root(w.repo), nil, 0o644); err != nil {
+					w.t.Fatalf("block scratch root: %v", err)
+				}
+			},
+			lane:   testLane,
+			prefix: "create scratch dir: ",
+			cause:  "outside",
+			wt:     true,
+		},
+		{
+			name:   "unknown harness",
+			setup:  func(*world) {},
+			lane:   Lane{Harness: "missing"},
+			prefix: `harness "": `,
+			cause:  "unset",
+			wt:     true,
+		},
+		{
+			name:   "pane does not start",
+			setup:  func(w *world) { w.herdr.paneErr = errors.New("no pane") },
+			lane:   testLane,
+			prefix: "no pane",
+			cause:  "outside",
+			wt:     true,
+		},
+		{
+			// The real runner wraps ctx.Err() (internal/herdr/runner.go:55-57).
+			name:   "pane start cancelled",
+			setup:  func(w *world) { w.herdr.paneErr = fmt.Errorf("herdr pane split: %w", context.Canceled) },
+			lane:   testLane,
+			prefix: "cancelled",
+			cause:  "unset",
+			wt:     true,
+		},
+		{
+			name:   "pane command fails",
+			setup:  func(w *world) { w.herdr.runErr = errors.New("herdr down") },
+			lane:   testLane,
+			prefix: "herdr down",
+			cause:  "outside",
+			wt:     true,
+			pane:   true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newWorld(t)
+			tc.setup(w)
+			req, in := w.newRequest("note\n")
+
+			res, err := Run(context.Background(), w.deps, w.repo, tc.lane, testSeat, "", req, in)
+			var se stopError
+			if !errors.As(err, &se) {
+				t.Fatalf("Run error = %v, want a stopError", err)
+			}
+			if got, want := err.Error(), "task T-1 stopped: "+se.reason; got != want {
+				t.Errorf("error = %q, want %q", got, want)
+			}
+			if !strings.HasPrefix(se.reason, tc.prefix) {
+				t.Errorf("reason = %q, want it to start with %q", se.reason, tc.prefix)
+			}
+			if res != (Result{ID: "T-1"}) {
+				t.Errorf("Result = %+v, want only ID T-1", res)
+			}
+			task, err := w.deps.Ledger.Task("T-1")
+			if err != nil {
+				t.Fatalf("Task(T-1): %v", err)
+			}
+			if task.Status != "stopped" {
+				t.Errorf("task status = %q, want stopped", task.Status)
+			}
+			if got := w.event("T-1", "cause"); got != tc.cause {
+				t.Errorf("cause event = %q, want %q", got, tc.cause)
+			}
+			// The kind is stored before the earliest of these stops (AC-8).
+			if stored, _ := w.request("T-1"); stored["kind"] != "brief-write" {
+				t.Errorf("stored kind = %v, want brief-write", stored["kind"])
+			}
+			wtDir := filepath.Join(w.deps.WorktreesDir, "T-1")
+			line := se.reason
+			if tc.wt {
+				line += "; worktree kept at " + wtDir
+				if _, err := os.Stat(wtDir); err != nil {
+					t.Errorf("worktree: %v", err)
+				}
+			}
+			if got := w.event("T-1", "escalate"); got != line {
+				t.Errorf("escalate event = %q, want %q", got, line)
+			}
+			if got := w.runCount("T-1"); got != 0 {
+				t.Errorf("run count = %d, want 0", got)
+			}
+			if tc.pane {
+				w.wantsBoundedClose()
+			} else if len(w.herdr.closed) != 0 {
+				t.Errorf("closed = %q, want none", w.herdr.closed)
+			}
+			w.wantsAbsent(req.Out)
+			w.wantsAbsent(req.Out + lockSuffix)
+		})
+	}
+}
+
+// TestRunStopOutlivesLedgerError closes the ledger while the seat's command
+// runs, so StartRun fails: every ledger write of the stop then fails and is
+// joined, and the pane still closes.
+func TestRunStopOutlivesLedgerError(t *testing.T) {
+	w := newWorld(t)
+	w.herdr.agent = func([]string) {
+		if err := w.deps.Ledger.Close(); err != nil {
+			t.Errorf("close ledger: %v", err)
+		}
+	}
+	req, in := w.newRequest("note\n")
+
+	res, err := Run(context.Background(), w.deps, w.repo, testLane, testSeat, "", req, in)
+	var se stopError
+	if !errors.As(err, &se) {
+		t.Fatalf("Run error = %v, want a stopError", err)
+	}
+	lines := strings.Split(err.Error(), "\n")
+	wantPrefixes := []string{"task T-1 stopped: ", "record cause event: ", "record escalate event: ", "set status stopped: "}
+	if len(lines) != len(wantPrefixes) {
+		t.Fatalf("error = %q, want %d lines", err, len(wantPrefixes))
+	}
+	for i, want := range wantPrefixes {
+		if !strings.HasPrefix(lines[i], want) {
+			t.Errorf("error line %d = %q, want it to start with %q", i+1, lines[i], want)
+		}
+	}
+	if res != (Result{ID: "T-1"}) {
+		t.Errorf("Result = %+v, want only ID T-1", res)
+	}
+	w.wantsBoundedClose()
+	w.wantsAbsent(req.Out)
+	w.wantsAbsent(req.Out + lockSuffix)
 }

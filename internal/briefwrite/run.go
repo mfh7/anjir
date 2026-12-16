@@ -53,16 +53,17 @@ type Result struct {
 // refuses even when both calls already passed CheckOut. Under the lock it checks
 // the output again, and in fix mode it checks that the brief still holds the
 // bytes the caller read, so a second fix on one brief cannot overwrite the first
-// from stale input. Then it creates the task row, records the task id on the
-// lock and sets the task to working.
+// from stale input. Then it creates the task row, stores the request on it,
+// records the task id on the lock and sets the task to working.
 //
-// From that row Run goes on to the branch, the worktree, the stored request,
-// the scratch folder, the pane, the run row and the dispatch, then waits for
-// the seat's report and, on one, checks the draft, moves it to the output,
-// closes the task and removes its pane, worktree, branch and scratch folder.
-// The lock is held until Run returns. Every failure from the report wait on
-// stops the task (see stop); a failure before it returns with the task as it
-// is. Run records no OK, opens no decision and launches no run.
+// From that row Run goes on to the branch, the worktree, the scratch folder,
+// the pane, the run row and the dispatch, then waits for the seat's report
+// and, on one, checks the draft, moves it to the output, closes the task and
+// removes its pane, worktree, branch and scratch folder. The lock is held until
+// Run returns. An output inside the worktrees folder or the scratch root is
+// refused before the task row, because the cleanup removes both. Every failure
+// after the task row stops the task (see stop). Run records no OK, opens no
+// decision and launches no run.
 func Run(ctx context.Context, d Deps, repo string, lane Lane, seat PromptSeat, rules string, req Request, in Inputs) (res Result, err error) {
 	held, err := lock.Take(req.Out)
 	if err != nil {
@@ -80,6 +81,9 @@ func Run(ctx context.Context, d Deps, repo string, lane Lane, seat PromptSeat, r
 	if err := CheckOut(req); err != nil {
 		return Result{}, err
 	}
+	if err := checkOutTrees(req.Out, d.WorktreesDir, scratch.Root(repo)); err != nil {
+		return Result{}, err
+	}
 
 	if req.Mode == ModeFix {
 		sha, err := FileSHA256(req.Brief)
@@ -95,15 +99,38 @@ func Run(ctx context.Context, d Deps, repo string, lane Lane, seat PromptSeat, r
 	if err != nil {
 		return Result{}, err
 	}
+	// The kind is stored first, so a task that stops at any later step still
+	// reads as a brief task. The pane starts in the worktree, so a path relative
+	// to the caller's folder would name another file there or none at all. Out
+	// stays as the caller gave it: every step that reads it runs in the caller's
+	// process.
+	absReq, err := absInputs(req)
+	if err != nil {
+		return Result{ID: id}, stop(ctx, d, id, seatRun{}, err)
+	}
+	stored, err := json.Marshal(storedRequest{
+		Kind:  "brief-write",
+		Mode:  string(absReq.Mode),
+		From:  absReq.From,
+		Brief: absReq.Brief,
+		Fix:   absReq.Fix,
+		Out:   absReq.Out,
+	})
+	if err != nil {
+		return Result{ID: id}, stop(ctx, d, id, seatRun{}, err)
+	}
+	if err := d.Ledger.SetTaskRequest(id, string(stored), filepath.Join(d.WorktreesDir, id)); err != nil {
+		return Result{ID: id}, stop(ctx, d, id, seatRun{}, err)
+	}
 	if err := held.SetTask(id); err != nil {
-		return Result{ID: id}, err
+		return Result{ID: id}, stop(ctx, d, id, seatRun{}, err)
 	}
 	if err := d.Ledger.SetStatus(id, "working"); err != nil {
-		return Result{ID: id}, err
+		return Result{ID: id}, stop(ctx, d, id, seatRun{}, err)
 	}
-	sr, err := dispatch(ctx, d, repo, id, lane, seat, rules, req, in)
+	sr, err := dispatch(ctx, d, repo, id, lane, seat, rules, absReq, in)
 	if err != nil {
-		return Result{ID: id}, err
+		return Result{ID: id}, stop(ctx, d, id, sr, err)
 	}
 	return finish(ctx, d, repo, id, req, in, sr)
 }
@@ -118,58 +145,40 @@ type seatRun struct {
 	draft  string
 }
 
-// dispatch takes a task from its row to the dispatch event: the branch, the
-// worktree, the stored request, the scratch folder, the prompt and the argv,
-// then the pane, its label, the command, the run row and the dispatch event.
-// Every write the seat may read is made before the pane starts, and the run row
-// only after its command runs. It returns what the wait and the cleanup need.
+// dispatch takes a task from its stored request to the dispatch event: the
+// branch, the worktree, the scratch folder, the prompt and the argv, then the
+// pane, its label, the command, the run row and the dispatch event. Every write
+// the seat may read is made before the pane starts, and the run row only after
+// its command runs. It returns what the wait and the cleanup need, and on a
+// failure the part that exists so far, which the stop reads. A git,
+// scratch-folder or herdr failure is marked outside, as the flow marks it.
 func dispatch(ctx context.Context, d Deps, repo, id string, lane Lane, seat PromptSeat, rules string, req Request, in Inputs) (seatRun, error) {
+	var sr seatRun
 	branch := "t/" + id + "-brief-write"
 	if err := d.Ledger.SetBranch(id, branch); err != nil {
-		return seatRun{}, err
+		return sr, err
 	}
 	wtDir := filepath.Join(d.WorktreesDir, id)
 	base := d.BaseBranch
 	if base == "" {
 		cur, err := d.Git.CurrentBranch(repo)
 		if err != nil {
-			return seatRun{}, err
+			return sr, outsideError{err}
 		}
 		base = cur
 	}
 	if err := d.Git.AddWorktree(repo, wtDir, branch, base); err != nil {
-		return seatRun{}, err
+		return sr, outsideError{err}
 	}
-
-	// The pane starts in the worktree, so a path relative to the caller's folder
-	// would name another file there or none at all. Out stays as the caller gave
-	// it: every step that reads it runs in the caller's process.
-	req, err := absInputs(req)
-	if err != nil {
-		return seatRun{}, err
-	}
-	stored, err := json.Marshal(storedRequest{
-		Kind:  "brief-write",
-		Mode:  string(req.Mode),
-		From:  req.From,
-		Brief: req.Brief,
-		Fix:   req.Fix,
-		Out:   req.Out,
-	})
-	if err != nil {
-		return seatRun{}, err
-	}
-	if err := d.Ledger.SetTaskRequest(id, string(stored), wtDir); err != nil {
-		return seatRun{}, err
-	}
+	sr.wtDir = wtDir
 
 	scratchDir, err := scratch.Create(repo, id)
 	if err != nil {
-		return seatRun{}, err
+		return sr, outsideError{err}
 	}
 	text, err := prompt.Build(prompt.Seat(seat), promptTask(d, id, wtDir, scratchDir, req, in), rules)
 	if err != nil {
-		return seatRun{}, err
+		return sr, err
 	}
 	argv, err := harness.Build(d.Harnesses[lane.Harness], harness.Opts{
 		Model:  lane.Model,
@@ -177,33 +186,34 @@ func dispatch(ctx context.Context, d Deps, repo, id string, lane Lane, seat Prom
 		Prompt: text,
 	})
 	if err != nil {
-		return seatRun{}, err
+		return sr, err
 	}
 	argv = scratch.WithEnv(argv, scratchDir)
 
 	pane, err := d.Herdr.NewPane(ctx, wtDir)
 	if err != nil {
-		return seatRun{}, err
+		return sr, outsideError{err}
 	}
+	sr.pane = pane
 	label := id + " " + role
 	if err := d.Herdr.Rename(ctx, pane, label); err != nil {
 		warn := fmt.Sprintf("warning: pane %s not labeled %q: %v", pane, label, err)
 		if err := d.Ledger.AddEvent(id, "watchdog", warn); err != nil {
-			return seatRun{}, err
+			return sr, err
 		}
 	}
 	if err := d.Herdr.RunCommand(ctx, pane, argv); err != nil {
-		return seatRun{}, err
+		return sr, outsideError{err}
 	}
-	run, err := d.Ledger.StartRun(id, role, lane.Harness, lane.Model, pane, lane.Actor)
-	if err != nil {
-		return seatRun{}, err
+	if sr.run, err = d.Ledger.StartRun(id, role, lane.Harness, lane.Model, pane, lane.Actor); err != nil {
+		return sr, err
 	}
 	line := fmt.Sprintf("seat %s on %s %s", role, lane.Harness, lane.Model)
 	if err := d.Ledger.AddEvent(id, "dispatch", line); err != nil {
-		return seatRun{}, err
+		return sr, err
 	}
-	return seatRun{pane: pane, run: run, branch: branch, wtDir: wtDir, draft: filepath.Join(scratchDir, "brief.md")}, nil
+	sr.branch, sr.draft = branch, filepath.Join(scratchDir, "brief.md")
+	return sr, nil
 }
 
 // finish takes a dispatched call from the worker report to the closed task: the

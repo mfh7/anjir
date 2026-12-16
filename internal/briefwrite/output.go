@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // CheckOut refuses an output path that the later move must not replace. It
@@ -73,4 +74,61 @@ func CheckOut(req Request) error {
 // replace.
 func errOutExists(out string) error {
 	return fmt.Errorf("brief write: the output file %s exists; new mode never overwrites (use --fix with --out equal to --brief for a rewrite)", out)
+}
+
+// checkOutTrees refuses an output inside one of roots, the folders whose task
+// subfolders a brief-writing call removes on success, because that cleanup
+// would delete the brief. A root is matched by file identity, so a symlinked
+// or case-aliased name of a root counts as the root, and a sibling whose name
+// only starts like a root does not. A root that does not exist holds no output.
+// The refusal prints both paths as given.
+func checkOutTrees(out string, roots ...string) error {
+	checkErr := func(err error) error {
+		return fmt.Errorf("brief write: check the output %s: %v", out, err)
+	}
+	// The folder is cut from out without cleaning, as the move cuts it
+	// (outfile.splitRaw): filepath.Dir turns "link/../b.md" into ".", while the
+	// kernel resolves link first.
+	dir := "."
+	if i := strings.LastIndexFunc(out, func(r rune) bool {
+		return r == rune(os.PathSeparator) || r == '/'
+	}); i >= 0 {
+		dir = out[:i+1]
+	}
+	folder, err := filepath.EvalSymlinks(dir)
+	if err == nil {
+		folder, err = filepath.Abs(folder)
+	}
+	if err != nil {
+		return checkErr(err)
+	}
+	type root struct {
+		name string
+		info fs.FileInfo
+	}
+	var existing []root
+	for _, name := range roots {
+		info, err := os.Stat(name)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return checkErr(err)
+		}
+		existing = append(existing, root{name, info})
+	}
+	for f := folder; ; f = filepath.Dir(f) {
+		info, err := os.Stat(f)
+		if err != nil {
+			return checkErr(err)
+		}
+		for _, r := range existing {
+			if os.SameFile(info, r.info) {
+				return fmt.Errorf("brief write: the output %s is inside %s, which brief write cleans up", out, r.name)
+			}
+		}
+		if filepath.Dir(f) == f {
+			return nil
+		}
+	}
 }

@@ -38,7 +38,9 @@ func (e timeoutError) Error() string {
 func (e timeoutError) Unwrap() error { return e.err }
 
 // outsideError marks a failure the call is certain came from outside, as the
-// flow's outside mark does. Outside means certain, never guessed from the text.
+// flow's outside mark does: an unreadable inbox, and a git, scratch-folder or
+// herdr failure in dispatch. Outside means certain, never guessed from the
+// text.
 type outsideError struct{ err error }
 
 func (e outsideError) Error() string { return e.err.Error() }
@@ -81,7 +83,7 @@ func (e stopError) Unwrap() error { return e.err }
 // neither outside nor the seat's. The worker timeout, an over-cap draft (spec
 // R2.5, D11) and a failure marked outside are outside. A missing, empty or
 // unchanged draft is the seat's own failure and, like every other failure (a
-// ledger error, a failed Move), unset.
+// ledger error, a prompt or harness refusal, a failed Move), unset.
 func stopReason(err error) (reason, cause string) {
 	var te timeoutError
 	var oe outsideError
@@ -95,15 +97,19 @@ func stopReason(err error) (reason, cause string) {
 	}
 }
 
-// stop ends a call that failed after its dispatch, as the flow stops a task: it
-// records the cause and an escalate line, ends the open run stopped unless it
-// already ended, sets the task stopped and closes the pane unless KeepPanes.
-// The worktree, branch and scratch folder stay for a human to read. A failed
-// step is joined and never skips the next one.
+// stop ends a call that failed after its task row, as the flow stops a task: it
+// records the cause and an escalate line, which names the worktree once it
+// exists, ends the open run stopped unless it already ended or never started,
+// sets the task stopped and closes the pane, once one started, unless
+// KeepPanes. The worktree, branch and scratch folder stay for a human to read.
+// A failed step is joined and never skips the next one.
 func stop(ctx context.Context, d Deps, id string, sr seatRun, failure error) error {
 	reason, cause := stopReason(failure)
 	errs := []error{stopError{id: id, reason: reason, err: failure}}
-	line := fmt.Sprintf("%s; worktree kept at %s", reason, sr.wtDir)
+	line := reason
+	if sr.wtDir != "" {
+		line = fmt.Sprintf("%s; worktree kept at %s", reason, sr.wtDir)
+	}
 	if err := d.Ledger.AddEvent(id, "cause", cause); err != nil {
 		errs = append(errs, fmt.Errorf("record cause event: %w", err))
 	}
@@ -118,7 +124,7 @@ func stop(ctx context.Context, d Deps, id string, sr seatRun, failure error) err
 	if err := d.Ledger.SetStatus(id, "stopped"); err != nil {
 		errs = append(errs, fmt.Errorf("set status stopped: %w", err))
 	}
-	if !d.KeepPanes {
+	if sr.pane != "" && !d.KeepPanes {
 		if err := closePane(ctx, d, sr.pane); err != nil {
 			errs = append(errs, fmt.Errorf("close pane: %w", err))
 		}

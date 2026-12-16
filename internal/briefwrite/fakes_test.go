@@ -44,13 +44,16 @@ var (
 const testDraft = "# Drafted brief\n"
 
 // fakeHerdr is the Herdr a test holds in place of *herdr.Client. It opens no
-// pane: NewPane returns "p1" after it records the cwd. NewPane, RunCommand and
-// ClosePane each call a callback when one is set, so a test reads the world at
-// the moment the pane starts, its command runs and it closes. RunCommand then
-// runs agent, the stand-in for the seat's agent. ClosePane records its
-// context's error and the time left before its deadline.
+// pane: NewPane returns "p1" after it records the cwd, or paneErr when it is
+// set. NewPane, RunCommand and ClosePane each call a callback when one is set,
+// so a test reads the world at the moment the pane starts, its command runs and
+// it closes. RunCommand then runs agent, the stand-in for the seat's agent,
+// unless runErr is set: then it returns runErr and runs neither callback.
+// ClosePane records its context's error and the time left before its deadline.
 type fakeHerdr struct {
 	renameErr error
+	paneErr   error
+	runErr    error
 	closeErr  error
 	onNewPane func()
 	seat      func(argv []string)
@@ -67,6 +70,9 @@ type fakeHerdr struct {
 
 func (f *fakeHerdr) NewPane(_ context.Context, cwd string) (string, error) {
 	f.cwd = cwd
+	if f.paneErr != nil {
+		return "", f.paneErr
+	}
 	if f.onNewPane != nil {
 		f.onNewPane()
 	}
@@ -77,6 +83,9 @@ func (f *fakeHerdr) Rename(context.Context, string, string) error { return f.ren
 
 func (f *fakeHerdr) RunCommand(_ context.Context, _ string, argv []string) error {
 	f.argv = argv
+	if f.runErr != nil {
+		return f.runErr
+	}
 	if f.seat != nil {
 		f.seat(argv)
 	}
