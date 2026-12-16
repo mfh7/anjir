@@ -1,16 +1,27 @@
 package flow
 
-// The merge-land seams of fakeGit (HasMerge, IsAncestor, LandMergeCommit).
-// fakeGit's fields live in fake_git_test.go, which this ticket leaves as it is,
-// so the state sits in a map keyed by the fake.
+import "slices"
+
+// The merge seams of fakeGit: the merge-land calls in fake_git_test.go's
+// fields, and here the merge-state and adopt calls (MergeState,
+// CarryMergePaths, AbortMerge). fakeGit's fields live in fake_git_test.go,
+// which stays as it is, so the state sits in a map keyed by the fake.
 
 // fakeMergeCommit is one LandMergeCommit call as the fake saw it.
 type fakeMergeCommit struct {
 	repo, base, message, tree, first, merged string
 }
 
-// fakeMergeState holds the answers and the recorded calls of the three
-// merge-land methods of one fakeGit.
+// fakeCarry is one CarryMergePaths call as the fake saw it, with copies of the
+// two lists.
+type fakeCarry struct {
+	repo, dir, base string
+	unmerged        []string
+	changed         []string
+}
+
+// fakeMergeState holds the answers and the recorded calls of the merge calls
+// of one fakeGit.
 type fakeMergeState struct {
 	hasMerge     bool
 	hasMergeErr  error
@@ -29,6 +40,20 @@ type fakeMergeState struct {
 	// onCommit runs at the start of each LandMergeCommit, after the call is
 	// recorded, so a test can read what the ledger holds at that moment.
 	onCommit func()
+
+	// stateFn answers MergeState; nil answers three nil lists. stateRepos is
+	// the repo of each call, in order.
+	stateFn    func(repo string) (unmerged, changed, refused []string, err error)
+	stateRepos []string
+	// carryErr is CarryMergePaths' error; carries is one record per call.
+	carryErr error
+	carries  []fakeCarry
+	// abortErr is AbortMerge's error; aborts is the repo of each call; onAbort
+	// runs at the start of each call, after the call is recorded, so a test can
+	// read the ledger before the abort happens.
+	abortErr error
+	aborts   []string
+	onAbort  func()
 }
 
 // fakeMerges is the per-fake merge-land state, created on first use.
@@ -81,4 +106,39 @@ func (g *fakeGit) LandMergeCommit(repo, base, message, tree, first, merged strin
 		return m.commitFn(call)
 	}
 	return m.commitSHA, m.commitErr
+}
+
+// MergeState records the repo and answers the fake's merge state: the stateFn
+// answer when one is set, three nil lists otherwise.
+func (g *fakeGit) MergeState(repo string) (unmerged, changed, refused []string, err error) {
+	g.call("mergeState")
+	m := g.mergeSeams()
+	m.stateRepos = append(m.stateRepos, repo)
+	if m.stateFn != nil {
+		return m.stateFn(repo)
+	}
+	return nil, nil, nil, nil
+}
+
+// CarryMergePaths records the call with copies of both lists and answers
+// carryErr.
+func (g *fakeGit) CarryMergePaths(repo, dir, base string, unmerged, changed []string) error {
+	g.call("carryMergePaths")
+	m := g.mergeSeams()
+	m.carries = append(m.carries, fakeCarry{
+		repo: repo, dir: dir, base: base,
+		unmerged: slices.Clone(unmerged), changed: slices.Clone(changed),
+	})
+	return m.carryErr
+}
+
+// AbortMerge records the repo, runs onAbort and answers abortErr.
+func (g *fakeGit) AbortMerge(repo string) error {
+	g.call("abortMerge")
+	m := g.mergeSeams()
+	m.aborts = append(m.aborts, repo)
+	if m.onAbort != nil {
+		m.onAbort()
+	}
+	return m.abortErr
 }

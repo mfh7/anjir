@@ -102,11 +102,15 @@ func stagedXY(xy string) bool {
 //     git rm --cached --ignore-unmatch when it does not, so the worktree index
 //     takes main's disk state;
 //   - a merge path of the worktree's own replay, that is a path of
-//     git diff --cached --name-only HEAD there in neither list: the same copy
+//     git diff --cached --name-only base there in neither list: the same copy
 //     and index update, so a path that main already cleaned (a staged
-//     git rm -f of a merge-added path, a staged revert to HEAD) gets HEAD's
-//     state. --cached keeps an unstaged worktree edit out of that list, so it
-//     is never overwritten.
+//     git rm -f of a merge-added path, a staged revert to the base) gets the
+//     base's state. base is the commit the merge started from, not the
+//     worktree's HEAD: a replay that met no conflict commits the merge by
+//     itself, and every path of that commit differs from the base, so a diff
+//     against HEAD would list nothing and lose such a path on the abort.
+//     --cached keeps an unstaged worktree edit out of that list, so it is
+//     never overwritten.
 //
 // It never writes in repo. Before the first write it refuses dir and repo that
 // overlap once their symlinks are resolved, and every path that filepath.IsLocal
@@ -118,10 +122,14 @@ func stagedXY(xy string) bool {
 //
 // Paths are carried in list order; a failure stops at that path, and the paths
 // carried before it stay carried in the task worktree while the main checkout
-// is untouched. One adopter per main checkout at a time is assumed; the caller
-// serializes adopters.
-func CarryMergePaths(repo, dir string, unmerged, changed []string) error {
+// is untouched. base passes checkObjectID like every sha of the merge library,
+// so an empty, short or option-shaped base never reaches git. One adopter per
+// main checkout at a time is assumed; the caller serializes adopters.
+func CarryMergePaths(repo, dir, base string, unmerged, changed []string) error {
 	if err := guardWrites(dir); err != nil {
+		return err
+	}
+	if err := checkObjectID("carry base", base); err != nil {
 		return err
 	}
 	realRepo, err := filepath.EvalSymlinks(repo)
@@ -136,7 +144,7 @@ func CarryMergePaths(repo, dir string, unmerged, changed []string) error {
 		return fmt.Errorf("carry into %s: the worktree and the main checkout %s overlap", dir, repo)
 	}
 
-	out, err := runMerge(dir, "--no-optional-locks", "--literal-pathspecs", "diff", "--cached", "--name-only", "-z", "HEAD")
+	out, err := runMerge(dir, "--no-optional-locks", "--literal-pathspecs", "diff", "--cached", "--name-only", "-z", base)
 	if err != nil {
 		return err
 	}

@@ -69,6 +69,18 @@ type Git interface {
 	// UnmergedPaths lists the paths git left unmerged in dir, raw and in
 	// git's order; the list is never capped.
 	UnmergedPaths(dir string) ([]string, error)
+	// MergeState classifies what a merge in progress left in repo: the
+	// unmerged paths, the staged paths whose disk equals their index, and the
+	// refused entries, which must all be cleared before an abort.
+	MergeState(repo string) (unmerged, changed, refused []string, err error)
+	// CarryMergePaths copies the working state main holds of the merge paths
+	// into the worktree dir and gives dir's index that state; base is the
+	// commit the merge started from and the diff of the replay's own paths
+	// runs against it.
+	CarryMergePaths(repo, dir, base string, unmerged, changed []string) error
+	// AbortMerge runs git merge --abort in repo and errors when MERGE_HEAD or
+	// any entry is left afterwards.
+	AbortMerge(repo string) error
 	// ResolutionPaths lists the paths a merge resolves: the combined-diff
 	// conflict paths plus every path a fix commit after the merge changed.
 	ResolutionPaths(dir, base, merged string) ([]string, error)
@@ -149,6 +161,13 @@ func (Gitx) MergeHead(dir string) (string, bool, error) {
 	return gitx.MergeHead(dir)
 }
 func (Gitx) UnmergedPaths(dir string) ([]string, error) { return gitx.UnmergedPaths(dir) }
+func (Gitx) MergeState(repo string) (unmerged, changed, refused []string, err error) {
+	return gitx.MergeState(repo)
+}
+func (Gitx) CarryMergePaths(repo, dir, base string, unmerged, changed []string) error {
+	return gitx.CarryMergePaths(repo, dir, base, unmerged, changed)
+}
+func (Gitx) AbortMerge(repo string) error { return gitx.AbortMerge(repo) }
 func (Gitx) ResolutionPaths(dir, base, merged string) ([]string, error) {
 	return gitx.ResolutionPaths(dir, base, merged)
 }

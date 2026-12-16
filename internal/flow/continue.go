@@ -112,6 +112,11 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 	if err != nil {
 		return id, fmt.Errorf("%sthe events of %s cannot be read: %w", continueRefused, id, err)
 	}
+	// An adopted merge whose abort is not recorded may still be mid-merge in the
+	// main checkout: refuse before the clean read, the plan and any claim.
+	if r.AdoptMerge && !adoptAborted(events) {
+		return id, errors.New(continueRefused + adoptPending(r.MergeSHA).Error())
+	}
 	// An apply that recorded its writing line and never got further may have
 	// written into the main checkout, so the clean read of it decides whether
 	// this continue can plan at all. Every other continue reads no main

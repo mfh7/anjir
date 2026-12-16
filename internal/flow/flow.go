@@ -275,6 +275,10 @@ type Request struct {
 	// the base of the merge's resolution set. The flow fills it; a caller that
 	// sets it is refused.
 	MergeBase string
+	// AdoptMerge is set when the main checkout is mid-merge on MergeSHA (the
+	// app gate sets it): the flow then carries that merge into the worktree
+	// and aborts it in the main checkout before the writer starts.
+	AdoptMerge bool
 }
 
 // mergeIdentity is the merge a task carries: the commit it merges and the
@@ -342,6 +346,9 @@ func (d Deps) validateMerge(p config.Project, r Request) error {
 	if r.MergeBase != "" {
 		return errors.New("flow: merge base is filled by the flow from the worktree HEAD, not by the caller; leave MergeBase empty")
 	}
+	if r.AdoptMerge && r.MergeSHA == "" {
+		return errors.New("flow: adopt needs a merge sha; AdoptMerge is set only beside MergeSHA")
+	}
 	if r.MergeSHA == "" {
 		return nil
 	}
@@ -405,7 +412,8 @@ func runTask(ctx context.Context, d Deps, repo string, p config.Project, r Reque
 		}
 	}
 	t.base = base
-	if !d.landApply {
+	// An adopt request starts on a mid-merge, dirty main checkout by design.
+	if !d.landApply && !r.AdoptMerge {
 		clean, err := d.Git.Clean(repo)
 		if err != nil {
 			return id, t.fail(ctx, d, fmt.Sprintf("check repo: %v", err), outside(err))
@@ -457,6 +465,14 @@ func runTask(ctx context.Context, d Deps, repo string, p config.Project, r Reque
 	if r.MergeSHA != "" {
 		if err := d.Git.MergeInto(wtDir, r.MergeSHA); err != nil {
 			return id, t.fail(ctx, d, fmt.Sprintf("merge %s: %v", r.MergeSHA, err), outside(err))
+		}
+	}
+	// An adopt request now carries the main checkout's half-finished merge
+	// into the worktree and aborts it in the main checkout before the brief and
+	// the writer.
+	if r.AdoptMerge {
+		if err := t.adoptMainMerge(ctx, d); err != nil {
+			return id, err
 		}
 	}
 	// The task's scratch folder is the TMPDIR of every agent it starts. It is

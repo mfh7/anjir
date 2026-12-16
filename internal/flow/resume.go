@@ -93,6 +93,18 @@ func Resume(ctx context.Context, d Deps, repo string, p config.Project, id strin
 	if d.landApply && r.MergeSHA != "" {
 		return id, d.refuseResume(id, "a stored merge request cannot be resumed in apply mode; run the merge in squash mode")
 	}
+	// An adopted merge whose abort is not recorded may still be mid-merge in the
+	// main checkout, so the resume is refused before the plan, the claim and any
+	// pane. With the abort recorded the task resumes as an ordinary merge task.
+	if r.AdoptMerge {
+		events, err := d.Ledger.Events(id)
+		if err != nil {
+			return id, d.refuseResume(id, fmt.Sprintf("the events of %s cannot be read: %v", id, err))
+		}
+		if !adoptAborted(events) {
+			return id, d.refuseResume(id, adoptPending(r.MergeSHA).Error())
+		}
+	}
 	// The spec tier cannot be resumed in M3: its children are tasks of their
 	// own, and the parent has no writer stage to pick up. A child task is an
 	// ordinary task and resumes like one.

@@ -229,12 +229,13 @@ func TestCarryMergePaths(t *testing.T) {
 		if err := AddWorktree(r, wt, "ticket", "HEAD"); err != nil {
 			t.Fatalf("AddWorktree: %v", err)
 		}
+		base := git(t, wt, "rev-parse", "HEAD")
 		if err := MergeInto(wt, merged); err != nil {
 			t.Fatalf("MergeInto in the worktree: %v", err)
 		}
 		writeFile(t, wt, "gy.txt", "gy base\nstray\n")
 
-		if err := CarryMergePaths(r, wt, unmerged, changed); err != nil {
+		if err := CarryMergePaths(r, wt, base, unmerged, changed); err != nil {
 			t.Fatalf("CarryMergePaths: %v", err)
 		}
 
@@ -315,10 +316,11 @@ func TestCarryMergePaths(t *testing.T) {
 		if err := AddWorktree(r, wt, "ticket", "HEAD"); err != nil {
 			t.Fatalf("AddWorktree: %v", err)
 		}
+		base := git(t, wt, "rev-parse", "HEAD")
 		if err := MergeInto(wt, merged); err != nil {
 			t.Fatalf("MergeInto in the worktree: %v", err)
 		}
-		if err := CarryMergePaths(r, wt, unmerged, changed); err != nil {
+		if err := CarryMergePaths(r, wt, base, unmerged, changed); err != nil {
 			t.Fatalf("CarryMergePaths: %v", err)
 		}
 
@@ -344,6 +346,68 @@ func TestCarryMergePaths(t *testing.T) {
 			t.Fatalf("worktree run.sh mode = %v, %v; want it not executable", info, err)
 		}
 	})
+
+	// A replay that met no conflict commits the merge by itself, so the
+	// worktree lists no merge path against its own HEAD any more. The carry
+	// diffs against the base the merge started from and still sees every path
+	// main changed, including one main staged back to its base content.
+	t.Run("clean replay", func(t *testing.T) {
+		r := repo(t)
+		writeFile(t, r, "f.txt", "base\n")
+		writeFile(t, r, "g.txt", "base g\n")
+		git(t, r, "add", "-A")
+		git(t, r, "commit", "-m", "base files")
+		base := git(t, r, "rev-parse", "HEAD")
+
+		git(t, r, "checkout", "-b", "up")
+		writeFile(t, r, "f.txt", "up\n")
+		writeFile(t, r, "g.txt", "up g\n")
+		git(t, r, "add", "-A")
+		git(t, r, "commit", "-m", "up work")
+		up := git(t, r, "rev-parse", "HEAD")
+
+		git(t, r, "checkout", "main")
+		writeFile(t, r, "other.txt", "other\n")
+		git(t, r, "add", "-A")
+		git(t, r, "commit", "-m", "main work")
+		git(t, r, "merge", "--no-ff", "--no-commit", "up")
+		git(t, r, "checkout", "HEAD", "--", "f.txt")
+
+		unmerged, changed, refused, err := MergeState(r)
+		if err != nil {
+			t.Fatalf("MergeState: %v", err)
+		}
+		if len(unmerged) != 0 || len(refused) != 0 || !slices.Equal(changed, []string{"g.txt"}) {
+			t.Fatalf("state = %q, %q, %q; want g.txt changed only", unmerged, changed, refused)
+		}
+
+		wt := filepath.Join(t.TempDir(), "wt")
+		if err := AddWorktree(r, wt, "ticket", "HEAD"); err != nil {
+			t.Fatalf("AddWorktree: %v", err)
+		}
+		if err := MergeInto(wt, up); err != nil {
+			t.Fatalf("MergeInto in the worktree: %v", err)
+		}
+		if _, present, err := MergeHead(wt); err != nil || present {
+			t.Fatalf("MergeHead = %v, %v; want no open merge after a clean replay", present, err)
+		}
+		if err := CarryMergePaths(r, wt, base, unmerged, changed); err != nil {
+			t.Fatalf("CarryMergePaths: %v", err)
+		}
+
+		for _, want := range []struct{ path, content string }{
+			{"f.txt", "base"},
+			{"g.txt", "up g"},
+		} {
+			if got := git(t, wt, "show", ":"+want.path); got != want.content {
+				t.Fatalf("worktree :%s = %q, want %q", want.path, got, want.content)
+			}
+			data, err := os.ReadFile(filepath.Join(wt, want.path))
+			if err != nil || strings.TrimSpace(string(data)) != want.content {
+				t.Fatalf("worktree %s = %q, %v; want %q", want.path, data, err, want.content)
+			}
+		}
+	})
 }
 
 // TestCarryMergePathsRefusals pins every refusal of a carry, and that each one
@@ -352,7 +416,7 @@ func TestCarryMergePathsRefusals(t *testing.T) {
 	t.Run("escapes", func(t *testing.T) {
 		r, w := repo(t), repo(t)
 		writeFile(t, w, "file.txt", "worktree\n")
-		err := CarryMergePaths(r, w, nil, []string{"file.txt", "../x"})
+		err := CarryMergePaths(r, w, git(t, w, "rev-parse", "HEAD"), nil, []string{"file.txt", "../x"})
 		if err == nil || !strings.Contains(err.Error(), "the path escapes") {
 			t.Fatalf("carry of ../x = %v, want the escape error", err)
 		}
@@ -364,7 +428,7 @@ func TestCarryMergePathsRefusals(t *testing.T) {
 
 	t.Run("absolute", func(t *testing.T) {
 		r, w := repo(t), repo(t)
-		err := CarryMergePaths(r, w, nil, []string{"/etc/passwd"})
+		err := CarryMergePaths(r, w, git(t, w, "rev-parse", "HEAD"), nil, []string{"/etc/passwd"})
 		if err == nil || !strings.Contains(err.Error(), "the path escapes") {
 			t.Fatalf("carry of an absolute path = %v, want the escape error", err)
 		}
@@ -383,7 +447,7 @@ func TestCarryMergePathsRefusals(t *testing.T) {
 		if err := os.Symlink(elsewhere, filepath.Join(w, "out")); err != nil {
 			t.Fatalf("symlink out: %v", err)
 		}
-		err := CarryMergePaths(r, w, nil, []string{"out/f"})
+		err := CarryMergePaths(r, w, git(t, w, "rev-parse", "HEAD"), nil, []string{"out/f"})
 		if err == nil || !strings.Contains(err.Error(), "path escapes from parent") {
 			t.Fatalf("carry through a symlinked parent = %v, want the escape error", err)
 		}
@@ -402,7 +466,7 @@ func TestCarryMergePathsRefusals(t *testing.T) {
 		git(t, r, "add", "-A")
 		git(t, r, "commit", "-m", "sub")
 		w := repo(t)
-		err := CarryMergePaths(r, w, nil, []string{"sub"})
+		err := CarryMergePaths(r, w, git(t, w, "rev-parse", "HEAD"), nil, []string{"sub"})
 		if err == nil || !strings.Contains(err.Error(), "not a file or a symbolic link") {
 			t.Fatalf("carry of a directory = %v, want the kind refusal", err)
 		}
@@ -414,7 +478,7 @@ func TestCarryMergePathsRefusals(t *testing.T) {
 		if err := os.MkdirAll(sub, 0o755); err != nil {
 			t.Fatalf("mkdir sub: %v", err)
 		}
-		err := CarryMergePaths(r, sub, nil, []string{"file.txt"})
+		err := CarryMergePaths(r, sub, git(t, r, "rev-parse", "HEAD"), nil, []string{"file.txt"})
 		if err == nil || !strings.Contains(err.Error(), "the worktree and the main checkout") ||
 			!strings.Contains(err.Error(), "overlap") {
 			t.Fatalf("carry into a subdirectory of repo = %v, want the overlap refusal", err)
@@ -425,13 +489,25 @@ func TestCarryMergePathsRefusals(t *testing.T) {
 		}
 	})
 
+	t.Run("base", func(t *testing.T) {
+		r, w := repo(t), repo(t)
+		err := CarryMergePaths(r, w, "--help", nil, []string{"file.txt"})
+		if err == nil || !strings.Contains(err.Error(), `carry base: "--help" is not a full hex object id`) {
+			t.Fatalf("carry with --help as base = %v, want the base refusal", err)
+		}
+		if got := git(t, w, "status", "--porcelain=v1"); got != "" {
+			t.Fatalf("worktree status = %q, want nothing created", got)
+		}
+	})
+
 	t.Run("guard", func(t *testing.T) {
 		withUnderTest(t, true)
 		r := repo(t)
-		wantRefusal(t, CarryMergePaths(r, outsidePath(t), nil, []string{"file.txt"}), outsidePath(t))
+		base := git(t, r, "rev-parse", "HEAD")
+		wantRefusal(t, CarryMergePaths(r, outsidePath(t), base, nil, []string{"file.txt"}), outsidePath(t))
 		outside := outsideDirUnder(t)
 		t.Cleanup(func() { _ = os.RemoveAll(outside) })
-		wantRefusal(t, CarryMergePaths(r, outside, nil, []string{"file.txt"}), outside)
+		wantRefusal(t, CarryMergePaths(r, outside, base, nil, []string{"file.txt"}), outside)
 		if _, err := os.Stat(outside); !os.IsNotExist(err) {
 			t.Fatalf("the carry created %q, want no write there", outside)
 		}
@@ -576,8 +652,10 @@ func TestAdoptReadsTimeout(t *testing.T) {
 		t.Fatalf("AbortMerge under the bound = %v, want the timeout naming git merge --abort", err)
 	}
 
-	err := CarryMergePaths(repo(t), repo(t), nil, []string{"file.txt"})
-	if err == nil || !strings.Contains(err.Error(), "git --no-optional-locks --literal-pathspecs diff --cached --name-only -z HEAD: timed out after 1ns") {
+	dir := repo(t)
+	base := git(t, dir, "rev-parse", "HEAD")
+	err := CarryMergePaths(repo(t), dir, base, nil, []string{"file.txt"})
+	if err == nil || !strings.Contains(err.Error(), "git --no-optional-locks --literal-pathspecs diff --cached --name-only -z "+base+": timed out after 1ns") {
 		t.Fatalf("CarryMergePaths under the bound = %v, want the timeout naming its first git command", err)
 	}
 }
