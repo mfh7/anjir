@@ -1,4 +1,4 @@
-package briefwrite
+package check
 
 import (
 	"errors"
@@ -76,13 +76,13 @@ func errOutExists(out string) error {
 	return fmt.Errorf("brief write: the output file %s exists; new mode never overwrites (use --fix with --out equal to --brief for a rewrite)", out)
 }
 
-// checkOutTrees refuses an output inside one of roots, the folders whose task
+// CheckOutTrees refuses an output inside one of roots, the folders whose task
 // subfolders a brief-writing call removes on success, because that cleanup
 // would delete the brief. A root is matched by file identity, so a symlinked
 // or case-aliased name of a root counts as the root, and a sibling whose name
 // only starts like a root does not. A root that does not exist holds no output.
 // The refusal prints both paths as given.
-func checkOutTrees(out string, roots ...string) error {
+func CheckOutTrees(out string, roots ...string) error {
 	checkErr := func(err error) error {
 		return fmt.Errorf("brief write: check the output %s: %v", out, err)
 	}

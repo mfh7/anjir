@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/briefwrite/internal/check"
 )
 
 // closeBound is the deadline of one pane close. It is the value of
@@ -90,7 +92,7 @@ func stopReason(err error) (reason, cause string) {
 	switch {
 	case errors.Is(err, context.Canceled):
 		return "cancelled", "unset"
-	case errors.As(err, &te), errors.As(err, &oe), errors.Is(err, errDraftOverCap):
+	case errors.As(err, &te), errors.As(err, &oe), errors.Is(err, check.ErrDraftOverCap):
 		return err.Error(), "outside"
 	default:
 		return err.Error(), "unset"

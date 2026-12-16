@@ -276,3 +276,40 @@ func (w *world) wantsAbsent(path string) {
 		w.t.Fatalf("%s = %v, want the path absent", path, err)
 	}
 }
+
+// wantsErr fails unless err's text is exactly want.
+func wantsErr(t *testing.T, err error, want string) {
+	t.Helper()
+	if err == nil {
+		t.Fatalf("Parse returned no error, want %q", want)
+	}
+	if got := err.Error(); got != want {
+		t.Fatalf("error = %q, want %q", got, want)
+	}
+}
+
+// writeInputFile writes body to name in dir and returns the path.
+func writeInputFile(t *testing.T, dir, name, body string) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	return path
+}
+
+// wantsExistsErr fails unless err's text is the existing-output refusal for the
+// path out, spelled as the caller gave it.
+func wantsExistsErr(t *testing.T, err error, out string) {
+	t.Helper()
+	wantsErr(t, err, "brief write: the output file "+out+" exists; new mode never overwrites (use --fix with --out equal to --brief for a rewrite)")
+}
+
+// symlink creates dir/name as a symbolic link to target and skips the test on a
+// platform that cannot make one.
+func symlink(t *testing.T, dir, name, target string) {
+	t.Helper()
+	if err := os.Symlink(target, filepath.Join(dir, name)); err != nil {
+		t.Skipf("os.Symlink: %v", err)
+	}
+}

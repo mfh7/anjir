@@ -1,4 +1,4 @@
-package briefwrite
+package check
 
 import (
 	"errors"
@@ -48,7 +48,7 @@ func Read(req Request, lookup Lookup) (Inputs, error) {
 	default:
 		return Inputs{}, fmt.Errorf("brief write: unknown mode %q", req.Mode)
 	}
-	if req.Mode == ModeFix && isDecisionID(req.Fix) && lookup == nil {
+	if req.Mode == ModeFix && IsDecisionID(req.Fix) && lookup == nil {
 		return Inputs{}, errors.New("brief write: no decision lookup")
 	}
 
@@ -68,7 +68,7 @@ func Read(req Request, lookup Lookup) (Inputs, error) {
 	}
 	in.Brief = brief
 
-	if isDecisionID(req.Fix) {
+	if IsDecisionID(req.Fix) {
 		decision, err := lookupDecision(req.Fix, lookup)
 		if err != nil {
 			return Inputs{}, err
@@ -85,9 +85,9 @@ func Read(req Request, lookup Lookup) (Inputs, error) {
 	return in, nil
 }
 
-// isDecisionID reports whether value is D, a hyphen and one or more ASCII
+// IsDecisionID reports whether value is D, a hyphen and one or more ASCII
 // digits, and nothing else. Any other --fix value is a file path.
-func isDecisionID(value string) bool {
+func IsDecisionID(value string) bool {
 	digits, ok := strings.CutPrefix(value, "D-")
 	if !ok || digits == "" {
 		return false

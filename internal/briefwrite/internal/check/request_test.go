@@ -1,4 +1,4 @@
-package briefwrite
+package check
 
 import (
 	"os"

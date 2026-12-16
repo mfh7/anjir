@@ -1,4 +1,4 @@
-package briefwrite
+package check
 
 import (
 	"bytes"
@@ -10,9 +10,9 @@ import (
 	"io/fs"
 )
 
-// errDraftOverCap refuses a draft over MaxBytes. A stop gives it the cause
+// ErrDraftOverCap refuses a draft over MaxBytes. A stop gives it the cause
 // outside (spec R2.5), so it is a value the stop can match.
-var errDraftOverCap = errors.New("brief write: the draft is over 128 KiB (131072 bytes)")
+var ErrDraftOverCap = errors.New("brief write: the draft is over 128 KiB (131072 bytes)")
 
 // Draft reads the draft the brief-writer seat wrote and refuses one that is not
 // a brief. It reads path as the caller gave it and keeps no state: it creates,
@@ -40,7 +40,7 @@ func Draft(path string, fixMode bool, inputSHA string) ([]byte, error) {
 	if len(bytes.TrimSpace(draft)) == 0 {
 		return nil, errors.New("brief write: the draft is empty")
 	}
-	if fixMode && sum(draft) == inputSHA {
+	if fixMode && Sum(draft) == inputSHA {
 		return nil, errors.New("brief write: the fixed brief is unchanged from its input brief (same sha256)")
 	}
 	return draft, nil
@@ -54,7 +54,7 @@ func FileSHA256(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return sum(data), nil
+	return Sum(data), nil
 }
 
 // readDraftBytes reads the whole draft and refuses what Draft refuses before
@@ -82,13 +82,13 @@ func readDraftBytes(path string) ([]byte, error) {
 		return nil, fmt.Errorf("brief write: read the draft %s: %v", path, err)
 	}
 	if len(data) > MaxBytes {
-		return nil, errDraftOverCap
+		return nil, ErrDraftOverCap
 	}
 	return data, nil
 }
 
-// sum is the sha256 of data, in the lowercase hex brief check prints.
-func sum(data []byte) string {
+// Sum is the sha256 of data, in the lowercase hex brief check prints.
+func Sum(data []byte) string {
 	h := sha256.Sum256(data)
 	return hex.EncodeToString(h[:])
 }

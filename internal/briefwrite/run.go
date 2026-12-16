@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"github.com/mfh7/anjir/v2/internal/briefwrite/internal/check"
 	"github.com/mfh7/anjir/v2/internal/briefwrite/internal/lock"
 	"github.com/mfh7/anjir/v2/internal/briefwrite/internal/outfile"
 	"github.com/mfh7/anjir/v2/internal/briefwrite/internal/prompt"
@@ -81,7 +82,7 @@ func Run(ctx context.Context, d Deps, repo string, lane Lane, seat PromptSeat, r
 	if err := CheckOut(req); err != nil {
 		return Result{}, err
 	}
-	if err := checkOutTrees(req.Out, d.WorktreesDir, scratch.Root(repo)); err != nil {
+	if err := check.CheckOutTrees(req.Out, d.WorktreesDir, scratch.Root(repo)); err != nil {
 		return Result{}, err
 	}
 
@@ -90,7 +91,7 @@ func Run(ctx context.Context, d Deps, repo string, lane Lane, seat PromptSeat, r
 		if err != nil {
 			return Result{}, err
 		}
-		if sha != sum([]byte(in.Brief)) {
+		if sha != check.Sum([]byte(in.Brief)) {
 			return Result{}, fmt.Errorf("brief write: the brief %s changed after it was read; call brief write again", req.Brief)
 		}
 	}
@@ -245,7 +246,7 @@ func finish(ctx context.Context, d Deps, repo, id string, req Request, in Inputs
 	if req.Mode == ModeFix {
 		// in.Brief holds the bytes Run checked under the lock, so its sum is the
 		// input brief's.
-		inputSHA = sum([]byte(in.Brief))
+		inputSHA = check.Sum([]byte(in.Brief))
 	}
 	draft, err := Draft(sr.draft, req.Mode == ModeFix, inputSHA)
 	if err != nil {
@@ -254,7 +255,7 @@ func finish(ctx context.Context, d Deps, repo, id string, req Request, in Inputs
 	if err := outfile.Move(draft, req.Out); err != nil {
 		return Result{ID: id}, stop(ctx, d, id, sr, err)
 	}
-	res := Result{ID: id, Out: req.Out, SHA: sum(draft), Bytes: len(draft)}
+	res := Result{ID: id, Out: req.Out, SHA: check.Sum(draft), Bytes: len(draft)}
 	if err := d.Ledger.AddEvent(id, "close", req.Out); err != nil {
 		return res, stop(ctx, d, id, sr, err)
 	}
@@ -296,7 +297,7 @@ func absInputs(req Request) (Request, error) {
 	if req.Brief, err = absPath(req.Brief); err != nil {
 		return req, err
 	}
-	if !isDecisionID(req.Fix) {
+	if !check.IsDecisionID(req.Fix) {
 		if req.Fix, err = absPath(req.Fix); err != nil {
 			return req, err
 		}

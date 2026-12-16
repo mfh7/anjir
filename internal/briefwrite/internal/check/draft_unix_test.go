@@ -1,6 +1,6 @@
 //go:build unix
 
-package briefwrite
+package check
 
 import (
 	"path/filepath"
