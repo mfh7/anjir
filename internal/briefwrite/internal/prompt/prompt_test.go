@@ -73,6 +73,7 @@ func TestPromptNewMode(t *testing.T) {
 		"do not commit; do not push; do not merge",
 		"write only the draft path; change nothing in the worktree",
 		"## Brief questions", "## Gap checks", "anjir2 run", "--scope", "--require-tests", "## Pins",
+		"## Failure modes", "case, input, result and test", "## Size", "Estimate: N changed lines",
 	} {
 		if !strings.Contains(p, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, p)
