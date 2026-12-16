@@ -6,7 +6,8 @@
 // A lock file holds one line: the owner's pid, a space, the task id and a
 // newline. A call takes the lock by writing that line to a temp file in the
 // lock's folder and linking it into place, so the lock never exists with half a
-// line in it. A lock with no live owner is refused and left as it is.
+// line in it. A lock with no live owner is taken over once, under a guard file
+// made the same way as the lock.
 package lock
 
 import (
@@ -23,10 +24,24 @@ import (
 // suffix names the lock file of an output: the output path plus this suffix.
 const suffix = ".brief-write.lock"
 
+// guardSuffix names the guard file of a lock: the lock path plus this suffix.
+const guardSuffix = ".takeover"
+
 // maxOwnerBytes bounds the read of a lock file. A file longer than this holds
 // no owner this package can parse, so a stale or corrupt file cannot cost a
 // call an unbounded read.
 const maxOwnerBytes = 256
+
+// errExists reports that the target of the shared create step already exists.
+var errExists = errors.New("exists")
+
+// afterGuard runs after the guard is linked and before the takeover reads the
+// lock again. Tests swap it to change the lock between the two reads.
+var afterGuard = func() {}
+
+// alive reports whether pid is a live process. Tests swap it to decide liveness
+// themselves; production code leaves it as processAlive.
+var alive = processAlive
 
 // Lock is one held lock file. Release removes it while this call still owns it,
 // and SetTask writes the lock line again while it does; after that the handle is
@@ -41,11 +56,14 @@ type Lock struct {
 
 // owner is what a lock file parses to. A zero owner is unparseable: the file
 // is empty, longer than maxOwnerBytes, not one pid-and-task record, or not a
-// regular file.
+// regular file. kind and raw record what was read: the file type from Lstat and
+// the bytes read, which for a symlink is its target.
 type owner struct {
 	pid  int
 	task string
 	ok   bool
+	kind fs.FileMode
+	raw  []byte
 }
 
 // Take takes the lock of out and returns it held by this call, or refuses. The
@@ -53,45 +71,143 @@ type owner struct {
 // spelling the caller's output move will use, so the lock sits beside the file
 // that move writes.
 //
-// A lock that already exists is read. A live owner refuses with the busy text;
-// anything else refuses because no live owner can be proven, and the lock is
-// left exactly as it was. Neither case takes a lock over: the user removes a
-// lock this package cannot justify holding.
+// A lock that already exists is read. A live owner refuses with the busy text.
+// Any other lock is taken over once under a guard file beside it, so two calls
+// cannot both remove the same stale lock; a guard held by a live call or left
+// by an unfinished takeover refuses and changes nothing.
 func Take(out string) (*Lock, error) {
 	path := out + suffix
 	pid := os.Getpid()
+	body := fmt.Sprintf("%d \n", pid)
 
-	tmpName, err := writeTemp(path, fmt.Sprintf("%d \n", pid))
-	if err != nil {
+	err := createLockFile(path, path, body)
+	if err == nil {
+		return &Lock{out: out, path: path, pid: pid}, nil
+	}
+	if !errors.Is(err, errExists) {
 		return nil, err
 	}
 
-	linkErr := os.Link(tmpName, path)
+	held, err := readOwner(path, path)
+	if err != nil {
+		return nil, err
+	}
+	if held.ok && alive(held.pid) {
+		return nil, busyErr(out, path, held.pid)
+	}
+	return takeOver(out, path, pid, body, held)
+}
+
+// takeOver replaces a stale lock under its guard. The guard is linked first so
+// only one call at a time removes the stale lock; the re-read then confirms the
+// lock still holds what the first read saw.
+func takeOver(out, path string, pid int, body string, stale owner) (*Lock, error) {
+	guard := path + guardSuffix
+	if err := createLockFile(path, guard, body); err != nil {
+		if !errors.Is(err, errExists) {
+			return nil, err
+		}
+		return nil, guardRefusal(path, guard)
+	}
+
+	held, resultErr := recheckAndReplace(out, path, pid, body, stale)
+	guardErr := os.Remove(guard)
+	if guardErr != nil {
+		if held != nil {
+			os.Remove(path)
+		}
+		return nil, lockErr(path, guardErr)
+	}
+	if resultErr != nil {
+		return nil, resultErr
+	}
+	return held, nil
+}
+
+// guardRefusal answers a takeover whose guard already exists: a live creator
+// gets the taking-over text, and any other guard gets the did-not-finish text.
+func guardRefusal(path, guard string) error {
+	held, err := readOwner(path, guard)
+	if err != nil {
+		return err
+	}
+	if held.ok && alive(held.pid) {
+		return fmt.Errorf("brief write: another call is taking over lock %s (guard %s held by pid %d)", path, guard, held.pid)
+	}
+	return fmt.Errorf("brief write: a takeover of lock %s did not finish (%s exists); remove both files if no brief write is running", path, guard)
+}
+
+// recheckAndReplace runs under the linked guard: it reads the lock again, checks
+// the guard still covers a stale lock, then removes the stale lock and links
+// this call's own. It returns the held lock when the link succeeded.
+func recheckAndReplace(out, path string, pid int, body string, stale owner) (*Lock, error) {
+	afterGuard()
+	now, err := readOwner(path, path)
+	if err != nil {
+		return nil, err
+	}
+	if now.kind != stale.kind || string(now.raw) != string(stale.raw) {
+		if now.ok {
+			return nil, busyErr(out, path, now.pid)
+		}
+		return nil, fmt.Errorf("brief write: another call is writing %s (lock %s has no readable owner)", out, path)
+	}
+	if now.ok && alive(now.pid) {
+		return nil, busyErr(out, path, now.pid)
+	}
+
+	if err := os.Remove(path); err != nil {
+		return nil, lockErr(path, err)
+	}
+	err = createLockFile(path, path, body)
+	if err == nil {
+		return &Lock{out: out, path: path, pid: pid}, nil
+	}
+	if !errors.Is(err, errExists) {
+		return nil, err
+	}
+
+	again, err := readOwner(path, path)
+	if err != nil {
+		return nil, err
+	}
+	if again.ok {
+		return nil, busyErr(out, path, again.pid)
+	}
+	return nil, fmt.Errorf("brief write: another call is writing %s (lock %s has no readable owner)", out, path)
+}
+
+// busyErr is the refusal of a live owner of the lock.
+func busyErr(out, path string, pid int) error {
+	return fmt.Errorf("brief write: another call is writing %s (lock %s held by pid %d)", out, path, pid)
+}
+
+// createLockFile writes body to a temp file and links it at target, so target
+// appears with its whole body at once. It returns errExists when target already
+// exists. Every other error names the lock path.
+func createLockFile(path, target, body string) error {
+	tmpName, err := writeTemp(path, target, body)
+	if err != nil {
+		return err
+	}
+	linkErr := os.Link(tmpName, target)
 	removeErr := os.Remove(tmpName)
 	if linkErr == nil {
 		if removeErr != nil {
-			// The lock is taken and the temp cannot go: drop the lock rather
-			// than leave two names of one file behind.
-			os.Remove(path)
-			return nil, lockErr(path, removeErr)
+			// The target is taken and the temp cannot go: drop it rather than
+			// leave two names of one file behind.
+			os.Remove(target)
+			return lockErr(path, removeErr)
 		}
-		return &Lock{out: out, path: path, pid: pid}, nil
+		return nil
 	}
 	if removeErr != nil {
-		return nil, lockErr(path, removeErr)
+		return lockErr(path, removeErr)
 	}
-	if !errors.Is(linkErr, fs.ErrExist) {
-		return nil, lockErr(path, linkErr)
+	if errors.Is(linkErr, fs.ErrExist) {
+		return errExists
 	}
-
-	held, err := readOwner(path)
-	if err != nil {
-		return nil, err
-	}
-	if held.ok && processAlive(held.pid) {
-		return nil, fmt.Errorf("brief write: another call is writing %s (lock %s held by pid %d)", out, path, held.pid)
-	}
-	return nil, fmt.Errorf("brief write: lock %s has no live owner; remove it if no brief write is running", path)
+	return lockErr(path, linkErr)
 }
 
 // checkOwned confirms that the lock file this handle names is this call's: not
@@ -102,7 +218,7 @@ func (l *Lock) checkOwned() error {
 	if l.released {
 		return fmt.Errorf("brief write: lock %s was already released by this call", l.path)
 	}
-	held, err := readOwner(l.path)
+	held, err := readOwner(l.path, l.path)
 	if err != nil {
 		return err
 	}
@@ -140,7 +256,7 @@ func (l *Lock) SetTask(id string) error {
 	if err := l.checkOwned(); err != nil {
 		return err
 	}
-	tmpName, err := writeTemp(l.path, fmt.Sprintf("%d %s\n", l.pid, id))
+	tmpName, err := writeTemp(l.path, l.path, fmt.Sprintf("%d %s\n", l.pid, id))
 	if err != nil {
 		return err
 	}
@@ -165,11 +281,11 @@ func checkTaskID(path string, pid int, id string) error {
 	return nil
 }
 
-// writeTemp writes body to a new temp file ".<lock name>.*.tmp" in the raw folder
-// of the lock path, and returns the temp's name. It leaves no temp file when it
+// writeTemp writes body to a new temp file ".<target name>.*.tmp" in the raw
+// folder of target, and returns the temp's name. It leaves no temp file when it
 // fails, and every error names the lock path, as the caller's text expects.
-func writeTemp(path, body string) (string, error) {
-	dir, base := splitRaw(path)
+func writeTemp(path, target, body string) (string, error) {
+	dir, base := splitRaw(target)
 	tmp, err := os.CreateTemp(dir, "."+base+".*.tmp")
 	if err != nil {
 		return "", lockErr(path, err)
@@ -186,27 +302,40 @@ func writeTemp(path, body string) (string, error) {
 	return tmpName, nil
 }
 
-// readOwner reads the owner of the lock at path. A non-regular file at the path
-// is an unparseable owner, not a read error: a dangling symlink or a folder is
-// a lock nobody can own.
-func readOwner(path string) (owner, error) {
-	info, err := os.Lstat(path)
+// readOwner reads the owner of the file file, naming path in every error. A
+// non-regular file is an unparseable owner, not a read error: a dangling
+// symlink or a folder is a lock nobody can own. The owner records the file type
+// and the bytes read, so a takeover can tell whether the lock changed; for a
+// symlink those bytes are its target.
+func readOwner(path, file string) (owner, error) {
+	info, err := os.Lstat(file)
 	if err != nil {
 		return owner{}, lockErr(path, err)
 	}
+	kind := info.Mode().Type()
 	if !info.Mode().IsRegular() {
-		return owner{}, nil
+		if kind == fs.ModeSymlink {
+			target, err := os.Readlink(file)
+			if err != nil {
+				return owner{}, lockErr(path, err)
+			}
+			return owner{kind: kind, raw: []byte(target)}, nil
+		}
+		return owner{kind: kind}, nil
 	}
-	file, err := os.Open(path)
+	f, err := os.Open(file)
 	if err != nil {
 		return owner{}, lockErr(path, err)
 	}
-	defer file.Close()
-	body, err := io.ReadAll(io.LimitReader(file, maxOwnerBytes+1))
+	defer f.Close()
+	body, err := io.ReadAll(io.LimitReader(f, maxOwnerBytes+1))
 	if err != nil {
 		return owner{}, lockErr(path, err)
 	}
-	return parseOwner(body), nil
+	held := parseOwner(body)
+	held.kind = kind
+	held.raw = body
+	return held, nil
 }
 
 // parseOwner parses a lock file's body: "<pid> <task>\n", one record on one

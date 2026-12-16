@@ -314,7 +314,7 @@ func TestLockProcessAlive(t *testing.T) {
 	}
 }
 
-func TestLockRefusesStaleLock(t *testing.T) {
+func TestLockTakesOverStaleOnce(t *testing.T) {
 	pid := os.Getpid()
 	tests := []struct {
 		name      string
@@ -338,33 +338,160 @@ func TestLockRefusesStaleLock(t *testing.T) {
 			path := out + suffix
 			writeText(t, path, tc.body)
 
-			want := fmt.Sprintf("brief write: lock %s has no live owner; remove it if no brief write is running", path)
+			held, err := Take(out)
+			if err != nil {
+				t.Fatalf("Take(%q) = %v, want a held lock", out, err)
+			}
+			wantsText(t, path, fmt.Sprintf("%d \n", pid))
+			wantsFolderHolds(t, dir, filepath.Base(path))
+			if err := held.Release(); err != nil {
+				t.Fatalf("Release = %v, want nil", err)
+			}
+			wantsFolderHolds(t, dir)
+		})
+	}
+}
+
+func TestLockTakesOverDanglingSymlink(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "b.md")
+	path := out + suffix
+	const target = "missing.md"
+	if err := os.Symlink(target, path); err != nil {
+		t.Skipf("os.Symlink: %v", err)
+	}
+
+	held, err := Take(out)
+	if err != nil {
+		t.Fatalf("Take(%q) = %v, want a held lock", out, err)
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatalf("Lstat(%q): %v", path, err)
+	}
+	if !info.Mode().IsRegular() {
+		t.Fatalf("%s is not a regular file after takeover, mode = %v", path, info.Mode())
+	}
+	wantsText(t, path, fmt.Sprintf("%d \n", os.Getpid()))
+	wantsFolderHolds(t, dir, filepath.Base(path))
+	if err := held.Release(); err != nil {
+		t.Fatalf("Release = %v, want nil", err)
+	}
+	wantsFolderHolds(t, dir)
+}
+
+func TestLockRefusesUnfinishedTakeover(t *testing.T) {
+	tests := []struct {
+		name      string
+		guard     string
+		needsPids bool
+	}{
+		{name: "dead pid guard", guard: fmt.Sprintf("%d \n", deadPID), needsPids: true},
+		{name: "unreadable guard", guard: "garbage"},
+		{name: "empty guard", guard: ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.needsPids && !probesPids {
+				t.Skip("this platform cannot tell a dead pid from a live one")
+			}
+			dir := t.TempDir()
+			out := filepath.Join(dir, "b.md")
+			path := out + suffix
+			guard := path + ".takeover"
+			writeText(t, path, "garbage")
+			writeText(t, guard, tc.guard)
+
+			want := fmt.Sprintf("brief write: a takeover of lock %s did not finish (%s exists); remove both files if no brief write is running", path, guard)
 			wantsErr(t, refuses(t, out), want)
-			wantsText(t, path, tc.body)
+			wantsText(t, path, "garbage")
+			wantsText(t, guard, tc.guard)
+			wantsFolderHolds(t, dir, filepath.Base(path), filepath.Base(guard))
+		})
+	}
+}
+
+func TestLockRefusesLiveTakeover(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "b.md")
+	path := out + suffix
+	guard := path + ".takeover"
+	pid := os.Getpid()
+	writeText(t, path, "garbage")
+	writeText(t, guard, fmt.Sprintf("%d \n", pid))
+
+	want := fmt.Sprintf("brief write: another call is taking over lock %s (guard %s held by pid %d)", path, guard, pid)
+	wantsErr(t, refuses(t, out), want)
+	wantsText(t, path, "garbage")
+	wantsText(t, guard, fmt.Sprintf("%d \n", pid))
+	wantsFolderHolds(t, dir, filepath.Base(path), filepath.Base(guard))
+}
+
+func TestLockTakeoverSeesChangedLine(t *testing.T) {
+	foreign := os.Getpid() + 1
+	tests := []struct {
+		name    string
+		rewrite string
+		want    func(out, path string) string
+	}{
+		{
+			name:    "readable line with another pid",
+			rewrite: fmt.Sprintf("%d T-1\n", foreign),
+			want: func(out, path string) string {
+				return fmt.Sprintf("brief write: another call is writing %s (lock %s held by pid %d)", out, path, foreign)
+			},
+		},
+		{
+			name:    "unreadable line",
+			rewrite: "other garbage",
+			want: func(out, path string) string {
+				return fmt.Sprintf("brief write: another call is writing %s (lock %s has no readable owner)", out, path)
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if !probesPids {
+				t.Skip("this platform cannot tell a dead pid from a live one")
+			}
+			dir := t.TempDir()
+			out := filepath.Join(dir, "b.md")
+			path := out + suffix
+			writeText(t, path, fmt.Sprintf("%d T-9\n", deadPID))
+
+			old := afterGuard
+			t.Cleanup(func() { afterGuard = old })
+			afterGuard = func() { writeText(t, path, tc.rewrite) }
+
+			wantsErr(t, refuses(t, out), tc.want(out, path))
+			wantsText(t, path, tc.rewrite)
 			wantsFolderHolds(t, dir, filepath.Base(path))
 		})
 	}
+}
 
-	t.Run("dangling symlink", func(t *testing.T) {
-		dir := t.TempDir()
-		out := filepath.Join(dir, "b.md")
-		path := out + suffix
-		const target = "missing.md"
-		if err := os.Symlink(target, path); err != nil {
-			t.Skipf("os.Symlink: %v", err)
-		}
+func TestLockTakeoverRechecksLiveness(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "b.md")
+	path := out + suffix
+	foreign := os.Getpid() + 1
+	writeText(t, path, fmt.Sprintf("%d T-9\n", foreign))
 
-		want := fmt.Sprintf("brief write: lock %s has no live owner; remove it if no brief write is running", path)
-		wantsErr(t, refuses(t, out), want)
-		got, err := os.Readlink(path)
-		if err != nil {
-			t.Fatalf("Readlink: %v", err)
-		}
-		if got != target {
-			t.Fatalf("link target = %q, want %q", got, target)
-		}
-		wantsFolderHolds(t, dir, filepath.Base(path))
-	})
+	var calls []int
+	oldAlive := alive
+	t.Cleanup(func() { alive = oldAlive })
+	alive = func(pid int) bool {
+		calls = append(calls, pid)
+		return len(calls) > 1
+	}
+
+	want := fmt.Sprintf("brief write: another call is writing %s (lock %s held by pid %d)", out, path, foreign)
+	wantsErr(t, refuses(t, out), want)
+	if !slices.Equal(calls, []int{foreign, foreign}) {
+		t.Fatalf("alive calls = %v, want %v", calls, []int{foreign, foreign})
+	}
+	wantsText(t, path, fmt.Sprintf("%d T-9\n", foreign))
+	wantsFolderHolds(t, dir, filepath.Base(path))
 }
 
 func TestLockRefusesSecondRelease(t *testing.T) {
