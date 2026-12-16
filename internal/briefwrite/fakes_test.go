@@ -1,11 +1,14 @@
 package briefwrite
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/mfh7/anjir/v2/internal/harness"
@@ -19,6 +22,7 @@ var testHarness = harness.Harness{
 	Name:       "fake",
 	Cmd:        "agent",
 	ModelArgs:  []string{"--model", "{model}"},
+	EffortArgs: []string{"--effort", "{effort}"},
 	PromptArgs: []string{"{prompt}"},
 }
 
@@ -33,20 +37,45 @@ var (
 	testLane = Lane{Harness: "fake", Model: "fake-model", Effort: "high", Actor: "brief-writer"}
 )
 
-// fakeGit is a Git a test holds in place of *Gitx. The steps after the task row
-// call it; this part of the package calls none of them.
-type fakeGit struct{}
+// fakeHerdr is the Herdr a test holds in place of *herdr.Client. It opens no
+// pane: NewPane returns "p1" after it records the cwd, and both NewPane and
+// RunCommand call a callback when one is set, so a test reads the world at the
+// moment the pane starts and at the moment its command runs.
+type fakeHerdr struct {
+	renameErr error
+	onNewPane func()
+	seat      func(argv []string)
+	cwd       string
+	argv      []string
+}
 
-func (fakeGit) CurrentBranch(string) (string, error) { return "main", nil }
-func (fakeGit) AddWorktree(_, _, _, _ string) error  { return nil }
-func (fakeGit) RemoveWorktree(_, _, _ string) error  { return nil }
+func (f *fakeHerdr) NewPane(_ context.Context, cwd string) (string, error) {
+	f.cwd = cwd
+	if f.onNewPane != nil {
+		f.onNewPane()
+	}
+	return "p1", nil
+}
+
+func (f *fakeHerdr) Rename(context.Context, string, string) error { return f.renameErr }
+
+func (f *fakeHerdr) RunCommand(_ context.Context, _ string, argv []string) error {
+	f.argv = argv
+	if f.seat != nil {
+		f.seat(argv)
+	}
+	return nil
+}
+
+func (f *fakeHerdr) ClosePane(context.Context, string) error { return nil }
 
 // world is one test's temp root, git repository, ledger and Deps.
 type world struct {
-	t    *testing.T
-	dir  string
-	repo string
-	deps Deps
+	t     *testing.T
+	dir   string
+	repo  string
+	herdr *fakeHerdr
+	deps  Deps
 }
 
 // newWorld builds a world whose repository has one empty commit on main and
@@ -58,8 +87,7 @@ func newWorld(t *testing.T) *world {
 	// The -c flags, not GIT_AUTHOR_*/GIT_COMMITTER_*: TestMain gives the test an
 	// empty HOME, so git has no identity of its own.
 	runGit(t, dir, "init", "-q", "-b", "main", repo)
-	runGit(t, repo, "-c", "user.name=test", "-c", "user.email=test@example.invalid",
-		"commit", "-q", "--allow-empty", "-m", "init")
+	commit(t, repo, "init")
 
 	led, err := ledger.Open(filepath.Join(dir, "ledger.db"))
 	if err != nil {
@@ -67,13 +95,16 @@ func newWorld(t *testing.T) *world {
 	}
 	t.Cleanup(func() { led.Close() })
 
+	herdr := &fakeHerdr{}
 	return &world{
-		t:    t,
-		dir:  dir,
-		repo: repo,
+		t:     t,
+		dir:   dir,
+		repo:  repo,
+		herdr: herdr,
 		deps: Deps{
 			Ledger:       led,
 			Git:          Gitx{},
+			Herdr:        herdr,
 			Exe:          "/opt/anjir2",
 			Harnesses:    map[string]harness.Harness{testHarness.Name: testHarness},
 			ReportDir:    filepath.Join(dir, "reports"),
@@ -82,14 +113,25 @@ func newWorld(t *testing.T) *world {
 	}
 }
 
-// runGit runs git in dir, or fails the test.
-func runGit(t *testing.T, dir string, args ...string) {
+// runGit runs git in dir and returns its trimmed combined output, or fails the
+// test.
+func runGit(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
-	if out, err := cmd.CombinedOutput(); err != nil {
+	out, err := cmd.CombinedOutput()
+	if err != nil {
 		t.Fatalf("git %v: %v\n%s", args, err, out)
 	}
+	return strings.TrimSpace(string(out))
+}
+
+// commit makes one empty commit in dir and returns its sha.
+func commit(t *testing.T, dir, msg string) string {
+	t.Helper()
+	runGit(t, dir, "-c", "user.name=test", "-c", "user.email=test@example.invalid",
+		"commit", "-q", "--allow-empty", "-m", msg)
+	return runGit(t, dir, "rev-parse", "HEAD")
 }
 
 // newRequest builds and reads a new-mode call: note.md holds the note and out.md
@@ -134,6 +176,35 @@ func (w *world) taskCount() int {
 		w.t.Fatalf("Tasks: %v", err)
 	}
 	return len(tasks)
+}
+
+// request reads the stored request of task id, decoded, and the worktree path
+// stored with it.
+func (w *world) request(id string) (map[string]any, string) {
+	w.t.Helper()
+	raw, wtDir, ok, err := w.deps.Ledger.TaskRequest(id)
+	if err != nil {
+		w.t.Fatalf("TaskRequest(%s): %v", id, err)
+	}
+	if !ok {
+		w.t.Fatalf("task %s has no stored request", id)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal([]byte(raw), &decoded); err != nil {
+		w.t.Fatalf("stored request of %s = %q: %v", id, raw, err)
+	}
+	return decoded, wtDir
+}
+
+// event returns the newest event line of kind on task id, "" when there is
+// none.
+func (w *world) event(id, kind string) string {
+	w.t.Helper()
+	line, _, err := w.deps.Ledger.LastEvent(id, kind)
+	if err != nil {
+		w.t.Fatalf("LastEvent(%s, %s): %v", id, kind, err)
+	}
+	return line
 }
 
 // wantsAbsent fails unless path does not exist.

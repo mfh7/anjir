@@ -2,15 +2,19 @@ package briefwrite
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
 
 	"github.com/mfh7/anjir/v2/internal/briefwrite/internal/lock"
+	"github.com/mfh7/anjir/v2/internal/briefwrite/internal/prompt"
+	"github.com/mfh7/anjir/v2/internal/harness"
+	"github.com/mfh7/anjir/v2/internal/scratch"
 )
 
 // role is the run role of a brief-writing call, and the name of the seat that
-// fills it. The step that starts the run gives it this role.
+// fills it.
 const role = "brief-writer"
 
 // Lane is where the brief-writer seat runs: its harness, model, effort and the
@@ -50,9 +54,10 @@ type Result struct {
 // from stale input. Then it creates the task row, records the task id on the
 // lock and sets the task to working.
 //
-// This part ends at that row: the steps from the branch to the dispatch, the
-// report wait and the stops come later. Run records no OK, opens no decision
-// and launches no run.
+// From that row Run goes on to the branch, the worktree, the stored request,
+// the scratch folder, the pane, the run row and the dispatch, and returns the
+// task id while the pane still runs. The report wait and the stops come later.
+// Run records no OK, opens no decision and launches no run.
 func Run(ctx context.Context, d Deps, repo string, lane Lane, seat PromptSeat, rules string, req Request, in Inputs) (res Result, err error) {
 	held, err := lock.Take(req.Out)
 	if err != nil {
@@ -91,7 +96,158 @@ func Run(ctx context.Context, d Deps, repo string, lane Lane, seat PromptSeat, r
 	if err := d.Ledger.SetStatus(id, "working"); err != nil {
 		return Result{ID: id}, err
 	}
+	if err := dispatch(ctx, d, repo, id, lane, seat, rules, req, in); err != nil {
+		return Result{ID: id}, err
+	}
 	return Result{ID: id}, nil
+}
+
+// dispatch takes a task from its row to the dispatch event: the branch, the
+// worktree, the stored request, the scratch folder, the prompt and the argv,
+// then the pane, its label, the command, the run row and the dispatch event.
+// Every write the seat may read is made before the pane starts, and the run row
+// only after its command runs.
+func dispatch(ctx context.Context, d Deps, repo, id string, lane Lane, seat PromptSeat, rules string, req Request, in Inputs) error {
+	branch := "t/" + id + "-brief-write"
+	if err := d.Ledger.SetBranch(id, branch); err != nil {
+		return err
+	}
+	wtDir := filepath.Join(d.WorktreesDir, id)
+	base := d.BaseBranch
+	if base == "" {
+		cur, err := d.Git.CurrentBranch(repo)
+		if err != nil {
+			return err
+		}
+		base = cur
+	}
+	if err := d.Git.AddWorktree(repo, wtDir, branch, base); err != nil {
+		return err
+	}
+
+	// The pane starts in the worktree, so a path relative to the caller's folder
+	// would name another file there or none at all. Out stays as the caller gave
+	// it: every step that reads it runs in the caller's process.
+	req, err := absInputs(req)
+	if err != nil {
+		return err
+	}
+	stored, err := json.Marshal(storedRequest{
+		Kind:  "brief-write",
+		Mode:  string(req.Mode),
+		From:  req.From,
+		Brief: req.Brief,
+		Fix:   req.Fix,
+		Out:   req.Out,
+	})
+	if err != nil {
+		return err
+	}
+	if err := d.Ledger.SetTaskRequest(id, string(stored), wtDir); err != nil {
+		return err
+	}
+
+	scratchDir, err := scratch.Create(repo, id)
+	if err != nil {
+		return err
+	}
+	text, err := prompt.Build(prompt.Seat(seat), promptTask(d, id, wtDir, scratchDir, req, in), rules)
+	if err != nil {
+		return err
+	}
+	argv, err := harness.Build(d.Harnesses[lane.Harness], harness.Opts{
+		Model:  lane.Model,
+		Effort: lane.Effort,
+		Prompt: text,
+	})
+	if err != nil {
+		return err
+	}
+	argv = scratch.WithEnv(argv, scratchDir)
+
+	pane, err := d.Herdr.NewPane(ctx, wtDir)
+	if err != nil {
+		return err
+	}
+	label := id + " " + role
+	if err := d.Herdr.Rename(ctx, pane, label); err != nil {
+		warn := fmt.Sprintf("warning: pane %s not labeled %q: %v", pane, label, err)
+		if err := d.Ledger.AddEvent(id, "watchdog", warn); err != nil {
+			return err
+		}
+	}
+	if err := d.Herdr.RunCommand(ctx, pane, argv); err != nil {
+		return err
+	}
+	if _, err := d.Ledger.StartRun(id, role, lane.Harness, lane.Model, pane, lane.Actor); err != nil {
+		return err
+	}
+	line := fmt.Sprintf("seat %s on %s %s", role, lane.Harness, lane.Model)
+	return d.Ledger.AddEvent(id, "dispatch", line)
+}
+
+// storedRequest is the request a brief-writing call stores on its task. Its
+// kind marks the task as a brief-writing call, so resume and continue can refuse
+// it and name a fresh `anjir2 brief write` call instead.
+type storedRequest struct {
+	Kind  string `json:"kind"`
+	Mode  string `json:"mode"`
+	From  string `json:"from,omitempty"`
+	Brief string `json:"brief,omitempty"`
+	Fix   string `json:"fix,omitempty"`
+	Out   string `json:"out"`
+}
+
+// absInputs makes the input paths absolute in the caller's folder. Parse keeps
+// them as given, and an empty field is skipped. A decision id is not a path and
+// stays as it is.
+func absInputs(req Request) (Request, error) {
+	var err error
+	if req.Mode == ModeNew {
+		if req.From, err = absPath(req.From); err != nil {
+			return req, err
+		}
+		return req, nil
+	}
+	if req.Brief, err = absPath(req.Brief); err != nil {
+		return req, err
+	}
+	if !isDecisionID(req.Fix) {
+		if req.Fix, err = absPath(req.Fix); err != nil {
+			return req, err
+		}
+	}
+	return req, nil
+}
+
+// absPath returns the absolute form of path, or path itself when it is empty.
+func absPath(path string) (string, error) {
+	if path == "" {
+		return "", nil
+	}
+	return filepath.Abs(path)
+}
+
+// promptTask builds the task the prompt describes, with the paths after
+// absInputs. The decision case is checked first, so a decision fix prints no fix
+// list.
+func promptTask(d Deps, id, wtDir, scratchDir string, req Request, in Inputs) prompt.Task {
+	task := prompt.Task{
+		ID:       id,
+		Worktree: wtDir,
+		Draft:    filepath.Join(scratchDir, "brief.md"),
+		Exe:      d.Exe,
+		Fix:      req.Mode == ModeFix,
+		Note:     req.From,
+		Brief:    req.Brief,
+	}
+	if in.Decision != nil {
+		task.DecisionID = req.Fix
+		task.DecisionAnswer = in.Decision.Answer
+	} else if req.Mode == ModeFix {
+		task.FixList = req.Fix
+	}
+	return task
 }
 
 // inputPath is the file a call reads: the design note of new mode, the brief of
