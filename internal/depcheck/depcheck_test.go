@@ -69,6 +69,9 @@ var dependencyLevels = map[string]int{
 	// briefwrite/internal/lock is the collision lock of a brief-writing call. It
 	// imports the standard library only, so it sits at level 1.
 	"internal/briefwrite/internal/lock": 1,
+	// briefwrite/internal/outfile moves an accepted brief to its output path. It
+	// imports the standard library only, so it sits at level 1.
+	"internal/briefwrite/internal/outfile": 1,
 	// inputline reads the input line of a Claude Code screen and decides whether
 	// text may be typed into a pane; it is the one copy of that safety rule. It
 	// imports the standard library only, so it sits at level 1.
