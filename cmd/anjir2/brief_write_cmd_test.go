@@ -91,14 +91,16 @@ func writeFile(t *testing.T, dir, name, text string) string {
 // exits 1. The fixed brief's sha256 differs from the input brief's. The
 // project's worktrees folder is relative, and the task stores it absolute. The
 // pane ran the lane's harness and model, and the seat lane, which sets no
-// effort, took the effort of the roster lane with its harness and model.
+// effort, took the effort of the roster lane with its harness and model. The
+// brief of both rounds sits untracked in the repository beside the tracked
+// base.txt.
 func TestBriefWriteBothModes(t *testing.T) {
 	const draft = "Write the thing.\n"
 	for _, mode := range []string{"new", "fix"} {
 		t.Run(mode, func(t *testing.T) {
 			roster := "\n[[roster]]\nharness = \"claude\"\nmodel = \"m1\"\neffort = \"high\"\n"
 			repo, h := briefWriteRepo(t, "worktrees_dir = \"../wt\""+briefSeatLane+roster, draft)
-			dir := t.TempDir()
+			dir := repo
 			out := filepath.Join(dir, "brief.md")
 			args := []string{"brief", "write", "--from", writeFile(t, dir, "note.md", "facts\n"), "--out", out}
 			if mode == "fix" {
@@ -145,8 +147,10 @@ func TestBriefWriteBothModes(t *testing.T) {
 
 // TestBriefWriteRefusals: every refusal that reaches the command prints its
 // text after "anjir2: " on stderr, exits 2, creates no task and starts no
-// pane: the inputs, the output (also one git tracks), the lock, --detach, and
-// the lane, which never falls back to the roster and needs a known harness.
+// pane: the inputs, the output (also one git tracks, or a case alias of it or
+// of its folder on a case-insensitive file system, which leaves the tracked
+// files' bytes as committed), the lock, --detach, and the lane, which never
+// falls back to the roster and needs a known harness.
 // {d} is the test's folder and {r} the repository, which tracks tracked.md;
 // the ledger holds the open decision D-1.
 func TestBriefWriteRefusals(t *testing.T) {
@@ -177,6 +181,10 @@ func TestBriefWriteRefusals(t *testing.T) {
 			"brief write: the output {r}/tracked.md is a file git tracks in this repository"},
 		{"tracked output via symlink", "", map[string]string{"fixes.md": "- fix\n"}, "--fix {d}/fixes.md --brief {r}/sub/secret.md --out {r}/review-alias/../secret.md",
 			"brief write: the output {r}/review-alias/../secret.md is a file git tracks in this repository"},
+		{"tracked output via case alias", "", map[string]string{"fixes.md": "- fix\n"}, "--fix {d}/fixes.md --brief {r}/Tracked.md --out {r}/Tracked.md",
+			"brief write: the output {r}/Tracked.md is a file git tracks in this repository"},
+		{"tracked output via folder case alias", "", map[string]string{"fixes.md": "- fix\n"}, "--fix {d}/fixes.md --brief {r}/Sub/secret.md --out {r}/Sub/secret.md",
+			"brief write: the output {r}/Sub/secret.md is a file git tracks in this repository"},
 		{"lane without model", "\n[seats.brief-writer]\nharness = \"claude\"\n", map[string]string{"note.md": "f"}, "--from {d}/note.md --out {d}/out.md",
 			"brief write: the brief-writer lane has no model: set one with anjir2 set seat.brief-writer.model <model>, or with model under [seats.brief-writer]"},
 		{"detach", "", map[string]string{"note.md": "f"}, "--from {d}/note.md --out {d}/out.md --detach", "brief write: --detach is not available in this build; a later ticket adds it"},
@@ -200,6 +208,13 @@ func TestBriefWriteRefusals(t *testing.T) {
 			}
 			git(t, repo, "add", "tracked.md", "sub/secret.md")
 			git(t, repo, "commit", "-qm", "tracked")
+			if alias := map[string]string{"tracked output via case alias": "Tracked.md", "tracked output via folder case alias": "Sub"}[tc.name]; alias != "" {
+				if _, err := os.Stat(filepath.Join(repo, alias)); errors.Is(err, os.ErrNotExist) {
+					t.Skipf("case-sensitive file system: %v", err)
+				} else if err != nil {
+					t.Fatal(err)
+				}
+			}
 			for name, text := range tc.files {
 				writeFile(t, dir, name, text)
 			}
@@ -211,6 +226,11 @@ func TestBriefWriteRefusals(t *testing.T) {
 			}
 			if tasks, err := l.Tasks(); err != nil || len(tasks) != 0 || h.panes != 0 {
 				t.Fatalf("tasks %+v (%v), panes %d; want none", tasks, err, h.panes)
+			}
+			for _, name := range []string{"tracked.md", filepath.Join("sub", "secret.md")} {
+				if got, err := os.ReadFile(filepath.Join(repo, name)); string(got) != "Committed brief.\n" || err != nil {
+					t.Fatalf("%s = %q (%v), want the committed bytes", name, got, err)
+				}
 			}
 		})
 	}

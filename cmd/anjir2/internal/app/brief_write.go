@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -135,8 +136,11 @@ func (a *App) briefWriterLane(ctx context.Context, l *ledger.Ledger, p config.Pr
 
 // checkOutUntracked refuses an output that git tracks in repo: the brief lands
 // outside the repository's tracked files (spec R2), and an in-place fix of a
-// tracked brief is refused too. An output outside repo, or untracked inside it,
-// passes. It runs before the lock, so a concurrent git add is not seen.
+// tracked brief is refused too. git matches the caller's spelling byte for
+// byte, so a case or Unicode-normalization alias of a tracked name is also
+// refused through the names the folders store. An output outside repo, or
+// untracked inside it, passes. It runs before the lock, so a concurrent git
+// add is not seen.
 func checkOutUntracked(repo, out string) error {
 	// Cut the folder without cleaning, as the move and CheckOutTrees do:
 	// filepath.Dir turns "link/../b.md" into ".", while the kernel resolves the
@@ -172,10 +176,92 @@ func checkOutUntracked(repo, out string) error {
 	if err != nil {
 		return err
 	}
+	if !tracked {
+		tracked, err = trackedAlias(repo, root, folder, filepath.Join(folder, base))
+		if err != nil {
+			return err
+		}
+	}
 	if tracked {
 		return fmt.Errorf("brief write: the output %s is a file git tracks in this repository; write the brief outside the tracked files", out)
 	}
 	return nil
+}
+
+// trackedAlias reports whether the existing file at path, in folder under
+// root, is os.SameFile with an entry of folder that git tracks. The git path
+// spells every folder between root and folder, and the entry, as the file
+// system stores them, not as the caller typed them. Both sides are Lstat, the
+// entry the move replaces; a missing path has no alias. git runs once per
+// same-file entry, with no timeout, as for every gitx.Tracked call.
+func trackedAlias(repo, root, folder, path string) (bool, error) {
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	rel, err := filepath.Rel(root, folder)
+	if err != nil {
+		return false, err
+	}
+	stored, cur := ".", root
+	if rel != "." {
+		for _, name := range strings.Split(rel, string(filepath.Separator)) {
+			next := filepath.Join(cur, name)
+			name, err = storedName(cur, next)
+			if err != nil {
+				return false, err
+			}
+			stored, cur = filepath.Join(stored, name), next
+		}
+	}
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		return false, err
+	}
+	for _, e := range entries {
+		other, err := e.Info()
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		if !os.SameFile(info, other) {
+			continue
+		}
+		tracked, err := gitx.Tracked(repo, filepath.ToSlash(filepath.Join(stored, e.Name())))
+		if err != nil || tracked {
+			return tracked, err
+		}
+	}
+	return false, nil
+}
+
+// storedName returns the name under which folder dir stores path, one of its
+// entries: the entry that is os.SameFile with path's Lstat; with no such entry,
+// path's own base name.
+func storedName(dir, path string) (string, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return "", err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", err
+	}
+	for _, e := range entries {
+		other, err := e.Info()
+		if err != nil {
+			continue
+		}
+		if os.SameFile(info, other) {
+			return e.Name(), nil
+		}
+	}
+	return filepath.Base(path), nil
 }
 
 // decisionLookup adapts the ledger's decisions to the brief-writing input read.
