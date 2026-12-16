@@ -95,3 +95,67 @@ func TestLandConfigUnknownKey(t *testing.T) {
 		t.Errorf("warnings = %q, want one naming future_key with the hint", warnings)
 	}
 }
+
+// TestLandMergeStyleConfig: merge_style reads merge when the key is absent and
+// loads both styles as written whatever the mode says; any other value, the
+// empty string and an unknown key included, refuses and names the file and the
+// two styles.
+func TestLandMergeStyleConfig(t *testing.T) {
+	t.Run("absent reads merge", func(t *testing.T) {
+		for _, body := range []string{
+			"test_cmd = \"true\"\n",
+			"test_cmd = \"true\"\n[land]\nmode = \"apply\"\n",
+		} {
+			p, err := config.Load(writeLandRepo(t, body))
+			if err != nil {
+				t.Fatalf("Load without merge_style: %v", err)
+			}
+			if p.Land.MergeStyle != config.MergeStyleMerge {
+				t.Errorf("merge style = %q, want %q", p.Land.MergeStyle, config.MergeStyleMerge)
+			}
+		}
+	})
+
+	t.Run("both styles load as written", func(t *testing.T) {
+		for _, style := range []string{config.MergeStyleMerge, config.MergeStyleSquash} {
+			for _, mode := range []string{config.LandSquash, config.LandApply} {
+				body := "test_cmd = \"true\"\n[land]\nmode = \"" + mode + "\"\nmerge_style = \"" + style + "\"\n"
+				p, err := config.Load(writeLandRepo(t, body))
+				if err != nil {
+					t.Errorf("style %q beside mode %q: %v", style, mode, err)
+					continue
+				}
+				if p.Land.MergeStyle != style {
+					t.Errorf("merge style = %q, want %q", p.Land.MergeStyle, style)
+				}
+			}
+		}
+	})
+
+	t.Run("any other value refuses", func(t *testing.T) {
+		for _, style := range []string{"rebase", ""} {
+			dir := writeLandRepo(t, "test_cmd = \"true\"\n[land]\nmerge_style = \""+style+"\"\n")
+			_, err := config.Load(dir)
+			if err == nil {
+				t.Errorf("merge_style %q: Load accepted it", style)
+				continue
+			}
+			for _, want := range []string{
+				"[land] merge_style in " + filepath.Join(dir, ".anjir2", "project.toml"),
+				`must be "merge" or "squash", got "` + style + `"`,
+			} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("merge_style %q: error %q lacks %q", style, err, want)
+				}
+			}
+		}
+	})
+
+	t.Run("the unknown-key note names both keys", func(t *testing.T) {
+		_, err := config.Load(writeLandRepo(t, "test_cmd = \"true\"\n[land]\nmode = \"apply\"\nfuture_key = 1\n"))
+		want := "it takes mode and merge_style"
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("unknown key error = %v, want one containing %q", err, want)
+		}
+	})
+}

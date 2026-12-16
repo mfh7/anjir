@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/gitx"
 )
 
@@ -67,8 +68,9 @@ func (d Deps) pollInterval() time.Duration {
 }
 
 // land runs the whole land under the land lock of the base: the diffstat, the
-// checkout guard, the proof, the merge test and the landed-tree check. A merge
-// lands one merge commit on the base; an ordinary task a squash commit.
+// checkout guard, the proof, the merge test and the landed-tree check. An
+// ordinary task lands one squash commit; a merge lands one merge commit, or in
+// the project's squash style its usual squash commit plus a record commit.
 func (t *taskState) land(ctx context.Context, d Deps, note func(kind, line string) error) error {
 	release, err := d.acquireLandLock(ctx, t.base, t.id, d.landLockTTL())
 	if err != nil {
@@ -166,8 +168,10 @@ func (t *taskState) land(ctx context.Context, d Deps, note func(kind, line strin
 }
 
 // landVerifiedMerge proves the verified tip of a merge task holds the requested
-// merge, stores its resolution diffstat and lands one merge commit on the base.
-// It returns that commit's tree and sha; every refusal stops outside.
+// merge, stores its resolution diffstat and lands the result on the base: one
+// merge commit, or in the project's squash style a squash commit and a record
+// commit. It returns the tree the base holds and the landed sha; every refusal
+// stops outside.
 func (t *taskState) landVerifiedMerge(ctx context.Context, d Deps, note func(kind, line string) error, message, verifiedSHA string) (testedTree, landedSHA string, err error) {
 	head, _, err := d.Git.CheckoutHead(t.dir)
 	if err != nil {
@@ -215,6 +219,12 @@ func (t *taskState) landVerifiedMerge(ctx context.Context, d Deps, note func(kin
 	}
 	// One commit on both base states: LandMergeCommit re-reads the base and
 	// refuses a head that is no longer first, so no second re-read is needed.
+	// The squash style keeps that check and adds one record commit (see
+	// landSquashMerge); every other style, the empty one included, lands the
+	// merge commit alone.
+	if t.p.Land.MergeStyle == config.MergeStyleSquash {
+		return t.landSquashMerge(ctx, d, message, verifiedSHA, baseHead, testedTree)
+	}
 	landedSHA, landErr := d.Git.LandMergeCommit(t.repo, t.base, message, testedTree, baseHead, t.req.MergeSHA)
 	if landErr != nil {
 		reason := fmt.Sprintf("land failed: %v", landErr)
