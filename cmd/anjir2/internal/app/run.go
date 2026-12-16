@@ -23,11 +23,50 @@ import (
 // Tests may shorten this.
 var architectFeedInterval = 3 * time.Second
 
-// mergeHeadRefusal is the refusal of a merge request on a checkout that is
-// already merging. The user aborts that merge by hand and reissues the run
-// with the resolved sha from a clean checkout.
+// mergeHeadRefusal is the refusal of a merge request on a checkout whose
+// MERGE_HEAD run cannot adopt: several lines, as an octopus merge leaves them,
+// or one line that is not a single full object id. gitx.MergeHead answers
+// present with an empty sha for both. The user aborts that merge by hand and
+// reissues the run with the resolved sha from a clean checkout.
 func mergeHeadRefusal(repo, sha string) error {
-	return fmt.Errorf("repo %s is mid-merge (MERGE_HEAD is present): run git merge --abort there, then run anjir2 run --merge %s \"<task>\" from a clean checkout", repo, sha)
+	return fmt.Errorf("repo %s holds a MERGE_HEAD run cannot adopt (several commits, as an octopus merge leaves, or an unreadable line): run git merge --abort there, then run anjir2 run --merge %s \"<task>\" from a clean checkout", repo, sha)
+}
+
+// mergeHeadMismatch is the refusal of a merge request on a checkout that is
+// mid-merge on another commit than the requested one. Both shas are named, so
+// the user can adopt the merge in progress or abort it and rerun.
+func mergeHeadMismatch(repo, head, sha string) error {
+	return fmt.Errorf("repo %s is mid-merge on %s, not on the --merge commit %s: run anjir2 run --merge MERGE_HEAD \"<task>\" to adopt that merge, or run git merge --abort there and rerun", repo, head, sha)
+}
+
+// adoptGate reports whether run adopts the main checkout's merge in progress
+// instead of refusing it. It refuses, in this order, a MERGE_HEAD run cannot
+// adopt, a MERGE_HEAD on another commit than the requested one, and a merge
+// state with an entry the flow cannot carry; a checkout with no MERGE_HEAD is
+// no adopt. The gate only reads: the flow carries the merge into the task
+// worktree and aborts it here later, under its own fresh reads of the same
+// checkout.
+func adoptGate(repo, sha string) (bool, error) {
+	head, present, err := gitx.MergeHead(repo)
+	if err != nil || !present {
+		return false, err
+	}
+	if head == "" {
+		return false, mergeHeadRefusal(repo, sha)
+	}
+	if head != sha {
+		return false, mergeHeadMismatch(repo, head, sha)
+	}
+	// Only a MERGE_HEAD on the requested sha pays for a status read. The flow
+	// reads the lists again after the replay; this read can be stale by then.
+	_, _, refused, err := gitx.MergeState(repo)
+	if err != nil {
+		return false, err
+	}
+	if len(refused) > 0 {
+		return false, flow.AdoptRefusal(repo, sha, refused)
+	}
+	return true, nil
 }
 
 // Run drives one task through its tier. It loads the project config, fills
@@ -135,27 +174,26 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 		}
 	}
 
-	// A merge request needs a checkout that is neither in apply mode nor already
-	// merging. Apply mode commits nothing in the worktree, so it is refused here
-	// before a lane question. A present MERGE_HEAD is refused before the dirty
-	// list, so the user sees what to abort instead of the changed files it
-	// leaves; run never aborts it or writes in the main checkout.
+	// A merge request is settled before the dirty check. Apply mode commits
+	// nothing in the worktree, so it is refused first. A checkout mid-merge on
+	// the requested sha is adopted: the flow carries that merge into the task
+	// worktree and then aborts it here, so its dirt is wanted and the dirty
+	// check is skipped. Any other MERGE_HEAD, or a merge state entry the flow
+	// cannot carry, is refused before the dirty list. AdoptMerge comes only from
+	// this gate, so a caller's flag never skips the dirty check.
+	req.AdoptMerge = false
 	if req.MergeSHA != "" {
 		if p.Land.Mode == config.LandApply {
 			return "", errors.New("run: merge cannot run in apply mode, which commits nothing in the worktree")
 		}
-		_, present, err := gitx.MergeHead(repo)
-		if err != nil {
+		if req.AdoptMerge, err = adoptGate(repo, req.MergeSHA); err != nil {
 			return "", err
-		}
-		if present {
-			return "", mergeHeadRefusal(repo, req.MergeSHA)
 		}
 	}
 
 	// A squash-mode run needs a clean checkout; an apply-mode run starts on the
 	// checkout as it is and lets the guard watch the task's own paths.
-	if p.Land.Mode != config.LandApply {
+	if p.Land.Mode != config.LandApply && !req.AdoptMerge {
 		dirty, err := dirtyFiles(repo)
 		if err != nil {
 			return "", err

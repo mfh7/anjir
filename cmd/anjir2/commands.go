@@ -207,7 +207,7 @@ func newRunFlagSet() (*flag.FlagSet, *runFlags) {
 	f.briefFixed = fs.String("brief-fixed", "", "the stopped task (T-n) whose blocking brief gaps this brief answers; the brief review is skipped")
 	f.supersedes = fs.String("supersedes", "", "the stopped task (T-n) this run replaces; --brief-fixed T-n sets the same link")
 	f.briefOnly = fs.Bool("brief-only", false, "run only the brief round: no writer starts; a round that does not block closes the task, a blocking one stops it for a --brief-fixed launch")
-	f.merge = fs.String("merge", "", "merge that commit (a branch, a tag or a full sha) into the task's worktree on the one-shot tier; the main checkout must be clean and not mid-merge")
+	f.merge = fs.String("merge", "", "merge that commit (a branch, a tag or a full sha) into the task's worktree on the one-shot tier; the main checkout must be clean, or mid-merge on that commit (--merge MERGE_HEAD), which run carries into the worktree and then aborts in the main checkout")
 	f.fixHold = fs.Bool("fix-hold", false, "hold the review fix for an architect note, at most 10 minutes")
 	f.decision = fs.String("decision", "", "decision (D-n) that names the harness, model and effort overrides; required when any of them is given")
 	f.quotaOK = fs.String("quota-ok", "", "the user's answer (D-n) to the quota question of this run: it runs although a lane is under its quota ask line")
