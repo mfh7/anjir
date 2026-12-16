@@ -19,17 +19,17 @@ import (
 // keeps it unexported, so a test spells it here.
 const lockSuffix = ".brief-write.lock"
 
-// wantsTask fails unless task id has the given title, tier one-shot, status
-// working and the brief-writing branch.
-func (w *world) wantsTask(id, title string) {
+// wantsTask fails unless task id has the given title, tier one-shot, status and
+// the brief-writing branch.
+func (w *world) wantsTask(id, title, status string) {
 	w.t.Helper()
 	task, err := w.deps.Ledger.Task(id)
 	if err != nil {
 		w.t.Fatalf("Task(%s): %v", id, err)
 	}
 	branch := "t/" + id + "-brief-write"
-	if task.Title != title || task.Tier != "one-shot" || task.Status != "working" || task.Branch != branch {
-		w.t.Fatalf("task %s = %+v, want title %q, tier one-shot, status working, branch %q", id, task, title, branch)
+	if task.Title != title || task.Tier != "one-shot" || task.Status != status || task.Branch != branch {
+		w.t.Fatalf("task %s = %+v, want title %q, tier one-shot, status %s, branch %q", id, task, title, status, branch)
 	}
 }
 
@@ -51,16 +51,14 @@ func answeredLookup() ([]Decision, error) {
 
 func TestRunCreatesTaskRow(t *testing.T) {
 	tests := []struct {
-		name      string
-		build     func(*world) (Request, Inputs)
-		title     string
-		outAbsent bool
+		name  string
+		build func(*world) (Request, Inputs)
+		title string
 	}{
 		{
-			name:      "new mode",
-			build:     func(w *world) (Request, Inputs) { return w.newRequest("note\n") },
-			title:     "brief write: note.md",
-			outAbsent: true,
+			name:  "new mode",
+			build: func(w *world) (Request, Inputs) { return w.newRequest("note\n") },
+			title: "brief write: note.md",
 		},
 		{
 			name:  "fix mode",
@@ -77,17 +75,14 @@ func TestRunCreatesTaskRow(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Run: %v", err)
 			}
-			if res != (Result{ID: "T-1"}) {
-				t.Fatalf("Result = %+v, want only ID T-1", res)
+			if res.ID != "T-1" {
+				t.Fatalf("Result = %+v, want ID T-1", res)
 			}
-			w.wantsTask("T-1", tc.title)
+			w.wantsTask("T-1", tc.title, "closed")
 			if got := w.taskCount(); got != 1 {
 				t.Fatalf("task count = %d, want 1", got)
 			}
 			w.wantsAbsent(req.Out + lockSuffix)
-			if tc.outAbsent {
-				w.wantsAbsent(req.Out)
-			}
 		})
 	}
 }
@@ -191,7 +186,7 @@ func TestRunStoresTaskBeforePane(t *testing.T) {
 	paneChecked, seatChecked := false, false
 	w.herdr.onNewPane = func() {
 		paneChecked = true
-		w.wantsTask("T-1", "brief write: note.md")
+		w.wantsTask("T-1", "brief write: note.md", "working")
 		stored, storedWT := w.request("T-1")
 		want := map[string]any{"kind": "brief-write", "mode": "new", "from": req.From, "out": req.Out}
 		if !reflect.DeepEqual(stored, want) {
@@ -231,8 +226,8 @@ func TestRunStoresTaskBeforePane(t *testing.T) {
 	if !paneChecked || !seatChecked {
 		t.Fatalf("callbacks ran = %v/%v, want both", paneChecked, seatChecked)
 	}
-	if res != (Result{ID: "T-1"}) {
-		t.Fatalf("Result = %+v, want only ID T-1", res)
+	if res.ID != "T-1" {
+		t.Fatalf("Result = %+v, want ID T-1", res)
 	}
 	wantArgv := []string{"env", "TMPDIR=" + scratchDir, "agent", "--model", "fake-model", "--effort", "high"}
 	if len(w.herdr.argv) != len(wantArgv)+1 {
@@ -264,8 +259,8 @@ func TestRunStoresTaskBeforePane(t *testing.T) {
 	}
 	run := runs[0]
 	if run.Role != role || run.Harness != "fake" || run.Model != "fake-model" ||
-		run.Pane != "p1" || run.Status != "running" || run.Actor.String != "brief-writer" {
-		t.Fatalf("run = %+v, want role brief-writer, harness fake, model fake-model, pane p1, status running, actor brief-writer", run)
+		run.Pane != "p1" || run.Status != "done" || run.Actor.String != "brief-writer" {
+		t.Fatalf("run = %+v, want role brief-writer, harness fake, model fake-model, pane p1, status done, actor brief-writer", run)
 	}
 	if got := w.event("T-1", "dispatch"); got != "seat brief-writer on fake fake-model" {
 		t.Fatalf("dispatch event = %q", got)
@@ -273,7 +268,6 @@ func TestRunStoresTaskBeforePane(t *testing.T) {
 	if got := w.event("T-1", "watchdog"); got != "" {
 		t.Fatalf("watchdog event = %q, want none", got)
 	}
-	w.wantsAbsent(req.Out)
 	w.wantsAbsent(req.Out + lockSuffix)
 }
 
@@ -303,7 +297,7 @@ func TestRunFixModeDispatch(t *testing.T) {
 			if _, err := Run(context.Background(), w.deps, w.repo, testLane, testSeat, "", req, in); err != nil {
 				t.Fatalf("Run: %v", err)
 			}
-			w.wantsTask("T-1", "brief write: brief.md")
+			w.wantsTask("T-1", "brief write: brief.md", "closed")
 			stored, _ := w.request("T-1")
 			want := map[string]any{"kind": "brief-write", "mode": "fix", "brief": briefPath, "fix": fix, "out": briefPath}
 			if !reflect.DeepEqual(stored, want) {
@@ -407,14 +401,20 @@ func TestRunWorktreeBase(t *testing.T) {
 			}
 			w.deps.BaseBranch = tc.base
 			req, in := w.newRequest("note\n")
+			wtDir := filepath.Join(w.deps.WorktreesDir, "T-1")
+			// The worktree is removed once the call succeeds, so its HEAD is read
+			// while the pane starts.
+			var head string
+			w.herdr.onNewPane = func() {
+				head = runGit(t, wtDir, "rev-parse", "HEAD")
+			}
 
 			if _, err := Run(context.Background(), w.deps, w.repo, testLane, testSeat, "", req, in); err != nil {
 				t.Fatalf("Run: %v", err)
 			}
 			heads := map[string]string{"other": otherHead, "feature": featureHead}
-			wtDir := filepath.Join(w.deps.WorktreesDir, "T-1")
-			if got, want := runGit(t, wtDir, "rev-parse", "HEAD"), heads[tc.want]; got != want {
-				t.Fatalf("worktree HEAD = %q, want %q (branch %q)", got, want, tc.want)
+			if want := heads[tc.want]; head != want {
+				t.Fatalf("worktree HEAD = %q, want %q (branch %q)", head, want, tc.want)
 			}
 		})
 	}

@@ -20,9 +20,6 @@ const DefaultWorkerTimeout = 30 * time.Minute
 // This package deliberately imports no internal/flow. The flow's own start,
 // guard and finalize are not reused, and the files of the MERGE work stay
 // untouched.
-//
-// ReportDir, Poll, WorkerTimeout and KeepPanes are not read yet; they are what
-// the report wait and the stops will need, so the seam keeps its shape.
 type Deps struct {
 	// Ledger records the task, its runs and its events.
 	Ledger *ledger.Ledger

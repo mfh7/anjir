@@ -179,3 +179,17 @@ func TestWriterReportDoesNotCountForTheReviewer(t *testing.T) {
 	w.write(strconv.FormatInt(time.Now().UnixNano(), 10) + ".read")
 	wantNudge(t, w.stallTicks())
 }
+
+// TestBriefWriterRunUsesWorkerReport pins the watchdog's mapping of a
+// brief-writer run to the worker report: a brief-writer run is no reviewer
+// seat, so only the worker report counts for it. A report tagged with its own
+// role leaves the idle pane without a report, and the worker report quiets it.
+func TestBriefWriterRunUsesWorkerReport(t *testing.T) {
+	w := newFiledWorld(t, "brief-writer")
+	w.write(strconv.FormatInt(w.start.UnixNano(), 10) + ".brief-writer.txt")
+	wantNudge(t, w.stallTicks())
+
+	w = newFiledWorld(t, "brief-writer")
+	w.write(strconv.FormatInt(w.start.UnixNano(), 10) + ".txt")
+	wantNoAction(t, w.stallTicks())
+}

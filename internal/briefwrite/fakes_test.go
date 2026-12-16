@@ -10,9 +10,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mfh7/anjir/v2/internal/harness"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/report"
 	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
@@ -37,16 +39,25 @@ var (
 	testLane = Lane{Harness: "fake", Model: "fake-model", Effort: "high", Actor: "brief-writer"}
 )
 
+// testDraft is the brief the world's stand-in agent writes; it differs from
+// every input brief the tests write, so a fix-mode draft is a change.
+const testDraft = "# Drafted brief\n"
+
 // fakeHerdr is the Herdr a test holds in place of *herdr.Client. It opens no
-// pane: NewPane returns "p1" after it records the cwd, and both NewPane and
-// RunCommand call a callback when one is set, so a test reads the world at the
-// moment the pane starts and at the moment its command runs.
+// pane: NewPane returns "p1" after it records the cwd. NewPane, RunCommand and
+// ClosePane each call a callback when one is set, so a test reads the world at
+// the moment the pane starts, its command runs and it closes. RunCommand then
+// runs agent, the stand-in for the seat's agent.
 type fakeHerdr struct {
 	renameErr error
+	closeErr  error
 	onNewPane func()
 	seat      func(argv []string)
+	agent     func(argv []string)
+	onClose   func()
 	cwd       string
 	argv      []string
+	closed    []string
 }
 
 func (f *fakeHerdr) NewPane(_ context.Context, cwd string) (string, error) {
@@ -64,10 +75,19 @@ func (f *fakeHerdr) RunCommand(_ context.Context, _ string, argv []string) error
 	if f.seat != nil {
 		f.seat(argv)
 	}
+	if f.agent != nil {
+		f.agent(argv)
+	}
 	return nil
 }
 
-func (f *fakeHerdr) ClosePane(context.Context, string) error { return nil }
+func (f *fakeHerdr) ClosePane(_ context.Context, pane string) error {
+	f.closed = append(f.closed, pane)
+	if f.onClose != nil {
+		f.onClose()
+	}
+	return f.closeErr
+}
 
 // world is one test's temp root, git repository, ledger and Deps.
 type world struct {
@@ -96,20 +116,44 @@ func newWorld(t *testing.T) *world {
 	t.Cleanup(func() { led.Close() })
 
 	herdr := &fakeHerdr{}
-	return &world{
+	// A wait that never sees its report fails the test in seconds instead of
+	// after DefaultWorkerTimeout.
+	w := &world{
 		t:     t,
 		dir:   dir,
 		repo:  repo,
 		herdr: herdr,
 		deps: Deps{
-			Ledger:       led,
-			Git:          Gitx{},
-			Herdr:        herdr,
-			Exe:          "/opt/anjir2",
-			Harnesses:    map[string]harness.Harness{testHarness.Name: testHarness},
-			ReportDir:    filepath.Join(dir, "reports"),
-			WorktreesDir: filepath.Join(dir, "worktrees"),
+			Ledger:        led,
+			Git:           Gitx{},
+			Herdr:         herdr,
+			Exe:           "/opt/anjir2",
+			Harnesses:     map[string]harness.Harness{testHarness.Name: testHarness},
+			ReportDir:     filepath.Join(dir, "reports"),
+			Poll:          time.Millisecond,
+			WorkerTimeout: 5 * time.Second,
+			WorktreesDir:  filepath.Join(dir, "worktrees"),
 		},
+	}
+	herdr.agent = w.agent([]byte(testDraft), "")
+	return w
+}
+
+// agent returns a stand-in for the seat's agent: it reads the scratch folder
+// from argv and, unless draft is nil, writes draft at brief.md in it, then
+// files the report "drafted" under role.
+func (w *world) agent(draft []byte, role string) func([]string) {
+	return func(argv []string) {
+		dir := strings.TrimPrefix(argv[1], "TMPDIR=")
+		if draft != nil {
+			if err := os.WriteFile(filepath.Join(dir, "brief.md"), draft, 0o644); err != nil {
+				w.t.Errorf("write draft: %v", err)
+				return
+			}
+		}
+		if err := report.Write(w.deps.ReportDir, filepath.Base(dir), role, "drafted"); err != nil {
+			w.t.Errorf("write report: %v", err)
+		}
 	}
 }
 
