@@ -107,6 +107,18 @@ func wantsFolderHolds(t *testing.T, dir string, want ...string) {
 	}
 }
 
+// wantsMode fails unless path has the unix permission bits want.
+func wantsMode(t *testing.T, path string, want os.FileMode) {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("Stat(%q): %v", path, err)
+	}
+	if mode := info.Mode().Perm(); mode != want {
+		t.Fatalf("%s mode = %o, want %o", path, mode, want)
+	}
+}
+
 // overCapLock returns a lock line of maxOwnerBytes+1 bytes: the pid, a space, a
 // task id padded with '1' and a newline. The pid is the caller's, so a read
 // without the cap would take it for a live owner.
@@ -145,14 +157,12 @@ func TestLockFileMode(t *testing.T) {
 	}
 	dir := t.TempDir()
 	out := filepath.Join(dir, "b.md")
-	holds(t, out)
-	info, err := os.Stat(out + suffix)
-	if err != nil {
-		t.Fatalf("Stat: %v", err)
+	held := holds(t, out)
+	wantsMode(t, out+suffix, 0o600)
+	if err := held.SetTask("T-7"); err != nil {
+		t.Fatalf("SetTask = %v, want nil", err)
 	}
-	if mode := info.Mode().Perm(); mode != 0o600 {
-		t.Fatalf("lock mode = %o, want 0600", mode)
-	}
+	wantsMode(t, out+suffix, 0o600)
 }
 
 func TestLockReleaseLetsThirdTake(t *testing.T) {
@@ -178,19 +188,40 @@ func TestLockReleaseLetsThirdTake(t *testing.T) {
 }
 
 func TestLockRefusesForeignOwner(t *testing.T) {
-	dir := t.TempDir()
-	out := filepath.Join(dir, "b.md")
-	path := out + suffix
 	pid := os.Getpid()
 	foreign := pid + 1
-	body := fmt.Sprintf("%d T-1\n", foreign)
 
-	held := takeNoClean(t, out)
-	writeText(t, path, body)
+	t.Run("foreign pid", func(t *testing.T) {
+		dir := t.TempDir()
+		out := filepath.Join(dir, "b.md")
+		path := out + suffix
+		body := fmt.Sprintf("%d T-1\n", foreign)
 
-	want := fmt.Sprintf("brief write: lock %s is held by pid %d, not by this call (pid %d)", path, foreign, pid)
-	wantsErr(t, held.Release(), want)
-	wantsText(t, path, body)
+		held := takeNoClean(t, out)
+		writeText(t, path, body)
+
+		want := fmt.Sprintf("brief write: lock %s is held by pid %d, not by this call (pid %d)", path, foreign, pid)
+		wantsErr(t, held.SetTask("T-7"), want)
+		wantsText(t, path, body)
+		wantsErr(t, held.Release(), want)
+		wantsText(t, path, body)
+	})
+
+	t.Run("another task", func(t *testing.T) {
+		dir := t.TempDir()
+		out := filepath.Join(dir, "b.md")
+		path := out + suffix
+
+		held := takeNoClean(t, out)
+		if err := held.SetTask("T-7"); err != nil {
+			t.Fatalf("SetTask = %v, want nil", err)
+		}
+		body := fmt.Sprintf("%d T-8\n", pid)
+		writeText(t, path, body)
+
+		wantsErr(t, held.Release(), fmt.Sprintf("brief write: lock %s is held by pid %d, not by this call (pid %d)", path, pid, pid))
+		wantsText(t, path, body)
+	})
 }
 
 func TestLockRefusesUnreadableOwner(t *testing.T) {
@@ -216,6 +247,8 @@ func TestLockRefusesUnreadableOwner(t *testing.T) {
 			writeText(t, path, tc.body)
 
 			want := fmt.Sprintf("brief write: lock %s has no readable owner, not this call (pid %d)", path, pid)
+			wantsErr(t, held.SetTask("T-7"), want)
+			wantsText(t, path, tc.body)
 			wantsErr(t, held.Release(), want)
 			wantsText(t, path, tc.body)
 		})
@@ -234,7 +267,7 @@ func TestLockReportsFSError(t *testing.T) {
 		t.Fatalf("error = %q, want a match of %q", err, pattern)
 	}
 
-	t.Run("lock gone before Release", func(t *testing.T) {
+	t.Run("lock gone before SetTask and Release", func(t *testing.T) {
 		dir := t.TempDir()
 		out := filepath.Join(dir, "b.md")
 		path := out + suffix
@@ -242,13 +275,24 @@ func TestLockReportsFSError(t *testing.T) {
 		if err := os.Remove(path); err != nil {
 			t.Fatalf("Remove: %v", err)
 		}
-		err := held.Release()
+		prefix := "brief write: lock " + path + ": "
+		err := held.SetTask("T-7")
+		if err == nil {
+			t.Fatalf("SetTask = nil, want the lock's filesystem text")
+		}
+		if !strings.HasPrefix(err.Error(), prefix) {
+			t.Fatalf("SetTask error = %q, want the prefix %q", err, prefix)
+		}
+		wantsFolderHolds(t, dir)
+
+		err = held.Release()
 		if err == nil {
 			t.Fatalf("Release = nil, want the lock's filesystem text")
 		}
-		if prefix := "brief write: lock " + path + ": "; !strings.HasPrefix(err.Error(), prefix) {
-			t.Fatalf("error = %q, want the prefix %q", err, prefix)
+		if !strings.HasPrefix(err.Error(), prefix) {
+			t.Fatalf("Release error = %q, want the prefix %q", err, prefix)
 		}
+		wantsFolderHolds(t, dir)
 	})
 }
 
@@ -371,12 +415,76 @@ func TestLockTempInRawParent(t *testing.T) {
 		t.Fatalf("Take(%q) = %v, want a held lock", out, err)
 	}
 
-	real := filepath.Join(dir, "real")
-	wantsFolderHolds(t, real, "b.md"+suffix, "sub")
-	lockPath := filepath.Join(real, "b.md"+suffix)
+	realDir := filepath.Join(dir, "real")
+	wantsFolderHolds(t, realDir, "b.md"+suffix, "sub")
+	lockPath := filepath.Join(realDir, "b.md"+suffix)
 	wantsText(t, lockPath, fmt.Sprintf("%d \n", os.Getpid()))
 	if err := held.Release(); err != nil {
 		t.Fatalf("Release = %v, want nil", err)
 	}
-	wantsFolderHolds(t, real, "sub")
+	wantsFolderHolds(t, realDir, "sub")
+}
+
+func TestLockSetTaskWritesID(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "b.md")
+	path := out + suffix
+	pid := os.Getpid()
+
+	held := takeNoClean(t, out)
+	before, err := os.Lstat(path)
+	if err != nil {
+		t.Fatalf("Lstat: %v", err)
+	}
+	if err := held.SetTask("T-7"); err != nil {
+		t.Fatalf("SetTask = %v, want nil", err)
+	}
+	wantsText(t, path, fmt.Sprintf("%d T-7\n", pid))
+	wantsFolderHolds(t, dir, filepath.Base(path))
+	if runtime.GOOS != "windows" {
+		after, err := os.Lstat(path)
+		if err != nil {
+			t.Fatalf("Lstat after SetTask: %v", err)
+		}
+		if os.SameFile(before, after) {
+			t.Fatalf("SetTask rewrote %s in place, want a new file from the rename", path)
+		}
+	}
+
+	if err := held.Release(); err != nil {
+		t.Fatalf("Release = %v, want nil", err)
+	}
+	wantsFolderHolds(t, dir)
+
+	later := takeNoClean(t, out)
+	wantsErr(t, held.SetTask("T-8"), fmt.Sprintf("brief write: lock %s was already released by this call", path))
+	wantsText(t, path, fmt.Sprintf("%d \n", pid))
+	if err := later.Release(); err != nil {
+		t.Fatalf("Release = %v, want nil", err)
+	}
+	wantsFolderHolds(t, dir)
+}
+
+func TestLockRefusesBadTaskID(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "b.md")
+	path := out + suffix
+	pid := os.Getpid()
+
+	held := takeNoClean(t, out)
+	t.Cleanup(func() { _ = held.Release() })
+
+	bad := []string{"", "T 7", "T-7\nx", "T-" + strings.Repeat("7", 298)}
+	for _, id := range bad {
+		wantsErr(t, held.SetTask(id), fmt.Sprintf("brief write: task id %q cannot go in lock %s", id, path))
+		wantsText(t, path, fmt.Sprintf("%d \n", pid))
+		wantsFolderHolds(t, dir, filepath.Base(path))
+	}
+
+	// The id is checked before the owner, so a bad id on a lock this call does
+	// not hold answers with the task-id text, not the mismatch text.
+	body := fmt.Sprintf("%d T-1\n", pid+1)
+	writeText(t, path, body)
+	wantsErr(t, held.SetTask(""), fmt.Sprintf("brief write: task id %q cannot go in lock %s", "", path))
+	wantsText(t, path, body)
 }

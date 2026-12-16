@@ -6,7 +6,7 @@
 // A lock file holds one line: the owner's pid, a space, the task id and a
 // newline. A call takes the lock by writing that line to a temp file in the
 // lock's folder and linking it into place, so the lock never exists with half a
-// line in it. A call with no live owner is refused and left as it is.
+// line in it. A lock with no live owner is refused and left as it is.
 package lock
 
 import (
@@ -17,6 +17,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // suffix names the lock file of an output: the output path plus this suffix.
@@ -27,13 +28,14 @@ const suffix = ".brief-write.lock"
 // call an unbounded read.
 const maxOwnerBytes = 256
 
-// Lock is one held lock file. Release removes it while this call still owns
-// it; after that the handle is spent and can never remove a lock a later call
-// holds.
+// Lock is one held lock file. Release removes it while this call still owns it,
+// and SetTask writes the lock line again while it does; after that the handle is
+// spent and can never touch a lock a later call holds.
 type Lock struct {
 	out      string
 	path     string
 	pid      int
+	task     string
 	released bool
 }
 
@@ -57,21 +59,11 @@ type owner struct {
 // lock this package cannot justify holding.
 func Take(out string) (*Lock, error) {
 	path := out + suffix
-	dir, base := splitRaw(path)
 	pid := os.Getpid()
 
-	tmp, err := os.CreateTemp(dir, "."+base+".*.tmp")
+	tmpName, err := writeTemp(path, fmt.Sprintf("%d \n", pid))
 	if err != nil {
-		return nil, lockErr(path, err)
-	}
-	tmpName := tmp.Name()
-	_, writeErr := fmt.Fprintf(tmp, "%d \n", pid)
-	if closeErr := tmp.Close(); writeErr == nil {
-		writeErr = closeErr
-	}
-	if writeErr != nil {
-		os.Remove(tmpName)
-		return nil, lockErr(path, writeErr)
+		return nil, err
 	}
 
 	linkErr := os.Link(tmpName, path)
@@ -102,10 +94,11 @@ func Take(out string) (*Lock, error) {
 	return nil, fmt.Errorf("brief write: lock %s has no live owner; remove it if no brief write is running", path)
 }
 
-// Release removes the lock file this call holds. It reads the file first and
-// confirms the owner is this call's pid, so a handle whose lock another call
-// took can never remove that call's lock. A Release that fails marks nothing.
-func (l *Lock) Release() error {
+// checkOwned confirms that the lock file this handle names is this call's: not
+// released, readable, and holding this call's pid and task. The task is compared
+// always; before SetTask it is empty, which is what Take wrote. It changes
+// nothing.
+func (l *Lock) checkOwned() error {
 	if l.released {
 		return fmt.Errorf("brief write: lock %s was already released by this call", l.path)
 	}
@@ -116,14 +109,81 @@ func (l *Lock) Release() error {
 	if !held.ok {
 		return fmt.Errorf("brief write: lock %s has no readable owner, not this call (pid %d)", l.path, l.pid)
 	}
-	if held.pid != l.pid {
+	if held.pid != l.pid || held.task != l.task {
 		return fmt.Errorf("brief write: lock %s is held by pid %d, not by this call (pid %d)", l.path, held.pid, l.pid)
+	}
+	return nil
+}
+
+// Release removes the lock file this call holds. It confirms the owner first, so
+// a handle whose lock another call took can never remove that call's lock. A
+// Release that fails marks nothing.
+func (l *Lock) Release() error {
+	if err := l.checkOwned(); err != nil {
+		return err
 	}
 	if err := os.Remove(l.path); err != nil {
 		return lockErr(l.path, err)
 	}
 	l.released = true
 	return nil
+}
+
+// SetTask records id as the task of the lock this call holds, by writing the
+// lock line again and renaming it over the lock, so a reader never sees half a
+// line. A released handle, a lock this call does not hold, and an id the lock
+// line cannot hold each refuse and change nothing.
+func (l *Lock) SetTask(id string) error {
+	if err := checkTaskID(l.path, l.pid, id); err != nil {
+		return err
+	}
+	if err := l.checkOwned(); err != nil {
+		return err
+	}
+	tmpName, err := writeTemp(l.path, fmt.Sprintf("%d %s\n", l.pid, id))
+	if err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, l.path); err != nil {
+		os.Remove(tmpName)
+		return lockErr(l.path, err)
+	}
+	l.task = id
+	return nil
+}
+
+// checkTaskID refuses an id the lock line cannot hold: an empty one, one with
+// whitespace in it, or one that makes the line longer than maxOwnerBytes. Each
+// would write a lock this package reads as no owner, so this call's own Release
+// would refuse to release the lock it just wrote. An id that passes always parses
+// back, since a line of exactly maxOwnerBytes bytes is within the bound.
+func checkTaskID(path string, pid int, id string) error {
+	line := fmt.Sprintf("%d %s\n", pid, id)
+	if id == "" || strings.ContainsFunc(id, unicode.IsSpace) || len(line) > maxOwnerBytes {
+		return fmt.Errorf("brief write: task id %q cannot go in lock %s", id, path)
+	}
+	return nil
+}
+
+// writeTemp writes body to a new temp file ".<lock name>.*.tmp" in the raw folder
+// of the lock path, and returns the temp's name. It leaves no temp file when it
+// fails, and every error names the lock path, as the caller's text expects.
+func writeTemp(path, body string) (string, error) {
+	dir, base := splitRaw(path)
+	tmp, err := os.CreateTemp(dir, "."+base+".*.tmp")
+	if err != nil {
+		return "", lockErr(path, err)
+	}
+	tmpName := tmp.Name()
+	_, writeErr := io.WriteString(tmp, body)
+	if closeErr := tmp.Close(); writeErr == nil {
+		writeErr = closeErr
+	}
+	if writeErr != nil {
+		os.Remove(tmpName)
+		return "", lockErr(path, writeErr)
+	}
+	return tmpName, nil
 }
 
 // readOwner reads the owner of the lock at path. A non-regular file at the path
