@@ -4,8 +4,9 @@ import "slices"
 
 // The merge seams of fakeGit: the merge-land calls in fake_git_test.go's
 // fields, and here the merge-state and adopt calls (MergeState,
-// CarryMergePaths, AbortMerge). fakeGit's fields live in fake_git_test.go,
-// which stays as it is, so the state sits in a map keyed by the fake.
+// CarryMergePaths, SameFiles, AbortMerge). fakeGit's fields live in
+// fake_git_test.go, which stays as it is, so the state sits in a map keyed by
+// the fake.
 
 // fakeMergeCommit is one LandMergeCommit call as the fake saw it.
 type fakeMergeCommit struct {
@@ -18,6 +19,12 @@ type fakeCarry struct {
 	repo, dir, base string
 	unmerged        []string
 	changed         []string
+}
+
+// fakeSame is one SameFiles call as the fake saw it, with a copy of paths.
+type fakeSame struct {
+	repo, dir string
+	paths     []string
 }
 
 // fakeMergeState holds the answers and the recorded calls of the merge calls
@@ -45,6 +52,10 @@ type fakeMergeState struct {
 	// the repo of each call, in order.
 	stateFn    func(repo string) (unmerged, changed, refused []string, err error)
 	stateRepos []string
+	// sameFn answers SameFiles; nil answers no differing path. sameCalls is one
+	// record per call.
+	sameFn    func(repo, dir string, paths []string) ([]string, error)
+	sameCalls []fakeSame
 	// carryErr is CarryMergePaths' error; carries is one record per call.
 	carryErr error
 	carries  []fakeCarry
@@ -130,6 +141,18 @@ func (g *fakeGit) CarryMergePaths(repo, dir, base string, unmerged, changed []st
 		unmerged: slices.Clone(unmerged), changed: slices.Clone(changed),
 	})
 	return m.carryErr
+}
+
+// SameFiles records the call with a copy of paths and answers sameFn, or no
+// differing path.
+func (g *fakeGit) SameFiles(repo, dir string, paths []string) ([]string, error) {
+	g.call("sameFiles")
+	m := g.mergeSeams()
+	m.sameCalls = append(m.sameCalls, fakeSame{repo: repo, dir: dir, paths: slices.Clone(paths)})
+	if m.sameFn != nil {
+		return m.sameFn(repo, dir, paths)
+	}
+	return nil, nil
 }
 
 // AbortMerge records the repo, runs onAbort and answers abortErr.

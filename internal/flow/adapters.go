@@ -81,6 +81,9 @@ type Git interface {
 	// AbortMerge runs git merge --abort in repo and errors when MERGE_HEAD or
 	// any entry is left afterwards.
 	AbortMerge(repo string) error
+	// SameFiles compares each path of the main checkout repo with the worktree
+	// dir and lists the paths that differ; it writes nothing and runs no git.
+	SameFiles(repo, dir string, paths []string) (differ []string, err error)
 	// ResolutionPaths lists the paths a merge resolves: the combined-diff
 	// conflict paths plus every path a fix commit after the merge changed.
 	ResolutionPaths(dir, base, merged string) ([]string, error)
@@ -168,6 +171,9 @@ func (Gitx) CarryMergePaths(repo, dir, base string, unmerged, changed []string) 
 	return gitx.CarryMergePaths(repo, dir, base, unmerged, changed)
 }
 func (Gitx) AbortMerge(repo string) error { return gitx.AbortMerge(repo) }
+func (Gitx) SameFiles(repo, dir string, paths []string) ([]string, error) {
+	return gitx.SameFiles(repo, dir, paths)
+}
 func (Gitx) ResolutionPaths(dir, base, merged string) ([]string, error) {
 	return gitx.ResolutionPaths(dir, base, merged)
 }

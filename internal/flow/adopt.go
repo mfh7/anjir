@@ -44,6 +44,17 @@ func AdoptRefusal(repo, sha string, refused []string) error {
 // under one deadline. One adopter per main checkout runs at a time through the
 // adopt lock, and the lock's expiry is the deadline of the whole adopt.
 //
+// The fence before the abort re-checks the main checkout against the carry: a
+// SameFiles read of the carried paths, then a merge state read, then the
+// cancel, holder and deadline checks, then the abort. The re-check narrows the
+// window a hand edit can fall into but does not close it: a byte edit of a
+// carried path made after its own compare and before git merge --abort is not
+// caught, and the window grows with the paths compared after it and with the
+// merge state read; a list change or an unstaged entry is caught up to the
+// merge state read. An index-only edit of an unmerged path, such as one made
+// with git update-index --cacheinfo, keeps the path unmerged with the same disk
+// bytes and is covered by neither the carry nor the re-check.
+//
 // Every stop before the abort wrote nothing in the main checkout, so it says
 // so and the user can rerun the same line; every stop from the abort on names
 // the worktree that holds the carried merge and the rerun line.
@@ -126,9 +137,32 @@ func (t *taskState) adoptMainMerge(ctx context.Context, d Deps) error {
 		return stopBefore(err.Error())
 	}
 
-	// Step 7: the fence before the only write in the main checkout. A cancel, a
-	// lost claim or a deadline with less than the abort's reserve left stops
-	// here, before git touches the main checkout.
+	// Step 7: the fence before the only write in the main checkout. It opens
+	// with the re-check of the main checkout against the carry: SameFiles
+	// compares the bytes of every carried path, then the merge state read
+	// catches a path staged, unstaged or resolved since that compare. Then a
+	// cancel, a lost claim or a deadline with less than the abort's reserve left
+	// stops here, before git touches the main checkout.
+	//
+	// The replay's own extra paths need no byte check and SameFiles does not
+	// read them: such a path sits in no status entry of main, so main holds it
+	// at HEAD's state in index and disk. A later edit of it in main either
+	// stages it, which moves it into the changed list, or leaves it unstaged,
+	// which makes it a refused entry; the merge state read below catches both.
+	differ, err := d.Git.SameFiles(repo, t.dir, slices.Concat(unmerged, changed))
+	if err != nil {
+		return stopBefore(fmt.Sprintf("compare the carried paths with %s before the abort: %v", repo, err))
+	}
+	if len(differ) > 0 {
+		return stopBefore(fmt.Sprintf("the main checkout %s changed since the carry: %s", repo, strings.Join(differ, ", ")))
+	}
+	againUnmerged, againChanged, againRefused, err := d.Git.MergeState(repo)
+	if err != nil {
+		return stopBefore(fmt.Sprintf("read the merge state of %s before the abort: %v", repo, err))
+	}
+	if moved := changedSinceCarry(unmerged, changed, againUnmerged, againChanged, againRefused); len(moved) > 0 {
+		return stopBefore(fmt.Sprintf("the main checkout %s changed since the carry: %s", repo, strings.Join(moved, ", ")))
+	}
 	if err := ctx.Err(); err != nil {
 		return stopBefore(fmt.Sprintf("cancelled before the abort: %v", err))
 	}
@@ -153,6 +187,42 @@ func (t *taskState) adoptMainMerge(ctx context.Context, d Deps) error {
 		return stopAfter(err.Error())
 	}
 	return nil
+}
+
+// changedSinceCarry compares a fresh merge state read of the main checkout
+// with the carried lists and names what changed: every refused entry as the
+// read gave it, then each path that sits in exactly one of the two unmerged
+// lists or in exactly one of the two changed lists, sorted and each path once.
+// The lists compare as sets, so the same paths in another order do not differ,
+// and a path that moved from unmerged to changed is named once.
+func changedSinceCarry(unmerged, changed, nowUnmerged, nowChanged, refused []string) []string {
+	var moved []string
+	for _, pair := range [][2][]string{{unmerged, nowUnmerged}, {changed, nowChanged}} {
+		moved = append(moved, oneSide(pair[0], pair[1])...)
+	}
+	slices.Sort(moved)
+	return append(slices.Clone(refused), slices.Compact(moved)...)
+}
+
+// oneSide lists the paths that sit in exactly one of a and b.
+func oneSide(a, b []string) []string {
+	inA := make(map[string]bool, len(a))
+	for _, path := range a {
+		inA[path] = true
+	}
+	inB := make(map[string]bool, len(b))
+	for _, path := range b {
+		inB[path] = true
+	}
+	var out []string
+	for _, paths := range [][]string{a, b} {
+		for _, path := range paths {
+			if inA[path] != inB[path] {
+				out = append(out, path)
+			}
+		}
+	}
+	return out
 }
 
 // adoptAborted reports whether events hold the dispatch line an adopt records
