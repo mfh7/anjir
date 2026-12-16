@@ -128,12 +128,12 @@ func UnmergedPathsText(paths []string) string {
 	return fmt.Sprintf("%s, and %d more", strings.Join(paths[:unmergedPathsShown], ", "), len(paths)-unmergedPathsShown)
 }
 
-// MergeHead reads MERGE_HEAD in dir's git directory. Absent is ("", false,
-// nil); a single sha is (sha, true, nil); several lines, as an octopus merge
-// leaves them, is ("", true, nil). The path comes from git and the file itself
-// is read directly: it is one small local file, not a git command that could
-// hang.
-func MergeHead(dir string) (string, bool, error) {
+// mergeHeadRaw reads MERGE_HEAD in dir's git directory as raw bytes, so a
+// caller that compares snapshots keeps an octopus merge's several lines as
+// they are. Absent is ("", false, nil). The path comes from git and the file
+// itself is read directly: it is one small local file, not a git command that
+// could hang.
+func mergeHeadRaw(dir string) (string, bool, error) {
 	path, err := runMerge(dir, "rev-parse", "--git-path", "MERGE_HEAD")
 	if err != nil {
 		return "", false, err
@@ -148,8 +148,19 @@ func MergeHead(dir string) (string, bool, error) {
 		}
 		return "", false, fmt.Errorf("read MERGE_HEAD: %w", err)
 	}
+	return string(data), true, nil
+}
+
+// MergeHead reads MERGE_HEAD in dir's git directory. Absent is ("", false,
+// nil); a single sha is (sha, true, nil); several lines, as an octopus merge
+// leaves them, is ("", true, nil).
+func MergeHead(dir string) (string, bool, error) {
+	data, present, err := mergeHeadRaw(dir)
+	if err != nil || !present {
+		return "", present, err
+	}
 	var lines []string
-	for line := range strings.SplitSeq(string(data), "\n") {
+	for line := range strings.SplitSeq(data, "\n") {
 		if line = strings.TrimSpace(line); line != "" {
 			lines = append(lines, line)
 		}
