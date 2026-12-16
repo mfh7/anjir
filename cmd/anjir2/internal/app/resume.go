@@ -41,6 +41,9 @@ func (a *App) Resume(ctx context.Context, repo, id string) (string, error) {
 		return "", err
 	}
 	defer l.Close()
+	if err := refuseBriefTask(l, id); err != nil {
+		return id, err
+	}
 
 	hc := a.herdrClient(repo)
 	d, err := a.flowDeps(l, repo, p, hc)

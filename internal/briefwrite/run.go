@@ -103,19 +103,24 @@ func Run(ctx context.Context, d Deps, repo string, lane Lane, seat PromptSeat, r
 	// The kind is stored first, so a task that stops at any later step still
 	// reads as a brief task. The pane starts in the worktree, so a path relative
 	// to the caller's folder would name another file there or none at all. Out
-	// stays as the caller gave it: every step that reads it runs in the caller's
-	// process.
+	// stays as the caller gave it for every step of this process; the stored
+	// output is absolute, because Abandon takes its lock from another folder.
+	// It is joined as raw text, never cleaned, so it names the lock Take made.
 	absReq, err := absInputs(req)
 	if err != nil {
 		return Result{ID: id}, stop(ctx, d, id, seatRun{}, err)
 	}
+	absOut, err := rawAbs(req.Out)
+	if err != nil {
+		return Result{ID: id}, stop(ctx, d, id, seatRun{}, err)
+	}
 	stored, err := json.Marshal(storedRequest{
-		Kind:  "brief-write",
+		Kind:  storedKind,
 		Mode:  string(absReq.Mode),
 		From:  absReq.From,
 		Brief: absReq.Brief,
 		Fix:   absReq.Fix,
-		Out:   absReq.Out,
+		Out:   absOut,
 	})
 	if err != nil {
 		return Result{ID: id}, stop(ctx, d, id, seatRun{}, err)
@@ -270,6 +275,9 @@ func finish(ctx context.Context, d Deps, repo, id string, req Request, in Inputs
 	scratchErr = scratch.Remove(repo, id)
 	return res, errors.Join(paneErr, worktreeErr, scratchErr)
 }
+
+// storedKind is the kind of a brief-writing call's stored request.
+const storedKind = "brief-write"
 
 // storedRequest is the request a brief-writing call stores on its task. Its
 // kind marks the task as a brief-writing call, so resume and continue can refuse

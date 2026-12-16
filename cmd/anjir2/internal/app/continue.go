@@ -34,6 +34,9 @@ func (a *App) Continue(ctx context.Context, repo, id string, dryRun bool, lane f
 		return err
 	}
 	defer l.Close()
+	if err := refuseBriefTask(l, id); err != nil {
+		return err
+	}
 
 	// A continue starts a run of its own, with its own fallback notice and its
 	// own --quota-ok answer; a dry run changes nothing, so it starts none of

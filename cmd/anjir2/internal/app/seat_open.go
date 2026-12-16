@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/handseat"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
+	"github.com/mfh7/anjir/v2/internal/briefwrite"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/gitx"
@@ -277,8 +279,15 @@ func (a *App) closeHandRuns(l *ledger.Ledger, repo string, t ledger.Task) (bool,
 }
 
 // closeTask is Close's work: end the hand runs a close may end, then close the
-// task as before. A done task with a running hand run stays done.
+// task as before. A done task with a running hand run stays done. A blank
+// reason is refused before anything changes. An open or working
+// brief-writing task goes through its output's lock first
+// (briefwrite.Abandon): a live call refuses the close, and a task its dead
+// client left working is stopped, so it can be closed; its output stays.
 func (a *App) closeTask(repo, taskID, reason string) error {
+	if strings.TrimSpace(reason) == "" {
+		return errors.New("close: reason is empty")
+	}
 	l, err := ledgerFor(repo)
 	if err != nil {
 		return err
@@ -287,6 +296,12 @@ func (a *App) closeTask(repo, taskID, reason string) error {
 	t, err := l.Task(taskID)
 	if err != nil {
 		return err
+	}
+	if t.Status == "open" || t.Status == "working" {
+		// Abandon ends every running run, so no hand run is left for below.
+		if err := briefwrite.Abandon(l, taskID, reason); err != nil {
+			return err
+		}
 	}
 	done, err := a.closeHandRuns(l, repo, t)
 	if err != nil {

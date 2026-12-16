@@ -172,6 +172,11 @@ func TestRunResolvesRelativeInputs(t *testing.T) {
 			req:  Request{Mode: ModeFix, Brief: "brief.md", Fix: "fixes.md", Out: "brief.md"},
 			keys: []string{"brief", "fix"},
 		},
+		{
+			name: "out through a link and dot-dot",
+			req:  Request{Mode: ModeNew, From: "note.md", Out: "link/../b.md"},
+			keys: []string{"from"},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -183,6 +188,10 @@ func TestRunResolvesRelativeInputs(t *testing.T) {
 			writeInputFile(t, caller, "note.md", "note\n")
 			writeInputFile(t, caller, "brief.md", "old brief\n")
 			writeInputFile(t, caller, "fixes.md", "fix it\n")
+			if err := os.MkdirAll(filepath.Join(caller, "sub", "inner"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			symlink(t, caller, "link", filepath.Join(caller, "sub", "inner"))
 			t.Chdir(caller)
 
 			in, err := Read(tc.req, answeredLookup)
@@ -193,12 +202,15 @@ func TestRunResolvesRelativeInputs(t *testing.T) {
 				t.Fatalf("Run: %v", err)
 			}
 			stored, _ := w.request("T-1")
-			if got := stored["out"]; got != tc.req.Out {
-				t.Errorf("stored out = %v, want %q as given", got, tc.req.Out)
-			}
 			wantDir, err := filepath.EvalSymlinks(caller)
 			if err != nil {
 				t.Fatalf("EvalSymlinks(%s): %v", caller, err)
+			}
+			// The output is stored absolute and uncleaned, the working folder
+			// joined to the raw out, so Abandon takes the lock this call took.
+			cwd, err := os.Getwd()
+			if want := cwd + string(os.PathSeparator) + tc.req.Out; err != nil || stored["out"] != want {
+				t.Errorf("stored out = %v (%v), want %q", stored["out"], err, want)
 			}
 			promptText := w.herdr.argv[len(w.herdr.argv)-1]
 			for _, key := range tc.keys {
