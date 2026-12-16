@@ -47,6 +47,19 @@ func TestUsageNamesBriefCheck(t *testing.T) {
 	}
 }
 
+// TestUsageNamesBriefWrite: the usage text has the brief write line and its
+// fix-mode continuation line.
+func TestUsageNamesBriefWrite(t *testing.T) {
+	for _, want := range []string{
+		"\n  brief write --from <file> --out <file>   write a new brief on the brief-writer seat's lane",
+		"\n                             --fix <D-n|file> --brief <file> --out <file>: one fix round of a brief",
+	} {
+		if !strings.Contains(usage, want) {
+			t.Errorf("usage lacks %q:\n%s", want, usage)
+		}
+	}
+}
+
 // TestUsageListsEveryCommand: every key of the full command table, including
 // the commands that other files register in init(), starts a usage line. A
 // command added later without a usage line fails here.

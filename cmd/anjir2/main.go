@@ -151,6 +151,8 @@ Commands:
   handoff show --seat manager|architect   print the stored handoff
   brief check [--review] <file>   check a brief before its launch: Brief questions, Gap checks, its one anjir2 run line, scope, required tests, pins, diff form; exit 1 on a finding
                              --review: when nothing failed, also run the launch line with --brief-only (one brief-reviewer model run) and report its verdict
+  brief write --from <file> --out <file>   write a new brief on the brief-writer seat's lane, from a design note or facts file
+                             --fix <D-n|file> --brief <file> --out <file>: one fix round of a brief; --out may equal --brief to rewrite it in place
   event manager-turn|session-start|pre-tool-use|user-prompt   Claude Code hook (stdin JSON); not for hand use
   version                    print the version (also --version)
 `

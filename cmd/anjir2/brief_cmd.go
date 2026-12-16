@@ -17,7 +17,9 @@ func init() {
 	commands["brief"] = cmdBrief
 }
 
-const briefUsage = "usage: anjir2 brief check [--review] <file>"
+const briefUsage = "usage: anjir2 brief check [--review] <file>\n" +
+	"       anjir2 brief write --from <file> --out <file>\n" +
+	"       anjir2 brief write --fix <D-n|file> --brief <file> --out <file>"
 
 // markActivity records what the check checks for the board while it runs; a
 // test replaces it.
@@ -30,6 +32,9 @@ var markActivity = app.MarkActivity
 // --review it then runs the launch line as a brief-only task
 // (briefReviewLine): the one model run, task and worktree the check makes.
 func cmdBrief(ctx context.Context, args []string) error {
+	if len(args) > 0 && args[0] == "write" {
+		return cmdBriefWrite(ctx, args[1:])
+	}
 	review := len(args) == 3 && args[1] == "--review"
 	if review {
 		args = []string{args[0], args[2]}
