@@ -51,9 +51,12 @@ func AdoptRefusal(repo, sha string, refused []string) error {
 // carried path made after its own compare and before git merge --abort is not
 // caught, and the window grows with the paths compared after it and with the
 // merge state read; a list change or an unstaged entry is caught up to the
-// merge state read. An index-only edit of an unmerged path, such as one made
-// with git update-index --cacheinfo, keeps the path unmerged with the same disk
-// bytes and is covered by neither the carry nor the re-check.
+// merge state read. An index-only edit that rewrites a conflict stage of an
+// unmerged path, such as one made with git update-index --index-info, keeps
+// the path unmerged with the same disk bytes and is covered by neither the
+// carry nor the re-check. An edit that writes a stage-0 entry instead, such as
+// one made with git update-index --cacheinfo, ends the conflict and so is a
+// list change or an unstaged entry.
 //
 // Every stop before the abort wrote nothing in the main checkout, so it says
 // so and the user can rerun the same line; every stop from the abort on names

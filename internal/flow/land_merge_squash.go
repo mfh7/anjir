@@ -10,13 +10,15 @@ import (
 
 // landSquashMerge lands a merge task in the project's squash style: the ticket
 // lands as its usual squash commit, and one record commit follows whose parents
-// are that squash commit and the merged sha, so first parents still show a
-// single squash commit naming the ticket. tree is the tree the proof or the
-// merge test accepted; every stop goes through t.fail and keeps the worktree.
+// are that squash commit and the merged sha, so the first-parent line shows the
+// squash commit and then the record commit on top of it, both naming the
+// ticket. tree is the tree the proof or the merge test accepted; every stop
+// goes through t.fail and keeps the worktree.
 //
 // It reads the base tree first: when it already holds tree, the squash commit
 // is on the base (a crash between the two commits, or a merge that changes no
-// file) and only the record commit is made.
+// file) and only the record commit is made, with the base head as its first
+// parent.
 func (t *taskState) landSquashMerge(ctx context.Context, d Deps, message, verifiedSHA, baseHead, tree string) (testedTree, landedSHA string, err error) {
 	baseTree, err := d.Git.TreeOf(t.repo, baseHead)
 	if err != nil {

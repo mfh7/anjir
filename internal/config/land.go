@@ -16,8 +16,9 @@ const (
 
 // The merge styles. Merge lands a merge task as one merge commit on the base;
 // squash lands the task's usual squash commit and then one record commit whose
-// parents are that squash commit and the merged sha, so first parents still
-// show a single squash commit naming the task.
+// parents are that squash commit and the merged sha, so the first-parent line
+// shows the squash commit and then the record commit on top of it, both naming
+// the task.
 const (
 	MergeStyleMerge  = "merge"
 	MergeStyleSquash = "squash"
