@@ -123,6 +123,9 @@ type reviewStep struct {
 	// split is the split review the cap pick chose: its two parts and the
 	// larger one's changed lines; nil means a single read of the whole diff.
 	split *reviewSplit
+	// readOnly is the state the round started from, shared by the lanes of one
+	// reviewLanes round; nil means each reviewer call reads its own.
+	readOnly *readOnlyBase
 }
 
 // verdict is the reviewer's parsed final line. text is the reviewer's whole
@@ -282,6 +285,10 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 	// A reviewer seat with a Claude profile starts like the writer, so the
 	// provider-error read below searches that profile first.
 	argv = withWriterScratch(argv, scratchDir, lane.Harness, home)
+	start, err := d.roundStart(s)
+	if err != nil {
+		return stop(fmt.Sprintf("check the worktree before the review: %v", err), outside(err))
+	}
 	pane, err := d.Herdr.NewPane(ctx, s.dir)
 	if err != nil {
 		return stop(fmt.Sprintf("open reviewer pane: %v", err), outside(err))
@@ -336,13 +343,8 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 	}
 	// The reviewer is read-only by prompt only, so check it. Whatever it left in
 	// the worktree would be committed by the fix round and landed.
-	clean, cerr := d.Git.Clean(s.dir)
-	if cerr != nil {
-		return stop(fmt.Sprintf("check the worktree after the review: %v", cerr), outside(cerr))
-	}
-	if !clean {
-		err := errors.New(d.changedAfterReport(s.dir))
-		return stop(err.Error(), err)
+	if reason, cause := d.checkReadOnly(s.dir, start); cause != nil {
+		return stop(reason, cause)
 	}
 	kind := round.verdictKind
 	if kind == "" {
@@ -405,21 +407,11 @@ func (d Deps) reviewerHome(s reviewStep) (string, string, error) {
 // not who wrote them: the writer's pane may still be open, and a writer that
 // waits on its own background command can write while the reviewer works.
 func (d Deps) changedAfterReport(dir string) string {
-	const rest = "; the flow cannot tell the writer from the reviewer, and a review must be read-only"
 	files, err := d.Git.DirtyFiles(dir)
 	if err != nil {
-		return "the worktree changed after the report" + rest + " (listing the paths failed: " + err.Error() + ")"
+		return "the worktree changed after the report" + changedRest + " (listing the paths failed: " + err.Error() + ")"
 	}
-	if len(files) == 0 {
-		return "the worktree changed after the report (no path listed)" + rest
-	}
-	named := files
-	more := ""
-	if len(named) > checkoutNamedFiles {
-		more = fmt.Sprintf(", and %d more", len(named)-checkoutNamedFiles)
-		named = named[:checkoutNamedFiles]
-	}
-	return "the worktree changed after the report (" + strings.Join(named, ", ") + more + ")" + rest
+	return changedReason(files)
 }
 
 // stopReview is the failure exit of the review step. It finalizes the

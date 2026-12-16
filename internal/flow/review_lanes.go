@@ -47,6 +47,9 @@ func (d Deps) leaveBlockedLane(ctx context.Context, s reviewStep, rev seat, pb p
 // ends holding the lane that reviewed, for the checkpoint and the verification
 // (D-223).
 func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewStep) (verdict, error), kind string) (verdict, error) {
+	// One start state for the round: a lane that left without a check sets no baseline.
+	s.readOnly = &readOnlyBase{}
+	defer func() { s.readOnly = nil }()
 	lanes := append([]Lane{s.req.Reviewer}, s.req.ReviewerAlts...)
 	blocks, namedBlock, namedBlocked, cleared := d.laneBlocks(ctx, s.id, lanes, s.req.ReviewerNamed)
 	blocked, _ := partitionLanes(lanes, blocks)
