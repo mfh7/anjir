@@ -115,6 +115,23 @@ func TestUsageListsSizeOK(t *testing.T) {
 	}
 }
 
+// TestUsageNamesMerge: the help flag list names --merge, and the run usage
+// line carries [--merge <rev>] once, after [--brief-only].
+func TestUsageNamesMerge(t *testing.T) {
+	const help = "                             --merge <rev>  merge that commit"
+	if n := strings.Count(usage, help); n != 1 {
+		t.Errorf("usage has %d of %q, want 1", n, help)
+	}
+	if n := strings.Count(runUsageLine, "[--merge <rev>]"); n != 1 {
+		t.Errorf("run usage line has %d of [--merge <rev>], want 1: %s", n, runUsageLine)
+	}
+	brief := strings.Index(runUsageLine, "[--brief-only]")
+	merge := strings.Index(runUsageLine, "[--merge <rev>]")
+	if brief < 0 || merge < 0 || merge < brief {
+		t.Errorf("run usage line = %q, want [--merge <rev>] after [--brief-only]", runUsageLine)
+	}
+}
+
 // TestUsageListsContinueQuotaOK: the continue line names --quota-ok after
 // --decision, so the continue's own answer is listed.
 func TestUsageListsContinueQuotaOK(t *testing.T) {

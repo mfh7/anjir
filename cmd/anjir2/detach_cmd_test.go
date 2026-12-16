@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -221,6 +223,176 @@ func TestRunDetachRefusesBeforeStart(t *testing.T) {
 
 // TestRunDetachChildExitCode: a child that stopped before registering gives
 // its exit code, and execute prints nothing more.
+// TestRunMergeFlagRefusals: a supplied --merge is refused before any app run,
+// detach or task row for each bad input, tier and brief-only, with a line that
+// names the input or cause. A line without --merge still reaches the old
+// request with an empty MergeSHA.
+func TestRunMergeFlagRefusals(t *testing.T) {
+	repo := initRepo(t)
+	writeProject(t, repo, "true", t.TempDir())
+	t.Chdir(repo)
+	run := withRunApp(t)
+	det := withDetach(t)
+
+	cases := []struct {
+		name string
+		args []string
+		want []string
+	}{
+		{"empty value", []string{"work", "--merge="}, []string{"--merge", "revision"}},
+		{"blank value", []string{"work", "--merge", "  "}, []string{"--merge", "revision"}},
+		{"bare flag", []string{"work", "--merge"}, []string{"flag needs an argument"}},
+		{"option shaped -x", []string{"work", "--merge", "-x"}, []string{"-x", "option"}},
+		{"option shaped --all", []string{"work", "--merge", "--all"}, []string{"--all", "option"}},
+		{"unknown rev", []string{"work", "--merge", "nosuch"}, []string{"nosuch", "names no commit"}},
+		{"tree rev", []string{"work", "--merge", "HEAD^{tree}"}, []string{"HEAD^{tree}", "names no commit"}},
+		{"reviewed tier", []string{"work", "--merge", "main", "--tier", "reviewed"}, []string{"--merge", "one-shot", "reviewed"}},
+		{"spec tier", []string{"work", "--merge", "main", "--tier", "spec"}, []string{"--merge", "one-shot", "spec"}},
+		{"facts reviewed", []string{"work", "--merge", "main", "--facts", "review"}, []string{"--merge", "one-shot", "reviewed"}},
+		{"facts spec", []string{"work", "--merge", "main", "--facts", "multi-session"}, []string{"--merge", "one-shot", "spec"}},
+		{"brief only", []string{"work", "--merge", "main", "--brief-only"}, []string{"--merge", "--brief-only"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := cmdRun(context.Background(), tc.args)
+			if err == nil {
+				t.Fatalf("cmdRun(%q) = nil, want a refusal", tc.args)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q lacks %q", err, want)
+				}
+			}
+			if run.req.Prompt != "" {
+				t.Errorf("the run App got %q, want no run", run.req.Prompt)
+			}
+			if det.starts != 0 {
+				t.Errorf("detach starts = %d, want none", det.starts)
+			}
+		})
+	}
+	// The refusals are distinct lines, not one catch-all text.
+	tiers := map[string]bool{
+		mustErrText(t, []string{"work", "--merge", "main", "--tier", "reviewed"}): true,
+		mustErrText(t, []string{"work", "--merge", "main", "--tier", "spec"}):     true,
+		mustErrText(t, []string{"work", "--merge", "main", "--brief-only"}):       true,
+	}
+	if len(tiers) != 3 {
+		t.Errorf("tier and brief-only refusals = %v, want three distinct lines", tiers)
+	}
+
+	if err := cmdRun(context.Background(), []string{"work"}); err != nil {
+		t.Fatalf("cmdRun(work): %v", err)
+	}
+	if run.req.Prompt != "work" || run.req.MergeSHA != "" {
+		t.Fatalf("no-merge request = prompt %q, merge %q; want work and an empty merge", run.req.Prompt, run.req.MergeSHA)
+	}
+}
+
+// mustErrText returns the error cmdRun gives for words, failing when it gives
+// none.
+func mustErrText(t *testing.T, words []string) string {
+	t.Helper()
+	err := cmdRun(context.Background(), words)
+	if err == nil {
+		t.Fatalf("cmdRun(%q) = nil, want an error", words)
+	}
+	return err.Error()
+}
+
+// TestRunMergeRefusesBlob: a file literally named f^{commit} makes HEAD:f read
+// as that path, so the first read gives a blob id and the second refuses it.
+// The refusal names the revision, inline and detached, and starts nothing.
+func TestRunMergeRefusesBlob(t *testing.T) {
+	for _, detached := range []bool{false, true} {
+		name := "inline"
+		if detached {
+			name = "detached"
+		}
+		t.Run(name, func(t *testing.T) {
+			repo := initRepo(t)
+			writeProject(t, repo, "true", t.TempDir())
+			if err := os.WriteFile(filepath.Join(repo, "f^{commit}"), []byte("x\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			git(t, repo, "add", "-A")
+			git(t, repo, "commit", "-m", "blob")
+			t.Chdir(repo)
+			run := withRunApp(t)
+			det := withDetach(t)
+			args := []string{"work", "--merge", "HEAD:f"}
+			if detached {
+				args = append(args, "--detach")
+			}
+			err := cmdRun(context.Background(), args)
+			if err == nil {
+				t.Fatalf("cmdRun(%q) = nil, want the no-commit refusal", args)
+			}
+			for _, want := range []string{"HEAD:f", "names no commit"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q lacks %q", err, want)
+				}
+			}
+			if run.req.Prompt != "" {
+				t.Errorf("the run App got %q, want no run", run.req.Prompt)
+			}
+			if det.starts != 0 {
+				t.Errorf("detach starts = %d, want none", det.starts)
+			}
+			if _, statErr := os.Stat(filepath.Join(repo, ".anjir2", "ledger.db")); !os.IsNotExist(statErr) {
+				t.Errorf("a refused blob created a ledger: %v", statErr)
+			}
+		})
+	}
+}
+
+// TestRunMergeDetachSHA: the detached child gets the resolved full sha, never
+// the symbolic revision, and re-resolves it to the same MergeSHA without a
+// second detach.
+func TestRunMergeDetachSHA(t *testing.T) {
+	repo := initRepo(t)
+	writeProject(t, repo, "true", t.TempDir())
+	sha := gitSHA(t, repo)
+	t.Chdir(repo)
+	det := withDetach(t)
+	withRunApp(t)
+
+	if err := cmdRun(context.Background(), []string{"work", "--detach", "--merge", "main"}); err != nil {
+		t.Fatalf("cmdRun: %v", err)
+	}
+	if det.starts != 1 {
+		t.Fatalf("detach starts = %d, want 1", det.starts)
+	}
+	var got []string
+	for _, arg := range det.argv {
+		if strings.HasPrefix(arg, "--merge=") {
+			got = append(got, arg)
+		}
+	}
+	if !slices.Equal(got, []string{"--merge=" + sha}) {
+		t.Fatalf("child merge flags = %q, want --merge=%s", got, sha)
+	}
+	for _, arg := range det.argv {
+		if arg == "main" {
+			t.Errorf("child argv %q carries the symbolic revision", det.argv)
+		}
+	}
+	if hasDetachFlag(det.argv) {
+		t.Errorf("child argv %q carries a detach flag", det.argv)
+	}
+
+	child := withRunApp(t)
+	if err := cmdRun(context.Background(), det.argv[1:]); err != nil {
+		t.Fatalf("child cmdRun(%q): %v", det.argv[1:], err)
+	}
+	if child.req.MergeSHA != sha {
+		t.Fatalf("child MergeSHA = %q, want %q", child.req.MergeSHA, sha)
+	}
+	if det.starts != 1 {
+		t.Errorf("detach starts = %d after the child, want 1", det.starts)
+	}
+}
+
 func TestRunDetachChildExitCode(t *testing.T) {
 	repo := initRepo(t)
 	t.Chdir(repo)

@@ -81,6 +81,130 @@ func TestRunDirtyRepoErrorListsFiles(t *testing.T) {
 	}
 }
 
+// writeMergeHead writes content to repo's MERGE_HEAD, the file a merge leaves
+// in the git directory, and returns its path.
+func writeMergeHead(t *testing.T, repo, content string) string {
+	t.Helper()
+	path := filepath.Join(repo, ".git", "MERGE_HEAD")
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// TestRunMergeHeadBeforeDirty: a merge request on a checkout that is already
+// merging is refused with the abort-and-rerun line before the dirty list, and
+// MERGE_HEAD stays for the user to abort. A request without MergeSHA keeps the
+// old dirty line, byte for byte.
+func TestRunMergeHeadBeforeDirty(t *testing.T) {
+	mergeReq := func(sha string) flow.Request {
+		return flow.Request{Title: "Dirty", Prompt: "work", Harness: "pi", MergeSHA: sha}
+	}
+
+	t.Run("dirty mid-merge", func(t *testing.T) {
+		isolateSessions(t)
+		a, _, repo := readyRepo(t)
+		if err := os.WriteFile(filepath.Join(repo, "f1.txt"), []byte("x\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		sha := git(t, repo, "rev-parse", "HEAD")
+		content := sha + "\n"
+		path := writeMergeHead(t, repo, content)
+
+		_, err := a.Run(context.Background(), repo, mergeReq(sha))
+		if err == nil {
+			t.Fatal("Run on a mid-merge checkout succeeded")
+		}
+		for _, want := range []string{"git merge --abort", "anjir2 run --merge " + sha, "clean checkout"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error %q lacks %q", err, want)
+			}
+		}
+		if strings.Contains(err.Error(), "is not clean") {
+			t.Errorf("error %q is the dirty line, want the merge-head refusal", err)
+		}
+		if got, readErr := os.ReadFile(path); readErr != nil || string(got) != content {
+			t.Errorf("MERGE_HEAD = %q, %v; want %q in place", got, readErr, content)
+		}
+		if tasks, listErr := a.List(repo); listErr != nil || len(tasks) != 0 {
+			t.Fatalf("tasks after a refused run = %+v, %v; want none", tasks, listErr)
+		}
+	})
+
+	t.Run("multi-line MERGE_HEAD", func(t *testing.T) {
+		isolateSessions(t)
+		a, _, repo := readyRepo(t)
+		sha := git(t, repo, "rev-parse", "HEAD")
+		writeMergeHead(t, repo, sha+"\n"+sha+"\n")
+		_, err := a.Run(context.Background(), repo, mergeReq(sha))
+		if err == nil || !strings.Contains(err.Error(), "git merge --abort") {
+			t.Fatalf("Run error = %v, want the merge-head refusal", err)
+		}
+	})
+
+	t.Run("read error", func(t *testing.T) {
+		isolateSessions(t)
+		a, _, repo := readyRepo(t)
+		sha := git(t, repo, "rev-parse", "HEAD")
+		if err := os.Mkdir(filepath.Join(repo, ".git", "MERGE_HEAD"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		_, err := a.Run(context.Background(), repo, mergeReq(sha))
+		if err == nil || !strings.Contains(err.Error(), "read MERGE_HEAD") {
+			t.Fatalf("Run error = %v, want the MERGE_HEAD read error", err)
+		}
+	})
+
+	t.Run("no merge request", func(t *testing.T) {
+		isolateSessions(t)
+		a, _, repo := readyRepo(t)
+		if err := os.WriteFile(filepath.Join(repo, "f1.txt"), []byte("x\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, first := a.Run(context.Background(), repo, flow.Request{Title: "Dirty", Prompt: "work", Harness: "pi"})
+		if first == nil {
+			t.Fatal("Run on a dirty repo succeeded")
+		}
+		writeMergeHead(t, repo, git(t, repo, "rev-parse", "HEAD")+"\n")
+		_, second := a.Run(context.Background(), repo, flow.Request{Title: "Dirty", Prompt: "work", Harness: "pi"})
+		if second == nil {
+			t.Fatal("Run on a dirty repo with MERGE_HEAD succeeded")
+		}
+		if first.Error() != second.Error() {
+			t.Errorf("dirty line changed from %q to %q; want the same bytes", first, second)
+		}
+		if !strings.Contains(first.Error(), "is not clean") {
+			t.Errorf("error %q is not the dirty line", first)
+		}
+	})
+
+	t.Run("apply mode", func(t *testing.T) {
+		isolateSessions(t)
+		a, _, repo := readyRepo(t)
+		p := filepath.Join(repo, ".anjir2", "project.toml")
+		data, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, append(data, []byte("\n[land]\nmode = \"apply\"\n")...), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		commitAll(t, repo, "apply mode")
+		sha := git(t, repo, "rev-parse", "HEAD")
+
+		_, err = a.Run(context.Background(), repo, mergeReq(sha))
+		if err == nil {
+			t.Fatal("Run of a merge in apply mode succeeded")
+		}
+		if want := "run: merge cannot run in apply mode, which commits nothing in the worktree"; err.Error() != want {
+			t.Fatalf("error = %q, want %q before any lane question", err, want)
+		}
+		if tasks, listErr := a.List(repo); listErr != nil || len(tasks) != 0 {
+			t.Fatalf("tasks after a refused run = %+v, %v; want none", tasks, listErr)
+		}
+	})
+}
+
 func TestRunDirtyRepoExactlyFiveFilesHasNoMore(t *testing.T) {
 	isolateSessions(t)
 	a, _, repo := readyRepo(t)

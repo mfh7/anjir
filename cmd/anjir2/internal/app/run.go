@@ -14,6 +14,7 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/scopecheck"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
+	"github.com/mfh7/anjir/v2/internal/gitx"
 	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
@@ -21,6 +22,13 @@ import (
 // architectFeedInterval is how often the run process feeds the architect pane.
 // Tests may shorten this.
 var architectFeedInterval = 3 * time.Second
+
+// mergeHeadRefusal is the refusal of a merge request on a checkout that is
+// already merging. The user aborts that merge by hand and reissues the run
+// with the resolved sha from a clean checkout.
+func mergeHeadRefusal(repo, sha string) error {
+	return fmt.Errorf("repo %s is mid-merge (MERGE_HEAD is present): run git merge --abort there, then run anjir2 run --merge %s \"<task>\" from a clean checkout", repo, sha)
+}
 
 // Run drives one task through its tier. It loads the project config, fills
 // the worker lane (and for the reviewed tier the reviewer lane) from the
@@ -124,6 +132,24 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 	if pane := os.Getenv("HERDR_PANE_ID"); pane != "" && !req.BriefOnly {
 		if err := a.adoptManagerPane(ctx, hc, l, repo, pane); err != nil {
 			return "", err
+		}
+	}
+
+	// A merge request needs a checkout that is neither in apply mode nor already
+	// merging. Apply mode commits nothing in the worktree, so it is refused here
+	// before a lane question. A present MERGE_HEAD is refused before the dirty
+	// list, so the user sees what to abort instead of the changed files it
+	// leaves; run never aborts it or writes in the main checkout.
+	if req.MergeSHA != "" {
+		if p.Land.Mode == config.LandApply {
+			return "", errors.New("run: merge cannot run in apply mode, which commits nothing in the worktree")
+		}
+		_, present, err := gitx.MergeHead(repo)
+		if err != nil {
+			return "", err
+		}
+		if present {
+			return "", mergeHeadRefusal(repo, req.MergeSHA)
 		}
 	}
 

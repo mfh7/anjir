@@ -54,6 +54,27 @@ func TestBriefReviewArgs(t *testing.T) {
 	}
 }
 
+// TestBriefReviewArgsDropMerge: the review's brief-only run leaves out
+// --merge: the flow refuses a merge with --brief-only, and the merge belongs to
+// the real launch only.
+func TestBriefReviewArgsDropMerge(t *testing.T) {
+	words := []string{"$(cat /x)", "--scope", "a.go", "--merge", "feature", "--harness", "pi"}
+	got, err := briefReviewArgs(words, "/x", "the brief")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"--harness=pi", "--scope=a.go",
+		"--brief-only", "--no-board", "--no-watchdog", "--no-notify", "--", "the brief"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("args = %q, want %q", got, want)
+	}
+	for _, arg := range got {
+		if strings.HasPrefix(arg, "--merge") {
+			t.Errorf("review args %q carry %q", got, arg)
+		}
+	}
+}
+
 // fakeReview replaces the review run: it records the args, writes the given
 // verdict and status for a new task in the repository's ledger and returns its
 // ID, or returns runErr with no task when verdict is "-". It stores no pass.

@@ -15,6 +15,7 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/term"
 	"github.com/mfh7/anjir/v2/internal/flow"
+	"github.com/mfh7/anjir/v2/internal/gitx"
 	"github.com/mfh7/anjir/v2/internal/proc"
 )
 
@@ -175,6 +176,7 @@ type runFlags struct {
 	briefFixed             *string
 	supersedes             *string
 	briefOnly              *bool
+	merge                  *string
 	fixHold                *bool
 	decision               *string
 	quotaOK                *string
@@ -205,6 +207,7 @@ func newRunFlagSet() (*flag.FlagSet, *runFlags) {
 	f.briefFixed = fs.String("brief-fixed", "", "the stopped task (T-n) whose blocking brief gaps this brief answers; the brief review is skipped")
 	f.supersedes = fs.String("supersedes", "", "the stopped task (T-n) this run replaces; --brief-fixed T-n sets the same link")
 	f.briefOnly = fs.Bool("brief-only", false, "run only the brief round: no writer starts; a round that does not block closes the task, a blocking one stops it for a --brief-fixed launch")
+	f.merge = fs.String("merge", "", "merge that commit (a branch, a tag or a full sha) into the task's worktree on the one-shot tier; the main checkout must be clean and not mid-merge")
 	f.fixHold = fs.Bool("fix-hold", false, "hold the review fix for an architect note, at most 10 minutes")
 	f.decision = fs.String("decision", "", "decision (D-n) that names the harness, model and effort overrides; required when any of them is given")
 	f.quotaOK = fs.String("quota-ok", "", "the user's answer (D-n) to the quota question of this run: it runs although a lane is under its quota ask line")
@@ -235,7 +238,7 @@ func childArgv(name string, fs *flag.FlagSet, pos []string) []string {
 }
 
 // runUsageLine is the run command's usage text.
-const runUsageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--new a/,b.go] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--reviewer-over-cap] [--brief-fixed T-n] [--supersedes T-n] [--brief-only] [--fix-hold] [--decision D-n] [--quota-ok D-n] [--size-ok D-n] [--detach] [--no-board] [--no-watchdog] [--no-notify]`
+const runUsageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--new a/,b.go] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--reviewer-over-cap] [--brief-fixed T-n] [--supersedes T-n] [--brief-only] [--merge <rev>] [--fix-hold] [--decision D-n] [--quota-ok D-n] [--size-ok D-n] [--detach] [--no-board] [--no-watchdog] [--no-notify]`
 
 // overCapNeedsDecision is run's refusal of --reviewer-over-cap without a
 // decision; a brief check reports the same text.
@@ -256,6 +259,86 @@ const supersedesWithFixed = "run: --supersedes and --brief-fixed name different 
 func supersedesOther(f *runFlags) bool {
 	s, b := strings.TrimSpace(*f.supersedes), strings.TrimSpace(*f.briefFixed)
 	return s != "" && b != "" && s != b
+}
+
+// mergeNoRev is run's refusal of --merge with no revision. A brief check
+// reports the same text.
+const mergeNoRev = "run: --merge needs a revision: name a branch, a tag or a full sha"
+
+// mergeOptionRev is run's refusal of a merge revision that begins with "-":
+// git reads it as an option. A brief check reports the same text.
+const mergeOptionRev = "run: --merge %q begins with \"-\", which git reads as an option, not a revision"
+
+// mergeTierRefusal is run's refusal of --merge above the one-shot tier. A
+// brief check reports the same text.
+const mergeTierRefusal = "run: --merge runs on the one-shot tier only, not %q"
+
+// mergeWithBriefOnly is run's refusal of --merge with --brief-only: a
+// brief-only task has no writer to resolve the merge. A brief check reports
+// the same text.
+const mergeWithBriefOnly = "run: --merge and --brief-only do not go together: the merge has no writer to resolve"
+
+// mergeNoCommit is run's refusal of a revision that names no commit.
+func mergeNoCommit(rev string) error {
+	return fmt.Errorf("run: --merge %q names no commit", rev)
+}
+
+// mergeRefusal reports run's repo-free refusal of a supplied --merge: a
+// missing or option-shaped revision, a tier above one-shot, and --brief-only.
+// It returns nil when the flag is absent, so a brief check adds no finding for
+// a line without it.
+func mergeRefusal(fs *flag.FlagSet, f *runFlags) error {
+	given := false
+	fs.Visit(func(fl *flag.Flag) {
+		if fl.Name == "merge" {
+			given = true
+		}
+	})
+	if !given {
+		return nil
+	}
+	rev := strings.TrimSpace(*f.merge)
+	switch {
+	case rev == "":
+		return errors.New(mergeNoRev)
+	case strings.HasPrefix(rev, "-"):
+		return fmt.Errorf(mergeOptionRev, rev)
+	}
+	if *f.briefOnly {
+		return errors.New(mergeWithBriefOnly)
+	}
+	tier, _, err := app.ResolveTier(*f.tier, *f.facts)
+	if err != nil {
+		return nil
+	}
+	if tier != flow.TierOneShot {
+		return fmt.Errorf(mergeTierRefusal, tier)
+	}
+	return nil
+}
+
+// resolveMergeRev resolves a supplied --merge revision to the full sha of the
+// commit it names, with the only two git reads a launch makes: the revision,
+// then the sha it gave. A blob or tree reached through HEAD:<path> passes the
+// first read and fails the second, because a full object id cannot be read as
+// a path. A second answer that differs from the first is refused too. It
+// never fetches; git itself may in a partial clone.
+func resolveMergeRev(repo, rev string) (string, error) {
+	sha, ok, err := gitx.CommitSHA(repo, rev)
+	if err != nil {
+		return "", fmt.Errorf("run: --merge %q: %w", rev, err)
+	}
+	if !ok {
+		return "", mergeNoCommit(rev)
+	}
+	again, ok, err := gitx.CommitSHA(repo, sha)
+	if err != nil {
+		return "", fmt.Errorf("run: --merge %q: %w", rev, err)
+	}
+	if !ok || again != sha {
+		return "", mergeNoCommit(rev)
+	}
+	return sha, nil
 }
 
 // runArgs is a parsed run command line: the flag set and its values, the
@@ -319,9 +402,18 @@ func startRun(ctx context.Context, args []string) (string, error) {
 		return "", err
 	}
 	f := r.f
+	if err := mergeRefusal(r.fs, f); err != nil {
+		return "", err
+	}
 	repo, err := repoRoot()
 	if err != nil {
 		return "", err
+	}
+	mergeSHA := ""
+	if *f.merge != "" {
+		if mergeSHA, err = resolveMergeRev(repo, strings.TrimSpace(*f.merge)); err != nil {
+			return "", err
+		}
 	}
 	warnings, err := app.CheckScope(repo, r.task, r.scope, r.newPaths)
 	if err != nil {
@@ -350,6 +442,7 @@ func startRun(ctx context.Context, args []string) (string, error) {
 	req := flow.Request{
 		Title:           firstLine(r.task),
 		Prompt:          r.task,
+		MergeSHA:        mergeSHA,
 		Harness:         *f.harness,
 		Model:           *f.model,
 		Effort:          *f.effort,
@@ -369,6 +462,11 @@ func startRun(ctx context.Context, args []string) (string, error) {
 	}
 	opts := app.Opts{Decision: *f.decision, QuotaOK: *f.quotaOK, SizeOK: *f.sizeOK, NoBoard: *f.noBoard, NoWatchdog: *f.noWatchdog, NoNotify: *f.noNotify, BuiltinQuota: builtinQuota(), ResultOut: resultOut()}
 	if *f.detach {
+		if mergeSHA != "" {
+			if err := r.fs.Set("merge", mergeSHA); err != nil {
+				return "", err
+			}
+		}
 		err := runDetach(opts).DetachRun(ctx, repo, childArgv("run", r.fs, r.pos), os.Stdout, os.Stderr)
 		var exit *app.ChildExitError
 		if errors.As(err, &exit) {

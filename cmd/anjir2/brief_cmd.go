@@ -122,6 +122,9 @@ func briefParse(words []string) (app.BriefLaunch, []error) {
 	if r.f == nil {
 		return l, errs
 	}
+	if err := mergeRefusal(r.fs, r.f); err != nil {
+		errs = append(errs, err)
+	}
 	l.Decision = *r.f.decision
 	l.Seat = *r.f.seat
 	tier, _, err := app.ResolveTier(*r.f.tier, *r.f.facts)

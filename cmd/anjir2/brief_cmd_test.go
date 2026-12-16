@@ -358,6 +358,57 @@ func TestBriefCheckRunRefusals(t *testing.T) {
 	})
 }
 
+// TestBriefCheckMergeRefusals: brief check reports run's own merge refusals,
+// with run's texts, and it never resolves the revision: only run does, at
+// launch. A line without --merge keeps its old findings.
+func TestBriefCheckMergeRefusals(t *testing.T) {
+	briefRepo(t)
+	task := "$(cat " + filepath.Join(t.TempDir(), "t.md") + ")"
+	launch := func(args ...string) string {
+		words := []string{"anjir2", "run", strconv.Quote(task)}
+		for _, arg := range args {
+			words = append(words, strconv.Quote(arg))
+		}
+		return strings.Join(words, " ")
+	}
+
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{"empty value", []string{"--merge="}},
+		{"blank value", []string{"--merge", " "}},
+		{"option shaped", []string{"--merge", "-x"}},
+		{"reviewed tier", []string{"--merge", "main", "--tier", "reviewed"}},
+		{"facts above one-shot", []string{"--merge", "main", "--facts", "multi-session"}},
+		{"brief only", []string{"--merge", "main", "--brief-only"}},
+		{"bad tier without merge", []string{"--tier", "bogus"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := writeBrief(t, briefQuestions+launch(tc.args...)+"\n")
+			code, out, _ := executeBoth(t, "brief", "check", path)
+			if code != 1 {
+				t.Fatalf("exit code = %d, want 1\nstdout:\n%s", code, out)
+			}
+			want := []string{runErrText(t, append([]string{task}, tc.args...)...)}
+			if got := findingLines(out); !slices.Equal(got, want) {
+				t.Fatalf("findings = %q, want %q", got, want)
+			}
+		})
+	}
+
+	t.Run("unknown rev not resolved", func(t *testing.T) {
+		path := writeBrief(t, briefQuestions+launch("--merge", "nosuch")+"\n")
+		_, out, _ := executeBoth(t, "brief", "check", path)
+		for _, line := range findingLines(out) {
+			if strings.Contains(line, "--merge") || strings.Contains(line, "names no commit") {
+				t.Fatalf("findings = %q, want no merge finding: only run resolves the revision", findingLines(out))
+			}
+		}
+	})
+}
+
 // findingLines returns the texts of the report's finding lines, in order.
 func findingLines(report string) []string {
 	var out []string

@@ -44,6 +44,8 @@ Commands:
                              test_cmd (run in the task worktree)
                              --brief-only  run only the brief round, with no writer: a round that does not
                              block closes the task; a blocking one stops it for a --brief-fixed T-n launch
+                             --merge <rev>  merge that commit (a branch, a tag or a full sha) into the task's
+                             worktree on the one-shot tier: the main checkout must be clean and not mid-merge
                              --supersedes T-n  the stopped task this run replaces (anjir2 show prints
                              Supersedes: T-n); --brief-fixed T-n sets the same link
                              --detach  --no-board  --no-watchdog  --no-notify
