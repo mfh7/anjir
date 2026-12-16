@@ -313,3 +313,31 @@ func symlink(t *testing.T, dir, name, target string) {
 		t.Skipf("os.Symlink: %v", err)
 	}
 }
+
+// lockSuffix is the suffix the lock appends to an output path. The lock package
+// keeps it unexported, so a test spells it here.
+const lockSuffix = ".brief-write.lock"
+
+// wantsTask fails unless task id has the given title, tier one-shot, status and
+// the brief-writing branch.
+func (w *world) wantsTask(id, title, status string) {
+	w.t.Helper()
+	task, err := w.deps.Ledger.Task(id)
+	if err != nil {
+		w.t.Fatalf("Task(%s): %v", id, err)
+	}
+	branch := "t/" + id + "-brief-write"
+	if task.Title != title || task.Tier != "one-shot" || task.Status != status || task.Branch != branch {
+		w.t.Fatalf("task %s = %+v, want title %q, tier one-shot, status %s, branch %q", id, task, title, status, branch)
+	}
+}
+
+// runCount is how many run rows the ledger holds for task id.
+func (w *world) runCount(id string) int {
+	w.t.Helper()
+	runs, err := w.deps.Ledger.Runs(id)
+	if err != nil {
+		w.t.Fatalf("Runs(%s): %v", id, err)
+	}
+	return len(runs)
+}
