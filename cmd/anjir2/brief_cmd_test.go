@@ -597,7 +597,8 @@ func TestBriefCheckLongLineNotTruncated(t *testing.T) {
 // TestBriefCheckSeatScope: run's seat refusals of the launch line are the
 // brief check's FAIL lines, whole and in run's text (pinned for run in
 // internal/app/seat_scope_test.go and seatpick_test.go), with exit code 1; the
-// line's --seat and --tier reach the check.
+// line's --seat and --tier reach the check. A line without --scope keeps its
+// skip line and still gets the seat refusals.
 func TestBriefCheckSeatScope(t *testing.T) {
 	repo := briefRepo(t)
 	if err := os.WriteFile(filepath.Join(repo, "README.md"), []byte("# readme\n"), 0o644); err != nil {
@@ -606,6 +607,7 @@ func TestBriefCheckSeatScope(t *testing.T) {
 	git(t, repo, "add", "-A")
 	git(t, repo, "commit", "-m", "readme")
 	owned := "scope: README.md belongs to the doc-writer seat; this run is in the code-writer seat. Drop it from --scope and give that change to a ticket of the doc-writer seat (--seat doc-writer)"
+	briefWriter := `seat "brief-writer" writes briefs only through anjir2 brief write: --seat takes a seat that writes a run's work`
 	for _, tc := range []struct {
 		flags string
 		code  int
@@ -616,6 +618,10 @@ func TestBriefCheckSeatScope(t *testing.T) {
 		{"--tier one-shot --seat doc-writer --scope README.md", 1, []string{`--tier one-shot is below the minimum tier reviewed of seat "doc-writer": use --tier reviewed or higher`}},
 		{"--seat nosuch --scope a.go", 1, []string{`unknown seat "nosuch": the seats are manager, code-writer, code-reviewer, spec-writer, plan-writer, architect, doc-writer, doc-reviewer, brief-reviewer, brief-writer`}},
 		{"--seat code-reviewer --scope a.go", 1, []string{`seat "code-reviewer" does "review": --seat takes a seat with does = "write"`}},
+		{"--seat brief-writer --scope a.go", 1, []string{briefWriter}},
+		{"--seat brief-writer", 1, []string{briefWriter}},
+		{"--seat nosuch", 1, []string{`unknown seat "nosuch": the seats are manager, code-writer, code-reviewer, spec-writer, plan-writer, architect, doc-writer, doc-reviewer, brief-reviewer, brief-writer`}},
+		{"", 0, nil},
 		{"--scope README.md", 0, nil},
 		{"--tier reviewed --seat doc-writer --scope README.md", 0, nil},
 	} {
@@ -629,6 +635,9 @@ func TestBriefCheckSeatScope(t *testing.T) {
 		}
 		if code != tc.code || !slices.Equal(fails, tc.fails) {
 			t.Errorf("%s: exit %d, FAIL lines %q; want exit %d, %q\nstdout:\n%s\nstderr:\n%s", tc.flags, code, fails, tc.code, tc.fails, out, errOut)
+		}
+		if !strings.Contains(tc.flags, "--scope") && !strings.Contains(out, "skip  scope: no --scope\n") {
+			t.Errorf("%s: stdout lacks the skip line:\n%s", tc.flags, out)
 		}
 	}
 }

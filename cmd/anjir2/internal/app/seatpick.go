@@ -17,6 +17,9 @@ import (
 // seat of the writer role. A scope that two write seats cover is refused, because the
 // choice would be a guess. The changed paths are unknown before the writer
 // runs, so the declared scope is the only path list there is.
+//
+// The brief-writer seat is refused however it was chosen: it is reserved for
+// anjir2 brief write (D-2340).
 func pickWriterSeat(p config.Project, req flow.Request) (config.Seat, flow.Request, error) {
 	name := req.Seat
 	if name == "" {
@@ -33,6 +36,9 @@ func pickWriterSeat(p config.Project, req flow.Request) (config.Seat, flow.Reque
 	seat, ok := p.Seat(name)
 	if !ok {
 		return config.Seat{}, req, fmt.Errorf("unknown seat %q: the seats are %s", name, strings.Join(p.SeatNames(), ", "))
+	}
+	if name == briefWriterSeat {
+		return config.Seat{}, req, fmt.Errorf("seat %q writes briefs only through anjir2 brief write: --seat takes a seat that writes a run's work", name)
 	}
 	if seat.Does != config.DoesWrite {
 		return config.Seat{}, req, fmt.Errorf("seat %q does %s: --seat takes a seat with does = %q", name, doesWord(seat.Does), config.DoesWrite)

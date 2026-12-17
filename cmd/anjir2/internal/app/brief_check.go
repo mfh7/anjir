@@ -90,11 +90,16 @@ func BriefCheck(repo string, text []byte, parse func(args []string) (BriefLaunch
 
 // briefScope runs run's own scope checks on the launch line's flags: the
 // findings and warnings CheckScope makes, then the identifier warnings run
-// prints when it starts. With no --scope there is nothing to guard, so the line
-// is a skip: the launch line already warns about it.
+// prints when it starts. With no --scope there are no paths to guard, so the
+// scope line is a skip, which the launch line already warns about; run's seat
+// refusals still apply and follow it.
 func briefScope(repo string, text []byte, l BriefLaunch, p config.Project) ([]briefcheck.Line, error) {
 	if len(l.Scope) == 0 {
-		return []briefcheck.Line{{Tag: briefcheck.TagSkip, Text: "scope: no --scope"}}, nil
+		out := []briefcheck.Line{{Tag: briefcheck.TagSkip, Text: "scope: no --scope"}}
+		for _, e := range briefSeatScope(l, p) {
+			out = append(out, briefcheck.Line{Tag: briefcheck.TagFail, Text: e})
+		}
+		return out, nil
 	}
 	errs, warns, err := scopecheck.Findings(repo, string(text), l.Scope, l.New)
 	var out []briefcheck.Line

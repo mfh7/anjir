@@ -29,7 +29,8 @@ func seatEnv(t *testing.T) *specResolveEnv {
 }
 
 // TestPickWriterSeat: the seat choice of D-139: --seat, one scope match, two
-// matches refused, no scope, a seat that does not write, and an unknown seat.
+// matches refused, no scope, a seat that does not write, an unknown seat, and
+// the brief-writer seat (D-2340).
 func TestPickWriterSeat(t *testing.T) {
 	isolateHome(t)
 	e := seatEnv(t)
@@ -57,6 +58,7 @@ func TestPickWriterSeat(t *testing.T) {
 		{"--seat on a reviewer", "code-reviewer", nil, "", `seat "code-reviewer" does "review"`},
 		{"--seat on a seat that does nothing", "architect", nil, "", `seat "architect" does nothing a run uses`},
 		{"--seat unknown", "nobody", nil, "", `unknown seat "nobody"`},
+		{"--seat on the brief-writer", "brief-writer", nil, "", `seat "brief-writer" writes briefs only through anjir2 brief write: --seat takes a seat that writes a run's work`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -110,6 +112,20 @@ func TestPickWriterSeatTierFloor(t *testing.T) {
 	_, got, err := pickWriterSeat(e.p, flow.Request{Tier: flow.TierOneShot, TierForced: true})
 	if err != nil || got.Tier != flow.TierOneShot {
 		t.Errorf("code-writer: tier %q, %v", got.Tier, err)
+	}
+}
+
+// TestRunRefusesBriefWriterSeat: resolveRequest refuses the brief-writer seat
+// even when it has a lane of its own, so the name decides, not a missing lane.
+func TestRunRefusesBriefWriterSeat(t *testing.T) {
+	isolateHome(t)
+	e := seatEnv(t)
+	e.p.Seats["brief-writer"] = config.SeatOverride{Harness: "claude", Model: "opus"}
+	e.req.Seat = "brief-writer"
+	_, err := e.resolve(t)
+	want := `seat "brief-writer" writes briefs only through anjir2 brief write: --seat takes a seat that writes a run's work`
+	if err == nil || err.Error() != want {
+		t.Fatalf("error = %v, want %q", err, want)
 	}
 }
 
