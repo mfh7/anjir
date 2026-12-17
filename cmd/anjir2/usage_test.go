@@ -173,6 +173,22 @@ func TestUsageListsContinueSizeOK(t *testing.T) {
 	}
 }
 
+// TestUsageNamesHold: the run usage line carries [--hold] once, between
+// [--brief-only] and [--merge <rev>], and the help names the flag and what
+// continue does with it.
+func TestUsageNamesHold(t *testing.T) {
+	if n := strings.Count(runUsageLine, "[--hold]"); n != 1 {
+		t.Errorf("run usage line has %d of [--hold], want 1: %s", n, runUsageLine)
+	}
+	brief, hold, merge := strings.Index(runUsageLine, "[--brief-only]"), strings.Index(runUsageLine, "[--hold]"), strings.Index(runUsageLine, "[--merge <rev>]")
+	if brief < 0 || hold < 0 || merge < 0 || hold < brief || merge < hold {
+		t.Errorf("run usage line = %q, want [--hold] between [--brief-only] and [--merge <rev>]", runUsageLine)
+	}
+	if !strings.Contains(usage, "--hold  in squash mode") || !strings.Contains(usage, "anjir2 continue lands it as a squash commit") {
+		t.Errorf("usage lacks the --hold help")
+	}
+}
+
 // TestUsageListsQueueRetire: the help text names the queue retire line.
 func TestUsageListsQueueRetire(t *testing.T) {
 	want := "queue retire --ids A-B --reason TEXT --decision D-n [--dry-run]"

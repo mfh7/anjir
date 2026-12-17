@@ -21,6 +21,9 @@ const continueFixNote = "an earlier session of this task stopped; the review fin
 // still in the worktree; %s is the fork sha.
 const continueWriterNote = "This task stopped outside (for example a provider quota) during an earlier writer run, before its report. That run's work is still in this worktree: uncommitted changes (git status, git diff) and commits since the base (git log --oneline %s..HEAD). Read it first, keep what is right, finish the task and file the report as usual."
 
+// heldContinueNotBuilt is the interim refusal of a held ready task's continue.
+const heldContinueNotBuilt = "task %s is held; landing a held task comes with the next anjir2 (H2); close it or wait"
+
 // Continue runs a stopped task on from its stage boundary after an outside
 // stop, with the normal rules; a dry run returns the plan and writes nothing.
 func Continue(ctx context.Context, d Deps, repo string, p config.Project, id string, dryRun bool) (string, error) {
@@ -105,6 +108,9 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 		return id, errors.New(continueRefused + sizeOKStopRefusal)
 	}
 	if task.Status == "ready" {
+		if r.Hold {
+			return id, errors.New(continueRefused + fmt.Sprintf(heldContinueNotBuilt, id))
+		}
 		return d.applyReady(ctx, repo, p, task, r, worktree, clientPID, dryRun, opts)
 	}
 

@@ -146,5 +146,10 @@ func briefParse(words []string) (app.BriefLaunch, []error) {
 	if supersedesOther(r.f) {
 		errs = append(errs, errors.New(supersedesWithFixed))
 	}
+	if len(errs) == 0 {
+		if err := holdRefusal(r.fs, r.f); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	return l, errs
 }

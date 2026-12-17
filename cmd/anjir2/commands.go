@@ -176,6 +176,7 @@ type runFlags struct {
 	briefFixed             *string
 	supersedes             *string
 	briefOnly              *bool
+	hold                   *bool
 	merge                  *string
 	fixHold                *bool
 	decision               *string
@@ -207,6 +208,7 @@ func newRunFlagSet() (*flag.FlagSet, *runFlags) {
 	f.briefFixed = fs.String("brief-fixed", "", "the stopped task (T-n) whose blocking brief gaps this brief answers; the brief review is skipped")
 	f.supersedes = fs.String("supersedes", "", "the stopped task (T-n) this run replaces; --brief-fixed T-n sets the same link")
 	f.briefOnly = fs.Bool("brief-only", false, "run only the brief round: no writer starts; a round that does not block closes the task, a blocking one stops it for a --brief-fixed launch")
+	f.hold = fs.Bool("hold", false, "in squash mode, end ready with the branch and worktree kept; anjir2 continue lands it as a squash commit")
 	f.merge = fs.String("merge", "", "merge that commit (a branch, a tag or a full sha) into the task's worktree on the one-shot tier; the main checkout must be clean, or mid-merge on that commit (--merge MERGE_HEAD), which run carries into the worktree and then aborts in the main checkout")
 	f.fixHold = fs.Bool("fix-hold", false, "hold the review fix for an architect note, at most 10 minutes")
 	f.decision = fs.String("decision", "", "decision (D-n) that names the harness, model and effort overrides; required when any of them is given")
@@ -238,7 +240,7 @@ func childArgv(name string, fs *flag.FlagSet, pos []string) []string {
 }
 
 // runUsageLine is the run command's usage text.
-const runUsageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--new a/,b.go] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--reviewer-over-cap] [--brief-fixed T-n] [--supersedes T-n] [--brief-only] [--merge <rev>] [--fix-hold] [--decision D-n] [--quota-ok D-n] [--size-ok D-n] [--detach] [--no-board] [--no-watchdog] [--no-notify]`
+const runUsageLine = `usage: anjir2 run "<task>" [--tier one-shot|reviewed|spec] [--facts a,b] [--scope a/,b.md] [--new a/,b.go] [--seat <name>] [--test-cmd "<cmd>"] [--require-tests TestA,TestB] [--harness h --model m --effort e] [--reviewer-harness h --reviewer-model m --reviewer-effort e] [--reviewer-over-cap] [--brief-fixed T-n] [--supersedes T-n] [--brief-only] [--hold] [--merge <rev>] [--fix-hold] [--decision D-n] [--quota-ok D-n] [--size-ok D-n] [--detach] [--no-board] [--no-watchdog] [--no-notify]`
 
 // overCapNeedsDecision is run's refusal of --reviewer-over-cap without a
 // decision; a brief check reports the same text.
@@ -253,6 +255,32 @@ const briefOnlyWithFixed = "run: --brief-only and --brief-fixed do not go togeth
 // name different tasks: a run replaces one stopped task. A brief check reports
 // the same text.
 const supersedesWithFixed = "run: --supersedes and --brief-fixed name different tasks: a run replaces one stopped task"
+
+// holdWithMerge refuses --hold with --merge; a brief check reports the same text.
+const holdWithMerge = "run: --hold and --merge do not go together: a merge ticket lands with its own merge proof, not as an ordinary held squash task"
+
+// holdWithBriefOnly refuses --hold with --brief-only; a brief check reports the same text.
+const holdWithBriefOnly = "run: --hold and --brief-only do not go together: a brief-only run has no work to hold"
+
+// holdRefusal reports run's repo-free refusal of --hold and nil when it is off.
+func holdRefusal(fs *flag.FlagSet, f *runFlags) error {
+	if !*f.hold {
+		return nil
+	}
+	merge := false
+	fs.Visit(func(fl *flag.Flag) {
+		if fl.Name == "merge" {
+			merge = true
+		}
+	})
+	if merge {
+		return errors.New(holdWithMerge)
+	}
+	if *f.briefOnly {
+		return errors.New(holdWithBriefOnly)
+	}
+	return nil
+}
 
 // supersedesOther reports whether --supersedes and --brief-fixed are both given
 // and name different tasks.
@@ -435,6 +463,9 @@ func startRun(ctx context.Context, args []string) (string, error) {
 	if supersedesOther(f) {
 		return "", errors.New(supersedesWithFixed)
 	}
+	if err := holdRefusal(r.fs, f); err != nil {
+		return "", err
+	}
 	overCapDecision := ""
 	if *f.overCap {
 		overCapDecision = *f.decision
@@ -455,6 +486,7 @@ func startRun(ctx context.Context, args []string) (string, error) {
 		BriefFixed:      *f.briefFixed,
 		Supersedes:      strings.TrimSpace(*f.supersedes),
 		BriefOnly:       *f.briefOnly,
+		Hold:            *f.hold,
 		FixHold:         *f.fixHold,
 		Scope:           r.scope,
 		TestCmd:         *f.testCmd,

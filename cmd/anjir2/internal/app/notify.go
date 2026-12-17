@@ -163,11 +163,25 @@ func notification(task ledger.Task, events []ledger.Event) string {
 		if tier == "" {
 			tier = "one-shot"
 		}
+		if strings.HasPrefix(newestMergeLine(events), "ready: held ") {
+			return fmt.Sprintf("anjir2: %s ready (%s): %s. It is held: anjir2 continue %s lands it as a squash commit",
+				task.ID, tier, oneLine(task.Title, notifyTitleRunes), task.ID)
+		}
 		return fmt.Sprintf("anjir2: %s ready (%s): %s. It applies on a clean main checkout: anjir2 continue %s",
 			task.ID, tier, oneLine(task.Title, notifyTitleRunes), task.ID)
 	case "stopped":
 		return fmt.Sprintf("anjir2: %s stopped: %s. It needs a decision: anjir2 show %s",
 			task.ID, lastEscalate(events), task.ID)
+	}
+	return ""
+}
+
+// newestMergeLine returns the newest merge event line of events, or "".
+func newestMergeLine(events []ledger.Event) string {
+	for i := len(events) - 1; i >= 0; i-- {
+		if events[i].Kind == "merge" {
+			return events[i].Line
+		}
 	}
 	return ""
 }

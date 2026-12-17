@@ -7,10 +7,16 @@ import (
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
-// readyStage ends an apply-mode task at the ready stage instead of landing:
-// the worktree, the branch and the scratch folder are kept.
-func (t *taskState) readyStage(ctx context.Context, d Deps) error {
-	if err := d.guardCheckout(ctx, t.id, t.repo, t.dir); err != nil {
+// readyStage ends a task at the ready stage instead of landing: an apply-mode
+// task waits for a clean checkout, a held squash task for continue. The
+// worktree, the branch and the scratch folder are kept.
+func (t *taskState) readyStage(ctx context.Context, d Deps, held bool) error {
+	// A held task always takes the squash checkout guard.
+	gd := d
+	if held {
+		gd.landApply = false
+	}
+	if err := gd.guardCheckout(ctx, t.id, t.repo, t.dir); err != nil {
 		return t.fail(ctx, d, stopReason(err), outside(err))
 	}
 	verifiedSHA, err := t.verifiedSHA(ctx, d)
@@ -18,6 +24,9 @@ func (t *taskState) readyStage(ctx context.Context, d Deps) error {
 		return err
 	}
 	line := fmt.Sprintf("ready: verified %s, waits for a clean checkout", verifiedSHA)
+	if held {
+		line = fmt.Sprintf("ready: held %s, continue lands it as a squash commit", verifiedSHA)
+	}
 	// A ready event from an earlier attempt (a crash before the status
 	// change) skips the diffstat, the pane close and the event: the pane close
 	// cannot repeat.

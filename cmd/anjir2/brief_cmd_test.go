@@ -661,3 +661,23 @@ func TestBriefCheckSharedTmp(t *testing.T) {
 		}
 	}
 }
+
+// TestBriefParseHoldRefusals: hold refusals are reported alone, and an earlier error wins.
+func TestBriefParseHoldRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		words []string
+		want  string
+	}{
+		{[]string{"work", "--hold", "--merge", "main"}, holdWithMerge},
+		{[]string{"work", "--hold", "--brief-only"}, holdWithBriefOnly},
+		{[]string{"work", "--hold", "--brief-only", "--brief-fixed", "T-1"}, briefOnlyWithFixed},
+	} {
+		_, errs := briefParse(tc.words)
+		if len(errs) != 1 || errs[0].Error() != tc.want {
+			t.Fatalf("briefParse(%q) errors = %v, want exactly %q", tc.words, errs, tc.want)
+		}
+	}
+	if _, errs := briefParse([]string{"work", "--hold"}); len(errs) != 0 {
+		t.Fatalf("briefParse(work --hold) errors = %v, want none", errs)
+	}
+}

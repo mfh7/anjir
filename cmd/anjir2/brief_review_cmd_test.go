@@ -333,3 +333,24 @@ func TestRunPrintsIDAfterSplit(t *testing.T) {
 		t.Fatalf("stdout = %q, want the ID line", out)
 	}
 }
+
+// TestBriefReviewArgsDropHold: the review's brief-only run leaves out --hold.
+func TestBriefReviewArgsDropHold(t *testing.T) {
+	got, err := briefReviewArgs([]string{"$(cat /x)", "--scope", "a.go", "--hold", "--harness", "pi"}, "/x", "the brief")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"--harness=pi", "--scope=a.go", "--brief-only", "--no-board", "--no-watchdog", "--no-notify", "--", "the brief"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("args = %q, want %q", got, want)
+	}
+	for _, arg := range got {
+		if strings.HasPrefix(arg, "--hold") {
+			t.Errorf("review args %q carry %q", got, arg)
+		}
+	}
+	r, err := parseRunArgs(got, nil)
+	if err != nil || !*r.f.briefOnly || *r.f.hold {
+		t.Fatalf("parsed %+v, err %v; want briefOnly true and hold false", r.f, err)
+	}
+}

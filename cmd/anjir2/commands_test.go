@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
@@ -221,5 +222,51 @@ func TestReportArgParsing(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestRunHoldReachesRequest: --hold reaches app.Run's request as Hold.
+func TestRunHoldReachesRequest(t *testing.T) {
+	f := withRunApp(t)
+	repo := initRepo(t)
+	writeProject(t, repo, "true", t.TempDir())
+	t.Chdir(repo)
+	if err := cmdRun(context.Background(), []string{"build it", "--hold"}); err != nil {
+		t.Fatalf("cmdRun --hold: %v", err)
+	}
+	if !f.req.Hold {
+		t.Fatal("request Hold = false with --hold, want true")
+	}
+	if err := cmdRun(context.Background(), []string{"build it"}); err != nil {
+		t.Fatalf("cmdRun: %v", err)
+	}
+	if f.req.Hold {
+		t.Fatal("request Hold = true without --hold, want false")
+	}
+}
+
+// TestRunHoldFlagRefusals: --hold refusals never mask an earlier error.
+func TestRunHoldFlagRefusals(t *testing.T) {
+	f := withRunApp(t)
+	repo := initRepo(t)
+	writeProject(t, repo, "true", t.TempDir())
+	t.Chdir(repo)
+	if err := cmdRun(context.Background(), []string{"work", "--hold"}); err != nil || !f.req.Hold || f.req.Prompt != "work" {
+		t.Fatalf("valid --hold: err %v, request %+v", err, f.req)
+	}
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"work", "--hold", "--merge", "main"}, holdWithMerge},
+		{[]string{"work", "--hold", "--brief-only"}, holdWithBriefOnly},
+		{[]string{"work", "--hold", "--brief-only", "--brief-fixed", "T-1"}, briefOnlyWithFixed},
+		{[]string{"work", "--hold", "--merge", "main", "--brief-only"}, mergeWithBriefOnly},
+	} {
+		f.req = flow.Request{}
+		err := cmdRun(context.Background(), tc.args)
+		if err == nil || err.Error() != tc.want || f.req.Prompt != "" || f.req.Hold {
+			t.Fatalf("cmdRun(%q) = %v, request %+v; want exactly %q and no App call", tc.args, err, f.req, tc.want)
+		}
 	}
 }

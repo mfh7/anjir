@@ -164,10 +164,18 @@ func (t *taskState) reviewStepOf(d Deps) reviewStep {
 
 // landStage lands the verified SHA under the land lock and cleans up: the
 // worktree, the pane and the scratch folder. An apply-mode task goes ready
-// before the lock instead: it ends ready with its work kept.
+// before the lock instead: it ends ready with its work kept. A held task also
+// ends ready, and only in squash mode.
 func (t *taskState) landStage(ctx context.Context, d Deps) error {
+	if t.req.Hold {
+		if d.landApply {
+			err := fmt.Errorf("held task %s cannot end in apply mode: set mode = \"squash\" again or close it", t.id)
+			return t.fail(ctx, d, err.Error(), outside(err))
+		}
+		return t.readyStage(ctx, d, true)
+	}
 	if d.landApply {
-		return t.readyStage(ctx, d)
+		return t.readyStage(ctx, d, false)
 	}
 	if err := t.land(ctx, d, t.noter(d)); err != nil {
 		return err

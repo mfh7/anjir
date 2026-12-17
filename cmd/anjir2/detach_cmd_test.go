@@ -408,3 +408,21 @@ func TestRunDetachChildExitCode(t *testing.T) {
 		t.Errorf("execute printed %q and %q, want nothing more", stdout, stderr)
 	}
 }
+
+// TestRunDetachHoldFlagForwarded: a detached run forwards --hold=true and reparses with Hold.
+func TestRunDetachHoldFlagForwarded(t *testing.T) {
+	repo := initRepo(t)
+	writeProject(t, repo, "true", t.TempDir())
+	t.Chdir(repo)
+	det := withDetach(t)
+	run := withRunApp(t)
+	if err := cmdRun(context.Background(), []string{"work", "--hold", "--detach"}); err != nil {
+		t.Fatalf("cmdRun --detach: %v", err)
+	}
+	if !slices.Contains(det.argv, "--hold=true") || hasDetachFlag(det.argv) {
+		t.Fatalf("child argv = %q, want --hold=true and no detach flag", det.argv)
+	}
+	if err := cmdRun(context.Background(), det.argv[1:]); err != nil || !run.req.Hold {
+		t.Fatalf("child cmdRun(%q): err %v, Hold %v; want Hold true", det.argv[1:], err, run.req.Hold)
+	}
+}

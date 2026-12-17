@@ -11,6 +11,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
@@ -114,6 +116,16 @@ type detachRegistration func(pid int) (string, bool, error)
 // waiting for the child. A child that stops before registering returns its
 // exit code as a ChildExitError.
 func (a *App) DetachRun(ctx context.Context, repo string, argv []string, stdout, stderr io.Writer) error {
+	// Refuse a held run in apply mode before the ledger opens or a child starts.
+	if slices.Contains(argv, "--hold=true") || slices.Contains(argv, "--hold") {
+		p, err := config.Load(repo)
+		if err != nil {
+			return err
+		}
+		if p.Land.Mode == config.LandApply {
+			return errors.New(flow.HoldInApplyRefusal)
+		}
+	}
 	// The identity refusal comes here, before the ledger opens and before any
 	// child starts; a brief-only run (childArgv's "--brief-only=true") commits nothing.
 	if !slices.Contains(argv, "--brief-only=true") {

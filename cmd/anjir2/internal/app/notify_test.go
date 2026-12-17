@@ -545,3 +545,20 @@ func TestNotificationSpecDoneNamesReadyChildren(t *testing.T) {
 		t.Fatalf("notification = %q, want %q", got, want)
 	}
 }
+
+// TestNotificationHeldReadyLine: a held ready task gets the held manager notice.
+func TestNotificationHeldReadyLine(t *testing.T) {
+	cases := []struct {
+		task ledger.Task
+		want string
+	}{
+		{ledger.Task{ID: "T-10", Title: "Fix the parse bug", Tier: "reviewed", Status: "ready"}, "anjir2: T-10 ready (reviewed): Fix the parse bug. It is held: anjir2 continue T-10 lands it as a squash commit"},
+		{ledger.Task{ID: "T-11", Title: "Plain", Status: "ready"}, "anjir2: T-11 ready (one-shot): Plain. It is held: anjir2 continue T-11 lands it as a squash commit"},
+	}
+	events := []ledger.Event{{Kind: "merge", Line: "ready: held sha-1, continue lands it as a squash commit"}}
+	for _, tc := range cases {
+		if got := notification(tc.task, events); got != tc.want {
+			t.Fatalf("notification = %q, want %q", got, tc.want)
+		}
+	}
+}

@@ -204,6 +204,8 @@ type Request struct {
 	BriefOnly bool
 	// FixHold holds this ticket's review fix for an architect note (run --fix-hold).
 	FixHold bool
+	// Hold ends a squash-mode task ready with its work kept (run --hold).
+	Hold bool
 	// SpecLane is the lane of the spec phase's two agents, the spec-writer and
 	// the plan-writer. Empty means the request's own lane. It is never the
 	// children's lane: each ticket runs on the request's lane, its reviewer's
@@ -363,6 +365,9 @@ func (d Deps) validateMerge(p config.Project, r Request) error {
 	}
 	if p.Land.Mode == config.LandApply {
 		return errors.New("flow: merge cannot run in apply mode, which commits nothing in the worktree")
+	}
+	if r.Hold {
+		return errors.New("flow: --hold and --merge do not go together")
 	}
 	return nil
 }
@@ -540,6 +545,9 @@ func (t *taskState) fromBrief(ctx context.Context, d Deps, scratchDir string, sk
 	return err
 }
 
+// HoldInApplyRefusal refuses --hold in apply mode, where every task ends ready.
+const HoldInApplyRefusal = "run: --hold works only in squash mode: in apply mode every task already ends ready and continue applies it uncommitted, not as a commit"
+
 // validate rejects a Deps, Project or Request that cannot run, before any
 // side effect happens.
 func (d Deps) validate(p config.Project, r Request) error {
@@ -564,6 +572,9 @@ func (d Deps) validate(p config.Project, r Request) error {
 		return errors.New("flow: Request.Prompt is empty")
 	case r.Harness == "":
 		return errors.New("flow: Request.Harness is empty")
+	}
+	if d.landApply && r.Hold {
+		return errors.New(HoldInApplyRefusal)
 	}
 	if err := validateScope(r.Scope); err != nil {
 		return err
