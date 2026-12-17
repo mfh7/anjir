@@ -331,10 +331,18 @@ func ticketRefusal(line string) (string, bool) {
 }
 
 // ticketReadyRow is the "ready" row: the verified commit when the merge event
-// names it, and the command that applies it.
+// names it, and the command that applies or lands it. A held task reads its
+// durable ready line and says what continue lands.
 func ticketReadyRow(it board.Item) ([]part, bool) {
 	if it.Status != "ready" {
 		return nil, false
+	}
+	if sha, ok := heldReadySHA(it); ok {
+		return []part{
+			{"verified " + sha + " · held; ", dim},
+			{"anjir2 continue " + sanitize(it.ID), ticketCyan},
+			{" lands it", dim},
+		}, true
 	}
 	head := "waits for a clean checkout; "
 	if rest, ok := strings.CutPrefix(it.Line.Text, "ready: verified "); ok {
@@ -346,6 +354,17 @@ func ticketReadyRow(it board.Item) ([]part, bool) {
 		{"anjir2 continue " + sanitize(it.ID), ticketCyan},
 		{" applies it", dim},
 	}, true
+}
+
+// heldReadySHA returns the verified commit of a held ready line and whether
+// the item is held: its durable ReadyLine starts "ready: held ".
+func heldReadySHA(it board.Item) (string, bool) {
+	rest, ok := strings.CutPrefix(it.ReadyLine, "ready: held ")
+	if !ok {
+		return "", false
+	}
+	sha, _, _ := strings.Cut(rest, ",")
+	return sanitize(sha), true
 }
 
 // detailStopLine is a stop line without the cause prefix the board puts in

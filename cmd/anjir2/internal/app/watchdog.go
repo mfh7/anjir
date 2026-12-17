@@ -127,9 +127,11 @@ func watchdogExit(err error) error {
 // watchdogLoop wires the loop of c1 to the real adapters: the observer over
 // the ledger, herdr and the report inbox, the executor over herdr and the
 // ledger, the heartbeat in the ledger setting, the herdr event stream and the
-// manager pane. In a project whose [land] mode is apply it also sets the apply
-// trigger: the oldest ready task is applied by itself when the checkout is
-// clean. Every other mode leaves Apply nil, so the loop ticks as it did before.
+// manager pane. In a project whose [land] mode is apply and apply_trigger is
+// true (the default) it also sets the apply trigger: the oldest ready task is
+// applied by itself when the checkout is clean. Every other mode, and an
+// explicit apply_trigger = false, leaves Apply nil, so the loop ticks as it did
+// before.
 func (a *App) watchdogLoop(l *ledger.Ledger, repo string, p config.Project, opts WatchdogOpts) *loop.Loop {
 	r := a.opts.Herdr
 	if r == nil {
@@ -195,7 +197,7 @@ func (a *App) watchdogLoop(l *ledger.Ledger, repo string, p config.Project, opts
 		Refresh:    a.refresher(l, client, p, repo),
 		SeatLive:   seatLiveness{ledger: l, checker: client},
 	}
-	if p.Land.Mode == config.LandApply {
+	if p.Land.Mode == config.LandApply && p.Land.ApplyTrigger {
 		lp.Apply = &loop.ApplyTrigger{
 			Source:   l,
 			Checkout: checkoutProbe{repo: repo},

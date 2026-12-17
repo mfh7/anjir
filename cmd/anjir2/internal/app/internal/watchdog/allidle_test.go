@@ -99,6 +99,48 @@ func TestAllIdleNamesReady(t *testing.T) {
 	}
 }
 
+// TestAllIdleNamesHeldTasks: tasks held waiting for continue are named in the
+// all-idle nudge and the row (f) state beside the apply sentence, and texts
+// with no held task stay byte-identical.
+func TestAllIdleNamesHeldTasks(t *testing.T) {
+	start := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	in := Input{Now: start.Add(time.Minute), ManagerIdle: true, IdlePeriod: start, Held: []string{"T-2", "T-3"}}
+	wantHeld := "nobody is working and no ticket is running; held, waiting for continue: T-2, T-3; " + idleNudgeTail
+	got := Evaluate(in)
+	if len(got) != 1 || got[0].Text != wantHeld || got[0].Reason != "everything is idle with no open task" {
+		t.Fatalf("held only: %+v, want one nudge with text %q", got, wantHeld)
+	}
+	if strings.Contains(got[0].Text, "ready to apply") {
+		t.Errorf("held only text = %q, must not say ready to apply", got[0].Text)
+	}
+
+	in.Ready = []string{"T-7"}
+	wantBoth := "nobody is working and no ticket is running; ready to apply on a clean main checkout: T-7; held, waiting for continue: T-2, T-3; " + idleNudgeTail
+	if got := Evaluate(in); len(got) != 1 || got[0].Text != wantBoth {
+		t.Fatalf("ready and held: %+v, want one nudge with text %q", got, wantBoth)
+	}
+
+	withoutHeld := in
+	withoutHeld.Held = nil
+	wantReady := "nobody is working and no ticket is running; ready to apply on a clean main checkout: T-7; " + idleNudgeTail
+	if got := Evaluate(withoutHeld); len(got) != 1 || got[0].Text != wantReady {
+		t.Fatalf("ready without held: %+v, want text %q", got, wantReady)
+	}
+	if got := Evaluate(Input{Now: start.Add(time.Minute), ManagerIdle: true, IdlePeriod: start}); len(got) != 1 || got[0].Text != IdleNudgeText {
+		t.Fatalf("no ready or held task: %+v, want the unchanged constant", got)
+	}
+
+	if gotF, want := finishedState(Input{Held: []string{"T-2", "T-3"}}, nil), "no ticket is running; held, waiting for continue: T-2, T-3; "; gotF != want {
+		t.Errorf("finishedState held only = %q, want %q", gotF, want)
+	}
+	if gotF, want := finishedState(Input{OpenTasks: 1, Ready: []string{"T-7"}, Held: []string{"T-2", "T-3"}}, nil), "1 other ticket(s) open; ready to apply on a clean main checkout: T-7; held, waiting for continue: T-2, T-3; "; gotF != want {
+		t.Errorf("finishedState open, ready and held = %q, want %q", gotF, want)
+	}
+	if gotF := finishedState(Input{Ready: []string{"T-7"}}, nil); gotF != "no ticket is running; ready to apply on a clean main checkout: T-7; " {
+		t.Errorf("finishedState without held = %q, want the unchanged apply sentence", gotF)
+	}
+}
+
 // TestIdleNudgeTextUnchanged pins the all-idle nudge byte for byte, with the
 // line that sends new code work to a ticket: splitting the tail out of it must
 // not move a single byte.

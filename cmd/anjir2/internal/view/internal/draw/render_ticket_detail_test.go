@@ -506,3 +506,17 @@ func TestTicketDetailColor(t *testing.T) {
 		t.Errorf("the ready command is %q, want %q", got.sgr, ticketCyan)
 	}
 }
+
+// TestTicketReadyRowHeld: a held ready task's detail row reads the durable
+// ready line and names the commit and the continue command that lands it.
+func TestTicketReadyRowHeld(t *testing.T) {
+	it := board.Item{
+		ID: "T-567", Status: "ready",
+		ReadyLine: "ready: held b93adaf, continue lands it as a squash commit",
+		Line:      board.Line{Kind: "report", Text: "later note"},
+	}
+	want := []string{"ready verified b93adaf · held; anjir2 continue T-567 lands it"}
+	if got := detailLines(t, board.Snapshot{}, it); !slices.Equal(got, want) {
+		t.Errorf("held ticket ready row = %q, want %q", got, want)
+	}
+}

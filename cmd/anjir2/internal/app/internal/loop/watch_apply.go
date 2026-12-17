@@ -32,8 +32,11 @@ const (
 	// internal/flow/apply.go claims, because the loop does not import flow.
 	applyLockKey = "apply"
 	// readyLinePrefix starts the line flow records when a task ends at the
-	// ready stage (internal/flow/ready.go).
+	// ready stage and waits for a clean checkout (internal/flow/ready.go).
 	readyLinePrefix = "ready: verified "
+	// readyAnyPrefix starts any ready line, verified or held; the newest one
+	// decides whether the task is a trigger candidate.
+	readyAnyPrefix = "ready: "
 	// wouldApplyPrefix starts the dry-run row of a ready task.
 	wouldApplyPrefix = "would apply "
 	// applyRetryAfter is how long a start keeps its task out of the trigger
@@ -185,13 +188,17 @@ func (a *ApplyTrigger) Tick(ctx context.Context, now time.Time) (waiting bool, e
 	return true, nil
 }
 
-// newestReadyLine returns the newest merge event whose line starts with
-// readyLinePrefix: the task's ready line.
+// newestReadyLine returns the task's newest ready line: the newest merge event
+// whose line starts with readyAnyPrefix. ok is true only when that line is a
+// verified ready line; a newer held ready line excludes the task.
 func newestReadyLine(events []ledger.Event) (ledger.Event, bool) {
 	for i := len(events) - 1; i >= 0; i-- {
 		ev := events[i]
-		if ev.Kind == "merge" && strings.HasPrefix(ev.Line, readyLinePrefix) {
-			return ev, true
+		if ev.Kind == "merge" && strings.HasPrefix(ev.Line, readyAnyPrefix) {
+			if strings.HasPrefix(ev.Line, readyLinePrefix) {
+				return ev, true
+			}
+			return ledger.Event{}, false
 		}
 	}
 	return ledger.Event{}, false

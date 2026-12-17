@@ -559,3 +559,30 @@ func TestCardColors(t *testing.T) {
 		}
 	}
 }
+
+// TestTicketCardHeld: a held task's card track draws the held waiting row,
+// "held ◆", and not the ready row.
+func TestTicketCardHeld(t *testing.T) {
+	now := wideNow()
+	it := board.Item{
+		ID: "T-567", Title: "a held task", Tier: "one-shot", Status: "ready",
+		ReadyLine: "ready: held b93adaf, continue lands it as a squash commit",
+		Line:      board.Line{Kind: "report", Text: "later note"},
+		Stages: []board.Stage{
+			doneStage("write", now.Add(-20*time.Minute), 5*time.Minute),
+			doneStage("test", now.Add(-15*time.Minute), 5*time.Minute),
+			{Name: "land", State: board.StateWaiting, Note: board.NoteHeld},
+		},
+	}
+	rows := ticketCard(it, cardIDCells([]board.Item{it}), 56, now)
+	if len(rows) < 3 {
+		t.Fatalf("held card has %d rows, want head, title and track", len(rows))
+	}
+	track := rows[2].parts
+	if !hasPart(track, "held ◆", ticketYellow) {
+		t.Errorf("held card track = %q, want held ◆ in %q", plainText(track), ticketYellow)
+	}
+	if strings.Contains(plainText(track), "ready ◆") {
+		t.Errorf("held card track still says ready ◆: %q", plainText(track))
+	}
+}

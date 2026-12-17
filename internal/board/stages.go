@@ -22,6 +22,10 @@ const (
 // its change passed verification and waits for a clean checkout.
 const NoteReady = "ready"
 
+// NoteHeld is the land stage's note of a held task that waits for continue: its
+// change passed verification and lands as a squash commit when continued.
+const NoteHeld = "held"
+
 // Stage represents a stage in the ticket workflow.
 type Stage struct {
 	Name  string
@@ -257,11 +261,16 @@ func Stages(tier, status string, events []ledger.Event) []Stage {
 		}
 	}
 
-	// Handle status ready: the land stage waits for a clean checkout, whatever
-	// an earlier apply line gave it, and holds no time.
+	// Handle status ready: the land stage waits, ready to apply or held,
+	// whatever an earlier apply line gave it, and holds no time. The newest
+	// ready line decides the note.
 	if status == "ready" {
+		note := NoteReady
+		if strings.HasPrefix(newestReadyLine(events), heldReadyPrefix) {
+			note = NoteHeld
+		}
 		setStageState(stages, "land", StateWaiting)
-		setStageNote(stages, "land", NoteReady)
+		setStageNote(stages, "land", note)
 		for j := range stages {
 			if stages[j].Name == "land" {
 				stages[j].Start, stages[j].End = time.Time{}, time.Time{}

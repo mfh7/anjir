@@ -11,7 +11,7 @@ import (
 const IdleNudgeText = "nobody is working and no ticket is open; new code work starts with anjir2 run; " + idleNudgeTail
 
 // idleNudgeTail is the rest of the all-idle nudge, shared by every text that
-// can take its place while a task waits ready to apply.
+// can take its place while a task waits ready to apply or held for continue.
 const idleNudgeTail = "check whether an architect answer has not reached you (read the architect pane with herdr pane read, or ask with anjir2 say --to architect), then continue; if you wait for the user, say so in one line and keep waiting"
 
 // evaluateNoTicketManager is row (f) with no open task. The old per-finished-task
@@ -39,7 +39,7 @@ func evaluateAllIdle(in Input) Action {
 	}
 	action := Action{
 		Kind:       "nudge",
-		Text:       idleText(in.Stopped, in.Ready),
+		Text:       idleText(in.Stopped, in.Ready, in.Held),
 		Reason:     "everything is idle with no open task",
 		IdlePeriod: in.IdlePeriod,
 	}
@@ -75,12 +75,22 @@ func readyPart(ready []string) string {
 	return "ready to apply on a clean main checkout: " + strings.Join(ready, ", ") + "; "
 }
 
+// heldPart names the tasks that wait as held for continue, "" when none does.
+// The sentence ends with "; " so a nudge can carry on with its tail.
+func heldPart(held []string) string {
+	if len(held) == 0 {
+		return ""
+	}
+	return "held, waiting for continue: " + strings.Join(held, ", ") + "; "
+}
+
 // idleText is IdleNudgeText, or the same nudge with no ticket running while a
-// task waits ready to apply, plus the tasks that are still stopped.
-func idleText(stopped []StoppedTask, ready []string) string {
+// task waits ready to apply or held for continue, plus the tasks that are still
+// stopped.
+func idleText(stopped []StoppedTask, ready, held []string) string {
 	text := IdleNudgeText
-	if len(ready) > 0 {
-		text = "nobody is working and no ticket is running; " + readyPart(ready) + idleNudgeTail
+	if len(ready) > 0 || len(held) > 0 {
+		text = "nobody is working and no ticket is running; " + readyPart(ready) + heldPart(held) + idleNudgeTail
 	}
 	if len(stopped) == 0 {
 		return text
@@ -89,15 +99,15 @@ func idleText(stopped []StoppedTask, ready []string) string {
 }
 
 // finishedState is the state part of the row (f) text: the other open tickets
-// or the absence of a running one, the tasks that wait ready to apply, and
-// every other task still stopped.
+// or the absence of a running one, the tasks that wait ready to apply or held
+// for continue, and every other task still stopped.
 func finishedState(in Input, others []StoppedTask) string {
 	var state string
 	switch {
 	case in.OpenTasks > 0:
-		state = fmt.Sprintf("%d other ticket(s) open; ", in.OpenTasks) + readyPart(in.Ready)
-	case len(in.Ready) > 0:
-		state = "no ticket is running; " + readyPart(in.Ready)
+		state = fmt.Sprintf("%d other ticket(s) open; ", in.OpenTasks) + readyPart(in.Ready) + heldPart(in.Held)
+	case len(in.Ready) > 0 || len(in.Held) > 0:
+		state = "no ticket is running; " + readyPart(in.Ready) + heldPart(in.Held)
 	case len(others) > 0:
 		state = "no ticket is running; "
 	default:
@@ -111,7 +121,7 @@ func finishedState(in Input, others []StoppedTask) string {
 
 // finishedText is the row (f) text; a stopped task is named as a stop with its
 // reason, and every other task still stopped is named after it. The tasks that
-// wait ready to apply are named too.
+// wait ready to apply or held for continue are named too.
 func finishedText(in Input) string {
 	const wait = "if you wait for the user, say so in one line and keep waiting)"
 	var others []StoppedTask

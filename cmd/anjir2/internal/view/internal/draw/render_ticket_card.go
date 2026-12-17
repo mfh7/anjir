@@ -131,6 +131,9 @@ func cardStageWord(st board.Stage) []part {
 		}
 		return []part{{st.Name + " ✗", ticketRed}}
 	case board.StateWaiting:
+		if land && st.Note == board.NoteHeld {
+			return []part{{"held ◆", ticketYellow}}
+		}
 		if land && st.Note == board.NoteReady {
 			return []part{{"ready ◆", ticketYellow}}
 		}

@@ -59,6 +59,10 @@ type Item struct {
 	// Line is the latest event, or for a stopped task the escalate line or the
 	// stop reason: what the task waits for.
 	Line Line
+	// ReadyLine is the newest merge event line that starts "ready: ", whether
+	// verified or held; empty when the task has none. Held draw rows read it,
+	// so a later event cannot hide the ready line.
+	ReadyLine string
 	// Stages holds the stage list for this task (write, test, review, land, ...).
 	Stages []Stage
 	// Brief is the task's brief round; its Name is empty when the task had none.
@@ -325,18 +329,19 @@ func buildWith(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, e
 // item makes one task's row from its ledger rows.
 func item(t ledger.Task, runs []ledger.Run, events []ledger.Event) Item {
 	it := Item{
-		ID:      t.ID,
-		Title:   t.Title, // Keep full title; render cuts later
-		Tier:    t.Tier,
-		Status:  t.Status,
-		Run:     runText(runs),
-		Created: parseTime(t.CreatedAt),
-		Line:    latestLine(events),
-		Stages:  Stages(t.Tier, t.Status, events),
-		Lanes:   LaneChain(events),
-		Apply:   applyLine(events),
-		Stop:    stopOf(t.Status, runs, events),
-		Odd:     oddMarkOf(t.Status, runs, events),
+		ID:        t.ID,
+		Title:     t.Title, // Keep full title; render cuts later
+		Tier:      t.Tier,
+		Status:    t.Status,
+		Run:       runText(runs),
+		Created:   parseTime(t.CreatedAt),
+		Line:      latestLine(events),
+		ReadyLine: newestReadyLine(events),
+		Stages:    Stages(t.Tier, t.Status, events),
+		Lanes:     LaneChain(events),
+		Apply:     applyLine(events),
+		Stop:      stopOf(t.Status, runs, events),
+		Odd:       oddMarkOf(t.Status, runs, events),
 	}
 	it.Brief, _ = BriefStage(t.Status, events)
 	if t.FinishedAt.Valid {
@@ -378,6 +383,27 @@ func latestLine(events []ledger.Event) Line {
 	}
 	e := events[len(events)-1]
 	return Line{Kind: e.Kind, Text: e.Line}
+}
+
+// Ready-line prefixes written by internal/flow/ready.go. These are local
+// copies; internal/board must not import internal/flow.
+const (
+	// readyLinePrefix starts any ready line, verified or held.
+	readyLinePrefix = "ready: "
+	// heldReadyPrefix starts the line of a held task that waits for continue.
+	heldReadyPrefix = "ready: held "
+)
+
+// newestReadyLine is the line of the task's newest merge event that starts
+// readyLinePrefix, whether verified or held; "" when it has none.
+func newestReadyLine(events []ledger.Event) string {
+	for i := len(events) - 1; i >= 0; i-- {
+		e := events[i]
+		if e.Kind == "merge" && strings.HasPrefix(e.Line, readyLinePrefix) {
+			return e.Line
+		}
+	}
+	return ""
 }
 
 // kindRoute is the event an answered decision with --task records on the

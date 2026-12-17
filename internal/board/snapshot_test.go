@@ -208,6 +208,45 @@ func TestLatestLine(t *testing.T) {
 	}
 }
 
+// TestItemReadyLineSurvivesLaterEvent: a held ready task keeps its held ready
+// line on Item.ReadyLine and its held land note when a later non-merge event
+// follows, so the held evidence is durable and does not depend on the latest
+// event of any kind.
+func TestItemReadyLineSurvivesLaterEvent(t *testing.T) {
+	const held = "ready: held b93adaf, continue lands it as a squash commit"
+	tasks := []ledger.Task{task("T-7", "ready", "")}
+	events := map[string][]ledger.Event{"T-7": {
+		{ID: 1, Kind: "merge", Line: held},
+		{ID: 2, Kind: "dispatch", Line: "apply: main moved"},
+		{ID: 3, Kind: "report", Line: "later note"},
+	}}
+	s := Build("/r", tasks, nil, events)
+	var it Item
+	for _, g := range s.Groups {
+		if g.Name != GroupReady {
+			continue
+		}
+		for _, candidate := range g.Items {
+			if candidate.ID == "T-7" {
+				it = candidate
+			}
+		}
+	}
+	if it.ID == "" {
+		t.Fatal("T-7 missing from READY")
+	}
+	if it.ReadyLine != held {
+		t.Errorf("ReadyLine = %q, want the held line %q", it.ReadyLine, held)
+	}
+	if it.Line != (Line{Kind: "report", Text: "later note"}) {
+		t.Errorf("Line = %+v, want the later non-merge event", it.Line)
+	}
+	land := stageNamed(it.Stages, "land")
+	if land.State != StateWaiting || land.Note != NoteHeld {
+		t.Errorf("land stage = %+v, want waiting with note %q", land, NoteHeld)
+	}
+}
+
 // TestActivityOrderAndLimit: the feed merges all tasks' events oldest first
 // (by event id) and keeps only the newest activityKeep.
 func TestActivityOrderAndLimit(t *testing.T) {

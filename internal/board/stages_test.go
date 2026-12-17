@@ -893,6 +893,32 @@ func TestStagesReadyLandNote(t *testing.T) {
 	}
 }
 
+// TestStagesHeldNote: a ready task whose newest "ready: "-merge line is
+// "ready: held " gets the land stage waiting with note held and no time; a
+// newer verified line puts it back to note ready.
+func TestStagesHeldNote(t *testing.T) {
+	held := addEvent(readyEvents(t), "merge", realLine(t, "merge", "ready: "))
+	held[len(held)-1].Line = "ready: held b93adaf, continue lands it as a squash commit"
+	for _, tc := range []struct {
+		name   string
+		events []ledger.Event
+		want   string
+	}{
+		{"held line", held, NoteHeld},
+		{"newer verified line wins", addEvent(held, "merge", realLine(t, "merge", "ready: ")), NoteReady},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			land := stageNamed(Stages("one-shot", "ready", tc.events), "land")
+			if land.State != StateWaiting || land.Note != tc.want {
+				t.Errorf("land stage %+v, want state %q note %q", land, StateWaiting, tc.want)
+			}
+			if !land.Start.IsZero() || !land.End.IsZero() {
+				t.Errorf("land stage %+v, want zero times", land)
+			}
+		})
+	}
+}
+
 // TestStagesApplyRunsTheLand: the "apply: onto " line starts the land stage, so
 // a running apply shows it active and a stopped one failed; the other apply
 // lines change nothing, and a done task has every stage done.

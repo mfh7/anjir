@@ -553,3 +553,33 @@ func cardRowWith(rows []row, text string) (row, bool) {
 	}
 	return row{}, false
 }
+
+// TestCardReadyRowHeld: a held ready task's card row reads the durable ready
+// line, names the verified commit and says continue lands it, with no id and
+// no command; the apply row stays byte-identical.
+func TestCardReadyRowHeld(t *testing.T) {
+	it := board.Item{
+		ID: "T-567", Status: "ready",
+		ReadyLine: "ready: held b93adaf, continue lands it as a squash commit",
+		Line:      board.Line{Kind: "report", Text: "later note"},
+	}
+	got := cardDetailLines(t, board.Snapshot{}, it, 56)
+	want := []string{"verified b93adaf · held; continue lands it"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("held card ready row = %q, want %q", got, want)
+	}
+	for _, bad := range []string{"anjir2", "waits", "ready to apply"} {
+		if strings.Contains(got[0], bad) {
+			t.Errorf("held card ready row %q must not contain %q", got[0], bad)
+		}
+	}
+
+	apply := board.Item{
+		ID: "T-567", Status: "ready",
+		ReadyLine: "ready: verified b93adaf, waits for a clean checkout",
+		Line:      board.Line{Kind: "merge", Text: "ready: verified b93adaf, waits for a clean checkout"},
+	}
+	if got := cardDetailLines(t, board.Snapshot{}, apply, 56); !slices.Equal(got, []string{"verified b93adaf · waits for a clean checkout"}) {
+		t.Errorf("apply card ready row = %q, want unchanged apply wording", got)
+	}
+}

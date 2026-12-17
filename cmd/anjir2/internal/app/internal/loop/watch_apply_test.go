@@ -93,6 +93,12 @@ func readyLine(sha string) string {
 	return "ready: verified " + sha + ", waits for a clean checkout"
 }
 
+// heldLine is the line flow records when a held squash task ends at the ready
+// stage.
+func heldLine(sha string) string {
+	return "ready: held " + sha + ", continue lands it as a squash commit"
+}
+
 // task makes a task in the given status and returns its id.
 func (f *applyFixture) task(t *testing.T, status string) string {
 	t.Helper()
@@ -227,6 +233,39 @@ func TestApplyTriggerUsesTheNewestReadyLine(t *testing.T) {
 			t.Fatalf("started %v, want none", f.st.ids)
 		}
 	})
+}
+
+// TestApplyTriggerSkipsHeldBehindVerified: the newest ready line decides,
+// even when an older verified line exists. A newer held line makes the task no
+// candidate: no start, no dry-run row, and the ready status still reports
+// waiting.
+func TestApplyTriggerSkipsHeldBehindVerified(t *testing.T) {
+	for _, dry := range []bool{false, true} {
+		name := "start"
+		if dry {
+			name = "dry run"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := newApplyFixture(t)
+			f.tr.DryRun = dry
+			id := f.task(t, "open")
+			f.event(t, id, "merge", readyLine("aaaa"))
+			f.event(t, id, "merge", heldLine("bbbb"))
+			if err := f.l.SetStatus(id, "ready"); err != nil {
+				t.Fatalf("SetStatus %s ready: %v", id, err)
+			}
+
+			if !f.tick(t, applyNow) {
+				t.Fatalf("Tick waiting = false, want true")
+			}
+			if len(f.st.ids) != 0 {
+				t.Fatalf("started %v, want none (the newest ready line is held)", f.st.ids)
+			}
+			if got := len(f.events(t, id)); got != 2 {
+				t.Fatalf("T-1 events = %d, want 2 (held task writes no row)", got)
+			}
+		})
+	}
 }
 
 // TestApplyTriggerNoReadyTask: with no ready task the trigger reads nothing

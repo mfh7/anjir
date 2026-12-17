@@ -78,6 +78,9 @@ func stageCell(it board.Item, name string, now time.Time) part {
 	}
 	switch st.State {
 	case board.StateWaiting:
+		if name == "land" && st.Note == board.NoteHeld {
+			return part{"◆ held", ticketYellow}
+		}
 		if name == "land" && st.Note == board.NoteReady {
 			return part{"◆ ready", ticketYellow}
 		}

@@ -592,3 +592,15 @@ func TestTicketCellColors(t *testing.T) {
 		}
 	}
 }
+
+// TestStageCellHeld: a waiting land stage with the held note draws "◆ held"
+// in the ready yellow.
+func TestStageCellHeld(t *testing.T) {
+	it := board.Item{ID: "T-567", Status: "ready", Stages: []board.Stage{
+		{Name: "land", State: board.StateWaiting, Note: board.NoteHeld},
+	}}
+	got := stageCell(it, "land", time.Date(2026, 11, 22, 10, 0, 0, 0, time.UTC))
+	if got.text != "◆ held" || got.sgr != ticketYellow {
+		t.Fatalf("held land cell = %+v, want ◆ held in %q", got, ticketYellow)
+	}
+}

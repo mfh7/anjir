@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
@@ -26,6 +27,19 @@ func (f *fakeApplyStarter) StartApply(spec StartSpec) error {
 	f.specs = append(f.specs, spec)
 	return f.err
 }
+
+// applyIdleObserver returns an empty input every tick, so the idle test sees
+// no busy run, open task or seat.
+type applyIdleObserver struct{}
+
+func (applyIdleObserver) Tick(context.Context) (loop.TickResult, error) {
+	return loop.TickResult{}, nil
+}
+
+// applyClock is a loop.Clock the test moves by hand.
+type applyClock struct{ now time.Time }
+
+func (c *applyClock) Now() time.Time { return c.now }
 
 // applyTestRepo is a clean git repository on main with one committed file and
 // the anjir2 paths excluded, so an open ledger keeps it clean.
@@ -83,6 +97,7 @@ func TestWatchdogLoopApplyOnlyInApplyMode(t *testing.T) {
 
 	for _, p := range []config.Project{
 		{Land: config.Land{Mode: config.LandSquash}},
+		{Land: config.Land{Mode: config.LandApply, ApplyTrigger: false}},
 		{},
 	} {
 		for _, dry := range []bool{false, true} {
@@ -93,7 +108,7 @@ func TestWatchdogLoopApplyOnlyInApplyMode(t *testing.T) {
 		}
 	}
 
-	apply := config.Project{Land: config.Land{Mode: config.LandApply}}
+	apply := config.Project{Land: config.Land{Mode: config.LandApply, ApplyTrigger: true}}
 	for _, dry := range []bool{false, true} {
 		lp := a.watchdogLoop(l, repo, apply, WatchdogOpts{DryRun: dry})
 		tr, ok := lp.Apply.(*loop.ApplyTrigger)
@@ -291,7 +306,7 @@ func TestWatchdogApplyTriggerStartsContinue(t *testing.T) {
 
 	fs := &fakeApplyStarter{}
 	a := New(Opts{Herdr: &watchdogRunner{}, ApplyStarter: fs})
-	apply := config.Project{Land: config.Land{Mode: config.LandApply}}
+	apply := config.Project{Land: config.Land{Mode: config.LandApply, ApplyTrigger: true}}
 
 	lp := a.watchdogLoop(l, repo, apply, WatchdogOpts{})
 	if lp.Apply == nil {
@@ -343,7 +358,7 @@ func TestWatchdogApplyTriggerDryRun(t *testing.T) {
 
 	fs := &fakeApplyStarter{}
 	a := New(Opts{Herdr: &watchdogRunner{}, ApplyStarter: fs})
-	apply := config.Project{Land: config.Land{Mode: config.LandApply}}
+	apply := config.Project{Land: config.Land{Mode: config.LandApply, ApplyTrigger: true}}
 
 	lp := a.watchdogLoop(l, repo, apply, WatchdogOpts{DryRun: true})
 	if lp.Apply == nil {
@@ -369,5 +384,111 @@ func TestWatchdogApplyTriggerDryRun(t *testing.T) {
 	}
 	if want := "would apply " + id + " [dry-run]"; newest.Line != want {
 		t.Errorf("newest line = %q, want %q", newest.Line, want)
+	}
+}
+
+// TestWatchdogApplyTriggerIdleExitsWithTriggerOff: apply_trigger = false leaves
+// the trigger unwired, so a ready apply task does not keep the watchdog alive
+// and the loop exits after its idle window; with the trigger on the same loop
+// stays alive while the task waits.
+func TestWatchdogApplyTriggerIdleExitsWithTriggerOff(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	repo := applyTestRepo(t)
+	l, err := ledgerFor(repo)
+	if err != nil {
+		t.Fatalf("ledgerFor: %v", err)
+	}
+	defer l.Close()
+	readyApplyTask(t, l)
+
+	now := time.Date(2026, 11, 22, 10, 0, 0, 0, time.UTC)
+	build := func(enabled bool) (*loop.Loop, *applyClock) {
+		a := New(Opts{Herdr: &watchdogRunner{}, ApplyStarter: &fakeApplyStarter{}})
+		p := config.Project{Land: config.Land{Mode: config.LandApply, ApplyTrigger: enabled}}
+		lp := a.watchdogLoop(l, repo, p, WatchdogOpts{})
+		clock := &applyClock{now: now}
+		lp.Observer = applyIdleObserver{}
+		lp.Evaluate = func(watchdog.Input) []watchdog.Action { return nil }
+		lp.Executor = nil
+		lp.Heartbeat = nil
+		lp.Architect = nil
+		lp.Refresh = nil
+		lp.SeatLive = nil
+		lp.Clock = clock
+		lp.IdleExit = 15 * time.Minute
+		return lp, clock
+	}
+
+	off, offClock := build(false)
+	if off.Apply != nil {
+		t.Fatalf("apply_trigger=false: Apply = %T, want nil", off.Apply)
+	}
+	for _, at := range []time.Time{now, now.Add(14 * time.Minute)} {
+		offClock.now = at
+		if err := off.Tick(context.Background()); err != nil {
+			t.Fatalf("trigger off tick at %s: %v", at, err)
+		}
+	}
+	offClock.now = now.Add(15 * time.Minute)
+	if err := off.Tick(context.Background()); !errors.Is(err, loop.ErrWatchdogIdle) {
+		t.Fatalf("trigger off tick after the window = %v, want ErrWatchdogIdle", err)
+	}
+
+	on, onClock := build(true)
+	if _, ok := on.Apply.(*loop.ApplyTrigger); !ok {
+		t.Fatalf("apply_trigger=true: Apply = %T, want *loop.ApplyTrigger", on.Apply)
+	}
+	for _, at := range []time.Time{now, now.Add(15 * time.Minute), now.Add(time.Hour)} {
+		onClock.now = at
+		if err := on.Tick(context.Background()); err != nil {
+			t.Fatalf("trigger on tick at %s: %v", at, err)
+		}
+	}
+}
+
+// TestWatchdogApplyTriggerHeldNotCandidate: apply wiring with a held ready task
+// starts nothing, records no would-apply row in dry run, and still reports
+// waiting.
+func TestWatchdogApplyTriggerHeldNotCandidate(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	repo := applyTestRepo(t)
+	l, err := ledgerFor(repo)
+	if err != nil {
+		t.Fatalf("ledgerFor: %v", err)
+	}
+	defer l.Close()
+	id, err := l.NewTask("held", "one-shot", "")
+	if err != nil {
+		t.Fatalf("NewTask: %v", err)
+	}
+	if err := l.AddEvent(id, "merge", "ready: held abc, continue lands it as a squash commit"); err != nil {
+		t.Fatalf("AddEvent: %v", err)
+	}
+	if err := l.SetStatus(id, "ready"); err != nil {
+		t.Fatalf("SetStatus: %v", err)
+	}
+
+	apply := config.Project{Land: config.Land{Mode: config.LandApply, ApplyTrigger: true}}
+	for _, dry := range []bool{false, true} {
+		fs := &fakeApplyStarter{}
+		a := New(Opts{Herdr: &watchdogRunner{}, ApplyStarter: fs})
+		lp := a.watchdogLoop(l, repo, apply, WatchdogOpts{DryRun: dry})
+		if lp.Apply == nil {
+			t.Fatalf("dry %v: the apply-mode loop has no apply trigger", dry)
+		}
+		waiting, err := lp.Apply.Tick(context.Background(), time.Now())
+		if err != nil || !waiting {
+			t.Fatalf("dry %v: Tick = %v, %v; want a waiting ready task", dry, waiting, err)
+		}
+		if len(fs.specs) != 0 {
+			t.Errorf("dry %v: started %d processes, want none", dry, len(fs.specs))
+		}
+		events, err := l.Events(id)
+		if err != nil {
+			t.Fatalf("Events: %v", err)
+		}
+		if len(events) != 1 {
+			t.Errorf("dry %v: held task has %d events, want 1 (no would-apply row)", dry, len(events))
+		}
 	}
 }

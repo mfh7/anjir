@@ -503,3 +503,51 @@ func TestHeadsUpBoxColor(t *testing.T) {
 		t.Errorf("narrow continue row command is not ticketCyan: %q", plainText(then60.parts))
 	}
 }
+
+// TestHeadsUpHeldRows: a held task shows held in place of ready to apply, no
+// waits for a clean checkout, and the continue command at both widths; the
+// apply-ready row keeps its wording.
+func TestHeadsUpHeldRows(t *testing.T) {
+	held := board.Item{
+		ID: "T-567", Title: "a held task", Status: "ready",
+		ReadyLine: "ready: held b93adaf, continue lands it as a squash commit",
+		Line:      board.Line{Kind: "report", Text: "later note"},
+	}
+	s := board.Snapshot{Groups: []board.Group{{Name: board.GroupReady, Items: []board.Item{held}}}}
+	want110 := []string{"◆ T-567  held, verified b93adaf · then anjir2 continue T-567"}
+	want60 := []string{"◆ T-567 held", headsUpGutter + "then anjir2 continue T-567"}
+
+	check := func(name string, snap board.Snapshot) {
+		t.Helper()
+		if got := headsUpRowsText(t, snap, 110); !slices.Equal(got, want110) {
+			t.Errorf("%s wide held row = %q, want %q", name, got, want110)
+		}
+		if got := headsUpRowsText(t, snap, 60); !slices.Equal(got, want60) {
+			t.Errorf("%s narrow held rows = %q, want %q", name, got, want60)
+		}
+		for _, rows := range [][]string{headsUpRowsText(t, snap, 110), headsUpRowsText(t, snap, 60)} {
+			for _, r := range rows {
+				for _, bad := range []string{"ready to apply", "waits", "clean checkout"} {
+					if strings.Contains(r, bad) {
+						t.Errorf("%s held heads-up row %q must not contain %q", name, r, bad)
+					}
+				}
+			}
+		}
+	}
+	check("free lock", s)
+	locked := s
+	locked.ApplyLock = "T-562"
+	check("apply lock held", locked)
+
+	apply := board.Item{
+		ID: "T-567", Status: "ready",
+		ReadyLine: "ready: verified b93adaf, waits for a clean checkout",
+		Line:      board.Line{Kind: "merge", Text: "ready: verified b93adaf, waits for a clean checkout"},
+	}
+	sa := board.Snapshot{Groups: []board.Group{{Name: board.GroupReady, Items: []board.Item{apply}}}}
+	wantApply110 := []string{"◆ T-567  ready to apply, verified b93adaf · waits: a clean checkout · then anjir2 continue T-567"}
+	if got := headsUpRowsText(t, sa, 110); !slices.Equal(got, wantApply110) {
+		t.Errorf("apply wide row = %q, want %q", got, wantApply110)
+	}
+}

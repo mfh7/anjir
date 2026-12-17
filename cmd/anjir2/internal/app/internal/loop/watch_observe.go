@@ -76,13 +76,18 @@ const (
 type FinishedTask struct{ ID, Status, Reason string }
 
 // FinishedTasks is the newest finished task (zero when none), the tasks that
-// are stopped now, newest first, and the tasks that wait ready to apply.
+// are stopped now, newest first, the tasks that wait ready to apply and the
+// tasks held waiting for continue.
 type FinishedTasks struct {
 	Newest  FinishedTask
 	Stopped []FinishedTask
-	// Ready is the id of each task with status "ready", lowest task number
-	// first, at most maxStoppedListed.
+	// Ready is the id of each task with status "ready" that is not held,
+	// lowest task number first, at most maxStoppedListed.
 	Ready []string
+	// Held is the id of each task with status "ready" whose newest merge event
+	// starts "ready: held ", lowest task number first, at most
+	// maxStoppedListed.
+	Held []string
 }
 
 // TaskSource counts the tasks that are still open, names the newest task that
@@ -354,6 +359,7 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 			NewestReason:     fin.Newest.Reason,
 			Stopped:          stoppedTasks(fin.Stopped),
 			Ready:            fin.Ready,
+			Held:             fin.Held,
 			NudgedAfter:      nudgedAfter,
 			IdlePeriod:       idlePeriod,
 			IdleStart:        idleStart,

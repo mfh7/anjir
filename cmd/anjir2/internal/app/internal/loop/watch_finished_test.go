@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -444,6 +445,97 @@ func TestObserverWaitMarked(t *testing.T) {
 	check("open decision, past mark", true, false)
 	mark(f.start.Add(time.Hour))
 	check("open decision, future mark", true, true)
+}
+
+// readyLineLedger counts LastEvent calls and can fail on one task, to pin the
+// ready-line lookup before the display caps.
+type readyLineLedger struct {
+	*noticeLedger
+	calls    map[string]int
+	failTask string
+	failErr  error
+}
+
+func (l *readyLineLedger) LastEvent(task, kind string) (string, bool, error) {
+	if l.calls == nil {
+		l.calls = map[string]int{}
+	}
+	l.calls[task]++
+	if task == l.failTask {
+		return "", false, l.failErr
+	}
+	return l.noticeLedger.LastEvent(task, kind)
+}
+
+// TestFinishedSeparatesHeldFromReady: a ready task whose newest merge event is
+// a held line lands in Held; a verified line or no merge event keeps it in
+// Ready. Both lists are sorted by task number and capped at maxStoppedListed,
+// every ready task is looked up once before the caps, and a lookup error fails
+// closed.
+func TestFinishedSeparatesHeldFromReady(t *testing.T) {
+	t.Run("held and ready sorted and capped", func(t *testing.T) {
+		l := &readyLineLedger{noticeLedger: &noticeLedger{lines: map[string]string{
+			"T-1/merge": "ready: verified a, waits for a clean checkout",
+			"T-2/merge": "ready: held b, continue lands it as a squash commit",
+			"T-4/merge": "ready: held d, continue lands it as a squash commit",
+			"T-5/merge": "ready: verified e, waits for a clean checkout",
+			"T-6/merge": "ready: held f, continue lands it as a squash commit",
+			"T-7/merge": "ready: held g, continue lands it as a squash commit",
+		}}}
+		l.tasks = []ledger.Task{
+			noticeTask("T-7", "ready", ""),
+			noticeTask("T-5", "ready", ""),
+			noticeTask("T-2", "ready", ""),
+			noticeTask("T-8", "ready", ""),
+			noticeTask("T-4", "ready", ""),
+			noticeTask("T-1", "ready", ""),
+			noticeTask("T-6", "ready", ""),
+			noticeTask("T-3", "ready", ""),
+		}
+		got, err := ledgerTasks{l: l}.Finished()
+		if err != nil {
+			t.Fatalf("Finished: %v", err)
+		}
+		if want := []string{"T-1", "T-3", "T-5"}; !slices.Equal(got.Ready, want) {
+			t.Errorf("Ready = %v, want %v", got.Ready, want)
+		}
+		if want := []string{"T-2", "T-4", "T-6"}; !slices.Equal(got.Held, want) {
+			t.Errorf("Held = %v, want %v", got.Held, want)
+		}
+		for _, task := range []string{"T-1", "T-2", "T-3", "T-4", "T-5", "T-6", "T-7", "T-8"} {
+			if l.calls[task] != 1 {
+				t.Errorf("LastEvent(%s) calls = %d, want 1", task, l.calls[task])
+			}
+		}
+	})
+
+	t.Run("last event error fails closed", func(t *testing.T) {
+		boom := errors.New("events down")
+		l := &readyLineLedger{noticeLedger: &noticeLedger{}, failTask: "T-2", failErr: boom}
+		l.tasks = []ledger.Task{noticeTask("T-1", "ready", ""), noticeTask("T-2", "ready", "")}
+		got, err := ledgerTasks{l: l}.Finished()
+		if !errors.Is(err, boom) {
+			t.Fatalf("Finished error = %v, want %v", err, boom)
+		}
+		if len(got.Ready) != 0 || len(got.Held) != 0 {
+			t.Errorf("Finished = %+v after a lookup error, want no ready or held lists", got)
+		}
+	})
+
+	t.Run("lookup runs for a task past the display cap", func(t *testing.T) {
+		boom := errors.New("hidden lookup failed")
+		l := &readyLineLedger{noticeLedger: &noticeLedger{}, failTask: "T-4", failErr: boom}
+		l.tasks = []ledger.Task{
+			noticeTask("T-1", "ready", ""), noticeTask("T-2", "ready", ""),
+			noticeTask("T-3", "ready", ""), noticeTask("T-4", "ready", ""),
+		}
+		if _, err := (ledgerTasks{l: l}).Finished(); !errors.Is(err, boom) {
+			t.Fatalf("Finished error = %v, want %v from the fourth ready task", err, boom)
+		}
+		if l.calls["T-4"] != 1 {
+			t.Errorf("LastEvent(T-4) calls = %d, want 1", l.calls["T-4"])
+		}
+	})
 }
 
 // TestLedgerTasksReady: the ready tasks are listed lowest number first, at most

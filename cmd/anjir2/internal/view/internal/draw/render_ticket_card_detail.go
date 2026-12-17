@@ -206,10 +206,14 @@ func cardLandRow(it board.Item) ([]part, bool) {
 }
 
 // cardReadyRow is the card's "ready" row: the verified commit when the merge
-// event names it, and no command, because the card has no room for one.
+// event names it, and no command, because the card has no room for one. A held
+// task reads its durable ready line and says what continue does instead.
 func cardReadyRow(it board.Item) ([]part, bool) {
 	if it.Status != "ready" {
 		return nil, false
+	}
+	if sha, ok := heldReadySHA(it); ok {
+		return []part{{"verified " + sha + " · held; continue lands it", dim}}, true
 	}
 	text := "waits for a clean checkout"
 	if rest, ok := strings.CutPrefix(it.Line.Text, "ready: verified "); ok {

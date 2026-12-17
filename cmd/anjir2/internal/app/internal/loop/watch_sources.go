@@ -127,6 +127,10 @@ type taskLedger interface {
 	Setting(key string) (string, bool, error)
 }
 
+// heldReadyPrefix starts the merge line flow records for a held ready task
+// (internal/flow/ready.go); the loop does not import flow.
+const heldReadyPrefix = "ready: held "
+
 // ledgerTasks adapts *ledger.Ledger to TaskSource.
 type ledgerTasks struct{ l taskLedger }
 
@@ -147,11 +151,13 @@ func (s ledgerTasks) OpenTasks() (int, error) {
 }
 
 // Finished returns the newest finished task (done, closed or stopped), the
-// tasks that are stopped now, newest first, at most maxStoppedListed, and the
-// tasks that wait ready to apply, lowest task number first, at most
-// maxStoppedListed. Newest is the latest finished_at; a parsable time ranks
-// above a missing or unparseable one, and ties fall to the higher T-<n>,
-// compared as a number. A task id without a number is skipped.
+// tasks that are stopped now, newest first, at most maxStoppedListed, the
+// tasks that wait ready to apply and the tasks held waiting for continue, each
+// lowest task number first and each at most maxStoppedListed. A ready task is
+// held when its newest merge event starts "ready: held "; a ready task with no
+// merge event stays ready. Newest is the latest finished_at; a parsable time
+// ranks above a missing or unparseable one, and ties fall to the higher
+// T-<n>, compared as a number. A task id without a number is skipped.
 func (s ledgerTasks) Finished() (FinishedTasks, error) {
 	tasks, err := s.l.Tasks()
 	if err != nil {
@@ -173,18 +179,30 @@ func (s ledgerTasks) Finished() (FinishedTasks, error) {
 		}
 	}
 	var out FinishedTasks
-	// The ready list is set before the early return below: a ledger whose only
-	// unfinished work waits ready still reports it.
+	// The ready and held lists are set before the early return below: a ledger
+	// whose only unfinished work waits ready still reports it. The lookup runs
+	// once per ready task, before the display caps.
 	sort.SliceStable(ready, func(i, j int) bool {
 		a, _ := taskNumber(ready[i].ID)
 		b, _ := taskNumber(ready[j].ID)
 		return a < b
 	})
-	if len(ready) > maxStoppedListed {
-		ready = ready[:maxStoppedListed]
-	}
 	for _, t := range ready {
-		out.Ready = append(out.Ready, t.ID)
+		line, ok, err := s.l.LastEvent(t.ID, "merge")
+		if err != nil {
+			return FinishedTasks{}, err
+		}
+		if ok && strings.HasPrefix(line, heldReadyPrefix) {
+			out.Held = append(out.Held, t.ID)
+		} else {
+			out.Ready = append(out.Ready, t.ID)
+		}
+	}
+	if len(out.Ready) > maxStoppedListed {
+		out.Ready = out.Ready[:maxStoppedListed]
+	}
+	if len(out.Held) > maxStoppedListed {
+		out.Held = out.Held[:maxStoppedListed]
 	}
 	if len(finished) == 0 {
 		return out, nil

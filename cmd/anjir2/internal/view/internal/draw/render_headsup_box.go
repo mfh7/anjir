@@ -182,9 +182,36 @@ func headsUpOutcome(outcome string) string {
 }
 
 // headsUpReadyRows is one ready task: one wide row, or two narrow ones with the
-// continue command on the second.
+// continue command on the second. A held task shows held and goes straight to
+// the continue command, with no wait for a clean checkout.
 func headsUpReadyRows(it board.Item, s board.Snapshot, width int) []row {
 	id := sanitize(it.ID)
+	if sha, held := heldReadySHA(it); held {
+		if width < wideWidth {
+			return []row{
+				boxRow([]part{
+					{"◆ " + id, ticketYellow},
+					{" held", ""},
+				}, width, yellow),
+				boxRow([]part{
+					{headsUpGutter + "then ", dim},
+					{"anjir2 continue " + id, ticketCyan},
+				}, width, yellow),
+			}
+		}
+		parts := []part{
+			{"◆ " + id, ticketYellow},
+			{"  held", ""},
+		}
+		if sha != "" {
+			parts = append(parts, part{", verified " + sha, ""})
+		}
+		parts = append(parts,
+			part{" · then ", dim},
+			part{"anjir2 continue " + id, ticketCyan},
+		)
+		return []row{boxRow(parts, width, yellow)}
+	}
 	owner := headsUpLock(s, it.ID)
 	if width < wideWidth {
 		return []row{

@@ -90,6 +90,9 @@ type Input struct {
 	// Ready lists the tasks that wait ready to apply, lowest number first, at
 	// most three; the idle nudges name them.
 	Ready []string
+	// Held lists the tasks that wait as held for continue, lowest number first,
+	// at most three; the idle nudges name them.
+	Held []string
 	// NudgedAfter is the finished task id the manager was last nudged after
 	// (the ledger setting manager.nudged-after); empty when unset.
 	NudgedAfter string
