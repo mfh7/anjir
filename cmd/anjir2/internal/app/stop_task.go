@@ -13,6 +13,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/proccheck"
+	"github.com/mfh7/anjir/v2/internal/briefwrite"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/proc"
@@ -42,7 +43,9 @@ type TaskStopOpts struct {
 // argument, and have started no later than the task's client was recorded. Any
 // failed check signals nothing and writes nothing. On success it writes a stop
 // event with the reason, sends SIGTERM once, and waits a bounded time for the
-// task to leave open, working or review. It never sends any other signal. With
+// task to leave open, working or review. It never sends any other signal. A
+// brief-writing task that is open, working or review is refused by its stored
+// kind before its pid is read, and nothing is signalled or written. With
 // Outside the stop event starts with flow.StopOutsidePrefix, so the flow records
 // the stop as an outside cause. A stopped task signals nothing; its running
 // hand runs, if any, end as stopped (endStoppedHandRuns).
@@ -72,6 +75,13 @@ func (a *App) StopTask(ctx context.Context, repo, id, reason string, o TaskStopO
 	case "open", "working", "review":
 	default:
 		return fmt.Errorf("stop: %s has status %q: nothing signalled", id, task.Status)
+	}
+	// A brief-writing call is never signalled: its pid is only its detached
+	// start's registration, and a pid reused by a run would pass the checks.
+	if _, brief, err := briefwrite.TaskOut(l, id); err != nil {
+		return fmt.Errorf("stop: %w", err)
+	} else if brief {
+		return fmt.Errorf("stop: %s is a brief-writing task; it has no stop: end the call with Ctrl-C in its terminal, or close a task its client left with anjir2 close %s \"<reason>\"", id, id)
 	}
 
 	pid, ok, err := l.ClientPID(id)

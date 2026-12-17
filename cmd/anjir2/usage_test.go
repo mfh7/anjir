@@ -47,15 +47,25 @@ func TestUsageNamesBriefCheck(t *testing.T) {
 	}
 }
 
-// TestUsageNamesBriefWrite: the usage text has the brief write line and its
-// fix-mode continuation line.
+// TestUsageNamesBriefWrite: the usage text has the brief write line, its
+// fix-mode continuation line and the --detach line, and the brief command's own
+// usage names --detach on both brief write lines.
 func TestUsageNamesBriefWrite(t *testing.T) {
 	for _, want := range []string{
-		"\n  brief write --from <file> --out <file>   write a new brief on the brief-writer seat's lane",
-		"\n                             --fix <D-n|file> --brief <file> --out <file>: one fix round of a brief",
+		"\n  brief write --from <file> --out <file> [--detach]   write a new brief on the brief-writer seat's lane",
+		"\n                             --fix <D-n|file> --brief <file> --out <file> [--detach]: one fix round of a brief",
+		"\n                             --detach: run the call in the background and return once its task is registered",
 	} {
 		if !strings.Contains(usage, want) {
 			t.Errorf("usage lacks %q:\n%s", want, usage)
+		}
+	}
+	for _, want := range []string{
+		"\n       anjir2 brief write --from <file> --out <file> [--detach]\n",
+		"\n       anjir2 brief write --fix <D-n|file> --brief <file> --out <file> [--detach]",
+	} {
+		if !strings.Contains(briefUsage, want) {
+			t.Errorf("briefUsage lacks %q:\n%s", want, briefUsage)
 		}
 	}
 }

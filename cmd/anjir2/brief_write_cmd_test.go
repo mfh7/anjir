@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -149,7 +150,7 @@ func TestBriefWriteBothModes(t *testing.T) {
 // text after "anjir2: " on stderr, exits 2, creates no task and starts no
 // pane: the inputs, the output (also one git tracks, or a case alias of it or
 // of its folder on a case-insensitive file system, which leaves the tracked
-// files' bytes as committed), the lock, --detach, and the lane, which never
+// files' bytes as committed), the lock, and the lane, which never
 // falls back to the roster and needs a known harness.
 // {d} is the test's folder and {r} the repository, which tracks tracked.md;
 // the ledger holds the open decision D-1.
@@ -187,7 +188,6 @@ func TestBriefWriteRefusals(t *testing.T) {
 			"brief write: the output {r}/Sub/secret.md is a file git tracks in this repository"},
 		{"lane without model", "\n[seats.brief-writer]\nharness = \"claude\"\n", map[string]string{"note.md": "f"}, "--from {d}/note.md --out {d}/out.md",
 			"brief write: the brief-writer lane has no model: set one with anjir2 set seat.brief-writer.model <model>, or with model under [seats.brief-writer]"},
-		{"detach", "", map[string]string{"note.md": "f"}, "--from {d}/note.md --out {d}/out.md --detach", "brief write: --detach is not available in this build; a later ticket adds it"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.seat == "" {
@@ -238,7 +238,8 @@ func TestBriefWriteRefusals(t *testing.T) {
 
 // TestBriefWriteStopExitsOne: a seat that reports with an empty draft stops
 // the task after its row: execute prints the stop's reason and exits 1, and
-// the output is not created.
+// the output is not created. anjir2 show reads the stop back, as a detached
+// call's caller does: the cause word and the escalate line.
 func TestBriefWriteStopExitsOne(t *testing.T) {
 	repo, _ := briefWriteRepo(t, briefSeatLane, "")
 	dir := t.TempDir()
@@ -252,6 +253,54 @@ func TestBriefWriteStopExitsOne(t *testing.T) {
 	}
 	if _, err := os.Stat(out); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("output stat = %v, want not created", err)
+	}
+	code, stdout, _ = executeBoth(t, "show", "T-1")
+	if want := "stop cause: unset\nstop reason: brief write: the draft is empty"; code != 0 || !strings.Contains(stdout, want) {
+		t.Fatalf("show: exit %d, stdout %q; want 0 and %q", code, stdout, want)
+	}
+}
+
+// detachWriter records the calls of the command's App and answers DetachBrief
+// with err.
+type detachWriter struct {
+	err             error
+	writes, detachs []briefwrite.Request
+}
+
+func (f *detachWriter) BriefWrite(_ context.Context, _ string, req briefwrite.Request, _, _ io.Writer) error {
+	f.writes = append(f.writes, req)
+	return nil
+}
+
+func (f *detachWriter) DetachBrief(_ context.Context, _ string, req briefwrite.Request, _, _ io.Writer) error {
+	f.detachs = append(f.detachs, req)
+	return f.err
+}
+
+// TestBriefWriteDetach: --detach reaches DetachBrief once with the parsed
+// request and never BriefWrite; a child that exits before it registers exits
+// with the child's code.
+func TestBriefWriteDetach(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		code int
+	}{
+		{"registered", nil, 0},
+		{"child exit", &app.ChildExitError{Code: 3}, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			briefWriteRepo(t, briefSeatLane, "draft\n")
+			f := &detachWriter{err: tc.err}
+			briefWriteApp = func(app.Opts) briefWriter { return f }
+			dir := t.TempDir()
+			note, out := writeFile(t, dir, "note.md", "f"), filepath.Join(dir, "out.md")
+			code, _, _ := executeBoth(t, "brief", "write", "--from", note, "--out", out, "--detach")
+			want := briefwrite.Request{Mode: briefwrite.ModeNew, From: note, Out: out, Detach: true}
+			if code != tc.code || len(f.writes) != 0 || len(f.detachs) != 1 || f.detachs[0] != want {
+				t.Fatalf("exit %d, writes %+v, detaches %+v; want %d, none and one of %+v", code, f.writes, f.detachs, tc.code, want)
+			}
+		})
 	}
 }
 

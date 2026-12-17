@@ -46,6 +46,9 @@ func TestRunCreatesTaskRow(t *testing.T) {
 				t.Fatalf("task count = %d, want 1", got)
 			}
 			w.wantsAbsent(req.Out + lockSuffix)
+			if pid, ok, err := w.deps.Ledger.ClientPID("T-1"); err != nil || !ok || pid != os.Getpid() {
+				t.Fatalf("client pid = %d, %v (%v); want this process %d", pid, ok, err, os.Getpid())
+			}
 		})
 	}
 }

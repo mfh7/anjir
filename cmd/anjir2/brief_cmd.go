@@ -18,8 +18,8 @@ func init() {
 }
 
 const briefUsage = "usage: anjir2 brief check [--review] <file>\n" +
-	"       anjir2 brief write --from <file> --out <file>\n" +
-	"       anjir2 brief write --fix <D-n|file> --brief <file> --out <file>"
+	"       anjir2 brief write --from <file> --out <file> [--detach]\n" +
+	"       anjir2 brief write --fix <D-n|file> --brief <file> --out <file> [--detach]"
 
 // markActivity records what the check checks for the board while it runs; a
 // test replaces it.

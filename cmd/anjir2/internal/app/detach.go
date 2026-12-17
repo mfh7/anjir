@@ -130,7 +130,7 @@ func (a *App) DetachRun(ctx context.Context, repo string, argv []string, stdout,
 	if err != nil {
 		return err
 	}
-	return a.detachStart(ctx, repo, "run", "runs", argv, stdout, stderr,
+	return a.detachStart(ctx, repo, repo, "run", "runs", argv, stdout, stderr,
 		func(pid int) (string, bool, error) {
 			return findRegisteredTask(l, known, pid)
 		})
@@ -151,7 +151,7 @@ func (a *App) DetachContinue(ctx context.Context, repo, id string, argv []string
 		return err
 	}
 	defer l.Close()
-	return a.detachStart(ctx, repo, "continue", "continues", argv, stdout, stderr,
+	return a.detachStart(ctx, repo, repo, "continue", "continues", argv, stdout, stderr,
 		func(pid int) (string, bool, error) {
 			got, ok, err := l.ClientPID(id)
 			if err != nil {
@@ -164,9 +164,9 @@ func (a *App) DetachContinue(ctx context.Context, repo, id string, argv []string
 		})
 }
 
-// detachStart runs the start and wait a detached command needs. name and verb
-// only shape the messages ("run", "runs").
-func (a *App) detachStart(ctx context.Context, repo, name, verb string, argv []string, stdout, stderr io.Writer, registered detachRegistration) error {
+// detachStart runs the start and wait a detached command needs. The child
+// starts in dir. name and verb only shape the messages ("run", "runs").
+func (a *App) detachStart(ctx context.Context, repo, dir, name, verb string, argv []string, stdout, stderr io.Writer, registered detachRegistration) error {
 	logPath, err := detachLogPath(repo)
 	if err != nil {
 		return err
@@ -177,7 +177,7 @@ func (a *App) detachStart(ctx context.Context, repo, name, verb string, argv []s
 	}
 	child, err := a.detachStarter().StartDetached(StartSpec{
 		Argv: append([]string{exe}, argv...),
-		Dir:  repo,
+		Dir:  dir,
 		Env:  os.Environ(),
 		Log:  logPath,
 	})

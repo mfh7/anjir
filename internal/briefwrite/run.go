@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 
 	"github.com/mfh7/anjir/v2/internal/briefwrite/internal/check"
@@ -126,6 +127,11 @@ func Run(ctx context.Context, d Deps, repo string, lane Lane, seat PromptSeat, r
 		return Result{ID: id}, stop(ctx, d, id, seatRun{}, err)
 	}
 	if err := d.Ledger.SetTaskRequest(id, string(stored), filepath.Join(d.WorktreesDir, id)); err != nil {
+		return Result{ID: id}, stop(ctx, d, id, seatRun{}, err)
+	}
+	// The client pid registers the task with a detached start's parent, which
+	// waits for a new task with its child's pid; the kind is stored by then.
+	if err := d.Ledger.SetClientPID(id, os.Getpid()); err != nil {
 		return Result{ID: id}, stop(ctx, d, id, seatRun{}, err)
 	}
 	if err := held.SetTask(id); err != nil {

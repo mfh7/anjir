@@ -132,6 +132,28 @@ func TestStopTaskSignalsRunClient(t *testing.T) {
 	}
 }
 
+// TestStopTaskRefusesBriefTask: a working brief-writing task is refused by its
+// stored kind even when its pid is listed as an anjir2 run that started inside
+// the start tolerance, the worst case of a reused pid: nothing is signalled and
+// no event is written.
+func TestStopTaskRefusesBriefTask(t *testing.T) {
+	e := newTaskStopEnv(t)
+	e.workingClient(t)
+	if err := e.ledger.SetTaskRequest(e.id, `{"kind":"brief-write","mode":"new","out":"/x/out.md"}`, ""); err != nil {
+		t.Fatal(err)
+	}
+	// Started at the test clock's now: after the task row, inside the tolerance.
+	e.procs[0].Elapsed = 0
+	err := e.stop(t)
+	want := `stop: T-1 is a brief-writing task; it has no stop: end the call with Ctrl-C in its terminal, or close a task its client left with anjir2 close T-1 "<reason>"`
+	if err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
+	}
+	if len(e.signals) != 0 || len(e.events(t)) != 0 {
+		t.Fatalf("signals %v, events %+v; want none", e.signals, e.events(t))
+	}
+}
+
 func TestStopTaskFinishedNothingToStop(t *testing.T) {
 	for _, status := range []string{"done", "stopped", "closed"} {
 		t.Run(status, func(t *testing.T) {
