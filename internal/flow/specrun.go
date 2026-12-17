@@ -29,11 +29,13 @@ const specContext = "Context: the specification written for this build (a model 
 // exist: the spec phase writes the spec and the plan, then every ticket runs
 // as a full task of its own, one after the other, in plan order. A child lands
 // on the base branch before the next child starts, so a later child builds on
-// an earlier one. In apply mode a child goes ready instead of landing, so a
-// parent with tickets left stops and says why; when the ready child was the
-// last ticket, the parent is done. A child that stops stops the parent; the
-// remaining tickets are not started and one event lists them. The parent is
-// done only when every child is done or ready, and it has no diff of its own.
+// an earlier one. An apply child goes ready instead of landing, and a held
+// child goes ready with its work kept, so a parent with tickets left stops and
+// says why; when the ready or held child was the last ticket, the parent is
+// done. A child that stops, or ends in a status other than ready or done,
+// stops the parent; the remaining tickets are not started and one event lists
+// them. The parent is done only when every child is done or ready, and it has
+// no diff of its own.
 func (t *taskState) runSpec(ctx context.Context, d Deps) (string, error) {
 	note := t.noter(d)
 	if err := d.Ledger.SetStatus(t.id, "working"); err != nil {
@@ -106,31 +108,19 @@ func (t *taskState) runSpec(ctx context.Context, d Deps) (string, error) {
 			}
 			return t.id, t.fail(ctx, d, reason, err)
 		}
-		// A ready child is not on the base branch, so the next ticket cannot
-		// build on it: the parent stops until the child is applied (D-579).
+		// An apply child and a held child are not on the base branch, so the
+		// next ticket cannot build on either: the parent stops until the child
+		// is applied (D-579) or landed.
 		childStatus := "done"
-		if d.landApply {
+		if d.landApply || child.Hold {
 			ct, err := d.Ledger.Task(childID)
 			if err != nil {
 				return t.id, t.fail(ctx, d, fmt.Sprintf("read the status of %s: %v", childID, err), outside(err))
 			}
 			childStatus = ct.Status
 		}
-		if childStatus == "ready" {
-			if err := note("report", fmt.Sprintf("child %s %s ready", ticket.ID, childID)); err != nil {
-				return t.id, t.fail(ctx, d, err.Error(), err)
-			}
-			if rest := remainingIDs(ordered[i+1:]); rest != "" {
-				if err := note("dispatch", "not run: "+rest); err != nil {
-					return t.id, t.fail(ctx, d, err.Error(), err)
-				}
-				reason := fmt.Sprintf("child %s (%s) is ready to apply; the next ticket builds on it and it is not on %s until it is applied, so the parent stops: apply %s, then run the rest (%s)", ticket.ID, childID, t.base, childID, rest)
-				return t.id, t.fail(ctx, d, reason, nil)
-			}
-			continue
-		}
-		if err := note("report", fmt.Sprintf("child %s %s done", ticket.ID, childID)); err != nil {
-			return t.id, t.fail(ctx, d, err.Error(), err)
+		if err := t.specChildOutcome(ctx, d, ticket, childID, childStatus, child.Hold, remainingIDs(ordered[i+1:])); err != nil {
+			return t.id, err
 		}
 	}
 
@@ -141,10 +131,58 @@ func (t *taskState) runSpec(ctx context.Context, d Deps) (string, error) {
 	return t.id, nil
 }
 
+// specChildOutcome records what became of one spec child and stops the parent
+// when the child cannot be built on. A ready child (apply or held) with tickets
+// left stops the parent after the not-run line; a ready child that was the last
+// ticket lets the parent finish done. A child in any status other than ready
+// or done stops the parent in both modes, even when it was the last ticket.
+func (t *taskState) specChildOutcome(ctx context.Context, d Deps, ticket plan.Ticket, childID, status string, held bool, rest string) error {
+	note := t.noter(d)
+	switch status {
+	case "ready":
+		kind := "ready"
+		if held {
+			kind = "held"
+		}
+		if err := note("report", fmt.Sprintf("child %s %s %s", ticket.ID, childID, kind)); err != nil {
+			return t.fail(ctx, d, err.Error(), err)
+		}
+		if rest == "" {
+			return nil
+		}
+		if err := note("dispatch", "not run: "+rest); err != nil {
+			return t.fail(ctx, d, err.Error(), err)
+		}
+		reason := fmt.Sprintf("child %s (%s) is ready to apply; the next ticket builds on it and it is not on %s until it is applied, so the parent stops: apply %s, then run the rest (%s)", ticket.ID, childID, t.base, childID, rest)
+		if held {
+			reason = fmt.Sprintf("child %s (%s) is held; the next ticket builds on it and it is not on %s until it is landed, so the parent stops: land %s with anjir2 continue %s, then run the rest (%s)", ticket.ID, childID, t.base, childID, childID, rest)
+		}
+		return t.fail(ctx, d, reason, nil)
+	case "done":
+		if err := note("report", fmt.Sprintf("child %s %s done", ticket.ID, childID)); err != nil {
+			return t.fail(ctx, d, err.Error(), err)
+		}
+		return nil
+	default:
+		if err := note("report", fmt.Sprintf("child %s %s stopped: status %s", ticket.ID, childID, status)); err != nil {
+			return t.fail(ctx, d, err.Error(), err)
+		}
+		reason := fmt.Sprintf("child %s (%s) is %s, not ready or done, so the parent stops", ticket.ID, childID, status)
+		if rest != "" {
+			if err := note("dispatch", "not run: "+rest); err != nil {
+				return t.fail(ctx, d, err.Error(), err)
+			}
+			reason += "; not run: " + rest
+		}
+		return t.fail(ctx, d, reason, nil)
+	}
+}
+
 // childRequest builds the request of one ticket: the ticket's work, the spec
-// as context, the ticket's tier and scope, and the parent's lanes, profiles and
-// actors. The test command is the request's (or the project's), never the
-// ticket's: the ticket's own test_cmd is an extra check the gate runs after it.
+// as context, the ticket's tier and scope, and the parent's lanes, profiles,
+// actors and hold. The test command is the request's (or the project's), never
+// the ticket's: the ticket's own test_cmd is an extra check the gate runs after
+// it.
 func childRequest(parentID string, parent Request, p config.Project, spec string, ticket plan.Ticket) (Request, error) {
 	tier, err := childTier(ticket)
 	if err != nil {
@@ -187,6 +225,7 @@ func childRequest(parentID string, parent Request, p config.Project, spec string
 		ReviewerActor:     parent.ReviewerActor,
 		Scope:             scope,
 		Reserved:          parent.Reserved,
+		Hold:              parent.Hold,
 		TestCmd:           p.TestCmd,
 		ExtraTestCmd:      extra,
 	}, nil

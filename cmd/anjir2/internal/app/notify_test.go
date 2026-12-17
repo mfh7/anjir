@@ -546,6 +546,29 @@ func TestNotificationSpecDoneNamesReadyChildren(t *testing.T) {
 	}
 }
 
+func TestNotificationSpecDoneNamesHeldChild(t *testing.T) {
+	task := ledger.Task{ID: "T-13", Title: "Build it", Tier: flow.TierSpec, Status: "done"}
+	events := []ledger.Event{
+		{Kind: "dispatch", Line: "plan: 2 tickets: a, b"},
+		{Kind: "report", Line: "child a T-2 held"},
+	}
+	want := "anjir2: T-13 done (spec, 2 tickets): Build it. Details: anjir2 show T-13; child T-2 is held; anjir2 continue T-2 lands it"
+	if got := notification(task, events); got != want {
+		t.Fatalf("notification = %q, want %q", got, want)
+	}
+
+	mixed := []ledger.Event{
+		{Kind: "dispatch", Line: "plan: 3 tickets: a, b, c"},
+		{Kind: "report", Line: "child a T-2 ready"},
+		{Kind: "report", Line: "child b T-3 held"},
+		{Kind: "report", Line: "child c T-4 ready"},
+	}
+	wantMixed := "anjir2: T-13 done (spec, 3 tickets): Build it. Details: anjir2 show T-13; child T-2 is ready to apply,child T-3 is held; anjir2 continue T-3 lands it,child T-4 is ready to apply"
+	if got := notification(task, mixed); got != wantMixed {
+		t.Fatalf("notification = %q, want %q", got, wantMixed)
+	}
+}
+
 // TestNotificationHeldReadyLine: a held ready task gets the held manager notice.
 func TestNotificationHeldReadyLine(t *testing.T) {
 	cases := []struct {

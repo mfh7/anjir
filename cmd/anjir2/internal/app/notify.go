@@ -187,13 +187,20 @@ func newestMergeLine(events []ledger.Event) string {
 }
 
 // readyChildNotice is the ready-child part of a spec parent's done notice:
-// one sentence per child the parent reported as ready, "" when there is none.
+// one sentence per child the parent reported as ready or held, "" when there
+// is none.
 func readyChildNotice(events []ledger.Event) string {
 	var parts []string
 	for _, ev := range events {
 		f := strings.Fields(ev.Line)
-		if ev.Kind == "report" && len(f) == 4 && f[0] == "child" && f[3] == "ready" {
+		if ev.Kind != "report" || len(f) != 4 || f[0] != "child" {
+			continue
+		}
+		switch f[3] {
+		case "ready":
 			parts = append(parts, fmt.Sprintf("child %s is ready to apply", f[2]))
+		case "held":
+			parts = append(parts, fmt.Sprintf("child %s is held; anjir2 continue %s lands it", f[2], f[2]))
 		}
 	}
 	return strings.Join(parts, ",")
