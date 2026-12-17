@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `anjir2 brief write` has the new `brief-writer` seat write a brief on its own lane: a new brief from a design note
+  (`--from`), or one fix round of a brief from a decision or a fix list (`--fix`, `--brief`). `--detach` runs it in
+  the background. It records no decision and starts no run, so the architect's check of the brief stays the same.
+
 ## v2.0.0: first public release (2026-12-07)
 
 AnjiR! orchestrates coding agents (Claude Code, pi, opencode, codex, omp) in herdr panes for any git repository.

@@ -95,6 +95,8 @@ A decision someone else takes on the user's behalf is recorded --by delegate, wi
 
 ## Doing work
 
+Who does what for a brief: the brief writer the manager starts writes it (the brief-writer seat through `anjir2 brief write`, or the manager's own subagent); the architect sets its boundaries and gives the OK, and never writes it; the manager launches it after that OK.
+
 You run the work without a new yes from the user. When a ticket ends, launch the next one in the queue, and tell
 the user in one line afterwards. Launch several at once only when their scopes share no file. When an architect
 guards the project (`anjir2 get architect.pane` prints a pane), launch a brief only after the architect's `OK` on

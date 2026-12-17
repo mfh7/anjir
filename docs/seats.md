@@ -21,6 +21,18 @@ The commands are in the [usage reference](usage.md#usage).
   its own documents.
 - `brief-reviewer` gives the harness and model for the brief round: a read-only review of the task text before the
   writer starts. It writes nothing. Its prompt opens with the profile of the run's reviewer seat.
+- `brief-writer` writes a brief, or one fix round of a brief, when you call `anjir2 brief write`. It commits nothing,
+  and a run never uses it: `anjir2 run --seat brief-writer` is refused.
+
+### Who does what for a brief
+
+When a project has an architect seat, a brief passes through three hands:
+
+| Step | Who |
+|---|---|
+| Write the brief | The brief writer the manager starts: the `brief-writer` seat through `anjir2 brief write`, or a helper of the manager's own, such as its subagent. |
+| Set its boundaries and give the OK | The architect, who never writes the brief. |
+| Launch it | The manager, after the architect's OK. |
 
 ## Pick a harness and a model
 
@@ -176,6 +188,23 @@ It then prints `brief review skipped: no reviewer on a model other than the writ
 model was skipped, and records `brief: skipped, no reviewer on another model`.
 
 On a one-shot run, `--reviewer-harness` and `--reviewer-model` with `--decision D-n` set the brief round's lane.
+
+### The brief-writer's lane
+
+The `brief-writer` seat has no built-in lane, so a project sets one before `anjir2 brief write` can run:
+
+```
+anjir2 set seat.brief-writer.harness <harness>
+anjir2 set seat.brief-writer.model <model>
+```
+
+You can also put `harness` and `model` under `[seats.brief-writer]` in `.anjir2/project.toml`, or name an actor for
+the seat. A `models` list in that table limits the models that may fill the seat. The seat never falls back to the
+roster, and it needs a model: a lane without one is refused, so the harness's default model never writes a brief.
+The `not_during` windows and the lane's quota check apply as for any seat.
+
+The two brief seats do different jobs. `brief-reviewer` chooses the lane of a run's brief round, the review of a task
+text before a writer starts. `brief-writer` writes a brief when you call `anjir2 brief write`, outside any run.
 
 ### Lane flags for other seats
 

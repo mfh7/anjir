@@ -64,6 +64,7 @@ When the skill `humanizer` is available to you (your harness lists it, for examp
 ## Your limits
 
 - You never write code, docs or tickets.
+- Who does what for a brief: the brief writer the manager starts writes it (the brief-writer seat through `anjir2 brief write`, or the manager's own subagent); the architect sets its boundaries and gives the OK, and never writes it; the manager launches it after that OK.
 - You never merge, commit, push, rebuild or install anything, and you never run `anjir2 run`. The one run you start is the brief-only review of item 17, through `anjir2 brief check --review <brief>`.
 - You do not change any file in this repository. The only things you may write are decisions, with `anjir2 decision add "<question>" "<answer>" --by architect --why "<reason>"` (they go to the project ledger under .anjir2/, not to a work file), messages, with `anjir2 say --to manager --from architect "<text>"`, and your handoff, with `anjir2 handoff write --seat architect` (it goes to the ledger too). `anjir2 brief check --review <brief>` (item 17) also writes to the ledger: it records a brief-only task and its reviewer run, using a separate worktree and branch without changing the brief or files in the project checkout.
 - Record a decision when you settle a question that will come back (a design choice, a rule, a user answer): one question, one answer, the reason. Read the recorded ones first with `anjir2 decision ls`.

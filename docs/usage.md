@@ -123,6 +123,8 @@ anjir2 decision add "<question>" "<answer>" --by user --why "<reason>" [--task T
 anjir2 decision add "<question>" --open [--task T-n]  # ask a question; --task links the stopped task waiting for the answer
 anjir2 decision ls [--json]  # the recorded decisions, oldest first
 anjir2 brief check [--review] <file>  # check a brief before launch; --review also asks a model to review it if the checks pass
+anjir2 brief write --from <file> --out <file> [--detach]  # write a new brief on the brief-writer seat's lane
+anjir2 brief write --fix <D-n|file> --brief <file> --out <file> [--detach]  # one fix round of a brief; --out may equal --brief
 anjir2 rule add <id> --words "<text>" | --words-file <path> [--seats all|a,b] [--text "<text>"] [--translation "<text>"] [--locked] [--source "<text>"]  # add a user rule
 anjir2 rule change <id> [--words "<text>" | --words-file <path>] [--seats all|a,b] [--text "<text>"] [--translation "<text>"] [--source "<text>"]  # replace at least one field
 anjir2 rule lock <id> [--off]  # block project overrides, or allow them again
@@ -249,6 +251,73 @@ found) prints `brief review skipped: the same brief passed the brief round of T-
 A blocking brief review leaves a stopped task. The check reports a finding and names `--brief-fixed T-n` to use
 after you fix the brief.
 
+`anjir2 brief write` has the `brief-writer` seat write a brief for you, on that seat's own lane. You set that lane,
+so it can be another model than the one your manager runs on; anjir2 does not compare the two. `anjir2 brief write`
+has two modes:
+
+- `anjir2 brief write --from <file> --out <file>` writes a new brief from a design note or a facts file. The output
+  file must not exist yet.
+- `anjir2 brief write --fix <D-n|file> --brief <file> --out <file>` runs one fix round on the brief in `--brief`.
+  `--fix` names an answered decision or a file that holds the fix list. A value that is `D-` followed by one or
+  more ASCII digits, such as `D-12`, is a decision id; any other value, such as `D-example`, is a file path. `--out`
+  may name the same file as `--brief`, and the fixed brief then replaces it. Any other existing output is refused.
+
+`--from` cannot be combined with `--brief` or `--fix`. A flag takes its value as the next word or after an equals
+sign, as in `--out=<file>`.
+
+The call records a task, starts the seat in its own pane and worktree, and waits for the report the seat files
+with `anjir2 report T-n -`. The seat writes its draft to `brief.md` in the task's scratch folder. anjir2 then checks the
+draft: it must exist, must not be empty, may hold at most 128 KiB (131072 bytes) and, in fix mode, must differ from
+the input brief (a different sha256). It moves the draft to `--out`, closes the task, and removes the task's worktree,
+branch and scratch folder. It also closes the pane unless `keep_panes` is set. It prints the task id on stdout and
+`anjir2: brief written to <out>` on stderr.
+
+The command records no decision and starts no run. The architect checks a written brief the same way as any other:
+its sha256, `anjir2 brief check <file>` and `anjir2 brief check --review <file>`.
+
+A call is refused before it records a task, with exit code 2, when:
+
+- the flags do not form one of the two modes: no `--from` and no `--fix`, `--from` with `--brief` or `--fix`,
+  `--fix` without `--brief`, an unknown flag, a flag given twice, or a flag that requires a value is missing one;
+- an input file is missing, is not a regular file, cannot be read, is empty, or is over 128 KiB;
+- `--out` is missing, or the output's folder does not exist or is not a folder;
+- in fix mode, the decision does not exist or is still open, or the fix-list file is empty;
+- the output already exists (only the input brief of an in-place fix may), is a symbolic link, is a file git tracks
+  in this repository, or lies inside the worktrees folder or the scratch folders, which the call cleans up;
+- another call is writing the same output, for example
+  `brief write: another call is writing <out> (lock <out>.brief-write.lock held by pid <n>)`;
+- the `brief-writer` seat has no lane or no model, its model is outside the seat's `models` list or falls in a
+  `not_during` window of `.anjir2/project.toml`, or its harness is not in anjir2's harness table.
+
+A call that fails after its task exists and before the task is closed stops the task and exits 1 with
+`anjir2: task T-n stopped: <reason>`. A stop before the draft moves leaves the output as it was. The worktree, the
+branch and the scratch folder stay for you to read, as far as the call had created them, and the pane closes unless
+`keep_panes` is set. The wait for the report is bounded by `worker_timeout_minutes` (default 30). A timeout stops
+the task with the cause `outside` and the reason
+`worker timeout after <time> (set worker_timeout_minutes in .anjir2/project.toml, 1 to 240)`. A draft over 128 KiB
+also stops it with the cause `outside`. A draft that is missing, empty, or unchanged in fix mode stops it with the
+cause `unset`. `anjir2 show T-n` prints the cause and the
+reason.
+
+The draft moves to `--out` before the task is closed, so a rare failure after the move leaves the new output in place.
+If recording the close fails, the task stops and its stop reason names the failed write. If removing the pane, the
+worktree or the scratch folder fails, the task is already closed and does not stop: the call exits 1 with that error,
+prints no `task T-n stopped` line and no `brief written` line. `anjir2 show T-n` then prints `Status: closed` and `Closed: <out>`.
+
+`--detach` starts the same call in the background, in your current folder, and returns once the call has recorded
+its task. It prints what the call has logged so far, the task id, and `anjir2: T-n writes detached; log <path>`. A
+call refused before its task exits with the same code it would have without `--detach`. The wait for the task is 30
+seconds. When it runs out, `--detach` prints `anjir2: brief write not registered after 30s; it may still start: check
+anjir2 ls` and exits 1, while the call may still be starting. Check `anjir2 ls` for the new task before you call again.
+Follow a detached call with `anjir2 show T-n`.
+
+A brief-writing task is never picked up again. `anjir2 continue T-n` and `anjir2 resume T-n` refuse it: start a new
+call with `anjir2 brief write` instead. `anjir2 stop T-n` refuses a running one: end the call with Ctrl-C in its
+terminal. `anjir2 close T-n "<reason>"` closes a brief-writing task. When its call died and left the task working,
+close first stops the task with the reason `the brief-writing client is gone: <reason>` and keeps the output. While
+the call still runs, close is refused with the same `another call is writing` text. A run cannot use the seat:
+`anjir2 run --seat brief-writer` is refused, and so is a brief whose launch line names it.
+
 A blocking verification also leaves a stopped task, and no fix follows it on its own. Until its one fix round has run,
 a plain `anjir2 continue T-n` or `anjir2 run --brief-fixed T-n` of that task is refused, and the refusal names the
 step left:
@@ -295,10 +364,11 @@ kind = "pi"
 ```
 
 A seat is one job in anjir2. You start the `manager` and `architect` seats by hand; a run starts the others its
-task needs. Nine are built in: `manager`, `architect`, `code-writer` (writes the change),
+task needs. Ten are built in: `manager`, `architect`, `code-writer` (writes the change),
 `code-reviewer` (reviews it and verifies the fix), `spec-writer` and `plan-writer` (share a lane in the spec tier),
 `doc-writer` (writes README.md, docs/**, CHANGELOG.md and SECURITY.md, at least in the reviewed tier), `doc-reviewer`
-(reviews the doc-writer's change) and `brief-reviewer` (supplies the lane for the read-only review of the task text).
+(reviews the doc-writer's change), `brief-reviewer` (supplies the lane for the read-only review of the task text) and
+`brief-writer` (writes a brief for `anjir2 brief write`; a run never uses it).
 Each seat has a position, duties and a profile that opens its prompts. In `.anjir2/project.toml`, a table like
 `[seats.code-writer]` can override `position`, `duties`, `profile`, `does`, `paths`, `tier`, `reviewer`, `skill`,
 `text_rule`, `models`, `harness`, `model`, `effort` and `actor`. An unknown key is an error. A table for a seat you
