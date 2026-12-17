@@ -380,6 +380,132 @@ func TestAllIdleOnFinishedReadErrorKeepsGenericText(t *testing.T) {
 	e.wantNudges(t, 1)
 }
 
+// withSharedHome clears this repository's architect.pane and attaches the
+// shared home resolver, the two changes a shared-home row makes to the idle
+// environment.
+func (e *idleEnv) withSharedHome(read func(context.Context) (string, error)) {
+	e.set.vals["architect.pane"] = ""
+	e.f.obs.WithArchitectHome(read)
+}
+
+// TestAllIdleSharedArchitectBusyBlocksNudge: with no own architect.pane, a
+// working or blocked architect pane of the shared home blocks the nudge.
+func TestAllIdleSharedArchitectBusyBlocksNudge(t *testing.T) {
+	for _, status := range []string{"working", "blocked"} {
+		t.Run(status, func(t *testing.T) {
+			e := newIdleEnv(t)
+			e.withSharedHome(func(context.Context) (string, error) { return "h1", nil })
+			e.f.panes.states["h1"] = loop.PaneState{Exists: true, HasAgent: true, Status: status}
+			for i := 0; i < 4; i++ {
+				res := e.tick(t)
+				for _, w := range res.Warnings {
+					if strings.Contains(w, "architect pane") {
+						t.Errorf("tick %d warning %q, want none", i+1, w)
+					}
+				}
+			}
+			e.wantNudges(t, 0)
+		})
+	}
+}
+
+// TestAllIdleSharedArchitectIdleAllowsNudge: an idle shared architect pane
+// lets the nudge through on the second tick, and so does a shared home that
+// names no architect pane.
+func TestAllIdleSharedArchitectIdleAllowsNudge(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		read func(context.Context) (string, error)
+	}{
+		{"shared architect pane", func(context.Context) (string, error) { return "h1", nil }},
+		{"home names no pane", func(context.Context) (string, error) { return "", nil }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newIdleEnv(t)
+			e.withSharedHome(tc.read)
+			e.f.panes.states["h1"] = loop.PaneState{Exists: true, HasAgent: true, Status: "idle"}
+			e.ticks(t, 2)
+			e.wantNudges(t, 1)
+			if want := "m1: " + watchdog.IdleNudgeText; e.prompter.typed[0] != want {
+				t.Errorf("typed %q, want %q", e.prompter.typed[0], want)
+			}
+		})
+	}
+}
+
+// TestAllIdleOwnArchitectPaneWinsOverHome: a non-empty own architect.pane is
+// judged on its own and the shared home resolver is not called.
+func TestAllIdleOwnArchitectPaneWinsOverHome(t *testing.T) {
+	e := newIdleEnv(t)
+	calls := 0
+	e.f.obs.WithArchitectHome(func(context.Context) (string, error) {
+		calls++
+		return "h1", nil
+	})
+	e.f.panes.states["h1"] = loop.PaneState{Exists: true, HasAgent: true, Status: "working"}
+	e.ticks(t, 2)
+	e.wantNudges(t, 1)
+	if calls != 0 {
+		t.Errorf("resolver called %d times, want 0 while own architect.pane is set", calls)
+	}
+}
+
+// TestAllIdleSharedArchitectFailsClosed: a resolver error, a failed read of the
+// shared pane, a missing shared pane and an unknown status all give no nudge.
+func TestAllIdleSharedArchitectFailsClosed(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		read   func(context.Context) (string, error)
+		mutate func(e *idleEnv)
+		want   string
+	}{
+		{"resolver error", func(context.Context) (string, error) { return "", errors.New("home down") }, func(*idleEnv) {}, "architect pane shared home:"},
+		{"pane read error", func(context.Context) (string, error) { return "h1", nil }, func(e *idleEnv) { e.f.panes.stateErr["h1"] = errors.New("herdr down") }, "architect pane h1"},
+		{"missing pane", func(context.Context) (string, error) { return "h1", nil }, func(*idleEnv) {}, ""},
+		{"unknown status", func(context.Context) (string, error) { return "h1", nil }, func(e *idleEnv) {
+			e.f.panes.states["h1"] = loop.PaneState{Exists: true, HasAgent: true, Status: "unknown"}
+		}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newIdleEnv(t)
+			e.withSharedHome(tc.read)
+			tc.mutate(e)
+			var warned bool
+			for i := 0; i < 4; i++ {
+				res := e.tick(t)
+				for _, w := range res.Warnings {
+					warned = warned || (tc.want != "" && strings.Contains(w, tc.want))
+				}
+			}
+			e.wantNudges(t, 0)
+			if tc.want != "" && !warned {
+				t.Errorf("want a warning containing %q", tc.want)
+			}
+		})
+	}
+}
+
+// TestAllIdleSharedArchitectResolvedEachTick: the resolver runs on every tick,
+// so a pane id that moves from a busy h1 to an idle h2 starts the period on
+// h2's first idle tick.
+func TestAllIdleSharedArchitectResolvedEachTick(t *testing.T) {
+	e := newIdleEnv(t)
+	e.f.panes.states["h1"] = loop.PaneState{Exists: true, HasAgent: true, Status: "working"}
+	e.f.panes.states["h2"] = loop.PaneState{Exists: true, HasAgent: true, Status: "idle"}
+	tick := 0
+	e.withSharedHome(func(context.Context) (string, error) {
+		if tick < 2 {
+			return "h1", nil
+		}
+		return "h2", nil
+	})
+	for i, want := range []int{0, 0, 0, 1} {
+		tick = i
+		e.tick(t)
+		e.wantNudges(t, want)
+	}
+}
+
 // TestAllIdleNudgeNamesTheReadyTasks: a task that waits ready to apply makes
 // the all-idle nudge say no ticket is running and name it.
 func TestAllIdleNudgeNamesTheReadyTasks(t *testing.T) {

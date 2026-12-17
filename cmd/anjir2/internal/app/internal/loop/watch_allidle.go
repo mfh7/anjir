@@ -31,6 +31,9 @@ type allIdle struct {
 	architectKey  string
 	managerSeat   string
 	architectSeat string
+	// architectHome resolves the shared home repository's architect pane when
+	// this repository's own architect.pane is empty; nil means there is none.
+	architectHome func(ctx context.Context) (pane string, err error)
 
 	ticks int
 	// start is the first tick of the period, all idle or held; a held tick
@@ -65,6 +68,18 @@ const (
 // seats whose background settings count. It returns o.
 func (o *Observer) WithAllIdle(settings idleSettings, architectKey, managerSeat, architectSeat string) *Observer {
 	o.idle = &allIdle{settings: settings, architectKey: architectKey, managerSeat: managerSeat, architectSeat: architectSeat}
+	return o
+}
+
+// WithArchitectHome gives the all-idle row the per-tick resolver of the shared
+// home repository's architect pane. It is consulted only when this
+// repository's own architect.pane is empty. An empty pane with a nil error
+// means the home names no architect pane; an error is unknown (fail closed).
+// When o has no all-idle row it changes nothing. It returns o.
+func (o *Observer) WithArchitectHome(read func(ctx context.Context) (pane string, err error)) *Observer {
+	if o.idle != nil {
+		o.idle.architectHome = read
+	}
 	return o
 }
 
@@ -195,14 +210,23 @@ func (o *Observer) managerVerdict(now time.Time, warnings *[]string) idleVerdict
 	return o.seatVerdict(o.idle.managerSeat, o.managerRead.status, now, warnings)
 }
 
-// architectVerdict reads the architect pane status. Only a pane that is
-// not configured is exempt; a missing pane or a failed read is unknown.
+// architectVerdict reads the effective architect pane status: this
+// repository's own architect.pane first, else the pane the shared home
+// resolver names. Only when neither names a pane is the row exempt; a read
+// error, a resolver error or a missing pane is unknown.
 func (o *Observer) architectVerdict(ctx context.Context, now time.Time, warnings *[]string) idleVerdict {
 	a := o.idle
 	pane, _, err := a.settings.Setting(a.architectKey)
 	if err != nil {
 		*warnings = append(*warnings, fmt.Sprintf("architect pane: %v", err))
 		return idleUnknown
+	}
+	if pane == "" && a.architectHome != nil {
+		pane, err = a.architectHome(ctx)
+		if err != nil {
+			*warnings = append(*warnings, fmt.Sprintf("architect pane shared home: %v", err))
+			return idleUnknown
+		}
 	}
 	if pane == "" {
 		return idleAll

@@ -146,6 +146,9 @@ func (a *App) watchdogLoop(l *ledger.Ledger, repo string, p config.Project, opts
 		Architect: p.Role(config.RoleArchitect),
 		Reviewers: reviewerSeats(p),
 	})
+	// The all-idle row resolves the shared home repository's architect pane
+	// when this repository names none (D-2506).
+	observer.WithArchitectHome(sharedArchitectPane(l, repo, client))
 	// The seat jobs (D-16): the owned client reads the seat processes and types the
 	// notices; a nil guard is the real input-line rule (loop.InputClear).
 	observer.WithJobs(client, loop.ProcessList, nil)
@@ -259,6 +262,62 @@ func (a *App) architectWatcher(l *ledger.Ledger, client *herdr.Owned, repo, mana
 func (a *App) refresher(l *ledger.Ledger, client *herdr.Owned, p config.Project, repo string) *refresher.Refresher {
 	r := refresher.New(l, client, loop.SystemClock{}, projectMeasurer(p), ctxmeter.LastUserPrompt, install.HasSessionStartHook, defaultClaudeHome(), refresherSeats(p))
 	return r.WithNotifier(seatNotifiers{repo: repo, panes: client, settings: l}, settingClaimer(l))
+}
+
+// sharedArchitectReadTimeout bounds each per-tick read of the shared home
+// repository's architect pane: the manager pane's directory and the home
+// ledger snapshot. A package variable so a test can shorten it.
+var sharedArchitectReadTimeout = 5 * time.Second
+
+// sharedArchitectPane returns the per-tick resolver of the shared home
+// repository's architect pane (D-2506). The home is found through this
+// repository's manager.pane: its directory resolves to another repository's
+// main worktree H, H names the same pane in manager.pane and lists this
+// repository in serves, and H's architect.pane is the effective pane. The home
+// ledger is read read-only. An empty pane with a nil error means the home
+// names no architect pane; an error is unknown. The own main worktree is
+// resolved once when the resolver is built.
+func sharedArchitectPane(l *ledger.Ledger, repo string, client *herdr.Owned) func(context.Context) (string, error) {
+	own, ownErr := mainWorktree(repo)
+	return func(ctx context.Context) (string, error) {
+		manager, _, err := l.Setting(managerPaneKey)
+		if err != nil {
+			return "", fmt.Errorf("manager pane: %w", err)
+		}
+		if manager == "" {
+			return "", nil
+		}
+		if ownErr != nil {
+			return "", ownErr
+		}
+		rctx, cancel := context.WithTimeout(ctx, sharedArchitectReadTimeout)
+		defer cancel()
+		ps, err := client.PaneSession(rctx, manager)
+		if err != nil {
+			return "", fmt.Errorf("manager pane %s: %w", manager, err)
+		}
+		if !ps.Exists {
+			return "", fmt.Errorf("manager pane %s: not found", manager)
+		}
+		if ps.Cwd == "" {
+			return "", fmt.Errorf("manager pane %s: no cwd", manager)
+		}
+		home, err := mainWorktree(ps.Cwd)
+		if err != nil {
+			return "", err
+		}
+		if home == own {
+			return "", nil
+		}
+		h, ok := sharedSettings(rctx, home, managerPaneKey, architectPaneKey, servesKey)
+		if !ok {
+			return "", fmt.Errorf("home %s: ledger unreadable", home)
+		}
+		if h[managerPaneKey] != manager || !servesLists(h[servesKey], own) {
+			return "", nil
+		}
+		return h[architectPaneKey], nil
+	}
 }
 
 // refresherSeats is the refresher's view of the project: the seat pane

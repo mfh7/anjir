@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -596,5 +597,283 @@ func TestWatchdogStoresItsTickInterval(t *testing.T) {
 		if err != nil || !ok || v != c.want {
 			t.Errorf("interval %v: setting = %q, %v, %v; want %q", c.in, v, ok, err, c.want)
 		}
+	}
+}
+
+// seatPaneRunner is a herdr.Runner for the shared-architect rows. pane get
+// answers from dirs, status, errs and missing; the reply carries no agent
+// field, so no seat job read and no process list starts. hang blocks a pane
+// get until the call's context ends, but only when that context has a
+// deadline, so the observer's own reads are answered at once.
+type seatPaneRunner struct {
+	mu      sync.Mutex
+	dirs    map[string]string
+	status  map[string]string
+	errs    map[string]error
+	missing map[string]bool
+	hang    map[string]bool
+}
+
+func (r *seatPaneRunner) Run(ctx context.Context, args ...string) (string, error) {
+	if len(args) >= 3 && args[0] == "pane" && args[1] == "get" {
+		id := args[2]
+		r.mu.Lock()
+		hang, err, missing, status, dir := r.hang[id], r.errs[id], r.missing[id], r.status[id], r.dirs[id]
+		r.mu.Unlock()
+		if hang {
+			if _, ok := ctx.Deadline(); ok {
+				<-ctx.Done()
+				return "", ctx.Err()
+			}
+		}
+		if err != nil {
+			return "", err
+		}
+		if missing {
+			return `{"result":{"pane":{}}}`, nil
+		}
+		if status == "" {
+			status = "idle"
+		}
+		return fmt.Sprintf(`{"result":{"pane":{"pane_id":%q,"cwd":%q,"agent_status":%q}}}`, id, dir, status), nil
+	}
+	if len(args) >= 2 && args[0] == "pane" && args[1] == "read" {
+		return "❯ ", nil
+	}
+	return `{"result":{"type":"ok"}}`, nil
+}
+
+// sharedArchitectPair makes repositories a and b under literalRepo's temp
+// parent, each with a .anjir2 directory and a ledger whose settings come from
+// the two writers, and returns the paths. A nil writer leaves that ledger
+// empty.
+func sharedArchitectPair(t *testing.T, aSet, bSet func(b string) map[string]string) (a, b string) {
+	t.Helper()
+	root := literalRepo(t)
+	a = filepath.Join(root, "a")
+	b = filepath.Join(root, "b")
+	for _, dir := range []string{a, b} {
+		if err := os.MkdirAll(filepath.Join(dir, ".anjir2"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if aSet != nil {
+		if s := aSet(b); len(s) > 0 {
+			turnSettings(t, a, s)
+		}
+	}
+	if bSet != nil {
+		if s := bSet(b); len(s) > 0 {
+			turnSettings(t, b, s)
+		}
+	}
+	return a, b
+}
+
+// sharedArchitectTicks builds the watchdog loop of b over runner and runs two
+// observer ticks. It returns the idle period of each tick and every warning.
+func sharedArchitectTicks(t *testing.T, b string, runner *seatPaneRunner) (periods [2]time.Time, warnings []string) {
+	t.Helper()
+	a := New(Opts{Herdr: runner, Stderr: &strings.Builder{}})
+	l, err := ledgerFor(b)
+	if err != nil {
+		t.Fatalf("ledgerFor: %v", err)
+	}
+	defer l.Close()
+	lp := a.watchdogLoop(l, b, config.Project{}, WatchdogOpts{})
+	for i := range periods {
+		res, err := lp.Observer.Tick(context.Background())
+		if err != nil {
+			t.Fatalf("tick %d: observer Tick: %v", i+1, err)
+		}
+		periods[i] = res.Input.IdlePeriod
+		warnings = append(warnings, res.Warnings...)
+	}
+	return periods, warnings
+}
+
+// TestWatchdogLoopSharedArchitectPane: b, whose manager pane is in home
+// repository a, judges a's architect pane when b names none of its own, and the
+// exemption holds when the home names no pane or does not serve b.
+func TestWatchdogLoopSharedArchitectPane(t *testing.T) {
+	serves := func(settings map[string]string) func(b string) map[string]string {
+		return func(b string) map[string]string {
+			settings[servesKey] = b
+			return settings
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		aSet    func(b string) map[string]string
+		bSet    func(b string) map[string]string
+		runner  func(a, b string) *seatPaneRunner
+		wantDue bool
+		quiet   bool
+	}{
+		{
+			name: "shared architect working",
+			aSet: serves(map[string]string{managerPaneKey: "mgr", architectPaneKey: "arch"}),
+			bSet: func(string) map[string]string { return map[string]string{managerPaneKey: "mgr"} },
+			runner: func(a, b string) *seatPaneRunner {
+				return &seatPaneRunner{dirs: map[string]string{"mgr": a, "arch": a}, status: map[string]string{"arch": "working"}}
+			},
+			quiet: true,
+		},
+		{
+			name: "shared architect idle",
+			aSet: serves(map[string]string{managerPaneKey: "mgr", architectPaneKey: "arch"}),
+			bSet: func(string) map[string]string { return map[string]string{managerPaneKey: "mgr"} },
+			runner: func(a, b string) *seatPaneRunner {
+				return &seatPaneRunner{dirs: map[string]string{"mgr": a, "arch": a}, status: map[string]string{"arch": "idle"}}
+			},
+			wantDue: true,
+		},
+		{
+			name: "home names no architect pane",
+			aSet: serves(map[string]string{managerPaneKey: "mgr"}),
+			bSet: func(string) map[string]string { return map[string]string{managerPaneKey: "mgr"} },
+			runner: func(a, b string) *seatPaneRunner {
+				return &seatPaneRunner{dirs: map[string]string{"mgr": a}}
+			},
+			wantDue: true,
+		},
+		{
+			name: "home does not serve b",
+			aSet: func(string) map[string]string {
+				return map[string]string{managerPaneKey: "mgr", architectPaneKey: "arch", servesKey: "/elsewhere"}
+			},
+			bSet: func(string) map[string]string { return map[string]string{managerPaneKey: "mgr"} },
+			runner: func(a, b string) *seatPaneRunner {
+				return &seatPaneRunner{dirs: map[string]string{"mgr": a, "arch": a}, status: map[string]string{"arch": "working"}}
+			},
+			wantDue: true,
+		},
+		{
+			name: "own architect pane wins",
+			aSet: serves(map[string]string{managerPaneKey: "mgr", architectPaneKey: "arch"}),
+			bSet: func(string) map[string]string {
+				return map[string]string{managerPaneKey: "mgr", architectPaneKey: "own"}
+			},
+			runner: func(a, b string) *seatPaneRunner {
+				return &seatPaneRunner{
+					dirs:   map[string]string{"mgr": a, "own": b, "arch": a},
+					status: map[string]string{"mgr": "idle", "own": "idle", "arch": "working"},
+				}
+			},
+			wantDue: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, b := sharedArchitectPair(t, tc.aSet, tc.bSet)
+			periods, warnings := sharedArchitectTicks(t, b, tc.runner(a, b))
+			if !periods[0].IsZero() {
+				t.Errorf("first tick IdlePeriod = %v, want zero", periods[0])
+			}
+			if got := !periods[1].IsZero(); got != tc.wantDue {
+				t.Errorf("second tick due = %v (IdlePeriod %v), want %v", got, periods[1], tc.wantDue)
+			}
+			if tc.quiet {
+				for _, w := range warnings {
+					if strings.Contains(w, "architect pane") {
+						t.Errorf("warning %q, want none", w)
+					}
+				}
+			}
+		})
+	}
+}
+
+// TestWatchdogLoopSharedArchitectFailClosed: an unreadable home ledger, a
+// missing manager pane and a failed read of the home architect pane all leave
+// the all-idle row unknown on both ticks, with a warning naming the cause.
+func TestWatchdogLoopSharedArchitectFailClosed(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		corrupt  bool
+		runner   func(a, b string) *seatPaneRunner
+		wantWarn string
+	}{
+		{
+			name:    "unreadable home ledger",
+			corrupt: true,
+			runner: func(a, b string) *seatPaneRunner {
+				return &seatPaneRunner{dirs: map[string]string{"mgr": a, "arch": a}}
+			},
+			wantWarn: "architect pane shared home:",
+		},
+		{
+			name: "missing manager pane",
+			runner: func(a, b string) *seatPaneRunner {
+				return &seatPaneRunner{dirs: map[string]string{"mgr": a, "arch": a}, missing: map[string]bool{"mgr": true}}
+			},
+			wantWarn: "architect pane shared home:",
+		},
+		{
+			name: "home architect pane read error",
+			runner: func(a, b string) *seatPaneRunner {
+				return &seatPaneRunner{
+					dirs: map[string]string{"mgr": a, "arch": a},
+					errs: map[string]error{"arch": errors.New("herdr down")},
+				}
+			},
+			wantWarn: "architect pane arch",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, b := sharedArchitectPair(t,
+				func(b string) map[string]string {
+					return map[string]string{managerPaneKey: "mgr", architectPaneKey: "arch", servesKey: b}
+				},
+				func(string) map[string]string { return map[string]string{managerPaneKey: "mgr"} })
+			if tc.corrupt {
+				path := filepath.Join(a, ".anjir2", "ledger.db")
+				if err := os.WriteFile(path, []byte("not sqlite"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			periods, warnings := sharedArchitectTicks(t, b, tc.runner(a, b))
+			if !periods[0].IsZero() || !periods[1].IsZero() {
+				t.Errorf("IdlePeriod = %v, %v, want zero on both ticks", periods[0], periods[1])
+			}
+			found := false
+			for _, w := range warnings {
+				found = found || strings.Contains(w, tc.wantWarn)
+			}
+			if !found {
+				t.Errorf("warnings = %q, want one containing %q", warnings, tc.wantWarn)
+			}
+		})
+	}
+}
+
+// TestWatchdogLoopSharedArchitectReadTimeout: a resolver read that hangs past
+// sharedArchitectReadTimeout is cut by the deadline and leaves the row unknown
+// with the shared-home warning. The runner blocks only a call whose context
+// carries a deadline, so the observer's own reads of the same manager pane
+// answer at once.
+func TestWatchdogLoopSharedArchitectReadTimeout(t *testing.T) {
+	saved := sharedArchitectReadTimeout
+	sharedArchitectReadTimeout = 20 * time.Millisecond
+	t.Cleanup(func() { sharedArchitectReadTimeout = saved })
+
+	a, b := sharedArchitectPair(t,
+		func(b string) map[string]string {
+			return map[string]string{managerPaneKey: "mgr", architectPaneKey: "arch", servesKey: b}
+		},
+		func(string) map[string]string { return map[string]string{managerPaneKey: "mgr"} })
+	runner := &seatPaneRunner{
+		dirs: map[string]string{"mgr": a, "arch": a},
+		hang: map[string]bool{"mgr": true},
+	}
+	periods, warnings := sharedArchitectTicks(t, b, runner)
+	if !periods[0].IsZero() || !periods[1].IsZero() {
+		t.Errorf("IdlePeriod = %v, %v, want zero on both ticks", periods[0], periods[1])
+	}
+	found := false
+	for _, w := range warnings {
+		found = found || strings.Contains(w, "architect pane shared home:")
+	}
+	if !found {
+		t.Errorf("warnings = %q, want one containing the shared-home warning", warnings)
 	}
 }
