@@ -257,9 +257,15 @@ func (a *App) architectWatcher(l *ledger.Ledger, client *herdr.Owned, repo, mana
 // claude.home setting overrides it at each tick. A seat the refresher cannot
 // measure is told so through deliver, like any other seat message.
 func (a *App) refresher(l *ledger.Ledger, client *herdr.Owned, p config.Project, repo string) *refresher.Refresher {
-	seats := refresher.Seats{Manager: managerPaneKey, Architect: architectPaneKey, Language: p.Language.Seats, User: p.Language.User}
-	r := refresher.New(l, client, loop.SystemClock{}, projectMeasurer(p), ctxmeter.LastUserPrompt, install.HasSessionStartHook, defaultClaudeHome(), seats)
+	r := refresher.New(l, client, loop.SystemClock{}, projectMeasurer(p), ctxmeter.LastUserPrompt, install.HasSessionStartHook, defaultClaudeHome(), refresherSeats(p))
 	return r.WithNotifier(seatNotifiers{repo: repo, panes: client, settings: l}, settingClaimer(l))
+}
+
+// refresherSeats is the refresher's view of the project: the seat pane
+// settings, the seats that fill the manager and architect roles, and the seat
+// and user languages.
+func refresherSeats(p config.Project) refresher.Seats {
+	return refresher.Seats{Manager: managerPaneKey, Architect: architectPaneKey, ManagerRole: p.Role(config.RoleManager), ArchitectRole: p.Role(config.RoleArchitect), Language: p.Language.Seats, User: p.Language.User}
 }
 
 // settingClaimer stores a ledger setting only when it is absent, in one write

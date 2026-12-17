@@ -41,7 +41,7 @@ func (c *refreshClock) set(t time.Time) {
 }
 
 // testSeats are the seat settings every test refresher is built with.
-var testSeats = Seats{Manager: managerPaneKey, Architect: architectPaneKey, Language: "English"}
+var testSeats = Seats{Manager: managerPaneKey, Architect: architectPaneKey, ManagerRole: "manager", ArchitectRole: "architect", Language: "English"}
 
 // refreshT0 is the fake clock's start: a fixed UTC time.
 var refreshT0 = time.Date(2026, 11, 12, 10, 0, 0, 0, time.UTC)
@@ -409,7 +409,7 @@ func TestRefreshFullPath(t *testing.T) {
 	if len(g.p.notes) != 0 {
 		t.Fatalf("notifications = %v, want none after a confirmed /clear", g.p.notes)
 	}
-	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.Language, ""))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.ManagerRole, testSeats.Language, ""))
 	if len(g.sentTo("a1")) != 0 {
 		t.Fatalf("architect got text %q, want none (10 percent)", g.sentTo("a1"))
 	}
@@ -749,7 +749,7 @@ func TestRefreshCooldown(t *testing.T) {
 	g.after(time.Minute)
 	g.must(g.tick())
 	g.grace()
-	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.Language, ""), wrapText("manager", 50, 1000000, "the models table"))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.ManagerRole, testSeats.Language, ""), wrapText("manager", 50, 1000000, "the models table"))
 }
 
 // TestRefreshNoHandoffStuck: no handoff within 10 minutes gives one notice to
@@ -1384,7 +1384,7 @@ func TestRefresherTypesDirect(t *testing.T) {
 			direct[s.text] = s.direct
 		}
 	}
-	for _, text := range []string{wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.Language, "")} {
+	for _, text := range []string{wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.ManagerRole, testSeats.Language, "")} {
 		if !direct[text] {
 			t.Errorf("%q was not typed through Deliver (direct)", text)
 		}

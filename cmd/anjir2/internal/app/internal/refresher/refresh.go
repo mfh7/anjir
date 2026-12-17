@@ -28,10 +28,14 @@ const (
 	clearText          = "/clear"
 )
 
-// continueTextFor is the line typed after a /clear: the manager names the
-// user's language from the project, else its handoff; the architect the seat
-// language.
-func continueTextFor(seat, seatLanguage, userLanguage string) string {
+// continueTextFor is the line typed after a /clear. It names the skill of the
+// seat that fills the seat's role, anjir2-<role>; an empty role falls back to
+// the seat name. The manager names the user's language from the project, else
+// its handoff; the architect the seat language.
+func continueTextFor(seat, role, seatLanguage, userLanguage string) string {
+	if role == "" {
+		role = seat
+	}
 	where := "in the user's language named in your handoff"
 	switch {
 	case seat == "manager" && userLanguage != "":
@@ -39,7 +43,7 @@ func continueTextFor(seat, seatLanguage, userLanguage string) string {
 	case seat == "architect" && seatLanguage != "":
 		where = "in " + seatLanguage
 	}
-	return "anjir2: this session was cleared and your handoff was loaded; say in one line, " + where + ", that you continued from it, then go on with the next step."
+	return "anjir2: this session was cleared and your handoff was loaded; your skill is anjir2-" + role + "; say in one line, " + where + ", that you continued from it, then go on with the next step."
 }
 
 // Clock is the refresher's clock; tests use a fake.
@@ -47,13 +51,33 @@ type Clock interface {
 	Now() time.Time
 }
 
-// Seats names the ledger settings that hold the seat panes and the seat
-// language of the repository.
+// Seats names the ledger settings that hold the seat panes, the seats that
+// fill the manager and architect roles, and the seat and user languages of the
+// repository.
 type Seats struct {
-	Manager   string // the setting that names the manager pane, e.g. manager.pane
-	Architect string // the setting that names the architect pane
-	Language  string // the language of the seats, e.g. English
-	User      string // the user's language, e.g. Indonesian; empty = the manager names it from its handoff
+	Manager       string // the setting that names the manager pane, e.g. manager.pane
+	Architect     string // the setting that names the architect pane
+	ManagerRole   string // the seat that fills the manager role; empty means manager
+	ArchitectRole string // the seat that fills the architect role; empty means architect
+	Language      string // the language of the seats, e.g. English
+	User          string // the user's language, e.g. Indonesian; empty = the manager names it from its handoff
+}
+
+// roleFor returns the seat that fills the role of the named seat: the manager
+// or architect seat of the project. An empty field, and any other seat name,
+// returns the seat name itself.
+func (s Seats) roleFor(seat string) string {
+	switch seat {
+	case "manager":
+		if s.ManagerRole != "" {
+			return s.ManagerRole
+		}
+	case "architect":
+		if s.ArchitectRole != "" {
+			return s.ArchitectRole
+		}
+	}
+	return seat
 }
 
 // Ledger is what the refresher needs from the ledger: its settings.
@@ -487,7 +511,7 @@ func (r *Refresher) resume(ctx context.Context, s refreshSeat, st seatState, now
 	if err := r.clearBlocked(s.name); err != nil {
 		return err
 	}
-	if err := r.panes.Deliver(ctx, s.pane, continueTextFor(s.name, r.seats.Language, r.seats.User)); err != nil {
+	if err := r.panes.Deliver(ctx, s.pane, continueTextFor(s.name, r.seats.roleFor(s.name), r.seats.Language, r.seats.User)); err != nil {
 		return fmt.Errorf("refresh %s seat: continue prompt: %w", s.name, err)
 	}
 	if err := r.ledger.SetSetting(seathold.ResumedKey(s.name), st.since.UTC().Format(time.RFC3339Nano)); err != nil {

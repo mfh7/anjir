@@ -13,7 +13,7 @@ import (
 func (g *refreshRig) continueCount() int {
 	n := 0
 	for _, s := range g.sentTo("m1") {
-		if s == continueTextFor("manager", testSeats.Language, "") {
+		if s == continueTextFor("manager", testSeats.ManagerRole, testSeats.Language, "") {
 			n++
 		}
 	}
@@ -36,8 +36,8 @@ func (f failResumedLedger) SetSetting(key, value string) error {
 
 // TestRefreshContinueTextExact pins the manager continue prompt text.
 func TestRefreshContinueTextExact(t *testing.T) {
-	want := "anjir2: this session was cleared and your handoff was loaded; say in one line, in the user's language named in your handoff, that you continued from it, then go on with the next step."
-	if got := continueTextFor("manager", testSeats.Language, ""); got != want {
+	want := "anjir2: this session was cleared and your handoff was loaded; your skill is anjir2-manager; say in one line, in the user's language named in your handoff, that you continued from it, then go on with the next step."
+	if got := continueTextFor("manager", testSeats.ManagerRole, testSeats.Language, ""); got != want {
 		t.Fatalf("continue text\n got %q\nwant %q", got, want)
 	}
 }
@@ -45,12 +45,12 @@ func TestRefreshContinueTextExact(t *testing.T) {
 // TestRefresherLineNamesLanguage: the manager line names the user's language
 // from its handoff, and the architect line names the seat language.
 func TestRefresherLineNamesLanguage(t *testing.T) {
-	manager := "anjir2: this session was cleared and your handoff was loaded; say in one line, in the user's language named in your handoff, that you continued from it, then go on with the next step."
-	if got := continueTextFor("manager", "English", ""); got != manager {
+	manager := "anjir2: this session was cleared and your handoff was loaded; your skill is anjir2-manager; say in one line, in the user's language named in your handoff, that you continued from it, then go on with the next step."
+	if got := continueTextFor("manager", testSeats.ManagerRole, "English", ""); got != manager {
 		t.Errorf("manager line = %q, want %q", got, manager)
 	}
-	architect := "anjir2: this session was cleared and your handoff was loaded; say in one line, in Bahasa Indonesia, that you continued from it, then go on with the next step."
-	if got := continueTextFor("architect", "Bahasa Indonesia", ""); got != architect {
+	architect := "anjir2: this session was cleared and your handoff was loaded; your skill is anjir2-architect; say in one line, in Bahasa Indonesia, that you continued from it, then go on with the next step."
+	if got := continueTextFor("architect", testSeats.ArchitectRole, "Bahasa Indonesia", ""); got != architect {
 		t.Errorf("architect line = %q, want %q", got, architect)
 	}
 }
@@ -58,10 +58,77 @@ func TestRefresherLineNamesLanguage(t *testing.T) {
 // TestRefresherManagerLineNamesUserLanguage: the manager line names the user
 // language when the project sets it.
 func TestRefresherManagerLineNamesUserLanguage(t *testing.T) {
-	want := "anjir2: this session was cleared and your handoff was loaded; say in one line, in Indonesian, that you continued from it, then go on with the next step."
-	if got := continueTextFor("manager", "English", "Indonesian"); got != want {
+	want := "anjir2: this session was cleared and your handoff was loaded; your skill is anjir2-manager; say in one line, in Indonesian, that you continued from it, then go on with the next step."
+	if got := continueTextFor("manager", testSeats.ManagerRole, "English", "Indonesian"); got != want {
 		t.Errorf("manager line = %q, want %q", got, want)
 	}
+}
+
+// TestRefresherLineNamesSkill: the line names the skill of the seat that fills
+// the role, and an empty role falls back to the seat name.
+func TestRefresherLineNamesSkill(t *testing.T) {
+	for _, c := range []struct {
+		name, seat, role, seatLanguage, userLanguage, want string
+	}{
+		{
+			"manager role", "manager", "manager", "English", "",
+			"anjir2: this session was cleared and your handoff was loaded; your skill is anjir2-manager; say in one line, in the user's language named in your handoff, that you continued from it, then go on with the next step.",
+		},
+		{
+			"architect role", "architect", "architect", "English", "",
+			"anjir2: this session was cleared and your handoff was loaded; your skill is anjir2-architect; say in one line, in English, that you continued from it, then go on with the next step.",
+		},
+		{
+			"project manager role", "manager", "alt-manager", "English", "",
+			"anjir2: this session was cleared and your handoff was loaded; your skill is anjir2-alt-manager; say in one line, in the user's language named in your handoff, that you continued from it, then go on with the next step.",
+		},
+		{
+			"project architect role", "architect", "alt-architect", "English", "",
+			"anjir2: this session was cleared and your handoff was loaded; your skill is anjir2-alt-architect; say in one line, in English, that you continued from it, then go on with the next step.",
+		},
+		{
+			"empty architect role", "architect", "", "English", "",
+			"anjir2: this session was cleared and your handoff was loaded; your skill is anjir2-architect; say in one line, in English, that you continued from it, then go on with the next step.",
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := continueTextFor(c.seat, c.role, c.seatLanguage, c.userLanguage); got != c.want {
+				t.Errorf("line = %q, want %q", got, c.want)
+			}
+		})
+	}
+	for _, c := range []struct {
+		name, field, want string
+	}{
+		{"zero value manager", "manager", "manager"},
+		{"zero value architect", "architect", "architect"},
+		{"zero value other seat", "reviewer", "reviewer"},
+	} {
+		t.Run("roleFor "+c.name, func(t *testing.T) {
+			if got := (Seats{}).roleFor(c.field); got != c.want {
+				t.Errorf("roleFor(%q) = %q, want %q", c.field, got, c.want)
+			}
+		})
+	}
+	seats := Seats{ManagerRole: "alt-manager", ArchitectRole: "alt-architect"}
+	for field, want := range map[string]string{"manager": "alt-manager", "architect": "alt-architect", "reviewer": "reviewer"} {
+		if got := seats.roleFor(field); got != want {
+			t.Errorf("roleFor(%q) = %q, want %q", field, got, want)
+		}
+	}
+}
+
+// TestRefreshContinueNamesProjectRole: the resume step names the role stored in
+// the refresher's seats, not the seat name.
+func TestRefreshContinueNamesProjectRole(t *testing.T) {
+	g := newRefreshRig(t)
+	seats := testSeats
+	seats.ManagerRole = "alt-manager"
+	g.r = New(g.l, g.p, g.clock, g.measure, g.lastPrompt, g.hook, "/default", seats)
+	clearAt := g.runToClear()
+	g.confirmAt(clearAt.Add(time.Second))
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", "alt-manager", "English", ""))
 }
 
 // TestRefreshContinueAfterConfirmed: a confirmed /clear and an idle pane give
@@ -71,12 +138,12 @@ func TestRefreshContinueAfterConfirmed(t *testing.T) {
 	clearAt := g.runToClear()
 	g.confirmAt(clearAt.Add(3 * time.Second))
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.Language, ""))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.ManagerRole, testSeats.Language, ""))
 	if got := g.get("refresh.manager.resumed"); got != ts(clearAt) {
 		t.Fatalf("resumed = %q, want %q", got, ts(clearAt))
 	}
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.Language, ""))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.ManagerRole, testSeats.Language, ""))
 }
 
 // TestRefreshContinueOncePerRefresher: a second tick and a new refresher on the
@@ -196,7 +263,7 @@ func TestRefreshContinueDraftBlocks(t *testing.T) {
 	}
 	g.p.screens["m1"] = "❯"
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.Language, ""))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.ManagerRole, testSeats.Language, ""))
 }
 
 // TestRefreshContinuePromptErrorRetries: a failed send stores nothing and the
@@ -214,7 +281,7 @@ func TestRefreshContinuePromptErrorRetries(t *testing.T) {
 	}
 	g.p.sendErr = nil
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.Language, ""))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.ManagerRole, testSeats.Language, ""))
 	if got := g.get("refresh.manager.resumed"); got != ts(clearAt) {
 		t.Fatalf("resumed = %q, want %q", got, ts(clearAt))
 	}
@@ -279,7 +346,7 @@ func TestRefreshContinueSecondClear(t *testing.T) {
 	}
 	g.confirmAt(clear2.Add(2 * time.Second))
 	g.must(g.tick())
-	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.Language, ""), wrapText("manager", 50, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.Language, ""))
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.ManagerRole, testSeats.Language, ""), wrapText("manager", 50, 1000000, "the models table"), "/clear", continueTextFor("manager", testSeats.ManagerRole, testSeats.Language, ""))
 	if got := g.get("refresh.manager.resumed"); got != ts(clear2) {
 		t.Fatalf("resumed = %q, want %q", got, ts(clear2))
 	}

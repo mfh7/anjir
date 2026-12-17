@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/refresher"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/watchdogstate"
@@ -537,6 +538,41 @@ func TestWatchdogLoopWiresRefresh(t *testing.T) {
 		if loop.Refresh == nil {
 			t.Fatalf("dry run %v: the watchdog loop has no refresh stage", dry)
 		}
+	}
+}
+
+// TestRefresherSeatsFromProject: the refresher takes the project's manager and
+// architect roles and languages; a project without roles takes the built-in
+// ones.
+func TestRefresherSeatsFromProject(t *testing.T) {
+	load := func(t *testing.T, toml string) config.Project {
+		t.Helper()
+		repo := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(repo, ".anjir2", "project.toml"), []byte(toml), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		p, err := config.Load(repo)
+		if err != nil {
+			t.Fatalf("config.Load: %v", err)
+		}
+		return p
+	}
+	project := load(t, "test_cmd = \"true\"\n"+
+		"[seats.alt-manager]\nposition = \"M\"\nduties = \"d\"\ndoes = \"write\"\n"+
+		"[seats.alt-architect]\nposition = \"A\"\nduties = \"d\"\ndoes = \"write\"\n"+
+		"[roles]\nmanager = \"alt-manager\"\narchitect = \"alt-architect\"\n"+
+		"[language]\nseats = \"English\"\nuser = \"Indonesian\"\n")
+	want := refresher.Seats{Manager: managerPaneKey, Architect: architectPaneKey, ManagerRole: "alt-manager", ArchitectRole: "alt-architect", Language: "English", User: "Indonesian"}
+	if got := refresherSeats(project); got != want {
+		t.Errorf("refresherSeats with project roles = %+v, want %+v", got, want)
+	}
+	builtin := load(t, "test_cmd = \"true\"\n")
+	want = refresher.Seats{Manager: managerPaneKey, Architect: architectPaneKey, ManagerRole: "manager", ArchitectRole: "architect", Language: "English"}
+	if got := refresherSeats(builtin); got != want {
+		t.Errorf("refresherSeats with built-in roles = %+v, want %+v", got, want)
 	}
 }
 
