@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strings"
 	"syscall"
 )
@@ -159,6 +160,8 @@ Commands:
 `
 
 func main() {
+	info, ok := debug.ReadBuildInfo()
+	version = resolveVersion(version, info, ok)
 	args, restored := restoreHiddenArgs(os.Args[1:])
 	if !restored {
 		hideArgs(args)
