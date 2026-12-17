@@ -47,7 +47,8 @@ func SquashInto(dir, rev string) (string, error) {
 }
 
 // RemoveLandWorktree removes the worktree at dir when it exists, then the
-// branch; an absent branch is not an error. Under test both paths are guarded.
+// branch; an absent branch is not an error. A stat error other than not-exist
+// stops before the prune and branch delete. Under test both paths are guarded.
 func RemoveLandWorktree(repo, dir, branch string) error {
 	if err := guardWrites(repo); err != nil {
 		return err
@@ -55,10 +56,14 @@ func RemoveLandWorktree(repo, dir, branch string) error {
 	if err := guardWrites(dir); err != nil {
 		return err
 	}
-	if _, err := os.Stat(dir); err == nil {
+	switch _, err := os.Stat(dir); {
+	case err == nil:
 		if _, err := run(repo, "worktree", "remove", "--force", dir); err != nil {
 			return err
 		}
+	case errors.Is(err, os.ErrNotExist):
+	default:
+		return fmt.Errorf("stat worktree %s: %w", dir, err)
 	}
 	if _, err := run(repo, "worktree", "prune"); err != nil {
 		return err

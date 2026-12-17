@@ -72,6 +72,63 @@ func TestWorktreeLandDiffstatAndRemove(t *testing.T) {
 	}
 }
 
+// TestRemoveWorktreeCrashBetweenSteps: a land cleanup resumed after the
+// worktree was removed deletes the branch, a stat error keeps the branch, and
+// a failing branch lookup stays an error.
+func TestRemoveWorktreeCrashBetweenSteps(t *testing.T) {
+	t.Run("worktree already gone", func(t *testing.T) {
+		r := repo(t)
+		wt := filepath.Join(t.TempDir(), "wt")
+		if err := AddWorktree(r, wt, "ticket", "main"); err != nil {
+			t.Fatal(err)
+		}
+		git(t, r, "worktree", "remove", "--force", wt)
+
+		if err := RemoveWorktree(r, wt, "ticket"); err != nil {
+			t.Fatalf("RemoveWorktree after the worktree was removed: %v", err)
+		}
+		if _, err := run(r, "show-ref", "--verify", "refs/heads/ticket"); err == nil {
+			t.Fatal("branch ticket still exists after RemoveWorktree")
+		}
+		if err := RemoveWorktree(r, wt, "ticket"); err != nil {
+			t.Fatalf("RemoveWorktree with the branch already absent: %v", err)
+		}
+	})
+
+	t.Run("stat error keeps the branch", func(t *testing.T) {
+		r := repo(t)
+		git(t, r, "branch", "ticket", "main")
+		plain := filepath.Join(t.TempDir(), "plain")
+		if err := os.WriteFile(plain, []byte("x\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(plain, "sub")
+
+		if err := RemoveWorktree(r, dir, "ticket"); err == nil {
+			t.Fatal("RemoveWorktree under a plain file: want a stat error, got nil")
+		}
+		if _, err := Head(r, "ticket"); err != nil {
+			t.Fatalf("branch ticket was deleted after a stat error: %v", err)
+		}
+	})
+
+	t.Run("failing branch lookup", func(t *testing.T) {
+		r := repo(t)
+		dir := filepath.Join(t.TempDir(), "missing")
+		bin := t.TempDir()
+		script := "#!/bin/sh\ncase \"$1\" in\nrev-parse) echo 'fatal: cannot read objects: Permission denied' >&2; exit 128;;\nesac\nexit 0\n"
+		if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", bin)
+
+		err := RemoveWorktree(r, dir, "ticket")
+		if err == nil || !strings.Contains(err.Error(), "Permission denied") {
+			t.Fatalf("RemoveWorktree with a failing branch lookup = %v, want the lookup failure", err)
+		}
+	})
+}
+
 func TestLandNothingToLand(t *testing.T) {
 	r := repo(t)
 	wt := filepath.Join(t.TempDir(), "wt")

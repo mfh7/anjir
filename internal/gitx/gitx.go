@@ -326,20 +326,11 @@ func mergeConflict(err error) bool {
 	return strings.Contains(text, "CONFLICT") || strings.Contains(text, "Automatic merge failed")
 }
 
-// RemoveWorktree removes dir and deletes only the named branch. Under test the
-// repository and the directory must be inside the temp directory.
+// RemoveWorktree removes dir when it exists and deletes only the named branch;
+// an absent directory or branch is not an error. Under test the repository and
+// the directory must be inside the temp directory.
 func RemoveWorktree(repo, dir, branch string) error {
-	if err := guardWrites(repo); err != nil {
-		return err
-	}
-	if err := guardWrites(dir); err != nil {
-		return err
-	}
-	if _, err := run(repo, "worktree", "remove", "--force", dir); err != nil {
-		return err
-	}
-	_, err := run(repo, "branch", "-D", branch)
-	return err
+	return RemoveLandWorktree(repo, dir, branch)
 }
 
 // DiffStat returns the summary for changes from base to branch.
