@@ -102,6 +102,9 @@ type Git interface {
 	// and merged as parents and tree as its tree, moved onto the base by a
 	// fast-forward; it returns the new commit's sha.
 	LandMergeCommit(repo, base, message, tree, first, merged string) (string, error)
+	// LandedCommit finds the held task's squash commit on base when its content
+	// matches verifiedSHA; found is false when no candidate matches.
+	LandedCommit(repo, base, fork, verifiedSHA, message string) (sha string, found bool, err error)
 }
 
 // Gitx adapts the gitx package functions to Git; every method forwards to
@@ -194,6 +197,9 @@ func (Gitx) IsAncestor(repo, commit, branch string) (bool, error) {
 }
 func (Gitx) LandMergeCommit(repo, base, message, tree, first, merged string) (string, error) {
 	return gitx.LandMergeCommit(repo, base, message, tree, first, merged)
+}
+func (Gitx) LandedCommit(repo, base, fork, verifiedSHA, message string) (string, bool, error) {
+	return gitx.LandedCommit(repo, base, fork, verifiedSHA, message)
 }
 
 // UnmergedPathsText renders unmerged paths for a prompt: at most 20 paths, then

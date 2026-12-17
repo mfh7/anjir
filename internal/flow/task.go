@@ -168,11 +168,7 @@ func (t *taskState) reviewStepOf(d Deps) reviewStep {
 // ends ready, and only in squash mode.
 func (t *taskState) landStage(ctx context.Context, d Deps) error {
 	if t.req.Hold {
-		if d.landApply {
-			err := fmt.Errorf("held task %s cannot end in apply mode: set mode = \"squash\" again or close it", t.id)
-			return t.fail(ctx, d, err.Error(), outside(err))
-		}
-		return t.readyStage(ctx, d, true)
+		return t.heldLandStage(ctx, d)
 	}
 	if d.landApply {
 		return t.readyStage(ctx, d, false)
@@ -180,11 +176,21 @@ func (t *taskState) landStage(ctx context.Context, d Deps) error {
 	if err := t.land(ctx, d, t.noter(d)); err != nil {
 		return err
 	}
+	return t.finishLanded(ctx, d)
+}
+
+// finishLanded removes the worktree and its named branch, closes the pane when
+// it may be closed, ends the task done and removes the scratch folder. The
+// branch cleanup runs even when the worktree directory is already gone, so a
+// branch left by a crash is removed too.
+func (t *taskState) finishLanded(ctx context.Context, d Deps) error {
 	var cleanup error
-	if err := d.Git.RemoveWorktree(t.repo, t.dir, t.branch); err != nil {
-		cleanup = errors.Join(cleanup, outside(fmt.Errorf("remove worktree: %w", err)))
-	} else {
-		t.dir = "" // gone; finalize must not claim it is kept
+	if t.dir != "" || t.branch != "" {
+		if err := d.Git.RemoveWorktree(t.repo, t.dir, t.branch); err != nil {
+			cleanup = errors.Join(cleanup, outside(fmt.Errorf("remove worktree: %w", err)))
+		} else {
+			t.dir = "" // gone; finalize must not claim it is kept
+		}
 	}
 	// With KeepPanes the pane stays open with the finished sessions in it;
 	// anjir2 clean closes it.

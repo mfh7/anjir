@@ -21,9 +21,6 @@ const continueFixNote = "an earlier session of this task stopped; the review fin
 // still in the worktree; %s is the fork sha.
 const continueWriterNote = "This task stopped outside (for example a provider quota) during an earlier writer run, before its report. That run's work is still in this worktree: uncommitted changes (git status, git diff) and commits since the base (git log --oneline %s..HEAD). Read it first, keep what is right, finish the task and file the report as usual."
 
-// heldContinueNotBuilt is the interim refusal of a held ready task's continue.
-const heldContinueNotBuilt = "task %s is held; landing a held task comes with the next anjir2 (H2); close it or wait"
-
 // Continue runs a stopped task on from its stage boundary after an outside
 // stop, with the normal rules; a dry run returns the plan and writes nothing.
 func Continue(ctx context.Context, d Deps, repo string, p config.Project, id string, dryRun bool) (string, error) {
@@ -109,7 +106,7 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 	}
 	if task.Status == "ready" {
 		if r.Hold {
-			return id, errors.New(continueRefused + fmt.Sprintf(heldContinueNotBuilt, id))
+			return d.landHeld(ctx, repo, p, task, r, worktree, clientPID, dryRun, opts)
 		}
 		return d.applyReady(ctx, repo, p, task, r, worktree, clientPID, dryRun, opts)
 	}
@@ -139,11 +136,16 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 	if err != nil {
 		return id, fmt.Errorf("%sthe runs of %s cannot be read: %w", continueRefused, id, err)
 	}
-	exists, clean, tip, err := d.continueState(worktree, task.Branch)
-	if err != nil {
-		return id, fmt.Errorf("%s%s", continueRefused, err)
-	}
 	used := continueCount(events) - uncountedContinues(events, runs)
+	_, heldLanded := heldLandedEvent(events)
+	heldLanded = r.Hold && heldLanded
+	exists, clean, tip := false, false, ""
+	if !heldLanded {
+		exists, clean, tip, err = d.continueState(worktree, task.Branch)
+		if err != nil {
+			return id, fmt.Errorf("%s%s", continueRefused, err)
+		}
+	}
 	base := p.BaseBranch
 	if base == "" {
 		if base, err = d.Git.CurrentBranch(repo); err != nil {
@@ -168,6 +170,7 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 		MainDirty:        mainDirty,
 		ReviewerOverride: opts.Reviewer != (Lane{}), TipOnBase: tipOnBase,
 		ForkUnknown: forkUnknown, SizeOK: opts.SizeOK != "", FixOK: opts.FixOK != "",
+		HeldLanded: heldLanded,
 	})
 	if plan.ApplyCrash && !dryRun {
 		t := &taskState{id: id, repo: repo, base: base, branch: task.Branch, dir: worktree, req: r, p: p, runs: newRunBook(d.Ledger)}
@@ -473,6 +476,9 @@ func continueLine(id string, plan ContinuePlan, n, pid int) string {
 	if plan.Next == NextApplyCleanup {
 		return fmt.Sprintf("continue %s: apply cleanup after an outside stop (%d of %d)", id, n, continueLimit)
 	}
+	if plan.Next == NextHeldCleanup {
+		return fmt.Sprintf("continue %s: held landing cleanup after an outside stop (%d of %d)", id, n, continueLimit)
+	}
 	if plan.Next == NextBrief {
 		return fmt.Sprintf("continue %s: brief after an outside stop (%d of %d)", id, n, continueLimit)
 	}
@@ -521,6 +527,8 @@ func (t *taskState) continueFrom(ctx context.Context, d Deps, plan ContinuePlan,
 		}
 	case NextApplyCleanup:
 		return t.finishApplied(ctx, d)
+	case NextHeldCleanup:
+		return t.finishLanded(ctx, d)
 	case NextBrief, NextWriter:
 		scratchDir, err := d.scratchStore().Create(t.repo, t.id)
 		if err != nil {

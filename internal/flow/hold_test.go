@@ -94,29 +94,6 @@ func TestHoldReviewedRunGoesReady(t *testing.T) {
 	checkHeldReady(t, e, id, 2)
 }
 
-// TestHoldContinueInterimRefusal: a held ready continue is refused before applyReady, writing nothing.
-func TestHoldContinueInterimRefusal(t *testing.T) {
-	e, id := runHoldSquash(t, false)
-	want := continueRefused + "task " + id + " is held; landing a held task comes with the next anjir2 (H2); close it or wait"
-	before := eventRecords(t, e, id)
-	refuse := func(t *testing.T, dryRun bool) {
-		t.Helper()
-		if _, err := Continue(context.Background(), e.deps, e.repo, e.project, id, dryRun); err == nil || err.Error() != want {
-			t.Fatalf("Continue(dry=%v) = %v, want %q", dryRun, err, want)
-		}
-		if got := eventRecords(t, e, id); strings.Join(got, "\n") != strings.Join(before, "\n") {
-			t.Fatalf("events changed: %q -> %q", before, got)
-		}
-		checkHeldReady(t, e, id, 1)
-	}
-	refuse(t, true)
-	refuse(t, false)
-	t.Run("apply mode", func(t *testing.T) {
-		e.project.Land.Mode = config.LandApply
-		refuse(t, false)
-	})
-}
-
 // TestHoldInApplyRefusalText: the one literal pin of the apply-mode refusal.
 func TestHoldInApplyRefusalText(t *testing.T) {
 	want := "run: --hold works only in squash mode: in apply mode every task already ends ready and continue applies it uncommitted, not as a commit"

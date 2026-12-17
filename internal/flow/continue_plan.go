@@ -35,6 +35,9 @@ const (
 	// NextApplyCleanup removes the worktree and the branch of a task whose
 	// change is already in the main checkout, and ends it done.
 	NextApplyCleanup ContinueNext = "apply cleanup"
+	// NextHeldCleanup removes the worktree, the branch and the scratch folder
+	// of a held task whose landing already happened, and ends it done.
+	NextHeldCleanup ContinueNext = "held cleanup"
 )
 
 // reviewerOverrideRefusal is the refusal of a reviewer lane change after a
@@ -95,6 +98,9 @@ type ContinueInput struct {
 	// cannot be read; the writer branch then refuses instead of reading an
 	// unknown fork as leftover commits.
 	ForkUnknown bool
+	// HeldLanded is true when a held task carries an anjir2-written landed
+	// event newer than its held-ready event: only the cleanup is left.
+	HeldLanded bool
 }
 
 // ContinuePlan is the decision: the stage, the checkpoint it follows and the
@@ -187,6 +193,12 @@ func PlanContinue(in ContinueInput) ContinuePlan {
 		if reason := stopRefusal(cause, in); reason != "" {
 			return refuse("%s", reason)
 		}
+	}
+	if in.Request.Hold && in.HeldLanded {
+		if in.Continues >= continueLimit {
+			return refuse("continue is limited to %d; this task already used %d", continueLimit, in.Continues)
+		}
+		return withReviewerOverride(in, ContinuePlan{Next: NextHeldCleanup, AfterCrash: crash})
 	}
 	if in.Request.tier() == TierSpec {
 		return refuse("the spec tier cannot be continued; its tickets run as tasks of their own")

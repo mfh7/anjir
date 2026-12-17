@@ -125,6 +125,14 @@ type fakeGit struct {
 	resolutionArgs      [][2]string
 	resolutionLinesFn   func(base, merged string) (map[string]int, error)
 	resolutionLinesArgs [][2]string
+	// landedCommit, landedCommitOK and landedCommitErr are the answer of
+	// LandedCommit; landedCommitArgs records base, fork, verifiedSHA and
+	// message of each call, landedCommitCalls counts the calls.
+	landedCommit      string
+	landedCommitOK    bool
+	landedCommitErr   error
+	landedCommitArgs  [][4]string
+	landedCommitCalls int
 	// order names every git call in the order it was made; onCall runs at the
 	// start of each one, so a test can read the ledger mid-run.
 	order  []string
@@ -387,6 +395,13 @@ func (g *fakeGit) CommitAll(string, string) (bool, error) {
 	g.call("commitAll")
 	g.commits++
 	return g.commitErr == nil, g.commitErr
+}
+
+func (g *fakeGit) LandedCommit(_, base, fork, verifiedSHA, message string) (string, bool, error) {
+	g.call("landedCommit")
+	g.landedCommitCalls++
+	g.landedCommitArgs = append(g.landedCommitArgs, [4]string{base, fork, verifiedSHA, message})
+	return g.landedCommit, g.landedCommitOK, g.landedCommitErr
 }
 
 func (g *fakeGit) RemoveWorktree(_ string, dir, _ string) error {
