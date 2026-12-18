@@ -295,14 +295,20 @@ nothing is typed and the watchdog gets ONE warning per seat and text: `refresh: 
 for new input: <error>`. The stuck state works the same way once a handoff newer than the stuck time exists.
 
 After a `/clear`, when the state is `cleared`, `refresh.<seat>.confirmed` is at or after the `/clear` time
-(`refresh.<seat>.since`), the pane waits for input and the input-line guard passes, the refresher types ONE continue prompt,
+(`refresh.<seat>.since`), the pane waits for input and the input-line guard passes, the watchdog types the continue prompt,
 built by `continueTextFor` in `cmd/anjir2/internal/app/internal/refresher/refresh.go`: `anjir2: this session was
-cleared and your handoff was loaded; say in one line, <where>, that you continued from it, then go on with the next
-step.` `<where>` is `in <user language>` for the manager when `[language] user` is set, `in <seat language>` for the
-architect when the seat language is set, and `in the user's language named in your handoff` otherwise. It stores
-`refresh.<seat>.resumed` = the `/clear` time only after the prompt was typed, so a failed send is tried again on the
-next tick. A restarted watchdog does not send the prompt twice for the same `/clear`; a later `/clear` gets its own
-prompt. Without the confirmation no prompt is typed, and the notice above still goes out. The 30 minute cooldown does not delay the prompt.
+cleared and your handoff was loaded; your skill is anjir2-<role>; say in one line, <where>, that you continued from
+it, then go on with the next step.` `<role>` is the seat that fills the manager or architect role in the project's
+`[roles]` table, else the built-in `manager` or `architect`. For the architect, `<where>` is `in <seat language>`, the
+`[language] seats` value (English when the key is missing). For the manager, it is `in <user language>` when
+`[language] user` is set, else `in the user's language named in your handoff`. The watchdog writes
+`refresh.<seat>.resumed` = the `/clear` time only after it typed the prompt, so it tries a failed send again on the
+next eligible tick (the pane waits for input and its input line is free). A restarted watchdog does not send the
+prompt again for the same `/clear` once `refresh.<seat>.resumed` is saved; while the mark stays unsaved, the watchdog
+can send the prompt again on each eligible tick (when it stops between the send and the save, or fails to write the
+mark). A later `/clear` gets its own prompt.
+Without the confirmation no prompt is typed, and the notice above still goes out. The 30 minute cooldown does not
+delay the prompt.
 
 THE GUARD: before anything is typed into a pane (the wrap request, `/clear`, a notice to the other seat), the refresher
 reads the pane's visible screen with colour codes and looks at the input line, the last line whose first visible
@@ -352,12 +358,14 @@ deletes `refresh.<seat>.unmeasured`, and so does switching the refresh off. A se
 while its pane is busy, keeps the setting until then.
 
 Limits: the idle clock and the other once-only flags (warnings, the not-confirmed notice, the busy-line notification)
-live in memory, so a restarted watchdog starts counting again and may repeat one of them. The exceptions keep their
-marks in the ledger: the continue prompt (`refresh.<seat>.resumed`), so a restart does not send it again for the same
-`/clear`; the unknown-window warning, so a restart does not repeat it for the same model; and the unmeasured
-notification and line, so a restart does not send them again for the same session and model. Dry-run only stops the
-rules table from acting on agents; the refresh acts in dry-run too. `/clear` is typed as a prompt, so Claude Code queues
-it when the session is busy; that is why the refresh requires a pane that waits for input.
+live in memory, so a restarted watchdog starts counting again and may repeat one of them. The continue prompt keeps
+its mark in the ledger (`refresh.<seat>.resumed`), which keeps a restart from sending it again for the same `/clear`
+only when the mark is saved, while an unsaved mark allows another send on each tick (see above). The notice to a seat
+whose agent is not Claude Code is tried at most once per pane, agent and session: the watchdog claims its ledger key
+(`refresh.unmeasured.<key>`) before the send, so it never tries a failed send again. In dry-run the watchdog still runs
+the refresh. For the actions of the rules table, the seat API-error nudge and the seat odd-output interrupt it writes
+a row marked `[dry-run]` and types nothing. `/clear` is typed as a prompt, so Claude Code queues it when the session
+is busy; that is why the refresh requires a pane that waits for input.
 
 **As built.** Settings: `architect.pane` (the pane id; a value with whitespace is refused, an empty value clears it),
 `architect.cursor` (last event id fed) and `architect.down` (pane id while the pane is down, empty when it recovered).

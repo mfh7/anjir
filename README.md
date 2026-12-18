@@ -61,8 +61,16 @@ go build -o anjir2 ./cmd/anjir2
 go test ./...
 ```
 
-A plain build reports the version `0.0.0-dev` in `anjir2 version`. To stamp a version, add
-`-ldflags "-X main.version=X.Y.Z"`. `scripts/cross-build.sh OUTDIR [VERSION]` builds all four targets.
+A plain `go build` reports in `anjir2 version` the module version Go stamps into the binary, with its leading `v`
+removed. In a git checkout Go derives that version from the commit and its tags, for example
+`2.0.1-0.20261217043009-eff7e91f72c7`, with `+dirty` when the tree has uncommitted changes. When Go gives no module
+version but knows the commit, the form is `0.0.0-dev+<first 12 characters of the commit>` (`.dirty` for a modified
+tree). Without either, for example in a build from a source archive, it prints `0.0.0-dev`. To stamp a version, add
+`-ldflags "-X main.version=X.Y.Z"`. A stamped value other than exactly `0.0.0-dev` is printed in place of the build
+information, with one leading `v` removed: `v1.2.3` prints `1.2.3`, `vv1.2.3` prints `v1.2.3` and `v0.0.0-dev` prints
+`0.0.0-dev`. An empty stamp (`-X main.version=`) is such a value too and prints an empty line.
+`scripts/cross-build.sh OUTDIR [VERSION]` builds all four targets. Without VERSION it stamps `0.0.0-dev`, so each
+binary resolves its version from the build information as a plain `go build` does.
 
 ## Quick start
 

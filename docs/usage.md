@@ -1786,12 +1786,18 @@ What you see:
   nothing is typed and the watchdog reports one warning per seat and text.
 - Then `/clear`. The hook prints the handoff, the decisions and the open tickets into the session, and the session
   continues from the handoff.
-- After the hook confirms the clear, one continue prompt: `anjir2: this session was cleared and your handoff was loaded;
-  say in one line, <language>, that you continued from it, then go on with the next step.` `<language>` is `in ` and
-  the project's `[language] seats` value for the architect, or its `[language] user` value for the manager; when that
-  value is empty, it reads `in the user's language named in your handoff`. It is typed once per `/clear`, only when
-  the pane waits for input (idle or done) and its input line is free. The 30 minute cooldown does not hold it back. A
-  failed send is tried again on the next tick. Without the hook's confirmation nothing is typed.
+- After the hook confirms the clear, the continue prompt: `anjir2: this session was cleared and your handoff was loaded;
+  your skill is anjir2-<role>; say in one line, <language>, that you continued from it, then go on with the next step.`
+  `<role>` is the seat that fills the manager or architect role in the `[roles]` table of `.anjir2/project.toml`, else
+  the built-in `manager` or `architect`. For the architect, `<language>` is `in ` and the project's `[language] seats`
+  value (English when the key is missing). For the manager, it is `in ` and the `[language] user` value, or `in the
+  user's language named in your handoff` when that value is empty. The watchdog types it for each `/clear`, only when
+  the pane waits for input (idle or done) and its input line is free, and after the send it saves the mark
+  `refresh.<seat>.resumed`. Once the watchdog has saved that mark, it does not type the prompt again for that `/clear`.
+  Until then it can send the prompt again on each eligible tick: when the watchdog stops between the send and the
+  save, or when it fails to write the mark. The 30 minute cooldown does not hold the prompt back. The watchdog tries a
+  failed send again on the next eligible tick. Without the hook's confirmation the watchdog types no continue prompt;
+  the notice in the next item can still go out.
 - If the hook has not confirmed the clear 60 seconds later: one notice in the other seat's pane (only when that pane
   waits for input, idle or done, and its input line is free) and one desktop notification.
 - If no handoff is stored within 10 minutes after the wrap request: the same two notices, the seat is marked stuck, and
@@ -1816,10 +1822,12 @@ What you see:
   yet), and when you switch the refresh off.
 
 Limits: the idle clock and the once-only flags (warnings, notices) live in memory. A restarted watchdog starts counting
-again and may repeat one of them. Three are kept in the ledger instead, so a restart does not repeat them: the continue
-prompt (`refresh.<seat>.resumed`, once per `/clear`), the watchdog warning about an unknown context window (once per
-model), and the unmeasured notification and line (once per session and model). The refresh also runs in dry-run mode,
-because dry-run only stops the rules table from acting on agents.
+again and may repeat one of them. Some are kept in the ledger instead. The watchdog tries the notice to a seat whose
+agent is not Claude Code at most once per pane, agent and session: it records the notice in the ledger before the
+send, so it never tries a failed send again. The watchdog also keeps the continue prompt's mark
+`refresh.<seat>.resumed` in the ledger, so a restart repeats the prompt only in the unsaved-mark cases described above.
+In dry-run mode the watchdog still runs the refresh. For the actions of the rules table, the nudge after a seat API
+error and the interrupt of odd output in a seat pane it writes a row marked `[dry-run]` and types nothing.
 
 ## Read-only API
 
