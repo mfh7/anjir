@@ -206,3 +206,29 @@ func TestBriefCheckSeatScopeFinding(t *testing.T) {
 		t.Errorf("doc-writer brief findings = %q, want none", got)
 	}
 }
+
+// TestBriefCheckAcceptanceNameMissing: a Python acceptance filter name held by
+// a committed test file passes, and a missing one is one names warning with no
+// finding.
+func TestBriefCheckAcceptanceNameMissing(t *testing.T) {
+	repo := initRepo(t)
+	writeProject(t, repo, "true", t.TempDir())
+	writeRepoFile(t, repo, "tests/test_a.py", "def test_a():\n    pass\n")
+	commitAll(t, repo, "test file")
+	text := scopeBrief("tests/test_a.py", "--scope tests/test_a.py")
+	text = []byte(strings.Replace(string(text), "The command passes.",
+		"- `pytest -k \"test_a or test_b\"`", 1))
+	rep, err := app.BriefCheck(repo, text, launchReturning(app.BriefLaunch{
+		Scope: []string{"tests/test_a.py"},
+	}))
+	if err != nil {
+		t.Fatalf("BriefCheck: %v", err)
+	}
+	want := []string{"names: test_b in the acceptance command is in no test file and is not declared new"}
+	if got := lineTexts(rep, "warn"); len(got) != 1 || got[0] != want[0] {
+		t.Errorf("warnings = %q, want %q", got, want)
+	}
+	if rep.Findings() != 0 {
+		t.Errorf("Report.Findings() = %d, want none", rep.Findings())
+	}
+}

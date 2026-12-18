@@ -1,6 +1,7 @@
 package briefcheck
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -92,5 +93,78 @@ func TestNewTestsProseNotNew(t *testing.T) {
 	got := NewTests(text)
 	if len(got) != 0 {
 		t.Errorf("NewTests declares names from prose or bad bullets: %v", got)
+	}
+}
+
+// TestAcceptanceNames: backtick spans of the Acceptance section give the
+// filter names, paths and flags are dropped, prose outside spans is ignored,
+// and duplicates keep their first place.
+func TestAcceptanceNames(t *testing.T) {
+	text := []byte("## Acceptance\n\n" +
+		"Run `go test ./pkg/... -run 'TestA|TestB'` and `pytest -k \"test_a or test_b\"`.\n\n" +
+		"Prose mentions TestOutsideSpan and TestAlsoOutside.\n\n" +
+		"Again `go test ./pkg/... -run 'TestA'`.\n\n" +
+		"Paths and flags `./tests/test_path.py -v --count=1` add no name.\n")
+	got := AcceptanceNames(text, nil)
+	want := []string{"TestA", "TestB", "test_a", "test_b"}
+	if !slices.Equal(got, want) {
+		t.Errorf("AcceptanceNames = %q, want %q", got, want)
+	}
+}
+
+// TestAcceptanceNamesSectionRules: CRLF is read, a fenced `## Acceptance` is no
+// heading, and a repeated heading uses its first occurrence.
+func TestAcceptanceNamesSectionRules(t *testing.T) {
+	text := "```\n" +
+		"## Acceptance\n\n" +
+		"`go test -run TestFencedHeading`\n" +
+		"```\n\n" +
+		"## Acceptance\n\n" +
+		"`go test -run TestFirst`\n\n" +
+		"```\n" +
+		"## Other\n" +
+		"```\n" +
+		"`go test -run TestAfterFence`\n\n" +
+		"## Acceptance\n\n" +
+		"`go test -run TestSecond`\n"
+	text = strings.ReplaceAll(text, "\n", "\r\n")
+	got := AcceptanceNames([]byte(text), nil)
+	want := []string{"TestFirst", "TestAfterFence"}
+	if !slices.Equal(got, want) {
+		t.Errorf("AcceptanceNames = %q, want %q", got, want)
+	}
+}
+
+// TestAcceptanceNamesSkipsDiffBlocks: a diff or patch fence holds no command,
+// while an sh fence is scanned.
+func TestAcceptanceNamesSkipsDiffBlocks(t *testing.T) {
+	text := []byte("## Acceptance\n\n" +
+		"```diff\n" +
+		"diff --git a/a.go b/a.go\n" +
+		"+func TestInDiff() {}\n" +
+		"```\n\n" +
+		"```patch\n" +
+		"+func TestInPatch() {}\n" +
+		"```\n\n" +
+		"```sh\n" +
+		"go test -run TestInCmd\n" +
+		"```\n")
+	got := AcceptanceNames(text, nil)
+	want := []string{"TestInCmd"}
+	if !slices.Equal(got, want) {
+		t.Errorf("AcceptanceNames = %q, want %q", got, want)
+	}
+}
+
+// TestAcceptanceNamesSkipsRequired: names in the required list are skipped,
+// while a launch line in the text is read like any other span.
+func TestAcceptanceNamesSkipsRequired(t *testing.T) {
+	text := []byte("## Acceptance\n\n" +
+		"`go test -run 'TestReq|TestOther'`\n\n" +
+		"`anjir2 run \"do it\" --require-tests TestLaunch`\n")
+	got := AcceptanceNames(text, []string{"TestReq"})
+	want := []string{"TestOther", "TestLaunch"}
+	if !slices.Equal(got, want) {
+		t.Errorf("AcceptanceNames = %q, want %q", got, want)
 	}
 }

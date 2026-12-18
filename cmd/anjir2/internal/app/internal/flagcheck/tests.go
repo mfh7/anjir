@@ -119,6 +119,57 @@ func candidateList(c []string) string {
 	return strings.Join(c[:maxTestCandidates], ", ") + fmt.Sprintf(", +%d", len(c)-maxTestCandidates)
 }
 
+// maxAcceptanceNames is how many acceptance filter names one check searches
+// before the rest becomes one warning.
+const maxAcceptanceNames = 30
+
+// Acceptance checks acceptance filter names against the repository's test files
+// and reports a warning for each name no test file holds and the brief does not
+// declare new. It never returns a finding: a token may be a package name or a
+// flag value. The grep runs first, so a grep error warns even for a name the
+// brief declares new, and the next name is still checked.
+func Acceptance(names []string, newTests map[string]bool, r Repo) []briefcheck.Line {
+	if len(names) == 0 {
+		return []briefcheck.Line{{Tag: briefcheck.TagSkip, Text: "names: no acceptance filter names"}}
+	}
+	checked := names
+	var more int
+	if len(checked) > maxAcceptanceNames {
+		more = len(checked) - maxAcceptanceNames
+		checked = checked[:maxAcceptanceNames]
+	}
+	var out []briefcheck.Line
+	for _, name := range checked {
+		files, err := r.Grep(name)
+		if err != nil {
+			out = append(out, briefcheck.Line{Tag: briefcheck.TagWarn,
+				Text: "names: grep failed for " + name + ": " + err.Error()})
+			continue
+		}
+		found := false
+		for _, f := range files {
+			if r.IsTest(f) {
+				found = true
+				break
+			}
+		}
+		if found || newTests[name] {
+			continue
+		}
+		out = append(out, briefcheck.Line{Tag: briefcheck.TagWarn, Text: fmt.Sprintf(
+			"names: %s in the acceptance command is in no test file and is not declared new", name)})
+	}
+	if more > 0 {
+		out = append(out, briefcheck.Line{Tag: briefcheck.TagWarn, Text: fmt.Sprintf(
+			"names: %d more names not checked", more)})
+	}
+	if len(out) == 0 {
+		return []briefcheck.Line{{Tag: briefcheck.TagOK, Text: fmt.Sprintf(
+			"names: %d acceptance names found", len(checked))}}
+	}
+	return out
+}
+
 // ScopeHolds reports whether file equals a scope entry or sits under a
 // directory entry at a "/" boundary: the rule scopecheck and the flow use. An
 // empty scope holds every path, as run's own guard reads it.

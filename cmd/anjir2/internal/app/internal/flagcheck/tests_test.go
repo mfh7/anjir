@@ -2,6 +2,7 @@ package flagcheck
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -47,6 +48,16 @@ func wantOne(t *testing.T, got []briefcheck.Line, tag, text string) {
 	want := []briefcheck.Line{{Tag: tag, Text: text}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("lines = %#v, want %#v", got, want)
+	}
+}
+
+func noFindings(t *testing.T, got []briefcheck.Line) {
+	t.Helper()
+	for _, l := range got {
+		if l.Tag == briefcheck.TagFail {
+			t.Errorf("unexpected FAIL line: %#v", got)
+			return
+		}
 	}
 }
 
@@ -213,5 +224,96 @@ func TestRequiredTestGrepError(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("lines = %#v, want %#v", got, want)
+	}
+}
+
+// TestAcceptanceNameChecks: acceptance names found in a test file or declared
+// new pass, missing names warn, names in the required list are skipped, and the
+// check checks at most 30 names. No case prints a FAIL line.
+func TestAcceptanceNameChecks(t *testing.T) {
+	t.Run("found", func(t *testing.T) {
+		r := fakeRepo{
+			files: map[string][]string{"TestA": {"tests/a_test.go"}},
+			tests: map[string]bool{"tests/a_test.go": true},
+		}
+		got := Acceptance([]string{"TestA"}, nil, r.Repo())
+		wantOne(t, got, briefcheck.TagOK, "names: 1 acceptance names found")
+		noFindings(t, got)
+	})
+	t.Run("declared new", func(t *testing.T) {
+		got := Acceptance([]string{"TestNew"}, map[string]bool{"TestNew": true}, fakeRepo{}.Repo())
+		wantOne(t, got, briefcheck.TagOK, "names: 1 acceptance names found")
+		noFindings(t, got)
+	})
+	t.Run("missing warn", func(t *testing.T) {
+		got := Acceptance([]string{"TestFooo"}, nil, fakeRepo{}.Repo())
+		wantOne(t, got, briefcheck.TagWarn,
+			"names: TestFooo in the acceptance command is in no test file and is not declared new")
+		noFindings(t, got)
+	})
+	t.Run("required-test skip", func(t *testing.T) {
+		text := []byte("## Acceptance\n\n`go test -run TestReq`\n")
+		names := briefcheck.AcceptanceNames(text, []string{"TestReq"})
+		if len(names) != 0 {
+			t.Fatalf("AcceptanceNames = %q, want the required test skipped", names)
+		}
+		got := Acceptance(names, nil, fakeRepo{}.Repo())
+		wantOne(t, got, briefcheck.TagSkip, "names: no acceptance filter names")
+		noFindings(t, got)
+	})
+	t.Run("cap 30", func(t *testing.T) {
+		names := make([]string, 40)
+		for i := range names {
+			names[i] = fmt.Sprintf("Test%02d", i)
+		}
+		var calls []string
+		r := Repo{
+			Grep: func(name string) ([]string, error) {
+				calls = append(calls, name)
+				return []string{"tests/a_test.go"}, nil
+			},
+			IsTest: func(string) bool { return true },
+			IsDir:  func(string) bool { return false },
+		}
+		got := Acceptance(names, nil, r)
+		wantOne(t, got, briefcheck.TagWarn, "names: 10 more names not checked")
+		if !slices.Equal(calls, names[:30]) {
+			t.Errorf("checked names = %q, want the first 30", calls)
+		}
+		noFindings(t, got)
+	})
+}
+
+// TestAcceptanceNameGrepErrorDeclaredNew: the grep runs before the declared-new
+// check, so a grep error on a declared-new name is one grep warning.
+func TestAcceptanceNameGrepErrorDeclaredNew(t *testing.T) {
+	r := fakeRepo{errs: map[string]error{"TestNew": errors.New("git grep: boom")}}
+	got := Acceptance([]string{"TestNew"}, map[string]bool{"TestNew": true}, r.Repo())
+	wantOne(t, got, briefcheck.TagWarn, "names: grep failed for TestNew: git grep: boom")
+	noFindings(t, got)
+}
+
+// TestAcceptanceNameNonTestWarns: a package name and a flag value can look like
+// filter names, so each gives one warning and never a finding.
+func TestAcceptanceNameNonTestWarns(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		command string
+		want    string
+	}{
+		{"cargo package", `cargo test --package my_crate`, "my_crate"},
+		{"seat flag", "--seat CodeWriter", "CodeWriter"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			text := []byte("## Acceptance\n\n`" + tc.command + "`\n")
+			names := briefcheck.AcceptanceNames(text, nil)
+			if !slices.Equal(names, []string{tc.want}) {
+				t.Fatalf("AcceptanceNames = %q, want [%q]", names, tc.want)
+			}
+			got := Acceptance(names, nil, fakeRepo{}.Repo())
+			wantOne(t, got, briefcheck.TagWarn,
+				"names: "+tc.want+" in the acceptance command is in no test file and is not declared new")
+			noFindings(t, got)
+		})
 	}
 }

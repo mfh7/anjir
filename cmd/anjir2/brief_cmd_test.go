@@ -377,6 +377,50 @@ func TestBriefCheckRequireTestsCap(t *testing.T) {
 	}
 }
 
+// TestBriefCheckAcceptanceRequireTestsForms: run's parser reads the
+// --require-tests flag in its space, equals and one-dash forms, and the names
+// it lists are skipped by the acceptance check. The same text inside a
+// --test-cmd value is no flag, so B is still checked and warned.
+func TestBriefCheckAcceptanceRequireTestsForms(t *testing.T) {
+	briefRepo(t)
+	for _, tc := range []struct {
+		name string
+		flag string
+		warn []string
+	}{
+		{"space", "--require-tests TestA,TestB", nil},
+		{"equals", "--require-tests=TestA,TestB", nil},
+		{"one dash", "-require-tests TestA,TestB", nil},
+		{"quoted flag value", `--test-cmd "--require-tests=B"`, []string{
+			"names: TestA in the acceptance command is in no test file and is not declared new",
+			"names: TestB in the acceptance command is in no test file and is not declared new",
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			text := strings.Replace(briefQuestions, "The command passes.",
+				"Run `go test -run 'TestA|TestB'`.", 1)
+			text += `anjir2 run "do it" --scope a.go ` + tc.flag + "\n"
+			path := writeBrief(t, text)
+			_, out, errOut := executeBoth(t, "brief", "check", path)
+			if errOut != "" {
+				t.Errorf("stderr = %q, want empty", errOut)
+			}
+			var warns []string
+			for _, line := range strings.Split(out, "\n") {
+				if w, ok := strings.CutPrefix(line, "warn  "); ok && strings.HasPrefix(w, "names: ") {
+					warns = append(warns, w)
+				}
+			}
+			if !slices.Equal(warns, tc.warn) {
+				t.Errorf("names warnings = %q, want %q\nstdout:\n%s", warns, tc.warn, out)
+			}
+			if tc.warn == nil && !strings.Contains(out, "skip  names: no acceptance filter names") {
+				t.Errorf("stdout lacks the names skip line:\n%s", out)
+			}
+		})
+	}
+}
+
 // TestBriefCheckWritesNothing: the check leaves the working tree and the ledger
 // alone.
 func TestBriefCheckWritesNothing(t *testing.T) {

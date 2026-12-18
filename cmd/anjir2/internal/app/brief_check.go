@@ -41,14 +41,15 @@ const BriefMaxBytes = briefcheck.MaxBytes
 // checks that read the repository run here, in the report's order: every flag
 // value named elsewhere
 // in the brief, run's own scope findings and warnings, the required tests
-// against the project's test files, the quoted texts of the Pins sections
+// against the project's test files, the acceptance filter names against the
+// test files (warnings only), the quoted texts of the Pins sections
 // against the test files, the acceptance diff form against the base branch, and
 // the quoted go test commands against the packages that declare their tests,
 // the size estimate and the scope's package sizes, the uses of the names the
 // diff block declares in files neither the diff nor the brief names
 // (briefUnlisted, warnings only), and last the brief's diff block, applied to
 // the base branch and tested with the project's test_cmd (briefApply).
-// A line that leaves no flags parsed skips the scope, tests, pins and
+// A line that leaves no flags parsed skips the scope, tests, names, pins and
 // acceptance checks with one skip line each, reads nothing of the repository
 // and applies no diff block.
 //
@@ -61,6 +62,7 @@ func BriefCheck(repo string, text []byte, parse func(args []string) (BriefLaunch
 		rep.Lines = append(rep.Lines,
 			briefcheck.Line{Tag: briefcheck.TagSkip, Text: "scope: no launch flags"},
 			briefcheck.Line{Tag: briefcheck.TagSkip, Text: "tests: no launch flags"},
+			briefcheck.Line{Tag: briefcheck.TagSkip, Text: "names: no launch flags"},
 			briefcheck.Line{Tag: briefcheck.TagSkip, Text: "pins: no launch flags"},
 			briefcheck.Line{Tag: briefcheck.TagSkip, Text: "acceptance: no launch flags"})
 		return rep, nil
@@ -77,6 +79,7 @@ func BriefCheck(repo string, text []byte, parse func(args []string) (BriefLaunch
 	}
 	newTests := briefcheck.NewTests(text)
 	rep.Lines = append(rep.Lines, briefTests(repo, l, newTests, p)...)
+	rep.Lines = append(rep.Lines, briefAcceptance(repo, text, l, newTests, p)...)
 	rep.Lines = append(rep.Lines, textcheck.Pins(text, l, briefPinRepo(repo, p))...)
 	rep.Lines = append(rep.Lines, briefDiffForm(repo, text, l, p)...)
 	rep.Lines = append(rep.Lines, runcheck.Runs(text, l, runcheck.Repo{
@@ -259,14 +262,26 @@ func briefTests(repo string, l BriefLaunch, newTests map[string]bool, p config.P
 	if err := flow.CheckRequiredTestsSection(p, l.RequiredTests); err != nil {
 		out = append(out, briefcheck.Line{Tag: briefcheck.TagFail, Text: err.Error()})
 	}
-	return append(out, flagcheck.Tests(l, newTests, flagcheck.Repo{
+	return append(out, flagcheck.Tests(l, newTests, briefFlagRepo(repo, p))...)
+}
+
+// briefAcceptance checks the filter names of the Acceptance section against the
+// repository's test files, warnings only.
+func briefAcceptance(repo string, text []byte, l BriefLaunch, newTests map[string]bool, p config.Project) []briefcheck.Line {
+	return flagcheck.Acceptance(briefcheck.AcceptanceNames(text, l.RequiredTests), newTests, briefFlagRepo(repo, p))
+}
+
+// briefFlagRepo is the repository the flag checks read: the word search over
+// the project's file kinds, the test-file rule and the directory rule.
+func briefFlagRepo(repo string, p config.Project) flagcheck.Repo {
+	return flagcheck.Repo{
 		Grep:   func(name string) ([]string, error) { return gitx.Grep(repo, name, p) },
 		IsTest: p.IsTest,
 		IsDir: func(rel string) bool {
 			info, err := os.Stat(filepath.Join(repo, filepath.FromSlash(rel)))
 			return err == nil && info.IsDir()
 		},
-	})...)
+	}
 }
 
 // briefPinRepo is the repository the pins check reads: the two searches over
