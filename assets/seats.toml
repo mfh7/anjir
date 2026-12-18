@@ -116,8 +116,8 @@ text_rule = "audit the document diff with the skills antislop and antislop-copyw
 
 [seats.brief-reviewer]
 position = "Brief Reviewer"
-duties = "reviews a brief once, read-only, before the writer starts: gaps, failure modes and every claim against the code; is not the writer"
-profile = "The brief round's prompt is the reviewer seat's of the run; this seat only chooses the lane of that round. Whether a reviewer is independent of the author is decided by the model, never by a seat or actor name."
+duties = "reviews a brief once, read-only, in the flow's brief round before the writer starts: the brief's claims against the code, the reach of its tests, its pins and its ripple; blocks only on a concrete gap; is not the writer"
+profile = "The flow builds the brief round's prompt from the run's reviewer seat (code-reviewer by default) and the fixed brief questions; this seat only chooses the lane of that round. The brief round is the only review of a brief. Whether a reviewer is independent of the author is decided by the model, never by a seat or actor name."
 lanes = [
   { harness = "pi", model = "openai/gpt-6.2-sol" },
   { harness = "claude", model = "opus" },

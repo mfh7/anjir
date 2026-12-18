@@ -76,6 +76,31 @@ func TestBriefWriterSeat(t *testing.T) {
 	}
 }
 
+// TestBriefReviewerSeatText: the brief-reviewer seat says the brief round
+// blocks only on a concrete gap and is the only review of a brief.
+func TestBriefReviewerSeatText(t *testing.T) {
+	isolateHome(t)
+	all, err := BuiltinSeats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(all, func(s BuiltinSeat) bool { return s.Name == "brief-reviewer" })
+	if i < 0 {
+		t.Fatal("the brief-reviewer seat is not built in")
+	}
+	s := all[i]
+	for _, want := range []string{"blocks only on a concrete gap", "is not the writer"} {
+		if !strings.Contains(s.Duties, want) {
+			t.Errorf("brief-reviewer duties lack %q: %q", want, s.Duties)
+		}
+	}
+	for _, want := range []string{"the only review of a brief", "decided by the model"} {
+		if !strings.Contains(s.Profile, want) {
+			t.Errorf("brief-reviewer profile lacks %q: %q", want, s.Profile)
+		}
+	}
+}
+
 // TestBuiltinSeatsReturnsACopy: a caller that changes the result does not
 // change the next one.
 func TestBuiltinSeatsReturnsACopy(t *testing.T) {

@@ -244,28 +244,46 @@ func TestDefectRuleInManagerAndArchitect(t *testing.T) {
 // oldManagerSeat is the name the manager seat had before its rename; no alias is kept.
 const oldManagerSeat = "project" + "-manager"
 
-// TestBriefQuestionsPinned: the ten questions of a brief review, each one
-// present in the embedded file.
+// TestBriefQuestionsPinned: the six questions of a brief review, each one
+// present in the embedded file, and the dropped failure-mode questions absent.
 func TestBriefQuestionsPinned(t *testing.T) {
 	text := BriefQuestions()
 	for _, q := range []string{
-		"1. A timeout:",
-		"2. A crash halfway:",
-		"3. An empty or unknown value:",
-		"4. Two runs at the same time:",
-		"5. An oversized input:",
+		"1. Goal truth:",
+		"2. Goal reach:",
+		"3. Reach:",
+		"4. Pins:",
+		"5. Ripple:",
 		"6. Is every path of the scope real,",
-		"7. Does a new value",
-		"8. Does a test depend on timing",
-		"9. Does a check compare a name or a path where the content matters?",
-		"10. Does a changed signature reach callers outside the scope?",
 	} {
 		if !strings.Contains(text, q) {
 			t.Errorf("brief questions lack %q", q)
 		}
 	}
-	if strings.Contains(text, "11. ") {
-		t.Errorf("brief questions hold an eleventh question")
+	if strings.Contains(text, "7. ") {
+		t.Errorf("brief questions hold a seventh question")
+	}
+	for _, old := range []string{
+		"A timeout:",
+		"A crash halfway:",
+		"Two runs at the same time:",
+		"An oversized input:",
+	} {
+		if strings.Contains(text, old) {
+			t.Errorf("brief questions still hold the dropped question %q", old)
+		}
+	}
+}
+
+// TestBriefQuestionsScopeBlock: question 6 stays byte for byte as one block,
+// because the flow names it as the scope question.
+func TestBriefQuestionsScopeBlock(t *testing.T) {
+	const q6 = "6. Is every path of the scope real, and does the scope cover what the brief asks?\n" +
+		"   A new path needs its creation listed, and a file the brief changes needs to be\n" +
+		"   in the scope. A task without a scope may change any path: this question does\n" +
+		"   not apply to it.\n"
+	if !strings.Contains(BriefQuestions(), q6) {
+		t.Errorf("brief questions lack the exact question 6 block:\n%s", q6)
 	}
 }
 
