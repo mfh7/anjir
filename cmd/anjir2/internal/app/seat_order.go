@@ -76,7 +76,8 @@ type seatLanes struct {
 }
 
 // seatCandidates returns the lanes of a seat. The seat that fills role keeps
-// roster and none. Any other seat takes its built-in order, without the
+// roster and none. Any other seat takes its lane order, the lanes of its
+// [seats.<name>] table in .anjir2/project.toml, without the
 // entries whose harness is not installed, whose model the seat's models list
 // leaves out, whose model is inside a not_during window at now, or, for a
 // reviewer, whose model is the writer's. A seat with only a model or only a
@@ -111,7 +112,7 @@ func (a *App) seatCandidates(ctx context.Context, l *ledger.Ledger, p config.Pro
 		kept = append(kept, o)
 	}
 	if len(seat.Order) == 0 {
-		reasons = append(reasons, "no built-in lane order")
+		reasons = append(reasons, "no lanes in its [seats."+seat.Name+"] table of .anjir2/project.toml")
 	}
 	own, actor, err := ownFields(l, p, seat, tier, given)
 	if err != nil {
@@ -119,7 +120,7 @@ func (a *App) seatCandidates(ctx context.Context, l *ledger.Ledger, p config.Pro
 	}
 	refuse := func(what string, lanes []string) func() error {
 		return func() error {
-			return &seatRefusal{fmt.Sprintf("seat %q has %s and no available lane in its built-in order (%s): ask the user which lane it gets, then set it with %q",
+			return &seatRefusal{fmt.Sprintf("seat %q has %s and no available lane in its lane order (%s): ask the user which lane it gets, then set it with %q",
 				seat.Name, what, strings.Join(lanes, "; "), "anjir2 set seat."+seat.Name+".harness <name>")}
 		}
 	}
@@ -178,11 +179,20 @@ func withPreset(given, preset flow.Lane) flow.Lane {
 	return preset
 }
 
-// fillFrom runs fill with the quota fallback notices naming the built-in
-// order when order is true, and the roster otherwise.
+// laneCure is the cure "add a lane" for an error about seat: a roster lane
+// for the seat that fills role, else a lane in the seat's own lanes (D-2634).
+func laneCure(p config.Project, seat, role, what string) string {
+	if seat == p.Role(role) {
+		return "add a roster lane " + what
+	}
+	return "add a lane " + what + " to the lanes of [seats." + seat + "] in .anjir2/project.toml"
+}
+
+// fillFrom runs fill with the quota fallback notices naming the seat order
+// when order is true, and the roster otherwise.
 func (a *App) fillFrom(order bool, fill func() (flow.Lane, string, error)) (flow.Lane, string, error) {
 	if order {
-		a.fallbackFrom = "built-in"
+		a.fallbackFrom = "seat"
 		defer func() { a.fallbackFrom = "" }()
 	}
 	return fill()

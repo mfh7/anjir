@@ -25,8 +25,10 @@ var errNoSeatLane = errors.New("no reviewer seat lane")
 // duplicates are dropped. A lane with no quota left, or whose own login was
 // refused, is dropped with one line, and a lane whose read fails is kept with a
 // warning. For an Anthropic writer
-// the Anthropic lanes go last, the rest keeping their order (D-208 Q1). The
-// brief round reads the list too.
+// the Anthropic roster lanes go last, the rest keeping their order (D-208 Q1).
+// A seat that does not fill the reviewer role (a doc reviewer) takes its lanes
+// (Seat.Order) whose harness is installed in place of the roster, in the order
+// the project wrote them (D-2634).
 func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Project, worker, primary flow.Lane, reviewerSeat string) ([]flow.Lane, error) {
 	home, err := reviewerClaudeHome(l, reviewerSeat)
 	if err != nil {
@@ -85,10 +87,21 @@ func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Proje
 		seatLane.Actor = actor
 		add(seatLane, true)
 	}
-	for _, lane := range lanekeys.OtherLanes(p.Roster, worker) {
+	rest := lanekeys.OtherLanes(p.Roster, worker)
+	seatOrder := reviewerSeat != p.Role(config.RoleReviewer)
+	if seatOrder {
+		rest = nil
+		seat, _ := p.Seat(reviewerSeat)
+		for _, o := range seat.Order {
+			if a.harnessMissing(o.Harness) == "" {
+				rest = append(rest, o)
+			}
+		}
+	}
+	for _, lane := range rest {
 		add(flow.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort, Actor: lane.Actor}, false)
 	}
-	if isAnthropic(worker) {
+	if isAnthropic(worker) && !seatOrder {
 		sort.SliceStable(alts, func(i, j int) bool { return !isAnthropic(alts[i]) && isAnthropic(alts[j]) })
 	}
 	return alts, nil

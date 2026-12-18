@@ -14,9 +14,9 @@ import (
 	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
-// noBriefLane is the line a run prints when no harness of the brief-reviewer
-// seat's built-in order is installed and the seat has no lane of its own.
-const noBriefLane = "seat \"brief-reviewer\" has no lane of its own and no available lane in its built-in order (pi/openai/gpt-6.2-sol: harness pi is not installed; claude/opus: harness claude is not installed; pi/zai/glm-5.3: harness pi is not installed): ask the user which lane it gets, then set it with \"anjir2 set seat.brief-reviewer.harness <name>\"; the brief round has no reviewer\n"
+// noBriefLane is the line a run prints when the brief-reviewer seat has no
+// lanes in the project and no lane of its own.
+const noBriefLane = "seat \"brief-reviewer\" has no lane of its own and no available lane in its lane order (no lanes in its [seats.brief-reviewer] table of .anjir2/project.toml): ask the user which lane it gets, then set it with \"anjir2 set seat.brief-reviewer.harness <name>\"; the brief round has no reviewer\n"
 
 // briefTask is a brief as run's task holds it: the file's text with its final
 // newline trimmed, which is what `anjir2 run "$(cat <file>)"` passes. Its size

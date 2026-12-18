@@ -13,7 +13,7 @@ import (
 
 // TestBriefSeatLane: the brief round takes the brief-reviewer seat's lane on
 // every tier, independent of the run's reviewer: its own lane first, else the
-// first available entry of its built-in order, never on the writer's model; a
+// first available entry of its project lanes, never on the writer's model; a
 // lane the request already holds is kept; with no lane left (nothing
 // installed, or no quota) the brief round has no reviewer, never the run's
 // reviewer lane.
@@ -45,13 +45,13 @@ func TestBriefSeatLane(t *testing.T) {
 		{name: "own setting wins", installed: both, settings: map[string]string{"seat.brief-reviewer.harness": "claude", "seat.brief-reviewer.model": "b1"}, req: reviewed, want: flow.Lane{Harness: "claude", Model: "b1"}},
 		{name: "project lane wins", installed: both, seats: map[string]config.SeatOverride{"brief-reviewer": {Harness: "pi", Model: "b2"}}, req: writer, want: flow.Lane{Harness: "pi", Model: "b2"}},
 		{name: "one-shot flags are kept", installed: both, req: flagged, want: flow.Lane{Harness: "claude", Model: "f1"}},
-		{name: "nothing installed is no reviewer, not the run's", req: reviewed, stderr: `seat "brief-reviewer" has no lane of its own and no available lane in its built-in order`},
+		{name: "nothing installed is no reviewer, not the run's", req: reviewed, stderr: `seat "brief-reviewer" has no lane of its own and no available lane in its lane order`},
 		{name: "nothing installed is no reviewer, not the reviewer seat's", seats: seatLane, req: writer, stderr: "the brief round has no reviewer"},
 		{name: "no quota left is no reviewer", installed: both, quota: orderQuota{"pi/openai/gpt-6.2-sol": 0, "claude/opus": 0, "pi/zai/glm-5.3": 0}, req: reviewed, stderr: "the brief round has no reviewer"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, l, stderr := orderEnv(t, tc.installed, tc.quota, tc.settings)
-			p := config.Project{TestCmd: "true", Seats: tc.seats}
+			p := config.Project{TestCmd: "true", Seats: withLanes(tc.seats, "brief-reviewer")}
 			got, err := a.briefLane(context.Background(), l, p, tc.req)
 			if err != nil {
 				t.Fatalf("briefLane: %v", err)
@@ -107,7 +107,7 @@ func TestContinueBriefOverrideUsesBriefSeat(t *testing.T) {
 		Roster: []config.Lane{{Harness: "codex", Model: "m4"}},
 		Seats: map[string]config.SeatOverride{
 			"code-reviewer":  {Models: []string{"m3"}},
-			"brief-reviewer": {Models: []string{"openai/gpt-6.2-sol", "opus"}},
+			"brief-reviewer": {Models: []string{"openai/gpt-6.2-sol", "opus"}, Lanes: testOrder},
 		},
 	}
 	for _, tc := range []struct {
@@ -118,13 +118,14 @@ func TestContinueBriefOverrideUsesBriefSeat(t *testing.T) {
 		want     flow.Lane
 		alts     []flow.Lane
 		err      string
+		stderr   string
 	}{
 		{name: "the brief seat's models refuse a lane the reviewer seat takes", decision: "D-1", lane: flow.Lane{Harness: "pi", Model: "m3"}, err: "seat brief-reviewer takes only the models openai/gpt-6.2-sol, opus; the lane gives pi/m3"},
 		{name: "alternatives are the brief seat's order", decision: "D-2", lane: opus, want: opus, alts: []flow.Lane{sol}},
-		{name: "no quota falls back in the brief seat's order", decision: "D-2", lane: opus, quota: orderQuota{"claude/opus": 0}, want: sol},
+		{name: "no quota falls back in the brief seat's order", decision: "D-2", lane: opus, quota: orderQuota{"claude/opus": 0}, want: sol, stderr: "falling back in seat order to pi/openai/gpt-6.2-sol"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			a, _, _ := orderEnv(t, []string{"pi", "claude", "codex"}, tc.quota, nil)
+			a, _, stderr := orderEnv(t, []string{"pi", "claude", "codex"}, tc.quota, nil)
 			a.opts.Decision = tc.decision
 			opts, err := a.continueOptions(context.Background(), l, p, id, tc.lane)
 			if tc.err != "" {
@@ -141,6 +142,9 @@ func TestContinueBriefOverrideUsesBriefSeat(t *testing.T) {
 			}
 			if tc.alts != nil && !slices.Equal(opts.ReviewerAlts, tc.alts) {
 				t.Errorf("alternatives = %+v, want %+v", opts.ReviewerAlts, tc.alts)
+			}
+			if !strings.Contains(stderr.String(), tc.stderr) {
+				t.Errorf("stderr = %q, want %q", stderr, tc.stderr)
 			}
 		})
 	}

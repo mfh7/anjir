@@ -36,7 +36,7 @@ func TestBriefRoundSkipsAuthorModel(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, l, _ := orderEnv(t, []string{"pi", "claude"}, nil, tc.settings)
-			got, err := a.briefLane(context.Background(), l, config.Project{TestCmd: "true"}, tc.req)
+			got, err := a.briefLane(context.Background(), l, config.Project{TestCmd: "true", Seats: withLanes(nil, "brief-reviewer")}, tc.req)
 			if err != nil {
 				t.Fatalf("briefLane: %v", err)
 			}

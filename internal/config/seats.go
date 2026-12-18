@@ -54,9 +54,10 @@ type Seat struct {
 	// Models are the models that may fill the seat's lane; empty means any.
 	Models []string
 	Lane   Lane
-	// Order is the built-in lane order of the seat (assets/seats.toml lanes):
-	// a seat that fills neither the writer nor the reviewer role and has no
-	// lane of its own takes the first available entry.
+	// Order is the seat's lane order, the lanes of its [seats.<name>] table
+	// in .anjir2/project.toml: a seat that fills neither the writer nor the
+	// reviewer role and has no lane of its own takes the first available
+	// entry. The binary ships no order, so empty means none.
 	Order []Lane
 }
 
@@ -65,24 +66,32 @@ type Seat struct {
 // any other name it defines a new seat, which must set position, duties and
 // does.
 type SeatOverride struct {
-	Position string   `toml:"position"`
-	Duties   string   `toml:"duties"`
-	Profile  string   `toml:"profile"`
-	Does     string   `toml:"does"`
-	Paths    []string `toml:"paths"`
-	Tier     string   `toml:"tier"`
-	Reviewer string   `toml:"reviewer"`
-	Skill    string   `toml:"skill"`
-	Harness  string   `toml:"harness"`
-	Model    string   `toml:"model"`
-	Effort   string   `toml:"effort"`
-	Actor    string   `toml:"actor"`
-	TextRule string   `toml:"text_rule"`
-	Models   []string `toml:"models"`
+	Position string     `toml:"position"`
+	Duties   string     `toml:"duties"`
+	Profile  string     `toml:"profile"`
+	Does     string     `toml:"does"`
+	Paths    []string   `toml:"paths"`
+	Tier     string     `toml:"tier"`
+	Reviewer string     `toml:"reviewer"`
+	Skill    string     `toml:"skill"`
+	Harness  string     `toml:"harness"`
+	Model    string     `toml:"model"`
+	Effort   string     `toml:"effort"`
+	Actor    string     `toml:"actor"`
+	TextRule string     `toml:"text_rule"`
+	Models   []string   `toml:"models"`
+	Lanes    []SeatLane `toml:"lanes"`
+}
+
+// SeatLane is one entry of a seat's lanes list: a lane with no actor.
+type SeatLane struct {
+	Harness string `toml:"harness"`
+	Model   string `toml:"model"`
+	Effort  string `toml:"effort"`
 }
 
 // seatKeys is the list of keys a seat takes, for an error message.
-const seatKeys = "position, duties, profile, does, paths, tier, reviewer, skill, text_rule, models, harness, model, effort and actor"
+const seatKeys = "position, duties, profile, does, paths, tier, reviewer, skill, text_rule, models, lanes, harness, model, effort and actor"
 
 // Seat returns the named seat: the built-in seat, if there is one, with the
 // project's table applied, or the seat the table defines. It returns false for
@@ -116,6 +125,12 @@ func applyOverride(s Seat, o SeatOverride) Seat {
 	s.TextRule = firstSet(o.TextRule, s.TextRule)
 	if len(o.Models) > 0 {
 		s.Models = append([]string(nil), o.Models...)
+	}
+	if len(o.Lanes) > 0 {
+		s.Order = nil
+		for _, e := range o.Lanes {
+			s.Order = append(s.Order, Lane{Harness: e.Harness, Model: e.Model, Effort: e.Effort})
+		}
 	}
 	if o.Skill != "" {
 		s.Skill, s.SkillBuiltin = o.Skill, false

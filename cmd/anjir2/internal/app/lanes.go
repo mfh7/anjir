@@ -111,9 +111,19 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 		if err != nil {
 			return req, err
 		}
-		brief, briefActor, err := a.fillLaneFallback(ctx, l, p, req.Reviewer, reviewerSeat, "", nil, lanekeys.OtherLanes(p.Roster, skip.lane), rhome, func() error {
-			return fmt.Errorf("reviewed tier needs a reviewer: set %q (the old key reviewer.harness still works), pass --reviewer-harness, or add a roster lane that differs from %s",
-				"anjir2 set seat."+reviewerSeat+".harness <name>", laneName(worker))
+		// The flags name the brief round's lane: the brief-reviewer seat fills,
+		// falls back and judges it (D-2634), never the roster or the reviewer seat.
+		bseat, _ := p.Seat(briefReviewerSeat)
+		bl, err := a.seatCandidates(ctx, l, p, bseat, p.Role(config.RoleReviewer), "", req.Reviewer, nil, &skip.lane, now, rhome)
+		if err != nil {
+			return req, err
+		}
+		none := bl.none
+		if none == nil {
+			none = func() error { return fmt.Errorf("the brief round's lane needs a harness: pass --reviewer-harness") }
+		}
+		brief, briefActor, err := a.fillFrom(true, func() (flow.Lane, string, error) {
+			return a.fillLaneFallback(ctx, l, p, withPreset(req.Reviewer, bl.preset), briefReviewerSeat, "", bl.lanes, bl.lanes, rhome, none)
 		})
 		if err != nil {
 			return req, err
@@ -121,7 +131,7 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 		if lanekeys.SameModel(skip.lane, brief) {
 			return req, fmt.Errorf("the brief reviewer must run a different model than %s (%s)", skip.who, skip.label)
 		}
-		if err := checkSeatModels(p, reviewerSeat, brief); err != nil {
+		if err := checkSeatModels(p, briefReviewerSeat, brief); err != nil {
 			return req, err
 		}
 		if err := checkModelTime(p, brief, now); err != nil {
@@ -157,8 +167,8 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 		return req, err
 	}
 	if lanekeys.SameModel(worker, reviewer) {
-		return req, fmt.Errorf("%s needs a reviewer on a different model than the writer (%s): set seat.%s.model (and seat.%s.model if it is empty), or add a roster lane with another model",
-			req.Tier, laneName(worker), reviewerSeat, writer.Name)
+		return req, fmt.Errorf("%s needs a reviewer on a different model than the writer (%s): set seat.%s.model (and seat.%s.model if it is empty), or %s",
+			req.Tier, laneName(worker), reviewerSeat, writer.Name, laneCure(p, reviewerSeat, config.RoleReviewer, "with another model"))
 	}
 	if err := checkSeatModels(p, reviewerSeat, reviewer); err != nil {
 		return req, err

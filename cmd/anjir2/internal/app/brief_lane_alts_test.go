@@ -48,6 +48,7 @@ model = "alt-b"
 [seats.brief-reviewer]
 harness = "codex"
 model = "rev"
+lanes = [{ harness = "pi", model = "openai/gpt-6.2-sol" }, { harness = "claude", model = "opus" }, { harness = "pi", model = "zai/glm-5.3" }]
 `, filepath.Join(t.TempDir(), "wt"))
 	if err := os.WriteFile(filepath.Join(repo, ".anjir2", "project.toml"), []byte(cfg), 0o644); err != nil {
 		t.Fatal(err)
@@ -103,7 +104,7 @@ func briefStored(t *testing.T, repo, id string) flow.Request {
 
 // TestOneShotBriefLaneGetsAlternatives: a one-shot's brief lane, from the
 // brief-reviewer seat or from the reviewer flags, gets the rest of that seat's
-// built-in order as its brief alternatives, never the roster.
+// lanes as its brief alternatives, never the roster.
 func TestOneShotBriefLaneGetsAlternatives(t *testing.T) {
 	brief := flow.Lane{Harness: "codex", Model: "rev"}
 	wantAlts := []flow.Lane{{Harness: "pi", Model: "openai/gpt-6.2-sol"}, {Harness: "claude", Model: "opus"}, {Harness: "pi", Model: "zai/glm-5.3"}}

@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -271,4 +272,49 @@ actor = "Unknown"
 			t.Fatalf("Load error = %v, want unknown actor error", err)
 		}
 	})
+}
+
+// TestSeatLanesFromProject: no seat has a lane order of its own in the
+// binary; a [seats.<name>] lanes list becomes the seat's Order, entry by entry,
+// for a built-in seat and a new one; an entry without a harness or a model and
+// any other entry key (an actor, even empty, or a nested key) are load errors.
+func TestSeatLanesFromProject(t *testing.T) {
+	isolateHome(t)
+	p, err := loadSeats(t, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range p.SeatNames() {
+		if s, _ := p.Seat(name); len(s.Order) != 0 {
+			t.Errorf("Seat(%q).Order = %+v, want none without project lanes", name, s.Order)
+		}
+	}
+	p, err = loadSeats(t, "[seats.brief-reviewer]\nlanes = [{ harness = \"pi\", model = \"m1\", effort = \"high\" }, { harness = \"claude\", model = \"m2\" }]\n"+
+		"[seats.ops]\nposition = \"Ops\"\nduties = \"runs things\"\ndoes = \"write\"\nlanes = [{ harness = \"codex\", model = \"m3\" }]\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]config.Lane{
+		"brief-reviewer": {{Harness: "pi", Model: "m1", Effort: "high"}, {Harness: "claude", Model: "m2"}},
+		"ops":            {{Harness: "codex", Model: "m3"}},
+		"doc-writer":     nil,
+	}
+	for name, w := range want {
+		s, _ := p.Seat(name)
+		if !slices.Equal(s.Order, w) {
+			t.Errorf("Seat(%q).Order = %+v, want %+v", name, s.Order, w)
+		}
+	}
+	for _, tc := range []struct{ name, extra, want string }{
+		{"no model", "[seats.doc-writer]\nlanes = [{ harness = \"pi\" }]\n", `seat "doc-writer" in`},
+		{"no harness", "[seats.doc-writer]\nlanes = [{ model = \"m1\" }]\n", "lanes entry at index 0 needs a harness and a model"},
+		{"actor", "[seats.doc-writer]\nlanes = [{ harness = \"pi\", model = \"m1\", actor = \"a\" }]\n", `unknown key "actor" in a lanes entry of seat "doc-writer"`},
+		{"empty actor", "[seats.doc-writer]\nlanes = [{ harness = \"pi\", model = \"m1\", actor = \"\" }]\n", `unknown key "actor" in a lanes entry of seat "doc-writer"`},
+		{"unknown entry key", "[seats.doc-writer]\nlanes = [{ harness = \"pi\", model = \"m1\", weight = 3 }]\n", `unknown key "weight" in a lanes entry of seat "doc-writer"`},
+		{"nested entry key", "[seats.doc-writer]\nlanes = [{ harness = \"pi\", model = \"m1\", weight.nested = 3 }]\n", `unknown key "weight.nested" in a lanes entry of seat "doc-writer"`},
+	} {
+		if _, err := loadSeats(t, tc.extra); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: error = %v, want %q", tc.name, err, tc.want)
+		}
+	}
 }

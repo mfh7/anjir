@@ -101,7 +101,7 @@ func TestBriefLaneZeroQuotaNoReviewer(t *testing.T) {
 	var stderr bytes.Buffer
 	q := newQuotaTable(map[string]int{"claude/m1": 0}, nil)
 	e.a = New(Opts{Stderr: &stderr, Quota: q})
-	e.p.Seats = map[string]config.SeatOverride{"brief-reviewer": {Harness: "claude", Model: "m1"}}
+	e.p.Seats = map[string]config.SeatOverride{"brief-reviewer": {Harness: "claude", Model: "m1", Lanes: testOrder}}
 	req := flow.Request{Title: "One", Prompt: "work", Harness: "pi", Model: "m2", ReviewerSeat: "code-reviewer"}
 
 	got, err := e.a.briefLane(context.Background(), e.l, e.p, req)
@@ -111,11 +111,11 @@ func TestBriefLaneZeroQuotaNoReviewer(t *testing.T) {
 	if got.BriefReviewer != (flow.Lane{}) {
 		t.Fatalf("BriefReviewer = %+v, want none", got.BriefReviewer)
 	}
-	if want := "quota: claude/m1 has 0 percent left and no built-in lane to fall back to; the brief round has no reviewer\n"; stderr.String() != want {
+	if want := "quota: claude/m1 has 0 percent left and no seat lane to fall back to; the brief round has no reviewer\n"; stderr.String() != want {
 		t.Errorf("stderr = %q, want %q", stderr.String(), want)
 	}
 
-	// An installed entry of the seat's built-in order takes the fallback.
+	// An installed entry of the seat's lanes takes the fallback.
 	stderr.Reset()
 	q.percent["pi/openai/gpt-6.2-sol"] = 80
 	e.a = New(Opts{Stderr: &stderr, Quota: q, LookPath: func(string) (string, error) { return "/bin/true", nil }})
@@ -124,7 +124,7 @@ func TestBriefLaneZeroQuotaNoReviewer(t *testing.T) {
 		t.Fatalf("briefLane with a fallback: %v", err)
 	}
 	if got.BriefReviewer.Harness != "pi" || got.BriefReviewer.Model != "openai/gpt-6.2-sol" {
-		t.Fatalf("BriefReviewer = %+v, want the first built-in entry pi/openai/gpt-6.2-sol", got.BriefReviewer)
+		t.Fatalf("BriefReviewer = %+v, want the first entry pi/openai/gpt-6.2-sol", got.BriefReviewer)
 	}
 	if want := "quota: claude/m1 has 0 percent left; falling back"; !strings.Contains(stderr.String(), want) {
 		t.Errorf("stderr = %q, want it to contain %q", stderr.String(), want)

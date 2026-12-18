@@ -29,6 +29,11 @@ func checkSeats(p Project, md toml.MetaData, path, repoRoot string, uk *unknownK
 				return err
 			}
 		}
+		if len(k) >= 4 && k[0] == "seats" && k[2] == "lanes" {
+			if err := uk.note(fmt.Sprintf("unknown key %q in a lanes entry of seat %q in %s: an entry takes harness, model and effort", joinKey(k[3:]), k[1], path)); err != nil {
+				return err
+			}
+		}
 	}
 	tables := make([]string, 0, len(p.Seats))
 	for name := range p.Seats {
@@ -76,6 +81,11 @@ func checkSeat(p Project, s Seat, path, repoRoot string) error {
 	for i, m := range s.Models {
 		if m == "" {
 			return fmt.Errorf("seat %q in %s: models entry at index %d is empty", s.Name, path, i)
+		}
+	}
+	for i, l := range s.Order {
+		if l.Harness == "" || l.Model == "" {
+			return fmt.Errorf("seat %q in %s: lanes entry at index %d needs a harness and a model", s.Name, path, i)
 		}
 	}
 	if s.Reviewer != "" {

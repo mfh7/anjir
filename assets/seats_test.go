@@ -64,7 +64,7 @@ func TestBriefWriterSeat(t *testing.T) {
 	if s.Does != "write" || s.Skill != "brief-writer.md" {
 		t.Errorf("brief-writer does = %q, skill = %q", s.Does, s.Skill)
 	}
-	if s.Harness != "" || s.Model != "" || s.Effort != "" || s.Actor != "" || len(s.Lanes) != 0 || len(s.Models) != 0 {
+	if s.Harness != "" || s.Model != "" || s.Effort != "" || s.Actor != "" || len(s.Models) != 0 {
 		t.Errorf("brief-writer has a built-in lane or models: %+v", s)
 	}
 	text, err := Skill("brief-writer")
@@ -120,5 +120,13 @@ func TestParseSeatsRefusesAnUnknownKey(t *testing.T) {
 	_, err := parseSeats("[seats.x]\nposition = \"X\"\ncolor = \"red\"\n")
 	if err == nil || !strings.Contains(err.Error(), "color") {
 		t.Fatalf("parseSeats error = %v, want it to name the key color", err)
+	}
+}
+
+// TestBuiltinSeatsTakeNoLanes: seat lane orders live only in .anjir2/project.toml.
+func TestBuiltinSeatsTakeNoLanes(t *testing.T) {
+	_, err := parseSeats("[seats.x]\nposition = \"X\"\nduties = \"d\"\nlanes = [{ harness = \"pi\", model = \"m1\" }]\n")
+	if err == nil || !strings.Contains(err.Error(), `unknown key "seats.x.lanes`) {
+		t.Fatalf("parseSeats with lanes: error = %v, want an unknown key", err)
 	}
 }
