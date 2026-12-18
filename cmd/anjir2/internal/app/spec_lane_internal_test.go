@@ -394,12 +394,14 @@ func TestSpecResolveActorSetting(t *testing.T) {
 		name     string
 		settings [][2]string
 		want     flow.Lane
+		actor    string
 	}{
-		{name: "actor only", want: flow.Lane{Harness: "codex", Model: "sol", Effort: "max"}},
+		{name: "actor only", want: flow.Lane{Harness: "codex", Model: "sol", Effort: "max"}, actor: "Sule"},
+		// Another model than the actor's records no actor, as for the writer.
 		{name: "model and effort settings win", settings: [][2]string{{"seat.spec-writer.model", "own"}, {"seat.spec-writer.effort", "low"}},
 			want: flow.Lane{Harness: "codex", Model: "own", Effort: "low"}},
 		{name: "harness setting wins", settings: [][2]string{{"seat.spec-writer.harness", "pi"}},
-			want: flow.Lane{Harness: "pi", Model: "sol", Effort: "max"}},
+			want: flow.Lane{Harness: "pi", Model: "sol", Effort: "max"}, actor: "Sule"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newSpecResolveEnv(t)
@@ -413,8 +415,8 @@ func TestSpecResolveActorSetting(t *testing.T) {
 			if err != nil {
 				t.Fatalf("resolveRequest: %v", err)
 			}
-			if got.SpecLane != c.want {
-				t.Fatalf("SpecLane = %+v, want %+v", got.SpecLane, c.want)
+			if got.SpecLane != c.want || got.SpecActor != c.actor {
+				t.Fatalf("SpecLane = %+v, actor %q; want %+v, %q", got.SpecLane, got.SpecActor, c.want, c.actor)
 			}
 			if got.Harness != "pi" || got.Model != "m1" || got.Effort != "high" {
 				t.Fatalf("code-writer lane = %s/%s/%s, want pi/m1/high", got.Harness, got.Model, got.Effort)
@@ -444,8 +446,8 @@ func TestSpecActorEmptyFallsBackInSeatLanes(t *testing.T) {
 	p := config.Project{TestCmd: "true", Roster: []config.Lane{{Harness: "codex", Model: "r1"}}, Actors: []config.Actor{specActor},
 		Seats: map[string]config.SeatOverride{"spec-writer": {Lanes: []config.SeatLane{{Harness: "claude", Model: "opus"}}}}}
 	got, err := a.resolveRequest(context.Background(), l, p, e.req)
-	if err != nil || laneName(got.SpecLane) != "claude/opus" {
-		t.Fatalf("resolveRequest = %s, %v; want the spec seat lane claude/opus", laneName(got.SpecLane), err)
+	if err != nil || laneName(got.SpecLane) != "claude/opus" || got.SpecActor != "" {
+		t.Fatalf("resolveRequest = %s, actor %q, %v; want the spec seat lane claude/opus, no actor", laneName(got.SpecLane), got.SpecActor, err)
 	}
 	if want := "falling back in seat order to claude/opus"; !strings.Contains(stderr.String(), want) {
 		t.Errorf("stderr = %q, want %q", stderr, want)
@@ -577,12 +579,11 @@ func TestSpecResolveFileHarnessSharedPlanSeat(t *testing.T) {
 func TestSpecResolveFileActor(t *testing.T) {
 	opick := config.Actor{Name: "Opick", Model: "opus", Workstations: []string{"claude"}}
 	for _, c := range []struct {
-		name    string
-		setting string
-		want    flow.Lane
+		name, setting, actor string
+		want                 flow.Lane
 	}{
-		{name: "file actor", want: flow.Lane{Harness: "claude", Model: "opus", Effort: "high"}},
-		{name: "setting wins over the file", setting: "Sule", want: flow.Lane{Harness: "codex", Model: "sol", Effort: "max"}},
+		{name: "file actor", actor: "Opick", want: flow.Lane{Harness: "claude", Model: "opus", Effort: "high"}},
+		{name: "setting wins over the file", setting: "Sule", actor: "Sule", want: flow.Lane{Harness: "codex", Model: "sol", Effort: "max"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newSpecResolveEnv(t)
@@ -597,8 +598,8 @@ func TestSpecResolveFileActor(t *testing.T) {
 			if err != nil {
 				t.Fatalf("resolveRequest: %v", err)
 			}
-			if got.SpecLane != c.want {
-				t.Fatalf("SpecLane = %+v, want %+v", got.SpecLane, c.want)
+			if got.SpecLane != c.want || got.SpecActor != c.actor {
+				t.Fatalf("SpecLane = %+v, actor %q; want %+v, %s", got.SpecLane, got.SpecActor, c.want, c.actor)
 			}
 		})
 	}
@@ -611,8 +612,8 @@ func TestSpecFileActorEmptyFallsBackInSeatLanes(t *testing.T) {
 	p := config.Project{TestCmd: "true", Roster: []config.Lane{{Harness: "codex", Model: "r1"}}, Actors: []config.Actor{specActor},
 		Seats: map[string]config.SeatOverride{"spec-writer": {Actor: "Sule", Lanes: []config.SeatLane{{Harness: "claude", Model: "opus"}}}}}
 	got, err := a.resolveRequest(context.Background(), l, p, e.req)
-	if err != nil || laneName(got.SpecLane) != "claude/opus" {
-		t.Fatalf("resolveRequest = %s, %v; want the spec seat lane claude/opus", laneName(got.SpecLane), err)
+	if err != nil || laneName(got.SpecLane) != "claude/opus" || got.SpecActor != "" {
+		t.Fatalf("resolveRequest = %s, actor %q, %v; want the spec seat lane claude/opus, no actor", laneName(got.SpecLane), got.SpecActor, err)
 	}
 	if want := "falling back in seat order to claude/opus"; !strings.Contains(stderr.String(), want) {
 		t.Errorf("stderr = %q, want %q", stderr, want)

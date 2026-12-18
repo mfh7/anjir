@@ -198,7 +198,7 @@ func (d Deps) phaseAgent(ctx context.Context, st specState, panes *phasePanes, s
 	if err := d.Herdr.RunCommand(ctx, pane, argv); err != nil {
 		return fmt.Errorf("%s: start %s: %w", label, seat, err)
 	}
-	run, err := st.runs.start(st.id, seat, lane.Harness, lane.Model, pane, "")
+	run, err := st.runs.start(st.id, seat, lane.Harness, lane.Model, pane, st.req.SpecActor)
 	if err != nil {
 		return fmt.Errorf("%s: start the %s run: %w", label, seat, err)
 	}

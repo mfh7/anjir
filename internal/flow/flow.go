@@ -255,6 +255,9 @@ type Request struct {
 	// ReviewerActor is the actor name for the code-reviewer seat, empty when
 	// none is configured or when a flag override changed the model.
 	ReviewerActor string
+	// SpecActor is the actor name of the spec seat's lane (SpecLane), which
+	// the spec and plan runs record; empty when the lane has no actor.
+	SpecActor string
 	// Scope is the repository-relative paths the task may change: files, or
 	// directories with or without a trailing slash. Empty means no limit.
 	Scope []string

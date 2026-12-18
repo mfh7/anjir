@@ -79,7 +79,7 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 		specSeat := p.Role(config.RoleSpec)
 		req.SpecProfile = seatProfile(p, specSeat)
 		req.PlanProfile = seatProfile(p, p.Role(config.RolePlan))
-		spec, err := a.specSeatLane(ctx, l, p, worker, specSeat)
+		spec, specActor, err := a.specSeatLane(ctx, l, p, worker, specSeat)
 		if err != nil {
 			return req, err
 		}
@@ -89,7 +89,7 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 		if err := checkModelTime(p, spec, now); err != nil {
 			return req, err
 		}
-		req.SpecLane = spec
+		req.SpecLane, req.SpecActor = spec, specActor
 		req.SpecUserRules = seatUserRulesBlock(p, specSeat)
 		req.PlanUserRules = seatUserRulesBlock(p, p.Role(config.RolePlan))
 	}

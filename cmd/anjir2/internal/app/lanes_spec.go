@@ -57,25 +57,26 @@ func specLane(l *ledger.Ledger, p config.Project, worker flow.Lane) (flow.Lane, 
 // seat.<spec seat>.actor or else from actor in [seats.<spec seat>], is it
 // filled as an actor seat's lane, falling back only in the spec seat's own
 // lanes (D-2634 a, D-2648, D-2666); otherwise it is specLane checked by
-// specQuota.
-func (a *App) specSeatLane(ctx context.Context, l *ledger.Ledger, p config.Project, worker flow.Lane, specSeat string) (flow.Lane, error) {
+// specQuota. It also returns the lane's actor, as fillSeatLane does for the
+// other seats; "" without one.
+func (a *App) specSeatLane(ctx context.Context, l *ledger.Ledger, p config.Project, worker flow.Lane, specSeat string) (flow.Lane, string, error) {
 	actor, err := lanekeys.FromSettings(l, "", lanekeys.KeysOf(p, specSeat, "").Actor)
 	if err != nil {
-		return flow.Lane{}, err
+		return flow.Lane{}, "", err
 	}
 	if seat, _ := p.Seat(specSeat); actor == "" && seat.Lane.Actor == "" {
 		spec, err := specLane(l, p, worker)
 		if err != nil {
-			return spec, err
+			return spec, "", err
 		}
-		return a.specQuota(ctx, l, p, spec, worker, specSeat)
+		spec, err = a.specQuota(ctx, l, p, spec, worker, specSeat)
+		return spec, "", err
 	}
-	lane, _, err := a.fillFrom(true, func() (flow.Lane, string, error) {
+	return a.fillFrom(true, func() (flow.Lane, string, error) {
 		return a.fillSeatLane(ctx, l, p, flow.Lane{}, specSeat, "", nil, specFallbacks(p, specSeat, worker), "", func() error {
 			return fmt.Errorf("seat %q has no lane", specSeat)
 		}, true)
 	})
-	return lane, err
 }
 
 // specFallbacks are the lanes a spec lane falls back to: the spec seat's own

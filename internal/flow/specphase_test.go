@@ -633,5 +633,32 @@ func TestSpecPhaseUsesRequestLaneWithoutSpecLane(t *testing.T) {
 		if run.Harness != f.st.req.Harness || run.Model != f.st.req.Model {
 			t.Errorf("run %s = %s/%s, want the request lane %s/%s", run.Role, run.Harness, run.Model, f.st.req.Harness, f.st.req.Model)
 		}
+		if run.Actor.String != "" {
+			t.Errorf("run %s actor = %q, want none", run.Role, run.Actor.String)
+		}
+	}
+}
+
+// The spec lane's actor belongs to both phases, which run on that one lane.
+func TestSpecPhaseRecordsSpecActor(t *testing.T) {
+	f := newSpecFixture(t)
+	f.e.deps.Harnesses["specfake"] = harness.Harness{Name: "specfake", Cmd: "spec-agent", ModelArgs: []string{"--model", "{model}"}, PromptArgs: []string{"--prompt", "{prompt}"}}
+	f.st.req.SpecLane = Lane{Harness: "specfake", Model: "spec-model"}
+	f.st.req.SpecActor = "Sule"
+	f.agents(t, map[int]string{1: "# Spec\n", 2: twoTickets}, map[int]bool{1: true, 2: true})
+	if _, err := f.e.deps.specPhase(context.Background(), f.st); err != nil {
+		t.Fatalf("specPhase: %v", err)
+	}
+	runs, err := f.e.led.Runs(f.st.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 2 {
+		t.Fatalf("runs = %+v, want two", runs)
+	}
+	for _, run := range runs {
+		if run.Model != "spec-model" || run.Actor.String != "Sule" {
+			t.Errorf("run %s = %s, actor %q; want spec-model, Sule", run.Role, run.Model, run.Actor.String)
+		}
 	}
 }
