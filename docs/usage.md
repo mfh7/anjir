@@ -112,6 +112,21 @@ anjir2 run "add the settings page" --scope frontend/
 # it needs --decision D-n, and the decision must name it.
 # --fix-hold makes the review fix wait up to 10 minutes for a note (anjir2 note); it goes on as soon as one arrives,
 # and without one it goes on with the review findings alone.
+# One flag for squash mode only, with the help text
+# "in squash mode, end ready with the branch and worktree kept; anjir2 continue lands it as a squash commit":
+# --hold makes a verified task end ready instead of landing. Nothing reaches the base branch until you run
+# anjir2 continue <id>. The flag is stored with the task, so it survives a restart and a continue, a spec run
+# with --hold holds every ticket child, and --detach passes it on unchanged. See Held tasks under Land modes.
+# anjir2 run refuses it in three cases, before anything is recorded:
+#   run: --hold works only in squash mode: in apply mode every task already ends ready and continue applies it uncommitted, not as a commit
+#   run: --hold and --merge do not go together: a merge ticket lands with its own merge proof, not as an ordinary held squash task
+#   run: --hold and --brief-only do not go together: a brief-only run has no work to hold
+# Sources: the flag and its help at cmd/anjir2/commands.go:211; the refusals at internal/flow/flow.go:549
+# (returned by cmd/anjir2/internal/app/run.go:88 and internal/flow/flow.go:577), cmd/anjir2/commands.go:260 and
+# cmd/anjir2/commands.go:263; Request.Hold at internal/flow/flow.go:207-208; the spec child copy at
+# internal/flow/specrun.go:228; --detach forwarding pinned by TestRunDetachHoldFlagForwarded
+# (cmd/anjir2/detach_cmd_test.go:413).
+anjir2 run "rework the export format" --hold
 
 anjir2 ls          # every task with its status
 anjir2 show T-1    # a task's summary: tier, runs, events, and the diffstat
@@ -219,6 +234,10 @@ anjir2 watchdog stop [--repo DIR]  # stop the repository's watchdog through its 
 # process logs to ~/.anjir2/logs/watchdog-<repository hash>.log, outside the repository, and exits 0 after
 # --idle-exit with no running run, no open task, no ready task waiting for the apply trigger and no live
 # manager or architect pane.
+# A ready task keeps the watchdog alive only while the apply trigger is on: [land] mode = "apply" with
+# apply_trigger true or absent. Then every ready task counts, a held one included, even though the trigger never
+# applies a held task. With apply_trigger = false, or in squash mode, no ready task counts, so the watchdog can
+# exit while one waits (see Land modes).
 
 # Run by the worker agent, not by you: files its report for the task.
 anjir2 report T-1 "done: <short summary>"
@@ -776,6 +795,16 @@ test command always runs for every ticket, and a ticket's `test_cmd` is only an 
 tier itself cannot be resumed (its children can, like any other task). The result names the ticket count, and
 `anjir2 ls` lists the children with their `[<parent>/<ticket>]` titles.
 
+A spec run started with `--hold` passes it to every ticket child, so each child ends held instead of landing (see
+[Held tasks](#held-tasks)). A held child with tickets still to run stops the parent, because the next ticket would build
+on a change that is not on the base branch:
+`child <ticket> (<child id>) is held; the next ticket builds on it and it is not on <base> until it is landed, so the parent stops: land <child id> with anjir2 continue <child id>, then run the rest (<remaining>)`.
+When the held child was the last ticket, the parent ends `done`, records `child <ticket> <child id> held`, and its
+done notice adds `child <child id> is held; anjir2 continue <child id> lands it`. A child that ends neither ready nor
+done, for example closed, stops the parent in both land modes, even as the last ticket. Sources: the stop text and
+the report at `internal/flow/specrun.go:147` and `internal/flow/specrun.go:158`, the notice at
+`cmd/anjir2/internal/app/notify.go:203`.
+
 ## Land modes
 
 A project chooses how verified work reaches the repository in `.anjir2/project.toml`:
@@ -793,9 +822,22 @@ commit, as described above. Any `mode` value other than `"squash"` or `"apply"` 
 key is absent, and `"squash"` is the other value. Any other value stops the config load with
 `[land] merge_style in <path> must be "merge" or "squash", got "<value>"`.
 
-`[land]` takes `mode` and `merge_style`, and another key is refused with
-`unknown key "<key>" in [land] in <path>: it takes mode and merge_style`. A run's config load adds
-`; an anjir2 older than this project.toml does not know the key: update anjir2`.
+`apply_trigger` decides whether the watchdog applies ready tasks by itself in apply mode (see Apply by the watchdog
+below). It is `true` when the key is absent, and an explicit `true` or `false` loads as written. Both modes accept the
+key; in squash mode it changes nothing.
+
+```toml
+[land]
+mode = "apply"
+apply_trigger = false
+```
+
+The watchdog reads `mode` and `apply_trigger` once, when it starts, so restart it after you change either one.
+
+`[land]` takes `mode`, `merge_style` and `apply_trigger`, and another key is refused with
+`unknown key "<key>" in [land] in <path>: it takes mode, merge_style and apply_trigger`. A run's config load adds
+`; an anjir2 older than this project.toml does not know the key: update anjir2`. Source:
+`internal/config/land.go:37-58`.
 
 In apply mode anjir2 never commits a task. A verified task waits as ready, and its change is later written into the
 working tree of the main checkout, uncommitted; you, or the repository's own tooling, commit and push it. Apply mode
@@ -811,12 +853,26 @@ also changes these things:
 - In both modes, `anjir2 init` writes anjir2's own paths to `<git common dir>/info/exclude` (see Usage), so they
   never make the checkout dirty.
 
+A repository that works through pull requests has two more ways to keep anjir2 from writing on its own. In apply mode
+with `apply_trigger = false`, nothing is applied until you run `anjir2 continue <id>`. In squash mode, `run --hold`
+keeps each verified task off the base branch until you run `anjir2 continue <id>` (see [Held tasks](#held-tasks)). In
+both cases anjir2 writes the work into the main checkout only on that explicit continue, the repository's own tool
+handles the rest, such as the push or the pull request, and `anjir2 push` still refuses in apply mode.
+
 **Ready.** When the task's last check passes, it records `ready: verified <sha>, waits for a clean checkout`, closes
 its pane (unless `keep_panes` is set), keeps its worktree, branch and scratch folder, and takes the status `ready`. The
 manager pane gets `anjir2: <id> ready (<tier>): <title>. It applies on a clean main checkout: anjir2 continue <id>`. A
 spec build stops when a child goes ready while tickets remain, because the next ticket would build on a change that is
 not on the base branch yet. `anjir2 clean` skips a ready task, `anjir2 wait <id>` accepts one, and
 `anjir2 close <id> "<reason>"` closes one and keeps its worktree and branch.
+
+These commands treat a held task (see [Held tasks](#held-tasks)) the same way. `anjir2 wait <id> "<text>"` needs a
+text, and a blank one is refused with `wait: the text is blank; say what you do when the ticket ends`.
+`anjir2 close --cause` refuses a ready task, and `anjir2 stop <id>` on one fails with
+`stop: <id> has status "ready": nothing signalled`. `anjir2 ls`, `anjir2 status` and `anjir2 show` print `ready` as
+the status of a held task too. Sources: `cmd/anjir2/internal/app/wait.go:23`,
+`cmd/anjir2/internal/app/stop_task.go:77`, and `TestCloseReadyTaskKeepsItsWork` and `TestCloseWithCauseRefusesReady`
+(`cmd/anjir2/internal/app/close_ready_test.go:74` and `:119`).
 
 **Apply by hand.** `anjir2 continue <id>` applies a ready task. It is refused with a reviewer lane flag, when `[land]`
 is no longer apply (`set mode = "apply" again or close it`), and when the worktree is missing. `--dry-run` changes
@@ -855,6 +911,20 @@ appends its output to `~/.anjir2/logs/apply-<hash>/<id>.log`, where `<hash>` is 
 SHA-256 of the repository's absolute path. When the ledger knows the manager pane, the continue runs with that pane as
 its `HERDR_PANE_ID`, so its result line goes there; a continue that stops before it claims the task sends none.
 
+**Trigger off.** With `apply_trigger = false` the watchdog starts no continue for a ready task, and a ready task no
+longer keeps it from its `--idle-exit`. With no other work the watchdog can exit while the task waits, and a manual
+`anjir2 continue <id>` is the only way to apply it. A held task is never a trigger candidate in either mode: the
+trigger reads the task's newest ready line and acts only on one that starts `ready: verified `, so a held line
+(`ready: held `) leaves the task alone. While the trigger is on, a held ready task still keeps the watchdog from its
+idle exit, like any ready task. The watchdog's idle nudges to the manager name held tasks with
+`held, waiting for continue: <ids>; `, next to the `ready to apply on a clean main checkout: <ids>; ` part for ready
+tasks that wait to be applied. Sources: the wiring at `cmd/anjir2/internal/app/watchdog.go:200`, the candidate rule
+at `cmd/anjir2/internal/app/internal/loop/watch_apply.go:194` (`newestReadyLine`), the waiting answer for any ready
+task at `watch_apply.go:109-151` (pinned by `TestWatchdogApplyTriggerHeldNotCandidate`,
+`cmd/anjir2/internal/app/watchdog_apply_test.go:452`), the idle rule at
+`cmd/anjir2/internal/app/internal/loop/watch_loop.go:288` and the held nudge at
+`cmd/anjir2/internal/app/internal/watchdog/allidle.go:84`.
+
 The result line of `anjir2 run` and `anjir2 continue` is typed only into a pane whose directory belongs to the same
 repository, or into a seat pane that the pane's own repository shares (see
 [One manager for two repositories](#one-manager-for-two-repositories)). For any other pane nothing is typed or
@@ -876,6 +946,103 @@ so ignored files in the main checkout never make it dirty and are not compared. 
 that the main checkout's ignore rules match, such as a force-added file or a file under a rule the change itself adds,
 `git apply` writes the file but the comparison leaves it out. The trees then differ, and the task stops with the
 mismatch line of step 5, its files left in place.
+
+### Held tasks
+
+In squash mode, `anjir2 run "<task>" --hold` runs the task as usual, but a verified task does not land. Use it when
+you want to decide yourself when the work reaches the base branch. When the last
+check passes, the task records `ready: held <sha>, continue lands it as a squash commit`, takes the status `ready`,
+keeps its worktree, branch and scratch folder, and makes no commit on the base branch. The manager pane gets
+`anjir2: <id> ready (<tier>): <title>. It is held: anjir2 continue <id> lands it as a squash commit` (source:
+`cmd/anjir2/internal/app/notify.go:166-168`).
+
+**Land it.** `anjir2 continue <id>` lands a held task as one squash commit through the ordinary land path: the land
+lock, the checkout guard, the check that the branch tip is still the verified commit, and a new run of the project's
+test command when the base branch moved since the task forked. `--dry-run` changes nothing and prints
+`continue <id>: land onto <branch> at <short head>`, plus `; the main checkout is not clean, <id> stays ready` when
+that holds. On a task with the status `ready`, a real continue on a main checkout with any change or untracked file
+prints `continue <id>: the main checkout is not clean; <id> stays ready` and records nothing, and a landing prints
+`continue <id>: landed held task onto <base>`. The task then ends `done`, its worktree, branch and scratch folder
+removed. These two lines belong to a task with the status `ready`; a successful recovery of a task left `working` by a
+crashed client prints the crash line described under After a crash.
+
+Before it changes anything, the continue is refused in these cases:
+
+- `[land]` is no longer squash:
+  `continue refused: task <id> was held with --hold in squash mode, but [land] mode is not squash; set mode = "squash" again or close it`.
+- The task has no held ready line: `continue refused: task <id> has no held-ready event; close it`.
+- The base branch name does not fit in an event line:
+  `continue refused: base branch name too long for the landing record`.
+- Another live anjir2 client holds the task: `continue refused: another client took the task`.
+- A reviewer lane flag, or a missing worktree, as for an apply.
+
+Before it lands, the continue records the dispatch event `land: held task onto <base>`. A later continue checks that
+the base branch is still the one recorded there; when it is not, the task stops with cause outside and keeps its
+worktree and branch. The continue then looks for a commit on the base branch that already holds this landing: a
+commit on the first-parent history from the fork point to the base head whose subject is the task's commit subject.
+For each such commit it compares the path, file mode and file content (blob) of every file the commit wrote with
+the same set for the task's change, from the fork point to the verified commit. One match counts as landed, and no
+second commit is made. A commit with the same
+subject and other contents, two matches, a failed merge-base read or any other Git read error stops the task with
+cause outside, with its worktree and branch kept. A held task whose change turns out to be empty fails on this
+continue with `nothing to land` and stops with cause outside; it records no `landed` line.
+
+**Known limit.** The content check compares whole file contents and stops on any difference. Say a continue landed
+the task and was cut off before it recorded `landed`, and the base branch had moved since the fork with an edit to a
+file the task also changed, in other lines. The landed commit then holds that edit too, so its contents differ from
+the task's change, and the next continue stops the task with cause outside although the work is on the base branch.
+Check the base branch by hand in that case.
+
+**After a crash.** The end of a held run, or a continue, can be cut off at any point. Run `anjir2 continue <id>` to
+recover; each case below names what that continue does. `anjir2 resume` does not apply here, and refuses every case
+with `no running run; the ledger does not say where the task stopped`.
+
+- Cut off before the status `ready` was set: the next continue reuses the held ready line when the run had already
+  recorded it, or records it when it had not, and the task ends `ready` once more.
+- Cut off after the landing dispatch: on a clean main checkout, the next continue lands the task once and ends it
+  `done`. When the cut-off continue had already staged the squash in the main checkout, the next continue stops on the
+  checkout guard with `the main checkout changed during the run: <paths>`. Nothing lands a second time, and the
+  worktree and branch stay. Clean the main checkout, then run `anjir2 continue <id>` again, which takes the same
+  recovery path.
+- Cut off after the commit but before the `landed` line: the content check finds the commit. When its contents
+  match, the continue records it as landed and no second landing runs; when they do not, the task stops with cause
+  outside (see Known limit).
+- Cut off after the `landed` line: only the cleanup runs. The branch is removed even when the worktree is already
+  gone.
+
+When the crashed client had already set the status `working`, the continue takes the crash recovery path, which
+counts toward the limit of three continues, and on success prints
+`continue <id>: <next step> after a client crash (pid <pid>) (<n> of 3)`. When it stops instead, such as on the
+checkout guard, the CLI prints the error and not this line. When the crash came after the landing dispatch but before
+the status changed, the task is still `ready`: the continue takes the ordinary path for a ready task, reuses the
+recorded dispatch and counts no continue. Sources: `internal/flow/ready.go:28` and `:33` (the held ready line and its
+reuse), `internal/flow/continue_held.go:20`, `:106`, `:124`, `:139-146`, `:155`, `:164`, `:168`, `:188` and
+`:259-264`, `internal/flow/continue.go:465`, `internal/gitx/gitx.go:14`, `internal/gitx/landedcommit.go:270-331`
+(first-parent search and the path, mode and blob comparison), `internal/flow/checkout.go:53` and
+`internal/flow/resume_plan.go:205`. The tests in `internal/flow/continue_hold_test.go` pin each case: W1 on a clean
+checkout by `TestHeldContinueCrashW1BeforeLock` (`:506`), W1 with a staged squash by `TestHeldContinueCrashW1Staged`
+(`:535`), W2 by `TestHeldContinueCrashW2LandedCommit` (`:571`) and `TestHeldContinueCollisionStops` (`:616`), W3 by
+`TestHeldContinueCrashW3Cleanup` (`:691`), the resume refusal by `TestHeldContinueCrashResumeRefuses` (`:775`) and
+`nothing to land` by `TestHeldContinueNoChangeStops` (`:838`), and the uncounted retry of a ready task with a
+recorded dispatch by `TestHeldContinueReusesDispatch` (`:327`).
+
+**On the board.** A held task is listed with the other ready tasks, and its land stage carries the note `held`. Each
+part of the board words it in its own way:
+
+- In the tickets box the land column shows `◆ held`.
+- On a ticket card, which a pane too narrow for the columns shows instead, the land stage reads `held ◆`, and the
+  ready row reads `verified <sha> · held; continue lands it`.
+- The ticket detail's ready row reads `verified <sha> · held; anjir2 continue <id> lands it`.
+- In the heads-up box the task shows `held` where an apply-mode task shows `ready to apply`, with the continue
+  command right after it and no wait for a clean checkout. A narrow frame shows `◆ <id> held` on one row and
+  `then anjir2 continue <id>` on the next. A wide frame shows one row: `◆ <id>  held`, then `, verified <sha>` when
+  the sha is known, then ` · then anjir2 continue <id>`.
+
+Sources: the note at `internal/board/stages.go:27`, and in `cmd/anjir2/internal/view/internal/draw/` the five draw
+sites `render_ticket_cells.go:82`, `render_ticket_card.go:135`, `render_ticket_card_detail.go:216`,
+`render_ticket_detail.go:342` and `render_headsup_box.go:184-215`.
+
+The watchdog never starts a continue for a held task, in either mode; see Trigger off above.
 
 ## Merge tickets
 

@@ -855,9 +855,14 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
   interrupted` and `refresh state unreadable: not interrupted`. No continue prompt is typed (D-622) and a seat is never
   stopped.
 - Apply trigger (D-564 A2; `cmd/anjir2/internal/app/internal/loop/watch_apply.go`,
-  `cmd/anjir2/internal/app/watchdog_apply.go`): only when `[land] mode = "apply"`, read once at watchdog start. Each
-  tick takes the ready task whose newest `ready: verified <sha>, waits for a clean checkout` line has the lowest event
-  id. A held apply lock or a main checkout that `gitx.Clean` finds dirty (untracked files count) writes nothing and is
+  `cmd/anjir2/internal/app/watchdog_apply.go`): only when `[land] mode = "apply"`, read once at watchdog start. It is
+  wired only when `[land] apply_trigger` is also true, the default when the key is absent (`internal/config/land.go`,
+  `checkLand`); `apply_trigger` is read once at start too, and `false` leaves the trigger unwired
+  (`cmd/anjir2/internal/app/watchdog.go`, `watchdogLoop`), so only a manual `anjir2 continue <id>` applies a ready
+  task. Each tick takes the ready task whose newest `ready: verified <sha>, waits for a clean checkout` line has the
+  lowest event id. The candidate rule reads only the newest merge line that starts `ready: ` (`newestReadyLine`) and
+  accepts it only when it starts `ready: verified `, so a newer held line (`ready: held `) excludes the task. A held
+  apply lock or a main checkout that `gitx.Clean` finds dirty (untracked files count) writes nothing and is
   tried next tick. The trigger starts the detached `anjir2 continue <id>` in the main checkout, with the ledger's
   `manager.pane` as `HERDR_PANE_ID` when set and its output appended to `~/.anjir2/logs/apply-<hash>/<id>.log`; the
   continue keeps its own lock and clean checks. A start that got no new event is not repeated for 5 minutes. Dry run
@@ -867,11 +872,20 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
   `anjir2: pane owner: pane <pane> is in <dir>, not in repo <repo>; nothing is typed into it` lands in the apply log.
   That warning gets the serves hint before `; nothing is typed into it` only when the hint's read of the other
   repository succeeds and finds this repository missing from its `serves`.
-  A waiting ready task keeps the watchdog from its idle exit (`cmd/anjir2/internal/app/internal/loop/watch_loop.go`).
+  While the trigger is wired (`apply_trigger` true or absent, and mode apply), a waiting ready task keeps the watchdog
+  from its idle exit (`cmd/anjir2/internal/app/internal/loop/watch_loop.go`, `checkIdle`). Idle blocking and
+  eligibility differ: `Tick` answers waiting for every task with status `ready`, held ones included, even when no
+  candidate passes the newest-line rule (`watch_apply.go:109-151`, pinned by
+  `TestWatchdogApplyTriggerHeldNotCandidate`), so a held task keeps a wired trigger's watchdog alive without ever
+  being applied. With the trigger off (`apply_trigger = false`, or squash mode) no ready task keeps the loop alive:
+  `OpenTasks` counts only open, working and review tasks, so the watchdog may exit on `--idle-exit` while a ready or
+  held task waits for a manual continue.
 - Ready nudges (`cmd/anjir2/internal/app/internal/watchdog/allidle.go`): with a ready task, the all-idle nudge reads
   `nobody is working and no ticket is running; ready to apply on a clean main checkout: <ids>; ...` and row (f) reads
   `no ticket is running; ready to apply on a clean main checkout: <ids>; ...` or `<n> other ticket(s) open; ready to
-  apply on a clean main checkout: <ids>; ...`. Without a ready task both texts are unchanged.
+  apply on a clean main checkout: <ids>; ...`. Without a ready task both texts are unchanged. A held ready task
+  (`FinishedTasks.Held`, newest merge line starting `ready: held `) adds `held, waiting for continue: <ids>; ` after
+  the apply sentence, in both nudges and in either land mode.
 
 ## 8. Quota (U8)
 
@@ -1294,6 +1308,17 @@ docs/release.md). The table above stays as the original plan.
 - In apply mode (`[land] mode = "apply"`, D-564) a task ends `ready` instead of landing, and `anjir2 continue <id>` or
   the watchdog's apply trigger writes it uncommitted into the working tree of the main checkout. The repository's own
   tool commits and pushes; `anjir2 push` refuses in that mode.
+- A held squash task (`[land] mode = "squash"` with `anjir2 run --hold`, stored as `Request.Hold`) ends `ready` with
+  `ready: held <sha>, continue lands it as a squash commit` (`internal/flow/ready.go:28`) and keeps its branch and
+  worktree; nothing reaches the base branch. `anjir2 continue <id>` lands it as one squash commit through the ordinary
+  land path (`internal/flow/continue_held.go`, `landHeld`), after the dispatch event `land: held task onto <base>`. A
+  crash at any of four points is recovered by the next continue: before the status `ready` (W0, ready again), after
+  the dispatch (W1, one landing on a clean checkout; a staged squash in the main checkout stops on the checkout guard
+  with no second land), after the commit (W2, the content proof `gitx.LandedCommit` records it) and after `landed`
+  (W3, cleanup only). `anjir2 resume` refuses each window with
+  `no running run; the ledger does not say where the task stopped`. The content proof compares blob sets and stops
+  closed on any mismatch, including a moved base that edited the same file in other lines. The board shows `held`, and
+  the watchdog never auto-continues a held task in either mode.
 - A merge ticket (`anjir2 run --merge <rev>`, one-shot tier and squash mode only) resolves `<rev>` to a full sha at
   launch, runs `git merge --no-ff <sha>` in the task worktree and leaves the conflicts to the writer, who concludes the
   merge with `git commit`; the flow never commits an open merge. The refusals before anything is recorded live in
