@@ -73,19 +73,20 @@ func briefReview(ctx context.Context, d Deps, t *taskState) error {
 	if t.req.BriefFixed != "" {
 		return briefAnswer(ctx, d, t, note)
 	}
-	if t.req.BriefReviewer == (Lane{}) {
-		if t.req.ReviewerSeat == "" {
-			return nil
-		}
-		briefNotice(briefSkipNotice)
-		return note("verdict", "brief: skipped, no reviewer on another model")
+	if t.req.BriefReviewer == (Lane{}) && t.req.ReviewerSeat == "" {
+		return nil
 	}
+	// A stored pass is the reason even when no reviewer lane is left.
 	if !t.req.BriefOnly {
 		// A failed read is no pass: the round runs as it would without one.
 		if id, ok, err := d.Ledger.Setting(BriefPassedKey(t.req.Prompt, t.req.Scope)); err == nil && ok && id != "" {
 			briefNotice("brief review skipped: the same brief passed the brief round of " + id)
 			return note("verdict", "brief: skipped, passed in "+id)
 		}
+	}
+	if t.req.BriefReviewer == (Lane{}) {
+		briefNotice(briefSkipNotice)
+		return note("verdict", "brief: skipped, no reviewer on another model")
 	}
 	s := reviewStep{
 		id:     t.id,

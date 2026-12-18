@@ -2,6 +2,7 @@ package flow
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -33,6 +34,40 @@ func TestBriefPassedSkipsLaunchRound(t *testing.T) {
 	verdicts := eventLines(t, e.led, next, "verdict")
 	if len(verdicts) == 0 || verdicts[0] != "brief: skipped, passed in "+review {
 		t.Fatalf("verdict events = %q, want first %q", verdicts, "brief: skipped, passed in "+review)
+	}
+}
+
+// A stored pass outranks the missing reviewer lane as the skip reason.
+func TestBriefPassedNoReviewerRecordsPass(t *testing.T) {
+	e := newEnv(t)
+	withOther(&e)
+	e.herdr.onRun = routeRuns(e, e.workerReports("did the thing"), okVerdict)
+	review, err := Run(context.Background(), e.deps, e.repo, e.project, briefOnlyReq())
+	if err != nil {
+		t.Fatalf("brief-only Run: %v", err)
+	}
+
+	var notice strings.Builder
+	old := briefNotice
+	briefNotice = func(line string) { notice.WriteString(line + "\n") }
+	t.Cleanup(func() { briefNotice = old })
+	e.herdr.panes, e.herdr.runs = 0, 0
+	r := briefReq()
+	r.BriefReviewer = Lane{}
+	next, err := Run(context.Background(), e.deps, e.repo, e.project, r)
+	if err != nil {
+		t.Fatalf("launch Run: %v", err)
+	}
+	wantStatus(t, e.led, next, "done")
+	if e.herdr.runs != 1 {
+		t.Fatalf("launches = %d, want only the writer", e.herdr.runs)
+	}
+	want := "brief: skipped, passed in " + review
+	if got := eventLines(t, e.led, next, "verdict"); len(got) == 0 || got[0] != want {
+		t.Fatalf("verdict events = %q, want first %q", got, want)
+	}
+	if got := notice.String(); got != "brief review skipped: the same brief passed the brief round of "+review+"\n" {
+		t.Fatalf("notice = %q, want only the passed notice", got)
 	}
 }
 
