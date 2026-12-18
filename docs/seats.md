@@ -31,8 +31,8 @@ When a project has an architect seat, a brief passes through three hands:
 | Step | Who |
 |---|---|
 | Write the brief | The brief writer the manager starts: the `brief-writer` seat through `anjir2 brief write`, or a helper of the manager's own, such as its subagent. |
-| Set its boundaries and give the OK | The architect, who never writes the brief. |
-| Launch it | The manager, after the architect's OK. |
+| Set its boundaries and give the OK | The architect, who never writes the brief. It reads the brief, the code it cites and the manager's `anjir2 brief check` output, changes no file, and records the OK as its decision `OK. sha256 <full sha256 of the brief file>`. That hash matches at launch only when the file ends in at most one newline ([usage](usage.md)). |
+| Launch it | The manager, after the architect's OK. The flow's brief round at launch is the one model review of the brief, unless the run skips it ([usage](usage.md)). |
 
 ## Pick a harness and a model
 

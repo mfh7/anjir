@@ -507,6 +507,44 @@ Only in the reviewed tier, one round, read-only reviewer, findings as a short li
 (`OK` or `blocking: <reason>`), like herdr-workflows' `expect:` final-line verdict. One fix by the worker, then the
 project test decides. Then the verification: the same reviewer lane, in a new pane, checks once that each blocking finding is really fixed by running the project, and that the fix broke nothing else. Its verdict is recorded as a verdict event with the prefix `verify: `. OK lands the task; blocking stops it (escalate names the verification reason, nothing lands, the worktree is kept). No fix follows the verification on its own. After this stop, the user can close the task, relaunch it with `anjir2 run --supersedes T-n`, or, once per task and while the task has one of its three continues left, run `anjir2 continue T-n --fix-ok D-n` with a decision whose question starts `fix: continue T-n:` and that the user or a delegate answered yes. That continue records the dispatch `continue: at review fix after a blocking verification by D-n (k of 3)` and gives the findings of the blocking verification's report to a new writer session on the kept worktree. The project test runs on its work: a failing test stops the task, and a passing one leads to one more verification by the same reviewer lane. A second blocking verification stops the task for good: a later continue is refused with `the last stop was a blocking verification; its one fix round after a blocking verification is spent, so it goes to the user: close it with anjir2 close T-n "<reason>", or relaunch it with anjir2 run --supersedes T-n`, unless one of the command's earlier checks refuses it first. A first review that is OK has no verification.
 
+### Brief contract (D-2577)
+
+A brief is a task text with a whole line `## Goal`; a text with the earlier heading `## Brief questions` counts as a
+brief too (`IsBrief`, `cmd/anjir2/internal/app/internal/briefcheck/brief.go`). `anjir2 brief check` requires five
+sections, each a heading line outside fenced blocks with at least one non-blank line under it: `## Goal`,
+`## Behaviour and boundaries`, `## Scope`, `## Required tests` and `## Acceptance`. It no longer requires
+`## Brief questions` or `## Gap checks`. It also reads `## Size` (below) and exactly one `anjir2 run` line, which the
+manager skill puts under `## Launch` as `anjir2 run --detach "$(cat <absolute path of the brief file>)" --scope ...`.
+The check scans that line for backticks and `$` forms (`$NAME`, `${NAME}`, `$(...)`) and gives a FAIL for each,
+except that one `$(cat <path>)` task word (`launch.go`); it does not detect other shell syntax, such as an unquoted
+glob. More than 40 prose lines (lines
+outside fenced blocks that are not blank and do not start with `#`) give one warning, never a FAIL.
+
+The name checks read the project's `[files]` patterns, not one language's test syntax. Each `--scope` path must be
+tracked by git, or be listed in `--new` or sit under a directory listed there
+(`cmd/anjir2/internal/app/internal/scopecheck/scope_check.go`). Each
+`--require-tests` name must be a whole word in a file of the `[files] tests` set, or be declared new in
+`## Required tests` as `- Name (new)` with a place to hold it: a test file in `--new` or `--scope`, a `--scope`
+directory, or a `--new` path without an extension. The
+search covers every test file, so an unchanged test outside the scope is a warning, not a FAIL. Test-like names in
+the Acceptance section's backtick spans and command blocks that no test file holds and the brief does not declare
+new are warnings (`cmd/anjir2/internal/app/internal/flagcheck/tests.go`).
+
+Before the launch the architect reads the brief, the code it cites and the manager's brief check output, changes
+no file, and blocks only on a concrete blocker. It records its OK as an answered decision whose answer is
+`OK. sha256 <full sha256 of the brief file>` (`assets/skills/architect.md`). With an architect pane set,
+`anjir2 run` refuses a brief unless an answered architect decision starts its answer with `OK` and names, in its
+question or its answer, `sha256 <hex>` with 8 to 64 hex digits. Run never reads the file: it hashes the task text it
+receives, and that text plus one newline, and the hex must start one of those two hashes
+(`cmd/anjir2/internal/app/brief_ok.go`). Because `"$(cat <path>)"` drops every trailing newline, the full sha256 of
+the brief file matches only when the file ends in at most one newline; a file that ends in a blank line needs an OK
+that names the sha256 of its text with the trailing newlines removed, or of that text plus one newline. A `--brief-only` run skips the architect OK check
+(`run.go`). The skills no longer use
+`anjir2 brief check --review`, which the command still accepts, so the flow's brief round at launch is the one model
+review of a brief. That round is skipped for `--brief-fixed`, for a brief whose same text and scope passed the
+round of an earlier `--brief-only` run with a reviewer's OK (`internal/flow/brief_only.go`), and when no reviewer
+lane on another model is found (`internal/flow/brief_review.go`).
+
 ### Ticket size (D-1028)
 
 The project's `.anjir2/project.toml` can have a `[size]` table (`internal/config/size.go`).
@@ -522,7 +560,7 @@ base and its HEAD (`internal/gitx/numstat.go`). Git's rename detection applies: 
 file counts its changed lines under the new path. Binary files count 0, as do paths matching
 `exclude`. The git read has a two-minute bound; a partial or failed read is never a count.
 
-Before launch, every brief (task text containing the heading `## Brief questions`) carries
+Before launch, every brief (as defined in Brief contract above) carries
 `## Size`, with its first non-blank line starting `Estimate: N changed lines`. With the
 ticket cap enabled, `anjir2 brief check` reports FAIL for a missing or malformed estimate
 or one over the cap, and `anjir2 run` refuses such a brief before anything is recorded.

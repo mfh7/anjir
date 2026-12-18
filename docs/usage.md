@@ -254,10 +254,40 @@ anjir2 report T-1 "done: <short summary>"
 anjir2 version     # also --version
 ```
 
-`anjir2 brief check <file>` checks the `## Brief questions` answers, the `## Gap checks` answers (five, numbered 1 to
-5, each with text), the single `anjir2 run` line, scope, required tests, pins (text the brief expects to find in
-tests), and the diff form. A finding gives exit 1. If the check
-finds nothing, `--review` runs the brief's launch line with `--brief-only` and adds one `review:` line to the report.
+`anjir2 brief check <file>` checks the five sections a brief must hold, each with text: `## Goal`,
+`## Behaviour and boundaries`, `## Scope`, `## Required tests` and `## Acceptance`. `## Brief questions` and
+`## Gap checks` are no longer required. It also checks the single `anjir2 run` line, scope, required tests, pins
+(text the brief expects to find in tests), the diff form, and the `## Size` estimate when the ticket cap is on. A
+finding gives exit 1. A brief with more than 40 prose lines (outside fenced blocks, not blank, not starting with `#`)
+gets one `prose:` warning, never a finding.
+
+The name checks work for any language, because they read the project's `[files]` patterns:
+
+- each `--scope` path must be tracked by git, or be listed in `--new` or sit under a directory listed there;
+- each `--require-tests` name must appear as a whole word in a file of the `[files] tests` set, or be declared new
+  in `## Required tests` with a line `- Name (new)` while the launch line names a place to hold it (a test file in
+  `--new` or `--scope`, a `--scope` directory, or a `--new` path without an extension); a name found only in a test
+  file outside `--scope` is a warning (fine when that test runs unchanged);
+- test-like names in the backtick spans and command blocks of `## Acceptance` that no test file holds and the brief
+  does not declare new give a warning.
+
+The manager's skill ends each brief with `## Launch`, one line
+`anjir2 run --detach "$(cat <absolute path of the brief file>)" --scope ...`. The check gives a finding for each
+backtick and each `$` form (`$NAME`, `${NAME}`, `$(...)`) on that line, except that one `$(cat <path>)` task word; it
+does not catch other shell syntax, such as an unquoted glob. When the ledger has an architect pane
+(`architect.pane`), `anjir2 run` refuses a brief unless an answered architect decision starts its answer with `OK`
+and names, in its question or its answer, `sha256 <hex>` with 8 to 64 hex digits that starts one of two hashes:
+the sha256 of the task text run receives, or of that text plus one newline. Because `"$(cat <path>)"` drops every
+trailing newline, the full sha256 of the brief file matches only when the file ends in at most one newline; for a
+file that ends in a blank line, the OK must name the sha256 of its text with the trailing newlines removed, or of
+that text plus one newline. A
+`--brief-only` run skips the architect OK check. The architect reads the brief, the code it cites and the brief check
+output the manager sends, and records its OK as `OK. sha256 <full sha256>`, so a patched brief needs a new OK. The
+skills no longer use `--review`, so the flow's brief round at launch is the one model review of a brief. The run
+skips that round with `--brief-fixed`, for a brief whose same text and scope passed the round of an earlier
+`--brief-only` run with a reviewer's OK, and when it finds no brief reviewer lane on another model.
+
+`--review` still exists. If the check finds nothing, `--review` runs the brief's launch line with `--brief-only` and adds one `review:` line to the report.
 The launch line must pass `$(cat <absolute path of the checked file>)` as its task. If the line sets a harness,
 model or effort through flags, it must also carry its own `--decision D-n`. Otherwise the report says
 `review: not run: <reason>`. Ctrl-C during the review exits 1 without printing the report.
@@ -292,7 +322,7 @@ branch and scratch folder. It also closes the pane unless `keep_panes` is set. I
 `anjir2: brief written to <out>` on stderr.
 
 The command records no decision and starts no run. The architect checks a written brief the same way as any other:
-its sha256, `anjir2 brief check <file>` and `anjir2 brief check --review <file>`.
+it reads the brief, its sha256 and the `anjir2 brief check <file>` output the manager sends, and records its OK.
 
 A call is refused before it records a task, with exit code 2, when:
 
