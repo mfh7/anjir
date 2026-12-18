@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"database/sql"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -75,7 +77,7 @@ func TestCheckSizeOK(t *testing.T) {
 				}
 				return "D-1"
 			},
-			wantErr: `run: --size-ok D-1 is not a yes: "no, split it"; going over the ticket cap needs a yes`,
+			wantErr: `run: --size-ok D-1 is not a yes: "no, split it"; going over the ticket cap needs a yes; if the user's words are a yes, mark them with anjir2 decision answer D-1 --by user --quota-yes`,
 		},
 		{
 			name: "an answer used before",
@@ -137,6 +139,110 @@ func TestCheckSizeOK(t *testing.T) {
 			}
 		})
 	}
+}
+
+// dropSettingsTable removes the settings table from dir's ledger, so the next
+// settings read fails with a deterministic database error.
+func dropSettingsTable(t *testing.T, dir string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", filepath.Join(dir, ".anjir2", "ledger.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("DROP TABLE settings"); err != nil {
+		t.Fatalf("DROP TABLE settings: %v", err)
+	}
+}
+
+// TestSizeOKMarkedUserYes: a user answer whose first word is not a yes passes
+// with the quota-yes mark, and the used-answer check still runs after it. An
+// unmarked user answer and any delegate answer that is not a yes are refused
+// with the next step, even with a stray mark setting; a mark read error
+// refuses the gate.
+func TestSizeOKMarkedUserYes(t *testing.T) {
+	const title = "Over cap"
+	question := sizeOKQuestion(title)
+	const userRefusal = `run: --size-ok D-1 is not a yes: "b"; going over the ticket cap needs a yes; if the user's words are a yes, mark them with anjir2 decision answer D-1 --by user --quota-yes`
+	const delegateRefusal = `run: --size-ok D-1 is not a yes: "b"; going over the ticket cap needs a yes; start the answer with yes`
+
+	run := func(t *testing.T, answer, by, mark, used string, breakSettings bool) (int64, error) {
+		t.Helper()
+		dir := t.TempDir()
+		l, err := ledgerFor(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer l.Close()
+		if _, err := l.AddDecision(question, answer, by, ""); err != nil {
+			t.Fatalf("AddDecision: %v", err)
+		}
+		if mark != "" {
+			if err := l.SetSetting("quota-yes.D-1", mark); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if used != "" {
+			if err := l.SetSetting(sizeOKKey(1), used); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if breakSettings {
+			dropSettingsTable(t, dir)
+		}
+		return New(Opts{SizeOK: "D-1"}).checkSizeOK(l, runSizePrefix(title), "run", false)
+	}
+	accepts := func(t *testing.T, id int64, err error) {
+		t.Helper()
+		if err != nil || id != 1 {
+			t.Fatalf("checkSizeOK = %d, %v; want 1", id, err)
+		}
+	}
+	refuses := func(t *testing.T, want string, id int64, err error) {
+		t.Helper()
+		if err == nil || err.Error() != want || id != 0 {
+			t.Fatalf("checkSizeOK = %d, %v; want 0 and %q", id, err, want)
+		}
+	}
+
+	t.Run("a marked user answer passes", func(t *testing.T) {
+		id, err := run(t, "b", "user", "user", "", false)
+		accepts(t, id, err)
+	})
+	t.Run("an unmarked user answer names the mark", func(t *testing.T) {
+		id, err := run(t, "b", "user", "", "", false)
+		refuses(t, userRefusal, id, err)
+	})
+	t.Run("a mark of another value does not pass", func(t *testing.T) {
+		id, err := run(t, "b", "user", "delegate", "", false)
+		refuses(t, userRefusal, id, err)
+	})
+	t.Run("a delegate answer without a mark", func(t *testing.T) {
+		id, err := run(t, "b", "delegate", "", "", false)
+		refuses(t, delegateRefusal, id, err)
+	})
+	t.Run("a delegate answer with a stray mark", func(t *testing.T) {
+		id, err := run(t, "b", "delegate", "user", "", false)
+		refuses(t, delegateRefusal, id, err)
+	})
+	t.Run("the user's first-word yes still passes", func(t *testing.T) {
+		id, err := run(t, "ya", "user", "", "", false)
+		accepts(t, id, err)
+	})
+	t.Run("a delegate's first-word yes still passes", func(t *testing.T) {
+		id, err := run(t, "yes", "delegate", "", "", false)
+		accepts(t, id, err)
+	})
+	t.Run("a marked yes still checks the used answer", func(t *testing.T) {
+		id, err := run(t, "b", "user", "user", "T-3", false)
+		refuses(t, "run: --size-ok D-1 is already used by T-3; every ticket over the cap needs its own answer", id, err)
+	})
+	t.Run("a mark read error refuses", func(t *testing.T) {
+		id, err := run(t, "b", "user", "", "", true)
+		if err == nil || !strings.Contains(err.Error(), "settings") || id != 0 {
+			t.Fatalf("checkSizeOK = %d, %v; want 0 and the settings read error", id, err)
+		}
+	})
 }
 
 // sizeOverCapBrief is a brief whose size section estimates 700 changed lines,

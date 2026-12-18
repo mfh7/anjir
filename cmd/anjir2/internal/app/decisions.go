@@ -132,9 +132,8 @@ func (a *App) AnswerDecision(repo string, id int64, answer, by string) error {
 	return l.AnswerDecision(id, answer, by)
 }
 
-// MarkQuotaYes records that the user's answer to decision id is a yes, so
-// `anjir2 run --quota-ok D-<id>` and `anjir2 continue --quota-ok D-<id>` let one
-// run go under its ask line whatever the answer's first word (D-391). Only an
+// MarkQuotaYes records that the user's answer to decision id is a yes, so the
+// quota, fix and size gates admit it whatever its first word (D-391). Only an
 // answered decision of the user can be marked; a second mark changes nothing.
 func (a *App) MarkQuotaYes(repo string, id int64) error {
 	l, err := ledgerFor(repo)
@@ -179,11 +178,74 @@ func (a *App) Decisions(repo string) ([]ledger.Decision, error) {
 	return l.Decisions()
 }
 
+// quotaYesMarkChunk is how many quota-yes keys one Settings call reads. Settings
+// binds one SQL variable per key, so a large listing is read in chunks below
+// SQLite's bind limit.
+const quotaYesMarkChunk = 500
+
+// QuotaYesMarks returns the ids among decisions that carry the user's quota-yes
+// mark: an answered decision of the user whose quota-yes.D-n setting is
+// "user". Open decisions and answers of other seats are never marked. It reads
+// the ledger read-only and never creates one: with no ledger file there are no
+// marks. Keys are read in chunks of at most quotaYesMarkChunk, and any chunk
+// error fails the lookup.
+func QuotaYesMarks(repo string, decisions []ledger.Decision) (map[int64]bool, error) {
+	marks := map[int64]bool{}
+	keys := make([]string, 0, len(decisions))
+	ids := make(map[string]int64, len(decisions))
+	for _, d := range decisions {
+		if d.Open || d.DecidedBy != "user" {
+			continue
+		}
+		key := quotaYesKey(d.ID)
+		keys = append(keys, key)
+		ids[key] = d.ID
+	}
+	if len(keys) == 0 {
+		return marks, nil
+	}
+	path := filepath.Join(repo, ledgerPath)
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		return marks, nil
+	}
+	l, err := ledger.OpenReadOnly(path)
+	if err != nil {
+		return nil, err
+	}
+	defer l.Close()
+	for start := 0; start < len(keys); start += quotaYesMarkChunk {
+		end := start + quotaYesMarkChunk
+		if end > len(keys) {
+			end = len(keys)
+		}
+		values, err := l.Settings(keys[start:end]...)
+		if err != nil {
+			return nil, err
+		}
+		for key, value := range values {
+			if value != "user" {
+				continue
+			}
+			if id, ok := ids[key]; ok {
+				marks[id] = true
+			}
+		}
+	}
+	return marks, nil
+}
+
 // DecisionBlocks returns the text `anjir2 decision ls` prints for decisions:
 // a block per decision (an open one shows OPEN in place of the answer), oldest first, with a blank line between blocks. It
 // returns "" for no decisions; the caller says so in its own words. The
 // session-start hook prints the same text, so the two never disagree.
 func DecisionBlocks(decisions []ledger.Decision) string {
+	return DecisionBlocksWithMarks(decisions, nil)
+}
+
+// DecisionBlocksWithMarks returns DecisionBlocks with a separate
+// "  quota-yes: yes" line after the answer of each decision whose id is in
+// quotaYes. Unmarked decisions print exactly as DecisionBlocks prints them.
+func DecisionBlocksWithMarks(decisions []ledger.Decision, quotaYes map[int64]bool) string {
 	var b strings.Builder
 	for i, x := range decisions {
 		if i > 0 {
@@ -201,6 +263,9 @@ func DecisionBlocks(decisions []ledger.Decision) string {
 		fmt.Fprintf(&b, "D-%d  %s  by %s\n", x.ID, x.Time.Format("2006-01-02 15:04"), x.DecidedBy)
 		fmt.Fprintln(&b, indentLines(x.Question))
 		fmt.Fprintln(&b, indentLines(x.Answer))
+		if x.DecidedBy == "user" && quotaYes[x.ID] {
+			fmt.Fprintln(&b, "  quota-yes: yes")
+		}
 		if x.Why != "" {
 			fmt.Fprintln(&b, indentLines(x.Why))
 		}

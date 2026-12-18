@@ -61,7 +61,16 @@ func (a *App) checkSizeOK(l *ledger.Ledger, prefix, cmd string, byArchitect bool
 	case !strings.HasPrefix(d.Question, prefix):
 		return 0, fmt.Errorf("%s: --size-ok D-%d is not the size question of this %s", cmd, id, cmd)
 	case !quotaYes(d.Answer):
-		return 0, fmt.Errorf("%s: --size-ok D-%d is not a yes: %q; going over the ticket cap needs a yes", cmd, id, d.Answer)
+		accepted, err := quotaYesAccepted(l, d)
+		if err != nil {
+			return 0, err
+		}
+		if !accepted {
+			if d.DecidedBy == "user" {
+				return 0, fmt.Errorf("%s: --size-ok D-%d is not a yes: %q; going over the ticket cap needs a yes; if the user's words are a yes, mark them with anjir2 decision answer D-%d --by user --quota-yes", cmd, id, d.Answer, id)
+			}
+			return 0, fmt.Errorf("%s: --size-ok D-%d is not a yes: %q; going over the ticket cap needs a yes; start the answer with yes", cmd, id, d.Answer)
+		}
 	}
 	if v, ok, err := l.Setting(sizeOKKey(id)); err != nil {
 		return 0, err

@@ -27,6 +27,7 @@ const (
 	usageDecisionAnswer = `usage: anjir2 decision answer D-n "<answer>" --by user|architect|delegate [--quota-yes]  or  anjir2 decision answer D-n --by user --quota-yes`
 	usageDecisionLs     = "usage: anjir2 decision ls [--open] [--json]"
 	usageDecision       = usageDecisionAdd + "\n" + usageDecisionAnswer + "\n" + usageDecisionLs
+	quotaYesFlagUsage   = "mark the user's answer as a yes for --quota-ok, --fix-ok and --size-ok"
 )
 
 // decisionDeps is what the decision commands call. cmdDecision passes the real
@@ -46,6 +47,9 @@ type decisionDeps struct {
 	// --quota-ok.
 	markQuotaYes func(repo string, id int64) error
 	list         func(repo string) ([]ledger.Decision, error)
+	// marks reads the user's yes mark of the decisions the listing prints;
+	// nil means no marks.
+	marks func(repo string, decisions []ledger.Decision) (map[int64]bool, error)
 	// architectPane names the repository's architect pane, or "" when the
 	// repository has no architect seat.
 	architectPane func(repo string) string
@@ -54,7 +58,7 @@ type decisionDeps struct {
 // cmdDecision runs `anjir2 decision add|answer|ls`.
 func cmdDecision(_ context.Context, args []string) error {
 	a := app.New(app.Opts{})
-	return runDecision(args, os.Stdout, decisionDeps{repo: repoRoot, add: a.AddDecision, addOpen: a.AddOpenDecision, addOpenTask: a.AddOpenDecisionForTask, addTask: a.AddDecisionForTask, answer: a.AnswerDecision, markQuotaYes: a.MarkQuotaYes, list: a.Decisions, architectPane: app.ArchitectPane})
+	return runDecision(args, os.Stdout, decisionDeps{repo: repoRoot, add: a.AddDecision, addOpen: a.AddOpenDecision, addOpenTask: a.AddOpenDecisionForTask, addTask: a.AddDecisionForTask, answer: a.AnswerDecision, markQuotaYes: a.MarkQuotaYes, list: a.Decisions, marks: app.QuotaYesMarks, architectPane: app.ArchitectPane})
 }
 
 // runDecision dispatches on the subcommand. The repository is found only after
@@ -150,14 +154,15 @@ func runDecisionAdd(args []string, stdout io.Writer, d decisionDeps) error {
 }
 
 // runDecisionAnswer fills the answer of an open decision, or marks an answered
-// one as the user's yes for --quota-ok. D-n and the answer are the two
-// positionals and --by is required; --quota-yes with --by user stores the
-// answer and marks it, and with D-n alone it marks an answer already stored.
+// one as the user's yes for the quota, fix and size gates. D-n and the answer
+// are the two positionals and --by is required; --quota-yes with --by user
+// stores the answer and marks it, and with D-n alone it marks an answer already
+// stored.
 func runDecisionAnswer(args []string, stdout io.Writer, d decisionDeps) error {
 	fs := flag.NewFlagSet("decision answer", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	by := fs.String("by", "", "who answered: user, architect or delegate (required)")
-	mark := fs.Bool("quota-yes", false, "mark the user's answer as a yes for --quota-ok")
+	mark := fs.Bool("quota-yes", false, quotaYesFlagUsage)
 	pos, err := parseArgs(fs, args)
 	if err != nil || !setFlag(fs, "by") {
 		return errors.New(usageDecisionAnswer)
@@ -196,7 +201,7 @@ func runDecisionAnswer(args []string, stdout io.Writer, d decisionDeps) error {
 		if err := d.markQuotaYes(repo, id); err != nil {
 			return err
 		}
-		fmt.Fprintf(stdout, "marked decision D-%d as the user's yes for --quota-ok\n", id)
+		fmt.Fprintf(stdout, "marked decision D-%d as the user's yes for --quota-ok, --fix-ok and --size-ok\n", id)
 	}
 	return nil
 }
@@ -245,6 +250,8 @@ type decisionJSON struct {
 	Open      bool      `json:"open"`
 	// AnsweredAt is RFC3339, or empty for a decision never open or still open.
 	AnsweredAt string `json:"answered_at"`
+	// QuotaYes is true when the user's answer carries the quota-yes mark.
+	QuotaYes bool `json:"quota_yes,omitempty"`
 }
 
 // runDecisionLs lists the decisions, oldest first: a block per decision, or
@@ -275,6 +282,13 @@ func runDecisionLs(args []string, stdout io.Writer, d decisionDeps) error {
 		}
 		decisions = open
 	}
+	marks := map[int64]bool{}
+	if d.marks != nil && !*openFlag && len(decisions) > 0 {
+		marks, err = d.marks(repo, decisions)
+		if err != nil {
+			return err
+		}
+	}
 	if *jsonFlag {
 		rows := make([]decisionJSON, 0, len(decisions))
 		for _, x := range decisions {
@@ -282,7 +296,8 @@ func runDecisionLs(args []string, stdout io.Writer, d decisionDeps) error {
 			if !x.AnsweredAt.IsZero() {
 				answeredAt = x.AnsweredAt.UTC().Format(time.RFC3339)
 			}
-			rows = append(rows, decisionJSON{ID: x.ID, Time: x.Time, Question: x.Question, Answer: x.Answer, DecidedBy: x.DecidedBy, Why: x.Why, Open: x.Open, AnsweredAt: answeredAt})
+			quotaYes := !x.Open && x.DecidedBy == "user" && marks[x.ID]
+			rows = append(rows, decisionJSON{ID: x.ID, Time: x.Time, Question: x.Question, Answer: x.Answer, DecidedBy: x.DecidedBy, Why: x.Why, Open: x.Open, AnsweredAt: answeredAt, QuotaYes: quotaYes})
 		}
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
@@ -296,6 +311,6 @@ func runDecisionLs(args []string, stdout io.Writer, d decisionDeps) error {
 		fmt.Fprintln(stdout, "no decisions recorded")
 		return nil
 	}
-	fmt.Fprint(stdout, app.DecisionBlocks(decisions))
+	fmt.Fprint(stdout, app.DecisionBlocksWithMarks(decisions, marks))
 	return nil
 }

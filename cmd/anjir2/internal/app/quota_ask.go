@@ -86,6 +86,25 @@ func quotaYes(answer string) bool {
 	return quotaYesWords[strings.ToLower(strings.TrimFunc(fields[0], unicode.IsPunct))]
 }
 
+// quotaYesAccepted reports whether decision d's answer is a yes for a gate that
+// admits the user's yes mark: the first word is a yes word, or d is the user's
+// own answered decision whose quota-yes setting is "user". A delegate's or
+// architect's answer needs the yes word even when a mark setting exists. A
+// setting read error is returned so the gate refuses.
+func quotaYesAccepted(l *ledger.Ledger, d *ledger.Decision) (bool, error) {
+	if quotaYes(d.Answer) {
+		return true, nil
+	}
+	if d.DecidedBy != "user" {
+		return false, nil
+	}
+	v, ok, err := l.Setting(quotaYesKey(d.ID))
+	if err != nil {
+		return false, err
+	}
+	return ok && v == "user", nil
+}
+
 // checkQuotaOKAs is checkQuotaOK for one command: cmd names the command in
 // every refusal, so a refused continue does not read as a refused run.
 func (a *App) checkQuotaOKAs(l *ledger.Ledger, prefix, cmd string) (int64, error) {

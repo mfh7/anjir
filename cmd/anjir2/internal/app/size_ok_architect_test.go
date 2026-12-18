@@ -31,7 +31,7 @@ func TestCheckSizeOKByArchitect(t *testing.T) {
 		{name: "the architect's yes without the setting", by: "architect", question: question, answer: "yes", wantErr: "run: --size-ok D-1 was answered by architect; going over the ticket cap needs the user's or a delegate's answer"},
 		{name: "the user's yes with the setting", by: "user", question: question, answer: "ya", byArchitect: true, want: 1},
 		{name: "a delegate's yes with the setting", by: "delegate", question: question, answer: "yes", byArchitect: true, want: 1},
-		{name: "the architect's no with the setting", by: "architect", question: question, answer: "no, split it", byArchitect: true, wantErr: `run: --size-ok D-1 is not a yes: "no, split it"; going over the ticket cap needs a yes`},
+		{name: "the architect's no with the setting", by: "architect", question: question, answer: "no, split it", byArchitect: true, wantErr: `run: --size-ok D-1 is not a yes: "no, split it"; going over the ticket cap needs a yes; start the answer with yes`},
 		{name: "the architect's yes to another question", by: "architect", question: continueSizePrefix("T-4") + " keep it whole?", answer: "yes", byArchitect: true, wantErr: "run: --size-ok D-1 is not the size question of this run"},
 		{name: "the architect's used yes", by: "architect", question: question, answer: "yes", byArchitect: true, used: true, wantErr: "run: --size-ok D-1 is already used by T-2; every ticket over the cap needs its own answer"},
 	}
@@ -62,6 +62,34 @@ func TestCheckSizeOKByArchitect(t *testing.T) {
 				t.Fatalf("checkSizeOK = %d, %v; want %d", id, err, tc.want)
 			}
 		})
+	}
+}
+
+// TestSizeOKArchitectMarkDoesNotOverrideNo: an architect answer that does not
+// begin with a yes is refused even with a stray quota-yes mark; without the
+// architect setting the decider refusal still comes first.
+func TestSizeOKArchitectMarkDoesNotOverrideNo(t *testing.T) {
+	const title = "Over cap"
+	dir := t.TempDir()
+	l, err := ledgerFor(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	if _, err := l.AddDecision(sizeOKQuestion(title), "no, split it", "architect", ""); err != nil {
+		t.Fatalf("AddDecision: %v", err)
+	}
+	if err := l.SetSetting("quota-yes.D-1", "user"); err != nil {
+		t.Fatalf("SetSetting: %v", err)
+	}
+	a := New(Opts{SizeOK: "D-1"})
+	want := `run: --size-ok D-1 is not a yes: "no, split it"; going over the ticket cap needs a yes; start the answer with yes`
+	if id, err := a.checkSizeOK(l, runSizePrefix(title), "run", true); err == nil || err.Error() != want || id != 0 {
+		t.Fatalf("checkSizeOK with architect = %d, %v; want 0 and %q", id, err, want)
+	}
+	want = "run: --size-ok D-1 was answered by architect; going over the ticket cap needs the user's or a delegate's answer"
+	if id, err := a.checkSizeOK(l, runSizePrefix(title), "run", false); err == nil || err.Error() != want || id != 0 {
+		t.Fatalf("checkSizeOK without architect = %d, %v; want 0 and %q", id, err, want)
 	}
 }
 

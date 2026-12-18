@@ -109,6 +109,22 @@ func TestUsageNamesContinueDetach(t *testing.T) {
 	}
 }
 
+// TestUsageNamesQuotaYesAllGates: the decision answer help line and the
+// --quota-yes flag description name every gate the mark applies to.
+func TestUsageNamesQuotaYesAllGates(t *testing.T) {
+	const line = `  decision answer D-n "<answer>" --by user|architect|delegate [--quota-yes]   answer an open decision; --quota-yes marks the user's answer as a yes for --quota-ok, --fix-ok and --size-ok`
+	if !strings.Contains(usage, line) {
+		t.Errorf("usage lacks the decision answer help line %q:\n%s", line, usage)
+	}
+	const flag = "mark the user's answer as a yes for --quota-ok, --fix-ok and --size-ok"
+	if quotaYesFlagUsage != flag {
+		t.Errorf("quotaYesFlagUsage = %q, want %q", quotaYesFlagUsage, flag)
+	}
+	if strings.Contains(usage, "a yes for --quota-ok\n") {
+		t.Errorf("usage still says the mark is only for --quota-ok:\n%s", usage)
+	}
+}
+
 // TestUsageListsQuotaOK: the help text names the run flag that runs a lane
 // under its quota ask line after the user answered.
 func TestUsageListsQuotaOK(t *testing.T) {

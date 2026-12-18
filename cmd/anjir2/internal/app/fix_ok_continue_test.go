@@ -81,7 +81,7 @@ func TestContinueFixOK(t *testing.T) {
 		{name: "an open question", fixOK: "D-1", question: fixStopQuestion, by: "open", want: "continue: --fix-ok D-1 is not answered yet"},
 		{name: "the architect's answer", fixOK: "D-1", question: fixStopQuestion, answer: "yes", by: "architect", want: "continue: --fix-ok D-1 was answered by architect; a fix round after a blocking verification needs the user's or a delegate's answer"},
 		{name: "another question", fixOK: "D-1", question: "size: continue T-1: keep it whole?", answer: "yes", by: "user", want: "continue: --fix-ok D-1 is not the question fix: continue T-1:"},
-		{name: "not a yes", fixOK: "D-1", question: fixStopQuestion, answer: "no", by: "user", want: `continue: --fix-ok D-1 is not a yes: "no"`},
+		{name: "not a yes", fixOK: "D-1", question: fixStopQuestion, answer: "no", by: "user", want: `continue: --fix-ok D-1 is not a yes: "no"; a fix round after a blocking verification needs a yes; if the user's words are a yes, mark them with anjir2 decision answer D-1 --by user --quota-yes`},
 		{name: "the user's yes", fixOK: "D-1", question: fixStopQuestion, answer: "ya", by: "user", plan: "continue T-1: review fix after a blocking verification (1 of 3)"},
 		{name: "a delegate's yes", fixOK: "D-1", question: fixStopQuestion, answer: "yes", by: "delegate", plan: "continue T-1: review fix after a blocking verification (1 of 3)"},
 		{name: "a size stop", fixOK: "D-1", question: fixStopQuestion, answer: "yes", by: "user", stop: addSizeStop, want: "continue refused: --fix-ok continues only a stop by a blocking verification"},
@@ -215,6 +215,100 @@ func TestContinueFixOKRound(t *testing.T) {
 	if task, err := l.Task(id); err != nil || task.Status != "stopped" || !dispatched || verifications != 1 {
 		t.Fatalf("status %q (%v), dispatch %v, verifications %d; want stopped, the round's dispatch and one verification", task.Status, err, dispatched, verifications)
 	}
+}
+
+// TestFixOKMarkedUserYes: a user answer whose first word is not a yes passes
+// with the quota-yes mark, and the fix-round checks still apply after it. An
+// unmarked user answer and any delegate answer that is not a yes are refused
+// with the next step, even with a stray mark setting; a mark read error
+// refuses the gate.
+func TestFixOKMarkedUserYes(t *testing.T) {
+	const plan = "continue T-1: review fix after a blocking verification (1 of 3)"
+	const userRefusal = `continue: --fix-ok D-1 is not a yes: "b"; a fix round after a blocking verification needs a yes; if the user's words are a yes, mark them with anjir2 decision answer D-1 --by user --quota-yes`
+	const delegateRefusal = `continue: --fix-ok D-1 is not a yes: "b"; a fix round after a blocking verification needs a yes; start the answer with yes`
+
+	run := func(t *testing.T, answer, by, mark string, stop func(t *testing.T, repo, id string), breakSettings bool) (string, error) {
+		t.Helper()
+		testenv.TempDir(t)
+		repo, id := quotaSeed(t, flow.TierReviewed)
+		if stop == nil {
+			stop = addVerifyStop
+		}
+		stop(t, repo, id)
+		a, _ := fixContinueOn(t, repo, "D-1")
+		if _, err := a.AddDecision(repo, fixStopQuestion, answer, by, ""); err != nil {
+			t.Fatalf("AddDecision: %v", err)
+		}
+		if mark != "" {
+			if err := openLedger(t, repo).SetSetting("quota-yes.D-1", mark); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if breakSettings {
+			dropSettingsTable(t, repo)
+		}
+		var out bytes.Buffer
+		err := a.Continue(context.Background(), repo, id, true, flow.Lane{}, &out)
+		return out.String(), err
+	}
+	passes := func(t *testing.T, out string, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("Continue: %v", err)
+		}
+		if got := strings.TrimSpace(out); got != plan {
+			t.Fatalf("printed %q, want %q", got, plan)
+		}
+	}
+	refuses := func(t *testing.T, want, out string, err error) {
+		t.Helper()
+		if err == nil || err.Error() != want || out != "" {
+			t.Fatalf("Continue = %v, printed %q; want %q and no plan", err, out, want)
+		}
+	}
+
+	t.Run("a marked user answer passes", func(t *testing.T) {
+		out, err := run(t, "b", "user", "user", nil, false)
+		passes(t, out, err)
+	})
+	t.Run("an unmarked user answer names the mark", func(t *testing.T) {
+		out, err := run(t, "b", "user", "", nil, false)
+		refuses(t, userRefusal, out, err)
+	})
+	t.Run("a mark of another value does not pass", func(t *testing.T) {
+		out, err := run(t, "b", "user", "delegate", nil, false)
+		refuses(t, userRefusal, out, err)
+	})
+	t.Run("a delegate answer without a mark", func(t *testing.T) {
+		out, err := run(t, "b", "delegate", "", nil, false)
+		refuses(t, delegateRefusal, out, err)
+	})
+	t.Run("a delegate answer with a stray mark", func(t *testing.T) {
+		out, err := run(t, "b", "delegate", "user", nil, false)
+		refuses(t, delegateRefusal, out, err)
+	})
+	t.Run("the user's first-word yes still passes", func(t *testing.T) {
+		out, err := run(t, "ya", "user", "", nil, false)
+		passes(t, out, err)
+	})
+	t.Run("a delegate's first-word yes still passes", func(t *testing.T) {
+		out, err := run(t, "yes", "delegate", "", nil, false)
+		passes(t, out, err)
+	})
+	t.Run("a marked yes after the round is spent", func(t *testing.T) {
+		out, err := run(t, "b", "user", "user", addSpentStop, false)
+		refuses(t, spent, out, err)
+	})
+	t.Run("a marked yes on a ready task", func(t *testing.T) {
+		out, err := run(t, "b", "user", "user", readyAfter(addVerifyStop), false)
+		refuses(t, readyRefusal, out, err)
+	})
+	t.Run("a mark read error refuses", func(t *testing.T) {
+		out, err := run(t, "b", "user", "", nil, true)
+		if err == nil || !strings.Contains(err.Error(), "settings") || out != "" {
+			t.Fatalf("Continue = %v, printed %q; want the settings read error and no plan", err, out)
+		}
+	})
 }
 
 // fixContinueOn builds a continue's App on the fake herdr with the fix answer

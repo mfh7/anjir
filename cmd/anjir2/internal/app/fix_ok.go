@@ -55,7 +55,16 @@ func (a *App) checkFixOK(l *ledger.Ledger, id string) (string, error) {
 	case !strings.HasPrefix(d.Question, question):
 		return "", fmt.Errorf("continue: --fix-ok D-%d is not the question %s", n, question)
 	case !quotaYes(d.Answer):
-		return "", fmt.Errorf("continue: --fix-ok D-%d is not a yes: %q; a fix round after a blocking verification needs a yes", n, d.Answer)
+		accepted, err := quotaYesAccepted(l, d)
+		if err != nil {
+			return "", err
+		}
+		if !accepted {
+			if d.DecidedBy == "user" {
+				return "", fmt.Errorf("continue: --fix-ok D-%d is not a yes: %q; a fix round after a blocking verification needs a yes; if the user's words are a yes, mark them with anjir2 decision answer D-%d --by user --quota-yes", n, d.Answer, n)
+			}
+			return "", fmt.Errorf("continue: --fix-ok D-%d is not a yes: %q; a fix round after a blocking verification needs a yes; start the answer with yes", n, d.Answer)
+		}
 	}
 	return fmt.Sprintf("D-%d", n), nil
 }
