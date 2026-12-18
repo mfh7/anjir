@@ -54,10 +54,38 @@ func checkSeats(p Project, md toml.MetaData, path, repoRoot string, uk *unknownK
 			}
 		}
 	}
+	for _, name := range tables {
+		if err := checkPlanLane(p, md, name, path); err != nil {
+			return err
+		}
+	}
 	for _, name := range p.SeatNames() {
 		s, _ := p.Seat(name)
 		if err := checkSeat(p, s, path, repoRoot); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// PlanLaneError is the refusal of a lane key in the plan seat's table. anjir2
+// set refuses every seat key while it stands, since without the file it would
+// check the key against the built-in roles.
+type PlanLaneError struct{ msg string }
+
+func (e *PlanLaneError) Error() string { return e.msg }
+
+// checkPlanLane refuses a lane key in the table of the plan seat while nothing
+// reads it (Project.PlanLaneUnread), naming the spec seat's table. A key that
+// is present is refused even when empty, as anjir2 set refuses an empty value.
+func checkPlanLane(p Project, md toml.MetaData, name, path string) error {
+	if !p.PlanLaneUnread(name) {
+		return nil
+	}
+	for _, key := range LaneKeys {
+		if md.IsDefined("seats", name, key) {
+			spec := p.Role(RoleSpec)
+			return &PlanLaneError{fmt.Sprintf("seat %q in %s sets %s, which nothing reads: the plan phase runs on the lane of the spec seat %s, so set %s under [seats.%s] instead", name, path, key, spec, key, spec)}
 		}
 	}
 	return nil

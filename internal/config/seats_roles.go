@@ -51,6 +51,31 @@ func (p Project) IsRoleSeat(name, role string) bool {
 	return name != "" && name == p.Role(role)
 }
 
+// LaneKeys are the lane keys of a seat, in its table and in seat.<name>.*.
+var LaneKeys = []string{"harness", "model", "effort", "actor"}
+
+// briefRoundSeat is the built-in seat whose lane the brief round reads by
+// name, whatever roles it fills.
+const briefRoundSeat = "brief-reviewer"
+
+// PlanLaneUnread reports whether name is the plan seat and no lane reads its
+// LaneKeys: the plan phase runs on the lane of the spec seat
+// (flow.Request.SpecLane). A seat that also fills the writer, reviewer or spec
+// role, sets does (a seat that writes or reviews can run a task or be opened
+// by hand), or is the brief round's seat has its lane read.
+func (p Project) PlanLaneUnread(name string) bool {
+	if !p.IsRoleSeat(name, RolePlan) || name == briefRoundSeat {
+		return false
+	}
+	for _, role := range []string{RoleWriter, RoleReviewer, RoleSpec} {
+		if p.IsRoleSeat(name, role) {
+			return false
+		}
+	}
+	s, ok := p.Seat(name)
+	return ok && s.Does == ""
+}
+
 // applyDefaults fills the keys s leaves unset from seat_defaults. For each key
 // the order is: the project's table for the seat's does, the project's table,
 // the built-in table for the seat's does, the built-in table. A seat that

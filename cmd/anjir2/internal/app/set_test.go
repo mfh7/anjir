@@ -1,11 +1,17 @@
 package app_test
 
 import (
+	"context"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
+	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/flow"
+	"github.com/mfh7/anjir/v2/internal/testenv"
 )
 
 // setRepo returns a repository whose project defines one actor, Sule.
@@ -113,20 +119,17 @@ func TestSetStoresSpecWriterKeys(t *testing.T) {
 	}
 }
 
-// TestSetRefusesPlanWriterLaneKeys: the plan-writer has no lane of its own in
-// M3, so its harness, model and effort keys are refused with the message naming
-// the spec-writer lane, and nothing is stored.
+// TestSetRefusesPlanWriterLaneKeys: every lane key of the plan seat, empty
+// or not, is refused with a message naming the spec seat's key (D-2678).
 func TestSetRefusesPlanWriterLaneKeys(t *testing.T) {
-	const want = "the plan seat plan-writer uses the lane of the spec seat spec-writer in M3"
 	a, repo := setRepo(t)
-	for _, key := range []string{
-		"seat.plan-writer.harness",
-		"seat.plan-writer.model",
-		"seat.plan-writer.effort",
-	} {
-		err := a.Set(repo, key, "pi")
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("Set %s error = %v, want one containing %q", key, err, want)
+	for _, field := range config.LaneKeys {
+		key := "seat.plan-writer." + field
+		want := "the plan phase runs on the lane of the spec seat spec-writer, so set seat.spec-writer." + field + ", or " + field + " under [seats.spec-writer] in .anjir2/project.toml, instead"
+		for _, value := range []string{"Sule", ""} {
+			if err := a.Set(repo, key, value); err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("Set %s %q error = %v, want one containing %q", key, value, err, want)
+			}
 		}
 		if _, ok, err := a.Get(repo, key); err != nil || ok {
 			t.Errorf("Get %s = ok %v, err %v; want not stored", key, ok, err)
@@ -134,43 +137,92 @@ func TestSetRefusesPlanWriterLaneKeys(t *testing.T) {
 	}
 }
 
-// TestSetAcceptsPlanWriterActor: actors are a property of the seat, not of its
-// lane, so the plan-writer's actor goes through the usual actor validation: a
-// defined actor is stored, an unknown one is refused as for any other seat.
-func TestSetAcceptsPlanWriterActor(t *testing.T) {
+// TestSetPlanSeatRemappedKeys: with [roles] plan on another seat, a key some
+// lane, status or the board reads is stored, and the rest is refused.
+func TestSetPlanSeatRemappedKeys(t *testing.T) {
+	for _, c := range []struct {
+		plan, key, value string
+		stored           bool
+	}{
+		{"spec-writer", "seat.spec-writer.model", "m2", true},
+		{"spec-writer", "seat.spec-writer.actor", "Sule", true},
+		{"doc-writer", "seat.doc-writer.harness", "pi", true},
+		{"doc-writer", "seat.plan-writer.model", "m2", true},
+		{"manager", "seat.manager.model", "m2", true},
+		{"manager", "seat.manager.harness", "pi", false},
+		{"manager", "seat.manager.actor", "Sule", false},
+	} {
+		a, _, repo := rosterRepo(t, "", rosterLane("pi", "m2")+
+			"\n[[actors]]\nname = \"Sule\"\nmodel = \"m1\"\nworkstations = [\"pi\"]\n\n[roles]\nplan = \""+c.plan+"\"\n", io.Discard)
+		err := a.Set(repo, c.key, c.value)
+		if c.stored && err != nil || !c.stored && (err == nil || !strings.Contains(err.Error(), "is read by nothing")) {
+			t.Errorf("plan = %s: Set %s error = %v, want stored %v", c.plan, c.key, err, c.stored)
+		}
+		if _, ok, err := a.Get(repo, c.key); err != nil || ok != c.stored {
+			t.Errorf("plan = %s: Get %s = ok %v, err %v; want stored %v", c.plan, c.key, ok, err, c.stored)
+		}
+	}
+}
+
+// TestSetRefusedPlanTableBlocksSeatKeys: while the plan seat's table is
+// refused, a seat key is refused with that error, never checked against the
+// built-in roles.
+func TestSetRefusedPlanTableBlocksSeatKeys(t *testing.T) {
 	a, repo := setRepo(t)
-	if err := a.Set(repo, "seat.plan-writer.actor", "Sule"); err != nil {
-		t.Fatalf("Set seat.plan-writer.actor: %v", err)
+	path := filepath.Join(repo, ".anjir2", "project.toml")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if v, ok, err := a.Get(repo, "seat.plan-writer.actor"); err != nil || !ok || v != "Sule" {
-		t.Fatalf("Get seat.plan-writer.actor = %q, %v, %v; want Sule", v, ok, err)
+	if err := os.WriteFile(path, append(data, "\n[roles]\nplan = \"manager\"\n\n[seats.manager]\nharness = \"pi\"\n"...), 0o644); err != nil {
+		t.Fatal(err)
 	}
-	err := a.Set(repo, "seat.plan-writer.actor", "Ghost")
-	if err == nil || !strings.Contains(err.Error(), "Ghost") || !strings.Contains(err.Error(), "plan-writer") {
-		t.Fatalf("Set seat.plan-writer.actor Ghost error = %v, want the unknown actor refusal", err)
+	err = a.Set(repo, "seat.manager.effort", "high")
+	if want := `seat "manager" in `; err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "sets harness, which nothing reads") {
+		t.Fatalf("Set seat.manager.effort error = %v, want the plan seat table refusal", err)
+	}
+	if _, ok, err := a.Get(repo, "seat.manager.effort"); err != nil || ok {
+		t.Fatalf("Get seat.manager.effort = ok %v, err %v; want not stored", ok, err)
+	}
+}
+
+// TestPlanSeatCureReachesSpecLane: model under [seats.spec-writer], the cure
+// the plan seat's refusal names, is the model of a spec run's lane.
+func TestPlanSeatCureReachesSpecLane(t *testing.T) {
+	testenv.TempDir(t)
+	_, f, repo := rosterRepo(t, "", rosterLane("pi", "m2")+"\n[seats.spec-writer]\nmodel = \"fm\"\n", io.Discard)
+	a := askApp(t, f, io.Discard, newQuotaRead(map[string]int{"pi/fm": 80}, nil), "")
+	if err := a.Set(repo, "seat.plan-writer.model", "fm"); err == nil || !strings.Contains(err.Error(), "or model under [seats.spec-writer]") {
+		t.Fatalf("Set seat.plan-writer.model error = %v, want the refusal naming [seats.spec-writer]", err)
+	}
+	if err := app.New(app.Opts{}).Set(repo, "watchdog", "off"); err != nil {
+		t.Fatalf("Set watchdog: %v", err)
+	}
+	f.onRun = briefAndWorker(t, a, repo, "the brief is unclear\nVERDICT: blocking: the brief is unclear")
+	id, err := a.Run(context.Background(), repo, specRunRequest())
+	if err == nil {
+		t.Fatal("Run: want the brief round's stop")
+	}
+	if got := briefStored(t, repo, id).SpecLane; got != (flow.Lane{Harness: "pi", Model: "fm"}) {
+		t.Fatalf("stored spec lane = %+v, want pi/fm", got)
 	}
 }
 
 // TestSetRefusesArchitectPaneWithWhitespace checks that architect.pane with whitespace is refused.
 func TestSetRefusesArchitectPaneWithWhitespace(t *testing.T) {
 	a, repo := setRepo(t)
-	// Space
 	if err := a.Set(repo, "architect.pane", "pane 1"); err == nil || !strings.Contains(err.Error(), "whitespace") {
 		t.Fatalf("Set architect.pane with space: expected whitespace error, got %v", err)
 	}
-	// Tab
 	if err := a.Set(repo, "architect.pane", "pane\t1"); err == nil || !strings.Contains(err.Error(), "whitespace") {
 		t.Fatalf("Set architect.pane with tab: expected whitespace error, got %v", err)
 	}
-	// Newline
 	if err := a.Set(repo, "architect.pane", "pane\n1"); err == nil || !strings.Contains(err.Error(), "whitespace") {
 		t.Fatalf("Set architect.pane with newline: expected whitespace error, got %v", err)
 	}
-	// Vertical tab
 	if err := a.Set(repo, "architect.pane", "pane\v1"); err == nil || !strings.Contains(err.Error(), "whitespace") {
 		t.Fatalf("Set architect.pane with vertical tab: expected whitespace error, got %v", err)
 	}
-	// Form feed
 	if err := a.Set(repo, "architect.pane", "pane\f1"); err == nil || !strings.Contains(err.Error(), "whitespace") {
 		t.Fatalf("Set architect.pane with form feed: expected whitespace error, got %v", err)
 	}
@@ -179,11 +231,9 @@ func TestSetRefusesArchitectPaneWithWhitespace(t *testing.T) {
 // TestSetAcceptsArchitectPaneEmpty checks that an empty value clears the setting.
 func TestSetAcceptsArchitectPaneEmpty(t *testing.T) {
 	a, repo := setRepo(t)
-	// First set a value
 	if err := a.Set(repo, "architect.pane", "pane1"); err != nil {
 		t.Fatalf("Set architect.pane: %v", err)
 	}
-	// Clear it
 	if err := a.Set(repo, "architect.pane", ""); err != nil {
 		t.Fatalf("Set architect.pane empty: %v", err)
 	}

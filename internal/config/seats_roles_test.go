@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -180,5 +181,39 @@ func TestTextRulesOfARun(t *testing.T) {
 	}
 	if got := p.TextRules("nobody"); got.Writer != "" || got.Reviewer != "" {
 		t.Errorf("an unknown writer seat gave %+v", got)
+	}
+}
+
+// TestPlanSeatLaneKeys: a lane key in the plan seat's table is refused, even
+// when empty, while no lane reads it (D-2678).
+func TestPlanSeatLaneKeys(t *testing.T) {
+	isolateHome(t)
+	const actor = "\n[[actors]]\nname = \"Sule\"\nmodel = \"m1\"\nworkstations = [\"pi\"]\n"
+	for _, c := range []struct{ field, toml, seat, spec string }{
+		{"harness", "[seats.plan-writer]\nharness = \"pi\"\n", "plan-writer", "spec-writer"},
+		{"model", "[seats.plan-writer]\nmodel = \"m1\"\n", "plan-writer", "spec-writer"},
+		{"effort", "[seats.plan-writer]\neffort = \"high\"\n", "plan-writer", "spec-writer"},
+		{"actor", "[seats.plan-writer]\nactor = \"Sule\"\n", "plan-writer", "spec-writer"},
+		{"model", "[seats.plan-writer]\nmodel = \"\"\n", "plan-writer", "spec-writer"},
+		{"model", "[roles]\nplan = \"manager\"\nspec = \"architect\"\n\n[seats.manager]\nmodel = \"m1\"\n", "manager", "architect"},
+	} {
+		_, err := loadSeats(t, actor+"\n"+c.toml)
+		var pl *config.PlanLaneError
+		want := `seat "` + c.seat + `" in `
+		cure := "the plan phase runs on the lane of the spec seat " + c.spec + ", so set " + c.field + " under [seats." + c.spec + "] instead"
+		if !errors.As(err, &pl) || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), cure) {
+			t.Errorf("%q: error = %v, want the plan seat refusal %q", c.toml, err, cure)
+		}
+	}
+	for name, extra := range map[string]string{
+		"other plan keys":            "[seats.plan-writer]\nprofile = \"P\"\ntext_rule = \"R\"\nlanes = [{ harness = \"pi\", model = \"m1\" }]\n",
+		"plan seat is the spec seat": "[roles]\nplan = \"spec-writer\"\n\n[seats.spec-writer]\nmodel = \"m1\"\n",
+		"plan seat writes":           "[roles]\nplan = \"doc-writer\"\n\n[seats.doc-writer]\nmodel = \"m1\"\n",
+		"plan seat is brief round":   "[roles]\nplan = \"brief-reviewer\"\n\n[seats.brief-reviewer]\nmodel = \"m1\"\n",
+		"plan-writer outside plan":   "[roles]\nplan = \"spec-writer\"\n\n[seats.plan-writer]\nmodel = \"m1\"\n",
+	} {
+		if _, err := loadSeats(t, "\n"+extra); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

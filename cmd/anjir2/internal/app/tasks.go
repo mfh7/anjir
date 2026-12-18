@@ -314,9 +314,11 @@ func (a *App) checkSet(repo, key, value string) error {
 		return err
 	}
 	if strings.HasPrefix(key, "seat.") {
-		// settingsProject reads leniently; a write refuses under an unknown key.
+		// settingsProject reads leniently; a write refuses under an unknown key
+		// or a refused plan seat table, whose [roles] it would not see.
 		var uk *config.UnknownKeyError
-		if _, err := config.Load(repo); errors.As(err, &uk) {
+		var pl *config.PlanLaneError
+		if _, err := config.Load(repo); errors.As(err, &uk) || errors.As(err, &pl) {
 			return err
 		}
 		if err := checkSeatSetting(repo, key, value); err != nil {
@@ -371,13 +373,14 @@ func checkSeatSetting(repo, key, value string) error {
 	if !slices.Contains(seats, name) {
 		return fmt.Errorf("unknown seat %q in settings key %q: the seats are %s", name, key, strings.Join(seats, ", "))
 	}
-	// M3 has no separate plan lane: the spec phase's two agents share the spec
-	// seat's lane, so a lane key of the plan seat would be read by nothing. Its
-	// actor is still allowed, and goes through the actor check below like every
-	// other seat's.
+	// The plan phase runs on the spec seat's lane (config.Project.PlanLaneUnread).
+	// Only the model of a manager or architect seat is read, by status and the
+	// board, and seat.architect.model by the brief round (briefAuthorKey).
 	sp := settingsProject(repo)
-	if plan, spec := sp.Role(config.RolePlan), sp.Role(config.RoleSpec); name == plan && field != "actor" {
-		return fmt.Errorf("settings key %q: the plan seat %s uses the lane of the spec seat %s in M3; set a seat.%s.* key instead (seat.%s.actor is still accepted)", key, plan, spec, spec, plan)
+	read := field == "model" && (slices.Contains(statusSeats(sp), name) || key == briefAuthorKey)
+	if sp.PlanLaneUnread(name) && slices.Contains(config.LaneKeys, field) && !read {
+		spec := sp.Role(config.RoleSpec)
+		return fmt.Errorf("settings key %q is read by nothing: the plan phase runs on the lane of the spec seat %s, so set seat.%s.%s, or %s under [seats.%s] in .anjir2/project.toml, instead", key, spec, spec, field, field, spec)
 	}
 	if !slices.Contains(seatSettingFields, field) {
 		return fmt.Errorf("unknown field %q for seat %q in settings key %q: a seat takes %s", field, name, key, strings.Join(seatSettingFields, ", "))
