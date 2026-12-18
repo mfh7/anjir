@@ -91,6 +91,13 @@ lanes = [
   { harness = "claude", model = "opus" },
 ]
 
+# Fallback order when the spec lane has no quota left (D-2634 a, D-2648, D-2650)
+[seats.spec-writer]
+lanes = [
+  { harness = "pi", model = "openai/gpt-6.2-sol" },
+  { harness = "claude", model = "opus" },
+]
+
 # The user's language (LANG1, D-370); the seats keep the default English (U-11)
 [language]
 user = "Indonesian"
