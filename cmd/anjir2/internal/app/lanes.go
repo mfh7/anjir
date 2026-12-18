@@ -397,7 +397,11 @@ func (a *App) fillLaneFallback(ctx context.Context, l *ledger.Ledger, p config.P
 		}
 		picked, err := a.pickLane(ctx, l, p, actorLanes, claudeHome)
 		if err != nil {
-			return lane, "", fmt.Errorf("actor %q: %w", actor.Name, err)
+			seatLane, err := a.actorFallback(ctx, l, p, seat, actorLanes, fallback, claudeHome, err)
+			if err != nil {
+				return lane, "", fmt.Errorf("actor %q: %w", actor.Name, err)
+			}
+			return seatLane, "", nil
 		}
 		actorHarness = picked.Harness
 		// If lane.Effort was empty, use the picked effort

@@ -127,8 +127,8 @@ type Opts struct {
 	// DetachPoll is how often a --detach command reads the ledger while it
 	// waits; zero means 100 ms.
 	DetachPoll time.Duration
-	// LookPath finds a harness command on the PATH for a seat's built-in lane
-	// order; nil means exec.LookPath.
+	// LookPath finds a harness command on the PATH for a seat's lanes in
+	// .anjir2/project.toml; nil means exec.LookPath.
 	LookPath func(string) (string, error)
 	// Reap stops the processes a stopped or closed task leaves running; nil
 	// means the real one, or none with a fake Herdr, so no test signals.

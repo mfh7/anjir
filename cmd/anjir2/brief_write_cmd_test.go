@@ -151,7 +151,8 @@ func TestBriefWriteBothModes(t *testing.T) {
 // pane: the inputs, the output (also one git tracks, or a case alias of it or
 // of its folder on a case-insensitive file system, which leaves the tracked
 // files' bytes as committed), the lock, and the lane, which never
-// falls back to the roster and needs a known harness.
+// falls back to the roster, is refused by its seat's lanes when it has none
+// to take, and needs a known harness.
 // {d} is the test's folder and {r} the repository, which tracks tracked.md;
 // the ledger holds the open decision D-1.
 func TestBriefWriteRefusals(t *testing.T) {
@@ -173,7 +174,7 @@ func TestBriefWriteRefusals(t *testing.T) {
 		{"held lock", "", map[string]string{"note.md": "f", "out.md.brief-write.lock": lock}, "--from {d}/note.md --out {d}/out.md",
 			fmt.Sprintf("brief write: another call is writing {d}/out.md (lock {d}/out.md.brief-write.lock held by pid %d)", os.Getpid())},
 		{"no lane", "\n[[roster]]\nharness = \"claude\"\nmodel = \"m1\"\n", map[string]string{"note.md": "f"}, "--from {d}/note.md --out {d}/out.md",
-			"brief write: the brief-writer seat has no lane: set one with anjir2 set seat.brief-writer.harness <name> and anjir2 set seat.brief-writer.model <model>, or with harness and model under [seats.brief-writer]"},
+			`seat "brief-writer" has no lane of its own and no available lane in its lane order (no lanes in its [seats.brief-writer] table of .anjir2/project.toml)`},
 		{"model outside the list", briefSeatLane + "models = [\"m2\"]\n", map[string]string{"note.md": "f"}, "--from {d}/note.md --out {d}/out.md",
 			"seat brief-writer takes only the models m2; the lane gives claude/m1"},
 		{"unknown harness", "\n[seats.brief-writer]\nharness = \"nosuch\"\nmodel = \"m1\"\n", map[string]string{"note.md": "f"}, "--from {d}/note.md --out {d}/out.md",
@@ -187,7 +188,7 @@ func TestBriefWriteRefusals(t *testing.T) {
 		{"tracked output via folder case alias", "", map[string]string{"fixes.md": "- fix\n"}, "--fix {d}/fixes.md --brief {r}/Sub/secret.md --out {r}/Sub/secret.md",
 			"brief write: the output {r}/Sub/secret.md is a file git tracks in this repository"},
 		{"lane without model", "\n[seats.brief-writer]\nharness = \"claude\"\n", map[string]string{"note.md": "f"}, "--from {d}/note.md --out {d}/out.md",
-			"brief write: the brief-writer lane has no model: set one with anjir2 set seat.brief-writer.model <model>, or with model under [seats.brief-writer]"},
+			`seat "brief-writer" has only the harness claude of its own and no available lane in its lane order (no lanes in its [seats.brief-writer] table of .anjir2/project.toml)`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.seat == "" {

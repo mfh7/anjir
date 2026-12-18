@@ -235,3 +235,49 @@ func TestActorGivenHarnessZeroFallsBack(t *testing.T) {
 		t.Errorf("stderr = %q, want %q", stderr.String(), want)
 	}
 }
+
+// emptyActor is an actor whose two workstations have no quota left in
+// actorEmptyQuota.
+var emptyActor = []config.Actor{{Name: "Ann", Model: "m-a", Workstations: []string{"pi", "claude"}}}
+
+var actorEmptyQuota = orderQuota{"pi/m-a": 0, "claude/m-a": 0}
+
+// TestBriefWriterActorEmptyFallsBackInSeatLanes: a brief writer whose actor has
+// no workstation with quota left takes the first lane of its own seat lanes
+// (D-2634).
+func TestBriefWriterActorEmptyFallsBackInSeatLanes(t *testing.T) {
+	a, l, stderr := orderEnv(t, []string{"pi", "claude"}, actorEmptyQuota, nil)
+	p := config.Project{TestCmd: "true", Actors: emptyActor, Seats: map[string]config.SeatOverride{"brief-writer": {Actor: "Ann", Lanes: testOrder}}}
+	lane, actor, err := a.briefWriterLane(context.Background(), l, p)
+	if err != nil || laneName(lane) != "pi/openai/gpt-6.2-sol" || actor != "" {
+		t.Fatalf("briefWriterLane = %s, %q, %v; want pi/openai/gpt-6.2-sol and no actor", laneName(lane), actor, err)
+	}
+	if want := "falling back in seat order to pi/openai/gpt-6.2-sol"; !strings.Contains(stderr.String(), want) {
+		t.Errorf("stderr = %q, want %q", stderr, want)
+	}
+}
+
+// TestBriefRoundActorEmptyFallsBackInSeatLanes: a brief-reviewer seat whose
+// actor has no workstation with quota left reviews the brief on a lane of its
+// own seat lanes, not with no reviewer (D-2634).
+func TestBriefRoundActorEmptyFallsBackInSeatLanes(t *testing.T) {
+	a, l, _ := orderEnv(t, []string{"pi", "claude"}, actorEmptyQuota, nil)
+	p := config.Project{TestCmd: "true", Actors: emptyActor, Seats: map[string]config.SeatOverride{"brief-reviewer": {Actor: "Ann", Lanes: testOrder}}}
+	req := flow.Request{Title: "One", Prompt: "work", Harness: "codex", Model: "w1", ReviewerSeat: "code-reviewer"}
+	got, err := a.briefLane(context.Background(), l, p, req)
+	if err != nil || laneName(got.BriefReviewer) != "pi/openai/gpt-6.2-sol" {
+		t.Fatalf("briefLane = %s, %v; want pi/openai/gpt-6.2-sol", laneName(got.BriefReviewer), err)
+	}
+}
+
+// TestActorEmptyRoleSeatKeepsRefusal: the writer role's actor with no
+// workstation with quota left is still refused, never filled from the roster.
+func TestActorEmptyRoleSeatKeepsRefusal(t *testing.T) {
+	a, l, _ := orderEnv(t, []string{"pi", "claude", "codex"}, actorEmptyQuota, nil)
+	roster := []config.Lane{{Harness: "codex", Model: "r1"}}
+	p := config.Project{TestCmd: "true", Actors: emptyActor, Roster: roster, Seats: map[string]config.SeatOverride{"code-writer": {Actor: "Ann"}}}
+	got, _, err := a.fillLaneFallback(context.Background(), l, p, flow.Lane{}, "code-writer", "", roster, roster, "", nil)
+	if err == nil || !strings.Contains(err.Error(), `actor "Ann"`) {
+		t.Fatalf("fillLaneFallback = %s, %v; want the actor's refusal", laneName(got), err)
+	}
+}

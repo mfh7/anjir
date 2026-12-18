@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
@@ -229,6 +230,36 @@ func (a *App) givenLane(ctx context.Context, l *ledger.Ledger, p config.Project,
 		a.fallbackNotice(fmt.Sprintf("quota: %s has %d percent left, under its ask line %d; falling back in %s order to %s", laneName(lane), reading.Percent, under.Line, a.fallbackList(), laneName(picked)))
 	}
 	return flow.Lane{Harness: picked.Harness, Model: picked.Model, Effort: picked.Effort}, true, nil
+}
+
+// actorFallback is the lane a seat outside the writer and reviewer roles takes
+// when no workstation of its actor passes the quota check (tried): the first
+// lane of fallback, its own lanes, that passes (D-2634). A role seat, or one
+// with no lane left, keeps the actor's error err.
+func (a *App) actorFallback(ctx context.Context, l *ledger.Ledger, p config.Project, seat string, tried, fallback []config.Lane, claudeHome string, err error) (flow.Lane, error) {
+	if p.IsRoleSeat(seat, config.RoleWriter) || p.IsRoleSeat(seat, config.RoleReviewer) {
+		return flow.Lane{}, err
+	}
+	var rest []config.Lane
+	for _, c := range fallback {
+		if !slices.ContainsFunc(tried, func(t config.Lane) bool { return t.Harness == c.Harness && t.Model == c.Model }) {
+			rest = append(rest, c)
+		}
+	}
+	if rest = a.dropOffLanes(p, rest); len(rest) == 0 {
+		return flow.Lane{}, err
+	}
+	picked, perr := a.pickLane(ctx, l, p, rest, claudeHome)
+	if perr != nil {
+		var ue, fe *quota.UnderError
+		if errors.As(err, &ue) && errors.As(perr, &fe) {
+			return flow.Lane{}, &quota.UnderError{Lanes: append(slices.Clone(ue.Lanes), fe.Lanes...)}
+		}
+		return flow.Lane{}, err
+	}
+	lane := flow.Lane{Harness: picked.Harness, Model: picked.Model, Effort: picked.Effort}
+	a.fallbackNotice(fmt.Sprintf("quota: no workstation of seat %s's actor passes its quota check; falling back in %s order to %s", seat, a.fallbackList(), laneName(lane)))
+	return lane, nil
 }
 
 // fallbackNotice prints one fallback line and sends the run's one desktop

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -331,5 +332,131 @@ func TestDocReviewerAltsKeepSeatOrder(t *testing.T) {
 	want := []flow.Lane{{Harness: "claude", Model: "m-a"}, {Harness: "pi", Model: "m-b"}, {Harness: "claude", Model: "m-c"}}
 	if err != nil || !slices.Equal(alts, want) {
 		t.Fatalf("reviewerAlts = %+v, %v; want %+v", alts, err, want)
+	}
+}
+
+// TestBriefWriterFallsBackInSeatLanes: the brief writer picks its lane in its
+// own seat lanes, and its own lane with no quota left falls back in them, never
+// the roster (D-2634).
+func TestBriefWriterFallsBackInSeatLanes(t *testing.T) {
+	roster := []config.Lane{{Harness: "codex", Model: "r1"}}
+	for _, tc := range []struct {
+		name   string
+		seat   config.SeatOverride
+		stderr string
+	}{
+		{name: "no lane of its own", seat: config.SeatOverride{Lanes: testOrder}, stderr: "skipped lane: pi/openai/gpt-6.2-sol"},
+		{name: "own lane with no quota", seat: config.SeatOverride{Harness: "pi", Model: "openai/gpt-6.2-sol", Lanes: testOrder},
+			stderr: "quota: pi/openai/gpt-6.2-sol has 0 percent left; falling back in seat order to claude/opus"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, l, stderr := orderEnv(t, []string{"pi", "claude", "codex"}, orderQuota{"pi/openai/gpt-6.2-sol": 0}, nil)
+			p := config.Project{TestCmd: "true", Roster: roster, Seats: map[string]config.SeatOverride{"brief-writer": tc.seat}}
+			lane, _, err := a.briefWriterLane(context.Background(), l, p)
+			if err != nil || laneName(lane) != "claude/opus" {
+				t.Fatalf("briefWriterLane = %s, %v; want claude/opus", laneName(lane), err)
+			}
+			if !strings.Contains(stderr.String(), tc.stderr) {
+				t.Errorf("stderr = %q, want %q", stderr, tc.stderr)
+			}
+		})
+	}
+}
+
+// TestBriefRoundOwnLaneJudgedBySeatRules: the brief-reviewer seat's own lane,
+// from its project table or its settings, is judged by that seat's models list
+// and by the not_during windows: a lane they leave out refuses the run.
+func TestBriefRoundOwnLaneJudgedBySeatRules(t *testing.T) {
+	models := []string{"openai/gpt-6.2-sol", "opus"}
+	outside := "seat brief-reviewer takes only the models openai/gpt-6.2-sol, opus; the lane gives claude/m-x"
+	// A window around noon at an offset where it is noon now.
+	utc := time.Now().UTC()
+	off := (12*60-(utc.Hour()*60+utc.Minute())+1440+720)%1440 - 720
+	sign := "+"
+	if off < 0 {
+		sign, off = "-", -off
+	}
+	window := fmt.Sprintf("Sun-Sat 11:00-13:00 %s%02d:%02d", sign, off/60, off%60)
+	for _, tc := range []struct {
+		name     string
+		seat     config.SeatOverride
+		settings map[string]string
+		off      map[string]config.ModelOverride
+		want     string
+	}{
+		{name: "project table", seat: config.SeatOverride{Harness: "claude", Model: "m-x", Models: models, Lanes: testOrder}, want: outside},
+		{name: "settings", seat: config.SeatOverride{Models: models, Lanes: testOrder},
+			settings: map[string]string{"seat.brief-reviewer.harness": "claude", "seat.brief-reviewer.model": "m-x"}, want: outside},
+		{name: "not_during window", seat: config.SeatOverride{Harness: "claude", Model: "opus", Models: models, Lanes: testOrder},
+			off: map[string]config.ModelOverride{"opus": {NotDuring: []string{window}}}, want: "model opus is not used during " + window},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, l, _ := orderEnv(t, []string{"pi", "claude", "codex"}, nil, tc.settings)
+			p := config.Project{TestCmd: "true", Seats: map[string]config.SeatOverride{"brief-reviewer": tc.seat}, Models: tc.off}
+			req := flow.Request{Title: "Two", Prompt: "work", Harness: "codex", Model: "w1", Tier: flow.TierReviewed}
+			got, err := a.briefLane(context.Background(), l, p, req)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("briefLane = %+v, %v; want the error %q", got.BriefReviewer, err, tc.want)
+			}
+		})
+	}
+}
+
+// TestBriefFlagsHarnessOnlyDefaultKeepsAlts: a one-shot run's reviewer flags
+// name the brief round's whole lane, so the brief-reviewer seat's own default
+// of only a harness does not narrow its alternatives to that harness.
+func TestBriefFlagsHarnessOnlyDefaultKeepsAlts(t *testing.T) {
+	a, l, _ := orderEnv(t, []string{"pi", "claude", "codex"}, nil, map[string]string{"seat.brief-reviewer.harness": "claude"})
+	a.opts.Decision = "D-1"
+	p := config.Project{TestCmd: "true", Roster: []config.Lane{{Harness: "codex", Model: "r1"}}, Seats: withLanes(nil, "brief-reviewer")}
+	req := flow.Request{Title: "One", Prompt: "work", Tier: flow.TierOneShot, Reviewer: flow.Lane{Harness: "pi", Model: "openai/gpt-6.2-sol"}}
+	got, err := a.resolveRequest(context.Background(), l, p, req)
+	if err != nil {
+		t.Fatalf("resolveRequest: %v", err)
+	}
+	if got, err = a.briefLane(context.Background(), l, p, got); err != nil {
+		t.Fatalf("briefLane: %v", err)
+	}
+	want := []flow.Lane{{Harness: "claude", Model: "opus"}, {Harness: "pi", Model: "zai/glm-5.3"}}
+	if laneName(got.BriefReviewer) != "pi/openai/gpt-6.2-sol" || !slices.Equal(got.BriefAlts, want) {
+		t.Fatalf("BriefReviewer %s, BriefAlts %+v; want pi/openai/gpt-6.2-sol and %+v", laneName(got.BriefReviewer), got.BriefAlts, want)
+	}
+}
+
+// TestBriefFixedSkipsUnusedSeatLane: a valid --brief-fixed run has no brief
+// round, so a brief-reviewer lane its seat's rules refuse does not refuse it;
+// an invalid --brief-fixed is still refused, and a spec run, whose children
+// take that lane, is still judged (D-2634).
+func TestBriefFixedSkipsUnusedSeatLane(t *testing.T) {
+	a, l, _ := orderEnv(t, []string{"pi", "claude", "codex"}, nil, nil)
+	seat := config.SeatOverride{Harness: "claude", Model: "m-x", Models: []string{"opus"}, Lanes: testOrder}
+	p := config.Project{TestCmd: "true", Seats: map[string]config.SeatOverride{"brief-reviewer": seat}}
+	stopped := func(verdict string) string {
+		id, err := l.NewTask("Brief", flow.TierReviewed, "")
+		if err == nil {
+			err = l.SetStatus(id, "stopped")
+		}
+		if err == nil && verdict != "" {
+			err = l.AddEvent(id, "verdict", verdict)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	fixed, unblocked := stopped("brief: blocking: no timeout named"), stopped("")
+	req := flow.Request{Title: "Fixed", Prompt: "patched", Harness: "codex", Model: "w1", Tier: flow.TierReviewed, BriefFixed: fixed}
+	got, err := a.briefLane(context.Background(), l, p, req)
+	if err != nil || got.BriefReviewer != (flow.Lane{}) || got.Supersedes != fixed {
+		t.Fatalf("briefLane = %+v, %q, %v; want no brief lane and the link to %s", got.BriefReviewer, got.Supersedes, err, fixed)
+	}
+	req.BriefFixed = unblocked
+	if _, err := a.briefLane(context.Background(), l, p, req); err == nil || !strings.Contains(err.Error(), `has no "brief: blocking" verdict`) {
+		t.Fatalf("briefLane error = %v, want the --brief-fixed refusal", err)
+	}
+	req.BriefFixed, req.Tier = fixed, flow.TierSpec
+	want := "seat brief-reviewer takes only the models opus; the lane gives claude/m-x"
+	if _, err := a.briefLane(context.Background(), l, p, req); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("briefLane error = %v, want %q", err, want)
 	}
 }

@@ -160,6 +160,21 @@ func (a *App) seatCandidates(ctx context.Context, l *ledger.Ledger, p config.Pro
 	return out, nil
 }
 
+// handLane fills a seat's lane outside a run: a seat outside the roles in its
+// own lanes, never on writer's model (D-2634); a role seat as before.
+func (a *App) handLane(ctx context.Context, l *ledger.Ledger, p config.Project, seat config.Seat, given flow.Lane, writer *flow.Lane, none func() error) (flow.Lane, string, error) {
+	if seat.Name == p.Role(config.RoleWriter) || seat.Name == p.Role(config.RoleReviewer) {
+		return a.fillLaneWithActor(ctx, l, p, given, seat.Name, "", nil, none)
+	}
+	sl, err := a.seatCandidates(ctx, l, p, seat, "", "", given, nil, writer, time.Now(), "")
+	if err != nil {
+		return given, "", err
+	}
+	return a.fillFrom(true, func() (flow.Lane, string, error) {
+		return a.fillLaneFallback(ctx, l, p, withPreset(given, sl.preset), seat.Name, "", sl.lanes, sl.lanes, "", sl.none)
+	})
+}
+
 // lateReasons adds a reason for each entry that passed the snapshot: fillLane
 // reaches the refusal with them only when its own not_during check, a moment
 // later, dropped them all.

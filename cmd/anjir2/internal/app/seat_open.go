@@ -68,13 +68,25 @@ func (a *App) SeatOpen(ctx context.Context, repo string, req SeatOpenRequest) er
 		}
 		stored = &r
 	}
-	lane, actor, err := a.fillLaneWithActor(ctx, l, p, flow.Lane{Harness: req.Harness, Model: req.Model, Effort: req.Effort}, seat.Name, "", nil, func() error {
-		return fmt.Errorf("seat open: seat %q has no harness; set seat.%s.harness or add a roster lane", seat.Name, seat.Name)
+	writer := lastWriterRun(l, req.Task, writerSeat)
+	// A reviewing seat outside the reviewer role picks and falls back in its own
+	// lanes, never on the task writer's model (D-2634).
+	var skip *flow.Lane
+	if writer != nil && seat.Does == config.DoesReview {
+		skip = &flow.Lane{Harness: writer.Harness, Model: writer.Model}
+	}
+	lane, actor, err := a.handLane(ctx, l, p, seat, flow.Lane{Harness: req.Harness, Model: req.Model, Effort: req.Effort}, skip, func() error {
+		return fmt.Errorf("seat open: seat %q has no lane: pass --harness and --model with --decision D-n, set seat.%s.harness, or set harness under [seats.%s] in .anjir2/project.toml", seat.Name, seat.Name, seat.Name)
 	})
 	if err != nil {
 		return err
 	}
-	writer := lastWriterRun(l, req.Task, writerSeat)
+	if err := checkSeatModels(p, seat.Name, lane); err != nil {
+		return err
+	}
+	if err := checkModelTime(p, lane, time.Now()); err != nil {
+		return err
+	}
 	overrides := seatOpenOverrides(req)
 	table, err := a.harnessTable()
 	if err != nil {

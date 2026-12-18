@@ -105,18 +105,19 @@ func (a *App) BriefWrite(ctx context.Context, repo string, req briefwrite.Reques
 	return nil
 }
 
-// briefWriterLane resolves the brief-writer seat's own lane the way
-// fillLaneWithActor resolves any seat (docs/design.md §2): the
-// seat.brief-writer.* settings, then the seat's actor, then [seats.brief-writer]
-// for every field still empty; with no actor, the settings and then the seat
-// file. The roster is never a lane fallback, which would put the brief on the
-// writer's cheap lane; an empty effort still takes the effort of a roster lane
-// with the same harness and model, as for every seat. A lane with no model is
-// refused, so the harness's default model never writes the brief. The seat's
-// models list, the not_during windows and the lane's quota apply as for any
-// seat.
+// briefWriterLane resolves the brief-writer seat's own lane (docs/design.md
+// §2): the seat.brief-writer.* settings, then the seat's actor, then
+// [seats.brief-writer] for every field still empty. With no lane of its own the
+// seat takes the first available entry of its lanes, and a lane with no quota
+// left falls back in those lanes (handLane, D-2634). The roster is never a lane
+// fallback, which would put the brief on the writer's cheap lane; an empty
+// effort still takes the effort of a roster lane with the same harness and
+// model, as for every seat. A lane with no model is refused, so the harness's
+// default model never writes the brief. The seat's models list, the
+// not_during windows and the lane's quota apply as for any seat.
 func (a *App) briefWriterLane(ctx context.Context, l *ledger.Ledger, p config.Project) (flow.Lane, string, error) {
-	lane, actor, err := a.fillLaneWithActor(ctx, l, p, flow.Lane{}, briefWriterSeat, "", nil, func() error {
+	seat, _ := p.Seat(briefWriterSeat)
+	lane, actor, err := a.handLane(ctx, l, p, seat, flow.Lane{}, nil, func() error {
 		return errors.New("brief write: the brief-writer seat has no lane: set one with anjir2 set seat.brief-writer.harness <name> and anjir2 set seat.brief-writer.model <model>, or with harness and model under [seats.brief-writer] in .anjir2/project.toml")
 	})
 	if err != nil {

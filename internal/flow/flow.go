@@ -190,7 +190,7 @@ type Request struct {
 	// BriefReviewer is the lane of the brief review; empty means no reviewer on another model.
 	BriefReviewer Lane
 	// BriefAlts are the brief round's alternative lanes, in pick order: the
-	// rest of the brief-reviewer seat's built-in order. A brief round never
+	// rest of the brief-reviewer seat's lanes in .anjir2/project.toml. A brief round never
 	// takes the reviewer's alternatives. Empty means no alternative.
 	BriefAlts []Lane
 	// BriefFixed names the stopped task whose brief gaps this run answers.
