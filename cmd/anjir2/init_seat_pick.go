@@ -64,9 +64,10 @@ func initPickRoles(ctx context.Context, ap *app.App, repo string, choices []app.
 // initLaneSeats lists, in SeatNames order, the seats that read their own
 // [seats.<name>] lanes and have no lanes key there: every seat but the writer
 // and reviewer roles, which keep the roster, unless such a seat also fills
-// the spec role, whose lane falls back in its seat's lanes. An explicit
-// lanes = [] is a choice and is not listed. A project file that cannot be
-// read gives no seat and the reason.
+// the spec role, whose lane falls back in its seat's lanes. A plan seat
+// whose lane nothing reads (config.Project.PlanLaneUnread) is not listed. An
+// explicit lanes = [] is a choice and is not listed. A project file that
+// cannot be read gives no seat and the reason.
 func initLaneSeats(repo string) ([]string, error) {
 	p, _, err := config.LoadForRead(repo)
 	if err != nil {
@@ -75,7 +76,7 @@ func initLaneSeats(repo string) ([]string, error) {
 	var names []string
 	for _, name := range p.SeatNames() {
 		roster := p.IsRoleSeat(name, config.RoleWriter) || p.IsRoleSeat(name, config.RoleReviewer)
-		if !p.HasSeatLanesKey(name) && (!roster || p.IsRoleSeat(name, config.RoleSpec)) {
+		if !p.HasSeatLanesKey(name) && !p.PlanLaneUnread(name) && (!roster || p.IsRoleSeat(name, config.RoleSpec)) {
 			names = append(names, name)
 		}
 	}

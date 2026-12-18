@@ -62,7 +62,7 @@ func runLaneLines(t *testing.T, repo string) string {
 // the harnesses found and their models, one lane at a time until Esc, and
 // writes the picks in order under [seats.<name>]. A seat with no pick, and
 // every seat once the input ends, gets no entry and its later line; a seat
-// with lanes is not asked.
+// with lanes, and the plan-only plan-writer, are not asked.
 func TestInitPickSeatLanes(t *testing.T) {
 	down, enter, esc := term.Input{Key: term.KeyDown}, term.Input{Key: term.KeyEnter}, term.Input{Key: term.KeyEsc}
 	t.Run("ordered picks", func(t *testing.T) {
@@ -76,14 +76,13 @@ func TestInitPickSeatLanes(t *testing.T) {
 			"Manager seat lane 2: pick a harness",
 			"pi/openai/gpt-6.2-sol is already a lane of seat manager\n",
 			`[seats.manager] lanes = [{ harness = "pi", model = "openai/gpt-6.2-sol" }, { harness = "claude", model = "sonnet" }]` + "\n",
-			laneLater("plan-writer") + "\n",
 			laneLater("brief-writer") + "\n",
 		} {
 			if !strings.Contains(out, want) {
 				t.Errorf("output lacks %q:\n%q", want, out)
 			}
 		}
-		for _, not := range []string{"Code-writer seat", "Spec-writer seat lane", laneLater("spec-writer"), laneLater("code-writer"), laneLater("code-reviewer")} {
+		for _, not := range []string{"Code-writer seat", "Spec-writer seat lane", "Plan-writer seat lane", laneLater("plan-writer"), laneLater("spec-writer"), laneLater("code-writer"), laneLater("code-reviewer")} {
 			if strings.Contains(out, not) {
 				t.Errorf("output holds %q:\n%q", not, out)
 			}
@@ -122,18 +121,18 @@ func TestInitPickSeatLanes(t *testing.T) {
 }
 
 // TestInitSeatLaneLinesWithoutTerminal: an init that asks nothing writes no
-// lanes and prints the later line of each seat without lanes, since anjir2 set
-// stores no lanes list.
+// lanes and prints the later line of each seat without lanes but the
+// plan-only plan-writer, since anjir2 set stores no lanes list.
 func TestInitSeatLaneLinesWithoutTerminal(t *testing.T) {
 	repo, path := laneSeatRepo(t)
 	before, _ := os.ReadFile(path)
 	out := runLaneLines(t, repo)
-	for _, seat := range []string{"manager", "plan-writer", "architect", "doc-writer", "doc-reviewer", "brief-reviewer", "brief-writer"} {
+	for _, seat := range []string{"manager", "architect", "doc-writer", "doc-reviewer", "brief-reviewer", "brief-writer"} {
 		if !strings.Contains(out, laneLater(seat)+"\n") {
 			t.Errorf("output lacks the line of %s:\n%s", seat, out)
 		}
 	}
-	if strings.Contains(out, laneLater("spec-writer")) || strings.Contains(out, "pick a harness") {
+	if strings.Contains(out, laneLater("spec-writer")) || strings.Contains(out, laneLater("plan-writer")) || strings.Contains(out, "pick a harness") {
 		t.Errorf("output asks or names a seat with lanes:\n%s", out)
 	}
 	if after, _ := os.ReadFile(path); string(after) != string(before) {
@@ -167,14 +166,35 @@ func TestInitSeatLanesEmptyListKept(t *testing.T) {
 	appendProject(t, path, "\n[seats.manager]\nlanes = []\n")
 	before, _ := os.ReadFile(path)
 	out, err := runSeatPick(t, repo)
-	if err != nil || strings.Contains(out, "Manager seat lane") || strings.Contains(out, laneLater("manager")) || !strings.Contains(out, laneLater("plan-writer")) {
+	if err != nil || strings.Contains(out, "Manager seat lane") || strings.Contains(out, laneLater("manager")) || !strings.Contains(out, laneLater("architect")) {
 		t.Errorf("init = %v; want manager neither asked nor named:\n%q", err, out)
 	}
 	out = runLaneLines(t, repo)
-	if strings.Contains(out, laneLater("manager")) || !strings.Contains(out, laneLater("plan-writer")) {
+	if strings.Contains(out, laneLater("manager")) || !strings.Contains(out, laneLater("architect")) {
 		t.Errorf("want no manager line:\n%s", out)
 	}
 	if after, _ := os.ReadFile(path); string(after) != string(before) {
 		t.Errorf("project.toml changed:\n%s", after)
+	}
+}
+
+// TestInitSeatLanesPlanOnlySkipped: the plan phase runs on the spec seat's
+// lane (flow.Request.SpecLane), so no run reads a plan-only seat's lanes.
+func TestInitSeatLanesPlanOnlySkipped(t *testing.T) {
+	esc := term.Input{Key: term.KeyEsc}
+	for _, c := range []struct{ plan, skipped, asked string }{
+		{"manager", "manager", "plan-writer"},
+		{"doc-writer", "", "doc-writer"},
+	} {
+		repo, path := laneSeatRepo(t, esc)
+		appendProject(t, path, "\n[roles]\nplan = \""+c.plan+"\"\n")
+		out, err := runSeatPick(t, repo)
+		if err != nil || !strings.Contains(out, capitalize(c.asked)+" seat lane 1") || c.skipped != "" && strings.Contains(out, capitalize(c.skipped)+" seat lane") {
+			t.Errorf("plan = %s: init = %v; want %s asked and %q not:\n%q", c.plan, err, c.asked, c.skipped, out)
+		}
+		out = runLaneLines(t, repo)
+		if !strings.Contains(out, laneLater(c.asked)) || c.skipped != "" && strings.Contains(out, laneLater(c.skipped)) {
+			t.Errorf("plan = %s: want the %s line and no %q line:\n%s", c.plan, c.asked, c.skipped, out)
+		}
 	}
 }
