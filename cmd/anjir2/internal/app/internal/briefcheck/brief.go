@@ -53,12 +53,6 @@ func splitLines(text []byte) []string {
 	return strings.Split(string(text), "\n")
 }
 
-// isFence reports whether line opens or closes a fenced code block: its
-// whitespace-stripped form starts with three backticks.
-func isFence(line string) bool {
-	return strings.HasPrefix(strings.TrimSpace(line), "```")
-}
-
 // checkContract checks the five contract sections: each heading is a whole
 // line outside fenced blocks, and each holds at least one non-blank line before
 // the next `## ` heading. A heading repeated outside fences uses its first
@@ -66,14 +60,13 @@ func isFence(line string) bool {
 func checkContract(lines []string) []Line {
 	headingAt := make(map[int]bool)
 	first := make(map[string]int)
-	inFence := false
+	var f fence
 	for i, raw := range lines {
 		line := strings.TrimSuffix(raw, "\r")
-		if isFence(line) {
-			inFence = !inFence
+		if f.step(line) {
 			continue
 		}
-		if inFence {
+		if f.open {
 			continue
 		}
 		if strings.HasPrefix(line, "## ") {
@@ -126,14 +119,13 @@ func checkProse(lines []string) []Line {
 // prose, and an unclosed block runs to the end of the text.
 func countProse(lines []string) int {
 	n := 0
-	inFence := false
+	var f fence
 	for _, raw := range lines {
 		line := strings.TrimSuffix(raw, "\r")
-		if isFence(line) {
-			inFence = !inFence
+		if f.step(line) {
 			continue
 		}
-		if inFence || strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
+		if f.open || strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
 		n++

@@ -16,15 +16,14 @@ const (
 // a section, and a repeated heading uses its first occurrence, as checkContract
 // reads them. The bool reports whether the heading was found.
 func sectionLines(lines []string, heading string) ([]string, bool) {
-	inFence := false
+	var f fence
 	start := -1
 	for i, raw := range lines {
 		line := strings.TrimSuffix(raw, "\r")
-		if isFence(line) {
-			inFence = !inFence
+		if f.step(line) {
 			continue
 		}
-		if inFence {
+		if f.open {
 			continue
 		}
 		if line == heading {
@@ -36,15 +35,14 @@ func sectionLines(lines []string, heading string) ([]string, bool) {
 		return nil, false
 	}
 	var out []string
-	inFence = false
+	f = fence{}
 	for _, raw := range lines[start+1:] {
 		line := strings.TrimSuffix(raw, "\r")
-		if isFence(line) {
-			inFence = !inFence
+		if f.step(line) {
 			out = append(out, line)
 			continue
 		}
-		if !inFence && strings.HasPrefix(line, "## ") {
+		if !f.open && strings.HasPrefix(line, "## ") {
 			break
 		}
 		out = append(out, line)
@@ -61,13 +59,12 @@ func NewTests(text []byte) map[string]bool {
 	if !ok {
 		return out
 	}
-	inFence := false
+	var f fence
 	for _, line := range lines {
-		if isFence(line) {
-			inFence = !inFence
+		if f.step(line) {
 			continue
 		}
-		if inFence {
+		if f.open {
 			continue
 		}
 		if name, ok := newDeclaration(line); ok {
@@ -130,21 +127,13 @@ func AcceptanceNames(text []byte, required []string) []string {
 		seen[name] = true
 		out = append(out, name)
 	}
-	inFence := false
-	skipFence := false
+	var f fence
 	for _, line := range section {
-		if isFence(line) {
-			if !inFence {
-				inFence = true
-				skipFence = isDiffFence(line)
-			} else {
-				inFence = false
-				skipFence = false
-			}
+		if f.step(line) {
 			continue
 		}
-		if inFence {
-			if !skipFence {
+		if f.open {
+			if !f.diff {
 				addNamesFrom(line, add)
 			}
 			continue
@@ -154,16 +143,6 @@ func AcceptanceNames(text []byte, required []string) []string {
 		}
 	}
 	return out
-}
-
-// isDiffFence reports whether a fence line names a diff or patch block, whose
-// body is not a command.
-func isDiffFence(line string) bool {
-	rest := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "```"))
-	if i := strings.IndexFunc(rest, unicode.IsSpace); i >= 0 {
-		rest = rest[:i]
-	}
-	return rest == "diff" || rest == "patch"
 }
 
 // backtickSpans returns the contents of the backtick spans of one line.

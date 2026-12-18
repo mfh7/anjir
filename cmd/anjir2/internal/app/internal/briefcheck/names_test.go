@@ -156,6 +156,63 @@ func TestAcceptanceNamesSkipsDiffBlocks(t *testing.T) {
 	}
 }
 
+// TestNewTestsDiffFence: a diff block ends only on a diff close, so a space
+// close inside it and the lines after it declare nothing. A plain block still
+// closes on an indented close.
+func TestNewTestsDiffFence(t *testing.T) {
+	text := []byte("## Required tests\n\n" +
+		"```diff\n" +
+		" ```\n" +
+		"- TestInDiff (new)\n" +
+		"## Other\n" +
+		"```\n" +
+		"- TestAfter (new)\n")
+	got := NewTests(text)
+	if !got["TestAfter"] {
+		t.Errorf("NewTests lacks TestAfter: %v", got)
+	}
+	for _, notWant := range []string{"TestInDiff"} {
+		if got[notWant] {
+			t.Errorf("NewTests declares %q inside the diff block: %v", notWant, got)
+		}
+	}
+
+	plain := []byte("## Required tests\n\n" +
+		"```text\n" +
+		"- TestInText (new)\n" +
+		"  ```\n" +
+		"- TestAfterPlain (new)\n")
+	gotPlain := NewTests(plain)
+	if !gotPlain["TestAfterPlain"] {
+		t.Errorf("NewTests lacks TestAfterPlain after an indented close: %v", gotPlain)
+	}
+	if gotPlain["TestInText"] {
+		t.Errorf("NewTests declares TestInText from the text block: %v", gotPlain)
+	}
+}
+
+// TestAcceptanceNamesDiffFence: a diff block ends only on a diff close, so a
+// space close inside it leaves the block open and its lines add no name. An sh
+// block still closes on an indented close.
+func TestAcceptanceNamesDiffFence(t *testing.T) {
+	text := []byte("## Acceptance\n\n" +
+		"```diff\n" +
+		" ```\n" +
+		"+func TestInDiff() {}\n" +
+		"## Other\n" +
+		"```\n\n" +
+		"`go test -run TestAfter`\n\n" +
+		"```sh\n" +
+		"go test -run TestInSh\n" +
+		"  ```\n\n" +
+		"`go test -run TestAfterSh`\n")
+	got := AcceptanceNames(text, nil)
+	want := []string{"TestAfter", "TestInSh", "TestAfterSh"}
+	if !slices.Equal(got, want) {
+		t.Errorf("AcceptanceNames = %q, want %q", got, want)
+	}
+}
+
 // TestAcceptanceNamesSkipsRequired: names in the required list are skipped,
 // while a launch line in the text is read like any other span.
 func TestAcceptanceNamesSkipsRequired(t *testing.T) {

@@ -99,6 +99,45 @@ func TestCheckProse(t *testing.T) {
 	}
 }
 
+// TestCheckContractDiffFence: a diff or patch block closes only on a diff
+// close, so a diff context line holding three backticks and a `## Scope`
+// heading stay inside the block and the five contract sections still hold.
+func TestCheckContractDiffFence(t *testing.T) {
+	for _, opener := range []string{"```diff", "```patch"} {
+		t.Run(opener, func(t *testing.T) {
+			text := strings.Replace(contractSections,
+				"## Goal\n\nDeliver the thing.\n",
+				"## Goal\n\nDeliver the thing.\n\n"+opener+"\n ```\n## Scope\nx\n```\n", 1)
+			got := checkContract(splitLines([]byte(text)))
+			want := []Line{{Tag: tagOK, Text: "contract: 5 sections"}}
+			if !slices.Equal(got, want) {
+				t.Errorf("checkContract = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// TestCountProseDiffFence: a diff block keeps its lines out of the prose count
+// until a diff close, while a block opened with an empty info string still
+// closes on a space close.
+func TestCountProseDiffFence(t *testing.T) {
+	for _, tc := range []struct {
+		name, text string
+		want       []Line
+	}{
+		{"diff block with space close", "one\n```diff\n ```\n" + strings.Repeat("+inside\n", 50) + "```\ntwo\n",
+			[]Line{{Tag: tagOK, Text: "prose: 2 lines"}}},
+		{"plain block with space close", "one\n```\ninside\n ```\ntwo\n",
+			[]Line{{Tag: tagOK, Text: "prose: 2 lines"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := checkProse(splitLines([]byte(tc.text))); !slices.Equal(got, tc.want) {
+				t.Errorf("checkProse = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestCheckOrdersContractFirst: Check reports the contract line first and the
 // prose line second, before the launch line.
 func TestCheckOrdersContractFirst(t *testing.T) {
