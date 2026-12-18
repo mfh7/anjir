@@ -297,6 +297,90 @@ func TestCheckScopeWarnsOpenLineRange(t *testing.T) {
 	}
 }
 
+// TestCheckScopeCommaListNoWarning: a --scope or --new comma list is checked
+// part by part, and an empty part is skipped.
+func TestCheckScopeCommaListNoWarning(t *testing.T) {
+	repo := scopeCheckRepo(t, map[string]string{"internal/app/app.go": "package app\n"}, "")
+	task := "--scope internal/app/app.go,internal/app/x.go --new internal/app/x.go,,"
+	warnings, err := CheckScope(repo, task, []string{"internal/app/app.go", "internal/app/x.go"}, []string{"internal/app/x.go"})
+	if err != nil {
+		t.Fatalf("CheckScope: %v", err)
+	}
+	if len(warnings) != 0 {
+		t.Errorf("warnings = %v, want none", warnings)
+	}
+}
+
+// TestCheckScopeCommaListOneMissing: a missing part of a comma list gets its
+// own warning.
+func TestCheckScopeCommaListOneMissing(t *testing.T) {
+	repo := scopeCheckRepo(t, map[string]string{"internal/app/app.go": "package app\n"}, "")
+	warnings, err := CheckScope(repo, "read internal/app/app.go,internal/app/gone.go", []string{"internal/app"}, nil)
+	if err != nil {
+		t.Fatalf("CheckScope: %v", err)
+	}
+	want := "scope: the task names internal/app/gone.go, which does not exist and is not in --new"
+	if len(warnings) != 1 || warnings[0] != want {
+		t.Errorf("warnings = %v, want [%q]", warnings, want)
+	}
+}
+
+// TestCheckScopeEqualsFormNoWarning: --scope= and --new= carry the same comma
+// list, and the whole flag word may sit in backticks.
+func TestCheckScopeEqualsFormNoWarning(t *testing.T) {
+	repo := scopeCheckRepo(t, map[string]string{"internal/app/app.go": "package app\n"}, "")
+	task := "`--scope=internal/app/app.go,internal/app/x.go` --new=internal/app/x.go,,"
+	warnings, err := CheckScope(repo, task, []string{"internal/app/app.go", "internal/app/x.go"}, []string{"internal/app/x.go"})
+	if err != nil {
+		t.Fatalf("CheckScope: %v", err)
+	}
+	if len(warnings) != 0 {
+		t.Errorf("warnings = %v, want none", warnings)
+	}
+}
+
+// TestCheckScopeEqualsFormFirstMissing: each accepted flag prefix names the
+// first part of its comma list, bare or backticked.
+func TestCheckScopeEqualsFormFirstMissing(t *testing.T) {
+	repo := scopeCheckRepo(t, map[string]string{"internal/app/app.go": "package app\n"}, "")
+	want := "scope: the task names internal/app/gone.go, which does not exist and is not in --new"
+	for _, prefix := range []string{"--scope=", "-scope=", "--new=", "-new="} {
+		for _, form := range []struct {
+			name string
+			word string
+		}{
+			{"bare", prefix + "internal/app/gone.go,internal/app/app.go"},
+			{"backticked", "`" + prefix + "internal/app/gone.go,internal/app/app.go`"},
+		} {
+			t.Run(prefix+"/"+form.name, func(t *testing.T) {
+				warnings, err := CheckScope(repo, form.word, []string{"internal/app"}, nil)
+				if err != nil {
+					t.Fatalf("CheckScope: %v", err)
+				}
+				if len(warnings) != 1 || warnings[0] != want {
+					t.Errorf("warnings = %v, want [%q]", warnings, want)
+				}
+			})
+		}
+	}
+}
+
+// TestCheckScopeOtherFlagWordUnchanged: a flag other than --scope or --new
+// stays one whole word, so its comma list is never split.
+func TestCheckScopeOtherFlagWordUnchanged(t *testing.T) {
+	repo := scopeCheckRepo(t, map[string]string{"internal/app/app.go": "package app\n"}, "")
+	flag := "--require-tests=internal/app/gone.go,internal/app/b.go"
+	for _, task := range []string{flag, "`" + flag + "`"} {
+		warnings, err := CheckScope(repo, task, []string{"internal/app"}, nil)
+		if err != nil {
+			t.Fatalf("CheckScope: %v", err)
+		}
+		if len(warnings) != 0 {
+			t.Errorf("task %q: warnings = %v, want none", task, warnings)
+		}
+	}
+}
+
 func TestCheckScopeNoScope(t *testing.T) {
 	repo := scopeCheckRepo(t, map[string]string{"internal/app/app.go": "package app\n"}, "")
 	warnings, err := CheckScope(repo, "change internal/missing/x.go", nil, nil)

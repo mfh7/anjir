@@ -130,19 +130,21 @@ func scopeNamedPathWarnings(repo, task string, scope, newPaths []string) []strin
 	seen := map[string]bool{}
 	var out []string
 	for _, word := range strings.Fields(task) {
-		p := scopeCleanWord(word)
-		if p == "" || seen[p] || !strings.Contains(p, "/") {
-			continue
-		}
-		if !top[strings.SplitN(p, "/", 2)[0]] {
-			continue
-		}
-		seen[p] = true
-		switch exists := scopePathExists(repo, p); {
-		case exists && !scopeIn(scope, p):
-			out = append(out, fmt.Sprintf("scope: the task names %s, outside --scope (fine if only read)", p))
-		case !exists && !scopeUnder(newPaths, p):
-			out = append(out, fmt.Sprintf("scope: the task names %s, which does not exist and is not in --new", p))
+		for _, part := range scopeTaskParts(word) {
+			p := scopeCleanWord(part)
+			if p == "" || seen[p] || !strings.Contains(p, "/") {
+				continue
+			}
+			if !top[strings.SplitN(p, "/", 2)[0]] {
+				continue
+			}
+			seen[p] = true
+			switch exists := scopePathExists(repo, p); {
+			case exists && !scopeIn(scope, p):
+				out = append(out, fmt.Sprintf("scope: the task names %s, outside --scope (fine if only read)", p))
+			case !exists && !scopeUnder(newPaths, p):
+				out = append(out, fmt.Sprintf("scope: the task names %s, which does not exist and is not in --new", p))
+			}
 		}
 	}
 	if len(out) > scopeMaxWarningLines {
@@ -150,6 +152,23 @@ func scopeNamedPathWarnings(repo, task string, scope, newPaths []string) []strin
 		out = append(out[:scopeMaxWarningLines], fmt.Sprintf("(+%d more)", rest))
 	}
 	return out
+}
+
+// scopeTaskParts splits one task word into the path parts the named-path scan
+// checks. A --scope or --new flag in any accepted form yields its comma list;
+// any other word that starts with a dash stays whole, so a flag listing paths
+// is never comma-split; every other word splits on commas.
+func scopeTaskParts(word string) []string {
+	probe := strings.TrimLeft(word, "`\"'([{")
+	for _, prefix := range []string{"--scope=", "-scope=", "--new=", "-new="} {
+		if rest, ok := strings.CutPrefix(probe, prefix); ok {
+			return strings.Split(rest, ",")
+		}
+	}
+	if strings.HasPrefix(probe, "-") {
+		return []string{word}
+	}
+	return strings.Split(word, ",")
 }
 
 // scopeTopDirs is the set of top-level directory names in the repository.
