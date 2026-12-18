@@ -72,7 +72,8 @@ func TestPromptNewMode(t *testing.T) {
 		"'/opt/anjir2' report T-1143 -",
 		"do not commit; do not push; do not merge",
 		"write only the draft path; change nothing in the worktree",
-		"## Brief questions", "## Gap checks", "anjir2 run", "--scope", "--require-tests", "## Pins",
+		"## Goal", "## Behaviour and boundaries", "## Scope", "## Required tests", "## Acceptance",
+		"anjir2 run", "--scope", "--require-tests", "## Pins",
 		"## Failure modes", "case, input, result and test", "## Size", "Estimate: N changed lines",
 	} {
 		if !strings.Contains(p, want) {
@@ -120,7 +121,7 @@ func TestPromptOrder(t *testing.T) {
 	p := build(t, s, task, rules)
 	parts := []string{
 		s.Profile, s.TextRule, rules, task.ID, task.Note,
-		"## Brief questions", "'/opt/anjir2' report T-1143 -",
+		"## Goal", "'/opt/anjir2' report T-1143 -",
 		"do not commit", "write only the draft path",
 	}
 	at := 0
@@ -130,6 +131,15 @@ func TestPromptOrder(t *testing.T) {
 			t.Fatalf("%q is not in the prompt after offset %d:\n%s", part, at, p)
 		}
 		at += i + len(part)
+	}
+}
+
+func TestPromptNoOldSections(t *testing.T) {
+	p := build(t, testSeat(), testTask(), "")
+	for _, notWant := range []string{"## Brief questions", "## Gap checks"} {
+		if strings.Contains(p, notWant) {
+			t.Errorf("prompt holds old heading %q:\n%s", notWant, p)
+		}
 	}
 }
 

@@ -75,7 +75,8 @@ func BriefCheck(repo string, text []byte, parse func(args []string) (BriefLaunch
 	if err != nil {
 		return rep, err
 	}
-	rep.Lines = append(rep.Lines, briefTests(repo, l, p)...)
+	newTests := briefcheck.NewTests(text)
+	rep.Lines = append(rep.Lines, briefTests(repo, l, newTests, p)...)
 	rep.Lines = append(rep.Lines, textcheck.Pins(text, l, briefPinRepo(repo, p))...)
 	rep.Lines = append(rep.Lines, briefDiffForm(repo, text, l, p)...)
 	rep.Lines = append(rep.Lines, runcheck.Runs(text, l, runcheck.Repo{
@@ -250,7 +251,7 @@ func isRepoDir(repo, rel string) bool {
 
 // briefTests checks the required tests: the project's [required_tests] section,
 // then each name against the repository's test files.
-func briefTests(repo string, l BriefLaunch, p config.Project) []briefcheck.Line {
+func briefTests(repo string, l BriefLaunch, newTests map[string]bool, p config.Project) []briefcheck.Line {
 	if len(l.RequiredTests) == 0 {
 		return []briefcheck.Line{{Tag: briefcheck.TagSkip, Text: "tests: no --require-tests"}}
 	}
@@ -258,7 +259,7 @@ func briefTests(repo string, l BriefLaunch, p config.Project) []briefcheck.Line 
 	if err := flow.CheckRequiredTestsSection(p, l.RequiredTests); err != nil {
 		out = append(out, briefcheck.Line{Tag: briefcheck.TagFail, Text: err.Error()})
 	}
-	return append(out, flagcheck.Tests(l, flagcheck.Repo{
+	return append(out, flagcheck.Tests(l, newTests, flagcheck.Repo{
 		Grep:   func(name string) ([]string, error) { return gitx.Grep(repo, name, p) },
 		IsTest: p.IsTest,
 		IsDir: func(rel string) bool {

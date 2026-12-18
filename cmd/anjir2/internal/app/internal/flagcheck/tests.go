@@ -26,18 +26,19 @@ const maxTestCandidates = 3
 
 // Tests checks each required test name against the repository's test files, in
 // the launch's order. A name held by a test file inside --scope is a pass; one
-// held only outside is a warning; one no test file holds is a pass when a --new
-// or --scope path can hold a new test, and a finding when none can.
-func Tests(l briefcheck.Launch, r Repo) []briefcheck.Line {
+// held only outside is a warning; one no test file holds is a finding unless the
+// brief's Required tests section declares it new, in which case a --new or
+// --scope path can hold it.
+func Tests(l briefcheck.Launch, newTests map[string]bool, r Repo) []briefcheck.Line {
 	var out []briefcheck.Line
 	for _, name := range l.RequiredTests {
-		out = append(out, testLine(name, l, r)...)
+		out = append(out, testLine(name, l, newTests, r)...)
 	}
 	return out
 }
 
 // testLine is the one check of one required test name.
-func testLine(name string, l briefcheck.Launch, r Repo) []briefcheck.Line {
+func testLine(name string, l briefcheck.Launch, newTests map[string]bool, r Repo) []briefcheck.Line {
 	files, err := r.Grep(name)
 	if err != nil {
 		return []briefcheck.Line{{Tag: briefcheck.TagFail, Text: "tests: grep failed: " + err.Error()}}
@@ -60,6 +61,10 @@ func testLine(name string, l briefcheck.Launch, r Repo) []briefcheck.Line {
 	if len(tests) > 0 {
 		return []briefcheck.Line{{Tag: briefcheck.TagWarn, Text: fmt.Sprintf(
 			"tests: %s is in %s, outside --scope (fine if it runs unchanged)", name, tests[0])}}
+	}
+	if !newTests[name] {
+		return []briefcheck.Line{{Tag: briefcheck.TagFail, Text: fmt.Sprintf(
+			"tests: %s is in no test file and \"## Required tests\" does not declare it new", name)}}
 	}
 	candidates := testCandidates(l, r)
 	if len(candidates) == 0 {

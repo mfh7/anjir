@@ -79,8 +79,8 @@ func Build(seat Seat, task Task, rules string) (string, error) {
 	}
 	b.WriteString("\n\n## The brief's shape\n\n")
 	b.WriteString("Write the sections and answers `anjir2 brief check` reads:\n\n")
-	b.WriteString("- a \"## Brief questions\" section that answers the brief questions 1 to 10, one line each;\n")
-	b.WriteString("- a \"## Gap checks\" section that answers 1 to 5: contract, boundaries, reach, ripple and pins;\n")
+	b.WriteString("- the five sections `anjir2 brief check` requires, each with text: \"## Goal\", ")
+	b.WriteString("\"## Behaviour and boundaries\", \"## Scope\", \"## Required tests\" and \"## Acceptance\";\n")
 	b.WriteString("- exactly one `anjir2 run` line, carrying its --scope and --require-tests flags, which ")
 	b.WriteString("`anjir2 brief check` reads before the launch;\n")
 	b.WriteString("- a \"## Failure modes\" table with the columns case, input, result and test, one row for ")
