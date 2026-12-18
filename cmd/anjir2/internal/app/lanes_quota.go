@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
@@ -160,14 +159,7 @@ func continueStageHome(l *ledger.Ledger, p config.Project, stored flow.Request, 
 // left an *quota.UnderError is returned as it is; any other refusal names the
 // seat's lanes to add.
 func (a *App) specQuota(ctx context.Context, l *ledger.Ledger, p config.Project, spec, worker flow.Lane, specSeat string) (flow.Lane, error) {
-	seat, _ := p.Seat(specSeat)
-	var candidates []config.Lane
-	for _, lane := range lanekeys.OtherLanes(seat.Order, worker) {
-		if checkSeatModels(p, specSeat, lane) != nil {
-			continue
-		}
-		candidates = append(candidates, lane)
-	}
+	candidates := specFallbacks(p, specSeat, worker)
 	picked, _, err := a.fillFrom(true, func() (flow.Lane, string, error) {
 		lane, _, err := a.givenLane(ctx, l, p, spec, candidates, "")
 		return lane, "", err
@@ -241,10 +233,11 @@ func (a *App) givenLane(ctx context.Context, l *ledger.Ledger, p config.Project,
 
 // actorFallback is the lane a seat outside the writer and reviewer roles takes
 // when no workstation of its actor passes the quota check (tried): the first
-// lane of fallback, its own lanes, that passes (D-2634). A role seat, or one
-// with no lane left, keeps the actor's error err.
-func (a *App) actorFallback(ctx context.Context, l *ledger.Ledger, p config.Project, seat string, tried, fallback []config.Lane, claudeHome string, err error) (flow.Lane, error) {
-	if p.IsRoleSeat(seat, config.RoleWriter) || p.IsRoleSeat(seat, config.RoleReviewer) {
+// lane of fallback, its own lanes, that passes (D-2634). A role seat, unless
+// seatOnly (the spec lane, whose seat may also fill a role), or one with no
+// lane left, keeps the actor's error err.
+func (a *App) actorFallback(ctx context.Context, l *ledger.Ledger, p config.Project, seat string, tried, fallback []config.Lane, claudeHome string, err error, seatOnly bool) (flow.Lane, error) {
+	if !seatOnly && (p.IsRoleSeat(seat, config.RoleWriter) || p.IsRoleSeat(seat, config.RoleReviewer)) {
 		return flow.Lane{}, err
 	}
 	var rest []config.Lane

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mfh7/anjir/v2/assets"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
@@ -376,6 +377,110 @@ func TestSpecQuotaRefusedLogin(t *testing.T) {
 			var ue *quota.UnderError
 			if !errors.As(err, &ue) || !ue.AllEmpty() || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "add a lane") {
 				t.Fatalf("specQuota = %s, %v; want an all-empty UnderError naming %q without the cure", laneName(got), err, tc.want)
+			}
+		})
+	}
+}
+
+// specActor is the actor the spec actor tests name in seat.spec-writer.actor.
+var specActor = config.Actor{Name: "Sule", Model: "sol", Effort: "max", Workstations: []string{"codex", "pi"}}
+
+// TestSpecResolveActorSetting: seat.spec-writer.actor is the spec seat's own
+// lane source, read as every other seat's actor is: the seat.spec-writer.*
+// settings win field by field, then the actor's model and its first
+// workstation that passes the quota check (D-2634 a, D-2648).
+func TestSpecResolveActorSetting(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		settings [][2]string
+		want     flow.Lane
+	}{
+		{name: "actor only", want: flow.Lane{Harness: "codex", Model: "sol", Effort: "max"}},
+		{name: "model and effort settings win", settings: [][2]string{{"seat.spec-writer.model", "own"}, {"seat.spec-writer.effort", "low"}},
+			want: flow.Lane{Harness: "codex", Model: "own", Effort: "low"}},
+		{name: "harness setting wins", settings: [][2]string{{"seat.spec-writer.harness", "pi"}},
+			want: flow.Lane{Harness: "pi", Model: "sol", Effort: "max"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newSpecResolveEnv(t)
+			e.p.Actors = []config.Actor{specActor}
+			for _, kv := range append([][2]string{{"seat.spec-writer.actor", "Sule"}}, c.settings...) {
+				if err := e.l.SetSetting(kv[0], kv[1]); err != nil {
+					t.Fatalf("SetSetting %s: %v", kv[0], err)
+				}
+			}
+			got, err := e.resolve(t)
+			if err != nil {
+				t.Fatalf("resolveRequest: %v", err)
+			}
+			if got.SpecLane != c.want {
+				t.Fatalf("SpecLane = %+v, want %+v", got.SpecLane, c.want)
+			}
+			if got.Harness != "pi" || got.Model != "m1" || got.Effort != "high" {
+				t.Fatalf("code-writer lane = %s/%s/%s, want pi/m1/high", got.Harness, got.Model, got.Effort)
+			}
+		})
+	}
+}
+
+// TestSpecResolveActorUnknownRefused: a seat.spec-writer.actor that names no
+// actor of the project is refused before anything starts.
+func TestSpecResolveActorUnknownRefused(t *testing.T) {
+	e := newSpecResolveEnv(t)
+	if err := e.l.SetSetting("seat.spec-writer.actor", "Nobody"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.resolve(t); err == nil || !strings.Contains(err.Error(), `unknown actor "Nobody"`) {
+		t.Fatalf("resolveRequest error = %v, want the unknown actor refusal", err)
+	}
+}
+
+// TestSpecActorEmptyFallsBackInSeatLanes: a spec actor with no workstation
+// that passes the quota check falls back only in the spec seat's own lanes,
+// never the roster (D-2634 a).
+func TestSpecActorEmptyFallsBackInSeatLanes(t *testing.T) {
+	a, l, stderr := orderEnv(t, nil, orderQuota{"codex/sol": 0, "pi/sol": 0}, map[string]string{"seat.spec-writer.actor": "Sule"})
+	e := newSpecResolveEnv(t)
+	p := config.Project{TestCmd: "true", Roster: []config.Lane{{Harness: "codex", Model: "r1"}}, Actors: []config.Actor{specActor},
+		Seats: map[string]config.SeatOverride{"spec-writer": {Lanes: []config.SeatLane{{Harness: "claude", Model: "opus"}}}}}
+	got, err := a.resolveRequest(context.Background(), l, p, e.req)
+	if err != nil || laneName(got.SpecLane) != "claude/opus" {
+		t.Fatalf("resolveRequest = %s, %v; want the spec seat lane claude/opus", laneName(got.SpecLane), err)
+	}
+	if want := "falling back in seat order to claude/opus"; !strings.Contains(stderr.String(), want) {
+		t.Errorf("stderr = %q, want %q", stderr, want)
+	}
+}
+
+// TestSpecActorSecondWorkstation: a spec actor whose first workstation has no
+// quota left runs on its second one.
+func TestSpecActorSecondWorkstation(t *testing.T) {
+	a, l, _ := orderEnv(t, nil, orderQuota{"codex/sol": 0}, map[string]string{"seat.spec-writer.actor": "Sule"})
+	e := newSpecResolveEnv(t)
+	p := config.Project{TestCmd: "true", Actors: []config.Actor{specActor}}
+	got, err := a.resolveRequest(context.Background(), l, p, e.req)
+	if want := (flow.Lane{Harness: "pi", Model: "sol", Effort: "max"}); err != nil || got.SpecLane != want {
+		t.Fatalf("resolveRequest = %+v, %v; want %+v", got.SpecLane, err, want)
+	}
+}
+
+// TestSpecActorRoleSeatFallsBackInSeatLanes: when [roles] spec names the
+// seat that also fills the writer or reviewer role, a spec actor with no
+// workstation left still falls back in that seat's own lanes, never the
+// roster (D-2634 a, D-2668).
+func TestSpecActorRoleSeatFallsBackInSeatLanes(t *testing.T) {
+	for _, seat := range []string{"code-writer", "code-reviewer"} {
+		t.Run(seat, func(t *testing.T) {
+			a, l, stderr := orderEnv(t, nil, orderQuota{"codex/sol": 0, "pi/sol": 0}, map[string]string{"seat." + seat + ".actor": "Sule"})
+			e := newSpecResolveEnv(t)
+			p := config.Project{TestCmd: "true", Roster: []config.Lane{{Harness: "codex", Model: "r1"}}, Actors: []config.Actor{specActor},
+				Roles: assets.Roles{Spec: seat}, Seats: map[string]config.SeatOverride{seat: {Lanes: []config.SeatLane{{Harness: "claude", Model: "opus"}}}}}
+			got, err := a.resolveRequest(context.Background(), l, p, e.req)
+			if err != nil || laneName(got.SpecLane) != "claude/opus" {
+				t.Fatalf("resolveRequest = %s, %v; want the seat lane claude/opus", laneName(got.SpecLane), err)
+			}
+			if want := "falling back in seat order to claude/opus"; !strings.Contains(stderr.String(), want) {
+				t.Errorf("stderr = %q, want %q", stderr, want)
 			}
 		})
 	}

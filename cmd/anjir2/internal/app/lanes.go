@@ -79,11 +79,8 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 		specSeat := p.Role(config.RoleSpec)
 		req.SpecProfile = seatProfile(p, specSeat)
 		req.PlanProfile = seatProfile(p, p.Role(config.RolePlan))
-		spec, err := specLane(l, p, worker)
+		spec, err := a.specSeatLane(ctx, l, p, worker, specSeat)
 		if err != nil {
-			return req, err
-		}
-		if spec, err = a.specQuota(ctx, l, p, spec, worker, specSeat); err != nil {
 			return req, err
 		}
 		if err := checkSeatModels(p, specSeat, spec); err != nil {
@@ -331,6 +328,13 @@ func (a *App) fillLaneWithActor(ctx context.Context, l *ledger.Ledger, p config.
 // means the caller has none. claudeHome is the Claude home the lane's pane runs
 // with, "" for a lane with none.
 func (a *App) fillLaneFallback(ctx context.Context, l *ledger.Ledger, p config.Project, lane flow.Lane, seat, tier string, candidates, fallback []config.Lane, claudeHome string, none func() error) (flow.Lane, string, error) {
+	return a.fillSeatLane(ctx, l, p, lane, seat, tier, candidates, fallback, claudeHome, none, false)
+}
+
+// fillSeatLane is fillLaneFallback; seatOnly lets an actor with no workstation
+// left fall back in fallback even when seat also fills the writer or reviewer
+// role (see actorFallback).
+func (a *App) fillSeatLane(ctx context.Context, l *ledger.Ledger, p config.Project, lane flow.Lane, seat, tier string, candidates, fallback []config.Lane, claudeHome string, none func() error, seatOnly bool) (flow.Lane, string, error) {
 	keys := lanekeys.KeysOf(p, seat, tier)
 	// Read the actor from settings first, then from the seat override
 	actorName, err := lanekeys.FromSettings(l, "", keys.Actor)
@@ -397,7 +401,7 @@ func (a *App) fillLaneFallback(ctx context.Context, l *ledger.Ledger, p config.P
 		}
 		picked, err := a.pickLane(ctx, l, p, actorLanes, claudeHome)
 		if err != nil {
-			seatLane, err := a.actorFallback(ctx, l, p, seat, actorLanes, fallback, claudeHome, err)
+			seatLane, err := a.actorFallback(ctx, l, p, seat, actorLanes, fallback, claudeHome, err, seatOnly)
 			if err != nil {
 				return lane, "", fmt.Errorf("actor %q: %w", actor.Name, err)
 			}

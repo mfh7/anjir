@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
@@ -41,4 +42,40 @@ func specLane(l *ledger.Ledger, p config.Project, worker flow.Lane) (flow.Lane, 
 		Model:   lanekeys.FirstSet(model, worker.Model),
 		Effort:  lanekeys.FirstSet(effort, worker.Effort),
 	}, nil
+}
+
+// specSeatLane is the spec phase's lane. Only with seat.<spec seat>.actor set
+// is it filled as an actor seat's lane, falling back only in the spec seat's
+// own lanes (D-2634 a, D-2648); otherwise it is specLane checked by specQuota.
+func (a *App) specSeatLane(ctx context.Context, l *ledger.Ledger, p config.Project, worker flow.Lane, specSeat string) (flow.Lane, error) {
+	actor, err := lanekeys.FromSettings(l, "", lanekeys.KeysOf(p, specSeat, "").Actor)
+	if err != nil {
+		return flow.Lane{}, err
+	}
+	if actor == "" {
+		spec, err := specLane(l, p, worker)
+		if err != nil {
+			return spec, err
+		}
+		return a.specQuota(ctx, l, p, spec, worker, specSeat)
+	}
+	lane, _, err := a.fillFrom(true, func() (flow.Lane, string, error) {
+		return a.fillSeatLane(ctx, l, p, flow.Lane{}, specSeat, "", nil, specFallbacks(p, specSeat, worker), "", func() error {
+			return fmt.Errorf("seat %q has no lane", specSeat)
+		}, true)
+	})
+	return lane, err
+}
+
+// specFallbacks are the lanes a spec lane falls back to: the spec seat's own
+// lanes that its models list takes, never one on the writer's model.
+func specFallbacks(p config.Project, specSeat string, worker flow.Lane) []config.Lane {
+	seat, _ := p.Seat(specSeat)
+	var out []config.Lane
+	for _, lane := range lanekeys.OtherLanes(seat.Order, worker) {
+		if checkSeatModels(p, specSeat, lane) == nil {
+			out = append(out, lane)
+		}
+	}
+	return out
 }
