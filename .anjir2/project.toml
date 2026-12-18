@@ -65,6 +65,11 @@ harness = "claude"
 model = "opus"
 # Sol joins the doc-writer list: the docs are written on Sol (D-1073); gpt-6.2-sol first (D-1394)
 models = ["openai/gpt-6.2-sol", "opus", "kenari/glm-5-3", "openai/gpt-6.1-terra", "openai/gpt-6.1-sol"]
+# Fallback order since SL1 (D-2624)
+lanes = [
+  { harness = "pi", model = "openai/gpt-6.2-sol" },
+  { harness = "claude", model = "opus" },
+]
 
 # Lane of the doc-reviewer seat: the same as the code-reviewer lane, so its model differs
 # from the doc-writer's (opus). GLM 5.3 added as the Sol replacement (D-653).
@@ -73,6 +78,18 @@ harness = "pi"
 model = "openai/gpt-6.2-sol"
 # Opus joins the doc-reviewer list only; the docs are reviewed on Opus (D-1073)
 models = ["openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "kenari/glm-5-3", "opus"]
+# Fallback order since SL1 (D-2624)
+lanes = [
+  { harness = "claude", model = "opus" },
+  { harness = "pi", model = "openai/gpt-6.2-sol" },
+]
+
+# Lane order of every run's brief round since SL1 (D-2624)
+[seats.brief-reviewer]
+lanes = [
+  { harness = "pi", model = "openai/gpt-6.2-sol" },
+  { harness = "claude", model = "opus" },
+]
 
 # The user's language (LANG1, D-370); the seats keep the default English (U-11)
 [language]
