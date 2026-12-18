@@ -504,11 +504,12 @@ func TestContinueUnreadableWarnsOnce(t *testing.T) {
 }
 
 // specQuotaRepo returns a committed repository whose roster holds the spec
-// lane claude/m1 and the fallback omp/m3, with the spec seat on claude/m1 and
-// the App's lane check q.
+// lane claude/m1 and codex/r9, whose spec seat lanes hold the fallback omp/m3,
+// with the spec seat on claude/m1 and the App's lane check q.
 func specQuotaRepo(t *testing.T, percent map[string]int, stderr io.Writer) (*app.App, *fakeHerdr, string) {
 	t.Helper()
-	_, f, repo := rosterRepo(t, "", rosterLane("claude", "m1")+rosterLane("omp", "m3"), stderr)
+	seat := "\n[seats.spec-writer]\nlanes = [{ harness = \"omp\", model = \"m3\" }]\n"
+	_, f, repo := rosterRepo(t, "", rosterLane("claude", "m1")+rosterLane("codex", "r9")+seat, stderr)
 	a := askApp(t, f, stderr, newQuotaRead(percent, nil), "")
 	if err := a.Set(repo, "seat.spec-writer.harness", "claude"); err != nil {
 		t.Fatalf("Set spec harness: %v", err)
@@ -530,8 +531,8 @@ func specRunRequest() flow.Request {
 }
 
 // TestSpecLaneUnderAskLineFallsBack: a spec lane under its ask line falls back
-// in roster order to a lane the spec seat takes, and the stored request keeps
-// the fallback lane.
+// in the spec seat's own lanes, never the roster, and the stored request keeps
+// the fallback lane (D-2634, D-2636).
 func TestSpecLaneUnderAskLineFallsBack(t *testing.T) {
 	testenv.TempDir(t)
 	var stderr bytes.Buffer
@@ -546,7 +547,7 @@ func TestSpecLaneUnderAskLineFallsBack(t *testing.T) {
 	if err == nil {
 		t.Fatal("Run: want the brief round's stop")
 	}
-	want := "quota: claude/m1 has 5 percent left, under its ask line 10; falling back in roster order to omp/m3"
+	want := "quota: claude/m1 has 5 percent left, under its ask line 10; falling back in seat order to omp/m3"
 	if !strings.Contains(stderr.String(), want) {
 		t.Fatalf("stderr = %q, want %q", stderr.String(), want)
 	}

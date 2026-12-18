@@ -1,16 +1,21 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
 	"github.com/mfh7/anjir/v2/internal/config"
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/quota"
 )
 
 // specResolveEnv is a bare App, an open ledger and a project, enough to call
@@ -243,5 +248,135 @@ func TestResolveRequestCarriesWriterClaudeHome(t *testing.T) {
 	}
 	if got.WriterClaudeHome != "/profiles/my home" {
 		t.Fatalf("WriterClaudeHome = %q, want the setting", got.WriterClaudeHome)
+	}
+}
+
+// specQuotaEnv is an App whose quota reads pct percent for the spec lane
+// claude/m1 and 100 for any other, and a project whose roster holds codex/r1
+// and whose spec seat is seat.
+func specQuotaEnv(t *testing.T, pct int, seat config.SeatOverride, models map[string]config.ModelOverride) (*App, *ledger.Ledger, *bytes.Buffer, config.Project) {
+	t.Helper()
+	a, l, stderr := orderEnv(t, nil, orderQuota{"claude/m1": pct}, nil)
+	p := config.Project{TestCmd: "true", Roster: []config.Lane{{Harness: "codex", Model: "r1"}}, Seats: map[string]config.SeatOverride{"spec-writer": seat}, Models: models}
+	return a, l, stderr, p
+}
+
+// TestSpecQuotaFallsBackInSeatLanes: a spec lane with no quota left falls back
+// in the spec seat's own lanes, never the roster, past the lane on the
+// writer's model and past a lane the seat's models list or a not_during
+// window leaves out (D-2634, D-2636).
+func TestSpecQuotaFallsBackInSeatLanes(t *testing.T) {
+	// A window around noon at an offset where it is noon now.
+	utc := time.Now().UTC()
+	off := (12*60-(utc.Hour()*60+utc.Minute())+1440+720)%1440 - 720
+	sign := "+"
+	if off < 0 {
+		sign, off = "-", -off
+	}
+	window := fmt.Sprintf("Sun-Sat 11:00-13:00 %s%02d:%02d", sign, off/60, off%60)
+	lanes := []config.SeatLane{{Harness: "pi", Model: "m2"}, {Harness: "claude", Model: "opus"}, {Harness: "pi", Model: "glm"}}
+	for _, tc := range []struct {
+		name   string
+		seat   config.SeatOverride
+		models map[string]config.ModelOverride
+		want   string
+		stderr string
+	}{
+		{name: "first seat lane", seat: config.SeatOverride{Lanes: lanes}, want: "claude/opus"},
+		{name: "models list", seat: config.SeatOverride{Models: []string{"m1", "glm"}, Lanes: lanes}, want: "pi/glm"},
+		{name: "not_during window", seat: config.SeatOverride{Lanes: lanes}, models: map[string]config.ModelOverride{"opus": {NotDuring: []string{window}}},
+			want: "pi/glm", stderr: "skipped lane: claude/opus: not during " + window},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, l, stderr, p := specQuotaEnv(t, 0, tc.seat, tc.models)
+			got, err := a.specQuota(context.Background(), l, p, flow.Lane{Harness: "claude", Model: "m1"}, flow.Lane{Harness: "pi", Model: "m2"}, "spec-writer")
+			if err != nil || laneName(got) != tc.want {
+				t.Fatalf("specQuota = %s, %v; want %s", laneName(got), err, tc.want)
+			}
+			for _, want := range []string{"quota: claude/m1 has 0 percent left; falling back in seat order to " + tc.want, tc.stderr} {
+				if !strings.Contains(stderr.String(), want) {
+					t.Errorf("stderr = %q, want %q", stderr.String(), want)
+				}
+			}
+		})
+	}
+}
+
+// TestSpecQuotaNoSeatLaneRefuses: a spec lane with no quota left and no spec
+// seat lane to take is refused with the cure in the seat's own lanes, never
+// filled from the roster; one under its ask line keeps the user's question
+// (D-2634, D-2636).
+func TestSpecQuotaNoSeatLaneRefuses(t *testing.T) {
+	const cure = "quota: claude/m1 has 0 percent left and no seat lane to fall back to: add a lane to the lanes of [seats.spec-writer] in .anjir2/project.toml"
+	for _, tc := range []struct {
+		name  string
+		pct   int
+		lanes []config.SeatLane
+		want  string
+	}{
+		{name: "no lanes", want: cure},
+		{name: "only the writer's model", lanes: []config.SeatLane{{Harness: "codex", Model: "m2"}}, want: cure},
+		{name: "under the ask line", pct: 5, want: "claude/m1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, l, _, p := specQuotaEnv(t, tc.pct, config.SeatOverride{Lanes: tc.lanes}, nil)
+			got, err := a.specQuota(context.Background(), l, p, flow.Lane{Harness: "claude", Model: "m1"}, flow.Lane{Harness: "pi", Model: "m2"}, "spec-writer")
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("specQuota = %s, %v; want the error %q", laneName(got), err, tc.want)
+			}
+			var ue *quota.UnderError
+			if under := errors.As(err, &ue); under != (tc.pct > 0) {
+				t.Errorf("error %v: UnderError %v, want %v", err, under, tc.pct > 0)
+			}
+		})
+	}
+}
+
+// TestSpecQuotaEmptySeatLanesKeepUnderError: a spec lane with no quota left
+// whose seat lanes are all at 0 percent too gets the pick's all-empty
+// *quota.UnderError, which asks the user nothing and carries no cure, and the
+// roster is never read (D-2634, D-2636).
+func TestSpecQuotaEmptySeatLanesKeepUnderError(t *testing.T) {
+	_, l, _, p := specQuotaEnv(t, 0, config.SeatOverride{Lanes: []config.SeatLane{{Harness: "pi", Model: "glm"}}}, nil)
+	a, _, _ := orderEnv(t, nil, orderQuota{"claude/m1": 0, "pi/glm": 0}, nil)
+	got, err := a.specQuota(context.Background(), l, p, flow.Lane{Harness: "claude", Model: "m1"}, flow.Lane{Harness: "pi", Model: "m2"}, "spec-writer")
+	var ue *quota.UnderError
+	if !errors.As(err, &ue) || !ue.AllEmpty() || len(ue.Lanes) != 2 {
+		t.Fatalf("specQuota = %s, %v; want an all-empty UnderError for claude/m1 and pi/glm", laneName(got), err)
+	}
+	if strings.Contains(err.Error(), "add a lane") {
+		t.Errorf("error %q carries the cure", err)
+	}
+}
+
+// TestSpecQuotaRefusedLogin: a spec lane whose own login was refused falls
+// back in the spec seat's lanes; with none it gets an all-empty
+// *quota.UnderError, so the run asks the user nothing and the error carries no
+// cure (D-2147, D-2634).
+func TestSpecQuotaRefusedLogin(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		lanes []config.SeatLane
+		want  string
+	}{
+		{name: "seat lane", lanes: []config.SeatLane{{Harness: "pi", Model: "glm"}}, want: "quota: claude/m1: not logged in (HTTP 401); falling back in seat order to pi/glm"},
+		{name: "no seat lane", want: "claude/m1: not logged in (HTTP 401)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, l, _, p := specQuotaEnv(t, 0, config.SeatOverride{Lanes: tc.lanes}, nil)
+			var stderr bytes.Buffer
+			a := New(Opts{Stderr: &stderr, Quota: newQuotaTable(map[string]int{"pi/glm": 100, "codex/r1": 100}, map[string]error{"claude/m1": refusedLogin(401)})})
+			got, err := a.specQuota(context.Background(), l, p, flow.Lane{Harness: "claude", Model: "m1"}, flow.Lane{Harness: "pi", Model: "m2"}, "spec-writer")
+			if tc.lanes != nil {
+				if err != nil || laneName(got) != "pi/glm" || !strings.Contains(stderr.String(), tc.want) {
+					t.Fatalf("specQuota = %s, %v, stderr %q; want pi/glm and %q", laneName(got), err, stderr.String(), tc.want)
+				}
+				return
+			}
+			var ue *quota.UnderError
+			if !errors.As(err, &ue) || !ue.AllEmpty() || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "add a lane") {
+				t.Fatalf("specQuota = %s, %v; want an all-empty UnderError naming %q without the cure", laneName(got), err, tc.want)
+			}
+		})
 	}
 }

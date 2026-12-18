@@ -154,21 +154,28 @@ func continueStageHome(l *ledger.Ledger, p config.Project, stored flow.Request, 
 	return "", nil
 }
 
-// specQuota checks the spec lane before the spec phase starts: a lane at or
-// above its ask line is kept, and one under its line or with no quota left
-// falls back in roster order to a lane the spec seat takes (D-405), with the
-// run's one notice. With no lane left the error is the fallback's own, which
-// the run turns into the user's question. l is the ledger the lane read stores
-// a reset time in.
+// specQuota checks the spec lane before the spec phase starts. A lane under
+// its ask line, with no quota left or with a refused login falls back only in
+// the spec seat's own lanes, never the roster (D-2634, D-2636). With no lane
+// left an *quota.UnderError is returned as it is; any other refusal names the
+// seat's lanes to add.
 func (a *App) specQuota(ctx context.Context, l *ledger.Ledger, p config.Project, spec, worker flow.Lane, specSeat string) (flow.Lane, error) {
+	seat, _ := p.Seat(specSeat)
 	var candidates []config.Lane
-	for _, lane := range lanekeys.OtherLanes(p.Roster, worker) {
+	for _, lane := range lanekeys.OtherLanes(seat.Order, worker) {
 		if checkSeatModels(p, specSeat, lane) != nil {
 			continue
 		}
 		candidates = append(candidates, lane)
 	}
-	picked, _, err := a.givenLane(ctx, l, p, spec, candidates, "")
+	picked, _, err := a.fillFrom(true, func() (flow.Lane, string, error) {
+		lane, _, err := a.givenLane(ctx, l, p, spec, candidates, "")
+		return lane, "", err
+	})
+	var ue *quota.UnderError
+	if err != nil && !errors.As(err, &ue) {
+		return picked, fmt.Errorf("%w: add a lane to the lanes of [seats.%s] in .anjir2/project.toml", err, specSeat)
+	}
 	return picked, err
 }
 
