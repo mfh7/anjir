@@ -152,7 +152,7 @@ Commands:
   wait --until HH:MM "<reason>"   record that the manager waits on purpose until that time: the watchdog holds its manager nudges until then; after it, the watchdog types the reason into the manager pane once, when that pane next waits for input
   handoff write --seat manager|architect   store this session's handoff (text on stdin, at most 16 KiB)
   handoff show --seat manager|architect   print the stored handoff
-  brief check [--review] <file>   check a brief before its launch: Brief questions, Gap checks, its one anjir2 run line, scope, required tests, pins, diff form; exit 1 on a finding
+  brief check [--review] <file>   check a brief before its launch: its five contract sections, prose, its one anjir2 run line, scope, required tests, pins, diff form; exit 1 on a finding
                              --review: when nothing failed, also run the launch line with --brief-only (one brief-reviewer model run) and report its verdict
   brief write --from <file> --out <file> [--detach]   write a new brief on the brief-writer seat's lane, from a design note or facts file
                              --fix <D-n|file> --brief <file> --out <file> [--detach]: one fix round of a brief; --out may equal --brief to rewrite it in place

@@ -21,9 +21,9 @@ const maxEstimateDigits = 9
 
 // SizeEstimate reads N from the first non-blank line after "## Size" when that
 // line starts "Estimate: N changed lines"; ok is false otherwise. The heading
-// is the whole line, with a trailing \r dropped, the same rule
-// isQuestionsHeading uses; a malformed or missing estimate reads as no
-// estimate, which is what a missing section reads as.
+// is the whole line, with a trailing \r dropped, as the contract headings are;
+// a malformed or missing estimate reads as no estimate, which is what a missing
+// section reads as.
 func SizeEstimate(text []byte) (n int, ok bool) {
 	lines := splitLines(text)
 	start := -1

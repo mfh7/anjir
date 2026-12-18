@@ -12,14 +12,26 @@ import (
 	"testing"
 )
 
-// gapChecks is a Gap checks section with its five answers.
-const gapChecks = `## Gap checks
+// gapChecks is the five contract sections, each with a line of text.
+const gapChecks = `## Goal
 
-1 Contract: one
-2 Boundaries: two
-3 Reach: three
-4 Ripple: four
-5 Pins: five
+Deliver the thing.
+
+## Behaviour and boundaries
+
+The rule holds.
+
+## Scope
+
+a.go.
+
+## Required tests
+
+One test.
+
+## Acceptance
+
+The command passes.
 
 `
 
@@ -107,8 +119,8 @@ func TestBriefCheckCleanExitsZero(t *testing.T) {
 	}
 	for _, want := range []string{
 		"brief: " + path + " sha256 ",
-		"ok    questions: 10 answers",
-		"ok    gaps: 5 answers",
+		"ok    contract: 5 sections",
+		"ok    prose: 17 lines",
 		`ok    pins: "package a" is in no test file`,
 		"ok    tmp: no line names a shared temp path",
 		"brief check: no findings, no warnings",
@@ -117,34 +129,118 @@ func TestBriefCheckCleanExitsZero(t *testing.T) {
 			t.Errorf("stdout lacks %q:\n%s", want, out)
 		}
 	}
+	for _, want := range []string{"questions:", "gaps:"} {
+		if strings.Contains(out, want) {
+			t.Errorf("stdout holds %q:\n%s", want, out)
+		}
+	}
 	if errOut != "" {
 		t.Errorf("stderr = %q, want empty", errOut)
 	}
 }
 
-// TestBriefCheckGapsMissing: a brief that passes every other check but has no
-// Gap checks section, or one answer short, exits 1 with one gaps line.
-func TestBriefCheckGapsMissing(t *testing.T) {
-	for _, tc := range []struct {
-		name, from, to, want string
-	}{
-		{"no section", gapChecks, "", `FAIL  gaps: no "## Gap checks" section`},
-		{"answer missing", "4 Ripple: four\n", "", "FAIL  gaps: answer 4 is missing"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			briefRepo(t)
-			path := writeBrief(t, strings.Replace(cleanBriefText(t), tc.from, tc.to, 1))
-			code, out, errOut := executeBoth(t, "brief", "check", path)
-			if code != 1 {
-				t.Fatalf("exit code = %d, want 1\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
-			}
-			for _, want := range []string{tc.want, "ok    questions: 10 answers", "brief check: 1 finding, no warnings"} {
-				if !strings.Contains(out, want) {
-					t.Errorf("stdout lacks %q:\n%s", want, out)
-				}
-			}
-		})
+// TestBriefCheckContractMissing: the clean brief with only its Scope section
+// removed exits 1 and names that one contract heading.
+func TestBriefCheckContractMissing(t *testing.T) {
+	briefRepo(t)
+	text := strings.Replace(cleanBriefText(t), "## Scope\n\na.go.\n\n", "", 1)
+	path := writeBrief(t, text)
+	code, out, errOut := executeBoth(t, "brief", "check", path)
+	if code != 1 {
+		t.Fatalf("exit code = %d, want 1\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
+	want := []string{`contract: no "## Scope" section`}
+	if got := findingLines(out); !slices.Equal(got, want) {
+		t.Fatalf("findings = %q, want %q\nstdout:\n%s", got, want, out)
+	}
+	if !strings.Contains(out, "brief check: 1 finding, no warnings") {
+		t.Errorf("stdout lacks the count:\n%s", out)
+	}
+}
+
+// TestBriefCheckOldSectionsNotRequired: a brief with the five contract
+// sections and neither old section passes; a brief in the old format gets one
+// contract finding for each missing heading and no questions or gaps line.
+func TestBriefCheckOldSectionsNotRequired(t *testing.T) {
+	const launch = `anjir2 run "do it" --scope a.go --decision D-749`
+	const extras = "\n## Size\n\nEstimate: 10 changed lines.\n\n## Pins\n\nnone quoted\n\n" + launch + "\n"
+
+	t.Run("contract sections only", func(t *testing.T) {
+		briefRepo(t)
+		path := writeBrief(t, `## Goal
+
+Do it.
+
+## Behaviour and boundaries
+
+The rule holds.
+
+## Scope
+
+a.go.
+
+## Required tests
+
+One test.
+
+## Acceptance
+
+The command passes.
+`+extras)
+		code, out, errOut := executeBoth(t, "brief", "check", path)
+		if code != 0 {
+			t.Fatalf("exit code = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
+		}
+		for _, want := range []string{"ok    contract: 5 sections", "ok    prose: 8 lines", "brief check: no findings, no warnings"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("stdout lacks %q:\n%s", want, out)
+			}
+		}
+	})
+
+	t.Run("old format", func(t *testing.T) {
+		briefRepo(t)
+		path := writeBrief(t, `## Gap checks
+
+1 Contract: one
+2 Boundaries: two
+3 Reach: three
+4 Ripple: four
+5 Pins: five
+
+## Brief questions
+
+1 Goal: one
+2 Order: two
+3 Errors: three
+4 Change: four
+5 Tests: five
+6 Scope: a.go
+7 Pins: seven
+8 Size: eight
+9 Risks: nine
+10 Acceptance: ten
+`+extras)
+		code, out, errOut := executeBoth(t, "brief", "check", path)
+		if code != 1 {
+			t.Fatalf("exit code = %d, want 1\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
+		}
+		want := []string{
+			`contract: no "## Goal" section`,
+			`contract: no "## Behaviour and boundaries" section`,
+			`contract: no "## Scope" section`,
+			`contract: no "## Required tests" section`,
+			`contract: no "## Acceptance" section`,
+		}
+		if got := findingLines(out); !slices.Equal(got, want) {
+			t.Fatalf("findings = %q, want %q\nstdout:\n%s", got, want, out)
+		}
+		for _, notWant := range []string{"questions:", "gaps:"} {
+			if strings.Contains(out, notWant) {
+				t.Errorf("stdout holds %q:\n%s", notWant, out)
+			}
+		}
+	})
 }
 
 // TestBriefCheckFindingExitsOne: a brief with a finding exits 1 and names it.

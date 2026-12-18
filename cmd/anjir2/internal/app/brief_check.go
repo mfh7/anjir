@@ -36,9 +36,10 @@ type BriefReport = briefcheck.Report
 const BriefMaxBytes = briefcheck.MaxBytes
 
 // BriefCheck runs the mechanical checks of a brief before its launch. The
-// briefcheck package reads the brief's text: the Brief questions and the one
-// anjir2 run line. When that line's flags parsed, the checks that read the
-// repository run here, in the report's order: every flag value named elsewhere
+// briefcheck package reads the brief's text: the five contract sections, the
+// prose count and the one anjir2 run line. When that line's flags parsed, the
+// checks that read the repository run here, in the report's order: every flag
+// value named elsewhere
 // in the brief, run's own scope findings and warnings, the required tests
 // against the project's test files, the quoted texts of the Pins sections
 // against the test files, the acceptance diff form against the base branch, and

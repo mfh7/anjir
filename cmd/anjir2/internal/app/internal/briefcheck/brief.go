@@ -5,41 +5,42 @@ package briefcheck
 
 import (
 	"fmt"
-	"regexp"
-	"strconv"
 	"strings"
 )
 
-// questionsHeading is the heading of the Brief questions section, as the
-// shipped manager skill writes it.
-const questionsHeading = "## Brief questions"
+// goalHeading is the first heading of the contract and the heading that marks
+// a brief of the current format.
+const goalHeading = "## Goal"
 
-// maxQuestion is the highest answer number the section may hold.
-const maxQuestion = 10
+// oldQuestionsHeading is the heading of the earlier brief format. A brief
+// already OK'd under it keeps its gates.
+const oldQuestionsHeading = "## Brief questions"
 
-// gapsHeading is the heading of the Gap checks section, as the shipped
-// architect skill names it (its item 16).
-const gapsHeading = "## Gap checks"
+// contractHeadings are the five headings a brief must hold, each with text,
+// in the order their findings are reported.
+var contractHeadings = []string{
+	goalHeading,
+	"## Behaviour and boundaries",
+	"## Scope",
+	"## Required tests",
+	"## Acceptance",
+}
 
-// maxGap is the number of gap patterns the section answers: contract,
-// boundaries, reach, ripple and pins.
-const maxGap = 5
-
-// answerStart matches the start of an answer: a number of one or two digits,
-// then a space, a dot, a closing paren or a colon.
-var answerStart = regexp.MustCompile(`^(\d{1,2})[ .):]`)
+// proseTarget is the most prose lines a brief may hold before the prose check
+// warns.
+const proseTarget = 40
 
 // Check runs the mechanical checks of a brief and returns the report, the
 // launch the brief's one `anjir2 run` line names, and ok: ok is true only when
 // that line was read whole and its flags parsed, so the checks that read the
 // repository have a line to work with. Those checks run in the app layer, after
-// this one. The lines come in a fixed order: questions, gaps, launch, tmp,
+// this one. The lines come in a fixed order: contract, prose, launch, tmp,
 // scope, tests, pins, acceptance.
 func Check(text []byte, parse Parser) (Report, Launch, bool) {
 	lines := splitLines(text)
 	rep := Report{SHA: sum(text)}
-	rep.Lines = append(rep.Lines, checkQuestions(lines)...)
-	rep.Lines = append(rep.Lines, checkGaps(lines)...)
+	rep.Lines = append(rep.Lines, checkContract(lines)...)
+	rep.Lines = append(rep.Lines, checkProse(lines)...)
 	read, l, ok := readLaunch(lines, parse)
 	rep.Lines = append(rep.Lines, read...)
 	rep.Lines = append(rep.Lines, TmpLines(lines)...)
@@ -52,124 +53,103 @@ func splitLines(text []byte) []string {
 	return strings.Split(string(text), "\n")
 }
 
-// checkQuestions checks the Brief questions section: ten answers, numbered 1
-// to 10, each with text.
-func checkQuestions(lines []string) []Line {
-	return checkSection(lines, questionsHeading, maxQuestion, "questions")
+// isFence reports whether line opens or closes a fenced code block: its
+// whitespace-stripped form starts with three backticks.
+func isFence(line string) bool {
+	return strings.HasPrefix(strings.TrimSpace(line), "```")
 }
 
-// checkGaps checks the Gap checks section: five answers, numbered 1 to 5, each
-// with text, counted as checkQuestions counts the Brief questions.
-func checkGaps(lines []string) []Line {
-	return checkSection(lines, gapsHeading, maxGap, "gaps")
-}
-
-// checkSection checks one numbered section: answers 1 to max, each once and
-// with text. Every line starts with key.
-func checkSection(lines []string, heading string, max int, key string) []Line {
-	answers, found := sectionAnswers(lines, heading)
-	if !found {
-		return []Line{{Tag: tagFail, Text: key + `: no "` + heading + `" section`}}
+// checkContract checks the five contract sections: each heading is a whole
+// line outside fenced blocks, and each holds at least one non-blank line before
+// the next `## ` heading. A heading repeated outside fences uses its first
+// occurrence. When all five hold text, the check is one ok line.
+func checkContract(lines []string) []Line {
+	headingAt := make(map[int]bool)
+	first := make(map[string]int)
+	inFence := false
+	for i, raw := range lines {
+		line := strings.TrimSuffix(raw, "\r")
+		if isFence(line) {
+			inFence = !inFence
+			continue
+		}
+		if inFence {
+			continue
+		}
+		if strings.HasPrefix(line, "## ") {
+			headingAt[i] = true
+			if _, ok := first[line]; !ok {
+				first[line] = i
+			}
+		}
 	}
 	var out []Line
-	seen := map[int]bool{}
-	for _, a := range answers {
-		switch {
-		case a.number < 1 || a.number > max:
-			out = append(out, Line{Tag: tagFail,
-				Text: fmt.Sprintf("%s: answer %d is outside 1..%d", key, a.number, max)})
-		case seen[a.number]:
-			out = append(out, Line{Tag: tagFail,
-				Text: fmt.Sprintf("%s: answer %d is numbered twice", key, a.number)})
+	for _, heading := range contractHeadings {
+		start, ok := first[heading]
+		if !ok {
+			out = append(out, Line{Tag: tagFail, Text: `contract: no "` + heading + `" section`})
+			continue
 		}
-		seen[a.number] = true
-		if strings.TrimSpace(a.text) == "" {
-			out = append(out, Line{Tag: tagFail,
-				Text: fmt.Sprintf("%s: answer %d has no text", key, a.number)})
+		empty := true
+		for i := start + 1; i < len(lines); i++ {
+			if headingAt[i] {
+				break
+			}
+			if strings.TrimSpace(lines[i]) != "" {
+				empty = false
+				break
+			}
 		}
-	}
-	for n := 1; n <= max; n++ {
-		if !seen[n] {
-			out = append(out, Line{Tag: tagFail,
-				Text: fmt.Sprintf("%s: answer %d is missing", key, n)})
+		if empty {
+			out = append(out, Line{Tag: tagFail, Text: `contract: "` + heading + `" section is empty`})
 		}
 	}
 	if len(out) == 0 {
-		return []Line{{Tag: tagOK, Text: fmt.Sprintf("%s: %d answers", key, max)}}
+		return []Line{{Tag: tagOK, Text: "contract: 5 sections"}}
 	}
 	return out
 }
 
-// isQuestionsHeading reports whether line is the heading of the Brief
-// questions section: the whole line, with a trailing \r dropped.
-func isQuestionsHeading(line string) bool {
-	return strings.TrimSuffix(line, "\r") == questionsHeading
+// checkProse counts the prose of a brief: lines outside fenced blocks that are
+// not blank and do not start with `#`. Over the target it is one warning, never
+// a finding.
+func checkProse(lines []string) []Line {
+	n := countProse(lines)
+	if n > proseTarget {
+		return []Line{{Tag: tagWarn, Text: fmt.Sprintf(
+			"prose: %d lines outside code blocks, over the %d-line target", n, proseTarget)}}
+	}
+	return []Line{{Tag: tagOK, Text: fmt.Sprintf("prose: %d lines", n)}}
 }
 
-// IsBrief reports whether text is a brief: some line of it is the Brief
-// questions heading, tested exactly as questionAnswers tests it.
+// countProse counts the prose lines of a brief. Fence lines themselves are not
+// prose, and an unclosed block runs to the end of the text.
+func countProse(lines []string) int {
+	n := 0
+	inFence := false
+	for _, raw := range lines {
+		line := strings.TrimSuffix(raw, "\r")
+		if isFence(line) {
+			inFence = !inFence
+			continue
+		}
+		if inFence || strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		n++
+	}
+	return n
+}
+
+// IsBrief reports whether text is a brief: some line of it is the `## Goal`
+// heading or the earlier `## Brief questions` heading, the whole line with a
+// trailing \r dropped.
 func IsBrief(text string) bool {
 	for _, line := range strings.Split(text, "\n") {
-		if isQuestionsHeading(line) {
+		heading := strings.TrimSuffix(line, "\r")
+		if heading == goalHeading || heading == oldQuestionsHeading {
 			return true
 		}
 	}
 	return false
-}
-
-// questionAnswer is one answer of the section: its number and its text, with
-// the continuation lines joined by a space.
-type questionAnswer struct {
-	number int
-	text   string
-}
-
-// questionAnswers reads the answers of the Brief questions section.
-func questionAnswers(lines []string) ([]questionAnswer, bool) {
-	return sectionAnswers(lines, questionsHeading)
-}
-
-// sectionAnswers reads the answers of the numbered section under heading. The
-// section runs from its heading to the next heading or the end of the file;
-// a line indented by a space or a tab continues the answer above it. found is
-// false when the section is absent. The heading is the whole line, exactly as
-// the shipped skills write it, so an indented or decorated line is not
-// the section; a CRLF file's trailing \r is the line ending, not the heading.
-func sectionAnswers(lines []string, heading string) (answers []questionAnswer, found bool) {
-	start := -1
-	for i, line := range lines {
-		if strings.TrimSuffix(line, "\r") == heading {
-			start = i
-			break
-		}
-	}
-	if start < 0 {
-		return nil, false
-	}
-	var cur *questionAnswer
-	flush := func() {
-		if cur != nil {
-			answers = append(answers, *cur)
-			cur = nil
-		}
-	}
-	for _, line := range lines[start+1:] {
-		if strings.HasPrefix(line, "## ") {
-			break
-		}
-		if m := answerStart.FindStringSubmatch(line); m != nil {
-			flush()
-			n, err := strconv.Atoi(m[1])
-			if err != nil {
-				continue
-			}
-			cur = &questionAnswer{number: n, text: strings.TrimSpace(line[len(m[0]):])}
-			continue
-		}
-		if cur != nil && (strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")) {
-			cur.text = strings.TrimSpace(cur.text + " " + strings.TrimSpace(line))
-		}
-	}
-	flush()
-	return answers, true
 }

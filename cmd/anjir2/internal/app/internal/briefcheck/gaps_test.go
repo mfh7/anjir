@@ -2,79 +2,111 @@ package briefcheck
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
-const gapsSection = `## Gap checks
+// contractSections is a brief body with the five contract sections, each with
+// one line of text. It holds five prose lines.
+const contractSections = `## Goal
 
-1 Contract: one
-2 Boundaries: two
-3 Reach: three
-4 Ripple: four
-5 Pins: five
+Deliver the thing.
+
+## Behaviour and boundaries
+
+The rule holds.
+
+## Scope
+
+a.go.
+
+## Required tests
+
+One test.
+
+## Acceptance
+
+The command passes.
 `
 
-// TestCheckGaps: the Gap checks section is counted as the Brief questions are:
-// answers 1 to 5, each once and with text; any other shape is a gaps line.
-func TestCheckGaps(t *testing.T) {
+// TestCheckContract: the five contract headings are whole lines outside fenced
+// blocks, each with a non-blank line before the next `## ` heading, in any
+// order. A heading inside a fence is no heading, and a repeated heading uses
+// its first occurrence.
+func TestCheckContract(t *testing.T) {
+	crlf := strings.ReplaceAll(contractSections, "\n", "\r\n")
+	fencedScope := strings.Replace(contractSections,
+		"## Scope\n\na.go.\n", "```\n## Scope\n\na.go.\n```\n", 1)
+	repeatedGoal := strings.Replace(contractSections,
+		"## Goal\n\nDeliver the thing.\n", "## Goal\n\n## Goal\n\nDeliver the thing.\n", 1)
 	for _, tc := range []struct {
 		name, text string
 		want       []Line
 	}{
-		{"five answers", gapsSection, []Line{{Tag: tagOK, Text: "gaps: 5 answers"}}},
-		{"no section", questionsSection, []Line{{Tag: tagFail, Text: `gaps: no "## Gap checks" section`}}},
-		{"indented heading", " " + gapsSection, []Line{{Tag: tagFail, Text: `gaps: no "## Gap checks" section`}}},
-		{"answer missing", "## Gap checks\n\n1 a\n2 b\n3 c\n5 e\n", []Line{{Tag: tagFail, Text: "gaps: answer 4 is missing"}}},
-		{"answer 6", gapsSection + "6 extra\n", []Line{{Tag: tagFail, Text: "gaps: answer 6 is outside 1..5"}}},
-		{"numbered twice", gapsSection + "5 again\n", []Line{{Tag: tagFail, Text: "gaps: answer 5 is numbered twice"}}},
-		{"no text", "## Gap checks\n\n1 a\n2 b\n3\n4 d\n5 e\n", []Line{{Tag: tagFail, Text: "gaps: answer 3 is missing"}}},
-		{"empty after colon", "## Gap checks\n\n1 a\n2 b\n3:\n4 d\n5 e\n", []Line{{Tag: tagFail, Text: "gaps: answer 3 has no text"}}},
-		{"section ends at next heading", "## Gap checks\n\n1 a\n2 b\n\n## Size\n\n3 c\n4 d\n5 e\n",
-			[]Line{{Tag: tagFail, Text: "gaps: answer 3 is missing"}, {Tag: tagFail, Text: "gaps: answer 4 is missing"}, {Tag: tagFail, Text: "gaps: answer 5 is missing"}}},
-		{"CRLF", "## Gap checks\r\n\r\n1 a\r\n2 b\r\n3 c\r\n4 d\r\n5 e\r\n", []Line{{Tag: tagOK, Text: "gaps: 5 answers"}}},
+		{"all five", contractSections, []Line{{Tag: tagOK, Text: "contract: 5 sections"}}},
+		{"one missing", strings.Replace(contractSections, "## Acceptance\n\nThe command passes.\n", "", 1),
+			[]Line{{Tag: tagFail, Text: `contract: no "## Acceptance" section`}}},
+		{"one empty", strings.Replace(contractSections, "## Scope\n\na.go.\n", "## Scope\n\n", 1),
+			[]Line{{Tag: tagFail, Text: `contract: "## Scope" section is empty`}}},
+		{"CRLF", crlf, []Line{{Tag: tagOK, Text: "contract: 5 sections"}}},
+		{"indented heading", strings.Replace(contractSections, "## Scope", "  ## Scope", 1),
+			[]Line{{Tag: tagFail, Text: `contract: no "## Scope" section`}}},
+		{"decorated heading", strings.Replace(contractSections, "## Goal", "## Goal:", 1),
+			[]Line{{Tag: tagFail, Text: `contract: no "## Goal" section`}}},
+		{"fenced heading", fencedScope,
+			[]Line{{Tag: tagFail, Text: `contract: no "## Scope" section`}}},
+		{"repeated heading uses first", repeatedGoal,
+			[]Line{{Tag: tagFail, Text: `contract: "## Goal" section is empty`}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := checkGaps(splitLines([]byte(tc.text))); !slices.Equal(got, tc.want) {
-				t.Errorf("checkGaps = %v, want %v", got, tc.want)
+			if got := checkContract(splitLines([]byte(tc.text))); !slices.Equal(got, tc.want) {
+				t.Errorf("checkContract = %v, want %v", got, tc.want)
 			}
 		})
 	}
 }
 
-// TestCheckOrdersGapsAfterQuestions: Check reports the gaps line right after the
-// questions line, before the launch line.
-func TestCheckOrdersGapsAfterQuestions(t *testing.T) {
-	rep, _, _ := Check([]byte(gapsSection+"\n"+questionsSection), nil)
-	if len(rep.Lines) < 3 || rep.Lines[0].Text != "questions: 10 answers" || rep.Lines[1].Text != "gaps: 5 answers" {
-		t.Fatalf("first lines = %v, want questions then gaps", rep.Lines)
-	}
-}
-
-// TestCheckSectionFaultPrecedence: both sections share one counter, so several
-// faults are reported in its order: per answer line, outside the range before
-// numbered twice (an out-of-range number is never also "numbered twice"), then
-// no text on the same line; missing numbers last, ascending.
-func TestCheckSectionFaultPrecedence(t *testing.T) {
+// TestCheckProse: prose is every line outside fenced blocks that is not blank
+// and does not start with `#`. Over 40 lines it is one warning, never a
+// finding.
+func TestCheckProse(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		got  []Line
-		want []Line
+		name, text string
+		want       []Line
 	}{
-		{"gaps: two answers 6", checkGaps(splitLines([]byte(gapsSection + "6 extra\n6 extra\n"))),
-			[]Line{{Tag: tagFail, Text: "gaps: answer 6 is outside 1..5"}, {Tag: tagFail, Text: "gaps: answer 6 is outside 1..5"}}},
-		{"gaps: outside and empty, twice and empty", checkGaps(splitLines([]byte(gapsSection + "6:\n5:\n"))),
-			[]Line{{Tag: tagFail, Text: "gaps: answer 6 is outside 1..5"}, {Tag: tagFail, Text: "gaps: answer 6 has no text"},
-				{Tag: tagFail, Text: "gaps: answer 5 is numbered twice"}, {Tag: tagFail, Text: "gaps: answer 5 has no text"}}},
-		{"gaps: outside, then missing", checkGaps(splitLines([]byte("## Gap checks\n\n1 a\n2 b\n7 g\n"))),
-			[]Line{{Tag: tagFail, Text: "gaps: answer 7 is outside 1..5"}, {Tag: tagFail, Text: "gaps: answer 3 is missing"},
-				{Tag: tagFail, Text: "gaps: answer 4 is missing"}, {Tag: tagFail, Text: "gaps: answer 5 is missing"}}},
-		{"questions: two answers 11", checkQuestions(splitLines([]byte(questionsSection + "11 extra\n11 extra\n"))),
-			[]Line{{Tag: tagFail, Text: "questions: answer 11 is outside 1..10"}, {Tag: tagFail, Text: "questions: answer 11 is outside 1..10"}}},
+		{"40 lines ok", strings.Repeat("line\n", 40),
+			[]Line{{Tag: tagOK, Text: "prose: 40 lines"}}},
+		{"41 lines warn", strings.Repeat("line\n", 41),
+			[]Line{{Tag: tagWarn, Text: "prose: 41 lines outside code blocks, over the 40-line target"}}},
+		{"fenced lines not counted", "one\ntwo\n```\n" + strings.Repeat("inside\n", 50) + "```\nthree\n",
+			[]Line{{Tag: tagOK, Text: "prose: 3 lines"}}},
+		{"heading lines not counted", "one\ntwo\n## Heading\n" + strings.Repeat("# another\n", 45),
+			[]Line{{Tag: tagOK, Text: "prose: 2 lines"}}},
+		{"CRLF", strings.Repeat("line\r\n", 40),
+			[]Line{{Tag: tagOK, Text: "prose: 40 lines"}}},
+		{"inline triple backticks are prose", "one\na ```b``` line\n",
+			[]Line{{Tag: tagOK, Text: "prose: 2 lines"}}},
+		{"indented fence skipped", "  ```\n" + strings.Repeat("inside\n", 50) + "  ```\none\ntwo\n",
+			[]Line{{Tag: tagOK, Text: "prose: 2 lines"}}},
+		{"unclosed fence skipped to EOF", "one\ntwo\n```go\n" + strings.Repeat("inside\n", 50),
+			[]Line{{Tag: tagOK, Text: "prose: 2 lines"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if !slices.Equal(tc.got, tc.want) {
-				t.Errorf("lines = %v, want %v", tc.got, tc.want)
+			if got := checkProse(splitLines([]byte(tc.text))); !slices.Equal(got, tc.want) {
+				t.Errorf("checkProse = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestCheckOrdersContractFirst: Check reports the contract line first and the
+// prose line second, before the launch line.
+func TestCheckOrdersContractFirst(t *testing.T) {
+	rep, _, _ := Check([]byte(contractSections), nil)
+	if len(rep.Lines) < 3 ||
+		rep.Lines[0].Text != "contract: 5 sections" ||
+		rep.Lines[1].Text != "prose: 5 lines" ||
+		rep.Lines[2].Text != "launch: no anjir2 run line" {
+		t.Fatalf("first lines = %v, want contract then prose then launch", rep.Lines)
 	}
 }
