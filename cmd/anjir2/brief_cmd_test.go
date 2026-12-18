@@ -380,7 +380,7 @@ func TestBriefCheckRequireTestsCap(t *testing.T) {
 // TestBriefCheckAcceptanceRequireTestsForms: run's parser reads the
 // --require-tests flag in its space, equals and one-dash forms, and the names
 // it lists are skipped by the acceptance check. The same text inside a
-// --test-cmd value is no flag, so B is still checked and warned.
+// --test-cmd value is no flag, so TestB is still checked and warned.
 func TestBriefCheckAcceptanceRequireTestsForms(t *testing.T) {
 	briefRepo(t)
 	for _, tc := range []struct {
@@ -391,7 +391,7 @@ func TestBriefCheckAcceptanceRequireTestsForms(t *testing.T) {
 		{"space", "--require-tests TestA,TestB", nil},
 		{"equals", "--require-tests=TestA,TestB", nil},
 		{"one dash", "-require-tests TestA,TestB", nil},
-		{"quoted flag value", `--test-cmd "--require-tests=B"`, []string{
+		{"quoted flag value", `--test-cmd "--require-tests=TestB"`, []string{
 			"names: TestA in the acceptance command is in no test file and is not declared new",
 			"names: TestB in the acceptance command is in no test file and is not declared new",
 		}},
