@@ -132,7 +132,11 @@ func initHarnesses(ctx context.Context, ap *app.App, repo string, in *bufio.Read
 			return err
 		}
 	}
-	return ap.OfferSeats(repo, found, in, out, terminal)
+	if err := ap.OfferSeats(repo, found, in, out, terminal); err != nil {
+		return err
+	}
+	initLaneLines(repo, out)
+	return nil
 }
 
 // resultOut is where a foreground run, continue or resume prints its result

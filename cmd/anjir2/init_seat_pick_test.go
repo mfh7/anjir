@@ -129,7 +129,7 @@ func TestInitSeatPicks(t *testing.T) {
 			return run(ctx, name, args...)
 		}
 		out, err := runSeatPick(t, repo)
-		if err != nil || strings.Contains(out, "Code-writer seat") || strings.Contains(out, "seat.code-writer") || !strings.HasSuffix(out, "set seat.code-reviewer.harness pi\nset seat.code-reviewer.model openai/gpt-6.2-sol\n") {
+		if err != nil || strings.Contains(out, "Code-writer seat") || strings.Contains(out, "seat.code-writer") || !strings.Contains(out, "set seat.code-reviewer.harness pi\nset seat.code-reviewer.model openai/gpt-6.2-sol\n") {
 			t.Fatalf("init = %v:\n%q", err, out)
 		}
 		if runs["claude"] != 1 || runs["pi"] != 1 {
