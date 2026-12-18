@@ -89,29 +89,41 @@ func TestManagerSkillNamesDelegate(t *testing.T) {
 	assertHasPhrases(t, "manager", "A decision someone else takes on the user's behalf is recorded --by delegate, with that person's words verbatim; --by user is only for the user's own words.")
 }
 
-// TestArchitectSkillHasDesignChecklist: the architect skill holds the design
-// checklist heading and the first words of its items.
+// TestArchitectSkillHasDesignChecklist: the architect skill holds the five
+// concrete blockers, the design notes and specs checklist and the strict path,
+// and drops the old numbered list.
 func TestArchitectSkillHasDesignChecklist(t *testing.T) {
 	assertHasPhrases(t, "architect",
 		"## Before OK on a design or brief",
-		"1. Every entry path",
-		"2. Every implementer",
-		"3. Every existing test",
-		"4. Every caller",
-		"5. A required test",
-		"6. For every in-memory rebinding",
-		"7. Every required test",
-		"8. Every claim the brief makes",
-		"9. Every OS or shell behaviour",
-		"10. Where a design runs steps in sequence",
-		"12. Script trace: for every required test",
-		"13. Probe: every claim about output",
-		"one input for each error class",
-		"14. Package and requirement pass",
-		"every requirement sentence and every \"every ...\" test rule maps to",
-		"15. Exact diff: a brief that carries an exact diff block names its own absolute path",
-		"shows its `apply:` line as ok",
+		"a read-only judgment",
+		"1. False claim:",
+		"2. Unreachable test:",
+		"3. Missing pin:",
+		"4. Scope gap:",
+		"5. Size cap:",
+		"### Design notes and specs",
+		"1. For every in-memory rebinding, what a restart or a continue restores",
+		"2. Every OS or shell behaviour a design or test relies on",
+		"3. Where a design runs steps in sequence (kill, list, remove, record)",
+		"### Strict path: data, security, migration",
+		"(1) Contract:",
+		"(2) Boundaries:",
+		"(3) Reach:",
+		"(4) Ripple:",
+		"(5) Pins:",
 	)
+	text := skillText(t, "architect")
+	for _, old := range []string{
+		"6. For every in-memory rebinding",
+		"15. Exact diff",
+		"16. Gap checks",
+		"17. Review before OK",
+		"item 17",
+	} {
+		if strings.Contains(text, old) {
+			t.Errorf("architect skill still holds %q", old)
+		}
+	}
 }
 
 // TestScratchRuleIsInWriterAndReviewer: the code writer and the code reviewer
@@ -193,15 +205,35 @@ func TestDocSkillsPhrases(t *testing.T) {
 	assertHasPhrases(t, "doc-reviewer", "A humanizer pass", "Readability for a new reader", "Every claim against the code", "A missing humanizer is blocking", "VERDICT: blocking: humanizer pass not done", "do NOT edit files", "--role reviewer")
 }
 
-// TestBriefQuestionsRuleInManagerAndArchitect: the manager ends every brief
-// with the section, and the architect blocks a brief that lacks it or lacks the
-// upward test trace for a behaviour change.
-func TestBriefQuestionsRuleInManagerAndArchitect(t *testing.T) {
-	assertHasPhrases(t, "manager", "## Brief questions", "[files] tests")
-	assertHasPhrases(t, "architect", "`## Brief questions`")
+// TestBriefContractRuleInManagerAndArchitect: the manager names the five
+// contract sections and the launch line that carries the whole brief text, and
+// neither skill names the old brief sections.
+func TestBriefContractRuleInManagerAndArchitect(t *testing.T) {
+	assertHasPhrases(t, "manager",
+		"`## Goal`",
+		"`## Behaviour and boundaries`",
+		"`## Scope`",
+		"`## Required tests`",
+		"`## Acceptance`",
+		"`## Launch`",
+		"`- TestName (new)`",
+		"[files] tests",
+		"`--new` as a comma list of the scope paths the task creates",
+		"`anjir2 run --detach \"$(cat <absolute path of the brief file>)\"`",
+		"The run takes the whole brief text as its task",
+	)
 	for _, seat := range []string{"manager", "architect"} {
-		if strings.Contains(skillText(t, seat), "_test.go") {
-			t.Errorf("%s skill names _test.go; the text names the project's [files] tests", seat)
+		text := skillText(t, seat)
+		for _, old := range []string{
+			"## Brief questions",
+			"## Gap checks",
+			"ten questions",
+			"ten answers",
+			"_test.go",
+		} {
+			if strings.Contains(text, old) {
+				t.Errorf("%s skill still holds %q", seat, old)
+			}
 		}
 	}
 }

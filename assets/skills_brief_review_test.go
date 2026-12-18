@@ -1,18 +1,52 @@
 package assets
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestManagerSkillBriefReview(t *testing.T) {
 	assertHasPhrases(t, "manager",
-		"`anjir2 brief check --review <file>`",
-		"carries `--decision D-n` of its lanes itself",
-		"The review runs only on a brief with no other finding",
-		"is a warning, not a finding",
-		"An OK review lets a launch of the same brief text skip its own brief round",
-		"A blocking review that stopped its task T-n",
-		"launch it with `--brief-fixed T-n`, which skips the flow's own brief round",
-		"launch it without `--brief-fixed`",
 		"Its `unlisted:` heading line is ok, and the use lines under it are warnings",
-		"`anjir2 brief check [--review] <file>`",
+		"`OK. sha256 <sha256 of the brief file>`",
+		"The OK is the architect's answered decision in the ledger",
+		"where an architect pane is configured",
+		"send the brief file and the brief check output to the architect",
+		"a patched brief needs a new OK",
+		"The flow's brief round at launch is the only review of a brief",
+		"launch it with `--brief-fixed T-n`, which skips the flow's own brief round",
+		"`anjir2 brief check <file>` (check a brief file before its launch)",
 	)
+	text := skillText(t, "manager")
+	for _, old := range []string{
+		"(its item 17)",
+		"one paid review",
+		"`anjir2 brief check [--review] <file>`",
+		"An OK review lets a launch",
+	} {
+		if strings.Contains(text, old) {
+			t.Errorf("manager skill still holds %q", old)
+		}
+	}
+}
+
+func TestArchitectSkillNoBriefReviewRun(t *testing.T) {
+	assertHasPhrases(t, "architect",
+		"you never run `anjir2 run`, `anjir2 brief check --review` or `anjir2 brief check`",
+		"Read the brief check output the manager sends",
+		"OK. sha256 <sha256>",
+		"as an answered decision of yours",
+		"a reply alone is not an OK",
+		"Where the project has an architect pane",
+	)
+	text := skillText(t, "architect")
+	for _, old := range []string{
+		"You may run `anjir2 brief check <brief>`",
+		"The one run you start is the brief-only review",
+		"(item 17) also writes to the ledger",
+	} {
+		if strings.Contains(text, old) {
+			t.Errorf("architect skill still holds %q", old)
+		}
+	}
 }
