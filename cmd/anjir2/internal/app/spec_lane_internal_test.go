@@ -485,3 +485,136 @@ func TestSpecActorRoleSeatFallsBackInSeatLanes(t *testing.T) {
 		})
 	}
 }
+
+// TestSpecResolveFileFields: the [seats.spec-writer] fields are the spec
+// seat's own lane source, between its settings and the code-writer lane
+// (D-2634 a, D-2666).
+func TestSpecResolveFileFields(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		roles    assets.Roles
+		seat     string
+		file     config.SeatOverride
+		settings [][2]string
+		want     flow.Lane
+	}{
+		{name: "all three from the file", file: config.SeatOverride{Harness: "codex", Model: "rev", Effort: "low"},
+			want: flow.Lane{Harness: "codex", Model: "rev", Effort: "low"}},
+		{name: "file model only", file: config.SeatOverride{Model: "fm"},
+			want: flow.Lane{Harness: "pi", Model: "fm", Effort: "high"}},
+		{name: "file effort only", file: config.SeatOverride{Effort: "low"},
+			want: flow.Lane{Harness: "pi", Model: "m1", Effort: "low"}},
+		{name: "settings win over the file", file: config.SeatOverride{Harness: "codex", Model: "rev", Effort: "low"},
+			settings: [][2]string{{"seat.spec-writer.harness", "pi"}, {"seat.spec-writer.model", "own"}, {"seat.spec-writer.effort", "max"}},
+			want:     flow.Lane{Harness: "pi", Model: "own", Effort: "max"}},
+		{name: "file harness with the setting model", file: config.SeatOverride{Harness: "codex"},
+			settings: [][2]string{{"seat.spec-writer.model", "rev"}},
+			want:     flow.Lane{Harness: "codex", Model: "rev", Effort: "high"}},
+		// [roles] spec on the code-writer seat reads that seat's table, the
+		// table its seat.code-writer.* settings already come from.
+		{name: "roles spec on the code-writer seat", roles: assets.Roles{Spec: "code-writer"}, seat: "code-writer",
+			file: config.SeatOverride{Model: "fm"}, want: flow.Lane{Harness: "pi", Model: "fm", Effort: "high"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newSpecResolveEnv(t)
+			seat := lanekeys.FirstSet(c.seat, "spec-writer")
+			e.p.Roles = c.roles
+			e.p.Seats = map[string]config.SeatOverride{seat: c.file}
+			for _, kv := range c.settings {
+				if err := e.l.SetSetting(kv[0], kv[1]); err != nil {
+					t.Fatalf("SetSetting %s: %v", kv[0], err)
+				}
+			}
+			got, err := e.resolve(t)
+			if err != nil {
+				t.Fatalf("resolveRequest: %v", err)
+			}
+			if got.SpecLane != c.want {
+				t.Fatalf("SpecLane = %+v, want %+v", got.SpecLane, c.want)
+			}
+			if got.Harness != "pi" || got.Model != "m1" || got.Effort != "high" {
+				t.Fatalf("code-writer lane = %s/%s/%s, want pi/m1/high", got.Harness, got.Model, got.Effort)
+			}
+		})
+	}
+}
+
+// fileHarnessRefusal resolves a spec seat whose file harness differs from the
+// code-writer's and has no model, and returns the refusal.
+func fileHarnessRefusal(t *testing.T, roles assets.Roles) error {
+	t.Helper()
+	e := newSpecResolveEnv(t)
+	e.p.Roles = roles
+	e.p.Seats = map[string]config.SeatOverride{"spec-writer": {Harness: "codex"}}
+	got, err := e.resolve(t)
+	if err == nil {
+		t.Fatalf("resolveRequest accepted %+v without a spec model", got.SpecLane)
+	}
+	for _, want := range []string{`harness in [seats.spec-writer] is "codex"`, `"pi"`, "set model in [seats.spec-writer] in .anjir2/project.toml"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %q, want it to name %q", err, want)
+		}
+	}
+	return err
+}
+
+func TestSpecResolveFileHarnessNeedsModel(t *testing.T) {
+	fileHarnessRefusal(t, assets.Roles{})
+}
+
+// TestSpecResolveFileHarnessSharedPlanSeat: when [roles] spec and plan name
+// the same seat, seat.<seat>.model is refused (checkSeatSetting), so the
+// refusal names only the file's model key as its cure.
+func TestSpecResolveFileHarnessSharedPlanSeat(t *testing.T) {
+	err := fileHarnessRefusal(t, assets.Roles{Spec: "spec-writer", Plan: "spec-writer"})
+	if strings.Contains(err.Error(), "anjir2 set") {
+		t.Errorf("error = %q, want no anjir2 set cure", err)
+	}
+}
+
+// TestSpecResolveFileActor: setting over file, as TestRunActorSettingWinsOverFile
+// pins for the code-writer.
+func TestSpecResolveFileActor(t *testing.T) {
+	opick := config.Actor{Name: "Opick", Model: "opus", Workstations: []string{"claude"}}
+	for _, c := range []struct {
+		name    string
+		setting string
+		want    flow.Lane
+	}{
+		{name: "file actor", want: flow.Lane{Harness: "claude", Model: "opus", Effort: "high"}},
+		{name: "setting wins over the file", setting: "Sule", want: flow.Lane{Harness: "codex", Model: "sol", Effort: "max"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newSpecResolveEnv(t)
+			e.p.Actors = []config.Actor{specActor, opick}
+			e.p.Seats = map[string]config.SeatOverride{"spec-writer": {Actor: "Opick", Effort: "high"}}
+			if c.setting != "" {
+				if err := e.l.SetSetting("seat.spec-writer.actor", c.setting); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := e.resolve(t)
+			if err != nil {
+				t.Fatalf("resolveRequest: %v", err)
+			}
+			if got.SpecLane != c.want {
+				t.Fatalf("SpecLane = %+v, want %+v", got.SpecLane, c.want)
+			}
+		})
+	}
+}
+
+// TestSpecFileActorEmptyFallsBackInSeatLanes: D-2634 a for a file actor.
+func TestSpecFileActorEmptyFallsBackInSeatLanes(t *testing.T) {
+	a, l, stderr := orderEnv(t, nil, orderQuota{"codex/sol": 0, "pi/sol": 0}, nil)
+	e := newSpecResolveEnv(t)
+	p := config.Project{TestCmd: "true", Roster: []config.Lane{{Harness: "codex", Model: "r1"}}, Actors: []config.Actor{specActor},
+		Seats: map[string]config.SeatOverride{"spec-writer": {Actor: "Sule", Lanes: []config.SeatLane{{Harness: "claude", Model: "opus"}}}}}
+	got, err := a.resolveRequest(context.Background(), l, p, e.req)
+	if err != nil || laneName(got.SpecLane) != "claude/opus" {
+		t.Fatalf("resolveRequest = %s, %v; want the spec seat lane claude/opus", laneName(got.SpecLane), err)
+	}
+	if want := "falling back in seat order to claude/opus"; !strings.Contains(stderr.String(), want) {
+		t.Errorf("stderr = %q, want %q", stderr, want)
+	}
+}
