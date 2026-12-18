@@ -66,8 +66,8 @@ func TestReviewerAltsActorBackedSeatLane(t *testing.T) {
 var (
 	solRev   = flow.Lane{Harness: "pi", Model: "openai/gpt-6.1-sol"}
 	opusLane = config.Lane{Harness: "claude", Model: "opus"}
-	glmLane  = config.Lane{Harness: "pi", Model: "zai/glm-5.3", Effort: "medium"}
-	flashLn  = config.Lane{Harness: "pi", Model: "zai/glm-5.3-flash", Effort: "low"}
+	glmLane  = config.Lane{Harness: "pi", Model: "kenari/glm-5-3", Effort: "medium"}
+	flashLn  = config.Lane{Harness: "pi", Model: "kenari/glm-5-3-flash", Effort: "low"}
 )
 
 // altNames lists alts as harness/model.
@@ -84,7 +84,7 @@ func TestReviewerAltsAnthropicWriterPutsAnthropicLast(t *testing.T) {
 	e.req.Harness, e.req.Model = "claude", "sonnet"
 	e.req.Reviewer = solRev
 	e.p.Roster = []config.Lane{opusLane, glmLane}
-	if got, want := altNames(altsOf(t, e)), []string{"pi/zai/glm-5.3", "claude/opus"}; !slices.Equal(got, want) {
+	if got, want := altNames(altsOf(t, e)), []string{"pi/kenari/glm-5-3", "claude/opus"}; !slices.Equal(got, want) {
 		t.Fatalf("alts = %v, want %v", got, want)
 	}
 }
@@ -94,7 +94,7 @@ func TestReviewerAltsNonAnthropicWriterKeepsOrder(t *testing.T) {
 	e.req.Harness, e.req.Model = "pi", "deepseek/deepseek-v4"
 	e.req.Reviewer = solRev
 	e.p.Roster = []config.Lane{opusLane, glmLane, flashLn}
-	if got, want := altNames(altsOf(t, e)), []string{"claude/opus", "pi/zai/glm-5.3", "pi/zai/glm-5.3-flash"}; !slices.Equal(got, want) {
+	if got, want := altNames(altsOf(t, e)), []string{"claude/opus", "pi/kenari/glm-5-3", "pi/kenari/glm-5-3-flash"}; !slices.Equal(got, want) {
 		t.Fatalf("alts = %v, want %v", got, want)
 	}
 }
@@ -104,8 +104,8 @@ func TestReviewerAltsSeatModelsExcludeFlash(t *testing.T) {
 	e.req.Harness, e.req.Model = "claude", "sonnet"
 	e.req.Reviewer = solRev
 	e.p.Roster = []config.Lane{opusLane, glmLane, flashLn}
-	e.p.Seats = map[string]config.SeatOverride{"code-reviewer": {Models: []string{"openai/gpt-6.1-sol", "opus", "zai/glm-5.3"}}}
-	if got, want := altNames(altsOf(t, e)), []string{"pi/zai/glm-5.3", "claude/opus"}; !slices.Equal(got, want) {
+	e.p.Seats = map[string]config.SeatOverride{"code-reviewer": {Models: []string{"openai/gpt-6.1-sol", "opus", "kenari/glm-5-3"}}}
+	if got, want := altNames(altsOf(t, e)), []string{"pi/kenari/glm-5-3", "claude/opus"}; !slices.Equal(got, want) {
 		t.Fatalf("alts = %v, want no flash and Anthropic last: %v", got, want)
 	}
 }
@@ -171,7 +171,7 @@ func TestDocWriterTerraAllowedPreservesDefaults(t *testing.T) {
 	if writer.Lane.Harness != "claude" || writer.Lane.Model != "opus" {
 		t.Errorf("doc-writer default = %s/%s, want claude/opus", writer.Lane.Harness, writer.Lane.Model)
 	}
-	if want := []string{"openai/gpt-6.2-sol", "opus", "zai/glm-5.3", "openai/gpt-6.1-terra", "openai/gpt-6.1-sol"}; !slices.Equal(writer.Models, want) {
+	if want := []string{"openai/gpt-6.2-sol", "opus", "kenari/glm-5-3", "openai/gpt-6.1-terra", "openai/gpt-6.1-sol"}; !slices.Equal(writer.Models, want) {
 		t.Errorf("doc-writer models = %v, want %v", writer.Models, want)
 	}
 	reviewer, ok := p.Seat("doc-reviewer")
@@ -181,7 +181,7 @@ func TestDocWriterTerraAllowedPreservesDefaults(t *testing.T) {
 	if reviewer.Lane.Harness != "pi" || reviewer.Lane.Model != "openai/gpt-6.2-sol" {
 		t.Errorf("doc-reviewer default = %s/%s, want pi/openai/gpt-6.2-sol", reviewer.Lane.Harness, reviewer.Lane.Model)
 	}
-	if want := []string{"openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "zai/glm-5.3", "opus"}; !slices.Equal(reviewer.Models, want) {
+	if want := []string{"openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "kenari/glm-5-3", "opus"}; !slices.Equal(reviewer.Models, want) {
 		t.Errorf("doc-reviewer models = %v, want %v", reviewer.Models, want)
 	}
 	if err := checkSeatModels(p, "doc-writer", flow.Lane{Harness: "pi", Model: "openai/gpt-6.1-terra"}); err != nil {
@@ -218,11 +218,11 @@ func TestWriterFallbackStaysFirstRosterLane(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveRequest: %v", err)
 	}
-	if req.Harness != "pi" || req.Model != "zai/glm-5.3-flash" {
-		t.Fatalf("writer lane = %s/%s, want pi/zai/glm-5.3-flash", req.Harness, req.Model)
+	if req.Harness != "pi" || req.Model != "kenari/glm-5-3-flash" {
+		t.Fatalf("writer lane = %s/%s, want pi/kenari/glm-5-3-flash", req.Harness, req.Model)
 	}
-	if got := ReportInit(repo).Writer; got.Harness != "pi" || got.Model != "zai/glm-5.3-flash" {
-		t.Fatalf("init report writer = %+v, want pi/zai/glm-5.3-flash", got)
+	if got := ReportInit(repo).Writer; got.Harness != "pi" || got.Model != "kenari/glm-5-3-flash" {
+		t.Fatalf("init report writer = %+v, want pi/kenari/glm-5-3-flash", got)
 	}
 }
 
@@ -232,7 +232,7 @@ func TestReviewerAltsRosterAfterWriterLane(t *testing.T) {
 	e.p = p
 	e.req.Harness, e.req.Model = "pi", "deepseek/deepseek-v4"
 	e.req.Reviewer = solRev
-	want := []string{"pi/zai/glm-5.3"}
+	want := []string{"pi/kenari/glm-5-3"}
 	if got := altNames(altsOf(t, e)); !slices.Equal(got, want) {
 		t.Fatalf("alts = %v, want %v (flash dropped by the allow list)", got, want)
 	}

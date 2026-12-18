@@ -16,39 +16,30 @@ new_under = "internal/"
 needs     = "internal/depcheck"
 
 # Code-writer backup lane only, and the first roster lane, so it is the writer fallback (D-353: GLM flash
-# never reviews, enforced by the code-reviewer allow list below). The zai/ models carry a not_during
-# window in the [models] tables below (D-357, D-373).
+# never reviews, enforced by the code-reviewer allow list below). The kenari/ GLM lanes carry no
+# not_during window (KENARIGLM, D-2564).
 [[roster]]
 harness = "pi"
-model = "zai/glm-5.3-flash"
+model = "kenari/glm-5-3-flash"
 effort = "low"
 
-# Code-reviewer fallback lane: GLM after Sol, outside the zai window (D-205 without Opus, D-418, D-424);
+# Code-reviewer fallback lane: GLM after Sol (D-205 without Opus, D-418, D-424);
 # D-336 caps it at 600 changed lines, D-337 sets effort medium
 [[roster]]
 harness = "pi"
-model = "zai/glm-5.3"
+model = "kenari/glm-5-3"
 effort = "medium"
 
-# Inside the zai window (D-357) a roster pick skips zai/glm-5.3; no roster lane follows it since GEMOUT, so a launch names its reviewer (D-418, D-424, D-1061);
-# kenari/glm-5-3 is out of the roster by the user's order D-814 ("ga ada glm jalan di kenari")
+# No roster lane follows this reviewer lane, so a launch names its reviewer (D-418, D-424, D-1061)
 # Models that may review code (D-355, D-418: no Opus; D-426): every other code-reviewer model is refused
-# kenari/glm-5-3 left out of both reviewer lists by the user's order (2026-11-23): "ga ada glm jalan di kenari"
 [seats.code-reviewer]
-models = ["openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "zai/glm-5.3"]
+models = ["openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "kenari/glm-5-3"]
 
-# Every zai/ model in the roster gets this not_during line (D-373).
-[models."zai/glm-5.3-flash"]
-not_during = ["Mon-Fri 13:00-17:00 +07:00"]
+# GLM flash writer lane: no not_during window on kenari (KENARIGLM, D-2564)
+[models."kenari/glm-5-3-flash"]
 quota_ask = 0
 
-# Changed-line cap of the GLM review lane (D-336, which set 600)
-[models."zai/glm-5.3"]
-max_changed_lines = 600
-not_during = ["Mon-Fri 13:00-17:00 +07:00"]
-quota_ask = 0
-
-# The GLM cap also on the kenari provider (D-336, D-426 U2)
+# Changed-line cap of the GLM review lane (D-336, which set 600; D-426 U2)
 [models."kenari/glm-5-3"]
 max_changed_lines = 600
 quota_ask = 0
@@ -73,15 +64,15 @@ quota_ask = 0
 harness = "claude"
 model = "opus"
 # Sol joins the doc-writer list: the docs are written on Sol (D-1073); gpt-6.2-sol first (D-1394)
-models = ["openai/gpt-6.2-sol", "opus", "zai/glm-5.3", "openai/gpt-6.1-terra", "openai/gpt-6.1-sol"]
+models = ["openai/gpt-6.2-sol", "opus", "kenari/glm-5-3", "openai/gpt-6.1-terra", "openai/gpt-6.1-sol"]
 
 # Lane of the doc-reviewer seat: the same as the code-reviewer lane, so its model differs
-# from the doc-writer's (opus). GLM 5.3 added as the Sol replacement, zai first outside peak hours (D-653).
+# from the doc-writer's (opus). GLM 5.3 added as the Sol replacement (D-653).
 [seats.doc-reviewer]
 harness = "pi"
 model = "openai/gpt-6.2-sol"
 # Opus joins the doc-reviewer list only; the docs are reviewed on Opus (D-1073)
-models = ["openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "zai/glm-5.3", "opus"]
+models = ["openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "kenari/glm-5-3", "opus"]
 
 # The user's language (LANG1, D-370); the seats keep the default English (U-11)
 [language]

@@ -51,7 +51,7 @@ func TestRepoRuleRiskToArchitect(t *testing.T) {
 // TestRepoModelsUseQuotaToTheEnd: every model this repository can launch never
 // asks (D-1711, quota_ask 0): the roster, each seat's lane, models list and
 // built-in lane order, the lanes that only launch packets name, and a model with
-// no table of its own through the top-level quota_ask. Each of the nine
+// no table of its own through the top-level quota_ask. Each of the eight
 // [models.*] tables also carries its own quota_ask = 0, so a dropped line fails
 // even though the model would fall back to the top-level 0.
 func TestRepoModelsUseQuotaToTheEnd(t *testing.T) {
@@ -81,12 +81,12 @@ func TestRepoModelsUseQuotaToTheEnd(t *testing.T) {
 			models[lane.Model] = true
 		}
 	}
-	for _, want := range []string{"zai/glm-5.3-flash", "zai/glm-5.3", "opus", "openai/gpt-6.1-terra", "openai/gpt-6.2-sol", "openai/gpt-6.1-sol"} {
+	for _, want := range []string{"kenari/glm-5-3-flash", "kenari/glm-5-3", "opus", "openai/gpt-6.1-terra", "openai/gpt-6.2-sol", "openai/gpt-6.1-sol"} {
 		if !models[want] {
 			t.Errorf("model %s not found in the roster or any seat", want)
 		}
 	}
-	tables := []string{"zai/glm-5.3-flash", "zai/glm-5.3", "kenari/glm-5-3", "opus", "openai/gpt-6.1-terra", "kenari/deepseek-v4-1-flash-1017", "kenari/muse-spark-1-3-contributor", "openai/gpt-6.1-sol", "openai/gpt-6.2-sol"}
+	tables := []string{"kenari/glm-5-3-flash", "kenari/glm-5-3", "opus", "openai/gpt-6.1-terra", "kenari/deepseek-v4-1-flash-1017", "kenari/muse-spark-1-3-contributor", "openai/gpt-6.1-sol", "openai/gpt-6.2-sol"}
 	if len(p.Models) != len(tables) {
 		t.Errorf("project has %d [models.*] tables, want %d", len(p.Models), len(tables))
 	}
