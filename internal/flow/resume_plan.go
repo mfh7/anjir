@@ -175,12 +175,14 @@ func paneEmptyRefusal(pane, task, worktree, harness string) string {
 
 // paneGoneRefusal is the refusal of a pane herdr no longer knows. The restored
 // pane may carry another id, and M3 cannot change the stored one, so no pane is
-// guessed and the task is closed or landed by hand.
+// guessed: the task is stopped, which records a gone client without a signal,
+// and then closed, or its worktree is landed by hand.
 func paneGoneRefusal(pane, task, worktree, harness string) string {
 	return fmt.Sprintf("pane %s no longer exists; herdr may have restored it under another id; no pane is guessed. "+
 		"Find the restored pane with herdr pane list, continue the agent there (%s in %s); "+
-		"the stored pane id cannot be changed in M3, so close the task with anjir2 close %s \"<reason>\" or land its worktree by hand",
-		pane, continueOption(harness), worktreeName(worktree), task)
+		"the stored pane id cannot be changed in M3, so stop the task with anjir2 stop %s \"<reason>\", then close it with anjir2 close %s \"<reason>\", "+
+		"or land its worktree by hand",
+		pane, continueOption(harness), worktreeName(worktree), task, task)
 }
 
 // onlyRunningRun returns the single flow run of the task whose status is

@@ -205,7 +205,8 @@ func TestResumeRefusesPaneGone(t *testing.T) {
 
 	want := resumeRefused + "pane pane-1 no longer exists; herdr may have restored it under another id; no pane is guessed. " +
 		"Find the restored pane with herdr pane list, continue the agent there (fake --continue in " + resumeDir(e) +
-		"); the stored pane id cannot be changed in M3, so close the task with anjir2 close " + id + " \"<reason>\" or land its worktree by hand"
+		"); the stored pane id cannot be changed in M3, so stop the task with anjir2 stop " + id + " \"<reason>\", then close it with anjir2 close " + id + " \"<reason>\", " +
+		"or land its worktree by hand"
 
 	_, err := Resume(context.Background(), e.deps, e.repo, e.project, id)
 	if err == nil {

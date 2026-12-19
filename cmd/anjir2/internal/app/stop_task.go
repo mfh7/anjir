@@ -47,8 +47,10 @@ type TaskStopOpts struct {
 // brief-writing task that is open, working or review is refused by its stored
 // kind before its pid is read, and nothing is signalled or written. With
 // Outside the stop event starts with flow.StopOutsidePrefix, so the flow records
-// the stop as an outside cause. A stopped task signals nothing; its running
-// hand runs, if any, end as stopped (endStoppedHandRuns).
+// the stop as an outside cause. A client pid missing from a process list that
+// lists other processes is a gone client: its stop is recorded without a signal
+// (stopGoneClient). A stopped task signals nothing; its running hand runs, if
+// any, end as stopped (endStoppedHandRuns).
 func (a *App) StopTask(ctx context.Context, repo, id, reason string, o TaskStopOpts) error {
 	if strings.TrimSpace(reason) == "" {
 		return errors.New("stop: reason is empty")
@@ -109,6 +111,9 @@ func (a *App) StopTask(ctx context.Context, repo, id, reason string, o TaskStopO
 	if err != nil {
 		return fmt.Errorf("stop: process list: %w", err)
 	}
+	if len(procs) > 0 && !proccheck.Listed(procs, pid) {
+		return stopGoneClient(l, id, pid, reason, o)
+	}
 	if err := checkStopProc(procs, pid, ref, now()); err != nil {
 		return err
 	}
@@ -164,7 +169,7 @@ func (a *App) StopTask(ctx context.Context, repo, id, reason string, o TaskStopO
 			return nil
 		}
 		if procs, err := list(waitCtx); err == nil && !proccheck.Listed(procs, pid) {
-			return fmt.Errorf("stop: client pid %d exited but %s is still %s: the client did not finish its stop; see anjir2 resume or continue", pid, id, cur.Status)
+			return fmt.Errorf("stop: client pid %d exited but %s is still %s: the client did not finish its stop; run anjir2 stop %s again to record it", pid, id, cur.Status, id)
 		}
 		if waitCtx.Err() != nil {
 			return fmt.Errorf("stop: sent SIGTERM to pid %d but %s is still %s after %s", pid, id, cur.Status, timeout)
@@ -204,6 +209,67 @@ func stopReference(l *ledger.Ledger, task ledger.Task) (time.Time, error) {
 		}
 	}
 	return ref, nil
+}
+
+// stopGoneClient records the stop of a task whose client pid is gone (GitHub
+// #40, #41), signalling nothing. It first moves the stored client pid from the
+// gone one to this process, the compare-and-swap a resume or continue takes, so
+// when one of them took the task first nothing is written. That claim compares
+// the pid only, and a close does not change the pid, so the status is read
+// again after it.
+func stopGoneClient(l *ledger.Ledger, id string, pid int, reason string, o TaskStopOpts) error {
+	won, err := l.ClaimClientPID(id, pid, os.Getpid())
+	if err != nil {
+		return fmt.Errorf("stop: %w", err)
+	}
+	if !won {
+		return fmt.Errorf("stop: client pid %d is gone but another client took %s first: nothing written", pid, id)
+	}
+	task, err := l.Task(id)
+	if err != nil {
+		return fmt.Errorf("stop: %w", err)
+	}
+	switch task.Status {
+	case "open", "working", "review":
+	default:
+		return fmt.Errorf("stop: client pid %d is gone but %s is now %s: no stop recorded", pid, id, task.Status)
+	}
+	stop, cause := fmt.Sprintf("client pid %d is gone: %s", pid, reason), "unset"
+	if o.Outside {
+		stop, cause = flow.StopOutsidePrefix+stop, "outside"
+	} else {
+		stop = "stop: " + stop
+	}
+	line := "the client is gone: " + reason
+	if _, wt, _, err := l.TaskRequest(id); err == nil && wt != "" {
+		if _, err := os.Stat(wt); err == nil {
+			line = fmt.Sprintf("%s; worktree kept at %s", line, wt)
+		}
+	}
+	for _, ev := range [][2]string{{"stop", stop}, {"cause", cause}, {"escalate", line}} {
+		if err := l.AddEvent(id, ev[0], ev[1]); err != nil {
+			return fmt.Errorf("stop: %w", err)
+		}
+	}
+	runs, err := l.Runs(id)
+	if err != nil {
+		return fmt.Errorf("stop: %w", err)
+	}
+	for _, r := range runs {
+		if r.Status == "running" {
+			if err := l.EndRun(r.ID, "stopped", "client gone"); err != nil {
+				return fmt.Errorf("stop: %w", err)
+			}
+		}
+	}
+	// Only the task's own client takes the apply lock for it, and that client
+	// is gone: a continue of the stopped task no longer drops it as a crash.
+	_, _ = l.ReleaseClaim(applyLockSettingKey, id)
+	if err := l.SetStatus(id, "stopped"); err != nil {
+		return fmt.Errorf("stop: %w", err)
+	}
+	fmt.Fprintf(o.Out, "anjir2: stopped %s (client pid %d was gone; nothing signalled)\n", id, pid)
+	return nil
 }
 
 // checkStopProc is the identity check of the task's client pid. The pid is

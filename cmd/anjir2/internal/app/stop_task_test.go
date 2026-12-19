@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/proc"
 )
@@ -324,7 +325,7 @@ func TestStopTaskClientGoneStillWorking(t *testing.T) {
 		return nil
 	}
 	err := e.stop(t)
-	if err == nil || !strings.Contains(err.Error(), "did not finish its stop") {
+	if err == nil || !strings.Contains(err.Error(), "did not finish its stop; run anjir2 stop T-1 again to record it") {
 		t.Fatalf("error = %v, want the did-not-finish error", err)
 	}
 }
@@ -361,5 +362,166 @@ func TestStopTaskTimeout(t *testing.T) {
 				t.Fatalf("error = %v, want the timeout error", err)
 			}
 		})
+	}
+}
+
+// goneClient makes the task a review task whose client pid 1234 is missing from
+// a process list that lists another process, with a running brief-reviewer run
+// (GitHub #41).
+func (e *taskStopEnv) goneClient(t *testing.T) int64 {
+	t.Helper()
+	e.workingClient(t)
+	if err := e.ledger.SetStatus(e.id, "review"); err != nil {
+		t.Fatal(err)
+	}
+	run, err := e.ledger.StartRun(e.id, "brief-reviewer", "pi", "m1", "p9", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.procs = []proc.Proc{{PID: 1, Elapsed: time.Hour, Command: "/sbin/launchd"}}
+	return run
+}
+
+// TestStopTaskGoneClientRecordsStop: a stop of a review task whose client pid is
+// gone signals nothing, records what a flow stop records and drops the apply
+// lock the gone client held for the task. A continue then plans the brief round
+// after an outside stop and refuses any other stop, as on every stopped task,
+// and the task can be closed (GitHub #40, #41).
+func TestStopTaskGoneClientRecordsStop(t *testing.T) {
+	for _, outside := range []bool{false, true} {
+		t.Run(fmt.Sprint("outside=", outside), func(t *testing.T) {
+			e := newTaskStopEnv(t)
+			run := e.goneClient(t)
+			wt := t.TempDir()
+			if err := e.ledger.SetTaskRequest(e.id, "{}", wt); err != nil {
+				t.Fatal(err)
+			}
+			if ok, err := e.ledger.Claim(applyLockSettingKey, e.id, time.Hour); err != nil || !ok {
+				t.Fatalf("apply lock claim = %v, %v", ok, err)
+			}
+			o := e.opts()
+			o.Outside = outside
+			if err := New(Opts{}).StopTask(context.Background(), e.repo, e.id, "user asked", o); err != nil {
+				t.Fatal(err)
+			}
+			if len(e.signals) != 0 {
+				t.Errorf("signals = %v, want none", e.signals)
+			}
+			if got, want := e.out.String(), "anjir2: stopped T-1 (client pid 1234 was gone; nothing signalled)\n"; got != want {
+				t.Errorf("out = %q, want %q", got, want)
+			}
+			stop, cause := "stop: client pid 1234 is gone: user asked", "unset"
+			if outside {
+				stop, cause = "stop (outside): client pid 1234 is gone: user asked", "outside"
+			}
+			events := e.events(t)
+			var got []string
+			for _, ev := range events {
+				got = append(got, ev.Kind+" "+ev.Line)
+			}
+			want := []string{"stop " + stop, "cause " + cause, "escalate the client is gone: user asked; worktree kept at " + wt}
+			if strings.Join(got, "\n") != strings.Join(want, "\n") {
+				t.Errorf("events =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+			}
+			runs, err := e.ledger.Runs(e.id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(runs) != 1 || runs[0].ID != run || runs[0].Status != "stopped" || runs[0].Reason.String != "client gone" {
+				t.Errorf("runs = %+v, want run %d stopped with reason client gone", runs, run)
+			}
+			if pid, _, err := e.ledger.ClientPID(e.id); err != nil || pid != os.Getpid() {
+				t.Errorf("client pid = %d, %v, want this process %d", pid, err, os.Getpid())
+			}
+			if v, ok, err := e.ledger.Setting(applyLockSettingKey); err != nil || ok {
+				t.Errorf("apply lock = %q, %v, %v, want released", v, ok, err)
+			}
+			task, err := e.ledger.Task(e.id)
+			if err != nil || task.Status != "stopped" {
+				t.Fatalf("task = %+v, %v, want stopped", task, err)
+			}
+			plan := flow.PlanContinue(flow.ContinueInput{Task: task, HasRequest: true, Worktree: wt, Events: events,
+				Runs: runs, WorktreeExists: true, WorktreeClean: true, TipOnBase: true})
+			wantPlan := flow.ContinuePlan{Reason: "the last stop was not an outside cause (cause: unset)"}
+			if outside {
+				wantPlan = flow.ContinuePlan{Next: flow.NextBrief}
+			}
+			if plan.Next != wantPlan.Next || plan.Reason != wantPlan.Reason || plan.AfterCrash || plan.ApplyCrash {
+				t.Errorf("continue plan = %+v, want %+v", plan, wantPlan)
+			}
+			if err := e.ledger.CloseTask(e.id, "replaced"); err != nil {
+				t.Errorf("close after the stop: %v", err)
+			}
+		})
+	}
+}
+
+// TestStopTaskGoneClientClosedMeanwhile: the claim compares the pid only, so a
+// close of the open task before it still lets it win; the status read after the
+// claim then refuses, and the stop writes no event, run or status.
+func TestStopTaskGoneClientClosedMeanwhile(t *testing.T) {
+	e := newTaskStopEnv(t)
+	run := e.goneClient(t)
+	if err := e.ledger.SetStatus(e.id, "open"); err != nil {
+		t.Fatal(err)
+	}
+	o := e.opts()
+	o.List = func(context.Context) ([]proc.Proc, error) {
+		if err := e.ledger.CloseTask(e.id, "by hand"); err != nil {
+			t.Fatal(err)
+		}
+		return e.procs, nil
+	}
+	err := New(Opts{}).StopTask(context.Background(), e.repo, e.id, "user asked", o)
+	if want := "stop: client pid 1234 is gone but T-1 is now closed: no stop recorded"; err == nil || err.Error() != want {
+		t.Fatalf("error = %v, want %q", err, want)
+	}
+	if evs := e.events(t); len(evs) != 1 || evs[0].Kind != "close" {
+		t.Errorf("events = %+v, want only the close", evs)
+	}
+	if runs, err := e.ledger.Runs(e.id); err != nil || len(runs) != 1 || runs[0].ID != run || runs[0].Status != "running" {
+		t.Errorf("runs = %+v, %v, want run %d still running", runs, err, run)
+	}
+	if task, err := e.ledger.Task(e.id); err != nil || task.Status != "closed" {
+		t.Errorf("task = %+v, %v, want closed", task, err)
+	}
+}
+
+// TestStopTaskGoneClientLosesClaim: when another client claims the task between
+// the pid read and the stop's claim, the stop writes nothing.
+func TestStopTaskGoneClientLosesClaim(t *testing.T) {
+	e := newTaskStopEnv(t)
+	e.goneClient(t)
+	o := e.opts()
+	o.List = func(context.Context) ([]proc.Proc, error) {
+		if err := e.ledger.SetClientPID(e.id, 555); err != nil {
+			t.Fatal(err)
+		}
+		return e.procs, nil
+	}
+	err := New(Opts{}).StopTask(context.Background(), e.repo, e.id, "user asked", o)
+	if want := "stop: client pid 1234 is gone but another client took T-1 first: nothing written"; err == nil || err.Error() != want {
+		t.Fatalf("error = %v, want %q", err, want)
+	}
+	if evs := e.events(t); len(evs) != 0 {
+		t.Errorf("events = %+v, want none", evs)
+	}
+	if task, err := e.ledger.Task(e.id); err != nil || task.Status != "review" {
+		t.Errorf("task = %+v, %v, want review", task, err)
+	}
+}
+
+// TestStopTaskEmptyProcessListRefuses: an empty process list proves no client
+// gone, so the stop refuses as before and writes nothing.
+func TestStopTaskEmptyProcessListRefuses(t *testing.T) {
+	e := newTaskStopEnv(t)
+	e.goneClient(t)
+	e.procs = nil
+	err := e.stop(t)
+	if want := "stop: client pid 1234 is not in the process list: not signalled"; err == nil || err.Error() != want {
+		t.Fatalf("error = %v, want %q", err, want)
+	}
+	if evs := e.events(t); len(evs) != 0 {
+		t.Errorf("events = %+v, want none", evs)
 	}
 }
