@@ -152,6 +152,32 @@ func (e APIError) Key() string {
 	return "at:" + e.At.UTC().Format(time.RFC3339Nano)
 }
 
+// IsTransient says whether one continue prompt can help the error. It is the
+// rule of the flow's apiTransient (internal/flow/apierror.go:38) and the seat
+// observer's apiErrorTransient (seat/apierror.go:335), kept with the record:
+// an explicit false, a usage or credit limit code, and 401 or 403 are
+// non-transient even when another field says otherwise; an explicit true is
+// transient; without the key a 5xx status, 529 included, is transient.
+// Everything else, unknown included, is non-transient. A record whose harness
+// reader classified it itself (a pi record always carries Transient) answers
+// with its own table.
+func (e APIError) IsTransient() bool {
+	if e.Transient != nil && !*e.Transient {
+		return false
+	}
+	switch e.Code {
+	case "usage_limit_reached", "model_requires_usage_credits":
+		return false
+	}
+	if e.Status == 401 || e.Status == 403 {
+		return false
+	}
+	if e.Transient != nil {
+		return true
+	}
+	return e.Status >= 500 && e.Status <= 599
+}
+
 // readTail reads the last n bytes of the file; when the file is longer, the
 // partial first line is dropped.
 func readTail(path string, n int64) ([]byte, error) {

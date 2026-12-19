@@ -135,3 +135,94 @@ func TestUsageLocatorFailingSettingReadFallsBack(t *testing.T) {
 		t.Fatalf("runTokens error = %q", tok[0])
 	}
 }
+
+// piLocSession writes one pi session file for wt under a fresh home: the
+// session header starts at start and the newest message record is rec.
+func piLocSession(t *testing.T, home, wt string, start time.Time, rec string) {
+	t.Helper()
+	slug := "--" + strings.ReplaceAll(strings.TrimPrefix(wt, "/"), "/", "-") + "--"
+	dir := filepath.Join(home, ".pi", "agent", "sessions", slug)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	head := `{"type":"session","timestamp":"` + start.Format(time.RFC3339Nano) + `"}`
+	if err := os.WriteFile(filepath.Join(dir, "s.jsonl"), []byte(head+"\n"+rec+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// claudeLocSession writes one claude session file for wt under claudeHome with
+// the given records; claude files are dated by their first timestamped record.
+func claudeLocSession(t *testing.T, claudeHome, wt string, recs ...string) {
+	t.Helper()
+	slug := strings.NewReplacer("/", "-", ".", "-").Replace(wt)
+	dir := filepath.Join(claudeHome, "projects", slug)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "s.jsonl"), []byte(strings.Join(recs, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestApiErrorBlockedSourceGatesRuns (GitHub #60): the watchdog source answers
+// with the label of the newest NON-transient provider error of the run seat's
+// own session: the reporter's pi usage-limit line, and a Claude error in the
+// seat profile home (seat.brief-reviewer.claude-home) even while the fallback
+// home holds a clean session for the same worktree, because
+// findClaudeSessionDir stops at the first home that has the folder. It answers
+// false for a transient error, a session older than the run, an unsupported
+// harness, and a seat with no error in the home it resolves to, so a failed or
+// inapplicable read never marks a run.
+func TestApiErrorBlockedSourceGatesRuns(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "unused-claude-dir"))
+	l := boardTestLedger(t)
+	if err := l.SetSetting("seat.brief-reviewer.claude-home", filepath.Join(home, "prof-b")); err != nil {
+		t.Fatal(err)
+	}
+	src := apiErrorBlockedSource(l, config.Project{}, harnessKind(nil))
+	since := time.Date(2026, 12, 18, 8, 0, 0, 0, time.UTC)
+	usageLimit := `{"type":"message","timestamp":"2026-12-18T09:30:00.000Z","message":{"role":"assistant","stopReason":"error","errorMessage":"The ChatGPT user has reached their Subscription Sharing usage limit"}}`
+	overloaded := `{"type":"message","timestamp":"2026-12-18T09:30:00.000Z","message":{"role":"assistant","stopReason":"error","errorMessage":"503: {\"code\":\"all_providers_failed\",\"message\":\"Our servers are currently overloaded. Please try again later.\"}"}}`
+
+	wt := "/wt/T-60"
+	piLocSession(t, home, wt, since.Add(time.Hour), usageLimit)
+	label, blocked := src("pi", "code-writer", wt, since)
+	if !blocked {
+		t.Fatalf("blocked = false, label = %q: the pi usage-limit line must gate the nudge", label)
+	}
+	if !strings.Contains(label, "usage limit") {
+		t.Fatalf("label = %q, want the error line quoted", label)
+	}
+
+	wtTransient := "/wt/T-60t"
+	piLocSession(t, home, wtTransient, since.Add(time.Hour), overloaded)
+	if _, blocked := src("pi", "code-writer", wtTransient, since); blocked {
+		t.Fatal("a transient 503 overload must stay unmarked: its nudge paths are unchanged")
+	}
+
+	wtOld := "/wt/T-60o"
+	piLocSession(t, home, wtOld, since.Add(-time.Hour), usageLimit)
+	if _, blocked := src("pi", "code-writer", wtOld, since); blocked {
+		t.Fatal("a session that started before the run must not mark the run")
+	}
+
+	if _, blocked := src("codex", "code-writer", wt, since); blocked {
+		t.Fatal("an unsupported harness must answer false, not fail the tick")
+	}
+
+	wtSeat := "/wt/T-60s"
+	claudeLimit := `{"type":"assistant","isApiErrorMessage":true,"apiError":"usage_limit_reached","apiErrorStatus":429,"timestamp":"2026-12-18T09:30:00.000Z","uuid":"u-60","message":{"content":[{"type":"text","text":"API Error: 429 usage limit"}]}}`
+	claudeNormal := `{"type":"assistant","timestamp":"2026-12-18T09:31:00.000Z","uuid":"u-ok","message":{"id":"m-ok","model":"claude-sonnet-5-5","usage":{"input_tokens":11,"output_tokens":2}}}`
+	claudeLocSession(t, filepath.Join(home, "prof-b"), wtSeat, claudeLimit)
+	claudeLocSession(t, filepath.Join(home, ".claude"), wtSeat, claudeNormal)
+	label, blocked = src("claude", "brief-reviewer", wtSeat, since)
+	if !blocked || label != "usage_limit_reached" {
+		t.Fatalf("seat profile row: blocked, label = %v, %q, want true and the code", blocked, label)
+	}
+	if _, blocked := src("claude", "code-writer", wtSeat, since); blocked {
+		t.Fatal("with no seat profile the fallback home decides: its clean session must not mark the run")
+	}
+}

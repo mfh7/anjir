@@ -2019,3 +2019,62 @@ func TestEvaluateFillsActionRunID(t *testing.T) {
 		t.Fatalf("manager actions = %+v, want one nudge with run 0", actions)
 	}
 }
+
+// TestEvaluate_ProviderErrorEscalateOnce pins the provider-error gate of
+// GitHub #60: an idle or done run without a report whose ProviderError the
+// observer read gets no nudge and no resume, and one escalate naming the
+// error once silence passed; an empty ProviderError leaves rows c and d as
+// they were, which is how a transient error and a failed read stay.
+func TestEvaluate_ProviderErrorEscalateOnce(t *testing.T) {
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	rows := []struct {
+		name string
+		run  Run
+		want []Action
+	}{
+		{"idle without report: the nudge path becomes the escalate",
+			Run{Task: "T-1", Pane: "p1", Launched: true, HasAgent: true, Status: "idle",
+				LastOutput: now.Add(-11 * time.Minute), ProviderError: "usage_limit_reached", Counts: Counts{Nudges: 0}},
+			[]Action{{Kind: "escalate", Task: "T-1", Pane: "p1", Reason: "provider error: usage_limit_reached"}}},
+		{"done without report follows the same gate",
+			Run{Task: "T-1", Pane: "p1", Launched: true, HasAgent: true, Status: "done",
+				LastOutput: now.Add(-11 * time.Minute), ProviderError: "1308", Counts: Counts{Nudges: 0}},
+			[]Action{{Kind: "escalate", Task: "T-1", Pane: "p1", Reason: "provider error: 1308"}}},
+		{"silence inside the stall bound: no action",
+			Run{Task: "T-1", Pane: "p1", Launched: true, HasAgent: true, Status: "idle",
+				LastOutput: now.Add(-5 * time.Minute), ProviderError: "usage_limit_reached"},
+			[]Action{{Kind: "none", Task: "T-1", Pane: "p1"}}},
+		{"zero LastOutput is unknown silence",
+			Run{Task: "T-1", Pane: "p1", Launched: true, HasAgent: true, Status: "idle",
+				ProviderError: "usage_limit_reached"},
+			[]Action{{Kind: "none", Task: "T-1", Pane: "p1"}}},
+		{"a spent nudge still names the provider error",
+			Run{Task: "T-1", Pane: "p1", Launched: true, HasAgent: true, Status: "idle",
+				LastOutput: now.Add(-21 * time.Minute), LastNudge: now.Add(-11 * time.Minute),
+				ProviderError: "usage_limit_reached", Counts: Counts{Nudges: 1}},
+			[]Action{{Kind: "escalate", Task: "T-1", Pane: "p1", Reason: "provider error: usage_limit_reached"}}},
+		{"no provider error leaves row c unchanged",
+			Run{Task: "T-1", Pane: "p1", Launched: true, HasAgent: true, Status: "idle",
+				LastOutput: now.Add(-11 * time.Minute), Counts: Counts{Nudges: 0}},
+			[]Action{{Kind: "nudge", Task: "T-1", Pane: "p1", Reason: "agent idle without report"}}},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			in := Input{Now: now, StallAfter: 10 * time.Minute, Runs: []Run{row.run}}
+			actions := Evaluate(in)
+			if row.want[0].Kind == "none" {
+				if len(actions) != 0 {
+					t.Fatalf("actions = %+v, want none", actions)
+				}
+				return
+			}
+			if len(actions) != 1 {
+				t.Fatalf("actions = %+v, want one", actions)
+			}
+			got, want := actions[0], row.want[0]
+			if got.Kind != want.Kind || got.Task != want.Task || got.Pane != want.Pane || got.Reason != want.Reason {
+				t.Errorf("action = %+v, want kind %s task %s pane %s reason %q", got, want.Kind, want.Task, want.Pane, want.Reason)
+			}
+		})
+	}
+}

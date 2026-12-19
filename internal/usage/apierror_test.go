@@ -351,3 +351,33 @@ func TestKeyRules(t *testing.T) {
 		t.Errorf("Key of zero record = %q", got)
 	}
 }
+
+// TestAPIErrorIsTransient pins the rule table of APIError.IsTransient, which
+// is the seat observer's apiErrorTransient (seat/apierror.go:335-349) and the
+// flow's apiTransient (internal/flow/apierror.go:38-53) kept with the record
+// (GitHub #60): the limit codes and 401/403 beat a recorded true, a recorded
+// answer wins otherwise, and without one only a 5xx is transient.
+func TestAPIErrorIsTransient(t *testing.T) {
+	yes, no := true, false
+	rows := []struct {
+		name string
+		e    APIError
+		want bool
+	}{
+		{"recorded false wins over a 5xx", APIError{Transient: &no, Status: 500}, false},
+		{"recorded true is transient", APIError{Transient: &yes, Status: 429}, true},
+		{"usage limit code beats recorded true", APIError{Transient: &yes, Code: "usage_limit_reached"}, false},
+		{"credit code beats recorded true", APIError{Transient: &yes, Code: "model_requires_usage_credits"}, false},
+		{"401 beats recorded true", APIError{Transient: &yes, Status: 401}, false},
+		{"403 without the key is not transient", APIError{Status: 403}, false},
+		{"500 without the key is transient", APIError{Status: 500}, true},
+		{"529 without the key is transient", APIError{Status: 529}, true},
+		{"429 without the key is not transient", APIError{Status: 429}, false},
+		{"unknown record is not transient", APIError{}, false},
+	}
+	for _, row := range rows {
+		if got := row.e.IsTransient(); got != row.want {
+			t.Errorf("%s: IsTransient = %v, want %v", row.name, got, row.want)
+		}
+	}
+}

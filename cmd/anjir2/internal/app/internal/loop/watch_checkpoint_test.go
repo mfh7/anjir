@@ -209,3 +209,31 @@ func TestCheckpointNotCommittedOnExecutorFailure(t *testing.T) {
 		t.Errorf("checkpoint rows = %d, want exactly 1: %v", rows, rec.lines())
 	}
 }
+
+// TestCheckpointSkipsProviderError: a run whose pane waits on a non-transient
+// provider error gets no checkpoint verdict (GitHub #60): no row and no
+// escalate, so the 30 minute interval cannot repeat the no-progress
+// escalation of a pane the watchdog must leave alone. The case carries a
+// known output and an overdue timer, so only the provider-error guard skips
+// it.
+func TestCheckpointSkipsProviderError(t *testing.T) {
+	rec := &loopRecorder{}
+	l := checkpointLoop(rec)
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	run := watchdog.Run{RunID: 1, Task: "T-1", Pane: "p1",
+		LastOutput: now.Add(-2 * time.Hour), ProviderError: "usage_limit_reached"}
+	l.checkpoints[run.RunID] = &checkpointState{at: now.Add(-time.Hour), output: now.Add(-2 * time.Hour)}
+	actions, updates, err := l.checkpoint(now, []watchdog.Run{run})
+	if err != nil {
+		t.Fatalf("checkpoint: %v", err)
+	}
+	if len(actions) != 0 {
+		t.Errorf("actions = %+v, want none", actions)
+	}
+	if len(updates) != 0 {
+		t.Errorf("updates = %+v, want none", updates)
+	}
+	if rows := rec.lines(); len(rows) != 0 {
+		t.Errorf("rows = %v, want none", rows)
+	}
+}

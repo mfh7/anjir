@@ -179,6 +179,17 @@ func (a *App) watchdogLoop(l *ledger.Ledger, repo string, p config.Project, opts
 	// stall bound delays the notification, and opts.DryRun types nothing and
 	// writes one marked row instead.
 	observer.WithAPIErrorNudge(client, nil, opts.DryRun)
+	// The run panes' provider-error gate (GitHub #60): an idle or done run
+	// without a report whose own session ends on a non-transient provider
+	// error gets one escalate naming the error instead of the idle nudge and
+	// the repeated checkpoint escalate. The reader is the reviewer wait's own,
+	// scoped to the run's harness, seat home, worktree and start; a
+	// harness-table read failure maps names through the nil table.
+	table, err := a.harnessTable()
+	if err != nil {
+		table = nil
+	}
+	observer.WithProviderErrors(apiErrorBlockedSource(l, p, harnessKind(table)))
 	lp := &loop.Loop{
 		Observer:   observer,
 		Evaluate:   watchdog.Evaluate,

@@ -199,6 +199,9 @@ type Observer struct {
 	manager    ManagerSource
 	clock      Clock
 	stallAfter time.Duration
+	// providerError is the run panes' provider-error reader (GitHub #60), set
+	// by WithProviderErrors; nil leaves every run judged as it was.
+	providerError ProviderErrorSource
 
 	seen             map[int64]*runSeen
 	managerIdleSince time.Time
@@ -495,6 +498,15 @@ func (o *Observer) observeRun(ctx context.Context, info RunInfo, all []RunInfo, 
 	if status == "blocked" && tailErr == nil {
 		run.Dialog = dialog.FromTail(tail, info.Worktree)
 	}
+	// The provider-error gate (GitHub #60): read only for the shape rows c and
+	// d act on, with a session that can be located and dated; a false answer
+	// leaves the run judged exactly as before.
+	if o.providerError != nil && !run.ReportFiled && (status == "idle" || status == "done") &&
+		!info.Started.IsZero() && info.Worktree != "" {
+		if label, blocked := o.providerError(info.Harness, info.Role, info.Worktree, info.Started); blocked {
+			run.ProviderError = label
+		}
+	}
 	return run, warnings, true, odd
 }
 
@@ -532,6 +544,23 @@ func (o *Observer) WithRoles(writer string, reviewers ...string) *Observer {
 	}
 	return o
 }
+
+// ProviderErrorSource answers whether a run's agent session is blocked on a
+// provider error: given the run's harness name, its seat name, its worktree
+// dir and its start, it returns the one-line label of the newest non-transient
+// provider error of a session that started at or after that time, and true.
+// An unsupported harness, a transient error, no record and a failed read
+// answer false: the gate must never stop or escalate a run because a read
+// failed (GitHub #60). The seat names the profile whose Claude home the
+// reader searches first, as the reviewer round does; see
+// watchdog.Run.ProviderError.
+type ProviderErrorSource func(harnessName, seat, dir string, since time.Time) (label string, blocked bool)
+
+// WithProviderErrors turns on the run panes' provider-error gate: the observer
+// reads the source for an idle or done run without a report, and the watchdog
+// gives such a run one escalate naming the error instead of the idle nudge
+// (GitHub #60). Without it the observer behaves as before.
+func (o *Observer) WithProviderErrors(src ProviderErrorSource) { o.providerError = src }
 
 // reviewerActive reports whether another running run of the same task fills a
 // reviewer role.

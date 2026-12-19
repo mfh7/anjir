@@ -32,8 +32,17 @@ type Run struct {
 	LastNudge      time.Time
 	ReportFiled    bool
 	ReviewerActive bool
-	Dialog         *decide.Question
-	Counts         Counts
+	// ProviderError is the one-line label of a current non-transient provider
+	// error of the run's own agent session, set by the observer for an idle or
+	// done run without a report (GitHub #60). Such a pane waits on its
+	// provider, not on anjir2: it gets no nudge and no resume, and one
+	// escalate that names the error. Empty means no current provider error was
+	// read, which is also the answer for a transient error (its nudge and
+	// resume paths stay as they were), an unsupported harness and a failed
+	// read.
+	ProviderError string
+	Dialog        *decide.Question
+	Counts        Counts
 	// HistoryUnavailable reports that the run's watchdog event history could
 	// not be read, so its action counts are unknown. Such a run gets exactly
 	// one escalate and no action limited by a count.
@@ -290,6 +299,23 @@ func evaluateRun(run Run, now time.Time, effectiveStall time.Duration, rosterLef
 	// act on it: no nudge, no resume, no escalate.
 	if report.WaitingForReview(run.ReportFiled, run.ReviewerActive) {
 		return Action{Kind: "none"}
+	}
+
+	// Provider-error gate (GitHub #60): a pane whose last turn ended on a
+	// non-transient provider error waits on its provider, so rows c and d must
+	// not type into it. After StallAfter of silence it gets one escalate
+	// naming the error; the executor's dedupe (watch_escalate.go) keeps that
+	// row strictly one per block, across unmarked gap rows and restarts.
+	if run.ProviderError != "" && (run.Status == "idle" || run.Status == "done") {
+		if run.LastOutput.IsZero() || now.Sub(run.LastOutput) < effectiveStall {
+			return Action{Kind: "none"}
+		}
+		return Action{
+			Kind:   "escalate",
+			Task:   run.Task,
+			Pane:   run.Pane,
+			Reason: "provider error: " + run.ProviderError,
+		}
 	}
 
 	// Row c: Agent idle or done without a report (done without report is row c, but done with report is complete - no action).

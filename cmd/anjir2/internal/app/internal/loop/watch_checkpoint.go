@@ -45,15 +45,16 @@ func (l *Loop) checkpointInterval() time.Duration {
 // The checkpoint is separate from the stall rule: it asks whether a run made
 // any progress since the last checkpoint, not whether it was quiet for the
 // stall bound. A run seen for the first time starts its timer now, so it never
-// stalls immediately. A run whose history or source is unknown, or that is
-// waiting for its review, gets no checkpoint verdict.
+// stalls immediately. A run whose history or source is unknown, that is
+// waiting for its review, or whose pane waits on a provider error (GitHub #60)
+// gets no checkpoint verdict.
 func (l *Loop) checkpoint(now time.Time, runs []watchdog.Run) ([]watchdog.Action, []checkpointUpdate, error) {
 	var actions []watchdog.Action
 	var updates []checkpointUpdate
 	live := make(map[int64]bool, len(runs))
 	for _, run := range runs {
 		live[run.RunID] = true
-		if run.HistoryUnavailable || run.SourceError {
+		if run.HistoryUnavailable || run.SourceError || run.ProviderError != "" {
 			continue
 		}
 		if report.WaitingForReview(run.ReportFiled, run.ReviewerActive) {

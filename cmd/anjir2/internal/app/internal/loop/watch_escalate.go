@@ -46,11 +46,21 @@ func (e *Executor) lastEscalateMatches(task, line string) bool {
 // An odd mark is passed over like an escalate row: a sighting is not progress,
 // so it never ends the episode and never repeats the escalate and its manager
 // notify.
+//
+// The provider-error escalate (GitHub #60) is strictly once per block: it is
+// deduped by endsEpisode instead of rowEndsEpisode, so an UNMARKED row - the
+// gap line a restarted watchdog writes for every running task
+// (watch_loop_run.go:writeGapRows), or any other unmarked task event - does NOT
+// end its episode and does NOT re-escalate and re-notify it. Only a row that
+// carries the run's own marker ends a provider episode, so a run that resumes
+// (a checkpoint "progressed" row, a resume, a nudge) can be escalated again on
+// a later provider error.
 func duplicateEscalate(events []ledger.Event, runID int64, wantLine string) bool {
 	want := escalationKeyOf(wantLine)
+	provider := isProviderEscalate(wantLine)
 	start := -1 // index of the last non-escalate row that ends this run episode
 	for i, ev := range events {
-		if isEscalateRow(ev) || isOddMarkRow(ev) || !rowEndsEpisode(ev.Line, runID) {
+		if isEscalateRow(ev) || isOddMarkRow(ev) || !endsEpisode(ev.Line, runID, provider) {
 			continue
 		}
 		start = i
@@ -64,6 +74,33 @@ func duplicateEscalate(events []ledger.Event, runID int64, wantLine string) bool
 		}
 	}
 	return false
+}
+
+// providerEscalateReason opens the reason of the once-only provider-error
+// escalate (GitHub #60); see watchdog.evaluateRun and seat apiError labels.
+const providerEscalateReason = "provider error: "
+
+// isProviderEscalate reports whether an escalate line is the once-only provider
+// error escalate. Its reason is the text after the "<task> <pane>: " prefix,
+// with the markers stripped first; the task and pane hold no ": " of their own
+// (a pane's separator colon has no space), so the first ": " is the delimiter.
+func isProviderEscalate(line string) bool {
+	reason := watchdog.StripMarkers(line)
+	if i := strings.Index(reason, ": "); i >= 0 {
+		reason = reason[i+len(": "):]
+	}
+	return strings.HasPrefix(reason, providerEscalateReason)
+}
+
+// endsEpisode is the episode boundary of duplicateEscalate. A provider escalate
+// is ended only by a row that carries its own run's marker (real progress of
+// that run), never by an unmarked row such as the gap row (GitHub #60). Every
+// other escalate keeps rowEndsEpisode unchanged.
+func endsEpisode(line string, runID int64, provider bool) bool {
+	if provider {
+		return rowInRun(line, runID)
+	}
+	return rowEndsEpisode(line, runID)
 }
 
 // escalationReasonRunes bounds the reason part of an escalate key. It sits
