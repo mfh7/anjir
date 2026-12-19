@@ -312,14 +312,14 @@ func hasBranch(t *testing.T, repo, branch string) bool {
 	return git(t, repo, "branch", "--list", branch) != ""
 }
 
-// noHarness finds no harness command: it disables the built-in lane order's
-// harness discovery, so an e2e run's brief round has no lane unless the test
+// noHarness finds no harness command: every [seats.<name>] lanes entry counts
+// as not installed, so an e2e run's brief round has no lane unless the test
 // sets the brief-reviewer seat's lane, whatever the machine has installed.
 func noHarness(string) (string, error) { return "", exec.ErrNotFound }
 
 // newApp returns an app wired to the fake herdr, with the harness table kept
 // at its defaults: the override path does not exist, and no harness of a
-// built-in lane order is found.
+// seat's lanes entry is found.
 func newApp(t *testing.T, f *fakeHerdr) *app.App {
 	t.Helper()
 	return app.New(app.Opts{

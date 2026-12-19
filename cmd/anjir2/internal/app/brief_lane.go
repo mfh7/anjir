@@ -18,15 +18,16 @@ import (
 // briefReviewerSeat is the built-in seat that chooses the brief round's lane.
 const briefReviewerSeat = "brief-reviewer"
 
-// briefLane fills the brief review lane before checking --brief-fixed: a lane
-// the request already holds (a one-shot run's --reviewer-* flags with
+// briefLane fills the brief review lane, except for a --brief-fixed run
+// outside the spec tier: that run has no brief round (flow's briefReview
+// answers the gaps), so it checks --brief-fixed and leaves the seat's lane,
+// which would never launch, unread. Every other run tries to resolve a lane:
+// one the request already holds (a one-shot run's --reviewer-* flags with
 // --decision), else the brief-reviewer seat's (briefSeatLane) on every tier,
-// independent of the run's reviewer. A --brief-fixed run outside the spec tier
-// has no brief round (flow's briefReview answers the gaps), so it checks
-// --brief-fixed and leaves the seat's lane, which would never launch, unread;
-// a spec run's children take that lane for their own brief rounds. Last it
-// fills and checks the link to the stopped task the run replaces
-// (supersedesLink).
+// independent of the run's reviewer. That can leave the round with no
+// reviewer. A spec run checks --brief-fixed after the lane, since its children
+// take that lane for their own brief rounds. Both paths end with the link to
+// the stopped task the run replaces (supersedesLink).
 func (a *App) briefLane(ctx context.Context, l *ledger.Ledger, p config.Project, req flow.Request) (flow.Request, error) {
 	if req.BriefFixed == "" {
 		if err := checkBriefRepeat(l, req.Title); err != nil {

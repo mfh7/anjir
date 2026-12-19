@@ -50,7 +50,7 @@ func TestRepoRuleRiskToArchitect(t *testing.T) {
 
 // TestRepoModelsUseQuotaToTheEnd: every model this repository can launch never
 // asks (D-1711, quota_ask 0): the roster, each seat's lane, models list and
-// built-in lane order, the lanes that only launch packets name, and a model with
+// [seats.<name>] lanes, the lanes that only launch packets name, and a model with
 // no table of its own through the top-level quota_ask. Each of the eight
 // [models.*] tables also carries its own quota_ask = 0, so a dropped line fails
 // even though the model would fall back to the top-level 0.
