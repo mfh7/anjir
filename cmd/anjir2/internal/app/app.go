@@ -98,6 +98,9 @@ type Opts struct {
 	// task stopped by a blocking verification take one fix round; empty means
 	// no answer.
 	FixOK string
+	// ToBranch is the branch name anjir2 continue --to-branch carries to the
+	// landing of a held ready task; empty means the ordinary landing.
+	ToBranch string
 	// Alive reports whether a pid names a live process; nil means the real
 	// kernel check. Tests inject a fake so a dead lock owner is deterministic.
 	Alive watchdogstate.AliveFunc

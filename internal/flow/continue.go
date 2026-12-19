@@ -54,6 +54,12 @@ type ContinueOptions struct {
 	// FixOK is the decision ("D-n") that lets a task stopped by a blocking
 	// verification take one fix round; empty means none.
 	FixOK string
+	// ToBranch is the branch a continue --to-branch names for a held ready
+	// task's landing: the task's own commits are recorded as one new branch
+	// created from the current base instead of a squash commit onto the base.
+	// Empty means the ordinary landing. Only a ready task held with run --hold
+	// takes it (landHeld).
+	ToBranch string
 }
 
 // ContinueWith is Continue with the reviewer lane change a stopped task may
@@ -98,6 +104,38 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 	if r.Seat == "" {
 		r.Seat = d.writerSeat(r)
 	}
+	if tb := strings.TrimSpace(opts.ToBranch); tb != "" {
+		if !r.Hold {
+			if task.Status == "ready" {
+				return id, errors.New(continueRefused + "--to-branch lands a task held with run --hold; this task was not held, plain anjir2 continue applies it")
+			}
+			return id, errors.New(continueRefused + fmt.Sprintf("--to-branch lands a task held with run --hold; task %s was not held", id))
+		}
+		// A working client crash and a stop both resume at the landing
+		// itself when its dispatch stands (heldLandStage reads the branch
+		// back); other statuses wait for the task to reach its boundary.
+		if task.Status != "ready" && task.Status != "working" && task.Status != "stopped" {
+			return id, errors.New(continueRefused + fmt.Sprintf("--to-branch lands a held task at its landing; task %s is %s; run the plain continue, then anjir2 continue %s --to-branch once it is stopped or ready", id, task.Status, id))
+		}
+		if task.Status != "ready" {
+			// A stop or a crash is a landing point only once this task's
+			// landing dispatch stands, or its landed proof leaves only
+			// cleanup; before the landing the plain continue drives it on.
+			events, err := d.Ledger.Events(id)
+			if err != nil {
+				return id, fmt.Errorf("%sthe events of %s cannot be read: %w", continueRefused, id, err)
+			}
+			if _, landed := heldLandedEvent(events); !landed {
+				has := false
+				if ready, ok := newestHeldReadyEvent(events); ok {
+					_, _, _, has, _ = heldLandingTarget(events, ready.ID)
+				}
+				if !has {
+					return id, errors.New(continueRefused + fmt.Sprintf("--to-branch lands a held task at its landing; task %s is %s before any landing dispatch; run the plain continue to reach the landing, then anjir2 continue %s --to-branch", id, task.Status, id))
+				}
+			}
+		}
+	}
 	// A ready task goes to the apply stage, which runs before the events, the
 	// runs and the worktree state are read: its refusals change nothing. A size
 	// answer has nothing to ask there, and nothing may be claimed for it.
@@ -139,6 +177,12 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 	used := continueCount(events) - uncountedContinues(events, runs)
 	_, heldLanded := heldLandedEvent(events)
 	heldLanded = r.Hold && heldLanded
+	landingDispatch := false
+	if r.Hold && !heldLanded {
+		if ready, ok := newestHeldReadyEvent(events); ok {
+			_, _, _, landingDispatch, _ = heldLandingTarget(events, ready.ID)
+		}
+	}
 	exists, clean, tip := false, false, ""
 	if !heldLanded {
 		exists, clean, tip, err = d.continueState(worktree, task.Branch)
@@ -170,7 +214,7 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 		MainDirty:        mainDirty,
 		ReviewerOverride: opts.Reviewer != (Lane{}), TipOnBase: tipOnBase,
 		ForkUnknown: forkUnknown, SizeOK: opts.SizeOK != "", FixOK: opts.FixOK != "",
-		HeldLanded: heldLanded,
+		HeldLanded: heldLanded, LandingDispatch: landingDispatch,
 	})
 	if plan.ApplyCrash && !dryRun {
 		t := &taskState{id: id, repo: repo, base: base, branch: task.Branch, dir: worktree, req: r, p: p, runs: newRunBook(d.Ledger)}
@@ -223,7 +267,7 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 	if opts.SizeOK != "" {
 		r.SizeOK = opts.SizeOK
 	}
-	t := &taskState{id: id, repo: repo, base: base, branch: task.Branch, dir: worktree, req: r, p: p, runs: newRunBook(d.Ledger)}
+	t := &taskState{id: id, repo: repo, base: base, branch: task.Branch, dir: worktree, req: r, p: p, runs: newRunBook(d.Ledger), toBranch: strings.TrimSpace(opts.ToBranch)}
 	note := t.noter(d)
 	if opts.Reviewer != (Lane{}) {
 		laneLine := fmt.Sprintf("lane: reviewer %s -> %s by %s", laneName(old.Harness, old.Model), laneName(opts.Reviewer.Harness, opts.Reviewer.Model), opts.Decision)

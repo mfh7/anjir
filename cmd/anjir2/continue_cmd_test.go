@@ -78,6 +78,27 @@ func TestCmdContinueDecisionWithoutReviewerFlagIsUsage(t *testing.T) {
 	}
 }
 
+// TestCmdContinueBlankToBranchIsUsage: --to-branch given empty or with only
+// blank space, in every flag spelling, is a usage error, before the App is
+// built; the flag being absent is not.
+func TestCmdContinueBlankToBranchIsUsage(t *testing.T) {
+	t.Chdir(t.TempDir())
+	withContinueApp(t, func(app.Opts) appContinuer {
+		t.Error("the App was built for a command line that must fail")
+		return &fakeContinue{}
+	})
+	for _, args := range [][]string{
+		{"T-1", "--to-branch", " "},
+		{"T-1", "--to-branch", ""},
+		{"T-1", "--to-branch="},
+		{"T-1", "-to-branch="},
+	} {
+		if err := cmdContinue(context.Background(), args); err == nil || err.Error() != usageContinue {
+			t.Fatalf("cmdContinue(%q) = %v, want %q", args, err, usageContinue)
+		}
+	}
+}
+
 // fakeDetachContinue records the start cmdContinue asked for instead of
 // starting a process, and answers with err.
 type fakeDetachContinue struct {
@@ -119,11 +140,11 @@ func TestContinueDetachChildArgv(t *testing.T) {
 		return &fakeContinue{}
 	})
 
-	args := []string{"T-1", "--reviewer-harness", "pi", "--reviewer-model", "m", "--decision", "D-9", "--detach"}
+	args := []string{"T-1", "--reviewer-harness", "pi", "--reviewer-model", "m", "--decision", "D-9", "--to-branch", "feature/x", "--detach"}
 	if err := cmdContinue(context.Background(), args); err != nil {
 		t.Fatalf("cmdContinue(%q): %v", args, err)
 	}
-	want := []string{"continue", "--decision=D-9", "--reviewer-harness=pi", "--reviewer-model=m", "--", "T-1"}
+	want := []string{"continue", "--decision=D-9", "--reviewer-harness=pi", "--reviewer-model=m", "--to-branch=feature/x", "--", "T-1"}
 	if !slices.Equal(det.argv, want) {
 		t.Fatalf("child argv = %q, want %q", det.argv, want)
 	}
@@ -141,6 +162,9 @@ func TestContinueDetachChildArgv(t *testing.T) {
 	}
 	if det.opts.Decision != "D-9" {
 		t.Errorf("decision = %q, want D-9", det.opts.Decision)
+	}
+	if det.opts.ToBranch != "feature/x" {
+		t.Errorf("to-branch = %q, want feature/x", det.opts.ToBranch)
 	}
 
 	// Parse the child's command line with the continue flags.

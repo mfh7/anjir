@@ -101,6 +101,11 @@ type ContinueInput struct {
 	// HeldLanded is true when a held task carries an anjir2-written landed
 	// event newer than its held-ready event: only the cleanup is left.
 	HeldLanded bool
+	// LandingDispatch is true when a held task carries a landing dispatch
+	// newer than its held-ready event (onto the base or to a branch, without
+	// its landed proof): the continue resumes the landing itself and no
+	// ordinary stage.
+	LandingDispatch bool
 }
 
 // ContinuePlan is the decision: the stage, the checkpoint it follows and the
@@ -225,6 +230,13 @@ func PlanContinue(in ContinueInput) ContinuePlan {
 	}
 	if in.Continues >= continueLimit {
 		return refuse("continue is limited to %d; this task already used %d", continueLimit, in.Continues)
+	}
+	// A recorded landing dispatch resumes the landing and no ordinary stage:
+	// its target checks run in heldLandStage, never around a rerun stage.
+	if in.Request.Hold && in.LandingDispatch {
+		plan := ContinuePlan{Next: NextLand, Stage: "held"}
+		plan.AfterCrash = crash
+		return withReviewerOverride(in, plan)
 	}
 
 	cp, ok, reason := lastCheckpointOf(in.Events)

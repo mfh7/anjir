@@ -505,3 +505,30 @@ func TestContinueAfterLaneCapSwitchNotRefused(t *testing.T) {
 		t.Fatalf("verified checkpoint on an unknown lane: laneChanged = %q, want the refusal", got)
 	}
 }
+
+// TestPlanContinueHeldDispatchGoesToLand: a held task whose landing dispatch
+// is recorded resumes the landing itself, not an ordinary stage: even when the
+// events would otherwise plan a writer rerun, Next is land. Without the flag
+// the same input keeps its ordinary plan.
+func TestPlanContinueHeldDispatchGoesToLand(t *testing.T) {
+	in, _ := planInputBase(t, TierOneShot)
+	in.Request.Hold = true
+	in.Request.Seat = "code-writer"
+	in.Runs = []ledger.Run{{ID: 1, Role: "code-writer", Status: "done"}}
+
+	plan := PlanContinue(in)
+	if plan.Reason != "" || plan.Next != NextWriter {
+		t.Fatalf("plan without the dispatch gate = %+v, want the ordinary writer plan", plan)
+	}
+	in.LandingDispatch = true
+	plan = PlanContinue(in)
+	if plan.Reason != "" || plan.Next != NextLand || plan.Stage != "held" {
+		t.Fatalf("plan = %+v, want the land stage of the recorded dispatch", plan)
+	}
+	in.Task.Status = "working"
+	in.ClientDead = true
+	plan = PlanContinue(in)
+	if plan.Reason != "" || plan.Next != NextLand || !plan.AfterCrash {
+		t.Fatalf("crash plan = %+v, want the land stage after the crash", plan)
+	}
+}

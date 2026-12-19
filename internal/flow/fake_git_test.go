@@ -15,6 +15,7 @@ type fakeGit struct {
 	landErrOnBranch map[string]error
 	worktrees       []string
 	removed         []string
+	removedBranches []string
 	landed          [][3]string     // branch, base, message
 	commits         int             // CommitAll calls
 	dirty           map[string]bool // directories Clean reports as dirty
@@ -61,6 +62,9 @@ type fakeGit struct {
 	// headFn answers Head on its n-th call (1-based); nil means "sha-1".
 	headFn    func(n int) string
 	headCalls int
+	// headByBranch answers Head by branch name when it holds one; consulted
+	// before headFn.
+	headByBranch map[string]string
 	// lastHead is the newest Head answer, which MergeBase returns when no
 	// test sets mergeBaseFn.
 	lastHead string
@@ -133,6 +137,16 @@ type fakeGit struct {
 	landedCommitErr   error
 	landedCommitArgs  [][4]string
 	landedCommitCalls int
+	// branchFn answers BranchExists; nil means every branch is absent.
+	// branchChecks records the name of each call.
+	branchFn     func(name string) (bool, error)
+	branchChecks []string
+	// validNameFn answers ValidBranchName; nil accepts every name.
+	validNameFn func(name string) error
+	// createdBranches records (name, commit) of each CreateBranch call;
+	// createBranchErr is its error.
+	createdBranches [][2]string
+	createBranchErr error
 	// order names every git call in the order it was made; onCall runs at the
 	// start of each one, so a test can read the ledger mid-run.
 	order  []string
@@ -199,11 +213,15 @@ func (g *fakeGit) CurrentBranch(string) (string, error) {
 	return g.branch, nil
 }
 
-func (g *fakeGit) Head(_, _ string) (string, error) {
+func (g *fakeGit) Head(_, branch string) (string, error) {
 	g.call("head")
 	g.headCalls++
 	if g.headErr != nil {
 		return "", g.headErr
+	}
+	if sha, ok := g.headByBranch[branch]; ok {
+		g.lastHead = sha
+		return g.lastHead, nil
 	}
 	if g.headFn != nil {
 		g.lastHead = g.headFn(g.headCalls)
@@ -404,10 +422,34 @@ func (g *fakeGit) LandedCommit(_, base, fork, verifiedSHA, message string) (stri
 	return g.landedCommit, g.landedCommitOK, g.landedCommitErr
 }
 
-func (g *fakeGit) RemoveWorktree(_ string, dir, _ string) error {
+func (g *fakeGit) BranchExists(_, name string) (bool, error) {
+	g.call("branchExists")
+	g.branchChecks = append(g.branchChecks, name)
+	if g.branchFn != nil {
+		return g.branchFn(name)
+	}
+	return false, nil
+}
+
+func (g *fakeGit) ValidBranchName(_, name string) error {
+	g.call("validBranchName")
+	if g.validNameFn != nil {
+		return g.validNameFn(name)
+	}
+	return nil
+}
+
+func (g *fakeGit) CreateBranch(_, name, commit string) error {
+	g.call("createBranch")
+	g.createdBranches = append(g.createdBranches, [2]string{name, commit})
+	return g.createBranchErr
+}
+
+func (g *fakeGit) RemoveWorktree(_ string, dir, branch string) error {
 	if g.removeWorktreeErr != nil {
 		return g.removeWorktreeErr
 	}
 	g.removed = append(g.removed, dir)
+	g.removedBranches = append(g.removedBranches, branch)
 	return os.RemoveAll(dir)
 }

@@ -69,6 +69,7 @@ func (a *App) Continue(ctx context.Context, repo, id string, dryRun bool, lane f
 		opts.SizeOK = fmt.Sprintf("D-%d", sizeID)
 	}
 	opts.FixOK = fixOK
+	opts.ToBranch = a.opts.ToBranch
 	if !dryRun {
 		opts.QuotaCheck = a.continueQuota(repo, l, p, id)
 	}

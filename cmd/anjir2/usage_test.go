@@ -109,6 +109,25 @@ func TestUsageNamesContinueDetach(t *testing.T) {
 	}
 }
 
+// TestUsageNamesContinueToBranch: the continue line names --to-branch after
+// --decision (and keeps --fix-ok last), and its text says the landing carries
+// the task's own commits onto a new branch from the current base, leaving the
+// base untouched. The continue command's own usage line carries the flag too.
+func TestUsageNamesContinueToBranch(t *testing.T) {
+	for _, want := range []string{
+		"[--fix-ok D-n] [--to-branch <name>]",
+		"--to-branch <name> lands a ready task held with run --hold as its own",
+		"commits on a new branch <name> from the current base, and leaves the base branch untouched",
+	} {
+		if !strings.Contains(usage, want) {
+			t.Errorf("usage lacks %q:\n%s", want, usage)
+		}
+	}
+	if !strings.Contains(usageContinue, "[--size-ok D-n] [--fix-ok D-n] [--to-branch <name>]") {
+		t.Errorf("usageContinue = %q, want the --to-branch flag last", usageContinue)
+	}
+}
+
 // TestUsageNamesStopGoneClient: the stop line's text says what anjir2 stop does
 // when a nonempty process list does not list the client pid, the way
 // stopGoneClient records it since T-1261 (GitHub #40, #41).

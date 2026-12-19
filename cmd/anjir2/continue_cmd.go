@@ -19,7 +19,7 @@ func init() {
 // usageContinue is the one line a bad continue command line returns: one task
 // id, an optional --dry-run or --detach, the reviewer lane change with its
 // decision, and the user's own answers to a quota, a size and a fix question.
-const usageContinue = "usage: anjir2 continue T-n [--dry-run] [--detach] [--reviewer-harness H] [--reviewer-model M] [--reviewer-effort E] [--decision D-n] [--quota-ok D-n] [--size-ok D-n] [--fix-ok D-n]"
+const usageContinue = "usage: anjir2 continue T-n [--dry-run] [--detach] [--reviewer-harness H] [--reviewer-model M] [--reviewer-effort E] [--decision D-n] [--quota-ok D-n] [--size-ok D-n] [--fix-ok D-n] [--to-branch <name>]"
 
 // continueApp builds the App cmdContinue runs on; a test replaces it so the
 // command runs in process without a herdr.
@@ -41,10 +41,25 @@ type detachContinuer interface {
 
 // continueFlags holds the continue command's flag values; newContinueFlagSet
 // wires them.
+// toBranchFlag records that the flag was set, so --to-branch= and
+// --to-branch "" differ from the flag being absent.
+type toBranchFlag struct {
+	set bool
+	val string
+}
+
+func (f *toBranchFlag) String() string { return f.val }
+func (f *toBranchFlag) Set(v string) error {
+	f.set = true
+	f.val = v
+	return nil
+}
+
 type continueFlags struct {
 	dryRun, detach         *bool
 	harness, model, effort *string
 	decision               *string
+	toBranch               *toBranchFlag
 	quotaOK                *string
 	sizeOK                 *string
 	fixOK                  *string
@@ -61,6 +76,8 @@ func newContinueFlagSet() (*flag.FlagSet, *continueFlags) {
 	f.model = fs.String("reviewer-model", "", "the new reviewer model")
 	f.effort = fs.String("reviewer-effort", "", "the new reviewer effort")
 	f.decision = fs.String("decision", "", "the decision that backs the lane change")
+	f.toBranch = &toBranchFlag{}
+	fs.Var(f.toBranch, "to-branch", "land a task held with run --hold as its own commits on a new branch <name> created from the current base, instead of onto the base; the base branch stays untouched")
 	f.quotaOK = fs.String("quota-ok", "", "the user's answer (D-n) to the quota question of this continue: it continues although the lane is under its quota ask line")
 	f.sizeOK = fs.String("size-ok", "", "the user's or a delegate's answer (D-n) that lets a task stopped by its size go on; its question starts size: continue T-n:")
 	f.fixOK = fs.String("fix-ok", "", "the user's or a delegate's answer (D-n) that lets a task stopped by a blocking verification take one fix round; its question starts fix: continue T-n:")
@@ -86,6 +103,9 @@ func cmdContinue(ctx context.Context, args []string) error {
 		// A dry run prints the plan and starts nothing, so it cannot detach.
 		return errors.New(usageContinue)
 	}
+	if f.toBranch.set && strings.TrimSpace(f.toBranch.val) == "" {
+		return errors.New(usageContinue)
+	}
 	lane := flow.Lane{Harness: *f.harness, Model: *f.model, Effort: *f.effort}
 	*f.decision = strings.TrimSpace(*f.decision)
 	if lane == (flow.Lane{}) && *f.decision != "" {
@@ -95,7 +115,8 @@ func cmdContinue(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	opts := app.Opts{Decision: *f.decision, QuotaOK: strings.TrimSpace(*f.quotaOK), SizeOK: strings.TrimSpace(*f.sizeOK), FixOK: strings.TrimSpace(*f.fixOK), BuiltinQuota: builtinQuota(), ResultOut: resultOut()}
+	toBranch := strings.TrimSpace(f.toBranch.val)
+	opts := app.Opts{Decision: *f.decision, ToBranch: toBranch, QuotaOK: strings.TrimSpace(*f.quotaOK), SizeOK: strings.TrimSpace(*f.sizeOK), FixOK: strings.TrimSpace(*f.fixOK), BuiltinQuota: builtinQuota(), ResultOut: resultOut()}
 	if *f.detach {
 		err := continueDetach(opts).DetachContinue(ctx, repo, strings.TrimSpace(pos[0]), childArgv("continue", fs, pos), os.Stdout, os.Stderr)
 		var exit *app.ChildExitError

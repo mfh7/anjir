@@ -20,6 +20,9 @@ type taskState struct {
 	branch string
 	// dir is the worktree; empty once it no longer exists.
 	dir string
+	// toBranch is the branch a held landing created instead of the base;
+	// empty means the ordinary landing onto the base.
+	toBranch string
 	// pane is the pane the task continues on; empty once it is closed.
 	pane string
 	// run is the open writer run: the writer's first run, or, on a resume, the

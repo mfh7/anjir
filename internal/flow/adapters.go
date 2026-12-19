@@ -105,6 +105,13 @@ type Git interface {
 	// LandedCommit finds the held task's squash commit on base when its content
 	// matches verifiedSHA; found is false when no candidate matches.
 	LandedCommit(repo, base, fork, verifiedSHA, message string) (sha string, found bool, err error)
+	// BranchExists reports whether repo has a local branch named branch.
+	BranchExists(repo, branch string) (bool, error)
+	// ValidBranchName is nil when git accepts branch as a local branch name.
+	ValidBranchName(repo, branch string) error
+	// CreateBranch points a new local branch at a commit; an existing branch
+	// is gitx.ErrBranchExists.
+	CreateBranch(repo, branch, commit string) error
 }
 
 // Gitx adapts the gitx package functions to Git; every method forwards to
@@ -200,6 +207,15 @@ func (Gitx) LandMergeCommit(repo, base, message, tree, first, merged string) (st
 }
 func (Gitx) LandedCommit(repo, base, fork, verifiedSHA, message string) (string, bool, error) {
 	return gitx.LandedCommit(repo, base, fork, verifiedSHA, message)
+}
+func (Gitx) BranchExists(repo, branch string) (bool, error) {
+	return gitx.BranchExists(repo, branch)
+}
+func (Gitx) ValidBranchName(repo, branch string) error {
+	return gitx.ValidBranchName(repo, branch)
+}
+func (Gitx) CreateBranch(repo, branch, commit string) error {
+	return gitx.CreateBranch(repo, branch, commit)
 }
 
 // UnmergedPathsText renders unmerged paths for a prompt: at most 20 paths, then
