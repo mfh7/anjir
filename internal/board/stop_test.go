@@ -153,3 +153,58 @@ func TestStopOnlyForNeedsItems(t *testing.T) {
 		}
 	}
 }
+
+// TestStopFromGoneClientStop: the gone-client stop line that `anjir2 stop`
+// records without a signal (GitHub #40, #41) is the WHY, in its plain and
+// --outside form; the escalate still carries the worktree note. A stop line
+// whose pid is not digits is no stop of a process, so the walk falls back to
+// the newest escalate.
+func TestStopFromGoneClientStop(t *testing.T) {
+	rows := []struct {
+		name   string
+		events []ledger.Event
+		want   Stop
+	}{
+		{
+			name: "plain stop",
+			events: []ledger.Event{
+				{Kind: "stop", Time: "2026-12-19T09:00:00Z", Line: "stop: client pid 4321 is gone: user asked"},
+				{Kind: "cause", Time: "2026-12-19T09:00:00Z", Line: "unset"},
+				{Kind: "escalate", Time: "2026-12-19T09:00:00Z", Line: "the client is gone: user asked; worktree kept at /r/T-1"},
+			},
+			want: Stop{Why: "user asked", From: "stop",
+				At:    time.Date(2026, time.December, 19, 9, 0, 0, 0, time.UTC),
+				Cause: "unset", WorktreeKept: true},
+		},
+		{
+			name: "outside stop",
+			events: []ledger.Event{
+				{Kind: "stop", Time: "2026-12-19T09:00:00Z", Line: "stop (outside): client pid 4321 is gone: machine reboot"},
+				{Kind: "cause", Time: "2026-12-19T09:00:00Z", Line: "outside"},
+				{Kind: "escalate", Time: "2026-12-19T09:00:00Z", Line: "the client is gone: machine reboot"},
+			},
+			want: Stop{Why: "machine reboot", From: "stop",
+				At:    time.Date(2026, time.December, 19, 9, 0, 0, 0, time.UTC),
+				Cause: "outside"},
+		},
+		{
+			name: "pid is not digits",
+			events: []ledger.Event{
+				{Kind: "stop", Time: "2026-12-19T09:00:00Z", Line: "stop: client pid x is gone: user asked"},
+				{Kind: "cause", Time: "2026-12-19T09:00:00Z", Line: "unset"},
+				{Kind: "escalate", Time: "2026-12-19T09:00:01Z", Line: "the client is gone: user asked; worktree kept at /r/T-1"},
+			},
+			want: Stop{Why: "the client is gone: user asked", From: "escalate",
+				At:    time.Date(2026, time.December, 19, 9, 0, 1, 0, time.UTC),
+				Cause: "unset", WorktreeKept: true},
+		},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			got := item(task("T-1", "stopped", "2026-12-19T09:00:02Z"), nil, row.events).Stop
+			if got != row.want {
+				t.Errorf("Stop = %+v, want %+v", got, row.want)
+			}
+		})
+	}
+}

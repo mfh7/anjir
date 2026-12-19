@@ -34,15 +34,21 @@ type Stop struct {
 // app, so the prefixes are copied here; each one names its writer.
 const (
 	// stopPrefix starts the stop event cmd/anjir2/internal/app/stop_task.go
-	// writes for `anjir2 stop` (stop_task.go:103-108).
+	// writes for `anjir2 stop` (stop_task.go:121-127).
 	stopPrefix = "stop: "
 	// stopOutsidePrefix starts the stop event for `anjir2 stop --outside`; the
 	// flow reads the same text (flow/cause.go:29, StopOutsidePrefix).
 	stopOutsidePrefix = "stop (outside): "
 	// stopSignalPrefix starts the reason after those two: the SIGTERM line
-	// stop_task.go:103 writes. A stop line that does not start with it, such as
-	// the "not sent to pid" line at stop_task.go:124, is no stop of a process.
+	// stop_task.go:121 writes. A stop line that starts with neither it nor
+	// stopGonePrefix, such as the "not sent to pid" line at stop_task.go:142,
+	// is no stop of a process.
 	stopSignalPrefix = "SIGTERM to client pid "
+	// stopGonePrefix opens the reason of the gone-client stop line that
+	// stopGoneClient (stop_task.go:220) writes without a signal; stopGoneCut
+	// closes the pid before the reason.
+	stopGonePrefix = "client pid "
+	stopGoneCut    = " is gone: "
 	// dryRunMarker marks the watchdog row of a dry run; no such row is real
 	// (ledger.StripMarkers removes the marker too).
 	dryRunMarker = " [dry-run]"
@@ -110,9 +116,11 @@ func stopEvent(events []ledger.Event) (ledger.Event, bool) {
 	return ledger.Event{}, false
 }
 
-// stopReason is the text after the app's "stop: " or "stop (outside): " +
-// "SIGTERM to client pid <digits>: " prefix. ok is false for every other stop
-// line, the "not sent to pid" line among them.
+// stopReason is the reason after the app's "stop: " or "stop (outside): "
+// prefix, in either of its two forms: "SIGTERM to client pid <digits>: " for a
+// signalled stop, and "client pid <digits> is gone: " for the gone-client stop
+// recorded without a signal. ok is false for every other stop line, the
+// "not sent to pid" line among them.
 func stopReason(line string) (string, bool) {
 	rest, ok := strings.CutPrefix(line, stopOutsidePrefix)
 	if !ok {
@@ -121,11 +129,19 @@ func stopReason(line string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	rest, ok = strings.CutPrefix(rest, stopSignalPrefix)
-	if !ok {
-		return "", false
+	if tail, ok := strings.CutPrefix(rest, stopSignalPrefix); ok {
+		return digitsReason(tail, ": ")
 	}
-	pid, reason, ok := strings.Cut(rest, ": ")
+	if tail, ok := strings.CutPrefix(rest, stopGonePrefix); ok {
+		return digitsReason(tail, stopGoneCut)
+	}
+	return "", false
+}
+
+// digitsReason returns the text after "<digits><cut>" in s, and false when s
+// does not open with ASCII digits before that cut.
+func digitsReason(s, cut string) (string, bool) {
+	pid, reason, ok := strings.Cut(s, cut)
 	if !ok || !digits(pid) {
 		return "", false
 	}

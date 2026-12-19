@@ -109,6 +109,21 @@ func TestUsageNamesContinueDetach(t *testing.T) {
 	}
 }
 
+// TestUsageNamesStopGoneClient: the stop line's text says what anjir2 stop does
+// when a nonempty process list does not list the client pid, the way
+// stopGoneClient records it since T-1261 (GitHub #40, #41).
+func TestUsageNamesStopGoneClient(t *testing.T) {
+	for _, want := range []string{
+		`  stop T-n [--outside] "<reason>"`,
+		"which records it stopped; when a nonempty",
+		"process list does not list the client pid, anjir2 stop records the stop without a signal",
+	} {
+		if !strings.Contains(usage, want) {
+			t.Errorf("usage lacks %q:\n%s", want, usage)
+		}
+	}
+}
+
 // TestUsageNamesQuotaYesAllGates: the decision answer help line and the
 // --quota-yes flag description name every gate the mark applies to.
 func TestUsageNamesQuotaYesAllGates(t *testing.T) {

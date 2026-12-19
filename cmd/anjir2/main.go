@@ -105,7 +105,8 @@ Commands:
                              mark an open, stopped or ready task done whose work you landed by hand; <sha>
                              must be on the base branch (local refs, no fetch)
   stop T-n [--outside] "<reason>"
-                             stop a running task: SIGTERM to its client, which records it stopped;
+                             stop a running task: SIGTERM to its client, which records it stopped; when a nonempty
+                             process list does not list the client pid, anjir2 stop records the stop without a signal;
                              --outside: the stop is not the work's fault (cause outside), so
                              anjir2 continue can pick it up
   clean [T-n]                close the panes that finished tasks (done or stopped) left open because
