@@ -190,7 +190,8 @@ whose writer was cut off:
 
 If you run `anjir2 resume` too early, its refusal prints the first two steps. If the pane no longer exists at all,
 herdr may have restored it under another id. anjir2 does not guess which one: the refusal tells you to find it with
-`herdr pane list`, and to close the task with `anjir2 close T-n "<reason>"` or land its worktree by hand.
+`herdr pane list`, to stop the task with `anjir2 stop T-n "<reason>"` and then close it with `anjir2 close
+T-n "<reason>"`, or land its worktree by hand.
 
 A task that stopped for a cause outside the work itself, for example a provider quota, goes on with:
 
@@ -395,9 +396,11 @@ installed it with, on every machine you use. A restart of the server is a server
 
 ### The writer's pane is gone
 
-`anjir2 resume` refuses a task whose writer pane no longer exists. The work stays in the task's worktree. Close the
-task with `anjir2 close T-n "<reason>"`. If the task stopped for an outside cause, `anjir2 continue T-n` may run it
-on instead.
+`anjir2 resume` refuses a task whose writer pane no longer exists. The work stays in the task's worktree. Its
+client is dead, so `anjir2 stop T-n "<reason>"` can end the task: when a successful, nonempty process list lacks
+the stored pid, stop signals nothing and records the stop itself. After a successful stop,
+`anjir2 close T-n "<reason>"` closes the stopped task. If the task stopped for an outside cause, `anjir2 continue
+T-n` may run it on instead.
 
 ### Panes of finished tasks are still open
 

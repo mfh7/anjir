@@ -5,6 +5,9 @@
 - `anjir2 brief write` has the new `brief-writer` seat write a brief on its own lane: a new brief from a design note
   (`--from`), or one fix round of a brief from a decision or a fix list (`--fix`, `--brief`). `--detach` runs it in
   the background. It records no decision and starts no run, so the architect's check of the brief stays the same.
+- A `report` event keeps the whole report a writer filed instead of its first 1000 runes, so a reviewer reading
+  the task's events sees its OUTCOME line (GitHub #39). `anjir2 report` clips a report to 12000 runes plus a cut
+  marker, below the ledger's new bound of 16000 runes for a report event, so a filed report is never cut again.
 
 ## v2.0.0: first public release (2026-12-07)
 

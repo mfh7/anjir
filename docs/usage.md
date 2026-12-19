@@ -191,8 +191,10 @@ anjir2 continue T-1 --fix-ok D-n  # after a stop by a blocking verification, one
                     # verification, once per task, on the user's or a delegate's yes (see below)
 anjir2 wait T-1 "<what I do when it ends>"  # record that the manager waits for an open or ready task
 anjir2 stop T-1 [--outside] "<reason>"  # stop an open, working or review task: SIGTERM to its recorded
-                    # client. --outside records cause outside (not the work's fault), so anjir2 continue
-                    # can pick the task up again
+                    # client. When a successful, nonempty process list lacks that pid,
+                    # stop signals nothing and records the stop itself, so anjir2 close takes the task.
+                    # --outside records cause outside (not the work's fault), so anjir2 continue can pick
+                    # the task up again
 anjir2 resume T-1 [--no-notify]  # pick a task up again after the client that ran it died: the writer's
                     # pane still holds its agent and no report is filed yet. Anything else is refused
                     # (a live client, a dead pane, a reviewer stage, a report already filed, several running
@@ -388,6 +390,12 @@ yes; `D-n` or a bare number both work. The checks run in this order, before the 
   delegate, another question or an answer other than yes is refused with its own `continue: --fix-ok` error.
 - A valid yes on a task whose last stop is not a blocking verification is then refused with the same text as a ready
   task.
+
+A failing test after the review fix stops the task with cause unset, in the review's own fix round and in a
+`--fix-ok` round alike. A plain `anjir2 continue T-n` refuses that stop with its own text:
+`the last stop was a failing test after the review fix; continue does not run the tests again, and the review's one
+fix round is spent, so it goes to the user: close it with anjir2 close T-n "<reason>", or relaunch it with anjir2
+run "<task>" --supersedes T-n, which closes T-n when it lands`.
 
 The other checks of `anjir2 continue` keep their own refusal text, for example a wrong `--size-ok`, checked before
 `--fix-ok`, or the limit of three continues (`continue is limited to 3; this task already used 3`), checked after
