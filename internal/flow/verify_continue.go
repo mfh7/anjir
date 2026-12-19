@@ -14,6 +14,10 @@ const verifyStopPrefix = "verification: "
 // verifyFixDispatch opens the dispatch that spends the verification's fix round.
 const verifyFixDispatch = "continue: at review fix after a blocking verification"
 
+// reviewFixTestFailed opens the stop of a failing test after the review's fix
+// round, in a run and in a continue.
+const reviewFixTestFailed = "test failed after the review fix"
+
 // fixOKStopRefusal refuses a fix answer that no verification stop asked for.
 const fixOKStopRefusal = "--fix-ok continues only a stop by a blocking verification; the last stop of this task was not one"
 
@@ -31,6 +35,23 @@ func FixOKQuestion(id string) string {
 // must hold a verdict that parseVerdict reads as blocking, in any form it
 // accepts.
 func VerificationStopped(events []ledger.Event) bool {
+	line, ok := stopEscalate(events)
+	if !ok {
+		return false
+	}
+	rest, ok := strings.CutPrefix(line, verifyStopPrefix)
+	if !ok {
+		return false
+	}
+	v, ok := parseVerdict(rest)
+	return ok && !v.ok
+}
+
+// stopEscalate returns the escalate line of the newest stop of a task whose
+// cause is unset: the newest escalate after the newest cause event, skipping a
+// refused resume's diagnostic. It returns false when the newest cause is not
+// unset or no escalate follows it.
+func stopEscalate(events []ledger.Event) (string, bool) {
 	cause := -1
 	for i := len(events) - 1; i >= 0; i-- {
 		if events[i].Kind == "cause" {
@@ -39,20 +60,31 @@ func VerificationStopped(events []ledger.Event) bool {
 		}
 	}
 	if cause < 0 || events[cause].Line != causeUnset {
-		return false
+		return "", false
 	}
 	for i := len(events) - 1; i > cause; i-- {
 		if events[i].Kind != "escalate" || refusalDiagnostic(events[i].Line) {
 			continue
 		}
-		rest, ok := strings.CutPrefix(events[i].Line, verifyStopPrefix)
-		if !ok {
-			return false
-		}
-		v, ok := parseVerdict(rest)
-		return ok && !v.ok
+		return events[i].Line, true
 	}
-	return false
+	return "", false
+}
+
+// reviewFixTestStopped reports whether the newest stop of a task is a failing
+// test after a review fix: its cause is unset and its escalate line opens with
+// reviewFixTestFailed.
+func reviewFixTestStopped(events []ledger.Event) bool {
+	line, ok := stopEscalate(events)
+	return ok && strings.HasPrefix(line, reviewFixTestFailed)
+}
+
+// reviewFixTestRefusal is the continue refusal of that stop. The review's one
+// fix round is spent and continue does not run the tests again (D-2510), so it
+// names the two exits the user has: a close, or a relaunch that replaces the
+// task and closes it when it lands.
+func reviewFixTestRefusal(id string) string {
+	return fmt.Sprintf("the last stop was a failing test after the review fix; continue does not run the tests again, and the review's one fix round is spent, so it goes to the user: close it with anjir2 close %s \"<reason>\", or relaunch it with anjir2 run \"<task>\" --supersedes %s, which closes %s when it lands", id, id, id)
 }
 
 // VerificationFixSpent reports whether the newest stop is a blocking

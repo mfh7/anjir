@@ -453,7 +453,7 @@ func (d Deps) reviewFix(ctx context.Context, s reviewStep, pane, testCmd, findin
 	if err != nil {
 		return err
 	}
-	return d.fixDone(ctx, s, testCmd, reportID, "test failed after the review fix", "out of scope after the review fix")
+	return d.fixDone(ctx, s, testCmd, reportID, reviewFixTestFailed, "out of scope after the review fix")
 }
 
 // reviewerDispatchLine is the dispatch event line for a reviewer round: label

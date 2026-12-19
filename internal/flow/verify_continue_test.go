@@ -56,8 +56,9 @@ func TestContinueNamesVerificationStop(t *testing.T) {
 
 // TestPlanContinueNamesVerificationStop pins the plan rows: only a newest
 // stop whose own escalate holds a blocking verdict, in any form parseVerdict
-// accepts, gets the text. A later stop without its escalate, a newer stop of
-// another kind, a verdict parseVerdict rejects and a size stop keep today's
+// accepts, gets the text. A newer gate stop after the review fix gets its own
+// refusal; a later stop without its escalate, a newer stop of another kind, a
+// verdict parseVerdict rejects and a size stop keep today's
 // text; an outside stop after it continues.
 func TestPlanContinueNamesVerificationStop(t *testing.T) {
 	const escalate = "verification: VERDICT: blocking: empty input still drops a byte; worktree kept at /tmp/wt/T-1"
@@ -102,7 +103,7 @@ func TestPlanContinueNamesVerificationStop(t *testing.T) {
 			in.Events = log.events
 			return in
 		}},
-		{name: "gate stop after it", reason: today, build: func(t *testing.T) ContinueInput {
+		{name: "gate stop after it", reason: reviewFixTestRefusalT1, build: func(t *testing.T) ContinueInput {
 			in, log := verifyStop(t, escalate)
 			log.add("cause", causeUnset)
 			log.add("escalate", "test failed after the review fix; worktree kept at /tmp/wt/T-1")

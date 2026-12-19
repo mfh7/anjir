@@ -257,7 +257,8 @@ func PlanContinue(in ContinueInput) ContinuePlan {
 
 // stopRefusal is the refusal of a stop that does not continue, "" for one that
 // does: an outside stop always passes, and a size stop passes on a recorded
-// yes, the continue's own or one a crashed client already stored.
+// yes, the continue's own or one a crashed client already stored. A failing
+// test after the review fix is refused with its close and relaunch exits.
 func stopRefusal(cause string, in ContinueInput) string {
 	if cause == causeOutside {
 		return ""
@@ -273,6 +274,9 @@ func stopRefusal(cause string, in ContinueInput) string {
 			return "" // PlanContinue refused a spent round
 		}
 		return "the last stop was a blocking verification; " + VerificationNext(in.Task.ID, in.Events)
+	}
+	if cause == causeUnset && reviewFixTestStopped(in.Events) {
+		return reviewFixTestRefusal(in.Task.ID)
 	}
 	return fmt.Sprintf("the last stop was not an outside cause (cause: %s)", cause)
 }

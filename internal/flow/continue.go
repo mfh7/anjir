@@ -648,7 +648,7 @@ func (t *taskState) continueFix(ctx context.Context, d Deps, findings string) er
 	if err != nil {
 		return d.stopFix(ctx, s, err)
 	}
-	if err := d.fixDone(ctx, s, t.p.TestCmd, reportID, "test failed after the review fix", "out of scope after the review fix"); err != nil {
+	if err := d.fixDone(ctx, s, t.p.TestCmd, reportID, reviewFixTestFailed, "out of scope after the review fix"); err != nil {
 		return d.stopFix(ctx, s, err)
 	}
 	return d.verifyFix(ctx, s, findings)
