@@ -115,7 +115,9 @@ anjir2 run "add the settings page" --scope frontend/
 # One flag for squash mode only, with the help text
 # "in squash mode, end ready with the branch and worktree kept; anjir2 continue lands it as a squash commit":
 # --hold makes a verified task end ready instead of landing. Nothing reaches the base branch until you run
-# anjir2 continue <id>. The flag is stored with the task, so it survives a restart and a continue, a spec run
+# anjir2 continue <id>, which lands it as one squash commit, or anjir2 continue <id> --to-branch <name>, which
+# lands its own commits on a new branch <name> created from the current base and leaves the base branch
+# untouched. The flag is stored with the task, so it survives a restart and a continue, a spec run
 # with --hold holds every ticket child, and --detach passes it on unchanged. See Held tasks under Land modes.
 # anjir2 run refuses it in three cases, before anything is recorded:
 #   run: --hold works only in squash mode: in apply mode every task already ends ready and continue applies it uncommitted, not as a commit
@@ -187,6 +189,9 @@ anjir2 close T-1 --landed <sha> "<reason>"  # mark an open, stopped or ready tas
                     # hand; <sha> must be on the base branch (local refs, no fetch)
 anjir2 continue T-1 [--dry-run]  # run a stopped task on from its stage boundary after an outside stop; on a
                     # ready task, apply its change to the main checkout (see Land modes)
+anjir2 continue T-1 --to-branch feature/x  # land a ready task held with run --hold as its own commits onto one
+                    # new branch feature/x created from the current base; the base branch stays untouched (see
+                    # Held tasks)
 anjir2 continue T-1 --fix-ok D-n  # after a stop by a blocking verification, one more fix round and one more
                     # verification, once per task, on the user's or a delegate's yes (see below)
 anjir2 wait T-1 "<what I do when it ends>"  # record that the manager waits for an open or ready task
@@ -1050,19 +1055,67 @@ subject and other contents, two matches, a failed merge-base read or any other G
 cause outside, with its worktree and branch kept. A held task whose change turns out to be empty fails on this
 continue with `nothing to land` and stops with cause outside; it records no `landed` line.
 
+**Land it on a branch.** `anjir2 continue <id> --to-branch <name>` lands a held task without touching the base
+branch: the task's own commits become one new local branch `<name>`, created at the verified commit, whose history
+starts at the base head the task forked from. A plain continue still lands the squash commit, unchanged. Push the
+new branch or open its pull request with your own git tooling: anjir2 writes no remote ref for it, and `anjir2
+push` keeps pushing only the base branch. `--dry-run` adds the target to its line: `continue <id>: land onto
+<branch> at <short head> to branch <name>`. A real landing records the dispatch event
+`land: held task onto <base> to branch <name>`, creates the branch, records the merge proof
+`landed <task branch> onto branch <name> as <sha>; verified <sha>`, ends the task `done` with its worktree,
+branch and scratch folder removed, and prints `continue <id>: landed held task to branch <name>`.
+
+Before it records anything, a `--to-branch` continue is refused, on top of the plain cases above, when:
+
+- the value is blank or only spaces: the command prints its usage line and starts nothing; `--to-branch ""` and
+  `--to-branch=` both count as given;
+- the task was not held with `run --hold`: on a ready task `continue refused: --to-branch lands a task held with
+  run --hold; this task was not held, plain anjir2 continue applies it`; on any other status the refusal drops
+  the plain-continue advice and reads `continue refused: --to-branch lands a task held with run --hold; task
+  <id> was not held`;
+- the task is held and `working` or `stopped`, and neither a landing dispatch nor a `landed` line of its own is
+  recorded yet: the refusal says the task is at that status before any landing dispatch and to run the plain
+  continue to reach the landing first;
+- the task is held and its status is none of `ready`, `working` and `stopped`: the refusal says to run the plain
+  continue, then continue `--to-branch` once the task is stopped or ready, whatever the ledger records;
+- the task is a merge ticket: `continue refused: --to-branch does not land a merge task; plain anjir2 continue
+  <id> lands it on <base>`;
+- the name opens with the reserved prefix: `continue refused: --to-branch <name>: anjir2 reserves the anjir2-
+  branch prefix`;
+- git does not accept the name as a local branch name (a leading `-`, `HEAD`, or a name
+  `git check-ref-format --branch` would rewrite; a blank name never gets this far, see the first case): `continue refused: --to-branch: git branch: "<name>" is not a
+  valid branch name`;
+- the name does not fit the ledger's 1000-rune line bound, in the dispatch or in the proof: `continue refused:
+  branch name too long for the landing record`, or the same text ending `for the landing proof line`;
+- on a fresh attempt, when no landing dispatch of the task is recorded yet, a local branch of that name
+  exists: `continue refused: branch <name> already exists: pick another name or remove it; the base, the task
+  and its worktree are untouched`;
+- the base branch moved past the commit the task forked from: `continue refused: --to-branch lands the task's own
+  commits from the base it forked at, and <base> moved to <sha> since; plain anjir2 continue <id> lands the squash
+  commit on it, or close it`. The task stays ready.
+
+Sources: the status refusals at `internal/flow/continue.go:107-137`, the flag and name refusals at
+`internal/flow/continue_held.go:221-240` and `:260-286`, the dry-run line at `:199-208`, the landing and its
+proof at `:428-508`, and the branch writes at `internal/gitx/branch.go:13-56`, pinned by
+`internal/flow/continue_to_branch_test.go` and `internal/gitx/branch_test.go`.
+
 **Known limit.** The content check compares whole file contents and stops on any difference. Say a continue landed
 the task and was cut off before it recorded `landed`, and the base branch had moved since the fork with an edit to a
 file the task also changed, in other lines. The landed commit then holds that edit too, so its contents differ from
 the task's change, and the next continue stops the task with cause outside although the work is on the base branch.
 Check the base branch by hand in that case.
 
-**After a crash.** The end of a held run, or a continue, can be cut off at any point. Run `anjir2 continue <id>` to
-recover; each case below names what that continue does. `anjir2 resume` does not apply here, and refuses every case
+**After a crash.** The end of a held run, or a continue, can be cut off at any point. Before any landing dispatch,
+and for a squash landing, run `anjir2 continue <id>` to recover; each case below names what that continue does.
+After a branch dispatch and before the `landed` line, run `anjir2 continue <id> --to-branch <name>` with the
+recorded name instead: a plain continue there stops the task with cause outside and names that command (see the
+branch cases after the squash ones). Once the `landed` line is written, a plain continue and a named one both run
+only the cleanup. `anjir2 resume` does not apply here, and refuses every case
 with `no running run; the ledger does not say where the task stopped`.
 
 - Cut off before the status `ready` was set: the next continue reuses the held ready line when the run had already
   recorded it, or records it when it had not, and the task ends `ready` once more.
-- Cut off after the landing dispatch: on a clean main checkout, the next continue lands the task once and ends it
+- Cut off after the squash landing dispatch: on a clean main checkout, the next continue lands the task once and ends it
   `done`. When the cut-off continue had already staged the squash in the main checkout, the next continue stops on the
   checkout guard with `the main checkout changed during the run: <paths>`. Nothing lands a second time, and the
   worktree and branch stay. Clean the main checkout, then run `anjir2 continue <id>` again, which takes the same
@@ -1070,8 +1123,26 @@ with `no running run; the ledger does not say where the task stopped`.
 - Cut off after the commit but before the `landed` line: the content check finds the commit. When its contents
   match, the continue records it as landed and no second landing runs; when they do not, the task stops with cause
   outside (see Known limit).
-- Cut off after the `landed` line: only the cleanup runs. The branch is removed even when the worktree is already
-  gone.
+- Cut off after the `landed` line: only the cleanup runs. The task branch is removed even when the worktree is
+  already gone.
+- Cut off between the branch dispatch and the branch creation: `anjir2 continue <id> --to-branch <name>`
+  naming the recorded branch resumes the landing itself, never a rerun stage. While the base still sits at the
+  task's fork and the task branch holds at least one commit past it, anjir2 creates the branch and records its
+  proof. A base that moved past the fork stops the task with cause outside, writing nothing. A task branch with no
+  commit past the base also stops it with cause outside and creates no branch: `land refused: branch <task
+  branch> holds no commit past <base>: nothing to land onto a new branch; run anjir2 close <id>, or re-run the
+  ticket with anjir2 run "..." --supersedes <id>`.
+- Cut off between the branch creation and the `landed` line: the same continue reads the branch of the recorded
+  name back. A branch that holds the verified commit proves the landing: the `landed` line and the cleanup
+  follow, no branch is made a second time, and a base that moved since does not change that. A branch that
+  holds another commit stops the task with cause outside and moves nothing.
+- A `--to-branch` continue naming another branch than the recorded one, a plain continue of a recorded branch
+  landing, and a `--to-branch` continue of a task whose lines name both the base and a branch each stop the
+  task with cause outside while its `landed` line is absent (run the recorded command, finish the landing on
+  the base, or close it). A plain continue of such a mixed record is the recovery those instructions name: it
+  writes a fresh base dispatch line and finishes the landing on the base. Once anjir2 has written the `landed`
+  line, any of these continues runs only the cleanup, which removes the task branch and its worktree; the new
+  branch `<name>` stays.
 
 When the crashed client had already set the status `working`, the continue takes the crash recovery path, which
 counts toward the limit of three continues, and on success prints
@@ -1079,8 +1150,8 @@ counts toward the limit of three continues, and on success prints
 checkout guard, the CLI prints the error and not this line. When the crash came after the landing dispatch but before
 the status changed, the task is still `ready`: the continue takes the ordinary path for a ready task, reuses the
 recorded dispatch and counts no continue. Sources: `internal/flow/ready.go:28` and `:33` (the held ready line and its
-reuse), `internal/flow/continue_held.go:20`, `:106`, `:124`, `:139-146`, `:155`, `:164`, `:168`, `:188` and
-`:259-264`, `internal/flow/continue.go:465`, `internal/gitx/gitx.go:14`, `internal/gitx/landedcommit.go:270-331`
+reuse), `internal/flow/continue_held.go:20`, `:167`, `:185`, `:199-210`, `:219`, `:257`, `:288`, `:295`, `:316` and
+`:402-407`, `internal/flow/continue.go:509`, `internal/gitx/gitx.go:14`, `internal/gitx/landedcommit.go:270-331`
 (first-parent search and the path, mode and blob comparison), `internal/flow/checkout.go:53` and
 `internal/flow/resume_plan.go:205`. The tests in `internal/flow/continue_hold_test.go` pin each case: W1 on a clean
 checkout by `TestHeldContinueCrashW1BeforeLock` (`:506`), W1 with a staged squash by `TestHeldContinueCrashW1Staged`

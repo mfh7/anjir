@@ -1379,8 +1379,20 @@ docs/release.md). The table above stays as the original plan.
 - A held squash task (`[land] mode = "squash"` with `anjir2 run --hold`, stored as `Request.Hold`) ends `ready` with
   `ready: held <sha>, continue lands it as a squash commit` (`internal/flow/ready.go:28`) and keeps its branch and
   worktree; nothing reaches the base branch. `anjir2 continue <id>` lands it as one squash commit through the ordinary
-  land path (`internal/flow/continue_held.go`, `landHeld`), after the dispatch event `land: held task onto <base>`. A
-  crash at any of four points is recovered by the next continue: before the status `ready` (W0, ready again), after
+  land path (`internal/flow/continue_held.go`, `landHeld`), after the dispatch event `land: held task onto <base>`.
+  `anjir2 continue <id> --to-branch <name>` (GitHub #59) lands it instead as its own commits onto one new local
+  branch created at the verified commit, from the base head the task forked at, and leaves the base branch
+  untouched: the dispatch reads `land: held task onto <base> to branch <name>` and the proof merge event reads
+  `landed <branch> onto branch <name> as <sha>; verified <sha>`; pushing that branch or opening its pull request
+  stays the user's own git step. A fresh landing whose base moved past that fork is refused with the task still
+  ready, and a crash after the branch dispatch is recovered by a continue naming the recorded branch: a branch
+  of that name holding the verified commit proves the landing and skips its creation, before the base is read;
+  another tip, a base that moved while the branch was missing, a task branch with no commit past the base, a
+  name other than the recorded one and a plain
+  continue of a recorded branch landing each stop the task with cause outside before its `landed` line exists,
+  and once that line exists only the cleanup runs; a plain continue of a record naming both targets writes a
+  fresh base dispatch and finishes it on the base. For a squash landing, a
+  crash at any of four points is recovered by the next plain continue: before the status `ready` (W0, ready again), after
   the dispatch (W1, one landing on a clean checkout; a staged squash in the main checkout stops on the checkout guard
   with no second land), after the commit (W2, the content proof `gitx.LandedCommit` records it) and after `landed`
   (W3, cleanup only). `anjir2 resume` refuses each window with

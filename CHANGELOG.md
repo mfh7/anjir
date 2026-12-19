@@ -8,6 +8,9 @@
 - A `report` event keeps the whole report a writer filed instead of its first 1000 runes, so a reviewer reading
   the task's events sees its OUTCOME line (GitHub #39). `anjir2 report` clips a report to 12000 runes plus a cut
   marker, below the ledger's new bound of 16000 runes for a report event, so a filed report is never cut again.
+- `anjir2 continue T-n --to-branch <name>` lands a held ready task as its own commits onto one new branch created
+  from the current base, and leaves the base branch untouched; the plain continue still lands the squash commit
+  (GitHub #59).
 
 ## v2.0.0: first public release (2026-12-07)
 
