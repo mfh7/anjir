@@ -68,11 +68,18 @@ check runs after it passed, so a plan can add a check but never replace, skip or
 the parent, and the remaining tickets are not started. The spec tier cannot be resumed in M3; a child task resumes like any other task.
 
 As built (M3-9d): the spec tier is reachable from the command line by `--tier spec` or by the `multi-session` fact,
-with no new flag. The spec phase and the plan phase share one lane (`flow.Request.SpecLane`): the
-`seat.spec-writer.harness|model|effort` settings, each field falling back to the code-writer lane, and the two seat
-profiles open the two prompts; a different spec harness must set `seat.spec-writer.model`, so a model name is never
-inherited across harnesses, and the plan-writer's lane keys are refused because nothing reads them yet
-(`seat.plan-writer.actor` is still accepted). The code-writer and
+with no new flag. The spec phase and the plan phase share one lane (`flow.Request.SpecLane`). Without a spec seat
+actor, each field comes from the `seat.spec-writer.harness|model|effort` settings, then the `[seats.spec-writer]`
+fields, then the code-writer lane, and a spec harness other than the writer's needs a spec model, so a model name is
+never inherited across harnesses. With an actor (`seat.spec-writer.actor`, else `actor` in the table), the settings
+still come first, and each one replaces only its own field: a harness setting fixes the harness, a model setting
+replaces the actor's model, and an effort setting replaces the effort. Without a harness setting, the harness is
+still the first of the actor's workstations that passes the quota check, checked with the lane's model, which is the
+model setting when there is one. The table's fields fill any field still empty. Both runs record the actor (`flow.Request.SpecActor`) only when the lane's model is the actor's. The two
+seat profiles open the two prompts. A spec lane low on quota, or an actor with no workstation that passes, falls back
+only in the spec seat's `lanes`, even when that seat also fills the writer or reviewer role, and a lane taken that way
+records no actor. The plan-writer's harness, model,
+effort and actor are refused, by `anjir2 set` and in its table, because the plan phase uses the spec seat's lane. The code-writer and
 code-reviewer lanes are resolved exactly as for the other tiers, and the reviewer lane is resolved before the spec
 phase starts, so a spec build never begins without the lane its reviewed children may need. Children keep the
 request's own writer lane, reviewer lane, profiles and actors; `SpecLane` is never a child's lane.
@@ -93,8 +100,11 @@ the user's or a delegate's recorded yes gives it one more fix round, once per ta
 
 Kept as data: seat to harness, model and effort, as in rig's harness table plus anjir's roster. The seats are
 project-manager, code-writer, code-reviewer, spec-writer and plan-writer; the first three run in a task, the last two
-are definitions only. A seat's lane comes from the settings `seat.<name>.harness|model|effort|actor` or from a
-`[seats.<name>]` override in `.anjir2/project.toml`; with no lane, the roster decides. Code-reviewer independence
+run the spec and plan phases of a spec-tier task. A seat's lane comes from the settings `seat.<name>.harness|model|effort|actor` or from a
+`[seats.<name>]` override in `.anjir2/project.toml`; with no lane, the roster decides for the seats of the writer and
+reviewer roles, and the `lanes` list of the seat's table for every other seat (one seat, one order: it falls back only
+in that list). In the spec and plan phases the spec seat falls back only in its own `lanes`, even when it also fills
+the writer or reviewer role. The binary ships no lane order. Code-reviewer independence
 (different model) is checked in the reviewed and spec tiers.
 
 **Actors**: An actor is a character bound to ONE model (from anjir v1 user decisions 2026-10-11 and 2026-11-04). The
@@ -154,6 +164,12 @@ The proposal:
 
 Without a terminal, init writes nothing. It prints the `anjir2 set` commands. With a terminal, it asks one `[y/N]`
 question per unset seat, and only `y` or `yes` writes the settings.
+
+The lane step comes next. Init asks about each seat that has no `lanes` key in its table yet and reads its lanes
+from that table: every seat outside the writer and reviewer roles, and a role seat that also fills the spec role.
+Init skips the plan seat only when nothing else uses its lane, because the plan phase uses the spec seat's lane: init
+skips a manager that fills the plan role, but still asks a doc-writer that fills it, because it writes docs. When the
+pick lists open, init asks for each seat's lanes and writes the picks to `[seats.<name>] lanes`. Otherwise it prints one line per seat saying how to add them.
 
 Independence (`sameModel`), with effort ignored:
 
@@ -947,7 +963,9 @@ The model prefix before `/` selects the provider. Without a prefix, `claude` imp
 across windows. Unknown or expired windows are rejected; stale rollout readings are accepted.
 
 A lane at 0 percent is never selected, even with consent. Below `models.<model>.quota_ask` (default 10 percent), the
-picker tries other candidates in roster order. If none qualifies, it asks when quota remains and refuses when all are
+picker tries other candidates in order: the roster for the writer and reviewer roles, the seat's own `lanes` for every
+other seat and for the spec lane, even when the spec seat fills one of those roles (notice `falling back in seat
+order`). If none qualifies, it asks when quota remains and refuses when all are
 empty. Skipped roster lanes print `skipped lane: ...`; an explicitly named lane can also be replaced, with a fallback
 notice. `--quota-ok D-n` requires an explicitly recorded user yes, with `--quota-yes` for the decision answer when
 needed; identity and consumption checks still apply. Consent neither refreshes logins nor permits zero quota or reuse

@@ -294,8 +294,11 @@ model or effort through flags, it must also carry its own `--decision D-n`. Othe
 
 A brief-only run that does not block closes its task with `brief only: the brief round did not block; no writer started`.
 For a successful review, the check prints `review: OK (T-n, closed; a launch of the same brief skips its own brief round)`.
-A later launch with the same task text and scope that would run a brief round (no `--brief-fixed`, a reviewer lane
-found) prints `brief review skipped: the same brief passed the brief round of T-n` and starts the writer without it. If the pass could not be recorded, the line ends
+A later launch with the same task text and scope, without `--brief-fixed` or `--brief-only`, prints
+`brief review skipped: the same brief passed the brief round of T-n`, records `brief: skipped, passed in T-n` and
+goes on without the round, with or without a reviewer lane: it starts the writer, or, for a spec-tier task, the spec
+and plan phases. A repeated `--brief-only` check does not take
+this shortcut and starts no writer. If the pass could not be recorded, the line ends
 `the pass is not stored; the launch runs its own brief round` instead.
 A blocking brief review leaves a stopped task. The check reports a finding and names `--brief-fixed T-n` to use
 after you fix the brief.
@@ -335,8 +338,9 @@ A call is refused before it records a task, with exit code 2, when:
   in this repository, or lies inside the worktrees folder or the scratch folders, which the call cleans up;
 - another call is writing the same output, for example
   `brief write: another call is writing <out> (lock <out>.brief-write.lock held by pid <n>)`;
-- the `brief-writer` seat has no lane or no model, its model is outside the seat's `models` list or falls in a
-  `not_during` window of `.anjir2/project.toml`, or its harness is not in anjir2's harness table.
+- the `brief-writer` seat has no lane of its own and none left in its `lanes`, or no model, its model is outside the
+  seat's `models` list or falls in a `not_during` window of `.anjir2/project.toml`, or its harness is not in anjir2's
+  harness table.
 
 A call that fails after its task exists and before the task is closed stops the task and exits 1 with
 `anjir2: task T-n stopped: <reason>`. A stop before the draft moves leaves the output as it was. The worktree, the
@@ -420,13 +424,15 @@ task needs. Ten are built in: `manager`, `architect`, `code-writer` (writes the 
 `brief-writer` (writes a brief for `anjir2 brief write`; a run never uses it).
 Each seat has a position, duties and a profile that opens its prompts. In `.anjir2/project.toml`, a table like
 `[seats.code-writer]` can override `position`, `duties`, `profile`, `does`, `paths`, `tier`, `reviewer`, `skill`,
-`text_rule`, `models`, `harness`, `model`, `effort` and `actor`. An unknown key is an error. A table for a seat you
+`text_rule`, `models`, `lanes`, `harness`, `model`, `effort` and `actor`. An unknown key is an error for a command that loads the
+file strictly, such as `anjir2 run`, and only a warning for a command that just reads it. A table for a seat you
 define must set `position`, `duties` and `does`. `anjir2 run` records the seat, and `anjir2 show` prints it before the
 harness and model.
 
-A seat outside the project's writer and reviewer roles uses its built-in lane order when it has no lane of its own.
-For those seats, lane flags need a `--decision D-n` whose answer names the seat as well as the flag values. See
-[docs/seats.md](seats.md) for the orders, selection rules and how the brief round chooses its model.
+A seat outside the project's writer and reviewer roles takes the first available lane of the `lanes` list in its
+`[seats.<name>]` table when it has no lane of its own, and falls back only in that list, never in the roster. anjir2
+ships no such list. For those seats, lane flags need a `--decision D-n` whose answer names the seat as well as the
+flag values. See [docs/seats.md](seats.md) for the lists, selection rules and how the brief round chooses its model.
 
 **Actors**: An actor is a character bound to one model (Opick = Opus, Sule = Sol, Tora = Terra, Sonny = Sonnet).
 Workstations (harnesses) are an actor's attribute, chosen at run time by quota. Define actors in `.anjir2/project.toml`:
@@ -565,8 +571,10 @@ liveness verdict cache is a separate write. The Claude endpoints are undocumente
 A lane with 0 percent left is never selected, even with consent. The threshold comes from `quota_ask` in
 `[models."<model>"]`, then from the top-level `quota_ask` in `.anjir2/project.toml`, or from the default of 10 percent
 if neither is set. Both settings accept 0 to 100. Set `quota_ask = 0` to never ask about low quota and skip the lane
-on quota grounds only at 0 percent left. Below the threshold, anjir2 tries other roster candidates in
-order, including when a lane was named explicitly. If none qualifies, it asks when
+on quota grounds only at 0 percent left. Below the threshold, anjir2 tries other candidates in order, including when a
+lane was named explicitly: the roster for the seats of the writer and reviewer roles, and the seat's own `lanes` for
+any other seat. The spec lane always falls back in the spec seat's own `lanes`, even when that seat also fills the
+writer or reviewer role. If none qualifies, it asks when
 quota remains and refuses when all are empty. Use `--quota-ok D-n` only with an
 explicitly recorded user yes, and `--quota-yes` when answering a decision if needed;
 existing identity and consumption checks apply. The old `quota_threshold` is refused.
@@ -804,11 +812,28 @@ anjir2 run "build the settings page" --facts multi-session
 The spec phase and the plan phase run inside the task's own worktree, in `.anjir-plan/`: the spec-writer writes
 `spec.md`, then the plan-writer reads it and writes `tickets.toml` (1 to 12 tickets, with blocking edges). Nothing is
 committed there; both files are copied into the task's inbox folder, `.anjir2/inbox/<task>/`, and the phase's worktree
-and branch are removed. Both agents use one lane: the `seat.spec-writer.harness`, `.model` and `.effort` settings
-(each falling back to the code-writer lane). A different harness must name its own model, because a model name belongs
-to the harness that knows it: `seat.spec-writer.harness` without `seat.spec-writer.model` is refused before anything
-starts. The plan-writer has no lane of its own, so `seat.plan-writer.harness`, `.model` and `.effort` are
-refused (`seat.plan-writer.actor` is accepted, like any seat's actor). The code-writer and code-reviewer lanes are
+and branch are removed. Both agents use one lane, the spec seat's. Without an actor, each field comes from the
+`seat.spec-writer.harness`, `.model` and `.effort` settings, then from `harness`, `model` and `effort` under
+`[seats.spec-writer]`, then from the code-writer lane. A different harness must name its own model, because a model
+name belongs to the harness that knows it: a spec harness other than the writer's without a spec model is refused
+before anything starts.
+
+An actor comes from `seat.spec-writer.actor`, or else from `actor` under `[seats.spec-writer]`. The settings still
+come first, and each one replaces only its own field: `seat.spec-writer.harness` fixes the harness,
+`seat.spec-writer.model` replaces the actor's model, and `seat.spec-writer.effort` replaces the effort. Without a
+harness setting, the harness is still the first of the actor's workstations that passes the quota check. That check
+uses the lane's model, so with a model setting it checks that model on each workstation. When the lane's model is the actor's, both the spec and
+the plan runs record the actor, so `anjir2 show` prints `spec-writer (<actor>)`; a lane on another model records no
+actor.
+
+A spec lane low on quota, or an actor with no workstation that passes, falls back only in the spec seat's `lanes`
+(`[seats.spec-writer]` with the built-in roles), never on the writer's model, even when the spec seat also fills the
+writer or reviewer role. A lane taken that way records no actor either. With none left, the [Quota](#quota) rules
+apply; without an actor, a refusal says to add a lane there.
+
+The plan-writer has no lane of its own: `seat.plan-writer.harness`, `.model`, `.effort` and `.actor` are refused by
+`anjir2 set`, and the same keys under `[seats.plan-writer]`, even empty, fail to load, each with a message naming the
+spec seat's key instead; `anjir2 init` does not ask for its lanes. The code-writer and code-reviewer lanes are
 unchanged, and the children run on them.
 
 ```bash

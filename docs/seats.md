@@ -87,6 +87,31 @@ Answer `y` or `yes` to save the proposal. Any other answer leaves the seat uncha
 `to do it later: anjir2 set ...`. Without a terminal, init prints the proposals and their commands, asks nothing and
 saves no seat setting.
 
+### Seat lanes
+
+After the writer and reviewer, init turns to the seats that read their lanes from `.anjir2/project.toml` (see
+[How a seat gets its lane](#how-a-seat-gets-its-lane)). It skips a seat whose table already has a `lanes` key, even
+`lanes = []`. It also skips the plan seat when nothing else uses its lane, because the plan phase uses the spec seat's
+lane. So init skips a manager that fills the plan role, but it still asks about a doc-writer that fills it, because a
+doc-writer also writes docs. Init also skips the seats that fill the writer and reviewer roles, because they use the roster, unless one of
+them also fills the spec role. With the built-in roles that leaves `manager`, `spec-writer`, `architect`,
+`doc-writer`, `doc-reviewer`, `brief-reviewer` and `brief-writer`.
+
+When the pick lists open, init asks for each such seat one lane at a time: `<Seat> seat lane 1: pick a harness`, from the
+harnesses it found, then that harness's model, from the same lists `anjir2 set` opens. Esc or the end of input ends
+the seat. A lane already picked for the seat is refused with `<harness>/<model> is already a lane of seat <seat>`.
+Init writes the picks, in order, to the seat's table and prints them, for example
+`[seats.doc-writer] lanes = [{ harness = "pi", model = "openai/gpt-6.2-sol" }]`.
+
+For a seat with no pick, and for every such seat when the pick lists cannot open, init writes no entry and prints one
+line:
+
+```
+seat <seat> has no lanes: to do it later, add lanes = [{ harness = "<harness>", model = "<model>" }, ...] under [seats.<seat>] in .anjir2/project.toml, in fallback order
+```
+
+When init finds no harness, it skips this step.
+
 ### The test command
 
 When init detects a command for a new project and can open an editable line, it fills in the command for you. Press
@@ -151,29 +176,40 @@ unknown harness "kenari" in settings key "seat.code-writer.harness": the harness
 The project's writer and reviewer roles take their defaults from the roster in `.anjir2/project.toml`.
 
 Every other seat looks first for its own harness, model or named actor, in the `seat.<name>.*` settings or in the
-seat's table in `.anjir2/project.toml`. Without one, it takes the first available lane of its built-in order. A lane is
-available when all of these hold:
+seat's table in `.anjir2/project.toml`. Without one, it takes the first available lane of the `lanes` list in its
+table. That list is also the seat's only fallback order: when its lane runs out of quota, the seat falls back in it,
+never in the roster, and prints `falling back in seat order to <lane>`. A lane is available when all of these hold:
 
 - its harness is installed;
 - its model is in the seat's `models` list, when the seat has one;
 - its model is outside any `not_during` window;
 - for a review, its model differs from the writer's;
-- its quota check passes.
+- its quota check does not skip it. A lane whose quota anjir2 cannot read still qualifies, with a warning.
 
 When the seat sets only a harness or only a model, anjir2 keeps that value and takes the first available lane that
 matches it. When no lane qualifies for the writer or the reviewer of the change, anjir2 refuses the run and says why it
 skipped each lane.
 
-anjir2's built-in seat table defines these orders:
+anjir2 ships no lane order. The project writes each one, in fallback order; `anjir2 init` can write them for you
+([Seat lanes](#seat-lanes)):
 
-- `doc-writer`: `pi openai/gpt-6.2-sol`, then `claude opus`, then `pi zai/glm-5.3`.
-- `doc-reviewer`: `claude opus`, then `pi openai/gpt-6.2-sol`, then `pi zai/glm-5.3`.
-- `brief-reviewer`: `pi openai/gpt-6.2-sol`, then `claude opus`, then `pi zai/glm-5.3`.
+```toml
+[seats.doc-reviewer]
+lanes = [
+  { harness = "claude", model = "opus" },
+  { harness = "pi", model = "openai/gpt-6.2-sol", effort = "high" },
+]
+```
+
+An entry takes `harness` and `model`, both required, and `effort`. Any other key in an entry is an error for a
+command that loads the file strictly, such as `anjir2 run`, and only a warning for a command that just reads it.
+`lanes = []` means no lanes. A seat with no lane of its own and no lane left in its list is refused before launch, and the message names
+each skipped lane, or says `no lanes in its [seats.<seat>] table of .anjir2/project.toml`.
 
 ### The brief round's lane
 
 The brief round picks its lane from the `brief-reviewer` seat, independently of the run's reviewer. It tries the
-seat's own lane first (`seat.brief-reviewer.*` settings or `[seats.brief-reviewer]`), then the built-in order. It never
+seat's own lane first (`seat.brief-reviewer.*` settings or `[seats.brief-reviewer]`), then the seat's `lanes`. It never
 runs on the brief author's model: the `seat.architect.model` setting when it is set, else the writer's model. When a
 provider blocks the round, the retries use only the rest of that order.
 
@@ -185,22 +221,24 @@ seat "brief-reviewer" has no lane on a model other than the brief author's (<mod
 ```
 
 It then prints `brief review skipped: no reviewer on a model other than the writer's`, with the same words whichever
-model was skipped, and records `brief: skipped, no reviewer on another model`.
+model was skipped, and records `brief: skipped, no reviewer on another model`. When the same brief already passed a
+brief round, a run without `--brief-only` or `--brief-fixed` skips the round for that reason instead, lane or no lane: it prints
+`brief review skipped: the same brief passed the brief round of T-n` and records `brief: skipped, passed in T-n`.
 
 On a one-shot run, `--reviewer-harness` and `--reviewer-model` with `--decision D-n` set the brief round's lane.
 
 ### The brief-writer's lane
 
-The `brief-writer` seat has no built-in lane, so a project sets one before `anjir2 brief write` can run:
+The `brief-writer` seat has no lane until the project gives it one, so set one before `anjir2 brief write` can run:
 
 ```
 anjir2 set seat.brief-writer.harness <harness>
 anjir2 set seat.brief-writer.model <model>
 ```
 
-You can also put `harness` and `model` under `[seats.brief-writer]` in `.anjir2/project.toml`, or name an actor for
-the seat. A `models` list in that table limits the models that may fill the seat. The seat never falls back to the
-roster, and it needs a model: a lane without one is refused, so the harness's default model never writes a brief.
+You can also put `harness` and `model`, or a `lanes` list, under `[seats.brief-writer]` in `.anjir2/project.toml`, or
+name an actor for the seat. A `models` list in that table limits the models that may fill the seat. The seat falls back
+only in its own `lanes`, never in the roster, and it needs a model: a lane without one is refused, so the harness's default model never writes a brief.
 The `not_during` windows and the lane's quota check apply as for any seat.
 
 The two brief seats do different jobs. `brief-reviewer` chooses the lane of a run's brief round, the review of a task
