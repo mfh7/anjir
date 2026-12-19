@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/report"
 )
 
@@ -193,8 +194,14 @@ func Resume(ctx context.Context, d Deps, repo string, p config.Project, id strin
 	}
 
 	// The writer's run keeps going: it is adopted as it is, with its harness,
-	// model, actor and start time, so the watchdog still sees one run.
+	// model, actor and start time, so the watchdog still sees one run. The
+	// Claude home recorded beside that run is the home the pane really runs
+	// with: carry it, so a later fix run records it even when this process
+	// resolves another one (WATCHHOME).
 	t.runs.adopt(plan.RunID)
+	if v, ok, err := d.Ledger.Setting(ledger.RunClaudeHomeKey(plan.RunID)); err == nil && ok {
+		t.writerHome = v
+	}
 	note := t.noter(d)
 
 	if err := note("dispatch", fmt.Sprintf("resume: reattached to the writer on pane %s", plan.Pane)); err != nil {

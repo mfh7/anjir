@@ -186,7 +186,10 @@ func (d Deps) phaseAgent(ctx context.Context, st specState, panes *phasePanes, s
 	if err != nil {
 		return fmt.Errorf("%s: create scratch dir: %w", label, err)
 	}
-	argv = withScratch(argv, scratchDir)
+	// A claude spec/plan agent has no seat profile: resolve once, the same
+	// value goes to the command and the record (WATCHHOME).
+	home := runClaudeHome(lane.Harness, "")
+	argv = withWriterScratch(argv, scratchDir, lane.Harness, home)
 	pane, err := d.Herdr.NewPane(ctx, st.dir)
 	if err != nil {
 		return fmt.Errorf("%s: open pane: %w", label, err)
@@ -198,7 +201,7 @@ func (d Deps) phaseAgent(ctx context.Context, st specState, panes *phasePanes, s
 	if err := d.Herdr.RunCommand(ctx, pane, argv); err != nil {
 		return fmt.Errorf("%s: start %s: %w", label, seat, err)
 	}
-	run, err := st.runs.start(st.id, seat, lane.Harness, lane.Model, pane, st.req.SpecActor)
+	run, err := st.runs.startHome(st.id, seat, lane.Harness, lane.Model, pane, st.req.SpecActor, home)
 	if err != nil {
 		return fmt.Errorf("%s: start the %s run: %w", label, seat, err)
 	}

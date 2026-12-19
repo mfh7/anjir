@@ -503,7 +503,7 @@ func (o *Observer) observeRun(ctx context.Context, info RunInfo, all []RunInfo, 
 	// leaves the run judged exactly as before.
 	if o.providerError != nil && !run.ReportFiled && (status == "idle" || status == "done") &&
 		!info.Started.IsZero() && info.Worktree != "" {
-		if label, blocked := o.providerError(info.Harness, info.Role, info.Worktree, info.Started); blocked {
+		if label, blocked := o.providerError(info.Harness, info.Role, info.Worktree, info.Started, info.RunID); blocked {
 			run.ProviderError = label
 		}
 	}
@@ -551,10 +551,11 @@ func (o *Observer) WithRoles(writer string, reviewers ...string) *Observer {
 // provider error of a session that started at or after that time, and true.
 // An unsupported harness, a transient error, no record and a failed read
 // answer false: the gate must never stop or escalate a run because a read
-// failed (GitHub #60). The seat names the profile whose Claude home the
-// reader searches first, as the reviewer round does; see
-// watchdog.Run.ProviderError.
-type ProviderErrorSource func(harnessName, seat, dir string, since time.Time) (label string, blocked bool)
+// failed (GitHub #60). The reader picks the home by what the run really used:
+// the home the flow recorded beside the run at launch (runID, WATCHHOME)
+// first, then the seat's own profile, then the writer fallback; runID 0 is an
+// unknown run and reads only the fallbacks. See watchdog.Run.ProviderError.
+type ProviderErrorSource func(harnessName, seat, dir string, since time.Time, runID int64) (label string, blocked bool)
 
 // WithProviderErrors turns on the run panes' provider-error gate: the observer
 // reads the source for an idle or done run without a report, and the watchdog

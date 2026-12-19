@@ -89,15 +89,16 @@ func briefReview(ctx context.Context, d Deps, t *taskState) error {
 		return note("verdict", "brief: skipped, no reviewer on another model")
 	}
 	s := reviewStep{
-		id:     t.id,
-		repo:   t.repo,
-		dir:    t.dir,
-		base:   t.base,
-		branch: t.branch,
-		req:    t.req,
-		note:   briefNote(note),
-		runs:   t.runs,
-		off:    t.p.ModelOff,
+		id:         t.id,
+		repo:       t.repo,
+		dir:        t.dir,
+		base:       t.base,
+		branch:     t.branch,
+		req:        t.req,
+		note:       briefNote(note),
+		runs:       t.runs,
+		writerHome: t.writerHome,
+		off:        t.p.ModelOff,
 	}
 	// The brief round reviews for the run's reviewer seat, so its Claude pane
 	// runs with that seat's profile; the seat below is the ledger role only.

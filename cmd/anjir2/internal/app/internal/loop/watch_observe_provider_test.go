@@ -17,17 +17,18 @@ type recProviderError struct {
 type providerCall struct {
 	harness, seat, dir string
 	since              time.Time
+	runID              int64
 }
 
-func (r *recProviderError) call(harnessName, seat, dir string, since time.Time) (string, bool) {
-	r.calls = append(r.calls, providerCall{harness: harnessName, seat: seat, dir: dir, since: since})
+func (r *recProviderError) call(harnessName, seat, dir string, since time.Time, runID int64) (string, bool) {
+	r.calls = append(r.calls, providerCall{harness: harnessName, seat: seat, dir: dir, since: since, runID: runID})
 	return r.label, r.blocked
 }
 
 // TestTickProviderErrorGate (GitHub #60): the observer asks the provider-error
 // source only for an idle or done run without a report whose worktree and
-// start are known, passes the run's harness, seat, worktree and start, and
-// keeps the label it gets back; every other shape stays unread and unmarked, and a
+// start are known, passes the run's harness, seat, worktree, start and run
+// id, and keeps the label it gets back; every other shape stays unread and unmarked, and a
 // source that answers false leaves the run as it was.
 func TestTickProviderErrorGate(t *testing.T) {
 	started := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
@@ -46,8 +47,8 @@ func TestTickProviderErrorGate(t *testing.T) {
 	// The gate shape: idle, no report, known worktree and start.
 	f, src := newF()
 	res := f.tick(t)
-	if len(src.calls) != 1 || src.calls[0] != (providerCall{harness: "pi", seat: "code-writer", dir: "/wt/T-1", since: started}) {
-		t.Fatalf("calls = %+v, want one with the run's harness, seat, worktree and start", src.calls)
+	if len(src.calls) != 1 || src.calls[0] != (providerCall{harness: "pi", seat: "code-writer", dir: "/wt/T-1", since: started, runID: 1}) {
+		t.Fatalf("calls = %+v, want one with the run's harness, seat, worktree, start and run id", src.calls)
 	}
 	if got := res.Runs[0].ProviderError; got != "usage_limit_reached" {
 		t.Fatalf("ProviderError = %q, want the label", got)

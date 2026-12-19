@@ -134,6 +134,9 @@ func TestReviewerLaunchWithoutHomeIsUnchanged(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			// WATCHHOME, D-2809: with neither a seat profile nor a process
+			// CLAUDE_CONFIG_DIR the pane keeps its own environment.
+			t.Setenv("CLAUDE_CONFIG_DIR", "")
 			e := reviewerHomeEnv(t)
 			e.deps.ReviewerClaudeHome = c.fn
 			e.herdr.onRun = routeRuns(e, e.workerReports("did the thing"), okVerdict)

@@ -33,6 +33,23 @@ func (b *runBook) start(task, role, harness, model, pane, actor string) (int64, 
 	return id, nil
 }
 
+// startHome opens a run and records the Claude home its pane runs with, when
+// it runs with one: the caller resolves once (runClaudeHome) and injects the
+// same value into the pane command, so pane and record agree by construction;
+// ledger.EndRun clears the record on every closer's path (WATCHHOME). A
+// record failure never fails the flow: the gate misses that run and falls
+// back, it never marks it wrongly.
+func (b *runBook) startHome(task, role, harness, model, pane, actor, home string) (int64, error) {
+	id, err := b.start(task, role, harness, model, pane, actor)
+	if err != nil {
+		return 0, err
+	}
+	if home != "" {
+		_ = b.l.SetSetting(ledger.RunClaudeHomeKey(id), home)
+	}
+	return id, nil
+}
+
 // adopt remembers a run the flow did not start as open: a resume takes over the
 // running run the ledger already holds instead of starting a new one, so the
 // run keeps its id, harness, model, actor and start time.
@@ -50,6 +67,7 @@ func (b *runBook) end(id int64, status, reason string) error {
 		return nil
 	}
 	delete(b.open, id)
+	// EndRun clears the run's Claude-home record on every closer's path.
 	return b.l.EndRun(id, status, reason)
 }
 

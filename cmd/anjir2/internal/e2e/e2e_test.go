@@ -38,6 +38,9 @@ git commit -q --allow-empty -m "worker: write feature.txt"
 // taskRef finds the task ID in a launch command's report instruction.
 var taskRef = regexp.MustCompile(`report (T-\d+)`)
 
+// catRead matches the client's over-budget-argument read-back.
+var catRead = regexp.MustCompile(`\$\(cat '([^']+)'\)`)
+
 // fakeHerdr stands in for the herdr CLI behind herdr.Client. The worker's
 // behavior is scripted: launch is the content the agent writes when it is
 // launched, fix the content it writes after a follow-up prompt. pane split
@@ -128,7 +131,17 @@ func (f *fakeHerdr) Run(_ context.Context, args ...string) (string, error) {
 		}
 		return "", nil
 	case "pane run":
-		m := taskRef.FindStringSubmatch(at(3))
+		// The client moves an over-budget argument into a file and the command
+		// reads it back as $(cat '<path>') (herdr.go, maxCommandLine): expand
+		// it so the guards see the bytes the agent gets; WATCHHOME's injected
+		// words can push a launch over the budget on a long scratch path.
+		cmd := at(3)
+		if cm := catRead.FindStringSubmatch(cmd); cm != nil {
+			if data, err := os.ReadFile(cm[1]); err == nil {
+				cmd = strings.Replace(cmd, cm[0], string(data), 1)
+			}
+		}
+		m := taskRef.FindStringSubmatch(cmd)
 		if m == nil {
 			return "", fmt.Errorf("launch command has no report instruction: %s", at(3))
 		}
@@ -136,7 +149,7 @@ func (f *fakeHerdr) Run(_ context.Context, args ...string) (string, error) {
 		f.runs++
 		// Every reviewer round, the brief's first, files a reviewer report; the
 		// worker writes the files.
-		if strings.Contains(at(3), "read-only reviewer") {
+		if strings.Contains(cmd, "read-only reviewer") {
 			return "", f.runReviewer()
 		}
 		if f.hang {

@@ -170,10 +170,13 @@ func claudeLocSession(t *testing.T, claudeHome, wt string, recs ...string) {
 // own session: the reporter's pi usage-limit line, and a Claude error in the
 // seat profile home (seat.brief-reviewer.claude-home) even while the fallback
 // home holds a clean session for the same worktree, because
-// findClaudeSessionDir stops at the first home that has the folder. It answers
-// false for a transient error, a session older than the run, an unsupported
-// harness, and a seat with no error in the home it resolves to, so a failed or
-// inapplicable read never marks a run.
+// findClaudeSessionDir stops at the first home that has the folder. The home
+// the flow recorded beside the run (run-claude-home:<id>, WATCHHOME) wins
+// over the seat profile, and a run without a record (runID 0: a run launched
+// before the change, a hand run) keeps the seat and writer fallbacks. It
+// answers false for a transient error, a session older than the run, an
+// unsupported harness, and a seat with no error in the home it resolves to,
+// so a failed or inapplicable read never marks a run.
 func TestApiErrorBlockedSourceGatesRuns(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -189,7 +192,7 @@ func TestApiErrorBlockedSourceGatesRuns(t *testing.T) {
 
 	wt := "/wt/T-60"
 	piLocSession(t, home, wt, since.Add(time.Hour), usageLimit)
-	label, blocked := src("pi", "code-writer", wt, since)
+	label, blocked := src("pi", "code-writer", wt, since, 0)
 	if !blocked {
 		t.Fatalf("blocked = false, label = %q: the pi usage-limit line must gate the nudge", label)
 	}
@@ -199,17 +202,17 @@ func TestApiErrorBlockedSourceGatesRuns(t *testing.T) {
 
 	wtTransient := "/wt/T-60t"
 	piLocSession(t, home, wtTransient, since.Add(time.Hour), overloaded)
-	if _, blocked := src("pi", "code-writer", wtTransient, since); blocked {
+	if _, blocked := src("pi", "code-writer", wtTransient, since, 0); blocked {
 		t.Fatal("a transient 503 overload must stay unmarked: its nudge paths are unchanged")
 	}
 
 	wtOld := "/wt/T-60o"
 	piLocSession(t, home, wtOld, since.Add(-time.Hour), usageLimit)
-	if _, blocked := src("pi", "code-writer", wtOld, since); blocked {
+	if _, blocked := src("pi", "code-writer", wtOld, since, 0); blocked {
 		t.Fatal("a session that started before the run must not mark the run")
 	}
 
-	if _, blocked := src("codex", "code-writer", wt, since); blocked {
+	if _, blocked := src("codex", "code-writer", wt, since, 0); blocked {
 		t.Fatal("an unsupported harness must answer false, not fail the tick")
 	}
 
@@ -218,11 +221,25 @@ func TestApiErrorBlockedSourceGatesRuns(t *testing.T) {
 	claudeNormal := `{"type":"assistant","timestamp":"2026-12-18T09:31:00.000Z","uuid":"u-ok","message":{"id":"m-ok","model":"claude-sonnet-5-5","usage":{"input_tokens":11,"output_tokens":2}}}`
 	claudeLocSession(t, filepath.Join(home, "prof-b"), wtSeat, claudeLimit)
 	claudeLocSession(t, filepath.Join(home, ".claude"), wtSeat, claudeNormal)
-	label, blocked = src("claude", "brief-reviewer", wtSeat, since)
+	label, blocked = src("claude", "brief-reviewer", wtSeat, since, 0)
 	if !blocked || label != "usage_limit_reached" {
 		t.Fatalf("seat profile row: blocked, label = %v, %q, want true and the code", blocked, label)
 	}
-	if _, blocked := src("claude", "code-writer", wtSeat, since); blocked {
+	if _, blocked := src("claude", "code-writer", wtSeat, since, 0); blocked {
 		t.Fatal("with no seat profile the fallback home decides: its clean session must not mark the run")
+	}
+
+	wtRun := "/wt/T-60w"
+	claudeLocSession(t, filepath.Join(home, "prof-c"), wtRun, claudeLimit)
+	claudeLocSession(t, filepath.Join(home, "prof-b"), wtRun, claudeNormal)
+	if err := l.SetSetting(ledger.RunClaudeHomeKey(11), filepath.Join(home, "prof-c")); err != nil {
+		t.Fatal(err)
+	}
+	label, blocked = src("claude", "brief-reviewer", wtRun, since, 11)
+	if !blocked || label != "usage_limit_reached" {
+		t.Fatalf("recorded row: blocked, label = %v, %q, want true and the code from the recorded prof-c", blocked, label)
+	}
+	if _, blocked := src("claude", "brief-reviewer", wtRun, since, 0); blocked {
+		t.Fatal("with no recorded home the seat profile decides: its clean session must not mark the run")
 	}
 }

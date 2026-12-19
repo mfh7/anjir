@@ -152,7 +152,11 @@ func (t *taskState) startWriter(ctx context.Context, d Deps, s workerSession) (w
 	if err != nil {
 		return writerStart{}, t.fail(ctx, d, err.Error(), err)
 	}
-	argv = withWriterScratch(argv, s.scratchDir, t.req.Harness, t.req.WriterClaudeHome)
+	// Resolve the pane's Claude home once: the command and the run record take
+	// the same value, and the review fix carries it (WATCHHOME).
+	home := runClaudeHome(t.req.Harness, t.req.WriterClaudeHome)
+	t.writerHome = home
+	argv = withWriterScratch(argv, s.scratchDir, t.req.Harness, home)
 	pn, err := d.Herdr.NewPane(ctx, t.dir)
 	if err != nil {
 		return writerStart{}, t.fail(ctx, d, fmt.Sprintf("open pane: %v", err), outside(err))
@@ -164,7 +168,7 @@ func (t *taskState) startWriter(ctx context.Context, d Deps, s workerSession) (w
 	if err := d.Herdr.RunCommand(ctx, pn, argv); err != nil {
 		return writerStart{}, t.fail(ctx, d, fmt.Sprintf("start %s: %v", s.label, err), outside(err))
 	}
-	t.run, err = t.runs.start(t.id, d.writerSeat(t.req), t.req.Harness, t.req.Model, pn, t.req.WriterActor)
+	t.run, err = t.runs.startHome(t.id, d.writerSeat(t.req), t.req.Harness, t.req.Model, pn, t.req.WriterActor, home)
 	if err != nil {
 		return writerStart{}, t.fail(ctx, d, fmt.Sprintf("start run: %v", err), outside(err))
 	}

@@ -102,6 +102,10 @@ type reviewStep struct {
 	// workerPane is the writer's pane: the fix round prompts it. The writer's
 	// run is already closed, so the review only needs the pane.
 	workerPane string
+	// writerHome is the Claude home the writer's pane was launched with,
+	// carried from the task state: the review fix records it beside its new
+	// writer run (WATCHHOME).
+	writerHome string
 	note       func(kind, line string) error
 	// runs is the book of the task's open runs: the reviewer and the
 	// verification each open their own, and the review fix opens a new
@@ -283,7 +287,9 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 		return stop(fmt.Sprintf("read the claude home of %s: %v", seat, err), outside(err))
 	}
 	// A reviewer seat with a Claude profile starts like the writer, so the
-	// provider-error read below searches that profile first.
+	// provider-error read below searches that profile first. The home is
+	// resolved once: the same value goes into the command and the record.
+	home = runClaudeHome(lane.Harness, home)
 	argv = withWriterScratch(argv, scratchDir, lane.Harness, home)
 	start, err := d.roundStart(s)
 	if err != nil {
@@ -303,7 +309,7 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 	if err := d.Herdr.RunCommand(ctx, pane, argv); err != nil {
 		return stop(fmt.Sprintf("start reviewer: %v", err), outside(err))
 	}
-	rev.run, err = s.runs.start(s.id, d.reviewerSeat(s.req), lane.Harness, lane.Model, pane, s.req.ReviewerActor)
+	rev.run, err = s.runs.startHome(s.id, d.reviewerSeat(s.req), lane.Harness, lane.Model, pane, s.req.ReviewerActor, home)
 	if err != nil {
 		return stop(fmt.Sprintf("start reviewer run: %v", err), outside(err))
 	}
@@ -439,7 +445,9 @@ func (d Deps) reviewFix(ctx context.Context, s reviewStep, pane, testCmd, findin
 	// The fix is a NEW code-writer run on the writer's pane: the writer's first
 	// run ended with its report, and the watchdog must see the fix as work in
 	// progress, not as a finished writer.
-	runID, err := s.runs.start(s.id, d.writerSeat(s.req), s.req.Harness, s.req.Model, pane, s.req.WriterActor)
+	// The fix run joins the writer's already-launched pane: it records the
+	// home carried from that pane's start, never a re-resolved value.
+	runID, err := s.runs.startHome(s.id, d.writerSeat(s.req), s.req.Harness, s.req.Model, pane, s.req.WriterActor, s.writerHome)
 	if err != nil {
 		return outside(fmt.Errorf("start the fix run: %w", err))
 	}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/internal/flow/internal/plan"
 	"github.com/mfh7/anjir/v2/internal/harness"
+	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/report"
 )
 
@@ -659,6 +660,70 @@ func TestSpecPhaseRecordsSpecActor(t *testing.T) {
 	for _, run := range runs {
 		if run.Model != "spec-model" || run.Actor.String != "Sule" {
 			t.Errorf("run %s = %s, actor %q; want spec-model, Sule", run.Role, run.Model, run.Actor.String)
+		}
+	}
+}
+
+// TestSpecPhaseRecordsInheritedConfigDir (WATCHHOME, D-2807 and D-2809): the
+// spec and plan agents of a seat settings.go keeps a claude-home from resolve
+// to the process's CLAUDE_CONFIG_DIR, get it injected into the pane command,
+// and record the same value beside their runs - so the watchdog gate reads what
+// the pane really ran with, whatever its shell carries.
+func TestSpecPhaseRecordsInheritedConfigDir(t *testing.T) {
+	f := newSpecFixture(t)
+	f.e.deps.Harnesses["claude"] = harness.Harness{
+		Name:       "claude",
+		Cmd:        "fake-claude",
+		ModelArgs:  []string{"--model", "{model}"},
+		PromptArgs: []string{"--prompt", "{prompt}"},
+	}
+	f.st.req.SpecLane = Lane{Harness: "claude", Model: "claude-opus-5-5"}
+	t.Setenv("CLAUDE_CONFIG_DIR", "/inherited/spec home")
+	f.agents(t, map[int]string{1: "# Spec\n", 2: twoTickets}, map[int]bool{1: true, 2: true})
+	homes := map[string]bool{}
+	f.e.herdr.waitFails = func(int) error {
+		runs, err := f.e.led.RunningRuns()
+		if err != nil {
+			t.Errorf("RunningRuns: %v", err)
+			return nil
+		}
+		for _, r := range runs {
+			v, ok, err := f.e.led.Setting(ledger.RunClaudeHomeKey(r.ID))
+			if err != nil {
+				t.Errorf("Setting run home %d: %v", r.ID, err)
+			} else if ok {
+				homes[r.Role+"="+v] = true
+			}
+		}
+		return nil
+	}
+	if _, err := f.e.deps.specPhase(context.Background(), f.st); err != nil {
+		t.Fatalf("specPhase: %v", err)
+	}
+	if len(homes) != 2 {
+		t.Fatalf("homes = %v, want the inherited home on both agents", homes)
+	}
+	for k := range homes {
+		if !strings.HasSuffix(k, "=/inherited/spec home") {
+			t.Fatalf("recorded %q, want the inherited home", k)
+		}
+	}
+	runs, err := f.e.led.Runs(f.st.id)
+	if err != nil || len(runs) != 2 {
+		t.Fatalf("runs = %v err %v, want two", runs, err)
+	}
+	for _, r := range runs {
+		if _, ok, err := f.e.led.Setting(ledger.RunClaudeHomeKey(r.ID)); err != nil || ok {
+			t.Errorf("run %d: the home key survived the phase: ok %v err %v", r.ID, ok, err)
+		}
+	}
+	// Both launches carry the injected variable in their command (D-2809).
+	if len(f.e.herdr.argvs) != 2 {
+		t.Fatalf("launches = %d, want 2", len(f.e.herdr.argvs))
+	}
+	for i, argv := range f.e.herdr.argvs {
+		if !strings.Contains(strings.Join(argv, " "), "CLAUDE_CONFIG_DIR=/inherited/spec home") {
+			t.Fatalf("launch %d = %q, want the injected inherited home", i+1, argv)
 		}
 	}
 }

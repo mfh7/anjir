@@ -392,6 +392,9 @@ func TestStopTaskGoneClientRecordsStop(t *testing.T) {
 		t.Run(fmt.Sprint("outside=", outside), func(t *testing.T) {
 			e := newTaskStopEnv(t)
 			run := e.goneClient(t)
+			if err := e.ledger.SetSetting(ledger.RunClaudeHomeKey(run), "/profiles/gone"); err != nil {
+				t.Fatal(err)
+			}
 			wt := t.TempDir()
 			if err := e.ledger.SetTaskRequest(e.id, "{}", wt); err != nil {
 				t.Fatal(err)
@@ -409,6 +412,11 @@ func TestStopTaskGoneClientRecordsStop(t *testing.T) {
 			}
 			if got, want := e.out.String(), "anjir2: stopped T-1 (client pid 1234 was gone; nothing signalled)\n"; got != want {
 				t.Errorf("out = %q, want %q", got, want)
+			}
+			// WATCHHOME, D-2813: the gone-client stop ends the run through
+			// Ledger.EndRun, which clears the run's home record too.
+			if _, ok, err := e.ledger.Setting(ledger.RunClaudeHomeKey(run)); err != nil || ok {
+				t.Errorf("the gone-client stop left the run home record: ok %v err %v", ok, err)
 			}
 			stop, cause := "stop: client pid 1234 is gone: user asked", "unset"
 			if outside {

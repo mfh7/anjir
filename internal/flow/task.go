@@ -34,6 +34,11 @@ type taskState struct {
 	// split is the split review the cap pick chose; nil means a single read of
 	// the whole diff.
 	split *reviewSplit
+	// writerHome is the Claude home the writer's pane was launched with,
+	// resolved once at its start (runClaudeHome). The review fix opens a new
+	// code-writer run on that same pane and records this carried value, so a
+	// record never re-resolves to a home the running pane does not use.
+	writerHome string
 }
 
 // noter returns the event recorder of the task.
@@ -162,7 +167,7 @@ func (t *taskState) keepReviewLane(s reviewStep) {
 // reviewStepOf builds the review step of the task: its writer pane, request,
 // required tests and open runs.
 func (t *taskState) reviewStepOf(d Deps) reviewStep {
-	return reviewStep{id: t.id, repo: t.repo, dir: t.dir, base: t.base, branch: t.branch, req: t.req, workerPane: t.pane, note: t.noter(d), runs: t.runs, caps: t.p.ModelCaps(), off: t.p.ModelOff, required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}, testGlobs: t.p.TestFileGlobs(), split: t.split, kinds: t.p}
+	return reviewStep{id: t.id, repo: t.repo, dir: t.dir, base: t.base, branch: t.branch, req: t.req, workerPane: t.pane, writerHome: t.writerHome, note: t.noter(d), runs: t.runs, caps: t.p.ModelCaps(), off: t.p.ModelOff, required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}, testGlobs: t.p.TestFileGlobs(), split: t.split, kinds: t.p}
 }
 
 // landStage lands the verified SHA under the land lock and cleans up: the

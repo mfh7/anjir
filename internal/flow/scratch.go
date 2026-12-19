@@ -2,6 +2,7 @@ package flow
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/mfh7/anjir/v2/internal/scratch"
 )
@@ -36,16 +37,39 @@ func withScratch(argv []string, dir string) []string {
 // writerClaudeConfigEnv is the variable that points a claude agent at its profile.
 const writerClaudeConfigEnv = "CLAUDE_CONFIG_DIR"
 
-// withWriterScratch is withScratch for a seat with a Claude profile: a claude
-// pane with a home also sets CLAUDE_CONFIG_DIR to it, for the writer's pane and
-// the reviewer's alike.
-func withWriterScratch(argv []string, dir, harnessName, claudeHome string) []string {
+// withWriterScratch is withScratch for a claude pane with a home: it sets
+// CLAUDE_CONFIG_DIR to the caller's resolved home in the command itself, so the
+// pane runs there whatever its shell carries - herdr's RunCommand sends only a
+// command string (internal/herdr/herdr.go), and the pane's inherited environment
+// is not a fact the client can rely on. Writers, reviewers and the spec and
+// plan agents go through it alike; the caller resolves once (runClaudeHome) and
+// records the same value (runBook.startHome).
+func withWriterScratch(argv []string, dir, harnessName, home string) []string {
 	out := withScratch(argv, dir)
-	if harnessName != "claude" || claudeHome == "" {
+	if harnessName != "claude" || home == "" {
 		return out
 	}
-	env := []string{"env", "TMPDIR=" + dir, writerClaudeConfigEnv + "=" + claudeHome}
+	env := []string{"env", "TMPDIR=" + dir, writerClaudeConfigEnv + "=" + home}
 	return append(env, argv...)
+}
+
+// runClaudeHome resolves the Claude home a claude pane runs with: the seat
+// profile when it is set, else the CLAUDE_CONFIG_DIR of this process when set -
+// the fallback for seats the settings can never name, the brief reviewer and
+// the spec and plan seats, and for a seat profile that was not set. A caller
+// resolves once and passes the answer to withWriterScratch (injection) and to
+// runBook.startHome (record), so the pane and the record hold one value and no
+// shell inheritance is assumed. "" means no home to name: a non-claude harness,
+// or a claude pane with neither profile nor this process's variable, which
+// runs in its shell's default home - the case the gate's fallbacks search.
+func runClaudeHome(harnessName, home string) string {
+	if harnessName != "claude" {
+		return ""
+	}
+	if home != "" {
+		return home
+	}
+	return os.Getenv(writerClaudeConfigEnv)
 }
 
 // removeScratch removes the scratch folder of the task once it has ended. The
