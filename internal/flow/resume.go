@@ -231,8 +231,9 @@ func refusalDiagnostic(line string) bool {
 	return strings.HasPrefix(line, resumeRefused)
 }
 
-// maxEventRunes is the longest event line the ledger keeps: AddEvent stores the
-// first maxEventRunes runes of a line, so every dedupe key is cut the same way.
+// maxEventRunes is the longest event line the ledger keeps of every kind but
+// report: AddEvent stores the first maxEventRunes runes of such a line, so every
+// dedupe key is cut the same way.
 // It is long enough for a whole recovery refusal, so the ledger keeps the
 // instructions a user has to follow, not a cut that loses them.
 const maxEventRunes = 1000

@@ -342,7 +342,7 @@ func TestEvents(t *testing.T) {
 		}
 	}
 
-	// Test truncation
+	// A report over 1000 runes is kept whole (GitHub #39)
 	longLine := strings.Repeat("a", 1500)
 	if err := l.AddEvent(taskID, "report", longLine); err != nil {
 		t.Fatalf("AddEvent long line failed: %v", err)
@@ -357,10 +357,9 @@ func TestEvents(t *testing.T) {
 		t.Errorf("Expected 6 events, got %d", len(taskEvents))
 	}
 
-	// Verify truncation
 	lastEvent := taskEvents[len(taskEvents)-1]
-	if len([]rune(lastEvent.Line)) != 1000 {
-		t.Errorf("Expected 1000 runes, got %d", len([]rune(lastEvent.Line)))
+	if lastEvent.Line != longLine {
+		t.Errorf("Expected the 1500-rune report whole, got %d runes", len([]rune(lastEvent.Line)))
 	}
 
 	// Test invalid kind
