@@ -140,6 +140,28 @@ command never waits in the foreground: it ends the turn. When the line arrives:
 4. A stopped task is a question for the user: say what stopped it and ask what to do next.
 5. A stopped task that nobody waits for any more is closed with a reason: `anjir2 close T-n "<reason>"`.
 
+## Never stop with a ticket still active
+
+A WAKE is anything that brings the next turn to this pane on its own: anjir2's own result line (see Results), the architect's answer that arrives in this pane (see Ask the architect first), a wait mark set with `anjir2 wait T-n "<next step>"` or `anjir2 wait --until HH:MM "<step>"` while a watchdog runs, and the exit of a background command this pane started itself, the hand-land test command included (see Results, item 1). Ending a turn with a wake pending is not stopping, and a turn that announces work does that work in the same turn (D-180). A wait mark whose repository runs no watchdog wakes nobody, so it is not a working wake: with a ticket still active, go on in this turn, start the watchdog as the wait answer's warning line names, or treat the missing wake as the external failure of state 3. Stopping means staying silent with no working wake, and that is allowed only in these three independent states:
+
+1. All clear, no wake needed: `anjir2 ls` shows no task of this repository in an active state (open, working, review or ready). A landed ticket shows `done` in `anjir2 show T-n` with its recorded test event there; a ticket landed by hand verifies through the merge event that names its recorded reason; a spec-tier parent verifies when every one of its children shows `done`, and its children are the `anjir2 ls` rows whose title starts `[<parent>/<ticket>]`. A ticket that ended `stopped` is finished but not landed: this state holds only when each one has become its own question to the user or is closed with a reason (see Results, items 4 and 5), and the report names each with that reason. A remembered result is not a check.
+2. The owner's decision: blocked on an answer only the user can give, which is a requirement or goal question, an action the Rules section says needs the user's OK, or a change to a decision the user made. Record it with `anjir2 decision add "<question>" --open`, name the decision in one sentence, and stop only what hangs on that answer: work that does not hang on it goes on in this turn first, as the open-question rule says.
+3. External failure: the same failing action outside this repository (a quota exhausted, a provider or service down, an unreachable network) was attempted once and then retried at least twice, and the stop message names all three attempts with their times and results.
+
+Outside these three states a stop is a violation. Waiting for a reply from another seat, "already reported", doubt about which route to take, and finishing one step are not stop reasons. Before ending a turn, check in this order: which tickets are still active (`anjir2 ls`), which next step can run in this turn, and if you still stop, which of the three states holds.
+
+This rule is the manager's only: the code-writer, the code-reviewer and the doc seats stop when their own task's work is done and report it, as their skills say.
+
+When state 2 or 3 holds, the stop message carries the official blocked format, one line per part, each starting with its exact word:
+
+```
+TERHALANG: <one sentence: the cause>
+BUTUH: <one sentence: the decision or access needed>
+SUDAH DICOBA: <what was tried, with each result>
+```
+
+The three words stand exactly as written; the sentence after each follows the message language rule. Nothing reads this format mechanically yet: the external watchdog idle check, the per-repo thresholds and retry counts, and the quota brake are stage 2 of this rule, a separate later run informed by #60.
+
 ## Product defects
 
 A product defect is anjir2 itself doing something wrong: a command, the flow, the watchdog, the board, a skill or a
