@@ -162,9 +162,13 @@ func (a *App) watchdogLoop(l *ledger.Ledger, repo string, p config.Project, opts
 	// backlog can drain without a typed line.
 	observer.WithQueueNative(loop.QueueNative(client, repo))
 	// A queued stop notice whose task is no longer stopped is dropped instead of
-	// typed minutes late (D-566). A notice a shared seat tagged is read past
-	// this repository's exact tag.
-	observer.WithQueueObsolete(staleStopNotice(l, repo))
+	// typed minutes late (D-566), and so is a queued STOPWAKE wake once the
+	// repository has no active ticket or the manager seat is in a provider
+	// hold (GitHub #61). A notice a shared seat tagged is read past this
+	// repository's exact tag.
+	stopStale := staleStopNotice(l, repo)
+	wakeStale := staleStopWakeNotice(l, repo, p.Role(config.RoleManager))
+	observer.WithQueueObsolete(func(text string) bool { return stopStale(text) || wakeStale(text) })
 	// The notice of a blocked seat episode (D-75 Q2): the project's notify_cmd, empty
 	// by default, and the real runner. It runs in every mode, like the job notices.
 	observer.WithNotify(p.NotifyCmd, loop.NotifyRun)
@@ -190,6 +194,11 @@ func (a *App) watchdogLoop(l *ledger.Ledger, repo string, p config.Project, opts
 		table = nil
 	}
 	observer.WithProviderErrors(apiErrorBlockedSource(l, p, harnessKind(table)))
+	// The STOPWAKE wake rule (GitHub #61 stage 2): the per-repo threshold and
+	// retry cap from the config, the TERHALANG blocked fact parsed from the
+	// manager pane tail, and the seat api-error hold and wake mark read from
+	// the ledger on every tick.
+	observer.WithStopWake(time.Duration(p.ManagerWakeAfterMinutes)*time.Minute, p.ManagerWakeRetries)
 	lp := &loop.Loop{
 		Observer:   observer,
 		Evaluate:   watchdog.Evaluate,

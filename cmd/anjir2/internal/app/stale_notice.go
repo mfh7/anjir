@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
@@ -53,4 +54,38 @@ func parseStopNotice(text string) (string, bool) {
 		return "", false
 	}
 	return id, true
+}
+
+// stopWakePrefixRunes is the prefix length that names a queued wake line: the
+// first 32 runes of watchdog.ManagerWakeText, read from the const.
+const stopWakePrefixRunes = 32
+
+// staleStopWakeNotice reports whether a queued seat text is a STOPWAKE wake
+// line no longer worth delivering: after this repository's shared tag, the
+// first 32 runes of watchdog.ManagerWakeText, and either no active task (open,
+// working, review or ready) remains or the manager seat is in a provider hold
+// (seat.<seat>.api-error non-empty). A read failure is not stale (fail open).
+func staleStopWakeNotice(l *ledger.Ledger, repo, managerSeat string) func(text string) bool {
+	tag := ""
+	if main, err := mainWorktree(repo); err == nil {
+		tag = sharedTag(main)
+	}
+	prefix := string([]rune(watchdog.ManagerWakeText)[:stopWakePrefixRunes])
+	return func(text string) bool {
+		if !strings.HasPrefix(strings.TrimPrefix(text, tag), prefix) {
+			return false
+		}
+		tasks, err := l.Tasks()
+		if err != nil {
+			return false
+		}
+		for _, task := range tasks {
+			switch task.Status {
+			case "open", "working", "review", "ready":
+				label, _, err := l.Setting("seat." + managerSeat + ".api-error")
+				return err == nil && label != ""
+			}
+		}
+		return true
+	}
 }
