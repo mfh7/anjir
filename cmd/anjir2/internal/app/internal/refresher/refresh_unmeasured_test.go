@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mfh7/anjir/v2/internal/ctxmeter"
 	"github.com/mfh7/anjir/v2/internal/herdr"
 )
 
@@ -213,4 +214,69 @@ func TestUnmeasuredSilentCases(t *testing.T) {
 			t.Fatalf("settings = %v, want only the rig's three", g.l.settings)
 		}
 	})
+}
+
+// TestClaudeSeatMissingTranscriptNoticed: an idle claude seat whose transcript
+// is not found gets the unmeasured notice once, naming the seat, the session
+// and the searched path and saying no handoff request will come; the once-key
+// is the same ledger key the non-claude notice claims; later ticks and a
+// restart on the same ledger send nothing.
+func TestClaudeSeatMissingTranscriptNoticed(t *testing.T) {
+	g, n := unmeasuredRig(t)
+	g.measureErr["sess-m"] = ctxmeter.ErrNoTranscript
+	wantPath, perr := ctxmeter.TranscriptPath("/h", "/repo", "sess-m")
+	g.must(perr)
+	err := g.tick()
+	if err == nil || !strings.Contains(err.Error(), "refresh: the manager seat (pane m1) has no transcript at "+wantPath+", so it is not measured; it was told to write its handoff by hand") {
+		t.Fatalf("first tick err = %v, want the one watchdog line naming the path", err)
+	}
+	want := "anjir2: refresh does not measure this manager seat's context. No transcript was found at " + wantPath + " for session sess-m, so no handoff request will come. Write your handoff by hand with `anjir2 handoff write --seat manager` before your context fills up."
+	if len(n.sent) != 1 || n.sent[0].seat != "manager" || n.sent[0].pane != "m1" || n.sent[0].text != want {
+		t.Fatalf("notices = %v, want one %q", n.sent, want)
+	}
+	if _, ok := g.l.settings[unmeasuredKey("m1", "claude", "sess-m")]; !ok {
+		t.Errorf("once-key %s not stored: %v", unmeasuredKey("m1", "claude", "sess-m"), g.l.settings)
+	}
+	for i := 0; i < 3; i++ {
+		g.after(time.Minute)
+		g.must(g.tick())
+	}
+	if len(n.sent) != 1 {
+		t.Fatalf("notices = %v after later ticks, want still one", n.sent)
+	}
+	n2 := &fakeNotifier{}
+	g.r = New(g.l, g.p, g.clock, g.measure, g.lastPrompt, g.hook, "/default", testSeats).WithNotifier(n2, claimOn(g))
+	g.must(g.tick())
+	if len(n2.sent) != 0 {
+		t.Fatalf("restart notices = %v, want none", n2.sent)
+	}
+}
+
+// TestClaudeSeatErrNoUsageSilent: a session too young to have usage stays
+// silent: no notice, no once-key claimed, no tick error.
+func TestClaudeSeatErrNoUsageSilent(t *testing.T) {
+	g, n := unmeasuredRig(t)
+	g.measureErr["sess-m"] = ctxmeter.ErrNoUsage
+	for i := 0; i < 3; i++ {
+		g.must(g.tick())
+		g.after(time.Minute)
+	}
+	if len(n.sent) != 0 {
+		t.Fatalf("notices = %v, want none for a fresh session", n.sent)
+	}
+	if _, ok := g.l.settings[unmeasuredKey("m1", "claude", "sess-m")]; ok {
+		t.Error("an ErrNoUsage session claimed the once-key, want none")
+	}
+}
+
+// TestClaudeSeatMissingTranscriptNoNotifier: without a notifier a missing
+// transcript stays silent, as the non-claude case does.
+func TestClaudeSeatMissingTranscriptNoNotifier(t *testing.T) {
+	g := newRefreshRig(t)
+	g.pct["sess-m"] = 10
+	g.measureErr["sess-m"] = ctxmeter.ErrNoTranscript
+	g.must(g.tick())
+	if len(g.l.settings) != 3 {
+		t.Fatalf("settings = %v, want only the rig's three", g.l.settings)
+	}
 }

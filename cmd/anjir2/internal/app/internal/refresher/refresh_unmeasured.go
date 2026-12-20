@@ -58,7 +58,8 @@ func unmeasuredText(seat, agent string) string {
 }
 
 // WithNotifier gives the refresher the notifier of unmeasured seats and the
-// claim of their once-keys. Without both, a seat whose agent is not claude is
+// claim of their once-keys. Without both, no unmeasured notice goes out: a seat
+// whose agent is not claude, and a claude seat whose transcript is missing, are
 // skipped without a word.
 func (r *Refresher) WithNotifier(n Notifier, claim Claimer) *Refresher {
 	r.notifier = n
@@ -76,6 +77,35 @@ func (r *Refresher) unmeasured(ctx context.Context, s refreshSeat, ps herdr.Pane
 	if r.notifier == nil || r.claim == nil {
 		return nil
 	}
+	agent := shortAgent(ps.Agent)
+	fact := fmt.Sprintf("the %s seat (pane %s, agent %s) is not measured", s.name, s.pane, agent)
+	return r.unmeasuredNotice(ctx, s, ps, unmeasuredText(s.name, agent), fact)
+}
+
+// transcriptMissingText is the seat-facing line for a missing transcript: it
+// names the seat, the session and the searched path.
+func transcriptMissingText(seat, session, path string) string {
+	return fmt.Sprintf("anjir2: refresh does not measure this %s seat's context. No transcript was found at %s for session %s, so no handoff request will come. Write your handoff by hand with `anjir2 handoff write --seat %s` before your context fills up.", seat, path, session, seat)
+}
+
+// missingTranscript tells a claude seat whose transcript is not in the home
+// refresh measures it under, on the same once-key and channel as unmeasured:
+// one pane, agent and session ever receive at most one unmeasured notice, of
+// either kind. The watchdog line names the searched path, so a wrong home shows
+// in the log instead of staying silent forever.
+func (r *Refresher) missingTranscript(ctx context.Context, s refreshSeat, ps herdr.PaneSession, path string) error {
+	if r.notifier == nil || r.claim == nil {
+		return nil
+	}
+	fact := fmt.Sprintf("the %s seat (pane %s) has no transcript at %s, so it is not measured", s.name, s.pane, path)
+	return r.unmeasuredNotice(ctx, s, ps, transcriptMissingText(s.name, ps.SessionID, path), fact)
+}
+
+// unmeasuredNotice claims the once-key of the pane, agent and session, tells
+// the seat text through the notifier, and returns the one watchdog line: the
+// failure line when the send failed, the told line otherwise. A claim error is
+// returned; a key another owner holds sends nothing and returns nil.
+func (r *Refresher) unmeasuredNotice(ctx context.Context, s refreshSeat, ps herdr.PaneSession, text, fact string) error {
 	key := unmeasuredKey(s.pane, ps.Agent, sessionOf(ps))
 	won, err := r.claim(key, r.clock.Now().UTC().Format(time.RFC3339Nano))
 	if err != nil {
@@ -84,9 +114,8 @@ func (r *Refresher) unmeasured(ctx context.Context, s refreshSeat, ps herdr.Pane
 	if !won {
 		return nil
 	}
-	agent := shortAgent(ps.Agent)
-	if err := r.notifier.Notify(ctx, s.name, s.pane, unmeasuredText(s.name, agent)); err != nil {
-		return fmt.Errorf("refresh: the %s seat (pane %s, agent %s) is not measured; the notice failed and is not sent again: %w", s.name, s.pane, agent, err)
+	if err := r.notifier.Notify(ctx, s.name, s.pane, text); err != nil {
+		return fmt.Errorf("refresh: %s; the notice failed and is not sent again: %w", fact, err)
 	}
-	return fmt.Errorf("refresh: the %s seat (pane %s, agent %s) is not measured; it was told to write its handoff by hand", s.name, s.pane, agent)
+	return fmt.Errorf("refresh: %s; it was told to write its handoff by hand", fact)
 }

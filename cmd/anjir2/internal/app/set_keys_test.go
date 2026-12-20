@@ -10,7 +10,7 @@ import (
 )
 
 // wantSetKeys are the keys outside seat.* that anjir2 set takes.
-const wantSetKeys = "watchdog, board, architect.pane, manager.pane, claude.home, serves, worker.harness, worker.model, worker.effort, reviewer.harness, reviewer.model, reviewer.effort, refresh, refresh.gate, refresh.window, refresh.manager.window, refresh.architect.window"
+const wantSetKeys = "watchdog, board, architect.pane, manager.pane, claude.home, serves, worker.harness, worker.model, worker.effort, reviewer.harness, reviewer.model, reviewer.effort, refresh, refresh.gate, refresh.window, refresh.manager.window, refresh.manager.claude-home, refresh.architect.window, refresh.architect.claude-home"
 
 // storeRaw writes a setting straight to the ledger, as an older anjir2 or
 // anjir2's own state does, without the set check.
@@ -94,6 +94,7 @@ func TestSetAcceptsEveryKnownKey(t *testing.T) {
 		"reviewer.harness": "pi", "reviewer.model": "m", "reviewer.effort": "high",
 		"refresh": "off", "refresh.gate": "30", "refresh.window": "1000",
 		"refresh.manager.window": "1000", "refresh.architect.window": "1000",
+		"refresh.manager.claude-home": "/tmp/mh", "refresh.architect.claude-home": "/tmp/ah",
 	} {
 		if err := a.Set(repo, key, value); err != nil {
 			t.Errorf("Set %s %q: %v", key, value, err)

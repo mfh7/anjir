@@ -289,9 +289,11 @@ func (r *Refresher) tickSeat(ctx context.Context, s, peer refreshSeat, cfg refre
 // normal sends the wrap request when the context is at or above the gate, the
 // pane has been idle long enough, the SessionStart hook is installed, and the
 // guard passes. A model with no known window is measured at the 1M default; any
-// measurement clears a stored unmeasured state.
+// measurement clears a stored unmeasured state. A seat whose transcript is
+// missing is told once, like an unmeasured agent is; a session with no usage
+// yet stays silent.
 func (r *Refresher) normal(ctx context.Context, s refreshSeat, cfg refreshConfig, ps herdr.PaneSession, idleFor time.Duration, now time.Time) error {
-	res, ok, unknown, err := r.measureSeat(s.name, ps, cfg)
+	res, ok, unknown, err, missing := r.measureSeat(s.name, ps, cfg)
 	if unknown {
 		return errors.Join(err, r.windowUnknown(ctx, s, ps.SessionID, res.Model, idleFor))
 	}
@@ -299,6 +301,9 @@ func (r *Refresher) normal(ctx context.Context, s refreshSeat, cfg refreshConfig
 		return errors.Join(err, cerr)
 	}
 	if err != nil || !ok {
+		if missing != "" {
+			return errors.Join(err, r.missingTranscript(ctx, s, ps, missing))
+		}
 		return err
 	}
 	if res.Percent < float64(cfg.gate) || idleFor < refreshIdleFor {
@@ -310,9 +315,10 @@ func (r *Refresher) normal(ctx context.Context, s refreshSeat, cfg refreshConfig
 // requestWrap writes the wrap-requested state and types nothing: the wrap text
 // follows one WrapGrace later, so a send that read "not held" ends first.
 func (r *Refresher) requestWrap(ctx context.Context, s refreshSeat, cfg refreshConfig, _ ctxmeter.Result, now time.Time) error {
-	hasHook, herr := r.hook(cfg.home)
+	home := cfg.homeFor(s.name)
+	hasHook, herr := r.hook(home)
 	if herr != nil || !hasHook {
-		text := fmt.Sprintf("refresh needs the SessionStart hook in %s/settings.json; run `anjir2 install claude` in a terminal and answer y, or add the snippet from `anjir2 install claude --print-hooks` by hand", cfg.home)
+		text := fmt.Sprintf("refresh needs the SessionStart hook in %s/settings.json; run `anjir2 install claude` in a terminal and answer y, or add the snippet from `anjir2 install claude --print-hooks` by hand", home)
 		if herr != nil {
 			text += ": " + herr.Error()
 		}
@@ -370,7 +376,7 @@ func (r *Refresher) afterWrapText(ctx context.Context, s refreshSeat, st seatSta
 	if err := r.clearBlocked(s.name); err != nil {
 		return err
 	}
-	res, ok, _, err := r.measureSeat(s.name, ps, cfg)
+	res, ok, _, err, _ := r.measureSeat(s.name, ps, cfg)
 	if err != nil || !ok {
 		return err
 	}
@@ -403,7 +409,7 @@ func (r *Refresher) stuck(ctx context.Context, s refreshSeat, cfg refreshConfig,
 	if newer {
 		return r.rehold(s.name, now)
 	}
-	res, ok, _, err := r.measureSeat(s.name, ps, cfg)
+	res, ok, _, err, _ := r.measureSeat(s.name, ps, cfg)
 	if err != nil || !ok {
 		return err
 	}
@@ -579,32 +585,37 @@ func (r *Refresher) inputClear(ctx context.Context, pane string) bool {
 	return inputline.Clear(screen)
 }
 
-// measureSeat measures the seat's session. ok is false when there is nothing to
-// measure (no transcript, no usage) and no warning is due. A model whose window
-// is not known is measured at the 1M default window and its source is default,
-// so unknown is always false: the notice it feeds stays for a later cleanup.
+// measureSeat measures the seat's session under the home homeFor gives it. ok
+// is false when there is nothing to measure (no transcript, no usage) and no
+// warning is due; missing then holds the transcript path that was searched when
+// the transcript is absent (the notice normal sends names it), and stays empty
+// when the session is merely too young to have usage. A model whose window is
+// not known is measured at the 1M default window and its source is default, so
+// unknown is always false: the notice it feeds stays for a later cleanup.
 // The error is a warning, returned once per seat and text.
-func (r *Refresher) measureSeat(seat string, ps herdr.PaneSession, cfg refreshConfig) (res ctxmeter.Result, ok, unknown bool, err error) {
-	path, err := ctxmeter.TranscriptPath(cfg.home, ps.Cwd, ps.SessionID)
+func (r *Refresher) measureSeat(seat string, ps herdr.PaneSession, cfg refreshConfig) (res ctxmeter.Result, ok, unknown bool, err error, missing string) {
+	path, err := ctxmeter.TranscriptPath(cfg.homeFor(seat), ps.Cwd, ps.SessionID)
 	if err != nil {
-		return ctxmeter.Result{}, false, false, r.warnOnce(seat, fmt.Sprintf("refresh: the %s seat context cannot be measured: %v", seat, err))
+		return ctxmeter.Result{}, false, false, r.warnOnce(seat, fmt.Sprintf("refresh: the %s seat context cannot be measured: %v", seat, err)), ""
 	}
 	res, err = r.measure(path, cfg.windowFor(seat))
 	switch {
 	case err == nil:
 		res.Source = windowSource(seat, cfg, res)
-		return res, true, false, nil
-	case errors.Is(err, ctxmeter.ErrNoTranscript), errors.Is(err, ctxmeter.ErrNoUsage):
-		return res, false, false, nil
+		return res, true, false, nil, ""
+	case errors.Is(err, ctxmeter.ErrNoTranscript):
+		return res, false, false, nil, path
+	case errors.Is(err, ctxmeter.ErrNoUsage):
+		return res, false, false, nil, ""
 	case errors.Is(err, ctxmeter.ErrUnknownWindow):
 		// The one read already carries Used and Model; the manager and
 		// architect seats fall back to the 1M product default.
 		res.Window = defaultSeatWindow
 		res.Percent = ctxmeter.Percent(res.Used, defaultSeatWindow)
 		res.Source = "default"
-		return res, true, false, nil
+		return res, true, false, nil, ""
 	default:
-		return res, false, false, r.warnOnce(seat, fmt.Sprintf("refresh: the %s seat context cannot be measured: %v", seat, err))
+		return res, false, false, r.warnOnce(seat, fmt.Sprintf("refresh: the %s seat context cannot be measured: %v", seat, err)), ""
 	}
 }
 

@@ -39,7 +39,7 @@ func (r *Refresher) clearAfterHandoff(ctx context.Context, s refreshSeat, cfg re
 // when the transcript cannot be read; the error is then a warning, returned
 // once per seat and text (nil after that).
 func (r *Refresher) lastPromptOf(seat string, cfg refreshConfig, ps herdr.PaneSession) (time.Time, bool, error) {
-	path, err := ctxmeter.TranscriptPath(cfg.home, ps.Cwd, ps.SessionID)
+	path, err := ctxmeter.TranscriptPath(cfg.homeFor(seat), ps.Cwd, ps.SessionID)
 	if err == nil {
 		var at time.Time
 		at, err = r.lastPrompt(path)
@@ -57,7 +57,7 @@ func (r *Refresher) rewrap(ctx context.Context, s refreshSeat, cfg refreshConfig
 	if idleFor < refreshIdleFor {
 		return nil
 	}
-	res, ok, _, err := r.measureSeat(s.name, ps, cfg)
+	res, ok, _, err, _ := r.measureSeat(s.name, ps, cfg)
 	if err != nil || !ok {
 		return err
 	}
