@@ -39,6 +39,24 @@ func TestUsageListsRunScopeTestCmdAndClean(t *testing.T) {
 	}
 }
 
+// TestUsageNamesGc: the usage text has the gc command line and says what
+// --closed removes and when it asks (GitHub #45 stage 2).
+func TestUsageNamesGc(t *testing.T) {
+	for _, want := range []string{
+		"\n  gc [--project DIR] [--closed]",
+		"--closed removes the worktrees and branches of the",
+		"reaping their orphans by verified pids",
+		"listed and never removed",
+	} {
+		if !strings.Contains(usage, want) {
+			t.Errorf("usage lacks %q:\n%s", want, usage)
+		}
+	}
+	if !usageCommandWords(usage)["gc"] {
+		t.Errorf("usage lacks a gc line:\n%s", usage)
+	}
+}
+
 // TestUsageNamesBriefCheck: the usage text has the brief check line, so the
 // command added in init() is listed for a reader of help.
 func TestUsageNamesBriefCheck(t *testing.T) {

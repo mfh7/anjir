@@ -112,6 +112,13 @@ Commands:
                              anjir2 continue can pick it up
   clean [T-n]                close the panes that finished tasks (done or stopped) left open because
                              keep_panes is on; with T-n, only that task's panes
+  gc [--project DIR] [--closed]
+                             list the anjir2 worktrees root with sizes, per project and, for this
+                             repository, per task; --closed removes the worktrees and branches of the
+                             done and closed tickets it can prove from that repository's ledger, after
+                             reaping their orphans by verified pids: without asking for this repository,
+                             and for a --project DIR repository only after a yes per prompt; a folder no
+                             ledger row proves is listed and never removed
   resume T-n [--no-notify]   pick up a task whose client died while its writer's pane lived
   continue T-n [--dry-run] [--detach] [--reviewer-harness H] [--reviewer-model M] [--reviewer-effort E] [--decision D-n] [--quota-ok D-n] [--size-ok D-n] [--fix-ok D-n] [--to-branch <name>] [--onto-branch <name>]
                              run a stopped task on from its stage boundary after

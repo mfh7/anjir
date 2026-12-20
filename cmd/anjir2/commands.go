@@ -31,6 +31,7 @@ var commands = map[string]func(context.Context, []string) error{
 	"get":    cmdGet,
 	"unset":  cmdUnset,
 	"clean":  cmdClean,
+	"gc":     cmdGc,
 	"queue":  cmdQueue,
 	"board":  cmdBoard,
 	"note":   cmdNote,
