@@ -112,6 +112,11 @@ type Git interface {
 	// CreateBranch points a new local branch at a commit; an existing branch
 	// is gitx.ErrBranchExists.
 	CreateBranch(repo, branch, commit string) error
+	// LandOntoBranch joins commit to the existing local branch without
+	// rewriting it: already carried answers the branch tip, a behind branch
+	// fast-forwards, anything else gains one merge commit; it returns the
+	// branch's resulting tip. A missing branch is gitx.ErrBranchMissing.
+	LandOntoBranch(repo, branch, commit, message string) (string, error)
 }
 
 // Gitx adapts the gitx package functions to Git; every method forwards to
@@ -216,6 +221,9 @@ func (Gitx) ValidBranchName(repo, branch string) error {
 }
 func (Gitx) CreateBranch(repo, branch, commit string) error {
 	return gitx.CreateBranch(repo, branch, commit)
+}
+func (Gitx) LandOntoBranch(repo, branch, commit, message string) (string, error) {
+	return gitx.LandOntoBranch(repo, branch, commit, message)
 }
 
 // UnmergedPathsText renders unmerged paths for a prompt: at most 20 paths, then

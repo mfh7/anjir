@@ -22,6 +22,9 @@ const (
 	// a continue run with --to-branch: the task's own commits are recorded as
 	// one new branch instead of a squash commit on the base.
 	heldToBranchCut = " to branch "
+	// heldOntoBranchCut records an --onto-branch landing: the mode stands in the
+	// dispatch, so a retry cannot swap protections by swapping flags (#62).
+	heldOntoBranchCut = " onto branch "
 	// landedPrefix starts the merge event a held landing records as proof.
 	landedPrefix = "landed "
 )
@@ -62,9 +65,11 @@ func heldLandingEvidence(events []ledger.Event) bool {
 // spaced name. branch is empty for the ordinary landing onto the base; for a
 // mixed record the base names the base landing to recover and branch the
 // newest branch name.
-func heldLandingTarget(events []ledger.Event, readyID int64) (base, branch string, mixed, has bool, err error) {
+func heldLandingTarget(events []ledger.Event, readyID int64) (base, branch string, onto, mixed, has bool, err error) {
 	newestBase, newestBaseAt, newestBranch, newestBranchAt := "", int64(-1), "", int64(-1)
+	newestBranchOnto := false
 	anyBase, anyBranch, anyAt := "", "", int64(-1)
+	anyOnto := false
 	for _, e := range events {
 		if e.ID <= readyID {
 			continue
@@ -73,41 +78,41 @@ func heldLandingTarget(events []ledger.Event, readyID int64) (base, branch strin
 			continue
 		}
 		rest := strings.TrimPrefix(e.Line, heldLandingPrefix)
-		var b, to string
-		if before, cutTo, cut := strings.Cut(rest, heldToBranchCut); cut {
-			if before == "" || cutTo == "" || strings.ContainsAny(before, " \t\r\n") || strings.ContainsAny(cutTo, " \t\r\n") {
-				return "", "", false, true, errHeldLandingBase
-			}
+		b, to, cutOnto := "", "", false
+		if before, cutTo, cut := strings.Cut(rest, heldOntoBranchCut); cut {
+			b, to, cutOnto = before, cutTo, true
+		} else if before, cutTo, cut := strings.Cut(rest, heldToBranchCut); cut {
 			b, to = before, cutTo
-		} else {
-			if rest == "" || strings.ContainsAny(rest, " \t\r\n") {
-				return "", "", false, true, errHeldLandingBase
-			}
+		}
+		if to != "" && (b == "" || strings.ContainsAny(b+to, " \t\r\n")) || to == "" && (rest == "" || strings.ContainsAny(rest, " \t\r\n")) {
+			return "", "", false, false, true, errHeldLandingBase
+		}
+		if to == "" {
 			b = rest
 		}
 		has = true
 		if e.ID > anyAt {
-			anyBase, anyBranch, anyAt = b, to, e.ID
+			anyBase, anyBranch, anyOnto, anyAt = b, to, cutOnto, e.ID
 		}
 		if to == "" {
 			if e.ID > newestBaseAt {
 				newestBase, newestBaseAt = b, e.ID
 			}
 		} else if e.ID > newestBranchAt {
-			newestBranch, newestBranchAt = to, e.ID
+			newestBranch, newestBranchOnto, newestBranchAt = to, cutOnto, e.ID
 		}
 	}
 	if !has {
-		return "", "", false, false, nil
+		return "", "", false, false, false, nil
 	}
 	if newestBase != "" && newestBranch != "" {
 		// A base landing and a branch landing of the same task cannot both
 		// stand for a branch landing: the branch one could double-land a base
 		// commit that a crashed base landing left without its proof. The
 		// plain continue can still recover the base landing.
-		return newestBase, newestBranch, true, true, nil
+		return newestBase, newestBranch, newestBranchOnto, true, true, nil
 	}
-	return anyBase, anyBranch, false, true, nil
+	return anyBase, anyBranch, anyOnto, false, true, nil
 }
 
 // heldLandingMixed is the stop text of a task whose landing record names both
@@ -120,15 +125,27 @@ func heldLandingMixed(id, base, branch string) string {
 // from the landing the task's dispatch already recorded: the plain continue of
 // a to-branch landing, or a to-branch (or plain) continue naming another
 // target than the recorded one.
-func heldBranchMismatch(id, base, recordedTo, askedTo string) string {
+func heldBranchMismatch(id, base, recordedTo string, recordedOnto bool, askedTo string, askedOnto bool) string {
+	recordedFlag := "--to-branch"
+	if recordedOnto {
+		recordedFlag = "--onto-branch"
+	}
 	switch {
 	case askedTo == "":
-		return fmt.Sprintf("the landing dispatch of %s named branch %s; run anjir2 continue %s --to-branch %s to finish it, or close it", id, recordedTo, id, recordedTo)
+		return fmt.Sprintf("the landing dispatch of %s named branch %s; run anjir2 continue %s %s %s to finish it, or close it", id, recordedTo, id, recordedFlag, recordedTo)
 	case recordedTo == "":
 		return fmt.Sprintf("the landing dispatch of %s named a landing onto %s; plain anjir2 continue %s finishes it, or close it", id, base, id)
-	default:
-		return fmt.Sprintf("the landing dispatch of %s named branch %s, not %s; run anjir2 continue %s --to-branch %s, or close it", id, recordedTo, askedTo, id, recordedTo)
+	case recordedOnto != askedOnto || askedTo != recordedTo:
+		if askedTo != recordedTo {
+			return fmt.Sprintf("the landing dispatch of %s named branch %s, not %s; run anjir2 continue %s %s %s, or close it", id, recordedTo, askedTo, id, recordedFlag, recordedTo)
+		}
+		kind := "new branch"
+		if recordedOnto {
+			kind = "existing branch"
+		}
+		return fmt.Sprintf("the landing dispatch of %s named the %s %s; run anjir2 continue %s %s %s to finish it, or close it", id, kind, recordedTo, id, recordedFlag, recordedTo)
 	}
+	return ""
 }
 
 // heldLandedEvent returns the newest landed merge event when it is newer than
@@ -157,6 +174,11 @@ func heldLandedEvent(events []ledger.Event) (ledger.Event, bool) {
 func (d Deps) landHeld(ctx context.Context, repo string, p config.Project, task ledger.Task, r Request, worktree string, clientPID int, dryRun bool, opts ContinueOptions) (string, error) {
 	id := task.ID
 	toBranch := strings.TrimSpace(opts.ToBranch)
+	ontoBranch := strings.TrimSpace(opts.OntoBranch)
+	landing, flag, cut := toBranch, "--to-branch", heldToBranchCut
+	if landing == "" {
+		landing, flag, cut = ontoBranch, "--onto-branch", heldOntoBranchCut
+	}
 	refuse := func(reason string) (string, error) {
 		return id, errors.New(continueRefused + reason)
 	}
@@ -196,19 +218,6 @@ func (d Deps) landHeld(ctx context.Context, repo string, p config.Project, task 
 	if err != nil {
 		return refuse(fmt.Sprintf("read the main checkout: %v", err))
 	}
-	if dryRun {
-		line := fmt.Sprintf("continue %s: land onto %s at %s", id, name, shortSHA(head))
-		if toBranch != "" {
-			line += fmt.Sprintf(" to branch %s", toBranch)
-		}
-		if !clean {
-			line += fmt.Sprintf("; the main checkout is not clean, %s stays ready", id)
-		}
-		return line, nil
-	}
-	if !clean {
-		return fmt.Sprintf("continue %s: the main checkout is not clean; %s stays ready", id, id), nil
-	}
 	base := p.BaseBranch
 	if base == "" {
 		if base, err = d.Git.CurrentBranch(repo); err != nil {
@@ -218,71 +227,116 @@ func (d Deps) landHeld(ctx context.Context, repo string, p config.Project, task 
 	if len([]rune(heldLandingPrefix+base)) > maxEventRunes {
 		return refuse("base branch name too long for the landing record")
 	}
-	if toBranch != "" {
+	recordedBase, recordedTo, recordedOnto, mixed, hasDispatch, err := heldLandingTarget(events, ready.ID)
+	if err != nil && dryRun {
+		return refuse(fmt.Sprintf("the landing record of %s is malformed: %v", id, err))
+	}
+	// nameRefusal is the guard set of a named landing, run before any target
+	// read; proof length is bounded here with the shaFiller ids the board reads.
+	nameRefusal := func() string {
+		if landing == "" {
+			return ""
+		}
 		if r.MergeSHA != "" {
-			return refuse(fmt.Sprintf("--to-branch does not land a merge task; plain anjir2 continue %s lands it on %s", id, base))
+			return fmt.Sprintf("%s does not land a merge task; plain anjir2 continue %s lands it on %s", flag, id, base)
 		}
-		if strings.HasPrefix(toBranch, "anjir2-") {
-			return refuse(fmt.Sprintf("--to-branch %s: anjir2 reserves the anjir2- branch prefix", toBranch))
+		if ontoBranch != "" && landing == base {
+			return fmt.Sprintf("branch %s is the base branch: --onto-branch never lands onto the base; run anjir2 continue %s to land the squash commit on it, or pick another name; the base, the task and its worktree are untouched", landing, id)
 		}
-		if len([]rune(heldLandingPrefix+base+heldToBranchCut+toBranch)) > maxEventRunes {
-			return refuse("branch name too long for the landing record")
+		if strings.HasPrefix(landing, "anjir2-") {
+			return fmt.Sprintf("%s %s: anjir2 reserves the anjir2- branch prefix", flag, landing)
 		}
-		// The landed proof names the task branch, the branch, and two full
-		// commit ids; the ledger cuts lines at maxEventRunes, and the board
-		// and the hand-seat review read the proof sha back from it.
-		if len([]rune(landedToBranchLine(task.Branch, toBranch, shaFiller, shaFiller))) > maxEventRunes {
-			return refuse("branch name too long for the landing proof line")
+		if len([]rune(heldLandingPrefix+base+cut+landing)) > maxEventRunes {
+			return "branch name too long for the landing record"
 		}
-		if err := d.Git.ValidBranchName(repo, toBranch); err != nil {
-			return refuse(fmt.Sprintf("--to-branch: %v", err))
+		if len([]rune(landedToBranchLine(task.Branch, landing, shaFiller, shaFiller))) > maxEventRunes {
+			return "branch name too long for the landing proof line"
+		}
+		if err := d.Git.ValidBranchName(repo, landing); err != nil {
+			return fmt.Sprintf("%s: %v", flag, err)
+		}
+		return ""
+	}
+	// targetRefusal is the fresh landing's read-only check of its named target.
+	targetRefusal := func() string {
+		exists, err := d.Git.BranchExists(repo, landing)
+		if err != nil {
+			return fmt.Sprintf("look up branch %s: %v", landing, err)
+		}
+		if toBranch != "" && exists {
+			return fmt.Sprintf("branch %s already exists: pick another name or remove it; the base, the task and its worktree are untouched", landing)
+		}
+		if ontoBranch != "" && !exists {
+			return fmt.Sprintf("branch %s does not exist: --onto-branch lands onto an existing local branch; run anjir2 continue %s --to-branch %s to create it from the base, or pick another name; the base, the task and its worktree are untouched", landing, id, landing)
+		}
+		tip, err := d.Git.Head(repo, task.Branch)
+		if err != nil {
+			return fmt.Sprintf("read the branch tip: %v", err)
+		}
+		fork, err := d.Git.MergeBase(repo, base, tip)
+		if err != nil {
+			return fmt.Sprintf("read the merge base: %v", err)
+		}
+		if ontoBranch != "" {
+			if fork == tip {
+				return fmt.Sprintf("--onto-branch lands the task's own commits onto its existing target, and %s holds no commit past %s: nothing to land; run anjir2 close %s, or re-run the ticket with anjir2 run \"...\" --supersedes %s", task.Branch, base, id, id)
+			}
+			return ""
+		}
+		baseHead, err := d.Git.Head(repo, base)
+		if err != nil {
+			return fmt.Sprintf("read the base head: %v", err)
+		}
+		if fork != baseHead {
+			return fmt.Sprintf("--to-branch lands the task's own commits from the base it forked at, and %s moved to %s since; plain anjir2 continue %s lands the squash commit on it, or close it", base, shortSHA(baseHead), id)
+		}
+		return ""
+	}
+	// Guards and the fresh-target check run before the dry plan line, clean
+	// checkout only: dry and real answer the same refusals in one order (#62).
+	if clean && landing != "" {
+		if reason := nameRefusal(); reason != "" {
+			return refuse(reason)
+		}
+		if !hasDispatch {
+			if reason := targetRefusal(); reason != "" {
+				return refuse(reason)
+			}
 		}
 	}
-	recordedBase, recordedTo, mixed, hasDispatch, err := heldLandingTarget(events, ready.ID)
+	if dryRun {
+		line := fmt.Sprintf("continue %s: land onto %s at %s", id, name, shortSHA(head))
+		if landing != "" {
+			line += cut + landing
+		}
+		if !clean {
+			line += fmt.Sprintf("; the main checkout is not clean, %s stays ready", id)
+		}
+		return line, nil
+	}
+	if !clean {
+		return fmt.Sprintf("continue %s: the main checkout is not clean; %s stays ready", id, id), nil
+	}
 	if err != nil {
 		t := &taskState{id: id, repo: repo, base: base, branch: task.Branch, dir: worktree, req: r, p: p, runs: newRunBook(d.Ledger)}
 		return id, t.fail(ctx, d, fmt.Sprintf("the landing record of %s is malformed: %v", id, err), outside(err))
 	}
+	if reason := nameRefusal(); reason != "" {
+		return refuse(reason)
+	}
 	t := &taskState{id: id, repo: repo, base: base, branch: task.Branch, dir: worktree, req: r, p: p, runs: newRunBook(d.Ledger)}
 	if hasDispatch && mixed {
-		if toBranch != "" {
+		if landing != "" {
 			err := errors.New(heldLandingMixed(id, recordedBase, recordedTo))
 			return id, t.fail(ctx, d, err.Error(), outside(err))
 		}
-	} else if hasDispatch && recordedTo != toBranch {
-		err := errors.New(heldBranchMismatch(id, recordedBase, recordedTo, toBranch))
+	} else if hasDispatch && (recordedTo != landing || recordedOnto != (ontoBranch != "")) {
+		err := errors.New(heldBranchMismatch(id, recordedBase, recordedTo, recordedOnto, landing, ontoBranch != ""))
 		return id, t.fail(ctx, d, err.Error(), outside(err))
 	}
 	if hasDispatch && recordedBase != base {
 		err := fmt.Errorf("the landing dispatch of %s named base %s, but the base is now %s; worktree and branch kept", id, recordedBase, base)
 		return id, t.fail(ctx, d, err.Error(), outside(err))
-	}
-	if toBranch != "" && !hasDispatch {
-		// A fresh landing: no branch of that name may hide earlier work, and
-		// the new branch is only "from the current base" while the base still
-		// sits at the commit the task forked from.
-		exists, err := d.Git.BranchExists(repo, toBranch)
-		if err != nil {
-			return refuse(fmt.Sprintf("look up branch %s: %v", toBranch, err))
-		}
-		if exists {
-			return refuse(fmt.Sprintf("branch %s already exists: pick another name or remove it; the base, the task and its worktree are untouched", toBranch))
-		}
-		tip, err := d.Git.Head(repo, task.Branch)
-		if err != nil {
-			return refuse(fmt.Sprintf("read the branch tip: %v", err))
-		}
-		fork, err := d.Git.MergeBase(repo, base, tip)
-		if err != nil {
-			return refuse(fmt.Sprintf("read the merge base: %v", err))
-		}
-		head, err := d.Git.Head(repo, base)
-		if err != nil {
-			return refuse(fmt.Sprintf("read the base head: %v", err))
-		}
-		if fork != head {
-			return refuse(fmt.Sprintf("--to-branch lands the task's own commits from the base it forked at, and %s moved to %s since; plain anjir2 continue %s lands the squash commit on it, or close it", base, shortSHA(head), id))
-		}
 	}
 	if clientPID > 0 && clientPID != d.pid() && d.clientAlive()(clientPID) {
 		return refuse("another client took the task")
@@ -294,16 +348,17 @@ func (d Deps) landHeld(ctx context.Context, repo string, p config.Project, task 
 	if !claimed {
 		return refuse("another client took the task")
 	}
-	if !hasDispatch || (mixed && toBranch == "") {
+	if !hasDispatch || (mixed && landing == "") {
 		line := heldLandingPrefix + base
-		if toBranch != "" {
-			line += heldToBranchCut + toBranch
+		if landing != "" {
+			line += cut + landing
 		}
 		if err := t.noter(d)("dispatch", line); err != nil {
 			return id, t.fail(ctx, d, err.Error(), err)
 		}
 	}
-	t.toBranch = toBranch
+	t.toBranch = landing
+	t.onto = ontoBranch != ""
 	if err := d.Ledger.SetStatus(id, "working"); err != nil {
 		return id, t.fail(ctx, d, fmt.Sprintf("set status working: %v", err), outside(err))
 	}
@@ -312,6 +367,9 @@ func (d Deps) landHeld(ctx context.Context, repo string, p config.Project, task 
 	}
 	if toBranch != "" {
 		return fmt.Sprintf("continue %s: landed held task to branch %s", id, toBranch), nil
+	}
+	if ontoBranch != "" {
+		return fmt.Sprintf("continue %s: landed held task onto branch %s", id, ontoBranch), nil
 	}
 	return fmt.Sprintf("continue %s: landed held task onto %s", id, base), nil
 }
@@ -341,7 +399,7 @@ func (t *taskState) heldLandStage(ctx context.Context, d Deps) error {
 	if _, landed := heldLandedEvent(events); landed {
 		return t.finishLanded(ctx, d)
 	}
-	recordedBase, recordedTo, mixed, hasDispatch, err := heldLandingTarget(events, ready.ID)
+	recordedBase, recordedTo, recordedOnto, mixed, hasDispatch, err := heldLandingTarget(events, ready.ID)
 	if err != nil {
 		return t.fail(ctx, d, fmt.Sprintf("the landing record of %s is malformed: %v", t.id, err), outside(err))
 	}
@@ -356,8 +414,8 @@ func (t *taskState) heldLandStage(ctx context.Context, d Deps) error {
 		if err := t.noter(d)("dispatch", heldLandingPrefix+recordedBase); err != nil {
 			return t.fail(ctx, d, err.Error(), err)
 		}
-	} else if recordedTo != t.toBranch {
-		err := errors.New(heldBranchMismatch(t.id, recordedBase, recordedTo, t.toBranch))
+	} else if recordedTo != t.toBranch || recordedOnto != t.onto {
+		err := errors.New(heldBranchMismatch(t.id, recordedBase, recordedTo, recordedOnto, t.toBranch, t.onto))
 		return t.fail(ctx, d, err.Error(), outside(err))
 	}
 	if recordedBase != t.base {
@@ -458,19 +516,49 @@ func (t *taskState) heldToBranchCommit(ctx context.Context, d Deps, note func(ki
 	if err != nil {
 		return t.fail(ctx, d, fmt.Sprintf("look up branch %s: %v", t.toBranch, err), outside(err))
 	}
+	if !exists && t.onto {
+		// The fresh check required the target to exist; its disappearance must
+		// not silently turn the onto landing into a --to-branch create (#62).
+		err := fmt.Errorf("branch %s does not exist: --onto-branch lands onto an existing local branch; recreate it and run anjir2 continue %s --onto-branch %s again, or close it", t.toBranch, t.id, t.toBranch)
+		return t.fail(ctx, d, err.Error(), outside(err))
+	}
 	if exists {
-		// Only this task's own dispatch reaches this point with the branch
-		// already there, so it is this landing's leftover: it proves the
-		// landing exactly when it still holds the verified tip.
 		sha, err := d.Git.Head(t.repo, t.toBranch)
 		if err != nil {
 			return t.fail(ctx, d, fmt.Sprintf("read the branch %s: %v", t.toBranch, err), outside(err))
 		}
-		if sha != verifiedSHA {
+		if sha == verifiedSHA {
+			// A --to-branch landing with the branch already there is this
+			// landing's own leftover between its creation and its proof, and
+			// the equal tip proves exactly that. For an --onto-branch landing
+			// an equal tip is the finished fast-forward move.
+			if err := note("merge", fmt.Sprintf("landed %s onto branch %s as %s; verified %s", t.branch, t.toBranch, sha, verifiedSHA)); err != nil {
+				return t.fail(ctx, d, err.Error(), err)
+			}
+			return t.finishLanded(ctx, d)
+		}
+		if !t.onto {
 			err := fmt.Errorf("branch %s is at %s, not the verified sha %s: nothing was moved; remove the branch and run anjir2 continue %s --to-branch %s again, or close it", t.toBranch, sha, verifiedSHA, t.id, t.toBranch)
 			return t.fail(ctx, d, err.Error(), outside(err))
 		}
-		if err := note("merge", fmt.Sprintf("landed %s onto branch %s as %s; verified %s", t.branch, t.toBranch, sha, verifiedSHA)); err != nil {
+		// An --onto-branch landing joins the task's own commits to its existing
+		// target without rewriting it (GitHub #62); LandOntoBranch answers the
+		// tip after a fast-forward or one merge commit, or unchanged when the
+		// branch already carries the work. A refused move stops the task with
+		// the branch untouched.
+		fork, err := d.Git.MergeBase(t.repo, t.base, verifiedSHA)
+		if err != nil {
+			return t.fail(ctx, d, fmt.Sprintf("read the merge base: %v", err), outside(err))
+		}
+		if fork == verifiedSHA {
+			err := fmt.Errorf("land refused: branch %s holds no commit past %s: nothing to land onto branch %s; run anjir2 close %s, or re-run the ticket with anjir2 run \"...\" --supersedes %s", t.branch, t.base, t.toBranch, t.id, t.id)
+			return t.fail(ctx, d, err.Error(), outside(err))
+		}
+		landed, err := d.Git.LandOntoBranch(t.repo, t.toBranch, verifiedSHA, fmt.Sprintf("Merge %s into %s", t.branch, t.toBranch))
+		if err != nil {
+			return t.fail(ctx, d, fmt.Sprintf("land onto branch %s: %v", t.toBranch, err), outside(err))
+		}
+		if err := note("merge", landedToBranchLine(t.branch, t.toBranch, landed, verifiedSHA)); err != nil {
 			return t.fail(ctx, d, err.Error(), err)
 		}
 		return t.finishLanded(ctx, d)

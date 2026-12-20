@@ -60,6 +60,10 @@ type ContinueOptions struct {
 	// Empty means the ordinary landing. Only a ready task held with run --hold
 	// takes it (landHeld).
 	ToBranch string
+	// OntoBranch is the branch a continue --onto-branch names: the task's own
+	// commits land on this existing local branch, moved by a fast-forward or
+	// one merge commit, never rewritten (GitHub #62). At most one of the two.
+	OntoBranch string
 }
 
 // ContinueWith is Continue with the reviewer lane change a stopped task may
@@ -104,18 +108,31 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 	if r.Seat == "" {
 		r.Seat = d.writerSeat(r)
 	}
-	if tb := strings.TrimSpace(opts.ToBranch); tb != "" {
+	ontoBranch := strings.TrimSpace(opts.OntoBranch)
+	tb := strings.TrimSpace(opts.ToBranch)
+	if tb != "" && ontoBranch != "" {
+		return id, errors.New(continueRefused + "use --to-branch or --onto-branch, not both")
+	}
+	flag := "--to-branch"
+	if tb == "" && ontoBranch != "" {
+		tb, flag = ontoBranch, "--onto-branch"
+	}
+	// landingOnto records the mode the task's landing dispatch stands under; a
+	// recovery of an onto landing prints the onto result line, not the plan
+	// line (GitHub #62).
+	landingOnto := false
+	if tb != "" {
 		if !r.Hold {
 			if task.Status == "ready" {
-				return id, errors.New(continueRefused + "--to-branch lands a task held with run --hold; this task was not held, plain anjir2 continue applies it")
+				return id, errors.New(continueRefused + fmt.Sprintf("%s lands a task held with run --hold; this task was not held, plain anjir2 continue applies it", flag))
 			}
-			return id, errors.New(continueRefused + fmt.Sprintf("--to-branch lands a task held with run --hold; task %s was not held", id))
+			return id, errors.New(continueRefused + fmt.Sprintf("%s lands a task held with run --hold; task %s was not held", flag, id))
 		}
 		// A working client crash and a stop both resume at the landing
 		// itself when its dispatch stands (heldLandStage reads the branch
 		// back); other statuses wait for the task to reach its boundary.
 		if task.Status != "ready" && task.Status != "working" && task.Status != "stopped" {
-			return id, errors.New(continueRefused + fmt.Sprintf("--to-branch lands a held task at its landing; task %s is %s; run the plain continue, then anjir2 continue %s --to-branch once it is stopped or ready", id, task.Status, id))
+			return id, errors.New(continueRefused + fmt.Sprintf("%s lands a held task at its landing; task %s is %s; run the plain continue, then anjir2 continue %s %s once it is stopped or ready", flag, id, task.Status, id, flag))
 		}
 		if task.Status != "ready" {
 			// A stop or a crash is a landing point only once this task's
@@ -127,11 +144,20 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 			}
 			if _, landed := heldLandedEvent(events); !landed {
 				has := false
+				recordedBase, recordedTo := "", ""
+				recordedOnto := false
 				if ready, ok := newestHeldReadyEvent(events); ok {
-					_, _, _, has, _ = heldLandingTarget(events, ready.ID)
+					recordedBase, recordedTo, recordedOnto, _, has, _ = heldLandingTarget(events, ready.ID)
+					landingOnto = recordedOnto
 				}
 				if !has {
-					return id, errors.New(continueRefused + fmt.Sprintf("--to-branch lands a held task at its landing; task %s is %s before any landing dispatch; run the plain continue to reach the landing, then anjir2 continue %s --to-branch", id, task.Status, id))
+					return id, errors.New(continueRefused + fmt.Sprintf("%s lands a held task at its landing; task %s is %s before any landing dispatch; run the plain continue to reach the landing, then anjir2 continue %s %s", flag, id, task.Status, id, flag))
+				}
+				// A flag-swapped retry of a recorded branch landing refuses here,
+				// before the claim and any continue event.
+				if recordedTo != "" && recordedOnto != (flag == "--onto-branch") {
+					reason := heldBranchMismatch(id, recordedBase, recordedTo, recordedOnto, tb, flag == "--onto-branch")
+					return id, errors.New(continueRefused + reason)
 				}
 			}
 		}
@@ -180,7 +206,7 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 	landingDispatch := false
 	if r.Hold && !heldLanded {
 		if ready, ok := newestHeldReadyEvent(events); ok {
-			_, _, _, landingDispatch, _ = heldLandingTarget(events, ready.ID)
+			_, _, _, _, landingDispatch, _ = heldLandingTarget(events, ready.ID)
 		}
 	}
 	exists, clean, tip := false, false, ""
@@ -267,7 +293,11 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 	if opts.SizeOK != "" {
 		r.SizeOK = opts.SizeOK
 	}
-	t := &taskState{id: id, repo: repo, base: base, branch: task.Branch, dir: worktree, req: r, p: p, runs: newRunBook(d.Ledger), toBranch: strings.TrimSpace(opts.ToBranch)}
+	targetBranch := strings.TrimSpace(opts.ToBranch)
+	if targetBranch == "" {
+		targetBranch = ontoBranch
+	}
+	t := &taskState{id: id, repo: repo, base: base, branch: task.Branch, dir: worktree, req: r, p: p, runs: newRunBook(d.Ledger), toBranch: targetBranch, onto: ontoBranch != ""}
 	note := t.noter(d)
 	if opts.Reviewer != (Lane{}) {
 		laneLine := fmt.Sprintf("lane: reviewer %s -> %s by %s", laneName(old.Harness, old.Model), laneName(opts.Reviewer.Harness, opts.Reviewer.Model), opts.Decision)
@@ -305,6 +335,9 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 	}
 	if err := t.continueFrom(ctx, d, plan, findings); err != nil {
 		return id, err
+	}
+	if landingOnto && plan.Next == NextLand {
+		return fmt.Sprintf("continue %s: landed held task onto branch %s", id, targetBranch), nil
 	}
 	return line, nil
 }

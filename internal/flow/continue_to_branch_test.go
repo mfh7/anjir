@@ -89,11 +89,12 @@ func TestHeldContinueToBranchLands(t *testing.T) {
 // line and writes nothing, clean or dirty.
 func TestHeldContinueToBranchDryRun(t *testing.T) {
 	tests := []struct {
-		name  string
-		dirty bool
-		want  string
+		name   string
+		dirty  bool
+		checks int // target lookups, clean row only (GitHub #62)
+		want   string
 	}{
-		{name: "clean", want: "continue T-1: land onto main at aaaaaa1 to branch feature/x"},
+		{name: "clean", checks: 1, want: "continue T-1: land onto main at aaaaaa1 to branch feature/x"},
 		{name: "dirty", dirty: true, want: "continue T-1: land onto main at aaaaaa1 to branch feature/x; the main checkout is not clean, T-1 stays ready"},
 	}
 	for _, tc := range tests {
@@ -114,8 +115,8 @@ func TestHeldContinueToBranchDryRun(t *testing.T) {
 				t.Fatalf("line = %q, want %q", line, tc.want)
 			}
 			wantNoHeldWrites(t, e, id, before, pid)
-			if len(e.git.createdBranches) != 0 || len(e.git.branchChecks) != 0 {
-				t.Fatalf("createdBranches %v branchChecks %v, want none", e.git.createdBranches, e.git.branchChecks)
+			if len(e.git.createdBranches) != 0 || len(e.git.branchChecks) != tc.checks || len(e.git.ontoCalls) != 0 {
+				t.Fatalf("createdBranches %v branchChecks %v ontoCalls %v, want no branch made and %d lookups", e.git.createdBranches, e.git.branchChecks, e.git.ontoCalls, tc.checks)
 			}
 		})
 	}

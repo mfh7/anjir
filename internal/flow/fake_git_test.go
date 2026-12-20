@@ -147,6 +147,11 @@ type fakeGit struct {
 	// createBranchErr is its error.
 	createdBranches [][2]string
 	createBranchErr error
+	// ontoCalls records (branch, commit) of each LandOntoBranch call; ontoSHA
+	// answers it, ontoErr fails it.
+	ontoCalls [][2]string
+	ontoSHA   string
+	ontoErr   error
 	// order names every git call in the order it was made; onCall runs at the
 	// start of each one, so a test can read the ledger mid-run.
 	order  []string
@@ -443,6 +448,18 @@ func (g *fakeGit) CreateBranch(_, name, commit string) error {
 	g.call("createBranch")
 	g.createdBranches = append(g.createdBranches, [2]string{name, commit})
 	return g.createBranchErr
+}
+
+func (g *fakeGit) LandOntoBranch(_, branch, commit, _ string) (string, error) {
+	g.call("landOntoBranch")
+	g.ontoCalls = append(g.ontoCalls, [2]string{branch, commit})
+	if g.ontoErr != nil {
+		return "", g.ontoErr
+	}
+	if g.ontoSHA != "" {
+		return g.ontoSHA, nil
+	}
+	return commit, nil
 }
 
 func (g *fakeGit) RemoveWorktree(_ string, dir, branch string) error {
