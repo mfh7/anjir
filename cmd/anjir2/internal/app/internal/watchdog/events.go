@@ -21,6 +21,11 @@ const (
 	EventSwitchModel = "switch-model"
 	// EventManagerNudge marks a nudge sent to the manager pane.
 	EventManagerNudge = "manager-nudge"
+	// EventManagerWake marks a STOPWAKE wake line sent to the manager pane
+	// (GitHub #61 stage 2). It is NOT a manager-nudge: countManagerNudges keeps
+	// counting only the manager-nudge prefix, so row (f)'s nudge-count math is
+	// untouched by wake rows.
+	EventManagerWake = "manager-wake"
 	// EventOdd marks an odd behaviour the observer found in a run pane
 	// (DEGEN1); the flow guard reads it, the watchdog does not count it.
 	EventOdd = "odd-output"

@@ -127,7 +127,39 @@ type Input struct {
 	// WaitMarked reports that the manager recorded a wait until a later time
 	// (anjir2 wait --until), with or without an open decision; it holds the
 	// once-per-finished-task nudge of row (f).
-	WaitMarked    bool
+	WaitMarked bool
+	// ManagerWakeAfter is the per-repo idle threshold after which STOPWAKE wakes
+	// an idle manager with an active ticket and no TERHALANG report (GitHub #61
+	// stage 2). Zero means the row is off, so every pre-existing Input keeps its
+	// exact behaviour.
+	ManagerWakeAfter time.Duration
+	// ManagerWakeRetries is how many wake attempts one idle episode may get
+	// (manager_wake_retries; 0 is legal: never type the line, the exhausted
+	// escalate stands).
+	ManagerWakeRetries int
+	// ManagerWakes is the number of wake attempts ACCEPTED in this idle episode
+	// (a Prompt error spends no attempt; an accepted one does).
+	ManagerWakes int
+	// ManagerLastWake is when the last wake-related row was written, accepted
+	// or failed: the retry spacing clock, so repeated Prompt failures wake at
+	// most once per ManagerWakeAfter, never per tick.
+	ManagerLastWake time.Time
+	// ManagerBlocked reports that a TERHALANG block is readable in the manager
+	// pane's tail THIS tick. It holds the wake row and the two open-task
+	// manager rows; the no-open-task branch and the run rows are not held.
+	ManagerBlocked bool
+	// ManagerAPIError reports that the seat setting seat.<manager seat>.
+	// api-error is non-empty (the #60 seat data): a manager waiting on its
+	// provider is not idle-without-cause and is not woken.
+	ManagerAPIError bool
+	// ManagerWakePeriod is the idle episode start the wake facts were dated
+	// from. It must equal managerIdleStart, else the facts come from another
+	// episode and the rule stays silent.
+	ManagerWakePeriod time.Time
+	// ActiveTasks is open+working+review+ready: the manager.md state-1
+	// vocabulary of an active ticket. OpenTasks (open/working/review) does not
+	// count ready; the wake rule does.
+	ActiveTasks   int
 	RosterLeft    func(task string) bool
 	UserQuestions []UserQuestion
 	Rules         []Rule
@@ -148,7 +180,7 @@ type Rule struct {
 
 // Action is an action the watchdog recommends.
 type Action struct {
-	Kind string // "none", "relaunch", "nudge", "resume", "switch-model", "decide", "answer", "escalate"
+	Kind string // "none", "relaunch", "nudge", "resume", "switch-model", "decide", "answer", "escalate", "wake", "stopwake-escalate"
 	// RunID is the ledger id of the run the action belongs to. Evaluate fills it
 	// from the Run it evaluates, so the executor can mark the row with it: an
 	// escalate of one run never quiets the same reason in the run that reuses
@@ -167,6 +199,10 @@ type Action struct {
 	// IdlePeriod and UnreasonedPeriod are the periods a manager nudge is for; the
 	// executor stores them as manager.nudged-idle and manager.nudged-unreasoned.
 	IdlePeriod, UnreasonedPeriod time.Time
+	// WakePeriod is the idle episode a "wake" or "stopwake-escalate" action
+	// belongs to; the executor stores it in the wake mark. Zero for every other
+	// action, so withMarkers and the existing kinds are unaffected.
+	WakePeriod time.Time
 }
 
 // stallAfter returns the effective stall bound: StallAfter, or 10 minutes when zero or negative.
@@ -201,15 +237,29 @@ func Evaluate(in Input) []Action {
 
 	// Manager idle rows with an open task: no recorded reason, then row (f).
 	// A stopped newest task takes row (f)'s stop nudge even with open tasks, and
-	// that nudge replaces the plain "what next?" on the tick it fires.
-	if in.ManagerIdle && in.OpenTasks > 0 && in.NewestStatus == "stopped" && in.NewestFinished != in.NudgedAfter {
-		if action := evaluateFinishedManager(in); action.Kind != "none" {
-			actions = append(actions, action)
+	// that nudge replaces the plain "what next?" on the tick it fires. A
+	// readable TERHALANG block (STOPWAKE, GitHub #61 stage 2) holds both rows
+	// for this tick: a manager that filed the official format is lawfully
+	// stopped and must not be nudged past it. The no-open-task branch below and
+	// every run row are NOT gated by ManagerBlocked.
+	if !in.ManagerBlocked {
+		if in.ManagerIdle && in.OpenTasks > 0 && in.NewestStatus == "stopped" && in.NewestFinished != in.NudgedAfter {
+			if action := evaluateFinishedManager(in); action.Kind != "none" {
+				actions = append(actions, action)
+			} else {
+				actions = append(actions, evaluateOpenTaskManager(in)...)
+			}
 		} else {
 			actions = append(actions, evaluateOpenTaskManager(in)...)
 		}
-	} else {
-		actions = append(actions, evaluateOpenTaskManager(in)...)
+	}
+
+	// STOPWAKE (GitHub #61 stage 2): wake an idle manager with an active ticket
+	// and no TERHALANG report past the per-repo threshold; once the attempts are
+	// spent, offer the exhausted escalate (the executor writes it at most once
+	// per episode, so re-offering it each tick is intended).
+	if action := evaluateStopWake(in); action.Kind != "none" {
+		actions = append(actions, action)
 	}
 
 	// Row (f), no open task (D-10): the manager may rightly wait with nothing
