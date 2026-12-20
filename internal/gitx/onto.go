@@ -90,9 +90,13 @@ var ontoRevert = func(repo, ref, restore, current string) (string, error) {
 // refused with its paths. The refusals protect the branch ref, the index and
 // the worktrees; merge-tree writes its tree objects even on a conflict, and an
 // unreferenced object from a refused move is harmless, collected by git gc.
-// branch must be a name ValidBranchName accepts; commit a full object id.
+// LandOntoBranch returns ValidBranchName's refusal for a name it refuses,
+// before it reads the branch ref; commit must be a full object id.
 func LandOntoBranch(repo, branch, commit, message string) (string, error) {
 	if err := guardWrites(repo); err != nil {
+		return "", err
+	}
+	if err := ValidBranchName(repo, branch); err != nil {
 		return "", err
 	}
 	if err := checkObjectID("merged commit", commit); err != nil {

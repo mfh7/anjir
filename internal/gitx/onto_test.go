@@ -164,15 +164,44 @@ func TestLandOntoBranchScanError(t *testing.T) {
 	})
 }
 
-// TestLandOntoBranchRefusals: a missing branch, a branch checked out in a
-// worktree whose path git reported, a conflicting merge naming its paths
-// (spaces included), and a non-object commit id are refused, and the branch
-// never moves.
+// TestLandOntoBranchRefusals: a missing branch, an invalid branch name
+// (exact refusal, checked before the commit id, revision forms included),
+// a branch checked out in a worktree whose path git reported, a conflicting
+// merge naming its paths (spaces included), and a non-object commit id are
+// refused, and the branch never moves.
 func TestLandOntoBranchRefusals(t *testing.T) {
 	t.Run("missing branch", func(t *testing.T) {
 		r, _, _, taskTip := ontoFixture(t)
 		if _, err := LandOntoBranch(r, "feature/none", taskTip, "Merge t/2-work into feature/none"); !errors.Is(err, ErrBranchMissing) {
 			t.Fatalf("LandOntoBranch = %v, want ErrBranchMissing", err)
+		}
+	})
+	t.Run("invalid branch name", func(t *testing.T) {
+		r, _, targetTip, taskTip := ontoFixture(t)
+		before := git(t, r, "for-each-ref", "refs/heads")
+		for _, name := range []string{"", "-bad", "HEAD", "a..b", "feature/x^0"} {
+			_, err := LandOntoBranch(r, name, taskTip, "m")
+			want := fmt.Sprintf("git branch: %q is not a valid branch name", name)
+			if err == nil || err.Error() != want {
+				t.Errorf("LandOntoBranch(%q) = %v, want the exact refusal %q", name, err, want)
+			}
+		}
+		// rev-parse resolves feature/x^0 to feature/x's tip: without the name
+		// guard this no-op case returns that tip as a landing success.
+		if _, err := LandOntoBranch(r, "feature/x^0", targetTip, "m"); err == nil || err.Error() != `git branch: "feature/x^0" is not a valid branch name` {
+			t.Errorf("LandOntoBranch with the captured tip as commit = %v, want the exact invalid-name refusal", err)
+		}
+		// The name is checked before the commit id: with both malformed the
+		// error names the branch, not the id.
+		_, err := LandOntoBranch(r, "-bad", "nothex", "m")
+		if err == nil || err.Error() != `git branch: "-bad" is not a valid branch name` {
+			t.Fatalf("LandOntoBranch bad name and bad id = %v, want the branch refusal before the id refusal", err)
+		}
+		if got := git(t, r, "for-each-ref", "refs/heads"); got != before {
+			t.Fatalf("heads after the refusals = %q, want the unchanged %q", got, before)
+		}
+		if got := git(t, r, "rev-parse", "feature/x"); got != targetTip {
+			t.Fatalf("feature/x moved to %s, want %s", got, targetTip)
 		}
 	})
 	t.Run("checked out", func(t *testing.T) {
