@@ -379,6 +379,31 @@ func (s ledgerEvents) ManagerEventsSince(since time.Time) ([]string, error) {
 	return s.l.EventLinesSince("watchdog", watchdog.EventManagerNudge, since)
 }
 
+// WakeRowsSince lists the taskless watchdog rows written at or after since:
+// the plain read behind the STOPWAKE recount. Which rows are wake rows is
+// decided in watch_stopwake.go (wakeRows), so the wake semantics stay in the
+// wake file and this adapter is the thin EventsSince read the dedupe uses.
+func (s ledgerEvents) WakeRowsSince(since time.Time) ([]ledger.Event, error) {
+	events, err := s.l.Events("")
+	if err != nil {
+		return nil, err
+	}
+	var out []ledger.Event
+	for _, ev := range events {
+		if ev.Kind != "watchdog" {
+			continue
+		}
+		t, err := time.Parse(time.RFC3339, ev.Time)
+		if err != nil {
+			return nil, fmt.Errorf("event %d time %q: %w", ev.ID, ev.Time, err)
+		}
+		if !t.Before(since) {
+			out = append(out, ev)
+		}
+	}
+	return out, nil
+}
+
 // managerPane adapts the manager pane setting to ManagerSource.
 type managerPane struct {
 	l     *ledger.Ledger

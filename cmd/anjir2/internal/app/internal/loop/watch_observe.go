@@ -397,6 +397,8 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 	if wake.setWake {
 		res.ManagerWakeAfter = o.stopWakeAfter
 		res.ManagerWakeRetries = o.stopWakeRetries
+		res.ManagerWakes = wake.wakes
+		res.ManagerLastWake = wake.lastWake
 		res.ManagerAPIError = wake.apiError
 		res.ManagerWakePeriod = wake.period
 		res.ActiveTasks = wake.activeTasks

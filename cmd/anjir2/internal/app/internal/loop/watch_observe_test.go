@@ -9,6 +9,7 @@ import (
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
+	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
 // fakeRuns is a RunSource over a fixed list.
@@ -87,9 +88,12 @@ func (f *fakeTasks) Finished() (loop.FinishedTasks, error) {
 func (f *fakeTasks) NudgedAfter() (string, error) { return f.nudged, f.nudgErr }
 
 // fakeManagerRow is one manager nudge row with the time it was written.
+// badTime stores the time malformed: the STOPWAKE recount must then read the
+// wake state as unknown.
 type fakeManagerRow struct {
-	line string
-	at   time.Time
+	line    string
+	at      time.Time
+	badTime bool
 }
 
 // fakeEvents is an EventSource over fixed lines per task plus the manager's
@@ -103,6 +107,30 @@ type fakeEvents struct {
 	nudges map[string]time.Time
 	// nudgeErr is keyed the same way and makes that lookup fail.
 	nudgeErr map[string]error
+	// wake is the taskless row history for the STOPWAKE recount, with
+	// wakeErr making that read fail.
+	wake    []fakeManagerRow
+	wakeErr error
+}
+
+// WakeRowsSince answers the STOPWAKE recount with plain taskless rows; the
+// wake filter itself lives in the production file.
+func (f *fakeEvents) WakeRowsSince(since time.Time) ([]ledger.Event, error) {
+	if f.wakeErr != nil {
+		return nil, f.wakeErr
+	}
+	var out []ledger.Event
+	for _, row := range f.wake {
+		if row.at.Before(since) {
+			continue
+		}
+		at := row.at.UTC().Format(time.RFC3339)
+		if row.badTime {
+			at = "not-a-time"
+		}
+		out = append(out, ledger.Event{Kind: "watchdog", Line: row.line, Time: at})
+	}
+	return out, nil
 }
 
 func nudgeKey(task, pane string) string { return task + "\x00" + pane }
