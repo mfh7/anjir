@@ -110,12 +110,12 @@ func TestUsageNamesContinueDetach(t *testing.T) {
 }
 
 // TestUsageNamesContinueToBranch: the continue line names --to-branch after
-// --decision (and keeps --fix-ok last), and its text says the landing carries
-// the task's own commits onto a new branch from the current base, leaving the
-// base untouched. The continue command's own usage line carries the flag too.
+// --decision, and its text says the landing carries the task's own commits
+// onto a new branch from the current base, leaving the base untouched. The
+// continue command's own usage line carries the flag too.
 func TestUsageNamesContinueToBranch(t *testing.T) {
 	for _, want := range []string{
-		"[--fix-ok D-n] [--to-branch <name>]",
+		"[--fix-ok D-n] [--to-branch <name>] [--onto-branch <name>]",
 		"--to-branch <name> lands a ready task held with run --hold as its own",
 		"commits on a new branch <name> from the current base, and leaves the base branch untouched",
 	} {
@@ -123,8 +123,31 @@ func TestUsageNamesContinueToBranch(t *testing.T) {
 			t.Errorf("usage lacks %q:\n%s", want, usage)
 		}
 	}
-	if !strings.Contains(usageContinue, "[--size-ok D-n] [--fix-ok D-n] [--to-branch <name>]") {
-		t.Errorf("usageContinue = %q, want the --to-branch flag last", usageContinue)
+	if !strings.Contains(usageContinue, "[--size-ok D-n] [--fix-ok D-n] [--to-branch <name>] [--onto-branch <name>]") {
+		t.Errorf("usageContinue = %q, want the --onto-branch flag last", usageContinue)
+	}
+}
+
+// TestUsageNamesContinueOntoBranch: the top-level usage text (what
+// `anjir2 --help` prints) names --onto-branch after --to-branch in the
+// continue line, and its block says the landing joins the task's own commits
+// onto an EXISTING branch by a fast-forward or one merge commit, never
+// rewriting it (GitHub #62). The continue command's own one-line usage carries
+// the flag last; `anjir2 continue --help` prints that single line, not this
+// block.
+func TestUsageNamesContinueOntoBranch(t *testing.T) {
+	for _, want := range []string{
+		"[--to-branch <name>] [--onto-branch <name>]",
+		"--onto-branch <name> lands a ready task held with run --hold as its own",
+		"commits onto the existing branch <name>, by a fast-forward or one merge commit",
+		"onto its tip; the branch's history is never rewritten and the base stays untouched",
+	} {
+		if !strings.Contains(usage, want) {
+			t.Errorf("usage lacks %q:\n%s", want, usage)
+		}
+	}
+	if !strings.HasSuffix(usageContinue, "[--to-branch <name>] [--onto-branch <name>]") {
+		t.Errorf("usageContinue = %q, want the --onto-branch flag last", usageContinue)
 	}
 }
 

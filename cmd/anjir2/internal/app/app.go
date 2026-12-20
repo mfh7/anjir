@@ -101,6 +101,10 @@ type Opts struct {
 	// ToBranch is the branch name anjir2 continue --to-branch carries to the
 	// landing of a held ready task; empty means the ordinary landing.
 	ToBranch string
+	// OntoBranch is the existing branch name anjir2 continue --onto-branch
+	// carries to the landing of a held ready task (GitHub #62); empty means
+	// no landing onto an existing branch.
+	OntoBranch string
 	// Alive reports whether a pid names a live process; nil means the real
 	// kernel check. Tests inject a fake so a dead lock owner is deterministic.
 	Alive watchdogstate.AliveFunc

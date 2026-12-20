@@ -18,8 +18,8 @@ func TestCmdContinuePassesFixOK(t *testing.T) {
 			t.Errorf("usage lacks %q", want)
 		}
 	}
-	if !strings.HasSuffix(usageContinue, "[--size-ok D-n] [--fix-ok D-n] [--to-branch <name>]") {
-		t.Errorf("usageContinue = %q, want --to-branch last, after --fix-ok", usageContinue)
+	if !strings.HasSuffix(usageContinue, "[--size-ok D-n] [--fix-ok D-n] [--to-branch <name>] [--onto-branch <name>]") {
+		t.Errorf("usageContinue = %q, want --onto-branch last, after --to-branch", usageContinue)
 	}
 	t.Run("inline", func(t *testing.T) {
 		t.Chdir(initRepo(t))

@@ -80,7 +80,8 @@ func TestCmdContinueDecisionWithoutReviewerFlagIsUsage(t *testing.T) {
 
 // TestCmdContinueBlankToBranchIsUsage: --to-branch given empty or with only
 // blank space, in every flag spelling, is a usage error, before the App is
-// built; the flag being absent is not.
+// built; the flag being absent is not. --onto-branch follows the same rule
+// (GitHub #62).
 func TestCmdContinueBlankToBranchIsUsage(t *testing.T) {
 	t.Chdir(t.TempDir())
 	withContinueApp(t, func(app.Opts) appContinuer {
@@ -92,11 +93,38 @@ func TestCmdContinueBlankToBranchIsUsage(t *testing.T) {
 		{"T-1", "--to-branch", ""},
 		{"T-1", "--to-branch="},
 		{"T-1", "-to-branch="},
+		{"T-1", "--onto-branch", " "},
+		{"T-1", "--onto-branch", ""},
+		{"T-1", "--onto-branch="},
 	} {
 		if err := cmdContinue(context.Background(), args); err == nil || err.Error() != usageContinue {
 			t.Fatalf("cmdContinue(%q) = %v, want %q", args, err, usageContinue)
 		}
 	}
+}
+
+// TestCmdContinueBranchFlagsExclusive: naming both --to-branch and
+// --onto-branch is a usage error before the App is built, and a lone
+// --onto-branch reaches the App's Opts.
+func TestCmdContinueBranchFlagsExclusive(t *testing.T) {
+	t.Run("both flags", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		withContinueApp(t, func(app.Opts) appContinuer { t.Error("built for a failing line"); return &fakeContinue{} })
+		if err := cmdContinue(context.Background(), []string{"T-1", "--to-branch", "feature/x", "--onto-branch", "feature/y"}); err == nil || err.Error() != usageContinue {
+			t.Fatalf("both flags = %v, want the usage line", err)
+		}
+	})
+	t.Run("onto reaches the App", func(t *testing.T) {
+		t.Chdir(initRepo(t))
+		f := &fakeContinue{}
+		withContinueApp(t, func(opts app.Opts) appContinuer { f.opts = opts; return f })
+		if err := cmdContinue(context.Background(), []string{"T-1", "--onto-branch", " feature/x "}); err != nil {
+			t.Fatalf("cmdContinue: %v", err)
+		}
+		if f.opts.OntoBranch != "feature/x" || f.opts.ToBranch != "" {
+			t.Fatalf("opts = to %q, onto %q; want only onto feature/x", f.opts.ToBranch, f.opts.OntoBranch)
+		}
+	})
 }
 
 // fakeDetachContinue records the start cmdContinue asked for instead of
@@ -198,6 +226,27 @@ func TestContinueDetachChildArgv(t *testing.T) {
 	}
 	if want := (flow.Lane{Harness: "pi", Model: "m"}); inline.gotLane != want {
 		t.Errorf("child lane = %+v, want %+v", inline.gotLane, want)
+	}
+}
+
+// TestContinueDetachOntoChildArgv: --onto-branch survives the detach round
+// trip: the child argv carries it, and re-parsing the child's command line
+// with the continue flag set restores it (GitHub #62).
+func TestContinueDetachOntoChildArgv(t *testing.T) {
+	t.Chdir(initRepo(t))
+	det := withContinueDetach(t)
+	if err := cmdContinue(context.Background(), []string{"T-1", "--onto-branch", "feature/x", "--detach"}); err != nil {
+		t.Fatalf("cmdContinue: %v", err)
+	}
+	if !slices.Contains(det.argv, "--onto-branch=feature/x") || det.opts.OntoBranch != "feature/x" {
+		t.Fatalf("child argv = %q, onto %q; want the flag carried", det.argv, det.opts.OntoBranch)
+	}
+	fs, f := newContinueFlagSet()
+	if _, err := parseArgs(fs, det.argv[1:]); err != nil {
+		t.Fatalf("parse child args: %v", err)
+	}
+	if f.ontoBranch.val != "feature/x" || f.toBranch.val != "" {
+		t.Fatalf("child flags: onto %q, to %q; want only onto", f.ontoBranch.val, f.toBranch.val)
 	}
 }
 

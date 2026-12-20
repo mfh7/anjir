@@ -165,3 +165,56 @@ func mustEventLines(t *testing.T, l *ledger.Ledger, id, kind string) []string {
 	}
 	return out
 }
+
+// TestContinueOntoBranchSerial: two tickets share one branch: the second lands
+// onto the existing feature/x as exactly one merge commit on top (its two
+// parents are the branch tip and the task tip), the earlier commit keeps its
+// sha, the held task's worktree and branch ref are cleaned up, and main stays
+// untouched (GitHub #62).
+func TestContinueOntoBranchSerial(t *testing.T) {
+	repo, id, worktree, branch, tip, l := heldReadySetup(t)
+	mainBefore := git(t, repo, "rev-parse", "main")
+	wt := filepath.Join(t.TempDir(), "prior-x")
+	git(t, repo, "worktree", "add", "-b", "feature/x", wt, "main")
+	if err := os.WriteFile(filepath.Join(wt, "carried.txt"), []byte("carried work\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, wt, "add", "carried.txt")
+	git(t, wt, "commit", "-m", "carried: one")
+	carried := git(t, wt, "rev-parse", "HEAD")
+	git(t, repo, "worktree", "remove", "--force", wt)
+	var out bytes.Buffer
+	a := app.New(app.Opts{Herdr: &resumeHerdr{fakeHerdr: &fakeHerdr{t: t, repo: repo}, alive: false}, HerdrBin: noRealHerdr, OntoBranch: "feature/x"})
+	if err := a.Continue(context.Background(), repo, id, false, flow.Lane{}, &out); err != nil {
+		t.Fatalf("Continue: %v\n%s", err, out.String())
+	}
+	if want := "continue T-1: landed held task onto branch feature/x"; !strings.Contains(out.String(), want) {
+		t.Fatalf("output = %q, want %q", out.String(), want)
+	}
+	merge := git(t, repo, "rev-parse", "feature/x")
+	if merge == carried {
+		t.Fatal("feature/x did not move, want the second ticket's commits joined to it")
+	}
+	if got := git(t, repo, "rev-list", "--parents", "-n", "1", "feature/x"); got != merge+" "+carried+" "+tip {
+		t.Fatalf("feature/x tip = %q, want exactly one merge commit whose two parents are the carried %s and the task tip %s", got, carried, tip)
+	}
+	if got := git(t, repo, "rev-list", "--merges", carried+".."+merge); got != merge {
+		t.Fatalf("merge commits carried..tip = %q, want exactly the one merge %s", got, merge)
+	}
+	if got := git(t, repo, "rev-parse", "main"); got != mainBefore {
+		t.Fatalf("main moved to %s, want it untouched at %s", got, mainBefore)
+	}
+	if task, err := l.Task(id); err != nil || task.Status != "done" {
+		t.Fatalf("task = %+v, %v, want done", task, err)
+	}
+	if _, err := os.Stat(worktree); !os.IsNotExist(err) {
+		t.Fatalf("held worktree %s still exists, want removed: %v", worktree, err)
+	}
+	if cmdExists(t, repo, "show-ref", "--verify", "--quiet", "refs/heads/"+branch) {
+		t.Fatal("held task branch ref still exists, want deleted")
+	}
+	want := fmt.Sprintf("landed %s onto branch feature/x as %s; verified %s", branch, merge, tip)
+	if got := strings.Join(mustEventLines(t, l, id, "merge"), "\n"); !strings.Contains(got, want) || git(t, repo, "log", "-1", "--format=%s", "feature/x") != "Merge "+branch+" into feature/x" {
+		t.Fatalf("events = %q, want %q and the merge subject", got, want)
+	}
+}
