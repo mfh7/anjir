@@ -441,9 +441,9 @@ func (a *App) Get(repo, key string) (string, bool, error) {
 }
 
 // Close closes a task with a reason. The task must be open, stopped or ready;
-// a done task is not closed, but a running hand run of it is ended. A closed
-// ready task keeps its worktree and branch; removing them stays the user's
-// step, as for every closed task.
+// a done task is not closed, but a running hand run of it is ended. A close
+// removes the closed ticket's own worktree and branch without asking (GitHub
+// #45 stage 2, D-2856(a)); a stopped task keeps them until it is closed.
 func (a *App) Close(repo, taskID, reason string) error {
 	return a.closeTask(repo, taskID, reason)
 }

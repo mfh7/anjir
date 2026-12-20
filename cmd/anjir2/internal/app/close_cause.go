@@ -1,9 +1,14 @@
 package app
 
 import (
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
+	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/gitx"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/scratch"
 )
@@ -38,7 +43,11 @@ func (a *App) CloseWithCause(repo, taskID, cause, reason string) error {
 		return err
 	}
 	a.closeHandPanes(l, repo, taskID)
-	return a.closeScratch(l, repo, taskID)
+	if err := a.closeScratch(l, repo, taskID); err != nil {
+		return err
+	}
+	a.removeTicketWork(l, repo, taskID)
+	return nil
 }
 
 // validCloseCause reports whether cause is one of the five cause words.
@@ -59,6 +68,62 @@ func (a *App) closeScratch(l *ledger.Ledger, repo, taskID string) error {
 		fmt.Fprintf(a.stderr(), "anjir2: warning: scratch dir of %s not removed: %v\n", taskID, err)
 	}
 	return nil
+}
+
+// removeTicketWork removes the worktree and branch of a finished ticket whose
+// ledger row proves the ownership (D-2856(a)); it reports whether a removal or
+// a branch cleanup ran. Proved means physically: a relative worktrees_dir
+// resolves against the repository; an existing stored path must resolve (links
+// included) to exactly the resolved worktrees dir plus its own name, so a
+// symlinked, deeper or ../-escaping path is refused with one warning, never
+// touched (config.Load expands ~ only — resolution lives here); a missing
+// directory retries only its leftover branch, silently. A failure is one
+// warning and never fails the close or the clean.
+func (a *App) removeTicketWork(l *ledger.Ledger, repo, taskID string) bool {
+	_, worktree, ok, err := l.TaskRequest(taskID)
+	if err != nil || !ok || strings.TrimSpace(worktree) == "" {
+		return false
+	}
+	p, err := config.Load(repo)
+	if err != nil {
+		return false
+	}
+	root := p.WorktreesDir
+	if !filepath.IsAbs(root) {
+		root = filepath.Join(repo, root)
+	}
+	root = filepath.Clean(root)
+	rroot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return false
+	}
+	target := filepath.Clean(worktree)
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(repo, target)
+	}
+	present := false
+	if info, serr := os.Lstat(target); serr == nil {
+		present = true
+		resolved, rerr := filepath.EvalSymlinks(target)
+		if info.Mode()&os.ModeSymlink != 0 || rerr != nil || resolved != filepath.Join(rroot, filepath.Base(target)) {
+			fmt.Fprintf(a.stderr(), "anjir2: warning: %s: worktree %s is outside %s; left in place\n", taskID, worktree, root)
+			return false
+		}
+	} else if !errors.Is(serr, os.ErrNotExist) || filepath.Dir(target) != root {
+		return false
+	}
+	t, err := l.Task(taskID)
+	if err != nil {
+		return false
+	}
+	if err := gitx.RemoveWorktree(repo, target, t.Branch); err != nil {
+		fmt.Fprintf(a.stderr(), "anjir2: warning: %s: worktree %s not removed: %v\n", taskID, worktree, err)
+		return false
+	}
+	if present {
+		fmt.Fprintf(a.stderr(), "anjir2: %s: worktree and branch %s removed\n", taskID, t.Branch)
+	}
+	return true
 }
 
 // stoppedCauses reads the last cause event of every stopped task.

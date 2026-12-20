@@ -33,6 +33,11 @@ func readyTaskFixture(t *testing.T) (repo, id, wt string) {
 	if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	wtRoot := filepath.Join(repo, ".anjir2", "worktrees")
+	toml := "test_cmd = \"true\"\nworktrees_dir = \"" + wtRoot + "\"\n"
+	if err := os.WriteFile(filepath.Join(repo, ".anjir2", "project.toml"), []byte(toml), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	readyRepoGit(t, repo, "init", "-b", "main")
 	readyRepoGit(t, repo, "config", "user.name", "Test")
 	readyRepoGit(t, repo, "config", "user.email", "test@example.com")
@@ -51,7 +56,7 @@ func readyTaskFixture(t *testing.T) (repo, id, wt string) {
 	if err != nil {
 		t.Fatalf("NewTask: %v", err)
 	}
-	wt = filepath.Join(repo, ".anjir2", "worktrees", id)
+	wt = filepath.Join(wtRoot, id)
 	readyRepoGit(t, repo, "worktree", "add", "-b", "anjir2/"+id, wt, "main")
 	if err := l.SetTaskRequest(id, "{}", wt); err != nil {
 		t.Fatalf("SetTaskRequest: %v", err)
@@ -68,10 +73,13 @@ func readyTaskFixture(t *testing.T) (repo, id, wt string) {
 	return repo, id, wt
 }
 
-// TestCloseReadyTaskKeepsItsWork pins that closing a ready task keeps the
-// worktree and the branch (deleting verified, never-applied work has no way
-// back) and removes the scratch folder like a closed stopped task.
-func TestCloseReadyTaskKeepsItsWork(t *testing.T) {
+// TestCloseReadyTaskRemovesItsWork pins that closing a ready task removes the
+// worktree and the branch without asking (GitHub #45 stage 2, D-2856(a): the
+// own closed ticket is the manager's leftover to clean; the old keep-for-the-
+// user rule is dropped — a user who wants the work keeps the task ready or
+// lands it with close --landed first) and removes the scratch folder like a
+// closed stopped task.
+func TestCloseReadyTaskRemovesItsWork(t *testing.T) {
 	repo, id, wt := readyTaskFixture(t)
 	var stderr bytes.Buffer
 	if err := New(Opts{Stderr: &stderr}).Close(repo, id, "user closed it"); err != nil {
@@ -90,11 +98,13 @@ func TestCloseReadyTaskKeepsItsWork(t *testing.T) {
 	if task.Status != "closed" {
 		t.Fatalf("status = %q, want closed", task.Status)
 	}
-	if _, err := os.Stat(wt); err != nil {
-		t.Fatalf("worktree %s is gone, want it kept: %v", wt, err)
+	if _, err := os.Stat(wt); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("worktree %s still exists (stat: %v), want it removed", wt, err)
 	}
-	if out := readyRepoGit(t, repo, "rev-parse", "--verify", "anjir2/"+id); out == "" {
-		t.Fatalf("branch anjir2/%s is gone, want it kept", id)
+	verify := exec.Command("git", "rev-parse", "--verify", "--quiet", "anjir2/"+id)
+	verify.Dir = repo
+	if out, err := verify.Output(); err == nil && strings.TrimSpace(string(out)) != "" {
+		t.Fatalf("branch anjir2/%s still exists at %s, want it deleted", id, out)
 	}
 	if _, err := os.Stat(scratch.Dir(repo, id)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("scratch dir = %v, want it removed like a closed stopped task's", err)

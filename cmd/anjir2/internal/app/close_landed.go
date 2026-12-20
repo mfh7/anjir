@@ -90,6 +90,7 @@ func (a *App) CloseLanded(repo, taskID, rev, reason string) (string, error) {
 	if err := a.closeScratch(l, repo, taskID); err != nil {
 		return "", err
 	}
+	a.removeTicketWork(l, repo, taskID)
 	return sha, nil
 }
 

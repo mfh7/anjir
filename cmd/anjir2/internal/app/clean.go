@@ -13,8 +13,10 @@ import (
 )
 
 // Clean closes the panes of finished tasks (status done, stopped or closed) that are
-// still open, so keep_panes runs can be tidied up later, and removes the scratch
-// folders of done and closed tasks that a run left behind. A stopped task keeps
+// still open, so keep_panes runs can be tidied up later, removes the scratch
+// folders of done and closed tasks that a run left behind, and removes the
+// worktrees and branches of those tasks where a close did not (stage 2 of
+// GitHub #45, the same rails as the close, after the pane trees stopped). A stopped task keeps
 // its scratch folder: it is the agents' TMPDIR, held for a continue. A ready
 // task is skipped entirely: its panes, worktree and scratch folder are kept for
 // the apply stage. With
@@ -83,6 +85,7 @@ func (a *App) Clean(ctx context.Context, repo, taskID string) (int, error) {
 	a.reapOrphans(l, repo, finished)
 	a.removeFinishedScratch(repo, finished)
 	if len(panes) == 0 {
+		a.removeFinishedWorktrees(l, repo, finished, nil)
 		return 0, nil
 	}
 
@@ -94,19 +97,33 @@ func (a *App) Clean(ctx context.Context, repo, taskID string) (int, error) {
 	closed := 0
 	var closedPanes []string
 	var errs []error
+	live := map[string]bool{} // a failed close leaves its pane tree up
 	for _, pn := range panes {
 		if err := c.ClosePane(ctx, pn); err == nil {
 			closed++
 			closedPanes = append(closedPanes, pn)
 		} else if !isPaneNotFound(err) {
 			errs = append(errs, err)
+			live[owner[pn]] = true
 		}
 	}
 	if keep != "" {
 		_ = c.Rebalance(ctx, keep) // a failed rebalance must not fail the clean
 	}
 	a.stopPlans(rp, closedPanes, owner, plans)
+	a.removeFinishedWorktrees(l, repo, finished, live)
 	return closed, errors.Join(errs...)
+}
+
+// removeFinishedWorktrees removes the leftover worktrees and branches of the
+// finished tasks after their pane trees stopped, so no task process holds a
+// removed folder; the rails and warnings are removeTicketWork's.
+func (a *App) removeFinishedWorktrees(l *ledger.Ledger, repo string, ids []string, live map[string]bool) {
+	for _, id := range ids {
+		if !live[id] {
+			a.removeTicketWork(l, repo, id)
+		}
+	}
 }
 
 // removeFinishedScratch removes the scratch folders of done and closed tasks

@@ -89,6 +89,45 @@ func TestRunGoesPastTheGuardAboveTheFloor(t *testing.T) {
 	}
 }
 
+// TestRefusalNamesTheLargestOwners: the refusal lists the three largest
+// folders of the worktrees root with sizes, joined by "; " on the same one
+// line even when a folder name holds a newline, and points at anjir2 gc
+// (GitHub #45 stage 2).
+func TestRefusalNamesTheLargestOwners(t *testing.T) {
+	root := t.TempDir()
+	wt := filepath.Join(root, "worktrees")
+	repo := diskProject(t, 5, wt)
+	for name, n := range map[string]int{"proj-b": 3 << 20, "proj-a": 2 << 20, "proj-c": 1 << 20, "proj-d": 1024, "proj-\nlf": 4 << 20} {
+		if err := os.MkdirAll(filepath.Join(root, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, name, "f.bin"), make([]byte, n), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fakeFree(t, wt, 2*diskGiB, 50*diskGiB)
+
+	_, err := New(Opts{}).Run(context.Background(), repo, flow.Request{Title: "Fix x", Prompt: "fix x", Harness: "fake"})
+	if err == nil {
+		t.Fatal("Run below the floor succeeded")
+	}
+	msg := err.Error()
+	if strings.Contains(msg, "\n") {
+		t.Fatalf("refusal is more than one line: %q", msg)
+	}
+	for _, want := range []string{"largest under " + root, "4.0 MiB", "3.0 MiB", "2.0 MiB", "; ", "anjir2 gc"} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("refusal %q does not name %q", msg, want)
+		}
+	}
+	if strings.Contains(msg, "proj-c") || strings.Contains(msg, "proj-d") {
+		t.Fatalf("refusal lists more than three owners: %q", msg)
+	}
+	if !(strings.Index(msg, "proj- lf") < strings.Index(msg, "proj-b") && strings.Index(msg, "proj-b") < strings.Index(msg, "proj-a")) {
+		t.Fatalf("refusal does not order owners by size: %q", msg)
+	}
+}
+
 // TestCheckFreeDiskRules: zero turns the guard off, an unreadable path never
 // refuses, and one low path is enough to refuse.
 func TestCheckFreeDiskRules(t *testing.T) {

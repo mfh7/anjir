@@ -327,7 +327,11 @@ func (a *App) closeTask(repo, taskID, reason string) error {
 		return err
 	}
 	a.closeHandPanes(l, repo, taskID)
-	return a.closeScratch(l, repo, taskID)
+	if err := a.closeScratch(l, repo, taskID); err != nil {
+		return err
+	}
+	a.removeTicketWork(l, repo, taskID)
+	return nil
 }
 
 // endReportedHandRun ends the newest running hand run the report answers as

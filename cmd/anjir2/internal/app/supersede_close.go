@@ -54,6 +54,7 @@ func (a *App) closeSuperseded(l *ledger.Ledger, repo, task string) {
 		}
 		a.closeHandPanes(l, repo, prev)
 		_ = a.closeScratch(l, repo, prev)
+		a.removeTicketWork(l, repo, prev)
 		fmt.Fprintf(a.stderr(), "anjir2: closed %s: superseded, %s landed\n", prev, task)
 		cur = prev
 	}
