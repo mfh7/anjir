@@ -64,6 +64,8 @@ func (f *fakeReports) Filed(task, role string, _ time.Time) bool {
 // (id, status, reason), the stopped tasks and a fixed nudged-after id.
 type fakeTasks struct {
 	n       int
+	act     int
+	actErr  error
 	err     error
 	newest  string
 	status  string
@@ -76,6 +78,9 @@ type fakeTasks struct {
 }
 
 func (f *fakeTasks) OpenTasks() (int, error) { return f.n, f.err }
+
+// ActiveTasks is scripted separately: STOPWAKE counts ready too.
+func (f *fakeTasks) ActiveTasks() (int, error) { return f.act, f.actErr }
 func (f *fakeTasks) Finished() (loop.FinishedTasks, error) {
 	return loop.FinishedTasks{Newest: loop.FinishedTask{ID: f.newest, Status: f.status, Reason: f.reason}, Stopped: f.stopped, Ready: f.ready}, f.newErr
 }

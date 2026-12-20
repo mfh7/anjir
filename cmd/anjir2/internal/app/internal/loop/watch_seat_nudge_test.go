@@ -102,6 +102,9 @@ func (m jobManager) Pane() (string, bool, error) { return m.pane, m.pane != "", 
 type jobTasks struct{}
 
 func (jobTasks) OpenTasks() (int, error) { return 0, nil }
+
+// ActiveTasks is zero: no ticket is active for the wake step here.
+func (jobTasks) ActiveTasks() (int, error) { return 0, nil }
 func (jobTasks) Finished() (FinishedTasks, error) {
 	return FinishedTasks{Newest: FinishedTask{ID: "T-5", Status: "done"}}, nil
 }

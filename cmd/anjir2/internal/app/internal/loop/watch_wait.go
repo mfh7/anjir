@@ -62,11 +62,14 @@ func (o *Observer) observeWait(now time.Time, f idleFacts, warnings *[]string) t
 			a.storeTurnStart(w.lastIdle, warnings)
 		}
 		w.idle, w.idleTicks, w.start = false, 0, time.Time{}
+		a.blocked = ""
 	default:
 		w.idleTicks = 0
 	}
-	if !f.openOK || f.openTasks == 0 {
-		// Without an open task the all-idle row owns the held line.
+	if !f.openOK || f.openTasks == 0 && f.activeTasks <= 0 {
+		// Without an open and without an active task the all-idle row owns
+		// the held line. A ready-only ticket keeps a blocked manager's line
+		// (STOPWAKE); unknown (-1) restores the pre-stage-2 path exactly.
 		if f.openOK {
 			a.recordManagerWait("", warnings)
 		}
@@ -110,6 +113,14 @@ func (o *Observer) unreasonedNudged(warnings *[]string) bool {
 // false when a read failed, which holds the nudge and records nothing.
 func (o *Observer) idleReason(now time.Time, warnings *[]string) (line string, ok bool) {
 	a := o.idle
+	if a.blocked != "" {
+		// A TERHALANG block readable in this tick's tail: the official report
+		// is the reason, held exactly like a background job or a recorded
+		// wait. recordManagerWait stays the single writer of the board line.
+		a.recordHold("", warnings)
+		a.recordManagerWait(a.blocked, warnings)
+		return a.blocked, true
+	}
 	hold, ok := o.holdReason(now, o.idle.wait.start, warnings)
 	if !ok {
 		return "", false

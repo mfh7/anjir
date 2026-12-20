@@ -119,6 +119,9 @@ type loopTaskCount struct{ n int }
 
 func (s *loopTaskCount) OpenTasks() (int, error) { return s.n, nil }
 
+// ActiveTasks mirrors OpenTasks: the loop tests never arm the wake step.
+func (s *loopTaskCount) ActiveTasks() (int, error) { return s.n, nil }
+
 // Finished has no finished task: the loop tests do not test row (f).
 func (s *loopTaskCount) Finished() (FinishedTasks, error) { return FinishedTasks{}, nil }
 

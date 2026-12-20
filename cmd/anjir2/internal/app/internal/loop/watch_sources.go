@@ -150,6 +150,23 @@ func (s ledgerTasks) OpenTasks() (int, error) {
 	return n, nil
 }
 
+// ActiveTasks counts open, working, review and ready: the manager's state-1
+// vocabulary of an active ticket (STOPWAKE, GitHub #61 stage 2).
+func (s ledgerTasks) ActiveTasks() (int, error) {
+	tasks, err := s.l.Tasks()
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, t := range tasks {
+		switch t.Status {
+		case "open", "working", "review", "ready":
+			n++
+		}
+	}
+	return n, nil
+}
+
 // Finished returns the newest finished task (done, closed or stopped), the
 // tasks that are stopped now, newest first, at most maxStoppedListed, the
 // tasks that wait ready to apply and the tasks held waiting for continue, each

@@ -95,6 +95,9 @@ type FinishedTasks struct {
 // the finished task the manager was last nudged after ("" when unset).
 type TaskSource interface {
 	OpenTasks() (int, error)
+	// ActiveTasks counts open+working+review+ready for the STOPWAKE wake
+	// rule (GitHub #61 stage 2). OpenTasks alone does not count ready.
+	ActiveTasks() (int, error)
 	Finished() (FinishedTasks, error)
 	NudgedAfter() (string, error)
 }
@@ -202,6 +205,11 @@ type Observer struct {
 	// providerError is the run panes' provider-error reader (GitHub #60), set
 	// by WithProviderErrors; nil leaves every run judged as it was.
 	providerError ProviderErrorSource
+	// stopWakeAfter and stopWakeRetries are the per-repo STOPWAKE wake facts
+	// set by WithStopWake; a non-positive after turns the step off, so every
+	// pre-existing test sees no new fact.
+	stopWakeAfter   time.Duration
+	stopWakeRetries int
 
 	seen             map[int64]*runSeen
 	managerIdleSince time.Time
@@ -343,11 +351,15 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 	// The all-idle row reads the seat background settings, so it follows ObserveJobs.
 	idleStart, idlePeriod := o.observeAllIdle(ctx, now, idleFacts{runs: runs, openTasks: openTasks, openOK: openOK}, &warnings)
 	fin, nudgedAfter := o.observeFinished(openOK, &warnings)
-	unreasoned := o.observeWait(now, idleFacts{openTasks: openTasks, openOK: openOK}, &warnings)
+	// STOPWAKE facts: the manager tail is parsed here, after the
+	// finished-task facts and before observeWait, so observeWait sees this
+	// tick's blocked line and the board keeps one writer.
+	wake := o.observeStopWake(ctx, managerIdle, &warnings)
+	unreasoned := o.observeWait(now, idleFacts{openTasks: openTasks, openOK: openOK, activeTasks: wake.activeTasks}, &warnings)
 	decisionOpen := o.observeDecisionOpen(&warnings)
 	waitMarked := o.observeWaitUntil(now, &warnings)
 
-	return TickResult{
+	res := TickResult{
 		Input: watchdog.Input{
 			Now:              now,
 			StallAfter:       o.stallAfter,
@@ -371,12 +383,25 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 			ManagerBackground: managerJobs > 0,
 			DecisionOpen:      decisionOpen || waitMarked,
 			WaitMarked:        waitMarked,
+			// ManagerBlocked: a TERHALANG block readable in this tick's tail
+			// (STOPWAKE); a failed tail read is no blocked fact, never a guess.
+			ManagerBlocked: wake.blocked != "",
 		},
 		Warnings:      warnings,
 		ManagerDialog: managerDialog,
 		Odd:           odd,
 		SeatOdd:       seatOdd,
-	}, nil
+	}
+	// Wake facts feed the rule only when every read behind them stood:
+	// otherwise they stay zero and the row is off this tick (fail closed).
+	if wake.setWake {
+		res.ManagerWakeAfter = o.stopWakeAfter
+		res.ManagerWakeRetries = o.stopWakeRetries
+		res.ManagerAPIError = wake.apiError
+		res.ManagerWakePeriod = wake.period
+		res.ActiveTasks = wake.activeTasks
+	}
+	return res, nil
 }
 
 // readEvents reads each task's watchdog events once per tick and returns the

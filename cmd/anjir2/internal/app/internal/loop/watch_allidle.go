@@ -41,6 +41,9 @@ type allIdle struct {
 	start time.Time
 	// wait is the idle-period memory of the manager with an open task (watch_wait.go).
 	wait managerWait
+	// blocked is this tick's board manager line for a readable TERHALANG
+	// block (STOPWAKE, watch_stopwake.go); "" when none, never carried.
+	blocked string
 }
 
 // idleFacts are what the tick already knows and the all-idle row reuses.
@@ -48,6 +51,9 @@ type idleFacts struct {
 	runs      []watchdog.Run
 	openTasks int
 	openOK    bool
+	// activeTasks is open+working+review+ready for this tick, -1 = unknown
+	// (STOPWAKE). Unknown restores watch_wait.go's pre-stage-2 path.
+	activeTasks int
 }
 
 // idleVerdict is what a tick says about "everything is idle". A read that
