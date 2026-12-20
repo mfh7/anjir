@@ -144,6 +144,10 @@ func (e *Executor) Execute(ctx context.Context, action watchdog.Action) error {
 		return e.executeAnswer(ctx, action)
 	case "escalate":
 		return e.executeEscalate(ctx, action)
+	case "wake":
+		return e.executeStopWake(ctx, action)
+	case "stopwake-escalate":
+		return e.executeStopWakeEscalate(ctx, action)
 	default:
 		return e.executeUnknown(ctx, action)
 	}
