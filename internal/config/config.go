@@ -79,6 +79,11 @@ type Project struct {
 	// WorkerTimeoutMinutes bounds each wait for a worker report. Load sets 30
 	// when the key is absent.
 	WorkerTimeoutMinutes int `toml:"worker_timeout_minutes,omitempty"`
+	// ManagerWakeAfterMinutes bounds the manager idle time after which the
+	// watchdog may wake the manager pane of this repository.
+	ManagerWakeAfterMinutes int `toml:"manager_wake_after_minutes,omitempty"`
+	// ManagerWakeRetries caps the wake attempts of one idle episode.
+	ManagerWakeRetries int `toml:"manager_wake_retries,omitempty"`
 	// DecideThreshold is the probability a model decider must reach to act.
 	// Load sets 0.8 when the key is absent; the range is greater than 0 and at
 	// most 1.
@@ -255,6 +260,26 @@ func load(repoRoot string, uk *unknownKeys) (Project, error) {
 		p.MinFreeDiskGB = 5
 	case p.MinFreeDiskGB < 0 || p.MinFreeDiskGB > 1000:
 		return p, fmt.Errorf("min_free_disk_gb must be between 0 and 1000, got %d", p.MinFreeDiskGB)
+	}
+
+	// The manager wake threshold: an explicit 0 is a mistake, not "absent" and
+	// not "off" — the wake rule's off switches are `anjir2 set watchdog off`
+	// and running no watchdog.
+	switch {
+	case !md.IsDefined("manager_wake_after_minutes"):
+		p.ManagerWakeAfterMinutes = 20
+	case p.ManagerWakeAfterMinutes < 5 || p.ManagerWakeAfterMinutes > 720:
+		return p, fmt.Errorf("manager_wake_after_minutes must be between 5 and 720, got %d", p.ManagerWakeAfterMinutes)
+	}
+
+	// The manager wake attempts: an explicit 0 is legal and means never type
+	// the wake line; the reader, the board line and the exhausted escalate
+	// stand.
+	switch {
+	case !md.IsDefined("manager_wake_retries"):
+		p.ManagerWakeRetries = 2
+	case p.ManagerWakeRetries < 0 || p.ManagerWakeRetries > 5:
+		return p, fmt.Errorf("manager_wake_retries must be between 0 and 5, got %d", p.ManagerWakeRetries)
 	}
 
 	if err := checkRoles(p, md, configPath, uk); err != nil {
