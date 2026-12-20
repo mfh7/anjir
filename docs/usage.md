@@ -42,7 +42,8 @@ leaves the terminal in raw mode, run `stty sane`.
 `anjir2 set` refuses keys it does not recognize and points you to `.anjir2/project.toml` for project settings.
 Apart from seat settings and the `roster` picker, it accepts `watchdog`, `board`, `architect.pane`, `manager.pane`,
 `claude.home`, `serves`, `worker.*` and `reviewer.*` (`harness`, `model`, `effort`), and `refresh`, `refresh.gate`,
-`refresh.window`, `refresh.manager.window` and `refresh.architect.window`. `manager.pane` and `serves` are described in
+`refresh.window`, `refresh.manager.window`, `refresh.architect.window`, `refresh.manager.claude-home` and
+`refresh.architect.claude-home`. `manager.pane` and `serves` are described in
 [One manager for two repositories](#one-manager-for-two-repositories).
 `anjir2 unset` removes a stored setting even if `set` does not accept the key. It refuses a key that is not set,
 the apply lock, any key ending in `.lock`, or a live claim held by a running anjir2.
@@ -1060,7 +1061,13 @@ branch: the task's own commits become one new local branch `<name>`, created at 
 starts at the base head the task forked from. A plain continue still lands the squash commit, unchanged. Push the
 new branch or open its pull request with your own git tooling: anjir2 writes no remote ref for it, and `anjir2
 push` keeps pushing only the base branch. `--dry-run` adds the target to its line: `continue <id>: land onto
-<branch> at <short head> to branch <name>`. A real landing records the dispatch event
+<branch> at <short head> to branch <name>`. On a clean checkout a dry run gives the refusals the name alone decides
+(a merge task, the base named as an `--onto-branch` target, the reserved `anjir2-` prefix, a name too long for the
+ledger lines, or one git rejects), and for a fresh landing with no dispatch recorded yet the target refusals too:
+for `--to-branch` the branch already exists or the base moved since the fork, and for `--onto-branch` the branch is
+missing or the task branch holds no commit past the base. An `--onto-branch` target that is checked out in a
+worktree and does not carry the work yet, or that conflicts with the task, is
+refused by the real landing, not the dry line. A real landing records the dispatch event
 `land: held task onto <base> to branch <name>`, creates the branch, records the merge proof
 `landed <task branch> onto branch <name> as <sha>; verified <sha>`, ends the task `done` with its worktree,
 branch and scratch folder removed, and prints `continue <id>: landed held task to branch <name>`.
@@ -1094,10 +1101,26 @@ Before it records anything, a `--to-branch` continue is refused, on top of the p
   commits from the base it forked at, and <base> moved to <sha> since; plain anjir2 continue <id> lands the squash
   commit on it, or close it`. The task stays ready.
 
-Sources: the status refusals at `internal/flow/continue.go:107-137`, the flag and name refusals at
-`internal/flow/continue_held.go:221-240` and `:260-286`, the dry-run line at `:199-208`, the landing and its
-proof at `:428-508`, and the branch writes at `internal/gitx/branch.go:13-56`, pinned by
-`internal/flow/continue_to_branch_test.go` and `internal/gitx/branch_test.go`.
+**Land it on an existing branch.** `anjir2 continue <id> --onto-branch <name>` (GitHub #62) joins the task's own
+commits to the local branch `<name>` that already exists, so serial tickets share one branch and one pull request: a
+behind branch fast-forwards, a diverged one gains exactly one merge commit on top, and one that already carries the
+work proves the landing alone. The history is never rewritten or force-moved, the base stays untouched, and a missing
+name is refused with a pointer to the `--to-branch` line that creates it. The dispatch reads `land: held task onto
+<base> onto branch <name>`; the proof keeps the format above, `as <sha>` naming the resulting tip (which may be the
+merge commit). A target checked out in a worktree is refused before the move, unless it already carries the work,
+which proves the landing with no move. A checkout that appears during the landing, or a failed re-scan,
+reverts the move to the branch tip it started from, and when the revert fails too the refusal names the landed sha
+for by-hand work. A merge conflict stops the task with cause outside and moves nothing; the same line retries after
+the user's git step.
+
+Sources: the status refusals at `internal/flow/continue.go:112-158`, the name and target refusals at
+`internal/flow/continue_held.go:236-295` (`nameRefusal` and `targetRefusal`, run before the dry plan on a clean
+checkout only, `:297-305`), the dry-run line at `:307-318`, the branch landing and its proof at `:494-595`
+(`heldToBranchCommit`), the existing-branch landing at `internal/gitx/onto.go:95-171` (the already-carries check at
+`:114-115`, the checkout and conflict refusals at `:119-121` and `:134`, the post-move re-scan and revert at
+`:157-170`), and the new-branch writes at `internal/gitx/branch.go:15-45`, pinned by
+`internal/flow/continue_to_branch_test.go`, `internal/flow/continue_onto_test.go`, `internal/gitx/onto_test.go` and
+`internal/gitx/branch_test.go`.
 
 **Known limit.** The content check compares whole file contents and stops on any difference. Say a continue landed
 the task and was cut off before it recorded `landed`, and the base branch had moved since the fork with an edit to a
@@ -1107,10 +1130,14 @@ Check the base branch by hand in that case.
 
 **After a crash.** The end of a held run, or a continue, can be cut off at any point. Before any landing dispatch,
 and for a squash landing, run `anjir2 continue <id>` to recover; each case below names what that continue does.
-After a branch dispatch and before the `landed` line, run `anjir2 continue <id> --to-branch <name>` with the
-recorded name instead: a plain continue there stops the task with cause outside and names that command (see the
-branch cases after the squash ones). Once the `landed` line is written, a plain continue and a named one both run
-only the cleanup. `anjir2 resume` does not apply here, and refuses every case
+After a branch dispatch and before the `landed` line, run the recorded flag's line with the recorded name instead:
+`anjir2 continue <id> --to-branch <name>` after a `--to-branch` dispatch, or `anjir2 continue <id> --onto-branch
+<name>` after an `--onto-branch` dispatch. A plain continue there stops the task with cause outside and names the
+recorded command (see the branch cases after the squash ones). The other flag's line on a task that is `stopped` or
+`working` is refused before anything is recorded: the status and the events stay as they were, and the refusal names
+the recorded command. A task cut off between the dispatch and the status `working` is still `ready`, and there the
+other flag's line stops it with cause outside, naming the same command. Once the `landed` line is written, a plain
+continue and a named one both run only the cleanup. `anjir2 resume` does not apply here, and refuses every case
 with `no running run; the ledger does not say where the task stopped`.
 
 - Cut off before the status `ready` was set: the next continue reuses the held ready line when the run had already
@@ -1136,6 +1163,9 @@ with `no running run; the ledger does not say where the task stopped`.
   name back. A branch that holds the verified commit proves the landing: the `landed` line and the cleanup
   follow, no branch is made a second time, and a base that moved since does not change that. A branch that
   holds another commit stops the task with cause outside and moves nothing.
+- An `--onto-branch` landing resumes only on the same `--onto-branch` line: the recorded mode stands (a swapped
+  flag is handled as described above and names the onto line), a target gone since the dispatch stops it, and an
+  already-carrying tip proves the landing without a second move.
 - A `--to-branch` continue naming another branch than the recorded one, a plain continue of a recorded branch
   landing, and a `--to-branch` continue of a task whose lines name both the base and a branch each stop the
   task with cause outside while its `landed` line is absent (run the recorded command, finish the landing on
@@ -1889,7 +1919,23 @@ an unknown context window (see What you see) goes out without it. To switch it o
    anjir2 set claude.home /path/to/claude/home
    ```
 
-   A seat whose transcript is not in that home is skipped quietly.
+   Each seat resolves its own home: `refresh.manager.claude-home` or `refresh.architect.claude-home` when it holds an
+   absolute path, else the shared `claude.home`. An empty or relative value is ignored. To give a seat its own home:
+
+   ```bash
+   anjir2 set refresh.manager.claude-home /path/to/manager/claude/home
+   anjir2 set refresh.architect.claude-home /path/to/architect/claude/home
+   ```
+
+   The refresher measures the seat's transcript, reads its last prompt and checks its SessionStart hook in the home
+   the seat resolves to. `anjir2 install claude` asks before it writes any hook, and it writes only into the
+   repository's home (`claude.home`, or `~/.claude` when unset); when the SessionStart hook is already in that
+   `settings.json`, nothing more is needed. For a seat with its own home, add the SessionStart hook to that home's
+   `settings.json` by hand, from the snippet `anjir2 install claude --print-hooks` prints.
+
+   When no transcript is found in the seat's home, the refresher sends the seat
+   one notice naming the seat, the session and the searched path, at most once per pane, agent and session, and asks
+   the seat to write its handoff by hand. The watchdog log gets a line naming the seat, its pane and the path.
 3. A model whose context window is not in anjir2's table gets no refresh until you give its window. A model in the
    table uses the table's window unless you set one. Each seat has its own setting:
 

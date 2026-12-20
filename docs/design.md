@@ -339,11 +339,15 @@ Settings, read at each tick: `refresh` (`on` or `off`; default on; any other val
 `refresh.gate` (percent, 5 to 90; any other value, or an unset one, gives 25); `claude.home` (default:
 `<home>/.claude`; an inherited `CLAUDE_CONFIG_DIR` is not used); `refresh.window` (tokens; the window of both seats,
 in place of the table's); `refresh.manager.window` and `refresh.architect.window` (tokens; a seat's own window, in place
-of `refresh.window` for that seat; a value that is not a positive integer is ignored, so the global one applies).
+of `refresh.window` for that seat; a value that is not a positive integer is ignored, so the global one applies);
+`refresh.manager.claude-home` and `refresh.architect.claude-home` (a seat's own Claude home, measured and checked for
+the SessionStart hook instead of `claude.home`; a value that is empty or not an absolute path is ignored, so
+`claude.home` applies to that seat).
 
 Without the SessionStart hook in the Claude home the refresher sends no wrap request and warns once per process when a
-seat reaches the gate; the unmeasured notices below do not need the hook. A seat with no transcript yet is skipped
-quietly.
+seat reaches the gate; the unmeasured notices below do not need the hook. A claude seat whose transcript is missing
+from its home gets one notice naming the seat, its session and the searched path, at most once per pane, agent and
+session, on the same once-key and channel as the unmeasured notice; a session with no usage yet stays quiet.
 
 A seat whose model has no known window (no override, no project entry, not in the table) is unmeasured: it gets no wrap
 request, and the refresher makes that visible (`windowUnknown`,
@@ -389,7 +393,8 @@ The first use sets the cursor to the newest event so history is not replayed; a 
 pane gives the manager pane one notice and the user one herdr notification per outage. `--no-notify` stops the feed of
 the run process; the watchdog tick is not affected by the flag. New settings: `handoff.<seat>` and `handoff.<seat>.at`
 (written by `anjir2 handoff write`), `refresh` (on or off), `refresh.gate`, `refresh.window`, `refresh.manager.window`,
-`refresh.architect.window` and `claude.home` (set by the user), and `refresh.<seat>.state`, `refresh.<seat>.since`,
+`refresh.architect.window`, `refresh.manager.claude-home`, `refresh.architect.claude-home` and `claude.home` (set by
+the user), and `refresh.<seat>.state`, `refresh.<seat>.since`,
 `refresh.<seat>.confirmed` (written by the SessionStart hook), and `refresh.<seat>.blocked-since`,
 `refresh.<seat>.resumed`, `refresh.<seat>.unmeasured`, `refresh.<seat>.unmeasured-note` and
 `refresh.<seat>.unmeasured-line` (kept by anjir2).

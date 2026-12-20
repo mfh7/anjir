@@ -11,6 +11,14 @@
 - `anjir2 continue T-n --to-branch <name>` lands a held ready task as its own commits onto one new branch created
   from the current base, and leaves the base branch untouched; the plain continue still lands the squash commit
   (GitHub #59).
+- `anjir2 continue T-n --onto-branch <name>` lands a held ready task's own commits onto an existing local branch by
+  a fast-forward or one merge commit, never rewriting or force-moving it; `--to-branch` keeps its own contract. On a
+  clean checkout `--dry-run` gives the refusals the branch name decides and, for a fresh landing with no dispatch
+  recorded, a missing target or a task branch with no commit past the base; a checked-out target that does not carry
+  the work yet, or a conflicting one, is refused by the real landing (GitHub #62).
+- Each seat is measured under `refresh.manager.claude-home` or `refresh.architect.claude-home` when set (empty or
+  relative falls back to `claude.home`), and a missing transcript raises one notice naming the seat, the session and
+  the searched path instead of skipping the seat quietly.
 
 ## v2.0.0: first public release (2026-12-07)
 
