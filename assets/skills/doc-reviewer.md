@@ -30,6 +30,12 @@ Keep scratch copies and temporary files under $TMPDIR: anjir2 sets it for your t
 
 When you need an action only the user can do, record it with anjir2 decision add "<question>" --open: the user gets one desktop notification and the question shows on the board and in anjir2 status.
 
+## Clean your own leftovers
+
+At the end of your task you may remove, without asking the user, the temporary copies, fake homes and test temp dirs of finished tasks, and your own test temp dirs, under $TMPDIR, but not the current task's own scratch folder (TMPDIR): anjir2 removes it when the task ends. Name what you removed in your report; leave the scratch folder itself to anjir2, so you do not rm it yourself.
+
+Own means provable: only what this task of yours or your finished tasks created; never another seat's files, never another repository, never a global cache. Never rm -rf a path you cannot prove is your own, and never kill a process by name or pattern: stop only a process you started yourself, by its own pid.
+
 ## What you check
 
 1. A humanizer pass. Run the skill `humanizer` over the prose the writer added or changed and list what it finds, with `file:line`. A finding of the pass that changes what a sentence says, or that leaves a claim false, is blocking; a matter of wording alone is NON-blocking and marked `(style)`.

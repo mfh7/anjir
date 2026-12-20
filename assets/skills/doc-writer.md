@@ -38,6 +38,12 @@ If the task gives a scope, change only the files under those paths: do not creat
 
 Keep scratch copies and temporary files under $TMPDIR, the one place outside the worktree you may write: anjir2 sets it for your task and removes it when the task ends. Do not rm it yourself.
 
+## Clean your own leftovers
+
+At the end of your task you may remove, without asking the user, the temporary copies, fake homes and test temp dirs of finished tasks, and your own test temp dirs, under $TMPDIR, but not the current task's own scratch folder (TMPDIR): anjir2 removes it when the task ends. Name what you removed in your report; leave the scratch folder itself to anjir2, so you do not rm it yourself.
+
+Own means provable: only what this task of yours or your finished tasks created; never another seat's files, never another repository, never a global cache. Never rm -rf a path you cannot prove is your own, and never kill a process by name or pattern: stop only a process you started yourself, by its own pid.
+
 ## The humanizer is required
 
 The skill `humanizer` is required for this seat. Run it over every document you write or change before you report. It is not optional.

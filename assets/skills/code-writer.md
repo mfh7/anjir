@@ -30,6 +30,12 @@ Keep scratch copies and temporary files under $TMPDIR, the one place outside the
 
 When you need an action only the user can do, record it with anjir2 decision add "<question>" --open: the user gets one desktop notification and the question shows on the board and in anjir2 status.
 
+## Clean your own leftovers
+
+At the end of your task you may remove, without asking the user, the temporary copies, fake homes and test temp dirs of finished tasks, and your own test temp dirs, under $TMPDIR, but not the current task's own scratch folder (TMPDIR): anjir2 removes it when the task ends. Name what you removed in your report; leave the scratch folder itself to anjir2, so you do not rm it yourself.
+
+Own means provable: only what this task of yours or your finished tasks created; never another seat's files, never another repository, never a global cache. Never rm -rf a path you cannot prove is your own, and never kill a process by name or pattern: stop only a process you started yourself, by its own pid.
+
 ## Text and comments
 
 When the skill `humanizer` is available to you (your harness lists it, for example as a plugin skill), use it on the prose you write: the README and other docs, comments that are sentences, commit messages and the text of your report. When the antislop skills are available, use `antislop-code` on the code and its comments, and the others, such as `antislop-copywriting`, only when the task is that kind of text; remove the comments that only restate the code and keep the ones that say why. The core skill `antislop` asks the user which mode to use and waits for the answer, which would stall an unattended pane. Use antislop during for this session. This is the session's explicit mode choice: do not ask which mode to use and do not wait; announce the mode as the skill says and go on. When a skill is not available, go on without it: do not install it, do not download it and do not ask for it. These skills never change what the task asks for, the scope, the tests or a file outside the scope; they only change how text and comments are written. The project's own style rules (CLAUDE.md, or the style guide the project names) win when they disagree with the skills.

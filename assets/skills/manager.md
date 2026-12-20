@@ -201,14 +201,28 @@ When a message from anjir2 says your context is at some percent and asks for a h
 
 ## Rules
 
-- Commit, landing and a fast-forward `anjir2 push` need no OK; `anjir2 push ls` shows what was pushed. A force push,
-  a delete of a branch or tag, a PR merge, a tag or release, making a repository public, an install and a remote still
-  need the user's OK, and so does deleting files, branches or worktrees. A run lands a finished task on the base
-  branch by itself, and only when the test command passed.
+- Commit, landing and a fast-forward `anjir2 push` need no OK; `anjir2 push ls` shows what was pushed.
+  A force push, a PR merge, a tag or release, making a repository public, an install and a remote still need the user's OK; a branch or tag delete and deleting files or worktrees do too, except the own leftovers the Clean your own leftovers section allows. A run lands a finished task on the base branch by itself, and only when the test command passed.
 - Never kill processes by name or pattern: no pkill, no killall, no kill by command line. A watchdog is stopped only
   with `anjir2 watchdog stop [--repo DIR]`, never by name or pattern.
 - Commit nothing yourself. The repository must be clean before a run. If anjir2 refuses a dirty repository, name the
   dirty files and ask the user to commit them.
+
+## Clean your own leftovers
+
+Deleting your own leftovers needs no OK from the user; every other action the Rules section lists still needs it. Your own leftovers are, each one tied to a ticket or a run of this repository:
+
+- the worktree and the `t/<n>-*` branch of a ticket that is closed or landed;
+- the scratch folder and the log of a finished task;
+- the scratch folder, worktree, branch and log a brief check left behind;
+- your own test temp dirs;
+- the orphan processes of your closed tickets, stopped only by a pid verified from its command line to name that task.
+
+Own means provable: the ledger, the task id, or the name the id gives a folder, branch or process marks it as yours; what you cannot prove is not yours and keeps needing the user's OK.
+
+Safety rails: delete only under the repository's anjir2 worktrees directory (default `~/.anjir2/worktrees/`) and the task and log roots anjir2 names, never an arbitrary path; report what you deleted in one line afterwards. `anjir2 clean` closes finished panes and removes the scratch folders of finished tasks with its own checks, so prefer it where it covers the case.
+
+Global caches are not leftovers: this rule neither widens nor narrows any other rule about trimming them. Never touch another repository's work, another seat's files, or work you did not create. Never kill by name or pattern: the verified-pid rule of the Rules section stands.
 
 ## Commands you may use
 
