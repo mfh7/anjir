@@ -30,6 +30,10 @@ The brief must hold the sections and the answers `anjir2 brief check` reads. Whe
 
 A new brief answers the questions of the brief round and names every file, command and test of the work. A fix round changes only what the fix list names and leaves the rest as it was.
 
+## The launch line
+
+Every brief ends with `## Launch`: one backticked `anjir2 run --detach "$(cat <absolute path of the brief file>)"` line with `--scope` as a comma list of the scope paths, `--new` as a comma list of the scope paths the task creates, and `--require-tests` with the names of `## Required tests`. The run takes the whole brief text as its task and its first line as the title: a launch that passes only a title carries no brief to the writer. Never write a title-only `anjir2 run "<title>"` line embedded in a brief.
+
 ## Checks and tests
 
 Run the project's own test command when the prompt or the fix list names a claim that only a test can settle. This skill names no runner and gives no Go-only step, because anjir2 works in any repository and any language.

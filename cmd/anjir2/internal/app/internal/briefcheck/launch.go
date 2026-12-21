@@ -110,6 +110,10 @@ func readLaunch(lines []string, parse Parser) ([]Line, Launch, bool) {
 			out = append(out, Line{Tag: tagWarn, Text: fmt.Sprintf(
 				"launch: the task file %s does not exist yet", path)})
 		}
+	} else if hasSections(lines) && l.Task != "" {
+		out = append(out, Line{Tag: tagFail, Text: fmt.Sprintf(
+			"launch: line %d passes only the title %q, not the brief file; use \"$(cat <brief file>)\" as the task: a launch that passes only a title carries no brief to the writer",
+			num, l.Task)})
 	}
 	if err != nil {
 		out = append(out, Line{Tag: tagFail, Text: fmt.Sprintf("launch: line %d %s", num, err)})
@@ -277,6 +281,27 @@ func wholeWordForm(line string, at, n int, path string) bool {
 
 // spaceByte reports whether c separates two words.
 func spaceByte(c byte) bool { return c == ' ' || c == '\t' }
+
+// hasSections reports whether the brief holds a section heading: a line
+// starting with "## " outside fenced blocks, as checkContract reads them. A
+// brief with no section is a light-path task and keeps the old check, which
+// asks nothing of its task word.
+func hasSections(lines []string) bool {
+	var f fence
+	for _, raw := range lines {
+		line := strings.TrimSuffix(raw, "\r")
+		if f.step(line) {
+			continue
+		}
+		if f.open {
+			continue
+		}
+		if strings.HasPrefix(line, "## ") {
+			return true
+		}
+	}
+	return false
+}
 
 // catPath returns the path of the line's task word, when the line's first cat
 // form is that whole word and names the task run's parser reads. A line with no

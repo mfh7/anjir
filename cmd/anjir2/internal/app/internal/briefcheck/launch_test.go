@@ -235,3 +235,73 @@ func TestLaunchNoScopeWarns(t *testing.T) {
 		t.Fatalf("lines = %v, want %v", got, want)
 	}
 }
+
+// TestLaunchTitleOnlyWithSections: a brief with a section heading whose launch
+// line passes only a title is a finding naming the cure; the whole-word cat
+// form passes, a heading inside a fence is no section, and a brief with no
+// launch line keeps its old finding.
+func TestLaunchTitleOnlyWithSections(t *testing.T) {
+	const cure = `launch: line 5 passes only the title "do it", not the brief file; use "$(cat <brief file>)" as the task: a launch that passes only a title carries no brief to the writer`
+	head := []string{"## Goal", "", "Deliver the thing.", ""}
+	title := `anjir2 run "do it" --scope a.go`
+	parse := func(task string) Parser {
+		return stubParse(Launch{Scope: []string{"a.go"}, Task: task}, nil, nil)
+	}
+	got := checkLaunch(append(append([]string{}, head...), title), parse("do it"))
+	want := []Line{{Tag: tagFail, Text: cure}}
+	if !slices.Equal(got, want) {
+		t.Errorf("title only: findings = %v, want %v", got, want)
+	}
+
+	// A heading inside a fence is no section, so the title passes as before.
+	fenced := []string{"```", "## Goal", "```", "", title}
+	if got := checkLaunch(fenced, parse("do it")); len(got) != 0 {
+		t.Errorf("fenced heading: findings = %v, want none", got)
+	}
+
+	// A CRLF heading counts as a section.
+	crlf := []string{"## Goal\r", "", "Deliver the thing.\r", "", title}
+	if got := checkLaunch(crlf, parse("do it")); !slices.Equal(got, want) {
+		t.Errorf("CRLF heading: findings = %v, want %v", got, want)
+	}
+
+	// The whole-word cat form as the task word passes.
+	task := filepath.Join(t.TempDir(), "brief.md")
+	if err := os.WriteFile(task, []byte("task\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	word := "$(cat " + task + ")"
+	cat := `anjir2 run --detach "` + word + `" --scope a.go`
+	if got := checkLaunch(append(append([]string{}, head...), cat), parse(word)); len(got) != 0 {
+		t.Errorf("cat form: findings = %v, want none", got)
+	}
+
+	// A cat task whose file does not exist gives only the existing
+	// missing-file warning, with no title finding.
+	missing := filepath.Join(t.TempDir(), "missing.md")
+	missingWord := "$(cat " + missing + ")"
+	missingLine := `anjir2 run --detach "` + missingWord + `" --scope a.go`
+	got = checkLaunch(append(append([]string{}, head...), missingLine), parse(missingWord))
+	want = []Line{{Tag: tagWarn, Text: "launch: the task file " + missing + " does not exist yet"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("missing cat file: findings = %v, want %v", got, want)
+	}
+
+	// A brief with sections and no launch line keeps today's finding.
+	got = checkLaunch(head, parse("do it"))
+	want = []Line{{Tag: tagFail, Text: "launch: no anjir2 run line"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("no launch line: findings = %v, want %v", got, want)
+	}
+}
+
+// TestLaunchTitleOnlyWithoutSections: a brief with no section heading keeps
+// today's silence for a title-only task word, so a light-path task is
+// untouched.
+func TestLaunchTitleOnlyWithoutSections(t *testing.T) {
+	got := checkLaunch([]string{"# a brief", "", `anjir2 run "do it" --scope a.go`},
+		stubParse(Launch{Scope: []string{"a.go"}, Task: "do it"}, nil, nil))
+	if len(got) != 0 {
+		t.Errorf("findings = %v, want none for a brief with no sections", got)
+	}
+}

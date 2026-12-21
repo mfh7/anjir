@@ -162,7 +162,7 @@ func TestBriefCheckContractMissing(t *testing.T) {
 // sections and neither old section passes; a brief in the old format gets one
 // contract finding for each missing heading and no questions or gaps line.
 func TestBriefCheckOldSectionsNotRequired(t *testing.T) {
-	const launch = `anjir2 run "do it" --scope a.go --decision D-749`
+	const launch = `anjir2 run "$(cat /dev/null)" --scope a.go --decision D-749`
 	const extras = "\n## Size\n\nEstimate: 10 changed lines.\n\n## Pins\n\nnone quoted\n\n" + launch + "\n"
 
 	t.Run("contract sections only", func(t *testing.T) {
@@ -572,13 +572,15 @@ func TestBriefCheckLaunchQuoting(t *testing.T) {
 		finding int
 	}{
 		{
-			name: "escaped quotes in the task",
-			line: `anjir2 run "fix the \"quoted\" text" --scope a.go`,
-			code: 0,
+			name:    "escaped quotes in the title",
+			line:    `anjir2 run "fix the \"quoted\" text" --scope a.go`,
+			code:    1,
+			want:    []string{`passes only the title "fix the \"quoted\" text"`},
+			finding: 1,
 		},
 		{
 			name:    "cat form as a flag value",
-			line:    `anjir2 run "task" --scope a.go --test-cmd "$(cat /dev/null)"`,
+			line:    `anjir2 run "$(cat /dev/null)" --scope a.go --test-cmd "$(cat /dev/null)"`,
 			code:    1,
 			want:    []string{"uses a shell expansion $(cat /dev/null); write the values literally"},
 			finding: 1,
@@ -602,6 +604,29 @@ func TestBriefCheckLaunchQuoting(t *testing.T) {
 	}
 }
 
+// TestBriefCheckTitleOnlyWithSections: a brief with a section heading whose
+// launch line passes only a title is one finding naming the cure; a brief with
+// no section heading gets no title finding.
+func TestBriefCheckTitleOnlyWithSections(t *testing.T) {
+	briefRepo(t)
+	title := briefQuestions + `anjir2 run "do it" --scope a.go` + "\n"
+	code, out, _ := executeBoth(t, "brief", "check", writeBrief(t, title))
+	if code != 1 {
+		t.Fatalf("exit code = %d, want 1\nstdout:\n%s", code, out)
+	}
+	want := fmt.Sprintf(`FAIL  launch: line %d passes only the title "do it", not the brief file; use "$(cat <brief file>)" as the task: a launch that passes only a title carries no brief to the writer`, strings.Count(title, "\n"))
+	if !strings.Contains(out, want) {
+		t.Errorf("stdout lacks %q:\n%s", want, out)
+	}
+
+	// A brief with no section heading keeps today's silence on the title.
+	noSections := "# a brief\n\n" + `anjir2 run "do it" --scope a.go` + "\n"
+	_, out, _ = executeBoth(t, "brief", "check", writeBrief(t, noSections))
+	if strings.Contains(out, "passes only the title") {
+		t.Errorf("no-section brief got the title finding:\n%s", out)
+	}
+}
+
 // TestBriefCheckScopeLinesMatchRun: the brief check prints the same scope
 // warnings `anjir2 run` prints, for the same flags and the same task text.
 func TestBriefCheckScopeLinesMatchRun(t *testing.T) {
@@ -618,7 +643,7 @@ func TestBriefCheckScopeLinesMatchRun(t *testing.T) {
 	git(t, repo, "add", "-A")
 	git(t, repo, "commit", "-m", "scope files")
 	text := briefQuestions + "The task reads internal/app and internal/other/other.go.\n" +
-		`anjir2 run "do it" --scope internal/app` + "\n"
+		`anjir2 run "$(cat /dev/null)" --scope internal/app` + "\n"
 	path := writeBrief(t, text)
 	code, out, errOut := executeBoth(t, "brief", "check", path)
 	if code != 0 {
@@ -765,7 +790,7 @@ func TestBriefCheckSeatScope(t *testing.T) {
 		{"--scope README.md", 0, nil},
 		{"--tier reviewed --seat doc-writer --scope README.md", 0, nil},
 	} {
-		text := briefQuestions + "The task changes a.go and README.md.\n" + `anjir2 run "do it" ` + tc.flags + "\n"
+		text := briefQuestions + "The task changes a.go and README.md.\n" + `anjir2 run "$(cat /dev/null)" ` + tc.flags + "\n"
 		code, out, errOut := executeBoth(t, "brief", "check", writeBrief(t, text))
 		var fails []string
 		for _, line := range strings.Split(out, "\n") {
