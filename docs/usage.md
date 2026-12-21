@@ -269,9 +269,12 @@ anjir2 version     # also --version
 `anjir2 brief check <file>` checks the five sections a brief must hold, each with text: `## Goal`,
 `## Behaviour and boundaries`, `## Scope`, `## Required tests` and `## Acceptance`. `## Brief questions` and
 `## Gap checks` are no longer required. It also checks the single `anjir2 run` line, scope, required tests, pins
-(text the brief expects to find in tests), the diff form, and the `## Size` estimate when the ticket cap is on. A
-finding gives exit 1. A brief with more than 40 prose lines (outside fenced blocks, not blank, not starting with `#`)
-gets one `prose:` warning, never a finding.
+(text the brief expects to find in tests), the diff form, and the `## Size` estimate when the ticket cap is on.
+When a brief holds a `## ` heading outside fenced blocks and its `anjir2 run` line parses a task word that is not
+the whole-word `$(cat <path>)` task form, the check gives a finding, `launch: line N passes only the title "<task>",
+not the brief file; use "$(cat <brief file>)" as the task: a launch that passes only a title carries no brief to the
+writer`; a brief with no such heading gets no such finding. A finding gives exit 1. A brief with more than 40 prose
+lines (outside fenced blocks, not blank, not starting with `#`) gets one `prose:` warning, never a finding.
 
 The name checks work for any language, because they read the project's `[files]` patterns:
 

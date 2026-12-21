@@ -542,7 +542,11 @@ sections, each a heading line outside fenced blocks with at least one non-blank 
 manager skill puts under `## Launch` as `anjir2 run --detach "$(cat <absolute path of the brief file>)" --scope ...`.
 The check scans that line for backticks and `$` forms (`$NAME`, `${NAME}`, `$(...)`) and gives a FAIL for each,
 except that one `$(cat <path>)` task word (`launch.go`); it does not detect other shell syntax, such as an unquoted
-glob. More than 40 prose lines (lines
+glob. When the brief holds a `## ` heading outside fenced blocks and the line parses a task word that is not the
+whole-word `$(cat <path>)` task form, the check gives one FAIL, `launch: line N passes only the title "<task>", not
+the brief file; use "$(cat <brief file>)" as the task: a launch that passes only a title carries no brief to the
+writer` (`hasSections`, `launch.go`); a brief with no heading gets no title-only FAIL; the other launch-line
+findings, such as a shell expansion in the task word, still apply. More than 40 prose lines (lines
 outside fenced blocks that are not blank and do not start with `#`) give one warning, never a FAIL.
 
 The name checks read the project's `[files]` patterns, not one language's test syntax. Each `--scope` path must be
