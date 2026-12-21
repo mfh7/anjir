@@ -862,10 +862,27 @@ ordered set of tickets before code is written. It is chosen by `--tier spec`, or
 (`--facts multi-session`); no new flag is needed. A spec build costs two extra agents (spec-writer and plan-writer)
 before the children start, so a one-session task stays one-shot or reviewed.
 
-```bash
-anjir2 run "build the settings page" --tier spec
-anjir2 run "build the settings page" --facts multi-session
+The spec tier is off by default. To use it, set this top-level key in `.anjir2/project.toml`:
+
+```toml
+spec_tier = true
 ```
+
+With the key set, start a spec build with `anjir2 run "build the settings page" --tier spec` or
+`anjir2 run "build the settings page" --facts multi-session`.
+
+When the key is absent or set to `false`, `anjir2 run` refuses any run that would use the spec tier. That covers
+`--tier spec`, the `multi-session` fact, and a writer seat whose `tier` under `[seats.<name>]` is `spec`, which raises
+the run to the spec tier. The run is refused before anjir2 reads the quota or starts a worktree or an agent. The error
+names what asked for the spec tier and tells you how to turn it on, for example:
+`run: --tier spec asks for the spec tier, which is off; set spec_tier = true in .anjir2/project.toml to use the spec tier`.
+For a seat, the error starts with `run: seat <name> needs at least the spec tier`. `anjir2 continue` (a dry run too)
+and `anjir2 resume` refuse a stored spec-tier task the same way.
+
+Turning the key on does not let you continue or resume the spec task itself. `anjir2 continue` still refuses it
+because its tickets run as tasks of their own, and `anjir2 resume` still refuses it; each ticket can be continued or
+resumed like any other task. The spec code and seats are compiled
+into anjir2 in every repository, whether the key is on or off.
 
 The spec phase and the plan phase run inside the task's own worktree, in `.anjir-plan/`: the spec-writer writes
 `spec.md`, then the plan-writer reads it and writes `tickets.toml` (1 to 12 tickets, with blocking edges). Nothing is

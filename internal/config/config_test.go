@@ -530,6 +530,66 @@ func TestKeepPanes(t *testing.T) {
 	})
 }
 
+func TestSpecTierKey(t *testing.T) {
+	write := func(t *testing.T, extra string) string {
+		t.Helper()
+		tmpDir := t.TempDir()
+		anjirDir := filepath.Join(tmpDir, ".anjir2")
+		if err := os.MkdirAll(anjirDir, 0755); err != nil {
+			t.Fatalf("failed to create .anjir2 dir: %v", err)
+		}
+		content := "test_cmd = \"true\"\n" + extra
+		if err := os.WriteFile(filepath.Join(anjirDir, "project.toml"), []byte(content), 0644); err != nil {
+			t.Fatalf("failed to write config: %v", err)
+		}
+		return tmpDir
+	}
+
+	t.Run("spec_tier true", func(t *testing.T) {
+		p, err := config.Load(write(t, "spec_tier = true\n"))
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if !p.SpecTier {
+			t.Error("SpecTier = false, want true")
+		}
+	})
+
+	t.Run("spec_tier false", func(t *testing.T) {
+		p, err := config.Load(write(t, "spec_tier = false\n"))
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if p.SpecTier {
+			t.Error("SpecTier = true, want false")
+		}
+	})
+
+	t.Run("spec_tier absent defaults to false", func(t *testing.T) {
+		p, err := config.Load(write(t, ""))
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if p.SpecTier {
+			t.Error("SpecTier = true, want the default false")
+		}
+	})
+
+	t.Run("Init output has no spec_tier", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		if _, err := config.Init(tmpDir, func(string) (string, error) { return "true", nil }); err != nil {
+			t.Fatalf("Init: %v", err)
+		}
+		data, err := os.ReadFile(filepath.Join(tmpDir, ".anjir2", "project.toml"))
+		if err != nil {
+			t.Fatalf("read written config: %v", err)
+		}
+		if strings.Contains(string(data), "spec_tier") {
+			t.Errorf("Init wrote spec_tier:\n%s", data)
+		}
+	})
+}
+
 // TestNotifyCmd pins the optional notify_cmd key (D-75 Q2): absent and empty
 // both mean off, a set value is kept as written, and a project.toml without the
 // key loads as before.

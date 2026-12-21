@@ -72,6 +72,10 @@ type Project struct {
 	// KeepPanes leaves the panes of a finished task open so its sessions can
 	// be inspected; anjir2 clean closes them. Default false.
 	KeepPanes bool `toml:"keep_panes"`
+	// SpecTier turns the spec tier on for this repository: only then does a
+	// spec-tier run start, and a stored spec-tier task continue or resume.
+	// Default false.
+	SpecTier bool `toml:"spec_tier,omitempty"`
 	// MinFreeDiskGB is the free space, in GiB, that the worktrees dir and TMPDIR
 	// must keep: below it anjir2 run refuses a task and the watchdog notices.
 	// Load sets 5 when the key is absent; an explicit 0 turns the guard off.

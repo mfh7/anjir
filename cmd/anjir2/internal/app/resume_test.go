@@ -67,6 +67,13 @@ func (r *resumeHerdr) launched() []string {
 // and the App wired to it.
 func resumeSetup(t *testing.T) (repo, id, worktree string, fake *resumeHerdr, a *app.App) {
 	t.Helper()
+	return resumeSetupTier(t, flow.TierOneShot)
+}
+
+// resumeSetupTier is resumeSetup for a task of the given tier, stored on the
+// task row and in the request.
+func resumeSetupTier(t *testing.T, tier string) (repo, id, worktree string, fake *resumeHerdr, a *app.App) {
+	t.Helper()
 	isolateSessions(t)
 	repo = initRepo(t)
 	worktrees := filepath.Join(t.TempDir(), "wt")
@@ -92,11 +99,11 @@ func resumeSetup(t *testing.T) (repo, id, worktree string, fake *resumeHerdr, a 
 	git(t, worktree, "commit", "-m", "worker: marker")
 
 	l := openLedger(t, repo)
-	id, err := l.NewTask("Resume me", "one-shot", "t/1-resume-me")
+	id, err := l.NewTask("Resume me", tier, "t/1-resume-me")
 	if err != nil {
 		t.Fatalf("NewTask: %v", err)
 	}
-	encoded, err := json.Marshal(flow.Request{Title: "Resume me", Prompt: "add marker", Harness: "pi", Model: "test/model"})
+	encoded, err := json.Marshal(flow.Request{Title: "Resume me", Prompt: "add marker", Harness: "pi", Model: "test/model", Tier: tier})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,6 +210,28 @@ func TestResumeLandsAWorkingTaskWithADeadClient(t *testing.T) {
 	// The landing of this invocation is reported to the manager, as a run's is.
 	if len(fake.prompts) != 1 || !strings.HasPrefix(fake.prompts[0], "anjir2: "+id+" done ") {
 		t.Errorf("manager prompts = %q, want one done line for %s", fake.prompts, id)
+	}
+}
+
+// TestResumeRefusesSpecTierTaskWhenKeyOff: a stored spec-tier task is refused
+// while spec_tier is off with the same refusal as a continue, and nothing is
+// launched or changed.
+func TestResumeRefusesSpecTierTaskWhenKeyOff(t *testing.T) {
+	repo, id, _, fake, a := resumeSetupTier(t, flow.TierSpec)
+	want := "resume refused: task T-1 is on the spec tier, which is off; set spec_tier = true in .anjir2/project.toml to use the spec tier"
+	_, err := a.Resume(context.Background(), repo, id)
+	if err == nil || err.Error() != want {
+		t.Fatalf("Resume error = %v, want %q", err, want)
+	}
+	if calls := fake.launched(); len(calls) != 0 {
+		t.Fatalf("refusal launched work: %v", calls)
+	}
+	task, err := openLedger(t, repo).Task(id)
+	if err != nil {
+		t.Fatalf("Task: %v", err)
+	}
+	if task.Status != "working" {
+		t.Errorf("status = %q, want working unchanged", task.Status)
 	}
 }
 

@@ -517,6 +517,7 @@ func specQuotaRepo(t *testing.T, percent map[string]int, stderr io.Writer) (*app
 	if err := a.Set(repo, "seat.spec-writer.model", "m1"); err != nil {
 		t.Fatalf("Set spec model: %v", err)
 	}
+	allowSpecTier(t, repo)
 	return a, f, repo
 }
 
@@ -568,6 +569,7 @@ func TestSpecLaneNoFallbackAsks(t *testing.T) {
 			t.Fatalf("Set %s: %v", kv[0], err)
 		}
 	}
+	allowSpecTier(t, repo)
 
 	if _, err := a.Run(context.Background(), repo, specRunRequest()); err == nil {
 		t.Fatal("Run: want the ask step")

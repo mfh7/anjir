@@ -198,6 +198,7 @@ func TestPlanSeatCureReachesSpecLane(t *testing.T) {
 	if err := app.New(app.Opts{}).Set(repo, "watchdog", "off"); err != nil {
 		t.Fatalf("Set watchdog: %v", err)
 	}
+	allowSpecTier(t, repo)
 	f.onRun = briefAndWorker(t, a, repo, "the brief is unclear\nVERDICT: blocking: the brief is unclear")
 	id, err := a.Run(context.Background(), repo, specRunRequest())
 	if err == nil {

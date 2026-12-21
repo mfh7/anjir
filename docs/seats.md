@@ -288,9 +288,12 @@ To fix either refusal, do one of these:
 
 ## With one model, only one-shot runs
 
-With one model, anjir2 runs one-shot tasks. The reviewed and spec tiers need a second model and are refused with the
-messages above. A change that needs an independent review is never reviewed by the model that wrote it: anjir2 has no
-self-review fallback.
+With one model, anjir2 runs one-shot tasks. The reviewed tier needs a second model and is refused with the messages
+above. The spec tier also needs a second model, but it runs only when `.anjir2/project.toml` sets `spec_tier = true`;
+with the key absent or `false` (the default), a run that would use the spec tier is refused before any lane is read.
+That includes a run raised to the spec tier by a writer seat whose `tier` is `spec`. The error tells you to
+`set spec_tier = true in .anjir2/project.toml to use the spec tier` ([Spec tier](usage.md#spec-tier)). A change that
+needs an independent review is never reviewed by the model that wrote it: anjir2 has no self-review fallback.
 
 When init proposes lanes without the pick lists and finds no second model for the reviewer, it tells you before the
 first run:

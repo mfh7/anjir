@@ -37,6 +37,9 @@ func (a *App) Continue(ctx context.Context, repo, id string, dryRun bool, lane f
 	if err := refuseBriefTask(l, id); err != nil {
 		return err
 	}
+	if err := refuseSpecTierTask(l, p, id, "continue refused"); err != nil {
+		return err
+	}
 
 	// A continue starts a run of its own, with its own fallback notice and its
 	// own --quota-ok answer; a dry run changes nothing, so it starts none of

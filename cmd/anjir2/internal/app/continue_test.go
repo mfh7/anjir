@@ -95,6 +95,43 @@ func TestContinueDryRunPrintsThePlanAndWritesNothing(t *testing.T) {
 	}
 }
 
+// TestContinueRefusesSpecTierTaskWhenKeyOff: a stored spec-tier task is
+// refused while spec_tier is off, in a real continue and a dry run alike, with
+// the same refusal and nothing changed.
+func TestContinueRefusesSpecTierTaskWhenKeyOff(t *testing.T) {
+	repo, id := quotaSeed(t, flow.TierSpec)
+	want := "continue refused: task T-1 is on the spec tier, which is off; set spec_tier = true in .anjir2/project.toml to use the spec tier"
+	for _, dryRun := range []bool{false, true} {
+		t.Run(fmt.Sprintf("dry-run %v", dryRun), func(t *testing.T) {
+			l := openLedger(t, repo)
+			before := countEvents(t, l, id, "dispatch")
+			f := &resumeHerdr{fakeHerdr: &fakeHerdr{t: t, repo: repo}, alive: true}
+			a := app.New(app.Opts{Herdr: f, HerdrBin: noRealHerdr, Stderr: io.Discard})
+			var out bytes.Buffer
+			err := a.Continue(context.Background(), repo, id, dryRun, flow.Lane{}, &out)
+			if err == nil || err.Error() != want {
+				t.Fatalf("Continue(dryRun=%v) error = %v, want %q", dryRun, err, want)
+			}
+			if out.Len() != 0 {
+				t.Errorf("Continue(dryRun=%v) printed %q on a refusal, want nothing", dryRun, out.String())
+			}
+			if after := countEvents(t, l, id, "dispatch"); after != before {
+				t.Errorf("dispatch events = %d, want the %d before the refusal", after, before)
+			}
+			task, err := l.Task(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if task.Status != "stopped" {
+				t.Errorf("status = %q, want stopped", task.Status)
+			}
+			if calls := f.launched(); len(calls) != 0 {
+				t.Errorf("refusal launched work: %v", calls)
+			}
+		})
+	}
+}
+
 // TestContinueRefusalIsOneLineAndChangesNothing: a refusal prints no plan and
 // returns one plain line, which the command turns into exit 1.
 func TestContinueRefusalIsOneLineAndChangesNothing(t *testing.T) {

@@ -83,6 +83,11 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 	if err != nil {
 		return "", err
 	}
+	// The spec tier is off unless the project sets spec_tier = true; the
+	// refusal names the trigger and runs before any quota, worktree or agent.
+	if err := refuseSpecTierRun(p, req); err != nil {
+		return "", err
+	}
 	// A held task only exists in squash mode.
 	if req.Hold && p.Land.Mode == config.LandApply {
 		return "", errors.New(flow.HoldInApplyRefusal)
