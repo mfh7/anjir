@@ -2,7 +2,6 @@ package refresher
 
 import (
 	"fmt"
-	"path/filepath"
 	"strconv"
 	"time"
 
@@ -31,8 +30,8 @@ type refreshConfig struct {
 	gate     int               // percent, 5 to 90
 	window   int               // tokens from refresh.window; 0 means the ctxmeter table
 	seat     map[string]int    // tokens from refresh.<seat>.window, by seat; only valid values are kept
-	seatHome map[string]string // from refresh.<seat>.claude-home, by seat; only absolute non-empty values are kept
-	home     string            // the Claude config home
+	seatHome map[string]string // the resolved Claude home of each seat, from seathold.ClaudeHome; readConfig sets every windowSeats entry
+	home     string            // the shared Claude home: one sample of claude.home, or the default home
 	// badSwitch is the warning text when refresh is neither on nor off.
 	badSwitch string
 }
@@ -55,8 +54,10 @@ func (c refreshConfig) windowFor(seat string) int {
 }
 
 // homeFor is the Claude home to measure a seat's transcript under and check its
-// SessionStart hook in: the seat's own refresh.<seat>.claude-home when it is set
-// to an absolute path, else the repository's claude.home (c.home).
+// SessionStart hook in: the seat's home as readConfig resolved it with the
+// shared resolver seathold.ClaudeHome — the seat's own refresh.<seat>.claude-home
+// when it is set to an absolute path, else the repository's claude.home, else
+// the default home. A seat missing from the snapshot keeps c.home.
 func (c refreshConfig) homeFor(seat string) string {
 	if h, ok := c.seatHome[seat]; ok {
 		return h
@@ -98,8 +99,9 @@ func HandoffAtKey(seat string) string { return "handoff." + seat + ".at" }
 func windowKey(seat string) string { return "refresh." + seat + ".window" }
 
 // homeKey is the ledger setting that holds a seat's own Claude home, the folder
-// its transcripts live in. Unset, empty or not absolute: claude.home.
-func homeKey(seat string) string { return "refresh." + seat + ".claude-home" }
+// its transcripts live in. Unset, empty or not absolute: claude.home. It is the
+// shared key of seathold.ClaudeHome, the resolver both home readers use.
+func homeKey(seat string) string { return seathold.ClaudeHomeKey(seat) }
 
 // windowSeats are the seats that have their own refresh.<seat>.window.
 var windowSeats = []string{"manager", "architect"}
@@ -123,9 +125,13 @@ func SettingKeys() []string {
 // refresh.manager.window and refresh.architect.window are positive integers
 // that replace refresh.window for their seat; a value that is not a positive
 // integer is ignored, so the global window applies to that seat.
-// refresh.<seat>.claude-home gives one seat its own Claude home; a value that
-// is empty or not an absolute path is ignored, so claude.home applies to that
-// seat. claude.home is the setting, or the default home when unset.
+// refresh.<seat>.claude-home gives one seat its own Claude home when it is
+// non-empty and absolute. claude.home is the shared fallback when it is
+// non-empty and absolute; else the default home. An empty or relative value of
+// either key is ignored. claude.home is read once per tick and the same sample
+// is the fallback of every seat. Both keys are resolved with seathold, the
+// resolver the seat observer uses too, so the two readers find the same
+// transcript.
 func (r *Refresher) readConfig() (refreshConfig, error) {
 	cfg := refreshConfig{on: true, gate: defaultGatePct, home: r.defaultHome, seat: map[string]int{}, seatHome: map[string]string{}}
 	sw, ok, err := r.ledger.Setting(refreshSwitchKey)
@@ -160,6 +166,11 @@ func (r *Refresher) readConfig() (refreshConfig, error) {
 			cfg.window = w
 		}
 	}
+	home, err := seathold.ClaudeHomeFallback(r.ledger, r.defaultHome)
+	if err != nil {
+		return cfg, err
+	}
+	cfg.home = home
 	for _, seat := range windowSeats {
 		raw, ok, err := r.ledger.Setting(windowKey(seat))
 		if err != nil {
@@ -170,20 +181,11 @@ func (r *Refresher) readConfig() (refreshConfig, error) {
 				cfg.seat[seat] = w
 			}
 		}
-		h, ok, err := r.ledger.Setting(homeKey(seat))
+		h, err := seathold.ClaudeHome(r.ledger, seat, home)
 		if err != nil {
 			return cfg, err
 		}
-		if ok && h != "" && filepath.IsAbs(h) {
-			cfg.seatHome[seat] = h
-		}
-	}
-	home, ok, err := r.ledger.Setting(claudeHomeKey)
-	if err != nil {
-		return cfg, err
-	}
-	if ok && home != "" {
-		cfg.home = home
+		cfg.seatHome[seat] = h
 	}
 	return cfg, nil
 }

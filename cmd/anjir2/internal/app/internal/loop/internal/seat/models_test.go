@@ -81,7 +81,7 @@ func newModelFixture(t *testing.T) *modelFixture {
 	f.obs.settings = f.settings
 	f.obs.claudeHome = f.home
 	f.obs.seats = []Seat{
-		{Name: "manager", PaneKey: managerPaneKeyForTest},
+		{Name: "manager", PaneKey: managerPaneKeyForTest, Manager: true},
 		{Name: "architect", PaneKey: architectPaneKeyForTest},
 	}
 	f.session("p-manager", "sess-manager")
@@ -119,6 +119,22 @@ func (f *modelFixture) write(t *testing.T, id string, lines ...string) {
 	path := f.transcript(t, id)
 	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
 		t.Fatalf("write transcript: %v", err)
+	}
+}
+
+// writeUnder writes the transcript of session id under the given Claude home,
+// creating its folder.
+func (f *modelFixture) writeUnder(t *testing.T, home, id string, lines ...string) {
+	t.Helper()
+	path, err := ctxmeter.TranscriptPath(home, f.cwd, id)
+	if err != nil {
+		t.Fatalf("TranscriptPath: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
 	}
 }
 
@@ -306,6 +322,137 @@ func TestObservedModelUsesClaudeHomeSetting(t *testing.T) {
 	f.tick(t)
 	if got := f.settings.values["seat.manager.observed-model"]; got != "claude-opus-5-5" {
 		t.Fatalf("seat.manager.observed-model = %q, want claude-opus-5-5 read from the claude.home setting", got)
+	}
+}
+
+// TestObservedModelSeatClaudeHome: refresh.<seat>.claude-home gives one seat its
+// own home; its transcript is found there (not under the observer's home) and
+// updates its observed-model; the other seat keeps its own home.
+func TestObservedModelSeatClaudeHome(t *testing.T) {
+	f := newModelFixture(t)
+	mh := t.TempDir()
+	f.settings.values["refresh.manager.claude-home"] = mh
+	// The observer's own home holds a different model: only the seat home wins.
+	f.write(t, "sess-manager", usageLine("claude-opus-5-5"))
+	f.writeUnder(t, mh, "sess-manager", usageLine("deepseek-v4.1-flash-1214"))
+	f.write(t, "sess-architect", usageLine("claude-haiku-5-5"))
+	if warnings := f.tick(t); len(warnings) != 0 {
+		t.Fatalf("warnings = %v, want none", warnings)
+	}
+	if got := f.settings.values["seat.manager.observed-model"]; got != "deepseek-v4.1-flash-1214" {
+		t.Fatalf("seat.manager.observed-model = %q, want the model read from refresh.manager.claude-home", got)
+	}
+	if got := f.settings.values["seat.architect.observed-model"]; got != "claude-haiku-5-5" {
+		t.Fatalf("seat.architect.observed-model = %q, want claude-haiku-5-5 read under the observer home", got)
+	}
+}
+
+// TestObservedModelSeatClaudeHomeIgnored: an empty or relative
+// refresh.<seat>.claude-home is ignored; the transcript under the fallback home
+// is still read. An empty value falls to claude.home; a relative value falls to
+// the observer home when claude.home is unset.
+func TestObservedModelSeatClaudeHomeIgnored(t *testing.T) {
+	for _, bad := range []string{"", "relative/home"} {
+		t.Run("value "+fmt.Sprintf("%q", bad), func(t *testing.T) {
+			f := newModelFixture(t)
+			f.settings.values["refresh.manager.claude-home"] = bad
+			f.write(t, "sess-manager", usageLine("claude-opus-5-5"))
+			f.tick(t)
+			if got := f.settings.values["seat.manager.observed-model"]; got != "claude-opus-5-5" {
+				t.Fatalf("seat.manager.observed-model = %q, want claude-opus-5-5 read under the fallback home (%q is not absolute)", got, bad)
+			}
+		})
+	}
+}
+
+// TestObservedModelSeatClaudeHomeFallsBackToClaudeHome: with a relative seat home
+// and a claude.home setting, the model is read under claude.home, not under the
+// observer's own home.
+func TestObservedModelSeatClaudeHomeFallsBackToClaudeHome(t *testing.T) {
+	f := newModelFixture(t)
+	other := t.TempDir()
+	f.settings.values["refresh.manager.claude-home"] = "relative/home"
+	f.settings.values["claude.home"] = other
+	f.writeUnder(t, other, "sess-manager", usageLine("claude-opus-5-5"))
+	f.writeUnder(t, other, "sess-architect", usageLine("claude-haiku-5-5"))
+	f.write(t, "sess-manager", usageLine("claude-old"))
+	f.tick(t)
+	if got := f.settings.values["seat.manager.observed-model"]; got != "claude-opus-5-5" {
+		t.Fatalf("seat.manager.observed-model = %q, want claude-opus-5-5 read under claude.home", got)
+	}
+	if got := f.settings.values["seat.architect.observed-model"]; got != "claude-haiku-5-5" {
+		t.Fatalf("seat.architect.observed-model = %q, want claude-haiku-5-5 too: claude.home is not seat-scoped", got)
+	}
+}
+
+// TestObservedModelRemappedRoleUsesRoleClaudeHome: with the manager role filled
+// by another seat (alt-manager), the home comes from the fixed role key
+// refresh.manager.claude-home, not from the occupant name, while the row keeps
+// the configured occupant name seat.alt-manager.observed-model.
+func TestObservedModelRemappedRoleUsesRoleClaudeHome(t *testing.T) {
+	f := newModelFixture(t)
+	f.obs.seats = DefaultSeats("alt-manager", managerPaneKeyForTest, "alt-architect", architectPaneKeyForTest)
+	roleHome := t.TempDir()
+	nameHome := t.TempDir()
+	f.settings.values["refresh.manager.claude-home"] = roleHome
+	f.settings.values["refresh.alt-manager.claude-home"] = nameHome
+	f.write(t, "sess-manager", usageLine("claude-opus-5-5"))
+	f.writeUnder(t, roleHome, "sess-manager", usageLine("deepseek-v4.1-flash-1214"))
+	f.writeUnder(t, nameHome, "sess-manager", usageLine("claude-sonnet-5-5"))
+	f.write(t, "sess-architect", usageLine("claude-haiku-5-5"))
+	if warnings := f.tick(t); len(warnings) != 0 {
+		t.Fatalf("warnings = %v, want none", warnings)
+	}
+	if got := f.settings.values["seat.alt-manager.observed-model"]; got != "deepseek-v4.1-flash-1214" {
+		t.Fatalf("seat.alt-manager.observed-model = %q, want the model read from refresh.manager.claude-home", got)
+	}
+	if got, ok := f.settings.values["seat.manager.observed-model"]; ok {
+		t.Fatalf("seat.manager.observed-model = %q, want the configured occupant row only", got)
+	}
+}
+
+// switchHomeSettings answers claude.home with the next path of homes on each
+// read, so a tick that reads it more than once would split the fallback homes.
+type switchHomeSettings struct {
+	*fakeSeatSettings
+	homes []string
+	reads int
+}
+
+func (s *switchHomeSettings) Setting(key string) (string, bool, error) {
+	if key == "claude.home" {
+		h := s.homes[len(s.homes)-1]
+		if s.reads < len(s.homes) {
+			h = s.homes[s.reads]
+		}
+		s.reads++
+		return h, true, nil
+	}
+	return s.fakeSeatSettings.Setting(key)
+}
+
+// TestObservedModelSamplesClaudeHomeOnce: one observer pass reads claude.home
+// once and both seats fall back to that same sample.
+func TestObservedModelSamplesClaudeHomeOnce(t *testing.T) {
+	f := newModelFixture(t)
+	first, second := t.TempDir(), t.TempDir()
+	f.writeUnder(t, first, "sess-manager", usageLine("claude-opus-5-5"))
+	f.writeUnder(t, first, "sess-architect", usageLine("claude-haiku-5-5"))
+	f.writeUnder(t, second, "sess-manager", usageLine("claude-sonnet-5-5"))
+	f.writeUnder(t, second, "sess-architect", usageLine("claude-sonnet-5-5"))
+	sw := &switchHomeSettings{fakeSeatSettings: f.settings, homes: []string{first, second}}
+	f.obs.settings = sw
+	if warnings := f.tick(t); len(warnings) != 0 {
+		t.Fatalf("warnings = %v, want none", warnings)
+	}
+	if sw.reads != 1 {
+		t.Fatalf("claude.home reads = %d, want 1 per observer pass", sw.reads)
+	}
+	if got := f.settings.values["seat.manager.observed-model"]; got != "claude-opus-5-5" {
+		t.Fatalf("seat.manager.observed-model = %q, want the first sampled home's model", got)
+	}
+	if got := f.settings.values["seat.architect.observed-model"]; got != "claude-haiku-5-5" {
+		t.Fatalf("seat.architect.observed-model = %q, want the same sampled home's model", got)
 	}
 }
 

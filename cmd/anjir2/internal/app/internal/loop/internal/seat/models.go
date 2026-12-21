@@ -6,11 +6,8 @@ import (
 	"fmt"
 
 	"github.com/mfh7/anjir/v2/internal/ctxmeter"
+	"github.com/mfh7/anjir/v2/internal/seathold"
 )
-
-// claudeHomeSetting is the ledger setting that overrides the Claude config home.
-// The refresher reads the same setting, so both find the same transcript.
-const claudeHomeSetting = "claude.home"
 
 // observedModelKey is the ledger setting that holds the model a seat really runs.
 // The board reads the same key.
@@ -26,8 +23,9 @@ func (o *Seats) ObserveModels(ctx context.Context, warnings *[]string) {
 	if o == nil || o.seatPanes == nil || o.settings == nil {
 		return
 	}
+	homes := &homeResolver{settings: o.settings, defaultHome: o.claudeHome}
 	for _, s := range o.seats {
-		if err := o.recordModel(ctx, s); err != nil {
+		if err := o.recordModel(ctx, s, homes); err != nil {
 			*warnings = append(*warnings, fmt.Sprintf("seat %s model: %v", s.Name, err))
 		}
 	}
@@ -38,7 +36,7 @@ func (o *Seats) ObserveModels(ctx context.Context, warnings *[]string) {
 // Any other case leaves the setting as it was: an unset or missing pane, a
 // pane that runs no claude, a missing or unreadable transcript, and a record
 // with no model. The setting is written only when its value changes.
-func (o *Seats) recordModel(ctx context.Context, s Seat) error {
+func (o *Seats) recordModel(ctx context.Context, s Seat, homes *homeResolver) error {
 	pane, ok, err := o.settings.Setting(s.PaneKey)
 	if err != nil {
 		return err
@@ -53,7 +51,7 @@ func (o *Seats) recordModel(ctx context.Context, s Seat) error {
 	if !ps.Exists || ps.Agent != "claude" || ps.SessionID == "" {
 		return nil
 	}
-	home, err := o.home()
+	home, err := homes.resolve(seatRole(s))
 	if err != nil {
 		return err
 	}
@@ -82,15 +80,38 @@ func (o *Seats) recordModel(ctx context.Context, s Seat) error {
 	return o.settings.SetSetting(key, model)
 }
 
-// home returns the Claude config home: the claude.home setting when it is set,
-// else the home the observer was given.
-func (o *Seats) home() (string, error) {
-	h, ok, err := o.settings.Setting(claudeHomeSetting)
-	if err != nil {
-		return "", err
+// homeResolver samples the shared Claude home once for the seats of one
+// observer pass and resolves each seat's home with the shared resolver, so all
+// seats of a pass read under the same claude.home value.
+type homeResolver struct {
+	settings    seathold.Settings
+	defaultHome string
+	fallback    string
+	read        bool
+	err         error
+}
+
+// seatRole returns the fixed role key of a seat: manager for the manager-role
+// seat, architect otherwise. The refresher's seat settings are keyed by these
+// role names, whatever seat fills the role.
+func seatRole(s Seat) string {
+	if s.Manager {
+		return "manager"
 	}
-	if ok && h != "" {
-		return h, nil
+	return "architect"
+}
+
+// resolve returns the Claude home for the seat with the given role key: the
+// seat's own refresh.<role>.claude-home when it is set, non-empty and
+// absolute, else the sampled claude.home, else the observer's home. The
+// refresher resolves the same keys with the same seathold functions.
+func (r *homeResolver) resolve(role string) (string, error) {
+	if !r.read {
+		r.read = true
+		r.fallback, r.err = seathold.ClaudeHomeFallback(r.settings, r.defaultHome)
 	}
-	return o.claudeHome, nil
+	if r.err != nil {
+		return "", r.err
+	}
+	return seathold.ClaudeHome(r.settings, role, r.fallback)
 }

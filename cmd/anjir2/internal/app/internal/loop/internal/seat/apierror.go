@@ -84,16 +84,17 @@ func (o *Seats) ObserveAPIErrors(ctx context.Context, now time.Time, warnings *[
 	if o == nil || o.seatPanes == nil || o.settings == nil {
 		return
 	}
+	homes := &homeResolver{settings: o.settings, defaultHome: o.claudeHome}
 	for _, s := range o.seats {
-		o.observeAPISeat(ctx, now, s, warnings)
+		o.observeAPISeat(ctx, now, s, homes, warnings)
 	}
 	o.apiTicked = true
 }
 
 // observeAPISeat reads the current error of one seat, moves its episode and runs
 // the nudge of a transient error on every tick the record is current.
-func (o *Seats) observeAPISeat(ctx context.Context, now time.Time, s Seat, warnings *[]string) {
-	cur, err := o.currentAPIError(ctx, s)
+func (o *Seats) observeAPISeat(ctx context.Context, now time.Time, s Seat, homes *homeResolver, warnings *[]string) {
+	cur, err := o.currentAPIError(ctx, s, homes)
 	if err != nil {
 		o.warnOnce(warnings, fmt.Sprintf("seat %s api error: %v", s.Name, err))
 		return
@@ -124,7 +125,7 @@ func (o *Seats) observeAPISeat(ctx context.Context, now time.Time, s Seat, warni
 // waits for input, and the newest message record of its own transcript is an
 // API error. A missing transcript is no error; the newest-file-in-cwd reader is
 // never used, because two seats may share one cwd.
-func (o *Seats) currentAPIError(ctx context.Context, s Seat) (*apiSeatError, error) {
+func (o *Seats) currentAPIError(ctx context.Context, s Seat, homes *homeResolver) (*apiSeatError, error) {
 	pane, ok, err := o.settings.Setting(s.PaneKey)
 	if err != nil {
 		return nil, err
@@ -139,7 +140,7 @@ func (o *Seats) currentAPIError(ctx context.Context, s Seat) (*apiSeatError, err
 	if !ps.Exists || ps.Agent != "claude" || ps.SessionID == "" || !herdr.WaitsForInput(ps.Status) {
 		return nil, nil
 	}
-	home, err := o.home()
+	home, err := homes.resolve(seatRole(s))
 	if err != nil {
 		return nil, err
 	}
