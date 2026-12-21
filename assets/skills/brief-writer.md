@@ -30,6 +30,10 @@ The brief must hold the sections and the answers `anjir2 brief check` reads. Whe
 
 A new brief answers the questions of the brief round and names every file, command and test of the work. A fix round changes only what the fix list names and leaves the rest as it was.
 
+## Size
+
+Every brief carries `## Size`, with its first non-blank line `Estimate: N changed lines (code C, tests T)`, at most the project's `[size] max_changed_lines` (default 600). Estimate test lines at the test-to-code ratio of the project's recent landed tickets. Count generated and lockfile churn in the estimate, from a scratch dry-run or a prior measured diff. When the ticket cap is enabled, split the ticket at brief time if the estimate exceeds about half the cap. Name the project's `[size] exclude` path globs as the way to keep a repository's generated files out of the count.
+
 ## The launch line
 
 Every brief ends with `## Launch`: one backticked `anjir2 run --detach "$(cat <absolute path of the brief file>)"` line with `--scope` as a comma list of the scope paths, `--new` as a comma list of the scope paths the task creates, and `--require-tests` with the names of `## Required tests`. The run takes the whole brief text as its task and its first line as the title: a launch that passes only a title carries no brief to the writer. Never write a title-only `anjir2 run "<title>"` line embedded in a brief.
