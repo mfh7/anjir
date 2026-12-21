@@ -70,7 +70,7 @@ These are the ideas and findings that wait until after v2.0.0. Security bugs and
 
 - The quota tests for the command runner use a 10-second timeout, which is too short under load. The notify test and the port-in-use test (port 65535) are flaky.
 - The verification prompt says it checks only two things, while the review text rule invites style findings.
-- A stopped task has no gate rerun. Closing a stopped task leaves its worktree and branch in place.
+- A stopped task has no gate rerun. Closing a stopped task removes its own worktree and branch.
 - A writer that waits on its own background command is nudged as if it were idle.
 - Spec and plan writer panes get no `CLAUDE_CONFIG_DIR`.
 - The forbidden-word list in the watchdog source is duplicated.

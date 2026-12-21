@@ -180,11 +180,15 @@ anjir2 wait --until HH:MM "<reason>"  # the manager waits on purpose until the n
                     # holds its manager nudges until then. At the first tick after it while the manager pane waits
                     # for input, it delivers one reminder with the reason, cut to 300 runes. A blank reason is refused
 
-anjir2 clean        # close the panes of finished tasks (done, stopped or closed) that keep_panes left open;
-                    # ignores panes that are already gone, rebalances once, prints the count
+anjir2 clean        # close the panes of finished tasks (done, stopped or closed) that keep_panes left open,
+                    # and remove the worktrees and branches of done and closed tasks that a close left behind
+                    # once their panes stopped; ignores panes that are already gone, rebalances once, prints the count
 anjir2 clean T-1    # the same, limited to one task; never touches open, working, review or ready tasks
-anjir2 close T-1 "<reason>"  # close a stopped, open or ready task with a reason; a closed ready task keeps
-                    # its worktree and branch, and removing them is your step. --cause brief|scope|design|writer|outside
+anjir2 gc [--project DIR] [--closed]  # list the worktrees root by project and by task with sizes; --closed
+                    # attempts the cleanup of done and closed tickets whose stored path passes the checks:
+                    # without asking for this repository, one y/N per removal for a --project DIR one
+anjir2 close T-1 "<reason>"  # close a stopped, open or ready task with a reason; the close removes the
+                    # ticket's own worktree and branch. --cause brief|scope|design|writer|outside
                     # records the cause of a stopped task
 anjir2 close T-1 --landed <sha> "<reason>"  # mark an open, stopped or ready task done whose work you landed by
                     # hand; <sha> must be on the base branch (local refs, no fetch)
@@ -463,6 +467,46 @@ actor = "Sule"
 At run time, the first workstation that passes the quota check is used (see Quota below). The actor is recorded only when the final
 model matches the actor's model (flags or settings can override). `anjir2 show` prints the actor in parentheses:
 `- code-reviewer (Sule) pi / openai/gpt-6.1-sol: 45s (done)`.
+
+### anjir2 gc
+
+`anjir2 gc [--project DIR] [--closed]` inspects and tidies the anjir2 worktrees root: the folder that holds each
+repository's worktrees directory (the parent of the project's `worktrees_dir`, default `~/.anjir2/worktrees/`). It
+prints the root, then one line per project folder with its size, largest first and ties broken by name; then, for
+the repository it works on (the current one, or the directory named by `--project DIR`), one line per task folder
+in that repository's own worktrees directory, each tagged with its ledger status or `untracked`. A size sums the
+regular files of the folder and follows no symlink. A repository without a ledger lists the project sizes only and
+removes nothing. The `untracked` tag on a listed folder only says its name is no task id of this repository: what
+is safe from removal is decided by the ledger rows and the path check below, not by the tag. A configuration that
+will not load, or a ledger or folder listing that cannot be read, stops the command with a `gc:` error and removes
+nothing. One case prints the plain error instead: in a repository without a ledger, an unreadable worktrees root
+stops the command with the read error itself, such as `anjir2: open <path>: not a directory`. A worktrees
+directory that does not exist is listed as empty.
+
+With `--closed` the command also removes the worktree folder and the branch of each ticket whose ledger status is
+`done` or `closed` and whose stored path passes the same path test a close uses; the ticket's ledger record stays.
+The removal pass skips a ticket silently, with no prompt, warning or result line, when its row cannot be read or
+stores no worktree path, or when that stored path is missing, unreadable, or a symlink that points nowhere.
+The listing is its own pass: a folder that is still there is listed with its status even when its row stores no path,
+and a folder that is gone is not listed at all. gc never cleans a branch whose worktree folder is missing:
+that retry belongs to `anjir2 close` and `anjir2 clean`. Before each removal gc tries to stop that ticket's
+leftover processes; each problem on the way is reported on stderr, and the removal goes ahead.
+For the repository you are in it does not ask; for a `--project DIR` repository it prompts once per removal on stderr,
+`anjir2: gc: remove <worktree> (<id>)? [y/N] `, and removes only on a yes line: `y` alone, either case, with any
+surrounding spaces ignored; any other answer, or the end of input, keeps the folder and prints
+`kept <id> (<worktree>): not answered yes`. A removal prints `removed <id> (<worktree>): <size> freed`.
+
+A stored worktree is removed only when its stored entry is no link and it resolves, symlinks included, to
+exactly the configured worktrees directory plus its own folder name; the removal runs on the path the ledger row stores, never on a name the
+listing shows. A relative `worktrees_dir` in `.anjir2/project.toml` resolves against the repository directory
+here and in the close's rule. gc applies this path test to every stored path the pass can read, folder or file;
+for a `--project DIR` repository the prompt comes first, so the test runs only after a yes. A path that fails it,
+such as a symlinked path, a deeper path or one that escapes with `../`, stays where it is, and gc prints
+`anjir2: warning: <id>: worktree <path> is outside <dir>; left in place`. When the configured worktrees directory
+itself cannot be resolved, the test cannot run: gc removes nothing and prints no warning or result line for that
+ticket, though the process stop before it can still print its own stderr lines. When git fails to remove a
+worktree that passed the test, gc prints `anjir2: warning: <id>: worktree <path> not removed: <error>` and goes
+on with the next ticket.
 
 ### Ticket size
 
@@ -933,15 +977,19 @@ its pane (unless `keep_panes` is set), keeps its worktree, branch and scratch fo
 manager pane gets `anjir2: <id> ready (<tier>): <title>. It applies on a clean main checkout: anjir2 continue <id>`. A
 spec build stops when a child goes ready while tickets remain, because the next ticket would build on a change that is
 not on the base branch yet. `anjir2 clean` skips a ready task, `anjir2 wait <id>` accepts one, and
-`anjir2 close <id> "<reason>"` closes one and keeps its worktree and branch.
+`anjir2 close <id> "<reason>"` closes one and removes its worktree and branch with it: a close of a ready task
+takes its unapplied change with them, so a ready task whose work you landed on the base branch by hand is marked
+done with `anjir2 close <id> --landed <sha> "<reason>"` (the reason is required), and one you want kept unapplied
+stays ready (GitHub #45 stage 2).
 
 These commands treat a held task (see [Held tasks](#held-tasks)) the same way. `anjir2 wait <id> "<text>"` needs a
 text, and a blank one is refused with `wait: the text is blank; say what you do when the ticket ends`.
 `anjir2 close --cause` refuses a ready task, and `anjir2 stop <id>` on one fails with
 `stop: <id> has status "ready": nothing signalled`. `anjir2 ls`, `anjir2 status` and `anjir2 show` print `ready` as
 the status of a held task too. Sources: `cmd/anjir2/internal/app/wait.go:23`,
-`cmd/anjir2/internal/app/stop_task.go:77`, and `TestCloseReadyTaskKeepsItsWork` and `TestCloseWithCauseRefusesReady`
-(`cmd/anjir2/internal/app/close_ready_test.go:74` and `:119`).
+`cmd/anjir2/internal/app/stop_task.go:77`, the removal rule at `cmd/anjir2/internal/app/close_cause.go:82-127`, and
+`TestCloseReadyTaskRemovesItsWork` and `TestCloseWithCauseRefusesReady`
+(`cmd/anjir2/internal/app/close_ready_test.go:82` and `:129`).
 
 **Apply by hand.** `anjir2 continue <id>` applies a ready task. It is refused with a reviewer lane flag, when `[land]`
 is no longer apply (`set mode = "apply" again or close it`), and when the worktree is missing. `--dry-run` changes
@@ -1546,7 +1594,13 @@ user question, because nothing supplies user questions yet.
 
 **Disk floor:** `min_free_disk_gb = 5` (default, in GiB, range 0 to 1000; 0 turns the guard off) in
 `.anjir2/project.toml`. `anjir2 run` refuses to start while the worktrees dir or TMPDIR has less free space than that,
-and its error names both paths with their free space. A running watchdog sends the manager one notice per low episode,
+and its error names both paths with their free space. The run refusal also names up to three of the largest
+folders under the worktrees root, each with its size, flattened onto the same line, and closes that list with a
+pointer to `anjir2 gc` (see [anjir2 gc](#anjir2-gc)); a root that cannot be read or holds no folder adds nothing.
+The worktrees root here is the parent of `worktrees_dir` as written. A relative `worktrees_dir` is read from the
+directory you run the command in, not from the repository, so the refusal can name other folders than
+`anjir2 gc` lists.
+A running watchdog sends the manager one notice per low episode,
 and one escalate when the episode has lasted as long as `stall_after_minutes`. `anjir2 resume` runs the same check
 first. Once an episode has started, a path counts as low until its free space is at least the floor plus 1 GiB, so an
 escalate can show 5.4 GiB free against a floor of 5.

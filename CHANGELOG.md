@@ -19,6 +19,19 @@
 - Each seat is measured under `refresh.manager.claude-home` or `refresh.architect.claude-home` when set (empty or
   relative falls back to `claude.home`), and a missing transcript raises one notice naming the seat, the session and
   the searched path instead of skipping the seat quietly.
+- `anjir2 close`, `anjir2 close --cause`, `anjir2 close --landed`, the close of a superseded ticket and `anjir2 clean`
+  remove a ticket's own worktree and branch without asking, when the close's path test proves the path the
+  ledger stores as its own. A stored path that exists but fails that test is left in place with one warning;
+  when the worktrees directory itself cannot be resolved, the removal does nothing and prints nothing. A
+  removal left undone is retried by `anjir2 clean`. A stopped task keeps its worktree until it is closed
+  (GitHub #45 stage 2).
+- `anjir2 gc [--project DIR] [--closed]` lists the worktrees root by project and by task with sizes, and with
+  `--closed` removes the worktree and branch its checks prove for a done or closed ticket of this repository:
+  the path the ledger stores must pass the same path test a close uses, and the ledger record stays. It does
+  not ask in the current repository, and asks one y/N per removal for a `--project` repository. The
+  `anjir2 run` disk-floor refusal now names up to three of the largest owners of the worktrees root, and
+  points at `anjir2 gc`. A relative `worktrees_dir` is read from the current directory there, not from the
+  repository as in `anjir2 gc` (GitHub #45 stage 2).
 
 ## v2.0.0: first public release (2026-12-07)
 
