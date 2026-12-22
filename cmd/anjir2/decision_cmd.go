@@ -143,6 +143,7 @@ func runDecisionAdd(args []string, stdout io.Writer, d decisionDeps) error {
 			return err
 		}
 		fmt.Fprintf(stdout, "recorded decision D-%d\n%s routed by D-%d\n", id, *task, id)
+		printNotTold(stdout, id, *by)
 		return nil
 	}
 	id, err := d.add(repo, pos[0], pos[1], *by, *why)
@@ -150,6 +151,7 @@ func runDecisionAdd(args []string, stdout io.Writer, d decisionDeps) error {
 		return err
 	}
 	fmt.Fprintf(stdout, "recorded decision D-%d\n", id)
+	printNotTold(stdout, id, *by)
 	return nil
 }
 
@@ -196,6 +198,7 @@ func runDecisionAnswer(args []string, stdout io.Writer, d decisionDeps) error {
 			return err
 		}
 		fmt.Fprintf(stdout, "answered decision D-%d\n", id)
+		printNotTold(stdout, id, *by)
 	}
 	if *mark {
 		if err := d.markQuotaYes(repo, id); err != nil {
@@ -204,6 +207,14 @@ func runDecisionAnswer(args []string, stdout io.Writer, d decisionDeps) error {
 		fmt.Fprintf(stdout, "marked decision D-%d as the user's yes for --quota-ok, --fix-ok and --size-ok\n", id)
 	}
 	return nil
+}
+
+// printNotTold tells the architect that recording a decision wakes nobody: the
+// manager learns of it only from a message.
+func printNotTold(stdout io.Writer, id int64, by string) {
+	if by == "architect" {
+		fmt.Fprintf(stdout, "the manager is not told of D-%d: send it with anjir2 say --to manager --from architect \"<text>\"\n", id)
+	}
 }
 
 // setFlag reports whether fs saw name on the command line.

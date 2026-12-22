@@ -67,7 +67,7 @@ func TestDecisionAddThenLs(t *testing.T) {
 		t.Fatalf("add (flags after) = %q, %v", out, err)
 	}
 	out, err = runDecisionWith(t, d, "add", "--by", "architect", "Is the watchdog allowed to override?", "yes, recorded")
-	if err != nil || out != "recorded decision D-2\n" {
+	if err != nil || out != "recorded decision D-2\nthe manager is not told of D-2: send it with anjir2 say --to manager --from architect \"<text>\"\n" {
 		t.Fatalf("add (flags before) = %q, %v", out, err)
 	}
 
@@ -265,6 +265,30 @@ func TestDecisionAddByDelegate(t *testing.T) {
 	}
 	if want := []string{"/fake/repo|Q|A|delegate|"}; strings.Join(fake.calls, ";") != strings.Join(want, ";") {
 		t.Errorf("add calls = %v, want %v", fake.calls, want)
+	}
+}
+
+// TestDecisionByArchitectSaysManagerNotTold: add and answer by the architect
+// print that the manager is not told; by the user or a delegate they do not.
+func TestDecisionByArchitectSaysManagerNotTold(t *testing.T) {
+	const notTold = "the manager is not told of D-1: send it with anjir2 say --to manager --from architect \"<text>\"\n"
+	for _, by := range []string{"architect", "user", "delegate"} {
+		want := ""
+		if by == "architect" {
+			want = notTold
+		}
+		out, err := runDecisionWith(t, realDecisionDeps(t.TempDir()), "add", "Q", "A", "--by", by)
+		if err != nil || out != "recorded decision D-1\n"+want {
+			t.Errorf("add --by %s = %q, %v; want the note only for the architect", by, out, err)
+		}
+		d := realDecisionDeps(t.TempDir())
+		if out, err := runDecisionWith(t, d, "add", "Open?", "--open"); err != nil || out != "recorded open decision D-1\n" {
+			t.Fatalf("add --open = %q, %v", out, err)
+		}
+		out, err = runDecisionWith(t, d, "answer", "D-1", "yes", "--by", by)
+		if err != nil || out != "answered decision D-1\n"+want {
+			t.Errorf("answer --by %s = %q, %v; want the note only for the architect", by, out, err)
+		}
 	}
 }
 

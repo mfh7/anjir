@@ -34,7 +34,7 @@ func TestDecisionAddRouteTask(t *testing.T) {
 	working := newTaskWithStatus(t, repo, "working")
 
 	out, err := runDecisionWith(t, d, "add", "Route of T-1?", "continue after\nT-9", "--by", "architect", "--task", stopped)
-	if err != nil || out != "recorded decision D-1\nT-1 routed by D-1\n" {
+	if err != nil || out != "recorded decision D-1\nT-1 routed by D-1\nthe manager is not told of D-1: send it with anjir2 say --to manager --from architect \"<text>\"\n" {
 		t.Fatalf("add --task = %q, %v; want the recorded and routed lines", out, err)
 	}
 	if ds := decisionsIn(t, repo); len(ds) != 1 || ds[0].Open || ds[0].Answer != "continue after\nT-9" || ds[0].DecidedBy != "architect" {
