@@ -163,8 +163,8 @@ func TestBriefCheckRequiredSectionMissing(t *testing.T) {
 		t.Fatalf("BriefCheck: %v", err)
 	}
 	want := "required tests need a [required_tests] section in .anjir2/project.toml"
-	if got := lineTexts(rep, "FAIL"); len(got) == 0 || got[0] != want {
-		t.Errorf("findings = %q, want the first one %q", got, want)
+	if got := lineTexts(rep, "FAIL"); len(got) == 0 || !strings.HasPrefix(got[0], want+": add cmd, ") {
+		t.Errorf("findings = %q, want the first one to start with %q", got, want)
 	}
 	if !strings.Contains(strings.Join(lineTexts(rep, "FAIL"), "\n"), want) {
 		t.Errorf("report lacks the required-section finding:\n%#v", rep.Lines)

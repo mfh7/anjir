@@ -68,11 +68,15 @@ func ValidateRequiredTests(names []string) error {
 	return nil
 }
 
+// requiredTestsHint says what the missing section holds. The example is Go's;
+// anjir2 knows no other test runner's flags, so the project fills in its own.
+const requiredTestsHint = `add cmd, which runs only the tests {names} (joined with |), and pass, the text its output has for one passed {name}; for Go: cmd = "go test ./... -count=1 -v -run '^({names})$'" and pass = "--- PASS: {name} "`
+
 // CheckRequiredTestsSection refuses required names when the project has no
 // [required_tests] section.
 func CheckRequiredTestsSection(p config.Project, names []string) error {
 	if len(names) > 0 && p.RequiredTests.Cmd == "" {
-		return errors.New("required tests need a [required_tests] section in .anjir2/project.toml")
+		return errors.New("required tests need a [required_tests] section in .anjir2/project.toml: " + requiredTestsHint)
 	}
 	return nil
 }

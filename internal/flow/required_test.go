@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -223,5 +225,37 @@ func TestRequiredTestsFixPromptHoldsTheFailLine(t *testing.T) {
 	}
 	if len(e.git.landed) != 0 {
 		t.Fatalf("landed = %v, want nothing landed", e.git.landed)
+	}
+}
+
+// The Go example of the refusal is a section the config accepts.
+func TestRequiredTestsSectionHint(t *testing.T) {
+	err := CheckRequiredTestsSection(config.Project{}, []string{"TestA"})
+	if err == nil {
+		t.Fatal("no error without a section")
+	}
+	var section strings.Builder
+	section.WriteString("test_cmd = \"true\"\n[required_tests]\n")
+	for _, key := range []string{`cmd = "`, `pass = "`} {
+		_, rest, ok := strings.Cut(err.Error(), key)
+		value, _, closed := strings.Cut(rest, `"`)
+		if !ok || !closed {
+			t.Fatalf("error %q lacks %s", err, key)
+		}
+		section.WriteString(key + value + "\"\n")
+	}
+	repo := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".anjir2", "project.toml"), []byte(section.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err := config.Load(repo)
+	if err != nil {
+		t.Fatalf("the example section does not load: %v\n%s", err, section.String())
+	}
+	if err := CheckRequiredTestsSection(p, []string{"TestA"}); err != nil {
+		t.Errorf("with the example section: %v", err)
 	}
 }
