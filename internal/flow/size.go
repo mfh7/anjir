@@ -25,11 +25,15 @@ func (t *taskState) sizeCheck(ctx context.Context, d Deps) error {
 		return t.fail(ctx, d, sizePrefix+"the ticket's changed-line count failed: "+err.Error(), outside(err))
 	}
 	total := 0
+	testLines := 0
 	for path, lines := range files {
 		if t.p.SizeExcluded(path) {
 			continue
 		}
 		total += lines
+		if t.p.IsTest(path) {
+			testLines += lines
+		}
 	}
 	if total > limit {
 		// A recorded answer of the user or of a delegate keeps the change: the
@@ -41,7 +45,8 @@ func (t *taskState) sizeCheck(ctx context.Context, d Deps) error {
 		}
 		// The cause is the flow's own verdict: unset, and the worktree and
 		// branch are kept for the split.
-		return t.fail(ctx, d, fmt.Sprintf("%s%d changed lines (code and tests) over the ticket cap %d; split the ticket by testable behaviour", sizePrefix, total, limit), nil)
+		return t.fail(ctx, d, fmt.Sprintf("%s%d changed lines (code and tests) over the ticket cap %d: %d in test files, %d in other files; split the ticket by testable behaviour, or if it cannot be split, get a yes to a decision whose question starts with \"size: continue %s:\" and run anjir2 continue %s --size-ok D-n",
+			sizePrefix, total, limit, testLines, total-testLines, t.id, t.id), nil)
 	}
 	return nil
 }

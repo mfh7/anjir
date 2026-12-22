@@ -243,6 +243,30 @@ func TestSizeCheckedAtOneShotContinue(t *testing.T) {
 	})
 }
 
+// TestSizeStopNamesTestLinesAndSizeOK: the stop line names the test and other
+// line counts and the --size-ok command, with the real task id.
+func TestSizeStopNamesTestLinesAndSizeOK(t *testing.T) {
+	e := newEnv(t)
+	e.project.Size.MaxChangedLines = 10
+	e.project.Size.Exclude = []string{"gen/**"}
+	e.git.linesByFile = map[string]int{"a.go": 8, "a_test.go": 7, "gen/x_test.go": 5}
+	e.herdr.onRun = e.workerReports("did it")
+
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, sizeOneShot())
+	if err == nil || !strings.Contains(err.Error(), "size: ") {
+		t.Fatalf("Run error = %v, want the size stop", err)
+	}
+	wantStatus(t, e.led, id, "stopped")
+	esc := eventLines(t, e.led, id, "escalate")
+	want := "size: 15 changed lines (code and tests) over the ticket cap 10: 7 in test files, 8 in other files; split the ticket by testable behaviour, or if it cannot be split, get a yes to a decision whose question starts with \"size: continue " + id + ":\" and run anjir2 continue " + id + " --size-ok D-n"
+	if len(esc) != 1 || !strings.HasPrefix(esc[0], want) {
+		t.Fatalf("escalate = %q, want %q", esc, want)
+	}
+	if len(e.git.landed) != 0 {
+		t.Fatalf("landed = %v, want nothing landed", e.git.landed)
+	}
+}
+
 // TestSizeOverCapKeptByDecision: a request that carries the decision letting
 // the ticket go over its cap goes on to its review and lands, and one dispatch
 // line records which decision kept the change. The same count without the
