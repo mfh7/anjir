@@ -75,9 +75,11 @@ func (l *Ledger) AddDecision(question, answer, decidedBy, why string) (int64, er
 	return id, nil
 }
 
-// AddOpenDecision records a question with no answer yet and returns its id.
-// The question must not be blank; the limits are those of AddDecision.
-func (l *Ledger) AddOpenDecision(question, why string) (int64, error) {
+// AddOpenDecisionOption records a question with no answer yet and returns its
+// id. yesOption, when not empty, is the letter of the option that means yes: it
+// is stored with the question or neither is. The question must not be blank;
+// the limits are those of AddDecision.
+func (l *Ledger) AddOpenDecisionOption(question, why, yesOption string) (int64, error) {
 	if strings.TrimSpace(question) == "" {
 		return 0, errors.New("question is empty")
 	}
@@ -90,10 +92,21 @@ func (l *Ledger) AddOpenDecision(question, why string) (int64, error) {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	var id int64
 	err := retryBusy(func() error {
-		return l.db.QueryRow(
+		tx, err := l.db.Begin()
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		if err := tx.QueryRow(
 			`INSERT INTO decisions (time, question, answer, decided_by, why, open) VALUES (?, ?, '', '', ?, 1) RETURNING id`,
 			now, question, why,
-		).Scan(&id)
+		).Scan(&id); err != nil {
+			return err
+		}
+		if err := setOption(tx, YesOptionKey(id), yesOption); err != nil {
+			return err
+		}
+		return tx.Commit()
 	})
 	if err != nil {
 		return 0, fmt.Errorf("insert open decision: %w", err)
@@ -107,10 +120,12 @@ func validDecider(by string) bool {
 	return by == "user" || by == "architect" || by == "delegate"
 }
 
-// AnswerDecision fills the answer of the open decision id. It is an error when
-// the decision does not exist or is already answered: an answer is never
-// overwritten. The original time stays; the answering time is recorded.
-func (l *Ledger) AnswerDecision(id int64, answer, decidedBy string) error {
+// AnswerDecisionOption fills the answer of the open decision id. choice, when
+// not empty, is the letter of the chosen option: it is stored with the answer or
+// neither is. It is an error when the decision does not exist or is already
+// answered: an answer is never overwritten. The original time stays; the
+// answering time is recorded.
+func (l *Ledger) AnswerDecisionOption(id int64, answer, decidedBy, choice string) error {
 	if !validDecider(decidedBy) {
 		return fmt.Errorf("decided-by must be user, architect or delegate, got %q", decidedBy)
 	}
@@ -123,15 +138,25 @@ func (l *Ledger) AnswerDecision(id int64, answer, decidedBy string) error {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	var updated int64
 	err := retryBusy(func() error {
-		res, err := l.db.Exec(
+		tx, err := l.db.Begin()
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		res, err := tx.Exec(
 			`UPDATE decisions SET answer = ?, decided_by = ?, open = 0, answered_at = ? WHERE id = ? AND open = 1`,
 			answer, decidedBy, now, id,
 		)
 		if err != nil {
 			return err
 		}
-		updated, err = res.RowsAffected()
-		return err
+		if updated, err = res.RowsAffected(); err != nil || updated == 0 {
+			return err
+		}
+		if err := setOption(tx, ChoiceKey(id), choice); err != nil {
+			return err
+		}
+		return tx.Commit()
 	})
 	if err != nil {
 		return fmt.Errorf("answer decision: %w", err)
