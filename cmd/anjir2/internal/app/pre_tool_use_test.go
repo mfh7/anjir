@@ -103,7 +103,30 @@ func TestPreToolUseDeniesManagerMenuFromHerdr(t *testing.T) {
 	}
 }
 
-// TestPreToolUseAllowsArchitect: the architect seat is always allowed.
+// TestPreToolUseDeniesArchitectMenuWhileBusy: while a task runs the architect's
+// menu is denied with its own reason, which names the ledger and the manager.
+func TestPreToolUseDeniesArchitectMenuWhileBusy(t *testing.T) {
+	out, err := runPreToolUse(t, busyLedger(t), "arch-pane", preToolUseStdin("AskUserQuestion", ""), nil)
+	if err != nil {
+		t.Fatalf("PreToolUseDecision: %v", err)
+	}
+	var got preToolUseOutput
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("output is not JSON: %v\n%s", err, out)
+	}
+	if got.HookSpecificOutput.PermissionDecision != "deny" {
+		t.Errorf("permissionDecision = %q, want deny", got.HookSpecificOutput.PermissionDecision)
+	}
+	reason := got.HookSpecificOutput.PermissionDecisionReason
+	for _, want := range []string{"the architect seat does not open a menu", "anjir2 decision ls", "--open", "anjir2 say --to manager"} {
+		if !strings.Contains(reason, want) {
+			t.Errorf("reason lacks %q: %s", want, reason)
+		}
+	}
+}
+
+// TestPreToolUseAllowsArchitect: the architect seat is allowed while nothing
+// runs.
 func TestPreToolUseAllowsArchitect(t *testing.T) {
 	repo := sessionLedger(t, sessionSettings())
 	out, err := runPreToolUse(t, repo, "arch-pane", preToolUseStdin("AskUserQuestion", ""), nil)
