@@ -290,3 +290,24 @@ func TestAddDecisionDelegate(t *testing.T) {
 		t.Fatalf("AddDecision by pm error = %v, want the decided-by message", err)
 	}
 }
+
+// TestQuestionTooLongNamesWhy pins the refusal's advice, and that following it
+// works (GitHub issue #48).
+func TestQuestionTooLongNamesWhy(t *testing.T) {
+	l, err := Open(filepath.Join(t.TempDir(), "ledger.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	const want = "question is 912 characters; the limit is 500: keep the question short and put the options with their pros and cons in --why (up to 1000)"
+	text := strings.Repeat("q", 912)
+	if _, err := l.AddDecision(text, "A", "user", ""); err == nil || err.Error() != want {
+		t.Errorf("AddDecision = %v, want %q", err, want)
+	}
+	if _, err := l.AddOpenDecision(text, ""); err == nil || err.Error() != want {
+		t.Errorf("AddOpenDecision = %v, want %q", err, want)
+	}
+	if _, err := l.AddOpenDecision(text[:400], text[400:]); err != nil {
+		t.Errorf("AddOpenDecision with the rest in why: %v", err)
+	}
+}

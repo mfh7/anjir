@@ -33,6 +33,12 @@ type Decision struct {
 	AnsweredAt time.Time
 }
 
+// questionTooLong refuses a question of n runes and names the field that takes
+// the rest: an open question has a why too, and anjir2 decision ls prints it.
+func questionTooLong(n int) error {
+	return fmt.Errorf("question is %d characters; the limit is %d: keep the question short and put the options with their pros and cons in --why (up to %d)", n, maxDecisionQuestion, maxDecisionWhy)
+}
+
 // AddDecision records a decision and returns its id. decidedBy must be "user",
 // "architect" or "delegate"; question and answer must not be blank (limit in runes).
 func (l *Ledger) AddDecision(question, answer, decidedBy, why string) (int64, error) {
@@ -46,7 +52,7 @@ func (l *Ledger) AddDecision(question, answer, decidedBy, why string) (int64, er
 		return 0, errors.New("answer is empty")
 	}
 	if n := len([]rune(question)); n > maxDecisionQuestion {
-		return 0, fmt.Errorf("question is %d characters; the limit is %d", n, maxDecisionQuestion)
+		return 0, questionTooLong(n)
 	}
 	if n := len([]rune(answer)); n > maxDecisionAnswer {
 		return 0, fmt.Errorf("answer is %d characters; the limit is %d", n, maxDecisionAnswer)
@@ -76,7 +82,7 @@ func (l *Ledger) AddOpenDecision(question, why string) (int64, error) {
 		return 0, errors.New("question is empty")
 	}
 	if n := len([]rune(question)); n > maxDecisionQuestion {
-		return 0, fmt.Errorf("question is %d characters; the limit is %d", n, maxDecisionQuestion)
+		return 0, questionTooLong(n)
 	}
 	if n := len([]rune(why)); n > maxDecisionWhy {
 		return 0, fmt.Errorf("why is %d characters; the limit is %d", n, maxDecisionWhy)
