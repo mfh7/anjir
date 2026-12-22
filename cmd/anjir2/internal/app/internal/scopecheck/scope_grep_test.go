@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -210,5 +211,25 @@ func TestScopeWarningsDirEntrySkipsTests(t *testing.T) {
 	lines := Warnings(repo, "change `load_user`", []string{"app"}, config.Project{})
 	if len(lines) != 0 {
 		t.Fatalf("got %v, want no lines", lines)
+	}
+}
+
+// TestScopeWarningsShortNameIgnored: a name of one or two letters draws no
+// warning in a Go or another source file; a name of three letters still does
+// (GitHub issue #55).
+func TestScopeWarningsShortNameIgnored(t *testing.T) {
+	repo := scopeRepo(t, map[string]string{
+		"lib/a.py":  "import geo as g\nab = g.x\nabc = ab\n",
+		"lib/b.py":  "for g in y:\n    ab = abc = g\n",
+		"go/a.go":   "package a\n\nfunc f() {}\n\ntype A struct{}\n\nfunc Run() {}\n",
+		"go/b/b.go": "package b\n\nfunc f() { var A int; Run() }\n",
+	})
+	got := Warnings(repo, "change `g`, `ab`, `abc`, `f`, `A` and `Run`", []string{"lib/a.py", "go/a.go"}, config.Project{})
+	want := []string{
+		"scope: abc (named in lib/a.py) is used outside the scope: lib/b.py",
+		"scope: Run (defined in go/a.go) is used outside the scope: go/b/b.go",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("Warnings = %q, want %q", got, want)
 	}
 }

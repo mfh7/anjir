@@ -15,6 +15,11 @@ import (
 // than that and the brief stops to be a scope guard.
 const scopeMaxNames = 40
 
+// scopeMinName is the shortest identifier the check follows: a name of one or
+// two letters, such as a loop variable or a module alias, is in too many files to
+// say anything (GitHub issue #55).
+const scopeMinName = 3
+
 // scopeMaxFiles caps the files read from one directory scope entry.
 const scopeMaxFiles = 200
 
@@ -38,13 +43,14 @@ func isGoIdentifier(s string) bool {
 
 // briefIdentifiers picks the names a brief points at: backticked words and
 // dotted qualified names (pkg.Name, Type.Method), taking the last dot element.
-// A plain word outside backticks is prose, not a name. Each name appears at
-// most once, in first-seen order, at most scopeMaxNames.
+// A plain word outside backticks is prose, not a name, and a name shorter than
+// scopeMinName says nothing. Each name appears at most once, in first-seen
+// order, at most scopeMaxNames.
 func briefIdentifiers(brief string) []string {
 	seen := map[string]bool{}
 	var names []string
 	add := func(s string) {
-		if !isGoIdentifier(s) || seen[s] || len(names) == scopeMaxNames {
+		if len(s) < scopeMinName || !isGoIdentifier(s) || seen[s] || len(names) == scopeMaxNames {
 			return
 		}
 		seen[s] = true
