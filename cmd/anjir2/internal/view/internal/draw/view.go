@@ -48,6 +48,9 @@ type View struct {
 	// default: until then the first task does not pull Top, so a short frame
 	// shows its body from the top, the needs-you box first.
 	moved bool
+	// scrolled is whether a key last scrolled the body instead of moving the
+	// selection: Top then stays where the key put it.
+	scrolled bool
 	// Blink is the off phase of the watchdog's blinking dot: the live loop
 	// flips it every 500 ms while the watchdog is on time, and the frame then
 	// draws "○" for the green "●". --once leaves it false.
@@ -65,8 +68,9 @@ func (v View) Place(s board.Snapshot, width, height int) View {
 
 // Apply changes v by one key and reports whether the key quits. In the list,
 // bodyRows is the body room of the frame (BodyRoom): Up and Down move the
-// selection by one task and stop at the ends; PageUp and PageDown move by
-// bodyRows-1 tasks, at least one; Home and End select the first and the last.
+// selection by one task; PageUp and PageDown move by bodyRows-1 tasks, at least
+// one; Home and End select the first and the last. Past the first or the last
+// task the arrows and the page keys scroll the body (see scroll).
 // Enter opens the detail of the selected task when a DetailFunc is set (see
 // the detail view in detail.go); h opens the history (history.go); q and
 // Ctrl-C quit, and Esc does nothing in the list. In the history bodyRows is its
@@ -88,6 +92,10 @@ func (v View) Apply(k term.Key, s board.Snapshot, bodyRows int) (View, bool) {
 		return v, false
 	}
 	ids := selectable(s, v.compact, bodyRows)
+	if top, ok := v.scroll(k, s, ids, bodyRows); ok {
+		v.Top, v.scrolled = top, true
+		return v.settle(s, v.width, bodyRows), false
+	}
 	if len(ids) > 0 {
 		// A selection that is no longer shown counts as the first task, the one
 		// the frame marks.
@@ -109,7 +117,7 @@ func (v View) Apply(k term.Key, s board.Snapshot, bodyRows int) (View, bool) {
 		}
 		switch k {
 		case term.KeyUp, term.KeyDown, term.KeyPageUp, term.KeyPageDown, term.KeyHome, term.KeyEnd:
-			v.moved = true
+			v.moved, v.scrolled = true, false
 		}
 		v.Selected = ids[cur]
 		if k == term.KeyEnter && v.CanDetail {
@@ -117,6 +125,35 @@ func (v View) Apply(k term.Key, s board.Snapshot, bodyRows int) (View, bool) {
 		}
 	}
 	return v.settle(s, v.width, bodyRows), false
+}
+
+// scroll is the Top that key k gives when it scrolls the body of s instead of
+// moving the selection, and whether it does. Up and PageUp scroll at the first
+// task, Down and PageDown at the last one, by one row or a page; once scrolled,
+// they also scroll back to the selected task. With no task they always scroll.
+// Up on a fresh view stays at the top.
+func (v View) scroll(k term.Key, s board.Snapshot, ids []string, room int) (int, bool) {
+	body := bodyLines(s, v.width, time.Time{}, v.compact, "", room)
+	cur := max(slices.Index(ids, v.Selected), 0)
+	first, last := 0, len(body)-1
+	if len(ids) > 0 {
+		first, last = itemSpan(body, ids[cur])
+	}
+	step := 1
+	if k == term.KeyPageUp || k == term.KeyPageDown {
+		step = max(room-1, 1)
+	}
+	up, down := k == term.KeyUp || k == term.KeyPageUp, k == term.KeyDown || k == term.KeyPageDown
+	top := v.Top
+	if up && (cur == 0 || v.scrolled && first < top) {
+		top -= step
+	} else if down && (cur >= len(ids)-1 || v.scrolled && last >= top+room) {
+		top += step
+	} else {
+		return top, false
+	}
+	top = clampTop(top, len(body), room)
+	return top, v.scrolled || top != v.Top || up && !v.moved
 }
 
 // settle makes v valid for s with room body rows in a frame of width columns. A
@@ -128,10 +165,10 @@ func (v View) Apply(k term.Key, s board.Snapshot, bodyRows int) (View, bool) {
 // win. Top stays within the body.
 func (v View) settle(s board.Snapshot, width, room int) View {
 	ids := selectable(s, v.compact, room)
-	if !slices.Contains(ids, v.Selected) {
+	if (v.Selected != "" || len(ids) > 0) && !slices.Contains(ids, v.Selected) {
 		// A selection that left the board ends the user's moves: the view is
 		// fresh again, from the top.
-		v.Selected, v.moved, v.Top = "", false, 0
+		v.Selected, v.moved, v.scrolled, v.Top = "", false, false, 0
 		if len(ids) > 0 {
 			v.Selected = ids[0]
 		}
@@ -140,15 +177,16 @@ func (v View) settle(s board.Snapshot, width, room int) View {
 	// frame draws, the grid header included. RenderView settles Top again
 	// against the body it draws, which is the same body.
 	body := bodyLines(s, width, time.Time{}, v.compact, "", room)
-	v.Top = keepTop(body, room, follow(ids, v.Selected, v.moved), v.Top)
+	v.Top = keepTop(body, room, v.follow(ids, v.Selected), v.Top)
 	return v
 }
 
-// follow is the task whose rows Top keeps in view: the selection, except the
-// first task while no key has moved the selection (moved false), which follows
-// nothing so the frame keeps Top where it is, at the top of a fresh view.
-func follow(ids []string, sel string, moved bool) string {
-	if !moved && len(ids) > 0 && sel == ids[0] {
+// follow is the task whose rows Top keeps in view: the selection, except after
+// a key scrolled the body, and except the first task while no key has moved the
+// selection (moved false). Those follow nothing, so the frame keeps Top where
+// it is, at the top of a fresh view.
+func (v View) follow(ids []string, sel string) string {
+	if v.scrolled || !v.moved && len(ids) > 0 && sel == ids[0] {
 		return ""
 	}
 	return sel

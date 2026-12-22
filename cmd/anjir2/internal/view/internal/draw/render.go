@@ -177,7 +177,7 @@ func RenderView(s board.Snapshot, v View, width, height int, now time.Time, colo
 	// The frame settles Top against the rows it actually draws, at its own
 	// width, so the selected task is in view whatever layout Place settled
 	// against.
-	top := keepTop(body, room, follow(ids, sel, v.moved), v.Top)
+	top := keepTop(body, room, v.follow(ids, sel), v.Top)
 	shown := dropOrphans(body[top:min(top+room, len(body))])
 
 	// The bottom line is one row at every width: the narrow footer in a narrow

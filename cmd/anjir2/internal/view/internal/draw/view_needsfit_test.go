@@ -1,6 +1,7 @@
 package draw
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -96,4 +97,95 @@ func TestShortFrameNeedsBoxFirst(t *testing.T) {
 			t.Errorf("after T-572 left row 3 = %q, want the box title", got)
 		}
 	})
+}
+
+// TestScrollPastTheTasks: rows of the needs-you box that belong to no task, the
+// open questions, are all reachable in a pane shorter than the box: Up at the
+// first task scrolls to the title one row at a time, Down scrolls back to the
+// task and then selects the next one. A board with questions and no task
+// scrolls too.
+func TestScrollPastTheTasks(t *testing.T) {
+	const width, height = 60, 12
+	s := needsMainSnap()
+	for i := range 4 {
+		s.Questions = append(s.Questions, fmt.Sprintf("D-%d %s", 9001+i, strings.Repeat("a long open question ", 8)))
+	}
+	none := s
+	none.Groups = nil
+	for _, tc := range []struct {
+		name string
+		s    board.Snapshot
+	}{{"tasks", s}, {"no task", none}} {
+		t.Run(tc.name, func(t *testing.T) {
+			room := BodyRoom(tc.s, width, height)
+			ids := selectable(tc.s, isCompact(normHeight(height)), room)
+			v := View{}.Place(tc.s, width, height)
+			press := func(k term.Key) {
+				t.Helper()
+				old := v
+				v, _ = v.Apply(k, tc.s, room)
+				if v.scrolled && k != term.KeyPageUp && max(v.Top-old.Top, old.Top-v.Top) > 1 {
+					t.Fatalf("Top went from %d to %d, want one row", old.Top, v.Top)
+				}
+				// The next tick places the view again and keeps the scroll.
+				if p := v.Place(tc.s, width, height); p.Top != v.Top {
+					t.Fatalf("Top %d after the next tick, want %d", p.Top, v.Top)
+				}
+			}
+			seen := map[string]bool{}
+			look := func() {
+				for line := range strings.SplitSeq(RenderView(tc.s, v, width, height, wideNow(), false), "\n") {
+					for _, id := range []string{"needs you", "D-9001", "D-9002", "D-9003", "D-9004"} {
+						seen[id] = seen[id] || strings.Contains(line, id)
+					}
+				}
+			}
+			// Up and PageUp on a fresh view keep the box title on screen.
+			for _, k := range []term.Key{term.KeyUp, term.KeyPageUp} {
+				if up, _ := v.Apply(k, tc.s, room); up.Top != 0 || up.Selected != v.Selected {
+					t.Fatalf("key %v on a fresh view: Top %d, selected %q; want 0 and %q", k, up.Top, up.Selected, v.Selected)
+				}
+			}
+			if len(ids) > 0 {
+				press(term.KeyDown)
+				press(term.KeyUp)
+				if v.Selected != ids[0] || v.Top == 0 {
+					t.Fatalf("selected %q, Top %d; want %s below the box top", v.Selected, v.Top, ids[0])
+				}
+				for range 60 {
+					press(term.KeyUp)
+					look()
+				}
+				if v.Top != 0 || v.Selected != ids[0] {
+					t.Fatalf("after Up: Top %d, selected %q; want 0 and %s", v.Top, v.Selected, ids[0])
+				}
+				for i := 0; i < 60 && v.Selected == ids[0]; i++ {
+					press(term.KeyDown)
+				}
+				if v.Selected != ids[1] || v.scrolled {
+					t.Fatalf("after Down: selected %q, scrolled %v; want %s, false", v.Selected, v.scrolled, ids[1])
+				}
+			} else {
+				for range 60 {
+					look()
+					press(term.KeyDown)
+				}
+				if v.Top == 0 {
+					t.Fatal("Down did not scroll a board with no task")
+				}
+				bottom := v.Top
+				if press(term.KeyPageUp); v.Top != max(bottom-room+1, 0) {
+					t.Fatalf("PageUp: Top %d, want a page above %d", v.Top, bottom)
+				}
+				if v, _ = v.Apply(term.KeyPageDown, tc.s, room); v.Top != bottom {
+					t.Fatalf("PageDown: Top %d, want %d", v.Top, bottom)
+				}
+			}
+			for _, id := range []string{"needs you", "D-9001", "D-9002", "D-9003", "D-9004"} {
+				if !seen[id] {
+					t.Errorf("%q never on screen", id)
+				}
+			}
+		})
+	}
 }
