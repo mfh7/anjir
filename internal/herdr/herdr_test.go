@@ -116,7 +116,7 @@ func TestNewPaneSplits(t *testing.T) {
 	if id != "w8:pG" {
 		t.Fatalf("pane id = %q, want w8:pG", id)
 	}
-	want := []string{"pane", "split", "--current", "--direction", "right", "--ratio", "0.5", "--cwd", "/tmp/x", "--no-focus"}
+	want := []string{"pane", "split", "--current", "--direction", "right", "--ratio", "0.5", "--cwd", "/tmp/x", "--env", "DISABLE_AUTO_UPDATE=true", "--no-focus"}
 	if len(f.calls) != 2 || !equalArgs(f.calls[0], want) {
 		t.Fatalf("args = %v, want %v", f.calls, want)
 	}
@@ -133,7 +133,7 @@ func TestNewPaneFallsBackToTab(t *testing.T) {
 	if id != "w8:pT" {
 		t.Fatalf("pane id = %q, want w8:pT", id)
 	}
-	want := []string{"tab", "create", "--cwd", "/tmp/x", "--no-focus"}
+	want := []string{"tab", "create", "--cwd", "/tmp/x", "--env", "DISABLE_AUTO_UPDATE=true", "--no-focus"}
 	if len(f.calls) != 3 || !equalArgs(f.calls[1], want) {
 		t.Fatalf("args = %v, want second call %v", f.calls, want)
 	}

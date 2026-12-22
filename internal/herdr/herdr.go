@@ -79,6 +79,12 @@ func New(r Runner) *Client {
 	return &Client{r: r, agentPoll: time.Second, MinManagerCols: DefaultMinManagerCols}
 }
 
+// noShellUpdate keeps oh-my-zsh from asking "Would you like to update? [Y/n]"
+// in a new pane: the question takes the typed launch line, and the agent never
+// starts. A shell without oh-my-zsh ignores the variable; a zsh that sets its
+// ':omz:update' mode itself overrides it.
+const noShellUpdate = "DISABLE_AUTO_UPDATE=true"
+
 // NewPane creates a pane with the given working directory and returns its ID.
 // It splits the current pane; when there is nothing to split (for example in
 // a headless run) it falls back to a new tab in the current workspace. The
@@ -92,7 +98,7 @@ func (c *Client) NewPane(ctx context.Context, cwd string) (string, error) {
 		args = append(args, "--pane", target)
 	}
 	args = append(args, "--direction", direction, "--ratio", "0.5",
-		"--cwd", cwd, "--no-focus")
+		"--cwd", cwd, "--env", noShellUpdate, "--no-focus")
 	out, splitErr := c.r.Run(ctx, args...)
 	if splitErr == nil {
 		id, err := paneIDFromReply(out)
@@ -105,7 +111,7 @@ func (c *Client) NewPane(ctx context.Context, cwd string) (string, error) {
 		c.stackColumnIfColumnOpened(ctx, target, direction)
 		return id, nil
 	}
-	out, tabErr := c.r.Run(ctx, "tab", "create", "--cwd", cwd, "--no-focus")
+	out, tabErr := c.r.Run(ctx, "tab", "create", "--cwd", cwd, "--env", noShellUpdate, "--no-focus")
 	if tabErr != nil {
 		return "", fmt.Errorf("pane split and tab create both failed: %w", errors.Join(splitErr, tabErr))
 	}
