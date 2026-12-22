@@ -28,7 +28,7 @@ func stopOpenFixture(now time.Time) Input {
 // after 60 s even while other tasks are open, once per stop.
 func TestStopNudgeWithOpenTasks(t *testing.T) {
 	now := time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC)
-	want := "what next? (T-5 stopped: quota; 2 other ticket(s) open; still stopped: T-4 (review); close, continue or relaunch it; if you wait for the user, say so in one line and keep waiting)"
+	want := "what next? (T-5 stopped: quota; 2 other ticket(s) open; still stopped: T-4 (review); close, continue or relaunch it; if you wait for the user, record the question with anjir2 decision add --open, which holds the idle nudge, and keep waiting)"
 
 	got := Evaluate(stopOpenFixture(now))
 	if len(got) != 1 || got[0].Kind != "nudge" {

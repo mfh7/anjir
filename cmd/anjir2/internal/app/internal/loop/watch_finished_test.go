@@ -155,7 +155,7 @@ func (f *fakeSettings) SetSetting(key, value string) error {
 func finishedNudge(id string) watchdog.Action {
 	return watchdog.Action{
 		Kind:       "nudge",
-		Text:       "what next? (" + id + " finished; no ticket is open; if you wait for the user, say so in one line and keep waiting)",
+		Text:       "what next? (" + id + " finished; no ticket is open; if you wait for the user, record the question with anjir2 decision add --open, which holds the idle nudge, and keep waiting)",
 		Reason:     "manager idle with no open task after " + id,
 		FinishedID: id,
 	}
@@ -178,7 +178,7 @@ func TestFinishedNudgeStoresKeyAfterSend(t *testing.T) {
 	if len(prompter.prompts) != 1 || prompter.prompts[0].pane != "mgr" {
 		t.Fatalf("prompts = %+v, want one to mgr", prompter.prompts)
 	}
-	if prompter.prompts[0].text != "what next? (T-5 finished; no ticket is open; if you wait for the user, say so in one line and keep waiting)" {
+	if prompter.prompts[0].text != "what next? (T-5 finished; no ticket is open; if you wait for the user, record the question with anjir2 decision add --open, which holds the idle nudge, and keep waiting)" {
 		t.Errorf("prompt text = %q", prompter.prompts[0].text)
 	}
 	if got := settings.values[managerNudgedAfterKey]; got != "T-5" {
@@ -291,7 +291,7 @@ func TestFinishedNudgeOncePerFinishedTask(t *testing.T) {
 	finNewTask(t, f.l, "done") // T-2, newer
 	f.clock.now = f.start.Add(41 * time.Minute)
 	finLoop(t, f.obs, exec)
-	if len(prompter.prompts) != 2 || prompter.prompts[1].text != "what next? (T-2 finished; no ticket is open; if you wait for the user, say so in one line and keep waiting)" {
+	if len(prompter.prompts) != 2 || prompter.prompts[1].text != "what next? (T-2 finished; no ticket is open; if you wait for the user, record the question with anjir2 decision add --open, which holds the idle nudge, and keep waiting)" {
 		t.Fatalf("newer finished task: prompts = %+v, want a second nudge after T-2", prompter.prompts)
 	}
 	if got, _, _ := f.l.Setting(managerNudgedAfterKey); got != "T-2" {
@@ -370,7 +370,7 @@ func TestWaitUntilHoldsFinishedNudge(t *testing.T) {
 		f.clock.now = f.start.Add(m * time.Minute)
 		finLoop(t, f.obs, exec)
 	}
-	want := "what next? (T-1 finished; no ticket is open; if you wait for the user, say so in one line and keep waiting)"
+	want := "what next? (T-1 finished; no ticket is open; if you wait for the user, record the question with anjir2 decision add --open, which holds the idle nudge, and keep waiting)"
 	if len(prompter.prompts) != 1 || prompter.prompts[0].text != want {
 		t.Fatalf("prompts = %+v, want the finished nudge %q", prompter.prompts, want)
 	}
@@ -397,7 +397,7 @@ func TestLiveFinishedNudgeWhileDecisionOpen(t *testing.T) {
 			t.Fatalf("DecisionOpen = %v, WaitMarked = %v; want true, false", in.DecisionOpen, in.WaitMarked)
 		}
 	}
-	want := "what next? (T-1 finished; no ticket is open; if you wait for the user, say so in one line and keep waiting)"
+	want := "what next? (T-1 finished; no ticket is open; if you wait for the user, record the question with anjir2 decision add --open, which holds the idle nudge, and keep waiting)"
 	if len(prompter.prompts) != 1 || prompter.prompts[0].text != want {
 		t.Fatalf("prompts = %+v, want the one finished nudge %q", prompter.prompts, want)
 	}

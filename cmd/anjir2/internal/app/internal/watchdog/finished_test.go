@@ -115,7 +115,7 @@ func TestEvaluate_RowF_NoOpenTask_Finished(t *testing.T) {
 				t.Fatalf("Kind = %q, want %q", got.Kind, tt.wantAct)
 			}
 			wantID := in.NewestFinished
-			if want := "what next? (" + wantID + " finished; no ticket is open; if you wait for the user, say so in one line and keep waiting)"; got.Text != want {
+			if want := "what next? (" + wantID + " finished; no ticket is open; if you wait for the user, record the question with anjir2 decision add --open, which holds the idle nudge, and keep waiting)"; got.Text != want {
 				t.Errorf("Text = %q, want %q", got.Text, want)
 			}
 			if got.Reason != "manager idle with no open task after "+wantID {
@@ -261,12 +261,12 @@ func TestFinishedNudgeStoppedText(t *testing.T) {
 	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
 	in := finishedFixture(now)
 	in.NewestStatus, in.NewestReason = "stopped", "blocking after the hand writer"
-	want := "what next? (T-5 stopped: blocking after the hand writer; no ticket is open; close, continue or relaunch it; if you wait for the user, say so in one line and keep waiting)"
+	want := "what next? (T-5 stopped: blocking after the hand writer; no ticket is open; close, continue or relaunch it; if you wait for the user, record the question with anjir2 decision add --open, which holds the idle nudge, and keep waiting)"
 	if got := Evaluate(in); len(got) != 1 || got[0].Text != want || got[0].FinishedID != "T-5" {
 		t.Fatalf("with a reason: %+v, want text %q", got, want)
 	}
 	in.NewestReason = ""
-	want = "what next? (T-5 stopped; no ticket is open; close, continue or relaunch it; if you wait for the user, say so in one line and keep waiting)"
+	want = "what next? (T-5 stopped; no ticket is open; close, continue or relaunch it; if you wait for the user, record the question with anjir2 decision add --open, which holds the idle nudge, and keep waiting)"
 	if got := Evaluate(in); len(got) != 1 || got[0].Text != want {
 		t.Fatalf("empty reason: %+v, want text %q", got, want)
 	}
@@ -275,7 +275,7 @@ func TestFinishedNudgeStoppedText(t *testing.T) {
 // TestFinishedNudgeDoneTextUnchanged: a done or closed task keeps today's text.
 func TestFinishedNudgeDoneTextUnchanged(t *testing.T) {
 	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
-	want := "what next? (T-5 finished; no ticket is open; if you wait for the user, say so in one line and keep waiting)"
+	want := "what next? (T-5 finished; no ticket is open; if you wait for the user, record the question with anjir2 decision add --open, which holds the idle nudge, and keep waiting)"
 	for _, status := range []string{"done", "closed", ""} {
 		in := finishedFixture(now)
 		in.NewestStatus = status
@@ -292,7 +292,7 @@ func TestFinishedTextNamesOtherStopped(t *testing.T) {
 	in := finishedFixture(now)
 	in.NewestFinished = "T-340"
 	in.Stopped = []StoppedTask{{ID: "T-339", Reason: "quota block"}}
-	want := "what next? (T-340 finished; no ticket is running; still stopped: T-339 (quota block); if you wait for the user, say so in one line and keep waiting)"
+	want := "what next? (T-340 finished; no ticket is running; still stopped: T-339 (quota block); if you wait for the user, record the question with anjir2 decision add --open, which holds the idle nudge, and keep waiting)"
 	got := Evaluate(in)
 	if len(got) != 1 || got[0].Text != want {
 		t.Fatalf("got %+v, want text %q", got, want)
@@ -335,7 +335,7 @@ func TestFinishedTextNamesReady(t *testing.T) {
 		{
 			name:   "a ready task",
 			mutate: func(in *Input) { in.Ready = []string{"T-7"} },
-			want:   "what next? (T-5 finished; no ticket is running; ready to apply on a clean main checkout: T-7; if you wait for the user, say so in one line and keep waiting)",
+			want:   "what next? (T-5 finished; no ticket is running; ready to apply on a clean main checkout: T-7; if you wait for the user, record the question with anjir2 decision add --open, which holds the idle nudge, and keep waiting)",
 		},
 		{
 			name: "a ready task and a stopped one",
@@ -343,7 +343,7 @@ func TestFinishedTextNamesReady(t *testing.T) {
 				in.Ready = []string{"T-7"}
 				in.Stopped = []StoppedTask{{ID: "T-4", Reason: "quota"}}
 			},
-			want: "what next? (T-5 finished; no ticket is running; ready to apply on a clean main checkout: T-7; still stopped: T-4 (quota); if you wait for the user, say so in one line and keep waiting)",
+			want: "what next? (T-5 finished; no ticket is running; ready to apply on a clean main checkout: T-7; still stopped: T-4 (quota); if you wait for the user, record the question with anjir2 decision add --open, which holds the idle nudge, and keep waiting)",
 		},
 		{
 			name: "a stopped newest task, other open tickets and a ready task",
@@ -352,12 +352,12 @@ func TestFinishedTextNamesReady(t *testing.T) {
 				in.OpenTasks = 2
 				in.Ready = []string{"T-7"}
 			},
-			want: "what next? (T-5 stopped: x; 2 other ticket(s) open; ready to apply on a clean main checkout: T-7; close, continue or relaunch it; if you wait for the user, say so in one line and keep waiting)",
+			want: "what next? (T-5 stopped: x; 2 other ticket(s) open; ready to apply on a clean main checkout: T-7; close, continue or relaunch it; if you wait for the user, record the question with anjir2 decision add --open, which holds the idle nudge, and keep waiting)",
 		},
 		{
 			name:   "no ready task keeps today's text",
 			mutate: func(in *Input) {},
-			want:   "what next? (T-5 finished; no ticket is open; if you wait for the user, say so in one line and keep waiting)",
+			want:   "what next? (T-5 finished; no ticket is open; if you wait for the user, record the question with anjir2 decision add --open, which holds the idle nudge, and keep waiting)",
 		},
 	}
 	for _, tt := range tests {

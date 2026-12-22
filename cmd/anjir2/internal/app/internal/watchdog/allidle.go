@@ -10,9 +10,14 @@ import (
 // leave to do the work by hand (GitHub issue #2).
 const IdleNudgeText = "nobody is working and no ticket is open; new code work starts with anjir2 run; " + idleNudgeTail
 
+// An open decision holds the all-idle nudge, not the notice after a finished or
+// stopped task, which comes once per task. A line in the pane alone is a new
+// turn, after which the next idle period nudges again (GitHub issue #52).
+const waitForUser = "if you wait for the user, record the question with anjir2 decision add --open, which holds the idle nudge, and keep waiting"
+
 // idleNudgeTail is the rest of the all-idle nudge, shared by every text that
 // can take its place while a task waits ready to apply or held for continue.
-const idleNudgeTail = "check whether an architect answer has not reached you (read the architect pane with herdr pane read, or ask with anjir2 say --to architect), then continue; if you wait for the user, say so in one line and keep waiting"
+const idleNudgeTail = "check whether an architect answer has not reached you (read the architect pane with herdr pane read, or ask with anjir2 say --to architect), then continue; " + waitForUser
 
 // evaluateNoTicketManager is row (f) with no open task. The old per-finished-task
 // nudge goes first. When it fires in a period that is due, it carries the period,
@@ -123,7 +128,7 @@ func finishedState(in Input, others []StoppedTask) string {
 // reason, and every other task still stopped is named after it. The tasks that
 // wait ready to apply or held for continue are named too.
 func finishedText(in Input) string {
-	const wait = "if you wait for the user, say so in one line and keep waiting)"
+	const wait = waitForUser + ")"
 	var others []StoppedTask
 	for _, s := range in.Stopped {
 		if s.ID != in.NewestFinished {

@@ -13,7 +13,7 @@ func TestFinishedNudgeNotHeldByFocus(t *testing.T) {
 	e.f.tasks.stopped = nil
 	e.ticks(t, 6)
 	e.wantNudges(t, 1)
-	want := "what next? (T-264 stopped: blocking after the hand writer; no ticket is open; close, continue or relaunch it; if you wait for the user, say so in one line and keep waiting)"
+	want := "what next? (T-264 stopped: blocking after the hand writer; no ticket is open; close, continue or relaunch it; if you wait for the user, record the question with anjir2 decision add --open, which holds the idle nudge, and keep waiting)"
 	if e.prompter.typed[0] != "m1: "+want {
 		t.Errorf("typed %q, want %q", e.prompter.typed[0], want)
 	}
