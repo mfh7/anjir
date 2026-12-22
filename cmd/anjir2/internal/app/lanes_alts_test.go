@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -178,8 +180,8 @@ func TestDocWriterTerraAllowedPreservesDefaults(t *testing.T) {
 	if !ok {
 		t.Fatal("doc-reviewer seat missing")
 	}
-	if reviewer.Lane.Harness != "pi" || reviewer.Lane.Model != "openai/gpt-6.2-sol" {
-		t.Errorf("doc-reviewer default = %s/%s, want pi/openai/gpt-6.2-sol", reviewer.Lane.Harness, reviewer.Lane.Model)
+	if reviewer.Lane.Harness != "pi-b" || reviewer.Lane.Model != "openai/gpt-6.2-sol" {
+		t.Errorf("doc-reviewer default = %s/%s, want pi-b/openai/gpt-6.2-sol", reviewer.Lane.Harness, reviewer.Lane.Model)
 	}
 	if want := []string{"openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "kenari/glm-5-3", "opus"}; !slices.Equal(reviewer.Models, want) {
 		t.Errorf("doc-reviewer models = %v, want %v", reviewer.Models, want)
@@ -204,6 +206,26 @@ func TestDocWriterTerraAllowedPreservesDefaults(t *testing.T) {
 				t.Errorf("%s %s refused: %v", seat, model, err)
 			}
 		}
+	}
+}
+
+// TestOpenAILanesAccountBFirst: every seat with an OpenAI lane tries account B
+// (pi-b), then account A (pi), then Opus; a doc reviewer whose account B is
+// empty runs on account A.
+func TestOpenAILanesAccountBFirst(t *testing.T) {
+	p, _ := repoProject(t)
+	accountA := config.Lane{Harness: "pi", Model: "openai/gpt-6.2-sol"}
+	order := []config.Lane{{Harness: "pi-b", Model: "openai/gpt-6.2-sol"}, accountA, opusLane}
+	for _, name := range []string{"doc-writer", "doc-reviewer", "brief-reviewer", "spec-writer"} {
+		if seat, ok := p.Seat(name); !ok || !slices.Equal(seat.Order, order) {
+			t.Errorf("%s lanes = %+v, want %+v", name, seat.Order, order)
+		}
+	}
+	seat, _ := p.Seat("doc-reviewer")
+	a := New(Opts{Stderr: io.Discard, Quota: newQuotaTable(map[string]int{"pi-b/openai/gpt-6.2-sol": 0, "pi/openai/gpt-6.2-sol": 50, "claude/opus": 50}, nil)})
+	got, _, err := a.givenLane(context.Background(), nil, p, seat.Lane, seat.Order, "")
+	if err != nil || got.Harness != accountA.Harness || got.Model != accountA.Model {
+		t.Errorf("doc-reviewer with account B empty = %+v, %v, want %+v", got, err, accountA)
 	}
 }
 
