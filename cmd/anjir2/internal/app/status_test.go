@@ -3,6 +3,8 @@ package app
 import (
 	"bytes"
 	"database/sql"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -217,6 +219,79 @@ func TestStatusArchitectSeat(t *testing.T) {
 	}
 	if !strings.Contains(got, "Your skill: anjir2-architect.") || !strings.Contains(got, "Seats\n") {
 		t.Errorf("architect status lacks its skill line or the Seats section:\n%s", got)
+	}
+}
+
+// TestStatusDefaultSeatArchitectPane: with HERDR_PANE_ID set to the architect
+// pane of the ledger, the default seat is the architect, and Status with that
+// seat prints the architect header and handoff.
+func TestStatusDefaultSeatArchitectPane(t *testing.T) {
+	repo := fullSessionFixture(t)
+	if _, err := New(Opts{}).HandoffWrite(repo, "architect", "goal: guard D-42"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HERDR_PANE_ID", "arch-pane")
+	seat, err := New(Opts{}).StatusDefaultSeat(repo)
+	if err != nil || seat != "architect" {
+		t.Fatalf("StatusDefaultSeat = %q, %v; want architect", seat, err)
+	}
+	var out bytes.Buffer
+	if err := New(Opts{}).Status(repo, seat, &out); err != nil {
+		t.Fatalf("Status architect: %v", err)
+	}
+	got := out.String()
+	if !strings.HasPrefix(got, "anjir2 status for the architect seat\n") {
+		t.Errorf("header missing:\n%s", got)
+	}
+	if !strings.Contains(got, "goal: guard D-42\n") || strings.Contains(got, "goal: finish T-136") {
+		t.Errorf("architect handoff not read:\n%s", got)
+	}
+}
+
+// TestStatusDefaultSeatFallsBackToManager: the manager pane, an unknown pane
+// and an empty HERDR_PANE_ID give the manager; a repository with no ledger also
+// gives the manager and no .anjir2 folder is created.
+func TestStatusDefaultSeatFallsBackToManager(t *testing.T) {
+	repo := sessionLedger(t, sessionSettings())
+	for _, pane := range []string{"mgr-pane", "p9:none", ""} {
+		t.Setenv("HERDR_PANE_ID", pane)
+		seat, err := New(Opts{}).StatusDefaultSeat(repo)
+		if err != nil || seat != "manager" {
+			t.Errorf("StatusDefaultSeat with HERDR_PANE_ID=%q = %q, %v; want manager", pane, seat, err)
+		}
+	}
+	bare := t.TempDir()
+	t.Setenv("HERDR_PANE_ID", "arch-pane")
+	seat, err := New(Opts{}).StatusDefaultSeat(bare)
+	if err != nil || seat != "manager" {
+		t.Errorf("StatusDefaultSeat of a bare repo = %q, %v; want manager", seat, err)
+	}
+	if _, err := os.Stat(filepath.Join(bare, ".anjir2")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("StatusDefaultSeat left .anjir2: os.Stat err = %v, want ErrNotExist", err)
+	}
+}
+
+// TestStatusDefaultSeatBrokenLedger: a ledger file that is no database is an
+// error from the default lookup and from Status for either seat, with no view
+// printed.
+func TestStatusDefaultSeatBrokenLedger(t *testing.T) {
+	repo := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".anjir2", "ledger.db"), []byte("not a database\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HERDR_PANE_ID", "arch-pane")
+	seat, err := New(Opts{}).StatusDefaultSeat(repo)
+	if err == nil || !strings.Contains(err.Error(), "read ledger schema") || seat != "" {
+		t.Fatalf("StatusDefaultSeat = %q, %v; want empty seat and read ledger schema", seat, err)
+	}
+	for _, s := range []string{"manager", "architect"} {
+		var out bytes.Buffer
+		if err := New(Opts{}).Status(repo, s, &out); err == nil || out.Len() != 0 {
+			t.Errorf("Status(%s) on a broken ledger: err = %v, output %q; want error and no output", s, err, out.String())
+		}
 	}
 }
 

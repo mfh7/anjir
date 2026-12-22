@@ -160,7 +160,7 @@ Commands:
                              --approval records the user's decision D-n that names the head sha, used once
   push ls [--json]           list the recorded pushes, oldest first (read-only; no approval is shown as -)
   status [--seat manager|architect]
-                             one seat's one-stop view (default manager): handoff, decisions, open tickets, seats,
+                             one seat's one-stop view (default: the seat of the current pane, else the manager): handoff, decisions, open tickets, seats,
                              occupancy, open questions
   wait T-n "<what I do when it ends>"   record that the manager waits for an open ticket (the watchdog then does not read the manager as idle)
   wait --until HH:MM "<reason>"   record that the manager waits on purpose until that time: the watchdog holds its manager nudges until then; after it, the watchdog types the reason into the manager pane once, when that pane next waits for input

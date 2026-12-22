@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -27,6 +28,29 @@ var statusRoles = []string{config.RoleManager, config.RoleArchitect}
 // writerTiers are the per-tier model overrides of the writer seat the Seats
 // section shows after its configured model.
 var writerTiers = []string{flow.TierOneShot, flow.TierReviewed, flow.TierSpec}
+
+// StatusDefaultSeat returns the seat whose recorded pane equals HERDR_PANE_ID:
+// "manager" or "architect". It returns "manager" when HERDR_PANE_ID is empty,
+// there is no ledger, or no seat records that pane. The ledger is opened
+// read-only and never created; a read error is returned with an empty seat.
+func (a *App) StatusDefaultSeat(repo string) (string, error) {
+	l, err := openTurnLedger(repo)
+	if err != nil {
+		return "", err
+	}
+	if l == nil {
+		return "manager", nil
+	}
+	defer l.Close()
+	seat, err := seatOfPane(l, os.Getenv("HERDR_PANE_ID"))
+	if err != nil {
+		return "", err
+	}
+	if seat == "" {
+		return "manager", nil
+	}
+	return seat, nil
+}
 
 // Status prints what a seat (manager or architect) needs to know in one place:
 // the block the SessionStart hook injects for that seat, then the Seats,
