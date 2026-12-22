@@ -7,8 +7,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/architect"
 	"github.com/mfh7/anjir/v2/internal/deliver"
@@ -47,17 +50,52 @@ func ArchitectPane(repo string) string {
 	return rememberedArchitectPane(repo)
 }
 
+// decisionOptionRE matches the single-letter option groups "(x)" in a question.
+var decisionOptionRE = regexp.MustCompile(`\(([a-zA-Z])\)`)
+
+// DecisionQuestionOptions returns the distinct lower-case option letters a
+// question shows, in order.
+func DecisionQuestionOptions(question string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, m := range decisionOptionRE.FindAllStringSubmatch(question, -1) {
+		if l := strings.ToLower(m[1]); !seen[l] {
+			seen[l] = true
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// DecisionQuestionShowsOption reports whether question shows option letter.
+func DecisionQuestionShowsOption(question, letter string) bool {
+	return slices.Contains(DecisionQuestionOptions(question), letter)
+}
+
+// DecisionOptionLetter returns the single letter a-z in s after trimming
+// spaces and punctuation and lower-casing it.
+func DecisionOptionLetter(s string) (string, bool) {
+	n := strings.ToLower(strings.TrimSpace(strings.TrimFunc(strings.TrimSpace(s), unicode.IsPunct)))
+	return n, len(n) == 1 && n[0] >= 'a' && n[0] <= 'z'
+}
+
 // AddOpenDecision records a question with no answer yet and returns its id.
 // It then sends one desktop notification to the user and one line to the
 // architect pane, both best effort: no pane, a failed send
 // or a timeout never fails the command.
 func (a *App) AddOpenDecision(repo, question, why string) (int64, error) {
+	return a.AddOpenDecisionWithOption(repo, question, why, "")
+}
+
+// AddOpenDecisionWithOption is AddOpenDecision with the letter of the yes
+// option stored with the question; an empty yesOption stores nothing.
+func (a *App) AddOpenDecisionWithOption(repo, question, why, yesOption string) (int64, error) {
 	l, err := ledgerFor(repo)
 	if err != nil {
 		return 0, err
 	}
 	defer l.Close()
-	return a.openDecisionIn(repo, l, question, why)
+	return a.openDecisionIn(repo, l, question, why, yesOption)
 }
 
 // decisionTaskKey is the ledger setting that links an open decision to the
@@ -72,6 +110,12 @@ func decisionTaskKey(id int64) string {
 // written after the decision and its notices; a failed write leaves the
 // decision open and unlinked, and the error says so.
 func (a *App) AddOpenDecisionForTask(repo, question, why, task string) (int64, error) {
+	return a.AddOpenDecisionForTaskWithOption(repo, question, why, task, "")
+}
+
+// AddOpenDecisionForTaskWithOption is AddOpenDecisionForTask with the letter of
+// the yes option stored with the question.
+func (a *App) AddOpenDecisionForTaskWithOption(repo, question, why, task, yesOption string) (int64, error) {
 	l, err := ledgerFor(repo)
 	if err != nil {
 		return 0, err
@@ -87,7 +131,7 @@ func (a *App) AddOpenDecisionForTask(repo, question, why, task string) (int64, e
 	if t.Status != "stopped" {
 		return 0, fmt.Errorf("--task %s: the task is %s, not stopped", task, t.Status)
 	}
-	id, err := a.openDecisionIn(repo, l, question, why)
+	id, err := a.openDecisionIn(repo, l, question, why, yesOption)
 	if err != nil {
 		return 0, err
 	}
@@ -101,8 +145,8 @@ func (a *App) AddOpenDecisionForTask(repo, question, why, task string) (int64, e
 // its two notices: one desktop notification to the user and one line to the
 // architect pane. Both are best effort: no pane, a failed send or a timeout
 // never fails the command.
-func (a *App) openDecisionIn(repo string, l *ledger.Ledger, question, why string) (int64, error) {
-	id, err := l.AddOpenDecision(question, why)
+func (a *App) openDecisionIn(repo string, l *ledger.Ledger, question, why, yesOption string) (int64, error) {
+	id, err := l.AddOpenDecisionOption(question, why, yesOption)
 	if err != nil {
 		return 0, err
 	}
@@ -124,18 +168,95 @@ func (a *App) openDecisionIn(repo string, l *ledger.Ledger, question, why string
 // AnswerDecision fills the answer of the open decision id. The ledger refuses a
 // decision that does not exist or is already answered.
 func (a *App) AnswerDecision(repo string, id int64, answer, by string) error {
+	return a.AnswerDecisionWithOption(repo, id, answer, by, "")
+}
+
+// AnswerDecisionWithOption answers the open decision id and records the chosen
+// option letter. A lettered question needs the answer as one shown letter or
+// option with a shown letter; an unlettered decision refuses option.
+func (a *App) AnswerDecisionWithOption(repo string, id int64, answer, by, option string) error {
 	l, err := ledgerFor(repo)
 	if err != nil {
 		return err
 	}
 	defer l.Close()
-	return l.AnswerDecision(id, answer, by)
+	decisions, err := l.Decisions()
+	if err != nil {
+		return err
+	}
+	var d *ledger.Decision
+	for i := range decisions {
+		if decisions[i].ID == id {
+			d = &decisions[i]
+		}
+	}
+	if d == nil {
+		return fmt.Errorf("decision D-%d does not exist", id)
+	}
+	yes, stored, err := l.Setting(ledger.YesOptionKey(id))
+	if err != nil {
+		return err
+	}
+	if !stored || yes == "" {
+		if option != "" {
+			return fmt.Errorf("D-%d asks no lettered options", id)
+		}
+		return l.AnswerDecisionOption(id, answer, by, "")
+	}
+	if !d.Open {
+		return l.AnswerDecisionOption(id, answer, by, "")
+	}
+	options := DecisionQuestionOptions(d.Question)
+	shown := func(l string) bool { return slices.Contains(options, l) }
+	if len(options) == 0 {
+		options, shown = []string{yes}, func(l string) bool { return l == yes }
+	}
+	refuse := func(msg string) error {
+		return fmt.Errorf("%s; options: %s; record the choice with anjir2 decision answer D-%d \"<answer>\" --by user --option x", msg, strings.Join(options, ", "), id)
+	}
+	letter := ""
+	var ok bool
+	if option != "" {
+		if letter, ok = DecisionOptionLetter(option); !ok {
+			return fmt.Errorf("--option must be a single letter a-z, got %q", option)
+		}
+		if bare, ok := DecisionOptionLetter(answer); ok && bare != letter {
+			return fmt.Errorf("D-%d: the answer is option %s, not --option %s; nothing is recorded", id, bare, letter)
+		}
+	} else if letter, ok = DecisionOptionLetter(answer); !ok {
+		return refuse(fmt.Sprintf("D-%d: the answer %q is not an option letter", id, answer))
+	}
+	if !shown(letter) {
+		return refuse(fmt.Sprintf("D-%d shows no option %s", id, letter))
+	}
+	return l.AnswerDecisionOption(id, answer, by, letter)
+}
+
+// CheckQuotaYesMark refuses --quota-yes on a lettered decision; the mark serves
+// only an old decision that stores no yes option.
+func (a *App) CheckQuotaYesMark(repo string, id int64) error {
+	l, err := ledgerFor(repo)
+	if err != nil {
+		return err
+	}
+	defer l.Close()
+	v, ok, err := l.Setting(ledger.YesOptionKey(id))
+	if err != nil {
+		return err
+	}
+	if ok && v != "" {
+		return fmt.Errorf("D-%d stores option letters; record the letter with --option, not --quota-yes", id)
+	}
+	return nil
 }
 
 // MarkQuotaYes records that the user's answer to decision id is a yes, so the
 // quota, fix and size gates admit it whatever its first word (D-391). Only an
 // answered decision of the user can be marked; a second mark changes nothing.
 func (a *App) MarkQuotaYes(repo string, id int64) error {
+	if err := a.CheckQuotaYesMark(repo, id); err != nil {
+		return err
+	}
 	l, err := ledgerFor(repo)
 	if err != nil {
 		return err
@@ -234,6 +355,51 @@ func QuotaYesMarks(repo string, decisions []ledger.Decision) (map[int64]bool, er
 	return marks, nil
 }
 
+// DecisionOptionLetters returns the stored yes option and recorded choice of
+// the answered decisions, by id, read in chunks of quotaYesMarkChunk.
+func DecisionOptionLetters(repo string, decisions []ledger.Decision) (map[int64]string, map[int64]string, error) {
+	yesOptions, choices := map[int64]string{}, map[int64]string{}
+	ids, isYes := map[string]int64{}, map[string]bool{}
+	var keys []string
+	for _, d := range decisions {
+		if d.Open {
+			continue
+		}
+		keys = append(keys, ledger.YesOptionKey(d.ID), ledger.ChoiceKey(d.ID))
+		ids[ledger.YesOptionKey(d.ID)], isYes[ledger.YesOptionKey(d.ID)] = d.ID, true
+		ids[ledger.ChoiceKey(d.ID)], isYes[ledger.ChoiceKey(d.ID)] = d.ID, false
+	}
+	if len(keys) == 0 {
+		return yesOptions, choices, nil
+	}
+	path := filepath.Join(repo, ledgerPath)
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		return yesOptions, choices, nil
+	}
+	l, err := ledger.OpenReadOnly(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer l.Close()
+	for start := 0; start < len(keys); start += quotaYesMarkChunk {
+		end := min(start+quotaYesMarkChunk, len(keys))
+		values, err := l.Settings(keys[start:end]...)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, k := range keys[start:end] {
+			if v := values[k]; v != "" {
+				if isYes[k] {
+					yesOptions[ids[k]] = v
+				} else {
+					choices[ids[k]] = v
+				}
+			}
+		}
+	}
+	return yesOptions, choices, nil
+}
+
 // DecisionBlocks returns the text `anjir2 decision ls` prints for decisions:
 // a block per decision (an open one shows OPEN in place of the answer), oldest first, with a blank line between blocks. It
 // returns "" for no decisions; the caller says so in its own words. The
@@ -246,6 +412,12 @@ func DecisionBlocks(decisions []ledger.Decision) string {
 // "  quota-yes: yes" line after the answer of each decision whose id is in
 // quotaYes. Unmarked decisions print exactly as DecisionBlocks prints them.
 func DecisionBlocksWithMarks(decisions []ledger.Decision, quotaYes map[int64]bool) string {
+	return DecisionBlocksForListing(decisions, quotaYes, nil, nil)
+}
+
+// DecisionBlocksForListing is DecisionBlocksWithMarks plus the yes-option and
+// chosen option lines of a lettered answered decision.
+func DecisionBlocksForListing(decisions []ledger.Decision, quotaYes map[int64]bool, yesOptions, choices map[int64]string) string {
 	var b strings.Builder
 	for i, x := range decisions {
 		if i > 0 {
@@ -265,6 +437,12 @@ func DecisionBlocksWithMarks(decisions []ledger.Decision, quotaYes map[int64]boo
 		fmt.Fprintln(&b, indentLines(x.Answer))
 		if x.DecidedBy == "user" && quotaYes[x.ID] {
 			fmt.Fprintln(&b, "  quota-yes: yes")
+		}
+		if v := yesOptions[x.ID]; v != "" {
+			fmt.Fprintf(&b, "  yes-option: %s\n", v)
+		}
+		if v := choices[x.ID]; v != "" {
+			fmt.Fprintf(&b, "  option: %s\n", v)
 		}
 		if x.Why != "" {
 			fmt.Fprintln(&b, indentLines(x.Why))

@@ -50,13 +50,16 @@ func queueRows(t *testing.T, l *ledger.Ledger, n int) []int64 {
 	return ids
 }
 
-// retireDecision records an answered retire question and returns its "D-n"
-// form.
-func retireDecision(t *testing.T, l *ledger.Ledger, answer, by string) string {
+// retireDecision records an answered lettered retire question with yes option
+// a and returns its "D-n" form.
+func retireDecision(t *testing.T, l *ledger.Ledger, answer, by, choice string) string {
 	t.Helper()
-	id, err := l.AddDecision("retire the stale queue rows?", answer, by, "")
+	id, err := l.AddOpenDecisionOption("retire the stale queue rows? (a) yes, (b) no", "", "a")
 	if err != nil {
-		t.Fatalf("AddDecision: %v", err)
+		t.Fatalf("AddOpenDecisionOption: %v", err)
+	}
+	if err := l.AnswerDecisionOption(id, answer, by, choice); err != nil {
+		t.Fatalf("AnswerDecisionOption: %v", err)
 	}
 	return fmt.Sprintf("D-%d", id)
 }
@@ -110,11 +113,18 @@ func TestQueueRetireDecisionChecks(t *testing.T) {
 			return fmt.Sprintf("D-%d", id)
 		}, "is not answered yet"},
 		{"architect", func(t *testing.T, l *ledger.Ledger) string {
-			return retireDecision(t, l, "yes", "architect")
+			return retireDecision(t, l, "yes", "architect", "a")
 		}, "answered by architect"},
 		{"no", func(t *testing.T, l *ledger.Ledger) string {
-			return retireDecision(t, l, "no", "user")
+			return retireDecision(t, l, "no", "user", "b")
 		}, "is not a yes"},
+		{"unlettered words", func(t *testing.T, l *ledger.Ledger) string {
+			id, err := l.AddDecision("retire the stale queue rows?", "ok, tapi jangan dulu", "user", "")
+			if err != nil {
+				t.Fatalf("AddDecision: %v", err)
+			}
+			return fmt.Sprintf("D-%d", id)
+		}, "stores no yes option"},
 	}
 	for _, tc := range refusals {
 		for _, dryRun := range []bool{false, true} {
@@ -137,16 +147,16 @@ func TestQueueRetireDecisionChecks(t *testing.T) {
 			})
 		}
 	}
-	passes := []struct{ name, answer, by string }{
-		{"user yes", "ya", "user"},
-		{"delegate yes", "yes", "delegate"},
+	passes := []struct{ name, answer, by, choice string }{
+		{"user yes", "a", "user", "a"},
+		{"delegate yes", "yes", "delegate", "a"},
 	}
 	for _, tc := range passes {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := initRepo(t)
 			l := mustLedger(t, repo)
 			queueRows(t, l, 1)
-			decision := retireDecision(t, l, tc.answer, tc.by)
+			decision := retireDecision(t, l, tc.answer, tc.by, tc.choice)
 			var out bytes.Buffer
 			if err := New(Opts{}).QueueRetire(repo, 1, 1, "stale after restart", decision, false, &out); err != nil {
 				t.Fatalf("QueueRetire: %v", err)
@@ -167,7 +177,7 @@ func TestQueueRetireRefusesWhileWatchdogRuns(t *testing.T) {
 	repo := initRepo(t)
 	l := mustLedger(t, repo)
 	queueRows(t, l, 2)
-	decision := retireDecision(t, l, "ya", "user")
+	decision := retireDecision(t, l, "ya", "user", "a")
 	ok, err := l.Claim("watchdog.lock", "4242:t", time.Hour)
 	if err != nil || !ok {
 		t.Fatalf("claim watchdog.lock = %v, %v; want true", ok, err)
@@ -225,7 +235,7 @@ func TestQueueRetireMissingLedger(t *testing.T) {
 func TestQueueRetireEscapesText(t *testing.T) {
 	repo := initRepo(t)
 	l := mustLedger(t, repo)
-	decision := retireDecision(t, l, "ya", "user")
+	decision := retireDecision(t, l, "ya", "user", "a")
 	text := "first\x1b[2Jsecond\nthird"
 	if err := l.EnqueuePaneMessage("p", "manager", text, time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatalf("enqueue: %v", err)
@@ -260,7 +270,7 @@ func TestQueueRetirePrintsRows(t *testing.T) {
 	if _, _, err := l.RetirePaneMessages(ids[1], ids[1], "earlier retire", "D-1", at, false); err != nil {
 		t.Fatalf("retire row 2 first: %v", err)
 	}
-	decision := retireDecision(t, l, "ya", "user")
+	decision := retireDecision(t, l, "ya", "user", "a")
 	from, to := ids[0], ids[3]
 	rangeText := fmt.Sprintf("in %d-%d", from, to)
 	pending := []string{"delivered", "retired", "pending", "pending"}

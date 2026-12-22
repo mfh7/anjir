@@ -60,7 +60,12 @@ func (a *App) checkSizeOK(l *ledger.Ledger, prefix, cmd string, byArchitect bool
 		return 0, fmt.Errorf("%s: --size-ok D-%d was answered by %s; going over the ticket cap needs the user's or a delegate's answer", cmd, id, d.DecidedBy)
 	case !strings.HasPrefix(d.Question, prefix):
 		return 0, fmt.Errorf("%s: --size-ok D-%d is not the size question of this %s", cmd, id, cmd)
-	case !quotaYes(d.Answer):
+	}
+	optionStored, err := checkDecisionOption(l, d, cmd, "--size-ok")
+	if err != nil {
+		return 0, err
+	}
+	if !optionStored && !quotaYes(d.Answer) {
 		accepted, err := quotaYesAccepted(l, d)
 		if err != nil {
 			return 0, err

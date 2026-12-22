@@ -187,11 +187,11 @@ func TestUsageNamesStopGoneClient(t *testing.T) {
 // TestUsageNamesQuotaYesAllGates: the decision answer help line and the
 // --quota-yes flag description name every gate the mark applies to.
 func TestUsageNamesQuotaYesAllGates(t *testing.T) {
-	const line = `  decision answer D-n "<answer>" --by user|architect|delegate [--quota-yes]   answer an open decision; --quota-yes marks the user's answer as a yes for --quota-ok, --fix-ok and --size-ok`
+	const line = `  decision answer D-n "<answer>" --by user|architect|delegate [--quota-yes] [--option x]   answer an open decision; --option records the letter of a lettered question's option chosen; --quota-yes marks the user's answer as a yes for --quota-ok, --fix-ok and --size-ok`
 	if !strings.Contains(usage, line) {
 		t.Errorf("usage lacks the decision answer help line %q:\n%s", line, usage)
 	}
-	const flag = "mark the user's answer as a yes for --quota-ok, --fix-ok and --size-ok"
+	const flag = "mark the user's answer as a yes for --quota-ok, --fix-ok and --size-ok (an old decision that stores no option)"
 	if quotaYesFlagUsage != flag {
 		t.Errorf("quotaYesFlagUsage = %q, want %q", quotaYesFlagUsage, flag)
 	}

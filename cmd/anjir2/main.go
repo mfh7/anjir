@@ -148,8 +148,8 @@ Commands:
   dashboard [--compact | --full]   the quota of every machine lane, live: q or Ctrl-C quits, r reads now (at most once a minute), a read every 5 minutes
   quota [--machine]          per provider and credential source: the quota read from the provider; --machine prints anjir v1's capacity.sh lines and exits 3 when a line is not ok
   decision add "<question>" "<answer>" --by user|architect|delegate [--why "..."]   record a project decision
-  decision add "<question>" --open [--why "..."] [--task T-n]   record a question with no answer yet; --task names the stopped task that waits for it
-  decision answer D-n "<answer>" --by user|architect|delegate [--quota-yes]   answer an open decision; --quota-yes marks the user's answer as a yes for --quota-ok, --fix-ok and --size-ok
+  decision add "<question>" --open [--yes-option x] [--why "..."] [--task T-n]   record a question with no answer yet; --yes-option names the letter that means yes; --task names the stopped task that waits for it
+  decision answer D-n "<answer>" --by user|architect|delegate [--quota-yes] [--option x]   answer an open decision; --option records the letter of a lettered question's option chosen; --quota-yes marks the user's answer as a yes for --quota-ok, --fix-ok and --size-ok
   decision ls [--open] [--json]   list the recorded decisions, oldest first (open ones show OPEN)
   rule add|change|lock|retire|ls|record   the user's rules in ~/.anjir2/rules.toml and their history
                              (add --words "<text>" | --words-file <path>; lock --off unlocks; ls --json)

@@ -23,7 +23,7 @@ const quotaQuestionLanes = 5
 
 // quotaQuestionWhy is the why text of a quota question: the user's rule, so an
 // answer read later still knows what it settled.
-const quotaQuestionWhy = "D-391: a lane under its quota ask line runs only on the user's answer; answer yes or no, then run again with --quota-ok D-n (D-661 U2 a)"
+const quotaQuestionWhy = "D-391: a lane under its quota ask line runs only on the user's answer; answer (a) or (b), then run again with --quota-ok D-n (D-661 U2 a)"
 
 // quotaOKKey is the ledger setting that marks a decision as used: one answer
 // lets one run go under its ask line.
@@ -105,6 +105,32 @@ func quotaYesAccepted(l *ledger.Ledger, d *ledger.Decision) (bool, error) {
 	return ok && v == "user", nil
 }
 
+// checkDecisionOption runs the shared lettered check of a decision with a
+// stored yes option: it passes iff the recorded choice equals the yes option, and
+// a stored yes option with no recorded choice is refused. stored reports whether
+// the decision has a stored yes option; when it does not, the gate keeps its
+// legacy word path. cmd and flag name the gate in every refusal.
+func checkDecisionOption(l *ledger.Ledger, d *ledger.Decision, cmd, flag string) (stored bool, err error) {
+	yesOption, ok, err := l.Setting(ledger.YesOptionKey(d.ID))
+	if err != nil {
+		return false, err
+	}
+	if !ok || yesOption == "" {
+		return false, nil
+	}
+	choice, _, err := l.Setting(ledger.ChoiceKey(d.ID))
+	if err != nil {
+		return true, err
+	}
+	if choice == "" {
+		return true, fmt.Errorf("%s: %s D-%d was answered without an option letter; ask again with anjir2 decision add \"%s\" --open --yes-option %s", cmd, flag, d.ID, d.Question, yesOption)
+	}
+	if choice != yesOption {
+		return true, fmt.Errorf("%s: %s D-%d is not a yes: the answer chose option %s; option %s is the yes option", cmd, flag, d.ID, choice, yesOption)
+	}
+	return true, nil
+}
+
 // checkQuotaOKAs is checkQuotaOK for one command: cmd names the command in
 // every refusal, so a refused continue does not read as a refused run.
 func (a *App) checkQuotaOKAs(l *ledger.Ledger, prefix, cmd string) (int64, error) {
@@ -135,7 +161,11 @@ func (a *App) checkQuotaOKAs(l *ledger.Ledger, prefix, cmd string) (int64, error
 	case !strings.HasPrefix(d.Question, prefix):
 		return 0, fmt.Errorf("%s: --quota-ok D-%d is not the quota question of this %s", cmd, id, cmd)
 	}
-	if !quotaYes(d.Answer) {
+	optionStored, err := checkDecisionOption(l, d, cmd, "--quota-ok")
+	if err != nil {
+		return 0, err
+	}
+	if !optionStored && !quotaYes(d.Answer) {
 		_, marked, err := l.Setting(quotaYesKey(id))
 		if err != nil {
 			return 0, err
@@ -202,13 +232,13 @@ func (a *App) openQuotaDecision(repo string, l *ledger.Ledger, prefix string, la
 			return d.ID, nil
 		}
 	}
-	return a.openDecisionIn(repo, l, quotaQuestion(prefix, lanes), quotaQuestionWhy)
+	return a.openDecisionIn(repo, l, quotaQuestion(prefix, lanes), quotaQuestionWhy, "a")
 }
 
 // quotaQuestion is the question that names the lanes a pick passed over: at
 // most five of them, then the count of the rest, within the ledger's limit.
 func quotaQuestion(prefix string, lanes []quota.Under) string {
-	const tail = ": launch it anyway?"
+	const tail = ": launch it anyway? (a) yes, (b) no"
 	parts := make([]string, len(lanes))
 	for i, u := range lanes {
 		parts[i] = quotaLaneLine(u)

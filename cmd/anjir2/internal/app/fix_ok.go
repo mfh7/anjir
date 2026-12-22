@@ -54,7 +54,12 @@ func (a *App) checkFixOK(l *ledger.Ledger, id string) (string, error) {
 		return "", fmt.Errorf("continue: --fix-ok D-%d was answered by %s; a fix round after a blocking verification needs the user's or a delegate's answer", n, d.DecidedBy)
 	case !strings.HasPrefix(d.Question, question):
 		return "", fmt.Errorf("continue: --fix-ok D-%d is not the question %s", n, question)
-	case !quotaYes(d.Answer):
+	}
+	optionStored, err := checkDecisionOption(l, d, "continue", "--fix-ok")
+	if err != nil {
+		return "", err
+	}
+	if !optionStored && !quotaYes(d.Answer) {
 		accepted, err := quotaYesAccepted(l, d)
 		if err != nil {
 			return "", err

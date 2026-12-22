@@ -78,8 +78,8 @@ func (a *App) QueueRetire(repo string, from, to int64, reason, decision string, 
 }
 
 // checkRetireDecision refuses a decision that does not allow the retirement:
-// it must be an answered decision of the user or a delegate whose answer is a
-// yes.
+// it must be an answered decision of the user or a delegate that stores a yes
+// option and whose recorded choice is that option.
 func checkRetireDecision(l *ledger.Ledger, decision string) error {
 	id, err := ParseDecisionID(decision)
 	if err != nil {
@@ -102,8 +102,13 @@ func checkRetireDecision(l *ledger.Ledger, decision string) error {
 		return fmt.Errorf("queue retire: decision D-%d is not answered yet", id)
 	case d.DecidedBy != "user" && d.DecidedBy != "delegate":
 		return fmt.Errorf("queue retire: decision D-%d was answered by %s; retiring queue rows needs the user's or a delegate's answer", id, d.DecidedBy)
-	case !quotaYes(d.Answer):
-		return fmt.Errorf("queue retire: decision D-%d is not a yes: %q", id, d.Answer)
+	}
+	stored, err := checkDecisionOption(l, d, "queue retire", "--decision")
+	if err != nil {
+		return err
+	}
+	if !stored {
+		return fmt.Errorf("queue retire: decision D-%d stores no yes option; ask again with anjir2 decision add \"<question with (a) and (b)>\" --open --yes-option a", id)
 	}
 	return nil
 }

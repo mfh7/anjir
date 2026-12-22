@@ -138,7 +138,7 @@ func TestDecisionAddOpenTask(t *testing.T) {
 	if !strings.Contains(usageDecisionAdd, "[--task T-n]") {
 		t.Errorf("usageDecisionAdd lacks [--task T-n]: %s", usageDecisionAdd)
 	}
-	if want := `decision add "<question>" --open [--why "..."] [--task T-n]`; !strings.Contains(usage, want) {
+	if want := `decision add "<question>" --open [--yes-option x] [--why "..."] [--task T-n]`; !strings.Contains(usage, want) {
 		t.Errorf("usage lacks %q", want)
 	}
 }
