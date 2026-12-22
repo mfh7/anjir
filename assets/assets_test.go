@@ -332,4 +332,12 @@ func TestPiReceiverIsEmbedded(t *testing.T) {
 	if !strings.HasSuffix(text, "\n") {
 		t.Error("PiReceiver does not end with a newline")
 	}
+	for _, want := range []string{
+		`pi.on("ui_prompt_start"`, `emit("herdr:blocked", { active: true, label: event.title })`,
+		`pi.on("ui_prompt_end"`, `emit("herdr:blocked", { active: false })`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("PiReceiver does not report a Pi dialog to herdr: no %s", want)
+		}
+	}
 }

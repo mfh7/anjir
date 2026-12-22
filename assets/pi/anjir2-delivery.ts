@@ -948,4 +948,12 @@ export default function (pi: ExtensionAPI, options: ReceiverOptions = {}): void 
   pi.on("session_shutdown", async () => {
     await receiver.stop();
   });
+  // Pi fires these around every ctx.ui dialog. herdr's own Pi extension reports
+  // the pane as blocked only on herdr:blocked, and herdr reads no Pi screen.
+  pi.on("ui_prompt_start", (event) => {
+    pi.events.emit("herdr:blocked", { active: true, label: event.title });
+  });
+  pi.on("ui_prompt_end", () => {
+    pi.events.emit("herdr:blocked", { active: false });
+  });
 }

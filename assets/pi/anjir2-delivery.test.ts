@@ -54,6 +54,9 @@ class FakePi {
   /** How long the idle branch takes to emit, so a test can look before it does. */
   idleDelayMs = 0;
   queued: any[] = [];
+  /** What the extension put on Pi's shared event bus, in order. */
+  bus: Array<[string, any]> = [];
+  events = { emit: (channel: string, data: any) => void this.bus.push([channel, data]) };
 
   on(event: string, handler: (event: any, ctx: any) => unknown): () => void {
     const list = this.handlers.get(event) ?? [];
@@ -873,6 +876,15 @@ test("the observation deadline closes the connection without an ack", async () =
   } finally {
     await h.cleanup();
   }
+});
+
+test("a Pi dialog is reported to herdr as blocked until it closes", async () => {
+  const pi = new FakePi();
+  anjir2Delivery(pi as never);
+  await pi.emit("ui_prompt_start", { type: "ui_prompt_start", reason: "ui_prompt", kind: "confirm", title: "Deploy?" });
+  assert.deepEqual(pi.bus, [["herdr:blocked", { active: true, label: "Deploy?" }]]);
+  await pi.emit("ui_prompt_end", { type: "ui_prompt_end", reason: "ui_prompt", kind: "confirm", title: "Deploy?" });
+  assert.deepEqual(pi.bus.slice(1), [["herdr:blocked", { active: false }]]);
 });
 
 test("the extension entry wires session_start, message_start and session_shutdown", async () => {
