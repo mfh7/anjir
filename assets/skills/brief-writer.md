@@ -32,7 +32,7 @@ A new brief answers the questions of the brief round and names every file, comma
 
 ## Size
 
-Every brief carries `## Size`, with its first non-blank line `Estimate: N changed lines (code C, tests T)`, at most the project's `[size] max_changed_lines` (default 600). Estimate test lines at the test-to-code ratio of the project's recent landed tickets. Count generated and lockfile churn in the estimate, from a scratch dry-run or a prior measured diff. When the ticket cap is enabled, split the ticket at brief time if the estimate exceeds about half the cap. Name the project's `[size] exclude` path globs as the way to keep a repository's generated files out of the count.
+Every brief carries `## Size`, with its first non-blank line `Estimate: N changed lines (code C, tests T)`, at most the project's `[size] max_changed_lines` (default 600) unless a yes for `--size-ok` covers it. Estimate test lines at the test-to-code ratio of the project's recent landed tickets. Count generated and lockfile churn in the estimate, from a scratch dry-run or a prior measured diff. When the ticket cap is enabled, split the ticket at brief time if it holds more than one separately testable behaviour, whatever its size, or if its non-test lines, generated and lockfile churn included, exceed half the cap. Test lines do not count toward that half, but the total estimate includes them: a total over the cap is decided before the launch, by a split or by a yes for `--size-ok`. Name the project's `[size] exclude` path globs as the way to keep a repository's generated files out of the count.
 
 ## The launch line
 
