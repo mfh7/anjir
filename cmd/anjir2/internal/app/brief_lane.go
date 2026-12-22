@@ -301,14 +301,15 @@ func briefSkip(l *ledger.Ledger, worker flow.Lane) (skippedLane, error) {
 }
 
 // briefAlts are the brief round's alternatives: the seat's filtered order
-// entries, in order, without the lane's model. An entry whose own login was
-// refused (quota.Refused, read with home) is dropped with one line, so the
-// round never moves to it.
+// entries, in order, without the lane itself. The same model on another
+// harness stays: it can be another account with its own quota. An entry whose
+// own login was refused (quota.Refused, read with home) is dropped with one
+// line, so the round never moves to it.
 func (a *App) briefAlts(ctx context.Context, p config.Project, order []config.Lane, lane flow.Lane, home string) []flow.Lane {
 	var alts []flow.Lane
 	for _, c := range order {
 		alt := flow.Lane{Harness: c.Harness, Model: c.Model, Effort: c.Effort}
-		if lanekeys.SameModel(lane, alt) {
+		if laneID(lane) == laneID(alt) {
 			continue
 		}
 		verdict, _, readErr := quota.Judge(ctx, a.laneReader(p, home), config.Lane{Harness: c.Harness, Model: c.Model, Effort: c.Effort})

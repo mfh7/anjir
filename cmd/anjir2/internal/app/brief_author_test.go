@@ -50,6 +50,26 @@ func TestBriefRoundSkipsAuthorModel(t *testing.T) {
 	}
 }
 
+// TestBriefAltsKeepSameModelOnAnotherHarness: a lane with the chosen lane's
+// model on another harness stays an alternative; only the chosen lane is left out.
+func TestBriefAltsKeepSameModelOnAnotherHarness(t *testing.T) {
+	a, l, _ := orderEnv(t, []string{"pi", "codex", "claude"}, nil, map[string]string{briefAuthorKey: "opus"})
+	const model = "openai/gpt-6.2-sol"
+	p := config.Project{TestCmd: "true", Seats: map[string]config.SeatOverride{"brief-reviewer": {Lanes: []config.SeatLane{
+		{Harness: "codex", Model: model}, {Harness: "pi", Model: model}, {Harness: "claude", Model: "opus"},
+	}}}}
+	got, err := a.briefLane(context.Background(), l, p, flow.Request{Title: "T", Prompt: "work", Harness: "pi", Model: "w1"})
+	if err != nil {
+		t.Fatalf("briefLane: %v", err)
+	}
+	if name := laneName(got.BriefReviewer); name != "codex/"+model {
+		t.Errorf("BriefReviewer = %s, want codex/%s", name, model)
+	}
+	if want := []flow.Lane{{Harness: "pi", Model: model}}; !slices.Equal(got.BriefAlts, want) {
+		t.Errorf("BriefAlts = %+v, want %+v", got.BriefAlts, want)
+	}
+}
+
 // TestBriefRoundAuthorRefusals: every refusal of a brief lane on the author's
 // model names the author's model and its setting: the seat's own lane (stderr,
 // no reviewer), a one-shot run's --reviewer-* flags, and a continue's flags.
