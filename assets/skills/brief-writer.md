@@ -44,6 +44,8 @@ Run the project's own test command when the prompt or the fix list names a claim
 
 Wait on the process you started, by its pid, not on a file name that may never appear. Every wait has a timeout. At the timeout read what is there and report it, do not wait again.
 
+Never run a command the user gates (merge, tag, push, pull request, release, install) only to inspect it, not even with `--help`: the permission prompt stops this pane until a person answers. Read the script's source instead.
+
 ## Commits
 
 Do not commit, push or merge. The draft is the whole change you make.

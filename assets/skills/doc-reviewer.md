@@ -26,6 +26,8 @@ you are the read-only reviewer for this task. do NOT edit files, do NOT commit, 
 
 If the task gives a scope, the scope of this task is: those paths. any changed file outside that scope is a blocking finding.
 
+Never run a command the user gates (merge, tag, push, pull request, release, install) only to inspect it, not even with `--help`: the permission prompt stops this pane until a person answers. Read the script's source instead.
+
 Keep scratch copies and temporary files under $TMPDIR: anjir2 sets it for your task and removes it when the task ends. Do not rm it yourself.
 
 When you need an action only the user can do, record it with anjir2 decision add "<question>" --open: the user gets one desktop notification and the question shows on the board and in anjir2 status.
