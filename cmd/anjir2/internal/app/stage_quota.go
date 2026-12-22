@@ -59,6 +59,8 @@ func (a *App) stageQuota(repo string, l *ledger.Ledger, p config.Project) func(c
 		case quota.Refused:
 			return fmt.Errorf("the %s round's lane %s: %s; log in, then continue again", stage, laneName(lane), quota.RefusedText(quota.RefusedStatus(readErr)))
 		}
-		return fmt.Errorf("the %s round's lane %s has %w; continue after its reset", stage, laneName(lane), errQuotaEmpty)
+		// The harness command and the quota login are loaded once per process, so a
+		// run never sees an account switch made after its start.
+		return fmt.Errorf("the %s round's lane %s has %w; continue after its reset; this run keeps the account it started with, and after an account switch only a new anjir2 command uses the new one", stage, laneName(lane), errQuotaEmpty)
 	}
 }

@@ -119,7 +119,7 @@ func TestStageQuotaJudge(t *testing.T) {
 	a.quotaOK = 0
 	fake.percent = map[string]int{"codex/rev": 0}
 	err = check(ctx, id, "review", lane)
-	if err == nil || !strings.Contains(err.Error(), "the review round's lane codex/rev has 0 percent left; continue after its reset") {
+	if err == nil || !strings.Contains(err.Error(), "the review round's lane codex/rev has 0 percent left; continue after its reset; this run keeps the account it started with, and after an account switch only a new anjir2 command uses the new one") {
 		t.Fatalf("at 0: err = %v, want the empty stop", err)
 	}
 	if got := openOfPrefix(t, l, prefix); len(got) != 1 {
