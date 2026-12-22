@@ -517,6 +517,13 @@ In `.anjir2/project.toml`, `[size] max_changed_lines` caps the changed lines in 
 `max_package_lines` sets the package source line limit (default 400). `brief check` warns about packages over it.
 Set either limit to `0` to turn it off. `exclude` lists path patterns that neither limit counts.
 
+With the task limit on, split a brief when you write it if it holds more than one separately testable behaviour,
+whatever its size, or if its non-test lines, generated and lockfile churn included, exceed half the limit. Test lines
+do not count toward that half, but the total estimate includes them, and the limit itself still counts code and tests.
+This rule is guidance in the seat skills: no command enforces the half. Decide a total over the limit before the
+launch, by a split or by a yes for `--size-ok`, described next. A brief without a `## Size` section is refused either
+way.
+
 If a brief's estimate exceeds the task limit, `anjir2 run` refuses it before recording the task. To let one task
 exceed that limit, pass `--size-ok D-n` with an unused decision whose answer is yes, from the user or a delegate.
 With `architect_ok = true` under `[size]`, the architect can also give that answer. The question must start with
@@ -948,7 +955,10 @@ mode = "apply"
 ```
 
 `squash` is the default, used when `[land]` or its `mode` is absent: a task lands on the base branch as one squash
-commit, as described above. Any `mode` value other than `"squash"` or `"apply"` stops the config load with
+commit, as described above. In both modes, a task whose branch holds no change against its base stops with
+`empty diff: the worker changed no file` before it goes ready or lands. The stop leaves the cause unset and keeps the
+worktree. Merge and adopt tasks are exempt. If the diff cannot be read, the task stops with cause outside.
+Any `mode` value other than `"squash"` or `"apply"` stops the config load with
 `[land] mode in <path> must be "squash" or "apply", got "<value>"`.
 
 `merge_style` only affects merge tickets (see [Merge tickets](#merge-tickets)). `"merge"` is the default, used when the
@@ -1091,7 +1101,8 @@ you want to decide yourself when the work reaches the base branch. When the last
 check passes, the task records `ready: held <sha>, continue lands it as a squash commit`, takes the status `ready`,
 keeps its worktree, branch and scratch folder, and makes no commit on the base branch. The manager pane gets
 `anjir2: <id> ready (<tier>): <title>. It is held: anjir2 continue <id> lands it as a squash commit` (source:
-`cmd/anjir2/internal/app/notify.go:166-168`).
+`cmd/anjir2/internal/app/notify.go:166-168`). A new held run gets the same empty-diff check as any other task (see
+[Land modes](#land-modes)) before it goes ready; a continue of a task that is already held ready does not repeat it.
 
 **Land it.** `anjir2 continue <id>` lands a held task as one squash commit through the ordinary land path: the land
 lock, the checkout guard, the check that the branch tip is still the verified commit, and a new run of the project's
@@ -1506,6 +1517,13 @@ without a terminal, install writes no receiver; the skills it wrote before the q
 writes nothing. To add the receiver later, run `anjir2 install pi` in a terminal, answer `y`, then restart each Pi
 seat session.
 
+The receiver also tells herdr when Pi opens or closes a dialog, so that herdr reports the pane as blocked while the
+dialog is open. herdr does not read the screen of a Pi pane, so the rules for blocked panes (see **Stall threshold**
+and **Worker timeout** under [Watchdog and deciders](#watchdog-and-deciders)) cover a Pi seat only when both the
+receiver and herdr's own Pi integration (`herdr integration install pi`) are in place. They cover dialogs of Pi and
+its extensions, but not a question that a shell command prints inside a tool call. If an older receiver file is
+installed, run `anjir2 install pi`, answer `y` to replace it, then restart the Pi session.
+
 Install ends with two checks that only read and never write. The first is the Claude bypass mode. anjir2 starts
 Claude workers with `--dangerously-skip-permissions`, and Claude asks once per profile to accept that mode. When the
 profile's `settings.json` does not contain `"skipDangerousModePermissionPrompt": true` (a missing file counts as not
@@ -1517,8 +1535,9 @@ uses it. When the key is there, install prints nothing. A fresh Claude profile a
 repository: `Trust the whole repository: <main checkout>`. The watchdog answers a trust question only when it names
 the task's own worktree, so this one waits for you. Answer both questions before the first run: in the repository,
 run `<prefix>claude --dangerously-skip-permissions` once, answer yes to the trust question and then `Yes, I accept`,
-then `/exit`. Unanswered, they hold the first Claude pane until the worker timeout (`worker_timeout_minutes`, 30
-minutes by default) stops the task.
+then `/exit`. It is not verified whether herdr reports a pane that shows one of these questions as blocked. If it
+does, the first Claude pane waits until you answer, with no time limit. If it does not, the worker timeout
+(`worker_timeout_minutes`, 30 minutes by default) stops the task.
 When the file cannot be read or is not a JSON object, it
 prints `note: Claude bypass-mode acceptance not checked (<file>: <error>)`. The second check is herdr's agent
 integration, which lets `anjir2 say` find the session in a Claude or Pi pane. Install runs `herdr integration
@@ -1610,7 +1629,7 @@ user question, because nothing supplies user questions yet.
 
 **Mode:** Set with `anjir2 set watchdog off|dry-run|on` (default `on`), or pass `--no-watchdog` on `anjir2 run`. The setting is stored in the ledger, not in `.anjir2/project.toml`. A running watchdog keeps its mode until it exits; a changed setting applies only to newly started watchdogs. Automatic startup (when `on`) starts a detached watchdog in herdr runs; `--no-watchdog` or `off` disables it.
 
-**Stall threshold:** `stall_after_minutes = 10` (default, range 1-240) in `.anjir2/project.toml`. The same value is used by the live stall guard and the watchdog.
+**Stall threshold:** `stall_after_minutes = 10` (default, range 1-240) in `.anjir2/project.toml`. The same value is used by the live stall guard and the watchdog. When herdr reports a silent pane as blocked on a dialog, the live stall guard does not interrupt it for its silence and restarts the stall clock. A pane whose state cannot be read does not count as blocked. The watchdog still handles the dialog: it answers by rule or through the deciders, or escalates.
 
 **Disk floor:** `min_free_disk_gb = 5` (default, in GiB, range 0 to 1000; 0 turns the guard off) in
 `.anjir2/project.toml`. `anjir2 run` refuses to start while the worktrees dir or TMPDIR has less free space than that,
@@ -1632,6 +1651,13 @@ block. When a report wait runs out, the task stops with cause outside and keeps 
 can pick it up again (not for a spec-tier task); its pane closes unless `keep_panes = true`. `anjir2 run`,
 `anjir2 continue` and `anjir2 resume` read the value when they start, so a changed value does not reach a task that is
 already running. There is no per-user default: set the key in each repository that needs a different bound.
+
+Time a pane is blocked on a dialog does not count toward the timeout of a report wait. anjir2 reads the pane about
+every 30 seconds (every tenth of `stall_after_minutes` when that is shorter), and once more when the deadline has
+passed. The state found at a read counts for the whole time since the read before it, so the blocked time is an
+approximation. A state that cannot be read counts as working time. Blocked time has no upper limit: answer the
+dialog, or run `anjir2 stop T-n "<reason>"` and then `anjir2 close T-n "<reason>"`. The test command of a landing and
+of `anjir2 brief check` has no such allowance and keeps its plain bound.
 
 **Odd output:** The watchdog also looks at what a working pane shows, on run panes and on the manager and architect
 panes, and knows three kinds. `O1` degenerate output: the last 20 non-blank lines hold at most 2 distinct characters,

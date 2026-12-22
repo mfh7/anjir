@@ -597,13 +597,29 @@ A plain task is not checked at launch. The parser is
 `cmd/anjir2/internal/app/internal/briefcheck/size.go`; the checks are wired in
 `cmd/anjir2/internal/app/brief_check.go` and `cmd/anjir2/internal/app/run.go`.
 
+With the ticket cap enabled, the manager or the brief writer splits the ticket at brief time
+when it holds more than one separately testable behaviour, whatever its size, or when its
+non-test lines, generated and lockfile churn included, exceed half the cap. Test lines do not
+count toward that half, but the total estimate includes them, and the cap itself still counts
+code and tests. If the total is over the cap, the manager settles it before launching: split
+the ticket, or get a yes for `--size-ok` (below).
+This is guidance in the seat skills (`assets/skills/brief-writer.md`, `manager.md` and
+`architect.md`): no command enforces the half.
+
 After the writer, once the test and scope gate passes and before the first review (or,
 for a one-shot, before landing), the flow counts the real diff (`internal/flow/size.go`,
 `internal/flow/task.go`, `internal/flow/continue.go`). Over the cap, it stops with
-`size: N changed lines (code and tests) over the ticket cap M; split the ticket by testable behaviour`.
+`size: N changed lines (code and tests) over the ticket cap M: T in test files, O in other files; split the ticket by testable behaviour, or if it cannot be split, get a yes to a decision whose question starts with "size: continue T-n:" and run anjir2 continue T-n --size-ok D-n`.
 The stop leaves the cause unset and keeps the worktree for the split. A one-shot continued
 from its `tested` checkpoint is counted too. The flow does not count again after a review
 verdict. A failed or timed-out count is an outside stop; continuing retries the count.
+
+Before a task goes ready or lands, `emptyDiffCheck` (`internal/flow/task.go`) stops one whose
+branch holds no change against its base with `empty diff: the worker changed no file`. The
+stop leaves the cause unset and keeps the worktree. A merge or adopt task is exempt, and a
+failed diff read is an outside stop. A fresh held task runs the same check inside
+`heldLandStage` (`internal/flow/continue_held.go`) before it goes held-ready; a continue of a
+task already held-ready does not run it again.
 
 For a diff that cannot be split by testable behaviour, `anjir2 run --size-ok D-n`
 lets a brief's estimate exceed the cap and keeps the over-cap diff after the writer;
@@ -687,7 +703,7 @@ decider, then the user.
 
 **Mode and rollout:** The setting `watchdog` takes values `off` | `dry-run` | `on` (default `on`); the flag `--no-watchdog` on `anjir2 run` turns it off. `anjir2 run` starts the watchdog detached with its log in `~/.anjir/logs/watchdog-<hash>.log`, outside the repository. A changed setting applies only to a watchdog that starts AFTER the change; a running one keeps its mode until it exits by idle exit or is restarted. ROLLOUT: dry-run first (decision rows are written to the ledger, no pane is touched), read the `Watchdog decisions:` block of `anjir2 show` and the log, then switch to `on`.
 
-**Stall threshold:** ONE value, `stall_after_minutes` (default 10 minutes), used by the live stall guard of `internal/flow` and by the watchdog. The original design text in section 7 said 20 minutes: 10 is what was proven in practice (a kenari stream that stalled for 10 minutes in one turn was caught correctly); the config key is the single source. The first sighting of a pane starts its silence clock at the observer's Now (a restarted or late watchdog never judges a run stalled at once; observed 2026-11-11).
+**Stall threshold:** ONE value, `stall_after_minutes` (default 10 minutes), used by the live stall guard of `internal/flow` and by the watchdog. The original design text in section 7 said 20 minutes: 10 is what was proven in practice (a kenari stream that stalled for 10 minutes in one turn was caught correctly); the config key is the single source. The first sighting of a pane starts its silence clock at the observer's Now (a restarted or late watchdog never judges a run stalled at once; observed 2026-11-11). The live stall guard sends no plain stall interrupt to a pane herdr reports as blocked, and restarts its stall clock instead (`paneBlocked`, `internal/flow/guard.go`); a failed pane read is not blocked, so it never hides a stall. The watchdog still handles the blocked pane by row b below.
 
 **Rules table:** One line per row of design section 7, as the code implements them today:
 - **Row a (no agent):** relaunch once, then escalate. NOT automated: the executor records the row and hands over to the user; the table escalates at the next step.
@@ -887,6 +903,18 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
   the test run of `anjir2 brief check`'s apply step (`cmd/anjir2/internal/app/brief_apply.go`). An expired report wait
   stops the task with cause outside (`reportCause`, `internal/flow/cause.go`) and keeps the worktree, so
   `anjir2 continue` picks it up (not for a spec-tier task). No per-user default exists.
+  Time a pane is blocked does not count toward a report wait (`timedOut`, `internal/flow/guard_timeout.go`). The pane
+  is read about every 30 seconds (every tenth of `stall_after_minutes` when that is shorter) and once more when the
+  deadline has passed. The state found at a read counts for the whole time since the read before it, so the blocked
+  time is an approximation; a state that cannot be read counts as working time. There is no upper limit: answer the
+  dialog, or run `anjir2 stop T-n "<reason>"` and then `anjir2 close T-n "<reason>"`. The watchdog still handles the
+  pane by row b, and the two test runs above keep their plain bound.
+- Blocked Pi panes: herdr reads no screen of a Pi pane. The receiver file that `anjir2 install pi` offers
+  (`assets/pi/anjir2-delivery.ts`) turns Pi's `ui_prompt_start` and `ui_prompt_end` events into herdr's
+  `herdr:blocked` event, which herdr's own Pi integration reports. The blocked-pane rules of the stall guard and the
+  worker timeout therefore cover a Pi seat only with both in place. They cover dialogs of Pi and its extensions, not a
+  question a shell command prints inside a tool call. An older installed file must be replaced (install asks) and the
+  Pi session restarted.
 - Known limits (2026-11-13):
   - the nudge count (`ManagerNudges`) is still counted from `ManagerIdleSince`, not from the new anchor: a dead flow
     whose manager was nudged earlier in the same idle episode escalates at twice the stall bound from `LastRunLive`,
