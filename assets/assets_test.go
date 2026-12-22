@@ -307,6 +307,21 @@ func TestBriefQuestionsPinned(t *testing.T) {
 	}
 }
 
+// TestBriefAcceptedRisksNeedDecision: the brief reviewer does not block on a
+// risk a recorded decision accepts, and the brief writer lists no other one.
+func TestBriefAcceptedRisksNeedDecision(t *testing.T) {
+	const want = "A risk the brief lists under \"Accepted risks\" with the recorded decision (D-n)\n" +
+		"that accepts it is settled: mention it, do not block on it. It is still a gap\n" +
+		"when the brief describes the risk falsely.\n"
+	if !strings.Contains(BriefQuestions(), want) {
+		t.Errorf("brief questions lack the accepted-risks rule:\n%s", want)
+	}
+	assertHasPhrases(t, "brief-writer",
+		"only with the recorded decision (D-n) that accepts it",
+		"one without a decision stays a gap",
+	)
+}
+
 // TestBriefQuestionsScopeBlock: question 6 stays byte for byte as one block,
 // because the flow names it as the scope question.
 func TestBriefQuestionsScopeBlock(t *testing.T) {

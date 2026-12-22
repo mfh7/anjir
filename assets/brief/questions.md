@@ -6,6 +6,10 @@ shows it, and give VERDICT: blocking with the first gap. Block only on a
 concrete gap one of these questions finds; a style or design preference is
 not a gap.
 
+A risk the brief lists under "Accepted risks" with the recorded decision (D-n)
+that accepts it is settled: mention it, do not block on it. It is still a gap
+when the brief describes the risk falsely.
+
 1. Goal truth: is every claim of the brief true in the code today? Each named
    file, function, line, text and current behaviour must exist as the brief
    says. Name the first false claim.

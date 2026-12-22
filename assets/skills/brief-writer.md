@@ -28,7 +28,7 @@ The brief must hold the sections and the answers `anjir2 brief check` reads. Whe
 
 ## What the brief holds
 
-A new brief answers the questions of the brief round and names every file, command and test of the work. A fix round changes only what the fix list names and leaves the rest as it was.
+A new brief answers the questions of the brief round and names every file, command and test of the work. A fix round changes only what the fix list names and leaves the rest as it was. List a risk under a heading `## Accepted risks` only with the recorded decision (D-n) that accepts it; the brief reviewer does not block on such a risk, and one without a decision stays a gap.
 
 ## Size
 
