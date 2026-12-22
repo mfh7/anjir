@@ -85,24 +85,31 @@ func TestGateRunUsesScratchTmpdir(t *testing.T) {
 // folder and what the command made under it.
 func TestGateRunTimeoutRemovesScratch(t *testing.T) {
 	installSayFake(t, &fakeSayPanes{})
-	out := t.TempDir()
-	madeFile := filepath.Join(out, "made.txt")
-	command := "mktemp -d \"$TMPDIR/made.XXXXXX\" > '" + madeFile + "'; sleep 3"
-	f := newGateFixture(t, command)
-	setManagerPane(t, f.repo)
-	a := New(Opts{Stderr: &bytes.Buffer{}, GateTimeout: 100 * time.Millisecond})
-	if err := a.GateRun(f.repo, f.head); err != nil {
-		t.Fatalf("GateRun: %v", err)
+	// A machine too slow to make the directory within the gate timeout gives an
+	// attempt that proves nothing, so it is repeated with twice the timeout.
+	var (
+		a    *App
+		f    gateFixture
+		made []byte
+	)
+	for timeout := 100 * time.Millisecond; len(made) == 0; timeout *= 2 {
+		if timeout > 30*time.Second {
+			t.Fatal("the gate command never made its directory")
+		}
+		madeFile := filepath.Join(t.TempDir(), "made.txt")
+		f = newGateFixture(t, "mktemp -d \"$TMPDIR/made.XXXXXX\" > '"+madeFile+"'; sleep 30")
+		setManagerPane(t, f.repo)
+		a = New(Opts{Stderr: &bytes.Buffer{}, GateTimeout: timeout})
+		if err := a.GateRun(f.repo, f.head); err != nil {
+			t.Fatalf("GateRun: %v", err)
+		}
+		made, _ = os.ReadFile(madeFile) // missing or empty: too slow, try again
 	}
 	requireGateRow(t, a, f.repo, ledger.GateFail, "timeout after")
 
 	scratchDir := scratch.Dir(f.repo, "gate-"+gateShortSHA(f.head))
 	if _, err := os.Stat(scratchDir); !os.IsNotExist(err) {
 		t.Errorf("scratch dir %s remains", scratchDir)
-	}
-	made, err := os.ReadFile(madeFile)
-	if err != nil {
-		t.Fatalf("read the made dir: %v", err)
 	}
 	madeDir := strings.TrimSpace(string(made))
 	if _, err := os.Stat(madeDir); !os.IsNotExist(err) {
