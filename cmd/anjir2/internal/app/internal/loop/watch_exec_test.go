@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop/internal/dialog"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 	"github.com/mfh7/anjir/v2/internal/decide"
 	"github.com/mfh7/anjir/v2/internal/ledger"
@@ -1235,6 +1236,39 @@ func TestExecutorDecideValidateFirst(t *testing.T) {
 			}
 			if notifier.notifies[0].pane != "manager-pane" {
 				t.Errorf("notify pane = %q, want manager-pane", notifier.notifies[0].pane)
+			}
+		})
+	}
+}
+
+// TestExecutorTrustMenuOnNoEscalates: the trust screens of Claude Code 2.1.355
+// start on "No, exit". The one that names only the worktree and the one that
+// names the main checkout too both go to the manager, and no key is sent.
+func TestExecutorTrustMenuOnNoEscalates(t *testing.T) {
+	const footer = "\n\n Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions\n\n" +
+		" ❯ No, exit\n   Yes, I trust this folder\n\n enter to confirm · esc to cancel\n"
+	for _, tc := range []struct{ name, tail, kind string }{
+		{"worktree only", " Trust this folder?\n\n /w/T-1" + footer, "folder-trust"},
+		{"main checkout and worktree", " Trust this repository?\n\n /repo\n Opened from /w/T-1" + footer, "choice"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := dialog.FromTail(tc.tail, "/w/T-1")
+			if q.Kind != tc.kind {
+				t.Fatalf("kind = %q, want %q", q.Kind, tc.kind)
+			}
+			rec, sender, notifier := &fakeRecorder{}, &fakeSender{}, &fakeNotifier{}
+			exec := newExec(rec, &fakePrompter{}, sender, notifier, decide.Chain{Deciders: []decide.Decider{decide.Rules{}}})
+			if err := exec.Execute(context.Background(), watchdog.Action{Kind: "decide", Task: "T-1", Pane: "w8:p5", Question: q}); err != nil {
+				t.Fatalf("Execute() = %v", err)
+			}
+			if len(sender.keys) != 0 {
+				t.Errorf("keys = %v, want none", sender.keys)
+			}
+			if len(rec.events) != 1 || rec.events[0].kind != "escalate" {
+				t.Errorf("events = %+v, want one escalate row", rec.events)
+			}
+			if len(notifier.notifies) != 1 || notifier.notifies[0].pane != "manager-pane" {
+				t.Errorf("notices = %+v, want one to the manager", notifier.notifies)
 			}
 		})
 	}

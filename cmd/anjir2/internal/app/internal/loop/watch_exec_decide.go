@@ -29,7 +29,8 @@ import (
 //     NEXT dialog without any decision. An option above 9 is escalated instead
 //     of sending a multi-digit key.
 //   - A folder-trust question without options: send Enter only (the proceed
-//     option is the default of the dialog).
+//     option is the default of the dialog). A menu whose cursor starts on a no,
+//     as in Claude Code 2.1.355, is escalated: Enter would close the agent.
 //   - A plain choice without options: nothing is sent and the case is escalated
 //     (the executor never types free text into a pane).
 //
@@ -71,6 +72,8 @@ func (e *Executor) executeDecide(ctx context.Context, action watchdog.Action) er
 				fmt.Sprintf("option %d is above 9: no single key", position)))
 		}
 		keys = []string{strconv.Itoa(position)}
+	case q.Kind == "folder-trust" && cursorOnNo(q.Text):
+		return e.executeEscalate(ctx, escalateFrom(action, "the trust menu starts on No: answer it in the pane"))
 	case q.Kind == "folder-trust":
 		// Folder-trust without options: the proceed option is the default, so
 		// Enter is the only key.
@@ -112,6 +115,18 @@ func (e *Executor) executeDecide(ctx context.Context, action watchdog.Action) er
 		return err
 	}
 	return nil
+}
+
+// cursorOnNo reports whether the menu cursor of a dialog text stands on an
+// option that starts with "No".
+func cursorOnNo(text string) bool {
+	for line := range strings.SplitSeq(text, "\n") {
+		option, ok := strings.CutPrefix(strings.TrimSpace(line), "❯")
+		if ok && strings.HasPrefix(strings.ToLower(strings.TrimSpace(option)), "no") {
+			return true
+		}
+	}
+	return false
 }
 
 // dialogStillPresent reports whether the last decide row OF THIS RUN for a pane
