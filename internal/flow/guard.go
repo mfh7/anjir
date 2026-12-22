@@ -121,6 +121,10 @@ type stallState struct {
 	// pane read. The idle rule lives in guard_idle.go.
 	idleSince time.Time
 	idleRead  time.Time
+	// deadline is when the worker timeout ends the wait and blockedRead the
+	// last pane read of timedOut, which moves it (guard_timeout.go).
+	deadline    time.Time
+	blockedRead time.Time
 }
 
 // waitReport waits for the agent's report on w, bounded by the worker timeout
@@ -128,28 +132,35 @@ type stallState struct {
 // provider errors and the odd-output mark of its pane; see checkStall. Without
 // any of those sources the wait is the plain report wait.
 func (d Deps) waitReport(ctx context.Context, w watched) (string, error) {
-	ctx, cancel := context.WithDeadline(ctx, d.clock().Add(d.workerTimeout()))
-	defer cancel()
+	now := d.clock()
+	st := stallState{mark: now, blockedRead: now, deadline: now.Add(d.workerTimeout())}
 	role := d.reportRole(w.seat)
 	if w.activity == nil && w.apiError == nil && !w.paneIdle && (d.OddOutput == nil || w.pane == "") {
+		ctx, cancel := context.WithDeadline(ctx, st.deadline)
+		defer cancel()
 		text, err := report.Wait(ctx, d.ReportDir, w.id, role, d.Poll)
 		if err != nil {
 			return "", fmt.Errorf("wait for report: %w", err)
 		}
 		return text, nil
 	}
-	st := stallState{mark: d.clock()}
 	for {
-		slice, stop := context.WithTimeout(ctx, d.guardTick())
+		slice, end := context.WithTimeout(ctx, min(d.guardTick(), st.deadline.Sub(d.clock())))
 		text, err := report.Wait(slice, d.ReportDir, w.id, role, d.Poll)
-		stop()
+		end()
 		if err == nil {
 			return text, nil
 		}
 		if ctx.Err() != nil || !errors.Is(err, context.DeadlineExceeded) {
 			return "", fmt.Errorf("wait for report: %w", err)
 		}
-		text, got, err := d.checkStall(ctx, w, &st)
+		if d.timedOut(ctx, w, &st) {
+			return "", fmt.Errorf("wait for report: %w", context.DeadlineExceeded)
+		}
+		// The check may outlast the deadline by one idleSample, no more.
+		check, stop := context.WithTimeout(ctx, max(d.idleSample(), st.deadline.Sub(d.clock())))
+		text, got, err := d.checkStall(check, w, &st)
+		stop()
 		if err != nil {
 			return "", fmt.Errorf("wait for report: %w", err)
 		}
