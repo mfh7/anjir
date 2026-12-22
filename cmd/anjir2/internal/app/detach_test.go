@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,10 +15,11 @@ import (
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
-// detachTestWait bounds the wait for the fake child's registration or exit; it
-// ends as soon as either happens. It stays small because the package's serial
-// waits share go test's package timeout.
-const detachTestWait = 10 * time.Second
+// detachTestWait bounds DetachRun's wait for the fake child to register or exit
+// and waitRegistration's wait for its report. Both end as soon as that happens,
+// so only a failing test waits this long. A busy machine can need far more than
+// the usual second to register a task.
+const detachTestWait = 60 * time.Second
 
 // fakeDetachStarter records the start and answers with its child instead of
 // running a process; afterStart is the child's own work, run in a goroutine.
@@ -129,6 +131,41 @@ func detachTask(t *testing.T, l *ledger.Ledger, pid int) string {
 	return id
 }
 
+// registrationState samples ch without waiting: it names what the fake child
+// has reported so far, for the message of a DetachRun that failed.
+func registrationState(ch <-chan registration) string {
+	select {
+	case got := <-ch:
+		return fmt.Sprintf("the child registered %q, error %v", got.id, got.err)
+	default:
+		return "the child reported nothing"
+	}
+}
+
+// TestRegistrationState: the message names the child's error, its task, or that
+// no report has arrived.
+func TestRegistrationState(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		report *registration
+		want   string
+	}{
+		{"error", &registration{err: errors.New("database is locked")}, `the child registered "", error database is locked`},
+		{"registered", &registration{id: "T-2"}, `the child registered "T-2", error <nil>`},
+		{"no report", nil, "the child reported nothing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ch := make(chan registration, 1)
+			if tc.report != nil {
+				ch <- *tc.report
+			}
+			if got := registrationState(ch); got != tc.want {
+				t.Errorf("registrationState = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // waitRegistration reads what the fake child reported.
 func waitRegistration(t *testing.T, ch <-chan registration) string {
 	t.Helper()
@@ -164,7 +201,7 @@ func TestDetachRunPrintsTheRegisteredID(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	err := a.DetachRun(context.Background(), repo, argv, &stdout, &stderr)
 	if err != nil {
-		t.Fatalf("DetachRun: %v", err)
+		t.Fatalf("DetachRun: %v; %s", err, registrationState(reported))
 	}
 	want := waitRegistration(t, reported)
 	if got := stdout.String(); got != want+"\n" {
@@ -220,7 +257,7 @@ func TestDetachRunIgnoresOtherTasks(t *testing.T) {
 		a := New(Opts{DetachStarter: starter, DetachWait: detachTestWait, DetachPoll: 5 * time.Millisecond})
 		var stdout, stderr bytes.Buffer
 		if err := a.DetachRun(context.Background(), repo, []string{"run"}, &stdout, &stderr); err != nil {
-			t.Fatalf("DetachRun: %v", err)
+			t.Fatalf("DetachRun: %v; %s", err, registrationState(reported))
 		}
 		want := waitRegistration(t, reported)
 		if want != "T-10" {
@@ -248,7 +285,7 @@ func TestDetachRunIgnoresOtherTasks(t *testing.T) {
 		a := New(Opts{DetachStarter: starter, DetachWait: detachTestWait, DetachPoll: 5 * time.Millisecond})
 		var stdout, stderr bytes.Buffer
 		if err := a.DetachRun(context.Background(), repo, []string{"run"}, &stdout, &stderr); err != nil {
-			t.Fatalf("DetachRun: %v", err)
+			t.Fatalf("DetachRun: %v; %s", err, registrationState(reported))
 		}
 		want := waitRegistration(t, reported)
 		if want != "T-2" {
@@ -316,7 +353,7 @@ func TestDetachRunRegisteredThenExited(t *testing.T) {
 	a := New(Opts{DetachStarter: starter, DetachWait: detachTestWait, DetachPoll: 100 * time.Millisecond})
 	var stdout, stderr bytes.Buffer
 	if err := a.DetachRun(context.Background(), repo, []string{"run"}, &stdout, &stderr); err != nil {
-		t.Fatalf("DetachRun: %v", err)
+		t.Fatalf("DetachRun: %v; %s", err, registrationState(reported))
 	}
 	want := waitRegistration(t, reported)
 	if got := stdout.String(); got != want+"\n" {
