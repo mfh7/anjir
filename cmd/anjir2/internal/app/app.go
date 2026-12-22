@@ -94,6 +94,10 @@ type Opts struct {
 	// ticket go over the [size] ticket cap; empty means no answer (D-1031
 	// P5 a).
 	SizeOK string
+	// RoundsOK is the answer (D-n) of the user or of a delegate that lets
+	// this run start another brief round after two blocked ones on the goal;
+	// empty means no answer.
+	RoundsOK string
 	// FixOK is the answer (D-n) of the user or of a delegate that lets a
 	// task stopped by a blocking verification take one fix round; empty means
 	// no answer.
@@ -163,6 +167,9 @@ type App struct {
 	// sizeOK is the decision that lets the run in flight go over the ticket
 	// cap; 0 means none.
 	sizeOK int64
+	// roundsOK is the decision that lets the run in flight start another brief
+	// round after two blocked ones; 0 means none.
+	roundsOK int64
 	// warnedUnreadable holds the lanes the continue in flight already warned
 	// about, so one unreadable quota read prints one warning (D-395 a, D-742).
 	warnedUnreadable map[string]bool

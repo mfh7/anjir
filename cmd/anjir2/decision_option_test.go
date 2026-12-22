@@ -68,7 +68,7 @@ func TestDecisionAddOpenYesOption(t *testing.T) {
 
 func TestDecisionAddOpenPermissionRefusal(t *testing.T) {
 	const shown = `record it with anjir2 decision add "<question>" --open --yes-option a`
-	qs := []string{`quota: run "Ask": (a) yes, (b) no`, `size: run "Ask": (a) yes, (b) no`, `fix: continue T-1: (a) yes, (b) no`}
+	qs := []string{`quota: run "Ask": (a) yes, (b) no`, `size: run "Ask": (a) yes, (b) no`, `fix: continue T-1: (a) yes, (b) no`, `brief: run "Ask": start another brief round? (a) yes, (b) no`}
 	repo := t.TempDir()
 	d := decisionOptionDeps(repo)
 	opened := false
@@ -80,9 +80,11 @@ func TestDecisionAddOpenPermissionRefusal(t *testing.T) {
 	}
 	for _, by := range []string{"user", "delegate"} {
 		for _, extra := range [][]string{nil, {"--task", "T-1"}} {
-			args := append([]string{"add", qs[1], "yes", "--by", by}, extra...)
-			if out, err := runDecisionWith(t, d, args...); err == nil || !strings.Contains(err.Error(), shown) || out != "" {
-				t.Fatalf("add --by %s %v = %q, %v; want refusal showing %q", by, extra, out, err, shown)
+			for _, q := range []string{qs[1], qs[3]} {
+				args := append([]string{"add", q, "yes", "--by", by}, extra...)
+				if out, err := runDecisionWith(t, d, args...); err == nil || !strings.Contains(err.Error(), shown) || out != "" {
+					t.Fatalf("add %q --by %s %v = %q, %v; want refusal showing %q", q, by, extra, out, err, shown)
+				}
 			}
 		}
 	}

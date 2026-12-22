@@ -35,6 +35,8 @@ Commands:
                              the user answered D-n
                              --size-ok D-n  let this ticket's diff go over the [size] ticket cap, after the
                              user or a delegate answered D-n (question: size: run "<task title>":)
+                             --rounds-ok D-n  start another brief round after two blocked ones on the goal,
+                             after the user or a delegate answered D-n (question: brief: run "<task title>": start another brief round? (a) yes, (b) no)
                              --scope a/,b.md  the paths the task may change, relative to the repo root
                              (a file, or a dir with or without a trailing slash; a change outside them
                              gets one fix round, then the task stops and nothing lands; default: no limit)

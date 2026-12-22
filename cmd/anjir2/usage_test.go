@@ -229,6 +229,19 @@ func TestUsageListsSizeOK(t *testing.T) {
 	}
 }
 
+// TestUsageListsRoundsOK: the help text names the run flag that grants one
+// more brief round, shows the brief question, and its line follows --size-ok.
+func TestUsageListsRoundsOK(t *testing.T) {
+	for _, want := range []string{"--rounds-ok D-n", `brief: run "<task title>": start another brief round? (a) yes, (b) no`} {
+		if !strings.Contains(usage, want) {
+			t.Errorf("usage lacks %q:\n%s", want, usage)
+		}
+	}
+	if !strings.Contains(runUsageLine, "[--size-ok D-n] [--rounds-ok D-n]") {
+		t.Errorf("runUsageLine lacks [--size-ok D-n] [--rounds-ok D-n]:\n%s", runUsageLine)
+	}
+}
+
 // TestUsageNamesMerge: the help flag list names --merge, and the run usage
 // line carries [--merge <rev>] once, after [--brief-only].
 func TestUsageNamesMerge(t *testing.T) {

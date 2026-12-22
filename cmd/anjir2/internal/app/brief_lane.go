@@ -54,7 +54,14 @@ func (a *App) briefLane(ctx context.Context, l *ledger.Ledger, p config.Project,
 			return req, err
 		}
 	}
-	return supersedesLink(l, req)
+	req, err = supersedesLink(l, req)
+	if err != nil {
+		return req, err
+	}
+	if err := a.checkBriefRounds(l, req); err != nil {
+		return req, err
+	}
+	return req, nil
 }
 
 // supersedesLink fills the link from a run to the stopped task it replaces:

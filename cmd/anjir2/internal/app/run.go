@@ -153,6 +153,13 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 		return "", err
 	}
 
+	// The user's or a delegate's answer to the goal's brief rounds question
+	// lets this run start another brief round after two blocked ones; a bad
+	// answer starts nothing.
+	if a.roundsOK, err = a.checkRoundsOK(l, req.Title); err != nil {
+		return "", err
+	}
+
 	// A brief over the project's ticket cap is refused here too, before
 	// anything is recorded; a plain task is never checked (D-1031 P3 a). The
 	// answer above lets an estimate over the cap through; a brief with no size
@@ -250,12 +257,22 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 		req.SizeOK = fmt.Sprintf("D-%d", a.sizeOK)
 		_ = l.SetSetting(sizeOKKey(a.sizeOK), "run")
 	}
+	if a.roundsOK > 0 {
+		_ = l.SetSetting(roundsOKKey(a.roundsOK), "run")
+	}
 	id, err := flow.Run(ctx, d, repo, p, req)
 	if a.quotaOK > 0 && id != "" {
 		_ = l.SetSetting(quotaOKKey(a.quotaOK), id)
 	}
 	if a.sizeOK > 0 && id != "" {
 		_ = l.SetSetting(sizeOKKey(a.sizeOK), id)
+	}
+	if a.roundsOK > 0 {
+		if id != "" {
+			_ = l.SetSetting(roundsOKKey(a.roundsOK), id)
+		} else {
+			_ = l.DeleteSetting(roundsOKKey(a.roundsOK))
+		}
 	}
 
 	// Stop the feed goroutine and wait for it to finish before the final flush.
