@@ -597,3 +597,30 @@ func TestRunCommandMovesEveryOverLongArgument(t *testing.T) {
 		t.Fatalf("printed %d bytes, %v", len(out), err)
 	}
 }
+
+// A tab reaches a new pane before its shell is ready and is dropped as a
+// completion key, so any argument with a tab travels through a file, and its
+// trailing newlines are added back to the word.
+func TestRunCommandMovesTabsToAFile(t *testing.T) {
+	testenv.TempDir(t)
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not on PATH")
+	}
+	tabbed := "a\tb"
+	diff := "diff --git\n\tline one\n\tline two\n\n"
+	c, f := newFake(t, reply{out: `{"result":{"type":"ok"}}`})
+	if err := c.RunCommand(context.Background(), "w8:p1", []string{"printf", "%s|%s", tabbed, diff}); err != nil {
+		t.Fatal(err)
+	}
+	sent := f.calls[0][3]
+	if strings.Contains(sent, "\t") {
+		t.Fatalf("the sent command holds a tab: %q", sent)
+	}
+	if !strings.Contains(sent, "'%s|%s'") {
+		t.Fatalf("the format argument left the command line: %q", sent)
+	}
+	out, err := exec.Command("sh", "-c", sent).Output()
+	if err != nil || string(out) != tabbed+"|"+diff {
+		t.Fatalf("printed %q, %v; want %q", out, err, tabbed+"|"+diff)
+	}
+}

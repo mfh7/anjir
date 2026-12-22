@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -128,7 +129,9 @@ const maxCommandLine = 900
 // pass maxCommandLine (a task description with a long paragraph) does not
 // travel through the terminal: that argument is written to a private file and
 // the command reads it back with $(cat file), which gives the shell the same
-// bytes (trailing newlines aside) on a short line.
+// bytes on a short line. An argument with a tab goes the same way, because a
+// new pane gets the command before its shell is ready, and the shell then
+// takes each tab as its completion key.
 func (c *Client) RunCommand(ctx context.Context, pane string, argv []string) error {
 	if pane == "" {
 		return fmt.Errorf("pane run: empty pane")
@@ -142,8 +145,11 @@ func (c *Client) RunCommand(ctx context.Context, pane string, argv []string) err
 	}
 	cmd := strings.Join(words, " ")
 	pending := append([]string(nil), argv...) // the caller keeps argv; this copy marks what moved
-	for longestLine(cmd) > maxCommandLine {
-		i := longestArg(words, pending)
+	for strings.Contains(cmd, "\t") || longestLine(cmd) > maxCommandLine {
+		i := slices.IndexFunc(pending, func(s string) bool { return strings.Contains(s, "\t") })
+		if i < 0 {
+			i = longestArg(words, pending)
+		}
 		if i < 0 {
 			return fmt.Errorf("pane run: the command has a line over %d bytes that cannot be moved to a file", maxCommandLine)
 		}
@@ -152,6 +158,9 @@ func (c *Client) RunCommand(ctx context.Context, pane string, argv []string) err
 			return fmt.Errorf("pane run: %w", err)
 		}
 		words[i] = `"$(cat ` + shellQuote(path) + `)"`
+		if trimmed := strings.TrimRight(pending[i], "\n"); len(trimmed) < len(pending[i]) {
+			words[i] += shellQuote(pending[i][len(trimmed):])
+		}
 		pending[i] = "" // handled: never picked again
 		cmd = strings.Join(words, " ")
 	}
