@@ -224,7 +224,18 @@ func (d Deps) checkStall(ctx context.Context, w watched, st *stallState) (text s
 	if d.clock().Sub(last) <= d.stallAfter() {
 		return "", false, nil
 	}
+	if d.paneBlocked(ctx, w) {
+		st.mark = d.clock()
+		return "", false, nil
+	}
 	return d.stallAction(ctx, w, st, role, d.stallAfter(), "")
+}
+
+// paneBlocked reports whether the watched pane waits on a dialog that only a
+// person can answer. A failed read is not blocked, so it never hides a stall.
+func (d Deps) paneBlocked(ctx context.Context, w watched) bool {
+	ps, err := d.Herdr.PaneState(ctx, w.pane)
+	return err == nil && ps.Exists && ps.HasAgent && ps.Status == "blocked"
 }
 
 // stallAction is what the guard does to an agent that stalled, or whose API

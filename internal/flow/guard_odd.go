@@ -58,6 +58,9 @@ func (d Deps) checkOdd(ctx context.Context, w watched, st *stallState, role stri
 		return "", false, false, nil
 	}
 	st.oddID = mark.ID
+	if d.paneBlocked(ctx, w) {
+		return "", false, false, nil
+	}
 	text, got, err = d.oddAction(ctx, w, st, role, mark.Kind)
 	return text, got, true, err
 }
