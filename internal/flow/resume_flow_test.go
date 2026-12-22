@@ -502,7 +502,7 @@ func TestResumeRaceClaimsOwnershipOnce(t *testing.T) {
 	}
 	mkDeps := func(pid int) (Deps, *fakeHerdr, *fakeGit) {
 		h := &fakeHerdr{}
-		g := &fakeGit{clean: true}
+		g := &fakeGit{clean: true, stat: fakeStat}
 		d := e.deps
 		d.Herdr, d.Git = h, g
 		d.ClientAlive = alive

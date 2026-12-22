@@ -391,6 +391,9 @@ func (t *taskState) heldLandStage(ctx context.Context, d Deps) error {
 	ready, readyOK := newestHeldReadyEvent(events)
 	if !readyOK {
 		if !heldLandingEvidence(events) {
+			if err := t.emptyDiffCheck(ctx, d); err != nil {
+				return err
+			}
 			return t.readyStage(ctx, d, true)
 		}
 		err := fmt.Errorf("task %s has no held-ready event; close it", t.id)

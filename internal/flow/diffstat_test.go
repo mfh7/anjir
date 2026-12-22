@@ -70,24 +70,25 @@ func TestDiffstatStoredBeforeLandingReviewed(t *testing.T) {
 	wantEvents(t, e.led, id, "tier", "dispatch", "report", "test", "dispatch", "verdict", "merge")
 }
 
-// TestDiffstatErrorStillLands pins that a failing diffstat records nothing
-// and does not stop the landing.
-func TestDiffstatErrorStillLands(t *testing.T) {
+// TestDiffstatErrorStopsOutside pins that a failing empty-diff read stops the
+// task outside with the read named, before any landing, and stores nothing.
+func TestDiffstatErrorStopsOutside(t *testing.T) {
 	e := newEnv(t)
 	e.git.statErr = errors.New("git diff failed")
 	e.herdr.onRun = e.workerReports("did the thing")
 
 	id, err := Run(context.Background(), e.deps, e.repo, e.project, Request{WriterTextRule: textRule, ReviewerTextRule: reviewTextRule, SpecTextRule: textRule, PlanTextRule: textRule, Title: "Fix x", Prompt: "fix x", Harness: "fake"})
-	if err != nil {
-		t.Fatalf("Run: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "the empty-diff read failed: git diff failed") {
+		t.Fatalf("Run = %v, want the empty-diff read stop", err)
 	}
 	if e.git.diffstats != 1 {
 		t.Fatalf("DiffStat calls = %d, want 1", e.git.diffstats)
 	}
-	if len(e.git.landed) != 1 {
-		t.Fatalf("landed = %v, want one landing", e.git.landed)
+	if len(e.git.landed) != 0 {
+		t.Fatalf("landed = %v, want no landing", e.git.landed)
 	}
-	wantStatus(t, e.led, id, "done")
+	wantStatus(t, e.led, id, "stopped")
+	wantCause(t, e.led, id, causeOutside)
 	task, err := e.led.Task(id)
 	if err != nil || task.Diffstat != "" {
 		t.Fatalf("stored diffstat = %q, %v; want none", task.Diffstat, err)

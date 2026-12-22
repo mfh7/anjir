@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -96,22 +97,26 @@ func TestReadyStoresTheDiffstat(t *testing.T) {
 	}
 }
 
-// TestReadySurvivesAFailedDiffstat: a git diffstat failure records nothing and
-// the task still goes ready, as on a squash land.
-func TestReadySurvivesAFailedDiffstat(t *testing.T) {
+// TestReadyStopsOnAFailedDiffstat: a git diffstat failure stops the task
+// outside with the read named, before the task goes ready, and stores nothing.
+func TestReadyStopsOnAFailedDiffstat(t *testing.T) {
 	e, _ := applyEnv(t, "keep.txt")
 	e.git.statErr = errors.New("git diff exploded")
 	id, err := Run(context.Background(), e.deps, e.repo, e.project, applyReq())
-	if err != nil {
-		t.Fatalf("Run: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "the empty-diff read failed: git diff exploded") {
+		t.Fatalf("Run = %v, want the empty-diff read stop", err)
 	}
-	wantStatus(t, e.led, id, "ready")
+	wantStatus(t, e.led, id, "stopped")
+	wantCause(t, e.led, id, causeOutside)
+	if lines := mergeLines(t, e, id); len(lines) != 0 {
+		t.Fatalf("merge events = %q, want no ready line", lines)
+	}
+	if len(e.git.landed) != 0 {
+		t.Fatalf("landed = %v, want none", e.git.landed)
+	}
 	task, err := e.led.Task(id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if task.Diffstat != "" {
-		t.Fatalf("diffstat = %q, want none", task.Diffstat)
+	if err != nil || task.Diffstat != "" {
+		t.Fatalf("diffstat = %q, %v; want none", task.Diffstat, err)
 	}
 }
 
@@ -503,3 +508,102 @@ id = "a"
 title = "A"
 prompt = "do a"
 `
+
+// TestEmptyDiffStopsTask: an ordinary task whose branch diff against its base
+// is empty stops before it goes ready or lands in every mode: the reason is the
+// empty-diff stop, the cause is unset, no ready or landed event is recorded, no
+// diffstat is stored, the pane closes and the worktree and branch are kept.
+func TestEmptyDiffStopsTask(t *testing.T) {
+	modes := []struct {
+		name string
+		stat string
+		mode string
+	}{
+		{name: "held", mode: "held"},
+		{name: "held whitespace stat", stat: "  \n\t\n", mode: "held"},
+		{name: "apply", mode: "apply"},
+		{name: "squash", mode: "squash"},
+	}
+	for _, tc := range modes {
+		t.Run(tc.name, func(t *testing.T) {
+			var e env
+			req := applyReq()
+			switch tc.mode {
+			case "held":
+				e = newEnv(t)
+				e.herdr.onRun = e.workerReports("did the thing")
+				req.Hold = true
+			case "apply":
+				e, _ = applyEnv(t, "keep.txt")
+			default:
+				e = newEnv(t)
+				e.herdr.onRun = e.workerReports("did the thing")
+			}
+			e.git.stat = tc.stat
+
+			id, err := Run(context.Background(), e.deps, e.repo, e.project, req)
+			if err == nil || !strings.Contains(err.Error(), "task "+id+" stopped: empty diff: the worker changed no file") {
+				t.Fatalf("Run = %v, want the empty-diff stop", err)
+			}
+			wantStatus(t, e.led, id, "stopped")
+			wantCause(t, e.led, id, causeUnset)
+			wantEsc := "empty diff: the worker changed no file; worktree kept at " + filepath.Join(e.project.WorktreesDir, id)
+			if esc := eventLines(t, e.led, id, "escalate"); len(esc) != 1 || esc[0] != wantEsc {
+				t.Fatalf("escalate events = %q, want [%s]", esc, wantEsc)
+			}
+			if lines := mergeLines(t, e, id); len(lines) != 0 {
+				t.Fatalf("merge events = %q, want none", lines)
+			}
+			if len(e.git.landed) != 0 || len(e.git.landAdds) != 0 {
+				t.Fatalf("landed %v, land worktrees %v; want none", e.git.landed, e.git.landAdds)
+			}
+			task, err := e.led.Task(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if task.Diffstat != "" {
+				t.Fatalf("stored diffstat = %q, want none", task.Diffstat)
+			}
+			if task.Branch == "" {
+				t.Fatal("task branch gone, want it kept")
+			}
+			dir := filepath.Join(e.project.WorktreesDir, id)
+			if _, err := os.Stat(dir); err != nil {
+				t.Fatalf("worktree %s gone, want it kept: %v", dir, err)
+			}
+			closedPane(t, e.herdr, "pane-1")
+		})
+	}
+}
+
+// TestNonEmptyDiffGoesReady: a branch with a change against its base still
+// reaches ready in the held and apply modes.
+func TestNonEmptyDiffGoesReady(t *testing.T) {
+	for _, mode := range []string{"held", "apply"} {
+		t.Run(mode, func(t *testing.T) {
+			var e env
+			var wantLine string
+			req := applyReq()
+			if mode == "held" {
+				e = newEnv(t)
+				e.herdr.onRun = e.workerReports("did the thing")
+				req.Hold = true
+				wantLine = "ready: held "
+			} else {
+				e, _ = applyEnv(t, "keep.txt")
+				wantLine = "ready: verified "
+			}
+			e.git.stat = " file.txt | 1 +\n 1 file changed, 1 insertion(+)\n"
+
+			id, err := Run(context.Background(), e.deps, e.repo, e.project, req)
+			if err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			wantStatus(t, e.led, id, "ready")
+			lines := mergeLines(t, e, id)
+			if len(lines) != 1 || !strings.HasPrefix(lines[0], wantLine) {
+				t.Fatalf("merge events = %q, want one %q line", lines, wantLine)
+			}
+		})
+	}
+}

@@ -191,7 +191,7 @@ func newEnv(t *testing.T) env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { led.Close() })
-	g := &fakeGit{clean: true}
+	g := &fakeGit{clean: true, stat: fakeStat}
 	h := &fakeHerdr{}
 	e := env{
 		git:       g,

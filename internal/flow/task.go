@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/mfh7/anjir/v2/internal/config"
 )
@@ -175,16 +176,43 @@ func (t *taskState) reviewStepOf(d Deps) reviewStep {
 	return reviewStep{id: t.id, repo: t.repo, dir: t.dir, base: t.base, branch: t.branch, req: t.req, workerPane: t.pane, writerHome: t.writerHome, note: t.noter(d), runs: t.runs, caps: t.p.ModelCaps(), off: t.p.ModelOff, required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}, testGlobs: t.p.TestFileGlobs(), split: t.split, kinds: t.p}
 }
 
+const emptyDiffReason = "empty diff: the worker changed no file"
+
+// emptyDiffCheck stops an ordinary task whose branch holds no change against
+// its base. A merge or adopt task is skipped: its landing carries the merge's
+// ancestry, not only its text, and the squash style's record-only commit for
+// an unchanged tree is part of that landing contract.
+func (t *taskState) emptyDiffCheck(ctx context.Context, d Deps) error {
+	if t.req.mergeIdentity() != (mergeIdentity{}) {
+		return nil
+	}
+	stat, err := d.Git.DiffStat(t.repo, t.base, t.branch)
+	if err != nil {
+		return t.fail(ctx, d, fmt.Sprintf("the empty-diff read failed: %v", err), outside(err))
+	}
+	if strings.TrimSpace(stat) == "" {
+		return t.fail(ctx, d, emptyDiffReason, nil)
+	}
+	return nil
+}
+
 // landStage lands the verified SHA under the land lock and cleans up: the
 // worktree, the pane and the scratch folder. An apply-mode task goes ready
 // before the lock instead: it ends ready with its work kept. A held task also
-// ends ready, and only in squash mode.
+// ends ready, and only in squash mode. An ordinary task whose branch holds no
+// change against its base stops here before it goes ready or lands.
 func (t *taskState) landStage(ctx context.Context, d Deps) error {
 	if t.req.Hold {
 		return t.heldLandStage(ctx, d)
 	}
 	if d.landApply {
+		if err := t.emptyDiffCheck(ctx, d); err != nil {
+			return err
+		}
 		return t.readyStage(ctx, d, false)
+	}
+	if err := t.emptyDiffCheck(ctx, d); err != nil {
+		return err
 	}
 	if err := t.land(ctx, d, t.noter(d)); err != nil {
 		return err
