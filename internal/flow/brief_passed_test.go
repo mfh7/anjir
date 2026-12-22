@@ -2,6 +2,8 @@ package flow
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -123,6 +125,59 @@ func TestBriefPassedNeedsOKAndSamePrompt(t *testing.T) {
 			}
 			if got := eventLines(t, e.led, next, "verdict"); len(got) == 0 || got[0] != "brief: OK" {
 				t.Fatalf("verdict events = %q, want first brief: OK", got)
+			}
+		})
+	}
+}
+
+// TestBriefPassedByWriterRun: a run whose brief round passed, or that answered
+// earlier gaps, spares a relaunch of the same brief its round (GitHub issue
+// #27), here after the writer's launch failed.
+func TestBriefPassedByWriterRun(t *testing.T) {
+	for _, fixed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("fixed=%v", fixed), func(t *testing.T) {
+			e := newEnv(t)
+			withOther(&e)
+			r := briefReq()
+			if fixed {
+				e.herdr.onRun = routeRuns(e, e.workerReports("did the thing"), blockVerdict)
+				blocked, err := Run(context.Background(), e.deps, e.repo, e.project, r)
+				if err == nil {
+					t.Fatal("first Run: want the blocking error")
+				}
+				r.Prompt += " and log it"
+				r.BriefFixed = blocked
+			}
+			// The writer's launch fails: at once for the fixed brief, which has no
+			// round, else right after the brief reviewer's launch.
+			writerErr := errors.New("500 db error")
+			if fixed {
+				e.herdr.runErr = writerErr
+			}
+			e.herdr.onRun = func(dir string, argv []string) {
+				routeRuns(e, e.workerReports("did the thing"), okVerdict)(dir, argv)
+				e.herdr.runErr = writerErr
+			}
+			first, err := Run(context.Background(), e.deps, e.repo, e.project, r)
+			if !errors.Is(err, writerErr) {
+				t.Fatalf("Run with a failing writer: err = %v, want %v", err, writerErr)
+			}
+			wantStatus(t, e.led, first, "stopped")
+
+			e.herdr.onRun = routeRuns(e, e.workerReports("did the thing"), okVerdict)
+			e.herdr.runErr = nil
+			e.herdr.panes, e.herdr.runs = 0, 0
+			r.BriefFixed, r.Supersedes = "", first
+			next, err := Run(context.Background(), e.deps, e.repo, e.project, r)
+			if err != nil {
+				t.Fatalf("relaunch Run: %v", err)
+			}
+			wantStatus(t, e.led, next, "done")
+			if e.herdr.runs != 1 {
+				t.Fatalf("launches = %d, want only the writer", e.herdr.runs)
+			}
+			if got := eventLines(t, e.led, next, "verdict"); len(got) == 0 || got[0] != "brief: skipped, passed in "+first {
+				t.Fatalf("verdict events = %q, want first the pass of %s", got, first)
 			}
 		})
 	}

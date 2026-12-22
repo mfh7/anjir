@@ -33,9 +33,10 @@ const briefFixedTTL = 100 * 365 * 24 * time.Hour
 // single-use.
 func BriefFixedKey(id string) string { return "brief-fixed:" + id }
 
-// BriefPassedKey is the setting that names the brief-only task whose brief
-// round passed this prompt and scope, the two inputs the round reviews: a
-// launch with the same both skips its own round. Each field is written as
+// BriefPassedKey is the setting that names the task whose brief round passed
+// this prompt and scope, the two inputs the round reviews, or whose run
+// answered the gaps of an earlier round with them: a launch with the same both
+// skips its own round. Each field is written as
 // <byte length>:<bytes>, prompt first, so no two inputs share a key.
 func BriefPassedKey(prompt string, scope []string) string {
 	h := sha256.New()
@@ -121,6 +122,10 @@ func briefReview(ctx context.Context, d Deps, t *taskState) error {
 		return err
 	}
 	if v.ok {
+		// A brief-only run stores its pass after its close (brief_only.go).
+		if !t.req.BriefOnly {
+			storeBriefPass(d, t)
+		}
 		return nil
 	}
 	return t.fail(ctx, d, briefGaps, withCause(causeBrief, errors.New(briefGaps)))
@@ -137,7 +142,21 @@ func briefAnswer(ctx context.Context, d Deps, t *taskState, note func(kind, line
 		reason := "brief of " + t.req.BriefFixed + " already answered"
 		return t.fail(ctx, d, reason, errors.New(reason))
 	}
-	return note("verdict", "brief: gaps of "+t.req.BriefFixed+" answered")
+	if err := note("verdict", "brief: gaps of "+t.req.BriefFixed+" answered"); err != nil {
+		return err
+	}
+	storeBriefPass(d, t)
+	return nil
+}
+
+// storeBriefPass stores that this prompt and scope need no further brief
+// round, so a relaunch of the same brief, for example after the writer's
+// provider failed, goes straight to the writer. A failed write is one warning;
+// an earlier pass of the same prompt and scope, if any, still counts.
+func storeBriefPass(d Deps, t *taskState) {
+	if err := d.Ledger.SetSetting(BriefPassedKey(t.req.Prompt, t.req.Scope), t.id); err != nil {
+		briefNotice(fmt.Sprintf("warning: the brief pass of %s is not recorded: %v", t.id, err))
+	}
 }
 
 // briefNote records the brief round's verdict in the brief's own words: the
