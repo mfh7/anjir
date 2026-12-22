@@ -159,7 +159,7 @@ anjir2 init --test-rules     # write ~/.anjir2/testcmd.toml, your own test-comma
 anjir2 decision answer D-n "<answer>" --by user|architect|delegate [--quota-yes]  # answer an open decision;
                     # --quota-yes marks the user's answer as a yes for --quota-ok
 anjir2 status [--seat manager|architect]  # one seat's view: handoff, decisions, open tickets, seats, occupancy,
-                    # open questions (default manager)
+                    # open questions; without --seat: the seat of the current pane, else the manager
 anjir2 gate [--again]        # start a gate run of the base branch tip in the background and return at once;
                     # --again reruns a gate that passed
 anjir2 gate ls [--json]      # the recorded gate runs, newest last
