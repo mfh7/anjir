@@ -261,3 +261,29 @@ func TestWaitWarnsWhenNoWatchdogRuns(t *testing.T) {
 		t.Errorf("failed read: %q, want %q", got, unread)
 	}
 }
+
+// TestWaitRefusalNamesTheWay: a wait on a stopped task names the commands that
+// fit it, and one on an unknown task names the ledger that was read (GitHub
+// issue #51).
+func TestWaitRefusalNamesTheWay(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	repo := t.TempDir()
+	withLedger(t, repo, func(l *ledger.Ledger) {
+		if _, err := l.NewTask("t", "one-shot", "b"); err != nil {
+			t.Fatal(err)
+		}
+		if err := l.SetStatus("T-1", "stopped"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	a := New(Opts{Alive: ownerAlive})
+	for task, want := range map[string]string{
+		"T-1": `wait: T-1 is stopped, not open; if it waits for the user, record that with anjir2 decision add "<question>" --open --task T-1, else continue or close it`,
+		"T-9": "wait: unknown task T-9 in the ledger of " + repo + "; anjir2 ls lists its tasks",
+	} {
+		if _, err := a.Wait(repo, task, "x"); err == nil || err.Error() != want {
+			t.Errorf("Wait(%s) = %v, want %q", task, err, want)
+		}
+	}
+}

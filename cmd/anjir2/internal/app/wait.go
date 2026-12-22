@@ -30,9 +30,12 @@ func (a *App) Wait(repo, task, text string) (string, error) {
 	t, err := l.Task(task)
 	if err != nil {
 		if errors.Is(err, ledger.ErrTaskNotFound) {
-			return "", fmt.Errorf("wait: unknown task %s", task)
+			return "", fmt.Errorf("wait: unknown task %s in the ledger of %s; anjir2 ls lists its tasks", task, repo)
 		}
 		return "", err
+	}
+	if t.Status == "stopped" {
+		return "", fmt.Errorf("wait: %s is stopped, not open; if it waits for the user, record that with anjir2 decision add \"<question>\" --open --task %s, else continue or close it", task, task)
 	}
 	// A ready task waits for its apply, so it is not finished: the manager may
 	// wait for it like an open one.
