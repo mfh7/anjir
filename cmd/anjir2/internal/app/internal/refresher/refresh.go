@@ -655,7 +655,7 @@ func cutModelID(model string) string {
 // wrapText is the wrap request, with the percent of the context, the window it
 // is measured against and where that window came from.
 func wrapText(seat string, pct int, window int, source string) string {
-	return fmt.Sprintf("anjir2: your context is at %d%% of the %s %s window (%s). Write your handoff now: pipe it to `anjir2 handoff write --seat %s` (the goal, the state of the work, the decisions still open, the next steps; at most about 150 lines). Then end your turn with one line in this session, in the language you write in it: anjir2 clears this session in about 2 minutes, and text typed into this input line and left unsent keeps it. Do nothing else. anjir2 clears this session 2 minutes after the handoff is stored.", pct, windowToken(window), seat, source, seat)
+	return fmt.Sprintf("anjir2: your context is at %d%% of the %s %s window (%s). Write your handoff now: pipe it to `anjir2 handoff write --seat %s` (the goal, the state of the work, the decisions still open, the next steps; at most about 150 lines). Run it in the directory this session was started in, not in another repository: anjir2 waits for the handoff in this one only. Then end your turn with one line in this session, in the language you write in it: anjir2 clears this session in about 2 minutes, and text typed into this input line and left unsent keeps it. Do nothing else. anjir2 clears this session 2 minutes after the handoff is stored.", pct, windowToken(window), seat, source, seat)
 }
 
 // windowToken is a context window as the wrap text shows it: 1M, 128k, or the

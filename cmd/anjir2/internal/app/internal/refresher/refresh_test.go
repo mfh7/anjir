@@ -360,7 +360,7 @@ func ts(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
 // TestRefreshWrapTextExact pins the wrap request text, with the percent, the
 // window and the source filled in: one case per source of the window.
 func TestRefreshWrapTextExact(t *testing.T) {
-	const tail = " Write your handoff now: pipe it to `anjir2 handoff write --seat manager` (the goal, the state of the work, the decisions still open, the next steps; at most about 150 lines). Then end your turn with one line in this session, in the language you write in it: anjir2 clears this session in about 2 minutes, and text typed into this input line and left unsent keeps it. Do nothing else. anjir2 clears this session 2 minutes after the handoff is stored."
+	const tail = " Write your handoff now: pipe it to `anjir2 handoff write --seat manager` (the goal, the state of the work, the decisions still open, the next steps; at most about 150 lines). Run it in the directory this session was started in, not in another repository: anjir2 waits for the handoff in this one only. Then end your turn with one line in this session, in the language you write in it: anjir2 clears this session in about 2 minutes, and text typed into this input line and left unsent keeps it. Do nothing else. anjir2 clears this session 2 minutes after the handoff is stored."
 	for _, c := range []struct {
 		name         string
 		pct          int
