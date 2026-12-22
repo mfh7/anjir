@@ -107,6 +107,12 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 		if err := checkGitIdentity(repo); err != nil {
 			return "", err
 		}
+		// A held run lands later, by its own continue.
+		if !req.Hold {
+			if err := checkBaseCheckout(repo, p); err != nil {
+				return "", err
+			}
+		}
 	}
 	l, err := ledgerFor(repo)
 	if err != nil {

@@ -289,3 +289,56 @@ func TestRunDirtyRepoExactlyFiveFilesHasNoMore(t *testing.T) {
 		t.Fatalf("Run error = %v, want the five files and no 'more'", err)
 	}
 }
+
+// TestRunRefusesOffBaseBranch: a squash-mode run whose main checkout is not on
+// base_branch is refused before a task is recorded; a run on that branch, a
+// held run and an apply-mode run pass the check and stop at a later one.
+func TestRunRefusesOffBaseBranch(t *testing.T) {
+	for _, tc := range []struct {
+		name, base, land        string
+		hold, refused, detached bool
+	}{
+		{name: "other branch", base: "stage-a", refused: true},
+		{name: "detached HEAD", base: "stage-a", refused: true, detached: true},
+		{name: "same branch", base: "stage-b"},
+		{name: "held run", base: "stage-a", hold: true},
+		{name: "apply mode", base: "stage-a", land: "\n[land]\nmode = \"apply\"\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateSessions(t)
+			a, _, repo := readyRepo(t)
+			path := filepath.Join(repo, ".anjir2", "project.toml")
+			old, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			text := "base_branch = \"" + tc.base + "\"\n" + strings.ReplaceAll(string(old), "base_branch = \"\"\n", "") + tc.land
+			if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			git(t, repo, "checkout", "-q", "-b", "stage-b")
+			on := `on "stage-b"`
+			if tc.detached {
+				git(t, repo, "checkout", "-q", "--detach")
+				on = "on no branch ("
+			}
+
+			// A size decision that does not exist stops every other case right
+			// after the check, so no flow starts.
+			b := app.New(app.Opts{SkipOverrideGuard: true, SizeOK: "D-99"})
+			_, err = b.Run(context.Background(), repo, flow.Request{Title: "Stage work", Prompt: "work", Harness: "pi", Hold: tc.hold})
+			const fix = "; switch the checkout or change base_branch in .anjir2/project.toml before the run"
+			if tc.refused {
+				want := `run: a task lands on base_branch "stage-a", but the main checkout is ` + on
+				if err == nil || !strings.HasPrefix(err.Error(), want) || !strings.HasSuffix(err.Error(), fix) {
+					t.Fatalf("Run = %v, want %q ... %q", err, want, fix)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), "D-99") {
+				t.Fatalf("Run = %v, want the later size refusal", err)
+			}
+			if tasks, err := a.List(repo); err != nil || len(tasks) != 0 {
+				t.Fatalf("tasks after a refused run = %+v, %v; want none", tasks, err)
+			}
+		})
+	}
+}

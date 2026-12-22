@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+
+	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/gitx"
 )
 
 // cleanHint tells the user what to do with the changes that block a run. Init
@@ -29,6 +32,25 @@ func dirtyFiles(repo string) ([]string, error) {
 		}
 	}
 	return files, nil
+}
+
+// checkBaseCheckout refuses a squash-mode run whose main checkout is not on the
+// project's base_branch: the landing needs it there, and would stop only after
+// the paid work (GitHub issue #42). Apply mode lands no commit, and without a
+// base_branch the current branch is the base.
+func checkBaseCheckout(repo string, p config.Project) error {
+	if p.Land.Mode == config.LandApply || p.BaseBranch == "" {
+		return nil
+	}
+	current, err := gitx.CurrentBranch(repo)
+	if err == nil && current == p.BaseBranch {
+		return nil
+	}
+	on := fmt.Sprintf("on %q", current)
+	if err != nil { // a detached HEAD, as a rule
+		on = fmt.Sprintf("on no branch (%v)", err)
+	}
+	return fmt.Errorf("run: a task lands on base_branch %q, but the main checkout is %s; switch the checkout or change base_branch in .anjir2/project.toml before the run", p.BaseBranch, on)
 }
 
 // dirtyError is the refusal for a run on a dirty repository: it names the
