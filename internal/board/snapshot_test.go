@@ -208,6 +208,24 @@ func TestLatestLine(t *testing.T) {
 	}
 }
 
+// TestLatestLineSkipsTheReapLine: the reap watchdog line does not hide the
+// event before it; another watchdog line is still shown, and only reap lines
+// give the zero Line.
+func TestLatestLineSkipsTheReapLine(t *testing.T) {
+	escalate := ledger.Event{Kind: "escalate", Line: "worker timeout"}
+	reapLine := ledger.Event{Kind: "watchdog", Line: "reap: stopped 1 process (pids 7); checked, no process of this task is left"}
+	if got := latestLine([]ledger.Event{escalate, reapLine}); got != (Line{Kind: "escalate", Text: "worker timeout"}) {
+		t.Errorf("latestLine with a reap line = %+v, want the escalate line", got)
+	}
+	watch := ledger.Event{Kind: "watchdog", Line: "warning: scratch dir not removed: boom"}
+	if got := latestLine([]ledger.Event{escalate, reapLine, watch}); got != (Line{Kind: "watchdog", Text: watch.Line}) {
+		t.Errorf("latestLine with another watchdog line = %+v, want it", got)
+	}
+	if got := latestLine([]ledger.Event{reapLine}); got != (Line{}) {
+		t.Errorf("latestLine with only a reap line = %+v, want the zero Line", got)
+	}
+}
+
 // TestItemReadyLineSurvivesLaterEvent: a held ready task keeps its held ready
 // line on Item.ReadyLine and its held land note when a later non-merge event
 // follows, so the held evidence is durable and does not depend on the latest

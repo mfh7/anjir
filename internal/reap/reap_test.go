@@ -117,6 +117,7 @@ type fakeOps struct {
 	reuse     map[int]string // after the first sleep, pid gets this command
 	slpErr    error
 	side      func(*fakeOps, int, Sig)
+	sleepSide func(*fakeOps)
 }
 
 func (f *fakeOps) ops() Ops {
@@ -155,10 +156,73 @@ func (f *fakeOps) ops() Ops {
 			for pid, cmd := range f.reuse {
 				f.table[pid] = cmd
 			}
+			if f.sleepSide != nil {
+				f.sleepSide(f)
+			}
 			return nil
 		},
 		Now:   func() time.Time { return f.clock },
 		Grace: 250 * time.Millisecond, Poll: 100 * time.Millisecond,
+	}
+}
+
+// TestReaperLeft: Left returns the targets still found, polls every Poll for at
+// most 1 second, stops at once when none is left, ignores a reused pid, and
+// returns a failed list or sleep; no targets lists nothing.
+func TestReaperLeft(t *testing.T) {
+	base := []proc.Proc{{PID: 7, Command: "lane.sh"}}
+	ten := make([]time.Duration, 10)
+	for i := range ten {
+		ten[i] = 100 * time.Millisecond
+	}
+	rows := []struct {
+		name       string
+		targets    []proc.Proc
+		table      map[int]string
+		sleepSide  func(*fakeOps)
+		listErr    error
+		slpErr     error
+		zeroPoll   bool
+		want       []int
+		wantErr    string
+		wantLists  int
+		wantSleeps []time.Duration
+	}{
+		{name: "none left at the first list", targets: base, table: map[int]string{8: "other"}, wantLists: 1},
+		{name: "one leaves after the first sleep", targets: base, table: map[int]string{7: "lane.sh"}, zeroPoll: true, sleepSide: func(f *fakeOps) { delete(f.table, 7) }, wantLists: 2, wantSleeps: []time.Duration{100 * time.Millisecond}},
+		{name: "one stays for the whole second", targets: base, table: map[int]string{7: "lane.sh"}, want: []int{7}, wantLists: 11, wantSleeps: ten},
+		{name: "a reused pid does not count", targets: base, table: map[int]string{7: "another"}, wantLists: 1},
+		{name: "a failed list", targets: base, table: map[int]string{7: "lane.sh"}, listErr: errors.New("ps broke"), wantErr: "ps broke", wantLists: 1},
+		{name: "a failed sleep", targets: base, table: map[int]string{7: "lane.sh"}, slpErr: context.DeadlineExceeded, wantErr: context.DeadlineExceeded.Error(), wantLists: 1, wantSleeps: []time.Duration{100 * time.Millisecond}},
+		{name: "no targets", table: map[int]string{7: "lane.sh"}},
+	}
+	for _, tc := range rows {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fakeOps{table: tc.table, listErr: tc.listErr, slpErr: tc.slpErr, sleepSide: tc.sleepSide}
+			o := f.ops()
+			if tc.zeroPoll {
+				o.Poll = 0
+			}
+			got, err := (&Reaper{Ops: o}).Left(context.Background(), tc.targets)
+			if tc.wantErr == "" && err != nil {
+				t.Fatalf("Left: %v", err)
+			}
+			if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Fatalf("Left error = %v, want %q", err, tc.wantErr)
+			}
+			if pids := pidsOf(got); !reflect.DeepEqual(pids, tc.want) {
+				t.Errorf("Left targets = %v, want %v", pids, tc.want)
+			}
+			if f.lists != tc.wantLists {
+				t.Errorf("lists = %d, want %d", f.lists, tc.wantLists)
+			}
+			if !reflect.DeepEqual(f.sleeps, tc.wantSleeps) {
+				t.Errorf("sleeps = %v, want %v", f.sleeps, tc.wantSleeps)
+			}
+			if got := f.clock.Sub(time.Time{}); got > time.Second {
+				t.Errorf("fake clock = %v, want at most 1 s", got)
+			}
+		})
 	}
 }
 

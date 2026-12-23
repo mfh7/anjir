@@ -10,10 +10,11 @@ import (
 // finalize is the single failure exit for every error after the task is
 // created: it records an escalate event with reason, ends every open run with
 // the status stopped and the exit reason runReason, marks the task stopped,
-// closes a launched pane and keeps any worktree in place for inspection. It
-// always returns a non-nil error: the original cause joined with a summary and
-// any finalization failures, so a cancelled parent still surfaces
-// context.Canceled to the caller.
+// closes a launched pane, stops the task's leftover processes, looks again and
+// records what the second look found as a watchdog event, and keeps any
+// worktree in place for inspection. It always returns a non-nil error: the
+// original cause joined with a summary and any finalization failures, so a
+// cancelled parent still surfaces context.Canceled to the caller.
 func (d Deps) finalize(ctx context.Context, repo, id string, runs *runBook, dir, pane, reason, runReason string, cause error) error {
 	if cause == nil {
 		cause = errors.New(reason)
@@ -52,22 +53,22 @@ func (d Deps) finalize(ctx context.Context, repo, id string, runs *runBook, dir,
 	if err := d.Ledger.SetStatus(id, "stopped"); err != nil {
 		errs = append(errs, outside(fmt.Errorf("set status stopped: %w", err)))
 	}
-	if pane != "" && !d.KeepPanes { // KeepPanes leaves the pane for anjir2 clean
+	if !d.KeepPanes { // KeepPanes leaves the pane for anjir2 clean
 		// The targets are read before the close and signalled after it, so the
 		// agent's own exit runs first; the reap is an outside warning.
-		marks, warn := ReapMarks(repo, id, dir)
-		errs = append(errs, outside(warn))
-		targets, err := PlanReap(ctx, d.Reap, pane, marks)
-		errs = append(errs, outside(err))
-		// The close runs on its own short bound: a hung herdr close must not
-		// starve the stop; its timeout is one warning and the stop still runs.
-		closeBound, _ := closeReapBound()
-		closeCtx, cancel := context.WithTimeout(ctx, closeBound)
-		defer cancel()
-		if err := d.Herdr.ClosePane(closeCtx, pane); err != nil {
-			errs = append(errs, outside(fmt.Errorf("close pane: %w", err)))
+		p := d.planEnd(ctx, repo, id, dir, pane)
+		errs = append(errs, outside(p.warn), outside(p.planErr))
+		if pane != "" {
+			// The close runs on its own short bound: a hung herdr close must not
+			// starve the stop; its timeout is one warning and the stop still runs.
+			closeBound, _ := closeReapBound()
+			closeCtx, cancel := context.WithTimeout(ctx, closeBound)
+			defer cancel()
+			if err := d.Herdr.ClosePane(closeCtx, pane); err != nil {
+				errs = append(errs, outside(fmt.Errorf("close pane: %w", err)))
+			}
 		}
-		errs = append(errs, outside(StopReap(ctx, d.Reap, targets)))
+		errs = append(errs, outside(d.reapEnd(ctx, id, p)))
 	}
 	// The scratch folder stays: it is the agents' TMPDIR and holds what a
 	// continue needs. Done and close remove it.

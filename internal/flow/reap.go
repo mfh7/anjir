@@ -1,10 +1,12 @@
 package flow
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,10 +27,12 @@ const CloseBound = 10 * time.Second
 var closeReapBound = func() (close, reap time.Duration) { return CloseBound, ReapBound }
 
 // Reaper stops what a stopped task leaves running (*reap.Reaper): Plan reads
-// the targets before the pane closes, Stop signals them after.
+// the targets before the pane closes, Stop signals them after, and Left looks
+// once more after the stop.
 type Reaper interface {
 	Plan(ctx context.Context, pane string, marks []string) ([]proc.Proc, error)
 	Stop(ctx context.Context, targets []proc.Proc) (reap.Report, error)
+	Left(ctx context.Context, targets []proc.Proc) ([]proc.Proc, error)
 }
 
 // ReapMarks are the paths an orphan of task id names in its command line: the
@@ -119,4 +123,141 @@ func StopReap(ctx context.Context, rp Reaper, targets []proc.Proc) error {
 		errs = append(errs, fmt.Errorf("reap: %w", err))
 	}
 	return errors.Join(errs...)
+}
+
+// LookAgain looks once more after a stop and returns the watchdog line of the
+// reap: the text of what StopReap did (did), then the first result that holds:
+// not checked, still running after the stop, what the second plan leaves alone,
+// or checked. prior is what went wrong before the stop. Every line break inside
+// a part becomes "; ", and did loses its own "reap: " prefix.
+func LookAgain(ctx context.Context, rp Reaper, targets []proc.Proc, marks []string, prior, did error) string {
+	if rp == nil {
+		return ""
+	}
+	_, bound := closeReapBound()
+	ctx, cancel := context.WithTimeout(ctx, bound)
+	defer cancel()
+	left, leftErr := rp.Left(ctx, targets)
+	second, planErr := rp.Plan(ctx, "", marks)
+	var parts []string
+	if did != nil {
+		parts = append(parts, didText(did))
+	}
+	fails := priorFailures(prior)
+	if leftErr != nil {
+		fails = append(fails, leftErr)
+	}
+	if planErr != nil && !reap.OnlyLeftAlone(planErr) {
+		fails = append(fails, planErr)
+	}
+	switch {
+	case len(fails) > 0:
+		texts := make([]string, len(fails))
+		for i, e := range fails {
+			texts[i] = oneLine(e)
+		}
+		parts = append(parts, "not checked: "+strings.Join(texts, "; "))
+	case len(left) > 0 || len(second) > 0:
+		parts = append(parts, "still running after the stop: "+leftRunning(left, second))
+	case planErr != nil && reap.OnlyLeftAlone(planErr):
+		parts = append(parts, oneLine(planErr))
+	default:
+		parts = append(parts, "checked, no process of this task is left")
+	}
+	return "reap: " + strings.Join(parts, "; ")
+}
+
+// priorFailures returns the parts of prior that count as errors: a
+// *reap.LeftAlone part does not, every other part does.
+func priorFailures(prior error) []error {
+	if prior == nil {
+		return nil
+	}
+	parts := []error{prior}
+	if j, ok := prior.(interface{ Unwrap() []error }); ok {
+		parts = j.Unwrap()
+	}
+	var out []error
+	for _, p := range parts {
+		if p != nil && !reap.OnlyLeftAlone(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// didText returns did's text without its own "reap: " prefix on each line,
+// every line break becoming "; ".
+func didText(err error) string {
+	lines := strings.Split(strings.ReplaceAll(err.Error(), "\r\n", "\n"), "\n")
+	for i, s := range lines {
+		lines[i] = strings.TrimPrefix(s, "reap: ")
+	}
+	return strings.Join(lines, "; ")
+}
+
+// oneLine returns err's text with every line break becoming "; ".
+func oneLine(err error) string {
+	return strings.Join(strings.Split(strings.ReplaceAll(err.Error(), "\r\n", "\n"), "\n"), "; ")
+}
+
+// leftRunning names the union of left and second by pid, in pid order, each
+// command cut to 80 runes, joined with ", ".
+func leftRunning(left, second []proc.Proc) string {
+	seen := map[int]bool{}
+	var all []proc.Proc
+	for _, list := range [][]proc.Proc{left, second} {
+		for _, p := range list {
+			if !seen[p.PID] {
+				seen[p.PID] = true
+				all = append(all, p)
+			}
+		}
+	}
+	slices.SortFunc(all, func(a, b proc.Proc) int { return cmp.Compare(a.PID, b.PID) })
+	items := make([]string, len(all))
+	for i, p := range all {
+		cmd := []rune(p.Command)
+		if len(cmd) > 80 {
+			cmd = cmd[:80]
+		}
+		items[i] = fmt.Sprintf("%d %s", p.PID, string(cmd))
+	}
+	return strings.Join(items, ", ")
+}
+
+// endPlan is the first look of a task's end: the marks, the targets to stop
+// and the two errors of the marks read and the plan.
+type endPlan struct {
+	marks   []string
+	targets []proc.Proc
+	warn    error
+	planErr error
+}
+
+// planEnd reads the marks and plans the targets of an end, detached from ctx's
+// cancellation as finalize's own steps are. With d.Reap nil it returns the zero
+// value.
+func (d Deps) planEnd(ctx context.Context, repo, id, dir, pane string) endPlan {
+	if d.Reap == nil {
+		return endPlan{}
+	}
+	ctx = context.WithoutCancel(ctx)
+	marks, warn := ReapMarks(repo, id, dir)
+	targets, planErr := PlanReap(ctx, d.Reap, pane, marks)
+	return endPlan{marks: marks, targets: targets, warn: warn, planErr: planErr}
+}
+
+// reapEnd stops the planned targets, looks again and records the result as a
+// watchdog event; it returns what StopReap returned. With d.Reap nil it does
+// nothing and writes no event.
+func (d Deps) reapEnd(ctx context.Context, id string, p endPlan) error {
+	if d.Reap == nil {
+		return nil
+	}
+	ctx = context.WithoutCancel(ctx)
+	did := StopReap(ctx, d.Reap, p.targets)
+	line := LookAgain(ctx, d.Reap, p.targets, p.marks, errors.Join(p.warn, p.planErr), did)
+	_ = d.Ledger.AddEvent(id, "watchdog", line)
+	return did
 }

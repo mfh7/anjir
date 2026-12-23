@@ -80,6 +80,10 @@ func (r *recordReaper) Stop(_ context.Context, targets []proc.Proc) (reap.Report
 	return reap.Report{Stopped: pids}, nil
 }
 
+func (r *recordReaper) Left(context.Context, []proc.Proc) ([]proc.Proc, error) {
+	return nil, nil
+}
+
 // marksOf is the reaper's mark list for task id as one string; it fails when a
 // mark resolved out of its root, which the tests' paths never do.
 func marksOf(t *testing.T, repo, id, worktree string) string {

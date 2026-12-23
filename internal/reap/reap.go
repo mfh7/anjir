@@ -350,6 +350,42 @@ func (rp *Reaper) Plan(ctx context.Context, pane string, marks []string) ([]proc
 	return targets, errors.Join(errs...)
 }
 
+// Left returns the targets one fresh list still shows with the same pid and
+// command line. A killed process needs a moment to leave the list, so it asks
+// again every Poll (100 ms when zero) for at most 1 second and returns at once
+// when none is left. No targets: no list, nil.
+func (rp *Reaper) Left(ctx context.Context, targets []proc.Proc) ([]proc.Proc, error) {
+	if len(targets) == 0 {
+		return nil, nil
+	}
+	o := rp.Ops
+	poll := o.Poll
+	if poll <= 0 {
+		poll = 100 * time.Millisecond
+	}
+	now := o.Now
+	if now == nil {
+		now = time.Now
+	}
+	deadline := now().Add(time.Second)
+	for {
+		left, err := same(ctx, o, targets)
+		if err != nil {
+			return nil, err
+		}
+		if len(left) == 0 {
+			return nil, nil
+		}
+		rest := deadline.Sub(now())
+		if rest <= 0 {
+			return left, nil
+		}
+		if err := o.Sleep(ctx, min(poll, rest)); err != nil {
+			return nil, err
+		}
+	}
+}
+
 // Stop runs Stop with the reaper's Ops.
 func (rp *Reaper) Stop(ctx context.Context, targets []proc.Proc) (Report, error) {
 	return Stop(ctx, targets, rp.Ops)

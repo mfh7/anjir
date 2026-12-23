@@ -112,6 +112,10 @@ func (r *gcReaper) Stop(_ context.Context, targets []proc.Proc) (reap.Report, er
 	return reap.Report{}, nil
 }
 
+func (r *gcReaper) Left(context.Context, []proc.Proc) ([]proc.Proc, error) {
+	return nil, nil
+}
+
 // TestGCListsProjectsAndTasks: gc names the worktrees root, sizes every project
 // folder under it, and lists this repository's folders with the ledger status
 // (or untracked when no row names them).

@@ -385,13 +385,18 @@ func runText(runs []ledger.Run) string {
 	return pick.Role + " " + pick.Harness + " / " + pick.Model
 }
 
-// latestLine is the newest event of a task, or the zero Line.
+// latestLine is the newest event of a task, or the zero Line. A reap line (a
+// watchdog event starting "reap: ") is skipped so it cannot hide the event
+// before it; a task with only reap lines has the zero Line.
 func latestLine(events []ledger.Event) Line {
-	if len(events) == 0 {
-		return Line{}
+	for i := len(events) - 1; i >= 0; i-- {
+		e := events[i]
+		if e.Kind == "watchdog" && strings.HasPrefix(e.Line, "reap: ") {
+			continue
+		}
+		return Line{Kind: e.Kind, Text: e.Line}
 	}
-	e := events[len(events)-1]
-	return Line{Kind: e.Kind, Text: e.Line}
+	return Line{}
 }
 
 // Ready-line prefixes written by internal/flow/ready.go. These are local

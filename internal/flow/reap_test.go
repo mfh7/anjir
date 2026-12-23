@@ -18,22 +18,37 @@ import (
 )
 
 // fakeReaper records each plan (its pane) and stop with the number of panes
-// closed by then, and the marks of the last plan.
+// closed by then, and the marks of the last plan. targets/planErr are the first
+// plan, targets2/planErr2 the second and left/leftErr the Left call; the zero
+// value of left means nothing is left.
 type fakeReaper struct {
 	h                *fakeHerdr
 	marks            []string
 	targets          []proc.Proc
 	report           reap.Report
 	planErr, stopErr error
+	targets2         []proc.Proc
+	planErr2         error
+	left             []proc.Proc
+	leftErr          error
+	plans            int
 	calls            []string
 }
 
 func (f *fakeReaper) Plan(_ context.Context, pane string, marks []string) ([]proc.Proc, error) {
 	f.calls = append(f.calls, fmt.Sprintf("plan %s, %d closed", pane, len(f.h.closed)))
 	f.marks = marks
+	f.plans++
+	if f.plans > 1 {
+		return f.targets2, f.planErr2
+	}
 	return f.targets, f.planErr
 }
 
+func (f *fakeReaper) Left(_ context.Context, targets []proc.Proc) ([]proc.Proc, error) {
+	f.calls = append(f.calls, fmt.Sprintf("left %d targets", len(targets)))
+	return f.left, f.leftErr
+}
 func (f *fakeReaper) Stop(context.Context, []proc.Proc) (reap.Report, error) {
 	f.calls = append(f.calls, fmt.Sprintf("stop, %d closed", len(f.h.closed)))
 	return f.report, f.stopErr
@@ -67,8 +82,11 @@ func TestFinalizeReapsAfterTheClose(t *testing.T) {
 	if got, want := outsideReaps(err), []string{"reap: stopped 2 processes (pids 7 8) (killed: pids 8)"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("outside reap parts of %v = %q, want %q", err, got, want)
 	}
-	if want := []string{"plan pane-1, 0 closed", "stop, 1 closed"}; !reflect.DeepEqual(f.calls, want) {
+	if want := []string{"plan pane-1, 0 closed", "stop, 1 closed", "left 2 targets", "plan , 1 closed"}; !reflect.DeepEqual(f.calls, want) {
 		t.Errorf("reaper calls = %q, want %q", f.calls, want)
+	}
+	if got := eventLines(t, e.led, id, "watchdog"); !reflect.DeepEqual(got, []string{"reap: stopped 2 processes (pids 7 8) (killed: pids 8); checked, no process of this task is left"}) {
+		t.Errorf("watchdog events = %q, want one reap line after the stop", got)
 	}
 	if len(f.marks) == 0 || f.marks[0] != scratch.Dir(e.repo, id) || f.marks[len(f.marks)-1] != "/wt/t-1" || !reflect.DeepEqual(f.marks, marks) {
 		t.Errorf("marks = %q, want the scratch folder first and the worktree last", f.marks)
@@ -84,6 +102,26 @@ func TestFinalizeReapsAfterTheClose(t *testing.T) {
 	if len(f.calls) != 0 || len(e.herdr.closed) != 0 {
 		t.Errorf("KeepPanes: reaper calls %v, closed %v; want none", f.calls, e.herdr.closed)
 	}
+	if got := eventLines(t, e.led, id, "watchdog"); len(got) != 0 {
+		t.Errorf("KeepPanes: watchdog events = %q, want none", got)
+	}
+
+	e, id, runs = finalizeFixture(t)
+	f = &fakeReaper{h: e.herdr, targets: []proc.Proc{{PID: 7}}, report: reap.Report{Stopped: []int{7}}}
+	e.deps.Reap = f
+	err = e.deps.finalize(context.Background(), e.repo, id, runs, "/wt/t-1", "", "boom", "stopped", errors.New("cause"))
+	if want := []string{"plan , 0 closed", "stop, 0 closed", "left 1 targets", "plan , 0 closed"}; !reflect.DeepEqual(f.calls, want) {
+		t.Errorf("empty pane: reaper calls = %q, want %q", f.calls, want)
+	}
+	if got, want := outsideReaps(err), []string{"reap: stopped 1 process (pids 7)"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("empty pane: outside reap parts of %v = %q, want %q", err, got, want)
+	}
+	if got := eventLines(t, e.led, id, "watchdog"); !reflect.DeepEqual(got, []string{"reap: stopped 1 process (pids 7); checked, no process of this task is left"}) {
+		t.Errorf("empty pane: watchdog events = %q, want one reap line", got)
+	}
+	if len(e.herdr.closed) != 0 {
+		t.Errorf("empty pane: closed = %v, want none", e.herdr.closed)
+	}
 }
 
 // TestFinalizeReapFailureIsAWarning: a failed plan or stop is one error marked
@@ -97,12 +135,16 @@ func TestFinalizeReapFailureIsAWarning(t *testing.T) {
 	if got, want := outsideReaps(err), []string{"reap: pane w1: herdr down", "reap: signal 9: operation not permitted"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("outside reap parts of %v = %q, want %q", err, got, want)
 	}
-	if want := []string{"plan pane-1, 0 closed", "stop, 1 closed"}; !reflect.DeepEqual(f.calls, want) || !reflect.DeepEqual(e.herdr.closed, []string{"pane-1"}) {
+	if want := []string{"plan pane-1, 0 closed", "stop, 1 closed", "left 1 targets", "plan , 1 closed"}; !reflect.DeepEqual(f.calls, want) || !reflect.DeepEqual(e.herdr.closed, []string{"pane-1"}) {
 		t.Errorf("reaper calls %q, closed %v; want %q and the pane closed", f.calls, e.herdr.closed, want)
+	}
+	if got := eventLines(t, e.led, id, "watchdog"); !reflect.DeepEqual(got, []string{"reap: signal 9: operation not permitted; not checked: reap: pane w1: herdr down"}) {
+		t.Errorf("watchdog events = %q, want the not checked line", got)
 	}
 	if got := eventLines(t, e.led, id, "cause"); !reflect.DeepEqual(got, []string{causeUnset}) {
 		t.Errorf("cause events = %q, want one %q", got, causeUnset)
 	}
+	wantStatus(t, e.led, id, "stopped")
 }
 
 // hangingClose is a herdr whose ClosePane blocks until its context ends and
@@ -169,7 +211,7 @@ func TestFinalizeCloseBound(t *testing.T) {
 	if hc.got == 0 || hc.got > bound {
 		t.Errorf("close bound = %v, want at most %v: the close must not run on the unbounded finalize context", hc.got, bound)
 	}
-	if want := []string{"plan pane-1, 0 closed", "stop, 0 closed"}; !reflect.DeepEqual(f.calls, want) {
+	if want := []string{"plan pane-1, 0 closed", "stop, 0 closed", "left 1 targets", "plan , 0 closed"}; !reflect.DeepEqual(f.calls, want) {
 		t.Errorf("reaper calls = %q, want %q: the stop still runs on the planned targets", f.calls, want)
 	}
 	if got, want := outsideReaps(err), []string{"reap: stopped 1 process (pids 7)"}; !reflect.DeepEqual(got, want) {
