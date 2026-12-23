@@ -46,29 +46,15 @@ func (l Locator) LastAPIErrorSince(harnessName, cwd string, since time.Time) (AP
 	if err != nil {
 		return APIError{}, false, err
 	}
-	entries, err := os.ReadDir(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return APIError{}, false, nil
-	}
+	files, err := fittingSessionFiles(dir, harnessName, since)
 	if err != nil {
-		return APIError{}, false, fmt.Errorf("usage: no readable %s session directory %s: %w", harnessName, dir, err)
+		return APIError{}, false, err
 	}
 	var newest string
 	var newestStart time.Time
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
-			continue
-		}
-		path := filepath.Join(dir, e.Name())
-		start, ok, err := sessionStart(path, harnessName)
-		if err != nil {
-			return APIError{}, false, err
-		}
-		if !ok || start.Add(apiStartSkew).Before(since) {
-			continue
-		}
-		if newest == "" || start.After(newestStart) {
-			newest, newestStart = path, start
+	for _, f := range files {
+		if newest == "" || f.start.After(newestStart) {
+			newest, newestStart = f.path, f.start
 		}
 	}
 	if newest == "" {
@@ -78,6 +64,42 @@ func (l Locator) LastAPIErrorSince(harnessName, cwd string, since time.Time) (AP
 		return lastPiAPIErrorInFile(newest)
 	}
 	return LastAPIErrorInFile(newest)
+}
+
+// sessionFile is one session file that fits a run's start time.
+type sessionFile struct {
+	path  string
+	start time.Time
+}
+
+// fittingSessionFiles lists the session files of dir that started at or after
+// since, with apiStartSkew of allowance. A directory that is gone gives no
+// files and a nil error; a file whose start time is unknown, and every file
+// that started earlier, are skipped. A read error is returned.
+func fittingSessionFiles(dir, harnessName string, since time.Time) ([]sessionFile, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("usage: no readable %s session directory %s: %w", harnessName, dir, err)
+	}
+	var files []sessionFile
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
+			continue
+		}
+		path := filepath.Join(dir, e.Name())
+		start, ok, err := sessionStart(path, harnessName)
+		if err != nil {
+			return nil, err
+		}
+		if !ok || start.Add(apiStartSkew).Before(since) {
+			continue
+		}
+		files = append(files, sessionFile{path: path, start: start})
+	}
+	return files, nil
 }
 
 // sessionStart reads the time a session file started: the timestamp of pi's

@@ -196,3 +196,40 @@ func TestSessionStartClaudeHead(t *testing.T) {
 		})
 	}
 }
+
+// TestLastAPIErrorSinceErrors pins the read errors of the claude session
+// listing and of the session head: a directory or a file that exists but
+// cannot be read is an error, not an empty answer.
+func TestLastAPIErrorSinceErrors(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("permission bits do not stop root")
+	}
+	since := time.Date(2026, 11, 15, 14, 6, 0, 0, time.UTC)
+	t.Run("unreadable session directory", func(t *testing.T) {
+		loc := Locator{Home: t.TempDir(), ClaudeDir: t.TempDir()}
+		cwd := "/work/locked"
+		dir := claudeSessionDir(loc, cwd)
+		writeLines(t, filepath.Join(dir, "s.jsonl"), line429)
+		if err := os.Chmod(dir, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+		_, _, err := loc.LastAPIErrorSince("claude", cwd, since)
+		if err == nil || !strings.Contains(err.Error(), "no readable claude session directory") {
+			t.Fatalf("error = %v, want no readable claude session directory", err)
+		}
+	})
+	t.Run("unreadable session file", func(t *testing.T) {
+		loc := Locator{Home: t.TempDir(), ClaudeDir: t.TempDir()}
+		cwd := "/work/locked"
+		path := filepath.Join(claudeSessionDir(loc, cwd), "s.jsonl")
+		writeLines(t, path, line429)
+		if err := os.Chmod(path, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
+		if _, _, err := loc.LastAPIErrorSince("claude", cwd, since); err == nil {
+			t.Fatal("unreadable session file: want an error")
+		}
+	})
+}
