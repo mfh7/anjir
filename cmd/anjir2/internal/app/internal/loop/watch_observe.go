@@ -202,6 +202,9 @@ type Observer struct {
 	manager    ManagerSource
 	clock      Clock
 	stallAfter time.Duration
+	// repo is the main checkout, set by WithRepo; empty leaves a trust screen
+	// that names it to the manager.
+	repo string
 	// providerError is the run panes' provider-error reader (GitHub #60), set
 	// by WithProviderErrors; nil leaves every run judged as it was.
 	providerError ProviderErrorSource
@@ -523,7 +526,7 @@ func (o *Observer) observeRun(ctx context.Context, info RunInfo, all []RunInfo, 
 	run.Status = status
 	run.LastOutput = seen.lastOutput
 	if status == "blocked" && tailErr == nil {
-		run.Dialog = dialog.FromTail(tail, info.Worktree)
+		run.Dialog = dialog.FromRunTail(tail, o.repo, info.Worktree)
 	}
 	// The provider-error gate (GitHub #60): read only for the shape rows c and
 	// d act on, with a session that can be located and dated; a false answer
@@ -569,6 +572,13 @@ func (o *Observer) WithRoles(writer string, reviewers ...string) *Observer {
 			o.reviewerSeats[n] = true
 		}
 	}
+	return o
+}
+
+// WithRepo names the repository's main checkout, which a trust screen shows for
+// a run in a linked worktree.
+func (o *Observer) WithRepo(repo string) *Observer {
+	o.repo = repo
 	return o
 }
 

@@ -148,6 +148,7 @@ func (a *App) watchdogLoop(l *ledger.Ledger, repo string, p config.Project, opts
 		Architect: p.Role(config.RoleArchitect),
 		Reviewers: reviewerSeats(p),
 	})
+	observer.WithRepo(repo)
 	// The all-idle row resolves the shared home repository's architect pane
 	// when this repository names none (D-2506).
 	observer.WithArchitectHome(sharedArchitectPane(l, repo, client))

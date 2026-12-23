@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop/internal/dialog"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 	"github.com/mfh7/anjir/v2/internal/decide"
 )
@@ -29,8 +30,10 @@ import (
 //     NEXT dialog without any decision. An option above 9 is escalated instead
 //     of sending a multi-digit key.
 //   - A folder-trust question without options: send Enter only (the proceed
-//     option is the default of the dialog). A menu whose cursor starts on a no,
-//     as in Claude Code 2.1.355, is escalated: Enter would close the agent.
+//     option is the default of the dialog). Claude Code 2.1.355 starts its menu
+//     on "No, exit", where Enter would close the agent: that menu gets "down",
+//     and Enter on a later tick that reads the cursor on the yes. Any other menu
+//     whose cursor starts on a no is escalated: Enter would close the agent.
 //   - A plain choice without options: nothing is sent and the case is escalated
 //     (the executor never types free text into a pane).
 //
@@ -58,6 +61,7 @@ func (e *Executor) executeDecide(ctx context.Context, action watchdog.Action) er
 	// Validate the answer against the question before writing any decide row.
 	q := *action.Question
 	choice := resolved.Text
+	trustKey, trustMenu := dialog.TrustKey(q.Text)
 	var keys []string
 	switch {
 	case len(q.Options) > 0:
@@ -72,6 +76,10 @@ func (e *Executor) executeDecide(ctx context.Context, action watchdog.Action) er
 				fmt.Sprintf("option %d is above 9: no single key", position)))
 		}
 		keys = []string{strconv.Itoa(position)}
+	case q.Kind == "folder-trust" && trustMenu:
+		// One key a tick: "down" moves the cursor to the yes, and only a later
+		// read that shows it there sends Enter.
+		keys = []string{trustKey}
 	case q.Kind == "folder-trust" && cursorOnNo(q.Text):
 		return e.executeEscalate(ctx, escalateFrom(action, "the trust menu starts on No: answer it in the pane"))
 	case q.Kind == "folder-trust":

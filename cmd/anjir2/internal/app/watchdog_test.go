@@ -420,13 +420,20 @@ func TestHeartbeatSettingRoundTrip(t *testing.T) {
 // ledger and a fake herdr: the run's worktree must come from the project's
 // worktrees_dir, so a folder-trust dialog naming that worktree is answered by
 // the rules decider with one Enter, while one naming a sibling directory is
-// not answered at all.
+// not answered at all. The trust screen that names the main checkout too is
+// answered, so the watchdog hands the observer its repository.
 func TestWatchdogResolvesTheRunWorktree(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		dialog   string
+		screen   bool // Claude's trust screen, which names the main checkout too
 		wantKeys int
 	}{
+		{
+			name:     "the trust screen of this repository is answered",
+			screen:   true,
+			wantKeys: 1,
+		},
 		{
 			name:     "the run's own worktree is trusted",
 			dialog:   "", // filled below
@@ -465,6 +472,10 @@ func TestWatchdogResolvesTheRunWorktree(t *testing.T) {
 			runner := &watchdogRunner{
 				paneState: `{"result":{"pane":{"pane_id":"p1","cwd":"` + repo + `","agent_status":"blocked","agent":"claude"}}}`,
 				tail:      "Do you trust the files in this folder?\n" + named + "\n",
+			}
+			if tc.screen {
+				runner.tail = " Trust this repository?\n\n " + repo + "\n Opened from " + named +
+					"\n\n Files here can run code without asking.\n\n ❯ No, exit\n   Yes, I trust this repository\n\n enter to confirm · esc to cancel\n"
 			}
 			if err := New(Opts{Herdr: runner}).Watchdog(context.Background(), repo, WatchdogOpts{Once: true}); err != nil {
 				t.Fatalf("Watchdog: %v", err)

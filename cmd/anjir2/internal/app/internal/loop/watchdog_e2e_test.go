@@ -3,6 +3,7 @@ package loop
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -291,5 +292,112 @@ func TestDryRunRowIsListedWithoutItsMarker(t *testing.T) {
 	}
 	if strings.Contains(listed[0], watchdog.DryRunMarker) || strings.Contains(listed[0], "[fp:") {
 		t.Fatalf("listed line = %q, want no markers", listed[0])
+	}
+}
+
+// trustScreenOf is Claude Code's trust screen in a linked worktree, with the
+// cursor on the no or on the yes.
+func trustScreenOf(repo, worktree string, onYes bool) string {
+	menu := " ❯ No, exit\n   Yes, I trust this repository\n"
+	if onYes {
+		menu = "   No, exit\n ❯ Yes, I trust this repository\n"
+	}
+	return "$ claude\n Trust this repository?\n\n " + repo + "\n Opened from " + worktree +
+		"\n\n Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions\n\n" +
+		menu + "\n enter to confirm · esc to cancel\n"
+}
+
+// folderOf turns a repository trust screen into the folder one, which names only
+// the worktree.
+func folderOf(screen string) string {
+	from := strings.Index(screen, " Trust this repository?")
+	opened := strings.Index(screen, " Opened from ")
+	return screen[:from] + " Trust this folder?\n\n " + screen[opened+len(" Opened from "):]
+}
+
+// TestTrustScreenIsAccepted: two keys take two ticks, and only a screen
+// TrustMenu accepts gets a key.
+func TestTrustScreenIsAccepted(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		moves     bool                // the cursor follows "down"
+		other     bool                // the screen names another repository
+		edit      func(string) string // changes the screen
+		dryRun    bool
+		keys      string
+		decides   int
+		escalates int
+	}{
+		{name: "accepted", moves: true, keys: "[[down] [Enter]]", decides: 2},
+		{name: "the cursor did not move", keys: "[[down]]", decides: 1, escalates: 1},
+		{name: "another repository", moves: true, other: true, keys: "[]", escalates: 1},
+		{name: "dry run", dryRun: true, keys: "[]", decides: 1, escalates: 1},
+		{name: "folder screen with text after it", edit: func(s string) string { return folderOf(s) + "$ ls\n" }, keys: "[]", escalates: 1},
+		{name: "folder screen without a cursor", edit: func(s string) string { return strings.Replace(folderOf(s), "❯", " ", 1) }, keys: "[]", escalates: 1},
+		{name: "a footer with 400 more characters", moves: true, edit: func(s string) string {
+			return strings.Replace(s, "esc to cancel", "esc to cancel "+strings.Repeat("x", 400), 1)
+		}, keys: "[[down] [Enter]]", decides: 2},
+		{name: "a footer with only the required words", moves: true, edit: func(s string) string {
+			return strings.Replace(s, "enter to confirm · esc to cancel", "enter to confirm", 1)
+		}, keys: "[[down] [Enter]]", decides: 2},
+		{name: "a footer with a short suffix", moves: true, edit: func(s string) string {
+			return strings.Replace(s, "enter to confirm · esc to cancel", "enter to confirm · press y", 1)
+		}, keys: "[[down] [Enter]]", decides: 2},
+		{name: "a yes option padded with unicode spaces", moves: true, edit: func(s string) string {
+			return strings.Replace(s, "Yes, I trust this repository", "Yes, I trust this repository"+strings.Repeat("\u00a0", 500), 1)
+		}, keys: "[[down] [Enter]]", decides: 2},
+		{name: "the worktree path with a trailing space", edit: func(s string) string {
+			i := strings.Index(s, " Opened from ")
+			j := strings.IndexByte(s[i:], '\n')
+			return s[:i+j] + " " + s[i+j:]
+		}, keys: "[]", escalates: 1},
+		{name: "the no label changed to cancel", edit: func(s string) string { return strings.Replace(folderOf(s), "No, exit", "Cancel", 1) }, keys: "[]", escalates: 1},
+		{name: "a changed trust screen", edit: func(s string) string {
+			return strings.NewReplacer("Trust this folder?", "Do you trust this folder?", "No, exit", "Cancel", "Yes, I trust this repository", "Trust it", "enter to confirm", "return to choose").Replace(folderOf(s))
+		}, keys: "[]", escalates: 1},
+		{name: "a yes label with 400 more characters", edit: func(s string) string {
+			return strings.Replace(s, "Yes, I trust this repository", "Yes, I trust this repository "+strings.Repeat("x", 400), 1)
+		}, keys: "[]", escalates: 1},
+		{name: "the explanation replaced by another option", edit: func(s string) string {
+			return strings.Replace(s, " Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions", " Open another folder", 1)
+		}, keys: "[]", escalates: 1},
+		{name: "a repository screen with the folder yes label", edit: func(s string) string {
+			return strings.Replace(s, "Yes, I trust this repository", "Yes, I trust this folder", 1)
+		}, keys: "[]", escalates: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			worktree := filepath.Join(t.TempDir(), "T-1")
+			e := newEndToEnd(t, "", worktree, decide.Chain{Deciders: []decide.Decider{decide.Rules{}}})
+			e.exec.DryRun = tc.dryRun
+			e.loop.Observer.(*Observer).WithRepo(e.repo)
+			named := e.repo
+			if tc.other {
+				named = "/src/other"
+			}
+			e.runner.tail = trustScreenOf(named, worktree, false)
+			if tc.edit != nil {
+				e.runner.tail = tc.edit(e.runner.tail)
+			}
+			e.tick()
+			if tc.moves {
+				e.runner.tail = trustScreenOf(named, worktree, true)
+			}
+			e.tick()
+			if got := fmt.Sprint(e.runner.sent()); got != tc.keys {
+				t.Errorf("keys = %s, want %s", got, tc.keys)
+			}
+			decides, escalates := 0, 0
+			for _, ev := range e.rows() {
+				if ev.Kind == "escalate" {
+					escalates++
+				}
+				if strings.HasPrefix(ev.Line, "decide ") {
+					decides++
+				}
+			}
+			if decides != tc.decides || escalates != tc.escalates {
+				t.Errorf("%d decide and %d escalate rows, want %d and %d: %+v", decides, escalates, tc.decides, tc.escalates, e.rows())
+			}
+		})
 	}
 }
