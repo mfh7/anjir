@@ -41,6 +41,25 @@ const permissionOptionsTail = permissionCommand + "\n" +
 	"1. Yes\n" +
 	"2. No\n"
 
+// permissionSimpleScreen is the prompt block of the recorded simple screen,
+// from the solid line to the footer.
+const permissionSimpleScreen = `───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Run all Go tests in the project
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ go test ./...
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: go test *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ tab to amend · ctrl+x r to report unwanted prompt · esc to cancel
+`
+
 // permissionAnsweringDecider answers every question with Yes and counts its
 // calls: a permission prompt must never reach it.
 type permissionAnsweringDecider struct {
@@ -145,5 +164,74 @@ func TestPermissionPromptNeverAnswered(t *testing.T) {
 				t.Errorf("notify = %q, want the permission reason with the command", notify.lines[0])
 			}
 		})
+	}
+}
+
+// TestPermissionNoticeOnce drives the recorded simple screen through the
+// observer, Evaluate and the executor for three ticks, with the cursor moved
+// to option 2 on the third. The manager gets one notice naming the command,
+// and no key is sent.
+func TestPermissionNoticeOnce(t *testing.T) {
+	now := time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
+	l, err := ledger.Open(filepath.Join(t.TempDir(), "l.db"))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer l.Close()
+
+	keys := &permissionKeys{}
+	notify := &permissionNotify{}
+	decider := &permissionAnsweringDecider{}
+	exec := &loop.Executor{
+		Sender:   keys,
+		Notify:   notify,
+		Recorder: l,
+		Chain:    decide.Chain{Deciders: []decide.Decider{decider}},
+		Manager:  "manager-pane",
+	}
+
+	f := newObserverFixture(t, now)
+	f.runs.infos = []loop.RunInfo{{RunID: 1, Task: "T-1", Role: "code-writer", Pane: "p1", Started: now, Worktree: "/w/T-1"}}
+	f.panes.states["p1"] = loop.PaneState{Exists: true, HasAgent: true, Status: "blocked"}
+	f.panes.tails["p1"] = permissionSimpleScreen
+	moved := strings.Replace(permissionSimpleScreen, " ❯ 1. Yes", "   1. Yes", 1)
+	moved = strings.Replace(moved, "   2. Yes, and don’t ask again for: go test *", " ❯ 2. Yes, and don’t ask again for: go test *", 1)
+	if !strings.Contains(moved, " ❯ 2. Yes") {
+		t.Fatal("cursor move edit did not apply")
+	}
+	for tick := 0; tick < 3; tick++ {
+		if tick == 2 {
+			f.panes.tails["p1"] = moved
+		}
+		actions := watchdog.Evaluate(f.tick(t).Input)
+		if err := exec.Apply(context.Background(), actions); err != nil {
+			t.Fatalf("tick %d Apply: %v", tick, err)
+		}
+	}
+
+	if keys.sent != 0 {
+		t.Errorf("keys sent = %d, want none", keys.sent)
+	}
+	if decider.calls != 0 {
+		t.Errorf("decider calls = %d, want 0", decider.calls)
+	}
+	events, err := l.Events("T-1")
+	if err != nil {
+		t.Fatalf("Events: %v", err)
+	}
+	escalates := 0
+	for _, e := range events {
+		if e.Kind == "escalate" {
+			escalates++
+		}
+	}
+	if escalates != 1 {
+		t.Errorf("escalate rows = %d, want 1", escalates)
+	}
+	if len(notify.lines) != 1 {
+		t.Fatalf("notifies = %d, want 1", len(notify.lines))
+	}
+	if !strings.Contains(notify.lines[0], "permission prompt waits for the user: go test ./...") {
+		t.Errorf("notify = %q, want the permission reason naming go test ./...", notify.lines[0])
 	}
 }

@@ -82,6 +82,9 @@ var dependencyLevels = map[string]int{
 	// text may be typed into a pane; it is the one copy of that safety rule. It
 	// imports the standard library only, so it sits at level 1.
 	"internal/inputline": 1,
+	// permprompt reads the command of a Claude Code permission prompt from a
+	// pane screen; it imports the standard library only, so it sits at level 1.
+	"internal/permprompt": 1,
 	// seatbg is the one rule for a seat that waits for a background job, shared
 	// by the board and the watchdog. It imports the standard library only.
 	"internal/seatbg": 1,

@@ -14,6 +14,7 @@ import (
 // Question is what a Decider is asked to answer.
 // Kind is "folder-trust", "action" or "choice".
 // Path and Worktree are used by folder-trust; Action by action.
+// Command is the shell command of a readable permission prompt.
 // Reversible is set by the caller from a classification the caller knows.
 // The zero value means "not known to be reversible", so a model decider is
 // never called for it.
@@ -21,6 +22,7 @@ type Question struct {
 	Kind       string
 	Text       string
 	Options    []string
+	Command    string
 	Path       string
 	Worktree   string
 	Action     string

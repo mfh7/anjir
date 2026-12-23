@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/mfh7/anjir/v2/internal/decide"
+	"github.com/mfh7/anjir/v2/internal/permprompt"
 )
 
 // dialogTextRunes bounds the dialog text taken from the tail.
@@ -164,6 +165,9 @@ func FromTail(tail, worktree string) *decide.Question {
 	}
 	if strings.Contains(tail, permissionPrompt) {
 		q.Kind = "permission"
+		if p, err := permprompt.Read(tail); err == nil {
+			q.Command = p.Command
+		}
 		return q
 	}
 	if !strings.Contains(strings.ToLower(tail), "trust") {

@@ -102,6 +102,51 @@ func TestPermissionWithoutCountdownEscalatesWithCommand(t *testing.T) {
 	}
 }
 
+// TestPermissionReasonNamesTheCommand proves the reason names Question.Command
+// when the screen reader filled it, cut to 600 runes, and keeps today's
+// 120-rune command line when it is empty.
+func TestPermissionReasonNamesTheCommand(t *testing.T) {
+	now := time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
+	const prefix = "permission prompt waits for the user: "
+
+	t.Run("command set", func(t *testing.T) {
+		run := permissionRun(permissionNoCountdownCapture)
+		run.Dialog.Command = "go test ./..."
+		action := evaluateRun(run, now, 10*time.Minute, nil)
+		if want := prefix + "go test ./..."; action.Kind != "escalate" || action.Reason != want {
+			t.Errorf("action = %q / %q, want escalate / %q", action.Kind, action.Reason, want)
+		}
+	})
+
+	t.Run("command not set", func(t *testing.T) {
+		run := permissionRun(permissionNoCountdownCapture)
+		action := evaluateRun(run, now, 10*time.Minute, nil)
+		if !strings.HasPrefix(action.Reason, prefix) {
+			t.Fatalf("Reason = %q, want prefix %q", action.Reason, prefix)
+		}
+		cut := strings.TrimPrefix(action.Reason, prefix)
+		if n := len([]rune(cut)); n != 120 {
+			t.Errorf("command part = %d runes, want 120", n)
+		}
+		if !strings.HasPrefix(permissionLine, cut) {
+			t.Errorf("command part = %q, want a prefix of the command line", cut)
+		}
+	})
+
+	t.Run("longer than 600 runes", func(t *testing.T) {
+		run := permissionRun(permissionNoCountdownCapture)
+		run.Dialog.Command = strings.Repeat("x", 700)
+		action := evaluateRun(run, now, 10*time.Minute, nil)
+		if !strings.HasPrefix(action.Reason, prefix) {
+			t.Fatalf("Reason = %q, want prefix %q", action.Reason, prefix)
+		}
+		cut := strings.TrimPrefix(action.Reason, prefix)
+		if want := strings.Repeat("x", 600); len([]rune(cut)) != 600 || cut != want {
+			t.Errorf("command part = %d runes, want the first 600", len([]rune(cut)))
+		}
+	})
+}
+
 // TestPermissionShortCommandReason proves a short command line is named whole,
 // and a backquoted line is preferred over the first line.
 func TestPermissionShortCommandReason(t *testing.T) {

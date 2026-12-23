@@ -20,21 +20,42 @@ const permissionNoCountdownCapture = "Dangerous rm operation on possibly-empty v
 	"❯ 1. Yes\n" +
 	"  2. No\n"
 
+// permissionReadableScreen is the prompt block of the recorded simple screen,
+// from the solid line to the footer.
+const permissionReadableScreen = `───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Run all Go tests in the project
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ go test ./...
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: go test *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ tab to amend · ctrl+x r to report unwanted prompt · esc to cancel
+`
+
 // TestDialogFromTailPermission proves a tail with the permission line is the
 // permission kind, whatever its countdown, options or trust words, and keeps
 // its text. Reversible stays false.
 func TestDialogFromTailPermission(t *testing.T) {
 	tests := []struct {
-		name      string
-		tail      string
-		worktree  string
-		wantCount bool
+		name        string
+		tail        string
+		worktree    string
+		wantCount   bool
+		wantCommand string
 	}{
-		{"countdown", permissionCountdownCapture, "", true},
-		{"no countdown", permissionNoCountdownCapture, "", false},
-		{"numbered options", "Do you want to proceed?\n1. Yes\n2. No\n", "", false},
-		{"worktree given", permissionNoCountdownCapture, "/w/T-1", false},
-		{"trust words in the tail", "Do you trust the files in /w/T-1?\n" + permissionNoCountdownCapture, "/w/T-1", false},
+		{"countdown", permissionCountdownCapture, "", true, ""},
+		{"no countdown", permissionNoCountdownCapture, "", false, ""},
+		{"numbered options", "Do you want to proceed?\n1. Yes\n2. No\n", "", false, ""},
+		{"worktree given", permissionNoCountdownCapture, "/w/T-1", false, ""},
+		{"trust words in the tail", "Do you trust the files in /w/T-1?\n" + permissionNoCountdownCapture, "/w/T-1", false, ""},
+		{"recorded simple screen", permissionReadableScreen, "", false, "go test ./..."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -53,6 +74,9 @@ func TestDialogFromTailPermission(t *testing.T) {
 			}
 			if !strings.Contains(q.Text, "Do you want to proceed?") {
 				t.Errorf("Text = %q, want the proceed line kept", q.Text)
+			}
+			if q.Command != tt.wantCommand {
+				t.Errorf("Command = %q, want %q", q.Command, tt.wantCommand)
 			}
 		})
 	}

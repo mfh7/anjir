@@ -20,11 +20,15 @@ func permissionAction(run Run) Action {
 			Reason: "permission prompt: the harness blocks it by itself",
 		}
 	}
+	command, cut := commandLine(run.Dialog.Text), 120
+	if run.Dialog.Command != "" {
+		command, cut = run.Dialog.Command, 600
+	}
 	return Action{
 		Kind:   "escalate",
 		Task:   run.Task,
 		Pane:   run.Pane,
-		Reason: "permission prompt waits for the user: " + truncateRunes(commandLine(run.Dialog.Text), 120),
+		Reason: "permission prompt waits for the user: " + truncateRunes(command, cut),
 	}
 }
 
