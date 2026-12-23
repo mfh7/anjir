@@ -23,7 +23,7 @@ harness = "pi"
 model = "kenari/glm-5-3-flash"
 effort = "low"
 
-# Code-reviewer fallback lane: GLM after Sol (D-205 without Opus, D-418, D-424);
+# Code-reviewer lane: GLM (D-205 without Opus, D-418, D-424);
 # D-336 caps it at 600 changed lines, D-337 sets effort medium
 [[roster]]
 harness = "pi"
@@ -58,8 +58,9 @@ quota_ask = 0
 [models."kenari/muse-spark-1-3-contributor"]
 quota_ask = 0
 
-# The two OpenAI accounts are two harnesses: pi-b is account B and comes first, pi is account A (D-2000, D-3002).
-# pi-b is defined in ~/.config/anjir2/harnesses.toml.
+# Every seat lane that ran on OpenAI Sol runs on pi kenari/glm-5-3 since 2026-12-23 (the user: "semua seat
+# openai/sol ganti ke pi kenari glm.5.3"). Sol stays in the models lists, so a stored lane or a launch can still name it;
+# then pi-b is account B and comes first, pi is account A (D-2000, D-3002; pi-b: ~/.config/anjir2/harnesses.toml).
 
 # Lane of the doc-writer seat. The built-in seat has no lane, because a built-in
 # lane would force a harness on every user.
@@ -70,38 +71,35 @@ model = "opus"
 models = ["openai/gpt-6.2-sol", "opus", "kenari/glm-5-3", "openai/gpt-6.1-terra", "openai/gpt-6.1-sol"]
 # Fallback order since SL1 (D-2624)
 lanes = [
-  { harness = "pi-b", model = "openai/gpt-6.2-sol" },
-  { harness = "pi", model = "openai/gpt-6.2-sol" },
+  { harness = "pi", model = "kenari/glm-5-3", effort = "medium" },
   { harness = "claude", model = "opus" },
 ]
 
 # Lane of the doc-reviewer seat: the same as the code-reviewer lane, so its model differs
-# from the doc-writer's (opus). GLM 5.3 added as the Sol replacement (D-653).
+# from the doc-writer's (opus).
 [seats.doc-reviewer]
-harness = "pi-b"
-model = "openai/gpt-6.2-sol"
+harness = "pi"
+model = "kenari/glm-5-3"
+effort = "medium"
 # Opus joins the doc-reviewer list only; the docs are reviewed on Opus (D-1073)
 models = ["openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "kenari/glm-5-3", "opus"]
 # Fallback order since SL1 (D-2624)
 lanes = [
-  { harness = "pi-b", model = "openai/gpt-6.2-sol" },
-  { harness = "pi", model = "openai/gpt-6.2-sol" },
+  { harness = "pi", model = "kenari/glm-5-3", effort = "medium" },
   { harness = "claude", model = "opus" },
 ]
 
 # Lane order of every run's brief round since SL1 (D-2624)
 [seats.brief-reviewer]
 lanes = [
-  { harness = "pi-b", model = "openai/gpt-6.2-sol" },
-  { harness = "pi", model = "openai/gpt-6.2-sol" },
+  { harness = "pi", model = "kenari/glm-5-3", effort = "medium" },
   { harness = "claude", model = "opus" },
 ]
 
 # Fallback order when the spec lane has no quota left (D-2634 a, D-2648, D-2650)
 [seats.spec-writer]
 lanes = [
-  { harness = "pi-b", model = "openai/gpt-6.2-sol" },
-  { harness = "pi", model = "openai/gpt-6.2-sol" },
+  { harness = "pi", model = "kenari/glm-5-3", effort = "medium" },
   { harness = "claude", model = "opus" },
 ]
 
