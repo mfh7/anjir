@@ -129,7 +129,7 @@ Commands:
                              and for a --project DIR repository only after a yes per prompt; a folder no
                              ledger row proves is listed and never removed
   resume T-n [--no-notify]   pick up a task whose client died while its writer's pane lived
-  continue T-n [--dry-run] [--detach] [--reviewer-harness H] [--reviewer-model M] [--reviewer-effort E] [--decision D-n] [--quota-ok D-n] [--size-ok D-n] [--fix-ok D-n] [--to-branch <name>] [--onto-branch <name>]
+  continue T-n [--dry-run] [--detach] [--reviewer-harness H] [--reviewer-model M] [--reviewer-effort E] [--decision D-n] [--quota-ok D-n] [--size-ok D-n] [--fix-ok D-n] [--findings <file>] [--to-branch <name>] [--onto-branch <name>]
                              run a stopped task on from its stage boundary after
                              an outside stop; --dry-run prints the plan; --detach returns once the task is claimed;
                              --quota-ok D-n continues although a lane is under its quota ask line, after the user answered D-n

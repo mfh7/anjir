@@ -61,6 +61,10 @@ func (a *App) Continue(ctx context.Context, repo, id string, dryRun bool, lane f
 	if err != nil {
 		return err
 	}
+	findings, err := a.checkFindings()
+	if err != nil {
+		return err
+	}
 	opts, err := a.continueOptions(ctx, l, p, id, lane)
 	if err != nil {
 		if dryRun {
@@ -72,6 +76,7 @@ func (a *App) Continue(ctx context.Context, repo, id string, dryRun bool, lane f
 		opts.SizeOK = fmt.Sprintf("D-%d", sizeID)
 	}
 	opts.FixOK = fixOK
+	opts.Findings = findings
 	opts.ToBranch = a.opts.ToBranch
 	opts.OntoBranch = a.opts.OntoBranch
 	if !dryRun {

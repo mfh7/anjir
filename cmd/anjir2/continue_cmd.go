@@ -6,6 +6,7 @@ import (
 	"flag"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
@@ -19,7 +20,7 @@ func init() {
 // usageContinue is the one line a bad continue command line returns: one task
 // id, an optional --dry-run or --detach, the reviewer lane change with its
 // decision, and the user's own answers to a quota, a size and a fix question.
-const usageContinue = "usage: anjir2 continue T-n [--dry-run] [--detach] [--reviewer-harness H] [--reviewer-model M] [--reviewer-effort E] [--decision D-n] [--quota-ok D-n] [--size-ok D-n] [--fix-ok D-n] [--to-branch <name>] [--onto-branch <name>]"
+const usageContinue = "usage: anjir2 continue T-n [--dry-run] [--detach] [--reviewer-harness H] [--reviewer-model M] [--reviewer-effort E] [--decision D-n] [--quota-ok D-n] [--size-ok D-n] [--fix-ok D-n] [--findings <file>] [--to-branch <name>] [--onto-branch <name>]"
 
 // continueApp builds the App cmdContinue runs on; a test replaces it so the
 // command runs in process without a herdr.
@@ -64,6 +65,7 @@ type continueFlags struct {
 	quotaOK                *string
 	sizeOK                 *string
 	fixOK                  *string
+	findings               *string
 }
 
 // newContinueFlagSet defines the continue command's flags once, so a test
@@ -84,6 +86,7 @@ func newContinueFlagSet() (*flag.FlagSet, *continueFlags) {
 	f.quotaOK = fs.String("quota-ok", "", "the user's answer (D-n) to the quota question of this continue: it continues although the lane is under its quota ask line")
 	f.sizeOK = fs.String("size-ok", "", "the user's or a delegate's answer (D-n) that lets a task stopped by its size go on; its question starts size: continue T-n:")
 	f.fixOK = fs.String("fix-ok", "", "the user's or a delegate's answer (D-n) that lets a task stopped by a blocking verification take one fix round; its question starts fix: continue T-n:")
+	f.findings = fs.String("findings", "", "the file holding the blocking findings of a review outside anjir2, for a held ready task with --fix-ok D-n")
 	return fs, f
 }
 
@@ -115,6 +118,18 @@ func cmdContinue(ctx context.Context, args []string) error {
 	if f.toBranch.set && f.ontoBranch.set {
 		return errors.New(usageContinue)
 	}
+	// --findings goes only with --fix-ok on a held ready task and with none of
+	// the landing, size or reviewer flags, which the outside round never uses.
+	set := map[string]bool{}
+	fs.Visit(func(fl *flag.Flag) { set[fl.Name] = true })
+	if set["findings"] {
+		if strings.TrimSpace(*f.findings) == "" || !set["fix-ok"] || strings.TrimSpace(*f.fixOK) == "" {
+			return errors.New(usageContinue)
+		}
+		if set["to-branch"] || set["onto-branch"] || set["size-ok"] || set["reviewer-harness"] || set["reviewer-model"] || set["reviewer-effort"] {
+			return errors.New(usageContinue)
+		}
+	}
 	lane := flow.Lane{Harness: *f.harness, Model: *f.model, Effort: *f.effort}
 	*f.decision = strings.TrimSpace(*f.decision)
 	if lane == (flow.Lane{}) && *f.decision != "" {
@@ -126,7 +141,18 @@ func cmdContinue(ctx context.Context, args []string) error {
 	}
 	toBranch := strings.TrimSpace(f.toBranch.val)
 	ontoBranch := strings.TrimSpace(f.ontoBranch.val)
-	opts := app.Opts{Decision: *f.decision, ToBranch: toBranch, OntoBranch: ontoBranch, QuotaOK: strings.TrimSpace(*f.quotaOK), SizeOK: strings.TrimSpace(*f.sizeOK), FixOK: strings.TrimSpace(*f.fixOK), BuiltinQuota: builtinQuota(), ResultOut: resultOut()}
+	findings := strings.TrimSpace(*f.findings)
+	if findings != "" {
+		// The detached child must read the same file, so the flag carries the
+		// absolute path.
+		abs, err := filepath.Abs(findings)
+		if err != nil {
+			return err
+		}
+		findings = abs
+		*f.findings = abs
+	}
+	opts := app.Opts{Decision: *f.decision, ToBranch: toBranch, OntoBranch: ontoBranch, QuotaOK: strings.TrimSpace(*f.quotaOK), SizeOK: strings.TrimSpace(*f.sizeOK), FixOK: strings.TrimSpace(*f.fixOK), Findings: findings, BuiltinQuota: builtinQuota(), ResultOut: resultOut()}
 	if *f.detach {
 		err := continueDetach(opts).DetachContinue(ctx, repo, strings.TrimSpace(pos[0]), childArgv("continue", fs, pos), os.Stdout, os.Stderr)
 		var exit *app.ChildExitError

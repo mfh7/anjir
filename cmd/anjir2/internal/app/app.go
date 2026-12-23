@@ -102,6 +102,10 @@ type Opts struct {
 	// task stopped by a blocking verification take one fix round; empty means
 	// no answer.
 	FixOK string
+	// Findings is the path of the file holding the blocking findings of a
+	// review outside anjir2, read with --fix-ok for a held ready task; empty
+	// means none.
+	Findings string
 	// ToBranch is the branch name anjir2 continue --to-branch carries to the
 	// landing of a held ready task; empty means the ordinary landing.
 	ToBranch string

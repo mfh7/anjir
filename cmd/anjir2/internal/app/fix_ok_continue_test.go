@@ -91,6 +91,7 @@ func TestContinueFixOK(t *testing.T) {
 		{name: "a spent round and no decision id", fixOK: "seven", stop: addSpentStop, want: spent},
 		{name: "a ready task and a yes", fixOK: "D-1", question: fixStopQuestion, answer: "yes", by: "user", stop: readyAfter(addVerifyStop), live: true, want: readyRefusal},
 		{name: "a ready task with a spent round", fixOK: "D-1", question: fixStopQuestion, answer: "yes", by: "user", stop: readyAfter(addSpentStop), live: true, want: readyRefusal},
+		{name: "a held ready task without findings", fixOK: "D-1", question: fixStopQuestion, answer: "yes", by: "user", stop: heldReadyAfter(addVerifyStop), live: true, want: readyRefusal + heldReadyFixSuffix},
 		{name: "a spent round after a refused resume", fixOK: "seven", stop: func(t *testing.T, repo, id string) {
 			addSpentStop(t, repo, id)
 			if err := openLedger(t, repo).AddEvent(id, "escalate", "resume refused: the running writer is the fix round after a blocking verification"); err != nil {

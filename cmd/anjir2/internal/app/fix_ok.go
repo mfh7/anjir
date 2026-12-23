@@ -3,7 +3,9 @@ package app
 import (
 	"errors"
 	"fmt"
+	"os"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
@@ -13,26 +15,59 @@ import (
 // for a fix answer on any stop but a blocking verification.
 const fixOKReadyRefusal = "continue refused: --fix-ok continues only a stop by a blocking verification; the last stop of this task was not one"
 
+// fixOKHeldReadySuffix adds the way on for a held ready task: its outside
+// review's findings open the one round after it.
+const fixOKHeldReadySuffix = "; a held ready task takes one fix round after a review outside anjir2 with --fix-ok D-n --findings <file>"
+
+// fixOKFindingsRefusal refuses --findings anywhere but on a held ready task.
+const fixOKFindingsRefusal = "continue: --findings goes only with a held ready task"
+
 // checkFixOK checks Opts.FixOK and returns it as "D-n", or "" when the
 // continue carries none: only the user's or a delegate's yes to
 // flow.FixOKQuestion(id) passes, and the flow allows the round once per task.
-// A ready task is refused first: flow.ContinueWith applies it without a plan.
-// Then, once the round is spent, the answer is passed unchecked, so the flow's
-// spent refusal comes before any refusal of the answer.
+// A ready task is refused first: flow.ContinueWith applies it without a plan;
+// a held ready task's refusal names the outside round with --findings. Then,
+// once the verification round is spent and no --findings is given, the answer
+// is passed unchecked, so the flow's spent refusal comes before any refusal of
+// the answer. With --findings the answer always passes the checks, and a
+// decision that already backed a fix round of the task is refused.
 func (a *App) checkFixOK(l *ledger.Ledger, id string) (string, error) {
 	answer := strings.TrimSpace(a.opts.FixOK)
+	findings := strings.TrimSpace(a.opts.Findings) != ""
 	if answer == "" {
+		if findings {
+			return "", errors.New(fixOKFindingsRefusal)
+		}
 		return "", nil
 	}
-	if task, err := l.Task(id); err == nil && task.Status == "ready" {
+	task, taskErr := l.Task(id)
+	ready := taskErr == nil && task.Status == "ready"
+	held := false
+	if ready {
+		if r, err := storedRequest(l, id); err == nil {
+			held = r.Hold
+		}
+	}
+	if findings {
+		if !ready || !held {
+			return "", errors.New(fixOKFindingsRefusal)
+		}
+	} else if ready {
+		if held {
+			return "", errors.New(fixOKReadyRefusal + fixOKHeldReadySuffix)
+		}
 		return "", errors.New(fixOKReadyRefusal)
 	}
-	if events, err := l.Events(id); err == nil && flow.VerificationFixSpent(events) {
+	events, eventsErr := l.Events(id)
+	if !findings && eventsErr == nil && flow.VerificationFixSpent(events) {
 		return answer, nil
 	}
 	n, err := ParseDecisionID(a.opts.FixOK)
 	if err != nil {
 		return "", fmt.Errorf("continue: --fix-ok %q is not a decision id (use D-n)", a.opts.FixOK)
+	}
+	if eventsErr == nil && flow.DecisionBackedFixRound(events, fmt.Sprintf("D-%d", n)) {
+		return "", fmt.Errorf("continue: --fix-ok D-%d already backed a fix round of %s; ask again", n, id)
 	}
 	decisions, err := l.Decisions()
 	if err != nil {
@@ -72,4 +107,27 @@ func (a *App) checkFixOK(l *ledger.Ledger, id string) (string, error) {
 		}
 	}
 	return fmt.Sprintf("D-%d", n), nil
+}
+
+// checkFindings reads the --findings file for the outside fix round: at most
+// NoteMaxBytes, valid UTF-8 and not blank. Any refusal comes before a write.
+func (a *App) checkFindings() (string, error) {
+	path := strings.TrimSpace(a.opts.Findings)
+	if path == "" {
+		return "", nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("continue: the findings file %s cannot be read: %w", path, err)
+	}
+	if len(data) > NoteMaxBytes {
+		return "", fmt.Errorf("continue: the findings file exceeds %d bytes", NoteMaxBytes)
+	}
+	if !utf8.Valid(data) {
+		return "", errors.New("continue: the findings file is not valid UTF-8")
+	}
+	if strings.TrimSpace(string(data)) == "" {
+		return "", errors.New("continue: the findings file is blank")
+	}
+	return string(data), nil
 }
