@@ -54,6 +54,10 @@ type ContinueOptions struct {
 	// FixOK is the decision ("D-n") that lets a task stopped by a blocking
 	// verification take one fix round; empty means none.
 	FixOK string
+	// Findings is the text of an outside review's blocking findings, with the
+	// decision ("D-n") that lets a held ready task take one fix round after it;
+	// empty means none.
+	Findings string
 	// ToBranch is the branch a continue --to-branch names for a held ready
 	// task's landing: the task's own commits are recorded as one new branch
 	// created from the current base instead of a squash commit onto the base.
@@ -170,6 +174,9 @@ func ContinueWith(ctx context.Context, d Deps, repo string, p config.Project, id
 	}
 	if task.Status == "ready" {
 		if r.Hold {
+			if opts.Findings != "" {
+				return d.fixHeld(ctx, repo, p, task, r, worktree, clientPID, dryRun, opts)
+			}
 			return d.landHeld(ctx, repo, p, task, r, worktree, clientPID, dryRun, opts)
 		}
 		return d.applyReady(ctx, repo, p, task, r, worktree, clientPID, dryRun, opts)
