@@ -223,20 +223,41 @@ The manager's finished turns are no longer forwarded: `anjir2 install claude --p
 `anjir2 say --to manager|architect [--from NAME] TEXT...` sends numbered parts and prints `sent N part(s) to
 <target>`; that is acceptance by herdr, not proof that the agent read the message.
 
-**Knowledge and refresh (as built).** `anjir2 decision add "<question>" "<answer>" --by user|architect
-[--why "..."]` writes a row to the ledger table `decisions` (schema v5: question, answer, decided by user or architect,
-why); `anjir2 decision ls [--json]` lists them, oldest first. The manager skill asks the architect first (section "Ask the
-architect first" of the manager skill): it sends the question with `anjir2 say --to architect --from manager` and waits.
-A `blocking: <reason>` answer binds until the user says otherwise; after 10 minutes without an answer the manager asks the
-user.
+**Knowledge and refresh (as built).** `anjir2 decision add "<question>" "<answer>" --by
+user|architect|delegate [--why "..."]` writes a row to the ledger table `decisions` (schema v5: question, answer,
+decided by user, architect or delegate, why); `anjir2 decision ls [--json]` lists them, oldest first. The manager
+skill asks the architect first (section "Ask the architect first" of the manager skill): it sends the question with
+`anjir2 say --to architect --from manager` and waits. A `blocking: <reason>` answer binds until the user says
+otherwise; after 10 minutes without an answer the manager asks the user. A question and an answer hold at most 2000
+characters each and a why 1000; a longer text is refused, never cut (`internal/ledger/decisions.go`).
+
+A question with lettered options stores which letter means yes. `anjir2 decision add "<question>" --open --yes-option
+a` records the open question, and the question must show that option as `(a)`. `anjir2 decision answer D-n "<answer>"
+--by user|architect|delegate --option b` records the letter chosen; `--option` can be left out when the answer is only
+the letter. An answer that names no option of the question is refused, and nothing is recorded. The ledger writes the
+question with its yes letter, and the answer with its chosen letter, in one transaction each, as the settings
+`decision.yes-option.D-<n>` and `decision.choice.D-<n>` (`internal/ledger/decisions_option.go`). The checks of
+`--quota-ok`, `--fix-ok`, `--size-ok`, `--rounds-ok` and `anjir2 queue retire --decision` compare the two letters and
+do not read the words of the answer (`checkDecisionOption`, `cmd/anjir2/internal/app/quota_ask.go`). A decision that
+stores no yes letter still passes `--quota-ok`, `--fix-ok` and `--size-ok` by its first word or the `--quota-yes`
+mark; the other two refuse it. `anjir2 decision add` refuses a question that starts with `quota: `, `size: `, `fix:
+continue ` or `brief: run ` when it has no `--yes-option` (`permissionQuestion`, `cmd/anjir2/decision_cmd.go`); only
+an answer recorded `--by architect` in the same command is exempt.
 
 **Handoff and the refresh (as built).** `anjir2 handoff write --seat manager|architect` reads the handoff from stdin (at
 most 16 KiB; a longer input or a blank text is an error; trailing whitespace is dropped) and stores it in the ledger
-settings `handoff.<seat>` and `handoff.<seat>.at` (UTC, RFC3339Nano; the text is written first, the time last). A second
+settings `handoff.<seat>` and `handoff.<seat>.at` (UTC, RFC3339Nano), both in one transaction. A second
 write replaces the first. `anjir2 handoff show --seat X` prints the stored text exactly, opens the ledger read-only and
 fails with `no handoff stored for <seat>` when there is none. No schema change. The manager and architect skills have a
 section "When your context fills up": write the handoff when anjir2 asks, then do nothing else; after the clear, read
 what anjir2 injected.
+
+When the seat's pane belongs to another repository that shares it (see "Shared seat panes" in section 7.1), the same
+command stores the handoff a second time, in the ledger of that repository, because the session start after a `/clear`
+reads it there. It then prints `also stored in <repository>, the repository of the <seat> pane`. A pane that is not
+shared as the same seat, or whose repository cannot be read within 15 seconds, gets no second copy and one note on
+stderr that starts with `anjir2: handoff not stored in`. A failed second write is an error that says the handoff is
+stored in the first repository only (`HandoffWriteHome`, `cmd/anjir2/internal/app/handoff.go`).
 
 The SessionStart hook `anjir2 event session-start` prints the seat context only in the seat's pane (HERDR_PANE_ID equals
 `manager.pane` or `architect.pane`): the header `anjir2 context refresh for the <seat> seat (<source>)`, the handoff (or
@@ -263,18 +284,26 @@ are ignored. `install.HasPreToolUseGuard` counts a group only when its matcher i
 `AskUserQuestion` and it holds a hook of type `command` whose command contains `event pre-tool-use`; a regex matcher
 such as `Ask.*` counts as absent.
 
-**The two other hook commands (as built).** `anjir2 event pre-tool-use` reads the PreToolUse hook JSON. Only for the tool
-`AskUserQuestion` and only in the manager seat does it print one decision with `hookEventName` `PreToolUse`,
-`permissionDecision` `deny` and the reason `anjir2: the manager seat does not open a menu for the user. Ask in plain
-text instead: every option with its pro and con, then your recommendation.` Every other session prints nothing, so the
-call goes through; an error goes to stderr and the call goes through as well. It writes nothing, opens the ledger
-read-only and always exits 0. `anjir2 event user-prompt` prints one line, which Claude Code adds to the context of the
-turn, only inside a herdr pane (`HERDR_PANE_ID` set), only for the manager and architect seats and only when
-`.anjir2/project.toml` exists. The manager gets `Answer the user in <user> ([language] user); write to other seats and
-files in <seats> ([language] seats).`, or `Write to other seats and files in <seats> ([language] seats).` when
-`[language] user` is not set; the architect gets `Write in <seats> ([language] seats); quote the user's words
-verbatim.` Every other case prints nothing. Only a broken `project.toml` or an unreadable ledger is an error: it goes to
-stderr and the command still exits 0. It writes nothing.
+**The two other hook commands (as built).** `anjir2 event pre-tool-use` reads the PreToolUse hook JSON. It denies the
+tool `AskUserQuestion` in the manager and architect seats, and only while something runs: a task that is open, working
+or in review, or a manager mark set with `anjir2 wait --until HH:MM "<reason>"` whose time has not come
+(`managerBusy`, `cmd/anjir2/internal/app/pre_tool_use.go`). It then prints one decision with `hookEventName`
+`PreToolUse`, `permissionDecision` `deny` and a reason. The manager's reason is `anjir2: the manager seat does not
+open a menu for the user while a task runs or a wait mark holds. Record the question with anjir2 decision add
+"<question>" --open instead, so the user gets a desktop notification: every option with its pro and con, then your
+recommendation.` The architect's is `anjir2: the architect seat does not open a menu for the user while a task runs or
+a wait mark holds. Look first whether the ledger already holds the answer: anjir2 decision ls. If it does not, record
+the question with anjir2 decision add "<question>" --open and tell the manager with anjir2 say --to manager --from
+architect "<text>".` For the manager seat it also denies, at any time, a file edit (`Edit`, `Write`, `MultiEdit`,
+`NotebookEdit`) inside the repository or one of its worktrees (`cmd/anjir2/internal/app/pre_tool_use_edit.go`). In
+every other case it prints nothing, so the call goes through; an error goes to stderr and the call goes through as
+well. It writes nothing, opens the ledger read-only and always exits 0. `anjir2 event user-prompt` prints one line,
+which Claude Code adds to the context of the turn, only inside a herdr pane (`HERDR_PANE_ID` set), only for the
+manager and architect seats and only when `.anjir2/project.toml` exists. The manager gets `Answer the user in <user>
+([language] user); write to other seats and files in <seats> ([language] seats).`, or `Write to other seats and files
+in <seats> ([language] seats).` when `[language] user` is not set; the architect gets `Write in <seats> ([language]
+seats); quote the user's words verbatim.` Every other case prints nothing. Only a broken `project.toml` or an
+unreadable ledger is an error: it goes to stderr and the command still exits 0. It writes nothing.
 
 The context is measured by `internal/ctxmeter` from the session's transcript
 `<claude home>/projects/<cwd with every character outside [A-Za-z0-9] replaced by "-">/<session id>.jsonl`: the last
@@ -336,7 +365,7 @@ busy line. A no-break space after the marker counts as a space. Test captures of
 `internal/inputline/testdata`.
 
 Settings, read at each tick: `refresh` (`on` or `off`; default on; any other value turns the refresh off with a warning);
-`refresh.gate` (percent, 5 to 90; any other value, or an unset one, gives 25); `claude.home` (default:
+`refresh.gate` (percent, 5 to 90; any other value, or an unset one, gives 20); `claude.home` (default:
 `<home>/.claude`; an inherited `CLAUDE_CONFIG_DIR` is not used); `refresh.window` (tokens; the window of both seats,
 in place of the table's); `refresh.manager.window` and `refresh.architect.window` (tokens; a seat's own window, in place
 of `refresh.window` for that seat; a value that is not a positive integer is ignored, so the global one applies);
@@ -532,6 +561,23 @@ Only in the reviewed tier, one round, read-only reviewer, findings as a short li
 (`OK` or `blocking: <reason>`), like herdr-workflows' `expect:` final-line verdict. One fix by the worker, then the
 project test decides. Then the verification: the same reviewer lane, in a new pane, checks once that each blocking finding is really fixed by running the project, and that the fix broke nothing else. Its verdict is recorded as a verdict event with the prefix `verify: `. OK lands the task; blocking stops it (escalate names the verification reason, nothing lands, the worktree is kept). No fix follows the verification on its own. After this stop, the user can close the task, relaunch it with `anjir2 run --supersedes T-n`, or, once per task and while the task has one of its three continues left, run `anjir2 continue T-n --fix-ok D-n` with a decision whose question starts `fix: continue T-n:` and that the user or a delegate answered yes. That continue records the dispatch `continue: at review fix after a blocking verification by D-n (k of 3)` and gives the findings of the blocking verification's report to a new writer session on the kept worktree. The project test runs on its work: a failing test stops the task, and a passing one leads to one more verification by the same reviewer lane. A second blocking verification stops the task for good: a later continue is refused with `the last stop was a blocking verification; its one fix round after a blocking verification is spent, so it goes to the user: close it with anjir2 close T-n "<reason>", or relaunch it with anjir2 run --supersedes T-n`, unless one of the command's earlier checks refuses it first. A failing test after the review fix, in the review's own fix round or in a `--fix-ok` round, stops the task with cause unset: a later continue is refused with `the last stop was a failing test after the review fix; continue does not run the tests again, and the review's one fix round is spent, so it goes to the user: close it with anjir2 close T-n "<reason>", or relaunch it with anjir2 run "<task>" --supersedes T-n, which closes T-n when it lands`, unless one of the command's earlier checks refuses it first. A first review that is OK has no verification.
 
+A held ready task (`anjir2 run --hold`) can also get one fix round when a review outside anjir2, such as one on a pull
+request, blocks it. Put the blocking findings in a file (UTF-8, not blank, at most 16 KiB) and run `anjir2 continue
+T-n --fix-ok D-n --findings <file>`. The decision is of the same kind as above: its question starts `fix: continue
+T-n:` and the user or a delegate answered yes. A decision that already backed a fix round of the task is refused. The
+findings go to a new writer session on the kept worktree, the project test runs, and the lane that reviewed the task
+verifies the fix. When that passes, the task ends ready and held again; a failing test or a blocking verification
+stops it. The round happens once per task and uses one of its three continues. It needs squash mode, a task of the
+reviewed tier with a recorded review, a clean worktree and no landing begun; otherwise the continue is refused before
+anything is written (`fixHeld`, `internal/flow/outside_fix.go`; the answer and the file are checked in
+`cmd/anjir2/internal/app/fix_ok.go`).
+
+The reviewer judges the work against the stored request of the task. When a later decision changes that request,
+`anjir2 note T-n --decision D-n[,D-m] [--from <seat>]` puts the decision into the prompt of the task's next review and
+verification, with its question and answer and the rule that the decision wins where it differs from the request. A
+review that already runs does not read it. An open or unknown decision, a done or closed task, and more than 5
+different decisions on one task are refused (`cmd/anjir2/internal/app/note.go`, `internal/flow/review_decisions.go`).
+
 ### Brief contract (D-2577)
 
 A brief is a task text with a whole line `## Goal`; a text with the earlier heading `## Brief questions` counts as a
@@ -559,6 +605,26 @@ search covers every test file, so an unchanged test outside the scope is a warni
 the Acceptance section's backtick spans and command blocks that no test file holds and the brief does not declare
 new are warnings (`cmd/anjir2/internal/app/internal/flagcheck/tests.go`).
 
+The scope check also looks for uses outside the scope: a name that the brief mentions, that a source file in the scope
+declares and that a file outside the scope uses. Each one gives the warning `scope: <name> (defined in <file>) is used
+outside the scope: <files>`, with at most five files named; the verb is `declared in` or `named in` for the other
+languages below. `anjir2 brief check` and `anjir2 run` both print it, and it never refuses a run. The names are the
+identifiers in backticks and the last part of dotted names such as `pkg.Name`, at most 40 of three letters or more
+(`cmd/anjir2/internal/app/internal/scopecheck/scope_grep.go`). How a name is followed depends on the language of the
+file:
+
+- Go: the check parses the files with `go/parser` and follows package-level declarations and methods, so a local
+  variable of the same name does not count (`scope_ast.go`). When the brief holds an exact diff, it also follows the
+  Go declarations whose signature or spec the diff changes, even when the text does not name them; a change only
+  inside a function body adds no name (`scope_diff.go`). A Go file that does not parse, or that
+  belongs to no Go module, falls back to a text match.
+- JavaScript and TypeScript, Python, Rust, shell, ABAP, Java, Kotlin, C#, C and C++, Ruby, PHP and Swift: a scope file
+  counts only when it declares the name in a form of its language, such as `def`, `class`, `fn` or `export NAME=`.
+  Comments are ignored, and so are most string contents. Outside the scope, files of the same language family, shell
+  files, XML and HTML files and files of an unknown type can count as a use (`scope_lang.go`).
+- Any other file, except XML and HTML in the scope, which declare no names: the name counts wherever it stands as a
+  whole word, when it has at least three letters.
+
 Before the launch the architect reads the brief, the code it cites and the manager's brief check output, changes
 no file, and blocks only on a concrete blocker. It records its OK as an answered decision whose answer is
 `OK. sha256 <full sha256 of the brief file>` (`assets/skills/architect.md`). With an architect pane set,
@@ -570,9 +636,28 @@ the brief file matches only when the file ends in at most one newline; a file th
 that names the sha256 of its text with the trailing newlines removed, or of that text plus one newline. A `--brief-only` run skips the architect OK check
 (`run.go`). The skills no longer use
 `anjir2 brief check --review`, which the command still accepts, so the flow's brief round at launch is the one model
-review of a brief. That round is skipped for `--brief-fixed`, for a brief whose same text and scope passed the
-round of an earlier `--brief-only` run with a reviewer's OK (`internal/flow/brief_only.go`), and when no reviewer
-lane on another model is found (`internal/flow/brief_review.go`).
+review of a brief. That round is skipped for `--brief-fixed`, for `--no-brief-round` (below), when no reviewer lane on
+another model is found, and for a brief whose same text and scope need no further round: they passed the round of any
+earlier run with a reviewer's OK, `--brief-only` or not, or an earlier `--brief-fixed` run answered the gaps of a
+round with them. A relaunch of such a brief, for example after the writer's provider failed, goes straight to the
+writer (`BriefPassedKey`, `internal/flow/brief_review.go`; `internal/flow/brief_only.go`).
+
+The brief round runs on the lane of the `brief-reviewer` seat. When the provider of that lane blocks the round, it
+moves to the next lane in the seat's `lanes`. That can be the same model on another harness, which may use another
+account with its own quota. A lane whose login was refused is left out (`briefAlts`,
+`cmd/anjir2/internal/app/brief_lane.go`).
+
+One goal gets two blocked brief rounds; the next one needs a yes. The goal is every task with the same title that is
+not done, plus the stopped tasks the run replaces through `--supersedes`; rounds from before the newest done task of
+that title do not count (`internal/ledger/brief_rounds.go`). At the limit `anjir2 run` refuses, lists the blocked
+rounds and prints the question to record: `brief: run "<task title>": start another brief round? (a) yes, (b) no`.
+Record it with `--open --yes-option a`; after the user or a delegate chose (a), run again with `--rounds-ok D-n`. One
+answer allows one round (`cmd/anjir2/internal/app/brief_rounds.go`). `anjir2 show T-n` and the board print the count.
+A small change can go without the round: `--no-brief-round` is for the one-shot tier with exactly one `--scope` path,
+a regular file or a new file named in `--new`. It is refused together with `--brief-only`, `--brief-fixed`, `--merge`
+or a `--reviewer-*` lane flag (`cmd/anjir2/no_brief_round.go`). After the writer, a change of more than 10 lines
+(added plus removed) or of more than one file stops the task, and neither `[size] exclude` nor `--size-ok` lifts that
+limit (`internal/flow/size.go`).
 
 ### Ticket size (D-1028)
 
@@ -624,8 +709,9 @@ task already held-ready does not run it again.
 For a diff that cannot be split by testable behaviour, `anjir2 run --size-ok D-n`
 lets a brief's estimate exceed the cap and keeps the over-cap diff after the writer;
 a brief without `## Size` is still refused. The decision must exist, be answered by
-the user or a delegate, begin its answer with a yes word, and not have been used before
-(the setting `size-ok.D-n` records its use). Its question must start with
+the user or a delegate (or by the architect when `[size] architect_ok = true`), be a yes
+(the stored yes letter, or a yes word when the question stores no letter), and not have
+been used before (the setting `size-ok.D-n` records its use). Its question must start with
 `size: run "<title>":`, where `<title>` is the task title's first line cut to 80 runes.
 To keep a task stopped by its size, use `anjir2 continue T-n --size-ok D-n` with a
 decision whose question starts `size: continue T-n:` and whose answer meets the same
@@ -659,7 +745,7 @@ stream (`events.subscribe`, `pane.agent_status_changed`) and reads pane state an
 | Sees | Does |
 |---|---|
 | pane has no agent after launch | relaunch once, then escalate (M1 does this in flow at dispatch; in M3 the watchdog applies the same rule to runs that disappear later) |
-| agent `blocked` on a dialog or question | decides by rule (folder trust in the task's own worktree: yes); else asks Jev Choice over the offered options; acts when the probability is at or above the threshold and the action is reversible; records it; otherwise asks the user |
+| agent `blocked` on a dialog or question | decides by rule (folder trust in the task's own worktree: yes, within the known limits of section 7.1); else asks Jev Choice over the offered options; acts when the probability is at or above the threshold and the action is reversible; records it; otherwise asks the user |
 | agent idle or done without a report | nudges once; then escalates |
 | no output for 20 minutes | resumes once; then another model from the roster; then escalates |
 | project-manager idle with open tasks | nudges ("what next?") |
@@ -707,7 +793,7 @@ decider, then the user.
 
 **Rules table:** One line per row of design section 7, as the code implements them today:
 - **Row a (no agent):** relaunch once, then escalate. NOT automated: the executor records the row and hands over to the user; the table escalates at the next step.
-- **Row b (blocked dialog):** decides by rule (folder trust in the task's own worktree: yes); else asks the decider chain over the offered options; acts when the probability is at or above the threshold and the action is reversible; records it; otherwise escalates. A model decider acts ONLY on a question marked `Reversible`; `delete`, `install`, `push` and `merge` always go to the user (fail closed; a word list is a second layer, matched per word on `Action`, `Text` and `Options`).
+- **Row b (blocked dialog):** decides by rule (folder trust in the task's own worktree: yes, except a menu whose cursor does not start on a yes, see "Known limits" below); else asks the decider chain over the offered options; acts when the probability is at or above the threshold and the action is reversible; records it; otherwise escalates. A model decider acts ONLY on a question marked `Reversible`; `delete`, `install`, `push` and `merge` always go to the user (fail closed; a word list is a second layer, matched per word on `Action`, `Text` and `Options`).
 - **Row c (idle/done without report):** acts only after `StallAfter` of silence, like row e (a freshly launched pane is idle for a moment before it processes its brief; observed 2026-11-11, a reviewer nudged 2 seconds after dispatch). A zero `LastOutput` is unknown silence and gets no action. Then: nudges once, then escalates. The escalate needs ANOTHER `StallAfter` of silence counted from the nudge itself (`Run.LastNudge`, the time of the newest `nudge` row of that pane, read back from the ledger by the observer): the silence that earned the nudge is already old, so without that second clock the very next tick (30s later) would escalate. An unknown nudge time (zero `Run.LastNudge`, a failed or empty lookup) does not silence the row: the escalate then counts the silence from `Run.LastOutput`, as it did before the nudge time existed, and the observer keeps a warning about the failed lookup. The nudge counter is the per-pane `nudge` row count (`Counts.Nudges`), shared with row e, so one nudge on a pane is spent for both rows. Exception: a writer whose report is filed while its reviewer is active is never nudged or escalated (waiting for review).
 - **Row d (stall):** resumes once, then switches model (when the roster has alternatives), then escalates. Uses the single `stall_after_minutes` threshold (default 10 minutes). In production the switch-model step is never reached (see the capabilities gap below).
 - **Row e (writer idle with report):** nudges once then escalates, with the SAME counter as row c (`Counts.Nudges`, one nudge per pane, not a separate cap): an earlier nudge written by row c already spends it, so a newly filed report on an idle writer with `Nudges=1` escalates once its silence reaches StallAfter, with no second nudge (watchdog.go:264-266). Only applies when the reviewer is not active.
@@ -783,8 +869,9 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
 **Override summary:** `anjir2 show T-n` prints a `Watchdog decisions:` block (`decide`, `answer`, `nudge`, `resume`, `relaunch`, `switch-model`, `checkpoint` rows and `escalate` rows; internal markers `[fp:...]`, `[dry-run]` and `[run:...]` are stripped). dry-run rows and the manager-nudge-failed rows COUNT toward the caps (safe: fails closed).
 
 **Known limits:**
-- A folder-trust dialog whose path contains a quote character is not answered by the rules and goes to the user (the quote parser fails closed).
-- Folder-trust is answered only when the dialog path equals the run's worktree exactly (never a subdirectory).
+- A trust menu whose cursor starts on No, or on anything else that is not a yes, is not answered by the rule, since Enter on No closes the agent: it escalates to the manager and no key is sent. The one exception is Claude Code's own trust screen, read line by line, with `No, exit` above the yes: the watchdog sends `down`, and sends Enter only on a later tick that reads the cursor on the yes (`cmd/anjir2/internal/app/internal/loop/watch_exec_decide.go`; `TrustMenu` and `TrustKey` in `cmd/anjir2/internal/app/internal/loop/internal/dialog/trust.go`).
+- In any other trust dialog, a path that contains a quote character is not answered by the rules and goes to the user (the quote parser fails closed).
+- Folder-trust is answered only when the dialog path equals the run's worktree exactly (never a subdirectory). Claude Code's trust screen may also name the repository's main checkout, when its next line says that it was opened from that worktree.
 - `anjir2 land` for a stopped task does not exist (landing a stopped task is done by hand).
 - The first stall guard gap for reviewers (the live guard of a reviewer wait is off because the reviewer's own session cannot be identified) is closed by the watchdog loop, which judges every running run, reviewers included, from its own pane.
 
@@ -833,11 +920,32 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
   `jobStartTolerance`).
 - Permission prompts (P1, T-179): a blocked pane whose dialog text contains `Do you want to proceed?`
   (`permissionPrompt`, `cmd/anjir2/internal/app/internal/loop/internal/dialog/dialog.go`) is a tool permission prompt,
-  kind `permission`. It never reaches the decide chain and is never answered (`permissionAction`,
+  kind `permission`. It never reaches the decide chain, and the watchdog never answers it (`permissionAction`,
   `cmd/anjir2/internal/app/internal/watchdog/permission.go`). While the dialog text contains `automatically block this
-  request in` the action is `none` and no ledger row is written: the harness blocks the request by itself. Without that
-  countdown the row escalates ONCE, with the reason `permission prompt waits for the user: <command line, cut to 120
+  request in` the action is `none` and no ledger row is written: the harness blocks the request by itself. Without
+  that countdown the row escalates ONCE. When `internal/permprompt` can read the whole prompt from the screen, the
+  reason is `permission prompt waits for the user: <command, cut to 600 runes>; anjir2 seat answer T-n --allow-once or
+  --deny, outside the list ask the user`; else it is `permission prompt waits for the user: <command line, cut to 120
   runes>`. The dialog text is the last 400 runes of the pane's last 40 lines (`dialogTextRunes`, `tailLines`).
+- Answering a permission prompt: the manager can answer for a running Claude Code seat with `anjir2 seat answer T-n
+  --allow-once` or `anjir2 seat answer T-n --deny` (`cmd/anjir2/internal/app/seat_answer.go`). The task must have
+  exactly one running run. `--allow-once` presses Yes once, and only for a command that the repository lists in
+  `.anjir2/project.toml`; with no list, no command is allowed:
+
+  ```toml
+  [[permissions.allow]]
+  command = "git status"
+  options = ["--short"]
+  ```
+
+  `command` is the first words of the command, and every option used must be in `options`. The check refuses shell
+  syntax such as pipes, `;`, `$` and redirections outside quotes, and any path that leads outside the repository and
+  the worktree, into `.git` or to an ignored file (`cmd/anjir2/internal/app/internal/permcheck`). The command on the
+  screen must also be the one Bash call the agent's session is waiting on, and that call must not ask to run without
+  the sandbox. Outside the list, ask the user. `--deny` presses No and needs no list; the agent then waits, so tell it
+  what to do instead. Right before the key the prompt is read again, and a changed prompt is refused. The answer is
+  recorded first, as the watchdog row `permission allowed once: <command>` or `permission denied: <command>`, and then
+  the key is sent.
 - Pane owner check (D-11): every Prompt, Notify, SendKeys, Interrupt and RunCommand through `herdr.Owned`
   (`internal/herdr/owner.go`) first checks that the pane's cwd resolves to the same main worktree as the repository
   (`gitx.MainWorktree`: the parent of the git common directory, symlinks resolved). The cwd is the `foreground_cwd`
@@ -863,16 +971,17 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
   `[<base of B>] ` exactly once: the native text (Claude socket or Pi frame) gets it in `deliver.Deliver`, the line
   that points to the inbox file gets it in Send or QueueMessage, and a queued row at its enqueue; the inbox file
   stays in B, untagged. A line to a seat that A is refreshing, or whose refresh state B cannot read, waits in B; a
-  held `deliver.Deliver` writes the inbox file and queues the line that points to it, without typing it. The typed
-  drain types only rows that carry the tag. In the native drain a tagged row keeps its tag on whichever path sends
-  it, native or typed; the row waits when the pane is now shared as the other seat; and a queued row without the
-  tag, for a pane that is now A's shared seat of that seat, is marked delivered, its native record dropped, with one
-  warning that names it, and is never typed. Owns stays strict for keys (SendKeys), Escape (Interrupt), commands
-  (RunCommand), labels, the stack, a board split from a pane that runs no board and the board's new pane; B's
-  refresher skips a seat pane of another repository. When A's `serves` is read and lists no B, the refused-message
-  warning gets ` (<A> does not list <B> in serves)` before `; nothing is typed into it`, say's refusal gets it
-  before `; nothing was sent`, and run's not-stored line and set's label line end with it; a failed read of A adds
-  nothing.
+  held `deliver.Deliver` writes the inbox file and queues the line that points to it, without typing it. `anjir2
+  handoff write` run in B for a shared pane also stores the handoff in A's ledger (`HandoffWriteHome`,
+  `cmd/anjir2/internal/app/handoff.go`). The typed drain types only rows that carry the tag. In the native drain a
+  tagged row keeps its tag on whichever path sends it, native or typed; the row waits when the pane is now shared as
+  the other seat; and a queued row without the tag, for a pane that is now A's shared seat of that seat, is marked
+  delivered, its native record dropped, with one warning that names it, and is never typed. Owns stays strict for keys
+  (SendKeys), Escape (Interrupt), commands (RunCommand), labels, the stack, a board split from a pane that runs no
+  board and the board's new pane; B's refresher skips a seat pane of another repository. When A's `serves` is read and
+  lists no B, the refused-message warning gets ` (<A> does not list <B> in serves)` before `; nothing is typed into
+  it`, say's refusal gets it before `; nothing was sent`, and run's not-stored line and set's label line end with it;
+  a failed read of A adds nothing.
 - Scratch folders (D-17, T-166, T-169): the flow creates `<os temp dir>/anjir2-<repo key>/T-n` for each task (the repo
   key is `config.RepoKey`, the key of the default worktrees dir) and starts the writer, the reviewer, the spec-writer
   and the plan-writer with `TMPDIR` set to it, and each launch prompt says so too (`scratchRule` in the worker,
@@ -884,6 +993,22 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
   parent `anjir2-<key>` stays on purpose: parallel tasks share it, and removing it would race. Tests that reach the
   scratch use their own TMPDIR (`testenv.TempDir`); `testenv.Env` passes the real GOCACHE and GOMODCACHE to test
   children.
+- Leftover processes (`internal/reap`, called from `internal/flow/reap.go` and `cmd/anjir2/internal/app/reap.go`):
+  when a task ends, anjir2 stops what it left running, such as a dev server. The task's paths are its scratch folder
+  and its worktree. A reap picks the process tree of the task's pane; every process with parent pid 1 whose command
+  line names one of these paths; and every process with parent pid 1 that stands in one of these folders, or below it,
+  when a process under it names such a path in its command line. The processes below a picked one go with it. A
+  process with parent pid 1 that stands in such a folder but has no such path in its tree is only named (`left
+  alone`), never stopped. anjir2 itself and the processes above it are never picked. Each process gets a request to
+  end, and a kill when it is still there after 5 seconds; a pid that now belongs to another command is skipped.
+- The order at the end of a task: the flow picks the processes before the worktree and the pane go, stops them after,
+  looks again and records one watchdog line that starts with `reap: `. The line ends with what the second look found,
+  for example `reap: checked, no process of this task is left`, `reap: still running after the stop: <pid> <command>`
+  or `reap: not checked: <error>`. The result never changes how the task ends. This covers a stopped, landed, applied,
+  ready, brief-only and spec task, and `anjir2 close` and `anjir2 brief write` record the same line; close stops the
+  processes before it removes the scratch folder. With `keep_panes = true` a task that stops or becomes ready keeps
+  its pane and is not reaped then. `anjir2 clean` and `anjir2 gc --closed` also stop leftovers and look again, but
+  they end no task, so they print the line and record nothing.
 - Disk guard (D-17): `min_free_disk_gb` in `.anjir2/project.toml` (default 5 GiB; 0 turns it off; 0 to 1000;
   `internal/config`). `anjir2 run` refuses to start when the worktrees dir or TMPDIR is below the floor, and names both
   paths with their free space (`checkFreeDisk`, `cmd/anjir2/internal/app/disk_guard.go`); a path that cannot be read
@@ -1234,9 +1359,10 @@ References given by the user (09:26 WIB), checked 2026-11-09:
 
 ### Proposed file structure (Go)
 
-This section held the proposal of 2026-11-09. The tree now shows the packages as they are on main on 2026-11-21, each
-with its job and its level in `dependencyLevels` (see the dependency rule below). A nested `internal/` package marked
-"from <parent>" has no key of its own and takes its parent's level.
+This section held the proposal of 2026-11-09. The tree now shows the packages as they are on main on 2026-11-21,
+plus `permcheck`, `internal/permprompt` and `internal/reap`, which came later, each with its job and its level in
+`dependencyLevels` (see the dependency rule below). A nested `internal/` package marked "from <parent>" has no key of
+its own and takes its parent's level.
 
 ```
 anjir/
@@ -1255,11 +1381,12 @@ anjir/
               internal/
                 dialog/      reads the dialog of a blocked pane from its last lines (level 4, from loop)
                 seat/        observes the manager and architect seats: their model and background jobs (level 2)
+            permcheck/       checks a command against the `[permissions]` allow list of the project (level 2)
             proccheck/       the pid-safety checks of the watchdog stop and the task stop (level 5, from app)
             push/            `anjir2 push`: pushes the base branch to its remote (level 5, from app)
             refresher/       keeps the manager and architect sessions under their context limit (level 3)
-            scopecheck/      the scope check of `anjir2 run`: checks a task's --scope before a flow starts
-                             (level 5, from app)
+            scopecheck/      the scope check of `anjir2 run` and `anjir2 brief check`: the --scope paths, and the
+                             uses of the brief's names outside them (level 5, from app)
             seatblock/       builds the seat block text that the session start prints (level 5, from app)
             setup/           the seat report of `anjir2 init`, the seat proposals and the harness detection
                              (level 5, from app)
@@ -1299,8 +1426,11 @@ anjir/
                              (level 1)
     occupancy/               read-only view: per (seat, model) aggregation of runs, landed tasks and evidence ceiling
                              (level 2)
-    proc/                    the processes of the machine: one ps call, the process tree (level 1)
+    permprompt/              reads the command and the options of a Claude Code permission prompt from a pane screen
+                             (level 1)
+    proc/                    the processes of the machine: one ps call, the process tree, the working folders (level 1)
     quota/                   built-in and command quota reads, credentials and lane rules (level 2)
+    reap/                    picks and stops the processes an ended task left running (level 2)
     report/                  durable worker reports (inbox files) and the end summary (level 2)
     rules/                   the user layer of rules: ~/.anjir2/rules.toml and its history (level 1)
     scratch/                 the per-task scratch folder: create and remove (level 1)
@@ -1334,8 +1464,9 @@ repository shares the pane as its manager); a failed rename is one stderr line,
 No code reads a label.
 
 Read-only building blocks of the seat observer (D-16; O3 uses them for the seat background jobs, section 7.1):
-- `internal/proc`: the processes of the machine (one `ps` call, the process tree, a subtree's CPU time); it never
-  signals.
+- `internal/proc`: the processes of the machine (one `ps` call, the process tree, a subtree's CPU time) and their
+  working folders (one `lsof` call on macOS, the `/proc/<pid>/cwd` links on Linux, nothing on other systems;
+  `internal/proc/cwd.go`); it never signals. `internal/reap` does (see "Leftover processes" in section 7.1).
 - `herdr.Client.ProcessInfo`: the shell pid and the foreground processes of a pane; a read, so not owner-checked.
 
 Rules that keep it from becoming anjir v1's monolith:
@@ -1350,11 +1481,11 @@ Rules that keep it from becoming anjir v1's monolith:
   fails with one line that names the next port to try; two projects that serve at once need different ports.
 - Dependencies point one way, from the highest level to the lowest: level 6 `cmd/anjir2` and `api`; level 5 `app`; level
   4 `loop`; level 3 `flow`, `watchdog`, `architect`, `refresher` and `view`; level 2 `tier`, `report`, `decide`,
-  `quota`, `usage`, `board`, `deliver`, `install`, `occupancy` and `seat`; level 1 `ledger`, `herdr`, `harness`, `gitx`,
-  `config`, `rules`, `ctxmeter`, `term`, `disk`, `scratch`, `proc`, `inputline`, `seatbg`, `seathold`, `watchdogstate`,
-  `exewatch` and `plan`; level 0 `testenv` and `assets`. The tree above gives each one's directory. Lower packages never
-  import higher ones. CI checks this with `internal/depcheck`; its level map is `dependencyLevels` in
-  `internal/depcheck/depcheck_test.go`.
+  `quota`, `usage`, `board`, `deliver`, `install`, `occupancy`, `permcheck`, `reap` and `seat`; level 1 `ledger`,
+  `herdr`, `harness`, `gitx`, `config`, `rules`, `ctxmeter`, `term`, `disk`, `scratch`, `proc`, `permprompt`,
+  `inputline`, `seatbg`, `seathold`, `watchdogstate`, `exewatch` and `plan`; level 0 `testenv` and `assets`. The tree
+  above gives each one's directory. Lower packages never import higher ones. CI checks this with `internal/depcheck`;
+  its level map is `dependencyLevels` in `internal/depcheck/depcheck_test.go`.
 - Sizes (non-test Go lines per package, `wc -l`, 2026-11-21): `flow` 6,925, `app` 6,413, `loop` 3,962, `herdr` 2,230,
   `draw` 1,748, `board` 1,509, `refresher` 946, `watchdog` 922, `handseat` 437, `architect` 424, `term` 325, `view` 266.
   `app`, `flow` and `loop` are still well over 400 lines. Their previously parked splits (D-457, D-554)
@@ -1410,6 +1541,11 @@ docs/release.md). The table above stays as the original plan.
 - Binary name `anjir2` until cut-over: anjir v1's `anjir` is on PATH and used by hooks and handovers.
 - Per ticket: one worktree and branch `t/<n>-<slug>` outside the repo (`worktrees_dir`), squash-landed locally onto
   `main` after `test_cmd` passes; one commit per ticket with the ticket id. Push `main` after each landing.
+- The main checkout must be on `base_branch` when a squash run starts. On another branch or a detached HEAD, `anjir2
+  run` refuses before it launches or records anything: `run: a task lands on base_branch "<base>", but the main
+  checkout is on "<branch>"; switch the checkout or change base_branch in .anjir2/project.toml before the run`
+  (`checkBaseCheckout`, `cmd/anjir2/internal/app/dirty.go`). A `--hold` run and a `--brief-only` run are not checked,
+  nor is apply mode or a project without `base_branch`.
 - In apply mode (`[land] mode = "apply"`, D-564) a task ends `ready` instead of landing, and `anjir2 continue <id>` or
   the watchdog's apply trigger writes it uncommitted into the working tree of the main checkout. The repository's own
   tool commits and pushes; `anjir2 push` refuses in that mode.
