@@ -31,6 +31,7 @@ const (
 // a test passes a fake.
 type handoffApp interface {
 	HandoffWrite(repo, seat, text string) (int, error)
+	HandoffWriteHome(ctx context.Context, repo, seat, text string) (string, string, error)
 	HandoffShow(repo, seat string) (string, time.Time, bool, error)
 }
 
@@ -42,19 +43,19 @@ type handoffDeps struct {
 }
 
 // cmdHandoff runs `anjir2 handoff write|show`.
-func cmdHandoff(_ context.Context, args []string) error {
-	return runHandoff(args, os.Stdin, os.Stdout, handoffDeps{repo: repoRoot, app: app.New(app.Opts{})})
+func cmdHandoff(ctx context.Context, args []string) error {
+	return runHandoff(ctx, args, os.Stdin, os.Stdout, os.Stderr, handoffDeps{repo: repoRoot, app: app.New(app.Opts{})})
 }
 
 // runHandoff dispatches on the subcommand. The repository is found only after
 // the command line is valid.
-func runHandoff(args []string, stdin io.Reader, stdout io.Writer, d handoffDeps) error {
+func runHandoff(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, d handoffDeps) error {
 	if len(args) == 0 {
 		return errors.New(usageHandoff)
 	}
 	switch args[0] {
 	case "write":
-		return runHandoffWrite(args[1:], stdin, stdout, d)
+		return runHandoffWrite(ctx, args[1:], stdin, stdout, stderr, d)
 	case "show":
 		return runHandoffShow(args[1:], stdout, d)
 	}
@@ -78,8 +79,10 @@ func parseHandoffSeat(name string, args []string, usage string) (string, error) 
 }
 
 // runHandoffWrite stores the handoff read from stdin, at most 16 KiB. A longer
-// input is an error, not a silent cut.
-func runHandoffWrite(args []string, stdin io.Reader, stdout io.Writer, d handoffDeps) error {
+// input is an error, not a silent cut. After printing the stored line it stores
+// the same handoff in the shared seat pane's repository when there is one,
+// printing the home line on stdout or the note on stderr.
+func runHandoffWrite(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, d handoffDeps) error {
 	seat, err := parseHandoffSeat("write", args, usageHandoffWrite)
 	if err != nil {
 		return err
@@ -100,6 +103,16 @@ func runHandoffWrite(args []string, stdin io.Reader, stdout io.Writer, d handoff
 		return err
 	}
 	fmt.Fprintf(stdout, "handoff for %s stored (%d bytes)\n", seat, n)
+	home, note, err := d.app.HandoffWriteHome(ctx, repo, seat, string(data))
+	if err != nil {
+		return err
+	}
+	if home != "" {
+		fmt.Fprintf(stdout, "also stored in %s, the repository of the %s pane\n", home, seat)
+	}
+	if note != "" {
+		fmt.Fprintf(stderr, "anjir2: %s\n", note)
+	}
 	return nil
 }
 

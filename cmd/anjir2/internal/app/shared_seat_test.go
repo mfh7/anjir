@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -17,14 +18,21 @@ import (
 
 // sharedRunner is a herdr fake: every pane is a claude pane with an empty
 // input line in dir. It records every call but "pane get" and "pane read";
-// cancel, when set, runs at each "pane get", the owner check's read.
+// cancel, when set, runs at each "pane get", the owner check's read; err, when
+// set, is what every call returns.
 type sharedRunner struct {
 	dir    string
 	typed  []string
 	cancel func()
+	err    error
+	calls  int
 }
 
 func (r *sharedRunner) Run(ctx context.Context, args ...string) (string, error) {
+	r.calls++
+	if r.err != nil {
+		return "", r.err
+	}
 	if len(args) >= 3 && args[0] == "pane" && args[1] == "get" {
 		if r.cancel != nil {
 			r.cancel()
@@ -182,6 +190,209 @@ func TestSharedSeatRefusals(t *testing.T) {
 			t.Fatalf("typed %q, want nothing", r.typed)
 		}
 	})
+}
+
+// TestHandoffWriteHomeShared: b's seat pane shared by a stores the handoff in
+// a's ledger as well, replacing an older handoff with the same text and a fresh
+// time, and types nothing.
+func TestHandoffWriteHomeShared(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct{ seat, key string }{{"architect", architectPaneKey}, {"manager", managerPaneKey}} {
+		t.Run(tc.seat, func(t *testing.T) {
+			app, r, a, b := sharedFixture(t, map[string]string{tc.key: "pane"})
+			turnSettings(t, a, map[string]string{tc.key: "pane", servesKey: b})
+			if _, err := app.HandoffWrite(a, tc.seat, "older handoff"); err != nil {
+				t.Fatalf("older HandoffWrite: %v", err)
+			}
+			before := time.Now()
+			const text = "goal: new\nnext: step"
+			home, note, err := app.HandoffWriteHome(ctx, b, tc.seat, text)
+			if err != nil || note != "" || home != a {
+				t.Fatalf("HandoffWriteHome = %q, %q, %v; want %q, no note, no error", home, note, err, a)
+			}
+			got, at, ok, err := app.HandoffShow(a, tc.seat)
+			if err != nil || !ok || got != text {
+				t.Fatalf("HandoffShow(a) = %q, ok=%v, err=%v; want the new text", got, ok, err)
+			}
+			if at.IsZero() || at.Before(before) {
+				t.Fatalf("HandoffShow(a) time = %v, want not before %v", at, before)
+			}
+			if len(r.typed) != 0 {
+				t.Fatalf("herdr typed %q, want nothing", r.typed)
+			}
+		})
+	}
+}
+
+// TestHandoffWriteHomeNotShared: when the seat's pane is not a shared pane of
+// another repository, or its repository cannot be told, nothing is stored in a,
+// and a note says why; with no pane set herdr is never called.
+func TestHandoffWriteHomeNotShared(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name       string
+		bSet, aSet map[string]string
+		ownPane    bool
+		failHerdr  bool
+		cancel     bool
+		note       []string
+		noNote     []string
+		emptyNote  bool
+		noHerdr    bool
+	}{
+		{
+			name:      "no pane set",
+			emptyNote: true,
+			noHerdr:   true,
+		},
+		{
+			name:      "own pane",
+			bSet:      map[string]string{managerPaneKey: "own"},
+			ownPane:   true,
+			emptyNote: true,
+		},
+		{
+			name: "A does not list B",
+			bSet: map[string]string{managerPaneKey: "mgr"},
+			aSet: map[string]string{managerPaneKey: "mgr", servesKey: "/elsewhere"},
+			note: []string{"a", "does not list", "b"},
+		},
+		{
+			name: "A names another pane as that seat",
+			bSet: map[string]string{managerPaneKey: "mgr"},
+			aSet: map[string]string{managerPaneKey: "other", servesKey: "b"},
+			note: []string{"a", "not in repo"},
+		},
+		{
+			name: "B names the pane as both seats",
+			bSet: map[string]string{managerPaneKey: "mgr", architectPaneKey: "mgr"},
+			aSet: map[string]string{managerPaneKey: "mgr", servesKey: "b"},
+			note: []string{"a"},
+		},
+		{
+			name:      "herdr fails",
+			bSet:      map[string]string{managerPaneKey: "mgr"},
+			aSet:      map[string]string{managerPaneKey: "mgr", servesKey: "b"},
+			failHerdr: true,
+			note:      []string{"not known"},
+			noNote:    []string{"does not list"},
+		},
+		{
+			name:   "context ends during the pane read",
+			bSet:   map[string]string{managerPaneKey: "mgr"},
+			aSet:   map[string]string{managerPaneKey: "mgr", servesKey: "b"},
+			cancel: true,
+			note:   []string{"not known"},
+			noNote: []string{"does not list"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, r, a, b := sharedFixture(t, tc.bSet)
+			if tc.aSet != nil {
+				if tc.aSet[servesKey] == "b" {
+					tc.aSet[servesKey] = b
+				}
+				turnSettings(t, a, tc.aSet)
+			}
+			if tc.ownPane {
+				r.dir = b
+			}
+			if tc.failHerdr {
+				r.err = errors.New("herdr down")
+			}
+			callCtx := ctx
+			if tc.cancel {
+				var cancel context.CancelFunc
+				callCtx, cancel = context.WithCancel(ctx)
+				defer cancel()
+				r.cancel = cancel
+			}
+			home, note, err := app.HandoffWriteHome(callCtx, b, "manager", "goal: x")
+			if err != nil {
+				t.Fatalf("HandoffWriteHome error = %v, want a note only", err)
+			}
+			if home != "" {
+				t.Errorf("home = %q, want none", home)
+			}
+			if tc.emptyNote && note != "" {
+				t.Errorf("note = %q, want none", note)
+			}
+			if !tc.emptyNote && note == "" {
+				t.Errorf("note is empty, want one naming the cause")
+			}
+			shown := strings.NewReplacer(a, "a", b, "b").Replace(note)
+			for _, want := range tc.note {
+				if !strings.Contains(shown, want) {
+					t.Errorf("note %q lacks %q", note, want)
+				}
+			}
+			for _, unwanted := range tc.noNote {
+				if strings.Contains(note, unwanted) {
+					t.Errorf("note %q holds %q, want none", note, unwanted)
+				}
+			}
+			if tc.noHerdr && r.calls != 0 {
+				t.Errorf("herdr called %d times, want no call", r.calls)
+			}
+			if text, _, ok, err := app.HandoffShow(a, "manager"); err != nil || ok {
+				t.Errorf("HandoffShow(a) = %q, ok=%v, err=%v; want no handoff", text, ok, err)
+			}
+			if len(r.typed) != 0 {
+				t.Errorf("herdr typed %q, want nothing", r.typed)
+			}
+		})
+	}
+}
+
+// TestHandoffWriteHomeStoreFails: a failure of either handoff setting in a's
+// ledger leaves a's older handoff whole, keeps b's handoff stored and returns
+// an error naming a and saying the handoff is stored in b only.
+func TestHandoffWriteHomeStoreFails(t *testing.T) {
+	ctx := context.Background()
+	for _, key := range []string{"handoff.manager", "handoff.manager.at"} {
+		t.Run(key, func(t *testing.T) {
+			app, _, a, b := sharedFixture(t, map[string]string{managerPaneKey: "mgr"})
+			turnSettings(t, a, map[string]string{managerPaneKey: "mgr", servesKey: b})
+			if _, err := app.HandoffWrite(a, "manager", "older handoff"); err != nil {
+				t.Fatalf("older HandoffWrite: %v", err)
+			}
+			_, oldAt, ok, err := app.HandoffShow(a, "manager")
+			if err != nil || !ok {
+				t.Fatalf("HandoffShow(a) ok=%v err=%v, want the older handoff", ok, err)
+			}
+			db, err := sql.Open("sqlite", filepath.Join(a, ledgerPath))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = db.Exec("CREATE TRIGGER refuse BEFORE INSERT ON settings WHEN NEW.key = '" + key + "' BEGIN SELECT RAISE(ABORT, 'refused by the test'); END")
+			if err != nil {
+				db.Close()
+				t.Fatalf("create trigger: %v", err)
+			}
+			if err := db.Close(); err != nil {
+				t.Fatal(err)
+			}
+			for i := 0; i < 20; i++ {
+				if _, err := app.HandoffWrite(b, "manager", "new handoff"); err != nil {
+					t.Fatalf("HandoffWrite(b): %v", err)
+				}
+				home, note, err := app.HandoffWriteHome(ctx, b, "manager", "new handoff")
+				if err == nil || !strings.Contains(err.Error(), a) || !strings.Contains(err.Error(), "stored in "+b+" only") || !strings.Contains(err.Error(), "refused by the test") {
+					t.Fatalf("HandoffWriteHome error = %v, want one naming a, the trigger and that the handoff is stored in b only", err)
+				}
+				if home != "" || note != "" {
+					t.Errorf("home = %q, note = %q; want none with an error", home, note)
+				}
+				if text, _, ok, err := app.HandoffShow(b, "manager"); err != nil || !ok || text != "new handoff" {
+					t.Fatalf("HandoffShow(b) = %q, ok=%v, err=%v; want the new handoff", text, ok, err)
+				}
+				text, at, ok, err := app.HandoffShow(a, "manager")
+				if err != nil || !ok || text != "older handoff" || !at.Equal(oldAt) {
+					t.Fatalf("HandoffShow(a) = %q, ok=%v, at=%v, err=%v; want the older text and time %v", text, ok, at, err, oldAt)
+				}
+			}
+		})
+	}
 }
 
 // TestSetServes: serves stores each entry resolved to its main worktree and

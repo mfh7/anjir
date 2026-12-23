@@ -2,6 +2,9 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
+	"io"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -15,12 +18,24 @@ type fakeHandoffApp struct {
 	stored     string
 	storedOK   bool
 	showSeat   string
+	home, note string
+	homeErr    error
+	homeCalls  int
+	onHome     func()
 }
 
 func (f *fakeHandoffApp) HandoffWrite(repo, seat, text string) (int, error) {
 	f.writeCalls++
 	f.seat, f.text = seat, text
 	return len(text), nil
+}
+
+func (f *fakeHandoffApp) HandoffWriteHome(ctx context.Context, repo, seat, text string) (string, string, error) {
+	f.homeCalls++
+	if f.onHome != nil {
+		f.onHome()
+	}
+	return f.home, f.note, f.homeErr
 }
 
 func (f *fakeHandoffApp) HandoffShow(repo, seat string) (string, time.Time, bool, error) {
@@ -38,7 +53,7 @@ func handoffTestDeps(f *fakeHandoffApp) handoffDeps {
 func TestHandoffWritePrintsExactLine(t *testing.T) {
 	f := &fakeHandoffApp{}
 	var out bytes.Buffer
-	err := runHandoff([]string{"write", "--seat", "manager"}, strings.NewReader("hello\n"), &out, handoffTestDeps(f))
+	err := runHandoff(context.Background(), []string{"write", "--seat", "manager"}, strings.NewReader("hello\n"), &out, io.Discard, handoffTestDeps(f))
 	if err != nil {
 		t.Fatalf("runHandoff: %v", err)
 	}
@@ -56,7 +71,7 @@ func TestHandoffWriteShortReadsAllKept(t *testing.T) {
 	f := &fakeHandoffApp{}
 	var out bytes.Buffer
 	in := iotest.OneByteReader(strings.NewReader("one byte at a time"))
-	if err := runHandoff([]string{"write", "--seat", "architect"}, in, &out, handoffTestDeps(f)); err != nil {
+	if err := runHandoff(context.Background(), []string{"write", "--seat", "architect"}, in, &out, io.Discard, handoffTestDeps(f)); err != nil {
 		t.Fatalf("runHandoff: %v", err)
 	}
 	if f.text != "one byte at a time" {
@@ -69,7 +84,7 @@ func TestHandoffWriteExactLimitAccepted(t *testing.T) {
 	f := &fakeHandoffApp{}
 	var out bytes.Buffer
 	in := strings.NewReader(strings.Repeat("a", 16384))
-	if err := runHandoff([]string{"write", "--seat", "manager"}, in, &out, handoffTestDeps(f)); err != nil {
+	if err := runHandoff(context.Background(), []string{"write", "--seat", "manager"}, in, &out, io.Discard, handoffTestDeps(f)); err != nil {
 		t.Fatalf("runHandoff at the limit: %v", err)
 	}
 	if f.writeCalls != 1 || len(f.text) != 16384 {
@@ -83,7 +98,7 @@ func TestHandoffWriteOverLimitIsError(t *testing.T) {
 	f := &fakeHandoffApp{}
 	var out bytes.Buffer
 	in := strings.NewReader(strings.Repeat("a", 16385))
-	err := runHandoff([]string{"write", "--seat", "manager"}, in, &out, handoffTestDeps(f))
+	err := runHandoff(context.Background(), []string{"write", "--seat", "manager"}, in, &out, io.Discard, handoffTestDeps(f))
 	if err == nil || err.Error() != "handoff exceeds 16 KiB" {
 		t.Fatalf("error = %v, want the 16 KiB refusal", err)
 	}
@@ -96,7 +111,7 @@ func TestHandoffWriteOverLimitIsError(t *testing.T) {
 func TestHandoffShowPrintsText(t *testing.T) {
 	f := &fakeHandoffApp{stored: "goal: x\nnext: y", storedOK: true}
 	var out bytes.Buffer
-	if err := runHandoff([]string{"show", "--seat", "architect"}, strings.NewReader(""), &out, handoffTestDeps(f)); err != nil {
+	if err := runHandoff(context.Background(), []string{"show", "--seat", "architect"}, strings.NewReader(""), &out, io.Discard, handoffTestDeps(f)); err != nil {
 		t.Fatalf("runHandoff: %v", err)
 	}
 	if out.String() != "goal: x\nnext: y" {
@@ -112,13 +127,70 @@ func TestHandoffShowPrintsText(t *testing.T) {
 func TestHandoffShowNothingStoredFails(t *testing.T) {
 	f := &fakeHandoffApp{}
 	var out bytes.Buffer
-	err := runHandoff([]string{"show", "--seat", "architect"}, strings.NewReader(""), &out, handoffTestDeps(f))
+	err := runHandoff(context.Background(), []string{"show", "--seat", "architect"}, strings.NewReader(""), &out, io.Discard, handoffTestDeps(f))
 	if err == nil || err.Error() != "no handoff stored for architect" {
 		t.Fatalf("error = %v, want %q", err, "no handoff stored for architect")
 	}
 	if out.Len() != 0 {
 		t.Fatalf("printed %q with nothing stored", out.String())
 	}
+}
+
+// TestHandoffWritePrintsHome: write prints the stored line before asking for
+// the home store, prints the home line on stdout, prints a note as one line on
+// stderr with no error, and returns an error after the stored line when the
+// home store fails.
+func TestHandoffWritePrintsHome(t *testing.T) {
+	t.Run("home line", func(t *testing.T) {
+		f := &fakeHandoffApp{home: "/home/a"}
+		var out, errOut bytes.Buffer
+		err := runHandoff(context.Background(), []string{"write", "--seat", "manager"}, strings.NewReader("hello\n"), &out, &errOut, handoffTestDeps(f))
+		if err != nil {
+			t.Fatalf("runHandoff: %v", err)
+		}
+		want := "handoff for manager stored (6 bytes)\nalso stored in /home/a, the repository of the manager pane\n"
+		if out.String() != want {
+			t.Fatalf("stdout = %q, want %q", out.String(), want)
+		}
+		if errOut.Len() != 0 {
+			t.Fatalf("stderr = %q, want empty", errOut.String())
+		}
+		if f.homeCalls != 1 {
+			t.Fatalf("HandoffWriteHome calls = %d, want 1", f.homeCalls)
+		}
+	})
+	t.Run("note on stderr", func(t *testing.T) {
+		const note = "handoff not stored in another repository: the repository of the manager pane is not known"
+		f := &fakeHandoffApp{note: note}
+		var out, errOut bytes.Buffer
+		err := runHandoff(context.Background(), []string{"write", "--seat", "manager"}, strings.NewReader("hello\n"), &out, &errOut, handoffTestDeps(f))
+		if err != nil {
+			t.Fatalf("runHandoff with a note = %v, want exit 0", err)
+		}
+		if out.String() != "handoff for manager stored (6 bytes)\n" {
+			t.Fatalf("stdout = %q, want only the stored line", out.String())
+		}
+		if errOut.String() != "anjir2: "+note+"\n" {
+			t.Fatalf("stderr = %q, want one line with the note", errOut.String())
+		}
+	})
+	t.Run("error", func(t *testing.T) {
+		boom := errors.New("handoff not stored in /home/a: refused; the handoff is stored in /repo only")
+		f := &fakeHandoffApp{homeErr: boom}
+		var out, errOut bytes.Buffer
+		f.onHome = func() {
+			if out.String() != "handoff for manager stored (6 bytes)\n" {
+				t.Errorf("when HandoffWriteHome runs stdout = %q, want the stored line first", out.String())
+			}
+		}
+		err := runHandoff(context.Background(), []string{"write", "--seat", "manager"}, strings.NewReader("hello\n"), &out, &errOut, handoffTestDeps(f))
+		if !errors.Is(err, boom) {
+			t.Fatalf("runHandoff error = %v, want the home store error", err)
+		}
+		if out.String() != "handoff for manager stored (6 bytes)\n" {
+			t.Fatalf("stdout = %q, want the stored line before the error", out.String())
+		}
+	})
 }
 
 // TestHandoffUsageErrors: a missing or bad --seat, a missing subcommand, an
@@ -141,7 +213,7 @@ func TestHandoffUsageErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := &fakeHandoffApp{}
 			var out bytes.Buffer
-			err := runHandoff(tc.args, strings.NewReader("text"), &out, handoffTestDeps(f))
+			err := runHandoff(context.Background(), tc.args, strings.NewReader("text"), &out, io.Discard, handoffTestDeps(f))
 			if err == nil {
 				t.Fatal("runHandoff returned nil, want a usage error")
 			}
