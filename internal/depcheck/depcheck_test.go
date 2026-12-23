@@ -114,6 +114,10 @@ var dependencyLevels = map[string]int{
 	// refresher keeps the manager and architect sessions under their context
 	// limit (wrap request, /clear, continue prompt); it imports level 1 only.
 	"cmd/anjir2/internal/app/internal/refresher": 3,
+	// permcheck is the one pure check of a command against the [permissions]
+	// allow list; it reads the command and the file system through Paths and
+	// imports config (level 1) only, so it sits at level 2.
+	"cmd/anjir2/internal/app/internal/permcheck": 2,
 	// dashboard is anjir2 dashboard: the live loop and, under it, the pure
 	// layout of a frame; it reads internal/quota (2) and term (1).
 	"cmd/anjir2/internal/dashboard": 3,

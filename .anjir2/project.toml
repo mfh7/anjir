@@ -165,3 +165,19 @@ architect_ok = true
 # commit of the merge (CLAUDE.md: each ticket lands as one squash commit; D-2374).
 [land]
 merge_style = "squash"
+
+# Commands a manager may allow at a permission prompt (D-3060); options that write a file or run another program stay out.
+[permissions]
+allow = [
+  { command = "go test", options = ["-run", "-count", "-timeout", "-v", "-race", "-short"] },
+  { command = "go vet" },
+  { command = "go build", options = ["-v"] },
+  { command = "gofmt", options = ["-l", "-d"] },
+  { command = "git status", options = ["--short", "-s", "--porcelain"] },
+  { command = "git diff", options = ["--stat", "--name-only", "--name-status", "--cached"] },
+  { command = "git log", options = ["--oneline", "--stat", "-n", "-p"] },
+  { command = "git show", options = ["--stat", "--name-only", "-p"] },
+  { command = "rg", options = ["-n", "-i", "-l", "-w", "-F", "-c", "-g"] },
+  { command = "ls", options = ["-l", "-a", "-la", "-1"] },
+  { command = "cat" },
+]

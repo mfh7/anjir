@@ -119,6 +119,9 @@ type Project struct {
 	// Scope is the [scope] section: rules on a task's --scope before a flow
 	// starts.
 	Scope ScopeConfig `toml:"scope"`
+	// Permissions is the [permissions] section: the commands a manager may
+	// allow at a permission prompt.
+	Permissions PermissionsConfig `toml:"permissions"`
 	// Language is the [language] table: seats is the language every seat writes
 	// in, user the language the manager answers the user in. Load sets seats to
 	// the built-in default when the key is absent.
@@ -293,6 +296,9 @@ func load(repoRoot string, uk *unknownKeys) (Project, error) {
 		return p, err
 	}
 	if err := checkScope(&p, md, configPath, uk); err != nil {
+		return p, err
+	}
+	if err := checkPermissions(&p, md, configPath, uk); err != nil {
 		return p, err
 	}
 	if err := checkGate(&p, md, configPath, uk); err != nil {
