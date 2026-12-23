@@ -1,4 +1,8 @@
-package scopecheck
+// Package langdecl tells, for the non-Go languages the scope check knows,
+// whether a file declares or uses a name. It masks comments and strings, reads
+// declaration forms per language family and never fails a check: a file it
+// cannot read holds no use.
+package langdecl
 
 import (
 	"bytes"
@@ -16,18 +20,23 @@ const (
 	famPy     = "py"
 	famRs     = "rs"
 	famSh     = "sh"
-	famAbap   = "abap"
+	FamAbap   = "abap"
 	famJVM    = "jvm"
 	famCLike  = "c"
 	famRb     = "rb"
 	famPhp    = "php"
 	famSwift  = "swift"
-	famMarkup = "markup"
+	FamMarkup = "markup"
 )
 
-// familyOf maps a file path to its language family; an unknown extension
+// MinName is the shortest identifier the fallback word rule follows: a
+// name of one or two letters, such as a loop variable or a module alias, is in
+// too many files to say anything (GitHub issue #55).
+const MinName = 3
+
+// FamilyOf maps a file path to its language family; an unknown extension
 // returns the empty string and keeps the word rule.
-func familyOf(file string) string {
+func FamilyOf(file string) string {
 	switch strings.ToLower(path.Ext(file)) {
 	case ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx":
 		return famJS
@@ -38,7 +47,7 @@ func familyOf(file string) string {
 	case ".sh", ".bash":
 		return famSh
 	case ".abap":
-		return famAbap
+		return FamAbap
 	case ".java", ".kt", ".cs":
 		return famJVM
 	case ".c", ".h", ".cc", ".cpp", ".hpp":
@@ -50,15 +59,15 @@ func familyOf(file string) string {
 	case ".swift":
 		return famSwift
 	case ".xml", ".html":
-		return famMarkup
+		return FamMarkup
 	}
 	return ""
 }
 
-// mask blanks comments and string contents of one family with spaces, keeping
+// Mask blanks comments and string contents of one family with spaces, keeping
 // newlines and the text where names live: markup attributes, shell and
 // JavaScript template strings.
-func mask(text, family string) string {
+func Mask(text, family string) string {
 	if family == "" {
 		return text
 	}
@@ -111,7 +120,7 @@ func mask(text, family string) string {
 		return end
 	}
 
-	if family == famMarkup {
+	if family == FamMarkup {
 		for i := 0; i < n; {
 			if i+4 <= n && string(b[i:i+4]) == "<!--" {
 				end := find(i+4, "-->")
@@ -138,7 +147,7 @@ func mask(text, family string) string {
 		}
 		return string(out)
 	}
-	if family == famAbap {
+	if family == FamAbap {
 		for i := 0; i < n; {
 			if ((i == 0 || b[i-1] == '\n') && b[i] == '*') || b[i] == '"' {
 				end := eol(i)
@@ -289,7 +298,7 @@ func mask(text, family string) string {
 // none does. Its delimiter is a quote and as many # as it opened with, and a
 // backslash escapes nothing. One that never closes ends with its line.
 func rawStringEnd(s string, i int) int {
-	if s[i] != 'r' || i > 0 && isWordByte(s[i-1]) && (s[i-1] != 'b' || i > 1 && isWordByte(s[i-2])) {
+	if s[i] != 'r' || i > 0 && IsWordByte(s[i-1]) && (s[i-1] != 'b' || i > 1 && IsWordByte(s[i-2])) {
 		return i
 	}
 	open := i + 1
@@ -314,7 +323,7 @@ var langDeclarations = map[string]map[string]bool{
 	famPy:    {"def": true, "class": true},
 	famRs:    {"fn": true, "struct": true, "enum": true, "trait": true, "type": true, "mod": true, "union": true, "macro_rules!": true},
 	famSh:    {"function": true},
-	famAbap:  {"method": true, "methods": true, "form": true, "class": true, "function": true, "interface": true, "type": true, "types": true},
+	FamAbap:  {"method": true, "methods": true, "form": true, "class": true, "function": true, "interface": true, "type": true, "types": true},
 	famJVM:   {"class": true, "interface": true, "enum": true, "fun": true, "type": true, "record": true, "struct": true},
 	famCLike: {"struct": true, "enum": true, "union": true, "class": true, "type": true, "func": true, "namespace": true},
 	famRb:    {"def": true, "class": true, "module": true},
@@ -339,7 +348,7 @@ var methodModifiers = map[string]bool{
 
 func tokenAt(s string, i int) (string, int) {
 	start := i
-	for i < len(s) && isWordByte(s[i]) {
+	for i < len(s) && IsWordByte(s[i]) {
 		i++
 	}
 	tok := s[start:i]
@@ -380,7 +389,7 @@ func nameMatchesAt(s string, pos int, name string, fold bool) bool {
 	if pos < 0 || pos+len(name) > len(s) {
 		return false
 	}
-	if pos > 0 && isWordByte(s[pos-1]) {
+	if pos > 0 && IsWordByte(s[pos-1]) {
 		return false
 	}
 	got := s[pos : pos+len(name)]
@@ -388,11 +397,11 @@ func nameMatchesAt(s string, pos int, name string, fold bool) bool {
 		return false
 	}
 	end := pos + len(name)
-	return end >= len(s) || !isWordByte(s[end])
+	return end >= len(s) || !IsWordByte(s[end])
 }
 
 func hasWordPrefix(s, word string) bool {
-	return strings.HasPrefix(s, word) && (len(s) == len(word) || !isWordByte(s[len(word)]))
+	return strings.HasPrefix(s, word) && (len(s) == len(word) || !IsWordByte(s[len(word)]))
 }
 
 func keywordDeclLine(line, name, family string) bool {
@@ -400,9 +409,9 @@ func keywordDeclLine(line, name, family string) bool {
 	if len(words) == 0 {
 		return false
 	}
-	fold := family == famAbap
+	fold := family == FamAbap
 	for i := 0; i < len(line); {
-		if !isWordByte(line[i]) {
+		if !IsWordByte(line[i]) {
 			i++
 			continue
 		}
@@ -436,7 +445,7 @@ func typeAliasAt(line string, i int) bool {
 }
 
 func lineStartVarDecl(line, name string, fold bool, family string) bool {
-	if family == famAbap || family == famMarkup {
+	if family == FamAbap || family == FamMarkup {
 		return false
 	}
 	t := strings.TrimLeft(line, " \t")
@@ -467,7 +476,7 @@ func lineStartVarDecl(line, name string, fold bool, family string) bool {
 		}
 	}
 prefixDone:
-	if t == "" || !isWordByte(t[0]) {
+	if t == "" || !IsWordByte(t[0]) {
 		return false
 	}
 	tok, j := tokenAt(t, 0)
@@ -537,7 +546,7 @@ func matchingParen(s string, open int) int {
 
 func methodLineDeclares(line, name string, fold bool) bool {
 	t := strings.TrimLeft(line, " \t")
-	for t != "" && isWordByte(t[0]) {
+	for t != "" && IsWordByte(t[0]) {
 		tok, j := tokenAt(t, 0)
 		key := tok
 		if fold {
@@ -607,7 +616,7 @@ func dotAssignLineDeclares(line, name, family string) bool {
 			if k < len(line) && line[k] == '=' && (k+1 >= len(line) || line[k+1] != '=') && pos > 0 && line[pos-1] == '.' {
 				end := pos - 1
 				start := end
-				for start > 0 && isWordByte(line[start-1]) {
+				for start > 0 && IsWordByte(line[start-1]) {
 					start--
 				}
 				if tok := line[start:end]; tok == "exports" || tok == "prototype" {
@@ -632,7 +641,7 @@ func typedLineDeclares(line, name string) bool {
 			if !strings.ContainsAny(before, "=.") && !strings.Contains(before, "(") {
 				words, bad := false, false
 				for j := 0; j < len(before); {
-					if !isWordByte(before[j]) {
+					if !IsWordByte(before[j]) {
 						j++
 						continue
 					}
@@ -659,13 +668,13 @@ func typedLineDeclares(line, name string) bool {
 	return false
 }
 
-// declares reports whether masked text declares name in family. Markup has no
+// Declares reports whether masked text declares name in family. Markup has no
 // declaration words, so it never declares a name.
-func declares(masked, name, family string) bool {
-	if family == "" || family == famMarkup || name == "" {
+func Declares(masked, name, family string) bool {
+	if family == "" || family == FamMarkup || name == "" {
 		return false
 	}
-	fold := family == famAbap
+	fold := family == FamAbap
 	key := name
 	if fold {
 		key = strings.ToLower(key)
@@ -687,44 +696,48 @@ func declares(masked, name, family string) bool {
 	return false
 }
 
-// langCache reads and masks each non-Go file at most once per Warnings call.
-type langCache struct {
+// Cache reads and masks each non-Go file at most once per Warnings call.
+type Cache struct {
 	repo  string
-	files map[string]*langFile
+	files map[string]*File
 }
 
-type langFile struct {
-	content string
-	masked  string
-	family  string
+// File is one read file: its text, the text with comments and strings masked,
+// and its language family.
+type File struct {
+	Content string
+	Masked  string
+	Family  string
 	err     error
 }
 
-func newLangCache(repo string) *langCache {
-	return &langCache{repo: repo, files: map[string]*langFile{}}
+// NewCache returns an empty cache over the files of repo.
+func NewCache(repo string) *Cache {
+	return &Cache{repo: repo, files: map[string]*File{}}
 }
 
-func (c *langCache) load(rel string) (*langFile, error) {
+// Load reads and masks the file rel once; a failed read is kept as well.
+func (c *Cache) Load(rel string) (*File, error) {
 	if lf, ok := c.files[rel]; ok {
 		return lf, lf.err
 	}
-	lf := &langFile{}
+	lf := &File{}
 	content, err := os.ReadFile(filepath.Join(c.repo, filepath.FromSlash(rel)))
 	if err != nil {
 		lf.err = err
 		c.files[rel] = lf
 		return lf, err
 	}
-	lf.content = string(content)
-	lf.family = familyOf(rel)
-	lf.masked = mask(lf.content, lf.family)
+	lf.Content = string(content)
+	lf.Family = FamilyOf(rel)
+	lf.Masked = Mask(lf.Content, lf.Family)
 	c.files[rel] = lf
 	return lf, nil
 }
 
 func wordHitFold(content, name string, fold bool) bool {
 	if !fold {
-		return wordHit(content, name)
+		return WordHit(content, name)
 	}
 	if name == "" {
 		return false
@@ -734,7 +747,7 @@ func wordHitFold(content, name string, fold bool) bool {
 			continue
 		}
 		end := i + len(name)
-		if (i == 0 || !isWordByte(content[i-1])) && (end == len(content) || !isWordByte(content[end])) {
+		if (i == 0 || !IsWordByte(content[i-1])) && (end == len(content) || !IsWordByte(content[end])) {
 			return true
 		}
 	}
@@ -750,11 +763,11 @@ func hasUseShape(masked, name string, fold bool) bool {
 		if fold && !equalFoldASCII(got, name) || !fold && got != name {
 			continue
 		}
-		if i > 0 && isWordByte(masked[i-1]) {
+		if i > 0 && IsWordByte(masked[i-1]) {
 			continue
 		}
 		end := i + len(name)
-		if end < len(masked) && isWordByte(masked[end]) {
+		if end < len(masked) && IsWordByte(masked[end]) {
 			continue
 		}
 		if end < len(masked) && masked[end] == '(' ||
@@ -766,35 +779,35 @@ func hasUseShape(masked, name string, fold bool) bool {
 	return false
 }
 
-// langUse reports whether an outside file uses a name declared in a non-Go
+// Use reports whether an outside file uses a name declared in a non-Go
 // scope file by the family rule.
-func langUse(c *langCache, file, name string, fams map[string]bool) bool {
+func Use(c *Cache, file, name string, fams map[string]bool) bool {
 	if strings.HasSuffix(file, ".go") {
 		return false
 	}
-	fam := familyOf(file)
+	fam := FamilyOf(file)
 	if fam == "" {
-		return len(name) >= scopeMinName
+		return len(name) >= MinName
 	}
-	if !(fams[fam] || fam == famMarkup || fam == famSh) {
+	if !(fams[fam] || fam == FamMarkup || fam == famSh) {
 		return false
 	}
-	lf, err := c.load(file)
+	lf, err := c.Load(file)
 	if err != nil {
 		return false
 	}
-	if declares(lf.masked, name, fam) {
+	if Declares(lf.Masked, name, fam) {
 		return false
 	}
-	if len(name) < scopeMinName {
-		return hasUseShape(lf.masked, name, fam == famAbap)
+	if len(name) < MinName {
+		return hasUseShape(lf.Masked, name, fam == FamAbap)
 	}
-	return wordHitFold(lf.masked, name, fam == famAbap)
+	return wordHitFold(lf.Masked, name, fam == FamAbap)
 }
 
-// abapListCache reads the .abap source files of the repository once per
+// AbapList reads the .abap source files of the repository once per
 // Warnings call.
-type abapListCache struct {
+type AbapList struct {
 	repo   string
 	kinds  gitx.FileKinds
 	loaded bool
@@ -802,11 +815,13 @@ type abapListCache struct {
 	err    error
 }
 
-func newAbapListCache(repo string, kinds gitx.FileKinds) *abapListCache {
-	return &abapListCache{repo: repo, kinds: kinds}
+// NewAbapList returns an unread list over the source files of repo.
+func NewAbapList(repo string, kinds gitx.FileKinds) *AbapList {
+	return &AbapList{repo: repo, kinds: kinds}
 }
 
-func (c *abapListCache) get() ([]string, error) {
+// Get returns the .abap source files, read at the first call.
+func (c *AbapList) Get() ([]string, error) {
 	if !c.loaded {
 		c.loaded = true
 		files, err := gitx.GrepFixed(c.repo, "", c.kinds)
@@ -815,10 +830,32 @@ func (c *abapListCache) get() ([]string, error) {
 			return nil, err
 		}
 		for _, f := range files {
-			if familyOf(f) == famAbap {
+			if FamilyOf(f) == FamAbap {
 				c.files = append(c.files, f)
 			}
 		}
 	}
 	return c.files, c.err
+}
+
+// WordHit reports whether content holds name as a whole word, the git grep -w
+// rule: the neighbours are not letters, digits or "_".
+func WordHit(content, name string) bool {
+	for i := 0; ; {
+		j := strings.Index(content[i:], name)
+		if j < 0 {
+			return false
+		}
+		start := i + j
+		end := start + len(name)
+		if (start == 0 || !IsWordByte(content[start-1])) && (end == len(content) || !IsWordByte(content[end])) {
+			return true
+		}
+		i = start + 1
+	}
+}
+
+// IsWordByte reports whether b is a word byte in the git grep -w sense.
+func IsWordByte(b byte) bool {
+	return b == '_' || (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
 }

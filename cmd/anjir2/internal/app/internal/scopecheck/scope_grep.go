@@ -8,17 +8,13 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/scopecheck/internal/langdecl"
 	"github.com/mfh7/anjir/v2/internal/gitx"
 )
 
 // scopeMaxNames is how many identifiers of one brief the check follows; more
 // than that and the brief stops to be a scope guard.
 const scopeMaxNames = 40
-
-// scopeMinName is the shortest identifier the fallback word rule follows: a
-// name of one or two letters, such as a loop variable or a module alias, is in
-// too many files to say anything (GitHub issue #55).
-const scopeMinName = 3
 
 // scopeMaxFiles caps the files read from one directory scope entry.
 const scopeMaxFiles = 200
@@ -44,7 +40,7 @@ func isGoIdentifier(s string) bool {
 // briefIdentifiers picks the names a brief points at: backticked words and
 // dotted qualified names (pkg.Name, Type.Method), taking the last dot element.
 // A plain word outside backticks is prose, not a name. Each name appears at
-// most once, in first-seen order; only names of scopeMinName letters or more
+// most once, in first-seen order; only names of langdecl.MinName letters or more
 // count towards the scopeMaxNames cap, so a short name never pushes out a long
 // one.
 func briefIdentifiers(brief string) []string {
@@ -55,7 +51,7 @@ func briefIdentifiers(brief string) []string {
 		if !isGoIdentifier(s) || seen[s] {
 			return
 		}
-		if len(s) >= scopeMinName {
+		if len(s) >= langdecl.MinName {
 			if longCount == scopeMaxNames {
 				return
 			}
@@ -165,28 +161,6 @@ func scopeDefFiles(repo string, scope []string, kinds gitx.FileKinds) []string {
 	return files
 }
 
-// wordHit reports whether content holds name as a whole word, the git grep -w
-// rule: the neighbours are not letters, digits or "_".
-func wordHit(content, name string) bool {
-	for i := 0; ; {
-		j := strings.Index(content[i:], name)
-		if j < 0 {
-			return false
-		}
-		start := i + j
-		end := start + len(name)
-		if (start == 0 || !isWordByte(content[start-1])) && (end == len(content) || !isWordByte(content[end])) {
-			return true
-		}
-		i = start + 1
-	}
-}
-
-// isWordByte reports whether b is a word byte in the git grep -w sense.
-func isWordByte(b byte) bool {
-	return b == '_' || (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
-}
-
 // scopeHit is the scope file that holds a name and the verb its line uses.
 type scopeHit struct {
 	file string
@@ -203,7 +177,7 @@ func Warnings(repo, brief string, scope []string, kinds gitx.FileKinds) []string
 		return nil
 	}
 	cache := newGoCache(repo)
-	lang := newLangCache(repo)
+	lang := langdecl.NewCache(repo)
 	names := briefIdentifiers(brief)
 	seen := map[string]bool{}
 	for _, n := range names {
@@ -253,7 +227,7 @@ func Warnings(repo, brief string, scope []string, kinds gitx.FileKinds) []string
 				continue
 			}
 			for _, n := range names {
-				if len(n) < scopeMinName {
+				if len(n) < langdecl.MinName {
 					continue
 				}
 				if definesName(string(content), n) {
@@ -266,16 +240,16 @@ func Warnings(repo, brief string, scope []string, kinds gitx.FileKinds) []string
 			}
 			continue
 		}
-		lf, err := lang.load(s)
+		lf, err := lang.Load(s)
 		if err != nil {
 			continue
 		}
-		if lf.family == "" {
+		if lf.Family == "" {
 			for _, n := range names {
-				if len(n) < scopeMinName {
+				if len(n) < langdecl.MinName {
 					continue
 				}
-				if wordHit(lf.content, n) {
+				if langdecl.WordHit(lf.Content, n) {
 					inf := info[n]
 					inf.textDef = true
 					if inf.hit.file == "" {
@@ -285,24 +259,24 @@ func Warnings(repo, brief string, scope []string, kinds gitx.FileKinds) []string
 			}
 			continue
 		}
-		if lf.family == famMarkup {
+		if lf.Family == langdecl.FamMarkup {
 			continue
 		}
 		for _, n := range names {
-			if declares(lf.masked, n, lf.family) {
+			if langdecl.Declares(lf.Masked, n, lf.Family) {
 				inf := info[n]
 				inf.langDecl = true
 				if inf.fams == nil {
 					inf.fams = map[string]bool{}
 				}
-				inf.fams[lf.family] = true
+				inf.fams[lf.Family] = true
 				if inf.hit.file == "" {
 					inf.hit = scopeHit{file: s, verb: "declared in"}
 				}
 			}
 		}
 	}
-	abapList := newAbapListCache(repo, kinds)
+	abapList := langdecl.NewAbapList(repo, kinds)
 	var lines []string
 	for _, n := range names {
 		inf := info[n]
@@ -325,8 +299,8 @@ func Warnings(repo, brief string, scope []string, kinds gitx.FileKinds) []string
 				candidates = append(candidates, f)
 			}
 		}
-		if inf.fams[famAbap] {
-			extras, err := abapList.get()
+		if inf.fams[langdecl.FamAbap] {
+			extras, err := abapList.Get()
 			if err != nil {
 				lines = append(lines, "scope: grep failed: "+err.Error())
 				continue
@@ -347,7 +321,7 @@ func Warnings(repo, brief string, scope []string, kinds gitx.FileKinds) []string
 			if legacy && inGrep[f] && usesOutside(cache, f, n, inf.textDef, inf.defs) {
 				used = true
 			}
-			if !used && inf.langDecl && langUse(lang, f, n, inf.fams) {
+			if !used && inf.langDecl && langdecl.Use(lang, f, n, inf.fams) {
 				used = true
 			}
 			if used {

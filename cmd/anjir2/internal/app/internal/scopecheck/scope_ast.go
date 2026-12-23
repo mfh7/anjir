@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/scopecheck/internal/langdecl"
 )
 
 // goFile is what the AST rule reads from one parsed .go file.
@@ -206,7 +208,7 @@ func (g *goFile) uses(n string, d goDef) bool {
 		if !g.anySel[n] {
 			return false
 		}
-		if len(n) < scopeMinName && g.dir != d.dir && !g.hasImportPath(d.importPath) {
+		if len(n) < langdecl.MinName && g.dir != d.dir && !g.hasImportPath(d.importPath) {
 			return false
 		}
 		return true
@@ -235,16 +237,16 @@ func usesOutside(cache *goCache, file, n string, textDef bool, defs []goDef) boo
 	if strings.HasSuffix(file, ".go") {
 		gf, err := cache.parse(file)
 		if err != nil {
-			return len(n) >= scopeMinName
+			return len(n) >= langdecl.MinName
 		}
 		for _, d := range defs {
 			if gf.uses(n, d) {
 				return true
 			}
 		}
-		return textDef && len(n) >= scopeMinName
+		return textDef && len(n) >= langdecl.MinName
 	}
-	return len(n) >= scopeMinName
+	return len(n) >= langdecl.MinName
 }
 
 // moduleImportPath returns dir's import path: the module line of the nearest

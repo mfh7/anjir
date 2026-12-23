@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/scopecheck/internal/langdecl"
 	"github.com/mfh7/anjir/v2/internal/config"
 )
 
@@ -83,7 +84,7 @@ func TestWordHitEdges(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := wordHit(tc.content, "Name"); got != tc.want {
+			if got := langdecl.WordHit(tc.content, "Name"); got != tc.want {
 				t.Errorf("wordHit(%q, %q) = %v, want %v", tc.content, "Name", got, tc.want)
 			}
 		})
@@ -94,12 +95,12 @@ func TestWordHitEdges(t *testing.T) {
 // just outside each range is not.
 func TestIsWordByteEdges(t *testing.T) {
 	for _, b := range []byte{'0', '9', 'a', 'z', 'A', 'Z', '_'} {
-		if !isWordByte(b) {
+		if !langdecl.IsWordByte(b) {
 			t.Errorf("isWordByte(%q) = false, want true", b)
 		}
 	}
 	for _, b := range []byte{'/', ':', '`', '{', '@', '['} {
-		if isWordByte(b) {
+		if langdecl.IsWordByte(b) {
 			t.Errorf("isWordByte(%q) = true, want false", b)
 		}
 	}
