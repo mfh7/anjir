@@ -111,6 +111,7 @@ moved and why.
    full task. Add the flags the task needs:
    - `--tier` or `--facts` only when the user named a tier or the task needs a tier above one-shot (see the tier section); nothing for a one-shot run
    - `--scope a/,b.md` for the paths the task may change, when the user's words name them
+   - `--no-brief-round` for a change of at most 10 lines in one file whose exact text is known, with no public interface, data or security in it; anjir2 stops the task when the change is bigger. When a task has no brief file, call the round "the check of the task text" to the user, not "the brief"
    - `--test-cmd "<cmd>"` when the repository's test command does not fit this task
    - `--require-tests TestA,TestB` when the brief requires tests: name them in the brief and pass them here, so the flow checks that each one exists and passes
    - `--harness`, `--model` and `--effort`: any such flag needs `--decision D-n` whose answer names the value; `anjir2 run` refuses it without one. For a seat other than the writer and reviewer roles, such as a doc seat, the answer must also name that seat, and a seat with no lane of its own and no available entry in the lanes of its `[seats.<name>]` table in `.anjir2/project.toml` goes to the user. Otherwise pass none; the settings decide

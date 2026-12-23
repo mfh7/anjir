@@ -202,6 +202,9 @@ type Request struct {
 	// BriefOnly ends the task after its brief round: no writer starts, and a
 	// round that does not block closes the task (run --brief-only).
 	BriefOnly bool
+	// NoBriefRound skips the brief round of a one-file change of at most ten
+	// lines (run --no-brief-round).
+	NoBriefRound bool
 	// FixHold holds this ticket's review fix for an architect note (run --fix-hold).
 	FixHold bool
 	// Hold ends a squash-mode task ready with its work kept (run --hold).

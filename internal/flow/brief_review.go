@@ -74,6 +74,9 @@ func briefReview(ctx context.Context, d Deps, t *taskState) error {
 	if t.req.BriefFixed != "" {
 		return briefAnswer(ctx, d, t, note)
 	}
+	if t.req.NoBriefRound {
+		return note("verdict", "brief: skipped, --no-brief-round")
+	}
 	if t.req.BriefReviewer == (Lane{}) && t.req.ReviewerSeat == "" {
 		return nil
 	}

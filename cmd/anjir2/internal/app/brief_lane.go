@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -19,12 +22,13 @@ import (
 const briefReviewerSeat = "brief-reviewer"
 
 // briefLane fills the brief review lane, except for a --brief-fixed run
-// outside the spec tier: that run has no brief round (flow's briefReview
-// answers the gaps), so it checks --brief-fixed and leaves the seat's lane,
-// which would never launch, unread. Every other run tries to resolve a lane:
-// one the request already holds (a one-shot run's --reviewer-* flags with
-// --decision), else the brief-reviewer seat's (briefSeatLane) on every tier,
-// independent of the run's reviewer. That can leave the round with no
+// outside the spec tier and a --no-brief-round run: those runs have no brief
+// round (flow's briefReview answers the gaps or skips the round), so they
+// leave the seat's lane, which would never launch, unread. A --no-brief-round
+// run still checks a repeated title first. Every other run tries to resolve a
+// lane: one the request already holds (a one-shot run's --reviewer-* flags
+// with --decision), else the brief-reviewer seat's (briefSeatLane) on every
+// tier, independent of the run's reviewer. That can leave the round with no
 // reviewer. A spec run checks --brief-fixed after the lane, since its children
 // take that lane for their own brief rounds. Both paths end with the link to
 // the stopped task the run replaces (supersedesLink).
@@ -32,6 +36,9 @@ func (a *App) briefLane(ctx context.Context, l *ledger.Ledger, p config.Project,
 	if req.BriefFixed == "" {
 		if err := checkBriefRepeat(l, req.Title); err != nil {
 			return req, err
+		}
+		if req.NoBriefRound {
+			return supersedesLink(l, req)
 		}
 	} else if req.Tier != flow.TierSpec {
 		if err := checkBriefFixed(l, req.BriefFixed, req.Prompt); err != nil {
@@ -62,6 +69,57 @@ func (a *App) briefLane(ctx context.Context, l *ledger.Ledger, p config.Project,
 		return req, err
 	}
 	return req, nil
+}
+
+// Refusal texts of --no-brief-round in the app layer. The scope text matches
+// the command line's.
+const (
+	noBriefRoundScopeRefusal   = "run: --no-brief-round takes exactly one --scope path: the one file the change touches"
+	noBriefRoundNotFileRefusal = "run: --no-brief-round needs one regular file as its scope path: %s is not one"
+	noBriefRoundTierRefusal    = "run: --no-brief-round needs the one-shot tier: the resolved tier is %s"
+	noBriefRoundSeatRefusal    = "run: --no-brief-round needs the one-shot tier: seat %s raises it to %s"
+)
+
+// refuseNoBriefRound refuses a --no-brief-round run that does not qualify.
+// The seat's tier is read here because pickWriterSeat raises it later in the
+// run; its error is left to the run's refusal.
+func refuseNoBriefRound(repo string, p config.Project, req flow.Request) error {
+	if !req.NoBriefRound {
+		return nil
+	}
+	if len(req.Scope) != 1 {
+		return errors.New(noBriefRoundScopeRefusal)
+	}
+	path := req.Scope[0]
+	info, err := os.Lstat(filepath.Join(repo, filepath.FromSlash(path)))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		// A missing path reaches here only when --new names it: CheckScope
+		// already refused any other missing path.
+	case err != nil:
+		return err
+	case !info.Mode().IsRegular():
+		return fmt.Errorf(noBriefRoundNotFileRefusal, path)
+	}
+	before := req.Tier
+	if before == "" {
+		before = flow.TierOneShot
+	}
+	_, raised, err := pickWriterSeat(p, req)
+	if err != nil {
+		return nil
+	}
+	tier := raised.Tier
+	if tier == "" {
+		tier = flow.TierOneShot
+	}
+	if tier == flow.TierOneShot {
+		return nil
+	}
+	if tier != before {
+		return fmt.Errorf(noBriefRoundSeatRefusal, raised.Seat, tier)
+	}
+	return fmt.Errorf(noBriefRoundTierRefusal, tier)
 }
 
 // supersedesLink fills the link from a run to the stopped task it replaces:

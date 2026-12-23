@@ -21,7 +21,7 @@ var briefReviewRun = startRun
 // (supersedes); and the flags the review sets itself.
 var briefReviewDrop = map[string]bool{
 	"detach": true, "brief-fixed": true, "supersedes": true, "quota-ok": true, "size-ok": true, "rounds-ok": true,
-	"brief-only": true, "hold": true, "merge": true, "no-board": true, "no-watchdog": true, "no-notify": true,
+	"brief-only": true, "no-brief-round": true, "hold": true, "merge": true, "no-board": true, "no-watchdog": true, "no-notify": true,
 }
 
 // briefReviewArgs is the review run's command line: the launch line's flags

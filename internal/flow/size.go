@@ -8,21 +8,52 @@ import (
 // sizePrefix opens the stop line of a ticket over its [size] cap.
 const sizePrefix = "size: "
 
+// noBriefRoundLines is the changed-line limit of a --no-brief-round task, in
+// one file; no project setting changes it.
+const noBriefRoundLines = 10
+
 // sizeCheck counts the ticket's changed lines, code and tests, without the
 // project's [size] exclude globs, and stops the task when the count is over
-// the cap. A cap of 0 is off and reads nothing. A request that carries the
-// decision letting the ticket go over the cap is not stopped, and one dispatch
-// line records the decision. A merge task counts the paths its merge resolves;
-// the library's own count is <P1>..HEAD, so an upstream hunk inside a selected
-// file counts too. Every other task counts every path the branch changed.
+// the cap. A cap of 0 is off and reads nothing, unless the run carries
+// --no-brief-round: that limit is 10 changed lines in one file, over every
+// changed path, and neither [size] exclude nor --size-ok lifts it. A request
+// that carries the decision letting the ticket go over the cap is not stopped,
+// and one dispatch line records the decision. A merge task counts the paths
+// its merge resolves; the library's own count is <P1>..HEAD, so an upstream
+// hunk inside a selected file counts too. Every other task counts every path
+// the branch changed.
 func (t *taskState) sizeCheck(ctx context.Context, d Deps) error {
 	limit := t.p.TicketLineCap()
-	if limit == 0 {
+	if limit == 0 && !t.req.NoBriefRound {
 		return nil
 	}
 	files, err := d.measuredLinesByFile(t.dir, t.base, t.req.mergeIdentity())
 	if err != nil {
 		return t.fail(ctx, d, sizePrefix+"the ticket's changed-line count failed: "+err.Error(), outside(err))
+	}
+	if t.req.NoBriefRound {
+		total := 0
+		for _, lines := range files {
+			total += lines
+		}
+		paths, err := d.scopedPaths(t.dir, t.base, t.req.mergeIdentity())
+		if err != nil {
+			return t.fail(ctx, d, sizePrefix+"the ticket's changed-path count failed: "+err.Error(), outside(err))
+		}
+		changed := make(map[string]struct{}, len(files)+len(paths))
+		for path := range files {
+			changed[path] = struct{}{}
+		}
+		for _, path := range paths {
+			changed[path] = struct{}{}
+		}
+		if total > noBriefRoundLines || len(changed) > 1 {
+			return t.fail(ctx, d, fmt.Sprintf("no brief round: %d changed lines in %d file(s), over the limit of --no-brief-round, %d lines in one file; launch it again without the flag, with --supersedes %s",
+				total, len(changed), noBriefRoundLines, t.id), nil)
+		}
+	}
+	if limit == 0 {
+		return nil
 	}
 	total := 0
 	testLines := 0

@@ -88,6 +88,11 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 	if err := refuseSpecTierRun(p, req); err != nil {
 		return "", err
 	}
+	// A --no-brief-round run is one regular file on the one-shot tier; the
+	// refusal runs before any ledger row, quota question or lane is read.
+	if err := refuseNoBriefRound(repo, p, req); err != nil {
+		return "", err
+	}
 	// A held task only exists in squash mode.
 	if req.Hold && p.Land.Mode == config.LandApply {
 		return "", errors.New(flow.HoldInApplyRefusal)

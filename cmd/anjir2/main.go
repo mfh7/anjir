@@ -47,6 +47,8 @@ Commands:
                              test_cmd (run in the task worktree)
                              --brief-only  run only the brief round, with no writer: a round that does not
                              block closes the task; a blocking one stops it for a --brief-fixed T-n launch
+                             --no-brief-round  skip the check of the task text when the change is at most
+                             10 lines in one file on the one-shot tier; a bigger change stops the task
                              --hold  in squash mode, end ready with the branch and worktree kept;
                              anjir2 continue lands it as a squash commit
                              --merge <rev>  merge that commit (a branch, a tag or a full sha) into the task's

@@ -293,6 +293,27 @@ func TestUsageNamesHold(t *testing.T) {
 	}
 }
 
+// TestUsageNamesNoBriefRound: the run usage line carries [--no-brief-round]
+// once, between [--brief-only] and [--hold], and the help names the flag and
+// its 10-line limit.
+func TestUsageNamesNoBriefRound(t *testing.T) {
+	if n := strings.Count(runUsageLine, "[--no-brief-round]"); n != 1 {
+		t.Errorf("run usage line has %d of [--no-brief-round], want 1: %s", n, runUsageLine)
+	}
+	brief, noBrief, hold := strings.Index(runUsageLine, "[--brief-only]"), strings.Index(runUsageLine, "[--no-brief-round]"), strings.Index(runUsageLine, "[--hold]")
+	if brief < 0 || noBrief < 0 || hold < 0 || noBrief < brief || hold < noBrief {
+		t.Errorf("run usage line = %q, want [--no-brief-round] between [--brief-only] and [--hold]", runUsageLine)
+	}
+	for _, want := range []string{
+		"--no-brief-round  skip the check of the task text when the change is at most",
+		"10 lines in one file on the one-shot tier; a bigger change stops the task",
+	} {
+		if !strings.Contains(usage, want) {
+			t.Errorf("usage lacks %q:\n%s", want, usage)
+		}
+	}
+}
+
 // TestUsageListsQueueRetire: the help text names the queue retire line.
 func TestUsageListsQueueRetire(t *testing.T) {
 	want := "queue retire --ids A-B --reason TEXT --decision D-n [--dry-run]"

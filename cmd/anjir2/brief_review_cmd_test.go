@@ -30,7 +30,7 @@ func selfBrief(t *testing.T, extra string) (string, string) {
 
 func TestBriefReviewArgs(t *testing.T) {
 	words := []string{"$(cat /x)", "--detach", "--scope", "a.go", "--decision", "D-1", "--brief-fixed", "T-2",
-		"--quota-ok", "D-3", "--size-ok", "D-4", "--rounds-ok", "D-5", "--harness", "pi", "--no-board"}
+		"--quota-ok", "D-3", "--size-ok", "D-4", "--rounds-ok", "D-5", "--no-brief-round", "--harness", "pi", "--no-board"}
 	got, err := briefReviewArgs(words, "/x", "the brief")
 	if err != nil {
 		t.Fatal(err)
