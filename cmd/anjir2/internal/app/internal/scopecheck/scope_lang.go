@@ -240,6 +240,10 @@ func mask(text, family string) string {
 				blank(i, end)
 				i = end
 			}
+		case family == famRs && rawStringEnd(text, i) > i:
+			end := rawStringEnd(text, i)
+			blank(i, end)
+			i = end
 		case family == famRs && b[i] == '\'':
 			if i+3 < n && b[i+1] == '\\' && b[i+3] == '\'' {
 				blank(i, i+4)
@@ -281,8 +285,32 @@ func mask(text, family string) string {
 	return string(out)
 }
 
+// rawStringEnd returns the end of the Rust raw string that opens at i, or i when
+// none does. Its delimiter is a quote and as many # as it opened with, and a
+// backslash escapes nothing. One that never closes ends with its line.
+func rawStringEnd(s string, i int) int {
+	if s[i] != 'r' || i > 0 && isWordByte(s[i-1]) && (s[i-1] != 'b' || i > 1 && isWordByte(s[i-2])) {
+		return i
+	}
+	open := i + 1
+	for open < len(s) && s[open] == '#' {
+		open++
+	}
+	if open >= len(s) || s[open] != '"' {
+		return i
+	}
+	closing := "\"" + s[i+1:open]
+	if j := strings.Index(s[open+1:], closing); j >= 0 {
+		return open + 1 + j + len(closing)
+	}
+	if j := strings.IndexByte(s[open:], '\n'); j >= 0 {
+		return open + j
+	}
+	return len(s)
+}
+
 var langDeclarations = map[string]map[string]bool{
-	famJS:    {"function": true, "class": true},
+	famJS:    {"function": true, "class": true, "interface": true, "type": true, "enum": true, "namespace": true},
 	famPy:    {"def": true, "class": true},
 	famRs:    {"fn": true, "struct": true, "enum": true, "trait": true, "type": true, "mod": true, "union": true, "macro_rules!": true},
 	famSh:    {"function": true},
@@ -389,7 +417,8 @@ func keywordDeclLine(line, name, family string) bool {
 				k++
 			}
 			if k < len(line) && (line[k] == ' ' || line[k] == '\t') {
-				if nameMatchesAt(line, skipSpaceTab(line, k), name, fold) {
+				at := skipSpaceTab(line, k)
+				if nameMatchesAt(line, at, name, fold) && (family != famJS || tok != "type" || typeAliasAt(line, at+len(name))) {
 					return true
 				}
 			}
@@ -397,6 +426,13 @@ func keywordDeclLine(line, name, family string) bool {
 		i = j
 	}
 	return false
+}
+
+// typeAliasAt reports whether a TypeScript type name that ends at i is declared
+// there: "=" or its type parameters follow. An import only names the type.
+func typeAliasAt(line string, i int) bool {
+	i = skipSpaceTab(line, i)
+	return i < len(line) && (line[i] == '=' || line[i] == '<')
 }
 
 func lineStartVarDecl(line, name string, fold bool, family string) bool {
@@ -456,6 +492,13 @@ prefixDone:
 }
 
 func col0AssignDecl(line, name string, fold bool, family string) bool {
+	if family == famSh {
+		for _, word := range []string{"export", "readonly"} {
+			if rest, ok := strings.CutPrefix(line, word); ok && strings.TrimLeft(rest, " \t") != rest {
+				line = strings.TrimLeft(rest, " \t")
+			}
+		}
+	}
 	if family != famPy && family != famSh || !nameMatchesAt(line, 0, name, fold) {
 		return false
 	}

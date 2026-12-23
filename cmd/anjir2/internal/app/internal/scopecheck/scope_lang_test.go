@@ -17,10 +17,28 @@ func TestDeclaresByLanguage(t *testing.T) {
 	}{
 		{"js positive", "a.js", "function save() {}\n", "save", true},
 		{"js negative", "a.js", "save();\n", "save", false},
+		{"ts interface", "a.ts", "export interface Order {\n}\n", "Order", true},
+		{"ts type", "a.ts", "type Order = { id: number };\n", "Order", true},
+		{"ts generic type", "a.ts", "type Order<T> = { id: T };\n", "Order", true},
+		{"ts type import", "a.ts", "import { type Order, load } from './order';\n", "Order", false},
+		{"ts enum", "a.ts", "enum Order { Open }\n", "Order", true},
+		{"ts namespace", "a.ts", "namespace Order {\n}\n", "Order", true},
+		{"ts type used only", "a.ts", "function f(o: Order) {}\n", "Order", false},
 		{"py positive", "a.py", "def load_user(user_id):\n    return user_id\n", "load_user", true},
 		{"py negative", "a.py", "load_user(1)\n", "load_user", false},
 		{"rs positive with lifetime", "a.rs", "fn first<'a>(x: &'a str) {}\nfn save() {}\n", "save", true},
 		{"rs negative", "a.rs", "save(x);\n", "save", false},
+		{"rs after a raw string", "a.rs", "let p = r\"C:\\dir\\\";\nfn save() {}\nlet q = \"x\";\n", "save", true},
+		{"rs after a raw string with hashes", "a.rs", "let p = br#\"a \" b\"#;\nfn save() {}\nlet q = \"x\";\n", "save", true},
+		{"rs inside a raw string", "a.rs", "let p = r#\"\nfn save() {}\n\"#;\n", "save", false},
+		{"rs raw string that never ends", "a.rs", "let p = r#\"a\nfn save() {}\n", "save", true},
+		{"rs name that ends in r", "a.rs", "bar!(\"a\"); fn save() {}\n", "save", true},
+		{"sh export", "a.sh", "export TOKEN_DIR=/x\n", "TOKEN_DIR", true},
+		{"sh readonly", "a.sh", "readonly TOKEN_DIR=/x\n", "TOKEN_DIR", true},
+		{"sh export readonly", "a.sh", "export readonly TOKEN_DIR=/x\n", "TOKEN_DIR", true},
+		{"sh variable named export", "a.sh", "export=/x\n", "export", true},
+		{"sh exported variable named readonly", "a.sh", "export readonly=/x\n", "readonly", true},
+		{"sh export of a name only", "a.sh", "export TOKEN_DIR\n", "TOKEN_DIR", false},
 		{"sh positive", "a.sh", "function deploy() {\n  echo hi\n}\n", "deploy", true},
 		{"sh negative", "a.sh", "deploy now\n", "deploy", false},
 		{"abap positive", "a.abap", "METHOD save.\n", "SAVE", true},
@@ -72,6 +90,10 @@ func TestMaskUnterminated(t *testing.T) {
 	masked = mask("/* secret\nfunc Keep() {}\n", famJS)
 	if strings.Contains(masked, "secret") || strings.Contains(masked, "Keep") {
 		t.Errorf("unterminated block comment masked to the line: %q", masked)
+	}
+	masked = mask("let p = r#\"secret\"\nfn keep() {}\n", famRs)
+	if strings.Contains(masked, "secret") || !strings.Contains(masked, "keep") {
+		t.Errorf("unterminated raw string does not end with its line: %q", masked)
 	}
 }
 
@@ -134,6 +156,42 @@ func TestScopeWarningsLanguages(t *testing.T) {
 			scope: []string{"scripts/lib.sh"},
 			want: []string{
 				"scope: deploy_app (declared in scripts/lib.sh) is used outside the scope: scripts/run.sh",
+			},
+		},
+		{
+			name: "typescript interface used in another file",
+			files: map[string]string{
+				"src/order.ts": "export interface Order {\n  id: number;\n}\n",
+				"src/list.ts":  "const orders: Order[] = [];\n",
+			},
+			brief: "change `Order`",
+			scope: []string{"src/order.ts"},
+			want: []string{
+				"scope: Order (declared in src/order.ts) is used outside the scope: src/list.ts",
+			},
+		},
+		{
+			name: "exported shell variable used in another file",
+			files: map[string]string{
+				"scripts/env.sh": "export TOKEN_DIR=/x\n",
+				"scripts/run.sh": "ls $TOKEN_DIR\n",
+			},
+			brief: "change `TOKEN_DIR`",
+			scope: []string{"scripts/env.sh"},
+			want: []string{
+				"scope: TOKEN_DIR (declared in scripts/env.sh) is used outside the scope: scripts/run.sh",
+			},
+		},
+		{
+			name: "rust fn declared after a raw string",
+			files: map[string]string{
+				"src/lib.rs":    "const DIR: &str = r\"C:\\dir\\\";\npub fn run_thing() {}\nconst END: &str = \"x\";\n",
+				"src/caller.rs": "fn main() {\n    run_thing();\n}\n",
+			},
+			brief: "change `run_thing`",
+			scope: []string{"src/lib.rs"},
+			want: []string{
+				"scope: run_thing (declared in src/lib.rs) is used outside the scope: src/caller.rs",
 			},
 		},
 		{
