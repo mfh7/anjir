@@ -11,7 +11,7 @@ import (
 // Limits of a decision's text, in runes. A longer text is an error, never cut:
 // a decision that is cut loses the part that says what was settled.
 const (
-	maxDecisionQuestion = 500
+	maxDecisionQuestion = 2000
 	maxDecisionAnswer   = 2000
 	maxDecisionWhy      = 1000
 )
@@ -36,7 +36,7 @@ type Decision struct {
 // questionTooLong refuses a question of n runes and names the field that takes
 // the rest: an open question has a why too, and anjir2 decision ls prints it.
 func questionTooLong(n int) error {
-	return fmt.Errorf("question is %d characters; the limit is %d: keep the question short and put the options with their pros and cons in --why (up to %d)", n, maxDecisionQuestion, maxDecisionWhy)
+	return fmt.Errorf("question is %d characters; the limit is %d: put the rest in --why (up to %d)", n, maxDecisionQuestion, maxDecisionWhy)
 }
 
 // AddDecision records a decision and returns its id. decidedBy must be "user",

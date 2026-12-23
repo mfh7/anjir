@@ -193,7 +193,7 @@ func TestDecisionsEmpty(t *testing.T) {
 }
 
 // TestAddDecisionValidation: each rule refuses the text and writes no row.
-// The limits are in runes, so 500 runes of a two-byte letter still fit.
+// The limits are in runes, so 2000 runes of a two-byte letter still fit.
 func TestAddDecisionValidation(t *testing.T) {
 	l := openTestLedger(t)
 	long := func(n int) string { return strings.Repeat("a", n) }
@@ -207,13 +207,13 @@ func TestAddDecisionValidation(t *testing.T) {
 		{"blank question", "   ", "A", "user", "", true},
 		{"empty question", "", "A", "user", "", true},
 		{"blank answer", "Q", "\t\n", "user", "", true},
-		{"question of 501 runes", long(501), "A", "user", "", true},
+		{"question of 2001 runes", long(2001), "A", "user", "", true},
 		{"answer of 2001 runes", "Q", long(2001), "user", "", true},
 		{"why of 1001 runes", "Q", "A", "user", long(1001), true},
-		{"question of 500 runes", long(500), "A", "user", "", false},
+		{"question of 2000 runes", long(2000), "A", "user", "", false},
 		{"answer of 2000 runes", "Q", long(2000), "user", "", false},
 		{"why of 1000 runes", "Q", "A", "architect", long(1000), false},
-		{"500 two-byte runes", strings.Repeat("é", 500), "A", "user", "", false},
+		{"2000 two-byte runes", strings.Repeat("é", 2000), "A", "user", "", false},
 	}
 	var accepted int
 	for _, tt := range tests {
@@ -299,15 +299,15 @@ func TestQuestionTooLongNamesWhy(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	const want = "question is 912 characters; the limit is 500: keep the question short and put the options with their pros and cons in --why (up to 1000)"
-	text := strings.Repeat("q", 912)
+	const want = "question is 2912 characters; the limit is 2000: put the rest in --why (up to 1000)"
+	text := strings.Repeat("q", 2912)
 	if _, err := l.AddDecision(text, "A", "user", ""); err == nil || err.Error() != want {
 		t.Errorf("AddDecision = %v, want %q", err, want)
 	}
 	if _, err := l.AddOpenDecision(text, ""); err == nil || err.Error() != want {
 		t.Errorf("AddOpenDecision = %v, want %q", err, want)
 	}
-	if _, err := l.AddOpenDecision(text[:400], text[400:]); err != nil {
+	if _, err := l.AddOpenDecision(text[:2000], text[2000:]); err != nil {
 		t.Errorf("AddOpenDecision with the rest in why: %v", err)
 	}
 }
