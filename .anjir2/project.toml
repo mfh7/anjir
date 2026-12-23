@@ -177,7 +177,7 @@ allow = [
   { command = "git diff", options = ["--stat", "--name-only", "--name-status", "--cached"] },
   { command = "git log", options = ["--oneline", "--stat", "-n", "-p"] },
   { command = "git show", options = ["--stat", "--name-only", "-p"] },
-  { command = "rg", options = ["-n", "-i", "-l", "-w", "-F", "-c", "-g"] },
+  { command = "rg", options = ["-n", "-i", "-l", "-w", "-F", "-c"] },
   { command = "ls", options = ["-l", "-a", "-la", "-1"] },
   { command = "cat" },
 ]

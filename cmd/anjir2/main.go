@@ -68,6 +68,10 @@ Commands:
                              watchdog watches; anjir2 report T-n --role reviewer ends a review,
                              anjir2 report T-n ends a hand writer, anjir2 close T-n ends it and
                              closes its pane
+  seat answer T-n --allow-once | --deny
+                             answer the permission prompt of the task's one running claude
+                             seat: --allow-once presses Yes once when the command passes the
+                             repository's permission list, --deny presses No
   show T-n                   print a task's summary
   board [--repo DIR] [--once]  the task board: live (q quits), or one frame with --once
   ls                         list tasks

@@ -21,6 +21,8 @@ type PermissionAllow struct {
 	Options []string `toml:"options"`
 }
 
+// checkPermissions validates the [permissions] section: its keys, each allow
+// entry's command, its words and options, and duplicate commands.
 func checkPermissions(p *Project, md toml.MetaData, path string, uk *unknownKeys) error {
 	for _, k := range md.Undecoded() {
 		if len(k) < 2 || k[0] != "permissions" {
@@ -68,6 +70,8 @@ func checkPermissions(p *Project, md toml.MetaData, path string, uk *unknownKeys
 	}
 	return nil
 }
+
+// badCommand reports what is wrong with a command, or "" when it is valid.
 func badCommand(command string) string {
 	if strings.Contains(command, "  ") || strings.HasPrefix(command, " ") || strings.HasSuffix(command, " ") {
 		return "has a space that is not single"

@@ -141,6 +141,7 @@ command never waits in the foreground: it ends the turn. When the line arrives:
    review, and the diffstat.
 4. A stopped task is a question for the user: say what stopped it and ask what to do next.
 5. A stopped task that nobody waits for any more is closed with a reason: `anjir2 close T-n "<reason>"`.
+6. Answer a permission notice with `anjir2 seat answer T-n --allow-once` or `anjir2 seat answer T-n --deny`, never by keys typed into the pane. When the command is refused, ask the user.
 
 ## Never stop with a ticket still active
 

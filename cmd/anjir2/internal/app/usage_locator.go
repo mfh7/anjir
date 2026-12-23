@@ -81,6 +81,28 @@ func apiErrorSinceSource(loc usage.Locator, kind func(string) string) func(harne
 	}
 }
 
+// runLocator builds the usage.Locator for one run: the home the ledger
+// recorded beside the run at launch (ledger.RunClaudeHomeKey, WATCHHOME)
+// first, then the run seat's own seat.<seat>.claude-home (the key
+// reviewerHomeKey names), else the writer locator of usageLocator.
+func runLocator(l *ledger.Ledger, p config.Project, seat string, runID int64) usage.Locator {
+	home := ""
+	if runID != 0 {
+		if v, ok, err := l.Setting(ledger.RunClaudeHomeKey(runID)); err == nil && ok {
+			home = v
+		}
+	}
+	if home == "" && seat != "" {
+		if v, ok, err := l.Setting(reviewerHomeKey(seat)); err == nil && ok {
+			home = v
+		}
+	}
+	if home != "" {
+		return usage.Locator{WriterHome: home}
+	}
+	return usageLocator(l, p)
+}
+
 // apiErrorBlockedSource is the watchdog's provider-error source (GitHub #60):
 // the label of the newest non-transient provider error of the run's own
 // session, and true. The home goes by what the run really used: the home the
@@ -99,21 +121,7 @@ func apiErrorSinceSource(loc usage.Locator, kind func(string) string) func(harne
 // its 2s skew admits a session that started up to two seconds before the run.
 func apiErrorBlockedSource(l *ledger.Ledger, p config.Project, kind func(string) string) func(harnessName, seat, dir string, since time.Time, runID int64) (string, bool) {
 	return func(harnessName, seat, dir string, since time.Time, runID int64) (string, bool) {
-		home := ""
-		if runID != 0 {
-			if v, ok, err := l.Setting(ledger.RunClaudeHomeKey(runID)); err == nil && ok {
-				home = v
-			}
-		}
-		if home == "" && seat != "" {
-			if v, ok, err := l.Setting(reviewerHomeKey(seat)); err == nil && ok {
-				home = v
-			}
-		}
-		loc := usageLocator(l, p)
-		if home != "" {
-			loc = usage.Locator{WriterHome: home}
-		}
+		loc := runLocator(l, p, seat, runID)
 		e, ok, err := loc.LastAPIErrorSince(kind(harnessName), dir, since)
 		if err != nil || !ok || e.IsTransient() {
 			return "", false

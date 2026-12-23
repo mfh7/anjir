@@ -93,7 +93,7 @@ func TestProjectPermissionsList(t *testing.T) {
 		{Command: "git diff", Options: []string{"--stat", "--name-only", "--name-status", "--cached"}},
 		{Command: "git log", Options: []string{"--oneline", "--stat", "-n", "-p"}},
 		{Command: "git show", Options: []string{"--stat", "--name-only", "-p"}},
-		{Command: "rg", Options: []string{"-n", "-i", "-l", "-w", "-F", "-c", "-g"}},
+		{Command: "rg", Options: []string{"-n", "-i", "-l", "-w", "-F", "-c"}},
 		{Command: "ls", Options: []string{"-l", "-a", "-la", "-1"}},
 		{Command: "cat"},
 	}

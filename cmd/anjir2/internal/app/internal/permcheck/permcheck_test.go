@@ -198,6 +198,25 @@ func TestCheckRefused(t *testing.T) {
 		}
 	}
 }
+
+// TestProjectListRefusesGlob: the repository's own list has no -g for rg, so a
+// quoted glob that overrides the ignore rules is refused and the error names -g.
+func TestProjectListRefusesGlob(t *testing.T) {
+	repo, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := config.Load(repo)
+	if err != nil {
+		t.Fatalf("Load of the repository project.toml: %v", err)
+	}
+	const command = `rg -g '.en?' SECRET`
+	err = Check(command, p.Permissions.Allow, Paths{Repo: repo, Worktree: repo, Cwd: repo, Ignored: GitIgnored})
+	if err == nil || !strings.Contains(err.Error(), "-g") {
+		t.Fatalf("Check(%q) = %v, want a refusal naming -g", command, err)
+	}
+}
+
 func TestGitIgnored(t *testing.T) {
 	base := t.TempDir()
 	t.Setenv("GIT_CEILING_DIRECTORIES", base)

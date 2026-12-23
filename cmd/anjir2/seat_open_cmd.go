@@ -15,11 +15,18 @@ func init() {
 	commands["seat"] = cmdSeat
 }
 
-const seatUsage = `usage: anjir2 seat open T-n --seat <name> --prompt-file <path> [--harness h] [--model m] [--effort e] [--decision D-n] [--no-watchdog]`
+const seatUsage = `usage: anjir2 seat open T-n --seat <name> --prompt-file <path> [--harness h] [--model m] [--effort e] [--decision D-n] [--no-watchdog]
+       anjir2 seat answer T-n --allow-once | --deny`
 
-// cmdSeat handles the seat subcommands. Only "open" exists.
+// cmdSeat handles the seat subcommands: open and answer.
 func cmdSeat(ctx context.Context, args []string) error {
-	if len(args) == 0 || args[0] != "open" {
+	if len(args) == 0 {
+		return errors.New(seatUsage)
+	}
+	if args[0] == "answer" {
+		return cmdSeatAnswer(ctx, args[1:])
+	}
+	if args[0] != "open" {
 		return errors.New(seatUsage)
 	}
 	req, err := parseSeatOpen(args[1:])

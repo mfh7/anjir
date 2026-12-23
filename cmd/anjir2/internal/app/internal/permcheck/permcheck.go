@@ -157,6 +157,9 @@ func parseWords(command string) ([]word, error) {
 	}
 	return out, nil
 }
+
+// matchEntry returns the allow entry whose command matches the first words and
+// how many words it used, or an error naming the refused first words.
 func matchEntry(words []word, allow []config.PermissionAllow) (config.PermissionAllow, int, error) {
 	best, bestLen, quoted := config.PermissionAllow{}, 0, ""
 	for _, e := range allow {
@@ -186,6 +189,9 @@ func matchEntry(words []word, allow []config.PermissionAllow) (config.Permission
 	}
 	return config.PermissionAllow{}, 0, fmt.Errorf("command %q: the first two words match no entry in [permissions].allow", strings.Join(first, " "))
 }
+
+// checkWord checks one word after the command: an option against the entry's
+// list and its argument as a path, or a path word.
 func checkWord(text string, entry config.PermissionAllow, r Paths) error {
 	if !strings.HasPrefix(text, "-") {
 		return checkPath(text, text, r)
@@ -205,6 +211,8 @@ func checkWord(text string, entry config.PermissionAllow, r Paths) error {
 	}
 	return checkPath(text, arg, r)
 }
+
+// badPart returns the first forbidden part of a path (".." or ".git"), or "".
 func badPart(s string) string {
 	for _, p := range strings.Split(s, "/") {
 		if p == ".." {
@@ -257,6 +265,8 @@ func checkPath(word, candidate string, r Paths) error {
 	}
 	return nil
 }
+
+// resolveLongest resolves the longest existing prefix of abs and keeps the rest.
 func resolveLongest(abs string) (string, error) {
 	abs = filepath.Clean(abs)
 	for cur := abs; ; cur = filepath.Dir(cur) {
@@ -272,6 +282,8 @@ func resolveLongest(abs string) (string, error) {
 		}
 	}
 }
+
+// rootOf returns the longest root that contains path and path's relative path.
 func rootOf(roots [2]string, path string) (string, string, bool) {
 	best, rel := "", ""
 	for _, root := range roots {
@@ -282,9 +294,13 @@ func rootOf(roots [2]string, path string) (string, string, bool) {
 	}
 	return best, rel, best != ""
 }
+
+// hasGitPart reports whether any path part of rel is ".git".
 func hasGitPart(rel string) bool {
 	return slices.ContainsFunc(strings.Split(filepath.ToSlash(rel), "/"), func(p string) bool { return strings.EqualFold(p, ".git") })
 }
+
+// wordErr formats an error naming word.
 func wordErr(word, format string, args ...any) error {
 	return fmt.Errorf("word %q: "+format, append([]any{word}, args...)...)
 }

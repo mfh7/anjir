@@ -21,14 +21,18 @@ func permissionAction(run Run) Action {
 		}
 	}
 	command, cut := commandLine(run.Dialog.Text), 120
+	reason := "permission prompt waits for the user: "
 	if run.Dialog.Command != "" {
 		command, cut = run.Dialog.Command, 600
+		reason += truncateRunes(command, cut) + "; anjir2 seat answer " + run.Task + " --allow-once or --deny, outside the list ask the user"
+	} else {
+		reason += truncateRunes(command, cut)
 	}
 	return Action{
 		Kind:   "escalate",
 		Task:   run.Task,
 		Pane:   run.Pane,
-		Reason: "permission prompt waits for the user: " + truncateRunes(command, cut),
+		Reason: reason,
 	}
 }
 
