@@ -15,9 +15,9 @@ import (
 // than that and the brief stops to be a scope guard.
 const scopeMaxNames = 40
 
-// scopeMinName is the shortest identifier the check follows: a name of one or
-// two letters, such as a loop variable or a module alias, is in too many files to
-// say anything (GitHub issue #55).
+// scopeMinName is the shortest identifier the fallback word rule follows: a
+// name of one or two letters, such as a loop variable or a module alias, is in
+// too many files to say anything (GitHub issue #55).
 const scopeMinName = 3
 
 // scopeMaxFiles caps the files read from one directory scope entry.
@@ -43,15 +43,23 @@ func isGoIdentifier(s string) bool {
 
 // briefIdentifiers picks the names a brief points at: backticked words and
 // dotted qualified names (pkg.Name, Type.Method), taking the last dot element.
-// A plain word outside backticks is prose, not a name, and a name shorter than
-// scopeMinName says nothing. Each name appears at most once, in first-seen
-// order, at most scopeMaxNames.
+// A plain word outside backticks is prose, not a name. Each name appears at
+// most once, in first-seen order; only names of scopeMinName letters or more
+// count towards the scopeMaxNames cap, so a short name never pushes out a long
+// one.
 func briefIdentifiers(brief string) []string {
 	seen := map[string]bool{}
 	var names []string
+	longCount := 0
 	add := func(s string) {
-		if len(s) < scopeMinName || !isGoIdentifier(s) || seen[s] || len(names) == scopeMaxNames {
+		if !isGoIdentifier(s) || seen[s] {
 			return
+		}
+		if len(s) >= scopeMinName {
+			if longCount == scopeMaxNames {
+				return
+			}
+			longCount++
 		}
 		seen[s] = true
 		names = append(names, s)
@@ -194,29 +202,76 @@ func Warnings(repo, brief string, scope []string, kinds gitx.FileKinds) []string
 		return nil
 	}
 	names := briefIdentifiers(brief)
-	// Which scope file holds which name, and how the line words it.
-	held := map[string]scopeHit{}
+	want := map[string]bool{}
+	for _, n := range names {
+		want[n] = true
+	}
+	type nameInfo struct {
+		hit     scopeHit
+		textDef bool
+		defs    []goDef
+	}
+	info := map[string]*nameInfo{}
+	for _, n := range names {
+		info[n] = &nameInfo{}
+	}
+	cache := newGoCache(repo)
 	for _, s := range scopeDefFiles(repo, scope, kinds) {
+		if strings.HasSuffix(s, ".go") {
+			dir := path.Dir(s)
+			importPath, hasMod := moduleImportPath(repo, dir)
+			if hasMod {
+				if gf, err := cache.parse(s); err == nil {
+					defs := goDefsOf(gf.file, goDef{dir: dir, importPath: importPath, pkgName: gf.pkgName}, want)
+					for n, ds := range defs {
+						inf := info[n]
+						inf.defs = append(inf.defs, ds...)
+						if inf.hit.file == "" {
+							inf.hit = scopeHit{file: s, verb: "defined in"}
+						}
+					}
+					continue
+				}
+			}
+			content, err := os.ReadFile(filepath.Join(repo, s))
+			if err != nil {
+				continue
+			}
+			for _, n := range names {
+				if len(n) < scopeMinName {
+					continue
+				}
+				if definesName(string(content), n) {
+					inf := info[n]
+					inf.textDef = true
+					if inf.hit.file == "" {
+						inf.hit = scopeHit{file: s, verb: "defined in"}
+					}
+				}
+			}
+			continue
+		}
 		content, err := os.ReadFile(filepath.Join(repo, s))
 		if err != nil {
 			continue
 		}
-		verb := "named in"
-		holds := func(n string) bool { return wordHit(string(content), n) }
-		if strings.HasSuffix(s, ".go") {
-			verb = "defined in"
-			holds = func(n string) bool { return definesName(string(content), n) }
-		}
 		for _, n := range names {
-			if held[n].file == "" && holds(n) {
-				held[n] = scopeHit{file: s, verb: verb}
+			if len(n) < scopeMinName {
+				continue
+			}
+			if wordHit(string(content), n) {
+				inf := info[n]
+				inf.textDef = true
+				if inf.hit.file == "" {
+					inf.hit = scopeHit{file: s, verb: "named in"}
+				}
 			}
 		}
 	}
 	var lines []string
 	for _, n := range names {
-		hit, ok := held[n]
-		if !ok {
+		inf := info[n]
+		if inf.hit.file == "" {
 			continue
 		}
 		files, err := gitx.Grep(repo, n, kinds)
@@ -226,14 +281,17 @@ func Warnings(repo, brief string, scope []string, kinds gitx.FileKinds) []string
 		}
 		var outside []string
 		for _, f := range files {
-			if !inScopePath(scope, f) {
+			if inScopePath(scope, f) {
+				continue
+			}
+			if usesOutside(cache, f, n, inf.textDef, inf.defs) {
 				outside = append(outside, f)
 			}
 		}
 		if len(outside) == 0 {
 			continue
 		}
-		lines = append(lines, warnLine(n, hit.file, hit.verb, outside))
+		lines = append(lines, warnLine(n, inf.hit.file, inf.hit.verb, outside))
 	}
 	return lines
 }
