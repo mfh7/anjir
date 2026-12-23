@@ -97,10 +97,19 @@ func gcBranchGone(t *testing.T, repo, branch string) bool {
 	return err != nil || strings.TrimSpace(string(out)) == ""
 }
 
-// gcReaper records the reap calls (plan, stop) of the gc removals.
-type gcReaper struct{ seq *[]string }
+// gcReaper records the reap calls (plan, stop, look) of the gc removals. Left
+// sets looking, so the next Plan records "look" and returns no target.
+type gcReaper struct {
+	seq     *[]string
+	looking bool
+}
 
 func (r *gcReaper) Plan(context.Context, string, []string) ([]proc.Proc, error) {
+	if r.looking {
+		r.looking = false
+		*r.seq = append(*r.seq, "look")
+		return nil, nil
+	}
 	*r.seq = append(*r.seq, "plan")
 	return []proc.Proc{{PID: 4242, Command: "gc fixture"}}, nil
 }
@@ -113,6 +122,7 @@ func (r *gcReaper) Stop(_ context.Context, targets []proc.Proc) (reap.Report, er
 }
 
 func (r *gcReaper) Left(context.Context, []proc.Proc) ([]proc.Proc, error) {
+	r.looking = true
 	return nil, nil
 }
 
@@ -201,7 +211,7 @@ func TestGCClosedRemovesOwnTicketsKeepsTheRest(t *testing.T) {
 
 	var seq []string
 	var out, stderr bytes.Buffer
-	if err := New(Opts{Reap: &gcReaper{&seq}, Herdr: failRunner{t}, Stderr: &stderr}).GC(repo, true, false, nil, &out); err != nil {
+	if err := New(Opts{Reap: &gcReaper{seq: &seq}, Herdr: failRunner{t}, Stderr: &stderr}).GC(repo, true, false, nil, &out); err != nil {
 		t.Fatalf("GC: %v", err)
 	}
 	for _, want := range []string{"removed T-1 (", "removed T-2 ("} {
@@ -209,8 +219,8 @@ func TestGCClosedRemovesOwnTicketsKeepsTheRest(t *testing.T) {
 			t.Errorf("gc output lacks %q:\n%s", want, out.String())
 		}
 	}
-	if strings.Join(seq, ",") != "plan,stop,plan,stop" {
-		t.Errorf("reap order = %v, want plan,stop before each removal", seq)
+	if strings.Join(seq, ",") != "plan,stop,look,plan,stop,look" {
+		t.Errorf("reap order = %v, want plan,stop,look before each removal", seq)
 	}
 	for _, gone := range []string{filepath.Join(own, "T-1"), filepath.Join(own, "T-2")} {
 		if _, err := os.Stat(gone); !errors.Is(err, os.ErrNotExist) {
@@ -248,7 +258,7 @@ func TestGCProjectModeAsksBeforeEveryRemoval(t *testing.T) {
 	var seq []string
 	var buf, stderr bytes.Buffer
 	asked := []string{}
-	if err := New(Opts{Reap: &gcReaper{&seq}, Herdr: failRunner{t}, Stderr: &stderr}).GC(repo, true, true, func(wt, id string) bool {
+	if err := New(Opts{Reap: &gcReaper{seq: &seq}, Herdr: failRunner{t}, Stderr: &stderr}).GC(repo, true, true, func(wt, id string) bool {
 		asked = append(asked, id+"@"+wt)
 		return false
 	}, &buf); err != nil {
@@ -265,7 +275,7 @@ func TestGCProjectModeAsksBeforeEveryRemoval(t *testing.T) {
 	}
 
 	buf.Reset()
-	if err := New(Opts{Reap: &gcReaper{&seq}, Herdr: failRunner{t}, Stderr: &stderr}).GC(repo, true, true, func(string, string) bool { return true }, &buf); err != nil {
+	if err := New(Opts{Reap: &gcReaper{seq: &seq}, Herdr: failRunner{t}, Stderr: &stderr}).GC(repo, true, true, func(string, string) bool { return true }, &buf); err != nil {
 		t.Fatalf("GC: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(own, "T-1")); !errors.Is(err, os.ErrNotExist) {
@@ -304,7 +314,7 @@ func TestGCRefusesOffRailStoredWorktrees(t *testing.T) {
 
 	var seq []string
 	var buf, stderr bytes.Buffer
-	if err := New(Opts{Reap: &gcReaper{&seq}, Herdr: failRunner{t}, Stderr: &stderr}).GC(repo, true, false, nil, &buf); err != nil {
+	if err := New(Opts{Reap: &gcReaper{seq: &seq}, Herdr: failRunner{t}, Stderr: &stderr}).GC(repo, true, false, nil, &buf); err != nil {
 		t.Fatalf("GC: %v", err)
 	}
 	if strings.Contains(buf.String(), "removed") {

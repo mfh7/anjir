@@ -8,11 +8,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
 	"github.com/mfh7/anjir/v2/internal/briefwrite"
+	"github.com/mfh7/anjir/v2/internal/proc"
+	"github.com/mfh7/anjir/v2/internal/reap"
 	"github.com/mfh7/anjir/v2/internal/scratch"
 )
 
@@ -310,5 +313,107 @@ func TestBriefWriteDetach(t *testing.T) {
 func TestBriefWriteCapMatchesBriefCheck(t *testing.T) {
 	if briefwrite.MaxBytes != app.BriefMaxBytes {
 		t.Fatalf("briefwrite.MaxBytes = %d, app.BriefMaxBytes = %d", briefwrite.MaxBytes, app.BriefMaxBytes)
+	}
+}
+
+// briefReap records the marks of each plan and returns no target, so every
+// look ends checked.
+type briefReap struct {
+	plans [][]string
+}
+
+func (r *briefReap) Plan(_ context.Context, _ string, marks []string) ([]proc.Proc, error) {
+	r.plans = append(r.plans, marks)
+	return nil, nil
+}
+
+func (r *briefReap) Stop(context.Context, []proc.Proc) (reap.Report, error) {
+	return reap.Report{}, nil
+}
+
+func (r *briefReap) Left(context.Context, []proc.Proc) ([]proc.Proc, error) {
+	return nil, nil
+}
+
+// TestBriefWriteReaps: a brief write that reached its task row reaps at the
+// end and records the line as a watchdog event, without printing it: a good
+// draft exits 0 with only the task id on stdout and closes the task, an empty
+// draft exits 1 and stops it, the marks holding the stored worktree path, and a
+// refused call exits 2 with no reaper call and no task.
+func TestBriefWriteReaps(t *testing.T) {
+	const reapLine = "reap: checked, no process of this task is left"
+	rows := []struct {
+		name, draft string
+		refused     bool
+		wantCode    int
+		wantStatus  string
+		wantStdout  string
+	}{
+		{name: "good draft", draft: "Write the thing.\n", wantCode: 0, wantStatus: "closed", wantStdout: "T-1\n"},
+		{name: "empty draft", draft: "", wantCode: 1, wantStatus: "stopped", wantStdout: ""},
+		{name: "refused", refused: true, wantCode: 2},
+	}
+	for _, tc := range rows {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, h := briefWriteRepo(t, "worktrees_dir = \"../wt\""+briefSeatLane, tc.draft)
+			r := &briefReap{}
+			briefWriteApp = func(opts app.Opts) briefWriter {
+				opts.Herdr, opts.HerdrBin, opts.BuiltinQuota = h, "/nonexistent/anjir2-tests-must-not-run-herdr", nil
+				opts.Reap = r
+				return app.New(opts)
+			}
+			dir := t.TempDir()
+			out := filepath.Join(dir, "out.md")
+			args := []string{"brief", "write", "--from", writeFile(t, dir, "note.md", "facts\n"), "--out", out}
+			if tc.refused {
+				tracked := writeFile(t, repo, "tracked.md", "Committed brief.\n")
+				git(t, repo, "add", "tracked.md")
+				git(t, repo, "commit", "-qm", "tracked")
+				args = []string{"brief", "write", "--fix", writeFile(t, dir, "fixes.md", "- fix\n"), "--brief", tracked, "--out", tracked}
+			}
+			code, stdout, stderr := executeBoth(t, args...)
+			if code != tc.wantCode || stdout != tc.wantStdout {
+				t.Fatalf("exit %d, stdout %q; want %d, %q", code, stdout, tc.wantCode, tc.wantStdout)
+			}
+			l := decisionQuotaYesLedger(t, repo)
+			if tc.refused {
+				if len(r.plans) != 0 {
+					t.Errorf("reaper plans = %v, want none", r.plans)
+				}
+				if tasks, err := l.Tasks(); err != nil || len(tasks) != 0 {
+					t.Fatalf("tasks = %+v (%v), want none", tasks, err)
+				}
+				return
+			}
+			if tc.wantCode == 0 && stderr != "anjir2: brief written to "+out+"\n" {
+				t.Errorf("stderr = %q, want only the success line", stderr)
+			}
+			task, err := l.Task("T-1")
+			if err != nil || task.Status != tc.wantStatus {
+				t.Fatalf("task = %+v (%v), want %s", task, err, tc.wantStatus)
+			}
+			events, err := l.Events("T-1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var reaps []string
+			for _, e := range events {
+				if e.Kind == "watchdog" && strings.HasPrefix(e.Line, "reap: ") {
+					reaps = append(reaps, e.Line)
+				}
+			}
+			if len(reaps) != 1 || reaps[0] != reapLine {
+				t.Errorf("watchdog events = %q, want one %q", reaps, reapLine)
+			}
+			if tc.wantStatus == "stopped" {
+				_, wt, _, err := l.TaskRequest("T-1")
+				if err != nil || !filepath.IsAbs(wt) {
+					t.Fatalf("stored worktree = %q (%v), want an absolute path", wt, err)
+				}
+				if len(r.plans) == 0 || !slices.Contains(r.plans[0], wt) {
+					t.Errorf("plan marks = %v, want the stored worktree %s", r.plans, wt)
+				}
+			}
+		})
 	}
 }

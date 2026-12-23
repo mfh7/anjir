@@ -60,10 +60,13 @@ func validCloseCause(cause string) bool {
 	return false
 }
 
-// closeScratch stops a closed task's orphans (reapOrphans) and removes its
-// leftover scratch folder; a failure is a warning and never fails the close.
+// closeScratch reaps a closed task's orphans (reapEnded), records the line as
+// a watchdog event and prints it, then removes its leftover scratch folder; a
+// failure is a warning and never fails the close.
 func (a *App) closeScratch(l *ledger.Ledger, repo, taskID string) error {
-	a.reapOrphans(l, repo, []string{taskID})
+	if line := a.reapEnded(l, repo, taskID); line != "" {
+		a.reapNote(taskID, errors.New(line))
+	}
 	if err := scratch.Remove(repo, taskID); err != nil {
 		fmt.Fprintf(a.stderr(), "anjir2: warning: scratch dir of %s not removed: %v\n", taskID, err)
 	}

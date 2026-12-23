@@ -110,7 +110,7 @@ func (a *App) Clean(ctx context.Context, repo, taskID string) (int, error) {
 	if keep != "" {
 		_ = c.Rebalance(ctx, keep) // a failed rebalance must not fail the clean
 	}
-	a.stopPlans(rp, closedPanes, owner, plans)
+	a.stopPlans(l, repo, rp, closedPanes, owner, plans)
 	a.removeFinishedWorktrees(l, repo, finished, live)
 	return closed, errors.Join(errs...)
 }

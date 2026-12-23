@@ -34,9 +34,10 @@ func (e *BriefWriteRefusal) Unwrap() error { return e.Err }
 // lane: it reads and refuses the input, refuses the output and resolves the
 // lane, then wires the project into briefwrite.Run, which takes the lock and
 // owns the task from its row to its close or stop. On success it prints the
-// task id on stdout and one line on stderr. It records no decision and launches
-// no run: the architect's check stays sha256, brief check and brief check
-// --review.
+// task id on stdout and one line on stderr; a task that reached its row is
+// reaped at its end, its line recorded as a watchdog event and not printed. It
+// records no decision and launches no run: the architect's check stays sha256,
+// brief check and brief check --review.
 func (a *App) BriefWrite(ctx context.Context, repo string, req briefwrite.Request, stdout, stderr io.Writer) error {
 	p, err := config.Load(repo)
 	if err != nil {
@@ -97,6 +98,7 @@ func (a *App) BriefWrite(ctx context.Context, repo string, req briefwrite.Reques
 		// Run refuses before its task row: the lock and the re-checks under it.
 		return &BriefWriteRefusal{err}
 	}
+	a.reapEnded(l, repo, res.ID)
 	if err != nil {
 		return err
 	}
