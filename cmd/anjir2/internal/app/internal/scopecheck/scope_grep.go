@@ -194,14 +194,27 @@ type scopeHit struct {
 }
 
 // Warnings lists, one line each, the identifiers the brief names that
-// the scope holds and that files outside the scope use. It never refuses
-// the run and writes no ledger; a git error becomes one "grep failed" line
-// and the check goes on.
+// the scope holds and that files outside the scope use, and the Go
+// declarations the brief's diff changes that are held and used the same
+// way. It never refuses the run and writes no ledger; a git error becomes
+// one "grep failed" line and the check goes on.
 func Warnings(repo, brief string, scope []string, kinds gitx.FileKinds) []string {
 	if len(scope) == 0 {
 		return nil
 	}
+	cache := newGoCache(repo)
 	names := briefIdentifiers(brief)
+	seen := map[string]bool{}
+	for _, n := range names {
+		seen[n] = true
+	}
+	for _, n := range diffIdentifiers(cache, brief) {
+		if seen[n] {
+			continue
+		}
+		seen[n] = true
+		names = append(names, n)
+	}
 	want := map[string]bool{}
 	for _, n := range names {
 		want[n] = true
@@ -215,7 +228,6 @@ func Warnings(repo, brief string, scope []string, kinds gitx.FileKinds) []string
 	for _, n := range names {
 		info[n] = &nameInfo{}
 	}
-	cache := newGoCache(repo)
 	for _, s := range scopeDefFiles(repo, scope, kinds) {
 		if strings.HasSuffix(s, ".go") {
 			dir := path.Dir(s)
