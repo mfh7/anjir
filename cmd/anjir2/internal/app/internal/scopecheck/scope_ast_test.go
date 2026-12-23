@@ -291,7 +291,7 @@ func TestScopeWarningsGoFallback(t *testing.T) {
 			brief: "change `load_user` and `Run`",
 			scope: []string{"app/core.py", "a/a.go"},
 			want: []string{
-				"scope: load_user (named in app/core.py) is used outside the scope: tests/test_core.py",
+				"scope: load_user (declared in app/core.py) is used outside the scope: tests/test_core.py",
 				"scope: Run (defined in a/a.go) is used outside the scope: a/use.go",
 			},
 		},

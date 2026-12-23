@@ -203,6 +203,7 @@ func Warnings(repo, brief string, scope []string, kinds gitx.FileKinds) []string
 		return nil
 	}
 	cache := newGoCache(repo)
+	lang := newLangCache(repo)
 	names := briefIdentifiers(brief)
 	seen := map[string]bool{}
 	for _, n := range names {
@@ -220,9 +221,11 @@ func Warnings(repo, brief string, scope []string, kinds gitx.FileKinds) []string
 		want[n] = true
 	}
 	type nameInfo struct {
-		hit     scopeHit
-		textDef bool
-		defs    []goDef
+		hit      scopeHit
+		textDef  bool
+		defs     []goDef
+		langDecl bool
+		fams     map[string]bool
 	}
 	info := map[string]*nameInfo{}
 	for _, n := range names {
@@ -263,40 +266,91 @@ func Warnings(repo, brief string, scope []string, kinds gitx.FileKinds) []string
 			}
 			continue
 		}
-		content, err := os.ReadFile(filepath.Join(repo, s))
+		lf, err := lang.load(s)
 		if err != nil {
 			continue
 		}
-		for _, n := range names {
-			if len(n) < scopeMinName {
-				continue
+		if lf.family == "" {
+			for _, n := range names {
+				if len(n) < scopeMinName {
+					continue
+				}
+				if wordHit(lf.content, n) {
+					inf := info[n]
+					inf.textDef = true
+					if inf.hit.file == "" {
+						inf.hit = scopeHit{file: s, verb: "named in"}
+					}
+				}
 			}
-			if wordHit(string(content), n) {
+			continue
+		}
+		if lf.family == famMarkup {
+			continue
+		}
+		for _, n := range names {
+			if declares(lf.masked, n, lf.family) {
 				inf := info[n]
-				inf.textDef = true
+				inf.langDecl = true
+				if inf.fams == nil {
+					inf.fams = map[string]bool{}
+				}
+				inf.fams[lf.family] = true
 				if inf.hit.file == "" {
-					inf.hit = scopeHit{file: s, verb: "named in"}
+					inf.hit = scopeHit{file: s, verb: "declared in"}
 				}
 			}
 		}
 	}
+	abapList := newAbapListCache(repo, kinds)
 	var lines []string
 	for _, n := range names {
 		inf := info[n]
 		if inf.hit.file == "" {
 			continue
 		}
+		legacy := len(inf.defs) > 0 || inf.textDef
 		files, err := gitx.Grep(repo, n, kinds)
 		if err != nil {
 			lines = append(lines, "scope: grep failed: "+err.Error())
 			continue
 		}
-		var outside []string
+		inGrep := make(map[string]bool, len(files))
+		seenCand := make(map[string]bool, len(files))
+		var candidates []string
 		for _, f := range files {
+			inGrep[f] = true
+			if !seenCand[f] {
+				seenCand[f] = true
+				candidates = append(candidates, f)
+			}
+		}
+		if inf.fams[famAbap] {
+			extras, err := abapList.get()
+			if err != nil {
+				lines = append(lines, "scope: grep failed: "+err.Error())
+				continue
+			}
+			for _, f := range extras {
+				if !seenCand[f] {
+					seenCand[f] = true
+					candidates = append(candidates, f)
+				}
+			}
+		}
+		var outside []string
+		for _, f := range candidates {
 			if inScopePath(scope, f) {
 				continue
 			}
-			if usesOutside(cache, f, n, inf.textDef, inf.defs) {
+			used := false
+			if legacy && inGrep[f] && usesOutside(cache, f, n, inf.textDef, inf.defs) {
+				used = true
+			}
+			if !used && inf.langDecl && langUse(lang, f, n, inf.fams) {
+				used = true
+			}
+			if used {
 				outside = append(outside, f)
 			}
 		}

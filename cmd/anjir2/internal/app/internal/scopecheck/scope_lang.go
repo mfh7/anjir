@@ -1,0 +1,781 @@
+package scopecheck
+
+import (
+	"bytes"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+
+	"github.com/mfh7/anjir/v2/internal/gitx"
+)
+
+// Language families the scope check follows by declaration instead of by word.
+const (
+	famJS     = "js"
+	famPy     = "py"
+	famRs     = "rs"
+	famSh     = "sh"
+	famAbap   = "abap"
+	famJVM    = "jvm"
+	famCLike  = "c"
+	famRb     = "rb"
+	famPhp    = "php"
+	famSwift  = "swift"
+	famMarkup = "markup"
+)
+
+// familyOf maps a file path to its language family; an unknown extension
+// returns the empty string and keeps the word rule.
+func familyOf(file string) string {
+	switch strings.ToLower(path.Ext(file)) {
+	case ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx":
+		return famJS
+	case ".py":
+		return famPy
+	case ".rs":
+		return famRs
+	case ".sh", ".bash":
+		return famSh
+	case ".abap":
+		return famAbap
+	case ".java", ".kt", ".cs":
+		return famJVM
+	case ".c", ".h", ".cc", ".cpp", ".hpp":
+		return famCLike
+	case ".rb":
+		return famRb
+	case ".php":
+		return famPhp
+	case ".swift":
+		return famSwift
+	case ".xml", ".html":
+		return famMarkup
+	}
+	return ""
+}
+
+// mask blanks comments and string contents of one family with spaces, keeping
+// newlines and the text where names live: markup attributes, shell and
+// JavaScript template strings.
+func mask(text, family string) string {
+	if family == "" {
+		return text
+	}
+	b := []byte(text)
+	out := make([]byte, len(b))
+	copy(out, b)
+	n := len(b)
+	blank := func(start, end int) {
+		if end > n {
+			end = n
+		}
+		for k := start; k < end; k++ {
+			if out[k] != '\n' && out[k] != '\r' {
+				out[k] = ' '
+			}
+		}
+	}
+	eol := func(i int) int {
+		if j := bytes.IndexByte(b[i:], '\n'); j >= 0 {
+			return i + j
+		}
+		return n
+	}
+	find := func(pos int, seq string) int {
+		if pos > n {
+			return -1
+		}
+		if j := bytes.Index(b[pos:], []byte(seq)); j >= 0 {
+			return pos + j
+		}
+		return -1
+	}
+	// lineString masks one single-line quoted string starting at i.
+	lineString := func(i int, quote byte) int {
+		for j := i + 1; j < n && b[j] != '\n'; j++ {
+			if b[j] == '\\' {
+				if j+1 < n && b[j+1] != '\n' {
+					j++
+					continue
+				}
+				break
+			}
+			if b[j] == quote {
+				blank(i, j+1)
+				return j + 1
+			}
+		}
+		end := eol(i)
+		blank(i, end)
+		return end
+	}
+
+	if family == famMarkup {
+		for i := 0; i < n; {
+			if i+4 <= n && string(b[i:i+4]) == "<!--" {
+				end := find(i+4, "-->")
+				if end < 0 {
+					end = n
+				} else {
+					end += 3
+				}
+				blank(i, end)
+				i = end
+				continue
+			}
+			i++
+		}
+		return string(out)
+	}
+	if family == famSh {
+		for i := 0; i < n; i++ {
+			if b[i] == '#' && (i == 0 || b[i-1] == '\n' || b[i-1] == ' ' || b[i-1] == '\t') {
+				end := eol(i)
+				blank(i, end)
+				i = end - 1
+			}
+		}
+		return string(out)
+	}
+	if family == famAbap {
+		for i := 0; i < n; {
+			if ((i == 0 || b[i-1] == '\n') && b[i] == '*') || b[i] == '"' {
+				end := eol(i)
+				blank(i, end)
+				i = end
+				continue
+			}
+			if b[i] == '\'' || b[i] == '`' {
+				quote := b[i]
+				closed := -1
+				for j := i + 1; j < n && b[j] != '\n'; j++ {
+					if b[j] == quote {
+						if quote == '\'' && j+1 < n && b[j+1] == '\'' {
+							j++
+							continue
+						}
+						closed = j
+						break
+					}
+				}
+				if closed >= 0 {
+					blank(i, closed+1)
+					i = closed + 1
+				} else {
+					end := eol(i)
+					blank(i, end)
+					i = end
+				}
+				continue
+			}
+			i++
+		}
+		return string(out)
+	}
+	if family == famPy {
+		for i := 0; i < n; {
+			if b[i] == '#' {
+				end := eol(i)
+				blank(i, end)
+				i = end
+				continue
+			}
+			if b[i] == '"' || b[i] == '\'' {
+				quote := b[i]
+				if i+2 < n && b[i+1] == quote && b[i+2] == quote {
+					triple := string([]byte{quote, quote, quote})
+					if closeIdx := find(i+3, triple); closeIdx >= 0 {
+						blank(i, closeIdx+3)
+						i = closeIdx + 3
+					} else {
+						end := eol(i)
+						blank(i, end)
+						i = end
+					}
+					continue
+				}
+				i = lineString(i, quote)
+				continue
+			}
+			i++
+		}
+		return string(out)
+	}
+
+	lineComment := family == famJS || family == famRs || family == famJVM ||
+		family == famCLike || family == famPhp || family == famSwift
+	hashComment := family == famRb || family == famPhp
+	for i := 0; i < n; {
+		switch {
+		case lineComment && i+1 < n && b[i] == '/' && b[i+1] == '/':
+			end := eol(i)
+			blank(i, end)
+			i = end
+		case lineComment && i+1 < n && b[i] == '/' && b[i+1] == '*':
+			end := find(i+2, "*/")
+			if end < 0 {
+				end = n
+			} else {
+				end += 2
+			}
+			blank(i, end)
+			i = end
+		case hashComment && b[i] == '#':
+			end := eol(i)
+			blank(i, end)
+			i = end
+		case family == famJS && b[i] == '`':
+			j := i + 1
+			for j < n && b[j] != '`' {
+				if b[j] == '\\' {
+					j++
+				}
+				j++
+			}
+			if j < n {
+				i = j + 1
+			} else {
+				end := eol(i)
+				blank(i, end)
+				i = end
+			}
+		case family == famRs && b[i] == '\'':
+			if i+3 < n && b[i+1] == '\\' && b[i+3] == '\'' {
+				blank(i, i+4)
+				i += 4
+			} else if i+2 < n && b[i+2] == '\'' && b[i+1] != '\n' {
+				blank(i, i+3)
+				i += 3
+			} else {
+				i++
+			}
+		case b[i] == '"' || (b[i] == '\'' && family != famRs):
+			if family == famRs {
+				closed := -1
+				for j := i + 1; j < n; j++ {
+					if b[j] == '\\' {
+						j++
+						continue
+					}
+					if b[j] == '"' {
+						closed = j
+						break
+					}
+				}
+				if closed >= 0 {
+					blank(i, closed+1)
+					i = closed + 1
+				} else {
+					end := eol(i)
+					blank(i, end)
+					i = end
+				}
+			} else {
+				i = lineString(i, b[i])
+			}
+		default:
+			i++
+		}
+	}
+	return string(out)
+}
+
+var langDeclarations = map[string]map[string]bool{
+	famJS:    {"function": true, "class": true},
+	famPy:    {"def": true, "class": true},
+	famRs:    {"fn": true, "struct": true, "enum": true, "trait": true, "type": true, "mod": true, "union": true, "macro_rules!": true},
+	famSh:    {"function": true},
+	famAbap:  {"method": true, "methods": true, "form": true, "class": true, "function": true, "interface": true, "type": true, "types": true},
+	famJVM:   {"class": true, "interface": true, "enum": true, "fun": true, "type": true, "record": true, "struct": true},
+	famCLike: {"struct": true, "enum": true, "union": true, "class": true, "type": true, "func": true, "namespace": true},
+	famRb:    {"def": true, "class": true, "module": true},
+	famPhp:   {"function": true, "class": true, "interface": true, "trait": true, "enum": true},
+	famSwift: {"func": true, "class": true, "struct": true, "enum": true, "protocol": true, "typealias": true, "extension": true, "actor": true},
+}
+
+var langKeywords = map[string]bool{
+	"if": true, "else": true, "for": true, "while": true, "switch": true,
+	"catch": true, "return": true, "match": true, "new": true, "throw": true,
+	"case": true, "default": true, "do": true, "try": true, "finally": true,
+	"break": true, "continue": true, "goto": true, "await": true, "yield": true,
+	"typeof": true, "sizeof": true, "delete": true, "in": true, "is": true,
+	"as": true, "instanceof": true, "go": true, "defer": true, "select": true,
+}
+
+var methodModifiers = map[string]bool{
+	"async": true, "static": true, "get": true, "set": true,
+	"public": true, "private": true, "protected": true,
+	"final": true, "override": true, "sync": true,
+}
+
+func tokenAt(s string, i int) (string, int) {
+	start := i
+	for i < len(s) && isWordByte(s[i]) {
+		i++
+	}
+	tok := s[start:i]
+	if tok == "macro_rules" && i < len(s) && s[i] == '!' {
+		i++
+		tok += "!"
+	}
+	return tok, i
+}
+
+func skipSpaceTab(s string, i int) int {
+	for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
+		i++
+	}
+	return i
+}
+
+func equalFoldASCII(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := 0; i < len(a); i++ {
+		ca, cb := a[i], b[i]
+		if ca >= 'A' && ca <= 'Z' {
+			ca += 'a' - 'A'
+		}
+		if cb >= 'A' && cb <= 'Z' {
+			cb += 'a' - 'A'
+		}
+		if ca != cb {
+			return false
+		}
+	}
+	return true
+}
+
+func nameMatchesAt(s string, pos int, name string, fold bool) bool {
+	if pos < 0 || pos+len(name) > len(s) {
+		return false
+	}
+	if pos > 0 && isWordByte(s[pos-1]) {
+		return false
+	}
+	got := s[pos : pos+len(name)]
+	if fold && !equalFoldASCII(got, name) || !fold && got != name {
+		return false
+	}
+	end := pos + len(name)
+	return end >= len(s) || !isWordByte(s[end])
+}
+
+func hasWordPrefix(s, word string) bool {
+	return strings.HasPrefix(s, word) && (len(s) == len(word) || !isWordByte(s[len(word)]))
+}
+
+func keywordDeclLine(line, name, family string) bool {
+	words := langDeclarations[family]
+	if len(words) == 0 {
+		return false
+	}
+	fold := family == famAbap
+	for i := 0; i < len(line); {
+		if !isWordByte(line[i]) {
+			i++
+			continue
+		}
+		tok, j := tokenAt(line, i)
+		key := tok
+		if fold {
+			key = strings.ToLower(key)
+		}
+		if words[key] {
+			k := j
+			if tok == "function" && k < len(line) && line[k] == '*' {
+				k++
+			}
+			if k < len(line) && (line[k] == ' ' || line[k] == '\t') {
+				if nameMatchesAt(line, skipSpaceTab(line, k), name, fold) {
+					return true
+				}
+			}
+		}
+		i = j
+	}
+	return false
+}
+
+func lineStartVarDecl(line, name string, fold bool, family string) bool {
+	if family == famAbap || family == famMarkup {
+		return false
+	}
+	t := strings.TrimLeft(line, " \t")
+	for {
+		switch {
+		case hasWordPrefix(t, "export"):
+			t = strings.TrimLeft(t[len("export"):], " \t")
+		case hasWordPrefix(t, "default"):
+			t = strings.TrimLeft(t[len("default"):], " \t")
+		case hasWordPrefix(t, "declare"):
+			t = strings.TrimLeft(t[len("declare"):], " \t")
+		case strings.HasPrefix(t, "pub"):
+			if len(t) > 3 && t[3] == '(' {
+				idx := strings.IndexByte(t[3:], ')')
+				if idx < 0 {
+					goto prefixDone
+				}
+				t = strings.TrimLeft(t[3+idx+1:], " \t")
+				continue
+			}
+			if len(t) == 3 || t[3] == ' ' || t[3] == '\t' {
+				t = strings.TrimLeft(t[3:], " \t")
+				continue
+			}
+			goto prefixDone
+		default:
+			goto prefixDone
+		}
+	}
+prefixDone:
+	if t == "" || !isWordByte(t[0]) {
+		return false
+	}
+	tok, j := tokenAt(t, 0)
+	key := tok
+	if fold {
+		key = strings.ToLower(key)
+	}
+	switch key {
+	case "const", "let", "var", "static":
+	default:
+		return false
+	}
+	if j >= len(t) || (t[j] != ' ' && t[j] != '\t') {
+		return false
+	}
+	k := skipSpaceTab(t, j)
+	if family == famRs && (key == "let" || key == "static") &&
+		hasWordPrefix(t[k:], "mut") && k+3 < len(t) && (t[k+3] == ' ' || t[k+3] == '\t') {
+		k = skipSpaceTab(t, k+3)
+	}
+	return nameMatchesAt(t, k, name, fold)
+}
+
+func col0AssignDecl(line, name string, fold bool, family string) bool {
+	if family != famPy && family != famSh || !nameMatchesAt(line, 0, name, fold) {
+		return false
+	}
+	k := skipSpaceTab(line, len(name))
+	if family == famPy && k < len(line) && line[k] == ':' {
+		j := k + 1
+		for j < len(line) && line[j] != '=' {
+			j++
+		}
+		if j >= len(line) || strings.TrimSpace(line[k+1:j]) == "" {
+			return false
+		}
+		k = j
+	}
+	if k >= len(line) || line[k] != '=' {
+		return false
+	}
+	return k+1 >= len(line) || line[k+1] != '='
+}
+
+func matchingParen(s string, open int) int {
+	depth := 0
+	for i := open; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+func methodLineDeclares(line, name string, fold bool) bool {
+	t := strings.TrimLeft(line, " \t")
+	for t != "" && isWordByte(t[0]) {
+		tok, j := tokenAt(t, 0)
+		key := tok
+		if fold {
+			key = strings.ToLower(key)
+		}
+		if !methodModifiers[key] || j >= len(t) || (t[j] != ' ' && t[j] != '\t') {
+			break
+		}
+		t = strings.TrimLeft(t[j:], " \t")
+	}
+	if !nameMatchesAt(t, 0, name, fold) {
+		return false
+	}
+	j := skipSpaceTab(t, len(name))
+	if j >= len(t) || t[j] != '(' {
+		return false
+	}
+	closeIdx := matchingParen(t, j)
+	if closeIdx < 0 {
+		return false
+	}
+	k := skipSpaceTab(t, closeIdx+1)
+	return k < len(t) && t[k] == '{'
+}
+
+func objectMemberDeclares(line, name string, fold bool) bool {
+	t := strings.TrimLeft(line, " \t")
+	if hasWordPrefix(t, "async") {
+		t = strings.TrimLeft(t[len("async"):], " \t")
+	}
+	if !nameMatchesAt(t, 0, name, fold) {
+		return false
+	}
+	j := skipSpaceTab(t, len(name))
+	if j >= len(t) || t[j] != ':' {
+		return false
+	}
+	j = skipSpaceTab(t, j+1)
+	if hasWordPrefix(t[j:], "async") {
+		j = skipSpaceTab(t, j+len("async"))
+	}
+	if hasWordPrefix(t[j:], "function") {
+		return true
+	}
+	if j < len(t) && t[j] == '(' {
+		closeIdx := matchingParen(t, j)
+		if closeIdx < 0 {
+			return false
+		}
+		return strings.HasPrefix(t[skipSpaceTab(t, closeIdx+1):], "=>")
+	}
+	return false
+}
+
+func dotAssignLineDeclares(line, name, family string) bool {
+	if family != famJS {
+		return false
+	}
+	for i := 0; i+len(name) <= len(line); {
+		idx := strings.Index(line[i:], name)
+		if idx < 0 {
+			return false
+		}
+		pos := i + idx
+		if nameMatchesAt(line, pos, name, false) {
+			k := skipSpaceTab(line, pos+len(name))
+			if k < len(line) && line[k] == '=' && (k+1 >= len(line) || line[k+1] != '=') && pos > 0 && line[pos-1] == '.' {
+				end := pos - 1
+				start := end
+				for start > 0 && isWordByte(line[start-1]) {
+					start--
+				}
+				if tok := line[start:end]; tok == "exports" || tok == "prototype" {
+					return true
+				}
+			}
+		}
+		i = pos + 1
+	}
+	return false
+}
+
+func typedLineDeclares(line, name string) bool {
+	for i := 0; i+len(name) <= len(line); {
+		idx := strings.Index(line[i:], name)
+		if idx < 0 {
+			return false
+		}
+		pos := i + idx
+		if nameMatchesAt(line, pos, name, false) {
+			before := line[:pos]
+			if !strings.ContainsAny(before, "=.") && !strings.Contains(before, "(") {
+				words, bad := false, false
+				for j := 0; j < len(before); {
+					if !isWordByte(before[j]) {
+						j++
+						continue
+					}
+					tok, next := tokenAt(before, j)
+					words = true
+					if langKeywords[strings.ToLower(tok)] {
+						bad = true
+						break
+					}
+					j = next
+				}
+				if words && !bad {
+					k := skipSpaceTab(line, pos+len(name))
+					if k < len(line) && line[k] == '(' {
+						if closeIdx := matchingParen(line, k); closeIdx >= 0 && !strings.Contains(line[closeIdx+1:], ";") {
+							return true
+						}
+					}
+				}
+			}
+		}
+		i = pos + 1
+	}
+	return false
+}
+
+// declares reports whether masked text declares name in family. Markup has no
+// declaration words, so it never declares a name.
+func declares(masked, name, family string) bool {
+	if family == "" || family == famMarkup || name == "" {
+		return false
+	}
+	fold := family == famAbap
+	key := name
+	if fold {
+		key = strings.ToLower(key)
+	}
+	if langKeywords[key] {
+		return false
+	}
+	for _, line := range strings.Split(masked, "\n") {
+		if keywordDeclLine(line, name, family) ||
+			lineStartVarDecl(line, name, fold, family) ||
+			col0AssignDecl(line, name, fold, family) ||
+			methodLineDeclares(line, name, fold) ||
+			objectMemberDeclares(line, name, fold) ||
+			(family == famJVM || family == famCLike) && typedLineDeclares(line, name) ||
+			dotAssignLineDeclares(line, name, family) {
+			return true
+		}
+	}
+	return false
+}
+
+// langCache reads and masks each non-Go file at most once per Warnings call.
+type langCache struct {
+	repo  string
+	files map[string]*langFile
+}
+
+type langFile struct {
+	content string
+	masked  string
+	family  string
+	err     error
+}
+
+func newLangCache(repo string) *langCache {
+	return &langCache{repo: repo, files: map[string]*langFile{}}
+}
+
+func (c *langCache) load(rel string) (*langFile, error) {
+	if lf, ok := c.files[rel]; ok {
+		return lf, lf.err
+	}
+	lf := &langFile{}
+	content, err := os.ReadFile(filepath.Join(c.repo, filepath.FromSlash(rel)))
+	if err != nil {
+		lf.err = err
+		c.files[rel] = lf
+		return lf, err
+	}
+	lf.content = string(content)
+	lf.family = familyOf(rel)
+	lf.masked = mask(lf.content, lf.family)
+	c.files[rel] = lf
+	return lf, nil
+}
+
+func wordHitFold(content, name string, fold bool) bool {
+	if !fold {
+		return wordHit(content, name)
+	}
+	if name == "" {
+		return false
+	}
+	for i := 0; i+len(name) <= len(content); i++ {
+		if !equalFoldASCII(content[i:i+len(name)], name) {
+			continue
+		}
+		end := i + len(name)
+		if (i == 0 || !isWordByte(content[i-1])) && (end == len(content) || !isWordByte(content[end])) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasUseShape(masked, name string, fold bool) bool {
+	if name == "" {
+		return false
+	}
+	for i := 0; i+len(name) <= len(masked); i++ {
+		got := masked[i : i+len(name)]
+		if fold && !equalFoldASCII(got, name) || !fold && got != name {
+			continue
+		}
+		if i > 0 && isWordByte(masked[i-1]) {
+			continue
+		}
+		end := i + len(name)
+		if end < len(masked) && isWordByte(masked[end]) {
+			continue
+		}
+		if end < len(masked) && masked[end] == '(' ||
+			i > 0 && masked[i-1] == '.' ||
+			i >= 2 && masked[i-1] == ':' && masked[i-2] == ':' {
+			return true
+		}
+	}
+	return false
+}
+
+// langUse reports whether an outside file uses a name declared in a non-Go
+// scope file by the family rule.
+func langUse(c *langCache, file, name string, fams map[string]bool) bool {
+	if strings.HasSuffix(file, ".go") {
+		return false
+	}
+	fam := familyOf(file)
+	if fam == "" {
+		return len(name) >= scopeMinName
+	}
+	if !(fams[fam] || fam == famMarkup || fam == famSh) {
+		return false
+	}
+	lf, err := c.load(file)
+	if err != nil {
+		return false
+	}
+	if declares(lf.masked, name, fam) {
+		return false
+	}
+	if len(name) < scopeMinName {
+		return hasUseShape(lf.masked, name, fam == famAbap)
+	}
+	return wordHitFold(lf.masked, name, fam == famAbap)
+}
+
+// abapListCache reads the .abap source files of the repository once per
+// Warnings call.
+type abapListCache struct {
+	repo   string
+	kinds  gitx.FileKinds
+	loaded bool
+	files  []string
+	err    error
+}
+
+func newAbapListCache(repo string, kinds gitx.FileKinds) *abapListCache {
+	return &abapListCache{repo: repo, kinds: kinds}
+}
+
+func (c *abapListCache) get() ([]string, error) {
+	if !c.loaded {
+		c.loaded = true
+		files, err := gitx.GrepFixed(c.repo, "", c.kinds)
+		if err != nil {
+			c.err = err
+			return nil, err
+		}
+		for _, f := range files {
+			if familyOf(f) == famAbap {
+				c.files = append(c.files, f)
+			}
+		}
+	}
+	return c.files, c.err
+}

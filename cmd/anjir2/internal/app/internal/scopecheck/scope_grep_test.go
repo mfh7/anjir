@@ -155,8 +155,8 @@ func TestScopeWarningsIgnoresPlainWords(t *testing.T) {
 	}
 }
 
-// TestScopeWarningsPython: a Python scope file holds the name and a test file
-// outside the scope uses it, so the line says "named in".
+// TestScopeWarningsPython: a Python scope file declares the name and a test
+// file outside the scope uses it, so the line says "declared in".
 func TestScopeWarningsPython(t *testing.T) {
 	repo := scopeRepo(t, map[string]string{
 		"app/core.py":        "def load_user(user_id):\n    return user_id\n",
@@ -166,7 +166,7 @@ func TestScopeWarningsPython(t *testing.T) {
 	if len(lines) != 1 {
 		t.Fatalf("got %d lines, want 1: %v", len(lines), lines)
 	}
-	want := "scope: load_user (named in app/core.py) is used outside the scope: tests/test_core.py"
+	want := "scope: load_user (declared in app/core.py) is used outside the scope: tests/test_core.py"
 	if lines[0] != want {
 		t.Errorf("line = %q, want %q", lines[0], want)
 	}
@@ -226,7 +226,7 @@ func TestScopeWarningsShortNameIgnored(t *testing.T) {
 	})
 	got := Warnings(repo, "change `g`, `ab`, `abc`, `f`, `A` and `Run`", []string{"lib/a.py", "go/a.go"}, config.Project{})
 	want := []string{
-		"scope: abc (named in lib/a.py) is used outside the scope: lib/b.py",
+		"scope: abc (declared in lib/a.py) is used outside the scope: lib/b.py",
 		"scope: Run (defined in go/a.go) is used outside the scope: go/b/b.go",
 	}
 	if !slices.Equal(got, want) {
