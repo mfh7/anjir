@@ -46,6 +46,7 @@ func narrowNeedsTaskRows(it board.Item, width int, now time.Time) []row {
 		narrowNeedsTitleRow(it, form, width, now),
 	}
 	rows = append(rows, needsWhyRows(it.Stop.Why, width)...)
+	rows = append(rows, needsBriefRows(it.BriefRounds, width)...)
 	switch form {
 	case needsFormUser:
 		rows = append(rows, narrowNeedsCauseRow(it.Stop, width))

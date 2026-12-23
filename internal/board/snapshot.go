@@ -68,6 +68,9 @@ type Item struct {
 	// Brief is the task's brief round; its Name is empty when the task had none.
 	// It is no stage of Stages, so no grid column holds it today.
 	Brief Stage
+	// BriefRounds is the goal's blocked brief rounds as one sentence, set only
+	// for a task that waits in its brief round; empty for every other task.
+	BriefRounds string
 	// Lanes is the task's lane chain, oldest first (see LaneChain).
 	Lanes []LaneHop
 	// Apply is the text of the task's newest "apply: onto " dispatch line
@@ -267,6 +270,12 @@ func buildWith(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, e
 			if it.Route != "" {
 				working = append(working, it)
 				break
+			}
+			if it.Brief.State == StateFailed {
+				rounds, _ := ledger.BlockedBriefRounds(tasks, it.Title, it.ID, func(id string) ([]ledger.Event, error) {
+					return events[id], nil
+				})
+				it.BriefRounds = ledger.BriefRoundsText(rounds)
 			}
 			needs = append(needs, it)
 		case "open", "working", "review":

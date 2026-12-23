@@ -218,6 +218,7 @@ func needsTaskRows(it board.Item, width, idcol int, now time.Time) []row {
 	right, form := needsTaskForm(it, stage, now)
 	rows := []row{boxRow(needsHead(glyph, sgr, it.ID, it.Title, bold, right, width, idcol), width, red)}
 	rows = append(rows, needsWhyRows(it.Stop.Why, width)...)
+	rows = append(rows, needsBriefRows(it.BriefRounds, width)...)
 	switch form {
 	case needsFormUser:
 		rows = append(rows, needsCauseRow(it.Stop, width), needsNextRow(it, stage, width))
@@ -349,6 +350,27 @@ func needsWhyRows(why string, width int) []row {
 		label := part{needsGutter, ""}
 		if i == 0 {
 			label = part{"  why   ", dim}
+		}
+		rows = append(rows, boxRow([]part{label, {line, ""}}, width, red))
+	}
+	return rows
+}
+
+// needsBriefRows is the brief-round row for a task that waits in its brief
+// round: the dim label and the sanitized text wrapped at the box's text
+// column, every line shown. The first line takes the label of needsGutter's
+// width, the following lines sit under the gutter. An empty text draws no row.
+func needsBriefRows(text string, width int) []row {
+	text = sanitize(text)
+	if text == "" {
+		return nil
+	}
+	lines := wrapWhole(text, needsTextRoom(width))
+	rows := make([]row, 0, len(lines))
+	for i, line := range lines {
+		label := part{needsGutter, ""}
+		if i == 0 {
+			label = part{"  brief ", dim}
 		}
 		rows = append(rows, boxRow([]part{label, {line, ""}}, width, red))
 	}

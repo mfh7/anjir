@@ -51,6 +51,15 @@ func (a *App) Show(repo, taskID string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
+	tasks, err := l.Tasks()
+	if err != nil {
+		return err
+	}
+	rounds, err := ledger.BlockedBriefRounds(tasks, t.Title, t.ID, l.Events)
+	if err != nil {
+		return err
+	}
+	briefRounds := ledger.BriefRoundsText(rounds)
 
 	base := p.BaseBranch
 	if base == "" {
@@ -64,6 +73,11 @@ func (a *App) Show(repo, taskID string, w io.Writer) error {
 	tokens := runTokens(usageLocator(l, p), harnessKind(table), taskWorktreeDir(l, p, t.ID), t, runs, time.Now())
 	if err := report.Summary(w, t, runs, events, tokens, taskDiffstat(repo, base, p, t), watchdog.DecisionLines(events)); err != nil {
 		return err
+	}
+	if briefRounds != "" {
+		if _, err := fmt.Fprintf(w, "\nBrief rounds: %s\n", briefRounds); err != nil {
+			return err
+		}
 	}
 	inbox, err := inboxDir(repo)
 	if err != nil {

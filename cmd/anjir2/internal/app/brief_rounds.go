@@ -2,20 +2,11 @@ package app
 
 import (
 	"fmt"
-	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
-
-// briefRoundsBlocked is the count of blocked brief rounds on one goal after
-// which another round needs the user's or a delegate's recorded yes.
-const briefRoundsBlocked = 2
-
-// briefRoundsListed is how many blocked rounds a refusal lists.
-const briefRoundsListed = 5
 
 // briefReasonRunes and briefTitleRunes bound the reason and the title in a
 // refusal and its question.
@@ -36,21 +27,8 @@ func briefRoundsQuestion(title string) string {
 	return `brief: run "` + cutRunes(firstLine(title), briefTitleRunes) + `": start another brief round? (a) yes, (b) no`
 }
 
-// briefTaskNumber is the number after "T-" in a task id, or 0 when there is
-// none. Tasks sort by id text elsewhere, which puts T-10 before T-9.
-func briefTaskNumber(id string) int64 {
-	if !strings.HasPrefix(id, "T-") {
-		return 0
-	}
-	n, err := strconv.ParseInt(strings.TrimPrefix(id, "T-"), 10, 64)
-	if err != nil {
-		return 0
-	}
-	return n
-}
-
 // checkBriefRounds refuses a brief round when the goal already has
-// briefRoundsBlocked blocked rounds, unless an answer (--rounds-ok D-n) is
+// BriefRoundsLimit blocked rounds, unless an answer (--rounds-ok D-n) is
 // passed. No count runs when no round would run: a --brief-fixed run, a run
 // whose resolved brief lane is empty, and a full run whose brief already
 // passed (flow.BriefPassedKey). A failed read refuses the run with its error.
@@ -74,75 +52,23 @@ func (a *App) checkBriefRounds(l *ledger.Ledger, req flow.Request) error {
 	if err != nil {
 		return err
 	}
-	// The goal is every task titled req.Title plus the supersedes chain from
-	// req.Supersedes. Each task counts once.
-	goal := map[string]bool{}
-	var newestDone int64
-	if req.Title != "" {
-		for _, task := range tasks {
-			if task.Title != req.Title {
-				continue
-			}
-			if task.Status == "done" {
-				if n := briefTaskNumber(task.ID); n > newestDone {
-					newestDone = n
-				}
-				continue
-			}
-			goal[task.ID] = true
-		}
+	blocked, err := ledger.BlockedBriefRounds(tasks, req.Title, req.Supersedes, l.Events)
+	if err != nil {
+		return err
 	}
-	chain := map[string]bool{}
-	for id := strings.TrimSpace(req.Supersedes); id != "" && !chain[id]; {
-		chain[id] = true
-		goal[id] = true
-		next, ok, err := l.LastEvent(id, "supersedes")
-		if err != nil {
-			return err
-		}
-		if !ok {
-			break
-		}
-		id = strings.TrimSpace(next)
-	}
-	type blockedRound struct {
-		num    int64
-		id     string
-		reason string
-	}
-	var blocked []blockedRound
-	for id := range goal {
-		num := briefTaskNumber(id)
-		if num <= newestDone {
-			continue
-		}
-		events, err := l.Events(id)
-		if err != nil {
-			return err
-		}
-		for _, ev := range events {
-			if ev.Kind != "verdict" || !strings.HasPrefix(ev.Line, "brief: blocking") {
-				continue
-			}
-			reason := strings.TrimPrefix(ev.Line, "brief: blocking:")
-			blocked = append(blocked, blockedRound{num: num, id: id, reason: cutRunes(firstLine(reason), briefReasonRunes)})
-			break
-		}
-	}
-	sort.Slice(blocked, func(i, j int) bool { return blocked[i].num < blocked[j].num })
 	if a.roundsOK > 0 {
 		return nil
 	}
-	if len(blocked) < briefRoundsBlocked {
+	if len(blocked) < ledger.BriefRoundsLimit {
 		return nil
 	}
 	listed := blocked
-	if len(listed) > briefRoundsListed {
-		listed = listed[len(listed)-briefRoundsListed:]
+	if n := ledger.BriefRoundsListed(); len(listed) > n {
+		listed = listed[len(listed)-n:]
 	}
 	parts := make([]string, 0, len(listed))
 	for _, b := range listed {
-		parts = append(parts, b.id+": "+b.reason)
+		parts = append(parts, b.ID+": "+cutRunes(firstLine(b.Reason), briefReasonRunes))
 	}
 	q := briefRoundsQuestion(req.Title)
 	return fmt.Errorf(`run: %d blocked brief rounds on this goal: %s; another round needs a yes: record it with anjir2 decision add "<question>" --open --yes-option a, where the question is: %s; then run again with --rounds-ok D-n`, len(blocked), strings.Join(parts, "; "), q)
