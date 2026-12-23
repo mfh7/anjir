@@ -75,6 +75,8 @@ start, it prints the numbered roster, exits 1 without saving, and says
 # launch, and the error names the seat to use with --seat.
 # --test-cmd "<cmd>" replaces the project test_cmd for this task, for example a frontend
 # task checked by its build while the project test_cmd runs the backend tests.
+# --require-tests TestA,TestB names tests that must run and pass before the task can land. It needs a
+# [required_tests] section in .anjir2/project.toml, described below the command list.
 # On every tier, run tries one read-only review of the task text before writing: the brief round.
 # A blocking verdict stops the task with cause brief before any writer starts.
 # Fix the text and launch it with --brief-fixed T-n to skip that round on the next run.
@@ -82,12 +84,29 @@ start, it prints the numbered roster, exits 1 without saving, and says
 # T-n ran is refused, and the error gives its size, for example "(1 line, 326 bytes)". A size of 1 line shows that
 # T-n ran a single line: pass the whole patched brief from its file, for example "$(cat msgs/fix.md)".
 # Only one run can claim or answer that blocked brief.
+# The run also skips the round when an earlier run with the same task text and --scope passed it, or answered the gaps
+# with that text through --brief-fixed. So when the writer fails after the round, launch the same brief again without
+# --brief-fixed: it goes straight to the writer.
+# --no-brief-round skips the round for a change of at most 10 lines (added plus removed) in one file. It needs the
+# one-shot tier and exactly one --scope path, a regular file (a new file is also named in --new). It is refused with
+# --brief-only, --brief-fixed, --merge or a --reviewer-harness, --reviewer-model or --reviewer-effort flag, and when
+# the seat raises the tier. If the writer changes more lines or a second file, the task stops and nothing lands: launch
+# it again without the flag, with --supersedes T-n. Neither --size-ok nor [size] exclude lifts this limit.
+# After two blocked brief rounds on one goal, a run that would start another is refused, and the refusal prints the
+# question to ask, which starts: brief: run "<title>":. Record it with
+# anjir2 decision add "<question>" --open --yes-option a. When the user or a delegate has answered (a), run again with
+# --rounds-ok D-n; each answer works for one run. The goal is every task with the same title (the first line of the
+# task text) plus the tasks this run replaces through --supersedes. Each task counts once, and only tasks newer than
+# the last done task with that title count. anjir2 show prints the count after "Brief rounds:", and the board's
+# needs-you box shows it for a task that a blocked brief round stopped.
 # --supersedes T-n records the stopped task this run replaces (anjir2 show prints Supersedes: T-n);
 # --brief-fixed T-n records the same link. When the run lands, anjir2 walks that chain back and closes
 # each stopped task with the cause superseded, up to the first task that is not stopped or a read error.
 # anjir2 run refuses the two flags when they name different tasks.
 # The brief round runs on a model other than the brief author's, the setting seat.architect.model
 # (anjir2 set seat.architect.model <model>); unset, it avoids the writer's model.
+# When the provider of its lane is blocked, the round moves to the next lane of the brief-reviewer seat's lanes list.
+# That can be the same model on another harness, which may use another account with its own quota.
 # --brief-only runs the brief round without starting a writer; it cannot be used with --brief-fixed.
 # --merge <rev> merges a branch, a tag or a full sha into the task's worktree, on the one-shot tier only,
 # and the writer resolves the conflicts there. See Merge tickets for the rest.
@@ -102,7 +121,9 @@ anjir2 run "add the settings page" --scope frontend/
 # way (seat.code-reviewer.*, reviewer.*, [seats.code-reviewer]), else the first roster
 # lane that differs from the writer. A run in a dirty repository is refused, and the
 # error names the dirty files (in squash mode; apply mode starts on a dirty checkout,
-# see Land modes). Every prompt names the task's worktree and pins every
+# see Land modes). When .anjir2/project.toml sets base_branch, a run is also refused while the main checkout is
+# on another branch or on none, because the task could not land there; the error names both branches. That check is
+# skipped in apply mode, with --hold and with --brief-only. Every prompt names the task's worktree and pins every
 # command to it. A run also checks after each worker report, and again right before
 # landing, that the main checkout is still clean (a dirty answer is retried briefly, for
 # another run landing at the same moment): if it stays changed, the task stops, nothing
@@ -138,7 +159,8 @@ anjir2 unset <key>  # remove a stored setting, including a key that set does not
 anjir2 occupancy [--json]  # per seat and model: what the ledger shows each model has done, and its advisory evidence ceiling
 anjir2 say --to architect --from manager "<text>"  # send to the manager or architect pane; accepted by herdr, not proof of reading
 anjir2 decision add "<question>" "<answer>" --by user --why "<reason>" [--task T-n]  # record a decision (--by user|architect|delegate); --task records how to proceed with a stopped task
-anjir2 decision add "<question>" --open [--task T-n]  # ask a question; --task links the stopped task waiting for the answer
+anjir2 decision add "<question>" --open [--yes-option x] [--why "<reason>"] [--task T-n]  # ask a question; --yes-option
+                    # names the lettered option that means yes; --task links the stopped task waiting for the answer
 anjir2 decision ls [--json]  # the recorded decisions, oldest first
 anjir2 brief check [--review] <file>  # check a brief before launch; --review also asks a model to review it if the checks pass
 anjir2 brief write --from <file> --out <file> [--detach]  # write a new brief on the brief-writer seat's lane
@@ -151,13 +173,15 @@ anjir2 rule ls [--json]       # list rules and differences from history without 
 anjir2 rule record            # after a hand edit, write one history entry per difference
 anjir2 event manager-turn    # the old Claude Code Stop hook command; does nothing and exits 0 (see Architect pane)
 anjir2 event session-start   # the Claude Code SessionStart hook command; prints the seat context in a seat pane (see Refresh)
-anjir2 event pre-tool-use    # blocks the manager's question menu while work runs and edits inside the repo or its worktrees at any time; prints nothing outside a herdr pane (see Refresh)
+anjir2 event pre-tool-use    # blocks the question menu of the manager and architect seats while work runs, and the manager's edits inside the repo or its worktrees at any time; prints nothing outside a herdr pane (see Refresh)
 anjir2 event user-prompt     # the Claude Code UserPromptSubmit hook command; prints one language line for the manager or architect seat (see Refresh)
-anjir2 handoff write --seat manager|architect   # store the handoff read from stdin (at most 16 KiB)
+anjir2 handoff write --seat manager|architect   # store the handoff read from stdin (at most 16 KiB); when the seat's
+                    # pane belongs to another repository that shares it, store it there too and say so on a second line
 anjir2 handoff show --seat manager|architect    # print the stored handoff
 anjir2 init --test-rules     # write ~/.anjir2/testcmd.toml, your own test-command rules, once, and print an example
-anjir2 decision answer D-n "<answer>" --by user|architect|delegate [--quota-yes]  # answer an open decision;
-                    # --quota-yes marks the user's answer as a yes for --quota-ok
+anjir2 decision answer D-n "<answer>" --by user|architect|delegate [--option x | --quota-yes]  # answer an open
+                    # decision; --option records the letter chosen on a question with --yes-option;
+                    # --quota-yes marks the user's answer as a yes, only on an old question without lettered options
 anjir2 status [--seat manager|architect]  # one seat's view: handoff, decisions, open tickets, seats, occupancy,
                     # open questions; without --seat: the seat of the current pane, else the manager
 anjir2 gate [--again]        # start a gate run of the base branch tip in the background and return at once;
@@ -170,12 +194,18 @@ anjir2 note T-1 <file|-> [--from <seat>]  # file a note for the task's review-fi
 anjir2 note T-1 --none [--from <seat>]  # say that there is no note; takes no file
 anjir2 note T-1 --hold [--from <seat>]  # hold the fix for a note, as run --fix-hold does; takes no file and
                     # applies only if the review fix has not started
+anjir2 note T-1 --decision D-n[,D-m] [--from <seat>]  # give answered decisions to the task's next review and
+                    # verification; where one differs from the task text, the decision wins. At most 5 different
+                    # ones per task; refused on a done or closed task. A review that already runs does not read them
 anjir2 queue retire --ids A-B --reason "<text>" --decision D-n [--dry-run]  # retire stale queued pane messages
                     # without sending them; each row keeps its text, gains the reason and the decision, and is never
                     # delivered; a real run is refused while a watchdog runs
 anjir2 seat open T-1 --seat <name> --prompt-file <path>  # open a reviewing seat by hand on a stopped or done task,
                     # or the task's own writing seat on a stopped task, as a tracked run the watchdog watches;
                     # a prompt file over 64 KiB is refused
+anjir2 seat answer T-1 --allow-once | --deny  # answer the permission prompt of the task's one running claude run:
+                    # --allow-once presses Yes once, only for a command on the repository's [permissions] list;
+                    # --deny presses No (see Permission prompts under Watchdog and deciders)
 anjir2 wait --until HH:MM "<reason>"  # the manager waits on purpose until the next local HH:MM: the watchdog
                     # holds its manager nudges until then. At the first tick after it while the manager pane waits
                     # for input, it delivers one reminder with the reason, cut to 300 runes. A blank reason is refused
@@ -199,6 +229,8 @@ anjir2 continue T-1 --to-branch feature/x  # land a ready task held with run --h
                     # Held tasks)
 anjir2 continue T-1 --fix-ok D-n  # after a stop by a blocking verification, one more fix round and one more
                     # verification, once per task, on the user's or a delegate's yes (see below)
+anjir2 continue T-1 --fix-ok D-n --findings <file>  # after a blocking review outside anjir2, one fix round and one
+                    # verification of a ready task held with run --hold, once per task, on its own yes (see below)
 anjir2 wait T-1 "<what I do when it ends>"  # record that the manager waits for an open or ready task
 anjir2 stop T-1 [--outside] "<reason>"  # stop an open, working or review task: SIGTERM to its recorded
                     # client. When a successful, nonempty process list lacks that pid,
@@ -220,10 +252,10 @@ anjir2 watchdog [--repo DIR] [--once] [--interval 30s] [--idle-exit 15m] [--dry-
                     # ONE watchdog per repository (a second process prints "another watchdog is running (pid N)"
                     # and exits 1). It reads the project's stall_after_minutes (default 10), the same value the
                     # flow's live stall guard uses; there is no flag for it. A run's worktree is its task's
-                    # directory under the project's worktrees_dir, so the folder-trust rule answers only that
+                    # directory under the project's worktrees_dir, so the folder-trust rule answers only for that
                     # path. A fresh Claude profile asks once per repository to trust the whole repository and
-                    # names the main checkout, not the worktree: the watchdog leaves that question to you (see
-                    # Install the skills). --once runs one tick and exits, and a
+                    # names the main checkout: the watchdog says yes when the screen also names the task's worktree
+                    # as the folder it was opened from (see Install the skills). --once runs one tick and exits, and a
                     # failed tick exits 1 with the error text. --dry-run writes the ledger rows instead of acting
                     # on run panes, so every row it writes ends with the internal marker [dry-run]; the manager and
                     # architect refresh and the architect's ticket summaries still run. Rules only by default:
@@ -286,6 +318,14 @@ The name checks work for any language, because they read the project's `[files]`
 - test-like names in the backtick spans and command blocks of `## Acceptance` that no test file holds and the brief
   does not declare new give a warning.
 
+The check also warns when the scope looks too narrow. It takes the names the brief puts in backticks or writes with a
+dot, such as `store.Open`, and prints a `scope:` line for each one that a file in the scope declares and a file outside
+it uses. In Go files it follows package-level declarations and methods; when the brief holds an exact diff, it adds the
+Go declarations whose signature or definition that diff changes. In JavaScript, TypeScript, Python, Rust, shell, ABAP,
+Java, Kotlin, C#, C, C++, Ruby, PHP and Swift files it follows declarations too. In any other source file it searches
+for the whole word, for names of three letters or more; XML and HTML files in the scope are skipped. These lines are
+warnings and never refuse a run.
+
 The manager's skill ends each brief with `## Launch`, one line
 `anjir2 run --detach "$(cat <absolute path of the brief file>)" --scope ...`. The check gives a finding for each
 backtick and each `$` form (`$NAME`, `${NAME}`, `$(...)`) on that line, except that one `$(cat <path>)` task word; it
@@ -299,8 +339,9 @@ that text plus one newline. A
 `--brief-only` run skips the architect OK check. The architect reads the brief, the code it cites and the brief check
 output the manager sends, and records its OK as `OK. sha256 <full sha256>`, so a patched brief needs a new OK. The
 skills no longer use `--review`, so the flow's brief round at launch is the one model review of a brief. The run
-skips that round with `--brief-fixed`, for a brief whose same text and scope passed the round of an earlier
-`--brief-only` run with a reviewer's OK, and when it finds no brief reviewer lane on another model.
+skips that round with `--brief-fixed`, with `--no-brief-round`, for a brief whose same text and scope passed the round
+of any earlier run or answered its gaps through `--brief-fixed`, and when it finds no brief reviewer lane on another
+model.
 
 `--review` still exists. If the check finds nothing, `--review` runs the brief's launch line with `--brief-only` and adds one `review:` line to the report.
 The launch line must pass `$(cat <absolute path of the checked file>)` as its task. If the line sets a harness,
@@ -391,18 +432,21 @@ a plain `anjir2 continue T-n` or `anjir2 run --brief-fixed T-n` of that task is 
 step left:
 `continue it once with anjir2 continue T-n --fix-ok D-n, the user's or a delegate's yes to the question fix: continue T-n: (one fix round on the kept worktree, then one verification)`.
 `--fix-ok D-n` takes a decision whose question starts `fix: continue T-n:` and that the user or a delegate answered
-yes; `D-n` or a bare number both work. The checks run in this order, before the continue starts and also on
+yes; `D-n` or a bare number both work. The question needs lettered options (see
+[Architect pane](#architect-pane)). The checks run in this order, before the continue starts and also on
 `--dry-run`:
 
 - A ready task is refused before the decision is read, with
   `continue refused: --fix-ok continues only a stop by a blocking verification; the last stop of this task was not one`.
+  For a ready task held with `run --hold` and no `--findings`, the text goes on:
+  `; a held ready task takes one fix round after a review outside anjir2 with --fix-ok D-n --findings <file>`.
 - After the round ran and a second blocking verification stopped the task, the decision is not read either: the
   continue is refused with a refusal that ends
   `its one fix round after a blocking verification is spent, so it goes to the user: close it with anjir2 close T-n "<reason>", or relaunch it with anjir2 run --supersedes T-n`.
 - Otherwise the decision is checked: an unknown, unanswered or malformed id, an answer from anyone but the user or a
   delegate, another question or an answer other than yes is refused with its own `continue: --fix-ok` error.
 - A valid yes on a task whose last stop is not a blocking verification is then refused with the same text as a ready
-  task.
+  task that is not held.
 
 A failing test after the review fix stops the task with cause unset, in the review's own fix round and in a
 `--fix-ok` round alike. A plain `anjir2 continue T-n` refuses that stop with its own text:
@@ -417,6 +461,20 @@ continue records `continue: at review fix after a blocking verification by D-n (
 three continues, and gives the findings of the blocking verification's report to a new writer session on the kept
 worktree. The project test runs on its work: a failing test stops the task, and a passing one leads to one more
 verification by the same reviewer lane.
+
+A review outside anjir2, such as one on a pull request, can block a task that waits `ready` after `run --hold`. To have
+it fixed, write the findings to a file and run `anjir2 continue T-n --fix-ok D-n --findings <file>`. The file holds at
+most 16 KiB of UTF-8 text and may not be blank. `D-n` is a yes to a question that starts `fix: continue T-n:`; a
+decision that already backed a fix round of the task is refused, so ask a new one. The writer gets the findings, the
+project test runs, and the lane that reviewed the task verifies the fix. When both pass, the task is `ready` and held
+again. A failing test or a blocking verification stops it. The round works once per task and counts as one of the three
+continues.
+
+The round is refused when the task is not both ready and held, had no reviewer, has uncommitted changes in its
+worktree, or has a landing in progress. It does not go with `--to-branch`, `--onto-branch`, `--size-ok` or a reviewer
+lane flag. anjir2 pushes nothing in this round and does not see commits added outside the task, for example to a pull
+request branch. A commit added by hand to the task's own branch also refuses the round, because the branch no longer
+ends at the commit anjir2 checked.
 
 Config keys: `test_cmd` (required), `worktrees_dir` (default `~/.anjir2/worktrees/<base>-<h>`, where `<base>` is the name
 of the repository folder with symlinks resolved and `<h>` the first 8 hex digits of the sha256 of that path, so two
@@ -436,6 +494,22 @@ cmd = "pi"
 prompt_args = ["--", "{prompt}"]
 kind = "pi"
 ```
+
+`--require-tests` guards against a test that was never written, was skipped or did not run, which a green test command
+does not show. After the task's test command passes, anjir2 runs the `cmd` of the `[required_tests]` section and looks
+in its output for one `pass` line per named test. A name without that line fails the check like a failing test:
+`required tests missing, skipped or failing: <names>`. For Go the section is:
+
+```toml
+[required_tests]
+cmd = "go test ./... -count=1 -v -run '^({names})$'"
+pass = "--- PASS: {name} "
+```
+
+`{names}` becomes all the names joined with `|`, and `{name}` one name. Both keys are needed. For another language, fill
+in your own test runner's command and the text it prints for a passed test. A run takes at most 30 names, each made of
+letters, digits and `_`. Without the section, a run with the flag is refused with a message that starts
+`required tests need a [required_tests] section in .anjir2/project.toml:` and says what to add.
 
 A seat is one job in anjir2. You start the `manager` and `architect` seats by hand; a run starts the others its
 task needs. Ten are built in: `manager`, `architect`, `code-writer` (writes the change),
@@ -471,6 +545,29 @@ At run time, the first workstation that passes the quota check is used (see Quot
 model matches the actor's model (flags or settings can override). `anjir2 show` prints the actor in parentheses:
 `- code-reviewer (Sule) pi / openai/gpt-6.1-sol: 45s (done)`.
 
+### Leftover processes
+
+An agent can leave processes running, such as a development server or a test runner. anjir2 stops them when a task
+lands, is applied, goes ready, stops, passes a `--brief-only` run or is closed, and when `anjir2 brief write` ends. It
+takes the processes of the pane it closes, plus processes whose own parent is gone (their parent is process 1) and that
+belong to the task: their command line names the task's worktree or scratch folder, or they stand in one of those
+folders and a process below them names it. It asks each one to end and kills what is still there after 5 seconds.
+
+Then it looks again and records one line that starts with `reap: ` among the task's events, which `anjir2 show T-n`
+prints. For example: `reap: stopped 1 process (pids 4242); checked, no process of this task is left`. The end of the
+line is the result:
+
+- `checked, no process of this task is left`: nothing was left at the second look.
+- `still running after the stop: <pid> <command>`: these processes survived; end them yourself.
+- `not checked: <reason>`: a step failed, for example the process list could not be read, so something may still run.
+- `pid <n> left alone: "<command>" in <folder> names no mark in its tree`: this process only stands in the task's folder
+  and nothing in its tree names that folder. anjir2 reports it and never stops it, since it can be your own shell.
+
+The result never changes how the task ends. With `keep_panes = true`, a run that stops or goes ready keeps its
+processes along with its pane, and no line is recorded. `anjir2 close` also prints the line. `anjir2 clean` and `anjir2
+gc --closed` stop and look in the same way but only print on stderr and record no event; when they find nothing to
+stop, they print only problems and processes left alone.
+
 ### anjir2 gc
 
 `anjir2 gc [--project DIR] [--closed]` inspects and tidies the anjir2 worktrees root: the folder that holds each
@@ -493,7 +590,8 @@ stores no worktree path, or when that stored path is missing, unreadable, or a s
 The listing is its own pass: a folder that is still there is listed with its status even when its row stores no path,
 and a folder that is gone is not listed at all. gc never cleans a branch whose worktree folder is missing:
 that retry belongs to `anjir2 close` and `anjir2 clean`. Before each removal gc tries to stop that ticket's
-leftover processes; each problem on the way is reported on stderr, and the removal goes ahead.
+[leftover processes](#leftover-processes) and looks again; it prints the result and each problem on stderr, and the
+removal goes ahead.
 For the repository you are in it does not ask; for a `--project DIR` repository it prompts once per removal on stderr,
 `anjir2: gc: remove <worktree> (<id>)? [y/N] `, and removes only on a yes line: `y` alone, either case, with any
 surrounding spaces ignored; any other answer, or the end of input, keeps the folder and prints
@@ -527,7 +625,8 @@ way.
 If a brief's estimate exceeds the task limit, `anjir2 run` refuses it before recording the task. To let one task
 exceed that limit, pass `--size-ok D-n` with an unused decision whose answer is yes, from the user or a delegate.
 With `architect_ok = true` under `[size]`, the architect can also give that answer. The question must start with
-`size: run "<first line of the task, at most 80 characters>":` or, for `continue`, `size: continue T-n:`.
+`size: run "<first line of the task, at most 80 characters>":` or, for `continue`, `size: continue T-n:`. A question for
+the user or a delegate needs lettered options (see [Architect pane](#architect-pane)).
 An unanswered or used decision is an error.
 
 ## Quota
@@ -638,14 +737,14 @@ liveness verdict cache is a separate write. The Claude endpoints are undocumente
 
 A lane with 0 percent left is never selected, even with consent. The threshold comes from `quota_ask` in
 `[models."<model>"]`, then from the top-level `quota_ask` in `.anjir2/project.toml`, or from the default of 10 percent
-if neither is set. Both settings accept 0 to 100. Set `quota_ask = 0` to never ask about low quota and skip the lane
-on quota grounds only at 0 percent left. Below the threshold, anjir2 tries other candidates in order, including when a
+if neither is set. Both settings accept 0 to 100. Set `quota_ask = 0` to never ask about low quota and skip the lane on
+quota grounds only at 0 percent left. Below the threshold, anjir2 tries other candidates in order, including when a
 lane was named explicitly: the roster for the seats of the writer and reviewer roles, and the seat's own `lanes` for
 any other seat. The spec lane always falls back in the spec seat's own `lanes`, even when that seat also fills the
-writer or reviewer role. If none qualifies, it asks when
-quota remains and refuses when all are empty. Use `--quota-ok D-n` only with an
-explicitly recorded user yes, and `--quota-yes` when answering a decision if needed;
-existing identity and consumption checks apply. The old `quota_threshold` is refused.
+writer or reviewer role. If none qualifies, it asks when quota remains and refuses when all are empty. Use `--quota-ok
+D-n` only with an explicitly recorded user yes: answer the question with `--option a`. `--quota-yes` marks a yes only
+on an old question without lettered options; existing identity and consumption checks apply. The old `quota_threshold`
+is refused.
 
 A lane whose own login the provider refuses is treated like a lane with 0 percent left. This happens when the usage
 request gets HTTP 401 or 403 with the harness's own login from its built-in source: the Claude profile (for a pane
@@ -1103,6 +1202,8 @@ keeps its worktree, branch and scratch folder, and makes no commit on the base b
 `anjir2: <id> ready (<tier>): <title>. It is held: anjir2 continue <id> lands it as a squash commit` (source:
 `cmd/anjir2/internal/app/notify.go:166-168`). A new held run gets the same empty-diff check as any other task (see
 [Land modes](#land-modes)) before it goes ready; a continue of a task that is already held ready does not repeat it.
+When a review outside anjir2 blocks a held task, `anjir2 continue <id> --fix-ok D-n --findings <file>` gives it one fix
+round and one verification, described under [Usage](#usage) after the command list.
 
 **Land it.** `anjir2 continue <id>` lands a held task as one squash commit through the ordinary land path: the land
 lock, the checkout guard, the check that the branch tip is still the verified commit, and a new run of the project's
@@ -1524,32 +1625,33 @@ receiver and herdr's own Pi integration (`herdr integration install pi`) are in 
 its extensions, but not a question that a shell command prints inside a tool call. If an older receiver file is
 installed, run `anjir2 install pi`, answer `y` to replace it, then restart the Pi session.
 
-Install ends with two checks that only read and never write. The first is the Claude bypass mode. anjir2 starts
-Claude workers with `--dangerously-skip-permissions`, and Claude asks once per profile to accept that mode. When the
-profile's `settings.json` does not contain `"skipDangerousModePermissionPrompt": true` (a missing file counts as not
-containing it), install prints `note: anjir2 starts Claude workers with --dangerously-skip-permissions. Claude asks
-once per profile to accept that mode, and a worker pane waits on that question. Accept it before your first run:
-<prefix>claude --dangerously-skip-permissions, answer 'Yes, I accept', then /exit.` Run that command once before
-your first run; `<prefix>` is the `CLAUDE_CONFIG_DIR=<dir> ` of the profile, or empty when a bare `claude` already
-uses it. When the key is there, install prints nothing. A fresh Claude profile asks one more question, once per
-repository: `Trust the whole repository: <main checkout>`. The watchdog answers a trust question only when it names
-the task's own worktree, so this one waits for you. Answer both questions before the first run: in the repository,
-run `<prefix>claude --dangerously-skip-permissions` once, answer yes to the trust question and then `Yes, I accept`,
-then `/exit`. It is not verified whether herdr reports a pane that shows one of these questions as blocked. If it
-does, the first Claude pane waits until you answer, with no time limit. If it does not, the worker timeout
-(`worker_timeout_minutes`, 30 minutes by default) stops the task.
-When the file cannot be read or is not a JSON object, it
-prints `note: Claude bypass-mode acceptance not checked (<file>: <error>)`. The second check is herdr's agent
-integration, which lets `anjir2 say` find the session in a Claude or Pi pane. Install runs `herdr integration
-status` and prints one line for each of claude and pi it set up: `herdr integration: <h> ok` when the integration is
-current, or `herdr integration: <h> is not installed in <profile>; anjir2 say reaches a <h> seat directly only with
-it. Run: <prefix>herdr integration install <h>, then restart the <h> seat sessions.` when it is missing. For claude
-the prefix is the same as above; for pi it is `PI_CODING_AGENT_DIR=<dir> ` only when the shell sets that variable to
-another folder. Any other state prints `herdr integration: <h> <state> (not checked)`, and a harness that herdr
-does not list gets no line. When the check cannot run, install prints `herdr integration: not checked (dry-run)`,
-`herdr integration: not checked (herdr not found)` or `herdr integration: not checked (<error>)`. Both checks are
-skipped with `--dest`; the bypass check runs only when install sets up Claude, and the herdr check only when it sets
-up claude or pi.
+Install ends with two checks that only read and never write. The first is the Claude bypass mode. anjir2 starts Claude
+workers with `--dangerously-skip-permissions`, and Claude asks once per profile to accept that mode. When the profile's
+`settings.json` does not contain `"skipDangerousModePermissionPrompt": true` (a missing file counts as not containing
+it), install prints `note: anjir2 starts Claude workers with --dangerously-skip-permissions. Claude asks once per
+profile to accept that mode, and a worker pane waits on that question. Accept it before your first run: <prefix>claude
+--dangerously-skip-permissions, answer 'Yes, I accept', then /exit.` Run that command once before your first run;
+`<prefix>` is the `CLAUDE_CONFIG_DIR=<dir> ` of the profile, or empty when a bare `claude` already uses it. When the
+key is there, install prints nothing. A fresh Claude profile asks one more question, once per repository: whether you
+trust it. In a task's worktree, Claude Code 2.1.355 shows `Trust this repository?`, the main checkout and `Opened from
+<worktree>`, with the cursor on `No, exit`. A running watchdog answers that screen, and `Trust this folder?` for the
+task's own worktree: it moves the cursor to the yes and presses Enter only after it has read the cursor there. Any
+other trust menu whose cursor starts on No gets no key: the manager gets a notice, and you answer it in the pane. To
+settle both questions before the first run, run `<prefix>claude --dangerously-skip-permissions` once in the repository,
+answer yes to the trust question and then `Yes, I accept`, then `/exit`. herdr reports a pane that shows the trust
+question as blocked (checked with Claude Code 2.1.355), so a pane whose trust question nobody answers waits with no
+time limit. For the bypass question that is not verified: if herdr does not report it as blocked, the worker timeout
+(`worker_timeout_minutes`, 30 minutes by default) stops the task. When the file cannot be read or is not a JSON object,
+it prints `note: Claude bypass-mode acceptance not checked (<file>: <error>)`. The second check is herdr's agent
+integration, which lets `anjir2 say` find the session in a Claude or Pi pane. Install runs `herdr integration status`
+and prints one line for each of claude and pi it set up: `herdr integration: <h> ok` when the integration is current,
+or `herdr integration: <h> is not installed in <profile>; anjir2 say reaches a <h> seat directly only with it. Run:
+<prefix>herdr integration install <h>, then restart the <h> seat sessions.` when it is missing. For claude the prefix
+is the same as above; for pi it is `PI_CODING_AGENT_DIR=<dir> ` only when the shell sets that variable to another
+folder. Any other state prints `herdr integration: <h> <state> (not checked)`, and a harness that herdr does not list
+gets no line. When the check cannot run, install prints `herdr integration: not checked (dry-run)`, `herdr integration:
+not checked (herdr not found)` or `herdr integration: not checked (<error>)`. Both checks are skipped with `--dest`;
+the bypass check runs only when install sets up Claude, and the herdr check only when it sets up claude or pi.
 
 ```
 anjir2 install                   # every harness whose config folder exists (claude, codex, ...)
@@ -1570,12 +1672,13 @@ It writes skills for the others and continues to the plugin and hook offers. The
 If a file in a skipped harness links to a file another harness writes, the linked content still changes. Install does
 not prevent two installs from running at once. If one skips a harness or stops, run install again after both finish.
 
-Install also offers humanizer and antislop for Claude and Pi, and antislop for Codex, through their own installers.
-For Claude, it uses the profile named on the first output line. Each plugin needs a yes; `--no-plugins` skips the offers.
+Install also offers humanizer and antislop for Claude and Pi, and antislop for Codex, through their own installers. For
+Claude, it uses the profile named on the first output line. Each plugin needs a yes; `--no-plugins` skips the offers.
 After the plugins, `anjir2 install claude` offers three hooks for the profile's `settings.json`: SessionStart restores
-seat context, PreToolUse guards the manager's question menu and repository edits, and UserPromptSubmit reminds the
-manager and architect which language to write in. One `[y/N]` question covers the hooks that need to be added or
-updated. See [Refresh of the manager and architect sessions](#refresh-of-the-manager-and-architect-sessions).
+seat context, PreToolUse guards the question menu of the manager and the architect and the manager's repository edits,
+and UserPromptSubmit reminds the manager and architect which language to write in. One `[y/N]` question covers the
+hooks that need to be added or updated. See [Refresh of the manager and architect
+sessions](#refresh-of-the-manager-and-architect-sessions).
 
 ## User rules
 
@@ -1630,6 +1733,41 @@ user question, because nothing supplies user questions yet.
 **Mode:** Set with `anjir2 set watchdog off|dry-run|on` (default `on`), or pass `--no-watchdog` on `anjir2 run`. The setting is stored in the ledger, not in `.anjir2/project.toml`. A running watchdog keeps its mode until it exits; a changed setting applies only to newly started watchdogs. Automatic startup (when `on`) starts a detached watchdog in herdr runs; `--no-watchdog` or `off` disables it.
 
 **Stall threshold:** `stall_after_minutes = 10` (default, range 1-240) in `.anjir2/project.toml`. The same value is used by the live stall guard and the watchdog. When herdr reports a silent pane as blocked on a dialog, the live stall guard does not interrupt it for its silence and restarts the stall clock. A pane whose state cannot be read does not count as blocked. The watchdog still handles the dialog: it answers by rule or through the deciders, or escalates.
+
+**Permission prompts:** Claude Code can stop at `Do you want to proceed?` before it runs a command. The watchdog never
+answers that prompt. When Claude shows a countdown and will block the request by itself, the watchdog does nothing;
+otherwise it sends the manager one notice, `permission prompt waits for the user: <command>`. When anjir2 can read the
+prompt, the notice holds the whole command, cut at 600 characters, and names the two ways to answer:
+
+```bash
+anjir2 seat answer T-n --allow-once   # press Yes once, for a command on the repository's list
+anjir2 seat answer T-n --deny         # press No; the agent then waits, so tell it what to do instead
+```
+
+Each answer is recorded as an event of the task, `permission allowed once: <command>` or
+`permission denied: <command>`. Both forms are refused when the task does not have exactly one running run, when that
+run is not Claude, when the prompt on the screen cannot be read, or when it changes during the check. `--allow-once` is
+also refused when the command on the screen is not the one the Claude session is waiting on, when it asks to run outside
+the sandbox, or when the list does not allow it. The user then answers in the pane, or you use `--deny`.
+
+The list is in `.anjir2/project.toml`. It is empty by default, so `--allow-once` allows nothing until you fill it:
+
+```toml
+[permissions]
+allow = [
+  { command = "npm test" },
+  { command = "git diff", options = ["--stat", "--name-only"] },
+]
+```
+
+An entry matches a command that starts with the same words, unquoted. Every option in the command must be in `options`,
+written the same way; `--name=value` is listed as `--name`. Other words may follow, such as file names. So the second
+entry allows `git diff --stat src/` and refuses `git diff --output=x`. List only commands and options you would accept
+with any argument.
+
+The check refuses a command of several lines, and pipes, redirections, `;`, `&`, `$` and wildcards outside quotes. It
+also refuses a path that leads outside the repository and the task's worktree, a path with `..` or `.git` in it, and a
+file git ignores. The folder the command runs in must pass the same path rules.
 
 **Disk floor:** `min_free_disk_gb = 5` (default, in GiB, range 0 to 1000; 0 turns the guard off) in
 `.anjir2/project.toml`. `anjir2 run` refuses to start while the worktrees dir or TMPDIR has less free space than that,
@@ -1852,9 +1990,12 @@ by hand in a second pane or tab: `anjir2 board` in the repository, or `anjir2 bo
 
 ### Board keys
 
-In the task list, Up and Down move the selection one task and stop at the ends. PageUp and PageDown move by the body
-rows minus one (at least one task); Home and End select the first and last. Enter opens the selected task's detail,
-`h` opens landed history, and `q` or Ctrl-C quits. Esc does nothing in the list.
+In the task list, Up and Down move the selection one task. PageUp and PageDown move by the body rows minus one (at
+least one task); Home and End select the first and last. At the first task Up and PageUp scroll the board instead, and
+at the last task Down and PageDown do, by one row or one page, so you can read the rows above and below the tasks. The
+selection stays on that task while you scroll. The opposite key first scrolls back until the selected task is in view,
+then moves the selection again. With no task in the list, these four keys always scroll. Enter opens the selected
+task's detail, `h` opens landed history, and `q` or Ctrl-C quits. Esc does nothing in the list.
 
 History is a box of every landing, newest first, titled `landed history · N landings, newest first`. Each row shows
 time, task, commit, time taken, review and title; `▶` marks the selected row. Up, Down, PageUp, PageDown, Home and End
@@ -1904,9 +2045,24 @@ and anjir2 writes none. The command `anjir2 event manager-turn` still exists so 
 version keeps working: it forwards nothing and always exits 0. You can remove that Stop hook from your Claude
 profile.
 
-Project decisions are recorded with `anjir2 decision add` and listed with `anjir2 decision ls`. Limits: 500 runes for
-the question, 2000 for the answer, 1000 for the why. A read-only open does not migrate a ledger older than schema 5 and
-shows it no decisions; the next write open migrates it.
+Project decisions are recorded with `anjir2 decision add` and listed with `anjir2 decision ls`. Limits: 2000 runes for
+the question, 2000 for the answer, 1000 for the why. An open question takes `--why` too, and `anjir2 decision ls` prints
+it. A read-only open does not migrate a ledger older than schema 5 and shows it no decisions; the next write open
+migrates it.
+
+A question can offer lettered options, and `--yes-option` names the one that means yes:
+
+```bash
+anjir2 decision add "size: continue T-3: keep the task over the line limit? (a) yes, (b) no" --open --yes-option a
+anjir2 decision answer D-7 "yes, keep it" --by user --option a   # a bare letter as the answer works without --option
+```
+
+A question that gives permission needs such options: one that starts with `quota: `, `size: `, `fix: continue ` or
+`brief: run ` is refused without `--yes-option`, and so is recording it already answered `--by user` or
+`--by delegate`. The decision for `anjir2 queue retire` needs a yes option too. The commands that use the answer compare
+the recorded letter with the yes option and ignore the words. An old question without options still passes on an answer
+that starts with yes, or on the user's answer marked with `--quota-yes`, except for `queue retire` and `--rounds-ok`,
+which always need the letter. `--quota-yes` is refused on a question with options.
 
 The manager skill asks the architect first. A `blocking: <reason>` answer binds it until you say otherwise.
 
@@ -1944,10 +2100,13 @@ without the tag, for a pane that is now A's shared seat for the same seat (a reu
 delivered by B's watchdog without being sent, with one warning,
 `seat <seat> queued message <n>: pane <pane> is a seat of <A> now and the row has no tag "<tag>"; dropped, not typed`.
 
-Everything else stays with A, the pane's own repository. Keys, Escape and commands from B are refused for the pane.
-B never labels it and never moves a pane under it, and B's refresh never touches it: no handoff request, no `/clear`
-and no continue line. `anjir2 status` shows the seats' models, not their panes, so it does not say that a pane is
-shared.
+Everything else stays with A, the pane's own repository. Keys, Escape and commands from B are refused for the pane. B
+never labels it and never moves a pane under it, and B's refresh never touches it: no handoff request, no `/clear` and
+no continue line. A handoff is the one thing stored in both: when `anjir2 handoff write` runs in B for a seat whose
+pane belongs to A, it stores the handoff in B and in A, so A's refresh finds it, and prints a second line, `also stored
+in <A>, the repository of the <seat> pane`. If B names A's pane but the conditions above do not hold, it stores the
+handoff in B only and says why on stderr. `anjir2 status` shows the seats' models, not their panes, so it does not say
+that a pane is shared.
 
 When B is refused a pane in A and A's `serves` does not list B, anjir2 adds `(<A> does not list <B> in serves)`, with
 the main checkout path of each repository, to the line that says so: to the `anjir2: pane owner: ...` warning of a
@@ -1966,7 +2125,7 @@ A's board either when the pane right below it already runs a board.
 ### Refresh of the manager and architect sessions
 
 The refresh keeps the manager and architect sessions short. When a seat's context reaches the gate (`refresh.gate`,
-25 percent by default), anjir2 asks that session to write a handoff, waits until the handoff is stored, then types
+20 percent by default), anjir2 asks that session to write a handoff, waits until the handoff is stored, then types
 `/clear` into the pane once the session waits for input (idle or done). The SessionStart hook prints the handoff, the
 project decisions and the open tickets back into the cleared session, and the session carries on. The session is not
 exited. Worker sessions are not refreshed.
@@ -1976,8 +2135,8 @@ an unknown context window (see What you see) goes out without it. To switch it o
 
 1. Add the SessionStart hook to the `settings.json` of the Claude profile. This hook is what gives the context back
    after `/clear`. Run `anjir2 install claude` in a terminal. After the skills and the plugin questions it looks for
-   its three hooks: SessionStart, the PreToolUse guard for the manager's question menu and file edits, and the
-   UserPromptSubmit language reminder. For hooks it needs to add or update, it prints
+   its three hooks: SessionStart, the PreToolUse guard for the two seats' question menu and the manager's file
+   edits, and the UserPromptSubmit language reminder. For hooks it needs to add or update, it prints
    `hook: <label>: this group is added to <file>:`, the JSON, and one `it runs ...` line per hook, for example
    `hook: claude SessionStart: it runs <exe> event session-start on clear, compact, startup and resume`. One `[y/N]`
    answer covers them all. The label is `claude <event>` for one hook or `claude hooks` for several. On `y`, install
@@ -1987,12 +2146,13 @@ an unknown context window (see What you see) goes out without it. To switch it o
    `settings.json` is a symlink, install writes to its target and keeps the link. If the file is not a JSON object,
    install leaves it alone.
 
-   The guard blocks Claude Code's question menu (`AskUserQuestion`) only for the manager and only while a task is
-   open, working or in review, or the manager has a wait set for a future time. The hook tells the manager to record
-   the question with `anjir2 decision add "<question>" --open`. At any time, the guard blocks the manager's `Edit`,
-   `Write`, `MultiEdit` and `NotebookEdit` calls on files inside the repository or any of its Git worktrees. It says
-   `anjir2: the manager seat writes no code; start the change with anjir2 run "<task>"`. Edits elsewhere, calls from
-   other seats and errors in the check do not trigger a denial.
+   The guard blocks Claude Code's question menu (`AskUserQuestion`) for the manager and the architect, and only while a
+   task is open, working or in review, or the manager has a wait set for a future time. The hook tells the manager to
+   record the question with `anjir2 decision add "<question>" --open`. It tells the architect to look in `anjir2
+   decision ls` first, then to record the question the same way and tell the manager. At any time, the guard blocks the
+   manager's `Edit`, `Write`, `MultiEdit` and `NotebookEdit` calls on files inside the repository or any of its Git
+   worktrees. It says `anjir2: the manager seat writes no code; start the change with anjir2 run "<task>"`. Edits
+   elsewhere, calls from other seats and errors in the check do not trigger a denial.
 
    With `HERDR_PANE_ID` unset or empty, `anjir2 event pre-tool-use` and `anjir2 event user-prompt` print nothing and
    return before any Git call. In a herdr pane, when a hook looks up the session's pane, it asks herdr once without
@@ -2054,7 +2214,7 @@ an unknown context window (see What you see) goes out without it. To switch it o
    at 1,000,000 tokens, and `claude-haiku-4-5` at 200,000.
 
 To switch it off, `anjir2 set refresh off`; `anjir2 set refresh on` switches it back on. Any other value turns the
-refresh off with a warning. `anjir2 set refresh.gate <5-90>` changes the gate; any other value gives 25.
+refresh off with a warning. `anjir2 set refresh.gate <5-90>` changes the gate; any other value gives 20.
 
 What you see:
 
