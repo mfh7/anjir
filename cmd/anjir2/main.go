@@ -76,12 +76,13 @@ Commands:
                              its text and gains the reason and the decision, and is never delivered;
                              a real run is refused while a watchdog runs
   report T-n "<text>"        file a worker report (the worker agent runs this)
-  note T-n <file|->|--none|--hold [--from <seat>]
+  note T-n <file|->|--none|--hold|--decision D-n[,D-m] [--from <seat>]
                              file a note for the task's review-fix round (at most 16 KiB;
                              --none says there is no note, --hold marks the ticket to hold its
                              fix); with run --fix-hold or note T-n --hold the fix waits up to 10m
                              for a note (it goes on as soon as one arrives), and the note reaches
-                             the fix and the verification prompt
+                             the fix and the verification prompt; --decision gives a recorded
+                             decision to the task's next review and verification
   set <key> <value>          store a setting (seat.<name>.harness|model|effort, e.g. seat.<writer seat>.harness,
                              seat.<writer seat>.model.<one-shot|reviewed|spec> sets the writer model for one tier,
                              or seat.<spec seat>.harness for the spec tier; the old keys worker.harness, worker.model,

@@ -557,13 +557,16 @@ func cmdLs(_ context.Context, args []string) error {
 
 // cmdNote files a note for a task's fix round, or records that there is none.
 func cmdNote(_ context.Context, args []string) error {
-	const usageLine = "usage: anjir2 note T-n <file|-> [--from <seat>]  or  anjir2 note T-n --none [--from <seat>]  or  anjir2 note T-n --hold [--from <seat>]"
+	const usageLine = "usage: anjir2 note T-n <file|-> [--from <seat>]  or  anjir2 note T-n --none [--from <seat>]  or  anjir2 note T-n --hold [--from <seat>]  or  anjir2 note T-n --decision D-n[,D-m] [--from <seat>]"
 	if len(args) < 2 {
 		return errors.New(usageLine)
 	}
 	taskID := strings.TrimSpace(args[0])
 	if taskID == "" {
 		return errors.New(usageLine)
+	}
+	if args[1] == "--decision" {
+		return cmdNoteDecisions(taskID, args[2:], usageLine)
 	}
 	source := args[1]
 	from := ""

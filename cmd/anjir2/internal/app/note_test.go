@@ -3,6 +3,7 @@ package app_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -150,5 +151,97 @@ func TestNoteRefusesOversizedAndClosed(t *testing.T) {
 	}
 	if lines := noteEvents(t, l, id); len(lines) != 0 {
 		t.Fatalf("dispatch events = %q, want none", lines)
+	}
+}
+
+// addDecisions records n answered decisions and returns their ids.
+func addDecisions(t *testing.T, l *ledger.Ledger, n int) []int64 {
+	t.Helper()
+	ids := make([]int64, n)
+	for i := range ids {
+		d, err := l.AddDecision("Question?", "Answer.", "user", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[i] = d
+	}
+	return ids
+}
+
+// TestNoteDecisions: one call writes one review-decision event with the exact
+// line; a repeated id is accepted and recorded once; the fifth id is accepted.
+func TestNoteDecisions(t *testing.T) {
+	repo := initRepo(t)
+	id, l := noteTask(t, repo)
+	a := app.New(app.Opts{})
+	d := addDecisions(t, l, 5)
+	for _, c := range []struct {
+		from string
+		ids  []int64
+	}{{"", d[:2]}, {"user", []int64{d[2], d[2]}}, {"architect", d[3:5]}, {"architect", d[:1]}} {
+		if err := a.NoteDecisions(repo, id, c.from, c.ids); err != nil {
+			t.Fatalf("NoteDecisions(%s, %v): %v", c.from, c.ids, err)
+		}
+	}
+	got, err := l.EventLines("review-decision", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"D-1,D-2 by architect", "D-3 by user", "D-4,D-5 by architect", "D-1 by architect"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("events = %q, want %q", got, want)
+	}
+}
+
+// TestNoteDecisionsRefused: every refusal of NoteDecisions writes no event.
+func TestNoteDecisionsRefused(t *testing.T) {
+	a := app.New(app.Opts{})
+	cases := []struct {
+		name, task, status, want string
+		ids                      []int64
+		recorded                 bool
+	}{
+		{"empty task id", "  ", "", "task id is empty", []int64{1}, false},
+		{"no id", "", "", "no decision id", nil, false},
+		{"id below 1", "", "", "below 1", []int64{0}, false},
+		{"unknown task", "T-99", "", "task not found", []int64{1}, false},
+		{"task done", "", "done", "the task is done; no review follows", []int64{1}, false},
+		{"task closed", "", "closed", "the task is closed; no review follows", []int64{1}, false},
+		{"unknown decision", "", "", "no decision D-99", []int64{99}, false},
+		{"open decision", "", "", "is still open", []int64{7}, false},
+		{"six ids in one call", "", "", "limit is 5", []int64{1, 2, 3, 4, 5, 6}, false},
+		{"sixth id after five recorded", "", "", "limit is 5", []int64{6}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			repo := initRepo(t)
+			id, l := noteTask(t, repo)
+			addDecisions(t, l, 6)
+			if _, err := l.AddOpenDecision("Open?", ""); err != nil {
+				t.Fatal(err)
+			}
+			if c.status != "" {
+				if err := l.SetStatus(id, c.status); err != nil {
+					t.Fatal(err)
+				}
+			}
+			wantEvents := 0
+			if c.recorded {
+				if err := a.NoteDecisions(repo, id, "", []int64{1, 2, 3, 4, 5}); err != nil {
+					t.Fatal(err)
+				}
+				wantEvents = 1
+			}
+			task := id
+			if c.task != "" {
+				task = c.task
+			}
+			if err := a.NoteDecisions(repo, task, "", c.ids); err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("NoteDecisions error = %v, want %q", err, c.want)
+			}
+			if lines, _ := l.EventLines("review-decision", ""); len(lines) != wantEvents {
+				t.Fatalf("events = %q, want %d", lines, wantEvents)
+			}
+		})
 	}
 }

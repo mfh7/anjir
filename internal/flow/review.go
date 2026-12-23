@@ -195,6 +195,11 @@ func (d Deps) writeReviewed(ctx context.Context, s reviewStep, v verdict) error 
 func (d Deps) review(ctx context.Context, s reviewStep) (verdict, error) {
 	prompt := reviewerPromptWithRules(s.req.ReviewerProfile, s.req.ReviewerTextRule, s.req.ReviewerUserRules, s.req.Prompt, d.agentPrompt(s.id, s.dir), s.base, s.req.Scope, d.reviewDiffstat(s.dir, s.base, s.kinds))
 	prompt = outsideTestsPrompt(prompt, d.outsideTests(s.dir, s.base, s.req.Scope, s.req.Reserved, s.testGlobs))
+	decisions, err := d.reviewDecisions(s.id)
+	if err != nil {
+		return verdict{}, d.stopReview(ctx, s, seat{}, err.Error(), runReasonOf(err.Error(), err), outside(err))
+	}
+	prompt += decisions
 	if s.split != nil {
 		return d.splitReview(ctx, s, prompt)
 	}

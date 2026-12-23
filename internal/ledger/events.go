@@ -6,7 +6,7 @@ import (
 )
 
 // AddEvent adds an event to a task.
-// The kind must be one of: tier, required, dispatch, report, test, verdict, review-part, watchdog, escalate, merge, close, api-block, api-clear, lane, checkpoint, cause, stop, route, supersedes.
+// The kind must be one of: tier, required, dispatch, report, test, verdict, review-part, review-decision, watchdog, escalate, merge, close, api-block, api-clear, lane, checkpoint, cause, stop, route, supersedes.
 // A report line is cut to maxReportEventRunes, keeping its head and tail; a
 // line of any other kind is cut to its first maxEventRunes runes.
 func (l *Ledger) AddEvent(task, kind, line string) error {
@@ -41,6 +41,8 @@ func (l *Ledger) AddEvent(task, kind, line string) error {
 		"route": true,
 		// supersedes names the stopped task a run replaces.
 		"supersedes": true,
+		// review-decision names decisions the next review and verification read.
+		"review-decision": true,
 	}
 
 	if !validKinds[kind] {
