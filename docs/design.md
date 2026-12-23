@@ -266,23 +266,25 @@ that is not done or closed, stopped ones first, at most 50, titles cut to 80 run
 skill: anjir2-<seat>. Continue from the handoff above.` For source `clear` only it then records
 `refresh.<seat>.confirmed`. In any other pane, outside a repository or without a ledger file it prints nothing and creates
 nothing; it always exits 0. `anjir2 install claude --print-hooks` prints three groups and writes nothing: SessionStart
-(matcher `clear|compact|startup|resume`, command `<exe> event session-start`), PreToolUse (matcher `AskUserQuestion`,
-command `<exe> event pre-tool-use`) and UserPromptSubmit (no matcher, command `<exe> event user-prompt`), with the
-executable path shell-quoted. `anjir2 install claude` offers the groups after the plugin offers (skipped with `--dest`
-and `--print-hooks`): at a terminal it shows the groups still missing and the target `settings.json`, prints one
-`it runs ...` line per missing hook and asks one `[y/N]` question that names only those hooks; there is no choice per
-hook. On `y` it appends each missing group to its own list (`hooks.SessionStart`, `hooks.PreToolUse`,
-`hooks.UserPromptSubmit`) in one read and one atomic write, keeps every other key with an equal JSON value, keeps the
-file's mode (a new file gets 0600) and follows a symlink. A file that is not JSON or whose top
-level is null or not an object is refused. On no, an empty answer, EOF, no terminal, `--dry-run` or a failed merge it
-leaves `settings.json` unchanged and prints the snippet to add by hand (when the executable cannot be found, it names
-`--print-hooks` instead); the skills written before the offer stay written. A hook already present is left out of the snippet and the
-question; only when all three are present does install print `hook: claude: already in <file>: skipped`. The three
-detectors read `<claudeHome>/settings.json` read-only. `install.HasSessionStartHook` and `install.HasUserPromptHook`
-are true when a command under their event contains `event session-start` or `event user-prompt`; matcher and type
-are ignored. `install.HasPreToolUseGuard` counts a group only when its matcher is absent, empty, `*` or
-`AskUserQuestion` and it holds a hook of type `command` whose command contains `event pre-tool-use`; a regex matcher
-such as `Ask.*` counts as absent.
+(matcher `clear|compact|startup|resume`, command `<exe> event session-start`), PreToolUse (matcher
+`AskUserQuestion|Edit|Write|MultiEdit|NotebookEdit`, command `<exe> event pre-tool-use`) and UserPromptSubmit (no
+matcher, command `<exe> event user-prompt`), with the executable path shell-quoted. `anjir2 install claude` offers the
+groups after the plugin offers (skipped with `--dest` and `--print-hooks`): at a terminal it shows the groups still
+missing and the target `settings.json`, prints one `it runs ...` line per missing hook and asks one `[y/N]` question
+that names only those hooks; there is no choice per hook. On `y` it appends each missing group to its own list
+(`hooks.SessionStart`, `hooks.PreToolUse`, `hooks.UserPromptSubmit`) in one read and one atomic write (a guard group of
+an earlier version, with the matcher `AskUserQuestion` alone, gets the new matcher in place), keeps every other key with
+an equal JSON value, keeps the file's mode (a new file gets 0600) and follows a symlink. A file that is not JSON or
+whose top level is null or not an object is refused. On no, an empty answer, EOF, no terminal, `--dry-run` or a failed
+merge it leaves `settings.json` unchanged and prints the snippet to add by hand (when the executable cannot be found, it
+names `--print-hooks` instead); the skills written before the offer stay written. A hook already present is left out of
+the snippet and the question; only when all three are present does install print
+`hook: claude: already in <file>: skipped`. The three detectors read `<claudeHome>/settings.json` read-only.
+`install.HasSessionStartHook` and `install.HasUserPromptHook` are true when a command under their event contains
+`event session-start` or `event user-prompt`; matcher and type are ignored. `install.HasPreToolUseGuard` counts a group
+only when its matcher is absent, empty, `*` or exactly the one above and it holds a hook of type `command` whose command
+contains `event pre-tool-use`; a regex matcher such as `Ask.*` and the earlier matcher `AskUserQuestion` count as
+absent.
 
 **The two other hook commands (as built).** `anjir2 event pre-tool-use` reads the PreToolUse hook JSON. It denies the
 tool `AskUserQuestion` in the manager and architect seats, and only while something runs: a task that is open, working
@@ -318,26 +320,26 @@ watchdog warning. It handles the manager seat (`manager.pane`) and the architect
 pane is skipped, and it acts only on a pane that is a Claude session with a known session id and that waits for input,
 that is herdr status `idle` or `done` (`herdr.WaitsForInput`). The flow per seat: when the context is at or above the gate
 (`refresh.gate`), the pane has waited for input at least 30 seconds and the SessionStart hook is installed in the Claude
-home, it sends ONE wrap request into the pane. Once a handoff newer than the wrap request exists and the pane has waited
-for input at least 10 seconds, it checks that the handoff is not stale (next paragraph) and then types `/clear` (with
-`herdr agent prompt`). The hook then re-injects the handoff and records `refresh.<seat>.confirmed`. If the hook has not
-confirmed 60 seconds after the `/clear`, the other seat's pane gets ONE notice (only when that pane waits for input and
-its input line is free) and the user ONE desktop notification. If no handoff is stored within 10 minutes after the wrap
-request, the same two notices go out, the state becomes `stuck`, and no `/clear` is sent: NO `/clear` is ever typed
-without a handoff written after the wrap request. After a `/clear` no new wrap request is sent for 30 minutes. The state
-is kept per seat in `refresh.<seat>.state` (normal, wrap-requested, cleared, stuck), with `refresh.<seat>.since`,
-`refresh.<seat>.confirmed`, `refresh.<seat>.blocked-since` and `refresh.<seat>.resumed` (the time of the `/clear` that the
-continue prompt was sent for).
+home, it sends ONE wrap request into the pane. Once a handoff newer than the wrap request is at least 2 minutes old and
+the pane has waited for input at least 2 minutes (`clearIdleFor`), it checks that the handoff is not stale (next
+paragraph) and then types `/clear` (with `herdr agent prompt`). The hook then re-injects the handoff and records
+`refresh.<seat>.confirmed`. If the hook has not confirmed 60 seconds after the `/clear`, the other seat's pane gets ONE
+notice (only when that pane waits for input and its input line is free) and the user ONE desktop notification. If no
+handoff is stored within 10 minutes after the wrap request, the same two notices go out, the state becomes `stuck`, and
+no `/clear` is sent: NO `/clear` is ever typed without a handoff written after the wrap request. After a `/clear` no new
+wrap request is sent for 30 minutes. The state is kept per seat in `refresh.<seat>.state` (normal, wrap-requested,
+cleared, stuck), with `refresh.<seat>.since`, `refresh.<seat>.confirmed`, `refresh.<seat>.blocked-since` and
+`refresh.<seat>.resumed` (the time of the `/clear` that the continue prompt was sent for).
 
 A handoff is stale when the session took a user prompt after `handoff.<seat>.at`. Before it types `/clear`, the refresher
 reads the time of the last real user prompt in the seat's transcript (`ctxmeter.LastUserPrompt`: a user record that is
 not a sidechain and not meta, whose content is a non-empty string or holds at least one text block; a tool result is not a
 prompt). If that prompt is later than the
 handoff, no `/clear` is typed; instead ONE new wrap request is sent, with the state set to `wrap-requested` and its since
-set to now. The transcript is read once the pane has waited for input 10 seconds, and the new wrap request goes out once
-it has waited 30 seconds; the guard and the hook check apply as for any wrap request. If the transcript cannot be read,
-nothing is typed and the watchdog gets ONE warning per seat and text: `refresh: cannot check the <seat> seat transcript
-for new input: <error>`. The stuck state works the same way once a handoff newer than the stuck time exists.
+set to now. The transcript is read only after the same 2 minutes, so the new wrap request goes out at once; the guard
+and the hook check apply as for any wrap request. If the transcript cannot be read, nothing is typed and the watchdog
+gets ONE warning per seat and text: `refresh: cannot check the <seat> seat transcript for new input: <error>`. The stuck
+state works the same way once a handoff newer than the stuck time exists.
 
 After a `/clear`, when the state is `cleared`, `refresh.<seat>.confirmed` is at or after the `/clear` time
 (`refresh.<seat>.since`), the pane waits for input and the input-line guard passes, the watchdog types the continue prompt,
@@ -621,7 +623,7 @@ file:
 - JavaScript and TypeScript, Python, Rust, shell, ABAP, Java, Kotlin, C#, C and C++, Ruby, PHP and Swift: a scope file
   counts only when it declares the name in a form of its language, such as `def`, `class`, `fn` or `export NAME=`.
   Comments are ignored, and so are most string contents. Outside the scope, files of the same language family, shell
-  files, XML and HTML files and files of an unknown type can count as a use (`scope_lang.go`).
+  files, XML and HTML files and files of an unknown type can count as a use (`internal/langdecl/langdecl.go`).
 - Any other file, except XML and HTML in the scope, which declare no names: the name counts wherever it stands as a
   whole word, when it has at least three letters.
 
@@ -1360,9 +1362,9 @@ References given by the user (09:26 WIB), checked 2026-11-09:
 ### Proposed file structure (Go)
 
 This section held the proposal of 2026-11-09. The tree now shows the packages as they are on main on 2026-11-21,
-plus `permcheck`, `internal/permprompt` and `internal/reap`, which came later, each with its job and its level in
-`dependencyLevels` (see the dependency rule below). A nested `internal/` package marked "from <parent>" has no key of
-its own and takes its parent's level.
+plus `permcheck`, `langdecl`, `internal/permprompt` and `internal/reap`, which came later, each with its job and its
+level in `dependencyLevels` (see the dependency rule below). A nested `internal/` package marked "from <parent>" has no
+key of its own and takes its parent's level.
 
 ```
 anjir/
@@ -1387,6 +1389,8 @@ anjir/
             refresher/       keeps the manager and architect sessions under their context limit (level 3)
             scopecheck/      the scope check of `anjir2 run` and `anjir2 brief check`: the --scope paths, and the
                              uses of the brief's names outside them (level 5, from app)
+              internal/
+                langdecl/    tells whether a non-Go file declares or uses a name (level 5, from scopecheck)
             seatblock/       builds the seat block text that the session start prints (level 5, from app)
             setup/           the seat report of `anjir2 init`, the seat proposals and the harness detection
                              (level 5, from app)
