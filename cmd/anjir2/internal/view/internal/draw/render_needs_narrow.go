@@ -25,7 +25,7 @@ func narrowNeedsDecisionRows(line string, asked time.Time, width int, now time.T
 		{"? " + id, ticketRed},
 		{"  decision", bold},
 	}, age, width)}
-	for _, chunk := range wrapGreedy(question, narrowNeedsQuestionRoom(width)) {
+	for _, chunk := range wrapWhole(question, narrowNeedsQuestionRoom(width)) {
 		rows = append(rows, boxRow([]part{{"  ", ""}, {chunk, ""}}, width, red))
 	}
 	return append(rows, boxRow([]part{

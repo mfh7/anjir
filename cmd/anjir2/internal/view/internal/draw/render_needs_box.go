@@ -185,7 +185,7 @@ func needsDecisionRows(line string, asked time.Time, width, idcol int, now time.
 		right = []part{{age, dim}}
 	}
 	rows := []row{boxRow(needsHead("?", ticketRed, id, "decision waits for you", bold, right, width, idcol), width, red)}
-	for _, chunk := range wrapGreedy(question, needsTextRoom(width)) {
+	for _, chunk := range wrapWhole(question, needsTextRoom(width)) {
 		rows = append(rows, boxRow([]part{{needsGutter, ""}, {chunk, ""}}, width, red))
 	}
 	return append(rows, boxRow([]part{
@@ -319,19 +319,7 @@ func needsSeatWaits(s board.Snapshot) []board.Line {
 // indent. A word wider than that room, such as a long pane id in a narrow box,
 // is broken across rows, never cut. Every width draws this one form.
 func needsWaitRows(l board.Line, width int) []row {
-	room := max(width-6, 1)
-	var lines []string
-	for _, line := range wrapGreedy(sanitize(l.Text), room) {
-		for Cells(line) > room {
-			head := cutCells(line, room)
-			if head == "" {
-				break // a rune wider than the room: boxRow cuts it
-			}
-			lines = append(lines, head)
-			line = strings.TrimPrefix(line, head)
-		}
-		lines = append(lines, line)
-	}
+	lines := wrapWhole(sanitize(l.Text), max(width-6, 1))
 	rows := make([]row, 0, len(lines))
 	for i, line := range lines {
 		lead := part{"  ", ""}
@@ -427,6 +415,26 @@ func needsApplyNextRow(it board.Item, width int) row {
 // needsTextRoom is the width a wrapped text has in a box of width cells.
 func needsTextRoom(width int) int {
 	return max(width-4-Cells(needsGutter), 1)
+}
+
+// wrapWhole is wrapGreedy with a word wider than room broken across lines. A rune
+// wider than room, which needs a room of one cell, ends the breaking of its word:
+// the rest stays on one line, which boxRow cuts.
+func wrapWhole(text string, room int) []string {
+	room = max(room, 1)
+	var lines []string
+	for _, line := range wrapGreedy(text, room) {
+		for Cells(line) > room {
+			head := cutCells(line, room)
+			if head == "" {
+				break // a rune wider than the room
+			}
+			lines = append(lines, head)
+			line = strings.TrimPrefix(line, head)
+		}
+		lines = append(lines, line)
+	}
+	return lines
 }
 
 // wrapGreedy breaks text into lines of at most room cells at its spaces, as many

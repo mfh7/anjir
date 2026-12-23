@@ -581,3 +581,33 @@ func TestNeedsBoxColor(t *testing.T) {
 		}
 	}
 }
+
+// TestDecisionRowsKeepLongWord: a word wider than the box, such as a path in the
+// question, is broken across rows in the wide and the narrow form, never cut.
+func TestDecisionRowsKeepLongWord(t *testing.T) {
+	path := "/work/" + strings.Repeat("abcdefghi/", 20) + "end"
+	line := "D-7 read " + path + " first?"
+	for name, rows := range map[string][]row{
+		"wide":   needsDecisionRows(line, time.Time{}, 100, 7, time.Time{}),
+		"narrow": narrowNeedsDecisionRows(line, time.Time{}, 60, time.Time{}),
+	} {
+		var text strings.Builder
+		for _, r := range rows[1 : len(rows)-1] { // without the head and the answer row
+			text.WriteString(strings.TrimSpace(strings.Trim(plainText(r.parts), "│")))
+		}
+		if got := text.String(); !strings.Contains(got, path) || !strings.HasSuffix(got, "first?") {
+			t.Errorf("%s: question rows hold %q, want the whole path and the words after it", name, got)
+		}
+	}
+}
+
+// TestWrapWholeWideRune: a two-cell rune ends the breaking of its word only in a
+// room of one cell; in a room of two cells the whole word is kept.
+func TestWrapWholeWideRune(t *testing.T) {
+	if got, want := wrapWhole("🐕abc d", 1), []string{"🐕abc", "d"}; !slices.Equal(got, want) {
+		t.Errorf("room 1: %q, want %q", got, want)
+	}
+	if got, want := wrapWhole("🐕abc d", 2), []string{"🐕", "ab", "c", "d"}; !slices.Equal(got, want) {
+		t.Errorf("room 2: %q, want %q", got, want)
+	}
+}
