@@ -33,14 +33,34 @@ func (a *App) reaper(hc *herdr.Owned) flow.Reaper {
 }
 
 // reapOrphans stops, before their scratch folders go, the orphans of the tasks
-// ids (ppid 1, naming the scratch folder or worktree), whether the scratch
+// ids (ppid 1 naming the scratch folder or worktree in their command line, or
+// standing in that folder with a mark in their tree), whether the scratch
 // folder is still there: after a crash the next clean reaps by marks with no
-// folder. What it did and each failure are lines on stderr; they never fail
-// the close or the clean.
+// folder. With more than one task one joint plan comes first: when it finds
+// nothing to stop, the folders are not read again for each task. A failure never
+// fails the close or the clean.
 func (a *App) reapOrphans(l *ledger.Ledger, repo string, ids []string) {
 	rp := a.reaper(nil)
 	if rp == nil {
 		return
+	}
+	if len(ids) > 1 {
+		var all []string
+		var notes [][]error
+		for _, id := range ids {
+			_, worktree, _, reqErr := l.TaskRequest(id)
+			marks, warn := flow.ReapMarks(repo, id, worktree)
+			all = append(all, marks...)
+			notes = append(notes, []error{reqErr, warn})
+		}
+		targets, err := flow.PlanReap(context.Background(), rp, "", all)
+		if len(targets) == 0 && (err == nil || reap.OnlyLeftAlone(err)) {
+			for i, id := range ids {
+				a.reapNote(id, notes[i]...)
+			}
+			a.reapNote("", err)
+			return
+		}
 	}
 	for _, id := range ids {
 		// An unreadable worktree still reaps the orphans of the scratch folder.
@@ -76,12 +96,16 @@ func (a *App) stopPlans(rp flow.Reaper, closed []string, owner map[string]string
 	}
 }
 
-// reapNote prints each of errs of task id on stderr, one line each: a failed
-// plan (flow.PlanReap) and what the stop did (flow.StopReap).
+// reapNote prints each of errs on stderr, one line each, starting with id
+// when there is one; a plan over all tasks has none.
 func (a *App) reapNote(id string, errs ...error) {
+	prefix := "anjir2: "
+	if id != "" {
+		prefix = "anjir2: " + id + ": "
+	}
 	for _, e := range errs {
 		if e != nil {
-			fmt.Fprintln(a.stderr(), strings.ReplaceAll("anjir2: "+id+": "+e.Error(), "\n", "\nanjir2: "+id+": "))
+			fmt.Fprintln(a.stderr(), strings.ReplaceAll(prefix+e.Error(), "\n", "\n"+prefix))
 		}
 	}
 }

@@ -1,7 +1,7 @@
-// Package reap stops the processes a stopped task leaves running: the process
-// tree of its pane and the orphans whose command line names the task's scratch
-// folder or worktree. It is the one package that signals them; proc, which it
-// reads, stays read-only. It imports proc and the standard library only.
+// Package reap stops a stopped task's processes: its pane's tree, the orphans
+// whose command line names its scratch folder or worktree, and ppid-1 trees
+// standing at or below that folder whose own tree names it. It signals them;
+// proc, which it reads, stays read-only. It imports proc and the standard library only.
 package reap
 
 import (
@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -26,11 +27,13 @@ const (
 	Kill
 )
 
-// Ops are the seams of Stop: the process list, the signal and the clock.
+// Ops are the seams of reap: the list, working folders, signal and clock.
 type Ops struct {
 	List   func(ctx context.Context) ([]proc.Proc, error)
 	Signal func(pid int, s Sig) error
 	Sleep  func(ctx context.Context, d time.Duration) error
+	// Cwd reads working folders; nil reads none.
+	Cwd func(ctx context.Context, pids []int) (map[int]string, error)
 	// Now is the clock of the grace deadline; nil means time.Now.
 	Now func() time.Time
 	// Grace is how long Stop waits after Term; zero means 5 s. Poll is how
@@ -60,13 +63,41 @@ func (r Report) Line() string {
 	return line
 }
 
-// Plan returns the processes to stop, in pid order: each root, every process
-// whose parent is init (ppid 1) and whose command line names one of marks as a
-// whole path, and every process below one of those. It never returns pid 1 or
-// lower, self, or an ancestor of self, and the walk down a tree stops at each
-// of them: the tree of init or of an ancestor of self holds unrelated
-// processes.
+// LeftAlone names ppid-1 processes at or below a mark's folder whose tree names
+// no mark; Command is cut to 80 runes and Cwd is the folder.
+type LeftAlone struct {
+	Procs []proc.Proc
+}
+
+// Error names each process by pid, cut command and folder.
+func (e *LeftAlone) Error() string {
+	lines := make([]string, len(e.Procs))
+	for i, p := range e.Procs {
+		lines[i] = fmt.Sprintf("pid %d left alone: %q in %s names no mark in its tree", p.PID, p.Command, p.Cwd)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// OnlyLeftAlone reports whether err unwraps to a *LeftAlone; a join gives false.
+func OnlyLeftAlone(err error) bool {
+	for ; err != nil; err = errors.Unwrap(err) {
+		if _, ok := err.(*LeftAlone); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// Plan returns the processes to stop, in pid order: each root, every ppid-1
+// process whose command line names a mark or whose folder is at or below one
+// with a mark in its tree, and every process below them. Pid 1, self and an
+// ancestor of self stay excluded, also inside a folder-rooted tree.
 func Plan(all []proc.Proc, roots []int, marks []string, self int) []proc.Proc {
+	picked, _ := plan(all, roots, marks, self)
+	return picked
+}
+
+func plan(all []proc.Proc, roots []int, marks []string, self int) ([]proc.Proc, []proc.Proc) {
 	byPID := make(map[int]proc.Proc, len(all))
 	children := make(map[int][]int, len(all))
 	for _, p := range all {
@@ -83,9 +114,19 @@ func Plan(all []proc.Proc, roots []int, marks []string, self int) []proc.Proc {
 		pid = p.PPID
 	}
 	queue := append([]int(nil), roots...)
+	var left []proc.Proc
 	for _, p := range all {
-		if p.PPID == 1 && namesAny(p.Command, marks) {
+		if p.PPID != 1 {
+			continue
+		}
+		in := p.Cwd != "" && atOrBelowAny(p.Cwd, marks)
+		switch {
+		case namesAny(p.Command, marks), in && treeNamesAny(p, all, skip, marks):
 			queue = append(queue, p.PID)
+		case in && p.PID > 1 && !skip[p.PID] && !slices.Contains(roots, p.PID):
+			cmd := []rune(p.Command)
+			p.Command = string(cmd[:min(len(cmd), 80)])
+			left = append(left, p)
 		}
 	}
 	picked := map[int]proc.Proc{}
@@ -104,7 +145,22 @@ func Plan(all []proc.Proc, roots []int, marks []string, self int) []proc.Proc {
 		out = append(out, p)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].PID < out[j].PID })
-	return out
+	return out, left
+}
+
+// treeNamesAny reports whether a pickable descendant of p names a mark.
+func treeNamesAny(p proc.Proc, all []proc.Proc, skip map[int]bool, marks []string) bool {
+	return slices.ContainsFunc(proc.Descendants(all, p.PID), func(d proc.Proc) bool {
+		return d.PID > 1 && !skip[d.PID] && namesAny(d.Command, marks)
+	})
+}
+
+// atOrBelowAny reports whether cwd is a mark or below one, on path boundaries.
+func atOrBelowAny(cwd string, marks []string) bool {
+	return slices.ContainsFunc(marks, func(m string) bool {
+		m = strings.TrimRight(m, "/")
+		return filepath.IsAbs(m) && (cwd == m || strings.HasPrefix(cwd, m+"/"))
+	})
 }
 
 // namesAny reports whether command names one of marks as a whole path: the
@@ -243,10 +299,9 @@ type Reaper struct {
 // test sets it and waits a fraction of a second, not a real 5 s.
 var PaneBound = 5 * time.Second
 
-// Plan lists the processes once and returns Plan's targets for the pane's
-// root and marks. The pane read runs on its own short bound (PaneBound): when
-// it fails or times out, the marks are still planned and the failure is
-// returned with them; a failed list plans nothing.
+// Plan lists once, reads the ppid-1 working folders when marks are given, and
+// returns Plan's targets for the pane's root and marks. Failed reads and
+// LeftAlone entries are warnings; the command-line plan stands.
 func (rp *Reaper) Plan(ctx context.Context, pane string, marks []string) ([]proc.Proc, error) {
 	var roots []int
 	var paneErr error
@@ -264,7 +319,35 @@ func (rp *Reaper) Plan(ctx context.Context, pane string, marks []string) ([]proc
 	if err != nil {
 		return nil, errors.Join(paneErr, fmt.Errorf("list processes: %w", err))
 	}
-	return Plan(all, roots, marks, rp.Self), paneErr
+	cwds := map[int]string{}
+	var cwdErr error
+	if len(marks) > 0 && rp.Ops.Cwd != nil {
+		var pids []int
+		for _, p := range all {
+			if p.PPID == 1 {
+				pids = append(pids, p.PID)
+			}
+		}
+		if cwds, cwdErr = rp.Ops.Cwd(ctx, pids); cwdErr != nil {
+			cwds, cwdErr = nil, fmt.Errorf("cwd: %w", cwdErr)
+		}
+	}
+	all = slices.Clone(all)
+	for i := range all {
+		all[i].Cwd = ""
+		if all[i].PPID == 1 {
+			all[i].Cwd = cwds[all[i].PID]
+		}
+	}
+	targets, left := plan(all, roots, marks, rp.Self)
+	errs := slices.DeleteFunc([]error{paneErr, cwdErr}, func(e error) bool { return e == nil })
+	if len(left) > 0 {
+		errs = append(errs, &LeftAlone{Procs: left})
+	}
+	if len(errs) == 1 {
+		return targets, errs[0]
+	}
+	return targets, errors.Join(errs...)
 }
 
 // Stop runs Stop with the reaper's Ops.
@@ -272,11 +355,14 @@ func (rp *Reaper) Stop(ctx context.Context, targets []proc.Proc) (Report, error)
 	return Stop(ctx, targets, rp.Ops)
 }
 
-// Real returns the Ops of the machine: one ps call per list, the platform's
-// signal (signal_unix.go) and a sleep that a done ctx ends.
+// Real returns the Ops of the machine: one ps call per list, proc.Cwds for
+// working folders, the platform's signal (signal_unix.go) and a ctx-bound sleep.
 func Real() Ops {
 	return Ops{
-		List:   func(ctx context.Context) ([]proc.Proc, error) { return proc.List(ctx, proc.ExecRunner) },
+		List: func(ctx context.Context) ([]proc.Proc, error) { return proc.List(ctx, proc.ExecRunner) },
+		Cwd: func(ctx context.Context, pids []int) (map[int]string, error) {
+			return proc.Cwds(ctx, proc.ExecRunner, pids)
+		},
 		Signal: signal,
 		Sleep: func(ctx context.Context, d time.Duration) error {
 			t := time.NewTimer(d)

@@ -3,6 +3,7 @@ package reap
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"syscall"
@@ -355,5 +356,120 @@ func TestReaperPaneReadTimesOutButMarksReap(t *testing.T) {
 	}
 	if !reflect.DeepEqual(pidsOf(got), []int{50}) {
 		t.Errorf("Plan = %v, %v; want the orphan mark [50]", pidsOf(got), err)
+	}
+}
+
+func procAt(pid, ppid int, cmd, cwd string) proc.Proc {
+	return proc.Proc{PID: pid, PPID: ppid, Command: cmd, Cwd: cwd}
+}
+
+// TestPlanPicksTreeByWorkingFolder: a ppid-1 process at or below a mark is a
+// root only when its tree names a mark, on a path boundary, with OrbStack,
+// other ppids, self, ancestors and missing folders out.
+func TestPlanPicksTreeByWorkingFolder(t *testing.T) {
+	mark := "/scratch/anjir2-k/T-10"
+	rows := []struct {
+		name  string
+		all   []proc.Proc
+		roots []int
+		marks []string
+		self  int
+		want  []int
+	}{
+		{name: "npm node tree", all: []proc.Proc{procAt(100, 1, "npm exec ui5 serve --config ui5-mock.yaml --port 43827", mark), procAt(101, 100, "node "+mark+"/node_modules/@ui5/cli/ui5.cjs serve", "")}, marks: []string{mark}, want: []int{100, 101}},
+		{name: "qunit four levels", all: []proc.Proc{procAt(200, 1, "bash qunit-headless.sh", mark), procAt(201, 200, "node qunit-headless.js", ""), procAt(202, 201, "npm exec qunit", ""), procAt(203, 202, "node "+mark+"/node_modules/qunit/bin/qunit.js", "")}, marks: []string{mark}, want: []int{200, 201, 202, 203}},
+		{name: "folder below the mark", all: []proc.Proc{procAt(250, 1, "npm exec ui5 serve", mark+"/app"), procAt(251, 250, "node "+mark+"/ui5.cjs", "")}, marks: []string{mark}, want: []int{250, 251}},
+		{name: "orbstack", all: []proc.Proc{procAt(300, 1, "OrbStack Helper", "/wt/t-2"), procAt(301, 300, "orbstack-helper --serve", "")}, marks: []string{mark, "/wt/t-2"}},
+		{name: "prefix folder", all: []proc.Proc{procAt(400, 1, "npm exec ui5 serve", mark+"1"), procAt(401, 400, "node "+mark+"/ui5.cjs", "")}, marks: []string{mark}},
+		{name: "ppid not one", all: []proc.Proc{procAt(500, 5, "npm exec ui5 serve", mark), procAt(501, 500, "node "+mark+"/ui5.cjs", "")}, marks: []string{mark}},
+		{name: "self and ancestor in tree", all: []proc.Proc{procAt(600, 1, "npm exec ui5 serve", mark), procAt(601, 600, "zsh", ""), procAt(602, 601, "anjir2 run", ""), procAt(603, 602, "sleep 60", ""), procAt(604, 600, "node "+mark+"/ui5.cjs", "")}, marks: []string{mark}, self: 602},
+		{name: "no cwd entry", all: []proc.Proc{procAt(700, 1, "npm exec ui5 serve", ""), procAt(701, 700, "node "+mark+"/ui5.cjs", "")}, marks: []string{mark}},
+		{name: "pane root in mark folder", all: []proc.Proc{procAt(800, 1, "zsh", mark), procAt(801, 800, "sleep 60", "")}, roots: []int{800}, marks: []string{mark}, want: []int{800, 801}},
+	}
+	for _, tc := range rows {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := pidsOf(Plan(tc.all, tc.roots, tc.marks, tc.self)); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("Plan = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestReaperReportsWhatItLeavesAlone: ppid-1 processes standing at or below a
+// mark without a mark in their tree come back as one *LeftAlone naming each.
+func TestReaperReportsWhatItLeavesAlone(t *testing.T) {
+	command := "python3 " + strings.Repeat("é", 100)
+	dir := mark + "/sub"
+	rp := &Reaper{Ops: Ops{
+		List: func(context.Context) ([]proc.Proc, error) {
+			return []proc.Proc{procAt(70, 1, command, ""), procAt(71, 70, "helper", ""), procAt(72, 1, "node app.js", "")}, nil
+		},
+		Cwd: func(_ context.Context, pids []int) (map[int]string, error) {
+			if !reflect.DeepEqual(pids, []int{70, 72}) {
+				t.Errorf("Cwd pids = %v, want [70 72]", pids)
+			}
+			return map[int]string{70: dir, 72: dir}, nil
+		},
+	}, Self: 2}
+	got, err := rp.Plan(context.Background(), "", []string{mark})
+	if len(got) != 0 {
+		t.Fatalf("Plan targets = %v, want none", pidsOf(got))
+	}
+	if _, ok := err.(*LeftAlone); !ok {
+		t.Fatalf("Plan warning = %T (%v), want the *LeftAlone itself", err, err)
+	}
+	text := err.Error()
+	for _, want := range []string{"70", string([]rune(command)[:80]), dir, "left alone", "pid 72 left alone"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("warning %q does not name %q", text, want)
+		}
+	}
+	if strings.Contains(text, strings.Repeat("é", 73)) || strings.Count(text, "left alone") != 2 {
+		t.Errorf("warning %q did not cut the command to 80 runes and list both", text)
+	}
+	if !OnlyLeftAlone(err) || !OnlyLeftAlone(fmt.Errorf("wrapped: %w", err)) {
+		t.Error("OnlyLeftAlone = false for the warning or its %w wrap, want true")
+	}
+	if OnlyLeftAlone(nil) || OnlyLeftAlone(errors.New("plain")) || OnlyLeftAlone(errors.Join(err, errors.New("next"))) {
+		t.Error("OnlyLeftAlone = true for nil, a plain error or a join, want false")
+	}
+	rp.PanePID = func(context.Context, string) (int, error) { return 70, nil }
+	got, err = rp.Plan(context.Background(), "w1:p1", []string{mark})
+	if !reflect.DeepEqual(pidsOf(got), []int{70, 71}) || err == nil || strings.Contains(err.Error(), "pid 70") || !strings.Contains(err.Error(), "pid 72") {
+		t.Errorf("Plan(pane) = %v, %v; want [70 71] and only pid 72 left alone", pidsOf(got), err)
+	}
+}
+
+// TestReaperCwdFailureKeepsCommandPlan: a failed folder read keeps the plan
+// and warning; Ops.Cwd nil plans as today; no marks skips the seam.
+func TestReaperCwdFailureKeepsCommandPlan(t *testing.T) {
+	all := []proc.Proc{procAt(50, 1, "bash "+mark+"/lane.sh", ""), procAt(51, 50, "python3 helper.py", ""), procAt(60, 1, "npm exec ui5 serve", ""), procAt(61, 60, "node "+mark+"/ui5.cjs", "")}
+	var asked []int
+	rp := &Reaper{
+		Ops: Ops{
+			List: func(context.Context) ([]proc.Proc, error) { return all, nil },
+			Cwd: func(_ context.Context, pids []int) (map[int]string, error) {
+				asked = pids
+				return nil, errors.New("lsof broke")
+			},
+		},
+		Self: 2,
+	}
+	got, err := rp.Plan(context.Background(), "", []string{mark})
+	if !reflect.DeepEqual(pidsOf(got), []int{50, 51}) || err == nil || !strings.Contains(err.Error(), "lsof broke") || OnlyLeftAlone(err) {
+		t.Errorf("Plan with failed seam = %v, %v; want the command-line targets and the failure", pidsOf(got), err)
+	}
+	if !reflect.DeepEqual(asked, []int{50, 60}) {
+		t.Errorf("Cwd pids = %v, want only ppid-1 pids [50 60]", asked)
+	}
+	rp.Ops.Cwd = nil
+	if got, err = rp.Plan(context.Background(), "", []string{mark}); err != nil || !reflect.DeepEqual(pidsOf(got), []int{50, 51}) {
+		t.Errorf("Plan with Cwd nil = %v, %v; want [50 51] and nil", pidsOf(got), err)
+	}
+	calls := 0
+	rp.Ops.Cwd = func(context.Context, []int) (map[int]string, error) { calls++; return nil, nil }
+	rp.PanePID = func(context.Context, string) (int, error) { return 50, nil }
+	if got, err = rp.Plan(context.Background(), "w1:p1", nil); err != nil || !reflect.DeepEqual(pidsOf(got), []int{50, 51}) || calls != 0 {
+		t.Errorf("Plan with no marks = %v, %v, Cwd calls %d; want [50 51], nil, 0", pidsOf(got), err, calls)
 	}
 }

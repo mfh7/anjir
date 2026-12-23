@@ -32,6 +32,7 @@ type recordReaper struct {
 	failClose     string
 	pids          map[string]int
 	stops         [][]int
+	planHook      func(pane string, marks []string) ([]proc.Proc, error)
 }
 
 func (r *recordReaper) Run(_ context.Context, args ...string) (string, error) {
@@ -60,6 +61,9 @@ func (r *recordReaper) Plan(_ context.Context, pane string, marks []string) ([]p
 		}
 	}
 	r.calls = append(r.calls, line+strings.Join(r.closed, ","))
+	if r.planHook != nil {
+		return r.planHook(pane, marks)
+	}
 	if pane == "pane-4" {
 		return []proc.Proc{{PID: r.plan(pane)}}, errors.New("pane pane-4: herdr down")
 	}
@@ -125,6 +129,8 @@ func TestCloseAndCleanReap(t *testing.T) {
 	}
 	want := []string{
 		"plan |" + marksOf(t, repo, "T-1", "/wt/t-1") + "+", "stop ",
+		// Clean's one plan for both finished tasks; T-1's folder is gone, so no "+".
+		"plan |" + marksOf(t, repo, "T-1", "/wt/t-1") + "," + marksOf(t, repo, "T-2", ""),
 		// T-1 is closed and its folder is gone; clean still reaps its marks.
 		"plan |" + marksOf(t, repo, "T-1", "/wt/t-1"), "stop ",
 		"plan |" + marksOf(t, repo, "T-2", "") + "+", "stop ",
@@ -262,5 +268,109 @@ func TestCloseReapMarkEscapeIsAWarning(t *testing.T) {
 		if strings.Contains(call, out) {
 			t.Errorf("plan = %q, want no mark under %s", call, out)
 		}
+	}
+}
+
+// TestCleanPlansOnceWhenNothingIsLeft: clean plans once for three finished
+// tasks and prints the joint warning once when nothing is left; a target or a
+// failed joint plan goes on per task as today.
+func TestCleanPlansOnceWhenNothingIsLeft(t *testing.T) {
+	testenv.TempDir(t)
+	rows := []struct {
+		name       string
+		plan       func(call int, marks []string) ([]proc.Proc, error)
+		wantPer    []string // calls after the joint plan: "plan T-1", "stop "
+		wantStderr []string // stderr lines other than the T-2 marks warning prefix
+	}{
+		{name: "nothing left", plan: func(int, []string) ([]proc.Proc, error) { return nil, nil }},
+		{name: "left alone", plan: func(_ int, m []string) ([]proc.Proc, error) {
+			return nil, &reap.LeftAlone{Procs: []proc.Proc{{PID: 77, Command: "python3 -m http.server", Cwd: m[0]}, {PID: 78, Command: "node helper.js", Cwd: m[0]}}}
+		}, wantStderr: []string{`anjir2: reap: pid 77 left alone: "python3 -m http.server" in `, `anjir2: pid 78 left alone: "node helper.js" in `}},
+		{name: "with a target", plan: func(int, []string) ([]proc.Proc, error) { return []proc.Proc{{PID: 42}}, nil }, wantPer: []string{"plan T-1", "stop ", "plan T-2", "stop ", "plan T-3", "stop "}, wantStderr: []string{
+			"anjir2: T-1: reap: stopped 1 process (pids 42)", "anjir2: T-2: reap: stopped 1 process (pids 42)", "anjir2: T-3: reap: stopped 1 process (pids 42)"}},
+		{name: "failed joint plan", plan: func(call int, _ []string) ([]proc.Proc, error) {
+			if call == 1 {
+				return nil, errors.New("lsof broke")
+			}
+			if call == 3 {
+				return []proc.Proc{{PID: 55}}, nil
+			}
+			return nil, nil
+		}, wantPer: []string{"plan T-1", "plan T-2", "stop ", "plan T-3"}, wantStderr: []string{"anjir2: T-2: reap: stopped 1 process (pids 55)"}},
+	}
+	for _, tc := range rows {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := sessionLedger(t, nil)
+			dir, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			wt, out := filepath.Join(dir, "worktrees", "T-2"), filepath.Join(dir, "unrelated")
+			if err := errors.Join(os.MkdirAll(filepath.Dir(wt), 0o700), os.MkdirAll(out, 0o700), os.Symlink(out, wt)); err != nil {
+				t.Fatal(err)
+			}
+			withLedger(t, repo, func(l *ledger.Ledger) {
+				for range 3 {
+					id := stoppedTask(t, l, "done")
+					if err := l.SetStatus(id, "done"); err != nil {
+						t.Fatal(err)
+					}
+					if _, err := scratch.Create(repo, id); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := l.SetTaskRequest("T-2", "{}", wt); err != nil {
+					t.Fatal(err)
+				}
+			})
+			wts := map[string]string{"T-1": "", "T-2": wt, "T-3": ""}
+			markOf := func(id string) string {
+				marks, _ := flow.ReapMarks(repo, id, wts[id])
+				return strings.Join(marks, ",")
+			}
+			want := []string{"plan |" + markOf("T-1") + "," + markOf("T-2") + "," + markOf("T-3") + "+"}
+			for _, e := range tc.wantPer {
+				if id, ok := strings.CutPrefix(e, "plan "); ok {
+					want = append(want, "plan |"+markOf(id)+"+")
+				} else {
+					want = append(want, e)
+				}
+			}
+			calls := 0
+			r := &recordReaper{planHook: func(_ string, marks []string) ([]proc.Proc, error) {
+				calls++
+				return tc.plan(calls, marks)
+			}}
+			var stderr bytes.Buffer
+			a := New(Opts{Reap: r, Herdr: r, Stderr: &stderr})
+			if _, err := a.Clean(context.Background(), repo, ""); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(r.calls, want) {
+				t.Errorf("reaper calls = %q, want %q", r.calls, want)
+			}
+			var marksWarn, rest []string
+			for _, ln := range strings.Split(strings.TrimSpace(stderr.String()), "\n") {
+				if strings.HasPrefix(ln, "anjir2: T-2: reap: mark ") {
+					marksWarn = append(marksWarn, ln)
+				} else if ln != "" {
+					rest = append(rest, ln)
+				}
+			}
+			if len(marksWarn) != 1 || !strings.Contains(marksWarn[0], out) {
+				t.Errorf("stderr = %q, want one T-2 marks warning naming %s", stderr.String(), out)
+			}
+			if len(rest) != len(tc.wantStderr) {
+				t.Fatalf("stderr lines = %q, want %q", rest, tc.wantStderr)
+			}
+			for i, prefix := range tc.wantStderr {
+				if !strings.HasPrefix(rest[i], prefix) {
+					t.Errorf("stderr line %d = %q, want it to start with %q", i+1, rest[i], prefix)
+				}
+			}
+			if strings.Contains(stderr.String(), "lsof broke") {
+				t.Errorf("stderr = %q, must not print the failed joint plan", stderr.String())
+			}
+		})
 	}
 }

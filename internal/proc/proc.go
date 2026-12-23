@@ -1,6 +1,6 @@
-// Package proc lists the processes of the machine with one `ps` call and
-// builds the process tree in Go. It is read-only: it never signals a process.
-// It imports the standard library only.
+// Package proc lists the processes of the machine with one `ps` call, builds
+// the process tree in Go, and reads the working folder of a process. It is
+// read-only: it never signals a process. It imports the standard library only.
 package proc
 
 import (
@@ -15,12 +15,13 @@ import (
 
 // Proc is one process as ps reports it. CPU is the CPU time the process has
 // used, and Elapsed is the time since it started. Command is the whole command
-// line, spaces kept.
+// line, spaces kept. Cwd is its working folder, empty unless Cwds filled it.
 type Proc struct {
 	PID, PPID int
 	CPU       time.Duration
 	Elapsed   time.Duration
 	Command   string
+	Cwd       string
 }
 
 // psFormat is the single ps call List makes: pid, ppid, cpu time, elapsed
