@@ -26,9 +26,9 @@ const CloseBound = 10 * time.Second
 // close or list is a short wait, not a real one.
 var closeReapBound = func() (close, reap time.Duration) { return CloseBound, ReapBound }
 
-// Reaper stops what a stopped task leaves running (*reap.Reaper): Plan reads
-// the targets before the pane closes, Stop signals them after, and Left looks
-// once more after the stop.
+// Reaper stops what an ended task leaves running (*reap.Reaper): Plan reads
+// the targets before the pane closes or the good end removes the worktree,
+// Stop signals them after, and Left looks once more after the stop.
 type Reaper interface {
 	Plan(ctx context.Context, pane string, marks []string) ([]proc.Proc, error)
 	Stop(ctx context.Context, targets []proc.Proc) (reap.Report, error)

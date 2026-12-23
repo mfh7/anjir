@@ -204,9 +204,12 @@ func (t *taskState) applyWrite(ctx context.Context, d Deps, start applyStart, he
 }
 
 // finishApplied ends an applied task: it removes the worktree and the branch
-// unless the worktree is already gone, sets the status done and removes the
-// scratch folder. A cleanup failure stops the task with the joined error.
+// unless the worktree is already gone, plans and stops what the task left
+// running and records the result as one watchdog line, sets the status done
+// and removes the scratch folder. A cleanup failure stops the task with the
+// joined error; a reap result never changes the end.
 func (t *taskState) finishApplied(ctx context.Context, d Deps) error {
+	p := d.planEnd(ctx, t.repo, t.id, t.dir, "")
 	var cleanupErr error
 	if _, err := os.Stat(t.dir); os.IsNotExist(err) {
 		t.dir = "" // gone; finalize must not claim it is kept
@@ -215,6 +218,7 @@ func (t *taskState) finishApplied(ctx context.Context, d Deps) error {
 	} else {
 		t.dir = "" // gone; finalize must not claim it is kept
 	}
+	_ = d.reapEnd(ctx, t.id, p)
 	if err := d.Ledger.SetStatus(t.id, "done"); err != nil {
 		cleanupErr = errors.Join(cleanupErr, outside(fmt.Errorf("set status done: %w", err)))
 	}

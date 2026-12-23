@@ -127,6 +127,8 @@ func (t *taskState) runSpec(ctx context.Context, d Deps) (string, error) {
 	if err := d.Ledger.SetStatus(t.id, "done"); err != nil {
 		return t.id, t.fail(ctx, d, fmt.Sprintf("set status done: %v", err), err)
 	}
+	p := d.planEnd(ctx, t.repo, t.id, t.dir, "")
+	_ = d.reapEnd(ctx, t.id, p)
 	d.removeScratch(t.repo, t.id)
 	return t.id, nil
 }

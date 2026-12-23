@@ -221,10 +221,17 @@ func (t *taskState) landStage(ctx context.Context, d Deps) error {
 }
 
 // finishLanded removes the worktree and its named branch, closes the pane when
-// it may be closed, ends the task done and removes the scratch folder. The
-// branch cleanup runs even when the worktree directory is already gone, so a
-// branch left by a crash is removed too.
+// it may be closed, ends the task done and removes the scratch folder. It
+// plans by its marks before the worktree goes, stops the targets after the
+// pane close, looks again and records the result as one watchdog line; that
+// never fails the end. The branch cleanup runs even when the worktree
+// directory is already gone, so a branch left by a crash is removed too.
 func (t *taskState) finishLanded(ctx context.Context, d Deps) error {
+	pane := t.pane
+	if d.KeepPanes {
+		pane = ""
+	}
+	p := d.planEnd(ctx, t.repo, t.id, t.dir, pane)
 	var cleanup error
 	if t.dir != "" || t.branch != "" {
 		if err := d.Git.RemoveWorktree(t.repo, t.dir, t.branch); err != nil {
@@ -238,10 +245,14 @@ func (t *taskState) finishLanded(ctx context.Context, d Deps) error {
 	if t.pane != "" && !d.KeepPanes {
 		if err := d.Herdr.ClosePane(ctx, t.pane); err != nil {
 			cleanup = errors.Join(cleanup, outside(fmt.Errorf("close pane: %w", err)))
+			// The close failed, so finalize plans the open pane by itself; here
+			// the first plan's marks are kept, since t.dir is already gone.
+			p.targets, p.planErr = PlanReap(context.WithoutCancel(ctx), d.Reap, "", p.marks)
 		} else {
 			t.pane = ""
 		}
 	}
+	_ = d.reapEnd(ctx, t.id, p)
 	if err := d.Ledger.SetStatus(t.id, "done"); err != nil {
 		cleanup = errors.Join(cleanup, outside(fmt.Errorf("set status done: %w", err)))
 	}

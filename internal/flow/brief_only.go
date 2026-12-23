@@ -13,7 +13,9 @@ const BriefOnlyClose = "brief only: the brief round did not block; no writer sta
 
 // endBriefOnly ends a brief-only task after its brief round: the task closes
 // with BriefOnlyClose first, then the worktree, branch and scratch folder go.
-// A blocking round never gets here: it stopped the task with its gaps.
+// It plans by its marks before RemoveWorktree and records one watchdog line
+// after it, even when the removal fails; that line never changes the close. A
+// blocking round never gets here: it stopped the task with its gaps.
 func (t *taskState) endBriefOnly(ctx context.Context, d Deps) error {
 	// The task is still in its brief round's status, which the ledger's
 	// CloseTask refuses, so the close event and the status are written here.
@@ -37,9 +39,12 @@ func (t *taskState) endBriefOnly(ctx context.Context, d Deps) error {
 	}
 	// The task is closed: a failed removal keeps that status (finalize would
 	// set it to stopped) and names the tree left behind.
-	if err := d.Git.RemoveWorktree(t.repo, t.dir, t.branch); err != nil {
-		_ = d.Ledger.AddEvent(t.id, "watchdog", fmt.Sprintf("warning: worktree %s not removed after the brief-only close: %v", t.dir, err))
-		return fmt.Errorf("task %s closed, worktree %s not removed: %w", t.id, t.dir, err)
+	p := d.planEnd(ctx, t.repo, t.id, t.dir, "")
+	removeErr := d.Git.RemoveWorktree(t.repo, t.dir, t.branch)
+	_ = d.reapEnd(ctx, t.id, p)
+	if removeErr != nil {
+		_ = d.Ledger.AddEvent(t.id, "watchdog", fmt.Sprintf("warning: worktree %s not removed after the brief-only close: %v", t.dir, removeErr))
+		return fmt.Errorf("task %s closed, worktree %s not removed: %w", t.id, t.dir, removeErr)
 	}
 	t.dir = ""
 	d.removeScratch(t.repo, t.id)

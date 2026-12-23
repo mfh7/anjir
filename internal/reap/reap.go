@@ -1,4 +1,4 @@
-// Package reap stops a stopped task's processes: its pane's tree, the orphans
+// Package reap stops an ended task's processes: its pane's tree, the orphans
 // whose command line names its scratch folder or worktree, and ppid-1 trees
 // standing at or below that folder whose own tree names it. It signals them;
 // proc, which it reads, stays read-only. It imports proc and the standard library only.

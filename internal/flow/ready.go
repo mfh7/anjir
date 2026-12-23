@@ -9,7 +9,10 @@ import (
 
 // readyStage ends a task at the ready stage instead of landing: an apply-mode
 // task waits for a clean checkout, a held squash task for continue. The
-// worktree, the branch and the scratch folder are kept.
+// worktree, the branch and the scratch folder are kept. When it closes the
+// pane, it plans and stops what the task left running and records the result
+// as one watchdog line before the ready event; under KeepPanes it does none of
+// that.
 func (t *taskState) readyStage(ctx context.Context, d Deps, held bool) error {
 	// A held task always takes the squash checkout guard.
 	gd := d
@@ -39,10 +42,12 @@ func (t *taskState) readyStage(ctx context.Context, d Deps, held bool) error {
 			return t.fail(ctx, d, fmt.Sprintf("record diffstat: %v", err), outside(err))
 		}
 		if t.pane != "" && !d.KeepPanes {
+			p := d.planEnd(ctx, t.repo, t.id, t.dir, t.pane)
 			if err := d.Herdr.ClosePane(ctx, t.pane); err != nil {
 				return t.fail(ctx, d, fmt.Sprintf("cleanup after ready failed: %v", err), outside(err))
 			}
 			t.pane = ""
+			_ = d.reapEnd(ctx, t.id, p)
 		}
 		if err := t.noter(d)("merge", line); err != nil {
 			return err
