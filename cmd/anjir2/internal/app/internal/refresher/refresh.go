@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/mfh7/anjir/v2/internal/ctxmeter"
@@ -52,8 +53,8 @@ type Clock interface {
 }
 
 // Seats names the ledger settings that hold the seat panes, the seats that
-// fill the manager and architect roles, and the seat and user languages of the
-// repository.
+// fill the manager and architect roles, the seat and user languages of the
+// repository, and its path.
 type Seats struct {
 	Manager       string // the setting that names the manager pane, e.g. manager.pane
 	Architect     string // the setting that names the architect pane
@@ -61,6 +62,7 @@ type Seats struct {
 	ArchitectRole string // the seat that fills the architect role; empty means architect
 	Language      string // the language of the seats, e.g. English
 	User          string // the user's language, e.g. Indonesian; empty = the manager names it from its handoff
+	Repo          string // the absolute path of the repository, named in the wrap request; empty = not named
 }
 
 // roleFor returns the seat that fills the role of the named seat: the manager
@@ -381,7 +383,11 @@ func (r *Refresher) afterWrapText(ctx context.Context, s refreshSeat, st seatSta
 		return err
 	}
 	pct := int(math.Floor(res.Percent))
-	if err := r.panes.Deliver(ctx, s.pane, wrapText(s.name, pct, res.Window, res.Source)); err != nil {
+	text := wrapText(s.name, pct, res.Window, res.Source)
+	if repo := r.seats.Repo; repo != "" {
+		text = strings.Replace(text, wrapWhere, fmt.Sprintf("Run it in %s, not in another repository: anjir2 looks for the handoff in %s.", repo, repo), 1)
+	}
+	if err := r.panes.Deliver(ctx, s.pane, text); err != nil {
 		return fmt.Errorf("refresh %s seat: wrap request: %w", s.name, err)
 	}
 	if err := r.ledger.SetSetting(wrapTypedKey(s.name), since); err != nil {
@@ -652,10 +658,14 @@ func cutModelID(model string) string {
 	return string(r[:maxSourceModelRunes]) + "..."
 }
 
+// wrapWhere is the sentence of wrapText that says where to run the command when
+// the path of the repository is not known.
+const wrapWhere = "Run it in the directory this session was started in, not in another repository: anjir2 waits for the handoff in this one only."
+
 // wrapText is the wrap request, with the percent of the context, the window it
 // is measured against and where that window came from.
 func wrapText(seat string, pct int, window int, source string) string {
-	return fmt.Sprintf("anjir2: your context is at %d%% of the %s %s window (%s). Write your handoff now: pipe it to `anjir2 handoff write --seat %s` (the goal, the state of the work, the decisions still open, the next steps; at most about 150 lines). Run it in the directory this session was started in, not in another repository: anjir2 waits for the handoff in this one only. Then end your turn with one line in this session, in the language you write in it: anjir2 clears this session in about 2 minutes, and text typed into this input line and left unsent keeps it. Do nothing else. anjir2 clears this session 2 minutes after the handoff is stored.", pct, windowToken(window), seat, source, seat)
+	return fmt.Sprintf("anjir2: your context is at %d%% of the %s %s window (%s). Write your handoff now: pipe it to `anjir2 handoff write --seat %s` (the goal, the state of the work, the decisions still open, the next steps; at most about 150 lines). "+wrapWhere+" Then end your turn with one line in this session, in the language you write in it: anjir2 clears this session in about 2 minutes, and text typed into this input line and left unsent keeps it. Do nothing else. anjir2 clears this session 2 minutes after the handoff is stored.", pct, windowToken(window), seat, source, seat)
 }
 
 // windowToken is a context window as the wrap text shows it: 1M, 128k, or the

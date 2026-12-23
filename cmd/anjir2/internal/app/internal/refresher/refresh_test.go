@@ -384,6 +384,24 @@ func TestRefreshWrapTextExact(t *testing.T) {
 	}
 }
 
+// TestRefreshWrapNamesRepo: with the repository's path set, the wrap request
+// names it in place of the directory the session was started in.
+func TestRefreshWrapNamesRepo(t *testing.T) {
+	g := newRefreshRig(t)
+	g.r.seats.Repo = "/work/100% mine"
+	g.must(g.tick())
+	g.after(refreshIdleFor)
+	g.must(g.tick())
+	g.grace()
+	const old = "Run it in the directory this session was started in, not in another repository: anjir2 waits for the handoff in this one only."
+	const named = "Run it in /work/100% mine, not in another repository: anjir2 looks for the handoff in /work/100% mine."
+	want := strings.Replace(wrapText("manager", 30, 1000000, "the models table"), old, named, 1)
+	if !strings.Contains(want, named) {
+		t.Fatalf("wrapText does not hold the sentence %q", old)
+	}
+	g.requireSent("m1", want)
+}
+
 // TestRefreshFullPath proves normal -> wrap request -> /clear -> confirmed,
 // with the exact texts and the state values at each step.
 func TestRefreshFullPath(t *testing.T) {

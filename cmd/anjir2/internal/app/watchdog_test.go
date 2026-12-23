@@ -18,6 +18,7 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/refresher"
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/ctxmeter"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 	"github.com/mfh7/anjir/v2/internal/watchdogstate"
 )
@@ -577,14 +578,56 @@ func TestRefresherSeatsFromProject(t *testing.T) {
 		"[seats.alt-architect]\nposition = \"A\"\nduties = \"d\"\ndoes = \"write\"\n"+
 		"[roles]\nmanager = \"alt-manager\"\narchitect = \"alt-architect\"\n"+
 		"[language]\nseats = \"English\"\nuser = \"Indonesian\"\n")
-	want := refresher.Seats{Manager: managerPaneKey, Architect: architectPaneKey, ManagerRole: "alt-manager", ArchitectRole: "alt-architect", Language: "English", User: "Indonesian"}
-	if got := refresherSeats(project); got != want {
+	want := refresher.Seats{Manager: managerPaneKey, Architect: architectPaneKey, ManagerRole: "alt-manager", ArchitectRole: "alt-architect", Language: "English", User: "Indonesian", Repo: "/work/project"}
+	if got := refresherSeats(project, "/work/project"); got != want {
 		t.Errorf("refresherSeats with project roles = %+v, want %+v", got, want)
 	}
 	builtin := load(t, "test_cmd = \"true\"\n")
-	want = refresher.Seats{Manager: managerPaneKey, Architect: architectPaneKey, ManagerRole: "manager", ArchitectRole: "architect", Language: "English"}
-	if got := refresherSeats(builtin); got != want {
+	want = refresher.Seats{Manager: managerPaneKey, Architect: architectPaneKey, ManagerRole: "manager", ArchitectRole: "architect", Language: "English", Repo: "/work/builtin"}
+	if got := refresherSeats(builtin, "/work/builtin"); got != want {
 		t.Errorf("refresherSeats with built-in roles = %+v, want %+v", got, want)
+	}
+}
+
+// TestWatchdogWrapNamesItsRepo: the wrap request of the refresher that the
+// watchdog loop builds names the repository the watchdog was started for.
+func TestWatchdogWrapNamesItsRepo(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	repo := literalRepo(t)
+	l, err := ledger.Open(filepath.Join(repo, ledgerPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	for k, v := range map[string]string{
+		managerPaneKey:          "mgr-pane",
+		"refresh.manager.state": "wrap-requested",
+		"refresh.manager.since": time.Now().UTC().Add(-time.Minute).Format(time.RFC3339Nano),
+	} {
+		if err := l.SetSetting(k, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	transcript, err := ctxmeter.TranscriptPath(filepath.Join(home, ".claude"), repo, "sess-mgr-pane")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(transcript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	rec := `{"type":"assistant","message":{"model":"claude-opus-5-5","usage":{"input_tokens":300000}}}` + "\n"
+	if err := os.WriteFile(transcript, []byte(rec), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runner := &m2Runner{repo: repo}
+	lp := New(Opts{Herdr: runner}).watchdogLoop(l, repo, config.Project{}, WatchdogOpts{})
+	if err := lp.Refresh.Tick(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	want := "Run it in " + repo + ", not in another repository: anjir2 looks for the handoff in " + repo + "."
+	if got := runner.typed(); len(got) != 1 || !strings.Contains(got[0], want) {
+		t.Fatalf("typed = %q, want one wrap request with %q", got, want)
 	}
 }
 
