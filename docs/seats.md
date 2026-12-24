@@ -335,7 +335,7 @@ The ceiling is advice only and has no effect on any run. Section 2.1 of
 
 ## Plugins
 
-`anjir2 install` writes the six seat skills into each harness's skill folder. Then it offers two plugins, humanizer and
+`anjir2 install` writes the seven seat skills into each harness's skill folder. Then it offers two plugins, humanizer and
 antislop, for each harness it handled:
 
 - `claude`: humanizer and antislop.

@@ -1,37 +1,86 @@
 # Changelog
 
-## Unreleased
+## v2.1.0
 
-- `anjir2 brief write` has the new `brief-writer` seat write a brief on its own lane: a new brief from a design note
-  (`--from`), or one fix round of a brief from a decision or a fix list (`--fix`, `--brief`). `--detach` runs it in
-  the background. It records no decision and starts no run, so the architect's check of the brief stays the same.
-- A `report` event keeps the whole report a writer filed instead of its first 1000 runes, so a reviewer reading
-  the task's events sees its OUTCOME line (GitHub #39). `anjir2 report` clips a report to 12000 runes plus a cut
-  marker, below the ledger's new bound of 16000 runes for a report event, so a filed report is never cut again.
-- `anjir2 continue T-n --to-branch <name>` lands a held ready task as its own commits onto one new branch created
-  from the current base, and leaves the base branch untouched; the plain continue still lands the squash commit
-  (GitHub #59).
-- `anjir2 continue T-n --onto-branch <name>` lands a held ready task's own commits onto an existing local branch by
-  a fast-forward or one merge commit, never rewriting or force-moving it; `--to-branch` keeps its own contract. On a
-  clean checkout `--dry-run` gives the refusals the branch name decides and, for a fresh landing with no dispatch
-  recorded, a missing target or a task branch with no commit past the base; a checked-out target that does not carry
-  the work yet, or a conflicting one, is refused by the real landing (GitHub #62).
-- Each seat is measured under `refresh.manager.claude-home` or `refresh.architect.claude-home` when set (empty or
-  relative falls back to `claude.home`), and a missing transcript raises one notice naming the seat, the session and
-  the searched path instead of skipping the seat quietly.
-- `anjir2 close`, `anjir2 close --cause`, `anjir2 close --landed`, the close of a superseded ticket and `anjir2 clean`
-  remove a ticket's own worktree and branch without asking, when the close's path test proves the path the
-  ledger stores as its own. A stored path that exists but fails that test is left in place with one warning;
-  when the worktrees directory itself cannot be resolved, the removal does nothing and prints nothing. A
-  removal left undone is retried by `anjir2 clean`. A stopped task keeps its worktree until it is closed
-  (GitHub #45 stage 2).
-- `anjir2 gc [--project DIR] [--closed]` lists the worktrees root by project and by task with sizes, and with
-  `--closed` removes the worktree and branch its checks prove for a done or closed ticket of this repository:
-  the path the ledger stores must pass the same path test a close uses, and the ledger record stays. It does
-  not ask in the current repository, and asks one y/N per removal for a `--project` repository. The
-  `anjir2 run` disk-floor refusal now names up to three of the largest owners of the worktrees root, and
-  points at `anjir2 gc`. A relative `worktrees_dir` is read from the current directory there, not from the
-  repository as in `anjir2 gc` (GitHub #45 stage 2).
+This release corrects a blocked brief inside the task, can hold a verified task until you land it, and runs merges as
+tasks. One manager can now serve two repositories, and you can allow or deny an agent's permission prompt from the
+command line. Some defaults changed, so read the next part before you upgrade a project that runs v2.0.0.
+
+### Upgrading from v2.0.0
+- anjir2 no longer ships a lane order for any seat. v2.0.0 had one for the doc-writer, doc-reviewer and brief-reviewer; now every seat outside the writer and reviewer roles takes its fallback lanes only from `lanes` under `[seats.<name>]` in `.anjir2/project.toml`, never from the roster. Without a lane of its own or a `lanes` list, a doc seat's run is refused, and the error says `no lanes in its [seats.<name>] table of .anjir2/project.toml`; a run whose brief-reviewer has none starts without a brief round and says so. Run `anjir2 init` again in a terminal: it asks for the lanes of each seat that has no `lanes` key and writes them.
+- The spec tier is off until you set `spec_tier = true` at the top level of `.anjir2/project.toml`. Until then `anjir2 run` refuses `--tier spec`, the `multi-session` fact and a writer seat whose `tier` is `spec`, and `continue` and `resume` refuse a stored spec task.
+- The plan phase runs on the spec seat's lane, so the plan seat takes no lane keys. `anjir2 set` now refuses `seat.plan-writer.actor` too, and a project file with `harness`, `model`, `effort` or `actor` under `[seats.plan-writer]` no longer loads. Move those keys to `[seats.spec-writer]`.
+- `anjir2 close`, `anjir2 close --cause`, `anjir2 close --landed`, the close of a superseded task and `anjir2 clean` remove the task's own worktree and branch without asking, when a path test proves that the stored path is the task's own. A stored path that exists but fails the test stays in place with one warning; when the worktrees directory itself cannot be resolved, nothing is removed or printed. `anjir2 clean` retries a removal left undone. A stopped task keeps its worktree until you close it, so save what you need from a stopped or ready task before the close (GitHub #45).
+- anjir2 stops the processes an agent leaves running, such as a development server, when its task lands, goes ready, stops or is closed. It then looks again and records the result, which `anjir2 show T-n` prints on a line that starts with `reap:`. With `keep_panes = true`, a run that stops or goes ready keeps its processes with its pane.
+- `anjir2 brief check` now requires text under `## Goal`, `## Behaviour and boundaries`, `## Scope`, `## Required tests` and `## Acceptance`, and no longer asks for `## Brief questions` or `## Gap checks`. It fails a required test that no test file holds and the brief does not declare as new, and a brief with sections whose launch line passes only a title; pass the file with `"$(cat <brief file>)"`. A test name in `## Acceptance` that no test file holds gives a warning (GitHub #63).
+- `anjir2 run`, `continue` and `resume` are refused before any agent starts when git cannot name a commit's author and committer. Set `user.name` and `user.email` with `git config`. A `--brief-only` run and a `continue --dry-run` are not refused.
+- When `base_branch` is set, a run is refused while the main checkout is on another branch or on none. Switch the checkout or change the key; apply mode, `--hold` and `--brief-only` skip the check (GitHub #42).
+- A task whose writer changed no file stops with `empty diff: the worker changed no file` and never goes ready or lands. Merge tasks are exempt (GitHub #57).
+- After two blocked brief rounds on one goal, a run that would start a third is refused. Record the question the refusal prints, and when you or a delegate have said yes, run again with `--rounds-ok D-n`; each yes works for one run (GitHub #32, #53).
+- Questions that ask for permission (quota, size, one more fix, another brief round) need lettered options. Ask with `anjir2 decision add "<question>" --open --yes-option a` and answer with `--option a`; anjir2 reads the letter and ignores the words. Quota, size and fix questions recorded earlier without options still work with a yes answer (GitHub #54).
+- Run `anjir2 install` again, because the seat skills changed and there is a seventh, `anjir2-brief-writer`. Install overwrites the skill files it marked as its own, refuses files without its marker, and never deletes anything.
+
+### How work runs
+- After a blocking verification, `anjir2 continue T-n --fix-ok D-n` gives the task one more fix and one more verification. It works once per task and needs a yes from you or a delegate (GitHub #22).
+- When a review outside anjir2, such as one on a pull request, blocks a held ready task, `anjir2 continue T-n --fix-ok D-n --findings <file>` gives the findings to a writer for one fix and one verification. If both the tests and the verification pass, the task is ready and held again (GitHub #66).
+- `anjir2 note T-n --decision D-n` gives an answered decision to the task's next review and verification. Where it differs from the task text, the decision wins (GitHub #67).
+- A `report` event keeps the whole report a writer filed; v2.0.0 kept the first 1000 characters, so a reviewer reading the task's events could miss its OUTCOME line. `anjir2 report` cuts a report at 12000 characters and adds a cut marker, which stays below the ledger's limit of 16000, so a filed report is not cut a second time (GitHub #39).
+
+### Brief round
+- When the brief round blocks, the run can correct the brief once inside the task: the brief-writer seat rewrites it from the findings, and a reviewer on another model checks it once. If that check passes, the writer starts. This needs a brief-writer lane on another model than the brief reviewer's; without one the task stops as before. The spec tier, `--brief-only` and `--merge` never correct a brief.
+- `anjir2 brief write` has the new `brief-writer` seat write a brief on its own lane: a new brief from a design note (`--from`), or one fix round of a brief from a decision or a fix list (`--fix`, `--brief`). `--detach` runs it in the background. It records no decision and starts no run, so the architect still checks the brief as before.
+- `--no-brief-round` skips the round for a one-shot change of at most 10 lines in one file. If the writer changes more, the task stops and nothing lands (GitHub #65).
+- A brief that passed its round in any earlier run is not reviewed again when you launch the same text and scope, for example after the writer's provider failed. In v2.0.0 only a `--brief-only` pass counted (GitHub #27).
+- When a provider blocks the round's lane, the round can move to the same model on another harness, if the brief-reviewer's `lanes` list one. That harness may use another account with its own quota.
+- `anjir2 show` prints how many brief rounds a goal has had blocked, and the board's `needs you` box shows the count for a task that a blocked round stopped (GitHub #32).
+- The scope warnings of `anjir2 brief check` follow declarations where v2.0.0 matched text. They cover Go, including the declarations an exact diff in the brief changes, and languages such as TypeScript, JavaScript, Python, Rust, Java and shell; other source files still get a whole-word search (GitHub #55).
+
+### Landing and merging
+- `anjir2 run --hold` keeps a verified task off the base branch in squash mode. It ends `ready` with its worktree and branch, and `anjir2 continue T-n` lands it as one squash commit; after a crash, the same command picks the landing up.
+- `apply_trigger = false` under `[land]` stops the watchdog from applying ready tasks in apply mode, so only `anjir2 continue T-n` applies them. Restart the watchdog after you change it.
+- `anjir2 continue T-n --to-branch <name>` lands a held ready task as its own commits onto one new branch created from the current base, and leaves the base branch untouched; the plain continue still lands the squash commit (GitHub #59).
+- `anjir2 continue T-n --onto-branch <name>` lands a held ready task's own commits onto an existing local branch by a fast-forward or one merge commit, and never rewrites or force-moves that branch. `--to-branch` still only creates a new one. On a clean checkout `--dry-run` gives the refusals the branch name decides and, for a fresh landing with no dispatch recorded, a missing target or a task branch with no commit past the base. A checked-out target that does not carry the work yet, or a conflicting one, is refused by the real landing (GitHub #62).
+- `anjir2 run --merge <rev> "<task>"` merges a branch, tag or commit in the task's worktree, and the writer resolves the conflicts there. It runs on the one-shot tier in squash mode.
+- `anjir2 run --merge MERGE_HEAD "<task>"` takes over a merge that stopped on conflicts in the main checkout. It carries what you had resolved into the task's worktree and then aborts the merge in the main checkout.
+- `merge_style` under `[land]` sets how a merge task lands: `"merge"`, the default, makes one merge commit; `"squash"` makes a squash commit and then a commit that records the merge.
+
+### Setup
+- `anjir2 init` asks for the fallback lanes of each seat outside the writer and reviewer roles, from the harnesses it finds, and writes them in the order you pick. Without a terminal it writes none and prints the line to add for each seat.
+- A new agent pane no longer shows the oh-my-zsh update question, which could take the typed launch line so that the agent never started (GitHub #29).
+
+### Quota
+- A lane is skipped when its provider answers the quota request with HTTP 401 or 403 for the harness's own login, and the line names the lane and the status. When no other lane passes, the launch stops; log in and run again. A network error, a server error or an expired login still only warns.
+- A provider table in `~/.anjir2/quota.toml` takes `display = "<name>"`, the name the dashboard shows for that provider. The built-in colours of Claude and Kenari now follow their logos.
+- The board stops showing a provider as blocked once a newer quota reading of that lane is good.
+
+### Watchdog and guards
+- `anjir2 seat answer T-n --allow-once` or `--deny` answers the permission prompt of a task's running Claude agent. `--allow-once` works only for commands listed under `[permissions] allow` in `.anjir2/project.toml`, a list that is empty by default. The notice to the manager shows the command and both answers (GitHub #44).
+- The watchdog accepts Claude's trust screen for the task's own repository and worktree: it moves the cursor to the yes and then presses Enter. Any other trust menu whose cursor starts on No gets no key, and the manager gets a notice (GitHub #50).
+- An agent that waits on a dialog is not interrupted as stalled, and that time does not count toward `worker_timeout_minutes`. For pi panes this needs herdr's pi integration and the new delivery receiver: run `anjir2 install pi`, answer `y`, and restart the pi session (GitHub #43).
+- When the last turn of an idle manager or architect on Claude Code ended with a temporary API error, the watchdog types one line that asks it to continue, and you get a desktop notification if the error stays. For other errors, such as a used-up limit, you get only the notification.
+- The watchdog wakes a manager that sits idle for 20 minutes while a task is active, unless its pane reports what blocks it, its last turn ended with an API error, a decision is open or a wait is set. It tries twice; `manager_wake_after_minutes` (5 to 720) and `manager_wake_retries` (0 to 5) in `.anjir2/project.toml` change that (GitHub #61).
+- `anjir2 wait` warns when no watchdog is running, because nothing would wake the manager then. When it refuses a stopped or unknown task, it names the command to use (GitHub #51).
+- `anjir2 gc [--project DIR] [--closed]` lists the worktrees root by project and by task with sizes. With `--closed` it removes the worktree and branch of each done or closed task of this repository whose stored path passes the same path test a close uses; the ledger record stays. It does not ask in the current repository, and asks one y/N per removal for a `--project` repository (GitHub #45).
+- The refusal of `anjir2 run` on low disk space names up to three of the largest folders under the worktrees root and points at `anjir2 gc`. It reads a relative `worktrees_dir` from the current directory, while `anjir2 gc` reads it from the repository (GitHub #45).
+
+### Manager and architect seats
+- One manager pane can serve two repositories. Run `anjir2 set serves <path>` in the pane's own repository and `anjir2 set manager.pane <pane id>` in the second one; an architect pane can be shared the same way. Messages from the second repository start with its folder name in brackets (GitHub #19).
+- The refresh asks for a handoff when 20 percent of the context is used; the default was 25. `anjir2 set refresh.gate 25` brings the old value back (GitHub #24).
+- The refresh no longer skips a manager or architect on Claude Code whose model has no known context window. It measures the session against 1,000,000 tokens, and the handoff request names the window it used. If the model's window is smaller, set it with `anjir2 set refresh.<seat>.window <tokens>` (GitHub #16, #24).
+- Each seat is measured under `refresh.manager.claude-home` or `refresh.architect.claude-home` when set; an empty or relative value falls back to `claude.home`. A missing transcript raises one notice that names the seat, the session and the searched path, where v2.0.0 skipped the seat quietly.
+
+### Seeing the work
+- When two repositories share a worker column, the second one's board opens right below the first. Each board keeps at least 23 rows; when the column is too short for both, the run says so and opens no second board (GitHub #9).
+- The arrow and page keys scroll the board when a box is taller than the pane, and a long word in an open question wraps where it used to be cut off (GitHub #48).
+- `anjir2 status` without `--seat` shows the seat of the pane you run it in, and the manager when the pane belongs to no seat (GitHub #36).
+- `anjir2 version` of a binary you built from a git checkout includes the commit. A release still prints its version number.
+- When a task stops because it is over the size limit, the stop line splits the changed lines into test files and other files and says how to ask for `--size-ok` (GitHub #64).
+
+### Fixes
+- A task text that holds tabs reaches the agent unchanged.
+- `anjir2 stop T-n` ends a task whose client process is gone. It records the stop, and `anjir2 close` then accepts the task (GitHub #40, #41).
+- A foreground `run`, `continue` or `resume` in a herdr pane with a plain shell prints its result line there; before, the line went to an agent that was not in the pane.
+- A decision question can hold 2000 characters; the limit was 500 (GitHub #48).
 
 ## v2.0.0: first public release (2026-12-07)
 

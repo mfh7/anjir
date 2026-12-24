@@ -1576,14 +1576,16 @@ of its own change.
 
 ## Install the skills
 
-`anjir2 install` writes six skills into the skill folder of each agent harness: `/anjir2-manager`,
-`/anjir2-code-writer`, `/anjir2-code-reviewer`, `/anjir2-architect`, `/anjir2-doc-writer` and `/anjir2-doc-reviewer`.
+`anjir2 install` writes seven skills into the skill folder of each agent harness: `/anjir2-manager`,
+`/anjir2-code-writer`, `/anjir2-code-reviewer`, `/anjir2-architect`, `/anjir2-doc-writer`, `/anjir2-doc-reviewer` and
+`/anjir2-brief-writer`.
 Those are the Claude Code commands; in Pi, type `/skill:<name>`, for example `/skill:anjir2-manager`.
 Each is for a session started by hand that takes that seat of anjir2
 for a task: a manager session can ask for work in plain words and anjir2 runs it, while a code-writer or code-reviewer
 session writes or reviews one task under the same rules, and the architect session guards the goal and decides reversible choices.
 A doc-writer session writes the documents of one task for a reader new to the project, and a doc-reviewer session
-reviews them and checks each claim against the code. When install runs inside a repository whose
+reviews them and checks each claim against the code. A brief-writer session writes a brief, or one fix round of a brief.
+When install runs inside a repository whose
 `.anjir2/project.toml` gives one of its own seats a skill file, that seat's skill is written too.
 The flow does not need them: it gives its agents those rules in their prompt. The spec-writer and the plan-writer have no skill, because the flow calls them and no session takes their
 seat by hand.
