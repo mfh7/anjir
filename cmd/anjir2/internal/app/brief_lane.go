@@ -68,7 +68,7 @@ func (a *App) briefLane(ctx context.Context, l *ledger.Ledger, p config.Project,
 	if err := a.checkBriefRounds(l, req); err != nil {
 		return req, err
 	}
-	return req, nil
+	return a.briefFixers(ctx, l, p, req), nil
 }
 
 // Refusal texts of --no-brief-round in the app layer. The scope text matches

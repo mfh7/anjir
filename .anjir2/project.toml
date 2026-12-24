@@ -90,6 +90,15 @@ lanes = [
   { harness = "claude", model = "opus" },
 ]
 
+# Corrector lanes of a blocked brief (BRIEFFIX4B). The brief-writer seat's own
+# lane is the ledger setting pi/kenari/glm-5-3; the second lane corrects a
+# brief the brief-reviewer seat blocked on that same model.
+[seats.brief-writer]
+lanes = [
+  { harness = "pi", model = "kenari/glm-5-3", effort = "medium" },
+  { harness = "claude", model = "opus" },
+]
+
 # Lane order of every run's brief round since SL1 (D-2624)
 [seats.brief-reviewer]
 lanes = [
