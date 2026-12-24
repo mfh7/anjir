@@ -1,5 +1,6 @@
 test_cmd = 'test -z "$(gofmt -l .)" && go vet ./... && go test -timeout 20m ./...'
-worker_timeout_minutes = 60
+# 60 minutes stopped writers that were still working (the user's D-3179 a)
+worker_timeout_minutes = 90
 # Free disk floor in GiB for the worktrees dir and TMPDIR (the user's D-1633: "turunkan ke 8gb"; earlier D-1627: 10, D-1197: 20)
 min_free_disk_gb = 8
 # Quota is used until it runs out, with no question (the user's D-1711: "quota silahkan
