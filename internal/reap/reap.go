@@ -1,6 +1,7 @@
 // Package reap stops an ended task's processes: its pane's tree, the orphans
-// whose command line names its scratch folder or worktree, and ppid-1 trees
-// standing at or below that folder whose own tree names it. It signals them;
+// whose command line names its scratch folder or worktree, and orphan trees
+// standing at or below that folder whose own tree names it. An orphan is a child
+// of pid 1 or of a user's systemd (orphanParents). It signals them;
 // proc, which it reads, stays read-only. It imports proc and the standard library only.
 package reap
 
@@ -63,7 +64,7 @@ func (r Report) Line() string {
 	return line
 }
 
-// LeftAlone names ppid-1 processes at or below a mark's folder whose tree names
+// LeftAlone names orphans at or below a mark's folder whose tree names
 // no mark; Command is cut to 80 runes and Cwd is the folder.
 type LeftAlone struct {
 	Procs []proc.Proc
@@ -88,8 +89,8 @@ func OnlyLeftAlone(err error) bool {
 	return false
 }
 
-// Plan returns the processes to stop, in pid order: each root, every ppid-1
-// process whose command line names a mark or whose folder is at or below one
+// Plan returns the processes to stop, in pid order: each root, every orphan
+// whose command line names a mark or whose folder is at or below one
 // with a mark in its tree, and every process below them. Pid 1, self and an
 // ancestor of self stay excluded, also inside a folder-rooted tree.
 func Plan(all []proc.Proc, roots []int, marks []string, self int) []proc.Proc {
@@ -113,10 +114,11 @@ func plan(all []proc.Proc, roots []int, marks []string, self int) ([]proc.Proc, 
 		}
 		pid = p.PPID
 	}
+	parents := orphanParents(all)
 	queue := append([]int(nil), roots...)
 	var left []proc.Proc
 	for _, p := range all {
-		if p.PPID != 1 {
+		if !parents[p.PPID] || parents[p.PID] {
 			continue
 		}
 		in := p.Cwd != "" && atOrBelowAny(p.Cwd, marks)
@@ -299,7 +301,7 @@ type Reaper struct {
 // test sets it and waits a fraction of a second, not a real 5 s.
 var PaneBound = 5 * time.Second
 
-// Plan lists once, reads the ppid-1 working folders when marks are given, and
+// Plan lists once, reads the orphans' working folders when marks are given, and
 // returns Plan's targets for the pane's root and marks. Failed reads and
 // LeftAlone entries are warnings; the command-line plan stands.
 func (rp *Reaper) Plan(ctx context.Context, pane string, marks []string) ([]proc.Proc, error) {
@@ -319,12 +321,13 @@ func (rp *Reaper) Plan(ctx context.Context, pane string, marks []string) ([]proc
 	if err != nil {
 		return nil, errors.Join(paneErr, fmt.Errorf("list processes: %w", err))
 	}
+	parents := orphanParents(all)
 	cwds := map[int]string{}
 	var cwdErr error
 	if len(marks) > 0 && rp.Ops.Cwd != nil {
 		var pids []int
 		for _, p := range all {
-			if p.PPID == 1 {
+			if parents[p.PPID] {
 				pids = append(pids, p.PID)
 			}
 		}
@@ -335,7 +338,7 @@ func (rp *Reaper) Plan(ctx context.Context, pane string, marks []string) ([]proc
 	all = slices.Clone(all)
 	for i := range all {
 		all[i].Cwd = ""
-		if all[i].PPID == 1 {
+		if parents[all[i].PPID] {
 			all[i].Cwd = cwds[all[i].PID]
 		}
 	}

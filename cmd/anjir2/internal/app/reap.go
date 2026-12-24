@@ -50,10 +50,10 @@ func stopAndLook(rp flow.Reaper, targets []proc.Proc, marks []string, prior erro
 }
 
 // reapOrphans stops, before their scratch folders go, the orphans of the tasks
-// ids (ppid 1 naming the scratch folder or worktree in their command line, or
-// standing in that folder with a mark in their tree), whether the scratch
-// folder is still there: after a crash the next clean reaps by marks with no
-// folder. With more than one task one joint plan comes first: when it finds
+// ids (processes whose parent is gone, naming the scratch folder or worktree
+// in their command line, or standing in that folder with a mark in their tree),
+// whether the scratch folder is still there: after a crash the next clean reaps
+// by marks with no folder. With more than one task one joint plan comes first: when it finds
 // nothing to stop, the folders are not read again for each task. A task with
 // targets is stopped, looked at again and its LookAgain line is printed; a task
 // with no target is not looked at again and prints only what went wrong. It
