@@ -22,7 +22,7 @@ The commands are in the [usage reference](usage.md#usage).
 - `brief-reviewer` gives the harness and model for the brief round: a read-only review of the task text before the
   writer starts. It writes nothing. Its prompt opens with the profile of the run's reviewer seat.
 - `brief-writer` writes a brief, or one fix round of a brief, when you call `anjir2 brief write`. It commits nothing,
-  and a run never uses it: `anjir2 run --seat brief-writer` is refused.
+  and a run uses it once, to correct a blocked brief. `anjir2 run --seat brief-writer` is still refused.
 
 ### Who does what for a brief
 
@@ -32,7 +32,7 @@ When a project has an architect seat, a brief passes through three hands:
 |---|---|
 | Write the brief | The brief writer the manager starts: the `brief-writer` seat through `anjir2 brief write`, or a helper of the manager's own, such as its subagent. |
 | Set its boundaries and give the OK | The architect, who never writes the brief. It reads the brief, the code it cites and the manager's `anjir2 brief check` output, changes no file, and records the OK as its decision `OK. sha256 <full sha256 of the brief file>`. That hash matches at launch only when the file ends in at most one newline ([usage](usage.md)). |
-| Launch it | The manager, after the architect's OK. The flow's brief round at launch is the one model review of the brief, unless the run skips it ([usage](usage.md)). |
+| Launch it | The manager, after the architect's OK. The flow's brief round at launch is the one model review of the brief and, when it blocks, one correction and one check of the corrected brief ([when a run corrects a brief](#the-brief-writers-lane)), unless the run skips the round ([usage](usage.md)). |
 
 ## Pick a harness and a model
 
@@ -242,7 +242,11 @@ only in its own `lanes`, never in the roster, and it needs a model: a lane witho
 The `not_during` windows and the lane's quota check apply as for any seat.
 
 The two brief seats do different jobs. `brief-reviewer` chooses the lane of a run's brief round, the review of a task
-text before a writer starts. `brief-writer` writes a brief when you call `anjir2 brief write`, outside any run.
+text before a writer starts. `brief-writer` writes a brief when you call `anjir2 brief write`, outside any run, and
+its lanes also give a run the corrector of a blocked brief, under the same lane rules.
+
+To get corrections, give the `brief-writer` seat a lane on another model than your brief reviewer's. Without one, a
+blocked brief stops the task before any writer starts. [Usage](usage.md) describes the correction and its stops.
 
 ### Lane flags for other seats
 

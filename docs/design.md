@@ -638,20 +638,49 @@ the brief file matches only when the file ends in at most one newline; a file th
 that names the sha256 of its text with the trailing newlines removed, or of that text plus one newline. A `--brief-only` run skips the architect OK check
 (`run.go`). The skills no longer use
 `anjir2 brief check --review`, which the command still accepts, so the flow's brief round at launch is the one model
-review of a brief. That round is skipped for `--brief-fixed`, for `--no-brief-round` (below), when no reviewer lane on
-another model is found, and for a brief whose same text and scope need no further round: they passed the round of any
-earlier run with a reviewer's OK, `--brief-only` or not, or an earlier `--brief-fixed` run answered the gaps of a
-round with them. A relaunch of such a brief, for example after the writer's provider failed, goes straight to the
-writer (`BriefPassedKey`, `internal/flow/brief_review.go`; `internal/flow/brief_only.go`).
+review of a brief; when it blocks, the run can correct the brief once and check it once (below). That round is skipped
+for `--brief-fixed`, for `--no-brief-round` (below), when no reviewer lane on another model is found, and for a brief
+whose same text and scope need no further round: they passed the round of any earlier run with a reviewer's OK,
+`--brief-only` or not, or an earlier `--brief-fixed` run answered the gaps of a round with them. A relaunch of such a
+brief, for example after the writer's provider failed, goes straight to the writer (`BriefPassedKey`,
+`internal/flow/brief_review.go`; `internal/flow/brief_only.go`).
 
 The brief round runs on the lane of the `brief-reviewer` seat. When the provider of that lane blocks the round, it
 moves to the next lane in the seat's `lanes`. That can be the same model on another harness, which may use another
 account with its own quota. A lane whose login was refused is left out (`briefAlts`,
 `cmd/anjir2/internal/app/brief_lane.go`).
 
+A blocking verdict stops the task with cause `brief`, unless the `brief-writer` seat has a usable lane on another
+model than the lane that reviewed. Then the run corrects the brief once inside the task (`briefFix`,
+`internal/flow/brief_fix.go`). One brief-writer run in a pane of its own gets the brief and the blocking findings and
+writes a corrected brief. The first line, the scope, the required test names, the test command and the tier cannot
+change. The corrected text replaces the task's stored text, and a brief reviewer on another model than the corrector
+checks it once (`correctedBriefLanes`, `internal/flow/brief_corrected.go`). When the check passes, the writer starts
+on the corrected text. When it blocks, the task stops with cause `brief` and a reason that names the corrected
+brief's file; there is no second correction. The spec tier, `--brief-only` and `--merge` never correct a brief.
+
+Where a correction stops decides whether `anjir2 continue` can pick it up:
+
+- Before the corrected text is stored, every failure of the correction has cause `brief`, with the reason after
+  `brief gaps: `, also when a pane, a timeout or a file was the reason. Continue does not pick it up.
+- Once the corrected text is stored, a stop because no brief reviewer on another model than the corrector is left, or
+  because the brief files for the check cannot be written, is an outside stop. Continue then checks the corrected
+  brief again and does not correct it again (`internal/flow/brief_review.go`; `briefRoundOnly`,
+  `internal/flow/continue_plan.go`).
+
+The corrector lanes are the `brief-writer` seat's own lane first, then its `lanes`. A lane that is not installed, not
+in the seat's `models`, inside a `not_during` window or without quota is left out at launch. The first of them on
+another model than the lane that reviewed runs the correction. When all of them are on that lane's model, the run
+prints `brief correction skipped: no corrector lane on another model than <lane>` and the task stops. A problem with
+the seat never refuses a run: anjir2 prints one line that starts with `brief correction: seat "brief-writer": ` and
+goes on with the lanes that are left. A seat nobody set up means no correction and no line, so a project that wants
+corrections gives the seat a lane on another model than its brief reviewer's (`briefFixers`,
+`cmd/anjir2/internal/app/brief_fixers.go`).
+
 One goal gets two blocked brief rounds; the next one needs a yes. The goal is every task with the same title that is
 not done, plus the stopped tasks the run replaces through `--supersedes`; rounds from before the newest done task of
-that title do not count (`internal/ledger/brief_rounds.go`). At the limit `anjir2 run` refuses, lists the blocked
+that title do not count. A task counts once, also when both its first verdict and the check of its corrected brief
+block (`internal/ledger/brief_rounds.go`). At the limit `anjir2 run` refuses, lists the blocked
 rounds and prints the question to record: `brief: run "<task title>": start another brief round? (a) yes, (b) no`.
 Record it with `--open --yes-option a`; after the user or a delegate chose (a), run again with `--rounds-ok D-n`. One
 answer allows one round (`cmd/anjir2/internal/app/brief_rounds.go`). `anjir2 show T-n` and the board print the count.

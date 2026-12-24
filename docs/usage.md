@@ -78,11 +78,28 @@ start, it prints the numbered roster, exits 1 without saving, and says
 # --require-tests TestA,TestB names tests that must run and pass before the task can land. It needs a
 # [required_tests] section in .anjir2/project.toml, described below the command list.
 # On every tier, run tries one read-only review of the task text before writing: the brief round.
-# A blocking verdict stops the task with cause brief before any writer starts.
-# Fix the text and launch it with --brief-fixed T-n to skip that round on the next run.
+# A blocking verdict stops the task with cause brief before any writer starts, unless the brief-writer seat has a
+# usable lane on another model than the lane that reviewed. Then the run corrects the brief once inside the task: one
+# brief-writer run in a pane of its own gets the brief and the blocking findings and writes a corrected brief. The
+# first line, the scope, the required test names, the test command and the tier cannot change. A brief reviewer on
+# another model than the corrector checks the corrected brief once. When that check passes, the writer starts on the
+# corrected text; there is no second correction. The spec tier, --brief-only and --merge never correct a brief, and
+# a --brief-fixed or --no-brief-round run has no round at all.
+# When every corrector lane is on the model of the lane that reviewed, the task stops as before and the run prints
+#   brief correction skipped: no corrector lane on another model than <lane>
+# With no corrector lane at all it prints nothing about it. A correction that fails, writes no usable brief, changes
+# the first line or touches the worktree stops the task with cause brief and the reason after "brief gaps: ", also
+# when a pane, a timeout or a file was the reason. When the check of the corrected brief blocks, the reason is
+# "brief gaps: the corrected brief at <path>"; that file stays in the task's scratch folder.
+# After a correction, anjir2 show T-n lists a brief-writer run between two brief-reviewer runs, the board's brief
+# stage runs again, and the ledger records: brief corrected: sha256 <new>, was <old>
+# After a stop with cause brief, fix the text and launch it with --brief-fixed T-n to skip that round on the next run.
 # The flag requires a stopped task with a blocking brief verdict and changed text. A brief identical to the one
 # T-n ran is refused, and the error gives its size, for example "(1 line, 326 bytes)". A size of 1 line shows that
 # T-n ran a single line: pass the whole patched brief from its file, for example "$(cat msgs/fix.md)".
+# If T-n corrected its brief, the corrected text is refused too, because T-n ran both texts. A task whose correction
+# passed has no open gaps, so the flag is refused with
+#   its brief passed after a correction, so it has no open gaps; relaunch without --brief-fixed
 # Only one run can claim or answer that blocked brief.
 # The run also skips the round when an earlier run with the same task text and --scope passed it, or answered the gaps
 # with that text through --brief-fixed. So when the writer fails after the round, launch the same brief again without
@@ -337,11 +354,13 @@ trailing newline, the full sha256 of the brief file matches only when the file e
 file that ends in a blank line, the OK must name the sha256 of its text with the trailing newlines removed, or of
 that text plus one newline. A
 `--brief-only` run skips the architect OK check. The architect reads the brief, the code it cites and the brief check
-output the manager sends, and records its OK as `OK. sha256 <full sha256>`, so a patched brief needs a new OK. The
-skills no longer use `--review`, so the flow's brief round at launch is the one model review of a brief. The run
-skips that round with `--brief-fixed`, with `--no-brief-round`, for a brief whose same text and scope passed the round
-of any earlier run or answered its gaps through `--brief-fixed`, and when it finds no brief reviewer lane on another
-model.
+output the manager sends, and records its OK as `OK. sha256 <full sha256>`, so a brief patched outside the task and
+launched again needs a new OK. A correction inside the task needs none, because the OK covers the text that was
+launched. The skills no longer use `--review`, so the flow's brief round at launch is the one model review of a brief.
+When it blocks and the run corrects the brief, the round runs a second time as the one check of the corrected brief.
+The run skips that round with `--brief-fixed`, with `--no-brief-round`, for a brief whose same text and scope passed
+the round of any earlier run or answered its gaps through `--brief-fixed`, and when it finds no brief reviewer lane on
+another model.
 
 `--review` still exists. If the check finds nothing, `--review` runs the brief's launch line with `--brief-only` and adds one `review:` line to the report.
 The launch line must pass `$(cat <absolute path of the checked file>)` as its task. If the line sets a harness,
@@ -424,7 +443,7 @@ A brief-writing task is never picked up again. `anjir2 continue T-n` and `anjir2
 call with `anjir2 brief write` instead. `anjir2 stop T-n` refuses a running one: end the call with Ctrl-C in its
 terminal. `anjir2 close T-n "<reason>"` closes a brief-writing task. When its call died and left the task working,
 close first stops the task with the reason `the brief-writing client is gone: <reason>` and keeps the output. While
-the call still runs, close is refused with the same `another call is writing` text. A run cannot use the seat:
+the call still runs, close is refused with the same `another call is writing` text. No run can be launched on the seat:
 `anjir2 run --seat brief-writer` is refused, and so is a brief whose launch line names it.
 
 A blocking verification also leaves a stopped task, and no fix follows it on its own. Until its one fix round has run,
@@ -516,7 +535,8 @@ task needs. Ten are built in: `manager`, `architect`, `code-writer` (writes the 
 `code-reviewer` (reviews it and verifies the fix), `spec-writer` and `plan-writer` (share a lane in the spec tier),
 `doc-writer` (writes README.md, docs/**, CHANGELOG.md and SECURITY.md, at least in the reviewed tier), `doc-reviewer`
 (reviews the doc-writer's change), `brief-reviewer` (supplies the lane for the read-only review of the task text) and
-`brief-writer` (writes a brief for `anjir2 brief write`; a run never uses it).
+`brief-writer` (writes a brief for `anjir2 brief write`; a run uses it once, to correct a blocked brief, but
+`anjir2 run --seat brief-writer` is refused).
 Each seat has a position, duties and a profile that opens its prompts. In `.anjir2/project.toml`, a table like
 `[seats.code-writer]` can override `position`, `duties`, `profile`, `does`, `paths`, `tier`, `reviewer`, `skill`,
 `text_rule`, `models`, `lanes`, `harness`, `model`, `effort` and `actor`. An unknown key is an error for a command that loads the
