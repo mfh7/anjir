@@ -196,8 +196,9 @@ anjir2 handoff write --seat manager|architect   # store the handoff read from st
                     # pane belongs to another repository that shares it, store it there too and say so on a second line
 anjir2 handoff show --seat manager|architect    # print the stored handoff
 anjir2 init --test-rules     # write ~/.anjir2/testcmd.toml, your own test-command rules, once, and print an example
-anjir2 decision answer D-n "<answer>" --by user|architect|delegate [--option x | --quota-yes]  # answer an open
-                    # decision; --option records the letter chosen on a question with --yes-option;
+anjir2 decision answer D-n "<answer>" --by user|architect|delegate [--option x | --no-option | --quota-yes]
+                    # answer an open decision; --option records the letter chosen on a question with --yes-option;
+                    # --no-option closes such a question with words that choose none of its options, never a yes;
                     # --quota-yes marks the user's answer as a yes, only on an old question without lettered options
 anjir2 status [--seat manager|architect]  # one seat's view: handoff, decisions, open tickets, seats, occupancy,
                     # open questions; without --seat: the seat of the current pane, else the manager
@@ -569,9 +570,11 @@ model matches the actor's model (flags or settings can override). `anjir2 show` 
 
 An agent can leave processes running, such as a development server or a test runner. anjir2 stops them when a task
 lands, is applied, goes ready, stops, passes a `--brief-only` run or is closed, and when `anjir2 brief write` ends. It
-takes the processes of the pane it closes, plus processes whose own parent is gone (their parent is process 1) and that
-belong to the task: their command line names the task's worktree or scratch folder, or they stand in one of those
-folders and a process below them names it. It asks each one to end and kills what is still there after 5 seconds.
+takes the processes of the pane it closes, plus processes whose own parent is gone and that belong to the task: their
+command line names the task's worktree or scratch folder, or they stand in one of those folders and a process below
+them names it. The system gives a process whose parent is gone a new parent: process 1, or on Linux often the user's
+own systemd (`systemd --user`). anjir2 looks below these two; when another program takes such processes over, they are
+not found. It asks each process it finds to end and kills what is still there after 5 seconds.
 
 Then it looks again and records one line that starts with `reap: ` among the task's events, which `anjir2 show T-n`
 prints. For example: `reap: stopped 1 process (pids 4242); checked, no process of this task is left`. The end of the

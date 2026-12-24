@@ -234,7 +234,9 @@ characters each and a why 1000; a longer text is refused, never cut (`internal/l
 A question with lettered options stores which letter means yes. `anjir2 decision add "<question>" --open --yes-option
 a` records the open question, and the question must show that option as `(a)`. `anjir2 decision answer D-n "<answer>"
 --by user|architect|delegate --option b` records the letter chosen; `--option` can be left out when the answer is only
-the letter. An answer that names no option of the question is refused, and nothing is recorded. The ledger writes the
+the letter. An answer that names no option of the question is refused, and nothing is recorded, unless `--no-option` is
+given: the question then closes with the words and no letter, which no check below takes as a yes
+(`AnswerDecisionInWords`, `cmd/anjir2/internal/app/decisions_words.go`). The ledger writes the
 question with its yes letter, and the answer with its chosen letter, in one transaction each, as the settings
 `decision.yes-option.D-<n>` and `decision.choice.D-<n>` (`internal/ledger/decisions_option.go`). The checks of
 `--quota-ok`, `--fix-ok`, `--size-ok`, `--rounds-ok` and `anjir2 queue retire --decision` compare the two letters and
@@ -1004,11 +1006,12 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
   children.
 - Leftover processes (`internal/reap`, called from `internal/flow/reap.go` and `cmd/anjir2/internal/app/reap.go`):
   when a task ends, anjir2 stops what it left running, such as a dev server. The task's paths are its scratch folder
-  and its worktree. A reap picks the process tree of the task's pane; every process with parent pid 1 whose command
-  line names one of these paths; and every process with parent pid 1 that stands in one of these folders, or below it,
-  when a process under it names such a path in its command line. The processes below a picked one go with it. A
-  process with parent pid 1 that stands in such a folder but has no such path in its tree is only named (`left
-  alone`), never stopped. anjir2 itself and the processes above it are never picked. Each process gets a request to
+  and its worktree. An orphan here is a process whose parent is pid 1 or the systemd of a user (`systemd --user`, a
+  child of pid 1, which takes the orphans below it on Linux; `orphanParents`). A reap picks the process tree of the
+  task's pane; every orphan whose command line names one of these paths; and every orphan that stands in one of these
+  folders, or below it, when a process under it names such a path in its command line. The processes below a picked one
+  go with it. An orphan that stands in such a folder but has no such path in its tree is only named (`left alone`),
+  never stopped. anjir2 itself and the processes above it are never picked. Each process gets a request to
   end, and a kill when it is still there after 5 seconds; a pid that now belongs to another command is skipped.
 - The order at the end of a task: the flow picks the processes before the worktree and the pane go, stops them after,
   looks again and records one watchdog line that starts with `reap: `. The line ends with what the second look found,
