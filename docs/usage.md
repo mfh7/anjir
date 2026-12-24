@@ -1966,9 +1966,7 @@ The body contains these boxes when they have something to show:
   The board lists that stop with the running tasks while the route is its latest event. Any later event puts it
   back in `needs you` if it is still stopped. An unknown task or one that is not stopped records no decision.
   If the decision is saved but the route event cannot be written, the error says the decision is not linked.
-- `heads-up`: odd output the watchdog saw in run and seat panes, a manager or architect whose refresh cannot measure
-  its session (see [Refresh of the manager and architect sessions](#refresh-of-the-manager-and-architect-sessions)),
-  and ready tasks with what each waits for.
+- `heads-up`: odd output the watchdog saw in run and seat panes, and ready tasks with what each waits for.
 - `tickets`: open tasks, one row each with stage columns `brief`, `write`, `test`, `review`, `fix`, `verify`, `land`
   and total time. Detail rows under each task are `now`, `last`, `lane`, `land` and `ready`, each only when it has
   something to say. A pane too narrow for the columns uses a ticket card box instead.
@@ -1981,8 +1979,7 @@ The body contains these boxes when they have something to show:
   for a seat waiting on a job, with `: <job>` if the job is known. The manager pane is where you talk to anjir2, so
   its working state alone does not add a line. The wide form puts the landed task's title on its own rows; the
   narrow form wraps the text.
-- `seats`: one row per team member, with glyph, seat, model and state. The row of a manager or architect whose
-  refresh cannot measure its session ends with `refresh: unmeasured`.
+- `seats`: one row per team member, with glyph, seat, model and state.
 - `providers`: one row per quota lane, with a glyph showing whether a model is blocked and usage such as
   `27% 5h · 9% 1wk`, `10004/10000 1wk`, `unreadable (<reason>)` or `usage not read`. A lane with two or more accounts
   puts the lane on its own row, with any block or in-use text, then each account on a row indented four cells in the
@@ -2152,8 +2149,7 @@ The refresh keeps the manager and architect sessions short. When a seat's contex
 project decisions and the open tickets back into the cleared session, and the session carries on. The session is not
 exited. Worker sessions are not refreshed.
 
-Refresh is on by default, but it sends no wrap request until the SessionStart hook is in place; only the notice about
-an unknown context window (see What you see) goes out without it. To switch it on:
+Refresh is on by default, but it sends no wrap request until the SessionStart hook is in place. To switch it on:
 
 1. Add the SessionStart hook to the `settings.json` of the Claude profile. This hook is what gives the context back
    after `/clear`. Run `anjir2 install claude` in a terminal. After the skills and the plugin questions it looks for
@@ -2218,8 +2214,10 @@ an unknown context window (see What you see) goes out without it. To switch it o
    When no transcript is found in the seat's home, the refresher sends the seat
    one notice naming the seat, the session and the searched path, at most once per pane, agent and session, and asks
    the seat to write its handoff by hand. The watchdog log gets a line naming the seat, its pane and the path.
-3. A model whose context window is not in anjir2's table gets no refresh until you give its window. A model in the
-   table uses the table's window unless you set one. Each seat has its own setting:
+3. If a model's context window is not in anjir2's table and you have not set one, anjir2 measures the seat against
+   the default, 1,000,000 tokens, and sends the wrap request at the gate as usual. Set the window when the model's real
+   one is smaller than the default; otherwise the wrap request comes too late. A model in the table uses the table's
+   window unless you set one. Each seat has its own setting:
 
    ```bash
    anjir2 set refresh.manager.window <tokens>     # the manager seat only
@@ -2232,16 +2230,19 @@ an unknown context window (see What you see) goes out without it. To switch it o
    `window = <tokens>` in a `[models."<model>"]` table; the settings above win over it, and it wins over anjir2's table.
    The watchdog reads the project's windows when it starts, so a change to `.anjir2/project.toml` takes effect after a
    watchdog restart; the `anjir2 set` values are read at each check. The table is `assets/models.toml`:
-   `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`, `claude-opus-5` and `claude-sonnet-5`
-   at 1,000,000 tokens, and `claude-haiku-4-5` at 200,000.
+   `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`, `claude-opus-5`, `claude-sonnet-5`
+   and `glm-5-3` at 1,000,000 tokens, and `claude-haiku-4-5` at 200,000.
 
 To switch it off, `anjir2 set refresh off`; `anjir2 set refresh on` switches it back on. Any other value turns the
 refresh off with a warning. `anjir2 set refresh.gate <5-90>` changes the gate; any other value gives 20.
 
 What you see:
 
-- In the seat's pane, one wrap request: `anjir2: your context is at N%. Write your handoff now: ...`. The session pipes
-  its handoff into `anjir2 handoff write --seat <seat>` and does nothing else.
+- In the seat's pane, one wrap request: `anjir2: your context is at N% of the <window> <seat> window (<source>). Write
+  your handoff now: ...`. `<window>` is the window the seat was measured against, such as `1M` or `200k`. `<source>`
+  says where that window came from: the name of the setting, the project's `[models."<model>"]` entry,
+  `the models table`, or `default` for a model with no known window (step 3), whose window shows as `1M`. The session
+  pipes its handoff into `anjir2 handoff write --seat <seat>` and does nothing else.
 - Before `/clear`, a stale handoff check: if a message reached the session after its handoff was stored (any user prompt
   in its transcript, not a tool result), the handoff is stale. No `/clear` is typed then: anjir2 sends one new wrap
   request, and the session writes a new handoff. The same holds in the stuck state. If the transcript cannot be read,
@@ -2268,20 +2269,6 @@ What you see:
 - A draft in the input line: anjir2 types nothing into a pane whose input line holds text. It waits. After 10 minutes
   you get one desktop notification, `anjir2: <seat> input line is busy`. Send or clear your draft yourself; anjir2
   never clears it.
-- A model whose context window anjir2 does not know (step 3): that seat gets no wrap request. Instead you get a desktop
-  notification, `anjir2: <seat> refresh is unmeasured`, and once the pane has waited for input for 30 seconds with a
-  free input line, the seat gets one line in its pane: `anjir2: refresh cannot measure this session: the context window
-  of model "<model>" is not known, so no handoff request will come. Run anjir2 set refresh.<seat>.window <tokens>, or
-  add [models."<model>"] window = <tokens> to .anjir2/project.toml.` For a model id longer than 100 characters the id is
-  cut to 100 and the line ends after `Run anjir2 set refresh.<seat>.window <tokens>.`, without the `[models...]` advice.
-  Each comes once per seat, session and model: anjir2 remembers the last session and model it told, so a switch from
-  model A to model B and back to A tells again, and a crash right after a send can repeat it once. A send that fails, or
-  a notification that takes longer than its 5 second deadline, is tried again at the next check. While the seat stays
-  unmeasured, `anjir2 status` ends the seat's line in its Seats block with `refresh: unmeasured (model <model>: window
-  unknown; anjir2 set refresh.<seat>.window <tokens>)`. The board shows the same words in its heads-up box and
-  `refresh: unmeasured` on the seat's row in the seats box. The unmeasured state goes away when anjir2 next checks the
-  seat and does not hit an unknown window (after you set the window, for example, or in a new session that has no usage
-  yet), and when you switch the refresh off.
 
 Limits: the idle clock and the once-only flags (warnings, notices) live in memory. A restarted watchdog starts counting
 again and may repeat one of them. Some are kept in the ledger instead. The watchdog tries the notice to a seat whose
