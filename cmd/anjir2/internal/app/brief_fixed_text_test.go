@@ -49,6 +49,51 @@ func longBrief() string {
 	return s + strings.Repeat("y", 17007-len(s))
 }
 
+// TestBriefFixedRefusesPassedBrief: --brief-fixed of a task whose brief
+// blocked and then passed gets the correction text; a task with only
+// `brief: OK` and no blocking verdict ever gets the old no-verdict text.
+func TestBriefFixedRefusesPassedBrief(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("blocked then passed", func(t *testing.T) {
+		e := newBriefLaneEnv(t)
+		id, err := e.l.NewTask("Corrected", flow.TierOneShot, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.l.SetStatus(id, "stopped"); err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range []string{"brief: blocking: no timeout named", "brief: OK"} {
+			if err := e.l.AddEvent(id, "verdict", line); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want := "--brief-fixed " + id + ": its brief passed after a correction, so it has no open gaps; relaunch without --brief-fixed"
+		if _, err := e.a.briefLane(ctx, e.l, e.p, flow.Request{Title: "Corrected", BriefFixed: id}); err == nil || err.Error() != want {
+			t.Fatalf("briefLane error = %v, want %q", err, want)
+		}
+	})
+
+	t.Run("only a passed brief", func(t *testing.T) {
+		e := newBriefLaneEnv(t)
+		id, err := e.l.NewTask("Never blocked", flow.TierOneShot, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.l.SetStatus(id, "stopped"); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.l.AddEvent(id, "verdict", "brief: OK"); err != nil {
+			t.Fatal(err)
+		}
+		want := "--brief-fixed " + id + ": the task has no \"brief: blocking\" verdict"
+		if _, err := e.a.briefLane(ctx, e.l, e.p, flow.Request{Title: "Never blocked", BriefFixed: id}); err == nil || err.Error() != want {
+			t.Fatalf("briefLane error = %v, want %q", err, want)
+		}
+	})
+}
+
 // TestBriefFixedComparesWholeText: --brief-fixed compares the whole text the
 // stopped task ran, read back whole from the ledger, with the whole relaunch
 // text (GitHub issue #21). The same text is refused with its lines and UTF-8

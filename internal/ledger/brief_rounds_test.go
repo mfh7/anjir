@@ -18,7 +18,7 @@ func blockingEvents(reason string) []Event {
 }
 
 // TestBlockedBriefRounds: the goal is the title plus the supersedes chain, a
-// task counts once by its first blocking verdict, done tasks of the title drop
+// task counts once by its newest blocking verdict, done tasks of the title drop
 // the rounds before them, and a failed read comes back.
 func TestBlockedBriefRounds(t *testing.T) {
 	t.Run("same title", func(t *testing.T) {
@@ -151,7 +151,7 @@ func TestBlockedBriefRounds(t *testing.T) {
 		}
 	})
 
-	t.Run("two verdicts on one task count once with the first reason", func(t *testing.T) {
+	t.Run("two verdicts on one task count once with the newest reason", func(t *testing.T) {
 		tasks := []Task{{ID: "T-1", Title: "Goal", Status: "stopped"}}
 		events := map[string][]Event{
 			"T-1": {
@@ -163,8 +163,8 @@ func TestBlockedBriefRounds(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(got) != 1 || got[0].Reason != " first reason" {
-			t.Fatalf("rounds = %v, want one round with the first reason", got)
+		if len(got) != 1 || got[0].Reason != " second reason" {
+			t.Fatalf("rounds = %v, want one round with the newest reason", got)
 		}
 	})
 
@@ -199,6 +199,105 @@ func TestBlockedBriefRounds(t *testing.T) {
 			t.Errorf("rounds = %v, want none on a failed read", got)
 		}
 	})
+}
+
+// TestNewestBriefVerdict: the newest `brief: OK` or `brief: blocking`
+// verdict is the task's brief review result; other lines never count.
+func TestNewestBriefVerdict(t *testing.T) {
+	ok := Event{Kind: "verdict", Line: "brief: OK"}
+	cases := []struct {
+		name   string
+		events []Event
+		want   BriefVerdict
+	}{
+		{
+			"no verdict",
+			nil,
+			BriefVerdict{},
+		},
+		{
+			"blocking",
+			[]Event{{Kind: "verdict", Line: "brief: blocking: first reason"}},
+			BriefVerdict{Found: true, Blocking: true, Reason: " first reason"},
+		},
+		{
+			"blocking then OK",
+			[]Event{{Kind: "verdict", Line: "brief: blocking: no timeout named"}, ok},
+			BriefVerdict{Found: true, EarlierBlock: true},
+		},
+		{
+			"OK then blocking",
+			[]Event{ok, {Kind: "verdict", Line: "brief: blocking: second reason"}},
+			BriefVerdict{Found: true, Blocking: true, Reason: " second reason"},
+		},
+		{
+			"blocking then code review verdict",
+			[]Event{
+				{Kind: "verdict", Line: "brief: blocking: first reason"},
+				{Kind: "verdict", Line: "VERDICT: blocking: the code misses a case"},
+			},
+			BriefVerdict{Found: true, Blocking: true, Reason: " first reason"},
+		},
+		{
+			"blocking then answered gaps",
+			[]Event{
+				{Kind: "verdict", Line: "brief: blocking: first reason"},
+				{Kind: "verdict", Line: "brief: gaps of T-1 answered"},
+			},
+			BriefVerdict{Found: true, Blocking: true, Reason: " first reason"},
+		},
+		{
+			"blocking then skipped round",
+			[]Event{
+				{Kind: "verdict", Line: "brief: blocking: first reason"},
+				{Kind: "verdict", Line: "brief: skipped, --no-brief-round"},
+			},
+			BriefVerdict{Found: true, Blocking: true, Reason: " first reason"},
+		},
+		{
+			"bare blocking keeps its line as reason",
+			[]Event{{Kind: "verdict", Line: "brief: blocking"}},
+			BriefVerdict{Found: true, Blocking: true, Reason: "brief: blocking"},
+		},
+		{
+			"two blocking lines report the newest reason",
+			[]Event{
+				{Kind: "verdict", Line: "brief: blocking: first reason"},
+				{Kind: "verdict", Line: "brief: blocking: second reason"},
+			},
+			BriefVerdict{Found: true, Blocking: true, EarlierBlock: true, Reason: " second reason"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := NewestBriefVerdict(tc.events); got != tc.want {
+				t.Errorf("NewestBriefVerdict = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestBlockedBriefRoundsSkipsPassedBrief: a task whose newest brief review
+// result passed is not a blocked round, even after an earlier block.
+func TestBlockedBriefRoundsSkipsPassedBrief(t *testing.T) {
+	tasks := []Task{
+		{ID: "T-1", Title: "Goal", Status: "stopped"},
+		{ID: "T-2", Title: "Goal", Status: "stopped"},
+	}
+	events := map[string][]Event{
+		"T-1": {
+			{Kind: "verdict", Line: "brief: blocking: no timeout named"},
+			{Kind: "verdict", Line: "brief: OK"},
+		},
+		"T-2": blockingEvents("still blocked"),
+	}
+	got, err := BlockedBriefRounds(tasks, "Goal", "", eventsOf(events))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ID != "T-2" {
+		t.Fatalf("rounds = %v, want only T-2", got)
+	}
 }
 
 // TestBriefRoundsText: the one sentence, from none to seven rounds, with at

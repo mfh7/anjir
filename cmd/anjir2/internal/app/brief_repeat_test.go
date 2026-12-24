@@ -120,6 +120,27 @@ func TestBriefRepeatRefusedUntilAnswered(t *testing.T) {
 	})
 }
 
+// TestBriefRepeatAfterCorrection: a stopped task whose brief blocked and then
+// passed does not hold back a new run with its title.
+func TestBriefRepeatAfterCorrection(t *testing.T) {
+	e := newBriefLaneEnv(t)
+	id, err := e.l.NewTask("# CAP: x", flow.TierOneShot, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.l.SetStatus(id, "stopped"); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{"brief: blocking: no timeout named", "brief: OK"} {
+		if err := e.l.AddEvent(id, "verdict", line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.a.briefLane(context.Background(), e.l, e.p, flow.Request{Title: "# CAP: x", Prompt: "p"}); err != nil {
+		t.Fatalf("briefLane after the correction: %v", err)
+	}
+}
+
 // TestRunBriefOnlyRepeatStartsNothing: through App.Run, a repeat whose
 // earlier checks all pass (a brief-only run, or a full run with its architect
 // OK) is refused with the repeat text before any task is recorded or any worker

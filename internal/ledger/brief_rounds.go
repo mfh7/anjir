@@ -38,11 +38,48 @@ func briefTaskNumber(id string) int64 {
 	return n
 }
 
+// BriefVerdict is a task's newest brief review result: whether one exists,
+// whether it blocks, whether an earlier one blocked, and the blocking reason
+// after the prefix.
+type BriefVerdict struct {
+	Found        bool
+	Blocking     bool
+	EarlierBlock bool
+	Reason       string
+}
+
+// NewestBriefVerdict finds the newest `brief: OK` or `brief: blocking` verdict
+// of a task, oldest event first. Other verdict lines and other event kinds are
+// not brief review results.
+func NewestBriefVerdict(events []Event) BriefVerdict {
+	var v BriefVerdict
+	for _, ev := range events {
+		if ev.Kind != "verdict" {
+			continue
+		}
+		blocking := strings.HasPrefix(ev.Line, "brief: blocking")
+		if !blocking && !strings.HasPrefix(ev.Line, "brief: OK") {
+			continue
+		}
+		if v.Found && v.Blocking {
+			v.EarlierBlock = true
+		}
+		v.Found = true
+		v.Blocking = blocking
+		if blocking {
+			v.Reason = strings.TrimPrefix(ev.Line, "brief: blocking:")
+		} else {
+			v.Reason = ""
+		}
+	}
+	return v
+}
+
 // BlockedBriefRounds returns the goal's blocked brief rounds, oldest first by
 // task number, and the first error of events. The goal is every task titled
 // title that is not done (none when title is empty) plus the supersedes chain
 // that starts at from; a task counts only above the newest done task of the
-// title, and once, by its first verdict event with the blocking brief prefix.
+// title, and once, when its newest brief review result blocks.
 // The next id of the chain is the line of the task's last supersedes event,
 // read from the same events function.
 func BlockedBriefRounds(tasks []Task, title, from string, events func(id string) ([]Event, error)) ([]BlockedBriefRound, error) {
@@ -92,13 +129,8 @@ func BlockedBriefRounds(tasks []Task, title, from string, events func(id string)
 		if err != nil {
 			return nil, err
 		}
-		for _, ev := range evs {
-			if ev.Kind != "verdict" || !strings.HasPrefix(ev.Line, "brief: blocking") {
-				continue
-			}
-			reason := strings.TrimPrefix(ev.Line, "brief: blocking:")
-			blocked = append(blocked, BlockedBriefRound{ID: id, Reason: reason})
-			break
+		if v := NewestBriefVerdict(evs); v.Blocking {
+			blocked = append(blocked, BlockedBriefRound{ID: id, Reason: v.Reason})
 		}
 	}
 	slices.SortStableFunc(blocked, func(a, b BlockedBriefRound) int {

@@ -158,17 +158,14 @@ func checkBriefFixed(l *ledger.Ledger, id, prompt string) error {
 	if err != nil {
 		return err
 	}
-	blocked := false
-	for _, ev := range events {
-		if ev.Kind == "verdict" && strings.HasPrefix(ev.Line, "brief: blocking") {
-			blocked = true
-			break
-		}
-	}
-	if !blocked && flow.VerificationStopped(events) {
+	v := ledger.NewestBriefVerdict(events)
+	if !v.Blocking && flow.VerificationStopped(events) {
 		return fmt.Errorf("--brief-fixed %s: the task stopped at its verification, not at a brief review; %s", id, flow.VerificationNext(id, events))
 	}
-	if !blocked {
+	if !v.Blocking {
+		if v.Found && v.EarlierBlock {
+			return fmt.Errorf("--brief-fixed %s: its brief passed after a correction, so it has no open gaps; relaunch without --brief-fixed", id)
+		}
 		return fmt.Errorf("--brief-fixed %s: the task has no \"brief: blocking\" verdict", id)
 	}
 	// A task without a stored request (started before schema v4) has no brief
@@ -239,21 +236,14 @@ func checkBriefRepeat(l *ledger.Ledger, title string) error {
 	return nil
 }
 
-// briefGapsOpen reports whether task id has a blocking brief verdict that no
-// --brief-fixed run claimed or answered.
+// briefGapsOpen reports whether the newest brief verdict of task id blocks and
+// no --brief-fixed run claimed or answered it.
 func briefGapsOpen(l *ledger.Ledger, id string) (bool, error) {
 	events, err := l.Events(id)
 	if err != nil {
 		return false, err
 	}
-	blocked := false
-	for _, ev := range events {
-		if ev.Kind == "verdict" && strings.HasPrefix(ev.Line, "brief: blocking") {
-			blocked = true
-			break
-		}
-	}
-	if !blocked {
+	if !ledger.NewestBriefVerdict(events).Blocking {
 		return false, nil
 	}
 	if held, err := briefClaimHeld(l, id); err != nil || held {
