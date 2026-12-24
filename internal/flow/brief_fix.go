@@ -176,7 +176,9 @@ func (t *taskState) briefFix(ctx context.Context, d Deps, readLane Lane, v verdi
 	stored.BriefCorrector = lane
 	stored.BriefReviewer = readLane
 	alts := make([]Lane, 0, len(oldAlts)+1)
-	alts = append(alts, oldReviewer)
+	if laneID(oldReviewer) != laneID(readLane) {
+		alts = append(alts, oldReviewer)
+	}
 	for _, l := range oldAlts {
 		if laneID(l) == laneID(readLane) {
 			continue

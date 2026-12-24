@@ -131,7 +131,7 @@ func TestBriefFixOKStartsWriter(t *testing.T) {
 	if stored.BriefReviewer != r.BriefReviewer {
 		t.Fatalf("stored BriefReviewer = %+v, want %+v", stored.BriefReviewer, r.BriefReviewer)
 	}
-	if want := []Lane{r.BriefReviewer, alt}; !slices.Equal(stored.BriefAlts, want) {
+	if want := []Lane{alt}; !slices.Equal(stored.BriefAlts, want) {
 		t.Fatalf("stored BriefAlts = %+v, want %+v", stored.BriefAlts, want)
 	}
 	dispatches := eventLines(t, e.led, id, "dispatch")

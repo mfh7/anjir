@@ -15,10 +15,11 @@ const NoteReused = "reused"
 const briefStageName = "brief"
 
 // BriefStage builds a task's brief round from its events: the "brief-reviewer "
-// dispatches and the "brief: " verdicts. It reports false, with the zero Stage,
-// when the task has no brief event. Events are in ID order and the last brief
-// event decides the state, so a later dispatch after a verdict runs the stage
-// again. Times follow the last run of the stage, as every other stage's do.
+// dispatches, the "brief-writer " dispatch of a correction, and the "brief: "
+// verdicts. It reports false, with the zero Stage, when the task has no brief
+// event. Events are in ID order and the last brief event decides the state, so
+// a later dispatch after a verdict runs the stage again. Times follow the last
+// run of the stage, as every other stage's do.
 func BriefStage(status string, events []ledger.Event) (Stage, bool) {
 	stages := []Stage{{Name: briefStageName, State: StateWaiting}}
 	seen := false
@@ -27,12 +28,15 @@ func BriefStage(status string, events []ledger.Event) (Stage, bool) {
 		at := parseTime(ev.Time)
 		switch ev.Kind {
 		case "dispatch":
-			// The brief reviewer's dispatch starts the round. A second dispatch
-			// while it runs, the next lane after a provider block, keeps the
-			// first start.
-			if strings.HasPrefix(ev.Line, "brief-reviewer ") {
+			// The brief reviewer's dispatch starts the round, and the brief-writer
+			// dispatch of a correction starts it again after a blocking verdict.
+			// A second dispatch while it runs keeps the first start. The
+			// "seat brief-writer " dispatch of a brief-writing task is no brief
+			// round.
+			if strings.HasPrefix(ev.Line, "brief-reviewer ") || strings.HasPrefix(ev.Line, "brief-writer ") {
 				seen = true
 				setStageState(stages, briefStageName, StateActive)
+				setStageNote(stages, briefStageName, "")
 				startStage(stages, briefStageName, at)
 			}
 

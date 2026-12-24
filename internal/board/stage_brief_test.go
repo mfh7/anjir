@@ -3,6 +3,7 @@ package board
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
@@ -95,6 +96,74 @@ func TestBriefStage(t *testing.T) {
 			events: timeline(t, dispatch, ok),
 			found:  true,
 			want:   Stage{Name: "brief", State: StateDone, Start: secs(0), End: secs(259)},
+		},
+		{
+			name:   "correction running",
+			status: "working",
+			events: []ledger.Event{
+				{ID: 1, Kind: "dispatch", Line: realLine(t, "dispatch", "brief-reviewer "), Time: secs(0).Format(time.RFC3339)},
+				{ID: 2, Kind: "verdict", Line: realLine(t, "verdict", "brief: blocking: "), Time: secs(100).Format(time.RFC3339)},
+				{ID: 3, Kind: "dispatch", Line: "brief-writer other/model-fix pane pane-2", Time: secs(120).Format(time.RFC3339)},
+			},
+			found: true,
+			want:  Stage{Name: "brief", State: StateActive, Start: secs(120)},
+		},
+		{
+			name:   "reviewer check after correction keeps the correction's start",
+			status: "working",
+			events: []ledger.Event{
+				{ID: 1, Kind: "dispatch", Line: realLine(t, "dispatch", "brief-reviewer "), Time: secs(0).Format(time.RFC3339)},
+				{ID: 2, Kind: "verdict", Line: realLine(t, "verdict", "brief: blocking: "), Time: secs(100).Format(time.RFC3339)},
+				{ID: 3, Kind: "dispatch", Line: "brief-writer other/model-fix pane pane-2", Time: secs(120).Format(time.RFC3339)},
+				{ID: 4, Kind: "dispatch", Line: realLine(t, "dispatch", "brief-reviewer "), Time: secs(180).Format(time.RFC3339)},
+			},
+			found: true,
+			want:  Stage{Name: "brief", State: StateActive, Start: secs(120)},
+		},
+		{
+			name:   "second OK after correction",
+			status: "working",
+			events: []ledger.Event{
+				{ID: 1, Kind: "dispatch", Line: realLine(t, "dispatch", "brief-reviewer "), Time: secs(0).Format(time.RFC3339)},
+				{ID: 2, Kind: "verdict", Line: realLine(t, "verdict", "brief: blocking: "), Time: secs(100).Format(time.RFC3339)},
+				{ID: 3, Kind: "dispatch", Line: "brief-writer other/model-fix pane pane-2", Time: secs(120).Format(time.RFC3339)},
+				{ID: 4, Kind: "dispatch", Line: realLine(t, "dispatch", "brief-reviewer "), Time: secs(180).Format(time.RFC3339)},
+				{ID: 5, Kind: "verdict", Line: realLine(t, "verdict", "brief: OK"), Time: secs(259).Format(time.RFC3339)},
+			},
+			found: true,
+			want:  Stage{Name: "brief", State: StateDone, Start: secs(120), End: secs(259)},
+		},
+		{
+			name:   "second block after correction",
+			status: "working",
+			events: []ledger.Event{
+				{ID: 1, Kind: "dispatch", Line: realLine(t, "dispatch", "brief-reviewer "), Time: secs(0).Format(time.RFC3339)},
+				{ID: 2, Kind: "verdict", Line: realLine(t, "verdict", "brief: blocking: "), Time: secs(100).Format(time.RFC3339)},
+				{ID: 3, Kind: "dispatch", Line: "brief-writer other/model-fix pane pane-2", Time: secs(120).Format(time.RFC3339)},
+				{ID: 4, Kind: "dispatch", Line: realLine(t, "dispatch", "brief-reviewer "), Time: secs(180).Format(time.RFC3339)},
+				{ID: 5, Kind: "verdict", Line: realLine(t, "verdict", "brief: blocking: "), Time: secs(200).Format(time.RFC3339)},
+			},
+			found: true,
+			want:  Stage{Name: "brief", State: StateFailed, Note: "blocking", Start: secs(120), End: secs(200)},
+		},
+		{
+			name:   "stopped during the correction",
+			status: "stopped",
+			events: []ledger.Event{
+				{ID: 1, Kind: "dispatch", Line: realLine(t, "dispatch", "brief-reviewer "), Time: secs(0).Format(time.RFC3339)},
+				{ID: 2, Kind: "verdict", Line: realLine(t, "verdict", "brief: blocking: "), Time: secs(100).Format(time.RFC3339)},
+				{ID: 3, Kind: "dispatch", Line: "brief-writer other/model-fix pane pane-2", Time: secs(120).Format(time.RFC3339)},
+			},
+			found: true,
+			want:  Stage{Name: "brief", State: StateFailed, Start: secs(120)},
+		},
+		{
+			name:   "brief-writing task's dispatch gives no brief stage",
+			status: "working",
+			events: []ledger.Event{
+				{ID: 1, Kind: "dispatch", Line: "seat brief-writer on fake fake-model", Time: secs(0).Format(time.RFC3339)},
+			},
+			found: false,
 		},
 		{
 			name:   "no event time",

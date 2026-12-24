@@ -154,3 +154,53 @@ func TestBriefFixedComparesWholeText(t *testing.T) {
 		}
 	}
 }
+
+// TestBriefFixedRefusesOriginalText: a corrected brief stores the corrected
+// text in Prompt and the first text in BriefOriginal. --brief-fixed refuses a
+// relaunch with either stored text and accepts a patched one.
+func TestBriefFixedRefusesOriginalText(t *testing.T) {
+	e := newBriefLaneEnv(t)
+	first := "fix x without a timeout\n"
+	corrected := "fix x without a timeout\nadd a test for the timeout\n"
+	id, err := e.l.NewTask(firstLine(first), flow.TierOneShot, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := json.Marshal(flow.Request{
+		Title:         firstLine(first),
+		Prompt:        corrected,
+		BriefOriginal: first,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.l.SetTaskRequest(id, string(stored), t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.l.SetStatus(id, "stopped"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.l.AddEvent(id, "verdict", "brief: blocking: no timeout named"); err != nil {
+		t.Fatal(err)
+	}
+	check := func(prompt string) error {
+		_, err := e.a.briefLane(context.Background(), e.l, e.p, flow.Request{Title: firstLine(first), Prompt: prompt, BriefFixed: id})
+		return err
+	}
+	for _, tc := range []struct {
+		name string
+		text string
+		size string
+	}{
+		{"first text", first, "1 line, 24 bytes"},
+		{"corrected text", corrected, "2 lines, 51 bytes"},
+	} {
+		want := "--brief-fixed " + id + ": the brief is the same text " + id + " ran (" + tc.size + "); patch the brief before the relaunch"
+		if err := check(tc.text); err == nil || err.Error() != want {
+			t.Errorf("%s: error = %v, want %q", tc.name, err, want)
+		}
+	}
+	if err := check(first + "and a test\n"); err != nil {
+		t.Errorf("patched text: %v, want it to pass", err)
+	}
+}

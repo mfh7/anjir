@@ -144,8 +144,10 @@ func supersedesLink(l *ledger.Ledger, req flow.Request) (flow.Request, error) {
 
 // checkBriefFixed refuses a --brief-fixed whose task is not stopped with a
 // blocking brief verdict, whose gaps an earlier run answered or claimed, or
-// whose stored brief is the same text as prompt: a relaunch whose patch did not
-// apply would run the brief the review blocked, with the review skipped.
+// whose stored Prompt or stored BriefOriginal is the same text as prompt: a
+// relaunch whose patch did not apply would run the brief the review blocked,
+// with the review skipped. BriefOriginal is the text before a correction, so
+// both texts it supplies are refused.
 func checkBriefFixed(l *ledger.Ledger, id, prompt string) error {
 	task, err := l.Task(id)
 	if err != nil {
@@ -179,7 +181,7 @@ func checkBriefFixed(l *ledger.Ledger, id, prompt string) error {
 		}
 		// The size shows a run that got only its title line as one line
 		// (GitHub issue #21).
-		if stored.Prompt == prompt {
+		if stored.Prompt == prompt || (stored.BriefOriginal != "" && stored.BriefOriginal == prompt) {
 			return fmt.Errorf("--brief-fixed %s: the brief is the same text %s ran (%s); patch the brief before the relaunch", id, id, textSize(prompt))
 		}
 	}
