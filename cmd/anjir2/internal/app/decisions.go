@@ -212,7 +212,7 @@ func (a *App) AnswerDecisionWithOption(repo string, id int64, answer, by, option
 		options, shown = []string{yes}, func(l string) bool { return l == yes }
 	}
 	refuse := func(msg string) error {
-		return fmt.Errorf("%s; options: %s; record the choice with anjir2 decision answer D-%d \"<answer>\" --by user --option x", msg, strings.Join(options, ", "), id)
+		return fmt.Errorf("%s; options: %s; record the choice with anjir2 decision answer D-%d \"<answer>\" --by user --option x, or with --no-option when the words choose none of them", msg, strings.Join(options, ", "), id)
 	}
 	letter := ""
 	var ok bool
@@ -416,7 +416,8 @@ func DecisionBlocksWithMarks(decisions []ledger.Decision, quotaYes map[int64]boo
 }
 
 // DecisionBlocksForListing is DecisionBlocksWithMarks plus the yes-option and
-// chosen option lines of a lettered answered decision.
+// chosen option lines of a lettered answered decision; "option: none" when no
+// letter is recorded.
 func DecisionBlocksForListing(decisions []ledger.Decision, quotaYes map[int64]bool, yesOptions, choices map[int64]string) string {
 	var b strings.Builder
 	for i, x := range decisions {
@@ -440,6 +441,9 @@ func DecisionBlocksForListing(decisions []ledger.Decision, quotaYes map[int64]bo
 		}
 		if v := yesOptions[x.ID]; v != "" {
 			fmt.Fprintf(&b, "  yes-option: %s\n", v)
+			if choices[x.ID] == "" {
+				fmt.Fprintln(&b, "  option: none")
+			}
 		}
 		if v := choices[x.ID]; v != "" {
 			fmt.Fprintf(&b, "  option: %s\n", v)

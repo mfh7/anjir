@@ -15,7 +15,7 @@ import (
 
 func decisionOptionDeps(dir string) decisionDeps {
 	a := app.New(app.Opts{Herdr: failingHerdr{}})
-	return decisionDeps{repo: func() (string, error) { return dir, nil }, add: a.AddDecision, addOpen: a.AddOpenDecision, addOpenOption: a.AddOpenDecisionWithOption, addOpenTask: a.AddOpenDecisionForTask, addOpenTaskOption: a.AddOpenDecisionForTaskWithOption, addTask: a.AddDecisionForTask, answer: a.AnswerDecision, answerOption: a.AnswerDecisionWithOption,
+	return decisionDeps{repo: func() (string, error) { return dir, nil }, add: a.AddDecision, addOpen: a.AddOpenDecision, addOpenOption: a.AddOpenDecisionWithOption, addOpenTask: a.AddOpenDecisionForTask, addOpenTaskOption: a.AddOpenDecisionForTaskWithOption, addTask: a.AddDecisionForTask, answer: a.AnswerDecision, answerOption: a.AnswerDecisionWithOption, answerWords: a.AnswerDecisionInWords,
 		checkQuotaYes: a.CheckQuotaYesMark, markQuotaYes: a.MarkQuotaYes, list: a.Decisions, marks: app.QuotaYesMarks, options: app.DecisionOptionLetters, architectPane: func(string) string { return "w1:p1" }}
 }
 

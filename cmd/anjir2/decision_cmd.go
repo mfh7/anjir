@@ -24,7 +24,7 @@ func init() {
 // line returns; usageDecision is the one for a missing or unknown subcommand.
 const (
 	usageDecisionAdd          = `usage: anjir2 decision add "<question>" "<answer>" --by user|architect|delegate [--why "..."] [--task T-n]  or  anjir2 decision add "<question>" --open [--yes-option x] [--why "..."] [--task T-n]`
-	usageDecisionAnswer       = `usage: anjir2 decision answer D-n "<answer>" --by user|architect|delegate [--quota-yes] [--option x]  or  anjir2 decision answer D-n --by user --quota-yes`
+	usageDecisionAnswer       = `usage: anjir2 decision answer D-n "<answer>" --by user|architect|delegate [--quota-yes] [--option x | --no-option]  or  anjir2 decision answer D-n --by user --quota-yes`
 	usageDecisionLs           = "usage: anjir2 decision ls [--open] [--json]"
 	usageDecision             = usageDecisionAdd + "\n" + usageDecisionAnswer + "\n" + usageDecisionLs
 	quotaYesFlagUsage         = "mark the user's answer as a yes for --quota-ok, --fix-ok and --size-ok (an old decision that stores no option)"
@@ -54,6 +54,8 @@ type decisionDeps struct {
 	addTask      func(repo, question, answer, by, why, task string) (int64, error)
 	answer       func(repo string, id int64, answer, by string) error
 	answerOption func(repo string, id int64, answer, by, option string) error
+	// answerWords answers a lettered question whose answer is none of its options.
+	answerWords func(repo string, id int64, answer, by string) error
 	// checkQuotaYes refuses --quota-yes on a lettered decision; nil skips it.
 	checkQuotaYes func(repo string, id int64) error
 	// markQuotaYes marks an answered decision of the user as a yes for
@@ -73,7 +75,7 @@ type decisionDeps struct {
 // cmdDecision runs `anjir2 decision add|answer|ls`.
 func cmdDecision(_ context.Context, args []string) error {
 	a := app.New(app.Opts{})
-	return runDecision(args, os.Stdout, decisionDeps{repo: repoRoot, add: a.AddDecision, addOpen: a.AddOpenDecision, addOpenOption: a.AddOpenDecisionWithOption, addOpenTask: a.AddOpenDecisionForTask, addOpenTaskOption: a.AddOpenDecisionForTaskWithOption, addTask: a.AddDecisionForTask, answer: a.AnswerDecision, answerOption: a.AnswerDecisionWithOption,
+	return runDecision(args, os.Stdout, decisionDeps{repo: repoRoot, add: a.AddDecision, addOpen: a.AddOpenDecision, addOpenOption: a.AddOpenDecisionWithOption, addOpenTask: a.AddOpenDecisionForTask, addOpenTaskOption: a.AddOpenDecisionForTaskWithOption, addTask: a.AddDecisionForTask, answer: a.AnswerDecision, answerOption: a.AnswerDecisionWithOption, answerWords: a.AnswerDecisionInWords,
 		checkQuotaYes: a.CheckQuotaYesMark, markQuotaYes: a.MarkQuotaYes, list: a.Decisions, marks: app.QuotaYesMarks, options: app.DecisionOptionLetters, architectPane: app.ArchitectPane})
 }
 
@@ -207,11 +209,12 @@ func runDecisionAnswer(args []string, stdout io.Writer, d decisionDeps) error {
 	by := fs.String("by", "", "who answered: user, architect or delegate (required)")
 	mark := fs.Bool("quota-yes", false, quotaYesFlagUsage)
 	option := fs.String("option", "", "the letter of the option chosen (a lettered question)")
+	noOption := fs.Bool("no-option", false, "the answer chooses none of the options; it is never a yes")
 	pos, err := parseArgs(fs, args)
 	if err != nil || !setFlag(fs, "by") {
 		return errors.New(usageDecisionAnswer)
 	}
-	if setFlag(fs, "option") && *mark {
+	if setFlag(fs, "option") && *mark || *noOption && (setFlag(fs, "option") || *mark) {
 		return errors.New(usageDecisionAnswer)
 	}
 	switch {
@@ -252,6 +255,8 @@ func runDecisionAnswer(args []string, stdout io.Writer, d decisionDeps) error {
 		var err error
 		if setFlag(fs, "option") {
 			err = d.answerOption(repo, id, pos[1], *by, *option)
+		} else if *noOption {
+			err = d.answerWords(repo, id, pos[1], *by)
 		} else {
 			err = d.answer(repo, id, pos[1], *by)
 		}
