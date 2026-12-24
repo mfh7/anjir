@@ -203,6 +203,14 @@ type Request struct {
 	BriefFindings string
 	// BriefCorrector is the lane that wrote the correction.
 	BriefCorrector Lane
+	// BriefFixers are the brief-writer seat's corrector candidate lanes, in
+	// pick order. Empty means no correction.
+	BriefFixers []Lane
+	// BriefFixProfile, BriefFixTextRule and BriefFixUserRules are the
+	// brief-writer seat's texts: its profile, its text rule and its user rules.
+	BriefFixProfile   string
+	BriefFixTextRule  string
+	BriefFixUserRules string
 	// Supersedes names the stopped task this run replaces (run --supersedes,
 	// or the --brief-fixed task). The run records it as its supersedes event.
 	// Empty means none.

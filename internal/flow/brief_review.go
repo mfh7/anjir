@@ -153,7 +153,7 @@ func briefReview(ctx context.Context, d Deps, t *taskState) error {
 		reason := briefGaps + ": the corrected brief at " + correctedPath
 		return t.fail(ctx, d, reason, withCause(causeBrief, errors.New(reason)))
 	}
-	return t.fail(ctx, d, briefGaps, withCause(causeBrief, errors.New(briefGaps)))
+	return t.briefFix(ctx, d, s.req.Reviewer, v)
 }
 
 // briefAnswer records a --brief-fixed answer once: the claim refuses a second
