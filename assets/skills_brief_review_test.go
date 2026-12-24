@@ -15,6 +15,8 @@ func TestManagerSkillBriefReview(t *testing.T) {
 		"a patched brief needs a new OK",
 		"The flow's brief round at launch is the only review of a brief",
 		"launch it with `--brief-fixed T-n`, which skips the flow's own brief round",
+		"the run corrects the brief itself, once, and has the correction checked once",
+		"the correction needs no new OK",
 		"`anjir2 brief check <file>` (check a brief file before its launch)",
 	)
 	text := skillText(t, "manager")
@@ -38,6 +40,7 @@ func TestArchitectSkillNoBriefReviewRun(t *testing.T) {
 		"as an answered decision of yours",
 		"a reply alone is not an OK",
 		"Where the project has an architect pane",
+		"the run corrected your brief once after a blocking brief round",
 	)
 	text := skillText(t, "architect")
 	for _, old := range []string{
