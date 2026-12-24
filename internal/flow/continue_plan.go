@@ -342,7 +342,7 @@ func codeReviewVerdict(events []ledger.Event) bool {
 // a stop outside the brief round can run the brief again.
 func briefRoundOnly(runs []ledger.Run) bool {
 	for _, run := range runs {
-		if run.Role != briefSeat {
+		if !isBriefRunRole(run.Role) {
 			return false
 		}
 	}
@@ -357,9 +357,9 @@ func writerRerunRuns(runs []ledger.Run, seat string) bool {
 	}
 	written := false
 	for _, run := range runs {
-		switch run.Role {
-		case briefSeat:
-		case seat:
+		switch {
+		case isBriefRunRole(run.Role):
+		case run.Role == seat:
 			written = true
 		default:
 			return false

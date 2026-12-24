@@ -77,7 +77,8 @@ func briefReview(ctx context.Context, d Deps, t *taskState) error {
 	if t.req.NoBriefRound {
 		return note("verdict", "brief: skipped, --no-brief-round")
 	}
-	if t.req.BriefReviewer == (Lane{}) && t.req.ReviewerSeat == "" {
+	corrected := t.req.BriefOriginal != ""
+	if !corrected && t.req.BriefReviewer == (Lane{}) && t.req.ReviewerSeat == "" {
 		return nil
 	}
 	// A stored pass is the reason even when no reviewer lane is left.
@@ -88,7 +89,21 @@ func briefReview(ctx context.Context, d Deps, t *taskState) error {
 			return note("verdict", "brief: skipped, passed in "+id)
 		}
 	}
-	if t.req.BriefReviewer == (Lane{}) {
+	briefReviewer, briefAlts := t.req.BriefReviewer, t.req.BriefAlts
+	var beforePath, findingsPath, correctedPath string
+	if corrected {
+		var ok bool
+		briefReviewer, briefAlts, ok = correctedBriefLanes(t.req)
+		if !ok {
+			reason := "no brief reviewer lane on another model than the corrector " + laneName(t.req.BriefCorrector.Harness, t.req.BriefCorrector.Model)
+			return t.fail(ctx, d, reason, outside(errors.New(reason)))
+		}
+		var err error
+		beforePath, findingsPath, correctedPath, err = writeCorrectedBriefFiles(d, t)
+		if err != nil {
+			return t.fail(ctx, d, err.Error(), outside(err))
+		}
+	} else if t.req.BriefReviewer == (Lane{}) {
 		briefNotice(briefSkipNotice)
 		return note("verdict", "brief: skipped, no reviewer on another model")
 	}
@@ -107,17 +122,20 @@ func briefReview(ctx context.Context, d Deps, t *taskState) error {
 	// The brief round reviews for the run's reviewer seat, so its Claude pane
 	// runs with that seat's profile; the seat below is the ledger role only.
 	s.homeSeat = d.reviewerSeat(t.req)
-	s.req.Reviewer = t.req.BriefReviewer
+	s.req.Reviewer = briefReviewer
 	s.req.ReviewerSeat = briefSeat
-	s.req.ReviewerActor = t.req.BriefReviewer.Actor
+	s.req.ReviewerActor = briefReviewer.Actor
 	// The brief round retries on the brief seat's alternatives only; the lane
 	// the command line named is the brief lane only when the run has no
 	// reviewer (markNamedReviewer).
-	s.req.ReviewerAlts = t.req.BriefAlts
+	s.req.ReviewerAlts = briefAlts
 	if t.req.Reviewer != (Lane{}) {
 		s.req.ReviewerNamed, s.req.ReviewerNamedBy = "", ""
 	}
 	prompt := briefPromptWithRules(s.req.ReviewerProfile, s.req.ReviewerTextRule, s.req.ReviewerUserRules, s.req.Prompt, d.agentPrompt(t.id, t.dir), s.req.Scope)
+	if corrected {
+		prompt = addCorrectedBriefRule(prompt, beforePath, findingsPath, correctedPath)
+	}
 	v, err := d.reviewLanes(ctx, &s, func(s reviewStep) (verdict, error) {
 		return d.reviewer(ctx, s, reviewRound{prompt: prompt, label: briefSeat, stage: "brief", fallback: true})
 	}, "brief")
@@ -130,6 +148,10 @@ func briefReview(ctx context.Context, d Deps, t *taskState) error {
 			storeBriefPass(d, t)
 		}
 		return nil
+	}
+	if corrected {
+		reason := briefGaps + ": the corrected brief at " + correctedPath
+		return t.fail(ctx, d, reason, withCause(causeBrief, errors.New(reason)))
 	}
 	return t.fail(ctx, d, briefGaps, withCause(causeBrief, errors.New(briefGaps)))
 }

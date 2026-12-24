@@ -196,6 +196,13 @@ type Request struct {
 	BriefAlts []Lane
 	// BriefFixed names the stopped task whose brief gaps this run answers.
 	BriefFixed string
+	// BriefOriginal is the brief text before its one correction; empty means
+	// the request holds no corrected brief and the brief round runs as before.
+	BriefOriginal string
+	// BriefFindings are the findings the correction answered.
+	BriefFindings string
+	// BriefCorrector is the lane that wrote the correction.
+	BriefCorrector Lane
 	// Supersedes names the stopped task this run replaces (run --supersedes,
 	// or the --brief-fixed task). The run records it as its supersedes event.
 	// Empty means none.
