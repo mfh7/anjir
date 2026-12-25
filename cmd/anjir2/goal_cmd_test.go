@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -194,6 +195,61 @@ func TestGoalEndCommandUsage(t *testing.T) {
 	}
 }
 
+// TestGoalCheckCommandUsage: an argument to `goal check` returns its usage and
+// touches no seam; the valid line passes the repository to the check seam and
+// prints the returned line with one line end.
+func TestGoalCheckCommandUsage(t *testing.T) {
+	t.Run("argument", func(t *testing.T) {
+		d := goalDeps{
+			repo: func() (string, error) {
+				t.Fatal("repo seam was called on a usage error")
+				return "", nil
+			},
+			check: func(repo string) (string, error) {
+				t.Fatalf("check seam was called on a usage error: %q", repo)
+				return "", nil
+			},
+		}
+		var out bytes.Buffer
+		err := runGoal([]string{"check", "extra"}, &out, d)
+		if err == nil || err.Error() != usageGoalCheck {
+			t.Fatalf("runGoal(check extra) error = %v; want %q", err, usageGoalCheck)
+		}
+		if out.Len() != 0 {
+			t.Errorf("output on a usage error = %q; want empty", out.String())
+		}
+	})
+
+	t.Run("valid line", func(t *testing.T) {
+		var repoCalls int
+		var gotRepo string
+		wantLine := "goal G-1 check: met: 12 (accept: < 3600 s) at 3da8ab2"
+		d := goalDeps{
+			repo: func() (string, error) {
+				repoCalls++
+				return "repo", nil
+			},
+			check: func(repo string) (string, error) {
+				gotRepo = repo
+				return wantLine, nil
+			},
+		}
+		var out bytes.Buffer
+		if err := runGoal([]string{"check"}, &out, d); err != nil {
+			t.Fatalf("runGoal: %v", err)
+		}
+		if repoCalls != 1 {
+			t.Errorf("repo seam called %d times; want 1", repoCalls)
+		}
+		if gotRepo != "repo" {
+			t.Errorf("check seam got repo %q; want %q", gotRepo, "repo")
+		}
+		if want := wantLine + "\n"; out.String() != want {
+			t.Errorf("output = %q; want %q", out.String(), want)
+		}
+	})
+}
+
 // TestGoalSetFromLinkedWorktree: from a linked worktree the command writes the
 // goal into the main worktree's ledger and creates no second ledger.
 func TestGoalSetFromLinkedWorktree(t *testing.T) {
@@ -211,7 +267,7 @@ func TestGoalSetFromLinkedWorktree(t *testing.T) {
 	t.Chdir(linked)
 	var out bytes.Buffer
 	args := []string{"set", "ship v2.1", "--decision", decisionArg, "--evidence", "go test ./...", "--accept", "< 3600 s"}
-	if err := runGoal(args, &out, realGoalDeps()); err != nil {
+	if err := runGoal(args, &out, realGoalDeps(context.Background())); err != nil {
 		t.Fatalf("runGoal in linked worktree: %v", err)
 	}
 	if want := "goal G-1 is set: ship v2.1\n"; out.String() != want {

@@ -168,6 +168,8 @@ Commands:
   goal set "<target>" --decision D-n [--evidence "<command>" --accept "<op> <number> [unit]"]
                              store the repository's active goal through the ledger; one goal is active at a time
   goal show                  print the repository's active goal and the decision behind it
+  goal check                 run the active goal's evidence command once and store the check;
+                             the command runs in the main checkout for at most 10 minutes
   goal done --decision D-n   end the repository's active goal as done on the user's decision
   goal clear --decision D-n  end the repository's active goal as cleared on the user's decision
   push [--approval D-n]      push the base branch to the remote, fast-forward only; it needs no approval (D-40);

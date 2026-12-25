@@ -30,6 +30,10 @@ func (a *App) GoalSet(repo, target, decision, evidence, accept string) (string, 
 	return fmt.Sprintf("goal %s is set: %s", ledger.GoalName(g.ID), g.Target), nil
 }
 
+// goalUnmeasurableReason is the reason printed when a goal names no evidence
+// command, in goal show and in goal check.
+const goalUnmeasurableReason = "the goal names no evidence command, so the manager judges it"
+
 // GoalShow returns the active goal and its decision for printing. It opens the
 // ledger read-only and never creates one: with no ledger file, or with no
 // active goal, it returns "no goal is set" and no error.
@@ -49,6 +53,14 @@ func (a *App) GoalShow(repo string) (string, error) {
 	}
 	if !ok {
 		return "no goal is set", nil
+	}
+	var last ledger.GoalCheck
+	var hasCheck bool
+	if g.Evidence != "" {
+		last, hasCheck, err = l.LatestGoalCheck(g.ID)
+		if err != nil {
+			return "", fmt.Errorf("goal show: %w", err)
+		}
 	}
 	decisions, err := l.Decisions()
 	if err != nil {
@@ -77,13 +89,30 @@ func (a *App) GoalShow(repo string) (string, error) {
 	if g.Evidence == "" {
 		fmt.Fprintln(&b, "evidence: none")
 		fmt.Fprintln(&b, "accept: none")
-		fmt.Fprintln(&b, "check: unmeasurable: the goal names no evidence command, so the manager judges it")
+		fmt.Fprintf(&b, "check: unmeasurable: %s\n", goalUnmeasurableReason)
 	} else {
 		fmt.Fprintln(&b, goalLabelLines("evidence", g.Evidence))
 		fmt.Fprintln(&b, goalLabelLines("accept", g.Accept))
-		fmt.Fprintln(&b, "check: not checked yet")
+		if hasCheck {
+			fmt.Fprintf(&b, "check: %s\n", goalCheckLine(last))
+		} else {
+			fmt.Fprintln(&b, "check: not checked yet")
+		}
 	}
 	return b.String(), nil
+}
+
+// goalCheckLine formats one stored check without the leading "check: ".
+func goalCheckLine(c ledger.GoalCheck) string {
+	text := c.Result + ": " + c.Value
+	if c.Result == ledger.GoalCheckError {
+		text = "error: " + c.Detail
+	}
+	who := "by hand"
+	if c.Task != "" {
+		who = "after " + c.Task
+	}
+	return fmt.Sprintf("%s at %s (%s, %s)", text, shortGoalSHA(c.SHA), c.Time.Local().Format("2006-01-02 15:04"), who)
 }
 
 // goalLabelLines puts the first line of text behind label and indents every
