@@ -54,13 +54,13 @@ func (a *App) GoalShow(repo string) (string, error) {
 	if !ok {
 		return "no goal is set", nil
 	}
-	var last ledger.GoalCheck
-	var hasCheck bool
-	if g.Evidence != "" {
-		last, hasCheck, err = l.LatestGoalCheck(g.ID)
-		if err != nil {
-			return "", fmt.Errorf("goal show: %w", err)
-		}
+	state, err := l.GoalState(g)
+	if err != nil {
+		return "", fmt.Errorf("goal show: %w", err)
+	}
+	checkText, err := goalCheckText(l, g)
+	if err != nil {
+		return "", fmt.Errorf("goal show: %w", err)
 	}
 	decisions, err := l.Decisions()
 	if err != nil {
@@ -74,7 +74,7 @@ func (a *App) GoalShow(repo string) (string, error) {
 		}
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "goal %s (%s, set %s)\n", ledger.GoalName(g.ID), g.State, g.SetAt.Local().Format("2006-01-02 15:04"))
+	fmt.Fprintf(&b, "goal %s (%s, set %s)\n", ledger.GoalName(g.ID), state, g.SetAt.Local().Format("2006-01-02 15:04"))
 	fmt.Fprintf(&b, "target: %s\n", g.Target)
 	if d == nil {
 		fmt.Fprintf(&b, "decision: D-%d is not in the ledger\n", g.SetDecision)
@@ -89,17 +89,29 @@ func (a *App) GoalShow(repo string) (string, error) {
 	if g.Evidence == "" {
 		fmt.Fprintln(&b, "evidence: none")
 		fmt.Fprintln(&b, "accept: none")
-		fmt.Fprintf(&b, "check: unmeasurable: %s\n", goalUnmeasurableReason)
 	} else {
 		fmt.Fprintln(&b, goalLabelLines("evidence", g.Evidence))
 		fmt.Fprintln(&b, goalLabelLines("accept", g.Accept))
-		if hasCheck {
-			fmt.Fprintf(&b, "check: %s\n", goalCheckLine(last))
-		} else {
-			fmt.Fprintln(&b, "check: not checked yet")
-		}
 	}
+	fmt.Fprintf(&b, "check: %s\n", checkText)
 	return b.String(), nil
+}
+
+// goalCheckText returns the text after "check: " in goal show and the seat
+// block: the unmeasurable reason without evidence, the latest stored check when
+// one exists, or "not checked yet".
+func goalCheckText(l *ledger.Ledger, g ledger.Goal) (string, error) {
+	if g.Evidence == "" {
+		return "unmeasurable: " + goalUnmeasurableReason, nil
+	}
+	last, hasCheck, err := l.LatestGoalCheck(g.ID)
+	if err != nil {
+		return "", err
+	}
+	if !hasCheck {
+		return "not checked yet", nil
+	}
+	return goalCheckLine(last), nil
 }
 
 // goalCheckLine formats one stored check without the leading "check: ".

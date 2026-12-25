@@ -28,6 +28,23 @@ func TestManagerSkillLeftoverRuleWithoutUserRules(t *testing.T) {
 	}
 }
 
+// TestManagerSkillGoalRule: the manager skill tells the manager to record a
+// work target as the goal, to open a question when the goal is blocked, and
+// names the goal commands it may use.
+func TestManagerSkillGoalRule(t *testing.T) {
+	skill := skillText(t)
+	for _, want := range []string{
+		"When the user sets a work target, record it as the goal of the repository: `anjir2 goal set \"<target>\" --decision D-n`, with `--evidence \"<command>\" --accept \"<op> <number> [unit]\"` when a command can measure it.",
+		"Never hold a target with a Stop hook that rejects the end of a turn.",
+		"When `anjir2 goal show` says the goal is blocked, open one question for the user with `anjir2 decision add \"<question>\" --open`, and do not repeat the status.",
+		"- `anjir2 goal set`, `anjir2 goal show`, `anjir2 goal check`, `anjir2 goal done`, `anjir2 goal clear` (`done` and `clear` need a decision of the user)",
+	} {
+		if !strings.Contains(skill, want) {
+			t.Errorf("manager skill lacks %q", want)
+		}
+	}
+}
+
 // TestManagerSkillLeftoverRuleWrittenByInstall: anjir2 init installs no skill,
 // so the fresh-repo proof runs the real Install and reads the SKILL.md it
 // wrote, including the section heading.

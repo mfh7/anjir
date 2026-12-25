@@ -93,6 +93,8 @@ While a task runs or a wait mark holds, never open a blocking question menu (in 
 When you start a discussion with the user that waits on the user, record it with `anjir2 decision add "<topic>: waiting for the user" --open`; when the user closes or withdraws it (for example "diskusi selesai"), run `anjir2 decision answer D-n "<the user's words verbatim>" --by user`.
 A decision someone else takes on the user's behalf is recorded --by delegate, with that person's words verbatim; --by user is only for the user's own words.
 
+When the user sets a work target, record it as the goal of the repository: `anjir2 goal set "<target>" --decision D-n`, with `--evidence "<command>" --accept "<op> <number> [unit]"` when a command can measure it. Never hold a target with a Stop hook that rejects the end of a turn. When `anjir2 goal show` says the goal is blocked, open one question for the user with `anjir2 decision add "<question>" --open`, and do not repeat the status.
+
 ## Doing work
 
 Who does what for a brief: the brief writer the manager starts writes it (the brief-writer seat through `anjir2 brief write`, or the manager's own subagent); the architect sets its boundaries and gives the OK, and never writes it; the manager launches it after that OK.
@@ -234,6 +236,7 @@ Global caches are not leftovers: this rule neither widens nor narrows any other 
 - `anjir2 brief check <file>` (check a brief file before its launch)
 - `anjir2 show T-n`, `anjir2 ls`, `anjir2 board`, `anjir2 status`, `anjir2 occupancy`
 - `anjir2 decision ls`, `anjir2 decision add`, `anjir2 decision answer`
+- `anjir2 goal set`, `anjir2 goal show`, `anjir2 goal check`, `anjir2 goal done`, `anjir2 goal clear` (`done` and `clear` need a decision of the user)
 - `anjir2 handoff show`, `anjir2 handoff write --seat manager`, `anjir2 resume`
 - `anjir2 push`, `anjir2 push ls [--json]`
 - `anjir2 set <key> <value>`, `anjir2 get <key>`

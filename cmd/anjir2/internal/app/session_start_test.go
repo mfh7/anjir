@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/refresher"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/seatblock"
@@ -609,4 +610,227 @@ func TestSeatDutyLine(t *testing.T) {
 			t.Errorf("%s: seatDutyLine = %q, want %q", tc.name, got, tc.want)
 		}
 	}
+}
+
+// TestSeatContextGoalLine: the seat block carries one GOAL line with the
+// computed state, target, set decision and check text, right after the user
+// language line when one exists. A goal-less repository prints no line at all,
+// and a goal that cannot be read gives one not-readable line while the rest of
+// the block stays whole.
+func TestSeatContextGoalLine(t *testing.T) {
+	t.Run("check line after the user language line", func(t *testing.T) {
+		repo := sessionLedger(t, sessionSettings())
+		if err := os.WriteFile(filepath.Join(repo, ".anjir2", "project.toml"), []byte("test_cmd = \"true\"\n\n[language]\nuser = \"Indonesian\"\n"), 0o644); err != nil {
+			t.Fatalf("write project.toml: %v", err)
+		}
+		withLedger(t, repo, func(l *ledger.Ledger) {
+			if _, err := l.AddDecision("Which target?", "ship v2", "user", ""); err != nil {
+				t.Fatalf("AddDecision: %v", err)
+			}
+		})
+		a := New(Opts{})
+		if _, err := a.GoalSet(repo, "ship v2.1", "D-1", "go test ./...", "<3600 s"); err != nil {
+			t.Fatalf("GoalSet: %v", err)
+		}
+		withLedger(t, repo, func(l *ledger.Ledger) {
+			if _, _, err := l.AddGoalCheck(ledger.GoalCheck{Goal: 1, SHA: "abc123", Result: ledger.GoalMet, Value: "12"}); err != nil {
+				t.Fatalf("AddGoalCheck: %v", err)
+			}
+		})
+		var checkText string
+		withLedger(t, repo, func(l *ledger.Ledger) {
+			last, ok, err := l.LatestGoalCheck(1)
+			if err != nil || !ok {
+				t.Fatalf("LatestGoalCheck = %+v, %v, %v; want a check", last, ok, err)
+			}
+			checkText = goalCheckLine(last)
+		})
+		out, err := runSessionStart(t, repo, "mgr-pane", `{"source":"startup"}`)
+		if err != nil {
+			t.Fatalf("SessionStartContext: %v", err)
+		}
+		header := "anjir2 context refresh for the manager seat (startup)\n\n"
+		userLine := "Answer the user in Indonesian ([language] user in .anjir2/project.toml).\n\n"
+		line := "GOAL G-1 (met): ship v2.1 (D-1, only the user changes it; check: " + checkText + ")\n\n"
+		if !strings.HasPrefix(out, header+userLine+line) {
+			t.Errorf("goal line is not right after the user language line:\n%s", out)
+		}
+	})
+
+	t.Run("no check", func(t *testing.T) {
+		repo := sessionLedger(t, sessionSettings())
+		withLedger(t, repo, func(l *ledger.Ledger) {
+			if _, err := l.AddDecision("Which target?", "ship v2", "user", ""); err != nil {
+				t.Fatalf("AddDecision: %v", err)
+			}
+		})
+		a := New(Opts{})
+		if _, err := a.GoalSet(repo, "ship v2.1", "D-1", "go test ./...", "<3600 s"); err != nil {
+			t.Fatalf("GoalSet: %v", err)
+		}
+		out, err := runSessionStart(t, repo, "mgr-pane", `{"source":"startup"}`)
+		if err != nil {
+			t.Fatalf("SessionStartContext: %v", err)
+		}
+		line := "GOAL G-1 (active): ship v2.1 (D-1, only the user changes it; check: not checked yet)\n\n"
+		if !strings.Contains(out, line) {
+			t.Errorf("output lacks %q:\n%s", line, out)
+		}
+	})
+
+	t.Run("no evidence", func(t *testing.T) {
+		repo := sessionLedger(t, sessionSettings())
+		withLedger(t, repo, func(l *ledger.Ledger) {
+			if _, err := l.AddDecision("Which target?", "ship v2", "user", ""); err != nil {
+				t.Fatalf("AddDecision: %v", err)
+			}
+		})
+		a := New(Opts{})
+		if _, err := a.GoalSet(repo, "ship v2.1", "D-1", "", ""); err != nil {
+			t.Fatalf("GoalSet: %v", err)
+		}
+		out, err := runSessionStart(t, repo, "mgr-pane", `{"source":"startup"}`)
+		if err != nil {
+			t.Fatalf("SessionStartContext: %v", err)
+		}
+		line := "GOAL G-1 (active): ship v2.1 (D-1, only the user changes it; check: unmeasurable: the goal names no evidence command, so the manager judges it)\n\n"
+		if !strings.Contains(out, line) {
+			t.Errorf("output lacks %q:\n%s", line, out)
+		}
+	})
+
+	t.Run("no goal leaves the block byte for byte", func(t *testing.T) {
+		repo := sessionLedger(t, sessionSettings())
+		a := New(Opts{})
+		if _, err := a.HandoffWrite(repo, "manager", "goal: finish T-136\nnext: 6c"); err != nil {
+			t.Fatalf("HandoffWrite: %v", err)
+		}
+		withLedger(t, repo, func(l *ledger.Ledger) {
+			if _, err := l.AddDecision("Which target?", "ship v2", "user", ""); err != nil {
+				t.Fatalf("AddDecision: %v", err)
+			}
+		})
+		before, err := runSessionStart(t, repo, "mgr-pane", `{"source":"startup"}`)
+		if err != nil {
+			t.Fatalf("SessionStartContext before goal: %v", err)
+		}
+		if strings.Contains(before, "GOAL") {
+			t.Errorf("output before a goal holds GOAL:\n%s", before)
+		}
+		if _, err := a.GoalSet(repo, "ship v2.1", "D-1", "go test ./...", "<3600 s"); err != nil {
+			t.Fatalf("GoalSet: %v", err)
+		}
+		after, err := runSessionStart(t, repo, "mgr-pane", `{"source":"startup"}`)
+		if err != nil {
+			t.Fatalf("SessionStartContext after goal: %v", err)
+		}
+		start := strings.Index(after, "\nGOAL G-1 ")
+		if start < 0 {
+			t.Fatalf("output after a goal lacks the goal line:\n%s", after)
+		}
+		start++
+		end := strings.Index(after[start:], "\n\n")
+		if end < 0 {
+			t.Fatalf("goal line has no blank line after it:\n%s", after)
+		}
+		stripped := after[:start] + after[start+end+2:]
+		if stripped != before {
+			t.Errorf("block without the goal line differs from the goal-less block\n--- stripped ---\n%s\n--- before ---\n%s", stripped, before)
+		}
+	})
+
+	t.Run("unreadable goal", func(t *testing.T) {
+		newRepo := func(t *testing.T) string {
+			repo := sessionLedger(t, sessionSettings())
+			a := New(Opts{})
+			if _, err := a.HandoffWrite(repo, "manager", "goal: finish T-136\nnext: 6c"); err != nil {
+				t.Fatalf("HandoffWrite: %v", err)
+			}
+			withLedger(t, repo, func(l *ledger.Ledger) {
+				if err := l.SetSetting(refresher.HandoffAtKey("manager"), "2026-11-12T00:00:00Z"); err != nil {
+					t.Fatalf("set handoff time: %v", err)
+				}
+			})
+			insertDecisionAt(t, repo, "2026-11-12T05:00:00Z", "Which target?", "ship v2", "user", "")
+			return repo
+		}
+		baseline := newRepo(t)
+		damaged := newRepo(t)
+		a := New(Opts{})
+		if _, err := a.GoalSet(damaged, "ship v2.1", "D-1", "go test ./...", "<3600 s"); err != nil {
+			t.Fatalf("GoalSet: %v", err)
+		}
+		db, err := sql.Open("sqlite", filepath.Join(damaged, ".anjir2", "ledger.db"))
+		if err != nil {
+			t.Fatalf("open db: %v", err)
+		}
+		if _, err := db.Exec(`UPDATE goals SET set_at = 'not a time'`); err != nil {
+			db.Close()
+			t.Fatalf("damage goal time: %v", err)
+		}
+		db.Close()
+
+		want, err := runSessionStart(t, baseline, "mgr-pane", `{"source":"startup"}`)
+		if err != nil {
+			t.Fatalf("SessionStartContext baseline: %v", err)
+		}
+		got, err := runSessionStart(t, damaged, "mgr-pane", `{"source":"startup"}`)
+		if err != nil {
+			t.Fatalf("SessionStartContext damaged: %v", err)
+		}
+		if !strings.Contains(got, "goal: finish T-136\nnext: 6c\n") {
+			t.Errorf("handoff is missing from the damaged output:\n%s", got)
+		}
+		start := strings.Index(got, "GOAL: not readable: ")
+		if start < 0 {
+			t.Fatalf("output lacks the not-readable line:\n%s", got)
+		}
+		end := strings.Index(got[start:], "\n\n")
+		if end < 0 {
+			t.Fatalf("not-readable line has no blank line after it:\n%s", got)
+		}
+		line := got[start : start+end]
+		if strings.Contains(line, "\n") {
+			t.Errorf("not-readable line breaks across lines: %q", line)
+		}
+		stripped := got[:start] + got[start+end+2:]
+		if stripped != want {
+			t.Errorf("block without the not-readable line differs from the goal-less block\n--- stripped ---\n%s\n--- want ---\n%s", stripped, want)
+		}
+	})
+
+	t.Run("the goal line costs the room", func(t *testing.T) {
+		repo := sessionLedger(t, sessionSettings())
+		a := New(Opts{})
+		handoff := "handoff start\n" + strings.Repeat("0123456789abcdef\n", (7<<10)/17)
+		if _, err := a.HandoffWrite(repo, "manager", handoff); err != nil {
+			t.Fatalf("HandoffWrite: %v", err)
+		}
+		insertDecisionAt(t, repo, "2026-11-12T05:00:00Z", "Which target?", "ship v2", "user", "")
+		target := strings.Repeat("é", 500)
+		if n := utf8.RuneCountInString(target); n != 500 {
+			t.Fatalf("target runes = %d; want 500", n)
+		}
+		if _, err := a.GoalSet(repo, target, "D-1", "go test ./...", "<3600 s"); err != nil {
+			t.Fatalf("GoalSet: %v", err)
+		}
+		withLedger(t, repo, func(l *ledger.Ledger) {
+			for i := 1; i <= 200; i++ {
+				if _, err := l.AddOpenDecision(fmt.Sprintf("question %03d %s", i, strings.Repeat("w", 150)), ""); err != nil {
+					t.Fatalf("AddOpenDecision: %v", err)
+				}
+			}
+		})
+		out, err := runSessionStart(t, repo, "mgr-pane", `{"source":"startup"}`)
+		if err != nil {
+			t.Fatalf("SessionStartContext: %v", err)
+		}
+		if len(out) >= seatblock.BlockLimit {
+			t.Errorf("block is %d bytes, want under %d", len(out), seatblock.BlockLimit)
+		}
+		line := "GOAL G-1 (blocked): " + target + " (D-1, only the user changes it; check: not checked yet)\n\n"
+		if !strings.Contains(out, line) {
+			t.Errorf("goal line missing or wrong:\n%.2000s", out)
+		}
+	})
 }

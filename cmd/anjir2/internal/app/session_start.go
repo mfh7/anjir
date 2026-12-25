@@ -186,7 +186,8 @@ func seatPaneKey(seat string) string {
 
 // seatContextBlock is the text the SessionStart hook prints for a seat: the
 // decisions (one line each, open ones marked OPEN), a line that says they win,
-// the handoff, the open tickets and the skill line. The block is at most
+// the handoff, the open tickets and the skill line, with the goal line after the
+// user language line. The block is at most
 // seatblock.BlockLimit bytes unless the handoff alone is larger; the handoff
 // is never cut. Decisions get half of the room left after the fixed parts, the
 // tickets the rest. `anjir2 status` prints the same block and then its own
@@ -206,10 +207,12 @@ func (a *App) seatContextBlock(repo, seat, source string, tasks []ledger.Task, d
 	if seat == "manager" && proj.Language.User != "" {
 		userLine = fmt.Sprintf("Answer the user in %s ([language] user in .anjir2/project.toml).\n\n", proj.Language.User)
 	}
-	// The fixed parts: header, the user language line, the win line with its
-	// blank line, the handoff with its blank line, the blank line after the
-	// tickets, and the skill line with the duty line.
-	room := seatblock.BlockLimit - len(header) - len(userLine) - len(seatblock.WinLine) - 1 -
+	goalLine := seatGoalLine(repo)
+	// The fixed parts: header, the user language line, the goal line with its
+	// blank line, the win line with its blank line, the handoff with its blank
+	// line, the blank line after the tickets, and the skill line with the duty
+	// line.
+	room := seatblock.BlockLimit - len(header) - len(userLine) - len(goalLine) - len(seatblock.WinLine) - 1 -
 		len(handoffText) - 1 - 1 - len(skill)
 
 	decisionsText := seatblock.DecisionsSection(decisions, room/2)
@@ -217,6 +220,7 @@ func (a *App) seatContextBlock(repo, seat, source string, tasks []ledger.Task, d
 	var b strings.Builder
 	b.WriteString(header)
 	b.WriteString(userLine)
+	b.WriteString(goalLine)
 	b.WriteString(decisionsText)
 	b.WriteString(seatblock.WinLine)
 	b.WriteString("\n")
@@ -226,6 +230,44 @@ func (a *App) seatContextBlock(repo, seat, source string, tasks []ledger.Task, d
 	b.WriteString("\n")
 	b.WriteString(skill)
 	return b.String(), nil
+}
+
+// seatGoalLine returns the GOAL line and its blank line for the seat block,
+// with the active goal's computed state, target, set decision and check text.
+// With no ledger file or no active goal it returns "". A goal that cannot be
+// read gives the one not-readable line instead of hiding the block.
+func seatGoalLine(repo string) string {
+	l, err := openTurnLedger(repo)
+	if err != nil {
+		return goalNotReadable(err)
+	}
+	if l == nil {
+		return ""
+	}
+	defer l.Close()
+	g, ok, err := l.ActiveGoal()
+	if err != nil {
+		return goalNotReadable(err)
+	}
+	if !ok {
+		return ""
+	}
+	state, err := l.GoalState(g)
+	if err != nil {
+		return goalNotReadable(err)
+	}
+	check, err := goalCheckText(l, g)
+	if err != nil {
+		return goalNotReadable(err)
+	}
+	return fmt.Sprintf("GOAL %s (%s): %s (D-%d, only the user changes it; check: %s)\n\n",
+		ledger.GoalName(g.ID), state, g.Target, g.SetDecision, check)
+}
+
+// goalNotReadable is the one-line replacement of the GOAL line when the ledger
+// or the goal cannot be read, with its blank line.
+func goalNotReadable(err error) string {
+	return "GOAL: not readable: " + strings.Join(strings.Fields(err.Error()), " ") + "\n\n"
 }
 
 // managerDutyRule is what the manager's duty line adds to the seat's duties: a

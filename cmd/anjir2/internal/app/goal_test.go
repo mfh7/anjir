@@ -450,3 +450,109 @@ func TestGoalShowUnreadableLedger(t *testing.T) {
 		t.Errorf("ledger bytes changed: %q; want %q", got, content)
 	}
 }
+
+// TestGoalShowState: the header of goal show prints the computed state, met
+// when the latest check says met even beside a ready task, and blocked when a
+// stopped task holds the work with no met check.
+func TestGoalShowState(t *testing.T) {
+	t.Run("met", func(t *testing.T) {
+		repo := goalFixtureRepo(t)
+		decision := goalUserDecision(t, repo, "yes")
+		a := New(Opts{})
+		if _, err := a.GoalSet(repo, "ship v2.1", goalDecisionArg(decision), "go test ./...", "<3600 s"); err != nil {
+			t.Fatalf("GoalSet: %v", err)
+		}
+		l, err := ledgerFor(repo)
+		if err != nil {
+			t.Fatalf("ledgerFor: %v", err)
+		}
+		if _, _, err := l.AddGoalCheck(ledger.GoalCheck{Goal: 1, SHA: "abc123", Result: ledger.GoalNotMet, Value: "99"}); err != nil {
+			l.Close()
+			t.Fatalf("AddGoalCheck not met: %v", err)
+		}
+		if _, _, err := l.AddGoalCheck(ledger.GoalCheck{Goal: 1, SHA: "abc123", Result: ledger.GoalMet, Value: "12"}); err != nil {
+			l.Close()
+			t.Fatalf("AddGoalCheck met: %v", err)
+		}
+		if _, err := l.NewTask("ready work", "one-shot", "t/ready"); err != nil {
+			l.Close()
+			t.Fatalf("NewTask: %v", err)
+		}
+		if err := l.SetStatus("T-1", "ready"); err != nil {
+			l.Close()
+			t.Fatalf("SetStatus: %v", err)
+		}
+		l.Close()
+
+		text, err := a.GoalShow(repo)
+		if err != nil {
+			t.Fatalf("GoalShow: %v", err)
+		}
+		lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+		at := goalHeaderTime(t, lines[0], "goal G-1 (met, set ")
+		if _, err := time.Parse("2006-01-02 15:04", at); err != nil {
+			t.Errorf("set time %q does not parse in 2006-01-02 15:04: %v", at, err)
+		}
+		want := []string{
+			"target: ship v2.1",
+			"decision: D-1 by user",
+			"question: Q?",
+			"answer: yes",
+			"evidence: go test ./...",
+			"accept: < 3600 s",
+		}
+		if len(lines) < 1+len(want)+1 {
+			t.Fatalf("GoalShow output has too few lines:\n%s", text)
+		}
+		if got := lines[1 : 1+len(want)]; !equalLines(got, want) {
+			t.Errorf("GoalShow below header =\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+		if last := lines[len(lines)-1]; !strings.HasPrefix(last, "check: met: 12 at ") {
+			t.Errorf("last line = %q; want a met check line", last)
+		}
+	})
+
+	t.Run("blocked", func(t *testing.T) {
+		repo := goalFixtureRepo(t)
+		decision := goalUserDecision(t, repo, "yes")
+		a := New(Opts{})
+		if _, err := a.GoalSet(repo, "ship v2.1", goalDecisionArg(decision), "go test ./...", "<3600 s"); err != nil {
+			t.Fatalf("GoalSet: %v", err)
+		}
+		l, err := ledgerFor(repo)
+		if err != nil {
+			t.Fatalf("ledgerFor: %v", err)
+		}
+		if _, err := l.NewTask("halted", "one-shot", "t/halted"); err != nil {
+			l.Close()
+			t.Fatalf("NewTask: %v", err)
+		}
+		if err := l.SetStatus("T-1", "stopped"); err != nil {
+			l.Close()
+			t.Fatalf("SetStatus: %v", err)
+		}
+		l.Close()
+
+		text, err := a.GoalShow(repo)
+		if err != nil {
+			t.Fatalf("GoalShow: %v", err)
+		}
+		lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+		at := goalHeaderTime(t, lines[0], "goal G-1 (blocked, set ")
+		if _, err := time.Parse("2006-01-02 15:04", at); err != nil {
+			t.Errorf("set time %q does not parse in 2006-01-02 15:04: %v", at, err)
+		}
+		want := []string{
+			"target: ship v2.1",
+			"decision: D-1 by user",
+			"question: Q?",
+			"answer: yes",
+			"evidence: go test ./...",
+			"accept: < 3600 s",
+			"check: not checked yet",
+		}
+		if got := lines[1:]; !equalLines(got, want) {
+			t.Errorf("GoalShow below header =\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+	})
+}
