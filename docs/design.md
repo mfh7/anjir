@@ -243,8 +243,8 @@ question with its yes letter, and the answer with its chosen letter, in one tran
 do not read the words of the answer (`checkDecisionOption`, `cmd/anjir2/internal/app/quota_ask.go`). A decision that
 stores no yes letter still passes `--quota-ok`, `--fix-ok` and `--size-ok` by its first word or the `--quota-yes`
 mark; the other two refuse it. `anjir2 decision add` refuses a question that starts with `quota: `, `size: `, `fix:
-continue ` or `brief: run ` when it has no `--yes-option` (`permissionQuestion`, `cmd/anjir2/decision_cmd.go`); only
-an answer recorded `--by architect` in the same command is exempt.
+continue `, `brief: run `, `goal: done ` or `goal: clear ` when it has no `--yes-option` (`permissionQuestion`,
+`cmd/anjir2/decision_cmd.go`); only an answer recorded `--by architect` in the same command is exempt.
 
 **Handoff and the refresh (as built).** `anjir2 handoff write --seat manager|architect` reads the handoff from stdin (at
 most 16 KiB; a longer input or a blank text is an error; trailing whitespace is dropped) and stores it in the ledger
@@ -262,7 +262,9 @@ stderr that starts with `anjir2: handoff not stored in`. A failed second write i
 stored in the first repository only (`HandoffWriteHome`, `cmd/anjir2/internal/app/handoff.go`).
 
 The SessionStart hook `anjir2 event session-start` prints the seat context only in the seat's pane (HERDR_PANE_ID equals
-`manager.pane` or `architect.pane`): the header `anjir2 context refresh for the <seat> seat (<source>)`, the handoff (or
+`manager.pane` or `architect.pane`): the header `anjir2 context refresh for the <seat> seat (<source>)`, the GOAL line
+when a goal is active (`GOAL G-1 (active): <target> (D-7, only the user changes it; check: <check>)`; when the ledger or
+the goal cannot be read, `GOAL: not readable: <error>`), the handoff (or
 `HANDOFF: none stored`), the decisions (cut after 32 KiB; or `DECISIONS: none recorded`), the open tickets (every ticket
 that is not done or closed, stopped ones first, at most 50, titles cut to 80 runes; or `OPEN TICKETS: none`) and `Your
 skill: anjir2-<seat>. Continue from the handoff above.` For source `clear` only it then records
@@ -359,6 +361,17 @@ mark). A later `/clear` gets its own prompt.
 Without the confirmation no prompt is typed, and the notice above still goes out. The 30 minute cooldown does not
 delay the prompt.
 
+The refresh also keeps the seat's Claude Code `/goal` over a `/clear`. Before typing `/clear` it reads the goal from
+the seat's transcript and stores an active one with the session id it was set in in `refresh.<seat>.goal` and
+`refresh.<seat>.goal-session`; a goal that is no longer active drops the stored copy (`storeGoal`,
+`cmd/anjir2/internal/app/internal/refresher/refresh_goal.go`; called before the `/clear` type at `refresh.go:493-500`).
+After the clear, once the continue prompt went in, `restoreGoal` types `/goal <condition>` back once and records the
+time in `refresh.<seat>.goal-typed`; when the new transcript already holds a goal record it drops the keys. When it
+fails (a control character, a transcript that cannot be read, or no goal record one minute after the typing), it stores
+the condition whole in `refresh.<seat>.goal-lost`, drops the other goal keys, and sends one desktop notification
+`anjir2: <seat> goal not restored` whose body names `anjir2 get refresh.<seat>.goal-lost`
+(`cmd/anjir2/internal/app/internal/refresher/refresh_goal_restore.go:14-31,123-135`).
+
 THE GUARD: before anything is typed into a pane (the wrap request, `/clear`, a notice to the other seat), the refresher
 reads the pane's visible screen with colour codes and looks at the input line, the last line whose first visible
 character is the prompt marker `❯`. An empty input line, or one that holds only dim text (Claude Code's suggestion and
@@ -407,8 +420,9 @@ the run process; the watchdog tick is not affected by the flag. New settings: `h
 (written by `anjir2 handoff write`), `refresh` (on or off), `refresh.gate`, `refresh.window`, `refresh.manager.window`,
 `refresh.architect.window`, `refresh.manager.claude-home`, `refresh.architect.claude-home` and `claude.home` (set by
 the user), and `refresh.<seat>.state`, `refresh.<seat>.since`,
-`refresh.<seat>.confirmed` (written by the SessionStart hook), and `refresh.<seat>.blocked-since`
-and `refresh.<seat>.resumed` (kept by anjir2). Nothing sets `refresh.<seat>.unmeasured` any more; the watchdog deletes
+`refresh.<seat>.confirmed` (written by the SessionStart hook), and `refresh.<seat>.blocked-since`,
+`refresh.<seat>.resumed`, `refresh.<seat>.goal`, `refresh.<seat>.goal-session`, `refresh.<seat>.goal-typed` and
+`refresh.<seat>.goal-lost` (kept by anjir2). Nothing sets `refresh.<seat>.unmeasured` any more; the watchdog deletes
 one that an older anjir2 left, when it next checks the seat for a wrap request or finds the refresh switched off.
 
 **Built:** installation of the SessionStart hook, together with the PreToolUse menu guard and the UserPromptSubmit
@@ -509,7 +523,7 @@ Sonnet manager, pi workers and opencode reviewers.
 
 ## 4. Ledger: what is recorded (U4)
 
-One SQLite file per project, four tables, nothing else:
+One SQLite file per project, ten tables, nothing else:
 - `tasks`: id, title, tier, status (`open`, `working`, `review`, `done`, `stopped`, `closed`), branch, created, finished.
 - `runs`: id, task, role, harness, model, pane, status, started, ended, exit reason.
 - `events`: id, task, time, kind, text. The text may span several lines. The ledger cuts the text of every kind
@@ -523,7 +537,15 @@ One SQLite file per project, four tables, nothing else:
   cases: a brief-only run whose round does not block closes its own task (`internal/flow/brief_only.go`), and a
   landing walks its supersedes chain back and closes each stopped task with the cause `superseded`, up to the first
   task that is not stopped or a read error (`cmd/anjir2/internal/app/supersede_close.go`).
-- `settings`: key, value.
+- `settings`: key, value. The details text of a decision is not a table: it is the setting row
+  `decision.details.D-<n>`, read with the decisions (`internal/ledger/decisions.go:220`).
+- `decisions`: id, time, question, answer, decided_by, why, and since v6 `open` and `answered_at`.
+- `pushes`: id, time, approval, sha, remote, branch, state, error.
+- `pane_queue`: id, pane, seat, text, queued_at, delivered_at.
+- `gates`: id, sha, status, pid, started_at, ended_at, detail.
+- `goals`: id, set_at, target, set_decision, evidence, accept, state, ended_at, end_decision. One active row at a time
+  through the partial unique index `goals_one_active`; added at schema v14 (`internal/ledger/migrate.go:147-173`).
+- `goal_checks`: goal, time, task, sha, result, value, detail; added at schema v14.
 Not recorded: prompts, transcripts, screen dumps, diffs (git has them). Readable with one `anjir show T-n`.
 
 Since schema v4 `tasks` also carries what a resume needs when the client (`anjir2 run`) dies while the agent panes
@@ -912,7 +934,10 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
   foreground process whose argv0 or command line is `claude`. It reads the seat only when the pane runs claude and
   waits for input (`herdr.WaitsForInput`). At most ONE `ps -A -o pid=,ppid=,time=,etime=,command=` call per tick
   (`internal/proc`) gives the tree. A JOB is a descendant of that claude pid whose command contains `/shell-snapshots/`
-  (the shell Claude's Bash tool starts; helpers such as caffeinate are not jobs). The observer sets
+  (the shell Claude's Bash tool starts; helpers such as caffeinate are not jobs). A process running `anjir2 wait` (or
+  `anjir2 watchdog` or `anjir2 board`) below claude is not a job: the seat does not wait for it, and a wait hold can run
+  for hours and is not a stuck job (`ownDaemon`,
+  `cmd/anjir2/internal/app/internal/loop/internal/seat/jobs.go:190-192,214-231`). The observer sets
   `seat.<seat>.background` to the time (RFC3339, UTC) the seat was last seen with a job, and to the empty string ONCE
   when none is seen; a tick that does not read the seat (not waiting, not claude, or a failed read) changes nothing. For
   the manager, `ManagerBackground` is "the manager has a job this tick" (row f). Progress is the CPU time of a job's
@@ -1123,7 +1148,11 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
 - Ready nudges (`cmd/anjir2/internal/app/internal/watchdog/allidle.go`): with a ready task, the all-idle nudge reads
   `nobody is working and no ticket is running; ready to apply on a clean main checkout: <ids>; ...` and row (f) reads
   `no ticket is running; ready to apply on a clean main checkout: <ids>; ...` or `<n> other ticket(s) open; ready to
-  apply on a clean main checkout: <ids>; ...`. Without a ready task both texts are unchanged. A held ready task
+  apply on a clean main checkout: <ids>; ...`. Without a ready task the ready part of both texts is unchanged. For a
+  blocked goal, the all-idle nudge and the finished line append `; goal G-1: <target> is blocked: ask the user one
+  question about it with anjir2 decision add --open` while no task is open, with the target cut to 120 runes
+  (`cmd/anjir2/internal/app/internal/watchdog/allidle.go:103,108-115,142`;
+  `cmd/anjir2/internal/app/internal/loop/watch_goal.go:11,45-53`). A held ready task
   (`FinishedTasks.Held`, newest merge line starting `ready: held `) adds `held, waiting for continue: <ids>; ` after
   the apply sentence, in both nudges and in either land mode.
 
@@ -1554,7 +1583,11 @@ docs/release.md). The table above stays as the original plan.
   `/v2` for a v2.x tag).
 - Binary name `anjir2` until cut-over: anjir v1's `anjir` is on PATH and used by hooks and handovers.
 - Per ticket: one worktree and branch `t/<n>-<slug>` outside the repo (`worktrees_dir`), squash-landed locally onto
-  `main` after `test_cmd` passes; one commit per ticket with the ticket id. Push `main` after each landing.
+  `main` after `test_cmd` passes; one commit per ticket with the ticket id. Push `main` after each landing. Every
+  landing starts one detached goal check when a goal with evidence is active; the four paths that start it are the run
+  landing (`cmd/anjir2/internal/app/run.go:298`), continue (`continue.go:110`), a resume that finishes the task
+  (`resume.go:62`) and a landed close (`close_landed.go:90`), all through `startGoalCheck`
+  (`cmd/anjir2/internal/app/goal_check_start.go:15-51`).
 - The main checkout must be on `base_branch` when a squash run starts. On another branch or a detached HEAD, `anjir2
   run` refuses before it launches or records anything: `run: a task lands on base_branch "<base>", but the main
   checkout is on "<branch>"; switch the checkout or change base_branch in .anjir2/project.toml before the run`

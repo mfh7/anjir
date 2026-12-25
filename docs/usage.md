@@ -176,9 +176,10 @@ anjir2 unset <key>  # remove a stored setting, including a key that set does not
 anjir2 occupancy [--json]  # per seat and model: what the ledger shows each model has done, and its advisory evidence ceiling
 anjir2 say --to architect --from manager "<text>"  # send to the manager or architect pane; accepted by herdr, not proof of reading
 anjir2 decision add "<question>" "<answer>" --by user --why "<reason>" [--task T-n]  # record a decision (--by user|architect|delegate); --task records how to proceed with a stopped task
-anjir2 decision add "<question>" --open [--yes-option x] [--why "<reason>"] [--task T-n]  # ask a question; --yes-option
-                    # names the lettered option that means yes; --task links the stopped task waiting for the answer
-anjir2 decision ls [--json]  # the recorded decisions, oldest first
+anjir2 decision add "<question>" --open [--yes-option x] [--details "..."] [--why "<reason>"] [--task T-n]  # ask a question;
+                    # --yes-option names the lettered option that means yes; --details holds the long text with the options;
+                    # --task links the stopped task waiting for the answer
+anjir2 decision ls [--open] [--json]  # the recorded decisions, oldest first (open ones show OPEN)
 anjir2 brief check [--review] <file>  # check a brief before launch; --review also asks a model to review it if the checks pass
 anjir2 brief write --from <file> --out <file> [--detach]  # write a new brief on the brief-writer seat's lane
 anjir2 brief write --fix <D-n|file> --brief <file> --out <file> [--detach]  # one fix round of a brief; --out may equal --brief
@@ -205,6 +206,13 @@ anjir2 status [--seat manager|architect]  # one seat's view: handoff, decisions,
 anjir2 gate [--again]        # start a gate run of the base branch tip in the background and return at once;
                     # --again reruns a gate that passed
 anjir2 gate ls [--json]      # the recorded gate runs, newest last
+anjir2 goal set "<target>" --decision D-n [--evidence "<command>" --accept "<op> <number> [unit]"]
+                    # store the repository's active goal through the ledger; one goal is active at a time
+anjir2 goal show    # print the repository's active goal and the decision behind it
+anjir2 goal check   # run the active goal's evidence command once and store the check;
+                    # the command runs in the main checkout for at most 10 minutes
+anjir2 goal done --decision D-n   # end the repository's active goal as done on the user's decision
+anjir2 goal clear --decision D-n  # end the repository's active goal as cleared on the user's decision
 anjir2 push [--approval D-n]  # push the base branch to the remote, fast-forward only; --approval records the
                     # user's decision that names the head sha, used once
 anjir2 push ls [--json]      # the recorded pushes, oldest first
@@ -227,6 +235,20 @@ anjir2 seat answer T-1 --allow-once | --deny  # answer the permission prompt of 
 anjir2 wait --until HH:MM "<reason>"  # the manager waits on purpose until the next local HH:MM: the watchdog
                     # holds its manager nudges until then. At the first tick after it while the manager pane waits
                     # for input, it delivers one reminder with the reason, cut to 300 runes. A blank reason is refused
+anjir2 wait --hold T-n|D-n "<step>" | wait --hold --until HH:MM "<step>"  # the same record (D-n writes no
+                    # mark), then this command keeps running (read-only ledger every 5 s) until the ticket ends, the time
+                    # comes, or the open decision is answered, and prints one line; start it in the background when
+                    # Claude Code has an active /goal
+# Hold under an active Claude Code /goal: because Claude Code does not check its /goal while a background command runs,
+# end every waiting turn with a hold form started as ONE background command. The three forms are
+# `anjir2 wait --hold T-n "<step>"`, `anjir2 wait --hold D-n "<step>"` and `anjir2 wait --hold --until HH:MM "<step>"`.
+# A bare `anjir2 wait D-n "<step>"` is refused: `wait: D-n waits on an open decision and needs --hold; run anjir2 wait --hold D-n "<step>"`.
+# With T-n or D-n the hold reads the ledger every 5 seconds; with --until it only watches the clock. D-n writes no wait mark.
+# It prints the record line of the plain form first (`recorded: waiting for T-n at HH:MM: <step>`, `recorded: waiting
+# until HH:MM: <step>`, or for a decision `holding for D-n: <step>`), then one end line: `wait ended: T-1 is <status>` (a
+# task ready at the start ends when it leaves ready), `wait ended: D-7 is answered: <first answer line>`, or
+# `wait ended: 14:30 has come: <reason>`. With T-n or D-n, 60 seconds of ledger read errors in a row end it with
+# `wait hold: the ledger of <repo> failed to read for 60 s: <error>`.
 
 anjir2 clean        # close the panes of finished tasks (done, stopped or closed) that keep_panes left open,
                     # and remove the worktrees and branches of done and closed tasks that a close left behind
@@ -565,6 +587,79 @@ actor = "Sule"
 At run time, the first workstation that passes the quota check is used (see Quota below). The actor is recorded only when the final
 model matches the actor's model (flags or settings can override). `anjir2 show` prints the actor in parentheses:
 `- code-reviewer (Sule) pi / openai/gpt-6.1-sol: 45s (done)`.
+
+### Goal of the repository
+
+A repository has one active goal at a time: a one-line target kept in the ledger.
+`anjir2 goal set "<target>" --decision D-n` stores it and prints `goal G-1 is set: <target>`. The goal ends as done or
+cleared, and an ended goal stays in the ledger. While a goal is active, a second `goal set` is refused with
+`goal G-1 is already active: "<target>"`.
+
+A goal needs a decision that the user answered, and one decision backs one goal action. The decision must exist, be
+answered, be recorded `--by user`, and not already back a goal as its set or end decision. A decision that someone
+else answered is refused with `decision D-7 was answered by architect; a goal must come from the user`. A decision
+that does not exist, is still open, or already backs a goal is refused too.
+
+Limits: the target holds at most 500 runes on one line, and the evidence command at most 1000 runes. A longer text is
+an error, never cut. Evidence and acceptance come together: an evidence command without an acceptance is refused, and
+so is an acceptance without an evidence command. `--accept` takes an operator (`<`, `<=`, `>`, `>=` or `=`), a decimal
+number with an optional sign and no exponent, and optionally one unit word after a space, for example `"< 3600 s"`.
+Anything else is refused with the error text of the parser.
+
+`anjir2 goal check` runs the evidence command once and stores the result. The command runs under `sh -c` in the main
+checkout for at most 10 minutes. A timeout is stored as an error check with the detail
+`the command did not finish within 10m0s`, and a check detail is cut to 200 runes. A check stopped mid-run stores
+nothing (`goal check: stopped, nothing is stored`).
+
+A `goal check` of a goal without evidence, and the check line of `goal show` and of the seat block, read
+`unmeasurable: the goal names no evidence command, so the manager judges it`.
+
+The check reads the last non-blank line of the evidence command's stdout. That line is the number alone, or the
+number, a space and the acceptance's unit; a number alone is judged even when the acceptance names a unit. Anything
+else gives an error check: `the command printed no line`, `the last line is not a number: "<line>"`, the two unit
+mismatches (`the last line has the unit "<unit>"; the acceptance has none` and `the last line has the unit "<unit>";
+the acceptance has "<unit>"`), `the number on the last line is too long`, or `the number on the last line is too
+large`. The exit status counts too: a command that ends with a non-zero status gives an error check, also when it
+printed a number, with a detail such as `the command ended with exit status 3`. Watch out for a command such as
+`grep -c`: it ends with status 1 when it counts 0.
+
+Stored checks are `met`, `not met` and `error`. A goal without an evidence command is never stored as a check: it is
+`unmeasurable`, shown with the reason quoted above.
+
+`anjir2 goal show` prints `goal G-1 (active, set 2026-12-25 18:31)` on its first line, where the word in the brackets
+is `met`, `active` or `blocked`. Then come the target, the decision with its question, details and answer, the evidence
+and acceptance, and the check line: `not checked yet`, the latest check as
+`met: 3500 at <sha> (2006-01-02 15:04, by hand)` or `met: 3500 at <sha> (2006-01-02 15:04, after T-7)`, an error check
+as `error: <detail> at <sha> (2006-01-02 15:04, by hand)`, or the unmeasurable line. With no ledger or no active goal
+it prints `no goal is set`. The state is computed when it is read: `met` when the latest stored check says met (goals
+with evidence only); `active` while any task is open, working or review; `blocked` when none is and a task waits
+stopped or ready or a decision is open; and `active` otherwise.
+
+`anjir2 goal done --decision D-n` and `anjir2 goal clear --decision D-n` each need the user's answered decision whose
+question starts with `goal: done G-1:` or `goal: clear G-1:`, that records a yes option, and whose answer chose that
+option. Such a question is a permission question, so `--open` without `--yes-option` is refused. When the decision is
+not that question or records no yes option, the refusal names the exact command to record it:
+`record it with anjir2 decision add "goal: done G-1: <question with (a) yes and (b) no>" --open --yes-option a` (with
+`clear` in place of `done` for `goal clear`). Success prints `goal G-1 is done: <target>` or
+`goal G-1 is cleared: <target>`. With no active goal, so also after the goal ended, both commands answer
+`no goal is set`.
+
+When a task lands as done and an active goal names evidence, anjir2 starts one detached goal check for that task by
+itself. The check never holds or fails the landing; if it cannot start, you get one warning on stderr,
+`anjir2: goal check after T-n did not start: <error>`. When a goal with an evidence command is active, the manager gets
+one line through `say` from `goal` after a landing when the new check is the first one or its result differs from the
+latest stored check (which may be a check by hand); a changed line ends `; before: <previous result>`. `anjir2 goal
+check` by hand prints its result and sends the manager nothing. The detached check logs to
+`~/.anjir2/logs/goals-<hash>/check.log`.
+
+You see the goal in `anjir2 goal show`; in the seat block of `anjir2 status`; at the start of a manager or architect
+session, where the SessionStart hook prints the same block; and in the idle nudge for a blocked goal. The GOAL line of
+the seat block reads `GOAL G-1 (active): <target> (D-7, only the user changes it; check: <check>)`, and
+`GOAL: not readable: <error>` when the ledger cannot be read. The idle nudge for a blocked goal adds the clause
+`; goal G-1: <target> is blocked: ask the user one question about it with anjir2 decision add --open`, with the target
+cut to 120 runes. The clause appears only while no task is open, working or review. An open decision holds the
+all-idle nudge, so there the clause comes with a stopped or ready task; the nudge after a finished or stopped task is
+not held by it.
 
 ### Leftover processes
 
@@ -2068,9 +2163,11 @@ version keeps working: it forwards nothing and always exits 0. You can remove th
 profile.
 
 Project decisions are recorded with `anjir2 decision add` and listed with `anjir2 decision ls`. Limits: 2000 runes for
-the question, 2000 for the answer, 1000 for the why. An open question takes `--why` too, and `anjir2 decision ls` prints
-it. A read-only open does not migrate a ledger older than schema 5 and shows it no decisions; the next write open
-migrates it.
+the question, 2000 for the answer, 1000 for the why. An open question takes `--details "<text>"`, the long text with the
+options, up to 8000 characters; `--details` is refused when blank and refused on an answered decision add. An open
+question over its 2000 runes is refused with the advice `put the rest in --details (up to 8000)`. An open question
+takes `--why` too, and `anjir2 decision ls` prints it. A read-only open does not migrate a ledger older than schema 5
+and shows it no decisions; the next write open migrates it.
 
 A question can offer lettered options, and `--yes-option` names the one that means yes:
 
@@ -2079,12 +2176,18 @@ anjir2 decision add "size: continue T-3: keep the task over the line limit? (a) 
 anjir2 decision answer D-7 "yes, keep it" --by user --option a   # a bare letter as the answer works without --option
 ```
 
-A question that gives permission needs such options: one that starts with `quota: `, `size: `, `fix: continue ` or
-`brief: run ` is refused without `--yes-option`, and so is recording it already answered `--by user` or
-`--by delegate`. The decision for `anjir2 queue retire` needs a yes option too. The commands that use the answer compare
-the recorded letter with the yes option and ignore the words. An old question without options still passes on an answer
-that starts with yes, or on the user's answer marked with `--quota-yes`, except for `queue retire` and `--rounds-ok`,
-which always need the letter. `--quota-yes` is refused on a question with options.
+A question that gives permission needs such options: one that starts with `quota: `, `size: `, `fix: continue `,
+`brief: run `, `goal: done ` or `goal: clear ` is refused without `--yes-option`, and so is recording it already
+answered `--by user` or `--by delegate`. Lettered options may stand in the question or in the details, but a question
+that gives permission must show its yes option in the question itself. The decision for `anjir2 queue retire` needs a
+yes option too. The commands that use the answer compare the recorded letter with the yes option and ignore the words.
+An old question without options still passes on an answer that starts with yes, or on the user's answer marked with
+`--quota-yes`, except for `queue retire` and `--rounds-ok`, which always need the letter. `--quota-yes` is refused on a
+question with options.
+
+The board shows the details under the question in the needs-you box. `anjir2 decision ls` prints the details under the
+question, open and answered alike, and `--json` holds them as `details`; `--open` lists only the questions still
+waiting for an answer. `anjir2 status` points at them with `(details: anjir2 decision ls --open)`.
 
 The manager skill asks the architect first. A `blocking: <reason>` answer binds it until you say otherwise.
 
@@ -2149,8 +2252,16 @@ A's board either when the pane right below it already runs a board.
 The refresh keeps the manager and architect sessions short. When a seat's context reaches the gate (`refresh.gate`,
 20 percent by default), anjir2 asks that session to write a handoff, waits until the handoff is stored, then types
 `/clear` into the pane once the session waits for input (idle or done). The SessionStart hook prints the handoff, the
-project decisions and the open tickets back into the cleared session, and the session carries on. The session is not
-exited. Worker sessions are not refreshed.
+project decisions, the open tickets and, when a goal is active, its GOAL line back into the cleared session, and the
+session carries on. The session is not exited. Worker sessions are not refreshed.
+
+The refresh also keeps the seat's Claude Code `/goal`. Before `/clear` it reads the goal from the seat's transcript and
+stores an active one with the session id it was set in; a goal that is not active any more drops the stored copy.
+After the clear, once the continue prompt went in, the refresh types `/goal <condition>` back once. When that fails (a
+control character, a transcript that cannot be read, or no goal record one minute after the typing), the condition goes
+whole to the setting `refresh.<seat>.goal-lost`, the goal keys are dropped, and you get one desktop notification,
+`anjir2: <seat> goal not restored`, whose body names the command that reads it:
+``Run `anjir2 get refresh.<seat>.goal-lost` to see all of it.`` `anjir2 get` reads any setting.
 
 Refresh is on by default, but it sends no wrap request until the SessionStart hook is in place. To switch it on:
 
@@ -2250,8 +2361,8 @@ What you see:
   in its transcript, not a tool result), the handoff is stale. No `/clear` is typed then: anjir2 sends one new wrap
   request, and the session writes a new handoff. The same holds in the stuck state. If the transcript cannot be read,
   nothing is typed and the watchdog reports one warning per seat and text.
-- Then `/clear`. The hook prints the handoff, the decisions and the open tickets into the session, and the session
-  continues from the handoff.
+- Then `/clear`. The hook prints the handoff, the decisions, the open tickets and the GOAL line of an active goal into
+  the session, and the session continues from the handoff.
 - After the hook confirms the clear, the continue prompt: `anjir2: this session was cleared and your handoff was loaded;
   your skill is anjir2-<role>; say in one line, <language>, that you continued from it, then go on with the next step.`
   `<role>` is the seat that fills the manager or architect role in the `[roles]` table of `.anjir2/project.toml`, else
