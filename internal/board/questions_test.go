@@ -62,9 +62,12 @@ func TestQuestionTimes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	lines, asked := loadQuestions(l)
+	lines, asked, details := loadQuestions(l)
 	if len(lines) != 2 || len(asked) != len(lines) {
 		t.Fatalf("loadQuestions = %q, %v; want two questions and two times", lines, asked)
+	}
+	if len(details) != len(lines) {
+		t.Fatalf("loadQuestions details = %q; want %d entries", details, len(lines))
 	}
 	ds, err = l.Decisions()
 	if err != nil {
@@ -78,5 +81,42 @@ func TestQuestionTimes(t *testing.T) {
 	}
 	if !reflect.DeepEqual(asked, openTimes) {
 		t.Errorf("Asked = %v, want %v", asked, openTimes)
+	}
+}
+
+// TestLoadQuestionsDetails: Details holds one entry per open question, index
+// for index with Questions and Asked; an answered question drops out and a
+// question without details gets "".
+func TestLoadQuestionsDetails(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
+	repo := t.TempDir()
+	l, err := ledger.Open(filepath.Join(repo, ".anjir2", "ledger.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	answered, err := l.AddOpenDecisionWithSpec(ledger.OpenDecisionSpec{Question: "answered?", Details: "old details"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.AnswerDecision(answered, "yes", "user"); err != nil {
+		t.Fatal(err)
+	}
+	const details = "first line\nsecond line"
+	if _, err := l.AddOpenDecisionWithSpec(ledger.OpenDecisionSpec{Question: "with details?", Details: details}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.AddOpenDecision("without details?", ""); err != nil {
+		t.Fatal(err)
+	}
+	lines, asked, got := loadQuestions(l)
+	if len(lines) != 2 || len(asked) != len(lines) || len(got) != len(lines) {
+		t.Fatalf("loadQuestions = %q, %v, %q; want two of each", lines, asked, got)
+	}
+	want := []string{details, ""}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Details = %q, want %q", got, want)
 	}
 }

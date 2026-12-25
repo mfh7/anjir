@@ -176,12 +176,17 @@ func occupancySection(rows []occupancy.Row) string {
 }
 
 // questionsSection is the block of open decisions, as `D-n <question>` on one
-// line each, or "none".
+// line each, or "none". A question with details names the command that lists
+// them.
 func questionsSection(decisions []ledger.Decision) string {
 	var b strings.Builder
 	for _, d := range decisions {
 		if d.Open {
-			fmt.Fprintf(&b, "D-%d %s\n", d.ID, flatLine(d.Question))
+			line := fmt.Sprintf("D-%d %s", d.ID, flatLine(d.Question))
+			if d.Details != "" {
+				line += " (details: anjir2 decision ls --open)"
+			}
+			b.WriteString(line + "\n")
 		}
 	}
 	if b.Len() == 0 {

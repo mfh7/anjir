@@ -166,6 +166,10 @@ type Snapshot struct {
 	// Asked is when each question in Questions was asked, index for index;
 	// empty when there is no open decision.
 	Asked []time.Time
+	// Details is the details text of each question in Questions, index for
+	// index, the text as stored (line breaks kept), "" for a question without
+	// details; empty when there is no open decision.
+	Details []string
 	// SeatOdd is the newest real odd-output row of each seat pane within
 	// seatOddShowFor, the manager first, then the architect, then any other
 	// seat by name (see loadSeatOdd).
@@ -322,7 +326,7 @@ func buildWith(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, e
 	if l != nil {
 		roles := rolesOf(teamProject(repo))
 		snap.Team = buildTeamSection(repo, l, tasks, runs, opts.Probe, now)
-		snap.Questions, snap.Asked = loadQuestions(l)
+		snap.Questions, snap.Asked, snap.Details = loadQuestions(l)
 		snap.SeatOdd = loadSeatOdd(l, roles, now)
 		snap.ApplyLock = loadApplyLock(l, now)
 		snap.Relaunched = relaunchesOf(l, tasks, snap.Landed)

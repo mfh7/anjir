@@ -67,11 +67,19 @@ func needsBox(s board.Snapshot, width int, now time.Time) []row {
 		if i < len(s.Asked) {
 			asked = s.Asked[i]
 		}
+		var item []row
+		room, indent := needsTextRoom(width), part{needsGutter, ""}
 		if narrow {
-			items = append(items, narrowNeedsDecisionRows(line, asked, width, now))
+			item = narrowNeedsDecisionRows(line, asked, width, now)
+			room, indent = narrowNeedsQuestionRoom(width), part{"  ", ""}
 		} else {
-			items = append(items, needsDecisionRows(line, asked, width, idcol, now))
+			item = needsDecisionRows(line, asked, width, idcol, now)
 		}
+		details := ""
+		if i < len(s.Details) {
+			details = s.Details[i]
+		}
+		items = append(items, append(item, needsDetailsRows(details, room, width, indent)...))
 	}
 	for _, it := range tasks {
 		if narrow {
@@ -192,6 +200,44 @@ func needsDecisionRows(line string, asked time.Time, width, idcol int, now time.
 		{"  answer ", dim},
 		{`anjir2 decision answer ` + id + ` "<answer>" --by user`, ticketCyan},
 	}, width, red))
+}
+
+// needsDetailsRows is the details block under a question's answer command:
+// every stored line on its own row or rows, wrapped at the box's text room
+// behind the item's indent. An empty line inside the text is one empty box
+// row; empty lines at the start and the end are dropped. Nothing is cut.
+func needsDetailsRows(details string, room int, width int, indent part) []row {
+	if details == "" {
+		return nil
+	}
+	lines := strings.Split(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(details), "\n")
+	clean := make([]string, len(lines))
+	blank := make([]bool, len(lines))
+	first, last := -1, -1
+	for i, line := range lines {
+		clean[i] = sanitize(line)
+		blank[i] = strings.TrimSpace(clean[i]) == ""
+		if !blank[i] {
+			if first < 0 {
+				first = i
+			}
+			last = i
+		}
+	}
+	if first < 0 {
+		return nil
+	}
+	var rows []row
+	for i := first; i <= last; i++ {
+		if blank[i] {
+			rows = append(rows, boxRow([]part{indent, {"", ""}}, width, red))
+			continue
+		}
+		for _, chunk := range wrapWhole(clean[i], room) {
+			rows = append(rows, boxRow([]part{indent, {chunk, ""}}, width, red))
+		}
+	}
+	return rows
 }
 
 // needsAge is how long ago a decision was asked: minutes under an hour, hours
