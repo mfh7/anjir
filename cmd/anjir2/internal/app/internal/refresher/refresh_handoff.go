@@ -32,7 +32,7 @@ func (r *Refresher) clearAfterHandoff(ctx context.Context, s refreshSeat, cfg re
 	if !prompt.IsZero() && prompt.After(at) {
 		return r.rewrap(ctx, s, cfg, ps, idleFor, now)
 	}
-	return r.clearSession(ctx, s, idleFor, now)
+	return r.clearSession(ctx, s, cfg, ps, idleFor, now)
 }
 
 // lastPromptOf returns the time of the seat's last user prompt. ok is false

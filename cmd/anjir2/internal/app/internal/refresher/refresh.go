@@ -129,6 +129,7 @@ type Refresher struct {
 	clock       Clock
 	measure     Measurer
 	lastPrompt  PromptReader
+	lastGoal    func(path string) (ctxmeter.Goal, error)
 	hook        HookCheck
 	defaultHome string
 	seats       Seats
@@ -152,6 +153,7 @@ func New(l Ledger, p Panes, clock Clock, measure Measurer, lastPrompt PromptRead
 		clock:           clock,
 		measure:         measure,
 		lastPrompt:      lastPrompt,
+		lastGoal:        ctxmeter.LastGoal,
 		hook:            hook,
 		defaultHome:     defaultHome,
 		seats:           seats,
@@ -451,7 +453,7 @@ func (r *Refresher) rehold(seat string, now time.Time) error {
 // clearSession types /clear into the pane when it has been idle for clearIdleFor
 // and the guard passes, then records the cleared state. The caller has already
 // checked that a handoff newer than the wrap request exists.
-func (r *Refresher) clearSession(ctx context.Context, s refreshSeat, idleFor time.Duration, now time.Time) error {
+func (r *Refresher) clearSession(ctx context.Context, s refreshSeat, cfg refreshConfig, ps herdr.PaneSession, idleFor time.Duration, now time.Time) error {
 	if idleFor < clearIdleFor {
 		return nil
 	}
@@ -479,10 +481,14 @@ func (r *Refresher) clearSession(ctx context.Context, s refreshSeat, idleFor tim
 	if err := r.clearBlocked(s.name); err != nil {
 		return err
 	}
-	if err := r.panes.Deliver(ctx, s.pane, clearText); err != nil {
-		return fmt.Errorf("refresh %s seat: /clear: %w", s.name, err)
+	warn, storeErr := r.storeGoal(s.name, cfg, ps)
+	if storeErr != nil {
+		return storeErr
 	}
-	return r.setState(s.name, refreshStateCleared, now)
+	if err := r.panes.Deliver(ctx, s.pane, clearText); err != nil {
+		return errors.Join(fmt.Errorf("refresh %s seat: /clear: %w", s.name, err), warn)
+	}
+	return errors.Join(r.setState(s.name, refreshStateCleared, now), warn)
 }
 
 // confirm sends the confirmation notice once, when a /clear of the seat is
