@@ -295,6 +295,7 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 	a.notifyResultIn(ctx, hc, l, repo, id)
 	if id != "" {
 		a.closeSuperseded(l, repo, id)
+		a.startGoalCheck(l, repo, id)
 	}
 
 	if p.KeepPanes && id != "" {

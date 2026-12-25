@@ -107,6 +107,7 @@ func (a *App) Continue(ctx context.Context, repo, id string, dryRun bool, lane f
 	if !dryRun {
 		a.closeLandedHandPanes(l, repo, id)
 		a.closeSuperseded(l, repo, id)
+		a.startGoalCheck(l, repo, id)
 	}
 	fmt.Fprintln(w, line)
 	return nil

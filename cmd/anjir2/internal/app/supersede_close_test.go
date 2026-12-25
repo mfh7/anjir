@@ -3,6 +3,7 @@ package app_test
 import (
 	"bytes"
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -10,6 +11,16 @@ import (
 	"github.com/mfh7/anjir/v2/internal/flow"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
+
+// gateRecorder records every gate start request instead of running a process.
+type gateRecorder struct {
+	specs []app.StartSpec
+}
+
+func (r *gateRecorder) StartGate(spec app.StartSpec) (int, error) {
+	r.specs = append(r.specs, spec)
+	return 4242, nil
+}
 
 // linkTask records that task replaces prev, as a run with --supersedes does.
 func linkTask(t *testing.T, l *ledger.Ledger, task, prev string) {
@@ -202,10 +213,21 @@ func TestContinueLandingClosesSuperseded(t *testing.T) {
 	repo, id, _, l, _ := continueSetup(t)
 	prev := landedTask(t, l, "prev", "stopped")
 	linkTask(t, l, id, prev)
+	rec := &gateRecorder{}
 	fake := &resumeHerdr{fakeHerdr: &fakeHerdr{t: t, repo: repo}, alive: true}
-	a := app.New(app.Opts{Herdr: fake, HerdrBin: noRealHerdr, Stderr: &bytes.Buffer{}})
+	a := app.New(app.Opts{Herdr: fake, HerdrBin: noRealHerdr, Stderr: &bytes.Buffer{}, GateStarter: rec})
+	decision, err := l.AddDecision("Q?", "yes", "user", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.GoalSet(repo, "ship v2", "D-"+strconv.FormatInt(decision, 10), "echo 12", "< 3600 s"); err != nil {
+		t.Fatalf("GoalSet: %v", err)
+	}
 	if err := a.Continue(context.Background(), repo, id, true, flow.Lane{}, &bytes.Buffer{}); err != nil {
 		t.Fatalf("Continue dry run: %v", err)
+	}
+	if len(rec.specs) != 0 {
+		t.Errorf("starts after a dry run = %d, want 0", len(rec.specs))
 	}
 	if status, _, _ := closedAs(t, l, prev); status != "stopped" {
 		t.Fatalf("after a dry run %s: status %q, want stopped", prev, status)
@@ -214,6 +236,13 @@ func TestContinueLandingClosesSuperseded(t *testing.T) {
 		t.Fatalf("Continue: %v", err)
 	}
 	wantSuperseded(t, l, prev, id)
+	if len(rec.specs) != 1 {
+		t.Fatalf("starts after the landing = %d, want 1", len(rec.specs))
+	}
+	argv := rec.specs[0].Argv
+	if len(argv) != 5 || argv[3] != "--after" || argv[4] != id {
+		t.Errorf("Argv = %v, want --after %s", argv, id)
+	}
 }
 
 // TestResumeLandingClosesSuperseded (GitHub #12): a resume that lands the task

@@ -33,11 +33,12 @@ const usageGoal = usageGoalSet + "\n" + usageGoalShow + "\n" + usageGoalCheck + 
 // goalDeps is what the goal command calls. cmdGoal passes the real repository
 // and app functions; a test passes fakes.
 type goalDeps struct {
-	repo  func() (string, error)
-	set   func(repo, target, decision, evidence, accept string) (string, error)
-	show  func(repo string) (string, error)
-	check func(repo string) (string, error)
-	end   func(repo, verb, decision string) (string, error)
+	repo       func() (string, error)
+	set        func(repo, target, decision, evidence, accept string) (string, error)
+	show       func(repo string) (string, error)
+	check      func(repo string) (string, error)
+	checkAfter func(repo, task string) (string, error)
+	end        func(repo, verb, decision string) (string, error)
 }
 
 // cmdGoal runs `anjir2 goal set`, `goal show`, `goal check`, `goal done` and
@@ -52,11 +53,12 @@ func cmdGoal(ctx context.Context, args []string) error {
 func realGoalDeps(ctx context.Context) goalDeps {
 	a := app.New(app.Opts{})
 	return goalDeps{
-		repo:  repoRoot,
-		set:   a.GoalSet,
-		show:  a.GoalShow,
-		check: func(repo string) (string, error) { return a.GoalCheck(ctx, repo) },
-		end:   a.GoalEnd,
+		repo:       repoRoot,
+		set:        a.GoalSet,
+		show:       a.GoalShow,
+		check:      func(repo string) (string, error) { return a.GoalCheck(ctx, repo) },
+		checkAfter: func(repo, task string) (string, error) { return a.GoalCheckAfter(ctx, repo, task) },
+		end:        a.GoalEnd,
 	}
 }
 
@@ -128,14 +130,29 @@ func runGoalSet(args []string, stdout io.Writer, d goalDeps) error {
 // runGoalCheck runs the active goal's evidence command once from the command
 // line and prints the result line.
 func runGoalCheck(args []string, stdout io.Writer, d goalDeps) error {
-	if len(args) != 0 {
+	fs := flag.NewFlagSet("goal check", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	// --after is hidden: no usage text names it, so only the detached child
+	// that starts after a landing uses it.
+	after := fs.String("after", "", "check after the landing of this task")
+	pos, err := parseArgs(fs, args)
+	if err != nil || len(pos) != 0 {
+		return errors.New(usageGoalCheck)
+	}
+	hasAfter := setFlag(fs, "after")
+	if hasAfter && !validTaskID(*after) {
 		return errors.New(usageGoalCheck)
 	}
 	repo, err := d.repo()
 	if err != nil {
 		return err
 	}
-	text, err := d.check(repo)
+	var text string
+	if hasAfter {
+		text, err = d.checkAfter(repo, *after)
+	} else {
+		text, err = d.check(repo)
+	}
 	if err != nil {
 		return err
 	}

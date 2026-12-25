@@ -59,6 +59,7 @@ func (a *App) Resume(ctx context.Context, repo, id string) (string, error) {
 		a.notifyResultIn(ctx, hc, l, repo, id)
 		a.closeLandedHandPanes(l, repo, id)
 		a.closeSuperseded(l, repo, id)
+		a.startGoalCheck(l, repo, id)
 	}
 	return id, err
 }

@@ -250,6 +250,106 @@ func TestGoalCheckCommandUsage(t *testing.T) {
 	})
 }
 
+// TestGoalCheckAfterFlag: `goal check --after T-12` passes the repository and
+// the task to the checkAfter seam and prints the returned line with one line
+// end; a blank or invalid --after is a usage error before the repo lookup, and
+// a plain check still uses the check seam.
+func TestGoalCheckAfterFlag(t *testing.T) {
+	t.Run("valid after", func(t *testing.T) {
+		var repoCalls int
+		var gotRepo, gotTask string
+		wantLine := "goal G-1 check after T-12: met: 12 (accept: < 3600 s) at 3da8ab2"
+		d := goalDeps{
+			repo: func() (string, error) {
+				repoCalls++
+				return "repo", nil
+			},
+			check: func(repo string) (string, error) {
+				t.Fatalf("check seam was called with --after: %q", repo)
+				return "", nil
+			},
+			checkAfter: func(repo, task string) (string, error) {
+				gotRepo, gotTask = repo, task
+				return wantLine + "\n", nil
+			},
+		}
+		var out bytes.Buffer
+		if err := runGoal([]string{"check", "--after", "T-12"}, &out, d); err != nil {
+			t.Fatalf("runGoal: %v", err)
+		}
+		if repoCalls != 1 {
+			t.Errorf("repo seam called %d times; want 1", repoCalls)
+		}
+		if gotRepo != "repo" || gotTask != "T-12" {
+			t.Errorf("checkAfter seam got (%q, %q); want (repo, T-12)", gotRepo, gotTask)
+		}
+		if want := wantLine + "\n"; out.String() != want {
+			t.Errorf("output = %q; want %q", out.String(), want)
+		}
+	})
+
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{"after without value", []string{"check", "--after"}},
+		{"after blank value", []string{"check", "--after", ""}},
+		{"after invalid id", []string{"check", "--after", "x"}},
+		{"after and positional", []string{"check", "--after", "T-12", "extra"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d := goalDeps{
+				repo: func() (string, error) {
+					t.Fatal("repo seam was called on a usage error")
+					return "", nil
+				},
+				check: func(repo string) (string, error) {
+					t.Fatalf("check seam was called on a usage error: %q", repo)
+					return "", nil
+				},
+				checkAfter: func(repo, task string) (string, error) {
+					t.Fatalf("checkAfter seam was called on a usage error: %q %q", repo, task)
+					return "", nil
+				},
+			}
+			var out bytes.Buffer
+			err := runGoal(c.args, &out, d)
+			if err == nil || err.Error() != usageGoalCheck {
+				t.Fatalf("runGoal(%v) error = %v; want %q", c.args, err, usageGoalCheck)
+			}
+			if out.Len() != 0 {
+				t.Errorf("output on a usage error = %q; want empty", out.String())
+			}
+		})
+	}
+
+	t.Run("plain check uses check seam", func(t *testing.T) {
+		var gotRepo string
+		wantLine := "goal G-1 check: met: 12 (accept: < 3600 s) at 3da8ab2"
+		d := goalDeps{
+			repo: func() (string, error) { return "repo", nil },
+			check: func(repo string) (string, error) {
+				gotRepo = repo
+				return wantLine, nil
+			},
+			checkAfter: func(repo, task string) (string, error) {
+				t.Fatalf("checkAfter seam was called without --after: %q %q", repo, task)
+				return "", nil
+			},
+		}
+		var out bytes.Buffer
+		if err := runGoal([]string{"check"}, &out, d); err != nil {
+			t.Fatalf("runGoal: %v", err)
+		}
+		if gotRepo != "repo" {
+			t.Errorf("check seam got repo %q; want repo", gotRepo)
+		}
+		if want := wantLine + "\n"; out.String() != want {
+			t.Errorf("output = %q; want %q", out.String(), want)
+		}
+	})
+}
+
 // TestGoalSetFromLinkedWorktree: from a linked worktree the command writes the
 // goal into the main worktree's ledger and creates no second ledger.
 func TestGoalSetFromLinkedWorktree(t *testing.T) {

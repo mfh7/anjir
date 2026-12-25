@@ -112,7 +112,7 @@ func goalCheckLine(c ledger.GoalCheck) string {
 	if c.Task != "" {
 		who = "after " + c.Task
 	}
-	return fmt.Sprintf("%s at %s (%s, %s)", text, shortGoalSHA(c.SHA), c.Time.Local().Format("2006-01-02 15:04"), who)
+	return fmt.Sprintf("%s at %s (%s, %s)", text, gateShortSHA(c.SHA), c.Time.Local().Format("2006-01-02 15:04"), who)
 }
 
 // goalLabelLines puts the first line of text behind label and indents every

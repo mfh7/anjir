@@ -105,25 +105,52 @@ func (a *App) GoalCheck(ctx context.Context, repo string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return goalCheckLineText(out, ok, ""), nil
+}
+
+// GoalCheckAfter runs the active goal's evidence command once for the landing
+// of task, stores the check, tells the manager the result when it is the first
+// check or changed, and returns the line to print.
+func (a *App) GoalCheckAfter(ctx context.Context, repo, task string) (string, error) {
+	out, ok, err := checkGoal(ctx, repo, task)
+	if err != nil {
+		return "", err
+	}
+	line := goalCheckLineText(out, ok, task)
+	if !ok || out.Check.Result == ledger.GoalUnmeasurable {
+		return line, nil
+	}
+	if out.HasPrev && out.Prev.Result == out.Check.Result {
+		return line, nil
+	}
+	text := line
+	if out.HasPrev {
+		text += "; before: " + out.Prev.Result
+	}
+	if _, err := a.Say(ctx, repo, "manager", "goal", text); err != nil {
+		return "", err
+	}
+	return line, nil
+}
+
+// goalCheckLineText formats the check result line; after is the landed task
+// id, empty for a check by hand.
+func goalCheckLineText(out goalCheckOutcome, ok bool, after string) string {
 	if !ok {
-		return "no goal is set", nil
+		return "no goal is set"
 	}
 	name := ledger.GoalName(out.Goal.ID)
+	lead := fmt.Sprintf("goal %s check", name)
+	if after != "" {
+		lead += " after " + after
+	}
 	c := out.Check
 	switch c.Result {
 	case ledger.GoalUnmeasurable:
-		return fmt.Sprintf("goal %s check: unmeasurable: %s", name, goalUnmeasurableReason), nil
+		return fmt.Sprintf("%s: unmeasurable: %s", lead, goalUnmeasurableReason)
 	case ledger.GoalCheckError:
-		return fmt.Sprintf("goal %s check: error: %s (accept: %s) at %s", name, c.Detail, out.Goal.Accept, shortGoalSHA(c.SHA)), nil
+		return fmt.Sprintf("%s: error: %s (accept: %s) at %s", lead, c.Detail, out.Goal.Accept, gateShortSHA(c.SHA))
 	default:
-		return fmt.Sprintf("goal %s check: %s: %s (accept: %s) at %s", name, c.Result, c.Value, out.Goal.Accept, shortGoalSHA(c.SHA)), nil
+		return fmt.Sprintf("%s: %s: %s (accept: %s) at %s", lead, c.Result, c.Value, out.Goal.Accept, gateShortSHA(c.SHA))
 	}
-}
-
-// shortGoalSHA returns the first 7 characters of a commit sha.
-func shortGoalSHA(sha string) string {
-	if len(sha) > 7 {
-		return sha[:7]
-	}
-	return sha
 }
