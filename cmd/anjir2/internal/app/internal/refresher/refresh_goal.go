@@ -39,7 +39,7 @@ func (r *Refresher) storeGoal(seat string, cfg refreshConfig, ps herdr.PaneSessi
 			goalKey(seat):        goal.Condition,
 			goalSessionKey(seat): ps.SessionID,
 		}
-		if err := r.ledger.ReplaceSettings(set, nil); err != nil {
+		if err := r.ledger.ReplaceSettings(set, []string{goalTypedKey(seat)}); err != nil {
 			return nil, fmt.Errorf("refresh %s seat: store goal: %w", seat, err)
 		}
 		return nil, nil
@@ -47,7 +47,7 @@ func (r *Refresher) storeGoal(seat string, cfg refreshConfig, ps herdr.PaneSessi
 		if !hasStored {
 			return nil, nil
 		}
-		if err := r.ledger.ReplaceSettings(nil, []string{goalKey(seat), goalSessionKey(seat)}); err != nil {
+		if err := r.ledger.ReplaceSettings(nil, []string{goalKey(seat), goalSessionKey(seat), goalTypedKey(seat)}); err != nil {
 			return nil, fmt.Errorf("refresh %s seat: store goal: %w", seat, err)
 		}
 		return nil, nil
@@ -65,7 +65,7 @@ func (r *Refresher) moveGoalSession(seat, sessionID string, hasStored bool) erro
 	if !hasStored {
 		return nil
 	}
-	if err := r.ledger.ReplaceSettings(map[string]string{goalSessionKey(seat): sessionID}, nil); err != nil {
+	if err := r.ledger.ReplaceSettings(map[string]string{goalSessionKey(seat): sessionID}, []string{goalTypedKey(seat)}); err != nil {
 		return fmt.Errorf("refresh %s seat: store goal: %w", seat, err)
 	}
 	return nil

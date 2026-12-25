@@ -280,11 +280,20 @@ func (r *Refresher) tickSeat(ctx context.Context, s, peer refreshSeat, cfg refre
 		return r.stuck(ctx, s, cfg, ps, st, idleFor, now)
 	case refreshStateCleared:
 		confirmErr := r.confirm(ctx, s, peer, st, now)
+		resumed, resumeReadErr := r.resumedFor(s.name, st.since)
 		resumeErr := r.resume(ctx, s, st, now)
-		if now.Sub(st.since) < refreshCooldown {
-			return errors.Join(confirmErr, resumeErr)
+		var restoreErr error
+		if resumeReadErr == nil && resumed {
+			var typed bool
+			typed, restoreErr = r.restoreGoal(ctx, s, cfg, ps, now)
+			if typed {
+				return errors.Join(confirmErr, resumeErr, resumeReadErr, restoreErr)
+			}
 		}
-		return errors.Join(confirmErr, resumeErr, r.normal(ctx, s, cfg, ps, idleFor, now))
+		if now.Sub(st.since) < refreshCooldown {
+			return errors.Join(confirmErr, resumeErr, resumeReadErr, restoreErr)
+		}
+		return errors.Join(confirmErr, resumeErr, resumeReadErr, restoreErr, r.normal(ctx, s, cfg, ps, idleFor, now))
 	default:
 		return r.normal(ctx, s, cfg, ps, idleFor, now)
 	}
