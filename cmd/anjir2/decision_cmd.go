@@ -23,7 +23,7 @@ func init() {
 // usageDecisionAdd and usageDecisionLs are the lines a bad decision command
 // line returns; usageDecision is the one for a missing or unknown subcommand.
 const (
-	usageDecisionAdd          = `usage: anjir2 decision add "<question>" "<answer>" --by user|architect|delegate [--why "..."] [--task T-n]  or  anjir2 decision add "<question>" --open [--yes-option x] [--why "..."] [--task T-n]`
+	usageDecisionAdd          = `usage: anjir2 decision add "<question>" "<answer>" --by user|architect|delegate [--why "..."] [--task T-n]  or  anjir2 decision add "<question>" --open [--yes-option x] [--details "..."] [--why "..."] [--task T-n]`
 	usageDecisionAnswer       = `usage: anjir2 decision answer D-n "<answer>" --by user|architect|delegate [--quota-yes] [--option x | --no-option]  or  anjir2 decision answer D-n --by user --quota-yes`
 	usageDecisionLs           = "usage: anjir2 decision ls [--open] [--json]"
 	usageDecision             = usageDecisionAdd + "\n" + usageDecisionAnswer + "\n" + usageDecisionLs
@@ -50,6 +50,9 @@ type decisionDeps struct {
 	// and chosen option letter; the old fields serve no-letter questions.
 	addOpenOption     func(repo, question, why, yesOption string) (int64, error)
 	addOpenTaskOption func(repo, question, why, task, yesOption string) (int64, error)
+	// addOpenSpec records an open question with details, why, yes option and
+	// task link; runDecisionAdd uses it only when --details is set.
+	addOpenSpec func(repo string, spec app.OpenDecisionSpec) (int64, error)
 	// addTask records an answered decision that routes the stopped task.
 	addTask      func(repo, question, answer, by, why, task string) (int64, error)
 	answer       func(repo string, id int64, answer, by string) error
@@ -75,7 +78,7 @@ type decisionDeps struct {
 // cmdDecision runs `anjir2 decision add|answer|ls`.
 func cmdDecision(_ context.Context, args []string) error {
 	a := app.New(app.Opts{})
-	return runDecision(args, os.Stdout, decisionDeps{repo: repoRoot, add: a.AddDecision, addOpen: a.AddOpenDecision, addOpenOption: a.AddOpenDecisionWithOption, addOpenTask: a.AddOpenDecisionForTask, addOpenTaskOption: a.AddOpenDecisionForTaskWithOption, addTask: a.AddDecisionForTask, answer: a.AnswerDecision, answerOption: a.AnswerDecisionWithOption, answerWords: a.AnswerDecisionInWords,
+	return runDecision(args, os.Stdout, decisionDeps{repo: repoRoot, add: a.AddDecision, addOpen: a.AddOpenDecision, addOpenOption: a.AddOpenDecisionWithOption, addOpenTask: a.AddOpenDecisionForTask, addOpenTaskOption: a.AddOpenDecisionForTaskWithOption, addOpenSpec: a.AddOpenDecisionWithSpec, addTask: a.AddDecisionForTask, answer: a.AnswerDecision, answerOption: a.AnswerDecisionWithOption, answerWords: a.AnswerDecisionInWords,
 		checkQuotaYes: a.CheckQuotaYesMark, markQuotaYes: a.MarkQuotaYes, list: a.Decisions, marks: app.QuotaYesMarks, options: app.DecisionOptionLetters, architectPane: app.ArchitectPane})
 }
 
@@ -109,6 +112,7 @@ func runDecisionAdd(args []string, stdout io.Writer, d decisionDeps) error {
 	why := fs.String("why", "", "the reason (optional)")
 	open := fs.Bool("open", false, "record a question with no answer yet")
 	yesOption := fs.String("yes-option", "", "the letter of the option that means yes (with --open)")
+	details := fs.String("details", "", "the long text with the options (with --open)")
 	task := fs.String("task", "", "the stopped task (T-n) the decision is for")
 	pos, err := parseArgs(fs, args)
 	if err != nil {
@@ -118,14 +122,20 @@ func runDecisionAdd(args []string, stdout io.Writer, d decisionDeps) error {
 		if len(pos) != 1 || setFlag(fs, "by") {
 			return errors.New(usageDecisionAdd)
 		}
+		if setFlag(fs, "details") && strings.TrimSpace(*details) == "" {
+			return errors.New("--details needs a text")
+		}
 		letter := ""
 		if setFlag(fs, "yes-option") {
 			l, ok := app.DecisionOptionLetter(*yesOption)
 			if !ok {
 				return fmt.Errorf("--yes-option must be a single letter a-z, got %q", *yesOption)
 			}
-			if !app.DecisionQuestionShowsOption(pos[0], l) {
+			if !app.DecisionShowsOption(pos[0], *details, l) {
 				return fmt.Errorf("--yes-option %s: the question shows no option (%s)", l, l)
+			}
+			if permissionQuestion(pos[0]) && !app.DecisionQuestionShowsOption(pos[0], l) {
+				return fmt.Errorf("a permission question needs its yes option: %s", permissionQuestionCommand)
 			}
 			letter = l
 		} else if permissionQuestion(pos[0]) {
@@ -139,15 +149,23 @@ func runDecisionAdd(args []string, stdout io.Writer, d decisionDeps) error {
 			return err
 		}
 		var id int64
-		switch {
-		case setFlag(fs, "task") && letter != "":
-			id, err = d.addOpenTaskOption(repo, pos[0], *why, *task, letter)
-		case setFlag(fs, "task"):
-			id, err = d.addOpenTask(repo, pos[0], *why, *task)
-		case letter != "":
-			id, err = d.addOpenOption(repo, pos[0], *why, letter)
-		default:
-			id, err = d.addOpen(repo, pos[0], *why)
+		if setFlag(fs, "details") {
+			spec := app.OpenDecisionSpec{Question: pos[0], Details: *details, Why: *why, YesOption: letter}
+			if setFlag(fs, "task") {
+				spec.Task = *task
+			}
+			id, err = d.addOpenSpec(repo, spec)
+		} else {
+			switch {
+			case setFlag(fs, "task") && letter != "":
+				id, err = d.addOpenTaskOption(repo, pos[0], *why, *task, letter)
+			case setFlag(fs, "task"):
+				id, err = d.addOpenTask(repo, pos[0], *why, *task)
+			case letter != "":
+				id, err = d.addOpenOption(repo, pos[0], *why, letter)
+			default:
+				id, err = d.addOpen(repo, pos[0], *why)
+			}
 		}
 		if err != nil {
 			return err
@@ -158,7 +176,7 @@ func runDecisionAdd(args []string, stdout io.Writer, d decisionDeps) error {
 		}
 		return nil
 	}
-	if setFlag(fs, "yes-option") {
+	if setFlag(fs, "yes-option") || setFlag(fs, "details") {
 		return errors.New(usageDecisionAdd)
 	}
 	if len(pos) != 2 || !setFlag(fs, "by") {
@@ -324,6 +342,7 @@ type decisionJSON struct {
 	Answer    string    `json:"answer"`
 	DecidedBy string    `json:"decided_by"`
 	Why       string    `json:"why"`
+	Details   string    `json:"details,omitempty"`
 	Open      bool      `json:"open"`
 	// AnsweredAt is RFC3339, or empty for a decision never open or still open.
 	AnsweredAt string `json:"answered_at"`
@@ -383,7 +402,7 @@ func runDecisionLs(args []string, stdout io.Writer, d decisionDeps) error {
 				answeredAt = x.AnsweredAt.UTC().Format(time.RFC3339)
 			}
 			quotaYes := !x.Open && x.DecidedBy == "user" && marks[x.ID]
-			rows = append(rows, decisionJSON{ID: x.ID, Time: x.Time, Question: x.Question, Answer: x.Answer, DecidedBy: x.DecidedBy, Why: x.Why, Open: x.Open, AnsweredAt: answeredAt, QuotaYes: quotaYes, YesOption: yesOptions[x.ID], Choice: choices[x.ID]})
+			rows = append(rows, decisionJSON{ID: x.ID, Time: x.Time, Question: x.Question, Answer: x.Answer, DecidedBy: x.DecidedBy, Why: x.Why, Details: x.Details, Open: x.Open, AnsweredAt: answeredAt, QuotaYes: quotaYes, YesOption: yesOptions[x.ID], Choice: choices[x.ID]})
 		}
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")

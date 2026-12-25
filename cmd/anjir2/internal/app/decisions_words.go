@@ -33,7 +33,7 @@ func (a *App) AnswerDecisionInWords(repo string, id int64, answer, by string) er
 	if yes == "" {
 		return fmt.Errorf("D-%d asks no lettered options; answer it without --no-option", id)
 	}
-	if letter, ok := DecisionOptionLetter(answer); ok && (letter == yes || DecisionQuestionShowsOption(decisions[i].Question, letter)) {
+	if letter, ok := DecisionOptionLetter(answer); ok && (letter == yes || DecisionShowsOption(decisions[i].Question, decisions[i].Details, letter)) {
 		return fmt.Errorf("D-%d: the answer is option %s; record it with --option %s, not --no-option", id, letter, letter)
 	}
 	return l.AnswerDecisionOption(id, answer, by, "")

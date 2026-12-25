@@ -300,12 +300,13 @@ func TestQuestionTooLongNamesWhy(t *testing.T) {
 	}
 	defer l.Close()
 	const want = "question is 2912 characters; the limit is 2000: put the rest in --why (up to 1000)"
+	const wantOpen = "question is 2912 characters; the limit is 2000: put the rest in --details (up to 8000)"
 	text := strings.Repeat("q", 2912)
 	if _, err := l.AddDecision(text, "A", "user", ""); err == nil || err.Error() != want {
 		t.Errorf("AddDecision = %v, want %q", err, want)
 	}
-	if _, err := l.AddOpenDecision(text, ""); err == nil || err.Error() != want {
-		t.Errorf("AddOpenDecision = %v, want %q", err, want)
+	if _, err := l.AddOpenDecision(text, ""); err == nil || err.Error() != wantOpen {
+		t.Errorf("AddOpenDecision = %v, want %q", err, wantOpen)
 	}
 	if _, err := l.AddOpenDecision(text[:2000], text[2000:]); err != nil {
 		t.Errorf("AddOpenDecision with the rest in why: %v", err)

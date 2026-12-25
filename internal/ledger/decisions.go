@@ -42,6 +42,12 @@ func questionTooLong(n int) error {
 	return fmt.Errorf("question is %d characters; the limit is %d: put the rest in --why (up to %d)", n, maxDecisionQuestion, maxDecisionWhy)
 }
 
+// questionTooLongOpen refuses an open question of n runes and names the field
+// that takes the rest: --details.
+func questionTooLongOpen(n int) error {
+	return fmt.Errorf("question is %d characters; the limit is %d: put the rest in --details (up to %d)", n, maxDecisionQuestion, maxDecisionDetails)
+}
+
 // AddDecision records a decision and returns its id. decidedBy must be "user",
 // "architect" or "delegate"; question and answer must not be blank (limit in runes).
 func (l *Ledger) AddDecision(question, answer, decidedBy, why string) (int64, error) {
@@ -104,7 +110,7 @@ func (l *Ledger) AddOpenDecisionWithSpec(spec OpenDecisionSpec) (int64, error) {
 		return 0, errors.New("question is empty")
 	}
 	if n := len([]rune(spec.Question)); n > maxDecisionQuestion {
-		return 0, questionTooLong(n)
+		return 0, questionTooLongOpen(n)
 	}
 	if n := len([]rune(spec.Why)); n > maxDecisionWhy {
 		return 0, fmt.Errorf("why is %d characters; the limit is %d", n, maxDecisionWhy)

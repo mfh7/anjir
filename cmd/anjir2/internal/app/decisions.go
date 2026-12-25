@@ -72,6 +72,12 @@ func DecisionQuestionShowsOption(question, letter string) bool {
 	return slices.Contains(DecisionQuestionOptions(question), letter)
 }
 
+// DecisionShowsOption reports whether the question or the details show option
+// letter.
+func DecisionShowsOption(question, details, letter string) bool {
+	return DecisionQuestionShowsOption(question, letter) || DecisionQuestionShowsOption(details, letter)
+}
+
 // DecisionOptionLetter returns the single letter a-z in s after trimming
 // spaces and punctuation and lower-casing it.
 func DecisionOptionLetter(s string) (string, bool) {
@@ -84,18 +90,56 @@ func DecisionOptionLetter(s string) (string, bool) {
 // architect pane, both best effort: no pane, a failed send
 // or a timeout never fails the command.
 func (a *App) AddOpenDecision(repo, question, why string) (int64, error) {
-	return a.AddOpenDecisionWithOption(repo, question, why, "")
+	return a.AddOpenDecisionWithSpec(repo, OpenDecisionSpec{Question: question, Why: why})
 }
 
 // AddOpenDecisionWithOption is AddOpenDecision with the letter of the yes
 // option stored with the question; an empty yesOption stores nothing.
 func (a *App) AddOpenDecisionWithOption(repo, question, why, yesOption string) (int64, error) {
+	return a.AddOpenDecisionWithSpec(repo, OpenDecisionSpec{Question: question, Why: why, YesOption: yesOption})
+}
+
+// OpenDecisionSpec is the input of AddOpenDecisionWithSpec: an open question
+// with its details text, why, optional yes option and optional task link.
+type OpenDecisionSpec struct {
+	Question  string
+	Details   string
+	Why       string
+	YesOption string
+	Task      string // "" for no --task link
+}
+
+// AddOpenDecisionWithSpec records an open question and returns its id. A
+// non-empty Task must name a stopped task; the decision is linked to it after
+// it is recorded and its notices are sent.
+func (a *App) AddOpenDecisionWithSpec(repo string, spec OpenDecisionSpec) (int64, error) {
 	l, err := ledgerFor(repo)
 	if err != nil {
 		return 0, err
 	}
 	defer l.Close()
-	return a.openDecisionIn(repo, l, question, why, yesOption)
+	if spec.Task != "" {
+		t, err := l.Task(spec.Task)
+		if err != nil {
+			if errors.Is(err, ledger.ErrTaskNotFound) {
+				return 0, fmt.Errorf("--task %s: unknown task", spec.Task)
+			}
+			return 0, err
+		}
+		if t.Status != "stopped" {
+			return 0, fmt.Errorf("--task %s: the task is %s, not stopped", spec.Task, t.Status)
+		}
+	}
+	id, err := a.openDecisionInSpec(repo, l, spec)
+	if err != nil {
+		return 0, err
+	}
+	if spec.Task != "" {
+		if err := l.SetSetting(decisionTaskKey(id), spec.Task); err != nil {
+			return 0, fmt.Errorf("D-%d is recorded but not linked to %s: %w", id, spec.Task, err)
+		}
+	}
+	return id, nil
 }
 
 // decisionTaskKey is the ledger setting that links an open decision to the
@@ -110,52 +154,37 @@ func decisionTaskKey(id int64) string {
 // written after the decision and its notices; a failed write leaves the
 // decision open and unlinked, and the error says so.
 func (a *App) AddOpenDecisionForTask(repo, question, why, task string) (int64, error) {
-	return a.AddOpenDecisionForTaskWithOption(repo, question, why, task, "")
+	return a.AddOpenDecisionWithSpec(repo, OpenDecisionSpec{Question: question, Why: why, Task: task})
 }
 
 // AddOpenDecisionForTaskWithOption is AddOpenDecisionForTask with the letter of
 // the yes option stored with the question.
 func (a *App) AddOpenDecisionForTaskWithOption(repo, question, why, task, yesOption string) (int64, error) {
-	l, err := ledgerFor(repo)
-	if err != nil {
-		return 0, err
-	}
-	defer l.Close()
-	t, err := l.Task(task)
-	if err != nil {
-		if errors.Is(err, ledger.ErrTaskNotFound) {
-			return 0, fmt.Errorf("--task %s: unknown task", task)
-		}
-		return 0, err
-	}
-	if t.Status != "stopped" {
-		return 0, fmt.Errorf("--task %s: the task is %s, not stopped", task, t.Status)
-	}
-	id, err := a.openDecisionIn(repo, l, question, why, yesOption)
-	if err != nil {
-		return 0, err
-	}
-	if err := l.SetSetting(decisionTaskKey(id), task); err != nil {
-		return 0, fmt.Errorf("D-%d is recorded but not linked to %s: %w", id, task, err)
-	}
-	return id, nil
+	return a.AddOpenDecisionWithSpec(repo, OpenDecisionSpec{Question: question, Why: why, Task: task, YesOption: yesOption})
 }
 
 // openDecisionIn records an open decision in an already open ledger and sends
 // its two notices: one desktop notification to the user and one line to the
-// architect pane. Both are best effort: no pane, a failed send or a timeout
-// never fails the command.
+// architect pane.
 func (a *App) openDecisionIn(repo string, l *ledger.Ledger, question, why, yesOption string) (int64, error) {
-	id, err := l.AddOpenDecisionOption(question, why, yesOption)
+	return a.openDecisionInSpec(repo, l, OpenDecisionSpec{Question: question, Why: why, YesOption: yesOption})
+}
+
+// openDecisionInSpec records an open decision in an already open ledger and
+// sends its two notices: one desktop notification to the user and one line to
+// the architect pane. Both are best effort: no pane, a failed send or a timeout
+// never fails the command.
+func (a *App) openDecisionInSpec(repo string, l *ledger.Ledger, spec OpenDecisionSpec) (int64, error) {
+	id, err := l.AddOpenDecisionWithSpec(ledger.OpenDecisionSpec{Question: spec.Question, Details: spec.Details, Why: spec.Why, YesOption: spec.YesOption})
 	if err != nil {
 		return 0, err
 	}
-	a.notifyUserOfDecision(repo, l, id, question)
+	a.notifyUserOfDecision(repo, l, id, spec.Question)
 	pane, ok, err := l.Setting(architectPaneKey)
 	if err != nil || !ok || pane == "" {
 		return id, nil
 	}
-	line := strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(question)
+	line := strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(spec.Question)
 	if r := []rune(line); len(r) > openDecisionRunes {
 		line = string(r[:openDecisionRunes])
 	}
@@ -207,6 +236,11 @@ func (a *App) AnswerDecisionWithOption(repo string, id int64, answer, by, option
 		return l.AnswerDecisionOption(id, answer, by, "")
 	}
 	options := DecisionQuestionOptions(d.Question)
+	for _, l := range DecisionQuestionOptions(d.Details) {
+		if !slices.Contains(options, l) {
+			options = append(options, l)
+		}
+	}
 	shown := func(l string) bool { return slices.Contains(options, l) }
 	if len(options) == 0 {
 		options, shown = []string{yes}, func(l string) bool { return l == yes }
@@ -427,6 +461,9 @@ func DecisionBlocksForListing(decisions []ledger.Decision, quotaYes map[int64]bo
 		if x.Open {
 			fmt.Fprintf(&b, "D-%d  %s\n", x.ID, x.Time.Format("2006-01-02 15:04"))
 			fmt.Fprintln(&b, indentLines(x.Question))
+			if x.Details != "" {
+				fmt.Fprintln(&b, indentLines(x.Details))
+			}
 			fmt.Fprintln(&b, indentLines("OPEN"))
 			if x.Why != "" {
 				fmt.Fprintln(&b, indentLines(x.Why))
@@ -435,6 +472,9 @@ func DecisionBlocksForListing(decisions []ledger.Decision, quotaYes map[int64]bo
 		}
 		fmt.Fprintf(&b, "D-%d  %s  by %s\n", x.ID, x.Time.Format("2006-01-02 15:04"), x.DecidedBy)
 		fmt.Fprintln(&b, indentLines(x.Question))
+		if x.Details != "" {
+			fmt.Fprintln(&b, indentLines(x.Details))
+		}
 		fmt.Fprintln(&b, indentLines(x.Answer))
 		if x.DecidedBy == "user" && quotaYes[x.ID] {
 			fmt.Fprintln(&b, "  quota-yes: yes")
