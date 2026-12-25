@@ -13,7 +13,11 @@ func YesOptionKey(id int64) string { return fmt.Sprintf("decision.yes-option.D-%
 // answer of decision id.
 func ChoiceKey(id int64) string { return fmt.Sprintf("decision.choice.D-%d", id) }
 
-// AddOpenDecision is AddOpenDecisionOption for a question with no yes option.
+// DetailsKey is the setting that holds the separate details text of decision id.
+func DetailsKey(id int64) string { return fmt.Sprintf("decision.details.D-%d", id) }
+
+// AddOpenDecision is AddOpenDecisionOption for a question with no yes option and
+// no details.
 func (l *Ledger) AddOpenDecision(question, why string) (int64, error) {
 	return l.AddOpenDecisionOption(question, why, "")
 }

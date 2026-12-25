@@ -45,8 +45,13 @@ func (d Deps) reviewDecisions(id string) (string, error) {
 		if at.IsZero() {
 			at = dec.Time
 		}
-		entries = append(entries, fmt.Sprintf("D-%d (by %s, %s): %s\nAnswer: %s",
-			dec.ID, dec.DecidedBy, at.UTC().Format(time.DateOnly), dec.Question, dec.Answer))
+		entry := fmt.Sprintf("D-%d (by %s, %s): %s",
+			dec.ID, dec.DecidedBy, at.UTC().Format(time.DateOnly), dec.Question)
+		if dec.Details != "" {
+			entry += "\nDetails: " + dec.Details
+		}
+		entry += "\nAnswer: " + dec.Answer
+		entries = append(entries, entry)
 	}
 	return "\n\n" + reviewDecisionHead + "\n\n" + strings.Join(entries, "\n\n"), nil
 }

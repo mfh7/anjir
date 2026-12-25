@@ -14,6 +14,7 @@ const (
 	maxDecisionQuestion = 2000
 	maxDecisionAnswer   = 2000
 	maxDecisionWhy      = 1000
+	maxDecisionDetails  = 8000
 )
 
 // Decision is one settled question of the project, kept in the ledger so the
@@ -21,7 +22,8 @@ const (
 // empty when none was given. An open decision is a question with no answer yet:
 // Open is true and Answer and DecidedBy are empty. Answering it sets them, clears
 // Open and records AnsweredAt; Time stays the time the question was asked.
-// AnsweredAt is the zero time for a decision that was never open.
+// AnsweredAt is the zero time for a decision that was never open. Details is the
+// separate details text, empty when none, kept after the decision is answered.
 type Decision struct {
 	ID         int64
 	Time       time.Time
@@ -29,6 +31,7 @@ type Decision struct {
 	Answer     string
 	DecidedBy  string
 	Why        string
+	Details    string
 	Open       bool
 	AnsweredAt time.Time
 }
@@ -75,19 +78,39 @@ func (l *Ledger) AddDecision(question, answer, decidedBy, why string) (int64, er
 	return id, nil
 }
 
+// OpenDecisionSpec is the input of AddOpenDecisionWithSpec: an open question
+// with its details text, why and optional yes option.
+type OpenDecisionSpec struct {
+	Question  string
+	Details   string
+	Why       string
+	YesOption string
+}
+
 // AddOpenDecisionOption records a question with no answer yet and returns its
 // id. yesOption, when not empty, is the letter of the option that means yes: it
 // is stored with the question or neither is. The question must not be blank;
 // the limits are those of AddDecision.
 func (l *Ledger) AddOpenDecisionOption(question, why, yesOption string) (int64, error) {
-	if strings.TrimSpace(question) == "" {
+	return l.AddOpenDecisionWithSpec(OpenDecisionSpec{Question: question, Why: why, YesOption: yesOption})
+}
+
+// AddOpenDecisionWithSpec records an open question and returns its id. Details,
+// when not empty, is stored with the question or neither is; yesOption is stored
+// the same way. The question must not be blank; the limits are those of
+// AddDecision plus maxDecisionDetails for the details text.
+func (l *Ledger) AddOpenDecisionWithSpec(spec OpenDecisionSpec) (int64, error) {
+	if strings.TrimSpace(spec.Question) == "" {
 		return 0, errors.New("question is empty")
 	}
-	if n := len([]rune(question)); n > maxDecisionQuestion {
+	if n := len([]rune(spec.Question)); n > maxDecisionQuestion {
 		return 0, questionTooLong(n)
 	}
-	if n := len([]rune(why)); n > maxDecisionWhy {
+	if n := len([]rune(spec.Why)); n > maxDecisionWhy {
 		return 0, fmt.Errorf("why is %d characters; the limit is %d", n, maxDecisionWhy)
+	}
+	if n := len([]rune(spec.Details)); n > maxDecisionDetails {
+		return 0, fmt.Errorf("details is %d characters; the limit is %d", n, maxDecisionDetails)
 	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	var id int64
@@ -99,11 +122,14 @@ func (l *Ledger) AddOpenDecisionOption(question, why, yesOption string) (int64, 
 		defer tx.Rollback()
 		if err := tx.QueryRow(
 			`INSERT INTO decisions (time, question, answer, decided_by, why, open) VALUES (?, ?, '', '', ?, 1) RETURNING id`,
-			now, question, why,
+			now, spec.Question, spec.Why,
 		).Scan(&id); err != nil {
 			return err
 		}
-		if err := setOption(tx, YesOptionKey(id), yesOption); err != nil {
+		if err := setOption(tx, DetailsKey(id), spec.Details); err != nil {
+			return err
+		}
+		if err := setOption(tx, YesOptionKey(id), spec.YesOption); err != nil {
 			return err
 		}
 		return tx.Commit()
@@ -182,11 +208,33 @@ func (l *Ledger) Decisions() ([]Decision, error) {
 	if l.noDecisions {
 		return decisions, nil
 	}
-	cols := "id, time, question, answer, decided_by, why, open, COALESCE(answered_at, '')"
-	if l.noOpenDecisions {
-		cols = "id, time, question, answer, decided_by, why, 0, ''"
+	const joined = `SELECT d.id, d.time, d.question, d.answer, d.decided_by, d.why, d.open,
+	       COALESCE(d.answered_at, ''), COALESCE(s.value, '')
+	FROM decisions d
+	LEFT JOIN settings s ON s.key = 'decision.details.D-' || d.id
+	ORDER BY d.id ASC`
+	const plain = `SELECT d.id, d.time, d.question, d.answer, d.decided_by, d.why, d.open,
+	       COALESCE(d.answered_at, ''), ''
+	FROM decisions d
+	ORDER BY d.id ASC`
+	const legacy = `SELECT id, time, question, answer, decided_by, why, 0, '', ''
+	FROM decisions
+	ORDER BY id ASC`
+	var rows *sql.Rows
+	var err error
+	switch {
+	case l.noOpenDecisions:
+		rows, err = l.db.Query(legacy)
+	default:
+		rows, err = l.db.Query(joined)
+		if err != nil {
+			firstErr := err
+			rows, err = l.db.Query(plain)
+			if err != nil {
+				return nil, fmt.Errorf("query decisions: %w", firstErr)
+			}
+		}
 	}
-	rows, err := l.db.Query("SELECT " + cols + " FROM decisions ORDER BY id ASC")
 	if err != nil {
 		return nil, fmt.Errorf("query decisions: %w", err)
 	}
@@ -195,7 +243,7 @@ func (l *Ledger) Decisions() ([]Decision, error) {
 	for rows.Next() {
 		var d Decision
 		var at, answeredAt string
-		if err := rows.Scan(&d.ID, &at, &d.Question, &d.Answer, &d.DecidedBy, &d.Why, &d.Open, &answeredAt); err != nil {
+		if err := rows.Scan(&d.ID, &at, &d.Question, &d.Answer, &d.DecidedBy, &d.Why, &d.Open, &answeredAt, &d.Details); err != nil {
 			return nil, fmt.Errorf("scan decision: %w", err)
 		}
 		if d.Time, err = time.Parse(time.RFC3339Nano, at); err != nil {
