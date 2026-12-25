@@ -105,6 +105,36 @@ func TestDecisionAddOpenPermissionRefusal(t *testing.T) {
 	}
 }
 
+func TestGoalPrefixNeedsYesOption(t *testing.T) {
+	const shown = `record it with anjir2 decision add "<question>" --open --yes-option a`
+	qs := []string{
+		`goal: done G-1: ship v2.1? (a) yes, (b) no`,
+		`goal: clear G-1: ship v2.1? (a) yes, (b) no`,
+	}
+	repo := t.TempDir()
+	d := decisionOptionDeps(repo)
+	for _, q := range qs {
+		if out, err := runDecisionWith(t, d, "add", q, "--open"); err == nil || !strings.Contains(err.Error(), shown) || out != "" {
+			t.Fatalf("add %q = %q, %v; want refusal showing %q", q, out, err, shown)
+		}
+		if out, err := runDecisionWith(t, d, "add", q, "yes", "--by", "user"); err == nil || !strings.Contains(err.Error(), shown) || out != "" {
+			t.Fatalf("answered add %q = %q, %v; want refusal showing %q", q, out, err, shown)
+		}
+	}
+	if ds := decisionsIn(t, repo); len(ds) != 0 {
+		t.Fatalf("decisions after the refusals = %+v; want none", ds)
+	}
+	if out, err := runDecisionWith(t, d, "add", "goal: ship it", "--open"); err != nil || out != "recorded open decision D-1\n" {
+		t.Fatalf("add goal: ship it = %q, %v; want it recorded", out, err)
+	}
+	if out, err := runDecisionWith(t, d, "add", qs[0], "--open", "--yes-option", "a"); err != nil || out != "recorded open decision D-2\n" {
+		t.Fatalf("add with --yes-option = %q, %v; want it recorded", out, err)
+	}
+	if ds := decisionsIn(t, repo); len(ds) != 2 {
+		t.Fatalf("decisions = %+v; want the two recorded ones", ds)
+	}
+}
+
 func TestDecisionAnswerRecordsChoice(t *testing.T) {
 	repo, d := letteredRepo(t, "Deploy? (a) yes, (b) no")
 	if out, err := runDecisionWith(t, d, "answer", "D-1", "A.", "--by", "user"); err != nil || out != "answered decision D-1\n" {

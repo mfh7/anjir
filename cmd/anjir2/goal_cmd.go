@@ -18,8 +18,14 @@ const usageGoalSet = `usage: anjir2 goal set "<target>" --decision D-n [--eviden
 // usageGoalShow is the line a bad `goal show` command line returns.
 const usageGoalShow = "usage: anjir2 goal show"
 
+// usageGoalDone is the line a bad `goal done` command line returns.
+const usageGoalDone = "usage: anjir2 goal done --decision D-n"
+
+// usageGoalClear is the line a bad `goal clear` command line returns.
+const usageGoalClear = "usage: anjir2 goal clear --decision D-n"
+
 // usageGoal is the text for a missing or unknown goal subcommand.
-const usageGoal = usageGoalSet + "\n" + usageGoalShow
+const usageGoal = usageGoalSet + "\n" + usageGoalShow + "\n" + usageGoalDone + "\n" + usageGoalClear
 
 // goalDeps is what the goal command calls. cmdGoal passes the real repository
 // and app functions; a test passes fakes.
@@ -27,9 +33,10 @@ type goalDeps struct {
 	repo func() (string, error)
 	set  func(repo, target, decision, evidence, accept string) (string, error)
 	show func(repo string) (string, error)
+	end  func(repo, verb, decision string) (string, error)
 }
 
-// cmdGoal runs `anjir2 goal set` and `anjir2 goal show`.
+// cmdGoal runs `anjir2 goal set`, `goal show`, `goal done` and `goal clear`.
 func cmdGoal(_ context.Context, args []string) error {
 	return runGoal(args, os.Stdout, realGoalDeps())
 }
@@ -38,7 +45,7 @@ func cmdGoal(_ context.Context, args []string) error {
 // a linked worktree sets and shows the goal in the main worktree's ledger.
 func realGoalDeps() goalDeps {
 	a := app.New(app.Opts{})
-	return goalDeps{repo: repoRoot, set: a.GoalSet, show: a.GoalShow}
+	return goalDeps{repo: repoRoot, set: a.GoalSet, show: a.GoalShow, end: a.GoalEnd}
 }
 
 // runGoal dispatches on the goal subcommand.
@@ -51,8 +58,34 @@ func runGoal(args []string, stdout io.Writer, d goalDeps) error {
 		return runGoalSet(args[1:], stdout, d)
 	case "show":
 		return runGoalShow(args[1:], stdout, d)
+	case "done":
+		return runGoalEnd(args[1:], stdout, d, "done", usageGoalDone)
+	case "clear":
+		return runGoalEnd(args[1:], stdout, d, "clear", usageGoalClear)
 	}
 	return errors.New(usageGoal)
+}
+
+// runGoalEnd ends the active goal from the command line. It takes no
+// positional argument and requires a non-blank --decision.
+func runGoalEnd(args []string, stdout io.Writer, d goalDeps, verb, usage string) error {
+	fs := flag.NewFlagSet("goal "+verb, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	decision := fs.String("decision", "", "the user's decision D-n that ends the goal (required)")
+	pos, err := parseArgs(fs, args)
+	if err != nil || len(pos) != 0 || strings.TrimSpace(*decision) == "" {
+		return errors.New(usage)
+	}
+	repo, err := d.repo()
+	if err != nil {
+		return err
+	}
+	line, err := d.end(repo, verb, *decision)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(stdout, line)
+	return nil
 }
 
 // runGoalSet stores the active goal from the command line.
@@ -91,6 +124,6 @@ func runGoalShow(args []string, stdout io.Writer, d goalDeps) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprint(stdout, text)
+	fmt.Fprintln(stdout, strings.TrimRight(text, "\n"))
 	return nil
 }

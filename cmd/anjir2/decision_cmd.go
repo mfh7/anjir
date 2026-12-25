@@ -33,7 +33,7 @@ const (
 
 // permissionQuestion reports whether q is a gate's permission question.
 func permissionQuestion(q string) bool {
-	return strings.HasPrefix(q, "quota: ") || strings.HasPrefix(q, "size: ") || strings.HasPrefix(q, "fix: continue ") || strings.HasPrefix(q, "brief: run ")
+	return strings.HasPrefix(q, "quota: ") || strings.HasPrefix(q, "size: ") || strings.HasPrefix(q, "fix: continue ") || strings.HasPrefix(q, "brief: run ") || strings.HasPrefix(q, "goal: done ") || strings.HasPrefix(q, "goal: clear ")
 }
 
 // decisionDeps is what the decision commands call. cmdDecision passes the real

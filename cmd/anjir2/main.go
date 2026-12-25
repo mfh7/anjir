@@ -168,6 +168,8 @@ Commands:
   goal set "<target>" --decision D-n [--evidence "<command>" --accept "<op> <number> [unit]"]
                              store the repository's active goal through the ledger; one goal is active at a time
   goal show                  print the repository's active goal and the decision behind it
+  goal done --decision D-n   end the repository's active goal as done on the user's decision
+  goal clear --decision D-n  end the repository's active goal as cleared on the user's decision
   push [--approval D-n]      push the base branch to the remote, fast-forward only; it needs no approval (D-40);
                              --approval records the user's decision D-n that names the head sha, used once
   push ls [--json]           list the recorded pushes, oldest first (read-only; no approval is shown as -)

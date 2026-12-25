@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
@@ -30,6 +31,10 @@ func TestRunGoalUsage(t *testing.T) {
 				t.Fatalf("show seam was called on a usage error: %q", repo)
 				return "", nil
 			},
+			end: func(repo, verb, decision string) (string, error) {
+				t.Fatalf("end seam was called on a usage error: %q %q %q", repo, verb, decision)
+				return "", nil
+			},
 		}
 	}
 	usageCases := []struct {
@@ -39,12 +44,21 @@ func TestRunGoalUsage(t *testing.T) {
 	}{
 		{"goal alone", nil, usageGoal},
 		{"goal unknown word", []string{"nope"}, usageGoal},
+		{"goal stop", []string{"stop"}, usageGoal},
 		{"show extra", []string{"show", "extra"}, usageGoalShow},
 		{"set without positional", []string{"set"}, usageGoalSet},
 		{"set two positionals", []string{"set", "a", "b", "--decision", "D-1"}, usageGoalSet},
 		{"set missing decision", []string{"set", "a"}, usageGoalSet},
 		{"set empty decision", []string{"set", "a", "--decision", ""}, usageGoalSet},
 		{"set unknown flag", []string{"set", "a", "--decision", "D-1", "--nope"}, usageGoalSet},
+		{"done missing decision", []string{"done"}, usageGoalDone},
+		{"done blank decision", []string{"done", "--decision", "  "}, usageGoalDone},
+		{"done positional", []string{"done", "D-1"}, usageGoalDone},
+		{"done unknown flag", []string{"done", "--decision", "D-1", "--nope"}, usageGoalDone},
+		{"clear missing decision", []string{"clear"}, usageGoalClear},
+		{"clear blank decision", []string{"clear", "--decision", ""}, usageGoalClear},
+		{"clear positional", []string{"clear", "D-1"}, usageGoalClear},
+		{"clear unknown flag", []string{"clear", "--decision", "D-1", "--nope"}, usageGoalClear},
 	}
 	for _, c := range usageCases {
 		t.Run(c.name, func(t *testing.T) {
@@ -116,6 +130,68 @@ func TestRunGoalUsage(t *testing.T) {
 			t.Errorf("output = %q; want %q", out.String(), gotShow)
 		}
 	})
+
+	t.Run("show without a line end", func(t *testing.T) {
+		d := goalDeps{
+			repo: func() (string, error) { return "repo", nil },
+			show: func(repo string) (string, error) { return "no goal is set", nil },
+		}
+		var out bytes.Buffer
+		if err := runGoal([]string{"show"}, &out, d); err != nil {
+			t.Fatalf("runGoal: %v", err)
+		}
+		if want := "no goal is set\n"; out.String() != want {
+			t.Errorf("output = %q; want %q", out.String(), want)
+		}
+	})
+
+	t.Run("usage lists all four subcommands", func(t *testing.T) {
+		for _, want := range []string{usageGoalSet, usageGoalShow, usageGoalDone, usageGoalClear} {
+			if !strings.Contains(usageGoal, want) {
+				t.Errorf("usageGoal lacks %q:\n%s", want, usageGoal)
+			}
+		}
+	})
+}
+
+// TestGoalEndCommandUsage: a valid done or clear line passes repo, verb and
+// decision to the end seam and prints its line with one newline.
+func TestGoalEndCommandUsage(t *testing.T) {
+	for _, c := range []struct {
+		verb string
+		line string
+	}{
+		{"done", "goal G-1 is done: ship v2.1"},
+		{"clear", "goal G-1 is cleared: ship v2.1"},
+	} {
+		t.Run(c.verb, func(t *testing.T) {
+			var repoCalls int
+			var gotRepo, gotVerb, gotDecision string
+			d := goalDeps{
+				repo: func() (string, error) {
+					repoCalls++
+					return "repo", nil
+				},
+				end: func(repo, verb, decision string) (string, error) {
+					gotRepo, gotVerb, gotDecision = repo, verb, decision
+					return c.line, nil
+				},
+			}
+			var out bytes.Buffer
+			if err := runGoal([]string{c.verb, "--decision", "D-1"}, &out, d); err != nil {
+				t.Fatalf("runGoal: %v", err)
+			}
+			if repoCalls != 1 {
+				t.Errorf("repo seam called %d times; want 1", repoCalls)
+			}
+			if gotRepo != "repo" || gotVerb != c.verb || gotDecision != "D-1" {
+				t.Errorf("end seam got (%q, %q, %q); want (repo, %q, D-1)", gotRepo, gotVerb, gotDecision, c.verb)
+			}
+			if want := c.line + "\n"; out.String() != want {
+				t.Errorf("output = %q; want %q", out.String(), want)
+			}
+		})
+	}
 }
 
 // TestGoalSetFromLinkedWorktree: from a linked worktree the command writes the
