@@ -15,34 +15,44 @@ import (
 // usageGoalSet is the line a bad `goal set` command line returns.
 const usageGoalSet = `usage: anjir2 goal set "<target>" --decision D-n [--evidence "<command>" --accept "<op> <number> [unit]"]`
 
-// usageGoal is the line for a missing or unknown goal subcommand.
-const usageGoal = usageGoalSet
+// usageGoalShow is the line a bad `goal show` command line returns.
+const usageGoalShow = "usage: anjir2 goal show"
+
+// usageGoal is the text for a missing or unknown goal subcommand.
+const usageGoal = usageGoalSet + "\n" + usageGoalShow
 
 // goalDeps is what the goal command calls. cmdGoal passes the real repository
 // and app functions; a test passes fakes.
 type goalDeps struct {
 	repo func() (string, error)
 	set  func(repo, target, decision, evidence, accept string) (string, error)
+	show func(repo string) (string, error)
 }
 
-// cmdGoal runs `anjir2 goal set`.
+// cmdGoal runs `anjir2 goal set` and `anjir2 goal show`.
 func cmdGoal(_ context.Context, args []string) error {
 	return runGoal(args, os.Stdout, realGoalDeps())
 }
 
 // realGoalDeps is the wiring cmdGoal uses. It uses repoRoot, not pushRepo, so
-// a linked worktree sets the goal in the main worktree's ledger.
+// a linked worktree sets and shows the goal in the main worktree's ledger.
 func realGoalDeps() goalDeps {
 	a := app.New(app.Opts{})
-	return goalDeps{repo: repoRoot, set: a.GoalSet}
+	return goalDeps{repo: repoRoot, set: a.GoalSet, show: a.GoalShow}
 }
 
 // runGoal dispatches on the goal subcommand.
 func runGoal(args []string, stdout io.Writer, d goalDeps) error {
-	if len(args) == 0 || args[0] != "set" {
+	if len(args) == 0 {
 		return errors.New(usageGoal)
 	}
-	return runGoalSet(args[1:], stdout, d)
+	switch args[0] {
+	case "set":
+		return runGoalSet(args[1:], stdout, d)
+	case "show":
+		return runGoalShow(args[1:], stdout, d)
+	}
+	return errors.New(usageGoal)
 }
 
 // runGoalSet stores the active goal from the command line.
@@ -65,5 +75,22 @@ func runGoalSet(args []string, stdout io.Writer, d goalDeps) error {
 		return err
 	}
 	fmt.Fprintln(stdout, line)
+	return nil
+}
+
+// runGoalShow prints the active goal from the command line.
+func runGoalShow(args []string, stdout io.Writer, d goalDeps) error {
+	if len(args) != 0 {
+		return errors.New(usageGoalShow)
+	}
+	repo, err := d.repo()
+	if err != nil {
+		return err
+	}
+	text, err := d.show(repo)
+	if err != nil {
+		return err
+	}
+	fmt.Fprint(stdout, text)
 	return nil
 }

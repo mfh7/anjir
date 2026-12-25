@@ -1,7 +1,11 @@
 package app
 
 import (
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
@@ -24,4 +28,66 @@ func (a *App) GoalSet(repo, target, decision, evidence, accept string) (string, 
 		return "", fmt.Errorf("goal set: %w", err)
 	}
 	return fmt.Sprintf("goal %s is set: %s", ledger.GoalName(g.ID), g.Target), nil
+}
+
+// GoalShow returns the active goal and its decision for printing. It opens the
+// ledger read-only and never creates one: with no ledger file, or with no
+// active goal, it returns "no goal is set" and no error.
+func (a *App) GoalShow(repo string) (string, error) {
+	path := filepath.Join(repo, ledgerPath)
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return "no goal is set", nil
+	}
+	l, err := ledger.OpenReadOnly(path)
+	if err != nil {
+		return "", fmt.Errorf("goal show: %w", err)
+	}
+	defer l.Close()
+	g, ok, err := l.ActiveGoal()
+	if err != nil {
+		return "", fmt.Errorf("goal show: %w", err)
+	}
+	if !ok {
+		return "no goal is set", nil
+	}
+	decisions, err := l.Decisions()
+	if err != nil {
+		return "", fmt.Errorf("goal show: %w", err)
+	}
+	var d *ledger.Decision
+	for i := range decisions {
+		if decisions[i].ID == g.SetDecision {
+			d = &decisions[i]
+			break
+		}
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "goal %s (%s, set %s)\n", ledger.GoalName(g.ID), g.State, g.SetAt.Local().Format("2006-01-02 15:04"))
+	fmt.Fprintf(&b, "target: %s\n", g.Target)
+	if d == nil {
+		fmt.Fprintf(&b, "decision: D-%d is not in the ledger\n", g.SetDecision)
+	} else {
+		fmt.Fprintf(&b, "decision: D-%d by %s\n", d.ID, d.DecidedBy)
+		fmt.Fprintln(&b, goalLabelLines("question", d.Question))
+		if d.Details != "" {
+			fmt.Fprintln(&b, goalLabelLines("details", d.Details))
+		}
+		fmt.Fprintln(&b, goalLabelLines("answer", d.Answer))
+	}
+	if g.Evidence == "" {
+		fmt.Fprintln(&b, "evidence: none")
+		fmt.Fprintln(&b, "accept: none")
+		fmt.Fprintln(&b, "check: unmeasurable: the goal names no evidence command, so the manager judges it")
+	} else {
+		fmt.Fprintln(&b, goalLabelLines("evidence", g.Evidence))
+		fmt.Fprintln(&b, goalLabelLines("accept", g.Accept))
+		fmt.Fprintln(&b, "check: not checked yet")
+	}
+	return b.String(), nil
+}
+
+// goalLabelLines puts the first line of text behind label and indents every
+// later line by two spaces.
+func goalLabelLines(label, text string) string {
+	return label + ": " + strings.ReplaceAll(text, "\n", "\n  ")
 }

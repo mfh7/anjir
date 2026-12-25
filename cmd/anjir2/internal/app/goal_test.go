@@ -5,7 +5,11 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
 // goalFixtureRepo creates an empty fixture repository with a .anjir2 directory.
@@ -155,5 +159,294 @@ func TestGoalSetBadDecisionID(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(repo, ledgerPath)); !os.IsNotExist(err) {
 		t.Errorf("a ledger file was created for a bad decision id: %v", err)
+	}
+}
+
+// goalHeaderTime checks the header line prefix and returns the rest of the
+// line after the prefix, so the caller can parse the set time.
+func goalHeaderTime(t *testing.T, line, prefix string) string {
+	t.Helper()
+	if !strings.HasPrefix(line, prefix) {
+		t.Fatalf("header = %q; want prefix %q", line, prefix)
+	}
+	return strings.TrimSuffix(strings.TrimPrefix(line, prefix), ")")
+}
+
+// TestGoalShowActiveGoal: GoalShow prints the active goal, its decision and
+// its check line, with evidence and without.
+func TestGoalShowActiveGoal(t *testing.T) {
+	t.Run("with evidence", func(t *testing.T) {
+		repo := goalFixtureRepo(t)
+		decision := goalUserDecision(t, repo, "yes")
+		a := New(Opts{})
+		if _, err := a.GoalSet(repo, "ship v2.1", goalDecisionArg(decision), "go test ./...", "<3600 s"); err != nil {
+			t.Fatalf("GoalSet: %v", err)
+		}
+		text, err := a.GoalShow(repo)
+		if err != nil {
+			t.Fatalf("GoalShow: %v", err)
+		}
+		lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+		at := goalHeaderTime(t, lines[0], "goal G-1 (active, set ")
+		if _, err := time.Parse("2006-01-02 15:04", at); err != nil {
+			t.Errorf("set time %q does not parse in 2006-01-02 15:04: %v", at, err)
+		}
+		want := []string{
+			"target: ship v2.1",
+			"decision: D-1 by user",
+			"question: Q?",
+			"answer: yes",
+			"evidence: go test ./...",
+			"accept: < 3600 s",
+			"check: not checked yet",
+		}
+		if got := lines[1:]; !equalLines(got, want) {
+			t.Errorf("GoalShow below header =\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+	})
+
+	t.Run("without evidence", func(t *testing.T) {
+		repo := goalFixtureRepo(t)
+		decision := goalUserDecision(t, repo, "yes")
+		a := New(Opts{})
+		if _, err := a.GoalSet(repo, "ship v2.1", goalDecisionArg(decision), "", ""); err != nil {
+			t.Fatalf("GoalSet: %v", err)
+		}
+		text, err := a.GoalShow(repo)
+		if err != nil {
+			t.Fatalf("GoalShow: %v", err)
+		}
+		lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+		at := goalHeaderTime(t, lines[0], "goal G-1 (active, set ")
+		if _, err := time.Parse("2006-01-02 15:04", at); err != nil {
+			t.Errorf("set time %q does not parse in 2006-01-02 15:04: %v", at, err)
+		}
+		want := []string{
+			"target: ship v2.1",
+			"decision: D-1 by user",
+			"question: Q?",
+			"answer: yes",
+			"evidence: none",
+			"accept: none",
+			"check: unmeasurable: the goal names no evidence command, so the manager judges it",
+		}
+		if got := lines[1:]; !equalLines(got, want) {
+			t.Errorf("GoalShow below header =\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+	})
+}
+
+// equalLines reports whether got and want hold the same lines.
+func equalLines(got, want []string) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for i := range got {
+		if got[i] != want[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// TestGoalShowMultiLineIndented: continuation lines of the question, details,
+// answer and evidence are indented by two spaces, and the details line sits
+// between question and answer only when the decision has details.
+func TestGoalShowMultiLineIndented(t *testing.T) {
+	repo := goalFixtureRepo(t)
+	l, err := ledgerFor(repo)
+	if err != nil {
+		t.Fatalf("ledgerFor: %v", err)
+	}
+	id, err := l.AddOpenDecisionWithSpec(ledger.OpenDecisionSpec{
+		Question: "Which goal?\nsecond question line",
+		Details:  "details one\ndetails two",
+	})
+	if err != nil {
+		l.Close()
+		t.Fatalf("AddOpenDecisionWithSpec: %v", err)
+	}
+	if err := l.AnswerDecision(id, "ship v2\nanswer second line", "user"); err != nil {
+		l.Close()
+		t.Fatalf("AnswerDecision: %v", err)
+	}
+	l.Close()
+
+	a := New(Opts{})
+	evidence := "go test ./...\nmake vet"
+	if _, err := a.GoalSet(repo, "ship v2.1", goalDecisionArg(id), evidence, "< 3600 s"); err != nil {
+		t.Fatalf("GoalSet: %v", err)
+	}
+	text, err := a.GoalShow(repo)
+	if err != nil {
+		t.Fatalf("GoalShow: %v", err)
+	}
+	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+	goalHeaderTime(t, lines[0], "goal G-1 (active, set ")
+	want := []string{
+		"target: ship v2.1",
+		"decision: D-1 by user",
+		"question: Which goal?",
+		"  second question line",
+		"details: details one",
+		"  details two",
+		"answer: ship v2",
+		"  answer second line",
+		"evidence: go test ./...",
+		"  make vet",
+		"accept: < 3600 s",
+		"check: not checked yet",
+	}
+	if got := lines[1:]; !equalLines(got, want) {
+		t.Errorf("GoalShow below header =\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	for _, line := range lines[1:] {
+		if strings.HasPrefix(line, "  ") && !strings.HasPrefix(line, "  second question line") && !strings.HasPrefix(line, "  details two") && !strings.HasPrefix(line, "  answer second line") && !strings.HasPrefix(line, "  make vet") {
+			t.Errorf("unexpected indented line %q", line)
+		}
+	}
+}
+
+// TestGoalShowNoGoal: with no ledger file, with a v13 ledger without the goal
+// tables, and with a v14 ledger without an active goal, GoalShow says no goal
+// is set and creates or migrates nothing.
+func TestGoalShowNoGoal(t *testing.T) {
+	t.Run("no file", func(t *testing.T) {
+		repo := goalFixtureRepo(t)
+		a := New(Opts{})
+		text, err := a.GoalShow(repo)
+		if err != nil || text != "no goal is set" {
+			t.Fatalf("GoalShow = %q, %v; want %q and no error", text, err, "no goal is set")
+		}
+		if _, err := os.Stat(filepath.Join(repo, ledgerPath)); !os.IsNotExist(err) {
+			t.Errorf("a ledger file was created by goal show: %v", err)
+		}
+	})
+
+	t.Run("v13", func(t *testing.T) {
+		repo := goalFixtureRepo(t)
+		l, err := ledgerFor(repo)
+		if err != nil {
+			t.Fatalf("ledgerFor: %v", err)
+		}
+		l.Close()
+		path := filepath.Join(repo, ledgerPath)
+		raw, err := sql.Open("sqlite", path)
+		if err != nil {
+			t.Fatalf("open raw ledger: %v", err)
+		}
+		if _, err := raw.Exec("DROP TABLE goals; DROP TABLE goal_checks; PRAGMA user_version=13"); err != nil {
+			raw.Close()
+			t.Fatalf("drop goal tables: %v", err)
+		}
+		raw.Close()
+
+		text, err := New(Opts{}).GoalShow(repo)
+		if err != nil || text != "no goal is set" {
+			t.Fatalf("GoalShow = %q, %v; want %q and no error", text, err, "no goal is set")
+		}
+
+		raw, err = sql.Open("sqlite", path)
+		if err != nil {
+			t.Fatalf("reopen raw ledger: %v", err)
+		}
+		defer raw.Close()
+		var version int
+		if err := raw.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+			t.Fatalf("read user_version: %v", err)
+		}
+		if version != 13 {
+			t.Errorf("user_version = %d after goal show; want 13", version)
+		}
+		var goals int
+		if err := raw.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'goals'`).Scan(&goals); err != nil {
+			t.Fatalf("read sqlite_master: %v", err)
+		}
+		if goals != 0 {
+			t.Errorf("goals table exists after goal show on a v13 ledger")
+		}
+	})
+
+	t.Run("no active row", func(t *testing.T) {
+		repo := goalFixtureRepo(t)
+		l, err := ledgerFor(repo)
+		if err != nil {
+			t.Fatalf("ledgerFor: %v", err)
+		}
+		l.Close()
+		text, err := New(Opts{}).GoalShow(repo)
+		if err != nil || text != "no goal is set" {
+			t.Fatalf("GoalShow = %q, %v; want %q and no error", text, err, "no goal is set")
+		}
+	})
+}
+
+// TestGoalShowMissingDecision: a set decision deleted from the ledger shows
+// the missing decision line and no question, details or answer line.
+func TestGoalShowMissingDecision(t *testing.T) {
+	repo := goalFixtureRepo(t)
+	decision := goalUserDecision(t, repo, "yes")
+	a := New(Opts{})
+	if _, err := a.GoalSet(repo, "ship v2.1", goalDecisionArg(decision), "go test ./...", "<3600 s"); err != nil {
+		t.Fatalf("GoalSet: %v", err)
+	}
+	raw, err := sql.Open("sqlite", filepath.Join(repo, ledgerPath))
+	if err != nil {
+		t.Fatalf("open raw ledger: %v", err)
+	}
+	if _, err := raw.Exec("DELETE FROM decisions WHERE id = ?", decision); err != nil {
+		raw.Close()
+		t.Fatalf("delete decision: %v", err)
+	}
+	raw.Close()
+
+	text, err := a.GoalShow(repo)
+	if err != nil {
+		t.Fatalf("GoalShow: %v", err)
+	}
+	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+	goalHeaderTime(t, lines[0], "goal G-1 (active, set ")
+	want := []string{
+		"target: ship v2.1",
+		"decision: D-1 is not in the ledger",
+		"evidence: go test ./...",
+		"accept: < 3600 s",
+		"check: not checked yet",
+	}
+	if got := lines[1:]; !equalLines(got, want) {
+		t.Errorf("GoalShow below header =\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	for _, line := range lines[1:] {
+		if strings.HasPrefix(line, "question:") || strings.HasPrefix(line, "details:") || strings.HasPrefix(line, "answer:") {
+			t.Errorf("unexpected line %q for a missing decision", line)
+		}
+	}
+}
+
+// TestGoalShowUnreadableLedger: a ledger file that is not a database is an
+// error, never "no goal is set", and goal show leaves its bytes unchanged.
+func TestGoalShowUnreadableLedger(t *testing.T) {
+	repo := goalFixtureRepo(t)
+	path := filepath.Join(repo, ledgerPath)
+	content := []byte("this is not a sqlite database")
+	if err := os.WriteFile(path, content, 0o644); err != nil {
+		t.Fatalf("write ledger: %v", err)
+	}
+	text, err := New(Opts{}).GoalShow(repo)
+	if err == nil {
+		t.Fatalf("GoalShow = %q, nil; want an error", text)
+	}
+	if !strings.HasPrefix(err.Error(), "goal show: ") {
+		t.Errorf("error = %q; want prefix %q", err.Error(), "goal show: ")
+	}
+	if err.Error() == "no goal is set" {
+		t.Errorf("error = %q; want an error, never no goal is set", err.Error())
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read ledger: %v", err)
+	}
+	if string(got) != string(content) {
+		t.Errorf("ledger bytes changed: %q; want %q", got, content)
 	}
 }

@@ -12,8 +12,8 @@ import (
 )
 
 // TestRunGoalUsage: a bad goal command line returns its exact usage text and
-// touches no seam; the valid set line passes each argument to the set seam and
-// prints the returned text.
+// touches no seam; the valid set and show lines pass each argument to their
+// seam and print the returned text.
 func TestRunGoalUsage(t *testing.T) {
 	unreachable := func(t *testing.T) goalDeps {
 		t.Helper()
@@ -26,6 +26,10 @@ func TestRunGoalUsage(t *testing.T) {
 				t.Fatalf("set seam was called on a usage error: %q %q %q %q %q", repo, target, decision, evidence, accept)
 				return "", nil
 			},
+			show: func(repo string) (string, error) {
+				t.Fatalf("show seam was called on a usage error: %q", repo)
+				return "", nil
+			},
 		}
 	}
 	usageCases := []struct {
@@ -35,6 +39,7 @@ func TestRunGoalUsage(t *testing.T) {
 	}{
 		{"goal alone", nil, usageGoal},
 		{"goal unknown word", []string{"nope"}, usageGoal},
+		{"show extra", []string{"show", "extra"}, usageGoalShow},
 		{"set without positional", []string{"set"}, usageGoalSet},
 		{"set two positionals", []string{"set", "a", "b", "--decision", "D-1"}, usageGoalSet},
 		{"set missing decision", []string{"set", "a"}, usageGoalSet},
@@ -80,6 +85,35 @@ func TestRunGoalUsage(t *testing.T) {
 		}
 		if want := "goal G-1 is set: ship v2.1\n"; out.String() != want {
 			t.Errorf("output = %q; want %q", out.String(), want)
+		}
+	})
+
+	t.Run("valid show line", func(t *testing.T) {
+		var repoCalls int
+		var gotRepo, gotShow string
+		d := goalDeps{
+			repo: func() (string, error) {
+				repoCalls++
+				return "repo", nil
+			},
+			show: func(repo string) (string, error) {
+				gotRepo = repo
+				gotShow = "goal G-1 (active, set 2026-12-25 10:30)\ntarget: ship v2.1\n"
+				return gotShow, nil
+			},
+		}
+		var out bytes.Buffer
+		if err := runGoal([]string{"show"}, &out, d); err != nil {
+			t.Fatalf("runGoal: %v", err)
+		}
+		if repoCalls != 1 {
+			t.Errorf("repo seam called %d times; want 1", repoCalls)
+		}
+		if gotRepo != "repo" {
+			t.Errorf("show seam got repo %q; want %q", gotRepo, "repo")
+		}
+		if out.String() != gotShow {
+			t.Errorf("output = %q; want %q", out.String(), gotShow)
 		}
 	})
 }
