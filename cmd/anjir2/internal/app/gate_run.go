@@ -153,10 +153,19 @@ func (a *App) runGateCommand(p config.Project, log *os.File, dir, scratchDir str
 	return ledger.GatePass, ""
 }
 
-// runTree starts cmd and waits for it under timeout. On timeout it stops the
-// whole process tree, waits up to 5 seconds more for it to end, and reports
-// timedOut with no error. Otherwise err is the start or the exit error.
+// runTree starts cmd and waits for it under timeout without a context.
 func runTree(cmd *exec.Cmd, timeout time.Duration) (timedOut bool, err error) {
+	return runTreeCtx(context.Background(), cmd, timeout)
+}
+
+// runTreeCtx starts cmd and waits for it under timeout. On timeout it stops
+// the whole process tree, waits up to 5 seconds more for it to end, and reports
+// timedOut with no error. A canceled context stops the tree the same way and
+// returns the context error. Otherwise err is the start or the exit error.
+func runTreeCtx(ctx context.Context, cmd *exec.Cmd, timeout time.Duration) (timedOut bool, err error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
 	if err := cmd.Start(); err != nil {
 		return false, err
 	}
@@ -174,6 +183,13 @@ func runTree(cmd *exec.Cmd, timeout time.Duration) (timedOut bool, err error) {
 		case <-time.After(5 * time.Second):
 		}
 		return true, nil
+	case <-ctx.Done():
+		killGateTree(cmd.Process.Pid)
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+		}
+		return false, ctx.Err()
 	}
 }
 
