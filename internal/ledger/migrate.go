@@ -144,6 +144,32 @@ var steps = []string{
 	// table (BOARDCPU: about 1 s a frame on a ledger of 846 tasks).
 	`CREATE INDEX IF NOT EXISTS events_task ON events(task, id);
 	 CREATE INDEX IF NOT EXISTS runs_task ON runs(task, id)`,
+	// v14: one locked goal per repository and its checks. The partial unique
+	// index keeps at most one active goal; ended goals are unlimited. Every
+	// statement uses IF NOT EXISTS because a test may lower user_version on a
+	// ledger that already carries these tables.
+	`CREATE TABLE IF NOT EXISTS goals (
+	 id INTEGER PRIMARY KEY AUTOINCREMENT,
+	 set_at TEXT NOT NULL,
+	 target TEXT NOT NULL,
+	 set_decision INTEGER NOT NULL,
+	 evidence TEXT NOT NULL DEFAULT '',
+	 accept TEXT NOT NULL DEFAULT '',
+	 state TEXT NOT NULL,
+	 ended_at TEXT,
+	 end_decision INTEGER NOT NULL DEFAULT 0
+	);
+	 CREATE TABLE IF NOT EXISTS goal_checks (
+	 id INTEGER PRIMARY KEY AUTOINCREMENT,
+	 goal INTEGER NOT NULL,
+	 time TEXT NOT NULL,
+	 task TEXT NOT NULL DEFAULT '',
+	 sha TEXT NOT NULL,
+	 result TEXT NOT NULL,
+	 value TEXT NOT NULL,
+	 detail TEXT NOT NULL DEFAULT ''
+	 );
+	 CREATE UNIQUE INDEX IF NOT EXISTS goals_one_active ON goals(state) WHERE state = 'active'`,
 }
 
 // stepGates is the version that adds the gates table.
