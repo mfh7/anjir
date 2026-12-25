@@ -425,6 +425,9 @@ func (o *Owned) send(ctx context.Context, pane, text string, route bool) (Result
 // other text (the refresher's wrap request, /clear and continue line) is
 // refused with Owns's error. While the pane's own repository refreshes that
 // seat, the row is refused and waits; the typed rest has seathold.MaxSend.
+// A long slash command free of control characters is typed in pieces by
+// typeLine, so Claude Code reads it as a command; every other text goes to
+// Prompt.
 func (o *Owned) Deliver(ctx context.Context, pane, text string) error {
 	tag, seat, home, err := o.admission(ctx, pane)
 	if err != nil && !(home != "" && strings.HasPrefix(text, tag)) {
@@ -439,7 +442,7 @@ func (o *Owned) Deliver(ctx context.Context, pane, text string) error {
 		ctx, cancel = context.WithTimeout(ctx, seathold.MaxSend)
 		defer cancel()
 	}
-	return o.Client.Prompt(ctx, pane, text)
+	return o.Client.typeLine(ctx, pane, text)
 }
 
 func (o *Owned) enqueue(pane, seat, text string) (Result, error) {
