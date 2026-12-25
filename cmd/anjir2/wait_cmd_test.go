@@ -90,6 +90,7 @@ func TestRunWaitHoldForms(t *testing.T) {
 	}{
 		{[]string{"--hold", "T-4", "review", "it"}, "task", "T-4", "review it"},
 		{[]string{"--hold", "--until", "14:00", "wait", "it"}, "until", "14:00", "wait it"},
+		{[]string{"--hold", "D-3", "do", "it"}, "decision", "D-3", "do it"},
 	} {
 		var gotKind, gotArg, gotText string
 		hold := func(ctx context.Context, repo, kind, arg, text string, confirm func(string)) (string, error) {
@@ -117,7 +118,7 @@ func TestRunWaitHoldParserRefusals(t *testing.T) {
 	for _, args := range [][]string{
 		{"--hold"}, {"--hold", "T-4"}, {"--hold", "T-4", "  "},
 		{"--hold", "--until", "14:00"}, {"--hold", "--until", "14:00", "  "},
-		{"--hold", "nope", "x"}, {"--hold", "D-3", "x"}, {"D-3", "x"}, {"T-4", "--hold", "x"},
+		{"--hold", "nope", "x"}, {"--hold", "D-3"}, {"--hold", "D-x", "x"}, {"T-4", "--hold", "x"},
 	} {
 		called := false
 		mark := func(string, string, string) (string, error) { called = true; return "", nil }
@@ -133,5 +134,25 @@ func TestRunWaitHoldParserRefusals(t *testing.T) {
 		if called {
 			t.Errorf("%q: a callback was called", args)
 		}
+	}
+}
+
+func TestRunWaitDecisionNeedsHold(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	called := false
+	mark := func(string, string, string) (string, error) { called = true; return "", nil }
+	hold := func(context.Context, string, string, string, string, func(string)) (string, error) {
+		called = true
+		return "", nil
+	}
+	repo := func() (string, error) { called = true; return "/repo", nil }
+	err := runWait(context.Background(), []string{"D-3", "x"}, &bytes.Buffer{}, repo, mark, mark, hold)
+	want := `wait: D-n waits on an open decision and needs --hold; run anjir2 wait --hold D-n "<step>"`
+	if err == nil || err.Error() != want {
+		t.Errorf("err %v, want %q", err, want)
+	}
+	if called {
+		t.Error("a callback was called")
 	}
 }

@@ -187,8 +187,8 @@ var selfPID = os.Getpid()
 // jobsOf returns the background jobs below the claude process, in pid order: its
 // descendants whose command carries the shell-snapshots marker. A marker shell
 // whose parent is a marker shell is a fork of the same command, not another job.
-// A job that runs anjir2's own watchdog or board (ownDaemon) is not a job: the
-// seat does not wait for it. A zero pid has none.
+// A job that runs anjir2's own watchdog, board or wait hold (ownDaemon) is not a
+// job: the seat does not wait for it. A zero pid has none.
 func jobsOf(all []proc.Proc, claude int) []proc.Proc {
 	if claude == 0 {
 		return nil
@@ -213,15 +213,16 @@ func isJobShell(p proc.Proc) bool {
 }
 
 // ownDaemon reports whether job or a process below it is this watchdog (selfPID)
-// or an anjir2 watchdog or board: the first word of its command has the base name
-// anjir2 and the second is watchdog or board.
+// or an anjir2 watchdog, board or wait hold: the first word of its command has the
+// base name anjir2 and the second is watchdog, board or wait. A wait hold can run
+// for hours and is not a stuck job.
 func ownDaemon(all []proc.Proc, job proc.Proc) bool {
 	for _, p := range append([]proc.Proc{job}, proc.Descendants(all, job.PID)...) {
 		if p.PID == selfPID {
 			return true
 		}
 		words := strings.Fields(p.Command)
-		if len(words) >= 2 && filepath.Base(words[0]) == "anjir2" && (words[1] == "watchdog" || words[1] == "board") {
+		if len(words) >= 2 && filepath.Base(words[0]) == "anjir2" && (words[1] == "watchdog" || words[1] == "board" || words[1] == "wait") {
 			return true
 		}
 	}

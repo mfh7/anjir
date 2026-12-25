@@ -18,10 +18,13 @@ func init() {
 }
 
 // usageWait is the line a bad wait command line returns.
-const usageWait = `usage: anjir2 wait T-n "<what I do when it ends>" | wait --until HH:MM "<reason>" | wait --hold T-n "<step>" | wait --hold --until HH:MM "<step>"   record that the manager waits; --hold keeps running until the wait is over`
+const usageWait = `usage: anjir2 wait T-n "<what I do when it ends>" | wait --until HH:MM "<reason>" | wait --hold T-n|D-n "<step>" | wait --hold --until HH:MM "<step>"   record that the manager waits; --hold keeps running until the wait is over`
 
 // waitTaskID is the shape of a task id.
 var waitTaskID = regexp.MustCompile(`^T-[0-9]+$`)
+
+// waitDecisionID is the shape of a decision id.
+var waitDecisionID = regexp.MustCompile(`^D-[0-9]+$`)
 
 // waitFunc is the record runWait calls; cmdWait passes the real app.Wait and a
 // test passes a fake.
@@ -45,6 +48,8 @@ func cmdWait(ctx context.Context, args []string) error {
 			return a.WaitHoldTask(ctx, repo, arg, text, time.Now, waitSleepCtx, confirm)
 		case "until":
 			return a.WaitHoldUntil(ctx, repo, arg, text, time.Now, waitSleepCtx, confirm)
+		case "decision":
+			return a.WaitHoldDecision(ctx, repo, arg, text, time.Now, waitSleepCtx, confirm)
 		}
 		return "", fmt.Errorf("wait: unknown hold kind %q", kind)
 	}
@@ -111,6 +116,9 @@ func runWait(ctx context.Context, args []string, stdout io.Writer, repo func() (
 		_, err = fmt.Fprintln(stdout, line)
 		return err
 	}
+	if len(args) > 0 && waitDecisionID.MatchString(args[0]) {
+		return errors.New(`wait: D-n waits on an open decision and needs --hold; run anjir2 wait --hold D-n "<step>"`)
+	}
 	if len(args) < 2 || !waitTaskID.MatchString(args[0]) {
 		return errors.New(usageWait)
 	}
@@ -130,8 +138,8 @@ func runWait(ctx context.Context, args []string, stdout io.Writer, repo func() (
 	return err
 }
 
-// parseWaitHold parses the arguments after --hold: --until HH:MM or a task id,
-// then a nonblank text.
+// parseWaitHold parses the arguments after --hold: --until HH:MM, a task id or
+// a decision id, then a nonblank text.
 func parseWaitHold(args []string) (kind, arg, text string, ok bool) {
 	if len(args) == 0 {
 		return "", "", "", false
@@ -145,6 +153,13 @@ func parseWaitHold(args []string) (kind, arg, text string, ok bool) {
 			return "", "", "", false
 		}
 		return "until", args[1], text, true
+	}
+	if len(args) >= 2 && waitDecisionID.MatchString(args[0]) {
+		text = strings.Join(args[1:], " ")
+		if strings.TrimSpace(text) == "" {
+			return "", "", "", false
+		}
+		return "decision", args[0], text, true
 	}
 	if len(args) < 2 || !waitTaskID.MatchString(args[0]) {
 		return "", "", "", false

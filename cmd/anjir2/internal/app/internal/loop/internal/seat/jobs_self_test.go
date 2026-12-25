@@ -29,10 +29,11 @@ func setSelfPID(t *testing.T, pid int) {
 	t.Cleanup(func() { selfPID = old })
 }
 
-// TestOwnDaemonIsNotAJob: a Bash-tool shell that runs anjir2's own watchdog or
-// board, or a process with the watchdog's own pid, is not a job: no background
-// time, no count, no mark and no notice at 31 minutes. A shell that only names
-// the watchdog in its text, and one that runs another anjir2 command, stay jobs.
+// TestOwnDaemonIsNotAJob: a Bash-tool shell that runs anjir2's own watchdog,
+// board or wait hold, or a process with the watchdog's own pid, is not a job: no
+// background time, no count, no mark and no notice at 31 minutes. A shell that
+// only names the watchdog in its text, and one that runs another anjir2 command,
+// stay jobs.
 func TestOwnDaemonIsNotAJob(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -43,6 +44,7 @@ func TestOwnDaemonIsNotAJob(t *testing.T) {
 		{"anjir2 watchdog", 0, "anjir2 watchdog", false},
 		{"absolute path watchdog with flags", 0, "/Users/u/bin/anjir2 watchdog --repo /r", false},
 		{"anjir2 board", 0, "/abs/path/anjir2 board", false},
+		{"anjir2 wait --hold", 0, "anjir2 wait --hold T-1 go", false},
 		{"own pid, renamed binary", 951, "/x/renamed-bin watchdog", false},
 		{"anjir2 run is a job", 0, "anjir2 run T-1", true},
 		{"other program is a job", 0, "sleep 600", true},
@@ -73,14 +75,19 @@ func TestOwnDaemonIsNotAJob(t *testing.T) {
 	}
 }
 
-// TestTextNamingWatchdogIsAJob: a shell whose command only names the watchdog,
-// with no anjir2 process below it, stays a job.
+// TestTextNamingWatchdogIsAJob: a shell whose command only names the watchdog or
+// wait, with no anjir2 process below it, stays a job.
 func TestTextNamingWatchdogIsAJob(t *testing.T) {
 	setSelfPID(t, 0)
 	f := newJobFixture(t)
 	f.setTree(f.shellOf(950, "grep anjir2 watchdog log.txt"))
 	if res := f.tick(t); !res.ManagerBackground {
 		t.Fatal("ManagerBackground = false for a grep that names the watchdog, want true")
+	}
+	f2 := newJobFixture(t)
+	f2.setTree(f2.shellOf(950, "grep anjir2 wait log.txt"))
+	if res := f2.tick(t); !res.ManagerBackground {
+		t.Fatal("ManagerBackground = false for a grep that names wait, want true")
 	}
 }
 

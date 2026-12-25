@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/mfh7/anjir/v2/internal/board"
-	"github.com/mfh7/anjir/v2/internal/ledger"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/board"
+	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
 // holdFixture is the shared setup of the wait-hold tests.
@@ -79,6 +81,20 @@ func (f *holdFixture) addTask(status string) string {
 		}
 	})
 	return id
+}
+
+// addDecision adds an open decision and returns its id.
+func (f *holdFixture) addDecision() string {
+	f.t.Helper()
+	var id int64
+	withLedger(f.t, f.repo, func(l *ledger.Ledger) {
+		var err error
+		id, err = l.AddOpenDecisionOption("question", "", "")
+		if err != nil {
+			f.t.Fatal(err)
+		}
+	})
+	return fmt.Sprintf("D-%d", id)
 }
 
 // open wraps the real ledger.OpenReadOnly, injects f.fail's error and keeps every handle it returned.
@@ -182,12 +198,13 @@ func parseMark(v string, until bool) (id, text string, ok bool) {
 }
 
 // holdByForm runs the task or until hold of f on r.
-func holdByForm(f *holdFixture, ctx context.Context, r *holdRun, until bool, arg, text string) (string, error) {
+func holdByForm(ctx context.Context, f *holdFixture, r *holdRun, until bool, arg, text string) (string, error) {
 	if until {
 		return f.app.WaitHoldUntil(ctx, f.repo, arg, text, r.clock, r.sleep, r.confirm)
 	}
 	return f.app.WaitHoldTask(ctx, f.repo, arg, text, r.clock, r.sleep, r.confirm)
 }
+
 func TestWaitHoldTaskEnds(t *testing.T) {
 	cases := []struct{ from, to string }{
 		{"open", "done"}, {"open", "stopped"}, {"open", "closed"},
@@ -210,6 +227,7 @@ func TestWaitHoldTaskEnds(t *testing.T) {
 		})
 	}
 }
+
 func TestWaitHoldNewerMarkDoesNotEndHold(t *testing.T) {
 	f, r := newHoldFixture(t)
 	f.addTask("open")
@@ -229,6 +247,7 @@ func TestWaitHoldNewerMarkDoesNotEndHold(t *testing.T) {
 	wantHoldLine(t, line, err, "wait ended: T-1 is done")
 	wantPasses(t, r, 2)
 }
+
 func TestWaitHoldUntilReached(t *testing.T) {
 	f, r := newHoldFixture(t)
 	f.fail = func(int) error {
@@ -245,6 +264,7 @@ func TestWaitHoldUntilReached(t *testing.T) {
 		t.Errorf("openReadOnly called %d times, want 0", f.opens)
 	}
 }
+
 func TestWaitHoldRefusals(t *testing.T) {
 	cases := []struct {
 		name, form, arg, text string
@@ -265,7 +285,7 @@ func TestWaitHoldRefusals(t *testing.T) {
 			} else {
 				_, wantErr = f.app.Wait(f.repo, c.arg, c.text)
 			}
-			line, err := holdByForm(f, context.Background(), r, c.form == "until", c.arg, c.text)
+			line, err := holdByForm(context.Background(), f, r, c.form == "until", c.arg, c.text)
 			if wantErr == nil {
 				t.Fatal("the plain wait accepted the input")
 			}
@@ -281,6 +301,7 @@ func TestWaitHoldRefusals(t *testing.T) {
 		})
 	}
 }
+
 func TestWaitHoldReadErrors(t *testing.T) {
 	cases := []struct {
 		name            string
@@ -341,6 +362,7 @@ func TestWaitHoldReadErrors(t *testing.T) {
 		})
 	}
 }
+
 func TestWaitHoldStopsWithContext(t *testing.T) {
 	cases := []struct {
 		name, key     string
@@ -357,7 +379,7 @@ func TestWaitHoldStopsWithContext(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			r.cancel = cancel
 			r.cancelOn = 1
-			line, err := holdByForm(f, ctx, r, c.until, c.arg, c.text)
+			line, err := holdByForm(ctx, f, r, c.until, c.arg, c.text)
 			if err == nil || err.Error() != "wait hold: stopped before the wait was over" {
 				t.Errorf("err %v, want the stopped error", err)
 			}
@@ -378,6 +400,7 @@ func TestWaitHoldStopsWithContext(t *testing.T) {
 		})
 	}
 }
+
 func TestWaitHoldTwoHoldsEndIndependently(t *testing.T) {
 	f, r1 := newHoldFixture(t)
 	f.addTask("open")
@@ -418,6 +441,7 @@ func TestWaitHoldTwoHoldsEndIndependently(t *testing.T) {
 		t.Errorf("passes T-1 %d T-2 %d, want 1 and 2", r1.passes, r2.passes)
 	}
 }
+
 func TestWaitHoldMarkSameAsPlainWait(t *testing.T) {
 	cases := []struct {
 		name, key, line string
@@ -453,7 +477,7 @@ func TestWaitHoldMarkSameAsPlainWait(t *testing.T) {
 			} else if _, err := fA.app.Wait(fA.repo, c.arg, c.text); err != nil {
 				t.Fatal(err)
 			}
-			line, err := holdByForm(fB, context.Background(), rB, c.until, c.arg, c.text)
+			line, err := holdByForm(context.Background(), fB, rB, c.until, c.arg, c.text)
 			wantHoldLine(t, line, err, c.line)
 			wantPasses(t, rB, 1)
 			var aVal, bVal string
@@ -467,6 +491,7 @@ func TestWaitHoldMarkSameAsPlainWait(t *testing.T) {
 		})
 	}
 }
+
 func TestWaitHoldReopensLedger(t *testing.T) {
 	f, r := newHoldFixture(t)
 	f.addTask("open")
@@ -490,5 +515,239 @@ func TestWaitHoldReopensLedger(t *testing.T) {
 	}
 	if len(f.handles) != f.opens {
 		t.Errorf("kept %d handles, want %d", len(f.handles), f.opens)
+	}
+}
+
+// TestWaitHoldDecisionAnswered: an open decision's hold prints its confirm line
+// before the first sleep, writes no wait mark, closes every ledger handle and
+// ends with the first line of the answer.
+func TestWaitHoldDecisionAnswered(t *testing.T) {
+	f, r := newHoldFixture(t)
+	dec := f.addDecision()
+	id, err := strconv.ParseInt(strings.TrimPrefix(dec, "D-"), 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.during = func(l *ledger.Ledger, pass int) error {
+		if pass == 2 {
+			return l.AnswerDecisionOption(id, "yes\nsecond line", "user", "")
+		}
+		return nil
+	}
+	line, err := f.app.WaitHoldDecision(context.Background(), f.repo, dec, "review   it", r.clock, r.sleep, r.confirm)
+	wantHoldLine(t, line, err, "wait ended: "+dec+" is answered: yes")
+	wantPasses(t, r, 2)
+	if len(r.order) < 2 || r.order[0] != "confirm" || r.order[1] != "sleep" {
+		t.Errorf("order %v, want confirm before the first sleep", r.order)
+	}
+	if len(r.confirms) != 1 || r.confirms[0] != "holding for "+dec+": review it" {
+		t.Errorf("confirms %v", r.confirms)
+	}
+	for _, key := range []string{board.WaitKey("manager"), board.WaitUntilKey("manager")} {
+		withLedger(t, f.repo, func(l *ledger.Ledger) {
+			if v, ok, err := l.Setting(key); err != nil || ok {
+				t.Errorf("setting %s = %q ok %v err %v, want absent", key, v, ok, err)
+			}
+		})
+	}
+	if len(f.handles) == 0 {
+		t.Fatal("no handle was kept")
+	}
+	for i, h := range f.handles {
+		if _, err := h.Decisions(); err == nil {
+			t.Errorf("handle %d is still open", i)
+		}
+	}
+}
+
+// TestWaitHoldDecisionRefusals: each refusal comes before the confirm line and
+// the hold loop, with the exact text.
+func TestWaitHoldDecisionRefusals(t *testing.T) {
+	answer := func(f *holdFixture, dec, text string) {
+		f.t.Helper()
+		id, err := strconv.ParseInt(strings.TrimPrefix(dec, "D-"), 10, 64)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		withLedger(f.t, f.repo, func(l *ledger.Ledger) {
+			if err := l.AnswerDecisionOption(id, text, "user", ""); err != nil {
+				f.t.Fatal(err)
+			}
+		})
+	}
+	cases := []struct {
+		name      string
+		setup     func(f *holdFixture) string
+		text      string
+		fail      func(int) error
+		want      func(f *holdFixture, dec string) string
+		wantOpens int
+	}{
+		{
+			name:  "blank step",
+			setup: func(f *holdFixture) string { return f.addDecision() },
+			text:  "  ",
+			want: func(*holdFixture, string) string {
+				return "wait: the text is blank; say what you do when the decision is answered"
+			},
+			wantOpens: 0,
+		},
+		{
+			name:  "unknown decision",
+			setup: func(*holdFixture) string { return "D-9" },
+			text:  "do it",
+			want: func(f *holdFixture, dec string) string {
+				return fmt.Sprintf("wait: unknown decision %s in the ledger of %s; run anjir2 decision ls", dec, f.repo)
+			},
+			wantOpens: 1,
+		},
+		{
+			name:  "decision id overflows int64",
+			setup: func(*holdFixture) string { return "D-99999999999999999999" },
+			text:  "do it",
+			want: func(f *holdFixture, dec string) string {
+				return fmt.Sprintf("wait: unknown decision %s in the ledger of %s; run anjir2 decision ls", dec, f.repo)
+			},
+			wantOpens: 0,
+		},
+		{
+			name: "answered decision",
+			setup: func(f *holdFixture) string {
+				dec := f.addDecision()
+				answer(f, dec, "yes")
+				return dec
+			},
+			text:      "do it",
+			want:      func(f *holdFixture, dec string) string { return fmt.Sprintf("wait: %s is answered, not open", dec) },
+			wantOpens: 1,
+		},
+		{
+			name:  "read error on the first read",
+			setup: func(f *holdFixture) string { return f.addDecision() },
+			text:  "do it",
+			fail: func(n int) error {
+				if n == 1 {
+					return errors.New("ledger unreadable")
+				}
+				return nil
+			},
+			want:      func(*holdFixture, string) string { return "ledger unreadable" },
+			wantOpens: 1,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f, r := newHoldFixture(t)
+			f.fail = c.fail
+			dec := c.setup(f)
+			line, err := f.app.WaitHoldDecision(context.Background(), f.repo, dec, c.text, r.clock, r.sleep, r.confirm)
+			want := c.want(f, dec)
+			if err == nil || err.Error() != want {
+				t.Errorf("err %v, want %q", err, want)
+			}
+			if line != "" {
+				t.Errorf("line %q, want empty", line)
+			}
+			if r.passes != 0 || len(r.confirms) != 0 {
+				t.Errorf("passes %d confirms %v, want none", r.passes, r.confirms)
+			}
+			if f.opens != c.wantOpens {
+				t.Errorf("openReadOnly called %d times, want %d", f.opens, c.wantOpens)
+			}
+		})
+	}
+}
+
+// TestWaitHoldDecisionReadErrors: read errors after the confirm line are
+// retried, a row of them ends after 60 s, and a canceled context ends the hold
+// with no end line.
+func TestWaitHoldDecisionReadErrors(t *testing.T) {
+	cases := []struct {
+		name       string
+		fail       func(int) error
+		answerOn   int
+		cancel     bool
+		wantLine   func(dec string) string
+		wantParts  func(f *holdFixture) []string
+		wantPasses int
+	}{
+		{
+			name: "two failed reads then answer",
+			fail: func(n int) error {
+				if n == 2 || n == 3 {
+					return errors.New("read failed")
+				}
+				return nil
+			},
+			answerOn:   2,
+			wantLine:   func(dec string) string { return "wait ended: " + dec + " is answered: yes" },
+			wantPasses: 2,
+		},
+		{
+			name: "failures in a row end after 60 s",
+			fail: func(n int) error {
+				if n == 1 {
+					return nil
+				}
+				return fmt.Errorf("boom %d", n)
+			},
+			wantParts: func(f *holdFixture) []string {
+				return []string{"failed to read for 60 s", "boom 14", f.repo}
+			},
+			wantPasses: 12,
+		},
+		{
+			name:   "context canceled during a sleep",
+			fail:   func(int) error { return nil },
+			cancel: true,
+			wantParts: func(*holdFixture) []string {
+				return []string{errHoldStopped.Error()}
+			},
+			wantPasses: 1,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f, r := newHoldFixture(t)
+			dec := f.addDecision()
+			id, err := strconv.ParseInt(strings.TrimPrefix(dec, "D-"), 10, 64)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.fail = c.fail
+			if c.answerOn != 0 {
+				r.during = func(l *ledger.Ledger, pass int) error {
+					if pass == c.answerOn {
+						return l.AnswerDecisionOption(id, "yes", "user", "")
+					}
+					return nil
+				}
+			}
+			ctx := context.Background()
+			if c.cancel {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithCancel(ctx)
+				defer cancel()
+				r.cancel = cancel
+				r.cancelOn = 1
+			}
+			line, err := f.app.WaitHoldDecision(ctx, f.repo, dec, "do it", r.clock, r.sleep, r.confirm)
+			if c.wantLine != nil {
+				wantHoldLine(t, line, err, c.wantLine(dec))
+			} else {
+				if err == nil {
+					t.Fatalf("err nil, line %q", line)
+				}
+				if line != "" {
+					t.Errorf("line %q, want empty", line)
+				}
+				for _, part := range c.wantParts(f) {
+					if !strings.Contains(err.Error(), part) {
+						t.Errorf("err %v, want it to hold %q", err, part)
+					}
+				}
+			}
+			wantPasses(t, r, c.wantPasses)
+		})
 	}
 }
