@@ -173,6 +173,7 @@ Commands:
                              occupancy, open questions
   wait T-n "<what I do when it ends>"   record that the manager waits for an open ticket (the watchdog then does not read the manager as idle)
   wait --until HH:MM "<reason>"   record that the manager waits on purpose until that time: the watchdog holds its manager nudges until then; after it, the watchdog types the reason into the manager pane once, when that pane next waits for input
+  wait --hold T-n "<step>" | wait --hold --until HH:MM "<step>"   the same record, then this command keeps running (read-only ledger every 5 s for the ticket form) until the ticket ends or the time comes, and prints one line; start it in the background when Claude Code has an active /goal
   handoff write --seat manager|architect   store this session's handoff (text on stdin, at most 16 KiB)
   handoff show --seat manager|architect   print the stored handoff
   brief check [--review] <file>   check a brief before its launch: its five contract sections, prose, its one anjir2 run line, scope, required tests, pins, diff form; exit 1 on a finding
