@@ -309,3 +309,40 @@ func TestRefreshPostponedClearStoresNoGoal(t *testing.T) {
 	g.requireState("manager", "wrap-requested")
 	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"))
 }
+
+// TestClearKeepsGoalWarning: a ledger error while the goal is stored also
+// carries the goal read warning once, and no /clear is typed until the next
+// tick succeeds with no warning.
+func TestClearKeepsGoalWarning(t *testing.T) {
+	g := newRefreshRig(t)
+	g.set(goalKey("manager"), "old goal")
+	g.set(goalSessionKey("manager"), "sess-old")
+	reader := newGoalReader()
+	reader.errs["sess-m"] = fmt.Errorf("%w: damaged transcript", ctxmeter.ErrUnreadable)
+	g.r.lastGoal = reader.read
+
+	g.startWrap()
+	g.after(time.Second)
+	g.setHandoff("manager", g.now())
+	g.after(clearIdleFor)
+	g.l.replaceErr = errors.New("disk full")
+	err := g.tick()
+	if err == nil {
+		t.Fatal("tick error = nil, want the ledger error and the goal warning")
+	}
+	for _, want := range []string{
+		"refresh: cannot read the goal of the manager seat:",
+		"refresh manager seat: store goal:",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("tick error = %q, want it to contain %q", err, want)
+		}
+	}
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"))
+	g.requireState("manager", "wrap-requested")
+
+	g.l.replaceErr = nil
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear")
+	g.requireState("manager", "cleared")
+}

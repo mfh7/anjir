@@ -483,7 +483,7 @@ func (r *Refresher) clearSession(ctx context.Context, s refreshSeat, cfg refresh
 	}
 	warn, storeErr := r.storeGoal(s.name, cfg, ps)
 	if storeErr != nil {
-		return storeErr
+		return errors.Join(storeErr, warn)
 	}
 	if err := r.panes.Deliver(ctx, s.pane, clearText); err != nil {
 		return errors.Join(fmt.Errorf("refresh %s seat: /clear: %w", s.name, err), warn)
