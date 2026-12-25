@@ -170,20 +170,20 @@ func TestDocWriterTerraAllowedPreservesDefaults(t *testing.T) {
 	if !ok {
 		t.Fatal("doc-writer seat missing")
 	}
-	if writer.Lane.Harness != "claude" || writer.Lane.Model != "opus" {
-		t.Errorf("doc-writer default = %s/%s, want claude/opus", writer.Lane.Harness, writer.Lane.Model)
+	if writer.Lane.Harness != "pi" || writer.Lane.Model != "kenari/deepseek-v4-1-flash-1214" {
+		t.Errorf("doc-writer default = %s/%s, want pi/kenari/deepseek-v4-1-flash-1214", writer.Lane.Harness, writer.Lane.Model)
 	}
-	if want := []string{"openai/gpt-6.2-sol", "opus", "kenari/glm-5-3", "openai/gpt-6.1-terra", "openai/gpt-6.1-sol"}; !slices.Equal(writer.Models, want) {
+	if want := []string{"openai/gpt-6.2-sol", "opus", "kenari/deepseek-v4-1-flash-1214", "openai/gpt-6.1-terra", "openai/gpt-6.1-sol"}; !slices.Equal(writer.Models, want) {
 		t.Errorf("doc-writer models = %v, want %v", writer.Models, want)
 	}
 	reviewer, ok := p.Seat("doc-reviewer")
 	if !ok {
 		t.Fatal("doc-reviewer seat missing")
 	}
-	if reviewer.Lane.Harness != "pi" || reviewer.Lane.Model != "kenari/glm-5-3" {
-		t.Errorf("doc-reviewer default = %s/%s, want pi/kenari/glm-5-3", reviewer.Lane.Harness, reviewer.Lane.Model)
+	if reviewer.Lane.Harness != "claude" || reviewer.Lane.Model != "opus" {
+		t.Errorf("doc-reviewer default = %s/%s, want claude/opus", reviewer.Lane.Harness, reviewer.Lane.Model)
 	}
-	if want := []string{"openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "kenari/glm-5-3", "opus"}; !slices.Equal(reviewer.Models, want) {
+	if want := []string{"openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "kenari/muse-ember-1-1", "opus"}; !slices.Equal(reviewer.Models, want) {
 		t.Errorf("doc-reviewer models = %v, want %v", reviewer.Models, want)
 	}
 	if err := checkSeatModels(p, "doc-writer", flow.Lane{Harness: "pi", Model: "openai/gpt-6.1-terra"}); err != nil {
@@ -209,26 +209,32 @@ func TestDocWriterTerraAllowedPreservesDefaults(t *testing.T) {
 	}
 }
 
-// TestSeatLanesGLMThenOpus: every seat with a lane order tries GLM on pi, then
-// Opus, and none starts on OpenAI; a doc reviewer whose GLM is empty runs on
-// Opus.
-func TestSeatLanesGLMThenOpus(t *testing.T) {
+// TestSeatLanesWriterAndReviewerOrders: the writer seats try DS-1214 on pi,
+// then Opus; brief-reviewer tries Ember 1.1 on pi, then Opus; doc-reviewer
+// starts on Opus and falls back to Ember 1.1 when Opus is empty.
+func TestSeatLanesWriterAndReviewerOrders(t *testing.T) {
 	p, _ := repoProject(t)
-	glm := config.Lane{Harness: "pi", Model: "kenari/glm-5-3", Effort: "medium"}
-	order := []config.Lane{glm, opusLane}
-	for _, name := range []string{"doc-writer", "doc-reviewer", "brief-reviewer", "spec-writer"} {
-		if seat, ok := p.Seat(name); !ok || !slices.Equal(seat.Order, order) {
-			t.Errorf("%s lanes = %+v, want %+v", name, seat.Order, order)
+	ds := config.Lane{Harness: "pi", Model: "kenari/deepseek-v4-1-flash-1214", Effort: "medium"}
+	ember := config.Lane{Harness: "pi", Model: "kenari/muse-ember-1-1", Effort: "medium"}
+	for _, name := range []string{"doc-writer", "brief-writer", "spec-writer"} {
+		if seat, ok := p.Seat(name); !ok || !slices.Equal(seat.Order, []config.Lane{ds, opusLane}) {
+			t.Errorf("%s lanes = %+v, want [%+v %+v]", name, seat.Order, ds, opusLane)
 		}
 	}
-	seat, _ := p.Seat("doc-reviewer")
-	if seat.Lane != glm {
-		t.Errorf("doc-reviewer lane = %+v, want %+v", seat.Lane, glm)
+	if seat, ok := p.Seat("brief-reviewer"); !ok || !slices.Equal(seat.Order, []config.Lane{ember, opusLane}) {
+		t.Errorf("brief-reviewer lanes = %+v, want [%+v %+v]", seat.Order, ember, opusLane)
 	}
-	a := New(Opts{Stderr: io.Discard, Quota: newQuotaTable(map[string]int{"pi/kenari/glm-5-3": 0, "claude/opus": 50}, nil)})
+	seat, _ := p.Seat("doc-reviewer")
+	if !slices.Equal(seat.Order, []config.Lane{opusLane, ember}) {
+		t.Errorf("doc-reviewer lanes = %+v, want [%+v %+v]", seat.Order, opusLane, ember)
+	}
+	if seat.Lane != opusLane {
+		t.Errorf("doc-reviewer lane = %+v, want %+v", seat.Lane, opusLane)
+	}
+	a := New(Opts{Stderr: io.Discard, Quota: newQuotaTable(map[string]int{"claude/opus": 0, "pi/kenari/muse-ember-1-1": 50}, nil)})
 	got, _, err := a.givenLane(context.Background(), nil, p, seat.Lane, seat.Order, "")
-	if err != nil || got.Harness != opusLane.Harness || got.Model != opusLane.Model {
-		t.Errorf("doc-reviewer with GLM empty = %+v, %v, want %+v", got, err, opusLane)
+	if err != nil || got.Harness != ember.Harness || got.Model != ember.Model {
+		t.Errorf("doc-reviewer with Opus empty = %+v, %v, want %+v", got, err, ember)
 	}
 }
 
@@ -257,7 +263,7 @@ func TestReviewerAltsRosterAfterWriterLane(t *testing.T) {
 	e.p = p
 	e.req.Harness, e.req.Model = "pi", "deepseek/deepseek-v4"
 	e.req.Reviewer = solRev
-	want := []string{"pi/kenari/glm-5-3"}
+	want := []string{"pi/kenari/muse-ember-1-1"}
 	if got := altNames(altsOf(t, e)); !slices.Equal(got, want) {
 		t.Fatalf("alts = %v, want %v (flash dropped by the allow list)", got, want)
 	}

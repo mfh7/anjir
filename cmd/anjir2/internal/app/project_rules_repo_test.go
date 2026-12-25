@@ -61,7 +61,6 @@ func TestRepoModelsUseQuotaToTheEnd(t *testing.T) {
 		// Named only by launch packets or a [models] table, not by a lane list.
 		"kenari/deepseek-v4-1-flash-1017":   true,
 		"kenari/muse-spark-1-3-contributor": true,
-		"kenari/glm-5-3":                    true,
 	}
 	for _, lane := range p.Roster {
 		models[lane.Model] = true
@@ -81,12 +80,12 @@ func TestRepoModelsUseQuotaToTheEnd(t *testing.T) {
 			models[lane.Model] = true
 		}
 	}
-	for _, want := range []string{"kenari/glm-5-3-flash", "kenari/glm-5-3", "opus", "openai/gpt-6.1-terra", "openai/gpt-6.2-sol", "openai/gpt-6.1-sol"} {
+	for _, want := range []string{"kenari/glm-5-3-flash", "kenari/muse-ember-1-1", "kenari/deepseek-v4-1-flash-1214", "opus", "openai/gpt-6.1-terra", "openai/gpt-6.2-sol", "openai/gpt-6.1-sol"} {
 		if !models[want] {
 			t.Errorf("model %s not found in the roster or any seat", want)
 		}
 	}
-	tables := []string{"kenari/glm-5-3-flash", "kenari/glm-5-3", "opus", "openai/gpt-6.1-terra", "kenari/deepseek-v4-1-flash-1017", "kenari/muse-spark-1-3-contributor", "openai/gpt-6.1-sol", "openai/gpt-6.2-sol"}
+	tables := []string{"kenari/glm-5-3-flash", "kenari/muse-ember-1-1", "opus", "openai/gpt-6.1-terra", "kenari/deepseek-v4-1-flash-1017", "kenari/muse-spark-1-3-contributor", "openai/gpt-6.1-sol", "openai/gpt-6.2-sol"}
 	if len(p.Models) != len(tables) {
 		t.Errorf("project has %d [models.*] tables, want %d", len(p.Models), len(tables))
 	}

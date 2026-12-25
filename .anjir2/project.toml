@@ -24,24 +24,24 @@ harness = "pi"
 model = "kenari/glm-5-3-flash"
 effort = "low"
 
-# Code-reviewer lane: GLM (D-205 without Opus, D-418, D-424);
+# Code-reviewer lane: Ember 1.1 (user request 2026-12-25, D-3231; D-205 without Opus, D-418, D-424);
 # D-336 caps it at 600 changed lines, D-337 sets effort medium
 [[roster]]
 harness = "pi"
-model = "kenari/glm-5-3"
+model = "kenari/muse-ember-1-1"
 effort = "medium"
 
 # No roster lane follows this reviewer lane, so a launch names its reviewer (D-418, D-424, D-1061)
 # Models that may review code (D-355, D-418: no Opus; D-426): every other code-reviewer model is refused
 [seats.code-reviewer]
-models = ["openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "kenari/glm-5-3"]
+models = ["openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "kenari/muse-ember-1-1"]
 
 # GLM flash writer lane: no not_during window on kenari (KENARIGLM, D-2564)
 [models."kenari/glm-5-3-flash"]
 quota_ask = 0
 
-# Changed-line cap of the GLM review lane (D-336, which set 600; D-426 U2)
-[models."kenari/glm-5-3"]
+# Changed-line cap of the Ember 1.1 review lane (D-336, which set 600; D-426 U2)
+[models."kenari/muse-ember-1-1"]
 max_changed_lines = 600
 quota_ask = 0
 
@@ -59,57 +59,59 @@ quota_ask = 0
 [models."kenari/muse-spark-1-3-contributor"]
 quota_ask = 0
 
-# Every seat lane that ran on OpenAI Sol runs on pi kenari/glm-5-3 since 2026-12-23 (the user: "semua seat
-# openai/sol ganti ke pi kenari glm.5.3"). Sol stays in the models lists, so a stored lane or a launch can still name it;
+# Every seat lane that ran on OpenAI Sol moved to pi kenari/glm-5-3 on 2026-12-23 (the user: "semua seat
+# openai/sol ganti ke pi kenari glm.5.3"); on 2026-12-25 GLM-5.3 lanes were replaced (user request, D-3231):
+# writers on pi kenari/deepseek-v4-1-flash-1214, code-reviewer and brief-reviewer on pi kenari/muse-ember-1-1,
+# doc-reviewer on claude/opus, manager on pi kenari/muse-ember-1-1, architect stays opus. Sol stays in the
+# models lists, so a stored lane or a launch can still name it;
 # then pi-b is account B and comes first, pi is account A (D-2000, D-3002; pi-b: ~/.config/anjir2/harnesses.toml).
 
 # Lane of the doc-writer seat. The built-in seat has no lane, because a built-in
 # lane would force a harness on every user.
 [seats.doc-writer]
-harness = "claude"
-model = "opus"
+harness = "pi"
+model = "kenari/deepseek-v4-1-flash-1214"
 # Sol joins the doc-writer list: the docs are written on Sol (D-1073); gpt-6.2-sol first (D-1394)
-models = ["openai/gpt-6.2-sol", "opus", "kenari/glm-5-3", "openai/gpt-6.1-terra", "openai/gpt-6.1-sol"]
+models = ["openai/gpt-6.2-sol", "opus", "kenari/deepseek-v4-1-flash-1214", "openai/gpt-6.1-terra", "openai/gpt-6.1-sol"]
 # Fallback order since SL1 (D-2624)
 lanes = [
-  { harness = "pi", model = "kenari/glm-5-3", effort = "medium" },
+  { harness = "pi", model = "kenari/deepseek-v4-1-flash-1214", effort = "medium" },
   { harness = "claude", model = "opus" },
 ]
 
-# Lane of the doc-reviewer seat: the same as the code-reviewer lane, so its model differs
-# from the doc-writer's (opus).
+# Lane of the doc-reviewer seat: Opus (user request 2026-12-25, D-3231), so its model
+# differs from the doc-writer's (kenari/deepseek-v4-1-flash-1214).
 [seats.doc-reviewer]
-harness = "pi"
-model = "kenari/glm-5-3"
-effort = "medium"
+harness = "claude"
+model = "opus"
 # Opus joins the doc-reviewer list only; the docs are reviewed on Opus (D-1073)
-models = ["openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "kenari/glm-5-3", "opus"]
+models = ["openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "kenari/muse-ember-1-1", "opus"]
 # Fallback order since SL1 (D-2624)
 lanes = [
-  { harness = "pi", model = "kenari/glm-5-3", effort = "medium" },
   { harness = "claude", model = "opus" },
+  { harness = "pi", model = "kenari/muse-ember-1-1", effort = "medium" },
 ]
 
 # Corrector lanes of a blocked brief (BRIEFFIX4B). The brief-writer seat's own
-# lane is the ledger setting pi/kenari/glm-5-3; the second lane corrects a
-# brief the brief-reviewer seat blocked on that same model.
+# lane is the ledger setting pi/kenari/deepseek-v4-1-flash-1214; the second lane
+# corrects a brief the brief-reviewer seat blocked on that same model.
 [seats.brief-writer]
 lanes = [
-  { harness = "pi", model = "kenari/glm-5-3", effort = "medium" },
+  { harness = "pi", model = "kenari/deepseek-v4-1-flash-1214", effort = "medium" },
   { harness = "claude", model = "opus" },
 ]
 
 # Lane order of every run's brief round since SL1 (D-2624)
 [seats.brief-reviewer]
 lanes = [
-  { harness = "pi", model = "kenari/glm-5-3", effort = "medium" },
+  { harness = "pi", model = "kenari/muse-ember-1-1", effort = "medium" },
   { harness = "claude", model = "opus" },
 ]
 
 # Fallback order when the spec lane has no quota left (D-2634 a, D-2648, D-2650)
 [seats.spec-writer]
 lanes = [
-  { harness = "pi", model = "kenari/glm-5-3", effort = "medium" },
+  { harness = "pi", model = "kenari/deepseek-v4-1-flash-1214", effort = "medium" },
   { harness = "claude", model = "opus" },
 ]
 
