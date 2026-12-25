@@ -56,6 +56,7 @@ func RunWithDetail(repo string, probe board.PaneProbe, detail DetailFunc) error 
 // RunLive is RunWithDetail with an update check: when updated reports true on a
 // tick, the loop returns ErrUpdated instead of drawing. A nil updated is off.
 func RunLive(repo string, probe board.PaneProbe, detail DetailFunc, updated func() bool) error {
+	defer term.MuteStderr(os.Stderr)()
 	restore := term.RawMode(os.Stdin)
 	defer restore()
 	fmt.Fprint(os.Stdout, "\x1b[?1049h\x1b[?25l\x1b[2J")

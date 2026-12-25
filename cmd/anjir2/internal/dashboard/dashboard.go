@@ -63,6 +63,7 @@ func Run(ctx context.Context, opts Options) error {
 		return errors.New("dashboard: already running")
 	}
 	defer running.Store(false)
+	defer term.MuteStderr(os.Stderr)()
 	restore := term.RawMode(os.Stdin)
 	defer restore()
 	fmt.Fprint(os.Stdout, "\x1b[?1049h\x1b[?25l\x1b[2J")
