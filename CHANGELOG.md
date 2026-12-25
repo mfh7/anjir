@@ -78,6 +78,7 @@ command line. Some defaults changed, so read the next part before you upgrade a 
 
 ### Fixes
 - A task text that holds tabs reaches the agent unchanged.
+- On macOS, the board and the dashboard no longer show stray `MallocStackLogging` lines. The system can print them from a child process that is still starting, and they landed in the frame.
 - `anjir2 stop T-n` ends a task whose client process is gone. It records the stop, and `anjir2 close` then accepts the task (GitHub #40, #41).
 - A foreground `run`, `continue` or `resume` in a herdr pane with a plain shell prints its result line there; before, the line went to an agent that was not in the pane.
 - A decision question can hold 2000 characters; the limit was 500 (GitHub #48).
