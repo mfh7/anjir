@@ -36,6 +36,7 @@ var commands = map[string]func(context.Context, []string) error{
 	"board":  cmdBoard,
 	"note":   cmdNote,
 	"gate":   cmdGate,
+	"goal":   cmdGoal,
 }
 
 // Seams of init: the PATH lookup, the version command and the terminal check.
