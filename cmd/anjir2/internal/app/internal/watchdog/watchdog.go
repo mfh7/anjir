@@ -159,7 +159,11 @@ type Input struct {
 	// ActiveTasks is open+working+review+ready: the manager.md state-1
 	// vocabulary of an active ticket. OpenTasks (open/working/review) does not
 	// count ready; the wake rule does.
-	ActiveTasks   int
+	ActiveTasks int
+	// BlockedGoal is the active goal in the blocked state as "G-1: <target>",
+	// with the target on one line and cut to 120 runes; empty when there is no
+	// blocked goal. The idle nudges append one question about it.
+	BlockedGoal   string
 	RosterLeft    func(task string) bool
 	UserQuestions []UserQuestion
 	Rules         []Rule

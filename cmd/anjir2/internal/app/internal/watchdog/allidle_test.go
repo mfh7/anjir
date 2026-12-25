@@ -150,3 +150,96 @@ func TestIdleNudgeTextUnchanged(t *testing.T) {
 		t.Fatalf("IdleNudgeText = %q, want %q", IdleNudgeText, want)
 	}
 }
+
+// TestIdleNudgeBlockedGoal: the all-idle nudge and the row (f) texts after a
+// finished or stopped task name a blocked goal, the clause comes after the
+// stopped list and inside the closing bracket, an open task keeps no clause,
+// and the action marks stay equal to the same case with no goal.
+func TestIdleNudgeBlockedGoal(t *testing.T) {
+	now := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
+	const (
+		goal   = "G-1: ship v2.1"
+		clause = "; goal G-1: ship v2.1 is blocked: ask the user one question about it with anjir2 decision add --open"
+	)
+	allIdle := Input{Now: now.Add(time.Minute), ManagerIdle: true, IdlePeriod: now}
+	twoStopped := allIdle
+	twoStopped.Stopped = []StoppedTask{{ID: "T-9", Reason: "stalled twice"}, {ID: "T-7"}}
+	finished := Input{
+		Now:              now,
+		StallAfter:       10 * time.Minute,
+		ManagerIdle:      true,
+		ManagerIdleSince: now.Add(-20 * time.Minute),
+		NewestFinished:   "T-5",
+		NewestStatus:     "done",
+	}
+	stopped := Input{
+		Now:              now,
+		StallAfter:       10 * time.Minute,
+		ManagerIdle:      true,
+		ManagerIdleSince: now.Add(-20 * time.Minute),
+		NewestFinished:   "T-5",
+		NewestStatus:     "stopped",
+		NewestReason:     "stalled twice",
+		Stopped:          []StoppedTask{{ID: "T-5", Reason: "stalled twice"}},
+	}
+	openTask := stopOpenFixture(time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC))
+
+	cases := []struct {
+		name string
+		in   Input
+		want string
+	}{
+		{
+			name: "all idle, nothing stopped",
+			in:   allIdle,
+			want: IdleNudgeText + clause,
+		},
+		{
+			name: "all idle, two stopped",
+			in:   twoStopped,
+			want: IdleNudgeText + "; still stopped: T-9 (stalled twice), T-7" + clause,
+		},
+		{
+			name: "finished task",
+			in:   finished,
+			want: "what next? (T-5 finished; no ticket is open; " + waitForUser + clause + ")",
+		},
+		{
+			name: "stopped task",
+			in:   stopped,
+			want: "what next? (T-5 stopped: stalled twice; no ticket is open; close, continue or relaunch it; " + waitForUser + clause + ")",
+		},
+		{
+			name: "open task keeps no clause",
+			in:   openTask,
+			want: "what next? (T-5 stopped: quota; 2 other ticket(s) open; still stopped: T-4 (review); close, continue or relaunch it; " + waitForUser + ")",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			without := c.in
+			without.BlockedGoal = ""
+			plain := Evaluate(without)
+			if len(plain) != 1 || plain[0].Kind != "nudge" {
+				t.Fatalf("without goal: actions = %+v, want one nudge", plain)
+			}
+			if strings.Contains(plain[0].Text, "; goal ") {
+				t.Errorf("without goal: text = %q, want no goal clause", plain[0].Text)
+			}
+
+			with := c.in
+			with.BlockedGoal = goal
+			got := Evaluate(with)
+			if len(got) != 1 || got[0].Kind != "nudge" {
+				t.Fatalf("with goal: actions = %+v, want one nudge", got)
+			}
+			if got[0].Text != c.want {
+				t.Errorf("with goal: text = %q, want %q", got[0].Text, c.want)
+			}
+			if got[0].Kind != plain[0].Kind || got[0].FinishedID != plain[0].FinishedID || !got[0].IdlePeriod.Equal(plain[0].IdlePeriod) {
+				t.Errorf("marks with goal = kind %q, finished %q, idle %v; want the same as without goal (kind %q, finished %q, idle %v)",
+					got[0].Kind, got[0].FinishedID, got[0].IdlePeriod, plain[0].Kind, plain[0].FinishedID, plain[0].IdlePeriod)
+			}
+		})
+	}
+}

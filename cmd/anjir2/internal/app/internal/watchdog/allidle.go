@@ -44,7 +44,7 @@ func evaluateAllIdle(in Input) Action {
 	}
 	action := Action{
 		Kind:       "nudge",
-		Text:       idleText(in.Stopped, in.Ready, in.Held),
+		Text:       idleText(in.Stopped, in.Ready, in.Held, in.BlockedGoal),
 		Reason:     "everything is idle with no open task",
 		IdlePeriod: in.IdlePeriod,
 	}
@@ -91,16 +91,25 @@ func heldPart(held []string) string {
 
 // idleText is IdleNudgeText, or the same nudge with no ticket running while a
 // task waits ready to apply or held for continue, plus the tasks that are still
-// stopped.
-func idleText(stopped []StoppedTask, ready, held []string) string {
+// stopped and the blocked goal clause when there is one.
+func idleText(stopped []StoppedTask, ready, held []string, blockedGoal string) string {
 	text := IdleNudgeText
 	if len(ready) > 0 || len(held) > 0 {
 		text = "nobody is working and no ticket is running; " + readyPart(ready) + heldPart(held) + idleNudgeTail
 	}
-	if len(stopped) == 0 {
-		return text
+	if len(stopped) > 0 {
+		text += "; still stopped: " + stoppedList(stopped)
 	}
-	return text + "; still stopped: " + stoppedList(stopped)
+	return text + blockedGoalClause(blockedGoal)
+}
+
+// blockedGoalClause is the question clause the idle nudges append for a
+// blocked goal, empty when there is none.
+func blockedGoalClause(goal string) string {
+	if goal == "" {
+		return ""
+	}
+	return "; goal " + goal + " is blocked: ask the user one question about it with anjir2 decision add --open"
 }
 
 // finishedState is the state part of the row (f) text: the other open tickets
@@ -128,7 +137,11 @@ func finishedState(in Input, others []StoppedTask) string {
 // reason, and every other task still stopped is named after it. The tasks that
 // wait ready to apply or held for continue are named too.
 func finishedText(in Input) string {
-	const wait = waitForUser + ")"
+	wait := waitForUser
+	if in.OpenTasks == 0 {
+		wait += blockedGoalClause(in.BlockedGoal)
+	}
+	wait += ")"
 	var others []StoppedTask
 	for _, s := range in.Stopped {
 		if s.ID != in.NewestFinished {

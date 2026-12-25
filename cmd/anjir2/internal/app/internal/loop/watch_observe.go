@@ -360,6 +360,7 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 	wake := o.observeStopWake(ctx, managerIdle, &warnings)
 	unreasoned := o.observeWait(now, idleFacts{openTasks: openTasks, openOK: openOK, activeTasks: wake.activeTasks}, &warnings)
 	decisionOpen := o.observeDecisionOpen(&warnings)
+	blockedGoal := o.observeBlockedGoal(&warnings)
 	waitMarked := o.observeWaitUntil(now, &warnings)
 
 	res := TickResult{
@@ -385,6 +386,7 @@ func (o *Observer) Tick(ctx context.Context) (TickResult, error) {
 			// ManagerBackground: a background job this tick (D-14, D-16); a failed read counts as none.
 			ManagerBackground: managerJobs > 0,
 			DecisionOpen:      decisionOpen || waitMarked,
+			BlockedGoal:       blockedGoal,
 			WaitMarked:        waitMarked,
 			// ManagerBlocked: a TERHALANG block readable in this tick's tail
 			// (STOPWAKE); a failed tail read is no blocked fact, never a guess.

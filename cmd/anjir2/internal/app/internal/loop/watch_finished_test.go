@@ -572,3 +572,43 @@ func TestLedgerTasksReady(t *testing.T) {
 		t.Errorf("OpenTasks = %d, %v; want 1", n, err)
 	}
 }
+
+// TestLiveIdleNudgeNamesBlockedGoal runs the live path on a real ledger: an
+// active goal whose only task is stopped makes the all-idle nudge name it, the
+// clause comes after the stopped list, and the input carries the goal.
+func TestLiveIdleNudgeNamesBlockedGoal(t *testing.T) {
+	f := newFinFixture(t)
+	stopped := finNewTask(t, f.l, "stopped") // T-1
+	if err := f.l.SetSetting(managerNudgedAfterKey, stopped); err != nil {
+		t.Fatalf("set %s: %v", managerNudgedAfterKey, err)
+	}
+	decision, err := f.l.AddDecision("which goal?", "ship v2.1", "user", "")
+	if err != nil {
+		t.Fatalf("AddDecision: %v", err)
+	}
+	if _, err := f.l.SetGoal("ship v2.1", decision, "", ""); err != nil {
+		t.Fatalf("SetGoal: %v", err)
+	}
+	f.obs.WithAllIdle(f.l, "architect.pane", "manager", "architect")
+	prompter := &fakePrompter{}
+	exec := &Executor{Prompter: prompter, Sender: &fakeSender{}, Notify: &fakeNotifier{}, Recorder: f.l, Settings: f.l, Manager: "mgr"}
+
+	var last watchdog.Input
+	for i := 0; i < 4; i++ {
+		f.clock.now = f.start.Add(time.Duration(i) * time.Minute)
+		last = finLoop(t, f.obs, exec)
+	}
+	const clause = "; goal G-1: ship v2.1 is blocked: ask the user one question about it with anjir2 decision add --open"
+	if len(prompter.prompts) != 1 || prompter.prompts[0].pane != "mgr" {
+		t.Fatalf("prompts = %+v, want exactly one to mgr", prompter.prompts)
+	}
+	if got := prompter.prompts[0].text; !strings.HasSuffix(got, clause) {
+		t.Errorf("prompt text = %q, want it to end with %q", got, clause)
+	}
+	if got := prompter.prompts[0].text; !strings.Contains(got, "; still stopped: "+stopped+clause) {
+		t.Errorf("prompt text = %q, want the clause after the still stopped list of %s", got, stopped)
+	}
+	if last.BlockedGoal != "G-1: ship v2.1" {
+		t.Errorf("BlockedGoal = %q, want %q", last.BlockedGoal, "G-1: ship v2.1")
+	}
+}
