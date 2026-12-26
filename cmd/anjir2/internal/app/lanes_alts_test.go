@@ -183,7 +183,7 @@ func TestDocWriterTerraAllowedPreservesDefaults(t *testing.T) {
 	if reviewer.Lane.Harness != "claude" || reviewer.Lane.Model != "opus" {
 		t.Errorf("doc-reviewer default = %s/%s, want claude/opus", reviewer.Lane.Harness, reviewer.Lane.Model)
 	}
-	if want := []string{"openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "kenari/muse-ember-1-1", "opus"}; !slices.Equal(reviewer.Models, want) {
+	if want := []string{"openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "opus"}; !slices.Equal(reviewer.Models, want) {
 		t.Errorf("doc-reviewer models = %v, want %v", reviewer.Models, want)
 	}
 	if err := checkSeatModels(p, "doc-writer", flow.Lane{Harness: "pi", Model: "openai/gpt-6.1-terra"}); err != nil {
@@ -199,6 +199,9 @@ func TestDocWriterTerraAllowedPreservesDefaults(t *testing.T) {
 	if err := checkSeatModels(p, "doc-reviewer", flow.Lane{Harness: "claude", Model: "opus"}); err != nil {
 		t.Errorf("doc-reviewer Opus refused: %v", err)
 	}
+	if err := checkSeatModels(p, "doc-reviewer", flow.Lane{Harness: "pi", Model: "kenari/muse-ember-1-1"}); err == nil {
+		t.Error("doc-reviewer Ember 1.1 accepted, want refusal")
+	}
 	// D-1394: Sol moves up one generation; gpt-6.1-sol stays as the fallback.
 	for _, seat := range []string{"code-reviewer", "doc-reviewer"} {
 		for _, model := range []string{"openai/gpt-6.2-sol", "openai/gpt-6.1-sol"} {
@@ -211,7 +214,7 @@ func TestDocWriterTerraAllowedPreservesDefaults(t *testing.T) {
 
 // TestSeatLanesWriterAndReviewerOrders: the writer seats try DS-1214 on pi,
 // then Opus; brief-reviewer tries Ember 1.1 on pi, then Opus; doc-reviewer
-// starts on Opus and falls back to Ember 1.1 when Opus is empty.
+// runs on Opus only.
 func TestSeatLanesWriterAndReviewerOrders(t *testing.T) {
 	p, _ := repoProject(t)
 	ds := config.Lane{Harness: "pi", Model: "kenari/deepseek-v4-1-flash-1214", Effort: "medium"}
@@ -224,17 +227,22 @@ func TestSeatLanesWriterAndReviewerOrders(t *testing.T) {
 	if seat, ok := p.Seat("brief-reviewer"); !ok || !slices.Equal(seat.Order, []config.Lane{ember, opusLane}) {
 		t.Errorf("brief-reviewer lanes = %+v, want [%+v %+v]", seat.Order, ember, opusLane)
 	}
-	seat, _ := p.Seat("doc-reviewer")
-	if !slices.Equal(seat.Order, []config.Lane{opusLane, ember}) {
-		t.Errorf("doc-reviewer lanes = %+v, want [%+v %+v]", seat.Order, opusLane, ember)
+	docReviewer, _ := p.Seat("doc-reviewer")
+	if !slices.Equal(docReviewer.Order, []config.Lane{opusLane}) {
+		t.Errorf("doc-reviewer lanes = %+v, want [%+v]", docReviewer.Order, opusLane)
 	}
-	if seat.Lane != opusLane {
-		t.Errorf("doc-reviewer lane = %+v, want %+v", seat.Lane, opusLane)
+	if docReviewer.Lane != opusLane {
+		t.Errorf("doc-reviewer lane = %+v, want %+v", docReviewer.Lane, opusLane)
 	}
-	a := New(Opts{Stderr: io.Discard, Quota: newQuotaTable(map[string]int{"claude/opus": 0, "pi/kenari/muse-ember-1-1": 50}, nil)})
-	got, _, err := a.givenLane(context.Background(), nil, p, seat.Lane, seat.Order, "")
-	if err != nil || got.Harness != ember.Harness || got.Model != ember.Model {
-		t.Errorf("doc-reviewer with Opus empty = %+v, %v, want %+v", got, err, ember)
+	briefReviewer, _ := p.Seat("brief-reviewer")
+	briefLane := briefReviewer.Lane
+	if briefLane == (config.Lane{}) {
+		briefLane = briefReviewer.Order[0]
+	}
+	a := New(Opts{Stderr: io.Discard, Quota: newQuotaTable(map[string]int{"claude/opus": 50, "pi/kenari/muse-ember-1-1": 0}, nil)})
+	got, _, err := a.givenLane(context.Background(), nil, p, briefLane, briefReviewer.Order, "")
+	if err != nil || got.Harness != opusLane.Harness || got.Model != opusLane.Model {
+		t.Errorf("brief-reviewer with Ember 1.1 empty = %+v, %v, want %+v", got, err, opusLane)
 	}
 }
 

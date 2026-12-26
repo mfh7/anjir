@@ -62,7 +62,7 @@ quota_ask = 0
 # Every seat lane that ran on OpenAI Sol moved to pi kenari/glm-5-3 on 2026-12-23 (the user: "semua seat
 # openai/sol ganti ke pi kenari glm.5.3"); on 2026-12-25 GLM-5.3 lanes were replaced (user request, D-3231):
 # writers on pi kenari/deepseek-v4-1-flash-1214, code-reviewer and brief-reviewer on pi kenari/muse-ember-1-1,
-# doc-reviewer on claude/opus, manager on pi kenari/muse-ember-1-1, architect stays opus. Sol stays in the
+# doc-reviewer on claude/opus, manager on DeepSeek flash 1214 (D-3236), architect stays opus. Sol stays in the
 # models lists, so a stored lane or a launch can still name it;
 # then pi-b is account B and comes first, pi is account A (D-2000, D-3002; pi-b: ~/.config/anjir2/harnesses.toml).
 
@@ -85,11 +85,10 @@ lanes = [
 harness = "claude"
 model = "opus"
 # Opus joins the doc-reviewer list only; the docs are reviewed on Opus (D-1073)
-models = ["openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "kenari/muse-ember-1-1", "opus"]
-# Fallback order since SL1 (D-2624)
+models = ["openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "opus"]
+# Opus only: no fallback to Ember 1.1 (D-3231)
 lanes = [
   { harness = "claude", model = "opus" },
-  { harness = "pi", model = "kenari/muse-ember-1-1", effort = "medium" },
 ]
 
 # Corrector lanes of a blocked brief (BRIEFFIX4B). The brief-writer seat's own
