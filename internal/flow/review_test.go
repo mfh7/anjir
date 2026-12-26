@@ -122,6 +122,63 @@ func TestReviewedBlockingFixLandsWithOneFix(t *testing.T) {
 	wantStatus(t, e.led, id, "done")
 }
 
+func TestConflictingReviewVerdictGetsTheFix(t *testing.T) {
+	e := newEnv(t)
+	withOther(&e)
+	var n reviewLaunches
+	conflict := "VERDICT: blocking: parse drops the last byte\nfound a bug in parse\nVERDICT: OK"
+	e.herdr.onRun = verifyRoutes(e, e.workerReports("did the thing"), conflict, verifyOK, &n)
+	e.herdr.onPrompt = e.workerReportsAgain("fixed it")
+
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, reviewedReq())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(e.herdr.prompts) != 1 {
+		t.Fatalf("worker prompts = %d, want exactly one fix prompt", len(e.herdr.prompts))
+	}
+	if !strings.Contains(e.herdr.prompts[0], "parse drops the last byte") {
+		t.Fatalf("fix prompt lacks the findings: %q", e.herdr.prompts[0])
+	}
+	verdicts := eventLines(t, e.led, id, "verdict")
+	if len(verdicts) != 2 || verdicts[0] != "VERDICT: blocking: parse drops the last byte" {
+		t.Fatalf("verdict events = %q, want the blocking review first", verdicts)
+	}
+	if n.verify != 1 {
+		t.Fatalf("verification launches = %d, want one", n.verify)
+	}
+	wantEvents(t, e.led, id, "tier", "dispatch", "report", "test", "dispatch", "verdict",
+		"dispatch", "dispatch", "report", "test", "dispatch", "verdict", "merge")
+	if len(e.git.landed) != 1 {
+		t.Fatalf("landed = %v, want one landing", e.git.landed)
+	}
+	wantStatus(t, e.led, id, "done")
+}
+
+func TestConflictingVerificationVerdictStops(t *testing.T) {
+	e := newEnv(t)
+	withOther(&e)
+	var n reviewLaunches
+	still := "VERDICT: blocking: the fix still drops the last byte\nVERDICT: OK"
+	e.herdr.onRun = verifyRoutes(e, e.workerReports("did the thing"), blockVerdict, still, &n)
+	e.herdr.onPrompt = e.workerReportsAgain("fixed it")
+
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, reviewedReq())
+	if err == nil {
+		t.Fatal("Run: want an error when the verification report contradicts itself")
+	}
+	wantEvents(t, e.led, id, "tier", "dispatch", "report", "test", "dispatch", "verdict",
+		"dispatch", "dispatch", "report", "test", "dispatch", "verdict", "escalate")
+	esc := eventLines(t, e.led, id, "escalate")
+	if len(esc) != 1 || !strings.Contains(esc[0], "verification: VERDICT: blocking: the fix still drops the last byte") {
+		t.Fatalf("escalate = %q, want the verification reason", esc)
+	}
+	if len(e.git.landed) != 0 {
+		t.Fatalf("landed = %v, want nothing landed", e.git.landed)
+	}
+	wantStatus(t, e.led, id, "stopped")
+}
+
 func TestReviewedBlockingFixTestsFailStops(t *testing.T) {
 	e := newEnv(t)
 	withOther(&e)
@@ -305,7 +362,13 @@ func TestParseVerdict(t *testing.T) {
 	}{
 		{"ok", "fine\nVERDICT: OK", true, "VERDICT: OK"},
 		{"blocking", "bug\nVERDICT: blocking: nil deref", false, "VERDICT: blocking: nil deref"},
-		{"last wins", "VERDICT: blocking: a\nVERDICT: OK", true, "VERDICT: OK"},
+		{"blocking before OK wins", "VERDICT: blocking: a\nVERDICT: OK", false, "VERDICT: blocking: a"},
+		{"OK before blocking", "VERDICT: OK\nVERDICT: blocking: a", false, "VERDICT: blocking: a"},
+		{"last blocking wins", "VERDICT: blocking: a\nVERDICT: blocking: b\nVERDICT: OK", false, "VERDICT: blocking: b"},
+		{"lower case ok after blocking", "VERDICT: blocking: a\nVERDICT: ok", false, "VERDICT: blocking: a"},
+		{"no reason before OK", "VERDICT: blocking\nVERDICT: OK", false, ""},
+		{"other before OK", "VERDICT: OK\nVERDICT: maybe", false, ""},
+		{"two OK", "VERDICT: OK\nVERDICT: OK", true, "VERDICT: OK"},
 		{"lower case", "VERDICT: ok", false, ""},
 		{"no reason", "VERDICT: blocking:", false, ""},
 		{"absent", "no verdict here", false, ""},

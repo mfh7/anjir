@@ -476,26 +476,39 @@ func reviewerDispatchLine(label string, l Lane, pane string) string {
 	return fmt.Sprintf("%s %s pane %s", label, laneName(l.Harness, l.Model), pane)
 }
 
-// parseVerdict reads the last line of text that starts with VERDICT:. Only
-// "VERDICT: OK" and "VERDICT: blocking: <reason>" with a non-empty reason are
-// verdicts; the prefix is case-sensitive, so a lower-case verdict is not one.
-// Anything else returns false, and the caller never treats it as OK.
+// parseVerdict reads every line of text that starts with VERDICT: after
+// trimming. If any is a well-formed "VERDICT: blocking: <reason>" with a
+// non-empty reason, the verdict is blocking, on the last such line, whatever
+// the other lines say: a report that contradicts itself must never land as
+// OK. Otherwise every VERDICT: line must be exactly "VERDICT: OK", and the
+// verdict is OK on the last one. No VERDICT: line, or any other form such as a
+// lower-case verdict, an empty reason or a stray word, returns false, and the
+// caller never treats it as OK. The prefix is case-sensitive.
 func parseVerdict(text string) (verdict, bool) {
-	var line string
+	var blockLine, okLine string
+	seen, allOK := false, true
 	for l := range strings.SplitSeq(text, "\n") {
-		if t := strings.TrimSpace(l); strings.HasPrefix(t, "VERDICT:") {
-			line = t
+		t := strings.TrimSpace(l)
+		if !strings.HasPrefix(t, "VERDICT:") {
+			continue
 		}
+		seen = true
+		body := strings.TrimSpace(strings.TrimPrefix(t, "VERDICT:"))
+		if body == "OK" {
+			okLine = t
+			continue
+		}
+		if reason, ok := strings.CutPrefix(body, "blocking:"); ok && strings.TrimSpace(reason) != "" {
+			blockLine = t
+			continue
+		}
+		allOK = false
 	}
-	if line == "" {
-		return verdict{}, false
+	if blockLine != "" {
+		return verdict{line: blockLine, text: text}, true
 	}
-	body := strings.TrimSpace(strings.TrimPrefix(line, "VERDICT:"))
-	if body == "OK" {
-		return verdict{ok: true, line: line, text: text}, true
-	}
-	if reason, ok := strings.CutPrefix(body, "blocking:"); ok && strings.TrimSpace(reason) != "" {
-		return verdict{line: line, text: text}, true
+	if seen && allOK && okLine != "" {
+		return verdict{ok: true, line: okLine, text: text}, true
 	}
 	return verdict{}, false
 }
