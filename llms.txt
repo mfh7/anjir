@@ -1,0 +1,21 @@
+# anjir2
+
+> anjir2 runs coding agents (Claude Code, pi, opencode, codex, omp) in herdr panes, for any git repository. One agent
+> writes a change, the project's own test command checks it, and an agent on another model can review it. By default
+> a change that passes lands as one squash commit.
+
+anjir2 is one Go binary for macOS and Linux. Every link below leads to a plain Markdown page.
+
+## Documentation
+
+- [README](https://raw.githubusercontent.com/mfh7/anjir/main/README.md): what anjir2 is, how to install it, and a first run
+- [Usage reference](https://raw.githubusercontent.com/mfh7/anjir/main/docs/usage.md): the command reference, with quota, land modes, user rules, the watchdog, the board and the read-only API
+- [Seats](https://raw.githubusercontent.com/mfh7/anjir/main/docs/seats.md): the roles of a run, and how to choose the agent tool and model of each
+- [herdr](https://raw.githubusercontent.com/mfh7/anjir/main/docs/herdr.md): running anjir2 inside herdr
+
+## Optional
+
+- [Design](https://raw.githubusercontent.com/mfh7/anjir/main/docs/design.md): how anjir2 works inside and why
+- [Changelog](https://raw.githubusercontent.com/mfh7/anjir/main/CHANGELOG.md): what changed in each release
+- [Security](https://raw.githubusercontent.com/mfh7/anjir/main/SECURITY.md): how to report a vulnerability, and how anjir2 uses login tokens
+- [Rules for agents that change anjir2](https://raw.githubusercontent.com/mfh7/anjir/main/AGENTS.md): package layout, style and working rules

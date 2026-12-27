@@ -96,6 +96,7 @@ they are not refused.
 - [docs/design.md](docs/design.md): the design and the reasons behind it.
 - [CHANGELOG.md](CHANGELOG.md): release notes.
 - [SECURITY.md](SECURITY.md): how to report a vulnerability, how anjir2 uses the login tokens of the agent tools, and what its local API exposes.
+- [llms.txt](https://raw.githubusercontent.com/mfh7/anjir/main/llms.txt): a short index of links to this README, the documents above and AGENTS.md, for AI agents.
 
 ## Limits
 
