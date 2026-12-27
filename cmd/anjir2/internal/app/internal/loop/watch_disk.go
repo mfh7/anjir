@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/diskclaim"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 )
 
@@ -55,6 +56,9 @@ type DiskGuard struct {
 	Free  func(path string) (uint64, error)
 	Paths []string
 	Limit uint64
+	// Claims is the shared record of the volumes watched. Nil keeps the marks
+	// of this repository's ledger only.
+	Claims DiskClaims
 }
 
 // SettingStore keeps the disk episode in the ledger. *ledger.Ledger satisfies it.
@@ -102,6 +106,11 @@ func (l *Loop) checkDisk(ctx context.Context, now time.Time, runs []watchdog.Run
 	if err != nil {
 		return fmt.Errorf("disk: %s %q: %w", diskLowSinceKey, since, err)
 	}
+	if l.Disk.Claims != nil {
+		if err := l.Disk.Claims.Seen(diskPaths(low), now); err != nil {
+			l.addWarning(fmt.Sprintf("disk claim seen: %v", err))
+		}
+	}
 	if err := l.diskNotice(ctx, now, low); err != nil {
 		return err
 	}
@@ -118,10 +127,14 @@ func (l *Loop) diskNotice(ctx context.Context, now time.Time, low []lowPath) err
 		return nil
 	}
 	text := DiskNoticePrefix + describeLow(low, l.Disk.Limit, now) + "; anjir2 run refuses new tasks until space is free (min_free_disk_gb)"
-	if err := l.Notify.Notify(ctx, l.Manager, text); err != nil {
+	mark, err := l.diskLine(ctx, diskclaim.KindNotice, low, now, text)
+	if err != nil {
 		return fmt.Errorf("disk notice: %w", err)
 	}
-	return l.Settings.SetSetting(diskNoticedKey, "yes")
+	if mark == "" {
+		return nil
+	}
+	return l.Settings.SetSetting(diskNoticedKey, mark)
 }
 
 // diskEscalate writes the one escalate of the episode once it has lasted
@@ -154,10 +167,14 @@ func (l *Loop) diskEscalate(ctx context.Context, now time.Time, lasted time.Dura
 		return nil
 	}
 	text := diskNeedsYouHead + reason + " (free space, or lower min_free_disk_gb in .anjir2/project.toml)"
-	if err := l.Notify.Notify(ctx, l.Manager, text); err != nil {
+	mark, err := l.diskLine(ctx, diskclaim.KindEscalate, low, now, text)
+	if err != nil {
 		return fmt.Errorf("disk escalate notice: %w", err)
 	}
-	return l.Settings.SetSetting(diskEscalateNoticeKey, "yes")
+	if mark == "" {
+		return nil
+	}
+	return l.Settings.SetSetting(diskEscalateNoticeKey, mark)
 }
 
 // clearDisk ends the episode: every mark goes back to unset.

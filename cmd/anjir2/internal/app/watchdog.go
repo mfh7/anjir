@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/architect"
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/diskclaim"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/refresher"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
@@ -202,6 +203,14 @@ func (a *App) watchdogLoop(l *ledger.Ledger, repo string, p config.Project, opts
 	// manager pane tail, and the seat api-error hold and wake mark read from
 	// the ledger on every tick.
 	observer.WithStopWake(time.Duration(p.ManagerWakeAfterMinutes)*time.Minute, p.ManagerWakeRetries)
+	// The shared low-disk record of this volume: one notice and one needs-you
+	// line per episode across every repository's watchdog. A home directory
+	// that cannot be read leaves claims nil, so no typed nil pointer lands in
+	// the interface.
+	var claims loop.DiskClaims
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		claims = diskclaim.New(filepath.Join(home, ".anjir2", "disk-low"), repo)
+	}
 	lp := &loop.Loop{
 		Observer:   observer,
 		Evaluate:   watchdog.Evaluate,
@@ -210,7 +219,7 @@ func (a *App) watchdogLoop(l *ledger.Ledger, repo string, p config.Project, opts
 		Interval:   opts.Interval,
 		StallAfter: stall,
 		Heartbeat:  loop.NewHeartbeatSetting(l),
-		Disk:       loop.DiskGuard{Free: freeBytes, Paths: []string{p.WorktreesDir, os.TempDir()}, Limit: floorBytes(p)},
+		Disk:       loop.DiskGuard{Free: freeBytes, Paths: []string{p.WorktreesDir, os.TempDir()}, Limit: floorBytes(p), Claims: claims},
 		Settings:   l,
 		Events:     client,
 		Notify:     client,
