@@ -11,16 +11,15 @@ import (
 // laneQuota returns the fresh quota read the flow uses to clear a stored
 // provider block, or nil when no reader is configured: a stored block then
 // holds for its TTL. Only a readable lane clears a block; an empty, unreadable
-// or unchecked lane leaves it in place. Nothing is printed: the round's lane
-// event is the record.
+// or unchecked lane and a stale reading leave it in place: the launch's memo
+// and a stale reading can both be older than the block.
 func (a *App) laneQuota(p config.Project) func(context.Context, flow.Lane) (int, bool) {
-	r := a.quotaReader(p)
-	if r == nil {
+	if a.quotaReader(p) == nil {
 		return nil
 	}
 	return func(ctx context.Context, l flow.Lane) (int, bool) {
-		verdict, reading, _ := quota.Judge(ctx, r, l)
-		if verdict != quota.Readable {
+		verdict, reading, _ := quota.Judge(ctx, a.freshReader(p, ""), l)
+		if verdict != quota.Readable || reading.Stale {
 			return 0, false
 		}
 		return reading.Percent, true

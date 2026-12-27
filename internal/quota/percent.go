@@ -45,7 +45,7 @@ func Left(lines []Line) (Reading, bool, error) {
 	if percent > 100 {
 		percent = 100
 	}
-	r := Reading{Percent: percent}
+	r := Reading{Percent: percent, Stale: stale}
 	if !lines[best].Resets.IsZero() {
 		r.Reset = lines[best].Resets
 		r.HasReset = true

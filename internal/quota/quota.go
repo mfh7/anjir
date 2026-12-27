@@ -39,6 +39,8 @@ type Reading struct {
 	Percent  int
 	Reset    time.Time
 	HasReset bool
+	// Stale marks a percent from an old local record instead of the provider.
+	Stale bool
 }
 
 // resetPrefix marks the optional output line that carries the reset time.

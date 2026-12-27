@@ -185,13 +185,13 @@ func TestStageQuotaReadsFresh(t *testing.T) {
 	}
 	readAt := time.Date(2026, 11, 22, 4, 0, 0, 0, time.UTC)
 	var stderr bytes.Buffer
-	used, fetches := 20, 0
+	used, fetches, source := 20, 0, "api"
 	b := builtinFor(home, quota.Settings{}, &stderr)
 	b.Now = func() time.Time { return readAt }
 	b.Fetchers = map[string]quota.Fetcher{"openai": func(context.Context, quota.Credential) ([]quota.Line, error) {
 		fetches++
 		return []quota.Line{
-			{Lane: "openai", Window: "5h", UsedPct: float64(used), HasUsedPct: true, ReadAt: readAt, Resets: readAt.Add(time.Hour), Source: "api"},
+			{Lane: "openai", Window: "5h", UsedPct: float64(used), HasUsedPct: true, ReadAt: readAt, Resets: readAt.Add(time.Hour), Source: source},
 		}, nil
 	}}
 	d := &defaultQuota{home: home, stderr: &stderr}
@@ -242,6 +242,21 @@ func TestStageQuotaReadsFresh(t *testing.T) {
 	}
 	if fetches != 3 {
 		t.Fatalf("fetches = %d after the verification check, want 3", fetches)
+	}
+
+	// The memoized 80 percent and a rollout can both predate a stored provider
+	// block, so neither may clear it.
+	laneQuota := a.laneQuota(config.Project{})
+	for _, c := range []struct {
+		used    int
+		source  string
+		percent int
+		ok      bool
+	}{{100, "api", 0, false}, {40, "api", 60, true}, {40, "rollout", 0, false}} {
+		used, source = c.used, c.source
+		if percent, ok := laneQuota(ctx, lane); percent != c.percent || ok != c.ok {
+			t.Errorf("lane quota at %d used from %s = %d, %v; want %d, %v", c.used, c.source, percent, ok, c.percent, c.ok)
+		}
 	}
 }
 
