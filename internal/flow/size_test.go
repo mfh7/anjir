@@ -3,8 +3,10 @@ package flow
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // sizeOneShot is a one-shot request whose run lands the work: the counting
@@ -298,5 +300,111 @@ func TestSizeOverCapKeptByDecision(t *testing.T) {
 	}
 	if found != 1 {
 		t.Fatalf("dispatch lines = %q, want the kept line once", lines)
+	}
+}
+
+// TestSizeStopNamesNoReviewerLane: a reviewed task over its ticket cap says in
+// the size stop when no reviewer lane's cap covers the change, whole or split,
+// so the size yes alone would stop the task again at the review.
+func TestSizeStopNamesNoReviewerLane(t *testing.T) {
+	const tail = "; name one that does in the same continue, with --reviewer-harness, --reviewer-model and --decision"
+	cases := []struct {
+		name    string
+		files   map[string]int
+		exclude []string
+		caps    map[string]int
+		alts    []Lane
+		setup   func(*Request)
+		want    string
+	}{
+		{
+			name:  "whole and split both over the cap",
+			files: map[string]int{"a.go": 8, "a_test.go": 31},
+			want: "; that yes alone is not enough: no reviewer lane fits 39 changed lines; " +
+				"no split: the larger part has 31 changed lines and no free lane's cap covers it" + tail,
+		},
+		{
+			name:  "no test file matches the globs",
+			files: map[string]int{"a.go": 39},
+			want: "; that yes alone is not enough: no reviewer lane fits 39 changed lines; " +
+				"no split: no changed file matches the test globs" + tail,
+		},
+		{
+			name:    "excluded path counts for the lane",
+			files:   map[string]int{"a.go": 15, "gen/x.go": 20},
+			exclude: []string{"gen/**"},
+			want:    "no reviewer lane fits 35 changed lines",
+		},
+		{
+			name:  "the whole change fits",
+			files: map[string]int{"a.go": 8, "a_test.go": 22},
+		},
+		{
+			name:  "a split fits",
+			files: map[string]int{"a.go": 8, "a_test.go": 30},
+		},
+		{
+			name:  "alternative lane has no cap",
+			files: map[string]int{"a.go": 39},
+			alts:  []Lane{laneB},
+		},
+		{
+			name:  "no caps",
+			files: map[string]int{"a.go": 39},
+			caps:  map[string]int{},
+		},
+		{
+			name:  "over cap waiver set",
+			files: map[string]int{"a.go": 39},
+			setup: func(r *Request) { r.ReviewerOverCap = "D-9" },
+		},
+		{
+			name:  "one-shot tier",
+			files: map[string]int{"a.go": 39},
+			setup: func(r *Request) { r.Tier = TierOneShot },
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			bl := &blockLanes{}
+			e := blockEnv(t, bl)
+			e.project.Size.MaxChangedLines = 10
+			e.project.Size.Exclude = c.exclude
+			caps := c.caps
+			if caps == nil {
+				caps = map[string]int{"m-a": 30}
+			}
+			withCaps(&e, caps)
+			e.git.linesByFile = c.files
+			req := blockReq(c.alts...)
+			if c.setup != nil {
+				c.setup(&req)
+			}
+
+			id, err := Run(context.Background(), e.deps, e.repo, e.project, req)
+			if err == nil || !strings.Contains(err.Error(), sizePrefix) {
+				t.Fatalf("Run error = %v, want the size stop", err)
+			}
+			wantStatus(t, e.led, id, "stopped")
+			wantCause(t, e.led, id, causeUnset)
+			esc := eventLines(t, e.led, id, "escalate")
+			note := "; worktree kept at " + filepath.Join(e.project.WorktreesDir, id)
+			if len(esc) != 1 || !strings.HasPrefix(esc[0], sizePrefix) || !strings.HasSuffix(esc[0], note) {
+				t.Fatalf("escalate = %q, want one size stop ending in %q", esc, note)
+			}
+			reason, _ := strings.CutSuffix(esc[0], note)
+			if n := utf8.RuneCountInString(reason); n > 700 {
+				t.Fatalf("reason has %d runes, want at most 700: %q", n, reason)
+			}
+			if c.want == "" {
+				if strings.Contains(esc[0], "no reviewer lane fits") {
+					t.Fatalf("escalate = %q, want no reviewer-lane part", esc[0])
+				}
+				return
+			}
+			if !strings.Contains(esc[0], c.want) {
+				t.Fatalf("escalate = %q, want it to contain %q", esc[0], c.want)
+			}
+		})
 	}
 }

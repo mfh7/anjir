@@ -3,6 +3,7 @@ package flow
 import (
 	"context"
 	"fmt"
+	"time"
 )
 
 // sizePrefix opens the stop line of a ticket over its [size] cap.
@@ -76,10 +77,41 @@ func (t *taskState) sizeCheck(ctx context.Context, d Deps) error {
 		}
 		// The cause is the flow's own verdict: unset, and the worktree and
 		// branch are kept for the split.
-		return t.fail(ctx, d, fmt.Sprintf("%s%d changed lines (code and tests) over the ticket cap %d: %d in test files, %d in other files; split the ticket by testable behaviour, or if it cannot be split, get a yes to a decision whose question starts with \"size: continue %s:\" and run anjir2 continue %s --size-ok D-n",
-			sizePrefix, total, limit, testLines, total-testLines, t.id, t.id), nil)
+		return t.fail(ctx, d, fmt.Sprintf("%s%d changed lines (code and tests) over the ticket cap %d: %d in test files, %d in other files; split the ticket by testable behaviour, or if it cannot be split, get a yes to a decision whose question starts with \"size: continue %s:\" and run anjir2 continue %s --size-ok D-n%s",
+			sizePrefix, total, limit, testLines, total-testLines, t.id, t.id, t.noLanePart(files)), nil)
 	}
 	return nil
+}
+
+// noLanePart says, for the size stop of a reviewed task, that no reviewer
+// lane's cap covers the diff, whole or split into its code and test files, so
+// the size yes alone would stop the task again at the review. It is "" on
+// another tier, when no cap is weighed and when a lane fits. It counts every
+// changed path, [size] exclude included, as the lane pick does, and weighs the
+// caps only: a lane that is off or blocked now may be free when the task goes
+// on. It names no caps, because the ledger cuts a long event line at its end,
+// where the worktree note stands.
+func (t *taskState) noLanePart(files map[string]int) string {
+	caps := t.p.ModelCaps()
+	if t.req.tier() != TierReviewed || len(caps) == 0 || t.req.ReviewerOverCap != "" {
+		return ""
+	}
+	changed := 0
+	for _, lines := range files {
+		changed += lines
+	}
+	if _, _, ok := pickReviewLane(t.req.Reviewer, t.req.ReviewerAlts, caps, changed, "", nil, time.Time{}); ok {
+		return ""
+	}
+	a, b, why := planSplit(files, t.p.TestFileGlobs())
+	if why == "" {
+		var ok bool
+		if _, why, ok = fitSplit(t.req.Reviewer, t.req.ReviewerAlts, caps, nil, time.Time{}, nil, a, b); ok {
+			return ""
+		}
+	}
+	return fmt.Sprintf("; that yes alone is not enough: no reviewer lane fits %d changed lines%s; name one that does in the same continue, with --reviewer-harness, --reviewer-model and --decision",
+		changed, noSplitPart(why))
 }
 
 // measuredLinesByFile counts the changed lines of each path the size check
