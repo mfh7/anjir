@@ -108,6 +108,11 @@ var dependencyLevels = map[string]int{
 	// all at level 1, so the lowest level above them is 2; it stays below
 	// watchdog/loop (4), which wires it, and must not import loop.
 	"cmd/anjir2/internal/app/internal/loop/internal/seat": 2,
+	// diskclaim keeps the shared low-disk record of a volume: one file per
+	// volume naming the repository that sent the notice and the escalate. It
+	// imports internal/disk (level 1) and the standard library only, so it sits
+	// at level 2, below loop (4) and app (5), which wire it.
+	"cmd/anjir2/internal/app/internal/diskclaim": 2,
 
 	// architect feeds the events of a run to the architect pane and watches it.
 	"cmd/anjir2/internal/app/internal/architect": 3,
