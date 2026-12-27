@@ -747,6 +747,14 @@ With `architect_ok = true` under `[size]`, the architect can also give that answ
 the user or a delegate needs lettered options (see [Architect pane](#architect-pane)).
 An unanswered or used decision is an error.
 
+anjir2 also counts the real change once the writer is done, and stops the task when it is over the limit without such a
+yes. A reviewer model can have its own limit (`max_changed_lines` under `[models."<model>"]`). For a reviewed task,
+when no reviewer lane's cap covers the change, neither whole nor split into code and test files, or when it cannot be
+split that way (a lane with no cap takes any size; `--reviewer-over-cap` turns this part off), the size stop adds
+`that yes alone is not enough`: next to `--size-ok D-n`, the same `anjir2 continue` must name a reviewer that can take
+the change, with `--reviewer-harness`, `--reviewer-model` and `--decision D-n`. That `--decision` may be the size
+decision itself, when its answer is a yes and names the reviewer.
+
 ## Quota
 
 For a launch, the project's `quota_cmd` takes precedence; otherwise anjir2 uses
@@ -1899,7 +1907,7 @@ directory you run the command in, not from the repository, so the refusal can na
 `anjir2 gc` lists.
 A running watchdog sends the manager one notice per low episode,
 and one escalate when the episode has lasted as long as `stall_after_minutes`. Every low-disk line names the time the
-space was measured. For each volume, one watchdog sends that notice and one the later needs-you line for all
+space was measured. For each volume, one watchdog sends that notice and one the later reminder for all
 repositories of the user, so the other managers get none of their own. `anjir2 resume` runs the same check
 first. Once an episode has started, a path counts as low until its free space is at least the floor plus 1 GiB, so an
 escalate can show 5.4 GiB free against a floor of 5.
@@ -2274,7 +2282,7 @@ Across refreshes, they are kept until a person has written something in the sess
 several refreshes, each new session gets them again, the older ones first; a `/clear`, a line anjir2 types and a
 message of another session are not a person's input. At most 6000 bytes are stored: the older reports are left out
 first, and the text then starts with a line such as `(2 older reports left out)` (for one report it says `report`);
-when the newest report alone does not fit, it is cut after whole runes and ends with `[cut]`.
+when the newest report alone does not fit, it is cut short and ends with `[cut]`.
 
 Refresh is on by default, but it sends no wrap request until the SessionStart hook is in place. To switch it on:
 

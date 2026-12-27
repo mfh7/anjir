@@ -263,40 +263,49 @@ stored in the first repository only (`HandoffWriteHome`, `cmd/anjir2/internal/ap
 
 The SessionStart hook `anjir2 event session-start` prints the seat context only in the seat's pane, the pane equal to
 `manager.pane` or `architect.pane`. The pane is the one herdr says carries the hook's session id, and `HERDR_PANE_ID`
-only when herdr cannot say. The text holds, in this order: the stored unanswered reports of the manager first, between
-two marker lines, before everything else the hook writes except the first line of a long text; the user rules with
-their notices; the header `anjir2 context refresh for the <seat> seat (<source>)`; the user language line (manager);
-the GOAL line when a goal is active (`GOAL G-1 (active): <target> (D-7, only the user changes it; check: <check>)`;
-when the ledger or the goal cannot be read, `GOAL: not readable: <error>`); the decisions (or `DECISIONS: none
-recorded`); `Decisions win over the handoff.`; the handoff (or `HANDOFF: none stored`); the open tickets (every ticket
-that is not done or closed, stopped ones first, at most 50, titles cut to 80 runes; or `OPEN TICKETS: none`); and `Your
-skill: anjir2-<seat>. Continue from the handoff above.` with the seat's duties. The block without the reports and the
-user rules is kept to 16 KiB unless the handoff alone is larger: the handoff is never cut, the decisions get at most
-half of the room left after the fixed parts, and the tickets get the rest. Over 10,000 bytes Claude Code shows the
-session only the start of a hook's plain text and saves the whole of it to a file; the hook's text then starts with the
-line `anjir2: this text is longer than 10,000 characters, so Claude Code may show you only its start. If it ends early
-here, read the whole saved file before anything else: the handoff is in it.` For source `clear` only it then records
-`refresh.<seat>.confirmed`. In any other pane, outside a repository or without a ledger file it prints nothing and creates
-nothing; it always exits 0. `anjir2 install claude --print-hooks` prints three groups and writes nothing: SessionStart
-(matcher `clear|compact|startup|resume`, command `<exe> event session-start`), PreToolUse (matcher
-`AskUserQuestion|Edit|Write|MultiEdit|NotebookEdit`, command `<exe> event pre-tool-use`) and UserPromptSubmit (no
-matcher, command `<exe> event user-prompt`), with the executable path shell-quoted. `anjir2 install claude` offers the
-groups after the plugin offers (skipped with `--dest` and `--print-hooks`): at a terminal it shows the groups still
-missing and the target `settings.json`, prints one `it runs ...` line per missing hook and asks one `[y/N]` question
-that names only those hooks; there is no choice per hook. On `y` it appends each missing group to its own list
-(`hooks.SessionStart`, `hooks.PreToolUse`, `hooks.UserPromptSubmit`) in one read and one atomic write (a guard group of
-an earlier version, with the matcher `AskUserQuestion` alone, gets the new matcher in place), keeps every other key with
-an equal JSON value, keeps the file's mode (a new file gets 0600) and follows a symlink. A file that is not JSON or
-whose top level is null or not an object is refused. On no, an empty answer, EOF, no terminal, `--dry-run` or a failed
-merge it leaves `settings.json` unchanged and prints the snippet to add by hand (when the executable cannot be found, it
-names `--print-hooks` instead); the skills written before the offer stay written. A hook already present is left out of
-the snippet and the question; only when all three are present does install print
-`hook: claude: already in <file>: skipped`. The three detectors read `<claudeHome>/settings.json` read-only.
-`install.HasSessionStartHook` and `install.HasUserPromptHook` are true when a command under their event contains
-`event session-start` or `event user-prompt`; matcher and type are ignored. `install.HasPreToolUseGuard` counts a group
-only when its matcher is absent, empty, `*` or exactly the one above and it holds a hook of type `command` whose command
-contains `event pre-tool-use`; a regex matcher such as `Ask.*` and the earlier matcher `AskUserQuestion` count as
-absent.
+only when herdr cannot say. The text holds these parts, in this order:
+
+1. The stored unanswered reports, between two marker lines: only for the manager, after a `/clear`, when reports are
+   stored that no earlier start has shown. Only the first line of a long text (below) stands before them.
+2. The user rules that apply to the seat and notices about the rules files, when there are any.
+3. The header `anjir2 context refresh for the <seat> seat (<source>)`.
+4. The user language line: only for the manager, when `[language] user` is set.
+5. The GOAL line, when a goal is active: `GOAL G-1 (active): <target> (D-7, only the user changes it; check: <check>)`.
+   When the ledger or the goal cannot be read, it is `GOAL: not readable: <error>`.
+6. The decisions, or `DECISIONS: none recorded`.
+7. `Decisions win over the handoff.`
+8. The handoff, or `HANDOFF: none stored`.
+9. The open tickets: every ticket that is not done or closed, stopped ones first, at most 50, titles cut to 80 runes; or
+   `OPEN TICKETS: none`.
+10. `Your skill: anjir2-<seat>. Continue from the handoff above.`, where `<seat>` is the seat the project puts in the
+    manager or architect role, and then that seat's duties, if it has any. For the manager, the rule that every code
+    change goes through `anjir2 run` always follows.
+
+The block without the reports and the user rules is kept to 16 KiB unless the handoff alone is larger: the handoff is
+never cut, the decisions get at most half of the room left after the fixed parts, and the tickets get the rest. Over
+10,000 bytes Claude Code shows the session only the start of a hook's plain text and saves the whole of it to a file;
+the hook's text then starts with the line `anjir2: this text is longer than 10,000 characters, so Claude Code may show
+you only its start. If it ends early here, read the whole saved file before anything else: the handoff is in it.` For
+source `clear` only it then records `refresh.<seat>.confirmed`. In any other pane, outside a repository or without a
+ledger file it prints nothing and creates nothing; it always exits 0. `anjir2 install claude --print-hooks` prints three
+groups and writes nothing: SessionStart (matcher `clear|compact|startup|resume`, command `<exe> event session-start`),
+PreToolUse (matcher `AskUserQuestion|Edit|Write|MultiEdit|NotebookEdit`, command `<exe> event pre-tool-use`) and
+UserPromptSubmit (no matcher, command `<exe> event user-prompt`), with the executable path shell-quoted. `anjir2 install
+claude` offers the groups after the plugin offers (skipped with `--dest` and `--print-hooks`): at a terminal it shows
+the groups still missing and the target `settings.json`, prints one `it runs ...` line per missing hook and asks one
+`[y/N]` question that names only those hooks; there is no choice per hook. On `y` it appends each missing group to its
+own list (`hooks.SessionStart`, `hooks.PreToolUse`, `hooks.UserPromptSubmit`) in one read and one atomic write (a guard
+group of an earlier version, with the matcher `AskUserQuestion` alone, gets the new matcher in place), keeps every other
+key with an equal JSON value, keeps the file's mode (a new file gets 0600) and follows a symlink. A file that is not
+JSON or whose top level is null or not an object is refused. On no, an empty answer, EOF, no terminal, `--dry-run` or a
+failed merge it leaves `settings.json` unchanged and prints the snippet to add by hand (when the executable cannot be
+found, it names `--print-hooks` instead); the skills written before the offer stay written. A hook already present is
+left out of the snippet and the question; only when all three are present does install print `hook: claude: already in
+<file>: skipped`. The three detectors read `<claudeHome>/settings.json` read-only. `install.HasSessionStartHook` and
+`install.HasUserPromptHook` are true when a command under their event contains `event session-start` or `event
+user-prompt`; matcher and type are ignored. `install.HasPreToolUseGuard` counts a group only when its matcher is absent,
+empty, `*` or exactly the one above and it holds a hook of type `command` whose command contains `event pre-tool-use`; a
+regex matcher such as `Ask.*` and the earlier matcher `AskUserQuestion` count as absent.
 
 **The two other hook commands (as built).** `anjir2 event pre-tool-use` reads the PreToolUse hook JSON. It denies the
 tool `AskUserQuestion` in the manager and architect seats, and only while something runs: a task that is open, working
@@ -513,7 +522,7 @@ calls `App.Show` to `view.RunWithDetail`, so `cmd/anjir2/internal/view` does not
 packages never import higher ones). `view.Run` and `view.RunWith` pass no function, so Enter does nothing there.
 
 The board is four packages (structure S1 and S2, architect decision D-5), with the same frames and keys as before.
-`cmd/anjir2/internal/view/internal/term` holds the raw mode, the key parser (`term.ReadKeys`) and the terminal size, and
+`cmd/anjir2/internal/term` holds the raw mode, the key parser (`term.ReadKeys`) and the terminal size, and
 imports nothing of this module. `internal/board` keeps the model: the snapshot read from the ledger (`Load`,
 `LoadWith`), the stages, the status, the team and the liveness of the watchdog. `cmd/anjir2/internal/view/internal/draw`
 holds the frames and the detail state, and `cmd/anjir2/internal/view` holds the live loop (`view.Run`, `view.RunWith`,
@@ -747,6 +756,10 @@ After the writer, once the test and scope gate passes and before the first revie
 for a one-shot, before landing), the flow counts the real diff (`internal/flow/size.go`,
 `internal/flow/task.go`, `internal/flow/continue.go`). Over the cap, it stops with
 `size: N changed lines (code and tests) over the ticket cap M: T in test files, O in other files; split the ticket by testable behaviour, or if it cannot be split, get a yes to a decision whose question starts with "size: continue T-n:" and run anjir2 continue T-n --size-ok D-n`.
+For a reviewed task the line goes on when no reviewer lane's cap covers the change, neither whole nor split into code
+and test files, or when it cannot be split that way (`noLanePart`; not with `--reviewer-over-cap`). It then says that
+the size yes alone is not enough and asks to name a lane that fits in the same `anjir2 continue`, with
+`--reviewer-harness`, `--reviewer-model` and `--decision`, beside `--size-ok`.
 The stop leaves the cause unset and keeps the worktree for the split. A one-shot continued
 from its `tested` checkpoint is counted too. The flow does not count again after a review
 verdict. A failed or timed-out count is an outside stop; continuing retries the count.

@@ -32,8 +32,10 @@ git push origin vX.Y.Z
 
 **5. Run goreleaser (maintainer)**  
 ```bash
-goreleaser release --clean
+GORELEASER_CURRENT_TAG=vX.Y.Z goreleaser release --clean
 ```
+The variable names the tag to release: with another tag, such as a release candidate, on the same commit, goreleaser could take that one.
+
 The `.goreleaser.yaml` creates a DRAFT release with four archives and `checksums.txt`.
 
 **6. Check and publish the draft (maintainer)**  
@@ -48,7 +50,7 @@ scripts/install.sh --version X.Y.Z --dir /tmp/test-install
 ## Not yet done
 
 - **Homebrew tap**: No tap repository exists.
-- **Linux/VPS run with herdr**: Not tested in production. The install script needs no token, so this test runs after the repository is public. It runs first against the prerelease tag `v2.0.0-rc.1`, and then against `v2.0.0`. Until CI runs on GitHub, the local checks (gofmt, `go vet`, `go test`) on the release commit are the evidence.
+- **Linux**: CI runs the checks on Linux and macOS. The maintainer installed 2.1.0, 2.1.1 and 2.1.2 on a Linux machine and tried basic commands. Not tried there yet: a real project with Claude Code as the agent, and WSL.
 
 ## Notes
 
