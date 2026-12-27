@@ -60,12 +60,67 @@ func TestUnansweredReportsTexts(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := UnansweredReports(writeTranscript(t, tc.lines...))
+			got, _, err := UnansweredReports(writeTranscript(t, tc.lines...))
 			if err != nil {
 				t.Fatalf("UnansweredReports: %v", err)
 			}
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("UnansweredReports = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestUnansweredReportsPersonFlag(t *testing.T) {
+	tests := []struct {
+		name   string
+		lines  []string
+		want   []string
+		person bool
+	}{
+		{
+			"only a /clear record empties the list and sets no flag",
+			[]string{report("before"), textPrompt("<command-name>/clear</command-name>", ""), report("after")},
+			[]string{"after"},
+			false,
+		},
+		{
+			"/clear with typed and peer lines sets no flag",
+			[]string{
+				report("before"),
+				textPrompt("<command-name>/clear</command-name>", ""),
+				textPrompt("anjir2: typed line", ""),
+				textPrompt("peer message", `"turnOrigin":"peer",`),
+				textPrompt("note", `"turnOrigin":"task_notification",`),
+				report("after"),
+			},
+			[]string{"after"},
+			false,
+		},
+		{
+			"typed prompt sets the flag",
+			[]string{report("before"), textPrompt("hello there", ""), report("after")},
+			[]string{"after"},
+			true,
+		},
+		{
+			"another slash command sets the flag",
+			[]string{report("before"), textPrompt("<command-name>/compact</command-name>", ""), report("after")},
+			[]string{"after"},
+			true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, person, err := UnansweredReports(writeTranscript(t, tc.lines...))
+			if err != nil {
+				t.Fatalf("UnansweredReports: %v", err)
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("UnansweredReports = %q, want %q", got, tc.want)
+			}
+			if person != tc.person {
+				t.Fatalf("UnansweredReports person = %v, want %v", person, tc.person)
 			}
 		})
 	}
@@ -92,7 +147,7 @@ func TestUnansweredReportsPerson(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			path := writeTranscript(t, report("before"), tc.prompt, report("after"))
-			got, err := UnansweredReports(path)
+			got, _, err := UnansweredReports(path)
 			if err != nil {
 				t.Fatalf("UnansweredReports: %v", err)
 			}
@@ -109,14 +164,14 @@ func TestUnansweredReportsPerson(t *testing.T) {
 
 func TestUnansweredReportsErrors(t *testing.T) {
 	t.Run("missing file is ErrNoTranscript", func(t *testing.T) {
-		_, err := UnansweredReports(filepath.Join(t.TempDir(), "none.jsonl"))
+		_, _, err := UnansweredReports(filepath.Join(t.TempDir(), "none.jsonl"))
 		if !errors.Is(err, ErrNoTranscript) {
 			t.Fatalf("UnansweredReports err = %v, want ErrNoTranscript", err)
 		}
 	})
 	t.Run("full line that is not JSON is ErrUnreadable", func(t *testing.T) {
 		path := writeTranscript(t, report("ok"), "{not json", report("after"))
-		if _, err := UnansweredReports(path); !errors.Is(err, ErrUnreadable) {
+		if _, _, err := UnansweredReports(path); !errors.Is(err, ErrUnreadable) {
 			t.Fatalf("UnansweredReports err = %v, want ErrUnreadable", err)
 		}
 	})
@@ -126,7 +181,7 @@ func TestUnansweredReportsErrors(t *testing.T) {
 		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 			t.Fatalf("write: %v", err)
 		}
-		got, err := UnansweredReports(path)
+		got, _, err := UnansweredReports(path)
 		if err != nil {
 			t.Fatalf("UnansweredReports: %v", err)
 		}
@@ -139,7 +194,7 @@ func TestUnansweredReportsErrors(t *testing.T) {
 		if err := os.WriteFile(path, nil, 0o644); err != nil {
 			t.Fatalf("write: %v", err)
 		}
-		got, err := UnansweredReports(path)
+		got, _, err := UnansweredReports(path)
 		if err != nil {
 			t.Fatalf("UnansweredReports: %v", err)
 		}

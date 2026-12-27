@@ -9,7 +9,8 @@ import (
 const wrapPrefix = "anjir2: your context is at "
 
 // UnansweredReports returns the finished assistant texts of the transcript at
-// path that a person has not answered yet, in the order they were written.
+// path that a person has not answered yet, in the order they were written, and
+// whether the transcript holds input of a person at all.
 //
 // A finished text is an assistant record, not a sidechain and not an API error,
 // whose message has stop_reason "end_turn" and whose text blocks are not all
@@ -21,7 +22,9 @@ const wrapPrefix = "anjir2: your context is at "
 // whose turnOrigin is neither "peer" nor "task_notification", and whose text,
 // after one leading "[name] " tag is stripped, starts with none of "anjir2: ",
 // "<local-command-" and "<command-name>/goal<". Input of a person empties the
-// list, so only texts written after it are returned.
+// list, so only texts written after it are returned. It sets the flag, except
+// when its stripped text starts with "<command-name>/clear<", because every
+// cleared session begins with one, also when anjir2 typed the /clear.
 //
 // A wrap request (a prompt whose text starts with "anjir2: your context is at ")
 // holds a mark while it is set: finished texts are not added. The mark ends at
@@ -29,8 +32,9 @@ const wrapPrefix = "anjir2: your context is at "
 // turnOrigin is "peer".
 //
 // The errors are those of eachRecord. An empty result is nil and no error.
-func UnansweredReports(path string) ([]string, error) {
+func UnansweredReports(path string) ([]string, bool, error) {
 	var out []string
+	person := false
 	wrapping := false
 	err := eachRecord(path, func(data []byte) {
 		var top map[string]json.RawMessage
@@ -50,6 +54,9 @@ func UnansweredReports(path string) ([]string, error) {
 				wrapping = false
 				if isPersonPrompt(top, text) {
 					out = nil
+					if !strings.HasPrefix(text, "<command-name>/clear<") {
+						person = true
+					}
 				}
 			}
 		}
@@ -60,9 +67,9 @@ func UnansweredReports(path string) ([]string, error) {
 		}
 	})
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return out, nil
+	return out, person, nil
 }
 
 // finishedText returns the joined text of one valid JSON line when it is a

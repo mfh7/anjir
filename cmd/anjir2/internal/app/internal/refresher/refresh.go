@@ -130,7 +130,7 @@ type Refresher struct {
 	measure     Measurer
 	lastPrompt  PromptReader
 	lastGoal    func(path string) (ctxmeter.Goal, error)
-	lastUnread  func(path string) ([]string, error)
+	lastUnread  func(path string) ([]string, bool, error)
 	hook        HookCheck
 	defaultHome string
 	seats       Seats

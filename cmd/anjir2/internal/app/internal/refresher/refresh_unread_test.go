@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -62,39 +63,43 @@ func unreadMarkDeleted(calls []ledgerCall, seat string) bool {
 func repeat(n int, s string) string { return strings.Repeat(s, n) }
 
 func TestSelectUnread(t *testing.T) {
+	payload := func(texts []string, carried int) string {
+		kept, leftOut := selectUnread(texts, carried)
+		return unreadPayload(kept, leftOut)
+	}
 	t.Run("all fit kept whole in transcript order", func(t *testing.T) {
 		texts := []string{"first report", "second report", "third report"}
 		want := "first report\n\n---\n\nsecond report\n\n---\n\nthird report"
-		if got := selectUnread(texts); got != want {
-			t.Errorf("selectUnread = %q, want %q", got, want)
+		if got := payload(texts, 0); got != want {
+			t.Errorf("payload = %q, want %q", got, want)
 		}
 	})
 	t.Run("no texts", func(t *testing.T) {
-		if got := selectUnread(nil); got != "" {
-			t.Errorf("selectUnread(nil) = %q, want empty", got)
+		if got := payload(nil, 0); got != "" {
+			t.Errorf("payload = %q, want empty", got)
 		}
 	})
 	t.Run("singular left-out line", func(t *testing.T) {
 		texts := []string{repeat(6000, "o"), "newest"}
 		want := "(1 older report left out)\nnewest"
-		if got := selectUnread(texts); got != want {
-			t.Errorf("selectUnread = %q, want %q", got, want)
+		if got := payload(texts, 0); got != want {
+			t.Errorf("payload = %q, want %q", got, want)
 		}
 	})
 	t.Run("walk stops at the first text that does not fit", func(t *testing.T) {
 		texts := []string{"tiny", repeat(6000, "h"), "newest"}
 		want := "(2 older reports left out)\nnewest"
-		if got := selectUnread(texts); got != want {
-			t.Errorf("selectUnread = %q, want %q", got, want)
+		if got := payload(texts, 0); got != want {
+			t.Errorf("payload = %q, want %q", got, want)
 		}
 	})
 	t.Run("exactly 6000 kept whole and one byte more leaves the oldest out", func(t *testing.T) {
 		atLimit := []string{repeat(3000, "a"), repeat(6000-7-3000, "b")}
-		if got, want := selectUnread(atLimit), strings.Join(atLimit, "\n\n---\n\n"); got != want {
+		if got, want := payload(atLimit, 0), strings.Join(atLimit, "\n\n---\n\n"); got != want {
 			t.Fatalf("at the limit = %q, want %q", got, want)
 		}
 		over := []string{repeat(3000, "a"), repeat(6000-7-3000+1, "b")}
-		got := selectUnread(over)
+		got := payload(over, 0)
 		want := "(1 older report left out)\n" + over[1]
 		if got != want {
 			t.Errorf("one byte more = %q, want %q", got, want)
@@ -102,7 +107,7 @@ func TestSelectUnread(t *testing.T) {
 	})
 	t.Run("single text over budget is cut at a rune start", func(t *testing.T) {
 		text := repeat(5993, "a") + "é" + repeat(10, "b")
-		got := selectUnread([]string{text})
+		got := payload([]string{text}, 0)
 		want := repeat(5993, "a") + "\n[cut]"
 		if got != want {
 			t.Errorf("cut = %q, want %q", got, want)
@@ -116,7 +121,7 @@ func TestSelectUnread(t *testing.T) {
 	})
 	t.Run("cut counts the left-out line and whole runes", func(t *testing.T) {
 		line := "(1 older report left out)\n"
-		got := selectUnread([]string{"old", repeat(4000, "é")})
+		got := payload([]string{"old", repeat(4000, "é")}, 0)
 		if !strings.HasPrefix(got, line) || !strings.HasSuffix(got, "\n[cut]") {
 			t.Fatalf("cut result = %q, want the left-out line first and [cut] last", got)
 		}
@@ -139,13 +144,100 @@ func TestSelectUnread(t *testing.T) {
 			{repeat(100, "a"), repeat(5999, "b"), repeat(2, "c")},
 			{repeat(5900, "a"), repeat(5900, "b"), repeat(5900, "c")},
 		} {
-			got := selectUnread(texts)
+			got := payload(texts, 0)
 			if len(got) > unreadBudget {
-				t.Errorf("len(selectUnread) = %d, over %d", len(got), unreadBudget)
+				t.Errorf("len(payload) = %d, over %d", len(got), unreadBudget)
 			}
 			if texts[len(texts)-1] != "" && !strings.Contains(got, texts[len(texts)-1]) {
 				t.Errorf("result %q lost the newest text", got)
 			}
+		}
+	})
+	t.Run("kept texts and count of a plain result", func(t *testing.T) {
+		texts := []string{"first report", "second report", "third report"}
+		kept, leftOut := selectUnread(texts, 0)
+		if !reflect.DeepEqual(kept, texts) {
+			t.Errorf("kept = %q, want %q", kept, texts)
+		}
+		if leftOut != 0 {
+			t.Errorf("left out = %d, want 0", leftOut)
+		}
+	})
+	t.Run("carried 2 with all texts fitting keeps all and returns 2", func(t *testing.T) {
+		texts := []string{"first report", "second report"}
+		kept, leftOut := selectUnread(texts, 2)
+		if !reflect.DeepEqual(kept, texts) {
+			t.Errorf("kept = %q, want %q", kept, texts)
+		}
+		if leftOut != 2 {
+			t.Errorf("left out = %d, want 2", leftOut)
+		}
+		want := unreadLeftOutLine(2) + strings.Join(texts, unreadSep)
+		if got := unreadPayload(kept, leftOut); got != want {
+			t.Errorf("payload = %q, want %q", got, want)
+		}
+	})
+	t.Run("carried 2 with one more text left out says 3", func(t *testing.T) {
+		texts := []string{repeat(6000, "o"), "newest"}
+		kept, leftOut := selectUnread(texts, 2)
+		if want := []string{"newest"}; !reflect.DeepEqual(kept, want) {
+			t.Errorf("kept = %q, want %q", kept, want)
+		}
+		if leftOut != 3 {
+			t.Errorf("left out = %d, want 3", leftOut)
+		}
+		want := "(3 older reports left out)\nnewest"
+		if got := unreadPayload(kept, leftOut); got != want {
+			t.Errorf("payload = %q, want %q", got, want)
+		}
+	})
+	t.Run("no texts returns the carried count and an empty payload", func(t *testing.T) {
+		kept, leftOut := selectUnread(nil, 2)
+		if len(kept) != 0 {
+			t.Errorf("kept = %q, want none", kept)
+		}
+		if leftOut != 2 {
+			t.Errorf("left out = %d, want 2", leftOut)
+		}
+		if got := unreadPayload(nil, 0); got != "" {
+			t.Errorf("unreadPayload(nil, 0) = %q, want empty", got)
+		}
+		if got := unreadPayload(nil, 2); got != "" {
+			t.Errorf("unreadPayload(nil, 2) = %q, want empty", got)
+		}
+	})
+	t.Run("round trip of a plain result", func(t *testing.T) {
+		texts := []string{"tiny", repeat(6000, "h"), "newest"}
+		kept, leftOut := selectUnread(texts, 0)
+		kept2, leftOut2 := selectUnread(kept, leftOut)
+		if !reflect.DeepEqual(kept2, kept) || leftOut2 != leftOut {
+			t.Fatalf("round trip = %q, %d, want %q, %d", kept2, leftOut2, kept, leftOut)
+		}
+		if got, want := unreadPayload(kept2, leftOut2), unreadPayload(kept, leftOut); got != want {
+			t.Errorf("round trip payload = %q, want %q", got, want)
+		}
+	})
+	t.Run("round trip of a cut result", func(t *testing.T) {
+		texts := []string{"old", repeat(4000, "é")}
+		kept, leftOut := selectUnread(texts, 0)
+		if len(kept) != 1 || !strings.HasSuffix(kept[len(kept)-1], "\n[cut]") {
+			t.Fatalf("kept = %q, want one cut text ending with [cut]", kept)
+		}
+		line := unreadLeftOutLine(leftOut)
+		if line == "" || !strings.HasPrefix(unreadPayload(kept, leftOut), line) {
+			t.Fatalf("payload = %q, want the left-out line first", unreadPayload(kept, leftOut))
+		}
+		for _, text := range kept {
+			if strings.Contains(text, line) {
+				t.Errorf("kept text %q holds the left-out line", text)
+			}
+		}
+		kept2, leftOut2 := selectUnread(kept, leftOut)
+		if !reflect.DeepEqual(kept2, kept) || leftOut2 != leftOut {
+			t.Fatalf("round trip = %q, %d, want %q, %d", kept2, leftOut2, kept, leftOut)
+		}
+		if got, want := unreadPayload(kept2, leftOut2), unreadPayload(kept, leftOut); got != want {
+			t.Errorf("round trip payload = %q, want %q", got, want)
 		}
 	})
 }
@@ -166,9 +258,9 @@ func TestRefreshStoresUnreadBeforeClear(t *testing.T) {
 				g.set(UnreadKey("manager"), "old unread payload")
 			}
 			reads := 0
-			g.r.lastUnread = func(string) ([]string, error) {
+			g.r.lastUnread = func(string) ([]string, bool, error) {
 				reads++
-				return texts, nil
+				return texts, false, nil
 			}
 			if tc.seat == "architect" {
 				g.pct[tc.sess] = 30
@@ -285,8 +377,8 @@ func TestRefreshUnreadEmptied(t *testing.T) {
 					t.Fatalf("sent = %q, want no /clear", g.sentTo("m1"))
 				}
 			} else {
-				g.r.lastUnread = func(string) ([]string, error) {
-					return tc.texts, tc.readErr
+				g.r.lastUnread = func(string) ([]string, bool, error) {
+					return tc.texts, false, tc.readErr
 				}
 				if tc.wantWarn {
 					g.r.panes = &failOnceDeliverPanes{Panes: g.p, text: clearText, err: errors.New("clear send failed")}
@@ -319,7 +411,7 @@ func TestRefreshUnreadEmptied(t *testing.T) {
 	t.Run("the same warning is not told twice", func(t *testing.T) {
 		g := newRefreshRig(t)
 		readErr := fmt.Errorf("%w: damaged transcript", ctxmeter.ErrUnreadable)
-		g.r.lastUnread = func(string) ([]string, error) { return nil, readErr }
+		g.r.lastUnread = func(string) ([]string, bool, error) { return nil, false, readErr }
 		g.r.panes = &failOnceDeliverPanes{Panes: g.p, text: clearText, err: errors.New("clear send failed")}
 		g.startWrap()
 		g.after(time.Second)
@@ -346,7 +438,7 @@ func TestRefreshUnreadEmptied(t *testing.T) {
 		gr := newGoalReader()
 		gr.errs["sess-m"] = goalErr
 		g.r.lastGoal = gr.read
-		g.r.lastUnread = func(string) ([]string, error) { return nil, reportErr }
+		g.r.lastUnread = func(string) ([]string, bool, error) { return nil, false, reportErr }
 		g.startWrap()
 		g.after(time.Second)
 		g.setHandoff("manager", g.now())
@@ -416,7 +508,7 @@ func TestRefreshUnreadStoreErrorHoldsClear(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			g := newRefreshRig(t)
-			g.r.lastUnread = func(string) ([]string, error) { return []string{report}, nil }
+			g.r.lastUnread = func(string) ([]string, bool, error) { return []string{report}, false, nil }
 			tc.inject(g, storeErr)
 			g.startWrap()
 			g.after(time.Second)
@@ -444,7 +536,7 @@ func TestRefreshUnreadStoreErrorHoldsClear(t *testing.T) {
 
 	t.Run("a failed clear delivery retries the store next tick", func(t *testing.T) {
 		g := newRefreshRig(t)
-		g.r.lastUnread = func(string) ([]string, error) { return []string{report}, nil }
+		g.r.lastUnread = func(string) ([]string, bool, error) { return []string{report}, false, nil }
 		g.r.panes = &failOnceDeliverPanes{Panes: g.p, text: clearText, err: errors.New("clear send failed")}
 		g.startWrap()
 		g.after(time.Second)
@@ -526,7 +618,7 @@ func TestRefreshUnreadRealTranscript(t *testing.T) {
 	if !ok {
 		t.Fatal("unread key was not stored")
 	}
-	want := selectUnread([]string{report})
+	want := unreadPayload(selectUnread([]string{report}, 0))
 	if stored != want {
 		t.Fatalf("stored unread = %q, want %q", stored, want)
 	}

@@ -37,39 +37,51 @@ func unreadLeftOutLine(n int) string {
 	return fmt.Sprintf("(%d older %s left out)\n", n, word)
 }
 
-// selectUnread builds the stored payload from the unanswered report texts, in
-// transcript order. It keeps whole texts from the newest back while the result
-// fits in unreadBudget bytes, including the left-out line and the separators.
-// When the newest text alone does not fit, the result keeps its first runes and
-// ends with the cut line.
-func selectUnread(texts []string) string {
+// selectUnread picks the unanswered report texts to keep, in transcript order,
+// and answers the kept texts and the total number of older texts left out,
+// carried plus the ones this walk drops. It keeps whole texts from the newest
+// back while the result fits in unreadBudget bytes, including the left-out
+// line for carried and the separators. When the newest text alone does not
+// fit, the kept list holds its first whole runes with the cut line.
+func selectUnread(texts []string, carried int) ([]string, int) {
 	if len(texts) == 0 {
-		return ""
+		return nil, carried
 	}
-	if all := strings.Join(texts, unreadSep); len(all) <= unreadBudget {
-		return all
+	if all := strings.Join(texts, unreadSep); len(unreadLeftOutLine(carried))+len(all) <= unreadBudget {
+		return texts, carried
 	}
 	n := len(texts)
-	line := unreadLeftOutLine(n - 1)
+	line := unreadLeftOutLine(carried + n - 1)
 	if len(line)+len(texts[n-1]) > unreadBudget {
-		return cutUnread(line, texts[n-1])
+		return []string{cutUnread(line, texts[n-1])}, carried + n - 1
 	}
 	kept := 1
 	for kept < n {
 		next := kept + 1
-		line := unreadLeftOutLine(n - next)
+		line := unreadLeftOutLine(carried + n - next)
 		size := len(line) + len(strings.Join(texts[n-next:], unreadSep))
 		if size > unreadBudget {
 			break
 		}
 		kept = next
 	}
-	line = unreadLeftOutLine(n - kept)
-	return line + strings.Join(texts[n-kept:], unreadSep)
+	return texts[n-kept:], carried + n - kept
+}
+
+// unreadPayload builds the stored payload from the kept texts and the number
+// of older texts left out: the left-out line, when there is one, then the kept
+// texts joined with the separator. It is empty when no text is kept, whatever
+// the count.
+func unreadPayload(kept []string, leftOut int) string {
+	if len(kept) == 0 {
+		return ""
+	}
+	return unreadLeftOutLine(leftOut) + strings.Join(kept, unreadSep)
 }
 
 // cutUnread keeps the first whole runes of text that fit with line and the cut
-// line inside unreadBudget bytes.
+// line inside unreadBudget bytes. It answers the cut text without line; line
+// only counts toward the budget.
 func cutUnread(line, text string) string {
 	avail := unreadBudget - len(line) - len(unreadCut)
 	if avail < 0 {
@@ -85,7 +97,7 @@ func cutUnread(line, text string) string {
 			cut = i
 		}
 	}
-	return line + text[:cut] + unreadCut
+	return text[:cut] + unreadCut
 }
 
 // storeUnread reads the manager seat's unanswered reports from its transcript
@@ -108,10 +120,10 @@ func (r *Refresher) storeUnread(seat string, cfg refreshConfig, ps herdr.PaneSes
 		warn = r.warnOnce(seat, fmt.Sprintf("refresh: cannot read the reports of the manager seat: %v", err))
 		return warn, r.eraseUnread(seat, hasStored)
 	}
-	texts, err := r.lastUnread(path)
+	texts, _, err := r.lastUnread(path)
 	switch {
 	case err == nil:
-		payload := selectUnread(texts)
+		payload := unreadPayload(selectUnread(texts, 0))
 		if payload == "" {
 			return nil, r.eraseUnread(seat, hasStored)
 		}
