@@ -73,9 +73,12 @@ func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Proje
 	}
 	seatLane, actor, err := a.fillLaneFallback(ctx, l, p, flow.Lane{}, reviewerSeat, "", nil, nil, home, func() error { return errNoSeatLane })
 	var under *quota.UnderError
+	var refused seatModelError
 	if err != nil {
 		switch {
-		case errors.Is(err, errNoSeatLane):
+		case errors.Is(err, errNoSeatLane), errors.As(err, &refused):
+			// A saved lane the seat's models list refuses is no alternative; the
+			// reviewer named on the command line still runs.
 		case errors.Is(err, errQuotaEmpty):
 			fmt.Fprintf(a.stderr(), "quota: dropped reviewer alternative %s: %v\n", laneID(seatLane), errQuotaEmpty)
 		case errors.As(err, &under):

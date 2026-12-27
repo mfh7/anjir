@@ -144,7 +144,8 @@ func (a *App) continueOptions(ctx context.Context, l *ledger.Ledger, p config.Pr
 		return flow.ContinueOptions{}, err
 	}
 	worker := flow.Lane{Harness: stored.Harness, Model: stored.Model, Effort: stored.Effort}
-	laneSeat, given, fallback := reviewerSeat, lane, lanekeys.OtherLanes(p.Roster, worker)
+	rseat, _ := p.Seat(reviewerSeat)
+	laneSeat, given, fallback := reviewerSeat, lane, allowedLanes(rseat, lanekeys.OtherLanes(p.Roster, worker))
 	var candidates []config.Lane
 	none := func() error {
 		return fmt.Errorf("reviewed tier needs a reviewer: set %q (the old key reviewer.harness still works), pass --reviewer-harness, or add a roster lane that differs from %s",

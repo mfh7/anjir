@@ -75,8 +75,24 @@ type seatLanes struct {
 	none   func() error
 }
 
-// seatCandidates returns the lanes of a seat. The seat that fills role keeps
-// roster and none. Any other seat takes its lane order, the lanes of its
+// allowedLanes applies the seat's models list to lanes; an empty list keeps
+// them all.
+func allowedLanes(seat config.Seat, lanes []config.Lane) []config.Lane {
+	if len(seat.Models) == 0 {
+		return lanes
+	}
+	var out []config.Lane
+	for _, lane := range lanes {
+		if slices.Contains(seat.Models, lane.Model) {
+			out = append(out, lane)
+		}
+	}
+	return out
+}
+
+// seatCandidates returns the lanes of a seat. The seat that fills role takes
+// the roster lanes its models list allows, with no refusal of its own. Any
+// other seat takes its lane order, the lanes of its
 // [seats.<name>] table in .anjir2/project.toml, without the
 // entries whose harness is not installed, whose model the seat's models list
 // leaves out, whose model is inside a not_during window at now, or, for a
@@ -88,7 +104,7 @@ type seatLanes struct {
 // before launch with the reason of each entry.
 func (a *App) seatCandidates(ctx context.Context, l *ledger.Ledger, p config.Project, seat config.Seat, role, tier string, given flow.Lane, roster []config.Lane, writer *flow.Lane, now time.Time, home string) (seatLanes, error) {
 	if seat.Name == role {
-		return seatLanes{lanes: roster}, nil
+		return seatLanes{lanes: allowedLanes(seat, roster)}, nil
 	}
 	var kept []config.Lane
 	var reasons []string

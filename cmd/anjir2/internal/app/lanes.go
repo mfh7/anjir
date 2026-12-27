@@ -286,6 +286,9 @@ func (a *App) fillLane(ctx context.Context, l *ledger.Ledger, p config.Project, 
 	lane.Model = lanekeys.FirstSet(lane.Model, s.Lane.Model)
 	lane.Effort = lanekeys.FirstSet(lane.Effort, s.Lane.Effort)
 	if lane.Harness != "" {
+		if err := checkSeatModels(p, seat, lane); err != nil {
+			return lane, err
+		}
 		lane.Effort = rosterEffort(p.Roster, lane)
 		picked, fellBack, err := a.givenLane(ctx, l, p, lane, fallback, claudeHome)
 		if err != nil {
@@ -384,6 +387,12 @@ func (a *App) fillSeatLane(ctx context.Context, l *ledger.Ledger, p config.Proje
 		if len(actor.Workstations) == 0 {
 			return lane, "", fmt.Errorf("actor %q has no workstations", actor.Name)
 		}
+		// Before the workstations are read: a fallback must not replace a named model the seat refuses.
+		if lane.Model != "" {
+			if err := checkSeatModels(p, seat, flow.Lane{Harness: actor.Workstations[0], Model: lane.Model}); err != nil {
+				return lane, "", err
+			}
+		}
 		// Build lanes from actor's workstations for quota check.
 		// Effort: use lane.Effort (from settings) if set, else actor effort, else seat effort
 		actorLanes := make([]config.Lane, len(actor.Workstations))
@@ -439,6 +448,9 @@ func (a *App) fillSeatLane(ctx context.Context, l *ledger.Ledger, p config.Proje
 	}
 	final := flow.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort}
 	if given || givenBySeat {
+		if err := checkSeatModels(p, seat, final); err != nil {
+			return final, "", err
+		}
 		picked, fellBack, err := a.givenLane(ctx, l, p, final, fallback, claudeHome)
 		if err != nil {
 			return final, "", err

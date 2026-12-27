@@ -1,7 +1,9 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -98,6 +100,26 @@ func TestReviewerAltsNonAnthropicWriterKeepsOrder(t *testing.T) {
 	e.p.Roster = []config.Lane{opusLane, glmLane, flashLn}
 	if got, want := altNames(altsOf(t, e)), []string{"claude/opus", "pi/kenari/glm-5-3", "pi/kenari/glm-5-3-flash"}; !slices.Equal(got, want) {
 		t.Fatalf("alts = %v, want %v", got, want)
+	}
+}
+
+// A reviewer named on the command line runs although the seat's saved model is
+// one its models list refuses; the saved lane is only no alternative.
+func TestReviewerAltsDropRefusedSavedLane(t *testing.T) {
+	for _, actor := range []string{"", "ann"} {
+		e := newSpecResolveEnv(t)
+		e.p.Actors = []config.Actor{{Name: "ann", Model: "m2", Workstations: []string{"pi"}}}
+		e.p.Seats = map[string]config.SeatOverride{"code-reviewer": {Models: []string{"m2", "m3"}, Actor: actor}}
+		e.p.Roster = []config.Lane{{Harness: "pi", Model: "m3"}}
+		for key, value := range map[string]string{"seat.code-reviewer.harness": "codex", "seat.code-reviewer.model": "old"} {
+			if err := e.l.SetSetting(key, value); err != nil {
+				t.Fatal(err)
+			}
+		}
+		e.req.Reviewer = flow.Lane{Harness: "pi", Model: "m2"}
+		if got, want := altNames(altsOf(t, e)), []string{"pi/m3"}; !slices.Equal(got, want) {
+			t.Errorf("actor %q: alts = %v, want %v", actor, got, want)
+		}
 	}
 }
 
@@ -213,19 +235,21 @@ func TestDocWriterTerraAllowedPreservesDefaults(t *testing.T) {
 }
 
 // TestSeatLanesWriterAndReviewerOrders: the writer seats try DS-1214 on pi,
-// then Opus; brief-reviewer tries Ember 1.1 on pi, then Opus; doc-reviewer
-// runs on Opus only.
+// then Opus; brief-reviewer tries Sol on account B (pi-b), then on account A
+// (pi), then Ember 1.1, then Opus; doc-reviewer runs on Opus only.
 func TestSeatLanesWriterAndReviewerOrders(t *testing.T) {
 	p, _ := repoProject(t)
 	ds := config.Lane{Harness: "pi", Model: "kenari/deepseek-v4-1-flash-1214", Effort: "medium"}
 	ember := config.Lane{Harness: "pi", Model: "kenari/muse-ember-1-1", Effort: "medium"}
+	solB := config.Lane{Harness: "pi-b", Model: "openai/gpt-6.2-sol", Effort: "medium"}
+	solA := config.Lane{Harness: "pi", Model: "openai/gpt-6.2-sol", Effort: "medium"}
 	for _, name := range []string{"doc-writer", "brief-writer", "spec-writer"} {
 		if seat, ok := p.Seat(name); !ok || !slices.Equal(seat.Order, []config.Lane{ds, opusLane}) {
 			t.Errorf("%s lanes = %+v, want [%+v %+v]", name, seat.Order, ds, opusLane)
 		}
 	}
-	if seat, ok := p.Seat("brief-reviewer"); !ok || !slices.Equal(seat.Order, []config.Lane{ember, opusLane}) {
-		t.Errorf("brief-reviewer lanes = %+v, want [%+v %+v]", seat.Order, ember, opusLane)
+	if seat, ok := p.Seat("brief-reviewer"); !ok || !slices.Equal(seat.Order, []config.Lane{solB, solA, ember, opusLane}) {
+		t.Errorf("brief-reviewer lanes = %+v, want [%+v %+v %+v %+v]", seat.Order, solB, solA, ember, opusLane)
 	}
 	docReviewer, _ := p.Seat("doc-reviewer")
 	if !slices.Equal(docReviewer.Order, []config.Lane{opusLane}) {
@@ -239,10 +263,10 @@ func TestSeatLanesWriterAndReviewerOrders(t *testing.T) {
 	if briefLane == (config.Lane{}) {
 		briefLane = briefReviewer.Order[0]
 	}
-	a := New(Opts{Stderr: io.Discard, Quota: newQuotaTable(map[string]int{"claude/opus": 50, "pi/kenari/muse-ember-1-1": 0}, nil)})
+	a := New(Opts{Stderr: io.Discard, Quota: newQuotaTable(map[string]int{"pi-b/openai/gpt-6.2-sol": 0, "pi/openai/gpt-6.2-sol": 0, "pi/kenari/muse-ember-1-1": 0, "claude/opus": 50}, nil)})
 	got, _, err := a.givenLane(context.Background(), nil, p, briefLane, briefReviewer.Order, "")
 	if err != nil || got.Harness != opusLane.Harness || got.Model != opusLane.Model {
-		t.Errorf("brief-reviewer with Ember 1.1 empty = %+v, %v, want %+v", got, err, opusLane)
+		t.Errorf("brief-reviewer with Sol and Ember 1.1 empty = %+v, %v, want %+v", got, err, opusLane)
 	}
 }
 
@@ -269,10 +293,76 @@ func TestReviewerAltsRosterAfterWriterLane(t *testing.T) {
 	p, _ := repoProject(t)
 	e := newSpecResolveEnv(t)
 	e.p = p
-	e.req.Harness, e.req.Model = "pi", "deepseek/deepseek-v4"
+	e.req.Harness, e.req.Model = "pi", "kenari/deepseek-v4-1-flash-1214"
 	e.req.Reviewer = solRev
-	want := []string{"pi/kenari/muse-ember-1-1"}
+	want := []string{"pi-b/openai/gpt-6.2-sol", "pi/openai/gpt-6.2-sol", "pi/kenari/muse-ember-1-1"}
 	if got := altNames(altsOf(t, e)); !slices.Equal(got, want) {
 		t.Fatalf("alts = %v, want %v (flash dropped by the allow list)", got, want)
+	}
+}
+
+// TestRepoReviewerMovesFromAccountBToA runs on this repository's project file,
+// for the code review and the brief round of one launch after another.
+func TestRepoReviewerMovesFromAccountBToA(t *testing.T) {
+	p, _ := repoProject(t)
+	quotas := map[string]int{
+		"pi/kenari/deepseek-v4-1-flash-1214": 80, "pi/kenari/glm-5-3-flash": 80,
+		"pi/openai/gpt-6.2-sol": 80, "pi/kenari/muse-ember-1-1": 80, "claude/opus": 80,
+	}
+	fails := map[string]error{}
+	harnesses := filepath.Join(t.TempDir(), "harnesses.toml")
+	if err := os.WriteFile(harnesses, []byte("[pi-b]\nkind = \"pi\"\ncmd = \"pi-b\"\nprompt_args = [\"{prompt}\"]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	e := newSpecResolveEnv(t)
+	e.p = p
+	e.a = New(Opts{Stderr: &stderr, Quota: newQuotaTable(quotas, fails), HarnessOverrides: harnesses,
+		LookPath: func(string) (string, error) { return "/bin/true", nil }})
+	e.req.Harness, e.req.Model = "pi", "kenari/deepseek-v4-1-flash-1214"
+	e.req.Reviewer = flow.Lane{Harness: "pi-b", Model: "openai/gpt-6.2-sol"}
+	e.req.Tier = flow.TierReviewed
+	// The brief round's lane comes from the ledger settings, as in this repository.
+	for key, value := range map[string]string{"seat.brief-reviewer.harness": "pi-b", "seat.brief-reviewer.model": "openai/gpt-6.2-sol"} {
+		if err := e.l.SetSetting(key, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lanes := func(state, harness string) {
+		t.Helper()
+		req, err := e.resolve(t)
+		if err != nil {
+			t.Fatalf("%s: resolveRequest: %v", state, err)
+		}
+		if req.Reviewer.Harness != harness || req.Reviewer.Model != "openai/gpt-6.2-sol" {
+			t.Errorf("%s: reviewer = %+v, want %s/openai/gpt-6.2-sol", state, req.Reviewer, harness)
+		}
+		brief, _, err := e.a.briefSeatLane(context.Background(), e.l, e.p,
+			flow.Lane{Harness: req.Harness, Model: req.Model}, "code-reviewer", flow.Lane{})
+		if err != nil || brief.Harness != harness || brief.Model != "openai/gpt-6.2-sol" {
+			t.Errorf("%s: brief reviewer = %+v, %v, want %s/openai/gpt-6.2-sol", state, brief, err, harness)
+		}
+	}
+
+	quotas["pi-b/openai/gpt-6.2-sol"] = 1
+	lanes("account B at 1 percent", "pi-b")
+
+	fails["pi-b/openai/gpt-6.2-sol"] = errors.New("boom")
+	lanes("account B unreadable", "pi-b")
+	delete(fails, "pi-b/openai/gpt-6.2-sol")
+
+	quotas["pi-b/openai/gpt-6.2-sol"] = 0
+	stderr.Reset()
+	lanes("account B used up", "pi")
+	if want := "quota: pi-b/openai/gpt-6.2-sol has 0 percent left; falling back"; strings.Count(stderr.String(), want) != 2 {
+		t.Errorf("stderr = %q, want %q for the reviewer and for the brief round", stderr.String(), want)
+	}
+
+	quotas["pi-b/openai/gpt-6.2-sol"] = 80
+	lanes("account B recovered", "pi-b")
+
+	quotas["pi/kenari/deepseek-v4-1-flash-1214"], quotas["pi/kenari/glm-5-3-flash"] = 0, 0
+	if _, err := e.resolve(t); err == nil || !strings.Contains(err.Error(), "pi/kenari/glm-5-3-flash: 0 percent left") {
+		t.Errorf("writer with its lanes used up: %v, want the refusal that names both writer lanes", err)
 	}
 }

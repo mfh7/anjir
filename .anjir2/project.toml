@@ -24,14 +24,29 @@ harness = "pi"
 model = "kenari/glm-5-3-flash"
 effort = "low"
 
-# Code-reviewer lane: Ember 1.1 (user request 2026-12-25, D-3231; D-205 without Opus, D-418, D-424);
+# Code-reviewer lanes: Sol on account B (pi-b) first, on account A (pi) only when B is used up (D-2859, D-3281)
+[[roster]]
+harness = "pi-b"
+model = "openai/gpt-6.2-sol"
+effort = "medium"
+
+[[roster]]
+harness = "pi"
+model = "openai/gpt-6.2-sol"
+effort = "medium"
+
+# Then Ember 1.1 (user request 2026-12-25, D-3231; D-205 without Opus, D-418, D-424);
 # D-336 caps it at 600 changed lines, D-337 sets effort medium
 [[roster]]
 harness = "pi"
 model = "kenari/muse-ember-1-1"
 effort = "medium"
 
-# No roster lane follows this reviewer lane, so a launch names its reviewer (D-418, D-424, D-1061)
+# Models that may write code: the roster also holds the reviewer lanes, and no reviewer model writes code here
+# (the qwencloud entry is the temporary writer until kenari resets on 2026-12-29: D-3301)
+[seats.code-writer]
+models = ["kenari/deepseek-v4-1-flash-1214", "kenari/glm-5-3-flash", "qwencloud/deepseek-v4.1-flash-1214"]
+
 # Models that may review code (D-355, D-418: no Opus; D-426): every other code-reviewer model is refused
 [seats.code-reviewer]
 models = ["openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "kenari/muse-ember-1-1"]
@@ -100,9 +115,11 @@ lanes = [
   { harness = "claude", model = "opus" },
 ]
 
-# Lane order of every run's brief round since SL1 (D-2624)
+# Lane order of every run's brief round since SL1 (D-2624); Sol on account B, then account A (D-2859, D-3281)
 [seats.brief-reviewer]
 lanes = [
+  { harness = "pi-b", model = "openai/gpt-6.2-sol", effort = "medium" },
+  { harness = "pi", model = "openai/gpt-6.2-sol", effort = "medium" },
   { harness = "pi", model = "kenari/muse-ember-1-1", effort = "medium" },
   { harness = "claude", model = "opus" },
 ]

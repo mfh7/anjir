@@ -10,6 +10,11 @@ import (
 	"github.com/mfh7/anjir/v2/internal/flow"
 )
 
+// seatModelError is a lane its seat's models list refuses.
+type seatModelError string
+
+func (e seatModelError) Error() string { return string(e) }
+
 // checkSeatModels refuses a lane whose model the seat does not take. A seat
 // without a models list takes any model. The match is the exact model string,
 // as SameModel compares; a lane with no model cannot prove its model, so a seat
@@ -26,7 +31,7 @@ func checkSeatModels(p config.Project, seat string, lane flow.Lane) error {
 	if lane.Model == "" {
 		given = lane.Harness + " with no model"
 	}
-	return fmt.Errorf("seat %s takes only the models %s; the lane gives %s", seat, strings.Join(s.Models, ", "), given)
+	return seatModelError(fmt.Sprintf("seat %s takes only the models %s; the lane gives %s", seat, strings.Join(s.Models, ", "), given))
 }
 
 // checkModelTime refuses a lane whose model is inside a not_during window at
