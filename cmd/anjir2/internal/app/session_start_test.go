@@ -485,6 +485,81 @@ func TestSessionStartDecisionQuestionCut(t *testing.T) {
 	}
 }
 
+// TestWithLongBlockLine: a block of at most hookOutputCap bytes comes back
+// unchanged, and a longer one gets longBlockLine before it. A text of two-byte
+// letters is over the cap in bytes before it is over in characters.
+func TestWithLongBlockLine(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		block string
+		want  string
+	}{
+		{"empty", "", ""},
+		{"exactly at cap", strings.Repeat("a", hookOutputCap), strings.Repeat("a", hookOutputCap)},
+		{"one over cap", strings.Repeat("a", hookOutputCap+1), longBlockLine + strings.Repeat("a", hookOutputCap+1)},
+		{"two-byte letters", strings.Repeat("\u00e9", 5001), longBlockLine + strings.Repeat("\u00e9", 5001)},
+	} {
+		got := withLongBlockLine(tc.block)
+		if got != tc.want {
+			t.Errorf("%s: len = %d, want %d; starts with line = %v, want %v",
+				tc.name, len(got), len(tc.want),
+				strings.HasPrefix(got, longBlockLine), strings.HasPrefix(tc.want, longBlockLine))
+		}
+	}
+}
+
+// TestSessionStartLongBlockLineFirst: a handoff of about 12 KB puts
+// longBlockLine once at the start of the hook output, for both seats and their
+// sources, with the handoff whole after it. A short handoff has no line, and
+// Status prints no line even for the long handoff.
+func TestSessionStartLongBlockLineFirst(t *testing.T) {
+	a := New(Opts{})
+	long := "handoff start\n" + strings.Repeat("0123456789abcdef\n", 12000/17)
+	for _, tc := range []struct {
+		name   string
+		pane   string
+		seat   string
+		source string
+	}{
+		{"manager clear", "mgr-pane", "manager", "clear"},
+		{"architect startup", "arch-pane", "architect", "startup"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := sessionLedger(t, sessionSettings())
+			if _, err := a.HandoffWrite(repo, tc.seat, long); err != nil {
+				t.Fatalf("HandoffWrite: %v", err)
+			}
+			out, err := runSessionStart(t, repo, tc.pane, `{"source":"`+tc.source+`"}`)
+			if err != nil {
+				t.Fatalf("SessionStartContext: %v", err)
+			}
+			if !strings.HasPrefix(out, longBlockLine) {
+				t.Errorf("output does not start with the long block line:\n%.200s", out)
+			}
+			if n := strings.Count(out, longBlockLine); n != 1 {
+				t.Errorf("long block line appears %d times, want 1", n)
+			}
+			if !strings.Contains(out, strings.TrimSuffix(long, "\n")+"\n") {
+				t.Error("the handoff is not in the output whole")
+			}
+			if strings.Contains(runStatus(t, repo), longBlockLine) {
+				t.Error("Status holds the long block line")
+			}
+		})
+	}
+	short := sessionLedger(t, sessionSettings())
+	if _, err := a.HandoffWrite(short, "manager", "goal: finish\nnext: 6c"); err != nil {
+		t.Fatalf("HandoffWrite: %v", err)
+	}
+	out, err := runSessionStart(t, short, "mgr-pane", `{"source":"clear"}`)
+	if err != nil {
+		t.Fatalf("SessionStartContext: %v", err)
+	}
+	if strings.Contains(out, longBlockLine) {
+		t.Errorf("short handoff output holds the long block line:\n%s", out)
+	}
+}
+
 // TestSessionStartBlockSize: 200 decisions with 2 KB answers, a 7 KB handoff and
 // 50 tickets make a block under seatblock.BlockLimit; the handoff is in full
 // and the order and the skill line hold.
@@ -511,6 +586,10 @@ func TestSessionStartBlockSize(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SessionStartContext: %v", err)
 	}
+	if !strings.HasPrefix(out, longBlockLine) {
+		t.Fatalf("output does not start with the long block line:\n%.200s", out)
+	}
+	out = strings.TrimPrefix(out, longBlockLine)
 	if len(out) >= seatblock.BlockLimit {
 		t.Errorf("block is %d bytes, want under %d", len(out), seatblock.BlockLimit)
 	}

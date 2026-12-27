@@ -20,7 +20,25 @@ import (
 const (
 	// sessionStartStdinLimit bounds the SessionStart hook JSON read from stdin.
 	sessionStartStdinLimit = 1 << 20
+	// hookOutputCap is the most characters of hook plain output a session sees
+	// directly; Claude Code saves a longer output to a file and shows only its
+	// first 2,000 characters.
+	hookOutputCap = 10000
+	// longBlockLine stands before a block over hookOutputCap bytes, so a session
+	// that sees only the start knows to read the saved file.
+	longBlockLine = "anjir2: this text is longer than 10,000 characters, so Claude Code may show you only its start. If it ends early here, read the whole saved file before anything else: the handoff is in it.\n\n"
 )
+
+// withLongBlockLine returns block unchanged when it is at most hookOutputCap
+// bytes, and puts longBlockLine before it otherwise. Bytes are never fewer than
+// characters, so for a text with other letters the line can come early, never
+// late.
+func withLongBlockLine(block string) string {
+	if len(block) <= hookOutputCap {
+		return block
+	}
+	return longBlockLine + block
+}
 
 // sessionStartSources are the values of the hook's source field that the
 // refresh knows. Any other value (or none, or unparsable JSON) is startup.
@@ -132,6 +150,7 @@ func (a *App) printSeatContext(repo, seat, source string, tasks []ledger.Task, s
 		return err
 	}
 	block += ctxBlock
+	block = withLongBlockLine(block)
 	if _, err := io.WriteString(stdout, block); err != nil {
 		return err
 	}
