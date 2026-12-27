@@ -96,7 +96,8 @@ func (a *App) markUnreadable(lane flow.Lane) {
 // with the lane and the stage the continue starts. A lane with no quota left,
 // one whose own login was refused, or one under its ask line without the user's
 // answer, refuses the continue; an unreadable read warns once per lane and takes
-// the lane (D-395 a, D-742). The
+// the lane (D-395 a, D-742). A review or brief round with alternatives is let
+// through at 0 percent: the round itself moves to the next lane. The
 // read uses the Claude home the stage's pane launches with: the stored writer's
 // for a writer stage, the reviewer seat's setting for a reviewer stage.
 func (a *App) continueQuota(repo string, l *ledger.Ledger, p config.Project, id string) func(context.Context, flow.Lane, flow.ContinueNext) error {
@@ -128,7 +129,9 @@ func (a *App) continueQuota(repo string, l *ledger.Ledger, p config.Project, id 
 				return a.askQuotaAs(repo, l, prefix, ue, ue, again)
 			}
 		case quota.Empty:
-			return fmt.Errorf("quota: %s has %w; the continue at %s needs it: continue after its reset", laneName(lane), errQuotaEmpty, next)
+			if !roundHasAlternatives(stored, next) {
+				return fmt.Errorf("quota: %s has %w; the continue at %s needs it: continue after its reset", laneName(lane), errQuotaEmpty, next)
+			}
 		case quota.Refused:
 			return fmt.Errorf("quota: %s: %s; the continue at %s needs it: log in, then continue again", laneName(lane), quota.RefusedText(quota.RefusedStatus(readErr)), next)
 		}
@@ -137,6 +140,19 @@ func (a *App) continueQuota(repo string, l *ledger.Ledger, p config.Project, id 
 		}
 		return nil
 	}
+}
+
+// roundHasAlternatives reports whether the reviewer round a continue starts can
+// move to another lane when its first one has 0 percent left. A verification
+// never moves: the same reviewer checks the fix.
+func roundHasAlternatives(stored flow.Request, next flow.ContinueNext) bool {
+	switch next {
+	case flow.NextReview:
+		return len(stored.ReviewerAlts) > 0
+	case flow.NextBrief:
+		return len(stored.BriefAlts) > 0
+	}
+	return false
 }
 
 // continueStageHome is the Claude home the lane a continue starts runs with,

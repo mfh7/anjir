@@ -62,6 +62,30 @@ func TestQuotaAskZeroNeverAsks(t *testing.T) {
 		}
 	})
 
+	t.Run("continue at 0 with alternatives", func(t *testing.T) {
+		l := boardTestLedger(t)
+		a := New(Opts{Stderr: &bytes.Buffer{}, Quota: newQuotaTable(map[string]int{"pi/empty": 0}, nil)})
+		alts := []flow.Lane{{Harness: "codex", Model: "next"}}
+		for _, tc := range []struct {
+			name    string
+			req     flow.Request
+			next    flow.ContinueNext
+			refused bool
+		}{
+			{"review", flow.Request{ReviewerAlts: alts}, flow.NextReview, false},
+			{"brief", flow.Request{BriefAlts: alts}, flow.NextBrief, false},
+			{"brief without its own alternatives", flow.Request{ReviewerAlts: alts}, flow.NextBrief, true},
+			{"verification", flow.Request{ReviewerAlts: alts, BriefAlts: alts}, flow.NextVerify, true},
+			{"writer", flow.Request{ReviewerAlts: alts, BriefAlts: alts}, flow.NextWriter, true},
+		} {
+			id := storedQuotaTask(t, l, tc.req)
+			err := a.continueQuota("", l, never, id)(ctx, flow.Lane{Harness: "pi", Model: "empty"}, tc.next)
+			if got := errors.Is(err, errQuotaEmpty); got != tc.refused || (err != nil) != tc.refused {
+				t.Errorf("%s: err = %v, want refused %v", tc.name, err, tc.refused)
+			}
+		}
+	})
+
 	t.Run("stage round", func(t *testing.T) {
 		l := boardTestLedger(t)
 		a := New(Opts{Stderr: &bytes.Buffer{}, Quota: &homeTable{quotaTable: newQuotaTable(map[string]int{"codex/low": 5, "codex/empty": 0}, nil)}})
