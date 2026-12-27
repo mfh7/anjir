@@ -244,3 +244,38 @@ func TestStageQuotaReadsFresh(t *testing.T) {
 		t.Fatalf("fetches = %d after the verification check, want 3", fetches)
 	}
 }
+
+// TestStageQuotaEmptyIsTheFlowError: the 0 percent stop wraps flow.ErrLaneEmpty
+// and keeps its whole text; the under-line open question and the refused login
+// do not match the flow value.
+func TestStageQuotaEmptyIsTheFlowError(t *testing.T) {
+	useUserNotifier(t, &fakeUserNotifier{}, &noticeSender{})
+	l := boardTestLedger(t)
+	fake := &homeTable{quotaTable: newQuotaTable(map[string]int{"codex/rev": 0}, map[string]error{"codex/own": refusedLogin(401)})}
+	a := New(Opts{Stderr: &bytes.Buffer{}, Quota: fake})
+	id := storedQuotaTask(t, l, flow.Request{
+		Title: "Stage", Prompt: "work", Tier: flow.TierReviewed,
+		Reviewer: flow.Lane{Harness: "codex", Model: "rev"}, ReviewerSeat: "code-reviewer",
+	})
+	check := a.stageQuota("", l, config.Project{})
+	ctx := context.Background()
+
+	err := check(ctx, id, "review", flow.Lane{Harness: "codex", Model: "rev"})
+	if err == nil || !errors.Is(err, flow.ErrLaneEmpty) {
+		t.Fatalf("at 0: err = %v, want flow.ErrLaneEmpty", err)
+	}
+	if want := "the review round's lane codex/rev has 0 percent left; continue after its reset; this run keeps the account it started with, and after an account switch only a new anjir2 command uses the new one"; !strings.Contains(err.Error(), want) {
+		t.Fatalf("at 0: err = %q, want %q", err, want)
+	}
+
+	fake.percent = map[string]int{"codex/rev": 5}
+	err = check(ctx, id, "review", flow.Lane{Harness: "codex", Model: "rev"})
+	if err == nil || errors.Is(err, flow.ErrLaneEmpty) {
+		t.Fatalf("at 5: err = %v, want the open question and not flow.ErrLaneEmpty", err)
+	}
+
+	err = check(ctx, id, "review", flow.Lane{Harness: "codex", Model: "own"})
+	if err == nil || errors.Is(err, flow.ErrLaneEmpty) || !strings.Contains(err.Error(), "not logged in (HTTP 401)") {
+		t.Fatalf("refused: err = %v, want the refused stop and not flow.ErrLaneEmpty", err)
+	}
+}

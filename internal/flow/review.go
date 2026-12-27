@@ -130,6 +130,10 @@ type reviewStep struct {
 	// readOnly is the state the round started from, shared by the lanes of one
 	// reviewLanes round; nil means each reviewer call reads its own.
 	readOnly *readOnlyBase
+	// noteNamed writes the lane event of a lane the command line named, started
+	// inside its stored provider block; reviewLanes sets it for a round and the
+	// verification leaves it nil.
+	noteNamed func() error
 }
 
 // verdict is the reviewer's parsed final line. text is the reviewer's whole
@@ -264,10 +268,20 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 	stop := func(reason string, cause error) (verdict, error) {
 		return verdict{}, d.stopReview(ctx, s, rev, reason, runReasonOf(reason, cause), cause)
 	}
+	var quotaErr error
 	if d.StageQuota != nil {
-		if err := d.StageQuota(ctx, s.id, round.stage, s.req.Reviewer); err != nil {
-			return stop(noLaneStartedPrefix+"quota: "+err.Error(), outside(err))
+		quotaErr = d.StageQuota(ctx, s.id, round.stage, s.req.Reviewer)
+		if quotaErr != nil && round.fallback && errors.Is(quotaErr, ErrLaneEmpty) {
+			return verdict{}, laneOut{lane: s.req.Reviewer, err: quotaErr, quotaEmpty: true}
 		}
+	}
+	if s.noteNamed != nil {
+		if err := s.noteNamed(); err != nil {
+			return stop(err.Error(), err)
+		}
+	}
+	if quotaErr != nil {
+		return stop(noLaneStartedPrefix+"quota: "+quotaErr.Error(), outside(quotaErr))
 	}
 	if err := d.Ledger.SetStatus(s.id, "review"); err != nil {
 		return stop(fmt.Sprintf("set status review: %v", err), outside(err))

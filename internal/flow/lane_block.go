@@ -2,6 +2,7 @@ package flow
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -109,6 +110,17 @@ func switchLine(kind string, from, to Lane, label string) string {
 		kind, laneName(from.Harness, from.Model), laneName(to.Harness, to.Model), label)
 }
 
+// ErrLaneEmpty marks a lane with 0 percent left: StageQuota wraps it, and a
+// round that may move after a provider block leaves the lane for the next one.
+var ErrLaneEmpty = errors.New("0 percent left")
+
+// quotaSwitchLine is the lane event line of a round that moves to the next
+// lane because its lane has 0 percent left.
+func quotaSwitchLine(kind string, from, to Lane) string {
+	return fmt.Sprintf("lane %s %s -> %s: 0 percent left",
+		kind, laneName(from.Harness, from.Model), laneName(to.Harness, to.Model))
+}
+
 // namedLine is the lane event line of a lane the command line named with its
 // decision, started inside its own provider block.
 func namedLine(kind string, b laneBlock, by string) string {
@@ -121,16 +133,34 @@ func namedLine(kind string, b laneBlock, by string) string {
 const noLaneStartedPrefix = "no reviewer lane started: "
 
 // noLaneStartedReason is the stop line of a round in which no reviewer lane
-// started: one "skipped by" part per blocked lane, in request order, the
-// alternatives the cap or a window left unpicked, and the reason no split
-// helped when the round weighed one.
-func noLaneStartedReason(primary Lane, alts []Lane, blocks map[string]laneBlock, noSplit string) string {
-	blocked, free := partitionLanes(append([]Lane{primary}, alts...), blocks)
-	parts := make([]string, len(blocked))
-	for i, l := range blocked {
-		b := blocks[laneID(l)]
-		parts[i] = fmt.Sprintf("%s skipped by the provider block of %s (%s)",
-			laneName(l.Harness, l.Model), b.at.UTC().Format(time.RFC3339), b.label)
+// started: one part per lane of the original list, in order, saying whether a
+// provider block skipped it or it has 0 percent left, the alternatives the cap
+// or a window left unpicked, and the reason no split helped when the round
+// weighed one. Each lane is named once.
+func noLaneStartedReason(lanes []Lane, blocks map[string]laneBlock, empty []Lane, noSplit string) string {
+	atEmpty := make(map[string]bool, len(empty))
+	for _, l := range empty {
+		atEmpty[laneID(l)] = true
+	}
+	seen := make(map[string]bool, len(lanes))
+	var parts []string
+	var free []Lane
+	for _, l := range lanes {
+		lid := laneID(l)
+		if seen[lid] {
+			continue
+		}
+		seen[lid] = true
+		if b, ok := blocks[lid]; ok {
+			parts = append(parts, fmt.Sprintf("%s skipped by the provider block of %s (%s)",
+				laneName(l.Harness, l.Model), b.at.UTC().Format(time.RFC3339), b.label))
+			continue
+		}
+		if atEmpty[lid] {
+			parts = append(parts, fmt.Sprintf("%s: 0 percent left", laneName(l.Harness, l.Model)))
+			continue
+		}
+		free = append(free, l)
 	}
 	reason := noLaneStartedPrefix + strings.Join(parts, ", ")
 	if len(free) > 0 {

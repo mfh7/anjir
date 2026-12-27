@@ -7,9 +7,9 @@ import (
 	"time"
 )
 
-// laneOut ends a code-review round whose reviewer hit a provider block or
-// stayed idle twice: the run is over and reviewLanes picks the next lane. It is
-// never a stop.
+// laneOut ends a code-review round whose reviewer hit a provider block, stayed
+// idle twice, or found the lane at 0 percent left before it started: the run is
+// over and reviewLanes picks the next lane. It is never a stop.
 type laneOut struct {
 	lane  Lane
 	label string
@@ -17,6 +17,10 @@ type laneOut struct {
 	// idle is the stall bound when the round left the lane because its reviewer
 	// stayed idle twice (leaveIdleLane); zero for a provider block.
 	idle time.Duration
+	// quotaEmpty is set when the round left the lane at 0 percent left
+	// (ErrLaneEmpty) with no pane opened and no run started; err carries the
+	// StageQuota error.
+	quotaEmpty bool
 }
 
 func (e laneOut) Error() string {
@@ -41,11 +45,11 @@ func (d Deps) leaveBlockedLane(ctx context.Context, s reviewStep, rev seat, pb p
 }
 
 // reviewLanes runs a review round and, while the reviewer's provider is
-// blocked, repeats it on the next lane of the request's alternatives. Each
-// lane runs at most once, and a lane whose provider blocked it less than
-// laneBlockTTL ago is skipped with one lane event, in both kinds of round. s
-// ends holding the lane that reviewed, for the checkpoint and the verification
-// (D-223).
+// blocked, the lane has 0 percent left, or the reviewer stayed idle twice,
+// repeats it on the next lane of the request's alternatives. Each lane runs at
+// most once, and a lane whose provider blocked it less than laneBlockTTL ago is
+// skipped with one lane event, in both kinds of round. s ends holding the lane
+// that reviewed, for the checkpoint and the verification (D-223).
 func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewStep) (verdict, error), kind string) (verdict, error) {
 	// One start state for the round: a lane that left without a check sets no baseline.
 	s.readOnly = &readOnlyBase{}
@@ -53,8 +57,10 @@ func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewSte
 	lanes := append([]Lane{s.req.Reviewer}, s.req.ReviewerAlts...)
 	blocks, namedBlock, namedBlocked, cleared := d.laneBlocks(ctx, s.id, lanes, s.req.ReviewerNamed)
 	blocked, _ := partitionLanes(lanes, blocks)
-	var tried []Lane
+	var tried, empty []Lane
 	label := ""
+	started := false
+	var lastIdle time.Duration
 	// exclude is the next-lane search's exclusion list: the lanes that ran and
 	// the lanes a recent provider block skipped.
 	exclude := func() []Lane { return append(append([]Lane{}, tried...), blocked...) }
@@ -69,8 +75,8 @@ func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewSte
 			return verdict{}, fail(err)
 		}
 	}
-	// The lane the command line named starts even inside its block; one lane
-	// event says so, once per round.
+	// The lane the command line named starts even inside its block; reviewer()
+	// asks for this one lane event after StageQuota, once per round.
 	namedNoted := false
 	noteNamed := func() error {
 		if namedNoted || !namedBlocked || laneID(s.req.Reviewer) != s.req.ReviewerNamed {
@@ -79,6 +85,8 @@ func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewSte
 		namedNoted = true
 		return s.note("lane", namedLine(kind, namedBlock, s.req.ReviewerNamedBy))
 	}
+	s.noteNamed = noteNamed
+	defer func() { s.noteNamed = nil }()
 
 	// A primary whose provider blocked it less than laneBlockTTL ago never
 	// starts: the round moves to the next lane, as it does after a live block.
@@ -94,7 +102,7 @@ func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewSte
 			next, split, splitText, noSplit, ok = d.switchSplit(*s, exclude())
 		}
 		if !ok {
-			return verdict{}, d.stopNoLaneLeft(ctx, *s, label, tried, blocked, blocks, noSplit)
+			return verdict{}, d.stopNoLaneLeft(ctx, *s, label, lanes, tried, empty, blocked, blocks, noSplit, false)
 		}
 		from := laneIndexOf(s.req.ReviewerAlts, s.req.Reviewer)
 		if err := noteSkipsBetween(s.req.ReviewerAlts, from, laneIndexOf(s.req.ReviewerAlts, next), blocks, skip); err != nil {
@@ -116,9 +124,6 @@ func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewSte
 
 	tried = append(tried, s.req.Reviewer)
 	for {
-		if err := noteNamed(); err != nil {
-			return verdict{}, fail(err)
-		}
 		v, err := run(*s)
 		var out laneOut
 		if !errors.As(err, &out) {
@@ -127,8 +132,23 @@ func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewSte
 		if out.label != "" {
 			label = out.label
 		}
+		// A lane that left at 0 percent never started; the stop line reads
+		// this flag, not the carried label or the length of tried.
+		if out.label != "" || out.idle > 0 {
+			started = true
+		}
+		if out.idle > 0 {
+			lastIdle = out.idle
+		}
+		if out.quotaEmpty {
+			empty = append(empty, out.lane)
+		}
 		next, ok := d.nextReviewLane(*s, exclude())
 		if !ok && len(s.req.ReviewerAlts) == 0 && len(blocked) == 0 {
+			if out.quotaEmpty {
+				reason := noLaneStartedPrefix + "quota: " + out.err.Error()
+				return verdict{}, d.stopReview(ctx, *s, seat{}, reason, reason, outside(out.err))
+			}
 			reason := reportFailure(ctx, d.workerTimeout(), out.err)
 			return verdict{}, d.stopReview(ctx, *s, seat{}, reason, reason, reportCause(out.err))
 		}
@@ -141,7 +161,10 @@ func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewSte
 			if out.idle > 0 {
 				return verdict{}, d.stopIdleNoLaneLeft(ctx, *s, out.idle, tried, blocked, noSplit)
 			}
-			return verdict{}, d.stopNoLaneLeft(ctx, *s, label, tried, blocked, blocks, noSplit)
+			if out.quotaEmpty && started && label == "" {
+				return verdict{}, d.stopIdleNoLaneLeft(ctx, *s, lastIdle, tried, blocked, noSplit)
+			}
+			return verdict{}, d.stopNoLaneLeft(ctx, *s, label, lanes, tried, empty, blocked, blocks, noSplit, started)
 		}
 		from := laneIndexOf(s.req.ReviewerAlts, s.req.Reviewer)
 		if err := noteSkipsBetween(s.req.ReviewerAlts, from, laneIndexOf(s.req.ReviewerAlts, next), blocks, skip); err != nil {
@@ -150,6 +173,9 @@ func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewSte
 		line := switchLine(kind, out.lane, next, out.label)
 		if out.idle > 0 {
 			line = idleSwitchLine(kind, out.lane, next, out.idle)
+		}
+		if out.quotaEmpty {
+			line = quotaSwitchLine(kind, out.lane, next)
 		}
 		if err := s.note("lane", line); err != nil {
 			return verdict{}, fail(err)
@@ -167,13 +193,15 @@ func (d Deps) reviewLanes(ctx context.Context, s *reviewStep, run func(reviewSte
 	}
 }
 
-// stopNoLaneLeft stops a review round with no lane left. A round in which no
-// lane started says which block skipped each lane and does not spend one of
-// the task's continues; a round in which a lane ran keeps today's text. noSplit
-// names why no split helped, when the round weighed one.
-func (d Deps) stopNoLaneLeft(ctx context.Context, s reviewStep, label string, tried, skipped []Lane, blocks map[string]laneBlock, noSplit string) error {
-	reason := noLaneStartedReason(s.req.Reviewer, s.req.ReviewerAlts, blocks, noSplit)
-	if len(tried) > 0 {
+// stopNoLaneLeft stops a review round with no lane left. A round in which a
+// lane started keeps today's text: the provider-error line with the carried
+// label name each tried lane. A round in which no lane started names each lane
+// of the original list with its reason (a provider block or 0 percent left)
+// and does not spend one of the task's continues. noSplit names why no split
+// helped, when the round weighed one.
+func (d Deps) stopNoLaneLeft(ctx context.Context, s reviewStep, label string, lanes, tried, empty, skipped []Lane, blocks map[string]laneBlock, noSplit string, started bool) error {
+	reason := noLaneStartedReason(lanes, blocks, empty, noSplit)
+	if started {
 		reason = fmt.Sprintf("provider error: %s%s; no reviewer lane left (tried: %s); worktree kept", label, noSplitPart(noSplit), laneNames(tried))
 		if len(skipped) > 0 {
 			reason += "; skipped: " + laneNames(skipped)

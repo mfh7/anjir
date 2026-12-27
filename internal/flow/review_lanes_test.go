@@ -375,3 +375,327 @@ func TestFallbackSkipsModelOff(t *testing.T) {
 		t.Fatalf("launched = %v, want the off lane skipped %v", bl.launched, want)
 	}
 }
+
+// laneUsedUp wraps ErrLaneEmpty in text that does not say 0 percent: a flow
+// that read the error text instead of the value would stop on it.
+type laneUsedUp struct{}
+
+func (laneUsedUp) Error() string { return "lane used up" }
+func (laneUsedUp) Unwrap() error { return ErrLaneEmpty }
+
+// stageQuotaEmpty refuses the listed "stage/laneID" pairs with laneUsedUp and
+// allows every other round.
+func stageQuotaEmpty(pairs ...string) func(context.Context, string, string, Lane) error {
+	return func(_ context.Context, _, stage string, lane Lane) error {
+		if slices.Contains(pairs, stage+"/"+laneID(lane)) {
+			return laneUsedUp{}
+		}
+		return nil
+	}
+}
+
+// TestStageQuotaEmptyMovesToNextLane: a review or brief round whose lane has 0
+// percent left moves to the next lane as it does after a provider block,
+// without a pane or a run row for the lane it left. The StageQuota error wraps
+// ErrLaneEmpty in other text, so a flow that read the text would stop.
+func TestStageQuotaEmptyMovesToNextLane(t *testing.T) {
+	type row struct {
+		name       string
+		brief      bool
+		blocked    map[string]bool
+		seedNamed  bool
+		alts       []Lane
+		empty      []string // stage/laneID pairs StageQuota refuses
+		events     []string
+		launched   []string
+		reviewers  []string
+		checkpoint Lane
+		panes      int
+	}
+	rows := []row{
+		{
+			name:       "review: first lane at 0, second free",
+			alts:       []Lane{laneB},
+			empty:      []string{"review/" + laneID(laneA)},
+			events:     []string{"lane review alpha/m-a -> beta/m-b: 0 percent left"},
+			launched:   []string{"beta/m-b"},
+			reviewers:  []string{"beta/m-b/done"},
+			checkpoint: laneB,
+			panes:      2,
+		},
+		{
+			name:       "brief: first lane at 0, second free",
+			brief:      true,
+			alts:       []Lane{laneB},
+			empty:      []string{"brief/" + laneID(laneA)},
+			events:     []string{"lane brief alpha/m-a -> beta/m-b: 0 percent left"},
+			launched:   []string{"beta/m-b"},
+			reviewers:  []string{"beta/m-b/done"},
+			checkpoint: laneB,
+			panes:      2,
+		},
+		{
+			name:       "review: two lanes at 0, third free",
+			alts:       []Lane{laneB, laneC},
+			empty:      []string{"review/" + laneID(laneA), "review/" + laneID(laneB)},
+			events:     []string{"lane review alpha/m-a -> beta/m-b: 0 percent left", "lane review beta/m-b -> gamma/m-c: 0 percent left"},
+			launched:   []string{"gamma/m-c"},
+			reviewers:  []string{"gamma/m-c/done"},
+			checkpoint: laneC,
+			panes:      2,
+		},
+		{
+			name:       "brief: two lanes at 0, third free",
+			brief:      true,
+			alts:       []Lane{laneB, laneC},
+			empty:      []string{"brief/" + laneID(laneA), "brief/" + laneID(laneB)},
+			events:     []string{"lane brief alpha/m-a -> beta/m-b: 0 percent left", "lane brief beta/m-b -> gamma/m-c: 0 percent left"},
+			launched:   []string{"gamma/m-c"},
+			reviewers:  []string{"gamma/m-c/done"},
+			checkpoint: laneC,
+			panes:      2,
+		},
+		{
+			name:       "review: blocked while it ran, then 0, then free",
+			blocked:    map[string]bool{"alpha": true},
+			alts:       []Lane{laneB, laneC},
+			empty:      []string{"review/" + laneID(laneB)},
+			events:     []string{"lane review alpha/m-a -> beta/m-b: provider blocked (usage_limit_reached)", "lane review beta/m-b -> gamma/m-c: 0 percent left"},
+			launched:   []string{"alpha/m-a", "gamma/m-c"},
+			reviewers:  []string{"alpha/m-a/stopped", "gamma/m-c/done"},
+			checkpoint: laneC,
+			panes:      3,
+		},
+		{
+			name:       "brief: blocked while it ran, then 0, then free",
+			brief:      true,
+			blocked:    map[string]bool{"alpha": true},
+			alts:       []Lane{laneB, laneC},
+			empty:      []string{"brief/" + laneID(laneB)},
+			events:     []string{"lane brief alpha/m-a -> beta/m-b: provider blocked (usage_limit_reached)", "lane brief beta/m-b -> gamma/m-c: 0 percent left"},
+			launched:   []string{"alpha/m-a", "gamma/m-c"},
+			reviewers:  []string{"alpha/m-a/stopped", "gamma/m-c/done"},
+			checkpoint: laneC,
+			panes:      3,
+		},
+		{
+			name:       "review: named lane inside a stored block at 0",
+			seedNamed:  true,
+			alts:       []Lane{laneB},
+			empty:      []string{"review/" + laneID(laneA)},
+			events:     []string{"lane review alpha/m-a -> beta/m-b: 0 percent left"},
+			launched:   []string{"beta/m-b"},
+			reviewers:  []string{"beta/m-b/done"},
+			checkpoint: laneB,
+			panes:      2,
+		},
+	}
+	for _, r := range rows {
+		t.Run(r.name, func(t *testing.T) {
+			bl := &blockLanes{blocked: r.blocked}
+			e := blockEnv(t, bl)
+			if r.seedNamed {
+				seedLaneBlock(t, e, laneA, "usage_limit_reached")
+			}
+			e.deps.StageQuota = stageQuotaEmpty(r.empty...)
+			req := blockReq(r.alts...)
+			if r.brief {
+				req = briefReq()
+				req.BriefReviewer = laneA
+				req.BriefAlts = r.alts
+			}
+			if r.seedNamed {
+				req.ReviewerNamed, req.ReviewerNamedBy = "alpha/m-a", "D-7"
+			}
+			id, err := Run(context.Background(), e.deps, e.repo, e.project, req)
+			if err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			wantStatus(t, e.led, id, "done")
+			if got := eventLines(t, e.led, id, "lane"); !slices.Equal(got, r.events) {
+				t.Fatalf("lane events = %q, want %q", got, r.events)
+			}
+			if !slices.Equal(bl.launched, r.launched) {
+				t.Fatalf("launched = %v, want %v", bl.launched, r.launched)
+			}
+			if got := eventLines(t, e.led, id, "cause"); len(got) != 0 {
+				t.Fatalf("cause events = %q, want none", got)
+			}
+			if got := eventLines(t, e.led, id, "escalate"); len(got) != 0 {
+				t.Fatalf("escalate events = %q, want none", got)
+			}
+			if e.herdr.panes != r.panes {
+				t.Fatalf("panes = %d, want %d", e.herdr.panes, r.panes)
+			}
+			runs, err := e.led.Runs(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			role := "code-reviewer"
+			if r.brief {
+				role = briefSeat
+			}
+			var got, others []string
+			for _, run := range runs {
+				if run.Role == role {
+					got = append(got, run.Harness+"/"+run.Model+"/"+run.Status)
+					continue
+				}
+				others = append(others, run.Role)
+			}
+			if !slices.Equal(got, r.reviewers) {
+				t.Fatalf("%s runs = %q, want %q", role, got, r.reviewers)
+			}
+			if !slices.Equal(others, []string{"code-writer"}) {
+				t.Fatalf("other runs = %q, want the worker only", others)
+			}
+			if r.brief {
+				if got := countStage(checkpoints(t, e.led, id), "reviewed"); got != 0 {
+					t.Fatalf("reviewed checkpoints = %d, want none", got)
+				}
+				return
+			}
+			cp, ok, err := lastCheckpoint(e.led, id)
+			if err != nil || !ok {
+				t.Fatalf("lastCheckpoint = %v, %v", ok, err)
+			}
+			if cp.Stage != "reviewed" || cp.Harness != r.checkpoint.Harness || cp.Model != r.checkpoint.Model || cp.Effort != r.checkpoint.Effort {
+				t.Fatalf("checkpoint = %+v, want reviewed on %+v", cp, r.checkpoint)
+			}
+		})
+	}
+}
+
+// TestStageQuotaEmptyNoLaneLeft: when a marked lane leave finds no next lane,
+// a round in which no lane started keeps the no-lane prefix and is not counted,
+// while a round in which a lane ran keeps its provider or idle stop line and is
+// counted. The flow value is the only signal; the same text without it stops.
+func TestStageQuotaEmptyNoLaneLeft(t *testing.T) {
+	plain := func(context.Context, string, string, Lane) error {
+		return errors.New("0 percent left")
+	}
+	type row struct {
+		name         string
+		blocked      map[string]bool
+		idle         bool
+		seedBlock    bool
+		alts         []Lane
+		empty        []string
+		stageQuota   func(context.Context, string, string, Lane) error
+		want         string
+		uncounted    int
+		noLaneEvents bool
+		noRuns       bool
+	}
+	rows := []row{
+		{
+			name:      "no alternative",
+			empty:     []string{"review/" + laneID(laneA)},
+			want:      "no reviewer lane started: quota: lane used up",
+			uncounted: 1,
+		},
+		{
+			name:      "all lanes at 0 percent",
+			alts:      []Lane{laneB},
+			empty:     []string{"review/" + laneID(laneA), "review/" + laneID(laneB)},
+			want:      "no reviewer lane started: alpha/m-a: 0 percent left, beta/m-b: 0 percent left; worktree kept",
+			uncounted: 1,
+		},
+		{
+			name:      "blocked while it ran, then 0 percent",
+			blocked:   map[string]bool{"alpha": true},
+			alts:      []Lane{laneB},
+			empty:     []string{"review/" + laneID(laneB)},
+			want:      "provider error: usage_limit_reached; no reviewer lane left (tried: alpha/m-a, beta/m-b); worktree kept",
+			uncounted: 0,
+		},
+		{
+			name:      "idle twice, then 0 percent",
+			blocked:   map[string]bool{"alpha": true},
+			idle:      true,
+			alts:      []Lane{laneB},
+			empty:     []string{"review/" + laneID(laneB)},
+			want:      "stalled: reviewer idle for 50ms after the interrupt; no reviewer lane left (tried: alpha/m-a, beta/m-b); worktree kept",
+			uncounted: 0,
+		},
+		{
+			name:      "stored block, then 0 percent",
+			seedBlock: true,
+			alts:      []Lane{laneB},
+			empty:     []string{"review/" + laneID(laneB)},
+			want:      "no reviewer lane started: alpha/m-a skipped by the provider block of @AT@ (usage_limit_reached), beta/m-b: 0 percent left; worktree kept",
+			uncounted: 1,
+		},
+		{
+			name:         "plain error with the value's text stops",
+			alts:         []Lane{laneB},
+			stageQuota:   plain,
+			want:         "no reviewer lane started: quota: 0 percent left",
+			uncounted:    1,
+			noLaneEvents: true,
+			noRuns:       true,
+		},
+	}
+	for _, r := range rows {
+		t.Run(r.name, func(t *testing.T) {
+			bl := &blockLanes{blocked: r.blocked}
+			var e env
+			if r.idle {
+				e = idleLanesEnv(t, bl)
+			} else {
+				e = blockEnv(t, bl)
+			}
+			var at time.Time
+			if r.seedBlock {
+				at, _ = seedLaneBlock(t, e, laneA, "usage_limit_reached")
+			}
+			if r.stageQuota != nil {
+				e.deps.StageQuota = r.stageQuota
+			} else {
+				e.deps.StageQuota = stageQuotaEmpty(r.empty...)
+			}
+			id, dir := seedStopped(t, e, blockReq(r.alts...))
+			addCheckpoint(t, e, id, checkpoint{Stage: "written", SHA: "sha-1", Harness: "fake"})
+			addCheckpoint(t, e, id, checkpoint{Stage: "tested", SHA: "sha-1", Harness: "fake"})
+
+			if _, err := Continue(context.Background(), e.deps, e.repo, e.project, id, false); err == nil {
+				t.Fatal("Continue: want a stop with no lane left")
+			} else {
+				want := strings.ReplaceAll(r.want, "@AT@", blockAt(at))
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("err = %v, want %q", err, want)
+				}
+				wantStatus(t, e.led, id, "stopped")
+				esc := eventLines(t, e.led, id, "escalate")
+				if len(esc) != 1 || esc[0] != want+"; worktree kept at "+dir {
+					t.Fatalf("escalate = %q, want %q", esc, want+"; worktree kept at "+dir)
+				}
+			}
+			causes := eventLines(t, e.led, id, "cause")
+			if len(causes) == 0 || causes[len(causes)-1] != causeOutside {
+				t.Fatalf("cause = %q, want outside", causes)
+			}
+			events, err := e.led.Events(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			runs, err := e.led.Runs(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := uncountedContinues(events, runs); got != r.uncounted {
+				t.Fatalf("uncountedContinues = %d, want %d", got, r.uncounted)
+			}
+			if r.noLaneEvents {
+				if got := eventLines(t, e.led, id, "lane"); len(got) != 0 {
+					t.Fatalf("lane events = %q, want none", got)
+				}
+			}
+			if r.noRuns {
+				if got := reviewRuns(t, e.led, id); len(got) != 0 {
+					t.Fatalf("reviewer runs = %q, want none", got)
+				}
+			}
+		})
+	}
+}

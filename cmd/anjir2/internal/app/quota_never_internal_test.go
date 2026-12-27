@@ -76,8 +76,8 @@ func TestQuotaAskZeroNeverAsks(t *testing.T) {
 		if got := openOfPrefix(t, l, continueQuotaPrefix(id)); len(got) != 0 {
 			t.Fatalf("round at 5: open decisions = %+v, want none", got)
 		}
-		if err := check(ctx, id, "review", flow.Lane{Harness: "codex", Model: "empty"}); !errors.Is(err, errQuotaEmpty) {
-			t.Fatalf("round at 0: %v, want errQuotaEmpty", err)
+		if err := check(ctx, id, "review", flow.Lane{Harness: "codex", Model: "empty"}); !errors.Is(err, flow.ErrLaneEmpty) {
+			t.Fatalf("round at 0: %v, want flow.ErrLaneEmpty", err)
 		}
 	})
 

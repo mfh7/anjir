@@ -259,3 +259,46 @@ func TestContinueAfterStageQuotaRunsTheStage(t *testing.T) {
 		t.Fatalf("landed = %v, want one landing", e.git.landed)
 	}
 }
+
+// TestStageQuotaEmptyVerificationStops: the verification sets no fallback, so
+// a lane at 0 percent stops the task at the prefixed line even with a free
+// alternative present: no verification pane opens and no lane event is written.
+func TestStageQuotaEmptyVerificationStops(t *testing.T) {
+	e := newEnv(t)
+	withOther(&e)
+	var n reviewLaunches
+	e.deps.StageQuota = stageQuotaRefusing("verification", laneUsedUp{})
+	e.herdr.onRun = verifyRoutes(e, e.workerReports("did the thing"), blockVerdict, verifyOK, &n)
+	e.herdr.onPrompt = e.workerReportsAgain("fixed it")
+	req := reviewedReq()
+	req.ReviewerAlts = []Lane{laneB}
+
+	id, err := Run(context.Background(), e.deps, e.repo, e.project, req)
+	if err == nil {
+		t.Fatal("Run: want a stop when the verification lane has 0 percent left")
+	}
+	wantStatus(t, e.led, id, "stopped")
+	if n.review != 1 || n.verify != 0 {
+		t.Fatalf("reviewer launches = review %d, verify %d; want one review and no verification", n.review, n.verify)
+	}
+	if e.herdr.runs != 2 {
+		t.Fatalf("RunCommand calls = %d, want the worker and the review", e.herdr.runs)
+	}
+	cps := checkpoints(t, e.led, id)
+	if got := countStage(cps, "fixed"); got != 1 {
+		t.Fatalf("fixed checkpoints = %d, want 1", got)
+	}
+	if got := countStage(cps, "verified"); got != 0 {
+		t.Fatalf("verified checkpoints = %d, want none", got)
+	}
+	esc := eventLines(t, e.led, id, "escalate")
+	if len(esc) != 1 || !strings.HasPrefix(esc[0], stageQuotaPrefix+"lane used up") {
+		t.Fatalf("escalate = %q, want the quota stop line", esc)
+	}
+	if got := eventLines(t, e.led, id, "lane"); len(got) != 0 {
+		t.Fatalf("lane events = %q, want none", got)
+	}
+	if len(e.git.landed) != 0 {
+		t.Fatalf("landed = %v, want nothing landed", e.git.landed)
+	}
+}
