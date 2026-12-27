@@ -151,6 +151,73 @@ func TestDiskNoticeOncePerLowEpisode(t *testing.T) {
 	}
 }
 
+// TestDiskLinesCarryTheMeasuredTime pins the measured stamp in the notice, the
+// escalate row and the needs-you line, and that no other word of the notice
+// moved (GitHub #70).
+func TestDiskLinesCarryTheMeasuredTime(t *testing.T) {
+	r := newDiskRig(t)
+	r.disk.set(diskWorktrees, 3*diskGiB)
+	l := r.loop()
+	t1 := r.clock.Now()
+	r.tick(t, l)
+	wantNotice := "anjir2: low disk space: /work/worktrees has 3.0 GiB free (floor 5.0 GiB, measured " + t1.Format(time.RFC3339) + "); anjir2 run refuses new tasks until space is free (min_free_disk_gb)"
+	lines := r.notify.lines()
+	if len(lines) != 1 || lines[0] != wantNotice {
+		t.Fatalf("notice lines = %q, want [%q]", lines, wantNotice)
+	}
+
+	r.clock.set(t1.Add(11 * time.Minute))
+	r.runs = []watchdog.Run{{RunID: 7, Task: "T-3", Pane: "pane-9"}}
+	r.tick(t, l)
+	t2 := r.clock.Now()
+
+	stamp2 := "(floor 5.0 GiB, measured " + t2.Format(time.RFC3339) + ")"
+	stamp1 := "(floor 5.0 GiB, measured " + t1.Format(time.RFC3339) + ")"
+	rows := 0
+	for _, row := range r.rec.rows {
+		if row.kind != "escalate" || row.task != "T-3" {
+			continue
+		}
+		rows++
+		if !strings.Contains(row.line, stamp2) {
+			t.Errorf("escalate row = %q, want the second tick's stamp %s", row.line, stamp2)
+		}
+		if strings.Contains(row.line, stamp1) {
+			t.Errorf("escalate row = %q, carries the first tick's stamp", row.line)
+		}
+	}
+	if rows != 1 {
+		t.Fatalf("escalate rows = %d, want 1", rows)
+	}
+
+	var needsYou []string
+	for _, line := range r.notify.lines() {
+		if strings.HasPrefix(line, "anjir2: needs you: ") {
+			needsYou = append(needsYou, line)
+		}
+	}
+	if len(needsYou) != 1 {
+		t.Fatalf("needs-you lines = %q, want 1", needsYou)
+	}
+	wantNeedsYou := DiskNeedsYouPrefix + "11m0s: /work/worktrees has 3.0 GiB free " + stamp2 + " (free space, or lower min_free_disk_gb in .anjir2/project.toml)"
+	if needsYou[0] != wantNeedsYou {
+		t.Fatalf("needs-you line = %q, want %q", needsYou[0], wantNeedsYou)
+	}
+	if !strings.HasPrefix(needsYou[0], DiskNeedsYouPrefix) {
+		t.Fatalf("needs-you line = %q, does not start with DiskNeedsYouPrefix", needsYou[0])
+	}
+	measured, ok := DiskMeasured(needsYou[0])
+	if !ok || !measured.Equal(t2) {
+		t.Errorf("DiskMeasured(needs-you line) = %v, %v; want %v, true", measured, ok, t2)
+	}
+	if _, ok := DiskMeasured("anjir2: low disk space without a stamp"); ok {
+		t.Errorf("DiskMeasured(text without a stamp) = true, want false")
+	}
+	if _, ok := DiskMeasured("anjir2: low disk space (floor 5.0 GiB, measured yesterday)"); ok {
+		t.Errorf("DiskMeasured(text whose stamp is no time) = true, want false")
+	}
+}
+
 // TestDiskNoticeAgainAfterRecoveryAndANewEpisode: a recovery ends the episode,
 // so the next low episode gets its own notice.
 func TestDiskNoticeAgainAfterRecoveryAndANewEpisode(t *testing.T) {

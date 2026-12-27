@@ -3,6 +3,7 @@ package loop
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
@@ -23,6 +24,24 @@ const (
 	diskNoticedKey        = "disk.low-noticed"
 	diskEscalateRowsKey   = "disk.low-escalate-rows"
 	diskEscalateNoticeKey = "disk.low-escalate-notice"
+)
+
+// The low-disk words the app's queue drain rule shares with the builders
+// below (GitHub #70): it reads a queued notice or needs-you line by its prefix,
+// compares the measured time with the episode under DiskLowSinceKey.
+const (
+	DiskNoticePrefix   = "anjir2: low disk space: "
+	DiskNeedsYouPrefix = diskNeedsYouHead + diskReasonPrefix
+	DiskLowSinceKey    = diskLowSinceKey
+)
+
+// The parts the low-disk texts are built from. diskNeedsYouHead and
+// diskReasonPrefix sum to DiskNeedsYouPrefix, and diskMeasuredWord opens the
+// stamp that DiskMeasured reads back.
+const (
+	diskNeedsYouHead = "anjir2: needs you: "
+	diskReasonPrefix = "low disk space for "
+	diskMeasuredWord = ", measured "
 )
 
 // diskRecoverMargin is the space an active episode needs above the floor before
@@ -83,14 +102,14 @@ func (l *Loop) checkDisk(ctx context.Context, now time.Time, runs []watchdog.Run
 	if err != nil {
 		return fmt.Errorf("disk: %s %q: %w", diskLowSinceKey, since, err)
 	}
-	if err := l.diskNotice(ctx, low); err != nil {
+	if err := l.diskNotice(ctx, now, low); err != nil {
 		return err
 	}
-	return l.diskEscalate(ctx, now.Sub(start), low, runs)
+	return l.diskEscalate(ctx, now, now.Sub(start), low, runs)
 }
 
 // diskNotice sends the one notice of the episode to the manager.
-func (l *Loop) diskNotice(ctx context.Context, low []lowPath) error {
+func (l *Loop) diskNotice(ctx context.Context, now time.Time, low []lowPath) error {
 	noticed, err := l.settingValue(diskNoticedKey)
 	if err != nil {
 		return err
@@ -98,7 +117,7 @@ func (l *Loop) diskNotice(ctx context.Context, low []lowPath) error {
 	if noticed != "" || l.Notify == nil || l.Manager == "" {
 		return nil
 	}
-	text := fmt.Sprintf("anjir2: low disk space: %s; anjir2 run refuses new tasks until space is free (min_free_disk_gb)", describeLow(low, l.Disk.Limit))
+	text := DiskNoticePrefix + describeLow(low, l.Disk.Limit, now) + "; anjir2 run refuses new tasks until space is free (min_free_disk_gb)"
 	if err := l.Notify.Notify(ctx, l.Manager, text); err != nil {
 		return fmt.Errorf("disk notice: %w", err)
 	}
@@ -108,11 +127,11 @@ func (l *Loop) diskNotice(ctx context.Context, low []lowPath) error {
 // diskEscalate writes the one escalate of the episode once it has lasted
 // StallAfter. The rows are written and marked first; the manager line has its
 // own mark, so a failed line is retried without repeating the rows.
-func (l *Loop) diskEscalate(ctx context.Context, lasted time.Duration, low []lowPath, runs []watchdog.Run) error {
+func (l *Loop) diskEscalate(ctx context.Context, now time.Time, lasted time.Duration, low []lowPath, runs []watchdog.Run) error {
 	if lasted < l.stallAfter() {
 		return nil
 	}
-	reason := fmt.Sprintf("low disk space for %s: %s", formatDuration(lasted), describeLow(low, l.Disk.Limit))
+	reason := diskReasonPrefix + formatDuration(lasted) + ": " + describeLow(low, l.Disk.Limit, now)
 	rows, err := l.settingValue(diskEscalateRowsKey)
 	if err != nil {
 		return err
@@ -134,7 +153,7 @@ func (l *Loop) diskEscalate(ctx context.Context, lasted time.Duration, low []low
 	if line != "" || l.Notify == nil || l.Manager == "" {
 		return nil
 	}
-	text := fmt.Sprintf("anjir2: needs you: %s (free space, or lower min_free_disk_gb in .anjir2/project.toml)", reason)
+	text := diskNeedsYouHead + reason + " (free space, or lower min_free_disk_gb in .anjir2/project.toml)"
 	if err := l.Notify.Notify(ctx, l.Manager, text); err != nil {
 		return fmt.Errorf("disk escalate notice: %w", err)
 	}
@@ -186,8 +205,9 @@ func (l *Loop) settingValue(key string) (string, error) {
 	return value, nil
 }
 
-// describeLow names the paths below the floor with their free space in GiB.
-func describeLow(low []lowPath, limit uint64) string {
+// describeLow names the paths below the floor with their free space in GiB and
+// the tick time the reading was taken.
+func describeLow(low []lowPath, limit uint64, measured time.Time) string {
 	const gib = 1 << 30
 	out := ""
 	for i, p := range low {
@@ -196,5 +216,24 @@ func describeLow(low []lowPath, limit uint64) string {
 		}
 		out += fmt.Sprintf("%s has %.1f GiB free", p.path, float64(p.free)/gib)
 	}
-	return fmt.Sprintf("%s (floor %.1f GiB)", out, float64(limit)/gib)
+	return fmt.Sprintf("%s (floor %.1f GiB%s%s)", out, float64(limit)/gib, diskMeasuredWord, measured.Format(time.RFC3339))
+}
+
+// DiskMeasured reads the time a low-disk text was measured back from the
+// stamp describeLow writes. A text with no readable stamp yields the zero time
+// and false.
+func DiskMeasured(text string) (time.Time, bool) {
+	_, rest, ok := strings.Cut(text, diskMeasuredWord)
+	if !ok {
+		return time.Time{}, false
+	}
+	stamp, _, ok := strings.Cut(rest, ")")
+	if !ok {
+		return time.Time{}, false
+	}
+	measured, err := time.Parse(time.RFC3339, stamp)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return measured, true
 }

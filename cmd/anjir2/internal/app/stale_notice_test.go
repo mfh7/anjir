@@ -1,11 +1,13 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
 
@@ -138,3 +140,81 @@ func TestStaleStopNoticeExactTag(t *testing.T) {
 		t.Error("no repository: a tagged notice is dropped, want it typed")
 	}
 }
+
+// TestStaleDiskNotice checks the drop rule of a queued low-disk text (GitHub
+// #70): a notice or needs-you line is stale once its episode is over or it
+// belongs to an older episode, by comparing the measured time with the episode
+// start as times, never as strings.
+func TestStaleDiskNotice(t *testing.T) {
+	repo := staleRepo(t, "repo-b")
+	const (
+		noticeFormat = "anjir2: low disk space: /work/worktrees has 3.0 GiB free (floor 5.0 GiB, measured %s)"
+		needsFormat  = "anjir2: needs you: low disk space for 12m30s: /work/worktrees has 3.0 GiB free (floor 5.0 GiB, measured %s) (free space, or lower min_free_disk_gb in .anjir2/project.toml)"
+		oldNotice    = "anjir2: low disk space: /work/worktrees has 3.0 GiB free (floor 5.0 GiB)"
+		oldNeeds     = "anjir2: needs you: low disk space for 12m30s: /work/worktrees has 3.0 GiB free (floor 5.0 GiB) (free space, or lower min_free_disk_gb in .anjir2/project.toml)"
+		stamp        = "2026-12-27T08:58:51+07:00"
+	)
+	notice := func(s string) string { return fmt.Sprintf(noticeFormat, s) }
+	needs := func(s string) string { return fmt.Sprintf(needsFormat, s) }
+
+	tests := []struct {
+		name string
+		set  *string
+		text string
+		want bool
+	}{
+		{"notice, no episode, setting empty", setting(""), notice(stamp), true},
+		{"needs you, no episode, setting empty", setting(""), needs(stamp), true},
+		{"notice, no episode, setting unset", nil, notice(stamp), true},
+		{"needs you, no episode, setting unset", nil, needs(stamp), true},
+		{"notice, same episode, setting equal to the stamp", setting(stamp), notice(stamp), false},
+		{"notice, same episode, setting earlier", setting("2026-12-27T01:50:00Z"), notice(stamp), false},
+		{"needs you, same episode", setting("2026-12-27T01:58:51Z"), needs(stamp), false},
+		{"notice, older episode, setting later", setting("2026-12-27T03:00:00Z"), notice(stamp), true},
+		{"needs you, older episode", setting("2026-12-27T03:00:00Z"), needs(stamp), true},
+		{"notice without a time, no episode", setting(""), oldNotice, true},
+		{"notice without a time, live episode", setting("2026-12-27T01:58:00Z"), oldNotice, false},
+		{"needs you without a time, no episode", setting(""), oldNeeds, true},
+		{"needs you without a time, live episode", setting("2026-12-27T01:58:00Z"), oldNeeds, false},
+		{"zone difference, text later in string but earlier in time", setting("2026-12-27T02:00:00Z"), notice("2026-12-27T08:58:51+07:00"), true},
+		{"zone difference, text earlier in string but later in time", setting("2026-12-27T01:58:00Z"), notice("2026-12-26T20:58:51-05:00"), false},
+		{"this repository's tag, stale", setting(""), "[repo-b] " + notice(stamp), true},
+		{"this repository's tag, live", setting(stamp), "[repo-b] " + notice(stamp), false},
+		{"this repository's tag, needs you, stale", setting(""), "[repo-b] " + needs(stamp), true},
+		{"another repository's tag, notice", setting(""), "[repo-c] " + notice(stamp), false},
+		{"another repository's tag, needs you", setting(""), "[repo-c] " + needs(stamp), false},
+		{"setting is no time, text with a time", setting("yesterday"), notice(stamp), false},
+		{"setting is no time, text without a time", setting("yesterday"), oldNotice, false},
+		{"unrelated words only in a sentence", setting(""), "anjir2: low disk space mentioned in the log above", false},
+		{"unrelated line quoting the prefix", setting(""), "please read the anjir2: low disk space: line I pasted", false},
+		{"unrelated needs-you line", setting(""), "anjir2: T-9 needs you: low disk space seen", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			l := boardTestLedger(t)
+			if tt.set != nil {
+				if err := l.SetSetting(loop.DiskLowSinceKey, *tt.set); err != nil {
+					t.Fatalf("set %s: %v", loop.DiskLowSinceKey, err)
+				}
+			}
+			stale := staleDiskNotice(l, repo)
+			if got := stale(tt.text); got != tt.want {
+				t.Errorf("stale(%q) = %v, want %v", tt.text, got, tt.want)
+			}
+		})
+	}
+
+	t.Run("read failure is not stale", func(t *testing.T) {
+		l := boardTestLedger(t)
+		stale := staleDiskNotice(l, repo)
+		if err := l.Close(); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+		if got := stale(notice(stamp)); got {
+			t.Errorf("stale with a closed ledger = true, want false: a read failure delivers as before")
+		}
+	})
+}
+
+// setting returns a pointer to s, for a table row that sets the episode key.
+func setting(s string) *string { return &s }

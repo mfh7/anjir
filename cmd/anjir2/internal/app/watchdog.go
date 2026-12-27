@@ -165,11 +165,13 @@ func (a *App) watchdogLoop(l *ledger.Ledger, repo string, p config.Project, opts
 	// A queued stop notice whose task is no longer stopped is dropped instead of
 	// typed minutes late (D-566), and so is a queued STOPWAKE wake once the
 	// repository has no active ticket or the manager seat is in a provider
-	// hold (GitHub #61). A notice a shared seat tagged is read past this
-	// repository's exact tag.
+	// hold (GitHub #61). A queued low-disk notice or needs-you line is dropped
+	// once its episode is over or an older one is measured (GitHub #70). A
+	// notice a shared seat tagged is read past this repository's exact tag.
 	stopStale := staleStopNotice(l, repo)
 	wakeStale := staleStopWakeNotice(l, repo, p.Role(config.RoleManager))
-	observer.WithQueueObsolete(func(text string) bool { return stopStale(text) || wakeStale(text) })
+	diskStale := staleDiskNotice(l, repo)
+	observer.WithQueueObsolete(func(text string) bool { return stopStale(text) || wakeStale(text) || diskStale(text) })
 	// The notice of a blocked seat episode (D-75 Q2): the project's notify_cmd, empty
 	// by default, and the real runner. It runs in every mode, like the job notices.
 	observer.WithNotify(p.NotifyCmd, loop.NotifyRun)

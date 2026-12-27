@@ -2,7 +2,9 @@ package app
 
 import (
 	"strings"
+	"time"
 
+	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/loop"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/watchdog"
 	"github.com/mfh7/anjir/v2/internal/ledger"
 )
@@ -87,5 +89,40 @@ func staleStopWakeNotice(l *ledger.Ledger, repo, managerSeat string) func(text s
 			}
 		}
 		return true
+	}
+}
+
+// staleDiskNotice reports whether a queued seat text is a low-disk notice or
+// needs-you line whose episode is over or belongs to an older episode, so the
+// queue drain drops it instead of typing it minutes late (GitHub #70). It
+// reads past this repository's exact shared-seat tag. A read failure, a
+// setting that is no time, a text without a readable stamp or an unrelated
+// text is not stale (fail open).
+func staleDiskNotice(l *ledger.Ledger, repo string) func(text string) bool {
+	tag := ""
+	if main, err := mainWorktree(repo); err == nil {
+		tag = sharedTag(main)
+	}
+	return func(text string) bool {
+		text = strings.TrimPrefix(text, tag)
+		if !strings.HasPrefix(text, loop.DiskNoticePrefix) && !strings.HasPrefix(text, loop.DiskNeedsYouPrefix) {
+			return false
+		}
+		since, _, err := l.Setting(loop.DiskLowSinceKey)
+		if err != nil {
+			return false
+		}
+		if since == "" {
+			return true
+		}
+		episode, err := time.Parse(time.RFC3339, since)
+		if err != nil {
+			return false
+		}
+		measured, ok := loop.DiskMeasured(text)
+		if !ok {
+			return false
+		}
+		return measured.Before(episode)
 	}
 }
