@@ -92,9 +92,9 @@ func sessionStartSource(stdin io.Reader) (source, sessionID string, err error) {
 // never creates one. For the manager seat, a clear with stored unread reports
 // and no shown mark prints them in a section before the rules and marks the
 // section shown after the write; a clear whose mark is set, and a startup
-// whose mark is set, print no section and delete both unread settings. When
-// herdr bound the pane to the hook's session id, the pane then gets its seat
-// label (see labelSeatPane).
+// whose mark is set, print no section and delete the unread text, the carry
+// memory and the shown mark. When herdr bound the pane to the hook's session
+// id, the pane then gets its seat label (see labelSeatPane).
 // Errors are returned: the command line prints them and exits 0.
 func (a *App) SessionStartContext(ctx context.Context, repo string, stdin io.Reader, stdout io.Writer) error {
 	if repo == "" {
@@ -139,7 +139,7 @@ func (a *App) labelSeatPane(ctx context.Context, repo, seat, pane string) {
 // the refresh time. For the manager seat it reads the unread reports and their
 // shown mark before the write, puts the unread section before the rules when a
 // clear has stored reports and no mark, and after the write marks the section
-// shown or deletes both unread settings.
+// shown or deletes the unread text, the carry memory and the shown mark.
 func (a *App) printSeatContext(repo, seat, source string, tasks []ledger.Task, stdout io.Writer) error {
 	decisions, err := a.Decisions(repo)
 	if err != nil {
@@ -201,10 +201,11 @@ var unreadStore = func(repo string) (refresher.Ledger, func(), error) {
 // hook through the store l. It reads refresh.<seat>.unread and
 // refresh.<seat>.unread-shown, calls write with the section to print before the
 // rules (empty when none is shown), and after write returned nil it marks the
-// section shown on the clear that printed it or deletes both settings on a
-// clear whose mark is set and on a startup whose mark is set. Other sources
-// show nothing and change nothing. A read error prints the block as before and
-// returns the error; a failed output write returns before any mark or delete.
+// section shown on the clear that printed it or deletes the unread text, the
+// carry memory and the shown mark on a clear whose mark is set and on a startup
+// whose mark is set. Other sources show nothing and change nothing. A read
+// error prints the block as before and returns the error; a failed output write
+// returns before any mark or delete.
 func applyUnread(l refresher.Ledger, seat, source string, write func(section string) error) error {
 	text, _, err := l.Setting(refresher.UnreadKey(seat))
 	if err != nil {
@@ -229,7 +230,7 @@ func applyUnread(l refresher.Ledger, seat, source string, write func(section str
 			return fmt.Errorf("unread reports: mark shown: %w", err)
 		}
 	case marked && (source == "clear" || source == "startup"):
-		del := []string{refresher.UnreadKey(seat), refresher.UnreadShownKey(seat)}
+		del := []string{refresher.UnreadKey(seat), refresher.UnreadCarryKey(seat), refresher.UnreadShownKey(seat)}
 		if err := l.ReplaceSettings(nil, del); err != nil {
 			return fmt.Errorf("unread reports: delete: %w", err)
 		}

@@ -62,6 +62,221 @@ func unreadMarkDeleted(calls []ledgerCall, seat string) bool {
 
 func repeat(n int, s string) string { return strings.Repeat(s, n) }
 
+type unreadCarryWant struct {
+	text   string
+	memory bool
+	base   unreadCarryTexts
+	kept   unreadCarryTexts
+	calls  int
+}
+
+func carryTexts(texts []string, leftOut int) unreadCarryTexts {
+	return unreadCarryTexts{Texts: texts, LeftOut: leftOut}
+}
+
+func storeWant(text string, base, kept unreadCarryTexts) unreadCarryWant {
+	return unreadCarryWant{text: text, memory: true, base: base, kept: kept, calls: 1}
+}
+
+func carryJSON(session string, base, kept unreadCarryTexts) string {
+	b, _ := json.Marshal(unreadCarry{Session: session, Base: base, Kept: kept})
+	return string(b)
+}
+
+func sameUnreadTexts(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// storeUnreadAndCheck runs one storeUnread and checks the text, the memory, the
+// mark and the ReplaceSettings call it made.
+func storeUnreadAndCheck(t *testing.T, g *refreshRig, sessionID string, texts []string, person bool, readErr error, want unreadCarryWant) {
+	t.Helper()
+	g.r.lastUnread = func(string) ([]string, bool, error) { return texts, person, readErr }
+	cfg, err := g.r.readConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ps := g.p.sessions["m1"]
+	ps.SessionID = sessionID
+	before := len(g.l.replaces)
+	warn, err := g.r.storeUnread("manager", cfg, ps)
+	if err != nil || warn != nil {
+		t.Fatalf("storeUnread = %v, %v; want no warning and no error", warn, err)
+	}
+	gotText, hasText := g.l.settings[UnreadKey("manager")]
+	if hasText != (want.text != "") || (hasText && gotText != want.text) {
+		t.Errorf("unread text = %q (%v), want %q", gotText, hasText, want.text)
+	}
+	if hasText && len(gotText) > unreadBudget {
+		t.Errorf("payload is %d bytes, over %d", len(gotText), unreadBudget)
+	}
+	raw, hasMem := g.l.settings[UnreadCarryKey("manager")]
+	if hasMem != want.memory {
+		t.Errorf("memory stored = %v, want %v (%q)", hasMem, want.memory, raw)
+	} else if want.memory {
+		var got unreadCarry
+		if err := json.Unmarshal([]byte(raw), &got); err != nil {
+			t.Fatalf("stored memory %q: %v", raw, err)
+		}
+		if got.Session != sessionID {
+			t.Errorf("memory session = %q, want %q", got.Session, sessionID)
+		}
+		if !sameUnreadTexts(got.Base.Texts, want.base.Texts) || got.Base.LeftOut != want.base.LeftOut {
+			t.Errorf("memory base = %+v, want %+v", got.Base, want.base)
+		}
+		if !sameUnreadTexts(got.Kept.Texts, want.kept.Texts) || got.Kept.LeftOut != want.kept.LeftOut {
+			t.Errorf("memory kept = %+v, want %+v", got.Kept, want.kept)
+		}
+	}
+	if mark, ok := g.l.settings[UnreadShownKey("manager")]; ok {
+		t.Errorf("shown mark still stored: %q", mark)
+	}
+	if got := len(g.l.replaces) - before; got != want.calls {
+		t.Fatalf("ReplaceSettings calls = %d, want %d", got, want.calls)
+	}
+	if want.calls == 0 {
+		return
+	}
+	call := g.l.replaces[before]
+	if want.memory {
+		if len(call.set) != 2 || call.set[UnreadKey("manager")] != want.text || call.set[UnreadCarryKey("manager")] != raw {
+			t.Errorf("store replace set = %v, want the text and memory", call.set)
+		}
+		if len(call.del) != 1 || call.del[0] != UnreadShownKey("manager") {
+			t.Errorf("store replace del = %v, want the shown key", call.del)
+		}
+		if !unreadMarkDeleted(g.l.replaces[before:], "manager") {
+			t.Errorf("the store did not delete %q in its replace", UnreadShownKey("manager"))
+		}
+		return
+	}
+	wantDel := []string{UnreadKey("manager"), UnreadCarryKey("manager"), UnreadShownKey("manager")}
+	if len(call.set) != 0 || strings.Join(call.del, ",") != strings.Join(wantDel, ",") {
+		t.Errorf("erase replace set = %v, del = %v; want the three keys deleted", call.set, call.del)
+	}
+}
+
+func TestRefreshUnreadCarry(t *testing.T) {
+	oldMem := func(session string, kept unreadCarryTexts) string {
+		return carryJSON(session, carryTexts(nil, 0), kept)
+	}
+	for _, tc := range []struct {
+		name, text, mark, memory string
+		texts                    []string
+		person                   bool
+		readErr                  error
+		sessionID                string
+		want                     unreadCarryWant
+	}{
+		{name: "rule a a person wrote drops the base", text: "old payload", mark: "2026-11-12T00:00:00Z", memory: oldMem("sess-old", carryTexts([]string{"old base"}, 0)), texts: []string{"new one", "new two"}, person: true, sessionID: "sess-m",
+			want: storeWant("new one\n\n---\n\nnew two", carryTexts(nil, 0), carryTexts([]string{"new one", "new two"}, 0))},
+		{name: "rule b same session keeps the base without doubling", text: "carried report\n\n---\n\nreport one", memory: carryJSON("sess-m", carryTexts([]string{"carried report", "report one"}, 0), carryTexts([]string{"report one"}, 0)), texts: []string{"report one"}, sessionID: "sess-m",
+			want: storeWant("carried report\n\n---\n\nreport one", carryTexts([]string{"carried report", "report one"}, 0), carryTexts([]string{"carried report", "report one"}, 0))},
+		{name: "rule c another session carries the kept texts first", memory: carryJSON("sess-old", carryTexts([]string{"older"}, 2), carryTexts([]string{"old kept", "old newer"}, 1)), texts: []string{"new report"}, sessionID: "sess-m",
+			want: storeWant("(1 older report left out)\nold kept\n\n---\n\nold newer\n\n---\n\nnew report", carryTexts([]string{"old kept", "old newer"}, 1), carryTexts([]string{"old kept", "old newer", "new report"}, 1))},
+		{name: "rule d no memory keeps today's payload", text: "old payload", mark: "2026-11-12T00:00:00Z", texts: []string{"report one", "report two"}, sessionID: "sess-m",
+			want: storeWant("report one\n\n---\n\nreport two", carryTexts(nil, 0), carryTexts([]string{"report one", "report two"}, 0))},
+		{name: "damaged memory counts as none and is overwritten", text: "old payload", memory: "not json", texts: []string{"fresh report"}, sessionID: "sess-m",
+			want: storeWant("fresh report", carryTexts(nil, 0), carryTexts([]string{"fresh report"}, 0))},
+		{name: "drop a base text contained in a new text", memory: oldMem("sess-old", carryTexts([]string{"the report"}, 0)), texts: []string{"the report\nand more"}, sessionID: "sess-m",
+			want: storeWant("the report\nand more", carryTexts([]string{"the report"}, 0), carryTexts([]string{"the report\nand more"}, 0))},
+		{name: "all base texts dropped still count the carried one", memory: oldMem("sess-old", carryTexts([]string{"alpha", "beta"}, 1)), texts: []string{"alpha plus beta"}, sessionID: "sess-m",
+			want: storeWant("(1 older report left out)\nalpha plus beta", carryTexts([]string{"alpha", "beta"}, 1), carryTexts([]string{"alpha plus beta"}, 1))},
+		{name: "no new texts stores the old payload again byte for byte", text: "(2 older reports left out)\nfirst report\n\n---\n\nsecond report", memory: oldMem("sess-old", carryTexts([]string{"first report", "second report"}, 2)), sessionID: "sess-m",
+			want: storeWant("(2 older reports left out)\nfirst report\n\n---\n\nsecond report", carryTexts([]string{"first report", "second report"}, 2), carryTexts([]string{"first report", "second report"}, 2))},
+		{name: "a base with new texts over budget drops the oldest base text", memory: oldMem("sess-old", carryTexts([]string{repeat(2996, "a"), repeat(2996, "b")}, 1)), texts: []string{"new"}, sessionID: "sess-m",
+			want: storeWant("(2 older reports left out)\n"+repeat(2996, "b")+"\n\n---\n\nnew", carryTexts([]string{repeat(2996, "a"), repeat(2996, "b")}, 1), carryTexts([]string{repeat(2996, "b"), "new"}, 2))},
+		{name: "empty result erases text memory and mark in one call", text: "old payload", mark: "2026-11-12T00:00:00Z", memory: oldMem("sess-old", carryTexts([]string{"old report"}, 0)), person: true, sessionID: "sess-m", want: unreadCarryWant{calls: 1}},
+		{name: "empty result with nothing stored writes nothing", person: true, sessionID: "sess-m"},
+		{name: "no transcript erases text memory and mark", text: "old payload", mark: "2026-11-12T00:00:00Z", memory: oldMem("sess-old", carryTexts([]string{"old report"}, 0)), readErr: fmt.Errorf("%w: missing", ctxmeter.ErrNoTranscript), sessionID: "sess-m", want: unreadCarryWant{calls: 1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newRefreshRig(t)
+			if tc.text != "" {
+				g.set(UnreadKey("manager"), tc.text)
+			}
+			if tc.mark != "" {
+				g.set(UnreadShownKey("manager"), tc.mark)
+			}
+			if tc.memory != "" {
+				g.set(UnreadCarryKey("manager"), tc.memory)
+			}
+			storeUnreadAndCheck(t, g, tc.sessionID, tc.texts, tc.person, tc.readErr, tc.want)
+		})
+	}
+
+	t.Run("three stores in a row carry kept as base", func(t *testing.T) {
+		g := newRefreshRig(t)
+		big := repeat(5990, "x")
+		cut := cutUnread(unreadLeftOutLine(2), big)
+		storeUnreadAndCheck(t, g, "S1", []string{"r1", "r2"}, false, nil, storeWant("r1\n\n---\n\nr2", carryTexts(nil, 0), carryTexts([]string{"r1", "r2"}, 0)))
+		storeUnreadAndCheck(t, g, "S2", []string{big}, false, nil, storeWant("(2 older reports left out)\n"+cut, carryTexts([]string{"r1", "r2"}, 0), carryTexts([]string{cut}, 2)))
+		storeUnreadAndCheck(t, g, "S3", []string{"small new"}, false, nil, storeWant("(3 older reports left out)\nsmall new", carryTexts([]string{cut}, 2), carryTexts([]string{"small new"}, 3)))
+	})
+}
+
+func TestRefreshUnreadRetryKeepsTheCarry(t *testing.T) {
+	const oldReport, newReport = "report one", "report two"
+	g := newRefreshRig(t)
+	g.set(UnreadCarryKey("manager"), carryJSON("sess-old", carryTexts(nil, 0), carryTexts([]string{oldReport}, 0)))
+	cfg, err := g.r.readConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.r.lastUnread = func(string) ([]string, bool, error) { return []string{newReport}, false, nil }
+	if _, err := g.r.storeUnread("manager", cfg, g.p.sessions["m1"]); err != nil {
+		t.Fatalf("prior storeUnread: %v", err)
+	}
+	first := g.get(UnreadKey("manager"))
+	var before unreadCarry
+	if err := json.Unmarshal([]byte(g.get(UnreadCarryKey("manager"))), &before); err != nil {
+		t.Fatalf("prior memory: %v", err)
+	}
+	if len(before.Base.Texts) == 0 || before.Session != "sess-m" {
+		t.Fatalf("prior store left session %q and base %+v, want sess-m with a base", before.Session, before.Base)
+	}
+	stores := len(g.l.replaces)
+	g.r.panes = &failOnceDeliverPanes{Panes: g.p, text: clearText, err: errors.New("clear send failed")}
+	g.startWrap()
+	g.after(time.Second)
+	g.setHandoff("manager", g.now())
+	g.after(clearIdleFor)
+	if err := g.tick(); err == nil || !strings.Contains(err.Error(), "clear send failed") {
+		t.Fatalf("tick error = %v, want the clear send failure", err)
+	}
+	g.requireState("manager", "wrap-requested")
+	if got := g.get(UnreadKey("manager")); got != first {
+		t.Fatalf("unread = %q after the failed clear, want %q", got, first)
+	}
+	g.must(g.tick())
+	g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear")
+	g.requireState("manager", "cleared")
+	if got := g.get(UnreadKey("manager")); got != first {
+		t.Fatalf("unread = %q after the retry, want %q", got, first)
+	}
+	if strings.Count(g.get(UnreadKey("manager")), newReport) != 1 {
+		t.Fatalf("unread = %q, want %q once", g.get(UnreadKey("manager")), newReport)
+	}
+	var after unreadCarry
+	if err := json.Unmarshal([]byte(g.get(UnreadCarryKey("manager"))), &after); err != nil {
+		t.Fatalf("memory: %v", err)
+	}
+	if after.Session != before.Session || !reflect.DeepEqual(after.Base, before.Base) {
+		t.Fatalf("memory session/base = %q %+v, want %q %+v", after.Session, after.Base, before.Session, before.Base)
+	}
+	if n := unreadSetCalls(g.l.replaces[stores:], "manager"); n != 2 {
+		t.Fatalf("unread writes = %d, want 2 (stored again after the failed clear)", n)
+	}
+}
+
 func TestSelectUnread(t *testing.T) {
 	payload := func(texts []string, carried int) string {
 		kept, leftOut := selectUnread(texts, carried)
@@ -504,6 +719,9 @@ func TestRefreshUnreadStoreErrorHoldsClear(t *testing.T) {
 		}},
 		{"unread read error", func(g *refreshRig, err error) {
 			g.r.ledger = &unreadSettingErrLedger{Ledger: g.l, key: UnreadKey("manager"), err: err}
+		}},
+		{"unread carry read error", func(g *refreshRig, err error) {
+			g.r.ledger = &unreadSettingErrLedger{Ledger: g.l, key: UnreadCarryKey("manager"), err: err}
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

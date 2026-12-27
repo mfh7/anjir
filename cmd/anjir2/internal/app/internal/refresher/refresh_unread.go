@@ -1,6 +1,7 @@
 package refresher
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -23,6 +24,56 @@ func UnreadKey(seat string) string { return "refresh." + seat + ".unread" }
 // hook last printed the unread reports section, UTC, RFC3339Nano. A store
 // deletes it so the next clear shows the new payload.
 func UnreadShownKey(seat string) string { return "refresh." + seat + ".unread-shown" }
+
+// UnreadCarryKey is the ledger setting that holds the JSON memory of the last
+// unread store: the session whose transcript it read, the base texts carried
+// into that store with the number of older ones already left out, and the kept
+// texts of the stored payload with theirs.
+func UnreadCarryKey(seat string) string { return "refresh." + seat + ".unread-carry" }
+
+// unreadCarryTexts is a list of unanswered report texts with the number of
+// older ones left out before them.
+type unreadCarryTexts struct {
+	Texts   []string `json:"texts"`
+	LeftOut int      `json:"leftOut"`
+}
+
+// unreadCarry is the memory a store writes: the session whose transcript it
+// read last, the base it carried into the store, and the texts it kept.
+type unreadCarry struct {
+	Session string           `json:"session"`
+	Base    unreadCarryTexts `json:"base"`
+	Kept    unreadCarryTexts `json:"kept"`
+}
+
+// parseUnreadCarry reads a stored memory value. A value that is not JSON or has
+// the wrong types counts as no memory.
+func parseUnreadCarry(raw string) (unreadCarry, bool) {
+	var c unreadCarry
+	if raw == "" || json.Unmarshal([]byte(raw), &c) != nil {
+		return unreadCarry{}, false
+	}
+	return c, true
+}
+
+// dropContainedBase removes from base every text that stands whole inside one
+// of the new texts: the report was shown and the session went on with it.
+func dropContainedBase(base, texts []string) []string {
+	var out []string
+	for _, b := range base {
+		contained := false
+		for _, t := range texts {
+			if strings.Contains(t, b) {
+				contained = true
+				break
+			}
+		}
+		if !contained {
+			out = append(out, b)
+		}
+	}
+	return out
+}
 
 // unreadLeftOutLine is the first line of a payload that leaves n older reports
 // out, or "" when n is zero.
@@ -101,10 +152,16 @@ func cutUnread(line, text string) string {
 }
 
 // storeUnread reads the manager seat's unanswered reports from its transcript
-// and stores the payload in the ledger. Other seats write nothing. A missing
-// transcript or no reports clears a stored payload without a warning; any other
-// read error warns once per seat and text and also clears the stored payload. A
-// ledger failure is returned as an error so the clear waits.
+// and stores the payload in the ledger, carrying the base of the last store in
+// its memory. Other seats write nothing. When a person has written in the
+// transcript the base is empty; otherwise the memory's base texts carry over
+// for the same session and its kept texts for another one. A base text that
+// stands whole inside a new text is dropped before the walk and not counted as
+// left out. The payload, the memory and the removal of the shown mark are one
+// ReplaceSettings call. A missing transcript, no reports or no base clears the
+// stored payload, memory and shown mark without a warning; any other read error
+// warns once per seat and text and also clears them. A ledger failure is
+// returned as an error so the clear waits.
 func (r *Refresher) storeUnread(seat string, cfg refreshConfig, ps herdr.PaneSession) (warn, storeErr error) {
 	if seat != "manager" {
 		return nil, nil
@@ -113,21 +170,47 @@ func (r *Refresher) storeUnread(seat string, cfg refreshConfig, ps herdr.PaneSes
 	if err != nil {
 		return nil, fmt.Errorf("refresh manager seat: store unread reports: %w", err)
 	}
-	hasStored := ok && stored != ""
+	carryRaw, hasCarry, err := r.ledger.Setting(UnreadCarryKey(seat))
+	if err != nil {
+		return nil, fmt.Errorf("refresh manager seat: store unread reports: %w", err)
+	}
+	hasStored := (ok && stored != "") || (hasCarry && carryRaw != "")
 
 	path, err := ctxmeter.TranscriptPath(cfg.homeFor(seat), ps.Cwd, ps.SessionID)
 	if err != nil {
 		warn = r.warnOnce(seat, fmt.Sprintf("refresh: cannot read the reports of the manager seat: %v", err))
 		return warn, r.eraseUnread(seat, hasStored)
 	}
-	texts, _, err := r.lastUnread(path)
+	texts, person, err := r.lastUnread(path)
 	switch {
 	case err == nil:
-		payload := unreadPayload(selectUnread(texts, 0))
+		var base []string
+		carried := 0
+		if !person {
+			if c, ok := parseUnreadCarry(carryRaw); ok {
+				if c.Session == ps.SessionID {
+					base, carried = c.Base.Texts, c.Base.LeftOut
+				} else {
+					base, carried = c.Kept.Texts, c.Kept.LeftOut
+				}
+			}
+		}
+		combined := append(append([]string{}, dropContainedBase(base, texts)...), texts...)
+		kept, leftOut := selectUnread(combined, carried)
+		payload := unreadPayload(kept, leftOut)
 		if payload == "" {
 			return nil, r.eraseUnread(seat, hasStored)
 		}
-		if err := r.ledger.ReplaceSettings(map[string]string{UnreadKey(seat): payload}, []string{UnreadShownKey(seat)}); err != nil {
+		memory, merr := json.Marshal(unreadCarry{
+			Session: ps.SessionID,
+			Base:    unreadCarryTexts{Texts: base, LeftOut: carried},
+			Kept:    unreadCarryTexts{Texts: kept, LeftOut: leftOut},
+		})
+		if merr != nil {
+			return nil, fmt.Errorf("refresh manager seat: store unread reports: %w", merr)
+		}
+		set := map[string]string{UnreadKey(seat): payload, UnreadCarryKey(seat): string(memory)}
+		if err := r.ledger.ReplaceSettings(set, []string{UnreadShownKey(seat)}); err != nil {
 			return nil, fmt.Errorf("refresh manager seat: store unread reports: %w", err)
 		}
 		return nil, nil
@@ -139,12 +222,14 @@ func (r *Refresher) storeUnread(seat string, cfg refreshConfig, ps herdr.PaneSes
 	}
 }
 
-// eraseUnread deletes a stored unread payload when there is one.
+// eraseUnread deletes the stored unread payload, the carry memory and the
+// shown mark when any of them is stored.
 func (r *Refresher) eraseUnread(seat string, hasStored bool) error {
 	if !hasStored {
 		return nil
 	}
-	if err := r.ledger.ReplaceSettings(nil, []string{UnreadKey(seat), UnreadShownKey(seat)}); err != nil {
+	del := []string{UnreadKey(seat), UnreadCarryKey(seat), UnreadShownKey(seat)}
+	if err := r.ledger.ReplaceSettings(nil, del); err != nil {
 		return fmt.Errorf("refresh manager seat: store unread reports: %w", err)
 	}
 	return nil
