@@ -486,9 +486,11 @@ func TestProcessAlive(t *testing.T) {
 
 // TestResumeRaceClaimsOwnershipOnce is the ownership regression: two Resume
 // calls plan from the same dead client pid (the barrier in ClientAlive holds
-// both until each has decided), and only one may take the task. The loser
-// returns the claim refusal and touches nothing; there is one reattach
-// dispatch, one escalate-free story, one run and one land.
+// both until each has decided), and only one may take the task. The loser is
+// refused either as "another client took the task" (the lost claim, which
+// writes no event) or as "report already filed" when the report arrives
+// before it reads the reports (which records one refusal escalate event).
+// Either way there is one reattach dispatch, one run and one land.
 func TestResumeRaceClaimsOwnershipOnce(t *testing.T) {
 	e := resumeEnv(t)
 	id := seedResume(t, e, "working")
@@ -537,18 +539,24 @@ func TestResumeRaceClaimsOwnershipOnce(t *testing.T) {
 	}
 	<-reported
 
-	var winner int
+	var winner, claimRefusals, reportRefusals int
 	for _, err := range errs {
 		switch {
 		case err == nil:
 			winner++
 		case strings.Contains(err.Error(), "another client took the task"):
+			claimRefusals++
+		case strings.Contains(err.Error(), "report already filed"):
+			reportRefusals++
 		default:
-			t.Fatalf("loser error = %v, want the claim refusal", err)
+			t.Fatalf("loser error = %v, want the claim refusal or the report refusal", err)
 		}
 	}
 	if winner != 1 {
 		t.Fatalf("successful resumes = %d, want exactly one (errors %v)", winner, errs)
+	}
+	if claimRefusals+reportRefusals != 1 {
+		t.Fatalf("loser refusals = %d claim, %d report; want exactly one (errors %v)", claimRefusals, reportRefusals, errs)
 	}
 
 	dispatches := 0
@@ -560,8 +568,21 @@ func TestResumeRaceClaimsOwnershipOnce(t *testing.T) {
 	if dispatches != 1 {
 		t.Fatalf("reattach dispatches = %d, want 1", dispatches)
 	}
-	if got := eventLines(t, e.led, id, "escalate"); len(got) != 0 {
-		t.Fatalf("escalate events = %v, want none: the loser writes nothing", got)
+	escalates := eventLines(t, e.led, id, "escalate")
+	if claimRefusals == 1 {
+		if len(escalates) != 0 {
+			t.Fatalf("escalate events = %v, want none: the loser writes nothing", escalates)
+		}
+	} else {
+		if len(escalates) != 1 {
+			t.Fatalf("escalate events = %v, want exactly one refusal row", escalates)
+		}
+		if !refusalDiagnostic(escalates[0]) {
+			t.Fatalf("escalate line = %q, want a refusal diagnostic", escalates[0])
+		}
+		if !strings.HasPrefix(escalates[0], resumeRefused) || !strings.Contains(escalates[0], "report already filed") {
+			t.Fatalf("escalate line = %q, want the report-first refusal", escalates[0])
+		}
 	}
 	lands := len(firstGit.landed) + len(secondGit.landed)
 	if lands != 1 {

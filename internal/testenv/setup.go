@@ -8,6 +8,39 @@ import (
 	"testing"
 )
 
+// tempRootMark marks an environment that already has the temp root
+// setupTempRoot made. A binary a test starts again inherits it and keeps that
+// root: the guards refuse a ledger outside os.TempDir(), so the child must not
+// move os.TempDir() to a folder of its own.
+const tempRootMark = "ANJIR_TEST_TEMP_ROOT"
+
+// setupTempRoot makes a temp root the test binary owns and points TMPDIR, TMP
+// and TEMP at it, so what production code leaves under os.TempDir() goes when
+// the binary ends. When tempRootMark is already set, as in a binary a test
+// starts again (TestConcurrentOpenAcrossProcesses in internal/ledger), it
+// changes nothing and returns a cleanup that does nothing. The prefix "a2-"
+// stays short: socket paths have a length limit.
+func setupTempRoot() (cleanup func(), err error) {
+	if os.Getenv(tempRootMark) != "" {
+		return func() {}, nil
+	}
+	root, err := os.MkdirTemp("", "a2-")
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		if err := os.Setenv(name, root); err != nil {
+			os.RemoveAll(root)
+			return nil, err
+		}
+	}
+	if err := os.Setenv(tempRootMark, "1"); err != nil {
+		os.RemoveAll(root)
+		return nil, err
+	}
+	return func() { os.RemoveAll(root) }, nil
+}
+
 // setupTempHome creates a temp HOME and CLAUDE_CONFIG_DIR, points the XDG
 // variables inside it, keeps the real Go caches, and returns a cleanup function.
 func setupTempHome() (home string, cleanup func(), err error) {
@@ -122,6 +155,11 @@ func dropGoTmpdir() {
 // Usage: func TestMain(m *testing.M) { os.Exit(testenv.Main(m)) }
 func Main(m *testing.M) int {
 	dropGoTmpdir()
+	rootCleanup, err := setupTempRoot()
+	if err != nil {
+		panic(err)
+	}
+	defer rootCleanup()
 	_, cleanup, err := setupTempHome()
 	if err != nil {
 		panic(err)
