@@ -26,19 +26,8 @@ func (a *App) stageQuota(repo string, l *ledger.Ledger, p config.Project) func(c
 		if err != nil {
 			return err
 		}
-		r := a.quotaReader(p)
-		if d, ok := r.(*defaultQuota); ok {
-			// A fresh reader per check: the launch's memo would keep its own
-			// reading for every later round.
-			r = d.fresh()
-		}
-		if home != "" {
-			if hr, ok := r.(quota.HomeReader); ok {
-				r = homeReader{r: hr, home: home}
-			}
-		}
 		judged := config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort}
-		verdict, reading, readErr := quota.Judge(ctx, r, judged)
+		verdict, reading, readErr := quota.Judge(ctx, a.freshReader(p, home), judged)
 		switch verdict {
 		case quota.Unchecked:
 			return nil
@@ -63,4 +52,18 @@ func (a *App) stageQuota(repo string, l *ledger.Ledger, p config.Project) func(c
 		// run never sees an account switch made after its start.
 		return fmt.Errorf("the %s round's lane %s has %w; continue after its reset; this run keeps the account it started with, and after an account switch only a new anjir2 command uses the new one", stage, laneName(lane), flow.ErrLaneEmpty)
 	}
+}
+
+// freshReader is the reader of one check in the middle of a task, bound to the
+// Claude home the lane's pane runs with. It is new per check: the launch's memo
+// would keep its own reading for every later one.
+func (a *App) freshReader(p config.Project, home string) quota.Reader {
+	r := a.quotaReader(p)
+	if d, ok := r.(*defaultQuota); ok {
+		r = d.fresh()
+	}
+	if hr, ok := r.(quota.HomeReader); ok && home != "" {
+		r = homeReader{r: hr, home: home}
+	}
+	return r
 }

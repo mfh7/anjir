@@ -463,6 +463,7 @@ func (a *App) flowDeps(l *ledger.Ledger, repo string, p config.Project, hc *herd
 		Reap:               a.reaper(hc),
 		LaneQuota:          a.laneQuota(p),
 		StageQuota:         a.stageQuota(repo, l, p),
+		FailoverPick:       a.failoverPick(l, p),
 	}, nil
 }
 

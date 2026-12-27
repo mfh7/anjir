@@ -118,6 +118,9 @@ type Deps struct {
 	// StageQuota judges a reviewer round's lane before the round starts; an
 	// error stops the task outside, before any pane or run. Nil means no check.
 	StageQuota func(ctx context.Context, id, stage string, lane Lane) error
+	// FailoverPick picks the lane a writer that its provider stopped may move
+	// to, from the failover list of the request's writer seat. Nil means no move.
+	FailoverPick func(ctx context.Context, r Request, stopped Lane) (Failover, error)
 	// KeepPanes leaves the panes of a task that ends (landed or stopped)
 	// open, so its sessions stay inspectable; anjir2 clean closes them later.
 	// A pane closed for another reason, like the one a start failure replaces,
