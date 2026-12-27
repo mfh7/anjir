@@ -130,6 +130,7 @@ type Refresher struct {
 	measure     Measurer
 	lastPrompt  PromptReader
 	lastGoal    func(path string) (ctxmeter.Goal, error)
+	lastUnread  func(path string) ([]string, error)
 	hook        HookCheck
 	defaultHome string
 	seats       Seats
@@ -154,6 +155,7 @@ func New(l Ledger, p Panes, clock Clock, measure Measurer, lastPrompt PromptRead
 		measure:         measure,
 		lastPrompt:      lastPrompt,
 		lastGoal:        ctxmeter.LastGoal,
+		lastUnread:      ctxmeter.UnansweredReports,
 		hook:            hook,
 		defaultHome:     defaultHome,
 		seats:           seats,
@@ -493,6 +495,11 @@ func (r *Refresher) clearSession(ctx context.Context, s refreshSeat, cfg refresh
 	warn, storeErr := r.storeGoal(s.name, cfg, ps)
 	if storeErr != nil {
 		return errors.Join(storeErr, warn)
+	}
+	unreadWarn, unreadErr := r.storeUnread(s.name, cfg, ps)
+	warn = errors.Join(warn, unreadWarn)
+	if unreadErr != nil {
+		return errors.Join(unreadErr, warn)
 	}
 	if err := r.panes.Deliver(ctx, s.pane, clearText); err != nil {
 		return errors.Join(fmt.Errorf("refresh %s seat: /clear: %w", s.name, err), warn)
