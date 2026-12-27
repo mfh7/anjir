@@ -237,6 +237,7 @@ func (a *App) Run(ctx context.Context, repo string, req flow.Request) (string, e
 	if err != nil {
 		return "", a.askUnder(repo, l, prefix, err)
 	}
+	req.LaunchLanes = a.launchLanes
 	markNamedReviewer(&req, flags, decision)
 	d, err := a.flowDeps(l, repo, p, hc)
 	if err != nil {

@@ -155,8 +155,8 @@ type Opts struct {
 // plain Go values or errors, never printing.
 //
 // An App also keeps the state of the run in flight: its repository, its one
-// fallback notice and its --quota-ok answer (see beginRun). A process runs one
-// run at a time.
+// fallback notice, the lanes it replaced at launch and its --quota-ok answer
+// (see beginRun). A process runs one run at a time.
 type App struct {
 	opts Opts
 	// runRepo is the repository of the run in flight, so the fallback notice
@@ -165,6 +165,9 @@ type App struct {
 	// fallbackNotified marks the run's one fallback notice as sent: a second
 	// replaced lane only prints its line.
 	fallbackNotified bool
+	// launchLanes are the lines of the lanes this launch replaced, in pick
+	// order, which the request records as the task's dispatch events.
+	launchLanes []string
 	// quotaOK is the decision that lets the run in flight go under its ask
 	// line; 0 means none.
 	quotaOK int64

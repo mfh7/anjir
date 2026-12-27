@@ -223,10 +223,13 @@ func (a *App) givenLane(ctx context.Context, l *ledger.Ledger, p config.Project,
 	}
 	if verdict == quota.Empty {
 		a.fallbackNotice(fmt.Sprintf("quota: %s has %v; falling back in %s order to %s", laneName(lane), errQuotaEmpty, a.fallbackList(), laneName(picked)))
+		a.noteLaunchLane(laneName(lane), laneName(picked), errQuotaEmpty.Error())
 	} else if verdict == quota.Refused {
 		a.fallbackNotice(fmt.Sprintf("quota: %s: %s; falling back in %s order to %s", laneName(lane), quota.RefusedText(under.Status), a.fallbackList(), laneName(picked)))
+		a.noteLaunchLane(laneName(lane), laneName(picked), quota.RefusedText(under.Status))
 	} else {
 		a.fallbackNotice(fmt.Sprintf("quota: %s has %d percent left, under its ask line %d; falling back in %s order to %s", laneName(lane), reading.Percent, under.Line, a.fallbackList(), laneName(picked)))
+		a.noteLaunchLane(laneName(lane), laneName(picked), fmt.Sprintf("%d percent left, under its ask line %d", reading.Percent, under.Line))
 	}
 	return flow.Lane{Harness: picked.Harness, Model: picked.Model, Effort: picked.Effort}, true, nil
 }
@@ -259,7 +262,14 @@ func (a *App) actorFallback(ctx context.Context, l *ledger.Ledger, p config.Proj
 	}
 	lane := flow.Lane{Harness: picked.Harness, Model: picked.Model, Effort: picked.Effort}
 	a.fallbackNotice(fmt.Sprintf("quota: no workstation of seat %s's actor passes its quota check; falling back in %s order to %s", seat, a.fallbackList(), laneName(lane)))
+	a.noteLaunchLane("seat "+seat, laneName(lane), "no workstation of its actor passes its quota check")
 	return lane, nil
+}
+
+// noteLaunchLane records one line of a lane this launch replaced, in pick
+// order, for the task's dispatch events.
+func (a *App) noteLaunchLane(from, to, reason string) {
+	a.launchLanes = append(a.launchLanes, fmt.Sprintf("launch lane: %s -> %s: %s", from, to, reason))
 }
 
 // fallbackNotice prints one fallback line and sends the run's one desktop

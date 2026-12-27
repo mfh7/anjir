@@ -23,9 +23,13 @@ func (a *App) briefFixers(ctx context.Context, l *ledger.Ledger, p config.Projec
 	if ownErr == nil && own.Harness == "" && own.Model == "" && !actor && len(seat.Order) == 0 {
 		return req
 	}
-	oldNotified := a.fallbackNotified
+	oldNotified, oldLanes := a.fallbackNotified, a.launchLanes
 	a.fallbackNotified = true
-	defer func() { a.fallbackNotified = oldNotified }()
+	a.launchLanes = nil
+	defer func() {
+		a.fallbackNotified = oldNotified
+		a.launchLanes = oldLanes
+	}()
 
 	ownLine := func(reason string) {
 		fmt.Fprintf(a.stderr(), "brief correction: seat %q: %s\n", briefWriterSeat, reason)

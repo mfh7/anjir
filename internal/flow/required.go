@@ -87,7 +87,8 @@ func requiredLine(names []string) string {
 }
 
 // noteStart records the tier line, then the required names when given, then
-// the stopped task the run replaces when given.
+// the stopped task the run replaces when given, then the launch-lane lines in
+// pick order.
 func noteStart(note func(kind, line string) error, r Request) error {
 	if err := note("tier", r.tierLine()); err != nil {
 		return err
@@ -97,10 +98,17 @@ func noteStart(note func(kind, line string) error, r Request) error {
 			return err
 		}
 	}
-	if r.Supersedes == "" {
-		return nil
+	if r.Supersedes != "" {
+		if err := note("supersedes", r.Supersedes); err != nil {
+			return err
+		}
 	}
-	return note("supersedes", r.Supersedes)
+	for _, line := range r.LaunchLanes {
+		if err := note("dispatch", line); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // validateRulesAndRequired checks the text rules and the required tests.

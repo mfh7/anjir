@@ -303,6 +303,10 @@ type Request struct {
 	// app gate sets it): the flow then carries that merge into the worktree
 	// and aborts it in the main checkout before the writer starts.
 	AdoptMerge bool
+	// LaunchLanes are the lines of the lanes this launch replaced before the
+	// task existed, in pick order; empty means no lane was replaced. Each is a
+	// dispatch event line starting "launch lane: ".
+	LaunchLanes []string
 }
 
 // mergeIdentity is the merge a task carries: the commit it merges and the
