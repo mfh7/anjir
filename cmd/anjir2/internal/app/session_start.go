@@ -89,8 +89,12 @@ func sessionStartSource(stdin io.Reader) (source, sessionID string, err error) {
 // socket of the session is recorded or cleared (see recordSeatSocket); when the
 // source is clear, the time is also recorded in the setting
 // refresh.<seat>.confirmed. Both open the existing ledger for writing; the hook
-// never creates one. When herdr bound the pane to the hook's session id, the
-// pane then gets its seat label (see labelSeatPane).
+// never creates one. For the manager seat, a clear with stored unread reports
+// and no shown mark prints them in a section before the rules and marks the
+// section shown after the write; a clear whose mark is set, and a startup
+// whose mark is set, print no section and delete both unread settings. When
+// herdr bound the pane to the hook's session id, the pane then gets its seat
+// label (see labelSeatPane).
 // Errors are returned: the command line prints them and exits 0.
 func (a *App) SessionStartContext(ctx context.Context, repo string, stdin io.Reader, stdout io.Writer) error {
 	if repo == "" {
@@ -132,7 +136,10 @@ func (a *App) labelSeatPane(ctx context.Context, repo, seat, pane string) {
 }
 
 // printSeatContext writes the seat block in one call and, for a /clear, records
-// the refresh time.
+// the refresh time. For the manager seat it reads the unread reports and their
+// shown mark before the write, puts the unread section before the rules when a
+// clear has stored reports and no mark, and after the write marks the section
+// shown or deletes both unread settings.
 func (a *App) printSeatContext(repo, seat, source string, tasks []ledger.Task, stdout io.Writer) error {
 	decisions, err := a.Decisions(repo)
 	if err != nil {
@@ -150,12 +157,82 @@ func (a *App) printSeatContext(repo, seat, source string, tasks []ledger.Task, s
 		return err
 	}
 	block += ctxBlock
-	block = withLongBlockLine(block)
-	if _, err := io.WriteString(stdout, block); err != nil {
+	wrote := false
+	writeBlock := func(section string) error {
+		_, err := io.WriteString(stdout, withLongBlockLine(section+block))
+		if err == nil {
+			wrote = true
+		}
 		return err
 	}
+	var unreadErr error
+	if seat == "manager" {
+		store, closeStore, err := unreadStore(repo)
+		if err != nil {
+			unreadErr = errors.Join(err, writeBlock(""))
+		} else {
+			unreadErr = applyUnread(store, seat, source, writeBlock)
+			closeStore()
+		}
+	} else {
+		unreadErr = writeBlock("")
+	}
+	if !wrote {
+		return unreadErr
+	}
 	if source == "clear" {
-		return recordRefreshConfirmed(repo, seat)
+		return errors.Join(unreadErr, recordRefreshConfirmed(repo, seat))
+	}
+	return unreadErr
+}
+
+// unreadStore opens the repository's ledger for the manager hook's unread
+// settings and returns the store with its close function. A package variable so
+// a test can pass a failing store.
+var unreadStore = func(repo string) (refresher.Ledger, func(), error) {
+	l, err := ledgerFor(repo)
+	if err != nil {
+		return nil, nil, err
+	}
+	return l, func() { l.Close() }, nil
+}
+
+// applyUnread runs the manager seat's unread report step of the SessionStart
+// hook through the store l. It reads refresh.<seat>.unread and
+// refresh.<seat>.unread-shown, calls write with the section to print before the
+// rules (empty when none is shown), and after write returned nil it marks the
+// section shown on the clear that printed it or deletes both settings on a
+// clear whose mark is set and on a startup whose mark is set. Other sources
+// show nothing and change nothing. A read error prints the block as before and
+// returns the error; a failed output write returns before any mark or delete.
+func applyUnread(l refresher.Ledger, seat, source string, write func(section string) error) error {
+	text, _, err := l.Setting(refresher.UnreadKey(seat))
+	if err != nil {
+		return errors.Join(write(""), fmt.Errorf("unread reports: %w", err))
+	}
+	_, marked, err := l.Setting(refresher.UnreadShownKey(seat))
+	if err != nil {
+		return errors.Join(write(""), fmt.Errorf("unread reports: %w", err))
+	}
+	show := source == "clear" && text != "" && !marked
+	section := ""
+	if show {
+		section = seatblock.UnreadSection(text)
+	}
+	if err := write(section); err != nil {
+		return err
+	}
+	switch {
+	case show:
+		at := time.Now().UTC().Format(time.RFC3339Nano)
+		if err := l.ReplaceSettings(map[string]string{refresher.UnreadShownKey(seat): at}, nil); err != nil {
+			return fmt.Errorf("unread reports: mark shown: %w", err)
+		}
+	case marked && (source == "clear" || source == "startup"):
+		del := []string{refresher.UnreadKey(seat), refresher.UnreadShownKey(seat)}
+		if err := l.ReplaceSettings(nil, del); err != nil {
+			return fmt.Errorf("unread reports: delete: %w", err)
+		}
 	}
 	return nil
 }

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,7 +17,10 @@ import (
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/refresher"
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/seatblock"
 	"github.com/mfh7/anjir/v2/internal/config"
+	"github.com/mfh7/anjir/v2/internal/ctxmeter"
+	"github.com/mfh7/anjir/v2/internal/herdr"
 	"github.com/mfh7/anjir/v2/internal/ledger"
+	"github.com/mfh7/anjir/v2/internal/rules"
 )
 
 // sessionLedger creates a ledger under a fresh repository with the given
@@ -912,4 +917,471 @@ func TestSeatContextGoalLine(t *testing.T) {
 			t.Errorf("goal line missing or wrong:\n%.2000s", out)
 		}
 	})
+}
+
+// unreadSettings returns the unread text and the shown mark of a seat, read with
+// withLedger.
+func unreadSettings(t *testing.T, repo, seat string) (text string, hasText bool, mark string, hasMark bool) {
+	t.Helper()
+	withLedger(t, repo, func(l *ledger.Ledger) {
+		v, ok, err := l.Setting(refresher.UnreadKey(seat))
+		if err != nil {
+			t.Fatalf("read unread setting: %v", err)
+		}
+		text, hasText = v, ok
+		v, ok, err = l.Setting(refresher.UnreadShownKey(seat))
+		if err != nil {
+			t.Fatalf("read unread-shown setting: %v", err)
+		}
+		mark, hasMark = v, ok
+	})
+	return
+}
+
+// unreadRepo returns a repository whose manager unread text is text and whose
+// shown mark is mark when it is not empty.
+func unreadRepo(t *testing.T, text, mark string) string {
+	t.Helper()
+	settings := sessionSettings()
+	settings[refresher.UnreadKey("manager")] = text
+	if mark != "" {
+		settings[refresher.UnreadShownKey("manager")] = mark
+	}
+	return sessionLedger(t, settings)
+}
+
+// checkUnreadSettings checks the stored manager unread text and shown mark
+// against wantText and wantMark, empty for not set. It returns the stored mark.
+func checkUnreadSettings(t *testing.T, repo, wantText, wantMark string) string {
+	t.Helper()
+	text, hasText, mark, hasMark := unreadSettings(t, repo, "manager")
+	if hasText != (wantText != "") || (hasText && text != wantText) {
+		t.Errorf("unread text = %q (%v), want %q", text, hasText, wantText)
+	}
+	if hasMark != (wantMark != "") || (hasMark && mark != wantMark) {
+		t.Errorf("unread shown mark = %q (%v), want %q", mark, hasMark, wantMark)
+	}
+	return mark
+}
+
+// withUnreadStore swaps unreadStore for a wrapper around the real ledger and
+// restores it after the test.
+func withUnreadStore(t *testing.T, wrap func(refresher.Ledger) refresher.Ledger) {
+	t.Helper()
+	old := unreadStore
+	t.Cleanup(func() { unreadStore = old })
+	unreadStore = func(repo string) (refresher.Ledger, func(), error) {
+		l, err := ledgerFor(repo)
+		if err != nil {
+			return nil, nil, err
+		}
+		return wrap(l), func() { l.Close() }, nil
+	}
+}
+
+// TestSessionStartShowsUnread: a manager clear with stored reports and no shown
+// mark prints the reports section before the rules and marks it shown; a clear
+// whose mark is set, a startup whose mark is set, and a clear of another seat
+// print no section; a startup without a mark, a resume and a compact change
+// nothing; status shows no section and writes no setting; a long block keeps
+// the long-block line first and the section right after it.
+func TestSessionStartShowsUnread(t *testing.T) {
+	const report = "the first report\n\n---\n\nthe second report"
+	both := []string{refresher.UnreadKey("manager"), refresher.UnreadShownKey("manager")}
+	for _, tc := range []struct {
+		name        string
+		seat        string
+		pane        string
+		source      string
+		text        string
+		mark        string
+		wantShow    bool
+		wantText    string
+		wantMark    string
+		wantMarkNew bool
+		wantConf    bool
+		wantCall    string
+	}{
+		{"rule a clear shows and marks", "manager", "mgr-pane", "clear", report, "", true, report, "", true, true, "mark"},
+		{"rule b clear with mark deletes both", "manager", "mgr-pane", "clear", report, "2026-11-12T00:00:00Z", false, "", "", false, true, "both"},
+		{"rule c startup with mark deletes both", "manager", "mgr-pane", "startup", report, "2026-11-12T00:00:00Z", false, "", "", false, false, "both"},
+		{"rule c startup without mark changes nothing", "manager", "mgr-pane", "startup", report, "", false, report, "", false, false, ""},
+		{"rule c resume changes nothing", "manager", "mgr-pane", "resume", report, "2026-11-12T00:00:00Z", false, report, "2026-11-12T00:00:00Z", false, false, ""},
+		{"rule c compact changes nothing", "manager", "mgr-pane", "compact", report, "2026-11-12T00:00:00Z", false, report, "2026-11-12T00:00:00Z", false, false, ""},
+		{"architect clear shows nothing and keeps the keys", "architect", "arch-pane", "clear", report, "2026-11-12T00:00:00Z", false, report, "2026-11-12T00:00:00Z", false, true, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := unreadRepo(t, tc.text, tc.mark)
+			rec := &unreadLedger{}
+			withUnreadStore(t, func(l refresher.Ledger) refresher.Ledger {
+				rec.Ledger = l
+				return rec
+			})
+			before := time.Now().Add(-time.Second)
+			out, err := runSessionStart(t, repo, tc.pane, `{"source":"`+tc.source+`"}`)
+			if err != nil {
+				t.Fatalf("SessionStartContext: %v", err)
+			}
+			section := "REPORTS THE USER MAY NOT HAVE READ"
+			if tc.wantShow {
+				if !strings.Contains(out, seatblock.UnreadSection(tc.text)) {
+					t.Errorf("output lacks the unread section:\n%s", out)
+				}
+			} else if strings.Contains(out, section) {
+				t.Errorf("output holds the unread section:\n%s", out)
+			}
+			switch tc.wantCall {
+			case "mark":
+				if rec.calls != 1 || len(rec.set) != 1 || rec.set[refresher.UnreadShownKey("manager")] == "" || len(rec.del) != 0 {
+					t.Errorf("set = %v, del = %v, calls = %d; want the mark set alone", rec.set, rec.del, rec.calls)
+				}
+			case "both":
+				if rec.calls != 1 || len(rec.set) != 0 || strings.Join(rec.del, ",") != strings.Join(both, ",") {
+					t.Errorf("set = %v, del = %v, calls = %d; want both deleted", rec.set, rec.del, rec.calls)
+				}
+			default:
+				if rec.calls != 0 {
+					t.Errorf("ReplaceSettings calls = %d, want 0", rec.calls)
+				}
+			}
+			wantMark := tc.wantMark
+			if tc.wantMarkNew {
+				var ok bool
+				_, _, wantMark, ok = unreadSettings(t, repo, "manager")
+				if !ok {
+					t.Fatal("unread shown mark was not set")
+				}
+			}
+			mark := checkUnreadSettings(t, repo, tc.wantText, wantMark)
+			if tc.wantMarkNew {
+				at, err := time.Parse(time.RFC3339Nano, mark)
+				if err != nil {
+					t.Fatalf("unread shown mark %q: %v", mark, err)
+				}
+				if at.Before(before) || at.After(time.Now().Add(time.Second)) {
+					t.Errorf("unread shown mark = %v, want about now", at)
+				}
+			}
+			if _, ok := sessionRefresh(t, repo, tc.seat); ok != tc.wantConf {
+				t.Errorf("refresh.%s.confirmed written = %v, want %v", tc.seat, ok, tc.wantConf)
+			}
+		})
+	}
+
+	t.Run("section before the rules section", func(t *testing.T) {
+		repo := unreadRepo(t, report, "")
+		s := rulesHome(t)
+		if _, err := s.Add(rules.Rule{ID: "a", Seats: rules.AllSeats(), Words: "one"}); err != nil {
+			t.Fatalf("Add: %v", err)
+		}
+		out, err := runSessionStart(t, repo, "mgr-pane", `{"source":"clear"}`)
+		if err != nil {
+			t.Fatalf("SessionStartContext: %v", err)
+		}
+		sectionIdx := strings.Index(out, "REPORTS THE USER MAY NOT HAVE READ")
+		rulesIdx := strings.Index(out, "USER RULES")
+		if sectionIdx < 0 || rulesIdx < 0 || sectionIdx > rulesIdx {
+			t.Fatalf("unread section at %d is not before USER RULES at %d:\n%s", sectionIdx, rulesIdx, out)
+		}
+	})
+
+	t.Run("status shows no section and writes no setting", func(t *testing.T) {
+		repo := unreadRepo(t, report, "")
+		out := runStatus(t, repo)
+		if strings.Contains(out, "REPORTS THE USER MAY NOT HAVE READ") {
+			t.Errorf("status holds the unread section:\n%s", out)
+		}
+		checkUnreadSettings(t, repo, report, "")
+	})
+
+	t.Run("long block line first and section right after it", func(t *testing.T) {
+		repo := unreadRepo(t, report, "")
+		long := "handoff start\n" + strings.Repeat("0123456789abcdef\n", 12000/17)
+		if _, err := New(Opts{}).HandoffWrite(repo, "manager", long); err != nil {
+			t.Fatalf("HandoffWrite: %v", err)
+		}
+		out, err := runSessionStart(t, repo, "mgr-pane", `{"source":"clear"}`)
+		if err != nil {
+			t.Fatalf("SessionStartContext: %v", err)
+		}
+		if !strings.HasPrefix(out, longBlockLine) {
+			t.Errorf("output does not start with the long block line:\n%.200s", out)
+		}
+		if !strings.HasPrefix(out, longBlockLine+seatblock.UnreadSection(report)) {
+			t.Errorf("the unread section does not follow the long block line at once:\n%.400s", out)
+		}
+	})
+}
+
+// unreadLedger wraps a refresher.Ledger: it records every ReplaceSettings call
+// and fails a read or a replace when an error is set.
+type unreadLedger struct {
+	refresher.Ledger
+	settingKey string
+	settingErr error
+	replaceErr error
+	calls      int
+	set        map[string]string
+	del        []string
+}
+
+func (l *unreadLedger) Setting(key string) (string, bool, error) {
+	if l.settingErr != nil && (l.settingKey == "" || key == l.settingKey) {
+		return "", false, l.settingErr
+	}
+	return l.Ledger.Setting(key)
+}
+
+func (l *unreadLedger) ReplaceSettings(set map[string]string, del []string) error {
+	l.calls++
+	l.set, l.del = set, del
+	if l.replaceErr != nil {
+		return l.replaceErr
+	}
+	return l.Ledger.ReplaceSettings(set, del)
+}
+
+// errWriter is an io.Writer that always fails.
+type errWriter struct{ err error }
+
+func (w errWriter) Write([]byte) (int, error) { return 0, w.err }
+
+// sessionMust fails the test when err is not nil.
+func sessionMust(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestSessionStartUnreadErrors: a failing unread read or delete prints the block
+// of today and joins the error, and a failed mark write keeps the printed
+// section with the mark unset; refresh.manager.confirmed is still written on a
+// clear. A failed output write sets no mark, deletes nothing and writes no
+// confirmed time.
+func TestSessionStartUnreadErrors(t *testing.T) {
+	const report = "the stored report"
+	settingErr := errors.New("unread read failed")
+	replaceErr := errors.New("unread write failed")
+	writeErr := errors.New("output write failed")
+
+	// baseline is the manager clear block of a repository with no unread keys.
+	baselineRepo := sessionLedger(t, sessionSettings())
+	baseline, err := runSessionStart(t, baselineRepo, "mgr-pane", `{"source":"clear"}`)
+	if err != nil {
+		t.Fatalf("baseline SessionStartContext: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name       string
+		source     string
+		text       string
+		mark       string
+		settingKey string
+		settingErr error
+		replaceErr error
+		wantErr    error
+		wantOut    string
+		repeatShow bool
+	}{
+		{"read of the text fails", "clear", report, "", refresher.UnreadKey("manager"), settingErr, nil, settingErr, baseline, false},
+		{"read of the shown mark fails", "clear", report, "2026-11-12T00:00:00Z", refresher.UnreadShownKey("manager"), settingErr, nil, settingErr, baseline, false},
+		{"mark write fails", "clear", report, "", "", nil, replaceErr, replaceErr, seatblock.UnreadSection(report) + baseline, true},
+		{"delete fails", "clear", report, "2026-11-12T00:00:00Z", "", nil, replaceErr, replaceErr, baseline, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := unreadRepo(t, tc.text, tc.mark)
+			withUnreadStore(t, func(l refresher.Ledger) refresher.Ledger {
+				return &unreadLedger{Ledger: l, settingKey: tc.settingKey, settingErr: tc.settingErr, replaceErr: tc.replaceErr}
+			})
+			out, err := runSessionStart(t, repo, "mgr-pane", `{"source":"`+tc.source+`"}`)
+			if err == nil {
+				t.Fatal("SessionStartContext returned nil, want the unread error")
+			}
+			if !strings.Contains(err.Error(), tc.wantErr.Error()) {
+				t.Errorf("error = %v, want it to name %v", err, tc.wantErr)
+			}
+			if out != tc.wantOut {
+				t.Errorf("output mismatch\n--- got ---\n%s\n--- want ---\n%s", out, tc.wantOut)
+			}
+			if _, ok := sessionRefresh(t, repo, "manager"); !ok {
+				t.Error("refresh.manager.confirmed was not written on a clear")
+			}
+			checkUnreadSettings(t, repo, tc.text, tc.mark)
+			if tc.repeatShow {
+				again, err := runSessionStart(t, repo, "mgr-pane", `{"source":"`+tc.source+`"}`)
+				if err == nil {
+					t.Error("second SessionStartContext returned nil, want the unread error again")
+				}
+				if !strings.Contains(again, seatblock.UnreadSection(tc.text)) {
+					t.Errorf("the next clear does not show the reports again:\n%s", again)
+				}
+			}
+		})
+	}
+
+	t.Run("output write fails", func(t *testing.T) {
+		for _, tc := range []struct {
+			name, mark string
+		}{
+			{"show path sets no mark", ""},
+			{"delete path deletes nothing", "2026-11-12T00:00:00Z"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				repo := unreadRepo(t, report, tc.mark)
+				t.Setenv("HERDR_PANE_ID", "mgr-pane")
+				err := New(Opts{}).SessionStartContext(context.Background(), repo, strings.NewReader(`{"source":"clear"}`), errWriter{err: writeErr})
+				if err == nil || !strings.Contains(err.Error(), writeErr.Error()) {
+					t.Fatalf("SessionStartContext error = %v, want %v", err, writeErr)
+				}
+				checkUnreadSettings(t, repo, report, tc.mark)
+				if _, ok := sessionRefresh(t, repo, "manager"); ok {
+					t.Error("refresh.manager.confirmed was written although the output failed")
+				}
+			})
+		}
+	})
+}
+
+// sessionUnreadReportLine is one finished assistant report record.
+func sessionUnreadReportLine(text string) string {
+	content, _ := json.Marshal([]map[string]string{{"type": "text", "text": text}})
+	return `{"type":"assistant","message":{"role":"assistant","stop_reason":"end_turn","content":` + string(content) + `}}`
+}
+
+// sessionUnreadPromptLine is one user prompt record with a timestamp.
+func sessionUnreadPromptLine(text string) string {
+	content, _ := json.Marshal(text)
+	return `{"type":"user","timestamp":"2026-11-12T12:53:30Z","message":{"role":"user","content":` + string(content) + `}}`
+}
+
+// sessionUnreadPanes is a fake refresher.Panes for the end-to-end unread test.
+// On the wrap request it appends the wrap request and the wrap answer to the
+// transcript file, so the answer comes after the wrap request and is skipped by
+// ctxmeter.UnansweredReports. It records the /clear delivery.
+type sessionUnreadPanes struct {
+	transcript string
+	answer     string
+	cleared    bool
+	typed      []string
+}
+
+func (p *sessionUnreadPanes) Owns(context.Context, string) error { return nil }
+
+func (p *sessionUnreadPanes) PaneSession(_ context.Context, pane string) (herdr.PaneSession, error) {
+	return herdr.PaneSession{Exists: true, Agent: "claude", Status: "idle", SessionID: "sess-m", Cwd: "/repo"}, nil
+}
+
+func (p *sessionUnreadPanes) ReadANSI(context.Context, string, int) (string, error) {
+	return "❯", nil
+}
+
+func (p *sessionUnreadPanes) Prompt(context.Context, string, string) error { return nil }
+
+func (p *sessionUnreadPanes) Deliver(_ context.Context, _, text string) error {
+	switch {
+	case text == "/clear":
+		p.cleared = true
+	case strings.HasPrefix(text, "anjir2: your context is at "):
+		f, err := os.OpenFile(p.transcript, os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		lines := sessionUnreadPromptLine(text) + "\n" + sessionUnreadReportLine(p.answer) + "\n"
+		_, err = f.WriteString(lines)
+		return err
+	default:
+		p.typed = append(p.typed, text)
+	}
+	return nil
+}
+
+func (p *sessionUnreadPanes) ShowNotification(context.Context, string, string) error { return nil }
+
+// sessionUnreadClock is a refresher.Clock the test moves by hand.
+type sessionUnreadClock struct{ now time.Time }
+
+func (c *sessionUnreadClock) Now() time.Time { return c.now }
+
+// TestRefreshReportReachesTheNewSession runs the real refresher and ledger end
+// to end: the transcript holds a report, the wrap request and the wrap answer;
+// the clear stores the report alone; the manager clear hook prints it between
+// the two marker lines and marks it shown with the text kept; the second clear
+// hook prints no section and deletes both keys.
+func TestRefreshReportReachesTheNewSession(t *testing.T) {
+	const report = "the unanswered report"
+	const answer = "the wrap answer"
+	home := t.TempDir()
+	repo := sessionLedger(t, map[string]string{
+		managerPaneKey:   "m1",
+		architectPaneKey: "a1",
+		"claude.home":    home,
+	})
+	l, err := ledger.Open(filepath.Join(repo, ".anjir2", "ledger.db"))
+	sessionMust(t, err)
+	t.Cleanup(func() { l.Close() })
+	path, err := ctxmeter.TranscriptPath(home, "/repo", "sess-m")
+	sessionMust(t, err)
+	sessionMust(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	sessionMust(t, os.WriteFile(path, []byte(sessionUnreadReportLine(report)+"\n"), 0o600))
+	panes := &sessionUnreadPanes{transcript: path, answer: answer}
+	clock := &sessionUnreadClock{now: time.Date(2026, 11, 12, 10, 0, 0, 0, time.UTC)}
+	measure := func(string, int) (ctxmeter.Result, error) {
+		return ctxmeter.Result{Percent: 30, Window: 1000000, Model: "claude-opus-5-5", Source: "table"}, nil
+	}
+	lastPrompt := func(string) (time.Time, error) { return time.Time{}, nil }
+	hook := func(string) (bool, error) { return true, nil }
+	ref := refresher.New(l, panes, clock, measure, lastPrompt, hook, "/default", refresher.Seats{
+		Manager: managerPaneKey, Architect: architectPaneKey, ManagerRole: "manager", ArchitectRole: "architect", Language: "English",
+	})
+	ctx := context.Background()
+
+	// The manager reaches the gate and the wrap text goes out after the grace.
+	sessionMust(t, ref.Tick(ctx))
+	clock.now = clock.now.Add(30 * time.Second)
+	sessionMust(t, ref.Tick(ctx))
+	clock.now = clock.now.Add(20 * time.Second)
+	sessionMust(t, ref.Tick(ctx))
+	if len(panes.typed) != 0 {
+		t.Fatalf("typed = %q, want only the wrap request", panes.typed)
+	}
+
+	// The seat writes its handoff and the /clear goes out.
+	sessionMust(t, l.SetSetting(refresher.HandoffKey("manager"), "handoff text"))
+	clock.now = clock.now.Add(time.Second)
+	sessionMust(t, l.SetSetting(refresher.HandoffAtKey("manager"), clock.now.UTC().Format(time.RFC3339Nano)))
+	clock.now = clock.now.Add(2 * time.Minute)
+	sessionMust(t, ref.Tick(ctx))
+	if !panes.cleared {
+		t.Fatal("/clear was not delivered")
+	}
+
+	// The clear hook prints the report between the markers and not the answer,
+	// marks the section shown and keeps the payload.
+	out, err := runSessionStart(t, repo, "m1", `{"source":"clear"}`)
+	sessionMust(t, err)
+	wantSection := "----- reports start -----\n" + report + "\n----- reports end -----\n\n"
+	if !strings.Contains(out, wantSection) {
+		t.Errorf("hook output lacks the report between the markers:\n%s", out)
+	}
+	if strings.Contains(out, answer) {
+		t.Errorf("hook output holds the wrap answer:\n%s", out)
+	}
+	_, _, mark, hasMark := unreadSettings(t, repo, "manager")
+	if !hasMark {
+		t.Error("unread shown mark was not set")
+	}
+	mark = checkUnreadSettings(t, repo, report, mark)
+	if _, err := time.Parse(time.RFC3339Nano, mark); err != nil {
+		t.Errorf("unread shown mark %q: %v", mark, err)
+	}
+
+	// A second clear hook shows no section and deletes both keys.
+	out, err = runSessionStart(t, repo, "m1", `{"source":"clear"}`)
+	sessionMust(t, err)
+	if strings.Contains(out, "REPORTS THE USER MAY NOT HAVE READ") {
+		t.Errorf("second hook output holds the unread section:\n%s", out)
+	}
+	checkUnreadSettings(t, repo, "", "")
 }

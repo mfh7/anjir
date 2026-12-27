@@ -17,7 +17,7 @@ import (
 )
 
 func unreadKeyTouched(calls []ledgerCall, seat string) bool {
-	key := unreadKey(seat)
+	key := UnreadKey(seat)
 	for _, c := range calls {
 		if _, ok := c.set[key]; ok {
 			return true
@@ -32,7 +32,7 @@ func unreadKeyTouched(calls []ledgerCall, seat string) bool {
 }
 
 func unreadSetCalls(calls []ledgerCall, seat string) int {
-	key := unreadKey(seat)
+	key := UnreadKey(seat)
 	n := 0
 	for _, c := range calls {
 		if _, ok := c.set[key]; ok {
@@ -40,6 +40,23 @@ func unreadSetCalls(calls []ledgerCall, seat string) int {
 		}
 	}
 	return n
+}
+
+// unreadMarkDeleted reports whether the call that stores the unread payload
+// also deletes the shown mark.
+func unreadMarkDeleted(calls []ledgerCall, seat string) bool {
+	key, shown := UnreadKey(seat), UnreadShownKey(seat)
+	for _, c := range calls {
+		if _, ok := c.set[key]; !ok {
+			continue
+		}
+		for _, k := range c.del {
+			if k == shown {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func repeat(n int, s string) string { return strings.Repeat(s, n) }
@@ -146,7 +163,7 @@ func TestRefreshStoresUnreadBeforeClear(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			g := newRefreshRig(t)
 			if tc.preset {
-				g.set(unreadKey("manager"), "old unread payload")
+				g.set(UnreadKey("manager"), "old unread payload")
 			}
 			reads := 0
 			g.r.lastUnread = func(string) ([]string, error) {
@@ -173,14 +190,17 @@ func TestRefreshStoresUnreadBeforeClear(t *testing.T) {
 				if reads != 1 {
 					t.Errorf("unread reader calls = %d, want 1", reads)
 				}
-				if got := g.get(unreadKey("manager")); got != want {
+				if got := g.get(UnreadKey("manager")); got != want {
 					t.Errorf("stored unread = %q, want %q", got, want)
 				}
-				if _, ok := g.l.settings[unreadKey("architect")]; ok {
-					t.Errorf("manager clear wrote %q", unreadKey("architect"))
+				if _, ok := g.l.settings[UnreadKey("architect")]; ok {
+					t.Errorf("manager clear wrote %q", UnreadKey("architect"))
 				}
 				if n := unreadSetCalls(g.l.replaces, "manager"); n != 1 {
 					t.Errorf("unread writes = %d, want 1", n)
+				}
+				if !unreadMarkDeleted(g.l.replaces, "manager") {
+					t.Errorf("the unread store did not delete %q", UnreadShownKey("manager"))
 				}
 			} else {
 				if reads != 0 {
@@ -188,7 +208,7 @@ func TestRefreshStoresUnreadBeforeClear(t *testing.T) {
 				}
 				for _, seat := range []string{"manager", "architect"} {
 					if unreadKeyTouched(g.l.replaces, seat) {
-						t.Errorf("architect clear wrote %q", unreadKey(seat))
+						t.Errorf("architect clear wrote %q", UnreadKey(seat))
 					}
 				}
 			}
@@ -207,13 +227,13 @@ type unreadCheckPanes struct {
 func (p *unreadCheckPanes) Deliver(ctx context.Context, pane, text string) error {
 	if text == clearText {
 		if p.seat == "manager" {
-			if got := p.l.settings[unreadKey("manager")]; got != p.want {
+			if got := p.l.settings[UnreadKey("manager")]; got != p.want {
 				p.t.Errorf("unread at /clear = %q, want %q", got, p.want)
 			}
 		} else {
 			for _, seat := range []string{"manager", "architect"} {
-				if _, ok := p.l.settings[unreadKey(seat)]; ok {
-					p.t.Errorf("architect clear stored %q", unreadKey(seat))
+				if _, ok := p.l.settings[UnreadKey(seat)]; ok {
+					p.t.Errorf("architect clear stored %q", UnreadKey(seat))
 				}
 			}
 		}
@@ -246,7 +266,7 @@ func TestRefreshUnreadEmptied(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			g := newRefreshRig(t)
 			if tc.stored {
-				g.set(unreadKey("manager"), "old unread payload")
+				g.set(UnreadKey("manager"), "old unread payload")
 			}
 			if tc.badPath {
 				cfg, err := g.r.readConfig()
@@ -287,8 +307,8 @@ func TestRefreshUnreadEmptied(t *testing.T) {
 				g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear")
 				g.requireState("manager", "cleared")
 			}
-			if _, ok := g.l.settings[unreadKey("manager")]; ok {
-				t.Errorf("unread key still stored: %v", g.l.settings[unreadKey("manager")])
+			if _, ok := g.l.settings[UnreadKey("manager")]; ok {
+				t.Errorf("unread key still stored: %v", g.l.settings[UnreadKey("manager")])
 			}
 			if seen := unreadKeyTouched(g.l.replaces, "manager"); seen != tc.stored {
 				t.Errorf("unread key written = %v, want %v", seen, tc.stored)
@@ -355,7 +375,7 @@ type unreadReplaceErrLedger struct {
 }
 
 func (l *unreadReplaceErrLedger) ReplaceSettings(set map[string]string, del []string) error {
-	key := unreadKey(l.seat)
+	key := UnreadKey(l.seat)
 	if _, ok := set[key]; ok {
 		return l.err
 	}
@@ -391,7 +411,7 @@ func TestRefreshUnreadStoreErrorHoldsClear(t *testing.T) {
 			g.r.ledger = &unreadReplaceErrLedger{Ledger: g.l, seat: "manager", err: err}
 		}},
 		{"unread read error", func(g *refreshRig, err error) {
-			g.r.ledger = &unreadSettingErrLedger{Ledger: g.l, key: unreadKey("manager"), err: err}
+			g.r.ledger = &unreadSettingErrLedger{Ledger: g.l, key: UnreadKey("manager"), err: err}
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -409,14 +429,14 @@ func TestRefreshUnreadStoreErrorHoldsClear(t *testing.T) {
 			}
 			g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"))
 			g.requireState("manager", "wrap-requested")
-			if got := g.get(unreadKey("manager")); got != "" {
+			if got := g.get(UnreadKey("manager")); got != "" {
 				t.Fatalf("unread = %q after the failed store, want unset", got)
 			}
 			g.r.ledger = g.l
 			g.must(g.tick())
 			g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear")
 			g.requireState("manager", "cleared")
-			if got := g.get(unreadKey("manager")); got != report {
+			if got := g.get(UnreadKey("manager")); got != report {
 				t.Fatalf("unread = %q, want %q", got, report)
 			}
 		})
@@ -434,13 +454,13 @@ func TestRefreshUnreadStoreErrorHoldsClear(t *testing.T) {
 			t.Fatalf("tick error = %v, want the clear send failure", err)
 		}
 		g.requireState("manager", "wrap-requested")
-		if got := g.get(unreadKey("manager")); got != report {
+		if got := g.get(UnreadKey("manager")); got != report {
 			t.Fatalf("unread = %q after the failed clear, want %q", got, report)
 		}
 		g.must(g.tick())
 		g.requireSent("m1", wrapText("manager", 30, 1000000, "the models table"), "/clear")
 		g.requireState("manager", "cleared")
-		if got := g.get(unreadKey("manager")); got != report {
+		if got := g.get(UnreadKey("manager")); got != report {
 			t.Fatalf("unread = %q after the retry, want %q", got, report)
 		}
 		if n := unreadSetCalls(g.l.replaces, "manager"); n != 2 {
@@ -499,7 +519,7 @@ func TestRefreshUnreadRealTranscript(t *testing.T) {
 	g.after(clearIdleFor)
 	g.must(g.tick())
 	g.requireSent("m1", wrap, "/clear")
-	stored, ok, err := l.Setting(unreadKey("manager"))
+	stored, ok, err := l.Setting(UnreadKey("manager"))
 	if err != nil {
 		t.Fatal(err)
 	}

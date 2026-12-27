@@ -15,9 +15,14 @@ const (
 	unreadCut    = "\n[cut]"
 )
 
-// unreadKey is the ledger setting that holds the manager's unanswered reports,
+// UnreadKey is the ledger setting that holds the manager's unanswered reports,
 // stored before the session is cleared.
-func unreadKey(seat string) string { return "refresh." + seat + ".unread" }
+func UnreadKey(seat string) string { return "refresh." + seat + ".unread" }
+
+// UnreadShownKey is the ledger setting that holds the time the SessionStart
+// hook last printed the unread reports section, UTC, RFC3339Nano. A store
+// deletes it so the next clear shows the new payload.
+func UnreadShownKey(seat string) string { return "refresh." + seat + ".unread-shown" }
 
 // unreadLeftOutLine is the first line of a payload that leaves n older reports
 // out, or "" when n is zero.
@@ -92,7 +97,7 @@ func (r *Refresher) storeUnread(seat string, cfg refreshConfig, ps herdr.PaneSes
 	if seat != "manager" {
 		return nil, nil
 	}
-	stored, ok, err := r.ledger.Setting(unreadKey(seat))
+	stored, ok, err := r.ledger.Setting(UnreadKey(seat))
 	if err != nil {
 		return nil, fmt.Errorf("refresh manager seat: store unread reports: %w", err)
 	}
@@ -110,7 +115,7 @@ func (r *Refresher) storeUnread(seat string, cfg refreshConfig, ps herdr.PaneSes
 		if payload == "" {
 			return nil, r.eraseUnread(seat, hasStored)
 		}
-		if err := r.ledger.ReplaceSettings(map[string]string{unreadKey(seat): payload}, nil); err != nil {
+		if err := r.ledger.ReplaceSettings(map[string]string{UnreadKey(seat): payload}, []string{UnreadShownKey(seat)}); err != nil {
 			return nil, fmt.Errorf("refresh manager seat: store unread reports: %w", err)
 		}
 		return nil, nil
@@ -127,7 +132,7 @@ func (r *Refresher) eraseUnread(seat string, hasStored bool) error {
 	if !hasStored {
 		return nil
 	}
-	if err := r.ledger.ReplaceSettings(nil, []string{unreadKey(seat)}); err != nil {
+	if err := r.ledger.ReplaceSettings(nil, []string{UnreadKey(seat), UnreadShownKey(seat)}); err != nil {
 		return fmt.Errorf("refresh manager seat: store unread reports: %w", err)
 	}
 	return nil
