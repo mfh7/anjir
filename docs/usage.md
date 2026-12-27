@@ -1898,7 +1898,9 @@ The worktrees root here is the parent of `worktrees_dir` as written. A relative 
 directory you run the command in, not from the repository, so the refusal can name other folders than
 `anjir2 gc` lists.
 A running watchdog sends the manager one notice per low episode,
-and one escalate when the episode has lasted as long as `stall_after_minutes`. `anjir2 resume` runs the same check
+and one escalate when the episode has lasted as long as `stall_after_minutes`. Every low-disk line names the time the
+space was measured. For each volume, one watchdog sends that notice and one the later needs-you line for all
+repositories of the user, so the other managers get none of their own. `anjir2 resume` runs the same check
 first. Once an episode has started, a path counts as low until its free space is at least the floor plus 1 GiB, so an
 escalate can show 5.4 GiB free against a floor of 5.
 
@@ -2251,9 +2253,10 @@ A's board either when the pane right below it already runs a board.
 
 The refresh keeps the manager and architect sessions short. When a seat's context reaches the gate (`refresh.gate`,
 20 percent by default), anjir2 asks that session to write a handoff, waits until the handoff is stored, then types
-`/clear` into the pane once the session waits for input (idle or done). The SessionStart hook prints the handoff, the
-project decisions, the open tickets and, when a goal is active, its GOAL line back into the cleared session, and the
-session carries on. The session is not exited. Worker sessions are not refreshed.
+`/clear` into the pane once the session waits for input (idle or done). The SessionStart hook prints the unanswered
+reports of the manager, the user rules with their notices, the header, the user's language line and, when a goal is
+active, its GOAL line, the decisions, the handoff, the open tickets and the skill line with the seat's duties back into
+the cleared session, and the session carries on. The session is not exited. Worker sessions are not refreshed.
 
 The refresh also keeps the seat's Claude Code `/goal`. Before `/clear` it reads the goal from the seat's transcript and
 stores an active one with the session id it was set in; a goal that is not active any more drops the stored copy.
@@ -2262,6 +2265,16 @@ control character, a transcript that cannot be read, or no goal record one minut
 whole to the setting `refresh.<seat>.goal-lost`, the goal keys are dropped, and you get one desktop notification,
 `anjir2: <seat> goal not restored`, whose body names the command that reads it:
 ``Run `anjir2 get refresh.<seat>.goal-lost` to see all of it.`` `anjir2 get` reads any setting.
+
+Before the `/clear` of the manager session, anjir2 reads that session's transcript and stores the finished answers no
+person has replied to since; this happens only for the manager seat and only in a Claude Code session, and the answer
+to the wrap request is not one of them. After the clear, the hook prints those reports into the session between two
+marker lines, before the rest of the start-of-session text, with the order to show them to the user word for word.
+Across refreshes, they are kept until a person has written something in the session: when the user stays away over
+several refreshes, each new session gets them again, the older ones first; a `/clear`, a line anjir2 types and a
+message of another session are not a person's input. At most 6000 bytes are stored: the older reports are left out
+first, and the text then starts with a line such as `(2 older reports left out)` (for one report it says `report`);
+when the newest report alone does not fit, it is cut after whole runes and ends with `[cut]`.
 
 Refresh is on by default, but it sends no wrap request until the SessionStart hook is in place. To switch it on:
 
@@ -2361,8 +2374,9 @@ What you see:
   in its transcript, not a tool result), the handoff is stale. No `/clear` is typed then: anjir2 sends one new wrap
   request, and the session writes a new handoff. The same holds in the stuck state. If the transcript cannot be read,
   nothing is typed and the watchdog reports one warning per seat and text.
-- Then `/clear`. The hook prints the handoff, the decisions, the open tickets and the GOAL line of an active goal into
-  the session, and the session continues from the handoff.
+- Then `/clear`. The hook prints the unanswered reports of the manager, the user rules with their notices, the header,
+  the user's language line and the GOAL line of an active goal, the decisions, the handoff, the open tickets and the
+  skill line with the seat's duties into the session, and the session continues from the handoff.
 - After the hook confirms the clear, the continue prompt: `anjir2: this session was cleared and your handoff was loaded;
   your skill is anjir2-<role>; say in one line, <language>, that you continued from it, then go on with the next step.`
   `<role>` is the seat that fills the manager or architect role in the `[roles]` table of `.anjir2/project.toml`, else

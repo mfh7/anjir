@@ -1,5 +1,28 @@
 # Changelog
 
+## v2.1.2
+
+v2.1.2 corrects four defects in the start-of-session text, in the reports the manager leaves behind when its session is
+cleared, and in the low-disk notices a running watchdog sends; no command and no setting of the user changes. An upgrade
+from v2.1.1 needs one step: a watchdog that was already running keeps the old program, because `anjir2 run` starts a
+new watchdog only when none is running and the run is inside herdr, so stop it with `anjir2 watchdog stop` in each
+repository, and the next `anjir2 run` started inside herdr starts the new program. Only the board restarts itself when
+the executable changes.
+
+### Fixes
+- An answer the manager wrote that nobody had replied to was gone when the session was cleared. Now anjir2 stores it
+  before the clear and puts it at the start of the new session, with the order to show it to the user word for word,
+  and does so again after each further refresh until a person has written in the session (GitHub #71).
+- When the text a seat gets at the start of a session was longer than 10,000 characters, Claude Code showed the
+  session only its start, and a session that did not open the saved file could go on without its handoff. Now that
+  text begins with a line that says it is longer than 10,000 characters and tells the session to read the whole saved
+  file before anything else (GitHub #71).
+- A low-disk notice that waited in the queue could be typed after its episode was over, and it carried no time. Now
+  every low-disk line names the time the space was measured, and an out-of-date queued line is dropped (GitHub #70).
+- Every repository whose watchdog saw the same full disk sent its own notice and its own needs-you line. Now the
+  watchdogs of one user share one record per volume, so one of them sends each line and the managers of the other
+  repositories get none.
+
 ## v2.1.1
 
 This release fixes one defect in how anjir2 reads a review. The reviewed tier is where a reviewer checks a task's work

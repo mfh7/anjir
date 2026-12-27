@@ -261,13 +261,21 @@ shared as the same seat, or whose repository cannot be read within 15 seconds, g
 stderr that starts with `anjir2: handoff not stored in`. A failed second write is an error that says the handoff is
 stored in the first repository only (`HandoffWriteHome`, `cmd/anjir2/internal/app/handoff.go`).
 
-The SessionStart hook `anjir2 event session-start` prints the seat context only in the seat's pane (HERDR_PANE_ID equals
-`manager.pane` or `architect.pane`): the header `anjir2 context refresh for the <seat> seat (<source>)`, the GOAL line
-when a goal is active (`GOAL G-1 (active): <target> (D-7, only the user changes it; check: <check>)`; when the ledger or
-the goal cannot be read, `GOAL: not readable: <error>`), the handoff (or
-`HANDOFF: none stored`), the decisions (cut after 32 KiB; or `DECISIONS: none recorded`), the open tickets (every ticket
-that is not done or closed, stopped ones first, at most 50, titles cut to 80 runes; or `OPEN TICKETS: none`) and `Your
-skill: anjir2-<seat>. Continue from the handoff above.` For source `clear` only it then records
+The SessionStart hook `anjir2 event session-start` prints the seat context only in the seat's pane, the pane equal to
+`manager.pane` or `architect.pane`. The pane is the one herdr says carries the hook's session id, and `HERDR_PANE_ID`
+only when herdr cannot say. The text holds, in this order: the stored unanswered reports of the manager first, between
+two marker lines, before everything else the hook writes except the first line of a long text; the user rules with
+their notices; the header `anjir2 context refresh for the <seat> seat (<source>)`; the user language line (manager);
+the GOAL line when a goal is active (`GOAL G-1 (active): <target> (D-7, only the user changes it; check: <check>)`;
+when the ledger or the goal cannot be read, `GOAL: not readable: <error>`); the decisions (or `DECISIONS: none
+recorded`); `Decisions win over the handoff.`; the handoff (or `HANDOFF: none stored`); the open tickets (every ticket
+that is not done or closed, stopped ones first, at most 50, titles cut to 80 runes; or `OPEN TICKETS: none`); and `Your
+skill: anjir2-<seat>. Continue from the handoff above.` with the seat's duties. The block without the reports and the
+user rules is kept to 16 KiB unless the handoff alone is larger: the handoff is never cut, the decisions get at most
+half of the room left after the fixed parts, and the tickets get the rest. Over 10,000 bytes Claude Code shows the
+session only the start of a hook's plain text and saves the whole of it to a file; the hook's text then starts with the
+line `anjir2: this text is longer than 10,000 characters, so Claude Code may show you only its start. If it ends early
+here, read the whole saved file before anything else: the handoff is in it.` For source `clear` only it then records
 `refresh.<seat>.confirmed`. In any other pane, outside a repository or without a ledger file it prints nothing and creates
 nothing; it always exits 0. `anjir2 install claude --print-hooks` prints three groups and writes nothing: SessionStart
 (matcher `clear|compact|startup|resume`, command `<exe> event session-start`), PreToolUse (matcher
@@ -372,6 +380,16 @@ the condition whole in `refresh.<seat>.goal-lost`, drops the other goal keys, an
 `anjir2: <seat> goal not restored` whose body names `anjir2 get refresh.<seat>.goal-lost`
 (`cmd/anjir2/internal/app/internal/refresher/refresh_goal_restore.go:14-31,123-135`).
 
+The refresh also keeps the manager's unanswered reports over a refresh. Before typing `/clear` it reads the manager
+seat's transcript and stores the finished answers no person has replied to since in `refresh.<seat>.unread`;
+`refresh.<seat>.unread-shown` holds the time the SessionStart hook printed them, and `refresh.<seat>.unread-carry`
+holds what the next refresh needs to keep them (`storeUnread`, `eraseUnread`,
+`cmd/anjir2/internal/app/internal/refresher/refresh_unread.go`). When no person has written in the session, the next
+store carries over the base of the last store in the same session, or what the last store kept for a new session; a
+person's input empties it. A later `/clear`, or a new start of the session, after the text was shown and without a
+refresh in between deletes all three keys; a new store drops the shown mark, so the next clear shows the carried
+payload again (`session_start.go:218,232-237`; `refresh_unread.go:213`).
+
 THE GUARD: before anything is typed into a pane (the wrap request, `/clear`, a notice to the other seat), the refresher
 reads the pane's visible screen with colour codes and looks at the input line, the last line whose first visible
 character is the prompt marker `❯`. An empty input line, or one that holds only dim text (Claude Code's suggestion and
@@ -421,8 +439,9 @@ the run process; the watchdog tick is not affected by the flag. New settings: `h
 `refresh.architect.window`, `refresh.manager.claude-home`, `refresh.architect.claude-home` and `claude.home` (set by
 the user), and `refresh.<seat>.state`, `refresh.<seat>.since`,
 `refresh.<seat>.confirmed` (written by the SessionStart hook), and `refresh.<seat>.blocked-since`,
-`refresh.<seat>.resumed`, `refresh.<seat>.goal`, `refresh.<seat>.goal-session`, `refresh.<seat>.goal-typed` and
-`refresh.<seat>.goal-lost` (kept by anjir2). Nothing sets `refresh.<seat>.unmeasured` any more; the watchdog deletes
+`refresh.<seat>.resumed`, `refresh.<seat>.goal`, `refresh.<seat>.goal-session`, `refresh.<seat>.goal-typed`,
+`refresh.<seat>.goal-lost`, `refresh.<seat>.unread`, `refresh.<seat>.unread-shown` and
+`refresh.<seat>.unread-carry` (kept by anjir2). Nothing sets `refresh.<seat>.unmeasured` any more; the watchdog deletes
 one that an older anjir2 left, when it next checks the seat for a wrap request or finds the refresh switched off.
 
 **Built:** installation of the SessionStart hook, together with the PreToolUse menu guard and the UserPromptSubmit
@@ -1056,8 +1075,27 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
   can show a path with e.g. 5.4 GiB free against a floor of 5 GiB. `anjir2 resume` now runs the same `checkFreeDisk`
   first (`cmd/anjir2/internal/app/resume.go`). Per episode the manager gets ONE notice, and ONE escalate once the
   episode has lasted the stall bound: an escalate row on each running task, and one line to the manager that asks for
-  the user. The marks live in ledger settings (`disk.low-since`, `disk.low-noticed`, `disk.low-escalate-rows`,
-  `disk.low-escalate-notice`), so a restarted watchdog neither repeats the notice nor escalates twice.
+  the user. `ONE notice` and `ONE escalate` stand per episode here, not per repository. The marks live in ledger
+  settings (`disk.low-since`, `disk.low-noticed`, `disk.low-escalate-rows`, `disk.low-escalate-notice`), so a restarted
+  watchdog neither repeats the notice nor escalates twice. Every low-disk line names the time the space was measured
+  (`, measured <RFC3339>`), and `DiskMeasured` reads it back (`watch_disk.go:44-46,236,242-256`). A queued low-disk
+  notice or needs-you line for the manager pane is dropped when its episode is over, or when it was measured before the
+  current episode began; a broken read fails open, so the line is delivered
+  (`cmd/anjir2/internal/app/stale_notice.go:101-128`; the drain rule at
+  `cmd/anjir2/internal/app/watchdog.go:169-175`). The watchdogs of all repositories of one user share one record per
+  volume, a small JSON file under `~/.anjir2/disk-low/`
+  (`cmd/anjir2/internal/app/internal/diskclaim/diskclaim.go:1-5,230-232`; the directory at `watchdog.go:212`). The first
+  watchdog sends the notice, and one sends the later escalate line; the managers of the other repositories get no line
+  of their own, and their marks `disk.low-noticed` and `disk.low-escalate-notice` then hold
+  `by <path of the repository that sent it>` instead of `yes` (`diskLine` at
+  `cmd/anjir2/internal/app/internal/loop/watch_disk_claim.go:36-70`, `by ` at :60, `yes` at :41 and :58;
+  `watch_disk.go:130-137,170-177`). The escalate rows on running tasks are still written in each repository
+  (`watch_disk.go:152-161`). A record counts for 10 minutes after a watchdog last saw the volume low, and the tick moves
+  the seen time of a live record forward while the volume is low (`liveWindow` at `diskclaim.go:30,255-258`; `Seen` at
+  :166-207, the tick call at `watch_disk.go:109-113`). When the record cannot be used (no home directory, a file error,
+  a system without file locks), each repository sends its own line as before (`watchdog.go:210-213`; the error cases at
+  `watch_disk_claim.go:37-42,63-68`; `diskclaim.go:117-123` with
+  `cmd/anjir2/internal/app/internal/diskclaim/lock_other.go:10-13`).
 - Worker timeout: `worker_timeout_minutes` in `.anjir2/project.toml` (default 30; 1 to 240; `internal/config`), handed
   to the flow as `Deps.WorkerTimeout` by `flowDeps` (`cmd/anjir2/internal/app/run.go`) for run, continue and resume, so
   the value is read when one of them starts. It bounds every report wait (`waitReport`, `internal/flow/guard.go`), the
