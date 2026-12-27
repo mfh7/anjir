@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.1.1
+
+This release fixes one defect in how anjir2 reads a review. The reviewed tier is where a reviewer checks a task's work
+before anjir2 lands it, and anyone who uses that tier should upgrade: the defect is in v2.0.0 and v2.1.0. No setting,
+command or stored data changes, so an upgrade from v2.1.0 needs no other step.
+
+### Fixes
+- A review report carries a line `VERDICT: OK` or `VERDICT: blocking: <reason>`, and when it held more than one, anjir2 read only the last. When a report named a blocking finding and closed with `VERDICT: OK`, anjir2 landed that task without a fix. Now any `VERDICT: blocking: <reason>` line counts, wherever it stands: the task gets its one fix, and a blocking check of that fix stops the task. The same holds for the review of a brief.
+- When no line gives a blocking reason, the report passes only if it has a `VERDICT:` line and every line that starts with `VERDICT:` is `VERDICT: OK`; otherwise the task stops with `reviewer report has no valid VERDICT line` (GitHub #69).
+
 ## v2.1.0
 
 This release corrects a blocked brief inside the task, can hold a verified task until you land it, and runs merges as
