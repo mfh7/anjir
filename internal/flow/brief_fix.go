@@ -104,7 +104,7 @@ func (t *taskState) briefFix(ctx context.Context, d Deps, readLane Lane, v verdi
 	if err := note("dispatch", reviewerDispatchLine(briefWriterSeat, lane, pane)); err != nil {
 		return stop(pane, err.Error(), err)
 	}
-	pane, exit := d.confirmStart(ctx, t.dir, argv, pane, label, note)
+	pane, exit := d.confirmStart(ctx, t.id, t.dir, argv, pane, label, note)
 	if exit != nil {
 		return stop(pane, exit.reason, exit.cause)
 	}

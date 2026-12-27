@@ -205,7 +205,7 @@ func (d Deps) phaseAgent(ctx context.Context, st specState, panes *phasePanes, s
 	if err != nil {
 		return fmt.Errorf("%s: start the %s run: %w", label, seat, err)
 	}
-	pane, exit := d.confirmStart(ctx, st.dir, argv, pane, paneLabel(st.id, seat), st.note)
+	pane, exit := d.confirmStart(ctx, st.id, st.dir, argv, pane, paneLabel(st.id, seat), st.note)
 	panes.set(pane)
 	if exit != nil {
 		if exit.runReason != "" {

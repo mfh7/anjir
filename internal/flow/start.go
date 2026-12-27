@@ -37,8 +37,9 @@ type startExit struct {
 // pane, then the task stops as agent-not-started; no further retries. The
 // relaunch dispatch event precedes the actions, as the fix-round dispatch
 // does. It returns the pane the task continues on, or the pane finalization
-// must close when exit is non-nil; exit is nil when the agent is alive.
-func (d Deps) confirmStart(ctx context.Context, wtDir string, argv []string, pane, label string, note func(kind, line string) error) (string, *startExit) {
+// must close when exit is non-nil; exit is nil when the agent is alive. An
+// agent that is alive ends the provider block of the task's earlier agent.
+func (d Deps) confirmStart(ctx context.Context, id, wtDir string, argv []string, pane, label string, note func(kind, line string) error) (string, *startExit) {
 	if _, err := d.Herdr.Wait(ctx, pane, startStates, d.startTimeout()); err != nil {
 		if ctx.Err() != nil {
 			return pane, &startExit{reason: "cancelled while waiting for the agent to start", cause: ctx.Err()}
@@ -68,7 +69,29 @@ func (d Deps) confirmStart(ctx context.Context, wtDir string, argv []string, pan
 		}
 		pane = next
 	}
+	if err := d.clearOldBlock(id, note); err != nil {
+		return pane, &startExit{reason: err.Error(), cause: err}
+	}
 	return pane, nil
+}
+
+// clearOldBlock writes one api-clear event when the task's newest api-block has
+// none after it. The agent of that block is gone, so its own wait never writes
+// one, and the board would go on showing the task as waiting for the user.
+func (d Deps) clearOldBlock(id string, note func(kind, line string) error) error {
+	events, err := d.Ledger.Events(id)
+	if err != nil {
+		return fmt.Errorf("read the events of %s: %w", id, err)
+	}
+	for i := len(events) - 1; i >= 0; i-- {
+		switch events[i].Kind {
+		case "api-clear":
+			return nil
+		case "api-block":
+			return note("api-clear", "api error over: a new agent started")
+		}
+	}
+	return nil
 }
 
 // startTimeout returns the configured bound for the wait that confirms a
@@ -177,7 +200,7 @@ func (t *taskState) startWriter(ctx context.Context, d Deps, s workerSession) (w
 	}
 	// Confirm the agent really started before waiting for its report: one
 	// relaunch on a fresh pane when herdr never saw an agent.
-	pn, exit := d.confirmStart(ctx, t.dir, argv, pn, paneLabel(t.id, d.writerSeat(t.req)), t.noter(d))
+	pn, exit := d.confirmStart(ctx, t.id, t.dir, argv, pn, paneLabel(t.id, d.writerSeat(t.req)), t.noter(d))
 	t.pane = pn // the check may have relaunched; finalization claims this pane
 	return writerStart{pane: pn, run: t.run, exit: exit}, nil
 }

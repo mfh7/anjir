@@ -338,7 +338,7 @@ func (d Deps) reviewer(ctx context.Context, s reviewStep, round reviewRound) (ve
 
 	// Same start confirmation as the worker: one relaunch, then the task
 	// stops as agent-not-started.
-	pane, exit := d.confirmStart(ctx, s.dir, argv, pane, paneLabel(s.id, d.reviewerSeat(s.req)), s.note)
+	pane, exit := d.confirmStart(ctx, s.id, s.dir, argv, pane, paneLabel(s.id, d.reviewerSeat(s.req)), s.note)
 	rev.pane = pane
 	if exit != nil {
 		run := exit.runReason
