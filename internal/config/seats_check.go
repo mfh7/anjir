@@ -29,8 +29,8 @@ func checkSeats(p Project, md toml.MetaData, path, repoRoot string, uk *unknownK
 				return err
 			}
 		}
-		if len(k) >= 4 && k[0] == "seats" && k[2] == "lanes" {
-			if err := uk.note(fmt.Sprintf("unknown key %q in a lanes entry of seat %q in %s: an entry takes harness, model and effort", joinKey(k[3:]), k[1], path)); err != nil {
+		if len(k) >= 4 && k[0] == "seats" && (k[2] == "lanes" || k[2] == "failover") {
+			if err := uk.note(fmt.Sprintf("unknown key %q in a %s entry of seat %q in %s: an entry takes harness, model and effort", joinKey(k[3:]), k[2], k[1], path)); err != nil {
 				return err
 			}
 		}
@@ -116,6 +116,9 @@ func checkSeat(p Project, s Seat, path, repoRoot string) error {
 			return fmt.Errorf("seat %q in %s: lanes entry at index %d needs a harness and a model", s.Name, path, i)
 		}
 	}
+	if err := checkFailover(s, path); err != nil {
+		return err
+	}
 	if s.Reviewer != "" {
 		r, ok := p.Seat(s.Reviewer)
 		switch {
@@ -133,6 +136,23 @@ func checkSeat(p Project, s Seat, path, repoRoot string) error {
 	if s.Skill != "" && !s.SkillBuiltin {
 		if err := checkSkillPath(repoRoot, s.Skill); err != nil {
 			return fmt.Errorf("seat %q in %s: skill %q: %w", s.Name, path, s.Skill, err)
+		}
+	}
+	return nil
+}
+
+// checkFailover validates a seat's failover list at load, not mid-task. s is the
+// merged seat, so its models list may come from seat_defaults.
+func checkFailover(s Seat, path string) error {
+	if len(s.Failover) > 0 && s.Does != DoesWrite {
+		return fmt.Errorf("seat %q in %s: failover is only for a seat that writes (does = %q)", s.Name, path, DoesWrite)
+	}
+	for i, l := range s.Failover {
+		if l.Harness == "" || l.Model == "" {
+			return fmt.Errorf("seat %q in %s: failover entry at index %d needs a harness and a model", s.Name, path, i)
+		}
+		if len(s.Models) > 0 && !slices.Contains(s.Models, l.Model) {
+			return fmt.Errorf("seat %q in %s: failover entry at index %d has the model %s, which the seat's models list does not allow", s.Name, path, i, l.Model)
 		}
 	}
 	return nil

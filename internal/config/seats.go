@@ -59,6 +59,10 @@ type Seat struct {
 	// reviewer role and has no lane of its own takes the first available
 	// entry. The binary ships no order, so empty means none.
 	Order []Lane
+	// Failover is the failover list of a seat that writes: the lanes, in order,
+	// that a writer stopped by its provider may move to while it works. Empty
+	// means it never moves; a launch does not read this list.
+	Failover []Lane
 }
 
 // SeatOverride is one [seats.<name>] table of .anjir2/project.toml. For a
@@ -81,9 +85,11 @@ type SeatOverride struct {
 	TextRule string     `toml:"text_rule"`
 	Models   []string   `toml:"models"`
 	Lanes    []SeatLane `toml:"lanes"`
+	Failover []SeatLane `toml:"failover"`
 }
 
-// SeatLane is one entry of a seat's lanes list: a lane with no actor.
+// SeatLane is one entry of a seat's lanes or failover list: a lane with no
+// actor.
 type SeatLane struct {
 	Harness string `toml:"harness"`
 	Model   string `toml:"model"`
@@ -91,7 +97,7 @@ type SeatLane struct {
 }
 
 // seatKeys is the list of keys a seat takes, for an error message.
-const seatKeys = "position, duties, profile, does, paths, tier, reviewer, skill, text_rule, models, lanes, harness, model, effort and actor"
+const seatKeys = "position, duties, profile, does, paths, tier, reviewer, skill, text_rule, models, lanes, failover, harness, model, effort and actor"
 
 // Seat returns the named seat: the built-in seat, if there is one, with the
 // project's table applied, or the seat the table defines. It returns false for
@@ -127,10 +133,10 @@ func applyOverride(s Seat, o SeatOverride) Seat {
 		s.Models = append([]string(nil), o.Models...)
 	}
 	if len(o.Lanes) > 0 {
-		s.Order = nil
-		for _, e := range o.Lanes {
-			s.Order = append(s.Order, Lane{Harness: e.Harness, Model: e.Model, Effort: e.Effort})
-		}
+		s.Order = seatLanes(o.Lanes)
+	}
+	if len(o.Failover) > 0 {
+		s.Failover = seatLanes(o.Failover)
 	}
 	if o.Skill != "" {
 		s.Skill, s.SkillBuiltin = o.Skill, false
@@ -142,6 +148,14 @@ func applyOverride(s Seat, o SeatOverride) Seat {
 		Actor:   firstSet(o.Actor, s.Lane.Actor),
 	}
 	return s
+}
+
+func seatLanes(entries []SeatLane) []Lane {
+	lanes := make([]Lane, 0, len(entries))
+	for _, e := range entries {
+		lanes = append(lanes, Lane{Harness: e.Harness, Model: e.Model, Effort: e.Effort})
+	}
+	return lanes
 }
 
 // firstSet returns the first non-empty of the values.
