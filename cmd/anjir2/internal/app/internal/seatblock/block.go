@@ -9,10 +9,10 @@ import (
 )
 
 const (
-	// BlockLimit is the size bound of the whole seat block. Claude Code saves a
-	// longer hook output to a file and shows only a preview, so the handoff would
-	// never be seen. Decisions and tickets shrink to fit; the handoff is printed
-	// in full.
+	// BlockLimit is the size bound of the seat block without the user rules and
+	// the reports. Decisions and tickets shrink to fit it; the handoff is printed
+	// in full, so a long handoff can pass it. A hook output over Claude Code's
+	// own limit is handled by the hook's first line.
 	BlockLimit = 16 << 10
 	// MaxDecisions is the most decisions printed; the older ones are counted in a
 	// final line.
