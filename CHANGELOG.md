@@ -3,8 +3,10 @@
 ## Unreleased
 
 This release adds failover lanes for a writer whose provider stops it, moves reviewer and brief rounds to another lane
-when a lane is blocked or empty, and cleans up the temporary folders of finished tasks. It also changes the brief
-round's model, how a fix is verified, and when the architect reads a ticket's diff.
+when a lane is blocked or empty, adds a `[env]` table that gives environment variables to agent panes and test
+commands, adds two limits on the temporary folders of stopped tasks, and reports a provider with no quota table in the
+board and `anjir2 quota`. It also changes the brief round's model, how a fix is verified, and when the architect reads
+a ticket's diff.
 
 ### Upgrading
 - A running watchdog keeps the old program until `anjir2 watchdog stop` is run in each repository; the next
@@ -14,6 +16,12 @@ round's model, how a fix is verified, and when the architect reads a ticket's di
   kind's value unless it sets `session_args` itself.
 - A project that relied on `seat.architect.model` for the brief round must set `seat.brief-writer.model` (or `model`
   under `[seats.brief-writer]`) instead.
+- The watchdog can now remove the temporary folder of a stopped task. By default it does so after 7 days
+  (`stopped_scratch_days = 7`) or when the repository's temporary folders are over 20 GiB (`max_scratch_gb = 20`),
+  oldest first. Conditions such as a running run, a remaining process, `keep_panes = true`, a remaining `T-n.review`
+  or an unreadable folder keep the folder, and the watchdog looks at most once an hour; see "Temporary folders" in
+  docs/usage.md for every condition. Both are top-level keys in `.anjir2/project.toml`. Set `stopped_scratch_days = 0`
+  or `max_scratch_gb = 0` to turn either limit off.
 
 ### Writer failover and session ids
 - A writer seat (`does = "write"`) can set a `failover` list of `harness`, `model` and optional `effort` entries. On a
@@ -56,9 +64,27 @@ round's model, how a fix is verified, and when the architect reads a ticket's di
 ### Temporary folders and handoffs
 - Each review round gets `T-n.review` beside `T-n`, removed when the round ends unless `keep_panes = true`. A done task
   and `anjir2 close` remove both; `anjir2 clean` removes both for done and closed tasks unless a hand run is running. The
-  watchdog sweeps leftovers once an hour, one task per tick, and removes `T-n.review` of a stopped task only when no run
-  is running, nothing in it changed for an hour and `keep_panes` is not true. A matching process keeps the folders.
-  Removals record `scratch: removed`, and dry-run records `scratch: would remove ...`.
+  watchdog sweeps leftovers once an hour, one task per tick, and removes `T-n.review` of a stopped task when no run is
+  running, nothing in it changed for an hour, it can be read and `keep_panes` is not true. A matching process keeps the
+  folders. It also removes `T-n` of a stopped task under `stopped_scratch_days` (default 7) or `max_scratch_gb`
+  (default 20 GiB), oldest first for the size rule, with the conditions and event lines in "Temporary folders" in
+  docs/usage.md; a continue after the folder is gone creates an empty folder when it starts an agent, and old files do
+  not come back. Removals record `scratch: removed`, and dry-run records `scratch: would remove ...`.
+- `.anjir2/project.toml` takes a `[env]` table of `NAME = "value"` strings. Every agent pane anjir2 opens, hand runs
+  included, gets the entries, and so do the test command (`test_cmd`, a ticket's own test command and
+  `[required_tests]`), the test run of a brief's diff block, the gate command and the goal's evidence command; the
+  board pane, a pane you opened yourself, anjir2's git calls, quota reads and the watchdog process do not. A table
+  entry wins over the inherited environment and anjir2's own values win over the table; values are passed as written
+  and `$NAME` is not expanded. The name must be letters `A-Z` and `a-z`, digits and `_`, not empty and not starting
+  with a digit. `TMPDIR`, `CLAUDE_CONFIG_DIR`, `DISABLE_AUTO_UPDATE`, `HOME`, `PATH`, `PI_CODING_AGENT_DIR`,
+  `CLAUDE_CODE_MESSAGING_SOCKET` and names starting `HERDR_`, `ANJIR_` or `ANJIR2_` are refused, as are values with a
+  line feed, carriage return or NUL byte. Do not put secrets there: pane entries appear on herdr's command line. See
+  "The `[env]` table" in docs/usage.md.
+- A lane whose models all name a provider without a quota table reads `no quota table` in the board's `providers` box
+  instead of `usage not read` when the quota settings load. Inside a repository, `anjir2 quota` warns once per such
+  provider named by the project's roster or a seat's `lanes`, `failover` or `models`: `warning: no quota table for
+  provider <name>: looked for [provider.<name>] in <path> and the built-in tables`. Add a valid `[provider.<name>]`
+  table to `~/.anjir2/quota.toml` to fix it; see "Quota providers" in docs/usage.md.
 - A stale handoff is checked once the pane has been idle for at least 30 seconds. A new wrap request starts then and is
   typed at least 20 seconds later. With a current handoff, `/clear` goes out at the earliest 2 minutes after the handoff
   and after the last turn; the handoff itself is not cleared.

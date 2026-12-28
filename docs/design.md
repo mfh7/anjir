@@ -1089,18 +1089,38 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
   and the plan-writer with `TMPDIR` set to it, and each launch prompt says so too (`scratchRule` in the worker,
   reviewer, verify, spec and plan prompts of `internal/flow/prompts.go`; the fix and stall prompts, which go to the same
   live session, do not repeat it). Each review round has its own folder `T-n.review` beside `T-n`, removed when the round
-  ends unless `keep_panes = true`. A done task and `anjir2 close` remove both folders. A stopped
-  task keeps `T-n`: it is the agents' TMPDIR and holds what a continue needs. `anjir2 clean` removes both folders of done
-  and closed tasks only, except while a hand run is running. The watchdog sweeps leftovers once an hour, one task per
-  tick: both folders for a done or closed task unless a hand run is running; for a stopped task only `T-n.review`, when
-  no run is running, nothing in it changed for an hour and `keep_panes` is not true; a process that still belongs to the
-  task keeps the folders. Each removal is a task event starting `scratch: removed`, and a dry-run watchdog removes
-  nothing and records `scratch: would remove ...`; the board ignores both for the task's last line and for a stop's
-  route. `internal/scratch` makes entries writable first, deletes in Go, and
-  refuses any path that is not strictly under the resolved temp dir with the task id as its base name. The empty
-  parent `anjir2-<key>` stays on purpose: parallel tasks share it, and removing it would race. Tests that reach the
-  scratch use their own TMPDIR (`testenv.TempDir`); `testenv.Env` passes the real GOCACHE and GOMODCACHE to test
-  children.
+  ends unless `keep_panes = true`. A done task and `anjir2 close` remove both folders. A stopped task's `T-n` stays at
+  first: it is the agents' TMPDIR and holds the files they left there (copies, notes, saved test output), and a
+  continue creates it again, empty, when it starts a writer, fix or reviewer; a continue that only lands creates none,
+  and the worktree, branch and ledger stay. `anjir2 clean` removes both folders of done and closed tasks only, except
+  while a hand run is running. The watchdog sweeps leftovers once an hour, one task per tick, after it has judged the
+  last list: both folders for a done or closed task unless a hand run is running; for a stopped task `T-n.review` when
+  no run is running, nothing in it changed for an hour, it can be read, a process check that succeeds finds none and
+  `keep_panes` is not true (independent of the two keys below); and a stopped task's `T-n` under two top-level keys
+  read when the watchdog starts:
+  `stopped_scratch_days` (default 7, 0 off, 0 to 1000) removes `T-n` once its newest entry and the task's stop time are
+  at least that many days old, and `max_scratch_gb` (default 20 GiB, 0 off, 0 to 1000, per repository) counts `T-n` and
+  `T-n.review` of every ledger task as file lengths and over the limit removes `T-n` of stopped tasks oldest first by
+  the later of newest entry and stop time until the total is at or below the limit, only when that entry and the stop
+  time are at least an hour old. A stopped task's `T-n` stays while a run of the task is running, a process of the
+  task is still there or its check fails, `keep_panes = true`, its `T-n.review` is still there, or the folder cannot be
+  read; neither rule touches a task that is not stopped. `keep_panes = true` still lets the size check measure and log
+  its warning. The size check follows each list once the list work is done and one check can remove several folders,
+  so folders can stay over the limit for a while; in a dry run it can name more folders because nothing else is
+  removed and the total stays higher. A removal records one of `scratch: removed <id> (<size>), the task was stopped
+  and its folders were unchanged for <n> days or more` or `scratch: removed <id> (<size>), the repository's temporary
+  folders were over max_scratch_gb <n>` (the existing `scratch: removed <name> (<size>), left behind after the task was
+  <status>` stays for `T-n.review` and done or closed folders); a dry-run watchdog removes nothing and records the same
+  line with `would remove`. When the total stays over the limit and no folder can go, the warning is `temporary folders
+  hold <size>, over max_scratch_gb <n>, and no stopped task's folder can be removed`, prefixed by `anjir2: watchdog:
+  scratch sweep: `; the board ignores the event lines for the task's last line and for a stop's route. The corrected brief
+  of a `brief gaps: the corrected brief at <path>` stop (`brief.md`, cause `brief`, which continue refuses;
+  `--brief-fixed` still works from the ledger) and the draft of a stopped `anjir2 brief write` are in `T-n` and go
+  with it; a brief round stopped by an outside cause writes its corrected brief files again on continue.
+  `internal/scratch` makes entries writable first, deletes in Go, and refuses any path that is not strictly under the
+  resolved temp dir with the task id as its base name. The empty parent `anjir2-<key>` stays on purpose: parallel
+  tasks share it, and removing it would race. Tests that reach the scratch use their own TMPDIR (`testenv.TempDir`);
+  `testenv.Env` passes the real GOCACHE and GOMODCACHE to test children.
 - Leftover processes (`internal/reap`, called from `internal/flow/reap.go` and `cmd/anjir2/internal/app/reap.go`):
   when a task ends, anjir2 stops what it left running, such as a dev server. The task's paths are its scratch folder
   and its worktree. An orphan here is a process whose parent is pid 1 or the systemd of a user (`systemd --user`, a
@@ -1259,6 +1279,18 @@ The model prefix before `/` selects the provider. Without a prefix, `claude` imp
 `openai`; other harnesses have no implied provider. A provider/harness pair without a built-in source needs a
 `[credential.<provider>.<harness>]` table. Remaining percent is the ceiling of 100 minus the highest used percentage
 across windows. Unknown or expired windows are rejected; stale rollout readings are accepted.
+
+A provider that has no `[provider.<name>]` table in the user file and no built-in table has no reader, unless a
+non-blank top-level `cmd` in `~/.anjir2/quota.toml` reads every provider (`Settings.HasReader`). When the quota settings
+load, the board's `providers` box shows `no quota table` instead of `usage not read` for a lane with no usage lines
+whose models all name such a provider (`markNoTable` in `internal/board/providers.go`, `laneState` in
+`cmd/anjir2/internal/view/internal/draw/render_providers_box.go`). Inside a repository, `anjir2 quota` warns once per
+such provider named by the project's roster or a seat's `lanes`, `failover` or `models`:
+`warning: no quota table for provider <name>: looked for [provider.<name>] in <path> and the built-in tables`, when
+`~/.anjir2/quota.toml` decodes or is absent and the project settings can be read
+(`cmd/anjir2/internal/app/quota_read.go`, `cmd/anjir2/quota_cmd.go`). A valid `[provider.<name>]` table of the HTTP or
+command form adds the reader; an empty or invalid table does not, since a table with an error is left out with a
+warning, and an HTTP provider also needs a credential. See the "Quota providers" section of `docs/usage.md`.
 
 A lane at 0 percent is not started, even with consent. Below `models.<model>.quota_ask` (default 10 percent), the
 picker tries other candidates in order: the roster for the writer and reviewer roles, the seat's own `lanes` for every
@@ -1484,6 +1516,17 @@ a new binary.
 `.anjir2/project.toml` (detecting `test_cmd` from the repo or asking once), and the benchmark repo (`tally`) plus a
 fresh scratch repo run with no anjir-specific path. The real repo is chosen later by the user (U15), so nothing may
 assume one.
+
+`[env]` is an optional table of `NAME = "value"` pairs. Values are strings passed as written; nothing expands `$NAME`.
+Every pane anjir2 opens for an agent gets the entries, hand runs included; the board pane and a pane the user opened
+(such as the manager or architect pane) do not. The test command (`test_cmd`, a ticket's own test command and
+`[required_tests]`), the test run of a brief's diff block, the gate command and the goal's evidence command get them
+too; anjir2's own git calls, quota reads and watchdog process do not. A table entry wins over the same name inherited
+from the environment, anjir2's own values win over the table, and in a pane the shell's startup files run afterwards
+and can replace a value they set themselves. Names match `[A-Za-z_][A-Za-z0-9_]*`; `TMPDIR`, `CLAUDE_CONFIG_DIR`,
+`DISABLE_AUTO_UPDATE`, `HOME`, `PATH`, `PI_CODING_AGENT_DIR`, `CLAUDE_CODE_MESSAGING_SOCKET` and names starting
+`HERDR_`, `ANJIR_` or `ANJIR2_` are refused, as are values with a line feed, carriage return or NUL byte. Pane entries
+are on herdr's command line and a committed `project.toml` carries them, so the table is not for secrets.
 
 ## 10. GitHub (U11)
 

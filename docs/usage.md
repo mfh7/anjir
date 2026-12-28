@@ -90,7 +90,8 @@ start, it prints the numbered roster, exits 1 without saving, and says
 # With no corrector lane at all it prints nothing about it. A correction that fails, writes no usable brief, changes
 # the first line or touches the worktree stops the task with cause brief and the reason after "brief gaps: ", also
 # when a pane, a timeout or a file was the reason. When the check of the corrected brief blocks, the reason is
-# "brief gaps: the corrected brief at <path>"; that file stays in the task's scratch folder.
+# "brief gaps: the corrected brief at <path>"; that file is in the task's scratch folder and goes when the folder
+# does (see Temporary folders). Copy it if you need it; --brief-fixed T-n still works from the ledger.
 # After a correction, anjir2 show T-n lists a brief-writer run between two brief-reviewer runs, the board's brief
 # stage runs again, and the ledger records: brief corrected: sha256 <new>, was <old>
 # After a stop with cause brief, fix the text and launch it with --brief-fixed T-n to skip that round on the next run.
@@ -447,7 +448,9 @@ A call is refused before it records a task, with exit code 2, when:
 A call that fails after its task exists and before the task is closed stops the task and exits 1 with
 `anjir2: task T-n stopped: <reason>`. A stop before the draft moves leaves the output as it was. The worktree, the
 branch and the scratch folder stay for you to read, as far as the call had created them, and the pane closes unless
-`keep_panes` is set. The wait for the report is bounded by `worker_timeout_minutes` (default 30). A timeout stops
+`keep_panes` is set. The draft in the scratch folder goes with the folder when the watchdog removes the stopped
+task's folder under the rules in [Temporary folders](#temporary-folders), or when you close the task, so copy it if
+you need it. The wait for the report is bounded by `worker_timeout_minutes` (default 30). A timeout stops
 the task with the cause `outside` and the reason
 `worker timeout after <time> (set worker_timeout_minutes in .anjir2/project.toml, 1 to 240)`. A draft over 128 KiB
 also stops it with the cause `outside`. A draft that is missing, empty, or unchanged in fix mode stops it with the
@@ -537,7 +540,10 @@ used the old default `~/.anjir/worktrees/<repo>` gets a new, empty folder, and a
 one), and `base_branch`
 (default: the branch checked out when the task starts). Optional: `keep_panes` (default false) leaves the panes of
 a finished task (landed or stopped) open, so its worker and reviewer sessions stay inspectable; the run then prints
-`anjir2: panes of T-n kept open; close them with: anjir2 clean`. Harness commands live in `internal/harness` and can
+`anjir2: panes of T-n kept open; close them with: anjir2 clean`. Optional top-level keys, above the first table,
+`stopped_scratch_days` (default 7) and `max_scratch_gb` (default 20 GiB) control when the watchdog removes the
+temporary folder of a stopped task; see [Temporary folders](#temporary-folders). Harness commands live in
+`internal/harness` and can
 be overridden in `~/.config/anjir2/harnesses.toml`. A table can set `kind` to a built-in harness name so anjir2 reads
 its session files in that harness's format for the writer's last activity and provider errors; an unknown kind is an
 error that lists the built-in names, and without `kind` a harness is its own kind. A harness table can set
@@ -553,6 +559,35 @@ cmd = "pi"
 prompt_args = ["--", "{prompt}"]
 kind = "pi"
 ```
+
+### The `[env]` table
+
+`.anjir2/project.toml` can have a `[env]` table of `NAME = "value"` pairs. Values are strings passed as written:
+nothing expands `$NAME`. For example:
+
+```toml
+[env]
+APP_ENV = "staging"
+FEATURE_FLAGS = "beta=1"
+```
+
+Every pane anjir2 opens for an agent gets these entries, hand runs included. The board pane does not, and neither does
+a pane you opened yourself, such as the one where you start the manager or the architect. The entries also reach the
+test command (`test_cmd`, a ticket's own test command and `[required_tests]`), the test run of a brief's diff block,
+the gate command and the goal's evidence command. Nothing else gets them: anjir2's own git calls, its quota reads and
+the watchdog process do not.
+
+A table entry wins over the same name in the inherited environment, and anjir2's own values win over the table. In a
+pane, the shell's startup files run afterwards and can replace a value they set themselves.
+
+Names use letters `A-Z` and `a-z`, digits and `_`, must not be empty and must not start with a digit. anjir2 refuses
+`TMPDIR`, `CLAUDE_CONFIG_DIR`, `DISABLE_AUTO_UPDATE`, `HOME`, `PATH`, `PI_CODING_AGENT_DIR` and
+`CLAUDE_CODE_MESSAGING_SOCKET`, every name starting `HERDR_`, `ANJIR_` or `ANJIR2_`, and any value with a line feed,
+carriage return or NUL byte.
+
+Do not put secrets in `[env]`: the pane entries appear on herdr's command line. `anjir2 init` adds
+`.anjir2/project.toml` to the repository's exclude file only while git does not track it, and committing the file is
+your choice; if you commit it, the `[env]` values are in the repository too.
 
 `--require-tests` guards against a test that was never written, was skipped or did not run, which a green test command
 does not show. After the task's test command passes, anjir2 runs the `cmd` of the `[required_tests]` section and looks
@@ -749,21 +784,61 @@ stop, they print only problems and processes left alone.
 
 Each task gets a temporary folder `<os temp dir>/anjir2-<repo key>/T-n`, which the agent sees as `TMPDIR`. A review
 round has its own folder `T-n.review` beside `T-n`, because a reviewer's copy and build can take gigabytes. The review
-round's folder is removed when the round ends, unless `keep_panes = true`; a stopped task keeps `T-n`, because it holds
-what a continue needs.
+round's folder is removed when the round ends, unless `keep_panes = true`. A stopped task's `T-n` stays at first: it
+holds the files the agents left there, such as copies, notes and saved test output, and a continue can still use it.
+A later sweep can remove it under the rules below. The worktree, the branch and the ledger stay when the folder goes.
 
 A done task and `anjir2 close` remove both folders. `anjir2 clean` removes both for done and closed tasks, except while
 a hand run of the task is still running.
 
-The watchdog lists leftover folders once an hour and judges one task per tick. For a done or closed task it removes both
-folders, unless a hand run is running. For a stopped task it removes only `T-n.review`, and only when no run is running,
-nothing in the folder changed for an hour, and `keep_panes` is not true. A process that still belongs to the task keeps
-the folders.
+Two top-level keys in `.anjir2/project.toml`, above the first table, limit the temporary folders of stopped tasks:
+`stopped_scratch_days` (default 7) and `max_scratch_gb` (default 20 GiB, per repository). Both take a whole number
+from 0 to 1000; 0 turns the rule off. The watchdog does the removing and reads both keys when it starts.
 
-Each removal is recorded as a task event that starts `scratch: removed`, for example
-`scratch: removed <name> (<size>), left behind after the task was <status>`. A dry-run watchdog removes nothing and
-records `scratch: would remove <name> (<size>), left behind after the task was <status>`. The board does not take
-either line as the task's last line or as an answer to a stop.
+- `stopped_scratch_days`: the watchdog removes `T-n` of a stopped task once its newest entry and the task's stop time
+  are both at least that many days old.
+- `max_scratch_gb`: the watchdog counts `T-n` and `T-n.review` of every task in the ledger, as file lengths. When the
+  total is over the limit, it removes `T-n` of stopped tasks, oldest first by the later of newest entry and stop
+  time, until the total is at or below the limit. A folder is removed under this rule only when its newest entry and
+  the task's stop time are both at least an hour old.
+
+A stopped task's `T-n` stays while a run of the task is running, a process of the task is still there or the check
+for one fails, `keep_panes = true`, its `T-n.review` is still there, or its folder cannot be read. Neither rule
+removes anything of a task that is not stopped. `keep_panes = true` stops these removals of a stopped task's `T-n`
+but not the size check: with `max_scratch_gb` above 0 the watchdog still measures the folders and can log the warning
+below.
+
+The watchdog lists the tasks at most once an hour, and only after it has judged the last list, one task per tick. The
+size check follows each list once that work is done, and one check can remove several folders. So folders can stay
+over the limit for a while. In a dry run the size rule can name more folders than a real run would remove, because
+nothing else is removed either and the total stays higher.
+
+The existing rule for `T-n.review` of a stopped task does not depend on the two keys. That folder goes when nothing in
+it changed for an hour, it can be read, no run is running, a check that succeeds finds no process of the task left,
+and `keep_panes` is not true. For a done or closed task the watchdog removes both folders, unless a hand run is
+running. A process that still belongs to the task keeps the folders.
+
+A continue still works after the folder is gone. When `anjir2 continue` starts an agent (a writer, a fix or a
+reviewer), it creates the scratch folder again, empty where it was removed. A continue that only lands creates none.
+The old files do not come back.
+
+The corrected brief of a `brief gaps: the corrected brief at <path>` stop is in `T-n` (the file is `brief.md`) and
+goes with it. That stop has cause `brief`, which `anjir2 continue` refuses, so no continue writes the file again: copy
+it before the folder goes. `--brief-fixed T-n` still works, because it compares with the brief text in the ledger. A
+brief round stopped by an outside cause is different: its continue writes the corrected brief files again. The draft
+a stopped `anjir2 brief write` leaves in its folder goes the same way.
+
+Each removal is recorded as a task event. The line for `T-n.review` and for done or closed folders starts
+`scratch: removed <name> (<size>), left behind after the task was <status>`; a dry run writes `scratch: would remove`
+in its place. The two rules for a stopped task's `T-n` write:
+
+- `scratch: removed <id> (<size>), the task was stopped and its folders were unchanged for <n> days or more`
+- `scratch: removed <id> (<size>), the repository's temporary folders were over max_scratch_gb <n>`
+
+A dry run writes the same lines with `would remove` instead of `removed`. When the total stays over the limit and no
+folder can go, the watchdog log has a line starting `anjir2: watchdog: scratch sweep: ` followed by:
+`temporary folders hold <size>, over max_scratch_gb <n>, and no stopped task's folder can be removed`. The board does
+not take the task event lines as the task's last line or as an answer to a stop.
 
 ### anjir2 gc
 
@@ -1204,6 +1279,15 @@ Kenari includes `remaining_rp` and z.ai includes `used` and `limit`. Reasons are
 quoted when needed. Machine mode exits 3 if any emitted row is not `ok`; plain mode
 does not use that rule. Malformed user TOML is a command error. See
 [Quota in the design](design.md#8-quota-u8) for sources and details.
+
+Inside a repository, `anjir2 quota` also prints one warning on stderr for each provider without a quota table that the
+project's roster or a seat's `lanes`, `failover` or `models` lists name:
+`warning: no quota table for provider <name>: looked for [provider.<name>] in <path> and the built-in tables`.
+A non-blank top-level `cmd` in `~/.anjir2/quota.toml` counts as a reader for every provider. The warning needs a
+`~/.anjir2/quota.toml` that decodes or is absent, and project settings that can be read. To fix it, add a valid
+`[provider.<name>]` table to `~/.anjir2/quota.toml`, in the HTTP or command form described under
+[Quota providers](#quota-providers). An empty table is not enough: a table with an error is left out with a warning.
+An HTTP provider also needs a credential.
 
 `CAPACITY_SECTIONS` picks the lanes as anjir v1's `capacity.sh` does: a comma list of v1
 section names gives those lanes in that order, in plain and machine output. The names are
@@ -2251,7 +2335,9 @@ The body contains these boxes when they have something to show:
   narrow form wraps the text.
 - `seats`: one row per team member, with glyph, seat, model and state.
 - `providers`: one row per quota lane, with a glyph showing whether a model is blocked and usage such as
-  `27% 5h · 9% 1wk`, `10004/10000 1wk`, `unreadable (<reason>)` or `usage not read`. A lane with two or more accounts
+  `27% 5h · 9% 1wk`, `10004/10000 1wk`, `unreadable (<reason>)` or `usage not read`. When the quota settings load, a
+  lane with no usage lines whose models all name a provider with no quota table reads `no quota table` instead of
+  `usage not read`. A lane with two or more accounts
   puts the lane on its own row, with any block or in-use text, then each account on a row indented four cells in the
   order `anjir2 quota` prints them. Such a box aligns all states in one column; a state that does not fit moves to
   a row under four blanks. The wide form also lists off-hours rows such as `zai/* off ... (not_during)`.
