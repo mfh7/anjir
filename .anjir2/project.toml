@@ -216,3 +216,8 @@ allow = [
   { command = "ls", options = ["-l", "-a", "-la", "-1"] },
   { command = "cat" },
 ]
+
+[rules.architect-no-patch]
+seats = "manager, architect"
+words = "The architect writes no patch and no diff block: it sets goal, boundaries, files and required tests. The code-writer writes the code once and one review follows. The architect reads a diff before the push only for security or data tickets (a ticket that deletes files by itself counts as data) or after a blocking review; every other ticket is pushed after it passes."
+source = "D-3357 (the user's \"ngga boleh seperti ini. anjir itu biar hemat, bukan malah boros!\"), D-3358 (the user's \"ya keduanya\")"
