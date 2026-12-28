@@ -118,6 +118,10 @@ type Loop struct {
 	Disk DiskGuard
 	// Settings keeps the disk episode in the ledger. Nil turns the disk rows off.
 	Settings SettingStore
+	// Warn receives one warning text when the loop first reports it: on the
+	// tick it enters, and again on a tick after one that did not have it. It is
+	// never called while mu is held. Nil discards the line.
+	Warn func(string)
 
 	mu          sync.Mutex
 	checkpoints map[int64]*checkpointState
@@ -126,6 +130,8 @@ type Loop struct {
 	resync      atomic.Bool
 	lastRuns    []watchdog.Run
 	warnings    []string
+	tickWarns   map[string]bool
+	prevWarns   map[string]bool
 	started     time.Time
 	idleSince   time.Time
 	lastDone    atomic.Int64 // unix nanos of the last completed tick
@@ -184,6 +190,7 @@ func (l *Loop) Tick(ctx context.Context) error {
 
 // tick is the body of one cycle.
 func (l *Loop) tick(ctx context.Context) error {
+	l.startWarnings()
 	if err := l.renewLock(); err != nil {
 		return err
 	}

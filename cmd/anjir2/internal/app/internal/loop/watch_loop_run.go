@@ -289,18 +289,58 @@ func (l *Loop) runs() []watchdog.Run {
 	return append([]watchdog.Run(nil), l.lastRuns...)
 }
 
+// startWarnings starts a new tick's warning set, so warnings added since the
+// previous start count as the ended tick's.
+func (l *Loop) startWarnings() {
+	l.mu.Lock()
+	l.prevWarns = l.tickWarns
+	l.tickWarns = map[string]bool{}
+	l.mu.Unlock()
+}
+
+// noteWarningLocked records s in the tick's warning set and reports whether it
+// is new: not yet in this tick and absent from the previous tick. The caller
+// holds l.mu.
+func (l *Loop) noteWarningLocked(s string) bool {
+	if l.tickWarns == nil {
+		l.tickWarns = map[string]bool{}
+	}
+	if l.tickWarns[s] {
+		return false
+	}
+	l.tickWarns[s] = true
+	return !l.prevWarns[s]
+}
+
 // setWarnings replaces the warnings of the last tick.
 func (l *Loop) setWarnings(w []string) {
 	l.mu.Lock()
 	l.warnings = append([]string(nil), w...)
+	var emit []string
+	for _, s := range w {
+		if l.noteWarningLocked(s) {
+			emit = append(emit, s)
+		}
+	}
+	warn := l.Warn
 	l.mu.Unlock()
+	if warn != nil {
+		for _, s := range emit {
+			warn(s)
+		}
+	}
 }
 
 // addWarning appends one warning to the last tick's warnings.
 func (l *Loop) addWarning(s string) {
 	l.mu.Lock()
 	l.warnings = append(l.warnings, s)
+	emit := l.noteWarningLocked(s)
+	warn := l.Warn
 	l.mu.Unlock()
+	if emit && warn != nil {
+		warn(s)
+	}
 }
 
 // Warnings returns the warnings of the last tick.

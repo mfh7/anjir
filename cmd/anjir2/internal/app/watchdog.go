@@ -229,6 +229,7 @@ func (a *App) watchdogLoop(l *ledger.Ledger, repo string, p config.Project, opts
 		Refresh:    a.refresher(l, client, p, repo),
 		Sweep:      a.scratchSweep(l, repo, p, opts.DryRun),
 		SeatLive:   seatLiveness{ledger: l, checker: client},
+		Warn:       func(msg string) { fmt.Fprintf(a.stderr(), "anjir2: watchdog: %s\n", msg) },
 	}
 	if p.Land.Mode == config.LandApply && p.Land.ApplyTrigger {
 		lp.Apply = &loop.ApplyTrigger{
