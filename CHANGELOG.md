@@ -1,5 +1,71 @@
 # Changelog
 
+## Unreleased
+
+This release adds failover lanes for a writer whose provider stops it, moves reviewer and brief rounds to another lane
+when a lane is blocked or empty, and cleans up the temporary folders of finished tasks. It also changes the brief
+round's model, how a fix is verified, and when the architect reads a ticket's diff.
+
+### Upgrading
+- A running watchdog keeps the old program until `anjir2 watchdog stop` is run in each repository; the next
+  `anjir2 run` started inside herdr starts the new program. Only the board restarts itself when the executable changes.
+- A pi older than 0.76.0 needs `session_args = []` in its harness table, because every writer launch passes a session
+  id. The built-in `pi` table sets `session_args = ["--session-id", "{session}"]`; a table with a `kind` takes its
+  kind's value unless it sets `session_args` itself.
+- A project that relied on `seat.architect.model` for the brief round must set `seat.brief-writer.model` (or `model`
+  under `[seats.brief-writer]`) instead.
+
+### Writer failover and session ids
+- A writer seat (`does = "write"`) can set a `failover` list of `harness`, `model` and optional `effort` entries. On a
+  provider block, or a transient provider error after the wait's one interrupt, the writer moves once in its first
+  writing and once in each fix
+  round to the first passing entry. A move closes the old pane even with `keep_panes`, drops unread reports and starts a
+  new session in the same worktree with the same prompt and a note to read the work already there. Each refusal and move
+  writes a `lane` event; with no entry left the stop reason gains `; no failover lane left`.
+- Every new writer session of a harness whose table has `session_args` gets its own session id, so a fix round reads
+  only that session's provider errors. `session_args = []` turns that off.
+
+### Reviewer rounds and quota
+- At 0 percent left, at a provider block, or when the reviewer stays idle twice, a review, brief or verification round
+  moves to the next lane with a `lane` event; each lane runs at most once per round. A lane under its ask line without
+  your yes, or a refused login, still stops the round.
+- A verification stays on the model that reviewed and may use another lane of that model; with one lane of that model,
+  0 percent or a block stops it.
+- A lane whose provider blocked a run less than 6 hours ago is skipped by review rounds; a later done run or a fresh
+  quota read above 0 percent clears it. A lane the launch passed over for quota becomes the reviewer again before a
+  code review round when usable, unless `--reviewer-over-cap` or a named lane prevents it.
+- At launch a reviewer alternative at 0 percent is kept and read again when reached; a refused or under-ask-line one is
+  dropped. A brief round alternative drops only refused logins.
+- `anjir2 continue` at 0 percent goes on when its review or brief round has another lane, or its verification another
+  lane of the model. A round that started no lane and no agent run does not count toward the three continues.
+- With a `models` list on the writer or reviewer seat, only roster lanes that list allows are candidates, and a named
+  lane the list refuses is refused before any quota fallback.
+- A replaced launch lane prints `quota: ...; falling back in <order> order to <lane>`, records a `launch lane:`
+  dispatch event and, for the first one, sends one desktop notification. The board's `lane` row names the moves and
+  `no lane left` when stopped; a new agent ends an old provider block in `needs you`. The size stop also says when no
+  reviewer lane can take the change.
+
+### Brief round and the architect
+- The brief round avoids `seat.brief-writer.model` when set, else `model` under `[seats.brief-writer]`, else the
+  writer's model; `seat.architect.model` no longer plays a part. The round also moves at 0 percent and after the
+  reviewer stays idle twice.
+- The architect reads a ticket's diff before the push only for security or stored data work, a ticket that deletes
+  files by itself, or after a blocking review. For a brief it gives goal, boundaries, files and required tests, never a
+  patch or diff block.
+
+### Temporary folders and handoffs
+- Each review round gets `T-n.review` beside `T-n`, removed when the round ends unless `keep_panes = true`. A done task
+  and `anjir2 close` remove both; `anjir2 clean` removes both for done and closed tasks unless a hand run is running. The
+  watchdog sweeps leftovers once an hour, one task per tick, and removes `T-n.review` of a stopped task only when no run
+  is running, nothing in it changed for an hour and `keep_panes` is not true. A matching process keeps the folders.
+  Removals record `scratch: removed`, and dry-run records `scratch: would remove ...`.
+- A stale handoff is checked once the pane has been idle for at least 30 seconds. A new wrap request starts then and is
+  typed at least 20 seconds later. With a current handoff, `/clear` goes out at the earliest 2 minutes after the handoff
+  and after the last turn; the handoff itself is not cleared.
+
+### Documentation
+- `llms.txt` is a short index of links to README, the documents in `docs/` and AGENTS.md for AI agents.
+
 ## v2.1.2
 
 v2.1.2 corrects four defects in the start-of-session text, in the reports the manager leaves behind when its session is

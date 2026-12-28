@@ -14,7 +14,8 @@ The commands are in the [usage reference](usage.md#usage).
 - `code-reviewer` reviews a change against the spec and verifies the fix. It never reviews its own change.
 - `spec-writer` turns needs and evidence into a numbered spec.
 - `plan-writer` turns the approved spec into an ordered work plan.
-- `architect` checks design notes and specs against the goal, reads the diff of each ticket, and sends the
+- `architect` checks design notes and specs against the goal, reads a ticket's diff before the push only when the ticket
+  changes security or stored data, deletes files by itself, or its review gave a blocking verdict, and sends the
   irreversible choices to you.
 - `doc-writer` writes documents for a reader who is new to the project and runs the humanizer skill over them.
 - `doc-reviewer` reviews those documents for a new reader and checks every claim against the code. It never reviews
@@ -31,7 +32,7 @@ When a project has an architect seat, a brief passes through three hands:
 | Step | Who |
 |---|---|
 | Write the brief | The brief writer the manager starts: the `brief-writer` seat through `anjir2 brief write`, or a helper of the manager's own, such as its subagent. |
-| Set its boundaries and give the OK | The architect, who never writes the brief. It reads the brief, the code it cites and the manager's `anjir2 brief check` output, changes no file, and records the OK as its decision `OK. sha256 <full sha256 of the brief file>`. That hash matches at launch only when the file ends in at most one newline ([usage](usage.md)). |
+| Set its boundaries and give the OK | The architect, who never writes the brief. It reads the brief, the code it cites and the manager's `anjir2 brief check` output, changes no file, gives goal, boundaries, files and required tests, never a patch or a diff block, and records the OK as its decision `OK. sha256 <full sha256 of the brief file>`. That hash matches at launch only when the file ends in at most one newline ([usage](usage.md)). |
 | Launch it | The manager, after the architect's OK. The flow's brief round at launch is the one model review of the brief and, when it blocks, one correction and one check of the corrected brief ([when a run corrects a brief](#the-brief-writers-lane)), unless the run skips the round ([usage](usage.md)). |
 
 ## Pick a harness and a model
@@ -173,7 +174,10 @@ unknown harness "kenari" in settings key "seat.code-writer.harness": the harness
 
 ## How a seat gets its lane
 
-The project's writer and reviewer roles take their defaults from the roster in `.anjir2/project.toml`.
+The project's writer and reviewer roles take their defaults from the roster in `.anjir2/project.toml`. With a `models`
+list on the writer or reviewer seat, only the roster lanes that list allows are candidates, and a lane named by a flag or
+a setting that the list refuses is refused before any quota fallback. `failover` is a separate list for a writer that a
+provider stops, not a quota fallback order ([usage](usage.md)).
 
 Every other seat looks first for its own harness, model or named actor, in the `seat.<name>.*` settings or in the
 seat's table in `.anjir2/project.toml`. Without one, it takes the first available lane of the `lanes` list in its
@@ -210,18 +214,24 @@ each skipped lane, or says `no lanes in its [seats.<seat>] table of .anjir2/proj
 
 The brief round picks its lane from the `brief-reviewer` seat, independently of the run's reviewer. It tries the
 seat's own lane first (`seat.brief-reviewer.*` settings or `[seats.brief-reviewer]`), then the seat's `lanes`. It never
-runs on the brief author's model: the `seat.architect.model` setting when it is set, else the writer's model. When a
-provider blocks the round, the retries use only the rest of that order.
+runs on the brief author's model: `seat.brief-writer.model` when set
+(`anjir2 set seat.brief-writer.model <model>`), else `model` under `[seats.brief-writer]`, else the writer's model. An
+actor or a `lanes` list of the brief-writer seat does not count, and `seat.architect.model` plays no part. When a lane
+has 0 percent left, a provider blocks the round, or the reviewer stays idle twice, the retries use the rest of that
+order; each lane runs at most once per round. At launch only a refused login drops a brief round alternative; one at
+0 percent is kept and read again when a round reaches it.
 
 When no lane qualifies at launch, the run still starts without a brief round. anjir2 prints a line that names the
 skipped model, for example:
 
 ```
-seat "brief-reviewer" has no lane on a model other than the brief author's (<model>, seat.architect.model); the brief round has no reviewer
+seat "brief-reviewer" has no lane on a model other than the brief author's (<model>, seat.brief-writer.model); the brief round has no reviewer
 ```
 
-It then prints `brief review skipped: no reviewer on a model other than the writer's`, with the same words whichever
-model was skipped, and records `brief: skipped, no reviewer on another model`. When the same brief already passed a
+When the model comes from the seat's table the bracket reads `[seats.brief-writer]`; when neither source names a model,
+the line says `other than the writer's (<lane>)` before `; the brief round has no reviewer`. It then prints
+`brief review skipped: no reviewer on a model other than the writer's`, with the same words whichever model was
+skipped, and records `brief: skipped, no reviewer on another model`. When the same brief already passed a
 brief round, a run without `--brief-only` or `--brief-fixed` skips the round for that reason instead, lane or no lane: it prints
 `brief review skipped: the same brief passed the brief round of T-n` and records `brief: skipped, passed in T-n`.
 

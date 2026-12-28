@@ -43,7 +43,7 @@ Rule for anjir 2, three tiers, default one-shot:
 | Tier | When | Steps |
 |---|---|---|
 | one-shot (default) | one session can hold it; requirement clear | implement, run `test_cmd`, commit. No spec, no plan, no reviewer |
-| reviewed | one session, but risky: touches several modules, public interface, data or migration, security, or the user asks | one-shot steps, then one read-only review by a different model; a blocking review gets one fix by the code-writer and one verification of that fix by the same code-reviewer lane, in a new pane; a blocking verification stops the task; no further round, except one more fix and one more verification, once per task, after the user or a delegate answers yes to `fix: continue T-n:` (section 6) |
+| reviewed | one session, but risky: touches several modules, public interface, data or migration, security, or the user asks | one-shot steps, then one read-only review by a different model; a blocking review gets one fix by the code-writer and one verification of that fix, in a new pane, on a lane of the reviewer's model (another lane with that model may run it, never another model); a blocking verification stops the task; no further round, except one more fix and one more verification, once per task, after the user or a delegate answers yes to `fix: continue T-n:` (section 6) |
 | spec | multi-session build | short spec for the model, tickets with blocking edges, each ticket runs as one-shot or reviewed; no user approval |
 
 The ticket plan format: a spec tier plan is one `tickets.toml` file of 1 to 12 `[[ticket]]` tables. Each ticket has a local
@@ -183,6 +183,34 @@ writer's model is refused before the run starts. One-shot runs never check it.
 **Not built:** automatic model routing, by occupancy or any score; a catalogue of models in code; a check that a
 provider account or key exists; a model list read from the harness itself.
 
+### Writer failover and session ids
+
+A seat that writes (`does = "write"`) may take a `failover` list in its `[seats.<name>]` table, in addition to its
+`lanes`: entries of `harness`, `model` and optional `effort`. A list with entries on any other seat, an entry without a
+harness or model, and a model outside the seat's `models` list fail at load. `failover = []` loads anywhere and does
+nothing. The writer moves on a provider block or on a transient provider error after the wait has used its one interrupt (the
+single time a stalled agent is interrupted and asked to continue), once in the first writing and once in each fix
+round; a plain stall with no provider error never moves. The
+first entry of the list that passes the task's checks and quota is taken. An entry is refused for the stopped lane
+itself, for the model of a code-review lane of the task (its reviewer, the reviewer alternatives and the lanes the
+launch passed over for quota), for a `not_during` window, for an unknown or missing harness, and for 0 percent, a
+refused login or a lane under its ask line; an unreadable quota is taken with a warning. Stored provider blocks are not
+consulted, only the quota read. The old pane closes even with `keep_panes`, its unread reports are dropped, and a new
+session starts in the same worktree with the same prompt plus a note to read the uncommitted changes and commits. The
+stored writer lane becomes the new one, and a continue does not treat it as a lane change. Every refusal writes one
+`lane` event with its reason, and the move writes `lane writer <from> -> <to>: provider blocked (<label>)` or
+`provider error (<label>)`. Without a passing entry the stop reason gains `; no failover lane left`, or
+`; failover list not read: <error>` when the
+list cannot be read. A stop inside a fix round is not continued (`stopped inside the fix stage; continue cannot pick
+that up yet`); a stop in the first writing continues as an outside stop with no second move.
+
+A new writer session gets its own id only when its harness table sets `session_args` with the `{session}` placeholder;
+the built-in `claude` and `pi` tables set it. A table with a `kind` and no `session_args` takes its kind's value, and
+`session_args = []` turns it off, which a pi older than 0.76.0 needs. A fix round moves only when the writer's session id
+exists and a reader for that session's provider errors exists, which only the kinds `claude` and `pi` have; only errors
+of that one session count, so the stopped lane's error causes no second move. Pi session files are searched under the
+profile named by `PI_CODING_AGENT_DIR` first, then under the default profile.
+
 ## 2.1 Occupancy
 
 Occupancy is a read-only view of what each model has done in a repository, aggregated per (seat, model) pair. The
@@ -208,10 +236,11 @@ The user approved this seat on 2026-11-12 11:27 WIB. This section is the design;
 **What it is.** `architect` is a seat like `project-manager`: a profile and a skill, filled by a persistent Claude
 session on Opus (actor Opick) in its own herdr pane. No code of the flow launches that session; it runs outside the
 flow, like the manager. It is an active guard: it checks design notes and specs against the goal (verdict `OK` or
-`blocking: <reason>`), reads the diff of every ticket after its report, decides the reversible choices that are inside
+`blocking: <reason>`), reads a ticket's diff before the push only when the ticket changes security or stored data,
+deletes files by itself, or its review gave a blocking verdict, decides the reversible choices that are inside
 the goal, sends the irreversible ones (install, push, public, remote, cost) to the user with options, and does the
-holistic review at the end of a slice. It never writes code, docs or tickets, and never merges, commits, pushes,
-rebuilds or installs.
+holistic review at the end of a slice. For a brief it gives goal, boundaries, files and required tests, never a patch
+or a diff block. It never writes code, docs or tickets, and never merges, commits, pushes, rebuilds or installs.
 
 **How it is fed (as built).** The user starts the architect session in its own herdr pane and sets the pane with
 `anjir2 set architect.pane <id>`. The run process feeds the pane every 3 seconds and once more when the run ends, before
@@ -341,10 +370,11 @@ watchdog warning. It handles the manager seat (`manager.pane`) and the architect
 pane is skipped, and it acts only on a pane that is a Claude session with a known session id and that waits for input,
 that is herdr status `idle` or `done` (`herdr.WaitsForInput`). The flow per seat: when the context is at or above the gate
 (`refresh.gate`), the pane has waited for input at least 30 seconds and the SessionStart hook is installed in the Claude
-home, it sends ONE wrap request into the pane. Once a handoff newer than the wrap request is at least 2 minutes old and
-the pane has waited for input at least 2 minutes (`clearIdleFor`), it checks that the handoff is not stale (next
-paragraph) and then types `/clear` (with `herdr agent prompt`). The hook then re-injects the handoff and records
-`refresh.<seat>.confirmed`. If the hook has not confirmed 60 seconds after the `/clear`, the other seat's pane gets ONE
+home, it sends ONE wrap request into the pane. It checks a stored handoff for staleness once the pane has waited for
+input at least 30 seconds (next paragraph). With a current handoff, when the handoff is at least 2 minutes old and the
+pane has waited for input at least 2 minutes (`clearIdleFor`), it types `/clear` (with `herdr agent prompt`). The hook
+then re-injects the handoff and records `refresh.<seat>.confirmed`. If the hook has not confirmed 60 seconds after the
+`/clear`, the other seat's pane gets ONE
 notice (only when that pane waits for input and its input line is free) and the user ONE desktop notification. If no
 handoff is stored within 10 minutes after the wrap request, the same two notices go out, the state becomes `stuck`, and
 no `/clear` is sent: NO `/clear` is ever typed without a handoff written after the wrap request. After a `/clear` no new
@@ -355,12 +385,11 @@ cleared, stuck), with `refresh.<seat>.since`, `refresh.<seat>.confirmed`, `refre
 A handoff is stale when the session took a user prompt after `handoff.<seat>.at`. Before it types `/clear`, the refresher
 reads the time of the last real user prompt in the seat's transcript (`ctxmeter.LastUserPrompt`: a user record that is
 not a sidechain and not meta, whose content is a non-empty string or holds at least one text block; a tool result is not a
-prompt). If that prompt is later than the
-handoff, no `/clear` is typed; instead ONE new wrap request is sent, with the state set to `wrap-requested` and its since
-set to now. The transcript is read only after the same 2 minutes, so the new wrap request goes out at once; the guard
-and the hook check apply as for any wrap request. If the transcript cannot be read, nothing is typed and the watchdog
+prompt). If that prompt is later than the handoff, no `/clear` is typed; instead ONE new wrap request is started then, with the state
+set to `wrap-requested` and its since set to now, and its text is typed one `WrapGrace` (20 seconds) later, as for any
+first request. If the transcript cannot be read, nothing is typed and the watchdog
 gets ONE warning per seat and text: `refresh: cannot check the <seat> seat transcript for new input: <error>`. The stuck
-state works the same way once a handoff newer than the stuck time exists.
+state works the same way once a handoff newer than the stuck time exists. The handoff itself is not cleared.
 
 After a `/clear`, when the state is `cleared`, `refresh.<seat>.confirmed` is at or after the `/clear` time
 (`refresh.<seat>.since`), the pane waits for input and the input-line guard passes, the watchdog types the continue prompt,
@@ -591,14 +620,15 @@ watchdog decisions. Tokens per run from the session files (the benchmark's `toke
 
 Only in the reviewed tier, one round, read-only reviewer, findings as a short list ending with a verdict line
 (`OK` or `blocking: <reason>`), like herdr-workflows' `expect:` final-line verdict. One fix by the worker, then the
-project test decides. Then the verification: the same reviewer lane, in a new pane, checks once that each blocking finding is really fixed by running the project, and that the fix broke nothing else. Its verdict is recorded as a verdict event with the prefix `verify: `. OK lands the task; blocking stops it (escalate names the verification reason, nothing lands, the worktree is kept). No fix follows the verification on its own. After this stop, the user can close the task, relaunch it with `anjir2 run --supersedes T-n`, or, once per task and while the task has one of its three continues left, run `anjir2 continue T-n --fix-ok D-n` with a decision whose question starts `fix: continue T-n:` and that the user or a delegate answered yes. That continue records the dispatch `continue: at review fix after a blocking verification by D-n (k of 3)` and gives the findings of the blocking verification's report to a new writer session on the kept worktree. The project test runs on its work: a failing test stops the task, and a passing one leads to one more verification by the same reviewer lane. A second blocking verification stops the task for good: a later continue is refused with `the last stop was a blocking verification; its one fix round after a blocking verification is spent, so it goes to the user: close it with anjir2 close T-n "<reason>", or relaunch it with anjir2 run --supersedes T-n`, unless one of the command's earlier checks refuses it first. A failing test after the review fix, in the review's own fix round or in a `--fix-ok` round, stops the task with cause unset: a later continue is refused with `the last stop was a failing test after the review fix; continue does not run the tests again, and the review's one fix round is spent, so it goes to the user: close it with anjir2 close T-n "<reason>", or relaunch it with anjir2 run "<task>" --supersedes T-n, which closes T-n when it lands`, unless one of the command's earlier checks refuses it first. A first review that is OK has no verification.
+project test decides. Then the verification: a lane of the same model as the reviewer, in a new pane, checks once that each blocking finding is really fixed by running the project, and that the fix broke nothing else. Its verdict is recorded as a verdict event with the prefix `verify: `. OK lands the task; blocking stops it (escalate names the verification reason, nothing lands, the worktree is kept). No fix follows the verification on its own. After this stop, the user can close the task, relaunch it with `anjir2 run --supersedes T-n`, or, once per task and while the task has one of its three continues left, run `anjir2 continue T-n --fix-ok D-n` with a decision whose question starts `fix: continue T-n:` and that the user or a delegate answered yes. That continue records the dispatch `continue: at review fix after a blocking verification by D-n (k of 3)` and gives the findings of the blocking verification's report to a new writer session on the kept worktree. The project test runs on its work: a failing test stops the task, and a passing one leads to one more verification on the model that reviewed, on any lane of that model but never another model. A second blocking verification stops the task for good: a later continue is refused with `the last stop was a blocking verification; its one fix round after a blocking verification is spent, so it goes to the user: close it with anjir2 close T-n "<reason>", or relaunch it with anjir2 run --supersedes T-n`, unless one of the command's earlier checks refuses it first. A failing test after the review fix, in the review's own fix round or in a `--fix-ok` round, stops the task with cause unset: a later continue is refused with `the last stop was a failing test after the review fix; continue does not run the tests again, and the review's one fix round is spent, so it goes to the user: close it with anjir2 close T-n "<reason>", or relaunch it with anjir2 run "<task>" --supersedes T-n, which closes T-n when it lands`, unless one of the command's earlier checks refuses it first. A first review that is OK has no verification.
 
 A held ready task (`anjir2 run --hold`) can also get one fix round when a review outside anjir2, such as one on a pull
 request, blocks it. Put the blocking findings in a file (UTF-8, not blank, at most 16 KiB) and run `anjir2 continue
 T-n --fix-ok D-n --findings <file>`. The decision is of the same kind as above: its question starts `fix: continue
 T-n:` and the user or a delegate answered yes. A decision that already backed a fix round of the task is refused. The
-findings go to a new writer session on the kept worktree, the project test runs, and the lane that reviewed the task
-verifies the fix. When that passes, the task ends ready and held again; a failing test or a blocking verification
+findings go to a new writer session on the kept worktree, the project test runs, and a lane of the model that reviewed
+the task verifies the fix, never a lane of another model. When that passes, the task ends ready and held again; a failing
+test or a blocking verification
 stops it. The round happens once per task and uses one of its three continues. It needs squash mode, a task of the
 reviewed tier with a recorded review, a clean worktree and no landing begun; otherwise the continue is refused before
 anything is written (`fixHeld`, `internal/flow/outside_fix.go`; the answer and the file are checked in
@@ -675,9 +705,13 @@ whose same text and scope need no further round: they passed the round of any ea
 brief, for example after the writer's provider failed, goes straight to the writer (`BriefPassedKey`,
 `internal/flow/brief_review.go`; `internal/flow/brief_only.go`).
 
-The brief round runs on the lane of the `brief-reviewer` seat. When the provider of that lane blocks the round, it
-moves to the next lane in the seat's `lanes`. That can be the same model on another harness, which may use another
-account with its own quota. A lane whose login was refused is left out (`briefAlts`,
+The brief round runs on the lane of the `brief-reviewer` seat. It never runs on the brief author's model: the setting
+`seat.brief-writer.model` when set, else `model` under `[seats.brief-writer]`, else the writer's model. An actor or a
+`lanes` list of the brief-writer seat does not count, and `seat.architect.model` plays no part; the refusal line names
+the source. When the lane has 0 percent left, the provider blocks the round, or the reviewer stays idle twice, the
+round moves to the next lane in the seat's `lanes`. That can be the same model on another harness, which may use another
+account with its own quota. At launch only a refused login drops a brief round alternative; an alternative at 0 percent
+is kept, and the round reads its quota again when it reaches it. Each lane runs at most once per round (`briefAlts`,
 `cmd/anjir2/internal/app/brief_lane.go`).
 
 A blocking verdict stops the task with cause `brief`, unless the `brief-writer` seat has a usable lane on another
@@ -1054,9 +1088,15 @@ kenari needs a key in the environment variable named by `key_env`. Swapping a pr
   key is `config.RepoKey`, the key of the default worktrees dir) and starts the writer, the reviewer, the spec-writer
   and the plan-writer with `TMPDIR` set to it, and each launch prompt says so too (`scratchRule` in the worker,
   reviewer, verify, spec and plan prompts of `internal/flow/prompts.go`; the fix and stall prompts, which go to the same
-  live session, do not repeat it). `T-n` is removed after landing (done) and by `anjir2 close`. A stopped
-  task keeps it: it is the agents' TMPDIR and holds what a continue needs. `anjir2 clean` removes the scratch of done
-  and closed tasks only. `internal/scratch` makes entries writable first, deletes in Go, and
+  live session, do not repeat it). Each review round has its own folder `T-n.review` beside `T-n`, removed when the round
+  ends unless `keep_panes = true`. A done task and `anjir2 close` remove both folders. A stopped
+  task keeps `T-n`: it is the agents' TMPDIR and holds what a continue needs. `anjir2 clean` removes both folders of done
+  and closed tasks only, except while a hand run is running. The watchdog sweeps leftovers once an hour, one task per
+  tick: both folders for a done or closed task unless a hand run is running; for a stopped task only `T-n.review`, when
+  no run is running, nothing in it changed for an hour and `keep_panes` is not true; a process that still belongs to the
+  task keeps the folders. Each removal is a task event starting `scratch: removed`, and a dry-run watchdog removes
+  nothing and records `scratch: would remove ...`; the board ignores both for the task's last line and for a stop's
+  route. `internal/scratch` makes entries writable first, deletes in Go, and
   refuses any path that is not strictly under the resolved temp dir with the task id as its base name. The empty
   parent `anjir2-<key>` stays on purpose: parallel tasks share it, and removing it would race. Tests that reach the
   scratch use their own TMPDIR (`testenv.TempDir`); `testenv.Env` passes the real GOCACHE and GOMODCACHE to test
@@ -1220,22 +1260,52 @@ The model prefix before `/` selects the provider. Without a prefix, `claude` imp
 `[credential.<provider>.<harness>]` table. Remaining percent is the ceiling of 100 minus the highest used percentage
 across windows. Unknown or expired windows are rejected; stale rollout readings are accepted.
 
-A lane at 0 percent is never selected, even with consent. Below `models.<model>.quota_ask` (default 10 percent), the
+A lane at 0 percent is not started, even with consent. Below `models.<model>.quota_ask` (default 10 percent), the
 picker tries other candidates in order: the roster for the writer and reviewer roles, the seat's own `lanes` for every
 other seat and for the spec lane, even when the spec seat fills one of those roles (notice `falling back in seat
-order`). If none qualifies, it asks when quota remains and refuses when all are
-empty. Skipped roster lanes print `skipped lane: ...`; an explicitly named lane can also be replaced, with a fallback
-notice. `--quota-ok D-n` requires an explicitly recorded user yes, with `--quota-yes` for the decision answer when
-needed; identity and consumption checks still apply. Consent neither refreshes logins nor permits zero quota or reuse
-of consumed consent. The retired `quota_threshold` key is refused.
+order`). With a `models` list on the writer or reviewer seat, only the roster lanes that list allows are candidates, and
+a lane named by a flag or a setting that the list refuses is refused before any quota fallback
+(`seat <seat> takes only the models <models>; the lane gives <lane>`). If none qualifies, it asks when quota remains and
+refuses when all are empty. Skipped roster lanes print `skipped lane: ...`; an explicitly named lane can also be
+replaced, with a fallback notice. `--quota-ok D-n` requires an explicitly recorded user yes, with `--quota-yes` for the
+decision answer when needed; identity and consumption checks still apply. Consent neither refreshes logins nor permits
+zero quota or reuse of consumed consent. The retired `quota_threshold` key is refused. A lane whose own login is refused
+is not taken. At launch a reviewer alternative whose login is refused or that is under its ask line is dropped with
+`quota: dropped reviewer alternative <lane>: not logged in (HTTP <status>)` or
+`quota: dropped reviewer alternative <lane>: <n> percent, under its ask line <m>`; one at 0 percent is kept with
+`quota: reviewer alternative <lane> has 0 percent left now; kept, and a review round that reaches it reads its quota
+again`. The brief round drops only refused logins from its alternatives.
 
 Before every reviewer round of a running task (the brief round, the review, each split review and the verification),
 the flow checks that round's reviewer lane against the same ask line, using a fresh quota read and the reviewer
 seat's home. At or above the line, unreadable (with one warning per lane) or unchecked, the round starts. Below the
-line without the user's yes, no reviewer pane starts: the task stops and records one open question beginning
+line without the user's yes, or with a refused login, no reviewer pane starts: the task stops, the stop reason starts
+`no reviewer lane started: quota: `, and a lane under its ask line records one open question beginning
 `quota: continue T-<n>: the <stage> round:`. A later check reuses that open question. After the user's own yes,
 `anjir2 continue T-<n> --quota-ok D-<n>` resumes the round. A run started with `--quota-ok` has an ask line of 0 for
-its rounds, so only 0 percent stops them. At 0 percent the round stops with `continue after its reset` and asks nothing.
+its rounds, so only 0 percent stops them.
+
+At 0 percent left a review, brief or verification round with another lane moves to the next lane without opening a pane
+(`lane <kind> <from> -> <to>: 0 percent left`); with no other lane it stops, naming `continue after its reset` and
+asking nothing. At a provider block the round ends the reviewer's run, closes its pane unless `keep_panes = true`, and
+moves (`lane <kind> <from> -> <to>: provider blocked (<label>)`); a reviewer idle twice also moves
+(`: reviewer idle twice (stall after <duration>)`). Each lane runs at most once per round, and a review's next lane must
+fit the changed-line cap and `not_during`. The check of a fix stays on the model that reviewed: another lane with that
+model may run it (an earlier usable lane first, then the reviewer's lane, then later ones), never another model; with
+one lane of that model, 0 percent or a block stops it, and a stored block is not read.
+
+A stored provider block skips a lane in a reviewer round for 6 hours after a provider blocked a run of that lane in any
+task and seat (`lane <kind> <lane> skipped: provider blocked at <time> (<label>)`). A later done run of the lane ends
+the block, and so does a fresh quota read above 0 percent
+(`lane <kind> <lane> block of <time> cleared: quota reads <n> percent left`). A lane named with its decision starts
+inside its block. Before a code review round, a lane the launch passed over for quota that is usable again (at or above
+its ask line, no block, no `not_during` window) becomes the reviewer again
+(`lane review <from> -> <to>: quota is back (<n> percent left)`), unless `--reviewer-over-cap` or a lane named with its
+decision is in force; the brief round does not do this. The quota reads that clear a block or bring a lane back use the
+reviewer seat's home. When no lane is left, the stop names each lane's reason and ends `; worktree kept`; a continue
+whose round started no lane and started no agent run does not count toward the three continues. A continue at 0 percent
+goes on when its review or brief round has another lane, or its verification another lane of the model; a refused login
+refuses it. The `lane` events are shown on the board's `lane` row and are not printed by `anjir2 show`.
 
 ### Sources and overrides
 
@@ -1296,7 +1366,8 @@ writer and binds its quota read to that home. The reader matches a configured pr
 the home, including a login held only in its suffixed Keychain item. A reviewer seat can set its own Claude profile
 with `seat.<seat>.claude-home`, with no fallback to the writer's home; when unset, the pane keeps its own environment.
 Quota reads for the brief round, review, each split review, verification and their roster alternatives use the
-reviewer seat's home. For a stored task, this is its recorded reviewer seat, or the reviewer of its writer seat if
+reviewer seat's home. The quota reads that clear a stored provider block or bring a passed-over lane back use the
+reviewer seat's home too. For a stored task, this is its recorded reviewer seat, or the reviewer of its writer seat if
 none is recorded. A `continue` quota check uses the stored writer's home for a writer stage and the reviewer seat's
 home for a reviewer stage; spec reads and `anjir2 quota` bind no seat home. The `config_dirs` example puts the selected
 home first for unbound reads and lists it in quota output while retaining the default profile. This is not the repository's

@@ -120,9 +120,11 @@ start, it prints the numbered roster, exits 1 without saving, and says
 # --brief-fixed T-n records the same link. When the run lands, anjir2 walks that chain back and closes
 # each stopped task with the cause superseded, up to the first task that is not stopped or a read error.
 # anjir2 run refuses the two flags when they name different tasks.
-# The brief round runs on a model other than the brief author's, the setting seat.architect.model
-# (anjir2 set seat.architect.model <model>); unset, it avoids the writer's model.
-# When the provider of its lane is blocked, the round moves to the next lane of the brief-reviewer seat's lanes list.
+# The brief round runs on a model other than the brief author's: seat.brief-writer.model when set
+# (anjir2 set seat.brief-writer.model <model>), else model under [seats.brief-writer], else the writer's model.
+# An actor or a lanes list of that seat does not count.
+# The round moves to the next lane of the brief-reviewer seat's lanes list when its lane has 0 percent left,
+# at a provider block, or when its reviewer stays idle twice.
 # That can be the same model on another harness, which may use another account with its own quota.
 # --brief-only runs the brief round without starting a writer; it cannot be used with --brief-fixed.
 # --merge <rev> merges a branch, a tag or a full sha into the task's worktree, on the one-shot tier only,
@@ -251,8 +253,10 @@ anjir2 wait --hold T-n|D-n "<step>" | wait --hold --until HH:MM "<step>"  # the 
 # `wait hold: the ledger of <repo> failed to read for 60 s: <error>`.
 
 anjir2 clean        # close the panes of finished tasks (done, stopped or closed) that keep_panes left open,
-                    # and remove the worktrees and branches of done and closed tasks that a close left behind
-                    # once their panes stopped; ignores panes that are already gone, rebalances once, prints the count
+                    # remove the worktrees and branches of done and closed tasks that a close left behind
+                    # once their panes stopped, and remove the temporary folders T-n and T-n.review of done
+                    # and closed tasks unless a hand run of the task is still running; ignores panes that are
+                    # already gone, rebalances once, prints the count
 anjir2 clean T-1    # the same, limited to one task; never touches open, working, review or ready tasks
 anjir2 gc [--project DIR] [--closed]  # list the worktrees root by project and by task with sizes; --closed
                     # attempts the cleanup of done and closed tickets whose stored path passes the checks:
@@ -498,18 +502,26 @@ run "<task>" --supersedes T-n, which closes T-n when it lands`.
 
 The other checks of `anjir2 continue` keep their own refusal text, for example a wrong `--size-ok`, checked before
 `--fix-ok`, or the limit of three continues (`continue is limited to 3; this task already used 3`), checked after
-these. When every check passes, the
+these. A continue whose reviewer round started no reviewer lane (the stop reason starts `no reviewer lane started: `)
+and during which no agent run started does not count toward the three. When every check passes, the
 continue records `continue: at review fix after a blocking verification by D-n (k of 3)`, which counts as one of the
 three continues, and gives the findings of the blocking verification's report to a new writer session on the kept
 worktree. The project test runs on its work: a failing test stops the task, and a passing one leads to one more
-verification by the same reviewer lane.
+verification on the model that reviewed; it may run on another lane with that model, never on another model.
+
+A stop inside a fix round, after a writer failover move or not, ends that fix round for good:
+`anjir2 continue T-n` refuses it with `stopped inside the fix stage; continue cannot pick that up yet`. A stop that did
+not come from outside, such as a cancelled client or a plain stall with no provider error, is refused with
+`the last stop was not an outside cause (cause: <cause>)`. A stop in the first writing, for example a provider block,
+is an outside stop: continue picks it up as other outside stops do, and that writing does not move a second time.
 
 A review outside anjir2, such as one on a pull request, can block a task that waits `ready` after `run --hold`. To have
 it fixed, write the findings to a file and run `anjir2 continue T-n --fix-ok D-n --findings <file>`. The file holds at
 most 16 KiB of UTF-8 text and may not be blank. `D-n` is a yes to a question that starts `fix: continue T-n:`; a
 decision that already backed a fix round of the task is refused, so ask a new one. The writer gets the findings, the
-project test runs, and the lane that reviewed the task verifies the fix. When both pass, the task is `ready` and held
-again. A failing test or a blocking verification stops it. The round works once per task and counts as one of the three
+project test runs, and a lane of the model that reviewed the task verifies the fix; it may be another lane with that
+model, never another model. When both pass, the task is `ready` and held again. A failing test or a blocking
+verification stops it. The round works once per task and counts as one of the three
 continues.
 
 The round is refused when the task is not both ready and held, had no reviewer, has uncommitted changes in its
@@ -528,7 +540,12 @@ a finished task (landed or stopped) open, so its worker and reviewer sessions st
 `anjir2: panes of T-n kept open; close them with: anjir2 clean`. Harness commands live in `internal/harness` and can
 be overridden in `~/.config/anjir2/harnesses.toml`. A table can set `kind` to a built-in harness name so anjir2 reads
 its session files in that harness's format for the writer's last activity and provider errors; an unknown kind is an
-error that lists the built-in names, and without `kind` a harness is its own kind. For example:
+error that lists the built-in names, and without `kind` a harness is its own kind. A harness table can set
+`session_args` with the placeholder `{session}`, the arguments that give a new writer session its own id; the built-in
+`claude` and `pi` tables set `["--session-id", "{session}"]`. A table you add that does not set `session_args` takes
+the value of its `kind`, and `session_args = []` turns that off. A pi older than 0.76.0 needs `session_args = []`,
+because every writer launch passes the id. For a pi session, anjir2 searches the folder named by
+`PI_CODING_AGENT_DIR` first, then the default profile. For example:
 
 ```toml
 [pi-b]
@@ -562,7 +579,7 @@ task needs. Ten are built in: `manager`, `architect`, `code-writer` (writes the 
 `anjir2 run --seat brief-writer` is refused).
 Each seat has a position, duties and a profile that opens its prompts. In `.anjir2/project.toml`, a table like
 `[seats.code-writer]` can override `position`, `duties`, `profile`, `does`, `paths`, `tier`, `reviewer`, `skill`,
-`text_rule`, `models`, `lanes`, `harness`, `model`, `effort` and `actor`. An unknown key is an error for a command that loads the
+`text_rule`, `models`, `lanes`, `failover`, `harness`, `model`, `effort` and `actor`. An unknown key is an error for a command that loads the
 file strictly, such as `anjir2 run`, and only a warning for a command that just reads it. A table for a seat you
 define must set `position`, `duties` and `does`. `anjir2 run` records the seat, and `anjir2 show` prints it before the
 harness and model.
@@ -571,6 +588,48 @@ A seat outside the project's writer and reviewer roles takes the first available
 `[seats.<name>]` table when it has no lane of its own, and falls back only in that list, never in the roster. anjir2
 ships no such list. For those seats, lane flags need a `--decision D-n` whose answer names the seat as well as the
 flag values. See [docs/seats.md](seats.md) for the lists, selection rules and how the brief round chooses its model.
+
+**Writer failover:** A writer seat can give a separate `failover` list in its `[seats.<name>]` table: entries with
+`harness`, `model` and optional `effort`. A list with entries is accepted only on a seat with `does = "write"`, each
+entry needs a harness and a model, and a model outside the seat's `models` list is refused; all three are checked when
+the file loads. `failover = []` loads on any seat, a review seat too, and does nothing. Without a list, or with an
+empty one, the writer never moves. The list read is that of the seat writing the run.
+
+The writer moves when its provider blocks it (a provider error that one more prompt cannot cure), or when a transient
+provider error comes after the wait has used its one interrupt (the single time a stalled agent is interrupted and asked
+to continue). A plain stall with no provider error never moves.
+Provider errors are read only for harnesses of kind `claude` or `pi`. A task moves once in its first writing and once in
+each fix round (the gate's fix, the review's fix and the fix rounds of a continue), so it can move more than once. Each
+move takes the first entry of the list that passes, so a later move can go back to an earlier lane.
+
+An entry passes when it is not the harness and model that stopped, when its model is not the model of a code-review lane
+of the task (the reviewer, its alternatives, and the lanes passed over at launch for quota; the brief round's lanes are
+not checked), when it is outside its model's `not_during` window, when its harness is known and installed, and when its
+quota read is not 0 percent left, not a refused login, and not under its ask line. No quota question is asked, and a
+lane whose quota cannot be read is taken with a warning. A Claude entry uses the writer seat's `claude-home`. Stored
+provider blocks are not consulted here; only the quota read is.
+
+The old pane closes also with `keep_panes = true`, its unread reports are dropped, and a new session starts in the same
+worktree with the same prompt (the task, or the same fix prompt in a fix round) plus a note to read the uncommitted
+changes and commits first. The stored writer lane becomes the new one, and a continue does not treat that as a lane
+change.
+
+A fix round moves only when two things exist: the writer's own session id, which anjir2 gives to every new writer
+session of a harness whose table has `session_args`, whatever its kind, and a reader for that session's errors, which
+exists only for kinds `claude` and `pi`. In a fix round only the errors of that one session count, so the stopped
+lane's error does not cause a second move. Without either one, the writer does not move in a fix round. For each
+refused entry a `lane` event is written, `lane writer <harness/model> passed over: <reason>`; a move then writes
+`lane writer <from> -> <to>: provider blocked (<label>)` or `provider error (<label>)`. The reasons, as printed, are
+`the lane that stopped`, `the model of reviewer <lane>`, `not during <window>`, `harness <name> is unknown`,
+`harness <name> is not installed`, `0 percent left`, `not logged in (HTTP <status>)`, and
+`<n> percent left, under its ask line <m>`. `anjir2 show` does not print `lane` events; the board's `lane` row shows
+them.
+
+With a list and no entry passing, the stop reason gains `; no failover lane left`; when the list cannot be read, it
+gains `; failover list not read: <error>`. A second stop in the same round stops the task as before. A stop inside a
+fix round, after a move or not, ends that round for good and `anjir2 continue` refuses it with
+`stopped inside the fix stage; continue cannot pick that up yet`. A stop in the first writing continues as other
+outside stops do, with no second move in that writing.
 
 **Actors**: An actor is a character bound to one model (Opick = Opus, Sule = Sol, Tora = Terra, Sonny = Sonnet).
 Workstations (harnesses) are an actor's attribute, chosen at run time by quota. Define actors in `.anjir2/project.toml`:
@@ -685,6 +744,26 @@ The result never changes how the task ends. With `keep_panes = true`, a run that
 processes along with its pane, and no line is recorded. `anjir2 close` also prints the line. `anjir2 clean` and `anjir2
 gc --closed` stop and look in the same way but only print on stderr and record no event; when they find nothing to
 stop, they print only problems and processes left alone.
+
+### Temporary folders
+
+Each task gets a temporary folder `<os temp dir>/anjir2-<repo key>/T-n`, which the agent sees as `TMPDIR`. A review
+round has its own folder `T-n.review` beside `T-n`, because a reviewer's copy and build can take gigabytes. The review
+round's folder is removed when the round ends, unless `keep_panes = true`; a stopped task keeps `T-n`, because it holds
+what a continue needs.
+
+A done task and `anjir2 close` remove both folders. `anjir2 clean` removes both for done and closed tasks, except while
+a hand run of the task is still running.
+
+The watchdog lists leftover folders once an hour and judges one task per tick. For a done or closed task it removes both
+folders, unless a hand run is running. For a stopped task it removes only `T-n.review`, and only when no run is running,
+nothing in the folder changed for an hour, and `keep_panes` is not true. A process that still belongs to the task keeps
+the folders.
+
+Each removal is recorded as a task event that starts `scratch: removed`, for example
+`scratch: removed <name> (<size>), left behind after the task was <status>`. A dry-run watchdog removes nothing and
+records `scratch: would remove <name> (<size>), left behind after the task was <status>`. The board does not take
+either line as the task's last line or as an answer to a stop.
 
 ### anjir2 gc
 
@@ -827,7 +906,8 @@ use `anjir2 set seat.<reviewer seat>.claude-home <absolute path>` to set
 `CLAUDE_CONFIG_DIR` for its Claude brief, review and verification panes and search that
 profile first for provider errors (no writer-home fallback; unset keeps the pane's own
 environment). Quota reads for a reviewer's brief round, review and verification use
-that reviewer seat's home. A `continue` reads the home of the stage it starts:
+that reviewer seat's home. The quota reads that clear a stored provider block or bring a passed-over lane back also
+use that reviewer seat's home. A `continue` reads the home of the stage it starts:
 the stored writer home for a writer stage, or the reviewer seat's home for a
 reviewer stage. Spec reads and `anjir2 quota` bind no seat home. To read a selected
 home first for those unbound reads and list it in quota output, configure both the
@@ -861,39 +941,112 @@ as 0 percent for a lane, with a warning, and only that credential's machine rows
 are omitted. Login and profile/usage reads never refresh or write the login; the
 liveness verdict cache is a separate write. The Claude endpoints are undocumented.
 
-A lane with 0 percent left is never selected, even with consent. The threshold comes from `quota_ask` in
+A lane with 0 percent left is not started, even with consent. The threshold comes from `quota_ask` in
 `[models."<model>"]`, then from the top-level `quota_ask` in `.anjir2/project.toml`, or from the default of 10 percent
 if neither is set. Both settings accept 0 to 100. Set `quota_ask = 0` to never ask about low quota and skip the lane on
 quota grounds only at 0 percent left. Below the threshold, anjir2 tries other candidates in order, including when a
 lane was named explicitly: the roster for the seats of the writer and reviewer roles, and the seat's own `lanes` for
 any other seat. The spec lane always falls back in the spec seat's own `lanes`, even when that seat also fills the
-writer or reviewer role. If none qualifies, it asks when quota remains and refuses when all are empty. Use `--quota-ok
+writer or reviewer role. With a `models` list on the writer or reviewer seat, only the roster lanes that list allows are
+candidates, and a lane named by a flag or a setting that the list refuses is refused before any quota fallback, with
+`seat <seat> takes only the models <models>; the lane gives <lane>`. If none qualifies, it asks when quota remains and
+refuses when all are empty. Use `--quota-ok
 D-n` only with an explicitly recorded user yes: answer the question with `--option a`. `--quota-yes` marks a yes only
 on an old question without lettered options; existing identity and consumption checks apply. The old `quota_threshold`
 is refused.
 
-A lane whose own login the provider refuses is treated like a lane with 0 percent left. This happens when the usage
+At launch a reviewer alternative with 0 percent left is kept, with
+`quota: reviewer alternative <lane> has 0 percent left now; kept, and a review round that reaches it reads its quota
+again`; a reviewer alternative whose login is refused or that is under its ask line is dropped, with
+`quota: dropped reviewer alternative <lane>: not logged in (HTTP <status>)` or
+`quota: dropped reviewer alternative <lane>: <n> percent, under its ask line <m>`. A brief round alternative drops only
+a refused login.
+
+A lane whose own login the provider refuses is never taken, even with the user's yes, and when every lane passed over
+is refused or at 0 percent, anjir2 refuses without asking. This happens when the usage
 request gets HTTP 401 or 403 with the harness's own login from its built-in source: the Claude profile (for a pane
 with a Claude home, that home's own profile), the Codex login in `~/.codex/auth.json`, or pi's own Kenari or z.ai key
-in `~/.pi/agent/models.json`. Such a lane is never taken, even with the user's yes, and when every lane passed over
-is refused or at 0 percent, anjir2 refuses without asking. The lines name the lane and the status:
+in `~/.pi/agent/models.json`. The lines name the lane and the status:
 
 - a roster pick prints `skipped lane: <harness>/<model>: not logged in (HTTP <status>)` and tries the next lane;
 - a lane named by a flag, a setting or the seat falls back to another lane that passes the check and prints
   `quota: <lane>: not logged in (HTTP <status>); falling back in <list> order to <lane>`; when no other lane
   passes, no such line is printed and the launch stops as for the lanes a pick passes over, above;
-- a reviewer or brief round alternative is dropped with
-  `quota: dropped reviewer alternative <lane>: not logged in (HTTP <status>)`, and the next alternative is checked;
 - `anjir2 continue` stops with
   `quota: <lane>: not logged in (HTTP <status>); the continue at <stage> needs it: log in, then continue again`;
 - a reviewer round of `run`, `continue` or `resume` stops with
-  `the <stage> round's lane <lane>: not logged in (HTTP <status>); log in, then continue again`.
+  `no reviewer lane started: quota: the <stage> round's lane <lane>: not logged in (HTTP <status>); log in, then continue again`.
 
 These logins are never treated as refused: a login that pi's OpenAI lane borrows from Codex, pi's own OpenAI login,
 and a credential from a `[credential.<provider>.<harness>]` table (also one whose `config_dirs` names the pane's
 Claude home). These failures are never treated as a refused login either: a network error, an HTTP 5xx answer and an
 expired login. A read that fails for one of these reasons warns and keeps the lane, as above. A `quota_cmd`, the
 top-level `cmd` and a command provider read no login, so they never skip a lane this way.
+
+### When a provider or an account runs out
+
+**At launch.** When the chosen lane falls back for quota, the launch prints one line on stderr for each replaced lane,
+and sends one desktop notification per run for the first replaced lane only. The notification title is
+`anjir2 <repo folder name>: a lane fell back`, and its text is the line without `quota: `. The lines are:
+
+- `quota: <lane> has 0 percent left; falling back in <order> order to <lane>`
+- `quota: <lane>: not logged in (HTTP <status>); falling back in <order> order to <lane>`
+- `quota: <lane> has <n> percent left, under its ask line <m>; falling back in <order> order to <lane>`
+- `quota: no workstation of seat <seat>'s actor passes its quota check; falling back in <order> order to <lane>`
+
+`<order>` is `roster` or `seat`. The task stores one dispatch event per replaced lane,
+`launch lane: <from> -> <to>: <reason>`, or for a seat whose actor has no usable workstation,
+`launch lane: seat <seat> -> <lane>: no workstation of its actor passes its quota check`. `anjir2 show` does not print
+dispatch events.
+
+**A round during a task.** Before each reviewer round (the brief round, a review, each split review and a verification),
+anjir2 reads the round's lane again with the reviewer seat's `claude-home`. At or above the ask line, unreadable, or
+unchecked, the round starts. A lane under its ask line without the user's yes, or a lane whose login is refused, stops
+the round even when other lanes remain. The stop reason starts `no reviewer lane started: quota: `; for a lane under its
+ask line the task records one open question and a later `anjir2 continue T-n --quota-ok D-n` resumes the round.
+
+At 0 percent left a review, brief or verification round that has another lane moves to the next lane without opening a
+pane, and the `lane` event is `lane <review|brief|verification> <from> -> <to>: 0 percent left`. At a provider block the
+round ends the reviewer's run, closes its pane unless `keep_panes = true`, and moves with
+`lane <kind> <from> -> <to>: provider blocked (<label>)`. A reviewer that stays idle twice also moves, with
+`lane <kind> <from> -> <to>: reviewer idle twice (stall after <duration>)`. Each lane runs at most once per round. A
+review's next lane must also fit the changed-line cap and its `not_during` window.
+
+The check of a fix stays on the model that reviewed. It may run on another lane with that same model, never on another
+model. An earlier lane of that model that is usable again goes first, then the reviewer's lane, then the later ones.
+With only one lane of that model, 0 percent or a provider block stops it, and it does not look at a stored provider
+block: it starts on that lane.
+
+When no lane is left, the stop reason depends on what happened:
+
+- A single lane at 0 percent: the stop reason starts `no reviewer lane started: quota: ` and continues
+  `the <stage> round's lane <lane> has 0 percent left; continue after its reset; this run keeps the account it started
+  with, and after an account switch only a new anjir2 command uses the new one`.
+- Several lanes and none started: `no reviewer lane started: <lane>: 0 percent left, ...; worktree kept`. Each lane is
+  named with its reason, for example `<lane>: 0 percent left` or
+  `<lane> skipped by the provider block of <time> (<label>)`, and a lane no rule picked follows `; not picked: ` with
+  `(changed-line cap or not_during)`. A continue that started no agent run and whose stop reason starts
+  `no reviewer lane started: ` does not count toward the three continues.
+- After a lane ran: `provider error: <label>; no reviewer lane left (tried: <lanes>); worktree kept`, or for an idle
+  reviewer `stalled: reviewer idle for <duration> after the interrupt; no reviewer lane left (tried: <lanes>); worktree
+  kept`. A skipped lane adds `; skipped: <lanes>`.
+
+A stored provider block makes review rounds skip a lane whose provider blocked a run less than 6 hours ago, in any task
+and seat: `lane <kind> <lane> skipped: provider blocked at <time> (<label>)`. A later done run of that lane ends the
+block, and so does a fresh quota read above 0 percent:
+`lane <kind> <lane> block of <time> cleared: quota reads <n> percent left`. A lane the command line named with its
+decision starts inside its block, with
+`lane <kind> <lane> started inside the provider block of <time> (<label>): named by <decision>`.
+
+Before a code review round, the first lane the launch passed over for quota that now has quota at or above its ask
+line, no stored block and no `not_during` window becomes the reviewer again:
+`lane review <from> -> <to>: quota is back (<n> percent left)`. This does not happen with `--reviewer-over-cap` or a
+lane named with its decision, and the brief round does not do it.
+
+A continue at 0 percent goes on when its review or brief round has another lane, or its check of a fix has another lane
+of the same model; otherwise it is refused with
+`quota: <lane> has 0 percent left; the continue at <stage> needs it: continue after its reset`. A refused login refuses
+it with `quota: <lane>: not logged in (HTTP <status>); the continue at <stage> needs it: log in, then continue again`.
 
 ### Subscription accounts
 
@@ -1851,7 +2004,7 @@ matching user rules at install time. If those skills are older than the user rul
 
 ## Watchdog and deciders
 
-The watchdog (`anjir2 watchdog`) is a long-running process that watches running agents and applies a rules table. Configuration and usage are documented in [docs/design.md §7.1](design.md#71-as-built-in-m3).
+The watchdog (`anjir2 watchdog`) is a long-running process that watches running agents and applies a rules table. Configuration and usage are documented in [docs/design.md §7.1](design.md#71-as-built-in-m3). It also sweeps leftover temporary folders; see [Temporary folders](#temporary-folders).
 
 **Known gap:** the rules table has rows for switching the model of a stalled run and for answering a user question
 with a recorded rule, but the watchdog loop does not fill their inputs (`RosterLeft`, `UserQuestions` and `Rules`). So
@@ -2070,14 +2223,23 @@ The body contains these boxes when they have something to show:
 
 - `needs you`: each open decision with its question and answer command, and each task waiting for you with its stop
   reason and the command to move it on. A task stopped on a provider API error resumes when the provider answers,
-  so it shows no command. An answered decision with `--task T-n` adds a `route` event, `D-<id>: <answer>` on one line.
-  The board lists that stop with the running tasks while the route is its latest event. Any later event puts it
-  back in `needs you` if it is still stopped. An unknown task or one that is not stopped records no decision.
-  If the decision is saved but the route event cannot be written, the error says the decision is not linked.
+  so it shows no command. After a new agent starts, an old provider block no longer keeps the task in `needs you`:
+  anjir2 records `api error over: a new agent started`, an event that `anjir2 show` does not print. An answered decision
+  with `--task T-n` adds a `route` event, `D-<id>: <answer>` on one line. The board lists that stop with the running
+  tasks while the route is its latest event. Any later event puts it back in `needs you` if it is still stopped. An
+  unknown task or one that is not stopped records no decision. If the decision is saved but the route event cannot be
+  written, the error says the decision is not linked.
 - `heads-up`: odd output the watchdog saw in run and seat panes, and ready tasks with what each waits for.
 - `tickets`: open tasks, one row each with stage columns `brief`, `write`, `test`, `review`, `fix`, `verify`, `land`
   and total time. Detail rows under each task are `now`, `last`, `lane`, `land` and `ready`, each only when it has
   something to say. A pane too narrow for the columns uses a ticket card box instead.
+
+  The `lane` detail row shows the moves of the newest kind of round: `review`, `brief`, `verification` or `writer`. With
+  two rounds of that kind it shows the moves of both together. The row starts `<kind> fell back: `; when the task stopped
+  with `no reviewer lane left` or `no reviewer lane started: ...`, it starts `<kind>: ` and ends `no lane left`. Each hop
+  shows the lane left and its reason: a blocked hop reads `error <label>` (or `blocked`), a skipped one reads `skipped`,
+  and other moves read their reason, such as `0 percent left` or `quota is back (<n> percent left)`. Lines that only
+  clear a stored provider block or record a lane started inside its block are left out.
 - `now`: on an idle board with nothing to ask and nothing to watch, this replaces the tickets box. It shows the most
   recently landed task, if any, and where to start the next one. When it has a busy manager or architect to list,
   the box starts with `Seats at work.` instead of `All quiet.` and lists one line per busy seat. A recorded activity
@@ -2143,8 +2305,10 @@ off. The board only reads the ledger and never changes it.
 ## Architect pane
 
 The architect seat is a persistent Claude session in its own herdr pane that guards the goal, checks design notes and
-specs, reads the diff of every ticket and decides reversible choices. It writes nothing. You start that session yourself
-in its pane; anjir2 launches nothing for it. Then set the pane id:
+specs, and decides reversible choices. It writes nothing. It reads a ticket's diff before the push only when the ticket
+changes security or stored data, deletes files by itself, or its review gave a blocking verdict. For a brief it gives
+goal, boundaries, files and required tests, never a patch or a diff block. You start that session yourself in its pane;
+anjir2 launches nothing for it. Then set the pane id:
 
 ```bash
 anjir2 set architect.pane <pane id>   # no whitespace; an empty value clears it
@@ -2378,11 +2542,13 @@ What you see:
   says where that window came from: the name of the setting, the project's `[models."<model>"]` entry,
   `the models table`, or `default` for a model with no known window (step 3), whose window shows as `1M`. The session
   pipes its handoff into `anjir2 handoff write --seat <seat>` and does nothing else.
-- Before `/clear`, a stale handoff check: if a message reached the session after its handoff was stored (any user prompt
-  in its transcript, not a tool result), the handoff is stale. No `/clear` is typed then: anjir2 sends one new wrap
-  request, and the session writes a new handoff. The same holds in the stuck state. If the transcript cannot be read,
-  nothing is typed and the watchdog reports one warning per seat and text.
-- Then `/clear`. The hook prints the unanswered reports of the manager, the user rules with their notices, the header,
+- A handoff is checked for staleness once the pane has been idle for at least 30 seconds. If a message reached the
+  session after its handoff was stored (any user prompt in its transcript, not a tool result), the handoff is stale.
+  No `/clear` is typed then: anjir2 starts one new wrap request then, and types it at least 20 seconds later, as it
+  does for any first request; the session writes a new handoff. The same holds in the stuck state. If the transcript
+  cannot be read, nothing is typed and the watchdog reports one warning per seat and text.
+- Then `/clear`. With a current handoff, `/clear` goes to the seat's session at the earliest 2 minutes after the handoff
+  and after the last turn. The handoff itself is not cleared. The hook prints the unanswered reports of the manager, the user rules with their notices, the header,
   the user's language line and the GOAL line of an active goal, the decisions, the handoff, the open tickets and the
   skill line with the seat's duties into the session, and the session continues from the handoff.
 - After the hook confirms the clear, the continue prompt: `anjir2: this session was cleared and your handoff was loaded;
