@@ -226,3 +226,7 @@ source = "D-3357 (the user's \"ngga boleh seperti ini. anjir itu biar hemat, buk
 seats = "code-writer, code-reviewer"
 words = "While you work, run only the tests of the packages you changed, of the packages that directly use a changed function, and the required tests; do not run the whole suite. anjir2 runs the project's test command itself after each writing step. A reviewer who suspects a break elsewhere runs that package and says so; a reviewer still runs the project itself (command line, server, probes)."
 source = "D-3369 (the user's \"a+b+d\"; this is part b)"
+
+# Go build and test load: at most 4 packages at once, paths trimmed so task folders share the build cache (D-3369 a).
+[env]
+GOFLAGS = "-trimpath -p=4"
