@@ -296,7 +296,7 @@ func TestReviewerAltsRosterAfterWriterLane(t *testing.T) {
 	e.p = p
 	e.req.Harness, e.req.Model = "pi", "kenari/deepseek-v4-1-flash-1214"
 	e.req.Reviewer = solRev
-	want := []string{"pi-b/openai/gpt-6.2-sol", "pi/openai/gpt-6.2-sol", "pi/kenari/muse-ember-1-1"}
+	want := []string{"pi-b/openai/gpt-6.2-sol", "pi/openai/gpt-6.2-sol", "pi/kenari/muse-ember-1-1", "claude/opus"}
 	if got := altNames(altsOf(t, e)); !slices.Equal(got, want) {
 		t.Fatalf("alts = %v, want %v (flash dropped by the allow list)", got, want)
 	}

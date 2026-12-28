@@ -35,11 +35,18 @@ harness = "pi"
 model = "openai/gpt-6.2-sol"
 effort = "medium"
 
-# Then Ember 1.1 (user request 2026-12-25, D-3231; D-205 without Opus, D-418, D-424);
+# Then Ember 1.1 (user request 2026-12-25, D-3231, D-424);
 # D-336 caps it at 600 changed lines, D-337 sets effort medium
 [[roster]]
 harness = "pi"
 model = "kenari/muse-ember-1-1"
+effort = "medium"
+
+# Then Opus, when both OpenAI lanes and Ember are used up (D-3356 b; the user's D-3348: "code-reviewer kalau kedua lane openai habis
+# harusnya ganti ke opus, bukan sonnet"; it changes D-418 and D-426)
+[[roster]]
+harness = "claude"
+model = "opus"
 effort = "medium"
 
 # Models that may write code: the roster also holds the reviewer lanes, and no reviewer model writes code here
@@ -47,9 +54,9 @@ effort = "medium"
 [seats.code-writer]
 models = ["kenari/deepseek-v4-1-flash-1214", "kenari/glm-5-3-flash", "qwencloud/deepseek-v4.1-flash-1214"]
 
-# Models that may review code (D-355, D-418: no Opus; D-426): every other code-reviewer model is refused
+# Models that may review code (D-355, D-426, D-3348: Opus, not Sonnet): every other code-reviewer model is refused
 [seats.code-reviewer]
-models = ["openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "kenari/muse-ember-1-1"]
+models = ["openai/gpt-6.2-sol", "openai/gpt-6.1-sol", "opus", "kenari/muse-ember-1-1"]
 
 # GLM flash writer lane: no not_during window on kenari (KENARIGLM, D-2564)
 [models."kenari/glm-5-3-flash"]
