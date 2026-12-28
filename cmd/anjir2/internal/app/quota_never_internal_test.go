@@ -118,8 +118,8 @@ func TestQuotaAskZeroNeverAsks(t *testing.T) {
 		if err != nil {
 			t.Fatalf("reviewerAlts: %v", err)
 		}
-		if len(alts) != 1 || alts[0].Model != "low" {
-			t.Fatalf("alts = %+v, want only pi/low", alts)
+		if len(alts) != 2 || alts[0].Model != "low" || alts[1].Model != "empty" {
+			t.Fatalf("alts = %+v, want pi/low and pi/empty", alts)
 		}
 		if strings.Contains(stderr.String(), "under its ask line") {
 			t.Errorf("stderr = %q, want no ask-line drop", stderr.String())

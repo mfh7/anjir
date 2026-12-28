@@ -207,12 +207,13 @@ func docContinueTask(t *testing.T, l *ledger.Ledger, worker flow.Lane) string {
 func TestDocReviewerFallsBackInSeatLanes(t *testing.T) {
 	sol := flow.Lane{Harness: "pi", Model: "openai/gpt-6.2-sol"}
 	glm := flow.Lane{Harness: "pi", Model: "zai/glm-5.3"}
+	opus := flow.Lane{Harness: "claude", Model: "opus"}
 	worker := flow.Lane{Harness: "codex", Model: "w1"}
 	p := config.Project{TestCmd: "true", Roster: []config.Lane{{Harness: "codex", Model: "r1"}}, Seats: withLanes(nil, "doc-reviewer")}
 	a, l, stderr := orderEnv(t, []string{"pi", "claude", "codex"}, orderQuota{"claude/opus": 0}, nil)
 	alts, err := a.reviewerAlts(context.Background(), l, p, worker, sol, "doc-reviewer")
-	if err != nil || !slices.Equal(alts, []flow.Lane{glm}) {
-		t.Fatalf("reviewerAlts = %+v, %v; want only %+v", alts, err, glm)
+	if err != nil || !slices.Equal(alts, []flow.Lane{opus, glm}) {
+		t.Fatalf("reviewerAlts = %+v, %v; want %+v and %+v", alts, err, opus, glm)
 	}
 	id := docContinueTask(t, l, worker)
 	a.opts.Decision = "D-1"
@@ -220,8 +221,8 @@ func TestDocReviewerFallsBackInSeatLanes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("continueOptions: %v", err)
 	}
-	if got := (flow.Lane{Harness: opts.Reviewer.Harness, Model: opts.Reviewer.Model}); got != sol || !slices.Equal(opts.ReviewerAlts, []flow.Lane{glm}) {
-		t.Errorf("continue reviewer %+v alts %+v; want %+v and %+v", got, opts.ReviewerAlts, sol, glm)
+	if got := (flow.Lane{Harness: opts.Reviewer.Harness, Model: opts.Reviewer.Model}); got != sol || !slices.Equal(opts.ReviewerAlts, []flow.Lane{opus, glm}) {
+		t.Errorf("continue reviewer %+v alts %+v; want %+v and %+v, %+v", got, opts.ReviewerAlts, sol, opus, glm)
 	}
 	if want := "falling back in seat order to pi/openai/gpt-6.2-sol"; !strings.Contains(stderr.String(), want) {
 		t.Errorf("stderr = %q, want %q", stderr, want)

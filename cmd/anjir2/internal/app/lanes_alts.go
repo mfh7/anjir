@@ -23,10 +23,11 @@ var errNoSeatLane = errors.New("no reviewer seat lane")
 // reviewer seat's own configured lane first (resolved by the same resolver a
 // run uses), then the roster lanes. Lanes on the writer's model, lanes the
 // seat's models refuse, lanes equal to the primary by harness and model, and
-// duplicates are dropped. A lane with no quota left, or whose own login was
-// refused, is dropped with one line, and a lane whose read fails is kept with a
-// warning. For an Anthropic writer
-// the Anthropic roster lanes go last, the rest keeping their order (D-208 Q1).
+// duplicates are dropped. A lane whose own login was refused is dropped with one
+// line. A lane with no quota left is kept with one line: its quota can come back,
+// and a review round that reaches it reads it again (stageQuota). A lane whose
+// read fails is kept with a warning. For an Anthropic writer the Anthropic
+// roster lanes go last, the rest keeping their order (D-208 Q1).
 // A seat that does not fill the reviewer role (a doc reviewer) takes its lanes
 // (Seat.Order) whose harness is installed in place of the roster, in the order
 // the project wrote them (D-2634).
@@ -38,10 +39,11 @@ func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Proje
 	var alts []flow.Lane
 	seen := []string{laneID(primary)}
 	// add passes the filters and the dedup, then judges the lane unless the
-	// fill read it already: an empty lane is dropped, a lane under its ask line
-	// is dropped (it would run later under its line without the user's answer),
-	// and an unreadable one is kept with a warning.
-	add := func(lane flow.Lane, checked bool) {
+	// fill read it already: a lane under its ask line is dropped (it would run
+	// later under its line without the user's answer), an empty one is kept with
+	// one line, and an unreadable one with a warning. empty says the fill read 0
+	// percent: a second read of a quota_cmd can differ and drop that lane.
+	add := func(lane flow.Lane, checked, empty bool) {
 		if lanekeys.SameModel(worker, lane) || checkSeatModels(p, reviewerSeat, lane) != nil {
 			return
 		}
@@ -56,8 +58,7 @@ func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Proje
 			verdict, reading, readErr := quota.Judge(ctx, a.laneReader(p, home), config.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort})
 			switch verdict {
 			case quota.Empty:
-				fmt.Fprintf(a.stderr(), "quota: dropped reviewer alternative %s: %v\n", id, errQuotaEmpty)
-				return
+				empty = true
 			case quota.Refused:
 				fmt.Fprintf(a.stderr(), "quota: dropped reviewer alternative %s: %s\n", id, quota.RefusedText(quota.RefusedStatus(readErr)))
 				return
@@ -70,6 +71,9 @@ func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Proje
 				fmt.Fprintf(a.stderr(), "warning: %s: quota unreadable, launching anyway: %v\n", id, readErr)
 			}
 		}
+		if empty {
+			fmt.Fprintf(a.stderr(), "quota: reviewer alternative %s has %v now; kept, and a review round that reaches it reads its quota again\n", id, errQuotaEmpty)
+		}
 		alts = append(alts, lane)
 	}
 	seatLane, actor, err := a.fillLaneFallback(ctx, l, p, flow.Lane{}, reviewerSeat, "", nil, nil, home, func() error { return errNoSeatLane })
@@ -81,7 +85,7 @@ func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Proje
 			// A saved lane the seat's models list refuses is no alternative; the
 			// reviewer named on the command line still runs.
 		case errors.Is(err, errQuotaEmpty):
-			fmt.Fprintf(a.stderr(), "quota: dropped reviewer alternative %s: %v\n", laneID(seatLane), errQuotaEmpty)
+			add(seatLane, true, true)
 		case errors.As(err, &under):
 			fmt.Fprintf(a.stderr(), "quota: dropped reviewer alternative %s: %s\n", underLaneID(under, seatLane), underReason(under.Lanes[0]))
 		default:
@@ -89,7 +93,7 @@ func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Proje
 		}
 	} else {
 		seatLane.Actor = actor
-		add(seatLane, true)
+		add(seatLane, true, false)
 	}
 	rest := lanekeys.OtherLanes(p.Roster, worker)
 	seatOrder := reviewerSeat != p.Role(config.RoleReviewer)
@@ -103,7 +107,7 @@ func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Proje
 		}
 	}
 	for _, lane := range rest {
-		add(flow.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort, Actor: lane.Actor}, false)
+		add(flow.Lane{Harness: lane.Harness, Model: lane.Model, Effort: lane.Effort, Actor: lane.Actor}, false, false)
 	}
 	if isAnthropic(worker) && !seatOrder {
 		sort.SliceStable(alts, func(i, j int) bool { return !isAnthropic(alts[i]) && isAnthropic(alts[j]) })

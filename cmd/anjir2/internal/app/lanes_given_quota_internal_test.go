@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -39,10 +40,10 @@ func (q *quotaTable) Read(_ context.Context, lane config.Lane) (quota.Reading, b
 	return quota.Reading{Percent: p}, true, nil
 }
 
-// TestReviewerAltsDropZeroQuota: an alternative with no quota left is dropped
-// with one line, one whose read fails is kept with a warning, and a seat lane
-// with no quota left is dropped without an error.
-func TestReviewerAltsDropZeroQuota(t *testing.T) {
+// TestReviewerAltsKeepZeroQuota: an alternative with no quota left is kept in
+// its place with one line, for the reset may come before the review; so is a
+// seat lane, even when a second read of it would differ.
+func TestReviewerAltsKeepZeroQuota(t *testing.T) {
 	e := newSpecResolveEnv(t)
 	var stderr bytes.Buffer
 	q := newQuotaTable(map[string]int{"pi/m2": 0, "codex/m3": 50}, map[string]error{"omp/m4": errors.New("boom")})
@@ -57,7 +58,7 @@ func TestReviewerAltsDropZeroQuota(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reviewerAlts: %v", err)
 	}
-	want := []flow.Lane{{Harness: "codex", Model: "m3"}, {Harness: "omp", Model: "m4"}}
+	want := []flow.Lane{{Harness: "pi", Model: "m2"}, {Harness: "codex", Model: "m3"}, {Harness: "omp", Model: "m4"}}
 	if len(alts) != len(want) {
 		t.Fatalf("alts = %+v, want %+v", alts, want)
 	}
@@ -67,7 +68,7 @@ func TestReviewerAltsDropZeroQuota(t *testing.T) {
 		}
 	}
 	for _, line := range []string{
-		"quota: dropped reviewer alternative pi/m2: 0 percent left\n",
+		"quota: reviewer alternative pi/m2 has 0 percent left now; kept, and a review round that reaches it reads its quota again\n",
 		"warning: omp/m4: quota unreadable, launching anyway: boom\n",
 	} {
 		if !strings.Contains(stderr.String(), line) {
@@ -75,7 +76,8 @@ func TestReviewerAltsDropZeroQuota(t *testing.T) {
 		}
 	}
 
-	// A seat lane with no quota left is dropped with the same line, not an error.
+	// A seat lane with no quota left is kept with the same line. It goes last here:
+	// the writer is an Anthropic model.
 	stderr.Reset()
 	q.percent["claude/seat0"] = 0
 	e.p.Seats = map[string]config.SeatOverride{"code-reviewer": {Harness: "claude", Model: "seat0"}}
@@ -83,14 +85,34 @@ func TestReviewerAltsDropZeroQuota(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reviewerAlts with an empty seat lane: %v", err)
 	}
-	for _, alt := range alts {
-		if alt.Harness == "claude" && alt.Model == "seat0" {
-			t.Fatalf("alts = %+v, want the empty seat lane dropped", alts)
-		}
+	if len(alts) != 4 || alts[3] != (flow.Lane{Harness: "claude", Model: "seat0"}) {
+		t.Fatalf("alts = %+v, want the empty seat lane last", alts)
 	}
-	if want := "quota: dropped reviewer alternative claude/seat0: 0 percent left\n"; !strings.Contains(stderr.String(), want) {
+	if want := "quota: reviewer alternative claude/seat0 has 0 percent left now; kept, and a review round that reaches it reads its quota again\n"; !strings.Contains(stderr.String(), want) {
 		t.Errorf("stderr = %q, want %q", stderr.String(), want)
 	}
+
+	// The fill's 0 percent counts: a later read under the ask line, as a quota_cmd
+	// can give, does not drop the seat lane.
+	e.a = New(Opts{Stderr: &stderr, Quota: recoveringQuota{newQuotaTable(map[string]int{"claude/seat0": 0}, nil)}})
+	alts, err = e.a.reviewerAlts(context.Background(), e.l, e.p, worker, flow.Lane{Harness: "claude", Model: "rev"}, "code-reviewer")
+	if err != nil {
+		t.Fatalf("reviewerAlts with a recovering seat lane: %v", err)
+	}
+	if !slices.Contains(alts, flow.Lane{Harness: "claude", Model: "seat0"}) {
+		t.Fatalf("alts = %+v, want the seat lane kept", alts)
+	}
+}
+
+// recoveringQuota reads a lane as its table says once, and as 5 percent after.
+type recoveringQuota struct{ *quotaTable }
+
+func (q recoveringQuota) Read(ctx context.Context, lane config.Lane) (quota.Reading, bool, error) {
+	r, ok, err := q.quotaTable.Read(ctx, lane)
+	if q.reads[lane.Harness+"/"+lane.Model] > 1 {
+		r.Percent = 5
+	}
+	return r, ok, err
 }
 
 // TestBriefLaneZeroQuotaNoReviewer: a brief reviewer lane with no quota left
