@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -22,15 +21,12 @@ var (
 	opLine   = regexp.MustCompile(`^    (get|post|put|patch|delete):$`)
 )
 
-// openAPIFile returns api/openapi.yaml as text, found from this test file's
-// own path so the test works from any working directory.
+// openAPIFile returns api/openapi.yaml as text. go test runs this package's
+// tests from the package directory, so a path relative to it holds with and
+// without -trimpath.
 func openAPIFile(t *testing.T) string {
 	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller: no test file path")
-	}
-	path := filepath.Join(filepath.Dir(file), "..", "..", "..", "..", "api", "openapi.yaml")
+	path := filepath.Join("..", "..", "..", "..", "api", "openapi.yaml")
 	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read the contract: %v", err)
