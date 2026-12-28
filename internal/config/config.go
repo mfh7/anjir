@@ -80,6 +80,10 @@ type Project struct {
 	// must keep: below it anjir2 run refuses a task and the watchdog notices.
 	// Load sets 5 when the key is absent; an explicit 0 turns the guard off.
 	MinFreeDiskGB int `toml:"min_free_disk_gb,omitempty"`
+	// StoppedScratchDays is how many days a stopped task keeps its scratch
+	// folder before the watchdog removes it. Load sets 7 when the key is
+	// absent; 0 turns the age rule off.
+	StoppedScratchDays int `toml:"stopped_scratch_days,omitempty"`
 	// WorkerTimeoutMinutes bounds each wait for a worker report. Load sets 30
 	// when the key is absent.
 	WorkerTimeoutMinutes int `toml:"worker_timeout_minutes,omitempty"`
@@ -267,6 +271,9 @@ func load(repoRoot string, uk *unknownKeys) (Project, error) {
 		p.MinFreeDiskGB = 5
 	case p.MinFreeDiskGB < 0 || p.MinFreeDiskGB > 1000:
 		return p, fmt.Errorf("min_free_disk_gb must be between 0 and 1000, got %d", p.MinFreeDiskGB)
+	}
+	if err := checkStoppedScratchDays(&p, md); err != nil {
+		return p, err
 	}
 
 	// The manager wake threshold: an explicit 0 is a mistake, not "absent" and

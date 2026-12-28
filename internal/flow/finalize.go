@@ -71,7 +71,8 @@ func (d Deps) finalize(ctx context.Context, repo, id string, runs *runBook, dir,
 		errs = append(errs, outside(d.reapEnd(ctx, id, p)))
 	}
 	// The scratch folder stays: it is the agents' TMPDIR and holds what a
-	// continue needs. Done and close remove it.
+	// continue needs. Done and close remove it; the watchdog removes a stopped
+	// task's folder after stopped_scratch_days days (default 7).
 	return errors.Join(errs...)
 }
 

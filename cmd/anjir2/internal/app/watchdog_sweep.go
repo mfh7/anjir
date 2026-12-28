@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -36,8 +35,10 @@ type scratchSweeper struct {
 	emptyTrash func(string) error
 
 	queue    []string
+	ageQueue []string
 	listed   bool
 	lastList time.Time
+	ageDays  int
 
 	mu       sync.Mutex
 	deleting bool
@@ -55,6 +56,7 @@ func (a *App) scratchSweep(l *ledger.Ledger, repo string, p config.Project, dryR
 		reaper:     a.reaper(nil),
 		dryRun:     dryRun,
 		keepPanes:  p.KeepPanes,
+		ageDays:    p.StoppedScratchDays,
 		emptyTrash: scratch.EmptyTrash,
 		seenErrs:   map[string]bool{},
 		dryNoted:   map[string]bool{},
@@ -66,7 +68,7 @@ func (a *App) scratchSweep(l *ledger.Ledger, repo string, p config.Project, dryR
 func (s *scratchSweeper) Tick(ctx context.Context, now time.Time) error {
 	delErr := s.takeDeleteErrors()
 	var errs []error
-	if !s.listed || now.Sub(s.lastList) >= scratchSweepInterval {
+	if s.listingDue(now) {
 		s.startDelete()
 		listed, err := s.list()
 		if err != nil {
@@ -77,10 +79,8 @@ func (s *scratchSweeper) Tick(ctx context.Context, now time.Time) error {
 			s.addListed(listed)
 		}
 	}
-	if id, ok := s.nextTask(); ok {
-		if err := s.judge(ctx, id, now); err != nil {
-			errs = append(errs, err)
-		}
+	if err := s.step(ctx, now); err != nil {
+		errs = append(errs, err)
 	}
 	if delErr != nil {
 		errs = append(errs, delErr)
@@ -90,7 +90,8 @@ func (s *scratchSweeper) Tick(ctx context.Context, now time.Time) error {
 
 // list returns the tasks of this repository's ledger that have a scratch
 // folder to judge: done or closed with T-n or T-n.review, stopped with
-// T-n.review. A link counts as there.
+// T-n.review. With the age rule on it also queues every stopped task with
+// T-n. A link counts as there.
 func (s *scratchSweeper) list() ([]string, error) {
 	if err := scratch.CheckRoot(s.repo); err != nil {
 		return nil, err
@@ -112,6 +113,7 @@ func (s *scratchSweeper) list() ([]string, error) {
 			}
 		}
 	}
+	s.addAge(tasks)
 	return ids, nil
 }
 
@@ -120,31 +122,6 @@ func (s *scratchSweeper) list() ([]string, error) {
 func scratchExists(path string) bool {
 	_, err := os.Lstat(path)
 	return err == nil
-}
-
-// addListed appends new ids behind the tasks still waiting, without duplicates.
-func (s *scratchSweeper) addListed(ids []string) {
-	seen := make(map[string]bool, len(s.queue))
-	for _, id := range s.queue {
-		seen[id] = true
-	}
-	for _, id := range ids {
-		if seen[id] {
-			continue
-		}
-		seen[id] = true
-		s.queue = append(s.queue, id)
-	}
-}
-
-// nextTask removes and returns the first waiting task.
-func (s *scratchSweeper) nextTask() (string, bool) {
-	if len(s.queue) == 0 {
-		return "", false
-	}
-	id := s.queue[0]
-	s.queue = s.queue[1:]
-	return id, true
 }
 
 // sweepFolder is one candidate folder of a task, with what its walk found.
@@ -340,25 +317,6 @@ func anyRunRunning(runs []ledger.Run) bool {
 		}
 	}
 	return false
-}
-
-// noteDryRun writes the one dry-run event of a task and process, naming every
-// folder the sweep would move.
-func (s *scratchSweeper) noteDryRun(id, status string, folders []sweepFolder, taken []int) error {
-	if s.dryNoted[id] {
-		return nil
-	}
-	parts := make([]string, 0, len(taken))
-	for _, i := range taken {
-		f := folders[i]
-		parts = append(parts, fmt.Sprintf("%s (%s)", f.name, spaceText(f.size)))
-	}
-	line := fmt.Sprintf("scratch: would remove %s, left behind after the task was %s", strings.Join(parts, ", "), status)
-	if err := s.l.AddEvent(id, "watchdog", line); err != nil {
-		return err
-	}
-	s.dryNoted[id] = true
-	return nil
 }
 
 // startDelete starts one trash delete goroutine unless one is running. No

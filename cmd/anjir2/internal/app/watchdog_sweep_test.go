@@ -133,7 +133,7 @@ type sweepEnv struct {
 	sweep  *scratchSweeper
 }
 
-func newSweepEnv(t *testing.T, keepPanes, dryRun bool) *sweepEnv {
+func newSweepEnv(t *testing.T, keepPanes, dryRun bool, extra ...string) *sweepEnv {
 	t.Helper()
 	testenv.TempDir(t)
 	repo := t.TempDir()
@@ -143,6 +143,9 @@ func newSweepEnv(t *testing.T, keepPanes, dryRun bool) *sweepEnv {
 	content := "test_cmd = \"true\"\n"
 	if keepPanes {
 		content += "keep_panes = true\n"
+	}
+	for _, line := range extra {
+		content += line
 	}
 	if err := os.WriteFile(filepath.Join(repo, ".anjir2", "project.toml"), []byte(content), 0o644); err != nil {
 		t.Fatal(err)
