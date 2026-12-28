@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app/internal/lanekeys"
@@ -56,7 +57,7 @@ func failoverRefusal(p config.Project, r flow.Request, stopped, lane flow.Lane) 
 	if lane.Harness == stopped.Harness && lane.Model == stopped.Model {
 		return "the lane that stopped"
 	}
-	for _, rev := range append([]flow.Lane{r.Reviewer}, r.ReviewerAlts...) {
+	for _, rev := range slices.Concat([]flow.Lane{r.Reviewer}, r.ReviewerAlts, r.ReviewerBefore) {
 		if rev != (flow.Lane{}) && lanekeys.SameModel(lane, rev) {
 			return "the model of reviewer " + laneName(rev)
 		}

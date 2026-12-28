@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -364,5 +365,63 @@ func TestRepoReviewerMovesFromAccountBToA(t *testing.T) {
 	quotas["pi/kenari/deepseek-v4-1-flash-1214"], quotas["pi/kenari/glm-5-3-flash"] = 0, 0
 	if _, err := e.resolve(t); err == nil || !strings.Contains(err.Error(), "pi/kenari/glm-5-3-flash: 0 percent left") {
 		t.Errorf("writer with its lanes used up: %v, want the refusal that names both writer lanes", err)
+	}
+}
+
+// TestReviewerBefore: the request records the lanes the launch passed over for
+// their quota before it took the reviewer, in pick order, and none for a reviewer
+// a flag named.
+func TestReviewerBefore(t *testing.T) {
+	seat := func(o config.SeatOverride) map[string]config.SeatOverride {
+		return map[string]config.SeatOverride{"code-reviewer": o}
+	}
+	roster := []config.Lane{{Harness: "codex", Model: "r1", Effort: "low"}, {Harness: "omp", Model: "r2"}}
+	ann := []config.Actor{{Name: "ann", Model: "am", Workstations: []string{"codex", "omp"}}}
+	for _, tc := range []struct {
+		name     string
+		seats    map[string]config.SeatOverride
+		actors   []config.Actor
+		roster   []config.Lane
+		quotas   map[string]int
+		reviewer flow.Lane
+		tier     string // reviewed when empty
+		want     string
+		before   []string
+	}{
+		{name: "nothing passed over", roster: roster, quotas: map[string]int{"codex/r1": 80}, want: "codex/r1"},
+		{name: "the seat lane is empty", seats: seat(config.SeatOverride{Harness: "claude", Model: "s"}), roster: roster,
+			quotas: map[string]int{"claude/s": 0, "codex/r1": 80}, want: "codex/r1", before: []string{"claude/s"}},
+		{name: "the seat lane is under its ask line", seats: seat(config.SeatOverride{Harness: "claude", Model: "s"}), roster: roster,
+			quotas: map[string]int{"claude/s": 5, "codex/r1": 80}, want: "codex/r1", before: []string{"claude/s"}},
+		{name: "the seat lane and the first roster lane", seats: seat(config.SeatOverride{Harness: "claude", Model: "s"}), roster: roster,
+			quotas: map[string]int{"claude/s": 0, "codex/r1": 0, "omp/r2": 80}, want: "omp/r2", before: []string{"claude/s", "codex/r1"}},
+		{name: "the roster order", roster: roster, quotas: map[string]int{"codex/r1": 0, "omp/r2": 80}, want: "omp/r2", before: []string{"codex/r1"}},
+		{name: "the first workstation of an actor", seats: seat(config.SeatOverride{Actor: "ann"}), actors: ann,
+			quotas: map[string]int{"codex/am": 0, "omp/am": 80}, want: "omp/am", before: []string{"codex/am"}},
+		{name: "the writer's model", seats: seat(config.SeatOverride{Harness: "claude", Model: "m1"}), roster: roster,
+			quotas: map[string]int{"claude/m1": 0, "codex/r1": 80}, want: "codex/r1"},
+		{name: "a seat with only a model", seats: seat(config.SeatOverride{Model: "r1"}), roster: append([]config.Lane{{Harness: "claude", Model: "x"}}, append(roster, config.Lane{Harness: "omp", Model: "r1"})...),
+			quotas: map[string]int{"claude/x": 0, "codex/r1": 0, "omp/r2": 0, "omp/r1": 80}, want: "omp/r1", before: []string{"codex/r1"}},
+		{name: "a lane the spec writer's pick passed over", tier: flow.TierSpec, seats: map[string]config.SeatOverride{"spec-writer": {Harness: "claude", Model: "s0", Lanes: []config.SeatLane{{Harness: "omp", Model: "s1"}}}}, roster: roster,
+			quotas: map[string]int{"claude/s0": 0, "omp/s1": 80, "codex/r1": 80}, want: "codex/r1"},
+		{name: "a reviewer flag", roster: roster, quotas: map[string]int{"claude/named": 0, "codex/r1": 80},
+			reviewer: flow.Lane{Harness: "claude", Model: "named"}, want: "codex/r1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newSpecResolveEnv(t)
+			e.a = New(Opts{Stderr: io.Discard, Quota: newQuotaTable(tc.quotas, nil)})
+			e.p.Seats, e.p.Actors, e.p.Roster = tc.seats, tc.actors, tc.roster
+			e.req.Tier, e.req.Reviewer = cmp.Or(tc.tier, flow.TierReviewed), tc.reviewer
+			req, err := e.resolve(t)
+			if err != nil {
+				t.Fatalf("resolveRequest: %v", err)
+			}
+			if got := laneName(req.Reviewer); got != tc.want {
+				t.Errorf("reviewer = %s, want %s", got, tc.want)
+			}
+			if got := altNames(req.ReviewerBefore); !slices.Equal(got, tc.before) {
+				t.Errorf("ReviewerBefore = %v, want %v", got, tc.before)
+			}
+		})
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -108,6 +109,22 @@ func (a *App) reviewerAlts(ctx context.Context, l *ledger.Ledger, p config.Proje
 		sort.SliceStable(alts, func(i, j int) bool { return !isAnthropic(alts[i]) && isAnthropic(alts[j]) })
 	}
 	return alts, nil
+}
+
+// reviewerBefore is the lanes the launch passed over for their quota before it
+// took primary, in pick order: a later review round may go back to them. The
+// writer's model, a model the seat's list refuses and duplicates are left out.
+func (a *App) reviewerBefore(p config.Project, worker, primary flow.Lane, seat string) []flow.Lane {
+	var out []flow.Lane
+	seen := []string{laneID(primary)}
+	for _, lane := range a.passedLanes {
+		if slices.Contains(seen, laneID(lane)) || lanekeys.SameModel(worker, lane) || checkSeatModels(p, seat, lane) != nil {
+			continue
+		}
+		seen = append(seen, laneID(lane))
+		out = append(out, lane)
+	}
+	return out
 }
 
 // isAnthropic reports whether the lane runs an Anthropic model: the claude

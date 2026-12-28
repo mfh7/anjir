@@ -3,6 +3,7 @@ package flow
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/mfh7/anjir/v2/internal/ledger"
@@ -572,7 +573,8 @@ func requestLaneOf(stage string, r Request) Lane {
 // laneChanged names the lane change that stops a continue, since a lane
 // change needs a decision; a checkpoint without a lane is not compared. For a
 // reviewed or verified checkpoint the lane may be any one the changed-line
-// cap pick moved to, so the request's reviewer alternatives count as no change.
+// cap pick moved to or an earlier one the round went back to, so the request's
+// reviewer alternatives and ReviewerBefore count as no change.
 func laneChanged(cp checkpoint, r Request) string {
 	if cp.Harness == "" {
 		return ""
@@ -582,7 +584,7 @@ func laneChanged(cp checkpoint, r Request) string {
 		return ""
 	}
 	if cp.Stage == "reviewed" || cp.Stage == "verified" {
-		for _, alt := range r.ReviewerAlts {
+		for _, alt := range slices.Concat(r.ReviewerAlts, r.ReviewerBefore) {
 			if cp.Harness == alt.Harness && cp.Model == alt.Model {
 				return ""
 			}

@@ -148,7 +148,8 @@ func (a *App) continueQuota(repo string, l *ledger.Ledger, p config.Project, id 
 func roundHasAlternatives(stored flow.Request, next flow.ContinueNext) bool {
 	switch next {
 	case flow.NextReview:
-		return len(stored.ReviewerAlts) > 0
+		// A round with a cap waiver never goes back to an earlier lane.
+		return len(stored.ReviewerAlts) > 0 || len(stored.ReviewerBefore) > 0 && stored.ReviewerOverCap == ""
 	case flow.NextBrief:
 		return len(stored.BriefAlts) > 0
 	}
@@ -214,6 +215,7 @@ func (a *App) givenLane(ctx context.Context, l *ledger.Ledger, p config.Project,
 			return lane, false, nil
 		}
 	}
+	a.passedLanes = append(a.passedLanes, lane)
 	rest := make([]config.Lane, 0, len(candidates))
 	for _, c := range candidates {
 		if c.Harness == lane.Harness && c.Model == lane.Model {

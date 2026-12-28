@@ -247,15 +247,19 @@ func Open(ctx context.Context, in Input, d Deps) (err error) {
 	return nil
 }
 
-// checkWriterIndependence refuses a hand writer on the reviewer's model: the
+// checkWriterIndependence refuses a hand writer on the reviewer's model, or on
+// the model of an earlier lane the review may go back to: the
 // review of a reviewed task must stay independent of the writer.
 func checkWriterIndependence(in Input, d Deps) error {
 	if in.Stored == nil || in.Stored.Tier != flow.TierReviewed || d.SameModel == nil {
 		return nil
 	}
-	if d.SameModel(in.Lane, in.Stored.Reviewer) {
+	for _, rev := range append([]flow.Lane{in.Stored.Reviewer}, in.Stored.ReviewerBefore...) {
+		if !d.SameModel(in.Lane, rev) {
+			continue
+		}
 		return fmt.Errorf("seat open: seat %q runs %s, the same model as the task's reviewer %s; the hand writer would not be independent of the review",
-			in.Seat.Name, laneName(in.Lane), laneName(in.Stored.Reviewer))
+			in.Seat.Name, laneName(in.Lane), laneName(rev))
 	}
 	return nil
 }

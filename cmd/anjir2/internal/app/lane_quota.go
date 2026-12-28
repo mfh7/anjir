@@ -25,3 +25,16 @@ func (a *App) laneQuota(p config.Project) func(context.Context, flow.Lane) (int,
 		return reading.Percent, true
 	}
 }
+
+// laneReturn is laneQuota for a lane a review round may go back to: a lane
+// under its ask line stays left, so a return never asks a question.
+func (a *App) laneReturn(p config.Project) func(context.Context, flow.Lane) (int, bool) {
+	read := a.laneQuota(p)
+	if read == nil {
+		return nil
+	}
+	return func(ctx context.Context, l flow.Lane) (int, bool) {
+		percent, ok := read(ctx, l)
+		return percent, ok && percent >= a.askLine(p, l.Model)
+	}
+}

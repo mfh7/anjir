@@ -258,6 +258,21 @@ func TestStageQuotaReadsFresh(t *testing.T) {
 			t.Errorf("lane quota at %d used from %s = %d, %v; want %d, %v", c.used, c.source, percent, ok, c.percent, c.ok)
 		}
 	}
+
+	// A lane a review round may go back to must not be under its ask line of 10;
+	// an answer that opens the ask line still leaves a lane at 0 percent.
+	laneReturn := a.laneReturn(config.Project{})
+	for _, c := range []struct {
+		used    int
+		source  string
+		quotaOK int64
+		ok      bool
+	}{{90, "api", 0, true}, {91, "api", 0, false}, {91, "api", 7, true}, {100, "api", 7, false}, {40, "rollout", 0, false}} {
+		used, source, a.quotaOK = c.used, c.source, c.quotaOK
+		if percent, ok := laneReturn(ctx, lane); ok != c.ok || ok && percent != 100-c.used {
+			t.Errorf("lane return at %d used from %s with answer %d = %d, %v; want ok %v", c.used, c.source, c.quotaOK, percent, ok, c.ok)
+		}
+	}
 }
 
 // TestStageQuotaEmptyIsTheFlowError: the 0 percent stop wraps flow.ErrLaneEmpty

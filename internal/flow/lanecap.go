@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -167,13 +168,14 @@ func anyLaneOff(primary Lane, alts []Lane, off func(model string, now time.Time)
 }
 
 // actorOfLane returns the actor of the lane whose harness and model match:
-// the request's reviewer first, then its alternatives. "" when none matches,
+// the request's reviewer first, then its alternatives, then the lanes the
+// launch passed over. "" when none matches,
 // so an unknown lane records no actor, never another seat's actor.
 func actorOfLane(r Request, lane Lane) string {
 	if laneID(r.Reviewer) == laneID(lane) {
 		return r.ReviewerActor
 	}
-	for _, alt := range r.ReviewerAlts {
+	for _, alt := range slices.Concat(r.ReviewerAlts, r.ReviewerBefore) {
 		if laneID(alt) == laneID(lane) {
 			return alt.Actor
 		}

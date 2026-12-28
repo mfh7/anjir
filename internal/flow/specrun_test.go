@@ -285,6 +285,7 @@ prompt = "do wide"
 
 	req := specReq()
 	req.ReviewerAlts = []Lane{{Harness: "third", Model: "model-c", Actor: "Rin"}}
+	req.ReviewerBefore = []Lane{{Harness: "first", Model: "model-f"}}
 	req.ReviewerOverCap = "D-9"
 	if _, err := Run(context.Background(), e.deps, e.repo, e.project, req); err != nil {
 		t.Fatalf("Run: %v", err)
@@ -316,6 +317,9 @@ prompt = "do wide"
 	}
 	if len(narrow.ReviewerAlts) != 1 || narrow.ReviewerAlts[0] != req.ReviewerAlts[0] {
 		t.Fatalf("reviewer alts = %+v, want the parent's %+v", narrow.ReviewerAlts, req.ReviewerAlts)
+	}
+	if len(narrow.ReviewerBefore) != 1 || narrow.ReviewerBefore[0] != req.ReviewerBefore[0] {
+		t.Fatalf("earlier lanes = %+v, want the parent's %+v", narrow.ReviewerBefore, req.ReviewerBefore)
 	}
 	if narrow.ReviewerOverCap != "D-9" {
 		t.Fatalf("reviewer over cap = %q, want the parent's D-9", narrow.ReviewerOverCap)

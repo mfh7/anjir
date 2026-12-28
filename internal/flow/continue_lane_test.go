@@ -3,6 +3,7 @@ package flow
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -56,6 +57,11 @@ func dispatchLines(t *testing.T, l *ledger.Ledger, id string) []string {
 func TestContinueReviewerOverrideRewritesStoredLane(t *testing.T) {
 	e := newEnv(t)
 	id := seedTestedReviewed(t, &e)
+	seeded, _ := storedReq(t, e.led, id)
+	seeded.ReviewerBefore = []Lane{laneA}
+	if err := e.led.SetTaskRequest(id, mustJSON(t, seeded), filepath.Join(e.project.WorktreesDir, id)); err != nil {
+		t.Fatal(err)
+	}
 	e.herdr.onRun = routeRuns(e, e.workerReports("did the thing"), okVerdict)
 
 	if _, err := ContinueWith(context.Background(), e.deps, e.repo, e.project, id, false, ContinueOptions{Reviewer: laneOverride, Decision: "D-7"}); err != nil {
@@ -64,6 +70,9 @@ func TestContinueReviewerOverrideRewritesStoredLane(t *testing.T) {
 	wantStatus(t, e.led, id, "done")
 
 	stored, _ := storedReq(t, e.led, id)
+	if len(stored.ReviewerBefore) != 0 {
+		t.Fatalf("stored earlier lanes = %+v, want none after the reviewer change", stored.ReviewerBefore)
+	}
 	if stored.Reviewer != laneOverride || stored.BriefReviewer != (Lane{}) {
 		t.Fatalf("stored reviewer = %+v, brief reviewer = %+v; want %+v and the stored brief lane (none), never the reviewer's", stored.Reviewer, stored.BriefReviewer, laneOverride)
 	}

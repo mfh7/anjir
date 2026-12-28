@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -144,6 +145,7 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 		return req, err
 	}
 	rseat, _ := p.Seat(reviewerSeat)
+	a.passedLanes = nil
 	rl, err := a.seatCandidates(ctx, l, p, rseat, p.Role(config.RoleReviewer), "", req.Reviewer, lanekeys.OtherLanes(p.Roster, worker), &worker, now, rhome)
 	if err != nil {
 		return req, err
@@ -172,6 +174,9 @@ func (a *App) resolveRequest(ctx context.Context, l *ledger.Ledger, p config.Pro
 	}
 	if err := checkModelTime(p, reviewer, now); err != nil {
 		return req, err
+	}
+	if req.Reviewer.Harness == "" && req.Reviewer.Model == "" {
+		req.ReviewerBefore = a.reviewerBefore(p, worker, reviewer, reviewerSeat)
 	}
 	req.Reviewer = reviewer
 	req.ReviewerActor = reviewerActor
@@ -306,6 +311,11 @@ func (a *App) fillLane(ctx context.Context, l *ledger.Ledger, p config.Project, 
 	picked, err := a.pickLane(ctx, l, p, candidates, claudeHome)
 	if err != nil {
 		return lane, err
+	}
+	if lane.Model != "" {
+		// The seat's model replaces a candidate's, so a candidate on another model
+		// was judged on a quota this seat's lane does not use.
+		a.passedLanes = slices.DeleteFunc(a.passedLanes, func(l flow.Lane) bool { return l.Model != lane.Model })
 	}
 	lane.Harness = picked.Harness
 	if lane.Model == "" {
@@ -491,6 +501,12 @@ func (a *App) pickLane(ctx context.Context, l *ledger.Ledger, p config.Project, 
 	}
 	for _, w := range warnings {
 		fmt.Fprintf(a.stderr(), "warning: %s\n", w)
+	}
+	for _, l := range lanes {
+		if err == nil && l == lane {
+			break
+		}
+		a.passedLanes = append(a.passedLanes, flow.Lane{Harness: l.Harness, Model: l.Model, Effort: l.Effort, Actor: l.Actor})
 	}
 	return lane, err
 }

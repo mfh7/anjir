@@ -168,6 +168,9 @@ type App struct {
 	// launchLanes are the lines of the lanes this launch replaced, in pick
 	// order, which the request records as the task's dispatch events.
 	launchLanes []string
+	// passedLanes are the lanes the current fill passed over for their quota, in
+	// pick order; resolveRequest empties it before it fills the reviewer.
+	passedLanes []flow.Lane
 	// quotaOK is the decision that lets the run in flight go under its ask
 	// line; 0 means none.
 	quotaOK int64

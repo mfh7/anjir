@@ -73,6 +73,8 @@ func TestQuotaAskZeroNeverAsks(t *testing.T) {
 			refused bool
 		}{
 			{"review", flow.Request{ReviewerAlts: alts}, flow.NextReview, false},
+			{"review with an earlier lane", flow.Request{ReviewerBefore: alts}, flow.NextReview, false},
+			{"review with an earlier lane and a cap waiver", flow.Request{ReviewerBefore: alts, ReviewerOverCap: "D-9"}, flow.NextReview, true},
 			{"brief", flow.Request{BriefAlts: alts}, flow.NextBrief, false},
 			{"brief without its own alternatives", flow.Request{ReviewerAlts: alts}, flow.NextBrief, true},
 			{"verification", flow.Request{ReviewerAlts: alts, BriefAlts: alts}, flow.NextVerify, true},

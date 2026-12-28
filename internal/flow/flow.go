@@ -120,6 +120,10 @@ type Deps struct {
 	// lane's remaining percent was read and is above zero. Nil means no read: a
 	// stored provider block then holds for its TTL.
 	LaneQuota func(ctx context.Context, l Lane) (percent int, ok bool)
+	// LaneReturn is a fresh quota read of a lane a review round may go back to:
+	// ok is true only when the lane has quota left and is not under its ask line.
+	// Nil means no return.
+	LaneReturn func(ctx context.Context, l Lane) (percent int, ok bool)
 	// StageQuota judges a reviewer round's lane before the round starts; an
 	// error stops the task outside, before any pane or run. Nil means no check.
 	StageQuota func(ctx context.Context, id, stage string, lane Lane) error
@@ -183,6 +187,10 @@ type Request struct {
 	// changed-line cap pick at a review round's start takes the first one
 	// whose model is under its cap. Empty means no alternative.
 	ReviewerAlts []Lane
+	// ReviewerBefore are the lanes the launch passed over for their quota before
+	// it took Reviewer, in pick order: a later review round goes back to them
+	// when they have quota again. Empty for a named reviewer.
+	ReviewerBefore []Lane
 	// ReviewerOverCap names the decision that keeps the primary reviewer lane
 	// whatever its cap (--reviewer-over-cap); empty means no waiver.
 	ReviewerOverCap string

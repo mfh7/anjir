@@ -351,19 +351,27 @@ func TestSeatOpenWriterAcceptsDirtyWorktree(t *testing.T) {
 }
 
 // TestSeatOpenWriterRefusesReviewerModel: a hand writer on the reviewer's model
-// is not independent and is refused.
+// is not independent and is refused, also when the review may only go back to
+// that model.
 func TestSeatOpenWriterRefusesReviewerModel(t *testing.T) {
-	testenv.TempDir(t)
-	l, task := handTask(t, 1, "stopped")
-	f := &fakeHerdr{}
-	in := writerInput(task, t.TempDir(), promptFile(t, "write\n"))
-	in.Stored = &flow.Request{Seat: "code-writer", Tier: flow.TierReviewed, Reviewer: config.Lane{Harness: "fake", Model: "m1"}}
-	err := Open(context.Background(), in, handDeps(l, f, io.Discard))
-	if err == nil || !strings.Contains(err.Error(), "same model") {
-		t.Fatalf("error = %v, want the same-model refusal", err)
-	}
-	if f.cwd != "" {
-		t.Error("a refused writer created a pane")
+	same, other := config.Lane{Harness: "fake", Model: "m1"}, config.Lane{Harness: "fake", Model: "m9"}
+	for _, stored := range []flow.Request{
+		{Reviewer: same},
+		{Reviewer: other, ReviewerBefore: []flow.Lane{same}},
+	} {
+		testenv.TempDir(t)
+		l, task := handTask(t, 1, "stopped")
+		f := &fakeHerdr{}
+		in := writerInput(task, t.TempDir(), promptFile(t, "write\n"))
+		stored.Seat, stored.Tier = "code-writer", flow.TierReviewed
+		in.Stored = &stored
+		err := Open(context.Background(), in, handDeps(l, f, io.Discard))
+		if err == nil || !strings.Contains(err.Error(), "the same model as the task's reviewer fake/m1") {
+			t.Fatalf("error = %v, want the same-model refusal", err)
+		}
+		if f.cwd != "" {
+			t.Error("a refused writer created a pane")
+		}
 	}
 }
 

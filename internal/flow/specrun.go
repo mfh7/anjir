@@ -207,6 +207,7 @@ func childRequest(parentID string, parent Request, p config.Project, spec string
 		Tier:              tier,
 		Reviewer:          parent.Reviewer,
 		ReviewerAlts:      parent.ReviewerAlts,
+		ReviewerBefore:    parent.ReviewerBefore,
 		ReviewerOverCap:   parent.ReviewerOverCap,
 		BriefReviewer:     parent.BriefReviewer,
 		BriefAlts:         parent.BriefAlts,

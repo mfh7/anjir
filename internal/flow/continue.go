@@ -427,6 +427,7 @@ func applyReviewerLane(r *Request, lane Lane, alts []Lane, named, decision strin
 		r.Reviewer = lane
 		r.ReviewerActor = lane.Actor
 		r.ReviewerAlts = alts
+		r.ReviewerBefore = nil
 	} else {
 		r.BriefReviewer = lane
 		r.Reviewer = Lane{}
@@ -663,6 +664,9 @@ func (t *taskState) continueStages(ctx context.Context, d Deps, plan ContinuePla
 	}
 	if t.req.tier() != TierReviewed {
 		return nil
+	}
+	if err := t.returnReviewLane(ctx, d); err != nil {
+		return err
 	}
 	if err := t.pickReviewLane(ctx, d); err != nil {
 		return err

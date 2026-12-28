@@ -23,7 +23,7 @@ func TestFailoverPick(t *testing.T) {
 	if err := l.SetSetting("seat.code-writer.claude-home", "/profiles/w"); err != nil {
 		t.Fatal(err)
 	}
-	r := flow.Request{Reviewer: flow.Lane{Harness: "codex", Model: "rev"}, ReviewerAlts: []flow.Lane{{Harness: "pi", Model: "alt"}}}
+	r := flow.Request{Reviewer: flow.Lane{Harness: "codex", Model: "rev"}, ReviewerAlts: []flow.Lane{{Harness: "pi", Model: "alt"}}, ReviewerBefore: []flow.Lane{{Harness: "pi", Model: "early"}}}
 	stopped := flow.Lane{Harness: "pi", Model: "old"}
 	fake := &homeTable{quotaTable: newQuotaTable(
 		map[string]int{"pi/zero": 0, "pi/low": 9, "pi/line": 10, "claude/good": 80},
@@ -47,6 +47,7 @@ func TestFailoverPick(t *testing.T) {
 		{"the stopped model on another harness", []string{"claude/old"}, "claude/old", nil},
 		{"the reviewer's model", []string{"pi/rev", "claude/good"}, "claude/good", []string{"the model of reviewer codex/rev"}},
 		{"an alternative reviewer's model", []string{"claude/alt", "claude/good"}, "claude/good", []string{"the model of reviewer pi/alt"}},
+		{"an earlier reviewer's model", []string{"claude/early", "claude/good"}, "claude/good", []string{"the model of reviewer pi/early"}},
 		{"an unknown harness", []string{"nope/x", "claude/good"}, "claude/good", []string{"harness nope is unknown"}},
 		{"a harness not installed", []string{"codex/x", "claude/good"}, "claude/good", []string{"harness codex is not installed"}},
 		{"not during", []string{"pi/off", "claude/good"}, "claude/good", []string{"not during " + window}},
