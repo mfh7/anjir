@@ -301,3 +301,14 @@ func TestResumeRefusesBriefReviewRun(t *testing.T) {
 		t.Fatalf("reason = %q, want it to name the brief reviewer run", plan.Reason)
 	}
 }
+
+// TestBriefPromptAcceptsAnOldLaunchPath: an old path in a Launch line is no gap (GitHub #72).
+func TestBriefPromptAcceptsAnOldLaunchPath(t *testing.T) {
+	const want = "a path to a brief file in its Launch section that names another or an earlier copy is not a gap."
+	const marker = "the brief under review"
+	got := briefPromptWithRules("", "", "", marker, agentPrompt{exe: "anjir2", id: "T-1", dir: t.TempDir()}, nil)
+	rule, brief := strings.Index(got, want), strings.Index(got, marker)
+	if strings.Count(got, want) != 1 || brief < 0 || rule < brief {
+		t.Fatalf("the brief prompt names the Launch path rule at %d, want it once and after the brief (%d):\n%s", rule, brief, got)
+	}
+}

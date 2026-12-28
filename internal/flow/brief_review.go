@@ -221,6 +221,8 @@ the brief:
 
 a question whose answer would change the code, the tests or the scope is blocking when the brief leaves it open. a question the brief answers, or that does not apply to this work, is not a gap: say which line of the brief answers it.
 
+the text above is the brief this task runs with, whatever file it was launched from. a path to a brief file in its Launch section that names another or an earlier copy is not a gap.
+
 %s
 
 %s
