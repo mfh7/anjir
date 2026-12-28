@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/mfh7/anjir/v2/cmd/anjir2/internal/app"
+	"github.com/mfh7/anjir/v2/internal/quota"
 )
 
 // executeBoth runs one command line and returns the code, stdout and stderr.
@@ -230,5 +231,58 @@ func TestLaunchCommandsSetBuiltinQuota(t *testing.T) {
 	}
 	if c.opts.BuiltinQuota == nil {
 		t.Error("continue: BuiltinQuota is nil")
+	}
+}
+
+// TestQuotaWarnsNoTable: inside a repository, quota --machine warns once per
+// distinct provider of the roster and seat lanes that has no quota table, in
+// first-met order, and says nothing about an unknown project key; outside one
+// it warns about no provider, and stdout and the exit code are the same.
+func TestQuotaWarnsNoTable(t *testing.T) {
+	quotaHome(t, "[provider.qwen]\nlane = \"qwen\"\ncmd = \"false\"\n")
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	outsideCode, outsideOut, outsideErr := executeBoth(t, "quota", "--machine")
+	if outsideErr != "" {
+		t.Fatalf("outside: stderr %q, want none", outsideErr)
+	}
+
+	repo := initRepo(t)
+	project := `test_cmd = "true"
+
+[[roster]]
+harness = "pi"
+model = "qwencloud/a"
+
+[[roster]]
+harness = "pi"
+model = "qwencloud/b"
+
+[[roster]]
+harness = "pi"
+model = "kenari/c"
+
+[seats.code-writer]
+models = ["qwencloud/a", "seatonly/m", "opus"]
+no_such_key = 1
+`
+	if err := os.MkdirAll(filepath.Join(repo, ".anjir2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".anjir2", "project.toml"), []byte(project), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(repo)
+	code, out, errOut := executeBoth(t, "quota", "--machine")
+	path := quota.SettingsPath(home)
+	wantErr := "warning: no quota table for provider qwencloud: looked for [provider.qwencloud] in " + path + " and the built-in tables\n" +
+		"warning: no quota table for provider seatonly: looked for [provider.seatonly] in " + path + " and the built-in tables\n"
+	if errOut != wantErr {
+		t.Errorf("inside: stderr %q, want %q", errOut, wantErr)
+	}
+	if code != outsideCode || out != outsideOut {
+		t.Errorf("inside: code %d stdout %q, want outside's code %d stdout %q", code, out, outsideCode, outsideOut)
 	}
 }

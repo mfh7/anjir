@@ -124,3 +124,56 @@ tokn = "x"
 		t.Fatalf("syntax error: got %v, want an error naming %s", err, path)
 	}
 }
+
+// TestSettingsHasReader: the override command reads every name; without it the
+// provider table gives its names, the built-in tables apply when the file is
+// absent, and a table the load left out with a warning does not count.
+func TestSettingsHasReader(t *testing.T) {
+	missing, _, err := LoadSettings(t.TempDir())
+	if err != nil {
+		t.Fatalf("LoadSettings missing: %v", err)
+	}
+	for _, provider := range []string{"anthropic", "openai", "kenari", "zai"} {
+		if !missing.HasReader(provider) {
+			t.Errorf("no file: HasReader(%q) = false, want true", provider)
+		}
+	}
+	if missing.HasReader("qwencloud") {
+		t.Error("no file: HasReader(qwencloud) = true, want false")
+	}
+
+	home := t.TempDir()
+	writeQuotaFile(t, home, "[provider.qwen]\nlane = \"qwen\"\ncmd = \"false\"\n")
+	withQwen, warnings, err := LoadSettings(home)
+	if err != nil || len(warnings) != 0 {
+		t.Fatalf("with qwen: warnings %v, err %v, want none", warnings, err)
+	}
+	if !withQwen.HasReader("qwen") {
+		t.Error("with qwen: HasReader(qwen) = false, want true")
+	}
+	if withQwen.HasReader("qwencloud") {
+		t.Error("with qwen: HasReader(qwencloud) = true, want false")
+	}
+
+	bad := t.TempDir()
+	writeQuotaFile(t, bad, "[provider.qwen]\nlane = \"BAD!\"\n")
+	leftOut, warnings, err := LoadSettings(bad)
+	if err != nil || len(warnings) == 0 {
+		t.Fatalf("with bad table: warnings %v, err %v, want a warning", warnings, err)
+	}
+	if leftOut.HasReader("qwen") {
+		t.Error("a table left out with a warning counts as a reader")
+	}
+
+	cmd := t.TempDir()
+	writeQuotaFile(t, cmd, "cmd = \"false\"\n")
+	override, warnings, err := LoadSettings(cmd)
+	if err != nil || len(warnings) != 0 {
+		t.Fatalf("with cmd: warnings %v, err %v, want none", warnings, err)
+	}
+	for _, provider := range []string{"qwencloud", "qwen", "any-name", "anthropic"} {
+		if !override.HasReader(provider) {
+			t.Errorf("with cmd: HasReader(%q) = false, want true", provider)
+		}
+	}
+}

@@ -414,6 +414,70 @@ func TestProviderRowText(t *testing.T) {
 	}
 }
 
+// TestProviderNoQuotaTable: a lane whose models all have no quota table and
+// no quota lines reads "no quota table"; a lane with a line shows its line; a
+// lane with any unmarked model keeps "usage not read"; block and in-use text
+// keep their places around it.
+func TestProviderNoQuotaTable(t *testing.T) {
+	now := wideNow()
+	line := []quota.Line{{Lane: "qwencloud", Account: "a", Window: "5h", UsedPct: 27, HasUsedPct: true}}
+	cases := []struct {
+		name  string
+		ps    []board.Provider
+		usage []quota.Line
+		want  string
+	}{
+		{
+			"marked lane without lines",
+			[]board.Provider{{Model: "qwencloud/m", Lane: "qwencloud", NoTable: true}},
+			nil,
+			"no quota table",
+		},
+		{
+			"blocked and in use keep their places",
+			[]board.Provider{{
+				Model: "qwencloud/m", Lane: "qwencloud", NoTable: true,
+				Blocked: true, Since: providersTime(22, 5, 17), Label: "1308",
+				InUse: []string{"T-9"}, Cap: 600,
+			}},
+			nil,
+			"blocked since 05:17 · 1308 · no quota table · in use by T-9 · cap 600 lines",
+		},
+		{
+			"marked model whose lane has a line",
+			[]board.Provider{{Model: "qwencloud/m", Lane: "qwencloud", NoTable: true}},
+			line,
+			"27% 5h",
+		},
+		{
+			"unmarked lane",
+			[]board.Provider{{Model: "qwencloud/m", Lane: "qwencloud"}},
+			nil,
+			"usage not read",
+		},
+		{
+			"marked and unmarked model of one lane",
+			[]board.Provider{
+				{Model: "qwencloud/m", Lane: "qwencloud", NoTable: true},
+				{Model: "qwencloud/n", Lane: "qwencloud"},
+			},
+			nil,
+			"usage not read",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rows := providerRows(tc.ps, tc.usage, now)
+			if len(rows) != 1 {
+				t.Fatalf("the rows are %d, want one", len(rows))
+			}
+			if got := plainText(rows[0].state); got != tc.want {
+				t.Errorf("state is %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestProviderUsageText: a lane's usage in the forms anjir2 quota reads:
 // whole percent rounded down, used/limit, and two blocked models with no
 // label. A lane with two accounts is TestProviderAccountRows'.

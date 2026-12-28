@@ -2,6 +2,9 @@ package board
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -188,4 +191,162 @@ func TestUsageCacheWaitIsBounded(t *testing.T) {
 	if got := c.get(t0); len(got) != 1 {
 		t.Fatalf("get after the read ended = %+v, want the reader's line", got)
 	}
+}
+
+// noTableLedger is one task with a done run of qwencloud/m, kenari/m and opus
+// today, so the board has three providers.
+func noTableLedger() map[string][]ledger.Run {
+	return map[string][]ledger.Run{"T-1": {
+		provRun(1, "T-1", "code-writer", "pi", "qwencloud/m", "done", "2026-11-21T22:35:00Z", "2026-11-21T22:36:00Z", ""),
+		provRun(2, "T-1", "code-writer", "pi", "kenari/m", "done", "2026-11-21T22:35:00Z", "2026-11-21T22:36:00Z", ""),
+		provRun(3, "T-1", "code-reviewer", "claude", "opus", "done", "2026-11-21T22:35:00Z", "2026-11-21T22:36:00Z", ""),
+	}}
+}
+
+// noTableHome gives the test temp HOME, USERPROFILE and CLAUDE_CONFIG_DIR and
+// writes toml as ~/.anjir2/quota.toml when it is not empty.
+func noTableHome(t *testing.T, toml string) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	if toml == "" {
+		return
+	}
+	dir := filepath.Join(home, ".anjir2")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "quota.toml"), []byte(toml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// markedModels lists the models of the snapshot that carry NoTable.
+func markedModels(s Snapshot) []string {
+	var out []string
+	for _, p := range s.Providers {
+		if p.NoTable {
+			out = append(out, p.Model)
+		}
+	}
+	return out
+}
+
+// settingUsage is a gated reader whose read also returns settings.
+type settingUsage struct {
+	reads    chan struct{}
+	gate     chan struct{}
+	lines    []quota.Line
+	settings quota.Settings
+	ok       bool
+}
+
+func (f *settingUsage) Usage(context.Context) []quota.Line { return f.lines }
+
+func (f *settingUsage) usageAndSettings(context.Context) ([]quota.Line, quota.Settings, bool) {
+	f.reads <- struct{}{}
+	if f.gate != nil {
+		<-f.gate
+	}
+	return f.lines, f.settings, f.ok
+}
+
+// TestBuildMarksNoQuotaTable: the board marks a model whose provider has no
+// quota reader, from the settings of the same read as its lines. A missing
+// file still has the built-in readers; a wrongly named table does not cover
+// qwencloud; a table for qwencloud, an unparseable file, a reader without
+// settings and a read that has not finished mark nothing. A second read that
+// runs keeps the lines and settings of the first until it ends.
+func TestBuildMarksNoQuotaTable(t *testing.T) {
+	runs := noTableLedger()
+	tasks := []ledger.Task{task("T-1", "working", "")}
+	for _, tc := range []struct {
+		name string
+		toml string
+		want []string
+	}{
+		{"no quota.toml", "", []string{"qwencloud/m"}},
+		{"wrongly named table", "[provider.qwen]\nlane = \"qwen\"\ncmd = \"false\"\n", []string{"qwencloud/m"}},
+		{"provider table", "[provider.qwencloud]\nlane = \"qwencloud\"\ncmd = \"false\"\n", nil},
+		{"unparseable file", "[provider.qwen", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			noTableHome(t, tc.toml)
+			s := buildWith("/r", tasks, runs, nil, nil, Options{Now: mainNow, Usage: NewUsageCache(HomeUsage{}, true)})
+			if got := markedModels(s); !slices.Equal(got, tc.want) {
+				t.Errorf("marked models = %v, want %v", got, tc.want)
+			}
+		})
+	}
+
+	t.Run("reader without settings", func(t *testing.T) {
+		f := newFakeUsage(false)
+		s := buildWith("/r", tasks, runs, nil, nil, Options{Now: mainNow, Usage: NewUsageCache(f, true)})
+		if got := markedModels(s); len(got) != 0 {
+			t.Errorf("marked models = %v, want none", got)
+		}
+	})
+
+	t.Run("gated reader with settings", func(t *testing.T) {
+		f := &settingUsage{
+			reads: make(chan struct{}, 4),
+			gate:  make(chan struct{}),
+			lines: []quota.Line{{Lane: "first"}},
+			ok:    true,
+		}
+		c := NewUsageCache(f, false)
+		s := buildWith("/r", tasks, runs, nil, nil, Options{Now: mainNow, Usage: c})
+		<-f.reads
+		if got := markedModels(s); len(got) != 0 || len(s.Usage) != 0 {
+			t.Fatalf("during first read: marks %v, usage %v, want none", got, s.Usage)
+		}
+		f.gate <- struct{}{}
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			s = buildWith("/r", tasks, runs, nil, nil, Options{Now: mainNow, Usage: c})
+			if len(s.Usage) > 0 {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the first read's lines never showed")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if got := markedModels(s); !slices.Equal(got, []string{"qwencloud/m"}) {
+			t.Errorf("after first read: marked models = %v, want [qwencloud/m]", got)
+		}
+		if s.Usage[0].Lane != "first" {
+			t.Errorf("after first read: usage = %v, want the first lines", s.Usage)
+		}
+
+		f.gate = make(chan struct{})
+		f.lines = []quota.Line{{Lane: "second"}}
+		f.settings = quota.Settings{Cmd: "x"}
+		later := mainNow.Add(5 * time.Minute)
+		s = buildWith("/r", tasks, runs, nil, nil, Options{Now: later, Usage: c})
+		<-f.reads
+		if got := markedModels(s); !slices.Equal(got, []string{"qwencloud/m"}) {
+			t.Errorf("during second read: marked models = %v, want [qwencloud/m]", got)
+		}
+		if len(s.Usage) != 1 || s.Usage[0].Lane != "first" {
+			t.Errorf("during second read: usage = %v, want the first lines", s.Usage)
+		}
+		f.gate <- struct{}{}
+		deadline = time.Now().Add(5 * time.Second)
+		for {
+			s = buildWith("/r", tasks, runs, nil, nil, Options{Now: later, Usage: c})
+			if len(s.Usage) > 0 && s.Usage[0].Lane == "second" {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the second read's lines never showed")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if got := markedModels(s); len(got) != 0 {
+			t.Errorf("after second read: marked models = %v, want none", got)
+		}
+	})
 }

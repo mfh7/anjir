@@ -28,6 +28,10 @@ type Provider struct {
 	// Cap is max_changed_lines of the model's [models] table; 0 means no cap,
 	// either no table at all or a table without the key.
 	Cap int
+	// NoTable is true when the model names a provider and the settings of the
+	// usage read have no quota reader for it; a model with no "/" is never
+	// marked.
+	NoTable bool
 	// Blocked is true while a block of the model is at or after the end of the
 	// model's newest done run (or while it has a block and no done run). A block
 	// also stops counting once a stored quota reading of the model's machine
@@ -173,6 +177,18 @@ func providerOf(model string, runs map[string][]ledger.Run, blocks []block, usag
 func capProviders(providers []Provider, models map[string]config.ModelOverride) {
 	for i := range providers {
 		providers[i].Cap = models[providers[i].Model].MaxChangedLines
+	}
+}
+
+// markNoTable sets NoTable on every provider whose model names a provider the
+// settings have no reader for. A model with no "/" names no provider and is
+// never marked.
+func markNoTable(providers []Provider, s quota.Settings) {
+	for i := range providers {
+		provider := quota.Provider(config.Lane{Model: providers[i].Model})
+		if provider != "" && !s.HasReader(provider) {
+			providers[i].NoTable = true
+		}
 	}
 }
 

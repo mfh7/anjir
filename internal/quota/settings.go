@@ -65,6 +65,26 @@ func SettingsPath(home string) string {
 	return filepath.Join(home, ".anjir2", "quota.toml")
 }
 
+// HasReader reports whether the settings have a quota reader for provider: the
+// override command reads every lane, else the provider is in the provider
+// table, or in the built-in tables when the file is absent. A table the load
+// left out with a warning is not in the table and does not count.
+func (s Settings) HasReader(provider string) bool {
+	if strings.TrimSpace(s.Cmd) != "" {
+		return true
+	}
+	if s.Providers != nil {
+		_, ok := s.Providers[provider]
+		return ok
+	}
+	defaults, err := provtable.Defaults()
+	if err != nil {
+		return false
+	}
+	_, ok := defaults[provider]
+	return ok
+}
+
 // LoadSettings reads the per-user quota file for home. A missing file gives an
 // empty Settings and no warning. A TOML syntax error names the path. An unknown
 // key is a warning, not an error: a broken per-user file must not block a

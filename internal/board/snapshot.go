@@ -315,11 +315,18 @@ func buildWith(repo string, tasks []ledger.Task, runs map[string][]ledger.Run, e
 	snap.LandedToday = landedToday(events, now)
 	snap.History = allLandings(tasks, events)
 	snap.Landed = snap.History[:min(len(snap.History), landedLimit)]
+	var (
+		settings   quota.Settings
+		settingsOK bool
+	)
 	if opts.Usage != nil && hasUsedModels(runs, now) {
-		snap.Usage = opts.Usage.get(now)
+		snap.Usage, settings, settingsOK = opts.Usage.result(now)
 	}
 	snap.Providers = providersOf(runs, events, snap.Usage, now)
 	capProviders(snap.Providers, opts.Models)
+	if settingsOK {
+		markNoTable(snap.Providers, settings)
+	}
 	snap.OffHours = offHoursOf(opts.Models)
 
 	// Build the team from the ledger (always), plus the probe for the manager and architect states

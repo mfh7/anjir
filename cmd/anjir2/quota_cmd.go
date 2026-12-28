@@ -50,7 +50,11 @@ func cmdQuota(ctx context.Context, args []string) error {
 		fmt.Fprintln(os.Stderr, err)
 		return exitCodeError{2}
 	}
-	lines, warnings, err := app.New(app.Opts{}).QuotaMachine(ctx, sections)
+	root, err := repoRoot()
+	if err != nil {
+		root = ""
+	}
+	lines, warnings, err := app.New(app.Opts{}).QuotaMachine(ctx, sections, root)
 	for _, w := range warnings {
 		fmt.Fprintf(os.Stderr, "warning: %s\n", w)
 	}

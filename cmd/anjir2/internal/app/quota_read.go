@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"sync"
 
 	"github.com/mfh7/anjir/v2/internal/config"
@@ -112,9 +114,11 @@ func (brokenSettings) Read(context.Context, config.Lane) (quota.Reading, bool, e
 
 // QuotaMachine reads the machine lanes of sections (nil: every lane, see
 // quota.ParseSections) through the built-in readers and returns the lines and
-// the warnings about ~/.anjir2/quota.toml. It needs no repository. It fails
-// only for the home directory or a quota.toml that does not decode.
-func (a *App) QuotaMachine(ctx context.Context, sections []string) ([]quota.Line, []string, error) {
+// the warnings about ~/.anjir2/quota.toml. It needs no repository: with a
+// repository root it also warns, once per provider first met, of the project's
+// roster and seat lanes that have no quota table. It fails only for the home
+// directory or a quota.toml that does not decode.
+func (a *App) QuotaMachine(ctx context.Context, sections []string, root string) ([]quota.Line, []string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil, nil, fmt.Errorf("quota: home directory: %w", err)
@@ -123,5 +127,41 @@ func (a *App) QuotaMachine(ctx context.Context, sections []string) ([]quota.Line
 	if err != nil {
 		return nil, warnings, err
 	}
+	if root != "" {
+		if p, _, err := config.LoadForRead(root); err == nil {
+			warnings = append(warnings, noTableWarnings(p, s, home)...)
+		}
+	}
 	return quota.NewBuiltin(home, s).MachineSections(ctx, sections), warnings, nil
+}
+
+// noTableWarnings names each distinct provider of the project's roster and
+// seat lanes that the settings have no reader for, in first-met order.
+func noTableWarnings(p config.Project, s quota.Settings, home string) []string {
+	var warnings []string
+	seen := make(map[string]bool)
+	add := func(harness, model string) {
+		provider := quota.Provider(config.Lane{Harness: harness, Model: model})
+		if provider == "" || seen[provider] || s.HasReader(provider) {
+			return
+		}
+		seen[provider] = true
+		warnings = append(warnings, fmt.Sprintf("no quota table for provider %s: looked for [provider.%s] in %s and the built-in tables", provider, provider, quota.SettingsPath(home)))
+	}
+	for _, lane := range p.Roster {
+		add(lane.Harness, lane.Model)
+	}
+	for _, name := range slices.Sorted(maps.Keys(p.Seats)) {
+		seat := p.Seats[name]
+		for _, lane := range seat.Lanes {
+			add(lane.Harness, lane.Model)
+		}
+		for _, lane := range seat.Failover {
+			add(lane.Harness, lane.Model)
+		}
+		for _, model := range seat.Models {
+			add("", model)
+		}
+	}
+	return warnings
 }

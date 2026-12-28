@@ -382,7 +382,8 @@ func laneGroups(ps []board.Provider) []providerGroup {
 // laneState is a row's state: when the lane's first block started (with the
 // label only when one model is blocked), first so that a cut row never hides a
 // block, then the lane's usage, then the tasks that run the lane now and, when
-// one capped model runs, its cap.
+// one capped model runs, its cap. A lane with no lines whose every model has
+// no quota table reads "no quota table" instead of "usage not read".
 func laneState(g providerGroup, usage []quota.Line, widths map[string]int, now time.Time) []part {
 	var state []part
 	if b, n := firstBlock(g.models); n > 0 {
@@ -392,8 +393,21 @@ func laneState(g providerGroup, usage []quota.Line, widths map[string]int, now t
 		}
 		state = append(blockedProviderState(b, now), part{" · ", dim})
 	}
-	state = append(state, usageParts(laneLines(g.name, usage), widths)...)
+	lines := laneLines(g.name, usage)
+	if len(lines) == 0 && allNoTable(g.models) {
+		state = append(state, part{"no quota table", dim})
+	} else {
+		state = append(state, usageParts(lines, widths)...)
+	}
 	return append(state, inUseParts(g.models)...)
+}
+
+// allNoTable reports whether every model of the group has NoTable.
+func allNoTable(ps []board.Provider) bool {
+	if len(ps) == 0 {
+		return false
+	}
+	return !slices.ContainsFunc(ps, func(p board.Provider) bool { return !p.NoTable })
 }
 
 // laneHead is the state of a lane with account rows: the block and in-use
