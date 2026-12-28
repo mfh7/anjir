@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/mfh7/anjir/v2/internal/config"
 )
 
 const (
@@ -42,12 +44,16 @@ func runGoalEvidence(ctx context.Context, repo, command string, timeout time.Dur
 	}
 	defer errFile.Close()
 
+	var p config.Project
+	if loaded, _, loadErr := config.LoadForRead(repo); loadErr == nil {
+		p = loaded
+	}
 	cmd := exec.Command("sh", "-c", command)
 	cmd.Dir = repo
 	cmd.Stdout = outFile
 	cmd.Stderr = errFile
 	cmd.SysProcAttr = gateProcAttr()
-	cmd.Env = os.Environ()
+	cmd.Env = p.Environ(os.Environ())
 	timedOut, runErr := runTreeCtx(ctx, cmd, timeout)
 	_ = outFile.Close()
 	_ = errFile.Close()

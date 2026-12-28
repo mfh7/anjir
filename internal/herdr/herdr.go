@@ -56,6 +56,9 @@ type Client struct {
 	StackMoved func(movedID, newID string)
 	// StackTimeout bounds one stack; zero means DefaultStackBound.
 	StackTimeout time.Duration
+	// PaneEnv holds the NAME=value entries NewPane passes to herdr with
+	// --env, in the order given.
+	PaneEnv []string
 	// Socket is the herdr unix socket path for the event stream. Empty means
 	// $HERDR_SOCKET_PATH, then ~/.config/herdr/herdr.sock.
 	Socket string
@@ -85,6 +88,17 @@ func New(r Runner) *Client {
 // ':omz:update' mode itself overrides it.
 const noShellUpdate = "DISABLE_AUTO_UPDATE=true"
 
+func (c *Client) appendPaneEnv(args []string) []string {
+	for _, entry := range c.PaneEnv {
+		args = append(args, "--env", entry)
+	}
+	return args
+}
+
+func (c *Client) paneEnvArgs() []string {
+	return c.appendPaneEnv(nil)
+}
+
 // NewPane creates a pane with the given working directory and returns its ID.
 // It splits the current pane; when there is nothing to split (for example in
 // a headless run) it falls back to a new tab in the current workspace. The
@@ -98,7 +112,9 @@ func (c *Client) NewPane(ctx context.Context, cwd string) (string, error) {
 		args = append(args, "--pane", target)
 	}
 	args = append(args, "--direction", direction, "--ratio", "0.5",
-		"--cwd", cwd, "--env", noShellUpdate, "--no-focus")
+		"--cwd", cwd, "--env", noShellUpdate)
+	args = c.appendPaneEnv(args)
+	args = append(args, "--no-focus")
 	out, splitErr := c.r.Run(ctx, args...)
 	if splitErr == nil {
 		id, err := paneIDFromReply(out)
@@ -111,7 +127,9 @@ func (c *Client) NewPane(ctx context.Context, cwd string) (string, error) {
 		c.stackColumnIfColumnOpened(ctx, target, direction)
 		return id, nil
 	}
-	out, tabErr := c.r.Run(ctx, "tab", "create", "--cwd", cwd, "--env", noShellUpdate, "--no-focus")
+	tabArgs := append([]string{"tab", "create", "--cwd", cwd, "--env", noShellUpdate}, c.paneEnvArgs()...)
+	tabArgs = append(tabArgs, "--no-focus")
+	out, tabErr := c.r.Run(ctx, tabArgs...)
 	if tabErr != nil {
 		return "", fmt.Errorf("pane split and tab create both failed: %w", errors.Join(splitErr, tabErr))
 	}

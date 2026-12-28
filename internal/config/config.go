@@ -145,6 +145,10 @@ type Project struct {
 	// the exclude globs neither limit looks at. Load sets 600 and 400 when the
 	// keys are absent.
 	Size Size `toml:"size"`
+	// Env is the [env] table: environment variables every agent pane and test
+	// command of the project gets. project.toml is committed, so no secret
+	// belongs in the table.
+	Env map[string]string `toml:"env"`
 }
 
 // Load reads <repoRoot>/.anjir2/project.toml and returns the Project configuration.
@@ -315,6 +319,9 @@ func load(repoRoot string, uk *unknownKeys) (Project, error) {
 		return p, err
 	}
 	if err := checkSize(&p, md, configPath, uk); err != nil {
+		return p, err
+	}
+	if err := checkEnv(p, md, configPath); err != nil {
 		return p, err
 	}
 

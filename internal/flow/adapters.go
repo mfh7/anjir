@@ -269,3 +269,19 @@ func ShellTestRunner(ctx context.Context, dir, cmd string) (string, error) {
 	out, err := c.CombinedOutput()
 	return string(out), err
 }
+
+// ProjectTestRunner returns the Deps.TestRunner of a project: nil when its
+// [env] table is empty, so Deps.runTests keeps ShellTestRunner, and otherwise
+// a runner that runs sh -c in dir with the project's environment.
+func ProjectTestRunner(p config.Project) func(ctx context.Context, dir, cmd string) (string, error) {
+	if len(p.Env) == 0 {
+		return nil
+	}
+	return func(ctx context.Context, dir, cmd string) (string, error) {
+		c := exec.CommandContext(ctx, "sh", "-c", cmd)
+		c.Dir = dir
+		c.Env = p.Environ(c.Environ())
+		out, err := c.CombinedOutput()
+		return string(out), err
+	}
+}

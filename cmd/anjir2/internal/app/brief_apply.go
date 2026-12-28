@@ -86,7 +86,7 @@ func briefApply(repo string, text []byte, p config.Project) []briefcheck.Line {
 	cmd.Stdout = log
 	cmd.Stderr = log
 	cmd.SysProcAttr = gateProcAttr()
-	cmd.Env = append(os.Environ(), "TMPDIR="+scratchDir)
+	cmd.Env = p.Environ(os.Environ(), "TMPDIR="+scratchDir)
 	started := time.Now()
 	timedOut, err := runTree(cmd, timeout)
 	switch {

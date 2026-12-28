@@ -459,6 +459,9 @@ func (a *App) herdrClient(repo string) *herdr.Owned {
 		r = herdr.NewRunner(a.opts.HerdrBin)
 	}
 	c := herdr.New(r)
+	if p, _, err := config.LoadForRead(repo); err == nil {
+		c.PaneEnv = p.EnvEntries()
+	}
 	// The anjir2 process itself runs in the manager pane; herdr exports its
 	// pane id, and using it as the anchor keeps the manager its width.
 	c.WorkerColumn = os.Getenv("HERDR_PANE_ID")

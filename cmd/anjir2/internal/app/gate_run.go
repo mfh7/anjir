@@ -129,7 +129,8 @@ func (a *App) gateRow(l *ledger.Ledger, sha, sha7 string) (int64, error) {
 }
 
 // runGateCommand runs the project's command in dir under the gate timeout with
-// TMPDIR set to scratchDir, and stops its whole process tree on timeout.
+// the project's [env] table and TMPDIR set to scratchDir when there is one, and
+// stops its whole process tree on timeout.
 func (a *App) runGateCommand(p config.Project, log *os.File, dir, scratchDir string) (string, string) {
 	timeout := a.opts.GateTimeout
 	if timeout <= 0 {
@@ -140,8 +141,12 @@ func (a *App) runGateCommand(p config.Project, log *os.File, dir, scratchDir str
 	cmd.Stdout = log
 	cmd.Stderr = log
 	cmd.SysProcAttr = gateProcAttr()
-	if scratchDir != "" {
-		cmd.Env = append(os.Environ(), "TMPDIR="+scratchDir)
+	if scratchDir != "" || len(p.Env) > 0 {
+		var own []string
+		if scratchDir != "" {
+			own = append(own, "TMPDIR="+scratchDir)
+		}
+		cmd.Env = p.Environ(os.Environ(), own...)
 	}
 	timedOut, err := runTree(cmd, timeout)
 	switch {
