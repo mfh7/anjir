@@ -39,6 +39,8 @@ type scratchSweeper struct {
 	listed   bool
 	lastList time.Time
 	ageDays  int
+	maxGB    int
+	sizeDue  bool
 
 	mu       sync.Mutex
 	deleting bool
@@ -57,6 +59,7 @@ func (a *App) scratchSweep(l *ledger.Ledger, repo string, p config.Project, dryR
 		dryRun:     dryRun,
 		keepPanes:  p.KeepPanes,
 		ageDays:    p.StoppedScratchDays,
+		maxGB:      p.MaxScratchGB,
 		emptyTrash: scratch.EmptyTrash,
 		seenErrs:   map[string]bool{},
 		dryNoted:   map[string]bool{},
@@ -77,10 +80,19 @@ func (s *scratchSweeper) Tick(ctx context.Context, now time.Time) error {
 			s.listed = true
 			s.lastList = now
 			s.addListed(listed)
+			if s.maxGB > 0 {
+				s.sizeDue = true
+			}
 		}
 	}
 	if err := s.step(ctx, now); err != nil {
 		errs = append(errs, err)
+	}
+	if s.sizeDue && len(s.queue) == 0 && len(s.ageQueue) == 0 {
+		s.sizeDue = false
+		if err := s.sweepSize(ctx, now); err != nil {
+			errs = append(errs, err)
+		}
 	}
 	if delErr != nil {
 		errs = append(errs, delErr)

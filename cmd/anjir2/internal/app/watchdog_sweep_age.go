@@ -42,7 +42,8 @@ func (s *scratchSweeper) step(ctx context.Context, now time.Time) error {
 	}
 	id := s.ageQueue[0]
 	s.ageQueue = s.ageQueue[1:]
-	return s.judgeAge(ctx, id, now)
+	_, err := s.judgeAge(ctx, id, now, s.ageTake())
+	return err
 }
 
 // addListed appends new ids behind the tasks still waiting, without duplicates.
@@ -81,87 +82,118 @@ func appendNew(queue, ids []string) []string {
 	return queue
 }
 
+// sweepTake is one rule judgeAge applies to a stopped task: the minimum age,
+// the removed and would-remove event lines, and the dry-run key.
+type sweepTake struct {
+	minAge  time.Duration
+	removed func(id string, size uint64) string
+	would   func(id string, size uint64) string
+	dryRule string
+}
+
+// ageTake is the rule of stopped_scratch_days.
+func (s *scratchSweeper) ageTake() sweepTake {
+	return sweepTake{
+		minAge: time.Duration(s.ageDays) * 24 * time.Hour,
+		removed: func(id string, size uint64) string {
+			return fmt.Sprintf("scratch: removed %s (%s), the task was stopped and its folders were unchanged for %d days or more", id, spaceText(size), s.ageDays)
+		},
+		would: func(id string, size uint64) string {
+			return fmt.Sprintf("scratch: would remove %s (%s), the task was stopped and its folders were unchanged for %d days or more", id, spaceText(size), s.ageDays)
+		},
+		dryRule: sweepRuleAge,
+	}
+}
+
 // judgeAge removes the scratch folder of a stopped task once its newest entry
-// and its stop time are both at least stopped_scratch_days old. It judges only
-// T-n, and only when T-n.review is not there.
-func (s *scratchSweeper) judgeAge(ctx context.Context, id string, now time.Time) error {
+// and its stop time are both at least take.minAge old. It judges only T-n, and
+// only when T-n.review is not there. It reports whether it moved the folder,
+// or in a dry run would move it, also when that line was already written.
+func (s *scratchSweeper) judgeAge(ctx context.Context, id string, now time.Time, take sweepTake) (bool, error) {
 	if err := scratch.CheckRoot(s.repo); err != nil {
-		return err
+		return false, err
 	}
 	dir := scratch.Dir(s.repo, id)
 	if !scratchExists(dir) || scratchExists(scratch.RoundDir(s.repo, id)) {
-		return nil
+		return false, nil
 	}
 	size, newest, err := measureScratch(dir)
 	if err != nil {
-		return err
+		return false, err
 	}
 	keepProcess, err := s.checkProcess(ctx, id)
 	var errs []error
 	if err != nil {
 		errs = append(errs, err)
 	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		errs = append(errs, ctxErr)
+		return false, errors.Join(errs...)
+	}
 	t, err := s.l.Task(id)
 	if err != nil {
 		errs = append(errs, err)
-		return errors.Join(errs...)
+		return false, errors.Join(errs...)
 	}
 	if t.Status != "stopped" {
-		return errors.Join(errs...)
+		return false, errors.Join(errs...)
 	}
 	if !t.FinishedAt.Valid {
 		errs = append(errs, fmt.Errorf("task %s has no finished_at", id))
-		return errors.Join(errs...)
+		return false, errors.Join(errs...)
 	}
 	finished, err := time.Parse(time.RFC3339, t.FinishedAt.String)
 	if err != nil {
 		errs = append(errs, fmt.Errorf("parse finished_at of %s: %w", id, err))
-		return errors.Join(errs...)
+		return false, errors.Join(errs...)
 	}
 	runs, err := s.l.Runs(id)
 	if err != nil {
 		errs = append(errs, err)
-		return errors.Join(errs...)
+		return false, errors.Join(errs...)
 	}
 	if keepProcess || s.keepPanes || anyRunRunning(runs) {
-		return errors.Join(errs...)
+		return false, errors.Join(errs...)
 	}
 	start := newest
 	if finished.After(start) {
 		start = finished
 	}
-	if now.Sub(start) < time.Duration(s.ageDays)*24*time.Hour {
-		return errors.Join(errs...)
+	if now.Sub(start) < take.minAge {
+		return false, errors.Join(errs...)
+	}
+	if err := ctx.Err(); err != nil {
+		errs = append(errs, err)
+		return false, errors.Join(errs...)
 	}
 	if s.dryRun {
-		if err := s.noteAgeDryRun(id, size); err != nil {
+		if err := s.noteTakeDryRun(id, size, take); err != nil {
 			errs = append(errs, err)
 		}
-		return errors.Join(errs...)
+		return true, errors.Join(errs...)
 	}
 	ok, err := scratch.Discard(s.repo, id)
 	if err != nil {
 		errs = append(errs, err)
-		return errors.Join(errs...)
+		return false, errors.Join(errs...)
 	}
 	if !ok {
-		return errors.Join(errs...)
+		return false, errors.Join(errs...)
 	}
-	line := fmt.Sprintf("scratch: removed %s (%s), the task was stopped and its folders were unchanged for %d days or more", id, spaceText(size), s.ageDays)
-	if err := s.l.AddEvent(id, "watchdog", line); err != nil {
+	if err := s.l.AddEvent(id, "watchdog", take.removed(id, size)); err != nil {
 		errs = append(errs, err)
 	}
 	s.startDelete()
-	return errors.Join(errs...)
+	return true, errors.Join(errs...)
 }
 
-// noteAgeDryRun writes the one dry-run event of an age removal of task id.
-func (s *scratchSweeper) noteAgeDryRun(id string, size uint64) error {
-	key := sweepRuleAge + "\x00" + id
+// noteTakeDryRun writes the one dry-run event of a take rule removal of task id.
+func (s *scratchSweeper) noteTakeDryRun(id string, size uint64, take sweepTake) error {
+	key := take.dryRule + "\x00" + id
 	if s.dryNoted[key] {
 		return nil
 	}
-	line := fmt.Sprintf("scratch: would remove %s (%s), the task was stopped and its folders were unchanged for %d days or more", id, spaceText(size), s.ageDays)
+	line := take.would(id, size)
 	if err := s.l.AddEvent(id, "watchdog", line); err != nil {
 		return err
 	}

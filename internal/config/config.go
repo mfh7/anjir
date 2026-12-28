@@ -84,6 +84,11 @@ type Project struct {
 	// folder before the watchdog removes it. Load sets 7 when the key is
 	// absent; 0 turns the age rule off.
 	StoppedScratchDays int `toml:"stopped_scratch_days,omitempty"`
+	// MaxScratchGB is the limit, in GiB, on the temporary folders of this
+	// repository's tasks: over it the watchdog removes stopped tasks' folders,
+	// oldest first. Load sets 20 when the key is absent; 0 turns the size rule
+	// off.
+	MaxScratchGB int `toml:"max_scratch_gb,omitempty"`
 	// WorkerTimeoutMinutes bounds each wait for a worker report. Load sets 30
 	// when the key is absent.
 	WorkerTimeoutMinutes int `toml:"worker_timeout_minutes,omitempty"`
@@ -277,6 +282,9 @@ func load(repoRoot string, uk *unknownKeys) (Project, error) {
 		return p, fmt.Errorf("min_free_disk_gb must be between 0 and 1000, got %d", p.MinFreeDiskGB)
 	}
 	if err := checkStoppedScratchDays(&p, md); err != nil {
+		return p, err
+	}
+	if err := checkMaxScratchGB(&p, md); err != nil {
 		return p, err
 	}
 
