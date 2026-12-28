@@ -260,6 +260,59 @@ func TestLoadRejectsBadOverrides(t *testing.T) {
 	}
 }
 
+// TestSessionArgs: an id of the caller's goes before the prompt, for claude, pi
+// and a harness of their kind that sets no session_args of its own; an override
+// can turn it off, and a harness without the args ignores the id.
+func TestSessionArgs(t *testing.T) {
+	table, err := harness.Load(writeOverride(t, `
+[pi-b]
+cmd = "pi-b"
+prompt_args = ["--", "{prompt}"]
+kind = "pi"
+
+[pi-old]
+cmd = "pi-old"
+session_args = []
+prompt_args = ["{prompt}"]
+kind = "pi"
+`))
+	if err != nil {
+		t.Fatalf("Load error: %v", err)
+	}
+	for name, want := range map[string][]string{
+		"claude": {"claude", "--dangerously-skip-permissions", "--session-id", "id-1", "p"},
+		"pi":     {"pi", "--session-id", "id-1", "--", "p"},
+		"pi-b":   {"pi-b", "--session-id", "id-1", "--", "p"},
+		"pi-old": {"pi-old", "p"},
+		"codex":  {"codex", "--dangerously-bypass-approvals-and-sandbox", "p"},
+	} {
+		got, err := harness.Build(table[name], harness.Opts{Session: "id-1", Prompt: "p"})
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s: argv = %q, %v; want %q", name, got, err, want)
+		}
+	}
+
+	// The kind's own override counts, whichever table the load reads first.
+	override := writeOverride(t, `
+[pi]
+session_args = []
+
+[pi-b]
+cmd = "pi-b"
+prompt_args = ["--", "{prompt}"]
+kind = "pi"
+`)
+	for range 50 {
+		table, err := harness.Load(override)
+		if err != nil {
+			t.Fatalf("Load error: %v", err)
+		}
+		if got := table["pi-b"].SessionArgs; len(got) != 0 {
+			t.Fatalf("pi-b.SessionArgs = %q, want none, as its kind has", got)
+		}
+	}
+}
+
 // TestLoadHarnessKind: a built-in harness is its own kind, an override keeps
 // it, a new table takes the kind it names, and a new table without kind has
 // none, so KindOf gives its own name.

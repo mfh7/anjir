@@ -86,6 +86,9 @@ type seat struct {
 // reviewStep is what the review needs from Run: the task, its worktree and
 // base branch, the request, the worker's seat, and the event recorder.
 type reviewStep struct {
+	// task moves the writer of the fix round when its provider stops it; nil
+	// means no move.
+	task   *taskState
 	id     string
 	repo   string
 	dir    string
@@ -176,7 +179,7 @@ func (d Deps) reviewedVerdict(ctx context.Context, s reviewStep, testCmd string,
 	if err != nil {
 		return d.stopFix(ctx, s, err)
 	}
-	if err := d.reviewFix(ctx, s, s.workerPane, testCmd, findings); err != nil {
+	if err := d.reviewFix(ctx, &s, testCmd, findings); err != nil {
 		return d.stopFix(ctx, s, err)
 	}
 	return d.verifyFix(ctx, s, findings)
@@ -476,28 +479,29 @@ func (d Deps) stopReview(ctx context.Context, s reviewStep, rev seat, reason, ru
 // instruction, waits for the new report, commits, and runs the tests and the
 // scope check. Any failure is returned for the caller's finalizer; a failing
 // test or an out-of-scope file is not retried and no second review follows.
-func (d Deps) reviewFix(ctx context.Context, s reviewStep, pane, testCmd, findings string) error {
+func (d Deps) reviewFix(ctx context.Context, s *reviewStep, testCmd, findings string) error {
 	d.discardReports(ctx, s.id, d.roles().Writer)
 	// The fix is a NEW code-writer run on the writer's pane: the writer's first
 	// run ended with its report, and the watchdog must see the fix as work in
 	// progress, not as a finished writer.
 	// The fix run joins the writer's already-launched pane: it records the
 	// home carried from that pane's start, never a re-resolved value.
-	runID, err := s.runs.startHome(s.id, d.writerSeat(s.req), s.req.Harness, s.req.Model, pane, s.req.WriterActor, s.writerHome)
+	runID, err := s.runs.startHome(s.id, d.writerSeat(s.req), s.req.Harness, s.req.Model, s.workerPane, s.req.WriterActor, s.writerHome)
 	if err != nil {
 		return outside(fmt.Errorf("start the fix run: %w", err))
 	}
-	if err := d.Herdr.Prompt(ctx, pane, reviewFixPromptWithRules(s.req.WriterUserRules, d.agentPrompt(s.id, s.dir), findings)); err != nil {
+	prompt := reviewFixPromptWithRules(s.req.WriterUserRules, d.agentPrompt(s.id, s.dir), findings)
+	if err := d.Herdr.Prompt(ctx, s.workerPane, prompt); err != nil {
 		return outside(fmt.Errorf("review fix prompt failed: %w", err))
 	}
 	if err := s.note("dispatch", "fix: re-prompted the worker with the review findings"); err != nil {
 		return err
 	}
-	reportID, err := d.awaitFix(ctx, s, pane, runID)
+	reportID, err := d.awaitFix(ctx, s, runID, prompt)
 	if err != nil {
 		return err
 	}
-	return d.fixDone(ctx, s, testCmd, reportID, reviewFixTestFailed, "out of scope after the review fix")
+	return d.fixDone(ctx, *s, testCmd, reportID, reviewFixTestFailed, "out of scope after the review fix")
 }
 
 // reviewerDispatchLine is the dispatch event line for a reviewer round: label

@@ -45,6 +45,10 @@ type taskState struct {
 	// code-writer run on that same pane and records this carried value, so a
 	// record never re-resolves to a home the running pane does not use.
 	writerHome string
+
+	// session is the id the writer's session was launched with, empty when its
+	// harness takes none. A fix in the same pane works in the same session.
+	session string
 }
 
 // noter returns the event recorder of the task.
@@ -99,7 +103,11 @@ func (t *taskState) writerReport(ctx context.Context, d Deps) error {
 			return t.fail(ctx, d, fmt.Sprintf("read the events: %v", err), outside(err))
 		}
 		w := watched{id: t.id, pane: t.pane, harness: t.req.Harness, dir: t.dir, seat: d.roles().Writer, note: note, activity: d.Activity}
-		if writerMoveEvent(events) && d.WriterAPIErrorSince != nil {
+		w.apiError = d.APIError
+		// Past the first writing, or after a move, the worktree holds sessions of
+		// other agents.
+		own := (writerMoveEvent(events) || hasCheckpointEvent(events)) && t.watchSession(d, &w)
+		if !own && writerMoveEvent(events) && d.WriterAPIErrorSince != nil {
 			since, err := t.writerRunStart(d)
 			if err != nil {
 				return t.fail(ctx, d, fmt.Sprintf("read the writer run start: %v", err), outside(err))
@@ -107,13 +115,13 @@ func (t *taskState) writerReport(ctx context.Context, d Deps) error {
 			w.apiError = func(harness, dir string) (APIRecord, bool, error) {
 				return d.WriterAPIErrorSince(t.writerHome, harness, dir, since)
 			}
-		} else {
-			w.apiError = d.APIError
 		}
 		rep, waitErr := d.waitReport(ctx, w)
 		if waitErr != nil {
 			if kind, label, ok := movableStop(waitErr); ok && d.FailoverPick != nil && ctx.Err() == nil && !hasCheckpointEvent(events) && !writerMoveEvent(events) {
-				moved, err := t.writerMove(ctx, d, waitErr, kind, label)
+				moved, err := t.writerMove(ctx, d, waitErr, kind, label, func(scratchDir, note string) error {
+					return t.launchWriter(ctx, d, scratchDir, note)
+				})
 				if err != nil {
 					return err
 				}
@@ -162,8 +170,11 @@ func (t *taskState) finishWriterReport(ctx context.Context, d Deps, note func(ki
 // and writes the "tested" checkpoint.
 func (t *taskState) gateStage(ctx context.Context, d Deps) error {
 	note := t.noter(d)
-	w := work{id: t.id, repo: t.repo, dir: t.dir, base: t.base, branch: t.branch, pane: t.pane, harness: t.req.Harness, model: t.req.Model, effort: t.req.Effort, actor: t.req.WriterActor, seat: d.writerSeat(t.req), testCmd: t.p.TestCmd, extraTestCmd: t.req.ExtraTestCmd, required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}, scope: t.req.Scope, reserved: t.req.Reserved, testGlobs: t.p.TestFileGlobs(), note: note, runs: t.runs, writerUserRules: t.req.WriterUserRules, tier: t.req.tier(), merge: t.req.mergeIdentity()}
+	w := work{task: t, id: t.id, repo: t.repo, dir: t.dir, base: t.base, branch: t.branch, pane: t.pane, harness: t.req.Harness, model: t.req.Model, effort: t.req.Effort, actor: t.req.WriterActor, seat: d.writerSeat(t.req), testCmd: t.p.TestCmd, extraTestCmd: t.req.ExtraTestCmd, required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}, scope: t.req.Scope, reserved: t.req.Reserved, testGlobs: t.p.TestFileGlobs(), note: note, runs: t.runs, writerUserRules: t.req.WriterUserRules, tier: t.req.tier(), merge: t.req.mergeIdentity()}
 	if _, err := d.gateWork(ctx, w); err != nil {
+		if alreadyStopped(err) {
+			return err
+		}
 		return t.fail(ctx, d, stopReason(err), err)
 	}
 	return t.testedStage(ctx, d, note)
@@ -209,7 +220,7 @@ func (t *taskState) keepReviewLane(s reviewStep) {
 // reviewStepOf builds the review step of the task: its writer pane, request,
 // required tests and open runs.
 func (t *taskState) reviewStepOf(d Deps) reviewStep {
-	return reviewStep{id: t.id, repo: t.repo, dir: t.dir, base: t.base, branch: t.branch, req: t.req, workerPane: t.pane, writerHome: t.writerHome, note: t.noter(d), runs: t.runs, caps: t.p.ModelCaps(), off: t.p.ModelOff, required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}, testGlobs: t.p.TestFileGlobs(), split: t.split, kinds: t.p}
+	return reviewStep{task: t, id: t.id, repo: t.repo, dir: t.dir, base: t.base, branch: t.branch, req: t.req, workerPane: t.pane, writerHome: t.writerHome, note: t.noter(d), runs: t.runs, caps: t.p.ModelCaps(), off: t.p.ModelOff, required: requiredCheck{cmd: t.p.RequiredTests.Cmd, pass: t.p.RequiredTests.Pass, names: t.req.RequiredTests}, testGlobs: t.p.TestFileGlobs(), split: t.split, kinds: t.p}
 }
 
 const emptyDiffReason = "empty diff: the worker changed no file"

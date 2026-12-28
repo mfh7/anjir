@@ -202,6 +202,9 @@ func Resume(ctx context.Context, d Deps, repo string, p config.Project, id strin
 	if v, ok, err := d.Ledger.Setting(ledger.RunClaudeHomeKey(plan.RunID)); err == nil && ok {
 		t.writerHome = v
 	}
+	if v, ok, err := d.Ledger.Setting(ledger.RunSessionKey(plan.RunID)); err == nil && ok {
+		t.session = v
+	}
 	note := t.noter(d)
 
 	if err := note("dispatch", fmt.Sprintf("resume: reattached to the writer on pane %s", plan.Pane)); err != nil {

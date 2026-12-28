@@ -81,6 +81,26 @@ func apiErrorSinceSource(loc usage.Locator, kind func(string) string) func(harne
 	}
 }
 
+// sessionAPIErrorFunc is the flow's source of the provider error of one session,
+// found by the id it was launched with, in the home it was launched with first.
+func sessionAPIErrorFunc(kind func(string) string) func(home, harnessName, dir, session string) (flow.APIRecord, bool, error) {
+	return func(home, harnessName, dir, session string) (flow.APIRecord, bool, error) {
+		e, ok, err := usage.Locator{WriterHome: home}.SessionAPIError(kind(harnessName), dir, session)
+		if err != nil || !ok {
+			return flow.APIRecord{}, false, err
+		}
+		return apiRecord(e), true, nil
+	}
+}
+
+// sessionActivityFunc is the flow's source of the last activity of one session,
+// found as sessionAPIErrorFunc finds it.
+func sessionActivityFunc(kind func(string) string) func(home, harnessName, dir, session string) (time.Time, bool, error) {
+	return func(home, harnessName, dir, session string) (time.Time, bool, error) {
+		return usage.Locator{WriterHome: home}.SessionActivity(kind(harnessName), dir, session)
+	}
+}
+
 // runLocator builds the usage.Locator for one run: the home the ledger
 // recorded beside the run at launch (ledger.RunClaudeHomeKey, WATCHHOME)
 // first, then the run seat's own seat.<seat>.claude-home (the key

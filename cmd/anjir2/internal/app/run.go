@@ -451,6 +451,8 @@ func (a *App) flowDeps(l *ledger.Ledger, repo string, p config.Project, hc *herd
 		Activity:            activitySource(usageLocator(l, p), harnessKind(table)),
 		APIError:            apiErrorSource(usageLocator(l, p), harnessKind(table)),
 		WriterAPIErrorSince: reviewerAPIErrorInFunc(harnessKind(table)),
+		SessionAPIError:     sessionAPIErrorFunc(harnessKind(table)),
+		SessionActivity:     sessionActivityFunc(harnessKind(table)),
 		OddOutput:           oddOutputSource(l),
 		ReviewerAPIError:    apiErrorSinceSource(reviewerLocator(l, p), harnessKind(table)),
 		// The reviewer's Claude profile: read per launch, and the home the round's

@@ -57,6 +57,9 @@ func (d Deps) modifiedFiles(dir, base string) []string {
 // command and scope, the event recorder, and the book of open runs (the fix
 // round opens a new code-writer run).
 type work struct {
+	// task moves the writer of the fix round when its provider stops it; nil
+	// means no move.
+	task                                                                      *taskState
 	id, repo, dir, base, branch, pane, harness, model, effort, actor, testCmd string
 	// seat is the writer seat: the ledger role of a fix run.
 	seat string
@@ -294,7 +297,7 @@ func (d Deps) gateWork(ctx context.Context, w work) (bool, error) {
 	if !g.failed() {
 		return false, nil
 	}
-	fixed, reportID, err := d.fixOnce(ctx, w, g)
+	fixed, reportID, err := d.fixOnce(ctx, &w, g)
 	if err != nil {
 		return fixed, d.refreshOnStop(w.id, err)
 	}
@@ -353,20 +356,28 @@ func finalGateErr(testWhen, scopeWhen string, g gate) error {
 // model and actor: the writer's first run ended with its report, and the
 // watchdog must see the fix as work in progress, not as a finished writer.
 // It reports whether the fix round was used and the id of its report, so the
-// checkpoints can mark the finished fix and the round as used.
-func (d Deps) fixOnce(ctx context.Context, w work, g gate) (bool, int64, error) {
+// checkpoints can mark the finished fix and the round as used. A writer its
+// provider stops may move (waitFix); w then names the lane that fixed.
+func (d Deps) fixOnce(ctx context.Context, w *work, g gate) (bool, int64, error) {
 	d.discardReports(ctx, w.id, d.roles().Writer)
 	runID, err := w.runs.start(w.id, w.seat, w.harness, w.model, w.pane, w.actor)
 	if err != nil {
 		return false, 0, outside(fmt.Errorf("start the fix run: %w", err))
 	}
-	if err := d.Herdr.Prompt(ctx, w.pane, fixPromptWithRules(w.writerUserRules, d.agentPrompt(w.id, w.dir), w.base, w.scope, g)); err != nil {
+	prompt := fixPromptWithRules(w.writerUserRules, d.agentPrompt(w.id, w.dir), w.base, w.scope, g)
+	if err := d.Herdr.Prompt(ctx, w.pane, prompt); err != nil {
 		return true, 0, outside(fmt.Errorf("fix prompt failed: %w", err))
 	}
 	if err := w.note("dispatch", fixLine(g)); err != nil {
 		return true, 0, err
 	}
-	rep, err := d.waitReport(ctx, watched{id: w.id, pane: w.pane, harness: w.harness, dir: w.dir, seat: d.roles().Writer, note: w.note, activity: d.Activity, apiError: d.APIError})
+	rep, runID, err := d.waitFix(ctx, w.task, watched{id: w.id, pane: w.pane, harness: w.harness, dir: w.dir, seat: d.roles().Writer, note: w.note, activity: d.Activity, apiError: d.APIError}, runID, prompt)
+	if alreadyStopped(err) {
+		return true, 0, err
+	}
+	if w.task != nil {
+		w.harness, w.model, w.effort = w.task.req.Harness, w.task.req.Model, w.task.req.Effort
+	}
 	if err != nil {
 		return true, 0, reportCause(fmt.Errorf("%s: %w", reportFailure(ctx, d.workerTimeout(), err), err))
 	}

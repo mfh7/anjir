@@ -52,9 +52,17 @@ func (d Deps) verifyFix(ctx context.Context, s reviewStep, findings string) erro
 }
 
 // awaitFix waits for the report of a fix run, ends the run when the flow
-// consumes the report, records the report and returns its event id.
-func (d Deps) awaitFix(ctx context.Context, s reviewStep, pane string, runID int64) (int64, error) {
-	rep, err := d.waitReport(ctx, watched{id: s.id, pane: pane, harness: s.req.Harness, dir: s.dir, seat: d.roles().Writer, note: s.note, activity: d.Activity, apiError: d.APIError})
+// consumes the report, records the report and returns its event id. A writer its
+// provider stops may move (waitFix) and gets prompt again; s then names its lane
+// and pane.
+func (d Deps) awaitFix(ctx context.Context, s *reviewStep, runID int64, prompt string) (int64, error) {
+	rep, runID, err := d.waitFix(ctx, s.task, watched{id: s.id, pane: s.workerPane, harness: s.req.Harness, dir: s.dir, seat: d.roles().Writer, note: s.note, activity: d.Activity, apiError: d.APIError}, runID, prompt)
+	if alreadyStopped(err) {
+		return 0, err
+	}
+	if s.task != nil {
+		s.task.syncWriter(s)
+	}
 	if err != nil {
 		return 0, reportCause(fmt.Errorf("%s: %w", reportFailure(ctx, d.workerTimeout(), err), err))
 	}
@@ -103,8 +111,11 @@ func (d Deps) fixDone(ctx context.Context, s reviewStep, testCmd string, reportI
 }
 
 // stopFix is the failure exit of a fix round: it refreshes the checkpoint on
-// the stop, then stops the review step.
+// the stop, then stops the review step. A task a move stopped stays as it is.
 func (d Deps) stopFix(ctx context.Context, s reviewStep, err error) error {
+	if alreadyStopped(err) {
+		return err
+	}
 	err = d.refreshOnStop(s.id, err)
 	reason := stopReason(err)
 	return d.stopReview(ctx, s, seat{}, reason, runReasonOf(reason, err), err)

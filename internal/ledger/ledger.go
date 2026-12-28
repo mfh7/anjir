@@ -306,6 +306,17 @@ func (l *Ledger) StartRun(task, role, harness, model, pane, actor string) (int64
 	return id, nil
 }
 
+// SetRunPane moves a run to the pane it now works in, after a relaunch.
+func (l *Ledger) SetRunPane(id int64, pane string) error {
+	if _, err := l.db.Exec(
+		"UPDATE runs SET pane = ? WHERE id = ?",
+		pane, id,
+	); err != nil {
+		return fmt.Errorf("update run pane: %w", err)
+	}
+	return nil
+}
+
 // RunClaudeHomeKey is the ledger setting that records the Claude home a run's
 // pane launched with: the flow writes it when it opens such a run, EndRun
 // clears it, so it lives exactly while the run row is open - the only state
@@ -314,7 +325,14 @@ func RunClaudeHomeKey(runID int64) string {
 	return "run-claude-home:" + strconv.FormatInt(runID, 10)
 }
 
-// EndRun ends a run and clears its recorded Claude home: every closer goes
+// RunSessionKey is the ledger setting that records the id of the harness session
+// a writer run works in. Like RunClaudeHomeKey it lives while the run is open: a
+// resume reads it to find the session file of the writer it takes over.
+func RunSessionKey(runID int64) string {
+	return "run-session:" + strconv.FormatInt(runID, 10)
+}
+
+// EndRun ends a run and clears its recorded Claude home and session: every closer goes
 // through it - the flow's run book, a gone-client stop, the hand-seat closers
 // (WATCHHOME). A failed delete leaves a key nothing reads.
 func (l *Ledger) EndRun(id int64, status, reason string) error {
@@ -333,6 +351,7 @@ func (l *Ledger) EndRun(id int64, status, reason string) error {
 		return fmt.Errorf("update run: %w", err)
 	}
 	_ = l.DeleteSetting(RunClaudeHomeKey(id))
+	_ = l.DeleteSetting(RunSessionKey(id))
 
 	return nil
 }

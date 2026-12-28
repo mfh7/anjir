@@ -1,5 +1,6 @@
 # Default harness table (docs/design.md §3). A harness is data: a command, fixed args, and templates
-# for model, effort and prompt. Placeholders: {model}, {effort}, {prompt}. Nothing else in braces is allowed.
+# for model, effort, session id and prompt. Placeholders: {model}, {effort}, {session}, {prompt}. Nothing else
+# in braces is allowed.
 # The table follows the harness table of rig (https://github.com/zanuartri/herdr-rig, MIT) as data;
 # anjir2 holds no rig code.
 #
@@ -14,6 +15,9 @@ cmd = "claude"
 args = ["--dangerously-skip-permissions"]
 model_args = ["--model", "{model}"]
 effort_args = ["--effort", "{effort}"]
+# `claude --help`: "Use a specific session ID for the conversation (must be a valid UUID)" (2026-12-28). An id
+# that has a session file is refused, so every launch needs a new one.
+session_args = ["--session-id", "{session}"]
 prompt_args = ["{prompt}"]
 version_args = ["--version"]
 # Aliases from `claude --help`, the --model text: "an alias for the latest model (e.g. 'fable', 'opus', or 'sonnet')".
@@ -52,6 +56,9 @@ cmd = "pi"
 args = []
 model_args = ["--model", "{model}"]
 effort_args = ["--thinking", "{effort}"]
+# `pi --help`: "Use the current directory's existing session with the ID, creating it otherwise" (pi 0.76.0 and
+# later). For an older pi set session_args = [].
+session_args = ["--session-id", "{session}"]
 # "--" ends option parsing, so a prompt that starts with "-" stays a message (pi --help, the interactive form).
 prompt_args = ["--", "{prompt}"]
 version_args = ["--version"]

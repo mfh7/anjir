@@ -17,14 +17,17 @@ import (
 var defaultsTOML string
 
 // Harness is one coding agent's command line, as data. Every template field may hold the placeholders
-// {model}, {effort} and {prompt}; no other {name} is allowed.
+// {model}, {effort}, {session} and {prompt}; no other {name} is allowed.
 type Harness struct {
 	Name       string
 	Cmd        string
 	Args       []string
 	ModelArgs  []string
 	EffortArgs []string
-	PromptArgs []string
+	// SessionArgs give the new session an id of the caller's choice. Empty for a harness that names its
+	// sessions itself. A harness that has only a kind takes the args of its kind.
+	SessionArgs []string
+	PromptArgs  []string
 	// SuggestedModels are model names that init may propose, in preference order. May be empty.
 	SuggestedModels []string
 	// VersionArgs are the args that print the harness version, for example ["--version"]. May be empty.
@@ -46,12 +49,14 @@ func KindOf(table map[string]Harness, name string) string {
 	return name
 }
 
-// Opts are the values for one launch. Model and Effort may be empty, in which case their args are omitted.
+// Opts are the values for one launch. Model, Effort and Session may be empty, in which case their args are
+// omitted. Session is left out too for a harness without SessionArgs.
 // Prompt must not be empty.
 type Opts struct {
-	Model  string
-	Effort string
-	Prompt string
+	Model   string
+	Effort  string
+	Session string
+	Prompt  string
 }
 
 // file is the TOML shape of one harness table. Pointers tell an unset key from an empty list, so an
@@ -63,6 +68,7 @@ type file struct {
 	EffortArgs *[]string `toml:"effort_args"`
 	PromptArgs *[]string `toml:"prompt_args"`
 
+	SessionArgs     *[]string `toml:"session_args"`
 	SuggestedModels *[]string `toml:"suggested_models"`
 	VersionArgs     *[]string `toml:"version_args"`
 	Kind            *string   `toml:"kind"`
@@ -72,9 +78,10 @@ type file struct {
 }
 
 const (
-	phModel  = "model"
-	phEffort = "effort"
-	phPrompt = "prompt"
+	phModel   = "model"
+	phEffort  = "effort"
+	phSession = "session"
+	phPrompt  = "prompt"
 )
 
 // Load returns the harness table: the embedded defaults, with the tables in the file at overridePath merged
@@ -114,6 +121,14 @@ func Load(overridePath string) (map[string]Harness, error) {
 				}
 				table[name] = apply(h, f)
 			}
+			// After the merge, so the args of a kind that the file overrides count whatever the order of the map.
+			for name, f := range overrides {
+				if _, builtIn := defaults[name]; !builtIn && f.SessionArgs == nil {
+					h := table[name]
+					h.SessionArgs = table[h.Kind].SessionArgs
+					table[name] = h
+				}
+			}
 		}
 	}
 
@@ -132,7 +147,7 @@ func Load(overridePath string) (map[string]Harness, error) {
 }
 
 // Build returns the argv for launching h with opts: the command first, then the fixed args, the model args
-// (when Model is set), the effort args (when Effort is set), and the prompt args last. The prompt is one
+// (when Model is set), the effort args (when Effort is set), the session args (when Session is set), and the prompt args last. The prompt is one
 // argument, unchanged, however many quotes or newlines it has.
 func Build(h Harness, opts Opts) ([]string, error) {
 	if err := validate(h); err != nil {
@@ -148,7 +163,7 @@ func Build(h Harness, opts Opts) ([]string, error) {
 		return nil, fmt.Errorf("harness %q takes no effort", h.Name)
 	}
 
-	vals := map[string]string{phModel: opts.Model, phEffort: opts.Effort, phPrompt: opts.Prompt}
+	vals := map[string]string{phModel: opts.Model, phEffort: opts.Effort, phSession: opts.Session, phPrompt: opts.Prompt}
 	argv := []string{h.Cmd}
 	groups := [][]string{h.Args}
 	if opts.Model != "" {
@@ -156,6 +171,9 @@ func Build(h Harness, opts Opts) ([]string, error) {
 	}
 	if opts.Effort != "" {
 		groups = append(groups, h.EffortArgs)
+	}
+	if opts.Session != "" {
+		groups = append(groups, h.SessionArgs)
 	}
 	groups = append(groups, h.PromptArgs)
 	for _, g := range groups {
@@ -199,6 +217,9 @@ func apply(h Harness, f file) Harness {
 	if f.EffortArgs != nil {
 		h.EffortArgs = *f.EffortArgs
 	}
+	if f.SessionArgs != nil {
+		h.SessionArgs = *f.SessionArgs
+	}
 	if f.PromptArgs != nil {
 		h.PromptArgs = *f.PromptArgs
 	}
@@ -225,7 +246,7 @@ func validate(h Harness) error {
 	if h.Cmd == "" {
 		return errors.New("cmd is empty")
 	}
-	all := map[string]string{phModel: "x", phEffort: "x", phPrompt: "x"}
+	all := map[string]string{phModel: "x", phEffort: "x", phSession: "x", phPrompt: "x"}
 	groups := []struct {
 		key  string
 		tmpl []string
@@ -233,6 +254,7 @@ func validate(h Harness) error {
 		{"args", h.Args},
 		{"model_args", h.ModelArgs},
 		{"effort_args", h.EffortArgs},
+		{"session_args", h.SessionArgs},
 		{"prompt_args", h.PromptArgs},
 	}
 	for _, g := range groups {

@@ -401,7 +401,8 @@ func planFromCheckpoint(in ContinueInput, cp checkpoint) ContinuePlan {
 	if cp.SHA != "" && in.Tip != "" && in.Tip != cp.SHA {
 		return refuse("the branch tip %s differs from the last checkpoint's sha %s", in.Tip, cp.SHA)
 	}
-	if reason := laneChanged(cp, in.Request); reason != "" {
+	// The writer's own move is no lane change to decide on.
+	if reason := laneChanged(cp, in.Request); reason != "" && !writerMoved(in.Events, cp, in.Request) {
 		return refuse("%s", reason)
 	}
 	with := func(plan ContinuePlan) ContinuePlan {

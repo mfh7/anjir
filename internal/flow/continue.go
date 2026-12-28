@@ -721,18 +721,11 @@ func (t *taskState) continueFix(ctx context.Context, d Deps, findings string) er
 	}
 	prompt := continueFixNote + "\n\n" + reviewFixPromptWithRules(t.req.WriterUserRules, d.agentPrompt(t.id, t.dir), findings)
 	d.discardReports(ctx, t.id, d.roles().Writer)
-	w, err := t.startWriter(ctx, d, workerSession{prompt: prompt, scratchDir: scratchDir, label: "fix"})
-	if err != nil {
+	if err := t.launchFix(ctx, d, scratchDir, prompt); err != nil {
 		return err
 	}
-	if w.exit != nil {
-		if w.exit.runReason == "" {
-			return t.fail(ctx, d, w.exit.reason, w.exit.cause)
-		}
-		return d.finalize(ctx, t.repo, t.id, t.runs, t.dir, t.pane, w.exit.reason, w.exit.runReason, w.exit.cause)
-	}
-	s.workerPane = w.pane
-	reportID, err := d.awaitFix(ctx, s, w.pane, w.run)
+	s.workerPane = t.pane
+	reportID, err := d.awaitFix(ctx, &s, t.run, prompt)
 	if err != nil {
 		return d.stopFix(ctx, s, err)
 	}
@@ -782,19 +775,12 @@ func (t *taskState) gateAtContinue(ctx context.Context, d Deps, plan ContinuePla
 	}
 	prompt := fixPromptWithRules(t.req.WriterUserRules, d.agentPrompt(t.id, t.dir), t.base, t.req.Scope, g)
 	d.discardReports(ctx, t.id, d.roles().Writer)
-	w, err := t.startWriter(ctx, d, workerSession{prompt: prompt, scratchDir: scratchDir, label: "fix"})
-	if err != nil {
+	if err := t.launchFix(ctx, d, scratchDir, prompt); err != nil {
 		return err
 	}
-	if w.exit != nil {
-		if w.exit.runReason == "" {
-			return t.fail(ctx, d, w.exit.reason, w.exit.cause)
-		}
-		return d.finalize(ctx, t.repo, t.id, t.runs, t.dir, t.pane, w.exit.reason, w.exit.runReason, w.exit.cause)
-	}
 	s := t.reviewStepOf(d)
-	s.workerPane = w.pane
-	reportID, err := d.awaitFix(ctx, s, w.pane, w.run)
+	s.workerPane = t.pane
+	reportID, err := d.awaitFix(ctx, &s, t.run, prompt)
 	if err != nil {
 		return d.stopFix(ctx, s, err)
 	}

@@ -181,7 +181,7 @@ func TestF4FixReportID(t *testing.T) {
 		id: id, dir: t.TempDir(), req: Request{Harness: "fake"}, runs: runs,
 		note: func(kind, line string) error { return e.led.AddEvent(id, kind, line) },
 	}
-	reportID, err := e.deps.awaitFix(context.Background(), s, "pane-1", runID)
+	reportID, err := e.deps.awaitFix(context.Background(), &s, runID, "")
 	if err != nil {
 		t.Fatalf("awaitFix: %v", err)
 	}

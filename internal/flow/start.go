@@ -40,6 +40,12 @@ type startExit struct {
 // must close when exit is non-nil; exit is nil when the agent is alive. An
 // agent that is alive ends the provider block of the task's earlier agent.
 func (d Deps) confirmStart(ctx context.Context, id, wtDir string, argv []string, pane, label string, note func(kind, line string) error) (string, *startExit) {
+	return d.confirmLaunch(ctx, id, wtDir, func(string) ([]string, error) { return argv, nil }, pane, label, note)
+}
+
+// confirmLaunch is confirmStart with the command of the relaunch built by again,
+// which takes the pane the relaunch will run in.
+func (d Deps) confirmLaunch(ctx context.Context, id, wtDir string, again func(pane string) ([]string, error), pane, label string, note func(kind, line string) error) (string, *startExit) {
 	if _, err := d.Herdr.Wait(ctx, pane, startStates, d.startTimeout()); err != nil {
 		if ctx.Err() != nil {
 			return pane, &startExit{reason: "cancelled while waiting for the agent to start", cause: ctx.Err()}
@@ -56,6 +62,10 @@ func (d Deps) confirmStart(ctx context.Context, id, wtDir string, argv []string,
 		}
 		if err := d.labelPane(ctx, next, label, note); err != nil {
 			return next, &startExit{reason: err.Error(), cause: outside(err)}
+		}
+		argv, err := again(next)
+		if err != nil {
+			return next, &startExit{reason: err.Error(), cause: err}
 		}
 		if err := d.Herdr.RunCommand(ctx, next, argv); err != nil {
 			return next, &startExit{reason: fmt.Sprintf("restart worker: %v", err), cause: outside(err)}
@@ -171,15 +181,22 @@ func (t *taskState) startWriter(ctx context.Context, d Deps, s workerSession) (w
 			return writerStart{}, t.fail(ctx, d, err.Error(), outside(err))
 		}
 	}
-	argv, err := harness.Build(d.Harnesses[t.req.Harness], harness.Opts{Model: t.req.Model, Effort: t.req.Effort, Prompt: s.prompt})
-	if err != nil {
-		return writerStart{}, t.fail(ctx, d, err.Error(), err)
-	}
 	// Resolve the pane's Claude home once: the command and the run record take
 	// the same value, and the review fix carries it (WATCHHOME).
 	home := runClaudeHome(t.req.Harness, t.req.WriterClaudeHome)
 	t.writerHome = home
-	argv = withWriterScratch(argv, s.scratchDir, t.req.Harness, home)
+	launch := func() ([]string, error) {
+		h := d.Harnesses[t.req.Harness]
+		if t.session = ""; len(h.SessionArgs) > 0 {
+			t.session = newSessionID()
+		}
+		argv, err := harness.Build(h, harness.Opts{Model: t.req.Model, Effort: t.req.Effort, Session: t.session, Prompt: s.prompt})
+		return withWriterScratch(argv, s.scratchDir, t.req.Harness, home), err
+	}
+	argv, err := launch()
+	if err != nil {
+		return writerStart{}, t.fail(ctx, d, err.Error(), err)
+	}
 	pn, err := d.Herdr.NewPane(ctx, t.dir)
 	if err != nil {
 		return writerStart{}, t.fail(ctx, d, fmt.Sprintf("open pane: %v", err), outside(err))
@@ -195,12 +212,26 @@ func (t *taskState) startWriter(ctx context.Context, d Deps, s workerSession) (w
 	if err != nil {
 		return writerStart{}, t.fail(ctx, d, fmt.Sprintf("start run: %v", err), outside(err))
 	}
+	t.recordSession(d, t.run)
 	if err := t.noter(d)("dispatch", dispatchLine(t.req, pn)); err != nil {
 		return writerStart{}, t.fail(ctx, d, err.Error(), err)
 	}
 	// Confirm the agent really started before waiting for its report: one
 	// relaunch on a fresh pane when herdr never saw an agent.
-	pn, exit := d.confirmStart(ctx, t.id, t.dir, argv, pn, paneLabel(t.id, d.writerSeat(t.req)), t.noter(d))
+	// The relaunch gets a session id of its own: claude refuses one that the
+	// first launch may have used.
+	again := func(pane string) ([]string, error) {
+		argv, err := launch()
+		if err != nil {
+			return nil, err
+		}
+		if err := d.Ledger.SetRunPane(t.run, pane); err != nil {
+			return nil, outside(err)
+		}
+		t.recordSession(d, t.run)
+		return argv, nil
+	}
+	pn, exit := d.confirmLaunch(ctx, t.id, t.dir, again, pn, paneLabel(t.id, d.writerSeat(t.req)), t.noter(d))
 	t.pane = pn // the check may have relaunched; finalization claims this pane
 	return writerStart{pane: pn, run: t.run, exit: exit}, nil
 }

@@ -81,6 +81,14 @@ type Deps struct {
 	// first. A moved writer's wait reads it so an earlier session's record is
 	// ignored. Nil leaves a moved writer's wait on APIError.
 	WriterAPIErrorSince func(home, harness, dir string, since time.Time) (APIRecord, bool, error)
+	// SessionAPIError reads the provider error of the one session a writer was
+	// launched with, by its id, searching home first. A fix round reads it: a
+	// reviewer has worked in the same worktree by then. Nil means a fix round
+	// reads APIError and never moves the writer.
+	SessionAPIError func(home, harness, dir, session string) (APIRecord, bool, error)
+	// SessionActivity reads the last activity of that session; ok is false when
+	// it has no file. It adds to Activity, which may not find the writer's home.
+	SessionActivity func(home, harness, dir, session string) (at time.Time, ok bool, err error)
 	// ReviewerAPIError reads the newest provider error record of the reviewer's
 	// own session, the one that started at or after since; nil turns it off. It
 	// searches the round's own environment, the writer's session files included.
