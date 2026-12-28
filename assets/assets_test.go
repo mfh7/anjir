@@ -126,6 +126,32 @@ func TestArchitectSkillHasDesignChecklist(t *testing.T) {
 	}
 }
 
+// TestArchitectSkillReadsFewDiffs: the architect reads a diff only for a
+// security or data ticket, a ticket that deletes files, or after a blocking
+// review; the skill names where the diff is and forbids writing a patch.
+func TestArchitectSkillReadsFewDiffs(t *testing.T) {
+	assertHasPhrases(t, "architect",
+		"changes security or stored data",
+		"deletes files by itself",
+		"review gave a blocking verdict",
+		"the push waits for your answer on the diff",
+		"`git show <commit>`",
+		"`git worktree list`",
+		"`git status --short`",
+		"never a patch or a diff block",
+		"because then the code is written twice",
+	)
+	text := skillText(t, "architect")
+	for _, old := range []string{
+		"reads the diff of every ticket",
+		"after a ticket reports, read its diff",
+	} {
+		if strings.Contains(text, old) {
+			t.Errorf("architect skill still holds %q", old)
+		}
+	}
+}
+
 // TestScratchRuleIsInWriterAndReviewer: the code writer and the code reviewer
 // keep scratch under $TMPDIR and keep the Go caches on the real ones.
 func TestScratchRuleIsInWriterAndReviewer(t *testing.T) {

@@ -194,7 +194,7 @@ func TestSessionStartArchitectLiteral(t *testing.T) {
 		"T-6  review  in review\n" +
 		"\n" +
 		"Your skill: anjir2-architect. Continue from the handoff above.\n" +
-		"Your duties: checks design notes and specs against the goal, reads the diff of every ticket, decides reversible choices, sends irreversible ones to the user; writes no work artifacts.\n"
+		"Your duties: checks design notes and specs against the goal, reads a ticket's diff only for security or data work or after a blocking review, decides reversible choices, sends irreversible ones to the user; writes no work artifacts.\n"
 	if out != want {
 		t.Fatalf("output mismatch\n--- got ---\n%s\n--- want ---\n%s", out, want)
 	}
@@ -687,7 +687,7 @@ func TestSeatDutyLine(t *testing.T) {
 	}{
 		{"built-in manager", config.Project{}, "manager", "Your duties: coordination, state, routing, closing work; writes no work artifacts. Every code change goes through anjir2 run; never edit code in this repository or its worktrees yourself.\n"},
 		{"project's manager duties", own, "manager", "Your duties: plan the work. Every code change goes through anjir2 run; never edit code in this repository or its worktrees yourself.\n"},
-		{"built-in architect", config.Project{}, "architect", "Your duties: checks design notes and specs against the goal, reads the diff of every ticket, decides reversible choices, sends irreversible ones to the user; writes no work artifacts.\n"},
+		{"built-in architect", config.Project{}, "architect", "Your duties: checks design notes and specs against the goal, reads a ticket's diff only for security or data work or after a blocking review, decides reversible choices, sends irreversible ones to the user; writes no work artifacts.\n"},
 		{"no such role", config.Project{}, "nobody", ""},
 	} {
 		if got := seatDutyLine(tc.proj, tc.seat); got != tc.want {

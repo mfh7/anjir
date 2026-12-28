@@ -27,7 +27,7 @@ var oldSeats = []struct{ name, position, duties string }{
 	{"code-reviewer", "Code Reviewer", "independent review against the spec; is not the change's author"},
 	{"spec-writer", "Spec Writer", "needs and evidence into a normative spec; takes no user decision"},
 	{"plan-writer", "Plan Writer", "spec and system state into a work plan; changes no spec decision"},
-	{"architect", "Architect", "checks design notes and specs against the goal, reads the diff of every ticket, decides reversible choices, sends irreversible ones to the user; writes no work artifacts"},
+	{"architect", "Architect", "checks design notes and specs against the goal, reads a ticket's diff only for security or data work or after a blocking review, decides reversible choices, sends irreversible ones to the user; writes no work artifacts"},
 }
 
 // TestBuiltinSeatsLoad: the embedded file reads, the six old seats come back
